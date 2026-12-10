@@ -51,8 +51,14 @@ GONE = re.compile(r'^(site|docs|\.github|\.agents|native|build|plugins)/|^(LESSO
                   r'|androiddns|bark|ccswitchlink|chatpush|claudemem|conptypair|gatewaymode|groupshare|handoff|libshare|settingsapi|settingsmcp'
                   r'|tune|uilang|uninstall|upstream|webview2env|fonts|rosetta|winarm|applog)/|^lazyre_test\.go$|^main_test\.go$|_windows(_[a-z0-9]+)?(_test)?\.go$')
 # upstream files whose code this branch keeps under another name: a change
-# to one is said, to be ported by hand
-BY_HAND = re.compile(r'^internal/library/(mcp|envref)[^/]*\.go$')
+# to one is said, to be ported by hand, with where it is here
+BY_HAND = [
+    (re.compile(r'^internal/library/(mcp|envref)[^/]*\.go$'), 'internal/mcp/'),
+    # the window's handlers the admin page's API came from
+    (re.compile(r'^internal/gui/(api|archive|caller_keys|catalog_models|group_savings(_proof)?|group_tokens|groups|key_replace'
+                r'|lastproviders|masking|modelprice|openrouter_upstream|plugins|privacymodel|provgroups|provider_hide|providers(write)?'
+                r'|proxies|proxycheck|speech_models|trace|usage)\.go$'), 'internal/admin/api/'),
+]
 MODULE = 'github.com/yetone/magpie/internal/'
 names = '|'.join(sorted(MOVES, key=len, reverse=True))
 PATH = re.compile(r'(?<![A-Za-z0-9_.-])((?:[ab]/)?)internal/(' + names + r')(?=/)')
@@ -123,8 +129,9 @@ def main():
         patch = subprocess.run(['git', 'format-patch', '-1', '--stdout', c], capture_output=True, text=True, check=True).stdout
         ported, dropped = port(patch)
         for a in split(patch)[1]:
-            if BY_HAND.search(file_of(a)[1]):
-                print(f'hand  {subject}: {file_of(a)[1]} is internal/mcp/ here')
+            for pattern, here in BY_HAND:
+                if pattern.search(file_of(a)[1]):
+                    print(f'hand  {subject}: {file_of(a)[1]} is in {here} here')
         if ported is None:
             print(f'skip  {subject}')
             continue

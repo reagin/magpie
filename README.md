@@ -3,7 +3,7 @@
 magpie 的个人定制分支：只作为一个用 Docker Compose 部署的 AI 网关运行，负责把各家供应商（API 密钥、订阅账号、插件供应商）以 OpenAI / Anthropic / Gemini 兼容接口提供给其他机器上的应用。
 
 - `main`：只与上游 [yetone/magpie](https://github.com/yetone/magpie) 同步，不做任何修改。
-- `gateway`：本分支。删去了桌面应用、Agent 接入、资源库、记忆、Artifacts 等网关用不到的功能，并定期采纳上游的新特性。
+- `gateway`：本分支。删去了桌面应用、Agent 接入、资源库、记忆、Artifacts 等网关用不到的功能，并定期采纳上游的新特性，做法见 [FORK.md](FORK.md)。
 
 ## 目录结构
 
@@ -41,6 +41,7 @@ internal/
   settings/             settings.json：功能设置（脱敏、路由、搜索等）
 web/
   public/icons/         供应商图标，供管理页使用
+scripts/                与上游同步的脚本
 third_party/            go.mod 替换的第三方库
 ```
 

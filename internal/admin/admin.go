@@ -29,15 +29,15 @@ type Admin struct {
 	mux      *http.ServeMux
 }
 
-// New is the admin page of the user creds names.
-func New(creds Credentials) *Admin {
+// New is the admin page of the user creds names. data serves the page's
+// data, under /api/ (admin/api's Handler): a signed-in request to
+// Prefix+"api/..." reaches it as "/api/...".
+func New(creds Credentials, data http.Handler) *Admin {
 	a := &Admin{creds: creds, now: time.Now, mux: http.NewServeMux()}
 	a.mux.HandleFunc("POST "+Prefix+"api/login", a.login)
 	a.mux.HandleFunc("POST "+Prefix+"api/logout", a.logout)
 	a.mux.HandleFunc("GET "+Prefix+"api/session", a.signedIn(a.session))
-	a.mux.HandleFunc(Prefix+"api/", a.signedIn(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "no such admin API")
-	}))
+	a.mux.Handle(Prefix+"api/", a.signedIn(http.StripPrefix(strings.TrimSuffix(Prefix, "/"), data).ServeHTTP))
 	return a
 }
 

@@ -40,7 +40,7 @@ func sessionCookie(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 // HttpOnly, SameSite=Strict cookie on the admin page's path, and signing
 // out ends it.
 func TestSignInAndOut(t *testing.T) {
-	h := New(creds).Handler()
+	h := New(creds, http.NotFoundHandler()).Handler()
 	if w := call(t, h, "GET", Prefix+"api/session", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("not signed in: %d", w.Code)
 	}
@@ -66,7 +66,7 @@ func TestSignInAndOut(t *testing.T) {
 // A client that gets the password wrong maxFails times is refused, the
 // right one too, until failWindow has passed.
 func TestWrongSignInsLockTheClientOut(t *testing.T) {
-	a := New(creds)
+	a := New(creds, http.NotFoundHandler())
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 	h := a.Handler()
@@ -86,7 +86,7 @@ func TestWrongSignInsLockTheClientOut(t *testing.T) {
 // A request that changes something carries a JSON body: a form another
 // site posts is refused before anything reads it.
 func TestFormPostsRefused(t *testing.T) {
-	h := New(creds).Handler()
+	h := New(creds, http.NotFoundHandler()).Handler()
 	r := httptest.NewRequest("POST", Prefix+"api/login", strings.NewReader("user=admin&password=correct+horse+battery"))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
@@ -98,7 +98,7 @@ func TestFormPostsRefused(t *testing.T) {
 
 // A session ends sessionTTL after it began.
 func TestSessionsEnd(t *testing.T) {
-	a := New(creds)
+	a := New(creds, http.NotFoundHandler())
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 	h := a.Handler()
@@ -127,5 +127,24 @@ func TestCredentialsFromEnv(t *testing.T) {
 	t.Setenv(PasswordEnv, "correct horse battery")
 	if c, err := CredentialsFromEnv(); err != nil || c.User != "admin" {
 		t.Fatalf("set: %+v %v", c, err)
+	}
+}
+
+// The page's data is served behind the sign-in alone, under /api/ as the
+// data handler routes it.
+func TestDataBehindSignIn(t *testing.T) {
+	data := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(r.Method + " " + r.URL.Path))
+	})
+	h := New(creds, data).Handler()
+	if w := call(t, h, "GET", Prefix+"api/settings", ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("not signed in: %d %s", w.Code, w.Body)
+	}
+	c := sessionCookie(t, call(t, h, "POST", Prefix+"api/login", `{"user":"admin","password":"correct horse battery"}`))
+	if w := call(t, h, "GET", Prefix+"api/settings", "", c); w.Code != 200 || w.Body.String() != "GET /api/settings" {
+		t.Fatalf("signed in: %d %q", w.Code, w.Body)
+	}
+	if w := call(t, h, "POST", Prefix+"api/groups/save", `{}`, c); w.Body.String() != "POST /api/groups/save" {
+		t.Fatalf("a change: %d %q", w.Code, w.Body)
 	}
 }

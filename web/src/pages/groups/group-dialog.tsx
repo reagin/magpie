@@ -1,0 +1,139 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Plus, X } from "lucide-react";
+import { toast } from "sonner";
+import { routings, saveGroup, type Group, type GroupDraft, type ModelRef } from "@/api/groups.api";
+import { ModelPicker } from "@/components/model-picker";
+import { ProviderIcon } from "@/components/provider-icon";
+import { SortableList } from "@/components/sortable-list";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useGroupChange } from "./use-groups";
+
+const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "");
+
+function Row({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[72px_1fr] items-center gap-3">
+      <Label htmlFor={id} className="text-muted-foreground">{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+// GroupDialog adds a routing group, or edits one: its name, id, how it
+// routes, and its members in the order they are tried.
+export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { group: Group | null; open: boolean; onOpenChange: (o: boolean) => void; models: ModelRef[]; onDelete?: () => void }) {
+  const [name, setName] = useState("");
+  const [id, setID] = useState("");
+  const [idTouched, setIDTouched] = useState(false);
+  const [routing, setRouting] = useState("order");
+  const [members, setMembers] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(group?.name ?? "");
+    setID(group?.id ?? "");
+    setIDTouched(!!group);
+    setRouting(group?.routing || "order");
+    setMembers(group?.members ?? []);
+  }, [open, group]);
+
+  const byID = useMemo(() => {
+    const m = new Map(models.map((x) => [x.id, x]));
+    for (const info of group?.memberInfo ?? []) {
+      if (!m.has(info.id)) m.set(info.id, { id: info.id, name: info.name || info.model || info.id, provider: info.provider ?? "", providerName: info.provider ?? "", icon: info.icon });
+    }
+    return m;
+  }, [models, group]);
+
+  const save = useGroupChange<GroupDraft>("保存路由组失败", saveGroup);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (save.isPending) return;
+    const draft: GroupDraft = { id: slug(id || name), name: name.trim(), members, routing, from: group?.id };
+    if (!draft.id) {
+      toast.error("保存路由组失败", { description: "请填写名称" });
+      return;
+    }
+    save.mutate(draft, {
+      onSuccess: () => {
+        toast.success(group ? `已保存 ${draft.name || draft.id}` : `已添加 ${draft.name || draft.id}`);
+        onOpenChange(false);
+      },
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="top-[10vh] flex max-h-[80vh] translate-y-0 flex-col gap-0 p-0 sm:max-w-xl">
+        <DialogHeader className="border-b p-5 pb-4">
+          <DialogTitle>{group ? "编辑路由组" : "添加路由组"}</DialogTitle>
+          <DialogDescription className="sr-only">路由组把多个模型合成一个，请求按路由方式交给其中的成员</DialogDescription>
+        </DialogHeader>
+        <form id="group-form" onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5">
+          <Row id="group-name" label="名称">
+            <Input id="group-name" value={name} autoFocus onChange={(e) => { setName(e.target.value); if (!idTouched) setID(slug(e.target.value)); }} />
+          </Row>
+          <Row id="group-id" label="模型 ID">
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-xs text-muted-foreground">group/</span>
+              <Input id="group-id" className="font-mono" value={id} onChange={(e) => { setID(e.target.value); setIDTouched(true); }} autoComplete="off" spellCheck={false} />
+            </div>
+          </Row>
+          <Row id="group-routing" label="路由方式">
+            <Select value={routing} onValueChange={setRouting}>
+              <SelectTrigger id="group-routing" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {routings.map((r) => (
+                  <SelectItem key={r.value} value={r.value} title={r.hint}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Row>
+          <div className="mt-2 flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">成员</span>
+            <ModelPicker models={models} exclude={members} onPick={(m) => setMembers((ms) => [...ms, m.id])}>
+              <Button type="button" variant="ghost" size="sm"><Plus />添加成员</Button>
+            </ModelPicker>
+          </div>
+          <div className="overflow-hidden rounded-lg border">
+            {members.length === 0 ? (
+              <p className="px-3 py-6 text-center text-sm text-muted-foreground">还没有成员</p>
+            ) : (
+              <SortableList
+                className="divide-y divide-hairline"
+                ids={members}
+                itemLabel={(m) => byID.get(m)?.name ?? m}
+                onReorder={setMembers}
+                renderItem={(m, grip) => {
+                  const ref = byID.get(m);
+                  return (
+                    <div className="flex h-10 items-center gap-2.5 bg-card px-3">
+                      {grip}
+                      <ProviderIcon name={ref?.icon} className="size-4" />
+                      <span className="min-w-0 flex-1 truncate" title={m}>{ref?.name ?? m}</span>
+                      <span className="max-w-36 truncate text-xs text-muted-foreground">{ref?.providerName}</span>
+                      <Button type="button" variant="ghost" size="icon-xs" aria-label="移除成员" onClick={() => setMembers((ms) => ms.filter((x) => x !== m))}>
+                        <X />
+                      </Button>
+                    </div>
+                  );
+                }}
+              />
+            )}
+          </div>
+        </form>
+        <DialogFooter className="border-t px-5 py-3">
+          {group && onDelete && <Button type="button" variant="ghost" className="mr-auto text-destructive hover:text-destructive" onClick={onDelete}>删除</Button>}
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>取消</Button>
+          <Button type="submit" form="group-form">保存</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

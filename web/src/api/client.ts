@@ -1,0 +1,55 @@
+// The admin API's client: magpie serves it under /admin/api/ to a
+// signed-in session (internal/admin). A change is a POST with a JSON body,
+// which the server requires of every request that isn't a read.
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const base = "/admin/api/";
+
+type Query = Record<string, string | number | boolean | undefined>;
+
+function url(path: string, query?: Query) {
+  const u = new URL(base + path, window.location.origin);
+  for (const [k, v] of Object.entries(query ?? {})) {
+    if (v !== undefined && v !== "") u.searchParams.set(k, String(v));
+  }
+  return u.pathname + u.search;
+}
+
+async function send<T>(path: string, init: RequestInit, query?: Query): Promise<T> {
+  const res = await fetch(url(path, query), { credentials: "same-origin", ...init });
+  const type = res.headers.get("Content-Type") ?? "";
+  const body: unknown = type.includes("application/json") ? await res.json().catch(() => null) : await res.text();
+  if (!res.ok) {
+    const obj = (typeof body === "object" && body) || {};
+    const message =
+      ("error" in obj && typeof obj.error === "string" && obj.error) ||
+      (typeof body === "string" && body.trim()) ||
+      res.statusText;
+    const code = "code" in obj && typeof obj.code === "string" ? obj.code : undefined;
+    throw new ApiError(res.status, message, code);
+  }
+  return body as T;
+}
+
+export function get<T>(path: string, query?: Query, signal?: AbortSignal): Promise<T> {
+  return send<T>(path, { method: "GET", signal }, query);
+}
+
+export function post<T>(path: string, body: unknown = {}, query?: Query): Promise<T> {
+  return send<T>(
+    path,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    query,
+  );
+}

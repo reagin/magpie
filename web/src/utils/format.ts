@@ -1,0 +1,45 @@
+// One format for numbers, money and times across the page (DESIGN.md).
+
+const intFmt = new Intl.NumberFormat("zh-CN");
+
+export function formatInt(n: number | undefined): string {
+  return intFmt.format(n ?? 0);
+}
+
+// a token count, shortened past ten thousand: 12.3K, 4.5M
+export function formatTokens(n: number | undefined): string {
+  const v = n ?? 0;
+  if (Math.abs(v) < 10_000) return intFmt.format(v);
+  if (Math.abs(v) < 1_000_000) return `${(v / 1000).toFixed(1)}K`;
+  if (Math.abs(v) < 1_000_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  return `${(v / 1_000_000_000).toFixed(2)}B`;
+}
+
+export function formatMoney(n: number | undefined, currency = "USD"): string {
+  return new Intl.NumberFormat("zh-CN", { style: "currency", currency, maximumFractionDigits: (n ?? 0) < 1 ? 4 : 2 }).format(n ?? 0);
+}
+
+export function formatMs(ms: number | undefined): string {
+  const v = ms ?? 0;
+  if (v < 1000) return `${Math.round(v)} ms`;
+  return `${(v / 1000).toFixed(v < 10_000 ? 2 : 1)} s`;
+}
+
+const dateTime = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+export function formatDateTime(t: string | number | Date | undefined): string {
+  if (!t) return "—";
+  const d = new Date(t);
+  return Number.isNaN(d.getTime()) ? "—" : dateTime.format(d);
+}
+
+// how long ago t was, in a few words
+export function formatAgo(t: string | number | Date | undefined): string {
+  if (!t) return "—";
+  const s = (Date.now() - new Date(t).getTime()) / 1000;
+  if (Number.isNaN(s)) return "—";
+  if (s < 60) return "刚刚";
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86_400) return `${Math.floor(s / 3600)} 小时前`;
+  return `${Math.floor(s / 86_400)} 天前`;
+}

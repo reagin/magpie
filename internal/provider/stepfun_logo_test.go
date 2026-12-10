@@ -12,7 +12,7 @@ import (
 // still carry (zzstar101 on X).
 func TestStepFunLogoIsTheCurrentMark(t *testing.T) {
 	for _, name := range []string{"stepfun.svg", "stepfun-color.svg"} {
-		b, err := os.ReadFile("../gui/assets/icons/" + name)
+		b, err := os.ReadFile("../../web/public/icons/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}

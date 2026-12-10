@@ -269,10 +269,9 @@ func TestLoopGuardReadsEveryProtocol(t *testing.T) {
 }
 
 // What ordinary replies are made of is never taken for a loop, as
-// reasoning or as text: magpie's own source (gateway.go's 4,900 lines,
-// the GUI's 20,000 of JavaScript and its five languages of strings), its
-// docs and their tables, a log, a numbered list, a CSV, a hex table,
-// base64 and a run of rules and braces.
+// reasoning or as text: magpie's own source, the third-party notices'
+// prose, a log, a numbered list, a CSV, a hex table, base64 and a run of
+// rules and braces.
 func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	if raceOn {
 		// one goroutine feeding one loopGuard, so the race detector has
@@ -285,8 +284,8 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	var texts = map[string]string{}
 	for _, f := range []string{
 		"internal/gateway/gateway.go", "internal/gateway/fallback.go", "internal/gateway/anthropic.go",
-		"internal/gui/assets/app.js", "internal/gui/assets/i18n.js", "internal/gui/assets/app.css", "internal/gui/assets/plugins/routing/client.js", "internal/gui/assets/plugins/sessions/client.js", "internal/gui/assets/index.html",
-		"docs/code-standards.md", "LESSONS.md", "docs/subsystems/gateway-routing.md", "docs/subsystems/providers-accounts.md",
+		"internal/provider/provider.go", "internal/settings/settings.go",
+		"THIRD_PARTY_NOTICES", "README.md",
 		"go.sum",
 	} {
 		b, err := os.ReadFile(filepath.Join(root, f))
@@ -320,7 +319,7 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	// with no break at all, as a model writes a long paragraph, JSON or
 	// minified code on one line (#1489's run-on loops are found by how
 	// few its words are)
-	for _, f := range []string{"internal/gateway/gateway.go", "LESSONS.md", "internal/gui/assets/i18n.js", "log", "csv", "hex", "rules"} {
+	for _, f := range []string{"internal/gateway/gateway.go", "THIRD_PARTY_NOTICES", "log", "csv", "hex", "rules"} {
 		texts[f+" on one line"] = strings.Join(strings.Fields(texts[f]), " ")
 	}
 	var records strings.Builder

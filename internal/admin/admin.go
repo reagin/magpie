@@ -5,6 +5,7 @@ package admin
 
 import (
 	"encoding/json"
+	"io/fs"
 	"mime"
 	"net/http"
 	"strconv"
@@ -31,22 +32,31 @@ type Admin struct {
 
 // New is the admin page of the user creds names. data serves the page's
 // data, under /api/ (admin/api's Handler): a signed-in request to
-// Prefix+"api/..." reaches it as "/api/...".
-func New(creds Credentials, data http.Handler) *Admin {
+// Prefix+"api/..." reaches it as "/api/...". page is the built page
+// (web.FS), served to anyone: it signs in through the API.
+func New(creds Credentials, data http.Handler, page fs.FS) *Admin {
 	a := &Admin{creds: creds, now: time.Now, mux: http.NewServeMux()}
 	a.mux.HandleFunc("POST "+Prefix+"api/login", a.login)
 	a.mux.HandleFunc("POST "+Prefix+"api/logout", a.logout)
 	a.mux.HandleFunc("GET "+Prefix+"api/session", a.signedIn(a.session))
 	a.mux.Handle(Prefix+"api/", a.signedIn(http.StripPrefix(strings.TrimSuffix(Prefix, "/"), data).ServeHTTP))
+	a.mux.Handle(Prefix, servePage(page))
 	return a
 }
 
 // Handler is the admin page's routes. A request that changes something
 // carries a JSON body: a form another site's page posts can't, so the
-// session cookie, SameSite=Strict besides, never acts for that page.
+// session cookie, SameSite=Strict besides, never acts for that page; and
+// no other site may frame the page.
 func (a *Admin) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
+		h := w.Header()
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		if strings.HasPrefix(r.URL.Path, Prefix+"api/") {
+			h.Set("Cache-Control", "no-store")
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !jsonBody(r) {
 			writeError(w, http.StatusUnsupportedMediaType, "send the request as application/json")
 			return

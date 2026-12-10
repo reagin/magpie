@@ -4,6 +4,10 @@
 
 # the admin page: its packages and its build
 /web/node_modules/
-/web/dist/
+/web/dist/*
+!/web/dist/.gitkeep
+
+# the deployment's own settings: the admin's password among them
+/.env
 
 .DS_Store

@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -40,7 +41,7 @@ func sessionCookie(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 // HttpOnly, SameSite=Strict cookie on the admin page's path, and signing
 // out ends it.
 func TestSignInAndOut(t *testing.T) {
-	h := New(creds, http.NotFoundHandler()).Handler()
+	h := New(creds, http.NotFoundHandler(), fstest.MapFS{}).Handler()
 	if w := call(t, h, "GET", Prefix+"api/session", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("not signed in: %d", w.Code)
 	}
@@ -66,7 +67,7 @@ func TestSignInAndOut(t *testing.T) {
 // A client that gets the password wrong maxFails times is refused, the
 // right one too, until failWindow has passed.
 func TestWrongSignInsLockTheClientOut(t *testing.T) {
-	a := New(creds, http.NotFoundHandler())
+	a := New(creds, http.NotFoundHandler(), fstest.MapFS{})
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 	h := a.Handler()
@@ -86,7 +87,7 @@ func TestWrongSignInsLockTheClientOut(t *testing.T) {
 // A request that changes something carries a JSON body: a form another
 // site posts is refused before anything reads it.
 func TestFormPostsRefused(t *testing.T) {
-	h := New(creds, http.NotFoundHandler()).Handler()
+	h := New(creds, http.NotFoundHandler(), fstest.MapFS{}).Handler()
 	r := httptest.NewRequest("POST", Prefix+"api/login", strings.NewReader("user=admin&password=correct+horse+battery"))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
@@ -98,7 +99,7 @@ func TestFormPostsRefused(t *testing.T) {
 
 // A session ends sessionTTL after it began.
 func TestSessionsEnd(t *testing.T) {
-	a := New(creds, http.NotFoundHandler())
+	a := New(creds, http.NotFoundHandler(), fstest.MapFS{})
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 	h := a.Handler()
@@ -136,7 +137,7 @@ func TestDataBehindSignIn(t *testing.T) {
 	data := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(r.Method + " " + r.URL.Path))
 	})
-	h := New(creds, data).Handler()
+	h := New(creds, data, fstest.MapFS{}).Handler()
 	if w := call(t, h, "GET", Prefix+"api/settings", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("not signed in: %d %s", w.Code, w.Body)
 	}
@@ -146,5 +147,34 @@ func TestDataBehindSignIn(t *testing.T) {
 	}
 	if w := call(t, h, "POST", Prefix+"api/groups/save", `{}`, c); w.Body.String() != "POST /api/groups/save" {
 		t.Fatalf("a change: %d %q", w.Code, w.Body)
+	}
+}
+
+// The page is served to anyone: its files as they are, and index.html for
+// a path the page routes itself.
+func TestPageServed(t *testing.T) {
+	page := fstest.MapFS{
+		"index.html":       {Data: []byte("<!doctype html>page")},
+		"assets/app-1.js":  {Data: []byte("js")},
+		"icons/openai.svg": {Data: []byte("<svg/>")},
+	}
+	h := New(creds, http.NotFoundHandler(), page).Handler()
+	for path, want := range map[string]string{
+		Prefix:                      "<!doctype html>page",
+		Prefix + "index.html":       "<!doctype html>page",
+		Prefix + "providers/openai": "<!doctype html>page",
+		Prefix + "assets/app-1.js":  "js",
+		Prefix + "icons/openai.svg": "<svg/>",
+	} {
+		w := call(t, h, "GET", path, "")
+		if w.Code != 200 || w.Body.String() != want {
+			t.Errorf("%s: %d %q", path, w.Code, w.Body)
+		}
+	}
+	if w := call(t, h, "GET", Prefix+"assets/app-1.js", ""); !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("assets kept: %q", w.Header().Get("Cache-Control"))
+	}
+	if w := call(t, h, "GET", Prefix, ""); w.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
+		t.Errorf("framed: %q", w.Header().Get("Content-Security-Policy"))
 	}
 }

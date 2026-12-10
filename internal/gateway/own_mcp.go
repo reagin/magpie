@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/mcpauth"
+	"github.com/yetone/magpie/internal/mcp/mcpauth"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"

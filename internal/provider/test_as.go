@@ -12,7 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/filememo"
 )
 
 // A relay can serve only the agents its plan is sold for, and tell them by

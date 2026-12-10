@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/codexcat"
 )
 
 // A group reasons when a member does: a member that doesn't think is no

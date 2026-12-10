@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/yetone/magpie/internal/claudetui"
+	"github.com/yetone/magpie/internal/bridge/claudetui"
 )
 
 // Claude Code records an accepted Bypass Permissions disclaimer in its

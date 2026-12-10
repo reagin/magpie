@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // #1547 (PennyVibe), between two magpies: a computer with another magpie

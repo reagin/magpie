@@ -29,7 +29,7 @@ import (
 	"strconv"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // OpenCodeListEvery is how often, as RefreshEvery writes it, the gateway

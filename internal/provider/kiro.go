@@ -38,9 +38,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/settings"
 )
 

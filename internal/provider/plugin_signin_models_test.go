@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // A sign-in to a plugin's provider is offered with the models its

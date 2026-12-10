@@ -27,11 +27,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/proc"
-	"github.com/yetone/magpie/internal/redact"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/network/signinpage"
+	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/signinpage"
 )
 
 // The vendors' sign-in pages; vars so tests can point them elsewhere.

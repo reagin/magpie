@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 func systemCABundle() string { return "" }

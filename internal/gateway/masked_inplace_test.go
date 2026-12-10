@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/gwmw"
-	"github.com/yetone/magpie/internal/maskrec"
+	"github.com/yetone/magpie/internal/gateway/gwmw"
+	"github.com/yetone/magpie/internal/privacy/maskrec"
 )
 
 // maskedBody is a 300 KB chat body whose last turn is a placeholder

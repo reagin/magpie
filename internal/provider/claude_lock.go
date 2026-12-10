@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/claudelock"
+	"github.com/yetone/magpie/internal/bridge/claudelock"
+	"github.com/yetone/magpie/internal/platform/appdir"
 )
 
 // Claude Code refreshes its sign-in under two of its own locks, in this

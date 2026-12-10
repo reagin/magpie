@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/codexcat"
+	"github.com/yetone/magpie/internal/bridge/codexcat"
 )
 
 // Two providers both called Codex, each serving GPT-6.1-Sol (nb5p on

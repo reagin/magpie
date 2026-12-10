@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
 )
 
 // held answers once `want` requests are in at once (or after a while), so

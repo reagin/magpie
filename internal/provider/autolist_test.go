@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/agentenv"
 	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/platform/agentenv"
 )
 
 func autolistHome(t *testing.T) {

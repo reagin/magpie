@@ -17,7 +17,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // FastWord is the last part of a member typed to be sent fast.

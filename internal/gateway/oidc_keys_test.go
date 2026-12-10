@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
-	"github.com/yetone/magpie/internal/oidc"
-	"github.com/yetone/magpie/internal/oidc/oidctest"
+	"github.com/yetone/magpie/internal/access/oidc"
+	"github.com/yetone/magpie/internal/access/oidc/oidctest"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // #4531 (xazaj on X): a GitHub Actions job trades its OIDC token for a

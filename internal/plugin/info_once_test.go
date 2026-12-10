@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 // A request is told the provider as info builds it once for its account,

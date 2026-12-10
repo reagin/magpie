@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/codexcat"
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/settings"
 )
 

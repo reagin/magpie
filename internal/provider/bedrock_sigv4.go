@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/sigv4"
+	"github.com/yetone/magpie/internal/network/sigv4"
 )
 
 // SignsWithAccessKey reports whether p is Amazon Bedrock (its runtime or

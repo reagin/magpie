@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // A prepaid wallet (SuperMagic's points, #3950) tells how much is left in

@@ -11,8 +11,8 @@ import (
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // #1370 (maicent): the Usage page counted a Kimi Code membership's k3 at
@@ -85,7 +85,7 @@ func TestKimiCodeCost(t *testing.T) {
 // kimiSessionHome is a sandbox HOME with the Kimi Code models.dev entries
 // of kimi_code_catalog.json, and a Kimi Code wire file of its own sign-in's
 // calls, each line a usage.record in the shape the #1607 reporter quoted
-// from their own file (internal/sessions' kimiRecordLine): model is the
+// from their own file (internal/usage/sessions' kimiRecordLine): model is the
 // key of the [models."…"] table the call used. Its calls are what the
 // session reader reads of it.
 func kimiSessionHome(t *testing.T, at time.Time, models ...string) []sessions.Call {

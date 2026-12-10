@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/tidwall/jsonc"
-	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // Antigravity's CLI, agy, on a Gemini API key of the user's own: with

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/yetone/magpie/internal/netproxy"
+	"github.com/yetone/magpie/internal/network/netproxy"
 	"github.com/yetone/magpie/internal/settings"
 )
 

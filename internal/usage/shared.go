@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // ThisComputer is the Filter.Computer of the calls made here.

@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/dayzone"
+	"github.com/yetone/magpie/internal/platform/dayzone"
 	"github.com/yetone/magpie/internal/settings"
 )
 

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/edit"
+	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/steady"
 	"github.com/yetone/magpie/internal/usage"
 )
 

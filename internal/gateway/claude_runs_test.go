@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/claudetui"
+	"github.com/yetone/magpie/internal/bridge/claudetui"
 	"github.com/yetone/magpie/internal/provider"
 )
 

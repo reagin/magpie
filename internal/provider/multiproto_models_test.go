@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/yetone/magpie/internal/agentenv"
 	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/platform/agentenv"
 )
 
 // A provider whose protocols are served at bases of their own is asked

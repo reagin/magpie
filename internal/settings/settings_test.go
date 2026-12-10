@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/redact"
+	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/privacy/redact"
 )
 
 func TestRoundTrip(t *testing.T) {

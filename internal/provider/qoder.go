@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/qoder"
+	"github.com/yetone/magpie/internal/provider/qoder"
 	"github.com/yetone/magpie/internal/settings"
 )
 

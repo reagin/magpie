@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // The loop's full look, every loginSwitchEvery, lists no processes when

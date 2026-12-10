@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/filememo"
 )
 
 // PublicRef reads the groups magpie holds without copying them: it is asked

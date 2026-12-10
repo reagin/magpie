@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // Settings' replyModel member names the routing group's member that

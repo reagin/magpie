@@ -34,9 +34,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/filelock"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/platform/filelock"
 )
 
 // ChatGPTAPIID is the subscription's id, as a provider and in logins.json.

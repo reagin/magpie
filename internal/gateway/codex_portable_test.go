@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/yetone/magpie/internal/codexsummary"
+	"github.com/yetone/magpie/internal/bridge/codexsummary"
 )
 
 // A rollout written portable (sessions.PortCodexRollouts) holds, in place

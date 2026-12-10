@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // visionPost sends one JSON-RPC body to the image recognition MCP server

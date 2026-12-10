@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // expiredWords: a 401 that says the access token has expired and asks

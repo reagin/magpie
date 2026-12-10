@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 // historyLog writes n calls of 90 days ago, a second apart, and one at

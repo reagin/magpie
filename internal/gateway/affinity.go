@@ -41,10 +41,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/steady"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/probelog"
+	"github.com/yetone/magpie/internal/platform/probelog"
 	"github.com/yetone/magpie/internal/provider"
 )
 

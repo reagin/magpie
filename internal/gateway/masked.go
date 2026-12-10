@@ -10,8 +10,8 @@ import (
 	"unsafe"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/gwmw"
-	"github.com/yetone/magpie/internal/maskrec"
+	"github.com/yetone/magpie/internal/gateway/gwmw"
+	"github.com/yetone/magpie/internal/privacy/maskrec"
 )
 
 // Masked is what masking swapped in a request, for the Routing page and

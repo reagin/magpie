@@ -22,12 +22,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/yetone/magpie/internal/ghtoken"
-	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/libc"
-	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/source"
-	"github.com/yetone/magpie/internal/stall"
+	"github.com/yetone/magpie/internal/network/ghtoken"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/network/source"
+	"github.com/yetone/magpie/internal/network/stall"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/libc"
 )
 
 // BunVersion is the Bun magpie downloads to run plugins with the first

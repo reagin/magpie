@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // The credits a card used each day are counted on the days of this

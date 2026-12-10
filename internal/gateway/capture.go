@@ -7,7 +7,7 @@ import (
 	"os"
 	"unsafe"
 
-	"github.com/yetone/magpie/internal/redact"
+	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/usage"
 )
 

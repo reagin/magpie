@@ -33,7 +33,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 // vertexHome gives a test a home of its own with no Google credentials in

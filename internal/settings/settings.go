@@ -25,16 +25,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/capre"
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/fonts"
-	"github.com/yetone/magpie/internal/lastgood"
-	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/redact"
-	"github.com/yetone/magpie/internal/steady"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/platform/capre"
+	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/platform/fonts"
+	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/steady"
+	"github.com/yetone/magpie/internal/privacy/redact"
 )
 
 // CodexAutoReviewSession is the CodexAutoReview that runs Codex's
@@ -152,7 +152,7 @@ type Settings struct {
 	// Currency is what a cost — the Usage page's, the tray panel's, the
 	// TUI's and the CLI's — is shown converted to: usd (its native
 	// currency, list prices being in dollars) or cny, at a live exchange
-	// rate (see internal/fx). A vendor's own balance, already in its own
+	// rate (see internal/provider/fx). A vendor's own balance, already in its own
 	// currency (a Chinese relay's ¥), is never touched by this. "provider"
 	// shows each provider's costs in the currency it prices in (yuan for
 	// one that sells in China's, provider.PricesInYuan; dollars for the
@@ -316,7 +316,7 @@ type Settings struct {
 	// RedactKinds turns the other kinds of personal data on or off one by
 	// one, by redact.Categories' ids (ssn, ip, home…), under
 	// RedactPersonal: only the user's choices, a kind not in it is as its
-	// category's On says. RedactModel has a local model (internal/pii) find
+	// category's On says. RedactModel has a local model (internal/privacy/pii) find
 	// what the rules can't as well, a name or an address in free text,
 	// under Redact and RedactPersonal; it is this computer's own, as the
 	// model is downloaded on it. RedactShape sends a key as a made-up key
@@ -699,7 +699,7 @@ type Settings struct {
 	// ClaudeRegionHold holds a Claude subscription's requests, and the
 	// Claude Code runs magpie starts for its accounts, while the network
 	// way out they would take is in a region Anthropic doesn't list as
-	// supported (internal/egress, @alterxyz4 on X). A way out not known
+	// supported (internal/network/egress, @alterxyz4 on X). A way out not known
 	// (the lookup failed) holds nothing. Off, as by default, magpie only
 	// warns.
 	ClaudeRegionHold bool `json:"claudeRegionHold,omitempty"`

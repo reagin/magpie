@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/platform/lastgood"
 )
 
 // LoadChecked tells settings that aren't there (no error) from settings

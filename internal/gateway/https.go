@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/mtls"
+	"github.com/yetone/magpie/internal/network/mtls"
 	"github.com/yetone/magpie/internal/settings"
 )
 

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/settings"
 )
 

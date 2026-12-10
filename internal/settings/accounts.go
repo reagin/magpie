@@ -4,7 +4,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/filememo"
 )
 
 // AccountDiscoveryOff is whether magpie leaves agents' sign-ins unread

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // agyRunning has agyRunningOwn see ps, with env as each one's

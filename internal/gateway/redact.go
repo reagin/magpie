@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/gwmw"
-	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/masking"
-	"github.com/yetone/magpie/internal/maskrec"
+	"github.com/yetone/magpie/internal/gateway/gwmw"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/privacy/masking"
+	"github.com/yetone/magpie/internal/privacy/maskrec"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )

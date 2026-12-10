@@ -17,9 +17,9 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
-	"github.com/yetone/magpie/internal/codexcat"
+	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // respUp is a Responses provider that answers each turn with one message

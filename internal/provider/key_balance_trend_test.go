@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/agentenv"
+	"github.com/yetone/magpie/internal/platform/agentenv"
 )
 
 // A key's balance card carries its trend: the Usage page's "Balance over

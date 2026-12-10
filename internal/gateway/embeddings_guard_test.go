@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/pii"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/privacy/pii"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -17,7 +17,7 @@ import (
 // panicked in the model's tokenizer, on the model's own goroutine, and
 // magpie exited with code 2. The real model reads it now, the vendor gets
 // the request, and the next request is served. It needs the model's
-// files, in MAGPIE_GUARD_DIR, as internal/pii/guard's tests do.
+// files, in MAGPIE_GUARD_DIR, as internal/privacy/pii/guard's tests do.
 func TestEmbeddingsWithAStrayByteUnderAstrLinkGuard(t *testing.T) {
 	src := os.Getenv("MAGPIE_GUARD_DIR")
 	if src == "" {

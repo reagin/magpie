@@ -1,7 +1,7 @@
 package access
 
 import (
-	"github.com/yetone/magpie/internal/dayzone"
+	"github.com/yetone/magpie/internal/platform/dayzone"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 

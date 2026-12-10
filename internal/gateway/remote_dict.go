@@ -18,8 +18,8 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/platform/zstdidle"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/zstdidle"
 )
 
 // A magpie using another magpie in the cloud (a Remote magpie provider:

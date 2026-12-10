@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/coderun"
+	"github.com/yetone/magpie/internal/mcp/coderun"
 	"github.com/yetone/magpie/internal/settings"
 )
 

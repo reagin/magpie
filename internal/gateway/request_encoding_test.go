@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // postEncoded sends body to the running gateway at path with the given

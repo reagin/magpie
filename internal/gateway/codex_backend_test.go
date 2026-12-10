@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/yetone/magpie/internal/codexcat"
-	"github.com/yetone/magpie/internal/gwmw"
+	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"

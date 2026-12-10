@@ -10,7 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // GatewaySessionWindow returns gateway sessions and their daily usage for a

@@ -4,7 +4,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // envRef is a reference to an environment variable in a server's headers

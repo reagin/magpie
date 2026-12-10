@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yetone/magpie/internal/netproxy"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/network/source"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/source"
 )
 
 // JonahFu on X: GitHub is reached only through a proxy, the vendors

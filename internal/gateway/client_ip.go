@@ -3,7 +3,7 @@ package gateway
 import (
 	"net/http"
 
-	"github.com/yetone/magpie/internal/usageapi"
+	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
 // clientIP is the address a request came from, for its usage row: the

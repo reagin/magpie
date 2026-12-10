@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/wslrun"
 )
 
 // leanRun is what a run of a leanHarness was started with and told (its

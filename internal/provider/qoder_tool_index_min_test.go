@@ -3,7 +3,7 @@ package provider
 import (
 	"testing"
 
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // Qoder's plugin before 0.2.65 joined two tool calls Qoder streams at one
@@ -13,7 +13,7 @@ import (
 // on a version that keeps them apart.
 func TestQoderMoversKeepToolCallsAtOneIndexApart(t *testing.T) {
 	for _, id := range []string{"qoder", QoderCNID} {
-		if update.Newer("0.2.65", movers[id].min) {
+		if semver.Newer("0.2.65", movers[id].min) {
 			t.Fatalf("the %s mover installs opencode-qoder-auth %s, which joins two tool calls at one index into invalid JSON", id, movers[id].min)
 		}
 	}

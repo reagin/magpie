@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // TestRemotePathNotPassedIsNotTooOld: a Remote magpie whose reads of its

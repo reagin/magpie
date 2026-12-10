@@ -3,7 +3,7 @@ package provider
 import (
 	"testing"
 
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // Qoder's plugin before 0.2.52 read a model list with every paid model off
@@ -13,7 +13,7 @@ import (
 // list again. The mover keeps every moved user on a version that does.
 func TestQoderMoverHasTheFreeViewRenewal(t *testing.T) {
 	for _, id := range []string{"qoder", QoderCNID} {
-		if update.Newer("0.2.52", movers[id].min) {
+		if semver.Newer("0.2.52", movers[id].min) {
 			t.Fatalf("the %s mover installs opencode-qoder-auth %s, which lists only the free models on a job token Qoder no longer takes in full", id, movers[id].min)
 		}
 	}

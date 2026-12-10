@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/filememo"
 )
 
 // TestTerminalChangeIsNoticedWithoutARequest (Zerlight0653 on X): `magpie

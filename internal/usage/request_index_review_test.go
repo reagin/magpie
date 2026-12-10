@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 func TestRequestMatchIndexEquivalent(t *testing.T) {

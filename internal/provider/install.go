@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/claudecode"
-	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/bridge/claudecode"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // agentCLI is a CLI a subscription runs through: how to find it, and the

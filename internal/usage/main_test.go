@@ -3,7 +3,7 @@ package usage
 import (
 	"testing"
 
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 // TestMain gives the package a home of its own (testenv): a test that

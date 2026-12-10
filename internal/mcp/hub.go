@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/mcpauth"
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/mcp/mcpauth"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // Router is the MCP router as the gateway asks it (gateway.MCPHub).

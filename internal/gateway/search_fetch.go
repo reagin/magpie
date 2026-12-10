@@ -20,9 +20,9 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
-	"github.com/yetone/magpie/internal/netproxy"
+	"github.com/yetone/magpie/internal/network/netproxy"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // The web search MCP server's second tool, web_fetch (#2286, blackrion):

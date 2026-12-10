@@ -19,7 +19,7 @@ package gateway
 //     the usage log: the larger of the provider's mean call in the window
 //     and the request's body at its model's input price
 //     (budget.HoldPrice). Parallel requests so go past a budget by about
-//     one call, as a gateway key's limit does (internal/budget).
+//     one call, as a gateway key's limit does (internal/usage/budget).
 //   - A usage log that can't be read holds the provider, told so, and it
 //     is asked again a minute later: what was spent is unknown, never
 //     nothing (fail toward not overspending).
@@ -31,9 +31,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // budgetUnreadRetry is when a provider held as its spend can't be read is

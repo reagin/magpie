@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/agentenv"
+	"github.com/yetone/magpie/internal/platform/agentenv"
 )
 
 // The replies below are the shapes the QianWen CLI (@qianwenai/qianwen-cli

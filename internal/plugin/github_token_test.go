@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/ghtoken"
+	"github.com/yetone/magpie/internal/network/ghtoken"
 	"github.com/yetone/magpie/internal/settings"
 )
 

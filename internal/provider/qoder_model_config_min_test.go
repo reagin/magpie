@@ -3,7 +3,7 @@ package provider
 import (
 	"testing"
 
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // Qoder's plugin before 0.2.54 sent a model's whole model-list entry as the
@@ -14,7 +14,7 @@ import (
 // every moved Qoder and Qoder CN user on a version that has it.
 func TestQoderMoversSendTheClientsModelConfig(t *testing.T) {
 	for _, id := range []string{"qoder", QoderCNID} {
-		if update.Newer("0.2.54", movers[id].min) {
+		if semver.Newer("0.2.54", movers[id].min) {
 			t.Fatalf("the %s mover installs opencode-qoder-auth %s, which sends the model-list entry as model_config", id, movers[id].min)
 		}
 	}

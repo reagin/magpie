@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/filelock"
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/platform/filememo"
 )
 
 // reorderedAt holds, per provider id, when the user last changed which of

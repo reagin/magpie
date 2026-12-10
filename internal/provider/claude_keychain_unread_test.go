@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 func fakeClaudeKeychain(t *testing.T, exit int, output string) {

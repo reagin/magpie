@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/platform/lastgood"
 )
 
 // sarosaka1023 on X: providers.json edited by hand while magpie runs, with

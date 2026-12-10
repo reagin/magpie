@@ -10,8 +10,8 @@ import (
 
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // 迎风渡 on Discord: a DeepSeek call an agent made on its own, not through

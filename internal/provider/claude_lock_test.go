@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/claudelock"
-	"github.com/yetone/magpie/internal/filelock"
+	"github.com/yetone/magpie/internal/bridge/claudelock"
+	"github.com/yetone/magpie/internal/platform/filelock"
 )
 
 // claudeLockAccounts signs Claude Code in to b, with a saved beside it,

@@ -22,7 +22,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // cursorEfforts are the effort words of Cursor's ids, the levels magpie

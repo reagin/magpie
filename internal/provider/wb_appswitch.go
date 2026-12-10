@@ -36,8 +36,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/steady"
 )
 
 // AppSignIn is one account an app has been signed in to, which magpie can

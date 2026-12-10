@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/claudeseal"
+	"github.com/yetone/magpie/internal/bridge/claudeseal"
 	"github.com/yetone/magpie/internal/provider"
 )
 

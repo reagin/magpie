@@ -15,7 +15,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // gheName is an enterprise's subdomain of ghe.com: one DNS label.

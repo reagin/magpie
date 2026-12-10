@@ -19,12 +19,12 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/testenv"
 	"github.com/yetone/magpie/internal/usage"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 func TestClaudeSearchFetchOfferMatrix(t *testing.T) {

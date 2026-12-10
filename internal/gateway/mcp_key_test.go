@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/mcpauth/mcpauthtest"
+	"github.com/yetone/magpie/internal/mcp/mcpauth/mcpauthtest"
 	"github.com/yetone/magpie/internal/provider"
 )
 

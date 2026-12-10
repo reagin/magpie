@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
 )
 
 // #5655 (jerrychoi; iamnil on Discord): two accounts, one session. Claude

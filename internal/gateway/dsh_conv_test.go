@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // Kumo31 on Discord: dsh's chat-completions and messages routes send no

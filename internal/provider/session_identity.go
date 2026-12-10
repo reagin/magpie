@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/settings"
 )
 

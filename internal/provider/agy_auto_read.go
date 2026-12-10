@@ -38,8 +38,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // agyUsageCmdMin is the first agy with `agy usage`.
@@ -96,7 +96,7 @@ func agyHasUsageCmd() bool {
 	}
 	v := AgyVersion()
 	// an answer that isn't a version is unknown: Newer is false for it
-	return update.Newer(v, "0.0.0") && !update.Newer(agyUsageCmdMin, v)
+	return semver.Newer(v, "0.0.0") && !semver.Newer(agyUsageCmdMin, v)
 }
 
 // agyPluginJudgesUsage says pp, agy-cli, declares usageCmdOnly: it checks
@@ -135,7 +135,7 @@ func agyAutoAsked(user string, at time.Time) {
 func agyReadsItself(ctx context.Context, pp plugin.Provider, on Login) bool {
 	v := agyPluginVersion(pp)
 	return on.User != "" && on.Lapsed == "" && !heldRead(ctx) &&
-		v != "" && !update.Newer(agyCLIUsageCmdMin, v)
+		v != "" && !semver.Newer(agyCLIUsageCmdMin, v)
 }
 
 // agyAutoShown is the card of the account agy is on, on, as magpie's own

@@ -28,10 +28,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/egress"
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/gateway/routes"
+	"github.com/yetone/magpie/internal/network/egress"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -3606,7 +3606,7 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 	if len(cs) < 2 {
 		return cs, wg
 	}
-	// the routing's strategy orders them (internal/routes): Smart, or one
+	// the routing's strategy orders them (internal/gateway/routes): Smart, or one
 	// a plugin registered; one not registered leaves them in their order
 	st, ok := routes.Find(p.Routing)
 	if ok && dry {

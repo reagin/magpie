@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/agentenv"
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/agentenv"
+	"github.com/yetone/magpie/internal/platform/filememo"
 )
 
 // mythosCatalogs puts models.dev's catalogs as they were on 10-27, cut to

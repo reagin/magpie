@@ -25,8 +25,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/capre"
-	"github.com/yetone/magpie/internal/edit"
+	"github.com/yetone/magpie/internal/platform/capre"
+	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/settings"
 )
 

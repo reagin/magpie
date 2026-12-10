@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/yetone/magpie/internal/fonts"
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/fonts"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 func TestFontChoicesPersistAndStayLocal(t *testing.T) {

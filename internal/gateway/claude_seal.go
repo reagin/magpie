@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/tidwall/gjson"
-	"github.com/yetone/magpie/internal/claudeseal"
+	"github.com/yetone/magpie/internal/bridge/claudeseal"
 )
 
 // Claude's signed reasoning through a Responses client (mysterious_dove_96933

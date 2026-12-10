@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/otlp"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
+	"github.com/yetone/magpie/internal/usage/otlp"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // fastOTel has the exporter read the agents' transcripts and send what it

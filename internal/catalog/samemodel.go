@@ -5,7 +5,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // SameModel is a model's name as vendors agree on it: lowercase, without

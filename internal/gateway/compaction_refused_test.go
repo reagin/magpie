@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/codexsummary"
+	"github.com/yetone/magpie/internal/bridge/codexsummary"
 )
 
 // hey_boyce on X: OpenAI turned a turn away for magpie's own compaction

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yetone/magpie/internal/netproxy"
+	"github.com/yetone/magpie/internal/network/netproxy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -108,7 +108,7 @@ func ProxyOfLogin(id, user string) string {
 
 // ClaudeProxies are the distinct proxy choices the Claude subscription's
 // accounts send their requests through (ProxyOfLogin): what
-// internal/egress looks the way out up through. No account, none: a user
+// internal/network/egress looks the way out up through. No account, none: a user
 // without one is never looked up for.
 func ClaudeProxies() []string {
 	var out []string

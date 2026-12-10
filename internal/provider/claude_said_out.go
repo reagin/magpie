@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 func claudeSaidOutPath() string { return filepath.Join(filepath.Dir(Path()), "claude-limits.json") }

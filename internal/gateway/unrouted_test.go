@@ -13,7 +13,7 @@ import (
 	"time"
 	"weak"
 
-	"github.com/yetone/magpie/internal/gwmw"
+	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/settings"
 )
 

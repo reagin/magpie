@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yetone/magpie/internal/mcpauth"
+	"github.com/yetone/magpie/internal/mcp/mcpauth"
 )
 
 // A remote server can hold several accounts: sets of headers of its own

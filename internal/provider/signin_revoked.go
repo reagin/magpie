@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // revokedPrefix starts a savedLogin's Refused when it holds the mark of a

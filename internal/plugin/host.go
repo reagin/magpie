@@ -27,12 +27,12 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/lastgood"
-	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/steady"
 )
 
 //go:embed host.js
@@ -570,7 +570,7 @@ var errHostsEnded = errors.New("magpie is restarting; the plugins are back in a 
 
 // EndHosts stops every plugin host, waits until each has been waited for,
 // and starts none after: what magpie runs before it puts a new version in
-// its own place (update.Reexec). A host still running at the exec was one
+// its own place (a re-exec). A host still running at the exec was one
 // nothing waited for after it, so each restart to update (magpie web's
 // AutoRestart) left one <defunct> magpie-bun under magpie's pid for as long
 // as it ran (#3285, found by skygunner and AAEE86; acezan on Discord saw
@@ -1439,7 +1439,7 @@ func startOn(ctx context.Context, bun string) (*host, bool, error) {
 	var held []Loaded
 	for _, e := range l.Plugins {
 		// a plugin that is only gateway middleware or an agent runs in
-		// magpie (internal/middleware, internal/agentplug), not here
+		// magpie (internal/plugin/middleware, internal/agentplug), not here
 		if e.Off || InMagpieOnly(Target(e.Spec)) {
 			continue
 		}
@@ -2554,7 +2554,7 @@ func hostEnv(env []string) []string {
 	}
 	out = append(out, "MAGPIE_ADDR="+addr)
 	// a plugin that drives an agent's interactive mode runs
-	// `$MAGPIE_EXE tui-helper` (internal/tuihelper) for its terminal
+	// `$MAGPIE_EXE tui-helper` (internal/bridge/tuihelper) for its terminal
 	if exe, err := os.Executable(); err == nil {
 		out = append(out, "MAGPIE_EXE="+exe)
 	}

@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // limitedUpstream is a provider whose every call uses 300 input and 50
@@ -254,7 +254,7 @@ func TestKeyLimitWindowResets(t *testing.T) {
 func TestKeyLimitReservationsStayInTheirWindow(t *testing.T) {
 	for _, period := range access.Periods {
 		if period == "total" {
-			continue // one window that never ends: no boundary to cross (internal/budget's total_test.go holds it)
+			continue // one window that never ends: no boundary to cross (internal/usage/budget's total_test.go holds it)
 		}
 		for _, cap := range []struct {
 			name   string
@@ -279,7 +279,7 @@ func TestKeyLimitReservationsStayInTheirWindow(t *testing.T) {
 				}
 				if period == "account" {
 					// the account's 5 hours, read: each begins where the last ended
-					// (a window not read holds its reservations, internal/budget's
+					// (a window not read holds its reservations, internal/usage/budget's
 					// account_test.go)
 					lim.Account, lim.AccountWindow = "codex/me@example.com", "5h"
 					origin := at.Add(-2 * time.Hour)

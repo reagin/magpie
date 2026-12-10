@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
 )
 
 // GroupPlan is where a group's requests would go now, as its editor shows

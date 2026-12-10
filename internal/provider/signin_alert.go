@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/filelock"
+	"github.com/yetone/magpie/internal/platform/filelock"
 )
 
 // SignInAlert is a sign-in to tell the user of. Kind is "lapsed" for an

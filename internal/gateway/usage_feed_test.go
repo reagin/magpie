@@ -11,7 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
-	"github.com/yetone/magpie/internal/usageapi"
+	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
 // rdsaltbo on X (#6060): GET /v1/magpie/usage/requests?cursor= reads the

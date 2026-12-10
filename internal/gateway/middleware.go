@@ -7,16 +7,16 @@ import (
 	"slices"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/gwmw"
-	"github.com/yetone/magpie/internal/middleware"
+	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/plugin/middleware"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
 
 // serveAgent is serve for a request an agent sent: the agent middleware
 // of the gateway's middleware point (gwmw.Agents: the JS gateway middleware
-// plugins, internal/middleware, while plugins/middleware is on) see its
+// plugins, internal/plugin/middleware, while plugins/middleware is on) see its
 // body first, and its reply on the way back, in the agent's own API.
 // magpie's own requests through serve (titles, the router's classifier,
 // search and vision stand-ins) go without them, as their replies are

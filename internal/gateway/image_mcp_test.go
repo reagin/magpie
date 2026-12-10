@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 func imagePost(h http.Handler, addr, body string, hdr ...string) *httptest.ResponseRecorder {

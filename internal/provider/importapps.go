@@ -23,11 +23,11 @@ import (
 	"strings"
 
 	"github.com/tidwall/jsonc"
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/edit"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/platform/edit"
+	_ "github.com/yetone/magpie/internal/platform/sqlitedb"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/settings"
-	_ "github.com/yetone/magpie/internal/sqlitedb"
 )
 
 // AppSource is one app magpie can import from, with what it holds.

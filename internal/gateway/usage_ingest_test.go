@@ -16,10 +16,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/usage"
-	"github.com/yetone/magpie/internal/usageapi"
+	"github.com/yetone/magpie/internal/usage/budget"
+	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
 type ingestReply struct {

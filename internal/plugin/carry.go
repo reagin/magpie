@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/settings"
 )
 

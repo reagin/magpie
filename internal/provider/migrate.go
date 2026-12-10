@@ -41,14 +41,15 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
-	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/lastgood"
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // A migration's states.
@@ -546,7 +547,7 @@ func lockMoves() (func(), error) {
 		if b, rerr := os.ReadFile(p); rerr == nil {
 			f := strings.Fields(string(b))
 			here := len(f) == 1 || len(f) == 2 && f[1] == movesHost
-			if pid, perr := strconv.Atoi(strings.Join(f[:min(len(f), 1)], "")); perr == nil && here && pid != os.Getpid() && !update.Alive(pid) {
+			if pid, perr := strconv.Atoi(strings.Join(f[:min(len(f), 1)], "")); perr == nil && here && pid != os.Getpid() && !alive(pid) {
 				os.Remove(p)
 				continue
 			}
@@ -604,7 +605,7 @@ var (
 				return fmt.Errorf("%s is %w", pkg, errPluginOff)
 			}
 			v := plugin.Version(e.Spec)
-			if min == "" || !update.Newer(min, v) {
+			if min == "" || !semver.Newer(min, v) {
 				return nil
 			}
 			if plugin.IsPath(e.Spec) {
@@ -636,7 +637,7 @@ var (
 			_, err = addPlugin(ctx, found)
 		}
 		if err == nil && min != "" {
-			if v := plugin.Version(pkg); update.Newer(min, v) {
+			if v := plugin.Version(pkg); semver.Newer(min, v) {
 				return fmt.Errorf("%s %s is installed; moving needs %s or newer", pkg, v, min)
 			}
 		}
@@ -1193,7 +1194,7 @@ func HandOver(ctx context.Context, accounts bool) map[string]error {
 func pluginReady(mv *mover) bool {
 	for _, e := range plugin.Load().Plugins {
 		if plugin.PackageName(e.Spec) == mv.pkg {
-			return !e.Off && (mv.min == "" || !update.Newer(mv.min, plugin.Version(e.Spec)))
+			return !e.Off && (mv.min == "" || !semver.Newer(mv.min, plugin.Version(e.Spec)))
 		}
 	}
 	return false
@@ -1366,3 +1367,6 @@ func SetPluginOff(_ context.Context, name string, off bool) error {
 	}
 	return plugin.SetOff(name, off)
 }
+
+// alive reports whether the process pid is still running.
+func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }

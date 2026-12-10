@@ -11,7 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/filememo"
+	"github.com/yetone/magpie/internal/platform/filememo"
 )
 
 // A look at one model of the vendor's list (its APIs, price, tiers), asked

@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
 )
 
 // The router strategy point with plugins/rotation on and off: a provider

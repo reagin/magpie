@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/codexcat"
+	"github.com/yetone/magpie/internal/bridge/codexcat"
 )
 
 // The conversation goes in the session headers Codex CLI 0.162 sends,

@@ -7,18 +7,18 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/claudetui"
-	"github.com/yetone/magpie/internal/coderun"
+	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/bridge/tuihelper"
+	"github.com/yetone/magpie/internal/bridge/tuitools"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/notices"
+	"github.com/yetone/magpie/internal/mcp/coderun"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/platform/notices"
+	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/termsafe"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/proc"
-	"github.com/yetone/magpie/internal/sessions"
-	"github.com/yetone/magpie/internal/termsafe"
-	"github.com/yetone/magpie/internal/tuihelper"
-	"github.com/yetone/magpie/internal/tuitools"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 const helpText = `magpie gateway

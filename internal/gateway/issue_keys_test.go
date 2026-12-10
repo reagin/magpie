@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/budget"
+	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // keysCall is a request to h from from ("127.0.0.1:5000" or another

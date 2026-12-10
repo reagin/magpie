@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // TestClaudeBridgeTakesTheEffortOfEveryRoute: a remote client's level reaches

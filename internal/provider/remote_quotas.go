@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // A remote magpie's quotas (莫 on Discord): a computer whose providers are
@@ -729,7 +729,7 @@ func remoteMissing(ctx context.Context, p Provider, res *http.Response, old stri
 	}
 	ver, said, why := askRemoteVersion(ctx, p, res.Request)
 	switch {
-	case said && (ver == "" || update.Newer(since, ver)):
+	case said && (ver == "" || semver.Newer(since, ver)):
 		return errors.New(old)
 	case said:
 		return fmt.Errorf("remote magpie runs %s, which serves this read, but %s answered %s: a proxy or tunnel in front of it may not pass this path, or the address may not be magpie's own", ver, at, res.Status)

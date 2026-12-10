@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // agyTUIAskedWorld is agy-tui's fake plugin with two accounts, a and b,

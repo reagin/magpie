@@ -5,7 +5,7 @@ package main
 import (
 	_ "embed"
 
-	"github.com/yetone/magpie/internal/notices"
+	"github.com/yetone/magpie/internal/platform/notices"
 	"github.com/yetone/magpie/internal/server"
 )
 

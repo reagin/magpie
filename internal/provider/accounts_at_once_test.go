@@ -3,8 +3,8 @@ package provider
 import (
 	"testing"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // How many of a provider's accounts or keys take requests at once

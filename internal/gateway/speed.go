@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/routes"
+	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/usage"
 )
 

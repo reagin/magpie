@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // #2649 (tsy0716): a tool the client named "spawn.agent" came back as

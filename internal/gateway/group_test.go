@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/routes"
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // keyed is a vendor that says which key each request came with, and

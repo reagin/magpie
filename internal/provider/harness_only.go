@@ -3,7 +3,7 @@ package provider
 import (
 	"bytes"
 
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // OpenRouter serves some free endpoints only to the agent apps it lists

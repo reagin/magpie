@@ -18,12 +18,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/ghtoken"
-	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/source"
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/network/ghtoken"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/network/source"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // The plugin market: the plugins magpie suggests, from the community
@@ -749,7 +749,7 @@ func npmAskOf(ctx context.Context, name string, askWeekly bool) (NPM, error) {
 	// version of, is as the community repo's dist branch has it, which
 	// magpie installs it from (dist.go)
 	d, ok, derr := distInfo(ctx, name)
-	if ok && (latestErr != nil || update.Newer(d.Version, info.Version)) {
+	if ok && (latestErr != nil || semver.Newer(d.Version, info.Version)) {
 		info, latestErr = d, nil
 	}
 	// npm not having it is "missing" only once the dist branch has
@@ -840,7 +840,7 @@ func fetchLatest(ctx context.Context, name string, limit int64) ([]byte, error) 
 		t.Stop()
 	}
 	switch {
-	case or.err == nil && (mr.err != nil || !update.Newer(mr.v, or.v)):
+	case or.err == nil && (mr.err != nil || !semver.Newer(mr.v, or.v)):
 		return or.b, nil
 	case mr.err == nil:
 		return mr.b, nil

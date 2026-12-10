@@ -34,7 +34,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/jsonc"
-	"github.com/yetone/magpie/internal/edit"
+	"github.com/yetone/magpie/internal/platform/edit"
 )
 
 const claudeTokenEnvKey = "CLAUDE_CODE_OAUTH_TOKEN"

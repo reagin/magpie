@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // MagpieAlias says id is one of magpie's own alias ids for a model, the names

@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/routes"
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
-	"github.com/yetone/magpie/internal/testenv"
 )
 
 // #5242 (Moody-Sin, Tericerice): requests sent at the same moment to a

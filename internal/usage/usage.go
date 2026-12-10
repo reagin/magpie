@@ -930,7 +930,7 @@ func FormatCredits(t Totals) string {
 // FormatCost renders an effective-price cost, kept in USD everywhere it's
 // stored, as the CLI and TUI show it: at amountUSD's own price when
 // currency isn't "cny", else converted at rate (CNY per one USD, from
-// internal/fx; a rate of 0 or below also falls back to USD, a stale or
+// internal/provider/fx; a rate of 0 or below also falls back to USD, a stale or
 // missing rate being no reason to hide the number). Whole dollars or yuan
 // above 100, cents above 1, else thousandths, so a fraction of a cent
 // still shows as something.

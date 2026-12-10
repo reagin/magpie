@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/mtls"
+	"github.com/yetone/magpie/internal/network/mtls"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -252,4 +252,3 @@ func ownServerCert(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	ownCerts.key, ownCerts.stamp, ownCerts.made, ownCerts.cert = key.String(), stampOf(st.CAFile()), time.Now(), &c
 	return &c, nil
 }
-

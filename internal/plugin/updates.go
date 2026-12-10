@@ -24,11 +24,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/ghtoken"
-	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/network/ghtoken"
+	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/platform/semver"
+	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/steady"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // Updates is what magpie's last look at npm found for the plugins.
@@ -216,7 +216,7 @@ func waitsNoMore(have map[string]Entry) func(Waiting) bool {
 			}
 			return !GitBehind(e.Spec, w.Latest)
 		}
-		return !ok || e.Off || !update.Newer(w.Latest, Installed(e.Spec))
+		return !ok || e.Off || !semver.Newer(w.Latest, Installed(e.Spec))
 	}
 }
 
@@ -372,7 +372,7 @@ func CheckUpdates(ctx context.Context) (Updates, error) {
 		if now == "" {
 			unknown[e.Spec] = true
 		}
-		if e.Off || have == "" || now == "" || !update.Newer(now, have) {
+		if e.Off || have == "" || now == "" || !semver.Newer(now, have) {
 			continue
 		}
 		if needs := newerThanThis(latest[pkg].Needs); needs != "" {
@@ -630,7 +630,7 @@ func CheckNow(ctx context.Context, only ...string) VersionChecks {
 				return
 			}
 			c.Latest, c.Status = info.Version, "current"
-			if c.Version != "" && update.Newer(info.Version, c.Version) {
+			if c.Version != "" && semver.Newer(info.Version, c.Version) {
 				c.Status = "update"
 			}
 		}(&out[i])

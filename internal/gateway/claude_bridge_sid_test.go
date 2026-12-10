@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/bridgesid"
+	"github.com/yetone/magpie/internal/bridge/bridgesid"
 )
 
 // runSession is the session a run's Claude Code was named: given with

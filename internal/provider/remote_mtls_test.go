@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/mtls"
+	"github.com/yetone/magpie/internal/network/mtls"
 )
 
 // mtlsPeer is a magpie behind mTLS that answers what magpie asks of a

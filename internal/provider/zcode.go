@@ -37,8 +37,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/lazyre"
+	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // Where ZCode's coding plan and its sign-in are; vars so tests can point

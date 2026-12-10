@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/oidc"
+	"github.com/yetone/magpie/internal/access/oidc"
 	"github.com/yetone/magpie/internal/provider"
 )
 

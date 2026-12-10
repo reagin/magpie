@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
-	"github.com/yetone/magpie/internal/usageapi"
+	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
 // The usage log, as the Usage page reads it (HoGee_xxl on X: an app of

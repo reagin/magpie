@@ -35,17 +35,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/beat"
-	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/filelock"
-	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/lastgood"
-	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/netproxy"
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/beat"
+	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/semver"
+	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/steady"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // Entry is one plugin the user added.
@@ -812,7 +812,7 @@ func Update(ctx context.Context) error {
 				// stays, as the hourly update leaves it
 				log.Printf("the plugin %s stays at %s: %v", Name(e.Spec), Installed(e.Spec), refuseTooNew(Name(e.Spec), v))
 			case v != "" && Pinned(e.Spec):
-				if update.Newer(v, Installed(e.Spec)) {
+				if semver.Newer(v, Installed(e.Spec)) {
 					_, err = add(ctx, Name(e.Spec), v)
 				} else {
 					err = reinstall(ctx, e.Spec)
@@ -1263,7 +1263,7 @@ func installAt(ctx context.Context, pkg, version string) error {
 		}
 		return err
 	}
-	if got := Installed(pkg); got == "" || update.Newer(version, got) {
+	if got := Installed(pkg); got == "" || semver.Newer(version, got) {
 		if got == "" {
 			got = "nothing"
 		}

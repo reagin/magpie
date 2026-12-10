@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/source"
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/network/source"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // The community repo's dist branch: every version of each
@@ -265,7 +265,7 @@ func mergeDist(a, b *distIndex) *distIndex {
 			vs[v] = x
 		}
 		p := pa
-		if update.Newer(pb.Latest, pa.Latest) {
+		if semver.Newer(pb.Latest, pa.Latest) {
 			p.Latest, p.Readme = pb.Latest, pb.Readme
 		}
 		p.Versions = vs

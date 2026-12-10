@@ -32,9 +32,9 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/filelock"
+	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/steady"
 )
 
 // LeaveOutSelf is whether a Remote magpie found to be this magpie is left

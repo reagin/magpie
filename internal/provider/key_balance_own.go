@@ -13,7 +13,7 @@ package provider
 
 // The balance may be typed in yuan (tenacious_eagle_96548): the spend,
 // priced in USD, is then counted at the dollar's rate in yuan magpie last
-// learned (internal/fx, fetched behind the page and cached), and while it
+// learned (internal/provider/fx, fetched behind the page and cached), and while it
 // has never learned one what is left is unknown, never counted at a guess.
 // It may refill (the same user: $10 a month from the 1st): at each refill,
 // at midnight local time on a day of the month or of the week, or every
@@ -40,7 +40,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/fx"
+	"github.com/yetone/magpie/internal/provider/fx"
 )
 
 // OwnBalance is a key's balance as the user typed it: USD left at At, or,

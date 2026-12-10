@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 // TestAllLazyPatternsCompile compiles every regexp the binary's packages
-// compile on first use (internal/lazyre), so a bad one fails here and not
+// compile on first use (internal/platform/lazyre), so a bad one fails here and not
 // on a user's machine.
 func TestAllLazyPatternsCompile(t *testing.T) {
 	if n := lazyre.MustAll(); n < 500 {

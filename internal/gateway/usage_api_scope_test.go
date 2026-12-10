@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/usage"
-	"github.com/yetone/magpie/internal/usageapi"
+	"github.com/yetone/magpie/internal/usage/sessions"
+	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
 // The summary is the gateway's calls alone. The request ledger is the

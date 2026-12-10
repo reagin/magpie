@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
 // dsBigPNG is a picture's base64 of about n bytes, unlike any other of

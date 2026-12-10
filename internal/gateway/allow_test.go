@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/lastgood"
+	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/settings"
 )
 

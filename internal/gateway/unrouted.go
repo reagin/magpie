@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/masking"
+	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -53,7 +53,7 @@ import (
 // toward neither (noteMasking). The model is slow but bounded: each piece
 // of text it reads has classifyTimeout, a load gpuLoadTimeout or
 // loadTimeout, and one that fails holds requests back at once
-// (internal/pii). A 480 KB request on an RX 470/580 took 90s of the
+// (internal/privacy/pii). A 480 KB request on an RX 470/580 took 90s of the
 // model's work, more on its CPU, and was answered 504 at 2 minutes, its
 // work thrown away, however often it was sent again (#3682). What isn't
 // masking still has unroutedMost, with bounded upload credit below, so
@@ -949,7 +949,7 @@ func unroutedMsg(held time.Duration, masking bool) string {
 // can reach, where its log goes only to a stderr nobody sees.
 const heldSay = "If it keeps happening, report it with the report magpie saved of where it was held: Copy Report on this request on magpie's Routing page, or the newest file in %s."
 
-// modelOn and modelBusy are internal/masking's, a test's
+// modelOn and modelBusy are internal/privacy/masking's, a test's
 // to stand in for.
 var modelOn, modelBusy = masking.ModelOn, masking.ModelBusy
 

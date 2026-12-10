@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/update"
 )
 
 // agyPrintOnlyMin is the first agy-cli that reads with `agy -p /usage`
@@ -81,7 +81,7 @@ var errAgyPluginOld = fmt.Sprintf("agy-cli's plugin is older than %s, which read
 // known version: it isn't asked for agy's usage.
 func agyPluginOld(pp plugin.Provider) bool {
 	v := agyPluginVersion(pp)
-	return v == "" || update.Newer(agyPrintOnlyMin, v)
+	return v == "" || semver.Newer(agyPrintOnlyMin, v)
 }
 
 // agyPluginVersion is the agy-cli installed (tests set it).

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/lazyre"
-	"github.com/yetone/magpie/internal/source"
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/network/source"
+	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // What changed in each version of the community repo's packages, for the
@@ -171,9 +171,9 @@ func parseChanges(b []byte) (map[string][]Change, error) {
 		// newest first, whatever order the file has them in
 		slices.SortStableFunc(keep, func(a, b Change) int {
 			switch {
-			case update.Newer(a.Version, b.Version):
+			case semver.Newer(a.Version, b.Version):
 				return -1
-			case update.Newer(b.Version, a.Version):
+			case semver.Newer(b.Version, a.Version):
 				return 1
 			}
 			return 0

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/yetone/magpie/internal/zstdidle"
+	"github.com/yetone/magpie/internal/platform/zstdidle"
 )
 
 // Codex's own client sends a ChatGPT account's turns to the backend

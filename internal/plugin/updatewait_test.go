@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/testenv"
+	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 // TestAutoUpdateKeepsTheHostWhileInUse (a Discord user's Mistral Vibe

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/routes"
 )
 
 // keeyangyy (#3938): a client that sends no session header and opens every
@@ -144,7 +144,7 @@ func TestConversationsOnOneEnvironmentMessageAreApart(t *testing.T) {
 		}
 	}
 
-	// dsh's messages route (internal/sessions/testdata/dsh-gateway) marks
+	// dsh's messages route (internal/usage/sessions/testdata/dsh-gateway) marks
 	// its last user message for the cache: its runtime context, after what
 	// the user typed. The mark moves on to the next turn's, and the id
 	// stays the typed message's own, which the Context page finds dsh's

@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/redact"
 )
 
 // headerTriesMost is how many upstream requests a call keeps the headers

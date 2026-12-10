@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/yetone/magpie/internal/update"
+	"github.com/yetone/magpie/internal/platform/semver"
 )
 
 // MagpieVersion is this magpie's own version, set at start (cli.Main);
@@ -21,7 +21,7 @@ func needsOf(engine string) string {
 		return ""
 	}
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
-	if strings.ContainsAny(v, " <>|^~*") || !update.Released(v) {
+	if strings.ContainsAny(v, " <>|^~*") || !semver.Released(v) {
 		return ""
 	}
 	return v
@@ -48,7 +48,7 @@ func engineMagpie(raw json.RawMessage) string {
 // (earayu on X: agy-tui 0.1.11, needing 0.1.5217, on a server's older
 // magpie, every request with tools refused).
 func tooNew(pkg, version string) string {
-	if !update.Released(MagpieVersion) {
+	if !semver.Released(MagpieVersion) {
 		return ""
 	}
 	npmMu.Lock()
@@ -62,7 +62,7 @@ func tooNew(pkg, version string) string {
 
 // newerThanThis is needs when it is a magpie newer than this one, else "".
 func newerThanThis(needs string) string {
-	if needs == "" || !update.Released(MagpieVersion) || !update.Newer(needs, MagpieVersion) {
+	if needs == "" || !semver.Released(MagpieVersion) || !semver.Newer(needs, MagpieVersion) {
 		return ""
 	}
 	return needs

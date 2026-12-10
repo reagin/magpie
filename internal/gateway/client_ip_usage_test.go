@@ -11,7 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
-	"github.com/yetone/magpie/internal/usageapi"
+	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
 // A request's row says where it came from (geesehowardt7 on X): the

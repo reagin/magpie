@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/yetone/magpie/internal/edit"
+	"github.com/yetone/magpie/internal/platform/edit"
 )
 
 // AccountGroup is a named set of accounts and keys, of any providers

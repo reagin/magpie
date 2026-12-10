@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/mcpauth/mcpauthtest"
+	"github.com/yetone/magpie/internal/mcp/mcpauth/mcpauthtest"
 )
 
 // #7451 (Asher-S-Wu): a renewal the server's token endpoint turns away

@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 func noHolder(context.Context, int) (proc.Holder, bool) { return proc.Holder{}, false }

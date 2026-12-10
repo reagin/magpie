@@ -18,7 +18,9 @@ export type Group = {
   ref: string;
 };
 
-export type GroupsState = { groups: Group[]; models: ModelRef[]; found: boolean };
+export type GroupDefaults = { sink: boolean; firstToken: number; patience: number };
+
+export type GroupsState = { groups: Group[]; models: ModelRef[]; found: boolean; defaults: GroupDefaults };
 
 export const groupsKey = ["groups"] as const;
 
@@ -30,10 +32,20 @@ export function arrangeGroups(order: string[]) {
   return post<GroupsState>("groups/arrange", { order });
 }
 
-export type GroupDraft = { id: string; name: string; members: string[]; routing: string; from?: string };
+// A group is saved whole: an edit sends the group as it was read with the
+// fields changed, so what the form doesn't show is kept.
+export type GroupDraft = Partial<Group> & { id: string; name: string; members: string[]; routing: string; from?: string };
 
 export function saveGroup(g: GroupDraft) {
   return post<GroupsState>("groups/save", g);
+}
+
+export function setGroupsFound(on: boolean) {
+  return post<GroupsState>("groups/found", { on });
+}
+
+export function setGroupDefaults(d: GroupDefaults) {
+  return post<GroupsState>("groups/defaults", d);
 }
 
 export function deleteGroup(id: string) {

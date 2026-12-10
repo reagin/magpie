@@ -1,23 +1,53 @@
+import { useEffect, useState } from "react";
+import { Segmented } from "@/components/segmented";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
 
-// a number typed into a field, its unit inside the field at the end
-export function NumberField({ id, value, onChange, unit, className, min = 0 }: { id?: string; value: number | undefined; onChange: (v: number) => void; unit?: string; className?: string; min?: number }) {
+// A typed value is saved when the field is left or Enter is pressed, and
+// only when it changed.
+function useCommitted<T>(value: T, commit: (v: T) => void) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return { draft, setDraft, done: () => draft !== value && commit(draft) };
+}
+
+export function TextField({ id, value, onCommit, placeholder, className }: { id?: string; value: string | undefined; onCommit: (v: string) => void; placeholder?: string; className?: string }) {
+  const f = useCommitted(value ?? "", (v) => onCommit(v.trim()));
   return (
-    <div className={cn("relative w-36", className)}>
+    <Input
+      id={id}
+      className={cn("w-56 font-mono", className)}
+      value={f.draft}
+      placeholder={placeholder}
+      onChange={(e) => f.setDraft(e.target.value)}
+      onBlur={f.done}
+      onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+      autoComplete="off"
+      spellCheck={false}
+    />
+  );
+}
+
+// a number typed into a field, its unit after it
+export function NumberField({ id, value, onCommit, unit, min = 0 }: { id?: string; value: number | undefined; onCommit: (v: number) => void; unit?: string; min?: number }) {
+  const f = useCommitted(String(value ?? 0), (v) => onCommit(Math.max(min, Number(v) || 0)));
+  return (
+    <span className="flex items-center gap-1.5">
       <Input
         id={id}
         type="number"
         inputMode="numeric"
         min={min}
-        className={cn("tabular-nums", unit && "pr-12")}
-        value={value ?? 0}
-        onChange={(e) => onChange(Math.max(min, Number(e.target.value) || 0))}
+        className="h-6 w-[72px] text-right tabular-nums"
+        value={f.draft}
+        onChange={(e) => f.setDraft(e.target.value)}
+        onBlur={f.done}
+        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
       />
-      {unit && <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">{unit}</span>}
-    </div>
+      {unit && <span className="text-xs text-muted-foreground">{unit}</span>}
+    </span>
   );
 }
 
@@ -31,11 +61,17 @@ export type Choice = { value: string; label: string };
 // read back as ""
 const none = "__default";
 
-export function ChoiceField({ id, value, onChange, choices, className }: { id?: string; value: string | undefined; onChange: (v: string) => void; choices: Choice[]; className?: string }) {
+// ChoiceField is a few choices as segments, more as the grey pick, as
+// magpie's settings rows offer them.
+export function ChoiceField({ id, value, onChange, choices, label, className }: { id?: string; value: string | undefined; onChange: (v: string) => void; choices: Choice[]; label: string; className?: string }) {
+  const short = choices.length <= 5 && choices.every((c) => c.label.length <= 10);
+  if (short) {
+    return <Segmented label={label} value={value ?? ""} onChange={onChange} items={choices.map((c) => ({ value: c.value, label: c.label }))} />;
+  }
   return (
     <Select value={value || none} onValueChange={(v) => onChange(v === none ? "" : v)}>
-      <SelectTrigger id={id} className={cn("w-56", className)}><SelectValue /></SelectTrigger>
-      <SelectContent>
+      <SelectTrigger id={id} aria-label={label} className={cn("max-w-64", className)}><SelectValue /></SelectTrigger>
+      <SelectContent align="end">
         {choices.map((c) => <SelectItem key={c.value || none} value={c.value || none}>{c.label}</SelectItem>)}
       </SelectContent>
     </Select>

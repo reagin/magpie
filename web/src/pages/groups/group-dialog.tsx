@@ -53,7 +53,9 @@ export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { g
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (save.isPending) return;
-    const draft: GroupDraft = { id: slug(id || name), name: name.trim(), members, routing, from: group?.id };
+    const { ready: _r, memberInfo: _m, ref: _f, ...was } = group ?? ({} as Group);
+    void _r; void _m; void _f;
+    const draft: GroupDraft = { ...was, id: slug(id || name), name: name.trim(), members, routing, from: group?.id };
     if (!draft.id) {
       toast.error("保存路由组失败", { description: "请填写名称" });
       return;
@@ -98,7 +100,7 @@ export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { g
           <div className="mt-2 flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">成员</span>
             <ModelPicker models={models} exclude={members} onPick={(m) => setMembers((ms) => [...ms, m.id])}>
-              <Button type="button" variant="ghost" size="sm"><Plus />添加成员</Button>
+              <Button type="button" variant="ghost"><Plus />添加成员</Button>
             </ModelPicker>
           </div>
           <div className="overflow-hidden rounded-lg border">
@@ -110,12 +112,11 @@ export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { g
                 ids={members}
                 itemLabel={(m) => byID.get(m)?.name ?? m}
                 onReorder={setMembers}
-                renderItem={(m, grip) => {
+                renderItem={(m, handle) => {
                   const ref = byID.get(m);
                   return (
                     <div className="flex h-10 items-center gap-2.5 bg-card px-3">
-                      {grip}
-                      <ProviderIcon name={ref?.icon} className="size-4" />
+                      {handle(<ProviderIcon name={ref?.icon} className="size-4" />)}
                       <span className="min-w-0 flex-1 truncate" title={m}>{ref?.name ?? m}</span>
                       <span className="max-w-36 truncate text-xs text-muted-foreground">{ref?.providerName}</span>
                       <Button type="button" variant="ghost" size="icon-xs" aria-label="移除成员" onClick={() => setMembers((ms) => ms.filter((x) => x !== m))}>
@@ -129,7 +130,7 @@ export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { g
           </div>
         </form>
         <DialogFooter className="border-t px-5 py-3">
-          {group && onDelete && <Button type="button" variant="ghost" className="mr-auto text-destructive hover:text-destructive" onClick={onDelete}>删除</Button>}
+          {group && onDelete && <Button type="button" variant="destructive" className="mr-auto" onClick={onDelete}>删除</Button>}
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>取消</Button>
           <Button type="submit" form="group-form">保存</Button>
         </DialogFooter>

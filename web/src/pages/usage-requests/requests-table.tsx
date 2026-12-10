@@ -40,7 +40,7 @@ export function RequestsTable({ rows }: { rows: RequestRow[] }) {
   const cycle = (key: string) => setSort((s) => (s?.key !== key ? { key, desc: true } : s.desc ? { key, desc: false } : null));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b bg-surface-2 px-3 text-xs text-text-secondary" role="row">
+      <div className="flex h-8 shrink-0 items-center gap-3 border-b border-hairline px-3 text-2xs font-semibold tracking-[.05em] text-muted-foreground" role="row">
         <span className="w-3 shrink-0" />
         {cols.map((c) => (
           <button key={c.key} type="button" onClick={() => cycle(c.key)} aria-sort={sort?.key === c.key ? (sort.desc ? "descending" : "ascending") : "none"} className={cn("flex cursor-pointer items-center gap-1 outline-none hover:text-foreground focus-visible:underline", c.className, c.className.includes("text-right") && "justify-end")}>
@@ -51,7 +51,7 @@ export function RequestsTable({ rows }: { rows: RequestRow[] }) {
       </div>
       <div className="min-h-0 flex-1 divide-y divide-hairline overflow-y-auto">
         {sorted.map((r, i) => (
-          <div key={`${r.t}-${i}`} className="flex h-9 items-center gap-3 px-3" title={failed(r) ? r.err || `HTTP ${r.status}` : undefined}>
+          <div key={`${r.t}-${i}`} className="flex h-9 items-center gap-3 px-3 hover:bg-surface-2" title={failed(r) ? r.err || `HTTP ${r.status}` : undefined}>
             <StatusMark status={failed(r) ? "fail" : "ok"} className="w-3" />
             {cols.map((c) => <div key={c.key} className={cn("min-w-0", c.className)}>{c.render(r)}</div>)}
           </div>

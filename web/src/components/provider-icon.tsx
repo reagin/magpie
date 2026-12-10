@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Box } from "lucide-react";
 import { cn } from "cn";
 
 // the logos shipped as pictures; every other one is an SVG
@@ -20,8 +19,11 @@ export function ProviderIcon({ name, className }: { name?: string; className?: s
   const box = cn("inline-flex size-5 shrink-0 items-center justify-center", className);
   if (!name || name === "generic" || failed || /[:/]/.test(name.replace(/^file:/, ""))) {
     return (
-      <span className={cn(box, "text-text-faint")} aria-hidden>
-        <Box className="size-[85%]" strokeWidth={1.6} />
+      <span className={cn(box, "text-muted-foreground")} aria-hidden>
+        {/* magpie's own generic logo, a cube */}
+        <svg viewBox="0 0 16 16" className="size-full">
+          <path d="M8 2.2 13.2 5.1v5.8L8 13.8 2.8 10.9V5.1Z M8 8v5.8 M2.8 5.1 8 8l5.2-2.9" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </span>
     );
   }

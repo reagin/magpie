@@ -17,9 +17,13 @@ export function useThumb(current: string | undefined) {
       const el = box.querySelector<HTMLElement>("[data-current='true']");
       setThumb(el ? { left: el.offsetLeft, width: el.offsetWidth, shown: true } : (t) => ({ ...t, shown: false }));
     };
-    // a control wider than its room scrolls inside itself: the current
-    // item is brought into view
-    box.querySelector<HTMLElement>("[data-current='true']")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // a control wider than its room scrolls inside itself, sideways only:
+    // the current item is brought into view without moving the page
+    const cur = box.querySelector<HTMLElement>("[data-current='true']");
+    if (cur && box.scrollWidth > box.clientWidth) {
+      if (cur.offsetLeft < box.scrollLeft) box.scrollLeft = cur.offsetLeft;
+      else if (cur.offsetLeft + cur.offsetWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = cur.offsetLeft + cur.offsetWidth - box.clientWidth;
+    }
     place();
     const ro = new ResizeObserver(place);
     ro.observe(box);

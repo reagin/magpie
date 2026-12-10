@@ -1,13 +1,15 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { AppLayout } from "@/layouts/app";
+import { GatewayPage } from "@/pages/gateway";
 import { GroupsPage } from "@/pages/groups";
-import { KeysPage } from "@/pages/keys";
 import { LoginPage } from "@/pages/login.page";
 import { MaskingPage } from "@/pages/masking";
 import { ProvidersPage } from "@/pages/providers";
 import { SettingsPage } from "@/pages/settings";
-import { ToolsPage } from "@/pages/tools";
+import { SettingsModelsPage } from "@/pages/settings-models";
+import { SettingsPrivacyPage } from "@/pages/settings-privacy";
 import { UsagePage } from "@/pages/usage";
+import { UsageRequestsPage } from "@/pages/usage-requests";
 import { RequireSession } from "./require-session";
 
 // The page is served under /admin/ (internal/admin), which serves its
@@ -24,11 +26,16 @@ export const router = createBrowserRouter(
             { index: true, element: <Navigate to="/providers" replace /> },
             { path: "/providers", element: <ProvidersPage /> },
             { path: "/groups", element: <GroupsPage /> },
-            { path: "/keys", element: <KeysPage /> },
+            { path: "/gateway", element: <GatewayPage /> },
             { path: "/usage", element: <UsagePage /> },
+            { path: "/usage/requests", element: <UsageRequestsPage /> },
             { path: "/masking", element: <MaskingPage /> },
-            { path: "/tools", element: <ToolsPage /> },
             { path: "/settings", element: <SettingsPage /> },
+            { path: "/settings/models", element: <SettingsModelsPage /> },
+            { path: "/settings/privacy", element: <SettingsPrivacyPage /> },
+            // the addresses the page had before
+            { path: "/keys", element: <Navigate to="/gateway" replace /> },
+            { path: "/tools", element: <Navigate to="/settings/models" replace /> },
             { path: "*", element: <Navigate to="/providers" replace /> },
           ],
         },

@@ -1,8 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* The design system's tokens (DESIGN.md): light values here, dark in .dark,
-   both mapped to Tailwind in @theme inline below. */
+/* The design system's tokens (DESIGN.md), the values of magpie's own
+   window: light here, dark in .dark, both mapped to Tailwind in @theme
+   inline below. */
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -10,27 +11,27 @@
   --foreground: #1c1c21;
   --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: #ffffff;
+  --popover: rgba(255, 255, 255, 0.94);
   --popover-foreground: var(--foreground);
   --surface-2: #f9f9fb;
-  --well: #e6e6eb;
+  --pill: #f1f1f4;
+  --pill-hover: #e9e9ee;
   --thumb: #ffffff;
   --thumb-edge: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   --border: #e3e3e8;
   --hairline: #ececf0;
-  --border-strong: #cfcfd6;
   --input: var(--border);
   --text-secondary: #4b4b53;
+  --ctl: #63636b;
   --muted: #f1f1f4;
-  --muted-foreground: #63636b;
-  --text-faint: #85858d;
+  --muted-foreground: #85858d;
+  --text-faint: #b9b9c2;
   --primary: #4f46e5;
   --primary-soft: #eeedfd;
   --primary-foreground: #ffffff;
   --secondary: #f1f1f4;
   --secondary-foreground: var(--foreground);
-  --wash: color-mix(in srgb, var(--foreground) 6%, transparent);
-  --accent: var(--wash);
+  --accent: var(--pill);
   --accent-foreground: var(--foreground);
   --success: #189a58;
   --success-soft: #e4f6ec;
@@ -46,28 +47,25 @@
   --chart-5: #0891b2;
   --chart-6: #7c3aed;
   --chart-7: #64748b;
-  --shadow-popover: 0 8px 24px rgba(20, 22, 30, 0.12), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
-  --shadow-dialog: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06);
-  /* a monochrome logo is drawn in the text's colour; this inverts the
-     few drawn as images */
-  --logo-invert: 0;
+  --shadow-popover: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
 }
 
 .dark {
   --background: #1a1a1e;
   --foreground: #ededf1;
   --card: #232327;
-  --popover: #26262b;
+  --popover: rgba(38, 38, 43, 0.96);
   --surface-2: #1f1f23;
-  --well: rgba(255, 255, 255, 0.035);
+  --pill: #2d2d33;
+  --pill-hover: #36363d;
   --thumb: rgba(255, 255, 255, 0.15);
   --thumb-edge: inset 0 0.5px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.3);
   --border: #333339;
   --hairline: #2c2c32;
-  --border-strong: #46464e;
   --text-secondary: #b9b9c1;
+  --ctl: #a1a1aa;
   --muted: #2d2d33;
-  --muted-foreground: #a1a1aa;
+  --muted-foreground: #9c9ca6;
   --text-faint: #90909a;
   --primary: #a5b4fc;
   --primary-soft: #2b2c47;
@@ -86,43 +84,47 @@
   --chart-5: #22d3ee;
   --chart-6: #a78bfa;
   --chart-7: #94a3b8;
-  --shadow-popover: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
-  --shadow-dialog: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 44px rgba(0, 0, 0, 0.55);
-  --logo-invert: 1;
+  --shadow-popover: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
 }
 
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --text-2xs: 11px;
-  --text-2xs--line-height: 16px;
+  --text-2xs--line-height: 15px;
+  --text-sub: 11.5px;
+  --text-sub--line-height: 16px;
   --text-xs: 12px;
   --text-xs--line-height: 16px;
+  --text-ctl: 12.5px;
+  --text-ctl--line-height: 18px;
   --text-sm: 13px;
-  --text-sm--line-height: 20px;
+  --text-sm--line-height: 18px;
+  --text-crumb: 13.5px;
+  --text-crumb--line-height: 19px;
   --text-base: 14px;
   --text-base--line-height: 20px;
   --text-lg: 16px;
-  --text-lg--line-height: 24px;
+  --text-lg--line-height: 22px;
   --text-xl: 20px;
-  --text-xl--line-height: 28px;
-  --text-xl--letter-spacing: -0.01em;
+  --text-xl--line-height: 26px;
   --text-2xl: 24px;
-  --text-2xl--line-height: 32px;
-  --text-2xl--letter-spacing: -0.015em;
+  --text-2xl--line-height: 30px;
 
-  --radius-xs: 4px;
+  --radius-xs: 5px;
   --radius-sm: 6px;
   --radius-md: 7px;
   --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-xl: 14px;
+  --radius-card: 12px;
 
   --shadow-popover: var(--shadow-popover);
-  --shadow-dialog: var(--shadow-dialog);
+  --shadow-dialog: var(--shadow-popover);
   --shadow-thumb: var(--thumb-edge);
 
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -131,13 +133,14 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-surface-2: var(--surface-2);
-  --color-well: var(--well);
+  --color-pill: var(--pill);
+  --color-pill-hover: var(--pill-hover);
   --color-thumb: var(--thumb);
   --color-border: var(--border);
   --color-hairline: var(--hairline);
-  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-text-secondary: var(--text-secondary);
+  --color-ctl: var(--ctl);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-text-faint: var(--text-faint);

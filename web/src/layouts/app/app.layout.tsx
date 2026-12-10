@@ -1,35 +1,77 @@
+import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { MagpieLogo } from "@/components/magpie-logo";
-import { SegmentedNav } from "@/components/segmented";
+import { useQueryClient } from "@tanstack/react-query";
+import { PanelLeft, RotateCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AccountMenu } from "./account-menu";
-import { sections } from "./sections";
+import { crumbs } from "./sections";
+import { Sidebar } from "./sidebar";
 
-// AppLayout is every working screen's shell: the brand, the sections as a
-// segmented switch, and the account menu in one 48px bar; the section's
-// view fills the rest and scrolls inside itself.
+// AppLayout is magpie's window: the sidebar at the left, and beside it the
+// page under a top bar that names it by its crumbs (DESIGN.md). Below
+// 768px the sidebar is a drawer its toggle opens.
 export function AppLayout() {
   const { pathname } = useLocation();
-  const current = sections.find((s) => pathname === s.to || pathname.startsWith(`${s.to}/`));
+  const qc = useQueryClient();
+  const [drawer, setDrawer] = useState(false);
+  // the sidebar put away on a wide window stays away, as the app's did
+  const [shut, setShut] = useState(() => localStorage.getItem("magpie.sidebar") === "shut");
+  useEffect(() => localStorage.setItem("magpie.sidebar", shut ? "shut" : "open"), [shut]);
+  const path = crumbs(pathname);
+  const toggle = (onClick: () => void, label: string) => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}><PanelLeft /></Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-12 pointer-coarse:h-14 shrink-0 items-center gap-3 px-3 sm:gap-4 sm:px-4">
-        <a href={import.meta.env.BASE_URL} className="flex shrink-0 items-center gap-1.5 font-semibold text-foreground">
-          <MagpieLogo className="size-[18px]" />
-          <span className="max-sm:hidden">magpie</span>
-        </a>
-        <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
-          <SegmentedNav
-            label="版块"
-            current={current?.to}
-            items={sections.map((s) => ({ to: s.to, label: s.label, icon: <s.icon className="size-4 sm:hidden" aria-hidden /> }))}
-          />
-        </div>
-        <AccountMenu />
-      </header>
-      <h1 className="sr-only">{current?.label ?? "magpie"}</h1>
-      <main className="flex min-h-0 flex-1 flex-col">
-        <Outlet />
-      </main>
+    <div className="flex h-full">
+      {!shut && (
+        <aside className="hidden w-[184px] shrink-0 border-r-[.5px] border-border bg-background md:block min-[860px]:w-[212px]">
+          <Sidebar toggle={toggle(() => setShut(true), "隐藏侧边栏")} />
+        </aside>
+      )}
+      <Sheet open={drawer} onOpenChange={setDrawer}>
+        <SheetContent side="left" className="w-[240px] gap-0 bg-background p-0">
+          <SheetTitle className="sr-only">页面</SheetTitle>
+          <SheetDescription className="sr-only">magpie 的各个页面</SheetDescription>
+          <Sidebar onPick={() => setDrawer(false)} />
+        </SheetContent>
+      </Sheet>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-[46px] shrink-0 items-center gap-2 pr-2.5 pl-3 md:pl-5">
+          <span className="md:hidden">{toggle(() => setDrawer(true), "显示侧边栏")}</span>
+          {shut && <span className="max-md:hidden">{toggle(() => setShut(false), "显示侧边栏")}</span>}
+          <h1 className="flex min-w-0 flex-1 items-baseline gap-[7px] overflow-hidden text-crumb whitespace-nowrap">
+            {path.map((c, i) =>
+              i < path.length - 1 ? (
+                <span key={c} className="flex items-baseline gap-[7px] text-muted-foreground">
+                  {c}
+                  <i className="text-text-faint not-italic" aria-hidden>/</i>
+                </span>
+              ) : (
+                <b key={c} className="truncate font-semibold text-foreground">{c}</b>
+              ),
+            )}
+          </h1>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="刷新" onClick={() => qc.invalidateQueries()}>
+                <RotateCw />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>刷新</TooltipContent>
+          </Tooltip>
+          <AccountMenu />
+        </header>
+        <main className="flex min-h-0 flex-1 flex-col">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

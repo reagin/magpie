@@ -81,7 +81,7 @@ export function SignInPanel({ start, onDone }: { start: SignIn; onDone: () => vo
           </label>
           <div className="flex gap-2">
             <Input id="signin-paste" className="font-mono" value={pasted} onChange={(e) => setPasted(e.target.value)} autoComplete="off" spellCheck={false} />
-            <Button type="submit" variant="outline">提交</Button>
+            <Button type="submit" variant="outline" size="action">提交</Button>
           </div>
         </form>
       )}

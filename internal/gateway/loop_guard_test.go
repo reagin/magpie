@@ -285,7 +285,7 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	for _, f := range []string{
 		"internal/gateway/gateway.go", "internal/gateway/fallback.go", "internal/gateway/anthropic.go",
 		"internal/provider/provider.go", "internal/settings/settings.go",
-		"THIRD_PARTY_NOTICES", "README.md",
+		"internal/platform/notices/THIRD_PARTY_NOTICES", "README.md",
 		"go.sum",
 	} {
 		b, err := os.ReadFile(filepath.Join(root, f))
@@ -319,7 +319,7 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	// with no break at all, as a model writes a long paragraph, JSON or
 	// minified code on one line (#1489's run-on loops are found by how
 	// few its words are)
-	for _, f := range []string{"internal/gateway/gateway.go", "THIRD_PARTY_NOTICES", "log", "csv", "hex", "rules"} {
+	for _, f := range []string{"internal/gateway/gateway.go", "internal/platform/notices/THIRD_PARTY_NOTICES", "log", "csv", "hex", "rules"} {
 		texts[f+" on one line"] = strings.Join(strings.Fields(texts[f]), " ")
 	}
 	var records strings.Builder

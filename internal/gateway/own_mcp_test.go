@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/mcpauth"
 	"github.com/yetone/magpie/internal/mcpauth/mcpauthtest"
 	"github.com/yetone/magpie/internal/provider"
@@ -99,13 +98,6 @@ func TestOwnMCPListsSearchWhileOn(t *testing.T) {
 	if got := ownMCPNames(t, s); got["magpie-web-search"] != SearchMCPPath {
 		t.Fatalf("search on: %v", got)
 	}
-	stop := gwtool.Gate() // plugins/search off: nothing serves web_search
-	defer stop()
-	searchOn() // TestMain's
-	defer func() { searchOn = gwtool.Serve(gwtool.WebSearch) }()
-	if got := ownMCPNames(t, s); got["magpie-web-search"] != "" {
-		t.Fatalf("plugins/search off: %v", got)
-	}
 }
 
 // The plugin tools server is listed while plugins/tools serves and a
@@ -122,14 +114,8 @@ func TestOwnMCPListsPluginToolsWhileOn(t *testing.T) {
 		t.Fatalf("no plugin gives a tool: %v", got)
 	}
 	toolsAre(t, 2)
-	stop := gwtool.Gate() // plugins/tools off
-	defer stop()
-	if got := ownMCPNames(t, s); got["magpie-tools"] != "" {
-		t.Fatalf("plugins/tools off: %v", got)
-	}
-	defer gwtool.Serve(gwtool.PluginTools)()
 	if got := ownMCPNames(t, s); got["magpie-tools"] != ToolsMCPPath {
-		t.Fatalf("plugins/tools on: %v", got)
+		t.Fatalf("tools on again: %v", got)
 	}
 }
 
@@ -163,13 +149,6 @@ func TestOwnUnreadyWhileNotListed(t *testing.T) {
 	}
 	if why := OwnUnready(imageServerName); !strings.Contains(why, "off in Settings") {
 		t.Fatalf("image generation off: %q", why)
-	}
-	stop := gwtool.Gate() // plugins/search off
-	defer stop()
-	searchOn()
-	defer func() { searchOn = gwtool.Serve(gwtool.WebSearch) }()
-	if why := OwnUnready("magpie-web-search"); !strings.Contains(why, "Plugins") {
-		t.Fatalf("plugins/search off: %q", why)
 	}
 }
 

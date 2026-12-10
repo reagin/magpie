@@ -55,9 +55,9 @@ func canSearchFor(p provider.Provider) bool {
 // plan's, GLM Coding Plan's (glmSearches) or WorkBuddy plan's search
 // service (#1798), or a Google sign-in's
 // or an AI Studio key's own Gemini (geminiKeySearches). Never with provider search Off in Settings (#1483), which
-// leaves the search APIs alone, nor with plugins/search off.
+// leaves the search APIs alone.
 func searchesOwn(p provider.Provider) bool {
-	if !searchServed() || settings.Shared().Searcher == "off" {
+	if settings.Shared().Searcher == "off" {
 		return false
 	}
 	return provider.KimiCodeSearch(p) != "" || glmSearches(p) || wbSearches(p) || (googleAccount(p) || geminiKeySearches(p)) && searcherModel(p) != ""

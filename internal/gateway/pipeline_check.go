@@ -223,10 +223,6 @@ func (s *Server) checkSearch(ctx context.Context, c *PipelineCheck) {
 	ctx = netproxy.With(context.WithValue(ctx, searchForKey{}, &CallFor{Agent: CheckAgent}), "")
 	ctx = withSearchCount(ctx, 1)
 	const query = "magpie"
-	if !searchServed() {
-		c.Unset, c.Error = true, errSearchOff.Error()
-		return
-	}
 	type one struct {
 		name string
 		ask  func(context.Context) error

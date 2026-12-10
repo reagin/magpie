@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
@@ -54,49 +53,6 @@ func TestMaskingFailsClosed(t *testing.T) {
 	r2()
 	if m, err := Masking(true); err != nil || m != masker("1") {
 		t.Fatalf("after the last's removal: %v %v", m, err)
-	}
-}
-
-// With no masker served, the refresh is asked once, and a masker it serves
-// is used; another within a second isn't asked again, and is refused.
-func TestServedRefreshesOnce(t *testing.T) {
-	ForgetRefreshForTest()
-	var asked atomic.Int32
-	var remove func()
-	stop := Refresh(func() { asked.Add(1); remove = Mask(masker("r")) })
-	defer stop()
-	if m, ok := Served(); !ok || m != masker("r") || asked.Load() != 1 {
-		t.Fatalf("refreshed: %v %v asked %d", m, ok, asked.Load())
-	}
-	remove()
-	if _, ok := Served(); ok || asked.Load() != 1 {
-		t.Fatalf("within a second: asked %d", asked.Load())
-	}
-	ForgetRefreshForTest()
-	stop()
-	if _, ok := Served(); ok || asked.Load() != 1 {
-		t.Fatalf("after stop: asked %d", asked.Load())
-	}
-}
-
-// With no agent middleware, a refresh is asked only when want says some is
-// wanted, at most once a second.
-func TestAgentsWantedRefreshesWhenWanted(t *testing.T) {
-	ForgetRefreshForTest()
-	var asked atomic.Int32
-	var remove func()
-	stop := Refresh(func() { asked.Add(1); remove = Use(agent("r")) })
-	defer stop()
-	if a := AgentsWanted(func() bool { return false }); len(a) != 0 || asked.Load() != 0 {
-		t.Fatalf("not wanted: %v asked %d", a, asked.Load())
-	}
-	ForgetRefreshForTest()
-	if a := AgentsWanted(func() bool { return true }); len(a) != 1 || asked.Load() != 1 {
-		t.Fatalf("wanted: %v asked %d", a, asked.Load())
-	}
-	remove()
-	if a := AgentsWanted(func() bool { return true }); len(a) != 0 || asked.Load() != 1 {
-		t.Fatalf("within a second: %v asked %d", a, asked.Load())
 	}
 }
 

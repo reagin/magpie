@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/plugin"
 )
 
@@ -70,15 +69,5 @@ func TestToolsMCPOnePlugin(t *testing.T) {
 	}
 	if got := (*ran)[len(*ran)-1]; got != `@magpie-community/tools-search1api@0.1.1 crawl {} claude` {
 		t.Errorf("ran %q", got)
-	}
-
-	// off, nothing is listed or run
-	stop := gwtool.Gate()
-	defer stop()
-	if ts, _ := PluginToolsOf(ctx, "@magpie-community/tools-search1api"); len(ts) != 0 {
-		t.Errorf("off, PluginToolsOf = %v", ts)
-	}
-	if _, err := RunPluginToolOf(ctx, "@magpie-community/tools-search1api", "search", nil, ""); err == nil || !strings.Contains(err.Error(), "Plugin tools built-in is off") {
-		t.Errorf("off, RunPluginToolOf: %v", err)
 	}
 }

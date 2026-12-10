@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/mcpauth"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -61,12 +60,10 @@ func ownMCP() []OwnMCP {
 	}
 	// and the artifacts: pages kept on this computer
 	out = append(out, OwnMCP{artifactsServerName, "Magpie Artifacts", ArtifactsMCPPath})
-	if gwtool.Served(gwtool.PluginTools) {
-		// a note that can't be read says nothing: the server is listed,
-		// and its tools/list tells
-		if n, err := toolsOn(); err != nil || n > 0 {
-			out = append(out, OwnMCP{"magpie-tools", "Magpie Plugin Tools", ToolsMCPPath})
-		}
+	// a note that can't be read says nothing: the server is listed, and its
+	// tools/list tells
+	if n, err := toolsOn(); err != nil || n > 0 {
+		out = append(out, OwnMCP{"magpie-tools", "Magpie Plugin Tools", ToolsMCPPath})
 	}
 	return out
 }
@@ -170,7 +167,7 @@ type OwnMCPServer struct {
 func OwnToolDead(route, tool string) bool {
 	switch {
 	case route == SearchMCPPath && tool == searchMCPTool:
-		return searchServed() && !canSearch()
+		return !canSearch()
 	case route == VisionMCPPath && tool == visionMCPTool:
 		_, ok := seer()
 		return !ok && provider.HeldSettings().Vision != "off"
@@ -204,8 +201,6 @@ func OwnUnready(name string) string {
 		switch {
 		case canSearch():
 			return ""
-		case !searchServed():
-			return "Web search is off in Plugins › Built-in: its tools say so until it is turned on"
 		}
 		return "Nothing searches yet: add a search API in Settings › Models › Web search, or a provider that can search. Until then its tools say so"
 	case "magpie-vision":

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/plugin"
 )
 
@@ -92,43 +91,6 @@ func TestToolsMCPServesPluginTools(t *testing.T) {
 	if len(*ran) != 1 {
 		t.Errorf("ran %q", *ran)
 	}
-}
-
-// Off (plugins/tools not serving the tool point in a gateway that gates
-// it), the server lists no tool and runs none, and says the plugin is off;
-// the plugin host isn't asked. With no plugin on at all, it isn't started
-// to list nothing.
-func TestToolsMCPOff(t *testing.T) {
-	fresh(t)
-	ran := fakePluginTools(t, []plugin.PluginTools{{Spec: "opencode-x", Tools: []plugin.Tool{{Name: "y"}}}})
-	asked := 0
-	pluginTools = func(context.Context) ([]plugin.PluginTools, error) {
-		asked++
-		return []plugin.PluginTools{{Spec: "opencode-x", Tools: []plugin.Tool{{Name: "y"}}}}, nil
-	}
-	h := lanGuard(New().Handler())
-	stop := gwtool.Gate()
-	defer stop()
-	if m := readMCP(t, toolsPost(h, toolsList)); len(m.Result.Tools) != 0 || m.Error != nil {
-		t.Errorf("off, listed %+v", m)
-	}
-	m := readMCP(t, toolsPost(h, toolsCall("x_y", `{}`)))
-	if !m.Result.IsError || len(m.Result.Content) == 0 || !strings.Contains(m.Result.Content[0].Text, "Plugin tools built-in is off") {
-		t.Errorf("off, a call said %+v", m)
-	}
-	if len(*ran) != 0 || asked != 0 {
-		t.Errorf("off: ran %q, the host asked %d times", *ran, asked)
-	}
-	on := gwtool.Serve(gwtool.PluginTools)
-	if m := readMCP(t, toolsPost(h, toolsList)); len(m.Result.Tools) != 1 {
-		t.Errorf("on again, listed %+v", m)
-	}
-	anyPluginOn = func() bool { return false }
-	asked = 0
-	if m := readMCP(t, toolsPost(h, toolsList)); len(m.Result.Tools) != 0 || asked != 0 {
-		t.Errorf("no plugin on: listed %+v, the host asked %d times", m, asked)
-	}
-	on()
 }
 
 // A gateway key's limit holds each tool call: a key held to a limit

@@ -14,7 +14,6 @@ import (
 	"github.com/yetone/magpie/internal/coderun"
 	"github.com/yetone/magpie/internal/gwbudget"
 	"github.com/yetone/magpie/internal/gwmw"
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/masking"
 	"github.com/yetone/magpie/internal/middleware"
 	"github.com/yetone/magpie/internal/proc"
@@ -33,9 +32,7 @@ func TestMain(m *testing.M) {
 		os.Exit(coderun.Main())
 	}
 	serveRotation()
-	groupsServed = provider.ServeGroups()
 	serveMiddleware()
-	searchOn = gwtool.Serve(gwtool.WebSearch)
 	limitsOn = gwbudget.Limit(budget.Limiter{})
 	// the test binary is no magpie: it runs no claude-tui-helper
 	claudeTUIRuns = false
@@ -206,25 +203,6 @@ func withoutRotation(t *testing.T) {
 	t.Cleanup(serveRotation)
 }
 
-// groupsServed is plugins/groups on, as for a user with a group of their
-// own: the gateway's tests serve their groups.
-var groupsServed func()
-
-// withoutGroups is plugins/groups off for t, in a process serving the
-// gateway (provider.GateGroups): the user's own groups aren't served.
-func withoutGroups(t *testing.T) {
-	groupsServed()
-	stop := provider.GateGroups(nil)
-	t.Cleanup(func() {
-		stop()
-		groupsServed = provider.ServeGroups()
-	})
-}
-
-// searchOn is plugins/search on: the gateway's tests offer and answer
-// magpie's web search, as a user with it on has.
-var searchOn func()
-
 // limitsOn is plugins/budget on: the gateway's tests hold gateway keys to
 // their limits, as a user with it on has.
 var limitsOn func()
@@ -234,16 +212,4 @@ var limitsOn func()
 func withoutLimits(t *testing.T) {
 	limitsOn()
 	t.Cleanup(func() { limitsOn = gwbudget.Limit(budget.Limiter{}) })
-}
-
-// withoutSearch is plugins/search off for t, in a process serving the
-// gateway (gwtool.Gate): magpie's web search is neither offered nor
-// answered.
-func withoutSearch(t *testing.T) {
-	searchOn()
-	stop := gwtool.Gate()
-	t.Cleanup(func() {
-		stop()
-		searchOn = gwtool.Serve(gwtool.WebSearch)
-	})
 }

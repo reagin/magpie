@@ -52,7 +52,10 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 	}
 	w, body, hooked := gatewayHooks(w, r, from, body)
 	defer hooked()
-	agents := gwmw.AgentsWanted(middlewareWanted)
+	var agents []gwmw.Agent
+	if middlewareWanted() {
+		agents = gwmw.Agents()
+	}
 	if len(agents) == 0 {
 		if !bytes.Equal(body, entering) {
 			r = dropAsSent(r)
@@ -162,8 +165,8 @@ func ownAsk(ctx context.Context) context.Context {
 	return context.WithValue(context.WithValue(ctx, triedKey{}, mwRuns{}), agentTurnKey{}, false)
 }
 
-// middlewareWanted: plugins.json has a JS middleware on, so plugins/middleware
-// is in use.
+// middlewareWanted: plugins.json has a JS middleware on, so the agent
+// middlewares are run.
 func middlewareWanted() bool { return middleware.On() > 0 }
 
 // gatewayHooks runs the asynchronous request hooks (OpenCode plugins'

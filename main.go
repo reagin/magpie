@@ -7,8 +7,6 @@ import (
 
 	"github.com/yetone/magpie/internal/notices"
 	"github.com/yetone/magpie/internal/server"
-	// the built-in plugins, registered with the runtime (internal/pluginrt)
-	_ "github.com/yetone/magpie/plugins/all"
 	// the MCP router's servers (gateway.MCPHub)
 	_ "github.com/yetone/magpie/internal/library"
 )

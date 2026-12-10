@@ -124,7 +124,6 @@ func TestHoldKeptUntilAWrite(t *testing.T) {
 			os.MkdirAll(filepath.Dir(settings.Path()), 0o700)
 			os.WriteFile(settings.Path(), []byte(`{}`), 0o600)
 		}},
-		{"the groups gated", func() { GateGroups(nil)() }},
 		// models.dev's catalog read again: the entries' windows and
 		// output limits come from it (Pi's maxTokens, Crush's default)
 		{"the catalog reset", catalog.Reset},

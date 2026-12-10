@@ -1,29 +1,27 @@
-// Package gwmw is the gateway's middleware point (P3 of
-// docs/subsystems/plugin-runtime.md): what changes a request on its way
-// through the gateway and its reply on the way back. It has two places,
+// Package gwmw is the gateway's middleware point: what changes a request
+// on its way through the gateway and its reply on the way back. It has two places,
 // each with its own failure policy:
 //
 //   - Agent: a request an agent sent, in the agent's own API, before the
 //     gateway routes it, and its reply as the agent gets it. The JS gateway
-//     middleware (internal/middleware) is the one there, registered by
-//     plugins/middleware. It fails open: a middleware that fails leaves the
+//     middleware (internal/middleware) is the one there, registered as
+//     the server starts. It fails open: a middleware that fails leaves the
 //     request as it was. A Run that is also Tried changes the body again
 //     for each provider the gateway tries the request on, and one that is
 //     also Accounts can have an account passed over for the request.
 //   - Masker: what magpie sends to a vendor, masked as the settings say,
-//     and what the vendor answers with the values back. The redact plugin
-//     registers it. It fails closed: when the settings ask for masking and
+//     and what the vendor answers with the values back (internal/masking,
+//     registered as the server starts). It fails closed: when the settings ask for masking and
 //     no masker is served, or the masker fails, nothing is sent.
 package gwmw
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"sync"
-	"sync/atomic"
-	"time"
 )
 
 // Info is what an agent middleware is told of a request.
@@ -174,7 +172,6 @@ var (
 	mu      sync.Mutex
 	agents  []*Agent
 	maskers []*Masker
-	refresh func()
 )
 
 func add[T any](l *[]*T, v T) (remove func()) {
@@ -212,95 +209,19 @@ func Agents() []Agent {
 // stacks: the last serves until it is removed.
 func Mask(m Masker) (remove func()) { return add(&maskers, m) }
 
-// Refresh sets what the gateway asks when masking is wanted and no masker
-// is served: pluginrt's refresh, which turns the plugin on when the
-// settings ask for masking. stop takes it away.
-func Refresh(f func()) (stop func()) {
-	mu.Lock()
-	refresh = f
-	mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			mu.Lock()
-			refresh = nil
-			mu.Unlock()
-		})
-	}
-}
-
-// throttle asks the refresh at most once a second, never from inside one.
-type throttle struct {
-	busy atomic.Bool
-	last atomic.Int64 // when the last ask began, UnixNano
-}
-
-// ask runs the refresh when it is due and want (nil: always) says so.
-func (t *throttle) ask(f func(), want func() bool) {
-	now := time.Now().UnixNano()
-	if now-t.last.Load() < int64(time.Second) || !t.busy.CompareAndSwap(false, true) {
-		return
-	}
-	defer t.busy.Store(false)
-	t.last.Store(now)
-	if want == nil || want() {
-		f()
-	}
-}
-
-var forMasking, forAgents throttle
-
-func refreshFunc() func() {
-	mu.Lock()
-	defer mu.Unlock()
-	return refresh
-}
-
-// AgentsWanted is Agents; with none, when want says some are (plugins.json
-// has a middleware on), one refresh is asked first, at most once a second:
-// a middleware added a moment ago turns its plugin on for the request that
-// comes before the gateway's next look at the files.
-func AgentsWanted(want func() bool) []Agent {
-	if a := Agents(); len(a) > 0 {
-		return a
-	}
-	if f := refreshFunc(); f != nil {
-		forAgents.ask(f, want)
-	}
-	return Agents()
-}
-
-func served() (Masker, func()) {
-	mu.Lock()
-	defer mu.Unlock()
-	if n := len(maskers); n > 0 {
-		return *maskers[n-1], nil
-	}
-	return nil, refresh
-}
-
-// ForgetRefreshForTest lets the next Served refresh at once, as it would a
-// second after the last one.
-func ForgetRefreshForTest() {
-	forMasking.last.Store(0)
-	forAgents.last.Store(0)
-}
 
 // ErrUnmasked is the error a request gets when masking is wanted and
 // nothing can mask it.
-var ErrUnmasked = fmt.Errorf("masking is on in magpie's Settings › Privacy, but the Masking built-in isn't serving it, so nothing was sent; turn it on in Plugins › Built-in")
+var ErrUnmasked = errors.New("masking is on, but no masker serves it, so nothing was sent")
 
-// Served is the masker that serves now. With none, one refresh is asked
-// (at most once a second, never from inside one) and it is looked for
-// again: the settings asking for masking turn the plugin on.
+// Served is the masker that serves now: the last one registered.
 func Served() (Masker, bool) {
-	m, f := served()
-	if m != nil || f == nil {
-		return m, m != nil
+	mu.Lock()
+	defer mu.Unlock()
+	if n := len(maskers); n > 0 {
+		return *maskers[n-1], true
 	}
-	forMasking.ask(f, nil)
-	m, _ = served()
-	return m, m != nil
+	return nil, false
 }
 
 // Masking is the masker for a request: nil, nil when masking isn't wanted;

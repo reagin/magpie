@@ -33,13 +33,9 @@ import (
 	"github.com/yetone/magpie/internal/codexrelay"
 	"github.com/yetone/magpie/internal/egress"
 	"github.com/yetone/magpie/internal/filememo"
-	"github.com/yetone/magpie/internal/gwbudget"
-	"github.com/yetone/magpie/internal/gwmw"
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/pluginrt"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/redact"
 	"github.com/yetone/magpie/internal/settings"
@@ -1071,50 +1067,19 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	if ack := takeAck(); ack != nil {
 		go ack()
 	}
-	// the observers plugins registered (usage.Observer) run while this
-	// process serves, and plugins turned on or off elsewhere (the window,
-	// `magpie plugin builtin`) come and go here too
+	// the usage observers registered (usage.Observer) run while this
+	// process serves
 	stopObservers := usage.ServeObservers()
 	defer stopObservers()
-	// and the user's own routing groups are served while plugins/groups is
-	// on (provider.GateGroups); one made a moment ago turns it on as it is
-	// looked up, not on KeepFresh's next look
-	stopGroups := provider.GateGroups(func() {
-		if _, err := pluginrt.Refresh(); err != nil {
-			log.Printf("plugins: %v", err)
-		}
-	})
-	defer stopGroups()
-	// and magpie's own tools (its web search) are offered and answered
-	// while the plugin serving each is on (gwtool)
-	stopTools := gwtool.Gate()
-	defer stopTools()
-	// and a request masking is wanted for, with no masker served, turns
-	// plugins/redact on as it is sent rather than being refused until
-	// KeepFresh's next look (gwmw.Served)
-	stopMasking := gwmw.Refresh(func() {
-		if _, err := pluginrt.Refresh(); err != nil {
-			log.Printf("plugins: %v", err)
-		}
-	})
-	defer stopMasking()
-	// as does a request of a gateway key held to a limit for plugins/budget
-	// (gwbudget.Limiting)
-	stopLimits := gwbudget.Refresh(func() {
-		if _, err := pluginrt.Refresh(); err != nil {
-			log.Printf("plugins: %v", err)
-		}
-	})
-	defer stopLimits()
 	// what it starts beside the server ends before it returns (loops.go)
 	var bg loops
 	freshCtx, stopFresh := context.WithCancel(ctx)
 	defer stopFresh()
 	// what another process writes to them is seen at once, not on the
 	// loops' next look (#3185)
-	rt, watched := pluginrt.Path(), []string{settings.Path(), provider.Path(), plugin.ListPath(), plugin.ToolsPath(), access.Path()}
-	bg.Go("filememo.Watch", func() { filememo.Watch(freshCtx, append([]string{rt}, watched...)...) })
-	bg.Go("pluginrt.KeepFresh", func() { pluginrt.KeepFresh(freshCtx, filememo.OthersEvery, watched...) })
+	bg.Go("filememo.Watch", func() {
+		filememo.Watch(freshCtx, settings.Path(), provider.Path(), plugin.ListPath(), plugin.ToolsPath(), access.Path())
+	})
 	// and Share on local network, or the port, changed in another magpie
 	// or by hand moves the gateway here too (follow_listen.go)
 	bg.Go("followSavedAddr", func() { s.followSavedAddr(freshCtx, filememo.OthersEvery) })

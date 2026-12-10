@@ -13,14 +13,21 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/claudecode"
 	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gwbudget"
+	"github.com/yetone/magpie/internal/gwmw"
+	"github.com/yetone/magpie/internal/masking"
+	"github.com/yetone/magpie/internal/middleware"
+	"github.com/yetone/magpie/internal/otlp"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/pluginrt"
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/routes"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage"
 )
 
 // serve runs the gateway until SIGINT or SIGTERM. A SIGTERM first lets the
@@ -28,12 +35,7 @@ import (
 func serve(version string) error {
 	makeDirs()
 	settings.Migrate()
-	if _, err := pluginrt.Settle(); err != nil {
-		log.Printf("magpie: plugins.yml: %v", err)
-	}
-	if _, err := pluginrt.Refresh(); err != nil {
-		log.Printf("magpie: plugins.yml: %v", err)
-	}
+	installFeatures()
 	if _, err := provider.FoldCopies(); err != nil {
 		log.Printf("magpie: providers.json: %v", err)
 	}
@@ -98,6 +100,22 @@ func drainGrace() time.Duration {
 	}
 	log.Printf("magpie: MAGPIE_DRAIN=%q is neither seconds nor a duration; draining for %s", v, defaultDrain)
 	return defaultDrain
+}
+
+// installFeatures registers what the gateway runs on its requests: masking,
+// gateway keys' limits, the routing strategies besides Quota first, the JS
+// gateway middleware plugins declare, and the usage observers (the
+// middleware's and OpenTelemetry's). Each does nothing until its settings
+// ask for it.
+func installFeatures() {
+	gwmw.Mask(masking.Masker{})
+	gwbudget.Limit(budget.Limiter{})
+	for name, s := range routes.Builtin {
+		routes.Register(name, s)
+	}
+	gwmw.Use(middleware.Chain{})
+	usage.Observe(middleware.Points())
+	usage.Observe(otlp.New())
 }
 
 // makeDirs makes the home and XDG folders the environment names, which a

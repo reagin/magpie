@@ -698,9 +698,6 @@ func buildGroupsIn(entries []Entry) []Group {
 		}
 		out = append(out, withMatches(entries, g.own()))
 	}
-	if !served(f.Groups) { // plugins/groups is off: the user's own aren't served
-		out = slices.DeleteFunc(out, func(g Group) bool { return !g.Auto })
-	}
 	if !f.NoAutoGroups {
 		for _, g := range found {
 			if slices.ContainsFunc(out, func(o Group) bool { return o.ID == g.ID }) {

@@ -25,7 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/tuitools"
 )
 
-const usage = `magpie gateway
+const helpText = `magpie gateway
 
   magpie [serve]      serve the gateway (configured by environment variables)
   magpie healthcheck  exit 0 while the gateway answers
@@ -62,7 +62,7 @@ func run(version string, args []string) error {
 		fmt.Println("magpie", version)
 		return nil
 	case "-h", "--help", "help":
-		fmt.Print(usage)
+		fmt.Print(helpText)
 		return nil
 	case "licenses":
 		fmt.Print(notices.Text)
@@ -100,7 +100,7 @@ func run(version string, args []string) error {
 	case "mcp":
 		return mcpServer(args)
 	}
-	return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
+	return fmt.Errorf("unknown command %q\n\n%s", cmd, helpText)
 }
 
 // mcpServer runs one of magpie's own MCP servers over stdio.

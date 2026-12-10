@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -12,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
 )
@@ -22,8 +20,7 @@ import (
 // own, so every agent that takes an MCP server can call them, not only
 // OpenCode: Streamable HTTP at ToolsMCPPath, guarded as the search MCP
 // server is (serveMCP), each call held to the calling gateway key's limit
-// (reserveFor) and run in the plugin host. plugins/tools serves it on the
-// tool point (gwtool.PluginTools); off, it lists no tool and runs none.
+// (reserveFor) and run in the plugin host.
 //
 // A tool's answer goes back to the agent that called it on this computer
 // (or a shared one with a key), never to a vendor, so masking has nothing
@@ -43,9 +40,6 @@ var (
 	pluginTools   = plugin.Tools
 	runPluginTool = plugin.RunTool
 )
-
-// errToolsOff is what a call is answered while plugins/tools is off.
-const errToolsOff = "magpie's Plugin tools built-in is off, so no plugin's tool runs; turn it on in magpie's Plugins › Built-in"
 
 func (s *Server) toolsMCP(w http.ResponseWriter, r *http.Request) {
 	serveMCP(w, r, "magpie's plugin tools", "magpie-tools", toolsMCPBody, s.toolsMCPCall)
@@ -77,7 +71,7 @@ func toolPrefix(spec string) string {
 // servedTools are the tools of the plugins that are on (namedTools). With
 // no plugin on, the plugin host isn't started for it.
 func servedTools(ctx context.Context) ([]mcpTool, error) {
-	if !gwtool.Served(gwtool.PluginTools) || !anyPluginOn() {
+	if !anyPluginOn() {
 		return nil, nil
 	}
 	pts, err := pluginTools(ctx)
@@ -178,7 +172,7 @@ func (s *Server) toolsMCPOne(w http.ResponseWriter, r *http.Request) {
 // picks, and its spec; none while Plugin tools is off, or no plugin that
 // is on is it. With no plugin on, the plugin host isn't started for it.
 func pluginToolsBy(ctx context.Context, is func(spec string) bool) (string, []plugin.Tool, error) {
-	if !gwtool.Served(gwtool.PluginTools) || !anyPluginOn() {
+	if !anyPluginOn() {
 		return "", nil, nil
 	}
 	pts, err := pluginTools(ctx)
@@ -205,9 +199,6 @@ func PluginToolsOf(ctx context.Context, name string) ([]plugin.Tool, error) {
 // MCP hub calls it: the text it answered, or why it couldn't run. The hub
 // has held the call to the caller's key limit already.
 func RunPluginToolOf(ctx context.Context, name, tool string, args json.RawMessage, agent string) (string, error) {
-	if !gwtool.Served(gwtool.PluginTools) {
-		return "", errors.New(errToolsOff)
-	}
 	spec, ts, err := pluginToolsBy(ctx, func(spec string) bool { return plugin.Name(spec) == name })
 	if err != nil {
 		return "", fmt.Errorf("magpie couldn't load its plugins: %w", err)
@@ -260,9 +251,6 @@ func (s *Server) toolsMCPServe(r *http.Request, m mcpMessage, one string, served
 		}
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
-		}
-		if !gwtool.Served(gwtool.PluginTools) {
-			return toolResult(errToolsOff, true), nil
 		}
 		ts, err := servedTools(r.Context())
 		if err != nil {

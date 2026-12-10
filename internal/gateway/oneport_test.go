@@ -46,7 +46,7 @@ func TestClientPathOnlyClean(t *testing.T) {
 			t.Errorf("%q is a client path", p)
 		}
 	}
-	for _, p := range []string{"/v1", "/v1/", "/v1/models", "/v1/chat/completions", "/v1beta/models/gemini:generateContent", "/mcp/magpie/tools", "/backend-api/codex/responses", "/messages", "/a/x", "/a/x/", "/a/x@2/data.json"} {
+	for _, p := range []string{"/v1", "/v1/", "/v1/models", "/v1/chat/completions", "/v1beta/models/gemini:generateContent", "/mcp/magpie/tools", "/backend-api/codex/responses", "/messages"} {
 		if !ClientPath(p) {
 			t.Errorf("%q is not a client path", p)
 		}

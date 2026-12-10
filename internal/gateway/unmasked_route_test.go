@@ -71,7 +71,7 @@ func TestUnmaskedRouteIsNotMasked(t *testing.T) {
 			if err := provider.Save(*p); err != nil {
 				t.Fatal(err)
 			}
-			if err := settings.Save(settings.Settings{Redact: true, RequestArchive: tc.archived}); err != nil {
+			if err := settings.Save(settings.Settings{Redact: true, RequestArchiveLocal: tc.archived}); err != nil {
 				t.Fatal(err)
 			}
 			obs := &fakeObserver{watch: true, bodies: usage.CapturedBodies}

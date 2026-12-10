@@ -24,7 +24,7 @@ import (
 // are the ones real dsh 0.2.0-rc.2 sent for the two sessions beside them,
 // a turn and its title call on each route, headers and body as they came:
 // every one's conversation id is one the session's file gives (Convs).
-const dshFixture = "../sessions/testdata/dsh-gateway"
+const dshFixture = "../usage/sessions/testdata/dsh-gateway"
 
 const dshChat, dshMsgs = "session-508e7b0a-37c0-41f7-ac62-e48ab3146111", "session-8d93476d-ca34-461c-9e8e-7031c1dedfff"
 

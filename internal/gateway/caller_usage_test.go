@@ -286,7 +286,7 @@ func TestCallerUsageWithRequestArchive(t *testing.T) {
 			}))
 			keys, secrets := newCaller(t, "Archived client")
 			shared := settings.Load()
-			shared.RequestArchive = true
+			shared.RequestArchiveLocal = true
 			if err := settings.Save(shared); err != nil {
 				t.Fatal(err)
 			}

@@ -295,10 +295,6 @@ func TestForeignPagesRefused(t *testing.T) {
 			t.Errorf("%q to %s: %d %s", c.origin, c.host, w.Code, w.Body)
 		}
 	}
-	// usemagpie.ai still reads the Omarchy theme, and only that
-	if w := do(call{"GET", "/v1/magpie/omarchy", ""}, "https://usemagpie.ai", "127.0.0.1:3425", loop, ""); w.Code == http.StatusForbidden {
-		t.Errorf("usemagpie.ai's Omarchy theme: %d %s", w.Code, w.Body)
-	}
 }
 
 // Origin "null" is not an app's: a sandboxed frame sends it on any web

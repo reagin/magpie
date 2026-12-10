@@ -11,6 +11,8 @@ magpie 的个人定制分支：只作为一个用 Docker Compose 部署的 AI �
 cmd/magpie/             程序入口，只调用 internal/server
 internal/
   server/               启动与装配：子命令、serve、健康检查、环境变量
+  admin/                管理页：账号密码登录、会话，以及页面本身的静态文件
+    api/                  管理页的数据接口（供应商、路由组、网关密钥、用量、脱敏、设置）
   gateway/              网关：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
     gwmw/ gwbudget/       中间件与密钥限额的扩展点
     routes/               路由策略
@@ -28,17 +30,31 @@ internal/
   bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 及其终端驱动）
   settings/             settings.json：功能设置（脱敏、路由、搜索等）
   platform/             通用基础库：配置目录、进程、文件读写、网络代理与下载保护、测试环境等
-web/                    管理端前端的工程目录（Vite + React，下一步实现，构建产物嵌入二进制）
+web/                    管理页前端（Vite + React），构建到 dist/ 后由 embed.go 嵌入二进制
   public/icons/           供应商图标
 scripts/                与上游同步的脚本
 third_party/            go.mod 替换的第三方库
 ```
 
+## 部署
+
+```bash
+cp .env.example .env
+```
+
+在 `.env` 里填好管理页的账号和密码，然后在本地构建名为 `magpie-gateway:local` 的镜像并启动：
+
+```bash
+docker compose up -d --build
+```
+
+管理页在 `http://<主机>:3425/admin/`。账号登录、供应商和网关密钥等数据都保存在名为 `magpie-config` 的卷里，重新构建镜像不会丢失。
+
 ## 运行配置
 
 管理页与网关共用一个端口：`/admin/` 由管理页处理，用账号密码登录，会话只保存在内存里，重启或改密码后需要重新登录；其余路径是网关接口，用网关密钥调用。
 
-服务的运行配置只来自环境变量（在 `compose.yaml` 里设置）：监听地址只由 `MAGPIE_ADDR` 决定，`settings.json` 里桌面版留下的端口和局域网共享开关不会改变它。启动时会先校验这些变量，配错会直接报错退出。
+服务的运行配置只来自环境变量（写在 `.env` 里，由 `compose.yaml` 传入容器）：监听地址只由 `MAGPIE_ADDR` 决定，`settings.json` 里桌面版留下的端口和局域网共享开关不会改变它。启动时会先校验这些变量，配错会直接报错退出。
 
 | 变量 | 作用 | 默认 |
 | --- | --- | --- |

@@ -3,5 +3,6 @@
 /magpie
 /web/node_modules/
 /web/dist/
+.env
 /*.md
 .DS_Store

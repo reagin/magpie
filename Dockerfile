@@ -1,3 +1,17 @@
+# Node builds the admin page (web/), and its official build is copied into
+# the image below for the MCP servers' npx.
+FROM node:24.22.3-trixie-slim AS node
+
+FROM node AS page
+
+WORKDIR /web
+
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY web/ ./
+RUN npm run build
+
 FROM golang:1.26-alpine AS build
 
 WORKDIR /src
@@ -7,6 +21,8 @@ COPY third_party ./third_party
 RUN go mod download
 
 COPY . .
+# the page, embedded in the binary (web/embed.go)
+COPY --from=page /web/dist ./web/dist
 
 ARG VERSION=dev
 # grpcnotrace: no gRPC tracing in the binary.
@@ -14,13 +30,12 @@ RUN CGO_ENABLED=0 go build -tags grpcnotrace -trimpath \
       -ldflags "-s -w -X main.version=${VERSION}" -o /out/magpie ./cmd/magpie \
     && mkdir -p /config/home /config/cache /config/data /config/state
 
-# The runtimes the Library's MCP servers start with: npx (most of them,
-# chrome-devtools among them: "npx not found", Passings_z on X), node and
-# npm (magpie installs an npx server's package and runs it with node,
-# mcp_npx.go), and uvx. Node is the official build, taken from the image
-# of the same Debian release as the one below; uv's static binaries
-# download the Python a uvx server needs into the volume the first time.
-FROM node:24.22.3-trixie-slim AS node
+# The runtimes the MCP servers start with: npx (most of them, chrome-devtools
+# among them: "npx not found", Passings_z on X), node and npm (magpie
+# installs an npx server's package and runs it with node, mcp_npx.go), and
+# uvx. Node is the official build, taken from the image of the same Debian
+# release as the one below; uv's static binaries download the Python a uvx
+# server needs into the volume the first time.
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 
 # Debian, not distroless: a subscription's CLI is installed with its
@@ -87,7 +102,7 @@ VOLUME /config
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["/magpie", "healthcheck"]
 
-EXPOSE 3425 3430
+EXPOSE 3425
 
 ENTRYPOINT ["/magpie"]
 CMD ["serve"]

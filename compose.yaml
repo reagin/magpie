@@ -1,0 +1,23 @@
+# magpie's gateway and its admin page (/admin/), built here into a local
+# image. Copy .env.example to .env and set the admin's password first:
+#
+#   docker compose up -d --build
+services:
+  magpie:
+    build:
+      context: .
+      args:
+        VERSION: ${MAGPIE_VERSION:-dev}
+    image: magpie-gateway
+    container_name: magpie
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${MAGPIE_PORT:-3425}:3425"
+    volumes:
+      - magpie-config:/config
+    # MAGPIE_DRAIN's wait for the requests in flight, and a little more
+    stop_grace_period: 15s
+
+volumes:
+  magpie-config:

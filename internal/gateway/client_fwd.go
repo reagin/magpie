@@ -106,3 +106,19 @@ func PeerText(r *http.Request) string {
 	}
 	return r.RemoteAddr
 }
+
+// ClientAddr is who sent r, for limiting sign-in tries: the client a
+// proxy says it passed on while MAGPIE_TRUST_PROXY says to believe the
+// proxy, else the connection's own address. "" when neither names one.
+func ClientAddr(r *http.Request) string {
+	a, ok := peerAddr(r)
+	if !ok || !a.IsValid() {
+		return ""
+	}
+	if trustProxy() {
+		if f := forwardedFor(r, a); f != "" {
+			return f
+		}
+	}
+	return a.String()
+}

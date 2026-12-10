@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/yetone/magpie/internal/admin"
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/gateway/gwbudget"
@@ -60,7 +61,12 @@ func serve(version string) error {
 	catalog.Seed()
 	go catalog.KeepFresh()
 
+	creds, err := admin.CredentialsFromEnv()
+	if err != nil {
+		return err
+	}
 	s := gateway.New()
+	s.Mount(admin.Prefix, admin.New(creds).Handler())
 	go stopOnSignal(s, stop)
 	log.Printf("magpie %s: gateway listening on %s", version, gateway.Addr())
 	if err := provider.FileError(); err != nil {

@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/yetone/magpie/internal/admin"
 )
 
 // The server is set up by the environment alone: where the gateway
@@ -20,6 +22,8 @@ import (
 //	MAGPIE_TLS_CERT     a certificate and its key to serve HTTPS with,
 //	MAGPIE_TLS_KEY      both or neither
 //	MAGPIE_DRAIN        how long a SIGTERM waits for requests (defaultDrain)
+//	MAGPIE_ADMIN_USER   the admin page's user, and its password: both
+//	MAGPIE_ADMIN_PASSWORD  needed, the password 12 characters at least
 
 // defaultAddr is where the gateway listens unless MAGPIE_ADDR says:
 // every interface of the container.
@@ -49,5 +53,6 @@ func configure() error {
 	if _, err := drainGrace(); err != nil {
 		return err
 	}
-	return nil
+	_, err = admin.CredentialsFromEnv()
+	return err
 }

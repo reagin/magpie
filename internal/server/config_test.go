@@ -12,6 +12,8 @@ func TestConfigure(t *testing.T) {
 	for _, k := range []string{"MAGPIE_ADDR", "MAGPIE_TLS_CERT", "MAGPIE_TLS_KEY", "MAGPIE_DRAIN"} {
 		t.Setenv(k, "")
 	}
+	t.Setenv("MAGPIE_ADMIN_USER", "admin")
+	t.Setenv("MAGPIE_ADMIN_PASSWORD", "correct horse battery")
 	if err := configure(); err != nil || os.Getenv("MAGPIE_ADDR") != defaultAddr {
 		t.Fatalf("unset: %v, MAGPIE_ADDR=%q", err, os.Getenv("MAGPIE_ADDR"))
 	}
@@ -20,6 +22,7 @@ func TestConfigure(t *testing.T) {
 		{"MAGPIE_ADDR", "0.0.0.0:99999", "port is from 1 to 65535"},
 		{"MAGPIE_TLS_CERT", "/certs/cert.pem", "go together"},
 		{"MAGPIE_DRAIN", "soon", "seconds"},
+		{"MAGPIE_ADMIN_PASSWORD", "", "are needed"},
 	} {
 		t.Run(c.key, func(t *testing.T) {
 			t.Setenv("MAGPIE_ADDR", "")

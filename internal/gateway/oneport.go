@@ -16,8 +16,30 @@ func (s *Server) Front() http.Handler {
 	// the goroutine dump ahead of lanGuard too, whose allow list reads
 	// settings.json under its lock (dumpFirst)
 	// (socketEntry: a socket's turns go through all of it again)
-	s.frontOnce.Do(func() { s.front = socketEntry(s.dumpFirst(lanGuard(s.Handler()))) })
+	s.frontOnce.Do(func() {
+		gw := socketEntry(s.dumpFirst(lanGuard(s.Handler())))
+		if s.mounted == nil {
+			s.front = gw
+			return
+		}
+		prefix, page := s.mountAt, AllowGuard(s.mounted)
+		s.front = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == strings.TrimSuffix(prefix, "/") || strings.HasPrefix(r.URL.Path, prefix) {
+				page.ServeHTTP(w, r)
+				return
+			}
+			gw.ServeHTTP(w, r)
+		})
+	})
 	return s.front
+}
+
+// Mount serves h at prefix ("/admin/") on the gateway's port, ahead of
+// the gateway's own guards: the admin page signs its user in itself. The
+// allow list (MAGPIE_ALLOW_IPS) holds it as it does the gateway. Call it
+// before ListenAndServe.
+func (s *Server) Mount(prefix string, h http.Handler) {
+	s.mountAt, s.mounted = prefix, h
 }
 
 // clientPrefixes are the gateway's client routes (Handler) that a page

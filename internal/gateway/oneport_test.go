@@ -101,3 +101,34 @@ func TestPagePortMarkIsNeverLocal(t *testing.T) {
 		t.Fatalf("marked, with a key: %d, handler reached %v, saw local %v, the header %v", w.Code, reached, sawLocal, sawHeader)
 	}
 }
+
+// A mounted page answers its prefix on the gateway's port with its own
+// sign-in, no gateway key asked; the allow list still holds it, and every
+// other path is the gateway's, behind its keys.
+func TestMountedPage(t *testing.T) {
+	fresh(t)
+	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
+	s := New()
+	s.Mount("/admin/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	h := s.Front()
+	get := func(path, from string) int {
+		r := httptest.NewRequest("GET", path, nil)
+		r.RemoteAddr = from
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := get("/admin/", "203.0.113.7:4000"); c != http.StatusNoContent {
+		t.Fatalf("the page from another computer: %d", c)
+	}
+	if c := get("/admin", "203.0.113.7:4000"); c != http.StatusNoContent {
+		t.Fatalf("the page without its slash: %d", c)
+	}
+	if c := get("/v1/models", "203.0.113.7:4000"); c != http.StatusUnauthorized {
+		t.Fatalf("the gateway with no key: %d", c)
+	}
+	t.Setenv(AllowIPsEnv, "10.0.0.0/8")
+	if c := get("/admin/", "203.0.113.7:4000"); c != http.StatusForbidden {
+		t.Fatalf("the page from an address left out: %d", c)
+	}
+}

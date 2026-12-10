@@ -676,9 +676,12 @@ type Server struct {
 	// the listener
 	lnMu sync.Mutex
 	ln   net.Listener
-	// front is Front's handler, built once
+	// front is Front's handler, built once; mounted is the admin page's,
+	// served at mountAt (Mount)
 	frontOnce sync.Once
 	front     http.Handler
+	mountAt   string
+	mounted   http.Handler
 	// draining and grace: the gateway was told to end and finish what it
 	// has (Drain): GET / answers 503, and its end waits grace for the
 	// requests in flight

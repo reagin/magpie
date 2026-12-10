@@ -120,34 +120,3 @@ func TestUntickedResolves(t *testing.T) {
 		}
 	}
 }
-
-// A model the user set for the request is theirs, ticked or not: Claude
-// Code's full id moved onto its tier's model (claudeTierStandIn) goes
-// there, and is counted there, while the same model asked by name is not.
-func TestUntickedTierStandInServed(t *testing.T) {
-	a, _ := tickedOf(t)
-	StandIn = func(agent, model string) string {
-		if agent == "claude" {
-			return "a/m5"
-		}
-		return ""
-	}
-	t.Cleanup(func() { StandIn = nil })
-	ask := func(path, model string) (int, string) {
-		t.Helper()
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", path, strings.NewReader(`{"model":"`+model+`","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`))
-		req.Header.Set("Authorization", "Bearer "+TokenFor("claude"))
-		New().Handler().ServeHTTP(rec, req)
-		return rec.Code, rec.Body.String()
-	}
-	if code, body := ask("/v1/messages", "claude-opus-4-8"); code != 200 || len(a.tried) != 1 {
-		t.Fatalf("Claude Code's tier on a/m5: %d %s, a tried %v", code, body, a.tried)
-	}
-	if code, body := ask("/v1/messages/count_tokens", "claude-opus-4-8"); code == 403 {
-		t.Fatalf("Claude Code's tier on a/m5 counted: %d %s", code, body)
-	}
-	if code, body := ask("/v1/messages", "a/m5"); code != 403 || len(a.tried) != 1 {
-		t.Fatalf("a/m5 by name from Claude Code: %d %s, a tried %v", code, body, a.tried)
-	}
-}

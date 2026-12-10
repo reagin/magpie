@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
@@ -72,39 +71,18 @@ func freeOnChatGPT(model, plan string) bool { return provider.ChatGPTReviewFree(
 // (codexLeads.sideOf, beside), not on the model switched away from
 // (cybercaius on Discord).
 //
-// why is the move's reason for the trace: movedCodexFollow for a bare
-// default magpie serves that went on the conversation's model instead,
-// movedCodexTurn for a model magpie doesn't serve.
+// why is the move's reason for the trace: movedCodexTurn for a model
+// magpie doesn't serve.
 func (s *Server) codexMemoryStandIn(r *http.Request, who, agent, kind, asked string, body []byte) (to, why string) {
 	if agent != "codex" || !isMemoryKind(kind) && !isReviewCall(kind, asked) {
 		return "", ""
 	}
 	if _, _, ok := provider.Resolve(asked); ok {
-		// A memory call on one of Codex's own bare defaults that a
-		// provider of magpie's happens to serve under the same name:
-		// the name is Codex's own, not a pick of that provider's model,
-		// and the account it resolves to may refuse the model outright
-		// (400, three tries, the memory lost, #4765). With Codex's
-		// config naming no model for its memories, the call follows the
-		// conversation's, as it does on the ChatGPT backend's path
-		// (codexFollowTo). "" keeps it where the name resolves: any
-		// other call, the config's own pick, a call whose config magpie
-		// can't read, or no conversation of magpie's to follow.
-		//
-		// A "provider/model" id is never one of Codex's defaults, which
-		// are bare: it is the user's pick in memories.extract_model or
-		// consolidation_model, and goes as it came, whatever the config
-		// here says — a Remote magpie can't read the Codex config on the
-		// computer the call came from, and a Codex on a profile or a
-		// CODEX_HOME of its own has its config elsewhere too (#5413).
-		if !isMemoryKind(kind) || strings.Contains(asked, "/") || CodexSideSet == nil || CodexSideSet("memories") {
-			return "", ""
-		}
-		to := s.codexMemorySession(r, body)
-		if to == "" || to == asked {
-			return "", ""
-		}
-		return to, movedCodexFollow
+		// a name a provider of magpie's serves stays where it resolves:
+		// the gateway can't read the Codex config on the computer the
+		// call came from, to know whether it names a model for its
+		// memories (#4765, #5413)
+		return "", ""
 	}
 	if isMemoryKind(kind) {
 		if m := s.codexLeads.sideOf(r, body, true); m != "" && m != asked {

@@ -214,31 +214,14 @@ func TestAntigravityCatalogFitsTheApp(t *testing.T) {
 			if len(shown) < AntigravityMenuMax && len(got.List) < AntigravityMenuMax-1 {
 				t.Errorf("%d entries for %d models: levels left out with room for them", len(got.List), len(shown))
 			}
-			// the app started on b lists the entry it starts on
-			for _, b := range bases {
-				listed := map[string]bool{}
-				for _, id := range antigravityListed(t, b) {
-					listed[id] = true
-				}
-				start := AntigravityModel(b, "high")
-				if !listed[start] {
-					t.Errorf("AntigravityModel(%q) = %q, not in the catalog", b, start)
-				}
-				if (levels[b] > 1) && !strings.Contains(start, ":") {
-					t.Errorf("AntigravityModel(%q) = %q with %d entries", b, start, levels[b])
-				}
-			}
 		})
 	}
 }
 
 // antigravityListed is the ids of the app's catalog, the app set to start
 // on start.
-func antigravityListed(t *testing.T, start string) []string {
+func antigravityListed(t *testing.T) []string {
 	t.Helper()
-	was := AntigravityStart
-	AntigravityStart = func() string { return start }
-	defer func() { AntigravityStart = was }()
 	req := httptest.NewRequest("GET", "/v1/models?format="+AntigravityFormat, nil)
 	req.Header.Set("Authorization", "Bearer "+TokenFor("antigravity"))
 	rec := httptest.NewRecorder()
@@ -256,88 +239,6 @@ func antigravityListed(t *testing.T, start string) []string {
 	return ids
 }
 
-// leslie_luo on Discord: Antigravity's picker had Gemini 4 Neon at Low and
-// Medium only. Listed once a level in list order, the catalog ran past the
-// 32 entries the app takes in the middle of Neon's levels; fitted to the
-// 32 since, a model late in the list got no levels at all. The model the
-// app starts on now has every level it has, wherever it is in the list,
-// and the app starts on one of them.
-func TestAntigravityStartModelKeepsItsLevels(t *testing.T) {
-	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	neon := []string{"low", "medium", "high", "xhigh"}
-	for _, c := range []struct {
-		name  string
-		n, at int
-	}{
-		{"room taken before it", 20, 15},
-		{"past the 32nd", 40, 36},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			setup(t, provider.Anthropic, &fake{})
-			var ids []string
-			var models []catalog.Model
-			for i := range c.n {
-				id, efforts := fmt.Sprintf("m%02d", i), []string{"low", "medium", "high"}
-				if i == c.at {
-					id, efforts = "gemini-4-neon", neon
-				}
-				ids = append(ids, id)
-				models = append(models, catalog.Model{ID: id, Efforts: efforts})
-			}
-			if err := provider.Save(provider.Provider{ID: "cpa", Name: "cpa", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: ids}); err != nil {
-				t.Fatal(err)
-			}
-			if err := catalog.SaveLive("cpa", "http://127.0.0.1:1/v1", models); err != nil {
-				t.Fatal(err)
-			}
-			const ref = "cpa/gemini-4-neon"
-			got := antigravityListed(t, ref)
-			if len(got) > AntigravityMenuMax {
-				t.Fatalf("%d entries; the app takes %d", len(got), AntigravityMenuMax)
-			}
-			for _, l := range neon {
-				if !slices.Contains(got, ref+":"+l) {
-					t.Errorf("%s:%s not listed: %v", ref, l, got)
-				}
-			}
-			if slices.Contains(got, ref) {
-				t.Errorf("%s listed bare beside its levels: %v", ref, got)
-			}
-			if start := AntigravityModel(ref, ""); start != ref+":medium" {
-				t.Errorf("AntigravityModel(%q) = %q, want %s:medium", ref, start, ref)
-			}
-			// the other models are listed once each, in order, as many as
-			// the entries left over hold
-			shown, _ := provider.CatalogFor("antigravity")
-			var bases []string
-			for _, id := range got {
-				b, _, _ := strings.Cut(id, ":")
-				if !slices.Contains(bases, b) {
-					bases = append(bases, b)
-				}
-			}
-			want := []string{}
-			for _, e := range shown[:min(len(shown), AntigravityMenuMax-len(neon)+1)] {
-				want = append(want, e.ID)
-			}
-			if !slices.Contains(want, ref) {
-				want[len(want)-1] = ref
-			}
-			if !slices.Equal(bases, want) {
-				t.Errorf("models listed %v, want %v", bases, want)
-			}
-			// and the agent's row counts the models the menu takes
-			was := AntigravityStart
-			AntigravityStart = func() string { return ref }
-			n := AntigravityMenuModels()
-			AntigravityStart = was
-			if n != AntigravityMenuMax-len(neon)+1 || len(bases) != min(len(shown), n) {
-				t.Errorf("AntigravityMenuModels() = %d with %d models listed", n, len(bases))
-			}
-		})
-	}
-}
-
 // Neo on Discord: in Antigravity's picker some models had an effort menu
 // and later ones, with the same efforts on in magpie, had none. Each
 // effort is an entry of the app's 32, so with 23 models, 20 of them at
@@ -349,8 +250,6 @@ func TestAntigravityStartModelKeepsItsLevels(t *testing.T) {
 func TestAntigravityUnleveledAreTheModelsListedOnce(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
 	setup(t, provider.Anthropic, &fake{})
-	t.Cleanup(func() { AntigravityStart = nil })
-	AntigravityStart = func() string { return "" }
 	three := []string{"low", "medium", "high"}
 	var ids []string
 	var models []catalog.Model

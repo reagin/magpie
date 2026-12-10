@@ -38,11 +38,6 @@ func codexTitlesTo(h http.Header, body []byte, ours bool, session func() string)
 	return codexSideTo(body, ours, session)
 }
 
-// CodexSideModel is the model this machine's Codex is set to when it is
-// one of magpie's, picked beside Codex's ChatGPT sign-in, "" otherwise
-// (agent.CodexSideModel).
-var CodexSideModel func() string
-
 // codexSideTo is the model that answers one of the Codex app's hidden
 // side turns (a thread's title, description or one-line summary) when no
 // setting names one: the model Codex asked for when it is one of magpie's

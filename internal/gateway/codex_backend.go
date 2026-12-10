@@ -173,17 +173,11 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 			// set for Codex's subagents, a ChatGPT account's in magpie;
 			// the request on the model asked for when it can't be, the
 			// trace saying why (codexUpstreamOn, serve). With none set,
-			// it stays on the model it was named (codexFollowTo). A
-			// memory call with nothing set for it goes on the model its
-			// conversation is on when that is one of magpie's, not on
-			// the ChatGPT sign-in (codexFollowTo). Set to the lead's model,
+			// it stays on the model it was named. Set to the lead's model,
 			// a subagent asking for any model goes on the lead's, one of
 			// Codex's own through its sign-in too (codexSubagentPick)
 			if !strings.Contains(model, "/") || provider.CodexSubagentModel() == provider.CodexSubagentLead {
 				pick := s.codexSubagentPick(r, agentOf(r), kind, model, body, true)
-				if to := s.codexFollowTo(r, agentOf(r), kind, model, body); to != "" {
-					body, model = withModel(body, to), to
-				}
 				r = withSubagentPick(r, pick)
 				if pick.Moved() {
 					body, model = withModel(body, pick.To), pick.To
@@ -2982,7 +2976,7 @@ func codexMerged(own []any, cached bool) []any {
 	// magpie's alone. The model Codex is set to and the ones magpie serves
 	// stay; a hidden job (codex-auto-review) stays as it does above
 	// (iiiiiimone on X: the switch left Codex's picker as it was)
-	if out := provider.CodexOwnLeftOut(codexModelNow()); out != nil {
+	if out := provider.CodexOwnLeftOut(""); out != nil {
 		kept := own[:0]
 		for _, m := range own {
 			o, _ := m.(map[string]any)
@@ -3026,10 +3020,7 @@ func codexMerged(own []any, cached bool) []any {
 	}
 	// a Codex here for account failover alone, not connected to magpie,
 	// keeps to its own models (#1385: 62 of magpie's were in its list)
-	var ms []catalog.Model
-	if !codexOwnOnly() {
-		ms = provider.CodexListedBeside(backend)
-	}
+	ms := provider.CodexListedBeside(backend)
 	// Codex's own, as the user left them in its list, and a ChatGPT
 	// account's that the sign-in's list lacks
 	mine := make(map[string]bool, len(own))
@@ -3097,30 +3088,8 @@ func codexCachedListEtag(r *http.Request) string {
 	return ""
 }
 
-// CodexOwnOnly reports whether the Codex asking for its model list at
-// CodexPath reaches magpie for account failover alone, not connected to
-// it (agent.CodexOwnOnly): it is then handed only its own models (#1385).
-// Set by main; nil, every Codex gets magpie's models too.
-var CodexOwnOnly func() bool
-
-// CodexModelNow is the model this machine's Codex is set to
-// (agent.CodexModelNow); nil, none.
-var CodexModelNow func() string
-
-func codexModelNow() string {
-	if CodexModelNow == nil {
-		return ""
-	}
-	return CodexModelNow()
-}
-
-func codexOwnOnly() bool { return CodexOwnOnly != nil && CodexOwnOnly() }
-
 // codexListTag is the tag of the list codexModels hands out now.
 func codexListTag() string {
-	if codexOwnOnly() {
-		return provider.CodexOwnListTag()
-	}
 	// with the models Codex used, which codexcat.Fit brings to the top
 	tag := provider.CodexListTag()
 	if used := usage.CodexUsed(); len(used) > 0 {

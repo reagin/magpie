@@ -253,82 +253,6 @@ func TestHubFindToolsSaysWhatIsBehind(t *testing.T) {
 	}
 }
 
-// HubFindsItself, which the Library's Tools on demand row names, is every
-// agent hubOnDemand gives every tool whole and no other: its words named
-// four of the six (11-18).
-func TestHubFindsItselfIsWhoGetsEveryTool(t *testing.T) {
-	fresh(t)
-	n := hubOnDemandOver + 1
-	for _, id := range HubFindsItself() {
-		if hubOnDemand(id, n, false) || hubOnDemand(id+"@wsl:Ubuntu", n, false) {
-			t.Fatalf("%s is named as searching itself but is given its tools on demand", id)
-		}
-	}
-	for id := range hubSearchesItself {
-		if !slices.Contains(HubFindsItself(), id) {
-			t.Fatalf("%s is given every tool but not named", id)
-		}
-	}
-	for _, id := range []string{"opencode", "gemini", "kimi", "qwen", "goose", "crush", "copilot", "cursor"} {
-		if !hubOnDemand(id, n, false) {
-			t.Fatalf("%s is given every tool but not named", id)
-		}
-	}
-	if hubOnDemand("fx", n, false) {
-		t.Fatal("fx searches its MCP tools itself and should receive them whole")
-	}
-	if !slices.Contains(HubFindsItself(), "fx") {
-		t.Fatal("fx searches its MCP tools itself but is not named")
-	}
-}
-
-// jjaychen1e on X (#7349): a Claude Code whose user set
-// ENABLE_TOOL_SEARCH=false doesn't search its MCP tools, and was given
-// every one whole (89 tools, ~38K tokens, on each request). With its
-// search off (HubSearchOff, agent.HubSearchOff) it is given find_tools and
-// call_tool past hubOnDemandOver, through the hub's own route, a project's
-// address too, and isn't named as finding its tools itself; the others
-// still are, and a few tools still go whole.
-func TestHubSearchOffGivesToolsOnDemand(t *testing.T) {
-	fresh(t)
-	n := hubOnDemandOver + 5
-	off := map[string]bool{"claude": true}
-	var asked []string
-	old := HubSearchOff
-	HubSearchOff = func(agent string) bool { asked = append(asked, agent); return off[agent] }
-	t.Cleanup(func() { HubSearchOff = old })
-	withHub(t, &fakeHub{on: true, tools: map[string][]HubTool{
-		"claude": manyHubTools(n), "claude~1a2b3c4d5e6f": manyHubTools(n), "codex": manyHubTools(n),
-	}})
-	h := lanGuard(New().Handler())
-	for _, id := range []string{"claude", "claude~1a2b3c4d5e6f"} {
-		got := listedNames(t, readMCP(t, hubPost(h, id, here, toolsList)))
-		if !slices.Contains(got, hubFindTool) || !slices.Contains(got, hubCallTool) || slices.Contains(got, "github__create_issue") {
-			t.Fatalf("hub/%s with tool search off listed %v", id, got)
-		}
-	}
-	if slices.Contains(asked, "claude~1a2b3c4d5e6f") {
-		t.Fatalf("asked by the project's address: %q", asked)
-	}
-	if got := listedNames(t, readMCP(t, hubPost(h, "codex", here, toolsList))); slices.Contains(got, hubFindTool) {
-		t.Fatalf("codex, searching, listed %v", got)
-	}
-	if hubOnDemand("claude", hubOnDemandOver, false) {
-		t.Fatal("a few tools given on demand")
-	}
-	if names := HubFindsItself(); slices.Contains(names, "claude") || !slices.Contains(names, "codex") || !slices.Contains(names, "claude-desktop") {
-		t.Fatalf("named as finding their tools themselves: %q", names)
-	}
-	// turned on again, every tool whole
-	off["claude"] = false
-	if got := listedNames(t, readMCP(t, hubPost(h, "claude", here, toolsList))); slices.Contains(got, hubFindTool) {
-		t.Fatalf("searching again, listed %v", got)
-	}
-	if !slices.Contains(HubFindsItself(), "claude") {
-		t.Fatal("claude, searching again, not named")
-	}
-}
-
 // A profile of an agent that searches its MCP tools itself searches them
 // as that agent does: a Claude Code config folder (claude#work, its
 // address hub/claude%23work), omp's profile (omp#work) and one in a WSL
@@ -357,25 +281,6 @@ func TestHubProfileSearchesAsItsAgent(t *testing.T) {
 	// a profile of an agent that sends every tool keeps them on demand
 	if !hubOnDemand("hermes#work", n, false) {
 		t.Error("hermes#work given every tool whole")
-	}
-}
-
-// T_t__biu on X (#7873) asked for Cindy among the agents given every tool
-// whole. Its Codex, the one runtime of Cindy's that reaches hub/cindy,
-// defers MCP tools only for a model its catalog marks supports_search_tool,
-// which a model of magpie's isn't unless its slug is one of Cindy's bundled
-// GPT ones: given every tool whole, it would send them all on every
-// request. So Cindy keeps find_tools and call_tool past hubOnDemandOver.
-func TestCindyGetsToolsOnDemand(t *testing.T) {
-	fresh(t)
-	if slices.Contains(HubFindsItself(), "cindy") {
-		t.Fatal("cindy is named as searching its MCP tools itself")
-	}
-	if hubOnDemand("cindy", hubOnDemandOver, false) {
-		t.Errorf("cindy given %d tools on demand", hubOnDemandOver)
-	}
-	if !hubOnDemand("cindy", hubOnDemandOver+1, false) {
-		t.Errorf("cindy given %d tools whole", hubOnDemandOver+1)
 	}
 }
 

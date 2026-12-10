@@ -1253,66 +1253,6 @@ func TestCodexOwnModelLogsEffort(t *testing.T) {
 	}
 }
 
-// A Codex that reaches magpie for account failover alone, not connected to
-// it, is handed only its own models, and an ETag that is neither the full
-// list's nor contains it, so moving between the two has Codex ask again
-// (#1385: 62 of magpie's models were in its list). Its replies' models ETag
-// carries the same tag.
-func TestCodexModelListOwnOnlyForFailover(t *testing.T) {
-	setup(t, provider.Chat, &fake{t: t})
-	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/models") {
-			w.Header().Set("ETag", `"v1"`)
-			io.WriteString(w, `{"models":[{"slug":"gpt-5.5","priority":1}]}`)
-			return
-		}
-		w.Header().Set("X-Models-Etag", `W/"v1"`)
-		io.WriteString(w, sse(
-			`data: {"type":"response.created","response":{"id":"r1"}}`,
-			`data: {"type":"response.completed","response":{"id":"r1"}}`))
-	})
-	ownOnly := false
-	was := CodexOwnOnly
-	CodexOwnOnly = func() bool { return ownOnly }
-	t.Cleanup(func() { CodexOwnOnly = was })
-	list := func() ([]string, string) {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", CodexPath+"/models", nil)
-		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		New().Handler().ServeHTTP(rec, req)
-		var got struct {
-			Models []map[string]any `json:"models"`
-		}
-		json.Unmarshal(rec.Body.Bytes(), &got)
-		var slugs []string
-		for _, m := range got.Models {
-			slug, _ := m["slug"].(string)
-			slugs = append(slugs, slug)
-		}
-		return slugs, rec.Header().Get("ETag")
-	}
-	full, fullTag := list()
-	if len(full) < 2 || !strings.Contains(strings.Join(full, " "), "fake/m1") {
-		t.Fatalf("connected list %v", full)
-	}
-	ownOnly = true
-	own, ownTag := list()
-	if len(own) != 1 || own[0] != "gpt-5.5" {
-		t.Errorf("failover-only list = %v, want just gpt-5.5", own)
-	}
-	if ownTag == fullTag || ownTag != `"v1+magpie-`+provider.CodexOwnListTag()+`"` ||
-		codexcat.Tagged(ownTag, provider.CodexListTag()) || codexcat.Tagged(fullTag, provider.CodexOwnListTag()) {
-		t.Errorf("ETag own %q, full %q", ownTag, fullTag)
-	}
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[]}`))
-	req.Header.Set("Authorization", "Bearer chatgpt-token")
-	New().Handler().ServeHTTP(rec, req)
-	if got := rec.Header().Get("X-Models-Etag"); rec.Code != 200 || !codexcat.Tagged(got, provider.CodexOwnListTag()) {
-		t.Errorf("%d X-Models-Etag %q", rec.Code, got)
-	}
-}
-
 // A lead a provider answered before it was renamed was answered by the
 // id it has now, the one its candidates go by (cybercaius).
 func TestRenamedProviderAnsweredItsLead(t *testing.T) {
@@ -1415,67 +1355,6 @@ func TestCodexOwnSignInKeepsItsMaskingTime(t *testing.T) {
 	recs := usage.Load(time.Time{})
 	if len(recs) == 0 || recs[len(recs)-1].Masking != st.Routes[0].Masking {
 		t.Fatalf("usage records %+v, route's masking %d", recs, st.Routes[0].Masking)
-	}
-}
-
-// Show Codex's own models turned off (iiiiiimone on X: with the Codex
-// subscription provider off, the switch left Codex's own models in its
-// picker) leaves them out of the list the gateway hands Codex, so the picker
-// offers magpie's alone. The model Codex is set to and a hidden job stay.
-func TestCodexListWithOwnModelsOff(t *testing.T) {
-	codexSignedIn(t)
-	if err := provider.Save(provider.Provider{ID: "codex", Off: true}); err != nil {
-		t.Fatal(err)
-	}
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("ETag", `"v1"`)
-		io.WriteString(w, `{"models":[{"slug":"gpt-6-sol","priority":1,"visibility":"list"},{"slug":"gpt-5.5","priority":2,"visibility":"list"},{"slug":"codex-auto-review","priority":3,"visibility":"hide"}]}`)
-	}))
-	defer up.Close()
-	was := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	defer func() { provider.CodexBase = was }()
-	list := func() (map[string]bool, string) {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", CodexPath+"/models", nil)
-		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		New().Handler().ServeHTTP(rec, req)
-		if rec.Code != 200 {
-			t.Fatalf("%d %s", rec.Code, rec.Body)
-		}
-		var got struct {
-			Models []map[string]any `json:"models"`
-		}
-		json.Unmarshal(rec.Body.Bytes(), &got)
-		out := map[string]bool{}
-		for _, m := range got.Models {
-			slug, _ := m["slug"].(string)
-			out[slug] = true
-		}
-		return out, rec.Header().Get("ETag")
-	}
-	got, before := list()
-	if !got["gpt-6-sol"] || !got["gpt-5.5"] || !got["codex-auto-review"] {
-		t.Fatalf("listed: %v", got)
-	}
-	if err := provider.SetOwnModelsHidden("codex", true); err != nil {
-		t.Fatal(err)
-	}
-	got, after := list()
-	if got["gpt-6-sol"] || got["gpt-5.5"] || !got["codex-auto-review"] || after == before {
-		t.Errorf("own models off: %v, ETag %q then %q", got, before, after)
-	}
-	wasNow := CodexModelNow
-	CodexModelNow = func() string { return "gpt-5.5" }
-	defer func() { CodexModelNow = wasNow }()
-	if got, _ = list(); got["gpt-6-sol"] || !got["gpt-5.5"] {
-		t.Errorf("set to gpt-5.5: %v", got)
-	}
-	if err := provider.SetOwnModelsHidden("codex", false); err != nil {
-		t.Fatal(err)
-	}
-	if got, back := list(); !got["gpt-6-sol"] || !got["gpt-5.5"] || back != before {
-		t.Errorf("switched on again: %v, ETag %q, was %q", got, back, before)
 	}
 }
 

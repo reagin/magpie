@@ -278,23 +278,3 @@ func capsPassing(ms []provider.Member) []provider.Member {
 	}
 	return ms
 }
-
-// ClassifierStandIn is the model Claude Code's auto mode classifier goes
-// to in place of the tier's it named, while that tier follows a main model
-// /model has moved since magpie wrote it; "" leaves it as asked. Set by
-// main (agent.ClassifierStandIn).
-var ClassifierStandIn func(agent, model string) string
-
-// classifierStandIn is ClassifierStandIn for a request Claude Code sent,
-// when it is the auto mode classifier: Claude Code names its sonnet tier
-// for it, not the session's model, so the first one after a switch in
-// /model went to the model before it until magpie moved the tier.
-func classifierStandIn(agent string, from provider.Protocol, asked string, body []byte) string {
-	if ClassifierStandIn == nil || agent != "claude" || from != provider.Anthropic || !autoModeClassifierAsk(body) {
-		return ""
-	}
-	if m := ClassifierStandIn(agent, asked); m != asked {
-		return m
-	}
-	return ""
-}

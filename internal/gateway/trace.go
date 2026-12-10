@@ -34,9 +34,7 @@ const traceKeep = 60
 // ModelMove is a stand-in that put a request on another model than the one
 // it named: To, the model it went on (before a routing group's pick), and
 // Why, a word the Routing page says it by. A Desktop's own call (desktopMove's
-// reasons), Claude Code's tiers (movedClaudeTier, movedClassifier), an
-// agent's configured stand-in (movedStandIn), Codex's last turn's model
-// (movedCodexTurn), a T3 Code thread's side call on the thread's model
+// reasons), Codex's last turn's model (movedCodexTurn), a T3 Code thread's side call on the thread's model
 // (movedT3Thread) and Privacy's unmasked route (movedPrivacy). Without it
 // a row read "asked for chatflowsai/claude-opus-5-5 → agentrouter" with
 // nothing to say a title, not the user's turn, was put on the chat's model
@@ -813,8 +811,6 @@ type trace struct {
 	// bodies are the last requests' masked bodies, for their prompts'
 	// text (PromptText): in memory only, never in the history
 	bodies []keptBody
-	// turns follows agents' turns, to say when one is done (TurnDone)
-	turns turns
 	// folders: each session's folder, as its requests said it last, for
 	// the requests that don't say it (a title, a topic check)
 	folders map[string]sessionFolder
@@ -965,7 +961,6 @@ func (t *trace) begin(r Route) *Route {
 		r.Tries = []Try{}
 	}
 	rp := &r
-	t.turns.begin(rp, time.Now())
 	t.routes = append(t.routes, rp)
 	t.trim()
 	t.changed()
@@ -1099,7 +1094,6 @@ func (t *trace) update(r *Route, f func(r *Route)) {
 		if (r.Status >= 400 || r.Error != "") && !r.Canceled {
 			t.totals.Errors++
 		}
-		t.turns.end(r, turnFinal(r), time.Now())
 		// read: the scan's context is its request's, which keeps the
 		// request on it (inflight's unrouted watch) and so its body; a
 		// socket turn's is the whole conversation, in memory, and 60

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -169,4 +170,18 @@ func TestRouteEventsCanceledIsNoFailure(t *testing.T) {
 	if a := activityOf(own); !a.Failed {
 		t.Errorf("magpie's own limit is told as no failure: %+v", a)
 	}
+}
+
+// cancelOnWrite is an agent that goes away (Esc, a closed window) once the
+// reply has begun reaching it.
+type cancelOnWrite struct {
+	*httptest.ResponseRecorder
+	cancel context.CancelFunc
+	once   sync.Once
+}
+
+func (c *cancelOnWrite) Write(p []byte) (int, error) {
+	n, err := c.ResponseRecorder.Write(p)
+	c.once.Do(c.cancel)
+	return n, err
 }

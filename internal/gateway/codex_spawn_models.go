@@ -376,7 +376,7 @@ func spawnChoices(r *http.Request, lead string, codexPath bool) []spawnChoice {
 		// and with Show Codex's own models off those codexMerged leaves
 		// out of Codex's picker (#8969)
 		keep, narrowed := provider.CodexNativePicked()
-		leftOut := provider.CodexOwnLeftOut(codexModelNow())
+		leftOut := provider.CodexOwnLeftOut("")
 		type own struct {
 			spawnChoice
 			at int
@@ -395,7 +395,7 @@ func spawnChoices(r *http.Request, lead string, codexPath bool) []spawnChoice {
 		for _, o := range owns {
 			out = append(out, o.spawnChoice)
 		}
-		if sealed || codexOwnOnly() {
+		if sealed {
 			return out
 		}
 		// and a ChatGPT account's own the sign-in's list lacks, by

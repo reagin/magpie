@@ -612,44 +612,6 @@ func menuStale(app, asked string) string {
 	return fmt.Sprintf("%s asked for %q, a model its menu still lists that magpie no longer serves (its provider was removed or switched off, or its list no longer has the model), so magpie sent this request nowhere rather than to another model. Quit and reopen %s so its menu is magpie's models as they are now, then pick one there", app, asked, app)
 }
 
-// DesktopListCheck brings the model lists magpie wrote into agents' files,
-// Claude Desktop's inferenceModels among them, up to the catalog the
-// gateway serves now (agent.SyncCatalogSoon). Those lists follow a
-// catalog.Changed, but a model can leave what the gateway serves with no
-// change magpie saved (a provider's list fetched with fewer models, a
-// model refused or retired), and Desktop's menu then kept models no
-// request on them could reach (fishstar on Discord: 728 in the menu, 719
-// in /v1/models).
-var DesktopListCheck func()
-
-// desktopListChecked is when desktopListCheck last asked for one.
-var desktopListChecked struct {
-	sync.Mutex
-	at time.Time
-}
-
-// desktopListCheck asks for DesktopListCheck as Desktop starts (its
-// check that the gateway answers) and when it asks for a model its menu
-// lists that magpie no longer serves (menuStale): at most once a
-// desktopListEvery, behind the request.
-func desktopListCheck() {
-	f := DesktopListCheck
-	if f == nil {
-		return
-	}
-	desktopListChecked.Lock()
-	if time.Since(desktopListChecked.at) < desktopListEvery {
-		desktopListChecked.Unlock()
-		return
-	}
-	desktopListChecked.at = time.Now()
-	desktopListChecked.Unlock()
-	go f()
-}
-
-// desktopListEvery is how often desktopListCheck asks at most.
-var desktopListEvery = 10 * time.Second
-
 // aliasDigits is the number in one of magpie's alias ids (aliased's forms,
 // with or without Claude Code's "[1m]"), "" when id has none of the forms.
 func aliasDigits(id string) string {
@@ -997,11 +959,6 @@ func servedBeside(asked, picked string, byClaudeCode bool) string {
 // doesn't restrict), which is magpie's first model shown to it. "" when
 // that is asked itself or magpie shows Desktop no model.
 func desktopDefault(asked string) string {
-	if StandIn != nil {
-		if m := StandIn("claude-desktop", asked); m != "" && m != asked {
-			return m
-		}
-	}
 	shown, _ := provider.CatalogFor("claude-desktop")
 	if len(shown) == 0 || shown[0].ID == asked {
 		return ""

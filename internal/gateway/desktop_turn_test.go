@@ -112,47 +112,6 @@ func TestHasTools(t *testing.T) {
 	}
 }
 
-// before any turn, a title goes to the model the agent is set to stand in
-// for it if there is one, else to the first model listed to Desktop; a
-// request for that first model itself, or a real Claude model asked for
-// with tools, is as asked
-func TestClaudeDesktopDefault(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	desktopPicked.Lock()
-	desktopPicked.model, desktopPicked.from = "", ""
-	desktopPicked.Unlock()
-	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Anthropic: "http://127.0.0.1:1",
-		Models: []string{"m1", "claude-opus-4-8"}}); err != nil {
-		t.Fatal(err)
-	}
-	title := []byte(`{"max_tokens":200,"messages":[{"role":"user","content":"hi"}]}`)
-	turn := []byte(`{"max_tokens":32000,"tools":[{"name":"Bash"}],"messages":[{"role":"user","content":"hi"}]}`)
-	if got := desktopDefault("claude-sonnet-5"); got != "fake/m1" {
-		t.Fatalf("default = %q", got)
-	}
-	if got := desktopDefault("fake/m1"); got != "" {
-		t.Fatalf("default for the first model itself = %q", got)
-	}
-	if got := desktopTurn("claude-haiku-4-5", title, false, false); got != "fake/m1" {
-		t.Fatalf("title = %q", got)
-	}
-	StandIn = func(agent, model string) string {
-		if agent == "claude-desktop" {
-			return "fake/claude-opus-4-8"
-		}
-		return ""
-	}
-	t.Cleanup(func() { StandIn = nil })
-	if got := desktopTurn("claude-haiku-4-5", title, false, false); got != "fake/claude-opus-4-8" {
-		t.Fatalf("title with a stand-in = %q", got)
-	}
-	// a session on a real Claude model magpie serves keeps it
-	if got := desktopTurn("fake/claude-opus-4-8", turn, false, false); got != "fake/claude-opus-4-8" {
-		t.Fatalf("turn = %q", got)
-	}
-}
-
 // Claude Code in Claude Desktop names the model of its own background
 // requests on purpose: its auto mode's safety classifier asks for its sonnet
 // with no tools and a small max_tokens, and goes to that model, not to the

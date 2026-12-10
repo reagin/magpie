@@ -100,7 +100,6 @@ func TestKeyGroupWithNothingLeaksNothing(t *testing.T) {
 		{"GET", "/v1/models", ""},
 		{"GET", "/v1/models?format=text", ""},
 		{"GET", "/v1/models?kind=all", ""},
-		{"GET", "/v1/models?format=" + OpenCodeFormat, ""},
 		{"GET", "/v1/models?format=" + AntigravityFormat, ""},
 		{"GET", "/v1beta/models", ""},
 		{"GET", "/models", ""},

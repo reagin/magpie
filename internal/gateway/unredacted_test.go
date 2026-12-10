@@ -298,54 +298,6 @@ func TestUnredactedFailoverToVendorMasked(t *testing.T) {
 	}
 }
 
-// A request that names a model a local provider set to go unmasked serves,
-// which routing sends elsewhere (Claude Code's tier, here, stands in a
-// vendor's model for the id), is masked by where it goes, not by the name
-// it was asked by (#3973), and the reply has the value back.
-func TestUnredactedAskedButSentElsewhereMasked(t *testing.T) {
-	const key = "sk-proj-abcdEFGH1234ijklMNOP5678qrst"
-	f := &fake{ctype: "application/json", reply: `{"id":"msg_1","type":"message","role":"assistant","model":"m1","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":3,"output_tokens":1}}`}
-	setup(t, provider.Anthropic, f)
-	var got []byte
-	vendor := echoVendor(t, "vendor", &got)
-	p, err := provider.Find("fake")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.Unredacted = true
-	p.Models = []string{"claude-sonnet-4-6"}
-	for _, q := range []provider.Provider{*p, vendor} {
-		if err := provider.Save(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
-		t.Fatal(err)
-	}
-	body := `{"model":"claude-sonnet-4-6","max_tokens":10,"messages":[{"role":"user","content":"my key is ` + key + `"}]}`
-	StandIn = func(agent, model string) string { return "vendor/m9" }
-	t.Cleanup(func() { StandIn = nil })
-	scans := scanCount(t)
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
-	// Claude Code, known by its token (TestClaudeTierStandInByFamily)
-	req.Header.Set("User-Agent", "claude-cli/2.1.295 (external, cli)")
-	req.Header.Set("x-api-key", TokenFor("claude"))
-	New().Handler().ServeHTTP(rec, req)
-	if rec.Code != 200 || len(got) == 0 || f.calls != 0 {
-		t.Fatalf("%d %s; vendor sent %q, local asked %d times", rec.Code, rec.Body, got, f.calls)
-	}
-	if strings.Contains(string(got), key) {
-		t.Fatalf("the vendor was sent the value: %s", got)
-	}
-	if !strings.Contains(rec.Body.String(), key) {
-		t.Fatalf("the value is not back in the reply: %s", rec.Body)
-	}
-	if n := scans.Load(); n != 1 {
-		t.Fatalf("scanned %d times, want 1", n)
-	}
-}
-
 // AcMilan on Discord: "Send requests unmasked" is the user's switch for
 // each provider. A model at a name of the user's own DNS
 // (http://llm.corp.lan:8000) gets the request whole with it on, and

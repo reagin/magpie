@@ -26,11 +26,6 @@ import (
 // magpie's entries); left to Codex it stays on codex-auto-review, which a
 // ChatGPT sign-in runs free (#1593).
 
-// CodexSideSet says whether Codex's own config names the model for a side
-// call ("memories": [memories] extract_model or consolidation_model), true when the config can't be
-// read; nil leaves every such call as Codex sent it (agent.CodexSideSet).
-var CodexSideSet func(which string) bool
-
 // codexLeadsCap bounds how many conversations codexLeads keeps.
 const codexLeadsCap = 512
 
@@ -163,51 +158,11 @@ func (l *codexLeads) sideOf(r *http.Request, body []byte, beside bool) string {
 	return model
 }
 
-// codexFollowTo is the model a Codex side call that asked for one of
-// Codex's own models goes on instead: the session's, when it is one of
-// magpie's and nothing is set for that call. "" leaves the call as it
-// came: another call, a model of magpie's asked for, a model set for it, a
-// conversation on one of Codex's own models, or a session model magpie
-// can't serve it on now.
-func (s *Server) codexFollowTo(r *http.Request, agent, kind, asked string, body []byte) string {
-	if agent != "codex" && !fromCodex(r.Header) || asked == "" || strings.Contains(asked, "/") {
-		return ""
-	}
-	// A subagent isn't one of them (mengxiao on Discord): Codex starts a
-	// spawn that names no model on its lead's (codex-rs core/src/agent/
-	// child_config.rs, build_agent_spawn_config), so one of Codex's bare
-	// models in a subagent's request under a lead on magpie's was named,
-	// in spawn_agent's model, in [agents] default_subagent_model or in a
-	// role's config. Moving it onto the lead's model overrode the user's
-	// own pick ("use GPT-6.1 Terra for the subagent"); only the model set
-	// for Codex's subagents in magpie moves one (codexSubagentPick).
-	if !isMemoryKind(kind) {
-		return ""
-	}
-	// the user's own pick in Codex's config is kept; read before the
-	// session, which a memory call may wait on
-	if CodexSideSet == nil || CodexSideSet("memories") {
-		return ""
-	}
-	// started with a turn, maybe the first after a switch
-	to := s.codexMemorySession(r, body)
-	if to == "" || to == asked {
-		return ""
-	}
-	return to
-}
-
 // codexSideSession is the model of magpie's the Codex app's own side
 // turns follow, read after the turn they were started beside
 // (codexLeads.sideOf, servedSession).
 func (s *Server) codexSideSession(r *http.Request, body []byte) string {
 	return s.servedSession(r, s.codexLeads.sideOf(r, body, false))
-}
-
-// codexMemorySession is codexSideSession for Codex's memory calls, read
-// after the turn they were started with (codexLeads.sideOf, beside).
-func (s *Server) codexMemorySession(r *http.Request, body []byte) string {
-	return s.servedSession(r, s.codexLeads.sideOf(r, body, true))
 }
 
 // servedSession is to, the model a Codex side call's conversation's own
@@ -221,9 +176,6 @@ func (s *Server) codexMemorySession(r *http.Request, body []byte) string {
 // magpie can't serve its model now (turned off, gone, or one the caller's
 // key is held from).
 func (s *Server) servedSession(r *http.Request, to string) string {
-	if to == "" && CodexSideModel != nil {
-		to = CodexSideModel()
-	}
 	if !strings.Contains(to, "/") {
 		return ""
 	}

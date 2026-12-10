@@ -283,13 +283,6 @@ func startedByAgent(r *http.Request, agent string) bool {
 	return agent != "claude-desktop" && agent != "cursor-local" && agent != ScienceID && !usage.IsAgent(agent)
 }
 
-// StandIn is the model an agent is set to use in place of one it named that
-// magpie doesn't serve it: Claude Code asks for claude-haiku-… by name for
-// its small tasks, whatever its haiku tier is set to, and that goes to the
-// tier's model rather than to some provider that happens to list the name.
-// "" leaves the model as asked. Set by main.
-var StandIn func(agent, model string) string
-
 // ownFirst is where a bare model's id agent asks for goes when the agent's
 // own subscription in magpie serves it (provider.OwnRoute; freefcw on X:
 // Codex's gpt-6-astra went to Devin through the group magpie found, and
@@ -339,26 +332,9 @@ func wiresOf(ctx context.Context) map[string]string {
 // The reasons serve gives a model move of its own (ModelMove.Why);
 // Claude Desktop's are desktopMove's.
 const (
-	movedClassifier  = "classifier"   // Claude Code's auto mode classifier: the model /model moved its tier to
-	movedClaudeTier  = "claude-tier"  // Claude Code's full id of a Claude model: the model set for its tier
-	movedStandIn     = "stand-in"     // a model magpie doesn't serve: the one the agent's config names
-	movedCodexTurn   = "codex-turn"   // Codex's memory or auto-review call: its last turn's model
-	movedCodexFollow = "codex-follow" // Codex's memory call on a bare default of its own magpie serves, nothing set for it: the conversation's model
-	movedPrivacy     = "privacy"      // a request masking would change: Settings › Privacy's model for it
+	movedCodexTurn = "codex-turn" // Codex's memory or auto-review call: its last turn's model
+	movedPrivacy   = "privacy"    // a request masking would change: Settings › Privacy's model for it
 )
-
-// standIn is StandIn's model for one magpie shows no entry for: not a
-// catalog id or model, nor a ready provider's "provider/model".
-func standIn(agent, asked string) string {
-	if StandIn == nil || !unserved(asked) {
-		return ""
-	}
-	m := StandIn(agent, asked)
-	if m == asked {
-		return ""
-	}
-	return m
-}
 
 // claudeFamily is a full id of one of the model families Claude Code has a
 // tier for, as Claude Code or a wrapper of it names one: claude-sonnet-4-6,
@@ -366,54 +342,6 @@ func standIn(agent, asked string) string {
 // whatever the version, matched by family so a release magpie has never
 // heard of is one too. A provider's "a/claude-…" is not one.
 var claudeFamily = lazyre.New(`^claude-(?:[0-9][0-9.-]*-)?(?:opus|sonnet|haiku|fable)(?:[-.@:]|$)`)
-
-// claudeTierStandIn is the model Claude Code is set to use for the tier of
-// a full Claude id it names (StandIn), even one magpie serves: Claude Code
-// asks for claude-haiku-… by name for its small tasks, and a wrapper (T3
-// Code, KevinXC on Discord) asks for every model by its full id, so
-// claude-sonnet-5 went to the Claude account magpie serves it on, spent,
-// while claude-sonnet-4-6, which no provider of the user's listed, went to
-// the sonnet tier. Every id of a family now goes to its tier, as Claude
-// Code's own aliases do. A routing group of the user's own named by the id
-// still has it; one magpie found (auto-…) was never picked for it. "" when
-// the id is no such one, the agent isn't Claude Code, or Claude Code isn't
-// routed through magpie (StandIn says nothing).
-//
-// A client magpie doesn't know as an agent (Python-urllib, an Anthropic SDK)
-// naming such an id that magpie doesn't serve is taken for one Claude Code
-// started: a hook, statusline or plugin script inherits Claude Code's
-// ANTHROPIC_BASE_URL and token, and asks for claude-sonnet-4-6 by name,
-// which went nowhere, a 404 (tbxark on X). It gets Claude Code's tier too.
-// An id the user does serve (a Claude account, an Anthropic key) goes
-// where it is served, and an agent magpie knows keeps its own models.
-//
-// Claude Code an app runs under a key naming the app (claudeCodeInside:
-// OpenMausBot's magpie engine) is Claude Code here, as it was while its
-// requests were counted as Claude Code's.
-func claudeTierStandIn(r *http.Request, agent, asked string) string {
-	if StandIn == nil || !claudeFamily.MatchString(strings.ToLower(strings.TrimSuffix(asked, "[1m]"))) {
-		return ""
-	}
-	if t3ClaudeCode(r) {
-		// T3 Code's thread on one of Anthropic's ids is on the model
-		// picked for it there, not Claude Code's tier (t3_thread.go)
-		return ""
-	}
-	if agent != "claude" {
-		if !claudeCodeInside(r, agent) && (!startedByAgent(r, agent) || !unserved(asked)) {
-			return ""
-		}
-		agent = "claude"
-	}
-	if gid, ok := provider.GroupFor(asked); ok && !strings.HasPrefix(gid, provider.GroupPrefix+"auto-") {
-		return ""
-	}
-	m := StandIn(agent, asked)
-	if m == asked {
-		return ""
-	}
-	return m
-}
 
 // unserved: magpie shows no entry for the model — not a catalog id or
 // model, nor the "provider/model" of a provider that is on (a routing
@@ -2110,11 +2038,6 @@ func (s *Server) models(w http.ResponseWriter, r *http.Request) {
 		antigravityModels(w, r)
 		return
 	}
-	// OpenCode's magpie plugin's (opencode_models.go)
-	if f := r.URL.Query().Get("format"); f == OpenCodeFormat || f == OpenCode2Format {
-		openCodeModels(w, r, f == OpenCode2Format)
-		return
-	}
 	if waitsForList(r) {
 		// another magpie waiting for the list to change (models_wait.go)
 		s.modelsOnceChanged(w, r)
@@ -2557,9 +2480,6 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 	if m := s.t3ThreadTo(r, model); m != "" {
 		model = m // T3 Code's side call, on its thread's model
 		stood = true
-	} else if m := claudeTierStandIn(r, agentOf(r), model); m != "" {
-		model = m // counted on the model the request will go to
-		stood = true
 	}
 	model, _ = askedAt(model) // counted as the model, whatever its effort
 	id := unprefixed(model)
@@ -2569,9 +2489,6 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 		id = sid
 	}
 	pick := desktopSubagentPick(r, agentOf(r), named, id, body)
-	if pick == nil {
-		pick, _ = claudeSubagentPick(r, agentOf(r), named, id, body)
-	}
 	if pick.Moved() {
 		id = pick.To
 		stood = true
@@ -2795,12 +2712,6 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 			return
 		}
 		noteAsked(r.Context(), model)
-		// agy set to a model magpie doesn't serve, falling back to
-		// another one (agyFellBack)
-		if why := agyFellBack(r, model); why != "" {
-			writeError(w, from, 400, why)
-			return
-		}
 		// service_tier "fast", Codex's older word for its Fast, in the
 		// word Codex sends it in (fastTier, Archivemylife on X)
 		if from == provider.Responses || from == provider.Chat {
@@ -3207,11 +3118,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		sub, _ := subagentOf(r.Header)
 		probe := desktopProbe(body)
 		desktopCheck = probe
-		if probe {
-			// Desktop starting: the list it reads at its next start is
-			// what the gateway serves now
-			desktopListCheck()
-		}
 		var why string
 		asked, why = desktopMove(asked, body, claudeCodeAsks(r), sub != "")
 		move(asked, why)
@@ -3276,26 +3182,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// own turns are on, never Claude Code's own settings
 		asked = grouped(at(m))
 		move(m, movedT3Thread)
-	} else if m := classifierStandIn(agent, from, asked, body); m != "" && !t3 {
-		// Claude Code's auto mode classifier on its sonnet tier, which
-		// follows a main model /model has moved: the model it moved to
-		asked = grouped(at(m))
-		move(m, movedClassifier)
-	} else if m := claudeTierStandIn(r, agent, asked); m != "" {
-		// Claude Code (or a wrapper, T3 Code) naming one of Anthropic's
-		// models by its full id: the model it is set to use for that tier,
-		// whether or not magpie serves the id too
-		asked = grouped(at(m))
-		move(m, movedClaudeTier)
 	} else if g := grouped(asked); g != asked {
 		asked = g
-	} else if m := standIn(agent, asked); m != "" {
-		// Codex's config on a group by its bare name (model = "my-group",
-		// or gpt-6.1-sol for group/auto-gpt-6-1-sol): its turns reached the
-		// group, and its auto-review's codex-auto-review, stood in for by
-		// that same name, went on unresolved, a 404 (Adam on Discord)
-		asked = grouped(at(m))
-		move(m, movedStandIn)
 	}
 	if m, why := s.codexMemoryStandIn(r, call.Agent, agent, call.Kind, asked, body); m != "" {
 		asked = m
@@ -3335,21 +3223,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	if subagent == nil {
 		subagent = s.codexSubagentPick(r, agent, call.Kind, call.Model, body, false)
 	}
-	var desktopPick, claudePick *SubagentPick
+	var desktopPick *SubagentPick
 	if subagent == nil {
 		desktopPick = desktopSubagentPick(r, agent, call.Model, asked, body)
 		subagent = desktopPick
-	}
-	// Claude Code's Explore and Plan, which inherit the lead's model past
-	// the subagent model set (#7176), on that model and its effort
-	if subagent == nil {
-		var effort string
-		claudePick, effort = claudeSubagentPick(r, agent, call.Model, asked, body)
-		subagent = claudePick
-		if claudePick.Moved() {
-			// the lead's model's effort stays with the lead
-			askedEffort = effort
-		}
 	}
 	// Antigravity CLI's subagents and swarm workers, which name only agy's
 	// own Gemini models, on the model set for them (songlairui on X)
@@ -3364,7 +3241,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		askedEffort = subagentEffort
 	}
 	// any Claude Code subagent's turn, moved or not, for the Routing page's tag
-	subagentID := subagentTurnOf(r, agent, call.Kind, body, desktopPick != nil || claudePick != nil || subagentEffort != "")
+	subagentID := subagentTurnOf(r, agent, call.Kind, body, desktopPick != nil || subagentEffort != "")
 	if _, held := keyHolds(r); !held {
 		// auto groups off: a bare name several vendors serve, none the
 		// agent's own, goes to none of them (freefcw on X)
@@ -3429,9 +3306,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				app = "Claude Science"
 			}
 			msg = menuStale(app, asked)
-			if agent == "claude-desktop" {
-				desktopListCheck()
-			}
 		} else if moved != nil && asked != call.Model {
 			// magpie put it on another model (Claude Desktop's moves), and
 			// that one is gone: name it, not the one the client asked for,

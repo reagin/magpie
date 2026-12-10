@@ -48,7 +48,7 @@ func antigravityModels(w http.ResponseWriter, r *http.Request) {
 func antigravityList(r *http.Request) []map[string]any {
 	shown := catalogFor(r)
 	labels := provider.LabelsFor(agentOf(r), shown)
-	start := antigravityStartNow()
+	start := ""
 	list := make([]map[string]any, 0, AntigravityMenuMax)
 	for _, p := range antigravityFit(shown, start) {
 		e := shown[p.i]
@@ -61,11 +61,6 @@ func antigravityList(r *http.Request) []map[string]any {
 	}
 	return list
 }
-
-// AntigravityStart is the model Antigravity's app is set to start on
-// (its models.defaultModelId, without the level), "" for none of
-// magpie's: the agent package reads it from the app's file.
-var AntigravityStart func() string
 
 // AntigravityMenuMax is how many of a gateway's models Antigravity's app
 // takes: its language server (2.30.0 on Windows, 2.30 and 2.35.1 on
@@ -129,7 +124,7 @@ func antigravityOwn(shown []provider.Entry, start string) (int, []string) {
 // on take beyond its first (antigravityFit).
 func AntigravityMenuModels() int {
 	shown, _ := provider.CatalogFor("antigravity")
-	_, own := antigravityOwn(shown, antigravityStartNow())
+	_, own := antigravityOwn(shown, "")
 	return AntigravityMenuMax - max(len(own)-1, 0)
 }
 
@@ -141,7 +136,7 @@ func AntigravityMenuModels() int {
 func AntigravityUnleveled() []string {
 	shown, _ := provider.CatalogFor("antigravity")
 	var out, labels []string
-	for _, p := range antigravityFit(shown, antigravityStartNow()) {
+	for _, p := range antigravityFit(shown, "") {
 		if len(p.levels) > 0 || antigravityLevels(shown[p.i].Efforts) == nil {
 			continue
 		}
@@ -151,14 +146,6 @@ func AntigravityUnleveled() []string {
 		out = append(out, labels[p.i])
 	}
 	return out
-}
-
-// antigravityStartNow is AntigravityStart's model, "" without one.
-func antigravityStartNow() string {
-	if AntigravityStart == nil {
-		return ""
-	}
-	return AntigravityStart()
 }
 
 // antigravityPick is a model the app's catalog lists, shown[i], and the

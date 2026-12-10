@@ -83,17 +83,6 @@ var hubSearchesItself = func() map[string]bool {
 	return m
 }()
 
-// HubFindsItself is the agents given every tool whole because they search
-// their MCP tools themselves (hubSearchesItself), by id, in the order the
-// Library names them: one whose search the user turned off
-// (HubSearchOff) is given its tools on demand and isn't named.
-func HubFindsItself() []string {
-	return slices.DeleteFunc(slices.Clone(hubSearchers), hubSearchOff)
-}
-
-// HubOnDemandOver is hubOnDemandOver, for the Library to say.
-const HubOnDemandOver = hubOnDemandOver
-
 // hubFindFull is how many of find_tools' matches come with their
 // parameters, and hubFindMore how many more it names after them.
 const (
@@ -129,24 +118,11 @@ func hubOnDemand(agent string, n int, asked bool) bool {
 	if (agent == "" && !asked) || n <= hubOnDemandOver {
 		return false
 	}
-	if hubSearchesItself[hubKindOf(agent)] && !hubSearchOff(HubAgentOf(agent)) {
+	if hubSearchesItself[hubKindOf(agent)] {
 		return false
 	}
 	return !settings.Shared().RouterAllTools
 }
-
-// HubSearchOff says whether an agent that searches its MCP tools itself
-// (hubSearchesItself), by its id, has that search turned off by the
-// user's own settings: a Claude Code with ENABLE_TOOL_SEARCH=false sends
-// every tool it is given whole on every request, as any other agent does,
-// so it is given them on demand (jjaychen1e on X, #7349: 89 tools, ~38K
-// tokens, on each request, and a Claude Code past 50 deferred tools on a
-// route that doesn't take them, whose loads change the tools mid-session,
-// is one the user can turn search off for). agent.HubSearchOff, set by
-// the cli; nil, every such agent searches.
-var HubSearchOff func(agent string) bool
-
-func hubSearchOff(agent string) bool { return HubSearchOff != nil && HubSearchOff(agent) }
 
 // hubKindOf is the agent a hub address's agent is one of: its id without
 // a project's key, a WSL distro or a profile. A profile is the same

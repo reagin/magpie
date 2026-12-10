@@ -50,16 +50,6 @@ func ownMCP() []OwnMCP {
 	if _, ok := drawer(); ok {
 		out = append(out, OwnMCP{imageServerName, "Magpie Image", ImageMCPPath})
 	}
-	// memory is always there: it needs no model
-	out = append(out, OwnMCP{memoryServerName, "Magpie Memory", MemoryMCPPath})
-	// and so are the sessions: it reads what Settings › Sessions allows
-	out = append(out, OwnMCP{sessionsServerName, "Magpie Sessions", SessionsMCPPath})
-	// and the settings, where this build has their tools
-	if SettingsMCP != nil {
-		out = append(out, OwnMCP{settingsServerName, "Magpie Settings", SettingsMCPPath})
-	}
-	// and the artifacts: pages kept on this computer
-	out = append(out, OwnMCP{artifactsServerName, "Magpie Artifacts", ArtifactsMCPPath})
 	// a note that can't be read says nothing: the server is listed, and its
 	// tools/list tells
 	if n, err := toolsOn(); err != nil || n > 0 {
@@ -128,14 +118,6 @@ func OwnMCPTools(ctx context.Context) []OwnMCPServer {
 			s.Tools = []string{visionMCPTool}
 		case imageServerName:
 			s.Tools = []string{GenerateImageTool, GenerateVideoTool, GenerationResultTool}
-		case memoryServerName:
-			s.Tools = []string{memorySearchTool, memorySaveTool, memoryForgetTool, memoryContextTool}
-		case sessionsServerName:
-			s.Tools = []string{sessionsSearchTool, sessionsReadTool}
-		case settingsServerName:
-			s.Tools = settingsToolNames()
-		case artifactsServerName:
-			s.Tools = []string{artifactPublishTool, artifactReadTool, artifactListTool, artifactOpenTool, artifactShareTool, artifactDeleteTool}
 		case "magpie-tools":
 			ts, _ := servedTools(ctx)
 			for _, t := range ts {

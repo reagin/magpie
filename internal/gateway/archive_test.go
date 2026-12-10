@@ -36,9 +36,9 @@ func (b *memBucket) Put(_ context.Context, name string, data []byte) error {
 
 func archiveTo(t *testing.T, b *memBucket) {
 	t.Helper()
-	was := ArchiveBucket
-	ArchiveBucket = func() (Putter, bool) { return b, true }
-	t.Cleanup(func() { ArchiveBucket = was })
+	was := archiveStore
+	archiveStore = func() Putter { return b }
+	t.Cleanup(func() { archiveStore = was })
 }
 
 // archiveVendor answers a chat request, with a cookie of its own, and
@@ -71,8 +71,8 @@ func archivePost(t *testing.T, s *Server) *httptest.ResponseRecorder {
 	return rec
 }
 
-// Off, as it is unless turned on, nothing is archived: no upload, no id on
-// the call or its response — even with a bucket there to take it.
+// Off, as it is unless turned on, nothing is archived: no write, no id on
+// the call or its response.
 func TestArchiveOff(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
@@ -83,13 +83,6 @@ func TestArchiveOff(t *testing.T) {
 	if len(b.objs) != 0 || rec.Header().Get(ArchiveHeader) != "" || s.Recent()[0].Archive != "" {
 		t.Fatalf("archived while off: %v %q %+v", keys(b.objs), rec.Header().Get(ArchiveHeader), s.Recent()[0].Archive)
 	}
-	// on, with no bucket (sync isn't to S3): nothing either
-	settings.Save(settings.Settings{RequestArchive: true})
-	ArchiveBucket = func() (Putter, bool) { return nil, false }
-	rec = archivePost(t, s)
-	if len(b.objs) != 0 || rec.Header().Get(ArchiveHeader) != "" || s.Recent()[0].Archive != "" {
-		t.Fatalf("archived with no bucket: %v", keys(b.objs))
-	}
 }
 
 // On, a call goes to archive/<date>/<id>.json, the date its own in UTC and
@@ -98,7 +91,7 @@ func TestArchiveOff(t *testing.T) {
 func TestArchiveOn(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	settings.Save(settings.Settings{RequestArchive: true})
+	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
 	s := New()
@@ -203,7 +196,7 @@ func TestArchiveWholeBodies(t *testing.T) {
 			tmp := t.TempDir()
 			t.Setenv("TMPDIR", tmp)
 			serveOn(t, "fake", "k", []string{"m1"}, longVendor{})
-			settings.Save(settings.Settings{RequestArchive: true})
+			settings.Save(settings.Settings{RequestArchiveLocal: true})
 			b := &memBucket{objs: map[string][]byte{}}
 			archiveTo(t, b)
 			s := New()
@@ -252,7 +245,7 @@ func TestArchiveLimit(t *testing.T) {
 	fresh(t)
 	t.Setenv("TMPDIR", t.TempDir())
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	settings.Save(settings.Settings{RequestArchive: true, RequestArchiveMaxMB: 1})
+	settings.Save(settings.Settings{RequestArchiveLocal: true, RequestArchiveMaxMB: 1})
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
 	s := New()

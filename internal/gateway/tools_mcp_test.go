@@ -107,7 +107,7 @@ func TestToolsMCPHeldToKeyLimit(t *testing.T) {
 	r := httptest.NewRequest("POST", ToolsMCPPath, nil).WithContext(access.WithIdentity(t.Context(), capped))
 	res, rpcErr := s.toolsMCPCall(r, mcpMessage{ID: json.RawMessage("1"), Method: "tools/call", Params: json.RawMessage(`{"name":"x_y","arguments":{}}`)})
 	b, _ := json.Marshal(res)
-	if rpcErr != nil || !strings.Contains(string(b), `"isError":true`) || !strings.Contains(string(b), "Key limits built-in") {
+	if rpcErr != nil || !strings.Contains(string(b), `"isError":true`) || !strings.Contains(string(b), "no limiter serves it") {
 		t.Errorf("a limited key with limits off: %s %v", b, rpcErr)
 	}
 	if len(*ran) != 0 {

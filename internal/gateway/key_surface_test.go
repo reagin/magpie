@@ -20,31 +20,18 @@ import (
 // keyMCPRoutes and this, or in two, fails TestKeySurfacesEveryRoute.
 var keySurfaceNeither = []string{
 	"GET /{$}", "GET /v1", "GET /v1/{$}", "/",
-	// usage, a key's own limits and slots, the Library's skills
+	// usage, a key's own limits and slots
 	"GET /v1/magpie/usage", "GET /v1/magpie/usage/requests", "POST /v1/magpie/usage/requests",
-	"GET /v1/magpie/limit", "GET /v1/magpie/concurrency", "GET /v1/magpie/library",
-	"GET " + SkillsArchivePath, "GET " + SkillsPullPath,
-	// pages and files answered without a key, joins and proofs
-	"GET " + KeyPagePath, "GET " + keyPageData, "GET " + ChatPagePath, "GET " + ChatPagePath + "/{path...}",
-	"GET " + JoinPagePath, "GET " + joinData, "POST " + joinData, "GET " + CAPath,
-	"POST " + provider.RemoteProvePath, "POST " + provider.RemoteUpdatePath,
-	// this magpie's own: debugging, a restart, the admin API, issuing keys
-	"GET " + ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath, "POST " + RestartPath,
+	"GET /v1/magpie/limit", "GET /v1/magpie/concurrency",
+	// files answered without a key, and proofs
+	"GET " + CAPath, "POST " + provider.RemoteProvePath,
+	// this magpie's own: debugging, the admin API, issuing keys
+	"GET " + ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
 	AdminPath, "POST " + KeysPath, "GET " + KeysPath, "DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath,
-	"GET /v1/magpie/omarchy", "OPTIONS /v1/magpie/omarchy",
 	// Try now from a magpie window beside this one (unrestAsked)
 	"POST " + UnrestPath,
 	// the Claude bridge's own helper, by a token of its own, not a key
 	"POST " + claudeMCPPath + "{token}",
-	// artifacts' pages and the Magpie Browser extension
-	"GET " + ArtifactPagePath + "{ref}", "GET " + ArtifactPagePath + "{ref}/{path...}",
-	"POST " + ArtifactPagePath + "{ref}/_api/db", "GET " + ArtifactPagePath + "{ref}/_api/events",
-	"POST " + ArtifactPagePath + "{ref}/_api/publish", "POST " + ArtifactPagePath + "{ref}/_api/meta",
-	"POST " + ArtifactPagePath + "{ref}/_api/upload", "POST " + ArtifactPagePath + "{ref}/_api/assets",
-	"GET " + ArtifactPagePath + "{ref}/_api/shell",
-	"POST " + ArtifactPagePath + "{ref}/_api/files",
-	"GET " + ArtifactPagePath + "{ref}/_api/live",
-	"GET " + artifactBlobPath + "{id}", "GET " + BrowserExtensionPath, "GET " + BrowserStatusPath,
 }
 
 // ifitscolorful on X moved an MCP gateway off magpie: model access and

@@ -127,9 +127,6 @@ func TestUnreadableSettingsHideRequestText(t *testing.T) {
 func TestHiddenRequestTextStillArchived(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	was := ArchiveBucket
-	ArchiveBucket = func() (Putter, bool) { return nil, false }
-	t.Cleanup(func() { ArchiveBucket = was })
 	if err := settings.Save(settings.Settings{RequestArchiveLocal: true, HideRequestText: true}); err != nil {
 		t.Fatal(err)
 	}

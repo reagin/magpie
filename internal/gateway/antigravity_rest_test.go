@@ -536,19 +536,6 @@ func TestAntigravityQuotaOnAClaudeCodeTurnStaysQuota(t *testing.T) {
 	})
 }
 
-// The Routing page says the note apart from Antigravity's words, in its own
-// language, only when it knows the very words the gateway adds.
-func TestAntigravityTurnedAwayHintIsTheRoutingPages(t *testing.T) {
-	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	b, err := os.ReadFile(filepath.Join("..", "gui", "assets", "plugins", "routing", "client.js"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(b), quote(antigravityTurnedAwayHint)) {
-		t.Fatal("plugins/routing/client.js doesn't know the note the gateway adds to Antigravity's refusal")
-	}
-}
-
 // Antigravity's 429 for a model's quota used up says when it is back,
 // "Your quota will reset after 3h19m30s.", and the account rests that long:
 // read as a quota that says nothing, it rested 15 minutes, and the account

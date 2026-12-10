@@ -125,14 +125,6 @@ func toldBack(rw http.ResponseWriter, done func(), h *maskHits) func() {
 	}
 }
 
-// redactedPrompt masks a parsed image or video prompt before any vendor
-// body is built, including multipart forms, and restores the reply's text.
-// It fails closed as redacted does.
-func redactedPrompt(ctx context.Context, w http.ResponseWriter, prompt string) (http.ResponseWriter, string, func(), error) {
-	w, masked, done, _, err := redactedPromptHits(ctx, w, prompt)
-	return w, masked, done, err
-}
-
 // redactedPromptHits is redactedPrompt with what it swapped.
 func redactedPromptHits(ctx context.Context, w http.ResponseWriter, prompt string) (http.ResponseWriter, string, func(), maskHits, error) {
 	m, masked, h, err := maskTextHits(ctx, prompt)
@@ -146,13 +138,6 @@ func redactedPromptHits(ctx context.Context, w http.ResponseWriter, prompt strin
 	rw, done := m.Writer(w)
 	done = toldBack(rw, done, &h)
 	return rw, masked, done, h, nil
-}
-
-// maskedText is s masked as the settings say, and how many values it
-// swapped; an error when it can't be (fail closed).
-func maskedText(ctx context.Context, s string) (string, int, error) {
-	_, masked, h, err := maskTextHits(ctx, s)
-	return masked, h.n, err
 }
 
 // maskTextHits is maskedText with the masker that masked it and what it

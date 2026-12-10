@@ -40,10 +40,6 @@ var OwnMCPServers = []struct{ Name, Path string }{
 	{"image", ImageMCPPath},
 	{"vision", VisionMCPPath},
 	{"web-search", SearchMCPPath},
-	{"memory", MemoryMCPPath},
-	{"sessions", SessionsMCPPath},
-	{"settings", SettingsMCPPath},
-	{"artifacts", ArtifactsMCPPath},
 	{"tools", ToolsMCPPath},
 }
 

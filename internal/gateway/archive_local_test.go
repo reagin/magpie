@@ -22,9 +22,6 @@ import (
 func TestArchiveOnThisComputer(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	was := ArchiveBucket
-	ArchiveBucket = func() (Putter, bool) { return nil, false } // sync to WebDAV, or none
-	t.Cleanup(func() { ArchiveBucket = was })
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	s := New()
 	rec := archivePost(t, s)
@@ -74,51 +71,6 @@ func TestArchiveOnThisComputer(t *testing.T) {
 	r.Close()
 	if _, _, err := LocalArchive().Open(context.Background(), "archive/2026-10-02/101010-00000000000000bb.json"); err != ErrNotArchived {
 		t.Errorf("a call never kept: %v", err)
-	}
-}
-
-// Request bodies are written to a disk only where the user turned the
-// archive on at that computer: RequestArchive, which sync carries from a
-// computer with an S3 bucket, keeps nothing on one with none, and the
-// local switch sends nothing to the disk while a bucket is there.
-func TestArchiveNeverOnDiskUnasked(t *testing.T) {
-	fresh(t)
-	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	was := ArchiveBucket
-	t.Cleanup(func() { ArchiveBucket = was })
-	dir := filepath.Join(settings.Dir(), "request-archive")
-	onDisk := func() []string {
-		var got []string
-		filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
-			if err == nil && !fi.IsDir() {
-				got = append(got, p)
-			}
-			return nil
-		})
-		return got
-	}
-
-	// off, as it is unless turned on
-	ArchiveBucket = func() (Putter, bool) { return nil, false }
-	s := New()
-	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 {
-		t.Fatalf("archived while off: %v", onDisk())
-	}
-	// the S3 archive's switch, synced here, with no bucket here
-	settings.Save(settings.Settings{RequestArchive: true})
-	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 {
-		t.Fatalf("the synced switch wrote to this computer: %v", onDisk())
-	}
-	// the local switch with a bucket there: the bucket's switch decides
-	b := &memBucket{objs: map[string][]byte{}}
-	archiveTo(t, b)
-	settings.Save(settings.Settings{RequestArchiveLocal: true})
-	if rec := archivePost(t, s); rec.Header().Get(ArchiveHeader) != "" || len(onDisk()) != 0 || len(b.objs) != 0 {
-		t.Fatalf("archived with the bucket's switch off: disk %v, bucket %v", onDisk(), keys(b.objs))
-	}
-	settings.Save(settings.Settings{RequestArchive: true, RequestArchiveLocal: true})
-	if archivePost(t, s); len(b.objs) != 1 || len(onDisk()) != 0 {
-		t.Fatalf("with a bucket: bucket %v, disk %v", keys(b.objs), onDisk())
 	}
 }
 

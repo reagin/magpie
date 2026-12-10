@@ -69,7 +69,7 @@ func TestArchiveKeepsSystemOne(t *testing.T) {
 		t.Fatalf("archived while off: %v", keys(b.objs))
 	}
 
-	settings.Save(settings.Settings{RequestArchive: true})
+	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	post()
 	got := archivedOf(t, b)["load-a"]
 	if len(got) != 1 || len(b.objs) != 1 {
@@ -108,7 +108,7 @@ func TestArchiveKeepsJevClassifier(t *testing.T) {
 	j.choice, j.sure = "debugging", 0.7
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
-	settings.Save(settings.Settings{RequestArchive: true})
+	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	if _, r := postOK(t, s, "s1", chat("why does this crash?", nil, 0, "")); r.Rule.Classified.Intent != "debugging" {
 		t.Fatalf("classified %+v", r.Rule.Classified)
 	}

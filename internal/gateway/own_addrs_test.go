@@ -57,10 +57,6 @@ func TestOwnAddrsReadOncePerSecond(t *testing.T) {
 	if ownAddr(other); *reads != 3 {
 		t.Fatalf("a clock set back kept the read (%d reads)", *reads)
 	}
-	// ownIP and the IPv4-in-IPv6 form of an address read the same list
-	if !ownIP(net.ParseIP("192.168.50.8")) || !ownIP(net.ParseIP("192.168.50.8").To4()) || ownIP(net.ParseIP("10.0.0.1")) || *reads != 3 {
-		t.Fatalf("ownIP disagrees, or read again (%d reads)", *reads)
-	}
 }
 
 // A failed read is none of this computer's, as it was, and is asked again

@@ -426,13 +426,6 @@ func resolveRetrievalModel(id, kind string) (provider.Provider, string, bool) {
 	return provider.Provider{}, "", false
 }
 
-// retrieveFrom posts body to url as the provider signs its requests, and
-// reads the answer; a failure's code is the vendor's, with its message.
-func (s *Server) retrieveFrom(ctx context.Context, p provider.Provider, url string, body []byte) ([]byte, int, error) {
-	b, _, code, err := s.retrieveAs(ctx, p, provider.Chat, url, "application/json", body)
-	return b, code, err
-}
-
 // retrieveAs is retrieveFrom with a body of its own Content-Type, a
 // multipart form's with its boundary, signed as a request of proto's; it
 // also gives the answer's.

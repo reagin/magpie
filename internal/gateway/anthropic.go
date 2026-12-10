@@ -153,18 +153,6 @@ func readAnthropic(body []byte, clientMarks, facts bool) (*Request, error) {
 	return readAdvised(body, clientMarks, facts, false)
 }
 
-// readAdvised is readAnthropic; advised, Claude Code's advisor is one
-// magpie runs (advisor_serve.go): its calls and results in the
-// conversation are read as the model's tool calls and their results, and
-// its instructions stay as Claude Code wrote them.
-// anthropicFactBlocks reads the part kinds and text of an Anthropic message
-// block array for readFacts without unquoting or copying inline image/video/
-// document base64 payloads or tool_result contents. Returns ok=false on any
-// unusual casing or type mismatch so the caller falls back to decodeJSON.
-func anthropicFactBlocks(arr []byte) ([]Part, bool) {
-	return anthropicFactBlocksInto(nil, arr)
-}
-
 func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 	base := len(out)
 	for ei := skipJSONSpace(arr, 1); ei < len(arr) && arr[ei] != ']'; {

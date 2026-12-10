@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -304,12 +303,10 @@ func TestAsyncGatewayOrigin(t *testing.T) {
 	if mine == "" || mine == key {
 		t.Fatalf("no default sharing key: %q", mine)
 	}
-	// this computer's own network address, and a WSL distro's NAT network
-	oldOwn, oldNets := ownAddr, WSLNets
+	// this computer's own network address
+	oldOwn := ownAddr
 	ownAddr = func(a netip.Addr) bool { return a == netip.MustParseAddr("192.168.50.7") }
-	_, wslNet, _ := net.ParseCIDR("172.28.80.1/20")
-	WSLNets = func() []*net.IPNet { return []*net.IPNet{wslNet} }
-	t.Cleanup(func() { ownAddr, WSLNets = oldOwn, oldNets })
+	t.Cleanup(func() { ownAddr = oldOwn })
 	abs := filepath.Join(t.TempDir(), "origin.hooks.mjs")
 	// ctx.key names the key (plugins#1772), and the whole context, as a
 	// hook sees it, is sent back to look for the key's secret in it
@@ -352,7 +349,6 @@ export async function onResponse(reply,ctx){await fetch(ctx.options.url,{method:
 		{"friend-own-value", "10.0.0.1:1234", "", friend, "0", "gateway-key"},
 		{"magpie-key-loopback", "127.0.0.1:1234", "", mine, "0", "magpie-key"},
 		{"magpie-key-own-address", "192.168.50.7:1234", "", mine, "0", "magpie-key"},
-		{"magpie-key-wsl-nat", "172.28.80.9:1234", "", mine, "0", "magpie-key"},
 		// the same key copied to another computer (Gateway keys' Copy) or
 		// handed to a friend is not the owner's own agent
 		{"magpie-key-elsewhere", "10.0.0.1:1234", "", mine, "0", "gateway-key"},

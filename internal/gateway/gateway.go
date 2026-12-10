@@ -28,7 +28,6 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/awake"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/egress"
 	"github.com/yetone/magpie/internal/filememo"
@@ -291,31 +290,17 @@ func startedByAgent(r *http.Request, agent string) bool {
 // "" leaves the model as asked. Set by main.
 var StandIn func(agent, model string) string
 
-// SetToGroup reports whether magpie set one of agent's fields to the
-// routing group gid ("group/<id>"): the user picked that found group for
-// the agent, so a bare model's name it asks for by (#750) stays on the
-// group rather than going to the agent's own subscription (ownFirst). Set
-// by main; nil reads as no.
-var SetToGroup func(agent, gid string) bool
-
 // ownFirst is where a bare model's id agent asks for goes when the agent's
 // own subscription in magpie serves it (provider.OwnRoute; freefcw on X:
 // Codex's gpt-6-astra went to Devin through the group magpie found, and
 // with found groups off to the first provider in the order). ok is false
-// for a key held to some models, whose own rules pick, and for a found
-// group magpie set the agent to.
+// for a key held to some models, whose own rules pick.
 func ownFirst(r *http.Request, agent, m string) (string, bool) {
 	if _, held := keyHolds(r); held {
 		return "", false
 	}
-	to, group, ok := provider.OwnRoute(agent, m)
-	if !ok {
-		return "", false
-	}
-	if group != "" && SetToGroup != nil && SetToGroup(agent, group) {
-		return "", false
-	}
-	return to, true
+	to, _, ok := provider.OwnRoute(agent, m)
+	return to, ok
 }
 
 // offSpreadRefused is the error for a bare model's id several providers
@@ -723,9 +708,7 @@ type Server struct {
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
 	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore imageMCPStore
-	// browser is the Magpie Browser extensions connected (browser.go)
-	browser      browserRelay
+	imageStore   imageMCPStore
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
@@ -762,28 +745,17 @@ type Server struct {
 	// codexSpawns is the model each Codex subagent thread was spawned on,
 	// which a resumed one goes back on (codexResumeTo)
 	codexSpawns codexSpawns
-	// the listener, swapped when the gateway is shared on the network or
-	// taken off it (see Relisten)
+	// the listener
 	lnMu sync.Mutex
 	ln   net.Listener
 	// front is Front's handler, built once
 	frontOnce sync.Once
 	front     http.Handler
-	// handedOff: another magpie serves the port now, and this one's end
-	// waits for its requests in flight to finish (handover.go)
-	handedOff atomic.Bool
 	// draining and grace: the gateway was told to end and finish what it
 	// has (Drain): GET / answers 503, and its end waits grace for the
 	// requests in flight
 	draining atomic.Bool
 	grace    atomic.Int64
-	// notAccepting: this one let its listener go, for the magpie serving
-	// the port after it to take every connection (stopAccepting); its
-	// Serve ending then waits for the drain
-	notAccepting atomic.Bool
-	// the connections taken whose first request isn't read yet, which a
-	// handover's end waits for (handover.go)
-	unread unreadConns
 	// sockets are the Responses WebSockets being served (responses_ws.go)
 	sockets clientSockets
 	// realtimes are the Realtime API sessions being served (realtime.go)
@@ -1026,7 +998,6 @@ var WhileServing []func(context.Context)
 // serving, which is fine for the caller to ignore.
 func (s *Server) ListenAndServe(ctx context.Context) error {
 	migrateLANKeyBestEffort()
-	ScopeOwnBrowserKey()
 	cfg, err := serverTLS()
 	if err != nil {
 		return err
@@ -1056,11 +1027,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	// and the rate limits and quotas still shown on their rows
 	// (limit_notice.go)
 	loadNotices()
-	// a socket handed over (handover.go): the magpie that had it stops
-	// accepting once told this one serves on it
-	if ack := takeAck(); ack != nil {
-		go ack()
-	}
 	// the usage observers registered (usage.Observer) run while this
 	// process serves
 	stopObservers := usage.ServeObservers()
@@ -1074,9 +1040,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	bg.Go("filememo.Watch", func() {
 		filememo.Watch(freshCtx, settings.Path(), provider.Path(), plugin.ListPath(), plugin.ToolsPath(), access.Path())
 	})
-	// and Share on local network, or the port, changed in another magpie
-	// or by hand moves the gateway here too (follow_listen.go)
-	bg.Go("followSavedAddr", func() { s.followSavedAddr(freshCtx, filememo.OthersEvery) })
 	// and the OpenCode plugins another magpie turned on or off, added,
 	// removed or updated (magpie plugin … in a terminal) are this one's at
 	// once, as the window's change is, not on the next request
@@ -1090,7 +1053,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	pruned := make(chan struct{})
 	go func() { defer close(pruned); keepHubPruned(freshCtx) }()
 	defer func() { stopFresh(); <-pruned }()
-	srv := &http.Server{Handler: s.closesWhenHandedOff(s.Front()), ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 5 * time.Minute, ConnState: s.unread.note}
+	srv := &http.Server{Handler: s.closesWhileDraining(s.Front()), ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 5 * time.Minute}
 	// what the magpie serving the gateway does, and only it: at once, or
 	// once another magpie on this config folder lets go of it (serving.go:
 	// a Kubernetes rolling update's old pod, draining)
@@ -1103,18 +1066,12 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		// and signs Codex and Claude Code in to their next account when the
 		// one they are on is spent
 		bg.Go("provider.KeepOnAnAccountWithRoom", func() { provider.KeepOnAnAccountWithRoom(ctx) })
-		// and has the Codex app read its provider again as magpie becomes it
-		// for a used-up ChatGPT account, and after (its Send greys otherwise)
-		bg.Go("provider.KeepCodexAppOnItsProvider", func() { provider.KeepCodexAppOnItsProvider(ctx, s.CodexBusy) })
 		// and, when settings say to, starts its accounts' next windows as the last reset
 		bg.Go("provider.KeepCodexWindowsWarm", func() { provider.KeepCodexWindowsWarm(ctx) })
 		bg.Go("provider.KeepClaudeWindowsWarm", func() { provider.KeepClaudeWindowsWarm(ctx, warmClaude) })
 		// and signs agy in to its next account when the one it is on runs
 		// low, when the user turned that on (#1908)
 		bg.Go("provider.KeepAgyOnAnAccountWithRoom", func() { provider.KeepAgyOnAnAccountWithRoom(ctx) })
-		// and keeps Antigravity's fast-tools plugin starting a magpie that
-		// is there, once it is on
-		bg.Go("keepFastTools", keepFastTools)
 		// and spends a Codex reset about to run out unused, for the accounts
 		// that let it
 		bg.Go("provider.KeepResetsFromRunningOut", func() { provider.KeepResetsFromRunningOut(ctx) })
@@ -1162,23 +1119,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		}
 	})
 	defer releaseServing()
-	// and keeps macOS from App Napping the process the agents wait on (#6261)
-	defer awake.NoNap()()
-	// and, when settings say to, keeps the computer awake while agents work
-	bg.Go("awake.Keep", func() {
-		awake.Keep(ctx, func() awake.Level {
-			switch set := settings.Shared(); {
-			case !set.KeepAwake:
-				return awake.Off
-			case set.KeepAwakeDisplay:
-				return awake.Display
-			}
-			return awake.System
-		}, s.awakeState)
-	})
-	// and, on Windows, serves WSL distros under NAT at Windows' address on
-	// their network (wsl.go)
-	bg.Go("serveWSL", func() { s.serveWSL(ctx, srv) })
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -1188,14 +1128,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		s.endStreams()
 		c, cancel := context.WithTimeout(context.Background(), s.drainFor())
 		defer cancel()
-		if s.handingOver() {
-			// another magpie takes every connection from here: this one
-			// stops taking them, and each one it took, new or kept alive,
-			// has its next request read before Shutdown, which closes one
-			// it reads after it began unanswered (#3568, #3451)
-			s.stopAccepting()
-			s.unread.wait(c)
-		}
 		// a socket's connection was taken from the server (hijacked), so
 		// Shutdown doesn't wait for it: each ends after its turn in flight
 		sockets := make(chan struct{})
@@ -1219,26 +1151,15 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		// the MCP servers the hub started end with the gateway
 		StopHub()
 	}()
-	for {
-		err := srv.Serve(ln)
-		// or stopAccepting closed it: what this one took finishes once ctx ends
-		if err == nil || errors.Is(err, http.ErrServerClosed) || s.notAccepting.Load() {
-			s.unread.stop()
-			<-drained
-			// ctx has ended, and with it every loop started beside the
-			// server: none writes into the config folder once this returns
-			bg.end()
-			return nil
-		}
-		// Relisten closed it to move the gateway: serve the one it opened
-		s.lnMu.Lock()
-		next := s.ln
-		s.lnMu.Unlock()
-		if next == ln {
-			return err
-		}
-		ln = next
+	err = srv.Serve(ln)
+	if err == nil || errors.Is(err, http.ErrServerClosed) {
+		<-drained
+		// ctx has ended, and with it every loop started beside the
+		// server: none writes into the config folder once this returns
+		bg.end()
+		return nil
 	}
+	return err
 }
 
 // shutdownServer ends srv's serving: the requests in flight are given
@@ -1308,22 +1229,12 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /api/chat", s.ollamaChat(false))
 	mux.HandleFunc("POST /api/generate", s.ollamaChat(true))
 	mux.HandleFunc("GET /v1/magpie/quotas", s.quotas)
-	// CLIProxyAPI's management API, its usage reads alone, for a reader
-	// of a hub's limits (T3 Code, #7402; cliproxy_mgmt.go)
-	mux.HandleFunc(mgmtAuthFilesPattern, s.mgmtAuthFiles)
-	mux.HandleFunc(mgmtAPICallPattern, s.mgmtAPICall)
-	mux.HandleFunc(mgmtPattern, s.mgmtNotFound)
 	mux.HandleFunc("GET "+AccountsPath, s.accountsList)
 	mux.HandleFunc("GET /v1/magpie/usage", s.usageSummary)
 	mux.HandleFunc("GET /v1/magpie/usage/requests", s.usageRequests)
 	mux.HandleFunc("POST /v1/magpie/usage/requests", s.usageIngest)
 	mux.HandleFunc("GET /v1/magpie/quotas/history", s.quotasHistory)
 	mux.HandleFunc("GET "+provider.RemoteCardsPath, s.quotaCards)
-	mux.HandleFunc("GET "+provider.RemoteLibraryPath, s.sharedLibrary)
-	mux.HandleFunc("GET "+SkillsArchivePath, s.skillsArchive)
-	mux.HandleFunc("GET "+SkillsPullPath, s.skillsPull)
-	mux.HandleFunc("GET "+provider.RemoteAgentModelsPath, s.sharedAgentModels)
-	mux.HandleFunc("POST "+AgentConfigPath, s.agentConfig)
 	mux.HandleFunc("POST "+provider.RemoteRefreshPath, s.quotaCardsRefresh)
 	mux.HandleFunc("POST "+provider.RemoteCodexResetPath, s.codexReset)
 	mux.HandleFunc("GET /v1/magpie/route", s.sessionRoute)
@@ -1351,24 +1262,8 @@ func (s *Server) routes() *routeMux {
 	// a magpie's proof that it holds a gateway key, asked with no key by
 	// another magpie looking for it at a new address (remote_prove.go)
 	mux.HandleFunc("POST "+provider.RemoteProvePath, s.prove)
-	mux.HandleFunc("GET "+KeyPagePath, s.keyPage)
-	// DeepSeek's chat page (deepseek-ai/chat-demo), served with any of
-	// magpie's models, its search and link reading magpie's (chatpage.go)
-	mux.HandleFunc("GET "+ChatPagePath, s.chatPage)
-	mux.HandleFunc("GET "+ChatPagePath+"/{path...}", s.chatPage)
-	mux.HandleFunc("GET "+ChatPagePath+"/models", s.chatPageModels)
-	mux.HandleFunc("POST "+ChatPagePath+"/anthropic/v1/messages", s.chatMessages)
-	mux.HandleFunc("POST "+ChatPagePath+"/anthropic/v1/files", s.chatFileUpload)
-	mux.HandleFunc("DELETE "+ChatPagePath+"/anthropic/v1/files/{id}", s.chatFileDelete)
-	mux.HandleFunc("POST "+ChatPagePath+"/v1/tools/asr", s.chatASR)
-	mux.HandleFunc("POST "+ChatPagePath+"/v1/tools/tts", s.chatTTS)
+	// magpie's CA, for mutual TLS (mtls.go)
 	mux.HandleFunc("GET "+CAPath, s.caFile)
-	mux.HandleFunc("GET "+keyPageData, s.keyInfo)
-	// the join page, where another computer that knows the join password
-	// gets a gateway key of its own (join.go)
-	mux.HandleFunc("GET "+JoinPagePath, s.joinPage)
-	mux.HandleFunc("GET "+joinData, s.joinOpen)
-	mux.HandleFunc("POST "+joinData, s.joinKey)
 	// the Claude Code processes the Claude subscription runs, for magpie
 	// claude-code runs (loopback only)
 	mux.HandleFunc("GET "+ClaudeRunsPath, s.claudeRuns)
@@ -1380,12 +1275,6 @@ func (s *Server) routes() *routeMux {
 	// every goroutine's stack and wait, for magpie goroutines (loopback
 	// only)
 	mux.HandleFunc("GET "+GoroutinesPath, s.goroutineDump)
-	// a restart into the version magpie update put in (loopback only)
-	mux.HandleFunc("POST "+RestartPath, s.restartToUpdate)
-	// an update another magpie using this one asks for (a full-access key)
-	mux.HandleFunc("POST "+provider.RemoteUpdatePath, s.remoteUpdate)
-	mux.HandleFunc("GET /v1/magpie/omarchy", s.omarchyTheme)
-	mux.HandleFunc("OPTIONS /v1/magpie/omarchy", s.omarchyTheme)
 	mux.HandleFunc("POST /v1/chat/completions", s.handle(provider.Chat))
 	mux.HandleFunc("POST /chat/completions", s.handle(provider.Chat))
 	mux.HandleFunc("POST /v1/responses", s.handle(provider.Responses))
@@ -1433,35 +1322,9 @@ func (s *Server) routes() *routeMux {
 	}
 	mux.HandleFunc("POST "+claudeMCPPath+"{token}", s.subscription.mcpCall)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
-	mux.HandleFunc("/mcp/run/{name}", runMCP)
 	mux.HandleFunc(SearchMCPPath, s.searchMCP)
 	mux.HandleFunc(VisionMCPPath, s.visionMCP)
-	mux.HandleFunc(MemoryMCPPath, s.memoryMCP)
-	mux.HandleFunc(SessionsMCPPath, s.sessionsMCP)
-	mux.HandleFunc(SettingsMCPPath, s.settingsMCP)
-	mux.HandleFunc(ArtifactsMCPPath, s.artifactsMCP)
-	// an artifact's page and files, in a sandbox of their own (artifacts_mcp.go)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}", s.artifactPage)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/{path...}", s.artifactPage)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"db", s.artifactDB)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"events", s.artifactEvents)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"live", s.artifactLive)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"publish", s.artifactPublish)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"meta", s.artifactMeta)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"upload", s.artifactUpload)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"assets", s.artifactAssets)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"sample", s.artifactSample)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"comments", s.artifactComments)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"tts", s.artifactTTS)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"dictation", s.artifactDictation)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"mcp", s.artifactMCP)
-	mux.HandleFunc("POST "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"files", s.artifactFiles)
-	mux.HandleFunc("GET "+ArtifactPagePath+"{ref}/"+artifactAPIDir+"shell", s.artifactShellEvents)
-	mux.HandleFunc("GET "+artifactBlobPath+"{id}", s.artifactBlob)
 	mux.HandleFunc(ImageMCPPath, s.imageMCP)
-	mux.HandleFunc(BrowserMCPPath, s.browserMCP)
-	mux.HandleFunc("GET "+BrowserExtensionPath, s.browserExtension)
-	mux.HandleFunc("GET "+BrowserStatusPath, s.browserStatus)
 	mux.HandleFunc(ImageMCPFiles+"{name}", s.imageMCPFile)
 	mux.HandleFunc(ToolsMCPPath, s.toolsMCP)
 	mux.HandleFunc(ToolsMCPOne+"{plugin}", s.toolsMCPOne)
@@ -1502,7 +1365,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, ArtifactsMCPPath, ImageMCPPath, BrowserMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, ImageMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -1596,90 +1459,6 @@ func (s *Server) quotaCards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeCards(w, r, scope)
-}
-
-// SharedLibrary is the Library as another magpie is told it (JSON), set
-// by the app: the gateway doesn't know the library package.
-var SharedLibrary func() ([]byte, error)
-
-// sharedLibrary tells another magpie that has this one as its provider
-// the skills and prompts of the Library, to use them as its own (KoiLx0
-// on X). Only to this computer and to a full-access key of a magpie
-// shared on the local network: a key held to models, a budget or
-// accounts is the user's limit on what that caller may use.
-func (s *Server) sharedLibrary(w http.ResponseWriter, r *http.Request) {
-	if !local(r) && !sharedWith(r) {
-		writeError(w, provider.Chat, http.StatusForbidden, "magpie's Library is told to another machine only when magpie is shared on the local network (Settings → Share on local network) and the request carries its API key (Authorization: Bearer <key> or x-api-key: <key>)")
-		return
-	}
-	if heldKey(access.Caller(r.Context())) {
-		refuseHeld(w, r, heldQuotasOff)
-		return
-	}
-	if SharedLibrary == nil {
-		writeError(w, provider.Chat, http.StatusNotFound, "this magpie has no Library to tell")
-		return
-	}
-	b, err := SharedLibrary()
-	if err != nil {
-		writeError(w, provider.Chat, http.StatusInternalServerError, "reading the Library: "+err.Error())
-		return
-	}
-	// tagged, so a magpie reading it every minute gets a 304 while it is
-	// the same (frankittee on Discord, library.keepBorrowed)
-	sum := sha256.Sum256(b)
-	tag := `"` + hex.EncodeToString(sum[:16]) + `"`
-	w.Header().Set("ETag", tag)
-	w.Header().Set("Cache-Control", "no-store")
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Write(b)
-}
-
-// etagMatches is whether an If-None-Match header names tag, weak or not.
-func etagMatches(header, tag string) bool {
-	for _, t := range strings.Split(header, ",") {
-		if t = strings.TrimPrefix(strings.TrimSpace(t), "W/"); t == tag || t == "*" {
-			return true
-		}
-	}
-	return false
-}
-
-// SharedAgentModels is the models this magpie's agents are on as another
-// magpie is told them (JSON, provider.AgentModels), set by the agent
-// package: the gateway doesn't read agents' configs.
-var SharedAgentModels func() ([]byte, error)
-
-// sharedAgentModels tells another magpie that has this one as its
-// provider the models this computer's agents are on, so its own agents
-// start on them and follow a change made here (KoiLx0 on X). Asked as the
-// Library is: this computer, or a full-access key of a magpie shared on
-// the local network.
-func (s *Server) sharedAgentModels(w http.ResponseWriter, r *http.Request) {
-	if !local(r) && !sharedWith(r) {
-		writeError(w, provider.Chat, http.StatusForbidden, "magpie's agent models are told to another machine only when magpie is shared on the local network (Settings → Share on local network) and the request carries its API key (Authorization: Bearer <key> or x-api-key: <key>)")
-		return
-	}
-	if heldKey(access.Caller(r.Context())) {
-		refuseHeld(w, r, heldQuotasOff)
-		return
-	}
-	if SharedAgentModels == nil {
-		writeError(w, provider.Chat, http.StatusNotFound, "this magpie has no agents to tell")
-		return
-	}
-	b, err := SharedAgentModels()
-	if err != nil {
-		writeError(w, provider.Chat, http.StatusInternalServerError, "reading the agents' models: "+err.Error())
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Write(b)
 }
 
 // remoteRefreshes is when another magpie last had each card read again

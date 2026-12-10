@@ -1021,15 +1021,6 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpMessage) (any, m
 			say += "\n" + held
 		}
 		say = hubAbout(ss, here, say)
-		// the Library's skills, for an agent on another computer
-		// (hub_skills.go): a line of their own, past hubSayMax
-		if give, why := hubSkillsFor(r); give {
-			if line := hubSkillsLineFor(hubSkillsOfAgent(agent)); line != "" {
-				say += "\n" + line
-			}
-		} else if why != "" {
-			say += "\n" + why
-		}
 		if MCPHub == nil || !MCPHub.On() {
 			say = errHubOff
 		}
@@ -1069,9 +1060,6 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpMessage) (any, m
 		if hubCodeOn(len(ts)) {
 			list = append(list, hubCodeSpec(where, onDemand, hubSkillsOf(agent), hubCodeBudget(ts)))
 		}
-		if give, _ := hubSkillsFor(r); give && len(hubSkillsOfAgent(agent)) > 0 {
-			list = append(list, hubSkillSpec(where))
-		}
 		return map[string]any{"tools": list}, nil
 	case "tools/call":
 		var p struct {
@@ -1084,13 +1072,6 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpMessage) (any, m
 		}
 		if MCPHub == nil || !MCPHub.On() {
 			return toolResult(errHubOff, true), nil
-		}
-		if p.Name == hubSkillTool {
-			if give, why := hubSkillsFor(r); give {
-				return hubSkillGet(agent, p.Arguments), nil
-			} else if why != "" {
-				return toolResult(why, true), nil
-			}
 		}
 		ts := hubTools(r.Context(), agent)
 		// the two tools an agent given its tools on demand calls them by
@@ -1178,10 +1159,6 @@ func hubToolNamed(ctx context.Context, ts []hubTool, agent, name string) (hubToo
 // reads them, its workspaces and client (HubCaller).
 func (s *Server) hubCall(r *http.Request, agent string, t hubTool, args json.RawMessage, meta hubCallMeta) any {
 	c := HubCaller{Session: hubSession(r, agent, meta)}
-	if v := hubVisitor(r); v.Away && v.Key != "" {
-		// its browser is its key's, whatever session it names (browser.go)
-		c.Session = keyedSession(v.Key, c.Session)
-	}
 	if t.Roots {
 		c.Roots, c.Client = hubRoots(r, meta), hubClient(r, agent)
 	}

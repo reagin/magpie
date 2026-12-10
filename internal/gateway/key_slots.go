@@ -83,12 +83,6 @@ var keySlotRoutes = map[string]keySlotKind{
 	"GET /realtime":                 keySlotEager,
 	"POST /v1/videos":               keySlotEager,
 	"POST /videos":                  keySlotEager,
-	// DeepSeek's chat page: a turn's rounds go through the Messages
-	// route's tries inside it (chatInner keeps the hold), and its speech
-	// asks a model before its handler begins (chatpage.go)
-	"POST " + ChatPagePath + "/anthropic/v1/messages": keySlotLazy,
-	"POST " + ChatPagePath + "/v1/tools/asr":          keySlotEager,
-	"POST " + ChatPagePath + "/v1/tools/tts":          keySlotEager,
 	"POST " + NativePath + "{provider}/{path...}":     keySlotEager,
 	"PUT " + NativePath + "{provider}/{path...}":      keySlotEager,
 	"PATCH " + NativePath + "{provider}/{path...}":    keySlotEager,

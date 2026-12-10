@@ -7591,11 +7591,6 @@ func (b *subscriptionBridge) mcpCall(w http.ResponseWriter, r *http.Request) {
 	run := b.runs[token]
 	b.mu.Unlock()
 	if run == nil {
-		// a run of the magpie this one took the gateway over from, its
-		// turn under way when the gateway changed hands (handover.go)
-		if forwardCallback(w, r) {
-			return
-		}
 		http.Error(w, "unknown or expired Claude run", http.StatusNotFound)
 		return
 	}
@@ -8371,14 +8366,6 @@ func (b *subscriptionBridge) whyCallsLost(req *Request) string {
 
 func (s *Server) serveClaudeSubscription(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, model string, body []byte, usage *Usage) (int, string) {
 	defer s.bridgeTurn()()
-	if err := awaitPredecessorSessions(r.Context()); err != nil {
-		if r.Context().Err() != nil {
-			return http.StatusServiceUnavailable, "waiting for the previous gateway to save Claude sessions: " + err.Error()
-		}
-		// what would have been resumed is replayed, as before the wait: a
-		// turn is not refused for the gateway it was handed over from
-		log.Printf("claude: going on without the previous gateway's saved sessions: %v", err)
-	}
 	owner := p.ID
 	if p.Account != nil {
 		owner += "\x00" + p.Account.User

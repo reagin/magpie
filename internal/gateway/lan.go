@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -16,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/budget"
@@ -516,158 +514,6 @@ func (s *Server) listen(addr string) (net.Listener, error) {
 	return newTLSListener(ln, s.tls), nil
 }
 
-// Relisten moves the gateway to where settings now say it listens — onto
-// the network or back to loopback, or to another port. Requests in flight
-// finish.
-//
-// A move it can't make leaves the gateway where it was only when that
-// place is no wider than where settings say (wider): sharing turned off
-// ends off the network whatever the bind on loopback says. It was put back
-// on [::] when 127.0.0.1 was refused for a moment, and stayed shared
-// (#9050, WSL: "can't move to 127.0.0.1:37963 ... address already in
-// use"). Then it listens nowhere (offline) until a look of
-// followSavedAddr's binds where settings say.
-func (s *Server) Relisten() error {
-	migrateLANKeyBestEffort()
-	s.lnMu.Lock()
-	defer s.lnMu.Unlock()
-	if s.ln == nil {
-		return nil // not serving
-	}
-	// where it listens now is what a command in another shell is told,
-	// and nothing while it listens nowhere
-	defer func() {
-		if s.offline() {
-			forgetListening()
-			return
-		}
-		recordListening(s.ln.Addr())
-	}()
-	// one read of settings.json decides the move, the port included: a
-	// look that found the file whole, then a read here that caught another
-	// program's write of it (truncated first) moved the gateway to the
-	// defaults' 127.0.0.1:3425, or to the last good generation's place
-	// (#9094 again, ubuntu CI at 4700f8a21a). The write's end wakes
-	// followSavedAddr, which moves it then.
-	to, whole := savedListenAddr()
-	if !whole {
-		return nil
-	}
-	// 0.0.0.0 reads back as [::]: by string it was never the same, and
-	// every look closed and opened the socket again
-	if listensAt(s.ln.Addr(), to) {
-		return nil
-	}
-	// listening nowhere, after a move it couldn't make: where settings
-	// say, once it can
-	if s.offline() {
-		ln, err := s.listen(to)
-		if err != nil {
-			return err
-		}
-		s.ln.Close()
-		s.ln = ln
-		return nil
-	}
-	was := s.ln.Addr().String()
-	stay := !wider(was, to)
-	// another port (Settings' port changed): the new one is taken up before
-	// the old one lets go, so one the gateway can't have leaves it serving
-	// where it was, unless that is wider than where it goes
-	if _, p, _ := net.SplitHostPort(was); p != portOf(to) {
-		ln, err := s.listen(to)
-		if err != nil {
-			if !stay {
-				s.goOffline()
-				return closedFor(was, to, err)
-			}
-			return err
-		}
-		old := s.ln
-		s.ln = ln
-		old.Close()
-		return nil
-	}
-	// the port is the same, so the old one goes first
-	s.ln.Close()
-	ln, err := s.listenOnceFreed(to)
-	if err == nil {
-		s.ln = ln
-		return nil
-	}
-	if !stay {
-		s.goOffline()
-		return closedFor(was, to, err)
-	}
-	if ln, _ = s.listenOnceFreed(was); ln == nil {
-		// not back where it was either: listening nowhere, rather than
-		// on a socket it closed, which ended the gateway
-		s.goOffline()
-		return err
-	}
-	s.ln = ln
-	return err
-}
-
-// closedFor is the error of a move off the network that couldn't bind:
-// the wider socket was closed all the same.
-func closedFor(was, to string, err error) error {
-	return fmt.Errorf("stopped listening on %s, and listens on %s once it can: %w", was, to, err)
-}
-
-// wider is whether a listener at was takes connections one at to doesn't:
-// every interface beside one address, or an address other computers reach
-// beside loopback. An address that doesn't parse is wider: unknown.
-func wider(was, to string) bool {
-	wh, _, err := net.SplitHostPort(was)
-	if err != nil {
-		return true
-	}
-	th, _, err := net.SplitHostPort(to)
-	if err != nil {
-		return true
-	}
-	if wh == "localhost" {
-		return false
-	}
-	w, t := net.ParseIP(wh), net.ParseIP(th)
-	switch {
-	case w != nil && w.IsLoopback():
-		return false
-	case th == "" || t != nil && t.IsUnspecified():
-		return false
-	case wh == "" || w != nil && w.IsUnspecified():
-		return true
-	}
-	return w == nil || t == nil || !w.Equal(t)
-}
-
-// closedSocketFor is how long a move on one port waits for the socket it
-// closed to let go of the port.
-const closedSocketFor = 2 * time.Second
-
-// listenOnceFreed is listen, tried again for at most closedSocketFor while
-// the address is in use, under lnMu. A child process being started
-// (os/exec, between fork and exec) holds a copy of every descriptor, the
-// listener's too, so a socket Relisten closed listens on until that child
-// execs: the bind on the same port just after was refused, so sharing
-// turned off in another window left the gateway shared (#8062, ubuntu CI:
-// "can't move to 127.0.0.1:44363 as settings say: ... bind: address
-// already in use"), and with the copy held through the bind back to where
-// it was too, it ended.
-func (s *Server) listenOnceFreed(addr string) (net.Listener, error) {
-	deadline := time.Now().Add(closedSocketFor)
-	wait := 5 * time.Millisecond
-	for {
-		ln, err := s.listen(addr)
-		if err == nil || !addrInUse(err) || time.Now().After(deadline) {
-			return ln, err
-		}
-		time.Sleep(wait)
-		wait = min(2*wait, 100*time.Millisecond)
-	}
-}
-
 // lanGuard: a request from an address the allow list (allow.go) leaves out
 // is refused first, whatever key it carries. A request from another machine — any peer that isn't
 // loopback, and a proxy's or tunnel's on loopback — needs an enabled gateway
@@ -687,15 +533,8 @@ func lanGuard(next http.Handler) http.Handler {
 			return
 		}
 		r = takePagePort(r)
-		// a WSL distro's agent, at the address Windows has on its network
-		// (wsl.go), is one of this computer's; one given the key in its
-		// path (Claude Science's) has it taken off first
-		r = takeWSLPathKey(r)
 		// an agent named in the path (AgentPath) is told by it
 		r = takeAgentPath(r)
-		if fromWSL(r) {
-			r = asFromLoopback(r)
-		}
 		// the allow list comes before the key: one that leaked is of no
 		// use from an address left out of it
 		if refuseNotAllowed(w, r) {
@@ -737,18 +576,9 @@ func lanGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		// the key page itself is the same bytes for everyone, so it is
-		// opened before the key it asks for is typed; its data isn't
-		// magpie's CA, too: public, and fetched before the computer
-		// asking trusts magpie's https:// (https.go)
-		if remote && (keyPageOpen(r) || caFileOpen(r) || chatPageOpen(r)) {
-			next.ServeHTTP(w, r)
-			return
-		}
-		// so is the join page, and its route carries a password, not a
-		// key: the handler judges the password, the browser that sent it
-		// and how often it is tried (join.go)
-		if remote && (joinPageOpen(r) || joinAsked(r)) {
+		// magpie's CA is public, and fetched before the computer asking
+		// trusts magpie's https:// (https.go)
+		if remote && caFileOpen(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -756,13 +586,6 @@ func lanGuard(next http.Handler) http.Handler {
 		// and no key (imageTokenAsked); the handler judges the token, and
 		// refuses one that opens nothing as a request without a key
 		if remote && imageTokenAsked(r) {
-			next.ServeHTTP(w, r)
-			return
-		}
-		// so does an artifact's page an agent on another computer was
-		// given the address of: its id opens it, read-only, without its
-		// store (artifactPageAsked)
-		if remote && artifactPageAsked(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -834,13 +657,6 @@ func ownCallback(r *http.Request) bool {
 	token, ok := strings.CutPrefix(r.URL.Path, claudeMCPPath)
 	if !ok || token == "" {
 		return false
-	}
-	// while the magpie this one took the gateway over from finishes, a
-	// token this one doesn't have may be one of that one's runs: it is
-	// passed on there (forwardCallback), and that magpie judges it as it
-	// would its own
-	if forwarding() {
-		return true
 	}
 	callbacks.Lock()
 	defer callbacks.Unlock()

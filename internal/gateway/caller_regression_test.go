@@ -87,9 +87,6 @@ func TestMigrationFailureDoesNotStopGateway(t *testing.T) {
 	}
 	logs := keepLog(t)
 	s := New()
-	if err := s.Relisten(); err != nil {
-		t.Fatal("migration stopped Relisten", err)
-	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)

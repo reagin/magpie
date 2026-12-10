@@ -231,10 +231,6 @@ const (
 	hubAlwaysAgy    = "antigravity/alwaysLoad"
 )
 
-func hubAlwaysLoadMeta() map[string]any {
-	return map[string]any{hubAlwaysClaude: true, hubAlwaysAgy: true}
-}
-
 // hubAlwaysLoaded is whether t's server marks it always loaded.
 func hubAlwaysLoaded(t hubTool) bool {
 	var m map[string]any

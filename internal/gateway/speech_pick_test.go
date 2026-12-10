@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/artifact"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -86,34 +85,36 @@ func sentModels(t *testing.T, sp *speaker, sc *scribe) (speech, heard []string) 
 	return
 }
 
-func chatSpeak(s *Server) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", ChatPagePath+"/v1/tools/tts", strings.NewReader(`{"text":"Hi.","voice_id":"stella"}`))
+// speakUnnamed asks /v1/audio/speech with no model: the pick answers it.
+func speakUnnamed(s *Server) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", "/v1/audio/speech", strings.NewReader(`{"input":"Hi.","voice":"alloy"}`))
 	r.RemoteAddr, r.Host = "127.0.0.1:50001", "127.0.0.1:3425"
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	s.chatTTS(w, r)
+	s.Handler().ServeHTTP(w, r)
 	return w
 }
 
-func chatHear(t *testing.T, s *Server) *httptest.ResponseRecorder {
+// hearUnnamed asks /v1/audio/transcriptions with no model: the pick
+// answers it.
+func hearUnnamed(t *testing.T, s *Server) *httptest.ResponseRecorder {
 	t.Helper()
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
 	f, _ := mw.CreateFormFile("file", "recording.wav")
 	f.Write(silentWAV(1e8))
 	mw.Close()
-	r := httptest.NewRequest("POST", ChatPagePath+"/v1/tools/asr", &b)
+	r := httptest.NewRequest("POST", "/v1/audio/transcriptions", &b)
 	r.RemoteAddr, r.Host = "127.0.0.1:50001", "127.0.0.1:3425"
 	r.Header.Set("Content-Type", mw.FormDataContentType())
 	w := httptest.NewRecorder()
-	s.chatASR(w, r)
+	s.Handler().ServeHTTP(w, r)
 	return w
 }
 
 // Automatic is the first model a provider that is on serves, as before
-// the setting; a pick is used by the chat page's voice input and
-// read-aloud, Quick check and /v1/audio/* with no model, and a request
-// that names a model is served as named.
+// the setting; a pick is used by Quick check and /v1/audio/* with no
+// model, and a request that names a model is served as named.
 func TestSpeechPickServesEveryRoute(t *testing.T) {
 	s, v := voicesUp(t)
 	if got := AudioModel(catalog.ServesSpeech); got != "a/tts-1" || got != FirstServing(catalog.ServesSpeech) {
@@ -129,11 +130,11 @@ func TestSpeechPickServesEveryRoute(t *testing.T) {
 	if c := s.CheckPipeline(context.Background(), PipelineTranscription); !c.OK || c.Model != "b/gpt-4o-transcribe" {
 		t.Fatalf("check, speech to text: %+v", c)
 	}
-	if w := chatSpeak(s); w.Code != 200 {
-		t.Fatalf("read-aloud: %d %s", w.Code, w.Body)
+	if w := speakUnnamed(s); w.Code != 200 {
+		t.Fatalf("text to speech: %d %s", w.Code, w.Body)
 	}
-	if w := chatHear(t, s); w.Code != 200 {
-		t.Fatalf("voice input: %d %s", w.Code, w.Body)
+	if w := hearUnnamed(t, s); w.Code != 200 {
+		t.Fatalf("speech to text: %d %s", w.Code, w.Body)
 	}
 	if code, _, body := postSpeech(t, s, "/v1/audio/speech", `{"input":"Hi.","voice":"alloy"}`); code != 200 {
 		t.Fatalf("/v1/audio/speech with no model: %d %s", code, body)
@@ -160,33 +161,6 @@ func TestSpeechPickServesEveryRoute(t *testing.T) {
 	}
 }
 
-// A page's tts and dictation take the pick too.
-func TestSpeechPickServesPages(t *testing.T) {
-	noAgents(t)
-	s, v := voicesUp(t)
-	pickSpeech(t, "b/gpt-4o-transcribe", "b/gpt-4o-mini-tts")
-	dir := t.TempDir()
-	was := artifact.Dir
-	artifact.Dir = func() string { return dir }
-	t.Cleanup(func() { artifact.CloseDBs(); artifact.Dir = was })
-	h := lanGuard(s.Handler())
-	id := publishFor(t, h, map[string]any{"tts": map[string]any{}, "dictation": map[string]any{}})
-	tok := shellTokenOf(t, h, id)
-	if code, body, ec := ttsCall(h, id, map[string]any{"t": tok, "text": "Hi."}); code != 200 {
-		t.Fatalf("tts: %d %s %s", code, ec, body)
-	}
-	if code, body, ec := hearCall(h, id, tok, voice); code != 200 {
-		t.Fatalf("dictation: %d %s %s", code, ec, body)
-	}
-	speech, heard := sentModels(t, v.b.sp, v.b.sc)
-	if strings.Join(speech, ",") != "gpt-4o-mini-tts" || strings.Join(heard, ",") != "gpt-4o-transcribe" {
-		t.Fatalf("the pick was sent speech %v, transcriptions %v", speech, heard)
-	}
-	if speech, heard := sentModels(t, v.a.sp, v.a.sc); len(speech)+len(heard) != 0 {
-		t.Fatalf("Automatic's provider was sent speech %v, transcriptions %v", speech, heard)
-	}
-}
-
 // Off: no route uses a model of that API, each says it is off, and no
 // vendor is asked.
 func TestSpeechPickOff(t *testing.T) {
@@ -198,11 +172,8 @@ func TestSpeechPickOff(t *testing.T) {
 	if c := s.CheckPipeline(context.Background(), PipelineTranscription); c.OK || !c.Unset || c.Error != "Speech to text is off" {
 		t.Fatalf("check, speech to text: %+v", c)
 	}
-	if w := chatSpeak(s); w.Code != 501 || !strings.Contains(w.Body.String(), "text to speech is off") {
-		t.Fatalf("read-aloud: %d %s", w.Code, w.Body)
-	}
-	if w := chatHear(t, s); w.Code != 501 || !strings.Contains(w.Body.String(), "speech to text is off") {
-		t.Fatalf("voice input: %d %s", w.Code, w.Body)
+	if w := hearUnnamed(t, s); w.Code != 400 || !strings.Contains(w.Body.String(), "is off") {
+		t.Fatalf("speech to text with no model: %d %s", w.Code, w.Body)
 	}
 	if code, _, body := postSpeech(t, s, "/v1/audio/speech", `{"input":"Hi.","voice":"alloy"}`); code != 400 || !strings.Contains(string(body), "is off") {
 		t.Fatalf("/v1/audio/speech with no model: %d %s", code, body)
@@ -240,8 +211,8 @@ func TestSpeechPickMissing(t *testing.T) {
 	if got := AudioMissing(catalog.ServesSpeech); got != "b/gpt-4o-mini-tts" {
 		t.Fatalf("disabled: %q", got)
 	}
-	if w := chatSpeak(s); w.Code != 200 {
-		t.Fatalf("read-aloud: %d %s", w.Code, w.Body)
+	if w := speakUnnamed(s); w.Code != 200 {
+		t.Fatalf("text to speech: %d %s", w.Code, w.Body)
 	}
 	if speech, _ := sentModels(t, v.a.sp, v.a.sc); strings.Join(speech, ",") != "tts-1" {
 		t.Fatalf("Automatic's in its place was sent %v", speech)
@@ -262,8 +233,8 @@ func TestSpeechPickGroup(t *testing.T) {
 	if AudioMissing(catalog.ServesSpeech) != "" || AudioMissing(catalog.ServesTranscription) != "group/voices" {
 		t.Fatal("missing", AudioMissing(catalog.ServesSpeech), AudioMissing(catalog.ServesTranscription))
 	}
-	if w := chatSpeak(s); w.Code != 200 {
-		t.Fatalf("read-aloud: %d %s", w.Code, w.Body)
+	if w := speakUnnamed(s); w.Code != 200 {
+		t.Fatalf("text to speech: %d %s", w.Code, w.Body)
 	}
 	if speech, _ := sentModels(t, v.b.sp, v.b.sc); strings.Join(speech, ",") != "gpt-4o-mini-tts" {
 		t.Fatalf("the group's member was sent %v", speech)

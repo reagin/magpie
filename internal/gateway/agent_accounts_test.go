@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/memdistill"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -258,11 +257,11 @@ func relayKeys(keys []string) []string {
 // Magpie's own requests set to one key of a provider (nb5p on Discord:
 // Claude Code and Codex each on a relay key, magpie's own on a third)
 // are on that key, every one of them, whichever agent's request they are
-// made for: Memory tidying conversations (its token, through the
-// Handler), a web search by a model, an image description and a routing
-// group's classifier asked through chat (in process, past the Handler,
-// in the context of the agent's request). Unset, they go as before: the
-// in-process ones on the agent's key, Memory on any.
+// made for: one made through the Handler as magpie, a web search by a
+// model, an image description and a routing group's classifier asked
+// through chat (in process, past the Handler, in the context of the
+// agent's request). Unset, they go as before: the in-process ones on the
+// agent's key, the Handler's on any.
 func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 	got, _ := agentRelay(t)
 	if err := provider.SetAgentAccount("relay", "claude", provider.KeyID("sk-A")); err != nil {
@@ -270,8 +269,8 @@ func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 	}
 	s := New()
 	h := s.Handler()
-	memory := func() *httptest.ResponseRecorder {
-		return agentAsk(t, h, memdistill.Agent, "/v1/messages", agentRoutes[2].body)
+	own := func() *httptest.ResponseRecorder {
+		return agentAsk(t, h, OwnAgent, "/v1/messages", agentRoutes[2].body)
 	}
 	inProcess := map[string]func(context.Context){
 		"search": func(ctx context.Context) { s.searchWith(ctx, provider.Provider{ID: "relay"}, "m", "q", "") },
@@ -285,8 +284,8 @@ func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 		},
 	}
 	// unset: as before
-	if w := memory(); w.Code != 200 || !slices.Equal(got(), []string{"sk-0"}) {
-		t.Fatalf("memory, magpie unset: %d %s", w.Code, w.Body.String())
+	if w := own(); w.Code != 200 || !slices.Equal(got(), []string{"sk-0"}) {
+		t.Fatalf("own, magpie unset: %d %s", w.Code, w.Body.String())
 	}
 	for name, ask := range inProcess {
 		noRests()
@@ -299,8 +298,8 @@ func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		if w := memory(); w.Code != 200 || !slices.Equal(got(), []string{"sk-B"}) {
-			t.Fatalf("memory: %d %s", w.Code, w.Body.String())
+		if w := own(); w.Code != 200 || !slices.Equal(got(), []string{"sk-B"}) {
+			t.Fatalf("own: %d %s", w.Code, w.Body.String())
 		}
 	}
 	for name, ask := range inProcess {
@@ -330,7 +329,7 @@ func TestOwnRequestsRestingKeyFallsBack(t *testing.T) {
 	h := New().Handler()
 	body := agentRoutes[2].body
 	limited["sk-B"] = true
-	w := agentAsk(t, h, memdistill.Agent, "/v1/messages", body)
+	w := agentAsk(t, h, OwnAgent, "/v1/messages", body)
 	if keys := got(); w.Code != 200 || !slices.Equal(keys, []string{"sk-B", "sk-S"}) {
 		t.Fatalf("magpie's key limited: %d %s (%v)", w.Code, w.Body.String(), keys)
 	}
@@ -344,7 +343,7 @@ func TestOwnRequestsRestingKeyFallsBack(t *testing.T) {
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
-	w = agentAsk(t, h, memdistill.Agent, "/v1/messages", body)
+	w = agentAsk(t, h, OwnAgent, "/v1/messages", body)
 	if keys := got(); w.Code != 403 || !strings.Contains(w.Body.String(), "magpie's own requests are set to use") || !strings.Contains(w.Body.String(), "Accounts by agent") || len(keys) != 0 {
 		t.Fatalf("magpie's key off: %d %s (%v)", w.Code, w.Body.String(), keys)
 	}
@@ -415,7 +414,7 @@ func TestAgentAccountsDoNotHoldGatewayKey(t *testing.T) {
 	h := lanGuard(New().Handler())
 	const claudeUA = "claude-cli/2.1.0 (external, cli)"
 	routes := []string{"/v1/magpie/quotas", "/v1/magpie/quotas/history", "/v1/magpie/usage", StatuslinePath,
-		AccountsPath, provider.RemoteCardsPath, "/v1/magpie/concurrency", provider.RemoteAgentModelsPath}
+		AccountsPath, provider.RemoteCardsPath, "/v1/magpie/concurrency"}
 	type limit struct {
 		Full   bool     `json:"full"`
 		HeldTo []string `json:"heldTo"`

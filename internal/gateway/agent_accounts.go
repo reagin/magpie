@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/memdistill"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -51,8 +50,6 @@ func agentHeld(next http.Handler) http.Handler {
 // editor's Accounts by agent sets it as "Magpie's own requests", and
 // every one of them is held to its accounts by the one rule an agent's
 // are (HeldToAgent). They are
-//   - Memory reading and tidying conversations (memdistill.Agent's
-//     token, through the Handler: holdAgent),
 //   - the classifier and decision models a routing group asks (askWaited
 //     for those asked at their own API, askChat through serve),
 //   - web search, by a model (searchWith) and by a plan's own search
@@ -69,20 +66,11 @@ func agentHeld(next http.Handler) http.Handler {
 // takes), and a page's or a tool's own agent (artifacts, billion-context).
 const OwnAgent = "magpie"
 
-// holdAgent is the agent whose accounts hold a request of agent: magpie's
-// own requests are held as OwnAgent, whichever name they are counted by.
-func holdAgent(agent string) string {
-	if agent == memdistill.Agent {
-		return OwnAgent
-	}
-	return agent
-}
-
 // heldAs is the agent whose accounts hold r (holdAgent): Claude Code's
 // in a config folder of its own is held as the folder's row
 // (claudeFolderOf), which Accounts by agent sets apart (agentAccounts).
 func heldAs(r *http.Request) string {
-	agent := holdAgent(callerOf(r).agent)
+	agent := callerOf(r).agent
 	if agent == "claude" {
 		if f := claudeFolderOf(r); f != "" {
 			return f

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -120,26 +121,6 @@ func TestUnreadableNoteIsUnknown(t *testing.T) {
 	}
 }
 
-// Moving the gateway (another port) moves the note with it.
-func TestRelistenMovesTheNote(t *testing.T) {
-	fresh(t)
-	s := New()
-	first, err := s.listen("127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.ln = first
-	to := freeAddr(t)
-	t.Setenv("MAGPIE_ADDR", to)
-	if err := s.Relisten(); err != nil {
-		t.Fatal(err)
-	}
-	defer s.ln.Close()
-	if l, ok := ReadListening(); !ok || l.Addr != to {
-		t.Errorf("after moving: %+v %v, want %s", l, ok, to)
-	}
-}
-
 // Two pods on one volume (a rolling update) both run magpie as pid 1, so
 // the old pod's end removed the gateway.json the new pod had written over
 // its own. Only this process's own file, by pid, start and machine, is
@@ -170,4 +151,27 @@ func TestForgetListeningKeepsAnotherPods(t *testing.T) {
 	if _, ok := ReadListening(); ok {
 		t.Fatal("this process's own gateway.json was kept")
 	}
+}
+
+// listening starts s's ListenAndServe and waits for it to listen.
+func listening(t *testing.T, s *Server) (stop context.CancelFunc, done <-chan error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := make(chan error, 1)
+	go func() { ch <- s.ListenAndServe(ctx) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		s.lnMu.Lock()
+		ln := s.ln
+		s.lnMu.Unlock()
+		if ln != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatal("the gateway never listened")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return cancel, ch
 }

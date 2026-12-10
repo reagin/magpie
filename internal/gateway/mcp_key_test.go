@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -223,81 +222,6 @@ func TestKeyMCPProxy(t *testing.T) {
 	}
 }
 
-// /mcp/run/<server>, a command magpie runs: a key given some of its tools
-// is listed those alone, in a JSON answer or an event stream however it
-// is cut into writes, and a call of another never reaches the server. A
-// key given the server whole, and one held to nothing, get its answers as
-// they are.
-func TestKeyMCPRun(t *testing.T) {
-	fresh(t)
-	const list = `{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"read","inputSchema":{"type":"object"}},{"name":"write","inputSchema":{"type":"object"}}]}}`
-	var got []string
-	was := RunMCP
-	RunMCP = func(w http.ResponseWriter, r *http.Request, name string) {
-		b, _ := io.ReadAll(r.Body)
-		got = append(got, name+" "+string(b))
-		if r.Header.Get("X-Stream") == "" {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Content-Length", "999")
-			io.WriteString(w, list[:20])
-			io.WriteString(w, list[20:])
-			return
-		}
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(200)
-		ev := "event: message\nid: 7\ndata: " + list + "\n\n"
-		note := "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n\n"
-		for _, part := range []string{note[:9], note[9:] + ev[:30], ev[30:70], ev[70:]} {
-			io.WriteString(w, part)
-			w.(http.Flusher).Flush()
-		}
-	}
-	t.Cleanup(func() { RunMCP = was })
-	h := lanGuard(New().Handler())
-	call := func(secret, body string, stream bool) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/mcp/run/fs", strings.NewReader(body))
-		r.RemoteAddr, r.Host = here, "127.0.0.1:3425"
-		r.Header.Set("Content-Type", "application/json")
-		if secret != "" {
-			r.Header.Set("Authorization", "Bearer "+secret)
-		}
-		if stream {
-			r.Header.Set("X-Stream", "1")
-		}
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w
-	}
-	some := keyHeldToMCP(t, "Some", "fs/read")
-	if names := listedNames(t, readMCP(t, call(some, toolsList, false))); !slices.Equal(names, []string{"read"}) {
-		t.Fatalf("JSON lists %v", names)
-	}
-	w := call(some, toolsList, true)
-	body := w.Body.String()
-	if !strings.Contains(body, `"name":"read"`) || strings.Contains(body, `"name":"write"`) || !strings.Contains(body, "notifications/progress") || !strings.Contains(body, "id: 7\n") || !strings.HasSuffix(body, "\n\n") {
-		t.Fatalf("the stream: %q", body)
-	}
-	m := readMCP(t, call(some, toolsCall("write", `{"path":"/etc/hosts"}`), false))
-	if m.Error == nil || !strings.Contains(m.Error.Message, "may not use the tool write") {
-		t.Fatalf("a call of write: %+v", m)
-	}
-	// the body is passed on as magpie read it (strictMCPBody)
-	if len(got) != 2 || got[0] != `fs {"id":2,"jsonrpc":"2.0","method":"tools/list"}` {
-		t.Fatalf("the server got %q", got)
-	}
-	if w := call(keyHeldToMCP(t, "Other", "github"), toolsList, false); w.Code != http.StatusForbidden || len(got) != 2 {
-		t.Fatalf("a key not given fs: %d %s", w.Code, w.Body)
-	}
-	for _, secret := range []string{keyHeldToMCP(t, "Whole", "fs"), keyHeldToMCP(t, "Free"), ""} {
-		if names := listedNames(t, readMCP(t, call(secret, toolsList, false))); len(names) != 2 {
-			t.Fatalf("%q lists %v", secret, names)
-		}
-		if w := call(secret, toolsList, true); !strings.Contains(w.Body.String(), `"name":"write"`) {
-			t.Fatalf("%q's stream: %s", secret, w.Body)
-		}
-	}
-}
-
 // An answer magpie can't read (an encoding it didn't ask for) isn't passed
 // to a key held to some tools: the tools it lists couldn't be cut.
 func TestKeyMCPFilterRefusesUnreadable(t *testing.T) {
@@ -310,61 +234,5 @@ func TestKeyMCPFilterRefusesUnreadable(t *testing.T) {
 	f.finish()
 	if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), `"x"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-}
-
-// A relayed server reads the body magpie passes on, keys as written: a
-// call of a tool the key may not use doesn't get past mcpKeyGuard by a key
-// Go's decoder reads in another case (NAME, METHOD, Params, paramſ), and a
-// key given twice reaches the server once, as magpie checked it.
-func TestKeyMCPRelayReadsOneWay(t *testing.T) {
-	fresh(t)
-	var got []string
-	was := RunMCP
-	RunMCP = func(w http.ResponseWriter, r *http.Request, name string) {
-		b, _ := io.ReadAll(r.Body)
-		got = append(got, string(b))
-		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"jsonrpc":"2.0","id":3,"result":{}}`)
-	}
-	t.Cleanup(func() { RunMCP = was })
-	h := lanGuard(New().Handler())
-	some := keyHeldToMCP(t, "Some", "fs/read")
-	call := func(body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/mcp/run/fs", strings.NewReader(body))
-		r.RemoteAddr, r.Host = here, "127.0.0.1:3425"
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer "+some)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w
-	}
-	for _, body := range []string{
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write","NAME":"read"}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write","nAme":"read","arguments":{}}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","METHOD":"ping","params":{"name":"write"}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write"},"Params":{"name":"read"}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write"},"paramſ":{"name":"read"}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write","Arguments":{}}}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":["write"]}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":7}}`,
-		`[{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write","NAME":"read"}}]`,
-		`[]`,
-		`null`,
-	} {
-		if w := call(body); w.Code == 200 && !strings.Contains(w.Body.String(), "may not use the tool") || len(got) != 0 {
-			t.Fatalf("%s: %d %s, the server got %q", body, w.Code, w.Body, got)
-		}
-	}
-	// a key given twice: the server is sent the one magpie read
-	for _, c := range []struct{ body, want string }{
-		{`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write","name":"read"}}`, `{"id":3,"jsonrpc":"2.0","method":"tools/call","params":{"name":"read"}}`},
-		{`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write"},"method":"tools/list"}`, `{"id":3,"jsonrpc":"2.0","method":"tools/list","params":{"name":"write"}}`},
-		{`[{"jsonrpc":"2.0","id":"a","method":"tools/call","params":{"name":"write","name":"read","arguments":{"p":1}}}]`, `[{"id":"a","jsonrpc":"2.0","method":"tools/call","params":{"arguments":{"p":1},"name":"read"}}]`},
-	} {
-		got = nil
-		if w := call(c.body); w.Code != 200 || len(got) != 1 || got[0] != c.want {
-			t.Fatalf("%s: %d %s, the server got %q", c.body, w.Code, w.Body, got)
-		}
 	}
 }

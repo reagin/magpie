@@ -26,22 +26,13 @@ var keySlotFree = []string{
 	"POST /api/show", "POST /v1/magpie/usage/requests", "POST " + provider.RemoteRefreshPath,
 	"POST " + provider.RemoteCodexResetPath, "POST " + StatuslinePath, "POST " + KeysPath,
 	"DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath, "POST " + provider.RemoteProvePath,
-	"POST " + RestartPath, "POST " + provider.RemoteUpdatePath, "POST /v1/messages/count_tokens",
-	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", "/mcp/run/{name}", SearchMCPPath, VisionMCPPath,
-	ImageMCPPath, BrowserMCPPath, MemoryMCPPath, SessionsMCPPath, SettingsMCPPath, ArtifactsMCPPath, ImageMCPFiles + "{name}",
-	// an artifact page's API: only a browser on this computer, at a loopback
-	// Host, reaches it, never with a gateway key (artifactAPIOpen)
-	"POST " + ArtifactPagePath + "{ref}/_api/db", "POST " + ArtifactPagePath + "{ref}/_api/publish", "POST " + ArtifactPagePath + "{ref}/_api/meta", "POST " + ArtifactPagePath + "{ref}/_api/upload", "POST " + ArtifactPagePath + "{ref}/_api/assets", "POST " + ArtifactPagePath + "{ref}/_api/sample", "POST " + ArtifactPagePath + "{ref}/_api/files", "POST " + ArtifactPagePath + "{ref}/_api/mcp", "POST " + ArtifactPagePath + "{ref}/_api/dictation", "POST " + ArtifactPagePath + "{ref}/_api/tts", "POST " + ArtifactPagePath + "{ref}/_api/comments", "GET " + artifactBlobPath + "{id}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
-	HubMCPPath + "{agent}", HubMCPAll, "/", "POST " + joinData, AdminPath,
-	// CLIProxyAPI's management API: answered from the quotas, sent on nowhere
-	mgmtAPICallPattern, mgmtPattern,
-	// an agent's files for another computer: made here, no model asked
-	"POST " + AgentConfigPath,
+	"POST /v1/messages/count_tokens",
+	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", SearchMCPPath, VisionMCPPath,
+	ImageMCPPath, ImageMCPFiles + "{name}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
+	HubMCPPath + "{agent}", HubMCPAll, "/", AdminPath,
 	// Try now from a magpie window beside this one: a program on this
 	// computer alone, never with a gateway key (unrestAsked)
 	"POST " + UnrestPath,
-	// the chat page's files are kept in magpie, never sent to a model
-	"POST " + ChatPagePath + "/anthropic/v1/files", "DELETE " + ChatPagePath + "/anthropic/v1/files/{id}",
 }
 
 // keySlotGets are the GETs that spend as a chat does, so a key's
@@ -335,56 +326,4 @@ func TestKeyConcurrencyEager(t *testing.T) {
 	if len(s.KeyLanes()) != 0 {
 		t.Fatal("a GET took a slot")
 	}
-}
-
-// DeepSeek's chat page asks a model through the Messages route's tries,
-// called in process (chatInner): a turn there waits for its key's slot as
-// an agent's request does, and holds it while it asks.
-func TestKeyConcurrencyChatPage(t *testing.T) {
-	fresh(t)
-	v := &slowVendor{release: map[string]chan struct{}{}, quit: make(chan struct{})}
-	up := httptest.NewServer(v)
-	t.Cleanup(up.Close)
-	if err := provider.Save(provider.Provider{ID: "slow", Name: "Slow", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1"}); err != nil {
-		t.Fatal(err)
-	}
-	keys, secrets := newCaller(t, "Team")
-	keyCap(t, keys[0].ID, 1)
-	s := New()
-	gw := lanServer(t, s)
-	t.Cleanup(func() { close(v.quit) })
-	lane := func() Lane { return s.KeyLanes()[keys[0].ID] }
-
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	done := make(chan struct{}, 2)
-	post := func(path, body string) {
-		go func() {
-			defer func() { done <- struct{}{} }()
-			req, _ := http.NewRequestWithContext(ctx, "POST", gw.URL+path, strings.NewReader(body))
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Authorization", "Bearer "+secrets[0])
-			req.AddCookie(&http.Cookie{Name: chatModelCookie, Value: "slow/m"})
-			if res, err := http.DefaultClient.Do(req); err == nil {
-				io.Copy(io.Discard, res.Body)
-				res.Body.Close()
-			}
-		}()
-	}
-	post("/v1/chat/completions", `{"model":"slow/m","stream":true,"messages":[{"role":"user","content":"a"}]}`)
-	within(t, "a at the vendor", func() bool { return len(v.seen()) == 1 })
-	post(ChatPagePath+"/anthropic/v1/messages", `{"model":"deepseek-flash","messages":[{"role":"user","content":"hi"}]}`)
-	within(t, "the chat page's turn waits for the key's slot", func() bool { return lane().Waiting == 1 })
-	if n := len(v.seen()); n != 1 {
-		t.Fatalf("the chat page reached the vendor with the key's one slot taken: %v", v.seen())
-	}
-	close(v.gate("a"))
-	within(t, "the chat page's turn at the vendor", func() bool { return len(v.seen()) == 2 })
-	if l := lane(); l.Busy != 1 || l.Waiting != 0 {
-		t.Fatalf("key lane while the chat page asks = %+v, want its one slot held", l)
-	}
-	cancel()
-	<-done
-	<-done
-	within(t, "every key slot given back", func() bool { return len(s.KeyLanes()) == 0 })
 }

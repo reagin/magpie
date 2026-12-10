@@ -42,8 +42,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // wbVideoSpec is what a WorkBuddy config says a video model takes.

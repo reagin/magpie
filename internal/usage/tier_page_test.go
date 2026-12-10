@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // FunnyPartMent on X: the ChatGPT subscription's cost has to carry the

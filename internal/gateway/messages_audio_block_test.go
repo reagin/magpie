@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // the start of a WAV file (its RIFF header), as base64

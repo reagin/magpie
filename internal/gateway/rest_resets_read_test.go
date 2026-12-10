@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // readCodexUsage stands in for ChatGPT's usage readings: the five hours

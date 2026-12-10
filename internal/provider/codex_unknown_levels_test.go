@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // ccdcn on X: the Codex app's picker offered no reasoning effort for the

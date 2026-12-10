@@ -46,8 +46,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // ClaudeThroughMagpie is set by the agent package: whether Claude Code's

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // keptStats are the ranges statsReadAll last read, and what they were read

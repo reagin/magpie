@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // A Remote magpie whose models are listed is asked, with its key, whether

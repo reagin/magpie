@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 func TestParseDevinStatus(t *testing.T) {

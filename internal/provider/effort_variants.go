@@ -40,7 +40,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // relayEffortWords are the words after an id's last "-" that name the

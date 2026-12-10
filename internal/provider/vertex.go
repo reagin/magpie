@@ -56,9 +56,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // VertexPreset is the preset's id.

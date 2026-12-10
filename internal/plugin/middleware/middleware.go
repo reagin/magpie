@@ -27,7 +27,6 @@ import (
 	"github.com/MoeForge/moejs"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/plugin/jsmod"
 )
 
 // How long a hook may run before it is stopped and its input kept as it
@@ -205,7 +204,7 @@ func compile(e plugin.Entry, file string) (*mw, error) {
 	// through plugin.OnPath: a plugin of the user's own whose files
 	// can't be read now keeps the module last compiled from them
 	mod, err := plugin.OnPath(plugin.Target(e.Spec), "middleware:"+file, func() (*moejs.Module, error) {
-		return jsmod.Compile(root, file, "a middleware")
+		return Compile(root, file, "a middleware")
 	})
 	if err != nil {
 		return nil, err

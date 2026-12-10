@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/netguard"
-	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/netguard"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )

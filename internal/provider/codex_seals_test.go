@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // A model seals a V2 lead's subagent tasks when its provider is a no-sign-in

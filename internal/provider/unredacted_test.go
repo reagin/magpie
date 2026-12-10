@@ -5,7 +5,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
 // "Send requests unmasked" is the user's switch for each provider

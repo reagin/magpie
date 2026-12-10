@@ -8,7 +8,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // decideListHome saves OpenRouter's lists as large as a real account's

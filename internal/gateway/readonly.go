@@ -26,11 +26,11 @@ import (
 // joe21_eee's display, #3387). None of these routes tells a gateway
 // key's secret.
 var readOnlyRoutes = map[string]bool{
-	"GET /{$}":                      true,
-	"GET /v1":                       true,
-	"GET /v1/{$}":                   true,
-	"GET /v1/magpie/quotas":         true,
-	"GET /v1/magpie/quotas/history": true,
+	"GET /{$}":                        true,
+	"GET /v1":                         true,
+	"GET /v1/{$}":                     true,
+	"GET /v1/magpie/quotas":           true,
+	"GET /v1/magpie/quotas/history":   true,
 	"GET " + AccountsPath:             true,
 	"GET " + StatuslinePath:           true,
 	"POST " + StatuslinePath:          true,

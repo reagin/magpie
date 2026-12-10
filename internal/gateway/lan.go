@@ -17,7 +17,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/network/netguard"
+	"github.com/yetone/magpie/internal/platform/netguard"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"

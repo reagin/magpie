@@ -30,11 +30,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/netproxy"
-	"github.com/yetone/magpie/internal/network/stall"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/libc"
+	"github.com/yetone/magpie/internal/platform/netproxy"
+	"github.com/yetone/magpie/internal/platform/stall"
 )
 
 // Base is where Anthropic publishes Claude Code's builds, as its installer

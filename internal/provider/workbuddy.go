@@ -40,8 +40,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // Where WorkBuddy's plan is; vars so tests can point them elsewhere.

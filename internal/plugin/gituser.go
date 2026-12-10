@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yetone/magpie/internal/network/gitaddr"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/platform/steady"
@@ -29,7 +28,7 @@ func WithoutUser(spec string) string {
 	if !strings.Contains(spec, "://") {
 		return spec
 	}
-	return gitaddr.WithoutUser(spec)
+	return AddrWithoutUser(spec)
 }
 
 // sameSpec is whether two specs name the same thing once neither has a
@@ -46,7 +45,7 @@ var errSpecPassword = errors.New("leave the password or token out of the plugin'
 // or an error for one with a password.
 func keptSpec(spec string) (string, error) {
 	spec = strings.TrimSpace(spec)
-	if strings.Contains(spec, "://") && gitaddr.HasPassword(spec) {
+	if strings.Contains(spec, "://") && HasPassword(spec) {
 		return "", errSpecPassword
 	}
 	return WithoutUser(spec), nil

@@ -33,8 +33,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
 )
 

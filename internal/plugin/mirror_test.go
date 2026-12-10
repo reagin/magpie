@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/source"
+	"github.com/yetone/magpie/internal/platform/source"
 )
 
 // with 「国内镜像」, bun installs from npmmirror, unless the environment

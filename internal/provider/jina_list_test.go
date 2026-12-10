@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // A Jina AI list saved by an older magpie, its ids as the list says them
@@ -26,7 +26,7 @@ func TestOldJinaListFetchedOnce(t *testing.T) {
 		clear(listsTried.m)
 		listsTried.Unlock()
 	})
-	body, err := os.ReadFile("../catalog/testdata/jina-models-2026-11-26.json")
+	body, err := os.ReadFile("catalog/testdata/jina-models-2026-11-26.json")
 	if err != nil {
 		t.Fatal(err)
 	}

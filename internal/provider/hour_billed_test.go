@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // The Sessions page counts a call's tokens in peak hours apart only for a
@@ -30,7 +30,7 @@ func TestHourBilledCoversEveryPeakBill(t *testing.T) {
 			}
 		}
 	}
-	f, err := os.Open("../catalog/bundled/api.json.gz")
+	f, err := os.Open("catalog/bundled/api.json.gz")
 	if err != nil {
 		t.Fatal(err)
 	}

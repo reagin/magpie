@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/network/mtls"
+	"github.com/yetone/magpie/internal/gateway/mtls"
 	"github.com/yetone/magpie/internal/settings"
 )
 

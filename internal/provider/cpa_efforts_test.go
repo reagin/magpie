@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // nianshou5 on Discord: a CLIProxyAPI (CPA) the user hosts, added as a

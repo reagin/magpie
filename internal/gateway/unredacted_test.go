@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/gwmw"
-	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"

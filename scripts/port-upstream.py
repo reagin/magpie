@@ -21,33 +21,35 @@ import tempfile
 # where this branch keeps an upstream package: internal/<old> -> internal/<new>
 MOVES = {
     'gwmw': 'gateway/gwmw', 'gwbudget': 'gateway/gwbudget', 'routes': 'gateway/routes',
-    'qoder': 'provider/qoder', 'fx': 'provider/fx',
-    'jsmod': 'plugin/jsmod', 'middleware': 'plugin/middleware',
+    'qoder': 'provider/qoder', 'fx': 'provider', 'claudelock': 'provider', 'iconproxy': 'provider', 'sigv4': 'provider',
+    'catalog': 'provider/catalog',
+    'jsmod': 'plugin/middleware', 'middleware': 'plugin/middleware', 'gitaddr': 'plugin',
     'oidc': 'access/oidc',
     'budget': 'usage/budget', 'usageapi': 'usage/usageapi', 'otlp': 'usage/otlp', 'sessions': 'usage/sessions',
     'masking': 'privacy/masking', 'maskrec': 'privacy/maskrec', 'redact': 'privacy/redact', 'pii': 'privacy/pii',
     'mcpauth': 'mcp/mcpauth', 'coderun': 'mcp/coderun',
-    'claudecode': 'bridge/claudecode', 'claudetui': 'bridge/claudetui', 'claudelock': 'bridge/claudelock',
+    'claudecode': 'bridge/claudecode', 'claudetui': 'bridge/claudetui',
     'claudeseal': 'bridge/claudeseal', 'bridgesid': 'bridge/bridgesid', 'codexsummary': 'bridge/codexsummary',
     'codexcat': 'bridge/codexcat', 'tuidrive': 'bridge/tuidrive', 'tuihelper': 'bridge/tuihelper', 'tuitools': 'bridge/tuitools',
-    'netproxy': 'network/netproxy', 'netguard': 'network/netguard', 'egress': 'network/egress', 'mtls': 'network/mtls',
-    'stall': 'network/stall', 'sigv4': 'network/sigv4', 'ghtoken': 'network/ghtoken', 'gitaddr': 'network/gitaddr',
-    'iconproxy': 'network/iconproxy', 'source': 'network/source', 'signinpage': 'network/signinpage',
+    'egress': 'gateway/egress', 'mtls': 'gateway/mtls',
+    'netproxy': 'platform/netproxy', 'netguard': 'platform/netguard', 'stall': 'platform/stall', 'ghtoken': 'platform/ghtoken',
+    'source': 'platform/source', 'signinpage': 'platform/signinpage',
     'appdir': 'platform/appdir', 'proc': 'platform/proc', 'filelock': 'platform/filelock', 'filememo': 'platform/filememo',
     'lastgood': 'platform/lastgood', 'steady': 'platform/steady', 'dirent': 'platform/dirent', 'edit': 'platform/edit',
     'sqlitedb': 'platform/sqlitedb', 'lazyre': 'platform/lazyre', 'capre': 'platform/capre', 'beat': 'platform/beat',
-    'termsafe': 'platform/termsafe', 'notices': 'platform/notices', 'probelog': 'platform/probelog', 'applog': 'platform/applog',
+    'termsafe': 'platform/termsafe', 'notices': 'platform/notices', 'probelog': 'platform/probelog',
     'zstdidle': 'platform/zstdidle', 'dayzone': 'platform/dayzone', 'libc': 'platform/libc',
-    'agentenv': 'platform/agentenv', 'desktopdir': 'platform/desktopdir', 'fonts': 'platform/fonts', 'rosetta': 'platform/rosetta',
-    'winarm': 'platform/winarm', 'wslrun': 'platform/wslrun', 'testenv': 'platform/testenv',
+    'agentenv': 'platform/agentenv', 'desktopdir': 'platform/desktopdir', 'wslrun': 'platform/wslrun', 'testenv': 'platform/testenv',
     'library': 'mcp',  # the MCP router's servers came out of the library
 }
+# upstream files this branch keeps at another path
+FILES = {'main.go': 'cmd/magpie/main.go', 'THIRD_PARTY_NOTICES': 'internal/platform/notices/THIRD_PARTY_NOTICES'}
 # upstream paths this branch deleted
 GONE = re.compile(r'^(site|docs|\.github|\.agents|native|build|plugins)/|^(LESSONS|AGENTS|CLAUDE|README\.zh-CN)\.md$|^Makefile$'
                   r'|^internal/(cli|gui|tui|agent|update|daemon|autostart|davsync|backup|stats|profile|shortcut|artifact|memory|memdistill|memembed'
                   r'|browserext|fasttools|h264|omarchy|awake|pluginrt|gwtool|codexrelay|imagemcp|browsermcp|agentplug|desktopiso|skillscan'
                   r'|androiddns|bark|ccswitchlink|chatpush|claudemem|conptypair|gatewaymode|groupshare|handoff|libshare|settingsapi|settingsmcp'
-                  r'|tune|uilang|uninstall|upstream|webview2env)/|_windows(_[a-z0-9]+)?(_test)?\.go$')
+                  r'|tune|uilang|uninstall|upstream|webview2env|fonts|rosetta|winarm|applog)/|^lazyre_test\.go$|^main_test\.go$|_windows(_[a-z0-9]+)?(_test)?\.go$')
 # upstream files whose code this branch keeps under another name: a change
 # to one is said, to be ported by hand
 BY_HAND = re.compile(r'^internal/library/(mcp|envref)[^/]*\.go$')
@@ -77,6 +79,8 @@ def port(patch):
             dropped.append(b)
             continue
         part = PATH.sub(lambda m: m.group(1) + 'internal/' + MOVES[m.group(2)], part)
+        for old, new in FILES.items():
+            part = re.sub(r'(?m)(^diff --git a/|^--- a/|^\+\+\+ b/| b/)' + re.escape(old) + r'$', lambda m: m.group(1) + new, part)
         part = IMPORT.sub(lambda m: MODULE + MOVES[m.group(1)], part)
         na, nb = file_of(part)
         new_file = '\nnew file mode' in part.split('@@', 1)[0]

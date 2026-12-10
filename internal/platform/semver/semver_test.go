@@ -45,4 +45,3 @@ func TestReleased(t *testing.T) {
 		}
 	}
 }
-

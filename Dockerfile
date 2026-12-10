@@ -9,9 +9,9 @@ RUN go mod download
 COPY . .
 
 ARG VERSION=dev
-# grpcnotrace: as LEAN in the Makefile.
-RUN CGO_ENABLED=0 go build -tags nogui,grpcnotrace -trimpath \
-      -ldflags "-s -w -X main.version=${VERSION}" -o /out/magpie . \
+# grpcnotrace: no gRPC tracing in the binary.
+RUN CGO_ENABLED=0 go build -tags grpcnotrace -trimpath \
+      -ldflags "-s -w -X main.version=${VERSION}" -o /out/magpie ./cmd/magpie \
     && mkdir -p /config/home /config/cache /config/data /config/state
 
 # The runtimes the Library's MCP servers start with: npx (most of them,

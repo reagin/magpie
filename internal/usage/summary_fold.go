@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // A summary is two passes over the log: the first finds what tells a

@@ -14,7 +14,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 func TestLegacyPicksServeWhatWasPicked(t *testing.T) {

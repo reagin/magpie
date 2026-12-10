@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/yetone/magpie/internal/network/egress"
+	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/settings"
 )
 

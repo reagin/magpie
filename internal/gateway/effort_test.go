@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -239,7 +239,7 @@ func TestToggleOffOnlyReachesVerifiedProvider(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	body, err := os.ReadFile(filepath.Join("..", "catalog", "testdata", "models.dev-2026-10-09.json"))
+	body, err := os.ReadFile(filepath.Join("..", "provider", "catalog", "testdata", "models.dev-2026-10-09.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -39,9 +39,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/probelog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // CodeAssist is Google's Code Assist API, which magpie only speaks

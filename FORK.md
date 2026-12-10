@@ -42,5 +42,6 @@ go test ./...
 ## 需要人工判断的情况
 
 - 上游给已删除的功能（桌面界面、Agent 接入、资源库、记忆、Artifacts 等）加的改动会被跳过；如果某个改动同时涉及保留的代码，被跳过的部分要看一下是否需要在网关里补上。
+- 上游的 `fx`、`claudelock`、`iconproxy`、`sigv4`、`gitaddr`、`jsmod` 在本分支已并入使用它们的包（`provider`、`plugin`、`plugin/middleware`）：改动会映射到并入后的文件，冲突时把 `fx.Rate` 这类限定符改成包内调用即可。
 - 上游新增的包不在 `MOVES` 里，会原样放在 `internal/` 下：决定它属于哪个分组后，用 `git mv` 移过去，并把映射加进 `MOVES`。
 - 上游对 MCP router 的修改写在 `internal/library/mcp_*.go` 里，本分支的对应代码在 `internal/mcp/`，文件名不同：脚本会用 `hand` 开头的一行指出这类提交，需要手工对照移植。

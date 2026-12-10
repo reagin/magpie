@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
 // #1938 (kensenzhao): two Claude accounts, each with its own proxy. magpie

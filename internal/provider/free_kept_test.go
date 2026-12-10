@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // Which of a provider's models are free is read from its list built once

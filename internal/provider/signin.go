@@ -27,9 +27,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/netproxy"
-	"github.com/yetone/magpie/internal/network/signinpage"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/signinpage"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/settings"
 )

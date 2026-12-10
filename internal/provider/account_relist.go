@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/probelog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // accountRelistEvery is how often the gateway's magpie looks for an

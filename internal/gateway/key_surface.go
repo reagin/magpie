@@ -32,7 +32,7 @@ var keyModelRoutes = map[string]bool{
 	"GET /v1/magpie/quotas": true, "GET /v1/magpie/quotas/history": true, "GET " + AccountsPath: true,
 	"GET " + provider.RemoteCardsPath: true, "POST " + provider.RemoteRefreshPath: true,
 	"POST " + provider.RemoteCodexResetPath: true,
-	"GET /v1/magpie/route": true, "GET " + StatuslinePath: true, "POST " + StatuslinePath: true,
+	"GET /v1/magpie/route":                  true, "GET " + StatuslinePath: true, "POST " + StatuslinePath: true,
 	"GET /v1/magpie/trace": true, "GET " + routeSnapshotPath: true, "GET " + routeEventsPath: true,
 	"POST /v1/chat/completions": true, "POST /chat/completions": true,
 	"POST /v1/responses": true, "POST /responses": true, "GET /v1/responses": true, "GET /responses": true,

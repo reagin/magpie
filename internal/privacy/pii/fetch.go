@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/netproxy"
-	"github.com/yetone/magpie/internal/network/source"
+	"github.com/yetone/magpie/internal/platform/netproxy"
+	"github.com/yetone/magpie/internal/platform/source"
 )
 
 // dlState is a model's download under way, one at a time.

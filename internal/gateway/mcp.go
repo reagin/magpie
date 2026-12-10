@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
-	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
 // mcpClient relays the agents' requests to a remote MCP server magpie is

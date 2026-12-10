@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // A Remote magpie's list is followed (KaCli on Discord): the magpie

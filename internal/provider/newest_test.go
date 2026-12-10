@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // releasedHome is a sandbox HOME whose catalog is models.dev's of
@@ -18,7 +18,7 @@ func releasedHome(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	body, err := os.ReadFile(filepath.Join("..", "catalog", "testdata", "models.dev-2026-11-28-released.json"))
+	body, err := os.ReadFile(filepath.Join("catalog", "testdata", "models.dev-2026-11-28-released.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

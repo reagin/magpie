@@ -3,14 +3,12 @@ package pii
 import (
 	"context"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/applog"
 	"github.com/yetone/magpie/internal/privacy/pii/guard"
 	"github.com/yetone/magpie/internal/privacy/redact"
 )
@@ -149,27 +147,12 @@ type npuHardware interface {
 
 // guardLoad reads the model; a var for tests.
 var guardLoad = func(dir string) (spanFinder, error) {
-	npuCrashOnce.Do(func() {
-		// the last run died in the NPU's driver: it isn't used again
-		// until another version is installed
-		if applog.CrashedIn(levelzeroFrames) {
-			if err := guard.NPUCrashed(dir); err != nil {
-				log.Println("pii: noting that the NPU driver crashed:", err)
-			}
-		}
-	})
 	m, err := guard.Load(dir)
 	if err != nil {
 		return nil, err
 	}
 	return m, nil
 }
-
-// levelzeroFrames is in every frame of a trace that went through the
-// Level Zero package, its functions' names and its files' paths.
-const levelzeroFrames = "pii/guard/levelzero"
-
-var npuCrashOnce sync.Once
 
 // guardTurn is held by each request the model reads, guard.Cores() of
 // them at once. They share those cores (guard.Find takes them as it reads

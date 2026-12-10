@@ -8,39 +8,28 @@ magpie 的个人定制分支：只作为一个用 Docker Compose 部署的 AI �
 ## 目录结构
 
 ```text
-main.go                 程序入口，只调用 internal/server
+cmd/magpie/             程序入口，只调用 internal/server
 internal/
   server/               启动与装配：子命令、serve、健康检查、环境变量
-  gateway/              网关核心：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
-    gwmw/                 请求与响应的中间件扩展点（脱敏、JS 中间件挂在这里）
-    gwbudget/             网关密钥限额的扩展点
-    routes/               路由策略的扩展点与内置策略
+  gateway/              网关：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
+    gwmw/ gwbudget/       中间件与密钥限额的扩展点
+    routes/               路由策略
+    mtls/ egress/         双向 TLS、Claude 出口地区检测
   provider/             供应商与账号：API 密钥、订阅登录、模型列表、额度
-  catalog/              模型目录（models.dev 与内置列表）
+    catalog/              模型目录（models.dev 与内置列表）
+    qoder/                Qoder 账号凭据（带自己的许可证）
   plugin/               OpenCode 插件供应商的宿主（Bun）
-    jsmod/                插件 JS 模块的编译
     middleware/           插件声明的 JS 网关中间件
   access/               网关 API 密钥：命名密钥、权限、限额定义
     oidc/                 用 OIDC 令牌换取短期密钥
-  usage/                用量记录与统计
-    budget/               密钥限额的实现
-    usageapi/             用量查询接口的数据
-    otlp/                 OpenTelemetry 上报
-    sessions/             请求所属会话的识别
-  privacy/              脱敏
-    masking/              网关的脱敏中间件
-    redact/               规则脱敏
-    pii/                  本地模型识别个人信息
-    maskrec/              脱敏记录
-  mcp/                  MCP router：用户添加的 MCP 服务器
-    mcpauth/              MCP 服务器的 OAuth 登录
-    coderun/              router 代码模式的脚本运行
-  bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 等）
-  network/              网络：代理、出口检测、mTLS、下载保护等
-  platform/             基础设施：配置目录、进程、文件读写、测试环境等
+  usage/                用量记录与统计（budget 限额、usageapi 查询、otlp 上报、sessions 会话归属）
+  privacy/              脱敏（masking 网关中间件、redact 规则、pii 本地模型、maskrec 记录）
+  mcp/                  MCP router（mcpauth OAuth 登录、coderun 代码模式）
+  bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 及其终端驱动）
   settings/             settings.json：功能设置（脱敏、路由、搜索等）
-web/
-  public/icons/         供应商图标，供管理页使用
+  platform/             通用基础库：配置目录、进程、文件读写、网络代理与下载保护、测试环境等
+web/                    管理端前端的工程目录（Vite + React，下一步实现，构建产物嵌入二进制）
+  public/icons/           供应商图标
 scripts/                与上游同步的脚本
 third_party/            go.mod 替换的第三方库
 ```
@@ -60,4 +49,4 @@ third_party/            go.mod 替换的第三方库
 
 ## 许可
 
-本项目基于 MIT 许可证（见 [LICENSE](LICENSE)），随二进制分发的第三方声明见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)。
+本项目基于 MIT 许可证（见 [LICENSE](LICENSE)），随二进制分发的第三方声明见 [internal/platform/notices/THIRD_PARTY_NOTICES](internal/platform/notices/THIRD_PARTY_NOTICES)，可用 `magpie licenses` 查看。

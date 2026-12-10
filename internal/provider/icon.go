@@ -18,9 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/iconproxy"
-	"github.com/yetone/magpie/internal/network/netguard"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/netguard"
 )
 
 // A provider's own picture lives in the icons folder beside providers.json,
@@ -85,7 +84,7 @@ func FetchIcon(ctx context.Context, rawURL string) (string, error) {
 	// the client is this fetch's alone: the connection it made, left idle
 	// in the transport's pool, is dropped by nobody else (#4824)
 	defer c.CloseIdleConnections()
-	return fetchIcon(ctx, c, iconproxy.URL(u))
+	return fetchIcon(ctx, c, URL(u))
 }
 
 // iconClient is the client FetchIcon uses; tests point it at a local proxy.

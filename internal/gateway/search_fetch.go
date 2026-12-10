@@ -20,7 +20,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/budget"
 )

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/semver"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // A remote magpie's quotas (莫 on Discord): a computer whose providers are

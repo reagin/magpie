@@ -92,7 +92,7 @@ func (u *jinaUp) got() []string {
 // a request for one reaches Jina with its body as the client sent it.
 func TestJinaEmbeddingAndRerankModels(t *testing.T) {
 	fresh(t)
-	list, err := os.ReadFile("../catalog/testdata/jina-models-2026-11-26.json")
+	list, err := os.ReadFile("../provider/catalog/testdata/jina-models-2026-11-26.json")
 	if err != nil {
 		t.Fatal(err)
 	}

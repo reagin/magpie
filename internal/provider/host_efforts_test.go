@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // ARNO on Discord: 我发现是之前很多能自动推导 reasoning_efforts 列表的模型
@@ -79,7 +79,7 @@ func TestBorrowedOffLevelIsNotAdvertised(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
-	body, err := os.ReadFile(filepath.Join("..", "catalog", "testdata", "models.dev-2026-10-09.json"))
+	body, err := os.ReadFile(filepath.Join("catalog", "testdata", "models.dev-2026-10-09.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

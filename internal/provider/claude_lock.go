@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/yetone/magpie/internal/bridge/claudelock"
 	"github.com/yetone/magpie/internal/platform/appdir"
 )
 
@@ -21,7 +20,7 @@ import (
 // Code does. The locks are mkdir locks, taken as Claude Code takes them
 // (claudelock).
 
-// errClaudeLocked is a lock Claude Code held past claudelock.Wait.
+// errClaudeLocked is a lock Claude Code held past Wait.
 var errClaudeLocked = errors.New("Claude Code is refreshing its sign-in: try again in a moment")
 
 // claudeRefreshLocks takes the locks Claude Code refreshes its sign-in
@@ -33,7 +32,7 @@ func claudeRefreshLocks() (release func(), err error) {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		return func() {}, nil
 	}
-	first, err := claudelock.Take(filepath.Join(dir, ".oauth_refresh.lock"), claudelock.RefreshStale)
+	first, err := Take(filepath.Join(dir, ".oauth_refresh.lock"), RefreshStale)
 	if err != nil {
 		return nil, claudeHeld(err)
 	}
@@ -41,7 +40,7 @@ func claudeRefreshLocks() (release func(), err error) {
 	if r, err := filepath.EvalSymlinks(dir); err == nil {
 		resolved = r
 	}
-	legacy, err := claudelock.Take(resolved+".lock", claudelock.RefreshStale)
+	legacy, err := Take(resolved+".lock", RefreshStale)
 	if err != nil {
 		first()
 		return nil, claudeHeld(err)
@@ -51,14 +50,14 @@ func claudeRefreshLocks() (release func(), err error) {
 
 // claudeConfigLock takes the lock Claude Code saves ~/.claude.json under.
 func claudeConfigLock() (release func(), err error) {
-	release, err = claudelock.Config(claudeProfilePath())
+	release, err = Config(claudeProfilePath())
 	return release, claudeHeld(err)
 }
 
 // claudeHeld says a lock Claude Code held past the wait as a switch's
 // own: the one waiting on a refresh, not on a save.
 func claudeHeld(err error) error {
-	if errors.Is(err, claudelock.ErrHeld) {
+	if errors.Is(err, ErrHeld) {
 		return errClaudeLocked
 	}
 	return err

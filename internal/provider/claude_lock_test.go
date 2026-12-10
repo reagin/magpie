@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/bridge/claudelock"
 	"github.com/yetone/magpie/internal/platform/filelock"
 )
 
@@ -135,9 +134,9 @@ func TestClaudeSwitchStaleAndHeldLocks(t *testing.T) {
 	})
 	t.Run("held", func(t *testing.T) {
 		home, cred := claudeLockAccounts(t)
-		w := claudelock.Wait
-		claudelock.Wait = 300 * time.Millisecond
-		t.Cleanup(func() { claudelock.Wait = w })
+		w := Wait
+		Wait = 300 * time.Millisecond
+		t.Cleanup(func() { Wait = w })
 		if err := os.Mkdir(home+"/.claude.lock", 0o755); err != nil {
 			t.Fatal(err)
 		}

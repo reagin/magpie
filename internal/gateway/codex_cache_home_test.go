@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // With the backend away, the list a ChatGPT sign-in is handed is made from

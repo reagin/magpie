@@ -39,8 +39,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/yetone/magpie/internal/provider/fx"
 )
 
 // OwnBalance is a key's balance as the user typed it: USD left at At, or,
@@ -256,7 +254,7 @@ var ownNow = time.Now
 // cnyPerUSD is the dollar's rate in yuan magpie last learned, false when
 // it has never learned one; never waited for.
 var cnyPerUSD = func() (float64, bool) {
-	r, ok := fx.Known()
+	r, ok := Known()
 	return r.CNYPerUSD, ok && r.CNYPerUSD > 0
 }
 

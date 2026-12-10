@@ -45,7 +45,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // SaidHit is one session a search found, and the words round where.

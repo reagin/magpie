@@ -1,6 +1,6 @@
 package provider
 
-import "github.com/yetone/magpie/internal/catalog"
+import "github.com/yetone/magpie/internal/provider/catalog"
 
 // AudioModels are p's models made for /v1/audio/transcriptions and
 // /v1/audio/speech (#8073), apart from chat models that take or give

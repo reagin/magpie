@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yetone/magpie/internal/network/mtls"
+	"github.com/yetone/magpie/internal/gateway/mtls"
 )
 
 // mtlsMagpie is a magpie behind mTLS (#5596, clxsh: an Nginx asking for

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/probelog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // Which APIs a vendor or relay serves behind the one URL the user typed is

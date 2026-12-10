@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // Winnie7572 on X (#7321): an OpenRouter provider's embedding calls were
@@ -27,7 +27,7 @@ func TestRecordedEmbeddingCallsPricedAfterSync(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	read := func(name string) []byte {
-		b, err := os.ReadFile(filepath.Join("..", "catalog", "testdata", name))
+		b, err := os.ReadFile(filepath.Join("..", "provider", "catalog", "testdata", name))
 		if err != nil {
 			t.Fatal(err)
 		}

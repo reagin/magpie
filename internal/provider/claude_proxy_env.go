@@ -31,9 +31,9 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/jsonc"
-	"github.com/yetone/magpie/internal/network/netproxy"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
 // claudeProxyAddr are the keys Claude Code takes its proxy from (Node's

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // sarosaka1023 on X: providers.json edited by hand while magpie runs, with

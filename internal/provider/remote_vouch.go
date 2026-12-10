@@ -29,7 +29,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/netproxy"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
 // vouchHost says host is on a network another network can't tell apart

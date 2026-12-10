@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/source"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/source"
 )
 
 // Partners are services that pay to be listed first in the add sheet,

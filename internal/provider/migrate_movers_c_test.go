@@ -3,8 +3,8 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/semver"
+	"github.com/yetone/magpie/internal/provider/catalog"
 	"os"
 	"path/filepath"
 	"runtime"

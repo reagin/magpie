@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/agentenv"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // mythosCatalogs puts models.dev's catalogs as they were on 10-27, cut to
@@ -22,8 +22,8 @@ import (
 func mythosCatalogs(t *testing.T) {
 	t.Helper()
 	for src, dst := range map[string]string{
-		"../catalog/testdata/models.dev-2026-10-27-claude.json":         catalog.CachePath(),
-		"../catalog/testdata/models.dev-labs-2026-10-27-anthropic.json": catalog.LabsPath(),
+		"catalog/testdata/models.dev-2026-10-27-claude.json":         catalog.CachePath(),
+		"catalog/testdata/models.dev-labs-2026-10-27-anthropic.json": catalog.LabsPath(),
 	} {
 		b, err := os.ReadFile(src)
 		if err != nil {

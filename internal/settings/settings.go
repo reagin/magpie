@@ -25,16 +25,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/capre"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/filememo"
-	"github.com/yetone/magpie/internal/platform/fonts"
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/privacy/redact"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // CodexAutoReviewSession is the CodexAutoReview that runs Codex's
@@ -699,7 +698,7 @@ type Settings struct {
 	// ClaudeRegionHold holds a Claude subscription's requests, and the
 	// Claude Code runs magpie starts for its accounts, while the network
 	// way out they would take is in a region Anthropic doesn't list as
-	// supported (internal/network/egress, @alterxyz4 on X). A way out not known
+	// supported (internal/gateway/egress, @alterxyz4 on X). A way out not known
 	// (the lookup failed) holds nothing. Off, as by default, magpie only
 	// warns.
 	ClaudeRegionHold bool `json:"claudeRegionHold,omitempty"`
@@ -1370,14 +1369,6 @@ type Settings struct {
 	// drawn, in percent (one of TextSizes): the webviews' own zoom, as a
 	// browser's, so the text and everything around it grow together.
 	TextSize int `json:"textSize,omitempty"`
-	// UIFont and CodeFont are this computer's installed faces. Nil keeps
-	// the platform's stack (or Omarchy's). Sync never replaces them.
-	UIFont   *fonts.Face `json:"uiFont,omitempty"`
-	CodeFont *fonts.Face `json:"codeFont,omitempty"`
-	// FallbackFont is an installed family drawn after both of them, for
-	// what they lack: a Nerd Font's icons in an agent's session title,
-	// while Chinese keeps its own font (oceanpku on X). "" adds none.
-	FallbackFont string `json:"fallbackFont,omitempty"`
 	// How the agents are listed, by agent id. AgentOrder comes first, as
 	// ordered; an agent it doesn't name (one installed since) follows in
 	// magpie's own order. A hidden agent is folded away at the bottom of the
@@ -2379,7 +2370,6 @@ func (s *Settings) KeepOwn(cur Settings) {
 	s.GatewayConversations = cur.GatewayConversations
 	s.GatewayKeepDays, s.GatewayKeepMB = cur.GatewayKeepDays, cur.GatewayKeepMB
 	s.SessionReads = cur.SessionReads
-	s.UIFont, s.CodeFont, s.FallbackFont = cur.UIFont, cur.CodeFont, cur.FallbackFont
 	s.Window, s.Proxy, s.Port, s.Dock, s.DockWindow, s.Lightweight = cur.Window, cur.Proxy, cur.Port, cur.Dock, cur.DockWindow, cur.Lightweight
 	s.GPURendering = cur.GPURendering
 	s.DockNever, s.DockSettled, s.OpenInTray = cur.DockNever, cur.DockSettled, cur.OpenInTray
@@ -3311,14 +3301,6 @@ func saveOwn(s Settings, recording, reads bool) error {
 	}
 	if s.SessionTerminal != "" && s.SessionTerminal != "system" && !validTerminalBundleID.MatchString(s.SessionTerminal) {
 		return fmt.Errorf("session terminal must be an app bundle id or system, not %q", s.SessionTerminal)
-	}
-	for _, choice := range []*fonts.Face{s.UIFont, s.CodeFont} {
-		if err := fonts.Validate(choice); err != nil {
-			return err
-		}
-	}
-	if err := fonts.ValidateFamily(s.FallbackFont); err != nil {
-		return err
 	}
 	if !slices.Contains(Currencies, s.Currency) {
 		return fmt.Errorf("currency must be one of %v, not %q", Currencies, s.Currency)

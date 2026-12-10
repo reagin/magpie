@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // Settings' currency "By provider" shows a provider's costs in yuan when
@@ -17,7 +17,7 @@ func TestPricesInYuan(t *testing.T) {
 	// models.dev's own names and API URLs for these ids, as of 2026-11-13,
 	// in a cache of this test's own
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	b, err := os.ReadFile(filepath.Join("..", "catalog", "testdata", "models.dev-yuan-2026-11-13.json"))
+	b, err := os.ReadFile(filepath.Join("catalog", "testdata", "models.dev-yuan-2026-11-13.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

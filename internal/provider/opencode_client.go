@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // OpenCodeVersion is the oldest OpenCode release magpie says it is to

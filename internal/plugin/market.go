@@ -18,12 +18,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/yetone/magpie/internal/network/ghtoken"
-	"github.com/yetone/magpie/internal/network/netproxy"
-	"github.com/yetone/magpie/internal/network/source"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/platform/ghtoken"
+	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/platform/semver"
+	"github.com/yetone/magpie/internal/platform/source"
 )
 
 // The plugin market: the plugins magpie suggests, from the community

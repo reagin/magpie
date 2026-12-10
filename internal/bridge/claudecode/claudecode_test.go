@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/network/stall"
+	"github.com/yetone/magpie/internal/platform/stall"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 

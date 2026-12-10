@@ -30,7 +30,6 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/awake"
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/codexrelay"
 	"github.com/yetone/magpie/internal/egress"
 	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/lazyre"
@@ -1035,11 +1034,6 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.lnMu.Lock()
 	s.tls = cfg
 	s.lnMu.Unlock()
-	// the Codex relay a magpie quitting left at the port (codexrelay)
-	// lets go of it, finishing the turns it streams
-	if !Handover && !Inherited() {
-		codexrelay.Leave()
-	}
 	ln, err := s.listen(listenAddr())
 	if err != nil {
 		// say who has it, when that can be read, or that Windows keeps

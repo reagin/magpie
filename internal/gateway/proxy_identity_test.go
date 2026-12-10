@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/yetone/magpie/internal/mcpauth/mcpauthtest"
@@ -71,44 +70,12 @@ func TestNativeAnyDropsProxyIdentity(t *testing.T) {
 	}
 }
 
-// The same on the routes that pass the caller's headers on as they came:
-// the Codex relay to the ChatGPT backend (copyHeaders, which the
-// gateway's Codex passthrough and its model list share), and /mcp/<server>
-// to a remote MCP server.
+// The same on a route that passes the caller's headers on as they came:
+// /mcp/<server> to a remote MCP server.
 func TestPassthroughDropsProxyIdentity(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_TRUST_PROXY", "1")
-	var mu sync.Mutex
-	var got http.Header
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		got = r.Header.Clone()
-		mu.Unlock()
-		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, "event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n")
-	}))
-	defer up.Close()
-	was := provider.CodexBase
-	provider.CodexBase = up.URL + "/backend-api/codex"
-	t.Cleanup(func() { provider.CodexBase = was })
-	hdr := map[string]string{"Authorization": "Bearer chatgpt-token", "Content-Type": "application/json"}
 	on := identityHeadersOn()
-	for i := 0; i+1 < len(on); i += 2 {
-		hdr[on[i]] = on[i+1]
-	}
-	rec := relayDo(CodexRelay(), "POST", "127.0.0.1:3425", CodexPath+"/responses", `{"model":"gpt-5.5","input":"hi","stream":true}`, hdr)
-	if rec.Code != 200 {
-		t.Fatalf("relay: %d %s", rec.Code, rec.Body)
-	}
-	mu.Lock()
-	if got.Get("X-Custom") != "kept" {
-		t.Errorf("relay: the caller's own header didn't go on: %v", got)
-	}
-	if l := leakedIdentity(got); len(l) > 0 {
-		t.Errorf("relay: the ChatGPT backend was told %v", l)
-	}
-	mu.Unlock()
-
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
 	gw := httptest.NewServer(New().Handler())

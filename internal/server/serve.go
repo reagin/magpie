@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gwbudget"
 	"github.com/yetone/magpie/internal/gwmw"
 	"github.com/yetone/magpie/internal/masking"
+	"github.com/yetone/magpie/internal/mcp"
 	"github.com/yetone/magpie/internal/middleware"
 	"github.com/yetone/magpie/internal/otlp"
 	"github.com/yetone/magpie/internal/plugin"
@@ -104,9 +105,9 @@ func drainGrace() time.Duration {
 
 // installFeatures registers what the gateway runs on its requests: masking,
 // gateway keys' limits, the routing strategies besides Quota first, the JS
-// gateway middleware plugins declare, and the usage observers (the
-// middleware's and OpenTelemetry's). Each does nothing until its settings
-// ask for it.
+// gateway middleware plugins declare, the usage observers (the
+// middleware's and OpenTelemetry's) and the MCP router. Each does nothing
+// until its settings ask for it.
 func installFeatures() {
 	gwmw.Mask(masking.Masker{})
 	gwbudget.Limit(budget.Limiter{})
@@ -116,6 +117,7 @@ func installFeatures() {
 	gwmw.Use(middleware.Chain{})
 	usage.Observe(middleware.Points())
 	usage.Observe(otlp.New())
+	gateway.MCPHub = mcp.Router
 }
 
 // makeDirs makes the home and XDG folders the environment names, which a

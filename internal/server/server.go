@@ -4,17 +4,13 @@
 package server
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
 	"github.com/yetone/magpie/internal/appdir"
-	"github.com/yetone/magpie/internal/browsermcp"
 	"github.com/yetone/magpie/internal/claudetui"
 	"github.com/yetone/magpie/internal/coderun"
-	"github.com/yetone/magpie/internal/codexrelay"
 	"github.com/yetone/magpie/internal/gateway"
-	"github.com/yetone/magpie/internal/imagemcp"
 	"github.com/yetone/magpie/internal/netproxy"
 	"github.com/yetone/magpie/internal/notices"
 	"github.com/yetone/magpie/internal/plugin"
@@ -85,8 +81,7 @@ func run(version string, args []string) error {
 		}
 		return serve(version)
 	// the helpers the gateway runs as child processes of this binary: the
-	// Claude subscription bridge's Claude Code and its tools, and the MCP
-	// servers of magpie's own tools behind the MCP router
+	// Claude subscription bridge's Claude Code and its tools
 	case tuihelper.Command:
 		return tuihelper.Run(args)
 	case tuitools.Command, claudetui.MCPCommand:
@@ -95,26 +90,6 @@ func run(version string, args []string) error {
 		return claudetui.Run(args)
 	case claudetui.StatusCommand:
 		return claudetui.RunStatus(args)
-	case codexrelay.Command:
-		return codexrelay.Main(args, gateway.CodexRelay())
-	case "mcp":
-		return mcpServer(args)
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", cmd, helpText)
-}
-
-// mcpServer runs one of magpie's own MCP servers over stdio.
-func mcpServer(args []string) error {
-	if len(args) == 0 {
-		return errors.New("mcp: name a server: image, search or vision")
-	}
-	switch args[0] {
-	case "image":
-		return imagemcp.Run(args[1:])
-	case "search":
-		return browsermcp.RunSearch(args[1:])
-	case "vision":
-		return browsermcp.RunVision(args[1:])
-	}
-	return fmt.Errorf("mcp: unknown server %q", args[0])
 }

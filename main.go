@@ -7,8 +7,6 @@ import (
 
 	"github.com/yetone/magpie/internal/notices"
 	"github.com/yetone/magpie/internal/server"
-	// the MCP router's servers (gateway.MCPHub)
-	_ "github.com/yetone/magpie/internal/library"
 )
 
 // version is set at build time: -ldflags "-X main.version=…".

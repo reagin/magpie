@@ -44,6 +44,19 @@ web/
 third_party/            go.mod 替换的第三方库
 ```
 
+## 运行配置
+
+服务的运行配置只来自环境变量（在 `compose.yaml` 里设置）：监听地址只由 `MAGPIE_ADDR` 决定，`settings.json` 里桌面版留下的端口和局域网共享开关不会改变它。启动时会先校验这些变量，配错会直接报错退出。
+
+| 变量 | 作用 | 默认 |
+| --- | --- | --- |
+| `MAGPIE_ADDR` | 网关监听地址 | `0.0.0.0:3425` |
+| `MAGPIE_PUBLIC_URL` | 客户端访问网关的公开地址（经反向代理或隧道时设置） | 不设置 |
+| `MAGPIE_TRUST_PROXY` | 设为 `1` 时，信任反向代理转发的来源头 | 不信任 |
+| `MAGPIE_ALLOW_IPS` | 允许访问的地址，逗号分隔 | 全部允许 |
+| `MAGPIE_TLS_CERT`、`MAGPIE_TLS_KEY` | 直接提供 HTTPS 时的证书与私钥，需同时设置 | 不设置 |
+| `MAGPIE_DRAIN` | 收到 SIGTERM 后等待进行中请求的时长，秒数或 `90s` 这样的时长 | `7s` |
+
 ## 许可
 
 本项目基于 MIT 许可证（见 [LICENSE](LICENSE)），随二进制分发的第三方声明见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)。

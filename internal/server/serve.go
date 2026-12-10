@@ -62,7 +62,7 @@ func serve(version string) error {
 
 	s := gateway.New()
 	go stopOnSignal(s, stop)
-	log.Printf("magpie %s: gateway on %s", version, gateway.URL())
+	log.Printf("magpie %s: gateway listening on %s", version, gateway.Addr())
 	if err := provider.FileError(); err != nil {
 		log.Printf("magpie: %v", err)
 	}
@@ -75,7 +75,7 @@ func stopOnSignal(s *gateway.Server, stop func()) {
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
 	sig := <-ch
 	if sig == syscall.SIGTERM {
-		if grace := drainGrace(); grace > 0 {
+		if grace, _ := drainGrace(); grace > 0 {
 			log.Printf("magpie: SIGTERM, finishing the requests in flight (up to %s)", grace)
 			s.Drain(grace)
 		}
@@ -88,19 +88,18 @@ func stopOnSignal(s *gateway.Server, stop func()) {
 const defaultDrain = 7 * time.Second
 
 // drainGrace is MAGPIE_DRAIN, in seconds ("30") or as a duration ("90s").
-func drainGrace() time.Duration {
+func drainGrace() (time.Duration, error) {
 	v := strings.TrimSpace(os.Getenv("MAGPIE_DRAIN"))
 	if v == "" {
-		return defaultDrain
+		return defaultDrain, nil
 	}
 	if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-		return time.Duration(n) * time.Second
+		return time.Duration(n) * time.Second, nil
 	}
 	if d, err := time.ParseDuration(v); err == nil && d >= 0 {
-		return d
+		return d, nil
 	}
-	log.Printf("magpie: MAGPIE_DRAIN=%q is neither seconds nor a duration; draining for %s", v, defaultDrain)
-	return defaultDrain
+	return 0, fmt.Errorf("MAGPIE_DRAIN=%q: give seconds (30) or a duration (90s)", v)
 }
 
 // installFeatures registers what the gateway runs on its requests: masking,

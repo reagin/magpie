@@ -23,7 +23,7 @@ import (
 
 const helpText = `magpie gateway
 
-  magpie [serve]      serve the gateway (configured by environment variables)
+  magpie [serve]      serve the gateway, set up by the environment (see config.go)
   magpie healthcheck  exit 0 while the gateway answers
   magpie version      print the version
   magpie licenses     print the third-party notices
@@ -63,7 +63,11 @@ func run(version string, args []string) error {
 	case "licenses":
 		fmt.Print(notices.Text)
 		return nil
-	case "healthcheck":
+	}
+	if err := configure(); err != nil {
+		return err
+	}
+	if cmd == "healthcheck" {
 		return healthcheck()
 	}
 	ignored, err := appdir.CheckEnv()

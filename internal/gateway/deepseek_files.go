@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
@@ -249,7 +250,7 @@ func dsSentOf(ctx context.Context) *dsSent {
 // Files API can take in its place: base64, not asked at detail low (a
 // file is read at full size, which costs more tokens), not over the
 // API's size.
-func dsInlineImage(to provider.Protocol, im imageAt) (mime, b64 string, ok bool) {
+func dsInlineImage(to provider.Protocol, im picture.ImageAt) (mime, b64 string, ok bool) {
 	rest, found := strings.CutPrefix(im.Src, "data:")
 	if !found {
 		return "", "", false
@@ -290,7 +291,7 @@ func (s *Server) withDeepSeekFiles(ctx context.Context, p provider.Provider, to 
 	acct := dsKeyHash(p.Key)
 	var images []dsImage
 	seen := map[string]bool{}
-	walkImages(to, body, func(im imageAt) (json.RawMessage, error) {
+	picture.Walk(to, body, func(im picture.ImageAt) (json.RawMessage, error) {
 		mime, b64, ok := dsInlineImage(to, im)
 		if !ok {
 			return nil, nil
@@ -311,7 +312,7 @@ func (s *Server) withDeepSeekFiles(ctx context.Context, p provider.Provider, to 
 		return body, false
 	}
 	byFile := 0
-	out, err := walkImages(to, body, func(im imageAt) (json.RawMessage, error) {
+	out, err := picture.Walk(to, body, func(im picture.ImageAt) (json.RawMessage, error) {
 		_, b64, ok := dsInlineImage(to, im)
 		if !ok {
 			return nil, nil

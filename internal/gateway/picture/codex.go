@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 import (
 	"bytes"
@@ -35,39 +35,39 @@ import (
 // goes as it came. Another agent signed in to the same ChatGPT account
 // through magpie sends its screenshots whole, and ChatGPT dropped
 // ylorn's (Discord, v0.1.1179) once one took a turn past about 1 MiB.
-// codexImagesFit does what Codex's client does, for a Codex account only.
+// CodexFit does what Codex's client does, for a Codex account only.
 //
 // The limits are Codex's: detail auto, high or none fits 2048 px a side
 // and 2500 patches of 32 px; "original" 6000 px and 10000 patches. Codex
 // refuses "low" itself, and it is left as sent. WebP, which Go's standard
 // library doesn't decode, is left as sent too.
-func codexImagesFit(p provider.Provider, to provider.Protocol, body []byte) []byte {
+func CodexFit(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	if p.Account == nil || p.Account.Agent != "codex" || to != provider.Responses || !fastjson.BodyHas(body, `input_image`) {
 		return body
 	}
-	jobs := imageJobs(body)
+	jobs := Jobs(body)
 	if len(jobs) == 0 {
 		return body
 	}
 	fitAll(jobs)
-	slices.SortFunc(jobs, func(a, b fitJob) int { return a.at - b.at })
+	slices.SortFunc(jobs, func(a, b FitJob) int { return a.At - b.At })
 	// the rest of the request goes byte for byte as it came, for the
 	// prompt cache
 	var out bytes.Buffer
 	last, swapped := 0, false
 	for _, j := range jobs {
-		if !j.changed || j.at < last {
+		if !j.changed || j.At < last {
 			continue
 		}
 		if !swapped {
 			out.Grow(len(body))
 			swapped = true
 		}
-		out.Write(body[last:j.at])
+		out.Write(body[last:j.At])
 		out.WriteByte('"')
 		out.WriteString(j.with)
 		out.WriteByte('"')
-		last = j.end
+		last = j.End
 	}
 	if !swapped {
 		return body
@@ -76,8 +76,8 @@ func codexImagesFit(p provider.Provider, to provider.Protocol, body []byte) []by
 	return out.Bytes()
 }
 
-// imageJobs are the inline images of a Responses body's input that
-// codexImagesFit fits: each part of type input_image, with a data URL, in
+// Jobs are the inline images of a Responses body's input that
+// CodexFit fits: each part of type input_image, with a data URL, in
 // an item's content or output, and the detail it was asked at. One walk of
 // the body: each input item, and the parts of the items with an image in
 // them, read where they sit. Looking each part up again by its path from
@@ -86,9 +86,9 @@ func codexImagesFit(p provider.Provider, to provider.Protocol, body []byte) []by
 // (fflake33, Discord). The walk is fastjson.GJSONList's, in place; gjson's, which
 // it reads as, went through every string of the conversation a byte at a
 // time, on every try of a long Codex turn (#8033). A body fastjson.GJSONList can't
-// tell gjson's reading of is walked by gjson (gjsonImageJobs).
-func imageJobs(body []byte) []fitJob {
-	var jobs []fitJob
+// tell gjson's reading of is walked by gjson (GJSONJobs).
+func Jobs(body []byte) []FitJob {
+	var jobs []FitJob
 	if fastjson.GJSONList(body, "input", func(item []byte) bool {
 		if item[0] != '{' || !fastjson.BodyHas(item, "input_image") {
 			return true
@@ -110,7 +110,7 @@ func imageJobs(body []byte) []fitJob {
 				}
 				if limits, ok := codexImageLimits(fastjson.GJSONString(detail)); ok {
 					at := int(uintptr(unsafe.Pointer(unsafe.SliceData(url))) - uintptr(unsafe.Pointer(unsafe.SliceData(body))))
-					jobs = append(jobs, fitJob{at: at, end: at + len(url), url: u, l: limits})
+					jobs = append(jobs, FitJob{At: at, End: at + len(url), URL: u, Limits: limits})
 				}
 				return true
 			})
@@ -120,13 +120,13 @@ func imageJobs(body []byte) []fitJob {
 	}) {
 		return jobs
 	}
-	return gjsonImageJobs(body)
+	return GJSONJobs(body)
 }
 
-// gjsonImageJobs is imageJobs walked by gjson, for a body fastjson.GJSONList can't
+// GJSONJobs is Jobs walked by gjson, for a body fastjson.GJSONList can't
 // read as gjson does.
-func gjsonImageJobs(body []byte) []fitJob {
-	var jobs []fitJob
+func GJSONJobs(body []byte) []FitJob {
+	var jobs []FitJob
 	fastjson.GetIn(body, "input").ForEach(func(_, item gjson.Result) bool {
 		if !strings.Contains(item.Raw, "input_image") {
 			return true
@@ -158,7 +158,7 @@ func gjsonImageJobs(body []byte) []fitJob {
 					return true
 				}
 				if limits, ok := codexImageLimits(detail.String()); ok {
-					jobs = append(jobs, fitJob{at: url.Index, end: end, url: url.Str, l: limits})
+					jobs = append(jobs, FitJob{At: url.Index, End: end, URL: url.Str, Limits: limits})
 				}
 				return true
 			})
@@ -169,12 +169,12 @@ func gjsonImageJobs(body []byte) []fitJob {
 	return jobs
 }
 
-// fitJob is one image of a request: where its data URL's JSON string
+// FitJob is one image of a request: where its data URL's JSON string
 // sits, the URL, the limits it is fitted to, and what it is sent as.
-type fitJob struct {
-	at, end int
-	url     string
-	l       imageLimits
+type FitJob struct {
+	At, End int
+	URL     string
+	Limits  Limits
 	key     [32]byte
 	with    string
 	changed bool
@@ -188,7 +188,7 @@ const fitWorkers = 4
 // fitBudget is how many bytes of decoded image one request may hold at
 // once, across fitWorkers of them. fitWorkers alone bounds nothing: four
 // images made side by side, each up to what one image may hold, is 4
-// times codexImageMaxBytes, and a request that asks for that much is a
+// times CodexMaxBytes, and a request that asks for that much is a
 // process the system kills (yg6888 on Discord: a few agents at once put
 // the heap past 300 MB with 1.5 MB bodies). A request's images are made in
 // batches that fit here together, so the second batch waits for the first.
@@ -196,18 +196,18 @@ const fitBudget = 512 << 20
 
 // fitAll fits each job's image: as it was kept (fitted), or else made
 // again, the images not kept made side by side.
-func fitAll(jobs []fitJob) {
-	fitted.letGo()
+func fitAll(jobs []FitJob) {
+	Fitted.letGo()
 	var todo []int
 	for i := range jobs {
 		j := &jobs[i]
-		comma := strings.IndexByte(j.url, ',')
-		if comma < 0 || !strings.HasSuffix(j.url[:comma], ";base64") {
+		comma := strings.IndexByte(j.URL, ',')
+		if comma < 0 || !strings.HasSuffix(j.URL[:comma], ";base64") {
 			continue
 		}
-		j.key = fitKey(j.url, j.l)
-		if e, ok := fitted.get(j.key); ok {
-			j.with, j.changed = e.url(), e.data != nil
+		j.key = FitKey(j.URL, j.Limits)
+		if e, ok := Fitted.Get(j.key); ok {
+			j.with, j.changed = e.URL(), e.Data != nil
 			continue
 		}
 		todo = append(todo, i)
@@ -216,11 +216,11 @@ func fitAll(jobs []fitJob) {
 		return
 	}
 	// the same screenshot twice in a request is made once
-	made := map[[32]byte]*fitEntry{}
+	made := map[[32]byte]*FitEntry{}
 	var order []int
 	for _, i := range todo {
 		if _, ok := made[jobs[i].key]; !ok {
-			made[jobs[i].key] = &fitEntry{}
+			made[jobs[i].key] = &FitEntry{}
 			order = append(order, i)
 		}
 	}
@@ -228,26 +228,26 @@ func fitAll(jobs []fitJob) {
 	// below hold no more than fitBudget between them
 	holds := make([]int, len(order))
 	for n, i := range order {
-		holds[n] = fitHolds(jobs[i].url)
+		holds[n] = FitHolds(jobs[i].URL)
 	}
-	for _, b := range fitInHand(holds, fitBudget) {
+	for _, b := range FitInHand(holds, fitBudget) {
 		fitBatch(jobs, order[b[0]:b[1]], made)
 	}
 	for _, i := range order {
-		fitted.put(jobs[i].key, *made[jobs[i].key])
+		Fitted.Put(jobs[i].key, *made[jobs[i].key])
 	}
 	for _, i := range todo {
 		e := made[jobs[i].key]
-		jobs[i].with, jobs[i].changed = e.url(), e.data != nil
+		jobs[i].with, jobs[i].changed = e.URL(), e.Data != nil
 	}
 }
 
-// fitInHand splits what is to be made into the batches made one after
+// FitInHand splits what is to be made into the batches made one after
 // another: no batch holds more than budget once its images are made,
 // except one image that holds more than the budget by itself, which is
-// made alone and turned away by codexImageRefit. Each batch is a pair of
+// made alone and turned away by CodexRefit. Each batch is a pair of
 // where it starts and where it ends in holds.
-func fitInHand(holds []int, budget int) [][2]int {
+func FitInHand(holds []int, budget int) [][2]int {
 	var out [][2]int
 	for at := 0; at < len(holds); {
 		room, end := budget, at
@@ -267,7 +267,7 @@ func fitInHand(holds []int, budget int) [][2]int {
 }
 
 // fitBatch makes the images of a batch, fitWorkers of them at once.
-func fitBatch(jobs []fitJob, batch []int, made map[[32]byte]*fitEntry) {
+func fitBatch(jobs []FitJob, batch []int, made map[[32]byte]*FitEntry) {
 	next := make(chan int)
 	var wg sync.WaitGroup
 	for range min(fitWorkers, runtime.GOMAXPROCS(0), len(batch)) {
@@ -276,7 +276,7 @@ func fitBatch(jobs []fitJob, batch []int, made map[[32]byte]*fitEntry) {
 			defer wg.Done()
 			for i := range next {
 				j := jobs[i]
-				*made[j.key] = codexImageRefit(j.url[strings.IndexByte(j.url, ',')+1:], j.l)
+				*made[j.key] = CodexRefit(j.URL[strings.IndexByte(j.URL, ',')+1:], j.Limits)
 			}
 		}()
 	}
@@ -287,49 +287,49 @@ func fitBatch(jobs []fitJob, batch []int, made map[[32]byte]*fitEntry) {
 	wg.Wait()
 }
 
-type imageLimits struct{ side, patches int }
+type Limits struct{ Side, Patches int }
 
 // codexPatch is the patch a Responses model reads an image in.
 const codexPatch = 32
 
-func codexImageLimits(detail string) (imageLimits, bool) {
+func codexImageLimits(detail string) (Limits, bool) {
 	switch detail {
 	case "", "auto", "high":
-		return imageLimits{2048, 2500}, true
+		return Limits{2048, 2500}, true
 	case "original":
-		return imageLimits{6000, 10000}, true
+		return Limits{6000, 10000}, true
 	}
-	return imageLimits{}, false
+	return Limits{}, false
 }
 
-func (l imageLimits) fit(w, h int) bool {
+func (l Limits) fit(w, h int) bool {
 	pw, ph := (w+codexPatch-1)/codexPatch, (h+codexPatch-1)/codexPatch
-	return w <= l.side && h <= l.side && pw*ph <= l.patches
+	return w <= l.Side && h <= l.Side && pw*ph <= l.Patches
 }
 
-// size is the size Codex's prompt_image_output_dimensions_for_limits
+// Size is the size Codex's prompt_image_output_dimensions_for_limits
 // gives an image of w by h: as it is when it fits; scaled to the longest
 // side allowed; and then, if it still has too many patches, scaled by
 // area with the patch grid rounded down.
-func (l imageLimits) size(w, h int) (int, int) {
+func (l Limits) Size(w, h int) (int, int) {
 	w, h = max(w, 1), max(h, 1)
 	if l.fit(w, h) {
 		return w, h
 	}
-	scale := math.Min(float64(l.side)/float64(max(w, h)), 1)
+	scale := math.Min(float64(l.Side)/float64(max(w, h)), 1)
 	w = max(int(math.Round(float64(w)*scale)), 1)
 	h = max(int(math.Round(float64(h)*scale)), 1)
 	if l.fit(w, h) {
 		return w, h
 	}
 	fw, fh := float64(w), float64(h)
-	scale = math.Sqrt(codexPatch * codexPatch * float64(l.patches) / fw / fh)
+	scale = math.Sqrt(codexPatch * codexPatch * float64(l.Patches) / fw / fh)
 	pw, ph := fw*scale/codexPatch, fh*scale/codexPatch
 	scale *= math.Min(math.Floor(pw)/pw, math.Floor(ph)/ph)
 	return max(int(math.Floor(fw*scale)), 1), max(int(math.Floor(fh*scale)), 1)
 }
 
-// codexImageMaxBytes is what one image may hold once decoded, its pixels
+// CodexMaxBytes is what one image may hold once decoded, its pixels
 // and the bytes they came in: past it the image goes as it came.
 //
 // It used to be 80<<20 pixels, which is not what a decode holds. A header
@@ -337,18 +337,18 @@ func (l imageLimits) size(w, h int) (int, int) {
 // it says before it reads a pixel, so 65 bytes declaring 8000x8000 at 16
 // bits a channel held 512 MB, and four of them in one request held 1.8 GB
 // (measured with runtime.MemStats). The bits a channel costs are the
-// format's, and imageHolds reads them from the header.
-const codexImageMaxBytes = 320 << 20
+// format's, and Holds reads them from the header.
+const CodexMaxBytes = 320 << 20
 
-// holdsMost is the most imageHolds tells: one past the budget, so that a
+// holdsMost is the most Holds tells: one past the budget, so that a
 // declared size no int holds still counts as too large.
-const holdsMost = codexImageMaxBytes + 1
+const holdsMost = CodexMaxBytes + 1
 
-// imageHolds is what decoding an image of this header config holds: its
+// Holds is what decoding an image of this header config holds: its
 // pixels in the image its format makes of them. That's the format's own
 // check above, so that the bytes a request holds follow the size it
 // declares and the bits each channel costs, not the pixels alone.
-func imageHolds(cfg image.Config, format string) (int, bool) {
+func Holds(cfg image.Config, format string) (int, bool) {
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return 0, false
 	}
@@ -371,53 +371,53 @@ func imageHolds(cfg image.Config, format string) (int, bool) {
 	return int(pixels) * bytesPerPixel, true
 }
 
-// fitHolds is what making an image of url will hold, from its header
+// FitHolds is what making an image of url will hold, from its header
 // alone, so that nothing is decoded to find out: its pixels and the bytes
-// they came in, as codexImageRefit counts them. The header is read from
+// they came in, as CodexRefit counts them. The header is read from
 // the base64 as a stream, as far as the format needs, so a JPEG whose
 // frame header sits behind a large EXIF segment is still counted; an
 // image whose header can't be read at all isn't made either.
-func fitHolds(url string) int {
+func FitHolds(url string) int {
 	comma := strings.IndexByte(url, ',')
 	if comma < 0 || !strings.HasSuffix(url[:comma], ";base64") {
 		return 0
 	}
 	b64 := url[comma+1:]
-	if len(b64) > codexImageMaxBytes {
-		return 0 // codexImageRefit turns it away before decoding
+	if len(b64) > CodexMaxBytes {
+		return 0 // CodexRefit turns it away before decoding
 	}
 	cfg, format, err := image.DecodeConfig(base64.NewDecoder(base64.StdEncoding, strings.NewReader(b64)))
 	if err != nil {
 		return 0
 	}
-	holds, ok := imageHolds(cfg, format)
+	holds, ok := Holds(cfg, format)
 	if !ok {
 		return 0
 	}
 	return min(base64.StdEncoding.DecodedLen(len(b64))+holds, holdsMost)
 }
 
-// fitEntry is what an image is sent as: data in mime, or, with no data,
+// FitEntry is what an image is sent as: data in mime, or, with no data,
 // the image as it came.
-type fitEntry struct {
-	mime string
-	data []byte
+type FitEntry struct {
+	Mime string
+	Data []byte
 }
 
-// url is the entry's data URL, or "" for the image as it came.
-func (e fitEntry) url() string {
-	if e.data == nil {
+// URL is the entry's data URL, or "" for the image as it came.
+func (e FitEntry) URL() string {
+	if e.Data == nil {
 		return ""
 	}
-	return "data:" + e.mime + ";base64," + base64.StdEncoding.EncodeToString(e.data)
+	return "data:" + e.Mime + ";base64," + base64.StdEncoding.EncodeToString(e.Data)
 }
 
-// fitKey names an image's data URL fitted to l.
-func fitKey(url string, l imageLimits) [32]byte {
+// FitKey names an image's data URL fitted to l.
+func FitKey(url string, l Limits) [32]byte {
 	h := sha256.New()
 	var n [16]byte
-	binary.LittleEndian.PutUint64(n[:8], uint64(l.side))
-	binary.LittleEndian.PutUint64(n[8:], uint64(l.patches))
+	binary.LittleEndian.PutUint64(n[:8], uint64(l.Side))
+	binary.LittleEndian.PutUint64(n[8:], uint64(l.Patches))
 	h.Write(n[:])
 	h.Write(unsafe.Slice(unsafe.StringData(url), len(url))) // a []byte(url) copied every image, every turn
 	var k [32]byte
@@ -425,111 +425,111 @@ func fitKey(url string, l imageLimits) [32]byte {
 	return k
 }
 
-// fitted holds what codexImageRefit made of the images a conversation
+// Fitted holds what CodexRefit made of the images a conversation
 // sends again on every turn, so that a past screenshot is decoded, resized
 // and encoded once, not on each turn. It is bounded by the bytes it holds
-// (fittedBudget), dropping the least recently used first, and drops what
-// no request has sent for fittedIdle. The 64-entry map it replaces was
+// (FittedBudget), dropping the least recently used first, and drops what
+// no request has sent for FittedIdle. The 64-entry map it replaces was
 // cleared when full, so past 64 screenshots every turn made each of them
 // again (fflake33, Discord).
 //
 // A request looks up all its images before it keeps any it made, so a
 // conversation larger than the budget still finds the images kept since
 // its last turn, rather than dropping each just before it is sent again.
-var fitted = &fitCache{m: map[[32]byte]*list.Element{}}
+var Fitted = &FitCache{Entries: map[[32]byte]*list.Element{}}
 
-// fittedBudget is how many bytes of fitted images are kept, and
-// fittedIdle how long one is kept unsent. fittedMost bounds the entries,
+// FittedBudget is how many bytes of fitted images are kept, and
+// FittedIdle how long one is kept unsent. fittedMost bounds the entries,
 // as most images go as they came and hold no bytes.
 var (
-	fittedBudget = 256 << 20
-	fittedIdle   = time.Hour
+	FittedBudget = 256 << 20
+	FittedIdle   = time.Hour
 	fittedMost   = 8192
 )
 
-type fitCache struct {
+type FitCache struct {
 	sync.Mutex
-	m     map[[32]byte]*list.Element
-	order list.List // of *fitItem, the most recently used first
-	bytes int
+	Entries map[[32]byte]*list.Element
+	Order   list.List // of *FitItem, the most recently used first
+	Bytes   int
 }
 
-type fitItem struct {
+type FitItem struct {
 	key  [32]byte
-	e    fitEntry
-	used time.Time
+	e    FitEntry
+	Used time.Time
 }
 
-// letGo drops what has gone unsent for fittedIdle.
-func (c *fitCache) letGo() {
+// letGo drops what has gone unsent for FittedIdle.
+func (c *FitCache) letGo() {
 	c.Lock()
 	defer c.Unlock()
 	now := time.Now()
-	for back := c.order.Back(); back != nil && now.Sub(back.Value.(*fitItem).used) > fittedIdle; back = c.order.Back() {
+	for back := c.Order.Back(); back != nil && now.Sub(back.Value.(*FitItem).Used) > FittedIdle; back = c.Order.Back() {
 		c.drop(back)
 	}
 }
 
-func (c *fitCache) get(k [32]byte) (fitEntry, bool) {
+func (c *FitCache) Get(k [32]byte) (FitEntry, bool) {
 	c.Lock()
 	defer c.Unlock()
-	el, ok := c.m[k]
+	el, ok := c.Entries[k]
 	if !ok {
-		return fitEntry{}, false
+		return FitEntry{}, false
 	}
-	it := el.Value.(*fitItem)
-	it.used = time.Now()
-	c.order.MoveToFront(el)
+	it := el.Value.(*FitItem)
+	it.Used = time.Now()
+	c.Order.MoveToFront(el)
 	return it.e, true
 }
 
-func (c *fitCache) put(k [32]byte, e fitEntry) {
+func (c *FitCache) Put(k [32]byte, e FitEntry) {
 	c.Lock()
 	defer c.Unlock()
-	if _, ok := c.m[k]; ok || len(e.data) > fittedBudget {
+	if _, ok := c.Entries[k]; ok || len(e.Data) > FittedBudget {
 		return
 	}
-	for c.bytes+len(e.data) > fittedBudget || len(c.m) >= fittedMost {
-		c.drop(c.order.Back())
+	for c.Bytes+len(e.Data) > FittedBudget || len(c.Entries) >= fittedMost {
+		c.drop(c.Order.Back())
 	}
-	c.m[k] = c.order.PushFront(&fitItem{key: k, e: e, used: time.Now()})
-	c.bytes += len(e.data)
+	c.Entries[k] = c.Order.PushFront(&FitItem{key: k, e: e, Used: time.Now()})
+	c.Bytes += len(e.Data)
 }
 
-func (c *fitCache) drop(el *list.Element) {
-	it := c.order.Remove(el).(*fitItem)
-	delete(c.m, it.key)
-	c.bytes -= len(it.e.data)
+func (c *FitCache) drop(el *list.Element) {
+	it := c.Order.Remove(el).(*FitItem)
+	delete(c.Entries, it.key)
+	c.Bytes -= len(it.e.Data)
 }
 
-// refits counts the images codexImageRefit decodes and writes again.
-var refits atomic.Int64
+// Refits counts the images CodexRefit decodes and writes again.
+var Refits atomic.Int64
 
-// codexImageRefit is an image's base64 resized and written again, or an
+// CodexRefit is an image's base64 resized and written again, or an
 // entry with no data when it goes as it came.
-func codexImageRefit(b64 string, l imageLimits) fitEntry {
-	if len(b64) > codexImageMaxBytes {
-		return fitEntry{} // more than it may hold before it is decoded
+func CodexRefit(b64 string, l Limits) FitEntry {
+	if len(b64) > CodexMaxBytes {
+		return FitEntry{} // more than it may hold before it is decoded
 	}
 	raw, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil {
-		return fitEntry{}
+		return FitEntry{}
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return fitEntry{}
+		return FitEntry{}
 	}
 	// what the pixels and the bytes they came in will hold together, so
 	// that a header of a few bytes can't ask for a gigabyte
-	holds, ok := imageHolds(cfg, format)
-	if !ok || len(raw)+holds > codexImageMaxBytes {
-		return fitEntry{}
+	holds, ok := Holds(cfg, format)
+	if !ok || len(raw)+holds > CodexMaxBytes {
+		return FitEntry{}
 	}
-	w, h := l.size(cfg.Width, cfg.Height)
+	w, h := l.Size(cfg.Width, cfg.Height)
 	if w == cfg.Width && h == cfg.Height && format != "gif" {
-		return fitEntry{}
+		return FitEntry{}
 	}
-	refits.Add(1)
+	Refits.Add(1)
 	var src image.Image
 	switch format {
 	case "png":
@@ -539,13 +539,13 @@ func codexImageRefit(b64 string, l imageLimits) fitEntry {
 	case "gif":
 		src, err = gif.Decode(bytes.NewReader(raw))
 	default:
-		return fitEntry{}
+		return FitEntry{}
 	}
 	if err != nil {
-		return fitEntry{}
+		return FitEntry{}
 	}
 	if w != cfg.Width || h != cfg.Height {
-		src = triangleResize(src, w, h)
+		src = TriangleResize(src, w, h)
 	}
 	var out bytes.Buffer
 	mime := "image/png"
@@ -556,15 +556,15 @@ func codexImageRefit(b64 string, l imageLimits) fitEntry {
 		err = png.Encode(&out, src)
 	}
 	if err != nil {
-		return fitEntry{}
+		return FitEntry{}
 	}
-	return fitEntry{mime: mime, data: out.Bytes()}
+	return FitEntry{Mime: mime, Data: out.Bytes()}
 }
 
-// triangleResize scales src to w by h with a triangle (linear) filter
+// TriangleResize scales src to w by h with a triangle (linear) filter
 // widened by the scale when shrinking, as the image crate's
 // FilterType::Triangle does, one axis and then the other.
-func triangleResize(src image.Image, w, h int) *image.RGBA {
+func TriangleResize(src image.Image, w, h int) *image.RGBA {
 	b := src.Bounds()
 	rgba, ok := src.(*image.RGBA)
 	if !ok || rgba.Rect.Min != (image.Point{}) {

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -25,7 +26,7 @@ import (
 // (the Settings' Vision, or one magpie picks) and the description goes in
 // the image's place, in the current turn, older turns and tool results
 // alike. With Vision off, or no model that sees, such an image is turned
-// away as before (textOnlyBody).
+// away as before (picture.TextOnlyBody).
 
 // Agents are told a model that can't see takes images while one that can
 // describes them to it.
@@ -819,7 +820,7 @@ func (s *Server) sendVision(ctx context.Context, body []byte) (said string, cut 
 // seenBody is the body with each of its images described by model in its
 // place. An image of the latest turn that can't be described is an error:
 // the model would be asked about what it isn't given. One in an older turn
-// or a tool's result is left out, as textOnlyBody leaves it.
+// or a tool's result is left out, as picture.TextOnlyBody leaves it.
 func (s *Server) seenBody(ctx context.Context, proto provider.Protocol, body []byte, model string) ([]byte, error) {
 	// the images described before a route is begun: a wait magpie knows
 	// of (unrouted.go)
@@ -828,7 +829,7 @@ func (s *Server) seenBody(ctx context.Context, proto provider.Protocol, body []b
 	keyOf := map[string]string{}
 	var keys, srcs []string
 	have := map[string]bool{}
-	walkImages(proto, body, func(im imageAt) (json.RawMessage, error) {
+	picture.Walk(proto, body, func(im picture.ImageAt) (json.RawMessage, error) {
 		if im.Src == "" {
 			return nil, nil
 		}
@@ -870,22 +871,22 @@ func (s *Server) seenBody(ctx context.Context, proto provider.Protocol, body []b
 	for i, k := range keys {
 		of[k] = results[i]
 	}
-	return walkImages(proto, body, func(im imageAt) (json.RawMessage, error) {
+	return picture.Walk(proto, body, func(im picture.ImageAt) (json.RawMessage, error) {
 		if im.Src == "" {
 			if im.Current() {
 				return nil, errors.New("the image is a file only its vendor can open")
 			}
-			return textBlock(proto, imageOmitted), nil
+			return picture.TextBlock(proto, picture.Omitted), nil
 		}
 		r := of[keyOf[im.Src]]
 		if r.err != nil {
 			if im.Current() {
 				return nil, r.err
 			}
-			return textBlock(proto, "[Image omitted: this model accepts text only, and the image couldn't be described.]"), nil
+			return picture.TextBlock(proto, "[Image omitted: this model accepts text only, and the image couldn't be described.]"), nil
 		}
 		// on its own lines: a translation may join it to the text around it
-		return textBlock(proto, "\n[Image, as "+r.by+" describes it for this model, which can't see images:]\n"+r.text+"\n[End of the image's description]\n"), nil
+		return picture.TextBlock(proto, "\n[Image, as "+r.by+" describes it for this model, which can't see images:]\n"+r.text+"\n[End of the image's description]\n"), nil
 	})
 }
 

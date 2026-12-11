@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 import (
 	"bytes"
@@ -7,15 +7,15 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
-// mistralMaxImages is the most images Mistral takes in one request: past
+// MistralMax is the most images Mistral takes in one request: past
 // it the API answers 400 "Total number of images exceeds the maximum
 // allowed of 20." (regain4125 on X, Codex after 20+ screenshots). Mistral's
 // docs say only that the count depends on the model, so the number is the
 // one its error names.
-const mistralMaxImages = 20
+const MistralMax = 20
 
 // mistralImageStep is how many of the oldest images go at a time once a
-// request is past mistralMaxImages. Dropping only as many as the limit
+// request is past MistralMax. Dropping only as many as the limit
 // asked moved the cut by one image with every new screenshot, so the
 // prompt changed from the oldest kept image on at every such turn and
 // Mistral's prompt cache missed from there: a Codex conversation of 400K
@@ -24,16 +24,16 @@ const mistralMaxImages = 20
 // images, and the turns between send the same prefix.
 const mistralImageStep = 10
 
-// mistralImagesLeft is the text that stands where an image was dropped.
-const mistralImagesLeft = "[An earlier image is left out of this request.]"
+// MistralLeft is the text that stands where an image was dropped.
+const MistralLeft = "[An earlier image is left out of this request.]"
 
-// mistralImageLimit keeps a Chat request bound for Mistral within its image
+// MistralLimit keeps a Chat request bound for Mistral within its image
 // limit: the oldest images, mistralImageStep at a time until no more than
-// mistralMaxImages are left, are replaced by a short text part, in place,
+// MistralMax are left, are replaced by a short text part, in place,
 // so the turns around them stay. A request within the limit comes back
 // byte for byte.
-func mistralImageLimit(body []byte) []byte {
-	if bytes.Count(body, []byte(`"image_url"`)) <= mistralMaxImages {
+func MistralLimit(body []byte) []byte {
+	if bytes.Count(body, []byte(`"image_url"`)) <= MistralMax {
 		return body
 	}
 	var q map[string]json.RawMessage
@@ -68,12 +68,12 @@ func mistralImageLimit(body []byte) []byte {
 			}
 		}
 	}
-	if len(images) <= mistralMaxImages {
+	if len(images) <= MistralMax {
 		return body
 	}
-	text, _ := fastjson.MarshalPlain(map[string]string{"type": "text", "text": mistralImagesLeft})
+	text, _ := fastjson.MarshalPlain(map[string]string{"type": "text", "text": MistralLeft})
 	touched := map[int]bool{}
-	drop := (len(images) - mistralMaxImages + mistralImageStep - 1) / mistralImageStep * mistralImageStep
+	drop := (len(images) - MistralMax + mistralImageStep - 1) / mistralImageStep * mistralImageStep
 	for _, s := range images[:min(drop, len(images))] {
 		lists[s.msg][s.part] = text
 		touched[s.msg] = true

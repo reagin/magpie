@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 import (
 	"encoding/json"
@@ -20,13 +20,13 @@ import (
 // the compaction's summary ask reads too (inputKindRefused): that ask is
 // left to its own way on, the conversation as text (inCompaction).
 
-// inputKindsRefused is how unfit remembers model turning away input
+// InputKindsRefused is how unfit remembers model turning away input
 // items other than the first ones.
-func inputKindsRefused(model string) string { return "input kinds\x00" + model }
+func InputKindsRefused(model string) string { return "input kinds\x00" + model }
 
-// hasOtherItem reports whether a Responses body's input carries an item
+// HasOtherItem reports whether a Responses body's input carries an item
 // other than a message, a function call, its output or reasoning.
-func hasOtherItem(body []byte) bool {
+func HasOtherItem(body []byte) bool {
 	if !fastjson.BodyHas(body, `"input"`) {
 		return false
 	}

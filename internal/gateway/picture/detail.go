@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 import (
 	"encoding/json"
@@ -7,14 +7,14 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// takesOriginalDetail is whether p's Responses API takes an input_image's
+// TakesOriginalDetail is whether p's Responses API takes an input_image's
 // detail "original", Codex's for a screenshot: OpenAI's own API (a ChatGPT
 // account's Codex backend, Azure OpenAI), DeepSeek's own, whose Codex
 // setup asks for it, and a remote magpie, which decides for its own
 // upstream. A relay's Responses API may not: OpenCode Go answers 400
 // "invalid image detail" for DeepSeek V4.1 Flash, which it serves through
 // another vendor (qiu_eth).
-func takesOriginalDetail(p provider.Provider) bool {
+func TakesOriginalDetail(p provider.Provider) bool {
 	if p.IsAzure() || p.IsRemoteMagpie() {
 		return true
 	}
@@ -25,14 +25,14 @@ func takesOriginalDetail(p provider.Provider) bool {
 	return false
 }
 
-// originalAsHigh is a Responses body with each input_image's detail
+// OriginalAsHigh is a Responses body with each input_image's detail
 // "original" sent as "high", the closest an API without it has, as a Chat
 // upstream is sent it (chatDetail); the body as it came when it has none.
-func originalAsHigh(body []byte) []byte {
+func OriginalAsHigh(body []byte) []byte {
 	if !fastjson.BodyHas(body, `"original"`) {
 		return body
 	}
-	out, err := walkImages(provider.Responses, body, func(im imageAt) (json.RawMessage, error) {
+	out, err := Walk(provider.Responses, body, func(im ImageAt) (json.RawMessage, error) {
 		var block map[string]json.RawMessage
 		if fastjson.Decode(im.Block, &block) != nil {
 			return nil, nil

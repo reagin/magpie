@@ -37,6 +37,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
@@ -2299,7 +2300,7 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 // request's — the words the Codex compaction already reads (#866, #1511) —
 // and another member may answer (#4632: the group's second member never
 // ran, and every turn died on the first seat).
-// GLM's word for a picture it can't read (zhipuImageRefusal, #4732) is
+// GLM's word for a picture it can't read (picture.ZhipuRefusal, #4732) is
 // one: another vendor takes the webp as it is.
 // A model's demand for an earlier turn's reasoning the history doesn't
 // have (reasoningBackRefused: Beam's "Missing required parameter:
@@ -2314,7 +2315,7 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 func shapeRefused(status int, body []byte) bool {
 	// the words are matched decoded, too (#1669)
 	body = wordsOf(body)
-	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || zhipuImageRefusal.Match(body) || wrongEndpoint(status, body) || upstreamFailedWords.Match(body) || reasoningBackRefused(body) || signatureRefused.Match(body)) &&
+	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) || upstreamFailedWords.Match(body) || reasoningBackRefused(body) || signatureRefused.Match(body)) &&
 		!quotaWords.Match(body) && !creditWords.Match(body) && !unservedWords.Match(body) && !refusedWords.Match(body)
 }
 
@@ -2579,7 +2580,7 @@ func retryable(status int, body []byte) bool {
 		// WorkBuddy's 400. Another member may take the same prompt
 		return true
 	case status == 400, status == 422:
-		return quotaWords.Match(body) || unservedWords.Match(body) || refusedWords.Match(body) || shapeWords.Match(body) || unsaidWords.Match(body) || regionWords.Match(body) || zhipuImageRefusal.Match(body) || wrongEndpoint(status, body) ||
+		return quotaWords.Match(body) || unservedWords.Match(body) || refusedWords.Match(body) || shapeWords.Match(body) || unsaidWords.Match(body) || regionWords.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) ||
 			// a relay's own word that the provider behind it turned the
 			// request away (#4632): another member may answer
 			upstreamFailedWords.Match(body) ||

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/picture"
 )
 
 func gifData(t *testing.T) string {
@@ -56,7 +57,7 @@ func TestGeminiRequestHasOnlyImageTypesGeminiReads(t *testing.T) {
 		}
 	}
 	var pngOK bool
-	if m := geminiInline("image/gif", gifData(t))["inlineData"].(map[string]any); m["mimeType"] == "image/png" {
+	if m := picture.GeminiInline("image/gif", gifData(t))["inlineData"].(map[string]any); m["mimeType"] == "image/png" {
 		raw, _ := base64.StdEncoding.DecodeString(m["data"].(string))
 		_, err := png.Decode(bytes.NewReader(raw))
 		pngOK = err == nil
@@ -66,7 +67,7 @@ func TestGeminiRequestHasOnlyImageTypesGeminiReads(t *testing.T) {
 	}
 	// what Gemini reads, and files that aren't images, go as they are
 	for _, mt := range []string{"image/png", "image/jpeg", "image/webp", "image/heic", "application/pdf"} {
-		if m := geminiInline(mt, "AAAA")["inlineData"].(map[string]any); m["mimeType"] != mt || m["data"] != "AAAA" {
+		if m := picture.GeminiInline(mt, "AAAA")["inlineData"].(map[string]any); m["mimeType"] != mt || m["data"] != "AAAA" {
 			t.Errorf("%s changed: %v", mt, m)
 		}
 	}

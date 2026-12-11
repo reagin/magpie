@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -60,7 +61,7 @@ func TestStdBase64(t *testing.T) {
 		{"ab-c+d==", "ab-c+d==", false}, // both alphabets
 		{"not base64!", "not base64!", false},
 	} {
-		got, ok := stdBase64(c.in)
+		got, ok := picture.StdBase64(c.in)
 		if got != c.want || ok != c.ok {
 			t.Errorf("stdBase64(%q) = %q, %v; want %q, %v", c.in, got, ok, c.want, c.ok)
 		}
@@ -107,10 +108,10 @@ func TestStdBase64Body(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if !c.unchangedOK && !mayHoldOddBase64([]byte(c.body)) {
+			if !c.unchangedOK && !picture.MayHoldOddBase64([]byte(c.body)) {
 				t.Fatal("the scan missed the URL-safe base64")
 			}
-			out := stdBase64Body(c.proto, []byte(c.body))
+			out := picture.StdBase64Body(c.proto, []byte(c.body))
 			if c.unchangedOK {
 				if string(out) != c.body {
 					t.Fatalf("standard base64's body changed: %.300s", out)
@@ -136,7 +137,7 @@ func TestStdBase64Body(t *testing.T) {
 func TestGeminiStdBase64SystemFirst(t *testing.T) {
 	pdfU, pdfS := base64.RawURLEncoding.EncodeToString(pdfBytes), base64.StdEncoding.EncodeToString(pdfBytes)
 	body := `{"systemInstruction":{"parts":[{"inlineData":{"mimeType":"image/png","data":"` + whitePNGURLSafe + `"}}]},"contents":[{"role":"user","parts":[{"text":"hi"},{"inlineData":{"mimeType":"application/pdf","data":"` + pdfU + `"}}]}]}`
-	out := stdBase64Body(provider.Gemini, []byte(body))
+	out := picture.StdBase64Body(provider.Gemini, []byte(body))
 	if got := gjson.GetBytes(out, "systemInstruction.parts.0.inlineData.data").Str; got != whitePNGStandard {
 		t.Errorf("system instruction's image is %q", got)
 	}

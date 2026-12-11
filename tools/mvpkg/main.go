@@ -15,6 +15,7 @@
 //	mvpkg fix a.go b.go                                                        fix imports
 //	mvpkg -dir internal/gateway -to media/videogen [-apply] movetests           tests of a subpackage alone
 //	mvpkg -dir internal/gateway graph [prefix …]                               each file's dependencies
+//	mvpkg -dir internal/gateway -to picture -files a.go [-apply] testsplit      tests of what moves, out of mixed files
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
 package main
@@ -71,6 +72,16 @@ func main() {
 			in = strings.Split(*inFlag, ",")
 		}
 		fmt.Printf("comments rewritten in %d files\n", rewriteComments(*dir, *to, mapping, in))
+		return
+	}
+	if flag.Arg(0) == "testsplit" {
+		var files []string
+		for _, f := range strings.Split(*filesFlag, ",") {
+			if f = strings.TrimSpace(f); f != "" {
+				files = append(files, f)
+			}
+		}
+		testSplit(*dir, *to, files, *apply)
 		return
 	}
 	if flag.Arg(0) == "graph" {

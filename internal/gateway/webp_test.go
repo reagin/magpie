@@ -8,6 +8,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -91,7 +92,7 @@ func TestZhipuImageRefusalWords(t *testing.T) {
 		// this family
 		`{"type":"error","error":{"type":"1210","message":"GLM-5.3 always engages in thinking; use low, high, or max"}}`: false,
 	} {
-		if got := zhipuImageRefusal.Match(wordsOf([]byte(b))); got != want {
+		if got := picture.ZhipuRefusal.Match(wordsOf([]byte(b))); got != want {
 			t.Errorf("zhipuImageRefusal(%s) = %v, want %v", b, got, want)
 		}
 		if got := shapeRefused(400, []byte(b)); got != want {
@@ -107,7 +108,7 @@ func TestWebPAsJPEG(t *testing.T) {
 	ask := []byte(`{"model":"m1","max_tokens":32,"messages":[{"role":"user","content":[` +
 		`{"type":"image","source":{"type":"base64","media_type":"image/webp","data":"` + webpShot + `"}},` +
 		`{"type":"text","text":"这是什么"}]}]}`)
-	got := webpAsJPEG(provider.Anthropic, ask)
+	got := picture.WebPAsJPEG(provider.Anthropic, ask)
 	mt := gjson.GetBytes(got, "messages.0.content.0.source.media_type").String()
 	data, err := base64.StdEncoding.DecodeString(gjson.GetBytes(got, "messages.0.content.0.source.data").String())
 	if err != nil {
@@ -122,10 +123,10 @@ func TestWebPAsJPEG(t *testing.T) {
 	if bytes.Contains(got, []byte(webpShot)) {
 		t.Fatalf("the webp is still there: %s", got)
 	}
-	if same := webpAsJPEG(provider.Anthropic, []byte(chatReq)); !bytes.Equal(same, []byte(chatReq)) {
+	if same := picture.WebPAsJPEG(provider.Anthropic, []byte(chatReq)); !bytes.Equal(same, []byte(chatReq)) {
 		t.Fatalf("a request with no webp was changed: %s", same)
 	}
-	if mayHoldWebP([]byte(chatReq)) {
+	if picture.MayHoldWebP([]byte(chatReq)) {
 		t.Fatal("mayHoldWebP saw a webp in a plain text request")
 	}
 }

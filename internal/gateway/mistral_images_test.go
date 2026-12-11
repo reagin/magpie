@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -98,12 +99,12 @@ func TestMistralImageLimit(t *testing.T) {
 					t.Errorf("sent lacks %q: %s", want, sent)
 				}
 			}
-			if strings.Contains(sent, `AAAA9"`) || !strings.Contains(sent, mistralImagesLeft) {
+			if strings.Contains(sent, `AAAA9"`) || !strings.Contains(sent, picture.MistralLeft) {
 				t.Errorf("oldest image kept or no placeholder: %s", sent)
 			}
 			// within the limit: unchanged
 			f.calls = 0
-			if code, _ := postTo(t, srv, route.path, route.body(20)); code != 200 || sentImages(f) != 20 || strings.Contains(string(f.got), mistralImagesLeft) {
+			if code, _ := postTo(t, srv, route.path, route.body(20)); code != 200 || sentImages(f) != 20 || strings.Contains(string(f.got), picture.MistralLeft) {
 				t.Errorf("20 images: %s", f.got)
 			}
 		})
@@ -117,7 +118,7 @@ func TestMistralImageLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		code, body := postTo(t, New(), "/v1/chat/completions", chatShots(26))
-		if code != 200 || sentImages(f) != 26 || strings.Contains(string(f.got), mistralImagesLeft) {
+		if code != 200 || sentImages(f) != 26 || strings.Contains(string(f.got), picture.MistralLeft) {
 			t.Errorf("%d: %d images, %s", code, sentImages(f), body)
 		}
 		f.reply, f.ctype = mistralImgStreamOK, "text/event-stream"
@@ -139,7 +140,7 @@ func TestMistralImageLimitKeepsPrefix(t *testing.T) {
 		var q struct {
 			Messages []json.RawMessage `json:"messages"`
 		}
-		if err := json.Unmarshal(mistralImageLimit([]byte(chatShots(n))), &q); err != nil {
+		if err := json.Unmarshal(picture.MistralLimit([]byte(chatShots(n))), &q); err != nil {
 			t.Fatal(err)
 		}
 		out := make([]string, len(q.Messages))
@@ -152,7 +153,7 @@ func TestMistralImageLimitKeepsPrefix(t *testing.T) {
 	prev := messages(20)
 	for n := 21; n <= 60; n++ {
 		cur := messages(n)
-		if got := strings.Count(strings.Join(cur, ","), `data:image/png`); got > mistralMaxImages {
+		if got := strings.Count(strings.Join(cur, ","), `data:image/png`); got > picture.MistralMax {
 			t.Fatalf("%d shots: %d images sent", n, got)
 		}
 		if !slices.Equal(cur[:len(prev)], prev) {

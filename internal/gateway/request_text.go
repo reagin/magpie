@@ -10,7 +10,10 @@ package gateway
 // and what was kept before the switch went off goes at the next request or
 // read. The request archive is its own switch and does as it did.
 
-import "github.com/yetone/magpie/internal/settings"
+import (
+	"github.com/yetone/magpie/internal/gateway/picture"
+	"github.com/yetone/magpie/internal/settings"
+)
 
 // HidesRequestText reports whether Show request content is off. A
 // settings file that can't be read is unknown, and hides it: a privacy
@@ -26,7 +29,7 @@ func (t *trace) dropBodies() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, b := range t.bodies {
-		letGoImages(b.images)
+		picture.LetGo(b.images)
 	}
 	clear(t.bodies)
 	t.bodies = nil

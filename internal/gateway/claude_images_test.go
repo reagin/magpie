@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -104,8 +105,8 @@ func TestClaudeReplayFitsATallImage(t *testing.T) {
 			}
 			images++
 			cfg, format := imageSize(t, c.Source.Data)
-			if cfg.Width > claudeImageSide || cfg.Height > claudeImageSide {
-				t.Fatalf("the transcript's image is %dx%d, over Claude Code's %d px", cfg.Width, cfg.Height, claudeImageSide)
+			if cfg.Width > picture.ClaudeImageSide || cfg.Height > picture.ClaudeImageSide {
+				t.Fatalf("the transcript's image is %dx%d, over Claude Code's %d px", cfg.Width, cfg.Height, picture.ClaudeImageSide)
 			}
 			if cfg.Height != 2000 || cfg.Width != 98 {
 				t.Fatalf("the image wasn't scaled to its own shape: %dx%d", cfg.Width, cfg.Height)
@@ -124,10 +125,10 @@ func TestClaudeReplayFitsATallImage(t *testing.T) {
 // read goes as it came too.
 func TestClaudeImageThatFitsGoesAsItCame(t *testing.T) {
 	small := tallShot(t, 400, 2000)
-	if mt, d := claudeImage("image/jpeg", small); mt != "image/jpeg" || d != small {
+	if mt, d := picture.ClaudeImage("image/jpeg", small); mt != "image/jpeg" || d != small {
 		t.Fatal("an image within 2000 px was written again")
 	}
-	if mt, d := claudeImage("image/png", "bm90IGFuIGltYWdl"); mt != "image/png" || d != "bm90IGFuIGltYWdl" {
+	if mt, d := picture.ClaudeImage("image/png", "bm90IGFuIGltYWdl"); mt != "image/png" || d != "bm90IGFuIGltYWdl" {
 		t.Fatal("bytes that aren't an image were changed")
 	}
 }

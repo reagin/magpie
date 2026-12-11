@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -123,11 +124,11 @@ func TestGeminiFunctionResponseFile(t *testing.T) {
 // that can't see is sent the request with it left out, not turned away.
 func TestGeminiFunctionResponseImageIsATools(t *testing.T) {
 	body := []byte(agyViewFile("user", false))
-	if !hasImage(provider.Gemini, body) {
+	if !picture.HasImage(provider.Gemini, body) {
 		t.Fatal("the tool's image was not seen")
 	}
-	out, current := textOnlyBody(provider.Gemini, body)
-	if current || strings.Contains(string(out), agyImage) || !strings.Contains(string(out), imageOmitted) {
+	out, current := picture.TextOnlyBody(provider.Gemini, body)
+	if current || strings.Contains(string(out), agyImage) || !strings.Contains(string(out), picture.Omitted) {
 		t.Fatalf("current %v: %s", current, out)
 	}
 	r, err := parseGemini(out)
@@ -135,7 +136,7 @@ func TestGeminiFunctionResponseImageIsATools(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := r.Messages[len(r.Messages)-1].Parts[0]
-	if len(res.Images) != 0 || !strings.Contains(res.Text, imageOmitted) {
+	if len(res.Images) != 0 || !strings.Contains(res.Text, picture.Omitted) {
 		t.Fatalf("the result: %+v", res)
 	}
 }

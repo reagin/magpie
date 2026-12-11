@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -600,7 +601,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 				}
 			case ir.Image, ir.File:
 				if p.Data != "" {
-					parts = append(parts, geminiInline(p.MediaType, p.Data))
+					parts = append(parts, picture.GeminiInline(p.MediaType, p.Data))
 				} else if p.URL != "" {
 					parts = append(parts, map[string]any{"fileData": map[string]any{"mimeType": p.MediaType, "fileUri": p.URL}})
 				}
@@ -648,7 +649,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 				var ims []map[string]any
 				for _, im := range p.Images {
 					if im.Data != "" {
-						ims = append(ims, geminiInline(im.MediaType, im.Data))
+						ims = append(ims, picture.GeminiInline(im.MediaType, im.Data))
 					} else if im.URL != "" {
 						ims = append(ims, map[string]any{"fileData": map[string]any{"mimeType": im.MediaType, "fileUri": im.URL}})
 					}
@@ -673,7 +674,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 					for _, a := range p.Audio {
 						if a.Data != "" {
 							toolImage[len(parts)] = true
-							parts = append(parts, geminiInline(a.MediaType, a.Data))
+							parts = append(parts, picture.GeminiInline(a.MediaType, a.Data))
 						}
 					}
 				}

@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 import (
 	"bytes"
@@ -31,59 +31,59 @@ import (
 // of a request with more than 20 to 2000 px, which dsh's 2048 budget
 // passes too.
 //
-// claudeImage gives an image block what Claude Code would have made of
+// ClaudeImage gives an image block what Claude Code would have made of
 // the image: scaled to fit 2000 px a side, a JPEG written again as JPEG at
 // quality 85 and any other as PNG, then as JPEG at a lower quality if that
 // is still over the base64 limit. An image that fits goes as it came, byte
 // for byte, and so does one that can't be read.
 const (
-	claudeImageSide   = 2000
+	ClaudeImageSide   = 2000
 	claudeImageBase64 = 5 << 20
 )
 
-// claudeImageLimits keys the images claudeImage made in fitted, apart
+// claudeImageLimits keys the images ClaudeImage made in fitted, apart
 // from Codex's.
-var claudeImageLimits = imageLimits{side: claudeImageSide, patches: -1}
+var claudeImageLimits = Limits{Side: ClaudeImageSide, Patches: -1}
 
-// claudeImage is the media type and base64 an inline image is sent to
+// ClaudeImage is the media type and base64 an inline image is sent to
 // Claude Code with.
-func claudeImage(mediaType, data string) (string, string) {
-	if data == "" || len(data) > codexImageMaxBytes {
+func ClaudeImage(mediaType, data string) (string, string) {
+	if data == "" || len(data) > CodexMaxBytes {
 		return mediaType, data
 	}
 	cfg, _, err := image.DecodeConfig(base64.NewDecoder(base64.StdEncoding, strings.NewReader(data)))
 	if err != nil {
 		return mediaType, data
 	}
-	if cfg.Width <= claudeImageSide && cfg.Height <= claudeImageSide && len(data) <= claudeImageBase64 {
+	if cfg.Width <= ClaudeImageSide && cfg.Height <= ClaudeImageSide && len(data) <= claudeImageBase64 {
 		return mediaType, data
 	}
-	key := fitKey(mediaType+";"+data, claudeImageLimits)
-	e, ok := fitted.get(key)
+	key := FitKey(mediaType+";"+data, claudeImageLimits)
+	e, ok := Fitted.Get(key)
 	if !ok {
 		e = claudeImageRefit(data)
-		fitted.put(key, e)
+		Fitted.Put(key, e)
 	}
-	if e.data == nil {
+	if e.Data == nil {
 		return mediaType, data
 	}
-	return e.mime, base64.StdEncoding.EncodeToString(e.data)
+	return e.Mime, base64.StdEncoding.EncodeToString(e.Data)
 }
 
 // claudeImageRefit is the image scaled and written again, or an entry
 // with no data when it goes as it came.
-func claudeImageRefit(data string) fitEntry {
+func claudeImageRefit(data string) FitEntry {
 	raw, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
-		return fitEntry{}
+		return FitEntry{}
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return fitEntry{}
+		return FitEntry{}
 	}
-	holds, ok := imageHolds(cfg, format)
-	if !ok || len(raw)+holds > codexImageMaxBytes {
-		return fitEntry{}
+	holds, ok := Holds(cfg, format)
+	if !ok || len(raw)+holds > CodexMaxBytes {
+		return FitEntry{}
 	}
 	var src image.Image
 	switch format {
@@ -96,26 +96,26 @@ func claudeImageRefit(data string) fitEntry {
 	case "webp":
 		src, err = webp.Decode(bytes.NewReader(raw))
 	default:
-		return fitEntry{}
+		return FitEntry{}
 	}
 	if err != nil {
-		return fitEntry{}
+		return FitEntry{}
 	}
 	w, h := cfg.Width, cfg.Height
-	if scale := math.Min(float64(claudeImageSide)/float64(max(w, h)), 1); scale < 1 {
+	if scale := math.Min(float64(ClaudeImageSide)/float64(max(w, h)), 1); scale < 1 {
 		w = max(int(math.Round(float64(w)*scale)), 1)
 		h = max(int(math.Round(float64(h)*scale)), 1)
-		src = triangleResize(src, w, h)
+		src = TriangleResize(src, w, h)
 	}
 	fits := func(b []byte) bool { return base64.StdEncoding.EncodedLen(len(b)) <= claudeImageBase64 }
 	var out bytes.Buffer
 	if format == "jpeg" {
 		err = jpeg.Encode(&out, src, &jpeg.Options{Quality: 85})
 		if err == nil && fits(out.Bytes()) {
-			return fitEntry{mime: "image/jpeg", data: out.Bytes()}
+			return FitEntry{Mime: "image/jpeg", Data: out.Bytes()}
 		}
 	} else if err = png.Encode(&out, src); err == nil && fits(out.Bytes()) {
-		return fitEntry{mime: "image/png", data: out.Bytes()}
+		return FitEntry{Mime: "image/png", Data: out.Bytes()}
 	}
 	// still over the limit: JPEG, on white where it was clear
 	flat := image.NewRGBA(src.Bounds())
@@ -124,8 +124,8 @@ func claudeImageRefit(data string) fitEntry {
 	for _, q := range []int{75, 60, 40} {
 		out.Reset()
 		if jpeg.Encode(&out, flat, &jpeg.Options{Quality: q}) == nil && fits(out.Bytes()) {
-			return fitEntry{mime: "image/jpeg", data: out.Bytes()}
+			return FitEntry{Mime: "image/jpeg", Data: out.Bytes()}
 		}
 	}
-	return fitEntry{}
+	return FitEntry{}
 }

@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 import (
 	"bytes"
@@ -20,17 +20,17 @@ import (
 // request with '+' and '/' answered (#5697). Every place in magpie that
 // reads an image's bytes (HEIC and webp conversion, resizing, describing,
 // token counts) read them as standard base64 too, and passed over one it
-// couldn't. stdBase64Body writes the inline base64 a client sends as
+// couldn't. StdBase64Body writes the inline base64 a client sends as
 // standard, padded base64 before anything reads the body, so every route
 // has it so: a provider's own protocol passed through, one translated to,
 // a plugin's fetch. Base64 that is standard and padded already is left as
 // it came, byte for byte.
 
-// stdBase64 is s as standard, padded base64 (RFC 4648 §4) when it is the
+// StdBase64 is s as standard, padded base64 (RFC 4648 §4) when it is the
 // URL-safe alphabet (§5) or unpadded; ok is false when s is standard and
 // padded already, or isn't base64 of either alphabet (it then goes as it
 // came, and the vendor says what it says of it).
-func stdBase64(s string) (string, bool) {
+func StdBase64(s string) (string, bool) {
 	if s == "" {
 		return s, false
 	}
@@ -52,7 +52,7 @@ func stdBase64(s string) (string, bool) {
 	return base64.StdEncoding.EncodeToString(raw), true
 }
 
-// mayHoldOddBase64 is whether body may hold base64 stdBase64 would write
+// MayHoldOddBase64 is whether body may hold base64 StdBase64 would write
 // again, read in place: a run of at least 64 base64 characters (of either
 // alphabet) ending a JSON string, with '-' or '_' in it or a length that
 // isn't a multiple of four. Standard base64 of an image has '+' or '/'
@@ -62,7 +62,7 @@ func stdBase64(s string) (string, bool) {
 // It looks back from each quote, not at every byte: a run ends a string
 // only there, and prose stops the look a word back. Its byte-by-byte walk
 // took ~2 ms of each 2 MB request (BenchmarkLargeRequest).
-func mayHoldOddBase64(body []byte) bool {
+func MayHoldOddBase64(body []byte) bool {
 	const least = 64
 	for i := 0; ; i++ {
 		q := bytes.IndexByte(body[i:], '"')
@@ -95,17 +95,17 @@ var base64Class = func() (t [256]uint8) {
 	return t
 }()
 
-// stdBase64Body is the body with each image's inline base64, and each
+// StdBase64Body is the body with each image's inline base64, and each
 // Gemini inlineData part's whatever its type (a PDF, a recording), written
 // as standard, padded base64; the body as it came when there is none.
-func stdBase64Body(proto provider.Protocol, body []byte) []byte {
-	if !mayHoldOddBase64(body) {
+func StdBase64Body(proto provider.Protocol, body []byte) []byte {
+	if !MayHoldOddBase64(body) {
 		return body
 	}
 	if proto == provider.Gemini {
 		return geminiStdBase64(body)
 	}
-	out, err := walkImages(proto, body, func(im imageAt) (json.RawMessage, error) {
+	out, err := Walk(proto, body, func(im ImageAt) (json.RawMessage, error) {
 		rest, ok := strings.CutPrefix(im.Src, "data:")
 		if !ok {
 			return nil, nil
@@ -115,7 +115,7 @@ func stdBase64Body(proto provider.Protocol, body []byte) []byte {
 		if !ok || !isB64 {
 			return nil, nil
 		}
-		std, ok := stdBase64(b64)
+		std, ok := StdBase64(b64)
 		if !ok {
 			return nil, nil
 		}
@@ -147,7 +147,7 @@ func geminiStdBase64(body []byte) []byte {
 				if d.Type != gjson.String || d.Index <= 0 {
 					continue
 				}
-				if std, ok := stdBase64(d.Str); ok {
+				if std, ok := StdBase64(d.Str); ok {
 					q, _ := json.Marshal(std)
 					edits = append(edits, edit{d.Index, d.Index + len(d.Raw), d.Raw, string(q)})
 				}

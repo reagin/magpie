@@ -18,6 +18,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -30,7 +31,7 @@ func heicFixture(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !isHEIC(b) {
+	if !picture.IsHEIC(b) {
 		t.Fatalf("%s is not a HEIC", name)
 	}
 	return base64.StdEncoding.EncodeToString(b)
@@ -99,10 +100,10 @@ func TestHEICGoesAsJPEG(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if !mayHoldHEIC([]byte(c.body)) {
+			if !picture.MayHoldHEIC([]byte(c.body)) {
 				t.Fatal("the scan missed the HEIC")
 			}
-			out := heicAsJPEG(c.proto, []byte(c.body))
+			out := picture.HEICAsJPEG(c.proto, []byte(c.body))
 			if !json.Valid(out) {
 				t.Fatalf("not JSON: %.200s", out)
 			}
@@ -131,7 +132,7 @@ func TestHEICGoesAsJPEG(t *testing.T) {
 					t.Fatalf("the corner's alpha is %#x, want transparent", a)
 				}
 			}
-			if mayHoldHEIC(out) {
+			if picture.MayHoldHEIC(out) {
 				t.Fatalf("a HEIC is still in it")
 			}
 		})
@@ -141,7 +142,7 @@ func TestHEICGoesAsJPEG(t *testing.T) {
 // What the JPEG shows is the photo: its colours come through the decoder,
 // not a blank of the right size.
 func TestHEICPixelsKept(t *testing.T) {
-	out := heicAsJPEG(provider.Chat, []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":"data:image/heic;base64,`+heicFixture(t, "opaque.heic")+`"}]}]}`))
+	out := picture.HEICAsJPEG(provider.Chat, []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":"data:image/heic;base64,`+heicFixture(t, "opaque.heic")+`"}]}]}`))
 	img, _ := sentImage(t, "", gjson.GetBytes(out, "messages.0.content.0.image_url").Str)
 	var lo, hi uint32 = 1 << 16, 0
 	for y := 0; y < 24; y++ {
@@ -176,7 +177,7 @@ func TestNonHEICImageUnchanged(t *testing.T) {
 		// the HEIC's base64 as text a user pasted is not an image
 		{provider.Chat, `{"messages":[{"role":"user","content":"` + heicFixture(t, "opaque.heic") + `"}]}`},
 	} {
-		if out := heicAsJPEG(c.proto, []byte(c.body)); !bytes.Equal(out, []byte(c.body)) {
+		if out := picture.HEICAsJPEG(c.proto, []byte(c.body)); !bytes.Equal(out, []byte(c.body)) {
 			t.Errorf("%s changed:\n%.300s\nto\n%.300s", c.proto, c.body, out)
 		}
 	}
@@ -190,56 +191,56 @@ func TestHEICUnconvertedGoesAsItCame(t *testing.T) {
 		return []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":"data:image/heic;base64,` + b64 + `"}]}]}`)
 	}
 	reset := func() {
-		heicCache.Lock()
-		heicCache.m, heicCache.order, heicCache.size = nil, nil, 0
-		heicCache.Unlock()
+		picture.HEICCache.Lock()
+		picture.HEICCache.Results, picture.HEICCache.Order, picture.HEICCache.Size = nil, nil, 0
+		picture.HEICCache.Unlock()
 	}
 	reset()
 	t.Cleanup(reset)
 
 	cut, _ := base64.StdEncoding.DecodeString(opaque)
 	short := body(base64.StdEncoding.EncodeToString(cut[:len(cut)/2]))
-	if out := heicAsJPEG(provider.Chat, short); !bytes.Equal(out, short) {
+	if out := picture.HEICAsJPEG(provider.Chat, short); !bytes.Equal(out, short) {
 		t.Fatalf("a HEIC cut short changed: %.200s", out)
 	}
 
-	enc := heicEncode
-	t.Cleanup(func() { heicEncode = enc })
-	heicEncode = func([]byte) (string, []byte) { panic("bad file") }
-	if out := heicAsJPEG(provider.Chat, body(opaque)); !bytes.Equal(out, body(opaque)) {
+	enc := picture.HEICEncode
+	t.Cleanup(func() { picture.HEICEncode = enc })
+	picture.HEICEncode = func([]byte) (string, []byte) { panic("bad file") }
+	if out := picture.HEICAsJPEG(provider.Chat, body(opaque)); !bytes.Equal(out, body(opaque)) {
 		t.Fatalf("a decoder's panic changed the body: %.200s", out)
 	}
 	reset()
 
-	wait := heicWait
-	t.Cleanup(func() { heicWait = wait })
-	heicWait = 50 * time.Millisecond
+	wait := picture.HEICWait
+	t.Cleanup(func() { picture.HEICWait = wait })
+	picture.HEICWait = 50 * time.Millisecond
 	release := make(chan struct{})
 	finished := make(chan struct{})
-	heicEncode = func(raw []byte) (string, []byte) {
+	picture.HEICEncode = func(raw []byte) (string, []byte) {
 		defer close(finished)
 		<-release
 		return enc(raw)
 	}
-	if out := heicAsJPEG(provider.Chat, body(opaque)); !bytes.Equal(out, body(opaque)) {
+	if out := picture.HEICAsJPEG(provider.Chat, body(opaque)); !bytes.Equal(out, body(opaque)) {
 		t.Fatalf("a conversion past its wait changed the body: %.200s", out)
 	}
 	// finished later, it serves the next turn from the cache
 	close(release)
 	<-finished
-	heicWait = wait
-	heicEncode = func([]byte) (string, []byte) { t.Error("converted twice"); return "", nil }
+	picture.HEICWait = wait
+	picture.HEICEncode = func([]byte) (string, []byte) { t.Error("converted twice"); return "", nil }
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		heicCache.Lock()
-		n := len(heicCache.m)
-		heicCache.Unlock()
+		picture.HEICCache.Lock()
+		n := len(picture.HEICCache.Results)
+		picture.HEICCache.Unlock()
 		if n == 1 || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	out := heicAsJPEG(provider.Chat, body(opaque))
+	out := picture.HEICAsJPEG(provider.Chat, body(opaque))
 	if _, mime := sentImage(t, "", gjson.GetBytes(out, "messages.0.content.0.image_url").Str); mime != "image/jpeg" {
 		t.Fatalf("the next turn sent %s", mime)
 	}
@@ -284,7 +285,7 @@ func TestHEICReachesPluginAsJPEG(t *testing.T) {
 		}
 		sent := seen[0]
 		mu.Unlock()
-		if mayHoldHEIC(sent) {
+		if picture.MayHoldHEIC(sent) {
 			t.Fatalf("%s: the plugin was sent the HEIC", c.path)
 		}
 		url := ""

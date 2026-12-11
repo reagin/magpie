@@ -24,6 +24,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -31,9 +32,9 @@ import (
 // (codex-rs/utils/image/src/image_tests.rs) and a MacBook's full-screen
 // screenshot as ylorn's would be.
 func TestCodexImageSizeAsCodex(t *testing.T) {
-	high, original := imageLimits{2048, 2500}, imageLimits{6000, 10000}
+	high, original := picture.Limits{Side: 2048, Patches: 2500}, picture.Limits{Side: 6000, Patches: 10000}
 	for _, c := range []struct {
-		l            imageLimits
+		l            picture.Limits
 		w, h, ow, oh int
 	}{
 		{high, 64, 32, 64, 32},
@@ -43,7 +44,7 @@ func TestCodexImageSizeAsCodex(t *testing.T) {
 		{original, 4096, 2048, 4096, 2048},
 		{high, 3456, 2234, 1979, 1280},
 	} {
-		if w, h := c.l.size(c.w, c.h); w != c.ow || h != c.oh {
+		if w, h := c.l.Size(c.w, c.h); w != c.ow || h != c.oh {
 			t.Errorf("%v %dx%d → %dx%d, Codex gives %dx%d", c.l, c.w, c.h, w, h, c.ow, c.oh)
 		}
 	}
@@ -143,7 +144,7 @@ func anys(parts []map[string]any) []any {
 func TestCodexScreenshotSizedAsCodex(t *testing.T) {
 	big := shotURL(t, shotImage(3456, 2234), "png")
 	body := responsesWith(map[string]any{"type": "input_image", "image_url": big})
-	out := codexImagesFit(codexAccount(), provider.Responses, body)
+	out := picture.CodexFit(codexAccount(), provider.Responses, body)
 
 	url := gjson.GetBytes(out, "input.0.content.1.image_url").String()
 	if !strings.HasPrefix(url, "data:image/png;base64,") {
@@ -173,7 +174,7 @@ func TestCodexImagesSizedInEveryPlace(t *testing.T) {
 	)
 	body = []byte(strings.Replace(string(body), `{"text":"the page","type":"input_text"}`,
 		`{"text":"the page","type":"input_text"},{"type":"input_image","image_url":"`+photo+`"}`, 1))
-	out := codexImagesFit(codexAccount(), provider.Responses, body)
+	out := picture.CodexFit(codexAccount(), provider.Responses, body)
 
 	for path, want := range map[string][3]any{
 		"input.0.content.1.image_url": {"jpeg", 1600, 1600},
@@ -206,7 +207,7 @@ func TestCodexImagesThatFitGoAsTheyCame(t *testing.T) {
 		map[string]any{"type": "input_image", "image_url": "data:image/png;base64,bm90IGFuIGltYWdl"},
 		map[string]any{"type": "input_image", "image_url": "https://example.invalid/a.png"},
 	)
-	if out := codexImagesFit(codexAccount(), provider.Responses, body); !bytes.Equal(out, body) {
+	if out := picture.CodexFit(codexAccount(), provider.Responses, body); !bytes.Equal(out, body) {
 		t.Errorf("changed")
 	}
 }
@@ -223,7 +224,7 @@ func TestCodexImagesOnlyForChatGPT(t *testing.T) {
 		{provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude"}}, provider.Responses},
 		{codexAccount(), provider.Chat},
 	} {
-		if out := codexImagesFit(c.p, c.to, body); !bytes.Equal(out, body) {
+		if out := picture.CodexFit(c.p, c.to, body); !bytes.Equal(out, body) {
 			t.Errorf("%s %v: changed", c.p.ID, c.to)
 		}
 	}
@@ -277,11 +278,11 @@ func TestCodexAccountGetsScreenshotAtCodexSize(t *testing.T) {
 // budget bytes, and counts the images made again from here.
 func freshFitted(t *testing.T, budget int) func() int64 {
 	t.Helper()
-	was, wasBudget := fitted, fittedBudget
-	fitted, fittedBudget = &fitCache{m: map[[32]byte]*list.Element{}}, budget
-	t.Cleanup(func() { fitted, fittedBudget = was, wasBudget })
-	from := refits.Load()
-	return func() int64 { return refits.Load() - from }
+	was, wasBudget := picture.Fitted, picture.FittedBudget
+	picture.Fitted, picture.FittedBudget = &picture.FitCache{Entries: map[[32]byte]*list.Element{}}, budget
+	t.Cleanup(func() { picture.Fitted, picture.FittedBudget = was, wasBudget })
+	from := picture.Refits.Load()
+	return func() int64 { return picture.Refits.Load() - from }
 }
 
 // computerUseRequest is a Responses turn with each of shots as a
@@ -321,13 +322,13 @@ func wideShots(t *testing.T, n int) []string {
 // new one, past the 64 images the cache held, and sends the others as the
 // same bytes as before, which the prompt cache needs.
 func TestCodexScreenshotsAreNotFittedAgainEachTurn(t *testing.T) {
-	made := freshFitted(t, fittedBudget)
+	made := freshFitted(t, picture.FittedBudget)
 	shots := wideShots(t, 101)
-	first := codexImagesFit(codexAccount(), provider.Responses, computerUseRequest(shots[:100]))
+	first := picture.CodexFit(codexAccount(), provider.Responses, computerUseRequest(shots[:100]))
 	if n := made(); n != 100 {
 		t.Fatalf("the first turn made %d images, want 100", n)
 	}
-	next := codexImagesFit(codexAccount(), provider.Responses, computerUseRequest(shots))
+	next := picture.CodexFit(codexAccount(), provider.Responses, computerUseRequest(shots))
 	if n := made() - 100; n != 1 {
 		t.Errorf("the next turn made %d images again, want only its new one", n)
 	}
@@ -360,7 +361,7 @@ func TestCodexFittedImagesPastTheBudget(t *testing.T) {
 	// ten, and must leave out an eleventh from either.
 	sizes := make([]int, len(shots))
 	for i, shot := range shots {
-		sizes[i] = len(fitKeyEntry(t, shot).data)
+		sizes[i] = len(fitKeyEntry(t, shot).Data)
 	}
 	sum := func(from, to int) (n int) {
 		for _, one := range sizes[from:to] {
@@ -376,26 +377,26 @@ func TestCodexFittedImagesPastTheBudget(t *testing.T) {
 	body := computerUseRequest(shots)
 	was := int64(0)
 	for turn := 1; turn <= 3; turn++ {
-		codexImagesFit(codexAccount(), provider.Responses, body)
+		picture.CodexFit(codexAccount(), provider.Responses, body)
 		n := made() - was
 		was += n
 		if turn == 1 && n != 30 || turn > 1 && n != 20 {
 			t.Errorf("turn %d made %d of 30 images, with 10 kept", turn, n)
 		}
-		fitted.Lock()
-		held := fitted.bytes
-		fitted.Unlock()
-		if held > fittedBudget {
-			t.Errorf("turn %d: %d bytes held, past the budget of %d", turn, held, fittedBudget)
+		picture.Fitted.Lock()
+		held := picture.Fitted.Bytes
+		picture.Fitted.Unlock()
+		if held > picture.FittedBudget {
+			t.Errorf("turn %d: %d bytes held, past the budget of %d", turn, held, picture.FittedBudget)
 		}
 	}
 }
 
 // fitKeyEntry is shot fitted to Codex's high limits, made directly.
-func fitKeyEntry(t *testing.T, shot string) fitEntry {
+func fitKeyEntry(t *testing.T, shot string) picture.FitEntry {
 	t.Helper()
-	e := codexImageRefit(shot[strings.IndexByte(shot, ',')+1:], imageLimits{2048, 2500})
-	if e.data == nil {
+	e := picture.CodexRefit(shot[strings.IndexByte(shot, ',')+1:], picture.Limits{Side: 2048, Patches: 2500})
+	if e.Data == nil {
 		t.Fatal("the screenshot fits as it came")
 	}
 	return e
@@ -455,7 +456,7 @@ func allocDuring(f func()) uint64 {
 // and four such images in one request held 1.7 GB: a process the system
 // kills, off 260 bytes of an upload. What a decode may hold is judged
 // from the declaration now, before it decodes, and it is the same measure
-// for every format (codexImageMaxBytes, four bytes a pixel for anything
+// for every format (picture.CodexMaxBytes, four bytes a pixel for anything
 // with colour, as image/png allocates it).
 func TestCodexAHeaderAloneCantHoldPastTheBudget(t *testing.T) {
 	if testing.Short() {
@@ -477,17 +478,17 @@ func TestCodexAHeaderAloneCantHoldPastTheBudget(t *testing.T) {
 		}
 		b64 := url[strings.IndexByte(url, ',')+1:]
 		held := allocDuring(func() {
-			codexImageRefit(b64, imageLimits{2048, 2500})
+			picture.CodexRefit(b64, picture.Limits{Side: 2048, Patches: 2500})
 		})
-		if held > codexImageMaxBytes {
+		if held > picture.CodexMaxBytes {
 			t.Errorf("%s: %d bytes of upload held %d MB, past the %d MB a decode may hold",
-				c.what, len(url), held>>20, codexImageMaxBytes>>20)
+				c.what, len(url), held>>20, picture.CodexMaxBytes>>20)
 		}
 	}
 }
 
 // The same, in one request: four headers each declaring a size it may not
-// hold, which codexImagesFit used to make side by side.
+// hold, which picture.CodexFit used to make side by side.
 func TestCodexFourHeadersInOneRequestCantHoldTheHeap(t *testing.T) {
 	const allowed = 128 << 20
 	if testing.Short() {
@@ -501,7 +502,7 @@ func TestCodexFourHeadersInOneRequestCantHoldTheHeap(t *testing.T) {
 	}
 	body := computerUseRequest(urls)
 	held := allocDuring(func() {
-		codexImagesFit(codexAccount(), provider.Responses, body)
+		picture.CodexFit(codexAccount(), provider.Responses, body)
 	})
 	if held > allowed {
 		t.Errorf("%d bytes of upload, sent as 4 images in one request, held %d MB, past %d MB",
@@ -526,15 +527,15 @@ func TestCodexRealScreenshotsFitBytesTheyHold(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			holds, ok := imageHolds(cfg, f)
-			if !ok || len(raw)+holds > codexImageMaxBytes {
+			holds, ok := picture.Holds(cfg, f)
+			if !ok || len(raw)+holds > picture.CodexMaxBytes {
 				t.Fatalf("%dx%d %s holds %d MB: a real screenshot is turned away", c.w, c.h, format, holds>>20)
 			}
-			e := codexImageRefit(url[strings.IndexByte(url, ',')+1:], imageLimits{2048, 2500})
-			if e.data == nil {
+			e := picture.CodexRefit(url[strings.IndexByte(url, ',')+1:], picture.Limits{Side: 2048, Patches: 2500})
+			if e.Data == nil {
 				t.Fatalf("%dx%d %s went as it came", c.w, c.h, format)
 			}
-			if m, _ := shotDecode(t, "data:"+e.mime+";base64,"+base64.StdEncoding.EncodeToString(e.data)); m == nil {
+			if m, _ := shotDecode(t, "data:"+e.Mime+";base64,"+base64.StdEncoding.EncodeToString(e.Data)); m == nil {
 				t.Fatalf("%dx%d %s: what was made isn't an image", c.w, c.h, format)
 			}
 		}
@@ -569,7 +570,7 @@ func TestCodexFittingHoldsTheBudget(t *testing.T) {
 		{"one past the budget on its own, alone", []int{400 * mb, 10 * mb}, 100 * mb, [][2]int{{0, 1}, {1, 2}}},
 		{"nothing to make", nil, 100 * mb, nil},
 	} {
-		got := fitInHand(c.holds, c.budget)
+		got := picture.FitInHand(c.holds, c.budget)
 		if len(got) != len(c.want) {
 			t.Errorf("%s: %d batches %v, want %d %v", c.what, len(got), got, len(c.want), c.want)
 			continue
@@ -600,9 +601,9 @@ func TestCodexFittingHoldsTheBudget(t *testing.T) {
 // A request whose images fit the budget is made as it was: the batching
 // changes nothing for the screenshots a real turn carries.
 func TestCodexFittingLeavesATurnThatFitsAsItWas(t *testing.T) {
-	made := freshFitted(t, fittedBudget)
+	made := freshFitted(t, picture.FittedBudget)
 	shots := wideShots(t, 8)
-	if out := codexImagesFit(codexAccount(), provider.Responses, computerUseRequest(shots)); len(out) == 0 {
+	if out := picture.CodexFit(codexAccount(), provider.Responses, computerUseRequest(shots)); len(out) == 0 {
 		t.Fatal("no reply body")
 	}
 	if n := made(); n != 8 {
@@ -610,32 +611,32 @@ func TestCodexFittingLeavesATurnThatFitsAsItWas(t *testing.T) {
 	}
 }
 
-// What no request has sent for fittedIdle is let go.
+// What no request has sent for picture.FittedIdle is let go.
 func TestCodexFittedImagesLetGoWhenIdle(t *testing.T) {
-	made := freshFitted(t, fittedBudget)
+	made := freshFitted(t, picture.FittedBudget)
 	shots := wideShots(t, 2)
-	codexImagesFit(codexAccount(), provider.Responses, computerUseRequest(shots[:1]))
-	fitted.Lock()
-	for el := fitted.order.Front(); el != nil; el = el.Next() {
-		el.Value.(*fitItem).used = time.Now().Add(-fittedIdle - time.Minute)
+	picture.CodexFit(codexAccount(), provider.Responses, computerUseRequest(shots[:1]))
+	picture.Fitted.Lock()
+	for el := picture.Fitted.Order.Front(); el != nil; el = el.Next() {
+		el.Value.(*picture.FitItem).Used = time.Now().Add(-picture.FittedIdle - time.Minute)
 	}
-	fitted.Unlock()
-	codexImagesFit(codexAccount(), provider.Responses, computerUseRequest(shots[1:]))
-	fitted.Lock()
-	n, held := len(fitted.m), fitted.bytes
-	fitted.Unlock()
+	picture.Fitted.Unlock()
+	picture.CodexFit(codexAccount(), provider.Responses, computerUseRequest(shots[1:]))
+	picture.Fitted.Lock()
+	n, held := len(picture.Fitted.Entries), picture.Fitted.Bytes
+	picture.Fitted.Unlock()
 	if n != 1 || made() != 2 {
 		t.Errorf("%d kept after the first went idle, %d made", n, made())
 	}
-	if want := len(fitKeyEntry(t, shots[1]).data); held != want {
+	if want := len(fitKeyEntry(t, shots[1]).Data); held != want {
 		t.Errorf("%d bytes held, want %d", held, want)
 	}
 }
 
 // A JPEG's frame header can sit behind an EXIF segment of up to 64 KB, and
-// a phone photo's often does. fitHolds read only the first 4 KB of base64
+// a phone photo's often does. picture.FitHolds read only the first 4 KB of base64
 // for it, counted such an image as holding nothing, and put it in a batch
-// with three others each holding up to codexImageMaxBytes. It is counted
+// with three others each holding up to picture.CodexMaxBytes. It is counted
 // now for what it holds, wherever its header is.
 func TestCodexAHeaderBehindExifIsCounted(t *testing.T) {
 	var shot bytes.Buffer
@@ -653,13 +654,13 @@ func TestCodexAHeaderBehindExifIsCounted(t *testing.T) {
 		t.Fatalf("the photo isn't a JPEG: %v", err)
 	}
 	cfg := image.Config{ColorModel: color.YCbCrModel, Width: 3456, Height: 2234}
-	pixels, _ := imageHolds(cfg, "jpeg")
-	if got, want := fitHolds(url), len(withExif)+pixels; got != want {
+	pixels, _ := picture.Holds(cfg, "jpeg")
+	if got, want := picture.FitHolds(url), len(withExif)+pixels; got != want {
 		t.Errorf("a JPEG with its header behind %d KB of EXIF holds %d MB, want %d MB", len(exif)>>10, got>>20, want>>20)
 	}
 }
 
-// imageJobBodies are bodies imageJobs must read as gjson did; %u is a \u
+// imageJobBodies are bodies picture.Jobs must read as gjson did; %u is a \u
 // escape.
 var imageJobBodies = []string{
 	`{"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"},{"type":"input_image","image_url":"data:image/png;base64,AAAA"}]}]}`,
@@ -690,7 +691,7 @@ var imageJobBodies = []string{
 	" \n{ \"input\" : [ { \"content\" : [ { \"image_url\" : \"data:spaced\" , \"type\" : \"input_image\" } ] } ] }\n",
 }
 
-// imageJobs reads a body as gjson did, a truncated one at every length
+// picture.Jobs reads a body as gjson did, a truncated one at every length
 // too (#8033).
 func TestImageJobsSameAsBefore(t *testing.T) {
 	long := `{"model":"gpt-6","input":[` + strings.Repeat(`{"type":"message","role":"user","content":[{"type":"input_text","text":"look"},{"type":"input_image","image_url":"data:image/png;base64,`+strings.Repeat("A", 4096)+`","detail":"high"}]},`, 12) +
@@ -702,11 +703,11 @@ func TestImageJobsSameAsBefore(t *testing.T) {
 	type job struct {
 		at, end int
 		url     string
-		l       imageLimits
+		l       picture.Limits
 	}
-	of := func(js []fitJob) (out []job) {
+	of := func(js []picture.FitJob) (out []job) {
 		for _, j := range js {
-			out = append(out, job{j.at, j.end, j.url, j.l})
+			out = append(out, job{j.At, j.End, j.URL, j.Limits})
 		}
 		return out
 	}
@@ -716,7 +717,7 @@ func TestImageJobsSameAsBefore(t *testing.T) {
 				continue
 			}
 			body := []byte(b[:n])
-			if got, want := of(imageJobs(body)), of(gjsonImageJobs(body)); !slices.Equal(got, want) {
+			if got, want := of(picture.Jobs(body)), of(picture.GJSONJobs(body)); !slices.Equal(got, want) {
 				t.Fatalf("%.300q (%d bytes):\n now %v\n was %v", body, len(body), got, want)
 			}
 		}
@@ -735,7 +736,7 @@ func TestImageJobsSameAsBefore(t *testing.T) {
 		{imageJobBodies[10], 2},
 		{imageJobBodies[13], 1},
 	} {
-		if got := imageJobs([]byte(strings.ReplaceAll(c.body, "%u", `\u`))); len(got) != c.want {
+		if got := picture.Jobs([]byte(strings.ReplaceAll(c.body, "%u", `\u`))); len(got) != c.want {
 			t.Errorf("%.200q: %d images, want %d", c.body, len(got), c.want)
 		}
 	}
@@ -769,12 +770,12 @@ func BenchmarkCodexImagesFitWarmLarge(b *testing.B) {
 	sb.WriteString(`]}`)
 	body := []byte(sb.String())
 	p := codexAccount()
-	_ = codexImagesFit(p, provider.Responses, body)
+	_ = picture.CodexFit(p, provider.Responses, body)
 	b.Run("fit", func(b *testing.B) {
 		b.SetBytes(int64(len(body)))
 		b.ReportAllocs()
 		for range b.N {
-			if out := codexImagesFit(p, provider.Responses, body); len(out) == 0 {
+			if out := picture.CodexFit(p, provider.Responses, body); len(out) == 0 {
 				b.Fatal("empty body")
 			}
 		}
@@ -783,14 +784,14 @@ func BenchmarkCodexImagesFitWarmLarge(b *testing.B) {
 		b.SetBytes(int64(len(body)))
 		b.ReportAllocs()
 		for range b.N {
-			imageJobs(body)
+			picture.Jobs(body)
 		}
 	})
 	b.Run("walk/before", func(b *testing.B) {
 		b.SetBytes(int64(len(body)))
 		b.ReportAllocs()
 		for range b.N {
-			gjsonImageJobs(body)
+			picture.GJSONJobs(body)
 		}
 	})
 }

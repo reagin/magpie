@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -22,9 +23,9 @@ import (
 //     them;
 //   - an input item other than a message, a function call, its output or
 //     reasoning (a custom tool's call, an agent_message, a compaction) is
-//     translated the same way (input_kinds.go);
-//   - more images than Mistral takes in one request (mistralMaxImages)
-//     go on Chat, where the oldest are left out (mistral_images.go);
+//     translated the same way (picture/kinds.go);
+//   - more images than Mistral takes in one request (picture.MistralMax)
+//     go on Chat, where the oldest are left out (picture/mistral.go);
 //   - a value of store, background, truncation or top_logprobs Mistral's
 //     schema has no room for (it takes store false, background false,
 //     truncation "disabled", top_logprobs 0) is left out of the body, and
@@ -63,11 +64,11 @@ func otherThanFunctions(raw []byte) (found bool) {
 }
 
 // mistralImagesOver reports whether a Responses body carries more images
-// than Mistral takes in one request, counted as mistralImageLimit counts
+// than Mistral takes in one request, counted as picture.MistralLimit counts
 // a Chat body's: a mention in text counts too, and sends the request to
 // Chat, where it is counted part by part.
 func mistralImagesOver(body []byte) bool {
-	return bytes.Count(body, []byte(`"input_image"`)) > mistralMaxImages
+	return bytes.Count(body, []byte(`"input_image"`)) > picture.MistralMax
 }
 
 // mistralResponsesFit is a Responses body bound for Mistral without the

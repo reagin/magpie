@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 // A request's inline images, kept apart from its text for the views that
 // show the request again: the Routing card and the Sessions page
@@ -8,7 +8,7 @@ package gateway
 // card's text and pictures, and one over conversationBodyMax its turn.
 // Almost all of such a body is base64, so each view keeps it with every
 // picture swapped for a short ref, and the card reads the picture back
-// from keptImages, in memory only and bounded, as the bodies are.
+// from Kept, in memory only and bounded, as the bodies are.
 //
 // A picture is kept while a body that names it is: each body that keeps
 // a ref holds the picture (keptBody.images, lastArchived), and lets go of
@@ -25,13 +25,13 @@ import (
 )
 
 const (
-	// imageRef stands in a lean body for a picture's base64, followed by
-	// its id in keptImages; never sent anywhere, and not base64, so a
+	// Ref stands in a lean body for a picture's base64, followed by
+	// its id in Kept; never sent anywhere, and not base64, so a
 	// picture's checks never take it for one
-	imageRef = "magpie-image:"
-	// leanMin is the shortest string swapped: a smaller picture costs
+	Ref = "magpie-image:"
+	// LeanMin is the shortest string swapped: a smaller picture costs
 	// less than its ref's bookkeeping
-	leanMin = 1 << 10
+	LeanMin = 1 << 10
 	// keptImagesMax is what the kept pictures take at most together, the
 	// least recently used going first, held or not
 	keptImagesMax = 128 << 20
@@ -47,57 +47,57 @@ type keptImage struct {
 
 type keptImageStore struct {
 	sync.Mutex
-	bySum map[[32]byte]*list.Element
+	BySum map[[32]byte]*list.Element
 	byID  map[int64]*list.Element
-	lru   *list.List // front: the newest
-	size  int
+	LRU   *list.List // front: the newest
+	Size  int
 	next  int64
 }
 
-var keptImages = keptImageStore{bySum: map[[32]byte]*list.Element{}, byID: map[int64]*list.Element{}, lru: list.New()}
+var Kept = keptImageStore{BySum: map[[32]byte]*list.Element{}, byID: map[int64]*list.Element{}, LRU: list.New()}
 
 // keepImage keeps a picture's base64, held once more, giving its id; the
 // same picture keeps one id. Whoever keeps the ref lets go of it
-// (letGoImages).
+// (LetGo).
 func keepImage(b64 []byte) int64 {
 	sum := sha256.Sum256(b64)
-	k := &keptImages
+	k := &Kept
 	k.Lock()
 	defer k.Unlock()
-	if e, ok := k.bySum[sum]; ok {
-		k.lru.MoveToFront(e)
+	if e, ok := k.BySum[sum]; ok {
+		k.LRU.MoveToFront(e)
 		im := e.Value.(*keptImage)
 		im.held++
 		return im.id
 	}
 	k.next++
 	im := &keptImage{id: k.next, sum: sum, b64: string(b64), held: 1}
-	e := k.lru.PushFront(im)
-	k.bySum[sum], k.byID[im.id] = e, e
-	k.size += len(im.b64)
-	for k.size > keptImagesMax && k.lru.Len() > 1 {
-		k.drop(k.lru.Back())
+	e := k.LRU.PushFront(im)
+	k.BySum[sum], k.byID[im.id] = e, e
+	k.Size += len(im.b64)
+	for k.Size > keptImagesMax && k.LRU.Len() > 1 {
+		k.drop(k.LRU.Back())
 	}
 	return im.id
 }
 
-// drop takes a kept picture out; keptImages is held.
+// drop takes a kept picture out; Kept is held.
 func (k *keptImageStore) drop(e *list.Element) {
 	im := e.Value.(*keptImage)
-	k.lru.Remove(e)
-	delete(k.bySum, im.sum)
+	k.LRU.Remove(e)
+	delete(k.BySum, im.sum)
 	delete(k.byID, im.id)
-	k.size -= len(im.b64)
+	k.Size -= len(im.b64)
 }
 
-// holdImages holds the pictures ids name once more, for a reader of a
+// Hold holds the pictures ids name once more, for a reader of a
 // body that names them while the body may go; those gone already are
 // left so.
-func holdImages(ids []int64) {
+func Hold(ids []int64) {
 	if len(ids) == 0 {
 		return
 	}
-	k := &keptImages
+	k := &Kept
 	k.Lock()
 	defer k.Unlock()
 	for _, id := range ids {
@@ -107,13 +107,13 @@ func holdImages(ids []int64) {
 	}
 }
 
-// letGoImages lets go of the pictures ids name once each, as keepImage or
-// holdImages held them; one no body holds any more goes.
-func letGoImages(ids []int64) {
+// LetGo lets go of the pictures ids name once each, as keepImage or
+// Hold held them; one no body holds any more goes.
+func LetGo(ids []int64) {
 	if len(ids) == 0 {
 		return
 	}
-	k := &keptImages
+	k := &Kept
 	k.Lock()
 	defer k.Unlock()
 	for _, id := range ids {
@@ -128,21 +128,21 @@ func letGoImages(ids []int64) {
 	}
 }
 
-// keptImageOf is the base64 of the picture a ref names; false when it
+// KeptOf is the base64 of the picture a ref names; false when it
 // has gone.
-func keptImageOf(ref string) (string, bool) {
+func KeptOf(ref string) (string, bool) {
 	id, err := strconv.ParseInt(ref, 10, 64)
 	if err != nil {
 		return "", false
 	}
-	k := &keptImages
+	k := &Kept
 	k.Lock()
 	defer k.Unlock()
 	e, ok := k.byID[id]
 	if !ok {
 		return "", false
 	}
-	k.lru.MoveToFront(e)
+	k.LRU.MoveToFront(e)
 	return e.Value.(*keptImage).b64, true
 }
 
@@ -219,7 +219,7 @@ func imagePayload(s []byte) (int, bool) {
 			return 0, false
 		}
 	}
-	if len(s)-at < leanMin {
+	if len(s)-at < LeanMin {
 		return 0, false
 	}
 	for _, c := range s[at:] {
@@ -230,13 +230,13 @@ func imagePayload(s []byte) (int, bool) {
 	return at, true
 }
 
-// leanImages is a JSON body with each inline picture's base64 swapped for
-// a ref: kept in keptImages for the card to draw again when keep, a bare
+// Lean is a JSON body with each inline picture's base64 swapped for
+// a ref: kept in Kept for the card to draw again when keep, a bare
 // ref otherwise (the Sessions page shows a picture as [image]). The body
 // itself when it has none. Only JSON strings without escapes are read, so
 // the body's shape is never changed. kept is the ids the lean body holds,
-// one a ref, for whoever keeps it to let go of (letGoImages).
-func leanImages(body []byte, keep bool) (lean []byte, kept []int64) {
+// one a ref, for whoever keeps it to let go of (LetGo).
+func Lean(body []byte, keep bool) (lean []byte, kept []int64) {
 	var out []byte
 	last := 0
 	for i := 0; i < len(body); {
@@ -270,7 +270,7 @@ func leanImages(body []byte, keep bool) (lean []byte, kept []int64) {
 		if !closed {
 			break
 		}
-		if s := body[i+1 : j]; !escaped && len(s) >= leanMin {
+		if s := body[i+1 : j]; !escaped && len(s) >= LeanMin {
 			switch s[0] {
 			case 'd', 'i', '/', 'R', 'U':
 				if bytes.IndexByte(s, '\\') < 0 {
@@ -278,7 +278,7 @@ func leanImages(body []byte, keep bool) (lean []byte, kept []int64) {
 						if out == nil {
 							out = make([]byte, 0, len(body)/8)
 						}
-						ref := imageRef
+						ref := Ref
 						if keep {
 							id := keepImage(s[at:])
 							kept = append(kept, id)

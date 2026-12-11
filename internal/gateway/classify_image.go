@@ -27,6 +27,7 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -39,7 +40,7 @@ const (
 
 // classifyThumbLimits keys the thumbnails in fitted, apart from the images
 // fitted for Codex and Claude Code.
-var classifyThumbLimits = imageLimits{side: classifyThumbSide, patches: -2}
+var classifyThumbLimits = picture.Limits{Side: classifyThumbSide, Patches: -2}
 
 // saidThumb is the first image the user's message the classifier is asked
 // about sends inline (saidImages' message), made small (classifyThumb), as
@@ -54,9 +55,9 @@ func saidThumb(req *Request) string {
 			continue
 		}
 		data := p.Data
-		if ref, ok := strings.CutPrefix(data, imageRef); ok {
-			// a picture a lean body kept apart (leanImages)
-			if data, ok = keptImageOf(ref); !ok {
+		if ref, ok := strings.CutPrefix(data, picture.Ref); ok {
+			// a picture a lean body kept apart (picture.Lean)
+			if data, ok = picture.KeptOf(ref); !ok {
 				return ""
 			}
 		}
@@ -70,34 +71,34 @@ func saidThumb(req *Request) string {
 // JPEG, as a data URL; "" when it can't be read. Kept in fitted, so a turn
 // asked about again, or by the next classifier, isn't decoded again.
 func classifyThumb(mediaType, data string) string {
-	if data == "" || len(data) > codexImageMaxBytes {
+	if data == "" || len(data) > picture.CodexMaxBytes {
 		return ""
 	}
-	key := fitKey(mediaType+";"+data, classifyThumbLimits)
-	e, ok := fitted.get(key)
+	key := picture.FitKey(mediaType+";"+data, classifyThumbLimits)
+	e, ok := picture.Fitted.Get(key)
 	if !ok {
 		e = classifyThumbOf(data)
-		fitted.put(key, e)
+		picture.Fitted.Put(key, e)
 	}
-	return e.url()
+	return e.URL()
 }
 
 // classifyThumbOf is the thumbnail of an image's base64, or an entry with
 // no data when it can't be read.
-func classifyThumbOf(b64 string) fitEntry {
+func classifyThumbOf(b64 string) picture.FitEntry {
 	raw, err := base64.StdEncoding.DecodeString(b64)
 	if err != nil {
-		return fitEntry{}
+		return picture.FitEntry{}
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
-		return fitEntry{}
+		return picture.FitEntry{}
 	}
 	// what the pixels and the bytes they came in will hold together, so
 	// that a header of a few bytes can't ask for a gigabyte
-	holds, ok := imageHolds(cfg, format)
-	if !ok || len(raw)+holds > codexImageMaxBytes {
-		return fitEntry{}
+	holds, ok := picture.Holds(cfg, format)
+	if !ok || len(raw)+holds > picture.CodexMaxBytes {
+		return picture.FitEntry{}
 	}
 	var src image.Image
 	switch format {
@@ -110,25 +111,25 @@ func classifyThumbOf(b64 string) fitEntry {
 	case "webp":
 		src, err = webp.Decode(bytes.NewReader(raw))
 	default:
-		return fitEntry{}
+		return picture.FitEntry{}
 	}
 	if err != nil {
-		return fitEntry{}
+		return picture.FitEntry{}
 	}
 	w, h := cfg.Width, cfg.Height
 	if scale := float64(classifyThumbSide) / float64(max(w, h)); scale < 1 {
 		w = max(int(math.Round(float64(w)*scale)), 1)
 		h = max(int(math.Round(float64(h)*scale)), 1)
-		src = triangleResize(src, w, h)
+		src = picture.TriangleResize(src, w, h)
 	}
 	flat := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.Draw(flat, flat.Rect, image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.Draw(flat, flat.Rect, src, src.Bounds().Min, draw.Over)
 	var out bytes.Buffer
 	if jpeg.Encode(&out, flat, &jpeg.Options{Quality: classifyThumbQuality}) != nil {
-		return fitEntry{}
+		return picture.FitEntry{}
 	}
-	return fitEntry{mime: "image/jpeg", data: out.Bytes()}
+	return picture.FitEntry{Mime: "image/jpeg", Data: out.Bytes()}
 }
 
 // classifierSees is whether model, a classifier asked in words, takes

@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
@@ -69,8 +70,8 @@ func recordConversation(w http.ResponseWriter, r *http.Request, proto provider.P
 	}
 	at := time.Now()
 	// pictures show as [image]: their base64 out first, so a turn of
-	// pictures isn't cut past conversationBodyMax (leanImages)
-	body, _ = leanImages(body, false)
+	// pictures isn't cut past conversationBodyMax (picture.Lean)
+	body, _ = picture.Lean(body, false)
 	input := append([]byte(nil), body[:min(len(body), conversationBodyMax)]...)
 	sink := &conversationWriter{captureResponseWriter: &captureResponseWriter{
 		ResponseWriter: w, full: &spool{limit: conversationBodyMax, pattern: "magpie-conversation-*"},

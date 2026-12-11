@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -50,7 +51,7 @@ type keptBody struct {
 	// plain: body went unmasked, and is masked when its text is read
 	plain bool
 	// images are the kept pictures body names, held while it is kept
-	// (leanImages)
+	// (picture.Lean)
 	images []int64
 }
 
@@ -63,10 +64,10 @@ func (t *trace) keepBody(id int64, from provider.Protocol, body []byte, plain bo
 		return
 	}
 	// its pictures kept apart, so a conversation of pictures keeps its
-	// text (leanImages)
-	body, images := leanImages(body, true)
+	// text (picture.Lean)
+	body, images := picture.Lean(body, true)
 	if len(body) == 0 || len(body) > promptBodyMax {
-		letGoImages(images)
+		picture.LetGo(images)
 		return
 	}
 	// what is kept is looked at outside the lock: its pieces are never
@@ -90,7 +91,7 @@ func (t *trace) keepBody(id int64, from provider.Protocol, body []byte, plain bo
 	for len(t.bodies) > promptBodies || total > promptBodiesMax {
 		total -= t.bodies[0].n
 		// its pictures go with it, unless a body kept still names them
-		letGoImages(t.bodies[0].images)
+		picture.LetGo(t.bodies[0].images)
 		t.bodies[0] = keptBody{}
 		t.bodies = t.bodies[1:]
 	}
@@ -115,9 +116,9 @@ func (t *trace) keptBodyOf(id int64) (kb keptBody, done func(), ok bool) {
 	defer t.mu.Unlock()
 	for _, b := range t.bodies {
 		if b.id == id {
-			holdImages(b.images)
+			picture.Hold(b.images)
 			b.body = b.whole()
-			return b, func() { letGoImages(b.images) }, true
+			return b, func() { picture.LetGo(b.images) }, true
 		}
 	}
 	return keptBody{}, func() {}, false
@@ -317,28 +318,28 @@ func archivedMasked(id int64, body []byte) (masked []byte, done func(), ok bool)
 	lastArchived.Lock()
 	if lastArchived.id == id && lastArchived.sum == sum {
 		b, images := lastArchived.body, lastArchived.images
-		holdImages(images)
+		picture.Hold(images)
 		lastArchived.Unlock()
-		return b, func() { letGoImages(images) }, true
+		return b, func() { picture.LetGo(images) }, true
 	}
 	lastArchived.Unlock()
-	body, images := leanImages(body, true)
+	body, images := picture.Lean(body, true)
 	if len(body) > promptBodyMax {
-		letGoImages(images)
+		picture.LetGo(images)
 		return nil, none, false
 	}
 	if masked = maskedCopy(context.Background(), body); masked == nil {
-		letGoImages(images)
+		picture.LetGo(images)
 		return nil, none, false
 	}
-	// held once for lastArchived (leanImages) and once for the reader
-	holdImages(images)
+	// held once for lastArchived (picture.Lean) and once for the reader
+	picture.Hold(images)
 	lastArchived.Lock()
 	old := lastArchived.images
 	lastArchived.id, lastArchived.sum, lastArchived.body, lastArchived.images = id, sum, masked, images
 	lastArchived.Unlock()
-	letGoImages(old)
-	return masked, func() { letGoImages(images) }, true
+	picture.LetGo(old)
+	return masked, func() { picture.LetGo(images) }, true
 }
 
 // promptTextOf is the part kind of a prompt read from body, its sizes
@@ -469,9 +470,9 @@ func dataImage(u string) string {
 	if !ok || data == "" {
 		return ""
 	}
-	if ref, isRef := strings.CutPrefix(data, imageRef); isRef {
-		// a picture a lean body kept apart (leanImages)
-		if data, ok = keptImageOf(ref); !ok {
+	if ref, isRef := strings.CutPrefix(data, picture.Ref); isRef {
+		// a picture a lean body kept apart (picture.Lean)
+		if data, ok = picture.KeptOf(ref); !ok {
 			return ""
 		}
 		u = head + "," + data

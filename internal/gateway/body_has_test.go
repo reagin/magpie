@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/gwtest"
+	"github.com/yetone/magpie/internal/gateway/picture"
 )
 
 // TestBodyIndexIsIndex holds fastjson.BodyIndex to bytes.Index: needles at the
@@ -71,7 +72,7 @@ func BenchmarkBodyHas(b *testing.B) {
 	}
 }
 
-// oddBase64Walk is mayHoldOddBase64 as it walked every byte, the answer
+// oddBase64Walk is picture.MayHoldOddBase64 as it walked every byte, the answer
 // its look back from each quote must give.
 func oddBase64Walk(body []byte) bool {
 	const least = 64
@@ -120,7 +121,7 @@ func TestOddBase64LooksAsItWalked(t *testing.T) {
 		if want {
 			yes++
 		}
-		if got := mayHoldOddBase64(b); got != want {
+		if got := picture.MayHoldOddBase64(b); got != want {
 			t.Fatalf("mayHoldOddBase64(%q) = %v, want %v", b, got, want)
 		}
 	}
@@ -129,7 +130,7 @@ func TestOddBase64LooksAsItWalked(t *testing.T) {
 	}
 	for _, p := range []provider.Protocol{provider.Responses, provider.Chat, provider.Anthropic} {
 		body := gwtest.LargeConversation(p, "fake/m1", 20_000)
-		if got, want := mayHoldOddBase64(body), oddBase64Walk(body); got != want {
+		if got, want := picture.MayHoldOddBase64(body), oddBase64Walk(body); got != want {
 			t.Errorf("%s: %v, want %v", p, got, want)
 		}
 	}

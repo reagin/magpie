@@ -14,6 +14,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -196,16 +197,16 @@ func TestMessagesPairedFastAndUnicodeEscapes(t *testing.T) {
 }
 
 func TestLeanImagesAndFactsEquivalence(t *testing.T) {
-	b64 := "iVBORw0KGgo" + strings.Repeat("A", leanMin+64)
+	b64 := "iVBORw0KGgo" + strings.Repeat("A", picture.LeanMin+64)
 	body := []byte(`{"a":"` + b64 + `","b":"data:image/png;base64,` + b64 + `","c":"` + b64[:100] + `","d":"` + b64 + `\n"}`)
-	lean, kept := leanImages(body, false)
+	lean, kept := picture.Lean(body, false)
 	if len(kept) != 0 {
 		t.Fatalf("unexpected kept ids: %v", kept)
 	}
-	if bytes.Contains(lean, []byte(`"a":"iVBOR`)) || !bytes.Contains(lean, []byte(`"a":"`+imageRef+`"`)) {
+	if bytes.Contains(lean, []byte(`"a":"iVBOR`)) || !bytes.Contains(lean, []byte(`"a":"`+picture.Ref+`"`)) {
 		t.Fatalf("bare PNG not swapped: %s", lean)
 	}
-	if !bytes.Contains(lean, []byte(`"b":"data:image/png;base64,`+imageRef+`"`)) {
+	if !bytes.Contains(lean, []byte(`"b":"data:image/png;base64,`+picture.Ref+`"`)) {
 		t.Fatalf("data URI PNG not swapped: %s", lean)
 	}
 	if !bytes.Contains(lean, []byte(`"c":"`+b64[:100]+`"`)) || !bytes.Contains(lean, []byte(`\n"`)) {

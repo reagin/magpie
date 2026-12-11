@@ -32,6 +32,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/platform/filememo"
@@ -2468,9 +2469,9 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// counted as the HEIC photos in it will be sent (heic.go), their
-	// base64 read as it will be sent (base64_input.go)
-	body = heicAsJPEG(provider.Anthropic, stdBase64Body(provider.Anthropic, body))
+	// counted as the HEIC photos in it will be sent (picture/heic.go), their
+	// base64 read as it will be sent (picture/base64.go)
+	body = picture.HEICAsJPEG(provider.Anthropic, picture.StdBase64Body(provider.Anthropic, body))
 	var err error
 	var model string
 	body, model, err = requestModel(body)
@@ -2855,7 +2856,7 @@ func (s *Server) gemini(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// one spelling, for what reads the body after — the images a model
-	// that can't see is shown in words of (image_input.go) too (#934)
+	// that can't see is shown in words of (picture/picture.go) too (#934)
 	body = geminiCamel(body)
 	var err error
 	if err := decodeRequest(body, &struct{}{}); err != nil {
@@ -2948,11 +2949,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	body = offAsNone(from, body)
 	// inline base64 goes in the standard alphabet, padded, which every
 	// vendor reads, on every route below and for every check that reads
-	// an image's bytes (base64_input.go, #5697)
-	body = stdBase64Body(from, body)
+	// an image's bytes (picture/base64.go, #5697)
+	body = picture.StdBase64Body(from, body)
 	// a HEIC photo goes as JPEG (or PNG), which every vendor takes, on
-	// every route below (heic.go)
-	body = heicAsJPEG(from, body)
+	// every route below (picture/heic.go)
+	body = picture.HEICAsJPEG(from, body)
 	// the upstream names in force for this request, read once here rather
 	// than once per place a name is looked up below
 	r = withWires(r)
@@ -3602,7 +3603,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// built its provider's whole exposed list (~28 KB on every request to
 	// a provider of 20 picks it doesn't list).
 	unknownSight := false
-	if !isGroup && (imageInput == nil || *imageInput) && hasImage(from, body) && s.blindTo(p.ID, model, imageInput) {
+	if !isGroup && (imageInput == nil || *imageInput) && picture.HasImage(from, body) && s.blindTo(p.ID, model, imageInput) {
 		if _, ok := seeing(); ok {
 			no := false
 			imageInput, unknownSight = &no, imageInput == nil && !s.sightRefused(p.ID, model)
@@ -3610,7 +3611,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	}
 	if imageInput != nil && !*imageInput {
 		var currentImage bool
-		if see, ok := seeing(); ok && hasImage(from, body) {
+		if see, ok := seeing(); ok && picture.HasImage(from, body) {
 			seen, err := s.seenBody(withDescribeFor(r.Context(), call.Agent, call.Model, sessionOf(r.Header), unknownSight), from, body, see)
 			if err != nil {
 				call.Status, call.Error = 502, "image not described"
@@ -3623,7 +3624,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 			body = seen
 		} else {
-			body, currentImage = textOnlyBody(from, body)
+			body, currentImage = picture.TextOnlyBody(from, body)
 		}
 		if req, err := parse(from, body); err == nil && !currentImage {
 			for _, msg := range req.Messages {
@@ -4025,7 +4026,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// groupUnknown is whether the member the images are first described
 	// for is counted text-only for knowing nothing of it (CallFor.Unknown)
 	groupUnknown := false
-	if isGroup && provider.HeldSettings().Vision != "off" && hasImage(from, body) {
+	if isGroup && provider.HeldSettings().Vision != "off" && picture.HasImage(from, body) {
 		if see, ok := seeing(); ok {
 			seenGroup = sync.OnceValues(func() ([]byte, error) {
 				return s.seenBody(withDescribeFor(r.Context(), call.Agent, call.Model, sessionOf(r.Header), groupUnknown), from, body, see)
@@ -4038,7 +4039,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// of when none is known to see, as a model of its own would be
 		// sent it. With one, the members keep their order, a text-only
 		// one given it described.
-		if _, currentImage := textOnlyBody(from, body); currentImage {
+		if _, currentImage := picture.TextOnlyBody(from, body); currentImage {
 			var sees, unknown []candidate
 			var seesAt, unknownAt []Weighed
 			for i, c := range cands {
@@ -4907,33 +4908,33 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				}
 				attemptBody = b
 			} else if in != nil && !*in {
-				attemptBody, _ = textOnlyBody(from, body) // omit images in prior turns and tool results
+				attemptBody, _ = picture.TextOnlyBody(from, body) // omit images in prior turns and tool results
 			}
 		}
-		if s.sightRefused(c.p.ID, c.model) && hasImage(from, attemptBody) {
+		if s.sightRefused(c.p.ID, c.model) && picture.HasImage(from, attemptBody) {
 			// one that turned an image away, with nothing to describe it
 			// (else it was described above), is given its tool results'
 			// and earlier turns' images omitted, as one its list says is
 			// text-only is: a Codex session's screenshot in the history
 			// had every later turn refused (aaron0x10 on X). A new image
 			// stays, for it to turn away and the next to be asked
-			attemptBody, _ = textOnlyBody(from, attemptBody)
+			attemptBody, _ = picture.TextOnlyBody(from, attemptBody)
 		}
 		// a middleware's onProvider changes what this provider is sent
 		attemptBody = triedOn(r.Context(), c.p, c.model, attemptBody)
 		// the system prompt the user gave this model goes after the
 		// agent's own (model_system.go)
 		attemptBody = withModelSystem(r, c.p, c.model, from, attemptBody)
-		if !s.fits(c.p.ID, webpRefused, from) {
+		if !s.fits(c.p.ID, picture.WebPRefused, from) {
 			// a provider that took a webp picture for one it can't read
-			// (webp.go) has every one of its requests' webps written again
+			// (picture/webp.go) has every one of its requests' webps written again
 			// before they leave, its later turns not paying the refusal
 			// again (#4732)
-			attemptBody = webpAsJPEG(from, attemptBody)
+			attemptBody = picture.WebPAsJPEG(from, attemptBody)
 		}
 		// Codex's detail "original" goes only where it is taken (qiu_eth)
-		if from == provider.Responses && !takesOriginalDetail(c.p) {
-			attemptBody = originalAsHigh(attemptBody)
+		if from == provider.Responses && !picture.TakesOriginalDetail(c.p) {
+			attemptBody = picture.OriginalAsHigh(attemptBody)
 		}
 		// a value masking swapped for a placeholder: the model is told to
 		// use it as written (treeMan on Discord). A conversation's values
@@ -5871,7 +5872,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		if plainFor == c.who()+"|"+c.model && call.Status > 0 && call.Status < 400 {
 			effortUpdatesRefused(c.who(), c.model)
 		}
-		if !hw.passing && !s.sightRefused(c.p.ID, c.model) && imageRefused(hw.code(), hw.errBody()) && hasImage(from, attemptBody) {
+		if !hw.passing && !s.sightRefused(c.p.ID, c.model) && imageRefused(hw.code(), hw.errBody()) && picture.HasImage(from, attemptBody) {
 			// the model turned the image away, its list or models.dev
 			// having said it sees: it is text-only from now on (blindTo),
 			// and with a model to describe images it is asked again with
@@ -5896,7 +5897,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 					i--
 					continue
 				}
-			} else if _, current := textOnlyBody(from, attemptBody); !current {
+			} else if _, current := picture.TextOnlyBody(from, attemptBody); !current {
 				// nothing describes them, and the images are a tool's or
 				// an earlier turn's: it is asked again with them omitted
 				// (sightRefused above), keeping its place (aaron0x10 on X)
@@ -6143,16 +6144,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				continue
 			}
 		}
-		if !hw.passing && badRequest(hw.code()) && hw.mayAskAgain() && zhipuImageRefusal.Match(wordsOf(hw.errBody())) {
-			if b := webpAsJPEG(from, attemptBody); !bytes.Equal(b, attemptBody) {
+		if !hw.passing && badRequest(hw.code()) && hw.mayAskAgain() && picture.ZhipuRefusal.Match(wordsOf(hw.errBody())) {
+			if b := picture.WebPAsJPEG(from, attemptBody); !bytes.Equal(b, attemptBody) {
 				// GLM can't read a webp picture (Claude Desktop's browser
 				// screenshot, #4732), and the session's history carries it,
 				// so every turn was refused again: written here as a JPEG,
 				// which it takes, and this member asked once more — from
-				// then on written before the request leaves (webpRefused).
+				// then on written before the request leaves (picture.WebPRefused).
 				// A picture gone as an URL is none's to write: the member
 				// falls through, and the next is asked (shapeRefused)
-				s.markUnfit(c.p.ID, webpRefused, from)
+				s.markUnfit(c.p.ID, picture.WebPRefused, from)
 				try.Fail = failShape
 				s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 				i--
@@ -6173,7 +6174,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			skipped = append(skipped, c.label()+": "+call.Error)
 			continue
 		}
-		if !last && !hw.passing && !hw.refused && imageRefused(hw.code(), hw.errBody()) && hasImage(from, attemptBody) {
+		if !last && !hw.passing && !hw.refused && imageRefused(hw.code(), hw.errBody()) && picture.HasImage(from, attemptBody) {
 			// the model can't take the image it was sent, and nothing
 			// describes it (else it was asked again above): a 400 over
 			// the image, not the request, so the next candidate, which may
@@ -7399,13 +7400,13 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	if relay && !keep && customOff() {
 		relay, ownAPI = false, true
 	}
-	// and input items a model turned away before (input_kinds.go: a
+	// and input items a model turned away before (picture/kinds.go: a
 	// subagent's agent_message to a server that knows OpenAI's first
 	// items alone)
 	// Mistral's takes those first items alone from the first ask
 	// (mistral_responses.go)
 	itemsOff := func() bool {
-		return from == provider.Responses && !inCompaction(r.Context()) && (p.MistralResponses() || !s.fits(p.ID, inputKindsRefused(model), from)) && hasOtherItem(body)
+		return from == provider.Responses && !inCompaction(r.Context()) && (p.MistralResponses() || !s.fits(p.ID, picture.InputKindsRefused(model), from)) && picture.HasOtherItem(body)
 	}
 	if relay && !keep && itemsOff() {
 		relay, ownAPI = false, true
@@ -7733,7 +7734,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	// the upstream provider the user picked for the model at OpenRouter
 	// (openrouter_upstream.go)
 	body = openRouterUpstream(ctx, p, to, path, body)
-	body = codexImagesFit(p, to, body)
+	body = picture.CodexFit(p, to, body)
 	// no more images than the model refused more over (image_cap.go)
 	body = s.withinImageCap(p, to, path, body)
 	// the tool turns' thinking a provider's model asked for before
@@ -8582,7 +8583,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// an earlier turn's reasoning_content, which Mistral turns
 			// away, as the thinking part it takes (#494)
 			body = mistralThinking(body)
-			body = mistralImageLimit(body)
+			body = picture.MistralLimit(body)
 		}
 		if toolschema.IsKimi(p, proto) {
 			// another vendor's reasoning_details (MiMo's, with a stream's
@@ -9035,14 +9036,14 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			s.markUnfit(p.ID, customToolRefused(model), proto)
 			return res.StatusCode, providerError(p, res.Status, b), false
 		}
-		if proto == provider.Responses && !inCompaction(r.Context()) && inputKindWords.Match(b) && hasOtherItem(body) {
+		if proto == provider.Responses && !inCompaction(r.Context()) && inputKindWords.Match(b) && picture.HasOtherItem(body) {
 			// an input item it has no type for turned away (a local
 			// Qwen server's "Unsupported input item: agent_message",
-			// input_kinds.go): translated on the same API, and so from
+			// picture/kinds.go): translated on the same API, and so from
 			// then on. A compaction's summary ask has its own way on, the
 			// conversation as text (inputKindRefused)
 			res.Body.Close()
-			s.markUnfit(p.ID, inputKindsRefused(model), proto)
+			s.markUnfit(p.ID, picture.InputKindsRefused(model), proto)
 			return res.StatusCode, providerError(p, res.Status, b), false
 		}
 		if gather == nil && refusesWhole(proto, body, b) {
@@ -10594,7 +10595,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			// it; every follow-up of a Codex tool loop was refused, 422
 			// extra_forbidden (#4906)
 			body = mistralThinking(body)
-			body = mistralImageLimit(body)
+			body = picture.MistralLimit(body)
 		}
 		if to == provider.Responses && !keepsLoneNone(p) {
 			// the "none" buildResponses keeps for a request that turned
@@ -11744,7 +11745,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	if from == provider.Chat || from == provider.Anthropic || from == provider.Gemini {
 		r = r.WithContext(context.WithValue(r.Context(), translatedSocketInputKey{}, true))
 	}
-	if from == provider.Responses && hasUnportableCurrentImage(body) {
+	if from == provider.Responses && picture.HasUnportableCurrentImage(body) {
 		msg := "input_image without image_url cannot be translated; send an image_url or use a native Responses route"
 		return writeError(w, from, 400, msg), msg
 	}

@@ -30,6 +30,7 @@ import (
 	_ "golang.org/x/image/webp" // of a WebP
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -65,9 +66,9 @@ func inlineImageSize(src []byte) (w, h int, ok bool) {
 	if bytes.IndexByte(b64, '\\') >= 0 {
 		r = unescaped{r} // a JSON encoder's \/
 	}
-	if ref, isRef := bytes.CutPrefix(b64, []byte(imageRef)); isRef {
-		// a picture a lean body kept apart (leanImages)
-		data, found := keptImageOf(string(ref))
+	if ref, isRef := bytes.CutPrefix(b64, []byte(picture.Ref)); isRef {
+		// a picture a lean body kept apart (picture.Lean)
+		data, found := picture.KeptOf(string(ref))
 		if !found {
 			return 0, 0, false
 		}

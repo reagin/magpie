@@ -1,4 +1,4 @@
-package gateway
+package picture
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ import (
 // An iPhone's photos are HEIC, and an agent sends one dragged in as it is
 // (Pi, Pi Desktop). Most vendors take JPEG, PNG, GIF and WebP only, and
 // turn the request away: DeepSeek on WorkBuddy did (qikamatata on X).
-// heicAsJPEG writes each HEIC image of a request again as JPEG, or as PNG
+// HEICAsJPEG writes each HEIC image of a request again as JPEG, or as PNG
 // when it has transparency, before anything reads the body, so every
 // route has it so: a provider's own, a plugin's fetch, a describer, the
 // count of its tokens. It goes by the bytes, not the type the request
@@ -32,7 +32,7 @@ import (
 // for every system), so it is the same on every computer, and no system
 // converter need be there.
 //
-// A request with no HEIC in it is not walked: mayHoldHEIC is a scan of
+// A request with no HEIC in it is not walked: MayHoldHEIC is a scan of
 // its bytes. An image that can't be read, is too big, or takes too long
 // goes as it came, and the vendor says what it says of it.
 
@@ -66,17 +66,17 @@ const (
 	heicCacheEntries = 32
 )
 
-// heicWait is how long a request waits for its image; one not converted
+// HEICWait is how long a request waits for its image; one not converted
 // by then goes as it came, and its conversion, finished, serves the
 // request's next turn.
-var heicWait = 30 * time.Second
+var HEICWait = 30 * time.Second
 
-// heicEncode writes a HEIC image again; a var for tests.
-var heicEncode = encodeHEIC
+// HEICEncode writes a HEIC image again; a var for tests.
+var HEICEncode = encodeHEIC
 
-// mayHoldHEIC is whether the body may have a HEIC in it: an image/heic or
+// MayHoldHEIC is whether the body may have a HEIC in it: an image/heic or
 // image/heif type, or the base64 of an HEVC still's ftyp.
-func mayHoldHEIC(body []byte) bool {
+func MayHoldHEIC(body []byte) bool {
 	if fastjson.BodyHas(body, "image/hei") || fastjson.BodyHas(body, `image\/hei`) {
 		return true
 	}
@@ -92,13 +92,13 @@ func mayHoldHEIC(body []byte) bool {
 	}
 }
 
-// heicAsJPEG is the body with each HEIC image in it written as JPEG (PNG
+// HEICAsJPEG is the body with each HEIC image in it written as JPEG (PNG
 // with transparency); the body as it came when there is none.
-func heicAsJPEG(proto provider.Protocol, body []byte) []byte {
-	if !mayHoldHEIC(body) {
+func HEICAsJPEG(proto provider.Protocol, body []byte) []byte {
+	if !MayHoldHEIC(body) {
 		return body
 	}
-	out, err := walkImages(proto, body, func(im imageAt) (json.RawMessage, error) {
+	out, err := Walk(proto, body, func(im ImageAt) (json.RawMessage, error) {
 		raw := heicOf(im.Src)
 		if raw == nil {
 			return nil, nil
@@ -126,7 +126,7 @@ func heicOf(src string) []byte {
 		return nil
 	}
 	sniff, err := base64.StdEncoding.DecodeString(b64[:16])
-	if err != nil || !isHEIC(sniff) {
+	if err != nil || !IsHEIC(sniff) {
 		return nil
 	}
 	raw, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(b64, "="))
@@ -136,8 +136,8 @@ func heicOf(src string) []byte {
 	return raw
 }
 
-// isHEIC is whether b starts as an HEVC still's file does.
-func isHEIC(b []byte) bool {
+// IsHEIC is whether b starts as an HEVC still's file does.
+func IsHEIC(b []byte) bool {
 	if len(b) < 12 || string(b[4:8]) != "ftyp" {
 		return false
 	}
@@ -154,11 +154,11 @@ type heicResult struct {
 	data []byte // nil: it goes as it came
 }
 
-var heicCache struct {
+var HEICCache struct {
 	sync.Mutex
-	m     map[[32]byte]heicResult
-	order [][32]byte
-	size  int
+	Results map[[32]byte]heicResult
+	Order   [][32]byte
+	Size    int
 }
 
 // heicSlots is how many images are decoded at once: a 48 MP photo holds
@@ -168,16 +168,16 @@ var heicSlots = make(chan struct{}, 1)
 // heicConverted is the HEIC raw written again, from the cache when it was
 // before: an agent sends its conversation's images on every turn.
 func heicConverted(raw []byte) (string, []byte) {
-	return converted(raw, heicEncode)
+	return converted(raw, HEICEncode)
 }
 
 // converted is heicConverted for an encode: the raw written again by enc,
 // from the cache when it was before.
 func converted(raw []byte, enc func([]byte) (string, []byte)) (string, []byte) {
 	k := sha256.Sum256(raw)
-	heicCache.Lock()
-	r, ok := heicCache.m[k]
-	heicCache.Unlock()
+	HEICCache.Lock()
+	r, ok := HEICCache.Results[k]
+	HEICCache.Unlock()
 	if ok {
 		return r.mime, r.data
 	}
@@ -197,7 +197,7 @@ func converted(raw []byte, enc func([]byte) (string, []byte)) (string, []byte) {
 		heicKeep(k, r)
 		done <- r
 	}()
-	timer := time.NewTimer(heicWait)
+	timer := time.NewTimer(HEICWait)
 	defer timer.Stop()
 	select {
 	case r := <-done:
@@ -209,22 +209,22 @@ func converted(raw []byte, enc func([]byte) (string, []byte)) (string, []byte) {
 
 // heicKeep caches r, dropping the oldest past the cache's bounds.
 func heicKeep(k [32]byte, r heicResult) {
-	heicCache.Lock()
-	defer heicCache.Unlock()
-	if heicCache.m == nil {
-		heicCache.m = map[[32]byte]heicResult{}
+	HEICCache.Lock()
+	defer HEICCache.Unlock()
+	if HEICCache.Results == nil {
+		HEICCache.Results = map[[32]byte]heicResult{}
 	}
-	if _, ok := heicCache.m[k]; ok || len(r.data) > heicCacheBytes {
+	if _, ok := HEICCache.Results[k]; ok || len(r.data) > heicCacheBytes {
 		return
 	}
-	heicCache.m[k] = r
-	heicCache.order = append(heicCache.order, k)
-	heicCache.size += len(r.data)
-	for len(heicCache.order) > heicCacheEntries || heicCache.size > heicCacheBytes {
-		old := heicCache.order[0]
-		heicCache.order = heicCache.order[1:]
-		heicCache.size -= len(heicCache.m[old].data)
-		delete(heicCache.m, old)
+	HEICCache.Results[k] = r
+	HEICCache.Order = append(HEICCache.Order, k)
+	HEICCache.Size += len(r.data)
+	for len(HEICCache.Order) > heicCacheEntries || HEICCache.Size > heicCacheBytes {
+		old := HEICCache.Order[0]
+		HEICCache.Order = HEICCache.Order[1:]
+		HEICCache.Size -= len(HEICCache.Results[old].data)
+		delete(HEICCache.Results, old)
 	}
 }
 
@@ -258,7 +258,7 @@ func pictureWritten(img image.Image, pixels int) (string, []byte) {
 		if b.Dy() > b.Dx() {
 			w, h = max(1, b.Dx()*heicMaxSide/b.Dy()), heicMaxSide
 		}
-		img = triangleResize(img, w, h)
+		img = TriangleResize(img, w, h)
 	}
 	var out bytes.Buffer
 	if o, ok := img.(interface{ Opaque() bool }); ok && !o.Opaque() {

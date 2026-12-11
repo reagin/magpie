@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
@@ -127,19 +128,19 @@ func picturesDrawn(t *testing.T, from string, pt PromptText, imgs []string) {
 	}
 }
 
-// leanImages swaps only a picture's base64, and keeps a body without one
+// picture.Lean swaps only a picture's base64, and keeps a body without one
 // as it is.
 func TestLeanImages(t *testing.T) {
 	big := dsBigPNG(4<<10, "x")
 	plain := `{"messages":[{"role":"user","content":"` + strings.Repeat("hello ", 400) + `"}]}`
-	if got, kept := leanImages([]byte(plain), true); string(got) != plain || kept != nil {
+	if got, kept := picture.Lean([]byte(plain), true); string(got) != plain || kept != nil {
 		t.Errorf("plain changed, or %v kept", kept)
 	}
 	sig := strings.Repeat("QUJD", 600) // base64, not a picture
 	esc := `data:image/png;base64,` + big[:20] + `\/` + big[22:]
 	in := `{"a":"data:image/png;base64,` + big + `","b":{"type":"base64","data":"` + big + `"},"s":"` + sig + `","e":"` + esc + `","small":"data:image/png;base64,iVBORw0KGgo="}`
-	lean, kept := leanImages([]byte(in), true)
-	defer letGoImages(kept)
+	lean, kept := picture.Lean([]byte(in), true)
+	defer picture.LetGo(kept)
 	got := string(lean)
 	if len(kept) != 2 || kept[0] != kept[1] {
 		t.Errorf("held %v, want the one picture twice", kept)
@@ -149,20 +150,20 @@ func TestLeanImages(t *testing.T) {
 		t.Fatalf("not JSON: %v", err)
 	}
 	a, _ := v["a"].(string)
-	ref, ok := strings.CutPrefix(a, "data:image/png;base64,"+imageRef)
+	ref, ok := strings.CutPrefix(a, "data:image/png;base64,"+picture.Ref)
 	if !ok {
 		t.Fatalf("a: %.80s", a)
 	}
-	if b64, ok := keptImageOf(ref); !ok || b64 != big {
+	if b64, ok := picture.KeptOf(ref); !ok || b64 != big {
 		t.Errorf("a not kept")
 	}
-	if d := v["b"].(map[string]any)["data"]; d != imageRef+ref {
+	if d := v["b"].(map[string]any)["data"]; d != picture.Ref+ref {
 		t.Errorf("b: %.80v, want the same ref", d)
 	}
 	if v["s"] != sig || v["e"] != strings.ReplaceAll(esc, `\/`, "/") || v["small"] != "data:image/png;base64,iVBORw0KGgo=" {
 		t.Errorf("swapped what isn't a picture's base64: %.300s", got)
 	}
-	if dataImage("data:image/png;base64,"+imageRef+"999999") != "" {
+	if dataImage("data:image/png;base64,"+picture.Ref+"999999") != "" {
 		t.Error("a gone ref drawn")
 	}
 }
@@ -170,9 +171,9 @@ func TestLeanImages(t *testing.T) {
 // keptImagesHolding is how many kept pictures there are, and the bytes
 // they take.
 func keptImagesHolding() (n, size int) {
-	keptImages.Lock()
-	defer keptImages.Unlock()
-	return keptImages.lru.Len(), keptImages.size
+	picture.Kept.Lock()
+	defer picture.Kept.Unlock()
+	return picture.Kept.LRU.Len(), picture.Kept.Size
 }
 
 // imageBody is a Chat request whose turns each carry one of imgs.
@@ -192,9 +193,9 @@ func TestKeptImagesGoWithTheirBodies(t *testing.T) {
 	n0, size0 := keptImagesHolding()
 	a, b, c := dsBigPNG(64<<10, "gone-a"), dsBigPNG(64<<10, "gone-b"), dsBigPNG(64<<10, "gone-c")
 	kept := func(im string) bool {
-		keptImages.Lock()
-		defer keptImages.Unlock()
-		_, ok := keptImages.bySum[sha256.Sum256([]byte(im))]
+		picture.Kept.Lock()
+		defer picture.Kept.Unlock()
+		_, ok := picture.Kept.BySum[sha256.Sum256([]byte(im))]
 		return ok
 	}
 
@@ -233,7 +234,7 @@ func TestKeptImagesGoWithTheirBodies(t *testing.T) {
 
 	// the archived body's pictures go when another is read
 	arch, adone, ok := archivedMasked(900, imageBody(c))
-	if !ok || !strings.Contains(string(arch), imageRef) {
+	if !ok || !strings.Contains(string(arch), picture.Ref) {
 		t.Fatalf("archive: %v %.200s", ok, arch)
 	}
 	adone()

@@ -12,7 +12,7 @@
 | 领域 | `provider/`、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
-| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/toolschema`、`gateway/websearch`；计划中：`gateway/wire/*`、`gateway/search`、`gateway/mcp`、`gateway/hub`、`gateway/backend/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
+| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`；计划中：`gateway/wire/*`、`gateway/search`、`gateway/mcp`、`gateway/hub`、`gateway/backend/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
 
 测试专用的 `gateway/gwtest` 不在分层里：只有测试导入它，它可以导入任何下层的包。
@@ -67,7 +67,7 @@
 | 1 | `gateway/fastjson`：请求体的 JSON 读写；`gateway/gwtest`：共用测试数据 | 已完成 |
 | 2 | `gateway/ir`：统一中间表示，`Request` 拆成 `ir.Request` 和内嵌它的 gateway `Request`；`gateway/sseio`：SSE 读写 | 已完成 |
 | 3 | `gateway/media`：各家自己接口的适配器，经 `Transport` 发请求；视频、图片、语音、向量各成子包（`videogen`、`imagegen`、`speech`、`embedding`），请求类型拆成纯数据（语音的 JSON、转写的 `speech.Hearing`）和留在网关的状态 | 已完成 |
-| 4 | `gateway/websearch`：搜索接口的答案与错误、密钥休息、搜索范围、引用；`gateway/toolschema`：各家工具 JSON Schema 的改写；`fastjson` 收下按位置改写 JSON 的函数。MCP 的 hub 与自有服务器要先给 `Server` 抽出 `Host` 接口 | 进行中 |
+| 4 | `gateway/websearch`：搜索接口的答案与错误、密钥休息、搜索范围、引用；`gateway/toolschema`：各家工具 JSON Schema 的改写；`gateway/picture`：请求里的图片；`fastjson` 收下按位置改写 JSON 的函数。MCP 的 hub 与自有服务器要先给 `Server` 抽出 `Host` 接口 | 进行中 |
 | 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
 | 6 | `gateway/backend`：codex、claude、copilot 等订阅后端 | 待做 |
 | 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包 | 待做 |

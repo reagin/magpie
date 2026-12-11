@@ -6,11 +6,12 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // BenchmarkImageWalk is the walks a request with images in its history
-// takes on each try: hasImage, textOnlyBody and a walk that reads every
+// takes on each try: picture.HasImage, picture.TextOnlyBody and a walk that reads every
 // image's source (seenBody's, withDeepSeekFiles'), over a body no request
 // holds (one a route rewrote), as the gateway walks one several times.
 func BenchmarkImageWalk(b *testing.B) {
@@ -20,7 +21,7 @@ func BenchmarkImageWalk(b *testing.B) {
 			b.SetBytes(int64(len(body)))
 			b.ReportAllocs()
 			for range b.N {
-				if !hasImage(proto, body) {
+				if !picture.HasImage(proto, body) {
 					b.Fatal("no image found")
 				}
 			}
@@ -29,7 +30,7 @@ func BenchmarkImageWalk(b *testing.B) {
 			b.SetBytes(int64(len(body)))
 			b.ReportAllocs()
 			for range b.N {
-				if out, _ := textOnlyBody(proto, body); len(out) >= len(body) {
+				if out, _ := picture.TextOnlyBody(proto, body); len(out) >= len(body) {
 					b.Fatal("nothing omitted")
 				}
 			}
@@ -39,7 +40,7 @@ func BenchmarkImageWalk(b *testing.B) {
 			b.ReportAllocs()
 			for range b.N {
 				n := 0
-				walkImages(proto, body, func(im imageAt) (json.RawMessage, error) {
+				picture.Walk(proto, body, func(im picture.ImageAt) (json.RawMessage, error) {
 					n += len(im.Src)
 					return nil, nil
 				})
@@ -75,14 +76,14 @@ func TestImageWalkCopiesNoImage(t *testing.T) {
 			return b.TotalAlloc - a.TotalAlloc
 		}
 		if n := allocated(func() {
-			if !hasImage(proto, body) {
+			if !picture.HasImage(proto, body) {
 				t.Fatalf("%s: no image found", proto)
 			}
 		}); n > uint64(len(body)/4) {
 			t.Errorf("%s: hasImage allocated %d bytes for a %d-byte body", proto, n, len(body))
 		}
 		if n := allocated(func() {
-			if out, _ := textOnlyBody(proto, body); len(out) >= len(body) {
+			if out, _ := picture.TextOnlyBody(proto, body); len(out) >= len(body) {
 				t.Fatalf("%s: nothing omitted", proto)
 			}
 		}); n > uint64(len(body)/4) {

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -429,7 +430,7 @@ func TestGeminiTextOnlyBodyKeepsNonImageFileData(t *testing.T) {
 		{"image/png", true},
 	} {
 		source := `{"contents":[{"role":"user","parts":[{"text":"read this"},{"fileData":{"mimeType":"` + tc.mime + `","fileUri":"gs://bucket/file"}}]}]}`
-		body, blocked := textOnlyBody(provider.Gemini, []byte(source))
+		body, blocked := picture.TextOnlyBody(provider.Gemini, []byte(source))
 		if blocked != tc.blocked {
 			t.Errorf("%s blocked=%v, want %v", tc.mime, blocked, tc.blocked)
 		}
@@ -450,7 +451,7 @@ func TestGeminiNonImageFileTranslation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := `{"contents":[{"role":"user","parts":[{"text":"read this"},{"` + tc.field + `":{"mimeType":"` + tc.mime + `",` + tc.value + `}}]}]}`
-			body, blocked := textOnlyBody(provider.Gemini, []byte(source))
+			body, blocked := picture.TextOnlyBody(provider.Gemini, []byte(source))
 			if blocked {
 				t.Fatal("non-image attachment blocked as image")
 			}
@@ -544,8 +545,8 @@ func TestTextOnlyRefusalSaysWhyAndWhere(t *testing.T) {
 	}
 }
 
-// Every request's images are looked for several times (hasImage,
-// textOnlyBody, the vision checks), and its conversation's id hashed:
+// Every request's images are looked for several times (picture.HasImage,
+// picture.TextOnlyBody, the vision checks), and its conversation's id hashed:
 // without an image, the turns are read where they are, not decoded turn by
 // turn and block by block. A 1.5 MB conversation cost ~2.6 MB a walk and
 // ~2.8 MB an id (yg6888 on X). An image is still found where it hides:
@@ -561,15 +562,15 @@ func TestImageWalkReadsTextOnlyTurnsInPlace(t *testing.T) {
 	defer done()
 	fastjson.Hold(ctx, body) // as readRequestBody holds a request's
 	id := conversationID(http.Header{}, body)
-	if hasImage(provider.Chat, body) {
+	if picture.HasImage(provider.Chat, body) {
 		t.Fatal("an image found in a text-only body")
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	const n = 5
 	for range n {
-		hasImage(provider.Chat, body)
-		textOnlyBody(provider.Chat, body)
+		picture.HasImage(provider.Chat, body)
+		picture.TextOnlyBody(provider.Chat, body)
 		if conversationID(http.Header{}, body) != id {
 			t.Fatal("the conversation's id changed")
 		}
@@ -593,7 +594,7 @@ func TestImageWalkReadsTextOnlyTurnsInPlace(t *testing.T) {
 		{provider.Gemini, `{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"f","parts":[{"inlineData":{"mimeType":"image/png","data":"AAAA"}}]}}]}]}`},
 		{provider.Gemini, `{"contents":[{"role":"user","parts":[{"inlineData":{"mimeType":"image/png","data":"AAAA"}}]}]}`},
 	} {
-		if !hasImage(c.proto, []byte(strings.ReplaceAll(c.body, "%u", "\x5cu"))) {
+		if !picture.HasImage(c.proto, []byte(strings.ReplaceAll(c.body, "%u", "\x5cu"))) {
 			t.Errorf("case %d (%v): its image was not found", i, c.proto)
 		}
 	}
@@ -612,17 +613,17 @@ func TestImageWalkReadsToolResultsInPlace(t *testing.T) {
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t`+fmt.Sprint(i)+`","content":[{"type":"text","text":"`+strings.Repeat("package a ", 100)+`"}]},{"type":"tool_result","tool_use_id":"u","content":"done"}]}`)
 	}
 	body := []byte(`{"model":"m","messages":[` + strings.Join(turns, ",") + `]}`)
-	if hasImage(provider.Anthropic, body) {
+	if picture.HasImage(provider.Anthropic, body) {
 		t.Fatal("an image found in a text-only body")
 	}
-	if per := testing.AllocsPerRun(5, func() { hasImage(provider.Anthropic, body) }); per > 4 {
+	if per := testing.AllocsPerRun(5, func() { picture.HasImage(provider.Anthropic, body) }); per > 4 {
 		t.Fatalf("looking for an image in a %d-byte body of text tool results took %v allocations", len(body), per)
 	}
 	gem := []byte(`{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"f","response":{"out":"` + strings.Repeat("x", 4000) + `"}}}]}]}`)
-	if hasImage(provider.Gemini, gem) {
+	if picture.HasImage(provider.Gemini, gem) {
 		t.Fatal("an image found in a Gemini text-only function response")
 	}
-	if per := testing.AllocsPerRun(5, func() { hasImage(provider.Gemini, gem) }); per > 4 {
+	if per := testing.AllocsPerRun(5, func() { picture.HasImage(provider.Gemini, gem) }); per > 4 {
 		t.Fatalf("looking for an image in a Gemini function response took %v allocations", per)
 	}
 
@@ -642,7 +643,7 @@ func TestImageWalkReadsToolResultsInPlace(t *testing.T) {
 		{provider.Gemini, `{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"f","parts":[{"functionResponse":{"parts":[{"fileData":{"fileUri":"gs://a"}}]}}]}}]}]}`, true},
 		{provider.Gemini, `{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"f","parts":[{"text":"a"}]}}]}]}`, false},
 	} {
-		if got := hasImage(c.proto, []byte(strings.ReplaceAll(c.body, "%u", "\x5cu"))); got != c.want {
+		if got := picture.HasImage(c.proto, []byte(strings.ReplaceAll(c.body, "%u", "\x5cu"))); got != c.want {
 			t.Errorf("case %d (%v): hasImage = %v, want %v", i, c.proto, got, c.want)
 		}
 	}

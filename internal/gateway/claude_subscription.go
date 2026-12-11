@@ -68,6 +68,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/edit"
@@ -6828,7 +6829,7 @@ func imageBlocks(blocks []map[string]any, text *strings.Builder, p ir.Part) []ma
 	}
 	switch {
 	case p.Data != "":
-		mediaType, data := claudeImage(p.MediaType, p.Data)
+		mediaType, data := picture.ClaudeImage(p.MediaType, p.Data)
 		blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": mediaType, "data": data}})
 	case p.URL != "":
 		blocks = append(blocks, map[string]any{"type": "image", "source": map[string]any{"type": "url", "url": p.URL}})
@@ -7477,7 +7478,7 @@ func mcpResult(p ir.Part) mcpToolResult {
 	for _, im := range p.Images {
 		switch {
 		case im.Data != "":
-			mimeType, data := claudeImage(imageMediaType(im), im.Data)
+			mimeType, data := picture.ClaudeImage(imageMediaType(im), im.Data)
 			content = append(content, map[string]any{"type": "image", "data": data, "mimeType": mimeType})
 		case im.URL != "":
 			content = append(content, map[string]any{"type": "text", "text": "[image: " + im.URL + "]"})

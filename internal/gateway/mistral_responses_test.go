@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -79,8 +80,8 @@ func TestMistralResponsesRelayed(t *testing.T) {
 // left out; and the values its schema has no room for are left out.
 func TestMistralResponsesFallBack(t *testing.T) {
 	defer provider.MistralKeyKindForTest("studio-key", "api")()
-	images := make([]string, 0, mistralMaxImages+1)
-	for i := 0; i <= mistralMaxImages; i++ {
+	images := make([]string, 0, picture.MistralMax+1)
+	for i := 0; i <= picture.MistralMax; i++ {
 		images = append(images, fmt.Sprintf(`{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo%d"}`, i))
 	}
 	for _, c := range []struct {
@@ -143,8 +144,8 @@ func TestMistralResponsesFallBack(t *testing.T) {
 						}
 					}
 				}
-				if n == 0 || n > mistralMaxImages {
-					t.Errorf("%d images sent, want at most %d: %.300s", n, mistralMaxImages, got)
+				if n == 0 || n > picture.MistralMax {
+					t.Errorf("%d images sent, want at most %d: %.300s", n, picture.MistralMax, got)
 				}
 			}},
 		{name: "values fitted", want: "/v1/responses", reply: responsesWholeOK, ctype: "application/json",

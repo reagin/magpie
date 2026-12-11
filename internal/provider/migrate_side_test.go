@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // moveAndBack does what Move, and putBack after a failed one, do with a
@@ -156,7 +157,7 @@ func TestMoveDevin(t *testing.T) {
 func TestMoveGrok(t *testing.T) {
 	home := signIn(t)
 	t.Setenv("GROK_HOME", filepath.Join(home, ".grok"))
-	grokSignedIn(t, GrokHome(), "me@x.ai")
+	grokSignedIn(t, grok.Home(), "me@x.ai")
 	extra, _ := newGrokHome()
 	grokSignedIn(t, extra, "two@x.ai")
 	if _, err := addGrokLogin(extra); err != nil {
@@ -167,9 +168,9 @@ func TestMoveGrok(t *testing.T) {
 	grokSignedIn(t, pluginHome, "three@x.ai")
 
 	out, before, after := moveAndBack(t, "grok",
-		map[string]any{"type": "oauth", "refresh": GrokHome(), "access": "k", "expires": 0, "accountId": "me@x.ai"},
+		map[string]any{"type": "oauth", "refresh": grok.Home(), "access": "k", "expires": 0, "accountId": "me@x.ai"},
 		map[string]any{"type": "oauth", "refresh": pluginHome, "access": "k-three@x.ai", "expires": 0, "accountId": "three@x.ai"})
-	if len(out) != 2 || out[0].User != "me@x.ai" || !out[0].Own || out[0].Auth["refresh"] != GrokHome() ||
+	if len(out) != 2 || out[0].User != "me@x.ai" || !out[0].Own || out[0].Auth["refresh"] != grok.Home() ||
 		out[1].User != "two@x.ai" || out[1].Own || out[1].Auth["refresh"] != extra || out[1].Auth["access"] != "k-two@x.ai" ||
 		out[1].Auth["expires"].(int64) < time.Now().UnixMilli() {
 		t.Fatalf("out %+v", out)

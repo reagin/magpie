@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -219,7 +220,7 @@ func TestMovedSignInAsBuiltIn(t *testing.T) {
 	exe := filepath.Join(home, "bin", "devin")
 	oldExe := DevinExecutable
 	DevinExecutable = func() string {
-		if isFile(exe) {
+		if grok.IsFile(exe) {
 			return exe
 		}
 		return ""

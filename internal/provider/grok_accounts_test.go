@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 func grokSignedIn(t *testing.T, home, email string) {
@@ -29,6 +31,6 @@ func addGrokLogin(home string) (string, error) {
 	if !ok || c.Email == "" {
 		return "", errors.New("grok login finished without an account")
 	}
-	own, _ := readGrokCredential(GrokHome())
+	own, _ := readGrokCredential(grok.Home())
 	return c.Email, addSideLogin(savedLogin{Agent: "grok", User: c.Email, Home: home}, own.Email, func(savedLogin) {})
 }

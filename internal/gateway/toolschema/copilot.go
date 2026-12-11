@@ -3,6 +3,7 @@ package toolschema
 import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // CopilotGemini is whether body goes to a Gemini model served by a Copilot
@@ -22,5 +23,5 @@ func CopilotGrokFlat(p provider.Provider, to provider.Protocol, body []byte) []b
 		!GrokModel(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
-	return provider.GrokFlatBody(body)
+	return grok.FlatBody(body)
 }

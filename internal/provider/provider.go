@@ -33,6 +33,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -1540,7 +1541,7 @@ func lookIn(all []Provider, id string) *Provider {
 // Antigravity, which the window showed signed in).
 func readElsewhere() string {
 	def := appdir.Redirected()
-	if def == "" || !isFile(filepath.Join(def, "providers.json")) && !isFile(filepath.Join(def, "logins.json")) {
+	if def == "" || !grok.IsFile(filepath.Join(def, "providers.json")) && !grok.IsFile(filepath.Join(def, "logins.json")) {
 		return ""
 	}
 	return fmt.Sprintf("\n  this magpie reads its files from %s, as XDG_CONFIG_HOME says; the app opened from the Dock or Start menu keeps them in %s. Run it with XDG_CONFIG_HOME unset (env -u XDG_CONFIG_HOME magpie …) to use those", appdir.Config(), def)

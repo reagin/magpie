@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -87,9 +88,9 @@ func newGrokMedia(t *testing.T) *grokMedia {
 		}
 	}))
 	t.Cleanup(g.Close)
-	was := provider.GrokBase
-	provider.GrokBase = g.URL + "/v1"
-	t.Cleanup(func() { provider.GrokBase = was })
+	was := grok.Base
+	grok.Base = g.URL + "/v1"
+	t.Cleanup(func() { grok.Base = was })
 	return g
 }
 
@@ -643,9 +644,9 @@ func TestVideoContentAtPrivateAddressNotFetched(t *testing.T) {
 		}
 	}))
 	t.Cleanup(up.Close)
-	was := provider.GrokBase
-	provider.GrokBase = up.URL + "/v1"
-	t.Cleanup(func() { provider.GrokBase = was })
+	was := grok.Base
+	grok.Base = up.URL + "/v1"
+	t.Cleanup(func() { grok.Base = was })
 	s := New()
 	_, obj, raw, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"model":"grok/grok-imagine-video","prompt":"a kite"}`)
 	id, _ := obj["id"].(string)

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // Codex's sub-agent tools, in its collaboration namespace, reach a Grok
@@ -47,9 +47,9 @@ func TestGrokGetsNamespacedTools(t *testing.T) {
 			`event: response.completed`+"\n"+`data: {"type":"response.completed","response":`+done+`}`))
 	}))
 	defer up.Close()
-	was := provider.GrokBase
-	provider.GrokBase = up.URL + "/v1"
-	defer func() { provider.GrokBase = was }()
+	was := grok.Base
+	grok.Base = up.URL + "/v1"
+	defer func() { grok.Base = was }()
 
 	s := New()
 	for _, stream := range []bool{true, false} {

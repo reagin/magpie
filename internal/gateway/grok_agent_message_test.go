@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // agentMessageTurn is a lead's turn with its subagent's plain reply in it,
@@ -73,9 +73,9 @@ func TestGrokGetsAgentMessageAsUser(t *testing.T) {
 			`event: response.completed`+"\n"+`data: {"type":"response.completed","response":`+done+`}`))
 	}))
 	defer up.Close()
-	was := provider.GrokBase
-	provider.GrokBase = up.URL + "/v1"
-	defer func() { provider.GrokBase = was }()
+	was := grok.Base
+	grok.Base = up.URL + "/v1"
+	defer func() { grok.Base = was }()
 
 	s := New()
 	for _, stream := range []string{"true", "false"} {

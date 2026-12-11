@@ -15,6 +15,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -330,9 +331,9 @@ func grokEcho(t *testing.T, c *http.Client) {
 		io.Copy(w, res.Body)
 	}))
 	t.Cleanup(srv.Close)
-	was := provider.GrokBase
-	provider.GrokBase = srv.URL + "/v1"
-	t.Cleanup(func() { provider.GrokBase = was })
+	was := grok.Base
+	grok.Base = srv.URL + "/v1"
+	t.Cleanup(func() { grok.Base = was })
 }
 
 func TestGrokVideoPollRedacted(t *testing.T) {

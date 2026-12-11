@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -646,9 +647,9 @@ func grokSignedIn(t *testing.T) {
 	t.Helper()
 	t.Setenv("FAKE_RESPONSES", "1")
 	movedFake(t, "grok", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		to, err := url.Parse(provider.GrokBase + strings.TrimPrefix(r.URL.Path, "/v1"))
+		to, err := url.Parse(grok.Base + strings.TrimPrefix(r.URL.Path, "/v1"))
 		if err == nil && to.Hostname() != "127.0.0.1" {
-			err = fmt.Errorf("GrokBase %s isn't the test's: a test never reaches the network", provider.GrokBase)
+			err = fmt.Errorf("GrokBase %s isn't the test's: a test never reaches the network", grok.Base)
 		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -682,9 +683,9 @@ func TestGrokAccountDraws(t *testing.T) {
 		io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString(pngBytes)+`"}]}`)
 	}))
 	defer up.Close()
-	was := provider.GrokBase
-	provider.GrokBase = up.URL + "/v1"
-	defer func() { provider.GrokBase = was }()
+	was := grok.Base
+	grok.Base = up.URL + "/v1"
+	defer func() { grok.Base = was }()
 	p, err := provider.Find("grok")
 	if err != nil {
 		t.Fatal(err)

@@ -1,5 +1,7 @@
 package provider
 
+import "github.com/yetone/magpie/internal/provider/grok"
+
 // PLUGIN-SERVED (see AGENTS.md): Grok ("grok") is a retired built-in
 // subscription, served by its plugin alone,
 // @magpie-community/opencode-grok-auth (provider.BuiltinRetired). Its
@@ -27,7 +29,7 @@ type grokLogin struct {
 // first, then the rest as they were added.
 func grokLogins() []grokLogin {
 	own := ""
-	if c, ok := readGrokCredential(GrokHome()); ok {
+	if c, ok := readGrokCredential(grok.Home()); ok {
 		own = c.Email
 	}
 	var out []grokLogin
@@ -37,7 +39,7 @@ func grokLogins() []grokLogin {
 	}) {
 		home := l.saved.Home
 		if home == "" {
-			home = GrokHome()
+			home = grok.Home()
 		}
 		out = append(out, grokLogin{l.Login, home})
 	}

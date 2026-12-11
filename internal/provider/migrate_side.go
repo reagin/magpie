@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 func init() {
@@ -110,7 +112,7 @@ func init() {
 				if !c.ExpiresAt.IsZero() {
 					exp = c.ExpiresAt.UnixMilli()
 				}
-				out = append(out, Moving{User: l.User, First: l.Active, On: l.On, Lapsed: l.Lapsed != "", Plan: l.Plan, Own: samePath(l.Home, GrokHome()),
+				out = append(out, Moving{User: l.User, First: l.Active, On: l.On, Lapsed: l.Lapsed != "", Plan: l.Plan, Own: samePath(l.Home, grok.Home()),
 					Auth: map[string]any{"type": "oauth", "refresh": l.Home, "access": c.Key, "expires": exp, "accountId": firstNonEmpty(c.Email, l.User)}})
 			}
 			return out, nil
@@ -120,7 +122,7 @@ func init() {
 			if home == "" {
 				return ls, "", errors.New("Grok: an unreadable plugin sign-in")
 			}
-			if samePath(home, GrokHome()) {
+			if samePath(home, grok.Home()) {
 				return ls, ownUser(ls, "grok", str(auth["accountId"])), nil
 			}
 			if c, ok := readGrokCredential(home); ok && c.Email != "" {

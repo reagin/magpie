@@ -40,9 +40,10 @@ internal/
     antigravity/          Google 账号这一侧的 Antigravity 与 agy CLI：密钥环与令牌、ACP 会话与额度、切换登录及其记录、定时读用量、把旧插件的账号迁到 agy（与 provider 的 agy_*.go、antigravity_*.go 同名对应）
     catalog/              模型目录（models.dev 与内置列表）
     claude/               claude.ai 账号这一侧的 Claude Code：登录与令牌、配置目录与锁、代理设置、用量与限额、可用模型（与 provider 的 claude_*.go 同名对应）
-    copilot/              GitHub 账号这一侧的 Copilot：设备码登录（含 GitHub Enterprise）、Copilot CLI 的登录、账号与权益、失效的令牌、Auto 模型的会话、账号池（与 provider 的 copilot_*.go 同名对应）
     codex/                ChatGPT 账号这一侧的 Codex：auth.json 与账号存储、本机的 app-server/应用/守护进程、额度与重置、模型与项目、预热、请求的写法（与 provider 的 codex_*.go 同名对应）
+    copilot/              GitHub 账号这一侧的 Copilot：设备码登录（含 GitHub Enterprise）、Copilot CLI 的登录、账号与权益、失效的令牌、Auto 模型的会话、账号池（与 provider 的 copilot_*.go 同名对应）
     cursor/               Cursor 这一侧：查找、安装并更新 Cursor CLI，它报告的版本、账号、登录链接与令牌，按系列合并努力级别的模型列表与模型选择器，套餐的用量与额度（与 provider 的 cursor*.go 同名对应）
+    grok/                 xAI 的 Grok Build CLI 这一侧：CLI 可能所在的位置与辨认、它保存的凭据、探测与登录链接、安装、发往其 API 的请求体与拍平的工具名、用量（与 provider 的 grok*.go 同名对应）
     opencode/             OpenCode 账号这一侧：magpie 扮演的客户端及其版本与系统提示词、登录、控制台的密钥、Zen 与 Go 列出的端点和模型（与 provider 的 opencode_*.go 同名对应）
     qoder/                Qoder 账号凭据（带自己的许可证）
   plugin/               OpenCode 插件供应商的宿主（Bun）

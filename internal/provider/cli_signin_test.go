@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // cursorLink is what `cursor-agent login` prints, challenge and uuid made up.
@@ -16,7 +17,7 @@ const cursorLink = "https://cursor.com/loginDeepControl?challenge=Zm9vYmFyYmF6cX
 // the sign-in hands to the window. It is /bin/sh -c, not a script written
 // for the test: macOS checks a new executable before its first run, which
 // takes ~0.3s alone and seconds while a `go test ./...` starts its other
-// new test binaries, all of it counted against linkWait.
+// new test binaries, all of it counted against grok.LinkWait.
 func signInLink(t *testing.T, whole func(string) bool, script string) string {
 	t.Helper()
 	s := &signInFlow{done: make(chan struct{})}
@@ -95,9 +96,9 @@ func TestCursorSignInJoinsAWrappedLink(t *testing.T) {
 		}
 	}
 	// never whole, and nothing more: what there is, once the wait is over
-	was := linkWait
-	t.Cleanup(func() { linkWait = was })
-	linkWait = 3 * time.Second
+	was := grok.LinkWait
+	t.Cleanup(func() { grok.LinkWait = was })
+	grok.LinkWait = 3 * time.Second
 	if got := signInLink(t, cursor.LinkWhole, `echo '`+head+`'`); got != head {
 		t.Errorf("never whole: link %q", got)
 	}

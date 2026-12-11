@@ -1,21 +1,4 @@
-package provider
-
-// PLUGIN-SERVED (see AGENTS.md): Grok ("grok") is a retired built-in
-// subscription, served by its plugin alone,
-// @magpie-community/opencode-grok-auth (provider.BuiltinRetired). Its
-// sign-in, models, requests and usage are the plugin's; what is left here
-// reads the accounts signed in to the built-in for the move onto the plugin
-// (migrate_side.go), installs and finds the Grok CLI the plugin signs in
-// with, and shapes the plugin's request bodies (grokBody). A fix belongs in
-// the plugin (github.com/magpie-community/plugins, packages/grok), with the
-// mover's min raised in internal/provider/migrate_side.go.
-
-// Grok Build installed without a shell, as its installer
-// (https://x.ai/cli/install.sh) installs it: the channel's version, that
-// version's binary for this platform from the same place, kept in
-// ~/.grok/downloads and linked from ~/.grok/bin as grok and agent. magpie
-// runs this only where the installer can't run, its Docker image having no
-// bash, curl or wget; the binary is static, so it runs there.
+package grok
 
 import (
 	"compress/gzip"
@@ -37,17 +20,34 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
-// grokCLIBases are where the installer looks, first to last: x.ai, then
+// PLUGIN-SERVED (see AGENTS.md): Grok ("grok") is a retired built-in
+// subscription, served by its plugin alone,
+// @magpie-community/opencode-grok-auth (provider.BuiltinRetired). Its
+// sign-in, models, requests and usage are the plugin's; what is left here
+// reads the accounts signed in to the built-in for the move onto the plugin
+// (migrate_side.go), installs and finds the Grok CLI the plugin signs in
+// with, and shapes the plugin's request bodies (grokBody). A fix belongs in
+// the plugin (github.com/magpie-community/plugins, packages/grok), with the
+// mover's min raised in internal/provider/migrate_side.go.
+
+// Grok Build installed without a shell, as its installer
+// (https://x.ai/cli/install.sh) installs it: the channel's version, that
+// version's binary for this platform from the same place, kept in
+// ~/.grok/downloads and linked from ~/.grok/bin as grok and agent. magpie
+// runs this only where the installer can't run, its Docker image having no
+// bash, curl or wget; the binary is static, so it runs there.
+
+// CLIBases are where the installer looks, first to last: x.ai, then
 // the bucket behind it. A var so tests can point it elsewhere.
-var grokCLIBases = []string{"https://x.ai/cli", "https://storage.googleapis.com/grok-build-public-artifacts/cli"}
+var CLIBases = []string{"https://x.ai/cli", "https://storage.googleapis.com/grok-build-public-artifacts/cli"}
 
-var grokVersionRe = lazyre.New(`^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._]+)?$`)
+var versionRe = lazyre.New(`^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._]+)?$`)
 
-// grokMaxBinary bounds what is unpacked, as the installer bounds it.
-const grokMaxBinary = 512 << 20
+// maxBinary bounds what is unpacked, as the installer bounds it.
+const maxBinary = 512 << 20
 
-// grokPlatform is the installer's name for this OS and CPU.
-func grokPlatform(goos, goarch string) (string, error) {
+// Platform is the installer's name for this OS and CPU.
+func Platform(goos, goarch string) (string, error) {
 	var sys, arch string
 	switch goos {
 	case "linux":
@@ -68,8 +68,8 @@ func grokPlatform(goos, goarch string) (string, error) {
 	return sys + "-" + arch, nil
 }
 
-func installGrokBuild(ctx context.Context) error {
-	platform, err := grokPlatform(runtime.GOOS, runtime.GOARCH)
+func InstallGrokBuild(ctx context.Context) error {
+	platform, err := Platform(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func installGrokBuild(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	base, version, err := grokStableVersion(ctx)
+	base, version, err := stableVersion(ctx)
 	if err != nil {
 		return err
 	}
@@ -127,20 +127,20 @@ func installGrokBuild(ctx context.Context) error {
 			return err
 		}
 	}
-	grokNoteInstaller(filepath.Join(home, ".grok", "config.toml"))
+	noteInstaller(filepath.Join(home, ".grok", "config.toml"))
 	return nil
 }
 
-// grokStableVersion is the stable channel's version, and where it was read.
-func grokStableVersion(ctx context.Context) (base, version string, err error) {
+// stableVersion is the stable channel's version, and where it was read.
+func stableVersion(ctx context.Context) (base, version string, err error) {
 	err = errors.New("no answer")
-	for _, b := range grokCLIBases {
+	for _, b := range CLIBases {
 		var body []byte
 		if body, err = grokGet(ctx, b+"/stable", 1<<10); err != nil {
 			continue
 		}
 		v := strings.TrimSpace(strings.SplitN(strings.ReplaceAll(string(body), "\r", ""), "\n", 2)[0])
-		if !grokVersionRe.MatchString(v) {
+		if !versionRe.MatchString(v) {
 			err = fmt.Errorf("an odd version %q", v)
 			continue
 		}
@@ -178,10 +178,10 @@ func grokOpen(ctx context.Context, u string) (*http.Response, error) {
 // more over HTTP/1.1 when the connection broke off
 // (netproxy.AgainOverHTTP1).
 func grokDownload(ctx context.Context, u, path string, gzipped bool) error {
-	return netproxy.AgainOverHTTP1(ctx, func(ctx context.Context) error { return grokDownloadOnce(ctx, u, path, gzipped) })
+	return netproxy.AgainOverHTTP1(ctx, func(ctx context.Context) error { return downloadOnce(ctx, u, path, gzipped) })
 }
 
-func grokDownloadOnce(ctx context.Context, u, path string, gzipped bool) error {
+func downloadOnce(ctx context.Context, u, path string, gzipped bool) error {
 	res, err := grokOpen(ctx, u)
 	if err != nil {
 		return err
@@ -199,7 +199,7 @@ func grokDownloadOnce(ctx context.Context, u, path string, gzipped bool) error {
 	if err != nil {
 		return err
 	}
-	n, err := io.Copy(f, io.LimitReader(r, grokMaxBinary+1))
+	n, err := io.Copy(f, io.LimitReader(r, maxBinary+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -208,15 +208,15 @@ func grokDownloadOnce(ctx context.Context, u, path string, gzipped bool) error {
 		return err
 	case n == 0:
 		return errors.New("an empty download")
-	case n > grokMaxBinary:
+	case n > maxBinary:
 		return errors.New("a download too big to be Grok Build")
 	}
 	return nil
 }
 
-// grokNoteInstaller says in the CLI's config how it was installed, as the
+// noteInstaller says in the CLI's config how it was installed, as the
 // installer does, where the config doesn't say yet.
-func grokNoteInstaller(path string) {
+func noteInstaller(path string) {
 	b, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):

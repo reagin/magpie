@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // agentCLI is a CLI a subscription runs through: how to find it, and the
@@ -73,7 +74,7 @@ func cliFor(agent string) (agentCLI, bool) {
 		return agentCLI{Name: "Grok Build", find: func() string { return GrokExecutable() },
 			sh:     "curl -fsSL https://x.ai/cli/install.sh | bash",
 			ps:     "irm https://x.ai/cli/install.ps1 | iex",
-			native: installGrokBuild}, true
+			native: grok.InstallGrokBuild}, true
 	}
 	return agentCLI{}, false
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -719,8 +720,8 @@ func pluginProviderServing(pp plugin.Provider, l pluginLogin, keys []string) Pro
 		// itself sends it from 0.1.11. A lone tool_choice "none" stays,
 		// and so does a tool_choice object Grok's backend doesn't take (an
 		// allowed_tools names the client's tools), for the plugin to read
-		// (grokPluginBody, #3110, #3153)
-		a.body = grokPluginBody
+		// (grok.PluginBody, #3110, #3153)
+		a.body = grok.PluginBody
 	}
 	if pp.ID == "zed" {
 		// an OpenAI model's request as Zed's cloud reads it: Codex's

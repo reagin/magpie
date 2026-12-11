@@ -1,4 +1,4 @@
-package provider
+package grok
 
 // PLUGIN-SERVED (see AGENTS.md): Grok ("grok") is a retired built-in
 // subscription, served by its plugin alone,
@@ -10,5 +10,5 @@ package provider
 // the plugin (github.com/magpie-community/plugins, packages/grok), with the
 // mover's min raised in internal/provider/migrate_side.go.
 
-// GrokBase is the CLI's backend; a var so tests can point it elsewhere.
-var GrokBase = "https://cli-chat-proxy.grok.com/v1"
+// Base is the CLI's backend; a var so tests can point it elsewhere.
+var Base = "https://cli-chat-proxy.grok.com/v1"

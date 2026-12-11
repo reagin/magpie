@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -149,10 +150,10 @@ func startCursorSignIn(s *signInFlow) error {
 	}, cursor.LinkWhole, path, "login")
 }
 
-// cursorProbe is agentProbe for cursor-agent, run in magpie's folder for
+// cursorProbe is grok.AgentProbe for cursor-agent, run in magpie's folder for
 // it (cursorEnv).
 func cursorProbe(ctx context.Context, path string, args ...string) *exec.Cmd {
-	cmd := agentProbe(ctx, path, args...)
+	cmd := grok.AgentProbe(ctx, path, args...)
 	cmd.Env = cursorEnv(cmd.Env)
 	return cmd
 }

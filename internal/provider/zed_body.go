@@ -12,6 +12,8 @@ package provider
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // Zed's cloud reads an OpenAI model's request into its own Responses types
@@ -66,7 +68,7 @@ func ZedBody(body []byte) []byte {
 				im["type"], ty, dirty = "message", "message", true
 			}
 		}
-		if flatCall(im) {
+		if grok.FlatCall(im) {
 			dirty = true
 		}
 		switch ty {
@@ -115,7 +117,7 @@ func ZedBody(body []byte) []byte {
 				dirty = true
 				// its functions flat, as Grok's backend is given them; a
 				// call back to one is named for Codex again
-				out = append(out, grokFlat(tm)...)
+				out = append(out, grok.Flat(tm)...)
 			default:
 				dirty = true
 			}

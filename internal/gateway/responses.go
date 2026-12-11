@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	providercodex "github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // ---- OpenAI Responses -------------------------------------------------------
@@ -288,7 +289,7 @@ func asksSealing(body []byte) bool {
 }
 
 func flatName(namespace, name string) string {
-	return provider.FlatName(namespace, name)
+	return grok.FlatName(namespace, name)
 }
 
 type rRequest struct {

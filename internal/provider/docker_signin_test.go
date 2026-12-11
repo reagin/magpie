@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // magpie in Docker (xugui on Discord: "docker版登不上grok和command code"):
@@ -32,7 +33,7 @@ func TestGrokInstallsWithoutShell(t *testing.T) {
 	t.Setenv("GROK_HOME", "")
 	t.Setenv("GROK_BIN_DIR", "")
 	t.Setenv("PATH", t.TempDir()) // no grok anywhere else
-	platform, err := grokPlatform(runtime.GOOS, runtime.GOARCH)
+	platform, err := grok.Platform(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
 		t.Skip(err)
 	}
@@ -53,11 +54,11 @@ func TestGrokInstallsWithoutShell(t *testing.T) {
 		}
 	}))
 	defer fake.Close()
-	oldBases, oldShell := grokCLIBases, shellInstallerRuns
+	oldBases, oldShell := grok.CLIBases, shellInstallerRuns
 	// x.ai unreachable: the bucket behind it, as the installer falls back
-	grokCLIBases = []string{"http://127.0.0.1:1/cli", fake.URL + "/cli"}
+	grok.CLIBases = []string{"http://127.0.0.1:1/cli", fake.URL + "/cli"}
 	shellInstallerRuns = func() bool { return false }
-	t.Cleanup(func() { grokCLIBases, shellInstallerRuns = oldBases, oldShell })
+	t.Cleanup(func() { grok.CLIBases, shellInstallerRuns = oldBases, oldShell })
 
 	c, ok := missingCLI("grok")
 	if !ok {
@@ -107,13 +108,13 @@ func TestGrokInstallWithoutShellFails(t *testing.T) {
 		w.WriteHeader(404)
 	}))
 	defer fake.Close()
-	old := grokCLIBases
-	grokCLIBases = []string{fake.URL + "/cli"}
-	t.Cleanup(func() { grokCLIBases = old })
-	if _, err := grokPlatform(runtime.GOOS, runtime.GOARCH); err != nil {
+	old := grok.CLIBases
+	grok.CLIBases = []string{fake.URL + "/cli"}
+	t.Cleanup(func() { grok.CLIBases = old })
+	if _, err := grok.Platform(runtime.GOOS, runtime.GOARCH); err != nil {
 		t.Skip(err)
 	}
-	err := installGrokBuild(context.Background())
+	err := grok.InstallGrokBuild(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "downloading Grok Build 1.2.3") {
 		t.Fatalf("err %v", err)
 	}
@@ -173,7 +174,7 @@ export const P = async () => ({
 	t.Cleanup(func() { pluginOwnUser = old })
 	oldExe := GrokExecutable
 	GrokExecutable = func() string {
-		if isFile(exe) {
+		if grok.IsFile(exe) {
 			return exe
 		}
 		return ""
@@ -222,7 +223,7 @@ func TestInstallPluginCLIInstallsGrokBuild(t *testing.T) {
 	exe := filepath.Join(home, ".grok", "bin", "grok")
 	oldExe := GrokExecutable
 	GrokExecutable = func() string {
-		if isFile(exe) {
+		if grok.IsFile(exe) {
 			return exe
 		}
 		return ""
@@ -249,7 +250,7 @@ func TestInstallPluginCLIInstallsGrokBuild(t *testing.T) {
 	if err := InstallPluginCLI(context.Background(), "grok"); err != nil {
 		t.Fatal(err)
 	}
-	if len(ran) != 1 || ran[0] != "Grok Build" || !isFile(exe) {
+	if len(ran) != 1 || ran[0] != "Grok Build" || !grok.IsFile(exe) {
 		t.Fatalf("installed %v", ran)
 	}
 	if got := PluginCLIMissing("grok"); got != "" {

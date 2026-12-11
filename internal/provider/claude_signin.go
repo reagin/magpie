@@ -25,6 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // claudeSignInEnv is env for a Claude Code that signs in to config
@@ -178,7 +179,7 @@ func startClaudeSignIn(s *signInFlow) error {
 	}()
 
 	var link string
-	grace := time.After(linkWait)
+	grace := time.After(grok.LinkWait)
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -214,7 +215,7 @@ func startClaudeSignIn(s *signInFlow) error {
 }
 
 // claudeNoLink is the error of a `claude auth login` that gave no link in
-// linkWait: what it last printed, or, when it printed nothing at all, the
+// grok.LinkWait: what it last printed, or, when it printed nothing at all, the
 // program that was run, which may be a script that never starts Claude
 // Code (deluxe on Discord: a mise wrapper running itself), and how to see
 // what it does.
@@ -223,9 +224,9 @@ func claudeNoLink(cli claude.CLI, last string) error {
 		return errors.New("claude auth login gave no link to open: " + last)
 	}
 	if cli.Path == "" {
-		return fmt.Errorf("claude auth login gave no link to open and printed nothing in %s", linkWait)
+		return fmt.Errorf("claude auth login gave no link to open and printed nothing in %s", grok.LinkWait)
 	}
-	return fmt.Errorf("claude auth login gave no link to open: %s printed nothing in %s; run `%s auth login` in a terminal to see what it does", cli.Path, linkWait, cli.Path)
+	return fmt.Errorf("claude auth login gave no link to open: %s printed nothing in %s; run `%s auth login` in a terminal to see what it does", cli.Path, grok.LinkWait, cli.Path)
 }
 
 // claudeSignedIn is the account `claude auth login` signed in to in config

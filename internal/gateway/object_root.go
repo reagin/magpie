@@ -8,6 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // A tool whose parameters are an anyOf, oneOf or allOf at the root, as
@@ -85,7 +86,7 @@ func foldTools(proto provider.Protocol, tools []any) bool {
 		if proto == provider.Anthropic {
 			// a client tool; a server tool (web_search_…) has a type and
 			// no input_schema
-			if ps, _ := tm["input_schema"].(map[string]any); ps != nil && provider.ObjectRoot(ps) {
+			if ps, _ := tm["input_schema"].(map[string]any); ps != nil && grok.ObjectRoot(ps) {
 				changed = true
 			}
 			continue
@@ -94,7 +95,7 @@ func foldTools(proto provider.Protocol, tools []any) bool {
 		if proto == provider.Chat {
 			fn, _ = tm["function"].(map[string]any)
 		}
-		if ps, _ := fn["parameters"].(map[string]any); ps != nil && provider.ObjectRoot(ps) {
+		if ps, _ := fn["parameters"].(map[string]any); ps != nil && grok.ObjectRoot(ps) {
 			changed = true
 		}
 	}

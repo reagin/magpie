@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // ---- Anthropic Messages -----------------------------------------------------
@@ -2634,7 +2635,7 @@ func objectSchema(schema json.RawMessage) json.RawMessage {
 		return schema
 	}
 	var m map[string]any
-	if fastjson.Decode(schema, &m) != nil || !provider.ObjectRoot(m) {
+	if fastjson.Decode(schema, &m) != nil || !grok.ObjectRoot(m) {
 		return schema
 	}
 	b, err := json.Marshal(m)

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // Codex's freeform apply_patch is left out: Grok's backend turns away a
@@ -25,7 +26,7 @@ func TestGrokBodyLeavesOutCustomTools(t *testing.T) {
 		Choice any              `json:"tool_choice"`
 		Max    int              `json:"max_output_tokens"`
 	}
-	if err := json.Unmarshal(grokBody(in), &got); err != nil {
+	if err := json.Unmarshal(grok.Body(in), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Tools) != 3 || got.Tools[0]["type"] != "function" || got.Tools[0]["name"] != "shell" ||
@@ -34,7 +35,7 @@ func TestGrokBodyLeavesOutCustomTools(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	same := []byte(`{"tools":[{"type":"function","name":"x"}],"tool_choice":"auto"}`)
-	if string(grokBody(same)) != string(same) {
+	if string(grok.Body(same)) != string(same) {
 		t.Fatal("a body Grok takes was changed")
 	}
 }
@@ -53,7 +54,7 @@ func TestGrokBodyFlattensNamespacedCalls(t *testing.T) {
 		Choice map[string]any   `json:"tool_choice"`
 		Input  []map[string]any `json:"input"`
 	}
-	if err := json.Unmarshal(grokBody(in), &got); err != nil {
+	if err := json.Unmarshal(grok.Body(in), &got); err != nil {
 		t.Fatal(err)
 	}
 	var names []string
@@ -82,12 +83,12 @@ func TestGrokBodyDropsLoneToolChoice(t *testing.T) {
 		`{"model":"grok-4.7","tool_choice":"auto"}`,
 		`{"model":"grok-4.7","tools":[{"type":"custom","name":"apply_patch"}],"tool_choice":"auto"}`,
 	} {
-		if got := string(grokBody([]byte(in))); strings.Contains(got, "tool_choice") {
+		if got := string(grok.Body([]byte(in))); strings.Contains(got, "tool_choice") {
 			t.Errorf("%s\n-> %s", in, got)
 		}
 	}
 	same := []byte(`{"tools":[{"type":"function","name":"x"}],"tool_choice":"required","reasoning":{"effort":"low"}}`)
-	if string(grokBody(same)) != string(same) {
+	if string(grok.Body(same)) != string(same) {
 		t.Fatal("a tool_choice with tools was changed")
 	}
 }
@@ -102,10 +103,10 @@ func TestGrokPluginBodyKeepsLoneNone(t *testing.T) {
 		`{"model":"grok-4.7","tools":[],"tool_choice":"none","input":[]}`,
 		`{"model":"grok-4.7","tools":[{"type":"custom","name":"apply_patch"}],"tool_choice":"none","input":[]}`,
 	} {
-		if got := string(grokPluginBody([]byte(in))); !strings.Contains(got, `"tool_choice":"none"`) {
+		if got := string(grok.PluginBody([]byte(in))); !strings.Contains(got, `"tool_choice":"none"`) {
 			t.Errorf("plugin: %s\n-> %s", in, got)
 		}
-		if got := string(grokBody([]byte(in))); strings.Contains(got, "tool_choice") {
+		if got := string(grok.Body([]byte(in))); strings.Contains(got, "tool_choice") {
 			t.Errorf("built-in: %s\n-> %s", in, got)
 		}
 	}
@@ -113,7 +114,7 @@ func TestGrokPluginBodyKeepsLoneNone(t *testing.T) {
 		`{"model":"grok-4.7","tool_choice":"auto","input":[]}`,
 		`{"model":"grok-4.7","tool_choice":{"type":"none"},"input":[]}`,
 	} {
-		if got := string(grokPluginBody([]byte(in))); strings.Contains(got, "tool_choice") {
+		if got := string(grok.PluginBody([]byte(in))); strings.Contains(got, "tool_choice") {
 			t.Errorf("plugin: %s\n-> %s", in, got)
 		}
 	}
@@ -134,7 +135,7 @@ func TestGrokPluginBodyKeepsUnsupportedToolChoice(t *testing.T) {
 		} `json:"tool_choice"`
 		Tools []map[string]any `json:"tools"`
 	}
-	if err := json.Unmarshal(grokPluginBody(in), &got); err != nil {
+	if err := json.Unmarshal(grok.PluginBody(in), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got.Choice.Type != "allowed_tools" || got.Choice.Mode != "auto" || len(got.Choice.Tools) != 1 || got.Choice.Tools[0]["name"] != "read_file" {
@@ -149,7 +150,7 @@ func TestGrokPluginBodyKeepsUnsupportedToolChoice(t *testing.T) {
 		} `json:"tool_choice"`
 		Tools []map[string]any `json:"tools"`
 	}
-	if err := json.Unmarshal(grokBody(in), &builtin); err != nil {
+	if err := json.Unmarshal(grok.Body(in), &builtin); err != nil {
 		t.Fatal(err)
 	}
 	if builtin.Choice.Type != "" {
@@ -164,11 +165,11 @@ func TestGrokPluginBodyKeepsUnsupportedToolChoice(t *testing.T) {
 func TestGrokBodyDropsNullReasoningContent(t *testing.T) {
 	in := []byte(`{"input":[{"type":"reasoning","id":"rs_1","summary":[],"content":null,"encrypted_content":"a+b/c="},{"type":"message","role":"user","content":"hi"}]}`)
 	want := `{"input":[{"encrypted_content":"a+b/c=","id":"rs_1","summary":[],"type":"reasoning"},{"content":"hi","role":"user","type":"message"}]}`
-	if got := string(grokBody(in)); got != want {
+	if got := string(grok.Body(in)); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 	same := []byte(`{"input":[{"type":"reasoning","content":[],"encrypted_content":"x"}]}`)
-	if string(grokBody(same)) != string(same) {
+	if string(grok.Body(same)) != string(same) {
 		t.Fatal("reasoning with content was changed")
 	}
 }
@@ -182,29 +183,29 @@ func TestGrokCandidates(t *testing.T) {
 	custom := filepath.Join(home, "tools")
 	for _, c := range []struct {
 		goos, binDir, grokHome string
-		want                   []grokCandidate
+		want                   []grok.Candidate
 	}{
-		{"windows", "", filepath.Join(home, ".grok"), []grokCandidate{
-			{filepath.Join(home, ".grok", "bin", "grok.exe"), true},
-			{filepath.Join(npm, "grok.exe"), false},
-			{filepath.Join(home, ".local", "bin", "grok.exe"), false},
+		{"windows", "", filepath.Join(home, ".grok"), []grok.Candidate{
+			{Path: filepath.Join(home, ".grok", "bin", "grok.exe"), Own: true},
+			{Path: filepath.Join(npm, "grok.exe"), Own: false},
+			{Path: filepath.Join(home, ".local", "bin", "grok.exe"), Own: false},
 		}},
-		{"windows", custom, filepath.Join(home, "gh"), []grokCandidate{
-			{filepath.Join(custom, "grok.exe"), true},
-			{filepath.Join(home, "gh", "bin", "grok.exe"), true},
-			{filepath.Join(home, ".grok", "bin", "grok.exe"), true},
-			{filepath.Join(npm, "grok.exe"), false},
-			{filepath.Join(home, ".local", "bin", "grok.exe"), false},
+		{"windows", custom, filepath.Join(home, "gh"), []grok.Candidate{
+			{Path: filepath.Join(custom, "grok.exe"), Own: true},
+			{Path: filepath.Join(home, "gh", "bin", "grok.exe"), Own: true},
+			{Path: filepath.Join(home, ".grok", "bin", "grok.exe"), Own: true},
+			{Path: filepath.Join(npm, "grok.exe"), Own: false},
+			{Path: filepath.Join(home, ".local", "bin", "grok.exe"), Own: false},
 		}},
-		{"darwin", "", filepath.Join(home, ".grok"), []grokCandidate{
-			{filepath.Join(home, ".grok", "bin", "grok"), true},
-			{filepath.Join(npm, "grok"), false},
-			{filepath.Join(home, ".local", "bin", "grok"), false},
+		{"darwin", "", filepath.Join(home, ".grok"), []grok.Candidate{
+			{Path: filepath.Join(home, ".grok", "bin", "grok"), Own: true},
+			{Path: filepath.Join(npm, "grok"), Own: false},
+			{Path: filepath.Join(home, ".local", "bin", "grok"), Own: false},
 		}},
 	} {
 		// the registry's PATH repeats the process' and has a relative entry
 		path := []string{npm, "", "relative", filepath.Join(home, ".grok", "bin"), npm}
-		got := grokCandidates(c.goos, home, c.grokHome, c.binDir, path)
+		got := grok.Candidates(c.goos, home, c.grokHome, c.binDir, path)
 		if len(got) != len(c.want) {
 			t.Fatalf("%s %q: %+v", c.goos, c.binDir, got)
 		}
@@ -282,7 +283,7 @@ func TestObjectRootKeepsOwnRequired(t *testing.T) {
 	}`), &ps); err != nil {
 		t.Fatal(err)
 	}
-	if !ObjectRoot(ps) {
+	if !grok.ObjectRoot(ps) {
 		t.Fatal("not changed")
 	}
 	if got := fmt.Sprint(ps["required"]); got != "[id kind n]" {
@@ -307,7 +308,7 @@ func TestGrokBodyObjectRoot(t *testing.T) {
 			Parameters map[string]any `json:"parameters"`
 		} `json:"tools"`
 	}
-	if err := json.Unmarshal(grokBody(in), &got); err != nil {
+	if err := json.Unmarshal(grok.Body(in), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Tools) != 3 {
@@ -328,7 +329,7 @@ func TestGrokBodyObjectRoot(t *testing.T) {
 		t.Fatalf("namespaced %+v", got.Tools[1])
 	}
 	same := []byte(`{"tools":[{"type":"function","name":"x","parameters":{"type":"object","properties":{}}}]}`)
-	if string(grokBody(same)) != string(same) {
+	if string(grok.Body(same)) != string(same) {
 		t.Fatal("an object root was changed")
 	}
 }
@@ -350,7 +351,7 @@ func TestObjectRootNestedUnion(t *testing.T) {
 	if err := json.Unmarshal(b, &ps); err != nil {
 		t.Fatal(err)
 	}
-	if !ObjectRoot(ps) {
+	if !grok.ObjectRoot(ps) {
 		t.Fatal("not changed")
 	}
 	if ps["type"] != "object" || ps["anyOf"] != nil || ps["oneOf"] != nil {
@@ -386,7 +387,7 @@ func TestObjectRootNestedUnion(t *testing.T) {
 func TestGrokBodyAgentMessageGoesAsUser(t *testing.T) {
 	task := `{"type":"agent_message","author":"/root","recipient":"/root/research","content":[{"type":"input_text","text":"Message Type: NEW_TASK\nPayload:\nresearch the failure"}]}`
 	want := `{"input":[{"content":[{"text":"From /root to /root/research\n\n","type":"input_text"},{"text":"Message Type: NEW_TASK\nPayload:\nresearch the failure","type":"input_text"}],"role":"user","type":"message"}]}`
-	if got := string(grokBody([]byte(`{"input":[` + task + `]}`))); got != want {
+	if got := string(grok.Body([]byte(`{"input":[` + task + `]}`))); got != want {
 		t.Fatalf("task:\ngot  %s\nwant %s", got, want)
 	}
 
@@ -396,7 +397,7 @@ func TestGrokBodyAgentMessageGoesAsUser(t *testing.T) {
 	var got struct {
 		Input []map[string]any `json:"input"`
 	}
-	if err := json.Unmarshal(grokBody([]byte(`{"tools":[],"input":[`+before+`,`+reply+`,`+after+`]}`)), &got); err != nil {
+	if err := json.Unmarshal(grok.Body([]byte(`{"tools":[],"input":[`+before+`,`+reply+`,`+after+`]}`)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Input) != 3 || got.Input[0]["type"] != "function_call" || got.Input[2]["type"] != "function_call_output" || got.Input[2]["call_id"] != "call_1" {
@@ -419,7 +420,7 @@ func TestGrokBodyAgentMessageGoesAsUser(t *testing.T) {
 				Content json.RawMessage `json:"content"`
 			} `json:"input"`
 		}
-		json.Unmarshal(grokBody([]byte(`{"input":[`+in+`]}`)), &g)
+		json.Unmarshal(grok.Body([]byte(`{"input":[`+in+`]}`)), &g)
 		if len(g.Input) != 1 || g.Input[0].Type != "message" || string(g.Input[0].Content) != w {
 			t.Errorf("%s\n-> %+v", in, g.Input)
 		}
@@ -440,12 +441,12 @@ func TestGrokBodyLeavesSealedAgentMessage(t *testing.T) {
 		`{"type":"agent_message","content":null}`,
 	} {
 		body := `{"input":[` + item + `]}`
-		if got := string(grokBody([]byte(body))); got != body {
+		if got := string(grok.Body([]byte(body))); got != body {
 			t.Errorf("%s\n-> %s", body, got)
 		}
 	}
 	same := `{ "input": [{"type":"message","role":"user","content":"hello"}] }`
-	if got := string(grokBody([]byte(same))); got != same {
+	if got := string(grok.Body([]byte(same))); got != same {
 		t.Fatalf("an ordinary history was changed: %s", got)
 	}
 }

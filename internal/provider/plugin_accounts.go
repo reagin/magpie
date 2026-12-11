@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -155,7 +156,7 @@ func pluginOwn(id string, auth map[string]any) bool {
 	case "devin", CommandCodePlanID:
 		return cliMarked(md)
 	case "grok":
-		return samePath(str(auth["refresh"]), GrokHome())
+		return samePath(str(auth["refresh"]), grok.Home())
 	case "cursor":
 		return str(auth["refresh"]) == cursorCLIMark
 	case "kiro", "workbuddy", WorkBuddyAIID:
@@ -178,7 +179,7 @@ var pluginOwnUser = func(id string) string {
 			return u
 		}
 	case "grok":
-		if c, ok := readGrokCredential(GrokHome()); ok {
+		if c, ok := readGrokCredential(grok.Home()); ok {
 			return c.Email
 		}
 	case CommandCodePlanID:

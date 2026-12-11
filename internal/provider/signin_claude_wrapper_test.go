@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // miseWrapped puts deluxe's (Discord, Omarchy Linux) ~/.local/bin/claude
@@ -52,7 +53,7 @@ func TestClaudeSignInThroughMiseWrapper(t *testing.T) {
 	claudeHome(t)
 	noAnthropic(t)
 	exe := fakeClaudeLogin(t, fakeClaudeAccount{email: "mise@example.com", plan: "max", refresh: "sk-ant-ort01-mise"}, "", false)
-	// linkWait stays the sign-in's own 30s: the link comes as soon as
+	// grok.LinkWait stays the sign-in's own 30s: the link comes as soon as
 	// Claude Code prints it, so the wait only costs time on a busy machine,
 	// where sh, the fake mise and sh again can take seconds to start (#1802)
 	miseWrapped(t, exe, true)
@@ -73,26 +74,26 @@ func TestClaudeSignInThroughMiseWrapper(t *testing.T) {
 }
 
 // When mise can't say, the wrapper is run as before; it prints nothing,
-// and the sign-in ends after linkWait saying which program it ran and how
+// and the sign-in ends after grok.LinkWait saying which program it ran and how
 // to see what it does, not waiting for ever.
 func TestClaudeSignInWrapperThatNeverStarts(t *testing.T) {
 	claudeHome(t)
 	noAnthropic(t)
 	exe := fakeClaudeLogin(t, fakeClaudeAccount{email: "x@example.com", plan: "pro", refresh: "sk-ant-ort01-x"}, "", false)
 	wrapper := miseWrapped(t, exe, false)
-	was := linkWait
-	linkWait = 2 * time.Second
-	t.Cleanup(func() { linkWait = was })
+	was := grok.LinkWait
+	grok.LinkWait = 2 * time.Second
+	t.Cleanup(func() { grok.LinkWait = was })
 
 	start := time.Now()
 	_, err := StartSignIn("claude")
 	if err == nil {
 		t.Fatal("signed in through a wrapper that never starts Claude Code")
 	}
-	// it gives up when linkWait is over, not before, and not long after:
+	// it gives up when grok.LinkWait is over, not before, and not long after:
 	// the upper bound is for a busy machine, the point is it isn't for ever
-	if d := time.Since(start); d < linkWait || d > linkWait+time.Minute {
-		t.Fatalf("gave up after %s, linkWait %s", d, linkWait)
+	if d := time.Since(start); d < grok.LinkWait || d > grok.LinkWait+time.Minute {
+		t.Fatalf("gave up after %s, linkWait %s", d, grok.LinkWait)
 	}
 	if !strings.Contains(err.Error(), wrapper) || !strings.Contains(err.Error(), "printed nothing") || !strings.Contains(err.Error(), "in a terminal") {
 		t.Fatalf("error %q doesn't name %s and what to do", err, wrapper)

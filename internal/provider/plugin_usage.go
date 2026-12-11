@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/grok"
 )
 
 // movedCards are the names and icons the built-ins' usage cards have,
@@ -42,7 +43,7 @@ var movedCards = map[string]struct{ name, icon, site string }{
 func builtinHost(id string) string {
 	switch id {
 	case "grok":
-		return HostOf(GrokBase)
+		return HostOf(grok.Base)
 	case CommandCodePlanID:
 		return HostOf(cmdAPI)
 	case "factory":

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -106,17 +107,17 @@ func TestCodexCreditsSwitch(t *testing.T) {
 // or on clears it; a mode not known is refused, nothing written.
 func TestCodexCreditsLastMode(t *testing.T) {
 	signIn(t)
-	if CodexCreditsMode("me@example.com") != CreditsOn || CodexCreditsLast("me@example.com") {
+	if CodexCreditsMode("me@example.com") != codex.CreditsOn || CodexCreditsLast("me@example.com") {
 		t.Fatal("last before it was set")
 	}
-	if err := SetCodexCreditsMode(" Me@Example.com ", CreditsLast); err != nil {
+	if err := SetCodexCreditsMode(" Me@Example.com ", codex.CreditsLast); err != nil {
 		t.Fatal(err)
 	}
 	s := settings.Load()
 	if !slices.Equal(s.CodexCreditsLast, []string{"me@example.com"}) || len(s.CodexNoCredits) != 0 {
 		t.Fatalf("kept last %v, off %v", s.CodexCreditsLast, s.CodexNoCredits)
 	}
-	if !CodexCreditsLast("ME@example.com") || !CodexCredits("me@example.com") || CodexCreditsMode("me@example.com") != CreditsLast || CodexCreditsLast("other@example.com") {
+	if !CodexCreditsLast("ME@example.com") || !CodexCredits("me@example.com") || CodexCreditsMode("me@example.com") != codex.CreditsLast || CodexCreditsLast("other@example.com") {
 		t.Fatal("read back wrong")
 	}
 	if share, _ := HoldCaps(Provider{ID: "codex"}, "codex", "me@example.com").Of("5 hours"); share != 0 {
@@ -128,16 +129,16 @@ func TestCodexCreditsLastMode(t *testing.T) {
 	if err := SetCodexCredits("me@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if s := settings.Load(); len(s.CodexCreditsLast) != 0 || CodexCreditsMode("me@example.com") != CreditsOff {
+	if s := settings.Load(); len(s.CodexCreditsLast) != 0 || CodexCreditsMode("me@example.com") != codex.CreditsOff {
 		t.Fatalf("off kept last: %v", s.CodexCreditsLast)
 	}
-	if err := SetCodexCreditsMode("me@example.com", CreditsLast); err != nil {
+	if err := SetCodexCreditsMode("me@example.com", codex.CreditsLast); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetCodexCredits("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	if s := settings.Load(); len(s.CodexCreditsLast)+len(s.CodexNoCredits) != 0 || CodexCreditsMode("me@example.com") != CreditsOn {
+	if s := settings.Load(); len(s.CodexCreditsLast)+len(s.CodexNoCredits) != 0 || CodexCreditsMode("me@example.com") != codex.CreditsOn {
 		t.Fatalf("on kept last: %v", s.CodexCreditsLast)
 	}
 }

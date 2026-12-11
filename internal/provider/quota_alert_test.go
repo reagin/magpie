@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 func TestDueAlertsWindowOncePerRun(t *testing.T) {
@@ -277,7 +279,7 @@ func TestDueReminders(t *testing.T) {
 			{Name: "Monthly", Span: 30 * 24 * time.Hour, Used: 90, ResetsAt: &soon},
 			{Name: "Other week", Span: week, Used: 10, ResetsAt: &later},
 		},
-		Resets: &ResetCredits{Count: 2, Until: &soon},
+		Resets: &codex.ResetCredits{Count: 2, Until: &soon},
 	}}
 	marks := map[string]alertMark{}
 	if got := dueReminders(qs, marks, 0, now); len(got) != 0 {

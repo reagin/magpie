@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // planQuotaSource is where a provider's key tells its plan's windows.
@@ -1141,7 +1143,7 @@ func PlanQuotas(ctx context.Context) []SubscriptionQuota {
 				if strings.HasSuffix(j.src.url, "/api/monitor/usage/quota/limit") && !team { // Zhipu, Z.ai
 					// the plan's term and its resets (#1191), asked together
 					root := zcodeRoot(j.src.url)
-					resets := make(chan *ResetCredits, 1)
+					resets := make(chan *codex.ResetCredits, 1)
 					go func() { resets <- zhipuPersonalResets(ctx, root, j.key) }()
 					q.Until, q.Renew = zhipuTerm(ctx, root, j.key)
 					q.Resets = <-resets

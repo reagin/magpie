@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // zhipuResetList is customer-package-reset/list?targetType=PERSONAL as the
@@ -59,7 +61,7 @@ func TestZhipuPersonalResets(t *testing.T) {
 		w.Write([]byte(body))
 	}))
 	defer srv.Close()
-	read := func(b string) *ResetCredits {
+	read := func(b string) *codex.ResetCredits {
 		body = b
 		return zhipuPersonalResets(context.Background(), srv.URL, "glm-key")
 	}

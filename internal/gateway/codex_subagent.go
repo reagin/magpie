@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -37,7 +38,7 @@ func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, b
 		return nil
 	}
 	to, lead := provider.CodexSubagentModel(), false
-	if to == provider.CodexSubagentLead {
+	if to == providercodex.CodexSubagentLead {
 		to, _, _ = s.codexLeads.lookup(r, body)
 		lead = true
 	}

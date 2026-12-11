@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // codexTestAuth is an auth.json signed in to ChatGPT user u in account a.
@@ -32,7 +34,7 @@ type codexAppSim struct{ state map[string]any }
 
 // codexAccountScoped is the app's own list (nh0) of account-scoped
 // globals that a switch parks and loads; the sidebar's are among them.
-var codexAccountScoped = append(slices.Clone(codexProjectKeys), "remote-projects", "selected-remote-host-id", "queued-follow-ups")
+var codexAccountScoped = append(slices.Clone(codex.ProjectKeys), "remote-projects", "selected-remote-host-id", "queued-follow-ups")
 
 func codexAppLaunch(t *testing.T, path string) *codexAppSim {
 	t.Helper()
@@ -49,7 +51,7 @@ func codexAppLaunch(t *testing.T, path string) *codexAppSim {
 }
 
 func (s *codexAppSim) selectOwner(r *string) {
-	rs, _ := s.state[codexRendererKey].(map[string]any)
+	rs, _ := s.state[codex.RendererKey].(map[string]any)
 	if rs == nil {
 		return
 	}
@@ -87,7 +89,7 @@ func (s *codexAppSim) selectOwner(r *string) {
 	if r != nil {
 		owner = *r
 	}
-	s.state[codexRendererKey] = map[string]any{"owner": owner, "inactive": inactive}
+	s.state[codex.RendererKey] = map[string]any{"owner": owner, "inactive": inactive}
 }
 
 func (s *codexAppSim) signIn(auth []byte) {
@@ -125,7 +127,7 @@ func (s *codexAppSim) save(t *testing.T, path string) {
 func codexStateFixture(t *testing.T, home string, a []byte, b []byte) string {
 	t.Helper()
 	ida := codexIdentityOf(a)
-	backing := map[string]any{"accountId": ida.account, "userId": ida.user, "projectId": "g-p-1"}
+	backing := map[string]any{"accountId": ida.Account, "userId": ida.User, "projectId": "g-p-1"}
 	state := map[string]any{
 		"electron-main-window-bounds": map[string]any{"x": 10, "y": 20},
 		"local-projects": map[string]any{
@@ -137,14 +139,14 @@ func codexStateFixture(t *testing.T, home string, a []byte, b []byte) string {
 		"project-order":              []string{"p-site", "g-p-1"},
 		"thread-project-assignments": map[string]any{"t1": "p-site", "t2": "g-p-1"},
 		"remote-projects":            []any{map[string]any{"id": "r1"}},
-		codexRendererKey: map[string]any{
+		codex.RendererKey: map[string]any{
 			"owner": codexRendererOwner(a),
 			"inactive": map[string]any{
 				codexRendererOwner(b): map[string]any{"atoms": map[string]any{"x": 1}, "globals": map[string]any{"pinned-thread-ids": []string{"t9"}}},
 			},
 		},
 	}
-	path := codexGlobalStatePath(home)
+	path := codex.GlobalStatePath(home)
 	bs, _ := json.Marshal(state)
 	if err := os.WriteFile(path, bs, 0o644); err != nil {
 		t.Fatal(err)
@@ -250,7 +252,7 @@ func shows(t *testing.T, path string, who []byte, want ...string) *codexAppSim {
 	app := codexAppLaunch(t, path)
 	app.signIn(who)
 	if got := app.projects(); !slices.Equal(got, want) {
-		t.Fatalf("%s's account shows %v, want %v", codexIdentityOf(who).user, got, want)
+		t.Fatalf("%s's account shows %v, want %v", codexIdentityOf(who).User, got, want)
 	}
 	return app
 }
@@ -364,7 +366,7 @@ func TestCodexProjectsUnknownFileLeft(t *testing.T) {
 	} {
 		home := t.TempDir()
 		rec := filepath.Join(t.TempDir(), "codex-projects.json")
-		path := codexGlobalStatePath(home)
+		path := codex.GlobalStatePath(home)
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -404,16 +406,16 @@ func TestCodexProjectsStepWaitsForTheAppToClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := codexStateFixture(t, codexHome(), a, b)
-	oldOpen, oldEvery := CodexAppOpen, codexProjectsEvery
+	oldOpen, oldEvery := codex.CodexAppOpen, codex.ProjectsEvery
 	t.Cleanup(func() {
-		CodexAppOpen, codexProjectsEvery = oldOpen, oldEvery
-		codexProjects.Lock()
-		codexProjects.last, codexProjects.tried = "", time.Time{}
-		codexProjects.Unlock()
+		codex.CodexAppOpen, codex.ProjectsEvery = oldOpen, oldEvery
+		codex.Projects.Lock()
+		codex.Projects.Last, codex.Projects.Tried = "", time.Time{}
+		codex.Projects.Unlock()
 	})
-	codexProjectsEvery = 0
+	codex.ProjectsEvery = 0
 	open := true
-	CodexAppOpen = func(context.Context) (bool, bool) { return open, true }
+	codex.CodexAppOpen = func(context.Context) (bool, bool) { return open, true }
 	before, _ := os.ReadFile(path)
 	codexProjectsStep(context.Background())
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
@@ -451,35 +453,35 @@ func TestCodexAppProjectsShortAfterALiveSwitch(t *testing.T) {
 	t.Setenv("CODEX_HOME", home)
 	a, b := codexTestAuth("user-a", "acct-a"), codexTestAuth("user-b", "acct-b")
 	path := codexStateFixture(t, home, a, b)
-	t.Cleanup(codexProjectsClosed)
-	codexProjectsClosed()
+	t.Cleanup(codex.ProjectsClosed)
+	codex.ProjectsClosed()
 
 	app := codexAppLaunch(t, path)
 	app.signIn(a)
 	app.save(t, path)
 	codexProjectsLook(home)
-	if CodexAppProjectsShort() {
+	if codex.CodexAppProjectsShort() {
 		t.Fatal("the app on the account that has the projects is short of none")
 	}
 	app.signIn(b) // the auto switch: auth.json, the app-server's restart
 	app.save(t, path)
 	codexProjectsLook(home)
-	if !CodexAppProjectsShort() {
+	if !codex.CodexAppProjectsShort() {
 		t.Fatal("the app now shows b's empty list; magpie should say so")
 	}
-	DismissCodexAppProjects()
-	if CodexAppProjectsShort() {
+	codex.DismissCodexAppProjects()
+	if codex.CodexAppProjectsShort() {
 		t.Fatal("Got it should hush it")
 	}
 	// back on a: nothing is missing, and a hush is no more
 	app.signIn(a)
 	app.save(t, path)
 	codexProjectsLook(home)
-	if CodexAppProjectsShort() {
+	if codex.CodexAppProjectsShort() {
 		t.Fatal("a has every project")
 	}
 	// the app closed and shared: a switch then loses nothing
-	codexProjectsClosed()
+	codex.ProjectsClosed()
 	if _, err := shareCodexProjects(home, [][]byte{a, b}, filepath.Join(t.TempDir(), "r.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +492,7 @@ func TestCodexAppProjectsShortAfterALiveSwitch(t *testing.T) {
 	app.signIn(b)
 	app.save(t, path)
 	codexProjectsLook(home)
-	if CodexAppProjectsShort() {
+	if codex.CodexAppProjectsShort() {
 		t.Fatal("b has the shared list; nothing is missing")
 	}
 }
@@ -501,19 +503,19 @@ func TestCodexAppProjectsRemovedByHandIsNoHint(t *testing.T) {
 	t.Setenv("CODEX_HOME", home)
 	a, b := codexTestAuth("user-a", "acct-a"), codexTestAuth("user-b", "acct-b")
 	path := codexStateFixture(t, home, a, b)
-	t.Cleanup(codexProjectsClosed)
-	codexProjectsClosed()
+	t.Cleanup(codex.ProjectsClosed)
+	codex.ProjectsClosed()
 	// b parked with a folder a doesn't have
 	var st map[string]any
 	bs, _ := os.ReadFile(path)
 	_ = json.Unmarshal(bs, &st)
-	inact := st[codexRendererKey].(map[string]any)["inactive"].(map[string]any)
+	inact := st[codex.RendererKey].(map[string]any)["inactive"].(map[string]any)
 	inact[codexRendererOwner(b)].(map[string]any)["globals"] = map[string]any{"local-projects": map[string]any{
 		"p-x": map[string]any{"id": "p-x", "rootPaths": []string{"/Users/me/x"}}}}
 	bs, _ = json.Marshal(st)
 	_ = os.WriteFile(path, bs, 0o644)
 	codexProjectsLook(home) // short, but the first look is no switch
-	if CodexAppProjectsShort() {
+	if codex.CodexAppProjectsShort() {
 		t.Fatal("no switch seen, no hint")
 	}
 }

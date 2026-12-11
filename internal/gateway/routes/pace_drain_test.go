@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // guhailin3 on X: Codex accounts used one by one, each until it is used
@@ -39,8 +40,8 @@ func TestPaceDrainPicksByPaceAndStays(t *testing.T) {
 		t.Fatalf("asked again: %v", got)
 	}
 	// b at 98% is not used up yet (In order's and Until used up's line)
-	if got := order(a, seat("b", provider.SpentShare, 0.1), c); got[0] != 1 {
-		t.Fatalf("b at %v%%: %v, want b kept first", provider.SpentShare, got)
+	if got := order(a, seat("b", codex.SpentShare, 0.1), c); got[0] != 1 {
+		t.Fatalf("b at %v%%: %v, want b kept first", codex.SpentShare, got)
 	}
 	// b used up: picked again by pace, a; Until used up would go on to c,
 	// the next listed

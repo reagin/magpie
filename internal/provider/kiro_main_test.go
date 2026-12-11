@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // TestMain keeps the package's tests off the Kiro and Copilot CLI sign-ins
@@ -31,7 +32,7 @@ func TestMain(m *testing.M) {
 		copilotCLISecret = func(string) string { return "" }
 		// the fakes of ChatGPT's backend read turns plain; codex_zstd's
 		// tests send them as the real one is sent
-		CodexZstdForTests(false)
+		codex.CodexZstdForTests(false)
 		// and bodies to OpenCode's gateway plain; opencode_gzip's tests send
 		// them gzipped, as OpenCode 2.4.3 and later do
 		OpenCodeGzipForTests(false)
@@ -43,6 +44,6 @@ func TestMain(m *testing.M) {
 		// PIDs, and in a fresh PID namespace the binary's own can be one
 		// of them (#8810). Past every system's highest PID.
 		agySelfPID = func() int { return testSelfPID }
-		codexSelfPID = func() int { return testSelfPID }
+		codex.SelfPID = func() int { return testSelfPID }
 	}))
 }

@@ -14,13 +14,14 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // zstdTurns sends turns to the ChatGPT backend compressed, as the gateway
 // does outside tests (TestMain leaves them plain for the other fakes).
 func zstdTurns(t *testing.T) {
 	t.Helper()
-	t.Cleanup(provider.CodexZstdForTests(true))
+	t.Cleanup(providercodex.CodexZstdForTests(true))
 }
 
 // sentTurn is one request as the stand-in ChatGPT backend got it.

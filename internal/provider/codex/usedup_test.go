@@ -1,4 +1,4 @@
-package provider
+package codex
 
 import (
 	"testing"
@@ -13,13 +13,13 @@ func TestNoteCodexUsedUp(t *testing.T) {
 	told := 0
 	was := catalog.Changed
 	catalog.Changed = func() { told++ }
-	t.Cleanup(func() { catalog.Changed = was; codexWasUsedUp.Store(false) })
-	codexWasUsedUp.Store(false)
+	t.Cleanup(func() { catalog.Changed = was; WasUsedUp.Store(false) })
+	WasUsedUp.Store(false)
 	for i, c := range []struct {
 		now  bool
 		told int
 	}{{false, 0}, {true, 1}, {true, 1}, {false, 2}, {false, 2}} {
-		noteCodexUsedUp(c.now, c.now)
+		NoteCodexUsedUp(c.now, c.now)
 		if told != c.told {
 			t.Fatalf("step %d (used up %v): told %d times, want %d", i, c.now, told, c.told)
 		}

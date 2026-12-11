@@ -43,6 +43,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // agyAcpEnd ends an ACP server (its children with it on Windows), and
@@ -60,9 +61,9 @@ var agyAcpEnded atomic.Int64
 
 // agyAcpOnlyHolds says magpie's own switch waiting on r can be tried
 // before the next full look: r is idle ACP servers alone, the app not
-// running, and none was ended for a switch within loginSwitchEvery.
+// running, and none was ended for a switch within codex.LoginSwitchEvery.
 func agyAcpOnlyHolds(r AgyRunning) bool {
-	return !r.App && time.Since(time.Unix(0, agyAcpEnded.Load())) >= loginSwitchEvery && agyAcpIdle(r)
+	return !r.App && time.Since(time.Unix(0, agyAcpEnded.Load())) >= codex.LoginSwitchEvery && agyAcpIdle(r)
 }
 
 // agyOwnAcp says args is agy's ACP server on agy's own folder: agy with
@@ -156,7 +157,7 @@ func agyEndIdleAcp(ctx context.Context, r AgyRunning, to string) bool {
 // in its log, after "applyAuthResult: email=…" for the account it runs
 // on, and each prompt it is sent as "ACP Request received:
 // session/prompt". Orca shows the refusal and stops, so the account is
-// spent now, not at the next reading of its usage (loginSwitchEvery
+// spent now, not at the next reading of its usage (codex.LoginSwitchEvery
 // away), and the turn is over: the server is idle until its next prompt
 // (agyAcpRefused). "Individual" is the Gemini models' quota, "Third-party"
 // the Claude and GPT models' (routing.go's antigravityPoolQuota). A bare
@@ -250,7 +251,7 @@ func (l *agyAcpLog) read(b []byte, now time.Time) {
 			}
 			l.turn = false
 			l.quota, l.quotaA, l.kind = at, l.as, strings.ToLower(m[1])
-			l.until = at.Add(loginSwitchEvery) // it doesn't say: until the next reading
+			l.until = at.Add(codex.LoginSwitchEvery) // it doesn't say: until the next reading
 			if r := agyQuotaReset.FindStringSubmatch(line); r != nil && r[1] != "" {
 				if d, err := time.ParseDuration(r[1]); err == nil && d > 0 {
 					l.until = at.Add(d)

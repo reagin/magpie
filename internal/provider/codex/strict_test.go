@@ -1,4 +1,4 @@
-package provider
+package codex
 
 import (
 	"encoding/json"
@@ -18,7 +18,7 @@ func strictTool(t *testing.T, raw string) map[string]any {
 func asJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
 
 // Each rule codexToolStrict holds a tool to, as the ChatGPT backend
-// answered it on 2026-11-19 (codex_strict.go).
+// answered it on 2026-11-19 (strict.go).
 func TestCodexToolStrict(t *testing.T) {
 	obj := func(props, req string) string {
 		return `{"type":"object","additionalProperties":false,"properties":` + props + `,"required":` + req + `}`

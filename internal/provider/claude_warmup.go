@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -84,13 +85,13 @@ func claudeWarmedNow(user string) {
 
 // ClaudeWarmed is when magpie last started a window of each Claude account,
 // by user as kept (lower-cased).
-func ClaudeWarmed() map[string]time.Time { return codexWarmedIn(claudeWarmPath()) }
+func ClaudeWarmed() map[string]time.Time { return codex.WarmedIn(claudeWarmPath()) }
 
 // KeepClaudeWindowsWarm starts the Claude accounts' windows as they reset,
 // while settings say to, each with one request send makes.
 func KeepClaudeWindowsWarm(ctx context.Context, send func(ctx context.Context, configDir string) error) {
 	w := codexWarmer{path: claudeWarmPath(), now: time.Now, usage: claudeWarmUsage, send: warmClaudeLogin(send),
-		expect: claudeWindowsExpected, warmed: claudeWarmedNow, held: claudeHeldFull, zone: warmZone(settings.ClockClaudeWarm)}
+		expect: claudeWindowsExpected, warmed: claudeWarmedNow, held: claudeHeldFull, zone: codex.WarmZone(settings.ClockClaudeWarm)}
 	keepWarm(ctx, "claude", w, func() (string, []string) { s := settings.Load(); return s.ClaudeWarmup, s.ClaudeWarmAts })
 }
 

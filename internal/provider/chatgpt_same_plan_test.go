@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // tmr11235 on X: a routing group of two ChatGPT accounts, each added both
@@ -101,7 +103,7 @@ func TestChatGPTAPIRowShowsTheSameAccountsCodexWindows(t *testing.T) {
 		return fakeJWT(map[string]any{"email": email, "https://api.openai.com/auth": map[string]any{
 			"chatgpt_plan_type": "plus", "chatgpt_account_id": account, "chatgpt_user_id": user}})
 	}
-	codex := func(name, account, user string) savedLogin {
+	codexLogin := func(name, account, user string) savedLogin {
 		jwt := tok(name, account, user)
 		b, _ := json.Marshal(map[string]any{"auth_mode": "chatgpt", "tokens": map[string]string{"id_token": jwt, "access_token": jwt, "refresh_token": "r", "account_id": account}})
 		return savedLogin{Agent: "codex", User: name, Auth: b}
@@ -112,8 +114,8 @@ func TestChatGPTAPIRowShowsTheSameAccountsCodexWindows(t *testing.T) {
 		return savedLogin{Agent: ChatGPTAPIID, User: name, Plan: "plus", Auth: b}
 	}
 	saveLogins(t,
-		codex("Dee@Example.com", "acct-1", "user-1"), api("dee@example.com", "acct-1", "user-1"),
-		codex("team@example.com · Team", "acct-team", "user-2"), api("team@example.com", "acct-own", "user-2"),
+		codexLogin("Dee@Example.com", "acct-1", "user-1"), api("dee@example.com", "acct-1", "user-1"),
+		codexLogin("team@example.com · Team", "acct-team", "user-2"), api("team@example.com", "acct-own", "user-2"),
 		api("solo@example.com", "acct-3", "user-3"))
 
 	// the Codex sign-ins' app lists, asked for the two with no twin by
@@ -134,8 +136,8 @@ func TestChatGPTAPIRowShowsTheSameAccountsCodexWindows(t *testing.T) {
 	reset, paid := time.Now().Add(3*time.Hour), time.Now().Add(20*24*time.Hour)
 	dee := SubscriptionQuota{Provider: "codex", Name: "Codex", User: "Dee@Example.com", Plan: "plus",
 		Windows: []QuotaWindow{{Name: "5 hours", Used: 30, ResetsAt: &reset}, {Name: "Weekly", Used: 40}},
-		Resets:  &ResetCredits{Count: 1}, Held: true, Balance: "12 credits", Until: &paid}
-	if err := noteResetUsed("Dee@Example.com", "by hand", ResetOutcome{Code: "reset", Windows: 2}); err != nil {
+		Resets:  &codex.ResetCredits{Count: 1}, Held: true, Balance: "12 credits", Until: &paid}
+	if err := noteResetUsed("Dee@Example.com", "by hand", codex.ResetOutcome{Code: "reset", Windows: 2}); err != nil {
 		t.Fatal(err)
 	}
 	team := SubscriptionQuota{Provider: "codex", User: "team@example.com · Team", Windows: []QuotaWindow{{Name: "Weekly", Used: 90}}}

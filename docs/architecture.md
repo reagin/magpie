@@ -9,7 +9,7 @@
 | 层 | 包 | 说明 |
 | --- | --- | --- |
 | 基础库 | `platform/`、`settings/` | 与业务无关的通用能力 |
-| 领域 | `provider/`、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
+| 领域 | `provider/`（及它导入的 `provider/codex`、`provider/catalog`、`provider/qoder`）、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
 | 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude`、`gateway/mcpserver`；计划中：`gateway/wire/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
@@ -53,7 +53,7 @@
    - 把留不下的方法改成函数（`mvpkg detach`）；
    - 拆分混了两层内容的结构体，先拆它的字面量（`mvpkg splitlit`），再拆类型；
    - 把下沉代码对上层类型的引用改成通用接口，共用的测试数据移到 `gwtest`。
-2. 用 `tools/mvpkg` 搬迁。先不带 `-apply` 运行：它按类型信息列出会移走的测试、要导出的名字（加 `-why` 说明谁在用），以及挡住搬迁的引用、撞名、会被局部变量遮住的包名、外面写的不带字段名的结构体字面量（用 `keyed` 子命令补上字段名）、要导出的内嵌字段，和导出后会遮住内嵌类型提升上来的同名字段或方法的成员（这种情况能编译通过，原来读提升字段的地方会悄悄改读新字段；`shadows` 子命令列出模块里所有这样的遮挡，搬迁前后对比）。确认后带上 `-rename` 起好的名字和 `-apply` 执行：所有文件先移动，再写改动，出错时不会留下改了一半的包；模块里其他导入原包的包（测试也算）用到搬走的名字的地方一并改写。子包要导入原包时（父包是共用基础的情况）加 `-up`：搬走的代码用到留下的名字时改成带包名的写法，没导出的就导出，而留下的代码不能再用搬走的名字。执行完它打印包级名字的新旧对照，用 `comments` 子命令把注释里的旧名字也改掉（`-in` 给出导入方的目录；文件的代码里还有同名的标识符时，那是别的东西——字段、方法、局部变量——这个文件的注释不改；只有一个驼峰的名字，如 `apiKey`，只在代码用到新名字的文件里改，以免改到文件格式里的同名字段），再用 `docnames` 把文档注释开头的名字改成导出后的写法。只测子包的测试用 `movetests` 移进子包。
+2. 用 `tools/mvpkg` 搬迁。先不带 `-apply` 运行：它按类型信息列出会移走的测试、要导出的名字（加 `-why` 说明谁在用），以及挡住搬迁的引用、撞名、会被局部变量遮住的包名、外面写的不带字段名的结构体字面量（用 `keyed` 子命令补上字段名）、要导出的内嵌字段，和导出后会遮住内嵌类型提升上来的同名字段或方法的成员（这种情况能编译通过，原来读提升字段的地方会悄悄改读新字段；`shadows` 子命令列出模块里所有这样的遮挡，搬迁前后对比）。确认后带上 `-rename` 起好的名字和 `-apply` 执行：所有文件先移动，再写改动，出错时不会留下改了一半的包；模块里其他导入原包的包（测试也算）用到搬走的名字的地方一并改写；某个文件已经导入了另一个同名的包时，新包以「原包名+子包名」的别名导入（`providercodex`）。子包要导入原包时（父包是共用基础的情况）加 `-up`：搬走的代码用到留下的名字时改成带包名的写法，没导出的就导出，而留下的代码不能再用搬走的名字。执行完它打印包级名字的新旧对照，用 `comments` 子命令把注释里的旧名字也改掉（`-in` 给出导入方的目录；文件的代码里还有同名的标识符时，那是别的东西——字段、方法、局部变量——这个文件的注释不改；只有一个驼峰的名字，如 `apiKey`，只在代码用到新名字的文件里改，以免改到文件格式里的同名字段），再用 `docnames` 把文档注释开头的名字改成导出后的写法。只测子包的测试用 `movetests` 移进子包。
 3. 运行 `go vet` 和全量测试，再同步文档：本文的分层表和阶段表、README 的目录结构。最后运行 `mvpkg -dir . docs`，它核对两份文档里写到的目录和包都确实存在。
 
 找下一块可拆的代码时，先运行 `mvpkg -dir internal/gateway graph`：它列出每个文件用到包里哪些别的文件，依赖少、彼此相连的一组文件就是现成的子包。一组文件里既有协议又有 `Server` 上的方法时，运行 `mvpkg -dir internal/gateway -files a.go,b.go movable`：它列出这些文件里不依赖留下代码的声明（类型连同方法算一个整体），加 `MVPKG_BYFILE=1` 按文件分开列出。先用 `-relocate` 把每个文件可移的部分收进一个临时文件，再整体搬进子包，子包里的文件与网关里留下的文件同名对应（`backend/codex/socket.go` 对 `codex_socket.go`）。混在一个测试文件里的单元测试用 `testsplit` 分出来，随代码一起搬走。
@@ -70,6 +70,6 @@
 | 4 | `gateway/websearch`：搜索接口的答案与错误、密钥休息、搜索范围、引用；`gateway/toolschema`：各家工具 JSON Schema 的改写；`gateway/picture`：请求里的图片；`fastjson` 收下按位置改写 JSON 的函数。`gateway/mcpserver`：MCP 的消息、hub 与自有服务器的工具，处理请求的 `Server` 方法留在网关里同名的 `mcp_*.go`、`hub_*.go`、`*_mcp.go` | 已完成 |
 | 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
 | 6 | `gateway/backend`：订阅后端共用的工具形状与令牌；`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude` 已拆出（Server 上的方法留在 gateway 的 `cursor_serve.go`、`codex_*.go`、`claude_*.go`，与子包里的文件同名对应） | 已完成 |
-| 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包 | 待做 |
+| 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包；`provider/codex` 已拆出（留在 provider 的 `codex_*.go` 管账号列表与额度汇总，与子包里的文件同名对应） | 进行中 |
 | 8 | `usage/sessions`、`usage`、`plugin` | 待做 |
 | 9 | `admin/api`：`providers.go` 按职责拆开（路由、单个动作的处理、JSON 结构、单个服务商的信息、休息原因、输入解析、登录），同一主题的文件用同一前缀（`provider_*`、`signin_*`、`model_*`、`group_*`） | 已完成 |

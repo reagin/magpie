@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A ChatGPT account at 100% of its five hours that holds credits answers
@@ -119,7 +120,7 @@ func TestCodexNoCreditsSpendsAReset(t *testing.T) {
 		t.Fatalf("no auto-reset: %d %s tried %q spent %q", code, body, tried, spent)
 	}
 
-	if err := provider.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	code, body = resetPost(t, srv)
@@ -156,7 +157,7 @@ func TestCodexNoCreditsResetAfterTheLastRefusal(t *testing.T) {
 	if err := provider.SetCodexCredits("spare@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetCodexAutoReset("spare@example.com", true); err != nil {
+	if err := codex.SetCodexAutoReset("spare@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()

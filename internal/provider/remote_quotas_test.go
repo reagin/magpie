@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // fakePeer is another magpie's gateway as RemoteCards asks it: its kept
@@ -123,12 +124,12 @@ func remoteQuotaHome(t *testing.T, peer http.Handler) {
 func TestRemoteMagpieCards(t *testing.T) {
 	peer := &fakePeer{cards: []SubscriptionQuota{
 		{Provider: "codex", Name: "Codex", Icon: "codex", User: "a@x.com", Kind: "subscription", Windows: []QuotaWindow{{Name: "5h", Used: 40}},
-			Resets: &ResetCredits{Count: 1}, Checkins: true},
+			Resets: &codex.ResetCredits{Count: 1}, Checkins: true},
 		{Provider: "zhipu", Name: "GLM Coding", Kind: "plan", Windows: []QuotaWindow{{Name: "5h", Used: 10}},
-			Resets: &ResetCredits{Count: 2, ByWindow: true}},
+			Resets: &codex.ResetCredits{Count: 2, ByWindow: true}},
 		{Provider: "deepseek", Name: "DeepSeek", Kind: "balance", Balance: "¥12.00"},
 		{Provider: "home/codex", Name: "Codex · Home", Kind: "subscription", From: "Home", User: "b@x.com", Via: []string{"home-self", "office-self"},
-			Windows: []QuotaWindow{{Name: "5h", Used: 20}}, Resets: &ResetCredits{Count: 1}},
+			Windows: []QuotaWindow{{Name: "5h", Used: 20}}, Resets: &codex.ResetCredits{Count: 1}},
 		{Provider: "back/codex", Name: "Codex · Back", Kind: "subscription", From: "Back", User: "c@x.com", Via: []string{catalog.Self(), "office-self"}},
 	}}
 	remoteQuotaHome(t, peer)

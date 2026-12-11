@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // a zone with no daylight saving, as a day's start is the local clock's
@@ -107,7 +109,7 @@ func TestDayStartAcrossDaylightSaving(t *testing.T) {
 	}
 }
 
-func (f *fakeWarm) runAt(t *testing.T, path, which, at string) []CodexWarm {
+func (f *fakeWarm) runAt(t *testing.T, path, which, at string) []codex.CodexWarm {
 	t.Helper()
 	return f.warmer(path).warmNow(t.Context(), which, times(at))
 }
@@ -142,7 +144,7 @@ func TestWarmAtTheDaysStart(t *testing.T) {
 	if strings.Join(f.sent, ",") != "a@example.com" {
 		t.Fatalf("sent %v", f.sent)
 	}
-	if !codexWarmedIn(path)["a@example.com"].Equal(at8(28, 6, 0)) {
+	if !codex.WarmedIn(path)["a@example.com"].Equal(at8(28, 6, 0)) {
 		t.Fatal("not kept")
 	}
 	// b's window ends at eight, past the hour: left for the day
@@ -179,7 +181,7 @@ func TestWarmAtRetried(t *testing.T) {
 	if len(f.sent) != 2 {
 		t.Fatalf("sent %v", f.sent)
 	}
-	if !codexWarmedIn(path)["a@example.com"].Equal(at8(28, 6, 5)) {
+	if !codex.WarmedIn(path)["a@example.com"].Equal(at8(28, 6, 5)) {
 		t.Fatal("not kept")
 	}
 }

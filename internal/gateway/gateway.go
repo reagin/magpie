@@ -46,6 +46,7 @@ import (
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -8053,7 +8054,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// "Codex Desktop" not magpie's codex_cli_rs, as a turn relayed to
 		// its own sign-in goes; signing keeps it unless a client is set
 		// in Settings (provider.keepCodexClient, AdamLin on Discord)
-		if o, ua := in.Get("originator"), in.Get("User-Agent"); provider.CodexOwnClient(o, ua) {
+		if o, ua := in.Get("originator"), in.Get("User-Agent"); providercodex.CodexOwnClient(o, ua) {
 			req.Header.Set("originator", o)
 			req.Header.Set("User-Agent", ua)
 		}
@@ -8810,7 +8811,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	}
 	// a ChatGPT account is given a declared tool whose name its backend
 	// refuses under another; a call to it goes back by the agent's
-	// (codex_names.go)
+	// (provider/codex/names.go)
 	var renamed map[string]string
 	if proto == provider.Responses && accountAgent(p) == "codex" {
 		renamed = codexRenamedIn(body)

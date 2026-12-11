@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // claudeOutSoon sets up #4443's case: Claude kept to Claude Code
@@ -286,10 +288,10 @@ func appendRaw(t *testing.T, path, s string) {
 // look, spent a minute on, is moved off before the next full look.
 func TestKeepOnAnAccountWithRoomLooksAtClaudeNearOut(t *testing.T) {
 	spare, set, age := claudeOutSoon(t, "96")
-	oldFirst, oldEvery, oldLooked := firstSignInLook, claudeLookEvery, signInsLooked
-	firstSignInLook, claudeLookEvery = time.Millisecond, 10*time.Millisecond
+	oldFirst, oldEvery, oldLooked := codex.FirstSignInLook, claudeLookEvery, codex.SignInsLooked
+	codex.FirstSignInLook, claudeLookEvery = time.Millisecond, 10*time.Millisecond
 	fulls := make(chan struct{}, 1)
-	signInsLooked = func(full bool) {
+	codex.SignInsLooked = func(full bool) {
 		if full {
 			select {
 			case fulls <- struct{}{}:
@@ -306,7 +308,7 @@ func TestKeepOnAnAccountWithRoomLooksAtClaudeNearOut(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		<-done
-		firstSignInLook, claudeLookEvery, signInsLooked = oldFirst, oldEvery, oldLooked
+		codex.FirstSignInLook, claudeLookEvery, codex.SignInsLooked = oldFirst, oldEvery, oldLooked
 	})
 	// the full look done at 96%, the next is five minutes off
 	select {

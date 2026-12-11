@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // resetUsed forgets the allowances routing last read, now and after t.
@@ -85,8 +87,8 @@ func TestNoteCodexLimitsHoldsTheCap(t *testing.T) {
 	}
 
 	renews := now.Add(90 * time.Minute).Truncate(time.Second)
-	NoteCodexLimits("codex", "me@example.com", []CodexLimit{{Used: 99, Span: 5 * time.Hour, Resets: renews}})
-	NoteCodexLimits("codex", "new@example.com", []CodexLimit{{Used: 99, Span: 5 * time.Hour}})
+	NoteCodexLimits("codex", "me@example.com", []codex.CodexLimit{{Used: 99, Span: 5 * time.Hour, Resets: renews}})
+	NoteCodexLimits("codex", "new@example.com", []codex.CodexLimit{{Used: 99, Span: 5 * time.Hour}})
 
 	m := Allowances("codex")
 	h := m["Me@example.com"].CapHeld("gpt-5.5", WindowCaps{All: 99}, now)
@@ -154,12 +156,12 @@ func TestNoteCodexLimitsKnowsAnUnreadAccount(t *testing.T) {
 	if _, ok := readAgain()["me@example.com"]; ok {
 		t.Fatal("a failed reading is known")
 	}
-	NoteCodexLimits("codex", "me@example.com", []CodexLimit{{Used: 10, Span: 5 * time.Hour, Resets: now.Add(time.Hour)}})
+	NoteCodexLimits("codex", "me@example.com", []codex.CodexLimit{{Used: 10, Span: 5 * time.Hour, Resets: now.Add(time.Hour)}})
 	if _, ok := Allowances("codex")["me@example.com"]; ok {
 		t.Fatal("the five hours alone made the account known")
 	}
 	week := now.Add(2 * 24 * time.Hour).Truncate(time.Second)
-	NoteCodexLimits("codex", "me@example.com", []CodexLimit{
+	NoteCodexLimits("codex", "me@example.com", []codex.CodexLimit{
 		{Used: 10, Span: 5 * time.Hour, Resets: now.Add(time.Hour)},
 		{Used: 20, Span: 7 * 24 * time.Hour, Resets: week}})
 	a, ok := Allowances("codex")["me@example.com"]
@@ -223,7 +225,7 @@ func TestAFailedReadKeepsWhatARepliesTold(t *testing.T) {
 	if u, _ := readAgain(loginUsageEntry{at: read, q: good, read: good}).For("gpt-5.5", time.Now()); u != 80 {
 		t.Fatalf("read at 80%%, routing has %v%%", u)
 	}
-	NoteCodexLimits("codex", "me@example.com", []CodexLimit{{Used: 84, Span: 5 * time.Hour, Resets: five}})
+	NoteCodexLimits("codex", "me@example.com", []codex.CodexLimit{{Used: 84, Span: 5 * time.Hour, Resets: five}})
 	// the next read fails: the last good reading, at 80%, comes back kept
 	kept := good
 	kept.AsOf, kept.ReadError = &read, "usage: HTTP 500"
@@ -244,7 +246,7 @@ func creditsTold(t *testing.T) func() []string {
 	var mu sync.Mutex
 	var told []string
 	on := true
-	OnCredits(func(agent, user string) {
+	codex.OnCredits(func(agent, user string) {
 		mu.Lock()
 		defer mu.Unlock()
 		if on {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // #3850 (prgrmrwy): magpie runs on a home server, and the office's remote
@@ -91,7 +92,7 @@ func TestCodexResetNeedsAFullKey(t *testing.T) {
 	}
 	// the full key, from another machine: one reset, of the account named
 	code, body := do(path, lan, gw, "", secrets[0])
-	var out provider.ResetOutcome
+	var out codex.ResetOutcome
 	if code != 200 || json.Unmarshal([]byte(body), &out) != nil || out.Code != "reset" || out.Windows != 2 {
 		t.Fatalf("full key: %d %s", code, body)
 	}

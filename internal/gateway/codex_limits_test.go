@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // #1295: a Codex account capped at 99%, read at 96% by /wham/usage, was
@@ -117,8 +118,8 @@ func TestCodexLimitsHeard(t *testing.T) {
 	body := "event: response.created\ndata: {\"type\":\"response.created\"}\n\n" +
 		"event: codex.rate_limits\ndata: {\"type\":\"codex.rate_limits\",\"rate_limits\":{\"primary\":{\"used_percent\":97.5,\"window_minutes\":300,\"reset_at\":1800003600},\"secondary\":{\"used_percent\":12}}}\n\n" +
 		"data: {\"type\":\"response.output_text.delta\",\"delta\":\"pong\"}\n\n"
-	var heard [][]provider.CodexLimit
-	tap := &codexLimitsTap{ReadCloser: io.NopCloser(&chunks{b: []byte(body), n: 7}), note: func(ls []provider.CodexLimit) { heard = append(heard, ls) }}
+	var heard [][]codex.CodexLimit
+	tap := &codexLimitsTap{ReadCloser: io.NopCloser(&chunks{b: []byte(body), n: 7}), note: func(ls []codex.CodexLimit) { heard = append(heard, ls) }}
 	got, _ := io.ReadAll(tap)
 	if string(got) != body {
 		t.Fatalf("the reply changed:\n%s", got)

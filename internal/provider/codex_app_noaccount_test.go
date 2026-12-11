@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // With Codex on a provider that takes no ChatGPT account (magpie's table
@@ -23,14 +24,14 @@ func TestCodexNoAccountSwitchRestartsNothing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	s := stubCodexApp(t)
-	old, oldHome, oldNo := listProcesses, processCodexHome, CodexNoAccount
+	old, oldHome, oldNo := codex.ListProcesses, codex.ProcessCodexHome, codex.CodexNoAccount
 	t.Cleanup(func() {
-		listProcesses, processCodexHome, CodexNoAccount = old, oldHome, oldNo
-		DismissCodexDaemon()
-		DismissCodexApp()
+		codex.ListProcesses, codex.ProcessCodexHome, codex.CodexNoAccount = old, oldHome, oldNo
+		codex.DismissCodexDaemon()
+		codex.DismissCodexApp()
 	})
-	processCodexHome = func(int) (string, bool) { return "", false }
-	listProcesses = func(context.Context) ([]proc.Process, error) {
+	codex.ProcessCodexHome = func(int) (string, bool) { return "", false }
+	codex.ListProcesses = func(context.Context) ([]proc.Process, error) {
 		ps := []proc.Process{{PID: 9, Args: "codex app-server --managed-daemon"}}
 		for _, p := range s.running {
 			ps = append(ps, proc.Process{PID: p, Args: codexWindowsAppServer})
@@ -38,14 +39,14 @@ func TestCodexNoAccountSwitchRestartsNothing(t *testing.T) {
 		return ps, nil
 	}
 	noAccount := true
-	CodexNoAccount = func() bool { return noAccount }
+	codex.CodexNoAccount = func() bool { return noAccount }
 	now := time.Now()
 	idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
 	step := func() []int { return codexAppStep(context.Background(), now, idle) }
 	recheck := func() {
-		codexDaemonMu.Lock()
-		codexDaemonChecked = time.Now()
-		codexDaemonMu.Unlock()
+		codex.DaemonMu.Lock()
+		codex.DaemonChecked = time.Now()
+		codex.DaemonMu.Unlock()
 	}
 
 	s.route, s.running = "magpie,noauth", []int{60}
@@ -65,7 +66,7 @@ func TestCodexNoAccountSwitchRestartsNothing(t *testing.T) {
 	if got := CodexDaemonStale(); got != "" {
 		t.Fatalf("the daemon said to be left on %q", got)
 	}
-	codexAppSpentSwitch()
+	codex.AppSpentSwitch()
 	if got := step(); got != nil {
 		t.Fatalf("switched off a spent account on a provider that takes no account: ended %v", got)
 	}
@@ -98,10 +99,10 @@ func TestCodexTakeoverEndedIntoAlwaysMagpieRestartsNothing(t *testing.T) {
 	for _, restarts := range []bool{false, true} {
 		signIn(t)
 		s := stubCodexApp(t)
-		oldNo := CodexNoAccount
-		t.Cleanup(func() { CodexNoAccount = oldNo })
+		oldNo := codex.CodexNoAccount
+		t.Cleanup(func() { codex.CodexNoAccount = oldNo })
 		noAccount := true
-		CodexNoAccount = func() bool { return noAccount }
+		codex.CodexNoAccount = func() bool { return noAccount }
 		codexRestartsApp = func() bool { return restarts }
 		now := time.Now()
 		idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
@@ -120,7 +121,7 @@ func TestCodexTakeoverEndedIntoAlwaysMagpieRestartsNothing(t *testing.T) {
 				t.Fatalf("restarts %v: the takeover ended into Always magpie: ended %v", restarts, got)
 			}
 		}
-		if CodexAppBack() {
+		if codex.CodexAppBack() {
 			t.Fatalf("restarts %v: said to be left on the takeover's app-server", restarts)
 		}
 

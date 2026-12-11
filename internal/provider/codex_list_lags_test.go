@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // twoPlusAccounts signs Codex in to work@ and keeps me@ beside it, on: the
@@ -171,13 +172,13 @@ func TestBehindListAskedAgain(t *testing.T) {
 	old := CodexBase
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = old })
-	codexSavedAsked.Lock()
-	codexSavedAsked.m = map[string]time.Time{}
-	codexSavedAsked.Unlock()
+	codex.SavedAsked.Lock()
+	codex.SavedAsked.M = map[string]time.Time{}
+	codex.SavedAsked.Unlock()
 	t.Cleanup(func() {
-		codexSavedAsked.Lock()
-		codexSavedAsked.m = map[string]time.Time{}
-		codexSavedAsked.Unlock()
+		codex.SavedAsked.Lock()
+		codex.SavedAsked.M = map[string]time.Time{}
+		codex.SavedAsked.Unlock()
 	})
 
 	keepList(t, "me@example.com", time.Now(), "0.159.0", nil, "gpt-5.5")
@@ -224,9 +225,9 @@ func TestListOlderThanAnothersModelAskedAgain(t *testing.T) {
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = old })
 	forget := func() {
-		codexSavedAsked.Lock()
-		codexSavedAsked.m = map[string]time.Time{}
-		codexSavedAsked.Unlock()
+		codex.SavedAsked.Lock()
+		codex.SavedAsked.M = map[string]time.Time{}
+		codex.SavedAsked.Unlock()
 	}
 	t.Cleanup(forget)
 	now := time.Now()

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -57,10 +58,10 @@ func TestResetUsesKept(t *testing.T) {
 	t.Cleanup(func() { CodexBase = oldBase })
 	const who = "me@example.com"
 
-	if got := ResetsUsed(who); len(got) != 0 {
+	if got := codex.ResetsUsed(who); len(got) != 0 {
 		t.Fatalf("none used yet, got %+v", got)
 	}
-	if err := SetCodexAutoReset(who, true); err != nil {
+	if err := codex.SetCodexAutoReset(who, true); err != nil {
 		t.Fatal(err)
 	}
 	// about to run out, the account used: spent by itself
@@ -77,8 +78,8 @@ func TestResetUsesKept(t *testing.T) {
 	if out, err := AutoUseCodexReset(t.Context(), who); err != nil || out.Code != "reset" {
 		t.Fatalf("week used up: %+v %v", out, err)
 	}
-	got := ResetsUsed(who)
-	want := []string{ResetUsedWeek, ResetUsedByHand, ResetUsedExpiring}
+	got := codex.ResetsUsed(who)
+	want := []string{codex.ResetUsedWeek, codex.ResetUsedByHand, codex.ResetUsedExpiring}
 	if len(got) != len(want) {
 		t.Fatalf("kept %+v, want %v", got, want)
 	}
@@ -89,11 +90,11 @@ func TestResetUsesKept(t *testing.T) {
 	}
 	// the account's card says so: its reading carries them
 	q := LoginUsage(t.Context(), "codex")[who]
-	if len(q.ResetsUsed) != 3 || q.ResetsUsed[0].Why != ResetUsedWeek {
+	if len(q.ResetsUsed) != 3 || q.ResetsUsed[0].Why != codex.ResetUsedWeek {
 		t.Fatalf("the card's reading has %+v", q.ResetsUsed)
 	}
 	// another account's are its own
-	if other := ResetsUsed("other@example.com"); len(other) != 0 {
+	if other := codex.ResetsUsed("other@example.com"); len(other) != 0 {
 		t.Fatalf("another account got %+v", other)
 	}
 	// kept on disk: a restart still says it
@@ -128,7 +129,7 @@ func TestResetUseWriteFailureSeen(t *testing.T) {
 	oldBase := CodexBase
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = oldBase })
-	p := resetsUsedPath()
+	p := codex.ResetsUsedPath()
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	if err := os.Mkdir(p, 0o755); err != nil { // the record's path, a directory
 		t.Fatal(err)
@@ -149,7 +150,7 @@ func TestResetUseWriteFailureSeen(t *testing.T) {
 		t.Fatalf("the record's loss went unnamed; log:\n%s", logged.String())
 	}
 	// kept, said so: a note whose write fails is an error, not silence
-	if err := noteResetUsed("me@example.com", ResetUsedByHand, ResetOutcome{Code: "reset", Windows: 2}); err == nil {
+	if err := noteResetUsed("me@example.com", codex.ResetUsedByHand, codex.ResetOutcome{Code: "reset", Windows: 2}); err == nil {
 		t.Fatal("a failed write of the record went unnamed")
 	}
 }
@@ -157,27 +158,27 @@ func TestResetUseWriteFailureSeen(t *testing.T) {
 // A use that didn't start anything again isn't one: nothing kept.
 func TestResetUseNotKeptWhenNothingSpent(t *testing.T) {
 	signIn(t)
-	noteResetUsed("me@example.com", ResetUsedByHand, ResetOutcome{Code: "nothing_to_reset"})
-	noteResetUsed("me@example.com", ResetUsedByHand, ResetOutcome{Code: "no_credit"})
-	if got := ResetsUsed("me@example.com"); len(got) != 0 {
+	noteResetUsed("me@example.com", codex.ResetUsedByHand, codex.ResetOutcome{Code: "nothing_to_reset"})
+	noteResetUsed("me@example.com", codex.ResetUsedByHand, codex.ResetOutcome{Code: "no_credit"})
+	if got := codex.ResetsUsed("me@example.com"); len(got) != 0 {
 		t.Fatalf("kept %+v", got)
 	}
 }
 
 // A file that doesn't parse is copied aside before a new use is written,
-// never taken for none and written over; a use older than resetsUsedKeep
+// never taken for none and written over; a use older than codex.ResetsUsedKeep
 // is let go.
 func TestResetUsesUnreadableKeptAside(t *testing.T) {
 	signIn(t)
-	p := resetsUsedPath()
+	p := codex.ResetsUsedPath()
 	os.MkdirAll(filepath.Dir(p), 0o755)
 	if err := os.WriteFile(p, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := ResetsUsed("me@example.com"); got != nil {
+	if got := codex.ResetsUsed("me@example.com"); got != nil {
 		t.Fatalf("unreadable read as %+v", got)
 	}
-	noteResetUsed("me@example.com", ResetUsedByHand, ResetOutcome{Code: "reset", Windows: 1})
+	noteResetUsed("me@example.com", codex.ResetUsedByHand, codex.ResetOutcome{Code: "reset", Windows: 1})
 	aside, _ := filepath.Glob(p + ".bad-*")
 	if len(aside) != 1 {
 		t.Fatalf("copied aside: %v", aside)
@@ -185,15 +186,15 @@ func TestResetUsesUnreadableKeptAside(t *testing.T) {
 	if b, _ := os.ReadFile(aside[0]); string(b) != "{not json" {
 		t.Fatalf("aside holds %q", b)
 	}
-	if got := ResetsUsed("me@example.com"); len(got) != 1 {
+	if got := codex.ResetsUsed("me@example.com"); len(got) != 1 {
 		t.Fatalf("after a use: %+v", got)
 	}
 	// an old one goes on the next write
-	old := []ResetUse{{User: "me@example.com", At: time.Now().Add(-resetsUsedKeep - time.Hour), Why: ResetUsedWeek}}
+	old := []codex.ResetUse{{User: "me@example.com", At: time.Now().Add(-codex.ResetsUsedKeep - time.Hour), Why: codex.ResetUsedWeek}}
 	b, _ := json.Marshal(old)
 	os.WriteFile(p, b, 0o600)
-	noteResetUsed("me@example.com", ResetUsedExpiring, ResetOutcome{Code: "reset", Windows: 1})
-	if got := ResetsUsed("me@example.com"); len(got) != 1 || got[0].Why != ResetUsedExpiring {
+	noteResetUsed("me@example.com", codex.ResetUsedExpiring, codex.ResetOutcome{Code: "reset", Windows: 1})
+	if got := codex.ResetsUsed("me@example.com"); len(got) != 1 || got[0].Why != codex.ResetUsedExpiring {
 		t.Fatalf("kept %+v", got)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // What the Providers page says of Claude Code's sign-in (SignInMovesOf) is
@@ -36,9 +38,9 @@ func TestSignInMovesSaysWhatSwitchDoes(t *testing.T) {
 	claudeBase = fake.URL // isolate puts it back
 
 	routed := true
-	old := ClaudeThroughMagpie
-	ClaudeThroughMagpie = func() bool { return routed }
-	t.Cleanup(func() { ClaudeThroughMagpie = old })
+	old := codex.ClaudeThroughMagpie
+	codex.ClaudeThroughMagpie = func() bool { return routed }
+	t.Cleanup(func() { codex.ClaudeThroughMagpie = old })
 
 	// a used up, b with room
 	used := map[string]float64{"a@example.com": 100, "b@example.com": 10}
@@ -80,11 +82,11 @@ func TestSignInMovesSaysWhatSwitchDoes(t *testing.T) {
 		back, kRouted      bool
 		byMagpie           bool
 	}{
-		{name: "not routed", mode: "moves", share: SpentShare, byMagpie: true},
+		{name: "not routed", mode: "moves", share: codex.SpentShare, byMagpie: true},
 		{name: "not routed, in order", routing: Ordered, mode: "moves", share: 100, back: true, byMagpie: true},
 		{name: "routed", routed: true, mode: "gateway"},
 		{name: "routed, in order", routed: true, routing: Ordered, mode: "gateway"},
-		{name: "routed, switch only", routed: true, only: true, mode: "moves", share: SpentShare, byMagpie: true},
+		{name: "routed, switch only", routed: true, only: true, mode: "moves", share: codex.SpentShare, byMagpie: true},
 		{name: "kept on the first", keep: true, mode: "kept", byMagpie: true},
 		{name: "kept, routed", keep: true, routed: true, mode: "kept", kRouted: true},
 	}
@@ -102,7 +104,7 @@ func TestSignInMovesSaysWhatSwitchDoes(t *testing.T) {
 		if err := SwitchLogin("claude", "a@example.com"); err != nil {
 			t.Fatal(err)
 		}
-		setLoginReturn("claude", loginReturn{})
+		setLoginReturn("claude", codex.LoginReturn{})
 		// as magpie's switch had put it there: one the user signs in to
 		// themselves stays while spent (TestOwnSignInToASpentAccountStays)
 		signedInByMagpie("claude", "a@example.com")

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // The conversation goes in the session headers Codex CLI 0.162 sends,
@@ -107,7 +108,7 @@ func TestCodexBodyAsCodexSendsIt(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	os.WriteFile(filepath.Join(dir, "models_cache.json"), []byte(`{"models":[{"slug":"gpt-5.5","model_messages":{"instructions_template":"You are Codex, a coding agent.\nMore."}}]}`), 0o644)
 
-	out := codexBody([]byte(`{"model":"gpt-5.5","instructions":"You are Pi.","reasoning":{"effort":"ultra"},"input":[
+	out := codex.Body([]byte(`{"model":"gpt-5.5","instructions":"You are Pi.","reasoning":{"effort":"ultra"},"input":[
 	  {"type":"message","role":"system","content":"sys"},
 	  {"type":"item_reference","id":"msg_1"},
 	  {"type":"message","id":"msg_2","role":"user","content":"hi"},
@@ -145,7 +146,7 @@ func TestCodexBodyAsCodexSendsIt(t *testing.T) {
 	}
 
 	// Codex's own instructions, from Codex itself, stay as they are
-	out = codexBody([]byte(`{"model":"gpt-5.5","instructions":"You are Codex, a coding agent.\nPersonality.","input":[]}`))
+	out = codex.Body([]byte(`{"model":"gpt-5.5","instructions":"You are Codex, a coding agent.\nPersonality.","input":[]}`))
 	json.Unmarshal(out, &m)
 	if m.Instructions != "You are Codex, a coding agent.\nPersonality." || len(m.Input) != 0 {
 		t.Fatalf("%s", out)
@@ -170,7 +171,7 @@ func TestCodexBodyLiteGetsNoInstructions(t *testing.T) {
 		  {"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}]}`,
 	} {
 		var m map[string]any
-		out := codexBody([]byte(body))
+		out := codex.Body([]byte(body))
 		if err := json.Unmarshal(out, &m); err != nil {
 			t.Fatal(err)
 		}
@@ -183,7 +184,7 @@ func TestCodexBodyLiteGetsNoInstructions(t *testing.T) {
 	}
 	// a request that isn't Lite still gets Codex's
 	var m map[string]any
-	json.Unmarshal(codexBody([]byte(`{"model":"gpt-6-astra","reasoning":{"effort":"high"},"input":"hi"}`)), &m)
+	json.Unmarshal(codex.Body([]byte(`{"model":"gpt-6-astra","reasoning":{"effort":"high"},"input":"hi"}`)), &m)
 	if m["instructions"] != "You are Codex, a coding agent.\n{{ personality }}" || m["reasoning"].(map[string]any)["summary"] != "auto" {
 		t.Fatalf("%v", m)
 	}
@@ -198,7 +199,7 @@ func TestCodexPromptCacheKey(t *testing.T) {
 		var m struct {
 			Key string `json:"prompt_cache_key"`
 		}
-		json.Unmarshal(codexBody([]byte(body)), &m)
+		json.Unmarshal(codex.Body([]byte(body)), &m)
 		return m.Key
 	}
 	first := key(`{"model":"gpt-5.5","instructions":"You are Pi.","input":[{"type":"message","role":"user","content":"hi"}]}`)
@@ -217,7 +218,7 @@ func TestCodexPromptCacheKey(t *testing.T) {
 }
 
 func TestCodexUserAgent(t *testing.T) {
-	ua := codexUserAgent("0.159.0")
+	ua := codex.UserAgent("0.159.0")
 	if !strings.HasPrefix(ua, "codex_cli_rs/0.159.0 (") || !strings.Contains(ua, " (") || !strings.Contains(ua, "; ") {
 		t.Fatalf("%q", ua)
 	}
@@ -231,23 +232,23 @@ func TestCodexInstructionsSaved(t *testing.T) {
 	t.Setenv("CODEX_HOME", dir)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	os.WriteFile(filepath.Join(dir, "models_cache.json"), []byte(`{"models":[{"slug":"gpt-5.5","model_messages":{"instructions_template":"cli copy"}}]}`), 0o644)
-	if got := codexInstructions("gpt-5.5"); got != "cli copy" {
+	if got := codex.Instructions("gpt-5.5"); got != "cli copy" {
 		t.Fatalf("before a fetch: %q", got)
 	}
-	if got := codexInstructions("gpt-9"); got != codexcat.Prompt {
+	if got := codex.Instructions("gpt-9"); got != codexcat.Prompt {
 		t.Fatalf("unknown model: %q", got)
 	}
 	// a model neither list has but Codex's bundled catalog does: that
 	// catalog's, as Codex CLI sends it, not its prompt for an unknown model
-	if got := codexInstructions("gpt-6-astra"); got != codexcat.Official("gpt-6-astra") || got == codexcat.Prompt {
+	if got := codex.Instructions("gpt-6-astra"); got != codexcat.Official("gpt-6-astra") || got == codexcat.Prompt {
 		t.Fatalf("bundled model: %.60q", got)
 	}
-	saveCodexPrompts([]byte(`{"models":[{"slug":"gpt-5.5","model_messages":{"instructions_template":"fetched"}},{"slug":"gpt-4","base_instructions":"base"}]}`))
-	if got := codexInstructions("gpt-5.5"); got != "fetched" {
+	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-5.5","model_messages":{"instructions_template":"fetched"}},{"slug":"gpt-4","base_instructions":"base"}]}`))
+	if got := codex.Instructions("gpt-5.5"); got != "fetched" {
 		t.Fatalf("after a fetch: %q", got)
 	}
-	saveCodexPrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
-	if codexInstructions("gpt-4") != "base" || codexInstructions("gpt-6") != "six" {
+	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
+	if codex.Instructions("gpt-4") != "base" || codex.Instructions("gpt-6") != "six" {
 		t.Fatal("a second account's list replaced the first's")
 	}
 }
@@ -259,21 +260,21 @@ func TestCodexInstructionsSaved(t *testing.T) {
 func TestCodexPromptsSameMtime(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	saveCodexPrompts([]byte(`{"models":[{"slug":"gpt-4","base_instructions":"base"}]}`))
-	if got := codexInstructions("gpt-4"); got != "base" {
+	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-4","base_instructions":"base"}]}`))
+	if got := codex.Instructions("gpt-4"); got != "base" {
 		t.Fatalf("first account: %q", got)
 	}
-	path := codexPromptsPath()
+	path := codex.PromptsPath()
 	st, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	prev := st.ModTime()
-	saveCodexPrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
+	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
 	if err := os.Chtimes(path, prev, prev); err != nil {
 		t.Fatal(err)
 	}
-	if codexInstructions("gpt-4") != "base" || codexInstructions("gpt-6") != "six" {
+	if codex.Instructions("gpt-4") != "base" || codex.Instructions("gpt-6") != "six" {
 		t.Fatal("a second account's list replaced the first's")
 	}
 }
@@ -286,7 +287,7 @@ func TestCodexBodyServiceTier(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	tier := func(body string) (any, bool) {
 		var m map[string]any
-		json.Unmarshal(codexBody([]byte(body)), &m)
+		json.Unmarshal(codex.Body([]byte(body)), &m)
 		v, ok := m["service_tier"]
 		return v, ok
 	}
@@ -323,7 +324,7 @@ func TestCodexStandaloneNotifications(t *testing.T) {
 				Input []map[string]any `json:"input"`
 			}
 			json.Unmarshal(body, &before)
-			json.Unmarshal(codexBody(body), &after)
+			json.Unmarshal(codex.Body(body), &after)
 			b, _ := json.Marshal(before.Input)
 			a, _ := json.Marshal(after.Input)
 			if string(a) != string(b) {
@@ -378,7 +379,7 @@ func TestDeclareSearch(t *testing.T) {
 		{"another namespace's run", `{"model":"gpt-5.5","tools":[{"type":"namespace","name":"functions","tools":[{"type":"function","name":"run","parameters":{"type":"object"}}]}],"input":[` + search + `]}`, false, "namespace,web_search", "", "web_search_call", "auto"},
 	} {
 		var got sent
-		if err := json.Unmarshal(codexBody([]byte(c.body)), &got); err != nil {
+		if err := json.Unmarshal(codex.Body([]byte(c.body)), &got); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		var extra []map[string]any
@@ -397,13 +398,13 @@ func TestDeclareSearch(t *testing.T) {
 		`{"tools":{},"input":[` + search + `]}`:                                       `"tools":{}`,
 		`{"tools":[],"input":[` + user + `]}`:                                         `"tools":[]`,
 	} {
-		if out := string(DeclareSearch([]byte(in), false)); !strings.Contains(out, want) {
+		if out := string(codex.DeclareSearch([]byte(in), false)); !strings.Contains(out, want) {
 			t.Errorf("%s:\n%s", in, out)
 		}
 	}
 	// Codex's Lite header names a request Lite without anything in it
 	var lite sent
-	json.Unmarshal(DeclareSearch([]byte(`{"input":[`+search+`]}`), true), &lite)
+	json.Unmarshal(codex.DeclareSearch([]byte(`{"input":[`+search+`]}`), true), &lite)
 	if len(lite.Tools) != 0 || lite.Input[0].Type != "additional_tools" || types(lite.Input[0].Tools) != "web_search" || lite.ToolChoice != "none" {
 		t.Errorf("Lite: %+v", lite)
 	}
@@ -416,7 +417,7 @@ func TestCodexBodyDropsPromptCacheOptions(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	var m map[string]any
-	json.Unmarshal(codexBody([]byte(`{"model":"gpt-5.5","prompt_cache_key":"k","prompt_cache_options":{"mode":"explicit"},"input":"hi"}`)), &m)
+	json.Unmarshal(codex.Body([]byte(`{"model":"gpt-5.5","prompt_cache_key":"k","prompt_cache_options":{"mode":"explicit"},"input":"hi"}`)), &m)
 	if _, ok := m["prompt_cache_options"]; ok {
 		t.Errorf("prompt_cache_options sent: %v", m)
 	}
@@ -440,7 +441,7 @@ func TestCodexInputDropsStatusWithID(t *testing.T) {
 	  {"type":"local_shell_call","id":"lsh_1","call_id":"c2","status":"completed","action":{"type":"exec","command":["ls"]}},
 	  {"type":"function_call_output","call_id":"c1","output":"a"},
 	  {"type":"local_shell_call_output","call_id":"c2","output":"b"}]`), &in)
-	out := codexInput(in)
+	out := codex.Input(in)
 	want := []bool{false, false, false, true, true, false, false}
 	if len(out) != len(want) {
 		t.Fatalf("items: %v", out)
@@ -476,11 +477,11 @@ func TestCodexClientSetting(t *testing.T) {
 		t.Fatalf("by default: %v", h)
 	}
 	for _, bad := range []string{"Codex Desktop", "codex_cli_rs", "evil", "desktop2"} {
-		if err := SetCodexClient(bad); err == nil {
+		if err := codex.SetCodexClient(bad); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}
 	}
-	if err := SetCodexClient("desktop"); err != nil {
+	if err := codex.SetCodexClient("desktop"); err != nil {
 		t.Fatal(err)
 	}
 	h := sign()
@@ -499,7 +500,7 @@ func TestCodexClientSetting(t *testing.T) {
 	if asked.Get("originator") != "Codex Desktop" || !strings.HasPrefix(asked.Get("User-Agent"), "Codex Desktop/") {
 		t.Fatalf("a test asked as Codex: %v", asked)
 	}
-	if err := SetCodexClient(""); err != nil {
+	if err := codex.SetCodexClient(""); err != nil {
 		t.Fatal(err)
 	}
 	if h := sign(); !cli(h) {
@@ -538,7 +539,7 @@ func TestCodexSignKeepsTheClientsName(t *testing.T) {
 	if h.Get("originator") != "Codex Desktop" || h.Get("User-Agent") != "Codex Desktop/"+ver+" (Mac OS 26.6.0; arm64) unknown (Codex Desktop; 26.1026.10807)" {
 		t.Fatalf("the Codex app's turn: %v", h)
 	}
-	if h.Get("chatgpt-account-id") != "acct-1" || h.Get("session-id") != "t1" || h.Get(CodexRoutingHintHeader) != "model=gpt-6.2-sol" {
+	if h.Get("chatgpt-account-id") != "acct-1" || h.Get("session-id") != "t1" || h.Get(codex.CodexRoutingHintHeader) != "model=gpt-6.2-sol" {
 		t.Fatalf("the rest of the headers: %v", h)
 	}
 	if h := sign("codex_exec", "codex_exec/0.166.0-alpha.2 (Ubuntu 24.4.0; x86_64) unknown"); h.Get("originator") != "codex_exec" || h.Get("User-Agent") != "codex_exec/"+h.Get("version")+" (Ubuntu 24.4.0; x86_64) unknown" {
@@ -555,10 +556,10 @@ func TestCodexSignKeepsTheClientsName(t *testing.T) {
 			t.Errorf("%q %q: %v", c[0], c[1], h)
 		}
 	}
-	if err := SetCodexClient("desktop"); err != nil {
+	if err := codex.SetCodexClient("desktop"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { SetCodexClient("") })
+	t.Cleanup(func() { codex.SetCodexClient("") })
 	if h := sign("codex_cli_rs", "codex_cli_rs/0.166.0 (Mac OS 26.6.0; arm64) kitty"); h.Get("originator") != "Codex Desktop" || !strings.HasPrefix(h.Get("User-Agent"), "Codex Desktop/") {
 		t.Fatalf("the app set in Settings, a CLI's turn: %v", h)
 	}

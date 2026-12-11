@@ -13,12 +13,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // keptAs is the account agent is kept signed in to in place of the first
 // (Provider.KeepLoginAs), "" when there is none or it is no longer saved.
 func keptAs(agent string) string {
-	if !slices.Contains(switchedAgents, agent) {
+	if !slices.Contains(codex.SwitchedAgents, agent) {
 		return ""
 	}
 	for _, p := range storedFile().Providers {
@@ -71,7 +73,7 @@ func CodexSignInKept() bool {
 // signed in to at its own place among them; nil otherwise, when the one
 // signed in to is the first.
 func (p Provider) LoginRanks() map[string]int {
-	if p.Account == nil || p.Account.token != nil && !p.Account.standIn || !slices.Contains(switchedAgents, p.Account.Agent) ||
+	if p.Account == nil || p.Account.token != nil && !p.Account.standIn || !slices.Contains(codex.SwitchedAgents, p.Account.Agent) ||
 		!p.keepsLogin() || p.KeepLoginAs == "" {
 		return nil
 	}
@@ -95,7 +97,7 @@ func SetKeepLoginAs(id, user string) error {
 	if err != nil {
 		return err
 	}
-	if p.Account == nil || p.Account.Agent != p.ID || !slices.Contains(switchedAgents, p.ID) {
+	if p.Account == nil || p.Account.Agent != p.ID || !slices.Contains(codex.SwitchedAgents, p.ID) {
 		return fmt.Errorf("magpie doesn't sign %s in to another of its accounts", p.Name)
 	}
 	if p.SwitchOnly {
@@ -114,7 +116,7 @@ func SetKeepLoginAs(id, user string) error {
 		return fmt.Errorf(errClaudeTokenSwitch, to.User)
 	}
 	if to.AccessOnly {
-		return fmt.Errorf(errCodexAccessOnlySwitch, to.User)
+		return fmt.Errorf(codex.ErrCodexAccessOnlySwitch, to.User)
 	}
 	if !p.KeepLogin || p.KeepLoginAs == "" {
 		// the order the gateway goes by now — the one signed in to

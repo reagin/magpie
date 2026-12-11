@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // fakeWeekOnCredits stands in for ChatGPT's backend for an account whose
@@ -59,12 +61,12 @@ func TestWeekUsedUpCreditsGoingSpendsReset(t *testing.T) {
 		balances []string
 		spent    int32
 	}{
-		"credits going":                   {ResetCaseWeek, []string{"28263.2358130000", "28250.1000000000"}, 1},
+		"credits going":                   {codex.ResetCaseWeek, []string{"28263.2358130000", "28250.1000000000"}, 1},
 		"credits going, both cases on":    {"both", []string{"28263.2358130000", "28263.2"}, 1},
-		"credits holding":                 {ResetCaseWeek, []string{"28263.2358130000", "28263.2358130000"}, 0},
-		"credits bought":                  {ResetCaseWeek, []string{"100", "28263.2358130000"}, 0},
-		"one reading":                     {ResetCaseWeek, []string{"28263.2358130000"}, 0},
-		"kept to the one about to expire": {ResetCaseExpiring, []string{"28263.2358130000", "28250"}, 0},
+		"credits holding":                 {codex.ResetCaseWeek, []string{"28263.2358130000", "28263.2358130000"}, 0},
+		"credits bought":                  {codex.ResetCaseWeek, []string{"100", "28263.2358130000"}, 0},
+		"one reading":                     {codex.ResetCaseWeek, []string{"28263.2358130000"}, 0},
+		"kept to the one about to expire": {codex.ResetCaseExpiring, []string{"28263.2358130000", "28250"}, 0},
 		"not set to":                      {"", []string{"28263.2358130000", "28250"}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -72,12 +74,12 @@ func TestWeekUsedUpCreditsGoingSpendsReset(t *testing.T) {
 			forgetWeekCredits(t)
 			switch c.when {
 			case "both":
-				if err := SetCodexAutoReset("me@example.com", true); err != nil {
+				if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 					t.Fatal(err)
 				}
 			case "":
 			default:
-				if err := SetCodexAutoResetCase("me@example.com", c.when, true); err != nil {
+				if err := codex.SetCodexAutoResetCase("me@example.com", c.when, true); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -104,7 +106,7 @@ func TestWeekUsedUpCreditsGoingSpendsReset(t *testing.T) {
 func TestWeekUsedUpCreditsGoingSpendsOneAWeek(t *testing.T) {
 	signIn(t)
 	forgetWeekCredits(t)
-	if err := SetCodexAutoResetCase("me@example.com", ResetCaseWeek, true); err != nil {
+	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 		t.Fatal(err)
 	}
 	var balance atomic.Value
@@ -125,9 +127,9 @@ func TestWeekUsedUpCreditsGoingSpendsOneAWeek(t *testing.T) {
 func forgetWeekCredits(t *testing.T) {
 	t.Helper()
 	reset := func() {
-		weekCredits.Lock()
-		weekCredits.m = map[string]weekCreditsSeen{}
-		weekCredits.Unlock()
+		codex.WeekCredits.Lock()
+		codex.WeekCredits.M = map[string]codex.WeekCreditsSeen{}
+		codex.WeekCredits.Unlock()
 	}
 	reset()
 	t.Cleanup(reset)

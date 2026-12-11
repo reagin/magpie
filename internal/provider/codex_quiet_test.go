@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // The background look at Codex's accounts (KeepOnAnAccountWithRoom) reads
@@ -177,7 +179,7 @@ func TestCodexAccountCallsGoAsCodex(t *testing.T) {
 	if _, _, resets, _, _, err := codexWindows(ctx, "tok", "acct-1"); err != nil || resets == nil {
 		t.Fatalf("usage: resets %+v, %v", resets, err)
 	}
-	if _, err := consumeCodexReset(ctx, fake.URL+"/backend-api", "tok", "acct-1", "c1", newRedeemID()); err != nil {
+	if _, err := consumeCodexReset(ctx, fake.URL+"/backend-api", "tok", "acct-1", "c1", codex.NewRedeemID()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := codexRefresh(ctx, map[string]any{"tokens": map[string]any{"refresh_token": "r-1"}}, codexRefreshScheduled); err != nil {
@@ -187,7 +189,7 @@ func TestCodexAccountCallsGoAsCodex(t *testing.T) {
 
 	want := map[string]int{"GET /backend-api/wham/usage": 1, "GET /backend-api/wham/rate-limit-reset-credits": 1,
 		"POST /backend-api/wham/rate-limit-reset-credits/consume": 1, "POST /oauth/token": 2}
-	ua := codexUserAgent(codexVersion())
+	ua := codex.UserAgent(codexVersion())
 	mu.Lock()
 	defer mu.Unlock()
 	for k, n := range want {
@@ -316,9 +318,9 @@ func TestSavedCodexListsOnceADay(t *testing.T) {
 	defer fake.Close()
 	codexListedAt(t, fake.URL)
 	now := time.Now()
-	oldNow := codexSavedNow
-	codexSavedNow = func() time.Time { return now }
-	t.Cleanup(func() { codexSavedNow = oldNow })
+	oldNow := codex.SavedNow
+	codex.SavedNow = func() time.Time { return now }
+	t.Cleanup(func() { codex.SavedNow = oldNow })
 	look := func(at time.Duration) map[string]int {
 		t.Helper()
 		now = time.Now().Add(at)
@@ -342,8 +344,8 @@ func TestSavedCodexListsOnceADay(t *testing.T) {
 	if got := look(time.Hour); len(got) != 0 {
 		t.Fatalf("an hour on: %v", got)
 	}
-	if codexSavedListAge < 24*time.Hour || codexSavedAtOnce != 1 {
-		t.Fatalf("saved lists asked every %v, %d a look", codexSavedListAge, codexSavedAtOnce)
+	if codex.SavedListAge < 24*time.Hour || codex.SavedAtOnce != 1 {
+		t.Fatalf("saved lists asked every %v, %d a look", codex.SavedListAge, codex.SavedAtOnce)
 	}
 	// a day on: one a look, then the other, then none till the next day
 	first := look(25 * time.Hour)

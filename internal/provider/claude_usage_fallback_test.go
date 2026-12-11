@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 const subscriptionNotice = "You are currently using your subscription to power your Claude Code usage"
@@ -158,7 +159,7 @@ func TestClaudeUsageExpiredReadingDoesNotSwitchAccounts(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tt.back {
-				setLoginReturn("claude", loginReturn{Back: "b@example.com", To: "a@example.com"})
+				setLoginReturn("claude", codex.LoginReturn{Back: "b@example.com", To: "a@example.com"})
 				// Claude Code goes back to the first only In order
 				// (returnsToFirst)
 				if err := SetRouting("claude", Ordered); err != nil {

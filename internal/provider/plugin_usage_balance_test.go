@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A prepaid wallet (SuperMagic's points, #3950) tells how much is left in
@@ -50,7 +51,7 @@ func TestPluginWalletBalanceIsAReading(t *testing.T) {
 	if !ok {
 		t.Fatal("an empty wallet is not known")
 	}
-	if used, _ := e.For("", now); used < SpentShare {
+	if used, _ := e.For("", now); used < codex.SpentShare {
 		t.Errorf("an empty wallet is not used up: %v", used)
 	}
 	if left, _, ok := e.Left(""); !ok || left != 0 {

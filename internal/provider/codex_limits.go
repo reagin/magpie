@@ -2,10 +2,9 @@ package provider
 
 import (
 	"slices"
-	"strconv"
 	"strings"
-	"sync"
-	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // The ChatGPT backend tells what a Codex account has used as it answers:
@@ -16,28 +15,19 @@ import (
 // the account went to 100% (#1295): what each reply says is kept at once,
 // so the cap holds the account from the next turn on.
 
-// CodexLimit is one of an account's windows as a reply tells it: the
-// share used (0–100), how long the window runs, and when it renews (zero
-// when not said).
-type CodexLimit struct {
-	Used   float64
-	Span   time.Duration
-	Resets time.Time
-}
-
 // NoteCodexLimits keeps what a reply said of agent's account user (agent
 // as its usage is read, Account.UsageAgent) in place of the windows of the
 // same span last read, for routing (Allowances) and the Usage page alike.
 // An account not read well yet is known from what the reply told, when it
 // told the week, until a reading tells the whole of it: a reply names
 // only the windows it counts.
-func NoteCodexLimits(agent, user string, heard []CodexLimit) {
+func NoteCodexLimits(agent, user string, heard []codex.CodexLimit) {
 	if len(heard) == 0 || user == "" {
 		return
 	}
 	// a window full: Codex's own account may be out, which the Codex app
 	// is told only as it opens (CodexMayBeUsedUp)
-	if agent == "codex" && slices.ContainsFunc(heard, func(h CodexLimit) bool { return h.Used >= 100 }) {
+	if agent == "codex" && slices.ContainsFunc(heard, func(h codex.CodexLimit) bool { return h.Used >= 100 }) {
 		CodexMayBeUsedUp(user)
 	}
 	key := agent + "/" + strings.ToLower(user)
@@ -103,8 +93,8 @@ type heardOnly struct {
 // toldAllowance is the allowance heard tells, nil when it tells no
 // budget window (a day or longer): the five hours alone don't say what
 // the week has left.
-func toldAllowance(heard []CodexLimit) Allowance {
-	if !slices.ContainsFunc(heard, func(h CodexLimit) bool { return h.Span >= budgetSpan }) {
+func toldAllowance(heard []codex.CodexLimit) Allowance {
+	if !slices.ContainsFunc(heard, func(h codex.CodexLimit) bool { return h.Span >= budgetSpan }) {
 		return nil
 	}
 	a := make(Allowance, 0, len(heard))
@@ -116,7 +106,7 @@ func toldAllowance(heard []CodexLimit) Allowance {
 
 // heardWindows is ws, copied, with each window that counts every model
 // and runs as long as one heard taking what was heard.
-func heardWindows(ws []QuotaWindow, heard []CodexLimit) []QuotaWindow {
+func heardWindows(ws []QuotaWindow, heard []codex.CodexLimit) []QuotaWindow {
 	out := make([]QuotaWindow, len(ws))
 	copy(out, ws)
 	for i, w := range out {
@@ -139,7 +129,7 @@ func heardWindows(ws []QuotaWindow, heard []CodexLimit) []QuotaWindow {
 }
 
 // heardAllowance is heardWindows for an allowance as routing keeps it.
-func heardAllowance(a Allowance, heard []CodexLimit) Allowance {
+func heardAllowance(a Allowance, heard []codex.CodexLimit) Allowance {
 	out := make(Allowance, len(a))
 	copy(out, a)
 	for i, l := range out {
@@ -158,23 +148,6 @@ func heardAllowance(a Allowance, heard []CodexLimit) Allowance {
 		}
 	}
 	return out
-}
-
-// CodexGoesOnCredits is whether a ChatGPT account goes on past its
-// allowance on credits, told as Codex reads them (/wham/usage's credits,
-// the x-codex-credits-* headers, a codex.rate_limits event's credits):
-// unlimited, or holding them (has_credits) — a balance said and spent (0
-// or less) is none left, whatever has_credits says. A balance not said,
-// or not a number, is held.
-func CodexGoesOnCredits(has, unlimited bool, balance string) bool {
-	if unlimited {
-		return true
-	}
-	if !has {
-		return false
-	}
-	n, err := strconv.ParseFloat(strings.TrimSpace(balance), 64)
-	return err != nil || n > 0
 }
 
 // NoteCodexCredits keeps what a reply said of the credits of agent's
@@ -231,7 +204,7 @@ func NoteCodexCredits(agent, user string, on bool) {
 	}
 	u.Unlock()
 	if on && !was && (agent != "codex" || CodexCredits(user)) {
-		tellCredits(agent, user)
+		codex.TellCredits(agent, user)
 	}
 }
 
@@ -258,29 +231,4 @@ func creditsAllowance(a Allowance, on bool) Allowance {
 		}
 	}
 	return out
-}
-
-// OnCredits asks f to be told of a ChatGPT account found to go on past its
-// allowance on credits it was not known to hold (NoteCodexCredits, or a
-// reading of its usage), and let spend them: what held it as out of its
-// allowance holds it no more.
-func OnCredits(f func(agent, user string)) {
-	creditsHooks.Lock()
-	creditsHooks.fs = append(creditsHooks.fs, f)
-	creditsHooks.Unlock()
-}
-
-var creditsHooks struct {
-	sync.Mutex
-	fs []func(agent, user string)
-}
-
-// tellCredits tells those OnCredits asked.
-func tellCredits(agent, user string) {
-	creditsHooks.Lock()
-	fs := creditsHooks.fs
-	creditsHooks.Unlock()
-	for _, f := range fs {
-		f(agent, user)
-	}
 }

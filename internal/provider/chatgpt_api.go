@@ -37,6 +37,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/filelock"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // ChatGPTAPIID is the subscription's id, as a provider and in logins.json.
@@ -774,16 +775,16 @@ func siwcBody(body []byte) []byte {
 	if k, _ := m["prompt_cache_key"].(string); k == "" {
 		own, _ := m["instructions"].(string)
 		input, _ := m["input"].([]any)
-		if k = conversationKey(own, input); k != "" {
+		if k = codex.ConversationKey(own, input); k != "" {
 			m["prompt_cache_key"] = k
 		}
 	}
 	// GPT-6.2 reads top-level instructions after the input, uncached
 	// every turn: they go first in it (InstructionsAfterInput)
 	if own, _ := m["instructions"].(string); own != "" {
-		if model, _ := m["model"].(string); InstructionsAfterInput(model) {
+		if model, _ := m["model"].(string); codex.InstructionsAfterInput(model) {
 			input, _ := m["input"].([]any)
-			m["input"] = append([]any{DeveloperMessage(own)}, input...)
+			m["input"] = append([]any{codex.DeveloperMessage(own)}, input...)
 			delete(m, "instructions")
 		}
 	}
@@ -884,7 +885,7 @@ func siwcProvider(l Login) Provider {
 		}
 		req.Header.Set("Authorization", "Bearer "+c.Access)
 		if body != nil {
-			sessionHeaders(req.Header, body)
+			codex.SessionHeaders(req.Header, body)
 		}
 		return nil
 	}

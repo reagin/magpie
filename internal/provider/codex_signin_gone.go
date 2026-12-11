@@ -14,35 +14,21 @@ package provider
 // nothing here names: it counts again with no step of the user's.
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
-	"sync"
-	"sync/atomic"
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
-
-// codexGoneMu guards the record's file.
-var codexGoneMu sync.Mutex
 
 // codexGonePath is the record: a Codex home's folder to the hash of the
 // refresh token OpenAI refused for good there.
 func codexGonePath() string { return filepath.Join(filepath.Dir(Path()), "codex-signin-gone.json") }
-
-// codexGoneHash names a refresh token in the record without keeping it.
-func codexGoneHash(refresh string) string {
-	h := sha256.Sum256([]byte(refresh))
-	return hex.EncodeToString(h[:])
-}
 
 // readCodexGone reads the record. None yet is empty; a file that can't be
 // read or doesn't parse is an error: what it says is unknown.
@@ -61,57 +47,6 @@ func readCodexGone() (map[string]string, error) {
 	return m, nil
 }
 
-// codexRefreshCode is the code a token endpoint's refusal carries, read as
-// Codex reads it (codex-rs login/src/oauth/error.rs TokenErrorDetail::parse):
-// "error" as a string, then error.code, then a top-level code.
-func codexRefreshCode(b []byte) string {
-	var v map[string]json.RawMessage
-	if json.Unmarshal(b, &v) != nil {
-		return ""
-	}
-	text := func(r json.RawMessage) string {
-		var s string
-		if json.Unmarshal(r, &s) == nil && strings.TrimSpace(s) != "" {
-			return s
-		}
-		return ""
-	}
-	if s := text(v["error"]); s != "" {
-		return s
-	}
-	var e map[string]json.RawMessage
-	if json.Unmarshal(v["error"], &e) == nil {
-		if s := text(e["code"]); s != "" {
-			return s
-		}
-	}
-	return text(v["code"])
-}
-
-// codexRefreshGone says a refresh refusal is for good, by Codex's own rule
-// (codex-rs login/src/auth/manager.rs request_chatgpt_token_refresh):
-// refresh_token_expired, refresh_token_reused or refresh_token_invalidated,
-// a 400 invalid_grant, or a 401. A 401 counts only with the endpoint's
-// error code in it: one with no code (a proxy's page) says nothing of the
-// sign-in. A 5xx, a 403, a 429 or any other 400 is a hiccup, as Codex
-// takes it.
-func codexRefreshGone(status int, body []byte) bool {
-	code := strings.ToLower(codexRefreshCode(body))
-	switch {
-	case code == "refresh_token_expired", code == "refresh_token_reused", code == "refresh_token_invalidated":
-		return true
-	case status == http.StatusBadRequest && code == "invalid_grant":
-		return true
-	}
-	return status == http.StatusUnauthorized && code != ""
-}
-
-// codexRefreshGoneError is a refresh OpenAI refused for good
-// (codexRefreshGone); the refusal it wraps is told as before.
-type codexRefreshGoneError struct{ error }
-
-func (e codexRefreshGoneError) Unwrap() error { return e.error }
-
 // noteCodexSignInGone keeps refresh, the refresh token OpenAI just refused
 // for good, as dead for the Codex home dir: only while the store still
 // holds it. One Codex refreshed meanwhile (its own refresh spent the token
@@ -126,7 +61,7 @@ func noteCodexSignInGone(dir, refresh string) {
 	if err != nil || json.Unmarshal(b, &a) != nil || a.Tokens.RefreshToken != refresh {
 		return
 	}
-	setCodexGone(dir, codexGoneHash(refresh))
+	setCodexGone(dir, codex.GoneHash(refresh))
 }
 
 // forgetCodexSignInGone takes dir out of the record, its sign-in refreshed.
@@ -135,8 +70,8 @@ func forgetCodexSignInGone(dir string) { setCodexGone(dir, "") }
 // setCodexGone records hash for dir ("" forgets it), the agents' files told
 // when it changed.
 func setCodexGone(dir, hash string) {
-	codexGoneMu.Lock()
-	defer codexGoneMu.Unlock()
+	codex.GoneMu.Lock()
+	defer codex.GoneMu.Unlock()
 	k := filepath.Clean(dir)
 	m, err := readCodexGone()
 	if err != nil {
@@ -169,7 +104,7 @@ func setCodexGone(dir, hash string) {
 		log.Printf("codex: OpenAI refused the sign-in in %s for good; magpie takes Codex as signed out until it is signed in again", dir)
 	}
 	if k == filepath.Clean(codexHome()) {
-		codexWasGone.Store(hash != "")
+		codex.WasGone.Store(hash != "")
 	}
 	catalog.Touched()
 }
@@ -196,11 +131,8 @@ func CodexSignInGone(dir string, auth []byte) (gone, known bool) {
 	if json.Unmarshal(auth, &a) != nil || a.Tokens.RefreshToken == "" {
 		return false, true
 	}
-	return want == codexGoneHash(a.Tokens.RefreshToken), true
+	return want == codex.GoneHash(a.Tokens.RefreshToken), true
 }
-
-// codexWasGone is whether Codex's own sign-in was gone at the last look.
-var codexWasGone atomic.Bool
 
 // noteCodexGoneNow tells the agents' files when Codex's own sign-in stops
 // being gone: signed in again, in Codex or anywhere else that writes its
@@ -218,7 +150,7 @@ func noteCodexGoneNow() {
 			return
 		}
 	}
-	if codexWasGone.Swap(gone) != gone {
+	if codex.WasGone.Swap(gone) != gone {
 		catalog.Touched()
 	}
 }
@@ -226,6 +158,6 @@ func noteCodexGoneNow() {
 // NoteCodexSignInGoneForTest records refresh as refused for good in dir,
 // as a refresh OpenAI refused would, and says where the record is.
 func NoteCodexSignInGoneForTest(dir, refresh string) (record string) {
-	setCodexGone(dir, codexGoneHash(refresh))
+	setCodexGone(dir, codex.GoneHash(refresh))
 	return codexGonePath()
 }

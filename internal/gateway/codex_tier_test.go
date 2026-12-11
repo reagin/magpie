@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
-	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -70,7 +70,7 @@ func TestCodexServiceTierSet(t *testing.T) {
 		{"ultrafast", "", "acct-pro:ultrafast", "ultrafast", "priority"},
 		{"ultrafast", "priority", "acct-pro:ultrafast", "ultrafast", "priority"},
 	} {
-		if err := provider.SetCodexServiceTier(c.set); err != nil {
+		if err := providercodex.SetCodexServiceTier(c.set); err != nil {
 			t.Fatal(err)
 		}
 		if got := viaProvider("codex", c.asked); got != c.provider {
@@ -84,12 +84,12 @@ func TestCodexServiceTierSet(t *testing.T) {
 		}
 	}
 	// the rule is Codex's alone
-	provider.SetCodexServiceTier(settings.CodexTierStandard)
+	providercodex.SetCodexServiceTier(settings.CodexTierStandard)
 	if got := viaProvider("opencode", "priority"); got != "acct-plus:priority" {
 		t.Errorf("OpenCode's priority tried %s", got)
 	}
 	// a value magpie doesn't know is refused
-	if err := provider.SetCodexServiceTier("flex"); err == nil {
+	if err := providercodex.SetCodexServiceTier("flex"); err == nil {
 		t.Error("flex was taken")
 	}
 }

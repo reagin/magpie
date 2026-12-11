@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -24,10 +25,6 @@ import (
 // own turns go on, even when the lead names another (cleverpigo on X: a
 // lead on WorkBuddy's DeepSeek named gpt-5.6-sol, the first of Codex's own
 // models spawn_agent lists, and its subagent went to ChatGPT).
-
-// CodexSubagentLead is the value of settings.CodexSubagentModel that puts
-// Codex's subagents on their lead's model, whatever the lead names.
-const CodexSubagentLead = settings.CodexSubagentLead
 
 // CodexSubagentModel is the model Codex's subagents are put on, "" for
 // the one the lead asks for, CodexSubagentLead for the lead's own.
@@ -100,7 +97,7 @@ func CodexSubagentUnserved(id string) string {
 // model of magpie's to put the request on.
 func SetCodexSubagentModel(id string) error {
 	id = strings.TrimSpace(id)
-	if pid, model, ok := strings.Cut(id, "/"); id != "" && id != CodexSubagentLead && (!ok || pid == "" || model == "") {
+	if pid, model, ok := strings.Cut(id, "/"); id != "" && id != codex.CodexSubagentLead && (!ok || pid == "" || model == "") {
 		return fmt.Errorf("Codex's subagents can't be put on %q: pick one of magpie's models (provider/model)", id)
 	}
 	s := settings.Load()

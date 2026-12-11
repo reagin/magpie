@@ -20,6 +20,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -96,7 +97,7 @@ func tierAccounts(t *testing.T, proOut, echo *bool, said ...func(asked string) (
 		tried = append(tried, acct+":"+q.Tier)
 		mu.Unlock()
 		tierHints.Lock()
-		tierHints.got = append(tierHints.got, acct+":"+q.Tier+" "+r.Header.Get(provider.CodexRoutingHintHeader))
+		tierHints.got = append(tierHints.got, acct+":"+q.Tier+" "+r.Header.Get(providercodex.CodexRoutingHintHeader))
 		tierHints.Unlock()
 		if acct == "acct-pro" && proOut != nil && *proOut {
 			w.WriteHeader(429)

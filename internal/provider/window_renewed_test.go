@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A window whose reset has passed has started again, however the reading
@@ -131,9 +133,9 @@ func TestNextLoginTakesAPassedResetAsRenewed(t *testing.T) {
 						spare: {Provider: agent, User: spare, Windows: c.spare},
 					}
 				})
-				r := loginReturn{}
+				r := codex.LoginReturn{}
 				if c.returns {
-					r = loginReturn{Back: spare, To: on}
+					r = codex.LoginReturn{Back: spare, To: on}
 				}
 				setLoginReturn(agent, r)
 				from, to, back, ok := NextLogin(context.Background(), agent)

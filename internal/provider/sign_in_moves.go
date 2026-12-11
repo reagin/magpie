@@ -1,6 +1,10 @@
 package provider
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/yetone/magpie/internal/provider/codex"
+)
 
 // SignInMoves is how magpie moves an agent's own sign-in between its
 // accounts, as NextLogin decides it, for the Providers page to say
@@ -35,7 +39,7 @@ type SignInMoves struct {
 // SignInMovesOf is SignInMoves for agent; nil for one whose sign-in magpie
 // never moves.
 func SignInMovesOf(agent string) *SignInMoves {
-	if !slices.Contains(switchedAgents, agent) {
+	if !slices.Contains(codex.SwitchedAgents, agent) {
 		return nil
 	}
 	if leftAlone(agent) {

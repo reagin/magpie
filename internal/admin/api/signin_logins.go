@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -111,7 +112,7 @@ func loginRoutes(mux *http.ServeMux) {
 				return
 			}
 		case "dismiss":
-			provider.DismissCodexDaemon()
+			codex.DismissCodexDaemon()
 		default:
 			http.NotFound(rw, r)
 			return

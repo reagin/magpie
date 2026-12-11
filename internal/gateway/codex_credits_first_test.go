@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // jojonas_xyz on X: an account's allowance ran out and magpie went on to
@@ -32,7 +33,7 @@ func TestCodexCreditsFirstKeepsItsPlace(t *testing.T) {
 	}
 	again("acct-2") // Smart: the one with room first
 
-	if err := provider.SetCodexCreditsMode("Me@Example.com", provider.CreditsFirst); err != nil {
+	if err := provider.SetCodexCreditsMode("Me@Example.com", codex.CreditsFirst); err != nil {
 		t.Fatal(err)
 	}
 	srv := again("acct-1")
@@ -66,7 +67,7 @@ func TestCodexCreditsFirstDrainStays(t *testing.T) {
 	if err := provider.SetRouting("codex", provider.Drain); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetCodexCreditsMode("me@example.com", provider.CreditsFirst); err != nil {
+	if err := provider.SetCodexCreditsMode("me@example.com", codex.CreditsFirst); err != nil {
 		t.Fatal(err)
 	}
 	b.mu.Lock()

@@ -184,7 +184,7 @@ func TestClaudeHeldFull(t *testing.T) {
 }
 
 // The account Claude Code is on counts near out, read every minute, as
-// near its usage cap as codexNearShare is to 100: capped at 90%, it was
+// near its usage cap as codex.NearShare is to 100: capped at 90%, it was
 // read every five to fifteen minutes until it was already there, as
 // Codex's was (yalifesign on X, TestCodexLookEveryNearCap).
 func TestClaudeNearOutNearCap(t *testing.T) {

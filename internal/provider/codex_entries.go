@@ -7,11 +7,8 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
-
-// remoteCodexList is where another magpie lists its models in Codex's
-// shape, after its /v1: the gateway's CodexCatalogPath (#1281).
-const remoteCodexList = "/codex/models"
 
 // codexEntries are ms, the models a provider the user added by its address
 // lists at its Responses base, with the entry each has in Codex's own shape
@@ -33,7 +30,7 @@ const remoteCodexList = "/codex/models"
 // models (#904); one read that is a plain list says the vendor gives none.
 //
 // Another magpie is asked for the list it hands a Codex on another
-// computer (remoteCodexList), where a ChatGPT account it holds has its
+// computer (codex.RemoteCodexList), where a ChatGPT account it holds has its
 // models as the backend lists them (codex/<slug>, base_instructions,
 // model_messages, tools and tiers), and every other model as that magpie
 // describes it to its own Codex. Without it this magpie made an entry of
@@ -53,7 +50,7 @@ func (p Provider) codexEntries(ctx context.Context, list string, ms []catalog.Mo
 		if !ok {
 			return ms
 		}
-		u.Path = path + remoteCodexList
+		u.Path = path + codex.RemoteCodexList
 	}
 	q := u.Query()
 	q.Set("client_version", codexVersion())
@@ -74,26 +71,8 @@ func (p Provider) codexEntries(ctx context.Context, list string, ms []catalog.Mo
 	out := slices.Clone(ms)
 	for i := range out {
 		if c, ok := byID[out[i].ID]; ok {
-			withCodex(&out[i], c)
+			codex.WithCodex(&out[i], c)
 		}
 	}
 	return out
-}
-
-// withCodex gives m the Codex entry c has, and what that entry says of the
-// model where m's own list said nothing.
-func withCodex(m *catalog.Model, c catalog.Model) {
-	m.Codex = c.Codex
-	if m.Context == 0 {
-		m.Context = c.Context
-	}
-	if m.MaxContext == 0 {
-		m.MaxContext = c.MaxContext
-	}
-	if len(m.Efforts) == 0 {
-		m.Efforts = c.Efforts
-	}
-	if m.ImageInput == nil && c.ImageInput != nil {
-		m.ImageInput, m.Images, m.InputModalities = c.ImageInput, c.Images, c.InputModalities
-	}
 }

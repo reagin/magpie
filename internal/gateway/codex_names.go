@@ -3,7 +3,7 @@ package gateway
 import (
 	"github.com/tidwall/gjson"
 
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A ChatGPT account's backend refuses a tool name outside
@@ -37,5 +37,5 @@ func codexRenamedIn(body []byte) map[string]string {
 		}
 		return true
 	})
-	return provider.CodexToolNamesBack(names)
+	return codex.CodexToolNamesBack(names)
 }

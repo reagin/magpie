@@ -3,7 +3,7 @@ package provider
 // Claude Code on its own login asks Anthropic itself, so magpie learns the
 // account it is on is out only from a /usage run, which unasked comes
 // claudeUsageWait (5 to 15 minutes) after the last, and the switch looked
-// only every loginSwitchEvery. An account burnt from 4% left to its limit
+// only every codex.LoginSwitchEvery. An account burnt from 4% left to its limit
 // in two minutes, and Claude Code said "You've hit your 5-hour limit" for
 // over a minute while the other account had all of it left (#4443,
 // mydosu). So while Claude has an account to move to, its sign-in is
@@ -35,6 +35,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/dirent"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // claudeLookEvery is how often Claude's sign-in is looked at between
@@ -49,11 +50,11 @@ const claudeNearOutWait = time.Minute
 
 // claudeNearOut says the windows ws, of user, the account Claude Code is
 // on, are near out: one that stops the account for every model is at
-// codexNearShare or past, or as near its usage cap (capNear), as Codex's
+// codex.NearShare or past, or as near its usage cap (capNear), as Codex's
 // is (codexLookEvery).
 func claudeNearOut(user string, ws []QuotaWindow, now time.Time) bool {
 	q := SubscriptionQuota{Windows: ws}
-	return usedPast(q, codexNearShare, now) || capNear(q, AccountCapsOf("claude", user), 100-codexNearShare, now)
+	return usedPast(q, codex.NearShare, now) || capNear(q, AccountCapsOf("claude", user), 100-codex.NearShare, now)
 }
 
 // claudeWaitOf is how long after e's last /usage run the next unasked one

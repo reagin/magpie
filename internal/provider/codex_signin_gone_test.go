@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // Codex's rule for a refresh refused for good, as codex-rs
@@ -36,7 +38,7 @@ func TestCodexRefreshGoneRule(t *testing.T) {
 		{502, `upstream connect error`, false},
 		{429, `{"error":{"code":"rate_limit_exceeded"}}`, false},
 	} {
-		if got := codexRefreshGone(c.status, []byte(c.body)); got != c.want {
+		if got := codex.RefreshGone(c.status, []byte(c.body)); got != c.want {
 			t.Errorf("%d %s: %v, want %v", c.status, c.body, got, c.want)
 		}
 	}
@@ -56,7 +58,7 @@ func TestCodexSignInGoneWhenRefusedForGood(t *testing.T) {
 	loginUsageCache.Lock()
 	loginUsageCache.m = nil
 	loginUsageCache.Unlock()
-	t.Cleanup(func() { codexWasGone.Store(false) })
+	t.Cleanup(func() { codex.WasGone.Store(false) })
 	dir := filepath.Join(home, ".codex")
 	auth := func() []byte {
 		b, err := os.ReadFile(filepath.Join(dir, "auth.json"))
@@ -129,14 +131,14 @@ func TestCodexSignInGoneWhenRefusedForGood(t *testing.T) {
 		t.Fatalf("refused for good: gone %v known %v", g, known)
 	}
 	noteCodexGoneNow()
-	if !codexWasGone.Load() {
+	if !codex.WasGone.Load() {
 		t.Fatal("the loop's look doesn't see it gone")
 	}
 	// the record names no token
 	if b, _ := os.ReadFile(codexGonePath()); json.Valid(b) && len(b) > 0 {
 		var m map[string]string
 		json.Unmarshal(b, &m)
-		if m[filepath.Clean(dir)] != codexGoneHash("r-codex") {
+		if m[filepath.Clean(dir)] != codex.GoneHash("r-codex") {
 			t.Fatalf("record %s", b)
 		}
 	}
@@ -156,7 +158,7 @@ func TestCodexSignInGoneWhenRefusedForGood(t *testing.T) {
 		t.Fatalf("signed in again: gone %v known %v", g, known)
 	}
 	noteCodexGoneNow()
-	if codexWasGone.Load() {
+	if codex.WasGone.Load() {
 		t.Fatal("the loop's look still sees it gone after a sign-in")
 	}
 }

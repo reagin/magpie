@@ -1,8 +1,6 @@
-package provider
+package codex
 
-import (
-	"strings"
-)
+import "strings"
 
 // The ChatGPT backend compiles a function tool's parameters into a
 // grammar unless the tool says "strict": false, and refuses the whole

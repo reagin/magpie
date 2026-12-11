@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // keepCodexReading puts q in the cache as the reading of the account Codex
@@ -88,14 +89,14 @@ func TestCodexUsedUpToldWhenKnownChanges(t *testing.T) {
 	told := 0
 	was := catalog.Changed
 	catalog.Changed = func() { told++ }
-	t.Cleanup(func() { catalog.Changed = was; codexWasUsedUp.Store(false) })
-	codexWasUsedUp.Store(false)
+	t.Cleanup(func() { catalog.Changed = was; codex.WasUsedUp.Store(false) })
+	codex.WasUsedUp.Store(false)
 	// the sync knew held, the loop last said not, the read now says not
-	noteCodexUsedUp(true, false)
+	codex.NoteCodexUsedUp(true, false)
 	if told != 1 {
 		t.Fatalf("told %d times, want 1: the sync took the account as out", told)
 	}
-	noteCodexUsedUp(false, false)
+	codex.NoteCodexUsedUp(false, false)
 	if told != 1 {
 		t.Fatalf("told %d times, want still 1", told)
 	}

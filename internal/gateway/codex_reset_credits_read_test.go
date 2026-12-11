@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 func readCodexResetUsage(t *testing.T, users ...string) {
@@ -105,7 +106,7 @@ func TestCodexResetBeforeCreditsAsRead(t *testing.T) {
 		codexSignedIn(t)
 		b := newResetBackend(t, "acct-1")
 		b.credits["acct-1"] = true
-		if err := provider.SetCodexAutoResetCase("me@example.com", provider.ResetCaseWeek, true); err != nil {
+		if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 			t.Fatal(err)
 		}
 		readCodexResetUsage(t, "me@example.com")
@@ -120,7 +121,7 @@ func TestCodexResetBeforeCreditsAsRead(t *testing.T) {
 		b := newResetBackend(t, "acct-1", "acct-2")
 		b.held["acct-2"] = 0
 		b.credits["acct-1"] = true
-		if err := provider.SetCodexAutoResetCase("me@example.com", provider.ResetCaseWeek, true); err != nil {
+		if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 			t.Fatal(err)
 		}
 		readCodexResetUsage(t, "me@example.com", "spare@example.com")

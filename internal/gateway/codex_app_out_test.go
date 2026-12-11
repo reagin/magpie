@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A turn refused with usage_limit_reached on the account Codex is signed
@@ -99,7 +100,7 @@ func TestCodexRelayedWindowsHeard(t *testing.T) {
 	var mu sync.Mutex
 	var heard []string
 	old := codex.NoteCodexLimits
-	codex.NoteCodexLimits = func(agent, user string, ls []provider.CodexLimit) {
+	codex.NoteCodexLimits = func(agent, user string, ls []providercodex.CodexLimit) {
 		mu.Lock()
 		defer mu.Unlock()
 		for _, l := range ls {

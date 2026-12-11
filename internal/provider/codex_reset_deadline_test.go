@@ -4,10 +4,12 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // An account that spends a Codex reset about to run out by itself has its
-// windows started again then, resetLead before the reset runs out:
+// windows started again then, codex.ResetLead before the reset runs out:
 // Use before expiry goes by the hours until that, when it is sooner than the week
 // renews, and Smart's renewals do too (#717, #718). A reset that runs out
 // after the week renews, or has run out, changes nothing.
@@ -74,23 +76,23 @@ func TestResetRunsOutForRouting(t *testing.T) {
 	used := []QuotaWindow{{Span: 7 * 24 * time.Hour, Used: 20, ResetsAt: at(120 * time.Hour)}}
 	unused := []QuotaWindow{{Span: 7 * 24 * time.Hour, Used: 0, ResetsAt: at(120 * time.Hour)}}
 	aside := []QuotaWindow{{Span: 30 * 24 * time.Hour, Used: 50, Aside: true}}
-	held := &ResetCredits{Count: 1, Until: &until}
+	held := &codex.ResetCredits{Count: 1, Until: &until}
 	if got := resetRunsOut("codex", "me@example.com", used, held); !got.IsZero() {
 		t.Fatalf("auto-use off: %v", got)
 	}
-	if err := SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {
 		agent   string
 		windows []QuotaWindow
-		resets  *ResetCredits
+		resets  *codex.ResetCredits
 		want    time.Time
 	}{
 		"on, used":            {"codex", used, held, until},
 		"none held":           {"codex", used, nil, time.Time{}},
-		"count none":          {"codex", used, &ResetCredits{Until: &until}, time.Time{}},
-		"never runs out":      {"codex", used, &ResetCredits{Count: 1}, time.Time{}},
+		"count none":          {"codex", used, &codex.ResetCredits{Until: &until}, time.Time{}},
+		"never runs out":      {"codex", used, &codex.ResetCredits{Count: 1}, time.Time{}},
 		"windows unused":      {"codex", unused, held, time.Time{}},
 		"on-demand only used": {"codex", aside, held, time.Time{}},
 		"another vendor's":    {"claude", used, held, time.Time{}},
@@ -118,7 +120,7 @@ func TestResetRunsOutForRouting(t *testing.T) {
 	firstWait = 5 * time.Second
 	t.Cleanup(func() { firstWait = oldWait })
 	all := Allowances("codex")
-	if got := all["me@example.com"].Restarts(now); !got.Equal(until.Add(-resetLead())) {
+	if got := all["me@example.com"].Restarts(now); !got.Equal(until.Add(-codex.ResetLead())) {
 		t.Fatalf("allowance read: restarts %v", got)
 	}
 	if got := all["other@example.com"].Restarts(now); !got.IsZero() {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -89,7 +90,7 @@ func TestWarmAtInItsZone(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "codex-warmup.json")
 			f := &fakeWarm{errs: map[string]error{}}
 			w := f.warmer(path)
-			w.ownAt, w.zone = codexWarmAtOf, warmZone(settings.ClockCodexWarm)
+			w.ownAt, w.zone = codex.WarmAts, codex.WarmZone(settings.ClockCodexWarm)
 			var got []string
 			start := time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC)
 			for now := start; now.Before(start.Add(24 * time.Hour)); now = now.Add(5 * time.Minute) {
@@ -122,7 +123,7 @@ func TestWarmLookInItsZone(t *testing.T) {
 	}
 	own := map[string]string{"a@x": "09:00"}
 	at := func(h, m int) time.Time { return time.Date(2026, 9, 28, h, m, 0, 0, time.UTC) }
-	// two minutes since the last look, under codexWarmEvery: only a
+	// two minutes since the last look, under codex.WarmEvery: only a
 	// time of day coming has it look
 	if !warmLook("", nil, own, false, at(0, 58), at(1, 0), dayNow) {
 		t.Fatal("01:00 UTC, 09:00 in Shanghai, didn't look")

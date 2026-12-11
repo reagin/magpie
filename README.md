@@ -38,6 +38,7 @@ internal/
     mtls/ egress/         双向 TLS、Claude 出口地区检测
   provider/             供应商与账号：API 密钥、订阅登录、模型列表、额度
     catalog/              模型目录（models.dev 与内置列表）
+    codex/                ChatGPT 账号这一侧的 Codex：auth.json 与账号存储、本机的 app-server/应用/守护进程、额度与重置、模型与项目、预热、请求的写法（与 provider 的 codex_*.go 同名对应）
     qoder/                Qoder 账号凭据（带自己的许可证）
   plugin/               OpenCode 插件供应商的宿主（Bun）
     middleware/           插件声明的 JS 网关中间件

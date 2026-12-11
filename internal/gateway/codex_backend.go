@@ -28,6 +28,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -140,7 +141,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 			// it stays on the model it was named. Set to the lead's model,
 			// a subagent asking for any model goes on the lead's, one of
 			// Codex's own through its sign-in too (codexSubagentPick)
-			if !strings.Contains(model, "/") || provider.CodexSubagentModel() == provider.CodexSubagentLead {
+			if !strings.Contains(model, "/") || provider.CodexSubagentModel() == providercodex.CodexSubagentLead {
 				pick := s.codexSubagentPick(r, agentOf(r), kind, model, body, true)
 				r = codex.WithSubagentPick(r, pick)
 				if pick.Moved() {
@@ -856,13 +857,13 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 	if r.Method == http.MethodPost && rest == "/responses" && base == provider.CodexBase {
 		// a replayed web search the request doesn't declare the tool for
 		// is refused by the ChatGPT backend (#1270), as on an account's
-		body = provider.DeclareSearch(body, strings.EqualFold(r.Header.Get("X-OpenAI-Internal-Codex-Responses-Lite"), "true"))
+		body = providercodex.DeclareSearch(body, strings.EqualFold(r.Header.Get("X-OpenAI-Internal-Codex-Responses-Lite"), "true"))
 	}
 	if r.Method == http.MethodPost && base == provider.CodexBase {
 		// a call in the history by a name the backend refuses (another
 		// provider's model wrote it) turned every turn and compaction
 		// away, as on an account's (provider.CodexToolNames, wing3556)
-		body = provider.CodexToolNames(body)
+		body = providercodex.CodexToolNames(body)
 		// and a citation without the offsets the backend's schema wants,
 		// another vendor's Responses reply's (Volcengine Ark's
 		// url_citation) as Codex stored it, turned them away alike
@@ -1179,7 +1180,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 				// the model and tier the turn goes at, which magpie may
 				// have changed from Codex's (codexTiered,
 				// codexTierTakenOut), as Codex says them
-				provider.CodexRoutingHint(req.Header, body)
+				providercodex.CodexRoutingHint(req.Header, body)
 			}
 			// the cookies the account's replies set (backend/codex/cookies.go)
 			cookieAcct := ""
@@ -1705,7 +1706,7 @@ func (s *Server) codexReviewAfter(r *http.Request, p provider.Provider, model st
 // of Codex's own by its bare name, or one of magpie's ids; "" for any
 // other request, or a conversation magpie has seen no turn of.
 func (s *Server) codexReviewLead(r *http.Request, p provider.Provider, model string, body []byte) string {
-	if p.ID != "codex" || p.Account == nil || p.Account.Agent != "codex" || !strings.EqualFold(strings.TrimSpace(model), provider.CodexAutoReview) {
+	if p.ID != "codex" || p.Account == nil || p.Account.Agent != "codex" || !strings.EqualFold(strings.TrimSpace(model), providercodex.CodexAutoReview) {
 		return ""
 	}
 	lead, _, _ := s.codexLeads.lookup(r, body)

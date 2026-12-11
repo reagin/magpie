@@ -21,7 +21,7 @@ package provider
 //
 // The account it moved from is the one the user made first, and where the
 // sign-in follows the gateway it stays that: once it is no longer low
-// (backShare) the agent is signed back in to it, as Smart gives it
+// (codex.BackShare) the agent is signed back in to it, as Smart gives it
 // requests again then (#408). Where the sign-in alone spends the accounts
 // (returnsToFirst), or the gateway itself stays on the next (Until used
 // up), the agent stays on the one it moved to till that is spent too. A
@@ -42,20 +42,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
-
-// ClaudeThroughMagpie is set by the agent package: whether Claude Code's
-// settings send its requests to magpie's gateway (ANTHROPIC_BASE_URL),
-// whatever its model and however it signs in there. NextLogin then never
-// moves its sign-in (claudeOnGateway). false until it is set, and in a
-// process without the agent package.
-var ClaudeThroughMagpie = func() bool { return false }
 
 // claudeOnGateway says whether agent is Claude Code sending its requests
 // to the gateway, which serves them from magpie's accounts (not
@@ -63,27 +55,12 @@ var ClaudeThroughMagpie = func() bool { return false }
 // magpie does by itself moves it (NextLogin, a new order, a "Keep signed
 // in as" let go).
 func claudeOnGateway(agent string) bool {
-	return agent == "claude" && ClaudeThroughMagpie() && !SwitchOnly(agent)
+	return agent == "claude" && codex.ClaudeThroughMagpie() && !SwitchOnly(agent)
 }
 
-// loginSwitchEvery is how often the account each agent is on is looked at.
-const loginSwitchEvery = 5 * time.Minute
-
-// codexNearOutEvery is how often the account Codex is signed in to is read
-// while it is near out (codexNearOut) or out: the Codex app greys its Send
-// from its own reading, and magpie takes the turns over only once its
-// reading says the account is out too, so five minutes apart left Send
-// grey for up to five (Ethereal499 on X). Read again as soon after the
-// reset, magpie gives the app its ChatGPT side back as soon.
-const codexNearOutEvery = time.Minute
-
-// codexNearShare is the share of a window past which the account counts
-// near out.
-const codexNearShare = 90
-
 // codexLookEvery is when KeepOnAnAccountWithRoom looks again, after
-// reading u: codexNearOutEvery while the account Codex is signed in to is
-// near out or out, or as near its usage cap, else loginSwitchEvery.
+// reading u: codex.NearOutEvery while the account Codex is signed in to is
+// near out or out, or as near its usage cap, else codex.LoginSwitchEvery.
 func codexLookEvery(u map[string]SubscriptionQuota) time.Duration {
 	now := time.Now()
 	for _, l := range Logins("codex") {
@@ -92,42 +69,29 @@ func codexLookEvery(u map[string]SubscriptionQuota) time.Duration {
 			continue
 		}
 		if q.Held {
-			return codexNearOutEvery
+			return codex.NearOutEvery
 		}
 		for _, w := range q.Windows {
-			if !w.Unlimited && !w.Text && w.Used >= codexNearShare {
-				return codexNearOutEvery
+			if !w.Unlimited && !w.Text && w.Used >= codex.NearShare {
+				return codex.NearOutEvery
 			}
 		}
-		// a cap under codexNearShare is near as many points before it:
+		// a cap under codex.NearShare is near as many points before it:
 		// with only the fixed share, an account capped at 90 was read
 		// every five minutes until it was already at its cap, and a run
 		// of turns in those minutes took it past to 100 before the
 		// switch saw it (yalifesign on X)
-		if capNear(q, AccountCapsOf("codex", l.User), 100-codexNearShare, now) {
-			return codexNearOutEvery
+		if capNear(q, AccountCapsOf("codex", l.User), 100-codex.NearShare, now) {
+			return codex.NearOutEvery
 		}
 	}
-	return loginSwitchEvery
+	return codex.LoginSwitchEvery
 }
 
-// codexIdleAfter is how long no Codex session file has been written for
-// Codex to count idle, and codexIdleLookEvery how often the account Codex
-// is signed in to is read then, in place of loginSwitchEvery: nothing
-// runs on the account, so a reading every five minutes told nothing new
-// and asked chatgpt.com 288 times a day (dludream on Discord). Requests
-// magpie sends on the account keep its windows current from what each
-// reply says (NoteCodexLimits), and a session written to again has the
-// next look read it at once (codexDue).
-const (
-	codexIdleAfter     = 30 * time.Minute
-	codexIdleLookEvery = 30 * time.Minute
-)
-
-// codexIdle says whether Codex has written no session in codexIdleAfter.
+// codexIdle says whether Codex has written no session in codex.IdleAfter.
 // A var so tests can say.
 var codexIdle = func(now time.Time) bool {
-	return codexSessionsQuiet(codexHome(), now, codexIdleAfter)
+	return codex.SessionsQuiet(codexHome(), now, codex.IdleAfter)
 }
 
 // codexDue says whether a full look of KeepOnAnAccountWithRoom reads
@@ -141,8 +105,8 @@ func codexDue(now, next time.Time, idle bool) bool {
 // accounts, given every (codexLookEvery), and whether that is for Codex
 // being idle: only an account not near out waits the longer while idle.
 func codexEveryAt(every time.Duration, now time.Time) (time.Duration, bool) {
-	if every >= loginSwitchEvery && codexIdle(now) {
-		return codexIdleLookEvery, true
+	if every >= codex.LoginSwitchEvery && codexIdle(now) {
+		return codex.IdleLookEvery, true
 	}
 	return every, false
 }
@@ -172,11 +136,6 @@ func codexOutUntil(u map[string]SubscriptionQuota) time.Time {
 	return until
 }
 
-// SpentShare is the share of an allowance past which an account is all
-// but used up: Smart routing keeps it for when no other can take a
-// request, and the agent signed in to it is signed in to another.
-const SpentShare = 98
-
 // SpentShareOf is the share past which routing counts an account spent:
 // SpentShare, but In order sends requests to the first until a window of it
 // is used up or the vendor refuses it, so there an account at 98% is still
@@ -186,7 +145,7 @@ func SpentShareOf(routing string) float64 {
 	if routing == Ordered || routing == Drain || routing == PaceDrain {
 		return 100
 	}
-	return SpentShare
+	return codex.SpentShare
 }
 
 // loginSwitching is how magpie moves agent's sign-in, as its subscription
@@ -198,7 +157,7 @@ func loginSwitching(agent string) (share float64, keep bool) {
 			return SpentShareOf(p.Routing), p.keepsLogin()
 		}
 	}
-	return SpentShare, false
+	return codex.SpentShare, false
 }
 
 // returnsToFirst says whether magpie signs agent back in to the account
@@ -228,14 +187,6 @@ func returnsToFirst(agent string) bool {
 	}
 	return agent == "codex"
 }
-
-// backShare is the share below which the account magpie moved the agent
-// off is signed back in to: no longer low, as Smart counts it (the
-// gateway's lowShare), so it doesn't go back and forth at the edge.
-const backShare = 90
-
-// switchedAgents are the agents whose account magpie moves on.
-var switchedAgents = []string{"codex", "claude"}
 
 // usedUp reports whether an account's allowance is used up at now: a
 // window that stops the account, for every model, at 100%.
@@ -415,7 +366,7 @@ func NextLogin(ctx context.Context, agent string) (from, to string, back, ok boo
 	// nothing for it, and a workspace seat at its owner's limit or a spend
 	// cap is held with every window under the share
 	if first != nil && first.On && first.Lapsed == "" && returnsToFirst(agent) {
-		if q, known := u[first.User]; known && q.Error == "" && !q.Held && !usedPast(q, backShare, now) && !capped(first.User, q) &&
+		if q, known := u[first.User]; known && q.Error == "" && !q.Held && !usedPast(q, codex.BackShare, now) && !capped(first.User, q) &&
 			(agent != "claude" || !claudeSaidOutFor(first.User, fams, now)) {
 			return from, first.User, true, true
 		}
@@ -456,11 +407,11 @@ func NextLogin(ctx context.Context, agent string) (from, to string, back, ok boo
 		u[user] = q
 	}
 	// every spare past its line too: the one with the most room left, when
-	// it has more than the one it is on by roomMargin, so that the agent
+	// it has more than the one it is on by codex.RoomMargin, so that the agent
 	// isn't moved to and fro between two all but even; else it stays
 	best, most := "", math.Inf(-1)
 	if !q.Held && !out {
-		most = roomLeft(q, share, AccountCapsOf(agent, from), now) + roomMargin
+		most = roomLeft(q, share, AccountCapsOf(agent, from), now) + codex.RoomMargin
 	}
 	stale := ""
 	for _, l := range spares {
@@ -507,10 +458,6 @@ func NextLogin(ctx context.Context, agent string) (from, to string, back, ok boo
 func spendsFirst(user string, q SubscriptionQuota) bool {
 	return CodexCreditsFirst(user) && slices.ContainsFunc(q.Windows, func(w QuotaWindow) bool { return w.Credits })
 }
-
-// roomMargin is how much more room (roomLeft) an account past its line
-// needs than the one the agent is on, past its line too, to be moved to.
-const roomMargin = 1
 
 // roomLeft is how far the fullest of q's windows that stop the account for
 // every model is below the line it is moved off at: its own usage cap
@@ -662,7 +609,7 @@ func SwitchWhenSpent(ctx context.Context, agent string) (string, error) {
 	}
 	signedInByMagpie(agent, to)
 	if back {
-		setLoginReturn(agent, loginReturn{})
+		setLoginReturn(agent, codex.LoginReturn{})
 		if keptAs(agent) != "" {
 			log.Printf("%s: kept signed in to %s; signed it back in to it from %s", agent, to, from)
 		} else {
@@ -677,7 +624,7 @@ func SwitchWhenSpent(ctx context.Context, agent string) (string, error) {
 		share, _ := loginSwitching(agent)
 		log.Printf("%s: %s has used %g%% or more of its allowance; signed it in to %s", agent, from, share, to)
 		if agent == "codex" {
-			codexAppSwitched(true, true)
+			codex.AppSwitched(true, true)
 		}
 	}
 	if agent == "codex" {
@@ -696,20 +643,10 @@ func SwitchWhenSpent(ctx context.Context, agent string) (string, error) {
 	return to, nil
 }
 
-// loginReturn is the account magpie signed an agent out of when it was
-// spent (Back), and the one it signed it in to (To): while the agent is
-// still on To, Back is signed in again once it has room.
-type loginReturn struct {
-	Back string `json:"back"`
-	To   string `json:"to"`
-}
-
-var loginReturnsMu sync.Mutex
-
 func loginReturnsPath() string { return filepath.Join(filepath.Dir(Path()), "login-returns.json") }
 
-func readLoginReturns() map[string]loginReturn {
-	m := map[string]loginReturn{}
+func readLoginReturns() map[string]codex.LoginReturn {
+	m := map[string]codex.LoginReturn{}
 	if b, err := os.ReadFile(loginReturnsPath()); err == nil {
 		_ = json.Unmarshal(b, &m)
 	}
@@ -719,20 +656,20 @@ func readLoginReturns() map[string]loginReturn {
 // loginReturnOf is the account to sign agent back in to, when it is still
 // on the one magpie moved it to (active): one signed in otherwise since,
 // by the user or the agent itself, is the user's choice.
-func loginReturnOf(agent, active string) (loginReturn, bool) {
-	loginReturnsMu.Lock()
-	defer loginReturnsMu.Unlock()
+func loginReturnOf(agent, active string) (codex.LoginReturn, bool) {
+	codex.LoginReturnsMu.Lock()
+	defer codex.LoginReturnsMu.Unlock()
 	r, ok := readLoginReturns()[agent]
 	if !ok || r.Back == "" || !strings.EqualFold(r.To, active) || strings.EqualFold(r.Back, active) {
-		return loginReturn{}, false
+		return codex.LoginReturn{}, false
 	}
 	return r, true
 }
 
 // setLoginReturn keeps r for agent; an empty one forgets it.
-func setLoginReturn(agent string, r loginReturn) {
-	loginReturnsMu.Lock()
-	defer loginReturnsMu.Unlock()
+func setLoginReturn(agent string, r codex.LoginReturn) {
+	codex.LoginReturnsMu.Lock()
+	defer codex.LoginReturnsMu.Unlock()
 	m := readLoginReturns()
 	if _, had := m[agent]; !had && r.Back == "" {
 		return
@@ -746,7 +683,7 @@ func setLoginReturn(agent string, r loginReturn) {
 	if err == nil {
 		// readLoginReturns reads a file that doesn't parse as none: it is
 		// kept aside before it is written over
-		err = lastgood.KeepUnparsed(loginReturnsPath(), lastgood.Into[map[string]loginReturn])
+		err = lastgood.KeepUnparsed(loginReturnsPath(), lastgood.Into[map[string]codex.LoginReturn])
 	}
 	if err == nil {
 		err = writePrivate(loginReturnsPath(), append(b, '\n'))
@@ -756,41 +693,20 @@ func setLoginReturn(agent string, r loginReturn) {
 	}
 }
 
-// codexWasUsedUp is whether the account Codex is signed in to was out
-// (CodexUsedUp) at the last look.
-var codexWasUsedUp atomic.Bool
-
-// noteCodexUsedUp tells the agents' files when the account Codex is signed
-// in to runs out (CodexUsedUp: of its allowance and its credits), or has
-// room again: the Codex app sends nothing at all for an account that is
-// out, a magpie model's turn included, so the agent package then makes
-// magpie Codex's provider, and puts it back beside the sign-in after
-// (#540). Only a change is told: from the last look's answer, or from
-// known, what CodexUsedUpKnown said before this look read again, which
-// is what the sync last went by. Codex signed in by hand to an account
-// whose kept reading said held made magpie its provider at that sync,
-// and the look's fresh "room" was the same as its last answer (for the
-// account Codex was on before), so nothing told the sync again.
-func noteCodexUsedUp(known, now bool) {
-	if codexWasUsedUp.Swap(now) != now || known != now {
-		catalog.Touched()
-	}
-}
-
 // KeepOnAnAccountWithRoom runs SwitchWhenSpent for Codex and Claude Code a
-// minute after it starts and every loginSwitchEvery after that (Codex's
+// minute after it starts and every codex.LoginSwitchEvery after that (Codex's
 // codexLookEvery), until ctx ends, and keeps Claude Code's proxy that of
 // its account (SyncClaudeProxyEnv). Between those looks Claude's sign-in is
 // looked at every claudeLookEvery when claudeLookDue: Claude Code asks
 // Anthropic itself, and an account burnt fast was out minutes before the
 // next look (#4443).
 func KeepOnAnAccountWithRoom(ctx context.Context) {
-	t := time.NewTimer(firstSignInLook)
+	t := time.NewTimer(codex.FirstSignInLook)
 	defer t.Stop()
 	live := false
 	defer func() {
 		if live {
-			codexLiveChecks.Add(-1)
+			codex.LiveChecks.Add(-1)
 		}
 	}()
 	var full time.Time // when the next full look is due; zero: now
@@ -809,14 +725,14 @@ func KeepOnAnAccountWithRoom(ctx context.Context) {
 		// reading and still runs: a test's short-lived gateway never does
 		if !live {
 			live = true
-			codexLiveChecks.Add(1)
+			codex.LiveChecks.Add(1)
 		}
 		claudeDue := claudeLookDue()
 		if time.Now().Before(full) {
 			if claudeDue {
 				lookAtSignIn(ctx, "claude")
 			}
-			signInsLooked(false)
+			codex.SignInsLooked(false)
 			t.Reset(min(time.Until(full), claudeLookEvery))
 			continue
 		}
@@ -824,7 +740,7 @@ func KeepOnAnAccountWithRoom(ctx context.Context) {
 		readCodex := codexDue(now, codexNext, codexWasIdle)
 		// what the sync last went by, before this look reads again
 		known := readCodex && CodexUsedUpKnown()
-		for _, agent := range switchedAgents {
+		for _, agent := range codex.SwitchedAgents {
 			if agent == "codex" && !readCodex {
 				continue
 			}
@@ -835,7 +751,7 @@ func KeepOnAnAccountWithRoom(ctx context.Context) {
 		syncClaudeProxyEnvNow()
 		if readCodex {
 			c, cancel := context.WithTimeout(ctx, time.Minute)
-			noteCodexUsedUp(known, CodexUsedUp(c))
+			codex.NoteCodexUsedUp(known, CodexUsedUp(c))
 			restartCodexAppLeftOnSpent(c)
 			cancel()
 			var codexEvery time.Duration
@@ -844,15 +760,15 @@ func KeepOnAnAccountWithRoom(ctx context.Context) {
 		}
 		// Codex's own sign-in refused for good, or signed in again since
 		noteCodexGoneNow()
-		every := min(loginSwitchEvery, max(time.Until(codexNext), 0))
+		every := min(codex.LoginSwitchEvery, max(time.Until(codexNext), 0))
 		full = time.Now().Add(every)
-		signInsLooked(true)
+		codex.SignInsLooked(true)
 		t.Reset(min(every, claudeLookEvery))
 	}
 }
 
 // restartCodexAppLeftOnSpent has the Codex app's app-server restarted, as
-// a switch off a used-up account has it (codexAppSwitched spent), when it
+// a switch off a used-up account has it (codex.AppSwitched spent), when it
 // is still on an account Codex was switched off (CodexAppStale) and that
 // account is now held (codexHeld). magpie's switch back to the first, or to
 // the account Codex is kept signed in to, leaves the app running unless
@@ -866,37 +782,25 @@ func restartCodexAppLeftOnSpent(ctx context.Context) {
 	if was == "" {
 		return
 	}
-	codexDaemonMu.Lock()
-	left := codexAppLeft
-	done := left == codexAppLeftRestarted
-	codexDaemonMu.Unlock()
-	if done || !strings.EqualFold(left.user, was) {
+	codex.DaemonMu.Lock()
+	left := codex.AppLeft
+	done := left == codex.AppLeftRestarted
+	codex.DaemonMu.Unlock()
+	if done || !strings.EqualFold(left.User, was) {
 		return
 	}
 	for user, q := range someLoginUsage(ctx, "codex", was) {
 		if !strings.EqualFold(user, was) || q.Error != "" || !q.Held {
 			continue
 		}
-		codexDaemonMu.Lock()
-		codexAppLeftRestarted = left
-		codexDaemonMu.Unlock()
+		codex.DaemonMu.Lock()
+		codex.AppLeftRestarted = left
+		codex.DaemonMu.Unlock()
 		log.Printf("codex: the Codex app is still signed in to %s, which is used up; its app-server is restarted once no Codex turn runs, for the app to read the account Codex is signed in to", was)
-		codexAppSwitched(true, false)
+		codex.AppSwitched(true, false)
 		return
 	}
 }
-
-// codexAppLeftRestarted is the app-server left on an account that
-// restartCodexAppLeftOnSpent last had restarted. codexDaemonMu is held.
-var codexAppLeftRestarted leftDaemon
-
-// firstSignInLook is when KeepOnAnAccountWithRoom first looks. A var so
-// tests can say.
-var firstSignInLook = time.Minute
-
-// signInsLooked is told after each of KeepOnAnAccountWithRoom's looks,
-// whether it was a full one. A var so tests can wait on it.
-var signInsLooked = func(full bool) {}
 
 // lookAtSignIn is one look of KeepOnAnAccountWithRoom at agent's sign-in.
 func lookAtSignIn(ctx context.Context, agent string) {

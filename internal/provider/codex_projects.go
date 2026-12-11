@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"hash/maphash"
 	"io"
 	"log"
@@ -16,12 +15,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // The Codex desktop app (26.1103 and on) keeps its sidebar's projects per
@@ -50,43 +49,6 @@ import (
 // provider takes no ChatGPT account) the app shows no projects, by its
 // own rule; they come back with the account.
 
-// codexRendererKey is the file's key for the per-identity state.
-const codexRendererKey = "electron-account-renderer-state-v1"
-
-// codexProjectKeys are the account-scoped globals that make up the
-// projects the sidebar shows and what hangs off them, copied to an
-// identity that has none. Accounts' own things (remote hosts, pins of
-// ChatGPT projects, follow-ups) are not.
-var codexProjectKeys = []string{
-	"local-projects",
-	"project-order",
-	"selected-project",
-	"project-appearances",
-	"project-writable-roots",
-	"project-files",
-	"pinned-project-ids",
-	"pinned-thread-ids",
-	"sidebar-project-thread-orders",
-	"sidebar-thread-metadata",
-	"thread-project-assignments",
-	"thread-project-membership-host-ids",
-	"thread-writable-roots",
-	"thread-workspace-root-hints",
-	"thread-projectless-output-directories",
-	"projectless-thread-ids",
-	"active-workspace-roots",
-	"electron-saved-workspace-roots",
-	"electron-workspace-root-labels",
-	"app-server-project-id-by-legacy-project-id-by-host",
-	"app-server-projects-migration-by-host",
-	"app-server-pending-project-deletions-by-host",
-	"app-server-migrated-pinned-thread-ids-by-host",
-}
-
-// codexChatGPTProject is the id prefix of a project the app mirrors from
-// a ChatGPT account's own projects: that account's, never carried.
-const codexChatGPTProject = "g-p-"
-
 // codexRendererOwner is the app's key for the identity an auth.json is
 // signed in to, "" when it has no ChatGPT identity.
 func codexRendererOwner(auth []byte) string {
@@ -113,101 +75,24 @@ func codexRendererOwner(auth []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// codexIdentity is what a backing in a project names.
-type codexIdentity struct{ user, account string }
-
-func codexIdentityOf(auth []byte) codexIdentity {
+func codexIdentityOf(auth []byte) codex.Identity {
 	var a codexAuth
 	if json.Unmarshal(auth, &a) != nil {
-		return codexIdentity{}
+		return codex.Identity{}
 	}
 	claims := jwtClaims(a.Tokens.IDToken)
 	acc := claimString(claims, "https://api.openai.com/auth", "chatgpt_account_id")
 	if acc == "" {
 		acc = a.Tokens.AccountID
 	}
-	return codexIdentity{claimString(claims, "https://api.openai.com/auth", "chatgpt_user_id"), acc}
+	return codex.Identity{User: claimString(claims, "https://api.openai.com/auth", "chatgpt_user_id"), Account: acc}
 }
-
-// codexGlobalStatePath is the Codex app's state file in home.
-func codexGlobalStatePath(home string) string {
-	return filepath.Join(home, ".codex-global-state.json")
-}
-
-// errCodexStateUnknown is a state file that isn't the shape this reads:
-// nothing is written to it.
-var errCodexStateUnknown = errors.New("the Codex app's state file isn't the shape magpie knows")
 
 // codexProjectsRecordPath is what shareCodexProjects last saw of each
 // identity's projects, so a project the user removed is told apart from
 // one an account never had.
 func codexProjectsRecordPath() string {
 	return appdir.Join(filepath.Dir(Path()), "codex-projects.json")
-}
-
-// codexProjectsRecord is that file: per identity hash, each of its local
-// projects' id and the folders it is (codexRootKey).
-type codexProjectsRecord struct {
-	Identities map[string]map[string]string `json:"identities"`
-}
-
-// readCodexProjectsRecord is the record at p; none yet is an empty one,
-// and one that can't be read or parsed is an error: what was removed is
-// unknown then, so nothing is written.
-func readCodexProjectsRecord(p string) (map[string]map[string]string, []byte, error) {
-	b, err := os.ReadFile(p)
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]map[string]string{}, nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	var r codexProjectsRecord
-	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", p, err)
-	}
-	if r.Identities == nil {
-		r.Identities = map[string]map[string]string{}
-	}
-	return r.Identities, b, nil
-}
-
-// codexRootKey is the folders a local project is, "" for none: two
-// projects of one folder are one project to the user, whatever their ids
-// (the app gives a new project a random id on each account).
-func codexRootKey(p json.RawMessage) string {
-	var v struct {
-		RootPaths []string `json:"rootPaths"`
-	}
-	if json.Unmarshal(p, &v) != nil || len(v.RootPaths) == 0 {
-		return ""
-	}
-	rs := slices.Clone(v.RootPaths)
-	for i, r := range rs {
-		rs[i] = filepath.Clean(r)
-	}
-	slices.Sort(rs)
-	return strings.Join(rs, "\x00")
-}
-
-// codexLocalProjects is the local projects of globals g by id, the
-// ChatGPT projects' mirrors left out; has is whether g has a list at all.
-func codexLocalProjects(g map[string]json.RawMessage) (lp map[string]json.RawMessage, has bool, err error) {
-	v, ok := g["local-projects"]
-	if !ok {
-		return nil, false, nil
-	}
-	var all map[string]json.RawMessage
-	if json.Unmarshal(v, &all) != nil {
-		return nil, true, errCodexStateUnknown
-	}
-	lp = map[string]json.RawMessage{}
-	for id, p := range all {
-		if !strings.HasPrefix(id, codexChatGPTProject) {
-			lp[id] = p
-		}
-	}
-	return lp, true, nil
 }
 
 // shareCodexProjects gives every Codex identity in the Codex app's state
@@ -221,7 +106,7 @@ func codexLocalProjects(g map[string]json.RawMessage) (lp map[string]json.RawMes
 // per-identity state, is left as it is, as is everything when the record
 // can't be read.
 func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, error) {
-	path := codexGlobalStatePath(home)
+	path := codex.GlobalStatePath(home)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -231,9 +116,9 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 	}
 	var top map[string]json.RawMessage
 	if json.Unmarshal(raw, &top) != nil || top == nil {
-		return 0, errCodexStateUnknown
+		return 0, codex.ErrCodexStateUnknown
 	}
-	rs, ok := top[codexRendererKey]
+	rs, ok := top[codex.RendererKey]
 	if !ok {
 		return 0, nil // an app before per-identity projects
 	}
@@ -242,13 +127,13 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 		Inactive map[string]json.RawMessage `json:"inactive"`
 	}
 	if json.Unmarshal(rs, &r) != nil {
-		return 0, errCodexStateUnknown
+		return 0, codex.ErrCodexStateUnknown
 	}
 	var keep map[string]json.RawMessage // the whole renderer object, unknown fields kept
 	if json.Unmarshal(rs, &keep) != nil {
-		return 0, errCodexStateUnknown
+		return 0, codex.ErrCodexStateUnknown
 	}
-	prev, prevRaw, err := readCodexProjectsRecord(recordPath)
+	prev, prevRaw, err := codex.ReadCodexProjectsRecord(recordPath)
 	if err != nil {
 		return 0, err
 	}
@@ -261,11 +146,11 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 	for h, v := range r.Inactive {
 		var s map[string]json.RawMessage
 		if json.Unmarshal(v, &s) != nil || s == nil {
-			return 0, errCodexStateUnknown
+			return 0, codex.ErrCodexStateUnknown
 		}
 		var g map[string]json.RawMessage
 		if gs, ok := s["globals"]; ok && json.Unmarshal(gs, &g) != nil {
-			return 0, errCodexStateUnknown
+			return 0, codex.ErrCodexStateUnknown
 		}
 		parked[h], snaps[h] = s, g
 	}
@@ -273,7 +158,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 		snaps[owner] = top // the owner's globals are the file's own
 	}
 	// every identity, the one signed in first: its copy of a project wins
-	ident := map[string]codexIdentity{}
+	ident := map[string]codex.Identity{}
 	var order []string
 	if owner != "" {
 		order = append(order, owner)
@@ -299,7 +184,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 	// what the user removed since the record, and added
 	cur := map[string]map[string]json.RawMessage{}
 	for _, h := range order {
-		lp, has, err := codexLocalProjects(snaps[h])
+		lp, has, err := codex.LocalProjects(snaps[h])
 		if err != nil {
 			return 0, err
 		}
@@ -325,7 +210,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 		for id, p := range lp {
 			if _, had := was[id]; !had {
 				addedIDs[id] = true
-				if k := codexRootKey(p); k != "" {
+				if k := codex.RootKey(p); k != "" {
 					addedRoots[k] = true
 				}
 			}
@@ -335,7 +220,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 		if addedIDs[id] {
 			return false // added again since: the user's latest word
 		}
-		k := codexRootKey(p)
+		k := codex.RootKey(p)
 		if k != "" && addedRoots[k] {
 			return false
 		}
@@ -370,14 +255,14 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 			continue
 		}
 		g := snaps[h]
-		ng, did, err := sharedGlobals(g, h, ident[h], union, seq, gone, order, snaps)
+		ng, did, err := codex.SharedGlobals(g, h, ident[h], union, seq, gone, order, snaps)
 		if err != nil {
 			return 0, err
 		}
-		if lp, has, _ := codexLocalProjects(ng); has {
+		if lp, has, _ := codex.LocalProjects(ng); has {
 			rec := map[string]string{}
 			for id, p := range lp {
-				rec[id] = codexRootKey(p)
+				rec[id] = codex.RootKey(p)
 			}
 			after[h] = rec
 		}
@@ -388,7 +273,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 		if h == owner {
 			maps.Copy(top, ng)
 			for k := range top {
-				if _, ok := ng[k]; !ok && slices.Contains(codexProjectKeys, k) {
+				if _, ok := ng[k]; !ok && slices.Contains(codex.ProjectKeys, k) {
 					delete(top, k)
 				}
 			}
@@ -413,7 +298,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 		r.Inactive[h] = sb
 	}
 	saveRecord := func() error {
-		b, err := json.Marshal(codexProjectsRecord{Identities: after})
+		b, err := json.Marshal(codex.ProjectsRecord{Identities: after})
 		if err != nil || bytes.Equal(b, prevRaw) {
 			return err
 		}
@@ -434,7 +319,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 	if err != nil {
 		return 0, err
 	}
-	top[codexRendererKey] = kb
+	top[codex.RendererKey] = kb
 	out, err := json.Marshal(top)
 	if err != nil {
 		return 0, err
@@ -465,295 +350,6 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 	return changed, saveRecord()
 }
 
-// sharedGlobals is globals g of identity h (who: its ChatGPT identity,
-// zero when magpie has no login for it) with the shared list: its own
-// projects that are gone dropped with every tie to them, and each project
-// of union it hasn't got added with the ties the other identities have
-// to it. A project of a folder it has already is that one. did is whether
-// anything changed; g itself is not.
-func sharedGlobals(g map[string]json.RawMessage, h string, who codexIdentity, union map[string]json.RawMessage, seq []string, gone func(string, json.RawMessage) bool, order []string, snaps map[string]map[string]json.RawMessage) (map[string]json.RawMessage, bool, error) {
-	var all map[string]json.RawMessage // its own, ChatGPT mirrors too
-	if v, ok := g["local-projects"]; ok && json.Unmarshal(v, &all) != nil {
-		return nil, false, errCodexStateUnknown
-	}
-	if all == nil {
-		all = map[string]json.RawMessage{}
-	}
-	removed := map[string]bool{}
-	roots := map[string]string{} // folders → its project
-	for id, p := range all {
-		if strings.HasPrefix(id, codexChatGPTProject) {
-			continue
-		}
-		if gone(id, p) {
-			removed[id] = true
-			delete(all, id)
-			continue
-		}
-		if k := codexRootKey(p); k != "" {
-			roots[k] = id
-		}
-	}
-	as := map[string]string{} // another identity's project id → its own here
-	for _, id := range seq {
-		if _, ok := all[id]; ok {
-			continue
-		}
-		p := union[id]
-		if k := codexRootKey(p); k != "" {
-			if mine, ok := roots[k]; ok {
-				as[id] = mine
-				continue
-			}
-			roots[k] = id
-		}
-		all[id] = projectFor(p, who)
-		as[id] = id
-	}
-	added := 0
-	for id, to := range as {
-		if id == to {
-			added++
-		}
-	}
-	if len(removed) == 0 && added == 0 {
-		return g, false, nil
-	}
-	out := maps.Clone(g)
-	if out == nil {
-		out = map[string]json.RawMessage{}
-	}
-	lb, err := json.Marshal(all)
-	if err != nil {
-		return nil, false, err
-	}
-	out["local-projects"] = lb
-	for _, k := range codexProjectKeys {
-		if k == "local-projects" {
-			continue
-		}
-		var v any
-		if raw, ok := g[k]; ok && json.Unmarshal(raw, &v) != nil {
-			continue // a value this doesn't read stays as it is
-		}
-		had := v != nil
-		v = codexPrune(v, removed, 0)
-		for _, s := range order {
-			if s == h {
-				continue
-			}
-			raw, ok := snaps[s][k]
-			if !ok {
-				continue
-			}
-			var sv any
-			if json.Unmarshal(withoutChatGPTProjects(raw), &sv) != nil {
-				continue
-			}
-			v = codexGraft(v, sv, as, 0)
-		}
-		switch {
-		case v == nil && had:
-			delete(out, k)
-		case v != nil:
-			b, err := json.Marshal(v)
-			if err != nil {
-				return nil, false, err
-			}
-			out[k] = b
-		}
-	}
-	return out, true, nil
-}
-
-// codexBackings are a local project's ties to a ChatGPT account's project.
-var codexBackings = []string{"chatGptBacking", "retiredChatGptBacking", "chatGptBackingCreation"}
-
-// projectFor is project p as identity id gets it: a tie to another
-// ChatGPT account's own project dropped (the app refuses one: "belongs to
-// a different ChatGPT account").
-func projectFor(p json.RawMessage, id codexIdentity) json.RawMessage {
-	var m map[string]json.RawMessage
-	if json.Unmarshal(p, &m) != nil {
-		return p
-	}
-	dropped := false
-	for _, b := range codexBackings {
-		var who struct {
-			AccountID string `json:"accountId"`
-			UserID    string `json:"userId"`
-		}
-		if bv, ok := m[b]; ok && (json.Unmarshal(bv, &who) != nil || who.AccountID == "" || who.AccountID != id.account || who.UserID != id.user) {
-			delete(m, b)
-			dropped = true
-		}
-	}
-	if !dropped {
-		return p
-	}
-	delete(m, "chatGptBackingRecoveryPending")
-	b, err := json.Marshal(m)
-	if err != nil {
-		return p
-	}
-	return b
-}
-
-// codexPrune drops every mention of a removed project from v: an id in a
-// list, an entry keyed by one or naming one, one level down too, and v
-// itself when it names one.
-func codexPrune(v any, removed map[string]bool, depth int) any {
-	if len(removed) == 0 {
-		return v
-	}
-	switch t := v.(type) {
-	case string:
-		if removed[t] {
-			return nil
-		}
-	case []any:
-		out := []any{}
-		for _, e := range t {
-			if s, ok := e.(string); ok && removed[s] {
-				continue
-			}
-			out = append(out, e)
-		}
-		return out
-	case map[string]any:
-		out := map[string]any{}
-		for k, e := range t {
-			if s, ok := e.(string); removed[k] || (ok && removed[s]) {
-				continue
-			}
-			if depth == 0 {
-				if m, ok := e.(map[string]any); ok {
-					e = codexPrune(m, removed, 1)
-				}
-			}
-			out[k] = e
-		}
-		return out
-	}
-	return v
-}
-
-// codexGraft adds to v what src says of the projects in as (another
-// identity's id → this one's): an id in a list, an entry keyed by one or
-// naming one, one level down too. What v says already stays.
-func codexGraft(v, src any, as map[string]string, depth int) any {
-	switch s := src.(type) {
-	case []any:
-		d, ok := v.([]any)
-		if v != nil && !ok {
-			return v
-		}
-		for _, e := range s {
-			id, ok := e.(string)
-			to, mapped := as[id]
-			if !ok || !mapped || slices.Contains(d, any(to)) {
-				continue
-			}
-			d = append(d, to)
-		}
-		if d == nil {
-			return v
-		}
-		return d
-	case map[string]any:
-		d, ok := v.(map[string]any)
-		if v != nil && !ok {
-			return v
-		}
-		out := maps.Clone(d)
-		if out == nil {
-			out = map[string]any{}
-		}
-		for k, e := range s {
-			if to, ok := as[k]; ok {
-				if _, has := out[to]; !has {
-					out[to] = codexRename(e, as)
-				}
-				continue
-			}
-			if id, ok := e.(string); ok {
-				if to, ok := as[id]; ok {
-					if _, has := out[k]; !has {
-						out[k] = to
-					}
-				}
-				continue
-			}
-			if m, ok := e.(map[string]any); ok && depth == 0 {
-				sub, _ := out[k].(map[string]any)
-				if _, has := out[k]; has && sub == nil {
-					continue
-				}
-				if g, _ := codexGraft(sub, m, as, 1).(map[string]any); len(g) > 0 {
-					out[k] = g
-				}
-			}
-		}
-		if v == nil && len(out) == 0 {
-			return nil
-		}
-		return out
-	}
-	return v
-}
-
-// codexRename is e with a project id in as, or a list of them, named as
-// this identity names it.
-func codexRename(e any, as map[string]string) any {
-	switch t := e.(type) {
-	case string:
-		if to, ok := as[t]; ok {
-			return to
-		}
-	case []any:
-		out := make([]any, len(t))
-		for i, x := range t {
-			out[i] = codexRename(x, as)
-		}
-		return out
-	}
-	return e
-}
-
-// withoutChatGPTProjects drops a ChatGPT project's id from a list, and an
-// entry keyed by one or naming one from a record, one level down.
-func withoutChatGPTProjects(v json.RawMessage) json.RawMessage {
-	isGP := func(r json.RawMessage) bool {
-		var s string
-		return json.Unmarshal(r, &s) == nil && strings.HasPrefix(s, codexChatGPTProject)
-	}
-	var list []json.RawMessage
-	if json.Unmarshal(v, &list) == nil {
-		out := list[:0]
-		for _, e := range list {
-			if !isGP(e) {
-				out = append(out, e)
-			}
-		}
-		b, _ := json.Marshal(out)
-		return b
-	}
-	var rec map[string]json.RawMessage
-	if json.Unmarshal(v, &rec) == nil && rec != nil {
-		for k, e := range rec {
-			if strings.HasPrefix(k, codexChatGPTProject) || isGP(e) {
-				delete(rec, k)
-			}
-		}
-		b, _ := json.Marshal(rec)
-		return b
-	}
-	if isGP(v) {
-		return nil
-	}
-	return v
-}
-
 // codexProjectAuths is the auth.json of every Codex identity magpie knows
 // on this computer: the one signed in now and each saved login's.
 func codexProjectAuths() [][]byte {
@@ -780,28 +376,15 @@ func CodexAppClosed() {
 	case n > 0:
 		log.Printf("codex: shared the Codex app's projects with %d of Codex's accounts", n)
 	}
-	codexProjects.Lock()
-	codexProjects.last = codexProjectsMark()
-	codexProjects.Unlock()
+	codex.Projects.Lock()
+	codex.Projects.Last = codexProjectsMark()
+	codex.Projects.Unlock()
 }
-
-// codexProjects is what codexProjectsStep last carried at: the state
-// file's and the logins' change times and sizes, so an unchanged pair
-// isn't read again nor the app's processes listed every look.
-var codexProjects struct {
-	sync.Mutex
-	last  string
-	tried time.Time
-}
-
-// codexProjectsEvery is how often a change is looked at while the app may
-// be open: whether it is lists processes.
-var codexProjectsEvery = 30 * time.Second
 
 // codexProjectsMark names the state file and the logins as they are now.
 func codexProjectsMark() string {
 	var b strings.Builder
-	for _, p := range []string{codexGlobalStatePath(codexHome()), codexAuthPath(), loginsPath()} {
+	for _, p := range []string{codex.GlobalStatePath(codexHome()), codexAuthPath(), loginsPath()} {
 		if fi, err := os.Stat(p); err == nil {
 			b.WriteString(fi.ModTime().Format(time.RFC3339Nano))
 			b.WriteByte('/')
@@ -816,23 +399,23 @@ func codexProjectsMark() string {
 // codexProjectsStep is codexAppStep's carry: once the state file or the
 // logins changed, and only while the Codex app is closed.
 func codexProjectsStep(ctx context.Context) {
-	codexProjects.Lock()
+	codex.Projects.Lock()
 	mark := codexProjectsMark()
-	skip := mark == codexProjects.last || time.Since(codexProjects.tried) < codexProjectsEvery
+	skip := mark == codex.Projects.Last || time.Since(codex.Projects.Tried) < codex.ProjectsEvery
 	if !skip {
-		codexProjects.tried = time.Now()
+		codex.Projects.Tried = time.Now()
 	}
-	codexProjects.Unlock()
+	codex.Projects.Unlock()
 	if skip {
 		return
 	}
-	if open, known := codexAppOpenNow(ctx); !known || open {
+	if open, known := codex.AppOpenNow(ctx); !known || open {
 		if open {
 			codexProjectsLook(codexHome())
 		}
 		return // carried once it is closed: what it has open it writes over
 	}
-	codexProjectsClosed()
+	codex.ProjectsClosed()
 	CodexAppClosed()
 }
 
@@ -850,15 +433,15 @@ func codexProjectsStep(ctx context.Context) {
 // read through a pooled buffer, so an unchanged file costs a read and
 // nothing kept.
 func codexProjectsShort(home string) (owner string, short, ok bool) {
-	path := codexGlobalStatePath(home)
+	path := codex.GlobalStatePath(home)
 	n, sum, err := fileSum(path)
 	if err != nil {
 		return "", false, false
 	}
-	m := &codexProjectsSeen
+	m := &codex.ProjectsSeen
 	m.Lock()
-	if m.known && m.path == path && m.n == n && m.sum == sum {
-		owner, short, ok = m.owner, m.short, m.ok
+	if m.Known && m.Path == path && m.N == n && m.Sum == sum {
+		owner, short, ok = m.Owner, m.Short, m.Ok
 		m.Unlock()
 		return owner, short, ok
 	}
@@ -867,27 +450,13 @@ func codexProjectsShort(home string) (owner string, short, ok bool) {
 	if err != nil {
 		return "", false, false // not kept: a read that failed is tried again
 	}
-	owner, short, ok = codexProjectsShortOf(raw)
+	owner, short, ok = codex.ProjectsShortOf(raw)
 	m.Lock()
-	m.known, m.path, m.n, m.sum = true, path, int64(len(raw)), maphash.Bytes(fileSumSeed, raw)
-	m.owner, m.short, m.ok = owner, short, ok
+	m.Known, m.Path, m.N, m.Sum = true, path, int64(len(raw)), maphash.Bytes(codex.FileSumSeed, raw)
+	m.Owner, m.Short, m.Ok = owner, short, ok
 	m.Unlock()
 	return owner, short, ok
 }
-
-// codexProjectsSeen is codexProjectsShort's last answer and the length
-// and hash of the state file it was read from.
-var codexProjectsSeen struct {
-	sync.Mutex
-	known     bool
-	path      string
-	n         int64
-	sum       uint64
-	owner     string
-	short, ok bool
-}
-
-var fileSumSeed = maphash.MakeSeed()
 
 // fileSum is the length of the file at path and a maphash of its bytes,
 // read a piece at a time.
@@ -900,112 +469,24 @@ func fileSum(path string) (int64, uint64, error) {
 	buf := pieceBuf.Get().(*[32 << 10]byte)
 	defer pieceBuf.Put(buf)
 	var h maphash.Hash
-	h.SetSeed(fileSumSeed)
+	h.SetSeed(codex.FileSumSeed)
 	n, err := io.CopyBuffer(&h, struct{ io.Reader }{f}, buf[:])
 	return n, h.Sum64(), err
-}
-
-// codexProjectsShortOf is codexProjectsShort of the state file's bytes.
-func codexProjectsShortOf(raw []byte) (owner string, short, ok bool) {
-	var top map[string]json.RawMessage
-	if json.Unmarshal(raw, &top) != nil || top == nil {
-		return "", false, false
-	}
-	var r struct {
-		Owner    *string                    `json:"owner"`
-		Inactive map[string]json.RawMessage `json:"inactive"`
-	}
-	if rs, has := top[codexRendererKey]; !has || json.Unmarshal(rs, &r) != nil || r.Owner == nil || *r.Owner == "" {
-		return "", false, false
-	}
-	folders := func(g map[string]json.RawMessage) (map[string]bool, bool) {
-		lp, _, err := codexLocalProjects(g)
-		if err != nil {
-			return nil, false
-		}
-		out := map[string]bool{}
-		for _, p := range lp {
-			if k := codexRootKey(p); k != "" {
-				out[k] = true
-			}
-		}
-		return out, true
-	}
-	mine, good := folders(top)
-	if !good {
-		return "", false, false
-	}
-	for h, v := range r.Inactive {
-		if h == *r.Owner {
-			continue
-		}
-		var s struct {
-			Globals map[string]json.RawMessage `json:"globals"`
-		}
-		if json.Unmarshal(v, &s) != nil {
-			return "", false, false
-		}
-		theirs, good := folders(s.Globals)
-		if !good {
-			return "", false, false
-		}
-		for k := range theirs {
-			if !mine[k] {
-				short = true
-			}
-		}
-	}
-	return *r.Owner, short, true
-}
-
-// codexProjectsHint is whether the open Codex app has been left showing
-// fewer projects than its identities have, after the account it is on
-// changed (a switch while it ran: it loads the new identity's list from
-// memory, and a file written under it is lost). A project the user
-// removed on the account they are on is no switch, and says nothing.
-var codexProjectsHint struct {
-	sync.Mutex
-	owner  string
-	short  bool
-	hushed bool
 }
 
 // codexProjectsLook is one look at the open app's file, from the loop.
 func codexProjectsLook(home string) {
 	owner, short, ok := codexProjectsShort(home)
-	codexProjectsHint.Lock()
-	defer codexProjectsHint.Unlock()
-	h := &codexProjectsHint
+	codex.ProjectsHint.Lock()
+	defer codex.ProjectsHint.Unlock()
+	h := &codex.ProjectsHint
 	switch {
 	case !ok:
 		return
-	case h.owner != "" && owner != h.owner:
-		h.short, h.hushed = short, false // the app changed account
+	case h.Owner != "" && owner != h.Owner:
+		h.Short, h.Hushed = short, false // the app changed account
 	case !short:
-		h.short = false
+		h.Short = false
 	}
-	h.owner = owner
-}
-
-// codexProjectsClosed forgets the hint: a closed app is shared and loads
-// every identity's projects as it opens.
-func codexProjectsClosed() {
-	codexProjectsHint.Lock()
-	codexProjectsHint.owner, codexProjectsHint.short, codexProjectsHint.hushed = "", false, false
-	codexProjectsHint.Unlock()
-}
-
-// CodexAppProjectsShort says the open Codex app shows fewer projects than
-// its accounts have, until it is quit and opened again.
-func CodexAppProjectsShort() bool {
-	codexProjectsHint.Lock()
-	defer codexProjectsHint.Unlock()
-	return codexProjectsHint.short && !codexProjectsHint.hushed
-}
-
-// DismissCodexAppProjects stops saying so.
-func DismissCodexAppProjects() {
-	codexProjectsHint.Lock()
-	codexProjectsHint.hushed = true
-	codexProjectsHint.Unlock()
+	h.Owner = owner
 }

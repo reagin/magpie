@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -337,7 +338,7 @@ func loginReading(ctx context.Context, l Login) loginUsageEntry {
 	if l.Agent == "codex" {
 		// what magpie spent of its resets, as of now: a reading kept from
 		// before one was spent still says it was
-		used := ResetsUsed(l.User)
+		used := codex.ResetsUsed(l.User)
 		e.q.ResetsUsed, e.read.ResetsUsed = used, used
 	}
 	return e
@@ -565,7 +566,7 @@ func loginQuota(ctx context.Context, l Login) SubscriptionQuota {
 	}
 	var tok, accountID string
 	var err error
-	var renew codexRenew
+	var renew codex.Renew
 	switch {
 	case l.Agent == "claude": // Claude Code reads its own (claudeWindows)
 	case l.Active && leftAlone(l.Agent):
@@ -695,8 +696,8 @@ func codexHoldReading(ctx context.Context) map[string]SubscriptionQuota {
 // inside a write's own request (a routing group's Save), and the reading
 // there is one the vendor is asked for over the network — a save waited
 // 1.1s of the miss of its minute's cache. Nothing is lost by not asking:
-// KeepOnAnAccountWithRoom reads it every loginSwitchEvery and
-// noteCodexUsedUp tells the catalog when the answer changes, which is what
+// KeepOnAnAccountWithRoom reads it every codex.LoginSwitchEvery and
+// codex.NoteCodexUsedUp tells the catalog when the answer changes, which is what
 // the sync is reacting to, and the Usage page and routing read it as the
 // user looks at them.
 func CodexUsedUpKnown() bool {

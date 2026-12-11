@@ -7,9 +7,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
-// The loop's full look, every loginSwitchEvery, lists no processes when
+// The loop's full look, every codex.LoginSwitchEvery, lists no processes when
 // it has no switch to make: a list of every process (ps -A, 2,600 of them
 // and 0.1s of CPU on a working Mac) was made each 5 minutes for nothing,
 // on every computer, agy or no agy. Only a switch asks what runs on agy's
@@ -32,15 +33,15 @@ func TestAgyFullLookListsNoProcesses(t *testing.T) {
 		read.Add(1)
 		return by
 	})
-	oldF, oldFirst := agyFamily, firstSignInLook
+	oldF, oldFirst := agyFamily, codex.FirstSignInLook
 	agyFamily = func(context.Context) ([]proc.Kin, error) {
 		listed.Add(1)
 		return nil, nil
 	}
-	firstSignInLook = time.Millisecond
+	codex.FirstSignInLook = time.Millisecond
 	t.Cleanup(func() {
 		LoginUsageVia(nil)
-		agyFamily, firstSignInLook = oldF, oldFirst
+		agyFamily, codex.FirstSignInLook = oldF, oldFirst
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

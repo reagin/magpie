@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // autoReset spends a reset of one of cands' Codex accounts, c — the last
@@ -21,7 +22,7 @@ import (
 // credits (planned.held): they sit out, and are out of their allowance as
 // c is, so one of them may spend one after cands'. It says which account it
 // was and what spending did.
-func (s *Server) autoReset(ctx context.Context, cands []candidate, c candidate, held []candidate) (candidate, provider.ResetOutcome, bool) {
+func (s *Server) autoReset(ctx context.Context, cands []candidate, c candidate, held []candidate) (candidate, providercodex.ResetOutcome, bool) {
 	// spent before a route is begun: a wait magpie knows of (unrouted.go)
 	defer noteWait(ctx, "Codex reset")()
 	for _, x := range cands {
@@ -33,13 +34,13 @@ func (s *Server) autoReset(ctx context.Context, cands []candidate, c candidate, 
 			_, resting = restOf(x.restID())
 		}
 		if !resting {
-			return candidate{}, provider.ResetOutcome{}, false
+			return candidate{}, providercodex.ResetOutcome{}, false
 		}
 	}
 	seen := map[string]bool{}
 	for _, x := range append(append([]candidate{c}, cands...), held...) {
 		a := x.p.Account
-		if a == nil || a.User == "" || seen[x.restKey()] || !provider.AutoResetsWeek(a.Agent, a.User) {
+		if a == nil || a.User == "" || seen[x.restKey()] || !providercodex.AutoResetsWeek(a.Agent, a.User) {
 			continue
 		}
 		seen[x.restKey()] = true
@@ -50,15 +51,15 @@ func (s *Server) autoReset(ctx context.Context, cands []candidate, c candidate, 
 			return x, out, true
 		}
 	}
-	return candidate{}, provider.ResetOutcome{}, false
+	return candidate{}, providercodex.ResetOutcome{}, false
 }
 
 // autoResetSignedIn is autoReset for a request relayed with Codex's own
 // sign-in, the only account there is.
-func (s *Server) autoResetSignedIn(ctx context.Context) (string, provider.ResetOutcome, bool) {
+func (s *Server) autoResetSignedIn(ctx context.Context) (string, providercodex.ResetOutcome, bool) {
 	who, ok := provider.CodexSignedIn()
-	if !ok || !provider.AutoResetsWeek("codex", who) {
-		return "", provider.ResetOutcome{}, false
+	if !ok || !providercodex.AutoResetsWeek("codex", who) {
+		return "", providercodex.ResetOutcome{}, false
 	}
 	out, ok := codex.AutoResetOf(ctx, "codex", who)
 	if ok {
@@ -91,13 +92,13 @@ func unhold(order, left []Weighed, c candidate) ([]Weighed, []Weighed) {
 // so the reset goes first; once none is held, or the week's one is spent,
 // the credits go on as before. AutoUseCodexReset reads the week again
 // before spending, one a week at most.
-func (s *Server) resetBeforeCredits(ctx context.Context, c candidate) (provider.ResetOutcome, bool) {
+func (s *Server) resetBeforeCredits(ctx context.Context, c candidate) (providercodex.ResetOutcome, bool) {
 	a := c.p.Account
-	if a == nil || a.User == "" || !provider.AutoResetsWeek(a.Agent, a.User) {
-		return provider.ResetOutcome{}, false
+	if a == nil || a.User == "" || !providercodex.AutoResetsWeek(a.Agent, a.User) {
+		return providercodex.ResetOutcome{}, false
 	}
 	if al, ok := c.allowance(); !ok || !spendsCredits(c.p, al) || !al.WeekUsedUp(time.Now()) {
-		return provider.ResetOutcome{}, false
+		return providercodex.ResetOutcome{}, false
 	}
 	out, ok := codex.AutoResetOf(ctx, a.Agent, a.User)
 	if ok {
@@ -108,17 +109,17 @@ func (s *Server) resetBeforeCredits(ctx context.Context, c candidate) (provider.
 
 // resetBeforeCreditsOn is resetBeforeCredits for a turn relayed on on, or
 // on Codex's own sign-in when on is nil; who is the account.
-func (s *Server) resetBeforeCreditsOn(ctx context.Context, on *provider.Provider) (who string, out provider.ResetOutcome, ok bool) {
+func (s *Server) resetBeforeCreditsOn(ctx context.Context, on *provider.Provider) (who string, out providercodex.ResetOutcome, ok bool) {
 	if on != nil {
 		if on.Account == nil {
-			return "", provider.ResetOutcome{}, false
+			return "", providercodex.ResetOutcome{}, false
 		}
 		out, ok = s.resetBeforeCredits(ctx, candidate{p: *on, rest: on.ID})
 		return on.Account.User, out, ok
 	}
 	who, signed := provider.CodexSignedIn()
-	if !signed || !provider.AutoResetsWeek("codex", who) || !relayOnCredits(nil) || !allowances("codex")[who].WeekUsedUp(time.Now()) {
-		return "", provider.ResetOutcome{}, false
+	if !signed || !providercodex.AutoResetsWeek("codex", who) || !relayOnCredits(nil) || !allowances("codex")[who].WeekUsedUp(time.Now()) {
+		return "", providercodex.ResetOutcome{}, false
 	}
 	if out, ok = codex.AutoResetOf(ctx, "codex", who); ok {
 		s.Unrest("codex@" + strings.ToLower(who))

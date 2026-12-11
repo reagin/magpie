@@ -19,6 +19,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // socketTurn is what a fake ChatGPT backend saw of one turn.
@@ -199,7 +200,7 @@ func wholeReply(socketTurn) []string {
 // Codex the same events, and the headers the HTTP route says, over HTTP.
 func TestCodexTurnGoesOverWebSocket(t *testing.T) {
 	socketOn(t)
-	defer provider.CodexZstdForTests(true)() // as the real turn goes
+	defer providercodex.CodexZstdForTests(true)() // as the real turn goes
 	f := &fakeSocketBackend{frames: wholeReply}
 	chatgpt(t, f.ServeHTTP)
 

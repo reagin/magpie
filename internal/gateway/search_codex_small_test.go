@@ -6,6 +6,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -19,7 +20,7 @@ import (
 // Settings is still the one asked.
 func TestCodexSearchesWithItsCheapModel(t *testing.T) {
 	codexSignedIn(t)
-	list := []catalog.Model{{ID: "gpt-6.1-sol"}, {ID: "gpt-6-astra"}, {ID: "gpt-6-sol"}, {ID: "gpt-6-luna"}, {ID: "gpt-5.6-sol"}, {ID: provider.CodexAutoReview}}
+	list := []catalog.Model{{ID: "gpt-6.1-sol"}, {ID: "gpt-6-astra"}, {ID: "gpt-6-sol"}, {ID: "gpt-6-luna"}, {ID: "gpt-5.6-sol"}, {ID: codex.CodexAutoReview}}
 	if err := catalog.SaveLive("codex", provider.CodexBase, list); err != nil {
 		t.Fatal(err)
 	}

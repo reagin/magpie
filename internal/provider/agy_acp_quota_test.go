@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // Lines agy 1.5.21's ACP server logged against a stand-in for Google that
@@ -169,7 +170,7 @@ func TestAgySwitchesOnAcpQuotaRefusal(t *testing.T) {
 
 // The gateway's loop looks at agy's ACP logs every agyWaitEvery: a
 // refusal logged between two full looks brings the switch then, not
-// loginSwitchEvery later.
+// codex.LoginSwitchEvery later.
 func TestAgyLoopSwitchesOnAcpQuotaRefusal(t *testing.T) {
 	agyWorld(t, true)
 	if err := SetAutoSwitch(agyCLIID, true); err != nil {
@@ -182,9 +183,9 @@ func TestAgyLoopSwitchesOnAcpQuotaRefusal(t *testing.T) {
 	})
 	o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 	acpLog(t, 4100)
-	oldFirst, oldWait := firstSignInLook, agyWaitEvery
-	firstSignInLook, agyWaitEvery = time.Millisecond, 20*time.Millisecond
-	t.Cleanup(func() { firstSignInLook, agyWaitEvery = oldFirst, oldWait })
+	oldFirst, oldWait := codex.FirstSignInLook, agyWaitEvery
+	codex.FirstSignInLook, agyWaitEvery = time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { codex.FirstSignInLook, agyWaitEvery = oldFirst, oldWait })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); KeepAgyOnAnAccountWithRoom(ctx) }()

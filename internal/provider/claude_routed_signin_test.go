@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // Claude Code whose requests go through magpie's gateway stays signed in to
@@ -39,9 +41,9 @@ func TestClaudeRoutedThroughMagpieKeepsItsSignIn(t *testing.T) {
 	claudeBase = fake.URL // isolate puts it back
 
 	routed := true
-	old := ClaudeThroughMagpie
-	ClaudeThroughMagpie = func() bool { return routed }
-	t.Cleanup(func() { ClaudeThroughMagpie = old })
+	old := codex.ClaudeThroughMagpie
+	codex.ClaudeThroughMagpie = func() bool { return routed }
+	t.Cleanup(func() { codex.ClaudeThroughMagpie = old })
 
 	// a used up, b with room
 	used := map[string]float64{"a@example.com": 100, "b@example.com": 10}
@@ -147,9 +149,9 @@ func TestClaudeRoutedThroughMagpieNeverGoesBack(t *testing.T) {
 	claudeBase = fake.URL // isolate puts it back
 
 	routed := true
-	old := ClaudeThroughMagpie
-	ClaudeThroughMagpie = func() bool { return routed }
-	t.Cleanup(func() { ClaudeThroughMagpie = old })
+	old := codex.ClaudeThroughMagpie
+	codex.ClaudeThroughMagpie = func() bool { return routed }
+	t.Cleanup(func() { codex.ClaudeThroughMagpie = old })
 
 	// In order, magpie once moved Claude Code off b onto a (before it was
 	// on the gateway), and b has room again; a has room too
@@ -157,7 +159,7 @@ func TestClaudeRoutedThroughMagpieNeverGoesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	moved := func() {
-		setLoginReturn("claude", loginReturn{Back: "b@example.com", To: "a@example.com"})
+		setLoginReturn("claude", codex.LoginReturn{Back: "b@example.com", To: "a@example.com"})
 		signedInByMagpie("claude", "a@example.com")
 	}
 	moved()

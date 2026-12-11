@@ -20,6 +20,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // The routings besides the default, smart, in order.
@@ -202,7 +203,7 @@ func SetKeepLogin(id string, keep bool) error {
 	if err != nil {
 		return err
 	}
-	if p.Account == nil || p.Account.Agent != p.ID || !slices.Contains(switchedAgents, p.ID) {
+	if p.Account == nil || p.Account.Agent != p.ID || !slices.Contains(codex.SwitchedAgents, p.ID) {
 		return fmt.Errorf("magpie doesn't sign %s in to another of its accounts", p.Name)
 	}
 	if keep && p.SwitchOnly {
@@ -258,7 +259,7 @@ func SetSwitchOnly(id string, on bool) error {
 // xiaoyumuxi on Discord) had none, and keep #1907's automatic switch.
 // agy keeps its off-by-default choice (#1908).
 func (p Provider) AutoSwitchOn() bool {
-	if slices.Contains(switchedAgents, p.ID) {
+	if slices.Contains(codex.SwitchedAgents, p.ID) {
 		return !p.AutoSwitchSet || p.AutoSwitch
 	}
 	return p.AutoSwitch
@@ -288,7 +289,7 @@ func SetAutoSwitch(id string, on bool) error {
 	if err != nil {
 		return err
 	}
-	if slices.Contains(switchedAgents, p.ID) && p.Account != nil && p.Account.Agent == p.ID {
+	if slices.Contains(codex.SwitchedAgents, p.ID) && p.Account != nil && p.Account.Agent == p.ID {
 		if on && !p.SwitchOnly {
 			return fmt.Errorf("turn on \"Only switch %s's sign-in\" first: magpie switches %s's account by itself only then", loginAgentName(p.ID), loginAgentName(p.ID))
 		}
@@ -552,7 +553,7 @@ func (a Allowance) WeekUsedUp(now time.Time) bool {
 }
 
 // Restarts is when an auto-used reset starts the account's windows again,
-// as the Codex reset about to run out is spent (expiringResetSpent):
+// as the Codex reset about to run out is spent (codex.ExpiringResetSpent):
 // resetLead before it runs out, or now when the account is held up
 // past then. What they have left then is lost, as at their own reset, so
 // Use before expiry and Smart take it for their renewal when it comes sooner
@@ -561,7 +562,7 @@ func (a Allowance) Restarts(now time.Time) time.Time {
 	for _, l := range a {
 		if !l.ResetRunsOut.IsZero() {
 			stopped, back := a.heldUp()
-			return expiringResetSpent(l.ResetRunsOut, now, stopped, back)
+			return codex.ExpiringResetSpent(l.ResetRunsOut, now, stopped, back)
 		}
 	}
 	return time.Time{}
@@ -1355,7 +1356,7 @@ func readAllowances(agent string) map[string]Allowance {
 			}
 			for _, user := range credits {
 				if agent != "codex" || CodexCredits(user) {
-					tellCredits(agent, user)
+					codex.TellCredits(agent, user)
 				}
 			}
 			close(done)

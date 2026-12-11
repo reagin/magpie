@@ -51,6 +51,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 func (k zcodeKey) team() bool { return k.Org != "" && k.Project != "" }
@@ -161,7 +162,7 @@ func zcodeOwnTeam(store map[string]string, secret []byte) (zcodeKey, bool) {
 // own holds, as bigmodel.cn's usage page lists them (#1191), asked with
 // the plan's key where its term is (zhipuTerm). Only read: a reset is
 // spent on the vendor's own page, never from magpie.
-func zhipuPersonalResets(ctx context.Context, root, key string) *ResetCredits {
+func zhipuPersonalResets(ctx context.Context, root, key string) *codex.ResetCredits {
 	return zhipuResets(ctx, root+"/api/biz/customer-package-reset/list?targetType=PERSONAL", key, nil)
 }
 
@@ -170,7 +171,7 @@ func zhipuPersonalResets(ctx context.Context, root, key string) *ResetCredits {
 // run out stays listed a week, available false). nil when the list
 // can't be read, so no count is shown rather than 0, and when it holds
 // none.
-func zhipuResets(ctx context.Context, u, auth string, hdr map[string]string) *ResetCredits {
+func zhipuResets(ctx context.Context, u, auth string, hdr map[string]string) *codex.ResetCredits {
 	type reset struct {
 		Available bool `json:"available"`
 		Expire    any  `json:"expireTime"`
@@ -182,7 +183,7 @@ func zhipuResets(ctx context.Context, u, auth string, hdr map[string]string) *Re
 	if err := zcodeCallH(ctx, http.MethodGet, u, auth, hdr, nil, &data); err != nil {
 		return nil
 	}
-	r := &ResetCredits{ByWindow: true}
+	r := &codex.ResetCredits{ByWindow: true}
 	count := func(rs []reset, window string) (n int) {
 		for _, x := range rs {
 			if !x.Available {
@@ -193,13 +194,13 @@ func zhipuResets(ctx context.Context, u, auth string, hdr map[string]string) *Re
 			if t != nil && (r.Until == nil || t.Before(*r.Until)) {
 				r.Until = t
 			}
-			r.Each = append(r.Each, ResetCard{Until: t, Window: window})
+			r.Each = append(r.Each, codex.ResetCard{Until: t, Window: window})
 		}
 		return n
 	}
 	r.FiveHour, r.Weekly = count(data.FiveHour, "fiveHour"), count(data.Week, "weekly")
 	r.Count = r.FiveHour + r.Weekly
-	sortResetCards(r.Each)
+	codex.SortResetCards(r.Each)
 	if r.Count == 0 {
 		return nil
 	}

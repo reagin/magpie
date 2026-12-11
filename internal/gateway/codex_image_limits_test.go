@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // forgetImageHeard forgets every image window heard, now and when t ends.
@@ -20,7 +21,7 @@ func forgetImageHeard(t *testing.T) {
 	t.Helper()
 	clear := func() {
 		codex.ImageHeard.Lock()
-		codex.ImageHeard.M = map[string]provider.CodexLimit{}
+		codex.ImageHeard.M = map[string]providercodex.CodexLimit{}
 		codex.ImageHeard.Unlock()
 	}
 	clear()
@@ -78,9 +79,9 @@ func TestCodexImageRowFromA200sHeaders(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 	var mu sync.Mutex
-	var chat []provider.CodexLimit
+	var chat []providercodex.CodexLimit
 	old := codex.NoteCodexLimits
-	codex.NoteCodexLimits = func(_, _ string, ls []provider.CodexLimit) { mu.Lock(); chat = append(chat, ls...); mu.Unlock() }
+	codex.NoteCodexLimits = func(_, _ string, ls []providercodex.CodexLimit) { mu.Lock(); chat = append(chat, ls...); mu.Unlock() }
 	t.Cleanup(func() { codex.NoteCodexLimits = old })
 
 	noImageRow(t, "me@example.com", "before any drawing")

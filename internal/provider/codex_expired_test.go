@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // expiredBody is the backend's 401 for an access token it calls expired
@@ -197,11 +199,11 @@ func TestSignInExpiredWords(t *testing.T) {
 		`{"error":{"code":"token_revoked"}}`:                                               false,
 		`Unauthorized`:                                                                     false,
 	} {
-		if got := SignInExpired(http.StatusUnauthorized, []byte(body)); got != want {
+		if got := codex.SignInExpired(http.StatusUnauthorized, []byte(body)); got != want {
 			t.Errorf("%s: %v", body, got)
 		}
 	}
-	if SignInExpired(http.StatusForbidden, []byte(expiredBody)) {
+	if codex.SignInExpired(http.StatusForbidden, []byte(expiredBody)) {
 		t.Error("a 403")
 	}
 }

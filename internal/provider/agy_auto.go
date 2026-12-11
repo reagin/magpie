@@ -17,7 +17,7 @@ package provider
 //
 // With "Switch by itself when an account runs low" on as well
 // (Provider.AutoSwitch, off unless the user turns it on), magpie reads the
-// account agy is on every loginSwitchEvery; when one of its quota pools
+// account agy is on every codex.LoginSwitchEvery; when one of its quota pools
 // (Gemini, Claude & GPT, …) is at the subscription's spent share, it
 // signs agy in to the first other account whose same pools have room.
 // Google's quota is per pool, each with its own windows, so an account
@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // agyFamily and agyEnvOf are how agy's processes are listed and told
@@ -465,7 +466,7 @@ func switchAgyWhenFree(ctx context.Context, from, to string) (string, bool, erro
 }
 
 // KeepAgyOnAnAccountWithRoom is the look SwitchAgyWhenSpent makes, every
-// loginSwitchEvery, and every agyWaitEvery while a switch waits for agy
+// codex.LoginSwitchEvery, and every agyWaitEvery while a switch waits for agy
 // to end: then only the processes are listed, and the account agy is on
 // is read again at the usual pace. A pick of the user's held for later
 // (agy_pick.go) is looked at first, at once when it is held (agyWake),
@@ -473,7 +474,7 @@ func switchAgyWhenFree(ctx context.Context, from, to string) (string, bool, erro
 func KeepAgyOnAnAccountWithRoom(ctx context.Context) {
 	agyLoopOn.Add(1)
 	defer agyLoopOn.Add(-1)
-	t := time.NewTimer(firstSignInLook)
+	t := time.NewTimer(codex.FirstSignInLook)
 	defer t.Stop()
 	var full, refusal time.Time
 	for {
@@ -524,7 +525,7 @@ func KeepAgyOnAnAccountWithRoom(ctx context.Context) {
 				waiting = true
 			} else {
 				if due {
-					full = time.Now().Add(loginSwitchEvery)
+					full = time.Now().Add(codex.LoginSwitchEvery)
 				}
 				_, waiting, err = SwitchAgyWhenSpent(c)
 			}

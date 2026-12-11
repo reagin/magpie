@@ -39,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -912,7 +913,7 @@ func savedButSignedOut() []Exclusion {
 // (#2312, #2367, Dony2050), and what to do.
 func codexSignedOutWhy() string {
 	_, _, err := readCodexLogin(codexHome())
-	var se *codexStoreError
+	var se *codex.StoreError
 	if !errors.As(err, &se) {
 		return fmt.Sprintf("Codex isn't signed in here (nothing in %s). Sign in (codex login) with this HOME.", codexAuthPath())
 	}
@@ -1411,7 +1412,7 @@ func loginsNow(agent string) []Login {
 				lg.AccessOnly = true
 				// run out with no request to say so yet: passed over now
 				if lg.Lapsed == "" && accessOnlyExpired(l.Auth, time.Now()) {
-					lg.Lapsed = accessOnlyLapse(l.User)
+					lg.Lapsed = codex.AccessOnlyLapse(l.User)
 				}
 			}
 			lg.Returns = l.On && strings.EqualFold(back[l.Agent], l.User)
@@ -1545,7 +1546,7 @@ func SwitchLogin(agent, user string) error {
 	// the user's own choice: magpie doesn't sign the agent back in to the
 	// account it moved it off
 	if slices.Contains(loginAgents, agent) {
-		setLoginReturn(agent, loginReturn{})
+		setLoginReturn(agent, codex.LoginReturn{})
 	}
 	if err := switchLogin(agent, user); err != nil {
 		return err
@@ -1671,7 +1672,7 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 		return from, nil
 	}
 	if agent == "codex" && target.AccessOnly {
-		return "", fmt.Errorf(errCodexAccessOnlySwitch, target.User)
+		return "", fmt.Errorf(codex.ErrCodexAccessOnlySwitch, target.User)
 	}
 	if agent == "claude" {
 		// as Claude Code keeps it, if it has run on the account beside the

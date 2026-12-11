@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -17,16 +18,6 @@ import (
 // heap profile of a magpie at rest had 2.1 GB of it in 67 minutes, the
 // Codex app asking for its models. It is kept now while nothing it is
 // built from changed.
-
-// codexListTagFor is how long a kept tag is used at most: what the stamp
-// can't see (an account another app signed in to; a model retired by its
-// date) reaches Codex's list within it.
-var codexListTagFor = time.Minute
-
-// codexListSettled is how old a stamped file's time must be to tell a
-// later write by: two writes of one size inside a tick of a coarse clock
-// leave the same time and size (filememo's settled).
-const codexListSettled = 2 * time.Second
 
 // codexListStamp is what the tag is built from, read without building it:
 // the writes this magpie made or was told of (Changed, a plugin's change,
@@ -55,7 +46,7 @@ func codexListStampNow() codexListStamp {
 // after it would stamp another.
 func (s codexListStamp) settled(now time.Time) bool {
 	for _, f := range s.files {
-		if f.ok && now.Sub(f.mod) < codexListSettled {
+		if f.ok && now.Sub(f.mod) < codex.ListSettled {
 			return false
 		}
 	}
@@ -70,12 +61,12 @@ var codexListTags struct {
 }
 
 // codexListTag is buildCodexListTag's, built again only when its stamp
-// moved or codexListTagFor went by.
+// moved or codex.ListTagFor went by.
 func codexListTag(kind string) string {
 	st := codexListStampNow()
 	now := time.Now()
 	codexListTags.Lock()
-	if codexListTags.stamp != st || now.Sub(codexListTags.at) >= codexListTagFor {
+	if codexListTags.stamp != st || now.Sub(codexListTags.at) >= codex.ListTagFor {
 		codexListTags.stamp, codexListTags.at, codexListTags.of = st, now, nil
 	}
 	if tag, ok := codexListTags.of[kind]; ok {

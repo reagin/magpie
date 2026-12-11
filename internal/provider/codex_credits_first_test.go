@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -16,24 +17,24 @@ import (
 // both.
 func TestCodexCreditsFirstMode(t *testing.T) {
 	signIn(t)
-	if CodexCreditsMode("me@example.com") != CreditsOn || CodexCreditsFirst("me@example.com") {
+	if CodexCreditsMode("me@example.com") != codex.CreditsOn || CodexCreditsFirst("me@example.com") {
 		t.Fatal("first before it was set")
 	}
-	if err := SetCodexCreditsMode("me@example.com", CreditsLast); err != nil {
+	if err := SetCodexCreditsMode("me@example.com", codex.CreditsLast); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetCodexCreditsMode(" Me@Example.com ", CreditsFirst); err != nil {
+	if err := SetCodexCreditsMode(" Me@Example.com ", codex.CreditsFirst); err != nil {
 		t.Fatal(err)
 	}
 	s := settings.Load()
 	if !slices.Equal(s.CodexCreditsFirst, []string{"me@example.com"}) || len(s.CodexCreditsLast)+len(s.CodexNoCredits) != 0 {
 		t.Fatalf("kept first %v, last %v, off %v", s.CodexCreditsFirst, s.CodexCreditsLast, s.CodexNoCredits)
 	}
-	if !CodexCreditsFirst("ME@example.com") || CodexCreditsLast("me@example.com") || CodexCreditsMode("me@example.com") != CreditsFirst || CodexCreditsFirst("other@example.com") {
+	if !CodexCreditsFirst("ME@example.com") || CodexCreditsLast("me@example.com") || CodexCreditsMode("me@example.com") != codex.CreditsFirst || CodexCreditsFirst("other@example.com") {
 		t.Fatal("read back wrong")
 	}
-	for _, mode := range []string{CreditsLast, CreditsOff, CreditsOn} {
-		if err := SetCodexCreditsMode("me@example.com", CreditsFirst); err != nil {
+	for _, mode := range []string{codex.CreditsLast, codex.CreditsOff, codex.CreditsOn} {
+		if err := SetCodexCreditsMode("me@example.com", codex.CreditsFirst); err != nil {
 			t.Fatal(err)
 		}
 		if err := SetCodexCreditsMode("me@example.com", mode); err != nil {
@@ -75,9 +76,9 @@ func TestCodexStaysOnAnAccountSpendingCreditsFirst(t *testing.T) {
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = old })
 	t.Cleanup(func() {
-		codexApp.Lock()
-		codexApp.switched, codexApp.spent = false, false
-		codexApp.Unlock()
+		codex.App.Lock()
+		codex.App.Switched, codex.App.Spent = false, false
+		codex.App.Unlock()
 	})
 	next := func() (string, bool) {
 		t.Helper()
@@ -92,7 +93,7 @@ func TestCodexStaysOnAnAccountSpendingCreditsFirst(t *testing.T) {
 		t.Fatalf("default: to %q, %v", to, ok)
 	}
 	// set to spend them first, it stays
-	if err := SetCodexCreditsMode("main@example.com", CreditsFirst); err != nil {
+	if err := SetCodexCreditsMode("main@example.com", codex.CreditsFirst); err != nil {
 		t.Fatal(err)
 	}
 	if to, ok := next(); ok {

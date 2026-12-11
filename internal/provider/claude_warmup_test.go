@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A Claude account's windows as its usage endpoint tells them: an unused
@@ -32,7 +34,7 @@ func TestClaudeWarmStartsTheAccountsWindows(t *testing.T) {
 	if len(rs) != 1 || strings.Join(rs[0].Windows, ",") != "5 hours" {
 		t.Fatalf("all: %+v", rs)
 	}
-	if !codexWarmedIn(path)["a@example.com"].Equal(now) {
+	if !codex.WarmedIn(path)["a@example.com"].Equal(now) {
 		t.Fatal("not kept")
 	}
 }
@@ -107,7 +109,7 @@ func TestReproIdleWindowNeverWarmedAgain(t *testing.T) {
 }
 
 // A window a warm-up leaves not started waits twice as long each time for
-// the next, up to warmRetryMax.
+// the next, up to codex.WarmRetryMax.
 func TestWarmRetryBacksOff(t *testing.T) {
 	start := time.Date(2026, 9, 29, 10, 0, 0, 0, time.UTC)
 	now := start
@@ -128,7 +130,7 @@ func TestWarmRetryBacksOff(t *testing.T) {
 
 // A usage read finding an account's window not started has the warm-up
 // look at once, not at its next round, and each account at most every
-// warmKickEvery; with the warm-up off, nothing.
+// codex.WarmKickEvery; with the warm-up off, nothing.
 func TestUsageReadKicksTheWarmUp(t *testing.T) {
 	var mu sync.Mutex
 	which := "all"
@@ -173,7 +175,7 @@ func TestUsageReadKicksTheWarmUp(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("not warmed on the read")
 	}
-	read(usage) // again within warmKickEvery
+	read(usage) // again within codex.WarmKickEvery
 	select {
 	case u := <-sent:
 		t.Fatalf("sent %s again", u)
@@ -215,7 +217,7 @@ func TestClaudeWarmLeavesAWeekTheAccountHasnt(t *testing.T) {
 		t.Run(which, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "claude-warmup.json")
 			// the state the account had: its week warmed 189 times, due again
-			writeFile(t, path, warmState{"a@x": {
+			writeFile(t, path, codex.WarmState{"a@x": {
 				"5 hours": {ResetsAt: now.Add(2 * time.Hour), Used: 30},
 				"7 days":  {Warmed: now.Add(-4 * time.Hour), Idle: 189, Retry: now.Add(-time.Minute)},
 			}})
@@ -245,7 +247,7 @@ func TestClaudeWarmLeavesAWeekTheAccountHasnt(t *testing.T) {
 			if which == "all" && sent["5 hours"] == 0 {
 				t.Fatalf("the five hours weren't started on their reset: %v", sent)
 			}
-			if st := readWarmState(path)["a@x"]["7 days"]; !st.Absent {
+			if st := codex.ReadWarmState(path)["a@x"]["7 days"]; !st.Absent {
 				t.Fatalf("the week kept as %+v", st)
 			}
 		})
@@ -259,12 +261,12 @@ func TestClaudeWarmStartsAWeekThatReset(t *testing.T) {
 	now := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
 	five := win("5 hours", fiveHours, 30, now.Add(2*time.Hour))
 	for name, c := range map[string]struct {
-		prev  warmState
+		prev  codex.WarmState
 		five  QuotaWindow
 		which string
 	}{
-		"reset":       {warmState{"a@x": {"5 hours": {ResetsAt: now.Add(2 * time.Hour), Used: 30}, "7 days": {ResetsAt: now.Add(-time.Minute), Used: 40}}}, five, "week"},
-		"partly told": {warmState{}, func() QuotaWindow { w := five; w.partial = true; return w }(), "week"},
+		"reset":       {codex.WarmState{"a@x": {"5 hours": {ResetsAt: now.Add(2 * time.Hour), Used: 30}, "7 days": {ResetsAt: now.Add(-time.Minute), Used: 40}}}, five, "week"},
+		"partly told": {codex.WarmState{}, func() QuotaWindow { w := five; w.partial = true; return w }(), "week"},
 		"never read":  {nil, five, "all"},
 	} {
 		t.Run(name, func(t *testing.T) {

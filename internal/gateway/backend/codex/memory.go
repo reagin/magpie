@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -31,4 +31,4 @@ func IsReviewCall(kind, asked string) bool {
 // FreeOnChatGPT says whether a call on model by a ChatGPT account on plan
 // is free (provider.ChatGPTReviewFree, which the Usage page's prices
 // follow too).
-func FreeOnChatGPT(model, plan string) bool { return provider.ChatGPTReviewFree(model, plan) }
+func FreeOnChatGPT(model, plan string) bool { return codex.ChatGPTReviewFree(model, plan) }

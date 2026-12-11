@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // fakeCodexDevice answers Codex's device sign-in as auth.openai.com does:
@@ -55,7 +57,7 @@ func fakeCodexDevice(t *testing.T, pending int32) (trades *atomic.Int32) {
 			r.ParseForm()
 			trades.Add(1)
 			if r.Form.Get("code") != "dc" || r.Form.Get("code_verifier") != "ver-dc" ||
-				r.Form.Get("redirect_uri") != codexIssuer+"/deviceauth/callback" || r.Form.Get("client_id") != codexClientID {
+				r.Form.Get("redirect_uri") != codex.Issuer+"/deviceauth/callback" || r.Form.Get("client_id") != codexClientID {
 				w.WriteHeader(400)
 				json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant", "error_description": "bad code"})
 				return
@@ -71,9 +73,9 @@ func fakeCodexDevice(t *testing.T, pending int32) (trades *atomic.Int32) {
 		}
 	}))
 	t.Cleanup(fake.Close)
-	oldIss, oldTok := codexIssuer, codexTokenURL
-	t.Cleanup(func() { codexIssuer, codexTokenURL = oldIss, oldTok })
-	codexIssuer, codexTokenURL = fake.URL, fake.URL+"/oauth/token"
+	oldIss, oldTok := codex.Issuer, codexTokenURL
+	t.Cleanup(func() { codex.Issuer, codexTokenURL = oldIss, oldTok })
+	codex.Issuer, codexTokenURL = fake.URL, fake.URL+"/oauth/token"
 	return trades
 }
 
@@ -97,12 +99,12 @@ func TestCodexSignInByDeviceCode(t *testing.T) {
 	home := claudeHome(t)
 	trades := fakeCodexDevice(t, 2)
 
-	st, err := StartSignInWith("codex", SignInOptions{Site: CodexDeviceSite})
+	st, err := StartSignInWith("codex", SignInOptions{Site: codex.CodexDeviceSite})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer CancelSignIn(st.ID)
-	if st.Code != "WG0E-J29UL" || st.URL != codexIssuer+"/codex/device" {
+	if st.Code != "WG0E-J29UL" || st.URL != codex.Issuer+"/codex/device" {
 		t.Fatalf("no device code shown: %+v", st)
 	}
 	if st.PasteCallback {
@@ -126,7 +128,7 @@ func TestCodexSignInByDeviceCode(t *testing.T) {
 func TestCodexDeviceSignInCanceled(t *testing.T) {
 	home := claudeHome(t)
 	trades := fakeCodexDevice(t, 1<<30)
-	st, err := StartSignInWith("codex", SignInOptions{Site: CodexDeviceSite})
+	st, err := StartSignInWith("codex", SignInOptions{Site: codex.CodexDeviceSite})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,10 +151,10 @@ func TestCodexDeviceSignInOff(t *testing.T) {
 	claudeHome(t)
 	fake := httptest.NewServer(http.NotFoundHandler())
 	defer fake.Close()
-	old := codexIssuer
-	codexIssuer = fake.URL
-	defer func() { codexIssuer = old }()
-	_, err := StartSignInWith("codex", SignInOptions{Site: CodexDeviceSite})
+	old := codex.Issuer
+	codex.Issuer = fake.URL
+	defer func() { codex.Issuer = old }()
+	_, err := StartSignInWith("codex", SignInOptions{Site: codex.CodexDeviceSite})
 	if err == nil || !strings.Contains(err.Error(), "browser sign-in") {
 		t.Fatalf("err %v", err)
 	}

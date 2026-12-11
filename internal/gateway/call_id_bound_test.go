@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // cursorStyleCallID is a call id of the kind IotXws97689's Copilot turned away
@@ -129,8 +130,8 @@ func checkPairBound(t *testing.T, ids []string) {
 	if ids[0] != ids[1] {
 		t.Errorf("the call went as %q and its output as %q: no longer a pair", ids[0], ids[1])
 	}
-	if ids[0] != provider.BoundCallID(cursorStyleCallID) || len(ids[0]) > 64 {
-		t.Errorf("call id sent %q (%d), want %q", ids[0], len(ids[0]), provider.BoundCallID(cursorStyleCallID))
+	if ids[0] != codex.BoundCallID(cursorStyleCallID) || len(ids[0]) > 64 {
+		t.Errorf("call id sent %q (%d), want %q", ids[0], len(ids[0]), codex.BoundCallID(cursorStyleCallID))
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin/middleware"
 	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/usage/budget"
 )
 
@@ -98,7 +99,7 @@ func isolatedTests(m *testing.M) (int, error) {
 	testenv.ClearProxy()
 	// The fakes of ChatGPT's backend read turns plain; codex_zstd_test's
 	// send them zstd, as the real one is sent.
-	provider.CodexZstdForTests(false)
+	providercodex.CodexZstdForTests(false)
 	// So do the fakes of OpenCode's gateway; opencode_gzip_test's get
 	// bodies gzipped, as OpenCode 2.4.3 and later send them.
 	provider.OpenCodeGzipForTests(false)

@@ -228,7 +228,7 @@ func (p Provider) PluginProvider() string {
 
 // DropsOutputCap says whether p's requests go without the reply limit
 // the client named: a ChatGPT sign-in's backend refuses max_output_tokens
-// (codexBody, siwcBody), so a reply asked for one token runs whole.
+// (codex.Body, siwcBody), so a reply asked for one token runs whole.
 func (p Provider) DropsOutputCap() bool { return p.Account != nil && p.Account.uncapped }
 
 // OpenAIBase is where p takes the OpenAI-shaped requests that are no chat

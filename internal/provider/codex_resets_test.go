@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // fakeCodexResets serves a Codex account's usage with count resets (none
@@ -55,22 +57,22 @@ func TestCodexResetsCounted(t *testing.T) {
 		name    string
 		count   int
 		details any
-		want    *ResetCredits
+		want    *codex.ResetCredits
 		asked   int32
 	}{
 		{"none said", -1, nil, nil, 0},
 		{"none held", 0, nil, nil, 0},
-		{"details unreadable", 2, nil, &ResetCredits{Count: 2}, 1},
+		{"details unreadable", 2, nil, &codex.ResetCredits{Count: 2}, 1},
 		{"never expire", 2, map[string]any{"available_count": 2, "credits": []any{
 			map[string]any{"id": "a", "reset_type": "codex_rate_limits", "status": "available", "granted_at": "2026-09-01T00:00:00Z", "expires_at": nil},
 			map[string]any{"id": "b", "reset_type": "codex_rate_limits", "status": "available", "granted_at": "2026-09-02T00:00:00Z"},
-		}}, &ResetCredits{Count: 2, Each: []ResetCard{{ID: "a"}, {ID: "b"}}}, 1},
+		}}, &codex.ResetCredits{Count: 2, Each: []codex.ResetCard{{ID: "a"}, {ID: "b"}}}, 1},
 		{"soonest of those left", 2, map[string]any{"available_count": 2, "credits": []any{
 			map[string]any{"id": "a", "status": "available", "granted_at": "2026-09-01T00:00:00Z", "expires_at": later},
 			map[string]any{"id": "b", "status": "redeemed", "granted_at": "2026-09-01T00:00:00Z", "expires_at": "2026-09-20T00:00:00Z"},
 			map[string]any{"id": "c", "status": "available", "granted_at": "2026-09-02T00:00:00Z", "expires_at": soon},
 			map[string]any{"id": "d", "status": "available", "granted_at": "2026-09-02T00:00:00Z", "expires_at": nil},
-		}}, &ResetCredits{Count: 2, Until: ptrTime(soon)}, 1},
+		}}, &codex.ResetCredits{Count: 2, Until: ptrTime(soon)}, 1},
 		// #960: each one left listed, soonest first, the one that never
 		// runs out last; the redeemed one isn't
 		{"each of those left", 3, map[string]any{"available_count": 3, "credits": []any{
@@ -78,7 +80,7 @@ func TestCodexResetsCounted(t *testing.T) {
 			map[string]any{"id": "b", "status": "redeemed", "granted_at": "2026-09-01T00:00:00Z", "expires_at": "2026-09-20T00:00:00Z"},
 			map[string]any{"id": "d", "status": "available", "granted_at": "2026-09-02T00:00:00Z", "expires_at": nil},
 			map[string]any{"id": "c", "status": "available", "granted_at": "2026-09-02T00:00:00Z", "expires_at": soon},
-		}}, &ResetCredits{Count: 3, Until: ptrTime(soon), Each: []ResetCard{{Until: ptrTime(soon), ID: "c"}, {Until: ptrTime(later), ID: "a"}, {ID: "d"}}}, 1},
+		}}, &codex.ResetCredits{Count: 3, Until: ptrTime(soon), Each: []codex.ResetCard{{Until: ptrTime(soon), ID: "c"}, {Until: ptrTime(later), ID: "a"}, {ID: "d"}}}, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			asked := fakeCodexResets(t, c.count, c.details)
@@ -101,7 +103,7 @@ func ptrTime(s string) *time.Time {
 	return &t
 }
 
-func sameResets(a, b *ResetCredits) bool {
+func sameResets(a, b *codex.ResetCredits) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -152,7 +154,7 @@ func TestConsumeCodexReset(t *testing.T) {
 		{"already_redeemed", 0, "that reset was already used"},
 	} {
 		answer = map[string]any{"code": c.code, "windows_reset": c.windows}
-		out, err := consumeCodexReset(context.Background(), base, "tok", "acct-1", "cr-1", newRedeemID())
+		out, err := consumeCodexReset(context.Background(), base, "tok", "acct-1", "cr-1", codex.NewRedeemID())
 		if err != nil || out.Code != c.code || out.Windows != c.windows || out.Text() != c.text {
 			t.Fatalf("%s: %+v %q %v", c.code, out, out.Text(), err)
 		}
@@ -162,11 +164,11 @@ func TestConsumeCodexReset(t *testing.T) {
 		t.Fatalf("requests %v", got)
 	}
 	status = 401
-	if _, err := consumeCodexReset(context.Background(), base, "tok", "acct-1", "cr-1", newRedeemID()); err == nil {
+	if _, err := consumeCodexReset(context.Background(), base, "tok", "acct-1", "cr-1", codex.NewRedeemID()); err == nil {
 		t.Fatal("a refused spend said nothing")
 	}
 	status, answer = 200, map[string]any{}
-	if _, err := consumeCodexReset(context.Background(), base, "tok", "acct-1", "cr-1", newRedeemID()); err == nil {
+	if _, err := consumeCodexReset(context.Background(), base, "tok", "acct-1", "cr-1", codex.NewRedeemID()); err == nil {
 		t.Fatal("an empty answer taken for an outcome")
 	}
 }

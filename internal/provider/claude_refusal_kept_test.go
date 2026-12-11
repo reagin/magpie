@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 func forgetClaudeRefused() {
@@ -51,9 +53,9 @@ func TestClaudeRefusalKeptTillItsReset(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			claudeOutSoon(t, "50")
 			if c.routed {
-				old := ClaudeThroughMagpie
-				ClaudeThroughMagpie = func() bool { return true }
-				t.Cleanup(func() { ClaudeThroughMagpie = old })
+				old := codex.ClaudeThroughMagpie
+				codex.ClaudeThroughMagpie = func() bool { return true }
+				t.Cleanup(func() { codex.ClaudeThroughMagpie = old })
 				if err := SetSwitchOnly("claude", false); err != nil {
 					t.Fatal(err)
 				}

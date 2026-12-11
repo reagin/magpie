@@ -25,6 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -1379,7 +1380,7 @@ func BoundCallIDs(body []byte) []byte {
 		if json.Unmarshal(raw, &it) != nil || json.Unmarshal(it["call_id"], &id) != nil {
 			continue
 		}
-		b := provider.BoundCallID(id)
+		b := codex.BoundCallID(id)
 		if b == id {
 			continue
 		}

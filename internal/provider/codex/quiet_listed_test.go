@@ -1,4 +1,4 @@
-package provider
+package codex
 
 import (
 	"os"
@@ -32,7 +32,7 @@ func TestCodexSessionsQuietListed(t *testing.T) {
 	}
 	both := func(want bool, what string) {
 		t.Helper()
-		if got := codexSessionsQuietFor(home, now, time.Minute); got != want {
+		if got := SessionsQuietFor(home, now, time.Minute); got != want {
 			t.Fatalf("%s: quiet %v, want %v", what, got, want)
 		}
 		got, ok := codexSessionsQuietListed(root, now, time.Minute)
@@ -65,7 +65,7 @@ func TestCodexSessionsQuietListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(locked, 0o755) })
-	if codexSessionsQuietFor(home, now, time.Minute) {
+	if SessionsQuietFor(home, now, time.Minute) {
 		t.Fatal("a folder that can't be read: quiet")
 	}
 	if _, ok := codexSessionsQuietListed(root, now, time.Minute); ok {

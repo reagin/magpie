@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // xiaoyumuxi on Discord: with "Only switch Claude Code's sign-in" on,
@@ -72,7 +74,7 @@ func TestClaudeSwitchOnlyAutoSwitchChoice(t *testing.T) {
 		if err := SwitchLogin("claude", "a@example.com"); err != nil {
 			t.Fatal(err)
 		}
-		setLoginReturn("claude", loginReturn{})
+		setLoginReturn("claude", codex.LoginReturn{})
 		// as magpie's switch had put it there: one the user signs in to
 		// themselves stays while spent (TestOwnSignInToASpentAccountStays)
 		signedInByMagpie("claude", "a@example.com")

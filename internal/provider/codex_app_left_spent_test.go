@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // magpie switched Codex back to B, its first account, and left the Codex
@@ -58,10 +60,10 @@ func TestCodexAppLeftOnASpentAccountIsRestarted(t *testing.T) {
 	idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
 	step := func() []int { return codexAppStep(context.Background(), now, idle) }
 	t.Cleanup(func() {
-		DismissCodexApp()
-		codexDaemonMu.Lock()
-		codexAppLeftRestarted = leftDaemon{}
-		codexDaemonMu.Unlock()
+		codex.DismissCodexApp()
+		codex.DaemonMu.Lock()
+		codex.AppLeftRestarted = codex.LeftDaemon{}
+		codex.DaemonMu.Unlock()
 	})
 	// the user signs Codex in to A, and the app restarts on it
 	if err := SwitchLogin("codex", "me@example.com"); err != nil {
@@ -69,9 +71,9 @@ func TestCodexAppLeftOnASpentAccountIsRestarted(t *testing.T) {
 	}
 	step()
 	s.ended, s.running = nil, []int{7}
-	codexApp.Lock()
-	codexApp.stale, codexApp.ended = nil, nil
-	codexApp.Unlock()
+	codex.App.Lock()
+	codex.App.Stale, codex.App.Ended = nil, nil
+	codex.App.Unlock()
 
 	// magpie signs Codex back in to B with A not spent: the app is left
 	// running, on A
@@ -81,10 +83,10 @@ func TestCodexAppLeftOnASpentAccountIsRestarted(t *testing.T) {
 	if got := step(); got != nil {
 		t.Fatalf("magpie's own switch back ended %v with RestartApp off", got)
 	}
-	codexDaemonMu.Lock()
-	codexAppLeft = leftDaemon{pid: 7, user: "me@example.com"}
-	codexDaemonChecked = time.Now().Add(time.Hour) // what the listing would find
-	codexDaemonMu.Unlock()
+	codex.DaemonMu.Lock()
+	codex.AppLeft = codex.LeftDaemon{Pid: 7, User: "me@example.com"}
+	codex.DaemonChecked = time.Now().Add(time.Hour) // what the listing would find
+	codex.DaemonMu.Unlock()
 	if was := CodexAppStale(); was != "me@example.com" {
 		t.Fatalf("the app is said to be on %q", was)
 	}
@@ -112,9 +114,9 @@ func TestCodexAppLeftOnASpentAccountIsRestarted(t *testing.T) {
 	// the same app-server is asked to restart once, not on every look
 	s.ended = nil
 	s.running = []int{7}
-	codexApp.Lock()
-	codexApp.stale, codexApp.ended = nil, nil
-	codexApp.Unlock()
+	codex.App.Lock()
+	codex.App.Stale, codex.App.Ended = nil, nil
+	codex.App.Unlock()
 	fresh()
 	restartCodexAppLeftOnSpent(context.Background())
 	if got := step(); got != nil {

@@ -25,8 +25,9 @@ func declKey(fset *token.FileSet, pos token.Pos) string {
 
 // importers are the edits to every other package of the module, tests too,
 // that uses what moves: old.Name becomes sub.New, a renamed member its new
-// name.
-func importers(src *packages.Package, sub string, moved map[string]movedName) map[string][]edit {
+// name. In a file that imports another package named sub, the new one is
+// imported as <old><sub> (providercodex), whose name aliases says.
+func importers(src *packages.Package, sub string, moved map[string]movedName) (map[string][]edit, map[string]string) {
 	all, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedImports, Dir: src.Module.Dir, Tests: true}, "./...")
 	if err != nil {
 		fail("%v", err)
@@ -40,7 +41,7 @@ func importers(src *packages.Package, sub string, moved map[string]movedName) ma
 		}
 	}
 	if len(paths) == 0 {
-		return nil
+		return nil, nil
 	}
 	mode := packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports | packages.NeedDeps
 	pkgs, err := packages.Load(&packages.Config{Mode: mode, Dir: src.Module.Dir, Tests: true}, paths...)
@@ -48,6 +49,7 @@ func importers(src *packages.Package, sub string, moved map[string]movedName) ma
 		fail("%v", err)
 	}
 	edits := map[string][]edit{}
+	aliases := map[string]string{}
 	done := map[string]bool{}
 	for _, q := range pkgs {
 		if q.PkgPath == src.PkgPath {
@@ -72,14 +74,22 @@ func importers(src *packages.Package, sub string, moved map[string]movedName) ma
 					}
 					if o := q.TypesInfo.Uses[n.Sel]; o != nil {
 						if m, ok := moved[declKey(q.Fset, originOf(o).Pos())]; ok && m.pkgLevel {
+							qual := sub
 							if inner := q.Types.Scope().Innermost(id.Pos()); inner != nil {
 								if _, hide := inner.LookupParent(sub, id.Pos()); hide != nil && !isImportOf(hide, src.PkgPath+"/") {
-									fail("%s: %s hides the package %s is qualified with", q.Fset.Position(hide.Pos()), sub, m.name)
+									if _, other := hide.(*types.PkgName); !other {
+										fail("%s: %s hides the package %s is qualified with", q.Fset.Position(hide.Pos()), sub, m.name)
+									}
+									qual = src.Name + sub
+									if _, taken := inner.LookupParent(qual, id.Pos()); taken != nil {
+										fail("%s: %s and %s are both taken", q.Fset.Position(id.Pos()), sub, qual)
+									}
+									aliases[name] = qual
 								}
 							}
 							p := q.Fset.Position(id.Pos())
 							end := q.Fset.Position(n.Sel.End())
-							edits[name] = append(edits[name], edit{p.Offset, end.Offset - p.Offset, sub + "." + m.name})
+							edits[name] = append(edits[name], edit{p.Offset, end.Offset - p.Offset, qual + "." + m.name})
 						}
 					}
 					return false
@@ -97,7 +107,7 @@ func importers(src *packages.Package, sub string, moved map[string]movedName) ma
 			})
 		}
 	}
-	return edits
+	return edits, aliases
 }
 
 // originOf is the generic declaration o is an instance of.

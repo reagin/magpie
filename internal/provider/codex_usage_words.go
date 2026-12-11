@@ -14,24 +14,15 @@ package provider
 // errors.As still finds through Unwrap.
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
-
-// codexUsageFailed is a failed /wham/usage read: err as it was, and the
-// words it is said in.
-type codexUsageFailed struct {
-	err   error
-	words string
-}
-
-func (e *codexUsageFailed) Error() string { return e.words }
-func (e *codexUsageFailed) Unwrap() error { return e.err }
 
 // codexUsageWords is err, a failed /wham/usage read, with words that say
 // why. A read held back (allowances read only when asked) is left as it
@@ -46,11 +37,11 @@ func codexUsageWords(err error) error {
 	var te *json.UnmarshalTypeError
 	switch {
 	case errors.As(err, &se):
-		return &codexUsageFailed{err, codexStatusWords(se)}
+		return &codex.UsageFailed{Err: err, Words: codexStatusWords(se)}
 	case errors.As(err, &ue):
-		return &codexUsageFailed{err, "couldn't reach chatgpt.com for the usage read: " + ue.Err.Error()}
+		return &codex.UsageFailed{Err: err, Words: "couldn't reach chatgpt.com for the usage read: " + ue.Err.Error()}
 	case errors.As(err, &syn), errors.As(err, &te):
-		return &codexUsageFailed{err, "ChatGPT's usage reply isn't one magpie reads: " + err.Error()}
+		return &codex.UsageFailed{Err: err, Words: "ChatGPT's usage reply isn't one magpie reads: " + err.Error()}
 	}
 	return err
 }
@@ -63,63 +54,14 @@ func codexUsageWords(err error) error {
 // was, never as a sign-in to make again.
 func codexStatusWords(se *accountStatusError) string {
 	status := strings.TrimSpace(fmt.Sprintf("HTTP %d %s", se.status, http.StatusText(se.status)))
-	if cloudflareChallenge(se.body) {
+	if codex.CloudflareChallenge(se.body) {
 		// Cloudflare's "Just a moment..." page, sent in place of the
 		// backend's answer to a client it wants a browser check of
 		return "ChatGPT's Cloudflare check turned the usage read away (" + status + "): chatgpt.com wants a browser check from this network; a proxy or VPN address is the usual cause"
 	}
-	said := codexSaid(se.body)
+	said := codex.Said(se.body)
 	if said != "" {
 		said = ": " + said
 	}
 	return "ChatGPT answered the usage read with " + status + said
-}
-
-// cloudflareChallenge says body is Cloudflare's challenge page rather
-// than anything the backend wrote.
-func cloudflareChallenge(body []byte) bool {
-	b := bytes.ToLower(body)
-	return bytes.Contains(b, []byte("<html")) && (bytes.Contains(b, []byte("just a moment")) ||
-		bytes.Contains(b, []byte("challenge-platform")) || bytes.Contains(b, []byte("cf_chl")) ||
-		bytes.Contains(b, []byte("cf-chl")) || bytes.Contains(b, []byte("attention required")))
-}
-
-// codexSaid is the backend's own words in an error body: its detail, as
-// a string ({"detail":"…"}) or an object ({"detail":{"message","code"}}),
-// or an OpenAI-style {"error":{"message","code"}}; "" when it said none
-// magpie can find. Cut to a line's length.
-func codexSaid(body []byte) string {
-	var v struct {
-		Detail json.RawMessage `json:"detail"`
-		Error  json.RawMessage `json:"error"`
-	}
-	if json.Unmarshal(body, &v) != nil {
-		return ""
-	}
-	said := ""
-	for _, raw := range []json.RawMessage{v.Detail, v.Error} {
-		if len(raw) == 0 || said != "" {
-			continue
-		}
-		var s string
-		if json.Unmarshal(raw, &s) == nil {
-			said = s
-			continue
-		}
-		var o struct {
-			Message string `json:"message"`
-			Code    string `json:"code"`
-		}
-		if json.Unmarshal(raw, &o) == nil {
-			said = o.Message
-			if said == "" {
-				said = o.Code
-			}
-		}
-	}
-	said = strings.Join(strings.Fields(said), " ")
-	if r := []rune(said); len(r) > 200 {
-		said = string(r[:199]) + "…"
-	}
-	return said
 }

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A ChatGPT sign-in by device code, as `codex login --device-auth` does it
@@ -20,24 +22,6 @@ import (
 // until the page is done. Nothing comes back to localhost:1455, so magpie
 // on a server or in Docker, its window in a browser elsewhere, signs in
 // with no address to copy back (curtinp118 on Discord).
-
-// codexIssuer is where Codex's device sign-in is; a var so tests can point
-// it elsewhere.
-var codexIssuer = "https://auth.openai.com"
-
-// CodexDeviceSite is the "site" of a ChatGPT sign-in by device code
-// (StartSignInWith): the window asks for it when it is opened from
-// another computer.
-const CodexDeviceSite = "device"
-
-// codexDeviceWait is how long Codex keeps a device code: 15 minutes.
-var codexDeviceWait = 15 * time.Minute
-
-// codexDevicePollMisses is how many failed polls in a row end the sign-in.
-var codexDevicePollMisses = 5
-
-// errCodexDeviceOff is the vendor turning device codes away for Codex's client.
-var errCodexDeviceOff = errors.New("ChatGPT doesn't take a device code for this sign-in now; use the browser sign-in")
 
 // codexDevicePost posts body as JSON with Codex's own headers. It answers
 // the status and the reply.
@@ -64,7 +48,7 @@ func codexDevicePost(ctx context.Context, u string, body any) (int, []byte, erro
 // startCodexDeviceSignIn asks ChatGPT for a device code and waits, in the
 // background, for the user to enter it.
 func startCodexDeviceSignIn(s *signInFlow) error {
-	base := strings.TrimSuffix(codexIssuer, "/")
+	base := strings.TrimSuffix(codex.Issuer, "/")
 	ctx, cancel := context.WithCancel(s.via(context.Background()))
 	code, b, err := codexDevicePost(ctx, base+"/api/accounts/deviceauth/usercode", map[string]string{"client_id": codexClientID})
 	if err != nil {
@@ -73,7 +57,7 @@ func startCodexDeviceSignIn(s *signInFlow) error {
 	}
 	if code == http.StatusNotFound {
 		cancel()
-		return errCodexDeviceOff
+		return codex.ErrCodexDeviceOff
 	}
 	if code != http.StatusOK {
 		cancel()
@@ -111,7 +95,7 @@ func startCodexDeviceSignIn(s *signInFlow) error {
 			log.Printf("codex device sign-in failed: %s", msg)
 			s.finish(SignInState{State: "failed", Error: msg})
 		}
-		deadline := time.Now().Add(codexDeviceWait)
+		deadline := time.Now().Add(codex.DeviceWait)
 		misses := 0
 		for {
 			select {
@@ -130,7 +114,7 @@ func startCodexDeviceSignIn(s *signInFlow) error {
 				return
 			case err != nil:
 				// a hiccup: ask again, unless it keeps failing
-				if misses++; misses >= codexDevicePollMisses {
+				if misses++; misses >= codex.DevicePollMisses {
 					fail("couldn't ask ChatGPT whether the code was entered: " + err.Error())
 					return
 				}

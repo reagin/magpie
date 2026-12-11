@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // gokoshiki on Discord: a Codex subscription, then an OpenAI API key, then
@@ -36,7 +37,7 @@ func TestCodexCreditsLastAfterTheOthers(t *testing.T) {
 	}
 	again("acct-1") // in its place
 
-	if err := provider.SetCodexCreditsMode("Me@Example.com", provider.CreditsLast); err != nil {
+	if err := provider.SetCodexCreditsMode("Me@Example.com", codex.CreditsLast); err != nil {
 		t.Fatal(err)
 	}
 	srv := again("acct-2")
@@ -89,7 +90,7 @@ func TestCodexCreditsLastAfterTheFallback(t *testing.T) {
 		t.Fatalf("in their place: %d %s, codex tried %q, fallback %v", code, body, tried, fb.tried)
 	}
 	for _, u := range []string{"me@example.com", "spare@example.com"} {
-		if err := provider.SetCodexCreditsMode(u, provider.CreditsLast); err != nil {
+		if err := provider.SetCodexCreditsMode(u, codex.CreditsLast); err != nil {
 			t.Fatal(err)
 		}
 	}

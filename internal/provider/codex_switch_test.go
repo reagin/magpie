@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // Codex signed in to an account out of its allowance is signed in to the
@@ -61,30 +63,30 @@ func TestCodexSwitchedWhenUsedUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		codexApp.Lock()
-		codexApp.switched, codexApp.spent = false, false
-		codexApp.Unlock()
+		codex.App.Lock()
+		codex.App.Switched, codex.App.Spent = false, false
+		codex.App.Unlock()
 	})
 	// the sign-ins above were the user's switches, as if taken already
-	codexApp.Lock()
-	codexApp.switched, codexApp.spent, codexApp.auto = false, false, false
-	codexApp.Unlock()
+	codex.App.Lock()
+	codex.App.Switched, codex.App.Spent, codex.App.Auto = false, false, false
+	codex.App.Unlock()
 	if to := switched(); to != "spare@example.com" {
 		t.Fatalf("switched to %q", to)
 	}
 	// the Codex app's app-server is restarted past a turn left stuck on
 	// the account used up (TestCodexAppServerRestartedPastATurnStuckOnTheSpentAccount)
-	codexApp.Lock()
-	spent := codexApp.spent
-	codexApp.Unlock()
+	codex.App.Lock()
+	spent := codex.App.Spent
+	codex.App.Unlock()
 	if !spent {
 		t.Fatal("the switch off a used-up account isn't marked spent for the Codex app")
 	}
 	// it is magpie's own: the Codex app is left running unless the user
 	// asked magpie to restart it (RestartApp; atom0964 on Discord)
-	codexApp.Lock()
-	auto := codexApp.auto
-	codexApp.Unlock()
+	codex.App.Lock()
+	auto := codex.App.Auto
+	codex.App.Unlock()
 	if !auto {
 		t.Fatal("magpie's own switch is counted the user's: the Codex app would be restarted for it")
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // Shares of an allowance past which an account is kept for when the others
@@ -16,7 +17,7 @@ import (
 // in to it is signed in to another, too (provider.SpentShare).
 const (
 	LowShare  = 90
-	UsedShare = provider.SpentShare
+	UsedShare = codex.SpentShare
 )
 
 // lapsingMin is the points of the used share that lapsing soon unspent

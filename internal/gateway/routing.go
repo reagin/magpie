@@ -36,6 +36,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -1353,7 +1354,7 @@ func init() {
 	provider.OnRenewed(renewed)
 	provider.OnStarted(restarted)
 	provider.OnEased(eased)
-	provider.OnCredits(creditsKnown)
+	providercodex.OnCredits(creditsKnown)
 }
 
 // staleAllowance is provider.StaleAllowance, swapped in tests.

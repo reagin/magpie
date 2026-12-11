@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -1019,7 +1020,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := provider.SetCodexServiceTier(in.Tier); err != nil {
+		if err := codex.SetCodexServiceTier(in.Tier); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1064,7 +1065,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := provider.SetCodexWarmAt(in.User, in.At, in.Zone); err != nil {
+		if err := codex.SetCodexWarmAt(in.User, in.At, in.Zone); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1086,9 +1087,9 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, fmt.Errorf("which ChatGPT account?"))
 			return
 		}
-		set := func() error { return provider.SetCodexAutoReset(in.User, in.On) }
+		set := func() error { return codex.SetCodexAutoReset(in.User, in.On) }
 		if in.When != "" {
-			set = func() error { return provider.SetCodexAutoResetCase(in.User, in.When, in.On) }
+			set = func() error { return codex.SetCodexAutoResetCase(in.User, in.When, in.On) }
 		}
 		if err := set(); err != nil {
 			fail(rw, err)
@@ -1104,7 +1105,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := provider.SetCodexResetLead(in.Minutes); err != nil {
+		if err := codex.SetCodexResetLead(in.Minutes); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1119,7 +1120,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := provider.SetCodexResetDays(in.Least, in.Most); err != nil {
+		if err := codex.SetCodexResetDays(in.Least, in.Most); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1133,7 +1134,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := provider.SetCodexResetWait(in.Hours); err != nil {
+		if err := codex.SetCodexResetWait(in.Hours); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1159,15 +1160,15 @@ func settingsRoutes(mux *http.ServeMux) {
 		}
 		// on alone keeps first or last as it was; either said sets it,
 		// and one account has one of them
-		mode := provider.CreditsOff
+		mode := codex.CreditsOff
 		if in.On {
-			mode = provider.CreditsOn
+			mode = codex.CreditsOn
 			switch was := provider.CodexCreditsMode(in.User); {
 			case in.Last != nil && *in.Last:
-				mode = provider.CreditsLast
+				mode = codex.CreditsLast
 			case in.First != nil && *in.First:
-				mode = provider.CreditsFirst
-			case in.Last == nil && in.First == nil && (was == provider.CreditsLast || was == provider.CreditsFirst):
+				mode = codex.CreditsFirst
+			case in.Last == nil && in.First == nil && (was == codex.CreditsLast || was == codex.CreditsFirst):
 				mode = was
 			}
 		}

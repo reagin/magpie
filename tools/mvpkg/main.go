@@ -19,6 +19,7 @@
 //	mvpkg -dir internal/gateway -files a.go,b.go movable                        what of them needs nothing staying
 //	mvpkg -dir internal/gateway keyed T …                                     name the fields of T's unkeyed literals
 //	mvpkg -dir . shadows ./internal/...                                      fields hiding promoted names
+//	mvpkg -dir internal/gateway testhome                                       the source file each test file tests most
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
 package main
@@ -75,6 +76,10 @@ func main() {
 			in = strings.Split(*inFlag, ",")
 		}
 		fmt.Printf("comments rewritten in %d files\n", rewriteComments(*dir, *to, mapping, in))
+		return
+	}
+	if flag.Arg(0) == "testhome" {
+		printTestHomes(*dir)
 		return
 	}
 	if flag.Arg(0) == "shadows" {
@@ -761,7 +766,7 @@ func main() {
 			movedNames[declKey(fset, o.Pos())] = movedName{n, false}
 		}
 	}
-	importerEdits := importers(pkg, short, movedNames)
+	importerEdits, importerAliases := importers(pkg, short, movedNames)
 	newDir := filepath.Join(abs, *to)
 	os.MkdirAll(newDir, 0o755)
 	// every file moves before any is written: a move that fails leaves
@@ -808,7 +813,7 @@ func main() {
 		if err != nil {
 			fail("%v", err)
 		}
-		src = withImport(name, applyEdits(src, es), newPath)
+		src = withNamedImport(name, applyEdits(src, es), importerAliases[name], newPath)
 		out, err := imports.Process(name, src, &imports.Options{Comments: true, TabIndent: true, TabWidth: 8})
 		if err != nil {
 			fail("%s: %v", name, err)
@@ -865,12 +870,18 @@ func exportName(name string, renames map[string]string) string {
 
 // withImport is src with path imported.
 func withImport(name string, src []byte, path string) []byte {
+	return withNamedImport(name, src, "", path)
+}
+
+// withNamedImport is src with path imported as alias, or by its own name
+// when alias is "".
+func withNamedImport(name string, src []byte, alias, path string) []byte {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, name, src, parser.ParseComments)
 	if err != nil {
 		fail("%s: %v", name, err)
 	}
-	astutil.AddImport(fset, f, path)
+	astutil.AddNamedImport(fset, f, alias, path)
 	var b bytes.Buffer
 	if err := format.Node(&b, fset, f); err != nil {
 		fail("%s: %v", name, err)

@@ -16,6 +16,7 @@ import (
 	"strconv"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // revokedReply is the 401 a request signed with a revoked credential is
@@ -52,7 +53,7 @@ func noteSignIn(ctx context.Context, a *provider.Account, req *http.Request, res
 		case err != nil:
 		case provider.SignInRevoked(res.StatusCode, b):
 			provider.NoteRevokedSignIn(ctx, a, req)
-		case provider.SignInExpired(res.StatusCode, b):
+		case codex.SignInExpired(res.StatusCode, b):
 			// expired while its exp was ahead: renewed for the next
 			// request (#2973)
 			provider.NoteExpiredSignIn(ctx, a, req)

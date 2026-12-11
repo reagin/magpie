@@ -28,6 +28,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // signInSeen is what magpie knows of an agent's sign-in between its looks.
@@ -108,7 +109,7 @@ func noteSignIn(agent string) {
 // signedInTo is the account agent is signed in to, "" when none or it
 // can't be told.
 func signedInTo(agent string) string {
-	if !slices.Contains(switchedAgents, agent) {
+	if !slices.Contains(codex.SwitchedAgents, agent) {
 		return ""
 	}
 	for _, l := range Logins(agent) {

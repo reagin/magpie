@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // movedCards are the names and icons the built-ins' usage cards have,
@@ -341,18 +342,18 @@ func quotaOfPlugin(q SubscriptionQuota, u plugin.Usage) SubscriptionQuota {
 	}
 	q.Actions = u.Actions
 	if r := u.Resets; r != nil {
-		q.Resets = &ResetCredits{Count: r.Count, ByWindow: r.ByWindow, FiveHour: r.FiveHour, Weekly: r.Weekly, Team: r.Team}
+		q.Resets = &codex.ResetCredits{Count: r.Count, ByWindow: r.ByWindow, FiveHour: r.FiveHour, Weekly: r.Weekly, Team: r.Team}
 		if t, err := time.Parse(time.RFC3339, r.Until); err == nil {
 			q.Resets.Until = &t
 		}
 		for _, e := range r.Each {
-			c := ResetCard{Window: e.Window}
+			c := codex.ResetCard{Window: e.Window}
 			if t, err := time.Parse(time.RFC3339, e.Until); err == nil {
 				c.Until = &t
 			}
 			q.Resets.Each = append(q.Resets.Each, c)
 		}
-		sortResetCards(q.Resets.Each)
+		codex.SortResetCards(q.Resets.Each)
 	}
 	for _, x := range u.Windows {
 		w := QuotaWindow{Name: x.Name, ResetSecs: x.ResetSecs, Display: x.Display,

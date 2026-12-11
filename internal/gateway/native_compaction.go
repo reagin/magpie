@@ -36,6 +36,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -210,7 +211,7 @@ func compactionAside(kind, model string) bool {
 	if bare == "" {
 		bare = model
 	}
-	return bare == provider.CodexAutoReview
+	return bare == providercodex.CodexAutoReview
 }
 
 // foreignToSignin is the writer of a compaction body carries that

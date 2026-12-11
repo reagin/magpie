@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
-	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // JasonLeeForOnly on Discord: a ChatGPT account out of its allowance till
@@ -30,12 +30,12 @@ func TestCodexAutoResetAccountWithNoResetHeld(t *testing.T) {
 			t.Run(why+"/"+dn, func(t *testing.T) {
 				codexSignedIn(t)
 				b := newResetBackend(t, "acct-1")
-				if err := provider.SetCodexAutoResetCase("me@example.com", provider.ResetCaseWeek, true); err != nil {
+				if err := providercodex.SetCodexAutoResetCase("me@example.com", providercodex.ResetCaseWeek, true); err != nil {
 					t.Fatal(err)
 				}
 				if why == "none held" {
 					b.held["acct-1"] = 0
-				} else if err := provider.SetCodexResetWait(72); err != nil {
+				} else if err := providercodex.SetCodexResetWait(72); err != nil {
 					t.Fatal(err)
 				}
 				srv := New()
@@ -92,7 +92,7 @@ func TestCodexHeldAccountSpendsItsResetFirst(t *testing.T) {
 			if tried, _ := b.seen(); tried != "acct-1" {
 				t.Fatalf("tried %q before the reset was let spend", tried)
 			}
-			if err := provider.SetCodexAutoResetCase("me@example.com", provider.ResetCaseWeek, true); err != nil {
+			if err := providercodex.SetCodexAutoResetCase("me@example.com", providercodex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			if code, body := post(); code != 200 {

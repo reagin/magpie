@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // #1633 (laacmilan): Codex's lead on token/gpt-6.1-sol, a provider on Chat
@@ -92,7 +93,7 @@ func TestCodexSubagentSealedTaskStaysOffAChatProvider(t *testing.T) {
 func TestCodexSubagentFollowsTheLeadWhenSet(t *testing.T) {
 	up := codexSubagentSetup(t)
 	token := chatRecordedOn(t, "token", "deepseek-v4.1-flash")
-	if err := provider.SetCodexSubagentModel(provider.CodexSubagentLead); err != nil {
+	if err := provider.SetCodexSubagentModel(providercodex.CodexSubagentLead); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
@@ -133,7 +134,7 @@ func TestCodexSubagentFollowsTheLeadWhenSet(t *testing.T) {
 func TestCodexSubagentFollowsALeadOnCodexsOwnModel(t *testing.T) {
 	up := codexSubagentSetup(t)
 	token := chatRecordedOn(t, "token", "deepseek-v4.1-flash")
-	if err := provider.SetCodexSubagentModel(provider.CodexSubagentLead); err != nil {
+	if err := provider.SetCodexSubagentModel(providercodex.CodexSubagentLead); err != nil {
 		t.Fatal(err)
 	}
 	s := New()

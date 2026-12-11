@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // ChatGPT's images API tells the image allowance of the account it drew on
@@ -23,7 +24,7 @@ import (
 // codexImageHeaderLimit is the image window h tells: of the family named
 // for the image limit first, else, when x-codex-active-limit names an
 // image limit, of the x-codex-* family; false when it tells none.
-func codexImageHeaderLimit(h http.Header, now time.Time) (provider.CodexLimit, bool) {
+func codexImageHeaderLimit(h http.Header, now time.Time) (providercodex.CodexLimit, bool) {
 	var fams []string
 	for k := range h {
 		if m := codex.ImageFamily.FindStringSubmatch(strings.ToLower(k)); m != nil && m[1] != "codex" && codex.ImageLimitName(m[1]) {
@@ -45,7 +46,7 @@ func codexImageHeaderLimit(h http.Header, now time.Time) (provider.CodexLimit, b
 			return l, true
 		}
 	}
-	return provider.CodexLimit{}, false
+	return providercodex.CodexLimit{}, false
 }
 
 func init() { provider.ImageHeard = codex.ImageHeardOf }

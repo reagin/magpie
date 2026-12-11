@@ -1,4 +1,4 @@
-package provider
+package codex
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// beforeDecode is how codexBody read a body before decodeObject.
+// beforeDecode is how Body read a body before decodeObject.
 func beforeDecode(body []byte) (map[string]any, bool) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
@@ -173,7 +173,7 @@ func FuzzDecodeObject(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body string) { sameDecode(t, body) })
 }
 
-// codexBody's request, read without the Decoder, goes out byte for byte as
+// Body's request, read without the Decoder, goes out byte for byte as
 // it did: the map it rewrites is the one the Decoder made.
 func TestCodexBodySameAsDecoder(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
@@ -181,12 +181,12 @@ func TestCodexBodySameAsDecoder(t *testing.T) {
 	for _, body := range append(jsonCases(), string(benchCodexLargeBody(2, 3))) {
 		want, ok := beforeDecode([]byte(body))
 		if !ok {
-			if got := codexBody([]byte(body)); !bytes.Equal(got, []byte(body)) {
+			if got := Body([]byte(body)); !bytes.Equal(got, []byte(body)) {
 				t.Fatalf("%.200q: the Decoder refused it, and codexBody gave %.300q", body, got)
 			}
 			continue
 		}
-		if got, w := codexBody([]byte(body)), codexBodyOf(want); !bytes.Equal(got, w) {
+		if got, w := Body([]byte(body)), codexBodyOf(want); !bytes.Equal(got, w) {
 			t.Fatalf("%.200q: codexBody %.300q, from the Decoder's map %.300q", body, got, w)
 		}
 	}
@@ -246,7 +246,7 @@ func BenchmarkCodexBodyLarge(b *testing.B) {
 			b.SetBytes(int64(len(body)))
 			b.ReportAllocs()
 			for range b.N {
-				if len(codexBody(body)) == 0 {
+				if len(Body(body)) == 0 {
 					b.Fatal("empty body")
 				}
 			}

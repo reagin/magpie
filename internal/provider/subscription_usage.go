@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -317,11 +318,11 @@ type SubscriptionQuota struct {
 	ReadAt *time.Time `json:"readAt,omitempty"`
 	// Resets are the rate-limit resets a Codex account holds, nil when it
 	// holds none (codex_resets.go).
-	Resets *ResetCredits `json:"resets,omitempty"`
+	Resets *codex.ResetCredits `json:"resets,omitempty"`
 	// ResetsUsed are the Codex account's resets magpie spent, newest
 	// first, by itself or by hand (codex_resets_used.go): what the card
 	// says when one is gone and the user asks where
-	ResetsUsed []ResetUse `json:"resetsUsed,omitempty"`
+	ResetsUsed []codex.ResetUse `json:"resetsUsed,omitempty"`
 	// Held is set on a ChatGPT account the Codex app sends nothing for
 	// now (codexHeld): not on a window at 100% alone, which credits get
 	// past.
@@ -1421,7 +1422,7 @@ func chatgptUntil(now time.Time, tokens ...string) *time.Time {
 // credits the account bought or was given (#571), which Codex spends once
 // a window is used up, "" when it holds none or they are unlimited. held
 // is whether the Codex app sends nothing for the account now (codexHeld).
-func codexWindows(ctx context.Context, token, accountID string) (plan string, out []QuotaWindow, resets *ResetCredits, credits string, held bool, err error) {
+func codexWindows(ctx context.Context, token, accountID string) (plan string, out []QuotaWindow, resets *codex.ResetCredits, credits string, held bool, err error) {
 	plan, out, resets, credits, _, held, err = codexWindowsLeft(ctx, token, accountID)
 	return
 }
@@ -1429,7 +1430,7 @@ func codexWindows(ctx context.Context, token, accountID string) (plan string, ou
 // codexWindowsLeft is codexWindows with the credits left as the backend
 // said them, in full (nil when not said, or unlimited): credits words
 // them rounded, too coarse to tell a few spent (noteWeekCredits).
-func codexWindowsLeft(ctx context.Context, token, accountID string) (plan string, out []QuotaWindow, resets *ResetCredits, credits string, left *float64, held bool, err error) {
+func codexWindowsLeft(ctx context.Context, token, accountID string) (plan string, out []QuotaWindow, resets *codex.ResetCredits, credits string, left *float64, held bool, err error) {
 	var data codexUsage
 	base := strings.TrimSuffix(CodexBase, "/codex")
 	out = []QuotaWindow{}
@@ -1479,7 +1480,7 @@ func codexWindowsLeft(ctx context.Context, token, accountID string) (plan string
 // or less) is none left, whatever has_credits says.
 func codexGoesOnCredits(u codexUsage) bool {
 	c := u.Credits
-	return c != nil && CodexGoesOnCredits(c.Has, c.Unlimited, c.Balance)
+	return c != nil && codex.CodexGoesOnCredits(c.Has, c.Unlimited, c.Balance)
 }
 
 // codexUsage is what /wham/usage tells of a ChatGPT account.

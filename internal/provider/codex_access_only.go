@@ -18,21 +18,12 @@ package provider
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
-
-// errCodexAccessOnlySwitch: Codex is never signed in to an account kept
-// access token only, which it would refresh.
-const errCodexAccessOnlySwitch = "%s is kept access token only: magpie's requests use it, but Codex itself isn't signed in to it, as Codex would renew its sign-in"
-
-// accessOnlyLapse is what an account kept access token only says once
-// its access token has run out, or ChatGPT turned it away.
-func accessOnlyLapse(user string) string {
-	return user + "'s access token has expired, and it is kept access token only, so magpie doesn't renew it — import it again, or sign in to it again"
-}
 
 // accessOnlyExpired says the access token of the Codex sign-in auth has
 // run out by now. One whose expiry can't be read hasn't.
@@ -59,7 +50,7 @@ func accessOnlyToken(user, lapsed string, a codexAuth, accountID string, force b
 	if stale != "" && tok != stale {
 		return tok, accountID, nil // imported again since
 	}
-	if lapsed == accessOnlyLapse(user) {
+	if lapsed == codex.AccessOnlyLapse(user) {
 		// turned away already: imported again, it is a new entry
 		return "", "", refreshRefused(lapsed)
 	}
@@ -69,7 +60,7 @@ func accessOnlyToken(user, lapsed string, a codexAuth, accountID string, force b
 		}
 		return tok, accountID, nil
 	}
-	msg := accessOnlyLapse(user)
+	msg := codex.AccessOnlyLapse(user)
 	_ = editSideLogin("codex", user, func(ls []savedLogin, i int) ([]savedLogin, error) {
 		ls[i].Lapsed = msg
 		return ls, nil
@@ -112,7 +103,7 @@ func SetLoginAccessOnly(agent, user string, on bool) error {
 		return nil
 	}
 	ls[i].AccessOnly = on
-	if !on && ls[i].Lapsed == accessOnlyLapse(l.User) {
+	if !on && ls[i].Lapsed == codex.AccessOnlyLapse(l.User) {
 		// renewed again from now on: the next request refreshes it, or
 		// says the refresh was refused
 		ls[i].Lapsed = ""
@@ -124,10 +115,6 @@ func SetLoginAccessOnly(agent, user string, on bool) error {
 	forgetAccountCaches()
 	return nil
 }
-
-// errAccessOnlyHeld: an account Codex is signed in to on this computer
-// isn't imported access token only; Codex renews it.
-var errAccessOnlyHeld = errors.New("Codex on this computer is signed in to this account and renews its sign-in itself; import it without \"access token only\", or sign Codex out of it first")
 
 // codexStandIn is the saved account the Codex provider is listed on while
 // Codex isn't signed in here (a gateway in Docker, hansnow in #6141): an

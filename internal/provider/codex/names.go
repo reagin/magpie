@@ -1,4 +1,4 @@
-package provider
+package codex
 
 import (
 	"bytes"
@@ -8,7 +8,6 @@ import (
 	"unsafe"
 
 	"github.com/tidwall/gjson"
-
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 

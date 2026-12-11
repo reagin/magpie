@@ -15,6 +15,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A remote magpie's quotas (莫 on Discord): a computer whose providers are
@@ -805,13 +806,13 @@ const errRemoteResetUnknown = "%s didn't say in time whether the reset was used;
 // always named: which one the remote is signed in to isn't known here,
 // and a reset can't be undone. The remote's cards are read afresh after,
 // so the card shows its windows started again.
-func UseRemoteCodexReset(ctx context.Context, id, user, credit string) (ResetOutcome, error) {
+func UseRemoteCodexReset(ctx context.Context, id, user, credit string) (codex.ResetOutcome, error) {
 	p, card, ok := remoteOf(id)
 	if !ok || card != "codex" {
-		return ResetOutcome{}, fmt.Errorf("%s is no remote magpie's ChatGPT card", id)
+		return codex.ResetOutcome{}, fmt.Errorf("%s is no remote magpie's ChatGPT card", id)
 	}
 	if user == "" {
-		return ResetOutcome{}, errors.New("name the ChatGPT account whose reset is used")
+		return codex.ResetOutcome{}, errors.New("name the ChatGPT account whose reset is used")
 	}
 	q := url.Values{"user": {user}}
 	if credit != "" {
@@ -821,13 +822,13 @@ func UseRemoteCodexReset(ctx context.Context, id, user, credit string) (ResetOut
 	if err != nil {
 		// no answer: the remote may have spent it all the same
 		if errors.Is(err, context.DeadlineExceeded) {
-			return ResetOutcome{}, fmt.Errorf(errRemoteResetUnknown, remoteName(p))
+			return codex.ResetOutcome{}, fmt.Errorf(errRemoteResetUnknown, remoteName(p))
 		}
-		return ResetOutcome{}, err
+		return codex.ResetOutcome{}, err
 	}
-	var out ResetOutcome
+	var out codex.ResetOutcome
 	if err := json.Unmarshal(b, &out); err != nil || out.Code == "" {
-		return ResetOutcome{}, fmt.Errorf(errRemoteResetUnknown, remoteName(p))
+		return codex.ResetOutcome{}, fmt.Errorf(errRemoteResetUnknown, remoteName(p))
 	}
 	// the remote read the card again after the reset; what it has now
 	read, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

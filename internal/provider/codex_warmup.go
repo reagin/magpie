@@ -24,9 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"maps"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -34,68 +32,11 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
-const (
-	// codexWarmEvery is how often the windows are looked at.
-	codexWarmEvery = 5 * time.Minute
-	// warmSlack is how far into a window it is still taken as unused: an
-	// idle window's reset is always a whole window from now.
-	warmSlack = 10 * time.Minute
-	// warmTries is how many failed warm-ups one reset gets.
-	warmTries = 3
-	// warmRetry is how long a window a warm-up left not started waits for
-	// the next, doubling each time up to warmRetryMax.
-	warmRetry    = 15 * time.Minute
-	warmRetryMax = 4 * time.Hour
-	// warmKickEvery is how often a usage read finding an account's window
-	// not started has its windows looked at before the next round.
-	warmKickEvery = 10 * time.Minute
-)
-
-// warmWindow is one window of an account as last seen, and when magpie
-// last started it.
-type warmWindow struct {
-	ResetsAt time.Time `json:"resetsAt,omitzero"`
-	Used     float64   `json:"used"`
-	Warmed   time.Time `json:"warmed,omitzero"`
-	// Pending is a reset whose warm-up failed, tried again next time
-	// until warmTries have failed.
-	Pending bool `json:"pending,omitempty"`
-	Failed  int  `json:"failed,omitempty"`
-	// Daily is the day ("2006-01-02") the time of day last started this
-	// window for (warmup_daily.go).
-	Daily string `json:"daily,omitempty"`
-	// Idle is how many warm-ups in a row left it not started, and Retry
-	// when it is sent the next while it still isn't.
-	Idle  int       `json:"idle,omitempty"`
-	Retry time.Time `json:"retry,omitzero"`
-	// Absent is an expected window the account hasn't (windowAbsent),
-	// never warmed while its reading leaves it out.
-	Absent bool `json:"absent,omitempty"`
-}
-
-// warmState is every account's windows, by lower-cased user and window name.
-type warmState map[string]map[string]warmWindow
-
 func codexWarmPath() string { return filepath.Join(filepath.Dir(Path()), "codex-warmup.json") }
-
-func readWarmState(path string) warmState {
-	st := warmState{}
-	if b, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(b, &st)
-	}
-	return st
-}
-
-// CodexWarm is what came of looking at one account: the windows it was
-// sent a request for, and why that failed.
-type CodexWarm struct {
-	User    string   `json:"user"`
-	Windows []string `json:"windows"`
-	Err     string   `json:"error,omitempty"`
-}
 
 // codexWarmer is the warm-up with what it reads and sends given, for tests;
 // Claude's (claude_warmup.go) is one too.
@@ -167,11 +108,11 @@ func (c codexWarmer) owned() map[string]string {
 // has started over on — or whose 5-hour window isn't running at one of
 // the times of day dayAts ("06:00", none for none), or the account's own
 // (ownAt) — and keeps what it saw.
-func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string) []CodexWarm {
+func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string) []codex.CodexWarm {
 	if settings.AccountDiscoveryOff() {
 		return nil
 	}
-	st := readWarmState(c.path)
+	st := codex.ReadWarmState(c.path)
 	now := c.now()
 	own := c.owned()
 	usage := c.usage(ctx)
@@ -180,7 +121,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 		users = append(users, u)
 	}
 	slices.Sort(users)
-	var out []CodexWarm
+	var out []codex.CodexWarm
 	changed := false
 	for _, user := range users {
 		q := usage[user]
@@ -196,7 +137,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 			zoneOf = key
 		}
 		dnow := c.dayNow(zoneOf, now)
-		prev, next := st[key], map[string]warmWindow{}
+		prev, next := st[key], map[string]codex.WarmWindow{}
 		var due []string
 		onReset, days := map[string]bool{}, map[string]string{}
 		unstarted, long := map[string]bool{}, map[string]bool{}
@@ -214,12 +155,12 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 				// an account without it (a Claude Enterprise plan with five
 				// hours only): warmed, it stayed not started, sent again
 				// every few hours for good (koohoko5924, Idle 189)
-				next[w.Name] = warmWindow{Absent: true}
+				next[w.Name] = codex.WarmWindow{Absent: true}
 				continue
 			}
 			cur := asOf(w, now)
 			unstarted[w.Name] = idle(cur, now)
-			n := warmWindow{Used: cur.Used, Warmed: p.Warmed, Daily: p.Daily}
+			n := codex.WarmWindow{Used: cur.Used, Warmed: p.Warmed, Daily: p.Daily}
 			if cur.ResetsAt != nil {
 				n.ResetsAt = *cur.ResetsAt
 			}
@@ -265,7 +206,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 			due = nil
 		}
 		if len(due) > 0 {
-			r := CodexWarm{User: user, Windows: due}
+			r := codex.CodexWarm{User: user, Windows: due}
 			err := c.send(ctx, user)
 			for _, name := range due {
 				n, p := next[name], prev[name]
@@ -278,7 +219,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 					}
 				case !onReset[name]:
 					// the day's start only: tried again while it is due
-				case p.Failed+1 >= warmTries: // given up on this reset
+				case p.Failed+1 >= codex.WarmTries: // given up on this reset
 					n = windowSeen(q, name, now)
 					n.Daily = p.Daily
 				default:
@@ -287,7 +228,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 				if onReset[name] && !n.Pending && unstarted[name] {
 					// not started as far as is known: another later
 					n.Idle = p.Idle + 1
-					n.Retry = now.Add(min(warmRetry<<min(p.Idle, 8), warmRetryMax))
+					n.Retry = now.Add(min(codex.WarmRetry<<min(p.Idle, 8), codex.WarmRetryMax))
 				}
 				next[name] = n
 			}
@@ -298,7 +239,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 			}
 			out = append(out, r)
 		}
-		if !mapsEqual(prev, next) {
+		if !codex.MapsEqual(prev, next) {
 			st[key], changed = next, true
 		}
 	}
@@ -334,7 +275,7 @@ func withExpected(ws, expect []QuotaWindow) []QuotaWindow {
 // A week seen running and left out now, reset while the five hours run,
 // is not started, as is any window a reading only partly told
 // (claudeUsageEntry.whole) leaves out.
-func windowAbsent(q SubscriptionQuota, w QuotaWindow, p warmWindow, now time.Time) bool {
+func windowAbsent(q SubscriptionQuota, w QuotaWindow, p codex.WarmWindow, now time.Time) bool {
 	if slices.ContainsFunc(q.Windows, func(x QuotaWindow) bool { return x.Name == w.Name }) {
 		return false
 	}
@@ -352,32 +293,18 @@ func shorterRunning(ws []QuotaWindow, span time.Duration, now time.Time) bool {
 
 // windowSeen is window name of q as now, as warmNow keeps it; one q
 // leaves out is not started.
-func windowSeen(q SubscriptionQuota, name string, now time.Time) warmWindow {
+func windowSeen(q SubscriptionQuota, name string, now time.Time) codex.WarmWindow {
 	for _, w := range q.Windows {
 		if w.Name == name {
 			cur := asOf(w, now)
-			n := warmWindow{Used: cur.Used}
+			n := codex.WarmWindow{Used: cur.Used}
 			if cur.ResetsAt != nil {
 				n.ResetsAt = *cur.ResetsAt
 			}
 			return n
 		}
 	}
-	return warmWindow{}
-}
-
-func mapsEqual(a, b map[string]warmWindow) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, x := range a {
-		y, ok := b[k]
-		if !ok || !x.ResetsAt.Equal(y.ResetsAt) || x.Used != y.Used || !x.Warmed.Equal(y.Warmed) || x.Failed != y.Failed || x.Pending != y.Pending || x.Daily != y.Daily ||
-			x.Idle != y.Idle || !x.Retry.Equal(y.Retry) || x.Absent != y.Absent {
-			return false
-		}
-	}
-	return true
+	return codex.WarmWindow{}
 }
 
 // asOf is w as of now, its reset made absolute: a window read before a
@@ -402,7 +329,7 @@ func asOf(w QuotaWindow, now time.Time) QuotaWindow {
 // than it was to, which has no use to fall from. One
 // whose warm-up failed is still due, and one still not started is due
 // again once its Retry comes, even with a reset time reported.
-func warmDue(p warmWindow, seen bool, cur QuotaWindow, now time.Time) bool {
+func warmDue(p codex.WarmWindow, seen bool, cur QuotaWindow, now time.Time) bool {
 	switch {
 	case seen && p.Pending:
 		return true
@@ -430,22 +357,22 @@ func warmDue(p warmWindow, seen bool, cur QuotaWindow, now time.Time) bool {
 // both the reset it was seen running to and the end of a window magpie's
 // last warm-up started: one that has started over since. A window left
 // out of the read, or with no reset, hasn't started at all.
-func movedOn(p warmWindow, cur QuotaWindow) bool {
+func movedOn(p codex.WarmWindow, cur QuotaWindow) bool {
 	if cur.ResetsAt == nil {
 		return true
 	}
-	if cur.ResetsAt.Sub(p.ResetsAt) < warmSlack {
+	if cur.ResetsAt.Sub(p.ResetsAt) < codex.WarmSlack {
 		return false
 	}
 	// a read that kept the old reset, then the window the warm-up started
-	return p.Warmed.IsZero() || cur.ResetsAt.Sub(p.Warmed.Add(cur.Span)) >= warmSlack
+	return p.Warmed.IsZero() || cur.ResetsAt.Sub(p.Warmed.Add(cur.Span)) >= codex.WarmSlack
 }
 
 // idle says whether a window (as of now) hasn't started: nothing used,
 // and its reset a whole window away, as the backend reports one not yet
 // begun — or not known.
 func idle(w QuotaWindow, now time.Time) bool {
-	return w.Used == 0 && (w.ResetsAt == nil || w.ResetsAt.Sub(now) >= w.Span-warmSlack)
+	return w.Used == 0 && (w.ResetsAt == nil || w.ResetsAt.Sub(now) >= w.Span-codex.WarmSlack)
 }
 
 // codexWarmUsage is each ChatGPT account's windows, the cached reads the
@@ -482,7 +409,7 @@ func warmCodexLogin(ctx context.Context, user string) error {
 }
 
 // warmModel is the model a warm-up asks, and at what effort: the account's
-// cheapest (warmPick), at low.
+// cheapest (codex.WarmPick), at low.
 func warmModel(user string) (model, effort string, err error) {
 	ms, _, ok := catalog.Live(accountModels("codex", user))
 	if !ok {
@@ -494,7 +421,7 @@ func warmModel(user string) (model, effort string, err error) {
 	if len(ms) == 0 {
 		return "", "", errors.New("no Codex model is known yet")
 	}
-	m := warmPick(ms, func(id string) (catalog.Price, bool) { return catalog.PricedBy([]string{"openai"}, id) })
+	m := codex.WarmPick(ms, func(id string) (catalog.Price, bool) { return catalog.PricedBy([]string{"openai"}, id) })
 	switch {
 	case slices.Contains(m.Efforts, "low"):
 		effort = "low"
@@ -504,36 +431,8 @@ func warmModel(user string) (model, effort string, err error) {
 	return m.ID, effort, nil
 }
 
-// warmPick is the cheapest of an account's models, by its list price where
-// models.dev has one (#604: GPT-6's cheap one is gpt-6-luna; the list
-// has no mini and starts with the flagship gpt-6.1-sol); with no price
-// known, a mini, else a luna, else the first it lists.
-func warmPick(ms []catalog.Model, price func(id string) (catalog.Price, bool)) catalog.Model {
-	best, cost := -1, 0.0
-	for i, m := range ms {
-		p, ok := catalog.Price{}, false
-		if m.Price != nil {
-			p, ok = *m.Price, true
-		} else {
-			p, ok = price(m.ID)
-		}
-		if c := p.Input + p.Output; ok && c > 0 && (best < 0 || c < cost) {
-			best, cost = i, c
-		}
-	}
-	if best >= 0 {
-		return ms[best]
-	}
-	for _, word := range []string{"mini", "luna"} {
-		if i := slices.IndexFunc(ms, func(m catalog.Model) bool { return strings.Contains(m.ID, word) }); i >= 0 {
-			return ms[i]
-		}
-	}
-	return ms[0]
-}
-
 // warmCodex sends one "hi" to the ChatGPT backend as a Codex account's
-// requests go (codexBody: Codex's instructions, not stored), and reads the
+// requests go (codex.Body: Codex's instructions, not stored), and reads the
 // reply to its end.
 func warmCodex(ctx context.Context, sign func(context.Context, *http.Request, []byte) error, model, effort string) error {
 	in := map[string]any{"model": model, "input": "hi"}
@@ -541,7 +440,7 @@ func warmCodex(ctx context.Context, sign func(context.Context, *http.Request, []
 		in["reasoning"] = map[string]any{"effort": effort}
 	}
 	b, _ := json.Marshal(in)
-	body := codexBody(b)
+	body := codex.Body(b)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, CodexBase+"/responses", bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -566,95 +465,26 @@ func warmCodex(ctx context.Context, sign func(context.Context, *http.Request, []
 
 // CodexWarmed is when magpie last started a window of each ChatGPT
 // account, by user as kept (lower-cased).
-func CodexWarmed() map[string]time.Time { return codexWarmedIn(codexWarmPath()) }
-
-func codexWarmedIn(path string) map[string]time.Time {
-	out := map[string]time.Time{}
-	for user, ws := range readWarmState(path) {
-		for _, w := range ws {
-			if w.Warmed.After(out[user]) {
-				out[user] = w.Warmed
-			}
-		}
-	}
-	return out
-}
-
-// warmZone is the zone a warm-up's times of day are read in, list's
-// (settings.ClockCodexWarm or ClockClaudeWarm) for user "", an
-// account's own (CodexWarmAtOf) by its name: the one each was set in,
-// else this computer's.
-func warmZone(list string) func(user string) *time.Location {
-	return func(user string) *time.Location {
-		s := settings.Shared()
-		if user != "" {
-			return s.ClockIn(settings.ClockCodexWarmOf(user), time.Local)
-		}
-		return s.ClockIn(list, time.Local)
-	}
-}
-
-// codexWarmAtOf is the ChatGPT accounts' own times of day (settings'
-// CodexWarmAtOf), "" for one that has none.
-func codexWarmAtOf() map[string]string {
-	of := settings.Load().CodexWarmAtOf
-	out := make(map[string]string, len(of))
-	for user, at := range of {
-		if at == "off" {
-			at = ""
-		}
-		out[user] = at
-	}
-	return out
-}
-
-// CodexWarmAtOf is user's own time of day to start its 5-hour window at,
-// "off" for none; false when it follows settings' CodexWarmAts.
-func CodexWarmAtOf(user string) (string, bool) {
-	at, ok := settings.Shared().CodexWarmAtOf[strings.ToLower(strings.TrimSpace(user))]
-	return at, ok
-}
-
-// SetCodexWarmAt gives user a time of day of its own ("06:00"), set in
-// zone (the browser's, "" for this computer's), none ("off"), or, "", has
-// it follow settings' CodexWarmAts again.
-func SetCodexWarmAt(user, at, zone string) error {
-	user = strings.ToLower(strings.TrimSpace(user))
-	if user == "" {
-		return fmt.Errorf("which ChatGPT account?")
-	}
-	s := settings.Load()
-	of := maps.Clone(s.CodexWarmAtOf)
-	if of == nil {
-		of = map[string]string{}
-	}
-	delete(of, user)
-	if at = strings.TrimSpace(at); at != "" {
-		of[user] = at
-	}
-	s.CodexWarmAtOf = of
-	s.SetClockZone(settings.ClockCodexWarmOf(user), zone)
-	return settings.Save(s)
-}
+func CodexWarmed() map[string]time.Time { return codex.WarmedIn(codexWarmPath()) }
 
 // KeepCodexWindowsWarm starts the ChatGPT accounts' windows as they reset,
 // while settings say to, two minutes after it starts and every
-// codexWarmEvery after that, until ctx ends.
+// codex.WarmEvery after that, until ctx ends.
 func KeepCodexWindowsWarm(ctx context.Context) {
 	w := codexWarmer{path: codexWarmPath(), now: time.Now, usage: codexWarmUsage, send: warmCodexLogin,
-		warmed: func(user string) { StaleAllowance("codex", user) }, ownAt: codexWarmAtOf, zone: warmZone(settings.ClockCodexWarm),
+		warmed: func(user string) { StaleAllowance("codex", user) }, ownAt: codex.WarmAts, zone: codex.WarmZone(settings.ClockCodexWarm),
 		held: func(user string, _ SubscriptionQuota, _ time.Time) bool { return !CodexCredits(user) }}
 	keepWarm(ctx, "codex", w, func() (string, []string) { s := settings.Load(); return s.CodexWarmup, s.CodexWarmAts })
 }
 
 // keepWarm runs w while prefs (the settings: which windows on their
 // reset, and the times of day to start the 5-hour one at) say to: two
-// minutes after it starts and every codexWarmEvery after that, and as soon
+// minutes after it starts and every codex.WarmEvery after that, and as soon
 // as one of the times of day comes, until ctx ends. The time is the wall clock's,
 // looked at every minute: a machine that slept through it notices on
 // waking. A usage read that finds an account's window not started — one
 // never used, which routing leaves for last — has it run at once too, for
-// each account at most every warmKickEvery.
+// each account at most every codex.WarmKickEvery.
 func keepWarm(ctx context.Context, name string, w codexWarmer, prefs func() (which string, ats []string)) {
 	t := time.NewTimer(2 * time.Minute)
 	defer t.Stop()
@@ -676,7 +506,7 @@ func keepWarm(ctx context.Context, name string, w codexWarmer, prefs func() (whi
 			tick = true
 		case user := <-kick:
 			key, now := strings.ToLower(user), w.now().Round(0)
-			if which, _ := prefs(); which == "" || !kicked[key].IsZero() && now.Sub(kicked[key]) < warmKickEvery {
+			if which, _ := prefs(); which == "" || !kicked[key].IsZero() && now.Sub(kicked[key]) < codex.WarmKickEvery {
 				continue
 			}
 			kicked[key], now1 = now, true
@@ -708,7 +538,7 @@ func keepWarm(ctx context.Context, name string, w codexWarmer, prefs func() (whi
 // warmLook says whether keepWarm looks at the windows now: a warm-up is
 // on — on reset (which), or at a time of day, the ones for all (at) or an
 // account's own — and a read kicked it (kicked), it hasn't looked yet, it
-// last looked codexWarmEvery ago, or one of those times came since, each
+// last looked codex.WarmEvery ago, or one of those times came since, each
 // on the clock dayNow reads it on (an account's own by its name, "" the
 // ones for all; nil, now's).
 func warmLook(which string, at []string, own map[string]string, kicked bool, last, now time.Time, dayNow func(user string, now time.Time) time.Time) bool {
@@ -724,7 +554,7 @@ func warmLook(which string, at []string, own map[string]string, kicked bool, las
 	if which == "" && !slices.ContainsFunc(ats, func(a string) bool { return a != "" }) {
 		return false
 	}
-	return kicked || last.IsZero() || now.Sub(last) >= codexWarmEvery || passed
+	return kicked || last.IsZero() || now.Sub(last) >= codex.WarmEvery || passed
 }
 
 // notStartedHooks is, by agent, what a usage read finding an account's

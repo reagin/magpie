@@ -1,4 +1,4 @@
-package provider
+package codex
 
 import (
 	"encoding/binary"

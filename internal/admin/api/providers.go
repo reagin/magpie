@@ -15,6 +15,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -145,7 +146,7 @@ func providersState() providersJSON {
 	s.Gateway.Archive = archiveState()
 	s.CodexDaemon = provider.CodexDaemonStale()
 	s.CodexApp = provider.CodexAppStale()
-	s.CodexProjects = provider.CodexAppProjectsShort()
+	s.CodexProjects = codex.CodexAppProjectsShort()
 	s.Plugins = pluginSubs()
 	// and a plugin's, listed again after a sign-in (#8562): it may wait
 	// its turn longer than FetchNewBehind waits for it

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 func TestInstructionsAfterInput(t *testing.T) {
@@ -13,7 +15,7 @@ func TestInstructionsAfterInput(t *testing.T) {
 		"gpt-6-sol": false, "gpt-6.1-sol": false, "gpt-6": false, "gpt-5.6-sol": false, "gpt-5.5": false, "gpt-4.1": false, "o3": false,
 		"claude-opus-5-5": false, "chatgpt-6.2": false, "": false,
 	} {
-		if got := InstructionsAfterInput(model); got != want {
+		if got := codex.InstructionsAfterInput(model); got != want {
 			t.Errorf("InstructionsAfterInput(%q) = %v, want %v", model, got, want)
 		}
 	}
@@ -54,7 +56,7 @@ func TestCodexBodyInstructionsFirstInInputOnGPT62(t *testing.T) {
 			[]string{"You are Codex, based on GPT-6.2.\nMore."}},
 	} {
 		var m body
-		out := codexBody([]byte(tc.in))
+		out := codex.Body([]byte(tc.in))
 		if err := json.Unmarshal(out, &m); err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +77,7 @@ func TestCodexBodyInstructionsFirstInInputOnGPT62(t *testing.T) {
 	}
 
 	var m body
-	if err := json.Unmarshal(codexBody([]byte(`{"model":"gpt-6-sol","instructions":"You are Pi.","input":[{"type":"message","role":"user","content":"hi"}]}`)), &m); err != nil {
+	if err := json.Unmarshal(codex.Body([]byte(`{"model":"gpt-6-sol","instructions":"You are Pi.","input":[{"type":"message","role":"user","content":"hi"}]}`)), &m); err != nil {
 		t.Fatal(err)
 	}
 	if m.Instructions == nil || *m.Instructions != "You are Codex, based on GPT-6.\nMore." || len(m.Input) != 2 || text(m.Input[0]) != "You are Pi." {

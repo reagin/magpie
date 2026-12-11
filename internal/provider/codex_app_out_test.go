@@ -7,25 +7,27 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A reply that says the account Codex is signed in to is out has its
 // allowance read again at once, not at the next look five minutes on
 // (MasterYi on Discord: the Codex app greyed Send meanwhile): once per
-// codexRecheckEvery, for the active account alone, and only in a magpie
+// codex.RecheckEvery, for the active account alone, and only in a magpie
 // that keeps Codex on an account with room.
 func TestCodexMayBeUsedUpReadsAtOnce(t *testing.T) {
 	signIn(t) // me@example.com, active
 	rememberLogins(true)
 	reads := make(chan string, 8)
-	oldRead, oldEvery := codexReadNow, codexRecheckEvery
+	oldRead, oldEvery := codexReadNow, codex.RecheckEvery
 	codexReadNow = func(user string) { reads <- user }
 	t.Cleanup(func() {
-		codexReadNow, codexRecheckEvery = oldRead, oldEvery
-		codexLiveChecks.Store(0)
-		codexRecheck.Lock()
-		codexRecheck.at = time.Time{}
-		codexRecheck.Unlock()
+		codexReadNow, codex.RecheckEvery = oldRead, oldEvery
+		codex.LiveChecks.Store(0)
+		codex.Recheck.Lock()
+		codex.Recheck.At = time.Time{}
+		codex.Recheck.Unlock()
 	})
 	none := func(when string) {
 		t.Helper()
@@ -46,13 +48,13 @@ func TestCodexMayBeUsedUpReadsAtOnce(t *testing.T) {
 			t.Fatalf("%s: not read", when)
 		}
 	}
-	full := []CodexLimit{{Used: 100, Span: 5 * time.Hour}}
+	full := []codex.CodexLimit{{Used: 100, Span: 5 * time.Hour}}
 
 	NoteCodexLimits("codex", "me@example.com", full)
 	none("live checks off")
 
-	codexLiveChecks.Store(1)
-	NoteCodexLimits("codex", "me@example.com", []CodexLimit{{Used: 99, Span: 5 * time.Hour}})
+	codex.LiveChecks.Store(1)
+	NoteCodexLimits("codex", "me@example.com", []codex.CodexLimit{{Used: 99, Span: 5 * time.Hour}})
 	none("a window with room")
 	NoteCodexLimits("codex", "other@example.com", full)
 	none("an account Codex isn't on")
@@ -61,7 +63,7 @@ func TestCodexMayBeUsedUpReadsAtOnce(t *testing.T) {
 	CodexMayBeUsedUp("me@example.com")
 	none("again at once")
 
-	codexRecheckEvery = 0
+	codex.RecheckEvery = 0
 	CodexMayBeUsedUp("ME@example.com")
 	read("usage_limit_reached")
 }
@@ -90,7 +92,7 @@ func TestCodexReadNowSwitchesAtOnce(t *testing.T) {
 	if err := SetLoginOn("codex", "me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { codexWasUsedUp.Store(false) })
+	t.Cleanup(func() { codex.WasUsedUp.Store(false) })
 	codexReadNow("new@example.com")
 	for _, l := range Logins("codex") {
 		if l.Active && !strings.EqualFold(l.User, "me@example.com") {

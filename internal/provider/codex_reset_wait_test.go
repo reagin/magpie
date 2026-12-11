@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -17,7 +18,7 @@ import (
 // is used by itself for it, in a sandbox HOME.
 func setResetWait(t *testing.T, hours int) {
 	t.Helper()
-	if err := SetCodexResetWait(hours); err != nil {
+	if err := codex.SetCodexResetWait(hours); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -49,7 +50,7 @@ func TestWaitsForWeek(t *testing.T) {
 		{"the most, a week", settings.CodexResetWaitMost, at(6 * day), at(20 * day), true},
 	} {
 		setResetWait(t, c.wait)
-		if got := waitsForWeek(c.week, c.until, now); got != c.want {
+		if got := codex.WaitsForWeek(c.week, c.until, now); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -61,7 +62,7 @@ func TestSetCodexResetWait(t *testing.T) {
 		t.Fatalf("unset waits %v, want none", s.ResetWait())
 	}
 	for _, h := range []int{-1, settings.CodexResetWaitMost + 1} {
-		if err := SetCodexResetWait(h); err == nil {
+		if err := codex.SetCodexResetWait(h); err == nil {
 			t.Errorf("%d taken", h)
 		}
 	}
@@ -151,7 +152,7 @@ func TestWeekResetWaitsForRenewal(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			signIn(t)
 			spent := fakeWeekRenewing(t, c.weekIn, c.cards)
-			if err := SetCodexAutoResetCase("me@example.com", ResetCaseWeek, true); err != nil {
+			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			setResetWait(t, c.wait)
@@ -161,10 +162,10 @@ func TestWeekResetWaitsForRenewal(t *testing.T) {
 			}
 			got := spent()
 			if c.want == "" {
-				if len(got) != 0 || out.Code != resetWeekRenews {
+				if len(got) != 0 || out.Code != codex.ResetWeekRenews {
 					t.Fatalf("spent %v (%+v), want none for the renewal", got, out)
 				}
-				if out.Text() == resetWeekRenews {
+				if out.Text() == codex.ResetWeekRenews {
 					t.Fatal("week_renews has no words")
 				}
 				return
@@ -182,10 +183,10 @@ func TestResetWaitLeavesExpiringAndByHand(t *testing.T) {
 	signIn(t)
 	spent := fakeWeekRenewing(t, 5*time.Hour, map[string]time.Duration{"a": 20 * time.Minute, "b": 20 * 24 * time.Hour})
 	setResetWait(t, 24)
-	if out, err := spendCodexReset(t.Context(), "me@example.com", "a", ResetUsedExpiring); err != nil || out.Code != "reset" {
+	if out, err := spendCodexReset(t.Context(), "me@example.com", "a", codex.ResetUsedExpiring); err != nil || out.Code != "reset" {
 		t.Fatalf("expiring: %+v %v", out, err)
 	}
-	if out, err := spendCodexReset(t.Context(), "me@example.com", "b", ResetUsedByHand); err != nil || out.Code != "reset" {
+	if out, err := spendCodexReset(t.Context(), "me@example.com", "b", codex.ResetUsedByHand); err != nil || out.Code != "reset" {
 		t.Fatalf("by hand: %+v %v", out, err)
 	}
 	if got := spent(); len(got) != 2 {
@@ -208,7 +209,7 @@ func TestWeekCreditsGoingWaitsForRenewal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			home := signIn(t)
 			forgetWeekCredits(t)
-			if err := SetCodexAutoResetCase("me@example.com", ResetCaseWeek, true); err != nil {
+			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			setResetWait(t, c.wait)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -113,10 +114,10 @@ type Quota struct {
 	Until *time.Time `json:"until,omitempty"`
 	Renew string     `json:"renew,omitempty"`
 	// Resets are a Codex account's rate-limit resets, when it holds any.
-	Resets *ResetCredits `json:"resets,omitempty"`
+	Resets *codex.ResetCredits `json:"resets,omitempty"`
 	// ResetsUsed are the Codex account's resets magpie spent, newest
 	// first, by itself or by hand (codex_resets_used.go)
-	ResetsUsed []ResetUse `json:"resetsUsed,omitempty"`
+	ResetsUsed []codex.ResetUse `json:"resetsUsed,omitempty"`
 	// Actions are the buttons a plugin's card names, which `magpie quota
 	// action` runs (SubscriptionQuota.Actions).
 	Actions []plugin.UsageAction `json:"actions,omitempty"`

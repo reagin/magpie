@@ -15,6 +15,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // A ChatGPT account lists the models of its own plan, asked with its own
@@ -62,24 +63,24 @@ func TestCodexVersion(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".codex", "models_cache.json"), map[string]any{"client_version": "0.170.0"})
 	exe := filepath.Join(t.TempDir(), "codex")
 	testenv.Program(t, exe, "#!/bin/sh\necho codex-cli 0.171.1\n")
-	old := codexExecutable
-	t.Cleanup(func() { codexExecutable = old; codexVersionCache.at = time.Time{}; codexSeen = seenVersion{} })
+	old := codex.Executable
+	t.Cleanup(func() { codex.Executable = old; codex.VersionCache.At = time.Time{}; codexSeen = seenVersion{} })
 	codexSeen = seenVersion{}
 	for _, c := range []struct{ exe, want string }{{exe, "0.171.1"}, {"", "0.170.0"}} {
-		codexExecutable = func() string { return c.exe }
-		codexVersionCache.at = time.Time{}
+		codex.Executable = func() string { return c.exe }
+		codex.VersionCache.At = time.Time{}
 		if got := codexVersion(); got != c.want {
 			t.Errorf("with %q: %s, want %s", c.exe, got, c.want)
 		}
 	}
 	// Codex CLI's state under CODEX_HOME, when that is set
 	t.Setenv("CODEX_HOME", t.TempDir())
-	codexVersionCache.at = time.Time{}
-	if got := codexVersion(); got != codexClientVersion {
+	codex.VersionCache.At = time.Time{}
+	if got := codexVersion(); got != codex.ClientVersion {
 		t.Errorf("CODEX_HOME with no cache: %s", got)
 	}
 	writeFile(t, filepath.Join(os.Getenv("CODEX_HOME"), "models_cache.json"), map[string]any{"client_version": "0.170.2"})
-	codexVersionCache.at = time.Time{}
+	codex.VersionCache.At = time.Time{}
 	if got := codexVersion(); got != "0.170.2" {
 		t.Errorf("CODEX_HOME's cache: %s", got)
 	}
@@ -93,12 +94,12 @@ func TestCodexVersionSeen(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("CODEX_HOME", "")
-	old := codexExecutable
-	codexExecutable = func() string { return "" }
+	old := codex.Executable
+	codex.Executable = func() string { return "" }
 	codexSeen = seenVersion{}
-	codexVersionCache.at = time.Time{}
-	t.Cleanup(func() { codexExecutable = old; codexVersionCache.at = time.Time{}; codexSeen = seenVersion{} })
-	if got := codexVersion(); got != codexClientVersion {
+	codex.VersionCache.At = time.Time{}
+	t.Cleanup(func() { codex.Executable = old; codex.VersionCache.At = time.Time{}; codexSeen = seenVersion{} })
+	if got := codexVersion(); got != codex.ClientVersion {
 		t.Fatalf("nothing seen: %s", got)
 	}
 	h := func(kv ...string) http.Header {
@@ -112,8 +113,8 @@ func TestCodexVersionSeen(t *testing.T) {
 		h    http.Header
 		want string
 	}{
-		{h("User-Agent", "claude-cli/2.1.300 (external, cli)"), codexClientVersion},
-		{h("User-Agent", "Mozilla/5.0", "version", "9.9.9"), codexClientVersion},
+		{h("User-Agent", "claude-cli/2.1.300 (external, cli)"), codex.ClientVersion},
+		{h("User-Agent", "Mozilla/5.0", "version", "9.9.9"), codex.ClientVersion},
 		{h("User-Agent", "codex_cli_rs/0.170.0 (Mac OS 26.6.0; arm64) ghostty/1.2.0"), "0.170.0"},
 		{h("User-Agent", "Codex Desktop/0.172.3 (Windows 10.0.26100; x86_64) unknown", "originator", "Codex Desktop"), "0.172.3"},
 		{h("User-Agent", "codex_cli_rs/0.150.0", "version", "0.150.0"), "0.172.3"},
@@ -148,24 +149,24 @@ func TestCodexVersionSeen(t *testing.T) {
 // 0.159.0 magpie asked as (zzstar101 and m0eaki on X). npm's latest
 // counts once read, and only a release version of it.
 func TestCodexVersionPublished(t *testing.T) {
-	if compareClaudeVersion(codexClientVersion, "0.166.0") < 0 {
-		t.Fatalf("codexClientVersion %s is older than GPT-6.2's minimal_client_version 0.166.0", codexClientVersion)
+	if compareClaudeVersion(codex.ClientVersion, "0.166.0") < 0 {
+		t.Fatalf("codexClientVersion %s is older than GPT-6.2's minimal_client_version 0.166.0", codex.ClientVersion)
 	}
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("CODEX_HOME", "")
-	old := codexExecutable
-	codexExecutable = func() string { return "" }
+	old := codex.Executable
+	codex.Executable = func() string { return "" }
 	reset := func() {
-		codexPublishedCache.Lock()
-		codexPublishedCache.v, codexPublishedCache.at = "", time.Time{}
-		codexPublishedCache.Unlock()
-		codexVersionCache.at = time.Time{}
+		codex.PublishedCache.Lock()
+		codex.PublishedCache.V, codex.PublishedCache.At = "", time.Time{}
+		codex.PublishedCache.Unlock()
+		codex.VersionCache.At = time.Time{}
 		codexSeen = seenVersion{}
 	}
-	t.Cleanup(func() { codexExecutable, codexAskInTests = old, false; reset() })
+	t.Cleanup(func() { codex.Executable, codex.AskInTests = old, false; reset() })
 	reset()
-	if got := codexVersion(); got != codexClientVersion {
+	if got := codexVersion(); got != codex.ClientVersion {
 		t.Fatalf("a test binary asked npm: %s", got)
 	}
 	// a request an older Codex sent goes on saying the floor, in its
@@ -177,7 +178,7 @@ func TestCodexVersionPublished(t *testing.T) {
 	if err := sign(context.Background(), req, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
-	if v, ua := req.Header.Get("version"), req.Header.Get("User-Agent"); v != codexClientVersion || !strings.Contains(ua, "/"+codexClientVersion+" (") {
+	if v, ua := req.Header.Get("version"), req.Header.Get("User-Agent"); v != codex.ClientVersion || !strings.Contains(ua, "/"+codex.ClientVersion+" (") {
 		t.Fatalf("an old Codex's request went as version %q, User-Agent %q", v, ua)
 	}
 	var answer string
@@ -196,12 +197,12 @@ func TestCodexVersionPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { plugin.SetRegistry("") })
-	codexAskInTests = true
+	codex.AskInTests = true
 	for _, c := range []struct{ answer, want string }{
 		{`{"name":"@openai/codex","version":"9.1.0"}`, "9.1.0"},
-		{`{"version":"9.2.0-alpha.3"}`, codexClientVersion},
-		{`{"version":"0.100.0"}`, codexClientVersion},
-		{`<html>`, codexClientVersion},
+		{`{"version":"9.2.0-alpha.3"}`, codex.ClientVersion},
+		{`{"version":"0.100.0"}`, codex.ClientVersion},
+		{`<html>`, codex.ClientVersion},
 	} {
 		reset()
 		answer = c.answer
@@ -209,9 +210,9 @@ func TestCodexVersionPublished(t *testing.T) {
 		codexVersion() // asks in the background
 		deadline := time.Now().Add(10 * time.Second)
 		for {
-			codexPublishedCache.Lock()
-			done := !codexPublishedCache.at.IsZero() && !codexPublishedCache.asking
-			codexPublishedCache.Unlock()
+			codex.PublishedCache.Lock()
+			done := !codex.PublishedCache.At.IsZero() && !codex.PublishedCache.Asking
+			codex.PublishedCache.Unlock()
 			if done {
 				break
 			}
@@ -249,7 +250,7 @@ func TestCodexExecutableOffPath(t *testing.T) {
 			exe := filepath.Join(home, dir, "codex")
 			os.MkdirAll(filepath.Dir(exe), 0o755)
 			testenv.Program(t, exe, "#!/bin/sh\necho codex-cli 0.161.0\n")
-			if got := codexExecutable(); got != exe {
+			if got := codex.Executable(); got != exe {
 				t.Fatalf("found %q, want %q", got, exe)
 			}
 		})
@@ -259,7 +260,7 @@ func TestCodexExecutableOffPath(t *testing.T) {
 // A model that takes more than its window when asked keeps that most, so
 // the context field can offer it: GPT-6's 872K over the 272K said.
 func TestCodexModelsMaxContext(t *testing.T) {
-	ms := parseCodexModels([]byte(`{"models":[
+	ms := codex.ParseCodexModels([]byte(`{"models":[
 		{"slug":"gpt-6","context_window":272000,"max_context_window":872000},
 		{"slug":"gpt-5.5","context_window":272000,"max_context_window":272000}]}`))
 	if len(ms) != 2 || ms[0].Context != 272000 || ms[0].MaxContext != 872000 || ms[1].MaxContext != 0 {
@@ -282,13 +283,13 @@ func TestCodexVersionNotRerun(t *testing.T) {
 	runs := filepath.Join(dir, "runs")
 	exe := filepath.Join(dir, "codex")
 	testenv.Program(t, exe, "#!/bin/sh\necho x >> '"+runs+"'\nexit 137\n")
-	old := codexExecutable
-	t.Cleanup(func() { codexExecutable = old; codexVersionCache.at = time.Time{}; codexSeen = seenVersion{} })
+	old := codex.Executable
+	t.Cleanup(func() { codex.Executable = old; codex.VersionCache.At = time.Time{}; codexSeen = seenVersion{} })
 	codexSeen = seenVersion{}
-	codexExecutable = func() string { return exe }
+	codex.Executable = func() string { return exe }
 	for range 3 { // ten minutes apart
-		codexVersionCache.at = time.Time{}
-		if got := codexVersion(); got != codexClientVersion {
+		codex.VersionCache.At = time.Time{}
+		if got := codexVersion(); got != codex.ClientVersion {
 			t.Fatalf("got %s", got)
 		}
 	}
@@ -303,8 +304,8 @@ func TestCodexVersionNotRerun(t *testing.T) {
 	link := filepath.Join(dir, "bin", "codex")
 	os.MkdirAll(filepath.Dir(link), 0o755)
 	os.Symlink(filepath.Join(pkg, "bin", "codex.js"), link)
-	codexExecutable = func() string { return link }
-	codexVersionCache.at = time.Time{}
+	codex.Executable = func() string { return link }
+	codex.VersionCache.At = time.Time{}
 	if got := codexVersion(); got != "0.199.0" {
 		t.Fatalf("npm codex: %s", got)
 	}
@@ -317,8 +318,8 @@ func TestCodexVersionNotRerun(t *testing.T) {
 // account's models as a Codex the ChatGPT backend lists GPT-6.2 and
 // Ultrafast to, which it does from 0.166.0 on.
 func TestCodexFallbackListsUltrafast(t *testing.T) {
-	if newerVersion(codexClientVersion, "0.166.0") != codexClientVersion {
-		t.Fatalf("models asked for as Codex %s, which is listed no Ultrafast", codexClientVersion)
+	if newerVersion(codex.ClientVersion, "0.166.0") != codex.ClientVersion {
+		t.Fatalf("models asked for as Codex %s, which is listed no Ultrafast", codex.ClientVersion)
 	}
 }
 

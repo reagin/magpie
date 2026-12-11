@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 const (
@@ -35,31 +36,31 @@ func TestWarmDue(t *testing.T) {
 	running := win("7 days", week, 12, now.Add(3*24*time.Hour))
 	for _, c := range []struct {
 		name string
-		p    warmWindow
+		p    codex.WarmWindow
 		seen bool
 		cur  QuotaWindow
 		want bool
 	}{
-		{"first seen, unused", warmWindow{}, false, idleNow, true},
-		{"first seen, reset not known", warmWindow{}, false, win("7 days", week, 0, time.Time{}), true},
-		{"first seen, running", warmWindow{}, false, running, false},
-		{"first seen, used a little", warmWindow{}, false, win("7 days", week, 0, now.Add(week-time.Hour)), false},
-		{"the same window again", warmWindow{ResetsAt: *running.ResetsAt, Used: 12}, true, running, false},
-		{"reset passed, unused since", warmWindow{ResetsAt: now.Add(-time.Minute), Used: 40}, true, idleNow, true},
-		{"reset passed, used since", warmWindow{ResetsAt: now.Add(-time.Hour), Used: 0}, true, win("7 days", week, 3, now.Add(week-50*time.Minute)), false},
-		{"reset early: use fell to nothing, reset kept", warmWindow{ResetsAt: now.Add(2 * 24 * time.Hour), Used: 70}, true,
+		{"first seen, unused", codex.WarmWindow{}, false, idleNow, true},
+		{"first seen, reset not known", codex.WarmWindow{}, false, win("7 days", week, 0, time.Time{}), true},
+		{"first seen, running", codex.WarmWindow{}, false, running, false},
+		{"first seen, used a little", codex.WarmWindow{}, false, win("7 days", week, 0, now.Add(week-time.Hour)), false},
+		{"the same window again", codex.WarmWindow{ResetsAt: *running.ResetsAt, Used: 12}, true, running, false},
+		{"reset passed, unused since", codex.WarmWindow{ResetsAt: now.Add(-time.Minute), Used: 40}, true, idleNow, true},
+		{"reset passed, used since", codex.WarmWindow{ResetsAt: now.Add(-time.Hour), Used: 0}, true, win("7 days", week, 3, now.Add(week-50*time.Minute)), false},
+		{"reset early: use fell to nothing, reset kept", codex.WarmWindow{ResetsAt: now.Add(2 * 24 * time.Hour), Used: 70}, true,
 			win("7 days", week, 0, now.Add(2*24*time.Hour)), true},
-		{"reset early: no window running", warmWindow{ResetsAt: now.Add(2 * 24 * time.Hour), Used: 70}, true, idleNow, true},
-		{"an unused window sliding on", warmWindow{ResetsAt: now.Add(week - 5*time.Minute)}, true, idleNow, false},
-		{"reset early, nothing used before", warmWindow{ResetsAt: now.Add(5 * 24 * time.Hour)}, true, idleNow, true},
-		{"reset early, nothing used before, left out", warmWindow{ResetsAt: now.Add(5 * 24 * time.Hour)}, true, win("7 days", week, 0, time.Time{}), true},
-		{"running, nothing used yet", warmWindow{ResetsAt: now.Add(5 * 24 * time.Hour)}, true, win("7 days", week, 0, now.Add(5*24*time.Hour)), false},
-		{"a stale read past its reset", warmWindow{ResetsAt: now.Add(-time.Minute), Used: 50}, true,
+		{"reset early: no window running", codex.WarmWindow{ResetsAt: now.Add(2 * 24 * time.Hour), Used: 70}, true, idleNow, true},
+		{"an unused window sliding on", codex.WarmWindow{ResetsAt: now.Add(week - 5*time.Minute)}, true, idleNow, false},
+		{"reset early, nothing used before", codex.WarmWindow{ResetsAt: now.Add(5 * 24 * time.Hour)}, true, idleNow, true},
+		{"reset early, nothing used before, left out", codex.WarmWindow{ResetsAt: now.Add(5 * 24 * time.Hour)}, true, win("7 days", week, 0, time.Time{}), true},
+		{"running, nothing used yet", codex.WarmWindow{ResetsAt: now.Add(5 * 24 * time.Hour)}, true, win("7 days", week, 0, now.Add(5*24*time.Hour)), false},
+		{"a stale read past its reset", codex.WarmWindow{ResetsAt: now.Add(-time.Minute), Used: 50}, true,
 			win("7 days", week, 50, now.Add(-time.Minute)), true},
-		{"a failed warm-up", warmWindow{Pending: true, Failed: 1}, true, running, true},
-		{"still not started, its retry come", warmWindow{Idle: 1, Retry: now}, true, win("7 days", week, 0, time.Time{}), true},
-		{"still not started, before its retry", warmWindow{Idle: 1, Retry: now.Add(time.Minute)}, true, win("7 days", week, 0, time.Time{}), false},
-		{"not started before, running now", warmWindow{Idle: 1}, true, running, false},
+		{"a failed warm-up", codex.WarmWindow{Pending: true, Failed: 1}, true, running, true},
+		{"still not started, its retry come", codex.WarmWindow{Idle: 1, Retry: now}, true, win("7 days", week, 0, time.Time{}), true},
+		{"still not started, before its retry", codex.WarmWindow{Idle: 1, Retry: now.Add(time.Minute)}, true, win("7 days", week, 0, time.Time{}), false},
+		{"not started before, running now", codex.WarmWindow{Idle: 1}, true, running, false},
 	} {
 		if got := warmDue(c.p, c.seen, asOf(c.cur, now), now); got != c.want {
 			t.Errorf("%s: due %v, want %v", c.name, got, c.want)
@@ -91,7 +92,7 @@ func (f *fakeWarm) warmer(path string) codexWarmer {
 		}}
 }
 
-func (f *fakeWarm) run(t *testing.T, path, which string) []CodexWarm {
+func (f *fakeWarm) run(t *testing.T, path, which string) []codex.CodexWarm {
 	t.Helper()
 	return f.warmer(path).warmNow(context.Background(), which, nil)
 }
@@ -129,7 +130,7 @@ func TestCodexWarmOncePerReset(t *testing.T) {
 	if strings.Join(f.sent, ",") != "a@example.com" {
 		t.Fatalf("sent %v", f.sent)
 	}
-	if w := codexWarmedIn(path)["a@example.com"]; !w.Equal(resets.Add(time.Minute)) {
+	if w := codex.WarmedIn(path)["a@example.com"]; !w.Equal(resets.Add(time.Minute)) {
 		t.Fatalf("warmed at %v", w)
 	}
 
@@ -223,7 +224,7 @@ func TestWarmAfterResetCardThenOfficialReset(t *testing.T) {
 			warmed := f.now
 			set(win(c.window, c.span, 0, warmed.Add(c.span)))
 			for f.now.Before(warmed.Add(c.span / 3)) {
-				f.now = f.now.Add(codexWarmEvery)
+				f.now = f.now.Add(codex.WarmEvery)
 				run()
 			}
 			if len(f.sent) != 1 {
@@ -231,7 +232,7 @@ func TestWarmAfterResetCardThenOfficialReset(t *testing.T) {
 			}
 			// OpenAI resets everyone's limits: not started again
 			official := f.now
-			f.now = official.Add(codexWarmEvery)
+			f.now = official.Add(codex.WarmEvery)
 			set(idleAt(f.now))
 			run()
 			if strings.Join(f.sent, ",") != "a@example.com,a@example.com" {
@@ -240,7 +241,7 @@ func TestWarmAfterResetCardThenOfficialReset(t *testing.T) {
 			// that one started it: once
 			set(win(c.window, c.span, 0, f.now.Add(c.span)))
 			for range 12 {
-				f.now = f.now.Add(codexWarmEvery)
+				f.now = f.now.Add(codex.WarmEvery)
 				run()
 			}
 			if len(f.sent) != 2 {
@@ -255,15 +256,15 @@ func TestCodexWarmFailureRetried(t *testing.T) {
 	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
 	f := &fakeWarm{now: now, errs: map[string]error{"a@example.com": errors.New("503")},
 		ws: map[string][]QuotaWindow{"a@example.com": {win("7 days", week, 0, now.Add(week))}}}
-	for i := range warmTries + 2 {
+	for i := range codex.WarmTries + 2 {
 		f.now = now.Add(time.Duration(i) * 5 * time.Minute)
 		f.ws["a@example.com"][0] = win("7 days", week, 0, f.now.Add(week))
 		f.run(t, path, "week")
 	}
-	if len(f.sent) != warmTries {
-		t.Fatalf("tried %d times, want %d", len(f.sent), warmTries)
+	if len(f.sent) != codex.WarmTries {
+		t.Fatalf("tried %d times, want %d", len(f.sent), codex.WarmTries)
 	}
-	if w := codexWarmedIn(path); !w["a@example.com"].IsZero() {
+	if w := codex.WarmedIn(path); !w["a@example.com"].IsZero() {
 		t.Fatalf("warmed: %v", w)
 	}
 }
@@ -401,7 +402,7 @@ func TestWarmPick(t *testing.T) {
 		{"no prices, no cheap name", ids("gpt-6.1-sol", "gpt-6-sol"), none, "gpt-6.1-sol"},
 		{"the model's own price first", []catalog.Model{{ID: "gpt-6.1-sol"}, {ID: "x", Price: &catalog.Price{Input: 0.01, Output: 0.01}}}, priced, "x"},
 	} {
-		if got := warmPick(c.ms, c.price).ID; got != c.want {
+		if got := codex.WarmPick(c.ms, c.price).ID; got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}

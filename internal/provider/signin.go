@@ -31,6 +31,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/signinpage"
 	"github.com/yetone/magpie/internal/privacy/redact"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -346,7 +347,7 @@ func (s *signInFlow) begin() error {
 			return err
 		}
 	case "codex":
-		if s.site == CodexDeviceSite {
+		if s.site == codex.CodexDeviceSite {
 			// a code entered on ChatGPT's device page: nothing comes back
 			// to this computer (codex_device_signin.go)
 			return startCodexDeviceSignIn(s)
@@ -964,7 +965,7 @@ func addLoginAs(in *savedLogin, update bool) (using bool, err error) {
 		// kept access token only: Codex would renew it, so it is magpie's
 		// alone, and never the one Codex holds here or in another folder
 		if signedIn && (sameLogin(live, l) || sameRefresh(live.Auth, l.Auth)) || codexHeldFolder(ls, l) != "" {
-			return false, errAccessOnlyHeld
+			return false, codex.ErrAccessOnlyHeld
 		}
 		using = false
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // resetBackend stands in for the ChatGPT backend of accounts that are out
@@ -153,7 +154,7 @@ func resetsTraced(srv *Server) []string {
 func TestCodexAutoResetOneAccount(t *testing.T) {
 	codexSignedIn(t)
 	b := newResetBackend(t, "acct-1")
-	if err := provider.SetCodexAutoReset("Me@example.com", true); err != nil {
+	if err := providercodex.SetCodexAutoReset("Me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
@@ -183,7 +184,7 @@ func TestCodexAutoResetOneAccount(t *testing.T) {
 func TestCodexAutoResetAfterEveryAccount(t *testing.T) {
 	codexSignedIn(t, "spare@example.com")
 	b := newResetBackend(t, "acct-1", "acct-2")
-	if err := provider.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := providercodex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
@@ -221,12 +222,12 @@ func TestCodexAutoResetNot(t *testing.T) {
 			b := newResetBackend(t, "acct-1")
 			b.week["acct-1"], b.held["acct-1"], b.gone = c.week, c.held, c.gone
 			if c.on {
-				if err := provider.SetCodexAutoReset("me@example.com", true); err != nil {
+				if err := providercodex.SetCodexAutoReset("me@example.com", true); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if c.expiringOnly {
-				if err := provider.SetCodexAutoResetCase("me@example.com", provider.ResetCaseWeek, false); err != nil {
+				if err := providercodex.SetCodexAutoResetCase("me@example.com", providercodex.ResetCaseWeek, false); err != nil {
 					t.Fatal(err)
 				}
 			}

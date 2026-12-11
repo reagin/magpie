@@ -4,9 +4,9 @@ import (
 	"context"
 	"log"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // The Codex app greys its Send for every model, magpie's included, while
@@ -14,22 +14,6 @@ import (
 // its provider and its app-server restarted (codex_app_server.go). What
 // follows tells the account is out as soon as a reply says so, not at the
 // next look five minutes on.
-
-// codexLiveChecks counts the running loops that keep Codex on an account
-// with room (KeepOnAnAccountWithRoom) past their first reading: while one
-// does, a reply that says Codex's account is out has it read again at
-// once (CodexMayBeUsedUp). A test's gateway, gone within the minute
-// before that first reading, never turns it on, so tests never ask the
-// vendor.
-var codexLiveChecks atomic.Int32
-
-// codexRecheckEvery is the least time between two such readings.
-var codexRecheckEvery = 20 * time.Second
-
-var codexRecheck struct {
-	sync.Mutex
-	at time.Time
-}
 
 // codexReadNow reads whether Codex's account is out, and signs Codex in
 // to the next account with room when it is, as KeepOnAnAccountWithRoom's
@@ -46,16 +30,16 @@ var codexReadNow = func(user string) {
 	if _, err := SwitchWhenSpent(ctx, "codex"); err != nil {
 		log.Printf("codex: switching to an account with room: %v", err)
 	}
-	noteCodexUsedUp(known, CodexUsedUp(ctx))
+	codex.NoteCodexUsedUp(known, CodexUsedUp(ctx))
 }
 
 // CodexMayBeUsedUp is a reply's word that user's ChatGPT account may be
 // out (usage_limit_reached, or a window heard at 100%): for the account
 // Codex is signed in to, its allowance is read again at once, at most
-// every codexRecheckEvery, and a change told as the five-minute look tells
-// it (noteCodexUsedUp).
+// every codex.RecheckEvery, and a change told as the five-minute look tells
+// it (codex.NoteCodexUsedUp).
 func CodexMayBeUsedUp(user string) {
-	if codexLiveChecks.Load() <= 0 || user == "" {
+	if codex.LiveChecks.Load() <= 0 || user == "" {
 		return
 	}
 	active := ""
@@ -67,13 +51,13 @@ func CodexMayBeUsedUp(user string) {
 	if active == "" {
 		return
 	}
-	c := &codexRecheck
+	c := &codex.Recheck
 	c.Lock()
-	if time.Since(c.at) < codexRecheckEvery {
+	if time.Since(c.At) < codex.RecheckEvery {
 		c.Unlock()
 		return
 	}
-	c.at = time.Now()
+	c.At = time.Now()
 	c.Unlock()
 	go codexReadNow(active)
 }

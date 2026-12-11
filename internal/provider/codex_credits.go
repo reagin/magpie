@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -58,21 +59,13 @@ func CodexCreditsFirst(user string) bool {
 	return user != "" && slices.Contains(s.CodexCreditsFirst, user) && !slices.Contains(s.CodexNoCredits, user) && !slices.Contains(s.CodexCreditsLast, user)
 }
 
-// Ways a Codex account spends its credits, for SetCodexCreditsMode.
-const (
-	CreditsOn    = "on"    // in its place, the default
-	CreditsFirst = "first" // before moving to another account
-	CreditsLast  = "last"  // after everything else
-	CreditsOff   = "off"   // never: held when a window is used up
-)
-
 // SetCodexCredits turns that on or off for user. On is in its place:
 // it clears "first" and "last" too.
 func SetCodexCredits(user string, on bool) error {
 	if on {
-		return SetCodexCreditsMode(user, CreditsOn)
+		return SetCodexCreditsMode(user, codex.CreditsOn)
 	}
-	return SetCodexCreditsMode(user, CreditsOff)
+	return SetCodexCreditsMode(user, codex.CreditsOff)
 }
 
 // CodexCreditsMode is how user spends its credits: CreditsOn,
@@ -80,19 +73,19 @@ func SetCodexCredits(user string, on bool) error {
 func CodexCreditsMode(user string) string {
 	switch {
 	case !CodexCredits(user):
-		return CreditsOff
+		return codex.CreditsOff
 	case CodexCreditsLast(user):
-		return CreditsLast
+		return codex.CreditsLast
 	case CodexCreditsFirst(user):
-		return CreditsFirst
+		return codex.CreditsFirst
 	}
-	return CreditsOn
+	return codex.CreditsOn
 }
 
 // SetCodexCreditsMode sets how user spends its credits: CreditsOn,
 // CreditsFirst, CreditsLast or CreditsOff. One account has one of them.
 func SetCodexCreditsMode(user, mode string) error {
-	if mode != CreditsOn && mode != CreditsFirst && mode != CreditsLast && mode != CreditsOff {
+	if mode != codex.CreditsOn && mode != codex.CreditsFirst && mode != codex.CreditsLast && mode != codex.CreditsOff {
 		return fmt.Errorf("credits: %q is not on, first, last or off", mode)
 	}
 	user = accountKey(user)
@@ -103,11 +96,11 @@ func SetCodexCreditsMode(user, mode string) error {
 	s.CodexCreditsFirst = slices.DeleteFunc(s.CodexCreditsFirst, not)
 	if user != "" {
 		switch mode {
-		case CreditsOff:
+		case codex.CreditsOff:
 			s.CodexNoCredits = append(s.CodexNoCredits, user)
-		case CreditsFirst:
+		case codex.CreditsFirst:
 			s.CodexCreditsFirst = append(s.CodexCreditsFirst, user)
-		case CreditsLast:
+		case codex.CreditsLast:
 			s.CodexCreditsLast = append(s.CodexCreditsLast, user)
 		}
 	}

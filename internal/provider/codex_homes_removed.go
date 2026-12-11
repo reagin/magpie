@@ -15,13 +15,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
-
-// codexAsideMu guards the record's file.
-var codexAsideMu sync.Mutex
 
 // codexAsidePath is the record: a Codex folder to the hash of the sign-in
 // in it that the user removed from magpie (codexAsideKey).
@@ -37,10 +34,10 @@ func codexAsideKey(auth []byte) string {
 		return ""
 	}
 	if a.Tokens.RefreshToken != "" {
-		return codexGoneHash(a.Tokens.RefreshToken)
+		return codex.GoneHash(a.Tokens.RefreshToken)
 	}
 	if a.Tokens.AccessToken != "" {
-		return codexGoneHash(a.Tokens.AccessToken)
+		return codex.GoneHash(a.Tokens.AccessToken)
 	}
 	return ""
 }
@@ -69,8 +66,8 @@ func setCodexAside(dir string, auth []byte) error {
 	if key == "" {
 		return nil
 	}
-	codexAsideMu.Lock()
-	defer codexAsideMu.Unlock()
+	codex.AsideMu.Lock()
+	defer codex.AsideMu.Unlock()
 	m, err := readCodexAside()
 	if err != nil {
 		// a record that doesn't parse is kept aside, then begun again

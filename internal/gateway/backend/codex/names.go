@@ -2,7 +2,7 @@ package codex
 
 import (
 	"github.com/yetone/magpie/internal/gateway/ir"
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // NamesBack maps each declared tool's name the ChatGPT backend is
@@ -15,5 +15,5 @@ func NamesBack(tools []ir.Tool) map[string]string {
 	for _, t := range tools {
 		names = append(names, t.Name)
 	}
-	return provider.CodexToolNamesBack(names)
+	return codex.CodexToolNamesBack(names)
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -757,7 +758,7 @@ func smallCands(p provider.Provider, keep func(catalog.Model) bool) []smallCand 
 				continue
 			}
 		}
-		if m.ID == provider.CodexAutoReview {
+		if m.ID == codex.CodexAutoReview {
 			// Codex's reviewer, priced free for the reviews it runs, not
 			// a model to ask anything else of
 			continue

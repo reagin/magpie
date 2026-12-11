@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // NoteCodexLimits is provider.NoteCodexLimits, which tests watch.
@@ -48,7 +49,7 @@ func HeaderCredits(h http.Header) (on, ok bool) {
 	if !ok1 || !ok2 {
 		return false, false
 	}
-	return provider.CodexGoesOnCredits(has, unlimited, h.Get("x-codex-credits-balance")), true
+	return codex.CodexGoesOnCredits(has, unlimited, h.Get("x-codex-credits-balance")), true
 }
 
 // headerBool reads a header's bool as Codex does (parse_header_bool).
@@ -87,7 +88,7 @@ func EventCredits(data []byte) (on, ok bool) {
 	if ev.Credits.Balance != nil {
 		balance = *ev.Credits.Balance
 	}
-	return provider.CodexGoesOnCredits(*ev.Credits.Has, *ev.Credits.Unlimited, balance), true
+	return codex.CodexGoesOnCredits(*ev.Credits.Has, *ev.Credits.Unlimited, balance), true
 }
 
 // LearnAgain is how long a Codex account not known that answered is

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -15,7 +16,7 @@ import (
 // sandbox HOME.
 func setResetDays(t *testing.T, least, most int) {
 	t.Helper()
-	if err := SetCodexResetDays(least, most); err != nil {
+	if err := codex.SetCodexResetDays(least, most); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -62,7 +63,7 @@ func TestResetInDays(t *testing.T) {
 func TestSetCodexResetDays(t *testing.T) {
 	signIn(t)
 	for _, c := range [][2]int{{-1, 0}, {0, -1}, {0, settings.CodexResetDaysLimit + 1}, {8, 7}} {
-		if err := SetCodexResetDays(c[0], c[1]); err == nil {
+		if err := codex.SetCodexResetDays(c[0], c[1]); err == nil {
 			t.Errorf("%v taken", c)
 		}
 	}
@@ -139,7 +140,7 @@ func TestWeekResetKeptToTheDays(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			signIn(t)
 			spent := fakeResetCards(t)
-			if err := SetCodexAutoResetCase("me@example.com", ResetCaseWeek, true); err != nil {
+			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			setResetDays(t, c.least, c.most)
@@ -168,19 +169,19 @@ func TestSpendKeptToTheDays(t *testing.T) {
 	signIn(t)
 	spent := fakeResetCards(t)
 	setResetDays(t, 1, 7)
-	if out, err := spendCodexReset(t.Context(), "me@example.com", "soon", ResetUsedExpiring); err != nil || out.Code != resetNoneInDays {
+	if out, err := spendCodexReset(t.Context(), "me@example.com", "soon", codex.ResetUsedExpiring); err != nil || out.Code != codex.ResetNoneInDays {
 		t.Fatalf("expiring, out of the days: %+v %v", out, err)
 	}
-	if out, err := spendCodexReset(t.Context(), "me@example.com", "", ResetUsedWeek); err != nil || out.Code != "reset" {
+	if out, err := spendCodexReset(t.Context(), "me@example.com", "", codex.ResetUsedWeek); err != nil || out.Code != "reset" {
 		t.Fatalf("the week's: %+v %v", out, err)
 	}
-	if out, err := spendCodexReset(t.Context(), "me@example.com", "far", ResetUsedByHand); err != nil || out.Code != "reset" {
+	if out, err := spendCodexReset(t.Context(), "me@example.com", "far", codex.ResetUsedByHand); err != nil || out.Code != "reset" {
 		t.Fatalf("by hand: %+v %v", out, err)
 	}
 	if got := spent(); len(got) != 2 || got[0] != "mid" || got[1] != "far" {
 		t.Fatalf("spent %v, want mid by itself and far by hand", got)
 	}
-	if (ResetOutcome{Code: resetNoneInDays}).Text() == resetNoneInDays {
+	if (codex.ResetOutcome{Code: codex.ResetNoneInDays}).Text() == codex.ResetNoneInDays {
 		t.Fatal("none_in_days has no words")
 	}
 }
@@ -196,9 +197,9 @@ func TestExpiringResetKeptToTheDays(t *testing.T) {
 	a := Allowance{{Used: 40, Resets: now.Add(72 * time.Hour), Span: 7 * 24 * time.Hour}}.restartedBy(until)
 	check := func() string {
 		e := expiringResets{next: map[string]time.Time{}}
-		out, err := e.check("me@example.com", now, func() ([]QuotaWindow, *ResetCredits, error) {
-			return used, &ResetCredits{Count: 1, Until: &until}, nil
-		}, func() (ResetOutcome, error) { return ResetOutcome{Code: "reset"}, nil })
+		out, err := e.check("me@example.com", now, func() ([]QuotaWindow, *codex.ResetCredits, error) {
+			return used, &codex.ResetCredits{Count: 1, Until: &until}, nil
+		}, func() (codex.ResetOutcome, error) { return codex.ResetOutcome{Code: "reset"}, nil })
 		if err != nil {
 			t.Fatal(err)
 		}

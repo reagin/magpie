@@ -13,6 +13,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // namesBackend stands in for the ChatGPT backend's check of tool names:
@@ -183,16 +184,16 @@ func TestCodexToolNamesTheBackendTakes(t *testing.T) {
 // goes byte for byte.
 func TestCodexToolNamesKeepValid(t *testing.T) {
 	for _, name := range []string{"Read", "mcp__claude_ai_Gmail__search", "functions.exec_command", "a-b_c.d"} {
-		if got := provider.CodexToolName(name); got != name {
+		if got := codex.CodexToolName(name); got != name {
 			t.Errorf("%q became %q", name, got)
 		}
 	}
 	body := []byte(`{"model":"gpt-5.5","input":[{"type":"function_call","call_id":"c","name":"Read","arguments":"{}"}],"tools":[{"type":"function","name":"Read"}]}`)
-	if got := provider.CodexToolNames(body); string(got) != string(body) {
+	if got := codex.CodexToolNames(body); string(got) != string(body) {
 		t.Errorf("changed: %s", got)
 	}
 	long := strings.Repeat("工具", 40)
-	if got := provider.CodexToolName(long); !backendNameOK.MatchString(got) || len(got) > 64 || got != provider.CodexToolName(long) {
+	if got := codex.CodexToolName(long); !backendNameOK.MatchString(got) || len(got) > 64 || got != codex.CodexToolName(long) {
 		t.Errorf("long name became %q", got)
 	}
 }

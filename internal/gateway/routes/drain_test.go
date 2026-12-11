@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // dzxx0496 on Discord: free accounts one after another, each until its
@@ -77,9 +78,9 @@ func TestDrainStaysThroughARateLimit(t *testing.T) {
 		t.Fatalf("a key: %v, want it kept first", got)
 	}
 	low := a
-	low.Used = provider.SpentShare
+	low.Used = codex.SpentShare
 	if got := Apply(Drain, pool, []Seat{low, b}); !slices.Equal(got, []int{0, 1}) {
-		t.Fatalf("a at %v%%: %v, want it kept first", provider.SpentShare, got)
+		t.Fatalf("a at %v%%: %v, want it kept first", codex.SpentShare, got)
 	}
 }
 

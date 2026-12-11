@@ -196,7 +196,7 @@ func TestAgyAutoSwitchLeavesBusyAcp(t *testing.T) {
 
 // The gateway's loop, waiting on Orca's agy, makes the switch at its next
 // look once it is idle rather than at the next full look, and not again
-// within loginSwitchEvery of one it ended: an editor that starts it again
+// within codex.LoginSwitchEvery of one it ended: an editor that starts it again
 // at once doesn't have agy's usage read every agyWaitEvery.
 func TestAgyAcpOnlyHolds(t *testing.T) {
 	agyWorld(t, true)

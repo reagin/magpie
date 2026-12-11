@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // ---- OpenAI Responses -------------------------------------------------------
@@ -1856,10 +1857,10 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 	if r.CacheKey != "" {
 		out["prompt_cache_key"] = r.CacheKey
 	}
-	if r.System != "" && provider.InstructionsAfterInput(model) {
+	if r.System != "" && providercodex.InstructionsAfterInput(model) {
 		// GPT-6.2 reads top-level instructions after the input, uncached
 		// every turn: the system prompt goes first in it instead
-		out["input"] = append([]any{provider.DeveloperMessage(r.System)}, input...)
+		out["input"] = append([]any{providercodex.DeveloperMessage(r.System)}, input...)
 	} else if r.System != "" {
 		out["instructions"] = r.System
 	}

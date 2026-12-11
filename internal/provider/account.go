@@ -35,6 +35,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -84,7 +85,7 @@ type Account struct {
 	renew func(ctx context.Context, stale string) (tok, accountID string, err error)
 	body  func(body []byte) []byte // request tweaks the backend insists on
 	// uncapped: body drops the reply limit the client named, as the
-	// ChatGPT backend refuses max_output_tokens (codexBody, siwcBody), so
+	// ChatGPT backend refuses max_output_tokens (codex.Body, siwcBody), so
 	// a reply asked for one token runs whole (DropsOutputCap)
 	uncapped bool
 	models   func() []catalog.Model
@@ -1123,7 +1124,7 @@ func codexAccount(home string) (Provider, bool) {
 // codexProvider is the Codex provider of acct: Codex's own sign-in, or
 // the saved account in its place (codexStandInAccount).
 func codexProvider(acct *Account) Provider {
-	acct.body, acct.uncapped = codexBody, true
+	acct.body, acct.uncapped = codex.Body, true
 	acct.models = catalog.Codex
 	acct.listedOnly = true
 	acct.fetch = func(ctx context.Context) ([]catalog.Model, error) {
@@ -1192,7 +1193,7 @@ func codexTokenRenewing(ctx context.Context, dir, stale string) (tok, accountID 
 			return a.Tokens.AccessToken, codexAccountID(a), nil
 		}
 	}
-	var se *codexStoreError
+	var se *codex.StoreError
 	if errors.As(err, &se) {
 		return "", "", se
 	}
@@ -1209,7 +1210,7 @@ func codexTokenRenewing(ctx context.Context, dir, stale string) (tok, accountID 
 	if err != nil {
 		// OpenAI refused this sign-in for good: Codex is signed out to
 		// magpie's wiring until it is signed in again (#4308)
-		if errors.As(err, new(codexRefreshGoneError)) {
+		if errors.As(err, new(codex.RefreshGoneError)) {
 			noteCodexSignInGone(dir, a.Tokens.RefreshToken)
 		}
 		return "", "", err
@@ -1328,9 +1329,9 @@ func codexRefresh(ctx context.Context, raw map[string]any, reason string) (strin
 	}
 	if res.StatusCode != 200 || json.Unmarshal(b, &fresh) != nil || fresh.AccessToken == "" {
 		err := refreshFailed(res.StatusCode, "Codex", "Codex is signed out (token refresh failed); sign in to this account again")
-		if res.StatusCode != 200 && codexRefreshGone(res.StatusCode, b) {
+		if res.StatusCode != 200 && codex.RefreshGone(res.StatusCode, b) {
 			// refused for good, by Codex's own rule (#4308)
-			err = codexRefreshGoneError{err}
+			err = codex.RefreshGoneError{Err: err}
 		}
 		return "", err
 	}

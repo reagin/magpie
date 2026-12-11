@@ -2,7 +2,6 @@ package provider
 
 import (
 	"encoding/json"
-	"github.com/yetone/magpie/internal/platform/testenv"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,7 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/testenv"
+
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // An account signed in while magpie runs gets its vendor's list the next
@@ -136,10 +138,10 @@ func codexSignedIn(t *testing.T, home string) {
 // the machine's own Codex CLI out of the version it is asked with.
 func codexListedAt(t *testing.T, base string) {
 	t.Helper()
-	oldBase, oldExe := CodexBase, codexExecutable
+	oldBase, oldExe := CodexBase, codex.Executable
 	CodexBase = base + "/backend-api/codex"
-	codexExecutable = func() string { return "" }
-	t.Cleanup(func() { CodexBase, codexExecutable = oldBase, oldExe })
+	codex.Executable = func() string { return "" }
+	t.Cleanup(func() { CodexBase, codex.Executable = oldBase, oldExe })
 }
 
 // codexListOf is ChatGPT's answer listing the models named.

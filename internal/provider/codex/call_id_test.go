@@ -1,4 +1,4 @@
-package provider
+package codex
 
 import (
 	"encoding/json"
@@ -23,7 +23,7 @@ func TestCodexBodyShortensForeignCallIDs(t *testing.T) {
 			var got struct {
 				Input []map[string]any `json:"input"`
 			}
-			if err := json.Unmarshal(codexBody(body), &got); err != nil {
+			if err := json.Unmarshal(Body(body), &got); err != nil {
 				t.Fatal(err)
 			}
 			if len(got.Input) != len(input) {
@@ -42,7 +42,7 @@ func TestCodexBodyShortensForeignCallIDs(t *testing.T) {
 			var again struct {
 				Input []map[string]any `json:"input"`
 			}
-			json.Unmarshal(codexBody(body), &again)
+			json.Unmarshal(Body(body), &again)
 			if id != again.Input[0]["call_id"] {
 				t.Fatal("mapping changed between requests")
 			}

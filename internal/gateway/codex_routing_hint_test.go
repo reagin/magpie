@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // PaulT on Discord: gpt-6.2-astra at Ultrafast, on two Pro accounts,
@@ -76,7 +77,7 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 
 	// the tier set for Codex in place of the one it asked, on Codex's own
 	// sign-in's route and through magpie's provider
-	if err := provider.SetCodexServiceTier("priority"); err != nil {
+	if err := providercodex.SetCodexServiceTier("priority"); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := send(backend, "chatgpt-token", "ultrafast", codexHint("ultrafast")), []string{"acct-plus:priority model=gpt-6-luna;tier=priority"}; !slices.Equal(got, want) {
@@ -85,7 +86,7 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 	if got, want := send("/v1/responses", TokenFor("codex"), "ultrafast", codexHint("ultrafast")), []string{"acct-plus:priority model=gpt-6-luna;tier=priority"}; !slices.Equal(got, want) {
 		t.Errorf("set priority, asked ultrafast through /v1/responses: %q, want %q", got, want)
 	}
-	if err := provider.SetCodexServiceTier(""); err != nil {
+	if err := providercodex.SetCodexServiceTier(""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -110,10 +111,10 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 	if err := provider.SetLoginOn("codex", "pro@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetCodexServiceTier("priority"); err != nil {
+	if err := providercodex.SetCodexServiceTier("priority"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { provider.SetCodexServiceTier("") })
+	t.Cleanup(func() { providercodex.SetCodexServiceTier("") })
 	if got, want := send(backend, "chatgpt-token", "ultrafast", codexHint("ultrafast")), []string{"acct-plus:priority model=gpt-6-luna;tier=priority"}; !slices.Equal(got, want) {
 		t.Errorf("Codex's own sign-in, set priority, asked ultrafast: %q, want %q", got, want)
 	}

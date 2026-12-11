@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // accessOnlyLogin is the saved account user as Logins has it.
@@ -81,7 +83,7 @@ func TestCodexAccessOnlyNeverRefreshed(t *testing.T) {
 		}
 	}
 	l := accessOnlyLogin(t, "me@example.com")
-	if l.Lapsed != accessOnlyLapse("me@example.com") {
+	if l.Lapsed != codex.AccessOnlyLapse("me@example.com") {
 		t.Fatalf("lapsed %q", l.Lapsed)
 	}
 	if _, _, err := savedLoginToken(context.Background(), "codex", "me@example.com"); !errors.As(err, new(refreshRefused)) {

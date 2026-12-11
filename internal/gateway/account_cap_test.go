@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	providercodex "github.com/yetone/magpie/internal/provider/codex"
 )
 
 // capUsage stands in for the accounts' windows as last read: the five
@@ -115,7 +116,7 @@ func TestAccountCapSpendsNoCodexReset(t *testing.T) {
 	b := newResetBackend(t)
 	b.week["acct-1"], b.held["acct-1"] = 80, 1
 	capUsage(t, map[string]float64{"me@example.com": 80})
-	if err := provider.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := providercodex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {

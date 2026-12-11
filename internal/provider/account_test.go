@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // fakeJWT is a token whose payload is the given claims; nobody checks the
@@ -113,9 +114,9 @@ func isolate(t testing.TB) {
 	forgetPlanQuotas()
 	ForgetBalances()
 	// nor when another test asked a saved account's list
-	codexSavedAsked.Lock()
-	codexSavedAsked.m = map[string]time.Time{}
-	codexSavedAsked.Unlock()
+	codex.SavedAsked.Lock()
+	codex.SavedAsked.M = map[string]time.Time{}
+	codex.SavedAsked.Unlock()
 	// nor which Codex sign-in another test's ChatGPT API account was found
 	// to be (siwcTwin)
 	forgetSIWCTwins()

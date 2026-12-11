@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -43,19 +44,19 @@ func TestWeekUsedUp(t *testing.T) {
 // The setting is kept by account, whatever its case, and turned off again.
 func TestSetCodexAutoReset(t *testing.T) {
 	signIn(t)
-	if err := SetCodexAutoReset(" Me@Example.com ", true); err != nil {
+	if err := codex.SetCodexAutoReset(" Me@Example.com ", true); err != nil {
 		t.Fatal(err)
 	}
 	if got := settings.Load().CodexAutoReset; !slices.Equal(got, []string{"me@example.com"}) {
 		t.Fatalf("kept %v", got)
 	}
-	if !CodexAutoReset("ME@example.com") || CodexAutoReset("other@example.com") || CodexAutoReset("") {
+	if !codex.CodexAutoReset("ME@example.com") || codex.CodexAutoReset("other@example.com") || codex.CodexAutoReset("") {
 		t.Fatal("read back wrong")
 	}
-	if err := SetCodexAutoReset("me@example.com", false); err != nil {
+	if err := codex.SetCodexAutoReset("me@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if CodexAutoReset("me@example.com") || len(settings.Load().CodexAutoReset) != 0 {
+	if codex.CodexAutoReset("me@example.com") || len(settings.Load().CodexAutoReset) != 0 {
 		t.Fatal("still on")
 	}
 }
@@ -72,19 +73,19 @@ func TestCodexAutoResetCases(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	if week, expiring := CodexAutoResetWhen("Me@example.com"); !week || !expiring {
+	if week, expiring := codex.CodexAutoResetWhen("Me@example.com"); !week || !expiring {
 		t.Fatalf("kept from before: week %v expiring %v, want both", week, expiring)
 	}
-	if err := SetCodexAutoResetCase("Me@example.com", ResetCaseWeek, false); err != nil {
+	if err := codex.SetCodexAutoResetCase("Me@example.com", codex.ResetCaseWeek, false); err != nil {
 		t.Fatal(err)
 	}
-	if week, expiring := CodexAutoResetWhen("me@example.com"); week || !expiring {
+	if week, expiring := codex.CodexAutoResetWhen("me@example.com"); week || !expiring {
 		t.Fatalf("week off: week %v expiring %v", week, expiring)
 	}
-	if got := settings.Load().CodexAutoResetOnly; got["me@example.com"] != ResetCaseExpiring {
+	if got := settings.Load().CodexAutoResetOnly; got["me@example.com"] != codex.ResetCaseExpiring {
 		t.Fatalf("kept %v", got)
 	}
-	if !AutoResets("codex", "me@example.com") || AutoResetsWeek("codex", "me@example.com") {
+	if !codex.AutoResets("codex", "me@example.com") || codex.AutoResetsWeek("codex", "me@example.com") {
 		t.Fatal("AutoResets is either time, AutoResetsWeek the week's only")
 	}
 
@@ -98,21 +99,21 @@ func TestCodexAutoResetCases(t *testing.T) {
 	}
 	until := time.Now().Add(time.Hour)
 	used := []QuotaWindow{{Span: 5 * time.Hour, Used: 30}}
-	if got := resetRunsOut("codex", "me@example.com", used, &ResetCredits{Count: 1, Until: &until}); !got.Equal(until) {
+	if got := resetRunsOut("codex", "me@example.com", used, &codex.ResetCredits{Count: 1, Until: &until}); !got.Equal(until) {
 		t.Fatalf("routing doesn't count on the one about to run out: %v", got)
 	}
 
 	// the week on and the expiring off: the other way round
-	if err := SetCodexAutoResetCase("me@example.com", ResetCaseWeek, true); err != nil {
+	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetCodexAutoResetCase("me@example.com", ResetCaseExpiring, false); err != nil {
+	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseExpiring, false); err != nil {
 		t.Fatal(err)
 	}
-	if week, expiring := CodexAutoResetWhen("me@example.com"); !week || expiring {
+	if week, expiring := codex.CodexAutoResetWhen("me@example.com"); !week || expiring {
 		t.Fatalf("week only: week %v expiring %v", week, expiring)
 	}
-	if got := resetRunsOut("codex", "me@example.com", used, &ResetCredits{Count: 1, Until: &until}); !got.IsZero() {
+	if got := resetRunsOut("codex", "me@example.com", used, &codex.ResetCredits{Count: 1, Until: &until}); !got.IsZero() {
 		t.Fatalf("kept to the week, routing counts on the one about to run out: %v", got)
 	}
 	if out, err := AutoUseCodexReset(t.Context(), "me@example.com"); err != nil || out.Code != "reset" {
@@ -120,16 +121,16 @@ func TestCodexAutoResetCases(t *testing.T) {
 	}
 
 	// both off: gone from the list; both on again: nothing kept narrowing it
-	if err := SetCodexAutoResetCase("me@example.com", ResetCaseWeek, false); err != nil {
+	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, false); err != nil {
 		t.Fatal(err)
 	}
-	if s := settings.Load(); len(s.CodexAutoReset) != 0 || len(s.CodexAutoResetOnly) != 0 || CodexAutoReset("me@example.com") {
+	if s := settings.Load(); len(s.CodexAutoReset) != 0 || len(s.CodexAutoResetOnly) != 0 || codex.CodexAutoReset("me@example.com") {
 		t.Fatalf("both off: %v %v", s.CodexAutoReset, s.CodexAutoResetOnly)
 	}
-	if err := SetCodexAutoResetCase("me@example.com", "sometimes", true); err == nil {
+	if err := codex.SetCodexAutoResetCase("me@example.com", "sometimes", true); err == nil {
 		t.Fatal("an unknown time was taken")
 	}
-	if err := SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings.Load(); !slices.Equal(s.CodexAutoReset, []string{"me@example.com"}) || len(s.CodexAutoResetOnly) != 0 {
@@ -141,14 +142,14 @@ func TestCodexAutoResetCases(t *testing.T) {
 // until the week it was spent in ends.
 func TestAutoResetKeptPastRestart(t *testing.T) {
 	signIn(t)
-	if err := SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	a := &autoReset
 	a.Lock()
 	a.path = "" // read afresh
 	a.load()
-	a.spent["me@example.com"] = autoResetSpent{Until: time.Now().Add(72 * time.Hour), At: time.Now().Add(-time.Hour), Out: ResetOutcome{Code: "reset", Windows: 2}}
+	a.spent["me@example.com"] = codex.AutoResetSpent{Until: time.Now().Add(72 * time.Hour), At: time.Now().Add(-time.Hour), Out: codex.ResetOutcome{Code: "reset", Windows: 2}}
 	a.save()
 	a.path = "" // as a new magpie would
 	a.Unlock()
@@ -172,7 +173,7 @@ func TestAutoResetKeptPastRestart(t *testing.T) {
 // with it. The use itself is still kept.
 func TestAutoResetUnreadableKeptAside(t *testing.T) {
 	signIn(t)
-	if err := SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	p := autoReset.where()
@@ -267,22 +268,22 @@ func unreadableAutoReset(t *testing.T) {
 // used by hand, doesn't.
 func TestAutoResetUnreadableReadsResetsUsed(t *testing.T) {
 	for name, c := range map[string]struct {
-		uses  []ResetUse
+		uses  []codex.ResetUse
 		spent int32
 	}{
-		"auto-used an hour ago": {[]ResetUse{{User: "Me@example.com", At: time.Now().Add(-time.Hour), Why: ResetUsedWeek, Windows: 2}}, 0},
-		"auto-used 8 days ago":  {[]ResetUse{{User: "me@example.com", At: time.Now().Add(-8 * 24 * time.Hour), Why: ResetUsedWeek}}, 1},
-		"used by hand":          {[]ResetUse{{User: "me@example.com", At: time.Now().Add(-time.Hour), Why: ResetUsedByHand}}, 1},
-		"another account's use": {[]ResetUse{{User: "other@example.com", At: time.Now().Add(-time.Hour), Why: ResetUsedWeek}}, 1},
+		"auto-used an hour ago": {[]codex.ResetUse{{User: "Me@example.com", At: time.Now().Add(-time.Hour), Why: codex.ResetUsedWeek, Windows: 2}}, 0},
+		"auto-used 8 days ago":  {[]codex.ResetUse{{User: "me@example.com", At: time.Now().Add(-8 * 24 * time.Hour), Why: codex.ResetUsedWeek}}, 1},
+		"used by hand":          {[]codex.ResetUse{{User: "me@example.com", At: time.Now().Add(-time.Hour), Why: codex.ResetUsedByHand}}, 1},
+		"another account's use": {[]codex.ResetUse{{User: "other@example.com", At: time.Now().Add(-time.Hour), Why: codex.ResetUsedWeek}}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			signIn(t)
-			if err := SetCodexAutoReset("me@example.com", true); err != nil {
+			if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 				t.Fatal(err)
 			}
 			b, _ := json.Marshal(c.uses)
-			os.MkdirAll(filepath.Dir(resetsUsedPath()), 0o755)
-			if err := os.WriteFile(resetsUsedPath(), b, 0o600); err != nil {
+			os.MkdirAll(filepath.Dir(codex.ResetsUsedPath()), 0o755)
+			if err := os.WriteFile(codex.ResetsUsedPath(), b, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			unreadableAutoReset(t)
@@ -301,11 +302,11 @@ func TestAutoResetUnreadableReadsResetsUsed(t *testing.T) {
 // reset by itself, past a restart too, until a week has gone by.
 func TestAutoResetNothingKnownSpendsNone(t *testing.T) {
 	signIn(t)
-	if err := SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	os.MkdirAll(filepath.Dir(resetsUsedPath()), 0o755)
-	if err := os.WriteFile(resetsUsedPath(), make([]byte, 32), 0o600); err != nil {
+	os.MkdirAll(filepath.Dir(codex.ResetsUsedPath()), 0o755)
+	if err := os.WriteFile(codex.ResetsUsedPath(), make([]byte, 32), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	unreadableAutoReset(t)
@@ -323,9 +324,9 @@ func TestAutoResetNothingKnownSpendsNone(t *testing.T) {
 	}
 	autoReset.Lock()
 	autoReset.load()
-	s := autoReset.spent[autoResetAny]
+	s := autoReset.spent[codex.AutoResetAny]
 	autoReset.Unlock()
-	if d := time.Until(s.Until); d < 6*24*time.Hour || d > autoResetWeek {
+	if d := time.Until(s.Until); d < 6*24*time.Hour || d > codex.AutoResetWeek {
 		t.Fatalf("held off until %v", s.Until)
 	}
 }

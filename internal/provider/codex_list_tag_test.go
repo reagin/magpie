@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -193,13 +194,13 @@ func TestCodexListTagFollowsChanges(t *testing.T) {
 	})
 }
 
-// What the stamp can't see reaches the tag within codexListTagFor.
+// What the stamp can't see reaches the tag within codex.ListTagFor.
 func TestCodexListTagBuiltAgainAfterItsTime(t *testing.T) {
 	listTagHome(t)
 	CodexListTag()
-	old := codexListTagFor
-	codexListTagFor = 0
-	t.Cleanup(func() { codexListTagFor = old })
+	old := codex.ListTagFor
+	codex.ListTagFor = 0
+	t.Cleanup(func() { codex.ListTagFor = old })
 	if n, _ := measure(func() { CodexListTag() }); n < 1000 {
 		t.Errorf("past its time, the tag took %.0f allocations a call: not built again", n)
 	}

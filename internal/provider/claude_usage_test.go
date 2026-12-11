@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // fakeClaudeUsage has Claude Code's /usage print out (or fail with err),
@@ -393,7 +395,7 @@ func TestClaudeResetTimeWithinItsWindow(t *testing.T) {
 				t.Errorf("read %v: %s %+v", read, w.Name, w)
 			}
 		}
-		if full := allowanceOf(ws, time.Now()).Full("claude-fable-5-1", SpentShare, time.Now()); !full.IsZero() {
+		if full := allowanceOf(ws, time.Now()).Full("claude-fable-5-1", codex.SpentShare, time.Now()); !full.IsZero() {
 			t.Errorf("read %v: held until %v", read, full)
 		}
 	}

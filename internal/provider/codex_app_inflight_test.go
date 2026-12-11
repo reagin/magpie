@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // codexRollout writes a Codex session file under home's sessions: a turn
@@ -43,24 +45,24 @@ func codexRollout(t *testing.T, home string, at time.Time, out int, done bool) s
 // back. Only the tail was read, and such a turn (a tool's long output, an
 // image, an hour of work: the owner's own run 22 MB) counted as none, so
 // the Codex app's app-server was ended under it at the first gap of
-// codexAppIdle between two of its requests (Norethcy on X).
+// codex.AppIdle between two of its requests (Norethcy on X).
 func TestCodexTurnOpenPastTheTail(t *testing.T) {
 	home := t.TempDir()
 	now := time.Now()
 	since := now.Add(-time.Minute)
-	for _, size := range []int{sessionTurnTail + 1, 3*sessionTurnTail + 12345, 22 << 20} {
+	for _, size := range []int{codex.SessionTurnTail + 1, 3*codex.SessionTurnTail + 12345, 22 << 20} {
 		codexRollout(t, home, now, size, false)
-		if !codexTurnOpen(home, now, time.Time{}) {
+		if !codex.TurnOpen(home, now, time.Time{}) {
 			t.Fatalf("a turn %d bytes long, running: not open", size)
 		}
-		if !codexTurnOpen(home, now, since) {
+		if !codex.TurnOpen(home, now, since) {
 			t.Fatalf("a turn %d bytes long started after the app-servers: not open", size)
 		}
-		if codexTurnOpen(home, now, now.Add(time.Hour)) {
+		if codex.TurnOpen(home, now, now.Add(time.Hour)) {
 			t.Fatalf("a turn %d bytes long started before the app-servers: open", size)
 		}
 		codexRollout(t, home, now, size, true)
-		if codexTurnOpen(home, now, time.Time{}) {
+		if codex.TurnOpen(home, now, time.Time{}) {
 			t.Fatalf("a turn %d bytes long, ended: open", size)
 		}
 	}
@@ -82,12 +84,12 @@ func TestCodexTurnOpenMarkAcrossReads(t *testing.T) {
 		at := strings.Index(line, `"type":"`+mark+`"`)
 		for cut := 1; cut < len(`"type":"`+mark+`"`); cut++ {
 			// the mark begins cut bytes before the last read's start
-			tail := sessionTurnTail + cut - (len(line) - at)
+			tail := codex.SessionTurnTail + cut - (len(line) - at)
 			body := head + line + strings.Repeat(" ", tail)
 			if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if got, want := codexTurnOpen(home, now, time.Time{}), mark == "task_started"; got != want {
+			if got, want := codex.TurnOpen(home, now, time.Time{}), mark == "task_started"; got != want {
 				t.Fatalf("%s %d bytes into the read before: open %v, want %v", mark, cut, got, want)
 			}
 		}
@@ -101,7 +103,7 @@ func TestCodexTurnOpenMarkAcrossReads(t *testing.T) {
 // grown past what was read of it, and a tool ran between two of its
 // requests: magpie took the gap for the turn's end. And a turn that went
 // on through magpie after the account ran out is served, not stuck on
-// it: a tool running over codexTurnStuckAfter in it doesn't let the
+// it: a tool running over codex.TurnStuckAfter in it doesn't let the
 // app-server be ended under it. The app-server is restarted once the
 // turn ends.
 func TestCodexAppServerWaitsForATurnTheFallbackServes(t *testing.T) {
@@ -109,11 +111,11 @@ func TestCodexAppServerWaitsForATurnTheFallbackServes(t *testing.T) {
 	s := stubCodexApp(t)
 	home := codexHome()
 	start := time.Now()
-	oldTurn, oldStart := codexTurnRunning, codexServerStart
-	t.Cleanup(func() { codexTurnRunning, codexServerStart = oldTurn, oldStart })
-	codexTurnRunning = func(home string, now, since time.Time) bool { return codexTurnOpen(home, now, since) }
+	oldTurn, oldStart := codex.TurnRunning, codex.ServerStart
+	t.Cleanup(func() { codex.TurnRunning, codex.ServerStart = oldTurn, oldStart })
+	codex.TurnRunning = func(home string, now, since time.Time) bool { return codex.TurnOpen(home, now, since) }
 	// the app's app-server started before the turn
-	codexServerStart = func(int) (time.Time, error) { return start.Add(-time.Hour), nil }
+	codex.ServerStart = func(int) (time.Time, error) { return start.Add(-time.Hour), nil }
 
 	s.running = []int{60}
 	step := func(at time.Duration, inFlight int, last time.Duration) []int {
@@ -136,10 +138,10 @@ func TestCodexAppServerWaitsForATurnTheFallbackServes(t *testing.T) {
 	if got := step(30*time.Second, 0, 15*time.Second); got != nil {
 		t.Fatalf("a tool running in a turn past 512 KB, 15s after the fallback's reply: ended %v", got)
 	}
-	// the tool runs on, past codexTurnStuckAfter, and writes nothing
+	// the tool runs on, past codex.TurnStuckAfter, and writes nothing
 	s.written = false
-	if got := step(30*time.Second+codexTurnStuckAfter+time.Second, 0, 15*time.Second); got != nil {
-		t.Fatalf("a tool running over %s in a turn the fallback served: ended %v", codexTurnStuckAfter, got)
+	if got := step(30*time.Second+codex.TurnStuckAfter+time.Second, 0, 15*time.Second); got != nil {
+		t.Fatalf("a tool running over %s in a turn the fallback served: ended %v", codex.TurnStuckAfter, got)
 	}
 	// the turn ends
 	codexRollout(t, home, start, 600<<10, true)
@@ -154,19 +156,19 @@ func TestCodexAppServerWaitsForATurnTheFallbackServes(t *testing.T) {
 func TestCodexAppServerEndLooksAtRequestsAgain(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
-	old := CodexBeforeAppEnd
-	t.Cleanup(func() { CodexBeforeAppEnd = old })
+	old := codex.CodexBeforeAppEnd
+	t.Cleanup(func() { codex.CodexBeforeAppEnd = old })
 	now := time.Now()
 	s.running = []int{60}
 	inFlight := 0
 	busy := func() (int, time.Time) { return inFlight, now.Add(-time.Minute) }
 	codexAppStep(context.Background(), now, busy)
-	CodexBeforeAppEnd = func(string) { inFlight = 1 } // a request begins meanwhile
+	codex.CodexBeforeAppEnd = func(string) { inFlight = 1 } // a request begins meanwhile
 	s.route = "elsewhere"
 	if got := codexAppStep(context.Background(), now, busy); got != nil {
 		t.Fatalf("a request began before the end: ended %v", got)
 	}
-	CodexBeforeAppEnd = nil
+	codex.CodexBeforeAppEnd = nil
 	inFlight = 0
 	if got := codexAppStep(context.Background(), now.Add(time.Minute), func() (int, time.Time) { return 0, now }); !slices.Equal(got, []int{60}) {
 		t.Fatalf("idle again: ended %v, want [60]", got)
@@ -180,7 +182,7 @@ func TestCodexAppNotReopenedWhileItSends(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
 	reopened := 0
-	CodexAppReopen = func(context.Context) error { reopened++; return nil }
+	codex.CodexAppReopen = func(context.Context) error { reopened++; return nil }
 	start := time.Now()
 	s.running, s.noNext = []int{60}, true
 	idle := func() (int, time.Time) { return 0, start.Add(-time.Minute) }
@@ -190,8 +192,8 @@ func TestCodexAppNotReopenedWhileItSends(t *testing.T) {
 		t.Fatalf("ended %v, want [60]", got)
 	}
 	sending := func() (int, time.Time) { return 1, start.Add(time.Second) }
-	codexAppStep(context.Background(), start.Add(codexAppBackWait), sending)
-	codexAppStep(context.Background(), start.Add(2*codexAppBackWait), sending)
+	codexAppStep(context.Background(), start.Add(codex.AppBackWait), sending)
+	codexAppStep(context.Background(), start.Add(2*codex.AppBackWait), sending)
 	if reopened != 0 {
 		t.Fatalf("the app reopened %d times while it sent through magpie", reopened)
 	}
@@ -204,12 +206,12 @@ func TestCodexAppNotReopenedWhileItSends(t *testing.T) {
 func TestCodexAppStartCountsAsARequest(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
-	old := codexAppEvery
-	t.Cleanup(func() { codexAppEvery = old })
-	codexAppEvery = time.Millisecond
+	old := codex.AppEvery
+	t.Cleanup(func() { codex.AppEvery = old })
+	codex.AppEvery = time.Millisecond
 	s.running, s.on = []int{60}, true
 	ended := make(chan int, 1)
-	endCodexAppServer = func(pid int) error {
+	codex.EndCodexAppServer = func(pid int) error {
 		select {
 		case ended <- pid:
 		default:
@@ -230,7 +232,7 @@ func TestCodexAppStartCountsAsARequest(t *testing.T) {
 		})
 	}()
 	defer func() { cancel(); <-done }()
-	// five looks at the requests, all within codexAppIdle of the start
+	// five looks at the requests, all within codex.AppIdle of the start
 	for n := 0; n < 5; {
 		select {
 		case <-looked:

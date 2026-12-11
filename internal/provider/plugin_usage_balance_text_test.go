@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // baijiu666 (#9532): a vendor that tells a balance and no total, whose
@@ -49,7 +50,7 @@ func TestPluginWalletInItsOwnWords(t *testing.T) {
 	if !ok {
 		t.Fatal("an empty worded wallet is not known")
 	}
-	if used, _ := e.For("", now); used < SpentShare {
+	if used, _ := e.For("", now); used < codex.SpentShare {
 		t.Errorf("an empty worded wallet is not used up: %v", used)
 	}
 

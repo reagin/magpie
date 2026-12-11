@@ -22,6 +22,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 // ---- OpenAI Chat Completions --------------------------------------------------
@@ -766,7 +767,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 		if len(p.Images) == 0 {
 			return
 		}
-		of := "tool call " + provider.BoundCallID(p.CallID)
+		of := "tool call " + codex.BoundCallID(p.CallID)
 		if name := names[p.CallID]; name != "" {
 			of = name + " (" + of + ")"
 		} else if p.Name != "" {
@@ -813,7 +814,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 					// goes as provider.BoundCallID has it, as the result
 					// answering it does below: the same id the same way
 					// every turn, so the pair still matches
-					call := map[string]any{"id": provider.BoundCallID(id), "type": "function",
+					call := map[string]any{"id": codex.BoundCallID(id), "type": "function",
 						"function": map[string]any{"name": p.Name, "arguments": ir.ArgsString(p)}}
 					if sig := p.Signature; sig != "" && (gemini || r.signer != "" && signerOf(sig) == r.signer) {
 						// Gemini's, or a relay's that gave it there
@@ -921,7 +922,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 				if p.IsError && failedAsText[host] {
 					out = "Error: " + out
 				}
-				tool := map[string]any{"role": "tool", "tool_call_id": provider.BoundCallID(p.CallID), "content": out}
+				tool := map[string]any{"role": "tool", "tool_call_id": codex.BoundCallID(p.CallID), "content": out}
 				if p.IsError && host == "cursor" {
 					// Cursor's plugin reads it, as the built-in told Cursor
 					// isError; another chat upstream has no such field

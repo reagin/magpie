@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -44,7 +45,7 @@ func (s *Server) foldsRoots(p provider.Provider, model string, proto provider.Pr
 // tools' parameters (a Messages tool's input_schema) have an object root,
 // and whether any was changed.
 func objectRootsBody(proto provider.Protocol, body []byte) ([]byte, bool) {
-	if (proto != provider.Chat && proto != provider.Responses && proto != provider.Anthropic) || !bodyHas(body, `Of"`) {
+	if (proto != provider.Chat && proto != provider.Responses && proto != provider.Anthropic) || !fastjson.BodyHas(body, `Of"`) {
 		return body, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -57,7 +58,7 @@ func objectRootsBody(proto provider.Protocol, body []byte) ([]byte, bool) {
 	if !foldTools(proto, tools) {
 		return body, false
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body, false
 	}

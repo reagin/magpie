@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // computerUseShots are n distinct w×h JPEG screenshots as data URLs: a
@@ -194,7 +196,7 @@ func TestCopilotLongTurnTiming(t *testing.T) {
 	}
 	s := New()
 	for _, words := range []int{2_000, 30_000, 150_000} {
-		body := largeConversation(provider.Responses, "copilot/gpt-6.1-sol", words)
+		body := gwtest.LargeConversation(provider.Responses, "copilot/gpt-6.1-sol", words)
 		for turn := 1; turn <= 3; turn++ {
 			local, all := tt.turn(t, s, body, fmt.Sprintf("%dk-%d", words/1000, turn))
 			t.Logf("%d KB, turn %d: magpie %v before the upstream had it, %v in all", len(body)>>10, turn, local, all)

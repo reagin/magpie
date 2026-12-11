@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -72,10 +73,10 @@ func withoutStop(proto provider.Protocol, body []byte) []byte {
 	if proto == provider.Anthropic {
 		key = "stop_sequences"
 	}
-	if !bodyHas(body, `"`+key+`"`) {
+	if !fastjson.BodyHas(body, `"`+key+`"`) {
 		return body
 	}
-	r := topGet(body, key)
+	r := fastjson.TopGet(body, key)
 	switch {
 	case !r.Exists() || r.Type == gjson.Null:
 		return body
@@ -89,7 +90,7 @@ func withoutStop(proto provider.Protocol, body []byte) []byte {
 		return body
 	}
 	delete(m, key)
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body
 	}
@@ -99,7 +100,7 @@ func withoutStop(proto provider.Protocol, body []byte) []byte {
 // withoutNullReasoningContent is a Responses body with the null content of
 // a reasoning item gone (#3392).
 func withoutNullReasoningContent(body []byte) []byte {
-	if !bodyHas(body, `"reasoning"`) || !bodyHas(body, `"content"`) {
+	if !fastjson.BodyHas(body, `"reasoning"`) || !fastjson.BodyHas(body, `"content"`) {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -123,7 +124,7 @@ func withoutNullReasoningContent(body []byte) []byte {
 	if !dirty {
 		return body
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body
 	}
@@ -134,7 +135,7 @@ func withoutNullReasoningContent(body []byte) []byte {
 // folded into the top-level system, its text and blocks as they came
 // (#3392).
 func systemTurnsFolded(body []byte) []byte {
-	if !bodyHas(body, `"messages"`) || !bodyHas(body, `"system"`) {
+	if !fastjson.BodyHas(body, `"messages"`) || !fastjson.BodyHas(body, `"system"`) {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -187,7 +188,7 @@ func systemTurnsFolded(body []byte) []byte {
 	} else {
 		delete(m, "system")
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body
 	}
@@ -204,10 +205,10 @@ func systemTurnsFolded(body []byte) []byte {
 // the body keeps its bytes, and a body whose objects all carry their
 // required keeps all of them.
 func toolsRequiredFilled(body []byte) []byte {
-	if !bodyHas(body, `"tools"`) {
+	if !fastjson.BodyHas(body, `"tools"`) {
 		return body
 	}
-	r := topGet(body, "tools")
+	r := fastjson.TopGet(body, "tools")
 	if !r.IsArray() {
 		return body
 	}
@@ -233,7 +234,7 @@ func toolsRequiredFilled(body []byte) []byte {
 	if !dirty {
 		return body
 	}
-	out, err := marshalPlain(tools)
+	out, err := fastjson.MarshalPlain(tools)
 	if err != nil {
 		return body
 	}

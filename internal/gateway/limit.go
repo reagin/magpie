@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -61,6 +62,6 @@ func withTokenFloor(body []byte, floor int) ([]byte, bool) {
 	if !raised {
 		return nil, false
 	}
-	b, err := marshalJSON(q)
+	b, err := fastjson.Marshal(q)
 	return b, err == nil
 }

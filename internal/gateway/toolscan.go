@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -91,8 +92,8 @@ func (s *toolScan) add(p []byte) {
 				break
 			}
 		}
-		s.ended = s.ended || bodyHas(b, "data: [DONE]") || bodyHas(b, "data:[DONE]") ||
-			bodyHas(b, "event: message_stop") || bodyHas(b, "event:message_stop")
+		s.ended = s.ended || fastjson.BodyHas(b, "data: [DONE]") || fastjson.BodyHas(b, "data:[DONE]") ||
+			fastjson.BodyHas(b, "event: message_stop") || fastjson.BodyHas(b, "event:message_stop")
 	}
 	keep := min(len(b), 64) // longer than any value with its colon and spaces
 	s.tail = append(s.tail[:0:0], b[len(b)-keep:]...)
@@ -102,7 +103,7 @@ func (s *toolScan) add(p []byte) {
 // m's does, with any spaces between.
 func marked(b []byte, m replyMark) bool {
 	for i := 0; ; {
-		j := bodyIndexBytes(b[i:], m.key)
+		j := fastjson.BodyIndexBytes(b[i:], m.key)
 		if j < 0 {
 			return false
 		}
@@ -120,7 +121,7 @@ func marked(b []byte, m replyMark) bool {
 func toolIn(b []byte) bool {
 	for _, v := range toolValues {
 		for i := 0; ; {
-			j := bodyIndexBytes(b[i:], v)
+			j := fastjson.BodyIndexBytes(b[i:], v)
 			if j < 0 {
 				break
 			}
@@ -132,7 +133,7 @@ func toolIn(b []byte) bool {
 		}
 	}
 	for i := 0; ; {
-		j := bodyIndexBytes(b[i:], geminiCall)
+		j := fastjson.BodyIndexBytes(b[i:], geminiCall)
 		if j < 0 {
 			return false
 		}

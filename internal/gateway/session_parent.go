@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 func isTitleKind(kind string) bool {
@@ -50,10 +52,10 @@ func requestSessionMetadata(h http.Header, body []byte) sessionMetadata {
 	var m sessionMetadata
 	// Every Codex request asks this four or five times, so only the member
 	// is decoded: decoding the whole body walked the conversation each time
-	// (#3394). A long body is checked and split once (topMember), so it is
+	// (#3394). A long body is checked and split once (fastjson.TopMember), so it is
 	// asked straight away: Codex sends client_metadata last, after the
 	// conversation, and looking for the word walked all of it each time.
-	if (len(body) >= validMemoMin || bodyHas(body, "client_metadata")) && metadataOf(body, &metadata) {
+	if (len(body) >= fastjson.MemoMin || fastjson.BodyHas(body, "client_metadata")) && metadataOf(body, &metadata) {
 		if raw := metadata["x-codex-turn-metadata"]; len(raw) > 0 {
 			var text string
 			if json.Unmarshal(raw, &text) == nil {
@@ -93,7 +95,7 @@ func requestSessionMetadata(h http.Header, body []byte) sessionMetadata {
 // a struct with that one field does: false when body isn't a JSON object or
 // the member isn't an object or null.
 func metadataOf(body []byte, md *map[string]json.RawMessage) bool {
-	raw, found, ok := topMember(body, "client_metadata")
+	raw, found, ok := fastjson.TopMember(body, "client_metadata")
 	if !ok {
 		return false
 	}

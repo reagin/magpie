@@ -259,7 +259,7 @@ func TestTextPartsAsStringOnlyPlainText(t *testing.T) {
 }
 
 // A relayed Chat turn is read where it lies, its tool outputs passed by
-// unread: each of the two rewrites copied the messages (topGet) and
+// unread: each of the two rewrites copied the messages (fastjson.TopGet) and
 // unescaped every string content whole to ask whether it was a list, ~3x
 // the body each (precis1onz on X: a 512 MiB container went over with a few
 // 10 MB agent turns at once).

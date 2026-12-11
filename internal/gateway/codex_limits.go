@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -265,7 +266,7 @@ func (t *codexLimitsTap) look() {
 		line := bytes.TrimSpace(t.buf[:i])
 		t.buf = t.buf[i+1:]
 		data, ok := bytes.CutPrefix(line, []byte("data:"))
-		if !ok || !bodyHas(data, `"codex.rate_limits"`) {
+		if !ok || !fastjson.BodyHas(data, `"codex.rate_limits"`) {
 			continue
 		}
 		if ls := codexEventLimits(bytes.TrimSpace(data), time.Now()); len(ls) > 0 {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -83,7 +84,7 @@ func compactsByTrigger(p provider.Provider) bool {
 // compactInput is a Responses body's input as items: a string input is
 // one user message, as the API reads it.
 func compactInput(body []byte) []json.RawMessage {
-	in := getIn(body, "input")
+	in := fastjson.GetIn(body, "input")
 	if in.Type == gjson.String {
 		b, _ := json.Marshal(map[string]any{"type": "message", "role": "user",
 			"content": []any{map[string]any{"type": "input_text", "text": in.Str}}})

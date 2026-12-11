@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -263,7 +264,7 @@ func TestSilentAssistantsOutDecodesOnlyAssistants(t *testing.T) {
 	body := []byte(`{"model":"m","messages":[` + strings.Join(turns, ",") + `]}`)
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
-	holdBody(ctx, body) // as readRequestBody holds a request's
+	fastjson.Hold(ctx, body) // as readRequestBody holds a request's
 	if got := silentAssistantsOut(body); !bytes.Equal(got, body) {
 		t.Fatal("a clean body was rewritten")
 	}
@@ -309,7 +310,7 @@ func TestSilentAssistantsOutSkipsCallTurns(t *testing.T) {
 	body := []byte(`{"model":"m","messages":[{"role":"user","content":"go"},` + strings.Join(turns, ",") + `]}`)
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
-	holdBody(ctx, body)
+	fastjson.Hold(ctx, body)
 	if got := silentAssistantsOut(body); !bytes.Equal(got, body) {
 		t.Fatal("a body with no silent turn was rewritten")
 	}

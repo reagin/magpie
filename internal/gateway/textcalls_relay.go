@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // responsesTextCalls does what textCallTidy does in a Responses reply
@@ -30,7 +31,7 @@ func geminiToolNames(body []byte) map[string]bool {
 			} `json:"functionDeclarations"`
 		} `json:"tools"`
 	}
-	if decodeJSON(body, &q) != nil || len(q.Tools) == 0 {
+	if fastjson.Decode(body, &q) != nil || len(q.Tools) == 0 {
 		return nil
 	}
 	m := map[string]bool{}
@@ -111,7 +112,7 @@ func (t *responsesTextCalls) numbered(out []byte) []byte {
 		ev := rest[:n]
 		rest = rest[n:]
 		data := eventData(ev)
-		sq := topGet(data, "sequence_number")
+		sq := fastjson.TopGet(data, "sequence_number")
 		if sq.Type != gjson.Number || sq.Index <= 0 {
 			res = append(res, ev...)
 			continue
@@ -134,7 +135,7 @@ func (t *responsesTextCalls) numbered(out []byte) []byte {
 // reData is ev with its data given again as v said, nil when it can't be
 // said.
 func reData(ev []byte, v any) []byte {
-	nb, err := marshalPlain(v)
+	nb, err := fastjson.MarshalPlain(v)
 	if err != nil {
 		return nil
 	}
@@ -148,7 +149,7 @@ func (t *responsesTextCalls) send(typ string, fields map[string]any) []byte {
 		fields["sequence_number"] = t.seq + 1
 	}
 	fields["type"] = typ
-	b, err := marshalPlain(fields)
+	b, err := fastjson.MarshalPlain(fields)
 	if err != nil {
 		return nil
 	}
@@ -185,7 +186,7 @@ func (t *responsesTextCalls) doneText(s string) []byte {
 		}
 		var e map[string]any
 		ne := ev
-		if decodeNumbers(eventData(ev), &e) == nil {
+		if fastjson.DecodeNumbers(eventData(ev), &e) == nil {
 			if _, ok := e["part"]; ok {
 				if part, _ := e["part"].(map[string]any); part != nil {
 					part["text"] = s
@@ -209,7 +210,7 @@ func (t *responsesTextCalls) itemText(s string) []byte {
 	}
 	var e map[string]any
 	ne := t.itemDone
-	if decodeNumbers(eventData(t.itemDone), &e) == nil {
+	if fastjson.DecodeNumbers(eventData(t.itemDone), &e) == nil {
 		if item, _ := e["item"].(map[string]any); item != nil {
 			if content, _ := item["content"].([]any); len(content) > t.partIdx {
 				if part, _ := content[t.partIdx].(map[string]any); part != nil && part["type"] == "output_text" {
@@ -228,11 +229,11 @@ func (t *responsesTextCalls) itemText(s string) []byte {
 // others.
 func (t *responsesTextCalls) event(ev []byte) []byte {
 	data := eventData(ev)
-	typ := topGet(data, "type").String()
-	if !t.numbers && topGet(data, "sequence_number").Exists() {
+	typ := fastjson.TopGet(data, "type").String()
+	if !t.numbers && fastjson.TopGet(data, "sequence_number").Exists() {
 		t.numbers = true
 	}
-	if oi := topGet(data, "output_index"); oi.Exists() {
+	if oi := fastjson.TopGet(data, "output_index"); oi.Exists() {
 		t.top = max(t.top, int(oi.Int())+1)
 	}
 	switch typ {
@@ -240,15 +241,15 @@ func (t *responsesTextCalls) event(ev []byte) []byte {
 		// a call the reply made itself (a function_call, Codex's
 		// custom_tool_call and tool_search_call, a shell's or search's):
 		// no call is read out of the text beside it
-		if s := topGet(data, "item").Get("type").String(); strings.HasSuffix(s, "_call") {
+		if s := fastjson.TopGet(data, "item").Get("type").String(); strings.HasSuffix(s, "_call") {
 			t.native = true
 		}
 		return ev
 	case "response.output_text.delta":
-		t.itemID = topGet(data, "item_id").String()
-		t.itemIdx = int(topGet(data, "output_index").Int())
-		t.partIdx = int(topGet(data, "content_index").Int())
-		s := t.pending + topGet(data, "delta").String()
+		t.itemID = fastjson.TopGet(data, "item_id").String()
+		t.itemIdx = int(fastjson.TopGet(data, "output_index").Int())
+		t.partIdx = int(fastjson.TopGet(data, "content_index").Int())
+		s := t.pending + fastjson.TopGet(data, "delta").String()
 		t.pending = ""
 		if t.holding {
 			t.held += s
@@ -264,7 +265,7 @@ func (t *responsesTextCalls) event(ev []byte) []byte {
 			return nil
 		}
 		var e map[string]any
-		if decodeNumbers(data, &e) != nil {
+		if fastjson.DecodeNumbers(data, &e) != nil {
 			return ev
 		}
 		e["delta"] = s
@@ -291,8 +292,8 @@ func (t *responsesTextCalls) event(ev []byte) []byte {
 		}
 		return ev
 	case "response.output_item.done":
-		if t.holding && t.itemDone == nil && topGet(data, "item").Get("type").String() == "message" &&
-			topGet(data, "item").Get("id").String() == t.itemID {
+		if t.holding && t.itemDone == nil && fastjson.TopGet(data, "item").Get("type").String() == "message" &&
+			fastjson.TopGet(data, "item").Get("id").String() == t.itemID {
 			t.itemDone = append([]byte(nil), ev...)
 			return nil
 		}
@@ -378,7 +379,7 @@ func (t *responsesTextCalls) rewritten(ev, data []byte, s string, items []map[st
 		return ev
 	}
 	var e map[string]any
-	if decodeNumbers(data, &e) != nil {
+	if fastjson.DecodeNumbers(data, &e) != nil {
 		return ev
 	}
 	res, _ := e["response"].(map[string]any)
@@ -423,7 +424,7 @@ func (t *responsesTextCalls) whole(b []byte) []byte {
 		return b
 	}
 	var reply map[string]any
-	if decodeNumbers(b, &reply) != nil || reply == nil {
+	if fastjson.DecodeNumbers(b, &reply) != nil || reply == nil {
 		return b
 	}
 	out, _ := reply["output"].([]any)
@@ -480,7 +481,7 @@ func (t *responsesTextCalls) whole(b []byte) []byte {
 		}
 	}
 	reply["output"] = out
-	nb, err := marshalPlain(reply)
+	nb, err := fastjson.MarshalPlain(reply)
 	if err != nil {
 		return b
 	}
@@ -560,13 +561,13 @@ func (t *geminiTextCalls) line(line []byte) []byte {
 		return line
 	}
 	var ch map[string]any
-	if decodeNumbers(data, &ch) != nil || ch == nil {
+	if fastjson.DecodeNumbers(data, &ch) != nil || ch == nil {
 		return line
 	}
 	if !t.candidates(ch) {
 		return line
 	}
-	nb, err := marshalPlain(ch)
+	nb, err := fastjson.MarshalPlain(ch)
 	if err != nil {
 		return line
 	}
@@ -675,7 +676,7 @@ func (t *geminiTextCalls) whole(b []byte) []byte {
 		return b
 	}
 	var ch map[string]any
-	if decodeNumbers(b, &ch) != nil || ch == nil {
+	if fastjson.DecodeNumbers(b, &ch) != nil || ch == nil {
 		return b
 	}
 	cands, _ := ch["candidates"].([]any)
@@ -726,7 +727,7 @@ func (t *geminiTextCalls) whole(b []byte) []byte {
 	if !changed {
 		return b
 	}
-	nb, err := marshalPlain(ch)
+	nb, err := fastjson.MarshalPlain(ch)
 	if err != nil {
 		return b
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -46,7 +47,7 @@ func notesPlaceholders(p provider.Provider, from provider.Protocol, body []byte)
 	if p.Account != nil && (p.Account.Agent == "claude" || p.Account.Agent == "codex") {
 		return false
 	}
-	if from == provider.Responses && topView(body, "previous_response_id").String() != "" {
+	if from == provider.Responses && fastjson.TopView(body, "previous_response_id").String() != "" {
 		return false
 	}
 	return true
@@ -83,7 +84,7 @@ func notesPlaceholders(p provider.Provider, from provider.Protocol, body []byte)
 func withPlaceholderNote(from provider.Protocol, body []byte) []byte {
 	// read where it lies: gjson.ParseBytes and string(body) each copied
 	// the whole conversation, on every request of a masked one
-	if !gjson.ValidBytes(body) || firstByte(body) != '{' || !redact.HasPlaceholder(bytesStr(body)) {
+	if !gjson.ValidBytes(body) || firstByte(body) != '{' || !redact.HasPlaceholder(fastjson.BytesStr(body)) {
 		return body
 	}
 	switch from {
@@ -125,9 +126,9 @@ func anyHolds(r gjson.Result, ok func(gjson.Result) bool) bool {
 }
 
 func withNoteAnthropic(body []byte) []byte {
-	s := topView(body, "system")
-	if !holdsPlaceholder(s) && !holdsPlaceholder(topView(body, "tools")) {
-		i := earliest(topView(body, "messages"))
+	s := fastjson.TopView(body, "system")
+	if !holdsPlaceholder(s) && !holdsPlaceholder(fastjson.TopView(body, "tools")) {
+		i := earliest(fastjson.TopView(body, "messages"))
 		if i < 0 {
 			return body
 		}
@@ -152,11 +153,11 @@ func withNoteAnthropic(body []byte) []byte {
 }
 
 func withNoteChat(body []byte) []byte {
-	msgs := topView(body, "messages")
+	msgs := fastjson.TopView(body, "messages")
 	if !msgs.IsArray() {
 		return body
 	}
-	tools := holdsPlaceholder(topView(body, "tools"))
+	tools := holdsPlaceholder(fastjson.TopView(body, "tools"))
 	i := earliest(msgs)
 	if i < 0 && !tools {
 		return body
@@ -197,7 +198,7 @@ func isSystemRole(m gjson.Result) bool {
 }
 
 func withNoteResponses(body []byte) []byte {
-	in := topView(body, "input")
+	in := fastjson.TopView(body, "input")
 	dev := noteJSON(map[string]any{"type": "message", "role": "developer", "content": []any{map[string]any{"type": "input_text", "text": placeholderNote}}})
 	if in.Type == gjson.String {
 		user := noteJSON(map[string]any{"role": "user", "content": in.String()})
@@ -206,7 +207,7 @@ func withNoteResponses(body []byte) []byte {
 	if !in.IsArray() {
 		return body
 	}
-	if holdsPlaceholder(topView(body, "instructions")) || holdsPlaceholder(topView(body, "tools")) {
+	if holdsPlaceholder(fastjson.TopView(body, "instructions")) || holdsPlaceholder(fastjson.TopView(body, "tools")) {
 		return prepended(body, in, dev)
 	}
 	items := in.Array()
@@ -238,12 +239,12 @@ func withNoteResponses(body []byte) []byte {
 func withNoteGemini(body []byte) []byte {
 	key, si := "systemInstruction", gjson.Result{}
 	for _, k := range []string{"systemInstruction", "system_instruction"} {
-		if r := topView(body, k); r.Exists() && (!si.Exists() || si.Type == gjson.Null) {
+		if r := fastjson.TopView(body, k); r.Exists() && (!si.Exists() || si.Type == gjson.Null) {
 			key, si = k, r
 		}
 	}
-	if !holdsPlaceholder(si) && !holdsPlaceholder(topView(body, "tools")) {
-		i := earliest(topView(body, "contents"))
+	if !holdsPlaceholder(si) && !holdsPlaceholder(fastjson.TopView(body, "tools")) {
+		i := earliest(fastjson.TopView(body, "contents"))
 		if i < 0 {
 			return body
 		}

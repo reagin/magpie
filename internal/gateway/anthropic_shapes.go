@@ -6,6 +6,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -173,7 +174,7 @@ func (s *Server) refuseShapes(p provider.Provider, errBody, body []byte) bool {
 	// effort) keeps it.
 	if !named && thinkingRefused.Match(errBody) {
 		sent := s.withoutRefusedShapes(p, s.thinkingAsTaken(p, body))
-		if th := topGet(sent, "thinking"); th.Exists() {
+		if th := fastjson.TopGet(sent, "thinking"); th.Exists() {
 			if d := th.Get("display"); d.Exists() && !knownDisplay(d.String()) && s.fits(p.ID, shapeDisplayNew, provider.Anthropic) {
 				mark(shapeDisplayNew)
 			} else {
@@ -184,7 +185,7 @@ func (s *Server) refuseShapes(p provider.Provider, errBody, body []byte) bool {
 	if turnEffortRefused.Match(errBody) && hasTurnEffort(body) {
 		mark(shapeTurnEffort)
 	}
-	if safeguardsRefused.Match(errBody) && topGet(body, "safeguards").Exists() {
+	if safeguardsRefused.Match(errBody) && fastjson.TopGet(body, "safeguards").Exists() {
 		mark(shapeSafeguards)
 	}
 	if deferredRefused.Match(errBody) && hasDeferredTools(body) {
@@ -292,16 +293,16 @@ func (s *Server) withoutRefusedShapes(p provider.Provider, body []byte) []byte {
 	if !s.fits(p.ID, shapeTurnSystem, provider.Anthropic) {
 		body = withSystemOnTop(body)
 	}
-	if !s.fits(p.ID, shapeSafeguards, provider.Anthropic) && topGet(body, "safeguards").Exists() {
+	if !s.fits(p.ID, shapeSafeguards, provider.Anthropic) && fastjson.TopGet(body, "safeguards").Exists() {
 		body = withoutFields(body, "safeguards")
 	}
 	if !s.fits(p.ID, shapeThinking, provider.Anthropic) {
 		body = withoutFields(body, "thinking")
 	}
-	if !bodyHas(body, `"display"`) && !bodyHas(body, `"output_config"`) {
+	if !fastjson.BodyHas(body, `"display"`) && !fastjson.BodyHas(body, `"output_config"`) {
 		return body
 	}
-	if d := topGet(body, "thinking").Get("display"); d.Exists() {
+	if d := fastjson.TopGet(body, "thinking").Get("display"); d.Exists() {
 		all := !s.fits(p.ID, shapeDisplay, provider.Anthropic)
 		if all || !knownDisplay(d.String()) && !s.fits(p.ID, shapeDisplayNew, provider.Anthropic) {
 			body = withDisplay(body, all)
@@ -325,7 +326,7 @@ func (s *Server) withoutRefusedShapes(p provider.Provider, body []byte) []byte {
 // user's own fields for the provider go on after this, so a display they
 // put there themselves is sent.
 func withoutForeignDisplay(body []byte) []byte {
-	if !bodyHas(body, `"display"`) || !topGet(body, "thinking").Get("display").Exists() {
+	if !fastjson.BodyHas(body, `"display"`) || !fastjson.TopGet(body, "thinking").Get("display").Exists() {
 		return body
 	}
 	m := modelOf(body)
@@ -362,11 +363,11 @@ func withDisplay(body []byte, all bool) []byte {
 
 // hasTurnEffort is a request with an output_config on one of its messages.
 func hasTurnEffort(body []byte) bool {
-	if !bodyHas(body, `"output_config"`) {
+	if !fastjson.BodyHas(body, `"output_config"`) {
 		return false
 	}
 	found := false
-	getIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
+	fastjson.GetIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
 		found = m.Get("output_config").Exists()
 		return !found
 	})
@@ -399,10 +400,10 @@ func withoutTurnEffort(body []byte) []byte {
 			continue
 		}
 		delete(m, "output_config")
-		if r := topGet(raw, "role").String(); r == "system" && emptyContent(topGet(raw, "content")) {
+		if r := fastjson.TopGet(raw, "role").String(); r == "system" && emptyContent(fastjson.TopGet(raw, "content")) {
 			continue
 		}
-		b, err := marshalPlain(m)
+		b, err := fastjson.MarshalPlain(m)
 		if err != nil {
 			return body
 		}
@@ -416,7 +417,7 @@ func withoutTurnEffort(body []byte) []byte {
 // none (a turn's effort alone) is left out. The other messages stay as they
 // were sent.
 func withSystemOnTop(body []byte) []byte {
-	if !bodyHas(body, `"system"`) {
+	if !fastjson.BodyHas(body, `"system"`) {
 		return body
 	}
 	var v struct {
@@ -429,11 +430,11 @@ func withSystemOnTop(body []byte) []byte {
 	var moved []any // text blocks for the top-level system
 	out := make([]json.RawMessage, 0, len(v.Messages))
 	for _, raw := range v.Messages {
-		if topGet(raw, "role").String() != "system" {
+		if fastjson.TopGet(raw, "role").String() != "system" {
 			out = append(out, raw)
 			continue
 		}
-		c := topGet(raw, "content")
+		c := fastjson.TopGet(raw, "content")
 		switch {
 		case c.Type == gjson.String && c.String() != "":
 			moved = append(moved, map[string]any{"type": "text", "text": c.String()})
@@ -498,11 +499,11 @@ func deferredBlock(typ string) bool {
 // blocks refuses there too (#5404). A tool_reference inside a tool_result
 // (ToolSearch's older answer) is not one.
 func hasDeferredTools(body []byte) bool {
-	if !bodyHas(body, `"tool_addition"`) && !bodyHas(body, `"tool_removal"`) && !bodyHas(body, `"tool_reference"`) && !bodyHas(body, `"tool_definition"`) {
+	if !fastjson.BodyHas(body, `"tool_addition"`) && !fastjson.BodyHas(body, `"tool_removal"`) && !fastjson.BodyHas(body, `"tool_reference"`) && !fastjson.BodyHas(body, `"tool_definition"`) {
 		return false
 	}
 	found := false
-	getIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
+	fastjson.GetIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
 		found = msgDeferred(m)
 		return !found
 	})
@@ -530,12 +531,12 @@ func withoutDeferredTools(body []byte) []byte {
 	}
 	have := make(map[string]bool, len(v.Tools))
 	for _, tool := range v.Tools {
-		have[topGet(tool, "name").String()] = true
+		have[fastjson.TopGet(tool, "name").String()] = true
 	}
 	tools := v.Tools
 	out := make([]json.RawMessage, 0, len(v.Messages))
 	for _, raw := range v.Messages {
-		c := topGet(raw, "content")
+		c := fastjson.TopGet(raw, "content")
 		if !c.IsArray() {
 			out = append(out, raw)
 			continue
@@ -576,12 +577,12 @@ func withoutDeferredTools(body []byte) []byte {
 		if json.Unmarshal(raw, &m) != nil {
 			return body
 		}
-		content, err := marshalPlain(kept)
+		content, err := fastjson.MarshalPlain(kept)
 		if err != nil {
 			return body
 		}
 		m["content"] = content
-		b, err := marshalPlain(m)
+		b, err := fastjson.MarshalPlain(m)
 		if err != nil {
 			return body
 		}
@@ -628,18 +629,18 @@ func resultDefinitionRef(b gjson.Result, have map[string]bool) (json.RawMessage,
 			added = append(added, json.RawMessage(def.Raw))
 			have[name] = true
 		}
-		ref, err := marshalPlain(map[string]string{"type": "tool_reference", "tool_name": name})
+		ref, err := fastjson.MarshalPlain(map[string]string{"type": "tool_reference", "tool_name": name})
 		if err != nil {
 			return nil, nil
 		}
 		items = append(items, ref)
 	}
-	cb, err := marshalPlain(items)
+	cb, err := fastjson.MarshalPlain(items)
 	if err != nil {
 		return nil, nil
 	}
 	m["content"] = cb
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return nil, nil
 	}
@@ -655,7 +656,7 @@ func toolLoadedText(name string) string {
 // toolRefs are the tools a tool_result's content names in tool_reference
 // blocks, as Claude Code's ToolSearch answers, in their order.
 func toolRefs(content json.RawMessage) []string {
-	if !bodyHas(content, `"tool_reference"`) {
+	if !fastjson.BodyHas(content, `"tool_reference"`) {
 		return nil
 	}
 	var names []string
@@ -685,11 +686,11 @@ func refsOnly(c gjson.Result) bool {
 // hasRefsOnlyResult is a request with a tool_result holding only
 // tool_reference blocks.
 func hasRefsOnlyResult(body []byte) bool {
-	if !bodyHas(body, `"tool_reference"`) {
+	if !fastjson.BodyHas(body, `"tool_reference"`) {
 		return false
 	}
 	found := false
-	getIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
+	fastjson.GetIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
 		m.Get("content").ForEach(func(_, b gjson.Result) bool {
 			found = b.Get("type").String() == "tool_result" && refsOnly(b.Get("content"))
 			return !found
@@ -714,7 +715,7 @@ func withRefsSaid(body []byte) []byte {
 	}
 	out := make([]json.RawMessage, 0, len(v.Messages))
 	for _, raw := range v.Messages {
-		c := topGet(raw, "content")
+		c := fastjson.TopGet(raw, "content")
 		if !c.IsArray() {
 			out = append(out, raw)
 			continue
@@ -739,12 +740,12 @@ func withRefsSaid(body []byte) []byte {
 			if json.Unmarshal([]byte(b.Raw), &m) != nil {
 				return body
 			}
-			cb, err := marshalPlain(content)
+			cb, err := fastjson.MarshalPlain(content)
 			if err != nil {
 				return body
 			}
 			m["content"] = cb
-			nb, err := marshalPlain(m)
+			nb, err := fastjson.MarshalPlain(m)
 			if err != nil {
 				return body
 			}
@@ -759,12 +760,12 @@ func withRefsSaid(body []byte) []byte {
 		if json.Unmarshal(raw, &m) != nil {
 			return body
 		}
-		cb, err := marshalPlain(blocks)
+		cb, err := fastjson.MarshalPlain(blocks)
 		if err != nil {
 			return body
 		}
 		m["content"] = cb
-		nb, err := marshalPlain(m)
+		nb, err := fastjson.MarshalPlain(m)
 		if err != nil {
 			return body
 		}
@@ -776,7 +777,7 @@ func withRefsSaid(body []byte) []byte {
 // refsRefused is a refusal that names tool_reference other than as what
 // the endpoint expected.
 func refsRefused(errBody []byte) bool {
-	if !bodyHas(errBody, "tool_reference") {
+	if !fastjson.BodyHas(errBody, "tool_reference") {
 		return false
 	}
 	return refsNamed.Match(refsExpected.ReplaceAll(errBody, nil))
@@ -785,11 +786,11 @@ func refsRefused(errBody []byte) bool {
 // hasResultRefs is a request with a tool_reference block in a
 // tool_result's content.
 func hasResultRefs(body []byte) bool {
-	if !bodyHas(body, `"tool_reference"`) {
+	if !fastjson.BodyHas(body, `"tool_reference"`) {
 		return false
 	}
 	found := false
-	getIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
+	fastjson.GetIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
 		found = msgRefs(m)
 		return !found
 	})
@@ -828,7 +829,7 @@ func withRefsAsText(body []byte) []byte {
 	named := map[string]bool{}
 	out := make([]json.RawMessage, 0, len(v.Messages))
 	for _, raw := range v.Messages {
-		c := topGet(raw, "content")
+		c := fastjson.TopGet(raw, "content")
 		if !c.IsArray() {
 			out = append(out, raw)
 			continue
@@ -852,7 +853,7 @@ func withRefsAsText(body []byte) []byte {
 					continue // names nothing to say
 				}
 				named[name] = true
-				t, err := marshalPlain(map[string]string{"type": "text", "text": toolLoadedText(name)})
+				t, err := fastjson.MarshalPlain(map[string]string{"type": "text", "text": toolLoadedText(name)})
 				if err != nil {
 					return body
 				}
@@ -862,12 +863,12 @@ func withRefsAsText(body []byte) []byte {
 			if json.Unmarshal([]byte(b.Raw), &m) != nil {
 				return body
 			}
-			cb, err := marshalPlain(content)
+			cb, err := fastjson.MarshalPlain(content)
 			if err != nil {
 				return body
 			}
 			m["content"] = cb
-			nb, err := marshalPlain(m)
+			nb, err := fastjson.MarshalPlain(m)
 			if err != nil {
 				return body
 			}
@@ -882,12 +883,12 @@ func withRefsAsText(body []byte) []byte {
 		if json.Unmarshal(raw, &m) != nil {
 			return body
 		}
-		cb, err := marshalPlain(blocks)
+		cb, err := fastjson.MarshalPlain(blocks)
 		if err != nil {
 			return body
 		}
 		m["content"] = cb
-		nb, err := marshalPlain(m)
+		nb, err := fastjson.MarshalPlain(m)
 		if err != nil {
 			return body
 		}
@@ -897,7 +898,7 @@ func withRefsAsText(body []byte) []byte {
 	toolsChanged := false
 	tools := make([]json.RawMessage, 0, len(v.Tools))
 	for _, t := range v.Tools {
-		if !named[topGet(t, "name").String()] || !topGet(t, "defer_loading").Exists() {
+		if !named[fastjson.TopGet(t, "name").String()] || !fastjson.TopGet(t, "defer_loading").Exists() {
 			tools = append(tools, t)
 			continue
 		}
@@ -906,7 +907,7 @@ func withRefsAsText(body []byte) []byte {
 			return body
 		}
 		delete(m, "defer_loading")
-		nt, err := marshalPlain(m)
+		nt, err := fastjson.MarshalPlain(m)
 		if err != nil {
 			return body
 		}
@@ -944,7 +945,7 @@ func declaresDeferred(p provider.Provider, to provider.Protocol) bool {
 // list, as it does on a Chat route. A body with none is sent as it was.
 func withToolsDeclared(body []byte) []byte {
 	body = withRefsAsText(withoutDeferredTools(body))
-	if !bodyHas(body, `"defer_loading"`) && !bodyHas(body, `"`+placeholderTool+`"`) {
+	if !fastjson.BodyHas(body, `"defer_loading"`) && !fastjson.BodyHas(body, `"`+placeholderTool+`"`) {
 		return body
 	}
 	var v struct {
@@ -956,11 +957,11 @@ func withToolsDeclared(body []byte) []byte {
 	tools := make([]json.RawMessage, 0, len(v.Tools))
 	changed := false
 	for _, t := range v.Tools {
-		if topGet(t, "name").String() == placeholderTool {
+		if fastjson.TopGet(t, "name").String() == placeholderTool {
 			changed = true
 			continue
 		}
-		if !topGet(t, "defer_loading").Exists() {
+		if !fastjson.TopGet(t, "defer_loading").Exists() {
 			tools = append(tools, t)
 			continue
 		}
@@ -969,7 +970,7 @@ func withToolsDeclared(body []byte) []byte {
 			return body
 		}
 		delete(m, "defer_loading")
-		nt, err := marshalPlain(m)
+		nt, err := fastjson.MarshalPlain(m)
 		if err != nil {
 			return body
 		}

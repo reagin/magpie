@@ -26,6 +26,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -158,7 +159,7 @@ func tokensAndLenJSONString(raw []byte) (tokens, byteLen int, ok bool) {
 		return 0, 0, false
 	}
 	s := raw[1 : len(raw)-1]
-	if plainASCII(s) {
+	if fastjson.PlainASCII(s) {
 		return (len(s) + 3) / 4, len(s), true
 	}
 	ascii, other := 0, 0
@@ -166,7 +167,7 @@ func tokensAndLenJSONString(raw []byte) (tokens, byteLen int, ok bool) {
 		for r+8 <= len(s) {
 			w := uint64(s[r]) | uint64(s[r+1])<<8 | uint64(s[r+2])<<16 | uint64(s[r+3])<<24 |
 				uint64(s[r+4])<<32 | uint64(s[r+5])<<40 | uint64(s[r+6])<<48 | uint64(s[r+7])<<56
-			if stopsPlainASCII(w) {
+			if fastjson.StopsPlainASCII(w) {
 				break
 			}
 			ascii += 8
@@ -241,7 +242,7 @@ func rawTokens(b json.RawMessage) int { return (len(b) + 3) / 4 }
 // counts for a 1092×1092 one.
 const imageTokens = 1600
 
-// promptBuilder reads a body through decodeJSONView: what it keeps of
+// promptBuilder reads a body through fastjson.DecodeView: what it keeps of
 // the body, a piece's raw JSON, lives only as long as the builder, which
 // the body outlives (promptOf's request; promptPieces' kept body, its
 // pieces read out before PromptText returns). Each item's content and
@@ -883,24 +884,24 @@ func filesOfCommand(cmd string) []string {
 // it reads, and the name its results go by.
 func callOf(name string, input []byte) toolCall {
 	c := toolCall{name: name}
-	trimmed := trimJSON(input)
-	if len(trimmed) > 0 && trimmed[0] == '{' && (inHeldBody(trimmed) || jsonValid(trimmed)) {
+	trimmed := fastjson.Trim(input)
+	if len(trimmed) > 0 && trimmed[0] == '{' && (fastjson.InHeld(trimmed) || fastjson.Valid(trimmed)) {
 		read := readTools[name]
 		var pathVals [8][]byte
 		var cmdRaw, cmdShortRaw []byte
-		eachMember(trimmed, func(k, v []byte) bool {
+		fastjson.EachMember(trimmed, func(k, v []byte) bool {
 			if read {
 				for i, pk := range pathKeys {
-					if keyIs(k, pk) {
+					if fastjson.KeyIs(k, pk) {
 						pathVals[i] = v
 						return true
 					}
 				}
 			}
 			switch {
-			case keyIs(k, "command"):
+			case fastjson.KeyIs(k, "command"):
 				cmdRaw = v
-			case keyIs(k, "cmd"):
+			case fastjson.KeyIs(k, "cmd"):
 				cmdShortRaw = v
 			}
 			return true
@@ -908,7 +909,7 @@ func callOf(name string, input []byte) toolCall {
 		if read {
 			for _, v := range pathVals {
 				if len(v) > 2 && v[0] == '"' {
-					if s, ok := unquoteJSON(v); ok && s != "" {
+					if s, ok := fastjson.Unquote(v); ok && s != "" {
 						c.files = []string{s}
 						return c
 					}
@@ -917,14 +918,14 @@ func callOf(name string, input []byte) toolCall {
 		}
 		var cmd string
 		if len(cmdRaw) > 2 && cmdRaw[0] == '"' {
-			cmd, _ = unquoteJSON(cmdRaw)
+			cmd, _ = fastjson.Unquote(cmdRaw)
 		}
 		if cmd == "" && len(cmdShortRaw) > 2 && cmdShortRaw[0] == '"' {
-			cmd, _ = unquoteJSON(cmdShortRaw)
+			cmd, _ = fastjson.Unquote(cmdShortRaw)
 		}
 		if cmd == "" && len(cmdRaw) > 0 && cmdRaw[0] == '[' {
 			var argv []string
-			if decodeJSONView(cmdRaw, &argv) == nil {
+			if fastjson.DecodeView(cmdRaw, &argv) == nil {
 				cmd = strings.Join(argv, " ")
 			}
 		}
@@ -934,7 +935,7 @@ func callOf(name string, input []byte) toolCall {
 		return c
 	}
 	var args map[string]json.RawMessage
-	_ = decodeJSONView(input, &args)
+	_ = fastjson.DecodeView(input, &args)
 	if args == nil {
 		// Codex's exec takes JavaScript: text(await tools.exec_command({cmd:"cat x"}))
 		s := string(input)
@@ -1014,13 +1015,13 @@ type rawBlock struct {
 // blocksOfIn reads content without reflection. When view is true, plain ASCII
 // string fields alias c's bytes and must not outlive the caller's body slice.
 func blocksOfIn(c json.RawMessage, view bool) []rawBlock {
-	trimmed := trimJSON(c)
+	trimmed := fastjson.Trim(c)
 	if len(trimmed) == 0 {
 		return nil
 	}
-	readStr := unquoteJSON
+	readStr := fastjson.Unquote
 	if view {
-		readStr = factStringView
+		readStr = fastjson.FactStringView
 	}
 	if trimmed[0] == '"' {
 		if s, ok := readStr(trimmed); ok {
@@ -1028,12 +1029,12 @@ func blocksOfIn(c json.RawMessage, view bool) []rawBlock {
 		}
 		return nil
 	}
-	if trimmed[0] != '[' || (!inHeldBody(trimmed) && !jsonValid(trimmed)) {
+	if trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
 		return nil
 	}
 	bs := make([]rawBlock, 0, 2)
 	fallback := false
-	eachElement(trimmed, func(el []byte) bool {
+	fastjson.EachElement(trimmed, func(el []byte) bool {
 		if len(el) == 0 || bytes.Equal(el, []byte("null")) {
 			bs = append(bs, rawBlock{})
 			return true
@@ -1043,72 +1044,72 @@ func blocksOfIn(c json.RawMessage, view bool) []rawBlock {
 			return false
 		}
 		var rb rawBlock
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			if len(v) == 0 {
 				fallback = true
 				return false
 			}
 			switch {
-			case keyIs(k, "type"):
+			case fastjson.KeyIs(k, "type"):
 				if v[0] == '"' {
 					rb.Type, _ = readStr(v)
 				} else if v[0] != 'n' {
 					fallback = true
 					return false
 				}
-			case keyIs(k, "text"):
+			case fastjson.KeyIs(k, "text"):
 				if v[0] == '"' {
 					rb.Text, _ = readStr(v)
 				} else if v[0] != 'n' {
 					fallback = true
 					return false
 				}
-			case keyIs(k, "thinking"):
+			case fastjson.KeyIs(k, "thinking"):
 				if v[0] == '"' {
 					rb.Thinking, _ = readStr(v)
 				} else if v[0] != 'n' {
 					fallback = true
 					return false
 				}
-			case keyIs(k, "data"):
+			case fastjson.KeyIs(k, "data"):
 				if v[0] == '"' {
 					rb.Data, _ = readStr(v)
 				} else if v[0] != 'n' {
 					fallback = true
 					return false
 				}
-			case keyIs(k, "id"):
+			case fastjson.KeyIs(k, "id"):
 				if v[0] == '"' {
 					rb.ID, _ = readStr(v)
 				} else if v[0] != 'n' {
 					fallback = true
 					return false
 				}
-			case keyIs(k, "name"):
+			case fastjson.KeyIs(k, "name"):
 				if v[0] == '"' {
 					rb.Name, _ = readStr(v)
 				} else if v[0] != 'n' {
 					fallback = true
 					return false
 				}
-			case keyIs(k, "input"):
+			case fastjson.KeyIs(k, "input"):
 				rb.Input = v
-			case keyIs(k, "tool_use_id"):
+			case fastjson.KeyIs(k, "tool_use_id"):
 				if v[0] == '"' {
 					rb.ToolUseID, _ = readStr(v)
 				} else if v[0] != 'n' {
 					fallback = true
 					return false
 				}
-			case keyIs(k, "content"):
+			case fastjson.KeyIs(k, "content"):
 				rb.Content = v
-			case keyIs(k, "source"):
+			case fastjson.KeyIs(k, "source"):
 				rb.Source = v
-			case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "text"),
-				isFoldOnlyKey(k, "thinking"), isFoldOnlyKey(k, "data"),
-				isFoldOnlyKey(k, "id"), isFoldOnlyKey(k, "name"),
-				isFoldOnlyKey(k, "input"), isFoldOnlyKey(k, "tool_use_id"),
-				isFoldOnlyKey(k, "content"), isFoldOnlyKey(k, "source"):
+			case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "text"),
+				fastjson.IsFoldOnlyKey(k, "thinking"), fastjson.IsFoldOnlyKey(k, "data"),
+				fastjson.IsFoldOnlyKey(k, "id"), fastjson.IsFoldOnlyKey(k, "name"),
+				fastjson.IsFoldOnlyKey(k, "input"), fastjson.IsFoldOnlyKey(k, "tool_use_id"),
+				fastjson.IsFoldOnlyKey(k, "content"), fastjson.IsFoldOnlyKey(k, "source"):
 				fallback = true
 				return false
 			}
@@ -1122,7 +1123,7 @@ func blocksOfIn(c json.RawMessage, view bool) []rawBlock {
 	})
 	if fallback {
 		var slow []rawBlock
-		_ = decodeJSONView(c, &slow)
+		_ = fastjson.DecodeView(c, &slow)
 		return slow
 	}
 	return bs
@@ -1138,7 +1139,7 @@ func (b *promptBuilder) anthropic(body []byte) bool {
 		Tools []json.RawMessage `json:"tools"`
 		Model string            `json:"model"`
 	}
-	if decodeJSONView(body, &req) != nil {
+	if fastjson.DecodeView(body, &req) != nil {
 		return false
 	}
 	b.from, b.model = provider.Anthropic, req.Model
@@ -1153,11 +1154,11 @@ func (b *promptBuilder) anthropic(body []byte) bool {
 	for _, t := range req.Tools {
 		var name string
 		if len(t) > 0 && t[0] == '{' {
-			if nv, ok := memberOf(t, "name"); ok && len(nv) > 2 && nv[0] == '"' {
+			if nv, ok := fastjson.MemberOf(t, "name"); ok && len(nv) > 2 && nv[0] == '"' {
 				if view {
-					name, _ = factStringView(nv)
+					name, _ = fastjson.FactStringView(nv)
 				} else {
-					name, _ = unquoteJSON(nv)
+					name, _ = fastjson.Unquote(nv)
 				}
 			}
 		}
@@ -1193,7 +1194,7 @@ func (b *promptBuilder) anthropic(body []byte) bool {
 }
 
 func (b *promptBuilder) anthropicToolResultCounts(content json.RawMessage) (tokens, textBytes, textCount int, ok bool) {
-	trimmed := trimJSON(content)
+	trimmed := fastjson.Trim(content)
 	if len(trimmed) == 0 {
 		return 0, 0, 0, true
 	}
@@ -1204,12 +1205,12 @@ func (b *promptBuilder) anthropicToolResultCounts(content json.RawMessage) (toke
 		}
 		return tk, bl, 1, true
 	}
-	if trimmed[0] != '[' || (!inHeldBody(trimmed) && !jsonValid(trimmed)) {
+	if trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
 		return 0, 0, 0, false
 	}
 	// Check for any image/document/fold-only block before emitting side effects.
 	ok = true
-	eachElement(trimmed, func(el []byte) bool {
+	fastjson.EachElement(trimmed, func(el []byte) bool {
 		if len(el) == 0 || bytes.Equal(el, []byte("null")) {
 			textCount++
 			return true
@@ -1219,25 +1220,25 @@ func (b *promptBuilder) anthropicToolResultCounts(content json.RawMessage) (toke
 			return false
 		}
 		var typ, textRaw []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "type"):
+			case fastjson.KeyIs(k, "type"):
 				if len(v) > 0 && v[0] == '"' {
-					if s, sok := stringBytes(v); sok {
+					if s, sok := fastjson.StringBytes(v); sok {
 						typ = s
 					} else {
 						ok = false
 						return false
 					}
 				}
-			case keyIs(k, "text"):
+			case fastjson.KeyIs(k, "text"):
 				if len(v) > 0 && v[0] == '"' {
 					textRaw = v
 				} else if !bytes.Equal(v, []byte("null")) {
 					ok = false
 					return false
 				}
-			case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "text"), isFoldOnlyKey(k, "source"):
+			case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "text"), fastjson.IsFoldOnlyKey(k, "source"):
 				ok = false
 				return false
 			}
@@ -1263,7 +1264,7 @@ func (b *promptBuilder) anthropicToolResultCounts(content json.RawMessage) (toke
 }
 
 func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMessage) bool {
-	trimmed := trimJSON(content)
+	trimmed := fastjson.Trim(content)
 	if len(trimmed) == 0 {
 		return true
 	}
@@ -1275,7 +1276,7 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 		b.chat(tk, PromptPiece{Role: role, Size: bl})
 		return true
 	}
-	if trimmed[0] != '[' || (!inHeldBody(trimmed) && !jsonValid(trimmed)) {
+	if trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
 		return false
 	}
 	// Fast validation + emit: abort only before mutating by checking shape only when needed.
@@ -1290,7 +1291,7 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 	var stack [8]fastItem
 	items := stack[:0]
 	ok := true
-	eachElement(trimmed, func(el []byte) bool {
+	fastjson.EachElement(trimmed, func(el []byte) bool {
 		if len(el) == 0 || bytes.Equal(el, []byte("null")) {
 			items = append(items, fastItem{})
 			return true
@@ -1300,36 +1301,36 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 			return false
 		}
 		var typ, textRaw, thinkRaw, dataRaw, idRaw, nameRaw, inputRaw, sourceRaw []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "type"):
+			case fastjson.KeyIs(k, "type"):
 				if len(v) > 0 && v[0] == '"' {
-					if s, sok := stringBytes(v); sok {
+					if s, sok := fastjson.StringBytes(v); sok {
 						typ = s
 					} else {
 						ok = false
 						return false
 					}
 				}
-			case keyIs(k, "text"):
+			case fastjson.KeyIs(k, "text"):
 				textRaw = v
-			case keyIs(k, "thinking"):
+			case fastjson.KeyIs(k, "thinking"):
 				thinkRaw = v
-			case keyIs(k, "data"):
+			case fastjson.KeyIs(k, "data"):
 				dataRaw = v
-			case keyIs(k, "id"):
+			case fastjson.KeyIs(k, "id"):
 				idRaw = v
-			case keyIs(k, "name"):
+			case fastjson.KeyIs(k, "name"):
 				nameRaw = v
-			case keyIs(k, "input"):
+			case fastjson.KeyIs(k, "input"):
 				inputRaw = v
-			case keyIs(k, "source"):
+			case fastjson.KeyIs(k, "source"):
 				sourceRaw = v
-			case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "text"),
-				isFoldOnlyKey(k, "thinking"), isFoldOnlyKey(k, "data"),
-				isFoldOnlyKey(k, "id"), isFoldOnlyKey(k, "name"),
-				isFoldOnlyKey(k, "input"), isFoldOnlyKey(k, "tool_use_id"),
-				isFoldOnlyKey(k, "content"), isFoldOnlyKey(k, "source"):
+			case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "text"),
+				fastjson.IsFoldOnlyKey(k, "thinking"), fastjson.IsFoldOnlyKey(k, "data"),
+				fastjson.IsFoldOnlyKey(k, "id"), fastjson.IsFoldOnlyKey(k, "name"),
+				fastjson.IsFoldOnlyKey(k, "input"), fastjson.IsFoldOnlyKey(k, "tool_use_id"),
+				fastjson.IsFoldOnlyKey(k, "content"), fastjson.IsFoldOnlyKey(k, "source"):
 				ok = false
 				return false
 			}
@@ -1366,12 +1367,12 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 		case "tool_use", "server_tool_use":
 			var id, name string
 			if len(idRaw) > 0 && !bytes.Equal(idRaw, []byte("null")) {
-				if id, ok = factStringView(idRaw); !ok {
+				if id, ok = fastjson.FactStringView(idRaw); !ok {
 					return false
 				}
 			}
 			if len(nameRaw) > 0 && !bytes.Equal(nameRaw, []byte("null")) {
-				if name, ok = factStringView(nameRaw); !ok {
+				if name, ok = fastjson.FactStringView(nameRaw); !ok {
 					return false
 				}
 			}
@@ -1419,8 +1420,8 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 }
 
 func (b *promptBuilder) anthropicUserResultsFast(content json.RawMessage) bool {
-	trimmed := trimJSON(content)
-	if len(trimmed) == 0 || trimmed[0] != '[' || (!inHeldBody(trimmed) && !jsonValid(trimmed)) {
+	trimmed := fastjson.Trim(content)
+	if len(trimmed) == 0 || trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
 		return false
 	}
 	type resItem struct {
@@ -1433,28 +1434,28 @@ func (b *promptBuilder) anthropicUserResultsFast(content json.RawMessage) bool {
 	items := stack[:0]
 	ok := true
 	hasResult := false
-	eachElement(trimmed, func(el []byte) bool {
+	fastjson.EachElement(trimmed, func(el []byte) bool {
 		if len(el) == 0 || el[0] != '{' {
 			ok = false
 			return false
 		}
 		var typ, idRaw, contentRaw []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "type"):
+			case fastjson.KeyIs(k, "type"):
 				if len(v) > 0 && v[0] == '"' {
-					if s, sok := stringBytes(v); sok {
+					if s, sok := fastjson.StringBytes(v); sok {
 						typ = s
 					} else {
 						ok = false
 						return false
 					}
 				}
-			case keyIs(k, "tool_use_id"):
+			case fastjson.KeyIs(k, "tool_use_id"):
 				idRaw = v
-			case keyIs(k, "content"):
+			case fastjson.KeyIs(k, "content"):
 				contentRaw = v
-			case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "tool_use_id"), isFoldOnlyKey(k, "content"):
+			case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "tool_use_id"), fastjson.IsFoldOnlyKey(k, "content"):
 				ok = false
 				return false
 			}
@@ -1467,7 +1468,7 @@ func (b *promptBuilder) anthropicUserResultsFast(content json.RawMessage) bool {
 		hasResult = true
 		var id string
 		if len(idRaw) > 0 && !bytes.Equal(idRaw, []byte("null")) {
-			if id, ok = factStringView(idRaw); !ok {
+			if id, ok = fastjson.FactStringView(idRaw); !ok {
 				return false
 			}
 		}
@@ -1658,25 +1659,25 @@ func (b *promptBuilder) responses(body []byte) bool {
 		Previous     string            `json:"previous_response_id"`
 		Model        string            `json:"model"`
 	}
-	if decodeJSONView(body, &req) != nil {
+	if fastjson.DecodeView(body, &req) != nil {
 		return false
 	}
 	b.from, b.model = provider.Responses, req.Model
 	b.held = req.Previous != ""
 	var ins string
-	if decodeJSONView(req.Instructions, &ins) == nil && ins != "" {
+	if fastjson.DecodeView(req.Instructions, &ins) == nil && ins != "" {
 		b.systemText(ins, "prompt")
 	}
 	for _, t := range req.Tools {
 		b.responsesTool(t)
 	}
 	var s string
-	if decodeJSONView(req.Input, &s) == nil {
+	if fastjson.DecodeView(req.Input, &s) == nil {
 		b.newTurn()
 		b.userText(s)
 		return true
 	}
-	items, _ := inputList(req.Input)
+	items, _ := fastjson.InputList(req.Input)
 	for _, it := range items {
 		b.responsesItem(it)
 	}
@@ -1692,7 +1693,7 @@ func (b *promptBuilder) responsesTool(t json.RawMessage) {
 			Name string `json:"name"`
 		} `json:"function"`
 	}
-	_ = decodeJSONView(t, &d)
+	_ = fastjson.DecodeView(t, &d)
 	name := d.Name
 	if name == "" && d.Function != nil {
 		name = d.Function.Name
@@ -1742,7 +1743,7 @@ func (b *promptBuilder) responsesItem(raw json.RawMessage) {
 		Encrypted json.RawMessage `json:"encrypted_content"`
 		Action    json.RawMessage `json:"action"`
 	}
-	if decodeJSONView(raw, &it) != nil {
+	if fastjson.DecodeView(raw, &it) != nil {
 		return
 	}
 	sealed, ok := sealedLen(it.Encrypted)
@@ -1827,7 +1828,7 @@ func (b *promptBuilder) responsesItem(raw json.RawMessage) {
 		}
 		n := 0
 		var s string
-		if decodeJSONView(it.Output, &s) == nil {
+		if fastjson.DecodeView(it.Output, &s) == nil {
 			n = tokensOf(s)
 		} else {
 			var texts []string
@@ -1855,7 +1856,7 @@ func (b *promptBuilder) responsesItem(raw json.RawMessage) {
 // every request, only for its length. ok is false when raw is no string,
 // as decoding it into one failed.
 func sealedLen(raw json.RawMessage) (int, bool) {
-	raw = trimJSON(raw)
+	raw = fastjson.Trim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return 0, true
 	}
@@ -1863,7 +1864,7 @@ func sealedLen(raw json.RawMessage) (int, bool) {
 		return n, true
 	}
 	var s string
-	if decodeJSONView(raw, &s) != nil {
+	if fastjson.DecodeView(raw, &s) != nil {
 		return 0, false
 	}
 	return len(s), true
@@ -1897,7 +1898,7 @@ func (b *promptBuilder) sourceTokens(typ string, src []byte) int {
 
 func responsesContent(c json.RawMessage) []rPart {
 	var s string
-	if decodeJSONView(c, &s) == nil {
+	if fastjson.DecodeView(c, &s) == nil {
 		return []rPart{{text: s}}
 	}
 	var ps []struct {
@@ -1906,7 +1907,7 @@ func responsesContent(c json.RawMessage) []rPart {
 		ImageURL json.RawMessage `json:"image_url"`
 		Detail   string          `json:"detail"`
 	}
-	_ = decodeJSONView(c, &ps)
+	_ = fastjson.DecodeView(c, &ps)
 	out := make([]rPart, 0, len(ps))
 	for _, p := range ps {
 		out = append(out, rPart{text: p.Text, image: p.Type == "input_image" || p.Type == "input_file" || p.Type == "image_url", src: p.ImageURL,
@@ -1954,7 +1955,7 @@ func (b *promptBuilder) chatCompletions(body []byte) bool {
 		Tools []json.RawMessage `json:"tools"`
 		Model string            `json:"model"`
 	}
-	if decodeJSONView(body, &req) != nil {
+	if fastjson.DecodeView(body, &req) != nil {
 		return false
 	}
 	b.from, b.model = provider.Chat, req.Model
@@ -2017,7 +2018,7 @@ func (b *promptBuilder) chatCompletions(body []byte) bool {
 // counted off the JSON when only sizes are read, its text when the pieces
 // are kept. false when it is no string, as decoding it into one failed.
 func (b *promptBuilder) chatReasoning(raw json.RawMessage) bool {
-	raw = trimJSON(raw)
+	raw = fastjson.Trim(raw)
 	if len(raw) == 0 || string(raw) == "null" {
 		return true
 	}
@@ -2028,7 +2029,7 @@ func (b *promptBuilder) chatReasoning(raw json.RawMessage) bool {
 		}
 	}
 	var think string
-	if decodeJSONView(raw, &think) != nil {
+	if fastjson.DecodeView(raw, &think) != nil {
 		return false
 	}
 	b.chat(tokensOf(think), txt("thinking", think))
@@ -2085,7 +2086,7 @@ type partCount struct{ tokens, size int }
 // spelled in another case, and, with images, an image part, which is
 // counted apart.
 func partsCounted(c json.RawMessage, images bool, parts []partCount) (_ []partCount, ok bool) {
-	c = trimJSON(c)
+	c = fastjson.Trim(c)
 	switch {
 	case len(c) == 0:
 		return parts, false
@@ -2094,28 +2095,28 @@ func partsCounted(c json.RawMessage, images bool, parts []partCount) (_ []partCo
 	case c[0] == '"':
 		n, l, ok := tokensAndLenJSONString(c)
 		return append(parts, partCount{n, l}), ok
-	case c[0] != '[' || (!inHeldBody(c) && !jsonValid(c)):
+	case c[0] != '[' || (!fastjson.InHeld(c) && !fastjson.Valid(c)):
 		return parts, false
 	}
 	ok = true
-	eachElement(c, func(el []byte) bool {
+	fastjson.EachElement(c, func(el []byte) bool {
 		if len(el) == 0 || el[0] != '{' {
 			ok = false
 			return false
 		}
 		var typ, text []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "type"):
-				typ, ok = stringBytes(v)
-			case keyIs(k, "text"):
+			case fastjson.KeyIs(k, "type"):
+				typ, ok = fastjson.StringBytes(v)
+			case fastjson.KeyIs(k, "text"):
 				text = nil
 				if string(v) != "null" {
 					text, ok = v, len(v) > 0 && v[0] == '"'
 				}
-			case keyIs(k, "detail"):
+			case fastjson.KeyIs(k, "detail"):
 				ok = string(v) == "null" || len(v) > 0 && v[0] == '"'
-			case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "text"), isFoldOnlyKey(k, "detail"), isFoldOnlyKey(k, "image_url"):
+			case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "text"), fastjson.IsFoldOnlyKey(k, "detail"), fastjson.IsFoldOnlyKey(k, "image_url"):
 				ok = false
 			}
 			return ok
@@ -2173,7 +2174,7 @@ func (b *promptBuilder) gemini(body []byte) bool {
 			Decls []json.RawMessage `json:"functionDeclarations"`
 		} `json:"tools"`
 	}
-	if decodeJSONView(body, &req) != nil {
+	if fastjson.DecodeView(body, &req) != nil {
 		return false
 	}
 	if req.System != nil {
@@ -2186,7 +2187,7 @@ func (b *promptBuilder) gemini(body []byte) bool {
 			var n struct {
 				Name string `json:"name"`
 			}
-			_ = decodeJSONView(d, &n)
+			_ = fastjson.DecodeView(d, &n)
 			b.tool(n.Name, rawTokens(d), d)
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -29,7 +30,7 @@ import (
 // namespacedIn is the namespaced functions a Responses request offers or
 // has called, by the flat name Grok is given them under.
 func namespacedIn(body []byte) map[string]nsTool {
-	if !bodyHas(body, `"namespace"`) {
+	if !fastjson.BodyHas(body, `"namespace"`) {
 		return nil
 	}
 	var q struct {
@@ -164,7 +165,7 @@ func (t *nsTidy) restore(data []byte) ([]byte, bool) {
 	if !changed {
 		return nil, false
 	}
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	if err != nil {
 		return nil, false
 	}
@@ -174,7 +175,7 @@ func (t *nsTidy) restore(data []byte) ([]byte, bool) {
 // carries reports whether b may hold a call restore names again: a
 // function call, or a custom tool's to one renamed.
 func (t *nsTidy) carries(b []byte) bool {
-	return bodyHas(b, `"function_call"`) || t.back != nil && bodyHas(b, `"custom_tool_call"`)
+	return fastjson.BodyHas(b, `"function_call"`) || t.back != nil && fastjson.BodyHas(b, `"custom_tool_call"`)
 }
 
 // call names a function_call to a namespaced function by its name and

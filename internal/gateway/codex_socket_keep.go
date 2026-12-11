@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // A conversation's socket to the ChatGPT backend is kept between its
@@ -132,7 +133,7 @@ func codexKeepKey(req *http.Request, body []byte) string {
 		// put a parent and its subagents on one socket
 		if sid = req.Header.Get("X-Opencode-Session-Id"); sid == "" {
 			// Codex's prompt_cache_key is its thread's id
-			if sid = topGet(body, "prompt_cache_key").String(); sid == "" {
+			if sid = fastjson.TopGet(body, "prompt_cache_key").String(); sid == "" {
 				return ""
 			}
 		}
@@ -365,7 +366,7 @@ func (k *codexKept) delta(body []byte, s *codexTurnShape, translated bool) ([]by
 		}
 		return nil, false
 	}
-	in := topGet(body, "input")
+	in := fastjson.TopGet(body, "input")
 	if !in.IsArray() || in.Index <= 0 {
 		return nil, false
 	}
@@ -402,7 +403,7 @@ func withField(body []byte, key string, raw []byte) []byte {
 
 // codexReplyItem is a response.output_item.done frame's item's digest.
 func codexReplyItem(frame []byte) (itemSum, bool) {
-	it := topGet(frame, "item")
+	it := fastjson.TopGet(frame, "item")
 	if !it.IsObject() {
 		return itemSum{}, false
 	}

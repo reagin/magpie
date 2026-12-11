@@ -5,16 +5,17 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// TestTopGetIsGjson holds topGet to gjson.GetBytes for every top-level key
+// TestTopGetIsGjson holds fastjson.TopGet to gjson.GetBytes for every top-level key
 // of long bodies and short ones: the first member of a name a body has
 // twice, a key written with escapes, a missing key, values of each kind,
 // where the value starts (Index, which rewriteModel splices at), a body
 // with leading spaces, and bodies that aren't an object or aren't valid.
 func TestTopGetIsGjson(t *testing.T) {
-	pad := strings.Repeat("x", validMemoMin)
+	pad := strings.Repeat("x", fastjson.MemoMin)
 	bodies := []string{
 		`{"model":"a","messages":[{"role":"user","content":"` + pad + `"}],"thinking":{"type":"enabled","budget_tokens":8},"temperature":0.5,"stream":true,"store":false,"thread":null}`,
 		"  \n{\"messages\":\"" + pad + "\",\"model\":\"first\",\"model\":\"second\",\"top_p\":1}",
@@ -28,7 +29,7 @@ func TestTopGetIsGjson(t *testing.T) {
 	for i, b := range bodies {
 		for _, k := range keys {
 			want := gjson.GetBytes([]byte(b), k)
-			got := topGet([]byte(b), k)
+			got := fastjson.TopGet([]byte(b), k)
 			if got.Type != want.Type || got.Raw != want.Raw || got.Str != want.Str || got.Num != want.Num || got.Index != want.Index {
 				t.Errorf("body %d, %s: topGet = %+v, gjson = %+v", i, k, short(got), short(want))
 			}
@@ -66,10 +67,10 @@ func TestBlockIDsReadOnlyIDs(t *testing.T) {
 
 // TestNamesReasoningLongBody holds namesReasoning to each word a Chat
 // client may name its reasoning in, extra_body's nested one included, on a
-// body long enough to be read through topGet, and to none on a body that
+// body long enough to be read through fastjson.TopGet, and to none on a body that
 // names none.
 func TestNamesReasoningLongBody(t *testing.T) {
-	pad := `"messages":[{"role":"user","content":"` + strings.Repeat("x", validMemoMin) + `"}]`
+	pad := `"messages":[{"role":"user","content":"` + strings.Repeat("x", fastjson.MemoMin) + `"}]`
 	for _, named := range []string{`"reasoning_effort":"low"`, `"thinking":{"type":"enabled"}`, `"enable_thinking":false`, `"chat_template_kwargs":{}`, `"reasoning":{}`, `"thinking_config":{}`, `"extra_body":{"google":{"thinking_config":{"thinking_budget":0}}}`} {
 		if !namesReasoning(provider.Chat, []byte(`{`+pad+`,`+named+`}`)) {
 			t.Errorf("%s: not seen", named)

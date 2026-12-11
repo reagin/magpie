@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -46,7 +47,7 @@ func searchesAsSent(p provider.Provider, model string) bool {
 
 // searchRefusal is an upstream's 400 or 422 that names the tool search.
 func searchRefusal(status int, errBody []byte) bool {
-	return badRequest(status) && bodyHas(errBody, toolSearch)
+	return badRequest(status) && fastjson.BodyHas(errBody, toolSearch)
 }
 
 // searchAsFunction is a Responses request with Codex's tool search as a
@@ -69,7 +70,7 @@ func searchAsFunction(body []byte) ([]byte, bool) {
 // the item (loadsInPlace); one that turns it away is asked again with them
 // in the tools (loadedUp).
 func searchAsFunctionIn(body []byte, inPlace bool) ([]byte, bool) {
-	if !bodyHas(body, `"tool_search`) {
+	if !fastjson.BodyHas(body, `"tool_search`) {
 		return body, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -148,7 +149,7 @@ func searchAsFunctionIn(body []byte, inPlace bool) ([]byte, bool) {
 	if search {
 		m["tools"] = tools
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body, false
 	}
@@ -215,7 +216,7 @@ func unplaced(tm map[string]any, have map[string]map[string]any, placed map[stri
 // has none. An item with an id is the client's own (Responses Lite's
 // tools), and stays.
 func loadedUp(body []byte) ([]byte, bool) {
-	if !bodyHas(body, `"`+additionalToolsItem+`"`) {
+	if !fastjson.BodyHas(body, `"`+additionalToolsItem+`"`) {
 		return body, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -247,7 +248,7 @@ func loadedUp(body []byte) ([]byte, bool) {
 		return body, false
 	}
 	m["input"], m["tools"] = out, tools
-	b, err := marshalPlain(m)
+	b, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body, false
 	}
@@ -265,20 +266,6 @@ func undefer(tm map[string]any) {
 			}
 		}
 	}
-}
-
-// marshalPlain is json.Marshal leaving <, > and & as they are.
-func marshalPlain(v any) ([]byte, error) {
-	if b, ok := marshalRaw(v, false); ok {
-		return b, nil
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }
 
 // searchTidy turns, in a relayed Responses stream, the model's calls to the
@@ -306,7 +293,7 @@ func (t *searchTidy) flush() []byte {
 }
 
 func searchLines(b []byte) []byte {
-	if !bodyHas(b, `"tool_search"`) {
+	if !fastjson.BodyHas(b, `"tool_search"`) {
 		return append([]byte(nil), b...)
 	}
 	var out []byte
@@ -323,7 +310,7 @@ func searchLines(b []byte) []byte {
 }
 
 func searchLine(line []byte) []byte {
-	if !bodyHas(line, `"tool_search"`) {
+	if !fastjson.BodyHas(line, `"tool_search"`) {
 		return line
 	}
 	body := bytes.TrimRight(line, "\r\n")
@@ -353,7 +340,7 @@ func searchLine(line []byte) []byte {
 	if !changed {
 		return line
 	}
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	if err != nil {
 		return line
 	}

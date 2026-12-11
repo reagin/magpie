@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
@@ -119,7 +120,7 @@ func qoderSession(r *http.Request, from provider.Protocol, body []byte) *http.Re
 		return r
 	}
 	wait := time.Duration(0)
-	if len(topGet(body, "tools").Array()) == 0 {
+	if len(fastjson.TopGet(body, "tools").Array()) == 0 {
 		wait = qoderTitleWait
 	}
 	id := qoderIndexOf(filepath.Join(sessions.QoderDir(c.agent), "projects")).find(r.Context(), asked, wait)
@@ -145,7 +146,7 @@ func qoderAsked(body []byte) []string {
 			out = append(out, s)
 		}
 	}
-	for _, m := range topGet(body, "messages").Array() {
+	for _, m := range fastjson.TopGet(body, "messages").Array() {
 		if m.Get("role").String() != "user" {
 			continue
 		}
@@ -324,7 +325,7 @@ func (f *qoderFile) read(path string) {
 
 // line takes one line of a session file.
 func (f *qoderFile) line(line []byte) {
-	if topGet(line, "type").String() != "user" {
+	if fastjson.TopGet(line, "type").String() != "user" {
 		return
 	}
 	v := gjson.ParseBytes(line)

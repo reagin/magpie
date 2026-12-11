@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -31,7 +32,7 @@ func mayDropImageTool(p provider.Provider) bool {
 // withoutImageTool is a Responses body without Codex's image tool among its
 // tools, and whether it had it.
 func withoutImageTool(body []byte) ([]byte, bool) {
-	if !bodyHas(body, `"`+imageNamespace+`"`) {
+	if !fastjson.BodyHas(body, `"`+imageNamespace+`"`) {
 		return body, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -57,7 +58,7 @@ func withoutImageTool(body []byte) ([]byte, bool) {
 	} else {
 		m["tools"] = kept
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body, false
 	}

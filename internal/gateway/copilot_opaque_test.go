@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // opaqueSeal stands for Copilot's reasoning_opaque, which was 1156
@@ -36,7 +37,7 @@ func copilotOpaqueUp(t *testing.T, sent *[]string) {
 			*sent = append(*sent, string(b))
 			mu.Unlock()
 			m := modelOf(b)
-			second := bodyHas(b, `"tool"`) || bodyHas(b, `"tool_call_id"`)
+			second := fastjson.BodyHas(b, `"tool"`) || fastjson.BodyHas(b, `"tool_call_id"`)
 			if !gjson.GetBytes(b, "stream").Bool() {
 				w.Header().Set("Content-Type", "application/json")
 				if second {

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // Claude Code's Message Threads (the message-threads-2026-08-12 beta):
@@ -32,7 +33,7 @@ const threadUnsupportedCode = "thread_unsupported_request"
 // "thread" that is not null, of any type, create as well as continue (a
 // create would be followed by continues).
 func namesThread(body []byte) bool {
-	t := topGet(body, "thread")
+	t := fastjson.TopGet(body, "thread")
 	return t.Exists() && t.Type != gjson.Null
 }
 

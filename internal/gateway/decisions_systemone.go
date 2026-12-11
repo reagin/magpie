@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -419,7 +420,7 @@ func systemOneAsDecision(b []byte, qs []decisionQ, asked string) ([]byte, error)
 		Answers map[string]json.RawMessage `json:"answers"`
 		Usage   systemOneUsage             `json:"usage"`
 	}
-	if err := decodeJSON(b, &a); err != nil || a.Answers == nil {
+	if err := fastjson.Decode(b, &a); err != nil || a.Answers == nil {
 		return nil, fmt.Errorf("%s's answer is not a System One answer: %.200s", asked, b)
 	}
 	answers := make([]map[string]any, len(qs))

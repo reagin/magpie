@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -29,10 +30,10 @@ import (
 // advisor's model is the client's to name, and the vendor runs it on the
 // user's account, so a key held to some models is held here too.
 func advisorTools(r *http.Request, body []byte, p provider.Provider, upstream string, wires map[string]string, allowed func(model string) bool) []byte {
-	if !bodyHas(body, `"advisor_`) {
+	if !fastjson.BodyHas(body, `"advisor_`) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() {
 		return body
 	}
@@ -236,7 +237,7 @@ func advisorCut(text string) (string, bool) {
 // tools, which Claude Code answers "No such tool available: advisor"
 // (JackChou on Discord).
 func withoutAdvisor(raw json.RawMessage, gone map[string]bool) (json.RawMessage, bool) {
-	if len(gone) == 0 || !bodyHas(raw, "dvisor") {
+	if len(gone) == 0 || !fastjson.BodyHas(raw, "dvisor") {
 		return raw, false
 	}
 	var msgs []map[string]json.RawMessage
@@ -249,7 +250,7 @@ func withoutAdvisor(raw json.RawMessage, gone map[string]bool) (json.RawMessage,
 		var s string
 		if json.Unmarshal(m["content"], &s) == nil {
 			if t, ok := advisorGoneIn(s); ok {
-				m["content"], _ = marshalPlain(t)
+				m["content"], _ = fastjson.MarshalPlain(t)
 				changed = true
 			}
 			out = append(out, m)
@@ -272,7 +273,7 @@ func withoutAdvisor(raw json.RawMessage, gone map[string]bool) (json.RawMessage,
 			var text string
 			if typ == "text" && json.Unmarshal(b["text"], &text) == nil {
 				if t, ok := advisorGoneIn(text); ok {
-					b["text"], _ = marshalPlain(t)
+					b["text"], _ = fastjson.MarshalPlain(t)
 					moved = true
 				}
 			}
@@ -286,13 +287,13 @@ func withoutAdvisor(raw json.RawMessage, gone map[string]bool) (json.RawMessage,
 		if len(kept) == 0 {
 			continue // it said only that the advisor came or went
 		}
-		m["content"], _ = marshalPlain(kept)
+		m["content"], _ = fastjson.MarshalPlain(kept)
 		out = append(out, m)
 	}
 	if !changed {
 		return raw, false
 	}
-	b, err := marshalPlain(out)
+	b, err := fastjson.MarshalPlain(out)
 	if err != nil {
 		return raw, false
 	}

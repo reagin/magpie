@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -185,7 +186,7 @@ func (f *firstToken) see(b []byte) {
 // start or end, told by a look rather than a parse, so the events of an
 // answer after its first text are still only looked at (see).
 func mayReason(ev []byte) bool {
-	return bodyHas(ev, "reasoning") || bodyHas(ev, "thinking") || bodyHas(ev, "encrypted_content") || bodyHas(ev, `"thought"`)
+	return fastjson.BodyHas(ev, "reasoning") || fastjson.BodyHas(ev, "thinking") || fastjson.BodyHas(ev, "encrypted_content") || fastjson.BodyHas(ev, `"thought"`)
 }
 
 // summaryPart: a Responses reasoning summary's words or a Gemini thought,
@@ -193,7 +194,7 @@ func mayReason(ev []byte) bool {
 // words tell no start of it (hidesReasoning, #1463). A Responses reasoning
 // item's start, before its summary, does.
 func summaryPart(ev []byte) bool {
-	return bodyHas(ev, "reasoning_summary") || bodyHas(ev, `"candidates"`) && bodyHas(ev, `"thought"`)
+	return fastjson.BodyHas(ev, "reasoning_summary") || fastjson.BodyHas(ev, `"candidates"`) && fastjson.BodyHas(ev, `"thought"`)
 }
 
 // sseStrLen returns the decoded UTF-8 byte length of a JSON string token
@@ -209,7 +210,7 @@ func sseStrLen(raw []byte) int {
 	if bytes.IndexByte(inner, '\\') < 0 {
 		return len(inner)
 	}
-	if s, ok := unquoteJSON(raw); ok {
+	if s, ok := fastjson.Unquote(raw); ok {
 		return len(s)
 	}
 	return 0
@@ -225,24 +226,24 @@ func sseStrEq(raw []byte, want string) bool {
 	if bytes.IndexByte(inner, '\\') < 0 {
 		return string(inner) == want
 	}
-	s, ok := unquoteJSON(raw)
+	s, ok := fastjson.Unquote(raw)
 	return ok && s == want
 }
 
 // reasoningItem: a Responses reasoning item's start or end, which streams
 // nothing of the thinking it holds when its summary is off.
 func reasoningItem(ev []byte) bool {
-	if !bodyHas(ev, "output_item.") {
+	if !fastjson.BodyHas(ev, "output_item.") {
 		return false
 	}
 	_, data := eventPartsBytes(ev)
-	raw := trimJSON(data)
-	if len(raw) < 2 || raw[0] != '{' || !jsonCheck(raw) {
+	raw := fastjson.Trim(data)
+	if len(raw) < 2 || raw[0] != '{' || !fastjson.Check(raw) {
 		return false
 	}
 	var itemRaw []byte
-	eachMember(raw, func(k, v []byte) bool {
-		if keyIs(k, "item") {
+	fastjson.EachMember(raw, func(k, v []byte) bool {
+		if fastjson.KeyIs(k, "item") {
 			itemRaw = v
 		}
 		return true
@@ -251,8 +252,8 @@ func reasoningItem(ev []byte) bool {
 		return false
 	}
 	var typRaw []byte
-	eachMember(itemRaw, func(k, v []byte) bool {
-		if keyIs(k, "type") {
+	fastjson.EachMember(itemRaw, func(k, v []byte) bool {
+		if fastjson.KeyIs(k, "type") {
 			typRaw = v
 		}
 		return true
@@ -296,17 +297,17 @@ func (f *firstToken) seal(ev []byte, hidden bool) {
 // thinkingBlock: an Anthropic thinking block's start, which comes as the
 // model begins to think, whether its thinking then streams or is omitted.
 func thinkingBlock(ev []byte) bool {
-	if !bodyHas(ev, "content_block_start") {
+	if !fastjson.BodyHas(ev, "content_block_start") {
 		return false
 	}
 	_, data := eventPartsBytes(ev)
-	raw := trimJSON(data)
-	if len(raw) < 2 || raw[0] != '{' || !jsonCheck(raw) {
+	raw := fastjson.Trim(data)
+	if len(raw) < 2 || raw[0] != '{' || !fastjson.Check(raw) {
 		return false
 	}
 	var cbRaw []byte
-	eachMember(raw, func(k, v []byte) bool {
-		if keyIs(k, "content_block") {
+	fastjson.EachMember(raw, func(k, v []byte) bool {
+		if fastjson.KeyIs(k, "content_block") {
 			cbRaw = v
 		}
 		return true
@@ -315,8 +316,8 @@ func thinkingBlock(ev []byte) bool {
 		return false
 	}
 	var typRaw []byte
-	eachMember(cbRaw, func(k, v []byte) bool {
-		if keyIs(k, "type") {
+	fastjson.EachMember(cbRaw, func(k, v []byte) bool {
+		if fastjson.KeyIs(k, "type") {
 			typRaw = v
 		}
 		return true
@@ -356,7 +357,7 @@ func (f *firstToken) mark(d time.Duration, n int) {
 // The end of a reply (Responses' response.completed, which says the whole
 // reply again) carries none.
 func flowContent(ev []byte) bool {
-	return bodyHas(ev, "delta") || bodyHas(ev, `"parts"`)
+	return fastjson.BodyHas(ev, "delta") || fastjson.BodyHas(ev, `"parts"`)
 }
 
 // flowMs is how long the content of a reply took to come from its decode's
@@ -418,39 +419,39 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 	name, data := eventPartsBytes(ev)
 	// only deltas, a tool call's start and Gemini's parts carry any: the
 	// rest go by unread
-	if len(data) == 0 || !(bodyHas(data, "delta") || bodyHas(data, `"parts"`) ||
-		bodyHas(data, "content_block_start") || bodyHas(data, "output_item.added") || bodyHas(data, "encrypted_content")) {
+	if len(data) == 0 || !(fastjson.BodyHas(data, "delta") || fastjson.BodyHas(data, `"parts"`) ||
+		fastjson.BodyHas(data, "content_block_start") || fastjson.BodyHas(data, "output_item.added") || fastjson.BodyHas(data, "encrypted_content")) {
 		return false, false, false, hidden, 0
 	}
-	raw := trimJSON(data)
-	if len(raw) < 2 || raw[0] != '{' || !jsonCheck(raw) {
+	raw := fastjson.Trim(data)
+	if len(raw) < 2 || raw[0] != '{' || !fastjson.Check(raw) {
 		return false, false, false, hidden, 0
 	}
 	var typRaw, deltaRaw, cbRaw, itemRaw, choicesRaw, candRaw []byte
-	eachMember(raw, func(k, v []byte) bool {
+	fastjson.EachMember(raw, func(k, v []byte) bool {
 		switch {
-		case keyIs(k, "type"):
+		case fastjson.KeyIs(k, "type"):
 			typRaw = v
-		case keyIs(k, "delta"):
+		case fastjson.KeyIs(k, "delta"):
 			deltaRaw = v
-		case keyIs(k, "content_block"):
+		case fastjson.KeyIs(k, "content_block"):
 			cbRaw = v
-		case keyIs(k, "item"):
+		case fastjson.KeyIs(k, "item"):
 			itemRaw = v
-		case keyIs(k, "choices"):
+		case fastjson.KeyIs(k, "choices"):
 			choicesRaw = v
-		case keyIs(k, "candidates"):
+		case fastjson.KeyIs(k, "candidates"):
 			candRaw = v
 		}
 		return true
 	})
 	var itemTypeRaw, itemEncRaw []byte
 	if len(itemRaw) >= 2 && itemRaw[0] == '{' {
-		eachMember(itemRaw, func(k, v []byte) bool {
+		fastjson.EachMember(itemRaw, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "type"):
+			case fastjson.KeyIs(k, "type"):
 				itemTypeRaw = v
-			case keyIs(k, "encrypted_content"):
+			case fastjson.KeyIs(k, "encrypted_content"):
 				itemEncRaw = v
 			}
 			return true
@@ -461,8 +462,8 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 	}
 	var cbTypeRaw []byte
 	if len(cbRaw) >= 2 && cbRaw[0] == '{' {
-		eachMember(cbRaw, func(k, v []byte) bool {
-			if keyIs(k, "type") {
+		fastjson.EachMember(cbRaw, func(k, v []byte) bool {
+			if fastjson.KeyIs(k, "type") {
 				cbTypeRaw = v
 			}
 			return true
@@ -476,7 +477,7 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 		inner := typRaw[1 : len(typRaw)-1]
 		if bytes.IndexByte(inner, '\\') < 0 {
 			typBytes = inner
-		} else if s, ok := unquoteJSON(typRaw); ok {
+		} else if s, ok := fastjson.Unquote(typRaw); ok {
 			typBytes = []byte(s)
 		}
 	}
@@ -487,13 +488,13 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 	case "content_block_delta": // Anthropic
 		if len(deltaRaw) >= 2 && deltaRaw[0] == '{' {
 			var txtRaw, thinkRaw, partialRaw []byte
-			eachMember(deltaRaw, func(k, v []byte) bool {
+			fastjson.EachMember(deltaRaw, func(k, v []byte) bool {
 				switch {
-				case keyIs(k, "text"):
+				case fastjson.KeyIs(k, "text"):
 					txtRaw = v
-				case keyIs(k, "thinking"):
+				case fastjson.KeyIs(k, "thinking"):
 					thinkRaw = v
-				case keyIs(k, "partial_json"):
+				case fastjson.KeyIs(k, "partial_json"):
 					partialRaw = v
 				}
 				return true
@@ -534,13 +535,13 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 	}
 	if len(choicesRaw) >= 2 && choicesRaw[0] == '[' { // Chat
 		early := false
-		eachElement(choicesRaw, func(el []byte) bool {
+		fastjson.EachElement(choicesRaw, func(el []byte) bool {
 			if len(el) < 2 || el[0] != '{' {
 				return true
 			}
 			var dRaw []byte
-			eachMember(el, func(k, v []byte) bool {
-				if keyIs(k, "delta") {
+			fastjson.EachMember(el, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "delta") {
 					dRaw = v
 				}
 				return true
@@ -549,21 +550,21 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 				return true
 			}
 			var cRaw, refRaw, rcRaw, rRaw, rtRaw, tcRaw, fcRaw []byte
-			eachMember(dRaw, func(k, v []byte) bool {
+			fastjson.EachMember(dRaw, func(k, v []byte) bool {
 				switch {
-				case keyIs(k, "content"):
+				case fastjson.KeyIs(k, "content"):
 					cRaw = v
-				case keyIs(k, "refusal"):
+				case fastjson.KeyIs(k, "refusal"):
 					refRaw = v
-				case keyIs(k, "reasoning_content"):
+				case fastjson.KeyIs(k, "reasoning_content"):
 					rcRaw = v
-				case keyIs(k, "reasoning"):
+				case fastjson.KeyIs(k, "reasoning"):
 					rRaw = v
-				case keyIs(k, "reasoning_text"):
+				case fastjson.KeyIs(k, "reasoning_text"):
 					rtRaw = v
-				case keyIs(k, "tool_calls"):
+				case fastjson.KeyIs(k, "tool_calls"):
 					tcRaw = v
-				case keyIs(k, "function_call"):
+				case fastjson.KeyIs(k, "function_call"):
 					fcRaw = v
 				}
 				return true
@@ -586,13 +587,13 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 	}
 	if len(candRaw) >= 2 && candRaw[0] == '[' { // Gemini
 		early := false
-		eachElement(candRaw, func(el []byte) bool {
+		fastjson.EachElement(candRaw, func(el []byte) bool {
 			if len(el) < 2 || el[0] != '{' {
 				return true
 			}
 			var contentRaw []byte
-			eachMember(el, func(k, v []byte) bool {
-				if keyIs(k, "content") {
+			fastjson.EachMember(el, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "content") {
 					contentRaw = v
 				}
 				return true
@@ -601,8 +602,8 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 				return true
 			}
 			var partsRaw []byte
-			eachMember(contentRaw, func(k, v []byte) bool {
-				if keyIs(k, "parts") {
+			fastjson.EachMember(contentRaw, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "parts") {
 					partsRaw = v
 				}
 				return true
@@ -610,18 +611,18 @@ func timingParts(ev []byte) (content, text, reasoning, hidden bool, said int) {
 			if len(partsRaw) < 2 || partsRaw[0] != '[' {
 				return true
 			}
-			eachElement(partsRaw, func(p []byte) bool {
+			fastjson.EachElement(partsRaw, func(p []byte) bool {
 				if len(p) < 2 || p[0] != '{' {
 					return true
 				}
 				var txtRaw, thoughtRaw, fcRaw []byte
-				eachMember(p, func(k, v []byte) bool {
+				fastjson.EachMember(p, func(k, v []byte) bool {
 					switch {
-					case keyIs(k, "text"):
+					case fastjson.KeyIs(k, "text"):
 						txtRaw = v
-					case keyIs(k, "thought"):
+					case fastjson.KeyIs(k, "thought"):
 						thoughtRaw = v
-					case keyIs(k, "functionCall"):
+					case fastjson.KeyIs(k, "functionCall"):
 						fcRaw = v
 					}
 					return true

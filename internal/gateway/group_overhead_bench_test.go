@@ -14,6 +14,8 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // groupBenchUpstream answers an Anthropic request as it asked: streamed
@@ -136,7 +138,7 @@ func groupBenchServer(b *testing.B, c groupBenchCase) func() {
 	noRests()
 	b.Cleanup(noRests)
 	groupBenchCatalog(b, c.providers, c.models)
-	body := largeConversation(provider.Anthropic, c.model, c.words)
+	body := gwtest.LargeConversation(provider.Anthropic, c.model, c.words)
 	if c.stream {
 		body = bytes.Replace(body, []byte(`"stream":false`), []byte(`"stream":true`), 1)
 	}

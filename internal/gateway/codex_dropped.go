@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -106,5 +107,5 @@ func edgeSaidDrop(status int, head []byte) bool {
 // codexReset says a failure is a large request's reset codexDropped read:
 // no account's fault, and asked again.
 func codexReset(status int, body []byte) bool {
-	return status == http.StatusServiceUnavailable && bodyHas(body, codexResetSaid)
+	return status == http.StatusServiceUnavailable && fastjson.BodyHas(body, codexResetSaid)
 }

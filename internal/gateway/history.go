@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -880,7 +881,7 @@ func HistoryRoute(id int64, day time.Time) (Route, bool) {
 			path := d.path
 			var found Route
 			readDay(path, func(line []byte) bool {
-				if !bodyHasBytes(line, needle) {
+				if !fastjson.BodyHasBytes(line, needle) {
 					return true
 				}
 				if json.Unmarshal(line, &found) != nil || found.ID != id {

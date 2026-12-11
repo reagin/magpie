@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // A request whose model id is put the way magpie knows it goes on with only
@@ -57,7 +59,7 @@ func TestRequestModelCopiesOnce(t *testing.T) {
 // claudeLike is a ~560 KB conversation with tags in its text, as Claude
 // Code's system reminders put them, under a model id with spaces round it.
 func claudeLike() []byte {
-	body := largeConversation(provider.Anthropic, "  fake/m1  ", 75_000)
+	body := gwtest.LargeConversation(provider.Anthropic, "  fake/m1  ", 75_000)
 	return bytes.ReplaceAll(body, []byte("the file"), []byte("the <file> & its lines"))
 }
 

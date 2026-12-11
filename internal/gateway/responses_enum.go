@@ -3,6 +3,8 @@ package gateway
 import (
 	"bytes"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // responsesEnum is the OpenAI Responses stream event enum: the names a typed
@@ -132,5 +134,5 @@ func sseEventName(ev []byte) string {
 	if len(data) == 0 {
 		return ""
 	}
-	return topGet(data, "type").String()
+	return fastjson.TopGet(data, "type").String()
 }

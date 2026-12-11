@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -161,7 +162,7 @@ func conversationOutput(proto provider.Protocol, output []byte) ([]sessions.Part
 	if json.Valid(trim) {
 		t.Output, err = conversationJSON(proto, trim)
 		t.Cut = t.Cut || err != nil
-	} else if bodyHas(trim, "data:") {
+	} else if fastjson.BodyHas(trim, "data:") {
 		var c collector
 		var completedItems []json.RawMessage
 		decode := decoder(proto)

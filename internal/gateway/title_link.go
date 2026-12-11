@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -120,7 +121,7 @@ func titlePromptDigest(body []byte, title bool) string {
 func titlePromptDigestGJSON(body []byte, title bool) string {
 	var digest string
 	i := 0
-	input := getIn(body, "input")
+	input := fastjson.GetIn(body, "input")
 	if !input.IsArray() {
 		return ""
 	}
@@ -196,11 +197,11 @@ func finishTitlePromptText(rawText string, title bool) (digest string, skip bool
 // Any escaped key, non-string metadata field, or unexpected syntax returns ok=false
 // so titlePromptDigest falls back to titlePromptDigestGJSON.
 func titlePromptDigestFast(body []byte, title bool) (string, bool) {
-	i := skipJSONSpace(body, 0)
+	i := fastjson.SkipSpace(body, 0)
 	if i >= len(body) || body[i] != '{' {
 		return "", false
 	}
-	i = skipJSONSpace(body, i+1)
+	i = fastjson.SkipSpace(body, i+1)
 	if i >= len(body) {
 		return "", false
 	}
@@ -212,7 +213,7 @@ func titlePromptDigestFast(body []byte, title bool) (string, bool) {
 		if i >= len(body) || body[i] != '"' {
 			return "", false
 		}
-		kEnd := skipJSONString(body, i)
+		kEnd := fastjson.SkipString(body, i)
 		if kEnd <= i+1 || body[kEnd-1] != '"' {
 			return "", false
 		}
@@ -220,11 +221,11 @@ func titlePromptDigestFast(body []byte, title bool) (string, bool) {
 		if bytes.IndexByte(key, '\\') >= 0 {
 			return "", false
 		}
-		i = skipJSONSpace(body, kEnd)
+		i = fastjson.SkipSpace(body, kEnd)
 		if i >= len(body) || body[i] != ':' {
 			return "", false
 		}
-		i = skipJSONSpace(body, i+1)
+		i = fastjson.SkipSpace(body, i+1)
 		if i >= len(body) {
 			return "", false
 		}
@@ -232,16 +233,16 @@ func titlePromptDigestFast(body []byte, title bool) (string, bool) {
 			inputAt = i
 			break
 		}
-		vEnd := skipJSONValue(body, i)
+		vEnd := fastjson.SkipValue(body, i)
 		if vEnd <= i || vEnd >= len(body) {
 			return "", false
 		}
-		i = skipJSONSpace(body, vEnd)
+		i = fastjson.SkipSpace(body, vEnd)
 		if i >= len(body) {
 			return "", false
 		}
 		if body[i] == ',' {
-			i = skipJSONSpace(body, i+1)
+			i = fastjson.SkipSpace(body, i+1)
 			continue
 		}
 		if body[i] == '}' {
@@ -252,7 +253,7 @@ func titlePromptDigestFast(body []byte, title bool) (string, bool) {
 	if body[inputAt] != '[' {
 		return "", true
 	}
-	i = skipJSONSpace(body, inputAt+1)
+	i = fastjson.SkipSpace(body, inputAt+1)
 	if i >= len(body) {
 		return "", false
 	}
@@ -264,11 +265,11 @@ func titlePromptDigestFast(body []byte, title bool) (string, bool) {
 			return "", false
 		}
 		if body[i] != '{' {
-			next := skipJSONValue(body, i)
+			next := fastjson.SkipValue(body, i)
 			if next <= i || next >= len(body) {
 				return "", false
 			}
-			i = skipJSONSpace(body, next)
+			i = fastjson.SkipSpace(body, next)
 		} else {
 			digest, done, next, ok := scanTitleInputItem(body, i, title)
 			if !ok {
@@ -277,13 +278,13 @@ func titlePromptDigestFast(body []byte, title bool) (string, bool) {
 			if done {
 				return digest, true
 			}
-			i = skipJSONSpace(body, next)
+			i = fastjson.SkipSpace(body, next)
 		}
 		if i >= len(body) {
 			return "", false
 		}
 		if body[i] == ',' {
-			i = skipJSONSpace(body, i+1)
+			i = fastjson.SkipSpace(body, i+1)
 			continue
 		}
 		if body[i] == ']' {
@@ -295,7 +296,7 @@ func titlePromptDigestFast(body []byte, title bool) (string, bool) {
 }
 
 func scanTitleInputItem(body []byte, start int, title bool) (digest string, done bool, next int, ok bool) {
-	i := skipJSONSpace(body, start+1)
+	i := fastjson.SkipSpace(body, start+1)
 	if i >= len(body) {
 		return "", false, 0, false
 	}
@@ -312,7 +313,7 @@ func scanTitleInputItem(body []byte, start int, title bool) (digest string, done
 		if i >= len(body) || body[i] != '"' {
 			return "", false, 0, false
 		}
-		kEnd := skipJSONString(body, i)
+		kEnd := fastjson.SkipString(body, i)
 		if kEnd <= i+1 || body[kEnd-1] != '"' {
 			return "", false, 0, false
 		}
@@ -320,11 +321,11 @@ func scanTitleInputItem(body []byte, start int, title bool) (digest string, done
 		if bytes.IndexByte(key, '\\') >= 0 {
 			return "", false, 0, false
 		}
-		i = skipJSONSpace(body, kEnd)
+		i = fastjson.SkipSpace(body, kEnd)
 		if i >= len(body) || body[i] != ':' {
 			return "", false, 0, false
 		}
-		i = skipJSONSpace(body, i+1)
+		i = fastjson.SkipSpace(body, i+1)
 		if i >= len(body) {
 			return "", false, 0, false
 		}
@@ -335,17 +336,17 @@ func scanTitleInputItem(body []byte, start int, title bool) (digest string, done
 				if body[i] != '"' {
 					return "", false, 0, false
 				}
-				vEnd = skipJSONString(body, i)
+				vEnd = fastjson.SkipString(body, i)
 				if vEnd <= i+1 || body[vEnd-1] != '"' {
 					return "", false, 0, false
 				}
-				role = gjsonStr(body[i:vEnd])
+				role = fastjson.GJSONStr(body[i:vEnd])
 				hasRole = true
 				if role == "assistant" {
 					return "", true, 0, true
 				}
 			} else {
-				vEnd = skipJSONValue(body, i)
+				vEnd = fastjson.SkipValue(body, i)
 			}
 		case "content":
 			if !hasContent {
@@ -362,27 +363,27 @@ func scanTitleInputItem(body []byte, start int, title bool) (digest string, done
 						return d, true, 0, true
 					}
 				} else {
-					vEnd = skipJSONValue(body, i)
+					vEnd = fastjson.SkipValue(body, i)
 					if vEnd <= i || vEnd >= len(body) {
 						return "", false, 0, false
 					}
 					contentStart, contentEnd = i, vEnd
 				}
 			} else {
-				vEnd = skipJSONValue(body, i)
+				vEnd = fastjson.SkipValue(body, i)
 			}
 		default:
-			vEnd = skipJSONValue(body, i)
+			vEnd = fastjson.SkipValue(body, i)
 		}
 		if vEnd <= i || vEnd >= len(body) {
 			return "", false, 0, false
 		}
-		i = skipJSONSpace(body, vEnd)
+		i = fastjson.SkipSpace(body, vEnd)
 		if i >= len(body) {
 			return "", false, 0, false
 		}
 		if body[i] == ',' {
-			i = skipJSONSpace(body, i+1)
+			i = fastjson.SkipSpace(body, i+1)
 			continue
 		}
 		if body[i] == '}' {
@@ -413,20 +414,20 @@ func titleUserTextFastAt(body []byte, start int, title bool) (string, int, bool)
 		return "", 0, false
 	}
 	if body[start] == '"' {
-		end := skipJSONString(body, start)
+		end := fastjson.SkipString(body, start)
 		if end <= start+1 || body[end-1] != '"' {
 			return "", 0, false
 		}
-		return gjsonStr(body[start:end]), end, true
+		return fastjson.GJSONStr(body[start:end]), end, true
 	}
 	if body[start] != '[' {
-		end := skipJSONValue(body, start)
+		end := fastjson.SkipValue(body, start)
 		if end <= start || end > len(body) {
 			return "", 0, false
 		}
 		return "", end, true
 	}
-	i := skipJSONSpace(body, start+1)
+	i := fastjson.SkipSpace(body, start+1)
 	if i >= len(body) {
 		return "", 0, false
 	}
@@ -445,7 +446,7 @@ func titleUserTextFastAt(body []byte, start int, title bool) (string, int, bool)
 		}
 		var kind, partText string
 		if body[i] != '{' {
-			end := skipJSONValue(body, i)
+			end := fastjson.SkipValue(body, i)
 			if end <= i || end > len(body) {
 				return "", 0, false
 			}
@@ -498,12 +499,12 @@ func titleUserTextFastAt(body []byte, start int, title bool) (string, int, bool)
 			return "", i, true
 		}
 	nextPart:
-		i = skipJSONSpace(body, i)
+		i = fastjson.SkipSpace(body, i)
 		if i >= len(body) {
 			return "", 0, false
 		}
 		if body[i] == ',' {
-			i = skipJSONSpace(body, i+1)
+			i = fastjson.SkipSpace(body, i+1)
 			continue
 		}
 		if body[i] == ']' {
@@ -525,7 +526,7 @@ func titleUserTextFastAt(body []byte, start int, title bool) (string, int, bool)
 }
 
 func scanTitleContentPart(body []byte, start int) (kind, text string, next int, ok bool) {
-	i := skipJSONSpace(body, start+1)
+	i := fastjson.SkipSpace(body, start+1)
 	if i >= len(body) {
 		return "", "", 0, false
 	}
@@ -537,7 +538,7 @@ func scanTitleContentPart(body []byte, start int) (kind, text string, next int, 
 		if i >= len(body) || body[i] != '"' {
 			return "", "", 0, false
 		}
-		kEnd := skipJSONString(body, i)
+		kEnd := fastjson.SkipString(body, i)
 		if kEnd <= i+1 || body[kEnd-1] != '"' {
 			return "", "", 0, false
 		}
@@ -545,11 +546,11 @@ func scanTitleContentPart(body []byte, start int) (kind, text string, next int, 
 		if bytes.IndexByte(key, '\\') >= 0 {
 			return "", "", 0, false
 		}
-		i = skipJSONSpace(body, kEnd)
+		i = fastjson.SkipSpace(body, kEnd)
 		if i >= len(body) || body[i] != ':' {
 			return "", "", 0, false
 		}
-		i = skipJSONSpace(body, i+1)
+		i = fastjson.SkipSpace(body, i+1)
 		if i >= len(body) {
 			return "", "", 0, false
 		}
@@ -560,41 +561,41 @@ func scanTitleContentPart(body []byte, start int) (kind, text string, next int, 
 				if body[i] != '"' {
 					return "", "", 0, false
 				}
-				vEnd = skipJSONString(body, i)
+				vEnd = fastjson.SkipString(body, i)
 				if vEnd <= i+1 || body[vEnd-1] != '"' {
 					return "", "", 0, false
 				}
-				kind = gjsonStr(body[i:vEnd])
+				kind = fastjson.GJSONStr(body[i:vEnd])
 				hasType = true
 			} else {
-				vEnd = skipJSONValue(body, i)
+				vEnd = fastjson.SkipValue(body, i)
 			}
 		case "text":
 			if !hasText {
 				if body[i] != '"' {
 					return "", "", 0, false
 				}
-				vEnd = skipJSONString(body, i)
+				vEnd = fastjson.SkipString(body, i)
 				if vEnd <= i+1 || body[vEnd-1] != '"' {
 					return "", "", 0, false
 				}
-				text = gjsonStr(body[i:vEnd])
+				text = fastjson.GJSONStr(body[i:vEnd])
 				hasText = true
 			} else {
-				vEnd = skipJSONValue(body, i)
+				vEnd = fastjson.SkipValue(body, i)
 			}
 		default:
-			vEnd = skipJSONValue(body, i)
+			vEnd = fastjson.SkipValue(body, i)
 		}
 		if vEnd <= i || vEnd > len(body) {
 			return "", "", 0, false
 		}
-		i = skipJSONSpace(body, vEnd)
+		i = fastjson.SkipSpace(body, vEnd)
 		if i >= len(body) {
 			return "", "", 0, false
 		}
 		if body[i] == ',' {
-			i = skipJSONSpace(body, i+1)
+			i = fastjson.SkipSpace(body, i+1)
 			continue
 		}
 		if body[i] == '}' {
@@ -687,7 +688,7 @@ func titleReplyDigest(body []byte, shape *titleShape) string {
 		if !completed {
 			return ""
 		}
-	} else if status := topGet(body, "status").String(); status != "" && status != "completed" {
+	} else if status := fastjson.TopGet(body, "status").String(); status != "" && status != "completed" {
 		return ""
 	}
 	res, err := compactReply(body)

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -68,7 +69,7 @@ func TestResponsesBuildDropsNamelessCall(t *testing.T) {
 	if !okOutput {
 		t.Error("the named call's answer was lost with the nameless one")
 	}
-	if !bodyHas(out, `"text":"continue"`) {
+	if !fastjson.BodyHas(out, `"text":"continue"`) {
 		t.Error("the turn's text was lost with the nameless call")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -82,7 +83,7 @@ func (w *signInWriter) Write(b []byte) (int, error) {
 		}
 		code := w.held
 		w.held = 0
-		if code != http.StatusUnauthorized && (code != http.StatusForbidden || !bodyHas(b, "OAuth token has been revoked")) {
+		if code != http.StatusUnauthorized && (code != http.StatusForbidden || !fastjson.BodyHas(b, "OAuth token has been revoked")) {
 			// any other error, at its status
 			if xAPIKey.Match(b) {
 				b = xAPIKey.ReplaceAll(b, []byte("API key"))
@@ -101,7 +102,7 @@ func (w *signInWriter) Write(b []byte) (int, error) {
 		w.wrote = true
 		_, err := w.ResponseWriter.Write(body)
 		return n, err
-	case bytes.HasPrefix(b, []byte("event: error\n")) && bodyHas(bytes.ToLower(b), "x-api-key"):
+	case bytes.HasPrefix(b, []byte("event: error\n")) && fastjson.BodyHas(bytes.ToLower(b), "x-api-key"):
 		// a stream's error, after its 200 went
 		b = xAPIKey.ReplaceAll(b, []byte("API key"))
 	}

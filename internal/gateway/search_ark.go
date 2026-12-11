@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -57,10 +58,10 @@ func includeTaken(host, v string) bool {
 // with neither, goes as it came.
 func forArkSearch(p provider.Provider, body []byte) []byte {
 	if p.Account != nil || provider.HostOf(p.Base(provider.Responses)) != arkHost ||
-		!bodyHas(body, "web_search") && !bodyHas(body, `"include"`) {
+		!fastjson.BodyHas(body, "web_search") && !fastjson.BodyHas(body, `"include"`) {
 		return body
 	}
-	q, err := rawObject(body)
+	q, err := fastjson.RawObject(body)
 	if err != nil {
 		return body
 	}
@@ -77,17 +78,17 @@ func forArkSearch(p provider.Provider, body []byte) []byte {
 			if len(kept) < len(inc) {
 				if len(kept) == 0 {
 					delete(q, "include")
-				} else if q["include"], err = marshalPlain(kept); err != nil {
+				} else if q["include"], err = fastjson.MarshalPlain(kept); err != nil {
 					return body
 				}
 				changed = true
 			}
 		}
 	}
-	tools, _ := rawArray(q["tools"])
+	tools, _ := fastjson.RawArray(q["tools"])
 	toolsChanged := false
 	for i, raw := range tools {
-		t, err := rawObject(raw)
+		t, err := fastjson.RawObject(raw)
 		if err != nil {
 			continue
 		}
@@ -106,7 +107,7 @@ func forArkSearch(p provider.Provider, body []byte) []byte {
 				continue
 			}
 			if k == "user_location" {
-				loc, err := rawObject(v)
+				loc, err := fastjson.RawObject(v)
 				if err != nil {
 					drop = true
 					continue
@@ -117,7 +118,7 @@ func forArkSearch(p provider.Provider, body []byte) []byte {
 						drop = true
 					}
 				}
-				if v, err = marshalPlain(loc); err != nil {
+				if v, err = fastjson.MarshalPlain(loc); err != nil {
 					continue
 				}
 			}
@@ -126,7 +127,7 @@ func forArkSearch(p provider.Provider, body []byte) []byte {
 		if !drop {
 			continue
 		}
-		b, err := marshalPlain(out)
+		b, err := fastjson.MarshalPlain(out)
 		if err != nil {
 			continue
 		}
@@ -136,11 +137,11 @@ func forArkSearch(p provider.Provider, body []byte) []byte {
 		return body
 	}
 	if toolsChanged {
-		if q["tools"], err = marshalPlain(tools); err != nil {
+		if q["tools"], err = fastjson.MarshalPlain(tools); err != nil {
 			return body
 		}
 	}
-	b, err := marshalPlain(q)
+	b, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}

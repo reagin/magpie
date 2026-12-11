@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -54,7 +55,7 @@ func TestTailOfListsNoItems(t *testing.T) {
 
 // tailOfListed is tailOf as it was before the ring: every item listed.
 func tailOfListed(from provider.Protocol, body []byte) []byte {
-	list := getIn(body, conversationKey[from])
+	list := fastjson.GetIn(body, conversationKey[from])
 	if !list.IsArray() || list.Index <= 0 {
 		return body
 	}

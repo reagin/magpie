@@ -29,6 +29,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/egress"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/netproxy"
@@ -477,8 +478,8 @@ func ServedAt(base string) Served {
 		Pid     int    `json:"pid"`
 		Serves  string `json:"serves"`
 	}
-	if decodeJSON(b, &info) != nil || info.Name != "magpie" {
-		return Served{Running: bodyHas(b, `"magpie"`), Window: bodyHas(b, `"window":true`)}
+	if fastjson.Decode(b, &info) != nil || info.Name != "magpie" {
+		return Served{Running: fastjson.BodyHas(b, `"magpie"`), Window: fastjson.BodyHas(b, `"window":true`)}
 	}
 	return Served{Running: true, Window: info.Window, Version: info.Version, Pid: info.Pid, Serves: info.Serves}
 }
@@ -508,7 +509,7 @@ func ServedBusy() (n int, ok bool) {
 		Waiting  *int   `json:"waiting"`
 		Tools    *int   `json:"tools"`
 	}
-	if decodeJSON(b, &out) != nil || out.Object != "concurrency" || out.Requests == nil || out.Tools == nil {
+	if fastjson.Decode(b, &out) != nil || out.Object != "concurrency" || out.Requests == nil || out.Tools == nil {
 		return 0, false
 	}
 	n = *out.Requests + *out.Tools
@@ -2820,7 +2821,7 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 			// which magpie points here, #1301): the summary is magpie's to
 			// make, as on CodexPath, and magpie's summaries go back as text;
 			// a provider set to compact natively is asked Codex's own (#1099)
-			if bodyHas(body, `"compaction`) {
+			if fastjson.BodyHas(body, `"compaction`) {
 				var compact bool
 				if body, compact = codexInputAs(body, true, s.nativeCompactionFor(modelOf(body))); compact {
 					s.codexCompact(w, r, body)
@@ -2892,7 +2893,7 @@ func (s *Server) geminiCount(w http.ResponseWriter, model string, body []byte) {
 	var wrap struct {
 		Inner json.RawMessage `json:"generateContentRequest"`
 	}
-	if decodeJSON(body, &wrap) == nil && len(wrap.Inner) > 0 {
+	if fastjson.Decode(body, &wrap) == nil && len(wrap.Inner) > 0 {
 		body = wrap.Inner
 	}
 	req, err := parseGemini(body)
@@ -3004,7 +3005,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// dirOf, a pause by folder): held, one parse serves them all
 	// (factsOf), where each read parsed the whole conversation again,
 	// ~27 MB a time for a 4 MB Codex request (XiaoYin_OK on X)
-	if rel := holdBodyScoped(plain, nil); rel != nil {
+	if rel := fastjson.HoldScoped(plain, nil); rel != nil {
 		defer rel()
 	}
 	capture := &captureResponseWriter{ResponseWriter: w}
@@ -3642,7 +3643,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// a video for a model its list says takes none is turned away, not
 	// left out for the model to answer the words alone (#6135); a group's
 	// members are picked by it below
-	if !isGroup && bodyHas(body, "video") && noVideo(p.ID, model) && hasCurrentVideo(from, body) {
+	if !isGroup && fastjson.BodyHas(body, "video") && noVideo(p.ID, model) && hasCurrentVideo(from, body) {
 		call.Status, call.Error = 400, "model does not support video input"
 		writeError(w, from, 400, videoRefused(call.Model, ""))
 		turnedAway()
@@ -5921,7 +5922,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			i--
 			continue
 		}
-		if voidFor != c.who()+"|"+c.model && roomless && !voidRoomed && !hw.passing && hw.failed() && bodyHas(hw.errBody(), cutVoidWords) && s.voidRoomOf(c.p.ID, c.model) > 0 {
+		if voidFor != c.who()+"|"+c.model && roomless && !voidRoomed && !hw.passing && hw.failed() && fastjson.BodyHas(hw.errBody(), cutVoidWords) && s.voidRoomOf(c.p.ID, c.model) > 0 {
 			// the request named no reply limit and the API's own default
 			// cut the reply having said nothing (noteVoid): the same one
 			// is asked again, at once, for the room its model has —
@@ -7339,7 +7340,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		// the Chat API usable puts first, where the picture came at the
 		// model's default size (#3820); any other goes to the first API
 		// usable gives
-		if topGet(body, "generationConfig").Get("imageConfig").IsObject() {
+		if fastjson.TopGet(body, "generationConfig").Get("imageConfig").IsObject() {
 			ownAPI = true
 		}
 	}
@@ -7799,7 +7800,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		body = thinkingOffAsTaken(body, path)
 		body = samplingAsTaken(body, path)
 		asked := askedBetas(in)
-		if topGet(body, "speed").String() == "fast" && provider.HostOf(p.Base(to)) == "api.anthropic.com" {
+		if fastjson.TopGet(body, "speed").String() == "fast" && provider.HostOf(p.Base(to)) == "api.anthropic.com" {
 			asked = append(slices.Clone(asked), claudeFastBeta) // a group's member sent fast
 		}
 		// auto mode's review goes to Claude alone (automode.go)
@@ -7863,7 +7864,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	}
 	base := p.Base(to)
 	// Go's own free models too (provider.OpenCodeShaped), at Go
-	zenFree := p.OpenCodeShaped(topGet(body, "model").String())
+	zenFree := p.OpenCodeShaped(fastjson.TopGet(body, "model").String())
 	if zenFree {
 		// Zen's free tier answers at OpenCode 2's paths alone (zenfree.go)
 		base = provider.OpenCodeFreeURL(base, to)
@@ -7871,7 +7872,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	if mantleRoutes(p, to) {
 		// Bedrock Mantle serves each model under /v1 or /openai/v1
 		// (mantle.go)
-		m := topGet(body, "model").String()
+		m := fastjson.TopGet(body, "model").String()
 		base = provider.MantleBase(base, m, !s.fits(p.ID, mantleRouteKey(m), to))
 	}
 	// a Mistral Vibe key's completion said to be Vibe's, as Vibe sends it,
@@ -7881,7 +7882,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	// one of Zen's free models an OpenCode Go key lists is asked at Zen's
 	// free tier, signed with the user's key, as OpenCode holding the key
 	// asks it, never at Go, which doesn't serve it (opencode_go_zen.go)
-	if zenFree && to != provider.Gemini && p.ZenFreeOnGo(topGet(body, "model").String()) {
+	if zenFree && to != provider.Gemini && p.ZenFreeOnGo(fastjson.TopGet(body, "model").String()) {
 		if u := provider.ZenFreeOnGoURL(target, to); u != "" {
 			target = u
 		}
@@ -8353,12 +8354,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// once, unless it was asked for little (#2972)
 	capped := 0
 	if proto == provider.Chat || proto == provider.Anthropic {
-		capped = int(topGet(body, "max_tokens").Int())
+		capped = int(fastjson.TopGet(body, "max_tokens").Int())
 		if capped == 0 && proto == provider.Chat {
-			capped = int(topGet(body, "max_completion_tokens").Int())
+			capped = int(fastjson.TopGet(body, "max_completion_tokens").Int())
 		}
 	} else if proto == provider.Responses {
-		capped = int(topGet(body, "max_output_tokens").Int())
+		capped = int(fastjson.TopGet(body, "max_output_tokens").Int())
 	}
 	// a relay's effort family goes as the id of the effort asked
 	// (effort_variants.go); any other model as magpie knows it
@@ -8408,7 +8409,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// response.compaction (responses_compact.go, #7285)
 	byTrigger := proto == provider.Responses && unaryCompact(r) && compactsByTrigger(p)
 	if gathers(p, proto, body) || byTrigger {
-		gather = &gathered{h: http.Header{}, status: http.StatusOK, capped: int(topGet(body, "max_output_tokens").Int())}
+		gather = &gathered{h: http.Header{}, status: http.StatusOK, capped: int(fastjson.TopGet(body, "max_output_tokens").Int())}
 		if byTrigger {
 			gather.compact, gather.kept = true, compactKept(body)
 			body = withCompactionTrigger(body)
@@ -8456,7 +8457,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		switch {
 		case p.Account != nil && p.Account.Agent == "codex":
 		case searchesAsSent(p, upstream) && s.fits(p.ID, clientSearchRefused, proto):
-			searchAsSent = bodyHas(body, `"`+toolSearch)
+			searchAsSent = fastjson.BodyHas(body, `"`+toolSearch)
 		default:
 			searchInPlace = loadsInPlace(p) && s.fits(p.ID, additionalToolsItem, proto)
 			body, searchFn = searchAsFunctionIn(body, searchInPlace)
@@ -8828,7 +8829,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if err != nil {
 		return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
 	}
-	if res.StatusCode == http.StatusBadRequest && (proto == provider.Chat || proto == provider.Gemini) && (signaturesReach(p, proto, upstream) || proto == provider.Chat && bodyHasBytes(body, thoughtSignatureField)) {
+	if res.StatusCode == http.StatusBadRequest && (proto == provider.Chat || proto == provider.Gemini) && (signaturesReach(p, proto, upstream) || proto == provider.Chat && fastjson.BodyHasBytes(body, thoughtSignatureField)) {
 		// a signature Google won't take (signatureRefused), one given
 		// before magpie noted whose it was: asked again once without
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -8886,7 +8887,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 	}
 	if a := prevAskOf(r.Context()); delta && remote == nil && res.StatusCode == http.StatusOK && a != nil && a.upstreamID != "" &&
-		prevRelay(p) && topGet(body, "previous_response_id").String() == a.upstreamID && !prevEchoed(res, a.upstreamID) {
+		prevRelay(p) && fastjson.TopGet(body, "previous_response_id").String() == a.upstreamID && !prevEchoed(res, a.upstreamID) {
 		// a relay that answered the new input alone without saying it
 		// followed the response named: dropped, the conversation lost,
 		// so it is asked again whole (prevRelay)
@@ -10728,7 +10729,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			s.markUnfit(p.ID, idlessReasoningRefused(model), to)
 			continue
 		}
-		if req.LoadedInPlace && refusesField(res.StatusCode, b, additionalToolsItem) && bodyHas(body, `"`+additionalToolsItem+`"`) {
+		if req.LoadedInPlace && refusesField(res.StatusCode, b, additionalToolsItem) && fastjson.BodyHas(body, `"`+additionalToolsItem+`"`) {
 			// an upstream that turns the item away is asked again with the
 			// loaded tools among the others, and not sent it again: the
 			// prompt's prefix changes from here, as before #2660, and the
@@ -10813,7 +10814,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 				continue
 			}
 		}
-		if req.GeminiCompat && bodyHas(body, `"extra_body"`) && refusesThinkingConfig(res.StatusCode, b) {
+		if req.GeminiCompat && fastjson.BodyHas(body, `"extra_body"`) && refusesThinkingConfig(res.StatusCode, b) {
 			// Gemini's own fields turned away (a proxy that isn't in front
 			// of Google after all, a backend behind a local router that
 			// doesn't take google, or Google changing them): asked as
@@ -10827,7 +10828,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			}
 			continue
 		}
-		if to == provider.Chat && !req.googleRefused && geminiCompat(p.VendorHost(), model) && bodyHas(body, `"extra_content"`) && refusesGoogleFields(res.StatusCode, b) {
+		if to == provider.Chat && !req.googleRefused && geminiCompat(p.VendorHost(), model) && fastjson.BodyHas(body, `"extra_content"`) && refusesGoogleFields(res.StatusCode, b) {
 			// the tool calls' extra_content.google turned away on a turn
 			// that sent no thinking_config to learn it from (#7935):
 			// asked again without, and not sent it again for this model
@@ -11192,7 +11193,7 @@ func mistralAffinity(p provider.Provider, in http.Header, session string) string
 // or the user's extraBody, is the one kept. A body with no conversation to
 // name gets none.
 func withMistralCacheKey(p provider.Provider, in http.Header, body []byte) []byte {
-	if !isMistral(p) || !ownCacheKey(p) || topGet(body, cacheKeyField).Exists() {
+	if !isMistral(p) || !ownCacheKey(p) || fastjson.TopGet(body, cacheKeyField).Exists() {
 		return body
 	}
 	id := cmp.Or(sessionOf(in), conversationID(in, body))
@@ -11246,7 +11247,7 @@ func cacheKeyOf(in http.Header, req *Request) string {
 // doesn't take — Gemini's "Unknown name", Mistral's extra_forbidden,
 // Groq's "unsupported" — by the field's name in the error.
 func refusesField(status int, body []byte, field string) bool {
-	return badRequest(status) && bodyHas(body, field)
+	return badRequest(status) && fastjson.BodyHas(body, field)
 }
 
 // hourMarksRefused is an upstream that turned away the hour-long cache
@@ -11256,7 +11257,7 @@ const hourMarksRefused = "cache_control.ttl"
 // hourMarksRefusal is a 400 over a cache mark's ttl: a relay that knows no
 // ttl, or a 1h mark after a 5m one.
 func hourMarksRefusal(status int, b []byte) bool {
-	return badRequest(status) && bodyHas(b, "ttl") && bodyHas(b, "cache_control")
+	return badRequest(status) && fastjson.BodyHas(b, "ttl") && fastjson.BodyHas(b, "cache_control")
 }
 
 // tierValueRefused is an upstream turning a request away over its service
@@ -11269,7 +11270,7 @@ func tierValueRefused(status int, b []byte) bool {
 		return false
 	}
 	var fault any
-	if decodeJSON(b, &fault) != nil {
+	if fastjson.Decode(b, &fault) != nil {
 		return tierWordsRefused(string(b))
 	}
 	return tierFault(fault)
@@ -11371,11 +11372,11 @@ func refusedFields(status int, msg, body []byte, fields []string) []string {
 		return nil
 	}
 	var m map[string]json.RawMessage
-	if decodeJSON(body, &m) != nil {
+	if fastjson.Decode(body, &m) != nil {
 		return nil
 	}
 	var fault any
-	if decodeJSON(msg, &fault) != nil {
+	if fastjson.Decode(msg, &fault) != nil {
 		fault = string(msg)
 	}
 	var out []string
@@ -11585,12 +11586,12 @@ func refusedInMessages(status int, msg, body []byte) []string {
 		return nil
 	}
 	if m := fieldAtPosition.FindSubmatch(msg); m != nil {
-		if f := string(m[1]); bodyHas(body, `"`+f+`"`) {
+		if f := string(m[1]); fastjson.BodyHas(body, `"`+f+`"`) {
 			return []string{f}
 		}
 	}
 	var fault any
-	if i := bytes.IndexByte(msg, '{'); i < 0 || decodeJSON(msg[i:], &fault) != nil {
+	if i := bytes.IndexByte(msg, '{'); i < 0 || fastjson.Decode(msg[i:], &fault) != nil {
 		return nil
 	}
 	var out []string
@@ -11608,7 +11609,7 @@ func refusedInMessages(status int, msg, body []byte) []string {
 				}
 				f, _ := loc[len(loc)-1].(string)
 				if loc[0] == "messages" && slices.Contains(messageReasoning, f) && !slices.Contains(out, f) &&
-					bodyHas(body, `"`+f+`"`) {
+					fastjson.BodyHas(body, `"`+f+`"`) {
 					out = append(out, f)
 				}
 				return
@@ -11716,7 +11717,7 @@ func parseTranslated(p provider.Provider, from, to provider.Protocol, body []byt
 		// was refused 409 (#7264)
 		body = withoutSearchCalls(body)
 	}
-	if from == provider.Anthropic && to == provider.Anthropic && bodyHasBytes(body, cacheControlField) {
+	if from == provider.Anthropic && to == provider.Anthropic && fastjson.BodyHasBytes(body, cacheControlField) {
 		if req, err := readAdvised(body, true, false, advised); err == nil {
 			return afterParse(from, body, req)
 		}
@@ -11941,7 +11942,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 			said += " — " + antigravityHint(request.System)
 			u.ErrType = turnedAwayErrType
 		}
-		if code := topGet(col.errSaid, "error").Get("code").String(); code != "" {
+		if code := fastjson.TopGet(col.errSaid, "error").Get("code").String(); code != "" {
 			e, _ := json.Marshal(map[string]string{"code": code, "message": col.err})
 			if note, ok := policyRefusal(e); ok {
 				// the safety filter's: said beside the error, which loses
@@ -11957,7 +11958,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		// with: a minute limit in a 200 stream is a 429, not a 502
 		resetsOn(w, col.errResets)
 		told := col.errSaid
-		if col.errVendor != "" && !topGet(told, "error").Get("code").Exists() {
+		if col.errVendor != "" && !fastjson.TopGet(told, "error").Get("code").Exists() {
 			// the vendor's own code for a failure of no request's fault,
 			// as the same reply relayed says it (#9421)
 			told, _ = json.Marshal(map[string]any{"error": map[string]string{"code": col.errVendor}})
@@ -12246,7 +12247,7 @@ func requiredAllowlist(proto provider.Protocol, body []byte) bool {
 		var q struct {
 			ToolChoice struct{ Type, Mode string } `json:"tool_choice"`
 		}
-		return decodeJSON(body, &q) == nil && q.ToolChoice.Type == "allowed_tools" && q.ToolChoice.Mode == "required"
+		return fastjson.Decode(body, &q) == nil && q.ToolChoice.Type == "allowed_tools" && q.ToolChoice.Mode == "required"
 	case provider.Gemini:
 		var q struct {
 			ToolConfig struct {
@@ -12256,7 +12257,7 @@ func requiredAllowlist(proto provider.Protocol, body []byte) bool {
 				} `json:"functionCallingConfig"`
 			} `json:"toolConfig"`
 		}
-		return decodeJSON(body, &q) == nil && strings.EqualFold(q.ToolConfig.FunctionCallingConfig.Mode, "ANY") && len(q.ToolConfig.FunctionCallingConfig.AllowedFunctionNames) > 0
+		return fastjson.Decode(body, &q) == nil && strings.EqualFold(q.ToolConfig.FunctionCallingConfig.Mode, "ANY") && len(q.ToolConfig.FunctionCallingConfig.AllowedFunctionNames) > 0
 	}
 	return false
 }
@@ -12579,7 +12580,7 @@ func streamOf(body []byte) bool {
 	var v struct {
 		Stream bool `json:"stream"`
 	}
-	decodeJSON(body, &v)
+	fastjson.Decode(body, &v)
 	return v.Stream
 }
 
@@ -12590,7 +12591,7 @@ func decodeRequest(body []byte, dst any) error {
 	if len(body) == 0 || body[0] != '{' {
 		return errors.New("invalid request: expected a JSON object")
 	}
-	if err := decodeJSON(body, dst); err != nil {
+	if err := fastjson.Decode(body, dst); err != nil {
 		return fmt.Errorf("invalid request: %w", err)
 	}
 	return nil
@@ -12657,7 +12658,7 @@ func modelOf(body []byte) string {
 	var v struct {
 		Model string `json:"model"`
 	}
-	decodeJSON(body, &v)
+	fastjson.Decode(body, &v)
 	return v.Model
 }
 
@@ -12675,42 +12676,42 @@ func rewriteModelHeld(body []byte, model string) ([]byte, func()) {
 	if pre == nil {
 		return out, nil
 	}
-	return out, holdBodyScoped(out, pre)
+	return out, fastjson.HoldScoped(out, pre)
 }
 
 // rewriteModelAndThinkingOffHeld applies rewriteModel and thinkingOffUnlessAsked
 // in a single allocation when body is a held long JSON object that needs both.
 func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) {
-	if len(body) < validMemoMin {
+	if len(body) < fastjson.MemoMin {
 		if out, ok := rewriteModelAndThinkingOffShort(body, model); ok {
 			return out, nil
 		}
 	} else {
-		valid, members := longBody(body)
+		valid, members := fastjson.LongBody(body)
 		if valid && members != nil {
-			lead := skipJSONSpace(body, 0)
+			lead := fastjson.SkipSpace(body, 0)
 			raw := body[lead:]
 			modelIdx := -1
 			hasThinking := false
 			for i, m := range members {
-				k := raw[m.k0:m.k1]
-				if modelIdx < 0 && keyIs(k, "model") {
+				k := raw[m.K0:m.K1]
+				if modelIdx < 0 && fastjson.KeyIs(k, "model") {
 					modelIdx = i
-				} else if keyIs(k, "thinking") {
+				} else if fastjson.KeyIs(k, "thinking") {
 					hasThinking = true
 				}
 			}
 			if !hasThinking && modelIdx >= 0 {
 				m := members[modelIdx]
-				val := raw[m.v0:m.v1]
+				val := raw[m.V0:m.V1]
 				if len(val) >= 2 && val[0] == '"' {
-					if s, ok := stringBytes(val); ok && string(s) == model {
+					if s, ok := fastjson.StringBytes(val); ok && string(s) == model {
 						return thinkingOffUnlessAskedHeld(body)
 					}
 					b := bytes.TrimRight(body, " \t\r\n")
 					if len(b) >= 2 && b[len(b)-1] == '}' {
 						name, _ := json.Marshal(model)
-						idx := lead + m.v0
+						idx := lead + m.V0
 						needComma := len(members) > 0
 						extra := len(thinkingOffSuffix)
 						if needComma {
@@ -12725,13 +12726,13 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 						}
 						kStart := len(out)
 						out = append(out, thinkingOffSuffix...)
-						shifted := shiftMembers(members, m.v0, len(val), len(name))
+						shifted := fastjson.ShiftSpans(members, m.V0, len(val), len(name))
 						ks := kStart - lead
 						ke := ks + len(`"thinking"`)
 						vs := ke + 1
 						ve := len(out) - 1 - lead
-						shifted = append(shifted, memberSpan{k0: ks, k1: ke, v0: vs, v1: ve})
-						return out, holdBodyScoped(out, &heldLong{n: len(out), valid: true, members: shifted})
+						shifted = append(shifted, fastjson.Span{K0: ks, K1: ke, V0: vs, V1: ve})
+						return out, fastjson.HoldScoped(out, &fastjson.LongFacts{N: len(out), Valid: true, Members: shifted})
 					}
 				}
 			}
@@ -12741,18 +12742,18 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 }
 
 // rewriteModelAndThinkingOffShort is the same for a body short of
-// validMemoMin, most requests: the two rewrites in turn each copied the
+// fastjson.MemoMin, most requests: the two rewrites in turn each copied the
 // whole body, this copies it once. ok is false when it can't tell the
 // result would be byte for byte theirs; the caller then does them in
 // turn. Neither holds a short body, so there is nothing to release.
 func rewriteModelAndThinkingOffShort(body []byte, model string) ([]byte, bool) {
 	// as rewriteModelWithLong reads a short body
-	v := topGet(body, "model")
-	if v.Type != gjson.String || v.Index <= 0 || v.Str == model || !jsonValid(body) {
+	v := fastjson.TopGet(body, "model")
+	if v.Type != gjson.String || v.Index <= 0 || v.Str == model || !fastjson.Valid(body) {
 		return nil, false
 	}
 	// as thinkingOffWithLong does
-	if _, found, ok := topMember(body, "thinking"); !ok || found {
+	if _, found, ok := fastjson.TopMember(body, "thinking"); !ok || found {
 		return nil, false
 	}
 	b := bytes.TrimRight(body, " \t\r\n")
@@ -12770,33 +12771,33 @@ func rewriteModelAndThinkingOffShort(body []byte, model string) ([]byte, bool) {
 	return append(out, thinkingOffSuffix...), true
 }
 
-func rewriteModelWithLong(body []byte, model string, keepLong bool) ([]byte, *heldLong) {
-	var oldMembers []memberSpan
+func rewriteModelWithLong(body []byte, model string, keepLong bool) ([]byte, *fastjson.LongFacts) {
+	var oldMembers []fastjson.Span
 	var lead int
-	if len(body) >= validMemoMin {
-		valid, members := longBody(body)
+	if len(body) >= fastjson.MemoMin {
+		valid, members := fastjson.LongBody(body)
 		if valid && members != nil {
 			oldMembers = members
-			lead = skipJSONSpace(body, 0)
+			lead = fastjson.SkipSpace(body, 0)
 			raw := body[lead:]
 			for _, m := range members {
-				if keyIs(raw[m.k0:m.k1], "model") {
-					val := raw[m.v0:m.v1]
+				if fastjson.KeyIs(raw[m.K0:m.K1], "model") {
+					val := raw[m.V0:m.V1]
 					if len(val) < 2 || val[0] != '"' {
 						return withFields(body, map[string]any{"model": model}), nil
 					}
-					if s, ok := stringBytes(val); ok && string(s) == model {
+					if s, ok := fastjson.StringBytes(val); ok && string(s) == model {
 						return body, nil
 					}
 					name, _ := json.Marshal(model)
-					idx := lead + m.v0
+					idx := lead + m.V0
 					out := make([]byte, 0, len(body)-len(val)+len(name))
 					out = append(out, body[:idx]...)
 					out = append(out, name...)
 					out = append(out, body[idx+len(val):]...)
 					if keepLong {
-						shifted := shiftMembers(oldMembers, m.v0, len(val), len(name))
-						return out, &heldLong{n: len(out), valid: true, members: shifted}
+						shifted := fastjson.ShiftSpans(oldMembers, m.V0, len(val), len(name))
+						return out, &fastjson.LongFacts{N: len(out), Valid: true, Members: shifted}
 					}
 					return out, nil
 				}
@@ -12804,11 +12805,11 @@ func rewriteModelWithLong(body []byte, model string, keepLong bool) ([]byte, *he
 			return withFields(body, map[string]any{"model": model}), nil
 		}
 	}
-	v := topGet(body, "model")
+	v := fastjson.TopGet(body, "model")
 	if v.Type == gjson.String && v.Str == model {
 		return body, nil
 	}
-	if v.Type != gjson.String || v.Index <= 0 || !jsonValid(body) {
+	if v.Type != gjson.String || v.Index <= 0 || !fastjson.Valid(body) {
 		return withFields(body, map[string]any{"model": model}), nil
 	}
 	name, _ := json.Marshal(model)
@@ -12823,7 +12824,7 @@ func rewriteModelWithLong(body []byte, model string, keepLong bool) ([]byte, *he
 // accepts, but other Chat Completions backends (DeepSeek among them) reject
 // the whole request; every backend accepts system, OpenAI included.
 func developerAsSystem(body []byte) []byte {
-	if !bodyHas(body, `"developer"`) {
+	if !fastjson.BodyHas(body, `"developer"`) {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -12995,18 +12996,18 @@ func conversationID(in http.Header, body []byte) string {
 		Contents json.RawMessage `json:"contents"`
 	}
 	// An undecodable body still gets an id: the hash of the whole body.
-	_ = decodeJSONView(body, &m)
+	_ = fastjson.DecodeView(body, &m)
 	// The turns are the body's own bytes, not a copy of each: this runs on
 	// every request, and a 1.5 MB conversation's copy was ~2.8 MB of each
 	// request's allocations (yg6888 on X).
 	list, geminiContents := json.RawMessage(nil), false
 	switch {
-	case hasElements(m.Messages):
+	case fastjson.HasElements(m.Messages):
 		list = m.Messages
-	case hasElements(m.Contents):
+	case fastjson.HasElements(m.Contents):
 		// Gemini generateContent repeats the first user turn.
 		list, geminiContents = m.Contents, true
-	case hasElements(m.Input):
+	case fastjson.HasElements(m.Input):
 		list = m.Input
 	}
 	opening, first := conversationOpening(list, geminiContents)
@@ -13052,21 +13053,21 @@ func dshLastConvs(agent string, body []byte) []string {
 	var m struct {
 		Messages json.RawMessage `json:"messages"`
 	}
-	if decodeJSONView(body, &m) != nil {
+	if fastjson.DecodeView(body, &m) != nil {
 		return nil
 	}
-	items := elementsOf(m.Messages)
+	items := fastjson.ElementsOf(m.Messages)
 	var out []string
 	for i := len(items) - 1; i >= 0 && len(out) < 4; i-- {
 		// read by its members, not decoded: a long run of tool steps is
 		// passed over on the way to the turn's messages
 		user, content := false, []byte(nil)
 		if it := items[i]; len(it) > 0 && it[0] == '{' {
-			eachMember(it, func(k, v []byte) bool {
+			fastjson.EachMember(it, func(k, v []byte) bool {
 				switch {
-				case keyIs(k, "role"):
+				case fastjson.KeyIs(k, "role"):
 					user = string(v) == `"user"`
-				case keyIs(k, "content"):
+				case fastjson.KeyIs(k, "content"):
 					content = v
 				}
 				return true
@@ -13080,7 +13081,7 @@ func dshLastConvs(agent string, body []byte) []string {
 		}
 		t, ok := oneTextPart(content)
 		if !ok {
-			c := trimJSON(content)
+			c := fastjson.Trim(content)
 			if out == nil && toolResultsOnly(c) {
 				continue // Messages' answer to a tool call, the turn's step
 			}
@@ -13106,12 +13107,12 @@ func toolResultsOnly(content []byte) bool {
 		return false
 	}
 	n, ok := 0, true
-	eachElement(content, func(el []byte) bool {
+	fastjson.EachElement(content, func(el []byte) bool {
 		n++
 		typed := false
 		if len(el) > 0 && el[0] == '{' {
-			eachMember(el, func(k, v []byte) bool {
-				if keyIs(k, "type") {
+			fastjson.EachMember(el, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "type") {
 					typed = string(v) == `"tool_result"`
 					return false
 				}
@@ -13142,14 +13143,14 @@ func joinBytes(a string, b []byte, c string) []byte {
 // while it is the newest and as a plain string after (dsh does). Strings,
 // numbers and the rest go as the request spells them, read in place.
 func writeOpening(w *bufio.Writer, msg []byte) {
-	msg = trimJSON(msg)
+	msg = fastjson.Trim(msg)
 	switch {
 	case len(msg) == 0:
 	case msg[0] == '{':
 		type member struct{ key, val []byte }
 		var ms []member
-		eachMember(msg, func(k, v []byte) bool {
-			if !keyIs(k, "cache_control") {
+		fastjson.EachMember(msg, func(k, v []byte) bool {
+			if !fastjson.KeyIs(k, "cache_control") {
 				ms = append(ms, member{k, v})
 			}
 			return true
@@ -13162,7 +13163,7 @@ func writeOpening(w *bufio.Writer, msg []byte) {
 			}
 			w.Write(m.key)
 			w.WriteByte(':')
-			if keyIs(m.key, "content") {
+			if fastjson.KeyIs(m.key, "content") {
 				if text, ok := oneTextPart(m.val); ok {
 					m.val = text
 				}
@@ -13173,7 +13174,7 @@ func writeOpening(w *bufio.Writer, msg []byte) {
 	case msg[0] == '[':
 		w.WriteByte('[')
 		n := 0
-		eachElement(msg, func(el []byte) bool {
+		fastjson.EachElement(msg, func(el []byte) bool {
 			if n > 0 {
 				w.WriteByte(',')
 			}
@@ -13191,13 +13192,13 @@ func writeOpening(w *bufio.Writer, msg []byte) {
 // one text part and nothing else beside a cache mark: the string literal
 // as the request has it.
 func oneTextPart(content []byte) ([]byte, bool) {
-	content = trimJSON(content)
+	content = fastjson.Trim(content)
 	if len(content) == 0 || content[0] != '[' {
 		return nil, false
 	}
 	var part []byte
 	n := 0
-	eachElement(content, func(el []byte) bool {
+	fastjson.EachElement(content, func(el []byte) bool {
 		part, n = el, n+1
 		return n < 2
 	})
@@ -13206,13 +13207,13 @@ func oneTextPart(content []byte) ([]byte, bool) {
 	}
 	var text []byte
 	typed, ok := false, true
-	eachMember(part, func(k, v []byte) bool {
+	fastjson.EachMember(part, func(k, v []byte) bool {
 		switch {
-		case keyIs(k, "cache_control"):
-		case keyIs(k, "type"):
+		case fastjson.KeyIs(k, "cache_control"):
+		case fastjson.KeyIs(k, "type"):
 			typed = string(v) == `"text"` || string(v) == `"input_text"`
 			ok = typed
-		case keyIs(k, "text") && v[0] == '"':
+		case fastjson.KeyIs(k, "text") && v[0] == '"':
 			text = v
 		default:
 			ok = false
@@ -13248,7 +13249,7 @@ func conversationOpening(list []byte, gemini bool) (opening [][]byte, first []by
 		return nil, nil
 	}
 	whole, i := false, 0
-	eachElement(list, func(it []byte) bool {
+	fastjson.EachElement(list, func(it []byte) bool {
 		if i == 0 {
 			first = it
 		}
@@ -13259,12 +13260,12 @@ func conversationOpening(list []byte, gemini bool) (opening [][]byte, first []by
 		if opening == nil {
 			// its first user message; Gemini treats an omitted role as
 			// user, Chat and Responses do not
-			if decodeJSONView(it, &r) == nil && (r.Role == "user" || (gemini && r.Role == "")) {
+			if fastjson.DecodeView(it, &r) == nil && (r.Role == "user" || (gemini && r.Role == "")) {
 				opening = [][]byte{it}
 			}
 			return true
 		}
-		if decodeJSONView(it, &r) != nil {
+		if fastjson.DecodeView(it, &r) != nil {
 			return false
 		}
 		if r.Role == "system" || r.Role == "developer" {
@@ -13308,14 +13309,14 @@ func userOpens(msg []byte) (theirs, result bool) {
 		Content json.RawMessage `json:"content"`
 		Parts   json.RawMessage `json:"parts"` // Gemini's
 	}
-	if decodeJSONView(msg, &m) != nil {
+	if fastjson.DecodeView(msg, &m) != nil {
 		return true, false
 	}
 	var s string
-	if decodeJSONView(m.Content, &s) == nil {
+	if fastjson.DecodeView(m.Content, &s) == nil {
 		return userWords(s) != "", false
 	}
-	for _, parts := range [][]json.RawMessage{elementsOf(m.Content), elementsOf(m.Parts)} {
+	for _, parts := range [][]json.RawMessage{fastjson.ElementsOf(m.Content), fastjson.ElementsOf(m.Parts)} {
 		for _, p := range parts {
 			var b struct {
 				Type             string          `json:"type"`
@@ -13325,7 +13326,7 @@ func userOpens(msg []byte) (theirs, result bool) {
 				FileData         json.RawMessage `json:"fileData"`
 				FunctionResponse json.RawMessage `json:"functionResponse"`
 			}
-			if decodeJSONView(p, &b) != nil {
+			if fastjson.DecodeView(p, &b) != nil {
 				continue
 			}
 			switch {
@@ -13361,7 +13362,7 @@ func offAsNone(from provider.Protocol, body []byte) []byte {
 		ReasoningEffort *string                    `json:"reasoning_effort"`
 		Reasoning       map[string]json.RawMessage `json:"reasoning"`
 	}
-	if decodeJSON(body, &v) != nil {
+	if fastjson.Decode(body, &v) != nil {
 		return body
 	}
 	fields := map[string]any{}
@@ -13369,7 +13370,7 @@ func offAsNone(from provider.Protocol, body []byte) []byte {
 	if v.ReasoningEffort != nil && offSpelled(*v.ReasoningEffort) {
 		fields["reasoning_effort"] = "none"
 	}
-	if decodeJSON(v.Reasoning["effort"], &e) == nil && offSpelled(e) {
+	if fastjson.Decode(v.Reasoning["effort"], &e) == nil && offSpelled(e) {
 		v.Reasoning["effort"] = json.RawMessage(`"none"`)
 		fields["reasoning"] = v.Reasoning
 	}
@@ -13385,7 +13386,7 @@ func offAsNone(from provider.Protocol, body []byte) []byte {
 func saysOff(body []byte) bool {
 	key := []byte(`effort"`)
 	for rest := body; ; {
-		i := bodyIndexBytes(rest, key)
+		i := fastjson.BodyIndexBytes(rest, key)
 		if i < 0 {
 			return false
 		}
@@ -13533,7 +13534,7 @@ func bodyEffort(proto provider.Protocol, body []byte) string {
 			Effort string `json:"effort"`
 		} `json:"output_config"`
 	}
-	if decodeJSON(body, &v) != nil {
+	if fastjson.Decode(body, &v) != nil {
 		return ""
 	}
 	switch {
@@ -13562,7 +13563,7 @@ func withBodyEffort(proto provider.Protocol, body []byte, effort string) []byte 
 		var v struct {
 			OutputConfig map[string]any `json:"output_config"`
 		}
-		if decodeJSON(body, &v) != nil || v.OutputConfig == nil {
+		if fastjson.Decode(body, &v) != nil || v.OutputConfig == nil {
 			return body
 		}
 		v.OutputConfig["effort"] = effort
@@ -13573,7 +13574,7 @@ func withBodyEffort(proto provider.Protocol, body []byte, effort string) []byte 
 		var v struct {
 			Reasoning map[string]any `json:"reasoning"`
 		}
-		if decodeJSON(body, &v) != nil || v.Reasoning == nil {
+		if fastjson.Decode(body, &v) != nil || v.Reasoning == nil {
 			return body
 		}
 		if effortUpdated(body) != "" {
@@ -13596,23 +13597,23 @@ func hasReasoningDisabled(body []byte) bool {
 // accepts when OpenRouter says reasoning is mandatory.
 func withoutReasoningOff(body []byte) ([]byte, bool) {
 	var fields map[string]json.RawMessage
-	if decodeJSON(body, &fields) != nil {
+	if fastjson.Decode(body, &fields) != nil {
 		return nil, false
 	}
 	changed := false
 	var effort string
-	if decodeJSON(fields["reasoning_effort"], &effort) == nil && strings.EqualFold(effort, "none") {
+	if fastjson.Decode(fields["reasoning_effort"], &effort) == nil && strings.EqualFold(effort, "none") {
 		delete(fields, "reasoning_effort")
 		changed = true
 	}
 	var reasoning map[string]json.RawMessage
-	if decodeJSON(fields["reasoning"], &reasoning) == nil && reasoning != nil {
+	if fastjson.Decode(fields["reasoning"], &reasoning) == nil && reasoning != nil {
 		var enabled bool
-		if decodeJSON(reasoning["enabled"], &enabled) == nil && !enabled {
+		if fastjson.Decode(reasoning["enabled"], &enabled) == nil && !enabled {
 			delete(reasoning, "enabled")
 			changed = true
 		}
-		if decodeJSON(reasoning["effort"], &effort) == nil && strings.EqualFold(effort, "none") {
+		if fastjson.Decode(reasoning["effort"], &effort) == nil && strings.EqualFold(effort, "none") {
 			delete(reasoning, "effort")
 			changed = true
 		}
@@ -13656,7 +13657,7 @@ func withFields(body []byte, fields map[string]any) []byte {
 // max_completion_tokens in place of max_tokens, as Bedrock's OpenAI
 // endpoint takes it: its GPT models turn max_tokens away (#176).
 func asCompletionTokens(body []byte) []byte {
-	if !bodyHas(body, `"max_tokens"`) {
+	if !fastjson.BodyHas(body, `"max_tokens"`) {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -13683,7 +13684,7 @@ func asCompletionTokens(body []byte) []byte {
 func withoutFields(body []byte, fields ...string) []byte {
 	found := false
 	for _, f := range fields {
-		found = found || bodyHas(body, `"`+f+`"`)
+		found = found || fastjson.BodyHas(body, `"`+f+`"`)
 	}
 	if !found {
 		return body
@@ -13721,13 +13722,13 @@ func refusesLoneToolChoice(p provider.Provider) bool {
 // withoutLoneToolChoice leaves out a tool_choice sent with no tools; with
 // none to choose from it says nothing.
 func withoutLoneToolChoice(body []byte) []byte {
-	if !bodyHas(body, `"tool_choice"`) {
+	if !fastjson.BodyHas(body, `"tool_choice"`) {
 		return body
 	}
 	var q struct {
 		Tools []json.RawMessage `json:"tools"`
 	}
-	if decodeJSON(body, &q) != nil || len(q.Tools) > 0 {
+	if fastjson.Decode(body, &q) != nil || len(q.Tools) > 0 {
 		return body
 	}
 	return withoutFields(body, "tool_choice")
@@ -13921,7 +13922,7 @@ func writeError(w http.ResponseWriter, proto provider.Protocol, status int, msg 
 // (magpie-releases#18) reaches the agent as the backend said it.
 func writeVendorError(w http.ResponseWriter, proto provider.Protocol, status int, msg string, body []byte) int {
 	var code, param any
-	if e := topGet(body, "error"); e.IsObject() {
+	if e := fastjson.TopGet(body, "error"); e.IsObject() {
 		if c := e.Get("code"); c.Type == gjson.String && c.String() != "" {
 			code = c.String()
 		}

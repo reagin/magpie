@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // conversationID and historyID walk a request's turns only as far as its
@@ -53,7 +56,7 @@ func TestConversationIDAsListed(t *testing.T) {
 		` { "messages" : [ { "role" : "user" , "content" : "a" } , { "role" : "user" , "content" : "b" } ] } `,
 	)
 	for _, proto := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses, provider.Gemini} {
-		bodies = append(bodies, string(largeConversation(proto, "m", 20_000)))
+		bodies = append(bodies, string(gwtest.LargeConversation(proto, "m", 20_000)))
 	}
 	for _, b := range bodies {
 		if got, want := conversationID(http.Header{}, []byte(b)), conversationIDListed(http.Header{}, []byte(b)); got != want {
@@ -69,7 +72,7 @@ func TestConversationIDAsListed(t *testing.T) {
 // A long conversation's id lists none of its turns.
 func TestConversationIDListsNoTurns(t *testing.T) {
 	for _, proto := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses} {
-		body := largeConversation(proto, "m", 150_000)
+		body := gwtest.LargeConversation(proto, "m", 150_000)
 		r := testing.Benchmark(func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
@@ -93,7 +96,7 @@ func TestConversationIDListsNoTurns(t *testing.T) {
 
 func BenchmarkConversationID(b *testing.B) {
 	for _, proto := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses} {
-		body := largeConversation(proto, "m", 150_000)
+		body := gwtest.LargeConversation(proto, "m", 150_000)
 		b.Run(string(proto), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
@@ -117,17 +120,17 @@ func conversationIDListed(in http.Header, body []byte) string {
 		Contents json.RawMessage `json:"contents"`
 	}
 	// An undecodable body still gets an id: the hash of the whole body.
-	_ = decodeJSONView(body, &m)
+	_ = fastjson.DecodeView(body, &m)
 	// The turns are the body's own bytes, not a copy of each: this runs on
 	// every request, and a 1.5 MB conversation's copy was ~2.8 MB of each
 	// request's allocations (yg6888 on X).
-	items, contents := elementsOf(m.Messages), elementsOf(m.Contents)
+	items, contents := fastjson.ElementsOf(m.Messages), fastjson.ElementsOf(m.Contents)
 	geminiContents := len(items) == 0 && len(contents) > 0
 	if geminiContents {
 		items = contents // Gemini generateContent repeats the first user turn.
 	}
 	if len(items) == 0 {
-		items = elementsOf(m.Input)
+		items = fastjson.ElementsOf(m.Input)
 	}
 	first := []byte(m.Input)
 	if len(items) > 0 {
@@ -142,7 +145,7 @@ func conversationIDListed(in http.Header, body []byte) string {
 			Role string `json:"role"`
 		}
 		// Gemini treats an omitted role as user; Chat and Responses do not.
-		if decodeJSONView(it, &r) == nil && (r.Role == "user" || (geminiContents && r.Role == "")) {
+		if fastjson.DecodeView(it, &r) == nil && (r.Role == "user" || (geminiContents && r.Role == "")) {
 			opening = conversationOpeningListed(items[i:], geminiContents)
 			break
 		}
@@ -168,7 +171,7 @@ func conversationOpeningListed(items []json.RawMessage, gemini bool) [][]byte {
 		var r struct {
 			Role string `json:"role"`
 		}
-		if decodeJSONView(it, &r) != nil {
+		if fastjson.DecodeView(it, &r) != nil {
 			break
 		}
 		if r.Role == "system" || r.Role == "developer" {
@@ -202,12 +205,12 @@ func historyIDListed(body []byte) string {
 		Messages json.RawMessage `json:"messages"`
 		Input    json.RawMessage `json:"input"`
 	}
-	if decodeJSONView(body, &m) != nil {
+	if fastjson.DecodeView(body, &m) != nil {
 		return ""
 	}
-	items := elementsOf(m.Messages)
+	items := fastjson.ElementsOf(m.Messages)
 	if len(items) == 0 {
-		items = elementsOf(m.Input)
+		items = fastjson.ElementsOf(m.Input)
 	}
 	h := sha256.New()
 	w := bufio.NewWriterSize(h, 512)
@@ -216,7 +219,7 @@ func historyIDListed(body []byte) string {
 		var r struct {
 			Role string `json:"role"`
 		}
-		if decodeJSONView(it, &r) != nil {
+		if fastjson.DecodeView(it, &r) != nil {
 			return ""
 		}
 		if r.Role == "system" || r.Role == "developer" {

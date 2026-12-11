@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -1097,11 +1098,11 @@ func TestForeignCompactionLeftOutOfAutoReview(t *testing.T) {
 // beforeSealedCompactions is sealedCompactions as it was before #8033:
 // gjson's Array of the input, each item's type and encrypted_content got.
 func beforeSealedCompactions(body []byte) []string {
-	if !bodyHas(body, `"compaction`) {
+	if !fastjson.BodyHas(body, `"compaction`) {
 		return nil
 	}
 	var out []string
-	for _, it := range getIn(body, "input").Array() {
+	for _, it := range fastjson.GetIn(body, "input").Array() {
 		if !slices.Contains(compactionKinds, it.Get("type").Str) {
 			continue
 		}
@@ -1209,9 +1210,7 @@ func BenchmarkSealedCompactionsLarge(b *testing.B) {
 			b.SetBytes(int64(len(body)))
 			b.ReportAllocs()
 			for range b.N {
-				validMemo.Lock()
-				validMemo.sums = [len(validMemo.sums)]validEntry{}
-				validMemo.Unlock()
+				fastjson.ForgetValid()
 				if got := f.f(body); len(got) != 1 {
 					b.Fatalf("got %d seals", len(got))
 				}
@@ -1220,8 +1219,8 @@ func BenchmarkSealedCompactionsLarge(b *testing.B) {
 		b.Run("held/"+f.name, func(b *testing.B) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			holdBody(ctx, body)
-			_, _ = longBody(body)
+			fastjson.Hold(ctx, body)
+			_, _ = fastjson.LongBody(body)
 			b.SetBytes(int64(len(body)))
 			b.ReportAllocs()
 			for range b.N {

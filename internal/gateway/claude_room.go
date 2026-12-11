@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -55,7 +56,7 @@ const claudeNoRoomSaid = "Claude Code processes are running, as many as may run 
 // claudeNoRoom says whether a failed reply is the bridge's 503 for a full
 // claudeRoom.
 func claudeNoRoom(status int, body []byte) bool {
-	return status == 503 && bodyHas(body, claudeNoRoomSaid)
+	return status == 503 && fastjson.BodyHas(body, claudeNoRoomSaid)
 }
 
 func (e *claudeFull) Error() string {

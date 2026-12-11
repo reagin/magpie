@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -21,7 +22,7 @@ func openRouterUpstream(ctx context.Context, p provider.Provider, to provider.Pr
 		return body
 	}
 	up := p.UpstreamOf(ctx, to)
-	if up == "" || topGet(body, "provider").Exists() {
+	if up == "" || fastjson.TopGet(body, "provider").Exists() {
 		return body
 	}
 	val, _ := json.Marshal(struct {

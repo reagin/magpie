@@ -7,13 +7,15 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // decodedToolsPaired is the answer toolPairsOut's decoding path gives:
 // ok false where it returns the body for a shape it can't read.
 func decodedToolsPaired(body []byte) (paired, ok bool) {
 	var q map[string]json.RawMessage
-	if decodeJSON(body, &q) != nil {
+	if fastjson.Decode(body, &q) != nil {
 		return false, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(q["messages"]))

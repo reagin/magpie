@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -62,7 +63,7 @@ func TestCodeModeExecCatalogIsBoundedAndScoped(t *testing.T) {
 		{"exec", "function", "Use ALL_TOOLS"},
 		{"other", "custom", "Use ALL_TOOLS"},
 	} {
-		tool := map[string]json.RawMessage{"name": rawJSON(tc.name), "type": rawJSON(tc.kind), "description": rawJSON(tc.description)}
+		tool := map[string]json.RawMessage{"name": fastjson.RawOf(tc.name), "type": fastjson.RawOf(tc.kind), "description": fastjson.RawOf(tc.description)}
 		changed := moreSpawnModels(tool, choices)
 		want := tc.name == "exec" && tc.kind == "custom" && strings.Contains(tc.description, "ALL_TOOLS")
 		if changed != want {

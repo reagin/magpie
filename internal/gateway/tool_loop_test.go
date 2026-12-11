@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -235,7 +236,7 @@ func TestToolLoopStoppedOnCodexsOwnSignIn(t *testing.T) {
 // lastOf is the last item of body's list at key.
 func lastOf(body, key string) gjson.Result {
 	var last gjson.Result
-	getIn([]byte(body), key).ForEach(func(_, v gjson.Result) bool {
+	fastjson.GetIn([]byte(body), key).ForEach(func(_, v gjson.Result) bool {
 		last = v
 		return true
 	})

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -95,7 +96,7 @@ func wantsClientCache(r *http.Request, from provider.Protocol) bool {
 // for its marks.
 func classifierClientCache(from provider.Protocol, body []byte) bool {
 	return from == provider.Anthropic &&
-		bodyHas(body, "cache_control") &&
+		fastjson.BodyHas(body, "cache_control") &&
 		autoModeClassifierAsk(body)
 }
 
@@ -181,7 +182,7 @@ func askedCacheTTL(a *aRequest) (ttl string, bare bool) {
 	for _, t := range a.Tools {
 		take(t.CacheControl)
 	}
-	if bodyHasBytes(a.System, cacheControlField) {
+	if fastjson.BodyHasBytes(a.System, cacheControlField) {
 		var system []struct {
 			CacheControl json.RawMessage `json:"cache_control"`
 		}
@@ -195,7 +196,7 @@ func askedCacheTTL(a *aRequest) (ttl string, bare bool) {
 		if ttl == "1h" {
 			break
 		}
-		if !bodyHasBytes(m.Content, cacheControlField) {
+		if !fastjson.BodyHasBytes(m.Content, cacheControlField) {
 			continue
 		}
 		var blocks []struct {

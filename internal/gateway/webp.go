@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"golang.org/x/image/webp"
@@ -38,8 +39,8 @@ var zhipuImageRefusal = lazyre.New(`必须传入file_id、file_url、file_data�
 // the base64 of a RIFF file's head, wherever its base64 starts (a webp
 // sent under another type is one too, as a HEIC sent as image/jpeg is).
 func mayHoldWebP(body []byte) bool {
-	return bodyHas(body, "image/webp") || bodyHas(body, `image\/webp`) ||
-		bodyHas(body, "UklG")
+	return fastjson.BodyHas(body, "image/webp") || fastjson.BodyHas(body, `image\/webp`) ||
+		fastjson.BodyHas(body, "UklG")
 }
 
 // webpAsJPEG is the body with each webp in it written again as JPEG (PNG

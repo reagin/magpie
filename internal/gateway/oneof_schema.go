@@ -4,6 +4,7 @@ import (
 	"bytes"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,10 +21,10 @@ func toolOneOfAsAnyOf(p provider.Provider, to provider.Protocol, body []byte) []
 	if !(p.IsCline() || p.IsKilo() || provider.HostOf(p.Base(to)) == "openrouter.ai") {
 		return body
 	}
-	if !bodyHas(body, `"oneOf"`) {
+	if !fastjson.BodyHas(body, `"oneOf"`) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
 	}

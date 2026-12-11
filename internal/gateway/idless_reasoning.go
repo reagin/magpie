@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -26,14 +27,14 @@ func idlessReasoningRefused(model string) string { return "idless reasoning\x00"
 // items that carry no id, for an upstream that refused one
 // (idlessReasoningRefusal). A body with none comes back as it is.
 func withoutIDlessReasoning(body []byte) []byte {
-	if !bodyHas(body, `"reasoning"`) {
+	if !fastjson.BodyHas(body, `"reasoning"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
-	items, isList := inputList(q["input"])
+	items, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return body
 	}
@@ -43,7 +44,7 @@ func withoutIDlessReasoning(body []byte) []byte {
 			Type string `json:"type"`
 			ID   string `json:"id"`
 		}
-		if decodeJSONView(raw, &it) == nil && it.Type == "reasoning" && it.ID == "" {
+		if fastjson.DecodeView(raw, &it) == nil && it.Type == "reasoning" && it.ID == "" {
 			continue
 		}
 		kept = append(kept, raw)
@@ -51,8 +52,8 @@ func withoutIDlessReasoning(body []byte) []byte {
 	if len(kept) == len(items) {
 		return body
 	}
-	q["input"], _ = marshalJSON(kept)
-	nb, err := marshalJSON(q)
+	q["input"], _ = fastjson.Marshal(kept)
+	nb, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}

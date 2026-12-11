@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // Pi with supportsMidConvoToolAdditions on gives a tool it adds during a
@@ -26,16 +27,16 @@ import (
 // tools. A request with no message tools, or one that doesn't parse, is
 // as it came.
 func liftMessageTools(body []byte) []byte {
-	if !bodyHas(body, `"tools"`) {
+	if !fastjson.BodyHas(body, `"tools"`) {
 		return body
 	}
 	// a message's tools are a "tools" key in the conversation: one with
 	// none is passed by a search of its bytes, not a walk of each message
 	conv := body
-	if _, v, long := topRaw(body, "messages"); long {
+	if _, v, long := fastjson.TopRaw(body, "messages"); long {
 		conv = v
 	}
-	if !bodyHas(conv, `"tools"`) || len(gjson.GetBytes(body, "messages.#.tools").Array()) == 0 {
+	if !fastjson.BodyHas(conv, `"tools"`) || len(gjson.GetBytes(body, "messages.#.tools").Array()) == 0 {
 		return body
 	}
 	var v struct {
@@ -77,7 +78,7 @@ func liftMessageTools(body []byte) []byte {
 			continue
 		}
 		delete(mm, "tools")
-		out, err := marshalPlain(mm)
+		out, err := fastjson.MarshalPlain(mm)
 		if err != nil {
 			return body
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -58,10 +59,10 @@ func dropsBillingLine(p provider.Provider, to provider.Protocol, model, wire str
 // it. Everything else goes as it was sent, byte for byte; a body without
 // the line is body itself.
 func withoutBillingLine(body []byte) []byte {
-	if !bodyHas(body, "x-anthropic-billing-header:") {
+	if !fastjson.BodyHas(body, "x-anthropic-billing-header:") {
 		return body
 	}
-	sys := topGet(body, "system")
+	sys := fastjson.TopGet(body, "system")
 	if sys.Index <= 0 {
 		return body
 	}
@@ -81,8 +82,8 @@ func withoutBillingLine(body []byte) []byte {
 		kept := make([][]byte, 0, len(blocks))
 		changed := false
 		for i, b := range blocks {
-			text := topGet(b, "text")
-			if topGet(b, "type").Str != "text" || text.Type != gjson.String {
+			text := fastjson.TopGet(b, "text")
+			if fastjson.TopGet(b, "type").Str != "text" || text.Type != gjson.String {
 				kept = append(kept, b)
 				continue
 			}

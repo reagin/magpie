@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -109,7 +110,7 @@ func mayLoop(from provider.Protocol, body []byte) bool {
 // compared safely; an instruction in any other shape lets this turn by.
 func textToolNotes(body []byte) bool {
 	known := true
-	getIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
+	fastjson.GetIn(body, "messages").ForEach(func(_, m gjson.Result) bool {
 		if role := m.Get("role").String(); role != "system" && role != "developer" {
 			return true
 		}
@@ -149,7 +150,7 @@ const tailItems = 8 * toolLoopStops
 // took ~30ms and 20MB a turn of 1.5MB; gjson finds the items without
 // decoding them. A body whose conversation isn't such a list is as it came.
 func tailOf(from provider.Protocol, body []byte) []byte {
-	list := getIn(body, conversationKey[from])
+	list := fastjson.GetIn(body, conversationKey[from])
 	if !list.IsArray() || list.Index <= 0 {
 		return body
 	}
@@ -494,7 +495,7 @@ const toolLoopNudge = "[This tool call has now been made %d times in a row with 
 // body is as it came. False when no result there takes text (a computer
 // call's screenshot, a body not as parse read it).
 func nudged(from provider.Protocol, body []byte, note string) ([]byte, bool) {
-	list := getIn(body, conversationKey[from])
+	list := fastjson.GetIn(body, conversationKey[from])
 	if !list.IsArray() {
 		return body, false
 	}
@@ -564,7 +565,7 @@ func nudged(from provider.Protocol, body []byte, note string) ([]byte, bool) {
 								return false
 							}
 							res[key] = v
-							o["response"] = rawJSON(res)
+							o["response"] = fastjson.RawOf(res)
 							return o["response"] != nil
 						}
 					}
@@ -580,7 +581,7 @@ func nudged(from provider.Protocol, body []byte, note string) ([]byte, bool) {
 	if json.Unmarshal([]byte(at.Raw), &o) != nil || !edit(o) {
 		return body, false
 	}
-	raw := rawJSON(o)
+	raw := fastjson.RawOf(o)
 	if raw == nil {
 		return body, false
 	}
@@ -597,7 +598,7 @@ func withNote(v json.RawMessage, note, part string) (json.RawMessage, bool) {
 	t := bytes.TrimSpace(v)
 	switch {
 	case len(t) == 0 || string(t) == "null":
-		return rawJSON(note), true
+		return fastjson.RawOf(note), true
 	case t[0] == '"':
 		var s string
 		if json.Unmarshal(t, &s) != nil {
@@ -606,13 +607,13 @@ func withNote(v json.RawMessage, note, part string) (json.RawMessage, bool) {
 		if s != "" {
 			s += "\n\n"
 		}
-		return rawJSON(s + note), true
+		return fastjson.RawOf(s + note), true
 	case t[0] == '[' && part != "":
 		var parts []json.RawMessage
 		if json.Unmarshal(t, &parts) != nil {
 			return nil, false
 		}
-		return rawJSON(append(parts, rawJSON(struct {
+		return fastjson.RawOf(append(parts, fastjson.RawOf(struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}{part, note}))), true

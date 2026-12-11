@@ -1,10 +1,10 @@
 package gateway
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -50,10 +50,10 @@ func fromLite(body []byte) []byte {
 // to be one.
 func withoutLiteMetadata(body []byte) []byte {
 	const marker = "ws_request_header_x_openai_internal_codex_responses_lite"
-	if !bodyHas(body, marker) {
+	if !fastjson.BodyHas(body, marker) {
 		return body
 	}
-	r, found, ok := topMember(body, "client_metadata")
+	r, found, ok := fastjson.TopMember(body, "client_metadata")
 	if !found || !ok || len(r) == 0 || r[0] != '{' {
 		return body
 	}
@@ -75,10 +75,10 @@ func withoutLiteMetadata(body []byte) []byte {
 // withoutReasoningContext is body without reasoning.context, the rest of
 // reasoning and every other member byte for byte as they were.
 func withoutReasoningContext(body []byte) []byte {
-	if !bodyHas(body, `"context"`) {
+	if !fastjson.BodyHas(body, `"context"`) {
 		return body
 	}
-	r, found, ok := topMember(body, "reasoning")
+	r, found, ok := fastjson.TopMember(body, "reasoning")
 	if !found || !ok {
 		return body
 	}
@@ -147,16 +147,16 @@ func liftAdditionalTools(body []byte) []byte {
 // (#6639). A translated request already tracks those tools and where they
 // loaded in readResponsesFor, so only fromLite asks for them here.
 func liftTools(body []byte, withFound bool) []byte {
-	if !bodyHas(body, `"additional_tools"`) {
+	if !fastjson.BodyHas(body, `"additional_tools"`) {
 		return body
 	}
-	in, found, ok := topMember(body, "input")
+	in, found, ok := fastjson.TopMember(body, "input")
 	if !ok || !found || len(in) == 0 || in[0] != '[' {
 		return body
 	}
 	var tools []any
-	if raw, has, _ := topMember(body, "tools"); has {
-		if t, ok := decodeAny(raw).([]any); ok {
+	if raw, has, _ := fastjson.TopMember(body, "tools"); has {
+		if t, ok := fastjson.DecodeAny(raw).([]any); ok {
 			tools = t
 		}
 	}
@@ -193,17 +193,17 @@ func liftTools(body []byte, withFound bool) []byte {
 	}
 	var kept [][]byte
 	lifted, bad := false, false
-	eachElement(in, func(it []byte) bool {
-		if ty, ok := stringBytes(memberOrNil(it, "type")); !ok || string(ty) != "additional_tools" {
+	fastjson.EachElement(in, func(it []byte) bool {
+		if ty, ok := fastjson.StringBytes(fastjson.MemberOrNil(it, "type")); !ok || string(ty) != "additional_tools" {
 			// a call the model made to one of Codex's own tools, under the
 			// namespace they were grouped in, is the plain call it now is
-			if ns, ok := stringBytes(memberOrNil(it, "namespace")); ok && string(ns) == liteNamespace {
-				it = withoutTopMember(it, "namespace")
+			if ns, ok := fastjson.StringBytes(fastjson.MemberOrNil(it, "namespace")); ok && string(ns) == liteNamespace {
+				it = fastjson.WithoutTopMember(it, "namespace")
 			}
 			kept = append(kept, it)
 			return true
 		}
-		im, _ := decodeAny(it).(map[string]any)
+		im, _ := fastjson.DecodeAny(it).(map[string]any)
 		if im == nil {
 			bad = true
 			return false
@@ -228,10 +228,10 @@ func liftTools(body []byte, withFound bool) []byte {
 	// search result and every other input item keep their original bytes.
 	if withFound && len(tools) > 0 {
 		for _, it := range kept {
-			if ty, _ := stringBytes(memberOrNil(it, "type")); string(ty) != "tool_search_output" {
+			if ty, _ := fastjson.StringBytes(fastjson.MemberOrNil(it, "type")); string(ty) != "tool_search_output" {
 				continue
 			}
-			more, _ := decodeAny(memberOrNil(it, "tools")).([]any)
+			more, _ := fastjson.DecodeAny(fastjson.MemberOrNil(it, "tools")).([]any)
 			for _, t := range more {
 				if tm, _ := t.(map[string]any); tm != nil {
 					undefer(tm)
@@ -242,7 +242,7 @@ func liftTools(body []byte, withFound bool) []byte {
 	}
 	var toolsJSON []byte
 	if len(tools) > 0 {
-		t, err := marshalPlain(tools)
+		t, err := fastjson.MarshalPlain(tools)
 		if err != nil {
 			return body
 		}
@@ -250,12 +250,12 @@ func liftTools(body []byte, withFound bool) []byte {
 	}
 	// written once, at its size: the input with the kept items, the tools
 	// given again, every other byte of the body as it was
-	raw := trimJSON(body)
+	raw := fastjson.Trim(body)
 	out := make([]byte, 0, len(raw)+len(toolsJSON)+len(`,"tools":`))
 	last, hadTools := 0, false
-	eachMemberAt(raw, func(k0, k1, v0, v1 int) bool {
+	fastjson.EachMemberAt(raw, func(k0, k1, v0, v1 int) bool {
 		switch key := raw[k0:k1]; {
-		case keyIs(key, "input"):
+		case fastjson.KeyIs(key, "input"):
 			out = append(append(out, raw[last:v0]...), '[')
 			for i, it := range kept {
 				if i > 0 {
@@ -265,7 +265,7 @@ func liftTools(body []byte, withFound bool) []byte {
 			}
 			out = append(out, ']')
 			last = v1
-		case keyIs(key, "tools"):
+		case fastjson.KeyIs(key, "tools"):
 			hadTools = true
 			if toolsJSON != nil {
 				out = append(append(out, raw[last:v0]...), toolsJSON...)
@@ -279,19 +279,6 @@ func liftTools(body []byte, withFound bool) []byte {
 		out = append(append(out, `,"tools":`...), toolsJSON...)
 	}
 	return append(out, '}')
-}
-
-// decodeAny is raw, a valid JSON value, decoded as encoding/json decodes
-// into an any, its numbers as they were written; nil when it doesn't
-// decode.
-func decodeAny(raw []byte) any {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var v any
-	if dec.Decode(&v) != nil {
-		return nil
-	}
-	return v
 }
 
 // toolsByName is a request's tools by their names, a hosted tool without

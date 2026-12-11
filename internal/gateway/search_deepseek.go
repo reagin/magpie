@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -73,7 +74,7 @@ func deepseekWebToolsRefused(model string) string { return "deepseek_web_tools\x
 // false markUnfit.
 func deepseekWebToolsRefusal(status int, errBody []byte) bool {
 	return status == http.StatusBadRequest &&
-		(bodyHas(errBody, "deepseek_web_search") || bodyHas(errBody, "deepseek_read_url"))
+		(fastjson.BodyHas(errBody, "deepseek_web_search") || fastjson.BodyHas(errBody, "deepseek_read_url"))
 }
 
 // withDeepSeekWebTools swaps Anthropic's web_search* server tool in an
@@ -89,16 +90,16 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 	if !settings.Shared().SearchFetch || searching(ctx) || !deepseekWebToolsModel(p, to, model) {
 		return body, false
 	}
-	if !bodyHas(body, "web_search") {
+	if !fastjson.BodyHas(body, "web_search") {
 		return body, false
 	}
-	rawTools, foundTools, ok := topMember(body, "tools")
+	rawTools, foundTools, ok := fastjson.TopMember(body, "tools")
 	if !ok || !foundTools || len(rawTools) == 0 || isJSONNull(rawTools) {
 		return body, false
 	}
 	// Only an omitted/null or auto tool_choice allows DeepSeek's server tools;
 	// none, any, or a forced specific tool must stay untouched.
-	if rawTC, foundTC, ok := topMember(body, "tool_choice"); !ok {
+	if rawTC, foundTC, ok := fastjson.TopMember(body, "tool_choice"); !ok {
 		return body, false
 	} else if foundTC && len(rawTC) > 0 && !isJSONNull(rawTC) {
 		var tc struct {
@@ -174,7 +175,7 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 	// thinking is off ("client tools can only be used together with
 	// deepseek_web_search in thinking mode").
 	thinkingOn := false
-	if rawThink, foundThink, ok := topMember(body, "thinking"); !ok {
+	if rawThink, foundThink, ok := fastjson.TopMember(body, "thinking"); !ok {
 		return body, false
 	} else if foundThink && len(rawThink) > 0 && !isJSONNull(rawThink) {
 		var th struct {
@@ -187,20 +188,20 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 	if !thinkingOn && hasClientTools {
 		return body, false
 	}
-	encTools, err := marshalPlain(out)
+	encTools, err := fastjson.MarshalPlain(out)
 	if err != nil {
 		return body, false
 	}
-	nb := withTopValue(body, "tools", encTools)
+	nb := fastjson.WithTopValue(body, "tools", encTools)
 	// Drop output_config.effort on swapped turns (see package comment above);
 	// remove output_config altogether if effort was its only field.
-	if rawOC, foundOC, ok := topMember(nb, "output_config"); ok && foundOC && len(rawOC) > 0 && !isJSONNull(rawOC) {
-		trimmed := withoutTopMember(rawOC, "effort")
+	if rawOC, foundOC, ok := fastjson.TopMember(nb, "output_config"); ok && foundOC && len(rawOC) > 0 && !isJSONNull(rawOC) {
+		trimmed := fastjson.WithoutTopMember(rawOC, "effort")
 		if !bytes.Equal(trimmed, rawOC) {
 			if isEmptyJSONObject(trimmed) {
-				nb = withoutTopMember(nb, "output_config")
+				nb = fastjson.WithoutTopMember(nb, "output_config")
 			} else {
-				nb = withTopValue(nb, "output_config", trimmed)
+				nb = fastjson.WithTopValue(nb, "output_config", trimmed)
 			}
 		}
 	}
@@ -253,9 +254,9 @@ func isJSONNull(raw json.RawMessage) bool {
 }
 
 func isEmptyJSONObject(raw []byte) bool {
-	b := trimJSON(raw)
+	b := fastjson.Trim(raw)
 	if len(b) < 2 || b[0] != '{' || b[len(b)-1] != '}' {
 		return false
 	}
-	return len(trimJSON(b[1:len(b)-1])) == 0
+	return len(fastjson.Trim(b[1:len(b)-1])) == 0
 }

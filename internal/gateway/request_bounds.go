@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -121,7 +122,7 @@ func (s *Server) readRequestBody(w http.ResponseWriter, r *http.Request, from pr
 		writeError(w, from, http.StatusServiceUnavailable, err.Error())
 		return nil, false
 	}
-	holdBody(r.Context(), body)
+	fastjson.Hold(r.Context(), body)
 	return body, true
 }
 

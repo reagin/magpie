@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // OpenAI takes a reasoning item sent back to it only with its content
@@ -76,7 +78,7 @@ func magpieMadeReasoning(item map[string]any) map[string]any {
 // already carried, which its done event must keep.
 func magpieMadeReasoningRaw(raw json.RawMessage, id string) json.RawMessage {
 	var it map[string]any
-	if decodeJSON(raw, &it) != nil {
+	if fastjson.Decode(raw, &it) != nil {
 		return raw
 	}
 	made := magpieMadeReasoning(it)
@@ -129,7 +131,7 @@ func (t *reasoningTidy) flush() []byte {
 }
 
 func (t *reasoningTidy) lines(b []byte) []byte {
-	if !bodyHas(b, `"reasoning"`) {
+	if !fastjson.BodyHas(b, `"reasoning"`) {
 		return append([]byte(nil), b...)
 	}
 	var out []byte
@@ -142,7 +144,7 @@ func (t *reasoningTidy) lines(b []byte) []byte {
 		}
 		body := bytes.TrimRight(line, "\r\n")
 		data, ok := bytes.CutPrefix(body, []byte("data:"))
-		if !ok || !bodyHas(data, `"reasoning"`) {
+		if !ok || !fastjson.BodyHas(data, `"reasoning"`) {
 			out = append(out, line...)
 			continue
 		}
@@ -181,7 +183,7 @@ func (t *reasoningTidy) event(data []byte) ([]byte, bool) {
 	if !changed {
 		return nil, false
 	}
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	if err != nil {
 		return nil, false
 	}

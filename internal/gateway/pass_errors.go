@@ -8,6 +8,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -39,7 +40,7 @@ func passError(w http.ResponseWriter, p provider.Provider, proto, upstream provi
 	}
 	typ, msg := errorTypeFor(status), words
 	var code, param any
-	if e := topGet(b, "error"); e.IsObject() {
+	if e := fastjson.TopGet(b, "error"); e.IsObject() {
 		if t := e.Get("type"); t.Type == gjson.String && t.String() != "" {
 			typ = t.String()
 		} else if t := e.Get("status"); t.Type == gjson.String && t.String() != "" {

@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -41,7 +42,7 @@ func conversationLang(from provider.Protocol, body []byte) string {
 // langWords is up to langSample runes of the user's words in body, the
 // newest first.
 func langWords(from provider.Protocol, body []byte) string {
-	list := getIn(body, conversationKey[from])
+	list := fastjson.GetIn(body, conversationKey[from])
 	if list.Type == gjson.String { // Responses' input as one string
 		return keptWords(list.String())
 	}

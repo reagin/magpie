@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -33,7 +34,7 @@ const toolStrictRefused = "tools[].strict"
 // its function tools (a Responses namespace's included), and whether any
 // was.
 func withoutToolStrict(proto provider.Protocol, body []byte) ([]byte, bool) {
-	if (proto != provider.Chat && proto != provider.Responses) || !bodyHas(body, `"strict"`) {
+	if (proto != provider.Chat && proto != provider.Responses) || !fastjson.BodyHas(body, `"strict"`) {
 		return body, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -46,7 +47,7 @@ func withoutToolStrict(proto provider.Protocol, body []byte) ([]byte, bool) {
 	if !dropToolStrict(proto, tools) {
 		return body, false
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body, false
 	}

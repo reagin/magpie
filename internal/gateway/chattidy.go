@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // chatTidy mends a Chat Completions stream relayed as it is. WorkBuddy's
@@ -174,14 +175,14 @@ func (t *chatTidy) lines(b []byte) []byte {
 // needsTidy reports whether a line carries any of the shapes chatTidy
 // mends.
 func needsTidy(line []byte) bool {
-	return bodyHasBytes(line, emptyReasoning) ||
-		bodyHasBytes(line, emptyFinishReason) ||
-		bodyHasBytes(line, emptyToolName) ||
-		bodyHasBytes(line, emptyToolCalls) ||
-		bodyHasBytes(line, contentParts) ||
-		bodyHasBytes(line, contentPartsSpace) ||
-		bodyHasBytes(line, toolCallsField) ||
-		bodyHasBytes(line, functionCallField)
+	return fastjson.BodyHasBytes(line, emptyReasoning) ||
+		fastjson.BodyHasBytes(line, emptyFinishReason) ||
+		fastjson.BodyHasBytes(line, emptyToolName) ||
+		fastjson.BodyHasBytes(line, emptyToolCalls) ||
+		fastjson.BodyHasBytes(line, contentParts) ||
+		fastjson.BodyHasBytes(line, contentPartsSpace) ||
+		fastjson.BodyHasBytes(line, toolCallsField) ||
+		fastjson.BodyHasBytes(line, functionCallField)
 }
 
 // needs is needsTidy, a finish_reason once a choice made a call, a
@@ -189,7 +190,7 @@ func needsTidy(line []byte) bool {
 // on Copilot's stream a chunk with no object, read last as it parses each
 // line.
 func (t *chatTidy) needs(b []byte) bool {
-	return needsTidy(b) || len(t.called) > 0 && bodyHasBytes(b, finishReasonField) || mayMendUsage(b) || t.object && missingChatObject(b)
+	return needsTidy(b) || len(t.called) > 0 && fastjson.BodyHasBytes(b, finishReasonField) || mayMendUsage(b) || t.object && missingChatObject(b)
 }
 
 var choicesField = []byte(`"choices"`)
@@ -232,14 +233,14 @@ var (
 // again. A usage in OpenAI's names alone, every OpenAI reply, is left
 // unread.
 func mayMendUsage(b []byte) bool {
-	if !bodyHasBytes(b, usageField) {
+	if !fastjson.BodyHasBytes(b, usageField) {
 		return false
 	}
-	if bodyHasBytes(b, magpieSearchesField) {
+	if fastjson.BodyHasBytes(b, magpieSearchesField) {
 		return true // toldSearches
 	}
 	for _, f := range otherCacheFields {
-		if bodyHasBytes(b, f) {
+		if fastjson.BodyHasBytes(b, f) {
 			return true
 		}
 	}
@@ -261,7 +262,7 @@ func tidyUsage(raw json.RawMessage) (json.RawMessage, bool) {
 // Usage.chat leaves it out at zero; otherwise the number searchTally read
 // from it. It is never added to: the plugin's count is the reply's.
 func toldSearches(raw json.RawMessage) (json.RawMessage, bool) {
-	if !bodyHasBytes(raw, magpieSearchesField) {
+	if !fastjson.BodyHasBytes(raw, magpieSearchesField) {
 		return raw, false
 	}
 	v := gjson.GetBytes(raw, "magpie_searches")
@@ -273,15 +274,15 @@ func toldSearches(raw json.RawMessage) (json.RawMessage, bool) {
 		return raw, false
 	}
 	var m map[string]json.RawMessage
-	if decodeJSON(raw, &m) != nil || m == nil {
+	if fastjson.Decode(raw, &m) != nil || m == nil {
 		return raw, false
 	}
 	if n > 0 {
-		m["magpie_searches"], _ = marshalPlain(n)
+		m["magpie_searches"], _ = fastjson.MarshalPlain(n)
 	} else {
 		delete(m, "magpie_searches")
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return raw, false
 	}
@@ -300,7 +301,7 @@ func toldSearches(raw json.RawMessage) (json.RawMessage, bool) {
 // that isn't an object.
 func openAIUsage(raw json.RawMessage) (json.RawMessage, bool) {
 	var cu cUsage
-	if decodeJSON(raw, &cu) != nil {
+	if fastjson.Decode(raw, &cu) != nil {
 		return raw, false
 	}
 	u := cu.usage()
@@ -312,25 +313,25 @@ func openAIUsage(raw json.RawMessage) (json.RawMessage, bool) {
 		return raw, false
 	}
 	var m map[string]json.RawMessage
-	if decodeJSON(raw, &m) != nil || m == nil {
+	if fastjson.Decode(raw, &m) != nil || m == nil {
 		return raw, false
 	}
 	var details map[string]json.RawMessage
-	if decodeJSON(m["prompt_tokens_details"], &details) != nil || details == nil {
+	if fastjson.Decode(m["prompt_tokens_details"], &details) != nil || details == nil {
 		details = map[string]json.RawMessage{}
 	}
-	details["cached_tokens"], _ = marshalPlain(u.CacheRead)
+	details["cached_tokens"], _ = fastjson.MarshalPlain(u.CacheRead)
 	if _, had := details["cache_write_tokens"]; had || u.CacheWrite > 0 {
-		details["cache_write_tokens"], _ = marshalPlain(u.CacheWrite)
+		details["cache_write_tokens"], _ = fastjson.MarshalPlain(u.CacheWrite)
 	}
-	m["prompt_tokens_details"], _ = marshalPlain(details)
+	m["prompt_tokens_details"], _ = fastjson.MarshalPlain(details)
 	if cu.PromptTokens != in {
-		m["prompt_tokens"], _ = marshalPlain(in)
+		m["prompt_tokens"], _ = fastjson.MarshalPlain(in)
 		if _, had := m["total_tokens"]; had {
-			m["total_tokens"], _ = marshalPlain(cu.TotalTokens + in - cu.PromptTokens)
+			m["total_tokens"], _ = fastjson.MarshalPlain(cu.TotalTokens + in - cu.PromptTokens)
 		}
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return raw, false
 	}
@@ -353,7 +354,7 @@ func (t *chatTidy) line(line []byte) []byte {
 		return line
 	}
 	var chunk map[string]json.RawMessage
-	if decodeJSON(data, &chunk) != nil || chunk == nil {
+	if fastjson.Decode(data, &chunk) != nil || chunk == nil {
 		return line
 	}
 	objectMended := false
@@ -367,7 +368,7 @@ func (t *chatTidy) line(line []byte) []byte {
 		chunk["usage"], usageMended = tidyUsage(raw)
 	}
 	var choices []map[string]json.RawMessage
-	if decodeJSON(chunk["choices"], &choices) != nil {
+	if fastjson.Decode(chunk["choices"], &choices) != nil {
 		choices = nil
 		if !usageMended && !objectMended {
 			return line
@@ -380,9 +381,9 @@ func (t *chatTidy) line(line []byte) []byte {
 			changed = true
 		}
 		choice := k
-		decodeJSON(c["index"], &choice)
+		fastjson.Decode(c["index"], &choice)
 		var delta map[string]json.RawMessage
-		if decodeJSON(c["delta"], &delta) != nil {
+		if fastjson.Decode(c["delta"], &delta) != nil {
 			continue
 		}
 		inDelta := flattenContent(delta, false)
@@ -496,7 +497,7 @@ func emptyFunctionCall(raw json.RawMessage) bool {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
 	}
-	return decodeJSON(raw, &fc) == nil && fc.Name == "" && fc.Arguments == ""
+	return fastjson.Decode(raw, &fc) == nil && fc.Name == "" && fc.Arguments == ""
 }
 
 // fullFunctionCall reports whether raw is a legacy function_call a client
@@ -511,7 +512,7 @@ func fullFunctionCall(raw json.RawMessage) bool {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
 	}
-	return decodeJSON(raw, &fc) == nil && (fc.Name != "" || fc.Arguments != "")
+	return fastjson.Decode(raw, &fc) == nil && (fc.Name != "" || fc.Arguments != "")
 }
 
 // withoutEmptyNames drops the empty "name" on a delta's tool-call
@@ -520,13 +521,13 @@ func fullFunctionCall(raw json.RawMessage) bool {
 // keeps it.
 func withoutEmptyNames(raw json.RawMessage) (json.RawMessage, bool) {
 	var calls []map[string]json.RawMessage
-	if decodeJSON(raw, &calls) != nil {
+	if fastjson.Decode(raw, &calls) != nil {
 		return raw, false
 	}
 	changed := false
 	for _, call := range calls {
 		var fn map[string]json.RawMessage
-		if decodeJSON(call["function"], &fn) != nil {
+		if fastjson.Decode(call["function"], &fn) != nil {
 			continue
 		}
 		if string(fn["name"]) != `""` {
@@ -610,7 +611,7 @@ func (o *openCall) renumber(n int, id string, starts bool) int {
 // comes after it.
 func (s streamCallIndexes) give(choice int, raw json.RawMessage) (json.RawMessage, bool) {
 	var calls []map[string]json.RawMessage
-	if decodeJSON(raw, &calls) != nil {
+	if fastjson.Decode(raw, &calls) != nil {
 		return raw, false
 	}
 	o := s[choice]
@@ -623,12 +624,12 @@ func (s streamCallIndexes) give(choice int, raw json.RawMessage) (json.RawMessag
 		id := callID(c["id"])
 		if v, ok := c["index"]; ok && string(v) != "null" {
 			var n int
-			if decodeJSON(v, &n) == nil {
+			if fastjson.Decode(v, &n) == nil {
 				out := o.renumber(n, id, namesFunction(c["function"]))
 				o.open, o.id, o.index = true, cmp.Or(id, o.id), out
 				o.next = max(o.next, out+1)
 				if out != n {
-					c["index"], _ = marshalPlain(out)
+					c["index"], _ = fastjson.MarshalPlain(out)
 					changed = true
 				}
 			}
@@ -642,7 +643,7 @@ func (s streamCallIndexes) give(choice int, raw json.RawMessage) (json.RawMessag
 			}
 			o.used[o.index] = true
 		}
-		c["index"], _ = marshalPlain(o.index)
+		c["index"], _ = fastjson.MarshalPlain(o.index)
 		changed = true
 	}
 	if !changed {
@@ -660,7 +661,7 @@ func namesFunction(raw json.RawMessage) bool {
 	var fn struct {
 		Name string `json:"name"`
 	}
-	return decodeJSON(raw, &fn) == nil && fn.Name != ""
+	return fastjson.Decode(raw, &fn) == nil && fn.Name != ""
 }
 
 // nameless drops the fragments of a streamed call whose first one names
@@ -674,14 +675,14 @@ func namesFunction(raw json.RawMessage) bool {
 // the fragments kept, nil when none, and whether any was dropped.
 func (t *chatTidy) nameless(choice int, raw json.RawMessage) (json.RawMessage, bool) {
 	var calls []map[string]json.RawMessage
-	if decodeJSON(raw, &calls) != nil {
+	if fastjson.Decode(raw, &calls) != nil {
 		return raw, false
 	}
 	var kept []map[string]json.RawMessage
 	changed := false
 	for _, call := range calls {
 		idx := 0
-		decodeJSON(call["index"], &idx)
+		fastjson.Decode(call["index"], &idx)
 		key := [2]int{choice, idx}
 		if t.bad[key] {
 			changed = true
@@ -695,7 +696,7 @@ func (t *chatTidy) nameless(choice int, raw json.RawMessage) (json.RawMessage, b
 		var fn map[string]json.RawMessage
 		var name json.RawMessage
 		var has bool
-		if decodeJSON(call["function"], &fn) == nil {
+		if fastjson.Decode(call["function"], &fn) == nil {
 			name, has = fn["name"]
 		}
 		switch {
@@ -753,7 +754,7 @@ func partsText(raw json.RawMessage) (text, think string, ok bool) {
 		Text     string          `json:"text"`
 		Thinking json.RawMessage `json:"thinking"`
 	}
-	if decodeJSON(raw, &parts) != nil {
+	if fastjson.Decode(raw, &parts) != nil {
 		return "", "", false
 	}
 	var tb, kb strings.Builder
@@ -764,14 +765,14 @@ func partsText(raw json.RawMessage) (text, think string, ok bool) {
 		case "thinking":
 			// Mistral's is a list of text parts; a plain string is taken too
 			var s string
-			if decodeJSON(p.Thinking, &s) == nil {
+			if fastjson.Decode(p.Thinking, &s) == nil {
 				kb.WriteString(s)
 				continue
 			}
 			var inner []struct {
 				Text string `json:"text"`
 			}
-			decodeJSON(p.Thinking, &inner)
+			fastjson.Decode(p.Thinking, &inner)
 			for _, in := range inner {
 				kb.WriteString(in.Text)
 			}
@@ -796,7 +797,7 @@ func flattenContent(m map[string]json.RawMessage, whole bool) bool {
 	}
 	if think != "" {
 		var had string
-		decodeJSON(m["reasoning_content"], &had)
+		fastjson.Decode(m["reasoning_content"], &had)
 		m["reasoning_content"], _ = json.Marshal(had + think)
 	}
 	return true
@@ -824,12 +825,12 @@ func (t *chatWhole) write(b []byte) []byte {
 func (t *chatWhole) flush() []byte {
 	b := t.buf
 	t.buf = nil
-	parts := bodyHasBytes(b, contentParts) || bodyHasBytes(b, contentPartsSpace)
-	if !parts && !mayWriteCalls(b, t.names) && !bodyHasBytes(b, toolCallsField) && !mayMendUsage(b) {
+	parts := fastjson.BodyHasBytes(b, contentParts) || fastjson.BodyHasBytes(b, contentPartsSpace)
+	if !parts && !mayWriteCalls(b, t.names) && !fastjson.BodyHasBytes(b, toolCallsField) && !mayMendUsage(b) {
 		return b
 	}
 	var reply map[string]json.RawMessage
-	if decodeJSON(b, &reply) != nil || reply == nil {
+	if fastjson.Decode(b, &reply) != nil || reply == nil {
 		return b
 	}
 	usageMended := false
@@ -837,7 +838,7 @@ func (t *chatWhole) flush() []byte {
 		reply["usage"], usageMended = tidyUsage(raw)
 	}
 	var choices []map[string]json.RawMessage
-	if decodeJSON(reply["choices"], &choices) != nil {
+	if fastjson.Decode(reply["choices"], &choices) != nil {
 		choices = nil
 		if !usageMended {
 			return b
@@ -846,7 +847,7 @@ func (t *chatWhole) flush() []byte {
 	changed := false
 	for _, c := range choices {
 		var msg map[string]json.RawMessage
-		if decodeJSON(c["message"], &msg) != nil {
+		if fastjson.Decode(c["message"], &msg) != nil {
 			continue
 		}
 		mended := parts && flattenContent(msg, true)
@@ -864,7 +865,7 @@ func (t *chatWhole) flush() []byte {
 		}
 		// calls the upstream made, ended "stop" (chatTidy)
 		var native []json.RawMessage
-		if string(bytes.TrimSpace(c["finish_reason"])) == `"stop"` && decodeJSON(msg["tool_calls"], &native) == nil && len(native) > 0 {
+		if string(bytes.TrimSpace(c["finish_reason"])) == `"stop"` && fastjson.Decode(msg["tool_calls"], &native) == nil && len(native) > 0 {
 			c["finish_reason"] = json.RawMessage(`"tool_calls"`)
 			changed = true
 		}
@@ -877,16 +878,16 @@ func (t *chatWhole) flush() []byte {
 		if !mended {
 			continue
 		}
-		c["message"], _ = marshalPlain(msg)
+		c["message"], _ = fastjson.MarshalPlain(msg)
 		changed = true
 	}
 	if !changed && !usageMended {
 		return b
 	}
 	if changed {
-		reply["choices"], _ = marshalPlain(choices)
+		reply["choices"], _ = fastjson.MarshalPlain(choices)
 	}
-	nb, err := marshalPlain(reply)
+	nb, err := fastjson.MarshalPlain(reply)
 	if err != nil {
 		return b
 	}
@@ -915,7 +916,7 @@ func reasoningText(m map[string]json.RawMessage) string {
 func chatReasoning(content, reasoning, text, details json.RawMessage) string {
 	for _, raw := range [...]json.RawMessage{content, reasoning, text} {
 		var s string
-		if len(raw) > 0 && decodeJSON(raw, &s) == nil && s != "" {
+		if len(raw) > 0 && fastjson.Decode(raw, &s) == nil && s != "" {
 			return s
 		}
 	}
@@ -926,7 +927,7 @@ func chatReasoning(content, reasoning, text, details json.RawMessage) string {
 		Text    string `json:"text"`
 		Summary string `json:"summary"`
 	}
-	decodeJSON(details, &parts)
+	fastjson.Decode(details, &parts)
 	var b strings.Builder
 	for _, d := range parts {
 		if d.Text != "" {
@@ -964,21 +965,21 @@ func withReasoningOnToolTurns(body []byte) []byte {
 	return editMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
 		var role string
 		var calls []json.RawMessage
-		decodeJSON(m["role"], &role)
+		fastjson.Decode(m["role"], &role)
 		switch role {
 		case "tool":
 			afterTool = true
 		case "user":
 			afterTool = false
 		}
-		if raw, ok := m["tool_calls"]; ok && decodeJSON(raw, &calls) != nil {
+		if raw, ok := m["tool_calls"]; ok && fastjson.Decode(raw, &calls) != nil {
 			return false
 		}
 		if role != "assistant" || len(calls) == 0 && !afterTool {
 			return false
 		}
 		var own *string
-		if decodeJSON(m["reasoning_content"], &own) == nil && own != nil {
+		if fastjson.Decode(m["reasoning_content"], &own) == nil && own != nil {
 			return false
 		}
 		think := reasoningText(m)
@@ -999,7 +1000,7 @@ func withReasoningOnToolTurns(body []byte) []byte {
 // encrypted entry, a signature); an upstream that refuses it has it taken
 // out (reasoningDetailsAsContent, withoutMessageReasoning).
 func asReasoningContent(m map[string]json.RawMessage, think string) {
-	m["reasoning_content"], _ = marshalPlain(think)
+	m["reasoning_content"], _ = fastjson.MarshalPlain(think)
 	delete(m, "reasoning")
 }
 
@@ -1009,11 +1010,11 @@ func asReasoningContent(m map[string]json.RawMessage, think string) {
 // reasoning_content alone) and sends it again on every later turn. A body
 // without such a turn comes back byte for byte.
 func silentAssistantsOut(body []byte) []byte {
-	if !bodyHas(body, `"assistant"`) {
+	if !fastjson.BodyHas(body, `"assistant"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil || !anySilentAssistant(q["messages"]) {
+	if fastjson.DecodeView(body, &q) != nil || !anySilentAssistant(q["messages"]) {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(q["messages"]))
@@ -1026,8 +1027,8 @@ func silentAssistantsOut(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	q["messages"], _ = marshalPlain(msgs)
-	nb, err := marshalPlain(q)
+	q["messages"], _ = fastjson.MarshalPlain(msgs)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -1041,26 +1042,26 @@ func silentAssistantsOut(body []byte) []byte {
 // look made it the gateway's largest allocation after the body itself
 // (~4 MB a request for a 1.5 MB conversation, yg6888 on X).
 func anySilentAssistant(msgs json.RawMessage) bool {
-	if len(msgs) == 0 || msgs[0] != '[' { // valid: decodeJSON checked the body it is in
+	if len(msgs) == 0 || msgs[0] != '[' { // valid: fastjson.Decode checked the body it is in
 		return false
 	}
 	found := false
-	eachElement(msgs, func(el []byte) bool {
+	fastjson.EachElement(msgs, func(el []byte) bool {
 		if el[0] != '{' {
 			return true
 		}
 		assistant, said, called := false, false, false
-		eachMember(el, func(key, val []byte) bool {
+		fastjson.EachMember(el, func(key, val []byte) bool {
 			switch {
-			case jsonStringIs(key, "role"):
-				assistant = jsonStringIs(val, "assistant")
-			case jsonStringIs(key, "content"):
+			case fastjson.StringIs(key, "role"):
+				assistant = fastjson.StringIs(val, "assistant")
+			case fastjson.StringIs(key, "content"):
 				said = textSaysSomething(val)
-			case jsonStringIs(key, "tool_calls"):
+			case fastjson.StringIs(key, "tool_calls"):
 				// anything but null or an empty list, as silentAssistant
 				// reads it; a key given twice is read at its last, as
 				// the map it decodes into keeps it
-				called = !bytes.Equal(val, jsonNull) && !(val[0] == '[' && val[skipJSONSpace(val, 1)] == ']')
+				called = !bytes.Equal(val, fastjson.Null) && !(val[0] == '[' && val[fastjson.SkipSpace(val, 1)] == ']')
 			}
 			return true
 		})
@@ -1103,19 +1104,6 @@ func textSaysSomething(q []byte) bool {
 	return false
 }
 
-// jsonStringIs says whether q, a JSON value, is the string s, unquoting
-// only a string with an escape in it.
-func jsonStringIs(q []byte, s string) bool {
-	if len(q) == len(s)+2 && q[0] == '"' && string(q[1:len(q)-1]) == s {
-		return true
-	}
-	if len(q) == 0 || q[0] != '"' || bytes.IndexByte(q, '\\') < 0 {
-		return false
-	}
-	u, ok := unquoteJSON(q)
-	return ok && u == s
-}
-
 // reasoningDetailsAsContent leaves reasoning_details out of every message
 // of a Chat request, its thinking kept in reasoning_content when the
 // message has none: Kimi's API turns reasoning_details away in whatever
@@ -1129,7 +1117,7 @@ func reasoningDetailsAsContent(body []byte) []byte {
 			return false
 		}
 		var own string
-		if decodeJSON(m["reasoning_content"], &own) != nil || own == "" {
+		if fastjson.Decode(m["reasoning_content"], &own) != nil || own == "" {
 			if think := reasoningText(m); think != "" {
 				asReasoningContent(m, think)
 			}
@@ -1152,33 +1140,33 @@ func withoutMessageReasoning(body []byte, fields []string) []byte {
 // editMessages hands each message of a Chat request whose JSON names any
 // of fields to edit, and puts back those edit reports it changed; every
 // other message keeps its bytes. The body comes back as it was if nothing
-// changed. What it decodes shares body's bytes (decodeJSONView): an edit
+// changed. What it decodes shares body's bytes (fastjson.DecodeView): an edit
 // replaces a member, never writes into one, and keeps none past its
 // return, and a changed body is marshalled anew. A copy of each level
 // was ~3.8 MB a request for a 2 MB Chat conversation.
 func editMessages(body []byte, fields []string, edit func(m map[string]json.RawMessage) bool) []byte {
 	has := false
 	for _, f := range fields {
-		has = has || bodyHas(body, `"`+f+`"`)
+		has = has || fastjson.BodyHas(body, `"`+f+`"`)
 	}
 	if !has {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
 	var msgs []json.RawMessage
-	if decodeJSONView(q["messages"], &msgs) != nil {
+	if fastjson.DecodeView(q["messages"], &msgs) != nil {
 		return body
 	}
 	changed := false
 	for i, raw := range msgs {
 		var m map[string]json.RawMessage
-		if decodeJSONView(raw, &m) != nil || !edit(m) {
+		if fastjson.DecodeView(raw, &m) != nil || !edit(m) {
 			continue
 		}
-		if nb, err := marshalPlain(m); err == nil {
+		if nb, err := fastjson.MarshalPlain(m); err == nil {
 			msgs[i], changed = nb, true
 		}
 	}
@@ -1206,8 +1194,8 @@ func editMessages(body []byte, fields []string, edit func(m map[string]json.RawM
 		out = append(out, ']')
 		return append(out, body[at+len(q["messages"]):]...)
 	}
-	q["messages"], _ = marshalPlain(msgs)
-	nb, err := marshalPlain(q)
+	q["messages"], _ = fastjson.MarshalPlain(msgs)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -1263,27 +1251,27 @@ func mistralThinking(body []byte) []byte {
 			delete(m, f)
 		}
 		var role string
-		decodeJSON(m["role"], &role)
+		fastjson.Decode(m["role"], &role)
 		// a whitespace-only thinking is the placeholder a DeepSeek
 		// replay puts on a tool turn that had none (#1462): dropped, not
 		// sent as a blank thinking part (#4906)
 		if strings.TrimSpace(think) == "" || role != "assistant" {
 			return true
 		}
-		thinking, _ := marshalPlain(map[string]any{"type": "thinking",
+		thinking, _ := fastjson.MarshalPlain(map[string]any{"type": "thinking",
 			"thinking": []map[string]string{{"type": "text", "text": think}}})
 		parts := []json.RawMessage{thinking}
 		c := bytes.TrimSpace(m["content"])
 		var list []json.RawMessage
 		var s string
 		switch {
-		case len(c) > 0 && c[0] == '[' && decodeJSON(c, &list) == nil:
+		case len(c) > 0 && c[0] == '[' && fastjson.Decode(c, &list) == nil:
 			parts = append(parts, list...)
-		case decodeJSON(c, &s) == nil && s != "":
-			text, _ := marshalPlain(map[string]string{"type": "text", "text": s})
+		case fastjson.Decode(c, &s) == nil && s != "":
+			text, _ := fastjson.MarshalPlain(map[string]string{"type": "text", "text": s})
 			parts = append(parts, text)
 		}
-		m["content"], _ = marshalPlain(parts)
+		m["content"], _ = fastjson.MarshalPlain(parts)
 		return true
 	})
 }
@@ -1304,14 +1292,14 @@ func mistralThinking(body []byte) []byte {
 // join into one first, as joinSplitCalls does for the translations. A
 // body whose exchange pairs comes back byte for byte.
 func toolPairsOut(body []byte) []byte {
-	if !bodyHas(body, `"tool`) {
+	if !fastjson.BodyHas(body, `"tool`) {
 		return body
 	}
 	if paired, ok := rawToolsPaired(body); ok && paired {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSON(body, &q) != nil {
+	if fastjson.Decode(body, &q) != nil {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(q["messages"]))
@@ -1345,8 +1333,8 @@ func toolPairsOut(body []byte) []byte {
 	if toolsPaired(msgs) {
 		return body
 	}
-	q["messages"], _ = marshalPlain(pairToolMessages(joinSplitChatCalls(msgs)))
-	nb, err := marshalPlain(q)
+	q["messages"], _ = fastjson.MarshalPlain(pairToolMessages(joinSplitChatCalls(msgs)))
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -1410,7 +1398,7 @@ func toolsPaired(msgs []map[string]any) bool {
 // leaves the answer to that path. A key named twice counts as its last,
 // as decoding into a map does.
 func rawToolsPaired(body []byte) (paired, ok bool) {
-	msgs, found, valid := topMember(body, "messages")
+	msgs, found, valid := fastjson.TopMember(body, "messages")
 	if !valid || !found || len(msgs) == 0 || msgs[0] != '[' {
 		return false, false
 	}
@@ -1422,25 +1410,25 @@ func rawToolsPaired(body []byte) (paired, ok bool) {
 		if len(v) == 0 || v[0] != '"' {
 			return ""
 		}
-		s, _ := unquoteJSON(v)
+		s, _ := fastjson.Unquote(v)
 		return s
 	}
 	var list []msg
 	ok = true
-	eachElement(msgs, func(el []byte) bool {
+	fastjson.EachElement(msgs, func(el []byte) bool {
 		if el[0] != '{' {
 			ok = false
 			return false
 		}
 		var m msg
 		var calls []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "role"):
+			case fastjson.KeyIs(k, "role"):
 				m.role = str(v)
-			case keyIs(k, "tool_call_id"):
+			case fastjson.KeyIs(k, "tool_call_id"):
 				m.toolID = str(v)
-			case keyIs(k, "tool_calls"):
+			case fastjson.KeyIs(k, "tool_calls"):
 				calls = v
 			}
 			return true
@@ -1451,14 +1439,14 @@ func rawToolsPaired(body []byte) (paired, ok bool) {
 				return false
 			}
 			m.ids = []string{}
-			eachElement(calls, func(c []byte) bool {
+			fastjson.EachElement(calls, func(c []byte) bool {
 				if c[0] != '{' {
 					ok = false
 					return false
 				}
 				id := ""
-				eachMember(c, func(k, v []byte) bool {
-					if keyIs(k, "id") {
+				fastjson.EachMember(c, func(k, v []byte) bool {
+					if fastjson.KeyIs(k, "id") {
 						id = str(v)
 					}
 					return true

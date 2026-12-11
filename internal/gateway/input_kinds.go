@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"encoding/json"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // A Responses API that knows OpenAI's first input items alone — messages,
@@ -25,7 +27,7 @@ func inputKindsRefused(model string) string { return "input kinds\x00" + model }
 // hasOtherItem reports whether a Responses body's input carries an item
 // other than a message, a function call, its output or reasoning.
 func hasOtherItem(body []byte) bool {
-	if !bodyHas(body, `"input"`) {
+	if !fastjson.BodyHas(body, `"input"`) {
 		return false
 	}
 	var q struct {

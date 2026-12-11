@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -558,7 +559,7 @@ func TestImageWalkReadsTextOnlyTurnsInPlace(t *testing.T) {
 	body := []byte(`{"model":"m","messages":[` + strings.Join(turns, ",") + `]}`)
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
-	holdBody(ctx, body) // as readRequestBody holds a request's
+	fastjson.Hold(ctx, body) // as readRequestBody holds a request's
 	id := conversationID(http.Header{}, body)
 	if hasImage(provider.Chat, body) {
 		t.Fatal("an image found in a text-only body")

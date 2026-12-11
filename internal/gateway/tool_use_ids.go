@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // Claude Code keeps every tool_use id of a session in one Set, and drops a
@@ -53,50 +54,50 @@ func unsaltCallID(id string) (string, bool) {
 // turns: what the client holds, and would drop a reply's block over saying
 // again (#4910).
 func clientToolUseIDs(body []byte) map[string]bool {
-	if !bodyHasBytes(body, toolUseType) {
+	if !fastjson.BodyHasBytes(body, toolUseType) {
 		return nil
 	}
-	msgs, found, ok := topMember(body, "messages")
+	msgs, found, ok := fastjson.TopMember(body, "messages")
 	if !ok || !found || len(msgs) == 0 || msgs[0] != '[' {
 		return nil
 	}
 	var seen map[string]bool
-	for mi := skipJSONSpace(msgs, 1); mi < len(msgs) && msgs[mi] != ']'; {
+	for mi := fastjson.SkipSpace(msgs, 1); mi < len(msgs) && msgs[mi] != ']'; {
 		ms := mi
-		mi = skipJSONValue(msgs, mi)
+		mi = fastjson.SkipValue(msgs, mi)
 		el := msgs[ms:mi]
 		if len(el) > 0 && el[0] == '{' && (bytes.Contains(el, toolUseType) || bytes.Contains(el, unicodeEsc)) {
-			if content, ok := memberOf(el, "content"); ok && len(content) > 0 && content[0] == '[' && (bytes.Contains(content, toolUseType) || bytes.Contains(content, unicodeEsc)) {
-				for bi := skipJSONSpace(content, 1); bi < len(content) && content[bi] != ']'; {
+			if content, ok := fastjson.MemberOf(el, "content"); ok && len(content) > 0 && content[0] == '[' && (bytes.Contains(content, toolUseType) || bytes.Contains(content, unicodeEsc)) {
+				for bi := fastjson.SkipSpace(content, 1); bi < len(content) && content[bi] != ']'; {
 					bs := bi
-					bi = skipJSONValue(content, bi)
+					bi = fastjson.SkipValue(content, bi)
 					b := content[bs:bi]
 					if len(b) > 0 && b[0] == '{' && (bytes.Contains(b, toolUseType) || bytes.Contains(b, unicodeEsc)) {
 						var typ, id []byte
-						for ki := skipJSONSpace(b, 1); ki < len(b) && b[ki] != '}'; {
+						for ki := fastjson.SkipSpace(b, 1); ki < len(b) && b[ki] != '}'; {
 							ks := ki
-							ki = skipJSONString(b, ki)
+							ki = fastjson.SkipString(b, ki)
 							k := b[ks:ki]
-							ki = skipJSONSpace(b, ki)
-							ki = skipJSONSpace(b, ki+1) // ':'
+							ki = fastjson.SkipSpace(b, ki)
+							ki = fastjson.SkipSpace(b, ki+1) // ':'
 							vs := ki
-							ki = skipJSONValue(b, ki)
+							ki = fastjson.SkipValue(b, ki)
 							v := b[vs:ki]
 							switch {
-							case keyIs(k, "type"):
-								if s, ok := stringBytes(v); ok {
+							case fastjson.KeyIs(k, "type"):
+								if s, ok := fastjson.StringBytes(v); ok {
 									typ = s
 								}
-							case keyIs(k, "id"):
-								if s, ok := stringBytes(v); ok {
+							case fastjson.KeyIs(k, "id"):
+								if s, ok := fastjson.StringBytes(v); ok {
 									id = s
 								}
 							}
-							ki = skipJSONSpace(b, ki)
+							ki = fastjson.SkipSpace(b, ki)
 							if ki >= len(b) || b[ki] != ',' {
 								break
 							}
-							ki = skipJSONSpace(b, ki+1)
+							ki = fastjson.SkipSpace(b, ki+1)
 						}
 						if string(typ) == "tool_use" && len(id) > 0 {
 							if seen == nil {
@@ -105,19 +106,19 @@ func clientToolUseIDs(body []byte) map[string]bool {
 							seen[string(id)] = true
 						}
 					}
-					bi = skipJSONSpace(content, bi)
+					bi = fastjson.SkipSpace(content, bi)
 					if bi >= len(content) || content[bi] != ',' {
 						break
 					}
-					bi = skipJSONSpace(content, bi+1)
+					bi = fastjson.SkipSpace(content, bi+1)
 				}
 			}
 		}
-		mi = skipJSONSpace(msgs, mi)
+		mi = fastjson.SkipSpace(msgs, mi)
 		if mi >= len(msgs) || msgs[mi] != ',' {
 			break
 		}
-		mi = skipJSONSpace(msgs, mi+1)
+		mi = fastjson.SkipSpace(msgs, mi+1)
 	}
 	return seen
 }
@@ -137,53 +138,53 @@ func clientToolUseIDs(body []byte) map[string]bool {
 // tool_result blocks immediately after" on every later request of the
 // conversation.
 func saltedCallIDsBack(body []byte) []byte {
-	if !bodyHas(body, `"`+anthropicIDMark) {
+	if !fastjson.BodyHas(body, `"`+anthropicIDMark) {
 		return body
 	}
 	var reply map[string]json.RawMessage
-	if decodeJSON(body, &reply) != nil || reply == nil {
+	if fastjson.Decode(body, &reply) != nil || reply == nil {
 		return body
 	}
 	var msgs []json.RawMessage
-	if decodeJSON(reply["messages"], &msgs) != nil {
+	if fastjson.Decode(reply["messages"], &msgs) != nil {
 		return body
 	}
 	kept := sharedCallIDs(msgs)
 	changed := false
 	for i, m := range msgs {
 		var one map[string]json.RawMessage
-		if decodeJSON(m, &one) != nil || one == nil {
+		if fastjson.Decode(m, &one) != nil || one == nil {
 			continue
 		}
 		var blocks []map[string]json.RawMessage
-		if decodeJSON(one["content"], &blocks) != nil {
+		if fastjson.Decode(one["content"], &blocks) != nil {
 			continue
 		}
 		mended := false
 		for _, b := range blocks {
 			for _, field := range []string{"id", "tool_use_id"} {
 				var id string
-				if decodeJSON(b[field], &id) != nil || id == "" || kept[id] {
+				if fastjson.Decode(b[field], &id) != nil || id == "" || kept[id] {
 					continue
 				}
 				raw, ok := unsaltCallID(id)
 				if !ok {
 					continue
 				}
-				b[field], _ = marshalPlain(raw)
+				b[field], _ = fastjson.MarshalPlain(raw)
 				mended, changed = true, true
 			}
 		}
 		if mended {
-			one["content"], _ = marshalPlain(blocks)
-			msgs[i], _ = marshalPlain(one)
+			one["content"], _ = fastjson.MarshalPlain(blocks)
+			msgs[i], _ = fastjson.MarshalPlain(one)
 		}
 	}
 	if !changed {
 		return body
 	}
-	reply["messages"], _ = marshalPlain(msgs)
-	nb, err := marshalPlain(reply)
+	reply["messages"], _ = fastjson.MarshalPlain(msgs)
+	nb, err := fastjson.MarshalPlain(reply)
 	if err != nil {
 		return body
 	}
@@ -204,7 +205,7 @@ func sharedCallIDs(msgs []json.RawMessage) map[string]bool {
 			Type string `json:"type"`
 			ID   string `json:"id"`
 		}
-		if decodeJSON(m, &one) != nil || decodeJSON(one.Content, &blocks) != nil {
+		if fastjson.Decode(m, &one) != nil || fastjson.Decode(one.Content, &blocks) != nil {
 			continue
 		}
 		taken := map[string]bool{}
@@ -273,7 +274,7 @@ func (t *toolUseIDs) flush() []byte {
 
 func (t *toolUseIDs) event(ev []byte) []byte {
 	data := eventData(ev)
-	if len(data) == 0 || !bodyHasBytes(data, toolUseType) || !gjson.ValidBytes(data) {
+	if len(data) == 0 || !fastjson.BodyHasBytes(data, toolUseType) || !gjson.ValidBytes(data) {
 		return ev
 	}
 	e := gjson.ParseBytes(data)
@@ -294,7 +295,7 @@ func (t *toolUseIDs) event(ev []byte) []byte {
 	}
 	salted := saltCallID(id, newID())
 	var m map[string]any
-	if decodeNumbers(data, &m) != nil {
+	if fastjson.DecodeNumbers(data, &m) != nil {
 		return ev
 	}
 	if cb, _ := m["content_block"].(map[string]any); cb != nil {
@@ -302,7 +303,7 @@ func (t *toolUseIDs) event(ev []byte) []byte {
 	} else {
 		return ev
 	}
-	nd, err := marshalPlain(m)
+	nd, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return ev
 	}
@@ -317,24 +318,24 @@ func (t *toolUseIDs) event(ev []byte) []byte {
 // client already holds, or an earlier block of the reply said, go out
 // salted.
 func (t *toolUseIDs) whole(b []byte) []byte {
-	if !bodyHasBytes(b, toolUseType) {
+	if !fastjson.BodyHasBytes(b, toolUseType) {
 		return b
 	}
 	var reply map[string]json.RawMessage
-	if decodeJSON(b, &reply) != nil || reply == nil {
+	if fastjson.Decode(b, &reply) != nil || reply == nil {
 		return b
 	}
 	var blocks []map[string]json.RawMessage
-	if decodeJSON(reply["content"], &blocks) != nil {
+	if fastjson.Decode(reply["content"], &blocks) != nil {
 		return b
 	}
 	changed := false
 	for _, cb := range blocks {
 		var typ, id string
-		if decodeJSON(cb["type"], &typ) != nil || typ != "tool_use" {
+		if fastjson.Decode(cb["type"], &typ) != nil || typ != "tool_use" {
 			continue
 		}
-		if decodeJSON(cb["id"], &id) != nil || id == "" {
+		if fastjson.Decode(cb["id"], &id) != nil || id == "" {
 			continue
 		}
 		if !t.seen[id] {
@@ -344,14 +345,14 @@ func (t *toolUseIDs) whole(b []byte) []byte {
 			t.seen[id] = true
 			continue
 		}
-		cb["id"], _ = marshalPlain(saltCallID(id, newID()))
+		cb["id"], _ = fastjson.MarshalPlain(saltCallID(id, newID()))
 		changed = true
 	}
 	if !changed {
 		return b
 	}
-	reply["content"], _ = marshalPlain(blocks)
-	nb, err := marshalPlain(reply)
+	reply["content"], _ = fastjson.MarshalPlain(blocks)
+	nb, err := fastjson.MarshalPlain(reply)
 	if err != nil {
 		return b
 	}

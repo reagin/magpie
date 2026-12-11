@@ -28,6 +28,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
 	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -380,9 +381,9 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 // clipped as itemText clips them, when that brings it to limit; any other
 // body, or one still over, as it came.
 func summaryUnder(body []byte, limit int64) []byte {
-	input := getIn(body, "input")
-	if !input.IsArray() || !anyInputItem(body, func(item []byte) bool {
-		return getIn(item, "type").String() == "compaction_trigger"
+	input := fastjson.GetIn(body, "input")
+	if !input.IsArray() || !fastjson.AnyInputItem(body, func(item []byte) bool {
+		return fastjson.GetIn(item, "type").String() == "compaction_trigger"
 	}) {
 		return body
 	}
@@ -719,14 +720,14 @@ func leadFirst(scope, parent string, cands []candidate, pl planned) ([]candidate
 // fields (including ordinary model history) keep their existing handling.
 //
 // It is asked of every Responses request, up to three times, and almost
-// none has an agent message. The input is walked in place (inputItems), not
+// none has an agent message. The input is walked in place (fastjson.InputItems), not
 // listed, and an item is decoded only when its bytes could spell
 // agent_message: the type's letters and underscore are written as they
 // are or escaped as \uXXXX, so an item with neither can't have that type.
 // Decoding every item cost a long Codex request about 560 KB each time.
 func hasSealedAgentMessage(body []byte) bool {
 	found := false
-	inputItems(body, func(raw []byte) bool {
+	fastjson.InputItems(body, func(raw []byte) bool {
 		found = mayBeAgentMessage(raw) && sealedAgentItem(raw)
 		return !found
 	})
@@ -748,15 +749,15 @@ func sealedAgentItem(raw []byte) bool {
 		Type    string          `json:"type"`
 		Content json.RawMessage `json:"content"`
 	}
-	if decodeJSONView(raw, &item) != nil || item.Type != "agent_message" {
+	if fastjson.DecodeView(raw, &item) != nil || item.Type != "agent_message" {
 		return false
 	}
-	for _, content := range elementsOf(trimJSON(item.Content)) {
+	for _, content := range fastjson.ElementsOf(fastjson.Trim(item.Content)) {
 		var part struct {
 			Type             string `json:"type"`
 			EncryptedContent string `json:"encrypted_content"`
 		}
-		if decodeJSON(content, &part) == nil && part.Type == "encrypted_content" && nativeSealedAgentPayload.MatchString(part.EncryptedContent) {
+		if fastjson.Decode(content, &part) == nil && part.Type == "encrypted_content" && nativeSealedAgentPayload.MatchString(part.EncryptedContent) {
 			return true
 		}
 	}
@@ -793,10 +794,10 @@ func withoutSealedMessages(body []byte) ([]byte, bool) {
 		return body, false
 	}
 	var err error
-	if q["input"], err = marshalPlain(items); err != nil {
+	if q["input"], err = fastjson.MarshalPlain(items); err != nil {
 		return body, false
 	}
-	nb, err := marshalPlain(q)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body, false
 	}
@@ -846,12 +847,12 @@ func withoutSealedAgentMessage(raw []byte, strip func(string) bool) ([]byte, boo
 			parts[j] = map[string]any{"type": "input_text", "text": note}
 		}
 	}
-	b, err := marshalPlain(parts)
+	b, err := fastjson.MarshalPlain(parts)
 	if err != nil {
 		return nil, false
 	}
 	item["content"] = b
-	b, err = marshalPlain(item)
+	b, err = fastjson.MarshalPlain(item)
 	if err != nil {
 		return nil, false
 	}
@@ -1115,25 +1116,16 @@ func sealedCompact(r *http.Request, model string, body []byte) (writer *provider
 // withModel is a request body asking for another model; a body of null
 // goes as it came (it was a panic, writing into no map).
 func withModel(body []byte, model string) []byte {
-	q, err := rawObject(body)
+	q, err := fastjson.RawObject(body)
 	if err != nil || q == nil {
 		return body
 	}
 	q["model"], _ = json.Marshal(model)
-	b, err := marshalJSON(q)
+	b, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}
 	return b
-}
-
-// marshalJSON is json.Marshal, a request body split at its members or
-// items written back without encoding/json's scanner (marshalRaw).
-func marshalJSON(v any) ([]byte, error) {
-	if b, ok := marshalRaw(v, true); ok {
-		return b, nil
-	}
-	return json.Marshal(v)
 }
 
 // codexUpstream relays a request as it came, the sign-in included, to where
@@ -2005,7 +1997,7 @@ func codexAccountOut(status int, body []byte) bool {
 	if status == http.StatusUnauthorized {
 		return false
 	}
-	if status == http.StatusForbidden && bodyHas(body, "usage_not_included") {
+	if status == http.StatusForbidden && fastjson.BodyHas(body, "usage_not_included") {
 		return true
 	}
 	switch failure(status, body) {
@@ -2218,7 +2210,7 @@ func withoutUnreadable(body, msg []byte) ([]byte, bool) {
 		// as the user's turn (withoutAgentMessages)
 		return withoutAgentMessages(body)
 	}
-	if !foreignReasoning.Match(msg) && !bodyHas(bytes.ToLower(msg), "not found") {
+	if !foreignReasoning.Match(msg) && !fastjson.BodyHas(bytes.ToLower(msg), "not found") {
 		return nil, false
 	}
 	if m := unreadableItem.FindSubmatch(msg); m != nil {
@@ -2265,7 +2257,7 @@ func withoutAgentMessages(body []byte) ([]byte, bool) {
 		if !ok {
 			continue
 		}
-		b, err := marshalPlain(msg)
+		b, err := fastjson.MarshalPlain(msg)
 		if err != nil {
 			continue
 		}
@@ -2275,10 +2267,10 @@ func withoutAgentMessages(body []byte) ([]byte, bool) {
 		return body, false
 	}
 	var err error
-	if q["input"], err = marshalPlain(items); err != nil {
+	if q["input"], err = fastjson.MarshalPlain(items); err != nil {
 		return body, false
 	}
-	nb, err := marshalPlain(q)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body, false
 	}
@@ -2370,7 +2362,7 @@ func withoutItem(body []byte, id string) ([]byte, bool) {
 		return nil, false
 	}
 	q["input"], _ = json.Marshal(kept)
-	b, err := marshalJSON(q)
+	b, err := fastjson.Marshal(q)
 	return b, err == nil
 }
 
@@ -3109,7 +3101,7 @@ func codexInput(body []byte, magpieModel bool) (_ []byte, compact bool) {
 // when native says its provider compacts natively (NativeCompaction,
 // #1099): the summaries magpie made before are still restored.
 func codexInputAs(body []byte, magpieModel, native bool) (_ []byte, compact bool) {
-	if !anyInputItem(body, func(it []byte) bool { return codexInputItemChanges(it, magpieModel, native) }) {
+	if !fastjson.AnyInputItem(body, func(it []byte) bool { return codexInputItemChanges(it, magpieModel, native) }) {
 		return body, false
 	}
 	var q map[string]json.RawMessage
@@ -3203,7 +3195,7 @@ func codexInputAs(body []byte, magpieModel, native bool) (_ []byte, compact bool
 			q["client_metadata"] = cm
 		}
 	}
-	nb, err := marshalJSON(q)
+	nb, err := fastjson.Marshal(q)
 	if err != nil {
 		return body, false
 	}
@@ -3214,29 +3206,29 @@ func codexInputAs(body []byte, magpieModel, native bool) (_ []byte, compact bool
 // the place of it, an input item, or leave it out: read as the rewrite
 // reads it (a map[string]any), without decoding the conversation.
 func codexInputItemChanges(it []byte, magpieModel, native bool) bool {
-	typ, _ := stringBytes(memberOrNil(it, "type"))
+	typ, _ := fastjson.StringBytes(fastjson.MemberOrNil(it, "type"))
 	switch {
 	case string(typ) == "compaction" || string(typ) == "compaction_summary":
-		enc, _ := stringBytes(memberOrNil(it, "encrypted_content"))
-		return hasPrefix(enc, magpieCompaction)
+		enc, _ := fastjson.StringBytes(fastjson.MemberOrNil(it, "encrypted_content"))
+		return fastjson.HasPrefix(enc, magpieCompaction)
 	case string(typ) == "compaction_trigger":
 		return magpieModel && !native
 	case string(typ) == "reasoning":
 		if magpieModel {
 			return false
 		}
-		if c := memberOrNil(it, "content"); c != nil && string(c) != "null" {
+		if c := fastjson.MemberOrNil(it, "content"); c != nil && string(c) != "null" {
 			if c[0] != '[' {
 				return true
 			}
 			empty := true
-			eachElement(c, func([]byte) bool { empty = false; return false })
+			fastjson.EachElement(c, func([]byte) bool { empty = false; return false })
 			if !empty {
 				return true
 			}
 		}
-		enc, _ := stringBytes(memberOrNil(it, "encrypted_content"))
-		return len(enc) == 0 || hasPrefix(enc, claudeseal.Mark)
+		enc, _ := fastjson.StringBytes(fastjson.MemberOrNil(it, "encrypted_content"))
+		return len(enc) == 0 || fastjson.HasPrefix(enc, claudeseal.Mark)
 	}
 	return false
 }
@@ -3316,8 +3308,8 @@ func localCompactionMeta(raw json.RawMessage) (json.RawMessage, bool) {
 	if !ok {
 		return raw, false
 	}
-	cm["x-codex-turn-metadata"], _ = marshalPlain(turn)
-	out, err := marshalPlain(cm)
+	cm["x-codex-turn-metadata"], _ = fastjson.MarshalPlain(turn)
+	out, err := fastjson.MarshalPlain(cm)
 	if err != nil {
 		return raw, false
 	}
@@ -3357,7 +3349,7 @@ func refusesInput(status int, b []byte) bool {
 // request goes back 400 "Item with id 'rs_…' not found" (#1008); its
 // summary was the model's notes to itself, which no model reads back.
 func withoutBareReasoning(body []byte) []byte {
-	if !bodyHas(body, `"reasoning"`) || !anyInputItem(body, func(it []byte) bool {
+	if !fastjson.BodyHas(body, `"reasoning"`) || !fastjson.AnyInputItem(body, func(it []byte) bool {
 		r := reasoningOf(it)
 		return r.typeOK && r.encOK && r.reasoning && !r.sealed
 	}) {
@@ -3389,8 +3381,8 @@ func withoutBareReasoning(body []byte) []byte {
 	if len(kept) == len(items) {
 		return body
 	}
-	q["input"], _ = marshalJSON(kept)
-	b, err := marshalJSON(q)
+	q["input"], _ = fastjson.Marshal(kept)
+	b, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}
@@ -3424,9 +3416,9 @@ func reasoningOf(it []byte) reasoningLook {
 	}
 	r := reasoningLook{typeOK: true, encOK: true, contentOK: true}
 	slow := false
-	eachMember(it, func(k, v []byte) bool {
+	fastjson.EachMember(it, func(k, v []byte) bool {
 		name := k[1 : len(k)-1]
-		if !plainASCII(name) {
+		if !fastjson.PlainASCII(name) {
 			slow = true
 			return false
 		}
@@ -3442,7 +3434,7 @@ func reasoningOf(it []byte) reasoningLook {
 				return true
 			}
 			typ := v[1 : len(v)-1]
-			if !plainASCII(typ) {
+			if !fastjson.PlainASCII(typ) {
 				slow = true
 				return false
 			}
@@ -3453,7 +3445,7 @@ func reasoningOf(it []byte) reasoningLook {
 		case bytes.EqualFold(name, []byte("content")):
 			r.contentOK = r.contentOK && v[0] == '['
 			r.text = false
-			eachElement(v, func([]byte) bool { r.text = true; return false })
+			fastjson.EachElement(v, func([]byte) bool { r.text = true; return false })
 		}
 		return true
 	})
@@ -3468,11 +3460,11 @@ func reasoningOf(it []byte) reasoningLook {
 		Type    string            `json:"type"`
 		Content []json.RawMessage `json:"content"`
 	}
-	errE, errC := decodeJSON(it, &te), decodeJSON(it, &tc)
+	errE, errC := fastjson.Decode(it, &te), fastjson.Decode(it, &tc)
 	var tt struct {
 		Type string `json:"type"`
 	}
-	errT := decodeJSON(it, &tt)
+	errT := fastjson.Decode(it, &tt)
 	return reasoningLook{reasoning: tt.Type == "reasoning", sealed: te.Enc != "", text: len(tc.Content) > 0,
 		typeOK: errT == nil, encOK: errE == nil, contentOK: errC == nil}
 }
@@ -3511,7 +3503,7 @@ func refusesReasoningText(status int, b, body []byte) bool {
 // than its text, so the item goes, as codexInput leaves it out for one of
 // Codex's own models.
 func withoutReasoningText(body []byte) []byte {
-	if !bodyHas(body, `"reasoning"`) || !anyInputItem(body, func(it []byte) bool {
+	if !fastjson.BodyHas(body, `"reasoning"`) || !fastjson.AnyInputItem(body, func(it []byte) bool {
 		r := reasoningOf(it)
 		return r.typeOK && r.contentOK && r.reasoning && r.text
 	}) {
@@ -3539,8 +3531,8 @@ func withoutReasoningText(body []byte) []byte {
 	if len(kept) == len(items) {
 		return body
 	}
-	q["input"], _ = marshalJSON(kept)
-	b, err := marshalJSON(q)
+	q["input"], _ = fastjson.Marshal(kept)
+	b, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}
@@ -3574,14 +3566,14 @@ func refusesCitationOffsets(status int, b []byte) bool {
 // with it. Such an annotation goes; the text, and a citation with its
 // offsets, stay as they came.
 func withoutOffsetlessCitations(body []byte) []byte {
-	if !bodyHas(body, `"annotations"`) || !anyInputItem(body, itemCitesWithoutOffsets) {
+	if !fastjson.BodyHas(body, `"annotations"`) || !fastjson.AnyInputItem(body, itemCitesWithoutOffsets) {
 		return body
 	}
-	q, err := rawObject(body)
+	q, err := fastjson.RawObject(body)
 	if err != nil {
 		return body
 	}
-	items, err := rawArray(q["input"])
+	items, err := fastjson.RawArray(q["input"])
 	if err != nil {
 		return body
 	}
@@ -3590,21 +3582,21 @@ func withoutOffsetlessCitations(body []byte) []byte {
 		if !itemCitesWithoutOffsets(raw) {
 			continue
 		}
-		it, err := rawObject(raw)
+		it, err := fastjson.RawObject(raw)
 		if err != nil {
 			continue
 		}
-		parts, err := rawArray(it["content"])
+		parts, err := fastjson.RawArray(it["content"])
 		if err != nil {
 			continue
 		}
 		itemChanged := false
 		for j, p := range parts {
-			part, err := rawObject(p)
+			part, err := fastjson.RawObject(p)
 			if err != nil || string(part["type"]) != `"output_text"` {
 				continue
 			}
-			notes := elementsOf(part["annotations"])
+			notes := fastjson.ElementsOf(part["annotations"])
 			if notes == nil {
 				continue
 			}
@@ -3618,22 +3610,22 @@ func withoutOffsetlessCitations(body []byte) []byte {
 				kept = append(kept, a)
 			}
 			if dropped {
-				part["annotations"], _ = marshalPlain(kept)
-				parts[j], _ = marshalPlain(part)
+				part["annotations"], _ = fastjson.MarshalPlain(kept)
+				parts[j], _ = fastjson.MarshalPlain(part)
 				itemChanged = true
 			}
 		}
 		if itemChanged {
-			it["content"], _ = marshalPlain(parts)
-			items[i], _ = marshalPlain(it)
+			it["content"], _ = fastjson.MarshalPlain(parts)
+			items[i], _ = fastjson.MarshalPlain(it)
 			changed = true
 		}
 	}
 	if !changed {
 		return body
 	}
-	q["input"], _ = marshalPlain(items)
-	nb, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(items)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -3644,14 +3636,14 @@ func withoutOffsetlessCitations(body []byte) []byte {
 // output_text annotation without the offsets OpenAI's schema wants, read
 // as the scan reads it, without decoding the conversation.
 func itemCitesWithoutOffsets(it []byte) bool {
-	if !bodyHas(it, `"annotations"`) {
+	if !fastjson.BodyHas(it, `"annotations"`) {
 		return false
 	}
-	for _, part := range elementsOf(memberOrNil(it, "content")) {
-		if typ, _ := stringBytes(memberOrNil(part, "type")); string(typ) != "output_text" {
+	for _, part := range fastjson.ElementsOf(fastjson.MemberOrNil(it, "content")) {
+		if typ, _ := fastjson.StringBytes(fastjson.MemberOrNil(part, "type")); string(typ) != "output_text" {
 			continue
 		}
-		for _, a := range elementsOf(memberOrNil(part, "annotations")) {
+		for _, a := range fastjson.ElementsOf(fastjson.MemberOrNil(part, "annotations")) {
 			if annotationLacksOffsets(a) {
 				return true
 			}
@@ -3677,14 +3669,14 @@ var openaiItemPrefix = map[string]string{
 // call's output names it by as it was, and the rest of the request byte
 // for byte.
 func callItemIDs(body []byte) []byte {
-	if !bodyHas(body, `"tool_search_call"`) && !bodyHas(body, `"custom_tool_call"`) {
+	if !fastjson.BodyHas(body, `"tool_search_call"`) && !fastjson.BodyHas(body, `"custom_tool_call"`) {
 		return body
 	}
-	if !anyInputItem(body, func(it []byte) bool {
-		typ, _ := stringBytes(memberOrNil(it, "type"))
+	if !fastjson.AnyInputItem(body, func(it []byte) bool {
+		typ, _ := fastjson.StringBytes(fastjson.MemberOrNil(it, "type"))
 		prefix := openaiItemPrefix[string(typ)]
-		id, _ := stringBytes(memberOrNil(it, "id"))
-		return prefix != "" && len(id) > 0 && !hasPrefix(id, prefix)
+		id, _ := fastjson.StringBytes(fastjson.MemberOrNil(it, "id"))
+		return prefix != "" && len(id) > 0 && !fastjson.HasPrefix(id, prefix)
 	}) {
 		return body
 	}
@@ -3713,15 +3705,15 @@ func callItemIDs(body []byte) []byte {
 			id = prefix + id
 		}
 		it["id"], _ = json.Marshal(id)
-		if b, err := marshalPlain(it); err == nil {
+		if b, err := fastjson.MarshalPlain(it); err == nil {
 			items[i], changed = b, true
 		}
 	}
 	if !changed {
 		return body
 	}
-	q["input"], _ = marshalPlain(items)
-	nb, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(items)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -3814,7 +3806,7 @@ func boundItemID(id, typ string) string {
 		prefix = itemKindPrefix[typ]
 	}
 	if prefix == "" {
-		if i := strings.IndexByte(id, '_'); i > 0 && i <= 4 && safeID([]byte(id[:i])) {
+		if i := strings.IndexByte(id, '_'); i > 0 && i <= 4 && fastjson.SafeID([]byte(id[:i])) {
 			prefix = id[:i+1]
 		}
 	}
@@ -3879,12 +3871,12 @@ var itemKindPrefix = map[string]string{
 // with each other character as "_"; a call's call_id, which its output
 // names it by, stays as it was.
 func plainItemIDs(body []byte) []byte {
-	if !bodyHas(body, `"id"`) {
+	if !fastjson.BodyHas(body, `"id"`) {
 		return body
 	}
-	if !anyInputItem(body, func(it []byte) bool {
-		id, _ := stringBytes(memberOrNil(it, "id"))
-		return len(id) > itemIDCap || len(id) > 0 && !safeID(id)
+	if !fastjson.AnyInputItem(body, func(it []byte) bool {
+		id, _ := fastjson.StringBytes(fastjson.MemberOrNil(it, "id"))
+		return len(id) > itemIDCap || len(id) > 0 && !fastjson.SafeID(id)
 	}) {
 		return body
 	}
@@ -3920,7 +3912,7 @@ func plainItemIDs(body []byte) []byte {
 		default:
 			it["id"], _ = json.Marshal(unsafeToolID.ReplaceAllString(id, "_"))
 		}
-		b, err := marshalPlain(it)
+		b, err := fastjson.MarshalPlain(it)
 		if err != nil {
 			return body
 		}
@@ -3929,8 +3921,8 @@ func plainItemIDs(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	q["input"], _ = marshalPlain(kept)
-	nb, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(kept)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -3971,15 +3963,15 @@ func boundCallIDs(body []byte) []byte {
 			continue
 		}
 		it["call_id"], _ = json.Marshal(b)
-		if nb, err := marshalPlain(it); err == nil {
+		if nb, err := fastjson.MarshalPlain(it); err == nil {
 			items[i], changed = nb, true
 		}
 	}
 	if !changed {
 		return body
 	}
-	q["input"], _ = marshalPlain(items)
-	nb, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(items)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -4031,39 +4023,39 @@ func forVendor(p provider.Provider, body []byte, compaction bool) []byte {
 	if compaction {
 		body = developerItemsAsSystem(body)
 	}
-	if !slices.ContainsFunc(openaiOnly, func(k []byte) bool { return bodyHasBytes(body, k) }) || !forVendorChanges(body) {
+	if !slices.ContainsFunc(openaiOnly, func(k []byte) bool { return fastjson.BodyHasBytes(body, k) }) || !forVendorChanges(body) {
 		return body
 	}
-	q, err := rawObject(body)
+	q, err := fastjson.RawObject(body)
 	if err != nil {
 		return body
 	}
 	changed := false
 	// Codex's stream_options holds reasoning_summary_delivery alone; another
 	// client's other options stay
-	if so, err := rawObject(q["stream_options"]); err == nil {
+	if so, err := fastjson.RawObject(q["stream_options"]); err == nil {
 		if _, ok := so["reasoning_summary_delivery"]; ok {
 			changed = true
 			delete(so, "reasoning_summary_delivery")
-			if q["stream_options"], _ = marshalPlain(so); len(so) == 0 {
+			if q["stream_options"], _ = fastjson.MarshalPlain(so); len(so) == 0 {
 				delete(q, "stream_options")
 			}
 		}
 	}
 	var include []string
-	if decodeJSON(q["include"], &include) == nil && slices.Contains(include, outputReplay) {
+	if fastjson.Decode(q["include"], &include) == nil && slices.Contains(include, outputReplay) {
 		changed = true
 		if include = slices.DeleteFunc(include, func(v string) bool { return v == outputReplay }); len(include) == 0 {
 			delete(q, "include")
 		} else {
-			q["include"], _ = marshalPlain(include)
+			q["include"], _ = fastjson.MarshalPlain(include)
 		}
 	}
-	if items, err := rawArray(q["input"]); err == nil {
+	if items, err := fastjson.RawArray(q["input"]); err == nil {
 		updated := "" // the effort the agent changed to mid-thread
 		out := items[:0]
 		for _, raw := range items {
-			it, err := rawObject(raw)
+			it, err := fastjson.RawObject(raw)
 			if err != nil {
 				out = append(out, raw)
 				continue
@@ -4090,24 +4082,24 @@ func forVendor(p provider.Provider, body []byte, compaction bool) []byte {
 				if replay {
 					delete(it, "encrypted_content")
 				}
-				raw, _ = marshalPlain(it)
+				raw, _ = fastjson.MarshalPlain(it)
 			}
 			out = append(out, raw)
 		}
 		if changed {
-			q["input"], _ = marshalPlain(out)
+			q["input"], _ = fastjson.MarshalPlain(out)
 		}
 		// the items go, the change they made stays: at the top, which is
 		// all this vendor reads
-		if reasoning, err := rawObject(q["reasoning"]); updated != "" && err == nil && reasoning != nil {
+		if reasoning, err := fastjson.RawObject(q["reasoning"]); updated != "" && err == nil && reasoning != nil {
 			reasoning["effort"], _ = json.Marshal(updated)
-			q["reasoning"], _ = marshalPlain(reasoning)
+			q["reasoning"], _ = fastjson.MarshalPlain(reasoning)
 		}
 	}
 	if !changed {
 		return body
 	}
-	nb, err := marshalPlain(q)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -4133,12 +4125,12 @@ func keepsAccessPrograms(p provider.Provider, in http.Header) bool {
 }
 
 // withoutAccessPrograms is body without its top-level access_programs, the
-// rest byte for byte (withoutTopMember).
+// rest byte for byte (fastjson.WithoutTopMember).
 func withoutAccessPrograms(body []byte) []byte {
-	if !bodyHas(body, `"access_programs"`) {
+	if !fastjson.BodyHas(body, `"access_programs"`) {
 		return body
 	}
-	return withoutTopMember(body, "access_programs")
+	return fastjson.WithoutTopMember(body, "access_programs")
 }
 
 // forVendorChanges reports whether forVendor has anything to leave out of
@@ -4146,31 +4138,31 @@ func withoutAccessPrograms(body []byte) []byte {
 // sends what the rewrite looks for by name in every request, and its
 // metadata on every message, so a word in the body said little.
 func forVendorChanges(body []byte) bool {
-	so, found, ok := topMember(body, "stream_options")
+	so, found, ok := fastjson.TopMember(body, "stream_options")
 	if !ok {
 		return false
 	}
 	if found && len(so) > 0 && so[0] == '{' {
-		if _, has := memberOf(so, "reasoning_summary_delivery"); has {
+		if _, has := fastjson.MemberOf(so, "reasoning_summary_delivery"); has {
 			return true
 		}
 	}
-	if inc, found, ok := topMember(body, "include"); !ok {
+	if inc, found, ok := fastjson.TopMember(body, "include"); !ok {
 		return false
-	} else if found && bodyHas(inc, `"`+outputReplay+`"`) {
+	} else if found && fastjson.BodyHas(inc, `"`+outputReplay+`"`) {
 		return true
 	}
-	return anyInputItem(body, func(it []byte) bool {
+	return fastjson.AnyInputItem(body, func(it []byte) bool {
 		if len(it) == 0 || it[0] != '{' {
 			return false
 		}
-		typ := string(memberOrNil(it, "type"))
+		typ := string(fastjson.MemberOrNil(it, "type"))
 		if typ == `"configuration_update"` || typ == `"other"` {
 			return true
 		}
-		_, meta := memberOf(it, "internal_chat_message_metadata_passthrough")
-		_, sealed := memberOf(it, "encrypted_function_args")
-		_, replay := memberOf(it, "encrypted_content")
+		_, meta := fastjson.MemberOf(it, "internal_chat_message_metadata_passthrough")
+		_, sealed := fastjson.MemberOf(it, "encrypted_function_args")
+		_, replay := fastjson.MemberOf(it, "encrypted_content")
 		return meta || sealed || replay && !keepsSeal[typ]
 	})
 }
@@ -4189,7 +4181,7 @@ func forVendorChanges(body []byte) bool {
 // takes developer alone, never comes here. The message stays where it
 // stood, so a thread's cached prefix keeps its shape (#502).
 func developerItemsAsSystem(body []byte) []byte {
-	if !bodyHas(body, `"developer"`) {
+	if !fastjson.BodyHas(body, `"developer"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
@@ -4208,7 +4200,7 @@ func developerItemsAsSystem(body []byte) []byte {
 		var it map[string]any
 		if dec.Decode(&it) == nil && (it["type"] == nil || it["type"] == "message") && it["role"] == "developer" {
 			it["role"] = "system"
-			if b, err := marshalPlain(it); err == nil {
+			if b, err := fastjson.MarshalPlain(it); err == nil {
 				raw, changed = b, true
 			}
 		}
@@ -4217,8 +4209,8 @@ func developerItemsAsSystem(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	q["input"], _ = marshalPlain(out)
-	nb, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(out)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -4610,7 +4602,7 @@ func summaryTooLarge(rec *recorder) bool {
 // 'rs_…' not found", #1008), which a relay in front of them passes on.
 func itemNotFound(rec *recorder) bool {
 	b := rec.body.Bytes()
-	return rec.status == http.StatusBadRequest && unreadableItem.Match(b) && bodyHas(bytes.ToLower(b), "not found")
+	return rec.status == http.StatusBadRequest && unreadableItem.Match(b) && fastjson.BodyHas(bytes.ToLower(b), "not found")
 }
 
 // inputKindRefused is a summary request turned away for a kind of item in
@@ -4729,7 +4721,7 @@ func plainCompact(body []byte) []byte {
 		userMessage(codexCompactPrompt),
 	})
 	delete(q, "previous_response_id")
-	nb, err := marshalJSON(q)
+	nb, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}

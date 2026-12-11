@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -118,7 +119,7 @@ func withEffortUpdates(conv, who, model, effort string, body []byte) ([]byte, bo
 	_, prev := q["previous_response_id"]
 	_, managed := q["context_management"]
 	if prev || managed || string(q["truncation"]) == `"auto"` || effort == "" || effort == "none" ||
-		bodyHas(q["input"], `"configuration_update"`) {
+		fastjson.BodyHas(q["input"], `"configuration_update"`) {
 		delete(effortThreads.m, k)
 		return nil, false
 	}
@@ -176,7 +177,7 @@ func withEffortUpdates(conv, who, model, effort string, body []byte) ([]byte, bo
 			if e == "ultra" {
 				e = "max" // Codex CLI's name for it
 			}
-			raw, _ := marshalPlain(map[string]any{"type": "configuration_update", "reasoning": map[string]any{"effort": e}})
+			raw, _ := fastjson.MarshalPlain(map[string]any{"type": "configuration_update", "reasoning": map[string]any{"effort": e}})
 			out = append(out, raw)
 			u++
 		}
@@ -185,9 +186,9 @@ func withEffortUpdates(conv, who, model, effort string, body []byte) ([]byte, bo
 		}
 	}
 	reasoning["effort"], _ = json.Marshal(t.base)
-	q["reasoning"], _ = marshalPlain(reasoning)
-	q["input"], _ = marshalPlain(out)
-	b, err := marshalPlain(q)
+	q["reasoning"], _ = fastjson.MarshalPlain(reasoning)
+	q["input"], _ = fastjson.MarshalPlain(out)
+	b, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return nil, false
 	}
@@ -244,12 +245,12 @@ func isUserItem(raw json.RawMessage) bool {
 // effortUpdated is the effort the last configuration_update in a Responses
 // request's input asks for: "" with none.
 func effortUpdated(body []byte) string {
-	if !bodyHas(body, `"configuration_update"`) {
+	if !fastjson.BodyHas(body, `"configuration_update"`) {
 		return ""
 	}
 	e := ""
-	inputItems(body, func(it []byte) bool {
-		if string(memberOrNil(it, "type")) == `"configuration_update"` {
+	fastjson.InputItems(body, func(it []byte) bool {
+		if string(fastjson.MemberOrNil(it, "type")) == `"configuration_update"` {
 			if u := updateEffort(it); u != "" {
 				e = u
 			}
@@ -266,7 +267,7 @@ func updateEffort(it []byte) string {
 			Effort string `json:"effort"`
 		} `json:"reasoning"`
 	}
-	if decodeJSON(it, &u) != nil || u.Reasoning == nil {
+	if fastjson.Decode(it, &u) != nil || u.Reasoning == nil {
 		return ""
 	}
 	return u.Reasoning.Effort
@@ -278,39 +279,39 @@ func updateEffort(it []byte) string {
 // that reads the items isn't asked another by them, and the thread's
 // prefix stays as it was. The body as it is when it has none.
 func withEffortUpdated(body []byte, effort string) []byte {
-	if !bodyHas(body, `"configuration_update"`) {
+	if !fastjson.BodyHas(body, `"configuration_update"`) {
 		return body
 	}
-	q, err := rawObject(body)
+	q, err := fastjson.RawObject(body)
 	if err != nil || q == nil {
 		return body
 	}
-	items, err := rawArray(q["input"])
+	items, err := fastjson.RawArray(q["input"])
 	if err != nil {
 		return body
 	}
 	last := -1
 	for i, raw := range items {
-		if string(memberOrNil(raw, "type")) == `"configuration_update"` && updateEffort(raw) != "" {
+		if string(fastjson.MemberOrNil(raw, "type")) == `"configuration_update"` && updateEffort(raw) != "" {
 			last = i
 		}
 	}
 	if last < 0 {
 		return body
 	}
-	it, err := rawObject(items[last])
+	it, err := fastjson.RawObject(items[last])
 	if err != nil || it == nil {
 		return body
 	}
-	reasoning, err := rawObject(it["reasoning"])
+	reasoning, err := fastjson.RawObject(it["reasoning"])
 	if err != nil || reasoning == nil {
 		return body
 	}
 	reasoning["effort"], _ = json.Marshal(effort)
-	it["reasoning"], _ = marshalPlain(reasoning)
-	items[last], _ = marshalPlain(it)
-	q["input"], _ = marshalPlain(items)
-	b, err := marshalPlain(q)
+	it["reasoning"], _ = fastjson.MarshalPlain(reasoning)
+	items[last], _ = fastjson.MarshalPlain(it)
+	q["input"], _ = fastjson.MarshalPlain(items)
+	b, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}

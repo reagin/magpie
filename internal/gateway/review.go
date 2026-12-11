@@ -38,6 +38,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -529,7 +530,7 @@ func (s *Server) review(req *http.Request, c *Request, model string) (redo bool,
 // item the agent runs. A tool the vendor runs itself (its web search,
 // server_tool_use) is no call of the agent's.
 func callBegins(ev []byte) bool {
-	if !bodyHas(ev, "tool") && !bodyHas(ev, "_call") {
+	if !fastjson.BodyHas(ev, "tool") && !fastjson.BodyHas(ev, "_call") {
 		return false
 	}
 	var data []byte

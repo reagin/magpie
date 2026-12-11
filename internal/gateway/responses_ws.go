@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // Responses over a WebSocket, as Codex speaks it to its own provider
@@ -280,12 +281,12 @@ func (rs *responsesSocket) serve() {
 		if m.err != nil {
 			return
 		}
-		kind := topGet(m.data, "type").String()
+		kind := fastjson.TopGet(m.data, "type").String()
 		switch kind {
 		case "response.create":
 		case "response.interrupt":
 			// nothing in flight: it ended before the ask came
-			rs.write(ctx, interruptReply("response.interrupt.failed", topGet(m.data, "response_id").String()))
+			rs.write(ctx, interruptReply("response.interrupt.failed", fastjson.TopGet(m.data, "response_id").String()))
 			continue
 		default:
 			rs.writeError(ctx, http.StatusBadRequest, "invalid_request_error", "unsupported_message",
@@ -313,11 +314,11 @@ func (rs *responsesSocket) serve() {
 					<-done
 					return
 				}
-				if topGet(n.data, "type").String() != "response.interrupt" {
+				if fastjson.TopGet(n.data, "type").String() != "response.interrupt" {
 					queued = append(queued, n)
 					continue
 				}
-				id := topGet(n.data, "response_id").String()
+				id := fastjson.TopGet(n.data, "response_id").String()
 				if !t.interrupt(id) {
 					rs.write(ctx, interruptReply("response.interrupt.failed", id))
 					continue
@@ -435,7 +436,7 @@ func (rs *responsesSocket) keep(id string, prior, fresh, reply []json.RawMessage
 // output was discarded, and is not replayed.
 func interruptedCalls(items []json.RawMessage) []json.RawMessage {
 	isCall := func(item json.RawMessage) bool {
-		return strings.HasSuffix(topGet(item, "type").String(), "_call") && topGet(item, "call_id").String() != ""
+		return strings.HasSuffix(fastjson.TopGet(item, "type").String(), "_call") && fastjson.TopGet(item, "call_id").String() != ""
 	}
 	last := -1
 	for i, item := range items {
@@ -445,7 +446,7 @@ func interruptedCalls(items []json.RawMessage) []json.RawMessage {
 	}
 	var kept []json.RawMessage
 	for _, item := range items[:last+1] {
-		if isCall(item) || topGet(item, "type").String() == "reasoning" {
+		if isCall(item) || fastjson.TopGet(item, "type").String() == "reasoning" {
 			kept = append(kept, item)
 		}
 	}
@@ -472,7 +473,7 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 	rs.frames++
 	rs.got += int64(len(frame))
 	var q map[string]json.RawMessage
-	if decodeJSONView(frame, &q) != nil {
+	if fastjson.DecodeView(frame, &q) != nil {
 		rs.writeError(ctx, http.StatusBadRequest, "invalid_request_error", "invalid_json", "response.create is not a JSON object", "")
 		return
 	}
@@ -535,7 +536,7 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 	if socketTurnBody != nil {
 		socketTurnBody(body)
 	}
-	turnID := topGet(body, "client_metadata").Get("turn_id").String()
+	turnID := fastjson.TopGet(body, "client_metadata").Get("turn_id").String()
 	req := rs.request(ctx, body)
 	if req.Header.Get("X-Codex-Turn-State") == "" && turnID != "" && turnID == rs.stateTurn {
 		req.Header.Set("X-Codex-Turn-State", rs.turnState)
@@ -596,12 +597,12 @@ func turnBody(q map[string]json.RawMessage, input []json.RawMessage) ([]byte, er
 		if i > 0 {
 			dst = append(dst, ',')
 		}
-		if dst, ok = appendJSONKey(dst, k, true); !ok {
+		if dst, ok = fastjson.AppendKey(dst, k, true); !ok {
 			break
 		}
 		dst = append(dst, ':')
 		if k != "input" {
-			if dst, ok = appendRawJSON(dst, q[k], true); !ok {
+			if dst, ok = fastjson.AppendRaw(dst, q[k], true); !ok {
 				break
 			}
 			continue
@@ -615,7 +616,7 @@ func turnBody(q map[string]json.RawMessage, input []json.RawMessage) ([]byte, er
 			if j > 0 {
 				dst = append(dst, ',')
 			}
-			if dst, ok = appendRawJSON(dst, raw, true); !ok {
+			if dst, ok = fastjson.AppendRaw(dst, raw, true); !ok {
 				break
 			}
 		}
@@ -636,7 +637,7 @@ func turnBody(q map[string]json.RawMessage, input []json.RawMessage) ([]byte, er
 	return json.Marshal(q)
 }
 
-// escapedSize is about what appendRawJSON writes of raw: its length, and
+// escapedSize is about what fastjson.AppendRaw writes of raw: its length, and
 // the five bytes each <, > and & grows by as \u003c and the like. Code
 // is full of them, and a slice that grows doubles.
 func escapedSize(raw []byte) int {
@@ -871,7 +872,7 @@ func (w *socketTurnWriter) event(data []byte) error {
 	}
 	switch e.Type {
 	case "response.created", "response.in_progress":
-		w.note(topGet(e.Response, "id").String())
+		w.note(fastjson.TopGet(e.Response, "id").String())
 	case "response.output_item.done":
 		// Only a delivered item can be part of the client's next turn.
 		if err := w.send(data); err != nil {
@@ -882,7 +883,7 @@ func (w *socketTurnWriter) event(data []byte) error {
 		}
 		return nil
 	case "response.completed":
-		w.note(topGet(e.Response, "id").String())
+		w.note(fastjson.TopGet(e.Response, "id").String())
 		w.ended, w.completed = true, true
 	case "response.incomplete", "response.failed", "response.cancelled", "error":
 		w.ended = true
@@ -968,7 +969,7 @@ func (w *socketTurnWriter) sendHTTPError() {
 	w.ended = true
 	body := bytes.TrimSpace(w.buf.Bytes())
 	var e json.RawMessage
-	if v := topGet(body, "error"); v.IsObject() {
+	if v := fastjson.TopGet(body, "error"); v.IsObject() {
 		e = json.RawMessage(v.Raw)
 	} else {
 		msg := string(body)

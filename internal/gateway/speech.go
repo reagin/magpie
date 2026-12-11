@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -149,7 +150,7 @@ func speechUsage(tail []byte) (int, int) {
 	for i := len(lines) - 1; i >= 0; i-- {
 		l := bytes.TrimSpace(lines[i])
 		l = bytes.TrimSpace(bytes.TrimPrefix(l, []byte("data:")))
-		if !bodyHas(l, `"usage"`) {
+		if !fastjson.BodyHas(l, `"usage"`) {
 			continue
 		}
 		var a struct {

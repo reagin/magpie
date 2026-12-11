@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -147,7 +148,7 @@ func (f *startFill) lines(b []byte) []byte {
 // filled is a message_start event's data with the estimate as its input,
 // and whether it was a message_start that counted no prompt.
 func (f *startFill) filled(data []byte) ([]byte, bool) {
-	if !bodyHas(data, "message_start") {
+	if !fastjson.BodyHas(data, "message_start") {
 		return nil, false
 	}
 	var ev map[string]json.RawMessage
@@ -183,12 +184,12 @@ func (f *startFill) filled(data []byte) ([]byte, bool) {
 		}
 	}
 	var err error
-	if msg["usage"], err = marshalPlain(usage); err != nil {
+	if msg["usage"], err = fastjson.MarshalPlain(usage); err != nil {
 		return nil, false
 	}
-	if ev["message"], err = marshalPlain(msg); err != nil {
+	if ev["message"], err = fastjson.MarshalPlain(msg); err != nil {
 		return nil, false
 	}
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	return nb, err == nil
 }

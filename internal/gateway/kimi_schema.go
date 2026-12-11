@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -26,10 +27,10 @@ func kimiToolEnumTypes(p provider.Provider, to provider.Protocol, body []byte) [
 	if !isKimi(p, to) {
 		return body
 	}
-	if !bodyHas(body, `"enum"`) && !bodyHas(body, `"const"`) {
+	if !fastjson.BodyHas(body, `"enum"`) && !fastjson.BodyHas(body, `"const"`) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
 	}
@@ -231,7 +232,7 @@ func kimiLockedSampling(p provider.Provider, to provider.Protocol, body []byte) 
 	if !isKimi(p, to) && !isArk(p) && p.PluginProvider() != "kimi-work" {
 		return body
 	}
-	if !kimiLockedSamplingModel(topGet(body, "model").String()) {
+	if !kimiLockedSamplingModel(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	return withoutFields(body, "temperature", "top_p")
@@ -310,10 +311,10 @@ func leadingInt(s string) (int, string) {
 // ref to nowhere, or never ends, leaves its schemas as they were. Written
 // in place, like kimiToolEnumTypes', after which it runs.
 func kimiToolRefTypes(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if !isKimi(p, to) || !bodyHas(body, `"$ref"`) {
+	if !isKimi(p, to) || !fastjson.BodyHas(body, `"$ref"`) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
 	}

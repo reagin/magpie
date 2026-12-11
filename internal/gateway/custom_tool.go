@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -38,18 +39,18 @@ func customToolRefused(model string) string { return "custom tools\x00" + model 
 // walk building every item of the conversation, on every try of a long
 // Codex turn (#8033).
 func hasCustomTool(body []byte) bool {
-	if !bodyHas(body, `"custom"`) {
+	if !fastjson.BodyHas(body, `"custom"`) {
 		return false
 	}
 	customToolScans.Add(1)
-	tools, _, ok := topMember(body, "tools")
+	tools, _, ok := fastjson.TopMember(body, "tools")
 	if !ok {
 		return false
 	}
 	if customIn(tools) {
 		return true
 	}
-	return anyInputItem(body, func(it []byte) bool { return customIn(memberOrNil(it, "tools")) })
+	return fastjson.AnyInputItem(body, func(it []byte) bool { return customIn(fastjson.MemberOrNil(it, "tools")) })
 }
 
 // customToolScans counts the bodies hasCustomTool read past its first
@@ -63,9 +64,9 @@ func customIn(raw []byte) (found bool) {
 	if len(raw) == 0 || raw[0] != '[' {
 		return false
 	}
-	eachElement(raw, func(t []byte) bool {
-		typ, _ := stringBytes(memberOrNil(t, "type"))
-		found = string(typ) == "custom" || string(typ) == "namespace" && customIn(memberOrNil(t, "tools"))
+	fastjson.EachElement(raw, func(t []byte) bool {
+		typ, _ := fastjson.StringBytes(fastjson.MemberOrNil(t, "type"))
+		found = string(typ) == "custom" || string(typ) == "namespace" && customIn(fastjson.MemberOrNil(t, "tools"))
 		return !found
 	})
 	return found

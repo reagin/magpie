@@ -3,6 +3,8 @@ package gateway
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // anthropicTextCalls does what textCallTidy does in a Messages reply
@@ -63,7 +65,7 @@ func (t *anthropicTextCalls) flush() []byte {
 
 // messagesEvent is a Messages stream event of v.
 func messagesEvent(typ string, v any) []byte {
-	b, _ := marshalPlain(v)
+	b, _ := fastjson.MarshalPlain(v)
 	return []byte("event: " + typ + "\ndata: " + string(b) + "\n\n")
 }
 
@@ -76,13 +78,13 @@ func (t *anthropicTextCalls) textDelta(s string) []byte {
 func (t *anthropicTextCalls) event(ev []byte) []byte {
 	data := eventData(ev)
 	var m map[string]json.RawMessage
-	if len(data) == 0 || decodeJSON(data, &m) != nil || m == nil {
+	if len(data) == 0 || fastjson.Decode(data, &m) != nil || m == nil {
 		return ev
 	}
 	var typ string
-	decodeJSON(m["type"], &typ)
+	fastjson.Decode(m["type"], &typ)
 	var index int
-	decodeJSON(m["index"], &index)
+	fastjson.Decode(m["index"], &index)
 	switch typ {
 	case "content_block_start":
 		pre := t.release()
@@ -91,7 +93,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
-		decodeJSON(m["content_block"], &cb)
+		fastjson.Decode(m["content_block"], &cb)
 		if cb.Type == "tool_use" || cb.Type == "server_tool_use" {
 			t.native = true
 		}
@@ -106,7 +108,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
-		decodeJSON(m["delta"], &d)
+		fastjson.Decode(m["delta"], &d)
 		if !t.text || index != t.idx {
 			return ev
 		}
@@ -181,9 +183,9 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 				t.top = next + len(calls)
 				if len(calls) > 0 {
 					var delta map[string]json.RawMessage
-					if decodeJSON(m["delta"], &delta) == nil && delta != nil {
+					if fastjson.Decode(m["delta"], &delta) == nil && delta != nil {
 						delta["stop_reason"] = json.RawMessage(`"tool_use"`)
-						m["delta"], _ = marshalPlain(delta)
+						m["delta"], _ = fastjson.MarshalPlain(delta)
 						return append(append(pre, t.release()...), messagesEvent(typ, m)...)
 					}
 				}
@@ -227,26 +229,26 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 		return b
 	}
 	var reply map[string]json.RawMessage
-	if decodeJSON(b, &reply) != nil || reply == nil {
+	if fastjson.Decode(b, &reply) != nil || reply == nil {
 		return b
 	}
 	if _, ok := reply["safeguard_results"]; ok {
 		return b
 	}
 	var content []map[string]json.RawMessage
-	if decodeJSON(reply["content"], &content) != nil || len(content) == 0 {
+	if fastjson.Decode(reply["content"], &content) != nil || len(content) == 0 {
 		return b
 	}
 	for _, c := range content {
 		var typ string
-		decodeJSON(c["type"], &typ)
+		fastjson.Decode(c["type"], &typ)
 		if typ == "tool_use" || typ == "server_tool_use" {
 			return b
 		}
 	}
 	last := content[len(content)-1]
 	var typ, s string
-	if decodeJSON(last["type"], &typ) != nil || typ != "text" || decodeJSON(last["text"], &s) != nil {
+	if fastjson.Decode(last["type"], &typ) != nil || typ != "text" || fastjson.Decode(last["text"], &s) != nil {
 		return b
 	}
 	at, _ := textCallAt(s)
@@ -259,7 +261,7 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 	}
 	content = content[:len(content)-1]
 	if text := strings.TrimRight(s[:at]+rest, " \t\r\n"); text != "" {
-		last["text"], _ = marshalPlain(text)
+		last["text"], _ = fastjson.MarshalPlain(text)
 		content = append(content, last)
 	}
 	for _, c := range calls {
@@ -268,11 +270,11 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 			"name": mustPlain(c.Name), "input": c.Args,
 		})
 	}
-	reply["content"], _ = marshalPlain(content)
+	reply["content"], _ = fastjson.MarshalPlain(content)
 	if len(calls) > 0 {
 		reply["stop_reason"] = json.RawMessage(`"tool_use"`)
 	}
-	nb, err := marshalPlain(reply)
+	nb, err := fastjson.MarshalPlain(reply)
 	if err != nil {
 		return b
 	}
@@ -283,7 +285,7 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 // mode's review results.
 func hasReview(delta json.RawMessage) bool {
 	var d map[string]json.RawMessage
-	if decodeJSON(delta, &d) != nil {
+	if fastjson.Decode(delta, &d) != nil {
 		return false
 	}
 	_, ok := d["safeguard_results"]
@@ -291,6 +293,6 @@ func hasReview(delta json.RawMessage) bool {
 }
 
 func mustPlain(v any) json.RawMessage {
-	b, _ := marshalPlain(v)
+	b, _ := fastjson.MarshalPlain(v)
 	return b
 }

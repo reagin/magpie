@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/usage/budget"
 )
 
@@ -190,12 +191,12 @@ type srvBlock struct {
 // byte when body contains no srvtoolu_ prefix or no block matches, leaving
 // untouched messages and every other top-level field byte for byte as sent.
 func dropSrvBlocks(body []byte, drop func(srvBlock) bool) []byte {
-	if !bodyHas(body, srvtoolPrefix) {
+	if !fastjson.BodyHas(body, srvtoolPrefix) {
 		return body
 	}
 	var msgs []json.RawMessage
-	raw, found, ok := topMember(body, "messages")
-	if !ok || !found || decodeJSONView(raw, &msgs) != nil {
+	raw, found, ok := fastjson.TopMember(body, "messages")
+	if !ok || !found || fastjson.DecodeView(raw, &msgs) != nil {
 		return body
 	}
 	out := make([]json.RawMessage, 0, len(msgs))
@@ -205,14 +206,14 @@ func dropSrvBlocks(body []byte, drop func(srvBlock) bool) []byte {
 			Content json.RawMessage `json:"content"`
 		}
 		var content []json.RawMessage
-		if !bodyHas(m, srvtoolPrefix) || decodeJSONView(m, &msg) != nil || decodeJSONView(msg.Content, &content) != nil {
+		if !fastjson.BodyHas(m, srvtoolPrefix) || fastjson.DecodeView(m, &msg) != nil || fastjson.DecodeView(msg.Content, &content) != nil {
 			out = append(out, m)
 			continue
 		}
 		var kept []json.RawMessage
 		for _, b := range content {
 			var bl srvBlock
-			if decodeJSONView(b, &bl) == nil && drop(bl) {
+			if fastjson.DecodeView(b, &bl) == nil && drop(bl) {
 				continue
 			}
 			kept = append(kept, b)
@@ -225,20 +226,20 @@ func dropSrvBlocks(body []byte, drop func(srvBlock) bool) []byte {
 		if len(kept) == 0 {
 			continue
 		}
-		encKept, err := marshalPlain(kept)
+		encKept, err := fastjson.MarshalPlain(kept)
 		if err != nil {
 			return body
 		}
-		out = append(out, withTopValue(m, "content", encKept))
+		out = append(out, fastjson.WithTopValue(m, "content", encKept))
 	}
 	if !changed {
 		return body
 	}
-	arr, err := marshalPlain(out)
+	arr, err := fastjson.MarshalPlain(out)
 	if err != nil {
 		return body
 	}
-	return withTopValue(body, "messages", arr)
+	return fastjson.WithTopValue(body, "messages", arr)
 }
 
 // ownCardsOut is a Messages request, relayed as the client wrote it,

@@ -3,6 +3,8 @@ package gateway
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // A tool call that names no function runs nowhere, so it is no call. An
@@ -209,11 +211,11 @@ func signatureTail(id string) string {
 // v; raw as it came when it isn't an object.
 func withMember(raw json.RawMessage, key, v string) json.RawMessage {
 	var whole map[string]json.RawMessage
-	if decodeJSON(raw, &whole) != nil || whole == nil {
+	if fastjson.Decode(raw, &whole) != nil || whole == nil {
 		return raw
 	}
-	whole[key], _ = marshalPlain(v)
-	out, err := marshalPlain(whole)
+	whole[key], _ = fastjson.MarshalPlain(v)
+	out, err := fastjson.MarshalPlain(whole)
 	if err != nil {
 		return raw
 	}
@@ -223,13 +225,13 @@ func withMember(raw json.RawMessage, key, v string) json.RawMessage {
 // emptyName finds a name given as "" or null in a body: the only bodies a
 // relay decodes to look for a nameless call. One with no name member at all
 // is left as it came; every client seen writes the member it was given.
-func emptyName(body []byte) bool { return bodyHasValue(body, `"name"`, `""`, "null") }
+func emptyName(body []byte) bool { return fastjson.BodyHasValue(body, `"name"`, `""`, "null") }
 
 // namesNothing says whether a call's name member, raw, names no function:
 // none, null, "", or not a string.
 func namesNothing(raw json.RawMessage) bool {
 	var s string
-	return decodeJSON(raw, &s) != nil || s == ""
+	return fastjson.Decode(raw, &s) != nil || s == ""
 }
 
 // namelessBlocksOut is a Messages request, relayed as the client wrote it,
@@ -237,7 +239,7 @@ func namesNothing(raw json.RawMessage) bool {
 // answering them. A body with none comes back byte for byte, and a message
 // with none as it came.
 func namelessBlocksOut(body []byte) []byte {
-	if !emptyName(body) || !bodyHas(body, `"tool_use"`) {
+	if !emptyName(body) || !fastjson.BodyHas(body, `"tool_use"`) {
 		return body
 	}
 	type block struct {
@@ -247,8 +249,8 @@ func namelessBlocksOut(body []byte) []byte {
 		ToolUseID string          `json:"tool_use_id"`
 	}
 	var msgs []json.RawMessage
-	raw, found, ok := topMember(body, "messages")
-	if !ok || !found || decodeJSONView(raw, &msgs) != nil {
+	raw, found, ok := fastjson.TopMember(body, "messages")
+	if !ok || !found || fastjson.DecodeView(raw, &msgs) != nil {
 		return body
 	}
 	contents := make([][]json.RawMessage, len(msgs))
@@ -258,13 +260,13 @@ func namelessBlocksOut(body []byte) []byte {
 		var msg struct {
 			Content json.RawMessage `json:"content"`
 		}
-		if decodeJSONView(m, &msg) != nil || decodeJSONView(msg.Content, &contents[i]) != nil {
+		if fastjson.DecodeView(m, &msg) != nil || fastjson.DecodeView(msg.Content, &contents[i]) != nil {
 			contents[i] = nil
 			continue
 		}
 		for _, b := range contents[i] {
 			var bl block
-			if decodeJSONView(b, &bl) == nil && bl.Type == "tool_use" && namesNothing(bl.Name) {
+			if fastjson.DecodeView(b, &bl) == nil && bl.Type == "tool_use" && namesNothing(bl.Name) {
 				seen = true
 				if bl.ID != "" {
 					gone[bl.ID] = true
@@ -284,7 +286,7 @@ func namelessBlocksOut(body []byte) []byte {
 		var kept []json.RawMessage
 		for _, b := range contents[i] {
 			var bl block
-			if decodeJSONView(b, &bl) == nil && (bl.Type == "tool_use" && namesNothing(bl.Name) || bl.Type == "tool_result" && bl.ToolUseID != "" && gone[bl.ToolUseID]) {
+			if fastjson.DecodeView(b, &bl) == nil && (bl.Type == "tool_use" && namesNothing(bl.Name) || bl.Type == "tool_result" && bl.ToolUseID != "" && gone[bl.ToolUseID]) {
 				continue
 			}
 			kept = append(kept, b)
@@ -297,21 +299,21 @@ func namelessBlocksOut(body []byte) []byte {
 			continue
 		}
 		var whole map[string]json.RawMessage
-		if decodeJSON(m, &whole) != nil {
+		if fastjson.Decode(m, &whole) != nil {
 			return body
 		}
-		whole["content"], _ = marshalPlain(kept)
-		nm, err := marshalPlain(whole)
+		whole["content"], _ = fastjson.MarshalPlain(kept)
+		nm, err := fastjson.MarshalPlain(whole)
 		if err != nil {
 			return body
 		}
 		out = append(out, nm)
 	}
-	arr, err := marshalPlain(out)
+	arr, err := fastjson.MarshalPlain(out)
 	if err != nil {
 		return body
 	}
-	return withTopValue(body, "messages", arr)
+	return fastjson.WithTopValue(body, "messages", arr)
 }
 
 // namelessItemsOut is a Responses request, relayed as the client wrote it,
@@ -329,9 +331,9 @@ func namelessItemsOut(body []byte) []byte {
 		Name   json.RawMessage `json:"name"`
 		CallID string          `json:"call_id"`
 	}
-	raw, found, ok := topMember(body, "input")
+	raw, found, ok := fastjson.TopMember(body, "input")
 	var items []json.RawMessage
-	if !ok || !found || len(raw) == 0 || raw[0] != '[' || decodeJSONView(raw, &items) != nil {
+	if !ok || !found || len(raw) == 0 || raw[0] != '[' || fastjson.DecodeView(raw, &items) != nil {
 		return body
 	}
 	call := func(it item) bool {
@@ -341,7 +343,7 @@ func namelessItemsOut(body []byte) []byte {
 	seen := false
 	for _, el := range items {
 		var it item
-		if decodeJSONView(el, &it) == nil && call(it) {
+		if fastjson.DecodeView(el, &it) == nil && call(it) {
 			seen = true
 			if it.CallID != "" {
 				gone[it.CallID] = true
@@ -356,7 +358,7 @@ func namelessItemsOut(body []byte) []byte {
 	renamed := map[string]string{} // a call given that signature: its id, to the id carrying it
 	for _, el := range items {
 		var it item
-		if decodeJSONView(el, &it) != nil {
+		if fastjson.DecodeView(el, &it) != nil {
 			kept = append(kept, el)
 			continue
 		}
@@ -382,11 +384,11 @@ func namelessItemsOut(body []byte) []byte {
 		}
 		kept = append(kept, el)
 	}
-	arr, err := marshalPlain(kept)
+	arr, err := fastjson.MarshalPlain(kept)
 	if err != nil {
 		return body
 	}
-	return withTopValue(body, "input", arr)
+	return fastjson.WithTopValue(body, "input", arr)
 }
 
 // namelessChatCallsOut is a Chat request, relayed as the client wrote it,
@@ -397,12 +399,12 @@ func namelessItemsOut(body []byte) []byte {
 // extra_content, goes on the next named call of its message that has
 // none, and an id given it on the tool message answering that call.
 func namelessChatCallsOut(body []byte) []byte {
-	if !emptyName(body) || !bodyHas(body, `"tool_calls"`) {
+	if !emptyName(body) || !fastjson.BodyHas(body, `"tool_calls"`) {
 		return body
 	}
-	raw, found, ok := topMember(body, "messages")
+	raw, found, ok := fastjson.TopMember(body, "messages")
 	var msgs []json.RawMessage
-	if !ok || !found || decodeJSONView(raw, &msgs) != nil {
+	if !ok || !found || fastjson.DecodeView(raw, &msgs) != nil {
 		return body
 	}
 	type call struct {
@@ -418,7 +420,7 @@ func namelessChatCallsOut(body []byte) []byte {
 		var msg struct {
 			ToolCalls []call `json:"tool_calls"`
 		}
-		if decodeJSONView(m, &msg) != nil {
+		if fastjson.DecodeView(m, &msg) != nil {
 			continue
 		}
 		for _, c := range msg.ToolCalls {
@@ -441,7 +443,7 @@ func namelessChatCallsOut(body []byte) []byte {
 			ToolCallID string            `json:"tool_call_id"`
 			ToolCalls  []json.RawMessage `json:"tool_calls"`
 		}
-		if decodeJSONView(m, &msg) != nil {
+		if fastjson.DecodeView(m, &msg) != nil {
 			out = append(out, m)
 			continue
 		}
@@ -457,7 +459,7 @@ func namelessChatCallsOut(body []byte) []byte {
 		var extra json.RawMessage // or in its extra_content
 		for _, c := range msg.ToolCalls {
 			var cl call
-			if decodeJSONView(c, &cl) != nil {
+			if fastjson.DecodeView(c, &cl) != nil {
 				kept = append(kept, c)
 				continue
 			}
@@ -476,9 +478,9 @@ func namelessChatCallsOut(body []byte) []byte {
 					c = withMember(c, "id", cl.ID+tail)
 				case extra != nil:
 					var whole map[string]json.RawMessage
-					if decodeJSON(c, &whole) == nil && whole != nil {
+					if fastjson.Decode(c, &whole) == nil && whole != nil {
 						whole["extra_content"] = extra
-						if nc, err := marshalPlain(whole); err == nil {
+						if nc, err := fastjson.MarshalPlain(whole); err == nil {
 							c = nc
 						}
 					}
@@ -492,7 +494,7 @@ func namelessChatCallsOut(body []byte) []byte {
 			continue
 		}
 		var whole map[string]json.RawMessage
-		if decodeJSON(m, &whole) != nil {
+		if fastjson.Decode(m, &whole) != nil {
 			return body
 		}
 		if len(kept) == 0 {
@@ -501,30 +503,30 @@ func namelessChatCallsOut(body []byte) []byte {
 				continue
 			}
 		} else {
-			whole["tool_calls"], _ = marshalPlain(kept)
+			whole["tool_calls"], _ = fastjson.MarshalPlain(kept)
 		}
-		nm, err := marshalPlain(whole)
+		nm, err := fastjson.MarshalPlain(whole)
 		if err != nil {
 			return body
 		}
 		out = append(out, nm)
 	}
-	arr, err := marshalPlain(out)
+	arr, err := fastjson.MarshalPlain(out)
 	if err != nil {
 		return body
 	}
-	return withTopValue(body, "messages", arr)
+	return fastjson.WithTopValue(body, "messages", arr)
 }
 
 // contentHolds says whether a Chat message's content, raw, holds anything:
 // not absent, null, "" or [].
 func contentHolds(raw json.RawMessage) bool {
 	var s string
-	if decodeJSON(raw, &s) == nil {
+	if fastjson.Decode(raw, &s) == nil {
 		return s != ""
 	}
 	var parts []json.RawMessage
-	if decodeJSON(raw, &parts) == nil {
+	if fastjson.Decode(raw, &parts) == nil {
 		return len(parts) > 0
 	}
 	return len(raw) > 0 && string(raw) != "null"

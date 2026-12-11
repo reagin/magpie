@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -300,7 +301,7 @@ func TestOpeningHashReadsInPlace(t *testing.T) {
 	body := []byte(`{"model":"m","messages":[` + strings.Join(turns, ",") + `]}`)
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
-	holdBody(ctx, body) // as readRequestBody holds a request's
+	fastjson.Hold(ctx, body) // as readRequestBody holds a request's
 	id := conversationID(http.Header{}, body)
 	if id == openingID(turns[0]) {
 		t.Fatal("the environment message was hashed alone")

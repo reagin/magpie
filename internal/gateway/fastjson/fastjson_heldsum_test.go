@@ -1,4 +1,4 @@
-package gateway
+package fastjson
 
 import (
 	"bytes"
@@ -6,14 +6,16 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // A body being served is known by where it is, not by a sum of all its
-// bytes on every decode (#4371): its dozen decodes, its topMember reads
+// bytes on every decode (#4371): its dozen decodes, its TopMember reads
 // and its validity checks hash none of it, and check and split it once.
 // Released, the same bytes are summed again, as any other body's.
 func TestHeldBodyIsNotSummed(t *testing.T) {
-	body := memoBody(t.Name())
+	body := gwtest.PromptBody(t.Name())
 	var sums atomic.Int32
 	f := func(data []byte) {
 		if bytes.Equal(data, body) {
@@ -24,18 +26,18 @@ func TestHeldBodyIsNotSummed(t *testing.T) {
 	t.Cleanup(func() { validHashed.Store(nil) })
 	scans := countScans(t, body)
 	ctx, done := context.WithCancel(context.Background())
-	holdBody(ctx, body)
+	Hold(ctx, body)
 	for range 6 {
 		var v struct {
 			Model string `json:"model"`
 		}
-		if err := decodeJSON(body, &v); err != nil || v.Model != t.Name() {
+		if err := Decode(body, &v); err != nil || v.Model != t.Name() {
 			t.Fatalf("decode: %v %q", err, v.Model)
 		}
-		if m, found, ok := topMember(body, "model"); !ok || !found || string(m) != `"`+t.Name()+`"` {
+		if m, found, ok := TopMember(body, "model"); !ok || !found || string(m) != `"`+t.Name()+`"` {
 			t.Fatalf("topMember: %q %v %v", m, found, ok)
 		}
-		if !jsonValid(body) {
+		if !Valid(body) {
 			t.Fatal("a held body read as not valid")
 		}
 	}
@@ -59,7 +61,7 @@ func TestHeldBodyIsNotSummed(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if !jsonValid(body) || sums.Load() != 1 {
+	if !Valid(body) || sums.Load() != 1 {
 		t.Fatalf("a released body was not summed again (%d)", sums.Load())
 	}
 }
@@ -67,19 +69,19 @@ func TestHeldBodyIsNotSummed(t *testing.T) {
 // A held body that isn't JSON is said to be not valid while held, as
 // before, and decodes to encoding/json's error.
 func TestHeldBodyNotJSON(t *testing.T) {
-	body := append(memoBody(t.Name()), '}')
+	body := append(gwtest.PromptBody(t.Name()), '}')
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
-	holdBody(ctx, body)
+	Hold(ctx, body)
 	for range 2 {
-		if jsonValid(body) {
+		if Valid(body) {
 			t.Fatal("a held body with a stray } read as valid")
 		}
 		var v struct{ Model string }
-		if err := decodeJSON(body, &v); err == nil {
+		if err := Decode(body, &v); err == nil {
 			t.Fatal("a held body that isn't JSON decoded")
 		}
-		if _, _, ok := topMember(body, "model"); ok {
+		if _, _, ok := TopMember(body, "model"); ok {
 			t.Fatal("topMember read a held body that isn't JSON")
 		}
 	}

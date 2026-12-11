@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -35,11 +36,11 @@ func withThinkingEnabled(body []byte) ([]byte, bool) {
 	if !gjson.ValidBytes(body) {
 		return nil, false
 	}
-	switch topGet(body, "thinking").Get("type").String() {
+	switch fastjson.TopGet(body, "thinking").Get("type").String() {
 	case "enabled", "adaptive":
 		return nil, false
 	}
-	maxTokens := topGet(body, "max_tokens").Int()
+	maxTokens := fastjson.TopGet(body, "max_tokens").Int()
 	if maxTokens <= neededBudget {
 		maxTokens = neededBudget + max(maxTokens, 1)
 	}
@@ -104,7 +105,7 @@ func (s *Server) refuseEnabledThinking(p provider.Provider, errBody, body []byte
 	if m == "" || !adaptiveNeededRefusal.Match(errBody) || !s.fits(p.ID, adaptiveNeeded(m), provider.Anthropic) {
 		return false
 	}
-	if topGet(s.thinkingAsTaken(p, body), "thinking").Get("type").String() != "enabled" {
+	if fastjson.TopGet(s.thinkingAsTaken(p, body), "thinking").Get("type").String() != "enabled" {
 		return false
 	}
 	s.markUnfit(p.ID, adaptiveNeeded(m), provider.Anthropic)

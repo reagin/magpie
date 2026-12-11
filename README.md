@@ -7,6 +7,8 @@ magpie 的个人定制分支：只作为一个用 Docker Compose 部署的 AI �
 
 ## 目录结构
 
+分层、依赖方向、子包的统一写法和拆分大包的阶段见 [docs/architecture.md](docs/architecture.md)。
+
 ```text
 cmd/magpie/             程序入口，只调用 internal/server
 internal/
@@ -14,6 +16,8 @@ internal/
   admin/                管理页：账号密码登录、会话，以及页面本身的静态文件
     api/                  管理页的数据接口（供应商、路由组、网关密钥、用量、脱敏、MCP、设置）
   gateway/              网关：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
+    fastjson/             请求体的 JSON 读写（共享请求体字节、按成员查找、快速序列化）
+    gwtest/               网关及其子包共用的测试数据（只被测试导入）
     gwmw/ gwbudget/       中间件与密钥限额的扩展点
     routes/               路由策略
     mtls/ egress/         双向 TLS、Claude 出口地区检测
@@ -33,6 +37,8 @@ internal/
 web/                    管理页前端（Vite + React），构建到 dist/ 后由 embed.go 嵌入二进制
   public/icons/           供应商图标
 third_party/            go.mod 替换的第三方库
+tools/mvpkg/            拆分大包用的改写工具（独立模块，不进入主程序）
+docs/                   开发文档（代码结构与拆分计划）
 ```
 
 ## 部署
@@ -76,7 +82,9 @@ docker compose up -d --build
 | `~/.config/magpie/` | 设置、供应商、路由组、网关密钥、用量记录、插件 |
 | `~/.cache/` | 模型目录等可重新下载的缓存 |
 | `~/.local/share/` | uv 下载的 Python 等运行时 |
-| `~/.codex/`、`~/.claude/` 等 | 订阅账号的登录信息，放在各自 CLI 默认的位置 |
+| `~/.config/magpie/accounts/` | Claude、ChatGPT、Cursor 订阅的登录信息，每家的 `current/` 是正在用的账号 |
+| `~/.config/magpie/runtimes/` | magpie 自己下载的 Claude Code 与 Cursor CLI：登录时自动下载，也可以用 `magpie install claude-code` 或 `magpie install cursor` 提前下载 |
+| `~/.copilot/`、`~/.grok/`、`~/.gemini/` 等 | 其余订阅账号的登录信息，放在各自 CLI 默认的位置 |
 
 需要在容器里执行命令时：
 
@@ -94,6 +102,7 @@ docker compose exec magpie bash
 | --- | --- | --- |
 | `MAGPIE_ADMIN_USER`、`MAGPIE_ADMIN_PASSWORD` | 管理页（`/admin/`）的登录账号与密码，必须设置；密码至少 12 位，且不能与用户名相同 | 无，未设置时拒绝启动 |
 | `MAGPIE_PORT` | 宿主机上映射到容器 3000 端口的端口，只由 `compose.yaml` 使用 | `3000` |
+| `MAGPIE_VERSION` | 构建镜像时写入程序的版本号，只由 `compose.yaml` 使用 | `dev` |
 | `MAGPIE_ADDR` | 容器内的监听地址 | `0.0.0.0:3000` |
 | `MAGPIE_PUBLIC_URL` | 客户端访问网关的公开地址（经反向代理或隧道时设置） | 不设置 |
 | `MAGPIE_TRUST_PROXY` | 设为 `1` 时，信任反向代理转发的来源头 | 不信任 |
@@ -133,9 +142,10 @@ git switch gateway
 | `internal/{jsmod,middleware}` | `internal/plugin/middleware` |
 | `internal/{budget,otlp,sessions,usageapi}` | `internal/usage/` 下同名目录 |
 | `internal/gui/` 里管理页用到的接口（`providers.go`、`groups.go`、`usage.go`、`masking.go`、`plugins.go`、`trace.go`、`api.go` 等） | `internal/admin/api/`，结构不同，需对照移植 |
+| `internal/gateway/{fastjson,body_has}.go` 及其测试，以及其他文件里的 JSON 工具函数（`marshalPlain`、`withTopValue` 等） | `internal/gateway/fastjson/`，名字改为导出名，对照 [docs/architecture.md](docs/architecture.md) 的「名字对照」 |
 | `internal/gui/assets/` | 不移植：管理页是 `web/` 下按 `DESIGN.md` 重写的前端，需要的功能另行实现 |
 
-不移植的路径：`site/`、`docs/`、`.github/`、`.agents/`、`native/`、`build/`、`plugins/`、`Makefile`、`LESSONS.md`、`AGENTS.md`、`CLAUDE.md`、`README.zh-CN.md`、`*_windows.go`，以及已删除的桌面端与 Agent 相关包：`internal/{cli,gui,tui,agent,update,daemon,autostart,davsync,backup,stats,profile,shortcut,artifact,memory,memdistill,memembed,browserext,fasttools,h264,omarchy,awake,pluginrt,gwtool,codexrelay,imagemcp,browsermcp,agentplug,desktopiso,skillscan,androiddns,bark,ccswitchlink,chatpush,claudemem,conptypair,gatewaymode,groupshare,handoff,libshare,settingsapi,settingsmcp,tune,uilang,uninstall,upstream,webview2env,fonts,rosetta,winarm,applog}`。上游给这些功能加的改动如果同时涉及保留的代码，被跳过的部分要看一下是否需要在网关里补上；上游新增的包先决定归入哪个分组，再补进上表。
+不移植的路径：`site/`、上游的 `docs/`、`.github/`、`.agents/`、`native/`、`build/`、`plugins/`、`Makefile`、`LESSONS.md`、`AGENTS.md`、`CLAUDE.md`、`README.zh-CN.md`、`*_windows.go`，以及已删除的桌面端与 Agent 相关包：`internal/{cli,gui,tui,agent,update,daemon,autostart,davsync,backup,stats,profile,shortcut,artifact,memory,memdistill,memembed,browserext,fasttools,h264,omarchy,awake,pluginrt,gwtool,codexrelay,imagemcp,browsermcp,agentplug,desktopiso,skillscan,androiddns,bark,ccswitchlink,chatpush,claudemem,conptypair,gatewaymode,groupshare,handoff,libshare,settingsapi,settingsmcp,tune,uilang,uninstall,upstream,webview2env,fonts,rosetta,winarm,applog}`。上游给这些功能加的改动如果同时涉及保留的代码，被跳过的部分要看一下是否需要在网关里补上；上游新增的包先决定归入哪个分组，再补进上表。
 
 ## 许可
 

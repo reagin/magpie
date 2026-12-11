@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // forgetParsed empties parsedMemo, for a read that finds nothing kept.
@@ -114,7 +116,7 @@ func TestParsedFactsAsParsed(t *testing.T) {
 			proto provider.Protocol
 			body  string
 			video bool
-		}{proto, string(largeConversation(proto, "m", 4000)), false}, struct {
+		}{proto, string(gwtest.LargeConversation(proto, "m", 4000)), false}, struct {
 			proto provider.Protocol
 			body  string
 			video bool
@@ -170,7 +172,7 @@ func TestParsedFactsAsParsed(t *testing.T) {
 // output into strings of their own.
 func TestFactsReadersCopyNoConversation(t *testing.T) {
 	for _, proto := range []provider.Protocol{provider.Chat, provider.Anthropic, provider.Responses} {
-		body := largeConversation(proto, "m", 40000)
+		body := gwtest.LargeConversation(proto, "m", 40000)
 		var facts, all uint64
 		for _, sized := range []bool{false, true} {
 			got := allocBytes(func() { readParsed(proto, body, true, sized) })
@@ -204,7 +206,7 @@ func allocBytes(f func()) uint64 {
 
 func BenchmarkParsedFacts(b *testing.B) {
 	for _, proto := range []provider.Protocol{provider.Chat, provider.Anthropic, provider.Responses} {
-		body := largeConversation(proto, "m", 40000)
+		body := gwtest.LargeConversation(proto, "m", 40000)
 		for _, c := range []struct {
 			name  string
 			sized bool

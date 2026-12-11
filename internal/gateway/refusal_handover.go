@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -217,8 +218,8 @@ func (o *refusalHandover) track(ev []byte) {
 	}
 	switch o.proto {
 	case provider.Anthropic:
-		typ := topGet(data, "type").String()
-		idx := topGet(data, "index")
+		typ := fastjson.TopGet(data, "type").String()
+		idx := fastjson.TopGet(data, "index")
 		if !idx.Exists() {
 			return
 		}
@@ -234,10 +235,10 @@ func (o *refusalHandover) track(ev []byte) {
 			delete(o.open, i)
 		}
 	case provider.Responses:
-		if oi := topGet(data, "output_index"); oi.Exists() {
+		if oi := fastjson.TopGet(data, "output_index"); oi.Exists() {
 			o.items = max(o.items, int(oi.Int())+1)
 		}
-		if sq := topGet(data, "sequence_number"); sq.Exists() {
+		if sq := fastjson.TopGet(data, "sequence_number"); sq.Exists() {
 			o.seq = int(sq.Int())
 		}
 	}
@@ -330,7 +331,7 @@ func (s *splicedWriter) rewrite(ev []byte) []byte {
 	if data == nil {
 		return ev
 	}
-	typ := topGet(data, "type").String()
+	typ := fastjson.TopGet(data, "type").String()
 	var fields []string
 	switch s.proto {
 	case provider.Anthropic:
@@ -372,7 +373,7 @@ func (s *splicedWriter) rewrite(ev []byte) []byte {
 	for _, e := range edits {
 		nd = append(nd[:e.at:e.at], append([]byte(e.to), nd[e.at+e.n:]...)...)
 	}
-	at := bodyIndexBytes(ev, data)
+	at := fastjson.BodyIndexBytes(ev, data)
 	if at < 0 {
 		return ev
 	}

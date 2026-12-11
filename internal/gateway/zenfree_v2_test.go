@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -267,13 +268,13 @@ func sortedCopy(s []string) []string {
 // topKeys is the members of the JSON object b, in its order.
 func topKeys(t *testing.T, b []byte) []string {
 	t.Helper()
-	members, ok := jsonMembers(b)
+	members, ok := fastjson.Members(b)
 	if !ok {
 		t.Fatalf("not an object: %.200s", b)
 	}
 	var out []string
 	for _, m := range members {
-		out = append(out, m.key)
+		out = append(out, m.Key)
 	}
 	return out
 }

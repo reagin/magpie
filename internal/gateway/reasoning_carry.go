@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -216,7 +217,7 @@ func carriedSeal(p Part) ([sha256.Size]byte, bool) {
 		return [sha256.Size]byte{}, false
 	}
 	var it sealedItem
-	if decodeJSON(p.Sealed, &it) != nil || !sealedKinds[it.Type] || it.Enc == "" {
+	if fastjson.Decode(p.Sealed, &it) != nil || !sealedKinds[it.Type] || it.Enc == "" {
 		return [sha256.Size]byte{}, false
 	}
 	return sha256.Sum256([]byte(it.Enc)), true
@@ -254,7 +255,7 @@ func withoutRefusedCarry(ctx context.Context, p provider.Provider, req *Request)
 // sent while another of the conversation was being refused carried it
 // still, and gets its own retry, which serve bounds (resealed; #8664).
 func refuseCarried(key, who string, from provider.Protocol, body []byte, others bool) bool {
-	if from == provider.Responses || !bodyHas(body, reasonTail) {
+	if from == provider.Responses || !fastjson.BodyHas(body, reasonTail) {
 		return false
 	}
 	req, err := parseRequest(from, body, false, true)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -69,7 +70,7 @@ func hasCallerVerbosity(from provider.Protocol, body []byte) bool {
 	var value gjson.Result
 	switch from {
 	case provider.Chat:
-		value = topGet(body, "verbosity")
+		value = fastjson.TopGet(body, "verbosity")
 	case provider.Responses:
 		value = gjson.GetBytes(body, "text.verbosity")
 	default:
@@ -115,7 +116,7 @@ func addSystem(from provider.Protocol, body []byte, text string) []byte {
 }
 
 func addSystemAnthropic(body []byte, text string) []byte {
-	s := topGet(body, "system")
+	s := fastjson.TopGet(body, "system")
 	switch {
 	case !s.Exists():
 		return withTopField(body, "system", noteQuoted(text))
@@ -133,7 +134,7 @@ func addSystemAnthropic(body []byte, text string) []byte {
 }
 
 func addSystemChat(body []byte, text string) []byte {
-	msgs := topGet(body, "messages")
+	msgs := fastjson.TopGet(body, "messages")
 	if !msgs.IsArray() {
 		return body
 	}
@@ -160,10 +161,10 @@ func addSystemChat(body []byte, text string) []byte {
 }
 
 func addSystemResponses(body []byte, text string) []byte {
-	if topGet(body, "previous_response_id").String() != "" {
+	if fastjson.TopGet(body, "previous_response_id").String() != "" {
 		return body
 	}
-	in := topGet(body, "input")
+	in := fastjson.TopGet(body, "input")
 	dev := noteJSON(map[string]any{"type": "message", "role": "developer", "content": []any{map[string]any{"type": "input_text", "text": text}}})
 	if in.Type == gjson.String {
 		user := noteJSON(map[string]any{"role": "user", "content": in.String()})
@@ -192,7 +193,7 @@ func addSystemResponses(body []byte, text string) []byte {
 func addSystemGemini(body []byte, text string) []byte {
 	part := noteJSON(map[string]any{"parts": []any{map[string]any{"text": text}}})
 	for _, key := range []string{"systemInstruction", "system_instruction"} {
-		si := topGet(body, key)
+		si := fastjson.TopGet(body, key)
 		if !si.Exists() || si.Type == gjson.Null {
 			continue
 		}
@@ -206,7 +207,7 @@ func addSystemGemini(body []byte, text string) []byte {
 		return body
 	}
 	for _, key := range []string{"systemInstruction", "system_instruction"} {
-		if si := topGet(body, key); si.Type == gjson.Null && si.Exists() {
+		if si := fastjson.TopGet(body, key); si.Type == gjson.Null && si.Exists() {
 			return spliced(body, si, part)
 		}
 	}

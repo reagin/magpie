@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -94,7 +95,7 @@ func TestCodexAsSentWebSearch(t *testing.T) {
 	// spawn_agent's description is widened with the catalog's models on
 	// every Codex turn, as sent or not (spawnAgentModels), so the turn
 	// goes without the multi-agent tools: each other tool is Codex's bytes
-	tools, _, _ := topMember(codex, "tools")
+	tools, _, _ := fastjson.TopMember(codex, "tools")
 	var each []json.RawMessage
 	if err := json.Unmarshal(tools, &each); err != nil {
 		t.Fatal(err)

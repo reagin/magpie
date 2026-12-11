@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/budget"
@@ -46,7 +47,7 @@ type pendingSearch struct {
 // that names a search is parsed: every event of every relayed reply goes
 // by here.
 func (t *searchTally) see(proto provider.Protocol, b []byte) {
-	if bodyHas(b, "magpie_searches") {
+	if fastjson.BodyHas(b, "magpie_searches") {
 		v := gjson.ParseBytes(b)
 		for _, u := range []gjson.Result{v.Get("usage"), v.Get("message.usage"), v.Get("response.usage")} {
 			t.said = max(t.said, int(u.Get("magpie_searches").Int()))
@@ -54,7 +55,7 @@ func (t *searchTally) see(proto provider.Protocol, b []byte) {
 	}
 	switch proto {
 	case provider.Anthropic:
-		if len(t.pending) == 0 && !bodyHas(b, "server_tool_use") {
+		if len(t.pending) == 0 && !fastjson.BodyHas(b, "server_tool_use") {
 			return
 		}
 		v := gjson.ParseBytes(b)
@@ -94,7 +95,7 @@ func (t *searchTally) see(proto provider.Protocol, b []byte) {
 			t.said = max(t.said, int(u.Get("server_tool_use.web_search_requests").Int()))
 		}
 	case provider.Responses:
-		if !bodyHas(b, "web_search_call") {
+		if !fastjson.BodyHas(b, "web_search_call") {
 			return
 		}
 		v := gjson.ParseBytes(b)

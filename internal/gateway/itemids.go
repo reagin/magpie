@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // idTidy keeps each output item of a relayed Responses stream under the
@@ -64,7 +65,7 @@ func (t *idTidy) event(ev []byte) []byte {
 		return ev
 	}
 	var m map[string]any
-	if decodeNumbers(data, &m) != nil {
+	if fastjson.DecodeNumbers(data, &m) != nil {
 		return ev
 	}
 	if itemID.Exists() {
@@ -73,7 +74,7 @@ func (t *idTidy) event(ev []byte) []byte {
 	if it, _ := m["item"].(map[string]any); it != nil && itemIn.Exists() && (was.typ == "" || it["type"] == was.typ) {
 		it["id"] = was.id
 	}
-	nb, err := marshalPlain(m)
+	nb, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return ev
 	}
@@ -94,7 +95,7 @@ func (t *idTidy) ended(ev, data []byte, e gjson.Result) []byte {
 		return ev
 	}
 	var m map[string]any
-	if decodeNumbers(data, &m) != nil {
+	if fastjson.DecodeNumbers(data, &m) != nil {
 		return ev
 	}
 	res, _ := m["response"].(map[string]any)
@@ -109,7 +110,7 @@ func (t *idTidy) ended(ev, data []byte, e gjson.Result) []byte {
 			it["id"] = was.id
 		}
 	}
-	nb, err := marshalPlain(m)
+	nb, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return ev
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -223,9 +224,9 @@ func markOf(item []byte) itemMark {
 	r := gjson.GetManyBytes(item, "type", "id", "call_id")
 	// The relay adds final_answer to ordinary assistant messages. Clients
 	// can omit that default on replay; an explicit commentary still differs.
-	if r[0].String() == "message" && topGet(item, "role").String() == "assistant" && topGet(item, "phase").String() == phaseFinal {
+	if r[0].String() == "message" && fastjson.TopGet(item, "role").String() == "assistant" && fastjson.TopGet(item, "phase").String() == phaseFinal {
 		var m map[string]json.RawMessage
-		if decodeJSONView(item, &m) != nil {
+		if fastjson.DecodeView(item, &m) != nil {
 			return itemMark{}
 		}
 		delete(m, "phase")
@@ -282,14 +283,14 @@ func remoteTurnFor(r *http.Request, p provider.Provider, body []byte) *remoteTur
 	if !p.IsRemoteMagpie() {
 		return nil
 	}
-	if v := topGet(body, "previous_response_id"); v.Exists() && v.Type != gjson.Null {
+	if v := fastjson.TopGet(body, "previous_response_id"); v.Exists() && v.Type != gjson.Null {
 		return nil
 	}
-	in := topGet(body, "input")
+	in := fastjson.TopGet(body, "input")
 	if !in.IsArray() {
 		return nil
 	}
-	items, ok := inputList(json.RawMessage(in.Raw))
+	items, ok := fastjson.InputList(json.RawMessage(in.Raw))
 	if !ok {
 		return nil
 	}
@@ -307,7 +308,7 @@ func (t *remoteTurn) delta(body []byte) ([]byte, bool) {
 	if remoteTurns.waiting(t.route) {
 		return body, false
 	}
-	items, ok := inputList(json.RawMessage(topGet(body, "input").Raw))
+	items, ok := fastjson.InputList(json.RawMessage(fastjson.TopGet(body, "input").Raw))
 	if !ok || len(items) != len(t.sums) {
 		return body, false
 	}
@@ -316,7 +317,7 @@ func (t *remoteTurn) delta(body []byte) ([]byte, bool) {
 		return body, false
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body, false
 	}
 	in, err := json.Marshal(items[n:])

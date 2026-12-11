@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // oldTurnBody is what a socket's turn wrote before turnBody.
@@ -27,7 +29,7 @@ func longSocketTurn(items int) (map[string]json.RawMessage, []json.RawMessage) {
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],` +
 		`"tools":[ {"type": "function", "name": "a<b", "parameters": {"type":"object"}} ],"prompt_cache_key":null}`
 	var q map[string]json.RawMessage
-	if err := decodeJSONView([]byte(frame), &q); err != nil {
+	if err := fastjson.DecodeView([]byte(frame), &q); err != nil {
 		panic(err)
 	}
 	line := strings.Repeat("读这个文件 if a < b && c > d { return \"x\\ty\" }\n", 20)

@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strconv"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // chatCallIDs gives every tool call of a Chat request that came with no
@@ -33,11 +35,11 @@ func giveCallIDs(body []byte) []byte {
 	return editMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
 		at++
 		var role string
-		decodeJSON(m["role"], &role)
+		fastjson.Decode(m["role"], &role)
 		switch role {
 		case "assistant":
 			var calls []map[string]json.RawMessage
-			if decodeJSON(m["tool_calls"], &calls) != nil || len(calls) == 0 {
+			if fastjson.Decode(m["tool_calls"], &calls) != nil || len(calls) == 0 {
 				return false
 			}
 			open = nil
@@ -49,21 +51,21 @@ func giveCallIDs(body []byte) []byte {
 					Name      string          `json:"name"`
 					Arguments json.RawMessage `json:"arguments"`
 				}
-				decodeJSON(c["function"], &fn)
+				fastjson.Decode(c["function"], &fn)
 				id := placedCallID(at, i, fn.Name, string(fn.Arguments))
-				c["id"], _ = marshalPlain(id)
+				c["id"], _ = fastjson.MarshalPlain(id)
 				open = append(open, id)
 			}
 			if open == nil {
 				return false
 			}
-			m["tool_calls"], _ = marshalPlain(calls)
+			m["tool_calls"], _ = fastjson.MarshalPlain(calls)
 			return true
 		case "tool":
 			if len(open) == 0 || callID(m["tool_call_id"]) != "" {
 				return false
 			}
-			m["tool_call_id"], _ = marshalPlain(open[0])
+			m["tool_call_id"], _ = fastjson.MarshalPlain(open[0])
 			open = open[1:]
 			return true
 		}
@@ -75,7 +77,7 @@ func giveCallIDs(body []byte) []byte {
 // or anything but a string.
 func callID(raw json.RawMessage) string {
 	var id string
-	decodeJSON(raw, &id)
+	fastjson.Decode(raw, &id)
 	return id
 }
 
@@ -96,19 +98,19 @@ type streamCallIDs map[[2]int]bool
 // over it. It reports whether it changed any.
 func (s streamCallIDs) mend(choice int, raw json.RawMessage) (json.RawMessage, bool) {
 	var calls []map[string]json.RawMessage
-	if decodeJSON(raw, &calls) != nil {
+	if fastjson.Decode(raw, &calls) != nil {
 		return raw, false
 	}
 	changed := false
 	for k, c := range calls {
 		idx := k
-		decodeJSON(c["index"], &idx)
+		fastjson.Decode(c["index"], &idx)
 		key := [2]int{choice, idx}
 		idRaw, has := c["id"]
 		if !s[key] {
 			s[key] = true
 			if callID(idRaw) == "" {
-				c["id"], _ = marshalPlain("call_" + newID())
+				c["id"], _ = fastjson.MarshalPlain("call_" + newID())
 				changed = true
 			}
 		} else if has && callID(idRaw) == "" {
@@ -130,18 +132,18 @@ func (s streamCallIDs) mend(choice int, raw json.RawMessage) (json.RawMessage, b
 // with no id one, and reports whether it did.
 func wholeCallIDs(msg map[string]json.RawMessage) bool {
 	var calls []map[string]json.RawMessage
-	if decodeJSON(msg["tool_calls"], &calls) != nil {
+	if fastjson.Decode(msg["tool_calls"], &calls) != nil {
 		return false
 	}
 	changed := false
 	for _, c := range calls {
 		if callID(c["id"]) == "" {
-			c["id"], _ = marshalPlain("call_" + newID())
+			c["id"], _ = fastjson.MarshalPlain("call_" + newID())
 			changed = true
 		}
 	}
 	if changed {
-		msg["tool_calls"], _ = marshalPlain(calls)
+		msg["tool_calls"], _ = fastjson.MarshalPlain(calls)
 	}
 	return changed
 }
@@ -151,13 +153,13 @@ func wholeCallIDs(msg map[string]json.RawMessage) bool {
 // (#1475) — and reports whether any was dropped.
 func wholeNameless(msg map[string]json.RawMessage) bool {
 	var calls []map[string]json.RawMessage
-	if decodeJSON(msg["tool_calls"], &calls) != nil {
+	if fastjson.Decode(msg["tool_calls"], &calls) != nil {
 		return false
 	}
 	var kept []map[string]json.RawMessage
 	for _, c := range calls {
 		var fn map[string]json.RawMessage
-		if decodeJSON(c["function"], &fn) == nil && aName(fn["name"]) {
+		if fastjson.Decode(c["function"], &fn) == nil && aName(fn["name"]) {
 			kept = append(kept, c)
 		}
 	}
@@ -168,7 +170,7 @@ func wholeNameless(msg map[string]json.RawMessage) bool {
 		delete(msg, "tool_calls")
 		return true
 	}
-	msg["tool_calls"], _ = marshalPlain(kept)
+	msg["tool_calls"], _ = fastjson.MarshalPlain(kept)
 	return true
 }
 
@@ -176,12 +178,12 @@ func wholeNameless(msg map[string]json.RawMessage) bool {
 // tool call whose function names itself in a string.
 func wholeNamedCall(msg map[string]json.RawMessage) bool {
 	var calls []map[string]json.RawMessage
-	if decodeJSON(msg["tool_calls"], &calls) != nil {
+	if fastjson.Decode(msg["tool_calls"], &calls) != nil {
 		return false
 	}
 	for _, c := range calls {
 		var fn map[string]json.RawMessage
-		if decodeJSON(c["function"], &fn) == nil && aName(fn["name"]) {
+		if fastjson.Decode(c["function"], &fn) == nil && aName(fn["name"]) {
 			return true
 		}
 	}
@@ -194,23 +196,23 @@ func wholeNamedCall(msg map[string]json.RawMessage) bool {
 // Nearly every request with tools is so, and decoding each message to
 // see was ~17% of a 2 MB Chat request's CPU.
 func callIDsSet(body []byte) bool {
-	msgs, found, valid := topMember(body, "messages")
+	msgs, found, valid := fastjson.TopMember(body, "messages")
 	if !valid || !found || len(msgs) == 0 || msgs[0] != '[' {
 		return !found && valid
 	}
 	set := func(v []byte) bool {
-		s, ok := stringBytes(v)
+		s, ok := fastjson.StringBytes(v)
 		return ok && len(s) > 0
 	}
 	all := true
-	eachElement(msgs, func(el []byte) bool {
+	fastjson.EachElement(msgs, func(el []byte) bool {
 		if el[0] != '{' {
 			all = false
 			return false
 		}
 		var calls []byte
-		eachMember(el, func(k, v []byte) bool {
-			if keyIs(k, "tool_calls") {
+		fastjson.EachMember(el, func(k, v []byte) bool {
+			if fastjson.KeyIs(k, "tool_calls") {
 				calls = v
 			}
 			return true
@@ -222,14 +224,14 @@ func callIDsSet(body []byte) bool {
 			all = false
 			return false
 		}
-		eachElement(calls, func(c []byte) bool {
+		fastjson.EachElement(calls, func(c []byte) bool {
 			if c[0] != '{' {
 				all = false
 				return false
 			}
 			var id []byte
-			eachMember(c, func(k, v []byte) bool {
-				if keyIs(k, "id") {
+			fastjson.EachMember(c, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "id") {
 					id = v
 				}
 				return true

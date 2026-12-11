@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // geminiToolTypes is body with a type written into each schema of its
@@ -46,7 +47,7 @@ func geminiToolTypes(body []byte) []byte { return geminiTypes(geminiToolJSON(bod
 // (copilotGeminiToolShapes) adds or flattens nodes, so each one it
 // rewrites is one the client's tools name, and its reply is read back.
 func geminiToolJSON(body []byte) []byte {
-	if !geminiNamed(topGet(body, "model").String()) {
+	if !geminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	return geminiFreeObjects(body)
@@ -59,11 +60,11 @@ func geminiToolJSON(body []byte) []byte {
 // whatever the union's branches say, so a union goes as its client wrote it.
 // Its branches are typed as ever.
 func geminiTypes(body []byte, keepUnions bool) []byte {
-	if !geminiNamed(topGet(body, "model").String()) {
+	if !geminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	body = geminiTypeLists(geminiSchemaShapes(body))
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
 	}
@@ -202,7 +203,7 @@ func geminiSchemaType(root, s gjson.Result, isRoot bool) string {
 // A schema with neither goes byte for byte as it came; one with either is
 // written again in its own order.
 func geminiSchemaShapes(body []byte) []byte {
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() {
 		return body
 	}

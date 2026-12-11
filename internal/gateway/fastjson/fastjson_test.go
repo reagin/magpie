@@ -1,4 +1,4 @@
-package gateway
+package fastjson
 
 import (
 	"bytes"
@@ -12,6 +12,8 @@ import (
 	"unsafe"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // The types a request body is decoded into, in the shapes they take.
@@ -48,7 +50,7 @@ type fjBody struct {
 	Any      any            `json:"any"`
 	Bytes    []byte         `json:"bytes"`
 	Arr      [2]string      `json:"arr"`
-	Args     rArgs          `json:"args"`
+	Args     fjArgs         `json:"args"`
 	At       *time.Time     `json:"at"`
 	When     time.Time      `json:"when"`
 	Ptrs     []*fjBlock     `json:"ptrs"`
@@ -101,7 +103,7 @@ var fjSeeds = []string{
 
 func fjCompare(t *testing.T, data []byte) {
 	t.Helper()
-	if got, want := jsonValid(data), json.Valid(data); got != want {
+	if got, want := Valid(data), json.Valid(data); got != want {
 		t.Fatalf("jsonValid(%q) = %v, json.Valid %v", data, got, want)
 	}
 	for _, mk := range []func() any{
@@ -118,7 +120,7 @@ func fjCompare(t *testing.T, data []byte) {
 		func() any { return new(int) },
 		func() any { return new([]string) },
 		func() any { return new(map[string]string) },
-		func() any { return new(rArgs) },
+		func() any { return new(fjArgs) },
 		func() any { return new(fjEmbed) },
 		func() any { return new(fjNumStr) },
 		func() any { return new(fjClash) },
@@ -128,7 +130,7 @@ func fjCompare(t *testing.T, data []byte) {
 		},
 	} {
 		got, want := mk(), mk()
-		gerr := decodeJSON(data, got)
+		gerr := Decode(data, got)
 		werr := json.Unmarshal(data, want)
 		if (gerr == nil) != (werr == nil) {
 			t.Fatalf("%T %q: decodeJSON error %v, json.Unmarshal %v", got, data, gerr, werr)
@@ -137,7 +139,7 @@ func fjCompare(t *testing.T, data []byte) {
 			t.Fatalf("%T %q:\n decodeJSON   %#v\n json.Unmarshal %#v", got, data, got, want)
 		}
 		view := mk()
-		if verr := decodeJSONView(data, view); (verr == nil) != (werr == nil) || !reflect.DeepEqual(view, want) {
+		if verr := DecodeView(data, view); (verr == nil) != (werr == nil) || !reflect.DeepEqual(view, want) {
 			t.Fatalf("%T %q:\n decodeJSONView %#v %v\n json.Unmarshal %#v %v", view, data, view, verr, want, werr)
 		}
 	}
@@ -148,7 +150,7 @@ func TestDecodeJSONIsUnmarshal(t *testing.T) {
 		fjCompare(t, []byte(s))
 	}
 	for _, proto := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses} {
-		fjCompare(t, largeConversation(proto, "m", 2000))
+		fjCompare(t, gwtest.LargeConversation(proto, "m", 2000))
 	}
 	// every cut and every one-byte change of a real body
 	r := rand.New(rand.NewPCG(1, 2))
@@ -172,7 +174,7 @@ func TestDecodeJSONKeyTwice(t *testing.T) {
 	wide := reflect.StructOf(fields)
 	for _, s := range []string{`{"f0":"a","f69":"b","f65":"c"}`, `{"f66":"a","f66":"b"}`, `{"f3":"a","F3":"b"}`, `{"f69":1}`} {
 		got, want := reflect.New(wide).Interface(), reflect.New(wide).Interface()
-		gerr, werr := decodeJSON([]byte(s), got), json.Unmarshal([]byte(s), want)
+		gerr, werr := Decode([]byte(s), got), json.Unmarshal([]byte(s), want)
 		if (gerr == nil) != (werr == nil) || !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s: decodeJSON %v %v, json.Unmarshal %v %v", s, got, gerr, want, werr)
 		}
@@ -190,20 +192,20 @@ func TestDecodeJSONKeyTwice(t *testing.T) {
 	}
 }
 
-// decodeJSONView's raw values are the bytes it read, capped, however
+// DecodeView's raw values are the bytes it read, capped, however
 // small a share of them: a rewritten body, which nobody holds, is read
 // without a copy of its input.
 func TestDecodeJSONViewShares(t *testing.T) {
 	body := []byte(`{"model":"m","input":[{"type":"message","content":[{"type":"input_text","text":"hi"}]},{"type":"function_call_output","call_id":"c","output":"ok"}],"tools":[]}`)
 	var q map[string]json.RawMessage
-	if err := decodeJSONView(body, &q); err != nil {
+	if err := DecodeView(body, &q); err != nil {
 		t.Fatal(err)
 	}
 	var item struct {
 		Content json.RawMessage `json:"content"`
 	}
-	in := elementsOf(q["input"])
-	if err := decodeJSONView(in[0], &item); err != nil {
+	in := ElementsOf(q["input"])
+	if err := DecodeView(in[0], &item); err != nil {
 		t.Fatal(err)
 	}
 	for name, raw := range map[string]json.RawMessage{"input": q["input"], "tools": q["tools"], "content": item.Content} {
@@ -213,7 +215,7 @@ func TestDecodeJSONViewShares(t *testing.T) {
 		}
 	}
 	var copied map[string]json.RawMessage
-	if err := decodeJSON(body, &copied); err != nil {
+	if err := Decode(body, &copied); err != nil {
 		t.Fatal(err)
 	}
 	if unsafe.SliceData(copied["tools"]) == unsafe.SliceData(body[bytes.Index(body, []byte(`[]`)):]) {
@@ -233,4 +235,18 @@ func FuzzDecodeJSON(f *testing.F) {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) { fjCompare(t, data) })
+}
+
+// fjArgs is a tool call's arguments as a Responses reader decodes them: a
+// string as itself, anything else but null as its JSON.
+type fjArgs string
+
+func (a *fjArgs) UnmarshalJSON(b []byte) error {
+	var s string
+	if Decode(b, &s) == nil {
+		*a = fjArgs(s)
+	} else if string(b) != "null" {
+		*a = fjArgs(b)
+	}
+	return nil
 }

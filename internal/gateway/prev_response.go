@@ -18,6 +18,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -333,8 +334,8 @@ func prevEchoed(res *http.Response, id string) bool {
 		for {
 			line, err := br.ReadBytes('\n')
 			if data, has := bytes.CutPrefix(bytes.TrimSpace(line), []byte("data:")); has {
-				if v := topGet(data, "type").String(); v != "codex.rate_limits" && v != "codex.response.metadata" {
-					ok = v == "response.created" && topGet(data, "response").Get("previous_response_id").String() == id
+				if v := fastjson.TopGet(data, "type").String(); v != "codex.rate_limits" && v != "codex.response.metadata" {
+					ok = v == "response.created" && fastjson.TopGet(data, "response").Get("previous_response_id").String() == id
 					break
 				}
 			}
@@ -344,7 +345,7 @@ func prevEchoed(res *http.Response, id string) bool {
 		}
 	} else {
 		b, err := io.ReadAll(br)
-		ok = err == nil && int64(len(b)) < limit && topGet(b, "previous_response_id").String() == id
+		ok = err == nil && int64(len(b)) < limit && fastjson.TopGet(b, "previous_response_id").String() == id
 	}
 	rest := res.Body
 	res.Body = struct {
@@ -433,7 +434,7 @@ func previousResponse(w http.ResponseWriter, r *http.Request, from provider.Prot
 		return w, r, body, nothing
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return w, r, body, nothing
 	}
 	scope := prevScope(r)
@@ -542,7 +543,7 @@ func prevInput(raw json.RawMessage) (all, fresh []json.RawMessage) {
 		m, _ := json.Marshal(map[string]any{"type": "message", "role": "user", "content": s})
 		return []json.RawMessage{m}, []json.RawMessage{m}
 	}
-	items, ok := inputList(raw)
+	items, ok := fastjson.InputList(raw)
 	if !ok || raw[0] != '[' {
 		return nil, nil
 	}
@@ -639,14 +640,14 @@ func prevDelta(r *http.Request, p provider.Provider, body []byte) ([]byte, bool)
 		return body, false
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body, false
 	}
 	var store bool
 	if json.Unmarshal(q["store"], &store) == nil && !store {
 		return body, false
 	}
-	items, ok := inputList(q["input"])
+	items, ok := fastjson.InputList(q["input"])
 	if !ok || len(items) != a.total || a.fresh > len(items) {
 		return body, false
 	}
@@ -709,14 +710,14 @@ func prevElsewhere(r *http.Request, p provider.Provider, body []byte, force bool
 		return body
 	}
 	n := a.total - a.fresh
-	if !a.clientWhole && n <= 0 || !bodyHas(body, `"id"`) {
+	if !a.clientWhole && n <= 0 || !fastjson.BodyHas(body, `"id"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
-	items, ok := inputList(q["input"])
+	items, ok := fastjson.InputList(q["input"])
 	if !ok || !a.clientWhole && len(items) != a.total {
 		return body
 	}
@@ -740,12 +741,12 @@ func prevElsewhere(r *http.Request, p provider.Provider, body []byte, force bool
 		var typ string
 		json.Unmarshal(it["type"], &typ)
 		switch {
-		case typ == "reasoning" && topGet(raw, "encrypted_content").String() == "":
+		case typ == "reasoning" && fastjson.TopGet(raw, "encrypted_content").String() == "":
 			changed = true
 			continue
 		case typ == "reasoning" || idOptional[typ]:
 			delete(it, "id")
-			b, err := marshalPlain(it)
+			b, err := fastjson.MarshalPlain(it)
 			if err != nil {
 				return body
 			}
@@ -757,7 +758,7 @@ func prevElsewhere(r *http.Request, p provider.Provider, body []byte, force bool
 	if !changed {
 		return body
 	}
-	in, err := marshalPlain(out)
+	in, err := fastjson.MarshalPlain(out)
 	if err != nil {
 		return body
 	}
@@ -766,7 +767,7 @@ func prevElsewhere(r *http.Request, p provider.Provider, body []byte, force bool
 		m[k] = v
 	}
 	m["input"] = in
-	nb, err := marshalPlain(m)
+	nb, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body
 	}
@@ -775,6 +776,6 @@ func prevElsewhere(r *http.Request, p provider.Provider, body []byte, force bool
 
 // storeOff is whether a Responses body says store false.
 func storeOff(body []byte) bool {
-	v := topGet(body, "store")
+	v := fastjson.TopGet(body, "store")
 	return v.Exists() && v.Type == gjson.False
 }

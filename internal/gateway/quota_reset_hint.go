@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // quotaResetBack is the first known allowance reset of the pool. Unlike
@@ -73,7 +74,7 @@ func quotaResetHint(msg string, back time.Time) string {
 
 // withQuotaResetHint only changes the final Anthropic error's message.
 func withQuotaResetHint(b []byte, back time.Time) []byte {
-	msg := topGet(b, "error").Get("message")
+	msg := fastjson.TopGet(b, "error").Get("message")
 	if told := quotaResetHint(msg.String(), back); msg.Type == gjson.String && told != msg.String() {
 		return setErrorField(b, "message", told)
 	}

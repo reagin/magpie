@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // An output_text part always carries its annotations list, empty or not, as
@@ -96,15 +97,15 @@ func annotatedEvent(typ string, data []byte) ([]byte, bool) {
 	var bare bool
 	switch typ {
 	case "response.output_item.added", "response.output_item.done":
-		bare = bareTextItem(topGet(data, "item"))
+		bare = bareTextItem(fastjson.TopGet(data, "item"))
 	case "response.content_part.added", "response.content_part.done":
-		bare = bareTextPart(topGet(data, "part"))
+		bare = bareTextPart(fastjson.TopGet(data, "part"))
 	}
 	if !bare {
 		return nil, false
 	}
 	var e map[string]any
-	if decodeNumbers(data, &e) != nil {
+	if fastjson.DecodeNumbers(data, &e) != nil {
 		return nil, false
 	}
 	it, _ := e["item"].(map[string]any)
@@ -112,6 +113,6 @@ func annotatedEvent(typ string, data []byte) ([]byte, bool) {
 	if !annotateItem(it) && !annotatePart(part) {
 		return nil, false
 	}
-	nb, err := marshalPlain(e)
+	nb, err := fastjson.MarshalPlain(e)
 	return nb, err == nil
 }

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // A model can fall into a loop it never leaves: DeepSeek's reasoning went
@@ -132,7 +134,7 @@ func (g *loopGuard) feed(b []byte) (loopTrip, bool) {
 }
 
 func sseStr(raw []byte) string {
-	if s, ok := unquoteJSON(raw); ok {
+	if s, ok := fastjson.Unquote(raw); ok {
 		return s
 	}
 	return ""
@@ -141,24 +143,24 @@ func sseStr(raw []byte) string {
 // eventWords is what one event of a reply says, in any protocol: its
 // reasoning and its text. Calls, starts, stops and usage say nothing here.
 func eventWords(ev []byte) (think, text string) {
-	if !bodyHas(ev, `delta`) && !bodyHas(ev, `candidates`) {
+	if !fastjson.BodyHas(ev, `delta`) && !fastjson.BodyHas(ev, `candidates`) {
 		return "", "" // most events that aren't content, without reading them
 	}
 	_, data := eventPartsBytes(ev)
-	raw := trimJSON(data)
-	if len(raw) < 2 || raw[0] != '{' || !jsonCheck(raw) {
+	raw := fastjson.Trim(data)
+	if len(raw) < 2 || raw[0] != '{' || !fastjson.Check(raw) {
 		return "", ""
 	}
 	var typRaw, deltaRaw, choicesRaw, candRaw []byte
-	eachMember(raw, func(k, v []byte) bool {
+	fastjson.EachMember(raw, func(k, v []byte) bool {
 		switch {
-		case keyIs(k, "type"):
+		case fastjson.KeyIs(k, "type"):
 			typRaw = v
-		case keyIs(k, "delta"):
+		case fastjson.KeyIs(k, "delta"):
 			deltaRaw = v
-		case keyIs(k, "choices"):
+		case fastjson.KeyIs(k, "choices"):
 			choicesRaw = v
-		case keyIs(k, "candidates"):
+		case fastjson.KeyIs(k, "candidates"):
 			candRaw = v
 		}
 		return true
@@ -169,15 +171,15 @@ func eventWords(ev []byte) (think, text string) {
 	}
 	switch typ {
 	case "content_block_delta": // Anthropic
-		if d := trimJSON(deltaRaw); len(d) >= 2 && d[0] == '{' {
+		if d := fastjson.Trim(deltaRaw); len(d) >= 2 && d[0] == '{' {
 			var dt, tx, th []byte
-			eachMember(d, func(k, v []byte) bool {
+			fastjson.EachMember(d, func(k, v []byte) bool {
 				switch {
-				case keyIs(k, "type"):
+				case fastjson.KeyIs(k, "type"):
 					dt = v
-				case keyIs(k, "text"):
+				case fastjson.KeyIs(k, "text"):
 					tx = v
-				case keyIs(k, "thinking"):
+				case fastjson.KeyIs(k, "thinking"):
 					th = v
 				}
 				return true
@@ -228,14 +230,14 @@ func eventWords(ev []byte) (think, text string) {
 			txBuf.WriteString(s)
 		}
 	}
-	if cs := trimJSON(choicesRaw); len(cs) >= 2 && cs[0] == '[' { // Chat Completions
-		eachElement(cs, func(el []byte) bool {
+	if cs := fastjson.Trim(choicesRaw); len(cs) >= 2 && cs[0] == '[' { // Chat Completions
+		fastjson.EachElement(cs, func(el []byte) bool {
 			if len(el) < 2 || el[0] != '{' {
 				return true
 			}
 			var dRaw []byte
-			eachMember(el, func(k, v []byte) bool {
-				if keyIs(k, "delta") {
+			fastjson.EachMember(el, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "delta") {
 					dRaw = v
 				}
 				return true
@@ -244,15 +246,15 @@ func eventWords(ev []byte) (think, text string) {
 				return true
 			}
 			var content, rc, r, rt []byte
-			eachMember(dRaw, func(k, v []byte) bool {
+			fastjson.EachMember(dRaw, func(k, v []byte) bool {
 				switch {
-				case keyIs(k, "content"):
+				case fastjson.KeyIs(k, "content"):
 					content = v
-				case keyIs(k, "reasoning_content"):
+				case fastjson.KeyIs(k, "reasoning_content"):
 					rc = v
-				case keyIs(k, "reasoning"):
+				case fastjson.KeyIs(k, "reasoning"):
 					r = v
-				case keyIs(k, "reasoning_text"):
+				case fastjson.KeyIs(k, "reasoning_text"):
 					rt = v
 				}
 				return true
@@ -262,14 +264,14 @@ func eventWords(ev []byte) (think, text string) {
 			return true
 		})
 	}
-	if cs := trimJSON(candRaw); len(cs) >= 2 && cs[0] == '[' { // Gemini
-		eachElement(cs, func(el []byte) bool {
+	if cs := fastjson.Trim(candRaw); len(cs) >= 2 && cs[0] == '[' { // Gemini
+		fastjson.EachElement(cs, func(el []byte) bool {
 			if len(el) < 2 || el[0] != '{' {
 				return true
 			}
 			var contentRaw []byte
-			eachMember(el, func(k, v []byte) bool {
-				if keyIs(k, "content") {
+			fastjson.EachMember(el, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "content") {
 					contentRaw = v
 				}
 				return true
@@ -278,8 +280,8 @@ func eventWords(ev []byte) (think, text string) {
 				return true
 			}
 			var partsRaw []byte
-			eachMember(contentRaw, func(k, v []byte) bool {
-				if keyIs(k, "parts") {
+			fastjson.EachMember(contentRaw, func(k, v []byte) bool {
+				if fastjson.KeyIs(k, "parts") {
 					partsRaw = v
 				}
 				return true
@@ -287,16 +289,16 @@ func eventWords(ev []byte) (think, text string) {
 			if len(partsRaw) < 2 || partsRaw[0] != '[' {
 				return true
 			}
-			eachElement(partsRaw, func(p []byte) bool {
+			fastjson.EachElement(partsRaw, func(p []byte) bool {
 				if len(p) < 2 || p[0] != '{' {
 					return true
 				}
 				var txtRaw, thoughtRaw []byte
-				eachMember(p, func(k, v []byte) bool {
+				fastjson.EachMember(p, func(k, v []byte) bool {
 					switch {
-					case keyIs(k, "text"):
+					case fastjson.KeyIs(k, "text"):
 						txtRaw = v
-					case keyIs(k, "thought"):
+					case fastjson.KeyIs(k, "thought"):
 						thoughtRaw = v
 					}
 					return true

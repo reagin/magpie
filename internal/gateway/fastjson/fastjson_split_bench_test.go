@@ -1,4 +1,4 @@
-package gateway
+package fastjson
 
 import (
 	"strings"
@@ -27,7 +27,7 @@ func BenchmarkDecodeReaders(b *testing.B) {
 			Max int `json:"max_tokens"`
 		}
 		for _, dst := range []any{&a, &e, &m} {
-			if err := decodeJSON(body, dst); err != nil {
+			if err := Decode(body, dst); err != nil {
 				b.Fatal(err)
 			}
 		}

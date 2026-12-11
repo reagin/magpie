@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // A Chat request read for its sizes alone (promptOf) comes to the same
@@ -54,7 +56,7 @@ func TestChatPromptSizesAsDecoded(t *testing.T) {
 		})
 	}
 	// a long conversation, every kind of message in it
-	body := largeConversation(provider.Chat, "m", 20_000)
+	body := gwtest.LargeConversation(provider.Chat, "m", 20_000)
 	b, ok := promptPieces(provider.Chat, body)
 	if !ok {
 		t.Fatal("the conversation was not read")
@@ -71,7 +73,7 @@ func TestChatPromptSizesCopyNoTexts(t *testing.T) {
 	if raceOn {
 		t.Skip("-race allocates for itself what this counts (2 MB, not 0.3, on CI)")
 	}
-	body := largeConversation(provider.Chat, "m", 75_000)
+	body := gwtest.LargeConversation(provider.Chat, "m", 75_000)
 	promptOf(provider.Chat, body) // warm: the lazy regexps, the pools
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
@@ -85,7 +87,7 @@ func TestChatPromptSizesCopyNoTexts(t *testing.T) {
 }
 
 func BenchmarkChatPromptSizes(b *testing.B) {
-	body := largeConversation(provider.Chat, "m", 75_000)
+	body := gwtest.LargeConversation(provider.Chat, "m", 75_000)
 	b.SetBytes(int64(len(body)))
 	b.ReportAllocs()
 	for b.Loop() {
@@ -136,7 +138,7 @@ func TestResponsesPromptSizesAsDecoded(t *testing.T) {
 			}
 		})
 	}
-	body := largeConversation(provider.Responses, "m", 20_000)
+	body := gwtest.LargeConversation(provider.Responses, "m", 20_000)
 	b, ok := promptPieces(provider.Responses, body)
 	if !ok {
 		t.Fatal("the conversation was not read")
@@ -169,7 +171,7 @@ func TestResponsesPromptSizesCopyNoTexts(t *testing.T) {
 // reasoning item sealed in ~6 KB of encrypted_content, as Codex sends one
 // a step.
 func sealedConversation() []byte {
-	body := largeConversation(provider.Responses, "m", 75_000)
+	body := gwtest.LargeConversation(provider.Responses, "m", 75_000)
 	sealed := []byte(`{"type":"reasoning","summary":[],"encrypted_content":"gAAAAAB` + strings.Repeat("aGVsbG8gd29ybGQ", 400) + `"},{"arguments":`)
 	return bytes.ReplaceAll(body, []byte(`{"arguments":`), sealed)
 }

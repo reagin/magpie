@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -43,7 +44,7 @@ func askedWhole(to provider.Protocol, path string, body []byte) (string, []byte,
 		}
 		return at, body, true
 	}
-	r := topGet(body, "stream")
+	r := fastjson.TopGet(body, "stream")
 	if !r.Bool() || r.Index <= 0 {
 		return path, body, false
 	}
@@ -56,7 +57,7 @@ func askedWhole(to provider.Protocol, path string, body []byte) (string, []byte,
 		// OpenAI refuses stream_options on a request not streamed; taken
 		// out in place, as withoutFields would write every object of the
 		// body again with its keys sorted (a tool's schema too)
-		b = withoutTopMember(b, "stream_options")
+		b = fastjson.WithoutTopMember(b, "stream_options")
 	}
 	return path, b, true
 }

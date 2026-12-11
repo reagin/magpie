@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -224,17 +225,17 @@ func withReplyCap(proto provider.Protocol, body []byte, limit int) ([]byte, bool
 	var key string
 	switch proto {
 	case provider.Chat:
-		if topGet(body, "max_tokens").Exists() || topGet(body, "max_completion_tokens").Exists() {
+		if fastjson.TopGet(body, "max_tokens").Exists() || fastjson.TopGet(body, "max_completion_tokens").Exists() {
 			return nil, false
 		}
 		key = "max_tokens"
 	case provider.Responses:
-		if topGet(body, "max_output_tokens").Exists() {
+		if fastjson.TopGet(body, "max_output_tokens").Exists() {
 			return nil, false
 		}
 		key = "max_output_tokens"
 	case provider.Gemini:
-		gc := topGet(body, "generationConfig")
+		gc := fastjson.TopGet(body, "generationConfig")
 		if gc.Get("maxOutputTokens").Exists() {
 			return nil, false
 		}
@@ -259,13 +260,13 @@ func withReplyCap(proto provider.Protocol, body []byte, limit int) ([]byte, bool
 func namesOutput(proto provider.Protocol, body []byte) bool {
 	switch proto {
 	case provider.Chat:
-		return topGet(body, "max_tokens").Exists() || topGet(body, "max_completion_tokens").Exists()
+		return fastjson.TopGet(body, "max_tokens").Exists() || fastjson.TopGet(body, "max_completion_tokens").Exists()
 	case provider.Responses:
-		return topGet(body, "max_output_tokens").Exists()
+		return fastjson.TopGet(body, "max_output_tokens").Exists()
 	case provider.Anthropic:
-		return topGet(body, "max_tokens").Exists()
+		return fastjson.TopGet(body, "max_tokens").Exists()
 	case provider.Gemini:
-		return topGet(body, "generationConfig").Get("maxOutputTokens").Exists()
+		return fastjson.TopGet(body, "generationConfig").Get("maxOutputTokens").Exists()
 	}
 	return true
 }
@@ -345,13 +346,13 @@ func outputFillRefused(model string) string { return "filled-output:" + model }
 func bodyOutput(proto provider.Protocol, body []byte) int {
 	switch proto {
 	case provider.Chat:
-		return max(int(topGet(body, "max_tokens").Int()), int(topGet(body, "max_completion_tokens").Int()))
+		return max(int(fastjson.TopGet(body, "max_tokens").Int()), int(fastjson.TopGet(body, "max_completion_tokens").Int()))
 	case provider.Responses:
-		return int(topGet(body, "max_output_tokens").Int())
+		return int(fastjson.TopGet(body, "max_output_tokens").Int())
 	case provider.Anthropic:
-		return int(topGet(body, "max_tokens").Int())
+		return int(fastjson.TopGet(body, "max_tokens").Int())
 	case provider.Gemini:
-		return int(topGet(body, "generationConfig").Get("maxOutputTokens").Int())
+		return int(fastjson.TopGet(body, "generationConfig").Get("maxOutputTokens").Int())
 	}
 	return 0
 }
@@ -560,18 +561,18 @@ func namesReasoning(proto provider.Protocol, body []byte) bool {
 		// extra_body's google.thinking_config is Gemini's own, through
 		// its OpenAI-compatible API
 		for _, k := range []string{"reasoning_effort", "thinking", "enable_thinking", "chat_template_kwargs", "reasoning", "thinking_config"} {
-			if topGet(body, k).Exists() {
+			if fastjson.TopGet(body, k).Exists() {
 				return true
 			}
 		}
-		if topGet(body, "extra_body").Get("google.thinking_config").Exists() {
+		if fastjson.TopGet(body, "extra_body").Get("google.thinking_config").Exists() {
 			return true
 		}
 		return false
 	case provider.Responses:
-		return topGet(body, "reasoning").Exists()
+		return fastjson.TopGet(body, "reasoning").Exists()
 	case provider.Anthropic:
-		return topGet(body, "thinking").Exists() || topGet(body, "output_config").Get("effort").Exists()
+		return fastjson.TopGet(body, "thinking").Exists() || fastjson.TopGet(body, "output_config").Get("effort").Exists()
 	}
 	return true
 }
@@ -590,7 +591,7 @@ func withThinkingRoom(p provider.Provider, model string, proto provider.Protocol
 	switch proto {
 	case provider.Chat:
 		field = "max_tokens"
-		if !topGet(body, field).Exists() {
+		if !fastjson.TopGet(body, field).Exists() {
 			field = "max_completion_tokens"
 		}
 	case provider.Responses:
@@ -602,7 +603,7 @@ func withThinkingRoom(p provider.Provider, model string, proto provider.Protocol
 		// which count the thoughts: its own choice
 		return body
 	}
-	n := int(topGet(body, field).Int())
+	n := int(fastjson.TopGet(body, field).Int())
 	if n <= 0 || n > thinkingRoomBelow {
 		return body
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -23,7 +24,7 @@ func deepseekToolPatterns(p provider.Provider, to provider.Protocol, body []byte
 	if p.VendorPreset() != "deepseek" && provider.HostOf(p.Base(to)) != "api.deepseek.com" && p.VendorHost() != "api.deepseek.com" {
 		return body
 	}
-	if !bodyHas(body, `\\0`) {
+	if !fastjson.BodyHas(body, `\\0`) {
 		return body
 	}
 	return toolPatterns(body, unicodeNullEscape)
@@ -33,7 +34,7 @@ func deepseekToolPatterns(p provider.Provider, to provider.Protocol, body []byte
 // schemas, each spliced in place so the rest of the body stays byte for
 // byte as it came.
 func toolPatterns(body []byte, fix func(string) string) []byte {
-	toolsRes := topGet(body, "tools")
+	toolsRes := fastjson.TopGet(body, "tools")
 	if !toolsRes.Exists() || toolsRes.Index <= 0 || !toolsRes.IsArray() {
 		return body
 	}
@@ -198,13 +199,13 @@ func deepseekTokenField(p provider.Provider, to provider.Protocol, body []byte) 
 	if provider.OpenCodeURL(p.Base(to)) {
 		return body
 	}
-	if to != provider.Chat || p.VendorPreset() != "deepseek" && provider.HostOf(p.Base(to)) != "api.deepseek.com" && p.VendorHost() != "api.deepseek.com" && !deepseekModel(topGet(body, "model").String()) {
+	if to != provider.Chat || p.VendorPreset() != "deepseek" && provider.HostOf(p.Base(to)) != "api.deepseek.com" && p.VendorHost() != "api.deepseek.com" && !deepseekModel(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
-	if !bodyHas(body, `"max_completion_tokens"`) || topGet(body, "max_tokens").Exists() {
+	if !fastjson.BodyHas(body, `"max_completion_tokens"`) || fastjson.TopGet(body, "max_tokens").Exists() {
 		return body
 	}
-	v := topGet(body, "max_completion_tokens")
+	v := fastjson.TopGet(body, "max_completion_tokens")
 	if !v.Exists() || v.Index <= 0 {
 		return body
 	}

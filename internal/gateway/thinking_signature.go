@@ -3,6 +3,8 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // A Messages thinking block always says its signature. Anthropic's own API
@@ -64,7 +66,7 @@ func (t *sigFieldTidy) flush() []byte {
 }
 
 func (t *sigFieldTidy) lines(b []byte) []byte {
-	if !bodyHasBytes(b, thinkingType) {
+	if !fastjson.BodyHasBytes(b, thinkingType) {
 		return append([]byte(nil), b...)
 	}
 	var out []byte
@@ -77,7 +79,7 @@ func (t *sigFieldTidy) lines(b []byte) []byte {
 		}
 		body := bytes.TrimRight(line, "\r\n")
 		data, ok := bytes.CutPrefix(body, []byte("data:"))
-		if !ok || !bodyHasBytes(data, thinkingType) || !bodyHas(data, "content_block_start") {
+		if !ok || !fastjson.BodyHasBytes(data, thinkingType) || !fastjson.BodyHas(data, "content_block_start") {
 			out = append(out, line...)
 			continue
 		}
@@ -107,14 +109,14 @@ func signedStart(data []byte) ([]byte, bool) {
 		return nil, false
 	}
 	ev["content_block"] = block
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	return nb, err == nil
 }
 
 // signedContent is a whole Messages reply whose thinking blocks without a
 // signature are given an empty one, and whether it had such a block.
 func signedContent(b []byte) ([]byte, bool) {
-	if !bodyHasBytes(b, thinkingType) {
+	if !fastjson.BodyHasBytes(b, thinkingType) {
 		return nil, false
 	}
 	var reply map[string]json.RawMessage
@@ -134,12 +136,12 @@ func signedContent(b []byte) ([]byte, bool) {
 	if !changed {
 		return nil, false
 	}
-	cb, err := marshalPlain(content)
+	cb, err := fastjson.MarshalPlain(content)
 	if err != nil {
 		return nil, false
 	}
 	reply["content"] = cb
-	nb, err := marshalPlain(reply)
+	nb, err := fastjson.MarshalPlain(reply)
 	return nb, err == nil
 }
 
@@ -147,7 +149,7 @@ func signedContent(b []byte) ([]byte, bool) {
 // empty one, and whether it was one. A signature that isn't a string (a
 // null) is none too.
 func unsignedThinking(raw json.RawMessage) (json.RawMessage, bool) {
-	if !bodyHasBytes(raw, thinkingType) {
+	if !fastjson.BodyHasBytes(raw, thinkingType) {
 		return nil, false
 	}
 	var block map[string]json.RawMessage
@@ -165,6 +167,6 @@ func unsignedThinking(raw json.RawMessage) (json.RawMessage, bool) {
 	if _, ok := block["thinking"]; !ok {
 		block["thinking"] = json.RawMessage(`""`)
 	}
-	nb, err := marshalPlain(block)
+	nb, err := fastjson.MarshalPlain(block)
 	return nb, err == nil
 }

@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
@@ -262,13 +263,13 @@ func dsInlineImage(to provider.Protocol, im imageAt) (mime, b64 string, ok bool)
 			Detail   string          `json:"detail"`
 			ImageURL json.RawMessage `json:"image_url"`
 		}
-		decodeJSON(im.Block, &block)
+		fastjson.Decode(im.Block, &block)
 		detail := block.Detail
 		if to == provider.Chat {
 			var u struct {
 				Detail string `json:"detail"`
 			}
-			decodeJSON(block.ImageURL, &u)
+			fastjson.Decode(block.ImageURL, &u)
 			detail = u.Detail
 		}
 		if detail == "low" {
@@ -351,7 +352,7 @@ func dsFileBlock(to provider.Protocol, raw json.RawMessage, id string) json.RawM
 		return json.RawMessage(`{"type":"file","file_id":` + string(idJSON) + `}`)
 	}
 	var block map[string]json.RawMessage
-	if decodeJSON(raw, &block) != nil {
+	if fastjson.Decode(raw, &block) != nil {
 		return nil
 	}
 	if to == provider.Responses {

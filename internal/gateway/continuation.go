@@ -30,6 +30,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -133,7 +134,7 @@ func spends(ev Event) bool {
 // a reply said nothing, and is the empty reply's to answer (#667), not a
 // cut one's.
 func geminiEnds(data []byte) bool {
-	if !bodyHas(data, `"finishReason"`) && bodyHas(data, `"candidates"`) {
+	if !fastjson.BodyHas(data, `"finishReason"`) && fastjson.BodyHas(data, `"candidates"`) {
 		return false
 	}
 	type chunk struct {

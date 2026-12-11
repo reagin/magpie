@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 type ptrMarshaler struct{ n int }
@@ -17,7 +19,7 @@ type valMarshaler []int
 
 func (valMarshaler) MarshalJSON() ([]byte, error) { return []byte(`"whole"`), nil }
 
-// marshalBody writes what json.Marshal writes, every kind of value a
+// fastjson.MarshalBody writes what json.Marshal writes, every kind of value a
 // builder puts in a body included.
 func TestMarshalBodyIsJSONMarshal(t *testing.T) {
 	var nilList []any
@@ -34,25 +36,25 @@ func TestMarshalBodyIsJSONMarshal(t *testing.T) {
 		}
 	}
 	// kept whole, measured from the first item on, and from the second
-	t.Cleanup(func() { bodyKept = 4 << 20 })
+	t.Cleanup(func() { fastjson.BodyKept = 4 << 20 })
 	for _, kept := range []int{4 << 20, 0, 1} {
-		bodyKept = kept
+		fastjson.BodyKept = kept
 		for i, b := range bodies() { // fresh: a spent list is zeroed
 			want, werr := json.Marshal(b)
-			got, gerr := marshalBody(b, "messages")
+			got, gerr := fastjson.MarshalBody(b, "messages")
 			if (werr == nil) != (gerr == nil) || !bytes.Equal(got, want) {
 				t.Errorf("kept %d, body %d:\n got %s (%v)\nwant %s (%v)", kept, i, got, gerr, want, werr)
 			}
 		}
 	}
 	for _, kept := range []int{4 << 20, 0} {
-		bodyKept = kept
+		fastjson.BodyKept = kept
 		for _, bad := range []map[string]any{
 			{"messages": []any{1, math.NaN()}},
 			{"x": math.Inf(1)},
 			{"ch": []any{"a", make(chan int)}},
 		} {
-			if _, err := marshalBody(bad, ""); err == nil {
+			if _, err := fastjson.MarshalBody(bad, ""); err == nil {
 				t.Errorf("kept %d: marshalBody(%v) took what json.Marshal refuses", kept, bad)
 			}
 		}
@@ -83,7 +85,7 @@ func TestMarshalBodyAllocatesTwoBodies(t *testing.T) {
 		return m.TotalAlloc - before, n
 	}
 	stdAlloc, n := peak(func() []byte { b, _ := json.Marshal(body); return b })
-	ownAlloc, _ := peak(func() []byte { b, _ := marshalBody(body, ""); return b })
+	ownAlloc, _ := peak(func() []byte { b, _ := fastjson.MarshalBody(body, ""); return b })
 	t.Logf("%d MiB body: json.Marshal allocated %d MiB, marshalBody %d MiB", n>>20, stdAlloc>>20, ownAlloc>>20)
 	// the body, the items kept for it and the encoder's buffer: no copy
 	// of every item beside the body (#4004)
@@ -119,7 +121,7 @@ func TestMarshalBodyLetsSpentGo(t *testing.T) {
 		list[i] = &spentProbe{list: &list, i: i, held: &held}
 	}
 	other := []string{"a", "b"}
-	got, err := marshalBody(map[string]any{"messages": list, "other": other}, "messages")
+	got, err := fastjson.MarshalBody(map[string]any{"messages": list, "other": other}, "messages")
 	if err != nil || string(got) != `{"messages":[1,1,1,1,1],"other":["a","b"]}` {
 		t.Fatalf("wrote %s (%v)", got, err)
 	}

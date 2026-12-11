@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -281,7 +282,7 @@ func withoutSigCarriers(details json.RawMessage) (json.RawMessage, bool) {
 	if len(kept) == 0 {
 		return nil, true
 	}
-	out, err := marshalPlain(kept)
+	out, err := fastjson.MarshalPlain(kept)
 	if err != nil {
 		return details, false
 	}
@@ -299,8 +300,8 @@ func withoutSigCarriers(details json.RawMessage) (json.RawMessage, bool) {
 // to no upstream: Google's OpenAI-compatible API documents no place for
 // one, and to any other it is no reasoning of its own.
 func chatCallSignatures(body []byte, gemini bool, by string, keep bool) []byte {
-	signed := bodyHas(body, sigMark)
-	if !signed && !(gemini && bodyHas(body, `"tool_calls"`)) {
+	signed := fastjson.BodyHas(body, sigMark)
+	if !signed && !(gemini && fastjson.BodyHas(body, `"tool_calls"`)) {
 		return body
 	}
 	return editMessages(body, []string{"tool_calls", "tool_call_id", "reasoning_details"}, func(m map[string]json.RawMessage) bool {
@@ -319,13 +320,13 @@ func chatCallSignatures(body []byte, gemini bool, by string, keep bool) []byte {
 			var id string
 			if json.Unmarshal(raw, &id) == nil {
 				if own, sig := unsignedID(id); sig != "" {
-					m["tool_call_id"], _ = marshalPlain(own)
+					m["tool_call_id"], _ = fastjson.MarshalPlain(own)
 					changed = true
 				}
 			}
 		}
 		var calls []map[string]json.RawMessage
-		if decodeJSONView(m["tool_calls"], &calls) != nil || len(calls) == 0 {
+		if fastjson.DecodeView(m["tool_calls"], &calls) != nil || len(calls) == 0 {
 			return changed
 		}
 		sigs := make([]string, len(calls))
@@ -335,7 +336,7 @@ func chatCallSignatures(body []byte, gemini bool, by string, keep bool) []byte {
 			json.Unmarshal(c["id"], &id)
 			own, sig := unsignedID(id)
 			if sig != "" {
-				c["id"], _ = marshalPlain(own)
+				c["id"], _ = fastjson.MarshalPlain(own)
 				changed = true
 			}
 			if s := googleSignature(c["extra_content"]); s != "" {
@@ -362,7 +363,7 @@ func chatCallSignatures(body []byte, gemini bool, by string, keep bool) []byte {
 				if sig == "" || googleSignature(c["extra_content"]) == sig || signerOf(sig) != by {
 					continue
 				}
-				c["extra_content"], _ = marshalPlain(googleExtra(sig))
+				c["extra_content"], _ = fastjson.MarshalPlain(googleExtra(sig))
 				changed = true
 			}
 		} else {
@@ -377,12 +378,12 @@ func chatCallSignatures(body []byte, gemini bool, by string, keep bool) []byte {
 				if googleSignature(c["extra_content"]) == sig {
 					continue
 				}
-				c["extra_content"], _ = marshalPlain(googleExtra(sig))
+				c["extra_content"], _ = fastjson.MarshalPlain(googleExtra(sig))
 				changed = true
 			}
 		}
 		if changed {
-			m["tool_calls"], _ = marshalPlain(calls)
+			m["tool_calls"], _ = fastjson.MarshalPlain(calls)
 		}
 		return changed
 	})
@@ -405,7 +406,7 @@ func withoutGoogleExtra(body []byte) []byte {
 			}
 		}
 		if changed {
-			m["tool_calls"], _ = marshalPlain(calls)
+			m["tool_calls"], _ = fastjson.MarshalPlain(calls)
 		}
 		return changed
 	})
@@ -481,7 +482,7 @@ func (t *sigTidy) flush() []byte {
 }
 
 func (t *sigTidy) lines(b []byte) []byte {
-	if !bodyHasBytes(b, thoughtSignatureField) {
+	if !fastjson.BodyHasBytes(b, thoughtSignatureField) {
 		return append([]byte(nil), b...)
 	}
 	var out []byte
@@ -494,7 +495,7 @@ func (t *sigTidy) lines(b []byte) []byte {
 		}
 		body := bytes.TrimRight(line, "\r\n")
 		data, ok := bytes.CutPrefix(body, []byte("data:"))
-		if !ok || !bodyHasBytes(data, thoughtSignatureField) {
+		if !ok || !fastjson.BodyHasBytes(data, thoughtSignatureField) {
 			out = append(out, line...)
 			continue
 		}
@@ -512,7 +513,7 @@ func (t *sigTidy) lines(b []byte) []byte {
 // carrying their signatures, noted as provider by's, and whether there
 // was one.
 func signReply(data []byte, by string) ([]byte, bool) {
-	if !bodyHasBytes(data, thoughtSignatureField) {
+	if !fastjson.BodyHasBytes(data, thoughtSignatureField) {
 		return nil, false
 	}
 	var reply map[string]json.RawMessage
@@ -546,12 +547,12 @@ func signReply(data []byte, by string) ([]byte, bool) {
 				if _, had := unsignedID(id); had != "" {
 					continue
 				}
-				call["id"], _ = marshalPlain(signedID(id, sig))
+				call["id"], _ = fastjson.MarshalPlain(signedID(id, sig))
 				signed = true
 			}
 			if signed {
-				msg["tool_calls"], _ = marshalPlain(calls)
-				c[k], _ = marshalPlain(msg)
+				msg["tool_calls"], _ = fastjson.MarshalPlain(calls)
+				c[k], _ = fastjson.MarshalPlain(msg)
 				changed = true
 			}
 		}
@@ -559,8 +560,8 @@ func signReply(data []byte, by string) ([]byte, bool) {
 	if !changed {
 		return nil, false
 	}
-	reply["choices"], _ = marshalPlain(choices)
-	out, err := marshalPlain(reply)
+	reply["choices"], _ = fastjson.MarshalPlain(choices)
+	out, err := fastjson.MarshalPlain(reply)
 	if err != nil {
 		return nil, false
 	}
@@ -668,7 +669,7 @@ var geminiSignatureField = []byte(`"thoughtSignature"`)
 // or a whole one (an object, or streamGenerateContent's array of them),
 // as provider by's.
 func noteGeminiSigners(b []byte, by string) {
-	if !bodyHasBytes(b, geminiSignatureField) {
+	if !fastjson.BodyHasBytes(b, geminiSignatureField) {
 		return
 	}
 	note := func(r gjson.Result) {
@@ -706,7 +707,7 @@ func noteGeminiSigners(b []byte, by string) {
 		if d, ok := bytes.CutPrefix(line, []byte("data:")); ok {
 			line = bytes.TrimSpace(d)
 		}
-		if !bodyHasBytes(line, geminiSignatureField) {
+		if !fastjson.BodyHasBytes(line, geminiSignatureField) {
 			continue
 		}
 		all(gjson.ParseBytes(line))
@@ -718,7 +719,7 @@ func noteGeminiSigners(b []byte, by string) {
 // nor any when keep is false: a function call that had one goes waved
 // through (skipSignature), a text without.
 func geminiBodySignatures(body []byte, by string, keep bool) []byte {
-	if !bodyHasBytes(body, geminiSignatureField) {
+	if !fastjson.BodyHasBytes(body, geminiSignatureField) {
 		return body
 	}
 	var q map[string]json.RawMessage
@@ -742,22 +743,22 @@ func geminiBodySignatures(body []byte, by string, keep bool) []byte {
 				continue
 			}
 			if _, call := p["functionCall"]; call {
-				p["thoughtSignature"], _ = marshalPlain(skipSignature)
+				p["thoughtSignature"], _ = fastjson.MarshalPlain(skipSignature)
 			} else {
 				delete(p, "thoughtSignature")
 			}
 			edited = true
 		}
 		if edited {
-			c["parts"], _ = marshalPlain(parts)
+			c["parts"], _ = fastjson.MarshalPlain(parts)
 			changed = true
 		}
 	}
 	if !changed {
 		return body
 	}
-	q["contents"], _ = marshalPlain(contents)
-	out, err := marshalPlain(q)
+	q["contents"], _ = fastjson.MarshalPlain(contents)
+	out, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}

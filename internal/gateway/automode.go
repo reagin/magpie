@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -70,14 +71,14 @@ func isServerReviewBeta(b string) bool { return strings.HasPrefix(b, serverRevie
 // no model (the model in Bedrock's path), or goes to Anthropic's own API,
 // is Claude's.
 func (s *Server) serverReview(p provider.Provider, asked []string, body []byte) ([]string, []byte) {
-	model := topGet(body, "model").String()
+	model := fastjson.TopGet(body, "model").String()
 	claude := model == "" || AutoModeReviewed(p, model)
 	if !claude {
 		asked = slices.DeleteFunc(slices.Clone(asked), isServerReviewBeta)
 	}
 	betas := s.betas(p, asked)
 	if !claude || slices.ContainsFunc(asked, isServerReviewBeta) && !slices.ContainsFunc(betas, isServerReviewBeta) {
-		if topGet(body, "safeguards").Exists() {
+		if fastjson.TopGet(body, "safeguards").Exists() {
 			body = withoutFields(body, "safeguards")
 		}
 	}
@@ -240,7 +241,7 @@ func autoModeClassifierBody(model string, body []byte) []byte {
 	if anthropicModel.MatchString(model) || !autoModeClassifierAsk(body) {
 		return body
 	}
-	asked := topGet(body, "max_tokens").Int()
+	asked := fastjson.TopGet(body, "max_tokens").Int()
 	if asked <= 0 || asked >= classifierRoom {
 		return body
 	}
@@ -251,7 +252,7 @@ func autoModeClassifierBody(model string, body []byte) []byte {
 // Claude Code's auto mode classifier asking about an action. The bytes
 // are looked at before the body is parsed: every request passes here.
 func autoModeClassifierAsk(body []byte) bool {
-	if !bodyHas(body, "<transcript>") || !bodyHas(body, "<block>") && !bodyHas(body, "<severity>") {
+	if !fastjson.BodyHas(body, "<transcript>") || !fastjson.BodyHas(body, "<block>") && !fastjson.BodyHas(body, "<severity>") {
 		return false
 	}
 	req, err := parseAnthropic(body)

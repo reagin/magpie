@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
@@ -157,7 +158,7 @@ func ruleOf(key string) (turnRule, bool) {
 		return turnRule{}, false
 	}
 	var saved map[string]savedRule
-	if decodeJSON(b, &saved) != nil {
+	if fastjson.Decode(b, &saved) != nil {
 		return turnRule{}, false
 	}
 	now := ruleClock()

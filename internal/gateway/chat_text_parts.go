@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // textPartsAsString turns a Chat request's message content that is a list
@@ -26,10 +27,10 @@ import (
 // other byte of the body stays as sent, and a body with no such list
 // comes back as it was.
 func textPartsAsString(body []byte) []byte {
-	if !bodyHasBytes(body, contentParts) && !bodyHasBytes(body, contentPartsSpace) {
+	if !fastjson.BodyHasBytes(body, contentParts) && !fastjson.BodyHasBytes(body, contentPartsSpace) {
 		return body
 	}
-	msgs := topView(body, "messages") // every value kept is copied
+	msgs := fastjson.TopView(body, "messages") // every value kept is copied
 	if !msgs.IsArray() {
 		return body
 	}
@@ -50,7 +51,7 @@ func textPartsAsString(body []byte) []byte {
 		if !ok {
 			return true
 		}
-		s, err := marshalPlain(text)
+		s, err := fastjson.MarshalPlain(text)
 		if err != nil {
 			return true
 		}
@@ -86,10 +87,10 @@ func textPartsAsString(body []byte) []byte {
 // cache_control mark), stays as it is. A body with no image_url, or none
 // in a tool message, comes back as it was.
 func toolImagesFollowToolMessages(body []byte) []byte {
-	if !bodyHas(body, `"image_url"`) {
+	if !fastjson.BodyHas(body, `"image_url"`) {
 		return body
 	}
-	msgs := topView(body, "messages") // every value kept is copied
+	msgs := fastjson.TopView(body, "messages") // every value kept is copied
 	if !msgs.IsArray() {
 		return body
 	}
@@ -140,7 +141,7 @@ func toolImagesFollowToolMessages(body []byte) []byte {
 			if strings.TrimSpace(text) != "" {
 				text += "\n\n"
 			}
-			s, err := marshalPlain(text + note)
+			s, err := fastjson.MarshalPlain(text + note)
 			if err != nil {
 				j++
 				continue
@@ -149,7 +150,7 @@ func toolImagesFollowToolMessages(body []byte) []byte {
 			if name := names[call.Str]; name != "" {
 				of = name + " (" + of + ")"
 			}
-			from, err := marshalPlain(struct {
+			from, err := fastjson.MarshalPlain(struct {
 				Type string `json:"type"`
 				Text string `json:"text"`
 			}{"text", "[From the result of " + of + ":]"})
@@ -170,7 +171,7 @@ func toolImagesFollowToolMessages(body []byte) []byte {
 			c := messages[j].Get("content")
 			parts, ok := appendUserContent(moved, c)
 			if ok && rawAt(body, c) {
-				if s, err := marshalPlain(parts); err == nil {
+				if s, err := fastjson.MarshalPlain(parts); err == nil {
 					edits = append(edits, toolEdits...)
 					edits = append(edits, edit{c.Index, len(c.Raw), s})
 					i = j
@@ -180,7 +181,7 @@ func toolImagesFollowToolMessages(body []byte) []byte {
 		}
 		last := messages[j-1]
 		if rawAt(body, last) {
-			u, err := marshalPlain(map[string]any{"role": "user", "content": moved})
+			u, err := fastjson.MarshalPlain(map[string]any{"role": "user", "content": moved})
 			if err == nil {
 				at := last.Index + len(last.Raw)
 				edits = append(edits, toolEdits...)
@@ -274,7 +275,7 @@ func appendUserContent(moved []json.RawMessage, c gjson.Result) ([]json.RawMessa
 	case !c.Exists() || c.Type == gjson.Null:
 		return parts, true
 	case c.Type == gjson.String:
-		s, err := marshalPlain(struct {
+		s, err := fastjson.MarshalPlain(struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}{"text", c.Str})

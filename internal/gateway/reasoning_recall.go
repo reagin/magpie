@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -198,7 +199,7 @@ func (s *Server) recallsReasoning(p provider.Provider, to provider.Protocol, mod
 	if chatReplaysReasoning(host, model) {
 		return true
 	}
-	wire := topGet(body, "model").String()
+	wire := fastjson.TopGet(body, "model").String()
 	return chatReplaysReasoning(host, wire) || !s.fits(p.ID, thinkingBackNeeded(wire), to)
 }
 
@@ -243,7 +244,7 @@ func sameBytes(a, b []byte) bool {
 func recallInto(rr *reasoningRecall, scope string, body []byte) []byte {
 	return editMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
 		var role string
-		decodeJSON(m["role"], &role)
+		fastjson.Decode(m["role"], &role)
 		if role != "assistant" {
 			return false
 		}
@@ -253,7 +254,7 @@ func recallInto(rr *reasoningRecall, scope string, body []byte) []byte {
 				Name string `json:"name"`
 			} `json:"function"`
 		}
-		if decodeJSON(m["tool_calls"], &calls) != nil || len(calls) == 0 {
+		if fastjson.Decode(m["tool_calls"], &calls) != nil || len(calls) == 0 {
 			return false
 		}
 		if t := reasoningText(m); t != "" && t != noReasoning {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // The output items a Responses upstream can answer with, and what a
@@ -69,17 +71,10 @@ type customCall struct {
 // follows.
 const customArgsHead = `{"input":"`
 
-// jsonInner is s as it is inside a JSON string, without the quotes: the
-// pieces of a text, each so, make the text so, cut where they are cut.
-func jsonInner(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b[1 : len(b)-1])
-}
-
 // customArgs is a custom call's whole input as the arguments of the
 // function it was offered as.
 func customArgs(input string) string {
-	return customArgsHead + jsonInner(input) + `"}`
+	return customArgsHead + fastjson.Inner(input) + `"}`
 }
 
 // asFunctionCall is data, an event of a Responses stream, as the
@@ -114,7 +109,7 @@ func (d *responsesDecoder) asFunctionCall(data string) (lines []string, ok bool)
 			Status    string          `json:"status"`
 		} `json:"item"`
 	}
-	if decodeJSON([]byte(data), &ev) != nil {
+	if fastjson.Decode([]byte(data), &ev) != nil {
 		return nil, false
 	}
 	line := func(typ string, fields map[string]any) string {
@@ -197,7 +192,7 @@ func (d *responsesDecoder) asFunctionCall(data string) (lines []string, ok bool)
 // customDelta is a piece of c's input as its arguments' delta.
 func (d *responsesDecoder) customDelta(c *customCall, piece string) string {
 	c.input.WriteString(piece)
-	delta := jsonInner(piece)
+	delta := fastjson.Inner(piece)
 	if !c.begun {
 		c.begun = true
 		delta = customArgsHead + delta

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -193,7 +194,7 @@ func withReplyRoom(proto provider.Protocol, body []byte, e string) []byte {
 		MaxTokens int `json:"max_tokens"`
 		MaxOutput int `json:"max_output_tokens"`
 	}
-	if decodeJSON(body, &v) != nil {
+	if fastjson.Decode(body, &v) != nil {
 		return body
 	}
 	field, n := "max_tokens", v.MaxTokens

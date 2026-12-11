@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/egress"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -143,7 +144,7 @@ func plainUnavailable(c candidate, status int, body []byte) bool {
 	}
 	return failureOf(c, status, body) == failOther && !vendorOverloaded(status, body) &&
 		!modelRefused(status, body) && !codexReset(status, body) && !protectionRefused(status, body) &&
-		!bodyHas(body, didNotStream) && !unansweredWords.Match(body) && refusalWords(status, body) != ""
+		!fastjson.BodyHas(body, didNotStream) && !unansweredWords.Match(body) && refusalWords(status, body) != ""
 }
 
 // unansweredWords are the error Go's client gives a request that had no reply
@@ -704,7 +705,7 @@ func carriedStatus(status int, body []byte) int {
 // failure says why a reply failed.
 func failure(status int, body []byte) string {
 	status = carriedStatus(status, body)
-	if status == http.StatusBadGateway && (proxyDown.Match(body) || recordWords.Match(body) || bodyHas(body, closedUnsentWords) || bodyHas(body, stalledWords) || bodyHas(body, egress.HeldWords)) {
+	if status == http.StatusBadGateway && (proxyDown.Match(body) || recordWords.Match(body) || fastjson.BodyHas(body, closedUnsentWords) || fastjson.BodyHas(body, stalledWords) || fastjson.BodyHas(body, egress.HeldWords)) {
 		// the proxy didn't take the connection, the network closed each new
 		// one before the request was sent (errClosedUnsent), or a box
 		// between mangled the TLS stream under it (recordWords): nothing
@@ -721,7 +722,7 @@ func failure(status int, body []byte) string {
 	// the words are matched decoded, too
 	body = wordsOf(body)
 	switch {
-	case bodyHas(body, claudeTUIErrLead):
+	case fastjson.BodyHas(body, claudeTUIErrLead):
 		// magpie's own error for Claude Code's interactive mode refusing
 		// or failing to start: its quoted TUI screen can mention a usage
 		// limit (such as the cold-resume dialog's "5-hour usage limit"),
@@ -750,7 +751,7 @@ func failure(status int, body []byte) string {
 			return failRate
 		}
 		return failOther
-	case status == 402 && usedUpWords.Match(body) && !creditWords.Match(body) && !bodyHas(body, "insufficient_quota"):
+	case status == 402 && usedUpWords.Match(body) && !creditWords.Match(body) && !fastjson.BodyHas(body, "insufficient_quota"):
 		// a 402 that says a usage limit and nothing of money is out of
 		// quota, not of credit: Factory's "You've reached your weekly
 		// standard usage limit (resets in …). Switch to Droid Core …" is
@@ -758,7 +759,7 @@ func failure(status int, body []byte) string {
 		// account out of credit it rested Droid Core with it (#1979)
 		return failQuota
 	case status == 402, creditWords.Match(body) && (status != 429 || brokeWords.Match(body)),
-		bodyHas(body, "insufficient_quota") && !minuteRate(body):
+		fastjson.BodyHas(body, "insufficient_quota") && !minuteRate(body):
 		return failCredit
 	case status == 429 && (resetsWhen.Match(body) || zhipuResets.Match(body) || resetsDated.Match(body)):
 		// out until the time it names, in whichever language it said so:
@@ -832,7 +833,7 @@ func dashScopeRate(p provider.Provider, status int, body []byte) bool {
 		return false
 	}
 	w := wordsOf(body)
-	if bodyHas(bytes.ToLower(w), "free allocated quota") || longWords.Match(urlWords.ReplaceAll(w, nil)) {
+	if fastjson.BodyHas(bytes.ToLower(w), "free allocated quota") || longWords.Match(urlWords.ReplaceAll(w, nil)) {
 		return false
 	}
 	return dashScopeTokenRate.Match(w)
@@ -946,7 +947,7 @@ func copilotBackoff(c candidate, now time.Time) (time.Duration, int) {
 // yidasanqian on X). magpie's own words, which no vendor says, so they
 // are read whoever answered.
 func restrictedSaid(status int, body []byte) bool {
-	return status >= 400 && (bodyHas(body, provider.WBRestrictedHint) || bodyHas(body, provider.ZCodeRestrictedHint) || bodyHas(body, provider.CopilotToSHint))
+	return status >= 400 && (fastjson.BodyHas(body, provider.WBRestrictedHint) || fastjson.BodyHas(body, provider.ZCodeRestrictedHint) || fastjson.BodyHas(body, provider.CopilotToSHint))
 }
 
 // restrictedRefused says p's vendor restricted the account: magpie's words
@@ -2029,7 +2030,7 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 	if wbModelState(c.p, status, body) {
 		return modelMoment(why, status, now)
 	}
-	if status == http.StatusBadGateway && bodyHas(body, openCodeBare) {
+	if status == http.StatusBadGateway && fastjson.BodyHas(body, openCodeBare) {
 		// OpenCode's bare 400 (openCodeBareRefusal, #3740) is about the
 		// request, not the key: the key's other requests go through, so
 		// none is set aside and the failure counts nowhere
@@ -2714,7 +2715,7 @@ func namesModel(words []byte, name string) bool {
 		return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '-' || b == '_' || b == '.'
 	}
 	for from := 0; ; {
-		i := bodyIndexBytes(words[from:], n)
+		i := fastjson.BodyIndexBytes(words[from:], n)
 		if i < 0 {
 			return false
 		}

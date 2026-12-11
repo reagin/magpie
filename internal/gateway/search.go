@@ -16,6 +16,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -346,7 +347,7 @@ var searchHosts = map[provider.Protocol][]string{
 func searchAsked(proto provider.Protocol, body []byte) bool {
 	// bytes, not string(body): each conversion copied the whole body, three
 	// times a request (a 200KB body: 640KB and 3ms)
-	if !bodyHas(body, "web_search") && !bodyHas(body, "oogle_search") && !bodyHas(body, "googleSearch") {
+	if !fastjson.BodyHas(body, "web_search") && !fastjson.BodyHas(body, "oogle_search") && !fastjson.BodyHas(body, "googleSearch") {
 		return false
 	}
 	f := parsedOf(proto, body, false, false)
@@ -358,7 +359,7 @@ func searchAsked(proto provider.Protocol, body []byte) bool {
 // plugin reads as sent; Google's tool shapes go translated instead, into
 // web_search_options.
 func chatWebSearchAsked(body []byte) bool {
-	if !bodyHas(body, "web_search") {
+	if !fastjson.BodyHas(body, "web_search") {
 		return false
 	}
 	if opt := gjson.GetBytes(body, "web_search_options"); opt.Exists() && opt.Type != gjson.Null {

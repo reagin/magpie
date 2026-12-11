@@ -7,16 +7,19 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // hasSealedAgentMessageListed is hasSealedAgentMessage as it was: the body
 // decoded, its input listed and every item decoded.
 func hasSealedAgentMessageListed(body []byte) bool {
 	var request map[string]json.RawMessage
-	if decodeJSONView(body, &request) != nil {
+	if fastjson.DecodeView(body, &request) != nil {
 		return false
 	}
-	items, isList := inputList(request["input"])
+	items, isList := fastjson.InputList(request["input"])
 	if !isList {
 		return false
 	}
@@ -75,7 +78,7 @@ func TestHasSealedAgentMessageAsListed(t *testing.T) {
 		`{"INPUT":[`+agent("type", sealed)+`]}`,
 		`{"input":[`+agent("type", sealed)+`]} x`,
 	)
-	// past validMemoMin, where the body's members are read once and kept
+	// past fastjson.MemoMin, where the body's members are read once and kept
 	pad := `,"instructions":"` + strings.Repeat("x", 70_000) + `"`
 	for _, a := range items[3:9] {
 		bodies = append(bodies, `{"model":"m","input":[`+a+`]`+pad+`}`)
@@ -98,7 +101,7 @@ func TestHasSealedAgentMessageAsListed(t *testing.T) {
 // A long Codex request with no agent message is answered without listing
 // its input or decoding its items: each item decoded, it cost ~560 KB.
 func TestHasSealedAgentMessageDecodesNoItem(t *testing.T) {
-	body := largeConversation(provider.Responses, "m", 75_000)
+	body := gwtest.LargeConversation(provider.Responses, "m", 75_000)
 	if hasSealedAgentMessage(body) {
 		t.Fatal("no agent message in it")
 	}
@@ -113,7 +116,7 @@ func TestHasSealedAgentMessageDecodesNoItem(t *testing.T) {
 }
 
 func BenchmarkHasSealedAgentMessage(b *testing.B) {
-	body := largeConversation(provider.Responses, "m", 75_000)
+	body := gwtest.LargeConversation(provider.Responses, "m", 75_000)
 	b.SetBytes(int64(len(body)))
 	b.ReportAllocs()
 	for b.Loop() {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -98,7 +99,7 @@ func (s *Server) refuseThinking(owner string, keys []string) {
 // refused before; an assistant message left with nothing goes too. A body
 // with none of them goes byte for byte.
 func (s *Server) withoutRefusedThinking(p provider.Provider, body []byte) []byte {
-	if !bodyHas(body, `thinking"`) {
+	if !fastjson.BodyHas(body, `thinking"`) {
 		return body
 	}
 	owner := thinkingOwner(p)
@@ -119,13 +120,13 @@ func (s *Server) withoutRefusedThinking(p provider.Provider, body []byte) []byte
 func withoutThinkingBlocks(body []byte, drop func(m, i int, b gjson.Result) bool) []byte {
 	var q map[string]json.RawMessage
 	var msgs []json.RawMessage
-	if decodeJSON(body, &q) != nil || decodeJSON(q["messages"], &msgs) != nil {
+	if fastjson.Decode(body, &q) != nil || fastjson.Decode(q["messages"], &msgs) != nil {
 		return body
 	}
 	out := make([]json.RawMessage, 0, len(msgs))
 	changed := false
 	for mi, raw := range msgs {
-		content := topGet(raw, "content")
+		content := fastjson.TopGet(raw, "content")
 		if !content.IsArray() {
 			out = append(out, raw)
 			continue
@@ -148,7 +149,7 @@ func withoutThinkingBlocks(body []byte, drop func(m, i int, b gjson.Result) bool
 			continue
 		}
 		var m map[string]json.RawMessage
-		if decodeJSON(raw, &m) != nil {
+		if fastjson.Decode(raw, &m) != nil {
 			out = append(out, raw)
 			continue
 		}
@@ -180,7 +181,7 @@ func (s *Server) refuseBoundThinking(p provider.Provider, errBody, body []byte) 
 		return false
 	}
 	sent := s.withoutForeignThinking(p, s.withoutRefusedThinking(p, body))
-	msgs := topGet(sent, "messages").Array()
+	msgs := fastjson.TopGet(sent, "messages").Array()
 	// from the block named, or from the start when it names none, or one
 	// that isn't a thinking block in what was sent
 	fromM, fromB := 0, 0
@@ -250,7 +251,7 @@ func (s *Server) withoutForeignThinking(p provider.Provider, body []byte) []byte
 }
 
 func withoutForeignThinking(p provider.Provider, body []byte) []byte {
-	if !bodyHas(body, `"signature"`) && !thinkingTyped(body) {
+	if !fastjson.BodyHas(body, `"signature"`) && !thinkingTyped(body) {
 		return body
 	}
 	model := modelOf(body)
@@ -268,7 +269,7 @@ func withoutForeignThinking(p provider.Provider, body []byte) []byte {
 
 // thinkingTyped is a body with a thinking block in it, for one that says
 // no signature at all.
-func thinkingTyped(body []byte) bool { return bodyHasValue(body, `"type"`, `"thinking"`) }
+func thinkingTyped(body []byte) bool { return fastjson.BodyHasValue(body, `"type"`, `"thinking"`) }
 
 // deepseekSignature is the signature DeepSeek's Anthropic endpoint gives
 // its thinking: the reply's id, a UUID.

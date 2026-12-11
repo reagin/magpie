@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -42,7 +43,7 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 	if geminiGeneration(m) < 3 {
 		return body
 	}
-	if !bodyHas(body, `"thinking`) && !bodyHas(body, `"reasoning_effort"`) && !bodyHas(body, `"output_config"`) {
+	if !fastjson.BodyHas(body, `"thinking`) && !fastjson.BodyHas(body, `"reasoning_effort"`) && !fastjson.BodyHas(body, `"output_config"`) {
 		return body
 	}
 	// only the four members read here are decoded: the rest of the body,
@@ -50,7 +51,7 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 	// such a model and encoded again whenever a level changed, ~7% of all
 	// a busy gateway allocated
 	var tops map[string]json.RawMessage
-	if decodeJSONView(body, &tops) != nil || tops == nil {
+	if fastjson.DecodeView(body, &tops) != nil || tops == nil {
 		return body
 	}
 	top := map[string]any{}
@@ -154,7 +155,7 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 // is added first where it hasn't, every other byte as it came, where
 // withFields decodes and encodes the whole of it.
 func withTopMembers(body []byte, fields map[string]any) []byte {
-	raw := trimJSON(body)
+	raw := fastjson.Trim(body)
 	set := make(map[string][]byte, len(fields))
 	grow := 0
 	for k, v := range fields {
@@ -175,8 +176,8 @@ func withTopMembers(body []byte, fields map[string]any) []byte {
 	var at []span
 	found := make(map[string]bool, len(set))
 	ok := true
-	eachMemberAt(raw, func(k0, k1, v0, v1 int) bool {
-		name, named := unquoteJSON(raw[k0:k1])
+	fastjson.EachMemberAt(raw, func(k0, k1, v0, v1 int) bool {
+		name, named := fastjson.Unquote(raw[k0:k1])
 		if !named {
 			ok = false
 			return false
@@ -208,7 +209,7 @@ func withTopMembers(body []byte, fields map[string]any) []byte {
 			q, _ := json.Marshal(k)
 			out = append(append(append(out, q...), ':'), set[k]...)
 		}
-		if raw[skipJSONSpace(raw, 1)] != '}' {
+		if raw[fastjson.SkipSpace(raw, 1)] != '}' {
 			out = append(out, ',') // before the members body had
 		}
 		last = 1

@@ -12,6 +12,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -61,7 +62,7 @@ type rArgs string
 
 func (a *rArgs) UnmarshalJSON(b []byte) error {
 	var s string
-	if decodeJSON(b, &s) == nil {
+	if fastjson.Decode(b, &s) == nil {
 		*a = rArgs(s)
 	} else if string(b) != "null" {
 		*a = rArgs(b)
@@ -138,11 +139,11 @@ func customInput(args string) string {
 	var a struct {
 		Input *string `json:"input"`
 	}
-	if decodeJSON([]byte(args), &a) == nil && a.Input != nil {
+	if fastjson.Decode([]byte(args), &a) == nil && a.Input != nil {
 		return *a.Input
 	}
 	var str string
-	if decodeJSON([]byte(args), &str) == nil {
+	if fastjson.Decode([]byte(args), &str) == nil {
 		return str
 	}
 	return args
@@ -193,11 +194,11 @@ func foundNames(tools []rTool) []string {
 // Codex as unsealed (callTo's encrypted_function_args), so an upstream that
 // honours the mark must not seal them (#613).
 func unsealed(schema json.RawMessage) json.RawMessage {
-	if !bodyHas(schema, `"encrypted"`) {
+	if !fastjson.BodyHas(schema, `"encrypted"`) {
 		return schema
 	}
 	var v any
-	if decodeJSON(schema, &v) != nil {
+	if fastjson.Decode(schema, &v) != nil {
 		return schema
 	}
 	var strip func(any)
@@ -217,7 +218,7 @@ func unsealed(schema json.RawMessage) json.RawMessage {
 		}
 	}
 	strip(v)
-	out, err := marshalPlain(v)
+	out, err := fastjson.MarshalPlain(v)
 	if err != nil {
 		return schema
 	}
@@ -228,7 +229,7 @@ func unsealed(schema json.RawMessage) json.RawMessage {
 // "encrypted" (MultiAgentV2's spawn_agent message): an upstream that
 // honours the mark answers the call with that argument sealed.
 func asksSealing(body []byte) bool {
-	if !bodyHas(body, `"encrypted"`) {
+	if !fastjson.BodyHas(body, `"encrypted"`) {
 		return false
 	}
 	var q struct {
@@ -239,7 +240,7 @@ func asksSealing(body []byte) bool {
 			} `json:"tools"`
 		} `json:"tools"`
 	}
-	if decodeJSON(body, &q) != nil {
+	if fastjson.Decode(body, &q) != nil {
 		return false
 	}
 	var mark func(any) bool
@@ -265,7 +266,7 @@ func asksSealing(body []byte) bool {
 	}
 	marked := func(schema json.RawMessage) bool {
 		var v any
-		return bodyHas(schema, `"encrypted"`) && decodeJSON(schema, &v) == nil && mark(v)
+		return fastjson.BodyHas(schema, `"encrypted"`) && fastjson.Decode(schema, &v) == nil && mark(v)
 	}
 	for _, t := range q.Tools {
 		if marked(t.Parameters) {
@@ -315,7 +316,7 @@ type rRequest struct {
 // in each upstream's own words. A format of plain text stays where it was.
 func textFormat(text json.RawMessage) (json.RawMessage, *Format) {
 	var fields map[string]json.RawMessage
-	if decodeJSON(text, &fields) != nil {
+	if fastjson.Decode(text, &fields) != nil {
 		return text, nil
 	}
 	f := openAIFormat(fields["format"])
@@ -352,9 +353,9 @@ func readResponses(body []byte, facts bool) (*Request, error) {
 // readResponsesFor keeps instruction roles and positions on Responses-to-
 // Responses turns. Other APIs keep their existing system/cache mapping.
 func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, error) {
-	decode := decodeJSON
+	decode := fastjson.Decode
 	if facts {
-		decode = decodeJSONFacts
+		decode = fastjson.DecodeFacts
 	}
 	// Responses Lite's tools, sent as the first input item (#350)
 	body = liftAdditionalTools(body)
@@ -382,8 +383,8 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 	}
 	var found []rTool // what Codex's tool searches found
 	var s string
-	trimmedIn := trimJSON(q.Input)
-	if (len(trimmedIn) == 0 || trimmedIn[0] != '[') && decodeJSON(q.Input, &s) == nil {
+	trimmedIn := fastjson.Trim(q.Input)
+	if (len(trimmedIn) == 0 || trimmedIn[0] != '[') && fastjson.Decode(q.Input, &s) == nil {
 		r.Messages = append(r.Messages, Message{Role: "user", Parts: []Part{{Kind: Text, Text: s}}})
 	} else {
 		var items []rItem
@@ -510,9 +511,9 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 					// collect a streamed response for a non-streaming client.
 					// Retain the original notification, including absent IDs.
 					if rawItems == nil {
-						_ = decodeJSON(q.Input, &rawItems)
+						_ = fastjson.Decode(q.Input, &rawItems)
 					}
-					_ = decodeJSON(rawItems[i], &part.Standalone)
+					_ = fastjson.Decode(rawItems[i], &part.Standalone)
 				}
 				r.Messages = append(r.Messages, Message{Role: "user", Parts: []Part{part}})
 			case it.Type == "reasoning":
@@ -520,7 +521,7 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 				// summary (all magpie gives a client of a translated reply)
 				var b strings.Builder
 				var content []rText
-				_ = decodeJSON(it.Content, &content)
+				_ = fastjson.Decode(it.Content, &content)
 				for _, c := range content {
 					if c.Type == "reasoning_text" {
 						b.WriteString(c.Text)
@@ -542,7 +543,7 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 					// sealed: the item goes back to a Responses API as it
 					// came, id, summary and all (#1445)
 					if rawItems == nil {
-						_ = decodeJSON(q.Input, &rawItems)
+						_ = fastjson.Decode(q.Input, &rawItems)
 					}
 					if i < len(rawItems) {
 						part.Sealed, part.SealedBy = rawItems[i], sealResponses
@@ -621,7 +622,7 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 		}
 	}
 	var tc string
-	if decodeJSON(q.ToolChoice, &tc) == nil {
+	if fastjson.Decode(q.ToolChoice, &tc) == nil {
 		r.ToolChoice = tc
 	} else {
 		var o struct {
@@ -634,7 +635,7 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 				Namespace string `json:"namespace"`
 			} `json:"tools"`
 		}
-		if decodeJSON(q.ToolChoice, &o) == nil {
+		if fastjson.Decode(q.ToolChoice, &o) == nil {
 			switch o.Type {
 			case "allowed_tools":
 				if o.Mode != "auto" && o.Mode != "required" {
@@ -799,14 +800,14 @@ func toolResultItem(t string) bool {
 // whole exchanges stays where it is, and a request with nothing inside a
 // run comes back byte for byte.
 func joinToolRuns(body []byte) []byte {
-	if !bodyHas(body, `_call"`) {
+	if !fastjson.BodyHas(body, `_call"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
-	input, isList := inputList(q["input"])
+	input, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return body
 	}
@@ -817,7 +818,7 @@ func joinToolRuns(body []byte) []byte {
 	}
 	items := make([]item, len(input))
 	for i, raw := range input {
-		if decodeJSONView(raw, &items[i]) != nil {
+		if fastjson.DecodeView(raw, &items[i]) != nil {
 			items[i] = item{}
 		}
 	}
@@ -892,8 +893,8 @@ func joinToolRuns(body []byte) []byte {
 	if !moved {
 		return body
 	}
-	q["input"], _ = marshalPlain(out)
-	encoded, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(out)
+	encoded, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -905,10 +906,10 @@ func joinToolRuns(body []byte) []byte {
 // requiring paired outputs still need the delivered text, without a fake call ID.
 func orphanedToolOutputs(body []byte) []byte {
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
-	input, isList := inputList(q["input"])
+	input, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return body
 	}
@@ -926,7 +927,7 @@ func orphanedToolOutputs(body []byte) []byte {
 			CallID string          `json:"call_id"`
 			Output json.RawMessage `json:"output"`
 		}
-		if decodeJSONView(raw, &item) != nil {
+		if fastjson.DecodeView(raw, &item) != nil {
 			flush()
 			inCalls = false
 			out = append(out, raw)
@@ -963,7 +964,7 @@ func orphanedToolOutputs(body []byte) []byte {
 		if len(content) == 0 {
 			content = append(content, map[string]any{"type": "input_text", "text": "Tool result received."})
 		}
-		message, _ := marshalPlain(map[string]any{"type": "message", "role": "user", "content": content})
+		message, _ := fastjson.MarshalPlain(map[string]any{"type": "message", "role": "user", "content": content})
 		if inCalls {
 			// Chat rejects a user message between tool_calls and results,
 			// including between the results of parallel calls.
@@ -977,8 +978,8 @@ func orphanedToolOutputs(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	q["input"], _ = marshalPlain(out)
-	encoded, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(out)
+	encoded, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -1009,14 +1010,14 @@ func orphanedToolOutputs(body []byte) []byte {
 // (previous_response_id) stays as it is. A request whose every call is
 // answered after it comes back byte for byte.
 func pairToolItems(body []byte) []byte {
-	if !bodyHas(body, `_call"`) {
+	if !fastjson.BodyHas(body, `_call"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
-	input, isList := inputList(q["input"])
+	input, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return body
 	}
@@ -1026,7 +1027,7 @@ func pairToolItems(body []byte) []byte {
 	}
 	items := make([]item, len(input))
 	for i, raw := range input {
-		if decodeJSONView(raw, &items[i]) != nil {
+		if fastjson.DecodeView(raw, &items[i]) != nil {
 			items[i] = item{}
 		}
 	}
@@ -1083,7 +1084,7 @@ func pairToolItems(body []byte) []byte {
 				owed[i] = input[taken]
 				continue
 			}
-			owed[i], _ = marshalPlain(map[string]any{"type": kind, "call_id": it.CallID, "output": interruptedTool})
+			owed[i], _ = fastjson.MarshalPlain(map[string]any{"type": kind, "call_id": it.CallID, "output": interruptedTool})
 		}
 	}
 	if len(owed) == 0 {
@@ -1116,8 +1117,8 @@ func pairToolItems(body []byte) []byte {
 			due = nil
 		}
 	}
-	q["input"], _ = marshalPlain(out)
-	encoded, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(out)
+	encoded, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -1141,14 +1142,14 @@ func pairToolItems(body []byte) []byte {
 // pages, never what they said, and the reply after it says what was
 // found, so nothing the model read is lost.
 func withoutSearchCalls(body []byte) []byte {
-	if !bodyHas(body, `"web_search_call"`) {
+	if !fastjson.BodyHas(body, `"web_search_call"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
-	input, isList := inputList(q["input"])
+	input, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return body
 	}
@@ -1157,7 +1158,7 @@ func withoutSearchCalls(body []byte) []byte {
 		var it struct {
 			Type string `json:"type"`
 		}
-		if decodeJSONView(raw, &it) == nil && it.Type == "web_search_call" {
+		if fastjson.DecodeView(raw, &it) == nil && it.Type == "web_search_call" {
 			continue
 		}
 		out = append(out, raw)
@@ -1165,8 +1166,8 @@ func withoutSearchCalls(body []byte) []byte {
 	if len(out) == len(input) {
 		return body
 	}
-	q["input"], _ = marshalPlain(out)
-	encoded, err := marshalPlain(q)
+	q["input"], _ = fastjson.MarshalPlain(out)
+	encoded, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}
@@ -1272,12 +1273,12 @@ func responseInstructions(r *Request) *Request {
 // responsesFactParts reads the part kinds and text of a Responses message for
 // readFacts without unquoting or copying inline image/file payloads.
 func responsesFactParts(raw json.RawMessage) []Part {
-	trimmed := trimJSON(raw)
+	trimmed := fastjson.Trim(raw)
 	if len(trimmed) == 0 {
 		return nil
 	}
 	if trimmed[0] == '"' {
-		if s, ok := factStringView(trimmed); ok && s != "" {
+		if s, ok := fastjson.FactStringView(trimmed); ok && s != "" {
 			return []Part{{Kind: Text, Text: s}}
 		}
 		return nil
@@ -1287,7 +1288,7 @@ func responsesFactParts(raw json.RawMessage) []Part {
 	}
 	var out []Part
 	fallback := false
-	eachElement(trimmed, func(el []byte) bool {
+	fastjson.EachElement(trimmed, func(el []byte) bool {
 		if len(el) == 0 || bytes.Equal(el, []byte("null")) {
 			return true
 		}
@@ -1296,38 +1297,38 @@ func responsesFactParts(raw json.RawMessage) []Part {
 			return false
 		}
 		var typ, textRaw, imgRaw, fileData, fileURL, fileID, fileName, fileObj []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "type"):
+			case fastjson.KeyIs(k, "type"):
 				if v[0] != '"' && v[0] != 'n' {
 					fallback = true
 					return false
 				}
-				if s, ok := stringBytes(v); ok {
+				if s, ok := fastjson.StringBytes(v); ok {
 					typ = s
 				}
-			case keyIs(k, "text"):
+			case fastjson.KeyIs(k, "text"):
 				if v[0] != '"' && v[0] != 'n' {
 					fallback = true
 					return false
 				}
 				textRaw = v
-			case keyIs(k, "image_url"):
+			case fastjson.KeyIs(k, "image_url"):
 				imgRaw = v
-			case keyIs(k, "file_data"):
+			case fastjson.KeyIs(k, "file_data"):
 				fileData = v
-			case keyIs(k, "file_url"):
+			case fastjson.KeyIs(k, "file_url"):
 				fileURL = v
-			case keyIs(k, "file_id"):
+			case fastjson.KeyIs(k, "file_id"):
 				fileID = v
-			case keyIs(k, "filename"):
+			case fastjson.KeyIs(k, "filename"):
 				fileName = v
-			case keyIs(k, "file"):
+			case fastjson.KeyIs(k, "file"):
 				fileObj = v
-			case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "text"),
-				isFoldOnlyKey(k, "image_url"), isFoldOnlyKey(k, "file_data"),
-				isFoldOnlyKey(k, "file_url"), isFoldOnlyKey(k, "file_id"),
-				isFoldOnlyKey(k, "filename"), isFoldOnlyKey(k, "file"):
+			case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "text"),
+				fastjson.IsFoldOnlyKey(k, "image_url"), fastjson.IsFoldOnlyKey(k, "file_data"),
+				fastjson.IsFoldOnlyKey(k, "file_url"), fastjson.IsFoldOnlyKey(k, "file_id"),
+				fastjson.IsFoldOnlyKey(k, "filename"), fastjson.IsFoldOnlyKey(k, "file"):
 				fallback = true
 				return false
 			}
@@ -1341,26 +1342,26 @@ func responsesFactParts(raw json.RawMessage) []Part {
 			var t string
 			if len(textRaw) > 0 && textRaw[0] == '"' {
 				var ok bool
-				if t, ok = factStringView(textRaw); !ok {
+				if t, ok = fastjson.FactStringView(textRaw); !ok {
 					fallback = true
 					return false
 				}
 			}
 			out = append(out, Part{Kind: Text, Text: t})
 		case "input_image":
-			if jsonStringNonEmpty(imgRaw) {
+			if fastjson.StringNonEmpty(imgRaw) {
 				out = append(out, Part{Kind: Image})
 			}
 		case "input_file":
 			var nestedFD, nestedFID []byte
 			if len(fileObj) > 0 && fileObj[0] == '{' {
-				eachMember(fileObj, func(k, v []byte) bool {
+				fastjson.EachMember(fileObj, func(k, v []byte) bool {
 					switch {
-					case keyIs(k, "file_data"):
+					case fastjson.KeyIs(k, "file_data"):
 						nestedFD = v
-					case keyIs(k, "file_id"):
+					case fastjson.KeyIs(k, "file_id"):
 						nestedFID = v
-					case isFoldOnlyKey(k, "file_data"), isFoldOnlyKey(k, "file_id"):
+					case fastjson.IsFoldOnlyKey(k, "file_data"), fastjson.IsFoldOnlyKey(k, "file_id"):
 						fallback = true
 						return false
 					}
@@ -1372,25 +1373,25 @@ func responsesFactParts(raw json.RawMessage) []Part {
 			}
 			var srcRaw []byte
 			switch {
-			case jsonStringNonEmpty(fileData):
+			case fastjson.StringNonEmpty(fileData):
 				srcRaw = fileData
-			case jsonStringNonEmpty(fileURL):
+			case fastjson.StringNonEmpty(fileURL):
 				srcRaw = fileURL
-			case jsonStringNonEmpty(nestedFD):
+			case fastjson.StringNonEmpty(nestedFD):
 				srcRaw = nestedFD
 			}
 			if len(srcRaw) > 0 {
-				if jsonDataNonEmpty(srcRaw) {
+				if fastjson.DataNonEmpty(srcRaw) {
 					out = append(out, Part{Kind: File})
 				} else {
 					fallback = true
 					return false
 				}
-			} else if jsonStringNonEmpty(fileID) || jsonStringNonEmpty(nestedFID) {
+			} else if fastjson.StringNonEmpty(fileID) || fastjson.StringNonEmpty(nestedFID) {
 				var fn string
-				if jsonStringNonEmpty(fileName) {
+				if fastjson.StringNonEmpty(fileName) {
 					var ok bool
-					if fn, ok = factStringView(fileName); !ok {
+					if fn, ok = fastjson.FactStringView(fileName); !ok {
 						fallback = true
 						return false
 					}
@@ -1409,9 +1410,9 @@ func responsesFactParts(raw json.RawMessage) []Part {
 }
 
 func responsesParts(raw json.RawMessage) []Part {
-	trimmed := trimJSON(raw)
+	trimmed := fastjson.Trim(raw)
 	var s string
-	if (len(trimmed) == 0 || trimmed[0] != '[') && decodeJSON(raw, &s) == nil {
+	if (len(trimmed) == 0 || trimmed[0] != '[') && fastjson.Decode(raw, &s) == nil {
 		if s == "" {
 			return nil
 		}
@@ -1432,7 +1433,7 @@ func responsesParts(raw json.RawMessage) []Part {
 			Filename string `json:"filename"`
 		} `json:"file"`
 	}
-	decodeJSON(raw, &items)
+	fastjson.Decode(raw, &items)
 	var out []Part
 	for _, it := range items {
 		switch it.Type {
@@ -1484,15 +1485,15 @@ func replaysReasoning(model, host string) bool {
 // be passed back to the API" (#1104, #1592, #1822). A body with nothing to
 // give comes back byte for byte.
 func withReasoningText(body []byte) []byte {
-	if !bodyHas(body, `"reasoning"`) && !bodyHas(body, `_call"`) &&
-		!bodyHas(body, `_output"`) {
+	if !fastjson.BodyHas(body, `"reasoning"`) && !fastjson.BodyHas(body, `_call"`) &&
+		!fastjson.BodyHas(body, `_output"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return body
 	}
-	items, isList := inputList(q["input"])
+	items, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return body
 	}
@@ -1505,7 +1506,7 @@ func withReasoningText(body []byte) []byte {
 			Summary []rText `json:"summary"`
 			Content []rText `json:"content"`
 		}
-		if decodeJSONView(raw, &it) != nil {
+		if fastjson.DecodeView(raw, &it) != nil {
 			continue
 		}
 		kinds[i] = stepKindOf(it.Type, it.Role)
@@ -1521,11 +1522,11 @@ func withReasoningText(body []byte) []byte {
 			b.WriteString(noReasoning)
 		}
 		var m map[string]json.RawMessage
-		if decodeJSONView(raw, &m) != nil {
+		if fastjson.DecodeView(raw, &m) != nil {
 			continue
 		}
 		m["content"], _ = json.Marshal([]map[string]string{{"type": "reasoning_text", "text": b.String()}})
-		if nb, err := marshalJSON(m); err == nil {
+		if nb, err := fastjson.Marshal(m); err == nil {
 			items[i], changed = nb, true
 		}
 	}
@@ -1536,8 +1537,8 @@ func withReasoningText(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	q["input"], _ = marshalJSON(items)
-	nb, err := marshalJSON(q)
+	q["input"], _ = fastjson.Marshal(items)
+	nb, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}
@@ -1657,7 +1658,7 @@ func sealedReasoning(p Part) bool {
 		Enc     string            `json:"encrypted_content"`
 		Content []json.RawMessage `json:"content"`
 	}
-	return decodeJSON(p.Sealed, &it) == nil && it.Enc != "" && len(it.Content) == 0
+	return fastjson.Decode(p.Sealed, &it) == nil && it.Enc != "" && len(it.Content) == 0
 }
 
 // buildResponses renders a request for a Responses upstream.
@@ -1808,7 +1809,7 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 				k.Type, _ = v["type"].(string)
 				k.Role, _ = v["role"].(string)
 			case json.RawMessage:
-				decodeJSON(v, &k)
+				fastjson.Decode(v, &k)
 			}
 			kinds[i] = stepKindOf(k.Type, k.Role)
 		}
@@ -1826,7 +1827,7 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 	}
 	if len(r.Text) > 0 || r.Format != nil {
 		text := map[string]any{}
-		decodeJSON(r.Text, &text)
+		fastjson.Decode(r.Text, &text)
 		if r.Format != nil {
 			text["format"] = r.Format.responses()
 		}
@@ -1928,7 +1929,7 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 	if len(include) > 0 {
 		out["include"] = include
 	}
-	b, _ := marshalBody(out, "input")
+	b, _ := fastjson.MarshalBody(out, "input")
 	// an item a steer or a notice put inside a run of calls and results
 	// goes after the run, as a relayed request's does (joinToolRuns):
 	// a strict upstream reads the run as ended there and refuses the
@@ -2268,7 +2269,7 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(Event)) error {
 		} `json:"error"`
 		Message string `json:"message"`
 	}
-	if err := decodeJSON([]byte(data), &ev); err != nil {
+	if err := fastjson.Decode([]byte(data), &ev); err != nil {
 		// an error in a shape of its own is still the reply's end (#1933)
 		if e, ok := carriedError(data); ok {
 			d.endCall(emit)
@@ -2404,7 +2405,7 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(Event)) error {
 			var whole struct {
 				Item json.RawMessage `json:"item"`
 			}
-			if decodeJSON([]byte(data), &whole) == nil && len(whole.Item) > 0 {
+			if fastjson.Decode([]byte(data), &whole) == nil && len(whole.Item) > 0 {
 				emit(Event{Kind: KSealed, Name: sealResponses, ID: ev.Item.ID, Text: string(whole.Item)})
 			}
 		}
@@ -2512,7 +2513,7 @@ func requestRefused(data string) (int, json.RawMessage) {
 // to the hold that decides whether to ask again, not as magpie's api_error
 // (magpie-releases#18). Without Said it is left as it was.
 func saidError(failed map[string]any, said json.RawMessage) {
-	e := topGet(said, "error")
+	e := fastjson.TopGet(said, "error")
 	for _, k := range []string{"type", "code", "param"} {
 		if v := e.Get(k); v.Type == gjson.String && v.String() != "" {
 			failed[k] = v.String()

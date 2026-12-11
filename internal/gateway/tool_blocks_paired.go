@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // toolBlocksPaired is pairToolBlocks for a Messages request relayed as the
@@ -42,10 +44,10 @@ import (
 // `tool_use` ids were found without `tool_result` blocks immediately
 // after" (wizcheu on X, deepseek-flash through Claude Code).
 func toolBlocksPaired(body []byte) []byte {
-	if !bodyHas(body, `"tool_use"`) && !bodyHas(body, `"tool_result"`) {
+	if !fastjson.BodyHas(body, `"tool_use"`) && !fastjson.BodyHas(body, `"tool_result"`) {
 		return body
 	}
-	msgs, found, ok := topMember(body, "messages")
+	msgs, found, ok := fastjson.TopMember(body, "messages")
 	if !ok || !found || len(msgs) == 0 || msgs[0] != '[' {
 		return body
 	}
@@ -53,7 +55,7 @@ func toolBlocksPaired(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	return withTopValue(body, "messages", mended)
+	return fastjson.WithTopValue(body, "messages", mended)
 }
 
 // pairedMessages is messages, a valid JSON array, with its tool exchange
@@ -68,7 +70,7 @@ func messagesPairedFast(msgs []byte) bool {
 	answered := answeredStack[:0]
 	answeredCount := 0
 	ok := true
-	eachElement(msgs, func(el []byte) bool {
+	fastjson.EachElement(msgs, func(el []byte) bool {
 		if len(el) == 0 || el[0] != '{' {
 			// matches pairedMessages' valid=false -> (nil, false)
 			pending = pending[:0]
@@ -77,13 +79,13 @@ func messagesPairedFast(msgs []byte) bool {
 			return false
 		}
 		var role, content []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "role"):
-				if s, sok := stringBytes(v); sok {
+			case fastjson.KeyIs(k, "role"):
+				if s, sok := fastjson.StringBytes(v); sok {
 					role = s
 				}
-			case keyIs(k, "content"):
+			case fastjson.KeyIs(k, "content"):
 				content = v
 			}
 			return true
@@ -102,7 +104,7 @@ func messagesPairedFast(msgs []byte) bool {
 			answeredCount = 0
 			if len(content) > 0 && content[0] == '[' && (bytes.Contains(content, toolUseType) || bytes.Contains(content, unicodeEsc)) {
 				called := false
-				eachElement(content, func(b []byte) bool {
+				fastjson.EachElement(content, func(b []byte) bool {
 					typ, id, _ := blockIDBytes(b)
 					switch string(typ) {
 					case "tool_use":
@@ -139,7 +141,7 @@ func messagesPairedFast(msgs []byte) bool {
 				return true
 			}
 			sawRest := false
-			eachElement(content, func(b []byte) bool {
+			fastjson.EachElement(content, func(b []byte) bool {
 				typ, _, useID := blockIDBytes(b)
 				if string(typ) != "tool_result" {
 					sawRest = true
@@ -189,19 +191,19 @@ func blockIDBytes(b []byte) (typ, id, useID []byte) {
 	if len(b) == 0 || b[0] != '{' {
 		return nil, nil, nil
 	}
-	eachMember(b, func(k, v []byte) bool {
+	fastjson.EachMember(b, func(k, v []byte) bool {
 		var to *[]byte
 		switch {
-		case keyIs(k, "type"):
+		case fastjson.KeyIs(k, "type"):
 			to = &typ
-		case keyIs(k, "id"):
+		case fastjson.KeyIs(k, "id"):
 			to = &id
-		case keyIs(k, "tool_use_id"):
+		case fastjson.KeyIs(k, "tool_use_id"):
 			to = &useID
 		default:
 			return true
 		}
-		if s, ok := stringBytes(v); ok {
+		if s, ok := fastjson.StringBytes(v); ok {
 			*to = s
 		}
 		return true
@@ -240,20 +242,20 @@ func pairedMessages(msgs []byte) ([]byte, bool) {
 		return blocks
 	}
 	valid := true
-	eachElement(msgs, func(el []byte) bool {
+	fastjson.EachElement(msgs, func(el []byte) bool {
 		if el[0] != '{' {
 			valid = false
 			return false
 		}
 		var role string
 		var content []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "role"):
-				if s, ok := stringBytes(v); ok {
+			case fastjson.KeyIs(k, "role"):
+				if s, ok := fastjson.StringBytes(v); ok {
 					role = string(s)
 				}
-			case keyIs(k, "content"):
+			case fastjson.KeyIs(k, "content"):
 				content = v
 			}
 			return true
@@ -272,14 +274,14 @@ func pairedMessages(msgs []byte) ([]byte, bool) {
 			release()
 			pending, answered = nil, map[string]bool{}
 			if len(content) > 0 && content[0] == '[' {
-				eachElement(content, func(b []byte) bool {
+				fastjson.EachElement(content, func(b []byte) bool {
 					if typ, id, _ := blockIDs(b); typ == "tool_use" {
 						pending = append(pending, id)
 					}
 					return true
 				})
 				if list, moved := callsLast(content); moved {
-					el = withTopValue(el, "content", list)
+					el = fastjson.WithTopValue(el, "content", list)
 					changed = true
 				}
 			}
@@ -292,7 +294,7 @@ func pairedMessages(msgs []byte) ([]byte, bool) {
 		touched := false
 		switch {
 		case len(content) > 0 && content[0] == '[':
-			eachElement(content, func(b []byte) bool {
+			fastjson.EachElement(content, func(b []byte) bool {
 				typ, _, useID := blockIDs(b)
 				if typ != "tool_result" {
 					rest = append(rest, b)
@@ -339,7 +341,7 @@ func pairedMessages(msgs []byte) ([]byte, bool) {
 		if content == nil {
 			out = append(out, resultsMessage(blocks))
 		} else {
-			out = append(out, withTopValue(el, "content", list))
+			out = append(out, fastjson.WithTopValue(el, "content", list))
 		}
 		release()
 		return true
@@ -375,7 +377,7 @@ func pairedMessages(msgs []byte) ([]byte, bool) {
 func callsLast(content []byte) ([]byte, bool) {
 	var head, calls []json.RawMessage
 	called, moved := false, false
-	eachElement(content, func(b []byte) bool {
+	fastjson.EachElement(content, func(b []byte) bool {
 		typ, _, _ := blockIDs(b)
 		switch {
 		case typ == "tool_use":
@@ -389,7 +391,7 @@ func callsLast(content []byte) ([]byte, bool) {
 			moved = true
 			if typ == "text" {
 				var s string
-				if t, _ := memberOf(b, "text"); json.Unmarshal(t, &s) != nil || strings.TrimSpace(s) == "" {
+				if t, _ := fastjson.MemberOf(b, "text"); json.Unmarshal(t, &s) != nil || strings.TrimSpace(s) == "" {
 					return true
 				}
 			}
@@ -429,19 +431,19 @@ func blockIDs(b []byte) (typ, id, useID string) {
 	// only these members are read: a result's content, its whole output,
 	// was read out of its escapes to be dropped, a copy of every tool's
 	// output each request (2 MB of a long Claude Code conversation's)
-	eachMember(b, func(k, v []byte) bool {
+	fastjson.EachMember(b, func(k, v []byte) bool {
 		var to *string
 		switch {
-		case keyIs(k, "type"):
+		case fastjson.KeyIs(k, "type"):
 			to = &typ
-		case keyIs(k, "id"):
+		case fastjson.KeyIs(k, "id"):
 			to = &id
-		case keyIs(k, "tool_use_id"):
+		case fastjson.KeyIs(k, "tool_use_id"):
 			to = &useID
 		default:
 			return true
 		}
-		if s, ok := stringBytes(v); ok {
+		if s, ok := fastjson.StringBytes(v); ok {
 			*to = string(s)
 		}
 		return true
@@ -451,7 +453,7 @@ func blockIDs(b []byte) (typ, id, useID string) {
 
 // syntheticResult is a call's missing result, as pairToolBlocks makes it.
 func syntheticResult(id string) json.RawMessage {
-	b, _ := marshalPlain(map[string]any{"type": "tool_result", "tool_use_id": id, "content": interruptedTool, "is_error": true})
+	b, _ := fastjson.MarshalPlain(map[string]any{"type": "tool_result", "tool_use_id": id, "content": interruptedTool, "is_error": true})
 	return b
 }
 
@@ -467,16 +469,16 @@ func textBlocks(str []byte) []json.RawMessage {
 	if json.Unmarshal(str, &s) != nil || s == "" {
 		s = "Tool result received."
 	}
-	b, _ := marshalPlain(map[string]string{"type": "text", "text": s})
+	b, _ := fastjson.MarshalPlain(map[string]string{"type": "text", "text": s})
 	return []json.RawMessage{b}
 }
 
 // rawResultSaid is resultSaid of a raw tool_result block: its text as a
 // text block, its blocks as they came.
 func rawResultSaid(b []byte) []json.RawMessage {
-	c, _ := memberOf(b, "content")
+	c, _ := fastjson.MemberOf(b, "content")
 	if len(c) > 0 && c[0] == '[' {
-		if els := elementsOf(c); len(els) > 0 {
+		if els := fastjson.ElementsOf(c); len(els) > 0 {
 			return els
 		}
 	}
@@ -487,29 +489,4 @@ func rawResultSaid(b []byte) []json.RawMessage {
 		}
 	}
 	return textBlocks(nil)
-}
-
-// withTopValue is obj, a valid JSON object, with the value of its last
-// member named key put as val, every other byte as it came. An obj with
-// no such member comes back as it is.
-func withTopValue(obj []byte, key string, val []byte) []byte {
-	start := skipJSONSpace(obj, 0)
-	raw := trimJSON(obj)
-	if len(raw) == 0 || raw[0] != '{' {
-		return obj
-	}
-	v0, v1 := -1, -1
-	eachMemberAt(raw, func(k0, k1, s, e int) bool {
-		if keyIs(raw[k0:k1], key) {
-			v0, v1 = s, e
-		}
-		return true
-	})
-	if v0 < 0 {
-		return obj
-	}
-	out := make([]byte, 0, len(obj)-(v1-v0)+len(val))
-	out = append(out, obj[:start+v0]...)
-	out = append(out, val...)
-	return append(out, obj[start+v1:]...)
 }

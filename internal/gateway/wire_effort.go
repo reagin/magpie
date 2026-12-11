@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -109,11 +110,11 @@ func geminiWireLevel(to provider.Protocol, body []byte) (string, bool) {
 	var v gjson.Result
 	switch to {
 	case provider.Gemini:
-		v = topValue(body, "generationConfig").Get("thinkingConfig.thinkingLevel")
+		v = fastjson.TopValue(body, "generationConfig").Get("thinkingConfig.thinkingLevel")
 	case provider.CodeAssist:
-		v = topValue(body, "request").Get("generationConfig.thinkingConfig.thinkingLevel")
+		v = fastjson.TopValue(body, "request").Get("generationConfig.thinkingConfig.thinkingLevel")
 	case provider.Chat:
-		google := topValue(body, "extra_body").Get("google")
+		google := fastjson.TopValue(body, "extra_body").Get("google")
 		tc := google.Get("thinking_config")
 		if !tc.Exists() {
 			tc = google.Get("thinkingConfig")
@@ -122,13 +123,13 @@ func geminiWireLevel(to provider.Protocol, body []byte) (string, bool) {
 			v = tc.Get("thinkingLevel")
 		}
 		if !v.Exists() && !tc.Exists() {
-			v = topValue(body, "reasoning_effort")
+			v = fastjson.TopValue(body, "reasoning_effort")
 		}
 	case provider.Anthropic:
-		if topValue(body, "thinking").Get("type").String() == "disabled" {
+		if fastjson.TopValue(body, "thinking").Get("type").String() == "disabled" {
 			return "", false
 		}
-		v = topValue(body, "output_config").Get("effort")
+		v = fastjson.TopValue(body, "output_config").Get("effort")
 	}
 	if v.Type != gjson.String {
 		return "", false

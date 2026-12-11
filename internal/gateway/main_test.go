@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/gwbudget"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/gateway/routes"
@@ -150,8 +151,8 @@ func isolatedTests(m *testing.M) (int, error) {
 	// test's fake upstream after the test ended (#2036, CodeAlex52)
 	awaitAllowance = func(context.Context, string, string) bool { return false }
 	// no route writes a request body in place while it is held
-	guardHeldBodies()
-	return heldWrittenAfter(m.Run()), nil
+	fastjson.GuardHeld()
+	return fastjson.HeldWrittenAfter(m.Run()), nil
 }
 
 // The package's tests run as an isolated test binary: nothing the marker

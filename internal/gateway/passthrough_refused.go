@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -71,7 +72,7 @@ func withoutPassthroughIf(body []byte, drop func(field string) bool) ([]byte, bo
 	if !gjson.ValidBytes(body) {
 		return body, false
 	}
-	input := topGet(body, "input")
+	input := fastjson.TopGet(body, "input")
 	if !input.IsArray() || !placedIn(body, input) {
 		return body, false
 	}
@@ -185,7 +186,7 @@ func (s *Server) withoutRefusedPassthrough(providerID string, proto provider.Pro
 		return body
 	}
 	whole, fields := s.refusedPassthroughs(providerID, proto)
-	if !whole && len(fields) == 0 || !bodyHas(body, passthroughKey) {
+	if !whole && len(fields) == 0 || !fastjson.BodyHas(body, passthroughKey) {
 		return body
 	}
 	if whole {

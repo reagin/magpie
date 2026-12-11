@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -216,11 +217,11 @@ func (t *intTidy) flush() []byte {
 func (t *intTidy) carries(b []byte) bool {
 	switch t.proto {
 	case provider.Responses:
-		return bodyHas(b, `function_call`)
+		return fastjson.BodyHas(b, `function_call`)
 	case provider.Chat:
-		return bodyHas(b, `"tool_calls"`)
+		return fastjson.BodyHas(b, `"tool_calls"`)
 	case provider.Anthropic:
-		return bodyHas(b, `"tool_use"`) || bodyHas(b, `"input_json_delta"`)
+		return fastjson.BodyHas(b, `"tool_use"`) || fastjson.BodyHas(b, `"input_json_delta"`)
 	}
 	return false
 }
@@ -274,7 +275,7 @@ func (t *intTidy) event(data []byte) ([]byte, bool) {
 	if !changed {
 		return nil, false
 	}
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	if err != nil {
 		return nil, false
 	}
@@ -349,12 +350,7 @@ func callKeyOf(ev map[string]any) string {
 	if id, _ := ev["item_id"].(string); id != "" {
 		return id
 	}
-	return "#" + jsonText(ev["output_index"])
-}
-
-func jsonText(v any) string {
-	b, _ := json.Marshal(v)
-	return string(b)
+	return "#" + fastjson.Text(ev["output_index"])
 }
 
 func (t *intTidy) chat(ev map[string]any) bool {
@@ -374,11 +370,11 @@ func (t *intTidy) chat(ev map[string]any) bool {
 				if fn == nil {
 					continue
 				}
-				idx := jsonText(tm["index"])
+				idx := fastjson.Text(tm["index"])
 				if tm["index"] == nil {
 					idx = strconv.Itoa(j)
 				}
-				if set(fn, "arguments", t.stream(jsonText(cm["index"])+"/"+idx).feed) {
+				if set(fn, "arguments", t.stream(fastjson.Text(cm["index"])+"/"+idx).feed) {
 					changed = true
 				}
 			}
@@ -404,7 +400,7 @@ func (t *intTidy) anthropic(ev map[string]any) bool {
 		if b == nil || b["type"] != "tool_use" || b["input"] == nil {
 			return
 		}
-		in, err := marshalPlain(b["input"])
+		in, err := fastjson.MarshalPlain(b["input"])
 		if err != nil {
 			return
 		}
@@ -423,7 +419,7 @@ func (t *intTidy) anthropic(ev map[string]any) bool {
 	// a stream's input, in pieces by the block's index
 	if ev["type"] == "content_block_delta" {
 		if d, _ := ev["delta"].(map[string]any); d != nil && d["type"] == "input_json_delta" {
-			if set(d, "partial_json", t.stream(jsonText(ev["index"])).feed) {
+			if set(d, "partial_json", t.stream(fastjson.Text(ev["index"])).feed) {
 				changed = true
 			}
 		}

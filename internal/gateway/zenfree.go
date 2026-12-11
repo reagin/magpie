@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -368,39 +369,39 @@ var (
 // members, and each tool's function's, in OpenCode's order, the rest
 // after them as they were. b as it came when it isn't a JSON object.
 func openCodeChatBody(b []byte, out int) []byte {
-	top, ok := jsonMembers(b)
+	top, ok := fastjson.Members(b)
 	if !ok {
 		return b
 	}
 	limit := out
-	top = slices.DeleteFunc(top, func(m jsonMember) bool {
-		switch m.key {
+	top = slices.DeleteFunc(top, func(m fastjson.Member) bool {
+		switch m.Key {
 		case "max_tokens", "max_completion_tokens":
-			if n, err := strconv.Atoi(string(m.raw)); err == nil && n > 0 && n < limit {
+			if n, err := strconv.Atoi(string(m.Raw)); err == nil && n > 0 && n < limit {
 				limit = n
 			}
 			return true
 		}
-		return m.key == "prompt_cache_key"
+		return m.Key == "prompt_cache_key"
 	})
-	top = append(top, jsonMember{"max_completion_tokens", json.RawMessage(strconv.Itoa(limit))})
+	top = append(top, fastjson.Member{Key: "max_completion_tokens", Raw: json.RawMessage(strconv.Itoa(limit))})
 	for i, m := range top {
-		if m.key != "tools" {
+		if m.Key != "tools" {
 			continue
 		}
 		var tools []json.RawMessage
-		if json.Unmarshal(m.raw, &tools) != nil {
+		if json.Unmarshal(m.Raw, &tools) != nil {
 			break
 		}
 		for j, t := range tools {
-			members, ok := jsonMembers(t)
+			members, ok := fastjson.Members(t)
 			if !ok {
 				continue
 			}
 			for k, f := range members {
-				if f.key == "function" {
-					if fn, ok := jsonMembers(f.raw); ok {
-						members[k].raw = writeMembers(inOrder(fn, openCodeToolFunction))
+				if f.Key == "function" {
+					if fn, ok := fastjson.Members(f.Raw); ok {
+						members[k].Raw = writeMembers(inOrder(fn, openCodeToolFunction))
 					}
 				}
 			}
@@ -408,50 +409,22 @@ func openCodeChatBody(b []byte, out int) []byte {
 		}
 		// joined as they are: json.Marshal would escape the descriptions'
 		// < > & on the way
-		top[i].raw = append(append([]byte{'['}, bytes.Join(slicesOfRaw(tools), []byte{','})...), ']')
+		top[i].Raw = append(append([]byte{'['}, bytes.Join(slicesOfRaw(tools), []byte{','})...), ']')
 	}
 	return writeMembers(inOrder(top, openCodeChatTop))
 }
 
-// jsonMember is one member of a JSON object, its value as it was written.
-type jsonMember struct {
-	key string
-	raw json.RawMessage
-}
-
-// jsonMembers is the members of the JSON object b, in its order.
-func jsonMembers(b []byte) ([]jsonMember, bool) {
-	dec := json.NewDecoder(bytes.NewReader(b))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return nil, false
-	}
-	var out []jsonMember
-	for dec.More() {
-		t, err := dec.Token()
-		if err != nil {
-			return nil, false
-		}
-		k, _ := t.(string)
-		var raw json.RawMessage
-		if dec.Decode(&raw) != nil {
-			return nil, false
-		}
-		out = append(out, jsonMember{k, raw})
-	}
-	return out, true
-}
-
 // inOrder is members with those named in first ahead, in first's order,
 // and the rest after them as they were.
-func inOrder(members []jsonMember, first []string) []jsonMember {
-	out := make([]jsonMember, 0, len(members))
+func inOrder(members []fastjson.Member, first []string) []fastjson.Member {
+	out := make([]fastjson.Member, 0, len(members))
 	for _, k := range first {
-		if i := slices.IndexFunc(members, func(m jsonMember) bool { return m.key == k }); i >= 0 {
+		if i := slices.IndexFunc(members, func(m fastjson.Member) bool { return m.Key == k }); i >= 0 {
 			out = append(out, members[i])
 		}
 	}
 	for _, m := range members {
-		if !slices.Contains(first, m.key) {
+		if !slices.Contains(first, m.Key) {
 			out = append(out, m)
 		}
 	}
@@ -459,10 +432,10 @@ func inOrder(members []jsonMember, first []string) []jsonMember {
 }
 
 // writeMembers is the JSON object of members, in their order.
-func writeMembers(members []jsonMember) []byte {
+func writeMembers(members []fastjson.Member) []byte {
 	n := 2
 	for _, m := range members {
-		n += len(m.key) + len(m.raw) + 4
+		n += len(m.Key) + len(m.Raw) + 4
 	}
 	out := make([]byte, 0, n)
 	out = append(out, '{')
@@ -470,10 +443,10 @@ func writeMembers(members []jsonMember) []byte {
 		if i > 0 {
 			out = append(out, ',')
 		}
-		k, _ := json.Marshal(m.key)
+		k, _ := json.Marshal(m.Key)
 		out = append(out, k...)
 		out = append(out, ':')
-		out = append(out, m.raw...)
+		out = append(out, m.Raw...)
 	}
 	return append(out, '}')
 }

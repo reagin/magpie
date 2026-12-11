@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -29,7 +30,7 @@ func TestDecodeJSONMisfitMatchesStdlib(t *testing.T) {
 	for _, in := range inputs {
 		for _, mk := range makers {
 			gotDst, wantDst := mk(), mk()
-			gotErr := decodeJSON([]byte(in), gotDst)
+			gotErr := fastjson.Decode([]byte(in), gotDst)
 			wantErr := json.Unmarshal([]byte(in), wantDst)
 			if (gotErr == nil) != (wantErr == nil) {
 				t.Fatalf("in=%s dst=%T: gotErr=%v wantErr=%v", in, gotDst, gotErr, wantErr)
@@ -52,21 +53,21 @@ func TestDecodeJSONMisfitMatchesStdlib(t *testing.T) {
 }
 
 func TestHeldBodyRewritePreservesSpans(t *testing.T) {
-	pad := strings.Repeat("x", validMemoMin+512)
+	pad := strings.Repeat("x", fastjson.MemoMin+512)
 	orig := []byte(`{"model":"claude-old","messages":[{"role":"user","content":"` + pad + `"}],"stream":true}`)
 
 	var scans, splits int
 	sf := func([]byte) { scans++ }
 	tf := func([]byte) { splits++ }
-	validScanned.Store(&sf)
-	topSplit.Store(&tf)
+	fastjson.ValidScanned.Store(&sf)
+	fastjson.TopSplit.Store(&tf)
 	t.Cleanup(func() {
-		validScanned.Store(nil)
-		topSplit.Store(nil)
+		fastjson.ValidScanned.Store(nil)
+		fastjson.TopSplit.Store(nil)
 	})
 
-	defer holdBodyScoped(orig, nil)()
-	if _, found, ok := topMember(orig, "model"); !ok || !found {
+	defer fastjson.HoldScoped(orig, nil)()
+	if _, found, ok := fastjson.TopMember(orig, "model"); !ok || !found {
 		t.Fatal("orig topMember failed")
 	}
 	scansAfterOrig, splitsAfterOrig := scans, splits
@@ -88,7 +89,7 @@ func TestHeldBodyRewritePreservesSpans(t *testing.T) {
 		"stream":   `true`,
 		"thinking": `{"type":"disabled"}`,
 	} {
-		got, found, ok := topMember(noThink, name)
+		got, found, ok := fastjson.TopMember(noThink, name)
 		if !ok || !found || string(got) != want {
 			t.Fatalf("topMember(noThink, %q) = (%q, %v, %v), want %q", name, got, found, ok, want)
 		}
@@ -108,7 +109,7 @@ func TestHeldBodyRewritePreservesSpans(t *testing.T) {
 		"stream":   `true`,
 		"thinking": `{"type":"disabled"}`,
 	} {
-		got, found, ok := topMember(fused, name)
+		got, found, ok := fastjson.TopMember(fused, name)
 		if !ok || !found || string(got) != want {
 			t.Fatalf("topMember(fused, %q) = (%q, %v, %v), want %q", name, got, found, ok, want)
 		}
@@ -301,7 +302,7 @@ func TestTokensAndLenJSONStringMatchesUnquote(t *testing.T) {
 		[]byte("\"raw\nctrl\""),
 	}
 	for _, raw := range cases {
-		wantStr, wantOK := unquoteJSON(raw)
+		wantStr, wantOK := fastjson.Unquote(raw)
 		tk, bl, ok := tokensAndLenJSONString(raw)
 		if ok != wantOK {
 			t.Errorf("tokensAndLenJSONString(%q): ok=%v, want %v", raw, ok, wantOK)
@@ -324,13 +325,13 @@ func TestTokensAndLenJSONStringMatchesUnquote(t *testing.T) {
 }
 
 func TestGetInMatchesGJSON(t *testing.T) {
-	pad := strings.Repeat("x", validMemoMin+512)
+	pad := strings.Repeat("x", fastjson.MemoMin+512)
 	body := []byte("  {\"model\":\"claude-sonnet-4-5\",\"pad\":\"" + pad + "\",\"thinking\":{\"display\":\"omitted\"},\"dup\":1,\"dup\":2,\"arr\":[{\"k\":\"v\"},{\"k\":\"w\"}]}")
-	if done := holdBodyScoped(body, nil); done != nil {
+	if done := fastjson.HoldScoped(body, nil); done != nil {
 		defer done()
 	}
 	for _, path := range []string{"model", "model.", "thinking", "thinking.display", "thinking.@this", "dup", "arr.0.k", "arr.#.k", "missing", "missing|@keys"} {
-		got := getIn(body, path)
+		got := fastjson.GetIn(body, path)
 		want := gjson.GetBytes(body, path)
 		if got.Type != want.Type || got.Raw != want.Raw || got.Index != want.Index || !slices.Equal(got.Indexes, want.Indexes) {
 			t.Errorf("getIn(%q) = {Type:%v Raw:%q Index:%d Indexes:%v}, want {Type:%v Raw:%q Index:%d Indexes:%v}",
@@ -339,10 +340,10 @@ func TestGetInMatchesGJSON(t *testing.T) {
 	}
 	// Escaped top-level key falls back to gjson cleanly.
 	esc := []byte("{\"m\\u006fdel\":\"esc-ok\",\"pad\":\"" + pad + "\"}")
-	if done := holdBodyScoped(esc, nil); done != nil {
+	if done := fastjson.HoldScoped(esc, nil); done != nil {
 		defer done()
 	}
-	if got, want := getIn(esc, "model"), gjson.GetBytes(esc, "model"); got.Type != want.Type || got.Raw != want.Raw || got.Index != want.Index {
+	if got, want := fastjson.GetIn(esc, "model"), gjson.GetBytes(esc, "model"); got.Type != want.Type || got.Raw != want.Raw || got.Index != want.Index {
 		t.Errorf("getIn(escaped, model) = %+v, want %+v", got, want)
 	}
 }
@@ -366,7 +367,7 @@ func TestAnthropicPromptFastMatchesKeep(t *testing.T) {
 			{"role":"assistant","content":"plain reply\nwith escape"}
 		]
 	}`)
-	if done := holdBodyScoped(body, nil); done != nil {
+	if done := fastjson.HoldScoped(body, nil); done != nil {
 		defer done()
 	}
 	fast, kept := newPromptBuilder(), newPromptBuilder()

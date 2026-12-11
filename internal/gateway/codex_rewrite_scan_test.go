@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -57,7 +58,7 @@ var codexRewrites = func() []codexRewrite {
 		{"withoutReasoningText", withoutReasoningText, wasWithoutReasoningText},
 		{"withoutOffsetlessCitations", withoutOffsetlessCitations, wasWithoutOffsetlessCitations},
 		{"withModel", func(b []byte) []byte { return withModel(b, "gpt-5.5<&>") }, func(b []byte) []byte {
-			if string(trimJSON(b)) == "null" {
+			if string(fastjson.Trim(b)) == "null" {
 				return b // was a panic
 			}
 			return wasWithModel(b, "gpt-5.5<&>")
@@ -110,15 +111,15 @@ func TestCodexRewritesLeaveTurnUndecoded(t *testing.T) {
 // two: encoding/json grew its buffer a step at a time, after scanning
 // each value a byte a call (#1532).
 func TestMarshalRawAllocatesOnce(t *testing.T) {
-	q, err := rawObject(codexSession(60, func(int, map[string]any) {}))
+	q, err := fastjson.RawObject(codexSession(60, func(int, map[string]any) {}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, _ := rawArray(q["input"])
-	if a := testing.AllocsPerRun(5, func() { marshalPlain(items) }); a > 2 {
+	items, _ := fastjson.RawArray(q["input"])
+	if a := testing.AllocsPerRun(5, func() { fastjson.MarshalPlain(items) }); a > 2 {
 		t.Errorf("marshalPlain of %d items: %v allocations", len(items), a)
 	}
-	if a := testing.AllocsPerRun(5, func() { marshalJSON(q) }); a > 3 {
+	if a := testing.AllocsPerRun(5, func() { fastjson.Marshal(q) }); a > 3 {
 		t.Errorf("marshalJSON of a body's members: %v allocations", a)
 	}
 }
@@ -269,7 +270,7 @@ func TestCodexRewritesAsBefore(t *testing.T) {
 		}
 		checkCodexRewrites(t, body)
 	}
-	// a body long enough to be remembered (longBody), with each mark
+	// a body long enough to be remembered (fastjson.LongBody), with each mark
 	for m := range codexMarks {
 		checkCodexRewrites(t, codexSession(20, func(i int, it map[string]any) {
 			if i == 77 {
@@ -297,7 +298,7 @@ func FuzzCodexRewritesAsBefore(f *testing.F) {
 // What the rewrites were before they looked before decoding (#1532),
 // kept to hold them to it.
 
-// wasMarshalPlain is marshalPlain as encoding/json writes it.
+// wasMarshalPlain is fastjson.MarshalPlain as encoding/json writes it.
 func wasMarshalPlain(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

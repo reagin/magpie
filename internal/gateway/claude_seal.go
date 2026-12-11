@@ -5,6 +5,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // Claude's signed reasoning through a Responses client (mysterious_dove_96933
@@ -34,7 +35,7 @@ func claudePart(block json.RawMessage, summary Part) Part {
 		Signature string `json:"signature"`
 		Data      string `json:"data"`
 	}
-	if block == nil || decodeJSON(block, &b) != nil {
+	if block == nil || fastjson.Decode(block, &b) != nil {
 		return summary
 	}
 	switch {
@@ -54,12 +55,12 @@ func claudePart(block json.RawMessage, summary Part) Part {
 // redacted) goes. Every other item, and a body with none, goes byte for
 // byte.
 func withoutClaudeSeals(body []byte) []byte {
-	if !bodyHas(body, claudeseal.Mark) {
+	if !fastjson.BodyHas(body, claudeseal.Mark) {
 		return body
 	}
 	var q map[string]json.RawMessage
 	var input []json.RawMessage
-	if decodeJSON(body, &q) != nil || decodeJSON(q["input"], &input) != nil {
+	if fastjson.Decode(body, &q) != nil || fastjson.Decode(q["input"], &input) != nil {
 		return body
 	}
 	out := make([]json.RawMessage, 0, len(input))
@@ -75,7 +76,7 @@ func withoutClaudeSeals(body []byte) []byte {
 			continue
 		}
 		var m map[string]json.RawMessage
-		if decodeJSON(it, &m) != nil {
+		if fastjson.Decode(it, &m) != nil {
 			continue
 		}
 		delete(m, "encrypted_content")

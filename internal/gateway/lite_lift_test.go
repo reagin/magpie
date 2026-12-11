@@ -13,14 +13,17 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
-// liteConversation is largeConversation(Responses) in Codex's Lite shape:
+// liteConversation is gwtest.LargeConversation(Responses) in Codex's Lite shape:
 // its tools in a first additional_tools item, in the "functions"
 // namespace, and the model's calls to them under it.
 func liteConversation(t testing.TB, words int) []byte {
 	var m map[string]any
-	if err := json.Unmarshal(largeConversation(provider.Responses, "gpt-5.6", words), &m); err != nil {
+	if err := json.Unmarshal(gwtest.LargeConversation(provider.Responses, "gpt-5.6", words), &m); err != nil {
 		t.Fatal(err)
 	}
 	tools := m["tools"]
@@ -138,7 +141,7 @@ func TestMaskedRequestParsedOnceForItsFacts(t *testing.T) {
 	defer factsParsed.Store(nil)
 	rec := httptest.NewRecorder()
 	// a served request's context ends, as net/http's does: a body is held
-	// only while one can (holdBody)
+	// only while one can (fastjson.Hold)
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
 	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", bytes.NewReader(body)).WithContext(ctx))
@@ -214,7 +217,7 @@ func liftWhole(body []byte) []byte {
 	if len(tools) > 0 {
 		m["tools"] = tools
 	}
-	out, err := marshalPlain(m)
+	out, err := fastjson.MarshalPlain(m)
 	if err != nil {
 		return body
 	}

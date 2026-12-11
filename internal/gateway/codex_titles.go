@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -331,7 +332,7 @@ func sideToolsKept(p provider.Provider, in http.Header, model string) bool {
 // with tool_choice auto, as a compaction's request is sent (#1511, #292).
 // A body offering no tool is returned as it was.
 func codexSideBody(body []byte, keep string) []byte {
-	if !bodyHas(body, `"tools"`) {
+	if !fastjson.BodyHas(body, `"tools"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
@@ -409,7 +410,7 @@ func codexSideBody(body []byte, keep string) []byte {
 	q["tools"] = b
 	q["tool_choice"] = json.RawMessage(`"auto"`)
 	q["parallel_tool_calls"] = json.RawMessage("false")
-	out, err := marshalJSON(q)
+	out, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}

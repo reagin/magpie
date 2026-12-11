@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -37,7 +38,7 @@ var mantleWrongRoute = lazyre.New(`(?i)(?:isn't|is not|not) supported on this ro
 // other prefix, once, and remembers that prefix for the model when it is
 // taken there. Any other answer is given back as it came.
 func (s *Server) mantleReroute(ctx context.Context, p provider.Provider, to provider.Protocol, path string, body []byte, in http.Header, res *http.Response) (*http.Response, error) {
-	model := topGet(body, "model").String()
+	model := fastjson.TopGet(body, "model").String()
 	if res.StatusCode < 400 || res.StatusCode >= 500 || model == "" || !s.fits(p.ID, mantleRouteKey(model), to) {
 		return res, nil
 	}

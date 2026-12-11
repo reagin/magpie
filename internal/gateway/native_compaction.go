@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
@@ -48,10 +49,10 @@ const (
 // compactionTriggerIn says whether a Responses request's input holds
 // Codex's compaction_trigger.
 func compactionTriggerIn(body []byte) bool {
-	if !bodyHas(body, `"compaction_trigger"`) {
+	if !fastjson.BodyHas(body, `"compaction_trigger"`) {
 		return false
 	}
-	for _, it := range getIn(body, "input").Array() {
+	for _, it := range fastjson.GetIn(body, "input").Array() {
 		if it.Get("type").Str == "compaction_trigger" {
 			return true
 		}
@@ -62,26 +63,26 @@ func compactionTriggerIn(body []byte) bool {
 // sealedCompactions are the encrypted_content of the compaction items in
 // a Responses request's input that a vendor sealed: magpie's own
 // ("magpie1:") are text by the time a request is sent, and aren't. The
-// items are read in place (gjsonList), each only to its type: gjson's
+// items are read in place (fastjson.GJSONList), each only to its type: gjson's
 // Array made a Result of every item of a long Codex conversation, and its
 // Get walked each to its type, twice a try (#8033).
 func sealedCompactions(body []byte) []string {
-	if !bodyHas(body, `"compaction`) {
+	if !fastjson.BodyHas(body, `"compaction`) {
 		return nil
 	}
 	var out []string
-	if gjsonList(body, "input", func(it []byte) bool {
-		if !slices.Contains(compactionKinds, gjsonStr(gjsonMember(it, "type"))) {
+	if fastjson.GJSONList(body, "input", func(it []byte) bool {
+		if !slices.Contains(compactionKinds, fastjson.GJSONStr(fastjson.GJSONMember(it, "type"))) {
 			return true
 		}
-		if enc := gjsonStr(gjsonMember(it, "encrypted_content")); enc != "" && !strings.HasPrefix(enc, magpieCompaction) {
+		if enc := fastjson.GJSONStr(fastjson.GJSONMember(it, "encrypted_content")); enc != "" && !strings.HasPrefix(enc, magpieCompaction) {
 			out = append(out, strings.Clone(enc))
 		}
 		return true
 	}) {
 		return out
 	}
-	for _, it := range getIn(body, "input").Array() {
+	for _, it := range fastjson.GetIn(body, "input").Array() {
 		if !slices.Contains(compactionKinds, it.Get("type").Str) {
 			continue
 		}
@@ -282,7 +283,7 @@ func checkpointFor(enc string) (checkpointWriter, bool) {
 		return checkpointWriter{}, false
 	}
 	var saved map[string]checkpointWriter
-	if decodeJSON(b, &saved) != nil {
+	if fastjson.Decode(b, &saved) != nil {
 		return checkpointWriter{}, false
 	}
 	for sk, v := range saved {
@@ -620,12 +621,12 @@ func (c *compactionWatch) sealed() string {
 		}
 	}
 	if b[0] == '{' {
-		fromItems(topGet(b, "output").Array())
+		fromItems(fastjson.TopGet(b, "output").Array())
 		return found
 	}
 	for line := range bytes.SplitSeq(b, []byte("\n")) {
 		data, ok := bytes.CutPrefix(bytes.TrimSpace(line), []byte("data:"))
-		if !ok || !bodyHas(data, `"compaction`) {
+		if !ok || !fastjson.BodyHas(data, `"compaction`) {
 			continue
 		}
 		ev := gjson.ParseBytes(bytes.TrimSpace(data))

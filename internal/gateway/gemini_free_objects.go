@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -136,7 +137,7 @@ func freeObjectSpots(root gjson.Result) []freeObjectSpot {
 // geminiFreeObjects is body with each free object under its tools' roots
 // declared as a string of JSON text, for a Gemini model.
 func geminiFreeObjects(body []byte) []byte {
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
 	}
@@ -212,7 +213,7 @@ func freeObjectPaths(tools []Tool) map[string][]freeArgPath {
 // freeObjectPathsOf is freeObjectPaths for a request body as a client sent
 // it, on any of the three APIs.
 func freeObjectPathsOf(body []byte) map[string][]freeArgPath {
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() {
 		return nil
 	}
@@ -445,7 +446,7 @@ func (t *freeTidy) drain() []byte {
 	var out []byte
 	if t.proto == provider.Chat && len(t.order) > 0 {
 		chunk := map[string]any{"object": "chat.completion.chunk", "choices": t.chatHeld("", nil)}
-		if nb, err := marshalPlain(chunk); err == nil {
+		if nb, err := fastjson.MarshalPlain(chunk); err == nil {
 			out = append(append(append(out, "data: "...), nb...), "\n\n"...)
 		}
 	}
@@ -512,7 +513,7 @@ func (t *freeTidy) event(b []byte) []byte {
 }
 
 func (h *freeHeld) bytes() []byte {
-	nb, err := marshalPlain(h.ev)
+	nb, err := fastjson.MarshalPlain(h.ev)
 	if err != nil {
 		return nil
 	}
@@ -585,7 +586,7 @@ func (t *freeTidy) chat(ev map[string]any) bool {
 		if cm == nil {
 			continue
 		}
-		ci := jsonText(cm["index"])
+		ci := fastjson.Text(cm["index"])
 		d, _ := cm["delta"].(map[string]any)
 		if d != nil {
 			calls, _ := d["tool_calls"].([]any)
@@ -595,7 +596,7 @@ func (t *freeTidy) chat(ev map[string]any) bool {
 				if fn == nil {
 					continue
 				}
-				idx := jsonText(tm["index"])
+				idx := fastjson.Text(tm["index"])
 				if tm["index"] == nil {
 					idx = strconv.Itoa(j)
 				}
@@ -693,7 +694,7 @@ func (t *freeTidy) responses(h *freeHeld, b []byte) []byte {
 				if id, _ := it["id"].(string); id != "" {
 					t.hold(id, name)
 				}
-				t.hold("#"+jsonText(ev["output_index"]), name)
+				t.hold("#"+fastjson.Text(ev["output_index"]), name)
 			}
 		}
 	case "response.function_call_arguments.delta":
@@ -746,7 +747,7 @@ func (t *freeTidy) respKey(ev map[string]any) string {
 			return id
 		}
 	}
-	if k := "#" + jsonText(ev["output_index"]); t.names[k] != "" {
+	if k := "#" + fastjson.Text(ev["output_index"]); t.names[k] != "" {
 		return k
 	}
 	return ""
@@ -754,7 +755,7 @@ func (t *freeTidy) respKey(ev map[string]any) string {
 
 func (t *freeTidy) forgetResp(ev map[string]any) {
 	id, _ := ev["item_id"].(string)
-	k := "#" + jsonText(ev["output_index"])
+	k := "#" + fastjson.Text(ev["output_index"])
 	// both keys share one call's text: the one written to is the one kept
 	for _, key := range []string{id, k} {
 		if key != "" {
@@ -775,7 +776,7 @@ func (t *freeTidy) anthropic(h *freeHeld, b []byte) []byte {
 		if len(ps) == 0 {
 			return
 		}
-		in, err := marshalPlain(bl["input"])
+		in, err := fastjson.MarshalPlain(bl["input"])
 		if err != nil {
 			return
 		}
@@ -789,7 +790,7 @@ func (t *freeTidy) anthropic(h *freeHeld, b []byte) []byte {
 		cm, _ := c.(map[string]any)
 		block(cm)
 	}
-	key := jsonText(ev["index"])
+	key := fastjson.Text(ev["index"])
 	var pre []byte
 	switch ev["type"] {
 	case "content_block_start":
@@ -835,7 +836,7 @@ func (t *freeTidy) whole(b []byte) ([]byte, bool) {
 		if !t.chat(ev) {
 			return nil, false
 		}
-		out, _ = marshalPlain(ev)
+		out, _ = fastjson.MarshalPlain(ev)
 	case provider.Responses:
 		out = t.responses(h, nil)
 	case provider.Anthropic:

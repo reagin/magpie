@@ -74,7 +74,7 @@ func TestSocketTurnBodiesFreed(t *testing.T) {
 	c.c.CloseNow()
 	// the socket's handler ends after its client goes (drain waits for
 	// it); nothing of a turn is kept after, but the trace's routes. A
-	// held body is let go by a context.AfterFunc (holdBody, body room),
+	// held body is let go by a context.AfterFunc (fastjson.Hold, body room),
 	// which runs in a goroutine of its own once the turn's context ends,
 	// so under load a collection can come before it: collect until each
 	// is gone, within a bar far under what a real holder keeps one for

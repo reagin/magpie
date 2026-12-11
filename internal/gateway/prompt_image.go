@@ -29,6 +29,7 @@ import (
 
 	_ "golang.org/x/image/webp" // of a WebP
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -43,7 +44,7 @@ func imageTokensOf(from provider.Protocol, model, detail string, src []byte) int
 		return imageTokens
 	}
 	if detail == "" {
-		detail = jsonField(src, "detail")
+		detail = fastjson.Field(src, "detail")
 	}
 	switch from {
 	case provider.Anthropic:
@@ -115,28 +116,6 @@ func (u unescaped) Read(p []byte) (int, error) {
 		}
 	}
 	return k, err
-}
-
-// jsonField is a short string field of a small JSON object, "" when it
-// has none: a Chat image_url's detail, read past its url.
-func jsonField(obj []byte, key string) string {
-	if len(obj) == 0 || obj[0] != '{' {
-		return ""
-	}
-	q := []byte(`"` + key + `"`)
-	i := bytes.LastIndex(obj, q)
-	if i < 0 {
-		return ""
-	}
-	s := bytes.TrimLeft(obj[i+len(q):], " \t\r\n:")
-	if len(s) < 2 || s[0] != '"' {
-		return ""
-	}
-	end := bytes.IndexByte(s[1:], '"')
-	if end < 0 || end > 16 {
-		return ""
-	}
-	return string(s[1 : 1+end])
 }
 
 // modelSlug is a model id as its vendor names it: lower case, without

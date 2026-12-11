@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -101,7 +102,7 @@ func inferredKind(r *http.Request, from provider.Protocol, body []byte) string {
 // your most recent action in 3-5 words."). The bytes are looked at first:
 // every request passes here.
 func agentSummaryAsk(body []byte) bool {
-	if !bodyHas(body, "3-5 words") {
+	if !fastjson.BodyHas(body, "3-5 words") {
 		return false
 	}
 	req, err := parseAnthropic(body)

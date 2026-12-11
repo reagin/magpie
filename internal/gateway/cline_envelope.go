@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -39,22 +40,22 @@ func clineUnwrapped(p provider.Provider, res *http.Response) *http.Response {
 	if err != nil {
 		return set(b)
 	}
-	ok := topGet(b, "success")
+	ok := fastjson.TopGet(b, "success")
 	if ok.Type != gjson.True && ok.Type != gjson.False {
 		return set(b)
 	}
 	if ok.Type == gjson.True {
-		if d := topGet(b, "data"); d.IsObject() {
+		if d := fastjson.TopGet(b, "data"); d.IsObject() {
 			return set([]byte(d.Raw))
 		}
 		return set(b)
 	}
 	msg := "Cline request failed"
-	if e := topGet(b, "error"); e.Type == gjson.String && e.Str != "" {
+	if e := fastjson.TopGet(b, "error"); e.Type == gjson.String && e.Str != "" {
 		msg = e.Str
 	} else if m := e.Get("message"); m.Type == gjson.String && m.Str != "" {
 		msg = m.Str
-	} else if m := topGet(b, "message"); m.Type == gjson.String && m.Str != "" {
+	} else if m := fastjson.TopGet(b, "message"); m.Type == gjson.String && m.Str != "" {
 		msg = m.Str
 	}
 	nb, _ := json.Marshal(map[string]any{"error": map[string]any{"message": msg}})

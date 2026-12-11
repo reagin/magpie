@@ -41,6 +41,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/steady"
@@ -342,7 +343,7 @@ func stickOf(key string) (stick, bool) {
 		return stick{}, false
 	}
 	var saved map[string]savedStick
-	if decodeJSON(b, &saved) != nil {
+	if fastjson.Decode(b, &saved) != nil {
 		return stick{}, false
 	}
 	for k, v := range saved {
@@ -740,25 +741,25 @@ func historyID(body []byte) string {
 		Messages json.RawMessage `json:"messages"`
 		Input    json.RawMessage `json:"input"`
 	}
-	if decodeJSONView(body, &m) != nil {
+	if fastjson.DecodeView(body, &m) != nil {
 		return ""
 	}
 	// the turns are walked to the opening's end, not listed whole first
 	list := m.Messages
-	if !hasElements(list) {
+	if !fastjson.HasElements(list) {
 		list = m.Input
 	}
-	if !hasElements(list) {
+	if !fastjson.HasElements(list) {
 		return ""
 	}
 	h := sha256.New()
 	w := bufio.NewWriterSize(h, 512)
 	n, id := 0, ""
-	eachElement(list, func(it []byte) bool {
+	fastjson.EachElement(list, func(it []byte) bool {
 		var r struct {
 			Role string `json:"role"`
 		}
-		if decodeJSONView(it, &r) != nil {
+		if fastjson.DecodeView(it, &r) != nil {
 			return false
 		}
 		if r.Role == "system" || r.Role == "developer" {
@@ -1602,7 +1603,7 @@ func seals(body []byte) [][sha256.Size]byte {
 	var q struct {
 		Input []sealedItem `json:"input"`
 	}
-	if decodeJSON(body, &q) != nil {
+	if fastjson.Decode(body, &q) != nil {
 		return nil
 	}
 	var out [][sha256.Size]byte
@@ -1611,12 +1612,12 @@ func seals(body []byte) [][sha256.Size]byte {
 			out = append(out, sha256.Sum256([]byte(it.Enc)))
 		}
 		if it.Type == "agent_message" {
-			for _, content := range elementsOf(trimJSON(it.Content)) {
+			for _, content := range fastjson.ElementsOf(fastjson.Trim(it.Content)) {
 				var part struct {
 					Type             string `json:"type"`
 					EncryptedContent string `json:"encrypted_content"`
 				}
-				if decodeJSON(content, &part) == nil && part.Type == "encrypted_content" && part.EncryptedContent != "" {
+				if fastjson.Decode(content, &part) == nil && part.Type == "encrypted_content" && part.EncryptedContent != "" {
 					out = append(out, sha256.Sum256([]byte(part.EncryptedContent)))
 				}
 			}
@@ -1680,17 +1681,17 @@ func withoutRefused(key, who string, body []byte) ([]byte, bool) {
 		return nil, false
 	}
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return nil, false
 	}
-	items, isList := inputList(q["input"])
+	items, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return nil, false
 	}
 	kept, changed := items[:0:0], false
 	for _, it := range items {
 		var t sealedItem
-		if decodeJSONView(it, &t) == nil {
+		if fastjson.DecodeView(it, &t) == nil {
 			if t.Enc != "" && r.seals[sha256.Sum256([]byte(t.Enc))] {
 				if sealedKinds[t.Type] {
 					changed = true
@@ -1714,7 +1715,7 @@ func withoutRefused(key, who string, body []byte) ([]byte, bool) {
 		return nil, false
 	}
 	q["input"], _ = json.Marshal(kept)
-	b, err := marshalJSON(q)
+	b, err := fastjson.Marshal(q)
 	return b, err == nil
 }
 
@@ -1792,7 +1793,7 @@ func othersSeals(who string, ss [][sha256.Size]byte) [][sha256.Size]byte {
 // last, of cands: they came in its reply. Only a conversation more than
 // one key or account may answer is read for them.
 func attributeSeals(key string, cands []candidate, body []byte) {
-	if len(cands) < 2 || !bodyHas(body, "encrypted_content") {
+	if len(cands) < 2 || !fastjson.BodyHas(body, "encrypted_content") {
 		return
 	}
 	sticks.Lock()
@@ -1843,10 +1844,10 @@ func refuseOthers(key, who string, sent []byte) (any, all bool) {
 // said and done stays.
 func withoutSeals(body []byte) ([]byte, bool) {
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return nil, false
 	}
-	items, isList := inputList(q["input"])
+	items, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return nil, false
 	}
@@ -1855,7 +1856,7 @@ func withoutSeals(body []byte) ([]byte, bool) {
 		var t struct {
 			Type string `json:"type"`
 		}
-		if decodeJSONView(it, &t) == nil && t.Type == "reasoning" {
+		if fastjson.DecodeView(it, &t) == nil && t.Type == "reasoning" {
 			changed = true
 			continue
 		}
@@ -1873,7 +1874,7 @@ func withoutSeals(body []byte) ([]byte, bool) {
 		return nil, false
 	}
 	q["input"], _ = json.Marshal(kept)
-	b, err := marshalJSON(q)
+	b, err := fastjson.Marshal(q)
 	return b, err == nil
 }
 
@@ -1882,13 +1883,13 @@ func withoutSeals(body []byte) ([]byte, bool) {
 // nothing sealed, and for reasoning and a compaction (keepsSeal), whose
 // seal is all there is of them.
 func withoutItemSeal(it []byte) ([]byte, bool) {
-	if keepsSeal[string(memberOrNil(it, "type"))] {
+	if keepsSeal[string(fastjson.MemberOrNil(it, "type"))] {
 		return nil, false
 	}
-	if s, ok := stringBytes(memberOrNil(it, "encrypted_content")); !ok || len(s) == 0 {
+	if s, ok := fastjson.StringBytes(fastjson.MemberOrNil(it, "encrypted_content")); !ok || len(s) == 0 {
 		return nil, false
 	}
-	return withoutTopMember(it, "encrypted_content"), true
+	return fastjson.WithoutTopMember(it, "encrypted_content"), true
 }
 
 // withoutCompaction takes out of a Responses request's input the sealed
@@ -1912,7 +1913,7 @@ func withoutCompactionOf(body []byte, kinds []string) ([]byte, bool) {
 	var q struct {
 		Input []sealedItem `json:"input"`
 	}
-	if decodeJSON(body, &q) != nil {
+	if fastjson.Decode(body, &q) != nil {
 		return nil, false
 	}
 	for _, it := range q.Input {
@@ -2031,10 +2032,10 @@ func behindOverflow(key string, cs []candidate, pl planned, size int) ([]candida
 // types.
 func withoutKinds(body []byte, kinds ...string) ([]byte, bool) {
 	var q map[string]json.RawMessage
-	if decodeJSONView(body, &q) != nil {
+	if fastjson.DecodeView(body, &q) != nil {
 		return nil, false
 	}
-	items, isList := inputList(q["input"])
+	items, isList := fastjson.InputList(q["input"])
 	if !isList {
 		return nil, false
 	}
@@ -2043,7 +2044,7 @@ func withoutKinds(body []byte, kinds ...string) ([]byte, bool) {
 		var t struct {
 			Type string `json:"type"`
 		}
-		if decodeJSONView(it, &t) == nil && slices.Contains(kinds, t.Type) {
+		if fastjson.DecodeView(it, &t) == nil && slices.Contains(kinds, t.Type) {
 			continue
 		}
 		kept = append(kept, it)
@@ -2052,7 +2053,7 @@ func withoutKinds(body []byte, kinds ...string) ([]byte, bool) {
 		return nil, false
 	}
 	q["input"], _ = json.Marshal(kept)
-	b, err := marshalJSON(q)
+	b, err := fastjson.Marshal(q)
 	return b, err == nil
 }
 

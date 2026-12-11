@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -115,7 +116,7 @@ func currentVideo(r *Request) bool {
 // hasCurrentVideo is currentVideo of a body as the client sent it. Most
 // bodies name no video at all and are not parsed.
 func hasCurrentVideo(from provider.Protocol, body []byte) bool {
-	if !bodyHas(body, "video") {
+	if !fastjson.BodyHas(body, "video") {
 		return false
 	}
 	f := parsedOf(from, body, false, false)

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // geminiTypeLists is body with every tool schema's type list ("type":
@@ -22,7 +23,7 @@ func geminiTypeLists(body []byte) []byte {
 	if !bytes.Contains(body, []byte(`"type"`)) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
 	}

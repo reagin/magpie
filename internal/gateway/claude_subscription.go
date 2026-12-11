@@ -66,6 +66,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/bridge/claudetui"
 	"github.com/yetone/magpie/internal/gateway/egress"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -3750,7 +3751,7 @@ func cutAfterReply(b []byte, msg string, completed bool) int {
 		}
 		line := b[at : at+nl]
 		at += nl + 1
-		if !bodyHasBytes(line, mark) {
+		if !fastjson.BodyHasBytes(line, mark) {
 			continue
 		}
 		var l struct {
@@ -3807,7 +3808,7 @@ func cutBeforeCalls(b []byte, ids []string) int {
 		start := at
 		at += nl + 1
 		for _, id := range ids {
-			if bodyHas(line, `"id":"`+id+`"`) {
+			if fastjson.BodyHas(line, `"id":"`+id+`"`) {
 				return start
 			}
 		}
@@ -3860,7 +3861,7 @@ func cutAfter(b, mark []byte, uuid string) int {
 		}
 		line := b[at : at+nl]
 		at += nl + 1
-		if !bodyHasBytes(line, mark) {
+		if !fastjson.BodyHasBytes(line, mark) {
 			continue
 		}
 		var l struct {
@@ -4795,7 +4796,7 @@ func (w *lockedWriter) Write(p []byte) (int, error) {
 	// the interactive mode's helper says on its own line why it ended,
 	// then Claude Code's screen row by row (claudetui.Run): the user's
 	// folders and secrets taken out (logSafe), as a one-off run's are
-	if bodyHas(p, "claude-tui: ") {
+	if fastjson.BodyHas(p, "claude-tui: ") {
 		for _, l := range strings.Split(string(p), "\n") {
 			if why, ok := strings.CutPrefix(l, "claude-tui: "); ok {
 				log.Printf("claude: %s", logSafe(why))

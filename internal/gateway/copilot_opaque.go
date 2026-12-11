@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -191,13 +192,13 @@ func copilotOpaqueOn(p provider.Provider, to provider.Protocol) bool {
 // p's account's same model. Every other message keeps its bytes, and a
 // body with nothing kept comes back as it was.
 func withCopilotOpaque(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if !copilotOpaqueOn(p, to) || !bodyHas(body, `"tool_calls"`) {
+	if !copilotOpaqueOn(p, to) || !fastjson.BodyHas(body, `"tool_calls"`) {
 		return body
 	}
 	user, model := p.Account.User, modelOf(body)
 	return editMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
 		var role string
-		decodeJSON(m["role"], &role)
+		fastjson.Decode(m["role"], &role)
 		if role != "assistant" {
 			return false
 		}
@@ -207,12 +208,12 @@ func withCopilotOpaque(p provider.Provider, to provider.Protocol, body []byte) [
 		var calls []struct {
 			ID string `json:"id"`
 		}
-		if decodeJSON(m["tool_calls"], &calls) != nil {
+		if fastjson.Decode(m["tool_calls"], &calls) != nil {
 			return false
 		}
 		for _, c := range calls {
 			if o := keptOpaque(user, model, c.ID); o != "" {
-				m["reasoning_opaque"], _ = marshalPlain(o)
+				m["reasoning_opaque"], _ = fastjson.MarshalPlain(o)
 				return true
 			}
 		}
@@ -288,7 +289,7 @@ func (t *copilotOpaqueTap) look() {
 		line := bytes.TrimSpace(t.buf[:i])
 		t.buf = t.buf[i+1:]
 		data, ok := bytes.CutPrefix(line, []byte("data:"))
-		if ok && (bodyHas(data, `"reasoning_opaque"`) || bodyHas(data, `"tool_calls"`)) {
+		if ok && (fastjson.BodyHas(data, `"reasoning_opaque"`) || fastjson.BodyHas(data, `"tool_calls"`)) {
 			t.readChunk(bytes.TrimSpace(data))
 		}
 	}
@@ -311,7 +312,7 @@ func (t *copilotOpaqueTap) choice(i int64) *opaqueChoice {
 }
 
 func (t *copilotOpaqueTap) readChunk(data []byte) {
-	topGet(data, "choices").ForEach(func(_, ch gjson.Result) bool {
+	fastjson.TopGet(data, "choices").ForEach(func(_, ch gjson.Result) bool {
 		c := t.choice(ch.Get("index").Int())
 		d := ch.Get("delta")
 		if o := d.Get("reasoning_opaque"); o.Type == gjson.String && o.Str != "" {
@@ -329,7 +330,7 @@ func (t *copilotOpaqueTap) readChunk(data []byte) {
 }
 
 func (t *copilotOpaqueTap) readWhole(b []byte) {
-	topGet(b, "choices").ForEach(func(_, ch gjson.Result) bool {
+	fastjson.TopGet(b, "choices").ForEach(func(_, ch gjson.Result) bool {
 		c := t.choice(ch.Get("index").Int())
 		m := ch.Get("message")
 		c.opaque = m.Get("reasoning_opaque").Str

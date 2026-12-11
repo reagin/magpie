@@ -17,6 +17,9 @@ import (
 	"unsafe"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // parseMemoBody is a Claude Code conversation in a folder, long enough to
@@ -36,7 +39,7 @@ func TestReadersOfAHeldBodyParseItOnce(t *testing.T) {
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
 	body := parseMemoBody(t.Name())
-	holdBody(ctx, body)
+	fastjson.Hold(ctx, body)
 
 	want, err := parse(provider.Anthropic, bytes.Clone(body))
 	if err != nil {
@@ -107,13 +110,10 @@ func TestReadersOfAHeldBodyParseItOnce(t *testing.T) {
 func TestHeldFactsGoWithTheirBody(t *testing.T) {
 	ctx, done := context.WithCancel(context.Background())
 	body := parseMemoBody(t.Name())
-	holdBody(ctx, body)
+	fastjson.Hold(ctx, body)
 	factsOf(provider.Anthropic, body)
-	key := unsafe.SliceData(body)
 	listed := func() bool {
-		heldBodies.Lock()
-		defer heldBodies.Unlock()
-		_, ok := heldBodies.facts[key]
+		_, ok := fastjson.HeldValue(body)
 		return ok
 	}
 	if !listed() {
@@ -135,7 +135,7 @@ func TestHeldFactsGoWithTheirBody(t *testing.T) {
 	// a part of a held body is not the body
 	ctx2, done2 := context.WithCancel(context.Background())
 	defer done2()
-	holdBody(ctx2, body)
+	fastjson.Hold(ctx2, body)
 	factsOf(provider.Anthropic, body[:len(body)-1])
 	if listed() {
 		t.Fatal("a held body's prefix got facts listed under the body")
@@ -147,7 +147,7 @@ func TestHeldFactsGoWithTheirBody(t *testing.T) {
 // real Codex requests, and the items that move a turn or a folder.
 func TestResponsesFactsAsTheWholeParse(t *testing.T) {
 	bodies := map[string][]byte{
-		"large": largeConversation(provider.Responses, "gpt-5.5", 20_000),
+		"large": gwtest.LargeConversation(provider.Responses, "gpt-5.5", 20_000),
 		"reminder after a reply": []byte(`{"model":"m","input":[{"role":"user","content":"fix it"},{"type":"function_call","call_id":"c1","name":"sh","arguments":"{}"},` +
 			`{"type":"function_call_output","call_id":"c1","output":"Current working directory: /not/this"},{"role":"developer","content":"<cwd>/work/b</cwd>"},{"role":"user","content":"and now"}]}`),
 		"standalone output": []byte(`{"model":"m","input":[{"role":"user","content":"go"},{"type":"function_call_output","output":[{"type":"input_text","text":"done"}]}]}`),
@@ -199,7 +199,7 @@ func TestChatAndMessagesFactsAsTheWholeParse(t *testing.T) {
 	}
 	chat := files("workdir/pi-1.1.0.json", "upstream_bodies/chat.json", "upstream_bodies/chat-group.json",
 		"upstream_bodies/anthropic-to-chat.json", "upstream_bodies/responses-to-chat.json")
-	chat["large"] = largeConversation(provider.Chat, "m", 20_000)
+	chat["large"] = gwtest.LargeConversation(provider.Chat, "m", 20_000)
 	chat["said by the model and a tool"] = []byte(`{"model":"m","messages":[{"role":"user","content":"fix it"},` +
 		`{"role":"assistant","content":"<cwd>/said/by/model</cwd>","tool_calls":[{"id":"c1","type":"function","function":{"name":"sh","arguments":"{}"}}]},` +
 		`{"role":"tool","tool_call_id":"c1","content":"Current working directory: /not/this"},{"role":"user","content":[{"type":"text","text":"<cwd>/work/b</cwd> now"}]}]}`)
@@ -211,7 +211,7 @@ func TestChatAndMessagesFactsAsTheWholeParse(t *testing.T) {
 	messages := files("workdir/claude-code-2.1.296.json", "context/claude-code.json", "upstream_bodies/anthropic.json",
 		"upstream_bodies/anthropic-group.json", "upstream_bodies/anthropic-image.json", "upstream_bodies/anthropic-thinking.json",
 		"upstream_bodies/chat-to-anthropic.json", "upstream_bodies/responses-to-anthropic.json")
-	messages["large"] = largeConversation(provider.Anthropic, "claude-opus-5-5", 20_000)
+	messages["large"] = gwtest.LargeConversation(provider.Anthropic, "claude-opus-5-5", 20_000)
 	messages["said by the model and a tool"] = []byte(`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":"fix it"},` +
 		`{"role":"assistant","content":[{"type":"thinking","thinking":"<cwd>/thought</cwd>","signature":"s"},{"type":"text","text":"<cwd>/said/by/model</cwd>"},{"type":"tool_use","id":"t1","name":"sh","input":{}}]},` +
 		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"Current working directory: /not/this"}]},{"role":"user","content":[{"type":"text","text":"<cwd>/work/b</cwd>"}]}]}`)
@@ -240,7 +240,7 @@ func TestChatAndMessagesFactsLeaveTheHistory(t *testing.T) {
 		return least
 	}
 	for _, proto := range []provider.Protocol{provider.Chat, provider.Anthropic} {
-		body := largeConversation(proto, "m", 200_000)
+		body := gwtest.LargeConversation(proto, "m", 200_000)
 		facts := allocated(func() { readFacts(proto, body) })
 		parsed := allocated(func() { _, _ = parse(proto, body) })
 		t.Logf("%s: %d-byte body, facts allocated %d bytes, the whole parse %d", proto, len(body), facts, parsed)
@@ -253,7 +253,7 @@ func TestChatAndMessagesFactsLeaveTheHistory(t *testing.T) {
 	}
 }
 
-// A body too short to be held (under validMemoMin) is parsed for its facts
+// A body too short to be held (under fastjson.MemoMin) is parsed for its facts
 // once, not once for each reader: a request from a short conversation
 // parsed it three times. What is kept is what a parse of its own says,
 // and different bytes, or the same bytes in another protocol, are read
@@ -263,7 +263,7 @@ func TestShortBodyFactsParsedOnce(t *testing.T) {
 		`{"role":"user","content":"fix it"},` +
 		`{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"path":"a"}}]},` +
 		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"` + strings.Repeat("line of a file\\n", 800) + `"}]}]}`)
-	if len(body) < parsedMemoMin || len(body) >= validMemoMin {
+	if len(body) < parsedMemoMin || len(body) >= fastjson.MemoMin {
 		t.Fatalf("the fixture is %d bytes, not a short body the memo keeps", len(body))
 	}
 	var parsed atomic.Int32
@@ -302,9 +302,9 @@ func TestShortBodyFactsParsedOnce(t *testing.T) {
 }
 
 // readFacts' parse keeps none of what it decodes, so its plain ASCII
-// strings are the body's own bytes (decodeJSONFacts): a tool's
+// strings are the body's own bytes (fastjson.DecodeFacts): a tool's
 // description, a message's role and the system prompt were each copied
-// for a parse dropped at once. What it decodes is what decodeJSON does;
+// for a parse dropped at once. What it decodes is what fastjson.Decode does;
 // a string with an escape or past ASCII is still a string of its own.
 func TestFactsDecodeSharesPlainStrings(t *testing.T) {
 	type tool struct {
@@ -323,10 +323,10 @@ func TestFactsDecodeSharesPlainStrings(t *testing.T) {
 	body := []byte(`{"model":"claude-x","escape":"a\"b\\n\u00e9","wide":"漢字 é","empty":"","null":null,` +
 		`"tools":[{"name":"Read","description":"Reads a file."},{"name":"Bash","description":"Runs \"a\" command"}],"stop":["END","\u0041"]}`)
 	var want, got req
-	if err := decodeJSON(body, &want); err != nil {
+	if err := fastjson.Decode(body, &want); err != nil {
 		t.Fatal(err)
 	}
-	if err := decodeJSONFacts(body, &got); err != nil {
+	if err := fastjson.DecodeFacts(body, &got); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -347,9 +347,9 @@ func TestFactsDecodeSharesPlainStrings(t *testing.T) {
 			t.Fatalf("%q, which decodes to other bytes, is the body's", s)
 		}
 	}
-	// decodeJSONView still copies them: its readers may keep a string
+	// fastjson.DecodeView still copies them: its readers may keep a string
 	var view req
-	if err := decodeJSONView(body, &view); err != nil || in(view.Model) {
+	if err := fastjson.DecodeView(body, &view); err != nil || in(view.Model) {
 		t.Fatalf("decodeJSONView shared a string (%v)", err)
 	}
 

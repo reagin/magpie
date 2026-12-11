@@ -35,6 +35,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -2155,7 +2156,7 @@ func codeAssistModelMissing(p provider.Provider, status int, body []byte) bool {
 	if p.Account.Agent != "antigravity" && p.Account.Agent != "gemini" {
 		return false
 	}
-	return bodyHas(body, "NOT_FOUND") || bodyHas(bytes.ToLower(body), "not found")
+	return fastjson.BodyHas(body, "NOT_FOUND") || fastjson.BodyHas(bytes.ToLower(body), "not found")
 }
 
 // retiredWords are how a vendor says the model is retired, though its
@@ -2486,7 +2487,7 @@ func riskRefused(c candidate, status int, header http.Header, body []byte) bool 
 		return false
 	}
 	status = carriedStatus(status, body)
-	return !googleSuspended(c.p, status, body) && !claudeAccountOff(c.p, status, body) && !bodyHas(wordsOf(body), provider.CopilotToSHint)
+	return !googleSuspended(c.p, status, body) && !claudeAccountOff(c.p, status, body) && !fastjson.BodyHas(wordsOf(body), provider.CopilotToSHint)
 }
 
 // elsewhereWeighed is elsewhere on a list of candidates beside their
@@ -2526,7 +2527,7 @@ func retryable(status int, body []byte) bool {
 		// a conversation too long for the model is as long on every
 		// account of it: the agent is told, and compacts
 		return false
-	case status == http.StatusBadRequest && bodyHas(body, claudeTUIErrLead):
+	case status == http.StatusBadRequest && fastjson.BodyHas(body, claudeTUIErrLead):
 		// a tuiRefusal (400) is the same on every account: words quoted
 		// from Claude Code's TUI screen (such as "5-hour usage limit")
 		// must not make the fallback ask the next account
@@ -2801,7 +2802,7 @@ var transportWords = lazyre.New(`(?i)dial (tcp|udp)|connectex|wsarecv|wsasend|i/
 // broke off or said nothing.
 func transportFailed(body []byte) bool {
 	return transportWords.Match(body) || bytes.Contains(body, []byte(errEndedShort.Error())) ||
-		bodyHas(body, didNotStream) || magpieSaid(string(body))
+		fastjson.BodyHas(body, didNotStream) || magpieSaid(string(body))
 }
 
 // noteHeld keeps n as the most prompt tokens the provider's model has
@@ -2971,14 +2972,14 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 			// just turned away for its use (yidasanqian on X)
 			return 0, false
 		}
-		if bodyHas(body, didNotStream) || bodyHas(body, cutVoidWords) {
+		if fastjson.BodyHas(body, didNotStream) || fastjson.BodyHas(body, cutVoidWords) {
 			// a void cut at its length fails the same every ask: the
 			// budget went to reasoning, and mostly would again — the same
 			// one asked again would burn it twice over before the error
 			// (#2972). A group's next member still is.
 			return 0, false
 		}
-		if bodyHas(body, emptyReply) {
+		if fastjson.BodyHas(body, emptyReply) {
 			// a model that answered nothing was asked again in place
 			// already (emptyRetries); asking the whole request again as
 			// often as a vendor's outage multiplied the two, nine asks of a
@@ -3717,7 +3718,7 @@ func (h *holdWriter) see(b []byte) {
 		buf = append([]byte{'\n'}, b...) // the stream starts a line
 	}
 	for _, m := range streamEnds {
-		if bodyHasBytes(buf, m) {
+		if fastjson.BodyHasBytes(buf, m) {
 			h.ended = true
 			return
 		}
@@ -4193,9 +4194,9 @@ func (h *holdWriter) refusalAfter(b []byte) {
 // too — the cost of missing one, a call the agent would run beside the
 // next member's, is the greater.
 func mayCall(b []byte) bool {
-	return bodyHas(b, `"tool_calls"`) ||
-		bodyHas(b, `"tool_use"`) ||
-		bodyHas(b, `"function_call"`)
+	return fastjson.BodyHas(b, `"tool_calls"`) ||
+		fastjson.BodyHas(b, `"tool_use"`) ||
+		fastjson.BodyHas(b, `"function_call"`)
 }
 
 // mayRefuse is whether an event may be the safety filter's refusal, by the
@@ -4203,7 +4204,7 @@ func mayCall(b []byte) bool {
 // a reply that has begun goes through this.
 func mayRefuse(ev []byte) bool {
 	for _, w := range refusalSays {
-		if bodyHasBytes(ev, w) {
+		if fastjson.BodyHasBytes(ev, w) {
 			return true
 		}
 	}
@@ -4665,7 +4666,7 @@ func (h *holdWriter) started() bool {
 // for a reply wanted whole (wantWhole), no answer (#2274). A filter's
 // reason is a refusal, read before this (streamEvent).
 func endedIncomplete(ev []byte) (string, bool) {
-	if !bodyHas(ev, "incomplete") {
+	if !fastjson.BodyHas(ev, "incomplete") {
 		return "", false
 	}
 	var data []byte
@@ -5108,7 +5109,7 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 					thinks = true // its reasoning, said to nobody yet
 					continue
 				}
-				if json.Unmarshal(p, &part) != nil || part.Text != "" || !bodyHas(p, `"text"`) {
+				if json.Unmarshal(p, &part) != nil || part.Text != "" || !fastjson.BodyHas(p, `"text"`) {
 					return eventContent, 0, "" // text, or a call
 				}
 			}
@@ -5137,7 +5138,7 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		// safety buffering, moderation, a verification it recommends.
 		// Taken for content, it let the stream through, and the
 		// response.failed bio_policy after it went to Codex (#248)
-		if bodyHas(data, `"safety_buffering"`) {
+		if fastjson.BodyHas(data, `"safety_buffering"`) {
 			return eventBuffering, 0, ""
 		}
 		return eventLead, 0, ""
@@ -5556,7 +5557,7 @@ func geminiPartSays(p json.RawMessage) bool {
 	var part struct {
 		Text string `json:"text"`
 	}
-	return json.Unmarshal(p, &part) != nil || part.Text != "" || !bodyHas(p, `"text"`)
+	return json.Unmarshal(p, &part) != nil || part.Text != "" || !fastjson.BodyHas(p, `"text"`)
 }
 
 // errorReply says whether a reply that came whole under a success status

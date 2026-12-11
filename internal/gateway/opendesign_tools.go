@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -36,13 +37,13 @@ func openDesign(p provider.Provider) bool {
 // list and the tool_choice and parallel_tool_calls beside it; a body
 // that declares a tool goes as it came.
 func withoutEmptyTools(body []byte) []byte {
-	if !bodyHas(body, `"tools"`) && !bodyHas(body, `"tool_choice"`) && !bodyHas(body, `"parallel_tool_calls"`) {
+	if !fastjson.BodyHas(body, `"tools"`) && !fastjson.BodyHas(body, `"tool_choice"`) && !fastjson.BodyHas(body, `"parallel_tool_calls"`) {
 		return body
 	}
 	var q struct {
 		Tools []json.RawMessage `json:"tools"`
 	}
-	if decodeJSON(body, &q) != nil || len(q.Tools) > 0 {
+	if fastjson.Decode(body, &q) != nil || len(q.Tools) > 0 {
 		return body
 	}
 	return withoutFields(body, "tools", "tool_choice", "parallel_tool_calls")

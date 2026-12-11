@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"unicode"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -246,7 +247,7 @@ func historyCall(s string, names map[string]bool) (c writtenCall, n int, good bo
 // carries the answer it went on to repeat there.
 func callResult(args json.RawMessage) (string, bool) {
 	var a map[string]json.RawMessage
-	if decodeJSON(args, &a) != nil {
+	if fastjson.Decode(args, &a) != nil {
 		return "", false
 	}
 	r, ok := a["result"]
@@ -254,7 +255,7 @@ func callResult(args json.RawMessage) (string, bool) {
 		return "", false
 	}
 	var s string
-	if decodeJSON(r, &s) == nil {
+	if fastjson.Decode(r, &s) == nil {
 		return s, true
 	}
 	return string(r), true
@@ -291,7 +292,7 @@ func chatToolNames(body []byte) map[string]bool {
 			Name string `json:"name"`
 		} `json:"tools"`
 	}
-	if decodeJSON(body, &q) != nil || len(q.Tools) == 0 {
+	if fastjson.Decode(body, &q) != nil || len(q.Tools) == 0 {
 		return nil
 	}
 	m := map[string]bool{}
@@ -577,7 +578,7 @@ func paramCall(s string, names map[string]bool) (writtenCall, int, bool) {
 		val := strings.Trim(s[n:end], "\r\n")
 		val = strings.TrimSuffix(val, cutMark(val))
 		var v any
-		if decodeJSON([]byte(strings.TrimSpace(val)), &v) == nil {
+		if fastjson.Decode([]byte(strings.TrimSpace(val)), &v) == nil {
 			args[key] = v
 		} else {
 			args[key] = val
@@ -622,7 +623,7 @@ func glmCall(s string, names map[string]bool) (writtenCall, int, bool) {
 		}
 		key, val := strings.TrimSpace(s[n+p[2]:n+p[3]]), s[n+p[4]:n+p[5]]
 		var v any
-		if decodeJSON([]byte(strings.TrimSpace(val)), &v) == nil {
+		if fastjson.Decode([]byte(strings.TrimSpace(val)), &v) == nil {
 			args[key] = v
 		} else {
 			args[key] = val
@@ -665,7 +666,7 @@ func dsmlCall(s, name string, open int, names map[string]bool) (writtenCall, int
 			continue
 		}
 		var v any
-		if decodeJSON([]byte(strings.TrimSpace(val)), &v) == nil {
+		if fastjson.Decode([]byte(strings.TrimSpace(val)), &v) == nil {
 			args[p[1]] = v
 		} else {
 			args[p[1]] = val
@@ -687,14 +688,14 @@ func callArgs(raw json.RawMessage) (json.RawMessage, bool) {
 	}
 	if raw[0] == '"' {
 		var s string
-		if decodeJSON(raw, &s) != nil {
+		if fastjson.Decode(raw, &s) != nil {
 			return nil, false
 		}
 		fixed, _ := escapeRawControls(strings.TrimSpace(s))
 		raw = json.RawMessage(fixed)
 	}
 	var m map[string]any
-	if decodeJSON(raw, &m) != nil {
+	if fastjson.Decode(raw, &m) != nil {
 		return nil, false
 	}
 	b, err := json.Marshal(m)
@@ -868,7 +869,7 @@ func (t *textCallTidy) chunk(delta map[string]any, finish any) []byte {
 		}
 	}
 	c["choices"] = []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}
-	b, _ := marshalPlain(c)
+	b, _ := fastjson.MarshalPlain(c)
 	return append(append([]byte("data: "), b...), '\n', '\n')
 }
 
@@ -965,7 +966,7 @@ func (t *textCallTidy) line(line []byte) []byte {
 	if len(delta) == 0 && ch["finish_reason"] == nil && ev["usage"] == nil {
 		return pre // nothing left to say
 	}
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	if err != nil {
 		return append(pre, line...)
 	}
@@ -976,8 +977,8 @@ func (t *textCallTidy) line(line []byte) []byte {
 // written into its text, for a request that offered names: one of
 // textCallMarks' words is in it, however its JSON escapes the brackets.
 func mayWriteCalls(b []byte, names map[string]bool) bool {
-	return names != nil && (bodyHas(b, "tool_call") || bodyHas(b, "DSML") ||
-		bodyHas(b, "invoke name=") || bodyHas(b, "function_calls"))
+	return names != nil && (fastjson.BodyHas(b, "tool_call") || fastjson.BodyHas(b, "DSML") ||
+		fastjson.BodyHas(b, "invoke name=") || fastjson.BodyHas(b, "function_calls"))
 }
 
 // wholeTextCalls reads the calls written into the content of a whole Chat
@@ -992,9 +993,9 @@ func wholeTextCalls(msg map[string]json.RawMessage, names map[string]bool) (wrot
 		return false, false
 	}
 	var native []json.RawMessage
-	made := decodeJSON(msg["tool_calls"], &native) == nil && len(native) > 0
+	made := fastjson.Decode(msg["tool_calls"], &native) == nil && len(native) > 0
 	var s string
-	if decodeJSON(msg["content"], &s) != nil {
+	if fastjson.Decode(msg["content"], &s) != nil {
 		return false, false
 	}
 	at, _ := textCallAt(s)
@@ -1008,7 +1009,7 @@ func wholeTextCalls(msg map[string]json.RawMessage, names map[string]bool) (wrot
 			return false, false
 		}
 		if text := strings.TrimRight(s[:at], " \t\r\n"); text != "" {
-			msg["content"], _ = marshalPlain(text)
+			msg["content"], _ = fastjson.MarshalPlain(text)
 		} else {
 			msg["content"] = json.RawMessage("null")
 		}
@@ -1021,7 +1022,7 @@ func wholeTextCalls(msg map[string]json.RawMessage, names map[string]bool) (wrot
 	text := s[:at] + rest
 	if len(calls) == 0 {
 		// tags and nothing else, dropped as a stream drops them
-		msg["content"], _ = marshalPlain(text)
+		msg["content"], _ = fastjson.MarshalPlain(text)
 		return true, false
 	}
 	tcs := make([]map[string]any, len(calls))
@@ -1030,10 +1031,10 @@ func wholeTextCalls(msg map[string]json.RawMessage, names map[string]bool) (wrot
 			"function": map[string]any{"name": c.Name, "arguments": string(c.Args)}}
 	}
 	if text != "" {
-		msg["content"], _ = marshalPlain(text)
+		msg["content"], _ = fastjson.MarshalPlain(text)
 	} else {
 		msg["content"] = json.RawMessage("null")
 	}
-	msg["tool_calls"], _ = marshalPlain(tcs)
+	msg["tool_calls"], _ = fastjson.MarshalPlain(tcs)
 	return true, true
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -165,7 +166,7 @@ func TestResponsesSealedReasoningStaysWithResponses(t *testing.T) {
 func withID(t *testing.T, raw, id string) string {
 	t.Helper()
 	var m map[string]any
-	if err := decodeJSON([]byte(raw), &m); err != nil {
+	if err := fastjson.Decode([]byte(raw), &m); err != nil {
 		t.Fatal(err)
 	}
 	m["id"] = id

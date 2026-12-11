@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -19,7 +20,7 @@ func TestInfoCountsModelsOnceAChange(t *testing.T) {
 		w := httptest.NewRecorder()
 		s.info(w, r)
 		var out struct{ Models float64 }
-		if err := decodeJSON(w.Body.Bytes(), &out); err != nil {
+		if err := fastjson.Decode(w.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
 		return out.Models

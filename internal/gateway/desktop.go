@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/desktopdir"
 	"github.com/yetone/magpie/internal/platform/lastgood"
@@ -1163,7 +1164,7 @@ const desktopTitlePrompt = "You write short session titles."
 // desktopTitle: the request's system prompt is Desktop's title prompt, as a
 // string (Desktop's client) or one of its text blocks (Claude Code's).
 func desktopTitle(body []byte) bool {
-	if !bodyHas(body, desktopTitlePrompt) {
+	if !fastjson.BodyHas(body, desktopTitlePrompt) {
 		return false
 	}
 	var v struct {
@@ -1224,7 +1225,7 @@ func desktopSearchTier() string {
 // gateway mode disables GrowthBook, so its small-model flag defaults off and
 // it asks on the session's model even when haiku is picked.
 func desktopSearchCall(body []byte) bool {
-	if !bodyHas(body, `"tool_choice"`) || !bodyHas(body, `web_search_`) {
+	if !fastjson.BodyHas(body, `"tool_choice"`) || !fastjson.BodyHas(body, `web_search_`) {
 		return false
 	}
 	var v struct {
@@ -1253,7 +1254,7 @@ func desktopSearchCall(body []byte) bool {
 // hasTools: the request offers the model tools (Anthropic's, Chat's and
 // Responses' "tools" alike).
 func hasTools(body []byte) bool {
-	if !bodyHas(body, `"tools"`) {
+	if !fastjson.BodyHas(body, `"tools"`) {
 		return false
 	}
 	var v struct {

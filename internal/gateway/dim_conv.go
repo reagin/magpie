@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -28,20 +29,20 @@ func dimConv(agent string, body []byte) string {
 		Input    json.RawMessage `json:"input"`
 		Contents json.RawMessage `json:"contents"`
 	}
-	if decodeJSONView(body, &m) != nil {
+	if fastjson.DecodeView(body, &m) != nil {
 		return ""
 	}
-	items := elementsOf(m.Messages)
+	items := fastjson.ElementsOf(m.Messages)
 	if len(items) == 0 {
-		items = elementsOf(m.Input)
+		items = fastjson.ElementsOf(m.Input)
 	}
 	if len(items) == 0 {
-		items = elementsOf(m.Contents)
+		items = fastjson.ElementsOf(m.Contents)
 	}
 	if len(items) == 0 {
 		// Responses' input as a string: the user's words alone
 		var s string
-		if decodeJSONView(m.Input, &s) == nil && userWords(s) != "" {
+		if fastjson.DecodeView(m.Input, &s) == nil && userWords(s) != "" {
 			return sessions.DimConv(s)
 		}
 		return ""
@@ -52,11 +53,11 @@ func dimConv(agent string, body []byte) string {
 			Content json.RawMessage `json:"content"`
 			Parts   json.RawMessage `json:"parts"` // Gemini's
 		}
-		if decodeJSONView(it, &msg) != nil || msg.Role != "user" {
+		if fastjson.DecodeView(it, &msg) != nil || msg.Role != "user" {
 			continue
 		}
 		var s string
-		if decodeJSONView(msg.Content, &s) == nil {
+		if fastjson.DecodeView(msg.Content, &s) == nil {
 			if userWords(s) != "" {
 				return sessions.DimConv(s)
 			}
@@ -64,14 +65,14 @@ func dimConv(agent string, body []byte) string {
 		}
 		// a list of parts: Chat's, Messages' and Responses' text, or
 		// Gemini's, one message each of Dim's or several merged into one
-		for _, parts := range [][]json.RawMessage{elementsOf(msg.Content), elementsOf(msg.Parts)} {
+		for _, parts := range [][]json.RawMessage{fastjson.ElementsOf(msg.Content), fastjson.ElementsOf(msg.Parts)} {
 			for _, p := range parts {
 				var b struct {
 					Type    string `json:"type"`
 					Text    string `json:"text"`
 					Thought bool   `json:"thought"`
 				}
-				if decodeJSONView(p, &b) != nil {
+				if fastjson.DecodeView(p, &b) != nil {
 					continue
 				}
 				if (b.Type == "text" || b.Type == "input_text" || b.Type == "" && !b.Thought) && userWords(b.Text) != "" {

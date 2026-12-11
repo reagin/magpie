@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -71,8 +72,8 @@ func busy(status int, body []byte) bool {
 	switch {
 	case busyStatus(status):
 		return failure(status, body) == failOther && !protectionRefused(status, body) &&
-			!bodyHas(body, didNotStream) &&
-			!bodyHas(body, cutVoidWords) &&
+			!fastjson.BodyHas(body, didNotStream) &&
+			!fastjson.BodyHas(body, cutVoidWords) &&
 			!queued(body)
 	case status == 429:
 		return failure(status, body) == failRate && !moneySaid(body) && !walled(body)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/gen2brain/h265/heic"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -76,11 +77,11 @@ var heicEncode = encodeHEIC
 // mayHoldHEIC is whether the body may have a HEIC in it: an image/heic or
 // image/heif type, or the base64 of an HEVC still's ftyp.
 func mayHoldHEIC(body []byte) bool {
-	if bodyHas(body, "image/hei") || bodyHas(body, `image\/hei`) {
+	if fastjson.BodyHas(body, "image/hei") || fastjson.BodyHas(body, `image\/hei`) {
 		return true
 	}
 	for rest := body; ; {
-		i := bodyIndex(rest, "eXB")
+		i := fastjson.BodyIndex(rest, "eXB")
 		if i < 0 {
 			return false
 		}
@@ -276,12 +277,12 @@ func pictureWritten(img image.Image, pixels int) (string, []byte) {
 // its other fields as they were; nil when the block can't be read.
 func withImageData(proto provider.Protocol, block json.RawMessage, mime, b64 string) json.RawMessage {
 	var m map[string]json.RawMessage
-	if decodeJSON(block, &m) != nil {
+	if fastjson.Decode(block, &m) != nil {
 		return nil
 	}
 	set := func(field string, values map[string]string) bool {
 		inner := map[string]json.RawMessage{}
-		if len(m[field]) > 0 && decodeJSON(m[field], &inner) != nil {
+		if len(m[field]) > 0 && fastjson.Decode(m[field], &inner) != nil {
 			return false
 		}
 		for k, v := range values {
@@ -294,7 +295,7 @@ func withImageData(proto provider.Protocol, block json.RawMessage, mime, b64 str
 	switch proto {
 	case provider.Chat:
 		var s string
-		if decodeJSON(m["image_url"], &s) == nil {
+		if fastjson.Decode(m["image_url"], &s) == nil {
 			m["image_url"], _ = json.Marshal(url)
 		} else if !set("image_url", map[string]string{"url": url}) {
 			return nil

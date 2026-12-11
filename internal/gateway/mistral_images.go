@@ -3,6 +3,8 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // mistralMaxImages is the most images Mistral takes in one request: past
@@ -35,11 +37,11 @@ func mistralImageLimit(body []byte) []byte {
 		return body
 	}
 	var q map[string]json.RawMessage
-	if decodeJSON(body, &q) != nil {
+	if fastjson.Decode(body, &q) != nil {
 		return body
 	}
 	var msgs []json.RawMessage
-	if decodeJSON(q["messages"], &msgs) != nil {
+	if fastjson.Decode(q["messages"], &msgs) != nil {
 		return body
 	}
 	type slot struct{ msg, part int }
@@ -48,12 +50,12 @@ func mistralImageLimit(body []byte) []byte {
 	lists := make([][]json.RawMessage, len(msgs))
 	for i, raw := range msgs {
 		var m map[string]json.RawMessage
-		if decodeJSON(raw, &m) != nil {
+		if fastjson.Decode(raw, &m) != nil {
 			continue
 		}
 		c := bytes.TrimSpace(m["content"])
 		var list []json.RawMessage
-		if len(c) == 0 || c[0] != '[' || decodeJSON(c, &list) != nil {
+		if len(c) == 0 || c[0] != '[' || fastjson.Decode(c, &list) != nil {
 			continue
 		}
 		parsed[i], lists[i] = m, list
@@ -61,7 +63,7 @@ func mistralImageLimit(body []byte) []byte {
 			var t struct {
 				Type string `json:"type"`
 			}
-			if decodeJSON(part, &t) == nil && t.Type == "image_url" {
+			if fastjson.Decode(part, &t) == nil && t.Type == "image_url" {
 				images = append(images, slot{i, j})
 			}
 		}
@@ -69,7 +71,7 @@ func mistralImageLimit(body []byte) []byte {
 	if len(images) <= mistralMaxImages {
 		return body
 	}
-	text, _ := marshalPlain(map[string]string{"type": "text", "text": mistralImagesLeft})
+	text, _ := fastjson.MarshalPlain(map[string]string{"type": "text", "text": mistralImagesLeft})
 	touched := map[int]bool{}
 	drop := (len(images) - mistralMaxImages + mistralImageStep - 1) / mistralImageStep * mistralImageStep
 	for _, s := range images[:min(drop, len(images))] {
@@ -77,15 +79,15 @@ func mistralImageLimit(body []byte) []byte {
 		touched[s.msg] = true
 	}
 	for i := range touched {
-		parsed[i]["content"], _ = marshalPlain(lists[i])
-		nb, err := marshalPlain(parsed[i])
+		parsed[i]["content"], _ = fastjson.MarshalPlain(lists[i])
+		nb, err := fastjson.MarshalPlain(parsed[i])
 		if err != nil {
 			return body
 		}
 		msgs[i] = nb
 	}
-	q["messages"], _ = marshalPlain(msgs)
-	nb, err := marshalPlain(q)
+	q["messages"], _ = fastjson.MarshalPlain(msgs)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}

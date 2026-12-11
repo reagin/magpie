@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // ---- Google Gemini API (client side) ----------------------------------------
@@ -126,7 +128,7 @@ func geminiBodyEffort(body []byte) string {
 			ThinkingConfig *gThinking `json:"thinkingConfig"`
 		} `json:"generationConfig"`
 	}
-	if decodeJSON(geminiCamel(body), &g) != nil || g.GenerationConfig == nil || g.GenerationConfig.ThinkingConfig == nil {
+	if fastjson.Decode(geminiCamel(body), &g) != nil || g.GenerationConfig == nil || g.GenerationConfig.ThinkingConfig == nil {
 		return ""
 	}
 	return g.GenerationConfig.ThinkingConfig.effort()
@@ -143,7 +145,7 @@ func buildGemini(r *Request, model string) ([]byte, error) {
 		return nil, err
 	}
 	req["model"] = model
-	return marshalBody(req, "")
+	return fastjson.MarshalBody(req, "")
 }
 
 // geminiRequest is the request inside the Code Assist envelope that
@@ -191,7 +193,7 @@ func geminiRequest(r *Request, model, agent string) (map[string]any, error) {
 // (#934). The values that are the caller's own — a call's args, a
 // result's response, the schemas — keep their keys as they are.
 func geminiCamel(body []byte) []byte {
-	if !bodyHas(body, "_") {
+	if !fastjson.BodyHas(body, "_") {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -79,7 +80,7 @@ func cloneOf(r *http.Request) string {
 // cloneByPrompt is the clone whose own words begin one of body's system
 // blocks, "" when none's do.
 func cloneByPrompt(body []byte) string {
-	sys := topGet(body, "system")
+	sys := fastjson.TopGet(body, "system")
 	var texts []string
 	switch {
 	case sys.Type == gjson.String:

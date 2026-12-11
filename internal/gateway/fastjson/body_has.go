@@ -1,4 +1,4 @@
-package gateway
+package fastjson
 
 import (
 	"bytes"
@@ -6,18 +6,18 @@ import (
 	"unsafe"
 )
 
-// bodyHas is bytes.Contains(b, sep) for the request path's many "is this
+// BodyHas is bytes.Contains(b, sep) for the request path's many "is this
 // key in the body at all" checks. Most of their needles begin with a
 // quote, the commonest byte in JSON: bytes.Index stops at every quote,
 // soon gives up on that, and compares at every byte of the body, ~45
 // times a request. A 2 MB body spent ~9 ms a request there, a third of
-// the gateway's CPU (BenchmarkLargeRequest). bodyHas looks for the
+// the gateway's CPU (BenchmarkLargeRequest). BodyHas looks for the
 // needle's rarest byte instead, which the CPU finds many bytes at a
 // time, and compares the needle only where that byte is.
-func bodyHas(b []byte, sep string) bool { return bodyIndex(b, sep) >= 0 }
+func BodyHas(b []byte, sep string) bool { return BodyIndex(b, sep) >= 0 }
 
-// bodyIndex is bytes.Index(b, sep), found as bodyHas finds it.
-func bodyIndex(b []byte, sep string) int {
+// BodyIndex is bytes.Index(b, sep), found as BodyHas finds it.
+func BodyIndex(b []byte, sep string) int {
 	if len(sep) < 2 || len(b) < 1024 {
 		return indexStr(b, sep)
 	}
@@ -79,24 +79,24 @@ func rarestByte(sep string) int {
 	return k
 }
 
-// bodyHasBytes is bodyHas for a needle kept as bytes.
-func bodyHasBytes(b, sep []byte) bool { return bodyIndex(b, bytesStr(sep)) >= 0 }
+// BodyHasBytes is BodyHas for a needle kept as bytes.
+func BodyHasBytes(b, sep []byte) bool { return BodyIndex(b, BytesStr(sep)) >= 0 }
 
-// bodyIndexBytes is bodyIndex for a needle kept as bytes.
-func bodyIndexBytes(b, sep []byte) int { return bodyIndex(b, bytesStr(sep)) }
+// BodyIndexBytes is BodyIndex for a needle kept as bytes.
+func BodyIndexBytes(b, sep []byte) int { return BodyIndex(b, BytesStr(sep)) }
 
-// bytesStr reads b as a string without copying it; b must not change
+// BytesStr reads b as a string without copying it; b must not change
 // while the string is in use.
-func bytesStr(b []byte) string { return unsafe.String(unsafe.SliceData(b), len(b)) }
+func BytesStr(b []byte) string { return unsafe.String(unsafe.SliceData(b), len(b)) }
 
-// bodyHasValue says whether b holds key, then spaces, a colon, spaces
+// BodyHasValue says whether b holds key, then spaces, a colon, spaces
 // and one of vals: the regexp key\s*:\s*(vals...), \s being regexp's
 // [\t\n\f\r ]. Such a regexp ran its machine from every "name" or "type"
 // of a body, ~4% of a 2 MB request's CPU (BenchmarkLargeRequest);
-// bodyHasValue finds the key as bodyHas does and looks only after it.
-func bodyHasValue(b []byte, key string, vals ...string) bool {
+// BodyHasValue finds the key as BodyHas does and looks only after it.
+func BodyHasValue(b []byte, key string, vals ...string) bool {
 	for i := 0; i < len(b); {
-		n := bodyIndex(b[i:], key)
+		n := BodyIndex(b[i:], key)
 		if n < 0 {
 			return false
 		}

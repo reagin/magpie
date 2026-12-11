@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
@@ -293,7 +294,7 @@ func readJev(b []byte, intents []string, levels bool, prev before, effort bool) 
 			Output int `json:"output_tokens"`
 		} `json:"usage"`
 	}
-	if err := decodeJSON(b, &out); err != nil {
+	if err := fastjson.Decode(b, &out); err != nil {
 		return verdict{}, answerError{fmt.Errorf("not a System One answer")}
 	}
 	// a question the model declined (OpenAI's Decisions API answers it
@@ -463,7 +464,7 @@ func (s *Server) jevLevelled(ctx context.Context, p provider.Provider, model str
 			Score *float64 `json:"score"`
 		} `json:"answers"`
 	}
-	if decodeJSON(b, &out) != nil {
+	if fastjson.Decode(b, &out) != nil {
 		return levelling{}, answerError{fmt.Errorf("not a System One answer")}
 	}
 	if a := out.Answers["levels"]; a.Noul == nil {
@@ -593,7 +594,7 @@ func (s *Server) systemOne(ctx context.Context, p provider.Provider, model strin
 				Output int `json:"output_tokens"`
 			} `json:"usage"`
 		}
-		_ = decodeJSON(b, &use)
+		_ = fastjson.Decode(b, &use)
 		rec.Served, rec.Input, rec.Output = use.Model, use.Usage.Input, use.Usage.Output
 	}
 	rec.Millis = time.Since(start).Milliseconds()
@@ -742,7 +743,7 @@ func (s *Server) serveSystemOneBody(w http.ResponseWriter, r *http.Request, body
 	var q struct {
 		Model string `json:"model"`
 	}
-	if decodeJSON(body, &q) != nil {
+	if fastjson.Decode(body, &q) != nil {
 		writeError(w, provider.Chat, http.StatusBadRequest, "not a System One request")
 		return
 	}
@@ -855,7 +856,7 @@ func withEffort(proto provider.Protocol, body []byte, effort string) []byte {
 		OutputConfig map[string]any `json:"output_config"`
 		MaxTokens    int            `json:"max_tokens"`
 	}
-	if effort == "" || decodeJSON(body, &v) != nil {
+	if effort == "" || fastjson.Decode(body, &v) != nil {
 		return body
 	}
 	switch proto {
@@ -925,7 +926,7 @@ func requestEffort(proto provider.Protocol, body []byte) string {
 			Effort string `json:"effort"`
 		} `json:"output_config"`
 	}
-	if decodeJSON(body, &v) != nil || v.Thinking == nil || v.Thinking.Type != "enabled" && v.Thinking.Type != "adaptive" {
+	if fastjson.Decode(body, &v) != nil || v.Thinking == nil || v.Thinking.Type != "enabled" && v.Thinking.Type != "adaptive" {
 		return ""
 	}
 	if e := effortOf(v.OutputConfig.Effort); e != "" {
@@ -954,7 +955,7 @@ func outputConfigEffort(body []byte) string {
 			} `json:"output_config"`
 		} `json:"messages"`
 	}
-	if decodeJSON(body, &v) != nil {
+	if fastjson.Decode(body, &v) != nil {
 		return ""
 	}
 	if e := effortOf(v.OutputConfig.Effort); e != "" {
@@ -1029,7 +1030,7 @@ func levelBeside(body []byte, oc map[string]any, level string) map[string]any {
 	if effortOfBudget(budgetOf(level)) == level {
 		return nil
 	}
-	if model := topGet(body, "model").String(); !adaptiveOnly(model) {
+	if model := fastjson.TopGet(body, "model").String(); !adaptiveOnly(model) {
 		if _, _, claude := claudeVersionOf(model); claude {
 			return nil
 		}
@@ -1056,7 +1057,7 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 		var v struct {
 			Reasoning map[string]any `json:"reasoning"`
 		}
-		if decodeJSON(body, &v) != nil {
+		if fastjson.Decode(body, &v) != nil {
 			return body
 		}
 		if v.Reasoning == nil {
@@ -1073,7 +1074,7 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 			} `json:"thinking"`
 			MaxTokens int `json:"max_tokens"`
 		}
-		if decodeJSON(body, &v) != nil {
+		if fastjson.Decode(body, &v) != nil {
 			return body
 		}
 		if effort == "none" {
@@ -1100,7 +1101,7 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 		var v struct {
 			Model string `json:"model"`
 		}
-		if decodeJSON(body, &v) != nil {
+		if fastjson.Decode(body, &v) != nil {
 			return body
 		}
 		return withGeminiEffort(body, v.Model, effort)
@@ -1128,7 +1129,7 @@ func agyLevelAsked(agent string, proto provider.Protocol, body []byte) bool {
 			} `json:"thinking_config"`
 		} `json:"generation_config"`
 	}
-	if decodeJSON(body, &v) != nil {
+	if fastjson.Decode(body, &v) != nil {
 		return false
 	}
 	if v.GC != nil && v.GC.TC != nil && strings.TrimSpace(v.GC.TC.Level) != "" {
@@ -1308,7 +1309,7 @@ func askedLevel(proto provider.Protocol, body []byte) string {
 			Type string `json:"type"`
 		} `json:"thinking"`
 	}
-	if decodeJSON(body, &v) == nil && v.Thinking != nil && v.Thinking.Type == "disabled" {
+	if fastjson.Decode(body, &v) == nil && v.Thinking != nil && v.Thinking.Type == "disabled" {
 		return "none"
 	}
 	return ""

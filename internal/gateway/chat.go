@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -94,7 +95,7 @@ func chatEffort(c *cRequest) string {
 		Effort string `json:"effort"`
 	}
 	for _, raw := range []json.RawMessage{c.Reasoning, c.OutputConfig} {
-		if len(raw) > 0 && decodeJSON(raw, &o) == nil {
+		if len(raw) > 0 && fastjson.Decode(raw, &o) == nil {
 			if e := effortOf(o.Effort); e != "" {
 				return e
 			}
@@ -104,7 +105,7 @@ func chatEffort(c *cRequest) string {
 		Type   string `json:"type"`
 		Budget int    `json:"budget_tokens"`
 	}
-	if len(c.Thinking) > 0 && decodeJSON(c.Thinking, &th) == nil && th.Type == "enabled" {
+	if len(c.Thinking) > 0 && fastjson.Decode(c.Thinking, &th) == nil && th.Type == "enabled" {
 		return effortOfBudget(th.Budget)
 	}
 	return ""
@@ -118,15 +119,15 @@ func parseChat(body []byte) (*Request, error) { return readChat(body, false) }
 // plugin's request is read for its work folder on every try (tellWorkPlace),
 // and a long conversation's history was most of what that allocated (#3472).
 //
-// The body is read as a view (decodeJSONView) either way: every message's
+// The body is read as a view (fastjson.DecodeView) either way: every message's
 // content is read into strings of its own (chatParts, toolOutput,
 // stringOrText), so a copy of each raw value first was a second copy of
 // the conversation, 12 of the 25 GB readChat allocated in 2.5 hours of a
 // user's gateway. The raw values the Request keeps (keep) are copied as
-// decodeJSON would have.
+// fastjson.Decode would have.
 func readChat(body []byte, facts bool) (*Request, error) {
 	keep := func(raw json.RawMessage) json.RawMessage {
-		if facts || len(raw) == 0 || inHeldBody(raw) {
+		if facts || len(raw) == 0 || fastjson.InHeld(raw) {
 			return raw
 		}
 		return bytes.Clone(raw)
@@ -134,9 +135,9 @@ func readChat(body []byte, facts bool) (*Request, error) {
 	body = liftMessageTools(body) // a request handle didn't see (#2322)
 	body = shapeChatTools(body)   // and its tools in another API's shape (#2622)
 	var c cRequest
-	decode := decodeJSONView
+	decode := fastjson.DecodeView
 	if facts {
-		decode = decodeJSONFacts
+		decode = fastjson.DecodeFacts
 	}
 	if err := decode(body, &c); err != nil {
 		return nil, fmt.Errorf("invalid request: %v", err)
@@ -152,10 +153,10 @@ func readChat(body []byte, facts bool) (*Request, error) {
 	}
 	r.ThinkOff = strings.EqualFold(strings.TrimSpace(c.ReasoningEffort), "none")
 	var stop string
-	if decodeJSON(c.Stop, &stop) == nil && stop != "" {
+	if fastjson.Decode(c.Stop, &stop) == nil && stop != "" {
 		r.Stop = []string{stop}
 	} else {
-		decodeJSON(c.Stop, &r.Stop)
+		fastjson.Decode(c.Stop, &r.Stop)
 	}
 	var sys []string
 	replied := false
@@ -286,7 +287,7 @@ func readChat(body []byte, facts bool) (*Request, error) {
 		r.Tools = append(r.Tools, Tool{Name: t.Function.Name, Description: t.Function.Description, Schema: keep(t.Function.Parameters), Strict: t.Function.Strict != nil && *t.Function.Strict})
 	}
 	var tc string
-	if decodeJSON(c.ToolChoice, &tc) == nil {
+	if fastjson.Decode(c.ToolChoice, &tc) == nil {
 		r.ToolChoice = tc
 	} else {
 		var o struct {
@@ -295,7 +296,7 @@ func readChat(body []byte, facts bool) (*Request, error) {
 				Name string `json:"name"`
 			} `json:"function"`
 		}
-		if decodeJSON(c.ToolChoice, &o) == nil && o.Function.Name != "" {
+		if fastjson.Decode(c.ToolChoice, &o) == nil && o.Function.Name != "" {
 			r.ToolChoice = "name:" + o.Function.Name
 		}
 	}
@@ -305,12 +306,12 @@ func readChat(body []byte, facts bool) (*Request, error) {
 // chatFactParts reads the part kinds and text of a Chat message for readFacts
 // without unquoting or copying inline image/file/video/audio payloads.
 func chatFactParts(raw json.RawMessage) []Part {
-	trimmed := trimJSON(raw)
+	trimmed := fastjson.Trim(raw)
 	if len(trimmed) == 0 {
 		return nil
 	}
 	if trimmed[0] == '"' {
-		if s, ok := factStringView(trimmed); ok && s != "" {
+		if s, ok := fastjson.FactStringView(trimmed); ok && s != "" {
 			return []Part{{Kind: Text, Text: s}}
 		}
 		return nil
@@ -320,7 +321,7 @@ func chatFactParts(raw json.RawMessage) []Part {
 	}
 	var out []Part
 	fallback := false
-	eachElement(trimmed, func(el []byte) bool {
+	fastjson.EachElement(trimmed, func(el []byte) bool {
 		if len(el) == 0 || string(el) == "null" {
 			return true
 		}
@@ -329,36 +330,36 @@ func chatFactParts(raw json.RawMessage) []Part {
 			return false
 		}
 		var typ, textRaw, fileRaw, videoRaw, audioRaw, dataRaw, mediaTypeRaw []byte
-		eachMember(el, func(k, v []byte) bool {
+		fastjson.EachMember(el, func(k, v []byte) bool {
 			switch {
-			case keyIs(k, "type"):
+			case fastjson.KeyIs(k, "type"):
 				if v[0] != '"' && v[0] != 'n' {
 					fallback = true
 					return false
 				}
-				if s, ok := stringBytes(v); ok {
+				if s, ok := fastjson.StringBytes(v); ok {
 					typ = s
 				}
-			case keyIs(k, "text"):
+			case fastjson.KeyIs(k, "text"):
 				if v[0] != '"' && v[0] != 'n' {
 					fallback = true
 					return false
 				}
 				textRaw = v
-			case keyIs(k, "file"):
+			case fastjson.KeyIs(k, "file"):
 				fileRaw = v
-			case keyIs(k, "video_url"):
+			case fastjson.KeyIs(k, "video_url"):
 				videoRaw = v
-			case keyIs(k, "input_audio"):
+			case fastjson.KeyIs(k, "input_audio"):
 				audioRaw = v
-			case keyIs(k, "data"):
+			case fastjson.KeyIs(k, "data"):
 				dataRaw = v
-			case keyIs(k, "mediaType"):
+			case fastjson.KeyIs(k, "mediaType"):
 				mediaTypeRaw = v
-			case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "text"),
-				isFoldOnlyKey(k, "file"), isFoldOnlyKey(k, "video_url"),
-				isFoldOnlyKey(k, "input_audio"), isFoldOnlyKey(k, "data"),
-				isFoldOnlyKey(k, "mediaType"):
+			case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "text"),
+				fastjson.IsFoldOnlyKey(k, "file"), fastjson.IsFoldOnlyKey(k, "video_url"),
+				fastjson.IsFoldOnlyKey(k, "input_audio"), fastjson.IsFoldOnlyKey(k, "data"),
+				fastjson.IsFoldOnlyKey(k, "mediaType"):
 				fallback = true
 				return false
 			}
@@ -372,7 +373,7 @@ func chatFactParts(raw json.RawMessage) []Part {
 			var t string
 			if len(textRaw) > 0 && textRaw[0] == '"' {
 				var ok bool
-				if t, ok = factStringView(textRaw); !ok {
+				if t, ok = fastjson.FactStringView(textRaw); !ok {
 					fallback = true
 					return false
 				}
@@ -383,13 +384,13 @@ func chatFactParts(raw json.RawMessage) []Part {
 		case "file":
 			var fd, fid []byte
 			if len(fileRaw) > 0 && fileRaw[0] == '{' {
-				eachMember(fileRaw, func(k, v []byte) bool {
+				fastjson.EachMember(fileRaw, func(k, v []byte) bool {
 					switch {
-					case keyIs(k, "file_data"):
+					case fastjson.KeyIs(k, "file_data"):
 						fd = v
-					case keyIs(k, "file_id"):
+					case fastjson.KeyIs(k, "file_id"):
 						fid = v
-					case isFoldOnlyKey(k, "file_data"), isFoldOnlyKey(k, "file_id"):
+					case fastjson.IsFoldOnlyKey(k, "file_data"), fastjson.IsFoldOnlyKey(k, "file_id"):
 						fallback = true
 						return false
 					}
@@ -399,26 +400,26 @@ func chatFactParts(raw json.RawMessage) []Part {
 					return false
 				}
 			}
-			if jsonDataNonEmpty(fd) || jsonStringNonEmpty(fid) {
+			if fastjson.DataNonEmpty(fd) || fastjson.StringNonEmpty(fid) {
 				out = append(out, Part{Kind: File})
 			} else if len(mediaTypeRaw) > 0 && mediaTypeRaw[0] == '"' {
-				mt, ok := factStringView(mediaTypeRaw)
+				mt, ok := fastjson.FactStringView(mediaTypeRaw)
 				if !ok {
 					fallback = true
 					return false
 				}
-				if strings.HasPrefix(strings.ToLower(mt), "video/") && jsonDataNonEmpty(dataRaw) {
+				if strings.HasPrefix(strings.ToLower(mt), "video/") && fastjson.DataNonEmpty(dataRaw) {
 					out = append(out, Part{Kind: File})
 				}
 			}
 		case "video_url":
 			var u []byte
 			if len(videoRaw) > 0 && videoRaw[0] == '{' {
-				eachMember(videoRaw, func(k, v []byte) bool {
+				fastjson.EachMember(videoRaw, func(k, v []byte) bool {
 					switch {
-					case keyIs(k, "url"):
+					case fastjson.KeyIs(k, "url"):
 						u = v
-					case isFoldOnlyKey(k, "url"):
+					case fastjson.IsFoldOnlyKey(k, "url"):
 						fallback = true
 						return false
 					}
@@ -428,17 +429,17 @@ func chatFactParts(raw json.RawMessage) []Part {
 					return false
 				}
 			}
-			if jsonDataNonEmpty(u) {
+			if fastjson.DataNonEmpty(u) {
 				out = append(out, Part{Kind: File})
 			}
 		case "input_audio":
 			var d []byte
 			if len(audioRaw) > 0 && audioRaw[0] == '{' {
-				eachMember(audioRaw, func(k, v []byte) bool {
+				fastjson.EachMember(audioRaw, func(k, v []byte) bool {
 					switch {
-					case keyIs(k, "data"):
+					case fastjson.KeyIs(k, "data"):
 						d = v
-					case isFoldOnlyKey(k, "data"):
+					case fastjson.IsFoldOnlyKey(k, "data"):
 						fallback = true
 						return false
 					}
@@ -448,7 +449,7 @@ func chatFactParts(raw json.RawMessage) []Part {
 					return false
 				}
 			}
-			if jsonStringNonEmpty(d) {
+			if fastjson.StringNonEmpty(d) {
 				out = append(out, Part{Kind: File})
 			}
 		}
@@ -462,9 +463,9 @@ func chatFactParts(raw json.RawMessage) []Part {
 
 // chatParts reads a message's content: a string, or an array of parts.
 func chatParts(raw json.RawMessage) []Part {
-	trimmed := trimJSON(raw)
+	trimmed := fastjson.Trim(raw)
 	var s string
-	if (len(trimmed) == 0 || trimmed[0] != '[') && decodeJSON(raw, &s) == nil {
+	if (len(trimmed) == 0 || trimmed[0] != '[') && fastjson.Decode(raw, &s) == nil {
 		if s == "" {
 			return nil
 		}
@@ -495,7 +496,7 @@ func chatParts(raw json.RawMessage) []Part {
 		MediaType string `json:"mediaType"`
 		Filename  string `json:"filename"`
 	}
-	decodeJSON(raw, &items)
+	fastjson.Decode(raw, &items)
 	var out []Part
 	for _, it := range items {
 		switch it.Type {
@@ -1000,7 +1001,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 		// OpenRouter's own search, for any of its models
 		out["plugins"] = []map[string]any{{"id": "web"}}
 	}
-	b, _ := marshalBody(out, "messages")
+	b, _ := fastjson.MarshalBody(out, "messages")
 	if r.openCodeOut > 0 {
 		b = openCodeChatBody(b, r.openCodeOut)
 	}
@@ -1338,14 +1339,14 @@ func geminiCompat(host, model string) bool {
 // thinking's type, and where the gateway and every other Chat API read it.
 // A request that says reasoning_effort itself is left as it is.
 func thinkingEffort(body []byte) []byte {
-	if !bodyHas(body, `"effort"`) {
+	if !fastjson.BodyHas(body, `"effort"`) {
 		return body
 	}
 	var v struct {
 		ReasoningEffort *string        `json:"reasoning_effort"`
 		Thinking        map[string]any `json:"thinking"`
 	}
-	if decodeJSON(body, &v) != nil || v.ReasoningEffort != nil {
+	if fastjson.Decode(body, &v) != nil || v.ReasoningEffort != nil {
 		return body
 	}
 	effort, _ := v.Thinking["effort"].(string)
@@ -1362,7 +1363,7 @@ func thinkingEffort(body []byte) []byte {
 // for every route, and no field an upstream doesn't know. A
 // prompt_cache_key the body has already is the one kept.
 func cacheKeyCamel(body []byte) []byte {
-	if !bodyHas(body, `"promptCacheKey"`) {
+	if !fastjson.BodyHas(body, `"promptCacheKey"`) {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
@@ -1414,7 +1415,7 @@ func refusesGoogleFields(status int, body []byte) bool {
 		return false
 	}
 	var fault any
-	if decodeJSON(body, &fault) != nil {
+	if fastjson.Decode(body, &fault) != nil {
 		fault = string(body)
 	}
 	return unsupportedOptionalField(fault, "google")
@@ -1460,11 +1461,11 @@ func refusesThinkingConfig(status int, body []byte) bool {
 		return false
 	}
 	b := bytes.ToLower(body)
-	if bodyHas(b, "extra_body") || bodyHas(b, "thinking") || bodyHas(b, "include_thoughts") {
+	if fastjson.BodyHas(b, "extra_body") || fastjson.BodyHas(b, "thinking") || fastjson.BodyHas(b, "include_thoughts") {
 		return true
 	}
 	var fault any
-	if decodeJSON(body, &fault) != nil {
+	if fastjson.Decode(body, &fault) != nil {
 		fault = string(body)
 	}
 	return unsupportedOptionalField(fault, "google")
@@ -1903,7 +1904,7 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := decodeJSON([]byte(data), &ch); err != nil {
+	if err := fastjson.Decode([]byte(data), &ch); err != nil {
 		// an error in a shape of its own, {"error":"…"}, is still the
 		// reply's end, not a chunk to pass over (#1933)
 		if e, ok := carriedError(data); ok {
@@ -1960,7 +1961,7 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 			t += think
 			content = text
 		} else {
-			decodeJSON(c.Delta.Content, &content)
+			fastjson.Decode(c.Delta.Content, &content)
 		}
 		if t != "" {
 			emit(Event{Kind: KThink, Text: t})
@@ -2087,17 +2088,17 @@ func chatChoiceIndex(raw json.RawMessage) (string, bool) {
 		return "", false
 	}
 	var text string
-	if decodeJSON(raw, &text) == nil {
+	if fastjson.Decode(raw, &text) == nil {
 		raw = json.RawMessage(text)
 	}
 	var n json.Number
-	if decodeJSON(raw, &n) != nil {
+	if fastjson.Decode(raw, &n) != nil {
 		return "", false
 	}
 	index, err := n.Int64()
 	if err != nil {
 		var f float64
-		if decodeJSON(raw, &f) != nil || f < 0 || f != float64(int64(f)) {
+		if fastjson.Decode(raw, &f) != nil || f < 0 || f != float64(int64(f)) {
 			return "", false
 		}
 		index = int64(f)

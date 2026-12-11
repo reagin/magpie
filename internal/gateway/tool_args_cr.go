@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -297,7 +298,7 @@ func (t *crTidy) cut() bool {
 // would not survive being said from where it lies.
 func (t *crTidy) lines(b []byte, copy bool) []byte {
 	t.looked += len(b)
-	if !bodyHasBytes(b, crSeq) && !t.cut() {
+	if !fastjson.BodyHasBytes(b, crSeq) && !t.cut() {
 		if copy {
 			return append([]byte(nil), b...)
 		}
@@ -338,7 +339,7 @@ func (t *crTidy) lines(b []byte, copy bool) []byte {
 // to answer, goes as it came.
 func (t *crTidy) line(l []byte) ([]byte, bool) {
 	t.looked += len(l)
-	if !bodyHasBytes(l, crSeq) && !t.cut() {
+	if !fastjson.BodyHasBytes(l, crSeq) && !t.cut() {
 		return l, false
 	}
 	body := bytes.TrimRight(l, "\r\n")
@@ -374,7 +375,7 @@ func (t *crTidy) event(data []byte) ([]byte, bool) {
 	if !changed {
 		return nil, false
 	}
-	nb, err := marshalPlain(ev)
+	nb, err := fastjson.MarshalPlain(ev)
 	if err != nil {
 		return nil, false
 	}
@@ -477,11 +478,11 @@ func (t *crTidy) chat(ev map[string]any) bool {
 				if fn == nil {
 					continue
 				}
-				idx := jsonText(tm["index"])
+				idx := fastjson.Text(tm["index"])
 				if tm["index"] == nil {
 					idx = strconv.Itoa(j)
 				}
-				if set(fn, "arguments", t.stream(jsonText(cm["index"])+"/"+idx).write) {
+				if set(fn, "arguments", t.stream(fastjson.Text(cm["index"])+"/"+idx).write) {
 					changed = true
 				}
 			}
@@ -507,7 +508,7 @@ func (t *crTidy) anthropic(ev map[string]any) bool {
 		if b == nil || b["type"] != "tool_use" || b["input"] == nil {
 			return
 		}
-		in, err := marshalPlain(b["input"])
+		in, err := fastjson.MarshalPlain(b["input"])
 		if err != nil {
 			return
 		}
@@ -526,7 +527,7 @@ func (t *crTidy) anthropic(ev map[string]any) bool {
 	// a stream's input, in pieces by the block's index
 	if ev["type"] == "content_block_delta" {
 		if d, _ := ev["delta"].(map[string]any); d != nil && d["type"] == "input_json_delta" {
-			if set(d, "partial_json", t.stream(jsonText(ev["index"])).write) {
+			if set(d, "partial_json", t.stream(fastjson.Text(ev["index"])).write) {
 				changed = true
 			}
 		}
@@ -535,7 +536,7 @@ func (t *crTidy) anthropic(ev map[string]any) bool {
 	// A \r it held was alone, and its going is the cure; a bare \ the
 	// client never saw said, which only malformed arguments reach.
 	if ev["type"] == "content_block_stop" {
-		delete(t.calls, jsonText(ev["index"]))
+		delete(t.calls, fastjson.Text(ev["index"]))
 	}
 	return changed
 }

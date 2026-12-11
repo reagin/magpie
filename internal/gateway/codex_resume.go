@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
@@ -162,7 +163,7 @@ func readCodexSpawns(path string) map[string]codexSpawn {
 		return m
 	}
 	// a file that can't be read is no memory: each thread is noted afresh
-	if decodeJSON(b, &m) != nil {
+	if fastjson.Decode(b, &m) != nil {
 		return map[string]codexSpawn{}
 	}
 	return m

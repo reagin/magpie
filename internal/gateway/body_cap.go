@@ -14,6 +14,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -389,7 +390,7 @@ func historyImages(to provider.Protocol, body []byte) []capImage {
 // user message's only with all.
 func bodyImages(to provider.Protocol, body []byte, least int, all bool, said string) []capImage {
 	var items []gjson.Result
-	getIn(body, historyOf(to)).ForEach(func(_, it gjson.Result) bool {
+	fastjson.GetIn(body, historyOf(to)).ForEach(func(_, it gjson.Result) bool {
 		items = append(items, it)
 		return true
 	})

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -427,7 +428,7 @@ func annotationLacksOffsets(a json.RawMessage) bool {
 	if json.Unmarshal(a, &note) != nil || note == nil {
 		return false
 	}
-	switch t, _ := stringBytes(note["type"]); string(t) {
+	switch t, _ := fastjson.StringBytes(note["type"]); string(t) {
 	case "url_citation", "container_file_citation":
 	default:
 		return false

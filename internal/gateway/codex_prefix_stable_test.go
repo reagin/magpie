@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -101,7 +102,7 @@ func TestCodexPrefixSameOnEveryRequest(t *testing.T) {
 	turn1 := withModel(b, "fake/m1")
 	// the next turn: the conversation so far, Codex's answer and the
 	// user's next words after it
-	q, err := rawObject(turn1)
+	q, err := fastjson.RawObject(turn1)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -19,10 +20,10 @@ import (
 // is not touched, byte for byte.
 func copilotGeminiToolsFit(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	if to != provider.Chat || p.Account == nil || p.Account.Agent != "copilot" ||
-		!geminiNamed(topGet(body, "model").String()) {
+		!geminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() {
 		return body
 	}

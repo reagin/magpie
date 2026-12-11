@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -52,10 +53,10 @@ func (s *Server) withArkFlex(ctx context.Context, p provider.Provider, to provid
 	if t != nil && t.off {
 		return body
 	}
-	if topValue(body, tierField).Exists() {
+	if fastjson.TopValue(body, tierField).Exists() {
 		return body
 	}
-	if !s.fits(p.ID, arkFlexRefused+topGet(body, "model").String(), to) {
+	if !s.fits(p.ID, arkFlexRefused+fastjson.TopGet(body, "model").String(), to) {
 		return body
 	}
 	out := withServiceTier(body, provider.ArkFlexTier)
@@ -100,7 +101,7 @@ func (s *Server) retryArkFlex(ctx context.Context, p provider.Provider, to provi
 		res.Body = io.NopCloser(bytes.NewReader(b))
 		return res, nil
 	}
-	model := topGet(body, "model").String()
+	model := fastjson.TopGet(body, "model").String()
 	log.Printf("gateway: %s turned Flex away for %s (%d); asked at the default tier from now on", p.ID, model, res.StatusCode)
 	s.markUnfit(p.ID, arkFlexRefused+model, to)
 	return again, nil

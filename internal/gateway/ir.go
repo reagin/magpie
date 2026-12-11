@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -1067,7 +1068,7 @@ func parseArgs(s string) json.RawMessage {
 	}
 	// checked where it lies: []byte(s) for json.Valid was a second copy
 	// of every call's arguments on every request a Chat client sent
-	if strings.HasPrefix(s, "{") && jsonCheck(unsafe.Slice(unsafe.StringData(s), len(s))) {
+	if strings.HasPrefix(s, "{") && fastjson.Check(unsafe.Slice(unsafe.StringData(s), len(s))) {
 		return json.RawMessage(s)
 	}
 	b, _ := json.Marshal(map[string]string{"input": s})
@@ -1091,7 +1092,7 @@ func (r *Request) systemTexts() []string {
 	out := slices.Clone(r.systemParts)
 	for _, raw := range r.systemRaw {
 		var s string
-		if decodeJSON(raw, &s) == nil {
+		if fastjson.Decode(raw, &s) == nil {
 			if s != "" {
 				out = append(out, s)
 			}
@@ -1101,7 +1102,7 @@ func (r *Request) systemTexts() []string {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
-		if decodeJSON(raw, &blocks) == nil {
+		if fastjson.Decode(raw, &blocks) == nil {
 			for _, b := range blocks {
 				if b.Text != "" && (b.Type == "text" || b.Type == "input_text") {
 					out = append(out, b.Text)
@@ -1138,7 +1139,7 @@ func stringOrText(raw json.RawMessage) string {
 		return ""
 	}
 	var s string
-	if decodeJSON(raw, &s) == nil {
+	if fastjson.Decode(raw, &s) == nil {
 		return s
 	}
 	var blocks []struct {
@@ -1146,7 +1147,7 @@ func stringOrText(raw json.RawMessage) string {
 		Text     string `json:"text"`
 		ToolName string `json:"tool_name"`
 	}
-	if decodeJSON(raw, &blocks) == nil {
+	if fastjson.Decode(raw, &blocks) == nil {
 		var b strings.Builder
 		for _, x := range blocks {
 			switch x.Type {
@@ -1192,7 +1193,7 @@ func toolOutput(raw json.RawMessage) (string, []Part, []Part) {
 			Format string `json:"format"`
 		} `json:"input_audio"`
 	}
-	if len(raw) == 0 || raw[0] != '[' || decodeJSON(raw, &blocks) != nil {
+	if len(raw) == 0 || raw[0] != '[' || fastjson.Decode(raw, &blocks) != nil {
 		return text, nil, nil
 	}
 	var images, audio []Part
@@ -1207,12 +1208,12 @@ func toolOutput(raw json.RawMessage) (string, []Part, []Part) {
 		case "input_image", "image_url":
 			var u string
 			detail := b.Detail
-			if decodeJSON(b.ImageURL, &u) != nil {
+			if fastjson.Decode(b.ImageURL, &u) != nil {
 				var o struct {
 					URL    string `json:"url"`
 					Detail string `json:"detail"`
 				}
-				decodeJSON(b.ImageURL, &o)
+				fastjson.Decode(b.ImageURL, &o)
 				u, detail = o.URL, o.Detail
 			}
 			if u != "" {

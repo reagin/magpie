@@ -2,13 +2,13 @@ package gateway
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -118,7 +118,7 @@ func upstreamNamed(status int, code, reqID, words string) string {
 // (Gemini's RESOURCE_EXHAUSTED…), at the top level for a body with no
 // error object. "" for none, and for the bare type "error".
 func vendorCode(b []byte) string {
-	e := topGet(b, "error")
+	e := fastjson.TopGet(b, "error")
 	if !e.IsObject() {
 		e = gjson.ParseBytes(b)
 		if !e.IsObject() {
@@ -229,14 +229,14 @@ func (h *holdWriter) retellAs(from, to string) {
 // characters escaped); b itself, never written to, when none is in it.
 func retell(rs []retelling, b []byte) []byte {
 	for _, r := range rs {
-		from, to := jsonStringBody(r.from, true), jsonStringBody(r.to, true)
+		from, to := fastjson.StringBody(r.from, true), fastjson.StringBody(r.to, true)
 		if bytes.Contains(b, from) {
 			b = bytes.ReplaceAll(b, from, to)
 			continue
 		}
 		// once only: to holds from, so a second pass of the same bytes
 		// would tell it twice
-		if from, to = jsonStringBody(r.from, false), jsonStringBody(r.to, false); bytes.Contains(b, from) {
+		if from, to = fastjson.StringBody(r.from, false), fastjson.StringBody(r.to, false); bytes.Contains(b, from) {
 			b = bytes.ReplaceAll(b, from, to)
 		}
 	}
@@ -249,14 +249,4 @@ func retellText(rs []retelling, s string) string {
 		s = strings.ReplaceAll(s, r.from, r.to)
 	}
 	return s
-}
-
-// jsonStringBody is s as a JSON string's contents, its HTML characters escaped
-// as encoding/json does by default or not.
-func jsonStringBody(s string, escapeHTML bool) []byte {
-	var buf bytes.Buffer
-	e := json.NewEncoder(&buf)
-	e.SetEscapeHTML(escapeHTML)
-	e.Encode(s)
-	return bytes.TrimSuffix(bytes.TrimSuffix(bytes.TrimPrefix(buf.Bytes(), []byte(`"`)), []byte("\n")), []byte(`"`))
 }

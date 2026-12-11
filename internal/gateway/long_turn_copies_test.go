@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // allocatedEach is what f allocates a run, over a few runs.
@@ -34,7 +36,7 @@ func TestLongTurnCopiedFewTimes(t *testing.T) {
 	body := []byte(`{"model":"m","stream":true,"input":[` + strings.Join(items, ",") + `]}`)
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
-	holdBody(ctx, body) // as readRequestBody holds a request's
+	fastjson.Hold(ctx, body) // as readRequestBody holds a request's
 	r, err := readResponsesFor(body, false, false)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +58,7 @@ func TestLongTurnCopiedFewTimes(t *testing.T) {
 		allocatedEach(func() { buildChat(r, "m", "api.example.com", false) }))
 }
 
-// marshalSized writes what json.Marshal writes, byte for byte: every
+// fastjson.MarshalSized writes what json.Marshal writes, byte for byte: every
 // byte, invalid UTF-8, the HTML characters, U+2028 and U+2029, and the
 // values it leaves to json.Marshal.
 func TestMarshalSizedIsJSONMarshal(t *testing.T) {
@@ -79,15 +81,15 @@ func TestMarshalSizedIsJSONMarshal(t *testing.T) {
 	}
 	for _, v := range values {
 		want, werr := json.Marshal(v)
-		got, gerr := marshalSized(v)
+		got, gerr := fastjson.MarshalSized(v)
 		if (werr == nil) != (gerr == nil) || string(got) != string(want) {
 			t.Errorf("%#v: wrote %s (%v), json.Marshal %s (%v)", v, got, gerr, want, werr)
 		}
-		if n, ok := jsonSize(v); ok && n != len(want) {
+		if n, ok := fastjson.Size(v); ok && n != len(want) {
 			t.Errorf("%#v: sized %d, json.Marshal wrote %d", v, n, len(want))
 		}
 	}
-	if _, err := marshalSized(map[string]any{"bad": func() {}}); err == nil {
+	if _, err := fastjson.MarshalSized(map[string]any{"bad": func() {}}); err == nil {
 		t.Error("a value json.Marshal refuses was written")
 	}
 }

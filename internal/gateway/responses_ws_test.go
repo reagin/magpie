@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/budget"
 )
@@ -852,7 +853,7 @@ func TestCodexSocketOtherPaths(t *testing.T) {
 func TestHeldTurnOwnsItsInput(t *testing.T) {
 	frame := []byte(`{"input":[{"type":"message","role":"user","content":"hi"},{"type":"message","role":"user","content":"again"}],"tools":["x"]}`)
 	var q map[string]json.RawMessage
-	if err := decodeJSONView(frame, &q); err != nil {
+	if err := fastjson.DecodeView(frame, &q); err != nil {
 		t.Fatal(err)
 	}
 	_, fresh := prevInput(q["input"])

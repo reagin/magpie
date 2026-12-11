@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -530,9 +531,9 @@ func (o *ollamaWriter) finish() {
 		o.status = http.StatusOK
 	}
 	if o.status >= 300 {
-		msg := topGet(o.buf, "error").Get("message").String()
+		msg := fastjson.TopGet(o.buf, "error").Get("message").String()
 		if msg == "" {
-			msg = topGet(o.buf, "error").String()
+			msg = fastjson.TopGet(o.buf, "error").String()
 		}
 		if msg == "" {
 			msg = strings.TrimSpace(string(o.buf))
@@ -569,12 +570,12 @@ func (o *ollamaWriter) finish() {
 }
 
 // withoutOllamaOptions is a Chat body without its top-level options, the
-// rest byte for byte (withoutTopMember): a tool's parameter or a message
+// rest byte for byte (fastjson.WithoutTopMember): a tool's parameter or a message
 // that says "options" is left as it came, and a body without the word is
 // not read at all.
 func withoutOllamaOptions(body []byte) []byte {
-	if !bodyHas(body, `"options"`) {
+	if !fastjson.BodyHas(body, `"options"`) {
 		return body
 	}
-	return withoutTopMember(body, "options")
+	return fastjson.WithoutTopMember(body, "options")
 }

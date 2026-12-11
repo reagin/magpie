@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -140,7 +141,7 @@ func TestRemoteMessagesWholeAcrossQuietProxy(t *testing.T) {
 		t.Fatalf("non-streaming client received %d %s %s", rec.Code, rec.Header(), rec.Body)
 	}
 	b := rec.Body.Bytes()
-	if topGet(b, "content.0.text").String() != "hello" || topGet(b, "stop_reason").String() != "end_turn" || topGet(b, "usage.output_tokens").Int() != 2 || topGet(b, "usage.input_tokens").Int() != 5 {
+	if fastjson.TopGet(b, "content.0.text").String() != "hello" || fastjson.TopGet(b, "stop_reason").String() != "end_turn" || fastjson.TopGet(b, "usage.output_tokens").Int() != 2 || fastjson.TopGet(b, "usage.input_tokens").Int() != 5 {
 		t.Fatalf("gathered reply %s", b)
 	}
 }
@@ -157,14 +158,14 @@ func TestRemoteMessagesGatherRealStream(t *testing.T) {
 	var lastUsage string
 	readSSE(bytes.NewReader(b), func(_, data string) error {
 		d := []byte(data)
-		switch topGet(d, "delta.type").String() {
+		switch fastjson.TopGet(d, "delta.type").String() {
 		case "thinking_delta":
-			thinking.WriteString(topGet(d, "delta.thinking").String())
+			thinking.WriteString(fastjson.TopGet(d, "delta.thinking").String())
 		case "text_delta":
-			text.WriteString(topGet(d, "delta.text").String())
+			text.WriteString(fastjson.TopGet(d, "delta.text").String())
 		}
-		if topGet(d, "type").String() == "message_delta" {
-			lastUsage = topGet(d, "usage.output_tokens").Raw
+		if fastjson.TopGet(d, "type").String() == "message_delta" {
+			lastUsage = fastjson.TopGet(d, "usage.output_tokens").Raw
 		}
 		return nil
 	})
@@ -172,12 +173,12 @@ func TestRemoteMessagesGatherRealStream(t *testing.T) {
 	if err != nil || status != 200 {
 		t.Fatalf("%d %s: %v", status, got, err)
 	}
-	blocks := topGet(got, "content").Array()
+	blocks := fastjson.TopGet(got, "content").Array()
 	if len(blocks) != 2 || blocks[0].Get("type").String() != "thinking" || blocks[0].Get("thinking").String() != thinking.String() || thinking.Len() < 10 ||
 		blocks[1].Get("type").String() != "text" || blocks[1].Get("text").String() != text.String() || text.Len() == 0 {
 		t.Fatalf("gathered %s", got)
 	}
-	if lastUsage == "" || topGet(got, "usage.output_tokens").Raw != lastUsage || topGet(got, "usage.input_tokens").Int() != 96 || topGet(got, "stop_reason").String() == "" {
+	if lastUsage == "" || fastjson.TopGet(got, "usage.output_tokens").Raw != lastUsage || fastjson.TopGet(got, "usage.input_tokens").Int() != 96 || fastjson.TopGet(got, "stop_reason").String() == "" {
 		t.Fatalf("usage or stop of %s", got)
 	}
 }
@@ -198,8 +199,8 @@ func TestRemoteMessagesGatherFragments(t *testing.T) {
 		`data: {"type":"message_stop"}`,
 	)
 	got, status, err := gatherMessages(strings.NewReader(stream))
-	if err != nil || status != 200 || topGet(got, "content.0.input.command").String() != "ls -la" || topGet(got, "stop_reason").String() != "tool_use" ||
-		topGet(got, "usage.output_tokens").Int() != 21 || topGet(got, "usage.input_tokens").Int() != 9 {
+	if err != nil || status != 200 || fastjson.TopGet(got, "content.0.input.command").String() != "ls -la" || fastjson.TopGet(got, "stop_reason").String() != "tool_use" ||
+		fastjson.TopGet(got, "usage.output_tokens").Int() != 21 || fastjson.TopGet(got, "usage.input_tokens").Int() != 9 {
 		t.Fatalf("%d %s: %v", status, got, err)
 	}
 	unknown := strings.Replace(stream, `{"type":"input_json_delta","partial_json":""}`, `{"type":"future_delta","value":"x"}`, 1)
@@ -234,7 +235,7 @@ func TestRemoteMessagesWholeErrorInStream(t *testing.T) {
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 529 || !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") || topGet(b, "type").String() != "error" || topGet(b, "error.type").String() != "overloaded_error" {
+	if res.StatusCode != 529 || !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") || fastjson.TopGet(b, "type").String() != "error" || fastjson.TopGet(b, "error.type").String() != "overloaded_error" {
 		t.Fatalf("got %d %s %s", res.StatusCode, res.Header, b)
 	}
 }
@@ -300,7 +301,7 @@ func TestRemoteMessagesImmediateRetryAfterCut(t *testing.T) {
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
-		if !streamOf(body) || topGet(body, "messages").Get("2.content.0.tool_use_id").String() != "toolu_previous" {
+		if !streamOf(body) || fastjson.TopGet(body, "messages").Get("2.content.0.tool_use_id").String() != "toolu_previous" {
 			t.Errorf("remote did not receive the previous tool result on a stream: %s", body)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -354,12 +355,12 @@ func TestRemoteMessagesImmediateRetryAfterCut(t *testing.T) {
 		}
 		return res.StatusCode, b
 	}
-	if code, b := send(); code != 502 || topGet(b, "type").String() != "error" || strings.Contains(string(b), "toolu_lost") || attempts.Load() != 1 {
+	if code, b := send(); code != 502 || fastjson.TopGet(b, "type").String() != "error" || strings.Contains(string(b), "toolu_lost") || attempts.Load() != 1 {
 		t.Fatalf("first request returned %d %s after %d attempts", code, b, attempts.Load())
 	}
 	code, b := send()
-	block := topGet(b, "content").Array()
-	if code != 200 || attempts.Load() != 2 || topGet(b, "id").String() != "msg_retry" || len(block) != 1 || block[0].Get("id").String() != "toolu_retry" || block[0].Get("input.command").String() != "pwd" {
+	block := fastjson.TopGet(b, "content").Array()
+	if code != 200 || attempts.Load() != 2 || fastjson.TopGet(b, "id").String() != "msg_retry" || len(block) != 1 || block[0].Get("id").String() != "toolu_retry" || block[0].Get("input.command").String() != "pwd" {
 		t.Fatalf("client retry returned %d %s after %d attempts", code, b, attempts.Load())
 	}
 }

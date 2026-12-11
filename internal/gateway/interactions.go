@@ -15,6 +15,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -83,7 +84,7 @@ func (s *Server) interactions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req ixRequest
-	if err := decodeJSON(body, &req); err != nil {
+	if err := fastjson.Decode(body, &req); err != nil {
 		writeError(w, provider.Gemini, http.StatusBadRequest, "invalid request: "+err.Error())
 		return
 	}
@@ -1067,7 +1068,7 @@ func (x *ixWriter) finish() {
 			x.w.Header().Set("Content-Type", ct)
 		}
 		if x.started {
-			msg := topGet(x.buf, "error").Get("message").String()
+			msg := fastjson.TopGet(x.buf, "error").Get("message").String()
 			if msg == "" {
 				msg = strings.TrimSpace(string(x.buf))
 			}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -58,7 +59,7 @@ func requiredFilledReq(req *Request) (*Request, bool) {
 // requiredFilledSchema is a tool's schema with every object node's
 // required filled (fillRequired), and whether it changed.
 func requiredFilledSchema(schema []byte) ([]byte, bool) {
-	if len(schema) == 0 || !bodyHas(schema, `"properties"`) && !bodyHas(schema, `"type"`) {
+	if len(schema) == 0 || !fastjson.BodyHas(schema, `"properties"`) && !fastjson.BodyHas(schema, `"type"`) {
 		return schema, false
 	}
 	dec := json.NewDecoder(bytes.NewReader(schema))
@@ -70,7 +71,7 @@ func requiredFilledSchema(schema []byte) ([]byte, bool) {
 	if !fillRequired(v) {
 		return schema, false
 	}
-	out, err := marshalPlain(v)
+	out, err := fastjson.MarshalPlain(v)
 	if err != nil {
 		return schema, false
 	}

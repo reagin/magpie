@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -164,7 +165,7 @@ func TestAccessProgramsGoToOpenAIAlone(t *testing.T) {
 }
 
 func TestWithoutTopMember(t *testing.T) {
-	big := `{"input":"` + strings.Repeat("a", validMemoMin) + `", "access_programs":{"cyber":"standard"},"model":"m"}`
+	big := `{"input":"` + strings.Repeat("a", fastjson.MemoMin) + `", "access_programs":{"cyber":"standard"},"model":"m"}`
 	for _, c := range []struct{ name, body, want string }{
 		{"middle", `{"model":"m", "access_programs": {}, "input":"hi"}`, `{"model":"m", "input":"hi"}`},
 		{"first", `{"access_programs":{"cyber":"standard"},"model":"m"}`, `{"model":"m"}`},
@@ -175,12 +176,12 @@ func TestWithoutTopMember(t *testing.T) {
 		{"escaped key", `{"access_programs":1,"x":2}`, `{"x":2}`},
 		{"nested kept", `{"x":{"access_programs":1},"access_programs":2}`, `{"x":{"access_programs":1}}`},
 		{"spaces around", "\n {\"model\":\"m\", \"access_programs\":{}}\n", "\n {\"model\":\"m\"}\n"},
-		{"long body", big, `{"input":"` + strings.Repeat("a", validMemoMin) + `", "model":"m"}`},
+		{"long body", big, `{"input":"` + strings.Repeat("a", fastjson.MemoMin) + `", "model":"m"}`},
 		{"absent", `{"model":"m"}`, `{"model":"m"}`},
 		{"not an object", `["access_programs"]`, `["access_programs"]`},
 		{"cut short", `{"model":"m", "access_programs":`, `{"model":"m", "access_programs":`},
 	} {
-		if got := string(withoutTopMember([]byte(c.body), "access_programs")); got != c.want {
+		if got := string(fastjson.WithoutTopMember([]byte(c.body), "access_programs")); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

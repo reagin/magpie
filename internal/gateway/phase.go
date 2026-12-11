@@ -2,9 +2,9 @@ package gateway
 
 import (
 	"bytes"
-	"encoding/json"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // An assistant message in a Responses reply says its phase, as OpenAI's
@@ -200,14 +200,14 @@ func withData(ev, data []byte) []byte {
 
 func (t *phaseTidy) event(ev []byte) []byte {
 	data := eventData(ev)
-	typ := topGet(data, "type").String()
+	typ := fastjson.TopGet(data, "type").String()
 	if nb, ok := annotatedEvent(typ, data); ok {
 		ev, data = withData(ev, nb), nb
 	}
 	if t.held != nil {
 		switch typ {
 		case "response.output_item.added":
-			if topGet(data, "item").Get("type").String() == "reasoning" {
+			if fastjson.TopGet(data, "item").Get("type").String() == "reasoning" {
 				return t.hold(ev)
 			}
 			return append(t.release(phaseCommentary), t.event(ev)...)
@@ -220,7 +220,7 @@ func (t *phaseTidy) event(ev []byte) []byte {
 	}
 	switch typ {
 	case "response.output_item.done":
-		it := topGet(data, "item")
+		it := fastjson.TopGet(data, "item")
 		if it.Get("type").String() == "message" && it.Get("role").String() != "user" && it.Get("phase").String() == "" {
 			t.held = [][]byte{append([]byte(nil), ev...)}
 			return nil
@@ -260,11 +260,11 @@ func (t *phaseTidy) release(phase string) []byte {
 // ended is the reply's last event, its output's messages given their phase
 // as the stream gave them.
 func (t *phaseTidy) ended(ev, data []byte, done bool) []byte {
-	if output := topGet(data, "response").Get("output"); !anyUnphased(output) && !anyBareText(output) {
+	if output := fastjson.TopGet(data, "response").Get("output"); !anyUnphased(output) && !anyBareText(output) {
 		return ev
 	}
 	var e map[string]any
-	if decodeNumbers(data, &e) != nil {
+	if fastjson.DecodeNumbers(data, &e) != nil {
 		return ev
 	}
 	res, _ := e["response"].(map[string]any)
@@ -273,7 +273,7 @@ func (t *phaseTidy) ended(ev, data []byte, done bool) []byte {
 	if !annotateOutput(out) && !phased {
 		return ev
 	}
-	nb, err := marshalPlain(e)
+	nb, err := fastjson.MarshalPlain(e)
 	if err != nil {
 		return ev
 	}
@@ -283,7 +283,7 @@ func (t *phaseTidy) ended(ev, data []byte, done bool) []byte {
 // phasedEvent is an output_item.done event with its message given phase.
 func phasedEvent(data []byte, phase string) ([]byte, bool) {
 	var e map[string]any
-	if decodeNumbers(data, &e) != nil {
+	if fastjson.DecodeNumbers(data, &e) != nil {
 		return nil, false
 	}
 	it, _ := e["item"].(map[string]any)
@@ -291,7 +291,7 @@ func phasedEvent(data []byte, phase string) ([]byte, bool) {
 		return nil, false
 	}
 	it["phase"] = phase
-	nb, err := marshalPlain(e)
+	nb, err := fastjson.MarshalPlain(e)
 	return nb, err == nil
 }
 
@@ -299,7 +299,7 @@ func phasedEvent(data []byte, phase string) ([]byte, bool) {
 // their parts' annotations.
 func phaseWhole(b []byte) ([]byte, bool) {
 	var res map[string]any
-	if decodeNumbers(b, &res) != nil || res == nil || res["object"] != "response" {
+	if fastjson.DecodeNumbers(b, &res) != nil || res == nil || res["object"] != "response" {
 		return nil, false
 	}
 	out, _ := res["output"].([]any)
@@ -307,12 +307,6 @@ func phaseWhole(b []byte) ([]byte, bool) {
 	if !annotateOutput(out) && !phased {
 		return nil, false
 	}
-	nb, err := marshalPlain(res)
+	nb, err := fastjson.MarshalPlain(res)
 	return nb, err == nil
-}
-
-func decodeNumbers(b []byte, v any) error {
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.UseNumber()
-	return dec.Decode(v)
 }

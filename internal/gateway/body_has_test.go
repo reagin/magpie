@@ -8,18 +8,21 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
-// TestBodyIndexIsIndex holds bodyIndex to bytes.Index: needles at the
+// TestBodyIndexIsIndex holds fastjson.BodyIndex to bytes.Index: needles at the
 // start, the end, across where the search gives up on rare bytes, absent,
 // and made only of common bytes.
 func TestBodyIndexIsIndex(t *testing.T) {
-	body := largeConversation(provider.Responses, "fake/m1", 20_000)
+	body := gwtest.LargeConversation(provider.Responses, "fake/m1", 20_000)
 	needles := []string{`"developer"`, `"compaction`, "image/hei", `image\/hei`, `"display"`,
 		`"output_config"`, passthroughKey, `"type"`, `" "`, "  ", `e"`, "eXB", `"input"`,
 		string(body[:40]), string(body[len(body)-40:]), string(body[len(body)/2 : len(body)/2+9]), "zzzzQ"}
 	for _, n := range needles {
-		if got, want := bodyIndex(body, n), bytes.Index(body, []byte(n)); got != want {
+		if got, want := fastjson.BodyIndex(body, n), bytes.Index(body, []byte(n)); got != want {
 			t.Errorf("bodyIndex(%q) = %v, want %v", n, got, want)
 		}
 	}
@@ -41,22 +44,22 @@ func TestBodyIndexIsIndex(t *testing.T) {
 			}
 			n = string(nb)
 		}
-		if got, want := bodyIndex(b, n), bytes.Index(b, []byte(n)); got != want {
+		if got, want := fastjson.BodyIndex(b, n), bytes.Index(b, []byte(n)); got != want {
 			t.Fatalf("bodyIndex(%q) = %v, want %v in %q", n, got, want, b)
 		}
 	}
-	if !bodyHas([]byte(strings.Repeat("a", 2000)+`"display"`), `"display"`) {
+	if !fastjson.BodyHas([]byte(strings.Repeat("a", 2000)+`"display"`), `"display"`) {
 		t.Error("missed a needle at the very end")
 	}
 }
 
 func BenchmarkBodyHas(b *testing.B) {
-	body := largeConversation(provider.Responses, "fake/m1", 300_000)
+	body := gwtest.LargeConversation(provider.Responses, "fake/m1", 300_000)
 	needles := []string{`"developer"`, `"compaction`, "image/hei", `"display"`, `"output_config"`, passthroughKey, `"text"`}
 	for _, f := range []struct {
 		name string
 		has  func([]byte, string) bool
-	}{{"contains", func(b []byte, s string) bool { return bytes.Contains(b, []byte(s)) }}, {"bodyHas", bodyHas}} {
+	}{{"contains", func(b []byte, s string) bool { return bytes.Contains(b, []byte(s)) }}, {"bodyHas", fastjson.BodyHas}} {
 		b.Run(f.name, func(b *testing.B) {
 			b.SetBytes(int64(len(body) * len(needles)))
 			for range b.N {
@@ -125,14 +128,14 @@ func TestOddBase64LooksAsItWalked(t *testing.T) {
 		t.Fatalf("only %d of the bodies held odd base64: the test reaches too little", yes)
 	}
 	for _, p := range []provider.Protocol{provider.Responses, provider.Chat, provider.Anthropic} {
-		body := largeConversation(p, "fake/m1", 20_000)
+		body := gwtest.LargeConversation(p, "fake/m1", 20_000)
 		if got, want := mayHoldOddBase64(body), oddBase64Walk(body); got != want {
 			t.Errorf("%s: %v, want %v", p, got, want)
 		}
 	}
 }
 
-// TestBodyHasValueIsTheRegexp holds bodyHasValue to the regexps it took
+// TestBodyHasValueIsTheRegexp holds fastjson.BodyHasValue to the regexps it took
 // the place of, on real conversations and on random bytes made of what
 // they turn on: quotes, colons, each \s byte and the words.
 func TestBodyHasValueIsTheRegexp(t *testing.T) {
@@ -146,9 +149,9 @@ func TestBodyHasValueIsTheRegexp(t *testing.T) {
 		{regexp.MustCompile(`"type"\s*:\s*"thinking"`), `"type"`, []string{`"thinking"`}},
 	}
 	for _, api := range []provider.Protocol{provider.Responses, provider.Anthropic, provider.Chat} {
-		body := largeConversation(api, "fake/m1", 20_000)
+		body := gwtest.LargeConversation(api, "fake/m1", 20_000)
 		for _, f := range forms {
-			if got, want := bodyHasValue(body, f.key, f.vals...), f.re.Match(body); got != want {
+			if got, want := fastjson.BodyHasValue(body, f.key, f.vals...), f.re.Match(body); got != want {
 				t.Errorf("%s: bodyHasValue(%s) = %v, regexp %v", api, f.key, got, want)
 			}
 		}
@@ -156,7 +159,7 @@ func TestBodyHasValueIsTheRegexp(t *testing.T) {
 	for _, s := range []string{`"name":""`, `"name" :  null`, "\"name\"\f:\r\n\t\"\"", `"name":"x"`, `"name"`, `"name":`, `"name" "":`,
 		`"name":nul`, `"name""name":null`, `"type":"thinking"`, `"type" : "thinkin"`, `{"type":"text","type" :"thinking"}`, "\"type\":\v\"thinking\""} {
 		for _, f := range forms {
-			if got, want := bodyHasValue([]byte(s), f.key, f.vals...), f.re.MatchString(s); got != want {
+			if got, want := fastjson.BodyHasValue([]byte(s), f.key, f.vals...), f.re.MatchString(s); got != want {
 				t.Errorf("bodyHasValue(%q, %s) = %v, regexp %v", s, f.key, got, want)
 			}
 		}
@@ -176,7 +179,7 @@ func TestBodyHasValueIsTheRegexp(t *testing.T) {
 		}
 		s := sb.String()
 		for _, f := range forms {
-			if got, want := bodyHasValue([]byte(s), f.key, f.vals...), f.re.MatchString(s); got != want {
+			if got, want := fastjson.BodyHasValue([]byte(s), f.key, f.vals...), f.re.MatchString(s); got != want {
 				t.Fatalf("bodyHasValue(%q, %s) = %v, regexp %v", s, f.key, got, want)
 			}
 		}
@@ -184,7 +187,7 @@ func TestBodyHasValueIsTheRegexp(t *testing.T) {
 }
 
 func BenchmarkBodyHasValue(b *testing.B) {
-	body := largeConversation(provider.Anthropic, "fake/m1", 300_000)
+	body := gwtest.LargeConversation(provider.Anthropic, "fake/m1", 300_000)
 	re := regexp.MustCompile(`"name"\s*:\s*(""|null)`)
 	b.Run("regexp", func(b *testing.B) {
 		b.SetBytes(int64(len(body)))
@@ -195,7 +198,7 @@ func BenchmarkBodyHasValue(b *testing.B) {
 	b.Run("bodyHasValue", func(b *testing.B) {
 		b.SetBytes(int64(len(body)))
 		for range b.N {
-			bodyHasValue(body, `"name"`, `""`, "null")
+			fastjson.BodyHasValue(body, `"name"`, `""`, "null")
 		}
 	})
 }

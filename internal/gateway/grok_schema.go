@@ -3,6 +3,7 @@ package gateway
 import (
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,10 +25,10 @@ import (
 func grokToolPatterns(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	// the cheap look first: most requests hold no pattern, and finding the
 	// model walks the whole body when it comes after the conversation
-	if !bodyHas(body, `"pattern"`) {
+	if !fastjson.BodyHas(body, `"pattern"`) {
 		return body
 	}
-	if p.VendorHost() != "api.x.ai" && !grokModel(topGet(body, "model").String()) {
+	if p.VendorHost() != "api.x.ai" && !grokModel(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	return toolPatterns(body, ecmaClassForRust)

@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -28,16 +29,16 @@ func takesOriginalDetail(p provider.Provider) bool {
 // "original" sent as "high", the closest an API without it has, as a Chat
 // upstream is sent it (chatDetail); the body as it came when it has none.
 func originalAsHigh(body []byte) []byte {
-	if !bodyHas(body, `"original"`) {
+	if !fastjson.BodyHas(body, `"original"`) {
 		return body
 	}
 	out, err := walkImages(provider.Responses, body, func(im imageAt) (json.RawMessage, error) {
 		var block map[string]json.RawMessage
-		if decodeJSON(im.Block, &block) != nil {
+		if fastjson.Decode(im.Block, &block) != nil {
 			return nil, nil
 		}
 		var d string
-		if decodeJSON(block["detail"], &d) != nil || d != "original" {
+		if fastjson.Decode(block["detail"], &d) != nil || d != "original" {
 			return nil, nil
 		}
 		block["detail"] = json.RawMessage(`"high"`)

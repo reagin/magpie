@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -1221,7 +1222,7 @@ func OwnerTrace(ctx context.Context, after int64, wait time.Duration) (TraceStat
 		Pid    int                  `json:"pid"`
 		Serves string               `json:"serves"`
 	}
-	if decodeJSON(b, &out) != nil || out.Object != "trace" || out.Routes == nil {
+	if fastjson.Decode(b, &out) != nil || out.Object != "trace" || out.Routes == nil {
 		return TraceState{}, false
 	}
 	return TraceState{Seq: out.Seq, Routes: out.Routes, Totals: out.Totals, IDs: out.IDs, Lifted: out.Lifted, By: &TraceBy{Pid: out.Pid, Serves: out.Serves}}, true
@@ -1252,7 +1253,7 @@ func OwnerLanes() (map[string]Lane, bool) {
 	var out struct {
 		Data map[string]Lane `json:"data"`
 	}
-	if decodeJSON(b, &out) != nil || out.Data == nil {
+	if fastjson.Decode(b, &out) != nil || out.Data == nil {
 		return nil, false
 	}
 	return out.Data, true

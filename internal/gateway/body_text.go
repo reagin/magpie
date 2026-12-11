@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // Text that isn't text, in a JSON body an agent sends (laincatx on X):
@@ -72,7 +74,7 @@ func needsText(body []byte) bool {
 			i += 2 // \\, \" and the like: the next byte is not an escape's start
 			continue
 		}
-		switch r := hex4(body[i:]); {
+		switch r := fastjson.Hex4(body[i:]); {
 		case r >= 0xD800 && r <= 0xDBFF:
 			if !lowNext(body, i+6) {
 				return true
@@ -92,7 +94,7 @@ func lowNext(body []byte, i int) bool {
 	if i > len(body) {
 		return false
 	}
-	lo := hex4(body[i:])
+	lo := fastjson.Hex4(body[i:])
 	return lo >= 0xDC00 && lo <= 0xDFFF
 }
 
@@ -108,7 +110,7 @@ func fixText(body []byte) []byte {
 				i += 2
 				continue
 			}
-			r := hex4(body[i:])
+			r := fastjson.Hex4(body[i:])
 			switch {
 			case r < 0:
 				out = append(out, c, 'u')

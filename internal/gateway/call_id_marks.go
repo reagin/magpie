@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -67,27 +68,27 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 	// changed
 	own := func(m map[string]json.RawMessage, key string) bool {
 		var id string
-		if m == nil || decodeJSON(m[key], &id) != nil || id == "" {
+		if m == nil || fastjson.Decode(m[key], &id) != nil || id == "" {
 			return false
 		}
 		o := ownCallID(id)
 		if o == id {
 			return false
 		}
-		m[key], _ = marshalPlain(o)
+		m[key], _ = fastjson.MarshalPlain(o)
 		return true
 	}
 	switch proto {
 	case provider.Anthropic:
 		return editMessages(body, []string{"content"}, func(m map[string]json.RawMessage) bool {
 			var blocks []map[string]json.RawMessage
-			if decodeJSON(m["content"], &blocks) != nil {
+			if fastjson.Decode(m["content"], &blocks) != nil {
 				return false // a content of text alone
 			}
 			changed := false
 			for _, b := range blocks {
 				var typ string
-				decodeJSON(b["type"], &typ)
+				fastjson.Decode(b["type"], &typ)
 				switch typ {
 				case "tool_use":
 					changed = own(b, "id") || changed
@@ -96,7 +97,7 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 				}
 			}
 			if changed {
-				m["content"], _ = marshalPlain(blocks)
+				m["content"], _ = fastjson.MarshalPlain(blocks)
 			}
 			return changed
 		})
@@ -104,7 +105,7 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 		return editMessages(body, []string{"tool_calls", "tool_call_id"}, func(m map[string]json.RawMessage) bool {
 			changed := own(m, "tool_call_id")
 			var calls []map[string]json.RawMessage
-			if decodeJSON(m["tool_calls"], &calls) != nil {
+			if fastjson.Decode(m["tool_calls"], &calls) != nil {
 				return changed
 			}
 			edited := false
@@ -112,7 +113,7 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 				edited = own(c, "id") || edited
 			}
 			if edited {
-				m["tool_calls"], _ = marshalPlain(calls)
+				m["tool_calls"], _ = fastjson.MarshalPlain(calls)
 			}
 			return changed || edited
 		})
@@ -129,22 +130,22 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 			changed := false
 			for _, c := range contents {
 				var parts []map[string]json.RawMessage
-				if decodeJSON(c["parts"], &parts) != nil {
+				if fastjson.Decode(c["parts"], &parts) != nil {
 					continue
 				}
 				edited := false
 				for _, part := range parts {
 					for _, key := range []string{"functionCall", "functionResponse"} {
 						var f map[string]json.RawMessage
-						if decodeJSON(part[key], &f) != nil || !own(f, "id") {
+						if fastjson.Decode(part[key], &f) != nil || !own(f, "id") {
 							continue
 						}
-						part[key], _ = marshalPlain(f)
+						part[key], _ = fastjson.MarshalPlain(f)
 						edited = true
 					}
 				}
 				if edited {
-					c["parts"], _ = marshalPlain(parts)
+					c["parts"], _ = fastjson.MarshalPlain(parts)
 					changed = true
 				}
 			}
@@ -159,11 +160,11 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 // signature written out (__ts or __tsr, then its length). A word of the
 // client's such as __tests__ isn't one.
 func markedBody(body []byte) bool {
-	if bodyHas(body, reasonTail) || bodyHas(body, sigKeptTail) {
+	if fastjson.BodyHas(body, reasonTail) || fastjson.BodyHas(body, sigKeptTail) {
 		return true
 	}
 	for at := 0; ; {
-		i := bodyIndex(body[at:], sigMark)
+		i := fastjson.BodyIndex(body[at:], sigMark)
 		if i < 0 {
 			return false
 		}
@@ -183,15 +184,15 @@ func markedBody(body []byte) bool {
 // came when none changed or it doesn't read.
 func editTop(body []byte, key string, edit func([]map[string]json.RawMessage) bool) []byte {
 	var q map[string]json.RawMessage
-	if decodeJSON(body, &q) != nil || q == nil {
+	if fastjson.Decode(body, &q) != nil || q == nil {
 		return body
 	}
 	var items []map[string]json.RawMessage
-	if decodeJSON(q[key], &items) != nil || !edit(items) {
+	if fastjson.Decode(q[key], &items) != nil || !edit(items) {
 		return body
 	}
-	q[key], _ = marshalPlain(items)
-	nb, err := marshalPlain(q)
+	q[key], _ = fastjson.MarshalPlain(items)
+	nb, err := fastjson.MarshalPlain(q)
 	if err != nil {
 		return body
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -443,13 +444,13 @@ func refLoopsRaw(schema json.RawMessage, w *refWork) json.RawMessage {
 // written; the rest of the body goes as it came, and so does every other
 // request.
 func googleToolRefLoops(to provider.Protocol, body []byte) []byte {
-	if to != provider.Gemini && !geminiNamed(topGet(body, "model").String()) {
+	if to != provider.Gemini && !geminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
-	if !bodyHas(body, `"$ref"`) {
+	if !fastjson.BodyHas(body, `"$ref"`) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
 	}

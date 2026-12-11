@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"unsafe"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -29,43 +29,28 @@ type bodyFacts struct {
 // conversation was decoded twice over on every request for a number and
 // a folder (yg6888 on X: ~1 GB).
 //
-// For a body being served (holdBody), the facts are kept while the body
+// For a body being served (fastjson.Hold), the facts are kept while the body
 // is held, so it is parsed for them once: they are a few words, kept
 // whole, where keeping the parse itself would keep a copy of the
 // conversation for the request's life.
 func factsOf(proto provider.Protocol, body []byte) bodyFacts {
-	if len(body) < validMemoMin {
+	if len(body) < fastjson.MemoMin {
 		return shortFactsOf(proto, body)
 	}
-	key := unsafe.SliceData(body)
-	heldBodies.Lock()
-	e, ok := heldBodies.facts[key]
-	heldBodies.Unlock()
-	if ok && e.n == len(body) && e.proto == proto {
-		return e.facts
-	}
-	f := readFacts(proto, body)
-	heldBodies.Lock()
-	defer heldBodies.Unlock()
-	// only while body is held, whole: one released may be freed, and its
-	// memory given to another body that would read as this one. A body
-	// read in two protocols keeps the last.
-	if l := heldBodies.list.Load(); l != nil {
-		for _, b := range *l {
-			if unsafe.SliceData(b) == key && len(b) == len(body) {
-				if heldBodies.facts == nil {
-					heldBodies.facts = map[*byte]heldFacts{}
-				}
-				heldBodies.facts[key] = heldFacts{n: len(body), proto: proto, facts: f}
-				break
-			}
+	if v, ok := fastjson.HeldValue(body); ok {
+		if e, ok := v.(heldFacts); ok && e.n == len(body) && e.proto == proto {
+			return e.facts
 		}
 	}
+	f := readFacts(proto, body)
+	// only while body is held, whole; a body read in two protocols keeps
+	// the last
+	fastjson.KeepWithHeld(body, heldFacts{n: len(body), proto: proto, facts: f})
 	return f
 }
 
 // shortFacts is the last short bodies' bodyFacts, each body known by its
-// length and a hash under parsedSeed. A body under validMemoMin is never
+// length and a hash under parsedSeed. A body under fastjson.MemoMin is never
 // held, so it was parsed again for each reader: three times for every
 // request a short conversation makes (a 25 KB one: ~51 KB and two parses
 // a request more than one).

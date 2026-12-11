@@ -41,7 +41,7 @@ func TestUpstreamTierShapes(t *testing.T) {
 		{provider.Responses, `{"service_tier":"ultrafast"}`, "ultrafast"},
 		{provider.Chat, `{"service_tier":1}`, ""},
 		{provider.Gemini, `{"service_tier":"priority"}`, ""},
-		// a long body, asked through its split (topValue): the tier after the
+		// a long body, asked through its split (fastjson.TopValue): the tier after the
 		// conversation, one inside it that isn't the request's, none at all
 		{provider.Responses, `{"input":[{"role":"user","content":"` + strings.Repeat("words ", 8000) + `"}],"service_tier":"priority"}`, "priority"},
 		{provider.Responses, `{"input":[{"role":"user","content":"x","service_tier":"flex","pad":"` + strings.Repeat("words ", 8000) + `"}]}`, ""},

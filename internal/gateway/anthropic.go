@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -155,9 +156,9 @@ func readAnthropic(body []byte, clientMarks, facts bool) (*Request, error) {
 
 func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 	base := len(out)
-	for ei := skipJSONSpace(arr, 1); ei < len(arr) && arr[ei] != ']'; {
+	for ei := fastjson.SkipSpace(arr, 1); ei < len(arr) && arr[ei] != ']'; {
 		es := ei
-		ei = skipJSONValue(arr, ei)
+		ei = fastjson.SkipValue(arr, ei)
 		el := arr[es:ei]
 		if len(el) == 0 || bytes.Equal(el, []byte("null")) {
 			goto nextElem
@@ -167,108 +168,108 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 		}
 		{
 			var typ, textRaw, sourceRaw []byte
-			for ki := skipJSONSpace(el, 1); ki < len(el) && el[ki] != '}'; {
+			for ki := fastjson.SkipSpace(el, 1); ki < len(el) && el[ki] != '}'; {
 				ks := ki
-				ki = skipJSONString(el, ki)
+				ki = fastjson.SkipString(el, ki)
 				k := el[ks:ki]
-				ki = skipJSONSpace(el, ki)
-				ki = skipJSONSpace(el, ki+1) // ':'
+				ki = fastjson.SkipSpace(el, ki)
+				ki = fastjson.SkipSpace(el, ki+1) // ':'
 				vs := ki
-				ki = skipJSONValue(el, ki)
+				ki = fastjson.SkipValue(el, ki)
 				v := el[vs:ki]
 				if len(v) == 0 {
 					return out[:base], false
 				}
 				switch {
-				case keyIs(k, "type"):
+				case fastjson.KeyIs(k, "type"):
 					if v[0] != '"' && v[0] != 'n' {
 						return out[:base], false
 					}
-					if s, sok := stringBytes(v); sok {
+					if s, sok := fastjson.StringBytes(v); sok {
 						typ = s
 					}
-				case keyIs(k, "text"):
+				case fastjson.KeyIs(k, "text"):
 					if v[0] != '"' && v[0] != 'n' {
 						return out[:base], false
 					}
 					textRaw = v
-				case keyIs(k, "source"):
+				case fastjson.KeyIs(k, "source"):
 					if v[0] != '{' && v[0] != 'n' {
 						return out[:base], false
 					}
 					sourceRaw = v
-				case keyIs(k, "id"), keyIs(k, "name"), keyIs(k, "tool_use_id"),
-					keyIs(k, "thinking"), keyIs(k, "signature"):
+				case fastjson.KeyIs(k, "id"), fastjson.KeyIs(k, "name"), fastjson.KeyIs(k, "tool_use_id"),
+					fastjson.KeyIs(k, "thinking"), fastjson.KeyIs(k, "signature"):
 					if v[0] != '"' && v[0] != 'n' {
 						return out[:base], false
 					}
-				case keyIs(k, "is_error"):
+				case fastjson.KeyIs(k, "is_error"):
 					if v[0] != 't' && v[0] != 'f' && v[0] != 'n' {
 						return out[:base], false
 					}
-				case keyIs(k, "cache_control"):
+				case fastjson.KeyIs(k, "cache_control"):
 					if v[0] != '{' && v[0] != 'n' {
 						return out[:base], false
 					}
-				case keyIs(k, "input"), keyIs(k, "content"):
-				case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "text"),
-					isFoldOnlyKey(k, "source"), isFoldOnlyKey(k, "id"),
-					isFoldOnlyKey(k, "name"), isFoldOnlyKey(k, "tool_use_id"),
-					isFoldOnlyKey(k, "thinking"), isFoldOnlyKey(k, "signature"),
-					isFoldOnlyKey(k, "is_error"), isFoldOnlyKey(k, "cache_control"):
+				case fastjson.KeyIs(k, "input"), fastjson.KeyIs(k, "content"):
+				case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "text"),
+					fastjson.IsFoldOnlyKey(k, "source"), fastjson.IsFoldOnlyKey(k, "id"),
+					fastjson.IsFoldOnlyKey(k, "name"), fastjson.IsFoldOnlyKey(k, "tool_use_id"),
+					fastjson.IsFoldOnlyKey(k, "thinking"), fastjson.IsFoldOnlyKey(k, "signature"),
+					fastjson.IsFoldOnlyKey(k, "is_error"), fastjson.IsFoldOnlyKey(k, "cache_control"):
 					return out[:base], false
 				}
-				ki = skipJSONSpace(el, ki)
+				ki = fastjson.SkipSpace(el, ki)
 				if ki >= len(el) || el[ki] != ',' {
 					break
 				}
-				ki = skipJSONSpace(el, ki+1)
+				ki = fastjson.SkipSpace(el, ki+1)
 			}
 			var srcType, srcData, srcURL []byte
 			if len(sourceRaw) > 0 && sourceRaw[0] == '{' {
-				for si := skipJSONSpace(sourceRaw, 1); si < len(sourceRaw) && sourceRaw[si] != '}'; {
+				for si := fastjson.SkipSpace(sourceRaw, 1); si < len(sourceRaw) && sourceRaw[si] != '}'; {
 					ss := si
-					si = skipJSONString(sourceRaw, si)
+					si = fastjson.SkipString(sourceRaw, si)
 					k := sourceRaw[ss:si]
-					si = skipJSONSpace(sourceRaw, si)
-					si = skipJSONSpace(sourceRaw, si+1) // ':'
+					si = fastjson.SkipSpace(sourceRaw, si)
+					si = fastjson.SkipSpace(sourceRaw, si+1) // ':'
 					vs := si
-					si = skipJSONValue(sourceRaw, si)
+					si = fastjson.SkipValue(sourceRaw, si)
 					v := sourceRaw[vs:si]
 					if len(v) == 0 {
 						return out[:base], false
 					}
 					switch {
-					case keyIs(k, "type"):
+					case fastjson.KeyIs(k, "type"):
 						if v[0] != '"' && v[0] != 'n' {
 							return out[:base], false
 						}
-						if s, sok := stringBytes(v); sok {
+						if s, sok := fastjson.StringBytes(v); sok {
 							srcType = s
 						}
-					case keyIs(k, "media_type"):
+					case fastjson.KeyIs(k, "media_type"):
 						if v[0] != '"' && v[0] != 'n' {
 							return out[:base], false
 						}
-					case keyIs(k, "data"):
+					case fastjson.KeyIs(k, "data"):
 						if v[0] != '"' && v[0] != 'n' {
 							return out[:base], false
 						}
 						srcData = v
-					case keyIs(k, "url"):
+					case fastjson.KeyIs(k, "url"):
 						if v[0] != '"' && v[0] != 'n' {
 							return out[:base], false
 						}
 						srcURL = v
-					case isFoldOnlyKey(k, "type"), isFoldOnlyKey(k, "media_type"),
-						isFoldOnlyKey(k, "data"), isFoldOnlyKey(k, "url"):
+					case fastjson.IsFoldOnlyKey(k, "type"), fastjson.IsFoldOnlyKey(k, "media_type"),
+						fastjson.IsFoldOnlyKey(k, "data"), fastjson.IsFoldOnlyKey(k, "url"):
 						return out[:base], false
 					}
-					si = skipJSONSpace(sourceRaw, si)
+					si = fastjson.SkipSpace(sourceRaw, si)
 					if si >= len(sourceRaw) || sourceRaw[si] != ',' {
 						break
 					}
-					si = skipJSONSpace(sourceRaw, si+1)
+					si = fastjson.SkipSpace(sourceRaw, si+1)
 				}
 			}
 			switch string(typ) {
@@ -276,7 +277,7 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 				var t string
 				if len(textRaw) > 0 && textRaw[0] == '"' {
 					var sok bool
-					if t, sok = factStringView(textRaw); !sok {
+					if t, sok = fastjson.FactStringView(textRaw); !sok {
 						return out[:base], false
 					}
 				}
@@ -288,10 +289,10 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 			case "video":
 				if len(sourceRaw) > 0 && sourceRaw[0] == '{' {
 					src := srcData
-					if !jsonStringNonEmpty(src) {
+					if !fastjson.StringNonEmpty(src) {
 						src = srcURL
 					}
-					if jsonDataNonEmpty(src) {
+					if fastjson.DataNonEmpty(src) {
 						out = append(out, Part{Kind: File, block: true})
 					}
 				}
@@ -302,14 +303,14 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 						var t string
 						if len(srcData) > 0 && srcData[0] == '"' {
 							var sok bool
-							if t, sok = factStringView(srcData); !sok {
+							if t, sok = fastjson.FactStringView(srcData); !sok {
 								return out[:base], false
 							}
 						}
 						out = append(out, Part{Kind: Text, Text: t, block: true})
-					case string(srcType) == "base64" && jsonStringNonEmpty(srcData):
+					case string(srcType) == "base64" && fastjson.StringNonEmpty(srcData):
 						out = append(out, Part{Kind: File, block: true})
-					case jsonStringNonEmpty(srcURL):
+					case fastjson.StringNonEmpty(srcURL):
 						out = append(out, Part{Kind: File, block: true})
 					}
 				}
@@ -318,19 +319,19 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 			}
 		}
 	nextElem:
-		ei = skipJSONSpace(arr, ei)
+		ei = fastjson.SkipSpace(arr, ei)
 		if ei >= len(arr) || arr[ei] != ',' {
 			break
 		}
-		ei = skipJSONSpace(arr, ei+1)
+		ei = fastjson.SkipSpace(arr, ei+1)
 	}
 	return out, true
 }
 
 func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error) {
-	decode := decodeJSON
+	decode := fastjson.Decode
 	if facts {
-		decode = decodeJSONFacts
+		decode = fastjson.DecodeFacts
 	}
 	var a aRequest
 	if err := decode(body, &a); err != nil {
@@ -377,9 +378,9 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 			continue
 		}
 		var s string
-		trimmed := trimJSON(m.Content)
+		trimmed := fastjson.Trim(m.Content)
 		if facts && len(trimmed) > 0 && trimmed[0] == '"' {
-			if sv, ok := factStringView(trimmed); ok {
+			if sv, ok := fastjson.FactStringView(trimmed); ok {
 				if sv != "" {
 					start := len(partArena)
 					partArena = append(partArena, Part{Kind: Text, Text: sv})
@@ -389,7 +390,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				continue
 			}
 		}
-		if facts && !clientMarks && !advised && len(trimmed) > 0 && trimmed[0] == '[' && !bodyHas(trimmed, srvtoolPrefix) {
+		if facts && !clientMarks && !advised && len(trimmed) > 0 && trimmed[0] == '[' && !fastjson.BodyHas(trimmed, srvtoolPrefix) {
 			start := len(partArena)
 			if next, ok := anthropicFactBlocksInto(partArena, trimmed); ok {
 				partArena = next
@@ -400,7 +401,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				continue
 			}
 		}
-		if (len(trimmed) == 0 || trimmed[0] != '[') && decodeJSON(m.Content, &s) == nil {
+		if (len(trimmed) == 0 || trimmed[0] != '[') && fastjson.Decode(m.Content, &s) == nil {
 			if s != "" {
 				msg.Parts = append(msg.Parts, Part{Kind: Text, Text: s})
 			}
@@ -483,7 +484,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 					// goes back to Messages whole, and is nothing to
 					// another API (#1445)
 					if raws == nil {
-						_ = decodeJSON(m.Content, &raws)
+						_ = fastjson.Decode(m.Content, &raws)
 					}
 					if i < len(raws) {
 						msg.Parts = append(msg.Parts, Part{Kind: Thinking, Sealed: raws[i], SealedBy: sealAnthropic, block: true})
@@ -585,7 +586,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 // turnEffort is the last effort a message of an Anthropic request carries
 // in its own output_config; "" when none does.
 func turnEffort(body []byte) string {
-	if !bodyHas(body, `"output_config"`) {
+	if !fastjson.BodyHas(body, `"output_config"`) {
 		return ""
 	}
 	last := ""
@@ -613,26 +614,26 @@ func thinkingOffUnlessAskedHeld(body []byte) ([]byte, func()) {
 	if pre == nil {
 		return out, nil
 	}
-	return out, holdBodyScoped(out, pre)
+	return out, fastjson.HoldScoped(out, pre)
 }
 
-func thinkingOffWithLong(body []byte, keepLong bool) ([]byte, *heldLong) {
-	var oldMembers []memberSpan
-	if len(body) >= validMemoMin {
-		valid, members := longBody(body)
+func thinkingOffWithLong(body []byte, keepLong bool) ([]byte, *fastjson.LongFacts) {
+	var oldMembers []fastjson.Span
+	if len(body) >= fastjson.MemoMin {
+		valid, members := fastjson.LongBody(body)
 		if !valid || members == nil {
 			return body, nil
 		}
 		oldMembers = members
-		lead := skipJSONSpace(body, 0)
+		lead := fastjson.SkipSpace(body, 0)
 		raw := body[lead:]
 		for _, m := range members {
-			if keyIs(raw[m.k0:m.k1], "thinking") {
+			if fastjson.KeyIs(raw[m.K0:m.K1], "thinking") {
 				return body, nil
 			}
 		}
 	} else {
-		_, found, ok := topMember(body, "thinking")
+		_, found, ok := fastjson.TopMember(body, "thinking")
 		if !ok || found {
 			return body, nil
 		}
@@ -658,15 +659,15 @@ func thinkingOffWithLong(body []byte, keepLong bool) ([]byte, *heldLong) {
 	kStart := len(out)
 	out = append(out, thinkingOffSuffix...)
 	if keepLong && oldMembers != nil {
-		lead := skipJSONSpace(out, 0)
+		lead := fastjson.SkipSpace(out, 0)
 		ks := kStart - lead
 		ke := ks + len(`"thinking"`)
 		vs := ke + 1 // ':'
 		ve := len(out) - 1 - lead
-		members := make([]memberSpan, len(oldMembers)+1)
+		members := make([]fastjson.Span, len(oldMembers)+1)
 		copy(members, oldMembers)
-		members[len(oldMembers)] = memberSpan{k0: ks, k1: ke, v0: vs, v1: ve}
-		return out, &heldLong{n: len(out), valid: true, members: members}
+		members[len(oldMembers)] = fastjson.Span{K0: ks, K1: ke, V0: vs, V1: ve}
+		return out, &fastjson.LongFacts{N: len(out), Valid: true, Members: members}
 	}
 	return out, nil
 }
@@ -695,12 +696,12 @@ func anthropicReplaysThinking(host, model string) bool {
 // group that falls from Claude to DeepSeek sends both (#1611). Every other
 // message, and a body with nothing to change, goes byte for byte.
 func withThinkingOnToolTurns(body []byte) []byte {
-	if !bodyHas(body, `"tool_use"`) && !bodyHas(body, `"redacted_thinking"`) {
+	if !fastjson.BodyHas(body, `"tool_use"`) && !fastjson.BodyHas(body, `"redacted_thinking"`) {
 		return body
 	}
 	var q map[string]json.RawMessage
 	var msgs []json.RawMessage
-	if decodeJSON(body, &q) != nil || decodeJSON(q["messages"], &msgs) != nil {
+	if fastjson.Decode(body, &q) != nil || fastjson.Decode(q["messages"], &msgs) != nil {
 		return body
 	}
 	space, _ := json.Marshal(aBlock{Type: "thinking", Thinking: noReasoning})
@@ -711,23 +712,23 @@ func withThinkingOnToolTurns(body []byte) []byte {
 		var m map[string]json.RawMessage
 		var role string
 		var blocks []json.RawMessage
-		if decodeJSON(raw, &m) != nil || decodeJSON(m["role"], &role) != nil {
+		if fastjson.Decode(raw, &m) != nil || fastjson.Decode(m["role"], &role) != nil {
 			afterTool = false
 			continue
 		}
 		if role != "assistant" {
-			afterTool = decodeJSON(m["content"], &blocks) == nil && len(blocks) > 0 &&
+			afterTool = fastjson.Decode(m["content"], &blocks) == nil && len(blocks) > 0 &&
 				!slices.ContainsFunc(blocks, func(b json.RawMessage) bool {
 					var t struct {
 						Type string `json:"type"`
 					}
-					return decodeJSON(b, &t) != nil || t.Type != "tool_result"
+					return fastjson.Decode(b, &t) != nil || t.Type != "tool_result"
 				})
 			continue
 		}
 		after := afterTool
 		afterTool = false
-		if decodeJSON(m["content"], &blocks) != nil {
+		if fastjson.Decode(m["content"], &blocks) != nil {
 			continue
 		}
 		var out []json.RawMessage
@@ -736,7 +737,7 @@ func withThinkingOnToolTurns(body []byte) []byte {
 			var t struct {
 				Type string `json:"type"`
 			}
-			decodeJSON(b, &t)
+			fastjson.Decode(b, &t)
 			switch t.Type {
 			case "thinking":
 				thought = true
@@ -767,7 +768,7 @@ func withThinkingOnToolTurns(body []byte) []byte {
 		return body
 	}
 	q["messages"], _ = json.Marshal(msgs)
-	nb, err := marshalJSON(q)
+	nb, err := fastjson.Marshal(q)
 	if err != nil {
 		return body
 	}
@@ -819,11 +820,11 @@ func withoutThinkingOff(body []byte) ([]byte, bool) {
 	var th struct {
 		Type string `json:"type"`
 	}
-	if decodeJSON(body, &q) != nil || decodeJSON(q["thinking"], &th) != nil || th.Type != "disabled" {
+	if fastjson.Decode(body, &q) != nil || fastjson.Decode(q["thinking"], &th) != nil || th.Type != "disabled" {
 		return nil, false
 	}
 	delete(q, "thinking")
-	out, err := marshalJSON(q)
+	out, err := fastjson.Marshal(q)
 	return out, err == nil
 }
 
@@ -880,7 +881,7 @@ func claudeVersionOf(model string) (major, minor int, ok bool) {
 // asked for unless the request names its own display. A provider that
 // refuses display has it taken out after (withoutRefusedShapes).
 func adaptiveThinking(body []byte) []byte {
-	if !adaptiveOnly(topGet(body, "model").String()) {
+	if !adaptiveOnly(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	return asAdaptive(body)
@@ -890,7 +891,7 @@ func adaptiveThinking(body []byte) []byte {
 // makes it, whatever the model's name: for a model its upstream said takes
 // thinking adaptively alone (adaptiveNeededRefusal).
 func asAdaptive(body []byte) []byte {
-	th := topGet(body, "thinking")
+	th := fastjson.TopGet(body, "thinking")
 	if th.Get("type").String() != "enabled" {
 		return body
 	}
@@ -903,12 +904,12 @@ func asAdaptive(body []byte) []byte {
 	// made of the budget would be read first by the next magpie, and by
 	// parseAnthropicRequest, over it (a High asked as 31999 went on as max;
 	// DIYgod on X)
-	if topGet(body, "output_config").Get("effort").String() == "" && turnEffort(body) == "" {
+	if fastjson.TopGet(body, "output_config").Get("effort").String() == "" && turnEffort(body) == "" {
 		if e := effortOfBudget(int(th.Get("budget_tokens").Int())); e != "" {
 			if e == "xhigh" {
 				e = "max" // a budget can't tell xhigh from max (budgetOf), and 4.6 has no xhigh
 			}
-			oc, _ := topGet(body, "output_config").Value().(map[string]any)
+			oc, _ := fastjson.TopGet(body, "output_config").Value().(map[string]any)
 			if oc == nil {
 				oc = map[string]any{}
 			}
@@ -994,11 +995,11 @@ func thinkingOffOf(model string) thinkingOff {
 // body names none, the request path's. Any other request, other vendors'
 // models' and older Claudes' included, goes byte for byte as it came.
 func thinkingOffAsTaken(body []byte, path string) []byte {
-	t := topGet(body, "thinking").Get("type").String()
+	t := fastjson.TopGet(body, "thinking").Get("type").String()
 	if t != "disabled" && t != "between_tools" {
 		return body
 	}
-	model := topGet(body, "model").String()
+	model := fastjson.TopGet(body, "model").String()
 	if model == "" {
 		model = path
 	}
@@ -1022,7 +1023,7 @@ func thinkingOffAsTaken(body []byte, path string) []byte {
 			effortTo = "high"
 		}
 	case offBetweenTools:
-		if th := topGet(body, "thinking"); t == "between_tools" && len(th.Map()) == 1 && !aboveHigh {
+		if th := fastjson.TopGet(body, "thinking"); t == "between_tools" && len(th.Map()) == 1 && !aboveHigh {
 			return body
 		}
 		// between_tools takes no other field (display, budget_tokens)
@@ -1047,7 +1048,7 @@ func thinkingOffAsTaken(body []byte, path string) []byte {
 		q["thinking"] = thinking
 	} else {
 		delete(q, "thinking")
-		if n := topGet(body, "max_tokens").Int(); n > 0 && n < classifierRoom {
+		if n := fastjson.TopGet(body, "max_tokens").Int(); n > 0 && n < classifierRoom {
 			q["max_tokens"] = n + classifierRoom
 		}
 	}
@@ -1083,12 +1084,12 @@ var thinkingOffRefused = lazyre.New(`(?i)thinking\.type\.disabled\W+is not suppo
 // withBetweenTools is body with its thinking turned off as Sonnet 5.5
 // asks it, at effort high at most; false when body doesn't turn it off.
 func withBetweenTools(body []byte) ([]byte, bool) {
-	if topGet(body, "thinking").Get("type").String() != "disabled" {
+	if fastjson.TopGet(body, "thinking").Get("type").String() != "disabled" {
 		return nil, false
 	}
 	fields := map[string]any{"thinking": map[string]any{"type": "between_tools"}}
 	if e := outputConfigEffort(body); e == "xhigh" || e == "max" {
-		oc, _ := topGet(body, "output_config").Value().(map[string]any)
+		oc, _ := fastjson.TopGet(body, "output_config").Value().(map[string]any)
 		if oc == nil {
 			oc = map[string]any{}
 		}
@@ -1136,7 +1137,7 @@ func samplingAsTaken(body []byte, path string) []byte {
 	if !hasSampling(body) {
 		return body
 	}
-	model := topGet(body, "model").String()
+	model := fastjson.TopGet(body, "model").String()
 	if model == "" {
 		model = path
 	}
@@ -1147,7 +1148,7 @@ func samplingAsTaken(body []byte, path string) []byte {
 }
 
 func hasSampling(body []byte) bool {
-	return topGet(body, "temperature").Exists() || topGet(body, "top_p").Exists() || topGet(body, "top_k").Exists()
+	return fastjson.TopGet(body, "temperature").Exists() || fastjson.TopGet(body, "top_p").Exists() || fastjson.TopGet(body, "top_k").Exists()
 }
 
 // samplingDeprecated is a Claude refusing a sampling parameter, as Haiku
@@ -1257,7 +1258,7 @@ func withOutputEffort(body []byte, levels []string) []byte {
 	var v struct {
 		OutputConfig map[string]any `json:"output_config"`
 	}
-	if e == "" || decodeJSON(body, &v) != nil {
+	if e == "" || fastjson.Decode(body, &v) != nil {
 		return body
 	}
 	oc := v.OutputConfig
@@ -1557,7 +1558,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 			out["tool_choice"] = tc
 		}
 	}
-	b, _ := marshalBody(out, "messages")
+	b, _ := fastjson.MarshalBody(out, "messages")
 	return b
 }
 
@@ -1714,7 +1715,7 @@ func (d *anthropicDecoder) decode(data string, emit func(Event)) error {
 			PartialJSON string `json:"partial_json"`
 		} `json:"delta"`
 	}
-	if decodeJSON([]byte(data), &ev) == nil {
+	if fastjson.Decode([]byte(data), &ev) == nil {
 		switch ev.Type {
 		case "content_block_start":
 			d.server[ev.Index] = ev.ContentBlock.Type == "server_tool_use"
@@ -1759,7 +1760,7 @@ func (d *anthropicDecoder) decode(data string, emit func(Event)) error {
 					Type string `json:"type"`
 					Hit
 				}
-				if decodeJSON([]byte(input.String()), &query) != nil || decodeJSON(b.Content, &results) != nil || results == nil {
+				if fastjson.Decode([]byte(input.String()), &query) != nil || fastjson.Decode(b.Content, &results) != nil || results == nil {
 					return nil // an error result is no completed search
 				}
 				if query.Action != "" && query.Action != "search" {
@@ -1808,7 +1809,7 @@ func (d *anthropicDecoder) decode(data string, emit func(Event)) error {
 // object with something in it.
 func fullInput(in json.RawMessage) bool {
 	var m map[string]any
-	return decodeJSON(in, &m) == nil && len(m) > 0
+	return fastjson.Decode(in, &m) == nil && len(m) > 0
 }
 
 // decodeAnthropic turns an Anthropic event stream into events.
@@ -1849,7 +1850,7 @@ func decodeAnthropic(data string, emit func(Event)) error {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := decodeJSON([]byte(data), &ev); err != nil {
+	if err := fastjson.Decode([]byte(data), &ev); err != nil {
 		// keep going: pings and unknown shapes are harmless, but an
 		// error in a shape of its own is still the reply's end (#1933)
 		if e, ok := carriedError(data); ok {
@@ -1883,7 +1884,7 @@ func decodeAnthropic(data string, emit func(Event)) error {
 			var whole struct {
 				Block json.RawMessage `json:"content_block"`
 			}
-			if decodeJSON([]byte(data), &whole) == nil && len(whole.Block) > 0 {
+			if fastjson.Decode([]byte(data), &whole) == nil && len(whole.Block) > 0 {
 				emit(Event{Kind: KSealed, Name: sealAnthropic, Text: string(whole.Block)})
 			}
 		}
@@ -2615,11 +2616,11 @@ func newID() string {
 // to every request offering it (#646). A schema that has none is sent as
 // it came.
 func objectSchema(schema json.RawMessage) json.RawMessage {
-	if !bodyHas(schema, `Of"`) {
+	if !fastjson.BodyHas(schema, `Of"`) {
 		return schema
 	}
 	var m map[string]any
-	if decodeJSON(schema, &m) != nil || !provider.ObjectRoot(m) {
+	if fastjson.Decode(schema, &m) != nil || !provider.ObjectRoot(m) {
 		return schema
 	}
 	b, err := json.Marshal(m)

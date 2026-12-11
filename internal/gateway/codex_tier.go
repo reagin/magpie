@@ -8,6 +8,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -67,7 +68,7 @@ func keyTiered(r *http.Request, body []byte, model string) []byte {
 // check of the IR's Fast, which go by "priority". Any other tier, and a
 // body with none, goes as it came.
 func fastTier(body []byte) []byte {
-	if t := topValue(body, tierField); t.Type != gjson.String || t.Str != "fast" {
+	if t := fastjson.TopValue(body, tierField); t.Type != gjson.String || t.Str != "fast" {
 		return body
 	}
 	return withServiceTier(body, "priority")
@@ -83,7 +84,7 @@ var codexTierNative = map[string]bool{"priority": true, "ultrafast": true}
 // codexTierTakenOut removes a top-level service_tier that the ChatGPT
 // backend refuses, leaving every other byte unchanged.
 func codexTierTakenOut(body []byte) []byte {
-	t := topValue(body, tierField)
+	t := fastjson.TopValue(body, tierField)
 	if !t.Exists() || t.Type == gjson.String && codexTierNative[t.Str] {
 		return body
 	}
@@ -94,7 +95,7 @@ func codexTierTakenOut(body []byte) []byte {
 // without one for "", every other byte as it came. A body that isn't a
 // JSON object goes as it came.
 func withServiceTier(body []byte, tier string) []byte {
-	cur, found, ok := topMember(body, tierField)
+	cur, found, ok := fastjson.TopMember(body, tierField)
 	if !ok || !found && tier == "" {
 		return body
 	}
@@ -102,7 +103,7 @@ func withServiceTier(body []byte, tier string) []byte {
 	if tier != "" && found && bytes.Equal(bytes.TrimSpace(cur), want) {
 		return body
 	}
-	b := withoutTopMember(body, tierField)
+	b := fastjson.WithoutTopMember(body, tierField)
 	if tier == "" {
 		return b
 	}
@@ -111,7 +112,7 @@ func withServiceTier(body []byte, tier string) []byte {
 		return body
 	}
 	sep := ","
-	if j := skipJSONSpace(b, i+1); j < len(b) && b[j] == '}' {
+	if j := fastjson.SkipSpace(b, i+1); j < len(b) && b[j] == '}' {
 		sep = ""
 	}
 	return insertAt(b, i+1, `"`+tierField+`":`+string(want)+sep)

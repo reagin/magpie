@@ -16,6 +16,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -39,31 +40,16 @@ func servedTierAt(host, t string) string {
 func bodyTier(proto provider.Protocol, body []byte) string {
 	switch proto {
 	case provider.Anthropic:
-		if topValue(body, "speed").String() == "fast" {
+		if fastjson.TopValue(body, "speed").String() == "fast" {
 			return "fast"
 		}
 		fallthrough
 	case provider.Chat, provider.Responses:
-		if t := topValue(body, "service_tier"); t.Type == gjson.String {
+		if t := fastjson.TopValue(body, "service_tier"); t.Type == gjson.String {
 			return tierWord(t.String())
 		}
 	}
 	return ""
-}
-
-// topValue is gjson's value of body's top-level member key. A long body is
-// asked through its split (topMember), made once a request: gjson walked
-// the whole conversation for a member Codex sends after it (#3394).
-func topValue(body []byte, key string) gjson.Result {
-	if len(body) >= validMemoMin {
-		if v, found, ok := topMember(body, key); ok {
-			if !found {
-				return gjson.Result{}
-			}
-			return gjson.ParseBytes(v)
-		}
-	}
-	return gjson.GetBytes(body, key)
 }
 
 // tierWord is a tier as the log keeps it: short, and nothing else.
@@ -90,7 +76,7 @@ func noteWireTier(ctx context.Context, to provider.Protocol, body []byte) {
 // an Anthropic usage's service_tier. "" when it says none, which is never
 // read as the tier that was asked.
 func upstreamTier(b []byte) string {
-	if !bodyHas(b, `"service_tier"`) {
+	if !fastjson.BodyHas(b, `"service_tier"`) {
 		return ""
 	}
 	var v struct {

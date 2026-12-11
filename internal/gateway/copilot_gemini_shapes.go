@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -42,7 +43,7 @@ func copilotGeminiToolShapes(p provider.Provider, to provider.Protocol, body []b
 	if to != provider.Chat || !copilotGemini(p, body) {
 		return body
 	}
-	tools := topGet(body, "tools")
+	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() {
 		return body
 	}
@@ -413,7 +414,7 @@ func derefLocal(top map[string]any, ref string) map[string]any {
 		return nil
 	}
 	raw, err := json.Marshal(target)
-	if err != nil || bodyHas(raw, `"$ref"`) {
+	if err != nil || fastjson.BodyHas(raw, `"$ref"`) {
 		return nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))

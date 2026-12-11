@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -70,8 +71,8 @@ func writeKeptError(w http.ResponseWriter, proto, upstream provider.Protocol, p 
 	if shape == 0 || errorShape(upstream) != shape || !json.Valid(b) {
 		return 0, false
 	}
-	said := topGet(b, "error").Get("message")
-	if said.Type != gjson.String || !topGet(b, "error").IsObject() {
+	said := fastjson.TopGet(b, "error").Get("message")
+	if said.Type != gjson.String || !fastjson.TopGet(b, "error").IsObject() {
 		return 0, false
 	}
 	status := res.StatusCode
@@ -139,7 +140,7 @@ func setErrorField(b []byte, name string, v any) []byte {
 		out = append(out, val...)
 		return append(out, b[f.Index+len(f.Raw):]...)
 	}
-	obj := topGet(b, "error")
+	obj := fastjson.TopGet(b, "error")
 	if !obj.IsObject() || obj.Index <= 0 {
 		return b
 	}

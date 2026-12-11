@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -183,7 +184,7 @@ func codexPluginSubagent(agent string, in http.Header, body []byte) (sub, parent
 
 	var bodyInner, bodyFlat codexTurnIdentity
 	var bodySubagent, bodyFlatParentHeader string
-	if len(body) > 0 && (len(body) >= validMemoMin || bodyHas(body, "client_metadata")) {
+	if len(body) > 0 && (len(body) >= fastjson.MemoMin || fastjson.BodyHas(body, "client_metadata")) {
 		var md map[string]json.RawMessage
 		if metadataOf(body, &md) && len(md) > 0 {
 			if raw := md["x-codex-turn-metadata"]; len(raw) > 0 {

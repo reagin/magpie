@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -37,7 +38,7 @@ import (
 // Mistral's Responses API doesn't take: any but a function, or a namespace
 // whose tools are functions.
 func mistralToolsOff(body []byte) bool {
-	tools, _, ok := topMember(body, "tools")
+	tools, _, ok := fastjson.TopMember(body, "tools")
 	return ok && otherThanFunctions(tools)
 }
 
@@ -47,12 +48,12 @@ func otherThanFunctions(raw []byte) (found bool) {
 	if len(raw) == 0 || raw[0] != '[' {
 		return false
 	}
-	eachElement(raw, func(t []byte) bool {
-		typ, _ := stringBytes(memberOrNil(t, "type"))
+	fastjson.EachElement(raw, func(t []byte) bool {
+		typ, _ := fastjson.StringBytes(fastjson.MemberOrNil(t, "type"))
 		switch string(typ) {
 		case "function":
 		case "namespace":
-			found = otherThanFunctions(memberOrNil(t, "tools"))
+			found = otherThanFunctions(fastjson.MemberOrNil(t, "tools"))
 		default:
 			found = true
 		}
@@ -87,21 +88,21 @@ func mistralResponsesFit(p provider.Provider, body []byte) []byte {
 		{"truncation", func(raw []byte) bool { return string(raw) == `"disabled"` }},
 		{"top_logprobs", func(raw []byte) bool { return string(raw) == "0" || string(raw) == "null" }},
 	} {
-		if !bodyHas(body, `"`+f.name+`"`) {
+		if !fastjson.BodyHas(body, `"`+f.name+`"`) {
 			continue
 		}
-		if raw, found, ok := topMember(body, f.name); ok && found && !f.fits(bytes.TrimSpace(raw)) {
-			body = withoutTopMember(body, f.name)
+		if raw, found, ok := fastjson.TopMember(body, f.name); ok && found && !f.fits(bytes.TrimSpace(raw)) {
+			body = fastjson.WithoutTopMember(body, f.name)
 		}
 	}
 	// its reasoning names an effort alone: the summary Codex asks for
 	// (and a translation asks for, buildResponses) has no place there
-	if bodyHas(body, `"reasoning"`) {
-		if raw, found, ok := topMember(body, "reasoning"); ok && found && bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
-			effort := memberOrNil(raw, "effort")
+	if fastjson.BodyHas(body, `"reasoning"`) {
+		if raw, found, ok := fastjson.TopMember(body, "reasoning"); ok && found && bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+			effort := fastjson.MemberOrNil(raw, "effort")
 			others := false
-			eachMember(raw, func(k, _ []byte) bool {
-				others = !keyIs(k, "effort")
+			fastjson.EachMember(raw, func(k, _ []byte) bool {
+				others = !fastjson.KeyIs(k, "effort")
 				return !others
 			})
 			if others {

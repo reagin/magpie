@@ -1,4 +1,4 @@
-package gateway
+package fastjson
 
 import (
 	"bytes"
@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // mrCompare checks marshalRaw against encoding/json for v, with HTML
@@ -80,7 +82,7 @@ func TestMarshalRawIsEncodingJSON(t *testing.T) {
 	}
 	// whole bodies split at their members and items, as the rewrites do
 	for _, proto := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses} {
-		body := largeConversation(proto, "m", 300)
+		body := gwtest.LargeConversation(proto, "m", 300)
 		var q map[string]json.RawMessage
 		if err := json.Unmarshal(body, &q); err != nil {
 			t.Fatal(err)
@@ -111,15 +113,15 @@ func TestMarshalRawIsEncodingJSON(t *testing.T) {
 	}
 }
 
-// marshalPlain writes what it wrote through encoding/json, for these
+// MarshalPlain writes what it wrote through encoding/json, for these
 // types as for any other.
 func TestMarshalPlainRawTypes(t *testing.T) {
 	q := map[string]json.RawMessage{"b": json.RawMessage(` "<x>" `), "a": json.RawMessage(`[ 1 ]`)}
-	got, err := marshalPlain(q)
+	got, err := MarshalPlain(q)
 	if err != nil || string(got) != `{"a":[1],"b":"<x>"}` {
 		t.Fatalf("marshalPlain = %q, %v", got, err)
 	}
-	if _, err := marshalPlain(map[string]json.RawMessage{"a": json.RawMessage(`{`)}); err == nil {
+	if _, err := MarshalPlain(map[string]json.RawMessage{"a": json.RawMessage(`{`)}); err == nil {
 		t.Fatal("marshalPlain took a value that isn't JSON")
 	}
 }

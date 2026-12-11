@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -268,7 +269,7 @@ func TestCustomToolRefusalWordings(t *testing.T) {
 // beforeHasCustomTool is hasCustomTool as it was before #8033: the whole
 // body decoded into a map[string]any.
 func beforeHasCustomTool(body []byte) bool {
-	if !bodyHas(body, `"custom"`) {
+	if !fastjson.BodyHas(body, `"custom"`) {
 		return false
 	}
 	var m map[string]any

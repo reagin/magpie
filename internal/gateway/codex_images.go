@@ -23,6 +23,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -41,7 +42,7 @@ import (
 // refuses "low" itself, and it is left as sent. WebP, which Go's standard
 // library doesn't decode, is left as sent too.
 func codexImagesFit(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if p.Account == nil || p.Account.Agent != "codex" || to != provider.Responses || !bodyHas(body, `input_image`) {
+	if p.Account == nil || p.Account.Agent != "codex" || to != provider.Responses || !fastjson.BodyHas(body, `input_image`) {
 		return body
 	}
 	jobs := imageJobs(body)
@@ -82,32 +83,32 @@ func codexImagesFit(p provider.Provider, to provider.Protocol, body []byte) []by
 // them, read where they sit. Looking each part up again by its path from
 // the top read the body from its start for every image: in a Computer Use
 // turn of 160 screenshots, gigabytes of JSON read for one request
-// (fflake33, Discord). The walk is gjsonList's, in place; gjson's, which
+// (fflake33, Discord). The walk is fastjson.GJSONList's, in place; gjson's, which
 // it reads as, went through every string of the conversation a byte at a
-// time, on every try of a long Codex turn (#8033). A body gjsonList can't
+// time, on every try of a long Codex turn (#8033). A body fastjson.GJSONList can't
 // tell gjson's reading of is walked by gjson (gjsonImageJobs).
 func imageJobs(body []byte) []fitJob {
 	var jobs []fitJob
-	if gjsonList(body, "input", func(item []byte) bool {
-		if item[0] != '{' || !bodyHas(item, "input_image") {
+	if fastjson.GJSONList(body, "input", func(item []byte) bool {
+		if item[0] != '{' || !fastjson.BodyHas(item, "input_image") {
 			return true
 		}
 		// every member named content or output, a name given twice
 		// included, as gjson's ForEach gives them
-		eachMember(item, func(k, parts []byte) bool {
-			if parts[0] != '[' || !keyIs(k, "content") && !keyIs(k, "output") {
+		fastjson.EachMember(item, func(k, parts []byte) bool {
+			if parts[0] != '[' || !fastjson.KeyIs(k, "content") && !fastjson.KeyIs(k, "output") {
 				return true
 			}
-			eachElement(parts, func(part []byte) bool {
-				kind, detail, url := gjsonMember(part, "type"), gjsonMember(part, "detail"), gjsonMember(part, "image_url")
-				if len(url) == 0 || url[0] != '"' || gjsonStr(kind) != "input_image" {
+			fastjson.EachElement(parts, func(part []byte) bool {
+				kind, detail, url := fastjson.GJSONMember(part, "type"), fastjson.GJSONMember(part, "detail"), fastjson.GJSONMember(part, "image_url")
+				if len(url) == 0 || url[0] != '"' || fastjson.GJSONStr(kind) != "input_image" {
 					return true
 				}
-				u := gjsonStr(url)
+				u := fastjson.GJSONStr(url)
 				if !strings.HasPrefix(u, "data:") {
 					return true
 				}
-				if limits, ok := codexImageLimits(gjsonString(detail)); ok {
+				if limits, ok := codexImageLimits(fastjson.GJSONString(detail)); ok {
 					at := int(uintptr(unsafe.Pointer(unsafe.SliceData(url))) - uintptr(unsafe.Pointer(unsafe.SliceData(body))))
 					jobs = append(jobs, fitJob{at: at, end: at + len(url), url: u, l: limits})
 				}
@@ -122,11 +123,11 @@ func imageJobs(body []byte) []fitJob {
 	return gjsonImageJobs(body)
 }
 
-// gjsonImageJobs is imageJobs walked by gjson, for a body gjsonList can't
+// gjsonImageJobs is imageJobs walked by gjson, for a body fastjson.GJSONList can't
 // read as gjson does.
 func gjsonImageJobs(body []byte) []fitJob {
 	var jobs []fitJob
-	getIn(body, "input").ForEach(func(_, item gjson.Result) bool {
+	fastjson.GetIn(body, "input").ForEach(func(_, item gjson.Result) bool {
 		if !strings.Contains(item.Raw, "input_image") {
 			return true
 		}

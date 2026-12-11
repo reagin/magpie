@@ -1,4 +1,4 @@
-package gateway
+package fastjson
 
 import (
 	"bytes"
@@ -7,15 +7,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
-// memoBody is a request body past validMemoMin, unique to the test.
-func memoBody(tag string) []byte {
-	return []byte(`{"model":"` + tag + `","messages":[{"role":"user","content":"` +
-		strings.Repeat("a long prompt ", 6000) + `"}]}`)
-}
-
-// countScans counts jsonValid's byte-by-byte checks of bodies equal to b.
+// countScans counts Valid's byte-by-byte checks of bodies equal to b.
 func countScans(t *testing.T, b []byte) *atomic.Int32 {
 	var n atomic.Int32
 	f := func(data []byte) {
@@ -23,22 +19,22 @@ func countScans(t *testing.T, b []byte) *atomic.Int32 {
 			n.Add(1)
 		}
 	}
-	validScanned.Store(&f)
-	t.Cleanup(func() { validScanned.Store(nil) })
+	ValidScanned.Store(&f)
+	t.Cleanup(func() { ValidScanned.Store(nil) })
 	return &n
 }
 
 // A long body decoded by each reader of a request is checked for valid
-// JSON once, not by every decodeJSON: at 2 MB each check cost ~2.5ms, and
+// JSON once, not by every Decode: at 2 MB each check cost ~2.5ms, and
 // a request's body went through a dozen of them.
 func TestDecodeJSONChecksALongBodyOnce(t *testing.T) {
-	body := memoBody(t.Name())
+	body := gwtest.PromptBody(t.Name())
 	scans := countScans(t, body)
 	for range 6 {
 		var v struct {
 			Model string `json:"model"`
 		}
-		if err := decodeJSON(body, &v); err != nil || v.Model != t.Name() {
+		if err := Decode(body, &v); err != nil || v.Model != t.Name() {
 			t.Fatalf("decode: %v %q", err, v.Model)
 		}
 	}
@@ -58,7 +54,7 @@ func TestDecodeJSONHeldMemberNotCheckedAgain(t *testing.T) {
 		strings.Repeat("a long prompt ", 6000) + `"}]}]}`)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	holdBody(ctx, body)
+	Hold(ctx, body)
 	var whole, parts atomic.Int32
 	f := func(data []byte) {
 		if bytes.Equal(data, body) {
@@ -67,27 +63,27 @@ func TestDecodeJSONHeldMemberNotCheckedAgain(t *testing.T) {
 			parts.Add(1)
 		}
 	}
-	validScanned.Store(&f)
-	t.Cleanup(func() { validScanned.Store(nil) })
+	ValidScanned.Store(&f)
+	t.Cleanup(func() { ValidScanned.Store(nil) })
 	var q struct {
 		Model string          `json:"model"`
 		Input json.RawMessage `json:"input"`
 	}
-	if err := decodeJSON(body, &q); err != nil || q.Model != t.Name() {
+	if err := Decode(body, &q); err != nil || q.Model != t.Name() {
 		t.Fatalf("decode: %v %q", err, q.Model)
 	}
 	for range 3 {
 		var s string
-		if decodeJSON(q.Input, &s) == nil {
+		if Decode(q.Input, &s) == nil {
 			t.Fatal("an array decoded as a string")
 		}
 		var items []struct {
 			Role string `json:"role"`
 		}
-		if err := decodeJSON(q.Input, &items); err != nil || len(items) != 1 || items[0].Role != "user" {
+		if err := Decode(q.Input, &items); err != nil || len(items) != 1 || items[0].Role != "user" {
 			t.Fatalf("input: %v %+v", err, items)
 		}
-		if !jsonValid(q.Input) {
+		if !Valid(q.Input) {
 			t.Fatal("input not valid")
 		}
 	}
@@ -95,7 +91,7 @@ func TestDecodeJSONHeldMemberNotCheckedAgain(t *testing.T) {
 		t.Fatalf("the body was checked %d times and its input %d, want 1 and 0", w, p)
 	}
 	// a part that is no member's whole value: checked, and refused
-	if cut := q.Input[:len(q.Input)-1]; jsonValid(cut) {
+	if cut := q.Input[:len(q.Input)-1]; Valid(cut) {
 		t.Fatal("a cut input was found valid")
 	}
 	if parts.Load() != 1 {
@@ -116,8 +112,8 @@ func TestDecodeJSONSplitsALongBodyOnce(t *testing.T) {
 			n.Add(1)
 		}
 	}
-	topSplit.Store(&f)
-	t.Cleanup(func() { topSplit.Store(nil) })
+	TopSplit.Store(&f)
+	t.Cleanup(func() { TopSplit.Store(nil) })
 	type msgs struct {
 		Messages []struct {
 			Role    string `json:"role"`
@@ -139,7 +135,7 @@ func TestDecodeJSONSplitsALongBodyOnce(t *testing.T) {
 			Max int `json:"max_tokens"`
 		}
 		for _, dst := range []any{&a, &b, &c, &d, &e} {
-			if err := decodeJSON(body, dst); err != nil {
+			if err := Decode(body, dst); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -163,25 +159,25 @@ func TestDecodeJSONSplitsALongBodyOnce(t *testing.T) {
 // What is remembered is a valid body: an invalid one, or a valid one
 // changed by a byte at the same length, is checked again and refused.
 func TestDecodeJSONMemoKeepsRefusing(t *testing.T) {
-	body := memoBody(t.Name())
+	body := gwtest.PromptBody(t.Name())
 	var v map[string]any
-	if err := decodeJSON(body, &v); err != nil {
+	if err := Decode(body, &v); err != nil {
 		t.Fatal(err)
 	}
 	bad := bytes.Clone(body)
 	bad[len(bad)-1] = '!'
 	for range 3 {
 		var w map[string]any
-		if err := decodeJSON(bad, &w); err == nil {
+		if err := Decode(bad, &w); err == nil {
 			t.Fatal("a body with a broken end decoded")
 		}
 	}
 	trunc := body[:len(body)-1]
 	var w map[string]any
-	if err := decodeJSON(trunc, &w); err == nil {
+	if err := Decode(trunc, &w); err == nil {
 		t.Fatal("a truncated body decoded")
 	}
-	if !jsonValid(body) || jsonValid(bad) {
+	if !Valid(body) || Valid(bad) {
 		t.Fatal("jsonValid's answer changed")
 	}
 }

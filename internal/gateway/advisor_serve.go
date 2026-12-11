@@ -14,6 +14,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -105,11 +106,11 @@ func advisedHere(r *http.Request, p provider.Provider, from, to provider.Protoco
 // advisorAsked is the advisor model a Messages request asks for, or ""
 // when it asks for none or has a tool of its own by the advisor's name.
 func advisorAsked(from provider.Protocol, body []byte) string {
-	if from != provider.Anthropic || !bodyHas(body, `"advisor_`) {
+	if from != provider.Anthropic || !fastjson.BodyHas(body, `"advisor_`) {
 		return ""
 	}
 	adv := ""
-	for _, t := range topGet(body, "tools").Array() {
+	for _, t := range fastjson.TopGet(body, "tools").Array() {
 		typ := t.Get("type").String()
 		if strings.HasPrefix(typ, "advisor_") {
 			if adv == "" {

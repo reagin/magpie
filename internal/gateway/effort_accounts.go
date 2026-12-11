@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -179,7 +180,7 @@ func askedTier(body []byte) string {
 	var q struct {
 		Tier string `json:"service_tier"`
 	}
-	decodeJSON(body, &q)
+	fastjson.Decode(body, &q)
 	return q.Tier
 }
 

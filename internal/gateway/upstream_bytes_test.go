@@ -11,10 +11,12 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+
+	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
 // The bodies of these requests, as a vendor gets them, were saved from
-// the gateway before it read request bodies with decodeJSON instead of
+// the gateway before it read request bodies with fastjson.Decode instead of
 // json.Unmarshal (#1532, #1654): reading a body faster changes no byte
 // of what is sent. UPDATE_UPSTREAM_BODIES=1 saves them again.
 func TestUpstreamBodiesUnchanged(t *testing.T) {
@@ -66,11 +68,11 @@ func TestUpstreamBodiesUnchanged(t *testing.T) {
 		{"responses-string", "/v1/responses", "group/g", provider.Responses, responsesString},
 		{"responses-to-chat", "/v1/responses", "fake/m1", provider.Chat, responsesBody},
 		{"responses-to-anthropic", "/v1/responses", "fake/m1", provider.Anthropic, responsesBody},
-		{"large-anthropic", "/v1/messages", "fake/m1", provider.Anthropic, string(largeConversation(provider.Anthropic, "fake/m1", 30_000))},
-		{"large-anthropic-group", "/v1/messages", "group/g", provider.Anthropic, string(largeConversation(provider.Anthropic, "group/g", 30_000))},
-		{"large-chat", "/v1/chat/completions", "fake/m1", provider.Chat, string(largeConversation(provider.Chat, "fake/m1", 30_000))},
-		{"large-responses", "/v1/responses", "fake/m1", provider.Responses, string(largeConversation(provider.Responses, "fake/m1", 30_000))},
-		{"large-responses-to-chat", "/v1/responses", "fake/m1", provider.Chat, string(largeConversation(provider.Responses, "fake/m1", 30_000))},
+		{"large-anthropic", "/v1/messages", "fake/m1", provider.Anthropic, string(gwtest.LargeConversation(provider.Anthropic, "fake/m1", 30_000))},
+		{"large-anthropic-group", "/v1/messages", "group/g", provider.Anthropic, string(gwtest.LargeConversation(provider.Anthropic, "group/g", 30_000))},
+		{"large-chat", "/v1/chat/completions", "fake/m1", provider.Chat, string(gwtest.LargeConversation(provider.Chat, "fake/m1", 30_000))},
+		{"large-responses", "/v1/responses", "fake/m1", provider.Responses, string(gwtest.LargeConversation(provider.Responses, "fake/m1", 30_000))},
+		{"large-responses-to-chat", "/v1/responses", "fake/m1", provider.Chat, string(gwtest.LargeConversation(provider.Responses, "fake/m1", 30_000))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())

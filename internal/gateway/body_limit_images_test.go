@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -256,7 +257,7 @@ func TestSummaryClipKeepsWholeCharacters(t *testing.T) {
 	if len(got) >= len(body) || !json.Valid(got) {
 		t.Fatalf("output was not compacted as valid JSON: %d bytes", len(got))
 	}
-	text := getIn(got, "input.0.output").String()
+	text := fastjson.GetIn(got, "input.0.output").String()
 	if !utf8.ValidString(text) || strings.ContainsRune(text, utf8.RuneError) ||
 		!strings.HasPrefix(text, "界界") || !strings.HasSuffix(text, "界界") || !strings.Contains(text, "\n…\n") {
 		t.Fatalf("truncated tool output lost UTF-8 content: prefix %q, suffix %q", text[:min(len(text), 16)], text[max(0, len(text)-16):])

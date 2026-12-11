@@ -742,7 +742,7 @@ type Settings struct {
 	// rests as long either way. Unset, the wait goes out as it is.
 	RetryAfterCap *int `json:"retryAfterCap,omitempty"`
 	// NoAccountDiscovery leaves every agent's sign-in unread (#1535,
-	// MaxHaiCom): no credential file, Keychain item or agent CLI is asked
+	// MaxHaiCom): no credential file, keyring item or agent CLI is asked
 	// who is signed in, and no subscription is offered; API-key providers
 	// work as before (see AccountDiscoveryOff, provider/discovery.go). Off,
 	// as by default, subscriptions are found as ever. This computer's own

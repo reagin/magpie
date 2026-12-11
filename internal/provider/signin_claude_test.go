@@ -108,7 +108,7 @@ echo "Login successful."
 // however the test ends: a test that fails between StartSignIn and the
 // sign-in's end (#1802), or a sign-in that gave up, leaves its `claude auth
 // login` run letting go after the test, and what that run does — add the
-// account, read claudeKeychain, forget the account caches — would land in
+// account, read its sign-in, forget the account caches — would land in
 // a later test, whose home and fakes are the ones set by then. It cancels
 // every Claude sign-in still listed, which kills the CLI's process group,
 // and waits for every run to finish. Registered after the test's home and

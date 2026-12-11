@@ -25,14 +25,18 @@ const (
 )
 
 // fakeOpenRouterLists serves orChatList and orDecisionsList for
-// openrouter.ai, and an empty image model list
-// (/models?output_modalities=image), and
+// openrouter.ai, and empty image and video model lists
+// (/models?output_modalities=image, /videos/models), and
 // records the path and model of every other request.
 func fakeOpenRouterLists(t *testing.T) (asked func() []string) {
 	t.Helper()
 	var mu sync.Mutex
 	var got []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/videos/models" {
+			w.Write([]byte(`{"data":[]}`))
+			return
+		}
 		if r.URL.Path == "/api/v1/models" {
 			switch r.URL.Query().Get("output_modalities") {
 			case "decisions":

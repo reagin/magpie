@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { cancelMCPSignIn, finishMCPSignIn, getMCPSignIn, mcpKey, type MCPSignIn } from "@/api/mcp.api";
+import { finishMCPSignIn, getMCPSignIn, mcpKey, type MCPSignIn } from "@/api/mcp.api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -27,7 +27,6 @@ export function MCPSignInPanel({ start, onDone }: { start: MCPSignIn; onDone: ()
       onDone();
     }
   }, [st.state, start.server, qc, onDone]);
-  useEffect(() => () => { if (live.data?.state === "waiting") cancelMCPSignIn(start.id).catch(() => {}); }, [start.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (st.state === "failed" || st.state === "canceled") return <p className="text-xs text-destructive select-text">{st.error || "登录已取消"}</p>;
   return (

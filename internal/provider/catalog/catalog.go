@@ -174,6 +174,12 @@ type Model struct {
 	// with (a Remote magpie's Grok Imagine Video): kept with the list for
 	// its videos API, never offered as a model to talk to or draw with.
 	Films bool `json:",omitempty"`
+	// FilmsToo is set on a model to talk to that also makes videos at its
+	// vendor's videos API: OpenRouter's Gemini Omni, in its /models as a
+	// chat model and in its /videos/models as a video one. It stays among
+	// the models to talk to, and is one of the provider's video models
+	// besides (LiveVideomakers), where Films would have taken it out.
+	FilmsToo bool `json:",omitempty"`
 	// PickedOnly is set on another magpie's image or video model that its
 	// Automatic never picks, as it said (magpie_picked_only): a WorkBuddy
 	// plan's, each of whose images costs the plan's credits. It draws or
@@ -2694,7 +2700,7 @@ func ImagesAPI(id string) bool {
 	if m := bareID(id); m == "z-image" || strings.HasPrefix(m, "z-image-") {
 		return true
 	}
-	for _, w := range []string{"gpt-image", "chatgpt-image", "dall-e", "imagen", "imagine", "muse-image", "qwen-image", "wanx", "wan2", "seedream", "cogview", "flux", "stable-diffusion", "sdxl", "kolors", "hidream", "sensenova-u1", "hy-image", "h3-image"} {
+	for _, w := range []string{"gpt-image", "chatgpt-image", "dall-e", "imagen", "imagine", "muse-image", "qwen-image", "wanx", "wan2", "seedream", "cogview", "flux", "stable-diffusion", "sdxl", "kolors", "hidream", "sensenova-u1", "hy-image", "h3-image", "glm-image"} {
 		if strings.Contains(id, w) {
 			return true
 		}

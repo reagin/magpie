@@ -49,11 +49,12 @@ export function SectionLabel({ children, aside, className }: { children: ReactNo
 }
 
 // MaskedKey is a key as a row shows it: its mask, in the monospace face,
-// after its state's dot.
-export function MaskedKey({ masked, on = true }: { masked: string; on?: boolean }) {
+// after its state's dot; without it (mark false) where the row's own
+// status mark says the state.
+export function MaskedKey({ masked, on = true, mark = true }: { masked: string; on?: boolean; mark?: boolean }) {
   return (
     <span className="flex items-center gap-1.5 font-mono text-2xs text-muted-foreground" title={masked}>
-      <span className={cn("size-[5px] shrink-0 rounded-full", on ? "bg-success" : "bg-text-faint")} aria-hidden />
+      {mark && <span className={cn("size-[5px] shrink-0 rounded-full", on ? "bg-success" : "bg-text-faint")} aria-hidden />}
       <span className="max-w-32 truncate">{masked}</span>
     </span>
   );

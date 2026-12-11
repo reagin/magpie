@@ -9,7 +9,7 @@ import (
 
 // ikunbots on X: Claude Code removed from magpie sat under "Removed from
 // magpie, still signed in", and its Sign out… changed nothing. Claude Code
-// is never signed out by magpie (its sign-in may be in the keychain), so
+// is never signed out by magpie, so
 // ForgetAccount was refused by ForgetLogin and the row stayed for good.
 // Signing out a removed Claude Code now leaves Claude Code as it is and
 // takes the row off the list: it no longer shows among the removed.

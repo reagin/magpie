@@ -111,7 +111,7 @@ type savedLogin struct {
 	// requests go to it when that one is out of quota (see logins_on.go).
 	On bool `json:"on,omitempty"`
 	// Auth is the agent's credential blob as the agent stores it: Codex's
-	// auth.json, Claude Code's keychain item / .credentials.json.
+	// auth.json, Claude Code's .credentials.json.
 	Auth json.RawMessage `json:"auth"`
 	// Profile is Claude Code's oauthAccount from .claude.json, which says
 	// whose credentials those are.
@@ -749,7 +749,7 @@ func codexAuthPath() string { return filepath.Join(appdir.CodexHome(), "auth.jso
 // sign-in is a key's, and spends no account a gateway key's list
 // governs.
 func CodexAPIKeySignedIn() bool {
-	b, _, err := readCodexLogin(codexHome(), false)
+	b, _, err := readCodexLogin(codexHome())
 	if err != nil {
 		return false
 	}
@@ -901,34 +901,23 @@ func savedButSignedOut() []Exclusion {
 		if saved[a] > 1 {
 			n = fmt.Sprintf("%d accounts are", saved[a])
 		}
-		_, _, err := readCodexLogin(codexHome(), false)
-		out = append(out, Exclusion{Agent: a, SignedOut: true, Users: users[a], Retry: codexKeychainUnread(err),
+		out = append(out, Exclusion{Agent: a, SignedOut: true, Users: users[a],
 			Why: fmt.Sprintf("%s saved in magpie, and they are only offered beside the account Codex is signed in to. %s", n, codexSignedOutWhy())})
 	}
 	return out
 }
 
 // codexSignedOutWhy says why magpie sees no Codex sign-in: none where
-// Codex's config.toml keeps it, or one kept where magpie couldn't read it
+// Codex's config.toml keeps it, or one kept where magpie doesn't read it
 // (#2312, #2367, Dony2050), and what to do.
 func codexSignedOutWhy() string {
-	_, _, err := readCodexLogin(codexHome(), false)
+	_, _, err := readCodexLogin(codexHome())
 	var se *codexStoreError
 	if !errors.As(err, &se) {
-		where := codexAuthPath()
-		if s, serr := readCodexStoreSetting(codexHome()); serr == nil && s.keychainItem() {
-			where = fmt.Sprintf("the keychain item %q for %s", codexKeychainService, codexHome())
-			if s.Mode == "auto" {
-				where += " nor " + codexAuthPath()
-			}
-		}
-		return fmt.Sprintf("Codex isn't signed in here (nothing in %s). Sign in (codex login) with this HOME.", where)
+		return fmt.Sprintf("Codex isn't signed in here (nothing in %s). Sign in (codex login) with this HOME.", codexAuthPath())
 	}
-	switch {
-	case se.Setting.Mode == "ephemeral":
+	if se.Setting.Mode == "ephemeral" {
 		return se.Error() + ". Set cli_auth_credentials_store = \"file\" there and sign in again (codex login)."
-	case se.Cause != nil:
-		return se.Error() + ". Allow magpie when macOS asks for the keychain (\"Always Allow\" lets /usr/bin/security read that item from then on, so macOS stops asking each time Codex changes it), or set cli_auth_credentials_store = \"file\" there and sign in again (codex login)."
 	}
 	return se.Error() + fmt.Sprintf(": here it reads only %s. Set cli_auth_credentials_store = \"file\" there and sign in again (codex login).", codexAuthPath())
 }
@@ -1018,10 +1007,9 @@ func CodexSignInListed() (ids []string, fetched time.Time, ok bool) {
 }
 
 // codexLoginIn is the ChatGPT account Codex is signed in to in its folder
-// home, as Codex keeps it there (auth.json, or the keychain item named by
-// the folder).
+// home, as Codex keeps it there (auth.json).
 func codexLoginIn(home string) (savedLogin, bool) {
-	b, _, err := readCodexLogin(home, false)
+	b, _, err := readCodexLogin(home)
 	if err != nil {
 		return savedLogin{}, false
 	}
@@ -1053,7 +1041,13 @@ var codexLogins authMemo[[2]string]
 // codexOtherHomes are the user's Codex folders but the one magpie and
 // Codex run with (appdir.CodexHomes): one ChatGPT account each, Codex run
 // in it with CODEX_HOME set.
-func codexOtherHomes() []string { return appdir.CodexHomes()[1:] }
+func codexOtherHomes() []string {
+	if ownAccountHomes() {
+		// gateway: no Codex folder of the user's is read (account_homes.go)
+		return nil
+	}
+	return appdir.CodexHomes()[1:]
+}
 
 // codexHomeLogins are the accounts Codex is signed in to in the user's
 // other Codex folders, each with its folder as Home: one Codex keeps
@@ -1086,7 +1080,7 @@ func codexHomeLogins(live savedLogin, haveLive bool) []savedLogin {
 // to now, as rememberLogins recorded it in Home: the same login, or the
 // same refresh token. "" when it is in none.
 func codexHeldIn(l savedLogin) string {
-	if l.Agent != "codex" || l.Home == "" {
+	if l.Agent != "codex" || l.Home == "" || ownAccountHomes() {
 		return ""
 	}
 	in, ok := codexLoginIn(l.Home)
@@ -1710,10 +1704,6 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 		// old one is dead (0xAncientTwo on X: signed out again and again)
 		forgetClaudeCredential()
 	}
-	if agent == "codex" {
-		// so for Codex's keychain item, which Codex may have refreshed
-		forgetCodexKeychain()
-	}
 	if live, ok := liveLogin(agent); ok {
 		if strings.EqualFold(live.User, want.User) {
 			if tokenFrom == "" {
@@ -1786,12 +1776,10 @@ func putClaudeLogin(l savedLogin) error {
 	}
 	_, loc, found := readClaudeCredential()
 	if !found {
-		// signed out: put it where Claude Code keeps it on this system
+		// signed out: put it where Claude Code keeps it
 		dir := appdir.ClaudeDir()
 		loc = claudeCredentialLocation{path: filepath.Join(dir, ".credentials.json")}
-		if claudeKeychain {
-			loc = claudeCredentialLocation{keychain: true, account: claudeKeychainAccount()}
-		} else if err := os.MkdirAll(dir, 0o700); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			// Claude Code never run here yet
 			return err
 		}
@@ -1837,13 +1825,20 @@ func putClaudeLogin(l savedLogin) error {
 // last one is signed out instead, as `codex logout` does (mamba on
 // Discord: a single Codex account couldn't be removed at all). Claude
 // Code's last one that it can be signed in to is kept, and the removal
-// refused (SignedInError, Only): magpie never signs Claude Code out.
+// refused (SignedInError, Only): magpie never signs the user's own Claude
+// Code out. In magpie's own folders (account_homes.go) the last Claude
+// account is signed out of them instead, as Codex's is, and Cursor's
+// single sign-in goes from its folder (forgetCursorLogin).
 func ForgetLogin(agent, user string) error {
 	if settings.AccountDiscoveryOff() {
 		return errAccountDiscoveryOff
 	}
 	if pp, ok := pluginOfAgent(agent); ok {
 		return forgetPluginLogin(pp, user)
+	}
+	if agent == "cursor" {
+		// cursor-agent's single sign-in, kept in magpie's folder for it
+		return forgetCursorLogin(user)
 	}
 	if agent == "claude" {
 		// nor while a run is in the account's own directory: magpie's own
@@ -1923,32 +1918,40 @@ func forgetLogin(agent, user string) (signedOut bool, err error) {
 	ls := readLogins()
 	if live, ok := liveLogin(agent); ok && strings.EqualFold(live.User, user) {
 		other := slices.ContainsFunc(ls, func(l savedLogin) bool { return l.Agent == agent && !strings.EqualFold(l.User, user) })
-		if agent == "claude" {
-			// Claude Code is never signed out: its sign-in may be in the
-			// keychain, and magpie serves its saved accounts while it is
-			// signed out (claudeStandIn). Still on user, after a switch
+		if agent == "claude" && !ownAccountHomes() {
+			// Claude Code is never signed out: magpie serves its saved
+			// accounts while it is signed out (claudeStandIn). Still on user, after a switch
 			// to another (ForgetLogin): that one couldn't be signed in to.
 			other = slices.ContainsFunc(ls, func(l savedLogin) bool {
 				return l.Agent == agent && !strings.EqualFold(l.User, user) && claudeSetupToken(l.Auth) == ""
 			})
 			return false, &SignedInError{Agent: agent, User: user, Only: !other}
 		}
-		if agent == "codex" {
-			// nor one Codex keeps in another folder, which ~/.codex
-			// can't be signed in to (codexHeldIn)
-			other = slices.ContainsFunc(ls, func(l savedLogin) bool {
-				return l.Agent == agent && !strings.EqualFold(l.User, user) && codexHeldIn(l) == ""
-			})
+		if agent == "claude" {
+			// gateway: the account in use is in magpie's own folder
+			// (account_homes.go), no sign-in of the machine's: it is
+			// signed out of it, as Codex's is below
+			if err := signOutClaudeHome(); err != nil {
+				return false, err
+			}
+			signedOut = true
+		} else {
+			if agent == "codex" {
+				// nor one Codex keeps in another folder, which ~/.codex
+				// can't be signed in to (codexHeldIn)
+				other = slices.ContainsFunc(ls, func(l savedLogin) bool {
+					return l.Agent == agent && !strings.EqualFold(l.User, user) && codexHeldIn(l) == ""
+				})
+			}
+			if agent != "codex" || other {
+				return false, &SignedInError{Agent: agent, User: user}
+			}
+			// as `codex logout` does: auth.json goes (#2367)
+			if err := deleteCodexLogin(codexHome()); err != nil {
+				return false, err
+			}
+			signedOut = true
 		}
-		if agent != "codex" || other {
-			return false, &SignedInError{Agent: agent, User: user}
-		}
-		// as `codex logout` does: the sign-in goes, all of it, from the
-		// keychain item and auth.json both (#2367)
-		if err := deleteCodexLogin(codexHome()); err != nil {
-			return false, err
-		}
-		signedOut = true
 	}
 	for _, l := range ls {
 		if l.Agent == agent && strings.EqualFold(l.User, user) {
@@ -2033,8 +2036,6 @@ func ForgetAccounts() {
 	clear(newFetches.m)
 	newFetches.Unlock()
 	forgetAccountCaches()
-	// Codex's keychain item is asked again (#2367)
-	forgetCodexKeychain()
 	// the revoked sign-ins known are read from logins.json again
 	resetRevoked()
 }

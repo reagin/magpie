@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/termsafe"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -25,6 +26,9 @@ const helpText = `magpie gateway
 
   magpie [serve]      serve the gateway, set up by the environment (see config.go)
   magpie healthcheck  exit 0 while the gateway answers
+  magpie install <claude-code|cursor>
+                      download or update the CLI a subscription runs through
+                      into magpie's runtime folder
   magpie version      print the version
   magpie licenses     print the third-party notices
 `
@@ -33,6 +37,10 @@ const helpText = `magpie gateway
 func Main(version string) {
 	if coderun.Helping() {
 		os.Exit(coderun.Main())
+	}
+	if provider.TookOpenedURL(os.Args[1:]) {
+		// Claude Code, signing in for magpie, handed over the page to open
+		return
 	}
 	gateway.Version = version
 	plugin.MagpieVersion = version
@@ -63,6 +71,8 @@ func run(version string, args []string) error {
 	case "licenses":
 		fmt.Print(notices.Text)
 		return nil
+	case "install":
+		return installCmd(args)
 	}
 	if err := configure(); err != nil {
 		return err

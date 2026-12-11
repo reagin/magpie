@@ -362,10 +362,10 @@ func fakeClaude(args []string) {
 		time.Sleep(time.Minute)
 		os.Exit(0)
 	}
-	if v := os.Getenv("FAKE_KEYCHAIN"); v != "" {
-		// reads its Keychain sign-in before it draws anything, as Claude
-		// Code does, and the read never answers (sowhynot)
-		c := exec.Command(v, "find-generic-password", "-a", "u", "-w", "-s", "Claude Code-credentials")
+	if v := os.Getenv("FAKE_WAITS"); v != "" {
+		// runs a command before it draws anything, which never answers
+		// (sowhynot)
+		c := exec.Command(v)
 		c.Stdin = os.Stdin
 		_ = c.Run()
 		os.Exit(1)

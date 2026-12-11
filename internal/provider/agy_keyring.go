@@ -3,8 +3,6 @@ package provider
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,19 +21,15 @@ import (
 // Antigravity app (2.x) reads the same entry, so whichever account is in
 // it is the account both are signed in to. The value is JSON
 // ({"token":{access_token,refresh_token,expiry,…},"auth_method":"consumer",
-// "id_token_email":…}); on macOS go-keyring writes it behind
-// "go-keyring-base64:" (an older one hex-encoded it behind
-// "go-keyring-encoded:"), on Windows as the credential's bytes, on Linux
-// to the Secret Service as it is. Where agy has no keyring to use (WSL, a
+// "id_token_email":…}): on Windows the credential's bytes, on Linux the
+// Secret Service's item as it is. Where agy has no keyring to use (WSL, a
 // Linux with no D-Bus session) it keeps the same JSON in a file instead,
 // .gemini/antigravity-cli/antigravity-oauth-token under its home.
 //
 // magpie writes it only to switch agy to another of its accounts
-// (agy_switch.go, Provider.SwitchOnly), and only in place: macOS' item is
-// updated (add-generic-password -U, which keeps its access list, so agy
-// still reads it without asking), never deleted and added again;
-// Windows' credential is written over by CredWriteW; Linux' item is
-// stored over by secret-tool, the file replaced by a rename.
+// (agy_switch.go, Provider.SwitchOnly), and only in place: Windows'
+// credential is written over by CredWriteW; Linux' item is stored over by
+// secret-tool, the file replaced by a rename.
 const (
 	agyKeyService = "gemini"
 	agyKeyUser    = "antigravity"
@@ -47,7 +41,7 @@ const (
 type agyKeyring interface {
 	Read() (string, error)
 	Write(value string) error
-	// Where names it for a message: "macOS' keychain", a file's path, …
+	// Where names it for a message: "the Secret Service", a file's path, …
 	Where() string
 }
 
@@ -69,8 +63,6 @@ func agySystemKeyring() (agyKeyring, error) {
 		}
 	}
 	switch runtime.GOOS {
-	case "darwin":
-		return agyMacKeychain{}, nil
 	case "windows":
 		return agyWinCredential{}, nil
 	case "linux":
@@ -110,63 +102,8 @@ func agyTokenFile(home string) string {
 	return filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token")
 }
 
-// agyDecode is a stored value's JSON as go-keyring wrote it.
-func agyDecode(raw string) string {
-	v := strings.TrimSpace(raw)
-	switch {
-	case strings.HasPrefix(v, "go-keyring-base64:"):
-		if b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(v, "go-keyring-base64:")); err == nil {
-			return string(b)
-		}
-	case strings.HasPrefix(v, "go-keyring-encoded:"):
-		if b, err := hex.DecodeString(strings.TrimPrefix(v, "go-keyring-encoded:")); err == nil {
-			return string(b)
-		}
-	}
-	return v
-}
-
 // agyKeyWait bounds one run of the tool that reads or writes the keyring.
 var agyKeyWait = 15 * time.Second
-
-// agyMacKeychain is the login keychain's generic password, through
-// `security` as go-keyring runs it: the item's access list names
-// `security`, so agy, which reads it through `security` too, still reads
-// it without a prompt after magpie wrote it.
-type agyMacKeychain struct{}
-
-func (agyMacKeychain) Where() string { return "macOS' keychain" }
-
-func (agyMacKeychain) Read() (string, error) {
-	b, err := securityKeychain{}.Find(agyKeyService, agyKeyUser)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", errAgyNoEntry
-	}
-	if err != nil {
-		return "", err
-	}
-	return agyDecode(string(b)), nil
-}
-
-// Write updates the item in place (-U), its secret given on `security
-// -i`'s standard input, as go-keyring does, so it is never on a command
-// line another process can read. The value goes base64-encoded behind
-// go-keyring's prefix, which agy decodes.
-func (agyMacKeychain) Write(value string) error {
-	enc := "go-keyring-base64:" + base64.StdEncoding.EncodeToString([]byte(value))
-	ctx, cancel := context.WithTimeout(context.Background(), agyKeyWait)
-	defer cancel()
-	cmd := proc.CommandContext(ctx, "security", "-i")
-	// service, user and the base64 text hold no quote: quoted whole, each
-	// is one word to security's reader
-	cmd.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s '%s' -a '%s' -w '%s'\n", agyKeyService, agyKeyUser, enc))
-	var errOut bytes.Buffer
-	cmd.Stderr = &errOut
-	if err := cmd.Run(); err != nil || strings.TrimSpace(errOut.String()) != "" {
-		return errors.New("the keychain didn't take agy's sign-in")
-	}
-	return nil
-}
 
 // agyFileStore is agy's file sign-in, replaced whole by a rename.
 type agyFileStore struct{ path string }
@@ -181,7 +118,7 @@ func (f agyFileStore) Read() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return agyDecode(string(b)), nil
+	return strings.TrimSpace(string(b)), nil
 }
 
 func (f agyFileStore) Write(value string) error {
@@ -204,7 +141,7 @@ func (s agySecretTool) Read() (string, error) {
 	var exit *exec.ExitError
 	switch {
 	case err == nil && len(bytes.TrimSpace(out)) > 0:
-		return agyDecode(string(out)), nil
+		return strings.TrimSpace(string(out)), nil
 	// secret-tool exits 1 saying nothing when no item matches; a keyring
 	// it couldn't reach it says so
 	case errors.As(err, &exit) && exit.ExitCode() == 1 && strings.TrimSpace(errOut.String()) == "" && ctx.Err() == nil:
@@ -236,7 +173,7 @@ func (agyWinCredential) Read() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return agyDecode(string(b)), nil
+	return strings.TrimSpace(string(b)), nil
 }
 
 func (agyWinCredential) Write(value string) error {

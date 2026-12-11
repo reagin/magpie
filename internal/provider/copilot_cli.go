@@ -1,13 +1,12 @@
 package provider
 
 // The standalone Copilot CLI keeps its sign-in apart from the editors: who
-// is signed in in ~/.copilot/config.json, the token in the system keychain
+// is signed in in ~/.copilot/config.json, the token in the system keyring
 // (service copilot-cli), or in that file when the user chose plaintext. Its
 // token is not traded for a session token the way an editor's is (that
 // exchange answers 403): the CLI sends it as is, under its own integration.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -148,7 +147,7 @@ func copilotCLILogin() (copilotApp, bool) {
 
 // copilotCLILoginIn is the account the Copilot CLI whose settings are in
 // dir is signed in to, with its token: from its config.json, else from
-// secret (the keychain), when given.
+// secret (the system keyring), when given.
 func copilotCLILoginIn(dir string, secret func(string) string) (copilotApp, bool) {
 	raw, err := readAccountFile(filepath.Join(dir, "config.json"))
 	if err != nil {
@@ -197,8 +196,8 @@ var copilotSecrets struct {
 	tok map[string]string
 }
 
-// copilotCLISecret reads the CLI's token from the keychain, once in a
-// while: each read may ask the user to allow it.
+// copilotCLISecret reads the CLI's token from the Secret Service, once in
+// a while: each read may ask the user to allow it.
 var copilotCLISecret = func(account string) string {
 	if settings.AccountDiscoveryOff() {
 		return ""
@@ -216,16 +215,13 @@ var copilotCLISecret = func(account string) string {
 	if at, ok := c.at[account]; ok && time.Since(at) < ttl {
 		return c.tok[account]
 	}
-	var out []byte
-	switch runtime.GOOS {
-	case "darwin":
-		out, _ = proc.Command("security", "find-generic-password", "-s", "copilot-cli", "-a", account, "-w").Output()
-	case "linux":
+	tok := ""
+	if runtime.GOOS == "linux" {
 		if p, err := exec.LookPath("secret-tool"); err == nil {
-			out = []byte(copilotSecretTool(p, account))
+			tok = copilotSecretTool(p, account)
 		}
 	}
-	c.at[account], c.tok[account] = time.Now(), string(bytes.TrimSpace(out))
+	c.at[account], c.tok[account] = time.Now(), tok
 	return c.tok[account]
 }
 

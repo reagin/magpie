@@ -246,7 +246,7 @@ func TestKeepListsFreshFetchesWhatIsDue(t *testing.T) {
 		t.Fatalf("asked %v before its 6 hours", got)
 	}
 	// a look with nothing due asks no agent for its sign-in: All reads
-	// each one's, the Claude keychain's `security` among them (#3185)
+	// each one's (#3185)
 	if n := AllBuilt.Load() - built; n != 0 {
 		t.Fatalf("a look with nothing due built All %d times", n)
 	}

@@ -242,8 +242,8 @@ func CA() (pemBytes []byte, fingerprint string, err error) {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Raw}), Fingerprint(ca.Raw), nil
 }
 
-// Fingerprint is der's SHA-256 as colon-separated hex pairs, as Keychain
-// Access, certmgr and openssl x509 -fingerprint show it.
+// Fingerprint is der's SHA-256 as colon-separated hex pairs, as certmgr
+// and openssl x509 -fingerprint show it.
 func Fingerprint(der []byte) string {
 	sum := sha256.Sum256(der)
 	parts := make([]string, len(sum))

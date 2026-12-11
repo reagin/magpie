@@ -121,7 +121,7 @@ func noteCodexSignInGone(dir, refresh string) {
 	if refresh == "" {
 		return
 	}
-	b, _, err := readCodexLogin(dir, true)
+	b, _, err := readCodexLogin(dir)
 	var a codexAuth
 	if err != nil || json.Unmarshal(b, &a) != nil || a.Tokens.RefreshToken != refresh {
 		return

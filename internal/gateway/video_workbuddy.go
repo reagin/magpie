@@ -423,3 +423,37 @@ func (s *Server) wbVideoStatus(ctx context.Context, p provider.Provider, vendorI
 	}
 	return st, 200, nil
 }
+
+// wbVideos is a WorkBuddy plan's: the video models its config lists, at
+// <base>/videos/generations, on the plan's accounts as it draws; a refusal
+// comes as a 200 whose code isn't 0
+var wbVideos = videoAPI{
+	name:   "WorkBuddy",
+	makes:  func(p provider.Provider, _ string) bool { return filmsWorkBuddy(p) },
+	models: func(p provider.Provider, _ func() []catalog.Model) []catalog.Model { return wbVideomakers(p) },
+	pick:   pickAccounts,
+	keyed:  true,
+	start: func(ctx context.Context, s *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
+		m, ok, err := s.wbVideoModel(ctx, p, model)
+		if !ok {
+			if err != nil {
+				return videoRequest{}, videoFail{502, err}
+			}
+			return videoRequest{}, errUnfit
+		}
+		body, err := s.wbVideoBody(ctx, model, m, f)
+		return videoRequest{at: strings.TrimRight(p.Base(provider.Chat), "/") + "/videos/generations", body: body, field: "task_id"}, err
+	},
+	accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
+		if err != nil {
+			return b, code, err
+		}
+		if b, err = wbVideoStarted(p, model, b); err != nil {
+			return b, 502, err
+		}
+		return b, code, nil
+	},
+	status: func(ctx context.Context, s *Server, p provider.Provider, vendorID string) (videoState, int, error) {
+		return s.wbVideoStatus(ctx, p, vendorID)
+	},
+}

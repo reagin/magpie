@@ -12,7 +12,7 @@ package provider
 // the subscription's windows. The account is named by the token's own
 // short hash, and its allowance is unknown (errClaudeSetupToken) until a
 // reply's rate-limit headers tell it. There is nothing to put in Claude
-// Code's keychain or .credentials.json for it: Claude Code itself is
+// Code's .credentials.json for it: Claude Code itself is
 // switched to it through its settings.json (claude_token_env.go).
 
 import (
@@ -157,8 +157,8 @@ func claudeTokenAccount(user string) bool {
 
 // claudeTokenDir makes the config directory a setup-token account runs
 // in: no sign-in in it (on a refused token Claude Code would otherwise
-// take one it found there; addLogin cleared the directory's keychain item
-// with it, forgetClaudeDir), only the onboarding Claude Code asks for
+// take one it found there; addLogin cleared the directory's sign-in with
+// it, forgetClaudeDir), only the onboarding Claude Code asks for
 // before its first run.
 func claudeTokenDir(user string) (string, error) {
 	dir := claudeAccountDir(user)

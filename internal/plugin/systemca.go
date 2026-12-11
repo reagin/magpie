@@ -29,9 +29,9 @@ import (
 // us_get_default_ca_store, Bun 1.4.2): on Windows the ROOT, CA and
 // TrustedPeople stores of the machine, the user, group policy and the
 // enterprise, each certificate valid for server auth (an intermediate a
-// proxy doesn't send, and a root a policy installed, among them); on
-// macOS the keychains' trust settings; elsewhere $SSL_CERT_FILE and
-// $SSL_CERT_DIR, else the distribution's bundle and folder. One the
+// proxy doesn't send, and a root a policy installed, among them);
+// elsewhere $SSL_CERT_FILE and $SSL_CERT_DIR, else the distribution's
+// bundle and folder. One the
 // environment sets already, 0 too, is the user's and is left as it is.
 //
 // NODE_EXTRA_CA_CERTS adds a file of the system's roots as magpie reads

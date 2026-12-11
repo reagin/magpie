@@ -172,7 +172,7 @@ func TestOwnCallIDsOutTakesOffMarksAlone(t *testing.T) {
 		kept:               "call_7",
 		both:               "call_8",
 		inline:             "call_9",
-		cursorCallID:       cursorCallID,
+		cursorStyleCallID:  cursorStyleCallID,
 		"toolu_01short":    "toolu_01short",
 		"__tests__helper":  "__tests__helper",
 		reasonTail + key:   reasonTail + key, // nothing before the mark
@@ -186,10 +186,10 @@ func TestOwnCallIDsOutTakesOffMarksAlone(t *testing.T) {
 	relay := provider.Provider{ID: "relay", Name: "Relay"}
 	remote := provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset}
 	bodies := map[provider.Protocol]string{
-		provider.Anthropic: `{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"text","text":"` + rk + `"},{"type":"tool_use","id":"` + rk + `","name":"Bash","input":{"c":"` + kept + `"}},{"type":"tool_use","id":"` + cursorCallID + `","name":"Bash","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + rk + `","content":"ok"},{"type":"tool_result","tool_use_id":"` + cursorCallID + `","content":"ok"}]}]}`,
-		provider.Chat:      `{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"tool_calls":[{"id":"` + rk + `","type":"function","function":{"name":"Bash","arguments":"{}"}},{"id":"` + cursorCallID + `","type":"function","function":{"name":"Bash","arguments":"{}"}}]},{"role":"tool","tool_call_id":"` + rk + `","content":"ok"},{"role":"tool","tool_call_id":"` + cursorCallID + `","content":"ok"}]}`,
-		provider.Responses: `{"model":"m","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"` + rk + `","name":"Bash","arguments":"{}"},{"type":"function_call_output","call_id":"` + rk + `","output":"ok"},{"type":"function_call","call_id":"` + cursorCallID + `","name":"Bash","arguments":"{}"},{"type":"function_call_output","call_id":"` + cursorCallID + `","output":"ok"}]}`,
-		provider.Gemini:    `{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"functionCall":{"id":"` + rk + `","name":"Bash","args":{}}},{"functionCall":{"id":"` + cursorCallID + `","name":"Bash","args":{}}}]},{"role":"user","parts":[{"functionResponse":{"id":"` + rk + `","name":"Bash","response":{"ok":true}}},{"functionResponse":{"id":"` + cursorCallID + `","name":"Bash","response":{"ok":true}}}]}]}`,
+		provider.Anthropic: `{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"text","text":"` + rk + `"},{"type":"tool_use","id":"` + rk + `","name":"Bash","input":{"c":"` + kept + `"}},{"type":"tool_use","id":"` + cursorStyleCallID + `","name":"Bash","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + rk + `","content":"ok"},{"type":"tool_result","tool_use_id":"` + cursorStyleCallID + `","content":"ok"}]}]}`,
+		provider.Chat:      `{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"tool_calls":[{"id":"` + rk + `","type":"function","function":{"name":"Bash","arguments":"{}"}},{"id":"` + cursorStyleCallID + `","type":"function","function":{"name":"Bash","arguments":"{}"}}]},{"role":"tool","tool_call_id":"` + rk + `","content":"ok"},{"role":"tool","tool_call_id":"` + cursorStyleCallID + `","content":"ok"}]}`,
+		provider.Responses: `{"model":"m","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"` + rk + `","name":"Bash","arguments":"{}"},{"type":"function_call_output","call_id":"` + rk + `","output":"ok"},{"type":"function_call","call_id":"` + cursorStyleCallID + `","name":"Bash","arguments":"{}"},{"type":"function_call_output","call_id":"` + cursorStyleCallID + `","output":"ok"}]}`,
+		provider.Gemini:    `{"contents":[{"role":"user","parts":[{"text":"hi"}]},{"role":"model","parts":[{"functionCall":{"id":"` + rk + `","name":"Bash","args":{}}},{"functionCall":{"id":"` + cursorStyleCallID + `","name":"Bash","args":{}}}]},{"role":"user","parts":[{"functionResponse":{"id":"` + rk + `","name":"Bash","response":{"ok":true}}},{"functionResponse":{"id":"` + cursorStyleCallID + `","name":"Bash","response":{"ok":true}}}]}]}`,
 	}
 	for proto, body := range bodies {
 		out := string(ownCallIDsOut(relay, proto, []byte(body)))
@@ -201,7 +201,7 @@ func TestOwnCallIDsOutTakesOffMarksAlone(t *testing.T) {
 		if strings.Count(out, `"toolu_01ABCDEFGHIJKLMNOPQRSTUVWX"`) != 2 {
 			t.Errorf("%s: the call and its result don't pair:\n%s", proto, out)
 		}
-		if strings.Count(out, cursorCallID) != 2 {
+		if strings.Count(out, cursorStyleCallID) != 2 {
 			t.Errorf("%s: another provider's id changed:\n%s", proto, out)
 		}
 		if got := string(ownCallIDsOut(remote, proto, []byte(body))); got != body {

@@ -20,7 +20,7 @@ import (
 // b@example.com added in magpie beside it, as nil_1024 had them, and puts
 // a Claude Code in PATH that answers as the account whose sign-in it reads
 // at each turn, from the config directory it runs in, as Claude Code reads
-// its keychain again every half minute: b's 5 hours are spent, a's not;
+// its sign-in again every half minute: b's 5 hours are spent, a's not;
 // with bRefuses b's turns are turned away as Claude Code does, out of
 // quota, else answered.
 func claudeMadeFirst(t *testing.T, bRefuses bool) {

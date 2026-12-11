@@ -72,7 +72,7 @@ func claudeMythosAccounts(t *testing.T, bOffers bool) (asks string) {
 	}), 0o600)
 	// B's own config directory, as magpie names it (claudeAccountDir)
 	sum := sha256.Sum256([]byte("b@example.com"))
-	bdir := filepath.Join(filepath.Dir(provider.Path()), "claude-accounts", hex.EncodeToString(sum[:])[:16])
+	bdir := filepath.Join(filepath.Dir(provider.Path()), "accounts", "claude", hex.EncodeToString(sum[:])[:16])
 	os.MkdirAll(bdir, 0o700)
 	os.WriteFile(filepath.Join(bdir, ".claude.json"), state("b@example.com", "u-b", bOffers), 0o600)
 
@@ -174,7 +174,7 @@ func TestClaudeModelIncludedInPlanGoesBeforeUsageCredits(t *testing.T) {
 	asks := claudeMythosAccounts(t, false)
 	home := os.Getenv("HOME")
 	sum := sha256.Sum256([]byte("b@example.com"))
-	bdir := filepath.Join(filepath.Dir(provider.Path()), "claude-accounts", hex.EncodeToString(sum[:])[:16])
+	bdir := filepath.Join(filepath.Dir(provider.Path()), "accounts", "claude", hex.EncodeToString(sum[:])[:16])
 	for _, account := range []struct {
 		profile, dir, email, uuid string
 		credits                   bool

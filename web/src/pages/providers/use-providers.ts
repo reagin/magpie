@@ -8,7 +8,7 @@ export function useProviders() {
 
 // useProviderChange runs a change whose answer is the providers as they
 // now are, and says what failed in a toast titled by the action.
-export function useProviderChange<A>(title: string, fn: (a: A) => Promise<ProvidersState>) {
+export function useProviderChange<A, R extends ProvidersState = ProvidersState>(title: string, fn: (a: A) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,

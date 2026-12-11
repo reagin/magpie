@@ -25,7 +25,7 @@ func savedClaudeDir(t *testing.T) string {
 	home := t.TempDir()
 	testenv.SetHome(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	dir := filepath.Join(filepath.Dir(provider.Path()), "claude-accounts", "0123456789abcdef")
+	dir := filepath.Join(filepath.Dir(provider.Path()), "accounts", "claude", "0123456789abcdef")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestClaudeTrustKeysAsClaudeCodeKeys(t *testing.T) {
 func TestClaudeBridgeTrustsMagpiesFolderForSavedAccount(t *testing.T) {
 	h := tuiScriptHarness(t, `cat "$CLAUDE_CONFIG_DIR/.claude.json" > $log.seen`)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(os.Getenv("HOME"), ".config"))
-	cfg := filepath.Join(filepath.Dir(provider.Path()), "claude-accounts", "0123456789abcdef")
+	cfg := filepath.Join(filepath.Dir(provider.Path()), "accounts", "claude", "0123456789abcdef")
 	if err := os.MkdirAll(cfg, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestClaudeBridgeTrustsMagpiesFolderForSavedAccount(t *testing.T) {
 func TestClaudeBridgeTrustsCallersFolderForSavedAccount(t *testing.T) {
 	h := tuiScriptHarness(t, `cat "$CLAUDE_CONFIG_DIR/.claude.json" > $log.seen; pwd > $log.pwd`)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(os.Getenv("HOME"), ".config"))
-	cfg := filepath.Join(filepath.Dir(provider.Path()), "claude-accounts", "0123456789abcdef")
+	cfg := filepath.Join(filepath.Dir(provider.Path()), "accounts", "claude", "0123456789abcdef")
 	if err := os.MkdirAll(cfg, 0o700); err != nil {
 		t.Fatal(err)
 	}

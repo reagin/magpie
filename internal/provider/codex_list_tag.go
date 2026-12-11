@@ -19,8 +19,8 @@ import (
 // built from changed.
 
 // codexListTagFor is how long a kept tag is used at most: what the stamp
-// can't see (an account another app signed in to, held in a keychain; a
-// model retired by its date) reaches Codex's list within it.
+// can't see (an account another app signed in to; a model retired by its
+// date) reaches Codex's list within it.
 var codexListTagFor = time.Minute
 
 // codexListSettled is how old a stamped file's time must be to tell a

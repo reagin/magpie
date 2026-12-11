@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/filememo"
-	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -260,44 +259,6 @@ func TestHoldBuildsProvidersOnce(t *testing.T) {
 	}
 	if All(); AllBuilt.Load() == n {
 		t.Fatal("accounts written while held: not built again")
-	}
-}
-
-// cursor-agent's token is read from the Keychain once a while, not on
-// each look at the accounts (#746: some 200 `security` runs a request); a
-// sign-in or out in magpie, and CursorToken renewing it, read it afresh.
-func TestCursorKeychainReadOnce(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a shell script stands in for security")
-	}
-	dir := t.TempDir()
-	log := filepath.Join(dir, "runs")
-	script := "#!/bin/sh\necho run >> " + log + "\necho tok-$(wc -l < " + log + " | tr -d ' ')\n"
-	testenv.Program(t, filepath.Join(dir, "security"), script)
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	forgetCursorStatus()
-	t.Cleanup(forgetCursorStatus)
-	runs := func() int {
-		b, _ := os.ReadFile(log)
-		return strings.Count(string(b), "run")
-	}
-	for range 3 {
-		if tok := cursorKeychainToken(false); tok != "tok-1" {
-			t.Fatalf("token %q", tok)
-		}
-	}
-	if runs() != 1 {
-		t.Fatalf("security ran %d times, want 1", runs())
-	}
-	forgetCursorStatus() // signed in or out in magpie
-	if tok := cursorKeychainToken(false); tok != "tok-2" || runs() != 2 {
-		t.Fatalf("after a sign-in: %q, %d runs", tok, runs())
-	}
-	if tok := cursorKeychainToken(true); tok != "tok-3" {
-		t.Fatalf("fresh: %q", tok)
-	}
-	if tok := cursorKeychainToken(false); tok != "tok-3" || runs() != 3 {
-		t.Fatalf("after a fresh read: %q, %d runs", tok, runs())
 	}
 }
 

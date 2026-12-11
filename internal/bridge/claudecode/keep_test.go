@@ -39,7 +39,6 @@ func keepRelease(t *testing.T, latestV string) (asked, downloads *atomic.Int32) 
 	t.Cleanup(srv.Close)
 	oldBase, oldKeep := Base, keep
 	Base = srv.URL
-	keep.own = func() string { return "" }
 	keep.latest = func(ctx context.Context) (Release, error) {
 		return latest(ctx, runtime.GOOS, runtime.GOARCH, false)
 	}
@@ -96,11 +95,7 @@ func TestKeepCurrentUpdatesMagpiesDownload(t *testing.T) {
 
 func TestKeepCurrentLeavesWhatIsntMagpiesToUpdate(t *testing.T) {
 	for name, set := range map[string]func(t *testing.T){
-		"nothing downloaded": func(t *testing.T) {},
-		"the machine's own": func(t *testing.T) {
-			downloaded(t, "2.1.200")
-			keep.own = func() string { return "/usr/local/bin/claude" }
-		},
+		"nothing downloaded":    func(t *testing.T) {},
 		"held by the user":      func(t *testing.T) { downloaded(t, "2.1.200"); t.Setenv("DISABLE_AUTOUPDATER", "1") },
 		"already the newest":    func(t *testing.T) { downloaded(t, "2.1.287") },
 		"newer than the latest": func(t *testing.T) { downloaded(t, "2.1.300") },

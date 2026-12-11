@@ -11,7 +11,7 @@ import (
 func TestDescendants(t *testing.T) {
 	ps := `    1     0  1000  10-01:00:00 /sbin/launchd
   100     1 43000     00:52 /usr/local/bin/claude --mcp-config x
-  101   100  2000     00:50 /usr/bin/security find-generic-password -a me -w -s Claude Code-credentials
+  101   100  2000     00:50 /usr/bin/git fetch origin
   102   101   100     00:10 /bin/sleep 5
   103     1   100     01:00 /bin/other
   bad line
@@ -20,7 +20,7 @@ func TestDescendants(t *testing.T) {
 	if !ok || rss != 43000 || len(cmds) != 2 {
 		t.Fatalf("%v %d %v", cmds, rss, ok)
 	}
-	if cmds[0].Age != 50*time.Second || !strings.HasPrefix(cmds[0].Args, "/usr/bin/security") || cmds[1].Age != 10*time.Second {
+	if cmds[0].Age != 50*time.Second || !strings.HasPrefix(cmds[0].Args, "/usr/bin/git") || cmds[1].Age != 10*time.Second {
 		t.Fatalf("%v", cmds)
 	}
 	if _, _, ok := descendants(ps, 999); ok {

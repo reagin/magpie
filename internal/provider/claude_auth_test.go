@@ -5,12 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
 func claudeAuthFixture(t *testing.T, lapse string) (Provider, savedLogin) {
@@ -122,31 +119,6 @@ func TestClaudeEmptiedSignInIsNotPutBack(t *testing.T) {
 	}
 	if claudeLapseOf(side.User) != claudeAuthLapse {
 		t.Fatalf("lapse: %q", claudeLapseOf(side.User))
-	}
-}
-
-func TestClaudeClearedKeychainDoesNotFallBackToStaleFile(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a shell script stands in for the keychain")
-	}
-	p, side := claudeAuthFixture(t, "")
-	dir, err := sideToken(t, p, side.User)
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	cleared := filepath.Join(bin, "cleared.json")
-	writeFile(t, cleared, map[string]any{"claudeAiOauth": map[string]any{
-		"accessToken": "", "refreshToken": "", "expiresAt": 0, "subscriptionType": "max",
-	}})
-	testenv.Program(t, filepath.Join(bin, "security"), "#!/bin/sh\ncat '"+cleared+"'\n")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	claudeKeychain = true
-	if _, err := sideToken(t, p, side.User); err == nil {
-		t.Fatal("cleared keychain item passed over for the file beside it")
-	}
-	if b, _ := os.ReadFile(filepath.Join(dir, ".credentials.json")); !strings.Contains(string(b), "old-refresh") {
-		t.Fatal("the file was rewritten")
 	}
 }
 

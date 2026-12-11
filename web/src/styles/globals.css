@@ -30,6 +30,9 @@
   --primary: #4f46e5;
   --primary-soft: #eeedfd;
   --primary-foreground: #ffffff;
+  /* the tinted primary action's border, from the accent in either theme
+     and from one the user picks (internal/admin/appearance.go) */
+  --primary-line: color-mix(in srgb, var(--primary) 38%, transparent);
   --secondary: var(--pill);
   --secondary-foreground: var(--foreground);
   /* the ink of what is chosen (a switch turned on, the current option and
@@ -55,6 +58,8 @@
   --chart-6: #7c3aed;
   --chart-7: #64748b;
   --shadow-popover: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
+  --shadow-modal: 0 0 0 1px var(--border), 0 24px 60px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.12);
+  --overlay: rgba(0, 0, 0, 0.28);
 }
 
 .dark {
@@ -92,6 +97,8 @@
   --chart-6: #a78bfa;
   --chart-7: #94a3b8;
   --shadow-popover: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  --shadow-modal: 0 0 0 1px var(--border), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --overlay: rgba(0, 0, 0, 0.5);
 }
 
 @theme inline {
@@ -128,6 +135,7 @@
 
   --shadow-popover: var(--shadow-popover);
   --shadow-dialog: var(--shadow-popover);
+  --shadow-modal: var(--shadow-modal);
   --shadow-thumb: var(--thumb-edge);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -142,6 +150,7 @@
   --color-surface-2: var(--surface-2);
   --color-pill: var(--pill);
   --color-pill-hover: var(--pill-hover);
+  --color-overlay: var(--overlay);
   --color-thumb: var(--thumb);
   --color-border: var(--border);
   --color-hairline: var(--hairline);
@@ -155,6 +164,7 @@
   --color-primary: var(--primary);
   --color-primary-soft: var(--primary-soft);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-line: var(--primary-line);
   --color-mark: var(--mark);
   --color-mark-fill: var(--mark-fill);
   --color-selection: var(--selection);

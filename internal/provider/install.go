@@ -2,9 +2,13 @@ package provider
 
 // Some subscriptions are used through the vendor's own CLI — Claude
 // Code, Cursor's, Grok's, Devin's — and signed in with it too. One that isn't installed is
-// installed with the vendor's own installer when its sign-in starts, as the
-// vendor's page tells a person to, rather than leaving the sign-in to fail
-// or, as Devin's did, to finish with nothing to show for it.
+// installed when its sign-in starts, rather than leaving the sign-in to fail
+// or, as Devin's did, to finish with nothing to show for it. On the gateway
+// the CLIs of its built-in subscriptions, Claude Code and Cursor's, are
+// magpie's own: downloaded into its runtime folder (claudecode.Root,
+// cursorRoot), never by running the vendor's installer, kept current while
+// magpie serves, and found there before the machine's own. `magpie install`
+// downloads them ahead of a sign-in (InstallManagedCLI).
 
 import (
 	"bytes"
@@ -43,25 +47,27 @@ func cliFor(agent string) (agentCLI, bool) {
 	case "claude":
 		// Kabubu01 (X): the GUI's Claude sign-in failed with "install
 		// Claude Code first … or run `magpie claude-code install`". The
-		// sign-in now downloads it as that command does: Anthropic's own
-		// build, checked against its manifest, kept in magpie's cache and
-		// not put on PATH
+		// sign-in now downloads it as `magpie install claude-code` does:
+		// Anthropic's own build, checked against its manifest, kept in
+		// magpie's runtime folder and not put on PATH
 		return agentCLI{Name: "Claude Code", find: func() string {
 			c, ok := findClaudeCLI()
 			if ok && c.wsl != nil {
 				return "wsl:" + c.wsl.Distro
 			}
 			return c.path
-		}, native: downloadClaudeCode, manual: "magpie claude-code install"}, true
+		}, native: downloadClaudeCode, manual: "magpie install claude-code"}, true
 	case "devin":
 		return agentCLI{Name: "Devin CLI", find: func() string { return DevinExecutable() },
 			sh:    "curl -fsSL https://cli.devin.ai/install.sh | bash",
 			ps:    "irm https://static.devin.ai/cli/setup.ps1 | iex",
 			setup: true}, true
 	case "cursor":
+		// gateway: downloaded into magpie's runtime folder, as Claude
+		// Code is, never by running Cursor's installer (cursor_install.go)
 		return agentCLI{Name: "Cursor CLI", find: func() string { return CursorExecutable() },
-			sh: "curl https://cursor.com/install -fsS | bash",
-			ps: "irm 'https://cursor.com/install?win32=true' | iex"}, true
+			native: func(ctx context.Context) error { _, err := installCursorAgent(ctx); return err },
+			manual: "magpie install cursor"}, true
 	case "grok":
 		return agentCLI{Name: "Grok Build", find: func() string { return GrokExecutable() },
 			sh:     "curl -fsSL https://x.ai/cli/install.sh | bash",
@@ -69,6 +75,36 @@ func cliFor(agent string) (agentCLI, bool) {
 			native: installGrokBuild}, true
 	}
 	return agentCLI{}, false
+}
+
+// ManagedCLIs are the CLIs `magpie install` puts in magpie's runtime
+// folder.
+var ManagedCLIs = []string{"claude-code", "cursor"}
+
+// InstallManagedCLI downloads the newest release of the CLI called name
+// (ManagedCLIs) into magpie's runtime folder, unless it is there already,
+// and says where it is and which version.
+func InstallManagedCLI(ctx context.Context, name string) (path, version string, err error) {
+	switch name {
+	case "claude-code":
+		r, err := claudecode.Latest(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		if p, v := claudecode.Downloaded(); p != "" && v == r.Version {
+			return p, v, nil
+		}
+		p, err := claudecode.Install(ctx, r, nil)
+		return p, r.Version, err
+	case "cursor":
+		v, err := installCursorAgent(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		p, _ := cursorDownloaded()
+		return p, v, nil
+	}
+	return "", "", errorf("magpie installs %s; not %q", strings.Join(ManagedCLIs, " or "), name)
 }
 
 // missingCLI is the CLI an agent's sign-in needs and this machine lacks.

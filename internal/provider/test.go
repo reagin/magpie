@@ -558,7 +558,9 @@ func connecting(ctx context.Context) (_ context.Context, stop func()) {
 // no shape a chat test knows. OpenRouter's image-only models use its /images
 // endpoint; its chat image models still use chat completions. Copilot's
 // image models are the ones its own list says draw, as the gateway picks
-// them.
+// them. A model the user said draws (ModelKind) is one too, whatever its
+// name: the gateway sends it to the images API, so a chat test of it
+// failed where its drawing works.
 func (p Provider) drawsOnImages(model string) bool {
 	if p.Chat == "" {
 		return false
@@ -566,7 +568,7 @@ func (p Provider) drawsOnImages(model string) bool {
 	if p.Account != nil {
 		return p.Account.Agent == "copilot" && slices.ContainsFunc(catalog.LiveDrawersShared(p.ID), func(m catalog.Model) bool { return m.ID == model })
 	}
-	return catalog.ImagesAPI(model)
+	return catalog.ImagesAPI(model) || p.ModelKind(model) == KindImage
 }
 
 // chatGPTDraws is whether model is one of the GPT Image family a ChatGPT
@@ -693,6 +695,11 @@ func (p Provider) testOne(ctx context.Context, model string) Result {
 	}
 	if len(protos) == 0 || p.DecidesModel(model) {
 		return Result{Model: model, Error: "this provider can't be sent a test request"}
+	}
+	// a model the user said makes videos is asked on /videos, where a
+	// test would start a paid render: it is said so, not failed as a chat
+	if client == "" && p.ModelKind(model) == KindVideo {
+		return Result{Model: model, Error: "a video model isn't tested: it makes videos at the provider's /videos API, which a test would pay for"}
 	}
 	// the endpoint the vendor's list says serves it, else Anthropic's for a
 	// Claude model, else the one it prefers; an image model draws on the

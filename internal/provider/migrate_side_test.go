@@ -239,29 +239,18 @@ func TestMoveCommandCode(t *testing.T) {
 	}
 }
 
-func TestMoveCursor(t *testing.T) {
+// Cursor stays a built-in on the gateway branch: nothing moves it onto
+// @magpie-community/opencode-cursor-auth, and no plugin serves it, not
+// even after an upstream build sharing the data moved it.
+func TestCursorStaysBuiltin(t *testing.T) {
 	claudeHome(t)
-	wasExe, wasOut, was := CursorExecutable, cursorSignedOut, cursorStatus
-	t.Cleanup(func() { CursorExecutable, cursorSignedOut, cursorStatus = wasExe, wasOut, was })
-	CursorExecutable = func() string { return "/bin/sh" }
-	cursorSignedOut = func() bool { return false }
-	cursorStatus = &cliIdentity{name: "cursor-test", exe: func() string { return "/bin/sh" }, ask: func() (string, string, bool, error) { return "me@example.com", "Pro", true, nil }}
-
-	out, _, after := moveAndBack(t, "cursor",
-		map[string]any{"type": "oauth", "access": "", "refresh": "cursor-agent", "expires": 0, "accountId": "me@example.com"})
-	if len(out) != 1 || !out[0].Own || !out[0].First || out[0].User != "me@example.com" ||
-		out[0].Auth["refresh"] != "cursor-agent" || out[0].Auth["access"] != "" || out[0].Auth["plan"] != "Pro" {
-		t.Fatalf("out %+v", out)
+	if err := setMigration("cursor", func(m *Migration) { m.State = MovePlugin }); err != nil {
+		t.Fatal(err)
 	}
-	if len(loginsOfAgent(after, "cursor")) != 0 {
-		t.Fatalf("cursor saved %+v", after)
+	if m, _ := MigrationOf("cursor"); m.State != MovePlugin {
+		t.Fatalf("the move kept from before isn't there: %+v", m)
 	}
-	// a token the plugin signed in itself has nowhere to go
-	if _, _, err := movers["cursor"].back(nil, "", map[string]any{"type": "oauth", "access": "a", "refresh": "r", "accountId": "x@example.com"}); err == nil {
-		t.Fatal("a browser sign-in went back")
-	}
-	cursorSignedOut = func() bool { return true }
-	if out, _ := movers["cursor"].out(); len(out) != 0 {
-		t.Fatalf("signed out: %+v", out)
+	if Movable("cursor") || Moved("cursor") || BuiltinRetired("cursor") || PluginServes("cursor") {
+		t.Fatalf("movable %v, moved %v, retired %v, plugin-served %v", Movable("cursor"), Moved("cursor"), BuiltinRetired("cursor"), PluginServes("cursor"))
 	}
 }

@@ -1,8 +1,36 @@
 import { get, post } from "./client";
 
-export type ProviderModel = { id: string; name: string; on: boolean; free?: boolean; context?: number };
+// kind: what the user said the model makes, "" for what its vendor's list says
+export type ModelKind = "" | "image" | "video" | "speech" | "transcription";
+export type ProviderModel = { id: string; name: string; on: boolean; free?: boolean; context?: number; kind?: ModelKind };
 export type ProviderKeyInfo = { id: string; name?: string; masked: string; active: boolean; on: boolean; offUntil?: string };
-export type Login = { agent: string; user: string; plan?: string; active: boolean; on: boolean; lapsed?: boolean; offUntil?: string };
+// Login is a subscription's account as magpie keeps it (provider.Login)
+export type Login = {
+  agent: string;
+  user: string;
+  plan?: string;
+  // the agent is signed in to it now
+  active: boolean;
+  // used: the active one, or next in line
+  on: boolean;
+  // why it can't be used until it is signed in again
+  lapsed?: string;
+  // the active one, set aside while the others are used
+  paused?: boolean;
+  // off until then, back on by itself
+  offUntil?: string;
+  // the plan's end
+  until?: string;
+  // the agent's own sign-in, not one magpie added
+  own?: boolean;
+  // set aside while spent, back once it has room
+  returns?: boolean;
+  // a Claude setup-token, and whether Claude Code itself uses it
+  token?: boolean;
+  uses?: boolean;
+  // a Codex access token alone, never renewed
+  accessOnly?: boolean;
+};
 export type ProviderAccount = { agent: string; agentName: string; agentIcon: string; user?: string; plan?: string; logins?: Login[] };
 
 export type Provider = {
@@ -26,6 +54,8 @@ export type Provider = {
   account?: ProviderAccount;
   fetched?: string;
   listError?: string;
+  // its image models, offered apart from the chat ones
+  drawIds?: string[];
 };
 
 export type PresetKind = "vendor" | "relay" | "local" | "remote";
@@ -41,11 +71,34 @@ export type Preset = {
   keyHint?: string;
   short?: string;
   added: boolean;
-  endpointNeeded?: boolean;
+  endpointNeeded?: string;
   endpointHint?: string;
+  // a vendor at the user's own resource (Azure): its address is typed, as this placeholder shows
+  endpoint?: string;
+  chat?: string;
+  responses?: string;
+  anthropic?: string;
+  gemini?: string;
+  decide?: string;
+  note?: string;
+  // the ways in a vendor offers (plans, regions), the first its own
+  regions?: PresetRegion[];
+  regionLabel?: string;
+  splitAccounts?: boolean;
+  // Zhipu's team plans take an organisation and a project
+  zhipuTeam?: boolean;
 };
 
-export type ProvidersState = { providers: Provider[]; presets: Preset[] };
+export type PresetRegion = { id: string; name: string; chat?: string; responses?: string; anthropic?: string; catalog?: string; keysUrl?: string; website?: string };
+
+export type ProvidersState = {
+  providers: Provider[];
+  presets: Preset[];
+  // built-in subscriptions that now run on a plugin, and those magpie gives nobody new
+  movable?: string[];
+  noNew?: string[];
+  onPlugins?: string[];
+};
 
 export const providersKey = ["providers"] as const;
 
@@ -65,26 +118,35 @@ export function deleteProvider(id: string) {
   return post<ProvidersState>("provider/delete", { id });
 }
 
-export type NewProvider = {
-  preset?: string;
-  name?: string;
-  key?: string;
-  // a custom provider's base URLs, by the API they speak
-  chat?: string;
-  anthropic?: string;
-  responses?: string;
-};
-
-export function addProvider(p: NewProvider) {
-  return post<ProvidersState>("provider/save", { ...p, new: true });
+// deleteProviders removes several at once; those that couldn't be are
+// named in unremoved, with why
+export function deleteProviders(ids: string[]) {
+  return post<ProvidersState & { unremoved?: { id: string; error: string }[] }>("providers/delete", { ids });
 }
 
-export function addProviderKey(id: string, key: string, name = "") {
-  return post<ProvidersState>("keys/add", { id, key, name });
+// QuotaWindow is one allowance an account has, as its vendor reports it
+// aside: a window shown beside the account's own (a pool's), not its allowance
+export type QuotaWindow = { name: string; used: number; unlimited?: boolean; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; aside?: boolean };
+// SubscriptionQuota is an account's reading: its windows, plan and end, or why there is none
+export type SubscriptionQuota = { windows: QuotaWindow[]; plan?: string; user?: string; until?: string; error?: string; balance?: string };
+
+// getLoginUsage reads each of an agent's accounts' allowance, by account
+export function getLoginUsage(agent: string, signal?: AbortSignal) {
+  return get<Record<string, SubscriptionQuota>>("login/usage", { agent }, signal);
 }
 
-export function setProviderKey(action: "remove" | "on" | "off" | "use", id: string, ref: string) {
-  return post<ProvidersState>(`keys/${action}`, { id, ref });
+// loginAction changes one of an agent's accounts: switch signs the agent in
+// to it, on and off tick it (off for hours, 0 until turned on again),
+// forget removes it from magpie
+export function loginAction(action: "switch" | "forget" | "on" | "off", agent: string, user: string, hours = 0) {
+  return post<ProvidersState>(`login/${action}`, { agent, user, hours });
+}
+
+// providerAction is one of a provider's own settings changed at once:
+// its accounts' order (arrange), whether the agent stays signed in to one
+// (keeplogin) or moves on by itself (autoswitch)
+export function providerAction(action: "arrange" | "keeplogin" | "autoswitch", body: Record<string, unknown>) {
+  return post<ProvidersState>(`provider/${action}`, body);
 }
 
 // Subscriptions: magpie follows the vendor's sign-in until the account is in.
@@ -94,16 +156,31 @@ export type SignIn = {
   url: string;
   code?: string;
   state: "installing" | "waiting" | "done" | "failed" | "canceled";
+  // what finishes it besides the browser: the address it ends on, the code its page shows, or a key
   pasteCallback?: boolean;
   pasteCode?: boolean;
+  pasteKey?: boolean;
+  keysURL?: string;
+  // the port the browser is sent back to couldn't be opened: "reserved" or "busy"
+  callbackBlocked?: string;
+  callbackPort?: number;
   instructions?: string;
+  // a page the agent's own CLI opened already
+  opened?: boolean;
   installing?: string;
   user?: string;
+  plan?: string;
+  using?: boolean;
+  // an account listed already, its sign-in renewed
+  again?: boolean;
   error?: string;
 };
 
-export function startSignIn(agent: string, site?: string) {
-  return post<SignIn>("signin", { agent, site, linkOnly: true });
+// startSignIn begins a sign-in; magpie never opens its page itself, the
+// browser that asked does. site: a way in (ChatGPT's "device"); user: the
+// account signed in to again.
+export function startSignIn(agent: string, o: { site?: string; user?: string } = {}) {
+  return post<SignIn>("signin", { agent, ...o, linkOnly: true });
 }
 
 export function getSignIn(id: string) {
@@ -114,6 +191,17 @@ export function cancelSignIn(id: string) {
   return post<void>(`signin/${encodeURIComponent(id)}/cancel`);
 }
 
+// finishSignIn hands magpie what the browser ended on: the address, the code or a key
 export function finishSignIn(id: string, url: string) {
-  return post<SignIn>(`signin/${encodeURIComponent(id)}/callback`, { url });
+  return post<void>(`signin/${encodeURIComponent(id)}/callback`, { url });
+}
+
+// addClaudeToken adds a Claude account by the token `claude setup-token` prints
+export function addClaudeToken(token: string) {
+  return post<{ user: string }>("signin/claude-token", { token });
+}
+
+// getSettledProviders is the list once a new account's models are in
+export function getSettledProviders() {
+  return get<ProvidersState>("providers", { wait: 1 });
 }

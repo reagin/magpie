@@ -1161,8 +1161,8 @@ func store(f file) error {
 // All lists the configured providers in the order they were added, then
 // the signed-in agents. An entry in the file with no URL is only the
 // model picks for one of those accounts. A request that holds the catalog
-// (Hold) builds it once: each build reads every agent's sign-in, a keychain
-// item or a CLI's among them, and Codex's /models asked for it seven times
+// (Hold) builds it once: each build reads every agent's sign-in, a CLI's
+// among them, and Codex's /models asked for it seven times
 // over, past the 5 s Codex waits for the list (#746).
 func All() []Provider {
 	shared := sharedAll()
@@ -2953,11 +2953,11 @@ func openAIModel(model string) bool {
 // where that is served; the API a custom provider's Base URL was given as
 // (BaseAPI); Chat where that is served. "" when every
 // request is translated anyway: a sign-in served through its agent's own
-// API (Claude Code's binary, Devin, Code Assist).
+// API (Claude Code's binary, Cursor, Devin, Code Assist).
 func (p Provider) Native(model string) Protocol {
 	if p.Account != nil {
 		switch p.Account.Agent {
-		case "claude", "devin":
+		case "claude", "cursor", "devin":
 			return ""
 		}
 	}

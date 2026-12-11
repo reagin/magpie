@@ -469,7 +469,7 @@ func claudeRefusalUntil(q claudeRefusalQuota, said string, at time.Time) time.Ti
 
 // claudeSwitchSettles is how long after the switch found Claude Code on an
 // account a refusal may still be the account it was on before: a Claude
-// Code already running reads its keychain again only every half minute,
+// Code already running reads its sign-in again only every half minute,
 // and a request it sent before is answered after.
 const claudeSwitchSettles = time.Minute
 

@@ -18,7 +18,9 @@ import (
 // test's cleanup that waited on it let its fetch run into the next test
 // (TestProvidersAnswerWhileListsComeIn failed on CI). And a page's poll with
 // no account due starts nothing it then counts: counted, each poll found
-// the last one's still under way and the page asked for ever. One P keeps a started goroutine from running before FetchingNew is read.
+// the last one's still under way and the page asked for ever. A CLI still
+// asked who is signed in is waited for behind the page, counted meanwhile.
+// One P keeps a started goroutine from running before FetchingNew is read.
 func TestFetchingNewOnceStarted(t *testing.T) {
 	isolate(t)
 	home := t.TempDir()
@@ -156,6 +158,37 @@ func TestFetchingNewOnceStarted(t *testing.T) {
 		t.Fatal("FetchNewSoon started a fetch, and FetchingNew says none is on its way")
 	}
 	waitFetchingNew(t)
+
+	// a CLI never asked who is signed in, as after a sign-in forgot it, or
+	// one still asked: which accounts are due can't be known without
+	// waiting on it, which the page doesn't (#541); the fetch lists them
+	// and waits behind the page, which is told lists are on their way until
+	// it has (#1147, #1789)
+	wasCursor, wasFirst := cursorStatus, firstAsk
+	defer func() { cursorStatus, firstAsk = wasCursor, wasFirst }()
+	firstAsk = 5 * time.Second // long, to tell a look's wait from none
+	for _, asked := range []bool{false, true} {
+		answer := make(chan struct{})
+		cursorStatus = &cliIdentity{name: "cursor-test", exe: func() string { return "" }, read: true,
+			ask: func() (string, string, bool, error) { <-answer; return "", "", false, nil }}
+		if asked {
+			cursorStatus.Lock()
+			cursorStatus.waited = true // its look gave up already
+			cursorStatus.refresh()
+			cursorStatus.Unlock()
+		}
+		start = time.Now()
+		FetchNewBehind(5 * time.Second)
+		took = time.Since(start)
+		busy = FetchingNew()
+		if took > time.Second || !busy {
+			close(answer)
+			waitFetchingNew(t)
+			t.Fatalf("with a CLI asked %v who is signed in: took %v, fetching %v", asked, took, busy)
+		}
+		close(answer)
+		waitFetchingNew(t)
+	}
 }
 
 // waitFetchingNew waits for the fetches under way to end, the ones started

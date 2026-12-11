@@ -39,6 +39,9 @@ import (
 func serve(version string) error {
 	makeDirs()
 	settings.Migrate()
+	// the Claude and ChatGPT sign-ins in magpie's own folder, before any
+	// account is read (provider/account_homes.go)
+	provider.UseOwnAccountHomes()
 	installFeatures()
 	if _, err := provider.FoldCopies(); err != nil {
 		log.Printf("magpie: providers.json: %v", err)
@@ -51,6 +54,8 @@ func serve(version string) error {
 	// the Claude Code the Claude subscription bridge runs, kept at its
 	// newest release when magpie downloaded it
 	gateway.WhileServing = append(gateway.WhileServing, claudecode.KeepCurrent)
+	// and the Cursor CLI the Cursor subscription runs, likewise
+	gateway.WhileServing = append(gateway.WhileServing, provider.KeepCursorCurrent)
 	// an account stopped for a while is used again once its time is up
 	gateway.WhileServing = append(gateway.WhileServing, func(ctx context.Context) {
 		provider.KeepTimedOffWoken(ctx, func() {})

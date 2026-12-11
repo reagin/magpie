@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -97,30 +96,6 @@ func TestCopilotWSLReadInABubbleWaitedOutside(t *testing.T) {
 	}, func() { close(gate) })
 	if outsideOK.Load() {
 		t.Fatal("the caller outside was answered a sign-in the read hadn't given yet")
-	}
-}
-
-// Codex's sign-in in the macOS keychain: one read at a time, which the
-// others join. A reader outside the bubble whose read the bubble began is
-// told magpie is waiting for the prompt, as any reader past keychainHold.
-func TestCodexKeychainReadInABubbleWaitedOutside(t *testing.T) {
-	home := signIn(t)
-	k, account := codexInKeychain(t, home, "keyring")
-	gate := make(chan struct{})
-	k.gate = gate
-	var outsideErr error
-	acrossABubble(t, func() bool { finds, _ := k.counts(); return finds > 0 }, func() {
-		if b, err := askCodexKeychain(account); err != nil || !strings.Contains(string(b), "agent_identity") {
-			t.Errorf("the read in the bubble: %s %v", b, err)
-		}
-	}, func() {
-		_, outsideErr = askCodexKeychain(account)
-	}, func() { close(gate) })
-	if !errors.Is(outsideErr, errKeychainWaiting) {
-		t.Fatalf("the reader outside: %v; want told it waits for the prompt", outsideErr)
-	}
-	if finds, _ := k.counts(); finds != 1 {
-		t.Fatalf("%d reads of the secret for one sign-in", finds)
 	}
 }
 

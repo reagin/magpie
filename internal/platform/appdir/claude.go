@@ -6,7 +6,7 @@ import (
 )
 
 // ClaudeDir is the folder Claude Code keeps its files in: settings.json,
-// the credentials it keeps off a keychain, history, sessions, skills. It is
+// its credentials, history, sessions, skills. It is
 // $CLAUDE_CONFIG_DIR when that is set, as Claude Code reads it, else
 // ~/.claude. Every place magpie reads or writes Claude Code's files goes
 // through here: the Agents page's wiring once wrote ~/.claude/settings.json

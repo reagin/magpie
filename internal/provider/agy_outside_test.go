@@ -78,7 +78,7 @@ func agyHomeOf(t *testing.T, email string) string {
 			if err != nil {
 				return ""
 			}
-			s, _ := agyParse(agyDecode(string(b)))
+			s, _ := agyParse(strings.TrimSpace(string(b)))
 			return s.Email
 		}
 	}

@@ -13,12 +13,12 @@ package provider
 //   - of two copies of one account, the one renewed later stays (the
 //     vendor rotates refresh tokens, so the older one may be spent); when
 //     either can't say when it was renewed, the copy here stays;
-//   - the agent's own sign-in here (Claude Code's keychain item, Codex's
-//     auth.json and the accounts those are signed in to) is never written
-//     over. Codex's auth.json is written, temp-and-rename, only when Codex
-//     is signed out here and the user hasn't removed its account; Claude
-//     Code's keychain is never touched: a saved Claude account is served
-//     by the gateway as it is;
+//   - the agent's own sign-in here (Claude Code's .credentials.json,
+//     Codex's auth.json and the accounts those are signed in to) is never
+//     written over. Codex's auth.json is written, temp-and-rename, only
+//     when Codex is signed out here and the user hasn't removed its
+//     account; Claude Code's sign-in is never touched: a saved Claude
+//     account is served by the gateway as it is;
 //   - a plugin whose auth hook says rotating (the vendor spends a refresh
 //     token once: renewed, the old one answers invalid_grant) is never
 //     carried at all — a copy on a second computer would race this one to
@@ -284,7 +284,7 @@ func CollectSignIns() (*SignIns, error) {
 			s.Plugins = nil
 		}
 	}
-	live, _, lerr := readCodexLogin(codexHome(), false)
+	live, _, lerr := readCodexLogin(codexHome())
 	for _, l := range ls {
 		if !carried(l) {
 			continue
@@ -494,7 +494,7 @@ func applyLogins(put []signInRec, gone map[string]bool, seen map[string]string, 
 	if err != nil {
 		return err
 	}
-	live, _, lerr := readCodexLogin(codexHome(), false)
+	live, _, lerr := readCodexLogin(codexHome())
 	// the agent's own sign-in, and the accounts it is signed in to: never
 	// written over nor taken away from here
 	protected := func(l savedLogin) bool {
@@ -639,7 +639,7 @@ func signCodexIn(l savedLogin) (bool, error) {
 		return false, nil
 	}
 	home := codexHome()
-	if _, _, err := readCodexLogin(home, false); !errors.Is(err, fs.ErrNotExist) {
+	if _, _, err := readCodexLogin(home); !errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
 	if err := saveCodexLogin(home, l.Auth); err != nil {

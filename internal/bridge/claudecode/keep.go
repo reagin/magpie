@@ -16,10 +16,8 @@ var (
 
 // keep is what KeepCurrent reads of the machine; tests stand in for it.
 var keep = struct {
-	own    func() string
 	latest func(context.Context) (Release, error)
 }{
-	own:    Own,
 	latest: Latest,
 }
 
@@ -29,9 +27,10 @@ var keep = struct {
 // else updates it, and a container's download (in /config/cache, on the
 // volume) would otherwise stay at the version first installed, image
 // update after image update (alextjy on Discord). It does nothing when
-// magpie downloaded none, when the machine has a Claude Code of its own
-// (that one is run, and updates itself), or when DISABLE_AUTOUPDATER is set
-// for magpie: Claude Code's own way of holding a version.
+// magpie downloaded none, or when DISABLE_AUTOUPDATER is set for magpie:
+// Claude Code's own way of holding a version. A Claude Code of the
+// machine's own beside it changes nothing: magpie's download is the one
+// run (Find).
 func KeepCurrent(ctx context.Context) {
 	t := time.NewTimer(keepFirst)
 	defer t.Stop()
@@ -55,7 +54,7 @@ func KeepCurrent(ctx context.Context) {
 // first: no run has been started on it since then.
 func keepOnce(ctx context.Context) (string, error) {
 	path, v := Downloaded()
-	if path == "" || keep.own() != "" || os.Getenv("DISABLE_AUTOUPDATER") != "" {
+	if path == "" || os.Getenv("DISABLE_AUTOUPDATER") != "" {
 		return "", nil
 	}
 	prune(v)

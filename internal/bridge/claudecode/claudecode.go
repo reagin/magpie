@@ -42,8 +42,10 @@ import (
 var Base = "https://downloads.claude.ai/claude-code-releases"
 
 // Root is the folder magpie keeps the Claude Code it downloaded in, one
-// folder per version.
-func Root() string { return filepath.Join(appdir.Cache(), "claude-code") }
+// folder per version: its runtime folder (appdir.Runtime), where a Linux
+// cache cleaner doesn't take it, as on the gateway every CLI magpie runs
+// is kept. A download made into the cache before is moved there.
+func Root() string { return appdir.Runtime("claude-code") }
 
 func exeName(goos string) string {
 	if goos == "windows" {
@@ -90,20 +92,20 @@ func newer(a, b string) bool {
 	return a > b
 }
 
-// Find is the Claude Code to run on this machine: the user's own (on PATH
-// or where its installers put it, the newest of them: Own), else the one
-// magpie downloaded; "" when there is neither.
+// Find is the Claude Code to run on this machine: the one magpie
+// downloaded and keeps current (the gateway manages the CLIs it runs),
+// else the user's own (on PATH or where its installers put it, the newest
+// of them: Own); "" when there is neither.
 func Find() string {
-	if p := Own(); p != "" {
+	if p, _ := Downloaded(); p != "" {
 		return p
 	}
-	p, _ := Downloaded()
-	return p
+	return Own()
 }
 
 // InstallHint is what an error about a missing Claude Code adds: how to
 // have magpie download it.
-const InstallHint = "or run `magpie claude-code install` to download Anthropic's own build for magpie"
+const InstallHint = "or run `magpie install claude-code` to download Anthropic's own build for magpie"
 
 // Platform is the name Anthropic's manifest gives the build for goos/goarch
 // (musl: a Linux whose C library is musl, as Alpine's).
@@ -218,8 +220,8 @@ func get(ctx context.Context, url string, limit int64) ([]byte, error) {
 }
 
 // Install downloads r into Root, checks its size and SHA-256 against the
-// manifest's, and keeps it as the Claude Code magpie runs when the machine
-// has none of its own; the versions downloaded before are removed. progress,
+// manifest's, and keeps it as the Claude Code magpie runs (Find); the
+// versions downloaded before are removed. progress,
 // when set, is told the bytes so far. It returns the binary's path.
 func Install(ctx context.Context, r Release, progress func(done int64)) (string, error) {
 	exe, err := install(ctx, r, progress)

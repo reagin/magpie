@@ -26,7 +26,7 @@ export const router = createBrowserRouter(
           element: <AppLayout />,
           children: [
             { index: true, element: <Navigate to="/providers" replace /> },
-            { path: "/providers", element: <ProvidersPage /> },
+            { path: "/providers/:view?", element: <ProvidersPage /> },
             { path: "/routing", element: <RoutingPage /> },
             { path: "/groups", element: <GroupsPage /> },
             { path: "/gateway", element: <GatewayPage /> },

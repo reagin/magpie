@@ -1769,33 +1769,34 @@ func errorSaid(b []byte) string {
 
 // drawImages asks an images API: generations, or edits with the images
 // sent along.
+// drawImages asks p's images API to draw: a vendor's own, in its shape,
+// where magpie speaks it (imagesVendors), else OpenAI's.
 func (s *Server) drawImages(ctx context.Context, p provider.Provider, model string, d drawing) (drawn, int, error) {
-	if isOpenRouter(p) {
-		return s.drawOpenRouterImages(ctx, p, model, d)
+	for _, v := range imagesVendors {
+		if v.draws(p, model) {
+			return v.draw(s, ctx, p, model, d)
+		}
 	}
-	if isModelScope(p) {
-		return s.drawModelScope(ctx, p, model, d)
-	}
-	if arkMedia(p) {
-		return s.drawArk(ctx, p, model, d)
-	}
-	if dashScopeDraws(p, model) {
-		return s.drawDashScope(ctx, p, model, d)
-	}
-	if drawsMiniMax(p, model) {
-		return s.drawMiniMax(ctx, p, model, d)
-	}
+	return s.drawOpenAIImages(ctx, p, model, d)
+}
+
+// imagesBase is the root p's images API is under: the one the user gave
+// apart from chat, else its chat's, a Responses-only relay's (which serves
+// it beside Responses), or a ChatGPT or Grok account's backend.
+func imagesBase(p provider.Provider) string {
 	base := strings.TrimRight(p.Base(provider.Chat), "/")
-	if base == "" {
-		// a Responses-only relay serves the images API under the same root
-		// as its Responses endpoint
+	if base == "" || drawsCodex(p) || drawsGrok(p) {
 		base = strings.TrimRight(p.Base(provider.Responses), "/")
 	}
-	if drawsCodex(p) || drawsGrok(p) {
-		base = strings.TrimRight(p.Base(provider.Responses), "/")
-	}
-	// the images API's own root, where the user gave one apart from chat
-	base = cmp.Or(p.MediaBase(), base)
+	return cmp.Or(p.MediaBase(), base)
+}
+
+// drawOpenAIImages asks an images API of OpenAI's shape to draw: OpenAI's,
+// a relay's, another magpie's, and a ChatGPT or Copilot account's, each
+// with the fields it takes; an edit as JSON where only that is taken
+// (ChatGPT's backend, SenseNova's U1), else as OpenAI's multipart form.
+func (s *Server) drawOpenAIImages(ctx context.Context, p provider.Provider, model string, d drawing) (drawn, int, error) {
+	base := imagesBase(p)
 	var body []byte
 	var ct, url string
 	m := strings.ToLower(model)
@@ -1804,22 +1805,7 @@ func (s *Server) drawImages(ctx context.Context, p provider.Provider, model stri
 	// the id a rename kept); what is chosen above and below reads the
 	// model's own id
 	sent := provider.UpstreamName(p, model)
-	if drawsGrok(p) {
-		// Grok's Imagine API takes an aspect ratio, not a size or a quality
-		req := grokImagesReq(model, d)
-		req["model"] = sent
-		if len(d.Images) > 0 {
-			var imgs []map[string]string
-			for _, pic := range d.Images {
-				imgs = append(imgs, map[string]string{"url": pic.dataURL(), "type": "image_url"})
-			}
-			req["images"] = imgs
-			ct, url = "application/json", base+"/images/edits"
-		} else {
-			ct, url = "application/json", base+"/images/generations"
-		}
-		body, _ = json.Marshal(req)
-	} else if len(d.Images) == 0 {
+	if len(d.Images) == 0 {
 		req := map[string]any{"model": sent, "prompt": d.Prompt, "n": d.N}
 		fields := map[string]string{"size": size, "quality": d.Quality, "background": d.Background, "output_format": d.Format}
 		if drawsCopilot(p) {
@@ -2041,14 +2027,18 @@ func openRouterSize(req map[string]any, model, size string) {
 // readImagesAnswer reads an images API's answer to url: its images, as bytes
 // or the URLs the vendor keeps them at, and what they cost.
 func readImagesAnswer(p provider.Provider, url string, b []byte, code int) (drawn, int, error) {
+	type image struct {
+		B64       string `json:"b64_json"`
+		URL       string `json:"url"`
+		Revised   string `json:"revised_prompt"`
+		MediaType string `json:"media_type"`
+	}
 	var res struct {
-		Data []struct {
-			B64       string `json:"b64_json"`
-			URL       string `json:"url"`
-			Revised   string `json:"revised_prompt"`
-			MediaType string `json:"media_type"`
-		} `json:"data"`
-		OutputFormat string `json:"output_format"`
+		Data []image `json:"data"`
+		// SiliconFlow's, and a relay's that passes its answer on, in
+		// images: [{"url"}]
+		Images       []image `json:"images"`
+		OutputFormat string  `json:"output_format"`
 		Usage        struct {
 			Input      int `json:"input_tokens"`
 			Output     int `json:"output_tokens"`
@@ -2067,7 +2057,7 @@ func readImagesAnswer(p provider.Provider, url string, b []byte, code int) (draw
 		output = res.Usage.Completion
 	}
 	out := drawn{Input: input, Output: output}
-	for _, e := range res.Data {
+	for _, e := range append(res.Data, res.Images...) {
 		if e.Revised != "" {
 			out.Revised = e.Revised
 		}

@@ -14,7 +14,7 @@ import (
 )
 
 // A machine with no Claude Code of its own (a server, a container) answers
-// a Claude subscription's request with the one `magpie claude-code install`
+// a Claude subscription's request with the one `magpie install claude-code`
 // downloaded into magpie's cache (Jorben on Discord): before, the request
 // failed "Claude Code is not installed" with that build right there.
 func TestClaudeSubscriptionRunsTheDownloadedClaudeCode(t *testing.T) {
@@ -55,7 +55,7 @@ func TestClaudeSubscriptionWithoutClaudeCodeSaysHowToGetIt(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	_ = os.RemoveAll(claudecode.Root())
 	_, err := claudeBinary()
-	if err == nil || !strings.Contains(err.Error(), "magpie claude-code install") {
+	if err == nil || !strings.Contains(err.Error(), "magpie install claude-code") {
 		t.Fatalf("claudeBinary() error = %v", err)
 	}
 }

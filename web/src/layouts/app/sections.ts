@@ -1,15 +1,17 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, ChartNoAxesColumn, Cpu, Grid2x2Plus, KeyRound, Plug, Server, Settings, Shield, SlidersHorizontal } from "lucide-react";
+import { Activity, ArrowLeftRight, ChartNoAxesColumn, Cpu, Grid2x2Plus, KeyRound, Plug, Plus, Server, Settings, Shield, SlidersHorizontal } from "lucide-react";
 
 export type Page = { to: string; label: string; icon: LucideIcon; end?: boolean };
-export type Section = Page & { group: string; pages?: Page[] };
+// pages: listed under it in the sidebar; views: reached from the page
+// itself, named in the crumbs only
+export type Section = Page & { group: string; pages?: Page[]; views?: Page[] };
 
 // the sidebar's groups and pages, in its order; settings sit at its foot
 export const groups: { label: string; sections: Section[] }[] = [
   {
     label: "模型",
     sections: [
-      { group: "模型", to: "/providers", label: "供应商", icon: KeyRound },
+      { group: "模型", to: "/providers", label: "供应商", icon: KeyRound, views: [{ to: "/providers/add", label: "添加供应商", icon: Plus }] },
       { group: "模型", to: "/routing", label: "路由", icon: Activity },
       { group: "模型", to: "/groups", label: "路由组", icon: Grid2x2Plus },
       { group: "模型", to: "/gateway", label: "网关", icon: Server },
@@ -58,7 +60,7 @@ const under = (path: string, to: string) => path === to || path.startsWith(`${to
 export function crumbs(path: string): string[] {
   const s = all.find((x) => under(path, x.to));
   if (!s) return ["magpie"];
-  const page = s.pages?.find((p) => (p.end ? path === p.to : under(path, p.to)));
+  const page = s.pages?.find((p) => (p.end ? path === p.to : under(path, p.to))) ?? s.views?.find((p) => under(path, p.to));
   if (s === settingsSection) return ["设置", page?.label ?? "常规"];
   return page ? [s.group, s.label, page.label] : [s.group, s.label];
 }

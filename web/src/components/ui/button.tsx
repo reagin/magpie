@@ -3,14 +3,14 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Slot } from "radix-ui"
 
-// magpie's buttons (DESIGN.md): the text button (ghost), the solid
+// magpie's buttons (DESIGN.md): the text button (ghost), the tinted
 // primary (default), the framed action (outline), and their sizes
 const buttonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-sm border border-transparent text-xs whitespace-nowrap transition-colors outline-none focus-visible:border-primary disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
-        default: "bg-primary font-medium text-primary-foreground hover:brightness-110",
+        default: "border-primary-line bg-primary-soft font-medium text-primary hover:border-primary/70",
         destructive: "text-ctl hover:bg-destructive-soft hover:text-destructive",
         outline: "border-border bg-card text-text-secondary shadow-[0_1px_1px_rgba(0,0,0,.04)] hover:border-muted-foreground hover:bg-surface-2 hover:text-foreground",
         secondary: "bg-pill text-text-secondary hover:bg-pill-hover hover:text-foreground",

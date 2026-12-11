@@ -166,10 +166,18 @@ func listClaudeCodeFiles() []string {
 	if settings.AccountDiscoveryOff() {
 		return nil
 	}
-	out := []string{claudeProfilePath()}
+	own := claudeProfilePath()
+	out := []string{own}
 	saved, _ := filepath.Glob(filepath.Join(claudeDirsRoot(), "*", ".claude.json"))
 	sort.Strings(saved)
-	return append(out, saved...)
+	for _, f := range saved {
+		// the account in use's folder is beside the saved ones on the
+		// gateway (account_homes.go): read once
+		if filepath.Clean(f) != filepath.Clean(own) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // claudeModelsOf is what Claude Code keeps of the account user's models:

@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -154,3 +155,134 @@ func WithDrawers(ms, drawers []Model) []Model {
 }
 
 func imageInputOf(b bool) *bool { return &b }
+
+// PublicVideoCatalogs are vendors whose video models are listed apart from
+// /models, by the host of the vendor's base URL: OpenRouter's /models never
+// lists them, its videos API's own /videos/models does (OpenRouter's Video
+// Generation guide), so its editor had no Video models row at all;
+// AIHubMix's public model list does, asked for its video models.
+var PublicVideoCatalogs = map[string]string{
+	"openrouter.ai": "https://openrouter.ai/api/v1/videos/models",
+	"aihubmix.com":  "https://aihubmix.com/api/v1/models?type=video",
+}
+
+// PublicVideomakers are the video models the public video catalog for
+// base's host lists, marked as making videos; nil when there is none or it
+// can't be read.
+func PublicVideomakers(ctx context.Context, base string) []Model {
+	u, err := url.Parse(strings.TrimSpace(base))
+	if err != nil {
+		return nil
+	}
+	at, ok := PublicVideoCatalogs[strings.TrimPrefix(u.Hostname(), "www.")]
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "magpie")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil
+	}
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	return parseVideoCatalog(b)
+}
+
+// parseVideoCatalog reads a video catalog: OpenRouter's /videos/models,
+// each model its id and name and its inputs as typed descriptors
+// ({"type": "image"}), or AIHubMix's list, each its model_id and
+// model_name, its inputs in one string ("text,image") and the day it came
+// out (release_date, "2026-12-8").
+func parseVideoCatalog(b []byte) []Model {
+	var list struct {
+		Data []struct {
+			ID          string          `json:"id"`
+			ModelID     string          `json:"model_id"`
+			Name        string          `json:"name"`
+			ModelName   string          `json:"model_name"`
+			Created     float64         `json:"created"`
+			ReleaseDate string          `json:"release_date"`
+			In          json.RawMessage `json:"input_modalities"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &list) != nil {
+		return nil
+	}
+	var out []Model
+	for _, m := range list.Data {
+		id := cmp.Or(m.ID, m.ModelID)
+		if id == "" {
+			continue
+		}
+		v := Model{ID: id, Name: cmp.Or(m.Name, m.ModelName), Films: true, OutputModalities: []string{"video"}}
+		// the vendor's prefix ("Google: ") is the provider's to say, as a drawer's
+		if _, rest, ok := strings.Cut(v.Name, ": "); ok && rest != "" {
+			v.Name = rest
+		}
+		if v.Name == "" {
+			v.Name = id
+		}
+		if m.Created > 0 {
+			v.Released = time.Unix(int64(m.Created), 0).UTC().Format("2006-01-02")
+		} else if t, err := time.Parse("2006-1-2", strings.TrimSpace(m.ReleaseDate)); err == nil {
+			v.Released = t.Format("2006-01-02")
+		}
+		v.InputModalities = Kinds(videoInputs(m.In))
+		out = append(out, v)
+	}
+	return out
+}
+
+// videoInputs are the input kinds a video catalog gives a model, as typed
+// descriptors, strings, or one comma-separated string.
+func videoInputs(raw json.RawMessage) []string {
+	var typed []struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(raw, &typed) == nil {
+		var ins []string
+		for _, in := range typed {
+			ins = append(ins, in.Type)
+		}
+		return ins
+	}
+	var ins []string
+	if json.Unmarshal(raw, &ins) == nil {
+		return ins
+	}
+	var joined string
+	if json.Unmarshal(raw, &joined) == nil {
+		for in := range strings.SplitSeq(joined, ",") {
+			if in = strings.TrimSpace(in); in != "" {
+				ins = append(ins, in)
+			}
+		}
+	}
+	return ins
+}
+
+// WithVideomakers is ms with a video catalog's models (PublicVideomakers):
+// one ms lists already, to talk to, is marked as making videos too
+// (FilmsToo) and stays; the rest are added.
+func WithVideomakers(ms, vids []Model) []Model {
+	for _, v := range vids {
+		if i := slices.IndexFunc(ms, func(m Model) bool { return m.ID == v.ID }); i >= 0 {
+			if !ms[i].Films {
+				ms[i].FilmsToo = true
+			}
+			continue
+		}
+		ms = append(ms, v)
+	}
+	return ms
+}

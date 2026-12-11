@@ -244,12 +244,13 @@ func TestFetchDoesNotMergeOpenRoutersNamespacedList(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("asked the Anthropic base %d times, want none", n)
 	}
-	// the fetch is the Chat base's list and the image models' list
-	// (/models?output_modalities=image, catalog.PublicCatalogs), where
+	// the fetch is the Chat base's list, the image models' list
+	// (/models?output_modalities=image, catalog.PublicCatalogs) and the
+	// video models' (/videos/models, catalog.PublicVideoCatalogs), where
 	// before this it asked the Anthropic base as well and merged a page of
 	// the catalog this one is
-	if n := urls(); n != 2 {
-		t.Errorf("asked %d URLs, want the Chat base's list and the image models'", n)
+	if n := urls(); n != 3 {
+		t.Errorf("asked %d URLs, want the Chat base's list, the image models' and the video models'", n)
 	}
 	t.Logf("asked %d URLs, %d of them with the Anthropic header", urls(), asked())
 }

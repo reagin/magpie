@@ -1844,7 +1844,7 @@ func (p Provider) asksOwnBackend() bool {
 		return false
 	}
 	switch p.Account.Agent {
-	case "claude":
+	case "claude", "cursor":
 		return true
 	}
 	return false

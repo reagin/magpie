@@ -396,6 +396,11 @@ func (s *signInFlow) begin() error {
 		if err := startCopilotSignIn(s); err != nil {
 			return err
 		}
+	case "cursor":
+		// Cursor has no sign-in of its own to borrow: its CLI signs in
+		if err := startCursorSignIn(s); err != nil {
+			return err
+		}
 	case "gemini", "antigravity":
 		// Google's sign-in, under the app's own OAuth client
 		app, _ := googleAppOf(agent)
@@ -946,8 +951,9 @@ func addLoginAs(in *savedLogin, update bool) (using bool, err error) {
 	}
 	if had != nil {
 		// an account kept beside the agent's own stays so: the agent is
-		// signed in to it only when it was already
-		using = signedIn && sameLogin(live, l)
+		// signed in to it only when it was already, or, in magpie's own
+		// folder for it (account_homes.go), when that holds none
+		using = signedIn && sameLogin(live, l) || !signedIn && ownAccountHomes()
 	}
 	if l.Agent == "claude" && claudeSetupToken(l.Auth) != "" {
 		// Claude Code itself can't be signed in to a setup-token: the
@@ -962,7 +968,9 @@ func addLoginAs(in *savedLogin, update bool) (using bool, err error) {
 		}
 		using = false
 	}
-	if first := claudeStandIn(ls); !signedIn && l.Agent == "claude" && first != "" {
+	// in magpie's own folder for it (account_homes.go) there is no signed
+	// out Claude Code of the user's to leave as it is: the account goes in
+	if first := claudeStandIn(ls); !signedIn && l.Agent == "claude" && first != "" && !ownAccountHomes() {
 		// logged out of Claude Code with accounts in magpie: it stays so,
 		// as the user left it (a claude.ai sign-in beside magpie's token
 		// has Claude Code warn), and the account is magpie's alone. The
@@ -997,10 +1005,9 @@ func addLoginAs(in *savedLogin, update bool) (using bool, err error) {
 		l.Paused = had.Paused
 		l.OffUntil = had.OffUntil
 	}
-	// the credential is stored first: a keychain write that fails (the
-	// login keychain out of reach over ssh, #4563) leaves logins.json as
-	// it was, the account not kept, so signing in again or importing the
-	// same file another time isn't told it is already there
+	// the credential is stored first: a write that fails leaves
+	// logins.json as it was, the account not kept, so signing in again or
+	// importing the same file another time isn't told it is already there
 	if held != "" {
 		if err := saveCodexLogin(held, l.Auth); err != nil {
 			return false, err
@@ -1035,6 +1042,9 @@ func addLoginAs(in *savedLogin, update bool) (using bool, err error) {
 // codexHeldFolder is the other Codex folder that holds l's account now,
 // as saved in ls (Home, codexHomeLogins): "" when none does.
 func codexHeldFolder(ls []savedLogin, l savedLogin) string {
+	if ownAccountHomes() {
+		return ""
+	}
 	for _, x := range ls {
 		if x.Agent != "codex" || x.Home == "" || !sameLogin(x, l) {
 			continue

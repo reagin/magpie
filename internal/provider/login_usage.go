@@ -454,6 +454,10 @@ func builtinLogins(agent string) (logins []Login, ok bool) {
 		logins = siwcLoginList()
 	case "gemini", "antigravity":
 		logins = googleLoginList(agent)
+	case "cursor": // one account, the one cursor-agent is signed in to
+		if user, plan, ok := cursorIdentity(); ok {
+			logins = []Login{{Agent: agent, User: user, Plan: plan, Active: true, On: true}}
+		}
 	default:
 		return nil, false
 	}
@@ -485,6 +489,9 @@ func loginQuota(ctx context.Context, l Login) SubscriptionQuota {
 	ctx = ViaLogin(ctx, loginProvider(l), l.User) // asked through the account's own proxy
 	if strings.HasPrefix(l.Agent, "plugin:") {
 		return pluginLoginQuota(ctx, l)
+	}
+	if l.Agent == "cursor" {
+		return cursorSubscriptionUsage(ctx, l.Plan)
 	}
 	if l.Agent == "gemini" || l.Agent == "antigravity" {
 		return googleLoginQuota(ctx, l)
@@ -746,10 +753,10 @@ func loginReadingKnown(l Login) (loginUsageEntry, bool) {
 }
 
 // codexLoginAuth is the auth.json of a ChatGPT account magpie knows: the
-// sign-in Codex goes by (auth.json or its keychain item), or the one kept for it.
+// sign-in Codex goes by (its auth.json), or the one kept for it.
 func codexLoginAuth(l Login) []byte {
 	if l.Active {
-		b, _, _ := readCodexLogin(codexHome(), false)
+		b, _, _ := readCodexLogin(codexHome())
 		return b
 	}
 	loginsMu.Lock()
@@ -759,7 +766,7 @@ func codexLoginAuth(l Login) []byte {
 			// as Codex keeps it in its other folder, when it is signed in there
 			// on this account's workspace (codexOtherWorkspace)
 			if home := codexHeldIn(x); home != "" {
-				if b, _, err := readCodexLogin(home, false); err == nil && !codexOtherWorkspace(x, b) {
+				if b, _, err := readCodexLogin(home); err == nil && !codexOtherWorkspace(x, b) {
 					return b
 				}
 			}

@@ -37,11 +37,11 @@ RUN CGO_ENABLED=0 go build -tags grpcnotrace -trimpath \
 # server needs into the volume the first time.
 FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 
-# Debian, not distroless: a subscription's CLI is installed with its
-# vendor's `curl … | bash` (Cursor, Devin, Grok Build), and the CLI it
-# installs is a glibc binary that needs a full system's loader and
-# libraries. distroless with a copied curl ran the installer, but Cursor's
-# cursor-agent then failed with "cannot execute: required file not found".
+# Debian, not distroless: the subscription CLIs magpie downloads itself
+# (`magpie install claude-code|cursor`) are glibc binaries that need a full
+# system's loader and libraries; on distroless Cursor's cursor-agent failed
+# with "cannot execute: required file not found". curl stays for the CLIs
+# that install with their vendor's `curl … | bash` (Devin, Grok Build).
 # Debian has the glibc, libgcc and libstdc++ the plugins' Bun needs too,
 # and bash for a NAS panel's terminal. Debian 13, not 12: an npm package's
 # own binary built on a newer system needs glibc 2.38 or later, and Debian
@@ -82,10 +82,10 @@ USER magpie
 WORKDIR /home/magpie
 
 # Everything magpie and the sign-ins it manages write is under the home
-# folder, in the usual places: its settings, providers and plugins in
-# ~/.config/magpie, the model catalog in ~/.cache, uv's Pythons in
-# ~/.local/share, and the sign-ins where each agent keeps them (~/.codex,
-# ~/.claude…). The volume on /home/magpie keeps them all.
+# folder: its settings and providers in ~/.config/magpie, the Claude,
+# ChatGPT and Cursor sign-ins in ~/.config/magpie/accounts, the CLIs it
+# downloads in ~/.config/magpie/runtimes, the model catalog in ~/.cache and
+# uv's Pythons in ~/.local/share. The volume on /home/magpie keeps them all.
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
     UV_PYTHON_PREFERENCE=only-managed \
     UV_PYTHON=3.14 \

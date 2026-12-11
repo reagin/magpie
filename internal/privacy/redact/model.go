@@ -323,7 +323,7 @@ func withModel(o Options, texts []string) Options {
 //     a word the text also has as a host's name (Greptile, app.greptile.com).
 //
 // A name's words each start with a capital, but for the particles names
-// have (van, de, bin): "local LLM", "User yetone" and claudeKeychain are
+// have (van, de, bin): "local LLM", "User yetone" and claudeCredential are
 // a program's or a log's words.
 func modelFits(s string, a, b int, kind string, args bool) bool {
 	if a > 0 && wordByte(s[a-1]) && wordByte(s[a]) || b < len(s) && wordByte(s[b-1]) && wordByte(s[b]) {

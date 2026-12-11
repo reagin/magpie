@@ -51,8 +51,9 @@ func TestMain(m *testing.M) {
 }
 
 // Isolate every process, including the cold-start redaction tests. HOME
-// alone does not isolate the macOS Keychain, and account caches eventually
-// expire: discovery must keep finding only the test's sign-ins and CLIs.
+// alone does not isolate the system keyring or the CLIs on PATH, and
+// account caches eventually expire: discovery must keep finding only the
+// test's sign-ins and CLIs.
 func isolatedTests(m *testing.M) (int, error) {
 	home, err := os.MkdirTemp("", "magpie-gateway-test-")
 	if err != nil {
@@ -116,7 +117,7 @@ func isolatedTests(m *testing.M) (int, error) {
 		if err := os.Mkdir(bin, 0o755); err != nil {
 			return 1, err
 		}
-		if err := testenv.StandIns(bin, []string{"security", "secret-tool", "claude", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "qwen"}); err != nil {
+		if err := testenv.StandIns(bin, []string{"secret-tool", "claude", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "qwen"}); err != nil {
 			return 1, err
 		}
 		defer testenv.RemovePrograms()

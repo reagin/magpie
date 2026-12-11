@@ -318,7 +318,7 @@ func TestAgySwitchRefusals(t *testing.T) {
 		set  func(t *testing.T, w *agyWorldT)
 		want string
 	}{
-		{"keyring unreadable", func(t *testing.T, w *agyWorldT) { w.kr.readErr = errors.New("the keychain asked for a password") }, "doesn't know who agy is signed in to"},
+		{"keyring unreadable", func(t *testing.T, w *agyWorldT) { w.kr.readErr = errors.New("the keyring asked for a password") }, "doesn't know who agy is signed in to"},
 		{"signed out at Google", func(t *testing.T, w *agyWorldT) { w.refuse.Store(true) }, "sign in to it again"},
 		{"Google down, token run out", func(t *testing.T, w *agyWorldT) { w.googleUp.Store(false) }, "has run out"},
 		{"a turn under way", func(t *testing.T, w *agyWorldT) {
@@ -339,8 +339,8 @@ func TestAgySwitchRefusals(t *testing.T) {
 				return v
 			}
 		}, "didn't keep"},
-		{"go-keyring's encoding read back", func(t *testing.T, w *agyWorldT) {
-			w.kr.value = "go-keyring-base64:" + base64.StdEncoding.EncodeToString([]byte("not json"))
+		{"a stored value that isn't JSON", func(t *testing.T, w *agyWorldT) {
+			w.kr.value = "not json"
 		}, "isn't one magpie can read"},
 	}
 	for _, c := range cases {
@@ -431,16 +431,6 @@ func TestAgyFileKeyring(t *testing.T) {
 			if _, err := f.Read(); err == nil || errors.Is(err, errAgyNoEntry) {
 				t.Fatalf("an unreadable file read as %v", err)
 			}
-		}
-	}
-}
-
-// go-keyring's encodings read as the JSON they hold.
-func TestAgyDecode(t *testing.T) {
-	v := `{"token":{}}`
-	for _, raw := range []string{v, "go-keyring-base64:" + base64.StdEncoding.EncodeToString([]byte(v)), "go-keyring-encoded:7b22746f6b656e223a7b7d7d", v + "\n"} {
-		if got := agyDecode(raw); got != v {
-			t.Fatalf("agyDecode(%q) = %q", raw, got)
 		}
 	}
 }

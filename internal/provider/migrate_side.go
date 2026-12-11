@@ -206,36 +206,8 @@ func init() {
 		},
 	}
 
-	// Cursor's one account is cursor-agent's own, which magpie never keeps:
-	// the plugin reads cursor-agent's token as the built-in does.
-	movers["cursor"] = &mover{
-		pkg:    "@magpie-community/opencode-cursor-auth",
-		min:    "0.2.78", // 0.2.78: an image a tool returns stays on that tool's result, so Read's or a parallel batch's images no longer start a new Run (plugins#2200); the reasons for earlier mins are in this line's git history
-		agents: []string{"cursor"},
-		out: func() ([]Moving, error) {
-			if CursorExecutable() == "" || cursorSignedOut() {
-				return nil, nil
-			}
-			user, plan, ok := cursorIdentity()
-			if !ok || user == "" {
-				return nil, nil
-			}
-			a := map[string]any{"type": "oauth", "access": "", "refresh": cursorCLIMark, "expires": 0, "accountId": user}
-			if plan != "" {
-				a["plan"] = plan
-			}
-			return []Moving{{User: user, First: true, On: true, Own: true, Auth: a}}, nil
-		},
-		back: func(ls []savedLogin, user string, auth map[string]any) ([]savedLogin, string, error) {
-			if str(auth["refresh"]) == cursorCLIMark {
-				return ls, firstNonEmpty(user, str(auth["accountId"])), nil
-			}
-			// the built-in has nowhere to keep a token of its own
-			// signed in in the browser through the plugin: the built-in
-			// Cursor has nowhere to keep it
-			return ls, "", errStays
-		},
-	}
+	// gateway: Cursor stays a built-in (cursor.go), so it has no mover
+	// onto @magpie-community/opencode-cursor-auth.
 }
 
 const (

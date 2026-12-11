@@ -718,9 +718,9 @@ func agySettleOwn(agent string) (bool, error) {
 			kept := agyTokenFile(agyAccountHome(agyKeptID(email)))
 			if b, rerr := os.ReadFile(kept); rerr != nil {
 				log.Printf("agy: %s, listed as agy's own while agy is signed in to %s, has no sign-in kept (%v); it is listed with none, to be signed in to again", email, on, rerr)
-			} else if s, perr := agyParse(agyDecode(string(b))); perr != nil || !strings.EqualFold(s.Email, email) {
+			} else if s, perr := agyParse(strings.TrimSpace(string(b))); perr != nil || !strings.EqualFold(s.Email, email) {
 				log.Printf("agy: %s, listed as agy's own while agy is signed in to %s, has no sign-in of its own kept in %s; it is listed with none, to be signed in to again", email, on, kept)
-			} else if werr := (agyFileStore{path: agyTokenFile(home)}).Write(agyDecode(string(b))); werr != nil {
+			} else if werr := (agyFileStore{path: agyTokenFile(home)}).Write(strings.TrimSpace(string(b))); werr != nil {
 				return false, fmt.Errorf("magpie couldn't give %s a home of its own; nothing was changed (%v)", email, werr)
 			}
 			var a map[string]any

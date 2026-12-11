@@ -17,7 +17,7 @@
 //
 // What isn't magpie's own stays where its owner reads it: the agents'
 // configs (~/.claude, ~/.codex…), the sign-ins they keep in the system
-// keychain, the folders the OS reads for autostart and link handling, and
+// keyring, the folders the OS reads for autostart and link handling, and
 // temporary folders.
 //
 // On an installed Linux the runtimes magpie downloads (Bun) are kept in

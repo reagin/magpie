@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -116,5 +117,18 @@ func TestResponsesSplitParallelCallsKeepTheirResults(t *testing.T) {
 	want := "message function_call(toolu_a) function_call(toolu_b) function_call_output(toolu_a=A!) function_call_output(toolu_b=B!)"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("input = %s\nwant    %s", strings.Join(got, " "), want)
+	}
+}
+
+// Cursor's built-in answers a reply's calls at the next assistant message,
+// as Chat did.
+func TestCursorSplitParallelCallsKeepTheirResults(t *testing.T) {
+	r := parseSplit(t, splitCalls)
+	b := bytes.Join(cursorMessages(r, bridgeTools(r)), []byte("\n"))
+	if bytes.Contains(b, []byte(cursorNoResult)) {
+		t.Fatalf("a call answered as interrupted:\n%s", b)
+	}
+	if !bytes.Contains(b, []byte(`"result":"A!"`)) || !bytes.Contains(b, []byte(`"result":"B!"`)) {
+		t.Fatalf("results lost:\n%s", b)
 	}
 }

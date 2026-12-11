@@ -112,21 +112,19 @@ func recordingTools(t *testing.T, names []string) func() string {
 // With subscription account discovery off (#1535, MaxHaiCom), no route
 // into the accounts — listing them, their usage, renewing, warming,
 // switching, session identities, check-ins, moves onto plugins — opens an
-// agent's credential file or runs the Keychain's `security`, Linux's
-// secret-tool or an agent's CLI to ask who is signed in.
+// agent's credential file or runs Linux's secret-tool or an agent's CLI to
+// ask who is signed in.
 func TestAccountDiscoveryOffReadsNoSignIn(t *testing.T) {
 	limitsHome(t)
 	home, _ := os.UserHomeDir()
 	cfg := os.Getenv("XDG_CONFIG_HOME")
-	oldClaude := claudeKeychain
-	claudeKeychain = true // every OS: the Keychain is asked, by the fake
-	t.Cleanup(func() { claudeKeychain = oldClaude; ForgetAccounts() })
+	t.Cleanup(ForgetAccounts)
 	ForgetAccounts()
 
 	if err := settings.Save(settings.Settings{NoAccountDiscovery: true}); err != nil {
 		t.Fatal(err)
 	}
-	ran := recordingTools(t, []string{"security", "secret-tool", "claude", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "copilot"})
+	ran := recordingTools(t, []string{"secret-tool", "claude", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "copilot"})
 	files := []string{
 		claudeCredentialsPath(),
 		filepath.Join(home, ".claude.json"),
@@ -198,7 +196,7 @@ func TestAccountDiscoveryOffReadsNoSignIn(t *testing.T) {
 	claudeIdentity()
 	cursorIdentity()
 	devinIdentity()
-	cursorTokenOf(true)
+	readCursorToken()
 	readKiroCLI()
 	readKiroIDE()
 	copilotCLILogin()

@@ -161,7 +161,7 @@ export function LoginPage() {
         </div>
         <Button
           type="submit"
-          className="mt-6 h-10 w-full rounded-lg text-sm font-medium shadow-[0_1px_2px_rgba(20,22,30,.18)] focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--primary-foreground)_55%,transparent)] active:translate-y-px"
+          className="mt-6 h-10 w-full rounded-lg text-sm font-medium active:translate-y-px"
           aria-busy={login.isPending}
         >
           {login.isPending ? <><Loader2 className="size-4 animate-spin" />正在登录</> : "登录"}

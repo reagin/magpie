@@ -12,10 +12,10 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// cursorCallID is a call id of the kind IotXws97689's Copilot turned away
+// cursorStyleCallID is a call id of the kind IotXws97689's Copilot turned away
 // at 87 characters: Cursor's call-<uuid>-<n>__fc_<uuid>_0 (#6941), one
 // another provider made, carried in the history to Copilot.
-const cursorCallID = "call-4f1c2a9e-8b7d-4c3e-9a1f-2d6b5e8c7a10-12__fc_9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b_0"
+const cursorStyleCallID = "call-4f1c2a9e-8b7d-4c3e-9a1f-2d6b5e8c7a10-12__fc_9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b_0"
 
 // callIDChecker plays an upstream behind OpenAI's schema that checks a
 // call's id at 64 characters, word for word as IotXws97689's Copilot
@@ -120,7 +120,7 @@ func copilotAt(t *testing.T, up http.Handler) {
 }
 
 // checkPairBound fails unless ids are a call and its output, both
-// cursorCallID bound to 64 characters at most, the same way.
+// cursorStyleCallID bound to 64 characters at most, the same way.
 func checkPairBound(t *testing.T, ids []string) {
 	t.Helper()
 	if len(ids) != 2 {
@@ -129,8 +129,8 @@ func checkPairBound(t *testing.T, ids []string) {
 	if ids[0] != ids[1] {
 		t.Errorf("the call went as %q and its output as %q: no longer a pair", ids[0], ids[1])
 	}
-	if ids[0] != provider.BoundCallID(cursorCallID) || len(ids[0]) > 64 {
-		t.Errorf("call id sent %q (%d), want %q", ids[0], len(ids[0]), provider.BoundCallID(cursorCallID))
+	if ids[0] != provider.BoundCallID(cursorStyleCallID) || len(ids[0]) > 64 {
+		t.Errorf("call id sent %q (%d), want %q", ids[0], len(ids[0]), provider.BoundCallID(cursorStyleCallID))
 	}
 }
 
@@ -147,8 +147,8 @@ func TestCopilotTakesClaudeCodesOverlongCallID(t *testing.T) {
 	copilotAt(t, up)
 	ask := `{"model":"copilot/gpt-6.1","max_tokens":1024,"stream":true,"messages":[
 		{"role":"user","content":"list the files"},
-		{"role":"assistant","content":[{"type":"text","text":"Listing."},{"type":"tool_use","id":"` + cursorCallID + `","name":"Bash","input":{"command":"ls"}}]},
-		{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + cursorCallID + `","content":"main.go"},{"type":"text","text":"now again"}]}]}`
+		{"role":"assistant","content":[{"type":"text","text":"Listing."},{"type":"tool_use","id":"` + cursorStyleCallID + `","name":"Bash","input":{"command":"ls"}}]},
+		{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + cursorStyleCallID + `","content":"main.go"},{"type":"text","text":"now again"}]}]}`
 	s := New()
 	for turn := range 2 {
 		rec := httptest.NewRecorder()
@@ -172,12 +172,12 @@ func TestCopilotTakesClaudeCodesOverlongCallID(t *testing.T) {
 func TestTranslatedResponsesLearnsCallIDLimit(t *testing.T) {
 	chat := `{"model":"relay/gpt-6.1","stream":true,"messages":[
 		{"role":"user","content":"list the files"},
-		{"role":"assistant","content":null,"tool_calls":[{"id":"` + cursorCallID + `","type":"function","function":{"name":"shell","arguments":"{\"cmd\":\"ls\"}"}}]},
-		{"role":"tool","tool_call_id":"` + cursorCallID + `","content":"main.go"}]}`
+		{"role":"assistant","content":null,"tool_calls":[{"id":"` + cursorStyleCallID + `","type":"function","function":{"name":"shell","arguments":"{\"cmd\":\"ls\"}"}}]},
+		{"role":"tool","tool_call_id":"` + cursorStyleCallID + `","content":"main.go"}]}`
 	responses := `{"model":"relay/gpt-6.1","stream":true,"tools":[{"type":"web_search"}],"input":[
 		{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
-		{"type":"function_call","call_id":"` + cursorCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
-		{"type":"function_call_output","call_id":"` + cursorCallID + `","output":"main.go"}]}`
+		{"type":"function_call","call_id":"` + cursorStyleCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
+		{"type":"function_call_output","call_id":"` + cursorStyleCallID + `","output":"main.go"}]}`
 	for _, client := range []struct{ path, body string }{{"/v1/chat/completions", chat}, {"/v1/responses", responses}} {
 		t.Run(client.path, func(t *testing.T) {
 			fresh(t)
@@ -203,7 +203,7 @@ func TestTranslatedResponsesLearnsCallIDLimit(t *testing.T) {
 				t.Fatalf("asked the relay %d times, want 5 turns and one retry per provider/model", len(asked))
 			}
 			for _, index := range []int{0, 3, 5} {
-				if len(asked[index]) != 2 || asked[index][0] != cursorCallID || asked[index][1] != cursorCallID {
+				if len(asked[index]) != 2 || asked[index][0] != cursorStyleCallID || asked[index][1] != cursorStyleCallID {
 					t.Fatalf("request %d changed the opaque call IDs before this provider/model refused them: %v", index, asked[index])
 				}
 			}
@@ -236,8 +236,8 @@ func TestTranslatedResponsesKnownCallIDLimits(t *testing.T) {
 			}
 			body := `{"model":"` + vendor + `/gpt-5.5","stream":true,"messages":[
 				{"role":"user","content":"list the files"},
-				{"role":"assistant","content":null,"tool_calls":[{"id":"` + cursorCallID + `","type":"function","function":{"name":"shell","arguments":"{}"}}]},
-				{"role":"tool","tool_call_id":"` + cursorCallID + `","content":"main.go"}]}`
+				{"role":"assistant","content":null,"tool_calls":[{"id":"` + cursorStyleCallID + `","type":"function","function":{"name":"shell","arguments":"{}"}}]},
+				{"role":"tool","tool_call_id":"` + cursorStyleCallID + `","content":"main.go"}]}`
 			recorder := httptest.NewRecorder()
 			New().Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
 			if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "DONE") {
@@ -279,8 +279,8 @@ func TestTranslatedResponsesCallIDRefusalBoundaries(t *testing.T) {
 			}
 			body := `{"model":"relay/gpt-6.1","stream":true,"tools":[{"type":"web_search"}],"input":[
 				{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
-				{"type":"function_call","call_id":"` + cursorCallID + `","name":"shell","arguments":"{}"},
-				{"type":"function_call_output","call_id":"` + cursorCallID + `","output":"main.go"}]}`
+				{"type":"function_call","call_id":"` + cursorStyleCallID + `","name":"shell","arguments":"{}"},
+				{"type":"function_call_output","call_id":"` + cursorStyleCallID + `","output":"main.go"}]}`
 			gateway := New()
 			for range 2 {
 				recorder := httptest.NewRecorder()
@@ -296,7 +296,7 @@ func TestTranslatedResponsesCallIDRefusalBoundaries(t *testing.T) {
 			for index, ids := range asked {
 				if scenario.requests == 3 && index > 0 {
 					checkPairBound(t, ids)
-				} else if len(ids) != 2 || ids[0] != cursorCallID || ids[1] != cursorCallID {
+				} else if len(ids) != 2 || ids[0] != cursorStyleCallID || ids[1] != cursorStyleCallID {
 					t.Fatalf("request %d changed call IDs: %v", index, ids)
 				}
 			}
@@ -317,8 +317,8 @@ func TestResponsesOverlongCallIDToChatBound(t *testing.T) {
 	}
 	ask := `{"model":"tvlk/gpt-6.1-sol","stream":true,"store":false,"input":[
 		{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
-		{"type":"function_call","call_id":"` + cursorCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
-		{"type":"function_call_output","call_id":"` + cursorCallID + `","output":"main.go"}]}`
+		{"type":"function_call","call_id":"` + cursorStyleCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
+		{"type":"function_call_output","call_id":"` + cursorStyleCallID + `","output":"main.go"}]}`
 	rec := httptest.NewRecorder()
 	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(ask)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
@@ -339,8 +339,8 @@ func TestResponsesOverlongCallIDToChatBound(t *testing.T) {
 func TestRelayRefusingOverlongCallIDAskedAgain(t *testing.T) {
 	ask := `{"model":"%s","stream":true,"store":false,"input":[
 		{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
-		{"type":"function_call","call_id":"` + cursorCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
-		{"type":"function_call_output","call_id":"` + cursorCallID + `","output":"main.go"}]}`
+		{"type":"function_call","call_id":"` + cursorStyleCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
+		{"type":"function_call_output","call_id":"` + cursorStyleCallID + `","output":"main.go"}]}`
 	t.Run("relay", func(t *testing.T) {
 		fresh(t)
 		up := &callIDChecker{}
@@ -361,7 +361,7 @@ func TestRelayRefusingOverlongCallIDAskedAgain(t *testing.T) {
 		if len(asked) != 3 {
 			t.Fatalf("asked the relay %d times, want the refusal, the ask again and the next turn", len(asked))
 		}
-		if asked[0][0] != cursorCallID {
+		if asked[0][0] != cursorStyleCallID {
 			t.Errorf("the first ask went as %q, not as the client sent it", asked[0][0])
 		}
 		checkPairBound(t, asked[1])

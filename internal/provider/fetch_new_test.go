@@ -2,9 +2,12 @@ package provider
 
 import (
 	"encoding/json"
+	"github.com/yetone/magpie/internal/platform/testenv"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -147,4 +150,111 @@ func codexListOf(ids ...string) []byte {
 	}
 	b, _ := json.Marshal(map[string]any{"models": ms})
 	return b
+}
+
+// A CLI asked who is signed in for the first time, answering after a look's
+// wait, is waited for: `cursor-agent about` asks Cursor's servers, and at a
+// start with nothing kept from before it answered after the look, so the
+// terminal and magpie serve offered Cursor's fallback Auto alone (#1789).
+func TestFetchNewWaitsForASlowSignIn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake cursor-agent is a shell script")
+	}
+	isolate(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	newFetches.Lock()
+	newFetches.m = map[string]time.Time{}
+	newFetches.Unlock()
+	exe := filepath.Join(home, "cursor-agent")
+	testenv.Program(t, exe, `#!/bin/sh
+case "$1" in
+about) /bin/sleep 1; echo '{"userEmail":"cursor@example.com","subscriptionTier":"pro"}' ;;
+models) printf 'Available models\n\nauto - Auto (default)\ncomposer-2.5 - Composer 2.5\n' ;;
+*) exit 1 ;;
+esac
+`)
+	wasExe, wasOut, wasFirst := CursorExecutable, cursorSignedOut, firstAsk
+	CursorExecutable = func() string { return exe }
+	cursorSignedOut = func() bool { return false }
+	firstAsk = 10 * time.Millisecond // the look gives up before `about` answers
+	t.Cleanup(func() {
+		CursorExecutable, cursorSignedOut, firstAsk = wasExe, wasOut, wasFirst
+		ForgetAccounts()
+	})
+	ForgetAccounts()
+
+	if FetchNew(time.Minute) {
+		t.Fatal("Cursor's list said missing")
+	}
+	p, err := Find("cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range p.Available() {
+		ids = append(ids, m.ID)
+	}
+	if !slices.Contains(ids, "composer-2.5") {
+		t.Fatalf("FetchNew didn't wait for cursor-agent about: %v", ids)
+	}
+}
+
+// A CLI that answers while the accounts are listed, after its look gave up
+// waiting, has its account's list fetched in the same pass: with nothing
+// left to wait on, awaitIdentities didn't wait, and the account it said is
+// signed in was missing from the list read before (yetone on #1147). The
+// look starts the ask and goes on; the ask answers at once, most often
+// while the other accounts are still being listed, or else is waited for.
+func TestFetchNewListsAgainForAnAnswerWhileListing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake cursor-agent is a shell script")
+	}
+	isolate(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	newFetches.Lock()
+	newFetches.m = map[string]time.Time{}
+	newFetches.Unlock()
+	exe := filepath.Join(home, "cursor-agent")
+	testenv.Program(t, exe, `#!/bin/sh
+case "$1" in
+models) printf 'Available models\n\nauto - Auto (default)\ncomposer-2.5 - Composer 2.5\n' ;;
+*) exit 1 ;;
+esac
+`)
+	wasExe, wasOut, wasCursor := CursorExecutable, cursorSignedOut, cursorStatus
+	CursorExecutable = func() string { return exe }
+	cursorSignedOut = func() bool { return false }
+	t.Cleanup(func() {
+		cursorStatus, CursorExecutable, cursorSignedOut = wasCursor, wasExe, wasOut
+		ForgetAccounts()
+	})
+	ForgetAccounts()
+
+	// Cursor's look gave up waiting already, so the first listing leaves
+	// it out
+	cursorStatus = &cliIdentity{name: "cursor-test", exe: func() string { return exe }, read: true, waited: true,
+		ask: func() (string, string, bool, error) { return "cursor@example.com", "pro", true, nil }}
+
+	if FetchNew(time.Minute) {
+		t.Fatal("Cursor's list said missing")
+	}
+	p, err := Find("cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range p.Available() {
+		ids = append(ids, m.ID)
+	}
+	if !slices.Contains(ids, "composer-2.5") {
+		t.Fatalf("Cursor's list not fetched in the pass its CLI answered in: %v", ids)
+	}
 }

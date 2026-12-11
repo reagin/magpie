@@ -1,19 +1,28 @@
 package gateway
 
-// Alibaba's Token Plan (the Qwen AI platform's, Bailian's, Model Studio's
-// and Qwen Cloud's) makes videos with Wan 3.0, HappyHorse 1.1 and HappyWan at
-// DashScope's own asynchronous API (help.aliyun.com/zh/model-studio/
-// wan3-video-generation-api-reference, docs.qwencloud.com's Token Plan
-// "Integrate multimodal generation", read 11-18):
+// Alibaba's DashScope makes videos with Wan, HappyHorse and HappyWan at its
+// own asynchronous API, on a pay-as-you-go key (Qwen, Qwen (China), Qwen
+// Cloud) and on the Token Plans' (the Qwen AI platform's, Bailian's, Model
+// Studio's and Qwen Cloud's) alike (help.aliyun.com/zh/model-studio:
+// wan3-video-generation, text-to-video, image-to-video,
+// image-to-video-by-first-and-last-frame and wan-video-to-video API
+// references, read 12-11). Each family takes its own request
+// (dashScopeProtocolOf), all with X-DashScope-Async: enable:
 //
 //	POST <root>/api/v1/services/aigc/video-generation/video-synthesis
-//	X-DashScope-Async: enable
-//	{"model": …, "input": {"prompt": …, "media": [{"type": "first_frame"|
-//	  "last_frame"|"reference_image", "url": <URL or data URL>}…]},
-//	 "parameters": {"resolution": "1080P"|"720P"|"480P", "ratio": "16:9"…,
-//	  "duration": 5, "watermark": false…}}
+//	wan3.0, wan2.7, HappyHorse, HappyWan: {"input": {"prompt", "media":
+//	  [{"type": "first_frame"|"last_frame"|"reference_image", "url"}…]},
+//	  "parameters": {"resolution": "720P", "ratio": "16:9", "duration"…}}
+//	wan2.6 and older, text: {"input": {"prompt"}, "parameters": {"size":
+//	  "1280*720", "duration"…}}
+//	wan2.6 and older, a first frame: {"input": {"prompt", "img_url"},
+//	  "parameters": {"resolution", "duration"…}}
+//	wan2.6, references: {"input": {"prompt", "reference_urls"}, …}
+//	POST <root>/api/v1/services/aigc/image2video/video-synthesis
+//	first and last frame (kf2v): {"input": {"prompt", "first_frame_url",
+//	  "last_frame_url"}, "parameters": {"resolution"…}}
 //
-// answers with output.task_id; GET <root>/api/v1/tasks/<task_id> with
+// each answers with output.task_id; GET <root>/api/v1/tasks/<task_id> with
 // output.task_status (PENDING, RUNNING, SUCCEEDED, FAILED, CANCELED,
 // UNKNOWN) and, once it has succeeded, output.video_url, an MP4 kept for 24
 // hours. The task answer names no model, so the video's id carries it.
@@ -33,16 +42,14 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// filmsDashScope is whether p is a key of a DashScope plan that names video
-// models (the Token Plans' Wan 3.0 and HappyHorse): not a subscription's
-// account, another magpie or a plugin.
+// filmsDashScope is whether p is a DashScope key, pay as you go or a
+// Token Plan's: not a subscription's account, another magpie or a plugin.
 func filmsDashScope(p provider.Provider) bool {
-	return p.Account == nil && !p.IsPlugin() && !p.IsRemoteMagpie() && dashScope(p) && len(p.PlanVideos()) > 0
+	return apiKeyVendor(p) && dashScope(p)
 }
 
-// makesDashScopeVideo is whether model is one of p's plan's video models,
-// or one the user said makes videos (planVideomaker): the plan has one
-// video API for all of them.
+// makesDashScopeVideo is whether model is one of the video models p's
+// preset names, or one the user said makes videos (planVideomaker).
 func makesDashScopeVideo(p provider.Provider, model string) bool {
 	return filmsDashScope(p) && planVideomaker(p, model)
 }
@@ -51,24 +58,60 @@ func makesDashScopeVideo(p provider.Provider, model string) bool {
 // adaptive (the first frame's own, its default).
 var dashScopeVideoRatios = []string{"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
 
+// dashScopeProtocol is the request a DashScope video model takes
+type dashScopeProtocol int
+
+const (
+	// dsMedia: the images in input.media, each with its type (wan3.0,
+	// wan2.7, HappyHorse, HappyWan)
+	dsMedia dashScopeProtocol = iota
+	// dsText: text alone, the size as WIDTH*HEIGHT (wan2.6-t2v and older)
+	dsText
+	// dsFrame: a first frame in input.img_url (wan2.6-i2v and older)
+	dsFrame
+	// dsFrames: a first and a last frame, at a path of their own (kf2v)
+	dsFrames
+	// dsRefs: references in input.reference_urls (wan2.6-r2v)
+	dsRefs
+)
+
+// dashScopeProtocolOf is the request model takes, by its family: Wan 2.6
+// and older (wan2.6-…, wanx2.1-…) each by its kind, the rest media[].
+func dashScopeProtocolOf(model string) dashScopeProtocol {
+	m := strings.ToLower(model)
+	legacy := strings.HasPrefix(m, "wanx2.") || strings.HasPrefix(m, "wan2.") && !strings.HasPrefix(m, "wan2.7")
+	switch {
+	case strings.Contains(m, "-kf2v"):
+		return dsFrames
+	case !legacy:
+		return dsMedia
+	case strings.Contains(m, "-i2v"):
+		return dsFrame
+	case strings.Contains(m, "-r2v"):
+		return dsRefs
+	}
+	return dsText
+}
+
 // dashScopeInput are the fields of the caller's own that go in input, not
 // parameters.
-var dashScopeInput = []string{"negative_prompt"}
+var dashScopeInput = []string{"negative_prompt", "audio_url", "template"}
 
-// dashScopeVideoBody is f as DashScope's video-synthesis API takes it: the
-// prompt and images in input, each image's type saying what it is, the
-// resolution and ratio from size unless the caller named their own, the
-// length in whole seconds, and the caller's other fields as they came
-// (watermark, audio, prompt_extend, seed…), DashScope's own.
+// dashScopeVideoBody is f as DashScope's video-synthesis API takes model's
+// request (dashScopeProtocolOf): the prompt and images in input, the
+// resolution and ratio, or a text model's size, from size unless the caller
+// named their own, the length in whole seconds, and the caller's other
+// fields as they came (watermark, audio, prompt_extend, seed…), DashScope's
+// own. What the model's family can't take is said here, before anything is
+// spent.
 func dashScopeVideoBody(model string, f filming) ([]byte, error) {
-	if len(f.References) > 10 {
-		return nil, fmt.Errorf("DashScope takes at most 10 reference images, not %d", len(f.References))
-	}
+	proto := dashScopeProtocolOf(model)
+	frames, refs := f.Start != nil || f.End != nil, len(f.References) > 0
 	input := map[string]any{"prompt": f.Prompt}
 	params := map[string]any{}
 	for k, v := range f.Extra {
 		if f.Form {
-			v = formValue(k, v, []string{"resolution", "ratio", "negative_prompt"})
+			v = formValue(k, v, []string{"resolution", "ratio", "size", "negative_prompt", "audio_url", "template", "shot_type"})
 		}
 		if slices.Contains(dashScopeInput, k) {
 			input[k] = v
@@ -76,30 +119,69 @@ func dashScopeVideoBody(model string, f filming) ([]byte, error) {
 			params[k] = v
 		}
 	}
-	var media []map[string]string
-	add := func(pic picture, kind string) {
-		media = append(media, map[string]string{"type": kind, "url": pic.dataURL()})
+	switch proto {
+	case dsMedia:
+		if len(f.References) > 10 {
+			return nil, fmt.Errorf("DashScope takes at most 10 reference images, not %d", len(f.References))
+		}
+		var media []map[string]string
+		add := func(pic picture, kind string) {
+			media = append(media, map[string]string{"type": kind, "url": pic.dataURL()})
+		}
+		if f.Start != nil {
+			add(*f.Start, "first_frame")
+		}
+		if f.End != nil {
+			add(*f.End, "last_frame")
+		}
+		for _, pic := range f.References {
+			add(pic, "reference_image")
+		}
+		if len(media) > 0 {
+			input["media"] = media
+		}
+	case dsText:
+		if frames || refs {
+			return nil, fmt.Errorf("%s makes a video from text alone: its -i2v model starts from an image", model)
+		}
+	case dsFrame:
+		if f.Start == nil || f.End != nil || refs {
+			return nil, fmt.Errorf("%s makes a video from a first frame alone: send one (input_reference)", model)
+		}
+		input["img_url"] = f.Start.dataURL()
+	case dsFrames:
+		if f.Start == nil || refs {
+			return nil, fmt.Errorf("%s makes a video from a first frame and, if you like, a last one: send them (input_reference, last_frame)", model)
+		}
+		input["first_frame_url"] = f.Start.dataURL()
+		if f.End != nil {
+			input["last_frame_url"] = f.End.dataURL()
+		}
+	case dsRefs:
+		if !refs || frames {
+			return nil, fmt.Errorf("%s makes a video from reference images alone: send them (reference_images)", model)
+		}
+		urls := make([]string, len(f.References))
+		for i, pic := range f.References {
+			urls[i] = pic.dataURL()
+		}
+		input["reference_urls"] = urls
 	}
-	if f.Start != nil {
-		add(*f.Start, "first_frame")
-	}
-	if f.End != nil {
-		add(*f.End, "last_frame")
-	}
-	for _, pic := range f.References {
-		add(pic, "reference_image")
-	}
-	if len(media) > 0 {
-		input["media"] = media
-	}
-	if _, ok := params["resolution"]; !ok {
+	if proto == dsText || proto == dsRefs {
+		// a size, WIDTH*HEIGHT
+		if _, ok := params["size"]; !ok && pixelResolution(f.Size) != "" {
+			params["size"] = strings.Replace(strings.ToLower(strings.TrimSpace(f.Size)), "x", "*", 1)
+		}
+	} else if _, ok := params["resolution"]; !ok {
 		if r := pixelResolution(f.Size); r != "" {
 			params["resolution"] = strings.ToUpper(r)
 		}
 	} else if s, ok := params["resolution"].(string); ok {
 		params["resolution"] = strings.ToUpper(strings.TrimSpace(s))
 	}
-	if _, ok := params["ratio"]; !ok {
+	// a ratio where the family takes one: not a frame's own shape (wan2.7's
+	// image-to-video, the older families)
+	if _, ok := params["ratio"]; !ok && proto == dsMedia && !strings.HasPrefix(strings.ToLower(model), "wan2.7-i2v") {
 		size := strings.TrimSpace(f.Size)
 		if a, b, ok := strings.Cut(size, ":"); ok {
 			size = a + "x" + b
@@ -121,8 +203,12 @@ func dashScopeVideoBody(model string, f filming) ([]byte, error) {
 	return json.Marshal(map[string]any{"model": model, "input": input, "parameters": params})
 }
 
-// dashScopeVideoURL is where p starts a video.
-func dashScopeVideoURL(p provider.Provider) string {
+// dashScopeVideoURL is where p starts model's video: a first and last
+// frame's at a path of its own.
+func dashScopeVideoURL(p provider.Provider, model string) string {
+	if dashScopeProtocolOf(model) == dsFrames {
+		return dashScopeRoot(p) + "/api/v1/services/aigc/image2video/video-synthesis"
+	}
 	return dashScopeRoot(p) + "/api/v1/services/aigc/video-generation/video-synthesis"
 }
 
@@ -213,4 +299,34 @@ func (s *Server) dashScopeVideoStatus(ctx context.Context, p provider.Provider, 
 		st.Status = "queued"
 	}
 	return st, 200, nil
+}
+
+// dashScopeVideos is Alibaba DashScope's video synthesis: an asynchronous
+// task of the key's account, asked after on it; a refusal says why in its
+// own fields
+var dashScopeVideos = videoAPI{
+	name:   "DashScope",
+	makes:  makesDashScopeVideo,
+	models: planModels,
+	pick:   pickKeys,
+	keyed:  true,
+	start: func(_ context.Context, _ *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
+		body, err := dashScopeVideoBody(model, f)
+		return videoRequest{at: dashScopeVideoURL(p, model), body: body, field: "task_id", header: dashScopeAsync}, err
+	},
+	accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
+		if err != nil {
+			if said := dashScopeSaid(b); said != "" {
+				err = fmt.Errorf("%s: %d %s: %s", provider.HostOf(dashScopeRoot(p)), code, http.StatusText(code), said)
+			}
+			return b, code, err
+		}
+		if b, err = dashScopeStarted(p, model, b); err != nil {
+			return b, 502, err
+		}
+		return b, code, nil
+	},
+	status: func(ctx context.Context, s *Server, p provider.Provider, vendorID string) (videoState, int, error) {
+		return s.dashScopeVideoStatus(ctx, p, vendorID)
+	},
 }

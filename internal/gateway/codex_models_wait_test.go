@@ -62,8 +62,8 @@ func TestCodexModelListBackendSlow(t *testing.T) {
 }
 
 // One /models request from Codex builds magpie's providers once (#746,
-// sperwe: seven builds, each reading every agent's sign-in, some 200
-// keychain reads, took 5.3–5.6 s, past the 5 s Codex waits, and Codex kept
+// sperwe: seven builds, each reading every agent's sign-in, took
+// 5.3–5.6 s, past the 5 s Codex waits, and Codex kept
 // its own list): the catalog, the codex provider's picks and windows and
 // the list's tag all read the one build.
 func TestCodexModelListBuildsProvidersOnce(t *testing.T) {

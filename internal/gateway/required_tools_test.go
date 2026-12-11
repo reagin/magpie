@@ -135,6 +135,9 @@ func TestEmptyGeminiAllowlistRejectedBySubscriptionPaths(t *testing.T) {
 		{"Claude subscription", func(s *Server, w http.ResponseWriter, r *http.Request, u *Usage) (int, string) {
 			return s.serveClaudeSubscription(w, r, provider.Gemini, provider.Provider{ID: "claude"}, "m", []byte(body), u)
 		}},
+		{"Cursor", func(s *Server, w http.ResponseWriter, r *http.Request, u *Usage) (int, string) {
+			return s.serveCursor(w, r, provider.Gemini, provider.Provider{ID: "cursor"}, "m", []byte(body), u)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh(t)

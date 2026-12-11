@@ -1,15 +1,18 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DropAnimation,
 } from "@dnd-kit/core";
-import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
+import { restrictToVerticalAxis, restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
@@ -20,14 +23,15 @@ export type Handle = (child: ReactNode) => ReactNode;
 
 type SortableItemProps = { id: string; children: (handle: Handle, dragging: boolean) => ReactNode; label: string };
 
+// SortableItem is a row in its place: while it is dragged it stays there
+// faint, moving to where it would land, and its copy follows the pointer
+// above the page (SortableList's overlay).
 function SortableItem({ id, children, label }: SortableItemProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
-    // what is dragged follows the pointer as it is, the rest ease aside
-    transition: isDragging ? undefined : transition,
+    transition,
     position: "relative",
-    zIndex: isDragging ? 10 : undefined,
   };
   const handle: Handle = (child) => (
     <button
@@ -43,24 +47,38 @@ function SortableItem({ id, children, label }: SortableItemProps) {
     </button>
   );
   return (
-    <div ref={setNodeRef} style={style} className={cn(isDragging && "bg-card shadow-[0_6px_18px_rgba(20,22,30,.12),0_0_0_1px_var(--border)]")}>
+    <div ref={setNodeRef} style={style} className={cn(isDragging && "opacity-40")}>
       {children(handle, isDragging)}
     </div>
   );
 }
 
+// the copy's grip: shown, never picked up again
+const heldHandle: Handle = (child) => <span className="inline-flex shrink-0 cursor-grabbing items-center justify-center">{child}</span>;
+
+// the copy settles into the row's new place on the motion curve, at once
+// when the system asks for less motion
+const settle: DropAnimation | null = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ? null
+  : { duration: 200, easing: "cubic-bezier(.16, 1, .3, 1)" };
+
 // SortableList is a list reordered by dragging each row's grip, which the
-// keyboard can pick up too (space, the arrow keys, space again). The new
+// keyboard can pick up too (space, the arrow keys, space again). The row
+// picked up follows the pointer 1:1 above everything else, up and down
+// anywhere in the window, so neither the list's edges nor a scroll region
+// clip it; a scroll region under it scrolls on near its edges. The new
 // order shows at once and goes to onReorder, with the row moved and its new
 // place; it follows ids again when they change, from the server's answer.
 export function SortableList({ ids, onReorder, renderItem, itemLabel, className }: { ids: string[]; onReorder: (ids: string[], moved: { id: string; index: number }) => void; renderItem: (id: string, handle: Handle, dragging: boolean) => ReactNode; itemLabel: (id: string) => string; className?: string }) {
   const [order, setOrder] = useState(ids);
+  const [held, setHeld] = useState<string | null>(null);
   useEffect(() => setOrder(ids), [ids]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setHeld(null);
     if (!over || active.id === over.id) return;
     const to = order.indexOf(String(over.id));
     const next = arrayMove(order, order.indexOf(String(active.id)), to);
@@ -68,7 +86,13 @@ export function SortableList({ ids, onReorder, renderItem, itemLabel, className 
     onReorder(next, { id: String(active.id), index: to });
   };
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis, restrictToParentElement]} onDragEnd={onDragEnd}>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={({ active }) => setHeld(String(active.id))}
+      onDragCancel={() => setHeld(null)}
+      onDragEnd={onDragEnd}
+    >
       <SortableContext items={order} strategy={verticalListSortingStrategy}>
         <div className={className}>
           {order.map((id) => (
@@ -78,6 +102,17 @@ export function SortableList({ ids, onReorder, renderItem, itemLabel, className 
           ))}
         </div>
       </SortableContext>
+      {/* in the page's body, above dialogs too: no ancestor's overflow or transform holds it */}
+      {createPortal(
+        <DragOverlay modifiers={[restrictToVerticalAxis, restrictToWindowEdges]} dropAnimation={settle} zIndex={60}>
+          {held && (
+            <div className="pointer-events-none overflow-hidden rounded-card border bg-card shadow-popover">
+              {renderItem(held, heldHandle, true)}
+            </div>
+          )}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   );
 }

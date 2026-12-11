@@ -15,7 +15,7 @@ import (
 // CodexHomes looks for Codex's: in the home folder, and beside ClaudeDir, a
 // folder whose name starts with "claude" or ".claude", or one folder down in
 // such a folder (~/.claude-profiles/work), that holds projects/; and the
-// folders magpie runs a saved account's Claude Code in (claude-accounts).
+// folders magpie runs a saved account's Claude Code in (accounts/claude).
 func ClaudeHomes() []string {
 	home, _ := os.UserHomeDir()
 	return ClaudeHomesIn(home)
@@ -63,7 +63,7 @@ func ClaudeHomesIn(home string) []string {
 		}
 	}
 	// the folders of the Claude accounts saved in magpie
-	saved := filepath.Join(Config(), "claude-accounts")
+	saved := filepath.Join(Config(), "accounts", "claude")
 	es, _ := os.ReadDir(saved)
 	for _, e := range es {
 		if dir := filepath.Join(saved, e.Name()); claudeHomeAt(dir) {

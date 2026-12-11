@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Globe, Terminal } from "lucide-react";
 import { toast } from "sonner";
-import { checkMCP, startMCPSignIn, type MCPHealth, type MCPServer, type MCPSignIn } from "@/api/mcp.api";
+import { cancelMCPSignIn, checkMCP, startMCPSignIn, type MCPHealth, type MCPServer, type MCPSignIn } from "@/api/mcp.api";
 import { ListRow, RowEditor, SectionLabel, Tag } from "@/components/list";
 import type { Handle } from "@/components/sortable-list";
 import { StatusMark } from "@/components/status-mark";
@@ -53,7 +53,23 @@ export function MCPRow({ server: s, handle, open, onOpen, onToggle, onSave, onDe
   const [health, setHealth] = useState<MCPHealth | null>(null);
   const [signIn, setSignIn] = useState<MCPSignIn | null>(null);
   const check = useMutation({ mutationFn: () => checkMCP(s.name), onSuccess: setHealth, onError: (e) => toast.error(`检查 ${s.name} 失败`, { description: e.message }) });
-  const start = useMutation({ mutationFn: () => startMCPSignIn(s.name), onSuccess: setSignIn, onError: (e) => toast.error("无法开始登录", { description: e.message }) });
+  // the sign-in waiting on the browser: a new one, or the row going away, gives it up
+  const waiting = useRef<string | undefined>(undefined);
+  const giveUp = () => {
+    if (waiting.current) cancelMCPSignIn(waiting.current).catch(() => {});
+    waiting.current = undefined;
+  };
+  // nothing waits when this mounts, so React's development remount cancels nothing
+  useEffect(() => () => giveUp(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const start = useMutation({
+    mutationFn: () => startMCPSignIn(s.name),
+    onSuccess: (st) => {
+      giveUp();
+      waiting.current = st.id;
+      setSignIn(st);
+    },
+    onError: (e) => toast.error("无法开始登录", { description: e.message }),
+  });
   const Icon = s.transport === "stdio" ? Terminal : Globe;
   const icon = <span className="flex size-[22px] items-center justify-center text-muted-foreground"><Icon className="size-4" /></span>;
   return (
@@ -93,7 +109,7 @@ export function MCPRow({ server: s, handle, open, onOpen, onToggle, onSave, onDe
               >
                 OAuth 登录
               </SectionLabel>
-              {signIn && <MCPSignInPanel start={signIn} onDone={() => setSignIn(null)} />}
+              {signIn && <MCPSignInPanel key={signIn.id} start={signIn} onDone={() => { waiting.current = undefined; setSignIn(null); }} />}
             </div>
           )}
           {health?.toolList && health.toolList.length > 0 && (

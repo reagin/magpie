@@ -1,13 +1,8 @@
 package provider
 
-// PLUGIN-SERVED (see AGENTS.md): Cursor ("cursor") is a deprecated built-in
-// subscription served by its plugin, @magpie-community/opencode-cursor-auth,
-// once moved onto it (provider.Moved; the default for a new sign-in). A
-// moved one's sign-ins, models, requests and usage are all the plugin's,
-// never this code's (only the move, in migrate*.go, still reads its
-// accounts). A fix here alone doesn't reach those users; fix the plugin
-// (github.com/magpie-community/plugins, packages/cursor) and raise the
-// mover's min in internal/provider/migrate_side.go.
+// gateway: Cursor ("cursor") is a built-in subscription here, never moved
+// onto a plugin (Moved), so its sign-ins, models, requests and usage are
+// all this code's.
 
 // Cursor lists a model once for each effort and speed it serves it at
 // ("grok-4.7-low", "grok-4.7-low-fast", … "grok-4.7-xhigh-fast"), and a
@@ -210,16 +205,9 @@ func withoutCursorCapacity(ms []catalog.Model) []catalog.Model {
 }
 
 // builtinCursorList is the list the built-in fetched from `cursor-agent
-// models`, while the built-in serves Cursor. Once the plugin does (the
-// built-in is retired), what is left of that list is a stale cache: the
-// plugin lists its own ids and maps a family and effort to a real one
-// itself. Folding the user's claude-opus-5-5-low into claude-opus-5-5 by
-// the stale list showed a pick the plugin then sent as a model Cursor
-// doesn't know (ysm119, "AI Model Not Found").
+// models`. Upstream's plugin lists Cursor's ids itself; the gateway branch
+// keeps the built-in (cursor.go), so this list is always the one served.
 func builtinCursorList() ([]catalog.Model, bool) {
-	if PluginServes("cursor") {
-		return nil, false
-	}
 	raw, _, ok := catalog.Live("cursor")
 	return raw, ok
 }

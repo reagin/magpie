@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -69,19 +68,18 @@ func signIn(t *testing.T) string {
 	return home
 }
 
-// isolate keeps tests off the machine's own Claude Code Keychain
-// logins and forgets anything a previous test cached.
+// isolate keeps tests off the machine's own agents and forgets anything a
+// previous test cached.
 func isolate(t testing.TB) {
 	t.Helper()
 	// nor a read a test before it left running, though it isolated nothing
 	endReadsOut(t, "before the test")
-	oldKeychain, oldBase, oldExe := claudeKeychain, claudeBase, claudeExecutable
+	oldBase, oldExe := claudeBase, claudeExecutable
 	oldDevin := DevinExecutable
 	// a read this test leaves running ends with it (#3174): registered
 	// first, this runs after every other cleanup, with the test's fakes
 	// let go
 	t.Cleanup(func() { endReadsOut(t, "after the test") })
-	claudeKeychain = false
 	claudeExecutable = func() string { return "" }
 	// a Claude sign-in with no Claude Code downloads one: never in a test
 	oldDownload := downloadClaudeCode
@@ -101,15 +99,6 @@ func isolate(t testing.TB) {
 	forgetClaudeCredential()
 	forgetClaudeStatus()
 	devinStatus.forget()
-	// nor Codex's keychain item (#2367): a test's has nothing in it,
-	// whatever the system
-	oldCodexKeychain, oldCodexHere := codexKeychain, codexKeychainHere
-	codexKeychain = &fakeKeychain{}
-	resetCodexKeychain()
-	// a test's keychain answers at once: however loaded the machine, a
-	// read isn't taken for one waiting on a prompt
-	oldHold := keychainHold
-	keychainHold = time.Minute
 	// nor an account's allowance another test read, which LoginUsage and
 	// the Usage page share
 	loginUsageCache.Lock()
@@ -131,11 +120,8 @@ func isolate(t testing.TB) {
 	// to be (siwcTwin)
 	forgetSIWCTwins()
 	t.Cleanup(func() {
-		claudeKeychain, claudeBase, claudeExecutable = oldKeychain, oldBase, oldExe
+		claudeBase, claudeExecutable = oldBase, oldExe
 		DevinExecutable = oldDevin
-		codexKeychain, codexKeychainHere = oldCodexKeychain, oldCodexHere
-		keychainHold = oldHold
-		resetCodexKeychain()
 		forgetClaudeCredential()
 		forgetClaudeStatus()
 		devinStatus.forget()
@@ -650,27 +636,6 @@ func TestCopilotAPIs(t *testing.T) {
 		if got := copilotAPIs(none); strings.Join(got, " ") != "chat" {
 			t.Errorf("copilotAPIs(%#v) = %v, want chat", none, got)
 		}
-	}
-}
-
-// A sign-in magpie wrote on several lines comes back from `security -w` as
-// hex; it is read, and written on one line so Claude Code can read it (#70).
-func TestKeychainText(t *testing.T) {
-	c := claudeCredentials{OAuth: claudeAuth{AccessToken: "a", RefreshToken: "r", Scopes: []string{"user:inference"}}}
-	indented, _ := c.marshal()
-	b, wasHex := keychainText([]byte(hex.EncodeToString(indented)))
-	if !wasHex {
-		t.Fatal("hex not recognised")
-	}
-	if got, ok := parseClaudeCredentials(b); !ok || got.OAuth.AccessToken != "a" {
-		t.Fatalf("parsed %+v %v", got, ok)
-	}
-	plain := []byte(`{"claudeAiOauth":{"accessToken":"a"}}`)
-	if b, wasHex := keychainText(plain); wasHex || string(b) != string(plain) {
-		t.Fatal("plain JSON changed")
-	}
-	if _, wasHex := keychainText([]byte("abcd")); wasHex {
-		t.Fatal("hex that isn't JSON taken")
 	}
 }
 

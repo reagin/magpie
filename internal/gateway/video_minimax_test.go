@@ -52,7 +52,7 @@ func newFakeMiniMax(t *testing.T) *fakeMiniMax {
 		body, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		f.paths = append(f.paths, r.Method+" "+r.URL.Path)
+		f.paths = append(f.paths, r.Method+" "+r.URL.RequestURI())
 		f.bodies = append(f.bodies, string(body))
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
 		if r.URL.Path == "/cdn/output.mp4" {
@@ -99,6 +99,17 @@ func newFakeMiniMax(t *testing.T) *fakeMiniMax {
 			}
 		case r.Method == http.MethodGet && r.URL.Path == "/v2/query/video_generation/424010985738630":
 			io.WriteString(w, minimaxVideoFailedResponse)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/video_generation":
+			io.WriteString(w, `{"task_id":"106916112212032","base_resp":{"status_code":0,"status_msg":"success"}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/query/video_generation" && r.URL.Query().Get("task_id") == "106916112212032":
+			f.polls++
+			if f.polls == 1 {
+				io.WriteString(w, `{"task_id":"106916112212032","status":"Processing","base_resp":{"status_code":0,"status_msg":"success"}}`)
+				return
+			}
+			io.WriteString(w, `{"task_id":"106916112212032","status":"Success","file_id":"176844028768320","base_resp":{"status_code":0,"status_msg":"success"}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/files/retrieve" && r.URL.Query().Get("file_id") == "176844028768320":
+			io.WriteString(w, `{"file":{"file_id":176844028768320,"download_url":"`+f.URL+`/cdn/output.mp4"},"base_resp":{"status_code":0,"status_msg":"success"}}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/v2/query/video_generation/424010985738699":
 			io.WriteString(w, strings.Replace(minimaxPending("queued"), "424010985738629", "424010985738699", 1))
 		default:
@@ -153,7 +164,7 @@ func TestMiniMaxKeysMakeH3Videos(t *testing.T) {
 				t.Fatalf("%s: %+v isn't a video model of its", preset, m)
 			}
 		}
-		if strings.Join(ids, ",") != "MiniMax-H3,MiniMax-H3-Highspeed,MiniMax-H3-Lite,MiniMax-H3-Max" {
+		if strings.Join(ids, ",") != "MiniMax-H3,MiniMax-H3-Highspeed,MiniMax-H3-Lite,MiniMax-H3-Max,MiniMax-H3-Max-Turbo,MiniMax-H3-MG,MiniMax-H3-NC,MiniMax-Hailuo-2.3,MiniMax-Hailuo-2.3-Fast,MiniMax-Hailuo-02" {
 			t.Fatalf("%s makes videos with %v", preset, ids)
 		}
 		if len(catalog.Chat(Videomakers(p))) != 0 {
@@ -226,7 +237,7 @@ func TestMiniMaxH3IsNoChatModel(t *testing.T) {
 			got++
 		}
 	}
-	if got != 4 {
+	if got != 7 {
 		t.Fatalf("%d H3 video models listed", got)
 	}
 }
@@ -502,5 +513,52 @@ func TestMiniMaxVideoMovesPastATokenPlanKey(t *testing.T) {
 	defer mu.Unlock()
 	if len(auth) != 2 || auth[0] != "Bearer plan-key" || auth[1] != "Bearer payg-key" {
 		t.Fatalf("asked with %v", auth)
+	}
+}
+
+// A Hailuo model is made at MiniMax's v1 API: its frames as its own
+// fields, 6 or 10 seconds, its id asked after at v1, and its bytes at the
+// download URL the file it names has.
+func TestMiniMaxHailuoIsMadeAtV1(t *testing.T) {
+	fresh(t)
+	up := newFakeMiniMax(t)
+	minimaxProvider(t, "minimax", "minimax", up)
+	s := New()
+	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-Hailuo-02","prompt":"the kite falls","seconds":10,"size":"1280x720","input_reference":"data:image/png;base64,cG5n","last_frame":"https://example.com/end.png"}`)
+	if code != 200 || obj["status"] != "queued" {
+		t.Fatalf("create: %d %s", code, raw)
+	}
+	id, _ := obj["id"].(string)
+	if !strings.HasPrefix(id, "video_minimax.v1-106916112212032.") {
+		t.Fatalf("id %q", id)
+	}
+	code, obj, raw, _ = request(t, s, http.MethodGet, "/v1/videos/"+id, "", "")
+	if code != 200 || obj["status"] != "in_progress" {
+		t.Fatalf("processing: %d %s", code, raw)
+	}
+	code, obj, raw, _ = request(t, s, http.MethodGet, "/v1/videos/"+id, "", "")
+	if code != 200 || obj["status"] != "completed" || obj["model"] != "minimax/MiniMax-Hailuo-02" {
+		t.Fatalf("success: %d %s", code, raw)
+	}
+	code, _, raw, _ = request(t, s, http.MethodGet, "/v1/videos/"+id+"/content", "", "")
+	if code != 200 || string(raw) != "minimax-mp4-bytes" {
+		t.Fatalf("content: %d %q", code, raw)
+	}
+	paths, bodies, _ := up.seen()
+	if paths[0] != "POST /v1/video_generation" || paths[1] != "GET /v1/query/video_generation?task_id=106916112212032" || !slices.Contains(paths, "GET /v1/files/retrieve?file_id=176844028768320") {
+		t.Fatalf("paths %v", paths)
+	}
+	var sent map[string]any
+	json.Unmarshal([]byte(bodies[0]), &sent)
+	if sent["model"] != "MiniMax-Hailuo-02" || sent["duration"] != float64(10) || sent["resolution"] != "768P" || sent["first_frame_image"] != "data:image/png;base64,cG5n" || sent["last_frame_image"] != "https://example.com/end.png" {
+		t.Fatalf("create body %s", bodies[0])
+	}
+	if _, ok := sent["content"]; ok {
+		t.Fatalf("v2's content was sent to v1: %s", bodies[0])
+	}
+	// Hailuo 2.3 takes no last frame, said before MiniMax is asked
+	code, obj, raw, _ = request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-Hailuo-2.3","prompt":"x","input_reference":"data:image/png;base64,cG5n","last_frame":"data:image/png;base64,cG5n"}`)
+	if code != 400 || !strings.Contains(errorOf(obj), "takes no last frame") {
+		t.Fatalf("last frame on 2.3: %d %s", code, raw)
 	}
 }

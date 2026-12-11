@@ -102,8 +102,8 @@ func ForgetAccount(id string) error {
 		return forgetPluginAccounts(pp)
 	}
 	err := forgetLogins(p.Account.Agent)
-	// the sign-in an agent is signed in to is one magpie never signs out
-	// (Claude Code's may be in the keychain): the refusal is no reason for
+	// the sign-in an agent is signed in to is one magpie never signs out:
+	// the refusal is no reason for
 	// the removed row to stay for good (ikunbots on X). It leaves the
 	// list of the removed, the sign-in itself left as it is.
 	var kept *SignedInError

@@ -2,7 +2,7 @@
 // "Subscription accounts" off, `magpie accounts discovery off`, or
 // MAGPIE_NO_ACCOUNTS=1, magpie reads no agent's sign-in — no
 // ~/.claude/.credentials.json, ~/.codex/auth.json, Copilot, Cursor, Kiro,
-// Devin or other credential file, no Keychain or Secret Service item, and
+// Devin or other credential file, no Secret Service item, and
 // no agent CLI asked who is signed in — and serves no subscription. API-key
 // providers work as before.
 //

@@ -322,7 +322,6 @@ func AntigravityBuiltinForTest() func() {
 var retiredBuiltins = map[string]bool{
 	"zed":             true,
 	"kiro":            true,
-	"cursor":          true,
 	"qoder":           true,
 	QoderCNID:         true,
 	"workbuddy":       true,
@@ -452,8 +451,14 @@ func MigrationOf(id string) (Migration, bool) {
 	return m, ok
 }
 
-// Moved is whether the built-in id's accounts are its plugin's now.
+// Moved is whether the built-in id's accounts are its plugin's now. Never
+// Cursor's: the gateway branch serves it as a built-in, and a move an
+// upstream build sharing the data made would hide it, with no plugin to
+// serve it.
 func Moved(id string) bool {
+	if id == "cursor" {
+		return false
+	}
 	m, ok := MigrationOf(id)
 	return ok && m.State == MovePlugin
 }

@@ -7236,6 +7236,17 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		}
 		return s.serveClaudeSubscription(w, r, from, p, model, body, &call.Usage)
 	}
+	// Cursor's through the API its CLI talks to, with the CLI's sign-in
+	// (gateway: a built-in here, cursor.go), without Claude Code's billing
+	// line, which would make every turn's prompt a new one
+	if p.Account != nil && p.Account.Agent == "cursor" {
+		call.To = from
+		own := body
+		if from == provider.Anthropic {
+			own = withoutBillingLine(body)
+		}
+		return s.serveCursor(w, r, from, p, model, own, &call.Usage)
+	}
 	// Copilot's Auto (all a Student plan may pick) is asked which model it
 	// picks, as Copilot's clients do, and the request goes to that model on
 	// the APIs it is served on, with the session's token

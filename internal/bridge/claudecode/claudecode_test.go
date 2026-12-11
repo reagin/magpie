@@ -191,7 +191,7 @@ func TestPlatformNames(t *testing.T) {
 	}
 }
 
-func TestFindTakesTheMachinesOwnFirst(t *testing.T) {
+func TestFindTakesMagpiesDownloadFirst(t *testing.T) {
 	dir := filepath.Join(Root(), "2.1.287")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -211,8 +211,14 @@ func TestFindTakesTheMachinesOwnFirst(t *testing.T) {
 	own := t.TempDir()
 	testenv.Program(t, filepath.Join(own, "claude"), "#!/bin/sh\n")
 	t.Setenv("PATH", own)
+	if p := Find(); p != got {
+		t.Errorf("with its own on PATH too, Find() = %q, want magpie's download %q", p, got)
+	}
+	if err := Remove(); err != nil {
+		t.Fatal(err)
+	}
 	if p := Find(); p == got || p == "" {
-		t.Errorf("with its own on PATH, Find() = %q, want that one", p)
+		t.Errorf("with only its own on PATH, Find() = %q, want that one", p)
 	}
 }
 

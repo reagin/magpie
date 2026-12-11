@@ -217,8 +217,21 @@ var alibabaPlanModels = []string{"auto", "qwen4-max", "qwen4-max-preview", "qwen
 // (read 12-09; Hank on Discord). Its faster happywan-prime is
 // pay-as-you-go only.
 var (
-	alibabaPlanDrawers      = []string{"qwen-image-3.0-pro", "wan2.7-image", "wan2.7-image-pro"}
-	alibabaPlanVideos       = []string{"wan3.0-video", "happyhorse-1.1-t2v", "happyhorse-1.1-i2v", "happyhorse-1.1-r2v", "happywan"}
+	alibabaPlanDrawers = []string{"qwen-image-3.0-pro", "wan2.7-image", "wan2.7-image-pro"}
+	alibabaPlanVideos  = []string{"wan3.0-video", "happyhorse-1.1-t2v", "happyhorse-1.1-i2v", "happyhorse-1.1-r2v", "happywan"}
+	// a pay-as-you-go DashScope key's video models, newest first: each
+	// family is asked as its own API reference says (gateway's
+	// dashScopeProtocolOf)
+	dashScopeVideos = []string{"wan3.0-video-prime", "wan3.0-video", "happywan-prime", "happywan",
+		"wan2.7-t2v", "wan2.7-i2v", "wan2.7-r2v", "wan2.6-t2v", "wan2.6-i2v", "wan2.6-i2v-flash", "wan2.6-r2v",
+		"wan2.5-t2v-preview", "wan2.5-i2v-preview", "wan2.2-t2v-plus", "wan2.2-i2v-plus", "wan2.2-i2v-flash",
+		"wan2.2-kf2v-flash", "wanx2.1-kf2v-plus"}
+	// Zhipu's pay-as-you-go video models (docs.bigmodel.cn 视频生成(异步));
+	// Z.ai's API reference names CogVideoX-3 alone
+	zhipuVideos = []string{"cogvideox-3", "cogvideox-2", "cogvideox-flash", "viduq1-text", "viduq1-image",
+		"viduq1-start-end", "vidu2-image", "vidu2-start-end", "vidu2-reference"}
+	// SiliconFlow's Wan models at its video API, text and a first frame
+	siliconFlowVideos       = []string{"Wan-AI/Wan2.2-T2V-A14B", "Wan-AI/Wan2.2-I2V-A14B"}
 	alibabaPlanSpeakers     = []string{"qwen-audio-3.0-tts-plus"}
 	alibabaPlanTranscribers = []string{"qwen-audio-3.0-asr-flash"}
 )
@@ -236,7 +249,9 @@ var presets = []PresetDef{
 	{ID: "google", Name: "Google Gemini", Icon: "gemini-color", Kind: KindVendor, Catalog: "google",
 		Chat:    "https://generativelanguage.googleapis.com/v1beta/openai",
 		Note:    "Gemini Developer API",
-		Website: "https://aistudio.google.com", KeysURL: "https://aistudio.google.com/apikey"},
+		Website: "https://aistudio.google.com", KeysURL: "https://aistudio.google.com/apikey",
+		// Gemini Omni, which talks and makes videos (gateway's geminiAPIVideos)
+		Videos: []string{"gemini-omni-1.2-flash"}},
 	// Google's Gemini models in the user's own Google Cloud project
 	// (vertex.go): generateContent, signed with their Google credentials
 	// rather than a key; and its partner models (publisher/model ids,
@@ -258,6 +273,8 @@ var presets = []PresetDef{
 			"gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite",
 			"deepseek-ai/deepseek-v4.1-flash-maas", "zai-org/glm-5.2-maas", "openai/gpt-oss-120b-maas",
 			"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-fable-5-1"},
+		// Veo, at a project (gateway's vertexVideos)
+		Videos:      []string{"veo-3.1-generate-001", "veo-3.1-fast-generate-001", "veo-3.1-lite-generate-001"},
 		HeaderHints: []string{"X-Vertex-AI-LLM-Request-Type", "X-Vertex-AI-LLM-Shared-Request-Type"}},
 	{ID: "deepseek", Name: "DeepSeek", Icon: "deepseek-color", Kind: KindVendor, Catalog: "deepseek",
 		Chat: "https://api.deepseek.com/v1", Responses: "https://api.deepseek.com/v1", Anthropic: "https://api.deepseek.com/anthropic",
@@ -313,7 +330,7 @@ var presets = []PresetDef{
 		// model of no known window. membershipCatalogs keeps its $0 out of
 		// prices.
 		RegionLabel: "Plan", KeyPlans: true, Regions: []Region{
-			{ID: "api", Name: "Pay as you go", Chat: "https://open.bigmodel.cn/api/paas/v4", Anthropic: "https://open.bigmodel.cn/api/anthropic", Catalog: "zhipuai"},
+			{ID: "api", Name: "Pay as you go", Chat: "https://open.bigmodel.cn/api/paas/v4", Anthropic: "https://open.bigmodel.cn/api/anthropic", Catalog: "zhipuai", Videos: zhipuVideos},
 			{ID: "coding", Name: "Coding Plan", Chat: "https://open.bigmodel.cn/api/coding/paas/v4", Responses: "https://open.bigmodel.cn/api/v1", Anthropic: "https://open.bigmodel.cn/api/anthropic", Catalog: "zhipuai-coding-plan, zhipuai"},
 		}},
 	{ID: "zai", Name: "Z.ai", Icon: "zai", Kind: KindVendor, Catalog: "zai, zhipuai",
@@ -321,7 +338,7 @@ var presets = []PresetDef{
 		Website: "https://z.ai", KeysURL: "https://z.ai/manage-apikey/apikey-list",
 		// the plan's models looked up in its own catalog first, as Zhipu's
 		RegionLabel: "Plan", KeyPlans: true, Regions: []Region{
-			{ID: "api", Name: "Pay as you go", Chat: "https://api.z.ai/api/paas/v4", Anthropic: "https://api.z.ai/api/anthropic", Catalog: "zai, zhipuai"},
+			{ID: "api", Name: "Pay as you go", Chat: "https://api.z.ai/api/paas/v4", Anthropic: "https://api.z.ai/api/anthropic", Catalog: "zai, zhipuai", Videos: []string{"cogvideox-3"}},
 			{ID: "coding", Name: "Coding Plan", Chat: "https://api.z.ai/api/coding/paas/v4", Responses: "https://api.z.ai/api/v1", Anthropic: "https://api.z.ai/api/anthropic", Catalog: "zai-coding-plan, zai, zhipuai"},
 		}},
 	{ID: "minimax", Name: "MiniMax", Icon: "minimax-color", Kind: KindVendor, Catalog: "minimax",
@@ -510,11 +527,13 @@ var presets = []PresetDef{
 	{ID: "qwen", Name: "Qwen", Icon: "qwen-color", Kind: KindVendor, Catalog: "alibaba",
 		Chat: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", Anthropic: "https://dashscope-intl.aliyuncs.com/apps/anthropic",
 		Note:    "DashScope · intl",
-		Website: "https://modelstudio.console.alibabacloud.com", KeysURL: "https://modelstudio.console.alibabacloud.com/?tab=playground#/api-key"},
+		Website: "https://modelstudio.console.alibabacloud.com", KeysURL: "https://modelstudio.console.alibabacloud.com/?tab=playground#/api-key",
+		Videos: dashScopeVideos},
 	{ID: "qwen-cn", Name: "Qwen (China)", Icon: "qwen-color", Kind: KindVendor, Catalog: "alibaba",
 		Chat: "https://dashscope.aliyuncs.com/compatible-mode/v1", Anthropic: "https://dashscope.aliyuncs.com/apps/anthropic",
 		Note:    "DashScope · China",
-		Website: "https://bailian.console.aliyun.com", KeysURL: "https://bailian.console.aliyun.com/?tab=model#/api-key"},
+		Website: "https://bailian.console.aliyun.com", KeysURL: "https://bailian.console.aliyun.com/?tab=model#/api-key",
+		Videos: dashScopeVideos},
 	// Alibaba's Token Plan is sold twice, each on a key of its own (sk-sp-)
 	// that only its own host takes, serving chat completions and Anthropic
 	// messages: on the Qwen AI platform (platform.qianwenai.com) at
@@ -769,7 +788,11 @@ var presets = []PresetDef{
 		Website: "https://commandcode.ai/docs/provider", KeysURL: "https://commandcode.ai/settings/keys"},
 	{ID: "together", Name: "Together AI", Icon: "together-color", Kind: KindRelay, Catalog: "togetherai",
 		Chat:    "https://api.together.xyz/v1",
-		Website: "https://api.together.ai", KeysURL: "https://api.together.ai/settings/api-keys"},
+		Website: "https://api.together.ai", KeysURL: "https://api.together.ai/settings/api-keys",
+		// its serverless video models (docs.together.ai models), at /v2/videos
+		Videos: []string{"google/veo-3.1", "google/veo-3.1-lite", "ByteDance/Seedance-2.5", "ByteDance/Seedance-2.0",
+			"Wan-AI/wan2.7-t2v", "alibaba/happyhorse-1.1-t2v", "minimax/hailuo-02", "minimax/video-01-director",
+			"pixverse/pixverse-v6", "vidu/vidu-q3"}},
 	{ID: "fireworks", Name: "Fireworks", Icon: "fireworks-color", Kind: KindRelay, Catalog: "fireworks-ai",
 		Chat:    "https://api.fireworks.ai/inference/v1",
 		Website: "https://fireworks.ai", KeysURL: "https://app.fireworks.ai/settings/users/api-keys"},
@@ -801,8 +824,8 @@ var presets = []PresetDef{
 		Website: "https://cloud.siliconflow.cn", KeysURL: "https://cloud.siliconflow.cn/account/ak",
 		// the international site is another account, keys and balance (in $)
 		KeyPlans: true, Regions: []Region{
-			{ID: "cn", Name: "China", Chat: "https://api.siliconflow.cn/v1"},
-			{ID: "intl", Name: "Global", Chat: "https://api.siliconflow.com/v1",
+			{ID: "cn", Name: "China", Chat: "https://api.siliconflow.cn/v1", Videos: siliconFlowVideos},
+			{ID: "intl", Name: "Global", Chat: "https://api.siliconflow.com/v1", Videos: siliconFlowVideos,
 				Website: "https://cloud.siliconflow.com", KeysURL: "https://cloud.siliconflow.com/account/ak"},
 		}},
 	// NVIDIA's hosted NIM endpoints (#197): chat completions only; its
@@ -965,7 +988,7 @@ func bedrockAnthropic(region string) string {
 func qwenCloudRegions(ids ...string) []Region {
 	out := make([]Region, len(ids))
 	for i, id := range ids {
-		out[i] = Region{ID: id, Name: id, Chat: qwenCloudChat(id), Anthropic: qwenCloudAnthropic(id)}
+		out[i] = Region{ID: id, Name: id, Chat: qwenCloudChat(id), Anthropic: qwenCloudAnthropic(id), Videos: dashScopeVideos}
 	}
 	return out
 }

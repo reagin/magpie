@@ -30,8 +30,8 @@ func CodexHomeIn(home string) string {
 
 // CodexHomes are every Codex folder of the user's on this computer:
 // CodexHome first, then the others. Codex keeps one ChatGPT sign-in a
-// folder (codex-rs login/src/auth/storage.rs: auth.json, or the keychain
-// item named by the folder, under CODEX_HOME) and writes its sessions
+// folder (codex-rs login/src/auth/storage.rs: auth.json under CODEX_HOME)
+// and writes its sessions
 // there too (rollout/src/lib.rs: sessions/, archived_sessions/), and
 // `--profile <name>` only lays $CODEX_HOME/<name>.config.toml over
 // config.toml (config/src/loader/mod.rs), the sign-in shared. So more than

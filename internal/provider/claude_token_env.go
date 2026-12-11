@@ -1,8 +1,8 @@
 package provider
 
 // Claude Code itself on an account added by a setup-token (liukaybee on X).
-// There is no sign-in to put in Claude Code's keychain or
-// .credentials.json for such an account, but Claude Code takes the token
+// There is no sign-in to put in Claude Code's .credentials.json for such
+// an account, but Claude Code takes the token
 // in CLAUDE_CODE_OAUTH_TOKEN, and reads that from the env of its user
 // settings.json too, ahead of its stored sign-in (its docs' authentication
 // order; tried with Claude Code 2.1.316: a token there is used over a
@@ -218,8 +218,8 @@ func setClaudeEnvTokenLocked(token string) error {
 // owner alone before a token goes in it. Claude Code writes the file 0644,
 // and edit.SetJSON keeps a file's mode, so a long-lived subscription token
 // would sit where every other account on the computer can read it, unlike
-// the sign-in Claude Code keeps in .credentials.json (0600) or the
-// keychain. A file that isn't there yet is made 0600 first, so the token
+// the sign-in Claude Code keeps in .credentials.json (0600). A file that
+// isn't there yet is made 0600 first, so the token
 // is never in a file anyone else can read, not even for a moment.
 func claudeSettingsPrivate(path string) error {
 	target, err := edit.Target(path) // a symlink's target holds the token

@@ -11,13 +11,12 @@ import (
 	"time"
 )
 
-// A Claude Code that draws nothing is told by what it waits on. One whose
-// macOS Keychain read never answered held 45s with nothing on its screen,
-// and the error said only "0 bytes read" (sowhynot): it now names the
-// Keychain, the item and what to do.
+// A Claude Code that draws nothing is told by what it waits on. One held
+// 45s by a command that never answered, with nothing on its screen, was
+// told only "0 bytes read" (sowhynot): it now names the command.
 func TestShimSaysWhatAnUndrawnClaudeWaitsOn(t *testing.T) {
-	sec := filepath.Join(t.TempDir(), "security")
-	if err := os.WriteFile(sec, []byte("#!/bin/sh\nread x\n"), 0o755); err != nil {
+	helper := filepath.Join(t.TempDir(), "helper")
+	if err := os.WriteFile(helper, []byte("#!/bin/sh\nread x\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -25,13 +24,13 @@ func TestShimSaysWhatAnUndrawnClaudeWaitsOn(t *testing.T) {
 		env  []string
 		want []string
 	}{
-		{"keychain", []string{"FAKE_KEYCHAIN=" + sec}, []string{"(0 bytes read); it waits on the macOS Keychain", `read of "Claude Code-credentials"`, "Always Allow"}},
+		{"command", []string{"FAKE_WAITS=" + helper}, []string{"(0 bytes read); it waits on sh helper (for", "MiB resident"}},
 		{"silent", []string{"FAKE_SILENT=1"}, []string{"(0 bytes read); it runs no command,", "MiB resident"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			// the deadline is fixed before the shim and its fake start,
 			// and a loaded runner spent all but 100ms of a 3s one there
-			// before the fake had started its Keychain read: the window
+			// before the fake had started its command: the window
 			// leaves room for both to start
 			by := time.Now().Add(10 * time.Second).UnixMilli()
 			out, stderr, err := runEnds(t, t.TempDir(), append(c.env, DeadlineEnv+"="+strconv.FormatInt(by, 10)))
@@ -44,23 +43,5 @@ func TestShimSaysWhatAnUndrawnClaudeWaitsOn(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestKeychainRead(t *testing.T) {
-	for args, want := range map[string]string{
-		`/usr/bin/security find-generic-password -a me -w -s Claude Code-credentials`:      "Claude Code-credentials",
-		`security find-generic-password -a me -w -s "Claude Code" -x`:                      "Claude Code",
-		`/bin/sh /tmp/x/security find-generic-password -a u -w -s Claude Code-credentials`: "Claude Code-credentials",
-		`security find-generic-password -a me -w`:                                          "its item",
-	} {
-		if svc, ok := keychainRead(args); !ok || svc != want {
-			t.Errorf("%s: %q %v", args, svc, ok)
-		}
-	}
-	for _, args := range []string{"security list-keychains", "/bin/grep find-generic-password x", "find-generic-password"} {
-		if _, ok := keychainRead(args); ok {
-			t.Errorf("%s read as a Keychain read", args)
-		}
 	}
 }

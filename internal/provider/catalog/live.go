@@ -67,8 +67,9 @@ type liveFile struct {
 	// more
 	chat []Model
 	// drawers is the models that make images, made once a read
-	// (LiveDrawersShared)
+	// (LiveDrawersShared); films, those that make videos (LiveVideomakers)
 	drawers []Model
+	films   []Model
 	// key names what the file holds but for when it was fetched (LiveKey)
 	key string
 }
@@ -95,6 +96,12 @@ func readLive(provider string) (liveFile, error) {
 			}
 		}
 		f.drawers = slices.Clip(f.drawers)
+		for _, m := range f.Models {
+			if m.Films || m.FilmsToo {
+				f.films = append(f.films, m)
+			}
+		}
+		f.films = slices.Clip(f.films)
 		f.byID = map[string][]Model{}
 		for _, m := range f.chat {
 			f.byID[m.ID] = append(f.byID[m.ID], m)
@@ -276,13 +283,8 @@ func LiveVideomakers(provider string) []Model {
 	if err != nil {
 		return nil
 	}
-	var out []Model
-	for _, m := range f.Models {
-		if m.Films {
-			out = append(out, m)
-		}
-	}
-	return out
+	// made once a read (readLive), and copied, as a caller sets Provider
+	return slices.Clone(f.films)
 }
 
 // LiveServing are the models in the provider's fetched list made for the

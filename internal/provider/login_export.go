@@ -86,7 +86,7 @@ func ExportLogins(agent, format string, users []string) (ExportResult, error) {
 			// while there it is this account's workspace: one sign-in
 			// routed to another carries that one's access token
 			if home := codexHeldIn(l); home != "" {
-				if b, _, err := readCodexLogin(home, false); err == nil && !codexOtherWorkspace(l, b) {
+				if b, _, err := readCodexLogin(home); err == nil && !codexOtherWorkspace(l, b) {
 					ls[i].Auth = b
 				}
 			}

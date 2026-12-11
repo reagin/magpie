@@ -770,9 +770,15 @@ func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
 			}
 		}
 	}
+	// gateway: Cursor is a built-in (cursor.go), its one account
+	// cursor-agent's own
+	if !hidden["cursor"] {
+		if user, plan, ok := cursorIdentity(); ok {
+			fetches = append(fetches, withUser(ctx, user, func() SubscriptionQuota { return cursorSubscriptionUsage(viaLogin("cursor", user), plan) }))
+		}
+	}
 	// each retired built-in is served by its plugin, whose cards stand
 	// where the built-in's stood
-	moved("cursor")
 	moved("grok")
 	if home, err := os.UserHomeDir(); err == nil {
 		if p, ok := codexAccount(home); ok && !hidden["codex"] {
@@ -1372,7 +1378,7 @@ func codexSubscriptionUsage(ctx context.Context, dir, user string) SubscriptionQ
 	if err == nil {
 		noteWeekCredits(user, q.Windows, q.Resets, left, time.Now())
 	}
-	if b, _, rerr := readCodexLogin(dir, false); rerr == nil {
+	if b, _, rerr := readCodexLogin(dir); rerr == nil {
 		q.Until = codexUntil(b, time.Now())
 	}
 	if err != nil {

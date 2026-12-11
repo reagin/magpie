@@ -821,9 +821,10 @@ func FetchNewBehind(timeout time.Duration) {
 // fetchNewGo is FetchNew in the background, counted in newRunning before
 // it returns when there is work, so a page reading FetchingNew straight
 // after is told; with none nothing is started or counted. Which accounts
-// are due is known at once: no CLI is asked who is signed in for a list
-// FetchNew fetches, since every built-in that asked one is retired and its
-// plugin lists its own accounts.
+// are due is known at once unless a CLI is still asked who is signed in
+// (cursor-agent, cliIdentities): then the fetch is counted and waits for
+// it in its goroutine, as the page doesn't wait on a CLI (#541), and isn't
+// told nothing is coming before that account's list does (#1789).
 func fetchNewGo(timeout time.Duration) {
 	run := func(fetch func()) {
 		newRunning.Add(1)
@@ -838,7 +839,26 @@ func fetchNewGo(timeout time.Duration) {
 		run(func() { fetchNew(timeout, true) })
 		return
 	}
+	behind := func() {
+		run(func() {
+			fetchNewHeld(context.Background(), timeout, true)
+			newFetches.Unlock()
+			if pluginListDue(sharedAll()) {
+				waitPluginLists(context.Background(), timeout)
+			}
+		})
+	}
+	if identitiesUnsettled() {
+		behind()
+		return
+	}
 	ps := sharedAll()
+	// one forgotten while they were listed (a sign-in just finished): its
+	// account was left out, so it is asked behind the page
+	if identitiesUnsettled() {
+		behind()
+		return
+	}
 	due, _ := newDueWaiting(ps, true)
 	relist := pluginListDue(ps)
 	if len(due) == 0 && !relist {
@@ -896,7 +916,18 @@ func fetchNew(timeout time.Duration, patient bool) (missing bool) {
 
 // fetchNewHeld is FetchNew with newFetches held.
 func fetchNewHeld(ctx context.Context, timeout time.Duration, patient bool) (missing bool) {
-	due, skipped := newDueWaiting(sharedAll(), patient)
+	// listing them asks a CLI who is signed in, if never asked: one that
+	// hasn't answered yet is waited for, and they are listed again
+	answered := identitiesAnswered()
+	ps := sharedAll()
+	// one answered since, while they were listed (its look gave up
+	// waiting) or after: an account it says is signed in was left out
+	if waited, unknown := awaitIdentities(ctx, timeout); unknown {
+		missing = true
+	} else if waited || answered != identitiesAnswered() {
+		ps = sharedAll()
+	}
+	due, skipped := newDueWaiting(ps, patient)
 	if fetchDue(ctx, due, timeout) {
 		missing = true
 	}
@@ -1244,8 +1275,9 @@ func (p Provider) fetchOne(ctx context.Context) (fetched, error) {
 		parts = sidesOf(sides)
 	}
 	out = p.withOllamaWindows(ctx, base, out)
+	// and the video models listed apart from /models (OpenRouter's /videos/models)
 	return fetched{
-		catalog.WithDrawers(p.planModels(out), catalog.PublicDrawers(ctx, base)),
+		catalog.WithVideomakers(catalog.WithDrawers(p.planModels(out), catalog.PublicDrawers(ctx, base)), catalog.PublicVideomakers(ctx, base)),
 		base,
 		parts,
 		answered,

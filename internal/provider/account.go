@@ -4,7 +4,7 @@ package provider
 //
 // Claude Code, Codex CLI (ChatGPT), and Copilot logins are subscriptions with
 // models behind them. magpie reads the credentials the agent itself keeps on
-// disk or in the macOS Keychain, so every other agent can use those models
+// disk, so every other agent can use those models
 // through the gateway. Nothing is stored twice: sign out of the agent and the
 // provider is gone.
 
@@ -12,7 +12,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,10 +21,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
-	"os/user"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -385,10 +381,6 @@ type Exclusion struct {
 	// Tucked: hidden from the Add sheet too, but for its "Show N hidden"
 	// and a search by name (#116).
 	Tucked bool `json:"tucked,omitempty"`
-	// Retry: the keychain didn't give Codex's sign-in (refused, no
-	// answer, or its prompt still up); Try again asks it once more
-	// (RetryCodexKeychain, #2367).
-	Retry bool `json:"retry,omitempty"`
 }
 
 // Excluded lists sign-ins magpie detects but leaves out: the accounts the
@@ -417,10 +409,6 @@ func Excluded() []Exclusion {
 // does with a Claude sign-in.
 var claudeBase = "https://api.anthropic.com"
 
-// claudeKeychain reads credentials from the macOS Keychain; a var so tests
-// never touch the machine's own login.
-var claudeKeychain = runtime.GOOS == "darwin"
-
 var (
 	claudeStatusMu   sync.Mutex
 	claudeStatusAt   time.Time
@@ -440,70 +428,31 @@ var (
 	// it was last read or found unchanged
 	claudeCacheReadAt time.Time
 	claudeCacheStamp  string
-
-	claudeAskMu sync.Mutex
-	claudeAskAt time.Time // a keychain read that may have shown a dialog
 )
 
-// claudeCacheTTL keeps All() from spawning `security` on every gateway
+// claudeCacheTTL keeps All() from reading the sign-in on every gateway
 // request while still noticing a fresh login quickly.
 const claudeCacheTTL = 10 * time.Second
 
-// claudeKeptFor is how long a read is kept while the files it came from
-// are unchanged (claudeSourceStamp, looked at every claudeCacheTTL): each
-// read spawns `security` once or twice, ~90M instructions apiece, which
-// every 10s was more CPU than an idle magpie's own. It is the backstop
-// for an item in a keychain the stamp doesn't see.
+// claudeKeptFor is how long a read is kept while the file it came from is
+// unchanged (claudeSourceStamp, looked at every claudeCacheTTL).
 const claudeKeptFor = 10 * time.Minute
 
-// claudeSourceStamp is the time and size of each file a Claude sign-in is
-// read from: the keychains in ~/Library/Keychains, which `security`
-// writes when an item changes (a read leaves them as they are), and
-// .credentials.json, with the item's service. It is "" when there is no
-// keychain file to go by, a file can't be looked at, or one was written
-// in the last two seconds, a time a file system may not tell apart from
-// the read's own: the sign-in is then read again.
+// claudeSourceStamp is .credentials.json's path, time and size. It is ""
+// when the file can't be looked at, or was written in the last two
+// seconds, a time a file system may not tell apart from the read's own:
+// the sign-in is then read again.
 func claudeSourceStamp() string {
-	var b strings.Builder
-	b.WriteString(claudeHomeService())
-	add := func(path string) bool {
-		fi, err := os.Stat(path)
-		if errors.Is(err, os.ErrNotExist) {
-			b.WriteString("|-")
-			return true
-		}
-		if err != nil || time.Since(fi.ModTime()) < 2*time.Second {
-			return false
-		}
-		fmt.Fprintf(&b, "|%d:%d", fi.ModTime().UnixNano(), fi.Size())
-		return true
+	path := claudeCredentialsPath()
+	fi, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path + "|-"
 	}
-	if claudeKeychain {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		names, _ := filepath.Glob(filepath.Join(home, "Library", "Keychains", "*.keychain*"))
-		if len(names) == 0 {
-			return ""
-		}
-		for _, n := range names {
-			if !add(n) {
-				return ""
-			}
-		}
-	}
-	if !add(claudeCredentialsPath()) {
+	if err != nil || time.Since(fi.ModTime()) < 2*time.Second {
 		return ""
 	}
-	return b.String()
+	return fmt.Sprintf("%s|%d:%d", path, fi.ModTime().UnixNano(), fi.Size())
 }
-
-// keychainDeniedTTL is how long a keychain read that may have shown the
-// user a dialog is not asked again, as copilotCLISecret doesn't re-ask a
-// denied one at once (#723, #2408): with the item's trust list holding no
-// `security`, every ask can show the dialog again.
-const keychainDeniedTTL = 10 * time.Minute
 
 type claudeAuth struct {
 	AccessToken      string   `json:"accessToken"`
@@ -727,13 +676,10 @@ func (c claudeCredentials) marshal() ([]byte, error) {
 }
 
 type claudeCredentialLocation struct {
-	path     string
-	account  string
-	keychain bool
+	path string
 }
 
-// claudeCredentialsPath is Claude Code's credentials file, where it keeps
-// its sign-in off the Mac's keychain.
+// claudeCredentialsPath is Claude Code's credentials file, its sign-in.
 func claudeCredentialsPath() string {
 	return filepath.Join(appdir.ClaudeDir(), ".credentials.json")
 }
@@ -742,143 +688,13 @@ func readClaudeCredential() (claudeCredentials, claudeCredentialLocation, bool) 
 	if settings.AccountDiscoveryOff() {
 		return claudeCredentials{}, claudeCredentialLocation{}, false
 	}
-	var mine claudeKeychainItem
-	if claudeKeychain {
-		// the item under the account ($USER) is the sign-in Claude Code goes
-		// by, emptied or not: it reads no file beside it, so an emptied item
-		// is a sign-out even where an older file still parses, and a sign-in
-		// made in magpie is put in the item, not beside it (#1742)
-		mine = readClaudeKeychainItem(claudeKeychainAccount())
-		if mine.found && !mine.hex {
-			return mine.c, mine.loc, mine.ok
-		}
-	}
 	path := claudeCredentialsPath()
 	if b, err := readAccountFile(path); err == nil {
 		if c, ok := parseClaudeCredentials(b); ok {
 			return c, claudeCredentialLocation{path: path}, true
 		}
 	}
-	if !claudeKeychain {
-		return claudeCredentials{}, claudeCredentialLocation{}, false
-	}
-	// neither the account's item, as Claude Code reads it, nor the file
-	// holds a sign-in. Left: the account's item as magpie wrote it before,
-	// over lines that `security -w` prints as hex (#70) — Claude Code reads
-	// that as no item, hence the file first — which is written again on one
-	// line, as Claude Code writes it; else by service alone another item,
-	// left from an earlier sign-in, that Claude Code never reads (58b67666)
-	i := mine
-	if !i.ok {
-		i = readClaudeKeychainItem("")
-	}
-	if !i.ok {
-		return claudeCredentials{}, claudeCredentialLocation{}, false
-	}
-	if i.hex {
-		// not through saveClaudeCredential: claudeCredential reads under
-		// claudeCacheMu, which caching would take again, and caches what
-		// this returns itself
-		writeClaudeCredential(i.loc, i.c)
-	}
-	return i.c, i.loc, true
-}
-
-// claudeKeychainItem is what `security` reads of the "Claude Code-credentials"
-// item. found says an item is there that reads as a JSON object — the sign-in
-// Claude Code goes by, emptied or not (an item that reads as none it takes
-// for an absent one, and so does readClaudeDir of the item in a config
-// directory); ok, that it holds tokens to run on; hex, that magpie wrote it
-// over more than one line, which `security -w` prints as hex and Claude Code
-// reads as none (#70).
-type claudeKeychainItem struct {
-	c         claudeCredentials
-	loc       claudeCredentialLocation
-	ok, found bool
-	hex       bool
-}
-
-// keychainDenied says whether a failed `security find-generic-password`
-// could have been a dialog the user answered no to: 44 is the item not
-// being there, which asks nobody.
-func keychainDenied(err error) bool {
-	var xe *exec.ExitError
-	return errors.As(err, &xe) && xe.ExitCode() != 44
-}
-
-// readClaudeKeychainItem reads the item for a keychain account, or by
-// service alone when the account is "". Either way it is the one under
-// $USER that a sign-in is written back to.
-func readClaudeKeychainItem(account string) claudeKeychainItem {
-	args := []string{"find-generic-password", "-s", claudeHomeService(), "-w"}
-	if account != "" {
-		args = append(args, "-a", account)
-	}
-	out, err := proc.Command("security", args...).Output()
-	if err != nil {
-		if keychainDenied(err) {
-			claudeAskMu.Lock()
-			claudeAskAt = time.Now()
-			claudeAskMu.Unlock()
-		}
-		return claudeKeychainItem{}
-	}
-	b, wasHex := keychainText(bytes.TrimSpace(out))
-	c, ok := parseClaudeCredentials(b)
-	if c.raw == nil {
-		return claudeKeychainItem{}
-	}
-	return claudeKeychainItem{
-		c: c, ok: ok, found: true, hex: wasHex,
-		loc: claudeCredentialLocation{keychain: true, account: claudeKeychainAccount()},
-	}
-}
-
-// ClaudeKeychainService is the keychain item this computer's Claude Code
-// keeps its sign-ins in, its MCP servers' (mcpOAuth) among them: the
-// Library reads those on a click (mcp_agent_signin.go).
-func ClaudeKeychainService() string { return claudeHomeService() }
-
-// claudeHomeService is the keychain item Claude Code keeps the sign-in
-// magpie reads as its own in: "Claude Code-credentials", or with
-// CLAUDE_CONFIG_DIR set, that directory's own (claudeDirService), as
-// Claude Code names it, beside the .credentials.json there.
-func claudeHomeService() string {
-	if d := appdir.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
-		return claudeDirService(d)
-	}
-	return "Claude Code-credentials"
-}
-
-// claudeKeychainAccount is the account Claude Code keeps its sign-in
-// under: $USER, else the login name, and claude-code-user for a name it
-// won't use.
-func claudeKeychainAccount() string {
-	name := os.Getenv("USER")
-	if name == "" {
-		if u, err := user.Current(); err == nil {
-			name = u.Username
-		}
-	}
-	if !keychainAccountRe.MatchString(name) {
-		return "claude-code-user"
-	}
-	return name
-}
-
-var keychainAccountRe = lazyre.New(`^[a-zA-Z0-9._-]+$`)
-
-// keychainText undoes `security find-generic-password -w` printing a
-// password with a character it can't print — a newline — as hex.
-func keychainText(out []byte) ([]byte, bool) {
-	if len(out) == 0 || len(out)%2 != 0 || out[0] == '{' {
-		return out, false
-	}
-	b, err := hex.DecodeString(string(out))
-	if err != nil || !json.Valid(b) {
-		return out, false
-	}
-	return b, true
+	return claudeCredentials{}, claudeCredentialLocation{}, false
 }
 
 func claudeCredential() (claudeCredentials, claudeCredentialLocation, bool) {
@@ -887,16 +703,7 @@ func claudeCredential() (claudeCredentials, claudeCredentialLocation, bool) {
 	}
 	claudeCacheMu.Lock()
 	defer claudeCacheMu.Unlock()
-	ttl := claudeCacheTTL
-	if !claudeCacheOK {
-		claudeAskMu.Lock()
-		ask := claudeAskAt
-		claudeAskMu.Unlock()
-		if time.Since(ask) < keychainDeniedTTL {
-			ttl = keychainDeniedTTL
-		}
-	}
-	if time.Since(claudeCacheAt) < ttl {
+	if time.Since(claudeCacheAt) < claudeCacheTTL {
 		return claudeCacheC, claudeCacheLoc, claudeCacheOK
 	}
 	// taken before the read: a write during it changes the stamp seen next
@@ -924,9 +731,6 @@ func forgetClaudeCredential() {
 	claudeCacheAt = time.Time{}
 	claudeCacheStamp = ""
 	claudeCacheMu.Unlock()
-	claudeAskMu.Lock()
-	claudeAskAt = time.Time{}
-	claudeAskMu.Unlock()
 }
 
 func saveClaudeCredential(loc claudeCredentialLocation, c claudeCredentials) error {
@@ -946,34 +750,10 @@ func writeClaudeCredential(loc claudeCredentialLocation, c claudeCredentials) er
 	if err != nil {
 		return err
 	}
-	if loc.keychain {
-		// on one line, as Claude Code writes it: a password with a newline
-		// comes back from `security -w` as hex, which Claude Code takes for
-		// no sign-in at all (#70)
-		var one bytes.Buffer
-		if err := json.Compact(&one, b); err != nil {
-			return err
-		}
-		b = one.Bytes()
-	}
-	if !loc.keychain {
-		// Claude Code's own sign-in: never truncated in place, so a machine
-		// going down mid-write or a file held for a moment on Windows
-		// leaves the old one whole, not an empty file (#2239, #1505)
-		if err := writePrivate(loc.path, append(b, '\n')); err != nil {
-			return err
-		}
-	} else {
-		args := []string{"add-generic-password", "-U", "-s", claudeHomeService()}
-		if loc.account != "" {
-			args = append(args, "-a", loc.account)
-		}
-		args = append(args, "-w", string(b))
-		if out, err := proc.Command("security", args...).CombinedOutput(); err != nil {
-			return fmt.Errorf("save Claude Code credentials: %v: %s", err, strings.TrimSpace(string(out)))
-		}
-	}
-	return nil
+	// Claude Code's own sign-in: never truncated in place, so a machine
+	// going down mid-write or a file held for a moment on Windows leaves
+	// the old one whole, not an empty file (#2239, #1505)
+	return writePrivate(loc.path, append(b, '\n'))
 }
 
 // claudeExecutable finds the claude CLI (proc.FindTool: claude.exe in
@@ -995,7 +775,7 @@ func ClaudeExecutableForTest(find func() string) (restore func()) {
 // CLI. Cache it briefly because the providers screen refreshes often.
 //
 // It also says when Claude Code is signed out even though credentials are
-// still lying around (a keychain item logout left behind), so a signed-out
+// still lying around (a file logout left behind), so a signed-out
 // account stops showing up as a provider.
 func claudeIdentity() (user, plan string, signedOut bool) {
 	// switched off or removed, Claude Code isn't asked: what it said last
@@ -1189,6 +969,10 @@ func Accounts() []Provider {
 	if p, ok := copilotAccount(cfg); ok {
 		out = append(out, p)
 	}
+	// gateway: Cursor stays a built-in (cursor.go)
+	if p, ok := cursorAccount(); ok {
+		out = append(out, p)
+	}
 	if p, ok := siwcAccount(); ok {
 		out = append(out, p)
 	}
@@ -1314,9 +1098,7 @@ func codexAccount(home string) (Provider, bool) {
 		return Provider{}, false
 	}
 	dir := appdir.CodexHomeIn(home)
-	// where Codex's config.toml keeps it: auth.json, or the macOS
-	// keychain item (#2367)
-	b, _, err := readCodexLogin(dir, false)
+	b, _, err := readCodexLogin(dir)
 	var a codexAuth
 	if err != nil || json.Unmarshal(b, &a) != nil || a.Tokens.AccessToken == "" || a.AuthMode == "apikey" {
 		return codexStandInAccount()
@@ -1359,9 +1141,8 @@ func codexProvider(acct *Account) Provider {
 
 // codexToken returns a usable access token for the Codex home dir,
 // refreshing it through OpenAI when it is about to expire. A refresh
-// rotates the tokens, so the new ones go back where Codex keeps its
-// sign-in (auth.json or the keychain item, codexStore.write) for Codex to
-// find.
+// rotates the tokens, so the new ones go back to auth.json
+// (codexStore.write) for Codex to find.
 func codexToken(ctx context.Context, dir string) (tok, accountID string, err error) {
 	return codexTokenRenewing(ctx, dir, "")
 }
@@ -1370,7 +1151,7 @@ func codexToken(ctx context.Context, dir string) (tok, accountID string, err err
 // expired one is an error, not refreshed, for a sign-in magpie leaves to
 // Codex (leftAlone), which renews it itself.
 func codexTokenAsKept(dir string) (tok, accountID string, err error) {
-	b, _, err := readCodexLogin(dir, false)
+	b, _, err := readCodexLogin(dir)
 	if err != nil {
 		return "", "", err
 	}
@@ -1400,8 +1181,7 @@ func CodexSignInAsKept() (tok, accountID string, err error) {
 func codexTokenRenewing(ctx context.Context, dir, stale string) (tok, accountID string, err error) {
 	codexMu.Lock()
 	defer codexMu.Unlock()
-	// a refresh asked for: the store's own, not a kept read
-	b, st, err := readCodexLogin(dir, stale != "")
+	b, st, err := readCodexLogin(dir)
 	var a codexAuth
 	if err == nil && json.Unmarshal(b, &a) == nil && a.Tokens.AccessToken != "" {
 		if stale != "" {
@@ -1410,16 +1190,6 @@ func codexTokenRenewing(ctx context.Context, dir, stale string) (tok, accountID 
 			}
 		} else if exp, _ := jwtClaims(a.Tokens.AccessToken)["exp"].(float64); exp == 0 || time.Until(time.Unix(int64(exp), 0)) > 5*time.Minute {
 			return a.Tokens.AccessToken, codexAccountID(a), nil
-		} else if st.keychain {
-			// about to be refreshed: the store's own, not a kept read,
-			// which Codex may have rotated since (its refresh token spent)
-			b, st, err = readCodexLogin(dir, true)
-			a = codexAuth{}
-			if err == nil && json.Unmarshal(b, &a) == nil && a.Tokens.AccessToken != "" {
-				if exp, _ := jwtClaims(a.Tokens.AccessToken)["exp"].(float64); exp == 0 || time.Until(time.Unix(int64(exp), 0)) > 5*time.Minute {
-					return a.Tokens.AccessToken, codexAccountID(a), nil
-				}
-			}
 		}
 	}
 	var se *codexStoreError
@@ -1460,17 +1230,13 @@ func codexTokenRenewing(ctx context.Context, dir, stale string) (tok, accountID 
 	// refreshed one over it switched Codex back to the account it had
 	// been switched off (darwish4021 on Discord: "switched my account").
 	// The fresh access token still serves the request in hand.
-	if now, _, err := readCodexLogin(dir, true); err != nil || !sameRefreshToken(now, a.Tokens.RefreshToken) {
+	if now, _, err := readCodexLogin(dir); err != nil || !sameRefreshToken(now, a.Tokens.RefreshToken) {
 		log.Printf("codex: the sign-in in %s changed while %s was being refreshed; the refresh is not written over it", dir, accountID)
 		return tok, accountID, nil
 	}
 	if out, err := json.MarshalIndent(raw, "", "  "); err == nil {
 		if werr := st.write(out); werr != nil {
-			where := st.file()
-			if st.keychain {
-				where = "the keychain item " + codexKeychainService
-			}
-			log.Printf("codex: the refreshed sign-in didn't reach %s: %v", where, werr)
+			log.Printf("codex: the refreshed sign-in didn't reach %s: %v", st.file(), werr)
 		}
 	}
 	return tok, accountID, nil

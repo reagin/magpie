@@ -16,7 +16,7 @@ import (
 )
 
 // The standalone CLI's sign-in: who in a JSONC config.json, the token in
-// the keychain, sent as is under the CLI's integration.
+// the system keyring, sent as is under the CLI's integration.
 func TestCopilotCLILogin(t *testing.T) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
@@ -70,7 +70,7 @@ func TestCopilotCLILogin(t *testing.T) {
 		t.Fatalf("signed: %s %v", req.URL, req.Header)
 	}
 
-	// signed in with the token kept in plaintext: no keychain
+	// signed in with the token kept in plaintext: no keyring
 	asked = ""
 	os.WriteFile(filepath.Join(cli, "config.json"), []byte(`{"lastLoggedInUser":{"host":"https://github.com","login":"hubot"},"copilotTokens":{"https://github.com:hubot":"gho_plain"}}`), 0o600)
 	if app, ok := copilotLogin(filepath.Join(home, ".config")); !ok || app.User != "hubot" || app.Token != "gho_plain" || asked != "" {

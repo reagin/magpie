@@ -1,7 +1,7 @@
 // Package testenv gives a package's tests a home of their own, on every OS:
 // HOME, USERPROFILE (Windows' home), the XDG folders and Windows' APPDATA
 // and LOCALAPPDATA all point into one new temporary folder, the agents' own
-// variables (agentenv.Vars) are cleared, and the keychain tools and agent
+// variables (agentenv.Vars) are cleared, and the keyring tool and agent
 // CLIs on PATH are failing stand-ins, so that no test reads or writes the
 // files of the user running it. Setting HOME alone isn't that: on Windows
 // Go reads the home from USERPROFILE, and a test then meets the real
@@ -221,16 +221,16 @@ func SetHome(t testing.TB, dir string) {
 	t.Setenv("USERPROFILE", dir)
 }
 
-// tools are the programs a test must never reach for real: the system
-// keychains (macOS' security, Linux's secret-tool), which hold the user's
-// sign-ins outside any home, the agents' CLIs, and wsl.exe, which opens
+// tools are the programs a test must never reach for real: Linux's
+// Secret Service (secret-tool), which holds the user's sign-ins outside
+// any home, the agents' CLIs, and wsl.exe, which opens
 // the WSL distros' homes: a home of its own doesn't cover those, and a
 // test on Windows listed the real distro's Codex sessions beside its
 // fixtures (#4177). A test of the real WSL puts System32 before the
 // stand-in itself. qwen's version picks the settings' schema magpie
 // writes (1.x's or 0.x's, #6867), so the machine's own qwen would decide
 // what a test sees.
-var tools = []string{"security", "secret-tool", "claude", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "qwen", "wsl.exe"}
+var tools = []string{"secret-tool", "claude", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "qwen", "wsl.exe"}
 
 // inertTools puts a failing stand-in for each of tools first on PATH, in
 // home/bin. Tests can still put their own fakes before it.
@@ -295,22 +295,10 @@ func windowsDrive(dir string) bool {
 // own codex.cmd further down PATH: without it the gateway's tests, which
 // make their stand-ins here, read the installed Codex's version (#1827,
 // EdwinDigital: TestCodexPoolSaysTheClientsVersion saw 0.162.0).
-//
-// macOS' security answers as a keychain with nothing in it does (exit 44,
-// errSecItemNotFound), not as one that couldn't be read: a saved Claude
-// account's sign-in is then read from the file beside its item, as Claude
-// Code reads it, and a keychain read that failed otherwise is unknown
-// (readClaudeDirErr), so an exit 1 left every test's file-held Claude
-// accounts unread (#8158). A test of an unreadable keychain writes its
-// own security.
 func StandIns(bin string, names []string) error {
 	for _, name := range names {
 		p := filepath.Join(bin, name)
-		code := "1"
-		if name == "security" {
-			code = "44"
-		}
-		if err := os.WriteFile(p, []byte("#!/bin/sh\nexit "+code+"\n"), 0o755); err != nil {
+		if err := os.WriteFile(p, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 			return err
 		}
 		if runtime.GOOS == "windows" {

@@ -59,7 +59,7 @@ func TestClaudeSandboxIgnoresMachineClaude(t *testing.T) {
 	// claude is left to writeClaudeStandIn: on macOS StandIns runs each
 	// stand-in once in the background, and that run could start after the
 	// recording one was written over it, which read as a version probe.
-	if err := testenv.StandIns(standIns, []string{"security", "secret-tool", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "qwen"}); err != nil {
+	if err := testenv.StandIns(standIns, []string{"secret-tool", "codex", "cursor-agent", "devin", "grok", "kiro-cli", "qwen"}); err != nil {
 		t.Fatal(err)
 	}
 	standInRan := filepath.Join(t.TempDir(), "stand-in-ran")

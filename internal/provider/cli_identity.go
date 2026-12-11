@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -205,6 +206,79 @@ func (c *cliIdentity) refresh() chan struct{} {
 		c.keep()
 	}()
 	return done
+}
+
+// cliIdentities are the CLIs a look at the accounts asks who is signed in:
+// Cursor's, whose built-in the gateway branch keeps (cursor.go).
+func cliIdentities() []*cliIdentity { return []*cliIdentity{cursorStatus} }
+
+// awaitIdentities waits, at most timeout, for each CLI being asked who is
+// signed in for the first time: waited, if one was, and unknown, if one
+// still hasn't answered. FetchNew asks for the lists of the accounts known:
+// at the start of a magpie with nothing kept from before, `cursor-agent
+// about` (which asks Cursor's servers) answered after a look's 3s, and
+// Cursor's list wasn't asked for at all (#1789).
+func awaitIdentities(ctx context.Context, timeout time.Duration) (waited, unknown bool) {
+	deadline := time.After(timeout)
+	for _, c := range cliIdentities() {
+		pending, done := c.asking()
+		if !pending {
+			continue
+		}
+		waited = true
+		select {
+		case <-done:
+		case <-deadline:
+			return true, true
+		case <-ctx.Done():
+			return true, true
+		}
+	}
+	return waited, false
+}
+
+// asking says whether the CLI is being asked who is signed in for the
+// first time, and the channel closed when it has answered.
+func (c *cliIdentity) asking() (pending bool, done chan struct{}) {
+	c.Lock()
+	defer c.Unlock()
+	return c.at.IsZero() && c.refreshing, c.done
+}
+
+// identitiesUnsettled says whether a CLI never answered who is signed in
+// is being asked, or would be asked and waited for by the next look:
+// listing the accounts then may wait on it, as FetchNew does, which a page
+// doesn't (#541). Not while discovery is off, nor for a provider switched
+// off or removed, as no look asks then: unsettled for ever, every poll of
+// the page would start a fetch and be told lists were on their way.
+func identitiesUnsettled() bool {
+	if settings.AccountDiscoveryOff() {
+		return false
+	}
+	for _, c := range cliIdentities() {
+		if leftAlone(c.name) {
+			continue
+		}
+		c.Lock()
+		unsettled := c.at.IsZero() && (c.refreshing || !c.waited)
+		c.Unlock()
+		if unsettled {
+			return true
+		}
+	}
+	return false
+}
+
+// identitiesAnswered is how many CLIs have answered who is signed in.
+func identitiesAnswered() (n int) {
+	for _, c := range cliIdentities() {
+		c.Lock()
+		if !c.at.IsZero() {
+			n++
+		}
+		c.Unlock()
+	}
+	return n
 }
 
 // forget has the next look ask the CLI and wait for it: after a sign-in or

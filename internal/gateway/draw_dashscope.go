@@ -32,12 +32,14 @@ import (
 
 // dashScopeDraws is whether model draws on DashScope's multimodal-
 // generation API: the Qwen-Image models (qwen-image-3.0-pro, qwen-image-
-// edit-plus…), Wan 2.7's image ones and Z-Image (z-image-turbo, #7834).
+// edit-plus…), Wan 2.7's and 2.6's image ones (wan2.6-t2i, wan2.6-image)
+// and Z-Image (z-image-turbo, #7834).
 // Older Wan text-to-image models draw on another, asynchronous API and
 // are left as they were.
 func dashScopeDraws(p provider.Provider, model string) bool {
 	m := strings.ToLower(model)
 	return dashScope(p) && (strings.HasPrefix(m, "qwen-image") || strings.HasPrefix(m, "wan2.7-image") ||
+		strings.HasPrefix(m, "wan2.6-t2i") || strings.HasPrefix(m, "wan2.6-image") ||
 		m == "z-image" || strings.HasPrefix(m, "z-image-"))
 }
 

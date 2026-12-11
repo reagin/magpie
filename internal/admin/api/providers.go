@@ -2592,14 +2592,6 @@ func providerRoutes(mux *http.ServeMux) {
 				fail(rw, err)
 				return
 			}
-		case "keychain-retry":
-			// Try again beside Codex's sign-in the macOS keychain didn't
-			// give: a refusal kept is dropped and the item read once
-			// (#2367); its answer, or that the prompt is still up
-			if err := provider.RetryCodexKeychain(); err != nil {
-				fail(rw, err)
-				return
-			}
 		case "save":
 			// a socket= it doesn't know is refused, not saved as the default
 			if req.Socket != nil {

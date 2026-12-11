@@ -3,9 +3,9 @@
 /bin/
 
 # the admin page: its packages and its build
-/web/node_modules/
-/web/dist/*
-!/web/dist/.gitkeep
+/frontend/node_modules/
+/frontend/dist/*
+!/frontend/dist/.gitkeep
 
 # the deployment's own settings: the admin's password among them
 /.env

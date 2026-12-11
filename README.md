@@ -34,7 +34,7 @@ internal/
   bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 及其终端驱动）
   settings/             settings.json：功能设置（脱敏、路由、搜索等）
   platform/             通用基础库：配置目录、进程、文件读写、网络代理与下载保护、测试环境等
-web/                    管理页前端（Vite + React），构建到 dist/ 后由 embed.go 嵌入二进制
+frontend/               管理页前端（Vite + React），构建到 dist/ 后由 embed.go 嵌入二进制
   public/icons/           供应商图标
 third_party/            go.mod 替换的第三方库
 tools/mvpkg/            拆分大包用的改写工具（独立模块，不进入主程序）
@@ -143,7 +143,7 @@ git switch gateway
 | `internal/{budget,otlp,sessions,usageapi}` | `internal/usage/` 下同名目录 |
 | `internal/gui/` 里管理页用到的接口（`providers.go`、`groups.go`、`usage.go`、`masking.go`、`plugins.go`、`trace.go`、`api.go` 等） | `internal/admin/api/`，结构不同，需对照移植 |
 | `internal/gateway/{fastjson,body_has}.go` 及其测试，以及其他文件里的 JSON 工具函数（`marshalPlain`、`withTopValue` 等） | `internal/gateway/fastjson/`，名字改为导出名，对照 [docs/architecture.md](docs/architecture.md) 的「名字对照」 |
-| `internal/gui/assets/` | 不移植：管理页是 `web/` 下按 `DESIGN.md` 重写的前端，需要的功能另行实现 |
+| `internal/gui/assets/` | 不移植：管理页是 `frontend/` 下按 `DESIGN.md` 重写的前端，需要的功能另行实现 |
 
 不移植的路径：`site/`、上游的 `docs/`、`.github/`、`.agents/`、`native/`、`build/`、`plugins/`、`Makefile`、`LESSONS.md`、`AGENTS.md`、`CLAUDE.md`、`README.zh-CN.md`、`*_windows.go`，以及已删除的桌面端与 Agent 相关包：`internal/{cli,gui,tui,agent,update,daemon,autostart,davsync,backup,stats,profile,shortcut,artifact,memory,memdistill,memembed,browserext,fasttools,h264,omarchy,awake,pluginrt,gwtool,codexrelay,imagemcp,browsermcp,agentplug,desktopiso,skillscan,androiddns,bark,ccswitchlink,chatpush,claudemem,conptypair,gatewaymode,groupshare,handoff,libshare,settingsapi,settingsmcp,tune,uilang,uninstall,upstream,webview2env,fonts,rosetta,winarm,applog}`。上游给这些功能加的改动如果同时涉及保留的代码，被跳过的部分要看一下是否需要在网关里补上；上游新增的包先决定归入哪个分组，再补进上表。
 

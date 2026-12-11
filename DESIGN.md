@@ -161,11 +161,11 @@ magpie 管理页的设计系统。管理页沿用 magpie 桌面版窗口原有�
 
 ## 8. 代码中的令牌
 
-- 令牌位于 `web/src/styles/globals.css`：`:root` 写浅色值，`.dark` 写深色值，取值与原版窗口的样式表一致；`@theme inline` 把它们映射成 Tailwind 的颜色、圆角、阴影与字号（`bg-card`、`bg-pill`、`text-ctl`、`text-sub`、`rounded-card`、`shadow-popover`、`shadow-modal`、`bg-overlay` 等）。
+- 令牌位于 `frontend/src/styles/globals.css`：`:root` 写浅色值，`.dark` 写深色值，取值与原版窗口的样式表一致；`@theme inline` 把它们映射成 Tailwind 的颜色、圆角、阴影与字号（`bg-card`、`bg-pill`、`text-ctl`、`text-sub`、`rounded-card`、`shadow-popover`、`shadow-modal`、`bg-overlay` 等）。
 - shadcn/ui 生成的组件沿用 shadcn 的令牌名（`--background`、`--primary`、`--border` 等），本产品的角色用同样的短横线命名（`--pill`、`--thumb`、`--hairline`、`--ctl`）。
 - 新增令牌：同时写进 `:root` 与 `.dark`，再在 `@theme inline` 里映射，并补进本文件第 2 节的表。
 - 组件只通过 Tailwind 类或 `var(--令牌)` 读取，不写十六进制颜色；图表在主题切换时重新读取 CSS 变量。
-- 强调色的推算在 `internal/admin/appearance.go`，输出覆盖上述令牌的 `:root:not(.dark)` 与 `:root.dark` 两段，优先级高于 `globals.css`；开发服务器由 `web/vite.config.ts` 的插件注入同样的内容。
+- 强调色的推算在 `internal/admin/appearance.go`，输出覆盖上述令牌的 `:root:not(.dark)` 与 `:root.dark` 两段，优先级高于 `globals.css`；开发服务器由 `frontend/vite.config.ts` 的插件注入同样的内容。
 
 ## 展示面
 

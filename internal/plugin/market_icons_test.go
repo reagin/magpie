@@ -32,12 +32,12 @@ func TestMarketIconsAreBundled(t *testing.T) {
 	for ic, from := range names {
 		found := false
 		for _, ext := range []string{".svg", ".png"} {
-			if _, err := os.Stat(filepath.Join("..", "..", "web", "public", "icons", ic+ext)); err == nil {
+			if _, err := os.Stat(filepath.Join("..", "..", "frontend", "public", "icons", ic+ext)); err == nil {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("%s: icon %q isn't in web/public/icons", from, ic)
+			t.Errorf("%s: icon %q isn't in frontend/public/icons", from, ic)
 		}
 	}
 }

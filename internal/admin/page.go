@@ -28,7 +28,7 @@ func servePage(page fs.FS, look func() appearance) http.Handler {
 		}
 		f, err := page.Open(name)
 		if err != nil {
-			http.Error(w, "this magpie was built without its admin page: build it with npm run build in web/", http.StatusNotFound)
+			http.Error(w, "this magpie was built without its admin page: build it with npm run build in frontend/", http.StatusNotFound)
 			return
 		}
 		defer f.Close()

@@ -1,15 +1,15 @@
-# Node builds the admin page (web/), and its official build is copied into
+# Node builds the admin page (frontend/), and its official build is copied into
 # the image below for the MCP servers' npx.
 FROM node:24.22.3-trixie-slim AS node
 
 FROM node AS page
 
-WORKDIR /web
+WORKDIR /frontend
 
-COPY web/package.json web/package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
-COPY web/ ./
+COPY frontend/ ./
 RUN npm run build
 
 FROM golang:1.26-alpine AS build
@@ -21,8 +21,8 @@ COPY third_party ./third_party
 RUN go mod download
 
 COPY . .
-# the page, embedded in the binary (web/embed.go)
-COPY --from=page /web/dist ./web/dist
+# the page, embedded in the binary (frontend/embed.go)
+COPY --from=page /frontend/dist ./frontend/dist
 
 ARG VERSION=dev
 # grpcnotrace: no gRPC tracing in the binary.

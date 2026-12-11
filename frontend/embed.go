@@ -1,7 +1,7 @@
-// Package web is the admin page: a Vite app in this folder, built into
-// dist and embedded in the binary. A binary built without it (dist holds
-// only .gitkeep) serves no page.
-package web
+// Package frontend is the admin page: a Vite app in this folder, built
+// into dist and embedded in the binary. A binary built without it (dist
+// holds only .gitkeep) serves no page.
+package frontend
 
 import (
 	"embed"

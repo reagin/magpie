@@ -34,7 +34,7 @@ type Admin struct {
 // New is the admin page of the user creds names. data serves the page's
 // data, under /api/ (admin/api's Handler): a signed-in request to
 // Prefix+"api/..." reaches it as "/api/...". page is the built page
-// (web.FS), served to anyone: it signs in through the API.
+// (frontend.FS), served to anyone: it signs in through the API.
 func New(creds Credentials, data http.Handler, page fs.FS) *Admin {
 	a := &Admin{creds: creds, now: time.Now, mux: http.NewServeMux()}
 	a.mux.HandleFunc("POST "+Prefix+"api/login", a.login)

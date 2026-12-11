@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/yetone/magpie/frontend"
 	"github.com/yetone/magpie/internal/admin"
 	"github.com/yetone/magpie/internal/admin/api"
 	"github.com/yetone/magpie/internal/bridge/claudecode"
@@ -31,7 +32,6 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/budget"
 	"github.com/yetone/magpie/internal/usage/otlp"
-	"github.com/yetone/magpie/web"
 )
 
 // serve runs the gateway until SIGINT or SIGTERM. A SIGTERM first lets the
@@ -73,7 +73,7 @@ func serve(version string) error {
 		return err
 	}
 	s := gateway.New()
-	s.Mount(admin.Prefix, admin.New(creds, api.Handler(s), web.FS()).Handler())
+	s.Mount(admin.Prefix, admin.New(creds, api.Handler(s), frontend.FS()).Handler())
 	// the allowances read in the background, as often as Settings says
 	gateway.WhileServing = append(gateway.WhileServing, api.KeepQuotasRead)
 	go stopOnSignal(s, stop)

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -231,7 +232,7 @@ func lastModelUsage(t *testing.T) usage.Record {
 // turn across all 3 inbound formats (Anthropic, Chat, Responses), streamed and
 // whole (#9584).
 func TestDeferredToldFromClaudeSubscriptionAllFormats(t *testing.T) {
-	if su := startUsage(Usage{Input: 14, CacheRead: 150, Deferred: &Usage{Input: 10, CacheRead: 100}}, nil); su.Deferred != nil {
+	if su := startUsage(ir.Usage{Input: 14, CacheRead: 150, Deferred: &ir.Usage{Input: 10, CacheRead: 100}}, nil); su.Deferred != nil {
 		t.Fatalf("startUsage leaked Deferred into message_start: %+v", su)
 	}
 	script := `#!/bin/sh
@@ -327,9 +328,9 @@ done
 	}
 
 	// Lossless round-trip of Anthropic magpie_deferred 1h cache writes through aUsage.
-	u1h := Usage{Input: 14, CacheRead: 150, CacheWrite: 5, Output: 32,
-		Deferred: &Usage{Input: 10, CacheRead: 100, CacheWrite: 50, CacheWrite1h: 30}}
-	ab, err := json.Marshal(u1h.anthropic())
+	u1h := ir.Usage{Input: 14, CacheRead: 150, CacheWrite: 5, Output: 32,
+		Deferred: &ir.Usage{Input: 10, CacheRead: 100, CacheWrite: 50, CacheWrite1h: 30}}
+	ab, err := json.Marshal(anthropicUsage(u1h))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,8 +485,8 @@ func TestDeferredToldFromSearchRoundsAllFormats(t *testing.T) {
 	}
 
 	// Lossless round-trip of Responses magpie_deferred through rUsage.
-	u := Usage{Input: 12, CacheRead: 240, CacheWrite: 6, Output: 25, Deferred: &Usage{Input: 8, CacheRead: 200, CacheWrite: 15, Output: 4}}
-	rb, err := json.Marshal(u.responses())
+	u := ir.Usage{Input: 12, CacheRead: 240, CacheWrite: 6, Output: 25, Deferred: &ir.Usage{Input: 8, CacheRead: 200, CacheWrite: 15, Output: 4}}
+	rb, err := json.Marshal(responsesUsage(u))
 	if err != nil {
 		t.Fatal(err)
 	}

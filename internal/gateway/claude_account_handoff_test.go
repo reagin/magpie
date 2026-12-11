@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -81,7 +82,7 @@ func TestClaudeToolResultsKeepTheSelectedAccount(t *testing.T) {
 				}
 				body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + remapUser("read") + `,` + remapCalls(callID+"={}") + `,` + remapResults(callID+"=result") + `]}`
 				rec := httptest.NewRecorder()
-				code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &Usage{})
+				code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &ir.Usage{})
 				if code != 200 {
 					t.Fatalf("%d %s", code, msg)
 				}
@@ -96,7 +97,7 @@ func TestClaudeToolResultsKeepTheSelectedAccount(t *testing.T) {
 					parent := h.started[0]
 					parentBody := strings.Replace(body, `"content":"result"`, `"content":"parent result"`, 1)
 					rec := httptest.NewRecorder()
-					code, msg := h.s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(parentBody)), provider.Anthropic, "Claude Code", "claude-sonnet-5", parent.owned(), []byte(parentBody), &Usage{}, h.start)
+					code, msg := h.s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(parentBody)), provider.Anthropic, "Claude Code", "claude-sonnet-5", parent.owned(), []byte(parentBody), &ir.Usage{}, h.start)
 					if code != 200 || !strings.Contains(rec.Body.String(), "kept run") || h.runs() != 1 {
 						t.Fatalf("parent did not resume its original run: %d %s %s", code, msg, rec.Body)
 					}
@@ -189,7 +190,7 @@ func TestClaudeIdleRunKeptUnderItsOwnSignInsName(t *testing.T) {
 			p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "a@example.com"}}
 			body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + remapUser("hi") + `,{"role":"assistant","content":"hello"},` + remapUser("next") + `]}`
 			rec := httptest.NewRecorder()
-			code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &Usage{})
+			code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &ir.Usage{})
 			if code != 200 {
 				t.Fatalf("%d %s", code, msg)
 			}

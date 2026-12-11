@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -62,8 +63,8 @@ func TestClaudeSystemTurnSaidInTheInstructionsOnResponses(t *testing.T) {
 		switch {
 		case m.Role == "system" || m.Role == "developer":
 			t.Errorf("input[%d]: role %q went as it came; the ChatGPT backend behind the relay takes user, assistant and developer alone: %s", i, m.Role, bodies[0])
-		case m.Role == "user" && strings.Contains(text(responsesParts(m.Content)), "<system-reminder>"):
-			if !strings.Contains(text(responsesParts(m.Content)), "the user switched rooms") {
+		case m.Role == "user" && strings.Contains(ir.JoinedText(responsesParts(m.Content)), "<system-reminder>"):
+			if !strings.Contains(ir.JoinedText(responsesParts(m.Content)), "the user switched rooms") {
 				t.Errorf("input[%d]: a reminder without the late system message: %s", i, bodies[0])
 			}
 			reminded = true

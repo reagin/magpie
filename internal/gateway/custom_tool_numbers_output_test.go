@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -32,13 +34,13 @@ func TestCustomToolNumbersReachResponses(t *testing.T) {
 					t.Fatal(err)
 				}
 				rec := httptest.NewRecorder()
-				enc := encoder(provider.Responses, newSSEWriter(rec), req)
-				enc.event(Event{Kind: KToolStart, ID: "custom", Name: customName})
+				enc := encoder(provider.Responses, sseio.NewWriter(rec), req)
+				enc.event(ir.Event{Kind: ir.KToolStart, ID: "custom", Name: customName})
 				for start := 0; start < len(tc.args); start += 3 {
-					enc.event(Event{Kind: KToolArgs, Text: tc.args[start:min(start+3, len(tc.args))]})
+					enc.event(ir.Event{Kind: ir.KToolArgs, Text: tc.args[start:min(start+3, len(tc.args))]})
 				}
-				enc.event(Event{Kind: KToolStart, ID: "function", Name: functionName})
-				enc.event(Event{Kind: KToolArgs, Text: `{"ms":2500.0}`})
+				enc.event(ir.Event{Kind: ir.KToolStart, ID: "function", Name: functionName})
+				enc.event(ir.Event{Kind: ir.KToolArgs, Text: `{"ms":2500.0}`})
 				enc.finish()
 				var streamed []map[string]any
 				for _, ev := range events(rec.Body.String()) {
@@ -46,9 +48,9 @@ func TestCustomToolNumbersReachResponses(t *testing.T) {
 						streamed = append(streamed, ev["item"].(map[string]any))
 					}
 				}
-				res := Result{Parts: []Part{
-					{Kind: ToolCall, ID: "custom", Name: customName, Args: json.RawMessage(tc.args)},
-					{Kind: ToolCall, ID: "function", Name: functionName, Args: json.RawMessage(`{"ms":2500.0}`)},
+				res := ir.Result{Parts: []ir.Part{
+					{Kind: ir.ToolCall, ID: "custom", Name: customName, Args: json.RawMessage(tc.args)},
+					{Kind: ir.ToolCall, ID: "function", Name: functionName, Args: json.RawMessage(`{"ms":2500.0}`)},
 				}}
 				var whole struct {
 					Output []map[string]any `json:"output"`

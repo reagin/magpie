@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -26,10 +27,14 @@ func TestPayloadTooLargeIsNotContextOverflow(t *testing.T) {
 		}
 		p := provider.Provider{ID: "fake", Name: "Fake", Contexts: map[string]int{"m": 100}}
 		// Image bytes don't make a text estimate pass the token margin.
-		tokens := estimate(&Request{Messages: []Message{{Role: "user", Parts: []Part{
-			{Kind: Text, Text: strings.Repeat("word", 100)},
-			{Kind: Image, Data: strings.Repeat(pngA, 4096)},
-		}}}})
+		tokens := estimate(&Request{
+			Request: ir.Request{
+				Messages: []ir.Message{{Role: "user", Parts: []ir.Part{
+					{Kind: ir.Text, Text: strings.Repeat("word", 100)},
+					{Kind: ir.Image, Data: strings.Repeat(pngA, 4096)},
+				}}},
+			},
+		})
 		if inferred, ok := tooLongUnsaid(p, "m", tokens, 0, 413, []byte(msg)); ok {
 			t.Errorf("byte limit inferred as token limit: %s", inferred)
 		}

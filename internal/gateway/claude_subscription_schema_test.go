@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -43,7 +44,7 @@ done
 		`{"model":"claude-sonnet-5","max_tokens":100,"system":"rules","messages":[{"role":"user","content":"two"}],"output_config":{"format":{"type":"json_schema","schema":{"type":"object","properties":{"color":{"type":"string"}}}}}}`,
 	} {
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -71,8 +72,8 @@ func TestClaudeSchemaAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(req.Format.schema()), `"color"`) {
-		t.Fatalf("schema: %s", req.Format.schema())
+	if !strings.Contains(string(req.Format.AnswerSchema()), `"color"`) {
+		t.Fatalf("schema: %s", req.Format.AnswerSchema())
 	}
 	var built struct {
 		OutputConfig struct {
@@ -203,15 +204,15 @@ func schemaReplay(t *testing.T, lines ...string) string {
 				return strings.Join(append(got, "end"), "|")
 			}
 			switch e.Kind {
-			case KStart:
+			case ir.KStart:
 				got = append(got, "start:"+e.MsgID)
-			case KText:
+			case ir.KText:
 				got = append(got, "text:"+e.Text)
-			case KToolStart, KToolArgs:
+			case ir.KToolStart, ir.KToolArgs:
 				got = append(got, "tool:"+e.Name+e.Text)
-			case KStop:
+			case ir.KStop:
 				got = append(got, "stop:"+e.Stop)
-			case KError:
+			case ir.KError:
 				got = append(got, "error:"+e.Text)
 			}
 		case <-timeout:

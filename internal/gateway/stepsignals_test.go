@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -65,13 +66,13 @@ func TestClassifyToolText(t *testing.T) {
 // stepReq is a request of one turn: the user's words, then each call and
 // its result.
 func stepReq(calls ...toolStep) *Request {
-	req := &Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "fix the build"}}}}}
+	req := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "fix the build"}}}}}}
 	for i, c := range calls {
 		id := fmt.Sprintf("call-%d", i)
 		args, _ := json.Marshal(c.args)
 		req.Messages = append(req.Messages,
-			Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: id, Name: c.name, Args: args}}},
-			Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: id, Text: c.result, IsError: c.err}}})
+			ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: id, Name: c.name, Args: args}}},
+			ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: id, Text: c.result, IsError: c.err}}})
 	}
 	return req
 }
@@ -222,10 +223,10 @@ func TestStepsStuck(t *testing.T) {
 func TestStepsFromTheTurnsStart(t *testing.T) {
 	req := stepReq(bashCall("make", "fatal error: out of memory"), bashCall("make", "fatal error: out of memory"))
 	req.Messages = append(req.Messages,
-		Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "the box is out of memory"}}},
-		Message{Role: "user", Parts: []Part{{Kind: Text, Text: "now rename the helper"}}},
-		Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "n", Name: "Bash", Args: json.RawMessage(`{"command":"go build ./..."}`)}}},
-		Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "n", Text: "ok"}}})
+		ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "the box is out of memory"}}},
+		ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "now rename the helper"}}},
+		ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "n", Name: "Bash", Args: json.RawMessage(`{"command":"go build ./..."}`)}}},
+		ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "n", Text: "ok"}}})
 	s := turnStepsOf(req)
 	if s.Severity != 0 || s.Repeated || s.Depth != 3 || s.Results != 1 || s.stuck() != "" {
 		t.Fatalf("%+v", s)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -169,7 +170,7 @@ func (h *busyRetryHarness) send(msgs string) chan struct{} {
 	body := h.body(msgs)
 	go func() {
 		defer close(done)
-		var u Usage
+		var u ir.Usage
 		rec := httptest.NewRecorder()
 		code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 		h.t.Logf("the first attempt was answered %d %.400s", code, msg)
@@ -418,7 +419,7 @@ func TestClaudeWaitForCancelledTurn(t *testing.T) {
 					return
 				}
 				body := h.body("[" + rmsg("user", "previous") + "," + rmsg("assistant", first) + "," + rmsg("user", "never deliver BETA") + "]")
-				code, _ := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(next), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), new(Usage))
+				code, _ := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(next), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), new(ir.Usage))
 				done <- code
 			}()
 			select {

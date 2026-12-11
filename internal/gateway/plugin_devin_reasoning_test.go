@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -74,13 +75,17 @@ func TestDevinPluginGetsEarlierReasoning(t *testing.T) {
 // host): swe-2 would be told a thought it never had. Every other Chat
 // upstream is built as before.
 func TestDevinReasoningWithoutPlaceholder(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "go"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "first"}, {Kind: ToolCall, ID: "c1", Name: "Bash", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c1", Text: "ok"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c2", Name: "Bash", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c2", Text: "ok"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "first"}, {Kind: ir.ToolCall, ID: "c1", Name: "Bash", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c1", Text: "ok"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c2", Name: "Bash", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c2", Text: "ok"}}},
+			},
+		},
+	}
 	reasoning := func(host string) []any {
 		var m struct{ Messages []map[string]any }
 		if err := json.Unmarshal(buildChat(r, "m", host, false), &m); err != nil {

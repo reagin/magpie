@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -27,7 +28,7 @@ func TestClaudeTUIReplayGoesInATranscript(t *testing.T) {
 		`{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + img + `"}},{"type":"text","text":"what is it"}]},` +
 		`{"role":"assistant","content":[{"type":"thinking","thinking":"hm","signature":"x"},{"type":"text","text":"a red square"}]},` +
 		`{"role":"user","content":"and its size?"}]}`
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		t.Fatalf("%d %s", code, msg)
 	}
@@ -126,41 +127,43 @@ func TestClaudeTUIReplayOnlyWithAReply(t *testing.T) {
 // answer: the model answered an old question again, or said earlier tool
 // calls had no results (愛睏柴犬阿茶 on Discord).
 func TestClaudeTUIReplayMarksNoEarlierTurnCurrent(t *testing.T) {
-	user := func(s string) Message { return Message{Role: "user", Parts: []Part{{Kind: Text, Text: s}}} }
-	reply := func(s string) Message { return Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: s}}} }
-	call := func(id string) Message {
-		return Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: id, Name: "read", Args: json.RawMessage(`{}`)}}}
+	user := func(s string) ir.Message { return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: s}}} }
+	reply := func(s string) ir.Message {
+		return ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: s}}}
 	}
-	result := func(id, s string) Message {
-		return Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: id, Text: s}}}
+	call := func(id string) ir.Message {
+		return ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: id, Name: "read", Args: json.RawMessage(`{}`)}}}
+	}
+	result := func(id, s string) ir.Message {
+		return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: id, Text: s}}}
 	}
 	for _, tc := range []struct {
 		name  string
-		msgs  []Message
+		msgs  []ir.Message
 		told  []string // in the transcript's user line
 		reply string   // its assistant line
 		typed int      // messages typed after it
 	}{
-		{"two turns", []Message{user("U1 first ask"), reply("A1 answer"), user("U2 newest ask")},
+		{"two turns", []ir.Message{user("U1 first ask"), reply("A1 answer"), user("U2 newest ask")},
 			[]string{"U1 first ask"}, "A1 answer", 1},
-		{"three turns", []Message{user("U0 first ask"), reply("A0 answer"), user("U1 second ask"), reply("A1 answer"), user("U2 newest ask")},
+		{"three turns", []ir.Message{user("U0 first ask"), reply("A0 answer"), user("U1 second ask"), reply("A1 answer"), user("U2 newest ask")},
 			[]string{"U0 first ask", "A0 answer", "U1 second ask"}, "A1 answer", 1},
-		{"tool results", []Message{
+		{"tool results", []ir.Message{
 			user("U0 first ask"), call("c0"), result("c0", "R0 result"), reply("A0 answer"),
 			user("U1 second ask"), call("c1"), result("c1", "R1 result"), reply("A1 answer"),
 			user("U2 newest ask")},
 			[]string{"U0 first ask", "R0 result", "A0 answer", "U1 second ask", "R1 result"}, "A1 answer", 1},
-		{"tool results only before the reply", []Message{
+		{"tool results only before the reply", []ir.Message{
 			user("U1 first ask"), call("c1"), result("c1", "R1 result"), reply("A1 answer"), user("U2 newest ask")},
 			[]string{"U1 first ask", "R1 result"}, "A1 answer", 1},
-		{"the client's calls after the reply", []Message{
+		{"the client's calls after the reply", []ir.Message{
 			user("U0 first ask"), reply("A0 answer"), user("U1 second ask"), reply("A1 answer"),
 			user("U2 newest ask"), call("c2"), result("c2", "R2 result")},
 			[]string{"U0 first ask", "A0 answer", "U1 second ask"}, "A1 answer", 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			req := &Request{System: "rules", Tools: []Tool{{Name: "read"}}, Messages: tc.msgs}
+			req := &Request{Request: ir.Request{System: "rules", Tools: []ir.Tool{{Name: "read"}}, Messages: tc.msgs}}
 			s := replaySession([]string{dir}, dir, "claude-sonnet-5", req)
 			if s == nil {
 				t.Fatal("no transcript")

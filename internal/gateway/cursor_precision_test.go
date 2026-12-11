@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 func TestCursorLargeIntegerArgs(t *testing.T) {
-	r := &Request{Messages: []Message{{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c1", Name: "lookup", Args: json.RawMessage(`{"id":9007199254740993,"nested":{"n":9223372036854775807}}`)}}}}}
+	r := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "lookup", Args: json.RawMessage(`{"id":9007199254740993,"nested":{"n":9223372036854775807}}`)}}}}}}
 	out := cursorMessages(r, nil)
 	b := bytes.Join(out, []byte("\n"))
 	if !bytes.Contains(b, []byte(`9007199254740993`)) || !bytes.Contains(b, []byte(`9223372036854775807`)) {
@@ -24,7 +26,7 @@ func TestCursorResultLargeInteger(t *testing.T) {
 // A call whose streamed arguments were cut short stays in the history, with
 // empty arguments, rather than making the whole message fail to marshal.
 func TestCursorTruncatedArgsKeepCall(t *testing.T) {
-	r := &Request{Messages: []Message{{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c1", Name: "lookup", Args: json.RawMessage(`{"query":"x`)}}}}}
+	r := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "lookup", Args: json.RawMessage(`{"query":"x`)}}}}}}
 	b := bytes.Join(cursorMessages(r, nil), []byte("\n"))
 	if !bytes.Contains(b, []byte(`"toolName":"lookup"`)) {
 		t.Fatalf("call lost: %s", b)

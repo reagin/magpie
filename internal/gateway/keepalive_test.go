@@ -14,6 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -305,20 +307,20 @@ func TestTranslatedSilenceKeptAliveForABound(t *testing.T) {
 // keepaliveEvery, but only for keepaliveLongest since its last event.
 func TestRelayKeepsClientAlive(t *testing.T) {
 	keepFast(t, keepaliveGap, 20*time.Millisecond, 200*time.Millisecond)
-	events := make(chan Event)
+	events := make(chan ir.Event)
 	go func() {
-		events <- Event{Kind: KStart, MsgID: "m1"}
-		events <- Event{Kind: KText, Text: "progress"}
+		events <- ir.Event{Kind: ir.KStart, MsgID: "m1"}
+		events <- ir.Event{Kind: ir.KText, Text: "progress"}
 		time.Sleep(150 * time.Millisecond) // kept alive
-		events <- Event{Kind: KText, Text: " more"}
+		events <- ir.Event{Kind: ir.KText, Text: " more"}
 		time.Sleep(600 * time.Millisecond) // kept alive for 200ms only
-		events <- Event{Kind: KStop, Stop: "end_turn"}
+		events <- ir.Event{Kind: ir.KStop, Stop: "end_turn"}
 		close(events)
 	}()
 	rec := httptest.NewRecorder()
-	req := &Request{Model: "m1", Stream: true}
+	req := &Request{Request: ir.Request{Model: "m1", Stream: true}}
 	r := httptest.NewRequest("POST", "/v1/messages", nil)
-	code, failed := relay(rec, r, provider.Anthropic, "Bridge", req, events, &Usage{}, func() {}, nil, func(string, string, bool) {})
+	code, failed := relay(rec, r, provider.Anthropic, "Bridge", req, events, &ir.Usage{}, func() {}, nil, func(string, string, bool) {})
 	if code != 200 || failed != "" {
 		t.Fatalf("relay: %d %q", code, failed)
 	}
@@ -374,13 +376,13 @@ func TestAnthropicKeepaliveBeforeStartIsAComment(t *testing.T) {
 	pingEvery = time.Hour
 	t.Cleanup(func() { pingEvery = was })
 	rec := httptest.NewRecorder()
-	e := &anthropicEncoder{w: newSSEWriter(rec), model: "m"}
+	e := &anthropicEncoder{w: sseio.NewWriter(rec), model: "m"}
 	e.keepalive()
 	e.keepalive()
 	if body := rec.Body.String(); strings.Contains(body, "event:") || !strings.Contains(body, ": keepalive") {
 		t.Fatalf("before message_start: %q", body)
 	}
-	e.event(Event{Kind: KStart, MsgID: "msg_1", Model: "m"})
+	e.event(ir.Event{Kind: ir.KStart, MsgID: "msg_1", Model: "m"})
 	e.keepalive()
 	e.keepalive()
 	body := rec.Body.String()
@@ -550,12 +552,12 @@ func TestTranslatedReaderReadsNoKeepaliveLater(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	p := provider.Provider{ID: "q", Name: "Q", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1"}
 	ctx, cancel := context.WithCancel(context.Background())
-	events, code, msg := New().askTranslated(p, provider.Chat, "m", http.Header{}, http.Header{})(ctx, &Request{MaxTokens: 16, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}})
+	events, code, msg := New().askTranslated(p, provider.Chat, "m", http.Header{}, http.Header{})(ctx, &Request{Request: ir.Request{MaxTokens: 16, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}})
 	if events == nil {
 		t.Fatalf("asked: %d %s", code, msg)
 	}
 	for ev := range events {
-		if ev.Kind == KText {
+		if ev.Kind == ir.KText {
 			break
 		}
 	}

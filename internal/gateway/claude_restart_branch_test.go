@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 func cleanShelfForTest(t *testing.T) {
@@ -56,7 +58,7 @@ func TestClaudeRestartEndedAnswerBranches(t *testing.T) {
 	if got == nil {
 		t.Fatalf("the answer found no branch after the restart: %s", why)
 	}
-	if got.cut != "a-call" || got.cutBefore || len(got.since) != 1 || got.since[0].Parts[0].Kind != ToolResult {
+	if got.cut != "a-call" || got.cutBefore || len(got.since) != 1 || got.since[0].Parts[0].Kind != ir.ToolResult {
 		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.cut, got.cutBefore, len(got.since))
 	}
 }
@@ -100,14 +102,18 @@ func TestClaudeRestartRetryBranches(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sid+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	user := func(text string) Message {
-		return Message{Role: "user", Parts: []Part{{Kind: Text, Text: text}}}
+	user := func(text string) ir.Message {
+		return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: text}}}
 	}
-	req := &Request{Messages: []Message{
-		user("the conversation so far, told at length"),
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "turn 1"}}},
-		user("and run the tests"),
-	}}
+	req := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				user("the conversation so far, told at length"),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "turn 1"}}},
+				user("and run the tests"),
+			},
+		},
+	}
 	own := "claude\x00u"
 	convKey := ""
 	if keys := conversationKeys(own, req.Messages); len(keys) > 0 {
@@ -141,14 +147,18 @@ func TestClaudeRestartRetryBranches(t *testing.T) {
 // belongs to a different or empty conversation. A newer one must not take
 // the retry from the run whose conversation the request carries.
 func TestClaudeRestartRetryKeepsConversationBoundary(t *testing.T) {
-	user := func(text string) Message {
-		return Message{Role: "user", Parts: []Part{{Kind: Text, Text: text}}}
+	user := func(text string) ir.Message {
+		return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: text}}}
 	}
-	req := &Request{Messages: []Message{
-		user("the conversation so far"),
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "turn 1"}}},
-		user("and run the tests"),
-	}}
+	req := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				user("the conversation so far"),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "turn 1"}}},
+				user("and run the tests"),
+			},
+		},
+	}
 	own := "claude\x00u"
 	keys := conversationKeys(own, req.Messages)
 	if len(keys) == 0 {
@@ -156,7 +166,7 @@ func TestClaudeRestartRetryKeepsConversationBoundary(t *testing.T) {
 	}
 	validConv := keys[len(keys)-1]
 	otherConv := ""
-	if other := conversationKeys(own, []Message{user("another conversation")}); len(other) > 0 {
+	if other := conversationKeys(own, []ir.Message{user("another conversation")}); len(other) > 0 {
 		otherConv = other[len(other)-1]
 	}
 	for _, c := range []struct {

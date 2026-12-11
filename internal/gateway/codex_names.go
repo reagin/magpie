@@ -3,6 +3,7 @@ package gateway
 import (
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -16,7 +17,7 @@ import (
 
 // codexNamesBack maps each declared tool's name the ChatGPT backend is
 // given in its place back to the agent's; nil when none is renamed.
-func codexNamesBack(tools []Tool) map[string]string {
+func codexNamesBack(tools []ir.Tool) map[string]string {
 	if len(tools) == 0 {
 		return nil
 	}

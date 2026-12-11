@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -65,7 +66,7 @@ done
 		t.Helper()
 		body := `{"model":"claude-opus-5-5","max_tokens":100,"system":"be brief","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + strings.Join(msgs, ",") + `]}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-opus-5-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -216,7 +217,7 @@ done
 		t.Helper()
 		body := `{"model":"claude-opus-5-5","max_tokens":100,"system":"be brief","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + strings.Join(msgs, ",") + `]}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-opus-5-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -269,7 +270,7 @@ done
 // words still isn't the run's conversation.
 func TestContextNudgedToolResultsGoOnInTheirRun(t *testing.T) {
 	nudge := `{"role":"user","content":` + strconv.Quote(biliNudge(t)) + `}`
-	msgs := func(m ...string) []Message {
+	msgs := func(m ...string) []ir.Message {
 		t.Helper()
 		req, err := parseAnthropic([]byte(`{"model":"claude-opus-5-5","max_tokens":100,"messages":[` + strings.Join(m, ",") + `]}`))
 		if err != nil {

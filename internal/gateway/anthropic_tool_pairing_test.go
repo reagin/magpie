@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -149,11 +150,15 @@ func validateExchange(body []byte) (int, string) {
 // `tool_use` ids were found without `tool_result` blocks immediately
 // after" — and a relay serving Claude over Messages passes it on.
 func TestMessagesUnansweredCallGetsSyntheticResult(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run it"}}},
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "go on"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run it"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go on"}}},
+			},
+		},
+	}
 	trace, msgs := messagesTrace(t, r)
 	want := "user assistant(A) user[A]"
 	if trace != want {
@@ -175,11 +180,15 @@ func TestMessagesUnansweredCallGetsSyntheticResult(t *testing.T) {
 // block, as a Chat upstream's becomes a user message. Anthropic refuses it
 // as it is: "unexpected `tool_use_id` found in `tool_result` blocks".
 func TestMessagesOrphanToolResultBecomesText(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run it"}}},
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "user", Parts: []Part{result("A", "ok"), result("gone", "late")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run it"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "user", Parts: []ir.Part{result("A", "ok"), result("gone", "late")}},
+			},
+		},
+	}
 	trace, msgs := messagesTrace(t, r)
 	want := "user assistant(A) user[A]"
 	if trace != want {
@@ -205,9 +214,13 @@ func TestMessagesOrphanToolResultBecomesText(t *testing.T) {
 // A result with no call anywhere in the request keeps what it said as text,
 // beside what the user said, in the one message they build.
 func TestMessagesOrphanToolResultWithoutACallBecomesText(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{result("gone", "late"), {Kind: Text, Text: "go on"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{result("gone", "late"), {Kind: ir.Text, Text: "go on"}}},
+			},
+		},
+	}
 	trace, msgs := messagesTrace(t, r)
 	want := "user"
 	if trace != want {
@@ -225,10 +238,14 @@ func TestMessagesOrphanToolResultWithoutACallBecomesText(t *testing.T) {
 // A conversation that ends on its calls — the client asks the turn to go on
 // — ends on their synthetic results, as a Chat request ends on theirs.
 func TestMessagesUnansweredCallAtTheEnd(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run it"}}},
-		{Role: "assistant", Parts: []Part{call("A")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run it"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+			},
+		},
+	}
 	trace, msgs := messagesTrace(t, r)
 	want := "user assistant(A) user[A]"
 	if trace != want {
@@ -243,11 +260,15 @@ func TestMessagesUnansweredCallAtTheEnd(t *testing.T) {
 // of order keep their order, a result keeps its place before the text
 // beside it, and every id goes where it did.
 func TestMessagesCleanExchangeUntouched(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run them"}}},
-		{Role: "assistant", Parts: []Part{call("A"), call("B")}},
-		{Role: "user", Parts: []Part{result("B", "second"), result("A", "first"), {Kind: Text, Text: "done"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run them"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A"), call("B")}},
+				{Role: "user", Parts: []ir.Part{result("B", "second"), result("A", "first"), {Kind: ir.Text, Text: "done"}}},
+			},
+		},
+	}
 	trace, msgs := messagesTrace(t, r)
 	want := "user assistant(A,B) user[B,A]"
 	if trace != want {
@@ -266,11 +287,15 @@ func TestMessagesCleanExchangeUntouched(t *testing.T) {
 // anthropicOutID when the exchange is mended, and the call and its
 // synthetic result keep matching.
 func TestMessagesMendedExchangeKeepsForeignIDsEncoded(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run it"}}},
-		{Role: "assistant", Parts: []Part{call("Bash:0#a65b6a5e")}},
-		{Role: "user", Parts: []Part{result("gone", "late")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run it"}}},
+				{Role: "assistant", Parts: []ir.Part{call("Bash:0#a65b6a5e")}},
+				{Role: "user", Parts: []ir.Part{result("gone", "late")}},
+			},
+		},
+	}
 	_, msgs := messagesTrace(t, r)
 	id := anthropicOutID("Bash:0#a65b6a5e")
 	if msgs[1].Content[0].ID != id {
@@ -330,11 +355,15 @@ func TestMessagesUpstreamAnswersABrokenToolExchange(t *testing.T) {
 // A call answered twice keeps its first answer, and only that one goes
 // out: Anthropic takes one tool_result per tool_use.
 func TestMessagesSecondAnswerDropped(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run it"}}},
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "user", Parts: []Part{result("A", "first"), result("A", "again")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run it"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "user", Parts: []ir.Part{result("A", "first"), result("A", "again")}},
+			},
+		},
+	}
 	trace, msgs := messagesTrace(t, r)
 	if want := "user assistant(A) user[A]"; trace != want {
 		t.Fatalf("trace = %q, want %q", trace, want)

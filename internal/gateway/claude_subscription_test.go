@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
@@ -27,7 +28,7 @@ import (
 // fell back to Opus 5 on that turn alone). A conversation with a reply in
 // it is still told with who said what.
 func TestClaudeFirstTurnGoesAsSaid(t *testing.T) {
-	said := func(text string) []Part { return []Part{{Kind: Text, Text: text}} }
+	said := func(text string) []ir.Part { return []ir.Part{{Kind: ir.Text, Text: text}} }
 	render := func(r *Request) string {
 		t.Helper()
 		blocks, err := renderClaudePrompt(r)
@@ -37,17 +38,21 @@ func TestClaudeFirstTurnGoesAsSaid(t *testing.T) {
 		return strings.TrimSpace(blocks[len(blocks)-1]["text"].(string))
 	}
 	for _, system := range []string{"", "You are a helpful assistant."} {
-		if got := render(&Request{System: system, Messages: []Message{{Role: "user", Parts: said("你好")}}}); got != "你好" {
+		if got := render(&Request{Request: ir.Request{System: system, Messages: []ir.Message{{Role: "user", Parts: said("你好")}}}}); got != "你好" {
 			t.Errorf("system %q: the lone message went out as %q", system, got)
 		}
 	}
 	// Claude Code 2.1.325 and later: its context, the user's words, then its
 	// environment as a message of its own, which goes with the instructions
 	// (callerContext), not after the user's words
-	ccReq := &Request{Messages: []Message{
-		{Role: "user", Parts: said("<system-reminder>\nctx\n</system-reminder>\n你好")},
-		{Role: "system", Parts: said("# Environment\n - Primary working directory: /home/user/work/proj")},
-	}}
+	ccReq := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: said("<system-reminder>\nctx\n</system-reminder>\n你好")},
+				{Role: "system", Parts: said("# Environment\n - Primary working directory: /home/user/work/proj")},
+			},
+		},
+	}
 	blocks, err := renderClaudePrompt(ccReq)
 	if err != nil {
 		t.Fatal(err)
@@ -61,11 +66,15 @@ func TestClaudeFirstTurnGoesAsSaid(t *testing.T) {
 	if cc := strings.TrimSpace(turn); cc != "<system-reminder>\nctx\n</system-reminder>\n你好" || !strings.Contains(whole[:len(whole)-len(turn)], "# Environment\n - Primary working directory: /home/user/work/proj") {
 		t.Errorf("Claude Code's first turn went out as %q", whole)
 	}
-	again := render(&Request{Messages: []Message{
-		{Role: "user", Parts: said("你好")},
-		{Role: "assistant", Parts: said("你好！")},
-		{Role: "user", Parts: said("再见")},
-	}})
+	again := render(&Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: said("你好")},
+				{Role: "assistant", Parts: said("你好！")},
+				{Role: "user", Parts: said("再见")},
+			},
+		},
+	})
 	if !strings.Contains(again, "Human: 你好") || !strings.Contains(again, "Assistant: 你好！") || !strings.Contains(again, "Human: 再见") {
 		t.Errorf("a conversation with a reply lost who said what: %q", again)
 	}
@@ -73,8 +82,10 @@ func TestClaudeFirstTurnGoesAsSaid(t *testing.T) {
 
 func TestClaudeSubscriptionPromptKeepsForeignHarnessOutOfSystem(t *testing.T) {
 	r := &Request{
-		System:   "You are an expert coding assistant operating inside pi\nsee docs/custom-provider.md and docs/packages.md",
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hello"}}}},
+		Request: ir.Request{
+			System:   "You are an expert coding assistant operating inside pi\nsee docs/custom-provider.md and docs/packages.md",
+			Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hello"}}}},
+		},
 	}
 	blocks, err := renderClaudePrompt(r)
 	if err != nil {
@@ -283,7 +294,7 @@ func TestClaudeRunKeptForTheNextTurn(t *testing.T) {
 		t.Helper()
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"system":"be brief","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":` + msgs + `}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -328,7 +339,7 @@ func TestClaudeOneOffAskNotKept(t *testing.T) {
 		t.Helper()
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":` + msgs + `}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -367,17 +378,17 @@ func TestClaudeOneOffAskNotKept(t *testing.T) {
 func TestSubscriptionStreamErrorIsTheEnd(t *testing.T) {
 	s := New()
 	for _, from := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses} {
-		start := func(ctx context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
-			ch := make(chan Event, 3)
-			ch <- Event{Kind: KStart}
-			ch <- Event{Kind: KText, Text: "half"}
-			ch <- Event{Kind: KError, Text: "it died"}
+		start := func(ctx context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
+			ch := make(chan ir.Event, 3)
+			ch <- ir.Event{Kind: ir.KStart}
+			ch <- ir.Event{Kind: ir.KText, Text: "half"}
+			ch <- ir.Event{Kind: ir.KError, Text: "it died"}
 			close(ch)
 			return &subscriptionRun{bridge: s.subscription}, ch, nil
 		}
 		body := `{"model":"m","max_tokens":10,"stream":true,"messages":[{"role":"user","content":"hi"}],"input":"hi"}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		code, failed := s.serveSubscription(rec, httptest.NewRequest("POST", "/", strings.NewReader(body)), from, "Agent", "m", "", []byte(body), &u, start)
 		out := rec.Body.String()
 		if code != 200 || failed != "it died" || !strings.Contains(out, "it died") {
@@ -429,27 +440,27 @@ func TestClaudeOwnWebSearchStaysInside(t *testing.T) {
 	seg := run.attach()
 	go run.readOutput(strings.NewReader(strings.Join(lines, "\n") + "\n"))
 	var got []string
-	var usage Usage
+	var usage ir.Usage
 	for e := range seg {
 		switch e.Kind {
-		case KStart:
+		case ir.KStart:
 			got = append(got, "start:"+e.MsgID)
-			usage.add(e.Usage)
-		case KText:
+			usage.Add(e.Usage)
+		case ir.KText:
 			got = append(got, "text:"+e.Text)
-		case KToolStart, KToolArgs:
+		case ir.KToolStart, ir.KToolArgs:
 			got = append(got, "tool:"+e.Name+e.Text)
-		case KStop:
+		case ir.KStop:
 			got = append(got, "stop:"+e.Stop)
-		case KUsage:
-			usage.add(e.Usage)
+		case ir.KUsage:
+			usage.Add(e.Usage)
 		}
 	}
 	if s := strings.Join(got, "|"); s != "start:m1|text:Let me look. |text:Go 1.27.1|stop:stop" {
 		t.Fatalf("events: %s", s)
 	}
 	// the prompt told is the answering message's, both billed
-	if usage.Input != 30 || usage.Output != 12 || usage.billed().Input != 40 {
+	if usage.Input != 30 || usage.Output != 12 || usage.Billed().Input != 40 {
 		t.Fatalf("usage: %+v", usage)
 	}
 }
@@ -499,7 +510,7 @@ func TestClaudeRunLetGoWhenTheConversationMovedOn(t *testing.T) {
 		t.Helper()
 		body := `{"model":"` + model + `","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":` + msgs + `}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, model, []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -669,7 +680,7 @@ done
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":` + stream + `,"messages":[{"role":"user","content":"ping"}]}`
 		done := make(chan int, 1)
 		go func() {
-			var u Usage
+			var u ir.Usage
 			code, _ := s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
 			done <- code
 		}()
@@ -722,7 +733,7 @@ done
 		t.Helper()
 		body := `{"model":"claude-opus-5-5","max_tokens":32000,"thinking":{"type":"adaptive"},"output_config":{"effort":"` + effort + `"},"system":"be brief","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":` + msgs + `}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-opus-5-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -776,17 +787,17 @@ done
 // past calls of the tools the caller offers are told under the run's names;
 // a call of one it doesn't offer (its framework's own) keeps its name.
 func TestClaudePromptTellsPastCallsByTheRunsNames(t *testing.T) {
-	msgs := []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run the tests"}}},
-		{Role: "assistant", Parts: []Part{
-			{Kind: ToolCall, ID: "toolu_1", Name: "Bash", Args: json.RawMessage(`{"command":"go test ./..."}`)},
-			{Kind: ToolCall, ID: "toolu_2", Name: "team_sync", Args: json.RawMessage(`{}`)},
+	msgs := []ir.Message{
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run the tests"}}},
+		{Role: "assistant", Parts: []ir.Part{
+			{Kind: ir.ToolCall, ID: "toolu_1", Name: "Bash", Args: json.RawMessage(`{"command":"go test ./..."}`)},
+			{Kind: ir.ToolCall, ID: "toolu_2", Name: "team_sync", Args: json.RawMessage(`{}`)},
 		}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "toolu_1", Text: "ok"}, {Kind: ToolResult, CallID: "toolu_2", Text: "synced"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "All pass."}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "and lint?"}}},
+		{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "toolu_1", Text: "ok"}, {Kind: ir.ToolResult, CallID: "toolu_2", Text: "synced"}}},
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "All pass."}}},
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "and lint?"}}},
 	}
-	tools := []Tool{{Name: "Bash"}, {Name: "Read"}}
+	tools := []ir.Tool{{Name: "Bash"}, {Name: "Read"}}
 	text := func(blocks []map[string]any) string {
 		var b strings.Builder
 		for _, block := range blocks {
@@ -804,14 +815,14 @@ func TestClaudePromptTellsPastCallsByTheRunsNames(t *testing.T) {
 			t.Errorf("%s: a call of a tool the caller doesn't offer lost its name: %q", what, got)
 		}
 	}
-	blocks, err := renderClaudePrompt(&Request{Messages: msgs, Tools: tools})
+	blocks, err := renderClaudePrompt(&Request{Request: ir.Request{Messages: msgs, Tools: tools}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	check("started anew", text(blocks))
 	check("next turn", text(renderClaudeTurn(msgs[1:], tools)))
 
-	blocks, _ = renderClaudePrompt(&Request{Messages: msgs[:1], Tools: tools, ToolChoice: "name:Read"})
+	blocks, _ = renderClaudePrompt(&Request{Request: ir.Request{Messages: msgs[:1], Tools: tools, ToolChoice: "name:Read"}})
 	if got := text(blocks); !strings.Contains(got, "You must call the mcp__magpie__Read tool.") {
 		t.Errorf("a forced tool is named as the caller has it, not as the run can call it: %q", got)
 	}
@@ -854,21 +865,21 @@ func TestClaudeWebSearchUsesOwnUnlessSearchAll(t *testing.T) {
 		s := New()
 		var gotWeb bool
 		var gotTools []string
-		start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+		start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 			gotWeb = req.WebSearch
 			for _, tl := range req.Tools {
 				gotTools = append(gotTools, tl.Name)
 			}
-			ch := make(chan Event, 3)
-			ch <- Event{Kind: KStart, MsgID: "m1", Model: "claude-sonnet-5"}
-			ch <- Event{Kind: KText, Text: "ok"}
-			ch <- Event{Kind: KStop, Stop: "stop"}
+			ch := make(chan ir.Event, 3)
+			ch <- ir.Event{Kind: ir.KStart, MsgID: "m1", Model: "claude-sonnet-5"}
+			ch <- ir.Event{Kind: ir.KText, Text: "ok"}
+			ch <- ir.Event{Kind: ir.KStop, Stop: "stop"}
 			close(ch)
 			return &subscriptionRun{bridge: s.subscription}, ch, nil
 		}
 		rec := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)).WithContext(ctx)
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveSubscription(rec, r, from, "Claude Code", "claude-sonnet-5", "", []byte(body), &u, start); code != 200 {
 			t.Fatalf("%s: %d %s", from, code, msg)
 		}
@@ -948,7 +959,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 		_ = os.Remove(mcpOut)
 		setSearchAll(searchAll, searcher)
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)).WithContext(ctx)
 		if code, msg := srv.serveClaudeSubscription(rec, req, provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)

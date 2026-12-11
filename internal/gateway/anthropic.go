@@ -15,6 +15,8 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -154,7 +156,7 @@ func readAnthropic(body []byte, clientMarks, facts bool) (*Request, error) {
 	return readAdvised(body, clientMarks, facts, false)
 }
 
-func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
+func anthropicFactBlocksInto(out []ir.Part, arr []byte) ([]ir.Part, bool) {
 	base := len(out)
 	for ei := fastjson.SkipSpace(arr, 1); ei < len(arr) && arr[ei] != ']'; {
 		es := ei
@@ -281,10 +283,10 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 						return out[:base], false
 					}
 				}
-				out = append(out, Part{Kind: Text, Text: t, block: true})
+				out = append(out, ir.Part{Kind: ir.Text, Text: t, Block: true})
 			case "image":
 				if len(sourceRaw) > 0 && sourceRaw[0] == '{' {
-					out = append(out, Part{Kind: Image, block: true})
+					out = append(out, ir.Part{Kind: ir.Image, Block: true})
 				}
 			case "video":
 				if len(sourceRaw) > 0 && sourceRaw[0] == '{' {
@@ -293,7 +295,7 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 						src = srcURL
 					}
 					if fastjson.DataNonEmpty(src) {
-						out = append(out, Part{Kind: File, block: true})
+						out = append(out, ir.Part{Kind: ir.File, Block: true})
 					}
 				}
 			case "document":
@@ -307,15 +309,15 @@ func anthropicFactBlocksInto(out []Part, arr []byte) ([]Part, bool) {
 								return out[:base], false
 							}
 						}
-						out = append(out, Part{Kind: Text, Text: t, block: true})
+						out = append(out, ir.Part{Kind: ir.Text, Text: t, Block: true})
 					case string(srcType) == "base64" && fastjson.StringNonEmpty(srcData):
-						out = append(out, Part{Kind: File, block: true})
+						out = append(out, ir.Part{Kind: ir.File, Block: true})
 					case fastjson.StringNonEmpty(srcURL):
-						out = append(out, Part{Kind: File, block: true})
+						out = append(out, ir.Part{Kind: ir.File, Block: true})
 					}
 				}
 			case "tool_result":
-				out = append(out, Part{Kind: ToolResult})
+				out = append(out, ir.Part{Kind: ir.ToolResult})
 			}
 		}
 	nextElem:
@@ -337,8 +339,18 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 	if err := decode(body, &a); err != nil {
 		return nil, fmt.Errorf("invalid request: %v", err)
 	}
-	r := &Request{Model: a.Model, System: stringOrText(a.System), MaxTokens: a.MaxTokens,
-		Temp: a.Temperature, TopP: a.TopP, Stop: a.StopSequences, Stream: a.Stream, Fast: a.Speed == "fast"}
+	r := &Request{
+		Request: ir.Request{
+			Model:     a.Model,
+			System:    stringOrText(a.System),
+			MaxTokens: a.MaxTokens,
+			Temp:      a.Temperature,
+			TopP:      a.TopP,
+			Stop:      a.StopSequences,
+			Stream:    a.Stream,
+			Fast:      a.Speed == "fast",
+		},
+	}
 	if len(a.System) > 0 {
 		r.systemRaw = []json.RawMessage{a.System}
 	}
@@ -360,18 +372,18 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 		r.Metadata = a.Metadata
 	}
 	if oc := a.OutputConfig; oc != nil && oc.Format != nil && oc.Format.Type == "json_schema" && len(oc.Format.Schema) > 0 {
-		r.Format = &Format{Type: "json_schema", Name: formatName, Schema: oc.Format.Schema}
+		r.Format = &ir.Format{Type: "json_schema", Name: formatName, Schema: oc.Format.Schema}
 	}
-	r.Messages = make([]Message, 0, len(a.Messages))
-	var partArena []Part
+	r.Messages = make([]ir.Message, 0, len(a.Messages))
+	var partArena []ir.Part
 	if facts && len(a.Messages) > 0 {
-		partArena = make([]Part, 0, len(a.Messages))
+		partArena = make([]ir.Part, 0, len(a.Messages))
 	}
 	// the cards magpie showed, sent back as the client's own calls
 	// (ownCardCall): nothing, as the cards are, with their results
 	var cardsGone map[string]bool
 	for mi, m := range a.Messages {
-		msg := Message{Role: m.Role}
+		msg := ir.Message{Role: m.Role}
 		cards := 0 // the blocks of such cards in this message
 		if facts && m.Role == "assistant" {
 			r.Messages = append(r.Messages, msg)
@@ -383,7 +395,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 			if sv, ok := fastjson.FactStringView(trimmed); ok {
 				if sv != "" {
 					start := len(partArena)
-					partArena = append(partArena, Part{Kind: Text, Text: sv})
+					partArena = append(partArena, ir.Part{Kind: ir.Text, Text: sv})
 					msg.Parts = partArena[start:len(partArena):len(partArena)]
 				}
 				r.Messages = append(r.Messages, msg)
@@ -403,7 +415,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 		}
 		if (len(trimmed) == 0 || trimmed[0] != '[') && fastjson.Decode(m.Content, &s) == nil {
 			if s != "" {
-				msg.Parts = append(msg.Parts, Part{Kind: Text, Text: s})
+				msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Text, Text: s})
 			}
 		} else {
 			var blocks []aBlock
@@ -415,10 +427,10 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				before := len(msg.Parts)
 				switch b.Type {
 				case "text":
-					msg.Parts = append(msg.Parts, Part{Kind: Text, Text: b.Text, block: true})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Text, Text: b.Text, Block: true})
 				case "image":
 					if b.Source != nil {
-						msg.Parts = append(msg.Parts, Part{Kind: Image, MediaType: b.Source.MediaType, Data: b.Source.Data, URL: b.Source.URL, block: true})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Image, MediaType: b.Source.MediaType, Data: b.Source.Data, URL: b.Source.URL, Block: true})
 					}
 				case "video":
 					// MiniMax's Anthropic endpoint takes a video in the image
@@ -426,7 +438,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 					// builder sends on or turns away, never leaves out
 					if b.Source != nil {
 						if v, ok := videoPart(cmp.Or(b.Source.Data, b.Source.URL), cmp.Or(b.Source.MediaType, "video/mp4"), ""); ok {
-							v.block = true
+							v.Block = true
 							msg.Parts = append(msg.Parts, v)
 						}
 					}
@@ -438,11 +450,11 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 					switch {
 					case b.Source == nil:
 					case b.Source.Type == "text":
-						msg.Parts = append(msg.Parts, Part{Kind: Text, Text: b.Source.Data, block: true})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Text, Text: b.Source.Data, Block: true})
 					case b.Source.Type == "base64" && b.Source.Data != "":
-						msg.Parts = append(msg.Parts, Part{Kind: File, MediaType: b.Source.MediaType, Data: b.Source.Data, block: true})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.File, MediaType: b.Source.MediaType, Data: b.Source.Data, Block: true})
 					case b.Source.URL != "":
-						msg.Parts = append(msg.Parts, Part{Kind: File, MediaType: b.Source.MediaType, URL: b.Source.URL, block: true})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.File, MediaType: b.Source.MediaType, URL: b.Source.URL, Block: true})
 					}
 				case "tool_use":
 					if ownCardCall(b.Name, b.ID) {
@@ -453,7 +465,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 						cards++
 						break
 					}
-					msg.Parts = append(msg.Parts, Part{Kind: ToolCall, ID: anthropicInID(b.ID), Name: b.Name, Args: b.Input, block: true})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolCall, ID: anthropicInID(b.ID), Name: b.Name, Args: b.Input, Block: true})
 				case "tool_result":
 					// facts never read the assistant's calls: an id of
 					// magpie's is enough there
@@ -462,22 +474,22 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 						break
 					}
 					if facts {
-						msg.Parts = append(msg.Parts, Part{Kind: ToolResult, CallID: anthropicInID(b.ToolUseID)})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolResult, CallID: anthropicInID(b.ToolUseID)})
 						break
 					}
 					out, images, audio := toolOutput(b.Content)
-					msg.Parts = append(msg.Parts, Part{Kind: ToolResult, CallID: anthropicInID(b.ToolUseID), Text: out, Images: images, Audio: audio, IsError: b.IsError, Loads: toolRefs(b.Content), block: true})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolResult, CallID: anthropicInID(b.ToolUseID), Text: out, Images: images, Audio: audio, IsError: b.IsError, Loads: toolRefs(b.Content), Block: true})
 				case "thinking":
-					msg.Parts = append(msg.Parts, Part{Kind: Thinking, Text: b.Thinking, Signature: b.Signature, block: true})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Thinking, Text: b.Thinking, Signature: b.Signature, Block: true})
 				case "server_tool_use":
 					// the advisor's call, as magpie gave it (advisor_serve.go)
 					if advised && b.Name == advisorTool {
-						msg.Parts = append(msg.Parts, Part{Kind: ToolCall, ID: adviceInID(b.ID), Name: advisorTool, Args: json.RawMessage(`{}`), block: true})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolCall, ID: adviceInID(b.ID), Name: advisorTool, Args: json.RawMessage(`{}`), Block: true})
 					}
 				case "advisor_tool_result", "advisor_tool_result_error":
 					if advised {
 						text, failed := adviceOf(b.Content)
-						msg.Parts = append(msg.Parts, Part{Kind: ToolResult, CallID: adviceInID(b.ToolUseID), Text: text, IsError: failed, block: true})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolResult, CallID: adviceInID(b.ToolUseID), Text: text, IsError: failed, Block: true})
 					}
 				case "redacted_thinking":
 					// Claude's reasoning its safety systems sealed: it
@@ -487,13 +499,13 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 						_ = fastjson.Decode(m.Content, &raws)
 					}
 					if i < len(raws) {
-						msg.Parts = append(msg.Parts, Part{Kind: Thinking, Sealed: raws[i], SealedBy: sealAnthropic, block: true})
+						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Thinking, Sealed: raws[i], SealedBy: ir.SealAnthropic, Block: true})
 					}
 				}
 				if clientMarks && !(mi == len(a.Messages)-1 && i == len(blocks)-1) {
 					if ttl := cacheTTL(b.CacheControl); ttl != "" {
 						if len(msg.Parts) > before && renderedCacheBlock(b) {
-							msg.Parts[len(msg.Parts)-1].cache = ttl
+							msg.Parts[len(msg.Parts)-1].Cache = ttl
 						} else {
 							r.clientCache.droppedMessages++
 						}
@@ -533,7 +545,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				// have the model call a tool it hasn't got (advisor.go)
 				for i := range r.Messages {
 					for j, pt := range r.Messages[i].Parts {
-						if pt.Kind == Text {
+						if pt.Kind == ir.Text {
 							r.Messages[i].Parts[j].Text, _ = advisorGoneIn(pt.Text)
 						}
 					}
@@ -545,7 +557,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 			// only keeps Anthropic's deferred loading on; never to be called
 			continue
 		}
-		r.Tools = append(r.Tools, Tool{Name: t.Name, Description: t.Description, Schema: t.InputSchema, Deferred: t.DeferLoading})
+		r.Tools = append(r.Tools, ir.Tool{Name: t.Name, Description: t.Description, Schema: t.InputSchema, Deferred: t.DeferLoading})
 	}
 	if tc := a.ToolChoice; tc != nil {
 		switch tc.Type {
@@ -569,9 +581,9 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 		r.ThinkOff = true
 	} else if th != nil && (th.Type == "enabled" || th.Type == "adaptive") {
 		r.Thinking = true
-		r.Effort = effortOfBudget(th.BudgetTokens)
-		if oc := a.OutputConfig; oc != nil && effortOf(oc.Effort) != "" {
-			r.Effort = effortOf(oc.Effort)
+		r.Effort = ir.EffortOfBudget(th.BudgetTokens)
+		if oc := a.OutputConfig; oc != nil && ir.EffortOf(oc.Effort) != "" {
+			r.Effort = ir.EffortOf(oc.Effort)
 		} else if e := turnEffort(body); e != "" {
 			// the level of the turn, kept in a message of its own (Claude
 			// Desktop's and Claude Code's {role: "system"} message with an
@@ -591,7 +603,7 @@ func turnEffort(body []byte) string {
 	}
 	last := ""
 	for _, e := range gjson.GetBytes(body, "messages.#.output_config.effort").Array() {
-		if v := effortOf(e.String()); v != "" {
+		if v := ir.EffortOf(e.String()); v != "" {
 			last = v
 		}
 	}
@@ -905,9 +917,9 @@ func asAdaptive(body []byte) []byte {
 	// parseAnthropicRequest, over it (a High asked as 31999 went on as max;
 	// DIYgod on X)
 	if fastjson.TopGet(body, "output_config").Get("effort").String() == "" && turnEffort(body) == "" {
-		if e := effortOfBudget(int(th.Get("budget_tokens").Int())); e != "" {
+		if e := ir.EffortOfBudget(int(th.Get("budget_tokens").Int())); e != "" {
 			if e == "xhigh" {
-				e = "max" // a budget can't tell xhigh from max (budgetOf), and 4.6 has no xhigh
+				e = "max" // a budget can't tell xhigh from max (ir.BudgetOf), and 4.6 has no xhigh
 			}
 			oc, _ := fastjson.TopGet(body, "output_config").Value().(map[string]any)
 			if oc == nil {
@@ -1201,7 +1213,7 @@ func isDeepSeekAnthropic(p provider.Provider, to provider.Protocol) bool {
 // deepseekEfforts are the levels DeepSeek's models think at: its thinking
 // guide maps minimal to low, medium and xhigh to high, and ultra to max.
 // A budget a client sent is fitted to them when the model's own list is
-// unknown, so 32000 (max, as budgetOf gives it) asks max, not xhigh,
+// unknown, so 32000 (max, as ir.BudgetOf gives it) asks max, not xhigh,
 // which DeepSeek would read as high.
 var deepseekEfforts = []string{"low", "high", "max"}
 
@@ -1265,12 +1277,12 @@ func withOutputEffort(body []byte, levels []string) []byte {
 	if oc == nil {
 		oc = map[string]any{}
 	}
-	oc["effort"] = fitEffort(e, levels)
+	oc["effort"] = ir.FitEffort(e, levels)
 	return withFields(body, map[string]any{"output_config": oc})
 }
 
 // imageBlock is an image as an Anthropic block: inline, or by its URL.
-func imageBlock(p Part) aBlock {
+func imageBlock(p ir.Part) aBlock {
 	b := aBlock{Type: "image"}
 	b.Source = &struct {
 		Type      string `json:"type"`
@@ -1307,7 +1319,7 @@ func buildAnthropic(r *Request, model string) []byte {
 // upstream's (outputEffortAt).
 func anthropicBody(r *Request, model, host string, replay bool) []byte {
 	r = responseInstructions(r)
-	if r.Format != nil && r.Format.schema() == nil {
+	if r.Format != nil && r.Format.AnswerSchema() == nil {
 		// output_config.format takes a schema only: any JSON object is
 		// asked for in words
 		r = r.inSystem()
@@ -1327,14 +1339,14 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 		var results, rest []aBlock
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case Text:
+			case ir.Text:
 				if strings.TrimSpace(p.Text) != "" {
-					rest = append(rest, aBlock{Type: "text", Text: p.Text, CacheControl: partMark(p.cache)})
+					rest = append(rest, aBlock{Type: "text", Text: p.Text, CacheControl: partMark(p.Cache)})
 				}
-			case File:
+			case ir.File:
 				if isVideo(p) && !r.videoOff {
 					b := videoBlock(p)
-					b.CacheControl = partMark(p.cache)
+					b.CacheControl = partMark(p.Cache)
 					rest = append(rest, b)
 					break
 				}
@@ -1343,7 +1355,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 					// user's and inline: agy-cli's plugin takes no sound
 					// by its address, nor one in the model's turn
 					b := imageBlock(p)
-					b.Type, b.CacheControl = "audio", partMark(p.cache)
+					b.Type, b.CacheControl = "audio", partMark(p.Cache)
 					rest = append(rest, b)
 					break
 				}
@@ -1358,18 +1370,18 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 						URL       string `json:"url,omitempty"`
 					}{Type: "base64", MediaType: p.MediaType, Data: p.Data}})
 				} else {
-					rest = append(rest, aBlock{Type: "text", Text: attachmentText(p)})
+					rest = append(rest, aBlock{Type: "text", Text: ir.AttachmentText(p)})
 				}
-			case Image:
+			case ir.Image:
 				b := imageBlock(p)
-				b.CacheControl = partMark(p.cache)
+				b.CacheControl = partMark(p.Cache)
 				rest = append(rest, b)
-			case ToolCall:
+			case ir.ToolCall:
 				// Anthropic takes a tool_use id only of [A-Za-z0-9_-]:
 				// another vendor's call (Devin's "Bash:0#…") goes as
 				// anthropicOutID makes it, its result named the same
-				rest = append(rest, aBlock{Type: "tool_use", ID: anthropicOutID(p.ID), Name: p.Name, Input: argsOf(p), CacheControl: partMark(p.cache)})
-			case ToolResult:
+				rest = append(rest, aBlock{Type: "tool_use", ID: anthropicOutID(p.ID), Name: p.Name, Input: ir.ArgsOf(p), CacheControl: partMark(p.Cache)})
+			case ir.ToolResult:
 				c, _ := json.Marshal(p.Text)
 				if len(p.Images) > 0 {
 					// a tool_result holds images beside its text
@@ -1382,9 +1394,9 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 					}
 					c, _ = json.Marshal(blocks)
 				}
-				results = append(results, aBlock{Type: "tool_result", ToolUseID: anthropicOutID(p.CallID), Content: c, IsError: p.IsError, CacheControl: partMark(p.cache)})
-			case Thinking:
-				if p.sealedBy(sealAnthropic) {
+				results = append(results, aBlock{Type: "tool_result", ToolUseID: anthropicOutID(p.CallID), Content: c, IsError: p.IsError, CacheControl: partMark(p.Cache)})
+			case ir.Thinking:
+				if p.IsSealedBy(ir.SealAnthropic) {
 					rest = append(rest, aBlock{Type: "redacted_thinking", sealed: p.Sealed})
 				} else if p.Signature != "" {
 					rest = append(rest, aBlock{Type: "thinking", Thinking: p.Text, Signature: p.Signature})
@@ -1471,7 +1483,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 			}
 			out["output_config"] = map[string]any{"effort": e}
 		}
-	} else if budget := budgetOf(r.Effort); think && (r.MaxTokens <= 0 || r.MaxTokens > 2048) {
+	} else if budget := ir.BudgetOf(r.Effort); think && (r.MaxTokens <= 0 || r.MaxTokens > 2048) {
 		if r.MaxTokens > 0 {
 			// the client's cap is what the model can write (Pi sends the
 			// model's own output limit): the budget fits under it, leaving
@@ -1490,7 +1502,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 	} else if r.TopP != nil {
 		out["top_p"] = *r.TopP
 	}
-	if s := r.Format.schema(); len(s) > 0 {
+	if s := r.Format.AnswerSchema(); len(s) > 0 {
 		oc, _ := out["output_config"].(map[string]any)
 		if oc == nil {
 			oc = map[string]any{}
@@ -1516,7 +1528,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 	stubbed := false
 	if len(rTools) == 0 && !r.WebSearch {
 		for _, n := range historyCallNames(r) {
-			rTools = append(rTools, Tool{Name: n, Description: stubToolDescription})
+			rTools = append(rTools, ir.Tool{Name: n, Description: stubToolDescription})
 			stubbed = true
 		}
 	}
@@ -1705,7 +1717,7 @@ type anthropicDecoder struct {
 	searches     map[string]*strings.Builder
 }
 
-func (d *anthropicDecoder) decode(data string, emit func(Event)) error {
+func (d *anthropicDecoder) decode(data string, emit func(ir.Event)) error {
 	var ev struct {
 		Type         string `json:"type"`
 		Index        int    `json:"index"`
@@ -1758,7 +1770,7 @@ func (d *anthropicDecoder) decode(data string, emit func(Event)) error {
 				}
 				var results []struct {
 					Type string `json:"type"`
-					Hit
+					ir.Hit
 				}
 				if fastjson.Decode([]byte(input.String()), &query) != nil || fastjson.Decode(b.Content, &results) != nil || results == nil {
 					return nil // an error result is no completed search
@@ -1770,13 +1782,13 @@ func (d *anthropicDecoder) decode(data string, emit func(Event)) error {
 				if q == "" && len(query.Queries) > 0 {
 					q = strings.Join(query.Queries, "; ")
 				}
-				hits := make([]Hit, 0, len(results))
+				hits := make([]ir.Hit, 0, len(results))
 				for _, r := range results {
 					if r.Type == "web_search_result" && r.URL != "" {
 						hits = append(hits, r.Hit)
 					}
 				}
-				emit(Event{Kind: KSearch, Text: q, Hits: hits})
+				emit(ir.Event{Kind: ir.KSearch, Text: q, Hits: hits})
 				return nil
 			}
 			if ev.ContentBlock.Type == "tool_use" && fullInput(ev.ContentBlock.Input) {
@@ -1784,7 +1796,7 @@ func (d *anthropicDecoder) decode(data string, emit func(Event)) error {
 					return err
 				}
 				d.whole[ev.Index] = true
-				emit(Event{Kind: KToolArgs, Text: string(ev.ContentBlock.Input)})
+				emit(ir.Event{Kind: ir.KToolArgs, Text: string(ev.ContentBlock.Input)})
 				return nil
 			}
 		case "content_block_delta", "content_block_stop":
@@ -1813,7 +1825,7 @@ func fullInput(in json.RawMessage) bool {
 }
 
 // decodeAnthropic turns an Anthropic event stream into events.
-func decodeAnthropic(data string, emit func(Event)) error {
+func decodeAnthropic(data string, emit func(ir.Event)) error {
 	var ev struct {
 		Type    string `json:"type"`
 		Message struct {
@@ -1860,24 +1872,24 @@ func decodeAnthropic(data string, emit func(Event)) error {
 	}
 	switch ev.Type {
 	case "message_start":
-		emit(Event{Kind: KStart, MsgID: ev.Message.ID, Model: ev.Message.Model, Usage: ev.Message.Usage.usage()})
+		emit(ir.Event{Kind: ir.KStart, MsgID: ev.Message.ID, Model: ev.Message.Model, Usage: ev.Message.Usage.usage()})
 	case "content_block_start":
 		switch ev.ContentBlock.Type {
 		case "tool_use":
-			emit(Event{Kind: KToolStart, ID: ev.ContentBlock.ID, Name: ev.ContentBlock.Name})
+			emit(ir.Event{Kind: ir.KToolStart, ID: ev.ContentBlock.ID, Name: ev.ContentBlock.Name})
 		case "text":
 			if ev.ContentBlock.Text != "" {
-				emit(Event{Kind: KText, Text: ev.ContentBlock.Text})
+				emit(ir.Event{Kind: ir.KText, Text: ev.ContentBlock.Text})
 			}
 		case "thinking":
 			// a block of its own, even signed with no text in it, or
 			// right after another (#1445)
-			emit(Event{Kind: KThinkStart})
+			emit(ir.Event{Kind: ir.KThinkStart})
 			if ev.ContentBlock.Thinking != "" {
-				emit(Event{Kind: KThink, Text: ev.ContentBlock.Thinking})
+				emit(ir.Event{Kind: ir.KThink, Text: ev.ContentBlock.Thinking})
 			}
 			if ev.ContentBlock.Signature != "" {
-				emit(Event{Kind: KSig, Name: sealAnthropic, Text: ev.ContentBlock.Signature})
+				emit(ir.Event{Kind: ir.KSig, Name: ir.SealAnthropic, Text: ev.ContentBlock.Signature})
 			}
 		case "redacted_thinking":
 			// sealed whole: it goes on as it came, to Messages only
@@ -1885,29 +1897,29 @@ func decodeAnthropic(data string, emit func(Event)) error {
 				Block json.RawMessage `json:"content_block"`
 			}
 			if fastjson.Decode([]byte(data), &whole) == nil && len(whole.Block) > 0 {
-				emit(Event{Kind: KSealed, Name: sealAnthropic, Text: string(whole.Block)})
+				emit(ir.Event{Kind: ir.KSealed, Name: ir.SealAnthropic, Text: string(whole.Block)})
 			}
 		}
 	case "content_block_delta":
 		switch ev.Delta.Type {
 		case "text_delta":
-			emit(Event{Kind: KText, Text: ev.Delta.Text})
+			emit(ir.Event{Kind: ir.KText, Text: ev.Delta.Text})
 		case "input_json_delta":
-			emit(Event{Kind: KToolArgs, Text: ev.Delta.PartialJSON})
+			emit(ir.Event{Kind: ir.KToolArgs, Text: ev.Delta.PartialJSON})
 		case "thinking_delta":
-			emit(Event{Kind: KThink, Text: ev.Delta.Thinking, Estimated: ev.Delta.EstimatedTokens})
+			emit(ir.Event{Kind: ir.KThink, Text: ev.Delta.Thinking, Estimated: ev.Delta.EstimatedTokens})
 		case "signature_delta":
-			emit(Event{Kind: KSig, Name: sealAnthropic, Text: ev.Delta.Signature})
+			emit(ir.Event{Kind: ir.KSig, Name: ir.SealAnthropic, Text: ev.Delta.Signature})
 		}
 	case "message_delta":
 		if ev.Delta.StopReason != "" {
-			emit(Event{Kind: KStop, Stop: stopFromAnthropic(ev.Delta.StopReason), AnthropicStop: ev.Delta.StopReason, StopSequence: ev.Delta.StopSequence})
+			emit(ir.Event{Kind: ir.KStop, Stop: stopFromAnthropic(ev.Delta.StopReason), AnthropicStop: ev.Delta.StopReason, StopSequence: ev.Delta.StopSequence})
 		}
 		var review json.RawMessage
 		if r := ev.Delta.SafeguardResults; len(r) > 0 && string(r) != "null" {
 			review = r
 		}
-		emit(Event{Kind: KUsage, Usage: ev.Usage.usage(), SafeguardResults: review, StopDetails: stopDetails(ev.Delta.StopDetails)})
+		emit(ir.Event{Kind: ir.KUsage, Usage: ev.Usage.usage(), SafeguardResults: review, StopDetails: stopDetails(ev.Delta.StopDetails)})
 	case "error":
 		code, status, said := filterRefused(data)
 		if status == 0 {
@@ -1915,7 +1927,7 @@ func decodeAnthropic(data string, emit func(Event)) error {
 			// overloaded_error said in other words failed as a 502 (#9421)
 			status = eventStatus(data)
 		}
-		emit(Event{Kind: KError, Text: cmp.Or(ev.Error.Message, ev.Error.Type, streamErrorText(data)), Code: code, Status: status, Said: said,
+		emit(ir.Event{Kind: ir.KError, Text: cmp.Or(ev.Error.Message, ev.Error.Type, streamErrorText(data)), Code: code, Status: status, Said: said,
 			Resets: saidResets(data, time.Now()), VendorCode: streamErrorCode(data, code)})
 	}
 	return nil
@@ -1987,24 +1999,24 @@ type aCounts struct {
 }
 
 // usage is c as magpie counts, nil when it counts nothing.
-func (c *aCounts) usage() *Usage {
+func (c *aCounts) usage() *ir.Usage {
 	if c == nil {
 		return nil
 	}
-	u := Usage{Input: max(c.InputTokens, 0), Output: max(c.OutputTokens, 0),
+	u := ir.Usage{Input: max(c.InputTokens, 0), Output: max(c.OutputTokens, 0),
 		CacheRead: max(c.CacheReadInputTokens, 0), CacheWrite: max(c.CacheCreationInputTokens, 0)}
 	if cc := c.CacheCreation; cc != nil {
 		m5, h := max(cc.Ephemeral5m, 0), max(cc.Ephemeral1h, 0)
 		u.CacheWrite = max(u.CacheWrite, m5+h)
 		u.CacheWrite1h = min(h, u.CacheWrite)
 	}
-	if u == (Usage{}) {
+	if u == (ir.Usage{}) {
 		return nil
 	}
 	return &u
 }
 
-func (u *Usage) aCounts() *aCounts {
+func anthropicCounts(u *ir.Usage) *aCounts {
 	if u == nil || u.Input+u.Output+u.CacheRead+u.CacheWrite == 0 {
 		return nil
 	}
@@ -2042,12 +2054,12 @@ type aServerToolUse struct {
 	WebSearchRequests int `json:"web_search_requests"`
 }
 
-func (u aUsage) usage() Usage {
-	out := Usage{Input: u.InputTokens, Output: u.OutputTokens, CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens, cacheUnknown: u.CacheUnknown,
+func (u aUsage) usage() ir.Usage {
+	out := ir.Usage{Input: u.InputTokens, Output: u.OutputTokens, CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens, CacheUnknown: u.CacheUnknown,
 		Counted: quotaModel(u.Quota)}
 	if c := u.CacheCreation; c != nil {
-		out.cacheCreationReported = true
-		out.cacheCreationHasCounts = c.Ephemeral5m+c.Ephemeral1h > 0
+		out.CacheCreationReported = true
+		out.CacheCreationHasCounts = c.Ephemeral5m+c.Ephemeral1h > 0
 		out.CacheWrite = max(out.CacheWrite, c.Ephemeral5m+c.Ephemeral1h)
 		out.CacheWrite1h = c.Ephemeral1h
 	}
@@ -2055,47 +2067,47 @@ func (u aUsage) usage() Usage {
 		out.Reasoning = d.ThinkingTokens
 	}
 	if u.ServerToolUse != nil && u.ServerToolUse.WebSearchRequests > 0 {
-		out.searches = u.ServerToolUse.WebSearchRequests
+		out.Searches = u.ServerToolUse.WebSearchRequests
 	}
-	if u.MagpieSearches > out.searches {
-		out.searches = u.MagpieSearches
+	if u.MagpieSearches > out.Searches {
+		out.Searches = u.MagpieSearches
 	}
 	out.Estimated, out.Deferred = u.Estimated.usage(), u.Deferred.usage()
 	// the list is cumulative, so one with no advisor call in it says
 	// nothing that replaces an earlier one's
 	if len(u.Iterations) > 0 {
-		a := &advisedUse{}
+		a := &ir.AdvisedUse{}
 		for _, it := range u.Iterations {
 			if it.Type != "advisor_message" {
 				continue
 			}
 			use := aUsage{InputTokens: it.InputTokens, OutputTokens: it.OutputTokens, CacheReadInputTokens: it.CacheReadInputTokens,
 				CacheCreationInputTokens: it.CacheCreationInputTokens, CacheCreation: it.CacheCreation}.usage()
-			a.calls = append(a.calls, advisorCall{served: it.Model, use: use})
+			a.Calls = append(a.Calls, ir.AdvisorCall{Served: it.Model, Use: use})
 		}
-		if len(a.calls) > 0 {
-			out.advised = a
+		if len(a.Calls) > 0 {
+			out.Advised = a
 		}
 	}
 	return out
 }
 
-// anthropic is the usage as Anthropic says it, the cache writes split by
+// anthropicUsage is the usage as Anthropic says it, the cache writes split by
 // how long they are kept when upstream reported TTLs or some were for an
 // hour, and the thinking among the output tokens when the upstream counted
 // its reasoning.
-func (u Usage) anthropic() aUsage {
+func anthropicUsage(u ir.Usage) aUsage {
 	out := aUsage{InputTokens: u.Input, OutputTokens: u.Output, CacheReadInputTokens: u.CacheRead, CacheCreationInputTokens: u.CacheWrite}
-	if h := min(u.CacheWrite1h, u.CacheWrite); u.cacheCreationReported || h > 0 {
+	if h := min(u.CacheWrite1h, u.CacheWrite); u.CacheCreationReported || h > 0 {
 		out.CacheCreation = &aCacheCreation{Ephemeral5m: u.CacheWrite - h, Ephemeral1h: h}
 	}
 	if u.Reasoning > 0 {
 		out.OutputTokensDetails = &aOutputDetails{ThinkingTokens: u.Reasoning}
 	}
-	if u.searches > 0 {
-		out.ServerToolUse = &aServerToolUse{WebSearchRequests: u.searches}
+	if u.Searches > 0 {
+		out.ServerToolUse = &aServerToolUse{WebSearchRequests: u.Searches}
 	}
-	out.Deferred = u.Deferred.aCounts()
+	out.Deferred = anthropicCounts(u.Deferred)
 	return out
 }
 
@@ -2130,12 +2142,12 @@ func stopToAnthropic(s string) string {
 	return "end_turn"
 }
 
-// anthropicStop is the reply's Messages stop_reason and stop_sequence: a
+// anthropicStopOf is the reply's Messages stop_reason and stop_sequence: a
 // Messages reason the shared Stop vocabulary folds (stop_sequence,
 // pause_turn, model_context_window_exceeded) comes back as it was, unless
 // a later event or a tool call read from the text changed the ending.
 // Other APIs' finish reasons get the usual Messages mapping.
-func (res Result) anthropicStop() (string, *string) {
+func anthropicStopOf(res ir.Result) (string, *string) {
 	stop := stopToAnthropic(res.Stop)
 	switch res.AnthropicStop {
 	case "stop_sequence", "pause_turn", "model_context_window_exceeded":
@@ -2152,17 +2164,17 @@ func (res Result) anthropicStop() (string, *string) {
 // anthropicEncoder writes events as an Anthropic event stream.
 type anthropicEncoder struct {
 	id    string
-	w     *sseWriter
+	w     *sseio.Writer
 	model string
 	index int
-	open  Kind // kind of the open content block, "" when none
-	args  bool // the open tool block got arguments
+	open  ir.Kind // kind of the open content block, "" when none
+	args  bool    // the open tool block got arguments
 	// fresh: a thinking block began upstream (KThinkStart), to be opened
 	// apart from the one open with what it says first
 	fresh   bool
 	started bool
 	pinged  time.Time // the last ping keepalive sent
-	col     collector
+	col     ir.Collector
 	// cite cuts the text said after a search into lines, each naming a
 	// page found its own block with citations (search_cite.go); cited:
 	// the open text block is such a line's
@@ -2241,7 +2253,7 @@ func rawCallID(mark, id string) string {
 
 var safeIDChars = lazyre.New(`^[A-Za-z0-9_-]+$`)
 
-func (e *anthropicEncoder) start(ev Event) {
+func (e *anthropicEncoder) start(ev ir.Event) {
 	if e.started {
 		return
 	}
@@ -2252,7 +2264,7 @@ func (e *anthropicEncoder) start(ev Event) {
 	if model == "" {
 		model = e.model
 	}
-	e.w.event("message_start", map[string]any{"type": "message_start", "message": map[string]any{
+	e.w.Event("message_start", map[string]any{"type": "message_start", "message": map[string]any{
 		"id": id, "type": "message", "role": "assistant", "model": model, "content": []any{},
 		"stop_reason": nil, "stop_sequence": nil, "usage": startUsage(ev.Usage, e.req)}})
 }
@@ -2261,23 +2273,23 @@ func (e *anthropicEncoder) close() {
 	if e.open == "" {
 		return
 	}
-	if e.open == ToolCall && !e.args {
-		e.w.event("content_block_delta", map[string]any{"type": "content_block_delta", "index": e.index,
+	if e.open == ir.ToolCall && !e.args {
+		e.w.Event("content_block_delta", map[string]any{"type": "content_block_delta", "index": e.index,
 			"delta": map[string]any{"type": "input_json_delta", "partial_json": "{}"}})
 	}
-	e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+	e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 	e.index++
 	e.open = ""
 }
 
-func (e *anthropicEncoder) openBlock(k Kind, block map[string]any) {
-	if e.open == k && k != ToolCall {
+func (e *anthropicEncoder) openBlock(k ir.Kind, block map[string]any) {
+	if e.open == k && k != ir.ToolCall {
 		return
 	}
 	e.close()
 	e.args, e.fresh = false, false
-	block["type"] = map[Kind]string{Text: "text", Thinking: "thinking", ToolCall: "tool_use"}[k]
-	e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index, "content_block": block})
+	block["type"] = map[ir.Kind]string{ir.Text: "text", ir.Thinking: "thinking", ir.ToolCall: "tool_use"}[k]
+	e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index, "content_block": block})
 	e.open = k
 }
 
@@ -2292,11 +2304,11 @@ func (e *anthropicEncoder) thinking() {
 	// its signature_delta, if any, comes before the block's stop, and a
 	// client that reads the field as required (Grok Build) turns a block
 	// without it away (thinking_signature.go)
-	e.openBlock(Thinking, map[string]any{"thinking": "", "signature": ""})
+	e.openBlock(ir.Thinking, map[string]any{"thinking": "", "signature": ""})
 }
 
 func (e *anthropicEncoder) delta(d map[string]any) {
-	e.w.event("content_block_delta", map[string]any{"type": "content_block_delta", "index": e.index, "delta": d})
+	e.w.Event("content_block_delta", map[string]any{"type": "content_block_delta", "index": e.index, "delta": d})
 }
 
 // sayCited says a line of text after a search (citer): a line that cites
@@ -2308,36 +2320,36 @@ func (e *anthropicEncoder) sayCited(text string, cites []map[string]any, tail bo
 	switch {
 	case len(cites) > 0:
 		e.close()
-		e.openBlock(Text, map[string]any{"text": ""})
+		e.openBlock(ir.Text, map[string]any{"text": ""})
 		e.cited = true
 		for _, c := range cites {
 			e.delta(map[string]any{"type": "citations_delta", "citation": c})
 		}
-	case tail && e.open == Text:
+	case tail && e.open == ir.Text:
 	default:
 		if e.cited {
 			e.close()
 		}
-		e.openBlock(Text, map[string]any{"text": ""})
+		e.openBlock(ir.Text, map[string]any{"text": ""})
 		e.cited = false
 	}
 	e.delta(map[string]any{"type": "text_delta", "text": text})
 }
 
-func (e *anthropicEncoder) event(ev Event) {
-	if ev.Kind != KStart && !e.started {
-		e.start(Event{})
+func (e *anthropicEncoder) event(ev ir.Event) {
+	if ev.Kind != ir.KStart && !e.started {
+		e.start(ir.Event{})
 	}
 	switch ev.Kind {
-	case KText, KUsage, KStart, KTextSig, KStop, KAlive:
+	case ir.KText, ir.KUsage, ir.KStart, ir.KTextSig, ir.KStop, ir.KAlive:
 	default:
 		// anything else ends the text: its last line is said
 		e.cite.flush(e.sayCited)
 	}
 	switch ev.Kind {
-	case KStart:
+	case ir.KStart:
 		e.start(ev)
-	case KText:
+	case ir.KText:
 		if ev.Text == "" {
 			return
 		}
@@ -2345,14 +2357,14 @@ func (e *anthropicEncoder) event(ev Event) {
 			e.cite.feed(ev.Text, e.sayCited)
 			break
 		}
-		e.openBlock(Text, map[string]any{"text": ""})
+		e.openBlock(ir.Text, map[string]any{"text": ""})
 		e.delta(map[string]any{"type": "text_delta", "text": ev.Text})
-	case KThinkStart:
+	case ir.KThinkStart:
 		// opened with what it says first: one that says nothing isn't
 		e.fresh = true
-		e.col.add(ev)
+		e.col.Add(ev)
 		return
-	case KThink:
+	case ir.KThink:
 		if ev.Text == "" {
 			if ev.Estimated == nil {
 				return
@@ -2370,75 +2382,75 @@ func (e *anthropicEncoder) event(ev Event) {
 			d["estimated_tokens"] = *ev.Estimated
 		}
 		e.delta(d)
-	case KSig:
+	case ir.KSig:
 		// a block signed with no text goes as it came, signed (#1445)
-		if e.open == Thinking || e.fresh {
+		if e.open == ir.Thinking || e.fresh {
 			e.thinking()
 			e.delta(map[string]any{"type": "signature_delta", "signature": ev.Text})
 		}
-	case KSealed:
-		if ev.Name == sealAnthropic {
+	case ir.KSealed:
+		if ev.Name == ir.SealAnthropic {
 			// a redacted_thinking block, whole as Anthropic wrote it
 			e.close()
 			e.fresh = false
-			e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index, "content_block": json.RawMessage(ev.Text)})
-			e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+			e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index, "content_block": json.RawMessage(ev.Text)})
+			e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 			e.index++
 		}
-	case KToolStart:
+	case ir.KToolStart:
 		id := ev.ID
 		if id == "" {
 			id = "toolu_" + newID()
 		}
-		e.openBlock(ToolCall, map[string]any{"id": anthropicOutID(id), "name": ev.Name, "input": map[string]any{}})
-	case KToolArgs:
-		if e.open == ToolCall && ev.Text != "" {
+		e.openBlock(ir.ToolCall, map[string]any{"id": anthropicOutID(id), "name": ev.Name, "input": map[string]any{}})
+	case ir.KToolArgs:
+		if e.open == ir.ToolCall && ev.Text != "" {
 			e.args = true
 			e.delta(map[string]any{"type": "input_json_delta", "partial_json": ev.Text})
 		}
-	case KSearch:
+	case ir.KSearch:
 		// as Anthropic's own web search tells it, which Claude Code's
 		// WebSearch counts and takes its links from
 		e.close()
 		id := "srvtoolu_" + newID()
 		query, _ := json.Marshal(map[string]string{"query": ev.Text})
-		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
+		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": map[string]any{"type": "server_tool_use", "id": id, "name": "web_search", "input": map[string]any{}}})
 		e.delta(map[string]any{"type": "input_json_delta", "partial_json": string(query)})
-		e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
-		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
+		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": searchResultBlock(id, ev.Hits)})
 		e.cite.hits = append(e.cite.hits, ev.Hits...)
-		e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
-	case KFetch:
+	case ir.KFetch:
 		// as Anthropic's own web_fetch tells it: its call with the URL,
 		// then the page read (search_fetch_card.go)
 		e.close()
 		id := fetchCardID()
-		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
+		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": fetchCallBlock(id, ev.Text, false)})
 		e.delta(map[string]any{"type": "input_json_delta", "partial_json": ev.Text})
-		e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
-		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
+		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": fetchResultBlock(id, ev.Hits, ev.Code)})
-		e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
-	case KAdvice:
+	case ir.KAdvice:
 		// as Anthropic's own advisor tells it: its call, then its result
 		e.close()
-		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
+		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": map[string]any{"type": "server_tool_use", "id": ev.ID, "name": advisorTool, "input": map[string]any{}}})
 		e.delta(map[string]any{"type": "input_json_delta", "partial_json": ""})
-		e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
-		e.w.event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
+		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": adviceBlock(ev.ID, ev.Text, ev.Code)})
-		e.w.event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
+		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
-	case KError:
+	case ir.KError:
 		e.close()
 		failed := map[string]any{"type": streamErrorType(ev), "message": ev.Text}
 		if code := cmp.Or(ev.Code, ev.VendorCode); code != "" {
@@ -2450,9 +2462,9 @@ func (e *anthropicEncoder) event(ev Event) {
 		}
 		saidError(failed, ev.Said)
 		resetsSaid(failed, ev.Resets)
-		e.w.event("error", map[string]any{"type": "error", "error": failed})
+		e.w.Event("error", map[string]any{"type": "error", "error": failed})
 	}
-	e.col.add(ev)
+	e.col.Add(ev)
 }
 
 // keepalive is Anthropic's own: a ping event, which its SDKs skip and
@@ -2463,21 +2475,21 @@ func (e *anthropicEncoder) event(ev Event) {
 // message_start"), and Anthropic sends none.
 func (e *anthropicEncoder) keepalive() {
 	if !e.started || !e.pinged.IsZero() && time.Since(e.pinged) < pingEvery {
-		e.w.comment("keepalive")
+		e.w.Comment("keepalive")
 		return
 	}
 	e.pinged = time.Now()
-	e.w.event("ping", map[string]any{"type": "ping"})
+	e.w.Event("ping", map[string]any{"type": "ping"})
 }
 
 func (e *anthropicEncoder) finish() {
 	if !e.started {
-		e.start(Event{})
+		e.start(ir.Event{})
 	}
 	e.cite.flush(e.sayCited)
 	e.close()
-	res := e.col.finish()
-	stop, sequence := res.anthropicStop()
+	res := e.col.Finish()
+	stop, sequence := anthropicStopOf(res)
 	delta := map[string]any{"stop_reason": stop, "stop_sequence": sequence}
 	if len(res.SafeguardResults) > 0 {
 		delta["safeguard_results"] = res.SafeguardResults
@@ -2485,19 +2497,19 @@ func (e *anthropicEncoder) finish() {
 	if len(res.StopDetails) > 0 {
 		delta["stop_details"] = res.StopDetails
 	}
-	e.w.event("message_delta", map[string]any{"type": "message_delta",
+	e.w.Event("message_delta", map[string]any{"type": "message_delta",
 		"delta": delta,
-		"usage": res.Usage.anthropic()})
-	e.w.event("message_stop", map[string]any{"type": "message_stop"})
+		"usage": anthropicUsage(res.Usage)})
+	e.w.Event("message_stop", map[string]any{"type": "message_stop"})
 }
 
 // renderAnthropic is the non-streaming reply.
-func renderAnthropic(res Result, model string) []byte {
+func renderAnthropic(res ir.Result, model string) []byte {
 	content := []any{}
 	var cite citer
 	for _, p := range res.Parts {
 		switch p.Kind {
-		case Text:
+		case ir.Text:
 			if p.Text == "" && p.Signature != "" {
 				continue // only Gemini's signature, which is Gemini's
 			}
@@ -2506,31 +2518,31 @@ func renderAnthropic(res Result, model string) []byte {
 				continue
 			}
 			content = append(content, map[string]any{"type": "text", "text": p.Text})
-		case Thinking:
+		case ir.Thinking:
 			switch {
-			case p.sealedBy(sealAnthropic):
+			case p.IsSealedBy(ir.SealAnthropic):
 				content = append(content, p.Sealed)
 			case p.Text == "" && p.Signature == "":
 				// another API's sealed reasoning, nothing to Messages
 			default:
 				content = append(content, map[string]any{"type": "thinking", "thinking": p.Text, "signature": p.Signature})
 			}
-		case ToolCall:
+		case ir.ToolCall:
 			id := p.ID
 			if id == "" {
 				id = "toolu_" + newID()
 			}
-			content = append(content, map[string]any{"type": "tool_use", "id": anthropicOutID(id), "name": p.Name, "input": argsOf(p)})
-		case Search:
+			content = append(content, map[string]any{"type": "tool_use", "id": anthropicOutID(id), "name": p.Name, "input": ir.ArgsOf(p)})
+		case ir.Search:
 			id := "srvtoolu_" + newID()
 			content = append(content,
 				map[string]any{"type": "server_tool_use", "id": id, "name": "web_search", "input": map[string]any{"query": p.Text}},
 				searchResultBlock(id, p.Hits))
 			cite.hits = append(cite.hits, p.Hits...)
-		case Fetch:
+		case ir.Fetch:
 			id := fetchCardID()
 			content = append(content, fetchCallBlock(id, p.Text, true), fetchResultBlock(id, p.Hits, p.Name))
-		case Advice:
+		case ir.Advice:
 			content = append(content,
 				map[string]any{"type": "server_tool_use", "id": p.ID, "name": advisorTool, "input": map[string]any{}},
 				adviceBlock(p.ID, p.Text, p.Name))
@@ -2540,9 +2552,9 @@ func renderAnthropic(res Result, model string) []byte {
 	if res.Model != "" {
 		model = res.Model
 	}
-	stop, sequence := res.anthropicStop()
+	stop, sequence := anthropicStopOf(res)
 	reply := map[string]any{"id": id, "type": "message", "role": "assistant", "model": model,
-		"content": content, "stop_reason": stop, "stop_sequence": sequence, "usage": res.Usage.anthropic()}
+		"content": content, "stop_reason": stop, "stop_sequence": sequence, "usage": anthropicUsage(res.Usage)}
 	if len(res.SafeguardResults) > 0 {
 		reply["safeguard_results"] = res.SafeguardResults
 	}
@@ -2581,7 +2593,7 @@ func citedBlocks(c *citer, text string) []any {
 
 // searchResultBlock is a web_search_tool_result block of the pages a
 // search found.
-func searchResultBlock(id string, hits []Hit) map[string]any {
+func searchResultBlock(id string, hits []ir.Hit) map[string]any {
 	results := []map[string]any{}
 	for _, h := range hits {
 		// never the searcher's encrypted_content: it is sealed for the

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -119,7 +120,7 @@ func guardTurn(t *testing.T, s *Server, conv, guards string) (id, text string) {
 	t.Helper()
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"safeguards":` + guards + `,"system":"be brief","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + conv + `]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		t.Fatalf("%d %s", code, msg)

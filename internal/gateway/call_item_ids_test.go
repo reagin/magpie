@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -16,11 +18,11 @@ import (
 // apply_patch) goes back to Codex with a ctc_ id, the one kind OpenAI takes
 // for it; its call_id is the model's own.
 func TestCustomToolCallHasCtcID(t *testing.T) {
-	req := &Request{Model: "m", Namespaced: map[string]nsTool{"apply_patch": {Custom: true, Name: "apply_patch"}}}
+	req := &Request{Request: ir.Request{Model: "m", Namespaced: map[string]ir.NamespacedTool{"apply_patch": {Custom: true, Name: "apply_patch"}}}}
 	rec := httptest.NewRecorder()
-	enc := encoder(provider.Responses, newSSEWriter(rec), req)
-	enc.event(Event{Kind: KToolStart, ID: "p1", Name: "apply_patch"})
-	enc.event(Event{Kind: KToolArgs, Text: `{"input":"*** Begin Patch"}`})
+	enc := encoder(provider.Responses, sseio.NewWriter(rec), req)
+	enc.event(ir.Event{Kind: ir.KToolStart, ID: "p1", Name: "apply_patch"})
+	enc.event(ir.Event{Kind: ir.KToolArgs, Text: `{"input":"*** Begin Patch"}`})
 	enc.finish()
 	var item map[string]any
 	for _, ev := range events(rec.Body.String()) {
@@ -32,7 +34,7 @@ func TestCustomToolCallHasCtcID(t *testing.T) {
 		t.Fatalf("streamed = %v", item)
 	}
 
-	res := Result{Parts: []Part{{Kind: ToolCall, ID: "p2", Name: "apply_patch", Args: json.RawMessage(`{"input":"x"}`)}}}
+	res := ir.Result{Parts: []ir.Part{{Kind: ir.ToolCall, ID: "p2", Name: "apply_patch", Args: json.RawMessage(`{"input":"x"}`)}}}
 	var out struct {
 		Output []map[string]any `json:"output"`
 	}

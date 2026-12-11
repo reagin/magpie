@@ -50,6 +50,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -496,7 +497,7 @@ func (s *Server) nativeAny(w http.ResponseWriter, r *http.Request, p provider.Pr
 	if res.StatusCode >= 400 {
 		call.Error = fmt.Sprintf("%s answered %d", p.Name, res.StatusCode)
 	}
-	var u Usage
+	var u ir.Usage
 	if sn != nil && res.StatusCode < 400 {
 		u = sn.usage()
 	}

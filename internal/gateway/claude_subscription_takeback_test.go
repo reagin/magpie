@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -106,7 +107,7 @@ func TestClaudeToolResultsGivenUpOnAreTakenBack(t *testing.T) {
 	// the turn's reply calls read
 	body := h.body(`[` + conv + `]`)
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		t.Fatalf("%d %s", code, msg)
 	}
@@ -147,7 +148,7 @@ func TestClaudeToolResultsGivenUpOnAreTakenBack(t *testing.T) {
 	go func() {
 		defer close(done)
 		body := h.body(`[` + conv + results("SLOW file body") + `]`)
-		var u Usage
+		var u ir.Usage
 		h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	}()
 	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(h.read(), "got ") || !strings.Contains(h.read(), "SLOW"); {

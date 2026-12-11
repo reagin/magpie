@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -287,7 +288,7 @@ func TestSearchWithoutClaudeThinkingStaysOut(t *testing.T) {
 		t.Fatalf("messages %+v", r.Messages)
 	}
 	for _, p := range r.Messages[1].Parts {
-		if p.Kind == ToolCall || p.Kind == Search {
+		if p.Kind == ir.ToolCall || p.Kind == ir.Search {
 			t.Fatalf("made up %+v", p)
 		}
 	}

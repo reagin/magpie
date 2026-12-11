@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -46,8 +47,8 @@ func claudeReply(t *testing.T, run *subscriptionRun, lines []string, hold bool) 
 	}()
 	t.Cleanup(func() { pw.Close() })
 	rec := httptest.NewRecorder()
-	req := &Request{Model: "claude-opus-5-5", Stream: true}
-	var usage Usage
+	req := &Request{Request: ir.Request{Model: "claude-opus-5-5", Stream: true}}
+	var usage ir.Usage
 	relay(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", req, segment, &usage,
 		func() {}, nil, func(said, s string, k bool) { ended, ok = s, k })
 	raw = rec.Body.String()

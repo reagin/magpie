@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -34,26 +36,26 @@ func TestAIStudioThinking(t *testing.T) {
 		req               Request
 		want              want
 	}{
-		{"high", aiStudioHost, "gemini-3.8-flash", Request{GeminiCompat: true, Thinking: true, Effort: "high"}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
-		{"xhigh", aiStudioHost, "gemini-3.8-flash", Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
-		{"max", aiStudioHost, "gemini-3.8-flash", Request{GeminiCompat: true, Thinking: true, Effort: "max"}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
-		{"gemini 4 xhigh", aiStudioHost, "gemini-4-neon", Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"gemini 4 hydrogen xhigh", aiStudioHost, "gemini-4-hydrogen", Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"gemini 4 prefixed xhigh", aiStudioHost, "google/gemini-4-neon", Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"gemini 4 max", aiStudioHost, "gemini-4-neon", Request{GeminiCompat: true, Thinking: true, Effort: "max"}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"low", aiStudioHost, "gemini-3.1-pro", Request{GeminiCompat: true, Thinking: true, Effort: "low"}, want{"", `{"include_thoughts":true,"thinking_level":"low"}`}},
-		{"2.5 budget", aiStudioHost, "gemini-2.5-flash", Request{GeminiCompat: true, Thinking: true, Effort: "medium"}, want{"", `{"include_thoughts":true,"thinking_budget":8192}`}},
-		{"2.5 xhigh budget", aiStudioHost, "gemini-2.5-flash", Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}, want{"", `{"include_thoughts":true,"thinking_budget":24576}`}},
-		{"no effort", aiStudioHost, "gemini-3.8-flash", Request{GeminiCompat: true, Thinking: true}, want{"", `{"include_thoughts":true}`}},
-		{"off", aiStudioHost, "gemini-3.8-flash", Request{GeminiCompat: true, ThinkOff: true}, want{"minimal", ""}},
-		{"off at its lowest", aiStudioHost, "gemini-3.8-flash", Request{GeminiCompat: true, ThinkOff: true, OffLevel: "low"}, want{"low", ""}},
-		{"effort unasked to show", aiStudioHost, "gemini-3.8-flash", Request{GeminiCompat: true, Effort: "medium"}, want{"medium", ""}},
-		{"other host", "api.deepseek.com", "deepseek-chat", Request{Thinking: true, Effort: "high"}, want{"high", ""}},
-		{"other host off", "api.deepseek.com", "deepseek-chat", Request{ThinkOff: true}, want{"", ""}},
+		{"high", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "high"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
+		{"xhigh", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
+		{"max", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "max"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
+		{"gemini 4 xhigh", aiStudioHost, "gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"gemini 4 hydrogen xhigh", aiStudioHost, "gemini-4-hydrogen", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"gemini 4 prefixed xhigh", aiStudioHost, "google/gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"gemini 4 max", aiStudioHost, "gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "max"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"low", aiStudioHost, "gemini-3.1-pro", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "low"}}, want{"", `{"include_thoughts":true,"thinking_level":"low"}`}},
+		{"2.5 budget", aiStudioHost, "gemini-2.5-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "medium"}}, want{"", `{"include_thoughts":true,"thinking_budget":8192}`}},
+		{"2.5 xhigh budget", aiStudioHost, "gemini-2.5-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_budget":24576}`}},
+		{"no effort", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true}}, want{"", `{"include_thoughts":true}`}},
+		{"off", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, ThinkOff: true}}, want{"minimal", ""}},
+		{"off at its lowest", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, ThinkOff: true, OffLevel: "low"}}, want{"low", ""}},
+		{"effort unasked to show", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Effort: "medium"}}, want{"medium", ""}},
+		{"other host", "api.deepseek.com", "deepseek-chat", Request{Request: ir.Request{Thinking: true, Effort: "high"}}, want{"high", ""}},
+		{"other host off", "api.deepseek.com", "deepseek-chat", Request{Request: ir.Request{ThinkOff: true}}, want{"", ""}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := c.req
-			r.Messages = []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "你好"}}}}
+			r.Messages = []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "你好"}}}}
 			var out struct {
 				Effort string `json:"reasoning_effort"`
 				Extra  struct {
@@ -80,7 +82,7 @@ func TestAIStudioThinking(t *testing.T) {
 // chunks: they are thinking, the rest the answer. Text that only looks like
 // a tag's start, or has one later, is the answer as it came.
 func TestChatThoughtTags(t *testing.T) {
-	run := func(parts ...string) (think, text string, order []EventKind) {
+	run := func(parts ...string) (think, text string, order []ir.EventKind) {
 		var d chatDecoder
 		for i, p := range parts {
 			delta := map[string]any{"content": p}
@@ -89,11 +91,11 @@ func TestChatThoughtTags(t *testing.T) {
 				ch["finish_reason"] = "stop"
 			}
 			b, _ := json.Marshal(map[string]any{"id": "x", "choices": []any{ch}})
-			d.decode(string(b), func(ev Event) {
+			d.decode(string(b), func(ev ir.Event) {
 				switch ev.Kind {
-				case KThink:
+				case ir.KThink:
 					think += ev.Text
-				case KText:
+				case ir.KText:
 					text += ev.Text
 				default:
 					return
@@ -128,7 +130,7 @@ func TestChatThoughtTags(t *testing.T) {
 			if think != c.think || text != c.text {
 				t.Errorf("think %q text %q, want %q %q", think, text, c.think, c.text)
 			}
-			if c.think != "" && c.text != "" && (len(order) != 2 || order[0] != KThink) {
+			if c.think != "" && c.text != "" && (len(order) != 2 || order[0] != ir.KThink) {
 				t.Errorf("order %v, want thinking then text", order)
 			}
 		})
@@ -139,7 +141,7 @@ func TestChatThoughtTags(t *testing.T) {
 // the first of them the moment it comes.
 func TestChatThoughtTagsToAnthropic(t *testing.T) {
 	rec := httptest.NewRecorder()
-	enc := encoder("anthropic", newSSEWriter(rec), &Request{Model: "m"})
+	enc := encoder("anthropic", sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "m"}})
 	var d chatDecoder
 	for _, c := range []string{
 		`{"id":"x","choices":[{"index":0,"delta":{"role":"assistant","content":"<thought>Greeting"}}]}`,

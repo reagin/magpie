@@ -3,6 +3,8 @@ package gateway
 import (
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // stillClock holds newID's clock on one instant for the test, as Windows'
@@ -22,15 +24,15 @@ func TestCodeAssistParallelCallsGetDistinctIDs(t *testing.T) {
 		`{"functionCall":{"name":"read","args":{"path":"a"}}},` +
 		`{"functionCall":{"name":"read","args":{"path":"b"}}},` +
 		`{"functionCall":{"name":"read","args":{"path":"c"}}}]},"finishReason":"STOP"}]}}`
-	var col collector
+	var col ir.Collector
 	d := &codeAssistDecoder{}
-	if err := d.decode(chunk, col.add); err != nil {
+	if err := d.decode(chunk, col.Add); err != nil {
 		t.Fatal(err)
 	}
-	res := col.finish()
+	res := col.Finish()
 	seen := map[string]bool{}
 	for _, p := range res.Parts {
-		if p.Kind != ToolCall {
+		if p.Kind != ir.ToolCall {
 			continue
 		}
 		if seen[p.ID] {

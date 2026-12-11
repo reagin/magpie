@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -256,19 +258,19 @@ func TestClaudeBlocksNeverGoToAResponsesAPI(t *testing.T) {
 // streamed or not.
 func TestGeminiSignatureIsNotSealedAsClaudes(t *testing.T) {
 	rec := httptest.NewRecorder()
-	enc := &responsesEncoder{w: newSSEWriter(rec), model: "m"}
-	enc.event(Event{Kind: KThinkStart})
-	enc.event(Event{Kind: KThink, Text: "thought"})
-	enc.event(Event{Kind: KSig, Text: "gemini-sig"})
-	enc.event(Event{Kind: KThinkStart})
-	enc.event(Event{Kind: KSig, Text: "gemini-bare"})
-	enc.event(Event{Kind: KText, Text: "hi"})
-	enc.event(Event{Kind: KStop, Stop: "stop"})
+	enc := &responsesEncoder{w: sseio.NewWriter(rec), model: "m"}
+	enc.event(ir.Event{Kind: ir.KThinkStart})
+	enc.event(ir.Event{Kind: ir.KThink, Text: "thought"})
+	enc.event(ir.Event{Kind: ir.KSig, Text: "gemini-sig"})
+	enc.event(ir.Event{Kind: ir.KThinkStart})
+	enc.event(ir.Event{Kind: ir.KSig, Text: "gemini-bare"})
+	enc.event(ir.Event{Kind: ir.KText, Text: "hi"})
+	enc.event(ir.Event{Kind: ir.KStop, Stop: "stop"})
 	enc.finish()
 	if strings.Contains(rec.Body.String(), "encrypted_content") || strings.Contains(rec.Body.String(), "gemini-") {
 		t.Fatalf("stream: %s", rec.Body)
 	}
-	b := renderResponses(Result{Parts: []Part{{Kind: Thinking, Text: "thought", Signature: "gemini-sig"}, {Kind: Thinking, Signature: "gemini-bare"}, {Kind: Text, Text: "hi"}}}, "m", nil)
+	b := renderResponses(ir.Result{Parts: []ir.Part{{Kind: ir.Thinking, Text: "thought", Signature: "gemini-sig"}, {Kind: ir.Thinking, Signature: "gemini-bare"}, {Kind: ir.Text, Text: "hi"}}}, "m", nil)
 	if strings.Contains(string(b), "encrypted_content") || strings.Contains(string(b), "gemini-") {
 		t.Fatalf("render: %s", b)
 	}

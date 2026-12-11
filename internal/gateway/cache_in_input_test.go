@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -186,18 +187,18 @@ func TestChatPromptHoldingTheCacheCountsItOnce(t *testing.T) {
 func TestCacheTakenOutBounds(t *testing.T) {
 	for _, c := range []struct {
 		name  string
-		u     Usage
+		u     ir.Usage
 		est   int
 		taken bool
 	}{
-		{"holds its cache", Usage{Input: 38700, CacheRead: 37760}, 34000, true},
-		{"estimate a fifth over", Usage{Input: 10000, CacheRead: 8000}, 12000, true},
-		{"estimate past a fifth over", Usage{Input: 10000, CacheRead: 8000}, 12001, false},
-		{"cache three quarters", Usage{Input: 10000, CacheRead: 7000, CacheWrite: 500}, 10000, true},
-		{"cache under three quarters", Usage{Input: 10000, CacheRead: 7499}, 10000, false},
-		{"input under its cache", Usage{Input: 940, CacheRead: 37760}, 34000, false},
-		{"no cache", Usage{Input: 38700}, 34000, false},
-		{"no estimate", Usage{Input: 38700, CacheRead: 37760}, 0, false},
+		{"holds its cache", ir.Usage{Input: 38700, CacheRead: 37760}, 34000, true},
+		{"estimate a fifth over", ir.Usage{Input: 10000, CacheRead: 8000}, 12000, true},
+		{"estimate past a fifth over", ir.Usage{Input: 10000, CacheRead: 8000}, 12001, false},
+		{"cache three quarters", ir.Usage{Input: 10000, CacheRead: 7000, CacheWrite: 500}, 10000, true},
+		{"cache under three quarters", ir.Usage{Input: 10000, CacheRead: 7499}, 10000, false},
+		{"input under its cache", ir.Usage{Input: 940, CacheRead: 37760}, 34000, false},
+		{"no cache", ir.Usage{Input: 38700}, 34000, false},
+		{"no estimate", ir.Usage{Input: 38700, CacheRead: 37760}, 0, false},
 	} {
 		got, taken := cacheTakenOut(c.u, c.est)
 		want := c.u.Input

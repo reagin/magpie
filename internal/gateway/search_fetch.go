@@ -20,6 +20,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/budget"
@@ -65,13 +66,13 @@ type fetchArgs struct {
 	Offset   int    `json:"offset"`
 }
 
-func bridgeFetchTool(tools []Tool) Tool {
+func bridgeFetchTool(tools []ir.Tool) ir.Tool {
 	name := fetchMCPTool
-	for slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == name }) {
+	for slices.ContainsFunc(tools, func(t ir.Tool) bool { return t.Name == name }) {
 		name = "magpie_" + name
 	}
 	t := fetchTool()
-	return Tool{
+	return ir.Tool{
 		Name:        name,
 		Description: t["description"].(string),
 		Schema:      t["inputSchema"].(json.RawMessage),

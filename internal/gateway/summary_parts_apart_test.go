@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -63,8 +64,8 @@ func TestSummaryPartsComeApart(t *testing.T) {
 	d := &responsesDecoder{}
 	var got strings.Builder
 	for _, line := range summaryStream() {
-		if err := d.decode(strings.TrimPrefix(line, "data: "), func(e Event) {
-			if e.Kind == KThink {
+		if err := d.decode(strings.TrimPrefix(line, "data: "), func(e ir.Event) {
+			if e.Kind == ir.KThink {
 				got.WriteString(e.Text)
 			}
 		}); err != nil {
@@ -86,11 +87,11 @@ func TestSummaryPartsComeApart(t *testing.T) {
 		`{"type":"response.reasoning_summary_part.added","output_index":1,"summary_index":0}`,
 		`{"type":"response.reasoning_summary_text.delta","output_index":1,"summary_index":0,"delta":"two"}`,
 	} {
-		d.decode(line, func(e Event) {
-			if e.Kind == KThinkStart {
+		d.decode(line, func(e ir.Event) {
+			if e.Kind == ir.KThinkStart {
 				got.WriteString("|")
 			}
-			if e.Kind == KThink {
+			if e.Kind == ir.KThink {
 				got.WriteString(e.Text)
 			}
 		})

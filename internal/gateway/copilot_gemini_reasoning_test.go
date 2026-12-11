@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -131,23 +132,23 @@ func TestCopilotGeminiReasoningTextWholeChatDecode(t *testing.T) {
 	if len(whole) == 0 {
 		t.Fatal("whole Chat reply was not recognized")
 	}
-	var got []Event
+	var got []ir.Event
 	d := &chatDecoder{}
 	for _, e := range whole {
 		b, err := json.Marshal(e.data)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := d.decode(string(b), func(ev Event) { got = append(got, ev) }); err != nil {
+		if err := d.decode(string(b), func(ev ir.Event) { got = append(got, ev) }); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var thought, text string
 	for _, ev := range got {
 		switch ev.Kind {
-		case KThink:
+		case ir.KThink:
 			thought += ev.Text
-		case KText:
+		case ir.KText:
 			text += ev.Text
 		}
 	}

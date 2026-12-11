@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -71,7 +72,7 @@ func TestClaudeToolCallbackOnANonLoopbackAddress(t *testing.T) {
 	conv := rmsg("user", "CALL the read tool")
 	body := h.body(`[` + conv + `]`)
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		t.Fatalf("%d %s", code, msg)
 	}

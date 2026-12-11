@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A branch of a claude -p run's session, made before the interactive mode
@@ -36,13 +38,13 @@ func TestClaudeTUIBranchOfPrintRunIsToldWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := h.runs()
-	msgs := []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "first words"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "ok"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "later words"}}},
+	msgs := []ir.Message{
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "first words"}}},
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "ok"}}},
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "later words"}}},
 	}
 	from := &savedSession{session: "s-print", sessions: sessions, at: time.Now(), since: msgs[2:], cut: "u-print", gone: true}
-	req := &Request{Messages: msgs, branch: from}
+	req := &Request{Request: ir.Request{Messages: msgs}, branch: from}
 	run, _, err := h.s.subscription.start(context.Background(), req, "claude-sonnet-5", h.config, "", from)
 	if err != nil {
 		t.Fatal(err)

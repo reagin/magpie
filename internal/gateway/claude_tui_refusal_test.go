@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -21,7 +22,7 @@ import (
 func TestClaudeTUIRefusalIsNoAccountsFault(t *testing.T) {
 	h, _ := tuiHelperHarness(t, "")
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":[{"type":"image","source":{"type":"url","url":"http://127.0.0.1:1/a.png"}},{"type":"text","text":"what is it?"}]}]}`
-	var u Usage
+	var u ir.Usage
 	rec := httptest.NewRecorder()
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	if code != 400 || !strings.Contains(msg, "couldn't fetch the image") {
@@ -111,7 +112,7 @@ func piSystem(t *testing.T, dir string) string {
 
 // askThirdParty asks h's Claude subscription a first turn under system,
 // on claude-opus-5-5 as the reporter's group/auto did.
-func askThirdParty(t *testing.T, h *resumeHarness, system string, stream bool) (int, string, string, Usage) {
+func askThirdParty(t *testing.T, h *resumeHarness, system string, stream bool) (int, string, string, ir.Usage) {
 	t.Helper()
 	sys, _ := json.Marshal(system)
 	s := ""
@@ -120,7 +121,7 @@ func askThirdParty(t *testing.T, h *resumeHarness, system string, stream bool) (
 	}
 	body := `{"model":"claude-opus-5-5","max_tokens":100,` + s + `"system":` + string(sys) + `,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-opus-5-5", []byte(body), &u)
 	return code, msg, rec.Body.String(), u
 }
@@ -286,14 +287,14 @@ func TestClaudeThirdPartyRefusalPrintModeAlone(t *testing.T) {
 // turn the interactive mode off, which it already is; one of the
 // interactive mode whose reply had begun says the next turns run as -p.
 func TestClaudeThirdPartyRefusalOfPrint(t *testing.T) {
-	msg := thirdPartyRefused("Claude Code", &Request{Model: "m"}, 400, "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits.")
+	msg := thirdPartyRefused("Claude Code", &Request{Request: ir.Request{Model: "m"}}, 400, "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits.")
 	if !strings.Contains(msg, "run as claude -p") || strings.Contains(msg, "turn off") {
 		t.Fatal(msg)
 	}
 	if got := thirdPartyRefused("Claude Code", &Request{interactive: true}, 502, "other"); got != "other" {
 		t.Fatal(got)
 	}
-	msg = thirdPartyRefused("Claude Code", &Request{Model: "m", interactive: true}, 400, "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits.")
+	msg = thirdPartyRefused("Claude Code", &Request{Request: ir.Request{Model: "m"}, interactive: true}, 400, "API Error: 400 Third-party apps now draw from your extra usage, not your plan limits.")
 	if !strings.Contains(msg, "next turns as claude -p") || strings.Contains(msg, "Settings") {
 		t.Fatal(msg)
 	}
@@ -314,10 +315,10 @@ func TestClaudeTUIThirdPartyTeamWording(t *testing.T) {
 		t.Fatalf("started %d times, %d runs, want 1 and 2", n, len(h.runs()))
 	}
 	team := "API Error: 400 Third-party apps now draw from extra usage, not plan limits. Ask your workspace admin to add more and keep going."
-	if got := thirdPartyRefused("Claude Code", &Request{Model: "m"}, 400, team); !strings.Contains(got, "run as claude -p") {
+	if got := thirdPartyRefused("Claude Code", &Request{Request: ir.Request{Model: "m"}}, 400, team); !strings.Contains(got, "run as claude -p") {
 		t.Fatal(got)
 	}
-	if got := thirdPartyRefused("Claude Code", &Request{Model: "m", interactive: true}, 400, team); !strings.Contains(got, "next turns as claude -p") {
+	if got := thirdPartyRefused("Claude Code", &Request{Request: ir.Request{Model: "m"}, interactive: true}, 400, team); !strings.Contains(got, "next turns as claude -p") {
 		t.Fatal(got)
 	}
 }

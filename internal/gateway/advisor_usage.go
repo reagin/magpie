@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -22,21 +23,21 @@ import (
 // account and session. It has no timing of its own (the vendor's stream
 // tells none), and its status is the call's, which the reply listed as
 // done, not the executor's.
-func advisorRows(rec usage.Record, u Usage) []usage.Record {
-	a := u.advised
+func advisorRows(rec usage.Record, u ir.Usage) []usage.Record {
+	a := u.Advised
 	if a == nil {
 		return nil
 	}
-	out := make([]usage.Record, 0, len(a.calls))
-	for _, c := range a.calls {
-		b := c.use
+	out := make([]usage.Record, 0, len(a.Calls))
+	for _, c := range a.Calls {
+		b := c.Use
 		if b.Input+b.Output+b.CacheRead+b.CacheWrite == 0 {
 			continue
 		}
-		model := cmp.Or(a.model, c.served)
+		model := cmp.Or(a.Model, c.Served)
 		out = append(out, usage.Record{RouteID: rec.RouteID, Time: rec.Time, Agent: rec.Agent, Via: rec.Via, Provider: rec.Provider, Host: rec.Host,
 			ProviderKeyID: rec.ProviderKeyID, ProviderKeyName: rec.ProviderKeyName, ProviderAccount: rec.ProviderAccount,
-			Model: model, Requested: model, Served: c.served,
+			Model: model, Requested: model, Served: c.Served,
 			Input: b.Input, Output: b.Output, CacheRead: b.CacheRead, CacheWrite: b.CacheWrite, CacheWrite1h: b.CacheWrite1h, Reasoning: b.Reasoning,
 			Status: http.StatusOK, Session: rec.Session, NativeSession: rec.NativeSession, Kind: usage.KindAdvisor, Endpoint: rec.Endpoint})
 	}
@@ -45,7 +46,7 @@ func advisorRows(rec usage.Record, u Usage) []usage.Record {
 
 // appendAdvised writes rec, then the rows of the advisor calls u says its
 // reply made (advisorRows).
-func appendAdvised(r *http.Request, rec usage.Record, u Usage) {
+func appendAdvised(r *http.Request, rec usage.Record, u ir.Usage) {
 	appendUsage(r, rec)
 	for _, a := range advisorRows(rec, u) {
 		appendUsage(r, a)
@@ -55,7 +56,7 @@ func appendAdvised(r *http.Request, rec usage.Record, u Usage) {
 // advisorRouteUsage is the Routing page's pricing of the advisor calls u
 // says its reply made, under provider id, before the request's own (which
 // stays last: promptCounted reads the prompt from it).
-func advisorRouteUsage(id, keyID string, u Usage) []RouteUsage {
+func advisorRouteUsage(id, keyID string, u ir.Usage) []RouteUsage {
 	var out []RouteUsage
 	for _, a := range advisorRows(usage.Record{Provider: id, ProviderKeyID: keyID}, u) {
 		out = append(out, RouteUsage{Provider: id, ProviderKeyID: a.ProviderKeyID, Model: a.Model, Input: a.Input, Output: a.Output,

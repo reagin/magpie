@@ -2613,3 +2613,9 @@ func DecodeAny(raw []byte) any {
 	}
 	return v
 }
+
+// Carries says whether a JSON value is there and not null.
+func Carries(raw json.RawMessage) bool {
+	s := bytes.TrimSpace(raw)
+	return len(s) > 0 && string(s) != "null"
+}

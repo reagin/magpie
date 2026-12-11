@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -18,19 +19,19 @@ func TestResponsesSearchResults(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		t.Run(map[bool]string{false: "JSON", true: "SSE"}[stream], func(t *testing.T) {
 			body, events := responsesSearchReply(t, stream,
-				Event{Kind: KStart, MsgID: "search_reply", Model: "deepseek", Usage: Usage{Input: 12}},
-				Event{Kind: KText, Text: "Checking the release notes."},
-				Event{Kind: KSearch, Text: "nerdctl CDI support", Hits: []Hit{
+				ir.Event{Kind: ir.KStart, MsgID: "search_reply", Model: "deepseek", Usage: ir.Usage{Input: 12}},
+				ir.Event{Kind: ir.KText, Text: "Checking the release notes."},
+				ir.Event{Kind: ir.KSearch, Text: "nerdctl CDI support", Hits: []ir.Hit{
 					{Title: "Releases", URL: "https://github.com/containerd/nerdctl/releases"},
 					{Title: "A hit without a URL"},
 					{Title: "CDI", URL: "https://github.com/containerd/nerdctl/blob/main/docs/cdi.md"},
 				}},
-				Event{Kind: KSearch, Text: "another query"},
-				Event{Kind: KText, Text: "Here are the results."},
-				Event{Kind: KToolStart, ID: "call_read", Name: "read_file"},
-				Event{Kind: KToolArgs, Text: `{"path":"README.md"}`},
-				Event{Kind: KUsage, Usage: Usage{Output: 8}},
-				Event{Kind: KStop, Stop: "tool"},
+				ir.Event{Kind: ir.KSearch, Text: "another query"},
+				ir.Event{Kind: ir.KText, Text: "Here are the results."},
+				ir.Event{Kind: ir.KToolStart, ID: "call_read", Name: "read_file"},
+				ir.Event{Kind: ir.KToolArgs, Text: `{"path":"README.md"}`},
+				ir.Event{Kind: ir.KUsage, Usage: ir.Usage{Output: 8}},
+				ir.Event{Kind: ir.KStop, Stop: "tool"},
 			)
 			output := body["output"].([]any)
 			var kinds []string
@@ -129,10 +130,10 @@ func TestResponsesSearchDecodedResults(t *testing.T) {
 				`{"type":"response.output_text.delta","delta":"Found the release notes."}`,
 				`{"type":"response.completed","response":{"id":"resp_search","status":"completed","output":[],"usage":{"input_tokens":12,"output_tokens":8}}}`,
 			}
-			var input []Event
+			var input []ir.Event
 			decode := decoder(provider.Responses)
 			for _, chunk := range chunks {
-				if err := decode(chunk, func(ev Event) { input = append(input, ev) }); err != nil {
+				if err := decode(chunk, func(ev ir.Event) { input = append(input, ev) }); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -151,9 +152,9 @@ func TestResponsesSearchDecodedResults(t *testing.T) {
 
 func TestResponsesSearchFollowedByFailure(t *testing.T) {
 	body, events := responsesSearchReply(t, true,
-		Event{Kind: KStart, MsgID: "search_then_error"},
-		Event{Kind: KSearch, Text: "nerdctl CDI", Hits: []Hit{{URL: "https://github.com/containerd/nerdctl/releases"}}},
-		Event{Kind: KError, Text: "upstream failed after searching", Code: "server_error"},
+		ir.Event{Kind: ir.KStart, MsgID: "search_then_error"},
+		ir.Event{Kind: ir.KSearch, Text: "nerdctl CDI", Hits: []ir.Hit{{URL: "https://github.com/containerd/nerdctl/releases"}}},
+		ir.Event{Kind: ir.KError, Text: "upstream failed after searching", Code: "server_error"},
 	)
 	output := body["output"].([]any)
 	if body["status"] != "failed" || body["error"] == nil || len(output) != 1 || output[0].(map[string]any)["type"] != "web_search_call" {
@@ -170,11 +171,11 @@ func TestResponsesSearchNotInvented(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		for _, failed := range []bool{false, true} {
 			t.Run(map[bool]string{false: "JSON", true: "SSE"}[stream]+"/"+map[bool]string{false: "text only", true: "search failed"}[failed], func(t *testing.T) {
-				input := []Event{{Kind: KStart, MsgID: "no_search"}}
+				input := []ir.Event{{Kind: ir.KStart, MsgID: "no_search"}}
 				if failed {
-					input = append(input, Event{Kind: KError, Text: "search unavailable", Status: 503})
+					input = append(input, ir.Event{Kind: ir.KError, Text: "search unavailable", Status: 503})
 				} else {
-					input = append(input, Event{Kind: KText, Text: "I know https://example.com/ from memory."}, Event{Kind: KStop, Stop: "stop"})
+					input = append(input, ir.Event{Kind: ir.KText, Text: "I know https://example.com/ from memory."}, ir.Event{Kind: ir.KStop, Stop: "stop"})
 				}
 				body, events := responsesSearchReply(t, stream, input...)
 				data, err := json.Marshal([]any{body, events})
@@ -194,20 +195,20 @@ func TestResponsesSearchNotInvented(t *testing.T) {
 
 // Exercise the relay's real encoder/collector selection without a live
 // provider, credentials, or network server.
-func responsesSearchReply(t *testing.T, stream bool, input ...Event) (map[string]any, []map[string]any) {
+func responsesSearchReply(t *testing.T, stream bool, input ...ir.Event) (map[string]any, []map[string]any) {
 	t.Helper()
 	req, err := parseResponses([]byte(`{"model":"deep/deepseek","input":"Search the web","tools":[{"type":"web_search"}],"include":["web_search_call.action.sources"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Stream = stream
-	events := make(chan Event, len(input))
+	events := make(chan ir.Event, len(input))
 	for _, ev := range input {
 		events <- ev
 	}
 	close(events)
 	rec := httptest.NewRecorder()
-	relay(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", nil), provider.Responses, "Test provider", req, events, &Usage{}, func() {}, nil, func(string, string, bool) {})
+	relay(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", nil), provider.Responses, "Test provider", req, events, &ir.Usage{}, func() {}, nil, func(string, string, bool) {})
 	var body map[string]any
 	if !stream || rec.Code != http.StatusOK {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
@@ -239,10 +240,10 @@ func responsesSearchReply(t *testing.T, stream bool, input ...Event) (map[string
 // or lose the turn's other items.
 func TestResponsesSearchItemReplayed(t *testing.T) {
 	body, _ := responsesSearchReply(t, false,
-		Event{Kind: KStart, MsgID: "replay"},
-		Event{Kind: KSearch, Text: "nerdctl CDI", Hits: []Hit{{URL: "https://github.com/containerd/nerdctl/releases"}}},
-		Event{Kind: KText, Text: "Found it."},
-		Event{Kind: KStop, Stop: "stop"},
+		ir.Event{Kind: ir.KStart, MsgID: "replay"},
+		ir.Event{Kind: ir.KSearch, Text: "nerdctl CDI", Hits: []ir.Hit{{URL: "https://github.com/containerd/nerdctl/releases"}}},
+		ir.Event{Kind: ir.KText, Text: "Found it."},
+		ir.Event{Kind: ir.KStop, Stop: "stop"},
 	)
 	input := append([]any{map[string]any{"role": "user", "content": "Search the web"}}, body["output"].([]any)...)
 	input = append(input, map[string]any{"role": "user", "content": "Thanks"})
@@ -256,7 +257,7 @@ func TestResponsesSearchItemReplayed(t *testing.T) {
 	}
 	var said []string
 	for _, m := range req.Messages {
-		said = append(said, m.Role+":"+text(m.Parts))
+		said = append(said, m.Role+":"+ir.JoinedText(m.Parts))
 	}
 	if !reflect.DeepEqual(said, []string{"user:Search the web", "assistant:Found it.", "user:Thanks"}) {
 		t.Fatalf("turn changed by a replayed search item: %q", said)

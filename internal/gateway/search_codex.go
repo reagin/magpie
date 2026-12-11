@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -110,7 +111,7 @@ func codexBlocks(output string) []string {
 
 // codexSearchBy searches with a ChatGPT account: by the backend's search,
 // then, when it fails, by the account's small model.
-func (s *Server) codexSearchBy(ctx context.Context, p provider.Provider, query string) (string, []Hit, error) {
+func (s *Server) codexSearchBy(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	said, hits, err := s.askOwnSearch(ctx, p, provider.CodexBase, query, s.codexSearch)
 	if err == nil || ctx.Err() != nil {
 		return said, hits, err
@@ -128,7 +129,7 @@ func (s *Server) codexSearchBy(ctx context.Context, p provider.Provider, query s
 }
 
 // codexSearch asks the ChatGPT backend's search, as Codex's web.run does.
-func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query string) (string, []Hit, error) {
+func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	ctx, cancel := context.WithTimeout(s.metered(p.Via(ctx), p, ""), searchTimeout/2)
 	defer cancel()
 	q, err := maskedQuery(ctx, unscoped(ctx, query), &p)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -134,10 +135,10 @@ func unsignedID(id string) (string, string) {
 // answers that id. Messages are copied before they change.
 func unsignCalls(r *Request) {
 	for i, m := range r.Messages {
-		var parts []Part
+		var parts []ir.Part
 		for j, p := range m.Parts {
 			switch p.Kind {
-			case ToolCall:
+			case ir.ToolCall:
 				id, sig := unsignedID(p.ID)
 				if sig == "" {
 					continue
@@ -146,7 +147,7 @@ func unsignCalls(r *Request) {
 				if p.Signature == "" {
 					p.Signature = sig
 				}
-			case ToolResult:
+			case ir.ToolResult:
 				id, sig := unsignedID(p.CallID)
 				if sig == "" {
 					continue
@@ -579,15 +580,15 @@ func signReply(data []byte, by string) ([]byte, bool) {
 
 // signersNoted is dec with each signature in its events noted as provider
 // by's: a tool call's, which rides in its id (signedID), and a text's.
-func signersNoted(dec func(string, func(Event)) error, by string) func(string, func(Event)) error {
-	return func(data string, emit func(Event)) error {
-		return dec(data, func(ev Event) {
+func signersNoted(dec func(string, func(ir.Event)) error, by string) func(string, func(ir.Event)) error {
+	return func(data string, emit func(ir.Event)) error {
+		return dec(data, func(ev ir.Event) {
 			switch ev.Kind {
-			case KToolStart:
+			case ir.KToolStart:
 				if _, sig := unsignedID(ev.ID); sig != "" {
 					noteSigner(sig, by)
 				}
-			case KTextSig:
+			case ir.KTextSig:
 				noteSigner(ev.Text, by)
 			}
 			emit(ev)
@@ -606,11 +607,11 @@ func ownSignatures(req *Request, by string) *Request {
 // and texts taken off. Claude's signed thinking is no Gemini signature,
 // and stays.
 func dropSignatures(req *Request, drop func(sig string) bool) *Request {
-	var msgs []Message
+	var msgs []ir.Message
 	for i, m := range req.Messages {
-		var parts []Part
+		var parts []ir.Part
 		for j, p := range m.Parts {
-			if (p.Kind != ToolCall && p.Kind != Text) || p.Signature == "" || !drop(p.Signature) {
+			if (p.Kind != ir.ToolCall && p.Kind != ir.Text) || p.Signature == "" || !drop(p.Signature) {
 				continue
 			}
 			if parts == nil {
@@ -655,7 +656,7 @@ func signaturesReach(p provider.Provider, to provider.Protocol, model string) bo
 func signsOwn(req *Request, by string) bool {
 	for _, m := range req.Messages {
 		for _, p := range m.Parts {
-			if p.Kind == ToolCall && p.Signature != "" && signerOf(p.Signature) == by {
+			if p.Kind == ir.ToolCall && p.Signature != "" && signerOf(p.Signature) == by {
 				return true
 			}
 		}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -80,11 +81,15 @@ func TestMiniMaxThinkTagsReachCodexAsReasoning(t *testing.T) {
 // a relay serving MiniMax's models, or another model on Chat, is sent no
 // thinking, as before.
 func TestMiniMaxThinkingGoesBackInTags(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "\nThe user greets me.\n"}, {Kind: Text, Text: "Hello!"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "again"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "\nThe user greets me.\n"}, {Kind: ir.Text, Text: "Hello!"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "again"}}},
+			},
+		},
+	}
 	for _, c := range []struct{ model, host, want string }{
 		{"MiniMax-M2.7", "api.minimax.io", "<think>\nThe user greets me.\n</think>\n\nHello!"},
 		{"MiniMax-M2.7", "api.minimaxi.com", "<think>\nThe user greets me.\n</think>\n\nHello!"},
@@ -116,11 +121,11 @@ func TestChatThinkTags(t *testing.T) {
 				ch["finish_reason"] = "stop"
 			}
 			b, _ := json.Marshal(map[string]any{"id": "x", "choices": []any{ch}})
-			d.decode(string(b), func(ev Event) {
+			d.decode(string(b), func(ev ir.Event) {
 				switch ev.Kind {
-				case KThink:
+				case ir.KThink:
 					think += ev.Text
-				case KText:
+				case ir.KText:
 					text += ev.Text
 				}
 			})

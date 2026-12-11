@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -58,8 +60,8 @@ func TestGeminiStreamErrorKeepsItsStatus(t *testing.T) {
 		}
 	}
 	rec := httptest.NewRecorder()
-	enc := makeEncoder(provider.Gemini, newSSEWriter(rec), &Request{Model: "m1"})
-	enc.event(Event{Kind: KError, Text: "cut short"})
+	enc := makeEncoder(provider.Gemini, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "m1"}})
+	enc.event(ir.Event{Kind: ir.KError, Text: "cut short"})
 	if s := rec.Body.String(); !strings.Contains(s, `"code":502`) || !strings.Contains(s, `"status":"UNAVAILABLE"`) {
 		t.Errorf("an error of no status: %s", s)
 	}

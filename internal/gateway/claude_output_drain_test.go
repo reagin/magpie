@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -41,7 +42,7 @@ echo '{"type":"stream_event","event":{"type":"message_stop"}}'
 		p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"say a lot"}]}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
 		s.subscription.abortAll()
 		out := rec.Body.String()
@@ -64,7 +65,7 @@ func TestClaudeEndedBeforeItsInputSaysWhy(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	s := New()
 	t.Cleanup(s.subscription.abortAll)
-	req := &Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	req := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	write := func(script string, end func(*subscriptionRun)) error {
 		t.Helper()
 		testenv.Program(t, filepath.Join(dir, "claude"), script)

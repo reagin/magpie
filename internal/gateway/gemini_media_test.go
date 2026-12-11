@@ -10,6 +10,8 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 func gifData(t *testing.T) string {
@@ -28,16 +30,20 @@ func gifData(t *testing.T) string {
 // every turn after it.
 func TestGeminiRequestHasOnlyImageTypesGeminiReads(t *testing.T) {
 	svg := base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`))
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{
-			{Kind: Text, Text: "look"},
-			{Kind: Image, MediaType: "image/gif", Data: gifData(t)},
-			{Kind: Image, MediaType: "image/svg+xml", Data: svg},
-			{Kind: Image, MediaType: "", Data: gifData(t)},
-			{Kind: ToolCall, ID: "t1", Name: "Read", Args: json.RawMessage(`{}`)},
-		}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "t1", Text: "ok", Images: []Part{{MediaType: "image/gif", Data: gifData(t)}}}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{
+					{Kind: ir.Text, Text: "look"},
+					{Kind: ir.Image, MediaType: "image/gif", Data: gifData(t)},
+					{Kind: ir.Image, MediaType: "image/svg+xml", Data: svg},
+					{Kind: ir.Image, MediaType: "", Data: gifData(t)},
+					{Kind: ir.ToolCall, ID: "t1", Name: "Read", Args: json.RawMessage(`{}`)},
+				}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "ok", Images: []ir.Part{{MediaType: "image/gif", Data: gifData(t)}}}}},
+			},
+		},
+	}
 	for _, agent := range []string{"antigravity", "gemini"} {
 		body := string(buildCodeAssist(r, "gemini-4-carbon", agent))
 		for _, bad := range []string{`"mimeType":"image/gif"`, `"mimeType":"image/svg+xml"`, `"mimeType":""`} {

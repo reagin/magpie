@@ -9,6 +9,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,7 +21,7 @@ import (
 // written in the client's shape. Retry-After and the rate-limit headers go
 // with it, as the vendor sent them. The message returned, for the log, is
 // the provider's name and the vendor's words.
-func passError(w http.ResponseWriter, p provider.Provider, proto, upstream provider.Protocol, res *http.Response, u *Usage) (int, string) {
+func passError(w http.ResponseWriter, p provider.Provider, proto, upstream provider.Protocol, res *http.Response, u *ir.Usage) (int, string) {
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	status := res.StatusCode
 	words := provider.APIError(b, res.Status)

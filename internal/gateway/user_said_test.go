@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -41,18 +42,18 @@ const (
 		"## Background memory\n...\n\n## Skills catalog\n...\n\nDigest: sha256:<hex>\n</session-context>"
 )
 
-func userMsg(texts ...string) Message {
-	m := Message{Role: "user"}
+func userMsg(texts ...string) ir.Message {
+	m := ir.Message{Role: "user"}
 	for _, t := range texts {
-		m.Parts = append(m.Parts, Part{Kind: Text, Text: t})
+		m.Parts = append(m.Parts, ir.Part{Kind: ir.Text, Text: t})
 	}
 	return m
 }
 
 var (
-	saidCall   = Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "t1", Name: "Bash"}}}
-	saidResult = Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "t1", Text: "ok"}}}
-	saidAnswer = Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}}
+	saidCall   = ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "t1", Name: "Bash"}}}
+	saidResult = ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "ok"}}}
+	saidAnswer = ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}}
 )
 
 // A user message only the agent wrote begins no turn: after a tool round
@@ -62,27 +63,27 @@ func TestTurnInSkipsWhatTheAgentPutIn(t *testing.T) {
 	ask := userMsg("合并远程分支，推到 master")
 	for _, tc := range []struct {
 		name   string
-		ms     []Message
+		ms     []ir.Message
 		turn   int
 		within bool
 	}{
-		{"task notification after a tool round", []Message{ask, saidCall, saidResult, saidAnswer, userMsg(taskNotification)}, 1, true},
-		{"goal check-in", []Message{ask, saidCall, saidResult, saidAnswer, userMsg(goalCheckIn)}, 1, true},
-		{"ZCode's todo nudge, bare", []Message{ask, saidCall, saidResult, saidAnswer, userMsg(zcodeTodo)}, 1, true},
-		{"todo nudge in a reminder", []Message{ask, saidCall, saidResult, saidAnswer, userMsg("<system-reminder>\n" + zcodeTodo + "\n</system-reminder>")}, 1, true},
-		{"agent list", []Message{ask, saidCall, saidResult, saidAnswer, userMsg(agentList)}, 1, true},
-		{"ZCode's agent list", []Message{ask, saidCall, saidResult, saidAnswer, userMsg(zcodeAgentList)}, 1, true},
-		{"ZCode's goal continuation", []Message{ask, saidAnswer, userMsg(goalContinuation)}, 1, true},
-		{"after a tool result, no saidAnswer", []Message{ask, saidCall, saidResult, userMsg(taskNotification)}, 1, true},
-		{"right after the user's words", []Message{ask, userMsg(pluginRef), userMsg(agentList)}, 1, false},
-		{"the user's next words", []Message{ask, saidAnswer, userMsg(taskNotification), saidAnswer, userMsg("继续 不要全量跑单元测试")}, 2, false},
-		{"Codex context alone", []Message{userMsg(codexAgents, envContext, "fix the bug"), saidAnswer, userMsg(envContext)}, 1, true},
-		{"Codex app's context and request", []Message{userMsg(envContext, "fix the bug"), saidAnswer, userMsg(inAppBrowser + "## My request for Codex:\nnow the test")}, 2, false},
-		{"Codex app's context alone", []Message{userMsg(envContext, "fix the bug"), saidAnswer, userMsg(inAppBrowser + "## My request for Codex:\n")}, 1, true},
-		{"nothing said yet", []Message{userMsg(envContext)}, 0, false},
-		{"Reasonix's snapshot, then the user's words", []Message{userMsg(reasonixContext), userMsg("fix the bug")}, 1, false},
+		{"task notification after a tool round", []ir.Message{ask, saidCall, saidResult, saidAnswer, userMsg(taskNotification)}, 1, true},
+		{"goal check-in", []ir.Message{ask, saidCall, saidResult, saidAnswer, userMsg(goalCheckIn)}, 1, true},
+		{"ZCode's todo nudge, bare", []ir.Message{ask, saidCall, saidResult, saidAnswer, userMsg(zcodeTodo)}, 1, true},
+		{"todo nudge in a reminder", []ir.Message{ask, saidCall, saidResult, saidAnswer, userMsg("<system-reminder>\n" + zcodeTodo + "\n</system-reminder>")}, 1, true},
+		{"agent list", []ir.Message{ask, saidCall, saidResult, saidAnswer, userMsg(agentList)}, 1, true},
+		{"ZCode's agent list", []ir.Message{ask, saidCall, saidResult, saidAnswer, userMsg(zcodeAgentList)}, 1, true},
+		{"ZCode's goal continuation", []ir.Message{ask, saidAnswer, userMsg(goalContinuation)}, 1, true},
+		{"after a tool result, no saidAnswer", []ir.Message{ask, saidCall, saidResult, userMsg(taskNotification)}, 1, true},
+		{"right after the user's words", []ir.Message{ask, userMsg(pluginRef), userMsg(agentList)}, 1, false},
+		{"the user's next words", []ir.Message{ask, saidAnswer, userMsg(taskNotification), saidAnswer, userMsg("继续 不要全量跑单元测试")}, 2, false},
+		{"Codex context alone", []ir.Message{userMsg(codexAgents, envContext, "fix the bug"), saidAnswer, userMsg(envContext)}, 1, true},
+		{"Codex app's context and request", []ir.Message{userMsg(envContext, "fix the bug"), saidAnswer, userMsg(inAppBrowser + "## My request for Codex:\nnow the test")}, 2, false},
+		{"Codex app's context alone", []ir.Message{userMsg(envContext, "fix the bug"), saidAnswer, userMsg(inAppBrowser + "## My request for Codex:\n")}, 1, true},
+		{"nothing said yet", []ir.Message{userMsg(envContext)}, 0, false},
+		{"Reasonix's snapshot, then the user's words", []ir.Message{userMsg(reasonixContext), userMsg("fix the bug")}, 1, false},
 	} {
-		turn, within := turnIn(&Request{Messages: tc.ms})
+		turn, within := turnIn(&Request{Request: ir.Request{Messages: tc.ms}})
 		if turn != tc.turn || within != tc.within {
 			t.Errorf("%s: turn %d within %v, want %d %v", tc.name, turn, within, tc.turn, tc.within)
 		}
@@ -109,20 +110,20 @@ func TestUserTextSkipsWhatTheAgentPutIn(t *testing.T) {
 	q := "[@superpowers](plugin://superpowers) 这个插件什么作用"
 	for _, tc := range []struct {
 		name string
-		ms   []Message
+		ms   []ir.Message
 		want string
 	}{
-		{"ZCode's plugin reference and agent list", []Message{userMsg(q), userMsg(pluginRef), userMsg(agentList)}, q},
-		{"in one message", []Message{userMsg(q, pluginRef, zcodeAgentList)}, q},
-		{"a todo nudge after the turn", []Message{userMsg(q), saidAnswer, userMsg(zcodeTodo)}, q},
-		{"Codex", []Message{userMsg(codexAgents, envContext, "fix the bug")}, "fix the bug"},
-		{"the Codex app", []Message{userMsg(inAppBrowser + "## My request for Codex:\nwhat is this page?")}, "what is this page?"},
-		{"the Codex app's page state", []Message{userMsg(codexPage)}, ""},
-		{"page state, pasted files and an empty request", []Message{userMsg(codexPage), userMsg(pastedRequest)}, ""},
-		{"page state beside the request", []Message{userMsg(codexPage, pastedRequest+"fix the race")}, "fix the race"},
-		{"a reminder with a source", []Message{userMsg(goalContinuation + "\nship it")}, "ship it"},
+		{"ZCode's plugin reference and agent list", []ir.Message{userMsg(q), userMsg(pluginRef), userMsg(agentList)}, q},
+		{"in one message", []ir.Message{userMsg(q, pluginRef, zcodeAgentList)}, q},
+		{"a todo nudge after the turn", []ir.Message{userMsg(q), saidAnswer, userMsg(zcodeTodo)}, q},
+		{"Codex", []ir.Message{userMsg(codexAgents, envContext, "fix the bug")}, "fix the bug"},
+		{"the Codex app", []ir.Message{userMsg(inAppBrowser + "## My request for Codex:\nwhat is this page?")}, "what is this page?"},
+		{"the Codex app's page state", []ir.Message{userMsg(codexPage)}, ""},
+		{"page state, pasted files and an empty request", []ir.Message{userMsg(codexPage), userMsg(pastedRequest)}, ""},
+		{"page state beside the request", []ir.Message{userMsg(codexPage, pastedRequest+"fix the race")}, "fix the race"},
+		{"a reminder with a source", []ir.Message{userMsg(goalContinuation + "\nship it")}, "ship it"},
 	} {
-		if got := userText(&Request{Messages: tc.ms}); got != tc.want {
+		if got := userText(&Request{Request: ir.Request{Messages: tc.ms}}); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -133,22 +134,22 @@ func TestUserTextSkipsWhatTheAgentPutIn(t *testing.T) {
 // subagent's (#1826).
 func TestFirstWordsAreWhatTheUserSaid(t *testing.T) {
 	first := "合并远程分支，推到 master"
-	a := firstWords(&Request{Messages: []Message{userMsg("<system-reminder>\nContents of /a/CLAUDE.md (project instructions):\nv1\n</system-reminder>", first)}})
-	for i, ms := range [][]Message{
+	a := firstWords(&Request{Request: ir.Request{Messages: []ir.Message{userMsg("<system-reminder>\nContents of /a/CLAUDE.md (project instructions):\nv1\n</system-reminder>", first)}}})
+	for i, ms := range [][]ir.Message{
 		{userMsg("<system-reminder>\nContents of /a/CLAUDE.md (project instructions):\nv2, edited\n</system-reminder>", first), saidAnswer, userMsg("more")},
 		{userMsg(first, pluginRef), userMsg(agentList)},
 		{userMsg(goalContinuation), saidAnswer, userMsg(first)},
 		{userMsg(codexAgents, envContext, first)},
 		{userMsg(reasonixContext), userMsg(first)},
 	} {
-		if got := firstWords(&Request{Messages: ms}); got != a {
+		if got := firstWords(&Request{Request: ir.Request{Messages: ms}}); got != a {
 			t.Errorf("key changed for conversation %d", i)
 		}
 	}
-	if firstWords(&Request{Messages: []Message{userMsg("map the deployer")}}) == a {
+	if firstWords(&Request{Request: ir.Request{Messages: []ir.Message{userMsg("map the deployer")}}}) == a {
 		t.Error("a subagent's words share the key")
 	}
-	if firstWords(&Request{Messages: []Message{userMsg(envContext)}}) == firstWords(&Request{Messages: []Message{userMsg(agentList)}}) {
+	if firstWords(&Request{Request: ir.Request{Messages: []ir.Message{userMsg(envContext)}}}) == firstWords(&Request{Request: ir.Request{Messages: []ir.Message{userMsg(agentList)}}}) {
 		t.Error("conversations with no words yet share a key")
 	}
 }

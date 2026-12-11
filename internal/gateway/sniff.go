@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -18,7 +19,7 @@ type usageSniffer struct {
 	buf   []byte
 	data  []byte // SSE data lines of the event in progress
 	over  bool   // the JSON body outgrew the cap; give up on it
-	u     Usage
+	u     ir.Usage
 	// served: the model the reply says answered it, the last it named
 	served string
 	// ended: the stream's last event went by (message_stop, [DONE],
@@ -41,8 +42,8 @@ type usageSniffer struct {
 	// probe: the native tail of a reply asked for a short probe's worth
 	probe *probeTail
 	// prompt: the reply's prompt as one count, on a wire that counts it
-	// on more than one chunk (promptCount)
-	prompt promptCount
+	// on more than one chunk (ir.PromptCount)
+	prompt ir.PromptCount
 }
 
 // respTail is what a Responses stream said of its response before it
@@ -213,9 +214,9 @@ func (s *usageSniffer) parse(b []byte) {
 		}
 		if json.Unmarshal(b, &v) == nil {
 			s.saw(v.ModelVersion)
-			s.u.add(Usage{ResponseID: v.ResponseID})
+			s.u.Add(ir.Usage{ResponseID: v.ResponseID})
 			if u := v.UsageMetadata; u != nil {
-				s.u.add(s.prompt.fit(Usage{CacheRead: u.Cached, Output: u.Candidates + u.Thoughts, Reasoning: u.Thoughts}, u.Prompt))
+				s.u.Add(s.prompt.Fit(ir.Usage{CacheRead: u.Cached, Output: u.Candidates + u.Thoughts, Reasoning: u.Thoughts}, u.Prompt))
 			}
 		}
 	case provider.Chat:
@@ -229,10 +230,10 @@ func (s *usageSniffer) parse(b []byte) {
 		if json.Unmarshal(b, &v) == nil {
 			s.saw(v.Model)
 			if v.Error == nil {
-				s.u.add(Usage{ResponseID: v.ID})
+				s.u.Add(ir.Usage{ResponseID: v.ID})
 			}
 			if v.Usage != nil {
-				s.u.add(v.Usage.streamed(&s.prompt))
+				s.u.Add(v.Usage.streamed(&s.prompt))
 			}
 		}
 	case provider.Responses:
@@ -253,9 +254,9 @@ func (s *usageSniffer) parse(b []byte) {
 		}
 		if json.Unmarshal(b, &v) == nil {
 			if !s.sse {
-				s.u.add(Usage{ResponseID: v.ID})
+				s.u.Add(ir.Usage{ResponseID: v.ID})
 			} else if strings.HasPrefix(v.Type, "response.") {
-				s.u.add(Usage{ResponseID: v.Response.ID})
+				s.u.Add(ir.Usage{ResponseID: v.Response.ID})
 				if v.Response.ID != "" {
 					s.resp.id = v.Response.ID
 				}
@@ -269,9 +270,9 @@ func (s *usageSniffer) parse(b []byte) {
 			s.saw(v.Response.Model)
 			s.saw(v.Model)
 			if v.Response.Usage != nil {
-				s.u.add(v.Response.Usage.usage())
+				s.u.Add(v.Response.Usage.usage())
 			} else if v.Usage != nil {
-				s.u.add(v.Usage.usage())
+				s.u.Add(v.Usage.usage())
 			}
 		}
 	default:
@@ -288,17 +289,17 @@ func (s *usageSniffer) parse(b []byte) {
 		}
 		if json.Unmarshal(b, &v) == nil {
 			if !s.sse {
-				s.u.add(Usage{ResponseID: v.ID})
+				s.u.Add(ir.Usage{ResponseID: v.ID})
 			} else if v.Type == "message_start" {
-				s.u.add(Usage{ResponseID: v.Message.ID})
+				s.u.Add(ir.Usage{ResponseID: v.Message.ID})
 			}
 			s.saw(v.Message.Model)
 			s.saw(v.Model)
 			if v.Message.Usage != nil {
-				s.u.add(v.Message.Usage.usage())
+				s.u.Add(v.Message.Usage.usage())
 			}
 			if v.Usage != nil {
-				s.u.add(v.Usage.usage())
+				s.u.Add(v.Usage.usage())
 			}
 		}
 	}
@@ -352,7 +353,7 @@ func (s *usageSniffer) settleWhole() {
 
 // usage is what the reply reported, the model it named in Served; call it
 // once the body has ended.
-func (s *usageSniffer) usage() Usage {
+func (s *usageSniffer) usage() ir.Usage {
 	s.drain()
 	if !s.sse && !s.over && len(s.buf) > 0 {
 		s.parse(bytes.TrimSpace(s.buf))
@@ -360,6 +361,6 @@ func (s *usageSniffer) usage() Usage {
 	}
 	u := s.u
 	u.Served = s.served
-	u.searches = s.found.count()
+	u.Searches = s.found.count()
 	return u
 }

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -177,8 +178,8 @@ func TestClaudeClientCacheValidation(t *testing.T) {
 			r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 			r.Header.Set("X-Magpie-Cache-Marks", "client")
 			w := httptest.NewRecorder()
-			code, _ := s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "test", []byte(body), &Usage{},
-				func(context.Context, *Request) (*subscriptionRun, <-chan Event, error) {
+			code, _ := s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "test", []byte(body), &ir.Usage{},
+				func(context.Context, *Request) (*subscriptionRun, <-chan ir.Event, error) {
 					return nil, nil, fmt.Errorf("invalid request reached process startup")
 				})
 			var got struct {
@@ -207,7 +208,7 @@ func cacheAsk(t *testing.T, h *resumeHarness, fields, messages, mode string) *ht
 		r.Header.Set("X-Magpie-Cache-Marks", mode)
 	}
 	w := httptest.NewRecorder()
-	if code, msg := h.s.serveClaudeSubscription(w, r, provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &Usage{}); code != 200 {
+	if code, msg := h.s.serveClaudeSubscription(w, r, provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &ir.Usage{}); code != 200 {
 		t.Fatalf("%d %s", code, msg)
 	}
 	return w
@@ -400,7 +401,7 @@ done
 				r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 				r.Header.Set("X-Magpie-Cache-Marks", "client")
 				w := httptest.NewRecorder()
-				var usage Usage
+				var usage ir.Usage
 				if code, msg := s.serveClaudeSubscription(w, r, provider.Anthropic, p, "claude-sonnet-5", []byte(body), &usage); code != 200 {
 					t.Fatalf("%d %s", code, msg)
 				}
@@ -610,7 +611,7 @@ func TestClaudeClientCacheOtherAPIsIgnoreHeader(t *testing.T) {
 			r := httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body))
 			r.Header.Set("X-Magpie-Cache-Marks", "client")
 			w := httptest.NewRecorder()
-			if code, msg := h.s.serveClaudeSubscription(w, r, tc.proto, h.p, "claude-sonnet-5", []byte(tc.body), &Usage{}); code != 200 {
+			if code, msg := h.s.serveClaudeSubscription(w, r, tc.proto, h.p, "claude-sonnet-5", []byte(tc.body), &ir.Usage{}); code != 200 {
 				t.Fatalf("%d %s", code, msg)
 			}
 			for _, log := range h.runs() {

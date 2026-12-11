@@ -5,6 +5,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // A reply on /v1/messages has an Anthropic id, msg_…, whoever served it: a
@@ -18,13 +21,13 @@ func TestAnthropicReplyID(t *testing.T) {
 		var out struct {
 			ID string `json:"id"`
 		}
-		json.Unmarshal(renderAnthropic(Result{ID: c.in}, "m"), &out)
+		json.Unmarshal(renderAnthropic(ir.Result{ID: c.in}, "m"), &out)
 		if out.ID != c.want {
 			t.Fatalf("%q replied as %q, want %q", c.in, out.ID, c.want)
 		}
 		rec := httptest.NewRecorder()
-		e := &anthropicEncoder{w: newSSEWriter(rec), model: "m"}
-		e.event(Event{Kind: KStart, MsgID: c.in, Model: "m"})
+		e := &anthropicEncoder{w: sseio.NewWriter(rec), model: "m"}
+		e.event(ir.Event{Kind: ir.KStart, MsgID: c.in, Model: "m"})
 		e.finish()
 		if !strings.Contains(rec.Body.String(), `"id":"`+c.want+`"`) {
 			t.Fatalf("%q streamed as %s", c.in, rec.Body.String())
@@ -33,7 +36,7 @@ func TestAnthropicReplyID(t *testing.T) {
 	var out struct {
 		ID string `json:"id"`
 	}
-	json.Unmarshal(renderAnthropic(Result{}, "m"), &out)
+	json.Unmarshal(renderAnthropic(ir.Result{}, "m"), &out)
 	if !strings.HasPrefix(out.ID, "msg_") {
 		t.Fatalf("no id replied as %q", out.ID)
 	}

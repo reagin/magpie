@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // What Claude Code 2.1.310 sends when background sub-agents finish while
@@ -113,7 +115,7 @@ func TestClaudeTaskNotificationBesideTheUsersMessage(t *testing.T) {
 func TestWithTaskNoticesLeavesOtherResults(t *testing.T) {
 	for _, body := range []string{notifyBody(`]}`), cc296Hooks, reportedHooks} {
 		req := parsed(t, body)
-		results := []Part{{Kind: ToolResult, CallID: "call-1", Text: "hi"}}
+		results := []ir.Part{{Kind: ir.ToolResult, CallID: "call-1", Text: "hi"}}
 		if got := withTaskNotices(results, req.Messages); len(got) != 1 || got[0].Text != "hi" {
 			t.Fatalf("the result changed: %+v", got)
 		}
@@ -123,8 +125,8 @@ func TestWithTaskNoticesLeavesOtherResults(t *testing.T) {
 // A notification that comes as the next turn, after a reply, is told to
 // the run as it is.
 func TestClaudeTurnToldTheTaskNotification(t *testing.T) {
-	msgs := []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "<system-reminder>\n" + notifyHead + notifyB + "\n</system-reminder>"},
-		{Kind: Text, Text: "<system-reminder>\n" + notifyHead + notifyC + "\n</system-reminder>"}}}}
+	msgs := []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "<system-reminder>\n" + notifyHead + notifyB + "\n</system-reminder>"},
+		{Kind: ir.Text, Text: "<system-reminder>\n" + notifyHead + notifyC + "\n</system-reminder>"}}}}
 	var turn strings.Builder
 	for _, b := range renderClaudeTurn(msgs, nil) {
 		if s, ok := b["text"].(string); ok {

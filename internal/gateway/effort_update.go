@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -133,7 +134,7 @@ func withEffortUpdates(conv, who, model, effort string, body []byte) ([]byte, bo
 		pruneEffortThreads(now)
 		return nil, false
 	}
-	if slices.Index(effortRank, effort) > slices.Index(effortRank, t.base) {
+	if slices.Index(ir.EffortRank, effort) > slices.Index(ir.EffortRank, t.base) {
 		// more than the thread started at: the backend gives an update
 		// a fraction of the reasoning it asks — gpt-6.1-sol started at
 		// low and updated to xhigh reasons as at high, a quarter of

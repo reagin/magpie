@@ -3,13 +3,15 @@ package gateway
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A request built in Responses for GPT-6.2 carries its system prompt first
 // in the input: the model reads top-level instructions after the input,
 // uncached every turn. Another model's goes on top as before.
 func TestResponsesSystemFirstInInputOnGPT62(t *testing.T) {
-	r := &Request{System: "You are Claude Code.", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	r := &Request{Request: ir.Request{System: "You are Claude Code.", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	var m struct {
 		Instructions *string          `json:"instructions"`
 		Input        []map[string]any `json:"input"`

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -90,11 +91,15 @@ func TestTurnBeforeEachProtocol(t *testing.T) {
 func TestTurnBeforeCuts(t *testing.T) {
 	long := strings.Repeat("a", 750) + strings.Repeat("m", 4000) + strings.Repeat("z", 250)
 	reply := strings.Repeat("r", 3000) + "END"
-	user, got := turnBefore(&Request{Messages: []Message{
-		userMsg(long),
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: reply}}},
-		userMsg("go on"),
-	}})
+	user, got := turnBefore(&Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				userMsg(long),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: reply}}},
+				userMsg("go on"),
+			},
+		},
+	})
 	if user != strings.Repeat("a", 750)+"\n…\n"+strings.Repeat("z", 250) {
 		t.Errorf("user cut to %d runes: %.40q…", len([]rune(user)), user)
 	}
@@ -105,19 +110,23 @@ func TestTurnBeforeCuts(t *testing.T) {
 		t.Errorf("%d runes of context", n)
 	}
 	// a first message has nothing before it
-	if u, r := turnBefore(&Request{Messages: []Message{userMsg("hi")}}); u != "" || r != "" {
+	if u, r := turnBefore(&Request{Request: ir.Request{Messages: []ir.Message{userMsg("hi")}}}); u != "" || r != "" {
 		t.Errorf("first: %q %q", u, r)
 	}
 	// only tool calls answered the message before: no reply; the text
 	// answering the one before that is not this one's
-	u, r := turnBefore(&Request{Messages: []Message{
-		userMsg("old ask"),
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "old answer"}}},
-		userMsg("run the tests"),
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c", Name: "bash", Args: json.RawMessage(`{"cmd":"ARGS_sk-live-3a2b1c"}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c", Text: "RESULT_sk-live-0z9y8x"}}},
-		userMsg("继续"),
-	}})
+	u, r := turnBefore(&Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				userMsg("old ask"),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "old answer"}}},
+				userMsg("run the tests"),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c", Name: "bash", Args: json.RawMessage(`{"cmd":"ARGS_sk-live-3a2b1c"}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c", Text: "RESULT_sk-live-0z9y8x"}}},
+				userMsg("继续"),
+			},
+		},
+	})
 	if u != "run the tests" || r != "" {
 		t.Errorf("tool-only reply: %q %q", u, r)
 	}
@@ -312,23 +321,27 @@ func TestJevIsToldTheToolResultsMaskedWhenTheGroupGoesUnmasked(t *testing.T) {
 // never when it is the message itself or the one before it.
 func TestOpeningTaskAnchorsALongSession(t *testing.T) {
 	task := strings.Repeat("a", 1500) + strings.Repeat("m", 4000) + strings.Repeat("z", 500)
-	got := openingTask(&Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "<system-reminder>\nnudge\n</system-reminder>"}}},
-		userMsg(task),
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}},
-		userMsg("now the tests"),
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}},
-		userMsg("继续"),
-	}})
+	got := openingTask(&Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "<system-reminder>\nnudge\n</system-reminder>"}}},
+				userMsg(task),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}},
+				userMsg("now the tests"),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}},
+				userMsg("继续"),
+			},
+		},
+	})
 	if want := strings.Repeat("a", 1500) + "\n…\n" + strings.Repeat("z", 500); got != want {
 		t.Errorf("opening cut to %d runes: %.40q…", len([]rune(got)), got)
 	}
-	for name, ms := range map[string][]Message{
+	for name, ms := range map[string][]ir.Message{
 		"first message":  {userMsg("add a cache")},
-		"the one before": {userMsg("add a cache"), {Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}}, userMsg("继续")},
-		"no words":       {{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c", Text: "x"}}}},
+		"the one before": {userMsg("add a cache"), {Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}}, userMsg("继续")},
+		"no words":       {{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c", Text: "x"}}}},
 	} {
-		if got := openingTask(&Request{Messages: ms}); got != "" {
+		if got := openingTask(&Request{Request: ir.Request{Messages: ms}}); got != "" {
 			t.Errorf("%s: %q", name, got)
 		}
 	}

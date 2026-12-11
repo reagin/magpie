@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -119,11 +120,11 @@ func TestResponsesCallArgsFromDone(t *testing.T) {
 			q, _ := json.Marshal(c.done)
 			lines = append(lines, `{"type":"response.output_item.done","item":{"type":"function_call","call_id":"c1","name":"f","arguments":`+string(q)+`}}`,
 				`{"type":"response.completed","response":{"status":"completed"}}`)
-			var col collector
+			var col ir.Collector
 			for _, l := range lines {
-				d.decode(l, col.add)
+				d.decode(l, col.Add)
 			}
-			res := col.finish()
+			res := col.Finish()
 			if len(res.Parts) != 1 || string(res.Parts[0].Args) != c.want || res.Stop != "tool" {
 				t.Fatalf("parts %+v stop %q", res.Parts, res.Stop)
 			}

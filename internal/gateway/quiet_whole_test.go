@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -135,36 +137,36 @@ func TestQuietWholeReplyStreamed(t *testing.T) {
 func saidIn(proto provider.Protocol, stream string) string {
 	dec := decoder(proto)
 	var said []string
-	var kind EventKind = -1
-	add := func(k EventKind, s string) {
-		if k == kind && k != KToolStart && len(said) > 0 {
+	var kind ir.EventKind = -1
+	add := func(k ir.EventKind, s string) {
+		if k == kind && k != ir.KToolStart && len(said) > 0 {
 			said[len(said)-1] += s
 			return
 		}
 		kind = k
 		said = append(said, s)
 	}
-	readSSE(strings.NewReader(stream), func(_, data string) error {
+	sseio.Read(strings.NewReader(stream), func(_, data string) error {
 		if data == "[DONE]" {
 			return nil
 		}
-		return dec(data, func(ev Event) {
+		return dec(data, func(ev ir.Event) {
 			switch ev.Kind {
-			case KThink:
-				add(KThink, "think:"+ev.Text)
-			case KSig:
-				add(KSig, "sig:"+ev.Text)
-			case KText:
-				add(KText, "text:"+ev.Text)
-			case KToolStart:
-				add(KToolStart, "tool:"+ev.Name+" ")
-				kind = KToolArgs
-			case KToolArgs:
+			case ir.KThink:
+				add(ir.KThink, "think:"+ev.Text)
+			case ir.KSig:
+				add(ir.KSig, "sig:"+ev.Text)
+			case ir.KText:
+				add(ir.KText, "text:"+ev.Text)
+			case ir.KToolStart:
+				add(ir.KToolStart, "tool:"+ev.Name+" ")
+				kind = ir.KToolArgs
+			case ir.KToolArgs:
 				said[len(said)-1] += ev.Text
-			case KStop:
-				add(KStop, "stop:"+ev.Stop)
-			case KError:
-				add(KError, "error:"+ev.Text)
+			case ir.KStop:
+				add(ir.KStop, "stop:"+ev.Stop)
+			case ir.KError:
+				add(ir.KError, "error:"+ev.Text)
 			}
 		})
 	})

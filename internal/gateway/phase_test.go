@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -35,9 +37,9 @@ func phases(body string) (streamed, ended []string) {
 	return
 }
 
-func encoded(evs ...Event) string {
+func encoded(evs ...ir.Event) string {
 	rec := httptest.NewRecorder()
-	enc := encoder(provider.Responses, newSSEWriter(rec), &Request{Model: "m"})
+	enc := encoder(provider.Responses, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "m"}})
 	for _, ev := range evs {
 		enc.event(ev)
 	}
@@ -51,14 +53,14 @@ func encoded(evs ...Event) string {
 func TestTranslatedMessagesSayPhase(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		evs  []Event
+		evs  []ir.Event
 		want string
 	}{
-		{"said before a call", []Event{{Kind: KText, Text: "Let me look."}, {Kind: KToolStart, ID: "c1", Name: "shell"}, {Kind: KToolArgs, Text: `{}`}, {Kind: KStop, Stop: "tool"}}, "commentary"},
-		{"said before reasoning and a call", []Event{{Kind: KText, Text: "Let me look."}, {Kind: KThink, Text: "hm"}, {Kind: KToolStart, ID: "c1", Name: "shell"}, {Kind: KToolArgs, Text: `{}`}, {Kind: KStop, Stop: "tool"}}, "commentary"},
-		{"said last", []Event{{Kind: KText, Text: "Done."}, {Kind: KStop, Stop: "stop"}}, "final_answer"},
-		{"said last, reasoning after", []Event{{Kind: KText, Text: "Done."}, {Kind: KThink, Text: "hm"}, {Kind: KStop, Stop: "stop"}}, "final_answer"},
-		{"cut at the length", []Event{{Kind: KText, Text: "Done"}, {Kind: KStop, Stop: "length"}}, ""},
+		{"said before a call", []ir.Event{{Kind: ir.KText, Text: "Let me look."}, {Kind: ir.KToolStart, ID: "c1", Name: "shell"}, {Kind: ir.KToolArgs, Text: `{}`}, {Kind: ir.KStop, Stop: "tool"}}, "commentary"},
+		{"said before reasoning and a call", []ir.Event{{Kind: ir.KText, Text: "Let me look."}, {Kind: ir.KThink, Text: "hm"}, {Kind: ir.KToolStart, ID: "c1", Name: "shell"}, {Kind: ir.KToolArgs, Text: `{}`}, {Kind: ir.KStop, Stop: "tool"}}, "commentary"},
+		{"said last", []ir.Event{{Kind: ir.KText, Text: "Done."}, {Kind: ir.KStop, Stop: "stop"}}, "final_answer"},
+		{"said last, reasoning after", []ir.Event{{Kind: ir.KText, Text: "Done."}, {Kind: ir.KThink, Text: "hm"}, {Kind: ir.KStop, Stop: "stop"}}, "final_answer"},
+		{"cut at the length", []ir.Event{{Kind: ir.KText, Text: "Done"}, {Kind: ir.KStop, Stop: "length"}}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := encoded(tc.evs...)
@@ -76,11 +78,11 @@ func TestTranslatedMessagesSayPhase(t *testing.T) {
 // Two messages around a call: the first is commentary, the last the answer.
 func TestTranslatedMessagesAroundACall(t *testing.T) {
 	body := encoded(
-		Event{Kind: KText, Text: "Checking."},
-		Event{Kind: KToolStart, ID: "c1", Name: "shell"},
-		Event{Kind: KToolArgs, Text: `{}`},
-		Event{Kind: KText, Text: "Found it."},
-		Event{Kind: KStop, Stop: "stop"},
+		ir.Event{Kind: ir.KText, Text: "Checking."},
+		ir.Event{Kind: ir.KToolStart, ID: "c1", Name: "shell"},
+		ir.Event{Kind: ir.KToolArgs, Text: `{}`},
+		ir.Event{Kind: ir.KText, Text: "Found it."},
+		ir.Event{Kind: ir.KStop, Stop: "stop"},
 	)
 	if streamed, ended := phases(body); strings.Join(streamed, ",") != "commentary,final_answer" || strings.Join(ended, ",") != "commentary,final_answer" {
 		t.Fatalf("streamed %q, ended %q\n%s", streamed, ended, body)
@@ -91,10 +93,10 @@ func TestTranslatedMessagesAroundACall(t *testing.T) {
 // sequence numbers rise in the order events are written.
 func TestHeldMessageKeepsSequence(t *testing.T) {
 	body := encoded(
-		Event{Kind: KText, Text: "Checking."},
-		Event{Kind: KAlive},
-		Event{Kind: KToolStart, ID: "c1", Name: "shell"},
-		Event{Kind: KToolArgs, Text: `{}`},
+		ir.Event{Kind: ir.KText, Text: "Checking."},
+		ir.Event{Kind: ir.KAlive},
+		ir.Event{Kind: ir.KToolStart, ID: "c1", Name: "shell"},
+		ir.Event{Kind: ir.KToolArgs, Text: `{}`},
 	)
 	last := -1.0
 	for _, ev := range events(body) {
@@ -113,9 +115,9 @@ func TestHeldMessageKeepsSequence(t *testing.T) {
 }
 
 func TestRenderedMessagesSayPhase(t *testing.T) {
-	res := Result{Stop: "tool", Parts: []Part{
-		{Kind: Text, Text: "Checking."},
-		{Kind: ToolCall, ID: "c1", Name: "shell", Args: json.RawMessage(`{}`)},
+	res := ir.Result{Stop: "tool", Parts: []ir.Part{
+		{Kind: ir.Text, Text: "Checking."},
+		{Kind: ir.ToolCall, ID: "c1", Name: "shell", Args: json.RawMessage(`{}`)},
 	}}
 	var out struct {
 		Output []map[string]any `json:"output"`
@@ -126,7 +128,7 @@ func TestRenderedMessagesSayPhase(t *testing.T) {
 	if out.Output[0]["phase"] != "commentary" {
 		t.Fatalf("output %v", out.Output)
 	}
-	res = Result{Stop: "stop", Parts: []Part{{Kind: Text, Text: "Done."}}}
+	res = ir.Result{Stop: "stop", Parts: []ir.Part{{Kind: ir.Text, Text: "Done."}}}
 	out.Output = nil
 	if err := json.Unmarshal(renderResponses(res, "m", nil), &out); err != nil {
 		t.Fatal(err)

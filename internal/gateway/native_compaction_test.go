@@ -684,7 +684,7 @@ func sealedCompactAsked(t *testing.T, enc, auth, acct string) (int, string, stri
 	return rec.Code, rec.Body.String(), strings.Join(seen, ",")
 }
 
-// sealedBy is the candidate a Codex account's compaction was recorded as
+// IsSealedBy is the candidate a Codex account's compaction was recorded as
 // sealed by.
 func sealedBy(user string) candidate {
 	return candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: user}}, model: "gpt-5.5"}

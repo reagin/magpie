@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // chatHistory is a Chat request of turns rounds: a system prompt in parts,
@@ -75,11 +77,11 @@ func TestReadChatCopiesTheConversationOnce(t *testing.T) {
 	}
 }
 
-// parseArgs checks the arguments where they lie, with json.Valid's
+// ir.ParseArgs checks the arguments where they lie, with json.Valid's
 // grammar: what it keeps as an object and what it wraps are as before.
 func TestParseArgsAsJSONValid(t *testing.T) {
 	for _, s := range []string{``, ` `, `{}`, `{"a":1}`, ` {"a":[1,2]} `, `{"a":1} x`, `{"a":}`, `[1]`, `"s"`, `{`, `{"a":"é"}`, `{"a":"\x01"}`, "{\"a\":\"\xff\"}", `nope`} {
-		got := parseArgs(s)
+		got := ir.ParseArgs(s)
 		var want json.RawMessage
 		switch t := strings.TrimSpace(s); {
 		case t == "":

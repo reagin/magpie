@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -26,7 +27,7 @@ func (h *resumeHarness) send(system string, tools []string, msgs ...string) {
 		ts = append(ts, fmt.Sprintf(`{"name":%q,"input_schema":{"type":"object"}}`, name))
 	}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"system":"` + system + `","tools":[` + strings.Join(ts, ",") + `],"messages":[` + strings.Join(msgs, ",") + `]}`
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		h.t.Fatalf("%d %s", code, msg)
 	}

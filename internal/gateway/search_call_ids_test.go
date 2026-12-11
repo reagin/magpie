@@ -8,18 +8,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // A search a translated vendor's model made goes back to Codex as a
 // tool_search_call with a tsc_ id, the one kind OpenAI takes for it.
 func TestToolSearchCallHasTscID(t *testing.T) {
-	req := &Request{Model: "m", Namespaced: map[string]nsTool{"tool_search": {Search: true}}}
+	req := &Request{Request: ir.Request{Model: "m", Namespaced: map[string]ir.NamespacedTool{"tool_search": {Search: true}}}}
 	rec := httptest.NewRecorder()
-	enc := encoder(provider.Responses, newSSEWriter(rec), req)
-	enc.event(Event{Kind: KToolStart, ID: "s2", Name: "tool_search"})
-	enc.event(Event{Kind: KToolArgs, Text: `{"query":"calendar"}`})
-	enc.event(Event{Kind: KToolStart, ID: "c1", Name: "shell"})
+	enc := encoder(provider.Responses, sseio.NewWriter(rec), req)
+	enc.event(ir.Event{Kind: ir.KToolStart, ID: "s2", Name: "tool_search"})
+	enc.event(ir.Event{Kind: ir.KToolArgs, Text: `{"query":"calendar"}`})
+	enc.event(ir.Event{Kind: ir.KToolStart, ID: "c1", Name: "shell"})
 	enc.finish()
 	ids := map[string]string{}
 	for _, ev := range events(rec.Body.String()) {
@@ -32,7 +34,7 @@ func TestToolSearchCallHasTscID(t *testing.T) {
 		t.Fatalf("streamed ids = %v", ids)
 	}
 
-	res := Result{Parts: []Part{{Kind: ToolCall, ID: "s3", Name: "tool_search", Args: json.RawMessage(`{"query":"mail"}`)}}}
+	res := ir.Result{Parts: []ir.Part{{Kind: ir.ToolCall, ID: "s3", Name: "tool_search", Args: json.RawMessage(`{"query":"mail"}`)}}}
 	var out struct {
 		Output []map[string]any `json:"output"`
 	}

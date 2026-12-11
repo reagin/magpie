@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -83,9 +84,9 @@ func zenFreeTools(r *Request) *zenTools {
 	official := map[string]bool{}
 	for _, need := range provider.OpenCodeTools {
 		official[need] = true
-		i := slices.IndexFunc(tools, func(t Tool) bool { return t.Name == need })
+		i := slices.IndexFunc(tools, func(t ir.Tool) bool { return t.Name == need })
 		if i < 0 {
-			i = slices.IndexFunc(tools, func(t Tool) bool { return strings.EqualFold(t.Name, need) })
+			i = slices.IndexFunc(tools, func(t ir.Tool) bool { return strings.EqualFold(t.Name, need) })
 		}
 		if i >= 0 {
 			if tools[i].Name != need {
@@ -109,7 +110,7 @@ func zenFreeTools(r *Request) *zenTools {
 				continue
 			}
 		}
-		tools = append(tools, Tool{Name: need, Description: provider.OpenCodeStub, Schema: json.RawMessage(provider.OpenCodeToolSchemas[need])})
+		tools = append(tools, ir.Tool{Name: need, Description: provider.OpenCodeStub, Schema: json.RawMessage(provider.OpenCodeToolSchemas[need])})
 		z.stubs[need] = true
 	}
 	to := map[string]string{} // the client's name → the name offered under
@@ -141,9 +142,9 @@ func zenFreeTools(r *Request) *zenTools {
 	r.strictSaid = true
 	msgs := slices.Clone(r.Messages)
 	for i, m := range msgs {
-		var parts []Part
+		var parts []ir.Part
 		for j, p := range m.Parts {
-			named := (p.Kind == ToolCall || p.Kind == ToolResult) && p.Name != "" && hide(p.Name) != p.Name
+			named := (p.Kind == ir.ToolCall || p.Kind == ir.ToolResult) && p.Name != "" && hide(p.Name) != p.Name
 			if !named && len(p.Loads) == 0 {
 				continue
 			}
@@ -152,7 +153,7 @@ func zenFreeTools(r *Request) *zenTools {
 			}
 			if named {
 				parts[j].Name = hide(p.Name)
-				if p.Kind == ToolCall && z.shell != nil && p.Name == z.shell.name {
+				if p.Kind == ir.ToolCall && z.shell != nil && p.Name == z.shell.name {
 					parts[j].Args = z.shell.upstream(p.Args)
 				}
 			}
@@ -216,7 +217,7 @@ func zenPrompt(r *Request, p provider.Provider, model string) {
 			continue
 		}
 		for _, part := range m.Parts {
-			if part.Kind == Text && provider.OpenCodeHasPrompt(part.Text) {
+			if part.Kind == ir.Text && provider.OpenCodeHasPrompt(part.Text) {
 				return
 			}
 		}
@@ -246,22 +247,22 @@ func openCodeDir(dir string) string {
 // names, and no call of a stub. One is made for each reply.
 type zenReply struct {
 	z        *zenTools
-	dropping bool   // the open tool call is a stub's
-	stubbed  bool   // a stub was called
-	calls    int    // calls handed on
-	said     bool   // text handed on
-	shell    *Event // the open call awaiting its complete Bash parameters
+	dropping bool      // the open tool call is a stub's
+	stubbed  bool      // a stub was called
+	calls    int       // calls handed on
+	said     bool      // text handed on
+	shell    *ir.Event // the open call awaiting its complete Bash parameters
 	args     strings.Builder
 }
 
-func (f *zenReply) see(ev Event, emit func(Event)) {
+func (f *zenReply) see(ev ir.Event, emit func(ir.Event)) {
 	// Text and reasoning can arrive between fragments of the open call.
 	switch ev.Kind {
-	case KStart, KToolStart, KStop, KError:
+	case ir.KStart, ir.KToolStart, ir.KStop, ir.KError:
 		f.releaseShell(emit)
 	}
 	switch ev.Kind {
-	case KToolStart:
+	case ir.KToolStart:
 		if f.dropping = f.z.stubs[ev.Name]; f.dropping {
 			f.stubbed = true
 			return
@@ -275,7 +276,7 @@ func (f *zenReply) see(ev Event, emit func(Event)) {
 			f.shell = &ev
 			return
 		}
-	case KToolArgs:
+	case ir.KToolArgs:
 		if f.dropping {
 			return
 		}
@@ -283,12 +284,12 @@ func (f *zenReply) see(ev Event, emit func(Event)) {
 			f.args.WriteString(ev.Text)
 			return
 		}
-	case KText:
+	case ir.KText:
 		f.dropping = false
 		f.said = f.said || ev.Text != ""
-	case KThink, KSearch:
+	case ir.KThink, ir.KSearch:
 		f.dropping = false
-	case KStop:
+	case ir.KStop:
 		f.dropping = false
 		if f.stubbed && f.calls == 0 {
 			f.end(emit)
@@ -300,10 +301,10 @@ func (f *zenReply) see(ev Event, emit func(Event)) {
 	emit(ev)
 }
 
-func (f *zenReply) releaseShell(emit func(Event)) {
+func (f *zenReply) releaseShell(emit func(ir.Event)) {
 	if f.shell != nil {
 		emit(*f.shell)
-		emit(Event{Kind: KToolArgs, Text: f.z.shell.downstream(f.args.String())})
+		emit(ir.Event{Kind: ir.KToolArgs, Text: f.z.shell.downstream(f.args.String())})
 		f.args.Reset()
 		f.shell = nil
 	}
@@ -311,35 +312,35 @@ func (f *zenReply) releaseShell(emit func(Event)) {
 
 // end is the reply ending: one that called nothing but a stub, and said
 // nothing, says so.
-func (f *zenReply) end(emit func(Event)) {
+func (f *zenReply) end(emit func(ir.Event)) {
 	f.releaseShell(emit)
 	if f.stubbed && f.calls == 0 && !f.said {
-		emit(Event{Kind: KText, Text: zenStubNote})
+		emit(ir.Event{Kind: ir.KText, Text: zenStubNote})
 		f.said = true
 	}
 }
 
 // zenSee hands ev to emit through f, or straight on when there is no f.
-func zenSee(f *zenReply, emit func(Event)) func(Event) {
+func zenSee(f *zenReply, emit func(ir.Event)) func(ir.Event) {
 	if f == nil {
 		return emit
 	}
-	return func(ev Event) { f.see(ev, emit) }
+	return func(ev ir.Event) { f.see(ev, emit) }
 }
 
 // zenRound is ask with each round's reply turned back into the client's,
 // as zenReply does: a request that searches (searchReply) is asked in rounds.
 func zenRound(z *zenTools, ask round) round {
-	return func(ctx context.Context, req *Request) (<-chan Event, int, string) {
+	return func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
 		in, status, msg := ask(ctx, req)
 		if in == nil {
 			return in, status, msg
 		}
-		out := make(chan Event, 16)
+		out := make(chan ir.Event, 16)
 		go func() {
 			defer close(out)
 			f := &zenReply{z: z}
-			send := func(ev Event) {
+			send := func(ev ir.Event) {
 				select {
 				case out <- ev:
 				case <-ctx.Done():

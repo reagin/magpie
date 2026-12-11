@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // recih on X (#6128): Claude Code's AgentSummary sends the sub-agent's
@@ -26,9 +28,9 @@ func TestClaudeBranchForSummaryWithoutThePendingCall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sid+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	user := func(s string) Message { return Message{Role: "user", Parts: []Part{{Kind: Text, Text: s}}} }
-	words := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "I will run the tests."}}}
-	history := []Message{user("task")}
+	user := func(s string) ir.Message { return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: s}}} }
+	words := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "I will run the tests."}}}
+	history := []ir.Message{user("task")}
 
 	b := newSubscriptionBridge()
 	run := &subscriptionRun{sessionID: sid, sessions: []string{dir}, tui: true}
@@ -37,7 +39,7 @@ func TestClaudeBranchForSummaryWithoutThePendingCall(t *testing.T) {
 	run.lines = map[string]callLine{"toolu_1": {uuid: "a-call", seq: 1, told: historyKey(history)}}
 	b.runs["r"] = run
 
-	req := &Request{Messages: append(append(append([]Message{}, history...), words), user("Describe your progress in 3-5 words."))}
+	req := &Request{Request: ir.Request{Messages: append(append(append([]ir.Message{}, history...), words), user("Describe your progress in 3-5 words."))}}
 	got, why := b.branch(req, own)
 	if got == nil {
 		t.Fatalf("no branch for the summary request: %s", why)
@@ -55,7 +57,7 @@ func TestClaudeBranchForSummaryWithoutThePendingCall(t *testing.T) {
 	}
 
 	// another conversation's summary finds no run, and says why
-	other := &Request{Messages: []Message{user("another task"), words, user("summary")}}
+	other := &Request{Request: ir.Request{Messages: []ir.Message{user("another task"), words, user("summary")}}}
 	if got, why := b.branch(other, own); got != nil || !strings.Contains(why, "no run waits") {
 		t.Fatalf("another conversation: %v %q", got, why)
 	}
@@ -88,16 +90,16 @@ func TestClaudeBranchForSummaryBeforeTheCallLineIsRead(t *testing.T) {
 	if err := os.WriteFile(path, []byte(head), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	user := func(s string) Message { return Message{Role: "user", Parts: []Part{{Kind: Text, Text: s}}} }
-	words := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "I will run the tests."}}}
-	history := []Message{user("task")}
+	user := func(s string) ir.Message { return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: s}}} }
+	words := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "I will run the tests."}}}
+	history := []ir.Message{user("task")}
 	b := newSubscriptionBridge()
 	run := &subscriptionRun{sessionID: sid, sessions: []string{dir}, tui: true}
 	own := "claude\x00u"
 	run.owner.Store(&own)
 	run.lines = map[string]callLine{"toolu_1": {seq: 1, told: historyKey(history)}} // parked, no uuid yet
 	b.runs["r"] = run
-	req := &Request{Messages: append(append(append([]Message{}, history...), words), user("Describe your progress in 3-5 words."))}
+	req := &Request{Request: ir.Request{Messages: append(append(append([]ir.Message{}, history...), words), user("Describe your progress in 3-5 words."))}}
 	got, why := b.branch(req, own)
 	if got == nil {
 		t.Fatalf("no branch while the call's line is unread: %s", why)
@@ -134,19 +136,19 @@ func TestClaudeBranchForSummaryBeforeTheCallLineIsRead(t *testing.T) {
 // line has the conversation the call answers. The call is registered when
 // it is shown.
 func TestClaudeBranchForSummaryWhileTheReplyStreams(t *testing.T) {
-	user := func(s string) Message { return Message{Role: "user", Parts: []Part{{Kind: Text, Text: s}}} }
-	words := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "I will write the file."}}}
-	history := []Message{user("task")}
+	user := func(s string) ir.Message { return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: s}}} }
+	words := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "I will write the file."}}}
+	history := []ir.Message{user("task")}
 	b := newSubscriptionBridge()
 	run := &subscriptionRun{sessionID: "lead-session", sessions: []string{t.TempDir()}, tui: true, told: historyKey(history)}
 	own := "claude\x00u"
 	run.owner.Store(&own)
 	b.runs["r"] = run
 	ch := run.attach()
-	run.emit(Event{Kind: KStart})
-	run.emit(Event{Kind: KToolStart, ID: "toolu_1", Name: "Write"})
+	run.emit(ir.Event{Kind: ir.KStart})
+	run.emit(ir.Event{Kind: ir.KToolStart, ID: "toolu_1", Name: "Write"})
 	_ = ch // the reply goes on: no park yet
-	req := &Request{Messages: append(append(append([]Message{}, history...), words), user("Describe your progress in 3-5 words."))}
+	req := &Request{Request: ir.Request{Messages: append(append(append([]ir.Message{}, history...), words), user("Describe your progress in 3-5 words."))}}
 	got, why := b.branch(req, own)
 	if got == nil {
 		t.Fatalf("no branch while the reply streams: %s", why)

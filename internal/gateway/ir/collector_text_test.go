@@ -1,4 +1,4 @@
-package gateway
+package ir
 
 import (
 	"runtime"
@@ -8,28 +8,28 @@ import (
 
 // collectStream is a streamed reply as the collector takes it: n deltas
 // of thinking, then n of text, then a tool call and more text.
-func collectStream(c *collector, n int) {
-	c.add(Event{Kind: KStart, MsgID: "m", Model: "x"})
+func collectStream(c *Collector, n int) {
+	c.Add(Event{Kind: KStart, MsgID: "m", Model: "x"})
 	for i := range n {
-		c.add(Event{Kind: KThink, Text: "think " + string(rune('a'+i%26)) + " "})
+		c.Add(Event{Kind: KThink, Text: "think " + string(rune('a'+i%26)) + " "})
 	}
-	c.add(Event{Kind: KSig, Text: "sig"})
+	c.Add(Event{Kind: KSig, Text: "sig"})
 	for i := range n {
-		c.add(Event{Kind: KText, Text: "word " + string(rune('a'+i%26)) + " of the reply, "})
+		c.Add(Event{Kind: KText, Text: "word " + string(rune('a'+i%26)) + " of the reply, "})
 	}
-	c.add(Event{Kind: KToolStart, ID: "t1", Name: "Read"})
-	c.add(Event{Kind: KToolArgs, Text: `{"path":"/a"}`})
-	c.add(Event{Kind: KText, Text: "after "})
-	c.add(Event{Kind: KText, Text: "the call"})
-	c.add(Event{Kind: KStop, Stop: "stop"})
+	c.Add(Event{Kind: KToolStart, ID: "t1", Name: "Read"})
+	c.Add(Event{Kind: KToolArgs, Text: `{"path":"/a"}`})
+	c.Add(Event{Kind: KText, Text: "after "})
+	c.Add(Event{Kind: KText, Text: "the call"})
+	c.Add(Event{Kind: KStop, Stop: "stop"})
 }
 
 // The collector's reply is the stream's, delta for delta: each part's
 // text whole, in its own part, a part begun after a call its own.
 func TestCollectorKeepsEveryDelta(t *testing.T) {
-	var c collector
+	var c Collector
 	collectStream(&c, 500)
-	res := c.finish()
+	res := c.Finish()
 	var think, text strings.Builder
 	for i := range 500 {
 		think.WriteString("think " + string(rune('a'+i%26)) + " ")
@@ -62,9 +62,9 @@ func TestCollectorTextLinear(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&ms)
 	before := ms.TotalAlloc
-	var c collector
+	var c Collector
 	collectStream(&c, n)
-	res := c.finish()
+	res := c.Finish()
 	runtime.ReadMemStats(&ms)
 	got := ms.TotalAlloc - before
 	size := 0
@@ -81,8 +81,8 @@ func TestCollectorTextLinear(t *testing.T) {
 func BenchmarkCollectorText(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		var c collector
+		var c Collector
 		collectStream(&c, 4000)
-		c.finish()
+		c.Finish()
 	}
 }

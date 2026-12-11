@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -151,10 +152,10 @@ func TestCodexCustomToolNamespaced(t *testing.T) {
 }
 
 // renderCall is the non-streamed reply's item for a call to apply_patch.
-func renderCall(t *testing.T, named map[string]nsTool) map[string]any {
+func renderCall(t *testing.T, named map[string]ir.NamespacedTool) map[string]any {
 	t.Helper()
 	args, _ := json.Marshal(map[string]string{"input": "*** Begin Patch\n*** End Patch"})
-	out := renderResponses(Result{Parts: []Part{{Kind: ToolCall, ID: "c", Name: "apply_patch", Args: args}}}, "m", named)
+	out := renderResponses(ir.Result{Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c", Name: "apply_patch", Args: args}}}, "m", named)
 	var res struct {
 		Output []map[string]any `json:"output"`
 	}

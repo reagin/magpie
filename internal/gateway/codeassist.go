@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -331,15 +332,15 @@ func agCloakLines(system string, only []bool) string {
 // the text of a user's turn said as agSaidAs says, and whether any was. The
 // model's own turns, tool results and every other line are left as they
 // are, and msgs itself is never changed.
-func antigravityCloakMessages(msgs []Message) ([]Message, bool) {
-	var out []Message
+func antigravityCloakMessages(msgs []ir.Message) ([]ir.Message, bool) {
+	var out []ir.Message
 	for i, m := range msgs {
 		if m.Role == "assistant" {
 			continue
 		}
-		var parts []Part
+		var parts []ir.Part
 		for j, pt := range m.Parts {
-			if pt.Kind != Text {
+			if pt.Kind != ir.Text {
 				continue
 			}
 			t := agCloakLines(pt.Text, agUserTurnedAway)
@@ -580,13 +581,13 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 		// Gemini signs the first (#1445, as chat's #687)
 		signed := false
 		for _, p := range m.Parts {
-			if p.Kind == ToolCall && p.Signature != "" {
+			if p.Kind == ir.ToolCall && p.Signature != "" {
 				signed = true
 			}
 		}
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case Text:
+			case ir.Text:
 				if p.Text != "" || (p.Signature != "" && !claude) {
 					part := map[string]any{"text": p.Text}
 					if p.Signature != "" && !claude {
@@ -595,15 +596,15 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 					}
 					parts = append(parts, part)
 				}
-			case Image, File:
+			case ir.Image, ir.File:
 				if p.Data != "" {
 					parts = append(parts, geminiInline(p.MediaType, p.Data))
 				} else if p.URL != "" {
 					parts = append(parts, map[string]any{"fileData": map[string]any{"mimeType": p.MediaType, "fileUri": p.URL}})
 				}
-			case ToolCall:
+			case ir.ToolCall:
 				names[p.ID] = p.Name
-				call := map[string]any{"name": geminiFuncName(p.Name), "args": json.RawMessage(argsOf(p))}
+				call := map[string]any{"name": geminiFuncName(p.Name), "args": json.RawMessage(ir.ArgsOf(p))}
 				if id := toolID(p.ID); id != "" {
 					call["id"] = id
 				}
@@ -618,7 +619,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 					part["thoughtSignature"] = skipSignature
 				}
 				parts = append(parts, part)
-			case ToolResult:
+			case ir.ToolResult:
 				name := geminiFuncName(names[p.CallID])
 				if name == "" {
 					name = "tool"
@@ -827,7 +828,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 	if r.Format != nil {
 		// the answer as JSON, of the client's schema when it gave one
 		gen["responseMimeType"] = "application/json"
-		if sc := r.Format.schema(); len(sc) > 0 {
+		if sc := r.Format.AnswerSchema(); len(sc) > 0 {
 			gen["responseJsonSchema"] = sc
 		}
 	}
@@ -867,22 +868,22 @@ func googleToolsFor(r *Request, sent string) []json.RawMessage {
 // twice (#2262) had every later turn refused. A call made again under the
 // same id takes an answer of its own, and a result with no id is left as
 // it is. msgs is not changed: a fallback builds from the same request.
-func dropSecondAnswers(msgs []Message) []Message {
-	var out []Message
+func dropSecondAnswers(msgs []ir.Message) []ir.Message {
+	var out []ir.Message
 	answered := map[string]bool{}
 	for i, m := range msgs {
-		var parts []Part
+		var parts []ir.Part
 		for j, p := range m.Parts {
 			switch {
-			case p.Kind == ToolCall && p.ID != "":
+			case p.Kind == ir.ToolCall && p.ID != "":
 				delete(answered, p.ID)
-			case p.Kind == ToolResult && p.CallID != "" && p.Standalone == nil:
+			case p.Kind == ir.ToolResult && p.CallID != "" && p.Standalone == nil:
 				if answered[p.CallID] {
 					if parts == nil {
-						parts = append(make([]Part, 0, len(m.Parts)), m.Parts[:j]...)
+						parts = append(make([]ir.Part, 0, len(m.Parts)), m.Parts[:j]...)
 					}
 					if out == nil {
-						out = append(make([]Message, 0, len(msgs)), msgs[:i]...)
+						out = append(make([]ir.Message, 0, len(msgs)), msgs[:i]...)
 					}
 					continue
 				}
@@ -1061,7 +1062,7 @@ func thinkingConfig(r *Request, model string, claude bool, at string) map[string
 		// faster)
 		return map[string]any{"thinkingBudget": off}
 	}
-	budget := budgetOf(effortOf(r.Effort))
+	budget := ir.BudgetOf(ir.EffortOf(r.Effort))
 	if claude && r.MaxTokens > 0 && budget >= r.MaxTokens {
 		budget = r.MaxTokens - 1
 		if budget < 1024 {
@@ -1643,14 +1644,14 @@ type codeAssistDecoder struct {
 	// searched is a googleSearch's grounding told already: it is given
 	// again with each chunk after it
 	searched bool
-	usage    *Usage
-	prompt   promptCount
+	usage    *ir.Usage
+	prompt   ir.PromptCount
 	// held is text that may be the start of a call the model wrote out as
 	// text (see textCall), kept back until it is one or isn't
 	held string
 }
 
-func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
+func (d *codeAssistDecoder) decode(data string, emit func(ir.Event)) error {
 	var ch struct {
 		Response *geminiChunk `json:"response"`
 		Error    *struct {
@@ -1669,7 +1670,7 @@ func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
 		// at the status it names, Google's code: a 400 INVALID_ARGUMENT
 		// is the request's fault, never asked again nor the account's
 		// (sse_bare.go)
-		emit(Event{Kind: KError, Text: cmp.Or(ch.Error.Message, streamErrorText(data)), Status: cmp.Or(namedStatus([]byte(data)), eventStatus(data))})
+		emit(ir.Event{Kind: ir.KError, Text: cmp.Or(ch.Error.Message, streamErrorText(data)), Status: cmp.Or(namedStatus([]byte(data)), eventStatus(data))})
 		return nil
 	}
 	c := ch.geminiChunk
@@ -1678,7 +1679,7 @@ func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
 	}
 	if c.UsageMetadata != nil {
 		u := c.UsageMetadata
-		fit := d.prompt.fit(Usage{CacheRead: u.Cached, Output: u.Candidates + u.Thoughts, Reasoning: u.Thoughts}, u.Prompt)
+		fit := d.prompt.Fit(ir.Usage{CacheRead: u.Cached, Output: u.Candidates + u.Thoughts, Reasoning: u.Thoughts}, u.Prompt)
 		d.usage = &fit
 	}
 	if !d.started {
@@ -1686,11 +1687,11 @@ func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
 		// the prompt's count rides on the first chunk: told at the start,
 		// as Anthropic's message_start tells it, which Claude Code's
 		// context meter reads before the turn ends (#1887)
-		var prompt Usage
+		var prompt ir.Usage
 		if d.usage != nil {
-			prompt = Usage{Input: d.usage.Input, CacheRead: d.usage.CacheRead}
+			prompt = ir.Usage{Input: d.usage.Input, CacheRead: d.usage.CacheRead}
 		}
-		emit(Event{Kind: KStart, MsgID: c.ResponseID, Model: c.ModelVersion, Usage: prompt})
+		emit(ir.Event{Kind: ir.KStart, MsgID: c.ResponseID, Model: c.ModelVersion, Usage: prompt})
 	}
 	for _, cand := range c.Candidates {
 		for _, p := range cand.Content.Parts {
@@ -1708,22 +1709,22 @@ func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
 				d.tools = true
 				// its signature rides in the id, and comes back off it
 				// (signedID, unsignCalls), as on chat (#687, #1445)
-				emit(Event{Kind: KToolStart, ID: signedID(id, p.Signature), Name: toolOfCall(p.FunctionCall.Name)})
-				emit(Event{Kind: KToolArgs, Text: string(args)})
+				emit(ir.Event{Kind: ir.KToolStart, ID: signedID(id, p.Signature), Name: toolOfCall(p.FunctionCall.Name)})
+				emit(ir.Event{Kind: ir.KToolArgs, Text: string(args)})
 			case p.Thought:
 				d.flush(emit)
 				if p.Text != "" {
-					emit(Event{Kind: KThink, Text: p.Text})
+					emit(ir.Event{Kind: ir.KThink, Text: p.Text})
 				}
 				if p.Signature != "" {
-					emit(Event{Kind: KSig, Text: p.Signature})
+					emit(ir.Event{Kind: ir.KSig, Text: p.Signature})
 				}
 			case p.InlineData != nil && p.InlineData.Data != "":
 				// a picture an image model drew (gemini-*-image): its
 				// thought images, drafts on the way, stay with the
 				// reasoning above (#620)
 				d.flush(emit)
-				emit(Event{Kind: KImage, Name: p.InlineData.MimeType, Text: p.InlineData.Data})
+				emit(ir.Event{Kind: ir.KImage, Name: p.InlineData.MimeType, Text: p.InlineData.Data})
 			case p.ExecutableCode != nil || p.CodeExecutionResult != nil:
 				// what Google's codeExecution ran and gave back, as text
 				// in the answer: no other API has a part for code Google
@@ -1734,23 +1735,23 @@ func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
 				if p.Signature != "" {
 					// Gemini's signature on its text, after it (#1445)
 					d.flush(emit)
-					emit(Event{Kind: KTextSig, Text: p.Signature})
+					emit(ir.Event{Kind: ir.KTextSig, Text: p.Signature})
 				}
 			}
 		}
 		if g := cand.GroundingMetadata; g != nil && !d.searched {
 			// what googleSearch found: the pages, by their site's name and
 			// an address of Google's that leads to them
-			var hits []Hit
+			var hits []ir.Hit
 			for _, c := range g.GroundingChunks {
 				if c.Web != nil && c.Web.URI != "" {
-					hits = append(hits, Hit{Title: cmp.Or(c.Web.Title, c.Web.URI), URL: c.Web.URI})
+					hits = append(hits, ir.Hit{Title: cmp.Or(c.Web.Title, c.Web.URI), URL: c.Web.URI})
 				}
 			}
 			if len(hits) > 0 || len(g.WebSearchQueries) > 0 {
 				d.flush(emit)
 				d.searched = true
-				emit(Event{Kind: KSearch, Text: strings.Join(g.WebSearchQueries, "; "), Hits: hits})
+				emit(ir.Event{Kind: ir.KSearch, Text: strings.Join(g.WebSearchQueries, "; "), Hits: hits})
 			}
 		}
 		if cand.FinishReason != "" && !d.stopped {
@@ -1764,8 +1765,8 @@ func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
 				if i := strings.Index(cand.FinishMessage, callMarker); i >= 0 {
 					if name, args, n := textCall(cand.FinishMessage[i:]); n > 0 {
 						d.tools = true
-						emit(Event{Kind: KToolStart, ID: "call_" + newID(), Name: toolOfCall(name)})
-						emit(Event{Kind: KToolArgs, Text: string(args)})
+						emit(ir.Event{Kind: ir.KToolStart, ID: "call_" + newID(), Name: toolOfCall(name)})
+						emit(ir.Event{Kind: ir.KToolArgs, Text: string(args)})
 					}
 				}
 			}
@@ -1774,11 +1775,11 @@ func (d *codeAssistDecoder) decode(data string, emit func(Event)) error {
 			if d.tools && stop == "stop" {
 				stop = "tool"
 			}
-			emit(Event{Kind: KStop, Stop: stop})
+			emit(ir.Event{Kind: ir.KStop, Stop: stop})
 		}
 	}
 	if d.stopped && d.usage != nil {
-		emit(Event{Kind: KUsage, Usage: *d.usage})
+		emit(ir.Event{Kind: ir.KUsage, Usage: *d.usage})
 		d.usage = nil
 	}
 	return nil
@@ -1845,12 +1846,12 @@ func toolOfCall(name string) string {
 const maxHeld = 256 << 10
 
 // text passes a text part on, making any call written out in it a call.
-func (d *codeAssistDecoder) text(s string, emit func(Event)) {
+func (d *codeAssistDecoder) text(s string, emit func(ir.Event)) {
 	s = d.held + s
 	d.held = ""
 	say := func(t string) {
 		if t != "" {
-			emit(Event{Kind: KText, Text: t})
+			emit(ir.Event{Kind: ir.KText, Text: t})
 		}
 	}
 	for s != "" {
@@ -1877,17 +1878,17 @@ func (d *codeAssistDecoder) text(s string, emit func(Event)) {
 			s = s[len(callMarker):]
 		default:
 			d.tools = true
-			emit(Event{Kind: KToolStart, ID: "call_" + newID(), Name: name})
-			emit(Event{Kind: KToolArgs, Text: string(args)})
+			emit(ir.Event{Kind: ir.KToolStart, ID: "call_" + newID(), Name: name})
+			emit(ir.Event{Kind: ir.KToolArgs, Text: string(args)})
 			s = s[n:]
 		}
 	}
 }
 
 // flush passes held text on as text: what comes next isn't more of it.
-func (d *codeAssistDecoder) flush(emit func(Event)) {
+func (d *codeAssistDecoder) flush(emit func(ir.Event)) {
 	if d.held != "" {
-		emit(Event{Kind: KText, Text: d.held})
+		emit(ir.Event{Kind: ir.KText, Text: d.held})
 		d.held = ""
 	}
 }
@@ -2105,7 +2106,7 @@ func antigravityRound(w http.ResponseWriter, p provider.Provider, ask round) rou
 	if accountAgent(p) != "antigravity" {
 		return ask
 	}
-	return func(ctx context.Context, req *Request) (<-chan Event, int, string) {
+	return func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
 		in, status, msg := ask(ctx, req)
 		if in == nil {
 			if status == http.StatusTooManyRequests && antigravityTurnedAway(p, req.System, msg) {
@@ -2114,11 +2115,11 @@ func antigravityRound(w http.ResponseWriter, p provider.Provider, ask round) rou
 			}
 			return in, status, msg
 		}
-		out := make(chan Event, cap(in))
+		out := make(chan ir.Event, cap(in))
 		go func() {
 			defer close(out)
 			for ev := range in {
-				if ev.Kind == KError && markAntigravityRefused(w, p, req.System, ev.Text) {
+				if ev.Kind == ir.KError && markAntigravityRefused(w, p, req.System, ev.Text) {
 					ev.Text += " — " + antigravityHint(req.System)
 				}
 				select {

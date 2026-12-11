@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -17,7 +18,7 @@ import (
 // (zxz8009195489 on Discord, 2026-11-04). Claude and other vendors' models
 // go as they did.
 func TestGPTMessagesEffortInOutputConfig(t *testing.T) {
-	r := &Request{Thinking: true, Effort: "high", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	r := &Request{Request: ir.Request{Thinking: true, Effort: "high", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	for _, c := range []struct{ host, model, want string }{
 		{"relay.example.com", "gpt-5.2", "high"},
 		{"relay.example.com", "openai/gpt-5.4-codex", "high"},
@@ -40,7 +41,7 @@ func TestGPTMessagesEffortInOutputConfig(t *testing.T) {
 	}
 	// each level reaches the relay as asked
 	for _, e := range []string{"low", "medium", "high", "xhigh"} {
-		out, _ := build(provider.Anthropic, &Request{Thinking: true, Effort: e, Messages: r.Messages}, "gpt-5.2", "relay.example.com", false)
+		out, _ := build(provider.Anthropic, &Request{Request: ir.Request{Thinking: true, Effort: e, Messages: r.Messages}}, "gpt-5.2", "relay.example.com", false)
 		if got := sentOutputEffort(t, out); got != e {
 			t.Errorf("effort %s sent as %q: %s", e, got, out)
 		}

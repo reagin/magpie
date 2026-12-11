@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -53,26 +54,26 @@ func TestAdvisorIterationsRead(t *testing.T) {
 		if u.Input != 1760 || u.Output != 531 || u.CacheRead != 412 || u.CacheWrite != 0 {
 			t.Errorf("stream=%v: the executor's usage %+v, want 1760 in, 531 out, 412 read", stream, u)
 		}
-		if u.advised == nil || len(u.advised.calls) != 1 {
-			t.Fatalf("stream=%v: advisor calls %+v, want one", stream, u.advised)
+		if u.Advised == nil || len(u.Advised.Calls) != 1 {
+			t.Fatalf("stream=%v: advisor calls %+v, want one", stream, u.Advised)
 		}
-		c := u.advised.calls[0]
-		if c.served != "claude-opus-5-5" || c.use.Input != 823 || c.use.Output != 1612 || c.use.CacheRead+c.use.CacheWrite != 0 {
+		c := u.Advised.Calls[0]
+		if c.Served != "claude-opus-5-5" || c.Use.Input != 823 || c.Use.Output != 1612 || c.Use.CacheRead+c.Use.CacheWrite != 0 {
 			t.Errorf("stream=%v: the advisor's call %+v", stream, c)
 		}
 	}
 	// a stream's later message_delta lists the earlier calls again: it
 	// stands for the reply's, never added to the one before
-	var u Usage
+	var u ir.Usage
 	for range 2 {
 		var a aUsage
 		if err := json.Unmarshal([]byte(advisedUsage), &a); err != nil {
 			t.Fatal(err)
 		}
-		u.add(a.usage())
+		u.Add(a.usage())
 	}
-	if len(u.advised.calls) != 1 {
-		t.Fatalf("the same iterations told twice made %d calls", len(u.advised.calls))
+	if len(u.Advised.Calls) != 1 {
+		t.Fatalf("the same iterations told twice made %d calls", len(u.Advised.Calls))
 	}
 	// iterations with no advisor call in them (Copilot's message_delta)
 	// leave the usage as it was
@@ -80,7 +81,7 @@ func TestAdvisorIterationsRead(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"input_tokens":5,"output_tokens":2,"iterations":[{"type":"message","input_tokens":5,"output_tokens":2}]}`), &a); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.usage(); got != (Usage{Input: 5, Output: 2}) {
+	if got := a.usage(); got != (ir.Usage{Input: 5, Output: 2}) {
 		t.Fatalf("no advisor call: %+v", got)
 	}
 }

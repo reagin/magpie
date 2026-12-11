@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -162,16 +163,16 @@ func TestTextWrittenCallSearchRouted(t *testing.T) {
 // begun: it is the reply's, not lost with the channel (#4562 review).
 func TestTextCallRoundReleasesHeldAtEnd(t *testing.T) {
 	text := "Let me look.\n\n" + issueDSML[:40]
-	ask := func(ctx context.Context, req *Request) (<-chan Event, int, string) {
-		in := make(chan Event, 1)
-		in <- Event{Kind: KText, Text: text}
+	ask := func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
+		in := make(chan ir.Event, 1)
+		in <- ir.Event{Kind: ir.KText, Text: text}
 		close(in)
 		return in, 200, ""
 	}
-	out, _, _ := textCallRound(ask)(t.Context(), &Request{Tools: []Tool{{Name: "Bash"}}})
+	out, _, _ := textCallRound(ask)(t.Context(), &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "Bash"}}}})
 	got := ""
 	for ev := range out {
-		if ev.Kind == KText {
+		if ev.Kind == ir.KText {
 			got += ev.Text
 		}
 	}

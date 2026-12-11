@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -141,7 +142,7 @@ func asSentQuery(raw string) string {
 // agent's request as sent (a): sent so, and its reply written as it came.
 // An error goes as passthrough's does, and one another member answers
 // leaves the request to it (done false).
-func (s *Server) relayAsSent(w http.ResponseWriter, r *http.Request, p provider.Provider, proto provider.Protocol, model string, a *agentRequest, u *Usage) (status int, msg string, done bool) {
+func (s *Server) relayAsSent(w http.ResponseWriter, r *http.Request, p provider.Provider, proto provider.Protocol, model string, a *agentRequest, u *ir.Usage) (status int, msg string, done bool) {
 	r = r.WithContext(provider.WithModel(r.Context(), p.ID, model))
 	upstream := provider.UpstreamNameAsIn(wiresOf(r.Context()), p.ID, model, p.SentIDAt(model, sentEffortIf(p, model, proto, a.body)))
 	body := rewriteModel(a.body, upstream)
@@ -196,7 +197,7 @@ func (s *Server) relayAsSent(w http.ResponseWriter, r *http.Request, p provider.
 	w.WriteHeader(res.StatusCode)
 	f, _ := w.(http.Flusher)
 	sniff := newSniffer(proto, res.Header.Get("Content-Type"))
-	defer func() { u.add(sniff.usage()) }()
+	defer func() { u.Add(sniff.usage()) }()
 	// a message_start that counts no prompt tells the request's estimate
 	// (start_usage.go)
 	fill := startFillFor(proto, sse, body)

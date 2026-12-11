@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -33,7 +34,7 @@ var imageParts = `[{"type":"image","source":{"type":"base64","media_type":"image
 
 // askImage asks h's Claude subscription a first turn with one PNG, or
 // with text alone.
-func askImage(t *testing.T, h *resumeHarness, image, stream bool) (int, string, string, Usage) {
+func askImage(t *testing.T, h *resumeHarness, image, stream bool) (int, string, string, ir.Usage) {
 	t.Helper()
 	content := `"what is it?"`
 	if image {
@@ -45,7 +46,7 @@ func askImage(t *testing.T, h *resumeHarness, image, stream bool) (int, string, 
 	}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,` + s + `"messages":[{"role":"user","content":` + content + `}]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	return code, msg, rec.Body.String(), u
 }
@@ -112,7 +113,7 @@ func askRules(t *testing.T, h *resumeHarness, msgs string) {
 	t.Helper()
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"system":"rules","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + msgs + `]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	if code != 200 || !strings.Contains(rec.Body.String(), "ok") {
 		t.Fatalf("%d %.300s %.300s", code, msg, rec.Body.String())
@@ -152,7 +153,7 @@ func TestClaudeTUIUnpastedImageTurnSkipsTheWaitingRun(t *testing.T) {
 	msgs := `{"role":"user","content":"first turn"},{"role":"assistant","content":"ok"},{"role":"user","content":` + imageParts + `}`
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"system":"rules","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + msgs + `]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	if code != 200 || !strings.Contains(rec.Body.String(), "ok") {
 		t.Fatalf("the image turn wasn't answered: %d %.300s %.300s", code, msg, rec.Body.String())

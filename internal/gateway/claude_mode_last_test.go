@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // The provider editor's row says how the last run went: the interactive
@@ -36,7 +38,7 @@ func TestClaudeTUICodes(t *testing.T) {
 	was := claudeTUIRuns
 	claudeTUIRuns = true
 	t.Cleanup(func() { claudeTUIRuns = was })
-	req := &Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Image, URL: "https://example.com/a.png"}}}}}
+	req := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Image, URL: "https://example.com/a.png"}}}}}}
 	if tui, code := claudeTUI(req, claudeCLI{path: "/usr/local/bin/claude"}); tui || code != "image" {
 		t.Fatalf("an image by its URL: %v %q", tui, code)
 	}

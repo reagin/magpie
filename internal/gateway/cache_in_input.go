@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -45,7 +46,7 @@ const estimateSlackNum, estimateSlackDen = 6, 5
 // taken out of its input, when u is an Anthropic-wire reply whose input
 // held them (see above), est the prompt's estimated tokens; u as it was
 // otherwise.
-func cacheTakenOut(u Usage, est int) (Usage, bool) {
+func cacheTakenOut(u ir.Usage, est int) (ir.Usage, bool) {
 	c := u.CacheRead + u.CacheWrite
 	if c <= 0 || u.Input < c || est <= 0 {
 		return u, false
@@ -63,7 +64,7 @@ func cacheTakenOut(u Usage, est int) (Usage, bool) {
 // cacheApart says an Anthropic-wire reply counted its input apart from
 // its cache, as Anthropic does: less input than cache, which an input
 // holding the cache can never be.
-func cacheApart(u Usage) bool {
+func cacheApart(u ir.Usage) bool {
 	c := u.CacheRead + u.CacheWrite
 	return c > 0 && u.Input < c
 }
@@ -92,13 +93,13 @@ func estimateWithImages(req *Request) (n int, whole bool) {
 	for _, m := range req.Messages {
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case File:
+			case ir.File:
 				whole = false
-			case Image:
+			case ir.Image:
 				images++
 			}
 			for _, im := range p.Images {
-				if im.Kind == File {
+				if im.Kind == ir.File {
 					whole = false
 					continue
 				}
@@ -115,7 +116,7 @@ func estimateWithImages(req *Request) (n int, whole bool) {
 // cacheOnce books an answer from p's model on the Anthropic wire with its
 // cache counted once (cacheTakenOut). An answer that counted it apart
 // marks the model as one that does (cacheApart), and is never changed.
-func (s *Server) cacheOnce(p provider.Provider, model string, from provider.Protocol, body []byte, u Usage) Usage {
+func (s *Server) cacheOnce(p provider.Provider, model string, from provider.Protocol, body []byte, u ir.Usage) ir.Usage {
 	key := p.ID + "\x00" + model
 	if cacheApart(u) {
 		s.cacheApart.Store(key, true)

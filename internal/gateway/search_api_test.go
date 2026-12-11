@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -173,7 +174,7 @@ func TestWebSearchBySearchAPI(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ask := func() (string, []Hit, string) {
+	ask := func() (string, []ir.Hit, string) {
 		t.Helper()
 		body := `{"model":"deep/deep-chat","max_tokens":1000,"stream":true,"messages":[{"role":"user","content":"What is the latest Go?"}],
 			"tools":[{"name":"Read","description":"read","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
@@ -183,7 +184,7 @@ func TestWebSearchBySearchAPI(t *testing.T) {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
 		var text strings.Builder
-		var found []Hit
+		var found []ir.Hit
 		for _, line := range strings.Split(rec.Body.String(), "\n") {
 			data, ok := strings.CutPrefix(line, "data: ")
 			if !ok {
@@ -194,8 +195,8 @@ func TestWebSearchBySearchAPI(t *testing.T) {
 					Text string `json:"text"`
 				} `json:"delta"`
 				ContentBlock struct {
-					Type    string `json:"type"`
-					Content []Hit  `json:"content"`
+					Type    string   `json:"type"`
+					Content []ir.Hit `json:"content"`
 				} `json:"content_block"`
 			}
 			json.Unmarshal([]byte(data), &ev)

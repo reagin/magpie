@@ -13,6 +13,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -137,7 +138,7 @@ func chatEventsSevered(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("status = %d, want 200; body: %s", code, body)
 	}
-	readSSE(strings.NewReader(body), func(_, data string) error {
+	sseio.Read(strings.NewReader(body), func(_, data string) error {
 		if data != "[DONE]" && json.Valid([]byte(data)) == false {
 			t.Fatalf("the severed stream left an event no client can read: %q", data)
 		}
@@ -203,7 +204,7 @@ func TestLoopCutMidLine(t *testing.T) {
 	// the upstream's own last line is the only event the client may read
 	// unparseable: a join of two halves is magpie's doing
 	joined := 0
-	readSSE(strings.NewReader(body), func(_, data string) error {
+	sseio.Read(strings.NewReader(body), func(_, data string) error {
 		if strings.Contains(data, "\n") && json.Valid([]byte(data)) == false {
 			joined++
 		}
@@ -329,7 +330,7 @@ func TestChatStreamCutMidLineLeavesNoHalfEvent(t *testing.T) {
 	}
 	// every event the client reads parses, the error included: the
 	// stream is one a strict SSE reader goes through to the end of
-	readSSE(strings.NewReader(body), func(_, data string) error {
+	sseio.Read(strings.NewReader(body), func(_, data string) error {
 		if data != "[DONE]" && !json.Valid([]byte(data)) {
 			t.Errorf("an event the client reads is no JSON: %q", data)
 		}
@@ -352,7 +353,7 @@ func TestChatStreamCutAfterWholeEventKeepsIt(t *testing.T) {
 		t.Fatalf("a cut Chat stream ended without the error event: %s", body)
 	}
 	var got []string
-	readSSE(strings.NewReader(body), func(_, data string) error {
+	sseio.Read(strings.NewReader(body), func(_, data string) error {
 		if data != "[DONE]" && !json.Valid([]byte(data)) {
 			t.Errorf("an event the client reads is no JSON: %q", data)
 		}

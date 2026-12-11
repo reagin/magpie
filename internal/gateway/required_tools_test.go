@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -130,12 +131,12 @@ func TestEmptyGeminiAllowlistRejectedBySubscriptionPaths(t *testing.T) {
 	const body = `{"model":"m","contents":[{"role":"user","parts":[{"text":"hi"}]}],"tools":[{"functionDeclarations":[{"name":"known"}]}],"toolConfig":{"functionCallingConfig":{"mode":"ANY","allowedFunctionNames":["unknown"]}}}`
 	for _, tc := range []struct {
 		name string
-		call func(*Server, http.ResponseWriter, *http.Request, *Usage) (int, string)
+		call func(*Server, http.ResponseWriter, *http.Request, *ir.Usage) (int, string)
 	}{
-		{"Claude subscription", func(s *Server, w http.ResponseWriter, r *http.Request, u *Usage) (int, string) {
+		{"Claude subscription", func(s *Server, w http.ResponseWriter, r *http.Request, u *ir.Usage) (int, string) {
 			return s.serveClaudeSubscription(w, r, provider.Gemini, provider.Provider{ID: "claude"}, "m", []byte(body), u)
 		}},
-		{"Cursor", func(s *Server, w http.ResponseWriter, r *http.Request, u *Usage) (int, string) {
+		{"Cursor", func(s *Server, w http.ResponseWriter, r *http.Request, u *ir.Usage) (int, string) {
 			return s.serveCursor(w, r, provider.Gemini, provider.Provider{ID: "cursor"}, "m", []byte(body), u)
 		}},
 	} {
@@ -143,7 +144,7 @@ func TestEmptyGeminiAllowlistRejectedBySubscriptionPaths(t *testing.T) {
 			fresh(t)
 			rec := httptest.NewRecorder()
 			s := New()
-			u := Usage{}
+			u := ir.Usage{}
 			code, _ := tc.call(s, rec, httptest.NewRequest("POST", "/", strings.NewReader(body)), &u)
 			if code != 400 || rec.Code != 400 || !strings.Contains(rec.Body.String(), "callable") {
 				t.Fatalf("code=%d recorder=%d body=%s", code, rec.Code, rec.Body.String())

@@ -308,7 +308,7 @@ func openAIUsage(raw json.RawMessage) (json.RawMessage, bool) {
 	if u.CacheRead == 0 && u.CacheWrite == 0 {
 		return raw, false
 	}
-	in := u.prompt()
+	in := u.Prompt()
 	if d := cu.PromptTokensDetails; d != nil && d.CachedTokens == u.CacheRead && d.CacheWriteTokens == u.CacheWrite && cu.PromptTokens == in {
 		return raw, false
 	}
@@ -1289,7 +1289,7 @@ func mistralThinking(body []byte) []byte {
 // request of the conversation was refused (Paidaixinbao on X, Qoder on
 // Kimi Code). The translations had it mended (#554); the relay sent it
 // as it came. A turn's calls split over consecutive assistant messages
-// join into one first, as joinSplitCalls does for the translations. A
+// join into one first, as ir.JoinSplitCalls does for the translations. A
 // body whose exchange pairs comes back byte for byte.
 func toolPairsOut(body []byte) []byte {
 	if !fastjson.BodyHas(body, `"tool`) {
@@ -1496,7 +1496,7 @@ func rawToolsPaired(body []byte) (paired, ok bool) {
 }
 
 // joinSplitChatCalls joins a turn's calls split over consecutive
-// assistant messages into the first, as joinSplitCalls does for the
+// assistant messages into the first, as ir.JoinSplitCalls does for the
 // translations (#1275): the second message's calls follow the first's,
 // its text and thinking join the first's where both are strings, and
 // stand in for the first's when that has none.

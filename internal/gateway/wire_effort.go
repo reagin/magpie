@@ -141,7 +141,7 @@ func geminiWireLevel(to provider.Protocol, body []byte) (string, bool) {
 // wireEffort is the reasoning a request built from req asks the model for,
 // in the words the log uses: what the client asked can go as another
 // level once translated — effort none and minimal read as low where the
-// model's levels don't say it can stop (effortOf), thinking turned off
+// model's levels don't say it can stop (ir.EffortOf), thinking turned off
 // goes as off to Anthropic's API — and the log said the one asked while
 // another was sent (#1636). false for an API whose builder says it its own
 // way (Gemini's levels and budgets): the level is read from the body as it

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -61,7 +62,7 @@ func TestToolSearchLoadKeepsTheRun(t *testing.T) {
 		{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"ToolSearch","input":{"query":"select:WebFetch"}}]},
 		{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"tool_reference","tool_name":"WebFetch"}]}]}]}`
 	started := false
-	start := func(ctx context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+	start := func(ctx context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 		started = true
 		return nil, nil, errors.New("a new run was started")
 	}
@@ -70,7 +71,7 @@ func TestToolSearchLoadKeepsTheRun(t *testing.T) {
 		defer close(done)
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
-		s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &Usage{}, start)
+		s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &ir.Usage{}, start)
 	}()
 
 	var got mcpToolResult
@@ -91,7 +92,7 @@ func TestToolSearchLoadKeepsTheRun(t *testing.T) {
 	if len(got.Content) == 0 || !strings.Contains(got.Content[0]["text"].(string), "WebFetch is loaded") {
 		t.Errorf("result = %v", got.Content)
 	}
-	if !run.offers([]Tool{{Name: "WebFetch"}}) {
+	if !run.offers([]ir.Tool{{Name: "WebFetch"}}) {
 		t.Error("the run doesn't know it has WebFetch now")
 	}
 	run.finish()

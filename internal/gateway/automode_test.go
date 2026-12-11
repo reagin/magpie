@@ -19,6 +19,8 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
@@ -520,7 +522,7 @@ func TestAutoModeReviewTranslated(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	enc := &anthropicEncoder{w: newSSEWriter(rec), model: "claude-sonnet-5"}
+	enc := &anthropicEncoder{w: sseio.NewWriter(rec), model: "claude-sonnet-5"}
 	dec := decoder(provider.Anthropic)
 	for _, e := range events(reviewReply("claude-sonnet-5")) {
 		b, _ := json.Marshal(e)
@@ -562,7 +564,7 @@ done
 	for i := 0; i < 3; i++ {
 		body := autoModeAsk("claude-sonnet-5")
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -610,7 +612,7 @@ func TestClaudeBridgeSafeguardResults(t *testing.T) {
 				name = "whole "
 			}
 			t.Run(name+verdict, func(t *testing.T) {
-				ch := make(chan Event, 16)
+				ch := make(chan ir.Event, 16)
 				run := &subscriptionRun{segment: ch}
 				delta := map[string]any{"stop_reason": "tool_use"}
 				if verdict != "null" {
@@ -634,14 +636,14 @@ func TestClaudeBridgeSafeguardResults(t *testing.T) {
 				}
 				run.readOutput(strings.NewReader(strings.Join(lines, "\n")))
 				rec := httptest.NewRecorder()
-				enc := encoder(provider.Anthropic, newSSEWriter(rec), &Request{Model: "claude-sonnet-5"})
-				var col collector
+				enc := encoder(provider.Anthropic, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "claude-sonnet-5"}})
+				var col ir.Collector
 				for e := range ch {
 					enc.event(e)
-					col.add(e)
+					col.Add(e)
 				}
 				enc.finish()
-				result := col.finish()
+				result := col.Finish()
 				var response map[string]any
 				json.Unmarshal(renderAnthropic(result, "claude-sonnet-5"), &response)
 				for _, e := range events(rec.Body.String()) {
@@ -732,7 +734,7 @@ for line in sys.stdin:
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(string(body)))
 		req.Header.Set("anthropic-beta", "claude-code-20250219,dangerous-tool-use-2026-09-03")
 		rec := httptest.NewRecorder()
-		var usage Usage
+		var usage ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, req, provider.Anthropic, p, "claude-sonnet-5", body, &usage); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -808,8 +810,13 @@ func TestClaudeBridgeSafeguardConcurrentHandoff(t *testing.T) {
 			}
 		}
 	}()
-	req := &Request{SafeguardBeta: run.safeguardBeta, Safeguards: json.RawMessage(`[{"context":"A"}]`),
-		Messages: []Message{{Role: "assistant"}, {Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "a", Text: "A"}}}}}
+	req := &Request{
+		Request: ir.Request{
+			SafeguardBeta: run.safeguardBeta,
+			Safeguards:    json.RawMessage(`[{"context":"A"}]`),
+			Messages:      []ir.Message{{Role: "assistant"}, {Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "a", Text: "A"}}}},
+		},
+	}
 	found, results := b.findRun(req)
 	if found != run || !found.claimResume() {
 		t.Fatal("first claim failed")
@@ -827,8 +834,8 @@ func TestClaudeBridgeSafeguardConcurrentHandoff(t *testing.T) {
 		var started atomic.Bool
 		go func() {
 			rec := httptest.NewRecorder()
-			code, _ := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", req.Model, "", body, &Usage{},
-				func(context.Context, *Request) (*subscriptionRun, <-chan Event, error) {
+			code, _ := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", req.Model, "", body, &ir.Usage{},
+				func(context.Context, *Request) (*subscriptionRun, <-chan ir.Event, error) {
 					started.Store(true)
 					return nil, nil, fmt.Errorf("a run of its own")
 				})

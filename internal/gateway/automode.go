@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -157,7 +158,7 @@ func autoModeClassifier(req *Request) bool {
 			continue
 		}
 		for _, p := range m.Parts {
-			if p.Kind == Text && strings.HasPrefix(strings.TrimSpace(p.Text), "<transcript>") {
+			if p.Kind == ir.Text && strings.HasPrefix(strings.TrimSpace(p.Text), "<transcript>") {
 				return true
 			}
 		}
@@ -167,7 +168,7 @@ func autoModeClassifier(req *Request) bool {
 
 // hasReply reports whether msgs hold a reply: without one, a request is
 // a one-off ask however many user messages it comes in.
-func hasReply(msgs []Message) bool {
+func hasReply(msgs []ir.Message) bool {
 	for _, m := range msgs {
 		if m.Role == "assistant" {
 			return true
@@ -196,7 +197,7 @@ func fitAutoModeClassifier(p provider.Provider, model string, req *Request) {
 	}
 	if req.Effort == "" {
 		if levels := p.Efforts(model); len(levels) > 0 {
-			req.Effort = fitEffort("none", levels)
+			req.Effort = ir.FitEffort("none", levels)
 		} else {
 			req.Effort, req.OwnEffort = "none", true
 		}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -25,11 +26,11 @@ func TestSniffChatDeferredUsage(t *testing.T) {
 	s := newSniffer(provider.Chat, "text/event-stream")
 	s.write([]byte(deferredStream))
 	got := s.usage()
-	if d := got.Deferred; d == nil || *d != (Usage{Input: 2, Output: 1913, CacheRead: 177533, CacheWrite: 3735}) {
+	if d := got.Deferred; d == nil || *d != (ir.Usage{Input: 2, Output: 1913, CacheRead: 177533, CacheWrite: 3735}) {
 		t.Fatalf("deferred %+v", got.Deferred)
 	}
 	got.Deferred = nil
-	if own := (Usage{Input: 4, Output: 2240, CacheRead: 181266, CacheWrite: 4400, ResponseID: "c", Stop: "tool_calls"}); got != own {
+	if own := (ir.Usage{Input: 4, Output: 2240, CacheRead: 181266, CacheWrite: 4400, ResponseID: "c", Stop: "tool_calls"}); got != own {
 		t.Fatalf("own %+v want %+v", got, own)
 	}
 }
@@ -38,12 +39,12 @@ func TestDeferredUsageIsBilledNotPrompt(t *testing.T) {
 	s := newSniffer(provider.Chat, "text/event-stream")
 	s.write([]byte(deferredStream))
 	u := s.usage()
-	b := u.billed()
+	b := u.Billed()
 	if b.Deferred != nil || b.Input != 6 || b.Output != 2240+1913 || b.CacheRead != 181266+177533 || b.CacheWrite != 4400+3735 {
 		t.Fatalf("billed %+v", b)
 	}
-	if u.prompt() != 185670 {
-		t.Fatalf("the request's own prompt %d", u.prompt())
+	if u.Prompt() != 185670 {
+		t.Fatalf("the request's own prompt %d", u.Prompt())
 	}
 	rs := routeUsage("cursor", "claude-opus-5-5", "fixture-key", u, "", "")
 	if len(rs) != 2 {
@@ -68,21 +69,21 @@ func TestDeferredUsageIsBilledNotPrompt(t *testing.T) {
 
 func TestChatDecoderKeepsDeferredUsage(t *testing.T) {
 	d := &chatDecoder{}
-	var u Usage
+	var u ir.Usage
 	for _, line := range []string{`{"id":"c","choices":[{"index":0,"delta":{"content":""}}]}`, deferredJSON} {
-		if err := d.decode(line, func(ev Event) {
-			if ev.Kind == KUsage {
-				u.add(ev.Usage)
+		if err := d.decode(line, func(ev ir.Event) {
+			if ev.Kind == ir.KUsage {
+				u.Add(ev.Usage)
 			}
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if u.prompt() != 185670 || u.Deferred == nil || u.Deferred.prompt() != 181270 {
+	if u.Prompt() != 185670 || u.Deferred == nil || u.Deferred.Prompt() != 181270 {
 		t.Fatalf("usage %+v deferred %+v", u, u.Deferred)
 	}
 	// a client of another API is told the request's own, as before
-	if c := u.chat(); c["prompt_tokens"] != 185670 {
+	if c := chatUsage(u); c["prompt_tokens"] != 185670 {
 		t.Fatalf("told %v", c)
 	}
 }
@@ -91,7 +92,7 @@ func TestNoDeferredUsageAsBefore(t *testing.T) {
 	s := newSniffer(provider.Chat, "text/event-stream")
 	s.write([]byte("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":60}}}\n\n"))
 	u := s.usage()
-	if u.Deferred != nil || u.billed() != u || len(routeUsage("p", "m", "", u, "", "")) != 1 {
+	if u.Deferred != nil || u.Billed() != u || len(routeUsage("p", "m", "", u, "", "")) != 1 {
 		t.Fatalf("%+v", u)
 	}
 }
@@ -104,22 +105,22 @@ const realDeferredChunk = `{"id":"chatcmpl-71dd4976e7f654f774cd7619","object":"c
 // told the step's own prompt, while magpie bills the earlier steps' too
 func TestTranslatedReplyTellsOwnUsageBillsDeferred(t *testing.T) {
 	d := &chatDecoder{}
-	var c collector
-	if err := d.decode(realDeferredChunk, c.add); err != nil {
+	var c ir.Collector
+	if err := d.decode(realDeferredChunk, c.Add); err != nil {
 		t.Fatal(err)
 	}
-	res := c.finish()
-	if res.Usage.prompt() != 1371 || res.Usage.Deferred == nil || res.Usage.Deferred.prompt() != 2619 || res.Usage.Deferred.Output != 106 {
+	res := c.Finish()
+	if res.Usage.Prompt() != 1371 || res.Usage.Deferred == nil || res.Usage.Deferred.Prompt() != 2619 || res.Usage.Deferred.Output != 106 {
 		t.Fatalf("usage %+v deferred %+v", res.Usage, res.Usage.Deferred)
 	}
-	a := res.Usage.anthropic()
+	a := anthropicUsage(res.Usage)
 	if a.InputTokens+a.CacheReadInputTokens+a.CacheCreationInputTokens != 1371 || a.OutputTokens != 48 {
 		t.Fatalf("told Claude Code %+v", a)
 	}
 	if a.Deferred == nil || a.Deferred.InputTokens+a.Deferred.CacheReadInputTokens+a.Deferred.CacheCreationInputTokens != 2619 || a.Deferred.OutputTokens != 106 {
 		t.Fatalf("told magpie_deferred %+v", a.Deferred)
 	}
-	if b := res.Usage.billed(); b.prompt() != 1371+2619 || b.Output != 48+106 {
+	if b := res.Usage.Billed(); b.Prompt() != 1371+2619 || b.Output != 48+106 {
 		t.Fatalf("billed %+v", b)
 	}
 }
@@ -194,16 +195,16 @@ func TestDeferredUsageThroughTheGateway(t *testing.T) {
 // the gateway (chatDecoder gave up on a usage of 0 prompt and 0 completion)
 func TestChatDecoderKeepsDeferredUsageWithNoOwn(t *testing.T) {
 	d := &chatDecoder{}
-	var got []Usage
+	var got []ir.Usage
 	line := `{"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"magpie_deferred":{"prompt_tokens":1148,"completion_tokens":50,"cached_tokens":1100,"cache_write_tokens":0}}}`
-	if err := d.decode(line, func(ev Event) {
-		if ev.Kind == KUsage {
+	if err := d.decode(line, func(ev ir.Event) {
+		if ev.Kind == ir.KUsage {
 			got = append(got, ev.Usage)
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].prompt() != 0 || got[0].Deferred == nil || got[0].Deferred.prompt() != 1148 || got[0].Deferred.Output != 50 {
+	if len(got) != 1 || got[0].Prompt() != 0 || got[0].Deferred == nil || got[0].Deferred.Prompt() != 1148 || got[0].Deferred.Output != 50 {
 		t.Fatalf("usage %+v", got)
 	}
 }

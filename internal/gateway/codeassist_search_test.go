@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -15,8 +16,8 @@ import (
 // them, so one with tools is given magpie's search instead (#757).
 func TestCodeAssistSearchesWithoutTools(t *testing.T) {
 	ag := provider.Provider{ID: "antigravity", Account: &provider.Account{Agent: "antigravity", User: "u"}}
-	plain := &Request{WebSearch: true, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "news?"}}}}}
-	tools := &Request{WebSearch: true, Messages: plain.Messages, Tools: []Tool{{Name: "bash"}}}
+	plain := &Request{Request: ir.Request{WebSearch: true, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "news?"}}}}}}
+	tools := &Request{Request: ir.Request{WebSearch: true, Messages: plain.Messages, Tools: []ir.Tool{{Name: "bash"}}}}
 	if !searchesFor(ag, provider.CodeAssist, "gemini-3.8-flash", plain) {
 		t.Error("Gemini without tools doesn't search by itself")
 	}
@@ -48,7 +49,7 @@ func TestCodeAssistSearchesWithoutTools(t *testing.T) {
 // What googleSearch found comes back as a search the client is told of,
 // once, with its pages, before the stop.
 func TestCodeAssistDecodesGrounding(t *testing.T) {
-	var got []Event
+	var got []ir.Event
 	d := &codeAssistDecoder{}
 	for _, line := range []string{
 		`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"Go 1.27.1 is the latest."}]}}]}}`,
@@ -57,17 +58,17 @@ func TestCodeAssistDecodesGrounding(t *testing.T) {
 			"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5}}}`,
 		`{"response":{"candidates":[{"content":{"role":"model","parts":[]},"groundingMetadata":{"webSearchQueries":["latest go release"]}}]}}`,
 	} {
-		d.decode(line, func(ev Event) { got = append(got, ev) })
+		d.decode(line, func(ev ir.Event) { got = append(got, ev) })
 	}
-	var kinds []EventKind
-	var search Event
+	var kinds []ir.EventKind
+	var search ir.Event
 	for _, ev := range got {
 		kinds = append(kinds, ev.Kind)
-		if ev.Kind == KSearch {
+		if ev.Kind == ir.KSearch {
 			search = ev
 		}
 	}
-	want := []EventKind{KStart, KText, KSearch, KStop, KUsage}
+	want := []ir.EventKind{ir.KStart, ir.KText, ir.KSearch, ir.KStop, ir.KUsage}
 	if len(kinds) != len(want) {
 		t.Fatalf("kinds = %v", kinds)
 	}
@@ -85,7 +86,7 @@ func TestCodeAssistDecodesGrounding(t *testing.T) {
 // An image model on Code Assist is asked for images beside text, or it
 // answers in words only.
 func TestCodeAssistImageModelAsksForImages(t *testing.T) {
-	r := &Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "draw a cat"}}}}}
+	r := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "draw a cat"}}}}}}
 	if b := string(buildCodeAssist(r, "gemini-3.1-flash-image", "antigravity")); !strings.Contains(b, `"responseModalities":["TEXT","IMAGE"]`) {
 		t.Errorf("image model: %s", b)
 	}

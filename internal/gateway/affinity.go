@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/steady"
@@ -195,7 +196,7 @@ type hourCache struct {
 // A reply that wrote for an hour keeps all it read and that; one that read
 // the whole of what was kept refreshes it; one that read less no longer
 // starts with it (moved, compacted), and it is gone.
-func (h hourCache) after(u Usage, now time.Time) hourCache {
+func (h hourCache) after(u ir.Usage, now time.Time) hourCache {
 	switch {
 	case u.CacheWrite1h > 0:
 		return hourCache{tokens: u.CacheRead + u.CacheWrite1h, at: now}
@@ -515,13 +516,13 @@ type turnAt struct{ msg, part int }
 // zero turnAt when the user said nothing yet.
 func turnBegun(req *Request) (turn int, within bool, at turnAt) {
 	answered, results := false, false
-	read := func(m Message, here turnAt) {
+	read := func(m ir.Message, here turnAt) {
 		said, result := saysAnything(m), false
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case Image, File:
+			case ir.Image, ir.File:
 				said = true
-			case ToolResult:
+			case ir.ToolResult:
 				result = true
 			}
 		}
@@ -559,12 +560,12 @@ func turnBegun(req *Request) (turn int, within bool, at turnAt) {
 		// old one was, its rules never asked (zyh6036 on X)
 		from := 0
 		for i, p := range m.Parts {
-			if p.opens && i > from {
-				read(Message{Role: m.Role, Parts: m.Parts[from:i]}, turnAt{n, from})
+			if p.Opens && i > from {
+				read(ir.Message{Role: m.Role, Parts: m.Parts[from:i]}, turnAt{n, from})
 				from = i
 			}
 		}
-		read(Message{Role: m.Role, Parts: m.Parts[from:]}, turnAt{n, from})
+		read(ir.Message{Role: m.Role, Parts: m.Parts[from:]}, turnAt{n, from})
 	}
 	return turn, within, at
 }
@@ -1477,13 +1478,13 @@ func after(cs []candidate, pl planned, at int) ([]candidate, planned) {
 // the next turn stays to read it rather than moving as no-cache and
 // building it afresh elsewhere. A reply that reports no usage at all
 // (Input 0) counts as no cache, as it did.
-func answered(key string, c candidate, turn int, u Usage) {
+func answered(key string, c candidate, turn int, u ir.Usage) {
 	answeredStanding(key, c, turn, u, false)
 }
 
 // answeredStanding is answered, with whether c stood in for a member
 // listed ahead of its own (standsInFor).
-func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn bool) {
+func answeredStanding(key string, c candidate, turn int, u ir.Usage, stoodIn bool) {
 	cacheRead, cacheWrite := u.CacheRead, u.CacheWrite
 	if cacheRead == 0 && cacheWrite == 0 {
 		cacheWrite = u.Input

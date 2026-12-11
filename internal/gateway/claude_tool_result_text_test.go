@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -152,8 +153,8 @@ func continuing(t *testing.T, body string) (mcpToolResult, []string, []bool) {
 	done := make(chan int, 1)
 	go func() {
 		rec := httptest.NewRecorder()
-		code, _ := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &Usage{},
-			func(context.Context, *Request) (*subscriptionRun, <-chan Event, error) {
+		code, _ := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &ir.Usage{},
+			func(context.Context, *Request) (*subscriptionRun, <-chan ir.Event, error) {
 				return nil, nil, fmt.Errorf("started anew, not continued")
 			})
 		done <- code

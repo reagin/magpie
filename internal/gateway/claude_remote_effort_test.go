@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -42,7 +43,7 @@ done
 	post := func(proto provider.Protocol, path, body string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", path, strings.NewReader(body)), proto, p, "claude-opus-5-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}

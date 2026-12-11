@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -137,7 +138,7 @@ func SearcherUnused() string {
 // or more marked mix (SearchAPI.Mix, #2845) are asked first, together,
 // and what they found is merged (askSearchAPIsTogether); the others are
 // asked, in order, only when none of those found anything.
-func (s *Server) apiSearch(ctx context.Context, query string) (string, []Hit, error) {
+func (s *Server) apiSearch(ctx context.Context, query string) (string, []ir.Hit, error) {
 	query, err := maskedQuery(ctx, query, nil)
 	if err != nil {
 		return "", nil, err
@@ -365,16 +366,16 @@ func keyRefusal(status int) bool {
 
 // pagesSaid is what the pages a search found say, as its model is given
 // it, and the pages as the client hears of them.
-func pagesSaid(pages []foundPage) (string, []Hit) {
+func pagesSaid(pages []foundPage) (string, []ir.Hit) {
 	var b strings.Builder
-	var hits []Hit
+	var hits []ir.Hit
 	for i, p := range pages {
 		fmt.Fprintf(&b, "%d. %s — %s\n", i+1, p.Title, p.URL)
 		if p.Text != "" {
 			b.WriteString(p.Text + "\n")
 		}
 		b.WriteString("\n")
-		hits = append(hits, Hit{Title: p.Title, URL: p.URL, PageAge: p.Age, Cited: p.Text})
+		hits = append(hits, ir.Hit{Title: p.Title, URL: p.URL, PageAge: p.Age, Cited: p.Text})
 	}
 	return strings.TrimSpace(b.String()), hits
 }

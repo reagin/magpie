@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -91,7 +92,7 @@ func (sr *sideRoute) tryAt(c candidate, at time.Time) func(status int, err error
 
 // end ends the route as the request ended: p and model the ones that had
 // it last, u what they counted. A route ends once; a second end is a no-op.
-func (sr *sideRoute) end(p provider.Provider, model string, status int, err error, u Usage) {
+func (sr *sideRoute) end(p provider.Provider, model string, status int, err error, u ir.Usage) {
 	if sr == nil {
 		return
 	}

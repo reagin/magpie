@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -21,7 +22,7 @@ import (
 // none, so a video in the latest turn translated there is turned away
 // (unportableVideo), as is one for a model whose source says it takes no
 // video (videoInput) or a group with no member that takes one. A video of
-// an earlier turn to such a model is told of in words (attachmentText), as
+// an earlier turn to such a model is told of in words (ir.AttachmentText), as
 // an image of an earlier turn is to a text-only model.
 //
 // Before, Messages' video block and Chat's video_url had no case in the
@@ -29,13 +30,13 @@ import (
 // and the model said it saw no video, or made one up.
 
 // isVideo is whether p is a video the client gave.
-func isVideo(p Part) bool {
-	return p.Kind == File && strings.HasPrefix(strings.ToLower(p.MediaType), "video/")
+func isVideo(p ir.Part) bool {
+	return p.Kind == ir.File && strings.HasPrefix(strings.ToLower(p.MediaType), "video/")
 }
 
 // isAudio is whether p is a sound the client gave.
-func isAudio(p Part) bool {
-	return p.Kind == File && strings.HasPrefix(strings.ToLower(p.MediaType), "audio/")
+func isAudio(p ir.Part) bool {
+	return p.Kind == ir.File && strings.HasPrefix(strings.ToLower(p.MediaType), "audio/")
 }
 
 // takesAudio is whether the model p serves as model is one its source
@@ -53,22 +54,22 @@ func takesAudio(id, model string) bool {
 // videoPart is a video by its data: URL, bare base64 or address, with the
 // media type the client named, else the one its data: URL or its name's
 // extension says, else video/mp4; false for one with nothing in it.
-func videoPart(src, mediaType, name string) (Part, bool) {
+func videoPart(src, mediaType, name string) (ir.Part, bool) {
 	if src == "" {
-		return Part{}, false
+		return ir.Part{}, false
 	}
 	if strings.HasPrefix(src, "data:") {
 		p := imagePart(src)
 		if p.Data == "" {
-			return Part{}, false
+			return ir.Part{}, false
 		}
-		return Part{Kind: File, MediaType: cmp.Or(mediaType, p.MediaType, videoByName(name), "video/mp4"), Data: p.Data}, true
+		return ir.Part{Kind: ir.File, MediaType: cmp.Or(mediaType, p.MediaType, videoByName(name), "video/mp4"), Data: p.Data}, true
 	}
 	if strings.Contains(src, "://") {
 		at, _, _ := strings.Cut(src, "?")
-		return Part{Kind: File, MediaType: cmp.Or(mediaType, videoByName(cmp.Or(name, at)), "video/mp4"), URL: src}, true
+		return ir.Part{Kind: ir.File, MediaType: cmp.Or(mediaType, videoByName(cmp.Or(name, at)), "video/mp4"), URL: src}, true
 	}
-	return Part{Kind: File, MediaType: cmp.Or(mediaType, videoByName(name), "video/mp4"), Data: src}, true
+	return ir.Part{Kind: ir.File, MediaType: cmp.Or(mediaType, videoByName(name), "video/mp4"), Data: src}, true
 }
 
 // videoByName is the video media type a file's name says, "" for none.
@@ -143,13 +144,13 @@ func unportableVideo(to provider.Protocol, r *Request) string {
 
 // chatVideo is a video as Chat's video_url part, the shape the Chat APIs
 // that take video read (DashScope's Qwen, Kimi, Zhipu, OpenRouter, vLLM).
-func chatVideo(p Part) map[string]any {
+func chatVideo(p ir.Part) map[string]any {
 	return map[string]any{"type": "video_url", "video_url": map[string]any{"url": dataURL(p)}}
 }
 
 // videoBlock is a video as a Messages video block, the image block's shape
 // under another type: MiniMax's Anthropic endpoint reads it.
-func videoBlock(p Part) aBlock {
+func videoBlock(p ir.Part) aBlock {
 	b := imageBlock(p)
 	b.Type = "video"
 	return b
@@ -177,7 +178,7 @@ func videoFileType(src, name string) string {
 
 // anyPart is whether any message of the request has a part that
 // `is` holds for (isVideo, isAudio).
-func anyPart(r *Request, is func(Part) bool) bool {
+func anyPart(r *Request, is func(ir.Part) bool) bool {
 	for _, m := range r.Messages {
 		if slices.ContainsFunc(m.Parts, is) {
 			return true

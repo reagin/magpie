@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -117,7 +118,7 @@ func TestCursorToolStepReadsItsUsageEvent(t *testing.T) {
 		body := `{"model":"x","stream":false,"prompt_cache_key":"thread-676","tools":[{"type":"function","function":{"name":"cache_probe","parameters":{"type":"object"}}}],` +
 			`"messages":[{"role":"system","content":"` + strings.Repeat("reference ", 2000) + `"},{"role":"user","content":"CALL"}]}`
 		w := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, "auto", []byte(body), &u)
 		var out struct {
 			Choices []struct {

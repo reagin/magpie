@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -41,7 +42,7 @@ func TestDeepSeekConversationStaysPastFiveMinutes(t *testing.T) {
 		cs := []candidate{c.next, c.last}
 		pl := planned{order: []Weighed{{}, {}}}
 		_, _, _, key := affine("t", "", false, false, false, false, h, provider.Anthropic, first, first, cs, pl)
-		answered(key, c.last, 1, Usage{Input: 300, CacheRead: 13696})
+		answered(key, c.last, 1, ir.Usage{Input: 300, CacheRead: 13696})
 		t.Cleanup(func() { sticks.Lock(); delete(sticks.m, key); sticks.Unlock() })
 		sticks.Lock()
 		st := sticks.m[key]

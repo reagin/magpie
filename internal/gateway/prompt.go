@@ -27,6 +27,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -1561,15 +1562,15 @@ func userWords(text string) string {
 
 // saysAnything is whether userSaid has anything, without joining the
 // words of a long turn only to see they are there
-func saysAnything(m Message) bool {
-	return slices.ContainsFunc(m.Parts, func(p Part) bool { return p.Kind == Text && userSays(p.Text) })
+func saysAnything(m ir.Message) bool {
+	return slices.ContainsFunc(m.Parts, func(p ir.Part) bool { return p.Kind == ir.Text && userSays(p.Text) })
 }
 
 // userSaid is what the user said in a message: the words of its texts.
-func userSaid(m Message) string {
+func userSaid(m ir.Message) string {
 	var said []string
 	for _, p := range m.Parts {
-		if p.Kind == Text {
+		if p.Kind == ir.Text {
 			if w := userWords(p.Text); w != "" {
 				said = append(said, w)
 			}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -28,7 +29,7 @@ import (
 // wordPart is a part of a message as hashMessages reads it: its kind and
 // its words, and for a tool result how many images it carried beside them.
 type wordPart struct {
-	kind  Kind
+	kind  ir.Kind
 	words string
 	media int
 }
@@ -36,7 +37,7 @@ type wordPart struct {
 // messageParts is each message's parts as hashMessages reads them, those
 // with no words left out. A call is told by its place among the
 // conversation's calls, and a result by the call it answers.
-func messageParts(msgs []Message) [][]wordPart {
+func messageParts(msgs []ir.Message) [][]wordPart {
 	out := make([][]wordPart, len(msgs))
 	n, calls := 0, map[string]int{} // a call's id → its place
 	for i, m := range msgs {
@@ -44,25 +45,25 @@ func messageParts(msgs []Message) [][]wordPart {
 			var s string
 			media := 0
 			switch p.Kind {
-			case Text:
+			case ir.Text:
 				if m.Role == "user" && contextNudge(p.Text) {
 					continue
 				}
 				s = withoutContextTag(p.Text)
-			case ToolCall:
+			case ir.ToolCall:
 				n++
 				calls[p.ID] = n
 				s = fmt.Sprintf("\x01call %s #%d", p.Name, n)
-			case ToolResult:
+			case ir.ToolResult:
 				k := "?"
 				if n, ok := calls[p.CallID]; ok {
 					k = fmt.Sprint(n)
 				}
 				s = fmt.Sprintf("\x01result #%s %s", k, withoutContextTag(p.Text))
 				media = len(p.Images)
-			case File:
+			case ir.File:
 				s = fmt.Sprintf("\x01file %s %d %s", p.MediaType, len(p.Data), p.URL)
-			case Image:
+			case ir.Image:
 				s = fmt.Sprintf("\x01image %d %s", len(p.Data), p.URL)
 			default:
 				continue
@@ -140,7 +141,7 @@ func contextNudge(s string) bool {
 // result's words without the text its client had added in their place,
 // and the kept words are those with it (grown).
 type heardPart struct {
-	kind  Kind
+	kind  ir.Kind
 	n     int
 	sum   [sha256.Size]byte
 	media int
@@ -170,7 +171,7 @@ type heardRun struct {
 // the run had, and went to a new Claude Code told all of it from a
 // transcript (Yqihotaru on X). A user's texts stay apart: the text an
 // image left between them is what lostFromRun reads.
-func heardRuns(msgs []Message, sealed bool) []heardRun {
+func heardRuns(msgs []ir.Message, sealed bool) []heardRun {
 	type run struct {
 		role  string
 		parts []wordPart
@@ -185,9 +186,9 @@ func heardRuns(msgs []Message, sealed bool) []heardRun {
 		}
 		r := &runs[len(runs)-1]
 		for _, p := range parts {
-			if r.role == "assistant" && p.kind == Text {
+			if r.role == "assistant" && p.kind == ir.Text {
 				p.words = strings.Join(strings.Fields(p.words), "")
-				if k := len(r.parts) - 1; k >= 0 && r.parts[k].kind == Text {
+				if k := len(r.parts) - 1; k >= 0 && r.parts[k].kind == ir.Text {
 					r.parts[k].words += p.words
 					continue
 				}
@@ -202,7 +203,7 @@ func heardRuns(msgs []Message, sealed bool) []heardRun {
 			h := heardPart{kind: p.kind, n: len(p.words), sum: sha256.Sum256([]byte(p.words)), media: p.media}
 			if !sealed {
 				h.words = p.words
-			} else if p.kind == ToolResult {
+			} else if p.kind == ir.ToolResult {
 				h.tail = p.words[max(0, len(p.words)-heardTail):]
 			}
 			out[i].parts = append(out[i].parts, h)
@@ -211,7 +212,7 @@ func heardRuns(msgs []Message, sealed bool) []heardRun {
 	return out
 }
 
-func isMedia(k Kind) bool { return k == Image || k == File }
+func isMedia(k ir.Kind) bool { return k == ir.Image || k == ir.File }
 
 // lostMedia says now, a request's conversation (heardRuns unsealed), is
 // was, the one a run had (sealed), with images or files taken out, and
@@ -276,7 +277,7 @@ func lostFromRun(was, now []heardPart) (int, bool) {
 	for i, w := range was {
 		switch {
 		case j < len(now) && same(w, now[j]):
-			if w.kind != ToolResult {
+			if w.kind != ir.ToolResult {
 				grew = false
 			}
 			j++
@@ -288,19 +289,19 @@ func lostFromRun(was, now []heardPart) (int, bool) {
 			for next < len(was) && isMedia(was[next].kind) {
 				next++
 			}
-			for j < len(now) && now[j].kind == Text && (next == len(was) || !same(was[next], now[j])) {
+			for j < len(now) && now[j].kind == ir.Text && (next == len(was) || !same(was[next], now[j])) {
 				j++
 			}
-		case w.kind == ToolResult && j < len(now) && now[j].kind == ToolResult && w.media > now[j].media && grown(w, now[j]):
+		case w.kind == ir.ToolResult && j < len(now) && now[j].kind == ir.ToolResult && w.media > now[j].media && grown(w, now[j]):
 			// its images, text in their place
 			lost += w.media - now[j].media
 			grew = true
 			j++
-		case w.kind == ToolResult && j < len(now) && now[j].kind == ToolResult && w.media == now[j].media && mediaAfter(was, i) && grown(w, now[j]):
+		case w.kind == ir.ToolResult && j < len(now) && now[j].kind == ir.ToolResult && w.media == now[j].media && mediaAfter(was, i) && grown(w, now[j]):
 			// the images sent after the results, text in their place
 			grew = true
 			j++
-		case w.kind == Text && grew && i > 0 && was[i-1].kind == ToolResult && i+1 < len(was) && isMedia(was[i+1].kind):
+		case w.kind == ir.Text && grew && i > 0 && was[i-1].kind == ir.ToolResult && i+1 < len(was) && isMedia(was[i+1].kind):
 			// the line before the results' images, gone with them
 		default:
 			return 0, false
@@ -314,10 +315,10 @@ func lostFromRun(was, now []heardPart) (int, bool) {
 // in, a line of text before them.
 func mediaAfter(was []heardPart, i int) bool {
 	k := i + 1
-	for k < len(was) && was[k].kind == ToolResult {
+	for k < len(was) && was[k].kind == ir.ToolResult {
 		k++
 	}
-	if k < len(was) && was[k].kind == Text {
+	if k < len(was) && was[k].kind == ir.Text {
 		k++
 	}
 	return k < len(was) && isMedia(was[k].kind)

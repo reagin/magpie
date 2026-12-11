@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -73,9 +74,9 @@ func TestCacheUnknownReachesTheRoute(t *testing.T) {
 // a try whose vendor did count cache tokens is known, whatever another
 // part of the reply said
 func TestCacheCountedIsNotUnknown(t *testing.T) {
-	var u Usage
-	u.add(aUsage{OutputTokens: 1, CacheUnknown: true}.usage())
-	u.add(aUsage{InputTokens: 10, OutputTokens: 2, CacheReadInputTokens: 90}.usage())
+	var u ir.Usage
+	u.Add(aUsage{OutputTokens: 1, CacheUnknown: true}.usage())
+	u.Add(aUsage{InputTokens: 10, OutputTokens: 2, CacheReadInputTokens: 90}.usage())
 	if rs := routeUsage("p", "m", "", u, "", ""); len(rs) != 1 || rs[0].CacheUnknown {
 		t.Fatalf("%+v", rs)
 	}
@@ -85,7 +86,7 @@ func TestCacheCountedIsNotUnknown(t *testing.T) {
 // field to a reply it writes itself
 func TestCacheUnknownNotTold(t *testing.T) {
 	u := aUsage{InputTokens: 5, OutputTokens: 1, CacheUnknown: true}.usage()
-	if u.anthropic().CacheUnknown {
+	if anthropicUsage(u).CacheUnknown {
 		t.Fatal("told")
 	}
 }

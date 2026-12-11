@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -40,7 +41,7 @@ echo '{"type":"stream_event","event":{"type":"message_stop"}}'
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
 	if out := rec.Body.String(); !strings.Contains(out, "from the download") {
 		t.Fatalf("reply: %q", out)

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // Zen's free tier answers 429 FreeUsageLimitError to a request offering
@@ -94,10 +96,12 @@ func TestZenWireNames(t *testing.T) {
 		t.Fatalf("taken name reused: %s", n)
 	}
 	r := &Request{
-		Tools: []Tool{{Name: "ToolSearch"}, {Name: "Cron", Deferred: true}},
-		Messages: []Message{{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "a", Name: "Gone"}}},
-			{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "a", Name: "Gone", Loads: []string{"Cron"}}}}},
-		ToolChoice: "name:ToolSearch",
+		Request: ir.Request{
+			Tools: []ir.Tool{{Name: "ToolSearch"}, {Name: "Cron", Deferred: true}},
+			Messages: []ir.Message{{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "a", Name: "Gone"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "a", Name: "Gone", Loads: []string{"Cron"}}}}},
+			ToolChoice: "name:ToolSearch",
+		},
 	}
 	z := zenFreeTools(r)
 	cron, gone := zenWireName("Cron", nil), zenWireName("Gone", nil)

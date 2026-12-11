@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -73,7 +74,7 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 		p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "me@example.com"}}
 		body := `{"model":"claude-opus-4-1","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"a subagent's task"}]}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		before := time.Now()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		if code, msg := s.serveClaudeSubscription(rec, req, provider.Anthropic, p, "claude-opus-4-1", []byte(body), &u); code != 200 {
@@ -116,7 +117,7 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 			defer close(done)
 			p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 			body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hang on"}]}`
-			var u Usage
+			var u ir.Usage
 			req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx)
 			s.serveClaudeSubscription(httptest.NewRecorder(), req, provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
 		}()

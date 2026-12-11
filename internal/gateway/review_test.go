@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -460,21 +461,26 @@ func TestReviewOnceATurn(t *testing.T) {
 // the task and the latest work are kept, every result kept has its call,
 // and the answer and the ask are there whatever they take.
 func TestReviewCut(t *testing.T) {
-	q := &Request{System: "be brief", Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "<env>linux</env>"}}},
-		// room past its end: a cut must not write into the agent's own parts
-		{Role: "user", Parts: append(make([]Part, 0, 4), Part{Kind: Text, Text: "THE TASK: fix the parser"})},
-	}}
+	q := &Request{
+		Request: ir.Request{
+			System: "be brief",
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "<env>linux</env>"}}},
+				// room past its end: a cut must not write into the agent's own parts
+				{Role: "user", Parts: append(make([]ir.Part, 0, 4), ir.Part{Kind: ir.Text, Text: "THE TASK: fix the parser"})},
+			},
+		},
+	}
 	for i := range 40 {
 		id := fmt.Sprintf("c%d", i)
 		q.Messages = append(q.Messages,
-			Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: id, Name: "read", Args: []byte(`{"path":"` + long(i%4*150) + `"}`)}}},
-			Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: id, Text: fmt.Sprintf("result %d ", i) + long(500+i%3*700)}}})
+			ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: id, Name: "read", Args: []byte(`{"path":"` + long(i%4*150) + `"}`)}}},
+			ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: id, Text: fmt.Sprintf("result %d ", i) + long(500+i%3*700)}}})
 	}
 	if c := reviewFor(q, "done", 1<<20); len(c.Messages) != len(q.Messages)+2 {
 		t.Fatalf("cut a conversation that fits: %d messages", len(c.Messages))
 	}
-	text := func(m Message) string {
+	text := func(m ir.Message) string {
 		var b strings.Builder
 		for _, p := range m.Parts {
 			b.WriteString(p.Text)
@@ -501,9 +507,9 @@ func TestReviewCut(t *testing.T) {
 		for _, m := range ms {
 			for _, p := range m.Parts {
 				switch p.Kind {
-				case ToolCall:
+				case ir.ToolCall:
 					calls[p.ID] = true
-				case ToolResult:
+				case ir.ToolResult:
 					if !calls[p.CallID] {
 						t.Fatalf("%d: result %s kept without its call", most, p.CallID)
 					}
@@ -655,13 +661,17 @@ func TestReviewTurnAfterCompaction(t *testing.T) {
 func TestReviewCutsAHugePart(t *testing.T) {
 	big := "HEAD " + long(30000) + " TAIL"
 	args := `{"path":"a.go","content":"` + long(30000) + `"}`
-	q := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "THE TASK: fix the parser"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "w", Name: "write", Args: []byte(args)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "w", Text: "ok"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "r", Name: "read", Args: []byte(`{"path":"a.go"}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "r", Text: big}}},
-	}}
+	q := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "THE TASK: fix the parser"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "w", Name: "write", Args: []byte(args)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "w", Text: "ok"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "r", Name: "read", Args: []byte(`{"path":"a.go"}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "r", Text: big}}},
+			},
+		},
+	}
 	const most = 10000
 	c := reviewFor(q, "done", most)
 	if n := estimate(c); n > most {

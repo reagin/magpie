@@ -3,6 +3,8 @@ package gateway
 import (
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 func TestCachePartialUpdateMatrix(t *testing.T) {
@@ -53,23 +55,23 @@ func checkCacheBridge(t *testing.T, delta string, hour int) {
 		defer close(done)
 		run.readOutput(strings.NewReader(strings.Join(lines, "\n") + "\n"))
 	}()
-	var client Usage
+	var client ir.Usage
 	for e := range seg {
-		if e.Kind == KStart || e.Kind == KUsage {
-			client.add(e.Usage)
+		if e.Kind == ir.KStart || e.Kind == ir.KUsage {
+			client.Add(e.Usage)
 		}
 	}
 	<-done
 	if client.CacheWrite != 20 || client.CacheWrite1h != hour-zeroSplitBefore1h {
 		t.Errorf("client writes: %d/hour%d, want the last message's 20/hour%d", client.CacheWrite, client.CacheWrite1h, hour-zeroSplitBefore1h)
 	}
-	if b := client.billed(); b.CacheWrite != 50 || b.CacheWrite1h != hour {
+	if b := client.Billed(); b.CacheWrite != 50 || b.CacheWrite1h != hour {
 		t.Errorf("billed writes: %d/hour%d, want50/hour%d", b.CacheWrite, b.CacheWrite1h, hour)
 	}
 }
 
 func TestCacheZeroFilledPartialUpdateOmitsSplit(t *testing.T) {
-	before := Usage{CacheWrite: 30, CacheWrite1h: 10}
+	before := ir.Usage{CacheWrite: 30, CacheWrite1h: 10}
 	for _, tc := range []struct {
 		name  string
 		total int
@@ -78,8 +80,8 @@ func TestCacheZeroFilledPartialUpdateOmitsSplit(t *testing.T) {
 		{"zeroTotal", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			u := aUsage{CacheCreationInputTokens: tc.total, CacheCreation: &aCacheCreation{}}.usage().plus(before, true)
-			got := u.anthropic().CacheCreation
+			u := aUsage{CacheCreationInputTokens: tc.total, CacheCreation: &aCacheCreation{}}.usage().Plus(before, true)
+			got := anthropicUsage(u).CacheCreation
 			if tc.total > 0 {
 				if got != nil {
 					t.Fatalf("zero-filled partial update rendered split %+v, want none", got)

@@ -6,6 +6,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // chatToResponses runs Chat Completions stream chunks through the decoder and
@@ -13,7 +16,7 @@ import (
 func chatToResponses(t *testing.T, chunks ...string) []map[string]any {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	enc := &responsesEncoder{w: newSSEWriter(rec), model: "m"}
+	enc := &responsesEncoder{w: sseio.NewWriter(rec), model: "m"}
 	var d chatDecoder
 	for _, c := range chunks {
 		if err := d.decode(c, enc.event); err != nil {
@@ -38,29 +41,29 @@ func chatToResponses(t *testing.T, chunks ...string) []map[string]any {
 // mix text, thinking, tool calls, or a finish reason into the first choice.
 func TestChatTranslationKeepsFirstChoice(t *testing.T) {
 	var d chatDecoder
-	var got []Event
+	var got []ir.Event
 	for _, chunk := range []string{
 		`{"id":"x","choices":[{"index":0,"delta":{"reasoning_content":"First thought","content":"Alpha","tool_calls":[{"index":0,"id":"first","function":{"name":"right","arguments":"{\"ok\":true}"}}]}},{"index":1,"delta":{"reasoning_content":"Other thought","content":"Beta","tool_calls":[{"index":0,"id":"other","function":{"name":"wrong","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`,
 		`{"id":"x","choices":[{"index":1,"delta":{"content":" again","tool_calls":[{"index":0,"function":{"arguments":"not mine"}}]},"finish_reason":"stop"},{"index":0,"delta":{"content":" done","tool_calls":[{"index":0,"function":{"arguments":" more"}}]},"finish_reason":"tool_calls"}]}`,
 		// An omitted index continues the choice already selected.
 		`{"id":"x","choices":[{"delta":{"content":"!"}}]}`,
 	} {
-		if err := d.decode(chunk, func(ev Event) { got = append(got, ev) }); err != nil {
+		if err := d.decode(chunk, func(ev ir.Event) { got = append(got, ev) }); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var text, think, toolID, toolName, args, stop string
 	for _, ev := range got {
 		switch ev.Kind {
-		case KText:
+		case ir.KText:
 			text += ev.Text
-		case KThink:
+		case ir.KThink:
 			think += ev.Text
-		case KToolStart:
+		case ir.KToolStart:
 			toolID, toolName = ev.ID, ev.Name
-		case KToolArgs:
+		case ir.KToolArgs:
 			args += ev.Text
-		case KStop:
+		case ir.KStop:
 			stop = ev.Stop
 		}
 	}
@@ -241,8 +244,8 @@ func TestStreamedCallStopsForTool(t *testing.T) {
 		`{"type":"response.function_call_arguments.delta","delta":"{\"city\":\"Paris\"}"}`,
 		`{"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`,
 	} {
-		d.decode(c, func(e Event) {
-			if e.Kind == KStop {
+		d.decode(c, func(e ir.Event) {
+			if e.Kind == ir.KStop {
 				stop = e.Stop
 			}
 		})
@@ -259,26 +262,26 @@ func TestStreamedCallStopsForTool(t *testing.T) {
 // several, each holding a piece of the arguments.
 func TestChatTranslationToolCallIDRepeated(t *testing.T) {
 	var d chatDecoder
-	var got []Event
+	var got []ir.Event
 	for _, chunk := range []string{
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"get_weather","arguments":""}}]}}]}`,
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"arguments":"{\"ci"}}]}}]}`,
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"arguments":"ty\":\"SF\"}"}}]}}]}`,
 		`{"id":"x","choices":[{"delta":{},"finish_reason":"tool_calls"}]}`,
 	} {
-		if err := d.decode(chunk, func(ev Event) { got = append(got, ev) }); err != nil {
+		if err := d.decode(chunk, func(ev ir.Event) { got = append(got, ev) }); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var starts []Event
+	var starts []ir.Event
 	var args, stop string
 	for _, ev := range got {
 		switch ev.Kind {
-		case KToolStart:
+		case ir.KToolStart:
 			starts = append(starts, ev)
-		case KToolArgs:
+		case ir.KToolArgs:
 			args += ev.Text
-		case KStop:
+		case ir.KStop:
 			stop = ev.Stop
 		}
 	}
@@ -302,7 +305,7 @@ func TestChatTranslationToolCallIDRepeated(t *testing.T) {
 func chatToAnthropic(t *testing.T, chunks ...string) []map[string]any {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	enc := &anthropicEncoder{w: newSSEWriter(rec), model: "m"}
+	enc := &anthropicEncoder{w: sseio.NewWriter(rec), model: "m"}
 	var d chatDecoder
 	for _, c := range chunks {
 		if err := d.decode(c, enc.event); err != nil {
@@ -502,15 +505,15 @@ func TestInterleavedToolCallsToAnthropic(t *testing.T) {
 // And a client answered whole, from the same stream: two calls.
 func TestInterleavedToolCallsWhole(t *testing.T) {
 	var d chatDecoder
-	var col collector
+	var col ir.Collector
 	for _, c := range interleavedCalls {
-		if err := d.decode(c, col.add); err != nil {
+		if err := d.decode(c, col.Add); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var got []string
-	for _, p := range col.finish().Parts {
-		if p.Kind == ToolCall {
+	for _, p := range col.Finish().Parts {
+		if p.Kind == ir.ToolCall {
 			got = append(got, p.ID+" "+p.Name+" "+string(p.Args))
 		}
 	}
@@ -524,20 +527,20 @@ func TestInterleavedToolCallsWhole(t *testing.T) {
 // one call per index, each with its own arguments.
 func TestToolCallsNamedFirstThenArgued(t *testing.T) {
 	var d chatDecoder
-	var col collector
+	var col ir.Collector
 	for _, c := range []string{
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"a","type":"function","function":{"name":"one","arguments":""}},{"index":1,"id":"b","type":"function","function":{"name":"two","arguments":""}}]}}]}`,
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"n\":1}"}}]}}]}`,
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"{\"n\":2}"}}]}}]}`,
 		`[DONE]`,
 	} {
-		if err := d.decode(c, col.add); err != nil {
+		if err := d.decode(c, col.Add); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var got []string
-	for _, p := range col.finish().Parts {
-		if p.Kind == ToolCall {
+	for _, p := range col.Finish().Parts {
+		if p.Kind == ir.ToolCall {
 			got = append(got, p.ID+" "+p.Name+" "+string(p.Args))
 		}
 	}

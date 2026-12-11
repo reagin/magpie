@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -120,7 +121,7 @@ func TestWebSearchForAModelThatCannot(t *testing.T) {
 	}
 	var text strings.Builder
 	var stop, query string
-	var found []Hit
+	var found []ir.Hit
 	for _, line := range strings.Split(out, "\n") {
 		data, ok := strings.CutPrefix(line, "data: ")
 		if !ok {
@@ -134,8 +135,8 @@ func TestWebSearchForAModelThatCannot(t *testing.T) {
 				PartialJSON string `json:"partial_json"`
 			} `json:"delta"`
 			ContentBlock struct {
-				Type    string `json:"type"`
-				Content []Hit  `json:"content"`
+				Type    string   `json:"type"`
+				Content []ir.Hit `json:"content"`
 			} `json:"content_block"`
 		}
 		json.Unmarshal([]byte(data), &ev)
@@ -321,7 +322,7 @@ func TestWebSearchAskedOfEachAPI(t *testing.T) {
 			t.Errorf("%s %s: %v", c.proto, c.body, got)
 		}
 	}
-	r := &Request{Model: "m", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}, WebSearch: true}
+	r := &Request{Request: ir.Request{Model: "m", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}, WebSearch: true}}
 	if b := string(buildResponses(r, "m", "", false)); !strings.Contains(b, `"tools":[{"type":"web_search"}]`) {
 		t.Errorf("responses: %s", b)
 	}
@@ -357,11 +358,11 @@ func TestAnthropicServerToolLeftOut(t *testing.T) {
 		`{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"Go 1.27.1"}}`,
 		`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":4}}`,
 	} {
-		dec(d, func(ev Event) {
+		dec(d, func(ev ir.Event) {
 			switch ev.Kind {
-			case KToolStart, KToolArgs:
+			case ir.KToolStart, ir.KToolArgs:
 				got = append(got, "tool")
-			case KText:
+			case ir.KText:
 				got = append(got, ev.Text)
 			}
 		})
@@ -399,14 +400,14 @@ func TestToolSearchReferenceIsTold(t *testing.T) {
 }
 
 func TestSearchToldAsAnthropics(t *testing.T) {
-	res := Result{Parts: []Part{{Kind: Search, Text: "go", Hits: []Hit{{Title: "Go", URL: "https://go.dev/"}}}, {Kind: Text, Text: "1.27"}}}
+	res := ir.Result{Parts: []ir.Part{{Kind: ir.Search, Text: "go", Hits: []ir.Hit{{Title: "Go", URL: "https://go.dev/"}}}, {Kind: ir.Text, Text: "1.27"}}}
 	var out struct {
 		Content []struct {
 			Type      string         `json:"type"`
 			ID        string         `json:"id"`
 			ToolUseID string         `json:"tool_use_id"`
 			Input     map[string]any `json:"input"`
-			Content   []Hit          `json:"content"`
+			Content   []ir.Hit       `json:"content"`
 		} `json:"content"`
 	}
 	json.Unmarshal(renderAnthropic(res, "m"), &out)
@@ -417,11 +418,11 @@ func TestSearchToldAsAnthropics(t *testing.T) {
 	}
 
 	// a Responses provider's own search, with the pages it found
-	var events []Event
+	var events []ir.Event
 	d := &responsesDecoder{}
 	d.decode(`{"type":"response.output_item.done","item":{"type":"web_search_call","status":"completed","action":{"type":"search","query":"bun","sources":[{"type":"url","url":"https://bun.com/"}]}}}`,
-		func(ev Event) { events = append(events, ev) })
-	if len(events) != 1 || events[0].Kind != KSearch || events[0].Text != "bun" || len(events[0].Hits) != 1 || events[0].Hits[0].URL != "https://bun.com/" {
+		func(ev ir.Event) { events = append(events, ev) })
+	if len(events) != 1 || events[0].Kind != ir.KSearch || events[0].Text != "bun" || len(events[0].Hits) != 1 || events[0].Hits[0].URL != "https://bun.com/" {
 		t.Fatalf("%+v", events)
 	}
 }

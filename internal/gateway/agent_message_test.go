@@ -4,15 +4,16 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // MultiAgentV2 reads a namespaced call's message as sealed unless the call
 // says none of its arguments are; nothing magpie serves seals them.
 func TestNamespacedCallArgsArePlain(t *testing.T) {
-	res := Result{Parts: []Part{
-		{Kind: ToolCall, ID: "c1", Name: "collaboration__spawn_agent", Args: json.RawMessage(`{"message":"hi"}`)},
-		{Kind: ToolCall, ID: "c2", Name: "exec_command", Args: json.RawMessage(`{}`)},
+	res := ir.Result{Parts: []ir.Part{
+		{Kind: ir.ToolCall, ID: "c1", Name: "collaboration__spawn_agent", Args: json.RawMessage(`{"message":"hi"}`)},
+		{Kind: ir.ToolCall, ID: "c2", Name: "exec_command", Args: json.RawMessage(`{}`)},
 	}}
 	var out struct {
 		Output []map[string]any `json:"output"`
@@ -39,7 +40,7 @@ func TestAgentMessageIsUserTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Messages) != 1 || r.Messages[0].Role != "user" || text(r.Messages[0].Parts) != "Message Type: NEW_TASK\nPayload:\nreply PONG" {
+	if len(r.Messages) != 1 || r.Messages[0].Role != "user" || ir.JoinedText(r.Messages[0].Parts) != "Message Type: NEW_TASK\nPayload:\nreply PONG" {
 		t.Fatalf("messages = %+v", r.Messages)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -18,7 +19,7 @@ import (
 const agyLazySchema = `{"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"properties":{"Arguments":{"description":"Arguments to pass to the tool."},"ServerName":{"description":"Name of the MCP server.","type":"string"},"ToolName":{"description":"Name of the tool to call.","type":"string"}},"required":["ServerName","ToolName","Arguments"],"type":"object"}`
 
 func TestGeminiUntypedValuesRoundTrip(t *testing.T) {
-	tools := []Tool{{Name: "call_mcp_tool", Schema: json.RawMessage(agyLazySchema)}}
+	tools := []ir.Tool{{Name: "call_mcp_tool", Schema: json.RawMessage(agyLazySchema)}}
 	paths := freeObjectPaths(tools)["call_mcp_tool"]
 	body := []byte(`{"model":"gemini-4-neon","tools":[{"type":"function","function":{"name":"call_mcp_tool","parameters":` + agyLazySchema + `}}]}`)
 	sent := geminiToolTypes(body)

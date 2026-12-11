@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -64,7 +65,7 @@ func piBody(msgs ...string) string {
 	return `{"model":"claude-opus-5-5","stream":false,"messages":[{"role":"system","content":"rules"},` + strings.Join(msgs, ",") + `],"tools":[{"type":"function","function":{"name":"read","description":"Read a file","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}}]}`
 }
 
-func piMessages(t *testing.T, msgs ...string) []Message {
+func piMessages(t *testing.T, msgs ...string) []ir.Message {
 	t.Helper()
 	req, err := parseChat([]byte(piBody(msgs...)))
 	if err != nil {
@@ -155,7 +156,7 @@ func TestLostMediaIsOnlyTheImagesTakenOut(t *testing.T) {
 func (h *resumeHarness) sendChat(msgs ...string) {
 	h.t.Helper()
 	body := piBody(msgs...)
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)), provider.Chat, h.p, "claude-opus-5-5", []byte(body), &u); code != 200 {
 		h.t.Fatalf("%d %s", code, msg)
 	}
@@ -219,23 +220,23 @@ func TestClaudeToolResultsAfterTheImagesTakenOutGoOn(t *testing.T) {
 				b.mu.Lock()
 				b.calls[id] = run
 				b.mu.Unlock()
-				run.emit(Event{Kind: KStart, MsgID: "m", Model: "claude-opus-5-5"})
-				run.emit(Event{Kind: KToolStart, ID: id, Name: "read"})
-				run.emit(Event{Kind: KToolArgs, Text: `{"path":"shot.png"}`})
-				run.emit(Event{Kind: KStop, Stop: "tool"})
+				run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-opus-5-5"})
+				run.emit(ir.Event{Kind: ir.KToolStart, ID: id, Name: "read"})
+				run.emit(ir.Event{Kind: ir.KToolArgs, Text: `{"path":"shot.png"}`})
+				run.emit(ir.Event{Kind: ir.KStop, Stop: "tool"})
 				run.endSegment()
 				return waiter
 			}
 			says := func(run *subscriptionRun, text string) {
-				run.emit(Event{Kind: KStart, MsgID: "m", Model: "claude-opus-5-5"})
-				run.emit(Event{Kind: KText, Text: text})
-				run.emit(Event{Kind: KStop, Stop: "stop"})
+				run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-opus-5-5"})
+				run.emit(ir.Event{Kind: ir.KText, Text: text})
+				run.emit(ir.Event{Kind: ir.KStop, Stop: "stop"})
 				run.endSegment()
 			}
 			var started []*subscriptionRun
 			var first chan mcpToolResult
 			second := make(chan chan mcpToolResult, 1)
-			start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+			start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 				run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(started)), pending: map[string]chan mcpToolResult{}}
 				b.mu.Lock()
 				b.runs[run.token] = run
@@ -253,7 +254,7 @@ func TestClaudeToolResultsAfterTheImagesTakenOutGoOn(t *testing.T) {
 				t.Helper()
 				body := piBody(msgs...)
 				rec := httptest.NewRecorder()
-				var u Usage
+				var u ir.Usage
 				if code, msg := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)), provider.Chat, "Claude Code", "claude-opus-5-5", "", []byte(body), &u, start); code != 200 {
 					t.Fatalf("%d %s", code, msg)
 				}

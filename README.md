@@ -3,7 +3,7 @@
 magpie 的个人定制分支：只作为一个用 Docker Compose 部署的 AI 网关运行，负责把各家供应商（API 密钥、订阅账号、插件供应商）以 OpenAI / Anthropic / Gemini 兼容接口提供给其他机器上的应用。
 
 - `main`：只与上游 [yetone/magpie](https://github.com/yetone/magpie) 同步，不做任何修改。
-- `gateway`：本分支。删去了桌面应用、Agent 接入、资源库、记忆、Artifacts 等网关用不到的功能，并定期采纳上游的新特性，做法见下文「与上游同步」。
+- `gateway`：本分支，按独立项目维护。删去了桌面应用、Agent 接入、资源库、记忆、Artifacts 等网关用不到的功能，上游值得要的新特性按本项目的结构重新实现进来，见下文「与上游同步」。
 
 ## 目录结构
 
@@ -17,6 +17,8 @@ internal/
     api/                  管理页的数据接口（供应商、路由组、网关密钥、用量、脱敏、MCP、设置）
   gateway/              网关：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
     fastjson/             请求体的 JSON 读写（共享请求体字节、按成员查找、快速序列化）
+    ir/                   统一中间表示：请求、消息、流式事件、用量
+    sseio/                SSE 流的读写
     gwtest/               网关及其子包共用的测试数据（只被测试导入）
     gwmw/ gwbudget/       中间件与密钥限额的扩展点
     routes/               路由策略
@@ -112,7 +114,7 @@ docker compose exec magpie bash
 
 ## 与上游同步
 
-本仓库有两条长期分支：`main` 是上游 [yetone/magpie](https://github.com/yetone/magpie) 的镜像，只做快进；`gateway` 删除了桌面端功能并重新组织了目录，不与 `main` 合并或变基，而是把上游的提交逐个移植过来。`upstream` 远程只用于拉取，推送地址已设为 `no-push`。
+本分支按独立的项目维护。`main` 只是上游 [yetone/magpie](https://github.com/yetone/magpie) 的镜像，只做快进；`gateway` 不与 `main` 合并或变基，也不保持与上游在文件、目录或名字上的对应。上游出现值得加入的新特性时，读懂它的改动，再按本项目的结构（见 [docs/architecture.md](docs/architecture.md)）实现进来；桌面端、Agent 接入等已删除的功能不再跟进。`upstream` 远程只用于拉取，推送地址已设为 `no-push`。
 
 更新 `main`：
 
@@ -122,30 +124,6 @@ git switch main
 git merge --ff-only upstream/main
 git switch gateway
 ```
-
-移植时，从本分支最近一次移植的上游提交（提交说明末尾的 `Upstream:` 尾注）之后开始，逐个处理 `main` 上的提交：用 `git format-patch -1 <提交> --stdout` 取出补丁，按下表把文件路径和 import 路径改到本分支的位置，去掉落在已删除路径上的部分（整个提交都落在那里就跳过），再用 `git am -3` 应用，并在提交说明末尾加上 `Upstream: <上游提交>`。全部移植后执行 `go build ./...`、`go vet ./...` 和 `go test ./...`。
-
-| 上游 | 本分支 |
-| --- | --- |
-| `main.go` | `cmd/magpie/main.go` |
-| `THIRD_PARTY_NOTICES` | `internal/platform/notices/THIRD_PARTY_NOTICES` |
-| `internal/{oidc}` | `internal/access/` 下同名目录 |
-| `internal/{bridgesid,claudecode,claudeseal,claudetui,codexcat,codexsummary,tuidrive,tuihelper,tuitools}` | `internal/bridge/` 下同名目录 |
-| `internal/{egress,gwbudget,gwmw,mtls,routes}` | `internal/gateway/` 下同名目录 |
-| `internal/{coderun,mcpauth}` | `internal/mcp/` 下同名目录 |
-| `internal/library` 里的 MCP router（`mcp_*.go`、`envref*.go`） | `internal/mcp/`，文件名不同，需对照移植 |
-| `internal/{agentenv,appdir,beat,capre,dayzone,desktopdir,dirent,edit,filelock,filememo,ghtoken,lastgood,lazyre,libc,netguard,netproxy,notices,probelog,proc,signinpage,source,sqlitedb,stall,steady,termsafe,testenv,wslrun,zstdidle}` | `internal/platform/` 下同名目录 |
-| `internal/{masking,maskrec,pii,redact}` | `internal/privacy/` 下同名目录 |
-| `internal/{catalog,qoder}` | `internal/provider/` 下同名目录 |
-| `internal/{claudelock,fx,iconproxy,sigv4}` | 并入 `internal/provider`，限定符改为包内调用 |
-| `internal/gitaddr` | 并入 `internal/plugin` |
-| `internal/{jsmod,middleware}` | `internal/plugin/middleware` |
-| `internal/{budget,otlp,sessions,usageapi}` | `internal/usage/` 下同名目录 |
-| `internal/gui/` 里管理页用到的接口（`providers.go`、`groups.go`、`usage.go`、`masking.go`、`plugins.go`、`trace.go`、`api.go` 等） | `internal/admin/api/`，结构不同，需对照移植 |
-| `internal/gateway/{fastjson,body_has}.go` 及其测试，以及其他文件里的 JSON 工具函数（`marshalPlain`、`withTopValue` 等） | `internal/gateway/fastjson/`，名字改为导出名，对照 [docs/architecture.md](docs/architecture.md) 的「名字对照」 |
-| `internal/gui/assets/` | 不移植：管理页是 `frontend/` 下按 `DESIGN.md` 重写的前端，需要的功能另行实现 |
-
-不移植的路径：`site/`、上游的 `docs/`、`.github/`、`.agents/`、`native/`、`build/`、`plugins/`、`Makefile`、`LESSONS.md`、`AGENTS.md`、`CLAUDE.md`、`README.zh-CN.md`、`*_windows.go`，以及已删除的桌面端与 Agent 相关包：`internal/{cli,gui,tui,agent,update,daemon,autostart,davsync,backup,stats,profile,shortcut,artifact,memory,memdistill,memembed,browserext,fasttools,h264,omarchy,awake,pluginrt,gwtool,codexrelay,imagemcp,browsermcp,agentplug,desktopiso,skillscan,androiddns,bark,ccswitchlink,chatpush,claudemem,conptypair,gatewaymode,groupshare,handoff,libshare,settingsapi,settingsmcp,tune,uilang,uninstall,upstream,webview2env,fonts,rosetta,winarm,applog}`。上游给这些功能加的改动如果同时涉及保留的代码，被跳过的部分要看一下是否需要在网关里补上；上游新增的包先决定归入哪个分组，再补进上表。
 
 ## 许可
 

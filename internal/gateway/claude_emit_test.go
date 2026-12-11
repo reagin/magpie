@@ -3,6 +3,8 @@ package gateway
 import (
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A reply that fills the segment before the request reads it doesn't hold
@@ -15,7 +17,7 @@ func TestEmitOnFullSegmentLeavesTheRunFree(t *testing.T) {
 	const n = 200
 	go func() {
 		for i := 0; i < n; i++ {
-			r.emit(Event{Kind: KText, Text: "x"})
+			r.emit(ir.Event{Kind: ir.KText, Text: "x"})
 		}
 		r.endSegment()
 	}()

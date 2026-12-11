@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -40,7 +41,7 @@ echo '{"type":"result","subtype":"success","is_error":true,"result":"Prompt is t
 		s := New()
 		p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		s.serveClaudeSubscription(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)), c.from, p, "claude-sonnet-5-5", []byte(c.body), &u)
 		s.subscription.abortAll()
 		out := rec.Body.String()

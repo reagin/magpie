@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // Lee931018 on X: through the Claude bridge, Codex desktop's browser tool
@@ -20,7 +22,7 @@ func TestClaudeBridgeToolsHaveObjectRoots(t *testing.T) {
 	for _, root := range []string{"oneOf", "anyOf", "allOf"} {
 		schema := json.RawMessage(string(js[:2]) + root + string(js[7:]))
 		plain := json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)
-		req := &Request{Tools: []Tool{{Name: "mcp__cua_repl__js", Schema: schema}, {Name: "mcp__cua_repl__js_reset", Schema: plain}}}
+		req := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "mcp__cua_repl__js", Schema: schema}, {Name: "mcp__cua_repl__js_reset", Schema: plain}}}}
 		offer := bridgeTools(req)
 		if len(offer) != 2 {
 			t.Fatalf("%s: offered %d tools, want 2", root, len(offer))

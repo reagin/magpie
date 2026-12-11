@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // An image model's picture reaches a Gemini client's generateContent: the
@@ -56,7 +58,7 @@ func TestGeminiImageModelReturnsItsImage(t *testing.T) {
 // Gemini client, the picture goes out as an inlineData chunk.
 func TestCodeAssistStreamsImages(t *testing.T) {
 	rec := httptest.NewRecorder()
-	enc := &geminiEncoder{w: newSSEWriter(rec), model: "antigravity/gemini-3.1-flash-image"}
+	enc := &geminiEncoder{w: sseio.NewWriter(rec), model: "antigravity/gemini-3.1-flash-image"}
 	d := &codeAssistDecoder{}
 	for _, line := range []string{
 		`{"response":{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"inlineData":{"mimeType":"image/png","data":"ZHJhZnQ="}}]}}]}}`,

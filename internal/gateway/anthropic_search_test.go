@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -37,19 +38,19 @@ var anthropicSearchChunks = []string{
 
 func TestAnthropicSearchDecoded(t *testing.T) {
 	decode := decoder(provider.Anthropic)
-	var searches []Event
+	var searches []ir.Event
 	for _, chunk := range anthropicSearchChunks {
-		if err := decode(chunk, func(ev Event) {
-			if ev.Kind == KSearch {
+		if err := decode(chunk, func(ev ir.Event) {
+			if ev.Kind == ir.KSearch {
 				searches = append(searches, ev)
 			}
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := []Event{
-		{Kind: KSearch, Text: "Go releases", Hits: []Hit{{Title: "Go releases", URL: "https://go.dev/dl/", PageAge: "December 1, 2026"}}},
-		{Kind: KSearch, Text: "Go security", Hits: []Hit{}},
+	want := []ir.Event{
+		{Kind: ir.KSearch, Text: "Go releases", Hits: []ir.Hit{{Title: "Go releases", URL: "https://go.dev/dl/", PageAge: "December 1, 2026"}}},
+		{Kind: ir.KSearch, Text: "Go security", Hits: []ir.Hit{}},
 	}
 	if !reflect.DeepEqual(searches, want) {
 		t.Fatalf("Anthropic searches lost their queries or pages: got %+v, want %+v", searches, want)
@@ -58,7 +59,7 @@ func TestAnthropicSearchDecoded(t *testing.T) {
 
 func TestAnthropicSearchMatchedByID(t *testing.T) {
 	decode := decoder(provider.Anthropic)
-	var searches []Event
+	var searches []ir.Event
 	for _, chunk := range []string{
 		`{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"first","name":"web_search","input":{"query":"first query"}}}`,
 		`{"type":"content_block_stop","index":0}`,
@@ -69,17 +70,17 @@ func TestAnthropicSearchMatchedByID(t *testing.T) {
 		`{"type":"content_block_start","index":3,"content_block":{"type":"web_search_tool_result","tool_use_id":"first","content":[{"type":"web_search_result","title":"First","url":"https://example.com/first"}]}}`,
 		`{"type":"content_block_start","index":4,"content_block":{"type":"web_search_tool_result","tool_use_id":"first","content":[]}}`,
 	} {
-		if err := decode(chunk, func(ev Event) {
-			if ev.Kind == KSearch {
+		if err := decode(chunk, func(ev ir.Event) {
+			if ev.Kind == ir.KSearch {
 				searches = append(searches, ev)
 			}
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := []Event{
-		{Kind: KSearch, Text: "second query", Hits: []Hit{{Title: "Second", URL: "https://example.com/second"}}},
-		{Kind: KSearch, Text: "first query", Hits: []Hit{{Title: "First", URL: "https://example.com/first"}}},
+	want := []ir.Event{
+		{Kind: ir.KSearch, Text: "second query", Hits: []ir.Hit{{Title: "Second", URL: "https://example.com/second"}}},
+		{Kind: ir.KSearch, Text: "first query", Hits: []ir.Hit{{Title: "First", URL: "https://example.com/first"}}},
 	}
 	if !reflect.DeepEqual(searches, want) {
 		t.Fatalf("search results paired with another call or repeated: got %+v, want %+v", searches, want)
@@ -101,8 +102,8 @@ func TestAnthropicSearchNotInvented(t *testing.T) {
 				`{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"server_call","content":` + c.result + `}}`,
 				`{"type":"content_block_start","index":2,"content_block":{"type":"web_search_tool_result","tool_use_id":"unknown","content":[]}}`,
 			} {
-				if err := decode(chunk, func(ev Event) {
-					if ev.Kind == KSearch || ev.Kind == KToolStart || ev.Kind == KToolArgs {
+				if err := decode(chunk, func(ev ir.Event) {
+					if ev.Kind == ir.KSearch || ev.Kind == ir.KToolStart || ev.Kind == ir.KToolArgs {
 						t.Errorf("a completed search or client tool call was invented: %+v", ev)
 					}
 				}); err != nil {

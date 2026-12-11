@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -88,7 +89,7 @@ func TestCollaborationModeInTheSystemIsTheLatest(t *testing.T) {
 				t.Fatalf("the system prompt lost its other instructions: %q", r.System)
 			}
 			// the switch stays where it was made, as before
-			if c.later != nil && !strings.Contains(text(r.Messages[len(r.Messages)-1].Parts), "<system-reminder>\n<collaboration_mode>") {
+			if c.later != nil && !strings.Contains(ir.JoinedText(r.Messages[len(r.Messages)-1].Parts), "<system-reminder>\n<collaboration_mode>") {
 				t.Fatalf("the switch left its place: %+v", r.Messages)
 			}
 		})
@@ -120,7 +121,7 @@ func TestClaudeRunTakesTheLatestCollaborationMode(t *testing.T) {
 			h, appended := appendHarness(t, tui)
 			send := func(body string) {
 				t.Helper()
-				var u Usage
+				var u ir.Usage
 				if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)), provider.Responses, h.p, "claude-opus-5-5", []byte(body), &u); code != 200 {
 					t.Fatalf("%d %s", code, msg)
 				}

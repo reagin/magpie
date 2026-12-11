@@ -6,6 +6,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // Claude's signed reasoning through a Responses client (mysterious_dove_96933
@@ -28,7 +29,7 @@ func claudeThinking(text, signature string) string {
 // claudePart is the reasoning a block magpie sealed stands for: Claude's
 // thinking, signed, or its redacted_thinking whole; summary (the item's
 // own reasoning, as it is without one) when the block can't be read.
-func claudePart(block json.RawMessage, summary Part) Part {
+func claudePart(block json.RawMessage, summary ir.Part) ir.Part {
 	var b struct {
 		Type      string `json:"type"`
 		Thinking  string `json:"thinking"`
@@ -40,9 +41,9 @@ func claudePart(block json.RawMessage, summary Part) Part {
 	}
 	switch {
 	case b.Type == "thinking" && b.Signature != "":
-		return Part{Kind: Thinking, Text: b.Thinking, Signature: b.Signature, SignedBy: sealAnthropic}
+		return ir.Part{Kind: ir.Thinking, Text: b.Thinking, Signature: b.Signature, SignedBy: ir.SealAnthropic}
 	case b.Type == "redacted_thinking" && b.Data != "":
-		return Part{Kind: Thinking, Sealed: block, SealedBy: sealAnthropic}
+		return ir.Part{Kind: ir.Thinking, Sealed: block, SealedBy: ir.SealAnthropic}
 	}
 	return summary
 }

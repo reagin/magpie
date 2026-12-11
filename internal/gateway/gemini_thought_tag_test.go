@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -108,11 +109,11 @@ func TestChatMarkedThoughtTags(t *testing.T) {
 				ch["finish_reason"] = "stop"
 			}
 			b, _ := json.Marshal(map[string]any{"id": "x", "choices": []any{ch}})
-			d.decode(string(b), func(ev Event) {
+			d.decode(string(b), func(ev ir.Event) {
 				switch ev.Kind {
-				case KThink:
+				case ir.KThink:
 					think += ev.Text
-				case KText:
+				case ir.KText:
 					text += ev.Text
 				}
 			})

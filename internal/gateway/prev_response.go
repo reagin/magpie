@@ -19,6 +19,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -586,7 +587,7 @@ func prevReply(ctype string, reply []byte) (id string, output []json.RawMessage,
 	var resp json.RawMessage
 	if strings.Contains(ctype, "event-stream") || bytes.HasPrefix(reply, []byte("event:")) || bytes.HasPrefix(reply, []byte("data:")) {
 		items := map[int]json.RawMessage{}
-		readSSE(bytes.NewReader(reply), func(event, data string) error {
+		sseio.Read(bytes.NewReader(reply), func(event, data string) error {
 			var e struct {
 				Type        string          `json:"type"`
 				Response    json.RawMessage `json:"response"`

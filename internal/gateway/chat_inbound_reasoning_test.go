@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A Chat client sends an earlier assistant turn's thinking back in any of
@@ -53,7 +55,7 @@ func TestParseChatReadsEveryReasoningSpelling(t *testing.T) {
 				t.Fatal(err)
 			}
 			turn := r.Messages[1]
-			if len(turn.Parts) != 2 || turn.Parts[0].Kind != Thinking || turn.Parts[1].Kind != ToolCall {
+			if len(turn.Parts) != 2 || turn.Parts[0].Kind != ir.Thinking || turn.Parts[1].Kind != ir.ToolCall {
 				t.Fatalf("the assistant turn's parts: %+v", turn.Parts)
 			}
 			if turn.Parts[0].Text != c.want {
@@ -84,7 +86,7 @@ func TestParseChatTakesTheFirstReasoningSpellingSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn := r.Messages[1]
-	if len(turn.Parts) != 2 || turn.Parts[0].Kind != Thinking || turn.Parts[0].Text != "the reasoning_content one" || turn.Parts[1].Kind != Text {
+	if len(turn.Parts) != 2 || turn.Parts[0].Kind != ir.Thinking || turn.Parts[0].Text != "the reasoning_content one" || turn.Parts[1].Kind != ir.Text {
 		t.Fatalf("the assistant turn's parts: %+v", turn.Parts)
 	}
 }

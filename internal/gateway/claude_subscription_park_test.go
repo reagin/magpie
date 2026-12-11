@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -112,7 +113,7 @@ func askForCall(t *testing.T, s *Server, ctx context.Context, what string) int {
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}},{"name":"StructuredOutput","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":` + strconv.Quote(what) + `}]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx)
 	if code, msg := s.serveClaudeSubscription(rec, req, provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		t.Errorf("%s: %d %s", what, code, msg)
@@ -233,7 +234,7 @@ func TestClaudeRunEndsWhenTheClientLeaves(t *testing.T) {
 		defer close(done)
 		p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hang on"}]}`
-		var u Usage
+		var u ir.Usage
 		s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
 	}()
 	var pid int

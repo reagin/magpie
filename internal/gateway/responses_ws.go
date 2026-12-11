@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // Responses over a WebSocket, as Codex speaks it to its own provider
@@ -772,7 +773,7 @@ func (w *socketTurnWriter) startStream() {
 	w.pw, w.read = pw, make(chan struct{})
 	go func() {
 		defer close(w.read)
-		err := readSSE(pr, func(_, data string) error {
+		err := sseio.Read(pr, func(_, data string) error {
 			data = strings.TrimSpace(data)
 			if data == "" || data == "[DONE]" {
 				return nil

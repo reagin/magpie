@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // Claude Code makes a reply's MCP calls one after another, while the client
@@ -49,11 +51,15 @@ func TestResultForACallNotMadeYetWaitsForIt(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	req := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "old", Text: "earlier"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "call_1"}, {Kind: ToolCall, ID: "call_2"}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "call_1", Text: "one"}, {Kind: ToolResult, CallID: "call_2", Text: "two"}}},
-	}}
+	req := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "old", Text: "earlier"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "call_1"}, {Kind: ir.ToolCall, ID: "call_2"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "call_1", Text: "one"}, {Kind: ir.ToolResult, CallID: "call_2", Text: "two"}}},
+			},
+		},
+	}
 	found, results := b.findRun(req)
 	if found != run || len(results) != 2 {
 		t.Fatalf("findRun = %v, %d results", found == run, len(results))

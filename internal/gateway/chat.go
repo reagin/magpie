@@ -18,6 +18,8 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -88,7 +90,7 @@ type cRequest struct {
 // request it turned into Chat (reasoning.effort, output_config.effort, a
 // thinking budget). reasoning_effort, when there, is the client's word.
 func chatEffort(c *cRequest) string {
-	if e := effortOf(c.ReasoningEffort); e != "" || strings.TrimSpace(c.ReasoningEffort) != "" {
+	if e := ir.EffortOf(c.ReasoningEffort); e != "" || strings.TrimSpace(c.ReasoningEffort) != "" {
 		return e
 	}
 	var o struct {
@@ -96,7 +98,7 @@ func chatEffort(c *cRequest) string {
 	}
 	for _, raw := range []json.RawMessage{c.Reasoning, c.OutputConfig} {
 		if len(raw) > 0 && fastjson.Decode(raw, &o) == nil {
-			if e := effortOf(o.Effort); e != "" {
+			if e := ir.EffortOf(o.Effort); e != "" {
 				return e
 			}
 		}
@@ -106,7 +108,7 @@ func chatEffort(c *cRequest) string {
 		Budget int    `json:"budget_tokens"`
 	}
 	if len(c.Thinking) > 0 && fastjson.Decode(c.Thinking, &th) == nil && th.Type == "enabled" {
-		return effortOfBudget(th.Budget)
+		return ir.EffortOfBudget(th.Budget)
 	}
 	return ""
 }
@@ -142,9 +144,23 @@ func readChat(body []byte, facts bool) (*Request, error) {
 	if err := decode(body, &c); err != nil {
 		return nil, fmt.Errorf("invalid request: %v", err)
 	}
-	r := &Request{Model: c.Model, MaxTokens: c.MaxCompletionTokens, Temp: c.Temperature, TopP: c.TopP,
-		Stream: c.Stream, Effort: chatEffort(&c), Parallel: c.ParallelToolCalls, Fast: c.ServiceTier == "priority" || c.ServiceTier == "ultrafast", Ultrafast: c.ServiceTier == "ultrafast", Tier: c.ServiceTier,
-		CacheKey: c.PromptCacheKey, Format: openAIFormat(c.ResponseFormat), AccessPrograms: keep(c.AccessPrograms)}
+	r := &Request{
+		Request: ir.Request{
+			Model:          c.Model,
+			MaxTokens:      c.MaxCompletionTokens,
+			Temp:           c.Temperature,
+			TopP:           c.TopP,
+			Stream:         c.Stream,
+			Effort:         chatEffort(&c),
+			Parallel:       c.ParallelToolCalls,
+			Fast:           c.ServiceTier == "priority" || c.ServiceTier == "ultrafast",
+			Ultrafast:      c.ServiceTier == "ultrafast",
+			Tier:           c.ServiceTier,
+			CacheKey:       c.PromptCacheKey,
+			Format:         openAIFormat(c.ResponseFormat),
+			AccessPrograms: keep(c.AccessPrograms),
+		},
+	}
 	if r.MaxTokens == 0 {
 		r.MaxTokens = c.MaxTokens
 	}
@@ -161,14 +177,14 @@ func readChat(body []byte, facts bool) (*Request, error) {
 	var sys []string
 	replied := false
 	if len(c.Messages) > 0 {
-		r.Messages = make([]Message, 0, len(c.Messages))
+		r.Messages = make([]ir.Message, 0, len(c.Messages))
 	}
 	// The one-part messages (a tool's result, a system turn after a
 	// reply) take their part from one slab, each capped at its own, so an
 	// append to one can't write over the next: a slice of its own each
 	// was an allocation for every tool round of the conversation.
-	var slab []Part
-	one := func(p Part) []Part {
+	var slab []ir.Part
+	one := func(p ir.Part) []ir.Part {
 		if len(slab) == cap(slab) {
 			n := 0
 			for _, m := range c.Messages {
@@ -176,7 +192,7 @@ func readChat(body []byte, facts bool) (*Request, error) {
 					n++
 				}
 			}
-			slab = make([]Part, 0, max(n, 1))
+			slab = make([]ir.Part, 0, max(n, 1))
 		}
 		slab = append(slab, p)
 		return slab[len(slab)-1 : len(slab) : len(slab)]
@@ -196,24 +212,24 @@ func readChat(body []byte, facts bool) (*Request, error) {
 				// conversation, and every turn was a full cache write
 				// with no read (#7204).
 				if t := stringOrText(m.Content); t != "" {
-					r.Messages = append(r.Messages, Message{Role: m.Role, Parts: one(Part{Kind: Text, Text: t})})
+					r.Messages = append(r.Messages, ir.Message{Role: m.Role, Parts: one(ir.Part{Kind: ir.Text, Text: t})})
 				}
 				continue
 			}
 			sys = append(sys, stringOrText(m.Content))
 		case "user":
 			if facts {
-				r.Messages = append(r.Messages, Message{Role: "user", Parts: chatFactParts(m.Content)})
+				r.Messages = append(r.Messages, ir.Message{Role: "user", Parts: chatFactParts(m.Content)})
 				continue
 			}
-			r.Messages = append(r.Messages, Message{Role: "user", Parts: chatParts(m.Content)})
+			r.Messages = append(r.Messages, ir.Message{Role: "user", Parts: chatParts(m.Content)})
 		case "assistant":
 			replied = true
 			if facts {
-				r.Messages = append(r.Messages, Message{Role: "assistant"})
+				r.Messages = append(r.Messages, ir.Message{Role: "assistant"})
 				continue
 			}
-			msg := Message{Role: "assistant"}
+			msg := ir.Message{Role: "assistant"}
 			// an earlier turn's thinking comes back in any of
 			// messageReasoning's spellings, and every upstream that
 			// thinks wants it as the thinking part
@@ -223,9 +239,9 @@ func readChat(body []byte, facts bool) (*Request, error) {
 			// the turn's parts at their size at once, where three appends
 			// grew them (thinking, words, calls) twice or more a turn
 			if n := len(said) + len(m.ToolCalls) + boolInt(think != "") + boolInt(sig != ""); n > len(said) {
-				msg.Parts = make([]Part, 0, n)
+				msg.Parts = make([]ir.Part, 0, n)
 				if think != "" {
-					msg.Parts = append(msg.Parts, Part{Kind: Thinking, Text: think})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Thinking, Text: think})
 				}
 				msg.Parts = append(msg.Parts, said...)
 			} else if len(said) > 0 {
@@ -237,29 +253,29 @@ func readChat(body []byte, facts bool) (*Request, error) {
 				// or a text of its own when the client kept none
 				at := -1
 				for j, p := range msg.Parts {
-					if p.Kind == Text {
+					if p.Kind == ir.Text {
 						at = j
 					}
 				}
 				if at >= 0 {
 					msg.Parts[at].Signature = sig
 				} else {
-					msg.Parts = append(msg.Parts, Part{Kind: Text, Signature: sig})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Text, Signature: sig})
 				}
 			}
 			for _, tc := range m.ToolCalls {
-				msg.Parts = append(msg.Parts, Part{Kind: ToolCall, ID: tc.ID, Name: tc.Function.Name, Args: parseArgs(tc.Function.Arguments),
+				msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolCall, ID: tc.ID, Name: tc.Function.Name, Args: ir.ParseArgs(tc.Function.Arguments),
 					Signature: googleSignature(tc.ExtraContent)})
 			}
 			r.Messages = append(r.Messages, msg)
 		case "tool":
 			replied = true
 			if facts {
-				r.Messages = append(r.Messages, Message{Role: "user", Parts: one(Part{Kind: ToolResult, CallID: m.ToolCallID})})
+				r.Messages = append(r.Messages, ir.Message{Role: "user", Parts: one(ir.Part{Kind: ir.ToolResult, CallID: m.ToolCallID})})
 				continue
 			}
 			out, images, audio := toolOutput(m.Content)
-			r.Messages = append(r.Messages, Message{Role: "user", Parts: one(Part{Kind: ToolResult, CallID: m.ToolCallID, Text: out, Images: images, Audio: audio})})
+			r.Messages = append(r.Messages, ir.Message{Role: "user", Parts: one(ir.Part{Kind: ir.ToolResult, CallID: m.ToolCallID, Text: out, Images: images, Audio: audio})})
 		}
 	}
 	r.System = strings.Join(sys, "\n\n")
@@ -284,7 +300,7 @@ func readChat(body []byte, facts bool) (*Request, error) {
 		if t.Type != "" && t.Type != "function" {
 			continue
 		}
-		r.Tools = append(r.Tools, Tool{Name: t.Function.Name, Description: t.Function.Description, Schema: keep(t.Function.Parameters), Strict: t.Function.Strict != nil && *t.Function.Strict})
+		r.Tools = append(r.Tools, ir.Tool{Name: t.Function.Name, Description: t.Function.Description, Schema: keep(t.Function.Parameters), Strict: t.Function.Strict != nil && *t.Function.Strict})
 	}
 	var tc string
 	if fastjson.Decode(c.ToolChoice, &tc) == nil {
@@ -305,21 +321,21 @@ func readChat(body []byte, facts bool) (*Request, error) {
 
 // chatFactParts reads the part kinds and text of a Chat message for readFacts
 // without unquoting or copying inline image/file/video/audio payloads.
-func chatFactParts(raw json.RawMessage) []Part {
+func chatFactParts(raw json.RawMessage) []ir.Part {
 	trimmed := fastjson.Trim(raw)
 	if len(trimmed) == 0 {
 		return nil
 	}
 	if trimmed[0] == '"' {
 		if s, ok := fastjson.FactStringView(trimmed); ok && s != "" {
-			return []Part{{Kind: Text, Text: s}}
+			return []ir.Part{{Kind: ir.Text, Text: s}}
 		}
 		return nil
 	}
 	if trimmed[0] != '[' {
 		return nil
 	}
-	var out []Part
+	var out []ir.Part
 	fallback := false
 	fastjson.EachElement(trimmed, func(el []byte) bool {
 		if len(el) == 0 || string(el) == "null" {
@@ -378,9 +394,9 @@ func chatFactParts(raw json.RawMessage) []Part {
 					return false
 				}
 			}
-			out = append(out, Part{Kind: Text, Text: t})
+			out = append(out, ir.Part{Kind: ir.Text, Text: t})
 		case "image_url":
-			out = append(out, Part{Kind: Image})
+			out = append(out, ir.Part{Kind: ir.Image})
 		case "file":
 			var fd, fid []byte
 			if len(fileRaw) > 0 && fileRaw[0] == '{' {
@@ -401,7 +417,7 @@ func chatFactParts(raw json.RawMessage) []Part {
 				}
 			}
 			if fastjson.DataNonEmpty(fd) || fastjson.StringNonEmpty(fid) {
-				out = append(out, Part{Kind: File})
+				out = append(out, ir.Part{Kind: ir.File})
 			} else if len(mediaTypeRaw) > 0 && mediaTypeRaw[0] == '"' {
 				mt, ok := fastjson.FactStringView(mediaTypeRaw)
 				if !ok {
@@ -409,7 +425,7 @@ func chatFactParts(raw json.RawMessage) []Part {
 					return false
 				}
 				if strings.HasPrefix(strings.ToLower(mt), "video/") && fastjson.DataNonEmpty(dataRaw) {
-					out = append(out, Part{Kind: File})
+					out = append(out, ir.Part{Kind: ir.File})
 				}
 			}
 		case "video_url":
@@ -430,7 +446,7 @@ func chatFactParts(raw json.RawMessage) []Part {
 				}
 			}
 			if fastjson.DataNonEmpty(u) {
-				out = append(out, Part{Kind: File})
+				out = append(out, ir.Part{Kind: ir.File})
 			}
 		case "input_audio":
 			var d []byte
@@ -450,7 +466,7 @@ func chatFactParts(raw json.RawMessage) []Part {
 				}
 			}
 			if fastjson.StringNonEmpty(d) {
-				out = append(out, Part{Kind: File})
+				out = append(out, ir.Part{Kind: ir.File})
 			}
 		}
 		return true
@@ -462,14 +478,14 @@ func chatFactParts(raw json.RawMessage) []Part {
 }
 
 // chatParts reads a message's content: a string, or an array of parts.
-func chatParts(raw json.RawMessage) []Part {
+func chatParts(raw json.RawMessage) []ir.Part {
 	trimmed := fastjson.Trim(raw)
 	var s string
 	if (len(trimmed) == 0 || trimmed[0] != '[') && fastjson.Decode(raw, &s) == nil {
 		if s == "" {
 			return nil
 		}
-		return []Part{{Kind: Text, Text: s}}
+		return []ir.Part{{Kind: ir.Text, Text: s}}
 	}
 	var items []struct {
 		Type     string `json:"type"`
@@ -497,11 +513,11 @@ func chatParts(raw json.RawMessage) []Part {
 		Filename  string `json:"filename"`
 	}
 	fastjson.Decode(raw, &items)
-	var out []Part
+	var out []ir.Part
 	for _, it := range items {
 		switch it.Type {
 		case "text":
-			out = append(out, Part{Kind: Text, Text: it.Text})
+			out = append(out, ir.Part{Kind: ir.Text, Text: it.Text})
 		case "image_url":
 			im := imagePart(it.ImageURL.URL)
 			im.Detail = it.ImageURL.Detail
@@ -526,7 +542,7 @@ func chatParts(raw json.RawMessage) []Part {
 			// left out before, so Gemini answered for the words alone
 			// (Parlevent_ on X); a Gemini upstream is given it inline
 			if it.InputAudio.Data != "" {
-				out = append(out, Part{Kind: File, MediaType: audioType(it.InputAudio.Format), Data: it.InputAudio.Data})
+				out = append(out, ir.Part{Kind: ir.File, MediaType: audioType(it.InputAudio.Format), Data: it.InputAudio.Data})
 			}
 		}
 	}
@@ -551,41 +567,41 @@ func audioType(format string) string {
 
 // chatFile is a Chat Completions file part (a PDF, say) as a file of the
 // request's, which a Gemini upstream is given as inline data and the
-// others are told of (attachmentText), rather than left out for the model
+// others are told of (ir.AttachmentText), rather than left out for the model
 // to answer as if it had read it (#934). Its data is a data: URL, or the
 // bare base64 some clients send; one named only by its OpenAI file id is
 // kept as that id.
-func chatFile(data, id, name string) (Part, bool) {
+func chatFile(data, id, name string) (ir.Part, bool) {
 	mt, _, _ := strings.Cut(mime.TypeByExtension(strings.ToLower(path.Ext(name))), ";")
 	switch {
 	case strings.HasPrefix(data, "data:"):
 		if p := imagePart(data); p.Data != "" {
-			return Part{Kind: File, MediaType: cmp.Or(p.MediaType, mt, "application/octet-stream"), Data: p.Data}, true
+			return ir.Part{Kind: ir.File, MediaType: cmp.Or(p.MediaType, mt, "application/octet-stream"), Data: p.Data}, true
 		}
 	case data != "":
-		return Part{Kind: File, MediaType: cmp.Or(mt, "application/octet-stream"), Data: data}, true
+		return ir.Part{Kind: ir.File, MediaType: cmp.Or(mt, "application/octet-stream"), Data: data}, true
 	}
 	if id != "" {
-		return Part{Kind: File, MediaType: cmp.Or(mt, "application/octet-stream"), URL: id}, true
+		return ir.Part{Kind: ir.File, MediaType: cmp.Or(mt, "application/octet-stream"), URL: id}, true
 	}
-	return Part{}, false
+	return ir.Part{}, false
 }
 
 // imagePart reads a data: URL into an inline image, or keeps the URL.
-func imagePart(u string) Part {
+func imagePart(u string) ir.Part {
 	if strings.HasPrefix(u, "data:") {
 		if meta, data, ok := strings.Cut(strings.TrimPrefix(u, "data:"), ","); ok {
 			mt := strings.TrimSuffix(meta, ";base64")
-			return Part{Kind: Image, MediaType: mt, Data: data}
+			return ir.Part{Kind: ir.Image, MediaType: mt, Data: data}
 		}
 	}
-	return Part{Kind: Image, URL: u}
+	return ir.Part{Kind: ir.Image, URL: u}
 }
 
 // chatImage is an image as a Chat Completions image_url, with the detail
 // the client asked for: Chat takes low, high and auto as they are, and
 // Responses' original, which Chat lacks, is high, the closest it has.
-func chatImage(p Part) map[string]any {
+func chatImage(p ir.Part) map[string]any {
 	u := map[string]any{"url": dataURL(p)}
 	if d := chatDetail(p.Detail); d != "" {
 		u["detail"] = d
@@ -614,7 +630,7 @@ func responsesDetail(detail string) string {
 	return "auto"
 }
 
-func dataURL(p Part) string {
+func dataURL(p ir.Part) string {
 	if p.URL != "" && p.Data == "" {
 		return p.URL
 	}
@@ -746,7 +762,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 	// templates turn away two user messages in a row.
 	names := map[string]string{}
 	var seen []map[string]any
-	seeLater := func(p Part) {
+	seeLater := func(p ir.Part) {
 		if len(p.Images) == 0 {
 			return
 		}
@@ -767,7 +783,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 			seen = nil
 		}
 	}
-	turns := joinSplitCalls(r.Messages)
+	turns := ir.JoinSplitCalls(r.Messages)
 	// afterTool: the last message sent is a tool result, with no message
 	// of the user's after it
 	afterTool := false
@@ -779,13 +795,13 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 			var think string
 			signed := false
 			for _, p := range m.Parts {
-				if p.Kind == ToolCall && p.Signature != "" {
+				if p.Kind == ir.ToolCall && p.Signature != "" {
 					signed = true
 				}
 			}
 			for _, p := range m.Parts {
 				switch p.Kind {
-				case ToolCall:
+				case ir.ToolCall:
 					id := p.ID
 					if id == "" {
 						id = "call_" + newID()
@@ -798,7 +814,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 					// answering it does below: the same id the same way
 					// every turn, so the pair still matches
 					call := map[string]any{"id": provider.BoundCallID(id), "type": "function",
-						"function": map[string]any{"name": p.Name, "arguments": argsString(p)}}
+						"function": map[string]any{"name": p.Name, "arguments": ir.ArgsString(p)}}
 					if sig := p.Signature; sig != "" && (gemini || r.signer != "" && signerOf(sig) == r.signer) {
 						// Gemini's, or a relay's that gave it there
 						call["extra_content"] = googleExtra(sig)
@@ -808,11 +824,11 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 						call["extra_content"] = googleExtra(skipSignature)
 					}
 					calls = append(calls, call)
-				case Thinking:
+				case ir.Thinking:
 					think += p.Text
 				}
 			}
-			t := text(m.Parts)
+			t := ir.JoinedText(m.Parts)
 			if think != "" && inlineThink && !(r.Resume && i == len(r.Messages)-1) {
 				t = "<think>" + think + "</think>\n\n" + t
 			}
@@ -875,9 +891,9 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 		var tools []map[string]any
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case Text:
+			case ir.Text:
 				content = append(content, map[string]any{"type": "text", "text": p.Text})
-			case File:
+			case ir.File:
 				if isVideo(p) && !r.videoOff {
 					plain = false
 					content = append(content, chatVideo(p))
@@ -886,11 +902,11 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 				// told of, not carried: Chat upstreams' file support is
 				// uneven, and a 400 here loses the whole turn (#934) — the
 				// Responses and Messages tongues carry it whole (#5452)
-				content = append(content, map[string]any{"type": "text", "text": attachmentText(p)})
-			case Image:
+				content = append(content, map[string]any{"type": "text", "text": ir.AttachmentText(p)})
+			case ir.Image:
 				plain = false
 				content = append(content, chatImage(p))
-			case ToolResult:
+			case ir.ToolResult:
 				out := p.Text
 				if n := len(p.Images); n > 0 {
 					note := fmt.Sprintf("[The tool returned %d images; they follow in the next message.]", n)
@@ -995,7 +1011,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 		}
 	}
 	if r.Format != nil {
-		out["response_format"] = r.Format.chat()
+		out["response_format"] = r.Format.Chat()
 	}
 	if r.WebSearch && host == "openrouter.ai" {
 		// OpenRouter's own search, for any of its models
@@ -1028,7 +1044,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 //   - a call left unanswered gets a synthetic error result, so the turn
 //     can go on (an interrupted turn leaves its call pending); a turn's
 //     calls split over consecutive assistant messages were joined into
-//     one by joinSplitCalls before, so they are pending together (#1275);
+//     one by ir.JoinSplitCalls before, so they are pending together (#1275);
 //   - an assistant message with nothing in it — no text, no calls, no
 //     reasoning — is dropped inside a pending exchange, where it would
 //     sit between calls and their answers. One with neither text nor
@@ -1568,7 +1584,7 @@ type cUsage struct {
 	MagpieSearches int `json:"magpie_searches"`
 }
 
-func (u cUsage) usage() Usage {
+func (u cUsage) usage() ir.Usage {
 	out, _ := u.counted()
 	return out
 }
@@ -1576,8 +1592,8 @@ func (u cUsage) usage() Usage {
 // counted is the usage, and whether prompt_tokens took in what was read
 // from the cache and written to it (OpenAI's way, and every other's but
 // a relay's in Anthropic's names that counts less than its cache).
-func (u cUsage) counted() (Usage, bool) {
-	out := Usage{Output: u.CompletionTokens, cacheUnknown: u.MagpieCacheUnknown, searches: max(u.MagpieSearches, 0)}
+func (u cUsage) counted() (ir.Usage, bool) {
+	out := ir.Usage{Output: u.CompletionTokens, CacheUnknown: u.MagpieCacheUnknown, Searches: max(u.MagpieSearches, 0)}
 	if d := u.PromptTokensDetails; d != nil {
 		out.CacheRead, out.CacheWrite = d.CachedTokens, d.CacheWriteTokens
 	}
@@ -1608,40 +1624,40 @@ func (u cUsage) counted() (Usage, bool) {
 	}
 	out.Counted = quotaModel(u.Quota)
 	if d := u.MagpieDeferred; d != nil && d.PromptTokens+d.CompletionTokens > 0 {
-		out.Deferred = &Usage{Input: max(d.PromptTokens-d.CachedTokens-d.CacheWriteTokens, 0), Output: d.CompletionTokens,
+		out.Deferred = &ir.Usage{Input: max(d.PromptTokens-d.CachedTokens-d.CacheWriteTokens, 0), Output: d.CompletionTokens,
 			CacheRead: d.CachedTokens, CacheWrite: d.CacheWriteTokens}
 	}
 	if e := u.MagpieEstimated; e != nil && e.PromptTokens+e.CompletionTokens > 0 {
-		out.Estimated = &Usage{Input: max(e.PromptTokens, 0), Output: max(e.CompletionTokens, 0)}
+		out.Estimated = &ir.Usage{Input: max(e.PromptTokens, 0), Output: max(e.CompletionTokens, 0)}
 	}
 	return out, whole
 }
 
 // streamed is a chunk's usage as the reply's so far: a stream that counts
-// its prompt on more than one chunk tells it once (promptCount).
-func (u cUsage) streamed(p *promptCount) Usage {
+// its prompt on more than one chunk tells it once (ir.PromptCount).
+func (u cUsage) streamed(p *ir.PromptCount) ir.Usage {
 	out, whole := u.counted()
 	if !whole {
 		return out
 	}
-	return p.fit(out, u.PromptTokens)
+	return p.Fit(out, u.PromptTokens)
 }
 
-func (u Usage) chat() map[string]any {
-	in := u.prompt()
+func chatUsage(u ir.Usage) map[string]any {
+	in := u.Prompt()
 	out := map[string]any{"prompt_tokens": in, "completion_tokens": u.Output, "total_tokens": in + u.Output,
 		"prompt_tokens_details":     map[string]any{"cached_tokens": u.CacheRead, "cache_write_tokens": u.CacheWrite},
 		"completion_tokens_details": map[string]any{"reasoning_tokens": u.Reasoning}}
-	if d := u.Deferred; d != nil && d.prompt()+d.Output > 0 {
-		out["magpie_deferred"] = map[string]any{"prompt_tokens": d.prompt(), "completion_tokens": d.Output,
+	if d := u.Deferred; d != nil && d.Prompt()+d.Output > 0 {
+		out["magpie_deferred"] = map[string]any{"prompt_tokens": d.Prompt(), "completion_tokens": d.Output,
 			"cached_tokens": d.CacheRead, "cache_write_tokens": d.CacheWrite}
 	}
 	// the web searches that ran in this reply (Usage.searches, page
 	// fetches not among them), which Chat has no field of its own for:
 	// told as magpie_searches, the name a plugin's relayed reply carries
 	// (#9584), for billing only, never context, left out at zero
-	if u.searches > 0 {
-		out["magpie_searches"] = u.searches
+	if u.Searches > 0 {
+		out["magpie_searches"] = u.Searches
 	}
 	return out
 }
@@ -1665,7 +1681,7 @@ type chatDecoder struct {
 	toolDone  bool      // they are whole JSON: a call that starts now comes after it
 	held      []*heldCall
 	choice    string // index of the first choice seen; an empty string means none yet
-	prompt    promptCount
+	prompt    ir.PromptCount
 	// Gemini's OpenAI-compatible API, asked for thoughts, may give them
 	// in the text as a leading <thought>…</thought>, and MiniMax's Chat
 	// API (#1267), like the open models served without a reasoning
@@ -1696,7 +1712,7 @@ var thoughtTags = map[string]string{"<thought>": "</thought>", "<thinking>": "</
 
 // text sends a piece of the reply's text, a leading <thought>, <thinking> or
 // <think> block of it as thinking.
-func (d *chatDecoder) text(s string, emit func(Event)) {
+func (d *chatDecoder) text(s string, emit func(ir.Event)) {
 	if !d.past && !d.thought {
 		d.lead += s
 		lead := strings.TrimLeft(d.lead, leadSpace)
@@ -1714,7 +1730,7 @@ func (d *chatDecoder) text(s string, emit func(Event)) {
 		if open == "" {
 			d.past = true
 			s, d.lead = d.lead, ""
-			emit(Event{Kind: KText, Text: s})
+			emit(ir.Event{Kind: ir.KText, Text: s})
 			return
 		}
 		s, d.lead, d.thought, d.thoughtClose = strings.TrimPrefix(lead, open), "", true, thoughtTags[open]
@@ -1725,7 +1741,7 @@ func (d *chatDecoder) text(s string, emit func(Event)) {
 		d.lead = ""
 		if i, keep := d.code.find(s, thoughtClose, false); i >= 0 {
 			if i > 0 {
-				emit(Event{Kind: KThink, Text: s[:i]})
+				emit(ir.Event{Kind: ir.KThink, Text: s[:i]})
 			}
 			d.thought, d.past, d.trim = false, true, true
 			s = s[i+len(thoughtClose):]
@@ -1733,7 +1749,7 @@ func (d *chatDecoder) text(s string, emit func(Event)) {
 			// the end of it may be the close tag, or a run of backticks,
 			// begun
 			if t := s[:len(s)-keep]; t != "" {
-				emit(Event{Kind: KThink, Text: t})
+				emit(ir.Event{Kind: ir.KThink, Text: t})
 			}
 			d.lead = s[len(s)-keep:]
 			return
@@ -1745,7 +1761,7 @@ func (d *chatDecoder) text(s string, emit func(Event)) {
 		}
 	}
 	if s != "" {
-		emit(Event{Kind: KText, Text: s})
+		emit(ir.Event{Kind: ir.KText, Text: s})
 	}
 }
 
@@ -1837,7 +1853,7 @@ func afterThought(t string) string {
 // not (#2098). The tags are read as text's are, so that the close is
 // found in the unmarked chunk and left out of the answer; a marked chunk
 // that could be no tag's start is thinking as it is.
-func (d *chatDecoder) markedThought(s string, emit func(Event)) {
+func (d *chatDecoder) markedThought(s string, emit func(ir.Event)) {
 	if s == "" {
 		return
 	}
@@ -1849,31 +1865,31 @@ func (d *chatDecoder) markedThought(s string, emit func(Event)) {
 		}
 	}
 	if !tagged {
-		emit(Event{Kind: KThink, Text: s})
+		emit(ir.Event{Kind: ir.KThink, Text: s})
 		return
 	}
-	d.text(s, func(ev Event) {
-		if ev.Kind == KText {
-			ev.Kind = KThink
+	d.text(s, func(ev ir.Event) {
+		if ev.Kind == ir.KText {
+			ev.Kind = ir.KThink
 		}
 		emit(ev)
 	})
 }
 
 // end gives back what text was held to see whether a tag began.
-func (d *chatDecoder) end(emit func(Event)) {
+func (d *chatDecoder) end(emit func(ir.Event)) {
 	if d.lead == "" {
 		return
 	}
-	k := KText
+	k := ir.KText
 	if d.thought {
-		k = KThink
+		k = ir.KThink
 	}
-	emit(Event{Kind: k, Text: d.lead})
+	emit(ir.Event{Kind: k, Text: d.lead})
 	d.lead = ""
 }
 
-func (d *chatDecoder) decode(data string, emit func(Event)) error {
+func (d *chatDecoder) decode(data string, emit func(ir.Event)) error {
 	if strings.TrimSpace(data) == "[DONE]" {
 		d.giveHeld(emit)
 		return nil
@@ -1918,7 +1934,7 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 			// its code and words, not its message alone (#9421)
 			status = eventStatus(data)
 		}
-		emit(Event{Kind: KError, Text: cmp.Or(ch.Error.Message, streamErrorText(data)), Code: code, Status: status, Said: said,
+		emit(ir.Event{Kind: ir.KError, Text: cmp.Or(ch.Error.Message, streamErrorText(data)), Code: code, Status: status, Said: said,
 			Resets: saidResets(data, time.Now()), VendorCode: streamErrorCode(data, code)})
 		return nil
 	}
@@ -1927,12 +1943,12 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 		// most streams count the prompt only at their end, but one that
 		// counts it on its first chunk tells it at the start, as
 		// Anthropic's message_start does (#1887)
-		var prompt Usage
+		var prompt ir.Usage
 		if ch.Usage != nil && ch.Usage.PromptTokens > 0 {
 			u := ch.Usage.streamed(&d.prompt)
-			prompt = Usage{Input: u.Input, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Estimated: u.Estimated}
+			prompt = ir.Usage{Input: u.Input, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Estimated: u.Estimated}
 		}
-		emit(Event{Kind: KStart, MsgID: ch.ID, Model: ch.Model, Usage: prompt})
+		emit(ir.Event{Kind: ir.KStart, MsgID: ch.ID, Model: ch.Model, Usage: prompt})
 	}
 	for _, c := range ch.Choices {
 		// Translation has one reply: lock onto the first readable choice
@@ -1964,7 +1980,7 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 			fastjson.Decode(c.Delta.Content, &content)
 		}
 		if t != "" {
-			emit(Event{Kind: KThink, Text: t})
+			emit(ir.Event{Kind: ir.KThink, Text: t})
 			if !d.thought && d.lead == "" {
 				// a reply whose thinking has a field of its own doesn't
 				// also give it in its text: a <think> there is the
@@ -1990,11 +2006,11 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 		if c.FinishReason != "" {
 			d.end(emit)
 			d.giveHeld(emit)
-			emit(Event{Kind: KStop, Stop: stopFromChat(c.FinishReason)})
+			emit(ir.Event{Kind: ir.KStop, Stop: stopFromChat(c.FinishReason)})
 		}
 	}
 	if ch.Usage != nil && (ch.Usage.PromptTokens > 0 || ch.Usage.CompletionTokens > 0 || ch.Usage.MagpieDeferred != nil || ch.Usage.Credit != nil || ch.Usage.MagpieSearches > 0) {
-		emit(Event{Kind: KUsage, Usage: ch.Usage.streamed(&d.prompt)})
+		emit(ir.Event{Kind: ir.KUsage, Usage: ch.Usage.streamed(&d.prompt)})
 	}
 	return nil
 }
@@ -2013,7 +2029,7 @@ type heldCall struct {
 // on every fragment, where the spec sends it only on the first) or none
 // continues the latest call of its index; a new id or a new index starts
 // the next one.
-func (d *chatDecoder) toolCall(idx int, tc cToolCall, emit func(Event)) {
+func (d *chatDecoder) toolCall(idx int, tc cToolCall, emit func(ir.Event)) {
 	args := tc.Function.Arguments
 	newID := func(id string) bool { return tc.ID != "" && tc.ID != id }
 	for _, h := range slices.Backward(d.held) {
@@ -2052,29 +2068,29 @@ func (d *chatDecoder) toolCall(idx int, tc cToolCall, emit func(Event)) {
 		return
 	}
 	d.tool, d.toolID, d.toolName, d.toolWhole, d.toolDone = idx, tc.ID, tc.Function.Name, jsonWhole{}, false
-	emit(Event{Kind: KToolStart, ID: sent, Name: tc.Function.Name})
+	emit(ir.Event{Kind: ir.KToolStart, ID: sent, Name: tc.Function.Name})
 	d.toolArgs(args, emit)
 }
 
 // toolArgs gives a piece of the open call's arguments.
-func (d *chatDecoder) toolArgs(args string, emit func(Event)) {
+func (d *chatDecoder) toolArgs(args string, emit func(ir.Event)) {
 	if args == "" {
 		return
 	}
 	d.toolDone = d.toolWhole.feed(args)
-	emit(Event{Kind: KToolArgs, Text: args})
+	emit(ir.Event{Kind: ir.KToolArgs, Text: args})
 }
 
 // giveHeld gives the calls held, each whole, in index order.
-func (d *chatDecoder) giveHeld(emit func(Event)) {
+func (d *chatDecoder) giveHeld(emit func(ir.Event)) {
 	if len(d.held) == 0 {
 		return
 	}
 	slices.SortStableFunc(d.held, func(a, b *heldCall) int { return a.index - b.index })
 	for _, h := range d.held {
-		emit(Event{Kind: KToolStart, ID: h.sent, Name: h.name})
+		emit(ir.Event{Kind: ir.KToolStart, ID: h.sent, Name: h.name})
 		if h.args.Len() > 0 {
-			emit(Event{Kind: KToolArgs, Text: h.args.String()})
+			emit(ir.Event{Kind: ir.KToolArgs, Text: h.args.String()})
 		}
 	}
 	d.held, d.tool, d.toolID, d.toolName, d.toolWhole, d.toolDone = nil, -1, "", "", jsonWhole{}, false
@@ -2135,14 +2151,14 @@ func stopToChat(s string) string {
 
 // chatEncoder writes events as a Chat Completions stream.
 type chatEncoder struct {
-	w       *sseWriter
+	w       *sseio.Writer
 	model   string
 	id      string
 	created int64
 	started bool
 	tool    int
 	sigs    int // reasoning_details entries given
-	col     collector
+	col     ir.Collector
 }
 
 func (e *chatEncoder) chunk(delta map[string]any, finish any, usage any) {
@@ -2153,11 +2169,11 @@ func (e *chatEncoder) chunk(delta map[string]any, finish any, usage any) {
 		}
 		choices = append(choices, map[string]any{"index": 0, "delta": delta, "finish_reason": finish})
 	}
-	e.w.event("", map[string]any{"id": e.id, "object": "chat.completion.chunk", "created": e.created,
+	e.w.Event("", map[string]any{"id": e.id, "object": "chat.completion.chunk", "created": e.created,
 		"model": e.model, "choices": choices, "usage": usage})
 }
 
-func (e *chatEncoder) start(ev Event) {
+func (e *chatEncoder) start(ev ir.Event) {
 	if e.started {
 		return
 	}
@@ -2175,29 +2191,29 @@ func (e *chatEncoder) start(ev Event) {
 	e.chunk(map[string]any{"role": "assistant", "content": ""}, nil, nil)
 }
 
-func (e *chatEncoder) event(ev Event) {
-	if ev.Kind != KStart && !e.started {
-		e.start(Event{})
+func (e *chatEncoder) event(ev ir.Event) {
+	if ev.Kind != ir.KStart && !e.started {
+		e.start(ir.Event{})
 	}
 	switch ev.Kind {
-	case KStart:
+	case ir.KStart:
 		e.start(ev)
-	case KText:
+	case ir.KText:
 		if ev.Text != "" {
 			e.chunk(map[string]any{"content": ev.Text}, nil, nil)
 		}
-	case KThink:
+	case ir.KThink:
 		if ev.Text != "" {
 			e.chunk(map[string]any{"reasoning_content": ev.Text}, nil, nil)
 		}
-	case KTextSig:
+	case ir.KTextSig:
 		// Gemini's signature on its text, in reasoning_details for the
 		// client to send back with the turn (textSigDetail)
 		if ev.Text != "" {
 			e.chunk(map[string]any{"reasoning_details": []any{textSigDetail(ev.Text, e.sigs)}}, nil, nil)
 			e.sigs++
 		}
-	case KToolStart:
+	case ir.KToolStart:
 		e.tool++
 		id := ev.ID
 		if id == "" {
@@ -2205,12 +2221,12 @@ func (e *chatEncoder) event(ev Event) {
 		}
 		e.chunk(map[string]any{"tool_calls": []map[string]any{{"index": e.tool, "id": id, "type": "function",
 			"function": map[string]any{"name": ev.Name, "arguments": ""}}}}, nil, nil)
-	case KToolArgs:
+	case ir.KToolArgs:
 		if e.tool >= 0 && ev.Text != "" {
 			e.chunk(map[string]any{"tool_calls": []map[string]any{{"index": e.tool,
 				"function": map[string]any{"arguments": ev.Text}}}}, nil, nil)
 		}
-	case KError:
+	case ir.KError:
 		failed := map[string]any{"message": ev.Text, "type": streamErrorType(ev)}
 		if code := cmp.Or(ev.Code, ev.VendorCode); code != "" {
 			// preserve the upstream error type, including refusals, and
@@ -2219,34 +2235,34 @@ func (e *chatEncoder) event(ev Event) {
 		}
 		saidError(failed, ev.Said)
 		resetsSaid(failed, ev.Resets)
-		e.w.event("", map[string]any{"error": failed})
+		e.w.Event("", map[string]any{"error": failed})
 	}
-	e.col.add(ev)
+	e.col.Add(ev)
 }
 
 // keepalive is an SSE comment, as OpenAI-compatible servers keep a Chat
 // Completions stream alive; its readers skip one.
-func (e *chatEncoder) keepalive() { e.w.comment("keepalive") }
+func (e *chatEncoder) keepalive() { e.w.Comment("keepalive") }
 
 func (e *chatEncoder) finish() {
 	if !e.started {
-		e.start(Event{})
+		e.start(ir.Event{})
 	}
-	res := e.col.finish()
+	res := e.col.Finish()
 	e.chunk(nil, stopToChat(res.Stop), nil)
-	e.chunk(nil, nil, res.Usage.chat())
-	e.w.event("", "[DONE]")
+	e.chunk(nil, nil, chatUsage(res.Usage))
+	e.w.Event("", "[DONE]")
 }
 
 // renderChat is the non-streaming reply.
-func renderChat(res Result, model string) []byte {
+func renderChat(res ir.Result, model string) []byte {
 	msg := map[string]any{"role": "assistant", "content": nil}
 	var calls []map[string]any
 	var think string
 	var details []any
 	for _, p := range res.Parts {
 		switch p.Kind {
-		case Text:
+		case ir.Text:
 			if p.Signature != "" {
 				// Gemini's signature on its text, in reasoning_details for
 				// the client to send back with the turn (textSigDetail)
@@ -2260,15 +2276,15 @@ func renderChat(res Result, model string) []byte {
 			} else {
 				msg["content"] = msg["content"].(string) + p.Text
 			}
-		case Thinking:
+		case ir.Thinking:
 			think += p.Text
-		case ToolCall:
+		case ir.ToolCall:
 			id := p.ID
 			if id == "" {
 				id = "call_" + newID()
 			}
 			calls = append(calls, map[string]any{"id": id, "type": "function",
-				"function": map[string]any{"name": p.Name, "arguments": argsString(p)}})
+				"function": map[string]any{"name": p.Name, "arguments": ir.ArgsString(p)}})
 		}
 	}
 	if len(calls) > 0 {
@@ -2292,7 +2308,7 @@ func renderChat(res Result, model string) []byte {
 	}
 	b, _ := json.Marshal(map[string]any{"id": id, "object": "chat.completion", "created": time.Now().Unix(), "model": model,
 		"choices": []map[string]any{{"index": 0, "message": msg, "finish_reason": stopToChat(res.Stop)}},
-		"usage":   res.Usage.chat()})
+		"usage":   chatUsage(res.Usage)})
 	return b
 }
 

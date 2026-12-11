@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // Claude Code's interactive mode takes --json-schema and does nothing with
@@ -27,12 +28,12 @@ const answerToolDescription = "Use this tool to give your final answer, as its i
 
 // answerTool is the tool a request with a schema is answered through, named
 // apart from the client's tools.
-func answerTool(tools []Tool, schema json.RawMessage) Tool {
+func answerTool(tools []ir.Tool, schema json.RawMessage) ir.Tool {
 	name := answerToolName
-	for n := 2; slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == name }); n++ {
+	for n := 2; slices.ContainsFunc(tools, func(t ir.Tool) bool { return t.Name == name }); n++ {
 		name = fmt.Sprintf("%s%d", answerToolName, n)
 	}
-	return Tool{Name: name, Description: answerToolDescription, Schema: cliSchema(schema)}
+	return ir.Tool{Name: name, Description: answerToolDescription, Schema: cliSchema(schema)}
 }
 
 // answerAsk asks a turn that ended without the answer tool for its call.

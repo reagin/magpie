@@ -7,18 +7,20 @@ import (
 	"slices"
 	"testing"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // mergeTurnsAppended is mergeTurns as it was: each joined message's parts
 // appended onto the run's first message's.
-func mergeTurnsAppended(msgs []Message) []Message {
-	var out []Message
+func mergeTurnsAppended(msgs []ir.Message) []ir.Message {
+	var out []ir.Message
 	for _, m := range msgs {
 		if n := len(out); n > 0 && out[n-1].Role == m.Role && (m.Role == "user" || m.Role == "assistant") {
 			at := len(out[n-1].Parts)
 			out[n-1].Parts = append(out[n-1].Parts, m.Parts...)
 			if m.Role == "user" && len(m.Parts) > 0 && !slices.ContainsFunc(m.Parts, isResult) && slices.ContainsFunc(out[n-1].Parts[:at], isResult) {
-				out[n-1].Parts[at].opens = true
+				out[n-1].Parts[at].Opens = true
 			}
 			continue
 		}
@@ -29,15 +31,15 @@ func mergeTurnsAppended(msgs []Message) []Message {
 
 // cloneMessages is msgs with every Parts a slice of its own, nil kept nil,
 // and spare room past its length so an append onto it can write in place.
-func cloneMessages(msgs []Message) []Message {
+func cloneMessages(msgs []ir.Message) []ir.Message {
 	if msgs == nil {
 		return nil
 	}
-	out := make([]Message, len(msgs))
+	out := make([]ir.Message, len(msgs))
 	for i, m := range msgs {
 		out[i].Role = m.Role
 		if m.Parts != nil {
-			out[i].Parts = append(make([]Part, 0, len(m.Parts)+2), m.Parts...)
+			out[i].Parts = append(make([]ir.Part, 0, len(m.Parts)+2), m.Parts...)
 		}
 	}
 	return out
@@ -49,28 +51,28 @@ func cloneMessages(msgs []Message) []Message {
 // caller left room to append into. And it writes nothing into msgs.
 func TestMergeTurnsAsAppended(t *testing.T) {
 	roles := []string{"user", "assistant", "system", "developer", "tool"}
-	kinds := []Kind{Text, ToolResult, ToolCall, Thinking}
+	kinds := []ir.Kind{ir.Text, ir.ToolResult, ir.ToolCall, ir.Thinking}
 	rng := rand.New(rand.NewPCG(1, 2))
-	cases := [][]Message{nil, {}, {{Role: "user"}}, {{Role: "user"}, {Role: "user"}},
-		{{Role: "user", Parts: []Part{}}, {Role: "user"}},
-		{{Role: "user"}, {Role: "user", Parts: []Part{}}},
-		{{Role: "user", Parts: []Part{{Kind: ToolResult}}}, {Role: "user", Parts: []Part{{Kind: Text, Text: "next"}}}},
-		{{Role: "user", Parts: []Part{{Kind: ToolResult}}}, {Role: "user"}, {Role: "user", Parts: []Part{{Kind: Text}, {Kind: ToolResult}}}},
+	cases := [][]ir.Message{nil, {}, {{Role: "user"}}, {{Role: "user"}, {Role: "user"}},
+		{{Role: "user", Parts: []ir.Part{}}, {Role: "user"}},
+		{{Role: "user"}, {Role: "user", Parts: []ir.Part{}}},
+		{{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult}}}, {Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "next"}}}},
+		{{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult}}}, {Role: "user"}, {Role: "user", Parts: []ir.Part{{Kind: ir.Text}, {Kind: ir.ToolResult}}}},
 	}
 	for range 20_000 {
-		var msgs []Message
+		var msgs []ir.Message
 		for range rng.IntN(12) {
-			m := Message{Role: roles[rng.IntN(len(roles))]}
+			m := ir.Message{Role: roles[rng.IntN(len(roles))]}
 			if rng.IntN(3) == 0 {
 				m.Role = "user"
 			}
 			switch rng.IntN(5) {
 			case 0:
 			case 1:
-				m.Parts = []Part{}
+				m.Parts = []ir.Part{}
 			default:
 				for k := range rng.IntN(4) + 1 {
-					m.Parts = append(m.Parts, Part{Kind: kinds[rng.IntN(len(kinds))], Text: fmt.Sprint(k), opens: rng.IntN(9) == 0})
+					m.Parts = append(m.Parts, ir.Part{Kind: kinds[rng.IntN(len(kinds))], Text: fmt.Sprint(k), Opens: rng.IntN(9) == 0})
 				}
 			}
 			msgs = append(msgs, m)
@@ -97,7 +99,7 @@ func TestMergeTurnsCopiesOnce(t *testing.T) {
 	msgs := splitTurns(1_000)
 	want := uintptr(0)
 	for _, m := range mergeTurns(msgs) {
-		want += unsafe.Sizeof(Message{}) + uintptr(len(m.Parts))*unsafe.Sizeof(Part{})
+		want += unsafe.Sizeof(ir.Message{}) + uintptr(len(m.Parts))*unsafe.Sizeof(ir.Part{})
 	}
 	if n := allocatedEach(func() { mergeTurns(msgs) }); n > uint64(want)*5/4+4<<10 {
 		t.Fatalf("%d bytes to join turns that hold %d", n, want)
@@ -107,17 +109,17 @@ func TestMergeTurnsCopiesOnce(t *testing.T) {
 // splitTurns is n turns as a Responses client sends them: a user message,
 // then the assistant's reasoning, text and three calls an item each, then
 // their three outputs.
-func splitTurns(n int) []Message {
-	var msgs []Message
+func splitTurns(n int) []ir.Message {
+	var msgs []ir.Message
 	for i := range n {
-		msgs = append(msgs, Message{Role: "user", Parts: []Part{{Kind: Text, Text: fmt.Sprint("ask ", i)}}})
-		msgs = append(msgs, Message{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "think"}}},
-			Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "doing it"}}})
+		msgs = append(msgs, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: fmt.Sprint("ask ", i)}}})
+		msgs = append(msgs, ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "think"}}},
+			ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "doing it"}}})
 		for c := range 3 {
-			msgs = append(msgs, Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: fmt.Sprint(i, c), Name: "read"}}})
+			msgs = append(msgs, ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: fmt.Sprint(i, c), Name: "read"}}})
 		}
 		for c := range 3 {
-			msgs = append(msgs, Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: fmt.Sprint(i, c), Text: "out"}}})
+			msgs = append(msgs, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: fmt.Sprint(i, c), Text: "out"}}})
 		}
 	}
 	return msgs

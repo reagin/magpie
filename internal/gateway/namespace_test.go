@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -34,7 +36,7 @@ func TestNamespacedToolsOffered(t *testing.T) {
 	if r.Tools[1].Description != "Spawns an agent." || !strings.Contains(string(r.Tools[1].Schema), "message") {
 		t.Fatalf("spawn_agent lost its description or schema: %+v", r.Tools[1])
 	}
-	if q := r.Namespaced["collaboration__spawn_agent"]; q != (nsTool{Namespace: "collaboration", Name: "spawn_agent"}) {
+	if q := r.Namespaced["collaboration__spawn_agent"]; q != (ir.NamespacedTool{Namespace: "collaboration", Name: "spawn_agent"}) {
 		t.Fatalf("namespaced = %+v", r.Namespaced)
 	}
 	if _, ok := r.Namespaced["exec_command"]; ok {
@@ -50,10 +52,10 @@ func TestNamespacedCallInHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var call *Part
+	var call *ir.Part
 	for i := range r.Messages {
 		for j := range r.Messages[i].Parts {
-			if p := &r.Messages[i].Parts[j]; p.Kind == ToolCall {
+			if p := &r.Messages[i].Parts[j]; p.Kind == ir.ToolCall {
 				call = p
 			}
 		}
@@ -86,16 +88,16 @@ func TestLongNamespacedNamesFit(t *testing.T) {
 }
 
 func namespacedReq() *Request {
-	return &Request{Model: "m", Namespaced: map[string]nsTool{"collaboration__spawn_agent": {Namespace: "collaboration", Name: "spawn_agent"}}}
+	return &Request{Request: ir.Request{Model: "m", Namespaced: map[string]ir.NamespacedTool{"collaboration__spawn_agent": {Namespace: "collaboration", Name: "spawn_agent"}}}}
 }
 
 func TestNamespacedCallStreamed(t *testing.T) {
 	rec := httptest.NewRecorder()
-	enc := encoder(provider.Responses, newSSEWriter(rec), namespacedReq())
-	enc.event(Event{Kind: KToolStart, ID: "c1", Name: "collaboration__spawn_agent"})
-	enc.event(Event{Kind: KToolArgs, Text: `{"message":"x"}`})
-	enc.event(Event{Kind: KToolStart, ID: "c2", Name: "exec_command"})
-	enc.event(Event{Kind: KToolArgs, Text: `{}`})
+	enc := encoder(provider.Responses, sseio.NewWriter(rec), namespacedReq())
+	enc.event(ir.Event{Kind: ir.KToolStart, ID: "c1", Name: "collaboration__spawn_agent"})
+	enc.event(ir.Event{Kind: ir.KToolArgs, Text: `{"message":"x"}`})
+	enc.event(ir.Event{Kind: ir.KToolStart, ID: "c2", Name: "exec_command"})
+	enc.event(ir.Event{Kind: ir.KToolArgs, Text: `{}`})
 	enc.finish()
 	var done []map[string]any
 	for _, line := range strings.Split(rec.Body.String(), "\n") {
@@ -127,7 +129,7 @@ func TestNamespacedCallStreamed(t *testing.T) {
 }
 
 func TestNamespacedCallRendered(t *testing.T) {
-	res := Result{Parts: []Part{{Kind: ToolCall, ID: "c1", Name: "collaboration__spawn_agent", Args: json.RawMessage(`{}`)}}}
+	res := ir.Result{Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "collaboration__spawn_agent", Args: json.RawMessage(`{}`)}}}
 	var out struct {
 		Output []map[string]any `json:"output"`
 	}

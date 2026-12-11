@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -53,30 +54,34 @@ func TestPriorToolsEachProtocol(t *testing.T) {
 // rounds before it are left out. A read says it read, not what; a
 // failure says why, its text's head and end; long commands are cut.
 func TestPriorToolsPairsAndCuts(t *testing.T) {
-	call := func(id, name, args string) Part {
-		return Part{Kind: ToolCall, ID: id, Name: name, Args: json.RawMessage(args)}
+	call := func(id, name, args string) ir.Part {
+		return ir.Part{Kind: ir.ToolCall, ID: id, Name: name, Args: json.RawMessage(args)}
 	}
-	result := func(id, text string, failed bool) Part {
-		return Part{Kind: ToolResult, CallID: id, Text: text, IsError: failed}
+	result := func(id, text string, failed bool) ir.Part {
+		return ir.Part{Kind: ir.ToolResult, CallID: id, Text: text, IsError: failed}
 	}
 	trace := "Traceback (most recent call last):\n" + strings.Repeat("  File \"a.py\", line 3\n", 200) + "ValueError: bad header"
 	cmd := "go test ./internal/parser/... -run 'TestParse|TestLex' -count=1 -timeout 10m -v " + strings.Repeat("-tags x ", 20) + "END"
-	req := &Request{Messages: []Message{
-		userMsg("first ask"),
-		{Role: "assistant", Parts: []Part{call("old", "Bash", `{"command":"make OLD_ROUND"}`)}},
-		{Role: "user", Parts: []Part{result("old", "OLD_RESULT", false)}},
-		userMsg("make the parser tests pass"),
-		{Role: "assistant", Parts: []Part{call("r1", "Read", `{"file_path":"/src/parser.go"}`), call("w", "Bash", `{"command":"sleep 99"}`)}},
-		{Role: "user", Parts: []Part{result("r1", "package parser\nFILE_CONTENT", false), result("ghost", "NO_CALL", false)}},
-		{Role: "assistant", Parts: []Part{call("e1", "Edit", `{"file_path":"/src/parser.go","old_string":"a","new_string":"b"}`)}},
-		{Role: "user", Parts: []Part{result("e1", "The file /src/parser.go has been updated.", false)}},
-		{Role: "assistant", Parts: []Part{call("t1", "Bash", `{"command":`+quote(cmd)+`}`)}},
-		{Role: "user", Parts: []Part{result("t1", trace, true)}},
-		{Role: "assistant", Parts: []Part{call("t2", "Bash", `{"command":"go vet ./..."}`)}},
-		{Role: "user", Parts: []Part{result("t2", "", false)}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "The tests still fail."}}},
-		userMsg("还是不行"),
-	}}
+	req := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				userMsg("first ask"),
+				{Role: "assistant", Parts: []ir.Part{call("old", "Bash", `{"command":"make OLD_ROUND"}`)}},
+				{Role: "user", Parts: []ir.Part{result("old", "OLD_RESULT", false)}},
+				userMsg("make the parser tests pass"),
+				{Role: "assistant", Parts: []ir.Part{call("r1", "Read", `{"file_path":"/src/parser.go"}`), call("w", "Bash", `{"command":"sleep 99"}`)}},
+				{Role: "user", Parts: []ir.Part{result("r1", "package parser\nFILE_CONTENT", false), result("ghost", "NO_CALL", false)}},
+				{Role: "assistant", Parts: []ir.Part{call("e1", "Edit", `{"file_path":"/src/parser.go","old_string":"a","new_string":"b"}`)}},
+				{Role: "user", Parts: []ir.Part{result("e1", "The file /src/parser.go has been updated.", false)}},
+				{Role: "assistant", Parts: []ir.Part{call("t1", "Bash", `{"command":`+quote(cmd)+`}`)}},
+				{Role: "user", Parts: []ir.Part{result("t1", trace, true)}},
+				{Role: "assistant", Parts: []ir.Part{call("t2", "Bash", `{"command":"go vet ./..."}`)}},
+				{Role: "user", Parts: []ir.Part{result("t2", "", false)}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "The tests still fail."}}},
+				userMsg("还是不行"),
+			},
+		},
+	}
 	got, n := priorTools(req)
 	lines := strings.Split(got, "\n")
 	if n != 3 || len(lines) != 3 {
@@ -111,7 +116,7 @@ func TestPriorToolsPairsAndCuts(t *testing.T) {
 		t.Errorf("failed read: %q", got)
 	}
 	// nothing called: nothing told
-	if got, n := priorTools(&Request{Messages: []Message{userMsg("hi"), {Role: "assistant", Parts: []Part{{Kind: Text, Text: "hello"}}}, userMsg("go on")}}); got != "" || n != 0 {
+	if got, n := priorTools(&Request{Request: ir.Request{Messages: []ir.Message{userMsg("hi"), {Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "hello"}}}, userMsg("go on")}}}); got != "" || n != 0 {
 		t.Errorf("no tools: %d %q", n, got)
 	}
 }

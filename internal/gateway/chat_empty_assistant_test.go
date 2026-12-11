@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -355,10 +356,15 @@ func TestSilentAssistantsOutSkipsCallTurns(t *testing.T) {
 // stays however little of the reply there was: without it the upstream
 // would answer from the start instead of going on.
 func TestChatResumeEmptyPrefillKept(t *testing.T) {
-	r := &Request{Resume: true, Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "go on"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "half"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Resume: true,
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go on"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "half"}}},
+			},
+		},
+	}
 	var q struct {
 		Messages []map[string]any `json:"messages"`
 	}

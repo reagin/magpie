@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -50,24 +51,24 @@ func (h *remapHarness) calls(run *subscriptionRun, all bool, cs ...shownCall) []
 		h.b.calls[c.id] = run
 		h.b.mu.Unlock()
 	}
-	run.emit(Event{Kind: KStart, MsgID: "m", Model: "claude-sonnet-5"})
+	run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-sonnet-5"})
 	for _, c := range cs {
-		run.emit(Event{Kind: KToolStart, ID: c.id, Name: c.name})
-		run.emit(Event{Kind: KToolArgs, Text: c.args})
+		run.emit(ir.Event{Kind: ir.KToolStart, ID: c.id, Name: c.name})
+		run.emit(ir.Event{Kind: ir.KToolArgs, Text: c.args})
 	}
-	run.emit(Event{Kind: KStop, Stop: "tool"})
+	run.emit(ir.Event{Kind: ir.KStop, Stop: "tool"})
 	run.endSegment()
 	return waiters
 }
 
 func (h *remapHarness) says(run *subscriptionRun, text string) {
-	run.emit(Event{Kind: KStart, MsgID: "m", Model: "claude-sonnet-5"})
-	run.emit(Event{Kind: KText, Text: text})
-	run.emit(Event{Kind: KStop, Stop: "stop"})
+	run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-sonnet-5"})
+	run.emit(ir.Event{Kind: ir.KText, Text: text})
+	run.emit(ir.Event{Kind: ir.KStop, Stop: "stop"})
 	run.endSegment()
 }
 
-func (h *remapHarness) start(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+func (h *remapHarness) start(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 	h.mu.Lock()
 	run := &subscriptionRun{bridge: h.b, token: "run" + strconv.Itoa(len(h.started)), model: "claude-sonnet-5", pending: map[string]chan mcpToolResult{}}
 	h.started = append(h.started, run)
@@ -96,7 +97,7 @@ func (h *remapHarness) ask(msgs ...string) []string {
 	h.t.Helper()
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + strings.Join(msgs, ",") + `]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &u, h.start); code != 200 {
 		h.t.Fatalf("%d %s", code, msg)
 	}
@@ -285,11 +286,16 @@ func TestRewrittenToolIDsNotCrossWired(t *testing.T) {
 	h.ask(remapUser("conversation C"))
 	c1, c2 := waiters["conversation C run2"], waiters["conversation C run3"]
 	h.first = nil
-	req := &Request{Model: "claude-sonnet-5", Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "conversation C"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "TU-9", Name: "read", Args: json.RawMessage(`{"path":"x"}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "TU-9", Text: "for C"}}},
-	}}
+	req := &Request{
+		Request: ir.Request{
+			Model: "claude-sonnet-5",
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "conversation C"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "TU-9", Name: "read", Args: json.RawMessage(`{"path":"x"}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "TU-9", Text: "for C"}}},
+			},
+		},
+	}
 	if run, _, why := h.b.match(req); run != nil || why != ambiguousCalls {
 		t.Fatalf("two conversations the same so far: %v, %q", run != nil, why)
 	}
@@ -350,11 +356,11 @@ func TestRewrittenToolIDsNeedTheSameConversationAndCalls(t *testing.T) {
 // A conversation's key is the same whatever ids its client names its tool
 // calls by, and tells which call a result answers.
 func TestHistoryKeyLeavesOutToolIDs(t *testing.T) {
-	conv := func(call, result string) []Message {
-		return []Message{
-			{Role: "user", Parts: []Part{{Kind: Text, Text: "read a and b"}}},
-			{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: call + "1", Name: "read"}, {Kind: ToolCall, ID: call + "2", Name: "read"}}},
-			{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: result + "1", Text: "A"}, {Kind: ToolResult, CallID: result + "2", Text: "B"}}},
+	conv := func(call, result string) []ir.Message {
+		return []ir.Message{
+			{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "read a and b"}}},
+			{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: call + "1", Name: "read"}, {Kind: ir.ToolCall, ID: call + "2", Name: "read"}}},
+			{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: result + "1", Text: "A"}, {Kind: ir.ToolResult, CallID: result + "2", Text: "B"}}},
 		}
 	}
 	if historyKey(conv("toolu_", "toolu_")) != historyKey(conv("TU-", "TU-")) {

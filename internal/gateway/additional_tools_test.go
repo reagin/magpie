@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -86,16 +87,16 @@ func TestAdditionalToolsTranslated(t *testing.T) {
 	if !r.Namespaced["apply_patch"].Custom {
 		t.Fatalf("apply_patch not custom: %+v", r.Namespaced)
 	}
-	if r.Namespaced["mcp__probe__read"] != (nsTool{Namespace: "mcp__probe", Name: "read"}) {
+	if r.Namespaced["mcp__probe__read"] != (ir.NamespacedTool{Namespace: "mcp__probe", Name: "read"}) {
 		t.Fatalf("namespace lost: %+v", r.Namespaced)
 	}
 	if r.System != "You are Codex." {
 		t.Fatalf("system %q", r.System)
 	}
-	var call *Part
+	var call *ir.Part
 	for _, m := range r.Messages {
 		for i, p := range m.Parts {
-			if p.Kind == ToolCall {
+			if p.Kind == ir.ToolCall {
 				call = &m.Parts[i]
 			}
 		}

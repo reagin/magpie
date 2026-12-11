@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -488,7 +489,7 @@ func saidImages(req *Request) int {
 	}
 	n := 0
 	for _, p := range req.Messages[at].Parts {
-		if p.Kind == Image {
+		if p.Kind == ir.Image {
 			n++
 		}
 	}
@@ -514,10 +515,10 @@ func imagesNote(n int, shown bool) string {
 
 // assistantSaid is the text an assistant message holds: no tool call,
 // thinking or search in it.
-func assistantSaid(m Message) string {
+func assistantSaid(m ir.Message) string {
 	var said []string
 	for _, p := range m.Parts {
-		if p.Kind == Text {
+		if p.Kind == ir.Text {
 			if t := strings.TrimSpace(p.Text); t != "" {
 				said = append(said, t)
 			}
@@ -672,7 +673,7 @@ func readIntent(answer string, intents []string) (string, string, error) {
 // Anthropic's API is sent thinking disabled and Gemini's its off budget,
 // or least level, where the lowest level on the model's list asked them to
 // think before; a Chat or Responses model without none is asked its
-// lowest (fitFor, effortOf), and one that turns off away is asked again at
+// lowest (fitFor, ir.EffortOf), and one that turns off away is asked again at
 // its lowest and remembered (forwardTranslated, passthrough). A model
 // whose levels aren't known is asked for none too, as auto mode's
 // classifier is (fitAutoModeClassifier): left to its vendor, one that

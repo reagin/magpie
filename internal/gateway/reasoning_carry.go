@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -100,20 +101,20 @@ func unreasonedID(id string) (string, []json.RawMessage) {
 // Responses upstream gives before a call carried in that call's id, when
 // the client is of another API; who, the key or account answering, is
 // noted as its sealer (sealedWho).
-func carryReasoning(dec func(string, func(Event)) error, from, actual provider.Protocol, who string) func(string, func(Event)) error {
+func carryReasoning(dec func(string, func(ir.Event)) error, from, actual provider.Protocol, who string) func(string, func(ir.Event)) error {
 	if from == provider.Responses || actual != provider.Responses {
 		return dec
 	}
 	var held []json.RawMessage
-	return func(data string, emit func(Event)) error {
-		return dec(data, func(ev Event) {
+	return func(data string, emit func(ir.Event)) error {
+		return dec(data, func(ev ir.Event) {
 			switch {
-			case ev.Kind == KSealed && ev.Name == sealResponses && ev.Text != "":
+			case ev.Kind == ir.KSealed && ev.Name == ir.SealResponses && ev.Text != "":
 				held = append(held, json.RawMessage(ev.Text))
-				if h, ok := carriedSeal(Part{Kind: Thinking, Sealed: json.RawMessage(ev.Text), SealedBy: sealResponses}); ok {
+				if h, ok := carriedSeal(ir.Part{Kind: ir.Thinking, Sealed: json.RawMessage(ev.Text), SealedBy: ir.SealResponses}); ok {
 					noteSealed(who, [][sha256.Size]byte{h})
 				}
-			case ev.Kind == KToolStart && len(held) > 0:
+			case ev.Kind == ir.KToolStart && len(held) > 0:
 				ev.ID = reasonedID(ev.ID, held)
 				held = nil
 			}
@@ -129,17 +130,17 @@ func carryReasoning(dec func(string, func(Event)) error, from, actual provider.P
 // own id. Messages are copied before they change.
 func unreasonCalls(r *Request) {
 	for i, m := range r.Messages {
-		var parts, lead []Part
+		var parts, lead []ir.Part
 		for j, p := range m.Parts {
 			var items []json.RawMessage
 			switch p.Kind {
-			case ToolCall:
+			case ir.ToolCall:
 				id, its := unreasonedID(p.ID)
 				if id == p.ID {
 					continue
 				}
 				p.ID, items = id, its
-			case ToolResult:
+			case ir.ToolResult:
 				id, _ := unreasonedID(p.CallID)
 				if id == p.CallID {
 					continue
@@ -153,7 +154,7 @@ func unreasonCalls(r *Request) {
 			}
 			parts[j] = p
 			for _, it := range items {
-				lead = append(lead, Part{Kind: Thinking, Sealed: it, SealedBy: sealResponses})
+				lead = append(lead, ir.Part{Kind: ir.Thinking, Sealed: it, SealedBy: ir.SealResponses})
 			}
 		}
 		if parts != nil {
@@ -212,8 +213,8 @@ func sealerIn(ctx context.Context, p provider.Provider) string {
 
 // carriedSeal is the hash refusedSeals knows a carried reasoning part by:
 // its item's encrypted_content, as seals hashes a Responses client's.
-func carriedSeal(p Part) ([sha256.Size]byte, bool) {
-	if !p.sealedBy(sealResponses) {
+func carriedSeal(p ir.Part) ([sha256.Size]byte, bool) {
+	if !p.IsSealedBy(ir.SealResponses) {
 		return [sha256.Size]byte{}, false
 	}
 	var it sealedItem
@@ -238,7 +239,7 @@ func withoutRefusedCarry(ctx context.Context, p provider.Provider, req *Request)
 		return
 	}
 	for i, m := range req.Messages {
-		gone := func(p Part) bool {
+		gone := func(p ir.Part) bool {
 			h, ok := carriedSeal(p)
 			return ok && r.seals[h]
 		}

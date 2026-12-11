@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // zenShellTool is a Bash tool that can accept OpenCode's shell calls
@@ -13,7 +15,7 @@ type zenShellTool struct {
 	required []string
 }
 
-func zenShellStand(t Tool) *zenShellTool {
+func zenShellStand(t ir.Tool) *zenShellTool {
 	if !strings.EqualFold(t.Name, "Bash") {
 		return nil
 	}

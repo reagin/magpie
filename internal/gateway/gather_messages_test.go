@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -156,7 +157,7 @@ func TestRemoteMessagesGatherRealStream(t *testing.T) {
 	}
 	var thinking, text strings.Builder
 	var lastUsage string
-	readSSE(bytes.NewReader(b), func(_, data string) error {
+	sseio.Read(bytes.NewReader(b), func(_, data string) error {
 		d := []byte(data)
 		switch fastjson.TopGet(d, "delta.type").String() {
 		case "thinking_delta":

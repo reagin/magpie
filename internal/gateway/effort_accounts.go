@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -141,7 +142,7 @@ func effortRefused(body []byte, sent string) (takes []string, ok bool) {
 	}
 	if sm := supportedAre.FindStringSubmatch(s); sm != nil {
 		for _, q := range levelWord.FindAllStringSubmatch(sm[1], -1) {
-			if l := strings.ToLower(q[1]); slices.Contains(effortRank, l) && !slices.Contains(takes, l) {
+			if l := strings.ToLower(q[1]); slices.Contains(ir.EffortRank, l) && !slices.Contains(takes, l) {
 				takes = append(takes, l)
 			}
 		}

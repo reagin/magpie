@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -58,7 +59,7 @@ func TestCursorConversationID(t *testing.T) {
 			r.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		New().serveCursor(w, r, from, cursorProvider, "auto", []byte(body), &u)
 		if w.Code != 200 || len(got) == 0 {
 			t.Fatalf("%d %s", w.Code, w.Body)
@@ -114,29 +115,29 @@ func TestCursorConversationID(t *testing.T) {
 func TestCursorUsageTakesTheCacheOut(t *testing.T) {
 	for _, c := range []struct {
 		end  pb
-		want Usage
+		want ir.Usage
 	}{
 		{pb{}.varint(1, 137300).varint(2, 204).varint(3, 132352).varint(5, 90),
-			Usage{Input: 4948, Output: 204, CacheRead: 132352, Reasoning: 90}},
+			ir.Usage{Input: 4948, Output: 204, CacheRead: 132352, Reasoning: 90}},
 		{pb{}.varint(1, 5000).varint(2, 10).varint(3, 1024).varint(4, 2048),
-			Usage{Input: 1928, Output: 10, CacheRead: 1024, CacheWrite: 2048}},
+			ir.Usage{Input: 1928, Output: 10, CacheRead: 1024, CacheWrite: 2048}},
 		{pb{}.varint(1, 100).varint(2, 1),
-			Usage{Input: 100, Output: 1}},
+			ir.Usage{Input: 100, Output: 1}},
 		{pb{}.varint(1, 10).varint(2, 1).varint(3, 64), // never below none
-			Usage{Input: 0, Output: 1, CacheRead: 64}},
+			ir.Usage{Input: 0, Output: 1, CacheRead: 64}},
 	} {
 		evs, _, _ := cursorDecoded(t, nil, cursorUpdate(1, pb{}.str(1, "Hi")), cursorUpdate(14, c.end))
-		var u *Usage
+		var u *ir.Usage
 		for _, ev := range evs {
-			if ev.Kind == KUsage {
+			if ev.Kind == ir.KUsage {
 				u = &ev.Usage
 			}
 		}
 		if u == nil || *u != c.want {
 			t.Fatalf("usage %+v, want %+v", u, c.want)
 		}
-		if u.prompt() != int(pbNum(pbFields(c.end), 1)) && u.Input > 0 {
-			t.Fatalf("prompt %d", u.prompt())
+		if u.Prompt() != int(pbNum(pbFields(c.end), 1)) && u.Input > 0 {
+			t.Fatalf("prompt %d", u.Prompt())
 		}
 	}
 }

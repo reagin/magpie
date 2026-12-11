@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 func repeatedHeaderQuote(s string) string {
@@ -19,7 +21,7 @@ func repeatedHeaderQuote(s string) string {
 // stopped at the header.
 func TestChatRepeatedToolHeaderContinuesTheCall(t *testing.T) {
 	var d chatDecoder
-	var got []Event
+	var got []ir.Event
 	for i, c := range []string{
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"exec","arguments":""}}]}}]}`,
 		`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"input\":\"a(\\\""}}]}}]}`,
@@ -28,10 +30,10 @@ func TestChatRepeatedToolHeaderContinuesTheCall(t *testing.T) {
 		`{"id":"x","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
 	} {
 		n := len(got)
-		if err := d.decode(c, func(ev Event) { got = append(got, ev) }); err != nil {
+		if err := d.decode(c, func(ev ir.Event) { got = append(got, ev) }); err != nil {
 			t.Fatal(err)
 		}
-		if i == 3 && (len(got) != n+1 || got[n].Kind != KToolArgs || got[n].Text != `b\")"}`) {
+		if i == 3 && (len(got) != n+1 || got[n].Kind != ir.KToolArgs || got[n].Text != `b\")"}`) {
 			t.Fatalf("the arguments after the repeated header were not given as they came: %+v", got[n:])
 		}
 	}
@@ -39,11 +41,11 @@ func TestChatRepeatedToolHeaderContinuesTheCall(t *testing.T) {
 	var args, stop string
 	for _, ev := range got {
 		switch ev.Kind {
-		case KToolStart:
+		case ir.KToolStart:
 			starts = append(starts, ev.ID+" "+ev.Name)
-		case KToolArgs:
+		case ir.KToolArgs:
 			args += ev.Text
-		case KStop:
+		case ir.KStop:
 			stop = ev.Stop
 		}
 	}
@@ -72,19 +74,19 @@ func TestChatRepeatedToolHeaderOnlyWhileTheCallIsOpen(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var d chatDecoder
-			var col collector
+			var col ir.Collector
 			for _, chunk := range []string{
 				`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"exec","arguments":` + repeatedHeaderQuote(c.header) + `}}]}}]}`,
 				`{"id":"x","choices":[{"index":0,"delta":{"tool_calls":[` + c.second + `]}}]}`,
 				`{"id":"x","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
 			} {
-				if err := d.decode(chunk, col.add); err != nil {
+				if err := d.decode(chunk, col.Add); err != nil {
 					t.Fatal(err)
 				}
 			}
 			var got []string
-			for _, p := range col.finish().Parts {
-				if p.Kind == ToolCall {
+			for _, p := range col.Finish().Parts {
+				if p.Kind == ir.ToolCall {
 					got = append(got, p.ID+" "+p.Name+" "+string(p.Args))
 				}
 			}

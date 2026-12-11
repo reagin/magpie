@@ -15,6 +15,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -141,8 +142,8 @@ func advisedInBridge(r *http.Request, from provider.Protocol, body []byte) bool 
 // advisorToolDef is the tool the model is offered for the advisor. It
 // names no vendor and no gateway: it goes upstream as the client's tools
 // do.
-func advisorToolDef() Tool {
-	return Tool{Name: advisorTool,
+func advisorToolDef() ir.Tool {
+	return ir.Tool{Name: advisorTool,
 		Description: "Ask a stronger reviewer model for advice. Takes no parameters: the whole conversation so far is passed to it, and its advice comes back as the result.",
 		Schema:      json.RawMessage(`{"type":"object","properties":{}}`)}
 }
@@ -185,38 +186,38 @@ func adviceInID(id string) string { return anthropicInID(strings.TrimPrefix(id, 
 // assistant's message, after its call, where every other API has a tool's
 // result in a message of its own. A call with no result, or a result with
 // no call, is left out.
-func adviceApart(m Message) []Message {
+func adviceApart(m ir.Message) []ir.Message {
 	called, answered := map[string]bool{}, map[string]bool{}
 	for _, p := range m.Parts {
 		switch {
-		case p.Kind == ToolCall && p.Name == advisorTool:
+		case p.Kind == ir.ToolCall && p.Name == advisorTool:
 			called[p.ID] = true
-		case p.Kind == ToolResult:
+		case p.Kind == ir.ToolResult:
 			answered[p.CallID] = true
 		}
 	}
 	if len(called) == 0 && len(answered) == 0 {
-		return []Message{m}
+		return []ir.Message{m}
 	}
-	var out []Message
-	var said, results []Part
+	var out []ir.Message
+	var said, results []ir.Part
 	flush := func() {
 		if len(said) > 0 {
-			out = append(out, Message{Role: "assistant", Parts: said})
+			out = append(out, ir.Message{Role: "assistant", Parts: said})
 			said = nil
 		}
 		if len(results) > 0 {
-			out = append(out, Message{Role: "user", Parts: results})
+			out = append(out, ir.Message{Role: "user", Parts: results})
 			results = nil
 		}
 	}
 	for _, p := range m.Parts {
 		switch {
-		case p.Kind == ToolCall && p.Name == advisorTool:
+		case p.Kind == ir.ToolCall && p.Name == advisorTool:
 			if !answered[p.ID] {
 				continue
 			}
-		case p.Kind == ToolResult:
+		case p.Kind == ir.ToolResult:
 			if called[p.CallID] {
 				results = append(results, p)
 			}
@@ -229,7 +230,7 @@ func adviceApart(m Message) []Message {
 	}
 	flush()
 	if len(out) == 0 {
-		return []Message{{Role: "assistant"}}
+		return []ir.Message{{Role: "assistant"}}
 	}
 	return out
 }
@@ -277,7 +278,7 @@ func advisorMaxTokens(model string) int {
 // call (said), and the ask after. Its tools are offered with no call
 // allowed, as the conversation calls them. Reasoning is left out: another
 // model's signatures are nothing to it.
-func adviceFor(q *Request, said []Part, maxTokens int) *Request {
+func adviceFor(q *Request, said []ir.Part, maxTokens int) *Request {
 	return consultFor(q, said, advisorAsk, maxTokens)
 }
 
@@ -285,24 +286,24 @@ func adviceFor(q *Request, said []Part, maxTokens int) *Request {
 // prompt and conversation, what the model said after it (said, its words
 // only), then ask, answered in at most maxTokens with no tool called
 // (adviceFor, reviewFor).
-func consultFor(q *Request, said []Part, ask string, maxTokens int) *Request {
+func consultFor(q *Request, said []ir.Part, ask string, maxTokens int) *Request {
 	c := *q
 	c.Advisor, c.WebSearch, c.Stream, c.Format = "", false, false, nil
 	c.Thinking, c.ThinkOff, c.Effort = false, false, ""
 	c.Metadata = nil
 	c.MaxTokens = maxTokens
 	c.ToolChoice = "none"
-	c.Tools = slices.DeleteFunc(slices.Clone(q.Tools), func(t Tool) bool { return t.Name == advisorTool })
+	c.Tools = slices.DeleteFunc(slices.Clone(q.Tools), func(t ir.Tool) bool { return t.Name == advisorTool })
 	c.System, _ = advisorCut(q.System)
-	var msgs []Message
-	keep := func(m Message) Message {
-		m.Parts = slices.DeleteFunc(slices.Clone(m.Parts), func(p Part) bool { return p.Kind == Thinking })
+	var msgs []ir.Message
+	keep := func(m ir.Message) ir.Message {
+		m.Parts = slices.DeleteFunc(slices.Clone(m.Parts), func(p ir.Part) bool { return p.Kind == ir.Thinking })
 		for i, p := range m.Parts {
-			if p.Kind == Text {
+			if p.Kind == ir.Text {
 				m.Parts[i].Text, _ = advisorCut(p.Text)
 			}
 		}
-		m.Parts = slices.DeleteFunc(m.Parts, func(p Part) bool { return p.Kind == Text && strings.TrimSpace(p.Text) == "" })
+		m.Parts = slices.DeleteFunc(m.Parts, func(p ir.Part) bool { return p.Kind == ir.Text && strings.TrimSpace(p.Text) == "" })
 		return m
 	}
 	for _, m := range q.Messages {
@@ -312,15 +313,15 @@ func consultFor(q *Request, said []Part, ask string, maxTokens int) *Request {
 	}
 	// what it said, its words only: a call in the same round has no
 	// result yet
-	said = slices.DeleteFunc(slices.Clone(said), func(p Part) bool { return p.Kind != Text })
-	if m := keep(Message{Role: "assistant", Parts: said}); len(m.Parts) > 0 {
+	said = slices.DeleteFunc(slices.Clone(said), func(p ir.Part) bool { return p.Kind != ir.Text })
+	if m := keep(ir.Message{Role: "assistant", Parts: said}); len(m.Parts) > 0 {
 		msgs = append(msgs, m)
 	}
-	asked := Part{Kind: Text, Text: ask}
+	asked := ir.Part{Kind: ir.Text, Text: ask}
 	if n := len(msgs); n > 0 && msgs[n-1].Role == "user" {
 		msgs[n-1].Parts = append(slices.Clone(msgs[n-1].Parts), asked)
 	} else {
-		msgs = append(msgs, Message{Role: "user", Parts: []Part{asked}})
+		msgs = append(msgs, ir.Message{Role: "user", Parts: []ir.Part{asked}})
 	}
 	c.Messages = msgs
 	return &c
@@ -348,7 +349,7 @@ func adviseLog(model, code string, took time.Duration, what string) {
 
 // advise asks the advisor model, model, about q, the model's request, and
 // what it said before calling the advisor.
-func (s *Server) advise(ctx context.Context, q *Request, said []Part, model string) (string, error) {
+func (s *Server) advise(ctx context.Context, q *Request, said []ir.Part, model string) (string, error) {
 	began := time.Now()
 	maxTokens := advisorMaxTokens(model)
 	body := buildAnthropic(adviceFor(q, said, maxTokens), model)
@@ -444,9 +445,9 @@ func (s *Server) advise(ctx context.Context, q *Request, said []Part, model stri
 // adviceRound answers the model's nth advisor call, c, made after said:
 // the result the model is given, and the event the client is told of it
 // by.
-func (s *Server) adviceRound(ctx context.Context, q *Request, said []Part, c Part, n int) (Part, Event) {
-	res := Part{Kind: ToolResult, CallID: c.ID}
-	ev := Event{Kind: KAdvice, ID: adviceOutID(c.ID)}
+func (s *Server) adviceRound(ctx context.Context, q *Request, said []ir.Part, c ir.Part, n int) (ir.Part, ir.Event) {
+	res := ir.Part{Kind: ir.ToolResult, CallID: c.ID}
+	ev := ir.Event{Kind: ir.KAdvice, ID: adviceOutID(c.ID)}
 	if n > advisorUses {
 		ev.Code = "max_uses_exceeded"
 		res.Text, res.IsError = "The advisor failed: max_uses_exceeded. Go on without it.", true

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -52,8 +53,8 @@ func TestCodexLaterDeveloperMessageKeepsTheSystem(t *testing.T) {
 		t.Fatalf("Anthropic's system changed:\n%s\n%s", q1.System, q2.System)
 	}
 	last := r2.Messages[len(r2.Messages)-1]
-	if len(r2.Messages) != 3 || last.Role != "user" || !strings.Contains(text(last.Parts), "<system-reminder>\n<skills_instructions>") ||
-		!strings.HasSuffix(text(last.Parts), "thanks, and the test?") {
+	if len(r2.Messages) != 3 || last.Role != "user" || !strings.Contains(ir.JoinedText(last.Parts), "<system-reminder>\n<skills_instructions>") ||
+		!strings.HasSuffix(ir.JoinedText(last.Parts), "thanks, and the test?") {
 		t.Fatalf("messages: %+v", r2.Messages)
 	}
 	// the user's words are what the router's classifier is asked about
@@ -80,7 +81,7 @@ func TestCodexThreadKeepsItsClaudeRunAcrossAMemoryCall(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
 		req.Header.Set("session_id", "019a-codex-thread")
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, req, provider.Responses, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}

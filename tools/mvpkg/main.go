@@ -8,7 +8,11 @@
 //	mvpkg -dir internal/gateway -to fastjson -files a.go,b.go -rename x=Y -apply
 //	mvpkg -dir internal/gateway -relocate f,T.m,v -into a.go                  gather declarations
 //	mvpkg -dir internal/gateway -to fastjson comments old=New …                rename in comments
+//	mvpkg -dir internal/gateway rename old=new …                               rename by type
+//	mvpkg -dir internal/gateway detach T.m=fn …                                method to function
+//	mvpkg -dir internal/gateway splitlit T inner f1,f2,…                       nest a literal's fields
 //	mvpkg fix a.go b.go                                                        fix imports
+//	mvpkg -dir . docs                                                          check the docs' folders
 package main
 
 import (
@@ -61,6 +65,23 @@ func main() {
 	}
 	if flag.Arg(0) == "fix" {
 		fixImports(flag.Args()[1:])
+		return
+	}
+	if flag.Arg(0) == "docs" {
+		checkDocs(*dir)
+		return
+	}
+	if flag.Arg(0) == "rename" {
+		renameInPackage(*dir, flag.Args()[1:])
+		return
+	}
+	if flag.Arg(0) == "splitlit" {
+		// splitlit Type inner field,field,…
+		splitLiterals(*dir, flag.Arg(1), flag.Arg(2), flag.Arg(3))
+		return
+	}
+	if flag.Arg(0) == "detach" {
+		detach(*dir, strings.Join(flag.Args()[1:], ","))
 		return
 	}
 	if *relocateFlag != "" {
@@ -168,6 +189,25 @@ func main() {
 				if movingTests[f] && !touchesMoved {
 					delete(movingTests, f)
 					changed = true
+				}
+				// a test whose own declarations a staying file uses stays:
+				// another package's test files are out of its sight
+				if movingTests[f] {
+					for user, uses := range testUses {
+						if movingTests[user] || user == f {
+							continue
+						}
+						for o := range uses {
+							if fileOf(o.Pos()) == f {
+								delete(movingTests, f)
+								changed = true
+								break
+							}
+						}
+						if !movingTests[f] {
+							break
+						}
+					}
 				}
 			}
 		}
@@ -279,6 +319,38 @@ func main() {
 		newNames[n] = name
 	}
 
+	// a clash among a moved type's fields and methods once exported
+	for _, name := range scope.Names() {
+		tn, ok := scope.Lookup(name).(*types.TypeName)
+		if !ok || !moves(fileOf(tn.Pos())) {
+			continue
+		}
+		named, ok := tn.Type().(*types.Named)
+		if !ok {
+			continue
+		}
+		seen := map[string]string{}
+		final := func(o types.Object) string {
+			if n, ok := export[o]; ok {
+				return n
+			}
+			return o.Name()
+		}
+		if st, ok := named.Underlying().(*types.Struct); ok {
+			for i := range st.NumFields() {
+				f := st.Field(i)
+				seen[final(f)] = "field " + f.Name()
+			}
+		}
+		for i := range named.NumMethods() {
+			m := named.Method(i)
+			if was, dup := seen[final(m)]; dup {
+				outward[fmt.Sprintf("name clash in %s: %s and method %s both become %s", name, was, m.Name(), final(m))]++
+			}
+			seen[final(m)] = "method " + m.Name()
+		}
+	}
+
 	var movedFiles, movedTests []string
 	for f := range moving {
 		movedFiles = append(movedFiles, filepath.Base(f))
@@ -348,8 +420,30 @@ func main() {
 			add(id, n)
 		}
 	}
+	embeddedName := func(o types.Object) (string, bool) {
+		v, ok := o.(*types.Var)
+		if !ok || !v.IsField() || !v.Embedded() || moves(fileOf(v.Pos())) {
+			return "", false
+		}
+		t := v.Type()
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		nt, ok := t.(*types.Named)
+		if !ok {
+			return "", false
+		}
+		n, ok := export[nt.Obj()]
+		return n, ok
+	}
 	for id, o := range info.Uses {
 		o = origin(o)
+		if n, ok := embeddedName(o); ok && id.Name != n {
+			if _, isType := info.Uses[id].(*types.TypeName); !isType {
+				add(id, n)
+			}
+			continue
+		}
 		if !ours(o) || !moves(fileOf(o.Pos())) {
 			continue
 		}
@@ -364,6 +458,35 @@ func main() {
 			add(id, name)
 		}
 	}
+	// a field exported now is kept out of JSON, as it was unexported
+	for _, f := range pkg.Syntax {
+		if !moves(fileOf(f.Pos())) {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			fld, ok := n.(*ast.Field)
+			if !ok || len(fld.Names) == 0 {
+				return true
+			}
+			exported := false
+			for _, id := range fld.Names {
+				if _, ok := export[info.Defs[id]]; ok {
+					exported = true
+				}
+			}
+			if !exported {
+				return true
+			}
+			if fld.Tag == nil {
+				p := fset.Position(fld.Type.End())
+				edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, 0, " `json:\"-\"`"})
+			} else if !strings.Contains(fld.Tag.Value, "json:") {
+				p := fset.Position(fld.Tag.End() - 1)
+				edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, 0, ` json:"-"`})
+			}
+			return true
+		})
+	}
 	// the package clause of what moves
 	for _, f := range pkg.Syntax {
 		name := fileOf(f.Pos())
@@ -374,27 +497,33 @@ func main() {
 	}
 	newDir := filepath.Join(abs, short)
 	os.MkdirAll(newDir, 0o755)
-	for name, es := range edits {
-		src, err := os.ReadFile(name)
-		if err != nil {
+	// every file moves before any is written: a move that fails leaves
+	// the package as it was
+	for name := range edits {
+		if !moves(name) {
+			continue
+		}
+		from, to := filepath.Base(name), filepath.Join(short, filepath.Base(name))
+		if _, err := exec.Command("git", "-C", abs, "ls-files", "--error-unmatch", from).CombinedOutput(); err == nil {
+			if out, err := exec.Command("git", "-C", abs, "mv", from, to).CombinedOutput(); err != nil {
+				fail("git mv %s: %v %s", name, err, out)
+			}
+		} else if err := os.Rename(name, filepath.Join(abs, to)); err != nil {
 			fail("%v", err)
 		}
-		sort.Slice(es, func(i, j int) bool { return es[i].off > es[j].off })
-		last := -1
-		for _, e := range es {
-			if e.off == last {
-				continue // one ident, edited once
-			}
-			last = e.off
-			src = append(src[:e.off], append([]byte(e.text), src[e.off+e.n:]...)...)
-		}
+	}
+	for name, es := range edits {
+		src, err := os.ReadFile(name)
 		dest := name
 		if moves(name) {
 			dest = filepath.Join(newDir, filepath.Base(name))
-			if out, err := exec.Command("git", "-C", abs, "mv", filepath.Base(name), filepath.Join(short, filepath.Base(name))).CombinedOutput(); err != nil {
-				fail("git mv %s: %v %s", name, err, out)
-			}
-		} else {
+			src, err = os.ReadFile(dest)
+		}
+		if err != nil {
+			fail("%v", err)
+		}
+		src = applyEdits(src, es)
+		if !moves(name) {
 			src = withImport(name, src, newPath)
 		}
 		out, err := imports.Process(dest, src, &imports.Options{Comments: true, TabIndent: true, TabWidth: 8, FormatOnly: false})
@@ -411,7 +540,15 @@ func main() {
 			fail("%s had no package clause edit", name)
 		}
 	}
-	fmt.Println("applied")
+	var pairs []string
+	for o, n := range export {
+		if o.Parent() == scope {
+			pairs = append(pairs, o.Name()+"="+n)
+		}
+	}
+	sort.Strings(pairs)
+	fmt.Println("applied; package-level renames (for the comments step and docs):")
+	fmt.Println(strings.Join(pairs, " "))
 }
 
 // isMember is whether o is a field or a method.
@@ -455,4 +592,19 @@ func withImport(name string, src []byte, path string) []byte {
 func fail(f string, a ...any) {
 	fmt.Fprintf(os.Stderr, f+"\n", a...)
 	os.Exit(1)
+}
+
+// applyEdits is src with es made, last first; an ident edited twice is
+// edited once.
+func applyEdits(src []byte, es []edit) []byte {
+	sort.Slice(es, func(i, j int) bool { return es[i].off > es[j].off })
+	last := -1
+	for _, e := range es {
+		if e.off == last {
+			continue
+		}
+		last = e.off
+		src = append(src[:e.off], append([]byte(e.text), src[e.off+e.n:]...)...)
+	}
+	return src
 }

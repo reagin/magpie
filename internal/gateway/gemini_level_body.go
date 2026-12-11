@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -21,7 +22,7 @@ import (
 //   - Anthropic: thinking enabled with budget_tokens (Claude Code's, or the
 //     translation's from a Chat or Responses effort) goes as thinking
 //     adaptive with output_config's effort, the budget bucketed into a
-//     level as effortOfBudget reads it; an effort the request names is the
+//     level as ir.EffortOfBudget reads it; an effort the request names is the
 //     one kept.
 //   - Chat: extra_body's google thinking_config budget goes as its
 //     thinking_level.
@@ -77,11 +78,11 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 		said, _ := oc["effort"].(string)
 		switch t, _ := th["type"].(string); t {
 		case "enabled":
-			level := effortOf(said)
+			level := ir.EffortOf(said)
 			if level == "" {
 				n, _ := th["budget_tokens"].(json.Number)
 				b, _ := n.Int64()
-				level = effortOfBudget(int(b))
+				level = ir.EffortOfBudget(int(b))
 			}
 			adaptive := map[string]any{"type": "adaptive"}
 			if d, ok := th["display"]; ok {
@@ -135,7 +136,7 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 				// at low, which every Gemini 3 text model takes
 				tc["thinking_level"] = "low"
 			default:
-				tc["thinking_level"] = geminiLevelForEfforts(m, effortOfBudget(int(b)), efforts)
+				tc["thinking_level"] = geminiLevelForEfforts(m, ir.EffortOfBudget(int(b)), efforts)
 			}
 		}
 		if changed {
@@ -240,7 +241,7 @@ func geminiLevelForEfforts(model, effort string, efforts []string) string {
 		return "low"
 	}
 	if level != "minimal" {
-		if l := effortOf(level); l != "" {
+		if l := ir.EffortOf(level); l != "" {
 			level = l
 		}
 	}
@@ -255,7 +256,7 @@ func geminiLevelForEfforts(model, effort string, efforts []string) string {
 		}
 	}
 	switch {
-	case slices.Index(effortRank, level) > slices.Index(effortRank, "high"):
+	case slices.Index(ir.EffortRank, level) > slices.Index(ir.EffortRank, "high"):
 		return "high"
 	case level == "medium" && geminiGeneration(model) == 3 && !strings.Contains(model, "flash"):
 		return "high"

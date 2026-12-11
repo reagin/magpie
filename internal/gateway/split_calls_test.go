@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // splitCalls is #1275's request as an agent sent it: one turn's parallel
@@ -66,12 +68,16 @@ func TestChatSplitCallsUnansweredStillSynthetic(t *testing.T) {
 // Text the turn said after its call, in a message of its own, joins the
 // turn too, so the call is still answered by its result.
 func TestChatSplitTextAfterCallKeepsResult(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "read a"}}},
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "reading"}}},
-		{Role: "user", Parts: []Part{result("A", "1")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "read a"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "reading"}}},
+				{Role: "user", Parts: []ir.Part{result("A", "1")}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	if want := "user assistant(A) tool(A)"; trace != want {
 		t.Fatalf("trace = %q, want %q", trace, want)
@@ -83,11 +89,15 @@ func TestChatSplitTextAfterCallKeepsResult(t *testing.T) {
 
 // Two assistant messages with no calls are left as they were.
 func TestChatConsecutiveTextAssistantsUnchanged(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "one"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "two"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "one"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "two"}}},
+			},
+		},
+	}
 	if trace, _ := chatTrace(t, r); trace != "user assistant assistant" {
 		t.Fatalf("trace = %q", trace)
 	}

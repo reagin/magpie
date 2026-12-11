@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,7 +26,7 @@ const redactedBlock = `{"type":"redacted_thinking","data":"EmwKAhgBEgy3va3pzix/L
 func translateStream(t *testing.T, to, from provider.Protocol, lines ...string) []map[string]any {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	enc := makeEncoder(from, newSSEWriter(rec), &Request{Model: "m", Stream: true})
+	enc := makeEncoder(from, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "m", Stream: true}})
 	dec := decoder(to)
 	for _, l := range lines {
 		if err := dec(l, enc.event); err != nil {
@@ -39,15 +41,15 @@ func translateStream(t *testing.T, to, from provider.Protocol, lines ...string) 
 // the collector, rendered for a from client that didn't stream.
 func translateWhole(t *testing.T, to, from provider.Protocol, lines ...string) map[string]any {
 	t.Helper()
-	var c collector
+	var c ir.Collector
 	dec := decoder(to)
 	for _, l := range lines {
-		if err := dec(l, c.add); err != nil {
+		if err := dec(l, c.Add); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var out map[string]any
-	b := render(from, c.finish(), &Request{Model: "m"})
+	b := render(from, c.Finish(), &Request{Request: ir.Request{Model: "m"}})
 	if err := json.Unmarshal(b, &out); err != nil {
 		t.Fatalf("%v: %s", err, b)
 	}

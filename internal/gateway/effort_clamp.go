@@ -13,6 +13,7 @@ package gateway
 import (
 	"slices"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -42,7 +43,7 @@ func (s *Server) fitTaken(p provider.Provider, model, e string) string {
 	if len(takes) == 0 || slices.Contains(takes, e) {
 		return e
 	}
-	return fitEffort(e, takes)
+	return ir.FitEffort(e, takes)
 }
 
 // effortClamp reads a 400 as the vendor turning reasoning level sent away
@@ -59,7 +60,7 @@ func (s *Server) effortClamp(p provider.Provider, model, sent string, status int
 		return "", false
 	}
 	s.noteEffortsTaken(p, model, takes)
-	e := fitEffort(sent, takes)
+	e := ir.FitEffort(sent, takes)
 	if e == sent || e == "" {
 		return "", false
 	}

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -80,7 +81,7 @@ func (h *rewindHarness) ask(msgs string) string {
 	h.t.Helper()
 	body := h.body(msgs)
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		h.t.Fatalf("%d %s", code, msg)
 	}
@@ -103,7 +104,7 @@ func (h *rewindHarness) giveUp(msgs string) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		var u Usage
+		var u ir.Usage
 		h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	}()
 	deadline := time.Now().Add(10 * time.Second)

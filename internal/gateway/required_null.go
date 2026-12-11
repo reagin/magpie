@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -37,14 +38,14 @@ func (s *Server) fillsRequired(p provider.Provider, proto provider.Protocol) boo
 // requiredFilledReq is a translated request whose tool schemas have every
 // object node's required filled, and whether any was changed.
 func requiredFilledReq(req *Request) (*Request, bool) {
-	var tools []Tool
+	var tools []ir.Tool
 	for i, t := range req.Tools {
 		s, changed := requiredFilledSchema(t.Schema)
 		if !changed {
 			continue
 		}
 		if tools == nil {
-			tools = append([]Tool(nil), req.Tools...)
+			tools = append([]ir.Tool(nil), req.Tools...)
 		}
 		tools[i].Schema = s
 	}

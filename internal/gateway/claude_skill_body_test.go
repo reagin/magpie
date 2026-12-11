@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // Claude Code answers a Skill call with "Launching skill: pdf" and sends
@@ -12,16 +14,16 @@ import (
 // Skill call's result, and the user is not said to have sent it.
 func TestSkillBodyReachesTheSkillResult(t *testing.T) {
 	body := "Base directory for this skill: /home/u/.claude/skills/pdf\n\n# PDF\n\nUse pdftotext."
-	msgs := []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "read a.pdf"}}},
-		{Role: "assistant", Parts: []Part{
-			{Kind: ToolCall, CallID: "c1", Name: "Read"},
-			{Kind: ToolCall, CallID: "c2", Name: "Skill"},
+	msgs := []ir.Message{
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "read a.pdf"}}},
+		{Role: "assistant", Parts: []ir.Part{
+			{Kind: ir.ToolCall, CallID: "c1", Name: "Read"},
+			{Kind: ir.ToolCall, CallID: "c2", Name: "Skill"},
 		}},
-		{Role: "user", Parts: []Part{
-			{Kind: ToolResult, CallID: "c1", Text: "a.pdf is binary"},
-			{Kind: ToolResult, CallID: "c2", Text: "Launching skill: pdf"},
-			{Kind: Text, Text: body},
+		{Role: "user", Parts: []ir.Part{
+			{Kind: ir.ToolResult, CallID: "c1", Text: "a.pdf is binary"},
+			{Kind: ir.ToolResult, CallID: "c2", Text: "Launching skill: pdf"},
+			{Kind: ir.Text, Text: body},
 		}},
 	}
 	results := msgs[2].Parts[:2]
@@ -56,16 +58,16 @@ func TestSkillBodyReachesTheSkillResult(t *testing.T) {
 
 // Two skills launched at once each get their own body.
 func TestSkillBodiesTwoSkills(t *testing.T) {
-	msgs := []Message{
-		{Role: "assistant", Parts: []Part{
-			{Kind: ToolCall, CallID: "a", Name: "Skill"},
-			{Kind: ToolCall, CallID: "b", Name: "Skill"},
+	msgs := []ir.Message{
+		{Role: "assistant", Parts: []ir.Part{
+			{Kind: ir.ToolCall, CallID: "a", Name: "Skill"},
+			{Kind: ir.ToolCall, CallID: "b", Name: "Skill"},
 		}},
-		{Role: "user", Parts: []Part{
-			{Kind: ToolResult, CallID: "a", Text: "Launching skill: pdf"},
-			{Kind: ToolResult, CallID: "b", Text: "Launching skill: xlsx"},
-			{Kind: Text, Text: "Base directory for this skill: /s/pdf\n\nPDF body"},
-			{Kind: Text, Text: "Base directory for this skill: /s/xlsx\n\nXLSX body"},
+		{Role: "user", Parts: []ir.Part{
+			{Kind: ir.ToolResult, CallID: "a", Text: "Launching skill: pdf"},
+			{Kind: ir.ToolResult, CallID: "b", Text: "Launching skill: xlsx"},
+			{Kind: ir.Text, Text: "Base directory for this skill: /s/pdf\n\nPDF body"},
+			{Kind: ir.Text, Text: "Base directory for this skill: /s/xlsx\n\nXLSX body"},
 		}},
 	}
 	got := withSkillBodies(msgs[1].Parts[:2], msgs)
@@ -86,9 +88,9 @@ func TestSkillBodyRealClaudeCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := r.Messages[len(r.Messages)-1]
-	var results []Part
+	var results []ir.Part
 	for _, p := range last.Parts {
-		if p.Kind == ToolResult {
+		if p.Kind == ir.ToolResult {
 			results = append(results, p)
 		}
 	}

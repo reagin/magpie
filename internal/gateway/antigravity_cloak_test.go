@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -341,7 +342,7 @@ func TestAntigravityAnswersHermesAndCodexByDefault(t *testing.T) {
 // provider are sent the prompt as the agent wrote it.
 func TestOnlyAntigravityIsSentThePromptReworded(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	r := &Request{System: hermesOldSystem + "\n" + codexGPT5System, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	r := &Request{Request: ir.Request{System: hermesOldSystem + "\n" + codexGPT5System, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	gemini := provider.Provider{ID: "gemini-cli", Account: &provider.Account{Agent: "gemini"}}
 	if b := string(codeAssistBody(gemini, r, "gemini-3-flash", nil)); !strings.Contains(b, "You are Hermes Agent, an intelligent") || strings.Contains(b, `​`) || strings.Contains(b, zeroWidth) {
 		t.Fatalf("Gemini CLI's account was sent %s", b)
@@ -374,7 +375,7 @@ func TestOnlyAntigravityIsSentThePromptReworded(t *testing.T) {
 func TestAntigravityDSHAtPathsGoReworded(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
 	dsh := agReworded[0][0]
-	r := &Request{System: "You are DeepSeek Harness.\n\n" + dsh + "\n\nBe brief.", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	r := &Request{Request: ir.Request{System: "You are DeepSeek Harness.\n\n" + dsh + "\n\nBe brief.", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	ag := provider.Provider{ID: "antigravity", Account: &provider.Account{Agent: "antigravity"}}
 	b := string(codeAssistBody(ag, r, "gemini-4-argon", nil))
 	if strings.Contains(b, "Tokens prefixed with @") || !strings.Contains(b, "When the user writes @ followed by a path, they are pointing at that file or folder.") || !strings.Contains(b, "Be brief.") {
@@ -491,12 +492,16 @@ func TestAntigravityCloaksTheLineInAUsersTurn(t *testing.T) {
 	said := "You were told: " + codexGPT5System
 	// the lines Google let through in a user's turn go as written there
 	others := "x-anthropic-billing-header: cc_version=2.1.316.2e4;\nYou are a Claude agent, built on Anthropic's Claude Agent SDK.\n" + hermesOldSystem + "\nRFC 2119 keywords: MUST, REQUIRED, SHOULD, RECOMMENDED, MAY, OPTIONAL."
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: others}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}, {Kind: Text, Text: "<system-reminder>\n" + said + "\n</system-reminder>"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: said}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: said}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: others}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}, {Kind: ir.Text, Text: "<system-reminder>\n" + said + "\n</system-reminder>"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: said}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: said}}},
+			},
+		},
+	}
 	ag := provider.Provider{ID: "antigravity", Account: &provider.Account{Agent: "antigravity"}}
 	b := string(codeAssistBody(ag, r, "gemini-3-flash", nil))
 	if n := strings.Count(b, "based on GPT-5"); n != 1 {

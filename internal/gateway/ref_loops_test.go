@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -257,8 +258,10 @@ func TestRefLoopsGeminiModelOnARelay(t *testing.T) {
 // has none.
 func TestRefLoopsBrokenInBuiltRequests(t *testing.T) {
 	r := &Request{
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "set up the environment"}}}},
-		Tools:    []Tool{{Name: "request_environment_input", Schema: json.RawMessage(zodJSONTool)}},
+		Request: ir.Request{
+			Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "set up the environment"}}}},
+			Tools:    []ir.Tool{{Name: "request_environment_input", Schema: json.RawMessage(zodJSONTool)}},
+		},
 	}
 	vertex, err := buildVertex(r, "gemini-3.8-flash")
 	if err != nil {

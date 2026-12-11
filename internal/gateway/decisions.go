@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -75,7 +76,7 @@ func (d *decisionRequest) refuses(p provider.Provider) string {
 // counted is what the answer's usage says: input_tokens has the cached
 // and cache-written tokens in it (input_tokens_details), told apart so
 // each is priced at its rate; no output is billed.
-func (d *decisionRequest) counted(b []byte) Usage {
+func (d *decisionRequest) counted(b []byte) ir.Usage {
 	var a struct {
 		Usage struct {
 			Input   int `json:"input_tokens"`
@@ -86,11 +87,11 @@ func (d *decisionRequest) counted(b []byte) Usage {
 		} `json:"usage"`
 	}
 	if json.Unmarshal(b, &a) != nil {
-		return Usage{}
+		return ir.Usage{}
 	}
 	u := a.Usage
 	read, write := max(u.Details.Cached, 0), max(u.Details.Write, 0)
-	return Usage{Input: max(u.Input-read-write, 0), CacheRead: read, CacheWrite: write}
+	return ir.Usage{Input: max(u.Input-read-write, 0), CacheRead: read, CacheWrite: write}
 }
 
 // canDecide is whether p can serve OpenAI's Decisions API: OpenAI's own

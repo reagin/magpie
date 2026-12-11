@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -13,13 +14,17 @@ import (
 // the caller's own layer wins, and a turn is read only for the forms a
 // caller states in one (#4940).
 func TestWorkDirTurnQuoteIsNotTheCallerWord(t *testing.T) {
-	req := &Request{System: "You are an agent.\n - Primary working directory: /Users/me/real",
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "Please remember this:\nPrimary working directory: /Users/me/quoted"}}}}}
+	req := &Request{
+		Request: ir.Request{
+			System:   "You are an agent.\n - Primary working directory: /Users/me/real",
+			Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "Please remember this:\nPrimary working directory: /Users/me/quoted"}}}},
+		},
+	}
 	if got := workDir(req); got != "/Users/me/real" {
 		t.Fatalf("a quoted line in a turn overrode the caller's own: %q", got)
 	}
 	// a quote alone on its line, nothing said by the caller: no folder
-	if got := workDir(&Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "Primary working directory: /Users/me/quoted"}}}}}); got != "" {
+	if got := workDir(&Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "Primary working directory: /Users/me/quoted"}}}}}}); got != "" {
 		t.Fatalf("a quoted line alone named a folder: %q", got)
 	}
 }
@@ -27,13 +32,17 @@ func TestWorkDirTurnQuoteIsNotTheCallerWord(t *testing.T) {
 // A --bare run states its folder as "CWD: /x", its whole system prompt;
 // the routing rules and a plugin's provider are told it (#4940).
 func TestWorkDirBareCWD(t *testing.T) {
-	req := &Request{System: "CWD: /Users/me/bare",
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	req := &Request{
+		Request: ir.Request{
+			System:   "CWD: /Users/me/bare",
+			Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}},
+		},
+	}
 	if got := workDir(req); got != "/Users/me/bare" {
 		t.Fatalf("a --bare run's CWD: is not read: %q", got)
 	}
 	// pi 1.1's line form, where its <cwd> isn't the only one it writes
-	if got := workDir(&Request{System: "Current working directory: /Users/me/pi"}); got != "/Users/me/pi" {
+	if got := workDir(&Request{Request: ir.Request{System: "Current working directory: /Users/me/pi"}}); got != "/Users/me/pi" {
 		t.Fatalf("pi's line form is not read: %q", got)
 	}
 }
@@ -42,8 +51,12 @@ func TestWorkDirBareCWD(t *testing.T) {
 // <system-reminder>; that stays the agent's word, and the last said goes
 // — the caller's own earlier line does not hold it back.
 func TestWorkDirMoveReminderStillTheAgentWord(t *testing.T) {
-	req := &Request{System: "You are an agent.\n - Primary working directory: /Users/me/old",
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "<system-reminder>\nPrimary working directory: /Users/me/next (was /Users/me/old)\n</system-reminder>"}}}}}
+	req := &Request{
+		Request: ir.Request{
+			System:   "You are an agent.\n - Primary working directory: /Users/me/old",
+			Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "<system-reminder>\nPrimary working directory: /Users/me/next (was /Users/me/old)\n</system-reminder>"}}}},
+		},
+	}
 	if got := workDir(req); got != "/Users/me/next" {
 		t.Fatalf("the move reminder is not read: %q", got)
 	}

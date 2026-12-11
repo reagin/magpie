@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/bridge/bridgesid"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
@@ -89,7 +90,7 @@ done
 	b := body(home)
 	for range 2 {
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(b))
 		if from != "" {
 			r.RemoteAddr = from

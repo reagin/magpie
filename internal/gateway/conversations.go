@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -94,23 +96,23 @@ func recordConversation(w http.ResponseWriter, r *http.Request, proto provider.P
 	}
 }
 
-func conversationParts(role string, parts []Part) []sessions.Part {
+func conversationParts(role string, parts []ir.Part) []sessions.Part {
 	var out []sessions.Part
 	for _, p := range parts {
 		q := sessions.Part{Role: role, Text: p.Text, Kind: string(p.Kind), Name: p.Name}
 		switch p.Kind {
-		case ToolCall:
+		case ir.ToolCall:
 			q.Kind, q.Text = "tool_use", string(redact.ScrubJSON(p.Args))
-		case ToolResult:
+		case ir.ToolResult:
 			q.Role = "tool"
 			if len(p.Images) > 0 {
 				q.Text += "\n[image]"
 			}
-		case Image:
+		case ir.Image:
 			q.Text = "[image]"
-		case File:
-			q.Kind, q.Text = "context", attachmentText(p)
-		case Search:
+		case ir.File:
+			q.Kind, q.Text = "context", ir.AttachmentText(p)
+		case ir.Search:
 			q.Kind, q.Name = "tool_use", "web_search"
 			for _, h := range p.Hits {
 				q.Text += "\n" + h.Title + " " + h.URL
@@ -163,11 +165,11 @@ func conversationOutput(proto provider.Protocol, output []byte) ([]sessions.Part
 		t.Output, err = conversationJSON(proto, trim)
 		t.Cut = t.Cut || err != nil
 	} else if fastjson.BodyHas(trim, "data:") {
-		var c collector
+		var c ir.Collector
 		var completedItems []json.RawMessage
 		decode := decoder(proto)
 		ended := false
-		err = readSSE(bytes.NewReader(output), func(_ string, data string) error {
+		err = sseio.Read(bytes.NewReader(output), func(_ string, data string) error {
 			if data == "[DONE]" {
 				ended = true
 				return nil
@@ -192,14 +194,14 @@ func conversationOutput(proto provider.Protocol, output []byte) ([]sessions.Part
 					completedItems = e.Response.Output
 				}
 			}
-			return decode(data, func(e Event) {
-				if e.Kind == KStop {
+			return decode(data, func(e ir.Event) {
+				if e.Kind == ir.KStop {
 					ended = true
 				}
-				c.add(e)
+				c.Add(e)
 			})
 		})
-		t.Output = conversationParts("assistant", c.finish().Parts)
+		t.Output = conversationParts("assistant", c.Finish().Parts)
 		if proto == provider.Responses && ended && len(completedItems) > 0 {
 			b, _ := json.Marshal(map[string]any{"output": completedItems})
 			if parts, e := conversationJSON(proto, b); e == nil {
@@ -209,8 +211,8 @@ func conversationOutput(proto provider.Protocol, output []byte) ([]sessions.Part
 			}
 		}
 		t.Cut = t.Cut || err != nil || !ended
-		if c.err != "" {
-			t.Output = append(t.Output, sessions.Part{Role: "assistant", Kind: "context", Text: c.err})
+		if c.Err != "" {
+			t.Output = append(t.Output, sessions.Part{Role: "assistant", Kind: "context", Text: c.Err})
 		}
 	} else if len(trim) > 0 {
 		t.Cut = true
@@ -245,11 +247,11 @@ func conversationJSON(proto provider.Protocol, body []byte) ([]sessions.Part, er
 	case provider.Responses:
 		request, _ = json.Marshal(map[string]any{"input": raw["output"]})
 	case provider.Gemini:
-		var c collector
-		if err := decoder(proto)(string(body), c.add); err != nil {
+		var c ir.Collector
+		if err := decoder(proto)(string(body), c.Add); err != nil {
 			return nil, err
 		}
-		return conversationParts("assistant", c.finish().Parts), nil
+		return conversationParts("assistant", c.Finish().Parts), nil
 	default:
 		request, _ = json.Marshal(map[string]any{"messages": []any{map[string]any{"role": "assistant", "content": raw["content"]}}})
 	}

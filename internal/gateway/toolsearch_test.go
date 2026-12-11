@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -46,16 +48,16 @@ func TestToolSearchTranslated(t *testing.T) {
 	if !strings.Contains(string(r.Tools[1].Schema), "query") || !strings.Contains(r.Tools[1].Description, "Tool discovery") {
 		t.Fatalf("tool_search offered as %+v", r.Tools[1])
 	}
-	if !r.Namespaced["tool_search"].Search || r.Namespaced["mcp__cal__create_event"] != (nsTool{Namespace: "mcp__cal", Name: "create_event"}) {
+	if !r.Namespaced["tool_search"].Search || r.Namespaced["mcp__cal__create_event"] != (ir.NamespacedTool{Namespace: "mcp__cal", Name: "create_event"}) {
 		t.Fatalf("named = %+v", r.Namespaced)
 	}
-	var calls, results []Part
+	var calls, results []ir.Part
 	for _, m := range r.Messages {
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case ToolCall:
+			case ir.ToolCall:
 				calls = append(calls, p)
-			case ToolResult:
+			case ir.ToolResult:
 				results = append(results, p)
 			}
 		}
@@ -72,11 +74,11 @@ func TestToolSearchTranslated(t *testing.T) {
 // The model's call to the search goes back to Codex as the
 // tool_search_call Codex runs, with its arguments as an object.
 func TestToolSearchCallStreamedAndRendered(t *testing.T) {
-	req := &Request{Model: "m", Namespaced: map[string]nsTool{"tool_search": {Search: true}}}
+	req := &Request{Request: ir.Request{Model: "m", Namespaced: map[string]ir.NamespacedTool{"tool_search": {Search: true}}}}
 	rec := httptest.NewRecorder()
-	enc := encoder(provider.Responses, newSSEWriter(rec), req)
-	enc.event(Event{Kind: KToolStart, ID: "s2", Name: "tool_search"})
-	enc.event(Event{Kind: KToolArgs, Text: `{"query":"calendar"}`})
+	enc := encoder(provider.Responses, sseio.NewWriter(rec), req)
+	enc.event(ir.Event{Kind: ir.KToolStart, ID: "s2", Name: "tool_search"})
+	enc.event(ir.Event{Kind: ir.KToolArgs, Text: `{"query":"calendar"}`})
 	enc.finish()
 	var items []map[string]any
 	for _, ev := range events(rec.Body.String()) {
@@ -99,7 +101,7 @@ func TestToolSearchCallStreamedAndRendered(t *testing.T) {
 		t.Fatalf("added = %v", items[0])
 	}
 
-	res := Result{Parts: []Part{{Kind: ToolCall, ID: "s3", Name: "tool_search", Args: json.RawMessage(`{"query":"mail"}`)}}}
+	res := ir.Result{Parts: []ir.Part{{Kind: ir.ToolCall, ID: "s3", Name: "tool_search", Args: json.RawMessage(`{"query":"mail"}`)}}}
 	var out struct {
 		Output []map[string]any `json:"output"`
 	}
@@ -274,7 +276,7 @@ func TestToolSearchSummaryIncludesCustomTools(t *testing.T) {
 	var gotText string
 	for _, m := range r.Messages {
 		for _, p := range m.Parts {
-			if p.Kind == ToolResult && p.CallID == "s1" {
+			if p.Kind == ir.ToolResult && p.CallID == "s1" {
 				gotText = p.Text
 			}
 		}

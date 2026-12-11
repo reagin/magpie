@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -353,10 +354,14 @@ func TestGeminiCallsWithoutSignature(t *testing.T) {
 	}
 
 	// the same through magpie's own translation
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "toolu_1", Name: "a"}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "toolu_1", Text: "x"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "toolu_1", Name: "a"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "toolu_1", Text: "x"}}},
+			},
+		},
+	}
 	if out := string(buildChat(r, "gemini-3.8-flash", aiStudioHost, false)); !strings.Contains(out, skipSignature) {
 		t.Errorf("Gemini was sent %s", out)
 	}
@@ -471,11 +476,15 @@ func TestShortenedIDGoesUnsigned(t *testing.T) {
 			if relayed := string(chatCallSignatures(body, true, "google", true)); !strings.Contains(relayed, `"thought_signature":"`+skipSignature+`"`) {
 				t.Fatalf("%q cut to %d: relayed as %s", c.id, n, relayed)
 			}
-			r := &Request{Messages: []Message{
-				{Role: "user", Parts: []Part{{Kind: Text, Text: "list files"}}},
-				{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: cut, Name: "bash"}}},
-				{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: cut, Text: "a.txt"}}},
-			}}
+			r := &Request{
+				Request: ir.Request{
+					Messages: []ir.Message{
+						{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "list files"}}},
+						{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: cut, Name: "bash"}}},
+						{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: cut, Text: "a.txt"}}},
+					},
+				},
+			}
 			unsignCalls(r)
 			if s := r.Messages[1].Parts[0].Signature; s != "" {
 				t.Fatalf("%q cut to %d: the call has a signature of %d characters", c.id, n, len(s))

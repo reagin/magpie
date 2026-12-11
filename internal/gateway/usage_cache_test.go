@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -236,7 +237,7 @@ done
 		{provider.Anthropic, "/v1/messages", `{"model":"claude-haiku-4-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`},
 		{provider.Chat, "/v1/chat/completions", `{"model":"claude-haiku-4-5","temperature":0,"messages":[{"role":"system","content":"classify"},{"role":"user","content":"hi"}]}`},
 	} {
-		var u Usage
+		var u ir.Usage
 		rec := httptest.NewRecorder()
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)), c.proto, p, "claude-haiku-4-5", []byte(c.body), &u); code != 200 {
 			t.Fatalf("%s: %d %s", c.proto, code, msg)

@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -180,14 +180,14 @@ func eventType(data string) string {
 // the shape the protocol gives them. Read as nothing, the stream went on
 // to end as a whole reply with nothing in it, and the agent didn't try
 // again. ok is false for an event that carries no error.
-func carriedError(data string) (ev Event, ok bool) {
+func carriedError(data string) (ev ir.Event, ok bool) {
 	var v struct {
 		Type     json.RawMessage `json:"type"`
 		Error    json.RawMessage `json:"error"`
 		Response json.RawMessage `json:"response"`
 	}
 	if json.Unmarshal([]byte(data), &v) != nil {
-		return Event{}, false
+		return ir.Event{}, false
 	}
 	var t string
 	json.Unmarshal(v.Type, &t)
@@ -195,8 +195,8 @@ func carriedError(data string) (ev Event, ok bool) {
 		Error json.RawMessage `json:"error"`
 	}
 	json.Unmarshal(v.Response, &r)
-	if t != "error" && t != "response.failed" && !carries(v.Error) && !carries(r.Error) {
-		return Event{}, false
+	if t != "error" && t != "response.failed" && !fastjson.Carries(v.Error) && !fastjson.Carries(r.Error) {
+		return ir.Event{}, false
 	}
 	code, status, said := filterRefused(data)
 	if status == 0 {
@@ -204,7 +204,7 @@ func carriedError(data string) (ev Event, ok bool) {
 		// its code and words stand for (#9421)
 		status = cmp.Or(namedStatusOf(r.Error), namedStatusOf(v.Error), eventStatus(data))
 	}
-	return Event{Kind: KError, Text: streamErrorText(data, r.Error, v.Error), Code: code, Status: status, Said: said,
+	return ir.Event{Kind: ir.KError, Text: streamErrorText(data, r.Error, v.Error), Code: code, Status: status, Said: said,
 		Resets: saidResets(data, time.Now()), VendorCode: streamErrorCode(data, code)}, true
 }
 
@@ -258,7 +258,7 @@ func streamErrorCode(data, refused string) string {
 // error said with no words is still told as one.
 func streamErrorText(data string, errs ...json.RawMessage) string {
 	for _, raw := range errs {
-		if !carries(raw) {
+		if !fastjson.Carries(raw) {
 			continue
 		}
 		var s string
@@ -309,7 +309,7 @@ func saidResets(data string, now time.Time) time.Time {
 			At int64 `json:"resets_at"`
 			In int64 `json:"resets_in_seconds"`
 		}
-		if !carries(raw) || json.Unmarshal(raw, &e) != nil {
+		if !fastjson.Carries(raw) || json.Unmarshal(raw, &e) != nil {
 			continue
 		}
 		if t := time.Unix(e.At, 0); e.At > 0 && t.After(now) {
@@ -320,10 +320,4 @@ func saidResets(data string, now time.Time) time.Time {
 		}
 	}
 	return time.Time{}
-}
-
-// carries says whether a JSON value is there and not null.
-func carries(raw json.RawMessage) bool {
-	s := bytes.TrimSpace(raw)
-	return len(s) > 0 && string(s) != "null"
 }

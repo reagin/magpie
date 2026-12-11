@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
@@ -150,7 +151,7 @@ func TestFitEffort(t *testing.T) {
 		{"medium", nil, "medium"}, // levels not known: as asked
 		{"medium", []string{"none"}, "medium"},
 	} {
-		if got := fitEffort(c.want, c.levels); got != c.got {
+		if got := ir.FitEffort(c.want, c.levels); got != c.got {
 			t.Errorf("fitEffort(%q, %v) = %q, want %q", c.want, c.levels, got, c.got)
 		}
 	}

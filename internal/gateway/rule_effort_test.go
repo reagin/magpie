@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -212,7 +213,7 @@ func TestRuleEffortAnthropicMember(t *testing.T) {
 		sent := up.last()
 		th, _ := sent["thinking"].(map[string]any)
 		oc, _ := sent["output_config"].(map[string]any)
-		if th["type"] != "enabled" || th["budget_tokens"] != float64(budgetOf("low")) || oc["effort"] != nil {
+		if th["type"] != "enabled" || th["budget_tokens"] != float64(ir.BudgetOf("low")) || oc["effort"] != nil {
 			t.Fatalf("%s: sent thinking %v output_config %v", body, th, oc)
 		}
 		if r := lastRoute(s); r.Rule == nil || r.Rule.UseEffort != "low" || r.Tries[0].RuleEffort != "low" {

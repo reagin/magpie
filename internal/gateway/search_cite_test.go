@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -185,14 +187,14 @@ func TestNoSearchNoCitations(t *testing.T) {
 	var out struct {
 		Content []map[string]any `json:"content"`
 	}
-	json.Unmarshal(renderAnthropic(Result{Parts: []Part{{Kind: Text, Text: text}}}, "m"), &out)
+	json.Unmarshal(renderAnthropic(ir.Result{Parts: []ir.Part{{Kind: ir.Text, Text: text}}}, "m"), &out)
 	if !reflect.DeepEqual(out.Content, []map[string]any{{"type": "text", "text": text}}) {
 		t.Fatalf("%v", out.Content)
 	}
 	rec := httptest.NewRecorder()
-	e := &anthropicEncoder{w: newSSEWriter(rec), model: "m"}
-	e.event(Event{Kind: KText, Text: "See https://go.dev/dl/."})
-	e.event(Event{Kind: KText, Text: "\nAnd more.\n"})
+	e := &anthropicEncoder{w: sseio.NewWriter(rec), model: "m"}
+	e.event(ir.Event{Kind: ir.KText, Text: "See https://go.dev/dl/."})
+	e.event(ir.Event{Kind: ir.KText, Text: "\nAnd more.\n"})
 	e.finish()
 	blocks, _ := textBlocksOf(t, rec.Body.String(), true)
 	if !reflect.DeepEqual(blocks, []citedBlock{{Text: text}}) || strings.Contains(rec.Body.String(), "citation") {
@@ -203,7 +205,7 @@ func TestNoSearchNoCitations(t *testing.T) {
 // A URL is cited only whole: a longer path, a query or another host is
 // not the page found.
 func TestCitesOnlyTheWholeURL(t *testing.T) {
-	hits := []Hit{{Title: "A", URL: "https://x.dev/a/"}, {Title: "B", URL: "https://x.dev/b"}}
+	hits := []ir.Hit{{Title: "A", URL: "https://x.dev/a/"}, {Title: "B", URL: "https://x.dev/b"}}
 	for line, want := range map[string][]string{
 		"https://x.dev/a":                      {"https://x.dev/a/"},
 		"(https://x.dev/a/), https://x.dev/b.": {"https://x.dev/a/", "https://x.dev/b"},

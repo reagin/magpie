@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,7 +21,7 @@ func gatherMessages(rd io.Reader) ([]byte, int, error) {
 	open := map[int]*messageBlock{}
 	var failure []byte
 	done := errors.New("message stopped")
-	err := readSSE(rd, func(event, data string) error {
+	err := sseio.Read(rd, func(event, data string) error {
 		var e struct {
 			Type                  string
 			Message, Usage, Delta obj

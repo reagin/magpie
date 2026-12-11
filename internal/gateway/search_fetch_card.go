@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/usage/budget"
 )
 
@@ -43,13 +44,13 @@ func fetchCardID() string { return fetchCardMark + newID() }
 
 // fetchCardEvent is the card of the web_fetch a asked, which answered got
 // or failed with err.
-func fetchCardEvent(a fetchArgs, got string, err error) Event {
-	ev := Event{Kind: KFetch, Text: fetchCardInput(a)}
+func fetchCardEvent(a fetchArgs, got string, err error) ir.Event {
+	ev := ir.Event{Kind: ir.KFetch, Text: fetchCardInput(a)}
 	if err != nil {
 		ev.Code = fetchErrorCode(a.URL, err)
 		return ev
 	}
-	ev.Hits = []Hit{fetchCardHit(a.URL, got)}
+	ev.Hits = []ir.Hit{fetchCardHit(a.URL, got)}
 	return ev
 }
 
@@ -84,8 +85,8 @@ func fetchErrorCode(asked string, err error) string {
 
 // fetchCardHit is the page a web_fetch answer (fetchPart's) tells of: the
 // URL it was read from, its title, and the start of its text.
-func fetchCardHit(asked, got string) Hit {
-	h := Hit{URL: strings.TrimSpace(asked)}
+func fetchCardHit(asked, got string) ir.Hit {
+	h := ir.Hit{URL: strings.TrimSpace(asked)}
 	head, text, _ := strings.Cut(got, "\n\n")
 	for line := range strings.SplitSeq(head, "\n") {
 		switch {
@@ -120,7 +121,7 @@ func fetchCallBlock(id, input string, full bool) map[string]any {
 
 // fetchResultBlock is the web_fetch_tool_result block of a web_fetch card:
 // the page read, or the error_code of a fetch that failed.
-func fetchResultBlock(id string, hits []Hit, code string) map[string]any {
+func fetchResultBlock(id string, hits []ir.Hit, code string) map[string]any {
 	if code != "" || len(hits) == 0 {
 		return map[string]any{"type": "web_fetch_tool_result", "tool_use_id": id,
 			"content": map[string]any{"type": "web_fetch_tool_result_error", "error_code": cmp.Or(code, "unavailable")}}

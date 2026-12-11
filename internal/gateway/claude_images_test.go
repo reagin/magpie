@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -57,7 +58,7 @@ func TestClaudeReplayFitsATallImage(t *testing.T) {
 		`{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"` + img + `"}},{"type":"text","text":"what is it"}]},` +
 		`{"role":"assistant","content":[{"type":"text","text":"a long page"}]},` +
 		`{"role":"user","content":"and its title?"}]}`
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		t.Fatalf("%d %s", code, msg)
 	}
@@ -140,7 +141,7 @@ func TestClaudeImagePNGAndToolResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	wide := base64.StdEncoding.EncodeToString(b.Bytes())
-	res := mcpResult(Part{Text: "shot", Images: []Part{{MediaType: "image/png", Data: wide}}})
+	res := mcpResult(ir.Part{Text: "shot", Images: []ir.Part{{MediaType: "image/png", Data: wide}}})
 	if len(res.Content) != 2 {
 		t.Fatalf("%d contents", len(res.Content))
 	}

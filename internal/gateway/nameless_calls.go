@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A tool call that names no function runs nowhere, so it is no call. An
@@ -48,7 +49,7 @@ func withoutNamelessCalls(r *Request) {
 	gone := map[string]bool{}
 	for _, m := range r.Messages {
 		for _, p := range m.Parts {
-			if p.Kind == ToolCall && p.Name == "" {
+			if p.Kind == ir.ToolCall && p.Name == "" {
 				found = true
 				if p.ID != "" {
 					gone[p.ID] = true
@@ -59,23 +60,23 @@ func withoutNamelessCalls(r *Request) {
 	if !found {
 		return
 	}
-	msgs := make([]Message, 0, len(r.Messages))
+	msgs := make([]ir.Message, 0, len(r.Messages))
 	sig := "" // a left-out call's signature, for the next named call of its step
 	for _, m := range r.Messages {
 		if m.Role != "assistant" {
 			sig = ""
 		}
-		parts := make([]Part, 0, len(m.Parts))
+		parts := make([]ir.Part, 0, len(m.Parts))
 		for _, p := range m.Parts {
 			switch {
-			case p.Kind == ToolCall && p.Name == "":
+			case p.Kind == ir.ToolCall && p.Name == "":
 				if sig == "" {
 					sig = p.Signature
 				}
 				continue
-			case p.Kind == ToolResult && p.Standalone == nil && p.CallID != "" && gone[p.CallID]:
+			case p.Kind == ir.ToolResult && p.Standalone == nil && p.CallID != "" && gone[p.CallID]:
 				continue
-			case p.Kind == ToolCall && sig != "":
+			case p.Kind == ir.ToolCall && sig != "":
 				if p.Signature == "" {
 					p.Signature = sig
 				}
@@ -104,9 +105,9 @@ type namelessEncoder struct {
 	sig             string // a left-out call's Gemini signature, for the next named call
 }
 
-func (e *namelessEncoder) event(ev Event) {
+func (e *namelessEncoder) event(ev ir.Event) {
 	switch ev.Kind {
-	case KToolStart:
+	case ir.KToolStart:
 		if e.dropping = ev.Name == ""; e.dropping {
 			e.nameless = true
 			if e.sig == "" {
@@ -119,16 +120,16 @@ func (e *namelessEncoder) event(ev Event) {
 			ev.ID = handedSignature(ev.ID, e.sig)
 			e.sig = ""
 		}
-	case KToolArgs:
+	case ir.KToolArgs:
 		if e.dropping {
 			return
 		}
-	case KStop:
+	case ir.KStop:
 		e.dropping = false
 		if ev.Stop == "tool" && e.nameless && !e.named {
 			ev.Stop = "stop"
 		}
-	case KAlive, KUsage, KStart:
+	case ir.KAlive, ir.KUsage, ir.KStart:
 		// nothing of the reply's content: the open call stays open
 	default:
 		e.dropping = false
@@ -140,12 +141,12 @@ func (e *namelessEncoder) event(ev Event) {
 // function, ended "stop" when those were all its calls. A Gemini
 // signature a left-out call's id carried goes on the id of the named
 // call after it (handedSignature).
-func namelessResult(res Result) Result {
+func namelessResult(res ir.Result) ir.Result {
 	dropped, named := false, false
 	sig := ""
-	var parts []Part
+	var parts []ir.Part
 	for _, p := range res.Parts {
-		if p.Kind == ToolCall {
+		if p.Kind == ir.ToolCall {
 			if p.Name == "" {
 				dropped = true
 				if sig == "" {

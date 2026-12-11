@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -35,7 +36,7 @@ var (
 func (h *resumeHarness) askRaw(body string) int {
 	h.t.Helper()
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 	code, _ := h.s.serveClaudeSubscription(rec, r, provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	return code

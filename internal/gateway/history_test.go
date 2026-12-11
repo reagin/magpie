@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -32,7 +33,7 @@ func historyNoon(t *testing.T) time.Time {
 func TestHistoryKeepsSessionAndTokenTiers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := historyNoon(t)
-	records := routeUsage("relay", "m", "0123456789", Usage{Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40}, "", "")
+	records := routeUsage("relay", "m", "0123456789", ir.Usage{Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40}, "", "")
 	saveRoute(Route{ID: 1, Time: now, Session: "conversation", ParentSession: "parent-conversation", Kind: "thread_title", Usage: records, Done: true})
 	saveRoute(Route{ID: 2, Time: now, Tokens: 1000, Done: true}) // legacy route
 	pruneHistory(HistoryDir(), now.AddDate(0, 0, 1))

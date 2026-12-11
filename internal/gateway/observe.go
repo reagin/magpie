@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -114,7 +115,7 @@ func agentSummaryAsk(body []byte) bool {
 		return false
 	}
 	p := last.Parts[len(last.Parts)-1]
-	if p.Kind != Text {
+	if p.Kind != ir.Text {
 		return false
 	}
 	ask := strings.TrimSpace(p.Text)
@@ -138,10 +139,10 @@ func (o *observed) attempt(call Call, attempt Try, providerID, effort string, he
 	if o == nil {
 		return
 	}
-	u := call.Usage.billed()
+	u := call.Usage.Billed()
 	rec := usage.Record{RouteID: o.routeID, Time: attempt.Start, Agent: call.Agent,
 		Provider: providerID, Model: attempt.Model, Requested: call.Model, Served: u.Served, Effort: effort,
-		Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, CacheUnknown: u.cacheNotCounted(), Reasoning: u.Reasoning,
+		Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, CacheUnknown: u.CacheNotCounted(), Reasoning: u.Reasoning,
 		Millis: time.Since(attempt.Start).Milliseconds(), Status: attempt.Status, TTFT: attempt.TTFT, FirstText: attempt.FirstText, FirstReasoning: attempt.FirstReasoning, ReasoningHidden: attempt.ReasoningHidden, CallerKeyName: o.keyName}
 	canceledAs(&rec, attempt.Status, attempt.Error)
 	if wanted := usage.ObservedBodies(); wanted != usage.NoBodies {

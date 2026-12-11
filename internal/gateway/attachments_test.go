@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -38,17 +39,17 @@ func TestGeminiSnakeCaseParts(t *testing.T) {
 		t.Fatalf("messages: %+v", r.Messages)
 	}
 	got := r.Messages[0].Parts
-	if len(got) != 4 || got[1].Kind != Image || got[1].MediaType != "image/jpeg" || got[1].Data != "SU1H" ||
-		got[2].Kind != File || got[2].MediaType != "application/pdf" || got[2].Data != "UERG" ||
-		got[3].Kind != File || got[3].URL != "gs://b/doc.pdf" {
+	if len(got) != 4 || got[1].Kind != ir.Image || got[1].MediaType != "image/jpeg" || got[1].Data != "SU1H" ||
+		got[2].Kind != ir.File || got[2].MediaType != "application/pdf" || got[2].Data != "UERG" ||
+		got[3].Kind != ir.File || got[3].URL != "gs://b/doc.pdf" {
 		t.Fatalf("the user's parts: %+v", got)
 	}
 	call := r.Messages[1].Parts
-	if len(call) != 1 || call[0].Kind != ToolCall || call[0].Name != "read" || !strings.Contains(string(call[0].Args), `"file_path":"/a_b"`) {
+	if len(call) != 1 || call[0].Kind != ir.ToolCall || call[0].Name != "read" || !strings.Contains(string(call[0].Args), `"file_path":"/a_b"`) {
 		t.Fatalf("the call: %+v", call)
 	}
 	res := r.Messages[2].Parts
-	if len(res) != 1 || res[0].Kind != ToolResult || !strings.Contains(res[0].Text, "line_count") {
+	if len(res) != 1 || res[0].Kind != ir.ToolResult || !strings.Contains(res[0].Text, "line_count") {
 		t.Fatalf("the result: %+v", res)
 	}
 }
@@ -85,9 +86,9 @@ func TestChatFilePart(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := r.Messages[0].Parts
-	if len(parts) != 4 || parts[1].Kind != File || parts[1].MediaType != "application/pdf" || parts[1].Data != "UERG" ||
-		parts[2].Kind != File || parts[2].MediaType != "application/pdf" || parts[2].Data != "QkFSRQ==" ||
-		parts[3].Kind != File || parts[3].URL != "file-abc" {
+	if len(parts) != 4 || parts[1].Kind != ir.File || parts[1].MediaType != "application/pdf" || parts[1].Data != "UERG" ||
+		parts[2].Kind != ir.File || parts[2].MediaType != "application/pdf" || parts[2].Data != "QkFSRQ==" ||
+		parts[3].Kind != ir.File || parts[3].URL != "file-abc" {
 		t.Fatalf("parts: %+v", parts)
 	}
 	var sent struct {

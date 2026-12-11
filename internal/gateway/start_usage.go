@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -49,10 +50,10 @@ import (
 
 // startUsage is the usage message_start tells: u, the upstream's count by
 // then, or, when it counted no prompt yet, req's estimate as its input.
-func startUsage(u Usage, req *Request) aUsage {
-	out := u.anthropic()
+func startUsage(u ir.Usage, req *Request) aUsage {
+	out := anthropicUsage(u)
 	out.ServerToolUse, out.Deferred = nil, nil
-	if u.prompt() == 0 && req != nil {
+	if u.Prompt() == 0 && req != nil {
 		out.InputTokens, _ = estimateWithImages(req)
 	}
 	return out

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -90,7 +91,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 			t.Fatal(err)
 		}
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)).WithContext(ctx)
 		if code, msg := srv.serveClaudeSubscription(rec, req, from, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%s: %d %s", from, code, msg)

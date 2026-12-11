@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -15,8 +17,8 @@ import (
 // non-streaming text; once streaming output has begun a failure is a
 // terminal error event. It is for the backends that report their own
 // statuses; name is the backend's, for an answer that never came.
-func relayStatus(w http.ResponseWriter, from provider.Protocol, name string, req *Request, events <-chan Event, usage *Usage, abort context.CancelFunc) (int, string) {
-	fail := func(ev Event) (int, string) {
+func relayStatus(w http.ResponseWriter, from provider.Protocol, name string, req *Request, events <-chan ir.Event, usage *ir.Usage, abort context.CancelFunc) (int, string) {
+	fail := func(ev ir.Event) (int, string) {
 		abort()
 		code := ev.Status
 		if code < 400 || code > 599 {
@@ -26,28 +28,28 @@ func relayStatus(w http.ResponseWriter, from provider.Protocol, name string, req
 		return writeError(w, from, code, ev.Text), ev.Text
 	}
 	if req.Stream {
-		var head []Event
+		var head []ir.Event
 		for ev := range events {
-			if ev.Kind == KError {
+			if ev.Kind == ir.KError {
 				return fail(ev)
 			}
 			head = append(head, ev)
-			if ev.Kind != KStart && ev.Kind != KUsage {
+			if ev.Kind != ir.KStart && ev.Kind != ir.KUsage {
 				break
 			}
 		}
-		if len(head) == 0 || head[len(head)-1].Kind == KStart || head[len(head)-1].Kind == KUsage {
-			return fail(Event{Text: name + " ended without an answer"})
+		if len(head) == 0 || head[len(head)-1].Kind == ir.KStart || head[len(head)-1].Kind == ir.KUsage {
+			return fail(ir.Event{Text: name + " ended without an answer"})
 		}
-		sw := newSSEWriter(w)
+		sw := sseio.NewWriter(w)
 		enc := encoder(from, sw, req, usage)
 		var failed string
-		see := func(ev Event) bool {
-			if ev.Kind == KStart || ev.Kind == KUsage {
-				usage.add(ev.Usage)
+		see := func(ev ir.Event) bool {
+			if ev.Kind == ir.KStart || ev.Kind == ir.KUsage {
+				usage.Add(ev.Usage)
 			}
 			enc.event(ev)
-			if ev.Kind == KError {
+			if ev.Kind == ir.KError {
 				failed = ev.Text
 				return false
 			}
@@ -65,15 +67,15 @@ func relayStatus(w http.ResponseWriter, from provider.Protocol, name string, req
 		enc.finish()
 		return 200, ""
 	}
-	var col collector
+	var col ir.Collector
 	for ev := range events {
-		if ev.Kind == KError {
+		if ev.Kind == ir.KError {
 			return fail(ev)
 		}
-		col.add(ev)
+		col.Add(ev)
 	}
-	res := col.finish()
-	usage.add(res.Usage)
+	res := col.Finish()
+	usage.Add(res.Usage)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
 	w.Write(renderUsage(from, res, req, usage))

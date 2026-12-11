@@ -8,6 +8,8 @@ import (
 	imagepng "image/png"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A run started anew for a conversation with replies in it is told it in
@@ -15,14 +17,18 @@ import (
 // was sent in them, apart from the turn to answer now (#1365). Told as one
 // stretch of Human:/Assistant: text, every image in it read as just sent.
 func TestClaudePromptMarksEarlierTurns(t *testing.T) {
-	img := Part{Kind: Image, MediaType: "image/png", Data: "iVBORw0KGgo="}
-	req := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "look at this"}, img}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "a cat"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "and this one"}, img}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c1", Name: "read", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c1", Text: "ok"}, img}},
-	}}
+	img := ir.Part{Kind: ir.Image, MediaType: "image/png", Data: "iVBORw0KGgo="}
+	req := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "look at this"}, img}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "a cat"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "and this one"}, img}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "read", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c1", Text: "ok"}, img}},
+			},
+		},
+	}
 	blocks, err := renderClaudePrompt(req)
 	if err != nil {
 		t.Fatal(err)
@@ -53,8 +59,8 @@ func TestClaudePromptMarksEarlierTurns(t *testing.T) {
 	}
 
 	// a first turn, or a conversation with no reply in it, is told as before
-	for _, msgs := range [][]Message{req.Messages[:1], {req.Messages[0], req.Messages[0]}} {
-		blocks, _ := renderClaudePrompt(&Request{Messages: msgs})
+	for _, msgs := range [][]ir.Message{req.Messages[:1], {req.Messages[0], req.Messages[0]}} {
+		blocks, _ := renderClaudePrompt(&Request{Request: ir.Request{Messages: msgs}})
 		b, _ := json.Marshal(blocks)
 		if strings.Contains(string(b), "conversation_history") || strings.Contains(string(b), "current_turn") {
 			t.Fatalf("marked a conversation with no reply: %s", b)
@@ -132,16 +138,16 @@ func TestClaudePromptSaysWhoseImageNotesAre(t *testing.T) {
 // another computer. The turn says the images are in it, in a run told the
 // whole conversation and in a turn told to a saved session.
 func TestClaudePromptSaysToolResultImagesAreAttached(t *testing.T) {
-	img := Part{MediaType: "image/png", Data: "iVBORw0KGgo="}
-	calls := make([]Part, 7)
-	results := make([]Part, 7)
+	img := ir.Part{MediaType: "image/png", Data: "iVBORw0KGgo="}
+	calls := make([]ir.Part, 7)
+	results := make([]ir.Part, 7)
 	for i := range calls {
 		id := "call_" + string(rune('a'+i))
-		calls[i] = Part{Kind: ToolCall, ID: id, Name: "view", Args: json.RawMessage(`{}`)}
-		results[i] = Part{Kind: ToolResult, CallID: id, Text: "Read image file [image/png]", Images: []Part{img}}
+		calls[i] = ir.Part{Kind: ir.ToolCall, ID: id, Name: "view", Args: json.RawMessage(`{}`)}
+		results[i] = ir.Part{Kind: ir.ToolResult, CallID: id, Text: "Read image file [image/png]", Images: []ir.Part{img}}
 	}
-	msgs := []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "look at the seven pictures"}}},
+	msgs := []ir.Message{
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "look at the seven pictures"}}},
 		{Role: "assistant", Parts: calls},
 		{Role: "user", Parts: results},
 	}
@@ -161,8 +167,8 @@ func TestClaudePromptSaysToolResultImagesAreAttached(t *testing.T) {
 		}
 		return all.String()
 	}
-	tools := []Tool{{Name: "view"}}
-	blocks, err := renderClaudePrompt(&Request{Messages: msgs, Tools: tools})
+	tools := []ir.Tool{{Name: "view"}}
+	blocks, err := renderClaudePrompt(&Request{Request: ir.Request{Messages: msgs, Tools: tools}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +179,7 @@ func TestClaudePromptSaysToolResultImagesAreAttached(t *testing.T) {
 		t.Fatalf("the saved session's turn doesn't say the images are attached:\n%s", got)
 	}
 	// no image, no note
-	blocks, _ = renderClaudePrompt(&Request{Messages: msgs[:1]})
+	blocks, _ = renderClaudePrompt(&Request{Request: ir.Request{Messages: msgs[:1]}})
 	if got, _ := json.Marshal(blocks); strings.Contains(string(got), "image content") {
 		t.Fatalf("a turn with no image has the note: %s", got)
 	}

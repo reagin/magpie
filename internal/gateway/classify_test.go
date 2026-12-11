@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -255,7 +256,7 @@ func TestIntentNotAskedWhenItCantMatter(t *testing.T) {
 	}
 	// an image alone has no words to classify: not asked, nothing matches
 	g, ms, _ := provider.FindGroup("group/r")
-	img := &Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Image}}}}}
+	img := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Image}}}}}}
 	asked := 0
 	hit := ruleFor("img", g, ms, img, "claude", func(access.Identity, string, []string, before, bool, string) (verdict, error) {
 		asked++
@@ -488,16 +489,20 @@ func TestIntentAnswerKept(t *testing.T) {
 }
 
 func TestUserText(t *testing.T) {
-	req := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "first"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "ok"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "<system-reminder>\nx\n</system-reminder>"}, {Kind: Text, Text: "  second  "}}},
-	}}
+	req := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "first"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "ok"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "<system-reminder>\nx\n</system-reminder>"}, {Kind: ir.Text, Text: "  second  "}}},
+			},
+		},
+	}
 	if got := userText(req); got != "second" {
 		t.Fatalf("%q", got)
 	}
 	big := strings.Repeat("a", 3000) + strings.Repeat("m", 5000) + strings.Repeat("z", 1000)
-	got := userText(&Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: big}}}}})
+	got := userText(&Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: big}}}}}})
 	if !strings.HasPrefix(got, strings.Repeat("a", 3000)+"\n…\n") || !strings.HasSuffix(got, strings.Repeat("z", 1000)) || strings.Contains(got, "m") {
 		t.Fatalf("%d", len(got))
 	}

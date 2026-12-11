@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -194,7 +195,7 @@ func geminiFreeObjects(body []byte) []byte {
 // freeObjectPaths are the JSON-text parameters of each tool the client
 // declared, by its name, for reading a Gemini model's calls back; nil
 // when there are none.
-func freeObjectPaths(tools []Tool) map[string][]freeArgPath {
+func freeObjectPaths(tools []ir.Tool) map[string][]freeArgPath {
 	var out map[string][]freeArgPath
 	for _, t := range tools {
 		if len(t.Schema) == 0 {
@@ -217,7 +218,7 @@ func freeObjectPathsOf(body []byte) map[string][]freeArgPath {
 	if !tools.IsArray() {
 		return nil
 	}
-	var list []Tool
+	var list []ir.Tool
 	tools.ForEach(func(_, tool gjson.Result) bool {
 		name := tool.Get("function.name")
 		if !name.Exists() {
@@ -225,7 +226,7 @@ func freeObjectPathsOf(body []byte) map[string][]freeArgPath {
 		}
 		for _, at := range []string{"function.parameters", "parameters", "input_schema"} {
 			if root := tool.Get(at); root.IsObject() && name.String() != "" {
-				list = append(list, Tool{Name: name.String(), Schema: json.RawMessage(root.Raw)})
+				list = append(list, ir.Tool{Name: name.String(), Schema: json.RawMessage(root.Raw)})
 			}
 		}
 		return true
@@ -315,13 +316,13 @@ type freeEncoder struct {
 	req   *Request
 }
 
-func (e *freeEncoder) event(ev Event) {
-	if ev.Kind == KToolArgs && e.open {
+func (e *freeEncoder) event(ev ir.Event) {
+	if ev.Kind == ir.KToolArgs && e.open {
 		e.held.WriteString(ev.Text)
 		return
 	}
 	e.release()
-	if ev.Kind == KToolStart {
+	if ev.Kind == ir.KToolStart {
 		if ps := e.req.Free[ev.Name]; len(ps) > 0 {
 			e.paths, e.open = ps, true
 		}
@@ -337,7 +338,7 @@ func (e *freeEncoder) release() {
 	text := e.held.String()
 	e.held.Reset()
 	if text != "" {
-		e.streamEncoder.event(Event{Kind: KToolArgs, Text: freeArgs(text, e.paths)})
+		e.streamEncoder.event(ir.Event{Kind: ir.KToolArgs, Text: freeArgs(text, e.paths)})
 	}
 }
 
@@ -348,19 +349,19 @@ func (e *freeEncoder) finish() {
 
 // freeResult is a Gemini model's whole reply with its calls' free objects
 // read back.
-func freeResult(res Result, tools map[string][]freeArgPath) Result {
+func freeResult(res ir.Result, tools map[string][]freeArgPath) ir.Result {
 	if len(tools) == 0 {
 		return res
 	}
-	var parts []Part
+	var parts []ir.Part
 	for i, p := range res.Parts {
 		ps := tools[p.Name]
-		if p.Kind != ToolCall || len(p.Args) == 0 || len(ps) == 0 {
+		if p.Kind != ir.ToolCall || len(p.Args) == 0 || len(ps) == 0 {
 			continue
 		}
 		if a := freeArgs(string(p.Args), ps); a != string(p.Args) {
 			if parts == nil {
-				parts = append([]Part(nil), res.Parts...)
+				parts = append([]ir.Part(nil), res.Parts...)
 			}
 			parts[i].Args = json.RawMessage(a)
 		}

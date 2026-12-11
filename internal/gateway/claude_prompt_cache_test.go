@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"net/http/httptest"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // The caller's instructions are a block of their own, marked for an hour's
@@ -19,7 +21,7 @@ import (
 // hour's cache too, as a 1h mark may not follow a 5m one.
 func TestClaudeInstructionsCachedApart(t *testing.T) {
 	for _, said := range []string{"one", "two"} {
-		blocks, err := renderClaudePrompt(&Request{System: "rules", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: said}}}}})
+		blocks, err := renderClaudePrompt(&Request{Request: ir.Request{System: "rules", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: said}}}}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -33,7 +35,7 @@ func TestClaudeInstructionsCachedApart(t *testing.T) {
 			t.Fatalf("messages: %v", blocks[1])
 		}
 	}
-	blocks, _ := renderClaudePrompt(&Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}})
+	blocks, _ := renderClaudePrompt(&Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}})
 	if len(blocks) != 1 || blocks[0]["cache_control"] != nil {
 		t.Fatalf("no instructions: %v", blocks)
 	}
@@ -318,15 +320,15 @@ func TestClaudeInstructionsWithoutBillingHeader(t *testing.T) {
 // anew wrote all of it again (a change of tools, a turn that missed its run).
 func TestClaudeHistoryCachedAcrossNewRuns(t *testing.T) {
 	conversation := func(replies int) *Request {
-		req := &Request{System: "rules", Tools: []Tool{{Name: "read"}}}
+		req := &Request{Request: ir.Request{System: "rules", Tools: []ir.Tool{{Name: "read"}}}}
 		for i := 0; i < replies; i++ {
 			req.Messages = append(req.Messages,
-				Message{Role: "user", Parts: []Part{{Kind: Text, Text: fmt.Sprintf("question %d", i)}}},
-				Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: fmt.Sprintf("answer %d", i)}, {Kind: ToolCall, ID: fmt.Sprintf("c%d", i), Name: "read", Args: json.RawMessage(`{"path":"a"}`)}}},
-				Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: fmt.Sprintf("c%d", i), Text: "contents"}}},
-				Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: fmt.Sprintf("done %d", i)}}})
+				ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: fmt.Sprintf("question %d", i)}}},
+				ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: fmt.Sprintf("answer %d", i)}, {Kind: ir.ToolCall, ID: fmt.Sprintf("c%d", i), Name: "read", Args: json.RawMessage(`{"path":"a"}`)}}},
+				ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: fmt.Sprintf("c%d", i), Text: "contents"}}},
+				ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: fmt.Sprintf("done %d", i)}}})
 		}
-		req.Messages = append(req.Messages, Message{Role: "user", Parts: []Part{{Kind: Text, Text: "the turn to answer"}}})
+		req.Messages = append(req.Messages, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "the turn to answer"}}})
 		return req
 	}
 	marked := func(blocks []map[string]any) []int {
@@ -379,16 +381,16 @@ func TestClaudeHistoryCachedAcrossNewRuns(t *testing.T) {
 // the earlier one wrote (#1716, JinJieBeWater).
 func TestClaudeToolLoopCachedAcrossNewRuns(t *testing.T) {
 	loop := func(rounds int, ask string) *Request {
-		req := &Request{System: "rules", Tools: []Tool{{Name: "read"}}}
-		req.Messages = append(req.Messages, Message{Role: "user", Parts: []Part{{Kind: Text, Text: "the task"}}})
+		req := &Request{Request: ir.Request{System: "rules", Tools: []ir.Tool{{Name: "read"}}}}
+		req.Messages = append(req.Messages, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "the task"}}})
 		for i := 0; i < rounds; i++ {
-			last := []Part{{Kind: ToolResult, CallID: fmt.Sprintf("c%d", i), Text: "contents"}}
+			last := []ir.Part{{Kind: ir.ToolResult, CallID: fmt.Sprintf("c%d", i), Text: "contents"}}
 			if i == rounds-1 {
-				last = append(last, Part{Kind: Text, Text: ask})
+				last = append(last, ir.Part{Kind: ir.Text, Text: ask})
 			}
 			req.Messages = append(req.Messages,
-				Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: fmt.Sprintf("c%d", i), Name: "read", Args: json.RawMessage(`{"path":"a"}`)}}},
-				Message{Role: "user", Parts: last})
+				ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: fmt.Sprintf("c%d", i), Name: "read", Args: json.RawMessage(`{"path":"a"}`)}}},
+				ir.Message{Role: "user", Parts: last})
 		}
 		return req
 	}
@@ -426,7 +428,7 @@ func TestClaudeToolLoopCachedAcrossNewRuns(t *testing.T) {
 	}
 	// the last message is never in a chunk, when it would end one either
 	even := loop(15, "summarize at the end of a chunk")
-	even.Messages = append([]Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "context"}}}}, even.Messages...)
+	even.Messages = append([]ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "context"}}}}, even.Messages...)
 	if len(even.Messages)%historyChunk != 0 {
 		t.Fatalf("%d messages", len(even.Messages))
 	}

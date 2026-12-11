@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -156,8 +157,8 @@ func TestClaudeClientCacheClassifierWithoutHeader(t *testing.T) {
 		body := classifierBody(t, grown)
 		r := httptest.NewRequest("POST", "/v1/messages", bytes.NewReader(body))
 		w := httptest.NewRecorder()
-		s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "test", body, &Usage{},
-			func(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+		s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "test", body, &ir.Usage{},
+			func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 				rounds[i] = req
 				return nil, nil, fmt.Errorf("stop before a run starts")
 			})
@@ -195,8 +196,8 @@ func TestClaudeClientCacheClassifierBadMarksServedAsBefore(t *testing.T) {
 	var got *Request
 	r := httptest.NewRequest("POST", "/v1/messages", bytes.NewReader(body))
 	w := httptest.NewRecorder()
-	s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "test", body, &Usage{},
-		func(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+	s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "test", body, &ir.Usage{},
+		func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 			got = req
 			return nil, nil, fmt.Errorf("stop before a run starts")
 		})

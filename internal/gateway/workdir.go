@@ -31,6 +31,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -106,7 +107,7 @@ func workPlace(req *Request) (dir, git string) {
 			forms = callerForms // the caller's own, said after its instructions
 		}
 		for _, p := range m.Parts {
-			if p.Kind == Text {
+			if p.Kind == ir.Text {
 				look(p.Text, forms)
 			}
 		}

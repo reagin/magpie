@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -85,11 +86,16 @@ func TestMovedCountTokensEstimated(t *testing.T) {
 
 // thoughtChat is a fast request with an assistant turn that reasoned, and
 // chatBody the chat request built of it for host.
-var thoughtChat = &Request{Fast: true, Messages: []Message{
-	{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-	{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "pondered"}, {Kind: Text, Text: "hello"}}},
-	{Role: "user", Parts: []Part{{Kind: Text, Text: "again"}}},
-}}
+var thoughtChat = &Request{
+	Request: ir.Request{
+		Fast: true,
+		Messages: []ir.Message{
+			{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+			{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "pondered"}, {Kind: ir.Text, Text: "hello"}}},
+			{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "again"}}},
+		},
+	},
+}
 
 func chatBody(t *testing.T, host string) map[string]any {
 	t.Helper()
@@ -150,11 +156,15 @@ func TestTraceNamesMovedAccount(t *testing.T) {
 // built-ins sent it, "Error: " first, and Cursor's as is_error, which its
 // plugin reads; no other chat upstream is told either.
 func TestPluginToolFailureSaid(t *testing.T) {
-	failed := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "go"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c1", Name: "Bash", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c1", Text: "exit status 1", IsError: true}}},
-	}}
+	failed := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "Bash", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c1", Text: "exit status 1", IsError: true}}},
+			},
+		},
+	}
 	tool := func(host string) map[string]any {
 		var m struct{ Messages []map[string]any }
 		if err := json.Unmarshal(buildChat(failed, "m", host, false), &m); err != nil {

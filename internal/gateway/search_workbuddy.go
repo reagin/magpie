@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -47,7 +48,7 @@ const (
 func wbSearches(p provider.Provider) bool { return drawsWorkBuddy(p) }
 
 // wbSearch asks p's WorkBuddy site to search the web.
-func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string) (string, []Hit, error) {
+func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	origin := p.Origin(ctx)
 	if origin == "" {
 		return "", nil, fmt.Errorf("%s: no site to search with", p.Name)

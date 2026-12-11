@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -174,16 +175,16 @@ type crEncoder struct {
 	args crDropper
 }
 
-func (e *crEncoder) event(ev Event) {
+func (e *crEncoder) event(ev ir.Event) {
 	switch ev.Kind {
-	case KToolArgs:
+	case ir.KToolArgs:
 		if ev.Text = e.args.write(ev.Text); ev.Text == "" {
 			return // held: what the next piece may finish
 		}
-	case KToolStart:
+	case ir.KToolStart:
 		e.say(e.args.flush()) // the last call's tail, before this one opens
 		e.args = crDropper{}
-	case KStop:
+	case ir.KStop:
 		e.say(e.args.flush())
 	}
 	e.streamEncoder.event(ev)
@@ -193,21 +194,21 @@ func (e *crEncoder) event(ev Event) {
 // that turned out to be a lone \r, and says anything else as it came.
 func (e *crEncoder) say(tail string) {
 	if tail != "" {
-		e.streamEncoder.event(Event{Kind: KToolArgs, Text: tail})
+		e.streamEncoder.event(ir.Event{Kind: ir.KToolArgs, Text: tail})
 	}
 }
 
 // crResult is a whole reply from one of those models with the stitched CR
 // of its calls' arguments dropped.
-func crResult(res Result) Result {
-	var parts []Part
+func crResult(res ir.Result) ir.Result {
+	var parts []ir.Part
 	for i, p := range res.Parts {
-		if p.Kind != ToolCall || len(p.Args) == 0 {
+		if p.Kind != ir.ToolCall || len(p.Args) == 0 {
 			continue
 		}
 		if a := dropCR(string(p.Args)); a != string(p.Args) {
 			if parts == nil {
-				parts = append([]Part(nil), res.Parts...)
+				parts = append([]ir.Part(nil), res.Parts...)
 			}
 			parts[i].Args = json.RawMessage(a)
 		}

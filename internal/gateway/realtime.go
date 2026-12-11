@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -535,7 +536,7 @@ type realtimeSession struct {
 	mask  *realtimeMask
 
 	mu      sync.Mutex
-	total   Usage
+	total   ir.Usage
 	lastErr string
 }
 

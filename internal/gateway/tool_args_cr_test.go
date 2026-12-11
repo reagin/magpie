@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -842,12 +843,12 @@ func TestRelayedSplitDefectStillCured(t *testing.T) {
 // crSpy is a stream encoder that records what it is told, for the
 // crEncoder's own tests.
 type crSpy struct {
-	said []Event
+	said []ir.Event
 }
 
-func (s *crSpy) event(ev Event) { s.said = append(s.said, ev) }
-func (s *crSpy) finish()        {}
-func (s *crSpy) keepalive()     {}
+func (s *crSpy) event(ev ir.Event) { s.said = append(s.said, ev) }
+func (s *crSpy) finish()           {}
+func (s *crSpy) keepalive()        {}
 
 // TestCREscapeSaidAtCallEnd is the seam a whole argument's last escape is
 // cut at: a bare \ the reply ended on is said before the stop, a \r that
@@ -856,30 +857,30 @@ func (s *crSpy) keepalive()     {}
 func TestCREscapeSaidAtCallEnd(t *testing.T) {
 	spy := &crSpy{}
 	e := &crEncoder{streamEncoder: spy}
-	e.event(Event{Kind: KToolStart, ID: "c1", Name: "n"})
-	e.event(Event{Kind: KToolArgs, Text: `{"a":"x\`})
-	e.event(Event{Kind: KStop, Stop: "end_turn"})
+	e.event(ir.Event{Kind: ir.KToolStart, ID: "c1", Name: "n"})
+	e.event(ir.Event{Kind: ir.KToolArgs, Text: `{"a":"x\`})
+	e.event(ir.Event{Kind: ir.KStop, Stop: "end_turn"})
 	var got string
 	for _, ev := range spy.said {
-		if ev.Kind == KToolArgs {
+		if ev.Kind == ir.KToolArgs {
 			got += ev.Text
 		}
 	}
 	// the piece the reply ended on is said before the stop: a bare \ as
 	// it came, stitched with the piece before it
-	if len(spy.said) != 4 || got != `{"a":"x\` || spy.said[3].Kind != KStop {
+	if len(spy.said) != 4 || got != `{"a":"x\` || spy.said[3].Kind != ir.KStop {
 		t.Fatalf("events %d, deltas %q", len(spy.said), got)
 	}
 
 	// a \r at the very end is alone: it goes, and nothing empty is said
 	spy = &crSpy{}
 	e = &crEncoder{streamEncoder: spy}
-	e.event(Event{Kind: KToolStart, ID: "c1", Name: "n"})
-	e.event(Event{Kind: KToolArgs, Text: `{"a":"x\r`})
-	e.event(Event{Kind: KStop, Stop: "end_turn"})
+	e.event(ir.Event{Kind: ir.KToolStart, ID: "c1", Name: "n"})
+	e.event(ir.Event{Kind: ir.KToolArgs, Text: `{"a":"x\r`})
+	e.event(ir.Event{Kind: ir.KStop, Stop: "end_turn"})
 	got = ""
 	for _, ev := range spy.said {
-		if ev.Kind == KToolArgs {
+		if ev.Kind == ir.KToolArgs {
 			if ev.Text == "" {
 				t.Error("an empty delta was said")
 			}
@@ -893,16 +894,16 @@ func TestCREscapeSaidAtCallEnd(t *testing.T) {
 	// two calls: the first one's tail belongs to the first one's block
 	spy = &crSpy{}
 	e = &crEncoder{streamEncoder: spy}
-	e.event(Event{Kind: KToolStart, ID: "c1", Name: "n"})
-	e.event(Event{Kind: KToolArgs, Text: `{"a":"x\`})
-	e.event(Event{Kind: KToolStart, ID: "c2", Name: "n"})
+	e.event(ir.Event{Kind: ir.KToolStart, ID: "c1", Name: "n"})
+	e.event(ir.Event{Kind: ir.KToolArgs, Text: `{"a":"x\`})
+	e.event(ir.Event{Kind: ir.KToolStart, ID: "c2", Name: "n"})
 	var at int
 	for i, ev := range spy.said {
-		if ev.Kind == KToolStart && ev.ID == "c2" {
+		if ev.Kind == ir.KToolStart && ev.ID == "c2" {
 			at = i
 		}
 	}
-	if at != 3 || spy.said[2].Kind != KToolArgs || spy.said[2].Text != `\` {
+	if at != 3 || spy.said[2].Kind != ir.KToolArgs || spy.said[2].Text != `\` {
 		t.Fatalf("tail of the first call not said before the second opened: %d events", len(spy.said))
 	}
 }

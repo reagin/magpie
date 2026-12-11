@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -57,14 +58,14 @@ func anthUsageOf(t *testing.T, raw string) map[string]float64 {
 
 // relaySegment is what an Anthropic client is told of one reply's
 // events, and the usage its call is billed for.
-func relaySegment(t *testing.T, seg chan Event) (string, Usage) {
+func relaySegment(t *testing.T, seg chan ir.Event) (string, ir.Usage) {
 	t.Helper()
 	done := make(chan struct{})
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	go func() {
 		defer close(done)
-		relay(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", &Request{Model: "claude-opus-5-5", Stream: true}, seg, &u,
+		relay(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", &Request{Request: ir.Request{Model: "claude-opus-5-5", Stream: true}}, seg, &u,
 			func() {}, nil, func(string, string, bool) {})
 	}()
 	select {
@@ -83,9 +84,9 @@ func wantPrompt(t *testing.T, got map[string]float64, input, write, read float64
 	}
 }
 
-func wantBilled(t *testing.T, u Usage, input, write, read int) {
+func wantBilled(t *testing.T, u ir.Usage, input, write, read int) {
 	t.Helper()
-	if b := u.billed(); b.Input != input || b.CacheWrite != write || b.CacheRead != read {
+	if b := u.Billed(); b.Input != input || b.CacheWrite != write || b.CacheRead != read {
 		t.Errorf("billed input %d, cache writes %d, cache reads %d; want every request's: %d, %d, %d", b.Input, b.CacheWrite, b.CacheRead, input, write, read)
 	}
 }
@@ -128,8 +129,8 @@ func TestClaudeOwnCallReplyTellsLastPrompt(t *testing.T) {
 				t.Errorf("output %v, want both messages' 221+124, as both were streamed", got["output_tokens"])
 			}
 			wantBilled(t, u, c.billIn, c.billWrite, c.billRead)
-			if u.billed().Output != 345 {
-				t.Errorf("billed output %d, want 345", u.billed().Output)
+			if u.Billed().Output != 345 {
+				t.Errorf("billed output %d, want 345", u.Billed().Output)
 			}
 		})
 	}

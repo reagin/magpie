@@ -4,18 +4,25 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // Google turns the whole request away over a function name that starts with
 // a digit or a dash, and over a property with no name (fwxkogaia on X).
 func TestCodeAssistToolNamesGoogleTakes(t *testing.T) {
 	schema := json.RawMessage(`{"type":"object","properties":{"":{"type":"string"},"q":{"type":"string"}},"required":["","q"]}`)
-	r := &Request{Model: "gemini-4-carbon", Tools: []Tool{{Name: "1pass_get", Schema: schema}, {Name: "-dash", Schema: schema}, {Name: "ok", Schema: schema}},
-		Messages: []Message{
-			{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-			{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c1", Name: "1pass_get", Args: json.RawMessage(`{}`)}}},
-			{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c1", Text: "x"}}},
-		}}
+	r := &Request{
+		Request: ir.Request{
+			Model: "gemini-4-carbon",
+			Tools: []ir.Tool{{Name: "1pass_get", Schema: schema}, {Name: "-dash", Schema: schema}, {Name: "ok", Schema: schema}},
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "1pass_get", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c1", Text: "x"}}},
+			},
+		},
+	}
 	out := string(buildCodeAssistSent(r, "gemini-4-carbon", "antigravity"))
 	for _, bad := range []string{`"name":"1pass_get"`, `"name":"-dash"`, `"":`} {
 		if strings.Contains(out, bad) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -159,7 +160,7 @@ func TestClaudeTUIUnansweredQuestionIsNoAccountsFault(t *testing.T) {
 	h, started := tuiHelperHarness(t, `echo "claude-tui: `+said+`" >&2
 exit 1`)
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`
-	var u Usage
+	var u ir.Usage
 	rec := httptest.NewRecorder()
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	if code != 400 || !strings.Contains(msg, said) {
@@ -187,7 +188,7 @@ func TestClaudeTUIErrNotMisclassifiedAsQuota(t *testing.T) {
 		h, started := tuiHelperHarness(t, `echo "claude-tui: `+said+`" >&2
 exit 1`)
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`
-		var u Usage
+		var u ir.Usage
 		rec := httptest.NewRecorder()
 		code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 		if code != 400 || !strings.Contains(msg, screen) {

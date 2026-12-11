@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -194,7 +195,7 @@ func TestRelayedProbeCapEndsAtLength(t *testing.T) {
 				}
 				var terminal []map[string]any
 				openBlocks := map[float64]bool{}
-				readSSE(strings.NewReader(w.Body.String()), func(_, data string) error {
+				sseio.Read(strings.NewReader(w.Body.String()), func(_, data string) error {
 					var event map[string]any
 					if err := json.Unmarshal([]byte(data), &event); err != nil {
 						t.Errorf("client received invalid event %q: %v", data, err)

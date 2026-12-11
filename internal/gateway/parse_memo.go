@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -169,7 +170,7 @@ const parsedMemoMin = 4 << 10
 
 var parsedSeed = maphash.MakeSeed()
 
-func isFile(p Part) bool { return p.Kind == File }
+func isFile(p ir.Part) bool { return p.Kind == ir.File }
 
 // parsedRead, when set (tests), is told of each body parsedOf parses, and
 // whether it was parsed whole (sized).
@@ -220,7 +221,7 @@ func readParsed(proto provider.Protocol, body []byte, hooked, sized bool) parsed
 	if err != nil {
 		return parsedFacts{}
 	}
-	if !sized && slices.ContainsFunc(req.Messages, func(m Message) bool { return slices.ContainsFunc(m.Parts, isFile) }) {
+	if !sized && slices.ContainsFunc(req.Messages, func(m ir.Message) bool { return slices.ContainsFunc(m.Parts, isFile) }) {
 		// a parse for facts keeps a file but not its media type, which
 		// says whether it is a video: one with a file is parsed whole
 		if f := parsedRead.Load(); f != nil {

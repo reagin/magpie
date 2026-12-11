@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -17,29 +18,29 @@ import (
 // time — while the same results as text kept the account and the run.
 func TestTurnInCarriesAnImageBesideItsToolResult(t *testing.T) {
 	ask := userMsg("read the screenshot")
-	call := Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "t1", Name: "read"}}}
-	img := Message{Role: "user", Parts: []Part{
-		{Kind: Text, Text: "Attached image(s) from tool result:"},
-		{Kind: Image, URL: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg"},
+	call := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "t1", Name: "read"}}}
+	img := ir.Message{Role: "user", Parts: []ir.Part{
+		{Kind: ir.Text, Text: "Attached image(s) from tool result:"},
+		{Kind: ir.Image, URL: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg"},
 	}}
 	for _, tc := range []struct {
 		name   string
-		ms     []Message
+		ms     []ir.Message
 		turn   int
 		within bool
 	}{
 		// pi's shape: the tool's text, then the image beside it
-		{"image beside its result", []Message{ask, call, Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "t1", Text: "(see attached image)"}}}, img}, 1, true},
+		{"image beside its result", []ir.Message{ask, call, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "(see attached image)"}}}, img}, 1, true},
 		// a user's own mid-turn image rides with the results, as the bridge
 		// tells it (match), and the turn's account holds for the tool loop
-		{"the user's image beside a result", []Message{ask, call, Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "t1", Text: "ok"}}}, img}, 1, true},
+		{"the user's image beside a result", []ir.Message{ask, call, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "ok"}}}, img}, 1, true},
 		// a plain result, as before
-		{"a text result", []Message{ask, call, Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "t1", Text: "ok"}}}}, 1, true},
+		{"a text result", []ir.Message{ask, call, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "ok"}}}}, 1, true},
 		// the user's own words beside the results, with no image, are a
 		// turn of theirs, as the bridge tells them (saidWithResults)
-		{"the user's words beside a result", []Message{ask, call, Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "t1", Text: "ok"}}}, userMsg("stop, read the other one")}, 2, false},
+		{"the user's words beside a result", []ir.Message{ask, call, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "ok"}}}, userMsg("stop, read the other one")}, 2, false},
 	} {
-		if turn, within := turnIn(&Request{Messages: tc.ms}); turn != tc.turn || within != tc.within {
+		if turn, within := turnIn(&Request{Request: ir.Request{Messages: tc.ms}}); turn != tc.turn || within != tc.within {
 			t.Errorf("%s: turn %d within %v, want %d %v", tc.name, turn, within, tc.turn, tc.within)
 		}
 	}
@@ -57,13 +58,13 @@ func TestTurnInCarriesAnImageBesideItsToolResult(t *testing.T) {
 // An image of the user's own still begins a turn, when no result of the
 // turn's is waiting: a screenshot pasted with the next ask is a turn.
 func TestTurnInCountsTheUsersOwnImage(t *testing.T) {
-	ask := Message{Role: "user", Parts: []Part{{Kind: Image, URL: "data:image/png;base64,iVBORw0KGgo"}, {Kind: Text, Text: "what is wrong here"}}}
-	answer := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "the tests are red"}}}
-	next := Message{Role: "user", Parts: []Part{{Kind: Image, URL: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg"}, {Kind: Text, Text: "and now here"}}}
-	if turn, within := turnIn(&Request{Messages: []Message{ask, answer, next}}); turn != 2 || within {
+	ask := ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Image, URL: "data:image/png;base64,iVBORw0KGgo"}, {Kind: ir.Text, Text: "what is wrong here"}}}
+	answer := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "the tests are red"}}}
+	next := ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Image, URL: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg"}, {Kind: ir.Text, Text: "and now here"}}}
+	if turn, within := turnIn(&Request{Request: ir.Request{Messages: []ir.Message{ask, answer, next}}}); turn != 2 || within {
 		t.Errorf("the user's next image: turn %d within %v, want 2 false", turn, within)
 	}
-	if turn, within := turnIn(&Request{Messages: []Message{ask}}); turn != 1 || within {
+	if turn, within := turnIn(&Request{Request: ir.Request{Messages: []ir.Message{ask}}}); turn != 1 || within {
 		t.Errorf("the first image: turn %d within %v, want 1 false", turn, within)
 	}
 }

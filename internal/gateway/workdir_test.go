@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -54,13 +55,17 @@ func TestWorkDirOpenCode(t *testing.T) {
 		return strings.Join([]string{"<env>", "  Working directory: " + dir, "  Workspace root folder: /Users/me", "  Is directory a git repo: yes", "  Platform: darwin",
 			"  Prefer /tmp/x over generic system temporary directories such as /tmp; it is pre-created and approved for external access.", "</env>"}, "\n")
 	}
-	req := &Request{System: "You are opencode.\nHere is some useful information about the environment you are running in:\n" + env("/Users/me/acme"),
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	req := &Request{
+		Request: ir.Request{
+			System:   "You are opencode.\nHere is some useful information about the environment you are running in:\n" + env("/Users/me/acme"),
+			Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}},
+		},
+	}
 	if got := workDir(req); got != "/Users/me/acme" {
 		t.Errorf("%q", got)
 	}
-	req.Messages = append(req.Messages, Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "ok"}}},
-		Message{Role: "user", Parts: []Part{{Kind: Text, Text: "The environment you are running in is now:\n" + env("/Users/me/oss")}}})
+	req.Messages = append(req.Messages, ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "ok"}}},
+		ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "The environment you are running in is now:\n" + env("/Users/me/oss")}}})
 	if got := workDir(req); got != "/Users/me/oss" {
 		t.Errorf("changed: %q", got)
 	}
@@ -76,14 +81,14 @@ func TestWorkDirLastSaidAndOnlyByTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Messages = append(req.Messages,
-		Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: " - Primary working directory: /from/the/model"}}},
-		Message{Role: "user", Parts: []Part{{Kind: ToolResult, Text: "<cwd>/from/a/tool</cwd>"}, {Kind: Text, Text: "<system-reminder>\nPrimary working directory: /Users/me/next (was /Users/me/work/proj/a&b &lt;c&gt; 中文)\n</system-reminder>"}}},
+		ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: " - Primary working directory: /from/the/model"}}},
+		ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, Text: "<cwd>/from/a/tool</cwd>"}, {Kind: ir.Text, Text: "<system-reminder>\nPrimary working directory: /Users/me/next (was /Users/me/work/proj/a&b &lt;c&gt; 中文)\n</system-reminder>"}}},
 	)
 	if got := workDir(req); got != "/Users/me/next" {
 		t.Errorf("%q", got)
 	}
 	for _, text := range []string{"hi", "Working directory: /x", "the <cwd></cwd> tag"} {
-		if got := workDir(&Request{System: "You are an agent.", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: text}}}}}); got != "" {
+		if got := workDir(&Request{Request: ir.Request{System: "You are an agent.", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: text}}}}}}); got != "" {
 			t.Errorf("%q: %q", text, got)
 		}
 	}

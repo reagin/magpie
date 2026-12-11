@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -89,7 +90,7 @@ func (h *resumeHarness) askCode(system string, said ...string) (int, string) {
 		msgs = append(msgs, fmt.Sprintf(`{"role":"user","content":%q}`, m))
 	}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"system":"` + system + `","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + strings.Join(msgs, ",") + `]}`
-	var u Usage
+	var u ir.Usage
 	return h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 }
 
@@ -496,7 +497,7 @@ func TestClaudeRoomLetsALeadWaitingOnSubagentsGo(t *testing.T) {
 		}
 		p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"another conversation"}]}`
-		var u Usage
+		var u ir.Usage
 		code, msg := s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
 		if code != 503 || !strings.Contains(msg, claudeNoRoomSaid) {
 			t.Fatalf("%d %s", code, msg)

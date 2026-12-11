@@ -3,6 +3,8 @@ package gateway
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // recordedArgs is an encoder that keeps each call's arguments as given.
@@ -11,11 +13,11 @@ type recordedArgs struct {
 	args map[string]string
 }
 
-func (r *recordedArgs) event(ev Event) {
+func (r *recordedArgs) event(ev ir.Event) {
 	switch ev.Kind {
-	case KToolStart:
+	case ir.KToolStart:
 		r.name = ev.Name
-	case KToolArgs:
+	case ir.KToolArgs:
 		r.args[r.name] += ev.Text
 	}
 }
@@ -33,14 +35,14 @@ func TestCustomToolCallKeepsItsNumbers(t *testing.T) {
 		`{"input":"x = \"2.0\"; v = \"1.0.2\"; n = 3.0"}`,
 	} {
 		rec := &recordedArgs{args: map[string]string{}}
-		enc := &wholeEncoder{streamEncoder: rec, named: map[string]nsTool{"exec": {Name: "exec", Custom: true}}}
-		enc.event(Event{Kind: KToolStart, ID: "call_1", Name: "exec"})
+		enc := &wholeEncoder{streamEncoder: rec, named: map[string]ir.NamespacedTool{"exec": {Name: "exec", Custom: true}}}
+		enc.event(ir.Event{Kind: ir.KToolStart, ID: "call_1", Name: "exec"})
 		for i := 0; i < len(args); i += 3 {
-			enc.event(Event{Kind: KToolArgs, Text: args[i:min(i+3, len(args))]})
+			enc.event(ir.Event{Kind: ir.KToolArgs, Text: args[i:min(i+3, len(args))]})
 		}
-		enc.event(Event{Kind: KToolStart, ID: "call_2", Name: "wait"})
+		enc.event(ir.Event{Kind: ir.KToolStart, ID: "call_2", Name: "wait"})
 		for _, piece := range []string{`{"ms":25`, `00.0`, `}`} {
-			enc.event(Event{Kind: KToolArgs, Text: piece})
+			enc.event(ir.Event{Kind: ir.KToolArgs, Text: piece})
 		}
 		if rec.args["exec"] != args {
 			t.Errorf("custom tool's arguments %s, want %s", rec.args["exec"], args)
@@ -54,10 +56,10 @@ func TestCustomToolCallKeepsItsNumbers(t *testing.T) {
 // A whole reply the same way: a custom tool's call keeps its arguments,
 // a function's loses its zero fractions.
 func TestWholeResultLeavesCustomToolsAsTheyCame(t *testing.T) {
-	named := map[string]nsTool{"exec": {Name: "exec", Custom: true}}
-	res := wholeResult(Result{Parts: []Part{
-		{Kind: ToolCall, ID: "call_1", Name: "exec", Args: json.RawMessage(`{"input":"x = "2.0""}`)},
-		{Kind: ToolCall, ID: "call_2", Name: "wait", Args: json.RawMessage(`{"ms":2500.0}`)},
+	named := map[string]ir.NamespacedTool{"exec": {Name: "exec", Custom: true}}
+	res := wholeResult(ir.Result{Parts: []ir.Part{
+		{Kind: ir.ToolCall, ID: "call_1", Name: "exec", Args: json.RawMessage(`{"input":"x = "2.0""}`)},
+		{Kind: ir.ToolCall, ID: "call_2", Name: "wait", Args: json.RawMessage(`{"ms":2500.0}`)},
 	}}, named)
 	if got := string(res.Parts[0].Args); got != `{"input":"x = "2.0""}` {
 		t.Errorf("custom tool's arguments %s", got)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -73,7 +74,7 @@ type refusingRetrieval interface {
 // countedRetrieval is a retrieval request whose answer's usage is read
 // its own way, cached tokens apart (decisionRequest).
 type countedRetrieval interface {
-	counted(b []byte) Usage
+	counted(b []byte) ir.Usage
 }
 
 // jsonRetrieval is an embeddings or rerank body: a JSON object. embeds
@@ -239,7 +240,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		defer done()
 		if err != nil { // fails closed
 			call.Status, call.Error = maskStatus(err), err.Error()
-			side.end(tries[0].p, tries[0].model, call.Status, err, Usage{})
+			side.end(tries[0].p, tries[0].model, call.Status, err, ir.Usage{})
 			writeError(w, provider.Chat, call.Status, err.Error())
 			s.record(call)
 			return
@@ -285,7 +286,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 			}
 			call.Status, call.Error, call.Millis = 400, msg, time.Since(start).Milliseconds()
 			call.Fallback = strings.Join(skipped, "; ")
-			side.end(c.p, c.model, 400, errors.New(msg), Usage{})
+			side.end(c.p, c.model, 400, errors.New(msg), ir.Usage{})
 			writeError(w, provider.Chat, 400, msg)
 			s.record(call)
 			return
@@ -296,7 +297,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		}
 		if err != nil {
 			tried(400, err)
-			side.end(c.p, c.model, 400, err, Usage{})
+			side.end(c.p, c.model, 400, err, ir.Usage{})
 			call.Status, call.Error, call.Millis = 400, err.Error(), time.Since(start).Milliseconds()
 			writeError(w, provider.Chat, 400, err.Error())
 			s.record(call)
@@ -348,7 +349,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		if nat != nil {
 			in, outTokens = natIn, natOut
 		}
-		var cached Usage // the cache's share, when the answer tells it
+		var cached ir.Usage // the cache's share, when the answer tells it
 		if cr, ok := req.(countedRetrieval); ok && res == nil && err == nil {
 			cached = cr.counted(b)
 			in, outTokens = cached.Input, cached.Output
@@ -373,7 +374,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		if c.p.Account == nil && c.p.Key != "" {
 			providerKeyID, providerKeyName = provider.KeyID(c.p.Key), c.p.KeyName
 		}
-		side.end(c.p, c.model, code, err, Usage{Input: in, Output: outTokens, CacheRead: cached.CacheRead, CacheWrite: cached.CacheWrite})
+		side.end(c.p, c.model, code, err, ir.Usage{Input: in, Output: outTokens, CacheRead: cached.CacheRead, CacheWrite: cached.CacheWrite})
 		appendUsage(r, usage.Record{RouteID: side.id(), Operation: operation, Time: start, Agent: call.Agent, Via: call.Via, Provider: c.p.ID, Host: c.p.Where(), Model: c.model, Requested: asked, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(c.p),
 			Input: in, Output: outTokens, CacheRead: cached.CacheRead, CacheWrite: cached.CacheWrite, Millis: call.Millis, Status: code, Session: sessionOf(r.Header)})
 		if err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -578,15 +579,15 @@ func TestDeepSeekWebToolsSearchTallyAndDecoder(t *testing.T) {
 	})
 
 	t.Run("anthropicDecoder emits KSearch for deepseek_web_search queries inline and delta-streamed, ignoring open_page/read_url", func(t *testing.T) {
-		decodeStream := func(raw string) []Event {
+		decodeStream := func(raw string) []ir.Event {
 			var dec anthropicDecoder
 			dec.server = map[int]bool{}
 			dec.whole = map[int]bool{}
-			var out []Event
+			var out []ir.Event
 			for line := range strings.SplitSeq(raw, "\n") {
 				if d, ok := strings.CutPrefix(line, "data: "); ok {
-					if err := dec.decode(d, func(ev Event) {
-						if ev.Kind == KSearch {
+					if err := dec.decode(d, func(ev ir.Event) {
+						if ev.Kind == ir.KSearch {
 							out = append(out, ev)
 						}
 					}); err != nil {

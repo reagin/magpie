@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -173,7 +174,7 @@ func TestClaudeTUIImageByURL(t *testing.T) {
 		}
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"system":"rules","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + strings.Join(msgs, ",") + `]}`
 		rec := httptest.NewRecorder()
-		return h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &Usage{})
+		return h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &ir.Usage{})
 	}
 	if code, msg := ask(srv.URL + "/a.png"); code != 200 {
 		t.Fatalf("%d %s", code, msg)
@@ -226,7 +227,7 @@ func TestClaudeTUIClassifierKeepsLongMarksAsPrint(t *testing.T) {
 			r.Header.Set("X-Magpie-Cache-Marks", header)
 		}
 		w := httptest.NewRecorder()
-		if code, msg := h.s.serveClaudeSubscription(w, r, provider.Anthropic, h.p, "claude-sonnet-5", body, &Usage{}); code != 200 {
+		if code, msg := h.s.serveClaudeSubscription(w, r, provider.Anthropic, h.p, "claude-sonnet-5", body, &ir.Usage{}); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
 	}

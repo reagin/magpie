@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -257,8 +258,8 @@ func TestSealedReasoningAskedOfGrokAlone(t *testing.T) {
 	dec := carryReasoning(decoder(provider.Responses), provider.Responses, provider.Responses, "")
 	for _, l := range strings.Split(string(reply), "\n") {
 		if d, ok := strings.CutPrefix(l, "data: "); ok {
-			dec(d, func(ev Event) {
-				if ev.Kind == KToolStart {
+			dec(d, func(ev ir.Event) {
+				if ev.Kind == ir.KToolStart {
 					ids = append(ids, ev.ID)
 				}
 			})
@@ -290,10 +291,14 @@ func TestReasonedIDWithoutItsReasoning(t *testing.T) {
 			t.Fatalf("%q came back %q %v", plain, own, items)
 		}
 	}
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "hi"}, {Kind: ToolCall, ID: id, Name: "f"}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: id, Text: "ok"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}, {Kind: ir.ToolCall, ID: id, Name: "f"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: id, Text: "ok"}}},
+			},
+		},
+	}
 	unreasonCalls(r)
 	if p := r.Messages[0].Parts; len(p) != 2 || p[1].ID != "call_1" || r.Messages[1].Parts[0].CallID != "call_1" {
 		t.Fatalf("forgotten reasoning: %+v", r.Messages)

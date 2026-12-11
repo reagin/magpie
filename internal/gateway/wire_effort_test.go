@@ -37,7 +37,7 @@ var responsesHi = sse(
 // Routing said the one asked. Reasoning off went to an Anthropic API as
 // thinking at a 4096-token budget; it goes as thinking off now. Where the
 // level asked can't go as it is — none and minimal read as low for a
-// model not known to stop (effortOf) — the route keeps what was asked
+// model not known to stop (ir.EffortOf) — the route keeps what was asked
 // and the try and the log what went.
 func TestTranslatedEffortLoggedAsSent(t *testing.T) {
 	for _, c := range []struct {

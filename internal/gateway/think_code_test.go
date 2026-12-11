@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -51,11 +53,11 @@ func TestChatThinkCloseInCode(t *testing.T) {
 				ch["finish_reason"] = "stop"
 			}
 			b, _ := json.Marshal(map[string]any{"id": "x", "choices": []any{ch}})
-			d.decode(string(b), func(ev Event) {
+			d.decode(string(b), func(ev ir.Event) {
 				switch ev.Kind {
-				case KThink:
+				case ir.KThink:
 					think += ev.Text
-				case KText:
+				case ir.KText:
 					text += ev.Text
 				}
 			})
@@ -98,12 +100,12 @@ func TestChatThinkCloseInCode(t *testing.T) {
 func TestChatThinkTagAfterReasoningField(t *testing.T) {
 	var d chatDecoder
 	var think, text string
-	readSSE(strings.NewReader(chatChunks(qoderBoundary, "先想一想。")), func(_, data string) error {
-		return d.decode(data, func(ev Event) {
+	sseio.Read(strings.NewReader(chatChunks(qoderBoundary, "先想一想。")), func(_, data string) error {
+		return d.decode(data, func(ev ir.Event) {
 			switch ev.Kind {
-			case KThink:
+			case ir.KThink:
 				think += ev.Text
-			case KText:
+			case ir.KText:
 				text += ev.Text
 			}
 		})

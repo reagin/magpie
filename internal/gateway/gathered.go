@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -87,7 +88,7 @@ func (g *gathered) finish(w http.ResponseWriter, p provider.Provider, sse bool, 
 	items := map[int]json.RawMessage{}
 	var text strings.Builder // the reply's text, for a stream with no items
 	streamErr := ""
-	readSSE(bytes.NewReader(g.buf.Bytes()), func(event, data string) error {
+	sseio.Read(bytes.NewReader(g.buf.Bytes()), func(event, data string) error {
 		var e struct {
 			Type        string          `json:"type"`
 			Response    json.RawMessage `json:"response"`

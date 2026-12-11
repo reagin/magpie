@@ -41,6 +41,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -180,7 +181,7 @@ func cursorModelID(model, effort string, fast bool) string {
 	}
 	var levels []string
 	unnamed := true // the default has no effort of its own
-	for _, l := range effortRank {
+	for _, l := range ir.EffortRank {
 		if id := vs[l]; id != "" {
 			levels = append(levels, l)
 			unnamed = unnamed && id != vs[""]
@@ -189,11 +190,11 @@ func cursorModelID(model, effort string, fast bool) string {
 	if len(levels) == 0 {
 		return vs[""]
 	}
-	at := slices.Index(effortRank, effort)
-	if unnamed && at > slices.Index(effortRank, levels[0]) && at < slices.Index(effortRank, levels[len(levels)-1]) {
+	at := slices.Index(ir.EffortRank, effort)
+	if unnamed && at > slices.Index(ir.EffortRank, levels[0]) && at < slices.Index(ir.EffortRank, levels[len(levels)-1]) {
 		return vs[""]
 	}
-	return vs[fitEffort(effort, levels)]
+	return vs[ir.FitEffort(effort, levels)]
 }
 
 // cursorNoResult answers a call the conversation never answered.
@@ -203,7 +204,7 @@ const cursorNoResult = "Tool use was interrupted and did not produce a result."
 const cursorCall = "CallDynamicTool"
 
 // serveCursor answers a request through Cursor's API.
-func (s *Server) serveCursor(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, model string, body []byte, usage *Usage) (int, string) {
+func (s *Server) serveCursor(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, model string, body []byte, usage *ir.Usage) (int, string) {
 	req, err := parse(from, body)
 	if err != nil {
 		return writeError(w, from, 400, err.Error()), err.Error()
@@ -229,7 +230,7 @@ func (s *Server) serveCursor(w http.ResponseWriter, r *http.Request, from provid
 
 // askCursor is a round for Cursor's API.
 func (s *Server) askCursor(model string) round {
-	return func(ctx context.Context, req *Request) (<-chan Event, int, string) {
+	return func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
 		tok, err := cursorToken()
 		if err != nil {
 			return nil, 401, "Cursor: " + err.Error()
@@ -273,7 +274,7 @@ func cursorMaxRequired(msg string) bool {
 
 // cursorRun is one Run of the request on the agent API at base, in Max
 // Mode when maxMode is set.
-func (s *Server) cursorRun(ctx context.Context, req *Request, model, id, tok, base string, maxMode bool) (<-chan Event, int, string) {
+func (s *Server) cursorRun(ctx context.Context, req *Request, model, id, tok, base string, maxMode bool) (<-chan ir.Event, int, string) {
 	tools := bridgeTools(req)
 	msgs := cursorMessages(req, tools)
 	conv, _ := ctx.Value(cursorConvKey{}).(string)
@@ -318,12 +319,12 @@ func (s *Server) cursorRun(ctx context.Context, req *Request, model, id, tok, ba
 		status, msg := cursorFailure(res.StatusCode, b)
 		return nil, status, "Cursor: " + msg
 	}
-	raw := make(chan Event, 16)
+	raw := make(chan ir.Event, 16)
 	st.done = func() {
 		res.Body.Close()
 		pw.Close()
 	}
-	st.step = func(ctx context.Context) (Usage, bool) {
+	st.step = func(ctx context.Context) (ir.Usage, bool) {
 		return s.cursorStepUsage(ctx, tok, conv, since)
 	}
 	go func() {
@@ -338,7 +339,7 @@ func (s *Server) cursorRun(ctx context.Context, req *Request, model, id, tok, ba
 	if !ok {
 		return nil, 502, "Cursor: an empty reply"
 	}
-	if first.Kind == KError {
+	if first.Kind == ir.KError {
 		cancel()
 		status := st.status
 		if status == 0 {
@@ -346,10 +347,10 @@ func (s *Server) cursorRun(ctx context.Context, req *Request, model, id, tok, ba
 		}
 		return nil, status, "Cursor: " + first.Text
 	}
-	out := make(chan Event, 16)
+	out := make(chan ir.Event, 16)
 	go func() {
 		defer close(out)
-		send := func(ev Event) bool {
+		send := func(ev ir.Event) bool {
 			select {
 			case out <- ev:
 				return true
@@ -357,13 +358,13 @@ func (s *Server) cursorRun(ctx context.Context, req *Request, model, id, tok, ba
 				return false
 			}
 		}
-		if !send(Event{Kind: KStart, MsgID: "msg_" + randomToken()[:24], Model: model}) || !send(first) {
+		if !send(ir.Event{Kind: ir.KStart, MsgID: "msg_" + randomToken()[:24], Model: model}) || !send(first) {
 			return
 		}
 		for ev := range raw {
 			// a guess only when Cursor counted nothing: a prompt read whole
 			// from the cache leaves no uncached rest
-			if u := ev.Usage; ev.Kind == KUsage && u.Input == 0 && u.CacheRead == 0 && u.CacheWrite == 0 {
+			if u := ev.Usage; ev.Kind == ir.KUsage && u.Input == 0 && u.CacheRead == 0 && u.CacheWrite == 0 {
 				ev.Usage.Input = estimate(req)
 			}
 			if !send(ev) {
@@ -473,17 +474,17 @@ func cursorMessages(r *Request, tools []bridgeTool) [][]byte {
 			add(map[string]any{"role": "tool", "content": results})
 		}
 	}
-	for _, m := range joinSplitCalls(r.Messages) {
+	for _, m := range ir.JoinSplitCalls(r.Messages) {
 		if m.Role == "assistant" {
 			answer(nil)
 			var content []any
 			for _, p := range m.Parts {
 				switch p.Kind {
-				case Text:
+				case ir.Text:
 					if p.Text != "" {
 						content = append(content, map[string]any{"type": "text", "text": p.Text})
 					}
-				case ToolCall:
+				case ir.ToolCall:
 					var args any = map[string]any{}
 					if json.Valid(p.Args) {
 						args = json.RawMessage(p.Args)
@@ -505,7 +506,7 @@ func cursorMessages(r *Request, tools []bridgeTool) [][]byte {
 		var results, seen, content []any
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case ToolResult:
+			case ir.ToolResult:
 				if i := indexOf(pending, p.CallID); i >= 0 {
 					pending = append(pending[:i], pending[i+1:]...)
 					out := p.Text
@@ -529,14 +530,14 @@ func cursorMessages(r *Request, tools []bridgeTool) [][]byte {
 					}
 					results = append(results, cursorResult(p.CallID, out, p.IsError))
 				}
-			case Text:
+			case ir.Text:
 				if p.Text != "" {
 					content = append(content, map[string]any{"type": "text", "text": p.Text})
 				}
-			case Image:
+			case ir.Image:
 				content = append(content, cursorImage(p))
-			case File:
-				content = append(content, map[string]any{"type": "text", "text": attachmentText(p)})
+			case ir.File:
+				content = append(content, map[string]any{"type": "text", "text": ir.AttachmentText(p)})
 			}
 		}
 		answer(results)
@@ -551,12 +552,12 @@ func cursorMessages(r *Request, tools []bridgeTool) [][]byte {
 
 // cursorImage is an image as the AI SDK message takes it, its bytes
 // inline; one named only by a URL is told as an attachment.
-func cursorImage(p Part) map[string]any {
+func cursorImage(p ir.Part) map[string]any {
 	if b, err := base64.StdEncoding.DecodeString(p.Data); err == nil && p.Data != "" {
 		return map[string]any{"type": "image", "mimeType": p.MediaType,
 			"image": map[string]any{"__type": "Uint8Array", "hex": hex.EncodeToString(b)}}
 	}
-	return map[string]any{"type": "text", "text": attachmentText(p)}
+	return map[string]any{"type": "text", "text": ir.AttachmentText(p)}
 }
 
 func indexOf(ids []string, id string) int {
@@ -606,7 +607,7 @@ func cursorLastUser(r *Request) string {
 			continue
 		}
 		for _, p := range r.Messages[i].Parts {
-			if p.Kind == Text && p.Text != "" {
+			if p.Kind == ir.Text && p.Text != "" {
 				return p.Text
 			}
 		}
@@ -732,9 +733,9 @@ func buildCursorRun(msgs [][]byte, lastUser string, tools []bridgeTool, model, c
 // to get the prompt's uncached rest); Usage.Input is that rest, as
 // Anthropic's count and every other provider here has it, prompt() adding
 // the cache back (#498). Its reasoning_tokens is kept as Reasoning.
-func cursorUsage(uf []pbField) Usage {
+func cursorUsage(uf []pbField) ir.Usage {
 	in, cr, cw := int(pbNum(uf, 1)), int(pbNum(uf, 3)), int(pbNum(uf, 4))
-	return Usage{Input: max(in-cr-cw, 0), Output: int(pbNum(uf, 2)), CacheRead: cr, CacheWrite: cw, Reasoning: int(pbNum(uf, 5))}
+	return ir.Usage{Input: max(in-cr-cw, 0), Output: int(pbNum(uf, 2)), CacheRead: cr, CacheWrite: cw, Reasoning: int(pbNum(uf, 5))}
 }
 
 // A step that calls the caller's tools has no TurnEndedUpdate: Cursor ends
@@ -760,7 +761,7 @@ var cursorClaimed = struct {
 // cursorStepUsage is the usage of the Run of conversation conv started at
 // since, as the dashboard's usage events count it; false when none shows
 // in time.
-func (s *Server) cursorStepUsage(ctx context.Context, tok, conv string, since time.Time) (Usage, bool) {
+func (s *Server) cursorStepUsage(ctx context.Context, tok, conv string, since time.Time) (ir.Usage, bool) {
 	end := time.Now().Add(cursorStepWait.until)
 	cursorClaimed.Lock()
 	for k, at := range cursorClaimed.at {
@@ -780,7 +781,7 @@ func (s *Server) cursorStepUsage(ctx context.Context, tok, conv string, since ti
 		}
 	}
 	if !wait(cursorStepWait.first) {
-		return Usage{}, false
+		return ir.Usage{}, false
 	}
 	for {
 		u, ok, stop := s.cursorUsageEvent(ctx, tok, conv, since)
@@ -788,7 +789,7 @@ func (s *Server) cursorStepUsage(ctx context.Context, tok, conv string, since ti
 			return u, true
 		}
 		if stop || time.Now().Add(cursorStepWait.every).After(end) || !wait(cursorStepWait.every) {
-			return Usage{}, false
+			return ir.Usage{}, false
 		}
 	}
 }
@@ -796,7 +797,7 @@ func (s *Server) cursorStepUsage(ctx context.Context, tok, conv string, since ti
 // cursorUsageEvent is one look for the Run's usage event: the earliest of
 // conv's not counted yet since the Run began; stop when the account can't
 // read them.
-func (s *Server) cursorUsageEvent(ctx context.Context, tok, conv string, since time.Time) (u Usage, ok, stop bool) {
+func (s *Server) cursorUsageEvent(ctx context.Context, tok, conv string, since time.Time) (u ir.Usage, ok, stop bool) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	q, _ := json.Marshal(map[string]any{
@@ -806,7 +807,7 @@ func (s *Server) cursorUsageEvent(ctx context.Context, tok, conv string, since t
 	})
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, cursorAPI+"/aiserver.v1.DashboardService/GetFilteredUsageEvents", bytes.NewReader(q))
 	if err != nil {
-		return Usage{}, false, true
+		return ir.Usage{}, false, true
 	}
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("Connect-Protocol-Version", "1")
@@ -816,11 +817,11 @@ func (s *Server) cursorUsageEvent(ctx context.Context, tok, conv string, since t
 	hr.Header.Set("x-ghost-mode", "true")
 	res, err := s.client.Do(hr)
 	if err != nil {
-		return Usage{}, false, false
+		return ir.Usage{}, false, false
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 == 4 && res.StatusCode != http.StatusTooManyRequests {
-		return Usage{}, false, true // not this account's to read
+		return ir.Usage{}, false, true // not this account's to read
 	}
 	var out struct {
 		Events []struct {
@@ -835,7 +836,7 @@ func (s *Server) cursorUsageEvent(ctx context.Context, tok, conv string, since t
 		} `json:"usageEventsDisplay"`
 	}
 	if res.StatusCode/100 != 2 || json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&out) != nil {
-		return Usage{}, false, false
+		return ir.Usage{}, false, false
 	}
 	cursorClaimed.Lock()
 	defer cursorClaimed.Unlock()
@@ -853,12 +854,12 @@ func (s *Server) cursorUsageEvent(ctx context.Context, tok, conv string, since t
 		}
 	}
 	if best < 0 {
-		return Usage{}, false, false
+		return ir.Usage{}, false, false
 	}
 	e := out.Events[best]
 	cursorClaimed.at[conv+"\x00"+e.Timestamp] = time.Now()
 	t := e.TokenUsage
-	return Usage{Input: int(t.Input), Output: int(t.Output), CacheRead: int(t.CacheRead), CacheWrite: int(t.CacheWrite)}, true, false
+	return ir.Usage{Input: int(t.Input), Output: int(t.Output), CacheRead: int(t.CacheRead), CacheWrite: int(t.CacheWrite)}, true, false
 }
 
 // cursorToolDef is an McpToolDefinition.
@@ -966,7 +967,7 @@ type cursorStream struct {
 	// done closes the Run; step is the usage of a step that called tools,
 	// which Cursor never tells the Run (cursorStepUsage)
 	done func()
-	step func(context.Context) (Usage, bool)
+	step func(context.Context) (ir.Usage, bool)
 }
 
 func (st *cursorStream) send(msg []byte) {
@@ -996,9 +997,9 @@ func (st *cursorStream) closeExec(id uint64) {
 
 // decode follows the server's messages into events until the turn ends, or
 // the model has made its tool calls.
-func (st *cursorStream) decode(ctx context.Context, br *bufio.Reader, out chan<- Event, tools []bridgeTool) {
+func (st *cursorStream) decode(ctx context.Context, br *bufio.Reader, out chan<- ir.Event, tools []bridgeTool) {
 	defer close(out)
-	send := func(ev Event) bool {
+	send := func(ev ir.Event) bool {
 		select {
 		case out <- ev:
 			return true
@@ -1008,7 +1009,7 @@ func (st *cursorStream) decode(ctx context.Context, br *bufio.Reader, out chan<-
 	}
 	fail := func(status int, msg string) {
 		st.status = status
-		send(Event{Kind: KError, Text: msg})
+		send(ir.Event{Kind: ir.KError, Text: msg})
 	}
 	var calls, listed, said int
 	// answered: the step's execs answered here, not handed to the caller
@@ -1029,7 +1030,7 @@ func (st *cursorStream) decode(ctx context.Context, br *bufio.Reader, out chan<-
 		listed, answered = 0, 0
 		return false
 	}
-	var usage Usage
+	var usage ir.Usage
 	ended := false // Cursor said what the turn used
 	var finish func()
 	// settle is finish once a step that called tools has its usage: the
@@ -1049,12 +1050,12 @@ func (st *cursorStream) decode(ctx context.Context, br *bufio.Reader, out chan<-
 		if usage.Output == 0 {
 			usage.Output = (said + 3) / 4
 		}
-		send(Event{Kind: KUsage, Usage: usage})
+		send(ir.Event{Kind: ir.KUsage, Usage: usage})
 		stop := "stop"
 		if calls > 0 {
 			stop = "tool"
 		}
-		send(Event{Kind: KStop, Stop: stop})
+		send(ir.Event{Kind: ir.KStop, Stop: stop})
 	}
 	for {
 		f, err := readConnectFrame(br)
@@ -1087,14 +1088,14 @@ func (st *cursorStream) decode(ctx context.Context, br *bufio.Reader, out chan<-
 					case 1: // text
 						if t := pbStr(uf, 1); t != "" {
 							said += len(t)
-							if !send(Event{Kind: KText, Text: t}) {
+							if !send(ir.Event{Kind: ir.KText, Text: t}) {
 								return
 							}
 						}
 					case 4: // thinking
 						if t := pbStr(uf, 1); t != "" {
 							said += len(t)
-							if !send(Event{Kind: KThink, Text: t}) {
+							if !send(ir.Event{Kind: ir.KThink, Text: t}) {
 								return
 							}
 						}
@@ -1117,7 +1118,7 @@ func (st *cursorStream) decode(ctx context.Context, br *bufio.Reader, out chan<-
 					called = true
 					calls++
 					said += len(args)
-					return send(Event{Kind: KToolStart, ID: id, Name: name}) && send(Event{Kind: KToolArgs, Text: string(args)})
+					return send(ir.Event{Kind: ir.KToolStart, ID: id, Name: name}) && send(ir.Event{Kind: ir.KToolArgs, Text: string(args)})
 				}) {
 					return
 				}

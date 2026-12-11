@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -282,7 +283,7 @@ func firstWords(req *Request) string {
 			continue
 		}
 		for _, p := range m.Parts {
-			if p.Kind == Text {
+			if p.Kind == ir.Text {
 				h.Write([]byte(p.Text))
 			}
 		}
@@ -322,7 +323,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 		q.Last = lastUserTexts(req)
 	}
 	for _, m := range req.Messages {
-		if slices.ContainsFunc(m.Parts, func(p Part) bool { return p.Kind == Image }) {
+		if slices.ContainsFunc(m.Parts, func(p ir.Part) bool { return p.Kind == ir.Image }) {
 			q.Images = true
 			break
 		}
@@ -971,7 +972,7 @@ func (a answeredBy) of(m provider.Member) bool {
 
 // ruleAnswered keeps what the vendor counted a conversation's request as,
 // and who answered it (c), for its next turn's rules to go by.
-func ruleAnswered(key string, u Usage, cold time.Duration, c candidate) {
+func ruleAnswered(key string, u ir.Usage, cold time.Duration, c candidate) {
 	n := u.Input + u.CacheRead + u.CacheWrite
 	if n <= 0 {
 		return
@@ -1218,7 +1219,7 @@ func keepsEffort(tr turnRule, pick string, tokens int, now time.Time) bool {
 	if tr.effort == "" || pick == "" || pick == tr.effort {
 		return false
 	}
-	if slices.Index(effortRank, pick) > slices.Index(effortRank, tr.effort) {
+	if slices.Index(ir.EffortRank, pick) > slices.Index(ir.EffortRank, tr.effort) {
 		return false // up: the turn wants more than the conversation had
 	}
 	return cacheWarm(tr, tokens, now)

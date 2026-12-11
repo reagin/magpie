@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // PAMI on Discord: Anthropic bills a 1-hour cache write at 2× input and a
@@ -21,7 +23,7 @@ func TestAnthropicCacheWriteSplit(t *testing.T) {
 	if u.CacheWrite != 3000 || u.CacheWrite1h != 2000 {
 		t.Fatalf("usage = %+v, want 3000 written, 2000 of them for an hour", u)
 	}
-	b, _ := json.Marshal(u.anthropic())
+	b, _ := json.Marshal(anthropicUsage(u))
 	if !strings.Contains(string(b), `"ephemeral_5m_input_tokens":1000`) || !strings.Contains(string(b), `"ephemeral_1h_input_tokens":2000`) {
 		t.Errorf("back out as %s, want the split", b)
 	}
@@ -33,7 +35,7 @@ func TestAnthropicCacheWriteSplit(t *testing.T) {
 	if u := old.usage(); u.CacheWrite != 300 || u.CacheWrite1h != 0 {
 		t.Errorf("no split = %+v", u)
 	}
-	if b, _ := json.Marshal(old.usage().anthropic()); strings.Contains(string(b), "cache_creation\"") {
+	if b, _ := json.Marshal(anthropicUsage(old.usage())); strings.Contains(string(b), "cache_creation\"") {
 		t.Errorf("no split back out as %s, want no cache_creation", b)
 	}
 
@@ -46,7 +48,7 @@ func TestAnthropicCacheWriteSplit(t *testing.T) {
 		t.Errorf("subscription usage = %+v, want 4000 written for an hour", u)
 	}
 	// a stream's usage counted again keeps the split
-	if s := (Usage{CacheWrite: 10, CacheWrite1h: 4}).plus(Usage{CacheWrite: 5, CacheWrite1h: 5}, false); s.CacheWrite1h != 9 {
+	if s := (ir.Usage{CacheWrite: 10, CacheWrite1h: 4}).Plus(ir.Usage{CacheWrite: 5, CacheWrite1h: 5}, false); s.CacheWrite1h != 9 {
 		t.Errorf("plus = %+v", s)
 	}
 }

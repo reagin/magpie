@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // vertexModelLast is Vertex AI's refusal of contents whose last turn is the
@@ -41,9 +43,9 @@ func lastTurn(t *testing.T, contents any) (role, text string) {
 // model's. An agent compacting with its ask in the system prompt is asked
 // for the summary, not told to go on with the task.
 func TestGeminiContentsNeverEndWithModel(t *testing.T) {
-	said := []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "fix the bug"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "looking"}, {Kind: Text, Text: "Fixed it in main.go."}}},
+	said := []ir.Message{
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "fix the bug"}}},
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "looking"}, {Kind: ir.Text, Text: "Fixed it in main.go."}}},
 	}
 	builders := map[string]func(r *Request) any{
 		"vertex": func(r *Request) any {
@@ -81,14 +83,14 @@ func TestGeminiContentsNeverEndWithModel(t *testing.T) {
 			{"a turn", "You are Codex.", continueText},
 			{"a compaction asked in the system prompt", "You are a helpful AI assistant tasked with summarizing conversations.", compactLastText},
 		} {
-			role, text := lastTurn(t, build(&Request{System: c.system, Messages: said}))
+			role, text := lastTurn(t, build(&Request{Request: ir.Request{System: c.system, Messages: said}}))
 			if role != "user" || text != c.want {
 				t.Errorf("%s, %s: ends with %s %q, want user %q", name, c.name, role, text, c.want)
 			}
 		}
 		// a conversation that already ends with the user's turn is sent as it is
-		asked := append(said[:2:2], Message{Role: "user", Parts: []Part{{Kind: Text, Text: "and the test?"}}})
-		if role, text := lastTurn(t, build(&Request{Messages: asked})); role != "user" || text != "and the test?" {
+		asked := append(said[:2:2], ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "and the test?"}}})
+		if role, text := lastTurn(t, build(&Request{Request: ir.Request{Messages: asked}})); role != "user" || text != "and the test?" {
 			t.Errorf("%s: a user-ended conversation ends with %s %q", name, role, text)
 		}
 	}
@@ -216,18 +218,22 @@ func vertexTurnsAway(_ int, body map[string]any) (int, string) {
 // response in a user turn of its own (#1533), and keeps parallel calls'
 // responses together in one.
 func TestGeminiToolResponseTurnHoldsNoText(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "Read a sample file."}}},
-		{Role: "assistant", Parts: []Part{
-			{Kind: ToolCall, ID: "call_diagnostic_1", Name: "read_sample", Args: json.RawMessage(`{"path":"sample.txt"}`)},
-			{Kind: ToolCall, ID: "call_2", Name: "read_sample", Args: json.RawMessage(`{"path":"other.txt"}`)},
-		}},
-		{Role: "user", Parts: []Part{
-			{Kind: ToolResult, CallID: "call_diagnostic_1", Text: "Sample file content: hello.", Images: []Part{{Kind: Image, MediaType: "image/png", Data: "iVBORw0KGgo="}}},
-			{Kind: ToolResult, CallID: "call_2", Text: "other"},
-			{Kind: Text, Text: codexCompactPrompt},
-		}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "Read a sample file."}}},
+				{Role: "assistant", Parts: []ir.Part{
+					{Kind: ir.ToolCall, ID: "call_diagnostic_1", Name: "read_sample", Args: json.RawMessage(`{"path":"sample.txt"}`)},
+					{Kind: ir.ToolCall, ID: "call_2", Name: "read_sample", Args: json.RawMessage(`{"path":"other.txt"}`)},
+				}},
+				{Role: "user", Parts: []ir.Part{
+					{Kind: ir.ToolResult, CallID: "call_diagnostic_1", Text: "Sample file content: hello.", Images: []ir.Part{{Kind: ir.Image, MediaType: "image/png", Data: "iVBORw0KGgo="}}},
+					{Kind: ir.ToolResult, CallID: "call_2", Text: "other"},
+					{Kind: ir.Text, Text: codexCompactPrompt},
+				}},
+			},
+		},
+	}
 	sent := map[string][]byte{}
 	sent["vertex"], _ = buildVertex(r, "gemini-3.8-flash")
 	sent["gemini"], _ = buildGemini(r, "gemini-3.8-flash")

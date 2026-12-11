@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/bridgesid"
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // replaySession is a saved session written for a conversation no run has
@@ -108,10 +109,10 @@ func replaySession(dirs []string, work, model string, req *Request) *savedSessio
 }
 
 // replyWords is what a reply says, its thinking left out.
-func replyWords(m Message) string {
+func replyWords(m ir.Message) string {
 	var words []string
 	for _, p := range m.Parts {
-		if p.Kind == Text && strings.TrimSpace(p.Text) != "" {
+		if p.Kind == ir.Text && strings.TrimSpace(p.Text) != "" {
 			words = append(words, p.Text)
 		}
 	}

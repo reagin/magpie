@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -22,7 +23,7 @@ func ModelEfforts(model string) []string {
 	if !ok {
 		return nil
 	}
-	return ByStrength(p.Efforts(m))
+	return ir.ByStrength(p.Efforts(m))
 }
 
 // sideEffort is want fitted to model's own levels: "" when none is
@@ -33,7 +34,7 @@ func sideEffort(model, want string) string {
 	if want == "" || len(levels) == 0 {
 		return ""
 	}
-	return fitEffort(want, levels)
+	return ir.FitEffort(want, levels)
 }
 
 // VisionEffortNow is the level the Image recognition model in use is
@@ -94,7 +95,7 @@ func replyRoom(usual int, effort string) int {
 	case "minimal":
 		return usual + 1024
 	}
-	return usual + budgetOf(effortOf(effort))
+	return usual + ir.BudgetOf(ir.EffortOf(effort))
 }
 
 // SideEffort is the level a call magpie makes on its own with model is
@@ -151,7 +152,7 @@ func WithSideOff(proto provider.Protocol, body []byte, model string) []byte {
 		return withFixedEffort(proto, body, "none")
 	}
 	if levels := p.Efforts(m); len(levels) > 0 {
-		if e := fitEffort("none", levels); offEffort(e) {
+		if e := ir.FitEffort("none", levels); offEffort(e) {
 			return withFixedEffort(proto, body, e)
 		}
 	}

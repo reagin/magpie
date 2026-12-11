@@ -10,18 +10,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 func TestAnthropicImageSourceFields(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		part Part
+		part ir.Part
 		want map[string]string
 	}{
-		{"base64", Part{Kind: Image, MediaType: "image/png", Data: pngA}, map[string]string{"type": "base64", "media_type": "image/png", "data": pngA}},
-		{"dataURL", Part{Kind: Image, MediaType: "image/png", Data: pngA, URL: "data:image/png;base64," + pngA}, map[string]string{"type": "base64", "media_type": "image/png", "data": pngA}},
-		{"url", Part{Kind: Image, URL: "https://example.test/screenshot.png"}, map[string]string{"type": "url", "url": "https://example.test/screenshot.png"}},
+		{"base64", ir.Part{Kind: ir.Image, MediaType: "image/png", Data: pngA}, map[string]string{"type": "base64", "media_type": "image/png", "data": pngA}},
+		{"dataURL", ir.Part{Kind: ir.Image, MediaType: "image/png", Data: pngA, URL: "data:image/png;base64," + pngA}, map[string]string{"type": "base64", "media_type": "image/png", "data": pngA}},
+		{"url", ir.Part{Kind: ir.Image, URL: "https://example.test/screenshot.png"}, map[string]string{"type": "url", "url": "https://example.test/screenshot.png"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body, err := json.Marshal(imageBlock(tc.part))

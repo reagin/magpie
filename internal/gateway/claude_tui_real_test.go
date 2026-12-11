@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -199,7 +200,7 @@ os.execve(real, [real] + args, env)
 			"tools":    []msg{{"name": "Read", "input_schema": msg{"type": "object", "properties": msg{"p": msg{"type": "integer"}}}}},
 			"messages": msgs})
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		began := time.Now()
 		code, why := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(string(body))), provider.Anthropic, h.p, "claude-sonnet-5", body, &u)
 		if code != 200 {
@@ -231,7 +232,7 @@ os.execve(real, [real] + args, env)
 		mu.Lock()
 		want := prompts[first]
 		mu.Unlock()
-		b := u.billed()
+		b := u.Billed()
 		output += b.Output
 		t.Logf("reply %d recorded input %d, cache read %d, write %d, output %d, deferred %v; its message's input %d", turn, b.Input, b.CacheRead, b.CacheWrite, b.Output, u.Deferred != nil, want)
 		if !sideBySide && (b.Input != want || b.CacheRead != 1000*want || b.CacheWrite != 10*want || u.Deferred != nil) {

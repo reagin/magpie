@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -199,7 +200,7 @@ func TestChatPluginMagpieSearchesToldAndLogged(t *testing.T) {
 				}
 				var said []string
 				for _, m := range parsed.Messages {
-					said = append(said, m.Role+":"+text(m.Parts))
+					said = append(said, m.Role+":"+ir.JoinedText(m.Parts))
 				}
 				if !reflect.DeepEqual(said, []string{"user:search", "assistant:Searched answer.", "user:follow up"}) {
 					t.Fatalf("replayed turn messages = %q", said)
@@ -220,16 +221,16 @@ func TestChatPluginMagpieSearchesToldAndLogged(t *testing.T) {
 	// 4. Zero-token pending tool step (prompt_tokens=0, completion_tokens=0, magpie_searches=1)
 	// still propagates KUsage through chatDecoder and through the gateway.
 	var dec chatDecoder
-	var decUsage Usage
-	if err := dec.decode(`{"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"magpie_searches":2}}`, func(ev Event) {
-		if ev.Kind == KUsage {
-			decUsage.add(ev.Usage)
+	var decUsage ir.Usage
+	if err := dec.decode(`{"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":0,"completion_tokens":0,"magpie_searches":2}}`, func(ev ir.Event) {
+		if ev.Kind == ir.KUsage {
+			decUsage.Add(ev.Usage)
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if decUsage.searches != 2 {
-		t.Fatalf("chatDecoder zero-token step searches = %d, want 2", decUsage.searches)
+	if decUsage.Searches != 2 {
+		t.Fatalf("chatDecoder zero-token step searches = %d, want 2", decUsage.Searches)
 	}
 	searches.Store(1)
 	pendingZero.Store(true)
@@ -251,10 +252,10 @@ func TestAnthropicPluginMagpieSearchesToldAndLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := au.usage()
-	if u.searches != 2 {
-		t.Fatalf("aUsage.usage().searches = %d, want 2", u.searches)
+	if u.Searches != 2 {
+		t.Fatalf("aUsage.usage().searches = %d, want 2", u.Searches)
 	}
-	b, err := json.Marshal(u.anthropic())
+	b, err := json.Marshal(anthropicUsage(u))
 	if err != nil {
 		t.Fatal(err)
 	}

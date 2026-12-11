@@ -16,6 +16,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 const (
@@ -47,17 +49,17 @@ func priorTools(req *Request) (string, int) {
 	if at >= 0 {
 		from, _ = lastSaid(req, at)
 	}
-	type pair struct{ call, result *Part }
+	type pair struct{ call, result *ir.Part }
 	var pairs []pair
-	calls := map[string]*Part{}
+	calls := map[string]*ir.Part{}
 	for n := from + 1; n < len(req.Messages); n++ {
 		m := req.Messages[n]
 		for i := range m.Parts {
 			p := &m.Parts[i]
 			switch {
-			case p.Kind == ToolCall && m.Role == "assistant" && p.ID != "":
+			case p.Kind == ir.ToolCall && m.Role == "assistant" && p.ID != "":
 				calls[p.ID] = p
-			case p.Kind == ToolResult && p.CallID != "":
+			case p.Kind == ir.ToolResult && p.CallID != "":
 				// the call it answers, the latest of that id before it:
 				// ids repeat over a long conversation
 				if c := calls[p.CallID]; c != nil {
@@ -80,7 +82,7 @@ func priorTools(req *Request) (string, int) {
 
 // priorCall is a call as one short line: its tool's name and its command,
 // the file it names, or its arguments.
-func priorCall(c *Part) string {
+func priorCall(c *ir.Part) string {
 	name := c.Name
 	if name == "" {
 		name = "tool"
@@ -114,7 +116,7 @@ func priorCall(c *Part) string {
 // "read" for a call that only read, whose text is the file it read. A
 // failure it can't tell (a test run's FAIL lines in a chat API's result,
 // which has no error flag) is the text, never said to be fine.
-func priorResult(c *Part, r *Part) string {
+func priorResult(c *ir.Part, r *ir.Part) string {
 	text := stepText(r.Text)
 	sev, _ := classifyToolText(text)
 	failed := r.IsError || sev > 0

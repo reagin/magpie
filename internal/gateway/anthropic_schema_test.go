@@ -3,6 +3,8 @@ package gateway
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A tool offered to an Anthropic-protocol vendor never has anyOf, oneOf or
@@ -14,7 +16,7 @@ func TestAnthropicToolSchemaRoot(t *testing.T) {
 		"oneOf": `{"type":"object","oneOf":[{"$ref":"#/$defs/a"}],"$defs":{"a":{"type":"object","properties":{"mode":{"type":"string"}},"required":["mode"]}}}`,
 		"allOf": `{"allOf":[{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]},{"type":"object","properties":{"b":{"type":"number"}},"required":["b"]}]}`,
 	} {
-		r := &Request{Tools: []Tool{{Name: "automation_update", Schema: json.RawMessage(schema)}}}
+		r := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "automation_update", Schema: json.RawMessage(schema)}}}}
 		var out struct {
 			Tools []struct {
 				InputSchema map[string]any `json:"input_schema"`
@@ -46,7 +48,7 @@ func TestAnthropicToolSchemaRoot(t *testing.T) {
 		}
 	}
 	plain := `{"type":"object","properties":{"x":{"anyOf":[{"type":"string"},{"type":"null"}]}}}`
-	r := &Request{Tools: []Tool{{Name: "t", Schema: json.RawMessage(plain)}}}
+	r := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "t", Schema: json.RawMessage(plain)}}}}
 	var out struct {
 		Tools []struct {
 			InputSchema json.RawMessage `json:"input_schema"`

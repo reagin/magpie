@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -49,11 +51,11 @@ func gatewayReply(proto provider.Protocol, body []byte) (json.RawMessage, error)
 		}
 		return bytes.Clone(body), nil
 	}
-	var c collector
+	var c ir.Collector
 	var completed json.RawMessage
 	decode := decoder(proto)
 	ended := false
-	err := readSSE(bytes.NewReader(body), func(_ string, data string) error {
+	err := sseio.Read(bytes.NewReader(body), func(_ string, data string) error {
 		if data == "[DONE]" {
 			ended = true
 			return nil
@@ -70,11 +72,11 @@ func gatewayReply(proto provider.Protocol, body []byte) (json.RawMessage, error)
 				completed = e.Response
 			}
 		}
-		return decode(data, func(e Event) {
-			if e.Kind == KStop {
+		return decode(data, func(e ir.Event) {
+			if e.Kind == ir.KStop {
 				ended = true
 			}
-			c.add(e)
+			c.Add(e)
 		})
 	})
 	if err != nil {
@@ -83,12 +85,12 @@ func gatewayReply(proto provider.Protocol, body []byte) (json.RawMessage, error)
 	if !ended {
 		return nil, errors.New("incomplete model stream")
 	}
-	if c.err != "" {
-		return nil, errors.New(c.err)
+	if c.Err != "" {
+		return nil, errors.New(c.Err)
 	}
 	if completed != nil {
 		return completed, nil
 	}
-	res := c.finish()
-	return render(proto, res, &Request{Model: res.Model}), nil
+	res := c.Finish()
+	return render(proto, res, &Request{Request: ir.Request{Model: res.Model}}), nil
 }

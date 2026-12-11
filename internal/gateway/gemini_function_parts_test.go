@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -47,12 +48,12 @@ func TestGeminiFunctionResponseImage(t *testing.T) {
 			t.Fatal(err)
 		}
 		last := r.Messages[len(r.Messages)-1]
-		if last.Role != "user" || len(last.Parts) != 1 || last.Parts[0].Kind != ToolResult {
+		if last.Role != "user" || len(last.Parts) != 1 || last.Parts[0].Kind != ir.ToolResult {
 			t.Fatalf("%s: the last turn: %+v", name, last)
 		}
 		res := last.Parts[0]
 		if !strings.Contains(res.Text, "entire, complete content") || len(res.Images) != 1 ||
-			res.Images[0].Kind != Image || res.Images[0].MediaType != "image/jpeg" || res.Images[0].Data != agyImage {
+			res.Images[0].Kind != ir.Image || res.Images[0].MediaType != "image/jpeg" || res.Images[0].Data != agyImage {
 			t.Fatalf("%s: the result: %+v", name, res)
 		}
 		// every upstream is given the image
@@ -112,8 +113,8 @@ func TestGeminiFunctionResponseFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := r.Messages[1].Parts
-	if len(parts) != 2 || parts[0].Kind != ToolResult || len(parts[0].Images) != 1 || parts[0].Images[0].URL != "https://x/y.png" ||
-		parts[1].Kind != File || parts[1].MediaType != "application/pdf" || parts[1].Data != "UERG" {
+	if len(parts) != 2 || parts[0].Kind != ir.ToolResult || len(parts[0].Images) != 1 || parts[0].Images[0].URL != "https://x/y.png" ||
+		parts[1].Kind != ir.File || parts[1].MediaType != "application/pdf" || parts[1].Data != "UERG" {
 		t.Fatalf("parts: %+v", parts)
 	}
 }

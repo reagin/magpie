@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,7 +25,7 @@ func TestClaudeRunKeptAfterTheClientsOwnToolCall(t *testing.T) {
 		t.Helper()
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":[{"name":"team_sync","input_schema":{"type":"object"}}],"messages":` + msgs + `}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -70,7 +71,7 @@ func TestClaudeRunKeptAfterTheClientsOwnToolCall(t *testing.T) {
 // The messages since a reply go as they are when the user's alone; with
 // the client's own call among them, each says who said it.
 func TestClaudeTurnLabelsTheClientsOwnCall(t *testing.T) {
-	text := func(msgs []Message) string {
+	text := func(msgs []ir.Message) string {
 		var b strings.Builder
 		for _, block := range renderClaudeTurn(msgs, nil) {
 			s, _ := block["text"].(string)
@@ -78,13 +79,13 @@ func TestClaudeTurnLabelsTheClientsOwnCall(t *testing.T) {
 		}
 		return b.String()
 	}
-	user := Message{Role: "user", Parts: []Part{{Kind: Text, Text: "and?"}}}
-	if got := text([]Message{user}); got != "and?" {
+	user := ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "and?"}}}
+	if got := text([]ir.Message{user}); got != "and?" {
 		t.Fatalf("the user's words alone: %q", got)
 	}
-	got := text([]Message{
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "Framework sync."}, {Kind: ToolCall, ID: "c1", Name: "team_sync", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c1", Text: "no changes"}}},
+	got := text([]ir.Message{
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "Framework sync."}, {Kind: ir.ToolCall, ID: "c1", Name: "team_sync", Args: json.RawMessage(`{}`)}}},
+		{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c1", Text: "no changes"}}},
 		user,
 	})
 	for _, want := range []string{"Assistant: Framework sync.", "[tool call team_sync id=c1", "Human: \n[tool result id=c1]\nno changes", "Human: and?"} {

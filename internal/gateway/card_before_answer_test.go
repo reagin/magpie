@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -19,36 +21,36 @@ import (
 // test, with the search card added).
 func TestUnshownCardStartsNoStream(t *testing.T) {
 	fetch := fetchCardEvent(fetchArgs{URL: "https://example.test/docs"}, "", errors.New("unavailable"))
-	search := Event{Kind: KSearch, Text: "magpie", Hits: []Hit{{Title: "magpie", URL: "https://example.test/magpie"}}}
-	limited := Event{Kind: KError, Status: 429, Text: "rate limited"}
-	start := Event{Kind: KStart, Model: "fixture"}
+	search := ir.Event{Kind: ir.KSearch, Text: "magpie", Hits: []ir.Hit{{Title: "magpie", URL: "https://example.test/magpie"}}}
+	limited := ir.Event{Kind: ir.KError, Status: 429, Text: "rate limited"}
+	start := ir.Event{Kind: ir.KStart, Model: "fixture"}
 	for _, tc := range []struct {
 		name   string
 		proto  provider.Protocol
-		events []Event
+		events []ir.Event
 		want   int
 		body   string
 	}{
-		{"chat/429", provider.Chat, []Event{start, limited}, 429, ""},
-		{"chat/fetch then 429", provider.Chat, []Event{start, fetch, limited}, 429, ""},
-		{"responses/fetch then 429", provider.Responses, []Event{start, fetch, limited}, 429, ""},
-		{"gemini/fetch then 429", provider.Gemini, []Event{start, fetch, limited}, 429, ""},
-		{"chat/search then 429", provider.Chat, []Event{start, search, limited}, 429, ""},
-		{"chat/search and fetch then 429", provider.Chat, []Event{start, search, fetch, limited}, 429, ""},
-		{"messages/fetch then 429", provider.Anthropic, []Event{start, fetch, limited}, 200, "web_fetch_tool_result"},
-		{"responses/search then 429", provider.Responses, []Event{start, search, limited}, 200, "web_search_call"},
-		{"chat/fetch then text", provider.Chat, []Event{start, fetch, {Kind: KText, Text: "hello"}, {Kind: KStop, Stop: "stop"}}, 200, "hello"},
-		{"chat/fetch, keepalive, then 429", provider.Chat, []Event{start, fetch, {Kind: KAlive}, limited}, 200, ""},
+		{"chat/429", provider.Chat, []ir.Event{start, limited}, 429, ""},
+		{"chat/fetch then 429", provider.Chat, []ir.Event{start, fetch, limited}, 429, ""},
+		{"responses/fetch then 429", provider.Responses, []ir.Event{start, fetch, limited}, 429, ""},
+		{"gemini/fetch then 429", provider.Gemini, []ir.Event{start, fetch, limited}, 429, ""},
+		{"chat/search then 429", provider.Chat, []ir.Event{start, search, limited}, 429, ""},
+		{"chat/search and fetch then 429", provider.Chat, []ir.Event{start, search, fetch, limited}, 429, ""},
+		{"messages/fetch then 429", provider.Anthropic, []ir.Event{start, fetch, limited}, 200, "web_fetch_tool_result"},
+		{"responses/search then 429", provider.Responses, []ir.Event{start, search, limited}, 200, "web_search_call"},
+		{"chat/fetch then text", provider.Chat, []ir.Event{start, fetch, {Kind: ir.KText, Text: "hello"}, {Kind: ir.KStop, Stop: "stop"}}, 200, "hello"},
+		{"chat/fetch, keepalive, then 429", provider.Chat, []ir.Event{start, fetch, {Kind: ir.KAlive}, limited}, 200, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				ch := make(chan Event, len(tc.events))
+				ch := make(chan ir.Event, len(tc.events))
 				for _, ev := range tc.events {
 					ch <- ev
 				}
 				close(ch)
-				var u Usage
-				relayFailing(w, r, tc.proto, "Claude Code", &Request{Model: "fixture", Stream: true}, ch, &u,
+				var u ir.Usage
+				relayFailing(w, r, tc.proto, "Claude Code", &Request{Request: ir.Request{Model: "fixture", Stream: true}}, ch, &u,
 					func(int, string) {}, nil, func(string, string, bool) {})
 			}))
 			defer server.Close()
@@ -75,17 +77,17 @@ func TestUnshownCardStartsNoStream(t *testing.T) {
 // a card that draws nothing holds no stream back once an encoder learns
 // to draw it, and one said to be shown never starts a stream of nothing.
 func TestShownToIsWhatEncodersDraw(t *testing.T) {
-	cards := []Event{
-		{Kind: KSearch, Text: "magpie", Hits: []Hit{{Title: "magpie", URL: "https://example.test/magpie"}}},
+	cards := []ir.Event{
+		{Kind: ir.KSearch, Text: "magpie", Hits: []ir.Hit{{Title: "magpie", URL: "https://example.test/magpie"}}},
 		fetchCardEvent(fetchArgs{URL: "https://example.test/docs"}, "the page", nil),
-		{Kind: KAdvice, ID: "srvtoolu_advice", Text: "check the tests first"},
-		{Kind: KImage, Name: "image/png", Text: "iVBORw0KGgo="},
+		{Kind: ir.KAdvice, ID: "srvtoolu_advice", Text: "check the tests first"},
+		{Kind: ir.KImage, Name: "image/png", Text: "iVBORw0KGgo="},
 	}
 	for _, proto := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses, provider.Gemini, provider.CodeAssist} {
 		for _, ev := range cards {
 			rec := httptest.NewRecorder()
-			enc := encoder(proto, newSSEWriter(rec), &Request{Model: "fixture", Stream: true})
-			enc.event(Event{Kind: KStart, Model: "fixture"})
+			enc := encoder(proto, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "fixture", Stream: true}})
+			enc.event(ir.Event{Kind: ir.KStart, Model: "fixture"})
 			before := rec.Body.Len()
 			enc.event(ev)
 			if drew := rec.Body.Len() > before; drew != shownTo(proto, ev) {

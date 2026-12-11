@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -115,7 +116,7 @@ func TestCodexCreditsLastNotKept(t *testing.T) {
 	h.Set("x-claude-code-session-id", "credits-last-kept")
 	body := []byte(`{"messages":[{"role":"user","content":"hi"}]}`)
 	_, _, _, key := affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, pl)
-	answered(key, cs[1], 1, Usage{CacheRead: 50_000})
+	answered(key, cs[1], 1, ir.Usage{CacheRead: 50_000})
 	t.Cleanup(func() { sticks.Lock(); delete(sticks.m, key); sticks.Unlock() })
 	got, _, aff, _ := affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, pl)
 	if got[0].rest != "codex/spare@example.com" || aff.Kept || aff.Why != "credits" {

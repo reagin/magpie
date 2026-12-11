@@ -17,6 +17,8 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -884,12 +886,12 @@ func searcherCand(p provider.Provider) (smallCand, bool) {
 
 // searchTool is the tool a model that can't search is given, under a name
 // the client's own tools leave free.
-func searchTool(tools []Tool) Tool {
+func searchTool(tools []ir.Tool) ir.Tool {
 	name := "web_search"
-	for slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == name }) {
+	for slices.ContainsFunc(tools, func(t ir.Tool) bool { return t.Name == name }) {
 		name = "magpie_" + name
 	}
-	return Tool{Name: name,
+	return ir.Tool{Name: name,
 		Description: "Search the web for current information: news, releases, documentation, prices, anything after your training or that you are unsure of. Returns what the pages found say, with their URLs. Cite the URLs you use.",
 		Schema:      json.RawMessage(`{"type":"object","properties":{"query":{"type":"string","description":"What to search for"}},"required":["query"]}`)}
 }
@@ -902,7 +904,7 @@ const searchSystem = "You are a web search tool. Search the web for what is aske
 // the search APIs the user set up (#419). Settings can put the search APIs
 // first (#928): the providers then search only when none of them answers.
 // With provider search off, only the search APIs are asked.
-func (s *Server) webSearch(ctx context.Context, query string) (string, []Hit, error) {
+func (s *Server) webSearch(ctx context.Context, query string) (string, []ir.Hit, error) {
 	// a search is magpie's own request, not the turn's provider's: the
 	// search APIs go through the global proxy and each searcher through
 	// its own (Provider.Via), never through the proxy the turn's provider
@@ -970,7 +972,7 @@ const searchersInTurn = 3
 // and Settings says it didn't search (SearcherFailed). Handed on, a search
 // for Grok, picked, went to Codex's gpt-6-astra, a pricier model the user
 // hadn't picked, on every search (Gearclickist on Discord).
-func (s *Server) modelSearch(ctx context.Context, query string) (string, []Hit, error) {
+func (s *Server) modelSearch(ctx context.Context, query string) (string, []ir.Hit, error) {
 	p, model, ok := searcher()
 	if !ok {
 		return "", nil, errNoSearcher
@@ -979,7 +981,7 @@ func (s *Server) modelSearch(ctx context.Context, query string) (string, []Hit, 
 	defer cancel()
 	tried := []searchPick{{p.ID, model}}
 	var said string
-	var hits []Hit
+	var hits []ir.Hit
 	// one magpie picked that is out of its allowance isn't asked: it
 	// would only be refused again (#1801); one the Settings name is, and
 	// its refusal, as one out of its allowance, hands it on (errCantServe)
@@ -1074,7 +1076,7 @@ type searchPick struct{ id, model string }
 // searches or most have been tried in all: what it found, and which
 // searched (searcherOf). err is the failures so far, which the new ones
 // join.
-func (s *Server) searchInTurn(ctx context.Context, query string, tried []searchPick, err error, most int) (string, []Hit, string, error) {
+func (s *Server) searchInTurn(ctx context.Context, query string, tried []searchPick, err error, most int) (string, []ir.Hit, string, error) {
 	for _, c := range searchTurn() {
 		if ctx.Err() != nil || len(tried) >= most {
 			break
@@ -1087,7 +1089,7 @@ func (s *Server) searchInTurn(ctx context.Context, query string, tried []searchP
 		next := searcherSpent(c.Provider, m)
 		if next == nil {
 			var said string
-			var hits []Hit
+			var hits []ir.Hit
 			if said, hits, next = s.searchBy(ctx, c.Provider, m, query, searchEffort(c.Provider, m)); next == nil {
 				return said, hits, searcherOf(c.Provider, m), nil
 			}
@@ -1259,7 +1261,7 @@ var errNotSearched = fmt.Errorf("answered without searching the web: %w", errFou
 // effort is the level its model is asked to think at, "" for none sent:
 // the searcher's is picked in Settings (searchEffort), and a provider
 // searching for its own models is sent none.
-func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, query, effort string) (string, []Hit, error) {
+func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, query, effort string) (string, []ir.Hit, error) {
 	body, _ := json.Marshal(searchBody(p, model, query, effort))
 	r, err := http.NewRequestWithContext(ownAsk(magpieChose(ctx)), http.MethodPost, "http://magpie/v1/messages", nil)
 	if err != nil {
@@ -1300,7 +1302,7 @@ func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, que
 	}
 	var text strings.Builder
 	var sources []string
-	var found []Hit
+	var found []ir.Hit
 	quoted := map[string]string{} // what the searcher's citations quote of each page
 	searched := false
 	for _, b := range out.Content {
@@ -1332,7 +1334,7 @@ func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, que
 				}
 				age, _ := h.PageAge.(string)
 				sources = append(sources, "- "+h.Title+" — "+h.URL)
-				found = append(found, Hit{Title: h.Title, URL: h.URL, PageAge: age})
+				found = append(found, ir.Hit{Title: h.Title, URL: h.URL, PageAge: age})
 			}
 		}
 	}
@@ -1373,7 +1375,7 @@ func searchBody(p provider.Provider, model, query, effort string) map[string]any
 	default:
 		budget := 1024 // Anthropic's least
 		if effort != "minimal" {
-			budget = budgetOf(effortOf(effort))
+			budget = ir.BudgetOf(ir.EffortOf(effort))
 		}
 		q["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
 		vendor := model
@@ -1392,7 +1394,7 @@ const SearchAgent = "magpie-search/1"
 
 // round asks the model once and gives its reply's events, or the status
 // and message of a failure.
-type round func(ctx context.Context, req *Request) (<-chan Event, int, string)
+type round func(ctx context.Context, req *Request) (<-chan ir.Event, int, string)
 
 // textCallRound is a round whose reply has the calls written into its
 // text made calls (textCallSee), as the replies of the routes without a
@@ -1403,14 +1405,14 @@ type round func(ctx context.Context, req *Request) (<-chan Event, int, string)
 // The names are each round's own: a round can offer fewer tools than the
 // first (searchRounds).
 func textCallRound(ask round) round {
-	return func(ctx context.Context, req *Request) (<-chan Event, int, string) {
+	return func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
 		names := textCallNames(req.Tools)
 		in, status, msg := ask(ctx, req)
 		if in == nil || names == nil {
 			return in, status, msg
 		}
-		out := make(chan Event, 16)
-		t := &textCallSee{names: names, see: func(ev Event) {
+		out := make(chan ir.Event, 16)
+		t := &textCallSee{names: names, see: func(ev ir.Event) {
 			select {
 			case out <- ev:
 			case <-ctx.Done():
@@ -1439,13 +1441,13 @@ func textCallRound(ask round) round {
 // advisor_serve.go), and asking it again with what they gave; the client
 // sees one reply. The first round's failure is a status, as another
 // provider may take over.
-func (s *Server) searchReply(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, req *Request, usage *Usage, ask round, search bool) (int, string) {
+func (s *Server) searchReply(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, req *Request, usage *ir.Usage, ask round, search bool) (int, string) {
 	ctx, cancel := context.WithCancel(withWebAccess(context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, Model: unprefixed(req.Model)}), req.WebAccess))
 	defer cancel()
 	ctx = withAdviseFor(ctx, r.Header)
 	q := *req
 	q.Tools = slices.Clone(q.Tools)
-	var tool Tool
+	var tool ir.Tool
 	if search {
 		q.WebSearch = false
 		tool = searchTool(q.Tools)
@@ -1460,7 +1462,7 @@ func (s *Server) searchReply(w http.ResponseWriter, r *http.Request, from provid
 	if first == nil {
 		return writeError(w, from, status, msg), msg
 	}
-	events := make(chan Event, 16)
+	events := make(chan ir.Event, 16)
 	go func() {
 		defer close(events)
 		s.searchRounds(ctx, &q, tool.Name, oneCallARound(p), first, ask, events)
@@ -1484,12 +1486,12 @@ func (s *Server) searchReply(w http.ResponseWriter, r *http.Request, from provid
 // starts a session with the history, every search beside its result, and
 // the model answers from them. A model that asks once more is answered the
 // note; asked again, the reply ends with an error, not with nothing.
-func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held bool, in <-chan Event, ask round, out chan<- Event) {
+func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held bool, in <-chan ir.Event, ask round, out chan<- ir.Event) {
 	rounds := searchRounds
 	if held {
 		rounds = heldSearchRounds
 	}
-	send := func(ev Event) bool {
+	send := func(ev ir.Event) bool {
 		select {
 		case out <- ev:
 			return true
@@ -1497,40 +1499,40 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 			return false
 		}
 	}
-	var before, this Usage
+	var before, this ir.Usage
 	started, said := false, false
 	ours := func(name string) bool {
 		return name != "" && name == tool || q.Advisor != "" && name == advisorTool
 	}
 	advised := 0 // the advisor's calls so far
 	for n := 1; ; n++ {
-		var col collector
+		var col ir.Collector
 		mine, theirs, gap := false, false, said
 		var stop string
 		for ev := range in {
-			if ev.Kind == KAlive {
+			if ev.Kind == ir.KAlive {
 				// nothing of the reply: no part of what it collects
 				if !send(ev) {
 					return
 				}
 				continue
 			}
-			col.add(ev)
+			col.Add(ev)
 			switch ev.Kind {
-			case KStart:
+			case ir.KStart:
 				// a round's prompt is told, the rounds before billed as
 				// the reply's Deferred (after)
 				this = ev.Usage
-				ev.Usage = ev.Usage.after(before, false)
-				ev.Usage.restart = started
+				ev.Usage = ev.Usage.After(before, false)
+				ev.Usage.Restart = started
 				if started {
-					ev = Event{Kind: KUsage, Usage: ev.Usage}
+					ev = ir.Event{Kind: ir.KUsage, Usage: ev.Usage}
 				}
 				started = true
-			case KUsage:
-				this.add(ev.Usage)
-				ev.Usage = ev.Usage.carryUpdate(this, before)
-			case KText:
+			case ir.KUsage:
+				this.Add(ev.Usage)
+				ev.Usage = ev.Usage.CarryUpdate(this, before)
+			case ir.KText:
 				if gap && ev.Text != "" {
 					// what it says after a search goes on from what it
 					// said before it
@@ -1538,20 +1540,20 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 					gap = false
 				}
 				said = said || ev.Text != ""
-			case KToolStart:
+			case ir.KToolStart:
 				mine = ours(ev.Name)
 				theirs = theirs || !mine
 				if mine {
 					continue
 				}
-			case KToolArgs:
+			case ir.KToolArgs:
 				if mine {
 					continue
 				}
-			case KStop:
+			case ir.KStop:
 				stop = ev.Stop
 				continue
-			case KError:
+			case ir.KError:
 				send(ev)
 				return
 			}
@@ -1559,11 +1561,11 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 				return
 			}
 		}
-		res := col.finish()
-		var calls []Part
+		res := col.Finish()
+		var calls []ir.Part
 		var at []int // where in the reply each call is
 		for i, p := range res.Parts {
-			if p.Kind == ToolCall && ours(p.Name) {
+			if p.Kind == ir.ToolCall && ours(p.Name) {
 				if p.ID == "" {
 					kind := "search"
 					if p.Name == advisorTool && p.Name != tool {
@@ -1578,18 +1580,18 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 		// a reply that calls the client's tools goes to the client: it
 		// can't answer a search, and doesn't see the ones left out
 		if len(calls) == 0 || theirs || n > rounds+1 {
-			if held && !theirs && n > rounds+1 && slices.ContainsFunc(calls, func(c Part) bool { return c.Name == tool }) {
-				send(Event{Kind: KError, Text: fmt.Sprintf("the model asked to search the web again after its %d searches were spent", rounds)})
+			if held && !theirs && n > rounds+1 && slices.ContainsFunc(calls, func(c ir.Part) bool { return c.Name == tool }) {
+				send(ir.Event{Kind: ir.KError, Text: fmt.Sprintf("the model asked to search the web again after its %d searches were spent", rounds)})
 				return
 			}
 			if stop == "" || (len(calls) > 0 && !theirs) {
 				stop = "stop"
 			}
-			send(Event{Kind: KStop, Stop: stop})
+			send(ir.Event{Kind: ir.KStop, Stop: stop})
 			return
 		}
-		results := make([]Part, len(calls))
-		searches := make([]Event, len(calls))
+		results := make([]ir.Part, len(calls))
+		searches := make([]ir.Event, len(calls))
 		var wg sync.WaitGroup
 		for i, c := range calls {
 			if c.Name == advisorTool && c.Name != tool {
@@ -1602,7 +1604,7 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				results[i] = Part{Kind: ToolResult, CallID: c.ID}
+				results[i] = ir.Part{Kind: ir.ToolResult, CallID: c.ID}
 				if n > rounds {
 					results[i].Text, results[i].IsError = searchLimitNote, true
 					return
@@ -1621,7 +1623,7 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 					return
 				}
 				results[i].Text = found
-				searches[i] = Event{Kind: KSearch, Text: a.Query, Hits: hits}
+				searches[i] = ir.Event{Kind: ir.KSearch, Text: a.Query, Hits: hits}
 			}()
 		}
 		wg.Wait()
@@ -1630,13 +1632,13 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 		}
 		// the client hears of the searches as its provider's own
 		for _, ev := range searches {
-			if (ev.Kind == KSearch || ev.Kind == KAdvice) && !send(ev) {
+			if (ev.Kind == ir.KSearch || ev.Kind == ir.KAdvice) && !send(ev) {
 				return
 			}
 		}
 		if held && n == rounds {
-			if i := slices.IndexFunc(calls, func(c Part) bool { return c.Name == tool }); i >= 0 {
-				q.Tools = slices.DeleteFunc(slices.Clone(q.Tools), func(t Tool) bool { return t.Name == tool })
+			if i := slices.IndexFunc(calls, func(c ir.Part) bool { return c.Name == tool }); i >= 0 {
+				q.Tools = slices.DeleteFunc(slices.Clone(q.Tools), func(t ir.Tool) bool { return t.Name == tool })
 				if len(q.Tools) == 0 {
 					q.ToolChoice = "none"
 				} else if q.ToolChoice == "name:"+tool {
@@ -1646,12 +1648,12 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 				q.System = withLine(q.System, searchSpentLine)
 			}
 		}
-		q.Messages = append(q.Messages, Message{Role: "assistant", Parts: res.Parts}, Message{Role: "user", Parts: results})
-		before, this = before.plus(this, false), Usage{}
+		q.Messages = append(q.Messages, ir.Message{Role: "assistant", Parts: res.Parts}, ir.Message{Role: "user", Parts: results})
+		before, this = before.Plus(this, false), ir.Usage{}
 		var status int
 		var msg string
 		if in, status, msg = ask(ctx, q); in == nil {
-			send(Event{Kind: KError, Text: fmt.Sprintf("%s (%d)", msg, status)})
+			send(ir.Event{Kind: ir.KError, Text: fmt.Sprintf("%s (%d)", msg, status)})
 			return
 		}
 	}
@@ -1660,7 +1662,7 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 // askTranslated is a round for a provider asked on to.
 func (s *Server) askTranslated(p provider.Provider, to provider.Protocol, model string, in http.Header, reply http.Header) round {
 	first := true
-	return func(ctx context.Context, req *Request) (<-chan Event, int, string) {
+	return func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
 		q := *req
 		q.Stream = true
 		res, actual, err := s.forwardTranslated(ctx, p, to, &q, model, in)
@@ -1683,7 +1685,7 @@ func (s *Server) askTranslated(p provider.Provider, to provider.Protocol, model 
 			res.Body.Close()
 			return nil, 502, p.Name + " " + didNotStream + ": " + provider.APIError(b, "unexpected reply")
 		}
-		events := make(chan Event, 16)
+		events := make(chan ir.Event, 16)
 		// read here, on the request's goroutine: the reader below can
 		// outlive the request (#5973)
 		every, gap := keepaliveEvery, keepaliveGap
@@ -1691,7 +1693,7 @@ func (s *Server) askTranslated(p provider.Provider, to provider.Protocol, model 
 			defer close(events)
 			defer res.Body.Close()
 			dec := decoderFor(p, actual, q.Tools)
-			send := func(ev Event) error {
+			send := func(ev ir.Event) error {
 				select {
 				case events <- ev:
 					return nil
@@ -1707,15 +1709,15 @@ func (s *Server) askTranslated(p provider.Provider, to provider.Protocol, model 
 			var mu sync.Mutex
 			heard, stopKeep := keepThroughSilence(every, &mu, func() {
 				if failed == nil && time.Since(told) >= every/2 {
-					failed = send(Event{Kind: KAlive})
+					failed = send(ir.Event{Kind: ir.KAlive})
 					told = time.Now()
 				}
 			})
-			err := readSSEAlive(rd, func(_, data string) error {
+			err := sseio.ReadAlive(rd, func(_, data string) error {
 				mu.Lock()
 				defer mu.Unlock()
 				heard()
-				if err := dec(data, func(ev Event) {
+				if err := dec(data, func(ev ir.Event) {
 					if failed == nil {
 						failed = send(ev)
 						told = time.Now()
@@ -1732,13 +1734,13 @@ func (s *Server) askTranslated(p provider.Provider, to provider.Protocol, model 
 				// response.in_progress — is heard from with nothing to
 				// translate: the reader hears that it goes on (#2316)
 				if failed == nil && time.Since(told) >= gap {
-					failed = send(Event{Kind: KAlive})
+					failed = send(ir.Event{Kind: ir.KAlive})
 					told = time.Now()
 				}
 			})
 			stopKeep()
 			if err != nil && failed == nil && ctx.Err() == nil {
-				send(Event{Kind: KError, Text: nameOnce(p, err.Error())})
+				send(ir.Event{Kind: ir.KError, Text: nameOnce(p, err.Error())})
 			}
 		}()
 		return events, 0, ""

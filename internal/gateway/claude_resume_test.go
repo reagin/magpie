@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -122,7 +123,7 @@ func (h *resumeHarness) ask(system string, said ...string) {
 	}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,` + h.extra + `"system":"` + system + `","tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + strings.Join(msgs, ",") + `]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 	if h.ua != "" {
 		r.Header.Set("User-Agent", h.ua)
@@ -309,7 +310,7 @@ func TestClaudeSessionFilesAreRemoved(t *testing.T) {
 	h := newResumeHarness(t)
 	// a one-off ask: no tools, no reply in it
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"title this"}]}`
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 		t.Fatalf("%d %s", code, msg)
 	}
@@ -388,7 +389,7 @@ func TestClaudeBillingLineKeepsTheRun(t *testing.T) {
 	ask := func(billing string, msgs ...string) {
 		t.Helper()
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.114.a1b; cc_entrypoint=cli; ` + billing + `"},{"type":"text","text":"You are Claude Code.","cache_control":{"type":"ephemeral"}}],"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[` + strings.Join(msgs, ",") + `]}`
-		var u Usage
+		var u ir.Usage
 		if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}
@@ -415,11 +416,13 @@ func TestClaudeBillingLineKeepsTheRun(t *testing.T) {
 // (turnKey) and a rewritten turn's (newLooseTurn), and keep the rest of
 // the system prompt in.
 func TestClaudeRunKeysLeaveOutTheBillingLine(t *testing.T) {
-	msgs := []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "b1"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "ok"}}},
+	msgs := []ir.Message{
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "b1"}}},
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "ok"}}},
 	}
-	req := func(system string) *Request { return &Request{Model: "claude-sonnet-5", System: system} }
+	req := func(system string) *Request {
+		return &Request{Request: ir.Request{Model: "claude-sonnet-5", System: system}}
+	}
 	a := req("x-anthropic-billing-header: cc_version=2.1.114.a1b; cc_entrypoint=cli; cch=1f2e3;You are Claude Code.")
 	b := req("x-anthropic-billing-header: cc_version=2.1.114.a1b; cc_entrypoint=cli; cch=9a8b7; cc_prev_req=req_011CU1;You are Claude Code.")
 	other := req("x-anthropic-billing-header: cc_version=2.1.114.a1b; cc_entrypoint=cli; cch=1f2e3;You are someone else.")

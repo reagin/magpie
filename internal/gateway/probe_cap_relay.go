@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -51,9 +52,9 @@ func (p *probeTail) see(b []byte) {
 		p.invalid = true
 		return
 	}
-	emit := func(ev Event) {
+	emit := func(ev ir.Event) {
 		p.spent = p.spent || spends(ev)
-		p.invalid = p.invalid || ev.Kind == KError
+		p.invalid = p.invalid || ev.Kind == ir.KError
 	}
 	if p.proto == provider.Anthropic {
 		p.started = p.started || ev.Type == "message_start"
@@ -126,7 +127,7 @@ func (p *probeTail) see(b []byte) {
 	}
 }
 
-func (p *probeTail) end(next int64, used Usage) []byte {
+func (p *probeTail) end(next int64, used ir.Usage) []byte {
 	if p.invalid || p.named || !p.spent {
 		return nil
 	}

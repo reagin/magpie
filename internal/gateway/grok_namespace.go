@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -29,7 +30,7 @@ import (
 
 // namespacedIn is the namespaced functions a Responses request offers or
 // has called, by the flat name Grok is given them under.
-func namespacedIn(body []byte) map[string]nsTool {
+func namespacedIn(body []byte) map[string]ir.NamespacedTool {
 	if !fastjson.BodyHas(body, `"namespace"`) {
 		return nil
 	}
@@ -45,10 +46,10 @@ func namespacedIn(body []byte) map[string]nsTool {
 		Namespace string `json:"namespace"`
 	}
 	json.Unmarshal(q.Input, &items)
-	named := map[string]nsTool{}
+	named := map[string]ir.NamespacedTool{}
 	add := func(space, name string) {
 		if space != "" && space != liteNamespace && name != "" {
-			named[flatName(space, name)] = nsTool{Namespace: space, Name: name}
+			named[flatName(space, name)] = ir.NamespacedTool{Namespace: space, Name: name}
 		}
 	}
 	for _, t := range q.Tools {
@@ -75,7 +76,7 @@ func namespacedIn(body []byte) map[string]nsTool {
 // as they came unless one carries such a call; a reply that isn't one is
 // held whole and gone through at the end.
 type nsTidy struct {
-	named map[string]nsTool
+	named map[string]ir.NamespacedTool
 	// back maps a declared tool's name a ChatGPT account was given in its
 	// place to the agent's own (codexRenamedIn)
 	back map[string]string

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -308,7 +309,7 @@ func TestUltraIsSentAsMax(t *testing.T) {
 		{[]string{"low", "medium", "high", "ultra"}, "high"},
 		{nil, "max"},
 	} {
-		if got := fitEffort("ultra", c.levels); got != c.want {
+		if got := ir.FitEffort("ultra", c.levels); got != c.want {
 			t.Errorf("fitEffort(ultra, %v) = %q, want %q", c.levels, got, c.want)
 		}
 	}

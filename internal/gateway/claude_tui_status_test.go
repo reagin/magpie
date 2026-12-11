@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -32,14 +33,14 @@ func tuiRowUsed(id, block, stop string, u tuiUsage) string {
 // replyIn is one reply as a client of proto is told it: the prompt it was
 // told (input with the cache's reads and writes, as each protocol counts
 // it), and what the ledger records.
-func (c *tuiCalls) replyIn(proto provider.Protocol, seg chan Event) (prompt int, ledger Usage, raw string) {
+func (c *tuiCalls) replyIn(proto provider.Protocol, seg chan ir.Event) (prompt int, ledger ir.Usage, raw string) {
 	c.t.Helper()
 	path := map[provider.Protocol]string{provider.Anthropic: "/v1/messages", provider.Chat: "/v1/chat/completions", provider.Responses: "/v1/responses"}[proto]
 	done := make(chan struct{})
 	rec := httptest.NewRecorder()
 	go func() {
 		defer close(done)
-		relay(rec, httptest.NewRequest("POST", path, nil), proto, "Claude Code", &Request{Model: "claude-haiku-5-5", Stream: true}, seg, &ledger,
+		relay(rec, httptest.NewRequest("POST", path, nil), proto, "Claude Code", &Request{Request: ir.Request{Model: "claude-haiku-5-5", Stream: true}}, seg, &ledger,
 			func() {}, nil, func(string, string, bool) {})
 	}()
 	select {
@@ -119,7 +120,7 @@ func TestClaudeTUICallToldWithItsUsage(t *testing.T) {
 						c.write(u.status())
 					}
 					prompt, ledger, raw := c.replyIn(proto, seg)
-					b := ledger.billed()
+					b := ledger.Billed()
 					if prompt != u.in+u.read+u.write || ledger.Deferred != nil ||
 						b.Input != u.in || b.CacheRead != u.read || b.CacheWrite != u.write || b.Output != u.out {
 						t.Fatalf("call %d's reply told prompt %d, recorded %+v (deferred %+v); want its message's %+v:\n%s", i, prompt, b, ledger.Deferred, u, raw)
@@ -133,7 +134,7 @@ func TestClaudeTUICallToldWithItsUsage(t *testing.T) {
 				ans := tuiUsage{in: 7, read: 1200000, write: 500, out: 9}
 				c.write(ans.status(), tuiRowUsed("msg_ans", `{"type":"text","text":"done"}`, "end_turn", ans), tuiDone)
 				prompt, ledger, raw := c.replyIn(proto, seg)
-				b := ledger.billed()
+				b := ledger.Billed()
 				if prompt != ans.in+ans.read+ans.write || ledger.Deferred != nil ||
 					b.Input != ans.in || b.CacheRead != ans.read || b.CacheWrite != ans.write || b.Output != ans.out {
 					t.Fatalf("the answer's reply told prompt %d, recorded %+v (deferred %+v); want only its own %+v:\n%s", prompt, b, ledger.Deferred, ans, raw)
@@ -156,14 +157,14 @@ func TestClaudeTUICallUsageLateStatus(t *testing.T) {
 	seg := c.run.segment
 	// the message before, told and written: its status line says it again
 	c.write(prev.status(), tuiRowUsed("msg_0", `{"type":"text","text":"hi"}`, "end_turn", prev), tuiDone)
-	if _, ledger, raw := c.replyIn(provider.Anthropic, seg); ledger.billed().Input != prev.in {
+	if _, ledger, raw := c.replyIn(provider.Anthropic, seg); ledger.Billed().Input != prev.in {
 		t.Fatalf("first reply %+v:\n%s", ledger, raw)
 	}
 	seg = c.run.attach()
 	c.write(prev.status())
 	c.call("toolu_1", `{"p":1}`)
 	prompt, ledger, raw := c.replyIn(provider.Anthropic, seg)
-	if prompt != 0 || ledger.billed().Input != 0 {
+	if prompt != 0 || ledger.Billed().Input != 0 {
 		t.Fatalf("the call was told the message before's usage: prompt %d, %+v:\n%s", prompt, ledger, raw)
 	}
 	if !strings.Contains(logs.String(), "status line told no usage") {
@@ -175,7 +176,7 @@ func TestClaudeTUICallUsageLateStatus(t *testing.T) {
 	ans := tuiUsage{in: 7, read: 3000, write: 30, out: 9}
 	c.write(ans.status(), tuiRowUsed("msg_ans", `{"type":"text","text":"done"}`, "end_turn", ans), tuiDone)
 	_, ledger, raw = c.replyIn(provider.Anthropic, seg)
-	b := ledger.billed()
+	b := ledger.Billed()
 	if b.Input != late.in+ans.in || b.CacheRead != late.read+ans.read || b.Output != late.out+ans.out {
 		t.Fatalf("the late message's usage wasn't billed with the next reply: %+v:\n%s", b, raw)
 	}
@@ -206,7 +207,7 @@ func TestClaudeTUISecondCallNoStatusWait(t *testing.T) {
 	if prompt != u.in+u.read+u.write {
 		t.Fatalf("the first call's reply told prompt %d:\n%s", prompt, raw)
 	}
-	told := ledger.billed().Output
+	told := ledger.Billed().Output
 	c.write(u.status()) // drawn again as the message ended
 	seg = c.answer("toolu_1")
 	c.write(
@@ -219,16 +220,16 @@ func TestClaudeTUISecondCallNoStatusWait(t *testing.T) {
 	if took := time.Since(began); took > statusWait/2 {
 		t.Fatalf("the second call waited %v for a status line", took)
 	}
-	if b := ledger.billed(); prompt != 0 || b.Input+b.CacheRead+b.CacheWrite != 0 {
+	if b := ledger.Billed(); prompt != 0 || b.Input+b.CacheRead+b.CacheWrite != 0 {
 		t.Fatalf("the second call told the message's prompt again: prompt %d, %+v:\n%s", prompt, b, raw)
 	}
-	told += ledger.billed().Output
+	told += ledger.Billed().Output
 	seg = c.answer("toolu_2")
 	c.write(tuiRowUsed("msg_1", tuiCall("toolu_2", 2), "tool_use", u), `{}`)
 	ans := tuiUsage{in: 7, read: 301500, write: 20, out: 9}
 	c.write(ans.status(), tuiRowUsed("msg_ans", `{"type":"text","text":"done"}`, "end_turn", ans), tuiDone)
 	_, ledger, raw = c.replyIn(provider.Responses, seg)
-	b := ledger.billed()
+	b := ledger.Billed()
 	if b.Input != ans.in || b.CacheRead != ans.read || b.CacheWrite != ans.write {
 		t.Fatalf("the answer's reply recorded %+v (deferred %+v); want only its own prompt %+v:\n%s", b, ledger.Deferred, ans, raw)
 	}

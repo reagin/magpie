@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // ---- Google Vertex AI (provider side) ----------------------------------------
@@ -67,7 +69,7 @@ func vertexThinking(r *Request, model string) map[string]any {
 		}
 		tc := map[string]any{"includeThoughts": true}
 		if r.Effort != "" {
-			tc["thinkingBudget"] = min(max(budgetOf(r.Effort), least), most)
+			tc["thinkingBudget"] = min(max(ir.BudgetOf(r.Effort), least), most)
 		}
 		return tc
 	}
@@ -108,10 +110,10 @@ func vertexEffort(req *Request, levels []string) *Request {
 		return req
 	}
 	if len(levels) > 0 {
-		e = fitEffort(e, levels)
-	} else if at := slices.Index(effortRank, e); at < slices.Index(effortRank, "low") {
+		e = ir.FitEffort(e, levels)
+	} else if at := slices.Index(ir.EffortRank, e); at < slices.Index(ir.EffortRank, "low") {
 		e = "low"
-	} else if at > slices.Index(effortRank, "high") {
+	} else if at > slices.Index(ir.EffortRank, "high") {
 		e = "high"
 	}
 	if e == req.Effort {

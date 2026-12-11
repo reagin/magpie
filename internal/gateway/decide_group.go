@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -251,7 +252,7 @@ func (s *Server) serveDecideTries(w http.ResponseWriter, r *http.Request, body [
 			t.Tries = append(t.Tries, Try{ID: c.rest, Model: c.model, Start: at})
 		})
 		// each try ends as it went, and the route with the last
-		tried := func(status int, msg, fail string, rest *Rest, used Usage) {
+		tried := func(status int, msg, fail string, rest *Rest, used ir.Usage) {
 			ms := time.Since(at).Milliseconds()
 			s.trace.update(tr, func(t *Route) {
 				try := &t.Tries[len(t.Tries)-1]
@@ -273,12 +274,12 @@ func (s *Server) serveDecideTries(w http.ResponseWriter, r *http.Request, body [
 				fail, rest = s.decideFailed(c, http.StatusBadGateway, nil, []byte(err.Error()))
 			}
 			if !last && r.Context().Err() == nil {
-				tried(http.StatusBadGateway, err.Error(), fail, rest, Usage{})
+				tried(http.StatusBadGateway, err.Error(), fail, rest, ir.Usage{})
 				skipped = append(skipped, c.label()+": "+err.Error())
 				continue
 			}
 			last = true
-			tried(http.StatusBadGateway, err.Error(), fail, rest, Usage{})
+			tried(http.StatusBadGateway, err.Error(), fail, rest, ir.Usage{})
 			msg := err.Error()
 			if len(skipped) > 0 {
 				msg += " (tried first: " + strings.Join(skipped, "; ") + ")"
@@ -295,7 +296,7 @@ func (s *Server) serveDecideTries(w http.ResponseWriter, r *http.Request, body [
 			} `json:"usage"`
 		}
 		_ = json.Unmarshal(b, &use)
-		used := Usage{Input: use.Usage.Input, Output: use.Usage.Output}
+		used := ir.Usage{Input: use.Usage.Input, Output: use.Usage.Output}
 		errMsg, fail := "", ""
 		var rest *Rest
 		if status >= 300 {
@@ -318,7 +319,7 @@ func (s *Server) serveDecideTries(w http.ResponseWriter, r *http.Request, body [
 			servedCandidate(c, used.Input+used.Output)
 		}
 		call.Status, call.Error, call.Fallback = status, errMsg, strings.Join(skipped, "; ")
-		call.Usage = Usage{Input: use.Usage.Input, Output: use.Usage.Output, Served: use.Model}
+		call.Usage = ir.Usage{Input: use.Usage.Input, Output: use.Usage.Output, Served: use.Model}
 		appendUsage(r, usage.Record{RouteID: tr.ID, Time: start, Agent: who.agent, Via: who.via, Provider: c.p.ID, Host: c.p.Where(), Model: c.model, Requested: asked, Served: use.Model,
 			ProviderKeyID: keyID, ProviderKeyName: keyName, ProviderAccount: accountOf(c.p),
 			Input: use.Usage.Input, Output: use.Usage.Output, Millis: took, Status: status, Archive: call.archiveName()})

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -67,8 +68,13 @@ func TestChatGoogleTools(t *testing.T) {
 // Google tools with googleSearch, never a Claude model on the same
 // account, and never beside function declarations, which Google refuses.
 func TestCodeAssistSendsGoogleTools(t *testing.T) {
-	r := &Request{WebSearch: true, GoogleTools: []json.RawMessage{json.RawMessage(`{"urlContext":{}}`), json.RawMessage(`{"codeExecution":{}}`)},
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	r := &Request{
+		Request: ir.Request{
+			WebSearch:   true,
+			GoogleTools: []json.RawMessage{json.RawMessage(`{"urlContext":{}}`), json.RawMessage(`{"codeExecution":{}}`)},
+			Messages:    []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}},
+		},
+	}
 	tools := func(model string, r *Request) string {
 		return gjson.GetBytes(buildCodeAssist(r, model, "antigravity"), "request.tools").Raw
 	}
@@ -84,7 +90,7 @@ func TestCodeAssistSendsGoogleTools(t *testing.T) {
 		t.Errorf("claude: %s", got)
 	}
 	fns := *r
-	fns.Tools = []Tool{{Name: "bash"}}
+	fns.Tools = []ir.Tool{{Name: "bash"}}
 	if got := tools("gemini-3.8-flash", &fns); strings.Contains(got, "urlContext") || !strings.Contains(got, "functionDeclarations") {
 		t.Errorf("beside functions: %s", got)
 	}
@@ -93,7 +99,7 @@ func TestCodeAssistSendsGoogleTools(t *testing.T) {
 // A plugin speaking to Google's Code Assist (Antigravity's) searches with
 // googleSearch as a Google sign-in does; one at another host doesn't.
 func TestGooglePluginSearchesItself(t *testing.T) {
-	plain := &Request{WebSearch: true, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "news?"}}}}}
+	plain := &Request{Request: ir.Request{WebSearch: true, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "news?"}}}}}}
 	ag := provider.PluginAtForTest("antigravity-plugin", "antigravity", "https://daily-cloudcode-pa.googleapis.com/v1beta")
 	if !searchesFor(ag, provider.CodeAssist, "gemini-3.8-flash", plain) {
 		t.Error("Antigravity's plugin doesn't search by googleSearch")
@@ -114,8 +120,8 @@ func TestCodeAssistDecodesRanCode(t *testing.T) {
 		`{"response":{"candidates":[{"content":{"role":"model","parts":[{"codeExecutionResult":{"outcome":"OUTCOME_OK","output":"42\n"}}]}}]}}`,
 		`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"It is 42."}]},"finishReason":"STOP"}]}}`,
 	} {
-		d.decode(line, func(ev Event) {
-			if ev.Kind == KText {
+		d.decode(line, func(ev ir.Event) {
+			if ev.Kind == ir.KText {
 				text.WriteString(ev.Text)
 			}
 		})
@@ -127,12 +133,12 @@ func TestCodeAssistDecodesRanCode(t *testing.T) {
 
 // A search in a stream reaches a Gemini client as groundingMetadata.
 func TestGeminiStreamGrounding(t *testing.T) {
-	g := grounding([]Part{{Kind: Text, Text: "x"}, {Kind: Search, Text: "a; b", Hits: []Hit{{URL: "https://a.example/", Title: "A"}, {URL: "https://a.example/"}, {URL: "https://b.example/"}}}})
+	g := grounding([]ir.Part{{Kind: ir.Text, Text: "x"}, {Kind: ir.Search, Text: "a; b", Hits: []ir.Hit{{URL: "https://a.example/", Title: "A"}, {URL: "https://a.example/"}, {URL: "https://b.example/"}}}})
 	b, _ := json.Marshal(g)
 	if string(b) != `{"groundingChunks":[{"web":{"title":"A","uri":"https://a.example/"}},{"web":{"title":"https://b.example/","uri":"https://b.example/"}}],"webSearchQueries":["a","b"]}` {
 		t.Errorf("grounding %s", b)
 	}
-	if grounding([]Part{{Kind: Text, Text: "x"}}) != nil {
+	if grounding([]ir.Part{{Kind: ir.Text, Text: "x"}}) != nil {
 		t.Error("grounding without a search")
 	}
 }

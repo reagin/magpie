@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -151,7 +152,7 @@ func TestCodexSearchAnsweredOnResponses(t *testing.T) {
 		}
 		if sent.Instructions != "You are a coding assistant." || len(sent.Input) < 5 ||
 			sent.Input[0].Role != "developer" || sent.Input[3].Role != "developer" ||
-			text(responsesParts(sent.Input[3].Content)) != "Default: previous Plan instructions no longer apply." {
+			ir.JoinedText(responsesParts(sent.Input[3].Content)) != "Default: previous Plan instructions no longer apply." {
 			t.Fatalf("search round %d changed instruction authority: %s", i+1, body)
 		}
 	}

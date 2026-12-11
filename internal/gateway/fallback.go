@@ -4108,7 +4108,7 @@ func (h *holdWriter) keepAlive() {
 		h.w.WriteHeader(http.StatusOK)
 		a.sent = true
 	}
-	// no blank line after it, as sseWriter.comment
+	// no blank line after it, as sseio.Writer.comment
 	_, _ = io.WriteString(h.w, ": keepalive\n")
 	a.at = time.Now()
 	h.wrote, h.atLine = a.at, true
@@ -4615,7 +4615,7 @@ func (h *holdWriter) keepQuiet() {
 	if !h.atLine || time.Since(h.wrote) < keepaliveEvery || !strings.HasPrefix(h.w.Header().Get("Content-Type"), "text/event-stream") {
 		return
 	}
-	// no blank line after it, as sseWriter.comment
+	// no blank line after it, as sseio.Writer.comment
 	_, _ = io.WriteString(h.w, ": keepalive\n")
 	h.wrote = time.Now()
 	if f, ok := h.w.(http.Flusher); ok {
@@ -5002,7 +5002,7 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		if json.Unmarshal(v.Message, &m) == nil && m != "" {
 			msg += " " + m
 		}
-		if c := ""; !carries(raw) && json.Unmarshal(v.Code, &c) == nil && c != "" {
+		if c := ""; !fastjson.Carries(raw) && json.Unmarshal(v.Code, &c) == nil && c != "" {
 			// Responses' own error event says its code beside its
 			// message, {"type":"error","code":"server_is_overloaded",…}:
 			// read with only the message, an overload whose words don't
@@ -5581,7 +5581,7 @@ func errorReply(body []byte) (status int, msg string, ok bool) {
 		Output     []any           `json:"output"`
 		Status     string          `json:"status"`
 	}
-	if json.Unmarshal(b, &v) != nil || !carries(v.Error) || len(v.Choices)+len(v.Content)+len(v.Candidates) > 0 ||
+	if json.Unmarshal(b, &v) != nil || !fastjson.Carries(v.Error) || len(v.Choices)+len(v.Content)+len(v.Candidates) > 0 ||
 		len(v.Output) > 0 && v.Status != "failed" {
 		return 0, "", false
 	}
@@ -5615,7 +5615,7 @@ func namedStatus(body []byte) int {
 		Error json.RawMessage `json:"error"`
 	}
 	if b := bytes.TrimSpace(body); len(b) > 0 && b[0] == '{' {
-		if json.Unmarshal(b, &v) == nil && carries(v.Error) {
+		if json.Unmarshal(b, &v) == nil && fastjson.Carries(v.Error) {
 			return namedStatusOf(v.Error)
 		}
 		return 0
@@ -5655,7 +5655,7 @@ func namedEventStatus(data string) int {
 // read from the words, wherever it is said), and for magpie's own words,
 // which a magpie relayed to says too (magpieSaid).
 func namedStatusOf(errRaw []byte) int {
-	if !carries(errRaw) {
+	if !fastjson.Carries(errRaw) {
 		return 0
 	}
 	var e struct {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -244,11 +245,11 @@ func TestZenFreeZeroCostModels(t *testing.T) {
 // A request that searches is asked in rounds (searchReply): each round's
 // reply comes back with the client's names and without a stub's call.
 func TestZenFreeSearchRounds(t *testing.T) {
-	z := zenFreeTools(&Request{Tools: []Tool{{Name: "Read"}}})
-	ask := zenRound(z, func(ctx context.Context, req *Request) (<-chan Event, int, string) {
-		ch := make(chan Event, 8)
-		for _, ev := range []Event{{Kind: KText, Text: "hi"}, {Kind: KToolStart, ID: "a", Name: "read"}, {Kind: KToolArgs, Text: "{}"},
-			{Kind: KToolStart, ID: "b", Name: "shell"}, {Kind: KToolArgs, Text: "{}"}, {Kind: KStop, Stop: "tool"}} {
+	z := zenFreeTools(&Request{Request: ir.Request{Tools: []ir.Tool{{Name: "Read"}}}})
+	ask := zenRound(z, func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
+		ch := make(chan ir.Event, 8)
+		for _, ev := range []ir.Event{{Kind: ir.KText, Text: "hi"}, {Kind: ir.KToolStart, ID: "a", Name: "read"}, {Kind: ir.KToolArgs, Text: "{}"},
+			{Kind: ir.KToolStart, ID: "b", Name: "shell"}, {Kind: ir.KToolArgs, Text: "{}"}, {Kind: ir.KStop, Stop: "tool"}} {
 			ch <- ev
 		}
 		close(ch)

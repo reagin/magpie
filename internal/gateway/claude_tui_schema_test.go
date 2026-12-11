@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // schemaTUI is a run in the interactive mode answering a request with a
@@ -124,7 +126,7 @@ func TestClaudeTUISchemaAskedOnce(t *testing.T) {
 // schema as Claude Code's -p does (no root $schema), and a schema that
 // refers outside itself is refused, not fetched.
 func TestAnswerTool(t *testing.T) {
-	tool := answerTool([]Tool{{Name: answerToolName}}, json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}`))
+	tool := answerTool([]ir.Tool{{Name: answerToolName}}, json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}`))
 	if tool.Name != answerToolName+"2" || string(tool.Schema) != `{"type":"object"}` {
 		t.Fatalf("tool %s %s", tool.Name, tool.Schema)
 	}

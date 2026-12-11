@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -98,7 +99,7 @@ func mixSet(t *testing.T, vendors ...string) {
 	}
 }
 
-func mixHitURLs(hits []Hit) []string {
+func mixHitURLs(hits []ir.Hit) []string {
 	var out []string
 	for _, h := range hits {
 		out = append(out, h.URL)

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -193,8 +194,8 @@ func TestCustomInputStreams(t *testing.T) {
 func TestResponsesCallArgsStream(t *testing.T) {
 	var d responsesDecoder
 	var got []string
-	emit := func(ev Event) {
-		if ev.Kind == KToolArgs {
+	emit := func(ev ir.Event) {
+		if ev.Kind == ir.KToolArgs {
 			got = append(got, ev.Text)
 		}
 	}

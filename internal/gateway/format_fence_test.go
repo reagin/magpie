@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -129,23 +131,23 @@ func TestStructuredOutputFenceAfterSystemFallback(t *testing.T) {
 	const memory = "{\"raw_memory\":\"Keep ``` examples\",\"rollout_summary\":\"test\"}"
 	for _, stream := range []bool{false, true} {
 		t.Run(map[bool]string{false: "whole", true: "streamed"}[stream], func(t *testing.T) {
-			req := (&Request{Model: "m", Stream: stream, Format: &Format{Type: "json_object"}}).inSystem()
-			input := []Event{
-				{Kind: KStart, MsgID: "resp_fence"},
-				{Kind: KThink, Text: "reasoning"},
-				{Kind: KText, Text: "``"},
-				{Kind: KText, Text: "`json\n" + memory},
-				{Kind: KUsage, Usage: Usage{Input: 5, Output: 8}},
-				{Kind: KText, Text: "\n```"},
-				{Kind: KStop, Stop: "stop"},
+			req := (&Request{Request: ir.Request{Model: "m", Stream: stream, Format: &ir.Format{Type: "json_object"}}}).inSystem()
+			input := []ir.Event{
+				{Kind: ir.KStart, MsgID: "resp_fence"},
+				{Kind: ir.KThink, Text: "reasoning"},
+				{Kind: ir.KText, Text: "``"},
+				{Kind: ir.KText, Text: "`json\n" + memory},
+				{Kind: ir.KUsage, Usage: ir.Usage{Input: 5, Output: 8}},
+				{Kind: ir.KText, Text: "\n```"},
+				{Kind: ir.KStop, Stop: "stop"},
 			}
-			ch := make(chan Event, len(input))
+			ch := make(chan ir.Event, len(input))
 			for _, ev := range input {
 				ch <- ev
 			}
 			close(ch)
 			rec := httptest.NewRecorder()
-			var u Usage
+			var u ir.Usage
 			code, failed := relayStatus(rec, provider.Responses, "fixture", req, ch, &u, func() {})
 			if code != 200 || failed != "" {
 				t.Fatalf("status %d: %s", code, failed)
@@ -170,12 +172,12 @@ func TestStructuredOutputFencePreservesIncompleteReplies(t *testing.T) {
 	for _, failed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "length", true: "error"}[failed], func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			enc := encoder(provider.Responses, newSSEWriter(rec), &Request{Model: "m", Format: &Format{Type: "json_object"}})
-			enc.event(Event{Kind: KText, Text: partial})
+			enc := encoder(provider.Responses, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "m", Format: &ir.Format{Type: "json_object"}}})
+			enc.event(ir.Event{Kind: ir.KText, Text: partial})
 			if failed {
-				enc.event(Event{Kind: KError, Text: "upstream interrupted", Code: "server_error"})
+				enc.event(ir.Event{Kind: ir.KError, Text: "upstream interrupted", Code: "server_error"})
 			} else {
-				enc.event(Event{Kind: KStop, Stop: "length"})
+				enc.event(ir.Event{Kind: ir.KStop, Stop: "length"})
 				enc.finish()
 			}
 			out := rec.Body.String()
@@ -195,8 +197,8 @@ func TestStructuredOutputFencePreservesIncompleteReplies(t *testing.T) {
 
 func TestStructuredOutputUnfencedTextStreamsImmediately(t *testing.T) {
 	rec := httptest.NewRecorder()
-	enc := encoder(provider.Responses, newSSEWriter(rec), &Request{Model: "m", Format: &Format{Type: "json_object"}})
-	enc.event(Event{Kind: KText, Text: `{"raw_memory":`})
+	enc := encoder(provider.Responses, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "m", Format: &ir.Format{Type: "json_object"}}})
+	enc.event(ir.Event{Kind: ir.KText, Text: `{"raw_memory":`})
 	if got := responsesText(t, rec.Body.String(), true); got != `{"raw_memory":` {
 		t.Fatalf("initial delta buffered: %q", got)
 	}

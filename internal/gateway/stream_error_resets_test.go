@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -33,10 +35,10 @@ func TestStreamErrorSaysItsReset(t *testing.T) {
 		{"past", provider.Chat, `{"error":{"message":"quota","resets_at":` + past + `}}`, 0},
 		{"none", provider.Chat, `{"error":{"message":"quota"}}`, 0},
 	} {
-		var got []Event
+		var got []ir.Event
 		before := time.Now()
-		if err := decoder(c.proto)(c.data, func(ev Event) {
-			if ev.Kind == KError {
+		if err := decoder(c.proto)(c.data, func(ev ir.Event) {
+			if ev.Kind == ir.KError {
 				got = append(got, ev)
 			}
 		}); err != nil {
@@ -70,8 +72,8 @@ func TestStreamErrorWrittenSaysItsReset(t *testing.T) {
 	at := time.Now().Add(20 * 24 * time.Hour).Truncate(time.Second)
 	for _, proto := range []provider.Protocol{provider.Chat, provider.Anthropic, provider.Responses} {
 		rec := httptest.NewRecorder()
-		enc := encoder(proto, newSSEWriter(rec), &Request{Model: "m"})
-		enc.event(Event{Kind: KError, Text: "豆包工作：本月额度已用完，下个月恢复为你服务。", Status: 429, Resets: at})
+		enc := encoder(proto, sseio.NewWriter(rec), &Request{Request: ir.Request{Model: "m"}})
+		enc.event(ir.Event{Kind: ir.KError, Text: "豆包工作：本月额度已用完，下个月恢复为你服务。", Status: 429, Resets: at})
 		out := []byte(rec.Body.String())
 		var said []byte
 		for len(out) > 0 {

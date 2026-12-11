@@ -26,6 +26,7 @@ import (
 
 	"golang.org/x/image/webp"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -49,7 +50,7 @@ func saidThumb(req *Request) string {
 		return ""
 	}
 	for _, p := range req.Messages[at].Parts {
-		if p.Kind != Image || p.Data == "" {
+		if p.Kind != ir.Image || p.Data == "" {
 			continue
 		}
 		data := p.Data

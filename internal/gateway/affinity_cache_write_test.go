@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -183,15 +184,15 @@ func TestHourCacheAfter(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		h    hourCache
-		u    Usage
+		u    ir.Usage
 		now  time.Time
 		want hourCache
 	}{
-		{"written for an hour", hourCache{}, Usage{CacheRead: 2000, CacheWrite: 3000, CacheWrite1h: 3000}, at, hourCache{5000, at}},
-		{"read whole, 40 minutes on", kept, Usage{CacheRead: 5200, CacheWrite: 300}, at.Add(40 * time.Minute), hourCache{5000, at.Add(40 * time.Minute)}},
-		{"read short", kept, Usage{CacheRead: 1000, CacheWrite: 4000}, at.Add(time.Minute), hourCache{}},
-		{"read after the hour", kept, Usage{CacheRead: 5200}, at.Add(61 * time.Minute), hourCache{}},
-		{"5 minutes only", hourCache{}, Usage{CacheWrite: 3000}, at, hourCache{}},
+		{"written for an hour", hourCache{}, ir.Usage{CacheRead: 2000, CacheWrite: 3000, CacheWrite1h: 3000}, at, hourCache{5000, at}},
+		{"read whole, 40 minutes on", kept, ir.Usage{CacheRead: 5200, CacheWrite: 300}, at.Add(40 * time.Minute), hourCache{5000, at.Add(40 * time.Minute)}},
+		{"read short", kept, ir.Usage{CacheRead: 1000, CacheWrite: 4000}, at.Add(time.Minute), hourCache{}},
+		{"read after the hour", kept, ir.Usage{CacheRead: 5200}, at.Add(61 * time.Minute), hourCache{}},
+		{"5 minutes only", hourCache{}, ir.Usage{CacheWrite: 3000}, at, hourCache{}},
 	} {
 		if got := c.h.after(c.u, c.now); got != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)

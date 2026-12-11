@@ -3,6 +3,8 @@ package gateway
 import (
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A PDF only reaches the model when the request is relayed as sent; the
@@ -19,10 +21,10 @@ func TestResponsesInputFileSurvivesTranslation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file *Part
+	var file *ir.Part
 	for i, m := range r.Messages {
 		for j := range m.Parts {
-			if r.Messages[i].Parts[j].Kind == File {
+			if r.Messages[i].Parts[j].Kind == ir.File {
 				file = &r.Messages[i].Parts[j]
 			}
 		}
@@ -48,10 +50,10 @@ func TestResponsesInputFilePartSurvivesTranslation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var file *Part
+			var file *ir.Part
 			for i, m := range r.Messages {
 				for j := range m.Parts {
-					if r.Messages[i].Parts[j].Kind == File {
+					if r.Messages[i].Parts[j].Kind == ir.File {
 						file = &r.Messages[i].Parts[j]
 					}
 				}
@@ -71,10 +73,10 @@ func TestAnthropicDocumentSurvivesTranslation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var file *Part
+	var file *ir.Part
 	for i, m := range r.Messages {
 		for j := range m.Parts {
-			if r.Messages[i].Parts[j].Kind == File {
+			if r.Messages[i].Parts[j].Kind == ir.File {
 				file = &r.Messages[i].Parts[j]
 			}
 		}

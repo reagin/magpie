@@ -3,6 +3,8 @@ package gateway
 import (
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // #5403 (miroku9): Claude Desktop appends its own annotations to what the
@@ -29,11 +31,11 @@ func TestDesktopAnnotationsAreAgentNotices(t *testing.T) {
 // result off as the user's own words.
 func TestDesktopAnnotationsStayWithTheResult(t *testing.T) {
 	note := "[Image: original 2200x680, displayed at 2000x618. Multiply coordinates by 1.10 to map to original image.]"
-	msgs := []Message{
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, CallID: "c1", Name: "Read"}}},
-		{Role: "user", Parts: []Part{
-			{Kind: ToolResult, CallID: "c1", Text: "the png's bytes as text"},
-			{Kind: Text, Text: note},
+	msgs := []ir.Message{
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, CallID: "c1", Name: "Read"}}},
+		{Role: "user", Parts: []ir.Part{
+			{Kind: ir.ToolResult, CallID: "c1", Text: "the png's bytes as text"},
+			{Kind: ir.Text, Text: note},
 		}},
 	}
 	if said := saidWithResults(msgs); said != "" {
@@ -48,12 +50,12 @@ func TestDesktopAnnotationsStayWithTheResult(t *testing.T) {
 
 // a real mid-turn word still rides along, annotations or not.
 func TestDesktopAnnotationsLeaveTheUsersWords(t *testing.T) {
-	msgs := []Message{
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, CallID: "c1", Name: "Read"}}},
-		{Role: "user", Parts: []Part{
-			{Kind: ToolResult, CallID: "c1", Text: "the png's bytes as text"},
-			{Kind: Text, Text: "[Image: original 2200x680, displayed at 2000x618. Multiply coordinates by 1.10 to map to original image.]"},
-			{Kind: Text, Text: "now zoom into the top left corner please"},
+	msgs := []ir.Message{
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, CallID: "c1", Name: "Read"}}},
+		{Role: "user", Parts: []ir.Part{
+			{Kind: ir.ToolResult, CallID: "c1", Text: "the png's bytes as text"},
+			{Kind: ir.Text, Text: "[Image: original 2200x680, displayed at 2000x618. Multiply coordinates by 1.10 to map to original image.]"},
+			{Kind: ir.Text, Text: "now zoom into the top left corner please"},
 		}},
 	}
 	said := saidWithResults(msgs)
@@ -74,20 +76,20 @@ func TestParallelImageNotesAreAgentNotices(t *testing.T) {
 	if agentNotice(note + "\n\n\nwhy is the second one blurry?") {
 		t.Errorf("the user's words after a note were taken for the agent's")
 	}
-	for name, parts := range map[string][]Part{
-		"one text": {{Kind: Text, Text: joined}},
-		"parts":    {{Kind: Text, Text: note}, {Kind: Text, Text: note}, {Kind: Text, Text: note}},
+	for name, parts := range map[string][]ir.Part{
+		"one text": {{Kind: ir.Text, Text: joined}},
+		"parts":    {{Kind: ir.Text, Text: note}, {Kind: ir.Text, Text: note}, {Kind: ir.Text, Text: note}},
 	} {
-		msgs := []Message{
-			{Role: "assistant", Parts: []Part{
-				{Kind: ToolCall, CallID: "c1", Name: "Read"},
-				{Kind: ToolCall, CallID: "c2", Name: "Read"},
-				{Kind: ToolCall, CallID: "c3", Name: "Read"},
+		msgs := []ir.Message{
+			{Role: "assistant", Parts: []ir.Part{
+				{Kind: ir.ToolCall, CallID: "c1", Name: "Read"},
+				{Kind: ir.ToolCall, CallID: "c2", Name: "Read"},
+				{Kind: ir.ToolCall, CallID: "c3", Name: "Read"},
 			}},
-			{Role: "user", Parts: append([]Part{
-				{Kind: ToolResult, CallID: "c1", Text: "a"},
-				{Kind: ToolResult, CallID: "c2", Text: "b"},
-				{Kind: ToolResult, CallID: "c3", Text: "c"},
+			{Role: "user", Parts: append([]ir.Part{
+				{Kind: ir.ToolResult, CallID: "c1", Text: "a"},
+				{Kind: ir.ToolResult, CallID: "c2", Text: "b"},
+				{Kind: ir.ToolResult, CallID: "c3", Text: "c"},
 			}, parts...)},
 		}
 		if said := saidWithResults(msgs); said != "" {

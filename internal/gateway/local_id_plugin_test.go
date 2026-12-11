@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -197,7 +198,7 @@ echo '{"type":"stream_event","event":{"type":"message_stop"}}'
 	}
 	body := `{"model":"claude/my-sonnet","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	srv.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "my-sonnet", []byte(body), &u)
 	b, err := os.ReadFile(argv)
 	if err != nil {

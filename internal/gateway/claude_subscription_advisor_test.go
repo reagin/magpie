@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -57,7 +58,7 @@ func allText(req *Request) string {
 	var b strings.Builder
 	for _, m := range req.Messages {
 		for _, p := range m.Parts {
-			if p.Kind == Text {
+			if p.Kind == ir.Text {
 				b.WriteString(p.Text)
 				b.WriteString("\n")
 			}
@@ -189,13 +190,13 @@ func TestClaudeTUIAdvisorHeldToTheCallersKey(t *testing.T) {
 func TestClaudeRunSearchAskedAsTheCaller(t *testing.T) {
 	var asked []access.Identity
 	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search"}
-	run.search = func(ctx context.Context, query string) (string, []Hit, error) {
+	run.search = func(ctx context.Context, query string) (string, []ir.Hit, error) {
 		asked = append(asked, access.Caller(ctx))
 		return "found", nil, nil
 	}
 	b := &subscriptionBridge{runs: map[string]*subscriptionRun{"run": run}, calls: map[string]*subscriptionRun{}}
 	friend := access.Identity{KeyID: "friend", KeyName: "Friend", Limit: &access.Limit{Period: "day", Tokens: 700}}
-	q := &Request{Model: "claude/claude-sonnet-5-5"}
+	q := &Request{Request: ir.Request{Model: "claude/claude-sonnet-5-5"}}
 	run.adviseOn(access.WithIdentity(context.Background(), friend), q, New().adviceRound)
 	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"toolu_s","name":"web_search","arguments":{"query":"magpie"}}`))
 	r.SetPathValue("token", "run")
@@ -244,13 +245,13 @@ func TestClaudeTUIAdvisorBudgetExceedsOneMinute(t *testing.T) {
 	c := newTUICalls(t)
 	var hasDeadline bool
 	var remaining time.Duration
-	c.run.adviseOn(context.Background(), &Request{Model: "claude/claude-sonnet-5-5", Advisor: "adv/adv-pro"},
-		func(ctx context.Context, q *Request, said []Part, call Part, n int) (Part, Event) {
+	c.run.adviseOn(context.Background(), &Request{Request: ir.Request{Model: "claude/claude-sonnet-5-5", Advisor: "adv/adv-pro"}},
+		func(ctx context.Context, q *Request, said []ir.Part, call ir.Part, n int) (ir.Part, ir.Event) {
 			if dl, ok := ctx.Deadline(); ok {
 				hasDeadline = true
 				remaining = time.Until(dl)
 			}
-			return Part{Kind: ToolResult, CallID: call.ID, Text: "ok"}, Event{Kind: KAdvice, ID: adviceOutID(call.ID), Text: "ok"}
+			return ir.Part{Kind: ir.ToolResult, CallID: call.ID, Text: "ok"}, ir.Event{Kind: ir.KAdvice, ID: adviceOutID(call.ID), Text: "ok"}
 		})
 	res := c.adviceCall("toolu_adv_budget")
 	c.write(tuiRow("msg_end", `{"type":"text","text":"Done."}`, "end_turn", 2), tuiDone)
@@ -269,7 +270,7 @@ func TestClaudeRunSearchBudgetExceedsOneMinute(t *testing.T) {
 	var hasDeadline bool
 	var remaining time.Duration
 	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search"}
-	run.search = func(ctx context.Context, query string) (string, []Hit, error) {
+	run.search = func(ctx context.Context, query string) (string, []ir.Hit, error) {
 		if dl, ok := ctx.Deadline(); ok {
 			hasDeadline = true
 			remaining = time.Until(dl)
@@ -382,7 +383,7 @@ func TestClaudeAdvisorEndsWithATurnTakenBack(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		var u Usage
+		var u ir.Usage
 		h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	}()
 	deadline := time.Now().Add(10 * time.Second)
@@ -404,12 +405,12 @@ func TestClaudeAdvisorEndsWithATurnTakenBack(t *testing.T) {
 	}
 	asked, ended := make(chan struct{}), make(chan error, 1)
 	run.mu.Lock()
-	run.adviceReq = &Request{Model: "claude-sonnet-5", Advisor: "adv/adv-pro"}
-	run.advice = func(ctx context.Context, q *Request, said []Part, c Part, n int) (Part, Event) {
+	run.adviceReq = &Request{Request: ir.Request{Model: "claude-sonnet-5", Advisor: "adv/adv-pro"}}
+	run.advice = func(ctx context.Context, q *Request, said []ir.Part, c ir.Part, n int) (ir.Part, ir.Event) {
 		close(asked)
 		<-ctx.Done()
 		ended <- ctx.Err()
-		return Part{Kind: ToolResult, CallID: c.ID, Text: "late", IsError: true}, Event{Kind: KAdvice, ID: adviceOutID(c.ID), Text: "late"}
+		return ir.Part{Kind: ir.ToolResult, CallID: c.ID, Text: "late", IsError: true}, ir.Event{Kind: ir.KAdvice, ID: adviceOutID(c.ID), Text: "late"}
 	}
 	run.mu.Unlock()
 	go func() {
@@ -441,7 +442,7 @@ func TestClaudeAdvisorEndsWithATurnTakenBack(t *testing.T) {
 func TestClaudeRunSearchEndsWithTheRun(t *testing.T) {
 	asked, ended := make(chan struct{}), make(chan error, 1)
 	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search", token: "run"}
-	run.search = func(ctx context.Context, query string) (string, []Hit, error) {
+	run.search = func(ctx context.Context, query string) (string, []ir.Hit, error) {
 		close(asked)
 		<-ctx.Done()
 		ended <- ctx.Err()

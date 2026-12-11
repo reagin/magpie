@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -120,7 +121,7 @@ FAKE_TUI=interactive exec "$claude" "$@"
 func (h *quotaHarness) try(msgs string) (int, string) {
 	body := h.body(msgs)
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	if code != 200 {
 		return code, msg

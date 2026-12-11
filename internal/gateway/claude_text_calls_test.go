@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // The report's lines (Zhenzhen on Discord, Claude Desktop 3.1623.0 on
@@ -190,14 +192,14 @@ func TestClaudeTextCallsHoldsOnlyTheLine(t *testing.T) {
 // for a turn told with the client's own calls. One with no calls is told
 // as before.
 func TestClaudePromptSaysPastCallsAreARecord(t *testing.T) {
-	msgs := []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "check the diff"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "toolu_01", Name: "Bash", Args: json.RawMessage(`{"command":"git diff --check"}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "toolu_01", Text: "clean"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "clean"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "go on"}}},
+	msgs := []ir.Message{
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "check the diff"}}},
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "toolu_01", Name: "Bash", Args: json.RawMessage(`{"command":"git diff --check"}`)}}},
+		{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "toolu_01", Text: "clean"}}},
+		{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "clean"}}},
+		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go on"}}},
 	}
-	tools := []Tool{{Name: "Bash"}}
+	tools := []ir.Tool{{Name: "Bash"}}
 	all := func(blocks []map[string]any) string {
 		var s strings.Builder
 		for _, b := range blocks {
@@ -206,7 +208,7 @@ func TestClaudePromptSaysPastCallsAreARecord(t *testing.T) {
 		}
 		return s.String()
 	}
-	blocks, err := renderClaudePrompt(&Request{Messages: msgs, Tools: tools})
+	blocks, err := renderClaudePrompt(&Request{Request: ir.Request{Messages: msgs, Tools: tools}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,8 +218,8 @@ func TestClaudePromptSaysPastCallsAreARecord(t *testing.T) {
 	if got := all(renderClaudeTurn(msgs[1:3], tools)); !strings.HasSuffix(got, "\n\n"+pastCallsNote) {
 		t.Fatalf("the turn since:\n%s", got)
 	}
-	for _, m := range [][]Message{{msgs[0]}, {msgs[0], msgs[3], msgs[4]}} {
-		blocks, _ := renderClaudePrompt(&Request{Messages: m, Tools: tools})
+	for _, m := range [][]ir.Message{{msgs[0]}, {msgs[0], msgs[3], msgs[4]}} {
+		blocks, _ := renderClaudePrompt(&Request{Request: ir.Request{Messages: m, Tools: tools}})
 		if got := all(blocks) + all(renderClaudeTurn(m, tools)); strings.Contains(got, pastCallsNote) {
 			t.Fatalf("no calls, yet told:\n%s", got)
 		}

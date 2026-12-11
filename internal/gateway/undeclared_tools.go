@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/capre"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -308,7 +309,7 @@ func historyCallNames(r *Request) []string {
 	seen := map[string]bool{}
 	for _, m := range r.Messages {
 		for _, p := range m.Parts {
-			if p.Kind == ToolCall && !seen[p.Name] && anthropicToolName.MatchString(p.Name) {
+			if p.Kind == ir.ToolCall && !seen[p.Name] && anthropicToolName.MatchString(p.Name) {
 				seen[p.Name] = true
 				names = append(names, p.Name)
 			}

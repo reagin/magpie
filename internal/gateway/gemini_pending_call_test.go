@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -452,15 +453,19 @@ func TestGeminiDropsASecondAnswer(t *testing.T) {
 // The second answer goes with the images it carried, and a call made again
 // under the same id later in the conversation takes an answer of its own.
 func TestSecondAnswerDroppedWithItsImages(t *testing.T) {
-	img := []Part{{Kind: Image, MediaType: "image/png", Data: "c2Vjb25k"}}
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "look"}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "call_1", Name: "Read", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "call_1", Text: "alpha-result"}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "call_1", Text: "beta-result", Images: img}}},
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "call_1", Name: "Read", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "call_1", Text: "gamma-result"}}},
-	}}
+	img := []ir.Part{{Kind: ir.Image, MediaType: "image/png", Data: "c2Vjb25k"}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "look"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "call_1", Name: "Read", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "call_1", Text: "alpha-result"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "call_1", Text: "beta-result", Images: img}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "call_1", Name: "Read", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "call_1", Text: "gamma-result"}}},
+			},
+		},
+	}
 	for _, c := range []struct {
 		name string
 		body []byte

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -226,7 +227,7 @@ done
 		return string(b)
 	}
 
-	if su := startUsage(Usage{Input: 10, searches: 2}, nil); su.ServerToolUse != nil {
+	if su := startUsage(ir.Usage{Input: 10, Searches: 2}, nil); su.ServerToolUse != nil {
 		t.Fatalf("startUsage leaked ServerToolUse into message_start: %+v", su)
 	}
 
@@ -400,7 +401,7 @@ func TestTranslatedSearchUsageToldOnAnthropic(t *testing.T) {
 	save(t, provider.Provider{ID: "oai", Name: "OAI", Key: "k", Responses: srv.URL + "/v1", Models: []string{"gpt-search"}})
 
 	h := New().Handler()
-	if su := startUsage(Usage{Input: 10, searches: 2}, nil); su.ServerToolUse != nil {
+	if su := startUsage(ir.Usage{Input: 10, Searches: 2}, nil); su.ServerToolUse != nil {
 		t.Fatalf("startUsage leaked ServerToolUse into message_start: %+v", su)
 	}
 

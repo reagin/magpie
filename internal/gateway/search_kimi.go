@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -79,7 +80,7 @@ func ownSearcher(ctx context.Context) (provider.Provider, bool) {
 }
 
 // ownSearch searches with the conversation's own provider (ownSearcher).
-func (s *Server) ownSearch(ctx context.Context, p provider.Provider, query string) (string, []Hit, error) {
+func (s *Server) ownSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	if provider.KimiCodeSearch(p) != "" || wbSearches(p) {
 		// a plan's service, asked with the key itself: the one magpie's
 		// own requests are set to, if any (searchBy)
@@ -106,7 +107,7 @@ func (s *Server) ownSearch(ctx context.Context, p provider.Provider, query strin
 // searchBy searches with one searcher: a Kimi Code plan by its search
 // service, a ChatGPT account named with codexSearchModel by the backend's
 // search, any other by its model.
-func (s *Server) searchBy(ctx context.Context, p provider.Provider, model, query, effort string) (string, []Hit, error) {
+func (s *Server) searchBy(ctx context.Context, p provider.Provider, model, query, effort string) (string, []ir.Hit, error) {
 	if provider.KimiCodeSearch(p) != "" || model == codexSearchModel && codexSearches(p) {
 		// the plan's service is asked with the key itself: the one
 		// magpie's own requests are set to, if any, and none other while
@@ -138,7 +139,7 @@ func (s *Server) logOwnSearch(ctx context.Context, p provider.Provider, where, q
 // askOwnSearch asks p's plan's search service at where with ask, and
 // logs it (logOwnSearch), its exchange kept as ask sends it (tapSearch).
 func (s *Server) askOwnSearch(ctx context.Context, p provider.Provider, where, query string,
-	ask func(context.Context, provider.Provider, string) (string, []Hit, error)) (string, []Hit, error) {
+	ask func(context.Context, provider.Provider, string) (string, []ir.Hit, error)) (string, []ir.Hit, error) {
 	ctx, _ = withSearchWire(ctx, p.Key)
 	start := time.Now()
 	said, hits, err := ask(ctx, p, query)
@@ -147,7 +148,7 @@ func (s *Server) askOwnSearch(ctx context.Context, p provider.Provider, where, q
 }
 
 // kimiSearch asks a Kimi Code plan's search service.
-func (s *Server) kimiSearch(ctx context.Context, p provider.Provider, query string) (string, []Hit, error) {
+func (s *Server) kimiSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	// the service gives itself 30 s, as kimi-cli asks
 	// through the plan's own proxy, if it has one (#237, #1522)
 	ctx, cancel := context.WithTimeout(s.metered(p.Via(ctx), p, ""), searchTimeout/2)

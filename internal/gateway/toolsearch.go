@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -366,5 +367,5 @@ func searchCall(it map[string]any) bool {
 // arguments are then an object intTidy doesn't read, so both builders
 // (searchCall, callTo) drop the fraction here.
 func searchCallArgs(args string) json.RawMessage {
-	return parseArgs(wholeArgs(args))
+	return ir.ParseArgs(wholeArgs(args))
 }

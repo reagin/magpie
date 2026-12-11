@@ -1,6 +1,10 @@
 package gateway
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
+)
 
 // An agent compacting its conversation asks a model to summarize it, with
 // a prompt of its own in the system prompt or as the last user message; a
@@ -97,7 +101,7 @@ func compacting(req *Request) bool {
 			continue
 		}
 		for _, p := range m.Parts {
-			if p.Kind != Text {
+			if p.Kind != ir.Text {
 				continue
 			}
 			for _, a := range compactAsks {

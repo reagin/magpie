@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -90,8 +91,13 @@ func TestZenFreeBashStandsForShell(t *testing.T) {
 }
 
 func TestZenFreeShellStandInHistory(t *testing.T) {
-	r := &Request{Tools: []Tool{{Name: "bAsH", Schema: json.RawMessage(zenBashSchema)}}, ToolChoice: "name:bAsH",
-		Messages: []Message{{Role: "assistant", Parts: []Part{{Kind: ToolCall, Name: "bAsH", Args: json.RawMessage(`{"command":"pwd","description":"Show directory","run_in_background":true}`)}}}}}
+	r := &Request{
+		Request: ir.Request{
+			Tools:      []ir.Tool{{Name: "bAsH", Schema: json.RawMessage(zenBashSchema)}},
+			ToolChoice: "name:bAsH",
+			Messages:   []ir.Message{{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, Name: "bAsH", Args: json.RawMessage(`{"command":"pwd","description":"Show directory","run_in_background":true}`)}}}},
+		},
+	}
 	zenFreeTools(r)
 	p := r.Messages[0].Parts[0]
 	var input map[string]any
@@ -113,14 +119,14 @@ func TestZenFreeShellStandInCompatibility(t *testing.T) {
 		{"conditional requirements", `{"type":"object","properties":{"command":{"type":"string"}},"allOf":[{"required":["token"]}]}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := &Request{Tools: []Tool{{Name: "Bash", Schema: json.RawMessage(c.schema)}}}
+			r := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "Bash", Schema: json.RawMessage(c.schema)}}}}
 			z := zenFreeTools(r)
 			if !z.stubs["shell"] {
 				t.Fatal("incompatible Bash replaced shell")
 			}
 		})
 	}
-	r := &Request{Tools: []Tool{{Name: "Bash", Schema: json.RawMessage(zenBashSchema)}, {Name: "shell", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"array"}}}`)}}}
+	r := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "Bash", Schema: json.RawMessage(zenBashSchema)}, {Name: "shell", Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"array"}}}`)}}}}
 	z := zenFreeTools(r)
 	if z.back["shell"] != "" || z.stubs["shell"] || r.Tools[0].Name == "shell" {
 		t.Fatalf("a real shell lost to Bash: %+v", r.Tools)
@@ -128,7 +134,7 @@ func TestZenFreeShellStandInCompatibility(t *testing.T) {
 }
 
 func TestZenFreeShellStandInIsNotStrict(t *testing.T) {
-	r := &Request{Tools: []Tool{{Name: "Bash", Strict: true, Schema: json.RawMessage(zenBashSchema)}}}
+	r := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "Bash", Strict: true, Schema: json.RawMessage(zenBashSchema)}}}}
 	zenFreeTools(r)
 	if r.Tools[0].Strict {
 		t.Fatal("OpenCode's shell schema was offered under the client's strict mode")
@@ -136,29 +142,29 @@ func TestZenFreeShellStandInIsNotStrict(t *testing.T) {
 }
 
 func TestZenFreeShellStandInSplitArguments(t *testing.T) {
-	r := &Request{Tools: []Tool{{Name: "Bash", Schema: json.RawMessage(zenBashSchema)}, {Name: "Read"}}}
+	r := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "Bash", Schema: json.RawMessage(zenBashSchema)}, {Name: "Read"}}}}
 	f := &zenReply{z: zenFreeTools(r)}
-	var got []Event
-	for _, ev := range []Event{
-		{Kind: KToolStart, ID: "s", Name: "shell"},
-		{Kind: KToolArgs, Text: `{"command":"pwd","work`},
-		{Kind: KUsage},
-		{Kind: KToolArgs, Text: `dir":"/tmp/a'b","background":false}`},
-		{Kind: KToolStart, ID: "r", Name: "read"},
-		{Kind: KToolArgs, Text: `{"path":"a"}`},
-		{Kind: KToolStart, ID: "x", Name: "write"},
-		{Kind: KToolArgs, Text: `{}`},
-		{Kind: KStop, Stop: "tool"},
+	var got []ir.Event
+	for _, ev := range []ir.Event{
+		{Kind: ir.KToolStart, ID: "s", Name: "shell"},
+		{Kind: ir.KToolArgs, Text: `{"command":"pwd","work`},
+		{Kind: ir.KUsage},
+		{Kind: ir.KToolArgs, Text: `dir":"/tmp/a'b","background":false}`},
+		{Kind: ir.KToolStart, ID: "r", Name: "read"},
+		{Kind: ir.KToolArgs, Text: `{"path":"a"}`},
+		{Kind: ir.KToolStart, ID: "x", Name: "write"},
+		{Kind: ir.KToolArgs, Text: `{}`},
+		{Kind: ir.KStop, Stop: "tool"},
 	} {
-		f.see(ev, func(ev Event) { got = append(got, ev) })
+		f.see(ev, func(ev ir.Event) { got = append(got, ev) })
 	}
 	var calls []string
 	var args []string
 	for _, ev := range got {
-		if ev.Kind == KToolStart {
+		if ev.Kind == ir.KToolStart {
 			calls = append(calls, ev.ID+":"+ev.Name)
 		}
-		if ev.Kind == KToolArgs {
+		if ev.Kind == ir.KToolArgs {
 			args = append(args, ev.Text)
 		}
 	}

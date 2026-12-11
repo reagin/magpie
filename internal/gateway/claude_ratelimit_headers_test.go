@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -39,7 +40,7 @@ func TestClaudeSubscriptionReplySaysTheAllowance(t *testing.T) {
 	ask := func(name, owner string, stream bool, lines []string) *httptest.ResponseRecorder {
 		t.Helper()
 		s := New()
-		start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+		start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 			run := &subscriptionRun{bridge: s.subscription, token: "hud", pending: map[string]chan mcpToolResult{}}
 			run.owner.Store(&owner)
 			events := run.attach()
@@ -48,7 +49,7 @@ func TestClaudeSubscriptionReplySaysTheAllowance(t *testing.T) {
 		}
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":` + strconv.FormatBool(stream) + `,"messages":[{"role":"user","content":"hi"}]}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		if code, msg := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, name, "claude-sonnet-5", owner, []byte(body), &u, start); code != 200 {
 			t.Fatalf("%d %s", code, msg)
 		}

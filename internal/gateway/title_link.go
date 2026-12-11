@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -676,7 +677,7 @@ func (p *titlePrompts) observe(r *http.Request, body []byte, m sessionMetadata, 
 func titleReplyDigest(body []byte, shape *titleShape) string {
 	if !gjson.ValidBytes(body) {
 		completed := false
-		readSSE(strings.NewReader(string(body)), func(_, data string) error {
+		sseio.Read(strings.NewReader(string(body)), func(_, data string) error {
 			switch gjson.Get(data, "type").String() {
 			case "response.completed":
 				completed = true

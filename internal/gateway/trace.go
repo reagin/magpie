@@ -24,6 +24,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -1356,9 +1357,9 @@ func swapped(sent, served string) bool { return usage.Swapped(sent, served) }
 // routeUsage is a try's billable usage, the try having gone out at tier
 // and its reply having said it ran at served (Try.Tier, TierServed). An
 // advisor's calls are rows of their own, at no tier, as in the ledger.
-func routeUsage(id, model, keyID string, u Usage, tier, served string) []RouteUsage {
+func routeUsage(id, model, keyID string, u ir.Usage, tier, served string) []RouteUsage {
 	// a plugin's estimate is told, never priced (Usage.real)
-	u = u.real()
+	u = u.Real()
 	out := advisorRouteUsage(id, keyID, u)
 	if d := u.Deferred; d != nil && d.Input+d.Output+d.CacheRead+d.CacheWrite > 0 {
 		out = append(out, RouteUsage{Provider: id, ProviderKeyID: keyID, Model: model, Input: d.Input, Output: d.Output,
@@ -1369,5 +1370,5 @@ func routeUsage(id, model, keyID string, u Usage, tier, served string) []RouteUs
 	}
 	return append(out, RouteUsage{Provider: id, ProviderKeyID: keyID, Model: model, Input: u.Input, Output: u.Output,
 		CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Reasoning: u.Reasoning,
-		CacheUnknown: u.cacheNotCounted(), Credits: u.Credits, Tier: tier, TierServed: served})
+		CacheUnknown: u.CacheNotCounted(), Credits: u.Credits, Tier: tier, TierServed: served})
 }

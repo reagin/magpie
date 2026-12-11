@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -83,7 +84,7 @@ func (c *tuiCalls) call(id, args string) {
 
 // answer gives the client's result of a call, as deliver does: the next
 // reply's segment first.
-func (c *tuiCalls) answer(id string) chan Event {
+func (c *tuiCalls) answer(id string) chan ir.Event {
 	c.t.Helper()
 	seg := c.run.attach()
 	c.run.mu.Lock()
@@ -106,14 +107,14 @@ func (c *tuiCalls) answer(id string) chan Event {
 
 // reply is what the client is told of one reply: its words, its calls'
 // ids and arguments, its stop and output count.
-func (c *tuiCalls) reply(seg chan Event) (text string, calls []string, stop string, out int, raw string) {
+func (c *tuiCalls) reply(seg chan ir.Event) (text string, calls []string, stop string, out int, raw string) {
 	c.t.Helper()
 	done := make(chan struct{})
 	rec := httptest.NewRecorder()
 	go func() {
 		defer close(done)
-		var usage Usage
-		relay(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", &Request{Model: "claude-haiku-5-5", Stream: true}, seg, &usage,
+		var usage ir.Usage
+		relay(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", &Request{Request: ir.Request{Model: "claude-haiku-5-5", Stream: true}}, seg, &usage,
 			func() {}, nil, func(string, string, bool) {})
 	}()
 	select {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -90,7 +91,7 @@ echo "Error: the account's sign-in is gone; run claude auth login" >&2
 exit 3`)
 	body := `{"model":"claude-sonnet-5","max_tokens":100,` + safeguards + `"messages":[{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u)
 	if code != 502 {
 		t.Fatalf("%d %s", code, msg)

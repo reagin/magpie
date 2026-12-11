@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -187,9 +188,9 @@ func TestAIStudioKeyRelaysGeminiClient(t *testing.T) {
 // sign-in, Vertex, a relay's Gemini URL and an image model keep what they
 // did.
 func TestGeminiKeySearchesScope(t *testing.T) {
-	plain := &Request{WebSearch: true, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "news?"}}}}}
-	tools := &Request{WebSearch: true, Messages: plain.Messages, Tools: []Tool{{Name: "bash"}}}
-	none := &Request{WebSearch: true, Messages: plain.Messages, Tools: tools.Tools, ToolChoice: "none"}
+	plain := &Request{Request: ir.Request{WebSearch: true, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "news?"}}}}}}
+	tools := &Request{Request: ir.Request{WebSearch: true, Messages: plain.Messages, Tools: []ir.Tool{{Name: "bash"}}}}
+	none := &Request{Request: ir.Request{WebSearch: true, Messages: plain.Messages, Tools: tools.Tools, ToolChoice: "none"}}
 	studio := provider.Provider{ID: "google", Chat: provider.AIStudioChat, Gemini: provider.AIStudioGemini, Key: "k"}
 	if !geminiKeySearches(studio) {
 		t.Fatal("an AI Studio key doesn't search by its Gemini API")
@@ -246,7 +247,7 @@ func TestAIStudioKeySearchesForOthers(t *testing.T) {
 		t.Fatalf("autoSearcher: %q %q %v", p.ID, m, ok)
 	}
 	var said string
-	var hits []Hit
+	var hits []ir.Hit
 	said, hits, err = s.webSearch(searchingOn(t.Context(), other), "who won euro 2024")
 	if err != nil || !strings.Contains(said, "Spain won Euro 2024") || len(hits) == 0 {
 		t.Fatalf("search for plain-1: %q %v %v", said, hits, err)

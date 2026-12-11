@@ -16,6 +16,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 const (
@@ -117,8 +119,8 @@ func stepsOf(req *Request, at turnAt) turnSteps {
 	if req == nil || at.msg >= len(req.Messages) {
 		return out
 	}
-	var calls, results []*Part
-	byID := map[string]*Part{}
+	var calls, results []*ir.Part
+	byID := map[string]*ir.Part{}
 	for n := at.msg; n < len(req.Messages); n++ {
 		m := req.Messages[n]
 		parts := m.Parts
@@ -128,12 +130,12 @@ func stepsOf(req *Request, at turnAt) turnSteps {
 		for i := range parts {
 			p := &parts[i]
 			switch {
-			case p.Kind == ToolCall && m.Role == "assistant":
+			case p.Kind == ir.ToolCall && m.Role == "assistant":
 				calls = append(calls, p)
 				if p.ID != "" {
 					byID[p.ID] = p
 				}
-			case p.Kind == ToolResult:
+			case p.Kind == ir.ToolResult:
 				results = append(results, p)
 			}
 		}
@@ -207,7 +209,7 @@ func stepsOf(req *Request, at turnAt) turnSteps {
 // callNamed is a call's tool name, lowercased, an MCP tool's without its
 // server's (mcp__server__tool), and its command field; false for Codex's
 // exec of JavaScript (input, no command), which is code, not a shell.
-func callNamed(c *Part) (string, any, bool) {
+func callNamed(c *ir.Part) (string, any, bool) {
 	name := strings.ToLower(c.Name)
 	if rest, ok := strings.CutPrefix(name, "mcp__"); ok {
 		if _, tool, ok := strings.Cut(rest, "__"); ok && tool != "" {

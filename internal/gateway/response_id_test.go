@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -44,7 +46,7 @@ func clientResponseID(t *testing.T, proto provider.Protocol, body string, stream
 		}
 	}
 	if stream {
-		if err := readSSE(strings.NewReader(body), func(_, data string) error { see(data); return nil }); err != nil {
+		if err := sseio.Read(strings.NewReader(body), func(_, data string) error { see(data); return nil }); err != nil {
 			t.Fatal(err)
 		}
 	} else {
@@ -61,17 +63,17 @@ func TestEncoderUsageKeepsActualClientResponseID(t *testing.T) {
 		for _, upstreamID := range []string{"", "upstream", "resp_original"} {
 			for _, stream := range []bool{false, true} {
 				t.Run(string(proto)+"/"+upstreamID+"/"+map[bool]string{true: "stream", false: "json"}[stream], func(t *testing.T) {
-					req := &Request{Model: "model", Stream: stream}
-					u := Usage{RequestID: "request-header"}
+					req := &Request{Request: ir.Request{Model: "model", Stream: stream}}
+					u := ir.Usage{RequestID: "request-header"}
 					rec := httptest.NewRecorder()
 					if stream {
-						enc := encoder(proto, newSSEWriter(rec), req, &u)
-						enc.event(Event{Kind: KStart, MsgID: upstreamID})
-						enc.event(Event{Kind: KText, Text: "answer"})
-						enc.event(Event{Kind: KUsage, Usage: Usage{Input: 10, Output: 2}})
+						enc := encoder(proto, sseio.NewWriter(rec), req, &u)
+						enc.event(ir.Event{Kind: ir.KStart, MsgID: upstreamID})
+						enc.event(ir.Event{Kind: ir.KText, Text: "answer"})
+						enc.event(ir.Event{Kind: ir.KUsage, Usage: ir.Usage{Input: 10, Output: 2}})
 						enc.finish()
 					} else {
-						rec.Write(renderUsage(proto, Result{ID: upstreamID, Model: "model", Parts: []Part{{Kind: Text, Text: "answer"}}}, req, &u))
+						rec.Write(renderUsage(proto, ir.Result{ID: upstreamID, Model: "model", Parts: []ir.Part{{Kind: ir.Text, Text: "answer"}}}, req, &u))
 					}
 					want := clientResponseID(t, proto, rec.Body.String(), stream)
 					if u.ResponseID != want || u.RequestID != "request-header" {

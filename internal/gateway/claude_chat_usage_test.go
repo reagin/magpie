@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -27,8 +28,8 @@ func TestClaudeChatCacheWrites(t *testing.T) {
 			segment := run.attach()
 			go run.readOutput(strings.NewReader(strings.Join(lines, "\n") + "\n"))
 			rec := httptest.NewRecorder()
-			req := &Request{Model: "claude-haiku-4-5", Stream: c.stream}
-			var usage Usage
+			req := &Request{Request: ir.Request{Model: "claude-haiku-4-5", Stream: c.stream}}
+			var usage ir.Usage
 			code, msg := relay(rec, httptest.NewRequest("POST", "/v1/chat/completions", nil), provider.Chat, "Claude Code", req, segment, &usage,
 				func() {}, nil, func(string, string, bool) {})
 			if code != 200 || msg != "" {

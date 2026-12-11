@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -57,7 +58,7 @@ func glmSearches(p provider.Provider) bool {
 
 // glmSearch asks p's GLM Coding Plan's search MCP server, with each of its
 // plan's keys in turn until one answers, each ask a row of the request log.
-func (s *Server) glmSearch(ctx context.Context, p provider.Provider, query string) (string, []Hit, error) {
+func (s *Server) glmSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	keys := provider.ZhipuSearchKeys(p)
 	if len(keys) == 0 {
 		return "", nil, fmt.Errorf("%s: no GLM Coding Plan key to search with", p.Name)

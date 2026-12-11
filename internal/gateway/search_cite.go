@@ -1,6 +1,10 @@
 package gateway
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
+)
 
 // After a search magpie ran for a model (searchReply), or one a provider
 // ran and reported (KSearch), the model's answer names the pages it used
@@ -26,7 +30,7 @@ const citedTextMost = 150
 // is held for the next, so no block is whitespace alone (Anthropic turns
 // such a block away when the client sends it back).
 type citer struct {
-	hits []Hit
+	hits []ir.Hit
 	line string // the line being said, not yet ended
 	held string // whitespace lines held for the next line
 }
@@ -74,10 +78,10 @@ func (c *citer) flush(say func(string, []map[string]any, bool)) {
 
 // citesOf are the citations of the pages line names, in the order it
 // names them, each once.
-func citesOf(line string, hits []Hit) []map[string]any {
+func citesOf(line string, hits []ir.Hit) []map[string]any {
 	type at struct {
 		i int
-		h Hit
+		h ir.Hit
 	}
 	var found []at
 	seen := map[string]bool{}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -34,7 +35,7 @@ func TestStreamOnlyGetsNonStreamTranslated(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 	body := []byte(`{"model":"auto","messages":[{"role":"user","content":"hi"}]}`)
-	var u Usage
+	var u ir.Usage
 	status, msg := s.translate(w, r, p, provider.Chat, provider.Chat, "auto", body, &u)
 	if status != 200 || len(streamed) != 1 || !streamed[0] {
 		t.Fatalf("status %d %q, streamed %v", status, msg, streamed)

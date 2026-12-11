@@ -18,7 +18,7 @@ import (
 // gpt-6-luna, its reasoning picked at Max, went to the ChatGPT backend at
 // xhigh. gpt-6-luna takes max (Codex's own models.json, testdata
 // codex-rust-v0.166.0), and the row offers it; the side request asked it
-// as a thinking budget, and budgetOf gives xhigh and max the same 32000,
+// as a thinking budget, and ir.BudgetOf gives xhigh and max the same 32000,
 // which the Responses route read back as xhigh. Max now reaches the
 // backend as max, and the call is listed at max, asked and sent; every
 // other level goes as before. A routing group's member fixed at Max,

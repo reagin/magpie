@@ -7,32 +7,39 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // Each agent's compaction request is told from its prompt; an ordinary
 // request, or one only quoting a prompt earlier on, isn't.
 func TestCompacting(t *testing.T) {
-	user := func(text string) Message { return Message{Role: "user", Parts: []Part{{Kind: Text, Text: text}}} }
-	said := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}}
+	user := func(text string) ir.Message {
+		return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: text}}}
+	}
+	said := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}}
 	for name, req := range map[string]*Request{
-		"claude code": {System: "You are Claude Code, Anthropic's official CLI for Claude.\nYou are a helpful AI assistant tasked with summarizing conversations.",
-			Messages: []Message{user("fix it"), said, user("Your task is to create a detailed summary of the conversation so far, paying close attention to the user's explicit requests")}},
-		"codex":      {Messages: []Message{user("fix it"), said, user(codexCompactPrompt)}},
-		"opencode":   {System: "You are a context summarization agent. You are given a conversation between a user and an agent.", Messages: []Message{user("fix it")}},
-		"pi":         {System: "You are a context summarization assistant. Your task is to read a conversation", Messages: []Message{user("<conversation>…</conversation>")}},
-		"gemini cli": {System: "You are a specialized system component responsible for distilling chat history into a structured XML <state_snapshot>.", Messages: []Message{user("fix it")}},
-		"qwen code":  {System: "You are the component that summarizes a conversation when its context window is about to overflow. The summary", Messages: []Message{user("fix it")}},
-		"dsh":        {Messages: []Message{user("fix it"), said, user(dshCompactAsk)}},
-		"kimi":       {Messages: []Message{user("fix it"), said, user("---\n\nThe above is a list of messages in an agent conversation. You are now given a task to compact this conversation context according to specific priorities and rules.")}},
+		"claude code": {
+			Request: ir.Request{
+				System:   "You are Claude Code, Anthropic's official CLI for Claude.\nYou are a helpful AI assistant tasked with summarizing conversations.",
+				Messages: []ir.Message{user("fix it"), said, user("Your task is to create a detailed summary of the conversation so far, paying close attention to the user's explicit requests")},
+			},
+		},
+		"codex":      {Request: ir.Request{Messages: []ir.Message{user("fix it"), said, user(codexCompactPrompt)}}},
+		"opencode":   {Request: ir.Request{System: "You are a context summarization agent. You are given a conversation between a user and an agent.", Messages: []ir.Message{user("fix it")}}},
+		"pi":         {Request: ir.Request{System: "You are a context summarization assistant. Your task is to read a conversation", Messages: []ir.Message{user("<conversation>…</conversation>")}}},
+		"gemini cli": {Request: ir.Request{System: "You are a specialized system component responsible for distilling chat history into a structured XML <state_snapshot>.", Messages: []ir.Message{user("fix it")}}},
+		"qwen code":  {Request: ir.Request{System: "You are the component that summarizes a conversation when its context window is about to overflow. The summary", Messages: []ir.Message{user("fix it")}}},
+		"dsh":        {Request: ir.Request{Messages: []ir.Message{user("fix it"), said, user(dshCompactAsk)}}},
+		"kimi":       {Request: ir.Request{Messages: []ir.Message{user("fix it"), said, user("---\n\nThe above is a list of messages in an agent conversation. You are now given a task to compact this conversation context according to specific priorities and rules.")}}},
 	} {
 		if !compacting(req) {
 			t.Errorf("%s: not taken for compacting", name)
 		}
 	}
 	for name, req := range map[string]*Request{
-		"plain":  {System: "You are a coding agent.", Messages: []Message{user("fix it")}},
-		"quoted": {Messages: []Message{user(codexCompactPrompt), said, user("thanks, go on")}},
+		"plain":  {Request: ir.Request{System: "You are a coding agent.", Messages: []ir.Message{user("fix it")}}},
+		"quoted": {Request: ir.Request{Messages: []ir.Message{user(codexCompactPrompt), said, user("thanks, go on")}}},
 		"nil":    nil,
 	} {
 		if compacting(req) {
@@ -227,22 +234,24 @@ func minisCompactAsk(conversation string) string {
 // ordinary Minis turn, asking to compact something else or after a
 // compaction, isn't one.
 func TestCompactingMinis(t *testing.T) {
-	user := func(text string) Message { return Message{Role: "user", Parts: []Part{{Kind: Text, Text: text}}} }
-	said := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}}
+	user := func(text string) ir.Message {
+		return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: text}}}
+	}
+	said := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}}
 	conversation := "[user]: 幫我整理桌面的檔案\n[assistant]: 已整理完成"
 	for name, req := range map[string]*Request{
-		"minis":          {System: minisCompactSystem, Messages: []Message{user(minisCompactAsk(conversation))}},
-		"system only":    {System: minisCompactSystem, Messages: []Message{user(conversation)}},
-		"user only":      {Messages: []Message{user(minisCompactAsk(conversation))}},
-		"system message": {System: "You are an on-device AI assistant.\n\n" + minisCompactSystem, Messages: []Message{user(minisCompactAsk(conversation))}},
+		"minis":          {Request: ir.Request{System: minisCompactSystem, Messages: []ir.Message{user(minisCompactAsk(conversation))}}},
+		"system only":    {Request: ir.Request{System: minisCompactSystem, Messages: []ir.Message{user(conversation)}}},
+		"user only":      {Request: ir.Request{Messages: []ir.Message{user(minisCompactAsk(conversation))}}},
+		"system message": {Request: ir.Request{System: "You are an on-device AI assistant.\n\n" + minisCompactSystem, Messages: []ir.Message{user(minisCompactAsk(conversation))}}},
 	} {
 		if !compacting(req) {
 			t.Errorf("%s: not taken for compacting", name)
 		}
 	}
 	for name, req := range map[string]*Request{
-		"turn":  {System: "You are an on-device AI assistant running on iOS.", Messages: []Message{user("Compact this conversation into a short note for my boss")}},
-		"after": {System: "You are an on-device AI assistant running on iOS.", Messages: []Message{user(minisCompactAsk(conversation)), said, user("繼續")}},
+		"turn":  {Request: ir.Request{System: "You are an on-device AI assistant running on iOS.", Messages: []ir.Message{user("Compact this conversation into a short note for my boss")}}},
+		"after": {Request: ir.Request{System: "You are an on-device AI assistant running on iOS.", Messages: []ir.Message{user(minisCompactAsk(conversation)), said, user("繼續")}}},
 	} {
 		if compacting(req) {
 			t.Errorf("%s: taken for compacting", name)
@@ -258,7 +267,9 @@ func TestCompactingMinis(t *testing.T) {
 // compaction rule's model). The prompts that lead the system prompt, alone
 // or behind a short lead, still are.
 func TestCompactingIgnoresQuotedPromptInSystem(t *testing.T) {
-	user := func(text string) Message { return Message{Role: "user", Parts: []Part{{Kind: Text, Text: text}}} }
+	user := func(text string) ir.Message {
+		return ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: text}}}
+	}
 	// Minis's own prompt runs to thousands of tokens (19k-23k with its
 	// tools, in the report) before the memory it adds
 	own := "You are an on-device AI assistant running on iOS.\n\n" +
@@ -267,8 +278,8 @@ func TestCompactingIgnoresQuotedPromptInSystem(t *testing.T) {
 		"「You are a context compaction engine. Your summary will REPLACE the original messages in the conversation context window.」\n\n" +
 		"其餘是一般對話內容……"
 	for name, req := range map[string]*Request{
-		"memory":      {System: own + "\n\n" + notes, Messages: []Message{user("hello there")}},
-		"claude code": {System: own + "\n\nYou are a helpful AI assistant tasked with summarizing conversations.", Messages: []Message{user("hello there")}},
+		"memory":      {Request: ir.Request{System: own + "\n\n" + notes, Messages: []ir.Message{user("hello there")}}},
+		"claude code": {Request: ir.Request{System: own + "\n\nYou are a helpful AI assistant tasked with summarizing conversations.", Messages: []ir.Message{user("hello there")}}},
 	} {
 		if compacting(req) {
 			t.Errorf("%s: a system prompt that merely quotes a compaction prompt was taken for a compaction", name)
@@ -276,11 +287,11 @@ func TestCompactingIgnoresQuotedPromptInSystem(t *testing.T) {
 	}
 	conversation := "[user]: 幫我整理桌面的檔案\n[assistant]: 已整理完成"
 	for name, req := range map[string]*Request{
-		"alone":       {System: minisCompactSystem, Messages: []Message{user(conversation)}},
-		"short lead":  {System: "You are an on-device AI assistant.\n\n" + minisCompactSystem, Messages: []Message{user(conversation)}},
-		"claude code": {System: "x-anthropic-billing-header: cc_version=2.1.296; cc_entrypoint=cli;You are Claude Code, Anthropic's official CLI for Claude.You are a helpful AI assistant tasked with summarizing conversations.", Messages: []Message{user("fix it")}},
-		"kimi (1.52)": {System: "You are a helpful assistant that compacts conversation context.", Messages: []Message{user("## Message 1\nRole: user\nContent:\nfix it")}},
-		"gemini cli":  {System: "You are a specialized system component responsible for distilling chat history into a structured XML <state_snapshot>.", Messages: []Message{user("fix it")}},
+		"alone":       {Request: ir.Request{System: minisCompactSystem, Messages: []ir.Message{user(conversation)}}},
+		"short lead":  {Request: ir.Request{System: "You are an on-device AI assistant.\n\n" + minisCompactSystem, Messages: []ir.Message{user(conversation)}}},
+		"claude code": {Request: ir.Request{System: "x-anthropic-billing-header: cc_version=2.1.296; cc_entrypoint=cli;You are Claude Code, Anthropic's official CLI for Claude.You are a helpful AI assistant tasked with summarizing conversations.", Messages: []ir.Message{user("fix it")}}},
+		"kimi (1.52)": {Request: ir.Request{System: "You are a helpful assistant that compacts conversation context.", Messages: []ir.Message{user("## Message 1\nRole: user\nContent:\nfix it")}}},
+		"gemini cli":  {Request: ir.Request{System: "You are a specialized system component responsible for distilling chat history into a structured XML <state_snapshot>.", Messages: []ir.Message{user("fix it")}}},
 	} {
 		if !compacting(req) {
 			t.Errorf("%s: not taken for compacting", name)
@@ -295,14 +306,14 @@ func TestCompactingIgnoresQuotedPromptInSystem(t *testing.T) {
 // own first line. A user writing about one of them, as on #1635, isn't
 // compacting.
 func TestCompactingAsksWhereTheAgentPutsThem(t *testing.T) {
-	user := func(parts ...string) Message {
-		m := Message{Role: "user"}
+	user := func(parts ...string) ir.Message {
+		m := ir.Message{Role: "user"}
 		for _, p := range parts {
-			m.Parts = append(m.Parts, Part{Kind: Text, Text: p})
+			m.Parts = append(m.Parts, ir.Part{Kind: ir.Text, Text: p})
 		}
 		return m
 	}
-	said := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}}
+	said := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}}
 	// Claude Code 2.1.296's compaction ask: its preamble (hnn), then the
 	// instructions
 	ccAsk := "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n" +
@@ -313,18 +324,22 @@ func TestCompactingAsksWhereTheAgentPutsThem(t *testing.T) {
 		"Your task is to create a detailed summary of the conversation so far, paying close attention to the user's explicit requests and your previous actions."
 	history := strings.Repeat("[user]: 幫我整理桌面的檔案\n[assistant]: 已整理完成\n", 200) // well past compactLead
 	for name, req := range map[string]*Request{
-		"claude code": {Messages: []Message{user("fix it"), said, user(ccAsk)}},
-		"kimi": {Messages: []Message{user("## Message 1\nRole: user\nContent:\n", history,
-			"\n---\n\nThe above is a list of messages in an agent conversation. You are now given a task to compact this conversation context according to specific priorities and rules.")}},
-		"minis": {Messages: []Message{user(minisCompactAsk(history))}},
+		"claude code": {Request: ir.Request{Messages: []ir.Message{user("fix it"), said, user(ccAsk)}}},
+		"kimi": {
+			Request: ir.Request{
+				Messages: []ir.Message{user("## Message 1\nRole: user\nContent:\n", history,
+					"\n---\n\nThe above is a list of messages in an agent conversation. You are now given a task to compact this conversation context according to specific priorities and rules.")},
+			},
+		},
+		"minis": {Request: ir.Request{Messages: []ir.Message{user(minisCompactAsk(history))}}},
 	} {
 		if !compacting(req) {
 			t.Errorf("%s: not taken for compacting", name)
 		}
 	}
 	for name, req := range map[string]*Request{
-		"minis marker quoted": {Messages: []Message{user("Minis 壓縮時，會把整段對話包成一則以 \"END OF CONVERSATION TO COMPACT.\" 結尾的 user 訊息，這樣對嗎？")}},
-		"ask deep in a paste": {Messages: []Message{user(history + "\nYour task is to create a detailed summary of the conversation so far — what does this line in my log mean?")}},
+		"minis marker quoted": {Request: ir.Request{Messages: []ir.Message{user("Minis 壓縮時，會把整段對話包成一則以 \"END OF CONVERSATION TO COMPACT.\" 結尾的 user 訊息，這樣對嗎？")}}},
+		"ask deep in a paste": {Request: ir.Request{Messages: []ir.Message{user(history + "\nYour task is to create a detailed summary of the conversation so far — what does this line in my log mean?")}}},
 	} {
 		if compacting(req) {
 			t.Errorf("%s: taken for compacting", name)

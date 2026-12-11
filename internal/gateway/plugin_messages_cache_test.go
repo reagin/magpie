@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -61,7 +62,7 @@ func pluginTranslate(t *testing.T, f *fake, up *httptest.Server, body string) (i
 	r := httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
 	p := provider.Provider{ID: "fake", Name: "Factory", Key: "k", Models: []string{"m1"},
 		Anthropic: up.URL, Account: &provider.Account{Agent: "plugin", User: "u", Stream: true}}
-	var u Usage
+	var u ir.Usage
 	status, msg := s.translate(w, r, p, provider.Anthropic, provider.Anthropic, "m1", []byte(body), &u)
 	return status, msg, w.Body.Bytes(), f.got
 }

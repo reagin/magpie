@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -66,7 +67,7 @@ func TestServeCursorMaxModeRequired(t *testing.T) {
 		ran = nil
 		body := `{"model":"x","messages":[{"role":"user","content":"hi"}]}`
 		w := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, model, []byte(body), &u)
 		return w
 	}

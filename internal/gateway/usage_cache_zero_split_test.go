@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -147,16 +148,16 @@ func TestProbe1717BridgeTotalZeroSplit(t *testing.T) {
 	seg := run.attach()
 	done := make(chan struct{})
 	go func() { defer close(done); run.readOutput(strings.NewReader(strings.Join(lines, "\n") + "\n")) }()
-	var client Usage
+	var client ir.Usage
 	for e := range seg {
-		if e.Kind == KStart || e.Kind == KUsage {
-			client.add(e.Usage)
+		if e.Kind == ir.KStart || e.Kind == ir.KUsage {
+			client.Add(e.Usage)
 		}
 	}
 	<-done
 	// told the second message's, billed both: 10 from the first + 5 from
 	// the second's message_start
-	if client.CacheWrite1h != 5 || client.billed().CacheWrite1h != 15 {
-		t.Errorf("1h writes = %d told, %d billed; want 5 and 15", client.CacheWrite1h, client.billed().CacheWrite1h)
+	if client.CacheWrite1h != 5 || client.Billed().CacheWrite1h != 15 {
+		t.Errorf("1h writes = %d told, %d billed; want 5 and 15", client.CacheWrite1h, client.Billed().CacheWrite1h)
 	}
 }

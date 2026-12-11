@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -156,7 +157,7 @@ func TestToolsOffWithoutToolsLeftOutForXAI(t *testing.T) {
 // specified"), Anthropic, Gemini and Code Assist send no tool choice at
 // all, as before #3110.
 func TestToolsOffWithoutToolsPerBuilder(t *testing.T) {
-	r := &Request{Model: "m", ToolChoice: "none", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	r := &Request{Request: ir.Request{Model: "m", ToolChoice: "none", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	gem, err := buildGemini(r, "upstream")
 	if err != nil {
 		t.Fatal(err)

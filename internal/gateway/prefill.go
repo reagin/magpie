@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -71,7 +72,7 @@ func (r *Request) endsWithAssistant() bool {
 		return false
 	}
 	for _, p := range r.Messages[n-1].Parts {
-		if p.Kind == ToolCall {
+		if p.Kind == ir.ToolCall {
 			return false
 		}
 	}
@@ -82,7 +83,7 @@ func (r *Request) endsWithAssistant() bool {
 // message.
 func (r *Request) userLast() *Request {
 	q := *r
-	q.Messages = append(q.Messages[:len(q.Messages):len(q.Messages)], Message{Role: "user", Parts: []Part{{Kind: Text, Text: continueText}}})
+	q.Messages = append(q.Messages[:len(q.Messages):len(q.Messages)], ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: continueText}}})
 	return &q
 }
 

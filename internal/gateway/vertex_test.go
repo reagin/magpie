@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -734,13 +735,19 @@ func TestVertexGeminiClients(t *testing.T) {
 // Vertex AI's calls go back as it signed them and reach the client in
 // their ids.
 func TestVertexOnlyForVertex(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-		{Role: "assistant", Parts: []Part{
-			{Kind: ToolCall, ID: "call_1", Name: "bash", Args: json.RawMessage(`{}`), Signature: vertexCallSig},
-			{Kind: ToolCall, ID: "call_2", Name: "bash", Args: json.RawMessage(`{}`)}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "call_1", Text: "a"}, {Kind: ToolResult, CallID: "call_2", Text: "b"}}},
-	}, Effort: "xhigh", Thinking: true}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{
+					{Kind: ir.ToolCall, ID: "call_1", Name: "bash", Args: json.RawMessage(`{}`), Signature: vertexCallSig},
+					{Kind: ir.ToolCall, ID: "call_2", Name: "bash", Args: json.RawMessage(`{}`)}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "call_1", Text: "a"}, {Kind: ir.ToolResult, CallID: "call_2", Text: "b"}}},
+			},
+			Effort:   "xhigh",
+			Thinking: true,
+		},
+	}
 	calls := func(b []byte) []any {
 		var m map[string]any
 		json.Unmarshal(b, &m)
@@ -771,12 +778,12 @@ func TestVertexOnlyForVertex(t *testing.T) {
 		t.Errorf("Vertex AI was sent %v", got)
 	}
 
-	ids := func(dec func(string, func(Event)) error) []string {
+	ids := func(dec func(string, func(ir.Event)) error) []string {
 		var out []string
 		for _, line := range strings.Split(vertexCalls, "\r\n\r\n") {
 			if data, ok := strings.CutPrefix(line, "data: "); ok {
-				dec(data, func(e Event) {
-					if e.Kind == KToolStart {
+				dec(data, func(e ir.Event) {
+					if e.Kind == ir.KToolStart {
 						out = append(out, e.ID)
 					}
 				})
@@ -797,12 +804,12 @@ func TestVertexThinkingRange(t *testing.T) {
 		r           Request
 		want        map[string]any
 	}{
-		{"2.0 high", "gemini-2.0-flash-001", Request{Effort: "high", Thinking: true}, nil},
-		{"2.0 off", "gemini-2.0-flash-001", Request{Effort: "none", ThinkOff: true}, nil},
-		{"1.5 thinking", "gemini-1.5-pro-002", Request{Thinking: true}, nil},
-		{"2.5 flash xhigh", "gemini-2.5-flash", Request{Effort: "xhigh"}, map[string]any{"includeThoughts": true, "thinkingBudget": 24576}},
-		{"2.5 flash-lite max", "gemini-2.5-flash-lite-preview", Request{Effort: "max"}, map[string]any{"includeThoughts": true, "thinkingBudget": 24576}},
-		{"2.5 pro max", "gemini-2.5-pro", Request{Effort: "max"}, map[string]any{"includeThoughts": true, "thinkingBudget": 32000}},
+		{"2.0 high", "gemini-2.0-flash-001", Request{Request: ir.Request{Effort: "high", Thinking: true}}, nil},
+		{"2.0 off", "gemini-2.0-flash-001", Request{Request: ir.Request{Effort: "none", ThinkOff: true}}, nil},
+		{"1.5 thinking", "gemini-1.5-pro-002", Request{Request: ir.Request{Thinking: true}}, nil},
+		{"2.5 flash xhigh", "gemini-2.5-flash", Request{Request: ir.Request{Effort: "xhigh"}}, map[string]any{"includeThoughts": true, "thinkingBudget": 24576}},
+		{"2.5 flash-lite max", "gemini-2.5-flash-lite-preview", Request{Request: ir.Request{Effort: "max"}}, map[string]any{"includeThoughts": true, "thinkingBudget": 24576}},
+		{"2.5 pro max", "gemini-2.5-pro", Request{Request: ir.Request{Effort: "max"}}, map[string]any{"includeThoughts": true, "thinkingBudget": 32000}},
 	} {
 		if got := vertexThinking(&c.r, c.model); !maps.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)

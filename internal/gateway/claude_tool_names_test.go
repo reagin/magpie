@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -103,7 +104,7 @@ done
 				s := New()
 				body := bodies[from](say, stream)
 				rec := httptest.NewRecorder()
-				var u Usage
+				var u ir.Usage
 				if code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", paths[from], strings.NewReader(body)), from, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 					s.subscription.abortAll()
 					t.Fatalf("%s: %d %s", what, code, msg)
@@ -140,7 +141,7 @@ done
 
 	// the run is told the client's earlier calls, and its tool choice,
 	// under the names it was offered them by
-	req := &Request{Tools: []Tool{{Name: "a.b"}, {Name: "a_b"}, {Name: long}}, ToolChoice: "name:a.b"}
+	req := &Request{Request: ir.Request{Tools: []ir.Tool{{Name: "a.b"}, {Name: "a_b"}, {Name: long}}, ToolChoice: "name:a.b"}}
 	offer := bridgeTools(req)
 	if len(offer) != 1 || !validRe.MatchString(offer[0].Name) || offer[0].Name == "a_b" {
 		t.Fatalf("tool_choice a.b offers %+v", offer)
@@ -149,7 +150,7 @@ done
 		t.Errorf("tool choice %q, want %q", got, want)
 	}
 	var text strings.Builder
-	renderParts(nil, &text, []Part{{Kind: ToolCall, ID: "c1", Name: "a.b", Args: json.RawMessage(`{}`)}, {Kind: ToolCall, ID: "c2", Name: long, Args: json.RawMessage(`{}`)}}, offeredTools(req.Tools))
+	renderParts(nil, &text, []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "a.b", Args: json.RawMessage(`{}`)}, {Kind: ir.ToolCall, ID: "c2", Name: long, Args: json.RawMessage(`{}`)}}, offeredTools(req.Tools))
 	if !strings.Contains(text.String(), "[tool call mcp__magpie__"+offer[0].Name+" id=c1 ") {
 		t.Errorf("history tells a.b otherwise than it is offered (%s): %q", offer[0].Name, text.String())
 	}
@@ -174,11 +175,11 @@ func TestClaudeBridgeKeepsMagpieMCPNames(t *testing.T) {
 		"mcp__linear__get_issue",
 		"Read",
 	}
-	var tools []Tool
+	var tools []ir.Tool
 	for _, n := range declared {
-		tools = append(tools, Tool{Name: n})
+		tools = append(tools, ir.Tool{Name: n})
 	}
-	req := &Request{Tools: tools}
+	req := &Request{Request: ir.Request{Tools: tools}}
 	names := bridgeNames(tools)
 	for i, offer := range bridgeTools(req) {
 		n := declared[i]
@@ -197,7 +198,7 @@ func TestClaudeBridgeKeepsMagpieMCPNames(t *testing.T) {
 		}
 	}
 	var text strings.Builder
-	renderParts(nil, &text, []Part{{Kind: ToolCall, ID: "c1", Name: declared[0], Args: json.RawMessage(`{}`)}}, offeredTools(tools))
+	renderParts(nil, &text, []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: declared[0], Args: json.RawMessage(`{}`)}}, offeredTools(tools))
 	if !strings.Contains(text.String(), "[tool call "+declared[0]+" id=c1 ") {
 		t.Errorf("history tells %s as %q", declared[0], text.String())
 	}

@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // ---- Google Gemini API (client side) ----------------------------------------
@@ -109,11 +111,11 @@ type gThinking struct {
 func (tc *gThinking) effort() string {
 	switch {
 	case tc.ThinkingLevel != "":
-		return effortOf(tc.ThinkingLevel)
+		return ir.EffortOf(tc.ThinkingLevel)
 	case tc.ThinkingBudget != nil && *tc.ThinkingBudget < 0:
 		return "medium" // -1: let the model decide
 	case tc.ThinkingBudget != nil:
-		return effortOfBudget(*tc.ThinkingBudget)
+		return ir.EffortOfBudget(*tc.ThinkingBudget)
 	}
 	return ""
 }
@@ -276,7 +278,7 @@ func parseGemini(body []byte) (*Request, error) {
 	if err := json.Unmarshal(body, &g); err != nil {
 		return nil, fmt.Errorf("invalid request: %v", err)
 	}
-	r := &Request{Model: g.Model, Stream: g.Stream, hideThoughts: true}
+	r := &Request{Request: ir.Request{Model: g.Model, Stream: g.Stream}, hideThoughts: true}
 	r.System = geminiText(g.SystemInstruction)
 	if r.System != "" {
 		r.systemParts = []string{r.System}
@@ -301,10 +303,10 @@ func parseGemini(body []byte) (*Request, error) {
 			// told: the ask is the format in words already, so inSystem,
 			// for an upstream that can't take it in a field, doesn't add
 			// "a single JSON object", and an array stays one
-			r.Format = &Format{Type: "json_object", told: true}
+			r.Format = &ir.Format{Type: "json_object", Told: true}
 			if s := firstJSON(gc.ResponseJSONSchema, gc.ResponseSchema); s != "" {
 				ask += ", matching this JSON schema:\n" + s
-				r.Format = &Format{Type: "json_schema", Name: formatName, Schema: json.RawMessage(s)}
+				r.Format = &ir.Format{Type: "json_schema", Name: formatName, Schema: json.RawMessage(s)}
 			}
 			if r.System != "" {
 				r.System += "\n\n"
@@ -340,7 +342,7 @@ func parseGemini(body []byte) (*Request, error) {
 		if c.Role == "model" || c.Role == "assistant" {
 			role = "assistant"
 		}
-		msg := Message{Role: role}
+		msg := ir.Message{Role: role}
 		responseTurn := false
 		// a function's result is the user's side of the turn whatever role
 		// it came under: Antigravity CLI sends its tools' results as
@@ -351,7 +353,7 @@ func parseGemini(body []byte) (*Request, error) {
 				if len(msg.Parts) > 0 {
 					r.Messages = append(r.Messages, msg)
 				}
-				msg = Message{Role: role}
+				msg = ir.Message{Role: role}
 			}
 		}
 		for _, p := range c.Parts {
@@ -378,7 +380,7 @@ func parseGemini(body []byte) (*Request, error) {
 				names[fc.Name] = id
 				open[fc.Name] = append(open[fc.Name], id)
 				// its thought signature goes back to Gemini as it came (#1445)
-				msg.Parts = append(msg.Parts, Part{Kind: ToolCall, ID: id, Name: fc.Name, Args: parseArgs(string(fc.Args)), Signature: p.Signature})
+				msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolCall, ID: id, Name: fc.Name, Args: ir.ParseArgs(string(fc.Args)), Signature: p.Signature})
 			case p.FunctionResponse != nil:
 				fr := p.FunctionResponse
 				id := fr.ID
@@ -391,32 +393,32 @@ func parseGemini(body []byte) (*Request, error) {
 				open[fr.Name] = slices.DeleteFunc(open[fr.Name], func(c string) bool { return c == id })
 				text, isErr := functionResponseText(fr.Response)
 				images, files := functionResponseParts(fr.Parts, &text)
-				msg.Parts = append(msg.Parts, Part{Kind: ToolResult, CallID: id, Name: fr.Name, Text: text, Images: images, IsError: isErr})
+				msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolResult, CallID: id, Name: fr.Name, Text: text, Images: images, IsError: isErr})
 				// a file no tool result can hold follows it in the same turn
 				msg.Parts = append(msg.Parts, files...)
 			case p.InlineData != nil:
 				if strings.HasPrefix(p.InlineData.MimeType, "image/") {
-					msg.Parts = append(msg.Parts, Part{Kind: Image, MediaType: p.InlineData.MimeType, Data: p.InlineData.Data})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Image, MediaType: p.InlineData.MimeType, Data: p.InlineData.Data})
 				} else {
-					msg.Parts = append(msg.Parts, Part{Kind: File, MediaType: p.InlineData.MimeType, Data: p.InlineData.Data})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.File, MediaType: p.InlineData.MimeType, Data: p.InlineData.Data})
 				}
 			case p.FileData != nil:
 				if strings.HasPrefix(p.FileData.MimeType, "image/") {
-					msg.Parts = append(msg.Parts, Part{Kind: Image, MediaType: p.FileData.MimeType, URL: p.FileData.FileURI})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Image, MediaType: p.FileData.MimeType, URL: p.FileData.FileURI})
 				} else {
 					// Other protocols cannot carry Gemini file references as image URLs.
-					msg.Parts = append(msg.Parts, Part{Kind: File, MediaType: p.FileData.MimeType, URL: p.FileData.FileURI})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.File, MediaType: p.FileData.MimeType, URL: p.FileData.FileURI})
 				}
 			case p.ExecutableCode != nil || p.CodeExecutionResult != nil:
 				// code Google's codeExecution ran, an earlier turn's,
 				// as the text a translated reply gave it (ranCode)
 				if t := ranCode(p); t != "" {
-					msg.Parts = append(msg.Parts, Part{Kind: Text, Text: t})
+					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Text, Text: t})
 				}
 			case p.Thought:
-				msg.Parts = append(msg.Parts, Part{Kind: Thinking, Text: p.Text, Signature: p.Signature})
+				msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Thinking, Text: p.Text, Signature: p.Signature})
 			case p.Text != "" || p.Signature != "":
-				msg.Parts = append(msg.Parts, Part{Kind: Text, Text: p.Text, Signature: p.Signature})
+				msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Text, Text: p.Text, Signature: p.Signature})
 			}
 		}
 		if len(msg.Parts) > 0 {
@@ -457,7 +459,7 @@ func parseGemini(body []byte) (*Request, error) {
 			if len(schema) == 0 {
 				schema = jsonSchema(f.Parameters)
 			}
-			r.Tools = append(r.Tools, Tool{Name: f.Name, Description: f.Description, Schema: schema})
+			r.Tools = append(r.Tools, ir.Tool{Name: f.Name, Description: f.Description, Schema: schema})
 		}
 	}
 	if g.ToolConfig != nil && g.ToolConfig.FunctionCallingConfig != nil {
@@ -556,14 +558,14 @@ func geminiText(raw json.RawMessage) string {
 // is given back as a part of the turn, since a tool result holds only
 // text and images. Left unread, the model never saw what the tool read and
 // made it up (#1038).
-func functionResponseParts(parts []gPart, text *string) (images, files []Part) {
+func functionResponseParts(parts []gPart, text *string) (images, files []ir.Part) {
 	for _, p := range parts {
-		var part Part
+		var part ir.Part
 		switch {
 		case p.InlineData != nil:
-			part = Part{MediaType: p.InlineData.MimeType, Data: p.InlineData.Data}
+			part = ir.Part{MediaType: p.InlineData.MimeType, Data: p.InlineData.Data}
 		case p.FileData != nil:
-			part = Part{MediaType: p.FileData.MimeType, URL: p.FileData.FileURI}
+			part = ir.Part{MediaType: p.FileData.MimeType, URL: p.FileData.FileURI}
 		case p.Text != "" && !p.Thought:
 			if strings.TrimSpace(*text) != "" {
 				*text += "\n\n"
@@ -574,10 +576,10 @@ func functionResponseParts(parts []gPart, text *string) (images, files []Part) {
 			continue
 		}
 		if strings.HasPrefix(part.MediaType, "image/") {
-			part.Kind = Image
+			part.Kind = ir.Image
 			images = append(images, part)
 		} else {
-			part.Kind = File
+			part.Kind = ir.File
 			files = append(files, part)
 		}
 	}
@@ -716,11 +718,11 @@ func stopToGemini(s string) string {
 	return "STOP"
 }
 
-// gemini is a Usage as usageMetadata: the prompt count includes cached
+// geminiUsage is a Usage as usageMetadata: the prompt count includes cached
 // tokens (see prompt), and thoughts are counted apart from the answer.
-func (u Usage) gemini() map[string]any {
-	out := map[string]any{"promptTokenCount": u.prompt(), "candidatesTokenCount": max(u.Output-u.Reasoning, 0),
-		"totalTokenCount": u.prompt() + u.Output}
+func geminiUsage(u ir.Usage) map[string]any {
+	out := map[string]any{"promptTokenCount": u.Prompt(), "candidatesTokenCount": max(u.Output-u.Reasoning, 0),
+		"totalTokenCount": u.Prompt() + u.Output}
 	if u.CacheRead > 0 {
 		out["cachedContentTokenCount"] = u.CacheRead
 	}
@@ -732,11 +734,11 @@ func (u Usage) gemini() map[string]any {
 
 // geminiParts renders reply parts. Function calls go out whole, so a
 // streaming encoder holds one back until its arguments have all arrived.
-func geminiParts(parts []Part) []map[string]any {
+func geminiParts(parts []ir.Part) []map[string]any {
 	out := []map[string]any{}
 	for _, p := range parts {
 		switch p.Kind {
-		case Text:
+		case ir.Text:
 			if p.Text != "" || p.Signature != "" {
 				part := map[string]any{"text": p.Text}
 				if p.Signature != "" {
@@ -744,21 +746,21 @@ func geminiParts(parts []Part) []map[string]any {
 				}
 				out = append(out, part)
 			}
-		case Thinking:
+		case ir.Thinking:
 			if p.Text != "" {
 				out = append(out, map[string]any{"text": p.Text, "thought": true})
 			}
-		case Image:
+		case ir.Image:
 			if p.Data != "" {
 				out = append(out, map[string]any{"inlineData": map[string]any{"mimeType": p.MediaType, "data": p.Data}})
 			}
-		case ToolCall:
+		case ir.ToolCall:
 			// a signature that rode in the id goes where Gemini has it
 			id, sig := unsignedID(p.ID)
 			if id == "" {
 				id = "call_" + newID()
 			}
-			part := map[string]any{"functionCall": map[string]any{"id": id, "name": p.Name, "args": argsOf(p)}}
+			part := map[string]any{"functionCall": map[string]any{"id": id, "name": p.Name, "args": ir.ArgsOf(p)}}
 			if sig != "" {
 				part["thoughtSignature"] = sig
 			}
@@ -770,13 +772,13 @@ func geminiParts(parts []Part) []map[string]any {
 
 // geminiEncoder writes events as a Gemini streamGenerateContent stream.
 type geminiEncoder struct {
-	w       *sseWriter
+	w       *sseio.Writer
 	model   string
 	id      string
 	started bool
-	tool    *Part // function call whose arguments are still arriving
+	tool    *ir.Part // function call whose arguments are still arriving
 	args    strings.Builder
-	col     collector
+	col     ir.Collector
 }
 
 func (e *geminiEncoder) chunk(parts []map[string]any, finish string, usage map[string]any) {
@@ -794,7 +796,7 @@ func (e *geminiEncoder) chunk(parts []map[string]any, finish string, usage map[s
 	if usage != nil {
 		msg["usageMetadata"] = usage
 	}
-	e.w.event("", msg)
+	e.w.Event("", msg)
 }
 
 // keepalive sends nothing: Google's SDK takes a stream's "data: " lines
@@ -802,7 +804,7 @@ func (e *geminiEncoder) chunk(parts []map[string]any, finish string, usage map[s
 // comment too, and there is no event without content to send instead.
 func (e *geminiEncoder) keepalive() {}
 
-func (e *geminiEncoder) start(ev Event) {
+func (e *geminiEncoder) start(ev ir.Event) {
 	if e.started {
 		return
 	}
@@ -814,7 +816,7 @@ func (e *geminiEncoder) start(ev Event) {
 	if ev.Model != "" {
 		e.model = ev.Model
 	}
-	e.w.begin()
+	e.w.Begin()
 }
 
 // flushTool sends the function call that was being assembled.
@@ -822,47 +824,47 @@ func (e *geminiEncoder) flushTool() {
 	if e.tool == nil {
 		return
 	}
-	e.tool.Args = parseArgs(e.args.String())
-	e.chunk(geminiParts([]Part{*e.tool}), "", nil)
+	e.tool.Args = ir.ParseArgs(e.args.String())
+	e.chunk(geminiParts([]ir.Part{*e.tool}), "", nil)
 	e.tool = nil
 	e.args.Reset()
 }
 
-func (e *geminiEncoder) event(ev Event) {
-	if ev.Kind != KStart && !e.started {
-		e.start(Event{})
+func (e *geminiEncoder) event(ev ir.Event) {
+	if ev.Kind != ir.KStart && !e.started {
+		e.start(ir.Event{})
 	}
 	switch ev.Kind {
-	case KStart:
+	case ir.KStart:
 		e.start(ev)
-	case KText:
+	case ir.KText:
 		e.flushTool()
-		e.chunk(geminiParts([]Part{{Kind: Text, Text: ev.Text}}), "", nil)
-	case KThink:
+		e.chunk(geminiParts([]ir.Part{{Kind: ir.Text, Text: ev.Text}}), "", nil)
+	case ir.KThink:
 		e.flushTool()
-		e.chunk(geminiParts([]Part{{Kind: Thinking, Text: ev.Text}}), "", nil)
-	case KTextSig:
+		e.chunk(geminiParts([]ir.Part{{Kind: ir.Thinking, Text: ev.Text}}), "", nil)
+	case ir.KTextSig:
 		// Gemini's signature on its text, as Gemini streams it (#1445)
 		e.flushTool()
 		e.chunk([]map[string]any{{"text": "", "thoughtSignature": ev.Text}}, "", nil)
-	case KImage:
+	case ir.KImage:
 		e.flushTool()
-		e.chunk(geminiParts([]Part{{Kind: Image, MediaType: ev.Name, Data: ev.Text}}), "", nil)
-	case KToolStart:
+		e.chunk(geminiParts([]ir.Part{{Kind: ir.Image, MediaType: ev.Name, Data: ev.Text}}), "", nil)
+	case ir.KToolStart:
 		e.flushTool()
-		e.tool = &Part{Kind: ToolCall, ID: ev.ID, Name: ev.Name}
-	case KToolArgs:
+		e.tool = &ir.Part{Kind: ir.ToolCall, ID: ev.ID, Name: ev.Name}
+	case ir.KToolArgs:
 		if e.tool != nil {
 			e.args.WriteString(ev.Text)
 		}
-	case KSearch:
+	case ir.KSearch:
 		// what a search found, where Gemini's googleSearch tells it
 		e.flushTool()
-		if g := grounding([]Part{{Kind: Search, Text: ev.Text, Hits: ev.Hits}}); g != nil {
-			e.w.event("", map[string]any{"candidates": []map[string]any{{"content": map[string]any{"role": "model", "parts": []map[string]any{}},
+		if g := grounding([]ir.Part{{Kind: ir.Search, Text: ev.Text, Hits: ev.Hits}}); g != nil {
+			e.w.Event("", map[string]any{"candidates": []map[string]any{{"content": map[string]any{"role": "model", "parts": []map[string]any{}},
 				"index": 0, "groundingMetadata": g}}, "modelVersion": e.model, "responseId": e.id})
 		}
-	case KError:
+	case ir.KError:
 		code := cmp.Or(ev.Status, 502)
 		failed := map[string]any{"code": code, "message": ev.Text, "status": geminiStatus(code)}
 		if ev.VendorCode != "" {
@@ -871,22 +873,22 @@ func (e *geminiEncoder) event(ev Event) {
 			// of credit, where 429 alone said a rate limit (#9421)
 			failed["details"] = []any{map[string]any{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": ev.VendorCode}}
 		}
-		e.w.event("", map[string]any{"error": failed})
+		e.w.Event("", map[string]any{"error": failed})
 	}
-	e.col.add(ev)
+	e.col.Add(ev)
 }
 
 func (e *geminiEncoder) finish() {
 	if !e.started {
-		e.start(Event{})
+		e.start(ir.Event{})
 	}
 	e.flushTool()
-	res := e.col.finish()
-	e.chunk(nil, stopToGemini(res.Stop), res.Usage.gemini())
+	res := e.col.Finish()
+	e.chunk(nil, stopToGemini(res.Stop), geminiUsage(res.Usage))
 }
 
 // renderGemini is the non-streaming reply.
-func renderGemini(res Result, model string) []byte {
+func renderGemini(res ir.Result, model string) []byte {
 	if res.Model != "" {
 		model = res.Model
 	}
@@ -901,7 +903,7 @@ func renderGemini(res Result, model string) []byte {
 	}
 	b, _ := json.Marshal(map[string]any{
 		"candidates":    []map[string]any{cand},
-		"usageMetadata": res.Usage.gemini(), "modelVersion": model, "responseId": id,
+		"usageMetadata": geminiUsage(res.Usage), "modelVersion": model, "responseId": id,
 	})
 	return b
 }
@@ -911,13 +913,13 @@ func renderGemini(res Result, model string) []byte {
 // which a Gemini client lists as the answer's sources. A translated
 // reply's searches — Code Assist's googleSearch, magpie's own — reached a
 // Gemini client as nothing at all. nil with no search.
-func grounding(parts []Part) map[string]any {
+func grounding(parts []ir.Part) map[string]any {
 	var queries []string
 	chunks := []map[string]any{}
 	seen := map[string]bool{}
 	searched := false
 	for _, p := range parts {
-		if p.Kind != Search {
+		if p.Kind != ir.Search {
 			continue
 		}
 		searched = true

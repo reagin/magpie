@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -103,14 +104,14 @@ func foldTools(proto provider.Protocol, tools []any) bool {
 // objectRootsReq is a translated request whose tools' schemas have an
 // object root, and whether any was changed.
 func objectRootsReq(req *Request) (*Request, bool) {
-	var tools []Tool
+	var tools []ir.Tool
 	for i, t := range req.Tools {
 		s := objectSchema(t.Schema)
 		if bytes.Equal(s, t.Schema) {
 			continue
 		}
 		if tools == nil {
-			tools = append([]Tool(nil), req.Tools...)
+			tools = append([]ir.Tool(nil), req.Tools...)
 		}
 		tools[i].Schema = s
 	}

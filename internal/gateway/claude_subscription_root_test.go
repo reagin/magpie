@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
@@ -68,7 +69,7 @@ func TestClaudeRunsAsRoot(t *testing.T) {
 		t.Helper()
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"` + say + `"}]}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		code, msg := s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
 		if code != 200 {
 			return code, msg

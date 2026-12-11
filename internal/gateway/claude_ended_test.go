@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // endedFixture is a run of the bridge's that parked on the client's
@@ -21,8 +23,8 @@ type endedFixture struct {
 	dir     string
 	sid     string
 	own     string
-	history []Message
-	reply   Message
+	history []ir.Message
+	reply   ir.Message
 }
 
 func newEndedFixture(t *testing.T, b *subscriptionBridge, token string) *endedFixture {
@@ -41,28 +43,28 @@ func newEndedFixture(t *testing.T, b *subscriptionBridge, token string) *endedFi
 	if err := os.WriteFile(filepath.Join(dir, sid+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	user := Message{Role: "user", Parts: []Part{{Kind: Text, Text: "the conversation so far, told at length: " + token}}}
-	reply := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "I will ask."}, {Kind: ToolCall, ID: "toolu_ask", Name: "AskUserQuestion", Args: json.RawMessage(`{}`)}}}
+	user := ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "the conversation so far, told at length: " + token}}}
+	reply := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "I will ask."}, {Kind: ir.ToolCall, ID: "toolu_ask", Name: "AskUserQuestion", Args: json.RawMessage(`{}`)}}}
 	own := "claude\x00u"
 	run := &subscriptionRun{bridge: b, token: token, sessionID: sid, sessions: []string{dir}, tui: true, lineSeq: 1}
 	run.owner.Store(&own)
-	run.lines = map[string]callLine{"toolu_ask": {uuid: "a-call", seq: 1, told: historyKey([]Message{user})}}
+	run.lines = map[string]callLine{"toolu_ask": {uuid: "a-call", seq: 1, told: historyKey([]ir.Message{user})}}
 	b.mu.Lock()
 	b.runs[token] = run
 	b.mu.Unlock()
-	return &endedFixture{b: b, run: run, dir: dir, sid: sid, own: own, history: []Message{user}, reply: reply}
+	return &endedFixture{b: b, run: run, dir: dir, sid: sid, own: own, history: []ir.Message{user}, reply: reply}
 }
 
 // answered is the client's request with the question's answer.
 func (f *endedFixture) answered() *Request {
-	return &Request{Messages: []Message{f.history[0], f.reply, {Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "toolu_ask", Text: "Use the second option"}}}}}
+	return &Request{Request: ir.Request{Messages: []ir.Message{f.history[0], f.reply, {Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "toolu_ask", Text: "Use the second option"}}}}}}
 }
 
 // summary is Claude Code's AgentSummary of the conversation, which leaves
 // out the reply's call, its result not in yet when it was asked.
 func (f *endedFixture) summary() *Request {
-	words := Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "I will ask."}}}
-	return &Request{Messages: []Message{f.history[0], words, {Role: "user", Parts: []Part{{Kind: Text, Text: "Describe your most recent action in 3-5 words"}}}}}
+	words := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "I will ask."}}}
+	return &Request{Request: ir.Request{Messages: []ir.Message{f.history[0], words, {Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "Describe your most recent action in 3-5 words"}}}}}}
 }
 
 func (f *endedFixture) saved() bool {
@@ -99,7 +101,7 @@ func TestClaudeAnswerAfterTheRunEndedBranchesOffItsKeptSession(t *testing.T) {
 	if got == nil {
 		t.Fatalf("the answer found no branch: %s", why)
 	}
-	if got.cut != "a-call" || got.cutBefore || len(got.since) != 1 || got.since[0].Parts[0].Kind != ToolResult {
+	if got.cut != "a-call" || got.cutBefore || len(got.since) != 1 || got.since[0].Parts[0].Kind != ir.ToolResult {
 		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.cut, got.cutBefore, len(got.since))
 	}
 	id, err := cutSession(got.sessions, got.session, got.cut)

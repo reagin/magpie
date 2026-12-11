@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -127,7 +128,7 @@ var (
 )
 
 // textCallNames are the tools a request offers, by name.
-func textCallNames(tools []Tool) map[string]bool {
+func textCallNames(tools []ir.Tool) map[string]bool {
 	if len(tools) == 0 {
 		return nil
 	}
@@ -142,16 +143,16 @@ func textCallNames(tools []Tool) map[string]bool {
 
 // dropPseudoCalls is a history's model turns with the call one of them
 // wrote out in its text gone, the answer after it staying (#5091).
-func dropPseudoCalls(msgs []Message, tools []Tool) []Message {
+func dropPseudoCalls(msgs []ir.Message, tools []ir.Tool) []ir.Message {
 	names := textCallNames(tools)
 	if names == nil {
 		return msgs
 	}
-	var out []Message
+	var out []ir.Message
 	for i, m := range msgs {
 		kept, ok := withoutPseudoCall(m, names)
 		if ok && out == nil {
-			out = append(make([]Message, 0, len(msgs)), msgs[:i]...)
+			out = append(make([]ir.Message, 0, len(msgs)), msgs[:i]...)
 		}
 		if out != nil {
 			out = append(out, kept)
@@ -173,19 +174,19 @@ func dropPseudoCalls(msgs []Message, tools []Tool) []Message {
 // text and the answer after it, and every later turn read its own wrapper
 // back and wrote the next one the same way). The text's signatures go with
 // the turn it was: history a client sends back carries none.
-func withoutPseudoCall(m Message, names map[string]bool) (Message, bool) {
+func withoutPseudoCall(m ir.Message, names map[string]bool) (ir.Message, bool) {
 	if m.Role != "assistant" {
 		return m, false
 	}
 	for _, p := range m.Parts {
-		if p.Kind != Text && p.Kind != Thinking {
+		if p.Kind != ir.Text && p.Kind != ir.Thinking {
 			// a real call, its result, a picture: they stand
 			return m, false
 		}
 	}
 	joined := false
 	for _, p := range m.Parts {
-		if p.Kind == Text && strings.Contains(p.Text, "<") {
+		if p.Kind == ir.Text && strings.Contains(p.Text, "<") {
 			joined = true
 			break
 		}
@@ -195,7 +196,7 @@ func withoutPseudoCall(m Message, names map[string]bool) (Message, bool) {
 	}
 	var b strings.Builder
 	for _, p := range m.Parts {
-		if p.Kind == Text {
+		if p.Kind == ir.Text {
 			b.WriteString(p.Text)
 		}
 	}
@@ -218,7 +219,7 @@ func withoutPseudoCall(m Message, names map[string]bool) (Message, bool) {
 		return m, false
 	}
 	kept := strings.TrimLeft(said[:at]+said[at+n:], " \t\r\n")
-	return Message{Role: m.Role, Parts: []Part{{Kind: Text, Text: kept}}}, true
+	return ir.Message{Role: m.Role, Parts: []ir.Part{{Kind: ir.Text, Text: kept}}}, true
 }
 
 // historyCall reads one call written out at the start of s, the way
@@ -744,7 +745,7 @@ func textCallID() string { return fmt.Sprintf("call_text_%d", textCallSeq.Add(1)
 // held, or the text when it held no calls.
 type textCallSee struct {
 	names   map[string]bool
-	see     func(Event)
+	see     func(ir.Event)
 	pending string // the text's end, which may be a mark begun
 	held    string
 	holding bool
@@ -754,9 +755,9 @@ type textCallSee struct {
 	native bool
 }
 
-func (t *textCallSee) event(ev Event) {
+func (t *textCallSee) event(ev ir.Event) {
 	switch ev.Kind {
-	case KText:
+	case ir.KText:
 		s := t.pending + ev.Text
 		t.pending = ""
 		if t.holding {
@@ -771,13 +772,13 @@ func (t *textCallSee) event(ev Event) {
 		}
 		s = t.keepSpace(s)
 		if s != "" {
-			t.see(Event{Kind: KText, Text: s})
+			t.see(ir.Event{Kind: ir.KText, Text: s})
 		}
 		return
-	case KToolStart:
+	case ir.KToolStart:
 		t.settle()
 		t.native = true
-	case KStop:
+	case ir.KStop:
 		if t.native {
 			t.settle()
 		}
@@ -785,11 +786,11 @@ func (t *textCallSee) event(ev Event) {
 			if calls, rest, ok := parseTextCalls(t.held, t.names); ok {
 				t.holding, t.held = false, ""
 				if rest != "" {
-					t.see(Event{Kind: KText, Text: rest})
+					t.see(ir.Event{Kind: ir.KText, Text: rest})
 				}
 				for _, c := range calls {
-					t.see(Event{Kind: KToolStart, ID: textCallID(), Name: c.Name})
-					t.see(Event{Kind: KToolArgs, Text: string(c.Args)})
+					t.see(ir.Event{Kind: ir.KToolStart, ID: textCallID(), Name: c.Name})
+					t.see(ir.Event{Kind: ir.KToolArgs, Text: string(c.Args)})
 				}
 				if len(calls) > 0 {
 					ev.Stop = "tool"
@@ -797,7 +798,7 @@ func (t *textCallSee) event(ev Event) {
 			}
 		}
 		t.release()
-	case KError:
+	case ir.KError:
 		t.release()
 	}
 	t.see(ev)
@@ -821,7 +822,7 @@ func (t *textCallSee) settle() {
 // release hands on as text what is held.
 func (t *textCallSee) release() {
 	if s := t.pending + t.held; s != "" {
-		t.see(Event{Kind: KText, Text: s})
+		t.see(ir.Event{Kind: ir.KText, Text: s})
 	}
 	t.pending, t.held, t.holding = "", "", false
 }

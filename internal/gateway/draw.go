@@ -23,6 +23,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -884,7 +885,7 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 		if p.Account == nil && p.Key != "" {
 			providerKeyID, providerKeyName = provider.KeyID(p.Key), p.KeyName
 		}
-		side.end(p, model, call.Status, err, Usage{Input: out.Input, Output: out.Output})
+		side.end(p, model, call.Status, err, ir.Usage{Input: out.Input, Output: out.Output})
 		appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(p),
 			Input: out.Input, Output: out.Output, Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
 		if err != nil {
@@ -2403,7 +2404,7 @@ func pluginDrawsGemini(p provider.Provider, model string) bool {
 // images beside text for an image model (buildCodeAssistSent); what it
 // draws comes back as the pictures of its reply.
 func (s *Server) drawCodeAssist(ctx context.Context, p provider.Provider, model string, d drawing) (drawn, int, error) {
-	parts := []Part{{Kind: Text, Text: drawPrompt(d)}}
+	parts := []ir.Part{{Kind: ir.Text, Text: drawPrompt(d)}}
 	for _, pic := range d.Images {
 		if pic.URL != "" {
 			b, mt, err := s.fetchPicture(ctx, pic.URL)
@@ -2412,9 +2413,9 @@ func (s *Server) drawCodeAssist(ctx context.Context, p provider.Provider, model 
 			}
 			pic = picture{Mime: mt, Data: b}
 		}
-		parts = append(parts, Part{Kind: Image, MediaType: pic.Mime, Data: base64.StdEncoding.EncodeToString(pic.Data)})
+		parts = append(parts, ir.Part{Kind: ir.Image, MediaType: pic.Mime, Data: base64.StdEncoding.EncodeToString(pic.Data)})
 	}
-	req := &Request{Messages: []Message{{Role: "user", Parts: parts}}, draws: true}
+	req := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: parts}}}, draws: true}
 	if c := imageConfigOf(model, d.shape(), d.Tier); c != nil {
 		// the size and shape the images API asked, in the field a Gemini
 		// client's own imageConfig arrives in, which buildCodeAssistSent
@@ -2433,19 +2434,19 @@ func (s *Server) drawCodeAssist(ctx context.Context, p provider.Provider, model 
 		var failed string
 		for ev := range events {
 			switch ev.Kind {
-			case KImage:
+			case ir.KImage:
 				data, err := base64.StdEncoding.DecodeString(ev.Text)
 				if err != nil {
 					failed = fmt.Sprintf("%s's image isn't base64: %v", p.Name, err)
 					continue
 				}
 				out.Images = append(out.Images, picture{Mime: cmp.Or(ev.Name, "image/png"), Data: data})
-			case KText:
+			case ir.KText:
 				out.Text += ev.Text
-			case KUsage:
+			case ir.KUsage:
 				out.Input += ev.Usage.Input + ev.Usage.CacheRead
 				out.Output += ev.Usage.Output
-			case KError:
+			case ir.KError:
 				failed = nameOnce(p, ev.Text)
 			}
 		}

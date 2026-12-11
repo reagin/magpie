@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -120,15 +121,15 @@ func wholeArgs(s string) string {
 type wholeEncoder struct {
 	streamEncoder
 	args  wholeNums
-	named map[string]nsTool // the request's namespaced tools
-	asIs  bool              // the open call is to a custom tool
+	named map[string]ir.NamespacedTool // the request's namespaced tools
+	asIs  bool                         // the open call is to a custom tool
 }
 
-func (e *wholeEncoder) event(ev Event) {
+func (e *wholeEncoder) event(ev ir.Event) {
 	switch ev.Kind {
-	case KToolStart:
+	case ir.KToolStart:
 		e.args, e.asIs = wholeNums{}, customTool(e.named, ev.Name)
-	case KToolArgs:
+	case ir.KToolArgs:
 		if e.asIs {
 			break
 		}
@@ -145,21 +146,21 @@ func (e *wholeEncoder) event(ev Event) {
 // in that string it does not escape, and wholeNums, reading the text
 // between two of them as outside a string, dropped the zero fractions
 // there: "2.0" in the code reached the tool as "2", "1.0.2" as "1.2".
-func customTool(named map[string]nsTool, name string) bool {
+func customTool(named map[string]ir.NamespacedTool, name string) bool {
 	return named[name].Custom
 }
 
 // wholeResult is a whole reply with its calls' arguments' zero fractions
 // dropped, but for a custom tool's calls.
-func wholeResult(res Result, named map[string]nsTool) Result {
-	var parts []Part
+func wholeResult(res ir.Result, named map[string]ir.NamespacedTool) ir.Result {
+	var parts []ir.Part
 	for i, p := range res.Parts {
-		if p.Kind != ToolCall || len(p.Args) == 0 || customTool(named, p.Name) {
+		if p.Kind != ir.ToolCall || len(p.Args) == 0 || customTool(named, p.Name) {
 			continue
 		}
 		if a := wholeArgs(string(p.Args)); a != string(p.Args) {
 			if parts == nil {
-				parts = append([]Part(nil), res.Parts...)
+				parts = append([]ir.Part(nil), res.Parts...)
 			}
 			parts[i].Args = json.RawMessage(a)
 		}

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -248,16 +249,16 @@ func TestNamelessCallInHistoryHandsOnItsSignature(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var parts []Part
+			var parts []ir.Part
 			for _, m := range r.Messages {
 				parts = append(parts, m.Parts...)
 			}
-			var named, result *Part
+			var named, result *ir.Part
 			for i := range parts {
 				switch parts[i].Kind {
-				case ToolCall:
+				case ir.ToolCall:
 					named = &parts[i]
-				case ToolResult:
+				case ir.ToolResult:
 					result = &parts[i]
 				}
 			}
@@ -304,27 +305,27 @@ func TestNamelessUnsignedHandsNothing(t *testing.T) {
 	fresh(t)
 	spy := &crSpy{}
 	enc := &namelessEncoder{streamEncoder: spy}
-	for _, ev := range []Event{
-		{Kind: KStart},
-		{Kind: KToolStart, ID: "call_bad", Name: ""},
-		{Kind: KToolArgs, Text: "{}"},
-		{Kind: KToolStart, ID: "call_ok", Name: "Read"},
-		{Kind: KToolArgs, Text: `{"file_path":"/x"}`},
-		{Kind: KStop, Stop: "tool"},
+	for _, ev := range []ir.Event{
+		{Kind: ir.KStart},
+		{Kind: ir.KToolStart, ID: "call_bad", Name: ""},
+		{Kind: ir.KToolArgs, Text: "{}"},
+		{Kind: ir.KToolStart, ID: "call_ok", Name: "Read"},
+		{Kind: ir.KToolArgs, Text: `{"file_path":"/x"}`},
+		{Kind: ir.KStop, Stop: "tool"},
 	} {
 		enc.event(ev)
 	}
 	var ids []string
 	for _, ev := range spy.said {
-		if ev.Kind == KToolStart {
+		if ev.Kind == ir.KToolStart {
 			ids = append(ids, ev.ID)
 		}
 	}
 	if len(ids) != 1 || ids[0] != "call_ok" {
 		t.Errorf("streamed calls %q, want [call_ok]", ids)
 	}
-	res := namelessResult(Result{Stop: "tool", Parts: []Part{
-		{Kind: ToolCall, ID: "call_bad", Name: ""}, {Kind: ToolCall, ID: "call_ok", Name: "Read"},
+	res := namelessResult(ir.Result{Stop: "tool", Parts: []ir.Part{
+		{Kind: ir.ToolCall, ID: "call_bad", Name: ""}, {Kind: ir.ToolCall, ID: "call_ok", Name: "Read"},
 	}})
 	if len(res.Parts) != 1 || res.Parts[0].ID != "call_ok" {
 		t.Errorf("whole reply's calls %+v", res.Parts)
@@ -332,8 +333,8 @@ func TestNamelessUnsignedHandsNothing(t *testing.T) {
 
 	// a named call with a signature of its own keeps it
 	own := signedID("call_ok", "b3duLXNpZw==")
-	res = namelessResult(Result{Stop: "tool", Parts: []Part{
-		{Kind: ToolCall, ID: signedID("call_bad", namelessSig), Name: ""}, {Kind: ToolCall, ID: own, Name: "Read"},
+	res = namelessResult(ir.Result{Stop: "tool", Parts: []ir.Part{
+		{Kind: ir.ToolCall, ID: signedID("call_bad", namelessSig), Name: ""}, {Kind: ir.ToolCall, ID: own, Name: "Read"},
 	}})
 	if len(res.Parts) != 1 || res.Parts[0].ID != own {
 		t.Errorf("a signed named call became %+v", res.Parts)
@@ -346,7 +347,7 @@ func TestNamelessUnsignedHandsNothing(t *testing.T) {
 	}
 	for _, m := range r.Messages {
 		for _, p := range m.Parts {
-			if p.Kind == ToolCall && (p.ID != "call_ok" || p.Signature != "") {
+			if p.Kind == ir.ToolCall && (p.ID != "call_ok" || p.Signature != "") {
 				t.Errorf("the named call became %+v", p)
 			}
 		}

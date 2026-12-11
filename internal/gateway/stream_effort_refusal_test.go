@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -32,7 +34,7 @@ func TestStreamEffortRefusalRetriesBeforeContent(t *testing.T) {
 			{provider.Responses, "/v1/responses", `{"model":"fixture/m1","stream":true,"input":"hi","reasoning":{"effort":"none"}}`, "none", true},
 			{provider.Anthropic, "/v1/messages", `{"model":"fixture/m1","stream":true,"max_tokens":8192,"messages":[{"role":"user","content":"hi"}],"thinking":{"type":"disabled"}}`, "none", true},
 		} {
-			// A translated minimal is already low by effortOf's contract.
+			// A translated minimal is already low by ir.EffortOf's contract.
 			// Only a relayed minimal can reach this refusal unchanged.
 			if client.effort == "minimal" && up != client.from {
 				continue
@@ -104,9 +106,9 @@ func TestStreamEffortRefusalRetriesBeforeContent(t *testing.T) {
 					s.Handler().ServeHTTP(res, httptest.NewRequest("POST", client.path, strings.NewReader(client.body)))
 					var text strings.Builder
 					decode := decoder(client.from)
-					if err := readSSE(strings.NewReader(res.Body.String()), func(_, data string) error {
-						return decode(data, func(ev Event) {
-							if ev.Kind == KText {
+					if err := sseio.Read(strings.NewReader(res.Body.String()), func(_, data string) error {
+						return decode(data, func(ev ir.Event) {
+							if ev.Kind == ir.KText {
 								text.WriteString(ev.Text)
 							}
 						})

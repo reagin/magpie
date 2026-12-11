@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -188,7 +189,7 @@ func turnOpening(req *Request, at turnAt) string {
 		h.Write([]byte(said))
 	} else {
 		for _, p := range m.Parts {
-			if p.Kind == Image || p.Kind == File {
+			if p.Kind == ir.Image || p.Kind == ir.File {
 				h.Write([]byte(p.URL))
 				h.Write([]byte(p.Data))
 			}
@@ -203,7 +204,7 @@ func turnResults(req *Request, at turnAt) int {
 	n := 0
 	for i := at.msg; i < len(req.Messages); i++ {
 		for j, p := range req.Messages[i].Parts {
-			if p.Kind == ToolResult && (i > at.msg || j >= at.part) {
+			if p.Kind == ir.ToolResult && (i > at.msg || j >= at.part) {
 				n++
 			}
 		}
@@ -321,7 +322,7 @@ func stallFor(q *Request, step string, most int) *Request {
 // agent sent it, cut to about most tokens (reviewCut), the answer after
 // it, and the ask (consultFor).
 func reviewFor(q *Request, answer string, most int) *Request {
-	return reviewCut(consultFor(q, []Part{{Kind: Text, Text: answer}}, reviewerAsk, reviewMaxTokens), most, true)
+	return reviewCut(consultFor(q, []ir.Part{{Kind: ir.Text, Text: answer}}, reviewerAsk, reviewMaxTokens), most, true)
 }
 
 // reviewCutNote stands where reviewCut left the middle of a conversation
@@ -361,7 +362,7 @@ func reviewCut(c *Request, most int, answer bool) *Request {
 	if head == 0 || last <= head {
 		return c
 	}
-	size := func(ms []Message) int { return estimate(&Request{Messages: ms}) }
+	size := func(ms []ir.Message) int { return estimate(&Request{Request: ir.Request{Messages: ms}}) }
 	room := most - (total - size(msgs)) - size(msgs[:head]) - tokensOf(reviewCutNote)
 	from := last
 	for i := last - 1; i > head; i-- {
@@ -374,10 +375,10 @@ func reviewCut(c *Request, most int, answer bool) *Request {
 		from = i
 	}
 	out := *c
-	out.Messages = make([]Message, 0, head+len(msgs)-from)
+	out.Messages = make([]ir.Message, 0, head+len(msgs)-from)
 	out.Messages = append(out.Messages, msgs[:head]...)
 	end := &out.Messages[head-1]
-	end.Parts = append(slices.Clone(end.Parts), Part{Kind: Text, Text: reviewCutNote})
+	end.Parts = append(slices.Clone(end.Parts), ir.Part{Kind: ir.Text, Text: reviewCutNote})
 	out.Messages = append(out.Messages, msgs[from:]...)
 	return &out
 }
@@ -409,7 +410,7 @@ func reviewParts(c *Request, per int, answer bool) *Request {
 		k := max(len(r)*per/n-len(reviewPartNote), 2)
 		return string(r[:k/2]) + reviewPartNote + string(r[len(r)-(k-k/2):]), true
 	}
-	var msgs []Message
+	var msgs []ir.Message
 	for i, m := range c.Messages {
 		if i == keep {
 			continue
@@ -421,9 +422,9 @@ func reviewParts(c *Request, per int, answer bool) *Request {
 			cut := p
 			changed := false
 			switch p.Kind {
-			case Text, ToolResult, Thinking:
+			case ir.Text, ir.ToolResult, ir.Thinking:
 				cut.Text, changed = shorten(p.Text)
-			case ToolCall:
+			case ir.ToolCall:
 				if t, ok := shorten(string(p.Args)); ok {
 					// still an object: a call's input is one
 					cut.Args, _ = json.Marshal(map[string]string{"input": t})

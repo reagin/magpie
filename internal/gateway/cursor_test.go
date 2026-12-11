@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -55,7 +56,7 @@ func cursorCallFrame(id uint64, callID, name, city string) []byte {
 
 // cursorDecoded runs decode over frames, and is what it said and what it
 // sent back.
-func cursorDecoded(t *testing.T, blobs map[string][]byte, frames ...[]byte) ([]Event, [][]pbField, int) {
+func cursorDecoded(t *testing.T, blobs map[string][]byte, frames ...[]byte) ([]ir.Event, [][]pbField, int) {
 	t.Helper()
 	pr, pw := io.Pipe()
 	st := &cursorStream{pw: pw, blobs: blobs}
@@ -72,10 +73,10 @@ func cursorDecoded(t *testing.T, blobs map[string][]byte, frames ...[]byte) ([]E
 			got = append(got, pbFields(f.data))
 		}
 	}()
-	out := make(chan Event, 256)
+	out := make(chan ir.Event, 256)
 	st.decode(context.Background(), bufio.NewReader(bytes.NewReader(bytes.Join(frames, nil))), out, nil)
 	pw.Close()
-	var evs []Event
+	var evs []ir.Event
 	for ev := range out {
 		evs = append(evs, ev)
 	}
@@ -167,7 +168,7 @@ func TestCursorDecodesTheEnd(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, ev := range evs {
-		if ev.Kind == KUsage && (ev.Usage.Input != 113 || ev.Usage.Output != 30 || ev.Usage.CacheRead != 7) {
+		if ev.Kind == ir.KUsage && (ev.Usage.Input != 113 || ev.Usage.Output != 30 || ev.Usage.CacheRead != 7) {
 			t.Fatalf("usage %+v", ev.Usage)
 		}
 	}
@@ -180,20 +181,22 @@ func TestCursorDecodesTheEnd(t *testing.T) {
 
 func TestCursorMessages(t *testing.T) {
 	r := &Request{
-		System: "Be brief.",
-		Tools:  []Tool{{Name: "read", Description: "Read a file", Schema: json.RawMessage(`{"type":"object"}`)}},
-		Messages: []Message{
-			{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "orphan", Text: "x"}, {Kind: Text, Text: "look at a"}}},
-			{Role: "assistant", Parts: []Part{
-				{Kind: Text, Text: "Reading."},
-				{Kind: ToolCall, ID: "call_1__fc_1", Name: "read", Args: json.RawMessage(`{"p":"a"}`)},
-				{Kind: ToolCall, ID: "c2", Name: "gone"},
-			}},
-			{Role: "user", Parts: []Part{
-				{Kind: ToolResult, CallID: "call_1__fc_1", Text: `{"ok":1}`, IsError: true},
-				{Kind: Image, MediaType: "image/png", Data: "AAE="},
-				{Kind: Text, Text: "and this"},
-			}},
+		Request: ir.Request{
+			System: "Be brief.",
+			Tools:  []ir.Tool{{Name: "read", Description: "Read a file", Schema: json.RawMessage(`{"type":"object"}`)}},
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "orphan", Text: "x"}, {Kind: ir.Text, Text: "look at a"}}},
+				{Role: "assistant", Parts: []ir.Part{
+					{Kind: ir.Text, Text: "Reading."},
+					{Kind: ir.ToolCall, ID: "call_1__fc_1", Name: "read", Args: json.RawMessage(`{"p":"a"}`)},
+					{Kind: ir.ToolCall, ID: "c2", Name: "gone"},
+				}},
+				{Role: "user", Parts: []ir.Part{
+					{Kind: ir.ToolResult, CallID: "call_1__fc_1", Text: `{"ok":1}`, IsError: true},
+					{Kind: ir.Image, MediaType: "image/png", Data: "AAE="},
+					{Kind: ir.Text, Text: "and this"},
+				}},
+			},
 		},
 	}
 	var got []string
@@ -294,7 +297,7 @@ func TestServeCursor(t *testing.T) {
 
 	serve := func(from provider.Protocol, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), from, cursorProvider, "auto", []byte(body), &u)
 		return w
 	}
@@ -427,7 +430,7 @@ func TestServeCursorRegion(t *testing.T) {
 	serve := func() *httptest.ResponseRecorder {
 		body := `{"model":"x","messages":[{"role":"user","content":"hi"}]}`
 		w := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, "auto", []byte(body), &u)
 		return w
 	}

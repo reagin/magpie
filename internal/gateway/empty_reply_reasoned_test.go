@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -57,13 +58,13 @@ func TestEmptyReplySaysWhatItSpent(t *testing.T) {
 
 func TestEmptyReplyFailedWords(t *testing.T) {
 	for _, c := range []struct {
-		u    Usage
+		u    ir.Usage
 		want string
 	}{
-		{Usage{}, "X: " + emptyReply},
-		{Usage{Input: 9}, "X: " + emptyReply},
-		{Usage{Output: 40}, "X: " + emptyReply + " — the model counted 40 output tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
-		{Usage{Output: 10, Reasoning: 30}, "X: " + emptyReply + " — the model counted 30 reasoning tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
+		{ir.Usage{}, "X: " + emptyReply},
+		{ir.Usage{Input: 9}, "X: " + emptyReply},
+		{ir.Usage{Output: 40}, "X: " + emptyReply + " — the model counted 40 output tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
+		{ir.Usage{Output: 10, Reasoning: 30}, "X: " + emptyReply + " — the model counted 30 reasoning tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
 	} {
 		if got := emptyReplyFailed("X", c.u); got != c.want {
 			t.Errorf("%+v:\n got %q\nwant %q", c.u, got, c.want)

@@ -59,7 +59,7 @@ func markedHistory(req *Request) int {
 	for _, m := range req.Messages {
 		for _, p := range m.Parts {
 			n += len(p.Text) + len(p.Args) + len(p.Data)
-			if p.cache != "" {
+			if p.Cache != "" {
 				marked = n
 			}
 		}

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -173,12 +174,16 @@ func TestRequiredNullRefusalWordings(t *testing.T) {
 // A translated request's tool schemas get the same fill as a body's, and
 // an upstream takes one from the start only once it refused one.
 func TestRequiredFilledReqAndGate(t *testing.T) {
-	req := &Request{Tools: []Tool{
-		{Name: "CronList", Schema: []byte(`{"type":"object","properties":{},"required":null}`)},
-		{Name: "Bash", Schema: []byte(`{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}`)},
-		{Name: "Nested", Schema: []byte(`{"type":"object","properties":{"opts":{"type":"object","properties":{"a":{"type":"string"}}}}}`)},
-		{Name: "Server", Schema: nil},
-	}}
+	req := &Request{
+		Request: ir.Request{
+			Tools: []ir.Tool{
+				{Name: "CronList", Schema: []byte(`{"type":"object","properties":{},"required":null}`)},
+				{Name: "Bash", Schema: []byte(`{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}`)},
+				{Name: "Nested", Schema: []byte(`{"type":"object","properties":{"opts":{"type":"object","properties":{"a":{"type":"string"}}}}}`)},
+				{Name: "Server", Schema: nil},
+			},
+		},
+	}
 	got, changed := requiredFilledReq(req)
 	if !changed || string(got.Tools[0].Schema) != `{"properties":{},"required":[],"type":"object"}` {
 		t.Fatalf("root: changed %v, %s", changed, got.Tools[0].Schema)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -34,7 +35,7 @@ var agBareEnds = map[string]string{
 func readEvents(t *testing.T, r io.Reader) []string {
 	t.Helper()
 	var got []string
-	if err := readSSE(r, func(_, data string) error {
+	if err := sseio.Read(r, func(_, data string) error {
 		got = append(got, data)
 		return nil
 	}); err != nil {
@@ -83,7 +84,7 @@ func TestBareErrorLineIsAnEvent(t *testing.T) {
 		`not json`,
 	} {
 		body := "data: {\"a\":1}\n\n" + other + "\ndata: {\"b\":2}\n\n"
-		out, _ := io.ReadAll(bareErrors(iotest.OneByteReader(strings.NewReader(body))))
+		out, _ := io.ReadAll(sseio.BareErrors(iotest.OneByteReader(strings.NewReader(body))))
 		if string(out) != body {
 			t.Errorf("%q changed: %q", other, out)
 		}
@@ -91,7 +92,7 @@ func TestBareErrorLineIsAnEvent(t *testing.T) {
 
 	// a stream with no bare line goes byte for byte
 	for _, body := range []string{vertexThought, agThinking, "data: x\r\n\r\n: ping\r\nevent: e\r\ndata: y"} {
-		out, _ := io.ReadAll(bareErrors(iotest.OneByteReader(strings.NewReader(body))))
+		out, _ := io.ReadAll(sseio.BareErrors(iotest.OneByteReader(strings.NewReader(body))))
 		if string(out) != body {
 			t.Errorf("a stream changed: %q", out)
 		}
@@ -102,7 +103,7 @@ func TestBareErrorLineIsAnEvent(t *testing.T) {
 // JSON value waits for its end, so a relayed stream isn't held back.
 func TestBareErrorsHoldsNothingElse(t *testing.T) {
 	pr, pw := io.Pipe()
-	r := bareErrors(pr)
+	r := sseio.BareErrors(pr)
 	go pw.Write([]byte("data: {\"text\":\"hel"))
 	buf := make([]byte, 64)
 	n, err := r.Read(buf)

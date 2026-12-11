@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -724,10 +725,15 @@ func TestPrefillHow(t *testing.T) {
 // where the upstream reads reasoning_content back; an upstream without a
 // mode gets neither (and is never asked to go on).
 func TestBuildChatResumePrefillMarks(t *testing.T) {
-	r := &Request{Resume: true, Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "think-1"}, {Kind: Text, Text: "hel"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Resume: true,
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "think-1"}, {Kind: ir.Text, Text: "hel"}}},
+			},
+		},
+	}
 	lastOf := func(body []byte) map[string]any {
 		var v struct {
 			Messages []map[string]any `json:"messages"`

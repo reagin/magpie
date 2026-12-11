@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -143,16 +144,16 @@ func postTo(t *testing.T, srv *Server, path, body string) (int, string) {
 func TestChatUsageCache(t *testing.T) {
 	for _, c := range []struct {
 		name, usage string
-		want        Usage
+		want        ir.Usage
 	}{
-		{"openai", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":800}}`, Usage{Input: 200, Output: 5, CacheRead: 800}},
-		{"deepseek", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_cache_hit_tokens":900,"prompt_cache_miss_tokens":100}`, Usage{Input: 100, Output: 5, CacheRead: 900}},
-		{"deepseek both", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_cache_hit_tokens":900,"prompt_tokens_details":{"cached_tokens":900}}`, Usage{Input: 100, Output: 5, CacheRead: 900}},
-		{"moonshot", `{"prompt_tokens":1000,"completion_tokens":5,"cached_tokens":600}`, Usage{Input: 400, Output: 5, CacheRead: 600}},
-		{"openrouter", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":700}}`, Usage{Input: 300, Output: 5, CacheWrite: 700}},
-		{"claude relay, whole", `{"prompt_tokens":1000,"completion_tokens":5,"cache_read_input_tokens":800,"cache_creation_input_tokens":100}`, Usage{Input: 100, Output: 5, CacheRead: 800, CacheWrite: 100}},
-		{"claude relay, Anthropic's count", `{"prompt_tokens":10,"completion_tokens":5,"cache_read_input_tokens":800,"cache_creation_input_tokens":100}`, Usage{Input: 10, Output: 5, CacheRead: 800, CacheWrite: 100}},
-		{"none", `{"prompt_tokens":1000,"completion_tokens":5}`, Usage{Input: 1000, Output: 5}},
+		{"openai", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":800}}`, ir.Usage{Input: 200, Output: 5, CacheRead: 800}},
+		{"deepseek", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_cache_hit_tokens":900,"prompt_cache_miss_tokens":100}`, ir.Usage{Input: 100, Output: 5, CacheRead: 900}},
+		{"deepseek both", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_cache_hit_tokens":900,"prompt_tokens_details":{"cached_tokens":900}}`, ir.Usage{Input: 100, Output: 5, CacheRead: 900}},
+		{"moonshot", `{"prompt_tokens":1000,"completion_tokens":5,"cached_tokens":600}`, ir.Usage{Input: 400, Output: 5, CacheRead: 600}},
+		{"openrouter", `{"prompt_tokens":1000,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":700}}`, ir.Usage{Input: 300, Output: 5, CacheWrite: 700}},
+		{"claude relay, whole", `{"prompt_tokens":1000,"completion_tokens":5,"cache_read_input_tokens":800,"cache_creation_input_tokens":100}`, ir.Usage{Input: 100, Output: 5, CacheRead: 800, CacheWrite: 100}},
+		{"claude relay, Anthropic's count", `{"prompt_tokens":10,"completion_tokens":5,"cache_read_input_tokens":800,"cache_creation_input_tokens":100}`, ir.Usage{Input: 10, Output: 5, CacheRead: 800, CacheWrite: 100}},
+		{"none", `{"prompt_tokens":1000,"completion_tokens":5}`, ir.Usage{Input: 1000, Output: 5}},
 	} {
 		var u cUsage
 		if err := json.Unmarshal([]byte(c.usage), &u); err != nil {
@@ -195,7 +196,7 @@ func TestAnthropicPromptCache(t *testing.T) {
 
 	// no system prompt: the tools are marked instead; thinking never is
 	r.System = ""
-	r.Messages = append(r.Messages, Message{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}, {Kind: Thinking, Text: "hm", Signature: "sig"}}})
+	r.Messages = append(r.Messages, ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}, {Kind: ir.Thinking, Text: "hm", Signature: "sig"}}})
 	b = buildAnthropic(r, "claude-sonnet-5")
 	out.System, out.Tools, out.Msgs = nil, nil, nil
 	json.Unmarshal(b, &out)

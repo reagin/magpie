@@ -31,6 +31,8 @@ import (
 	"unicode"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -115,9 +117,9 @@ func endsAtProbeCap(proto provider.Protocol, capped int, spent bool) bool {
 
 // spends says whether an event spent some of a reply's tokens: text,
 // a call, reasoning, a search or an image.
-func spends(ev Event) bool {
+func spends(ev ir.Event) bool {
 	switch ev.Kind {
-	case KThink, KSealed:
+	case ir.KThink, ir.KSealed:
 		return true
 	}
 	return saysSomething(ev)
@@ -410,14 +412,14 @@ func (c *continuation) prefillText() string {
 // last message, for the model to go on from.
 func (c *continuation) request(orig *Request) *Request {
 	r := *orig
-	var parts []Part
+	var parts []ir.Part
 	if s := c.think.String(); s != "" {
-		parts = append(parts, Part{Kind: Thinking, Text: s})
+		parts = append(parts, ir.Part{Kind: ir.Thinking, Text: s})
 	}
 	if s := c.prefillText(); s != "" {
-		parts = append(parts, Part{Kind: Text, Text: s})
+		parts = append(parts, ir.Part{Kind: ir.Text, Text: s})
 	}
-	r.Messages = append(slices.Clone(orig.Messages), Message{Role: "assistant", Parts: parts})
+	r.Messages = append(slices.Clone(orig.Messages), ir.Message{Role: "assistant", Parts: parts})
 	r.Resume = true
 	return &r
 }
@@ -427,12 +429,12 @@ func (c *continuation) request(orig *Request) *Request {
 // thinking isn't shown a second time, and a full echo of the text it was
 // prefilled with is dropped. What goes to the client is journaled, for a
 // next try to go on from.
-func (c *continuation) emit(enc streamEncoder, ev Event) {
+func (c *continuation) emit(enc streamEncoder, ev ir.Event) {
 	if c.resume {
 		switch ev.Kind {
-		case KThink, KSig, KThinkStart, KSealed:
+		case ir.KThink, ir.KSig, ir.KThinkStart, ir.KSealed:
 			return
-		case KText:
+		case ir.KText:
 			if ev.Text = c.unecho(ev.Text); ev.Text == "" {
 				return
 			}
@@ -443,13 +445,13 @@ func (c *continuation) emit(enc streamEncoder, ev Event) {
 }
 
 // add journals an event the client has.
-func (c *continuation) add(ev Event) {
+func (c *continuation) add(ev ir.Event) {
 	switch ev.Kind {
-	case KThink:
+	case ir.KThink:
 		c.think.WriteString(ev.Text)
-	case KText:
+	case ir.KText:
 		c.text.WriteString(ev.Text)
-	case KToolStart, KToolArgs:
+	case ir.KToolStart, ir.KToolArgs:
 		c.tools = true
 	}
 }
@@ -479,8 +481,8 @@ func (c *continuation) unecho(s string) string {
 // the same conversation again, going on from what the client has, up to
 // streamRetries times; one that can't go on ends with the error in the
 // client's own protocol, as it used to.
-func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p provider.Provider, from, to provider.Protocol, request *Request, model string, zen *zenReply, u *Usage) (int, string) {
-	sw := newSSEWriter(w)
+func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p provider.Provider, from, to provider.Protocol, request *Request, model string, zen *zenReply, u *ir.Usage) (int, string) {
+	sw := sseio.NewWriter(w)
 	enc := encoder(from, sw, request, u)
 	free := request.Free
 	cont := &continuation{mode: prefillHow(p, to, model)}
@@ -512,9 +514,9 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 	named := request.MaxTokens
 	empties := 0 // the times such a reply was asked again here
 	said, stop := false, ""
-	var kept []Event       // the reply's end, while nothing is said in it
-	var before, this Usage // what the tries before this one billed, and this try
-	tried := false         // a try began: the next one's prompt is the reply's (restart)
+	var kept []ir.Event       // the reply's end, while nothing is said in it
+	var before, this ir.Usage // what the tries before this one billed, and this try
+	tried := false            // a try began: the next one's prompt is the reply's (restart)
 	// spoke: the reply has said something, a text or a call; relooped: this
 	// try's reasoning was found stuck in a loop before it had, and it is
 	// let go to ask again (loopReasks)
@@ -537,14 +539,14 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 		})
 		defer h.onLoop(nil)
 	}
-	emit := func(ev Event) {
+	emit := func(ev ir.Event) {
 		if relooped {
 			return // the rest of a try let go for its loop
 		}
 		spoke = spoke || saysSomething(ev)
 		spent = spent || spends(ev)
 		switch ev.Kind {
-		case KThink, KSealed:
+		case ir.KThink, ir.KSealed:
 			if h, ok := w.(*holdWriter); ok {
 				h.mu.Lock()
 				// the client's thinking block or reasoning item is the
@@ -553,15 +555,15 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 				// stream showed the reasoning being written is told by
 				// what the upstream sent (unseenReasoning)
 				h.first.translated = true
-				h.first.sealed = h.first.sealed || ev.Kind == KSealed && !h.first.upThought
+				h.first.sealed = h.first.sealed || ev.Kind == ir.KSealed && !h.first.upThought
 				h.first.upThought = true
-				if ev.Kind == KSealed || summaryUpstream {
+				if ev.Kind == ir.KSealed || summaryUpstream {
 					h.first.hidden = true
-					h.first.summarized = h.first.summarized || ev.Kind == KThink
+					h.first.summarized = h.first.summarized || ev.Kind == ir.KThink
 				}
 				h.mu.Unlock()
 			}
-		case KError:
+		case ir.KError:
 			if ev.Code == "" && cont.possible() && !inGroupTry(r.Context()) {
 				// held while the reply may yet go on; sent when it can't
 				failed, failedCode, failedStatus, cut = ev.Text, ev.Code, ev.Status, true
@@ -574,29 +576,29 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 				errNamed = ev.Status
 			}
 			errSent = true
-		case KStart:
+		case ir.KStart:
 			// the tries are each billed: the earlier ones' prompts as the
 			// reply's Deferred, their output with this one's (after); the
 			// client is told this try's prompt (a cut try's counts are
 			// only what it said before the cut)
 			this = ev.Usage
-			ev.Usage = ev.Usage.after(before, false)
-			ev.Usage.restart = tried
+			ev.Usage = ev.Usage.After(before, false)
+			ev.Usage.Restart = tried
 			tried = true
-			u.add(ev.Usage)
-			u.add(Usage{Served: ev.Model}) // the model the vendor says answered
-		case KUsage:
-			this.add(ev.Usage)
-			ev.Usage = ev.Usage.carryUpdate(this, before)
-			u.add(ev.Usage)
-		case KStop:
+			u.Add(ev.Usage)
+			u.Add(ir.Usage{Served: ev.Model}) // the model the vendor says answered
+		case ir.KUsage:
+			this.Add(ev.Usage)
+			ev.Usage = ev.Usage.CarryUpdate(this, before)
+			u.Add(ev.Usage)
+		case ir.KStop:
 			stop = ev.Stop
 		}
 		if (empty || counts || voids) && !said {
 			switch {
 			case saysSomething(ev):
 				said = true
-			case ev.Kind == KStop, ev.Kind == KUsage:
+			case ev.Kind == ir.KStop, ev.Kind == ir.KUsage:
 				kept = append(kept, ev)
 				return
 			}
@@ -607,7 +609,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 	alive := func() {
 		// the provider's keepalives aren't events to translate: while it
 		// is heard from, the client hears from magpie (#436)
-		if failed == "" && sw.quiet() >= keepaliveGap {
+		if failed == "" && sw.Quiet() >= keepaliveGap {
 			enc.keepalive()
 		}
 	}
@@ -705,18 +707,18 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 				// written for another candidate to answer still
 				var wmu sync.Mutex
 				heard, stopKeep := keepThroughSilence(keepaliveEvery, &wmu, func() {
-					if failed == "" && !cut && !relooped && sw.quiet() >= keepaliveEvery/2 {
+					if failed == "" && !cut && !relooped && sw.Quiet() >= keepaliveEvery/2 {
 						enc.keepalive()
 					}
 				})
-				serr = readSSEAlive(rd, func(_, data string) error {
+				serr = sseio.ReadAlive(rd, func(_, data string) error {
 					wmu.Lock()
 					defer wmu.Unlock()
 					heard()
 					tail.see([]byte(data))
 					found.see(actual, []byte(data))
 					st := upstreamStop([]byte(data))
-					u.add(Usage{Upstream: upstreamOf([]byte(data)), Stop: st, Tier: upstreamTier([]byte(data)), searches: found.count()})
+					u.Add(ir.Usage{Upstream: upstreamOf([]byte(data)), Stop: st, Tier: upstreamTier([]byte(data)), Searches: found.count()})
 					ended = ended || replyEnds(actual, data, st)
 					if err := dec(data, attemptSee); err != nil {
 						return err
@@ -761,16 +763,16 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 					if fin := tail.finish(); actual == provider.Chat && fin != "" {
 						// Gemini's OpenAI-compatible API lost only the
 						// finish_reason after its generation was done
-						u.add(Usage{Stop: fin})
+						u.Add(ir.Usage{Stop: fin})
 						serr = dec(string(finishChunk(fin)), attemptSee)
 					} else if endsAtProbeCap(actual, req.MaxTokens, spent) {
 						// a short probe's reply that stopped at its own
 						// small limit with no end said (plugins#827):
 						// ended at its length, as the vendor should have
 						// said
-						u.add(Usage{Stop: "length"})
+						u.Add(ir.Usage{Stop: "length"})
 						serr = nil
-						attemptSee(Event{Kind: KStop, Stop: "length"})
+						attemptSee(ir.Event{Kind: ir.KStop, Stop: "length"})
 					}
 				}
 			}
@@ -783,7 +785,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 			// it, as an empty reply's does (#667); a loop on that try too
 			// ends the reply with the loop's error.
 			relooped = false
-			before, this = before.plus(this, false), Usage{}
+			before, this = before.Plus(this, false), ir.Usage{}
 			kept, stop = nil, ""
 			enc.keepalive()
 			select {
@@ -805,7 +807,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 					// the error stops its run (#667, Pi). What reasoning
 					// the client has stays, the next try's follows it.
 					empties++
-					before, this = before.plus(this, false), Usage{}
+					before, this = before.Plus(this, false), ir.Usage{}
 					kept, stop = nil, ""
 					enc.keepalive()
 					select {
@@ -834,7 +836,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 					if n := roomedOutput(s.voidRoomOf(p.ID, model), contextOf(p, model), estimate(request)); n > 0 {
 						roomed := *request
 						roomed.MaxTokens, request = n, &roomed
-						before, this = before.plus(this, false), Usage{}
+						before, this = before.Plus(this, false), ir.Usage{}
 						kept, stop = nil, ""
 						enc.keepalive()
 						continue
@@ -849,8 +851,8 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 			if zen != nil {
 				zen.end(enc.event)
 			}
-			if u.searches > 0 {
-				enc.event(Event{Kind: KUsage, Usage: Usage{searches: u.searches}})
+			if u.Searches > 0 {
+				enc.event(ir.Event{Kind: ir.KUsage, Usage: ir.Usage{Searches: u.Searches}})
 			}
 			enc.finish()
 			return 200, ""
@@ -866,7 +868,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 			}
 			break
 		}
-		before, this = before.plus(this, false), Usage{}
+		before, this = before.Plus(this, false), ir.Usage{}
 		enc.keepalive() // the client waits while the same conversation is asked again
 		select {
 		case <-time.After(retryPause << again):
@@ -901,7 +903,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 		noteSaidStatus(w, errNamed)
 	}
 	if !errSent {
-		enc.event(Event{Kind: KError, Text: failed, Code: failedCode, Status: errNamed, VendorCode: failedVendor})
+		enc.event(ir.Event{Kind: ir.KError, Text: failed, Code: failedCode, Status: errNamed, VendorCode: failedVendor})
 	}
 	return 200, failed
 }

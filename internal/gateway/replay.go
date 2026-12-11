@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -374,7 +375,7 @@ func replayConv(r Route) string {
 func replayAsk(r Route) (q provider.RuleRequest, folderKnown bool) {
 	q.Agent, q.At = r.Agent, r.Time
 	raw := strings.TrimSpace(r.Effort)
-	q.Effort = effortOf(raw)
+	q.Effort = ir.EffortOf(raw)
 	q.Thinking = q.Effort != ""
 	q.Off = strings.EqualFold(raw, "none")
 	q.Subagent = r.Sub != "" || r.Agent == "codex" && usage.PurposeOf(r.Kind) == "kind:collab_spawn"

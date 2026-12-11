@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -19,16 +20,16 @@ var probeServer = New
 func probeTranslated(ctx context.Context, p provider.Provider, proto provider.Protocol, model string) (int, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel() // the reader stops once the first word is in
-	req := &Request{MaxTokens: 16, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	req := &Request{Request: ir.Request{MaxTokens: 16, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	events, code, msg := probeServer().askTranslated(p, proto, model, http.Header{}, http.Header{})(ctx, req)
 	if events == nil {
 		return code, errors.New(msg)
 	}
 	for ev := range events {
 		switch ev.Kind {
-		case KError:
+		case ir.KError:
 			return ev.Status, errors.New(ev.Text)
-		case KText, KThink, KToolStart, KImage:
+		case ir.KText, ir.KThink, ir.KToolStart, ir.KImage:
 			return 0, nil
 		}
 	}

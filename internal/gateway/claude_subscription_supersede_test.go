@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -37,22 +38,22 @@ func (h *supersedeHarness) calls(run *subscriptionRun, id string) chan mcpToolRe
 	b.mu.Lock()
 	b.calls[id] = run
 	b.mu.Unlock()
-	run.emit(Event{Kind: KStart, MsgID: "m", Model: "claude-sonnet-5"})
-	run.emit(Event{Kind: KToolStart, ID: id, Name: "read"})
-	run.emit(Event{Kind: KToolArgs, Text: "{}"})
-	run.emit(Event{Kind: KStop, Stop: "tool"})
+	run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-sonnet-5"})
+	run.emit(ir.Event{Kind: ir.KToolStart, ID: id, Name: "read"})
+	run.emit(ir.Event{Kind: ir.KToolArgs, Text: "{}"})
+	run.emit(ir.Event{Kind: ir.KStop, Stop: "tool"})
 	run.endSegment()
 	return waiter
 }
 
 func (h *supersedeHarness) says(run *subscriptionRun, text string) {
-	run.emit(Event{Kind: KStart, MsgID: "m", Model: "claude-sonnet-5"})
-	run.emit(Event{Kind: KText, Text: text})
-	run.emit(Event{Kind: KStop, Stop: "stop"})
+	run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-sonnet-5"})
+	run.emit(ir.Event{Kind: ir.KText, Text: text})
+	run.emit(ir.Event{Kind: ir.KStop, Stop: "stop"})
 	run.endSegment()
 }
 
-func (h *supersedeHarness) start(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+func (h *supersedeHarness) start(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 	b := h.s.subscription
 	run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(h.started)), pending: map[string]chan mcpToolResult{}, stdin: nopStdin{}}
 	b.mu.Lock()
@@ -76,7 +77,7 @@ func (h *supersedeHarness) ask(msgs string) string {
 	h.t.Helper()
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":` + msgs + `}`
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &u, h.start); code != 200 {
 		h.t.Fatalf("%d %s", code, msg)
 	}

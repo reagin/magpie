@@ -1,9 +1,11 @@
-package gateway
+package sseio
 
 import (
 	"bytes"
 	"encoding/json"
 	"io"
+
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
 // An upstream's event stream can end with its error written as a JSON
@@ -16,7 +18,7 @@ import (
 // and the end of the body (zRain on Discord). SSE has no such field, so
 // every reader skipped the line, and the reply was told as one that
 // "ended before it was complete" instead of the vendor's 400 (a request
-// fault, not the account's). bareErrors hands such a line on as the data
+// fault, not the account's). BareErrors hands such a line on as the data
 // event it means, for every reader of the stream: the translated routes'
 // decoders, a relayed stream's sniffer and held-stream scan, and the
 // client a stream is relayed to as it came.
@@ -25,12 +27,12 @@ import (
 // past it, it is no error object, and goes on as it came.
 const bareLimit = 1 << 20
 
-// bareErrors is r with every line that is a JSON error object of its own
+// BareErrors is r with every line that is a JSON error object of its own
 // (bareError) written as a data event. Lines that start anything else go
 // on as they come, a line not yet ended included; only a line that may
 // be such an object is held, until it ends (Google writes its errors
 // pretty-printed elsewhere, so the lines after it too, until they parse).
-func bareErrors(r io.Reader) io.Reader {
+func BareErrors(r io.Reader) io.Reader {
 	return &bareErrorReader{r: r, blank: true}
 }
 
@@ -207,7 +209,7 @@ func bareError(t []byte) ([]byte, bool) {
 	}
 	var typ string
 	json.Unmarshal(v.Type, &typ)
-	if !carries(v.Error) && typ != "error" {
+	if !fastjson.Carries(v.Error) && typ != "error" {
 		return nil, false
 	}
 	var one bytes.Buffer

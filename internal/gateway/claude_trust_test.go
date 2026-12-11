@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
@@ -191,7 +192,7 @@ func TestClaudeBridgeTrustsMagpiesFolderForSavedAccount(t *testing.T) {
 	if err := os.MkdirAll(cfg, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	req := &Request{Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hello"}}}}}
+	req := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hello"}}}}}}
 	run, _, err := h.s.subscription.start(context.Background(), req, "claude-sonnet-5", cfg, "", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -239,8 +240,10 @@ func TestClaudeBridgeTrustsCallersFolderForSavedAccount(t *testing.T) {
 	}
 	caller := t.TempDir()
 	req := &Request{
-		System:   "Primary working directory: " + caller,
-		Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hello"}}}},
+		Request: ir.Request{
+			System:   "Primary working directory: " + caller,
+			Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hello"}}}},
+		},
 	}
 	run, _, err := h.s.subscription.start(context.Background(), req, "claude-sonnet-5", cfg, "", nil)
 	if err != nil {

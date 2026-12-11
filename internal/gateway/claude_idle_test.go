@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
@@ -136,7 +137,7 @@ func TestClaudeRunEndedMidReplyIsNotKeptIdle(t *testing.T) {
 	// (removeRun included) before the reply's end is told
 	r.timer.Reset(time.Nanosecond)
 	<-fired
-	req := &Request{Model: "claude-sonnet-4-5", Tools: []Tool{{Name: "Read"}}, Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	req := &Request{Request: ir.Request{Model: "claude-sonnet-4-5", Tools: []ir.Tool{{Name: "Read"}}, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	r.ended(req, "hello", "stop", true)
 	b.mu.Lock()
 	kept := len(b.idle)

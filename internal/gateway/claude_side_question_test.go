@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -48,7 +49,7 @@ func (h *rewindHarness) ask290(cch, msgs string) string {
 	h.t.Helper()
 	body := cc290(cch, msgs)
 	rec := httptest.NewRecorder()
-	var u Usage
+	var u ir.Usage
 	if code, msg := h.s.serveClaudeSubscription(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-opus-5-5", []byte(body), &u); code != 200 {
 		h.t.Fatalf("%d %s", code, msg)
 	}
@@ -209,7 +210,7 @@ func TestClaudeNoRunSaysWhy(t *testing.T) {
 		first := h.ask290("a1", cc290User("fix the bug"))
 		// the client's tools changed since
 		body := strings.Replace(cc290("b2", cc290User("fix the bug")+`,`+cc290Reply(first)+`,`+cc290User("and?")), `"name":"Bash"`, `"name":"Shell"`, 1)
-		var u Usage
+		var u ir.Usage
 		h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-opus-5-5", []byte(body), &u)
 		if want := "no run waits for this turn: its run waits under another key"; !strings.Contains(logs.String(), want) {
 			t.Fatalf("the log says:\n%s", logs)
@@ -228,11 +229,15 @@ func TestClaudeToolResultsNoRunSaysWhy(t *testing.T) {
 	b.removeRun(answered)
 	b.removeRun(waiting)
 	req := func(id string) *Request {
-		return &Request{Messages: []Message{
-			{Role: "user", Parts: []Part{{Kind: Text, Text: "go"}}},
-			{Role: "assistant", Parts: []Part{{Kind: ToolCall, CallID: id}}},
-			{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: id, Text: "ok"}}},
-		}}
+		return &Request{
+			Request: ir.Request{
+				Messages: []ir.Message{
+					{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go"}}},
+					{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, CallID: id}}},
+					{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: id, Text: "ok"}}},
+				},
+			},
+		}
 	}
 	if got := b.whyCallsLost(req("toolu_a")); !strings.Contains(got, "the run that made the calls ended") || !strings.Contains(got, "can't take back") {
 		t.Fatalf("results it was handed: %q", got)

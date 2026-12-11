@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -21,10 +22,10 @@ func TestEstimatedUsageToldNotBooked(t *testing.T) {
 	s := newSniffer(provider.Chat, "text/event-stream")
 	s.write([]byte("data: " + estimatedJSON + "\n\ndata: [DONE]\n\n"))
 	u := s.usage()
-	if u.prompt() != 1100 || u.Estimated == nil || u.Estimated.Input != 1100 {
+	if u.Prompt() != 1100 || u.Estimated == nil || u.Estimated.Input != 1100 {
 		t.Fatalf("told %+v estimated %+v", u, u.Estimated)
 	}
-	if b := u.billed(); b.Input+b.Output+b.CacheRead+b.CacheWrite != 0 || b.Estimated != nil {
+	if b := u.Billed(); b.Input+b.Output+b.CacheRead+b.CacheWrite != 0 || b.Estimated != nil {
 		t.Fatalf("billed %+v", b)
 	}
 	if rs := routeUsage("cursor", "m", "", u, "", ""); len(rs) != 0 {
@@ -32,15 +33,15 @@ func TestEstimatedUsageToldNotBooked(t *testing.T) {
 	}
 	// a translated client is told the estimate
 	d := &chatDecoder{}
-	var c collector
-	if err := d.decode(estimatedJSON, c.add); err != nil {
+	var c ir.Collector
+	if err := d.decode(estimatedJSON, c.Add); err != nil {
 		t.Fatal(err)
 	}
-	res := c.finish()
-	if a := res.Usage.anthropic(); a.InputTokens != 1100 {
+	res := c.Finish()
+	if a := anthropicUsage(res.Usage); a.InputTokens != 1100 {
 		t.Fatalf("told Claude Code %+v", a)
 	}
-	if ch := res.Usage.chat(); ch["prompt_tokens"] != 1100 {
+	if ch := chatUsage(res.Usage); ch["prompt_tokens"] != 1100 {
 		t.Fatalf("told %v", ch)
 	}
 }
@@ -48,12 +49,12 @@ func TestEstimatedUsageToldNotBooked(t *testing.T) {
 // with real counts and an estimate in the same usage, only the estimate
 // comes off
 func TestEstimatedUsageKeepsTheRealRest(t *testing.T) {
-	u := Usage{Input: 1500, Output: 40, CacheRead: 300, Estimated: &Usage{Input: 1100}}
-	if r := u.real(); r != (Usage{Input: 400, Output: 40, CacheRead: 300}) {
+	u := ir.Usage{Input: 1500, Output: 40, CacheRead: 300, Estimated: &ir.Usage{Input: 1100}}
+	if r := u.Real(); r != (ir.Usage{Input: 400, Output: 40, CacheRead: 300}) {
 		t.Fatalf("real %+v", r)
 	}
 	// never below zero
-	if r := (Usage{Input: 10, Estimated: &Usage{Input: 1100, Output: 5}}).real(); r != (Usage{}) {
+	if r := (ir.Usage{Input: 10, Estimated: &ir.Usage{Input: 1100, Output: 5}}).Real(); r != (ir.Usage{}) {
 		t.Fatalf("real %+v", r)
 	}
 }

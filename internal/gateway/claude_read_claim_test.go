@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -36,7 +37,7 @@ func TestClaudeReadingClaim(t *testing.T) {
 			// A turn ending after the request began is outside its reading
 			s.lanes.turns[who] = 4
 			owner := "claude\x00claim-" + strings.ReplaceAll(tc.name, " ", "-") + "@example.com"
-			start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan Event, error) {
+			start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 				run := &subscriptionRun{bridge: s.subscription, token: "reading", pending: map[string]chan mcpToolResult{}}
 				run.owner.Store(&owner)
 				events := run.attach()
@@ -60,7 +61,7 @@ func TestClaudeReadingClaim(t *testing.T) {
 			body := `{"model":"claude-sonnet-5","max_tokens":50,"messages":[{"role":"user","content":"ping"}]}`
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)).WithContext(ctx)
-			code, msg := s.serveSubscription(rec, req, provider.Anthropic, "Claude Code", "claude-sonnet-5", owner, []byte(body), &Usage{}, start)
+			code, msg := s.serveSubscription(rec, req, provider.Anthropic, "Claude Code", "claude-sonnet-5", owner, []byte(body), &ir.Usage{}, start)
 			if code != 200 || !strings.Contains(rec.Body.String(), "pong") {
 				t.Fatalf("reply: %d %s %s", code, msg, rec.Body.String())
 			}

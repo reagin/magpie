@@ -5,16 +5,18 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // decodeResponsesLines runs a Responses stream's data lines through one
 // decoder and gives what it said.
-func decodeResponsesLines(t *testing.T, lines ...string) []Event {
+func decodeResponsesLines(t *testing.T, lines ...string) []ir.Event {
 	t.Helper()
 	var d responsesDecoder
-	var got []Event
+	var got []ir.Event
 	for _, l := range lines {
-		if err := d.decode(l, func(ev Event) { got = append(got, ev) }); err != nil {
+		if err := d.decode(l, func(ev ir.Event) { got = append(got, ev) }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -23,16 +25,16 @@ func decodeResponsesLines(t *testing.T, lines ...string) []Event {
 
 // callsOf is the calls among events, each as name(arguments), and whether
 // the reply ended as one (KStop) or as an error.
-func callsOf(events []Event) (calls []string, end string) {
+func callsOf(events []ir.Event) (calls []string, end string) {
 	for _, ev := range events {
 		switch ev.Kind {
-		case KToolStart:
+		case ir.KToolStart:
 			calls = append(calls, ev.Name+"(")
-		case KToolArgs:
+		case ir.KToolArgs:
 			calls[len(calls)-1] += ev.Text
-		case KStop:
+		case ir.KStop:
 			end = "stop:" + ev.Stop
-		case KError:
+		case ir.KError:
 			end = "error"
 		}
 	}
@@ -88,7 +90,7 @@ func TestEveryResponsesItemKindHasAFate(t *testing.T) {
 		calls, end := callsOf(events)
 		searched := false
 		for _, ev := range events {
-			searched = searched || ev.Kind == KSearch
+			searched = searched || ev.Kind == ir.KSearch
 		}
 		switch fate {
 		case itemGiven:

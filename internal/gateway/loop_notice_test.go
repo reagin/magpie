@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -154,9 +156,9 @@ func TestReplyLoopReaskKeepsTheConversationsLanguage(t *testing.T) {
 			from := map[string]provider.Protocol{"chat": provider.Chat, "anthropic": provider.Anthropic, "responses": provider.Responses, "gemini": provider.Gemini}[x.name]
 			var text strings.Builder
 			decode := decoder(from)
-			if err := readSSE(strings.NewReader(got), func(_, data string) error {
-				return decode(data, func(ev Event) {
-					if ev.Kind == KText {
+			if err := sseio.Read(strings.NewReader(got), func(_, data string) error {
+				return decode(data, func(ev ir.Event) {
+					if ev.Kind == ir.KText {
 						text.WriteString(ev.Text)
 					}
 				})

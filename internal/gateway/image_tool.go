@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -68,7 +69,7 @@ func withoutImageTool(body []byte) ([]byte, bool) {
 // withoutImageToolReq is a translated request without Codex's image tool,
 // which it offers flat (image_gen__imagegen), and whether it had it.
 func withoutImageToolReq(req *Request) (*Request, bool) {
-	var kept []Tool
+	var kept []ir.Tool
 	for _, t := range req.Tools {
 		if ns, ok := req.Namespaced[t.Name]; ok && ns.Namespace == imageNamespace {
 			continue

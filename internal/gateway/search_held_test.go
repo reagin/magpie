@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -23,12 +24,12 @@ func TestHeldSearchRoundsAnswerFromWhatWasFound(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		plugin string
-		asks   int    // rounds whose reply asks for a search
-		client []Tool // the client's own tools
+		asks   int       // rounds whose reply asks for a search
+		client []ir.Tool // the client's own tools
 	}{
 		{name: "two batches of six", plugin: "agy-cli", asks: 12},
 		{name: "spent", plugin: "agy-cli", asks: heldSearchRounds},
-		{name: "spent, client tool of the same name", plugin: "agy-cli", asks: heldSearchRounds, client: []Tool{{Name: "web_search"}}},
+		{name: "spent, client tool of the same name", plugin: "agy-cli", asks: heldSearchRounds, client: []ir.Tool{{Name: "web_search"}}},
 		{name: "spent, asks once more", plugin: "agy-cli", asks: heldSearchRounds + 1},
 		{name: "spent, keeps asking", plugin: "agy-cli", asks: forever},
 		{name: "another plugin, two batches of six", plugin: "other", asks: 12},
@@ -56,7 +57,7 @@ func TestHeldSearchRoundsAnswerFromWhatWasFound(t *testing.T) {
 			id := func(n int) string { return fmt.Sprintf("toolu_%024x", n) }
 			cut := held && tc.asks >= limit // the round after the last search has no search tool
 			n := 0
-			ask := func(_ context.Context, req *Request) (<-chan Event, int, string) {
+			ask := func(_ context.Context, req *Request) (<-chan ir.Event, int, string) {
 				n++
 				// as the plugin is sent it
 				sent, err := parse(provider.Anthropic, anthropicBody(req, "neon", "", false))
@@ -65,7 +66,7 @@ func TestHeldSearchRoundsAnswerFromWhatWasFound(t *testing.T) {
 					return nil, 500, "bad test request"
 				}
 				offered := func(name string) bool {
-					return sent.ToolChoice != "none" && slices.ContainsFunc(sent.Tools, func(t Tool) bool { return t.Name == name })
+					return sent.ToolChoice != "none" && slices.ContainsFunc(sent.Tools, func(t ir.Tool) bool { return t.Name == name })
 				}
 				after := cut && n > limit
 				if offered(tool) == after || len(tc.client) > 0 && !offered(tc.client[0].Name) {
@@ -86,8 +87,8 @@ func TestHeldSearchRoundsAnswerFromWhatWasFound(t *testing.T) {
 					}
 					for i := 1; i <= limit && 2*i < len(sent.Messages); i++ {
 						call, result := sent.Messages[2*i-1].Parts[0], sent.Messages[2*i].Parts[0]
-						if call.Kind != ToolCall || call.ID != id(i) || !strings.Contains(string(call.Args), fmt.Sprintf("Go release %d", i)) ||
-							result.Kind != ToolResult || result.CallID != call.ID || result.IsError || !strings.Contains(result.Text, "go1.27.1") {
+						if call.Kind != ir.ToolCall || call.ID != id(i) || !strings.Contains(string(call.Args), fmt.Sprintf("Go release %d", i)) ||
+							result.Kind != ir.ToolResult || result.CallID != call.ID || result.IsError || !strings.Contains(result.Text, "go1.27.1") {
 							t.Errorf("search %d: %+v %+v", i, call, result)
 						}
 					}
@@ -101,29 +102,37 @@ func TestHeldSearchRoundsAnswerFromWhatWasFound(t *testing.T) {
 						t.Errorf("round %d: the result of round %d is %+v", n, n-1, result)
 					}
 				}
-				out := make(chan Event, 4)
-				out <- Event{Kind: KStart, MsgID: id(n)}
+				out := make(chan ir.Event, 4)
+				out <- ir.Event{Kind: ir.KStart, MsgID: id(n)}
 				switch {
 				case n <= tc.asks:
-					out <- Event{Kind: KToolStart, ID: id(n), Name: tool}
-					out <- Event{Kind: KToolArgs, Text: fmt.Sprintf(`{"query":"Go release %d"}`, n)}
-					out <- Event{Kind: KStop, Stop: "tool"}
+					out <- ir.Event{Kind: ir.KToolStart, ID: id(n), Name: tool}
+					out <- ir.Event{Kind: ir.KToolArgs, Text: fmt.Sprintf(`{"query":"Go release %d"}`, n)}
+					out <- ir.Event{Kind: ir.KStop, Stop: "tool"}
 				case len(tc.client) > 0:
-					out <- Event{Kind: KToolStart, ID: id(n), Name: tc.client[0].Name}
-					out <- Event{Kind: KToolArgs, Text: `{"query":"the client's own"}`}
-					out <- Event{Kind: KStop, Stop: "tool"}
+					out <- ir.Event{Kind: ir.KToolStart, ID: id(n), Name: tc.client[0].Name}
+					out <- ir.Event{Kind: ir.KToolArgs, Text: `{"query":"the client's own"}`}
+					out <- ir.Event{Kind: ir.KStop, Stop: "tool"}
 				default:
-					out <- Event{Kind: KText, Text: answer}
-					out <- Event{Kind: KStop, Stop: "stop"}
+					out <- ir.Event{Kind: ir.KText, Text: answer}
+					out <- ir.Event{Kind: ir.KStop, Stop: "stop"}
 				}
 				close(out)
 				return out, 200, ""
 			}
-			req := &Request{Model: "local-test/neon", System: system, Stream: true, WebSearch: true, Tools: tc.client,
-				Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: user}}}}}
+			req := &Request{
+				Request: ir.Request{
+					Model:     "local-test/neon",
+					System:    system,
+					Stream:    true,
+					WebSearch: true,
+					Tools:     tc.client,
+					Messages:  []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: user}}}},
+				},
+			}
 			rec := httptest.NewRecorder()
 			New().searchReply(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", nil),
-				provider.Responses, provider.PluginForTest("local-test", tc.plugin), req, &Usage{}, ask, true)
+				provider.Responses, provider.PluginForTest("local-test", tc.plugin), req, &ir.Usage{}, ask, true)
 			if want := min(tc.asks+1, limit+2); rec.Code != 200 || n != want {
 				t.Fatalf("status %d after %d rounds, want %d: %s", rec.Code, n, want, rec.Body)
 			}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -82,7 +83,7 @@ func TestDeepSeekAnthropicEffortInOutputConfig(t *testing.T) {
 // same model on another host, and another vendor's model on DeepSeek's
 // builder path, get the budget alone as before.
 func TestTranslatedDeepSeekAnthropicEffort(t *testing.T) {
-	r := &Request{Thinking: true, Effort: "max", Messages: []Message{{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}}}}
+	r := &Request{Request: ir.Request{Thinking: true, Effort: "max", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	for _, c := range []struct{ host, model, want string }{
 		{"api.deepseek.com", "deepseek-flash", "max"},
 		{"api.deepseek.com", "deepseek-v4-pro", "max"},

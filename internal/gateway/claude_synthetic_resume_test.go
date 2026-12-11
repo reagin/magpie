@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -30,7 +31,7 @@ func TestClaudeSyntheticResumeKeepsTheRun(t *testing.T) {
 					send := func(schema string, msgs ...string) {
 						t.Helper()
 						body := `{"model":"claude-sonnet-5","max_tokens":100,"system":"rules A","tools":[{"name":"read","input_schema":` + schema + `}],"messages":[` + strings.Join(msgs, ",") + `]}`
-						var u Usage
+						var u ir.Usage
 						if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 							t.Fatalf("%d %s", code, msg)
 						}
@@ -154,10 +155,10 @@ func TestClaudeResumePrefixRequiresTheSameConversation(t *testing.T) {
 	}{
 		{"unchanged", func(*Request, *string) {}, true, 2},
 		{"cancelled turn before local reply", func(r *Request, _ *string) {
-			r.Messages = []Message{
+			r.Messages = []ir.Message{
 				r.Messages[0],
 				r.Messages[1],
-				{Role: "user", Parts: []Part{{Kind: Text, Text: "cancelled ask"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "cancelled ask"}}},
 				r.Messages[2],
 				r.Messages[3],
 			}
@@ -166,25 +167,27 @@ func TestClaudeResumePrefixRequiresTheSameConversation(t *testing.T) {
 		{"other model", func(r *Request, _ *string) { r.Model = "other" }, false, 0},
 		{"other system", func(r *Request, _ *string) { r.System = "other" }, false, 0},
 		{"other tool schema", func(r *Request, _ *string) {
-			r.Tools = []Tool{{Name: "read", Schema: []byte(`{"type":"object","required":["path"]}`)}}
+			r.Tools = []ir.Tool{{Name: "read", Schema: []byte(`{"type":"object","required":["path"]}`)}}
 		}, false, 0},
 		{"other settings", func(r *Request, _ *string) { r.ThinkOff = true }, false, 0},
 		{"changed prefix", func(r *Request, _ *string) { r.Messages[0].Parts[0].Text = "other" }, false, 0},
 		{"another provider replied", func(r *Request, _ *string) { r.Messages[2].Parts[0].Text = "an answer from another provider" }, false, 0},
 		{"unmatched result", func(r *Request, _ *string) {
-			r.Messages[2].Parts = []Part{{Kind: ToolResult, CallID: "unknown", Text: "result"}}
+			r.Messages[2].Parts = []ir.Part{{Kind: ir.ToolResult, CallID: "unknown", Text: "result"}}
 		}, false, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			req := &Request{
-				Model:  "claude-sonnet-5",
-				System: "rules",
-				Tools:  []Tool{{Name: "read", Schema: []byte(`{"type":"object"}`)}},
-				Messages: []Message{
-					{Role: "user", Parts: []Part{{Kind: Text, Text: "original ask"}}},
-					{Role: "assistant", Parts: []Part{{Kind: Text, Text: "ok"}}},
-					{Role: "assistant", Parts: []Part{{Kind: Text, Text: resumeLocalReply}}},
-					{Role: "user", Parts: []Part{{Kind: Text, Text: "more"}}},
+				Request: ir.Request{
+					Model:  "claude-sonnet-5",
+					System: "rules",
+					Tools:  []ir.Tool{{Name: "read", Schema: []byte(`{"type":"object"}`)}},
+					Messages: []ir.Message{
+						{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "original ask"}}},
+						{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "ok"}}},
+						{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: resumeLocalReply}}},
+						{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "more"}}},
+					},
 				},
 			}
 			key := turnKey("owner", req, req.Messages[:2])
@@ -204,7 +207,7 @@ func TestClaudeResumePrefixRequiresTheSameConversation(t *testing.T) {
 				}
 				foundLocal := false
 				for _, m := range got.since {
-					if m.Role == "assistant" && len(m.Parts) == 1 && m.Parts[0].Kind == Text && m.Parts[0].Text == resumeLocalReply {
+					if m.Role == "assistant" && len(m.Parts) == 1 && m.Parts[0].Kind == ir.Text && m.Parts[0].Text == resumeLocalReply {
 						foundLocal = true
 					}
 				}
@@ -343,16 +346,24 @@ func TestClaudeSyntheticResumeBusyRetryKeepsCancelledAsk(t *testing.T) {
 // cancelled ask and the call in it, at the key it took it at; a key no run
 // took is nextTurn's.
 func TestClaudeTurnFromKeepsTheTurnTaken(t *testing.T) {
-	text := func(role, s string) Message { return Message{Role: role, Parts: []Part{{Kind: Text, Text: s}}} }
-	req := &Request{Model: "claude-sonnet-5", System: "rules", Messages: []Message{
-		text("user", "original ask"),
-		text("assistant", "ok"),
-		text("user", "cancelled ask GAMMA"),
-		text("assistant", resumeLocalReply),
-		text("user", "more BETA"),
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "c1", Name: "read"}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "c1", Text: "result"}}},
-	}}
+	text := func(role, s string) ir.Message {
+		return ir.Message{Role: role, Parts: []ir.Part{{Kind: ir.Text, Text: s}}}
+	}
+	req := &Request{
+		Request: ir.Request{
+			Model:  "claude-sonnet-5",
+			System: "rules",
+			Messages: []ir.Message{
+				text("user", "original ask"),
+				text("assistant", "ok"),
+				text("user", "cancelled ask GAMMA"),
+				text("assistant", resumeLocalReply),
+				text("user", "more BETA"),
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "read"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "c1", Text: "result"}}},
+			},
+		},
+	}
 	took := turnKey("owner", req, req.Messages[:2])
 	key, since := turnFrom(req, "owner", took)
 	if key != took || len(since) != 5 || since[0].Parts[0].Text != "cancelled ask GAMMA" {
@@ -364,7 +375,7 @@ func TestClaudeTurnFromKeepsTheTurnTaken(t *testing.T) {
 			t.Fatalf("a key no run took past the local reply (%q) gave %d messages", other, len(since))
 		}
 	}
-	if key, _ := pastLocalReply(&Request{Model: "m", Messages: []Message{req.Messages[0], req.Messages[1], req.Messages[4]}}, "owner"); key != "" {
+	if key, _ := pastLocalReply(&Request{Request: ir.Request{Model: "m", Messages: []ir.Message{req.Messages[0], req.Messages[1], req.Messages[4]}}}, "owner"); key != "" {
 		t.Fatal("no local reply passed, but a key")
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // chatTrace renders the message sequence of a Chat request built for an
@@ -95,25 +97,29 @@ func idsUsedOnce(msgs []map[string]any) bool {
 	return true
 }
 
-func call(id string) Part {
-	return Part{Kind: ToolCall, ID: id, Name: "run", Args: json.RawMessage(`{}`)}
+func call(id string) ir.Part {
+	return ir.Part{Kind: ir.ToolCall, ID: id, Name: "run", Args: json.RawMessage(`{}`)}
 }
-func result(id, out string) Part {
-	return Part{Kind: ToolResult, CallID: id, Text: out}
+func result(id, out string) ir.Part {
+	return ir.Part{Kind: ir.ToolResult, CallID: id, Text: out}
 }
 
 // Claude Code makes parallel calls in one turn and the results come back
 // out of order, beside the turn's own text (an attachment's reminder):
 // the tool messages must lead, in the calls' order, the text after.
 func TestChatToolResultsLeadInCallOrder(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "run them"}}},
-		{Role: "assistant", Parts: []Part{call("A"), call("B"), call("C"), call("D")}},
-		{Role: "user", Parts: []Part{
-			{Kind: Text, Text: "note from an attachment"},
-			result("C", "3"), result("A", "1"), result("D", "4"), result("B", "2"),
-		}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "run them"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A"), call("B"), call("C"), call("D")}},
+				{Role: "user", Parts: []ir.Part{
+					{Kind: ir.Text, Text: "note from an attachment"},
+					result("C", "3"), result("A", "1"), result("D", "4"), result("B", "2"),
+				}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "user assistant(A,B,C,D) tool(A) tool(B) tool(C) tool(D) user"
 	if trace != want {
@@ -127,11 +133,15 @@ func TestChatToolResultsLeadInCallOrder(t *testing.T) {
 // Results split over consecutive user messages (Claude Code logs one per
 // message) still gather behind their assistant message, in call order.
 func TestChatToolResultsGatherAcrossUserMessages(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{call("A"), call("B")}},
-		{Role: "user", Parts: []Part{result("B", "2")}},
-		{Role: "user", Parts: []Part{result("A", "1")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{call("A"), call("B")}},
+				{Role: "user", Parts: []ir.Part{result("B", "2")}},
+				{Role: "user", Parts: []ir.Part{result("A", "1")}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "assistant(A,B) tool(A) tool(B)"
 	if trace != want {
@@ -147,10 +157,14 @@ func TestChatToolResultsGatherAcrossUserMessages(t *testing.T) {
 // Responses path's orphanedToolOutputs delivers it: no made-up call, no
 // id used twice.
 func TestChatOrphanToolResultBecomesUserMessage(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{result("X", "kept")}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "go on"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{result("X", "kept")}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go on"}}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "user user"
 	if trace != want {
@@ -169,11 +183,15 @@ func TestChatOrphanToolResultBecomesUserMessage(t *testing.T) {
 // function_call_output) — must not reuse the id in a second exchange: it
 // joins the user message its exchange closed with.
 func TestChatLateToolResultJoinsUserMessage(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "note"}}},
-		{Role: "user", Parts: []Part{result("A", "real result")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "note"}}},
+				{Role: "user", Parts: []ir.Part{result("A", "real result")}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "assistant(A) tool(A) user"
 	if trace != want {
@@ -194,10 +212,14 @@ func TestChatLateToolResultJoinsUserMessage(t *testing.T) {
 // Two results for the same call: the first answer stands, the second is
 // dropped — a strict upstream refuses an id answered twice.
 func TestChatDuplicateToolResultsKeepFirst(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "user", Parts: []Part{result("A", "1"), result("A", "1 again")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "user", Parts: []ir.Part{result("A", "1"), result("A", "1 again")}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "assistant(A) tool(A)"
 	if trace != want {
@@ -214,9 +236,13 @@ func TestChatDuplicateToolResultsKeepFirst(t *testing.T) {
 // A result with an empty tool_call_id is an orphan too: it becomes a
 // user message, never a call with id "".
 func TestChatEmptyToolCallIDBecomesUserMessage(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{result("", "no call")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{result("", "no call")}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	if trace != "user" {
 		t.Fatalf("trace = %q, want %q", trace, "user")
@@ -232,10 +258,14 @@ func TestChatEmptyToolCallIDBecomesUserMessage(t *testing.T) {
 // An interrupted turn leaves a call unanswered: it gets a synthetic error
 // result so the next turn can start.
 func TestChatUnansweredCallGetsSyntheticResult(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "继续"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "继续"}}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "assistant(A) tool(A) user"
 	if trace != want {
@@ -254,11 +284,15 @@ func TestChatUnansweredCallGetsSyntheticResult(t *testing.T) {
 // calls and their answers — and the exchange stays open, so the real
 // result still answers its call instead of a synthetic "interrupted".
 func TestChatThinkingOnlyAssistantDroppedInsideExchange(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{call("A")}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "hmm", Signature: "sig"}}},
-		{Role: "user", Parts: []Part{result("A", "1")}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{call("A")}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "hmm", Signature: "sig"}}},
+				{Role: "user", Parts: []ir.Part{result("A", "1")}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "assistant(A) tool(A)"
 	if trace != want {
@@ -278,11 +312,15 @@ func TestChatThinkingOnlyAssistantDroppedInsideExchange(t *testing.T) {
 // (#2599). The two user messages it stood between join into one, as some
 // models' chat templates turn away two in a row.
 func TestChatThinkingOnlyAssistantLeftOutOutsideExchange(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Text: "hmm", Signature: "sig"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "继续"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Text: "hmm", Signature: "sig"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "继续"}}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "user"
 	if trace != want {
@@ -299,19 +337,23 @@ func TestChatThinkingOnlyAssistantLeftOutOutsideExchange(t *testing.T) {
 // late result follows its own text, and a clean turn — all in one
 // request, valid and byte-stable for the clean parts.
 func TestChatSessionShapeStaysValid(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "look into it"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "on it"}}},
-		{Role: "assistant", Parts: []Part{call("A"), call("B")}},
-		{Role: "user", Parts: []Part{result("B", "2")}},
-		{Role: "user", Parts: []Part{result("A", "1")}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "one more"}}},
-		{Role: "assistant", Parts: []Part{call("C")}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "interrupted"}}},
-		{Role: "user", Parts: []Part{result("C", "late")}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "done"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "thanks"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "look into it"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "on it"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A"), call("B")}},
+				{Role: "user", Parts: []ir.Part{result("B", "2")}},
+				{Role: "user", Parts: []ir.Part{result("A", "1")}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "one more"}}},
+				{Role: "assistant", Parts: []ir.Part{call("C")}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "interrupted"}}},
+				{Role: "user", Parts: []ir.Part{result("C", "late")}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "done"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "thanks"}}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "user assistant assistant(A,B) tool(A) tool(B) assistant assistant(C) tool(C) user assistant user"
 	if trace != want {
@@ -324,13 +366,17 @@ func TestChatSessionShapeStaysValid(t *testing.T) {
 
 // A clean exchange goes through untouched.
 func TestChatCleanExchangeUntouched(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "hello"}}},
-		{Role: "assistant", Parts: []Part{call("A"), call("B")}},
-		{Role: "user", Parts: []Part{result("A", "1"), result("B", "2")}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "thanks"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "hello"}}},
+				{Role: "assistant", Parts: []ir.Part{call("A"), call("B")}},
+				{Role: "user", Parts: []ir.Part{result("A", "1"), result("B", "2")}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "thanks"}}},
+			},
+		},
+	}
 	trace, msgs := chatTrace(t, r)
 	want := "user assistant assistant(A,B) tool(A) tool(B) user"
 	if trace != want {

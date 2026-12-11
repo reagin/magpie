@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -94,7 +95,7 @@ func streamedWhole(to provider.Protocol, res *http.Response) *http.Response {
 	}
 	var out bytes.Buffer
 	for _, e := range events {
-		out.Write(sseBytes(e.name, e.data))
+		out.Write(sseio.Bytes(e.name, e.data))
 	}
 	res.Body = io.NopCloser(&out)
 	res.Header.Set("Content-Type", "text/event-stream")

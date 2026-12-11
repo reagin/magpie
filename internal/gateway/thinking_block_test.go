@@ -4,17 +4,23 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // A signed thinking block with no text goes with "thinking": "", the
 // field Messages requires. Without it OpenCode Go's Claude models answer
 // "messages.1.content.0.thinking.thinking: Field required" (#1447).
 func TestSignedThinkingWithNoTextKeepsTheField(t *testing.T) {
-	r := &Request{Messages: []Message{
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "hi"}}},
-		{Role: "assistant", Parts: []Part{{Kind: Thinking, Signature: "abc123"}, {Kind: Text, Text: "hello"}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "go on"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Thinking, Signature: "abc123"}, {Kind: ir.Text, Text: "hello"}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go on"}}},
+			},
+		},
+	}
 	var out struct {
 		Messages []struct {
 			Content []map[string]any `json:"content"`

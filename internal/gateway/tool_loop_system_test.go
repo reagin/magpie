@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -185,20 +186,20 @@ func TestToolLoopSystemNotesDoNotChangeMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backing := make([][]Part, len(req.Messages))
+	backing := make([][]ir.Part, len(req.Messages))
 	for i := range req.Messages {
 		parts := req.Messages[i].Parts
-		backing[i] = make([]Part, len(parts)+2)
+		backing[i] = make([]ir.Part, len(parts)+2)
 		copy(backing[i], parts)
 		for j := len(parts); j < len(backing[i]); j++ {
-			backing[i][j] = Part{Kind: Text, Text: "unused capacity must remain unchanged"}
+			backing[i][j] = ir.Part{Kind: ir.Text, Text: "unused capacity must remain unchanged"}
 		}
 		req.Messages[i].Parts = backing[i][:len(parts)]
 	}
 	snapshot := func() []byte {
 		b, err := json.Marshal(struct {
-			Messages []Message
-			Backing  [][]Part
+			Messages []ir.Message
+			Backing  [][]ir.Part
 		}{req.Messages, backing})
 		if err != nil {
 			t.Fatal(err)
@@ -293,22 +294,22 @@ func TestToolLoopSystemNotesKeepWaitsAndChangedParallelResults(t *testing.T) {
 		{"one parallel result changes", true, true, false},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			var msgs []Message
+			var msgs []ir.Message
 			for i := range 8 {
 				id := fmt.Sprintf("wait_%d", i)
-				calls := []Part{{Kind: ToolCall, ID: id, Name: "clock__sleep", Args: json.RawMessage(`{"duration_ms":1000}`)}}
-				results := []Part{{Kind: ToolResult, CallID: id, Text: "elapsed 1000ms"}}
+				calls := []ir.Part{{Kind: ir.ToolCall, ID: id, Name: "clock__sleep", Args: json.RawMessage(`{"duration_ms":1000}`)}}
+				results := []ir.Part{{Kind: ir.ToolResult, CallID: id, Text: "elapsed 1000ms"}}
 				if x.read {
 					id = fmt.Sprintf("read_%d", i)
-					calls = append(calls, Part{Kind: ToolCall, ID: id, Name: "Read", Args: json.RawMessage(`{"path":"sample.txt"}`)})
+					calls = append(calls, ir.Part{Kind: ir.ToolCall, ID: id, Name: "Read", Args: json.RawMessage(`{"path":"sample.txt"}`)})
 					text := "unchanged file"
 					if x.changed && i == 7 {
 						text = "new file contents"
 					}
 					// Results may arrive in a different order from the calls.
-					results = append([]Part{{Kind: ToolResult, CallID: id, Text: text}}, results...)
+					results = append([]ir.Part{{Kind: ir.ToolResult, CallID: id, Text: text}}, results...)
 				}
-				msgs = append(msgs, Message{Role: "assistant", Parts: calls}, Message{Role: "user", Parts: results}, Message{Role: "system", Parts: []Part{{Kind: Text, Text: claudeToolStyle}}})
+				msgs = append(msgs, ir.Message{Role: "assistant", Parts: calls}, ir.Message{Role: "user", Parts: results}, ir.Message{Role: "system", Parts: []ir.Part{{Kind: ir.Text, Text: claudeToolStyle}}})
 			}
 			if _, stopped := toolLoopOf(msgs); stopped != x.stop {
 				t.Fatalf("stopped=%t, want %t", stopped, x.stop)
@@ -329,7 +330,7 @@ func TestToolLoopSystemNotesKeepNonTextBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	parts := req.Messages[len(req.Messages)-1].Parts
-	if len(parts) != 1 || parts[0].Kind != Image {
+	if len(parts) != 1 || parts[0].Kind != ir.Image {
 		t.Fatalf("non-text fixture was not preserved by the parser: %+v", parts)
 	}
 	if _, stopped := toolLoopOf(req.Messages); stopped {

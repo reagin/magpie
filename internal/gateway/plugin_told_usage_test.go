@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -102,7 +103,7 @@ func TestPluginToldUsageBooksEachCallOnce(t *testing.T) {
 // booked as it is told.
 func TestPluginToldUsageWithoutMarksBooksAsTold(t *testing.T) {
 	u := aUsage{CacheReadInputTokens: 153330}.usage()
-	if b := u.billed(); b.CacheRead != 153330 || b.Estimated != nil || b.Deferred != nil {
+	if b := u.Billed(); b.CacheRead != 153330 || b.Estimated != nil || b.Deferred != nil {
 		t.Fatalf("billed %+v", b)
 	}
 }
@@ -110,17 +111,17 @@ func TestPluginToldUsageWithoutMarksBooksAsTold(t *testing.T) {
 // What a plugin marks as estimated of its cache comes off what is booked,
 // never below zero, and the rest stays.
 func TestEstimatedCacheComesOff(t *testing.T) {
-	u := Usage{Input: 10, Output: 3, CacheRead: 1000, CacheWrite: 50, CacheWrite1h: 50,
-		Estimated: &Usage{CacheRead: 900, CacheWrite: 50}}
-	if r := u.real(); r != (Usage{Input: 10, Output: 3, CacheRead: 100}) {
+	u := ir.Usage{Input: 10, Output: 3, CacheRead: 1000, CacheWrite: 50, CacheWrite1h: 50,
+		Estimated: &ir.Usage{CacheRead: 900, CacheWrite: 50}}
+	if r := u.Real(); r != (ir.Usage{Input: 10, Output: 3, CacheRead: 100}) {
 		t.Fatalf("real %+v", r)
 	}
-	if r := (Usage{CacheRead: 5, Estimated: &Usage{CacheRead: 9, CacheWrite: 4}}).real(); r != (Usage{}) {
+	if r := (ir.Usage{CacheRead: 5, Estimated: &ir.Usage{CacheRead: 9, CacheWrite: 4}}).Real(); r != (ir.Usage{}) {
 		t.Fatalf("real %+v", r)
 	}
 	// Estimated is never told; Deferred is told apart as magpie_deferred
 	// without altering the context-size fields (#9584).
-	a := aUsage{CacheReadInputTokens: 7, Estimated: &aCounts{CacheReadInputTokens: 7}, Deferred: &aCounts{InputTokens: 3}}.usage().anthropic()
+	a := anthropicUsage(aUsage{CacheReadInputTokens: 7, Estimated: &aCounts{CacheReadInputTokens: 7}, Deferred: &aCounts{InputTokens: 3}}.usage())
 	if a.Estimated != nil || a.Deferred == nil || *a.Deferred != (aCounts{InputTokens: 3}) || a.CacheReadInputTokens != 7 {
 		t.Fatalf("told %+v", a)
 	}

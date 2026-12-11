@@ -7,15 +7,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // toAnthropic runs a stream's chunks through a decoder and the Anthropic
 // encoder: what Claude Code is answered.
-func toAnthropic(t *testing.T, decode func(string, func(Event)) error, chunks ...string) []map[string]any {
+func toAnthropic(t *testing.T, decode func(string, func(ir.Event)) error, chunks ...string) []map[string]any {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	enc := &anthropicEncoder{w: newSSEWriter(rec), model: "m"}
+	enc := &anthropicEncoder{w: sseio.NewWriter(rec), model: "m"}
 	for _, c := range chunks {
 		if err := decode(c, enc.event); err != nil {
 			t.Fatal(err)
@@ -58,7 +60,7 @@ func usageOfType(t *testing.T, out []map[string]any, typ string) map[string]any 
 func TestPromptUsageOnMessageStart(t *testing.T) {
 	for _, c := range []struct {
 		name   string
-		decode func(string, func(Event)) error
+		decode func(string, func(ir.Event)) error
 		chunks []string
 		start  map[string]float64
 		end    map[string]float64

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -63,7 +64,7 @@ done
 		t.Helper()
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"tools":` + tools + `,"messages":[{"role":"user","content":` + strconv.Quote(announced+what) + `}]}`
 		rec := httptest.NewRecorder()
-		var u Usage
+		var u ir.Usage
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		if code, msg := s.serveClaudeSubscription(rec, req, provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u); code != 200 {
 			t.Fatalf("%s: %d %s", what, code, msg)

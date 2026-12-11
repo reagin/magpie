@@ -5,31 +5,10 @@ import (
 	"encoding/json"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// Format is the shape a client asked the answer to come in (structured
-// output), read from whichever API it spoke: Responses' text.format,
-// Chat's response_format, Anthropic's output_config.format, Gemini's
-// generationConfig.responseMimeType with its schema. Each API it is built
-// for again asks for it in its own words; one that can't is told it in
-// the system prompt (inSystem).
-type Format struct {
-	// Type is "json_schema" (Schema holds the schema the answer fits) or
-	// "json_object" (any JSON object).
-	Type string
-	// Name and Description are json_schema's, as OpenAI's APIs take them;
-	// Name is "response" where the client's API has none.
-	Name, Description string
-	Schema            json.RawMessage
-	// Strict is the client's strict, nil when it said none.
-	Strict *bool
-	// told is a JSON object the system prompt already asks for in words:
-	// a schema's (asObject) or a Gemini client's any JSON value
-	// (parseGemini), which inSystem doesn't say again.
-	told bool
-}
 
 // formatName is the name a schema goes under when the client's API names
 // none (Anthropic's, Gemini's): OpenAI requires one.
@@ -40,7 +19,7 @@ const formatName = "response"
 // response_format ({type, json_schema: {name, schema, strict,
 // description}}). nil for {type: "text"}, the default, and for anything
 // else.
-func openAIFormat(raw json.RawMessage) *Format {
+func openAIFormat(raw json.RawMessage) *ir.Format {
 	var f struct {
 		Type        string          `json:"type"`
 		Name        string          `json:"name"`
@@ -59,71 +38,21 @@ func openAIFormat(raw json.RawMessage) *Format {
 	}
 	switch f.Type {
 	case "json_object":
-		return &Format{Type: "json_object"}
+		return &ir.Format{Type: "json_object"}
 	case "json_schema":
 		if js := f.JSONSchema; js != nil {
 			f.Name, f.Description, f.Schema, f.Strict = js.Name, js.Description, js.Schema, js.Strict
 		}
 		if len(sentRaw(f.Schema)) == 0 {
 			// a schema of no shape is any JSON object
-			return &Format{Type: "json_object"}
+			return &ir.Format{Type: "json_object"}
 		}
 		if f.Name == "" {
 			f.Name = formatName
 		}
-		return &Format{Type: "json_schema", Name: f.Name, Description: f.Description, Schema: f.Schema, Strict: f.Strict}
+		return &ir.Format{Type: "json_schema", Name: f.Name, Description: f.Description, Schema: f.Schema, Strict: f.Strict}
 	}
 	return nil
-}
-
-// schema is the JSON schema the answer has to fit, nil when there is none
-// (no format, or any JSON object).
-func (f *Format) schema() json.RawMessage {
-	if f == nil || f.Type != "json_schema" {
-		return nil
-	}
-	return f.Schema
-}
-
-// responses is the format as Responses' text.format says it.
-func (f *Format) responses() map[string]any {
-	if f.Type != "json_schema" {
-		return map[string]any{"type": "json_object"}
-	}
-	out := map[string]any{"type": "json_schema", "name": f.Name, "schema": f.Schema}
-	if f.Description != "" {
-		out["description"] = f.Description
-	}
-	if f.Strict != nil {
-		out["strict"] = *f.Strict
-	}
-	return out
-}
-
-// chat is the format as Chat's response_format says it.
-func (f *Format) chat() map[string]any {
-	if f.Type != "json_schema" {
-		return map[string]any{"type": "json_object"}
-	}
-	js := map[string]any{"name": f.Name, "schema": f.Schema}
-	if f.Description != "" {
-		js["description"] = f.Description
-	}
-	if f.Strict != nil {
-		js["strict"] = *f.Strict
-	}
-	return map[string]any{"type": "json_schema", "json_schema": js}
-}
-
-// instruction is the format said in words, for a model whose API can't be
-// asked for it: Anthropic's Messages for any JSON object (its
-// output_config.format takes a schema only), a bridge to a vendor's own
-// API, or an upstream that turned the field away (formatRefused).
-func (f *Format) instruction() string {
-	if s := f.schema(); len(s) > 0 {
-		return "Respond with a single JSON value and nothing else, matching this JSON schema:\n" + string(s) + "."
-	}
-	return "Respond with a single JSON object and nothing else."
 }
 
 // inSystem is r with its format told in the system prompt instead of
@@ -134,8 +63,8 @@ func (r *Request) inSystem() *Request {
 	}
 	q := *r
 	q.Format, q.FormatTold = nil, true
-	if !r.Format.told {
-		q.System = withLine(q.System, r.Format.instruction())
+	if !r.Format.Told {
+		q.System = withLine(q.System, r.Format.Instruction())
 	}
 	return &q
 }
@@ -170,8 +99,8 @@ func (r *Request) asObject() *Request {
 		return r
 	}
 	q := *r
-	q.Format = &Format{Type: "json_object", told: true}
-	q.System = withLine(q.System, r.Format.instruction())
+	q.Format = &ir.Format{Type: "json_object", Told: true}
+	q.System = withLine(q.System, r.Format.Instruction())
 	return &q
 }
 
@@ -186,7 +115,7 @@ func withLine(system, s string) string {
 // bodyFormat is the format a body passed through as the client sent it
 // asks for, nil when it asks for none: Responses' text.format, Chat's
 // response_format, Anthropic's output_config.format.
-func bodyFormat(proto provider.Protocol, body []byte) *Format {
+func bodyFormat(proto provider.Protocol, body []byte) *ir.Format {
 	switch proto {
 	case provider.Responses:
 		return openAIFormat(json.RawMessage(fastjson.TopGet(body, "text").Get("format").Raw))
@@ -194,7 +123,7 @@ func bodyFormat(proto provider.Protocol, body []byte) *Format {
 		return openAIFormat(json.RawMessage(fastjson.TopGet(body, "response_format").Raw))
 	case provider.Anthropic:
 		if f := fastjson.TopGet(body, "output_config").Get("format"); f.Get("type").String() == "json_schema" && f.Get("schema").IsObject() {
-			return &Format{Type: "json_schema", Name: formatName, Schema: json.RawMessage(f.Get("schema").Raw)}
+			return &ir.Format{Type: "json_schema", Name: formatName, Schema: json.RawMessage(f.Get("schema").Raw)}
 		}
 	}
 	return nil
@@ -216,7 +145,7 @@ func formatInBody(proto provider.Protocol, body []byte, object bool) ([]byte, bo
 	if dec.Decode(&m) != nil {
 		return body, false
 	}
-	line := f.instruction()
+	line := f.Instruction()
 	switch proto {
 	case provider.Responses:
 		text, _ := m["text"].(map[string]any)

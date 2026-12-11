@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -184,7 +185,7 @@ func TestClaudeSilentTurnFailsAfterKeepalive(t *testing.T) {
 		t.Run(string(proto)+"/bridge", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				const why = "Claude Code did not take the message"
-				events := make(chan Event)
+				events := make(chan ir.Event)
 				quit := make(chan struct{})
 				defer close(quit)
 				rec := httptest.NewRecorder()
@@ -195,11 +196,11 @@ func TestClaudeSilentTurnFailsAfterKeepalive(t *testing.T) {
 					if !rec.Flushed || rec.Code != http.StatusOK {
 						t.Error("the stream did not open while Claude Code was quiet")
 					}
-					events <- Event{Kind: KError, Text: why, Status: http.StatusBadGateway}
+					events <- ir.Event{Kind: ir.KError, Text: why, Status: http.StatusBadGateway}
 					close(events)
 				}()
-				var usage Usage
-				code, msg := relay(rec, r, proto, "Claude Code", &Request{Model: "claude-sonnet-5-5", Stream: true}, keepBridgeHeard(events, quit), &usage,
+				var usage ir.Usage
+				code, msg := relay(rec, r, proto, "Claude Code", &Request{Request: ir.Request{Model: "claude-sonnet-5-5", Stream: true}}, keepBridgeHeard(events, quit), &usage,
 					func() { t.Error("tried to abort with an HTTP error after the stream opened") }, nil,
 					func(_, _ string, ok bool) {
 						if ok {
@@ -222,19 +223,19 @@ func TestClaudeSilentTurnFailsAfterKeepalive(t *testing.T) {
 				hw.streams = true
 				hw.alive = &keptAlive{proto: proto, model: "claude/claude-sonnet-5-5", told: time.Now()}
 				stop := hw.watch()
-				events := make(chan Event)
+				events := make(chan ir.Event)
 				go func() {
 					time.Sleep(keepHeldAfter + watchEvery)
 					synctest.Wait()
 					if !rec.Flushed || rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ": keepalive") {
 						t.Error("the held stream did not send a keepalive while Claude Code was quiet")
 					}
-					events <- Event{Kind: KError, Text: why, Status: http.StatusBadGateway}
+					events <- ir.Event{Kind: ir.KError, Text: why, Status: http.StatusBadGateway}
 					close(events)
 				}()
-				var usage Usage
+				var usage ir.Usage
 				aborted := false
-				code, msg := relay(hw, r, proto, "Claude Code", &Request{Model: "claude-sonnet-5-5", Stream: true}, events, &usage,
+				code, msg := relay(hw, r, proto, "Claude Code", &Request{Request: ir.Request{Model: "claude-sonnet-5-5", Stream: true}}, events, &usage,
 					func() { aborted = true }, nil,
 					func(_, _ string, _ bool) {
 						t.Error("ended should not run for a held pre-stream failure")
@@ -271,18 +272,18 @@ func TestRelayUnendedReplyFails(t *testing.T) {
 	for _, said := range []string{"", "half an ans"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(fmt.Sprintf("said=%q/stream=%v", said, stream), func(t *testing.T) {
-				events := make(chan Event, 4)
-				events <- Event{Kind: KStart, Model: "claude-sonnet-5-5"}
+				events := make(chan ir.Event, 4)
+				events <- ir.Event{Kind: ir.KStart, Model: "claude-sonnet-5-5"}
 				if said != "" {
-					events <- Event{Kind: KText, Text: said}
+					events <- ir.Event{Kind: ir.KText, Text: said}
 				}
 				close(events)
 				rec := httptest.NewRecorder()
 				r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
-				var u Usage
+				var u ir.Usage
 				var ok bool
 				aborted := false
-				code, msg := relay(rec, r, provider.Chat, "Claude Code", &Request{Model: "claude-sonnet-5-5", Stream: stream}, events, &u,
+				code, msg := relay(rec, r, provider.Chat, "Claude Code", &Request{Request: ir.Request{Model: "claude-sonnet-5-5", Stream: stream}}, events, &u,
 					func() { aborted = true }, nil, func(_, _ string, o bool) { ok = o })
 				if msg == "" || ok {
 					t.Fatalf("status %d, failed %q, ended ok %v:\n%s", code, msg, ok, rec.Body.String())

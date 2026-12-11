@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -123,7 +124,7 @@ func TestAnthropicStopSequenceKeepsOtherProtocolsNative(t *testing.T) {
 func TestTranslatedMessagesRetainsStopSequence(t *testing.T) {
 	stream := stopSequenceStream(`"stop_sequence"`, `"STOP"`)
 	var lines []string
-	if err := readSSE(strings.NewReader(stream), func(_, data string) error {
+	if err := sseio.Read(strings.NewReader(stream), func(_, data string) error {
 		lines = append(lines, data)
 		return nil
 	}); err != nil {

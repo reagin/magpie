@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -257,16 +258,16 @@ export async function onRequest(body,ctx) {
 func TestGatewayQueryUsesUserWords(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		messages []Message
+		messages []ir.Message
 		want     string
 	}{
-		{"Codex environment", []Message{userMsg(envContext, "Quartz codename?")}, "Quartz codename?"},
-		{"agent notices", []Message{userMsg("Quartz codename?"), userMsg(pluginRef, taskNotification)}, "Quartz codename?"},
-		{"tool-only increment", []Message{{Role: "user", Parts: []Part{{Kind: ToolResult, Text: "QUARTZ-8413"}}}}, ""},
-		{"context only", []Message{userMsg(envContext)}, ""},
+		{"Codex environment", []ir.Message{userMsg(envContext, "Quartz codename?")}, "Quartz codename?"},
+		{"agent notices", []ir.Message{userMsg("Quartz codename?"), userMsg(pluginRef, taskNotification)}, "Quartz codename?"},
+		{"tool-only increment", []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, Text: "QUARTZ-8413"}}}}, ""},
+		{"context only", []ir.Message{userMsg(envContext)}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := gatewayQuery(&Request{Messages: tc.messages}); got != tc.want {
+			if got := gatewayQuery(&Request{Request: ir.Request{Messages: tc.messages}}); got != tc.want {
 				t.Fatalf("query %q, want %q", got, tc.want)
 			}
 		})

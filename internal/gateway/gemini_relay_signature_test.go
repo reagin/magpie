@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -113,10 +114,14 @@ func TestRelaySignatureNotToAnother(t *testing.T) {
 	if out := string(chatCallSignatures(body, false, "other-relay", true)); strings.Contains(out, "extra_content") || strings.Contains(out, sigMark) {
 		t.Errorf("another relay was sent %s", out)
 	}
-	r := &Request{Messages: []Message{
-		{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: "call_a", Name: "a", Signature: sig}}},
-		{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: "call_a", Text: "x"}}},
-	}}
+	r := &Request{
+		Request: ir.Request{
+			Messages: []ir.Message{
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "call_a", Name: "a", Signature: sig}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "call_a", Text: "x"}}},
+			},
+		},
+	}
 	signer := *r
 	signer.signer = "peta-gemini"
 	if out := string(buildChat(&signer, "gemini-4-argon", "api.peta.example.com", false)); !strings.Contains(out, sig) {

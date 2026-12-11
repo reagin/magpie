@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // What Claude Code 2.1.316 wrote, in -p and in its interactive mode
@@ -81,7 +83,7 @@ func joined(parts ...[]string) []string {
 
 // claudeEvents runs lines through readOutput and says what the reply's
 // segment was told, up to its end.
-func claudeEvents(t *testing.T, lines []string) []Event {
+func claudeEvents(t *testing.T, lines []string) []ir.Event {
 	t.Helper()
 	run := &subscriptionRun{}
 	segment := run.attach()
@@ -93,7 +95,7 @@ func claudeEvents(t *testing.T, lines []string) []Event {
 		}
 	}()
 	t.Cleanup(func() { pw.Close() })
-	var evs []Event
+	var evs []ir.Event
 	timeout := time.After(10 * time.Second)
 	for {
 		select {

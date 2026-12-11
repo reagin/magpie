@@ -3,6 +3,8 @@ package gateway
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 // unfence is said with a code fence around the whole of it taken off, and
@@ -29,18 +31,18 @@ func unfence(said string) (string, bool) {
 
 // unfencedResult is res with its answer's fence taken off, for a client that
 // asked for structured output.
-func unfencedResult(res Result, r *Request) Result {
+func unfencedResult(res ir.Result, r *Request) ir.Result {
 	if !r.wantsJSON() {
 		return res
 	}
-	var parts []Part
+	var parts []ir.Part
 	for i, p := range res.Parts {
-		if p.Kind != Text {
+		if p.Kind != ir.Text {
 			continue
 		}
 		if t, ok := unfence(p.Text); ok {
 			if parts == nil {
-				parts = append([]Part(nil), res.Parts...)
+				parts = append([]ir.Part(nil), res.Parts...)
 			}
 			parts[i].Text = t
 		}
@@ -62,9 +64,9 @@ type fenceEncoder struct {
 	past    bool // the text began otherwise; nothing is held now
 }
 
-func (e *fenceEncoder) event(ev Event) {
-	if ev.Kind != KText {
-		if ev.Kind != KStart && ev.Kind != KUsage {
+func (e *fenceEncoder) event(ev ir.Event) {
+	if ev.Kind != ir.KText {
+		if ev.Kind != ir.KStart && ev.Kind != ir.KUsage {
 			e.flush()
 		}
 		e.streamEncoder.event(ev)
@@ -98,7 +100,7 @@ func (e *fenceEncoder) flush() {
 		t = u
 	}
 	if t != "" {
-		e.streamEncoder.event(Event{Kind: KText, Text: t})
+		e.streamEncoder.event(ir.Event{Kind: ir.KText, Text: t})
 	}
 }
 

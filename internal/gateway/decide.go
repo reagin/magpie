@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
@@ -631,7 +632,7 @@ func (s *Server) keepDecide(ctx context.Context, p provider.Provider, rec *usage
 	rec.RouteID = tr.ID
 	call := Call{Route: tr.ID, Time: rec.Time, From: provider.Chat, To: provider.Chat, Model: model, Provider: p.ID,
 		Agent: rec.Agent, Kind: "routing", Status: rec.Status, Millis: rec.Millis, Error: rec.Error,
-		Usage: Usage{Input: rec.Input, Output: rec.Output}}
+		Usage: ir.Usage{Input: rec.Input, Output: rec.Output}}
 	if d.sent != nil {
 		rec.Archive = archiveOwn(call, d.sent, d.body, d.status, d.header, d.answer)
 		call.Archive = rec.Archive
@@ -889,7 +890,7 @@ func withEffort(proto provider.Protocol, body []byte, effort string) []byte {
 			return withFields(body, map[string]any{"output_config": oc})
 		case "enabled":
 			// the budget must leave room for the answer
-			budget := budgetOf(effort)
+			budget := ir.BudgetOf(effort)
 			if v.MaxTokens > 0 {
 				budget = min(budget, v.MaxTokens-1)
 			}
@@ -929,13 +930,13 @@ func requestEffort(proto provider.Protocol, body []byte) string {
 	if fastjson.Decode(body, &v) != nil || v.Thinking == nil || v.Thinking.Type != "enabled" && v.Thinking.Type != "adaptive" {
 		return ""
 	}
-	if e := effortOf(v.OutputConfig.Effort); e != "" {
+	if e := ir.EffortOf(v.OutputConfig.Effort); e != "" {
 		return e
 	}
 	if e := turnEffort(body); e != "" {
 		return e
 	}
-	return effortOfBudget(v.Thinking.Budget)
+	return ir.EffortOfBudget(v.Thinking.Budget)
 }
 
 // outputConfigEffort is the effort an Anthropic request's output_config
@@ -958,12 +959,12 @@ func outputConfigEffort(body []byte) string {
 	if fastjson.Decode(body, &v) != nil {
 		return ""
 	}
-	if e := effortOf(v.OutputConfig.Effort); e != "" {
+	if e := ir.EffortOf(v.OutputConfig.Effort); e != "" {
 		return e
 	}
 	for i := len(v.Messages) - 1; i >= 0; i-- {
 		if oc := v.Messages[i].OutputConfig; oc != nil {
-			if e := effortOf(oc.Effort); e != "" {
+			if e := ir.EffortOf(oc.Effort); e != "" {
 				return e
 			}
 		}
@@ -992,24 +993,24 @@ func sentEffortIf(p provider.Provider, model string, proto provider.Protocol, bo
 }
 
 // fitFor is the effort a request asking for want goes to model at, at p:
-// the level of its own nearest (fitEffort), and for a model known to have
+// the level of its own nearest (ir.FitEffort), and for a model known to have
 // none to pick from — a thinking switch alone, as Xiaomi's mimo-v2.6-flash
 // has — no more than high, which it takes where it turns max away (#214).
 // A model whose levels just aren't known is asked as the agent asked.
 func fitFor(p provider.Provider, model, want string) string {
 	levels := p.Efforts(model)
-	e := fitEffort(want, levels)
-	if len(levels) == 0 && slices.Index(effortRank, e) > slices.Index(effortRank, "high") && p.Levelless(model) {
+	e := ir.FitEffort(want, levels)
+	if len(levels) == 0 && slices.Index(ir.EffortRank, e) > slices.Index(ir.EffortRank, "high") && p.Levelless(model) {
 		return "high"
 	}
 	return e
 }
 
 // fitLevel is the level of the model's own nearest the one picked for it
-// (fitEffort); one whose levels aren't known isn't asked for more than
+// (ir.FitEffort); one whose levels aren't known isn't asked for more than
 // high, which every vendor with levels takes.
 func fitLevel(want string, levels []string) string {
-	level := fitEffort(want, levels)
+	level := ir.FitEffort(want, levels)
 	if len(levels) == 0 && level == "xhigh" {
 		level = "high"
 	}
@@ -1018,16 +1019,16 @@ func fitLevel(want string, levels []string) string {
 
 // levelBeside is the output_config an Anthropic request asked to think at
 // level with a budget alone is sent with, naming level, when that budget
-// reads back as another level: budgetOf gives xhigh and max the same
+// reads back as another level: ir.BudgetOf gives xhigh and max the same
 // 32000, so max went on as xhigh wherever the request was read back into a
-// level (parseAnthropicRequest's effortOfBudget) — a Codex account's
+// level (parseAnthropicRequest's ir.EffortOfBudget) — a Codex account's
 // gpt-6-luna, which takes max, was sent xhigh for Memory's Max (xMopf7RF
 // on X). output_config.effort is read before the budget. A Claude before
 // adaptive thinking is sent the budget alone, as the searcher asks one
 // (searchBody): that effort isn't its. nil when nothing is to be added;
 // oc is the request's own output_config, kept beside it.
 func levelBeside(body []byte, oc map[string]any, level string) map[string]any {
-	if effortOfBudget(budgetOf(level)) == level {
+	if ir.EffortOfBudget(ir.BudgetOf(level)) == level {
 		return nil
 	}
 	if model := fastjson.TopGet(body, "model").String(); !adaptiveOnly(model) {
@@ -1080,12 +1081,12 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 		if effort == "none" {
 			return withFields(body, map[string]any{"thinking": map[string]any{"type": "disabled"}})
 		}
-		level := effortOf(effort) // in Anthropic's words: minimal is low
+		level := ir.EffortOf(effort) // in Anthropic's words: minimal is low
 		if v.Thinking != nil && (v.Thinking.Type == "enabled" || v.Thinking.Type == "adaptive") {
 			return withEffort(proto, body, level)
 		}
 		// asked to think, with room left for the answer
-		budget := budgetOf(level)
+		budget := ir.BudgetOf(level)
 		if v.MaxTokens > 0 {
 			budget = min(budget, v.MaxTokens-1)
 		}
@@ -1204,9 +1205,9 @@ func withGeminiEffortFor(body []byte, model, effort string, efforts []string) []
 		tc["includeThoughts"] = include
 	}
 	// the level as fitted to the model's own (a Gemini 3 Flash takes
-	// minimal), in effortRank's words
+	// minimal), in ir.EffortRank's words
 	level := strings.ToLower(strings.TrimSpace(effort))
-	if l := effortOf(level); l != "" && level != "none" && level != "minimal" {
+	if l := ir.EffortOf(level); l != "" && level != "none" && level != "minimal" {
 		level = l
 	}
 	switch off, least, most, ok := vertexBudgets(m); {
@@ -1216,14 +1217,14 @@ func withGeminiEffortFor(body []byte, model, effort string, efforts []string) []
 		// when thinking is enabled")
 		tc = map[string]any{"thinkingBudget": off}
 	case ok:
-		tc["thinkingBudget"] = min(max(budgetOf(effortOf(level)), least), most)
+		tc["thinkingBudget"] = min(max(ir.BudgetOf(ir.EffortOf(level)), least), most)
 	case strings.HasPrefix(m, "gemini-"):
-		switch at := slices.Index(effortRank, level); {
-		case level == "none" || at >= 0 && at < slices.Index(effortRank, "low"):
+		switch at := slices.Index(ir.EffortRank, level); {
+		case level == "none" || at >= 0 && at < slices.Index(ir.EffortRank, "low"):
 			if level != "minimal" {
 				level = "low"
 			}
-		case at > slices.Index(effortRank, "high"):
+		case at > slices.Index(ir.EffortRank, "high"):
 			// above high only where the provider or catalog lists such a
 			// level: Gemini 4 Hydrogen takes xhigh, every Gemini before it
 			// high at most
@@ -1233,7 +1234,7 @@ func withGeminiEffortFor(body []byte, model, effort string, efforts []string) []
 				ls = catalog.EffortsOf(m)
 			}
 			if len(ls) > 0 {
-				if l := catalog.NearestEffort(level, ls); slices.Index(effortRank, l) > slices.Index(effortRank, "high") {
+				if l := catalog.NearestEffort(level, ls); slices.Index(ir.EffortRank, l) > slices.Index(ir.EffortRank, "high") {
 					fit = l
 				}
 			}
@@ -1278,13 +1279,13 @@ func groupLevels(g provider.Group, ms []provider.Member, c candidate) []string {
 }
 
 // withinLevels is want, when levels offer it, else the level of levels
-// nearest it (fitEffort). Codex's ultra is max with agents of its own, so
+// nearest it (ir.FitEffort). Codex's ultra is max with agents of its own, so
 // a group that offers max offers it too.
 func withinLevels(want string, levels []string) string {
 	if want == "" || len(levels) == 0 || slices.Contains(levels, want) || want == "ultra" && slices.Contains(levels, "max") {
 		return want
 	}
-	return fitEffort(want, levels)
+	return ir.FitEffort(want, levels)
 }
 
 // agentEffort is the reasoning level a request asks for in its own API's

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -120,7 +121,7 @@ func TestBuildCodeAssistForAntigravity(t *testing.T) {
 }
 
 func TestCodeAssistDecoder(t *testing.T) {
-	var got []Event
+	var got []ir.Event
 	d := &codeAssistDecoder{}
 	for _, line := range []string{
 		`{"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"let me see","thought":true}]}}],"modelVersion":"gemini-2.5-pro","responseId":"r1"},"traceId":"t"}`,
@@ -128,9 +129,9 @@ func TestCodeAssistDecoder(t *testing.T) {
 		`{"response":{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"a"}},"thoughtSignature":"abc"}]},"finishReason":"STOP"}],
 			"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":10,"thoughtsTokenCount":20,"cachedContentTokenCount":40}}}`,
 	} {
-		d.decode(line, func(ev Event) { got = append(got, ev) })
+		d.decode(line, func(ev ir.Event) { got = append(got, ev) })
 	}
-	kinds := []EventKind{KStart, KThink, KText, KToolStart, KToolArgs, KStop, KUsage}
+	kinds := []ir.EventKind{ir.KStart, ir.KThink, ir.KText, ir.KToolStart, ir.KToolArgs, ir.KStop, ir.KUsage}
 	if len(got) != len(kinds) {
 		t.Fatalf("events = %+v", got)
 	}
@@ -145,13 +146,13 @@ func TestCodeAssistDecoder(t *testing.T) {
 	if got[5].Stop != "tool" {
 		t.Errorf("stop = %q", got[5].Stop)
 	}
-	if u := got[6].Usage; u != (Usage{Input: 60, CacheRead: 40, Output: 30, Reasoning: 20}) {
+	if u := got[6].Usage; u != (ir.Usage{Input: 60, CacheRead: 40, Output: 30, Reasoning: 20}) {
 		t.Errorf("usage = %+v", u)
 	}
 
-	var errs []Event
-	(&codeAssistDecoder{}).decode(`{"error":{"code":429,"message":"quota"}}`, func(ev Event) { errs = append(errs, ev) })
-	if len(errs) != 1 || errs[0].Kind != KError || errs[0].Text != "quota" {
+	var errs []ir.Event
+	(&codeAssistDecoder{}).decode(`{"error":{"code":429,"message":"quota"}}`, func(ev ir.Event) { errs = append(errs, ev) })
+	if len(errs) != 1 || errs[0].Kind != ir.KError || errs[0].Text != "quota" {
 		t.Errorf("error events = %+v", errs)
 	}
 }
@@ -306,19 +307,19 @@ func TestCodeAssistTextCalls(t *testing.T) {
 		{"not a call", []string{chunk(text("say call:default_api: or recall"), ""), chunk(text(" ca"), "STOP")},
 			"say call:default_api: or recall ca", nil, "stop"},
 	} {
-		var col collector
+		var col ir.Collector
 		dec := (&codeAssistDecoder{}).decode
 		for _, ch := range c.chunks {
-			dec(ch, col.add)
+			dec(ch, col.Add)
 		}
-		res := col.finish()
+		res := col.Finish()
 		var got string
 		var calls []call
 		for _, p := range res.Parts {
 			switch p.Kind {
-			case Text:
+			case ir.Text:
 				got += p.Text
-			case ToolCall:
+			case ir.ToolCall:
 				calls = append(calls, call{p.Name, string(p.Args)})
 			}
 		}

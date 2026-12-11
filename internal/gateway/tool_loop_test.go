@@ -13,6 +13,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -422,12 +423,12 @@ func TestToolLoopLetsProgressBy(t *testing.T) {
 // (whatever their keys' order), its result less what Codex writes of the
 // run, and whether it failed; never the call's id.
 func TestToolLoopSums(t *testing.T) {
-	call := func(id, name, args string) Part {
-		return Part{Kind: ToolCall, ID: id, Name: name, Args: json.RawMessage(args)}
+	call := func(id, name, args string) ir.Part {
+		return ir.Part{Kind: ir.ToolCall, ID: id, Name: name, Args: json.RawMessage(args)}
 	}
-	result := func(id, text string) Part { return Part{Kind: ToolResult, CallID: id, Text: text} }
-	sum := func(c, r Part) uint64 {
-		e, ok := exchangeOf([]Part{c}, []Part{r})
+	result := func(id, text string) ir.Part { return ir.Part{Kind: ir.ToolResult, CallID: id, Text: text} }
+	sum := func(c, r ir.Part) uint64 {
+		e, ok := exchangeOf([]ir.Part{c}, []ir.Part{r})
 		if !ok {
 			t.Fatal("no exchange")
 		}
@@ -441,7 +442,7 @@ func TestToolLoopSums(t *testing.T) {
 		sum(call("c", "read", `{"path":"y","limit":2}`), result("c", "Wall time: 0.0246 seconds\nOutput:\nfn x()")),
 		sum(call("d", "grep", `{"path":"x","limit":2}`), result("d", "Wall time: 0.0246 seconds\nOutput:\nfn x()")),
 		sum(call("e", "read", `{"path":"x","limit":2}`), result("e", "Wall time: 0.0246 seconds\nOutput:\nfn y()")),
-		sum(call("f", "read", `{"path":"x","limit":2}`), Part{Kind: ToolResult, CallID: "f", Text: "Wall time: 0.0246 seconds\nOutput:\nfn x()", IsError: true}),
+		sum(call("f", "read", `{"path":"x","limit":2}`), ir.Part{Kind: ir.ToolResult, CallID: "f", Text: "Wall time: 0.0246 seconds\nOutput:\nfn x()", IsError: true}),
 	}
 	for i, s := range same {
 		if s != base {
@@ -454,10 +455,10 @@ func TestToolLoopSums(t *testing.T) {
 		}
 	}
 	// a turn with no call, or no result, is no exchange
-	if _, ok := exchangeOf([]Part{{Kind: Text, Text: "done"}}, []Part{result("a", "x")}); ok {
+	if _, ok := exchangeOf([]ir.Part{{Kind: ir.Text, Text: "done"}}, []ir.Part{result("a", "x")}); ok {
 		t.Error("a turn with no call is an exchange")
 	}
-	if _, ok := exchangeOf([]Part{call("a", "read", `{}`)}, []Part{{Kind: Text, Text: "stop"}}); ok {
+	if _, ok := exchangeOf([]ir.Part{call("a", "read", `{}`)}, []ir.Part{{Kind: ir.Text, Text: "stop"}}); ok {
 		t.Error("a turn with no result is an exchange")
 	}
 }
@@ -510,12 +511,12 @@ func TestTailOfReadsInPlace(t *testing.T) {
 // Any other call, however it is named, is still a loop.
 func TestToolLoopLetsWaitsBy(t *testing.T) {
 	loopOf := func(name, args string) bool {
-		var msgs []Message
+		var msgs []ir.Message
 		for i := range toolLoopRepeats + 2 {
 			id := fmt.Sprintf("call_%d", i)
 			msgs = append(msgs,
-				Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: id, Name: name, Args: json.RawMessage(args)}}},
-				Message{Role: "user", Parts: []Part{{Kind: ToolResult, CallID: id, Text: "ok"}}})
+				ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: id, Name: name, Args: json.RawMessage(args)}}},
+				ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: id, Text: "ok"}}})
 		}
 		_, ok := toolLoopOf(msgs)
 		return ok

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -80,19 +81,19 @@ func TestClaudeInternalMessagesKeepCacheWrites(t *testing.T) {
 				defer close(done)
 				run.readOutput(strings.NewReader(strings.Join(lines, "\n") + "\n"))
 			}()
-			var client Usage
+			var client ir.Usage
 			var starts, stops int
 			var text string
 			for e := range seg {
 				switch e.Kind {
-				case KStart:
+				case ir.KStart:
 					starts++
-					client.add(e.Usage)
-				case KUsage:
-					client.add(e.Usage)
-				case KStop:
+					client.Add(e.Usage)
+				case ir.KUsage:
+					client.Add(e.Usage)
+				case ir.KStop:
 					stops++
-				case KText:
+				case ir.KText:
 					text += e.Text
 				}
 			}
@@ -104,7 +105,7 @@ func TestClaudeInternalMessagesKeepCacheWrites(t *testing.T) {
 			if client.CacheWrite != tc.told || client.CacheWrite1h != 0 || client.Output != 12 {
 				t.Fatalf("internal-message usage = writes %d/%d, output %d; want the last message's %d/0, 12", client.CacheWrite, client.CacheWrite1h, client.Output, tc.told)
 			}
-			if b := client.billed(); b.CacheWrite != 50 || b.CacheWrite1h != tc.hour {
+			if b := client.Billed(); b.CacheWrite != 50 || b.CacheWrite1h != tc.hour {
 				t.Fatalf("billed writes %d/%d, want 50/%d", b.CacheWrite, b.CacheWrite1h, tc.hour)
 			}
 			wantUsageSplit(t, client, &aCacheCreation{Ephemeral5m: tc.told})

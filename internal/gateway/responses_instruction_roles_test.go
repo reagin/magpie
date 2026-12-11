@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -62,7 +63,7 @@ func TestResponsesInstructionRolesThroughSearch(t *testing.T) {
 			}
 			for i, want := range messages {
 				m := got.Input[i]
-				if m.Type != "message" || m.Role != want.role || text(responsesParts(m.Content)) != want.text {
+				if m.Type != "message" || m.Role != want.role || ir.JoinedText(responsesParts(m.Content)) != want.text {
 					t.Errorf("input[%d]: %s %s %s, want %s %q", i, m.Type, m.Role, m.Content, want.role, want.text)
 				}
 			}
@@ -79,13 +80,19 @@ func TestResponsesInstructionsOtherAPIsUnchanged(t *testing.T) {
 		codexItem("assistant", "The plan is ready.") + `,` +
 		codexItem("developer", "Default: implement the plan.") + `,` +
 		codexItem("user", "Implement it.") + `]}`)
-	native := &Request{Model: "example-model", System: "You are Codex.", Messages: []Message{
-		{Role: "developer", Parts: []Part{{Kind: Text, Text: "Plan: do not edit files."}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "Plan a change."}}},
-		{Role: "assistant", Parts: []Part{{Kind: Text, Text: "The plan is ready."}}},
-		{Role: "developer", Parts: []Part{{Kind: Text, Text: "Default: implement the plan."}}},
-		{Role: "user", Parts: []Part{{Kind: Text, Text: "Implement it."}}},
-	}}
+	native := &Request{
+		Request: ir.Request{
+			Model:  "example-model",
+			System: "You are Codex.",
+			Messages: []ir.Message{
+				{Role: "developer", Parts: []ir.Part{{Kind: ir.Text, Text: "Plan: do not edit files."}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "Plan a change."}}},
+				{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "The plan is ready."}}},
+				{Role: "developer", Parts: []ir.Part{{Kind: ir.Text, Text: "Default: implement the plan."}}},
+				{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "Implement it."}}},
+			},
+		},
+	}
 	legacy, err := parse(provider.Responses, body)
 	if err != nil {
 		t.Fatal(err)

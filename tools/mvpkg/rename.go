@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"strings"
 )
 
@@ -19,12 +20,28 @@ func renameInPackage(dir string, specs []string) {
 		if !ok {
 			fail("bad spec %q", spec)
 		}
-		obj := scope.Lookup(old)
+		var obj types.Object
+		if tname, member, ok := strings.Cut(old, "."); ok {
+			// T.member: a field or method of T, by object
+			tn, _ := scope.Lookup(tname).(*types.TypeName)
+			if tn == nil {
+				fail("no type %s", tname)
+			}
+			if o, _, _ := types.LookupFieldOrMethod(tn.Type(), true, pkg.Types, member); o != nil {
+				obj = o
+			}
+			if o, _, _ := types.LookupFieldOrMethod(tn.Type(), true, pkg.Types, nw); o != nil {
+				fail("%s.%s is taken", tname, nw)
+			}
+			old = member
+		} else {
+			obj = scope.Lookup(old)
+			if scope.Lookup(nw) != nil {
+				fail("%s is taken", nw)
+			}
+		}
 		if obj == nil {
 			fail("no declaration %s", old)
-		}
-		if scope.Lookup(nw) != nil {
-			fail("%s is taken", nw)
 		}
 		n := 0
 		visit := func(id *ast.Ident) {
@@ -38,7 +55,7 @@ func renameInPackage(dir string, specs []string) {
 			}
 		}
 		for id, o := range info.Uses {
-			if o == obj {
+			if o == obj || originOf(o) == obj {
 				visit(id)
 			}
 		}

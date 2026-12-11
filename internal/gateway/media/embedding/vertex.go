@@ -1,4 +1,4 @@
-package gateway
+package embedding
 
 import (
 	"context"
@@ -10,10 +10,11 @@ import (
 	"math"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// nativeAt asks Vertex AI's Gemini embedding models (gemini-embedding-001,
+// At asks Vertex AI's Gemini embedding models (gemini-embedding-001,
 // gemini-embedding-2…) on their own :embedContent, since Vertex AI has no
 // OpenAI-style /embeddings for them (#8799, chrisjian). The shape is
 // Google's own SDK's (python-genai's EMBED_CONTENT for a Vertex AI model
@@ -21,10 +22,10 @@ import (
 // embedContentConfig.outputDimensionality, and the answer's
 // embedding.values with usageMetadata.promptTokenCount. One text a
 // request: a list of more is turned away, as is a token list. nil for
-// every other provider, model and retrieval (rerank, decisions), which
-// are asked as before.
-func (j *jsonRetrieval) nativeAt(p provider.Provider, model string) (*vendorAsk, string) {
-	if !j.embeds || !p.IsVertex() || p.IsPlugin() || p.IsRemoteMagpie() || p.Account != nil {
+// every other provider and model, which are asked at OpenAI's
+// /embeddings.
+func At(req map[string]json.RawMessage, p provider.Provider, model string) (*media.Ask, string) {
+	if !p.IsVertex() || p.IsPlugin() || p.IsRemoteMagpie() || p.Account != nil {
 		return nil, ""
 	}
 	bare := strings.TrimPrefix(strings.TrimPrefix(model, "google/"), "models/")
@@ -32,9 +33,9 @@ func (j *jsonRetrieval) nativeAt(p provider.Provider, model string) (*vendorAsk,
 		return nil, ""
 	}
 	var input string
-	if err := json.Unmarshal(j.req["input"], &input); err != nil {
+	if err := json.Unmarshal(req["input"], &input); err != nil {
 		var list []string
-		if json.Unmarshal(j.req["input"], &list) != nil || len(list) != 1 {
+		if json.Unmarshal(req["input"], &list) != nil || len(list) != 1 {
 			return nil, "Vertex AI's " + bare + " embeds one text a request: send \"input\" as one string"
 		}
 		input = list[0]
@@ -43,7 +44,7 @@ func (j *jsonRetrieval) nativeAt(p provider.Provider, model string) (*vendorAsk,
 		return nil, "\"input\" is empty: there is nothing to embed"
 	}
 	body := map[string]any{"content": map[string]any{"parts": []map[string]string{{"text": input}}}}
-	if raw := j.req["dimensions"]; len(raw) > 0 && string(raw) != "null" {
+	if raw := req["dimensions"]; len(raw) > 0 && string(raw) != "null" {
 		var n int
 		if json.Unmarshal(raw, &n) != nil || n <= 0 {
 			return nil, "\"dimensions\" is a positive whole number"
@@ -51,7 +52,7 @@ func (j *jsonRetrieval) nativeAt(p provider.Provider, model string) (*vendorAsk,
 		body["embedContentConfig"] = map[string]any{"outputDimensionality": n}
 	}
 	var format string
-	json.Unmarshal(j.req["encoding_format"], &format)
+	json.Unmarshal(req["encoding_format"], &format)
 	switch format {
 	case "", "float", "base64":
 	default:
@@ -61,11 +62,11 @@ func (j *jsonRetrieval) nativeAt(p provider.Provider, model string) (*vendorAsk,
 	if err != nil {
 		return nil, err.Error()
 	}
-	return &vendorAsk{
-		url:   strings.TrimRight(p.Base(provider.Gemini), "/") + "/publishers/google/models/" + provider.GeminiModelPath(bare) + ":embedContent",
-		body:  out,
-		proto: provider.Gemini,
-		answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
+	return &media.Ask{
+		URL:   strings.TrimRight(p.Base(provider.Gemini), "/") + "/publishers/google/models/" + provider.GeminiModelPath(bare) + ":embedContent",
+		Body:  out,
+		Proto: provider.Gemini,
+		Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 			return vertexEmbedding(b, model, format == "base64")
 		},
 	}, ""

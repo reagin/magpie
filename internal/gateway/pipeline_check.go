@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media/speech"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -343,5 +344,5 @@ func (s *Server) checkCall(ctx context.Context, c *PipelineCheck, path, ctype st
 // silentWAV is d of silence as a 16 kHz mono 16-bit WAV file.
 func silentWAV(d time.Duration) []byte {
 	const rate = 16000
-	return pcmWAV(make([]byte, int(d.Seconds()*rate)*2), rate)
+	return speech.WAV(make([]byte, int(d.Seconds()*rate)*2), rate)
 }

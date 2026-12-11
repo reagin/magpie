@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/speech"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -103,6 +105,12 @@ func (sp *speechRequest) answerType(got string) string {
 
 // streams: the answer is copied to the client as it comes.
 func (sp *speechRequest) streams() bool { return true }
+
+// nativeAt is the request in p's vendor's own shape, where it has one
+// (speech.SpeakAt).
+func (sp *speechRequest) nativeAt(tr media.Transport, p provider.Provider, model string) (*media.Ask, string) {
+	return speech.SpeakAt(tr, sp.req, p, model)
+}
 
 // streamedRetrieval is a retrieval whose answer goes to the client as it comes,
 // not read whole first (serveRetrieval).

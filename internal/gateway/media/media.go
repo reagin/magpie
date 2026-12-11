@@ -99,7 +99,8 @@ func AspectAmong(size string, ratios []string) string {
 
 // Transport is what a media vendor's adapter asks of the server: a request
 // to the vendor, signed as the provider's requests are, a picture a caller
-// named by its URL, the client a vendor's own configuration is read with,
+// named by its URL, a file a vendor's answer named, the client a vendor's
+// own configuration is read with,
 // the wait a refusal asked for, and the status a failure is answered with. The adapters know the vendors; the
 // server knows how to reach them.
 type Transport interface {
@@ -110,6 +111,10 @@ type Transport interface {
 	// FetchPicture downloads an image a caller gave by URL, from public
 	// addresses only.
 	FetchPicture(ctx context.Context, url string) ([]byte, string, error)
+	// Fetch downloads at most limit bytes of a file a vendor's answer named
+	// by its URL, through p's proxy, from public addresses and p's own
+	// hosts only.
+	Fetch(ctx context.Context, p provider.Provider, url string, limit int64) ([]byte, error)
 	// Client is the HTTP client a vendor's own configuration is read with.
 	Client() *http.Client
 	// WithWait is ctx noting in *wait the Retry-After of a vendor's
@@ -118,4 +123,25 @@ type Transport interface {
 	// StatusOf is the status the gateway answers with for what a vendor
 	// said of a failure: 429 for a limit, 402 for credit, else 502.
 	StatusOf(said string) int
+}
+
+// Ask is one request in a vendor's own shape, for an API the gateway
+// otherwise asks in OpenAI's (speech, transcriptions, embeddings):
+// where it goes, the body, the API it is signed for, and how the vendor's
+// whole answer is turned into what the client is given (bytes,
+// Content-Type and the tokens it counted).
+type Ask struct {
+	URL   string
+	Body  []byte
+	Proto provider.Protocol
+	// Answer is given the request's context, for an answer that is a URL
+	// to fetch the audio from (DashScope's)
+	Answer func(ctx context.Context, b []byte) (out []byte, ctype string, in, outTokens int, err error)
+	// Sign, when set, signs the request in the vendor's own headers in
+	// place of p.Sign (openspeech's X-Api-Key)
+	Sign func(http.Header)
+	// Exchange, when set, asks the vendor itself, through client, in place
+	// of a POST of body: the answer's bytes for Answer, and its status
+	// (openspeech's ASR socket)
+	Exchange func(ctx context.Context, client *http.Client) ([]byte, int, error)
 }

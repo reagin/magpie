@@ -18,6 +18,8 @@ import (
 // (camelCase, or with a digit) are rewritten bare, never an English word.
 func rewriteComments(dir, sub string, mapping map[string]string, in []string) int {
 	parent := filepath.Base(dir)
+	inside := filepath.Join(dir, sub)
+	sub = filepath.Base(sub)
 	moved, ups, qualified := map[string]string{}, map[string]string{}, map[string]string{}
 	for o, n := range mapping {
 		if strings.HasPrefix(o, "^") {
@@ -27,7 +29,6 @@ func rewriteComments(dir, sub string, mapping map[string]string, in []string) in
 		moved[o] = n
 		qualified[parent+"."+o] = sub + "." + n
 	}
-	inside := filepath.Join(dir, sub)
 	changed := rewriteWith(dir, identifiers(moved), func(n string) string { return sub + "." + n })
 	changed += rewriteWith(inside, identifiers(moved), func(n string) string { return n })
 	changed += rewriteWith(dir, identifiers(ups), func(n string) string { return n })

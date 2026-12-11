@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/yetone/magpie/internal/gateway/media/speech"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -93,7 +94,7 @@ func (f *fakeOpenSpeech) tts(w http.ResponseWriter, r *http.Request) {
 // sequence and gunzipped payload.
 func sauFrameOf(t *testing.T, b []byte) (kind, flags byte, seq int32, payload []byte) {
 	t.Helper()
-	if len(b) < 12 || b[0] != 0x11 || b[2]&0x0f != sauGzip || b[1]&sauSeq == 0 {
+	if len(b) < 12 || b[0] != 0x11 || b[2]&0x0f != speech.SAUGzip || b[1]&speech.SAUSeq == 0 {
 		t.Errorf("frame header % x", b[:min(len(b), 12)])
 		return
 	}
@@ -119,11 +120,11 @@ func serverFrame(kind, flags byte, seq int32, code uint32, payload string) []byt
 	w := gzip.NewWriter(&z)
 	io.WriteString(w, payload)
 	w.Close()
-	f := []byte{0x11, kind<<4 | flags, sauJSON<<4 | sauGzip, 0}
-	if flags&sauSeq != 0 {
+	f := []byte{0x11, kind<<4 | flags, speech.SAUJSON<<4 | speech.SAUGzip, 0}
+	if flags&speech.SAUSeq != 0 {
 		f = binary.BigEndian.AppendUint32(f, uint32(seq))
 	}
-	if kind == sauError {
+	if kind == speech.SAUError {
 		f = binary.BigEndian.AppendUint32(f, code)
 	}
 	f = binary.BigEndian.AppendUint32(f, uint32(z.Len()))
@@ -149,12 +150,12 @@ func (f *fakeOpenSpeech) asr(t *testing.T, w http.ResponseWriter, r *http.Reques
 	}
 	kind, _, seq, payload := sauFrameOf(t, b)
 	var full map[string]any
-	if kind != sauFull || seq != 1 || json.Unmarshal(payload, &full) != nil || b[2]>>4 != sauJSON {
+	if kind != speech.SAUFull || seq != 1 || json.Unmarshal(payload, &full) != nil || b[2]>>4 != speech.SAUJSON {
 		t.Errorf("full request: type %d seq %d %s", kind, seq, payload)
 		return
 	}
 	// answered at once, as the server does, with no text yet
-	c.Write(ctx, websocket.MessageBinary, serverFrame(sauAnswer, sauSeq, 1, 0, `{"audio_info":{"duration":0},"result":{"text":""}}`))
+	c.Write(ctx, websocket.MessageBinary, serverFrame(speech.SAUAnswer, speech.SAUSeq, 1, 0, `{"audio_info":{"duration":0},"result":{"text":""}}`))
 	var audio []byte
 	pieces, want := 0, int32(2)
 	for {
@@ -164,10 +165,10 @@ func (f *fakeOpenSpeech) asr(t *testing.T, w http.ResponseWriter, r *http.Reques
 			return
 		}
 		kind, flags, seq, p := sauFrameOf(t, b)
-		last := flags&sauLast != 0
-		if kind != sauAudio || (!last && seq != want) || (last && seq != -want) || b[2]>>4 != 0 {
+		last := flags&speech.SAULast != 0
+		if kind != speech.SAUAudio || (!last && seq != want) || (last && seq != -want) || b[2]>>4 != 0 {
 			t.Errorf("audio piece %d: type %d flags %d seq %d, want %d", pieces, kind, flags, seq, want)
-			c.Write(ctx, websocket.MessageBinary, serverFrame(sauError, 0, 0, 45000001, `{"error":"bad sequence"}`))
+			c.Write(ctx, websocket.MessageBinary, serverFrame(speech.SAUError, 0, 0, 45000001, `{"error":"bad sequence"}`))
 			return
 		}
 		audio = append(audio, p...)
@@ -181,10 +182,10 @@ func (f *fakeOpenSpeech) asr(t *testing.T, w http.ResponseWriter, r *http.Reques
 	f.full, f.audio, f.pieces = append(f.full, full), append(f.audio, audio), append(f.pieces, pieces)
 	f.mu.Unlock()
 	if fail {
-		c.Write(ctx, websocket.MessageBinary, serverFrame(sauError, 0, 0, 45000081, `{"error":"[Invalid audio format] wav header"}`))
+		c.Write(ctx, websocket.MessageBinary, serverFrame(speech.SAUError, 0, 0, 45000081, `{"error":"[Invalid audio format] wav header"}`))
 		return
 	}
-	c.Write(ctx, websocket.MessageBinary, serverFrame(sauAnswer, sauSeq|sauLast, -(want-1), 0, `{"audio_info":{"duration":1820},"result":{"additions":{"log_id":"2025"},"text":"欢迎使用喜鹊。","utterances":[]}}`))
+	c.Write(ctx, websocket.MessageBinary, serverFrame(speech.SAUAnswer, speech.SAUSeq|speech.SAULast, -(want-1), 0, `{"audio_info":{"duration":1820},"result":{"additions":{"log_id":"2025"},"text":"欢迎使用喜鹊。","utterances":[]}}`))
 	c.Close(websocket.StatusNormalClosure, "")
 }
 
@@ -211,10 +212,10 @@ func agentPlan(t *testing.T) (*Server, *fakeOpenSpeech, func() int) {
 	}))
 	t.Cleanup(ark.Close)
 	u, _ := url.Parse(ark.URL)
-	wasHost, wasRoot := isArkHost, openSpeechRoot
-	isArkHost = func(h string) bool { return h == strings.ToLower(u.Host) }
-	openSpeechRoot = up.URL
-	t.Cleanup(func() { isArkHost, openSpeechRoot = wasHost, wasRoot })
+	wasHost, wasRoot := speech.IsArkHost, speech.OpenSpeechRoot
+	speech.IsArkHost = func(h string) bool { return h == strings.ToLower(u.Host) }
+	speech.OpenSpeechRoot = up.URL
+	t.Cleanup(func() { speech.IsArkHost, speech.OpenSpeechRoot = wasHost, wasRoot })
 	p, err := provider.FromPreset("volcengine")
 	if err != nil {
 		t.Fatal(err)
@@ -248,8 +249,8 @@ func TestAgentPlanNamesItsSpeech(t *testing.T) {
 		for _, m := range p.PlanTranscribers() {
 			scribe = append(scribe, m.ID)
 		}
-		tts := volcSpeechResource(p, "doubao-seed-tts-2.0", catalog.ServesSpeech)
-		asr := volcSpeechResource(p, "doubao-seed-asr-2.0", catalog.ServesTranscription)
+		tts := speech.VolcResource(p, "doubao-seed-tts-2.0", catalog.ServesSpeech)
+		asr := speech.VolcResource(p, "doubao-seed-asr-2.0", catalog.ServesTranscription)
 		if r.ID == "agent" {
 			if strings.Join(speak, ",") != "doubao-seed-tts-2.0" || strings.Join(scribe, ",") != "doubao-seed-asr-2.0" {
 				t.Errorf("Agent Plan speakers %v, transcribers %v", speak, scribe)
@@ -258,12 +259,12 @@ func TestAgentPlanNamesItsSpeech(t *testing.T) {
 				t.Errorf("Agent Plan resources %q %q", tts, asr)
 			}
 			// each model only for its own kind
-			if volcSpeechResource(p, "doubao-seed-tts-2.0", catalog.ServesTranscription) != "" || volcSpeechResource(p, "doubao-seed-asr-2.0", catalog.ServesSpeech) != "" || volcSpeechResource(p, "doubao-seed-2.0-pro", catalog.ServesSpeech) != "" {
+			if speech.VolcResource(p, "doubao-seed-tts-2.0", catalog.ServesTranscription) != "" || speech.VolcResource(p, "doubao-seed-asr-2.0", catalog.ServesSpeech) != "" || speech.VolcResource(p, "doubao-seed-2.0-pro", catalog.ServesSpeech) != "" {
 				t.Error("a model is asked at openspeech for a kind it isn't")
 			}
 			// the same path at another host is not Ark's plan
 			p.Chat, p.Responses, p.Anthropic = "https://relay.example/api/plan/v3", "", ""
-			if volcSpeechResource(p, "doubao-seed-tts-2.0", catalog.ServesSpeech) != "" {
+			if speech.VolcResource(p, "doubao-seed-tts-2.0", catalog.ServesSpeech) != "" {
 				t.Error("a relay's /api/plan is taken for the Agent Plan")
 			}
 			continue
@@ -378,7 +379,7 @@ func planAudioForm(t *testing.T, name string, audio []byte, fields ...string) ([
 func TestAgentPlanTranscribes(t *testing.T) {
 	s, up, arkHits := agentPlan(t)
 	pcm := bytes.Repeat([]byte{0x01, 0x80, '\r', '\n', 0xff}, 3000) // 15000 bytes: three pieces
-	file := pcmWAV(pcm, 16000)                                      // as a recorder saves it
+	file := speech.WAV(pcm, 16000)                                  // as a recorder saves it
 	body, ctype := planAudioForm(t, "voice.wav", file, "model", "volcengine/doubao-seed-asr-2.0", "language", "zh-CN")
 	code, h, got := postAudio(t, s, "/v1/audio/transcriptions", ctype, body)
 	if code != 200 || got != `{"text":"欢迎使用喜鹊。"}` || !strings.HasPrefix(h.Get("Content-Type"), "application/json") {

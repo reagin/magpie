@@ -1,4 +1,4 @@
-package gateway
+package speech
 
 // Alibaba's Token Plan (the Qwen AI platform's, Bailian's, Model Studio's
 // and Qwen Cloud's) reads text aloud and transcribes audio with its
@@ -25,9 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
-	"net/http"
 	"path"
 	"slices"
 	"strings"
@@ -37,11 +35,11 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
-// dashScopeAudio is whether p is asked for model, a qwen-audio model of
+// DashScopeAudio is whether p is asked for model, a qwen-audio model of
 // the kind given, at DashScope's own API: a key (not a subscription's
 // account, another magpie or a plugin) of a DashScope provider whose plan
 // names the model, or names it qwen-audio-…-tts/-asr.
-func dashScopeAudio(p provider.Provider, model, kind string) bool {
+func DashScopeAudio(p provider.Provider, model, kind string) bool {
 	if p.Account != nil || p.IsPlugin() || p.IsRemoteMagpie() || !media.DashScope(p) {
 		return false
 	}
@@ -83,10 +81,10 @@ var dashScopeSpeechTypes = map[string]string{"mp3": "audio/mpeg", "wav": "audio/
 // rate, in the format asked (mp3 by default, as OpenAI's), answered with
 // the file at the URL DashScope gives. aac and flac, which it doesn't
 // make, and a streamed answer (stream_format sse) are turned away.
-func (sp *speechRequest) dashScopeSpeech(p provider.Provider, model string) (*vendorAsk, string) {
+func dashScopeSpeech(tr media.Transport, req map[string]json.RawMessage, p provider.Provider, model string) (*media.Ask, string) {
 	str := func(k string) string {
 		var v string
-		json.Unmarshal(sp.req[k], &v)
+		json.Unmarshal(req[k], &v)
 		return v
 	}
 	format := strings.ToLower(str("response_format"))
@@ -109,12 +107,12 @@ func (sp *speechRequest) dashScopeSpeech(p provider.Provider, model string) (*ve
 		input["instruction"] = how
 	}
 	var speed float64
-	if json.Unmarshal(sp.req["speed"], &speed) == nil && speed > 0 {
+	if json.Unmarshal(req["speed"], &speed) == nil && speed > 0 {
 		input["rate"] = min(max(speed, 0.5), 2)
 	}
 	body, _ := json.Marshal(map[string]any{"model": model, "input": input})
-	return &vendorAsk{url: media.DashScopeRoot(p) + "/api/v1/services/audio/tts/SpeechSynthesizer", body: body, proto: provider.Chat,
-		answer: func(ctx context.Context, b []byte) ([]byte, string, int, int, error) {
+	return &media.Ask{URL: media.DashScopeRoot(p) + "/api/v1/services/audio/tts/SpeechSynthesizer", Body: body, Proto: provider.Chat,
+		Answer: func(ctx context.Context, b []byte) ([]byte, string, int, int, error) {
 			var res struct {
 				Output struct {
 					Audio struct {
@@ -143,7 +141,7 @@ func (sp *speechRequest) dashScopeSpeech(p provider.Provider, model string) (*ve
 				}
 				return nil, "", 0, 0, fmt.Errorf("the answer has no audio: %.200s", b)
 			}
-			out, err := fetchVendorFile(ctx, p, a.URL, maxSpeechBytes)
+			out, err := tr.Fetch(ctx, p, a.URL, maxSpeechBytes)
 			if err != nil {
 				return nil, "", 0, 0, fmt.Errorf("the speech couldn't be fetched: %v", err)
 			}
@@ -155,45 +153,6 @@ func (sp *speechRequest) dashScopeSpeech(p provider.Provider, model string) (*ve
 // of 48 kHz WAV is ~350MB, and a TTS request reads far less than that.
 const maxSpeechBytes = 256 << 20
 
-// fetchVendorFile is the file at url, a URL a vendor's answer gave: fetched
-// as one a caller names is, from a public address or the vendor's own host
-// (vendorClient), through p's proxy, at most limit bytes.
-func fetchVendorFile(ctx context.Context, p provider.Provider, url string, limit int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(p.Via(ctx), http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := vendorClient(p).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("%d %s", res.StatusCode, http.StatusText(res.StatusCode))
-	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > limit {
-		return nil, fmt.Errorf("it is over %d MB", limit>>20)
-	}
-	return b, nil
-}
-
-// nativeAt asks a DashScope plan's qwen-audio ASR model on its own API,
-// and a Volcengine Agent Plan's at openspeech (speech_volcengine.go); any
-// other is asked at OpenAI's /audio/transcriptions as the form came.
-func (a *audioForm) nativeAt(p provider.Provider, model string) (*vendorAsk, string) {
-	if res := volcSpeechResource(p, model, catalog.ServesTranscription); res != "" {
-		return a.volcTranscription(p, res)
-	}
-	if !dashScopeAudio(p, model, catalog.ServesTranscription) {
-		return nil, ""
-	}
-	return a.dashScopeTranscription(p, model)
-}
-
 // dashScopeTranscription asks a qwen-audio ASR model: the form's file as
 // a data URI, in the format its name or type says (wav by default), and
 // its language as DashScope's hint. The transcript is given back as
@@ -201,17 +160,17 @@ func (a *audioForm) nativeAt(p provider.Provider, model string) (*vendorAsk, str
 // need timings DashScope's whole answer doesn't give per segment, and a
 // translation, which it doesn't make, are turned away. The prompt has no
 // field on DashScope's API and isn't sent.
-func (a *audioForm) dashScopeTranscription(p provider.Provider, model string) (*vendorAsk, string) {
-	if a.op == "translations" {
+func dashScopeTranscription(h Hearing, p provider.Provider, model string) (*media.Ask, string) {
+	if h.Op == "translations" {
 		return nil, model + " transcribes in the language spoken; DashScope's ASR makes no translation: ask /v1/audio/transcriptions"
 	}
-	format := strings.ToLower(a.format)
+	format := strings.ToLower(h.Format)
 	switch format {
 	case "", "json", "text", "verbose_json":
 	default:
-		return nil, fmt.Sprintf("response_format %q isn't one DashScope's transcript can be given back in: json (the default), text or verbose_json", a.format)
+		return nil, fmt.Sprintf("response_format %q isn't one DashScope's transcript can be given back in: json (the default), text or verbose_json", h.Format)
 	}
-	audio, name, ftype, err := a.file()
+	audio, name, ftype, err := h.File()
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -237,7 +196,7 @@ func (a *audioForm) dashScopeTranscription(p provider.Provider, model string) (*
 		mt = "audio/" + kind
 	}
 	params := map[string]any{"format": kind}
-	if l := strings.TrimSpace(a.language); l != "" {
+	if l := strings.TrimSpace(h.Language); l != "" {
 		params["language_hints"] = []string{l}
 	}
 	body, _ := json.Marshal(map[string]any{
@@ -247,8 +206,8 @@ func (a *audioForm) dashScopeTranscription(p provider.Provider, model string) (*
 		}}}}},
 		"parameters": params,
 	})
-	return &vendorAsk{url: media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation", body: body, proto: provider.Chat,
-		answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
+	return &media.Ask{URL: media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation", Body: body, Proto: provider.Chat,
+		Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 			var res struct {
 				Output struct {
 					Text     string `json:"text"`
@@ -285,7 +244,7 @@ func (a *audioForm) dashScopeTranscription(p provider.Provider, model string) (*
 			case "text":
 				return []byte(text), "text/plain; charset=utf-8", 0, 0, nil
 			case "verbose_json":
-				out, _ := json.Marshal(map[string]any{"task": "transcribe", "language": a.language, "duration": res.Usage.Duration, "text": text, "segments": []any{}})
+				out, _ := json.Marshal(map[string]any{"task": "transcribe", "language": h.Language, "duration": res.Usage.Duration, "text": text, "segments": []any{}})
 				return out, "application/json", 0, 0, nil
 			}
 			out, _ := json.Marshal(map[string]string{"text": text})

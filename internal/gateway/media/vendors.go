@@ -179,6 +179,12 @@ func hostRoot(p provider.Provider, is func(host string) bool) string {
 	return ""
 }
 
+// AIStudio is whether p is Google AI Studio's Gemini API, at its
+// OpenAI-compatible chat.
+func AIStudio(p provider.Provider) bool {
+	return provider.HostOf(p.Base(provider.Chat)) == "generativelanguage.googleapis.com"
+}
+
 // Vendor is an API vendor whose own key a provider holds when one of its
 // base URLs is at the vendor's host. Their videos and images are asked at
 // the vendor's own APIs, whatever path the provider chats at.

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/speech"
 	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -173,7 +174,7 @@ func TestTokenPlansNameEveryKind(t *testing.T) {
 		if !videogen.FilmsDashScope(p) || !videogen.MakesDashScope(p, "wan3.0-video") || !videogen.MakesDashScope(p, "happywan") || videogen.MakesDashScope(p, "qwen3.8-max") {
 			t.Fatalf("%s isn't asked for videos at DashScope", preset)
 		}
-		if !dashScopeAudio(p, "qwen-audio-3.0-tts-plus", catalog.ServesSpeech) || !dashScopeAudio(p, "qwen-audio-3.0-asr-flash", catalog.ServesTranscription) || dashScopeAudio(p, "qwen-audio-3.0-asr-flash", catalog.ServesSpeech) {
+		if !speech.DashScopeAudio(p, "qwen-audio-3.0-tts-plus", catalog.ServesSpeech) || !speech.DashScopeAudio(p, "qwen-audio-3.0-asr-flash", catalog.ServesTranscription) || speech.DashScopeAudio(p, "qwen-audio-3.0-asr-flash", catalog.ServesSpeech) {
 			t.Fatalf("%s's audio models aren't asked at DashScope", preset)
 		}
 	}
@@ -182,7 +183,7 @@ func TestTokenPlansNameEveryKind(t *testing.T) {
 		{ID: "x", Chat: "https://api.deepseek.com/v1", Key: "k"},
 		{ID: "relay", Chat: "https://relay.example.com/qwen/v1", Key: "k"},
 	} {
-		if videogen.FilmsDashScope(p) || dashScopeAudio(p, "qwen-audio-3.0-tts-plus", catalog.ServesSpeech) {
+		if videogen.FilmsDashScope(p) || speech.DashScopeAudio(p, "qwen-audio-3.0-tts-plus", catalog.ServesSpeech) {
 			t.Fatalf("%s is asked as DashScope", p.ID)
 		}
 	}

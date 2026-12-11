@@ -1086,10 +1086,6 @@ func (v drawVia) String() string {
 	return [...]string{"images API", "chat completions", "generateContent"}[v]
 }
 
-func isGoogle(p provider.Provider) bool {
-	return provider.HostOf(p.Base(provider.Chat)) == "generativelanguage.googleapis.com"
-}
-
 // vertexGeminiDrawer is model as Vertex AI's generateContent names it,
 // when p is Vertex AI and model is a Gemini model that draws there
 // (gemini-3.1-flash-image, gemini-nano-banana-2.1): with no google/ or
@@ -1129,7 +1125,7 @@ func viaFor(p provider.Provider, model string) drawVia {
 	case imagegen.DrawsMiniMax(p, model):
 		// MiniMax's image_generation, which drawImages asks (rocbomb123 on X)
 		return viaImages
-	case isGoogle(p) && strings.Contains(strings.ToLower(model), "gemini"):
+	case media.AIStudio(p) && strings.Contains(strings.ToLower(model), "gemini"):
 		return viaGemini
 	case vertexDrawsGemini(p, model):
 		return viaGemini
@@ -1560,7 +1556,7 @@ func errorSaid(b []byte) string {
 // drawImages asks an images API: generations, or edits with the images
 // sent along.
 // drawImages asks p's images API to draw: a vendor's own, in its shape,
-// where magpie speaks it (imagesVendors), else OpenAI's.
+// where magpie speaks it (imagegen.Vendors), else OpenAI's.
 func (s *Server) drawImages(ctx context.Context, p provider.Provider, model string, d imagegen.Drawing) (imagegen.Drawn, int, error) {
 	for _, v := range imagegen.Vendors {
 		if v.Draws(p, model) {
@@ -2157,7 +2153,7 @@ func (s *Server) eachDrawing(ctx context.Context, n int, ask func(context.Contex
 // imageConfigOf is the imageConfig an images API size asks a Gemini image
 // model to draw at: the ratio the size is nearest, with the imageSize
 // beside it when a tier is asked, or the size asks past the model's 1K
-// default, and the model takes one (takesImageSize). nil for none.
+// default, and the model takes one (imagegen.TakesSize). nil for none.
 func imageConfigOf(model, size, tier string) map[string]string {
 	c := map[string]string{}
 	if r := imagegen.AspectOf(size); r != "" {

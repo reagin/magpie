@@ -1,4 +1,4 @@
-package gateway
+package speech
 
 import (
 	"bytes"
@@ -8,44 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
-
-// nativeRetrieval is a retrieval some providers are asked in their own
-// API's shape rather than OpenAI's: Gemini's text-to-speech, which Google
-// serves on generateContent alone (Pedram on Discord: a Vertex AI TTS
-// model added by hand was sent to …/audio/speech, which Google has not).
-type nativeRetrieval interface {
-	// nativeAt is how p is asked for model in its own shape: nil when p
-	// takes the OpenAI shape, or why it can't be asked at all ("" when it
-	// can)
-	nativeAt(p provider.Provider, model string) (*vendorAsk, string)
-}
-
-// vendorAsk is one request in a vendor's own shape: where it goes, the
-// body, the API it is signed for, and how the vendor's whole answer is
-// turned into what the client is given (bytes, Content-Type and the
-// tokens it counted).
-type vendorAsk struct {
-	url   string
-	body  []byte
-	proto provider.Protocol
-	// answer is given the request's context, for an answer that is a URL
-	// to fetch the audio from (DashScope's)
-	answer func(ctx context.Context, b []byte) (out []byte, ctype string, in, outTokens int, err error)
-	// sign, when set, signs the request in the vendor's own headers in
-	// place of p.Sign (openspeech's X-Api-Key, speech_volcengine.go)
-	sign func(http.Header)
-	// exchange, when set, asks the vendor itself, through client, in place
-	// of a POST of body: the answer's bytes for answer, and its status
-	// (openspeech's ASR socket)
-	exchange func(ctx context.Context, client *http.Client) ([]byte, int, error)
-}
 
 // geminiSpeechBase is the Gemini API base p is asked for model at, a
 // Gemini TTS model (gemini-2.5-flash-preview-tts…), on Google's own
@@ -65,7 +34,7 @@ func geminiSpeechBase(p provider.Provider, model string) string {
 			return ""
 		}
 		return p.Base(provider.Gemini)
-	case isGoogle(p):
+	case media.AIStudio(p):
 		return strings.TrimSuffix(strings.TrimRight(p.Base(provider.Chat), "/"), "/openai")
 	case p.OpenAIBase() == "":
 		return p.Base(provider.Gemini)
@@ -111,9 +80,8 @@ func geminiVoice(v string) string {
 	return defaultGeminiVoice
 }
 
-// nativeAt asks a DashScope plan's qwen-audio TTS model on its own API
-// (speech_dashscope.go), and a Gemini TTS model on generateContent: the input to read,
-// after the instructions on how (Gemini takes them in the prompt: "Say
+// geminiSpeech asks a Gemini TTS model on generateContent: the input to
+// read, after the instructions on how (Gemini takes them in the prompt: "Say
 // cheerfully: …"), in one prebuilt voice, answered with audio alone. speed
 // has no Gemini field and is left out. The answer is 24 kHz PCM, given back
 // as a WAV, or raw for response_format pcm; mp3, opus, aac and flac are
@@ -121,20 +89,15 @@ func geminiVoice(v string) string {
 // encoder for them and OpenAI's clients ask mp3 by default (a 400 would
 // fail them all, while players read a WAV by its header). A streamed
 // answer (stream_format sse) is turned away: generateContent's is whole.
-func (sp *speechRequest) nativeAt(p provider.Provider, model string) (*vendorAsk, string) {
-	if dashScopeAudio(p, model, catalog.ServesSpeech) {
-		return sp.dashScopeSpeech(p, model)
-	}
-	if res := volcSpeechResource(p, model, catalog.ServesSpeech); res != "" {
-		return sp.volcSpeech(p, res)
-	}
+// nil when p asks model at OpenAI's /audio/speech (geminiSpeechBase).
+func geminiSpeech(req map[string]json.RawMessage, p provider.Provider, model string) (*media.Ask, string) {
 	base := strings.TrimRight(geminiSpeechBase(p, model), "/")
 	if base == "" {
 		return nil, ""
 	}
 	str := func(k string) string {
 		var v string
-		json.Unmarshal(sp.req[k], &v)
+		json.Unmarshal(req[k], &v)
 		return v
 	}
 	format := strings.ToLower(str("response_format"))
@@ -165,7 +128,7 @@ func (sp *speechRequest) nativeAt(p provider.Provider, model string) (*vendorAsk
 	if p.IsVertex() {
 		url = base + provider.VertexWholePath(model)
 	}
-	return &vendorAsk{url: url, body: body, proto: provider.Gemini, answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
+	return &media.Ask{URL: url, Body: body, Proto: provider.Gemini, Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 		return geminiAudio(b, format == "pcm")
 	}}, ""
 }
@@ -240,7 +203,7 @@ func geminiAudio(b []byte, pcm bool) ([]byte, string, int, int, error) {
 	if pcm {
 		return audio, "audio/pcm", in, out, nil
 	}
-	return pcmWAV(audio, rate), "audio/wav", in, out, nil
+	return WAV(audio, rate), "audio/wav", in, out, nil
 }
 
 // pcmRate is the rate a PCM type names (audio/L16;codec=pcm;rate=24000),
@@ -256,9 +219,9 @@ func pcmRate(mime string) int {
 	return 0
 }
 
-// pcmWAV is 16-bit little-endian mono PCM at rate, as Gemini speaks it, in
+// WAV is 16-bit little-endian mono PCM at rate, as Gemini speaks it, in
 // a WAV file.
-func pcmWAV(pcm []byte, rate int) []byte {
+func WAV(pcm []byte, rate int) []byte {
 	var b bytes.Buffer
 	b.Grow(44 + len(pcm))
 	w := func(v any) { _ = binary.Write(&b, binary.LittleEndian, v) }

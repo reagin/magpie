@@ -59,9 +59,9 @@ const videoTimeout = 5 * time.Minute
 // Videomakers are the models a provider can make videos with: a Grok
 // subscription's, another magpie's, a preset plan's models when magpie
 // implements that vendor's video API, a MiniMax API key's H3 models
-// (video_minimax.go), a WorkBuddy plan's those its config lists
+// (media/videogen), a WorkBuddy plan's those its config lists
 // (video_workbuddy.go), and those a provider's own model list marks as
-// video models (customVideomakers).
+// video models (videogen.CustomMakers).
 func Videomakers(p provider.Provider) []catalog.Model { return VideomakersOf(p, p.Available) }
 
 // VideomakersOf is Videomakers with p's model list from avail, called only

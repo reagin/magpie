@@ -1,4 +1,4 @@
-package gateway
+package speech
 
 // Volcengine Ark's Agent Plan (火山方舟 Agent Plan) reads text aloud and
 // transcribes audio with Doubao's speech models, served not at Ark's host
@@ -51,14 +51,16 @@ import (
 	"strings"
 
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
-// openSpeechRoot is where an Agent Plan's speech is asked; a test points
+// OpenSpeechRoot is where an Agent Plan's speech is asked; a test points
 // it at its own server.
-var openSpeechRoot = "https://openspeech.bytedance.com"
+var OpenSpeechRoot = "https://openspeech.bytedance.com"
 
 // volcPlanSpeech are the Agent Plan's speech models, by the X-Api-Resource-Id
 // each is asked with (the plan page's 模型列表).
@@ -67,9 +69,9 @@ var volcPlanSpeech = map[string]string{
 	"doubao-seed-asr-2.0": "volc.seedasr.sauc.duration",
 }
 
-// isArkHost is whether h is one of Volcengine Ark's hosts; a test names
+// IsArkHost is whether h is one of Volcengine Ark's hosts; a test names
 // its own.
-var isArkHost = func(h string) bool {
+var IsArkHost = func(h string) bool {
 	return strings.HasPrefix(h, "ark.") && strings.HasSuffix(h, ".volces.com")
 }
 
@@ -84,17 +86,17 @@ func volcAgentPlan(p provider.Provider) bool {
 		if err != nil {
 			continue
 		}
-		if isArkHost(strings.ToLower(u.Host)) && strings.HasPrefix(strings.TrimSuffix(u.Path, "/")+"/", "/api/plan/") {
+		if IsArkHost(strings.ToLower(u.Host)) && strings.HasPrefix(strings.TrimSuffix(u.Path, "/")+"/", "/api/plan/") {
 			return true
 		}
 	}
 	return false
 }
 
-// volcSpeechResource is the X-Api-Resource-Id p's model is asked with at
+// VolcResource is the X-Api-Resource-Id p's model is asked with at
 // openspeech, a speech model of the kind given (catalog.ServesSpeech or
 // ServesTranscription) at an Agent Plan; "" for any other.
-func volcSpeechResource(p provider.Provider, model, kind string) string {
+func VolcResource(p provider.Provider, model, kind string) string {
 	if !volcAgentPlan(p) {
 		return ""
 	}
@@ -112,7 +114,7 @@ func volcSign(p provider.Provider, resource string) func(http.Header) {
 		h.Del("Authorization")
 		h.Set("X-Api-Key", p.Key)
 		h.Set("X-Api-Resource-Id", resource)
-		h.Set("X-Api-Request-Id", newUUID())
+		h.Set("X-Api-Request-Id", uuid.NewString())
 	}
 }
 
@@ -142,10 +144,10 @@ func volcVoice(voice string) string {
 // -50), its instructions as additions' context_texts, in the format asked
 // (mp3 by default, as OpenAI's) at 24 kHz. aac and flac, which it doesn't
 // make, and a streamed answer are turned away.
-func (sp *speechRequest) volcSpeech(p provider.Provider, resource string) (*vendorAsk, string) {
+func volcSpeech(req map[string]json.RawMessage, p provider.Provider, resource string) (*media.Ask, string) {
 	str := func(k string) string {
 		var v string
-		json.Unmarshal(sp.req[k], &v)
+		json.Unmarshal(req[k], &v)
 		return v
 	}
 	format := strings.ToLower(str("response_format"))
@@ -165,7 +167,7 @@ func (sp *speechRequest) volcSpeech(p provider.Provider, resource string) (*vend
 	}
 	audio := map[string]any{"format": ft[0], "sample_rate": 24000}
 	var speed float64
-	if json.Unmarshal(sp.req["speed"], &speed) == nil && speed > 0 && speed != 1 {
+	if json.Unmarshal(req["speed"], &speed) == nil && speed > 0 && speed != 1 {
 		audio["speech_rate"] = int(min(max((speed-1)*100, -50), 100))
 	}
 	params := map[string]any{"text": text, "speaker": volcVoice(str("voice")), "audio_params": audio}
@@ -174,15 +176,15 @@ func (sp *speechRequest) volcSpeech(p provider.Provider, resource string) (*vend
 		params["additions"] = string(add)
 	}
 	body, _ := json.Marshal(map[string]any{"req_params": params})
-	return &vendorAsk{url: openSpeechRoot + "/api/v3/plan/tts/unidirectional", body: body, proto: provider.Chat,
-		sign: volcSign(p, resource),
-		answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
+	return &media.Ask{URL: OpenSpeechRoot + "/api/v3/plan/tts/unidirectional", Body: body, Proto: provider.Chat,
+		Sign: volcSign(p, resource),
+		Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 			out, words, err := volcSpeechAudio(b)
 			if err != nil {
 				return nil, "", 0, 0, err
 			}
 			if format == "wav" {
-				out = pcmWAV(out, 24000)
+				out = WAV(out, 24000)
 			}
 			return out, ft[1], words, 0, nil
 		}}, ""
@@ -239,14 +241,14 @@ func volcSpeechAudio(b []byte) ([]byte, int, error) {
 
 // The binary frames of openspeech's streaming ASR (its protocols sample).
 const (
-	sauFull      = 0x1 // a client's full request
-	sauAudio     = 0x2 // a piece of the client's audio
-	sauAnswer    = 0x9 // the server's answer
-	sauError     = 0xf // the server's error
-	sauSeq       = 0x1 // flags: a sequence follows the header
-	sauLast      = 0x2 // flags: the last packet
-	sauJSON      = 0x1
-	sauGzip      = 0x1
+	SAUFull      = 0x1 // a client's full request
+	SAUAudio     = 0x2 // a piece of the client's audio
+	SAUAnswer    = 0x9 // the server's answer
+	SAUError     = 0xf // the server's error
+	SAUSeq       = 0x1 // flags: a sequence follows the header
+	SAULast      = 0x2 // flags: the last packet
+	SAUJSON      = 0x1
+	SAUGzip      = 0x1
 	sauPieceSize = 6400 // 200ms of 16 kHz 16-bit mono, the sample's piece
 )
 
@@ -259,9 +261,9 @@ func sauFrame(kind, flags byte, seq int32, payload []byte, isJSON bool) []byte {
 	w.Close()
 	ser := byte(0)
 	if isJSON {
-		ser = sauJSON
+		ser = SAUJSON
 	}
-	f := []byte{0x11, kind<<4 | flags, ser<<4 | sauGzip, 0}
+	f := []byte{0x11, kind<<4 | flags, ser<<4 | SAUGzip, 0}
 	f = binary.BigEndian.AppendUint32(f, uint32(seq))
 	f = binary.BigEndian.AppendUint32(f, uint32(z.Len()))
 	return append(f, z.Bytes()...)
@@ -279,13 +281,13 @@ func sauRead(f []byte) (payload []byte, last bool, err error) {
 		return nil, false, errors.New("a frame with a header too long")
 	}
 	p := f[size:]
-	if flags&sauSeq != 0 {
+	if flags&SAUSeq != 0 {
 		if len(p) < 4 {
 			return nil, false, errors.New("a frame cut short")
 		}
 		p = p[4:]
 	}
-	last = flags&sauLast != 0
+	last = flags&SAULast != 0
 	if flags&0x4 != 0 { // an event number
 		if len(p) < 4 {
 			return nil, false, errors.New("a frame cut short")
@@ -294,8 +296,8 @@ func sauRead(f []byte) (payload []byte, last bool, err error) {
 	}
 	code := uint32(0)
 	switch kind {
-	case sauAnswer:
-	case sauError:
+	case SAUAnswer:
+	case SAUError:
 		if len(p) < 4 {
 			return nil, false, errors.New("an error frame cut short")
 		}
@@ -304,7 +306,7 @@ func sauRead(f []byte) (payload []byte, last bool, err error) {
 		return nil, false, fmt.Errorf("a frame of type %d", kind)
 	}
 	if len(p) < 4 {
-		if kind == sauError {
+		if kind == SAUError {
 			return nil, false, fmt.Errorf("openspeech said %d", code)
 		}
 		return nil, last, nil
@@ -315,7 +317,7 @@ func sauRead(f []byte) (payload []byte, last bool, err error) {
 		return nil, false, errors.New("a frame cut short")
 	}
 	p = p[:n]
-	if comp == sauGzip && len(p) > 0 {
+	if comp == SAUGzip && len(p) > 0 {
 		r, err := gzip.NewReader(bytes.NewReader(p))
 		if err != nil {
 			return nil, false, err
@@ -324,7 +326,7 @@ func sauRead(f []byte) (payload []byte, last bool, err error) {
 			return nil, false, err
 		}
 	}
-	if kind == sauError {
+	if kind == SAUError {
 		return nil, false, fmt.Errorf("openspeech said %d %s", code, bytes.TrimSpace(p))
 	}
 	return p, last, nil
@@ -360,17 +362,17 @@ func volcAudioFormat(name, ctype string) (string, bool) {
 // 16-bit mono for pcm), and a language given as a locale (zh-CN, en-US).
 // The transcript is given back as OpenAI's json, text or verbose_json;
 // srt, vtt and a translation are turned away.
-func (a *audioForm) volcTranscription(p provider.Provider, resource string) (*vendorAsk, string) {
-	if a.op == "translations" {
+func volcTranscription(h Hearing, p provider.Provider, resource string) (*media.Ask, string) {
+	if h.Op == "translations" {
 		return nil, "Volcengine Agent Plan's ASR transcribes in the language spoken and makes no translation: ask /v1/audio/transcriptions"
 	}
-	format := strings.ToLower(a.format)
+	format := strings.ToLower(h.Format)
 	switch format {
 	case "", "json", "text", "verbose_json":
 	default:
-		return nil, fmt.Sprintf("response_format %q isn't one Volcengine Agent Plan's transcript can be given back in: json (the default), text or verbose_json", a.format)
+		return nil, fmt.Sprintf("response_format %q isn't one Volcengine Agent Plan's transcript can be given back in: json (the default), text or verbose_json", h.Format)
 	}
-	audio, name, ftype, err := a.file()
+	audio, name, ftype, err := h.File()
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -390,7 +392,7 @@ func (a *audioForm) volcTranscription(p provider.Provider, resource string) (*ve
 			spec["rate"], spec["bits"], spec["channel"] = rate, bits, ch
 		}
 	}
-	if l := strings.TrimSpace(a.language); strings.Contains(l, "-") {
+	if l := strings.TrimSpace(h.Language); strings.Contains(l, "-") {
 		spec["language"] = l
 	}
 	full, _ := json.Marshal(map[string]any{
@@ -398,12 +400,12 @@ func (a *audioForm) volcTranscription(p provider.Provider, resource string) (*ve
 		"audio":   spec,
 		"request": map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true},
 	})
-	at := "ws" + strings.TrimPrefix(openSpeechRoot, "http") + "/api/v3/plan/sauc/bigmodel_nostream"
-	return &vendorAsk{url: at, proto: provider.Chat,
-		exchange: func(ctx context.Context, client *http.Client) ([]byte, int, error) {
+	at := "ws" + strings.TrimPrefix(OpenSpeechRoot, "http") + "/api/v3/plan/sauc/bigmodel_nostream"
+	return &media.Ask{URL: at, Proto: provider.Chat,
+		Exchange: func(ctx context.Context, client *http.Client) ([]byte, int, error) {
 			return sauExchange(ctx, client, at, volcSign(p, resource), full, audio)
 		},
-		answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
+		Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 			var res struct {
 				Result struct {
 					Text string `json:"text"`
@@ -420,7 +422,7 @@ func (a *audioForm) volcTranscription(p provider.Provider, resource string) (*ve
 			case "text":
 				return []byte(text), "text/plain; charset=utf-8", 0, 0, nil
 			case "verbose_json":
-				out, _ := json.Marshal(map[string]any{"task": "transcribe", "language": a.language, "duration": res.Info.Duration / 1000, "text": text, "segments": []any{}})
+				out, _ := json.Marshal(map[string]any{"task": "transcribe", "language": h.Language, "duration": res.Info.Duration / 1000, "text": text, "segments": []any{}})
 				return out, "application/json", 0, 0, nil
 			}
 			out, _ := json.Marshal(map[string]string{"text": text})
@@ -492,14 +494,14 @@ func sauExchange(ctx context.Context, client *http.Client, at string, sign func(
 	}()
 	seq := int32(1)
 	send := func(f []byte) error { return c.Write(ctx, websocket.MessageBinary, f) }
-	err = send(sauFrame(sauFull, sauSeq, seq, full, true))
+	err = send(sauFrame(SAUFull, SAUSeq, seq, full, true))
 	for i := 0; err == nil && i < len(audio); i += sauPieceSize {
 		seq++
-		piece, flags, n := audio[i:min(i+sauPieceSize, len(audio))], byte(sauSeq), seq
+		piece, flags, n := audio[i:min(i+sauPieceSize, len(audio))], byte(SAUSeq), seq
 		if i+sauPieceSize >= len(audio) {
-			flags, n = sauSeq|sauLast, -seq
+			flags, n = SAUSeq|SAULast, -seq
 		}
-		err = send(sauFrame(sauAudio, flags, n, piece, false))
+		err = send(sauFrame(SAUAudio, flags, n, piece, false))
 	}
 	if err != nil {
 		select {

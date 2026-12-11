@@ -410,7 +410,7 @@ func main() {
 		qual := ""
 		switch {
 		case !moves(from) && moves(home):
-			qual = *to
+			qual = filepath.Base(*to)
 		case *up && moves(from) && !moves(home):
 			qual = pkg.Name
 		}
@@ -483,7 +483,7 @@ func main() {
 		p := fset.Position(id.Pos())
 		edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, len(id.Name), text})
 	}
-	short := *to
+	short := filepath.Base(*to)
 	for id, o := range info.Defs {
 		if o == nil {
 			continue
@@ -633,7 +633,7 @@ func main() {
 		}
 	}
 	importerEdits := importers(pkg, short, movedNames)
-	newDir := filepath.Join(abs, short)
+	newDir := filepath.Join(abs, *to)
 	os.MkdirAll(newDir, 0o755)
 	// every file moves before any is written: a move that fails leaves
 	// the package as it was
@@ -641,7 +641,7 @@ func main() {
 		if !moves(name) {
 			continue
 		}
-		from, to := filepath.Base(name), filepath.Join(short, filepath.Base(name))
+		from, to := filepath.Base(name), filepath.Join(*to, filepath.Base(name))
 		if _, err := exec.Command("git", "-C", abs, "ls-files", "--error-unmatch", from).CombinedOutput(); err == nil {
 			if out, err := exec.Command("git", "-C", abs, "mv", from, to).CombinedOutput(); err != nil {
 				fail("git mv %s: %v %s", name, err, out)

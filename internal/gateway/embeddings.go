@@ -14,6 +14,8 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/embedding"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -79,7 +81,7 @@ type countedRetrieval interface {
 
 // jsonRetrieval is an embeddings or rerank body: a JSON object. embeds
 // is an embeddings one, which Vertex AI's Gemini embedding models are
-// asked in their own shape (vertex_embeddings.go).
+// asked in their own shape (media/embedding).
 type jsonRetrieval struct {
 	req    map[string]json.RawMessage
 	embeds bool
@@ -96,6 +98,15 @@ func (j *jsonRetrieval) mask(ctx context.Context, w http.ResponseWriter) (http.R
 
 // answerType is JSON, whatever a vendor labels it.
 func (j *jsonRetrieval) answerType(string) string { return "application/json" }
+
+// nativeAt is an embeddings body in p's vendor's own shape, where it has
+// one (embedding.At); a rerank or decision body is always asked as it came.
+func (j *jsonRetrieval) nativeAt(_ media.Transport, p provider.Provider, model string) (*media.Ask, string) {
+	if !j.embeds {
+		return nil, ""
+	}
+	return embedding.At(j.req, p, model)
+}
 
 func (j *jsonRetrieval) forModel(model string) ([]byte, string, error) {
 	j.req["model"], _ = json.Marshal(model)
@@ -266,10 +277,10 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		tried := side.try(c)
 		msg := ""
 		// asked in the vendor's own shape where it has no OpenAI-style one
-		// (Gemini's speech, speech_gemini.go)
-		var nat *vendorAsk
+		// (Gemini's speech, media/speech)
+		var nat *media.Ask
 		if nr, ok := req.(nativeRetrieval); ok {
-			nat, msg = nr.nativeAt(c.p, c.model)
+			nat, msg = nr.nativeAt(s.media(), c.p, c.model)
 		}
 		if msg == "" && nat == nil {
 			if base == "" {
@@ -293,7 +304,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		}
 		out, ctype, err := req.forModel(c.model)
 		if nat != nil {
-			out, ctype = nat.body, "application/json"
+			out, ctype = nat.Body, "application/json"
 		}
 		if err != nil {
 			tried(400, err)
@@ -320,14 +331,14 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 			res, b, got, code, err = s.retrieveOpen(ctx, c.p, provider.Chat, base+path, ctype, "", out)
 		} else if nat != nil {
 			// whole, then put in the client's shape
-			if nat.exchange != nil {
-				b, code, err = nat.exchange(s.metered(c.p.Via(ctx), c.p, ""), &http.Client{Transport: s.client.Transport, CheckRedirect: provider.KeepsCredentials})
+			if nat.Exchange != nil {
+				b, code, err = nat.Exchange(s.metered(c.p.Via(ctx), c.p, ""), &http.Client{Transport: s.client.Transport, CheckRedirect: provider.KeepsCredentials})
 			} else {
-				b, got, code, err = s.retrieveSigned(ctx, c.p, nat.proto, nat.url, ctype, out, nat.sign)
+				b, got, code, err = s.retrieveSigned(ctx, c.p, nat.Proto, nat.URL, ctype, out, nat.Sign)
 			}
 			if err == nil {
-				if b, got, natIn, natOut, err = nat.answer(ctx, b); err != nil {
-					code, err = 502, fmt.Errorf("%s: %v", provider.HostOf(nat.url), err)
+				if b, got, natIn, natOut, err = nat.Answer(ctx, b); err != nil {
+					code, err = 502, fmt.Errorf("%s: %v", provider.HostOf(nat.URL), err)
 				}
 			}
 		} else {
@@ -435,7 +446,7 @@ func (s *Server) retrieveAs(ctx context.Context, p provider.Provider, proto prov
 }
 
 // retrieveSigned is retrieveAs with sign, when set, signing the request
-// in place of p.Sign (a vendorAsk's).
+// in place of p.Sign (a media.Ask's).
 func (s *Server) retrieveSigned(ctx context.Context, p provider.Provider, proto provider.Protocol, url, ctype string, body []byte, sign func(http.Header)) ([]byte, string, int, error) {
 	accept := ""
 	if ctype == "application/json" {
@@ -534,4 +545,15 @@ func retrievedTokens(b []byte) int {
 		}
 	}
 	return 0
+}
+
+// nativeRetrieval is a retrieval some providers are asked in their own
+// API's shape rather than OpenAI's: Gemini's text-to-speech, which Google
+// serves on generateContent alone (Pedram on Discord: a Vertex AI TTS
+// model added by hand was sent to …/audio/speech, which Google has not).
+type nativeRetrieval interface {
+	// nativeAt is how p is asked for model in its own shape: nil when p
+	// takes the OpenAI shape, or why it can't be asked at all ("" when it
+	// can)
+	nativeAt(tr media.Transport, p provider.Provider, model string) (*media.Ask, string)
 }

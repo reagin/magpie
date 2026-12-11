@@ -20,7 +20,7 @@ import (
 
 // API is one vendor's videos API: all magpie needs to make a video
 // there and pass it on. Each vendor's is one value in its own file
-// (video_minimax.go, video_openrouter.go …), saying only what is its own:
+// (minimax.go, openrouter.go …), saying only what is its own:
 // how the key or account a video starts on is chosen, the request that
 // starts it, what its answer says, how a video is asked after and where
 // its bytes are. videoAPIOf picks it once for a provider; videosCreate,

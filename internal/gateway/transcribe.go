@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/speech"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -65,7 +67,7 @@ type audioForm struct {
 	// op is the API asked: transcriptions or translations
 	op string
 	// language and format are the form's language and response_format,
-	// for a vendor asked in its own shape (DashScope's, speech_dashscope.go)
+	// for a vendor asked in its own shape (DashScope's, media/speech)
 	language, format string
 	// masked is the prompt as it goes to a vendor, when masking changed it
 	masked *string
@@ -196,6 +198,12 @@ func (a *audioForm) forModel(model string) ([]byte, string, error) {
 		return nil, "", err
 	}
 	return buf.Bytes(), mw.FormDataContentType(), nil
+}
+
+// nativeAt is the form in p's vendor's own shape, where it has one
+// (speech.HearAt).
+func (a *audioForm) nativeAt(_ media.Transport, p provider.Provider, model string) (*media.Ask, string) {
+	return speech.HearAt(speech.Hearing{Op: a.op, Language: a.language, Format: a.format, File: a.file}, p, model)
 }
 
 // answerType is the vendor's own: a transcript asked as text, srt or vtt

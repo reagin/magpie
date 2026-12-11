@@ -127,6 +127,23 @@ func TestMountedPage(t *testing.T) {
 	if c := get("/v1/models", "203.0.113.7:4000"); c != http.StatusUnauthorized {
 		t.Fatalf("the gateway with no key: %d", c)
 	}
+	// a browser opening the address goes to the page; the gateway's info
+	// stays where agents and the health check read it
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:4000"
+	r.Header.Set("Accept", "text/html,application/xhtml+xml")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/admin/" {
+		t.Fatalf("a browser at /: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	r = httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:4000"
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"magpie"`) {
+		t.Fatalf("an API client at /: %d %s", w.Code, w.Body)
+	}
 	t.Setenv(AllowIPsEnv, "10.0.0.0/8")
 	if c := get("/admin/", "203.0.113.7:4000"); c != http.StatusForbidden {
 		t.Fatalf("the page from an address left out: %d", c)

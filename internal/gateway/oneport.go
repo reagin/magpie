@@ -24,14 +24,31 @@ func (s *Server) Front() http.Handler {
 		}
 		prefix, page := s.mountAt, AllowGuard(s.mounted)
 		s.front = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == strings.TrimSuffix(prefix, "/") || strings.HasPrefix(r.URL.Path, prefix) {
+			switch {
+			case r.URL.Path == strings.TrimSuffix(prefix, "/") || strings.HasPrefix(r.URL.Path, prefix):
 				page.ServeHTTP(w, r)
-				return
+			case r.URL.Path == "/" && opensPage(r):
+				// a browser opening the gateway's own address is shown the
+				// page; an agent, an SDK and the health check get the
+				// gateway's info there as before
+				http.Redirect(w, r, prefix, http.StatusFound)
+			case r.URL.Path == "/favicon.ico":
+				http.Redirect(w, r, prefix+"favicon.png", http.StatusFound)
+			default:
+				gw.ServeHTTP(w, r)
 			}
-			gw.ServeHTTP(w, r)
 		})
 	})
 	return s.front
+}
+
+// opensPage says r is a browser's navigation to a page: it asks for HTML,
+// which no API client of the gateway does.
+func opensPage(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	return r.Header.Get("Sec-Fetch-Dest") == "document" || strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
 // Mount serves h at prefix ("/admin/") on the gateway's port, ahead of

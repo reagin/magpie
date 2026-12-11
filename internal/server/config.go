@@ -12,7 +12,7 @@ import (
 
 // The server is set up by the environment alone: where the gateway
 // listens and how it is reached are the container's, set in
-// compose.yaml, never in settings.json (whose port and sharing switch
+// .env (compose.yaml passes it in), never in settings.json (whose port and sharing switch
 // the desktop app's window wrote are left aside).
 //
 //	MAGPIE_ADDR         where the gateway listens (defaultAddr)
@@ -27,7 +27,7 @@ import (
 
 // defaultAddr is where the gateway listens unless MAGPIE_ADDR says:
 // every interface of the container.
-const defaultAddr = "0.0.0.0:3425"
+const defaultAddr = "0.0.0.0:3000"
 
 // configure checks the environment and fills in its defaults before
 // anything reads it: a mistake in it stops the server with what is wrong,

@@ -27,8 +27,7 @@ COPY --from=page /web/dist ./web/dist
 ARG VERSION=dev
 # grpcnotrace: no gRPC tracing in the binary.
 RUN CGO_ENABLED=0 go build -tags grpcnotrace -trimpath \
-      -ldflags "-s -w -X main.version=${VERSION}" -o /out/magpie ./cmd/magpie \
-    && mkdir -p /config/home /config/cache /config/data /config/state
+      -ldflags "-s -w -X main.version=${VERSION}" -o /out/magpie ./cmd/magpie
 
 # The runtimes the MCP servers start with: npx (most of them, chrome-devtools
 # among them: "npx not found", Passings_z on X), node and npm (magpie
@@ -47,15 +46,16 @@ FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
 # and bash for a NAS panel's terminal. Debian 13, not 12: an npm package's
 # own binary built on a newer system needs glibc 2.38 or later, and Debian
 # 12's 2.36 crashed an MCP server's Rust binary at once (Passings_z on X,
-# "GLIBC_2.38 not found"); 13 has 2.41. nonroot keeps distroless's uid 65532,
-# so a volume made by an older image stays writable.
+# "GLIBC_2.38 not found"); 13 has 2.41.
 FROM debian:13-slim
 
+# magpie runs as an ordinary user, magpie (1000:1000), at home in
+# /home/magpie as on any Linux system.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd -g 65532 nonroot \
-    && useradd -u 65532 -g nonroot -d /config/home -s /bin/bash nonroot
+    && groupadd --gid 1000 magpie \
+    && useradd --uid 1000 --gid magpie --create-home --home-dir /home/magpie --shell /bin/bash magpie
 
 # --link: each of these layers is made on its own, not on top of the
 # apt-get layer above, so a build that runs apt-get again (a cold build
@@ -76,33 +76,28 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && chmod 755 /usr/local/bin/python3 \
     && ln -s python3 /usr/local/bin/python
 
-COPY --link --from=build /out/magpie /magpie
-# magpie on PATH, so `magpie accounts add …` works in that terminal
-RUN ln -s /magpie /usr/local/bin/magpie
-USER nonroot
-COPY --link --from=build --chown=65532:65532 /config /config
+COPY --link --from=build /out/magpie /usr/local/bin/magpie
 
-# Everything magpie and the sign-ins it manages write goes into the volume:
-# its own files (/config/magpie, with the Bun plugins run on in
-# runtimes/bun), sign-ins kept where an agent keeps them (~/.codex,
-# ~/.claude…, under HOME), and the cache holding the model catalog.
-# magpie makes the folders a volume from an older image lacks.
-ENV HOME=/config/home \
-    XDG_CONFIG_HOME=/config \
-    XDG_CACHE_HOME=/config/cache \
-    XDG_DATA_HOME=/config/data \
-    XDG_STATE_HOME=/config/state \
-    NPM_CONFIG_UPDATE_NOTIFIER=false \
+USER magpie
+WORKDIR /home/magpie
+
+# Everything magpie and the sign-ins it manages write is under the home
+# folder, in the usual places: its settings, providers and plugins in
+# ~/.config/magpie, the model catalog in ~/.cache, uv's Pythons in
+# ~/.local/share, and the sign-ins where each agent keeps them (~/.codex,
+# ~/.claude…). The volume on /home/magpie keeps them all.
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
     UV_PYTHON_PREFERENCE=only-managed \
     UV_PYTHON=3.14 \
-    MAGPIE_ADDR=0.0.0.0:3425
+    MAGPIE_ADDR=0.0.0.0:3000
 
-VOLUME /config
+VOLUME /home/magpie
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["/magpie", "healthcheck"]
+    CMD ["magpie", "healthcheck"]
 
-EXPOSE 3425
+# the admin page (/admin/) and the gateway, on one port
+EXPOSE 3000
 
-ENTRYPOINT ["/magpie"]
+ENTRYPOINT ["magpie"]
 CMD ["serve"]

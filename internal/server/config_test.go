@@ -18,7 +18,7 @@ func TestConfigure(t *testing.T) {
 		t.Fatalf("unset: %v, MAGPIE_ADDR=%q", err, os.Getenv("MAGPIE_ADDR"))
 	}
 	for _, c := range []struct{ key, value, says string }{
-		{"MAGPIE_ADDR", "3425", "host and a port"},
+		{"MAGPIE_ADDR", "3000", "host and a port"},
 		{"MAGPIE_ADDR", "0.0.0.0:99999", "port is from 1 to 65535"},
 		{"MAGPIE_TLS_CERT", "/certs/cert.pem", "go together"},
 		{"MAGPIE_DRAIN", "soon", "seconds"},

@@ -7,13 +7,13 @@ import (
 	"sync"
 )
 
-// MCPCalledMethod is the JSON-RPC method the Magpie Image server an agent
+// CalledMethod is the JSON-RPC method the Magpie Image server an agent
 // runs tells the gateway's image MCP server of a tool call it answered:
-// MCPCalled, as params. It is answered with an empty result.
-const MCPCalledMethod = "magpie/toolCalled"
+// Called, as params. It is answered with an empty result.
+const CalledMethod = "magpie/toolCalled"
 
-// MCPCalled is one tool call the Magpie Image server answered.
-type MCPCalled struct {
+// Called is one tool call the Magpie Image server answered.
+type Called struct {
 	Tool string `json:"tool"`
 	// Millis is how long the call took, to its answer
 	Millis int64 `json:"ms"`

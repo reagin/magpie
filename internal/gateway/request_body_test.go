@@ -61,7 +61,7 @@ func TestCodexBodyReadsPastOldLimit(t *testing.T) {
 				body := bytes.Repeat([]byte("x"), oldBodyLimit+delta)
 				copy(body[len(body)-4:], "END!")
 				// Hide the reader's length, as with a chunked request.
-				r := httptest.NewRequest("POST", codex.CodexPath+"/responses", struct{ io.Reader }{bytes.NewReader(encodedBody(t, body, encoding))})
+				r := httptest.NewRequest("POST", codex.Path+"/responses", struct{ io.Reader }{bytes.NewReader(encodedBody(t, body, encoding))})
 				r.Header.Set("Content-Encoding", encoding)
 				got, ok := New().readRequestBody(httptest.NewRecorder(), r, provider.Responses, 0)
 				if !ok {
@@ -85,7 +85,7 @@ func TestLargeRequestEndpoints(t *testing.T) {
 		proto provider.Protocol
 		count bool
 	}{
-		{codex.CodexPath + "/responses", provider.Responses, false},
+		{codex.Path + "/responses", provider.Responses, false},
 		{"/v1/responses", provider.Responses, false},
 		{"/v1/chat/completions", provider.Chat, false},
 		{"/v1/messages", provider.Anthropic, false},
@@ -136,7 +136,7 @@ func TestRequestTailAfterOldLimit(t *testing.T) {
 	largeBodyRoom(t)
 	const payload = `{"model":"fake/m1","input":"hi","messages":[],"contents":[]}`
 	body := append([]byte(payload), bytes.Repeat([]byte(" "), oldBodyLimit-len(payload))...)
-	for _, path := range []string{codex.CodexPath + "/responses", "/v1/responses", "/v1/messages/count_tokens", "/v1beta/models/fake/m1:generateContent"} {
+	for _, path := range []string{codex.Path + "/responses", "/v1/responses", "/v1/messages/count_tokens", "/v1beta/models/fake/m1:generateContent"} {
 		for _, tail := range []string{"whitespace", "second-object", "read-error"} {
 			t.Run(path+"/"+tail, func(t *testing.T) {
 				f := &fake{t: t, ctype: "application/json", reply: `{"id":"ok","input_tokens":7,"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"output":[],"content":[]}`}
@@ -193,7 +193,7 @@ func TestCodexCompressedTailError(t *testing.T) {
 				}
 				f := &fake{t: t}
 				setup(t, provider.Responses, f)
-				r := httptest.NewRequest("POST", codex.CodexPath+"/responses", bytes.NewReader(wire))
+				r := httptest.NewRequest("POST", codex.Path+"/responses", bytes.NewReader(wire))
 				r.Header.Set("Content-Encoding", encoding)
 				rec := httptest.NewRecorder()
 				New().Handler().ServeHTTP(rec, r)

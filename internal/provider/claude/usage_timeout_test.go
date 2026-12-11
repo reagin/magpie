@@ -7,14 +7,14 @@ import (
 	"time"
 )
 
-// claudeUsageWaiting has /usage answer after d, or end with its ctx.
-func claudeUsageWaiting(t *testing.T, d time.Duration) {
+// usageWaiting has /usage answer after d, or end with its ctx.
+func usageWaiting(t *testing.T, d time.Duration) {
 	t.Helper()
 	CLIUsage.RLock()
 	old := CLIUsage.F
 	CLIUsage.RUnlock()
-	t.Cleanup(func() { UsageClaudeVia(old) })
-	UsageClaudeVia(func(ctx context.Context, _ string) (string, error) {
+	t.Cleanup(func() { UsageVia(old) })
+	UsageVia(func(ctx context.Context, _ string) (string, error) {
 		select {
 		case <-time.After(d):
 			return "Current session: 5% used", nil
@@ -28,23 +28,23 @@ func claudeUsageWaiting(t *testing.T, d time.Duration) {
 // owner's Mac was killed at the refresh's 20s, where Claude Code's two
 // rounds of requests take longer.
 func TestClaudeUsageOutlastsRefresh(t *testing.T) {
-	claudeUsageWaiting(t, 200*time.Millisecond)
+	usageWaiting(t, 200*time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	got, err := RunClaudeUsage(ctx, "")
+	got, err := RunUsage(ctx, "")
 	if err != nil || got == "" {
 		t.Fatalf("run cut at its refresh's deadline: %q, %v", got, err)
 	}
 }
 
-// It is still bounded, by claudeUsageTimeout.
+// It is still bounded, by usageTimeout.
 func TestClaudeUsageBounded(t *testing.T) {
-	old := claudeUsageTimeout
-	claudeUsageTimeout = 30 * time.Millisecond
-	t.Cleanup(func() { claudeUsageTimeout = old })
-	claudeUsageWaiting(t, time.Minute)
+	old := usageTimeout
+	usageTimeout = 30 * time.Millisecond
+	t.Cleanup(func() { usageTimeout = old })
+	usageWaiting(t, time.Minute)
 	start := time.Now()
-	_, err := RunClaudeUsage(context.Background(), "")
+	_, err := RunUsage(context.Background(), "")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want the run's own deadline", err)
 	}
@@ -55,10 +55,10 @@ func TestClaudeUsageBounded(t *testing.T) {
 
 // And a caller that goes away ends it.
 func TestClaudeUsageEndsWithCaller(t *testing.T) {
-	claudeUsageWaiting(t, time.Minute)
+	usageWaiting(t, time.Minute)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(20 * time.Millisecond); cancel() }()
-	_, err := RunClaudeUsage(ctx, "")
+	_, err := RunUsage(ctx, "")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want canceled", err)
 	}

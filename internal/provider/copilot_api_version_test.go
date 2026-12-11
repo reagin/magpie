@@ -97,7 +97,7 @@ func TestCopilotAutoPickServed(t *testing.T) {
 	// while the account says it is worth it
 	send := func() (int, string) {
 		t.Helper()
-		ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
+		ctx, model, err := p.ResolveAuto(context.Background(), copilot.Auto)
 		if err != nil || model != "gpt-5.6-luna" {
 			t.Fatalf("resolve: %q %v", model, err)
 		}

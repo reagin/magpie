@@ -127,19 +127,19 @@ func OpenCodeAccountFor(p Provider) bool {
 }
 
 // OpenCodeAccountNow is the sign-in, for the GUI.
-func OpenCodeAccountNow() opencode.OpenCodeAccountState {
+func OpenCodeAccountNow() opencode.AccountState {
 	a, ok := loadOpenCodeAccount()
 	if !ok {
-		return opencode.OpenCodeAccountState{}
+		return opencode.AccountState{}
 	}
-	return opencode.OpenCodeAccountState{SignedIn: true, Email: a.Email, Org: cmp.Or(a.OrgName, a.OrgID), Ended: a.Ended}
+	return opencode.AccountState{SignedIn: true, Email: a.Email, Org: cmp.Or(a.OrgName, a.OrgID), Ended: a.Ended}
 }
 
 // SignOutOpenCodeAccount forgets the account. Its tokens are dropped
 // here alone, as OpenCode's disconnect drops them: the Console has no
 // revoke OpenCode calls.
 func SignOutOpenCodeAccount() error {
-	opencode.CancelOpenCodeSignIn()
+	opencode.CancelSignIn()
 	opencode.AccountMu.Lock()
 	defer opencode.AccountMu.Unlock()
 	return saveOpenCodeAccount(nil)
@@ -165,7 +165,7 @@ func openCodeServer(s string) string {
 // OpenCode's User-Agent, the token as bearer when there is one. The
 // answer is read whole, up to 1MB.
 func openCodeConsoleJSON(ctx context.Context, method, u, bearer string, in any) (int, []byte, error) {
-	h := map[string]string{"accept": "application/json", "user-agent": opencode.OpenCodeUserAgent()}
+	h := map[string]string{"accept": "application/json", "user-agent": opencode.UserAgent()}
 	var body []byte
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -355,7 +355,7 @@ func openCodeAccountToken(ctx context.Context) (access, org string, ok bool) {
 	if err == nil {
 		return got.Access, got.OrgID, true
 	}
-	if errors.Is(err, opencode.ErrOpenCodeEnded) {
+	if errors.Is(err, opencode.ErrEnded) {
 		return "", "", false
 	}
 	// a refresh that failed: the token goes while it lasts
@@ -383,9 +383,9 @@ func openCodeRefresh(ctx context.Context, had string) (opencode.Account, error) 
 	opencode.AccountMu.Unlock()
 	switch {
 	case !ok:
-		return opencode.Account{}, opencode.ErrOpenCodeEnded
+		return opencode.Account{}, opencode.ErrEnded
 	case a.Ended:
-		return opencode.Account{}, opencode.ErrOpenCodeEnded
+		return opencode.Account{}, opencode.ErrEnded
 	case a.Access != had && !opencode.Expiring(a, time.Now()):
 		return a, nil // refreshed while this waited
 	case a.Refresh == "":
@@ -411,7 +411,7 @@ func openCodeRefresh(ctx context.Context, had string) (opencode.Account, error) 
 			now.Ended = true
 			_ = saveOpenCodeAccount(&now)
 		}
-		return opencode.Account{}, opencode.ErrOpenCodeEnded
+		return opencode.Account{}, opencode.ErrEnded
 	}
 	if err == nil && (status/100 != 2 || r.Access == "") {
 		err = fmt.Errorf("OpenCode answered the refresh %d %s", status, volcHead(raw))

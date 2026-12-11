@@ -25,7 +25,7 @@ type crashStub struct {
 func stubCodexCrash(t *testing.T) *crashStub {
 	t.Helper()
 	c := &crashStub{}
-	codex.CodexAppCrashed = func(since time.Time) (time.Time, bool, bool) {
+	codex.AppCrashed = func(since time.Time) (time.Time, bool, bool) {
 		c.sinces = append(c.sinces, since)
 		if c.unknown {
 			return time.Time{}, false, false
@@ -35,7 +35,7 @@ func stubCodexCrash(t *testing.T) *crashStub {
 		}
 		return time.Time{}, false, true
 	}
-	codex.CodexAppRelaunch = func(context.Context) error {
+	codex.AppRelaunch = func(context.Context) error {
 		c.relaunch++
 		return c.err
 	}
@@ -89,8 +89,8 @@ func TestCodexAppReopenedWhenItShowsItsErrorPage(t *testing.T) {
 	c.page, c.at = true, ended.Add(2*time.Second)
 	now = now.Add(3 * time.Second)
 	step()
-	if c.relaunch != 1 || codex.CodexAppSnagged() {
-		t.Fatalf("the error page: relaunched %d, snag %v", c.relaunch, codex.CodexAppSnagged())
+	if c.relaunch != 1 || codex.AppSnagged() {
+		t.Fatalf("the error page: relaunched %d, snag %v", c.relaunch, codex.AppSnagged())
 	}
 	now = now.Add(3 * time.Second)
 	step()
@@ -176,25 +176,25 @@ func TestCodexAppSnagSaidTillTheAppRestarts(t *testing.T) {
 	c.page, c.at = true, now.Add(time.Second)
 	now = now.Add(3 * time.Second)
 	step()
-	if c.relaunch != 1 || !codex.CodexAppSnagged() {
-		t.Fatalf("relaunched %d, snag %v", c.relaunch, codex.CodexAppSnagged())
+	if c.relaunch != 1 || !codex.AppSnagged() {
+		t.Fatalf("relaunched %d, snag %v", c.relaunch, codex.AppSnagged())
 	}
 	// a listing that fails is unknown: still said
 	s.listErr = errors.New("ps")
 	now = now.Add(3 * time.Second)
 	step()
-	if !codex.CodexAppSnagged() {
+	if !codex.AppSnagged() {
 		t.Fatal("a failed listing cleared the snag")
 	}
 	s.listErr = nil
 	step()
-	if !codex.CodexAppSnagged() || c.relaunch != 1 {
-		t.Fatalf("the same app-server running: snag %v, relaunched %d", codex.CodexAppSnagged(), c.relaunch)
+	if !codex.AppSnagged() || c.relaunch != 1 {
+		t.Fatalf("the same app-server running: snag %v, relaunched %d", codex.AppSnagged(), c.relaunch)
 	}
 	s.running = []int{200} // quit and opened by the user
 	now = now.Add(3 * time.Second)
 	step()
-	if codex.CodexAppSnagged() {
+	if codex.AppSnagged() {
 		t.Fatal("still said after the app started again")
 	}
 
@@ -202,9 +202,9 @@ func TestCodexAppSnagSaidTillTheAppRestarts(t *testing.T) {
 	codex.App.Lock()
 	codex.App.Snag, codex.App.SnagPids = true, []int{200}
 	codex.App.Unlock()
-	codex.CodexAppOpen = func(context.Context) (bool, bool) { return false, true }
+	codex.AppOpen = func(context.Context) (bool, bool) { return false, true }
 	step()
-	if codex.CodexAppSnagged() {
+	if codex.AppSnagged() {
 		t.Fatal("still said with the app closed")
 	}
 }
@@ -249,8 +249,8 @@ func TestCodexAppUnreadLogsReopenNothing(t *testing.T) {
 		now = now.Add(codex.AppCrashWait)
 		codexAppStep(context.Background(), now, idle)
 	}
-	if c.relaunch != 0 || codex.CodexAppSnagged() {
-		t.Fatalf("unread logs: relaunched %d, snag %v", c.relaunch, codex.CodexAppSnagged())
+	if c.relaunch != 0 || codex.AppSnagged() {
+		t.Fatalf("unread logs: relaunched %d, snag %v", c.relaunch, codex.AppSnagged())
 	}
 }
 
@@ -263,13 +263,13 @@ func TestCodexAppRowRestartWatchesForTheErrorPage(t *testing.T) {
 	c := stubCodexCrash(t)
 	const bundle = "/Applications/ChatGPT.app"
 	ps := []proc.Process{{PID: 2, Args: bundle + "/Contents/Resources/codex app-server --analytics-default-enabled"}}
-	oldList, oldEnd, oldPoll := codex.ListProcesses, codex.EndCodexAppServer, codex.AppPoll
-	t.Cleanup(func() { codex.ListProcesses, codex.EndCodexAppServer, codex.AppPoll = oldList, oldEnd, oldPoll })
+	oldList, oldEnd, oldPoll := codex.ListProcesses, codex.EndAppServer, codex.AppPoll
+	t.Cleanup(func() { codex.ListProcesses, codex.EndAppServer, codex.AppPoll = oldList, oldEnd, oldPoll })
 	codex.AppPoll = time.Millisecond
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) { return slices.Clone(ps), nil }
-	codex.EndCodexAppServer = func(pid int) error { ps[0].PID = 102; return nil }
+	codex.EndAppServer = func(pid int) error { ps[0].PID = 102; return nil }
 	before := time.Now()
-	if err := codex.RestartCodexApp(context.Background(), bundle); err != nil {
+	if err := codex.RestartApp(context.Background(), bundle); err != nil {
 		t.Fatal(err)
 	}
 	c.page, c.at = true, time.Now()
@@ -302,11 +302,11 @@ func TestCodexAppNotQuitUnasked(t *testing.T) {
 	c.page, c.at = true, now.Add(2*time.Second)
 	now = now.Add(3 * time.Second)
 	codexAppStep(context.Background(), now, idle)
-	if c.relaunch != 0 || !codex.CodexAppSnagged() {
-		t.Fatalf("relaunched %d, snag %v: want left to the user, said on the row", c.relaunch, codex.CodexAppSnagged())
+	if c.relaunch != 0 || !codex.AppSnagged() {
+		t.Fatalf("relaunched %d, snag %v: want left to the user, said on the row", c.relaunch, codex.AppSnagged())
 	}
 	reopened := 0
-	codex.CodexAppReopen = func(context.Context) error { reopened++; return nil }
+	codex.AppReopen = func(context.Context) error { reopened++; return nil }
 	if stuck := codexAppGotNone(context.Background()); !stuck || reopened != 0 {
 		t.Fatalf("no app-server: reopened %d, stuck %v", reopened, stuck)
 	}
@@ -341,8 +341,8 @@ func TestCodexAppReopenedAfterASpentEndUnasked(t *testing.T) {
 			c.page, c.at = true, now.Add(2*time.Second)
 			now = now.Add(3 * time.Second)
 			codexAppStep(context.Background(), now, idle)
-			if c.relaunch != 1 || codex.CodexAppSnagged() {
-				t.Fatalf("relaunched %d, snag %v: want reopened once", c.relaunch, codex.CodexAppSnagged())
+			if c.relaunch != 1 || codex.AppSnagged() {
+				t.Fatalf("relaunched %d, snag %v: want reopened once", c.relaunch, codex.AppSnagged())
 			}
 			// the next end, for a route change, is not a spent one's
 			s.on = false

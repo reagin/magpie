@@ -57,7 +57,7 @@ func imageMCPTools(r *http.Request) []any {
 			"description": "Generate an image from a text prompt, or edit/combine images given as reference_images, with the image model set in Magpie (Settings → Models → Images → Image generation) or the one model names. " +
 				"The image comes back in the answer and at a URL Magpie keeps it at for an hour (the link opens without a header, in a browser too, until it expires); nothing is saved in your project, so save it there yourself if you need it. " +
 				"When it is not ready within about 20 seconds, the answer is an id to wait on with " + mcpserver.GenerationResultTool + " instead. Write a detailed prompt: subject, style, composition, colours, any text to render exactly.",
-			"inputSchema": ro(mcpserver.ImageToolProps(mcpserver.ImageMCPFrom+"s"), false),
+			"inputSchema": ro(mcpserver.ImageToolProps(mcpserver.ImageFrom+"s"), false),
 			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
 		},
 		map[string]any{
@@ -66,14 +66,14 @@ func imageMCPTools(r *http.Request) []any {
 			"description": "Generate a short video from a text prompt, optionally starting from an image to animate, with a video model set up in Magpie (the one model names, else the default). It takes from ten seconds to a few minutes; " +
 				"the answer is the URL to download the mp4 from (with the same Authorization header this server is called with), or, when it is not ready within about 20 seconds, an id to wait on with " + mcpserver.GenerationResultTool + ". " +
 				"Nothing is saved in your project. Describe the subject, the motion and the camera: what moves, how, and what the shot is.",
-			"inputSchema": ro(mcpserver.VideoToolProps(mcpserver.ImageMCPFrom, mcpserver.ImageMCPFrom+"s"), true),
+			"inputSchema": ro(mcpserver.VideoToolProps(mcpserver.ImageFrom, mcpserver.ImageFrom+"s"), true),
 			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
 		},
 		map[string]any{
 			"name":  mcpserver.GenerationResultTool,
 			"title": "Generation result",
 			"description": "Wait for an image or video that " + mcpserver.GenerateImageTool + " or " + mcpserver.GenerateVideoTool + " said is still being made, by the id it gave, and get it. " +
-				"It answers within about " + strconv.Itoa(int(mcpserver.ImageMCPWithin/time.Second)) + " seconds: if it is still not ready, call this again with the same id (don't generate it again).",
+				"It answers within about " + strconv.Itoa(int(mcpserver.ImageWithin/time.Second)) + " seconds: if it is still not ready, call this again with the same id (don't generate it again).",
 			"inputSchema": map[string]any{"type": "object", "properties": mcpserver.ResultToolProps(), "required": []string{"id"}},
 			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
 		},
@@ -81,7 +81,7 @@ func imageMCPTools(r *http.Request) []any {
 }
 
 func (s *Server) imageMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's image generation", mcpserver.ImageServerName, mcpserver.VisionMCPBody, s.imageMCPCall)
+	serveMCP(w, r, "magpie's image generation", mcpserver.ImageServerName, mcpserver.VisionBody, s.imageMCPCall)
 }
 
 // imageMCPCall answers one request: its result, or its JSON-RPC error.
@@ -112,7 +112,7 @@ func (s *Server) imageMCPCall(r *http.Request, m mcpserver.Message) (any, map[st
 			return nil, map[string]any{"code": -32602, "message": err.Error()}
 		}
 		return map[string]any{"model": ref}, nil
-	case mcpserver.MCPCalledMethod:
+	case mcpserver.CalledMethod:
 		return imageMCPCalled(r, m.Params)
 	case "tools/call":
 		var p struct {
@@ -140,7 +140,7 @@ func (s *Server) imageMCPCall(r *http.Request, m mcpserver.Message) (any, map[st
 }
 
 // imageMCPDraw starts generate_image's drawing and answers with what it
-// made, or, while it is still drawing after mcpserver.ImageMCPWithin, with its id.
+// made, or, while it is still drawing after mcpserver.ImageWithin, with its id.
 func (s *Server) imageMCPDraw(r *http.Request, raw json.RawMessage) map[string]any {
 	j, refused := s.imageDraw(r, raw, imageMCPBase(r))
 	if refused != nil {
@@ -222,7 +222,7 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 	in := mcpserver.InProcess(r, context.WithoutCancel(r.Context()), http.MethodPost, path, body)
 	j := s.imageMCPStart(who.KeyID, mcpserver.UseOf(r.Context()), func() map[string]any {
 		defer release()
-		ctx, cancel := context.WithTimeout(in.Context(), mcpserver.ImageMCPJobMost)
+		ctx, cancel := context.WithTimeout(in.Context(), mcpserver.ImageJobMost)
 		defer cancel()
 		rec := mcpserver.NewReplyRecorder()
 		s.images(edit)(rec, in.WithContext(ctx))
@@ -246,7 +246,7 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 	}
 	json.Unmarshal(rec.Body.Bytes(), &out)
 	if rec.Code() != http.StatusOK {
-		return mcpserver.ToolResult("no image: "+mcpserver.ImageMCPSaid(rec.Body.Bytes()), true)
+		return mcpserver.ToolResult("no image: "+mcpserver.ImageSaid(rec.Body.Bytes()), true)
 	}
 	// the recorded reply is the images' base64 once more: the strings
 	// parsed out of it are what is read from here
@@ -287,8 +287,8 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 			mt = "image/png"
 		}
 		pixels = append(pixels, imagegen.PixelsOf(img))
-		urls = append(urls, base+mcpserver.ImageMCPFiles+s.imageMCPKeepFile(img, mt, key))
-		inline := len(img) <= mcpserver.ImageMCPInline
+		urls = append(urls, base+mcpserver.ImageFiles+s.imageMCPKeepFile(img, mt, key))
+		inline := len(img) <= mcpserver.ImageInline
 		if inline {
 			content = append(content, map[string]any{"type": "image", "data": base64.StdEncoding.EncodeToString(img), "mimeType": mt})
 		}
@@ -311,7 +311,7 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 	}
 	b.WriteString(imagegen.PixelsSaid(pixels, tier))
 	if len(content) < len(urls) {
-		fmt.Fprintf(&b, "Images over %d MB are only at their URL.\n", mcpserver.ImageMCPInline>>20)
+		fmt.Fprintf(&b, "Images over %d MB are only at their URL.\n", mcpserver.ImageInline>>20)
 	}
 	for _, l := range lost {
 		fmt.Fprintf(&b, "Not saved: %s\n", l)
@@ -327,7 +327,7 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 }
 
 // imageMCPFilm starts generate_video's video and answers with where to
-// download it, or, while it is still being made after mcpserver.ImageMCPWithin,
+// download it, or, while it is still being made after mcpserver.ImageWithin,
 // with its id.
 func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]any {
 	if off, ok := mcpserver.ImageGenOff(); ok {
@@ -404,21 +404,21 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 	s.videosCreate(rec, mcpserver.InProcess(r, r.Context(), http.MethodPost, "/v1/videos", body))
 	release()
 	if rec.Code() != http.StatusOK {
-		return mcpserver.ToolResult("no video: "+mcpserver.ImageMCPSaid(rec.Body.Bytes()), true)
+		return mcpserver.ToolResult("no video: "+mcpserver.ImageSaid(rec.Body.Bytes()), true)
 	}
 	var v struct {
 		ID string `json:"id"`
 	}
 	if json.Unmarshal(rec.Body.Bytes(), &v) != nil || v.ID == "" {
-		return mcpserver.ToolResult("no video: the answer has no id: "+mcpserver.ImageMCPSaid(rec.Body.Bytes()), true)
+		return mcpserver.ToolResult("no video: the answer has no id: "+mcpserver.ImageSaid(rec.Body.Bytes()), true)
 	}
 	return s.imageMCPVideo(r, v.ID)
 }
 
 // imageMCPVideo asks after video id until it is made, fails, or
-// mcpserver.ImageMCPWithin has passed.
+// mcpserver.ImageWithin has passed.
 func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
-	deadline := time.Now().Add(mcpserver.ImageMCPWithin)
+	deadline := time.Now().Add(mcpserver.ImageWithin)
 	started := time.Now()
 	for {
 		in := mcpserver.InProcess(r, r.Context(), http.MethodGet, "/v1/videos/"+id, nil)
@@ -431,7 +431,7 @@ func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
 			next = max(next, retryAfter(rec.Header(), time.Now()))
 			if !time.Now().Add(next).Before(deadline) {
 				return mcpserver.WithMeta(mcpserver.ToolResult(fmt.Sprintf("The video is still being made (%d s so far), but its vendor asked to wait before it is asked after again (%s). It goes on without this call. "+
-					"Don't ask for it again: in %d s, call %s with id %q to wait for it and get where to download it.\n", int(time.Since(started)/time.Second), mcpserver.ImageMCPSaid(rec.Body.Bytes()), waitSeconds(next), mcpserver.GenerationResultTool, id), false), mcpserver.PendingMeta, id)
+					"Don't ask for it again: in %d s, call %s with id %q to wait for it and get where to download it.\n", int(time.Since(started)/time.Second), mcpserver.ImageSaid(rec.Body.Bytes()), waitSeconds(next), mcpserver.GenerationResultTool, id), false), mcpserver.PendingMeta, id)
 			}
 			select {
 			case <-r.Context().Done():
@@ -441,7 +441,7 @@ func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
 			continue
 		}
 		if rec.Code() != http.StatusOK {
-			return mcpserver.ToolResult(fmt.Sprintf("asking after the video (%s): %s", id, mcpserver.ImageMCPSaid(rec.Body.Bytes())), true)
+			return mcpserver.ToolResult(fmt.Sprintf("asking after the video (%s): %s", id, mcpserver.ImageSaid(rec.Body.Bytes())), true)
 		}
 		var v struct {
 			Status  string `json:"status"`
@@ -511,7 +511,7 @@ func (s *Server) imageMCPStart(key string, use *mcpserver.Use, draw func() map[s
 	for id, old := range st.Jobs {
 		select {
 		case <-old.Done:
-			if time.Since(old.Started) > mcpserver.ImageMCPKeep {
+			if time.Since(old.Started) > mcpserver.ImageKeep {
 				delete(st.Jobs, id)
 			}
 		default:
@@ -531,9 +531,9 @@ func (s *Server) imageMCPStart(key string, use *mcpserver.Use, draw func() map[s
 	return j
 }
 
-// imageMCPAwait waits up to mcpserver.ImageMCPWithin for j.
+// imageMCPAwait waits up to mcpserver.ImageWithin for j.
 func (s *Server) imageMCPAwait(r *http.Request, j *mcpserver.ImageJob) map[string]any {
-	limit := time.NewTimer(mcpserver.ImageMCPWithin)
+	limit := time.NewTimer(mcpserver.ImageWithin)
 	defer limit.Stop()
 	select {
 	case <-j.Done:
@@ -573,16 +573,16 @@ func (s *Server) imageMCPKeepFile(img []byte, mt, key string) string {
 		f.Mem = img
 	}
 	st.Files[name] = f
-	at := name + "?" + mcpserver.ImageTokenParam + "=" + mcpserver.ImageFileToken(st.Secret, name, key, made.Add(mcpserver.ImageMCPKeep).Unix())
+	at := name + "?" + mcpserver.ImageTokenParam + "=" + mcpserver.ImageFileToken(st.Secret, name, key, made.Add(mcpserver.ImageKeep).Unix())
 	st.Order = append(st.Order, name)
 	st.Bytes += len(img)
-	for len(st.Order) > 1 && (st.Bytes > mcpserver.ImageMCPFilesMost || time.Since(st.Files[st.Order[0]].Made) > mcpserver.ImageMCPKeep) {
+	for len(st.Order) > 1 && (st.Bytes > mcpserver.ImageFilesMost || time.Since(st.Files[st.Order[0]].Made) > mcpserver.ImageKeep) {
 		old := st.Order[0]
 		st.Order = st.Order[1:]
 		st.Drop(old)
 	}
 	// and gone at its hour even when no image follows it
-	time.AfterFunc(mcpserver.ImageMCPKeep+time.Minute, func() {
+	time.AfterFunc(mcpserver.ImageKeep+time.Minute, func() {
 		st.Mu.Lock()
 		defer st.Mu.Unlock()
 		if f := st.Files[name]; f != nil {
@@ -600,7 +600,7 @@ func imageTokenAsked(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead || r.URL.RawPath != "" {
 		return false
 	}
-	name, ok := strings.CutPrefix(r.URL.Path, mcpserver.ImageMCPFiles)
+	name, ok := strings.CutPrefix(r.URL.Path, mcpserver.ImageFiles)
 	return ok && name != "" && !strings.Contains(name, "/") && r.URL.Query().Get(mcpserver.ImageTokenParam) != "" && len(callerKeys(r)) == 0
 }
 
@@ -619,7 +619,7 @@ func (s *Server) imageMCPFile(w http.ResponseWriter, r *http.Request) {
 	st := &s.imageStore
 	st.Mu.Lock()
 	f := st.Files[name]
-	if f != nil && time.Since(f.Made) > mcpserver.ImageMCPKeep {
+	if f != nil && time.Since(f.Made) > mcpserver.ImageKeep {
 		f = nil
 	}
 	tokened := f != nil && st.TokenOpens(r, name, f)

@@ -53,7 +53,7 @@ var keyModelRoutes = map[string]bool{
 	"POST " + NativePath + "{provider}/{path...}": true, "GET " + NativePath + "{provider}/{path...}": true,
 	"DELETE " + NativePath + "{provider}/{path...}": true, "PUT " + NativePath + "{provider}/{path...}": true,
 	"PATCH " + NativePath + "{provider}/{path...}": true,
-	codex.CodexPath + "/":                          true, "GET " + codex.CodexCatalogPath: true,
+	codex.Path + "/": true, "GET " + codex.CatalogPath: true,
 	"GET /v1beta/models": true, "POST /v1beta/models/{call...}": true, "POST " + interactionsPath: true,
 }
 
@@ -61,11 +61,11 @@ var keyModelRoutes = map[string]bool{
 // servers relayed, magpie's own servers and the files they made, and the
 // list of magpie's own.
 var keyMCPRoutes = map[string]bool{
-	"/mcp/{name}":           true,
-	mcpserver.SearchMCPPath: true, mcpserver.VisionMCPPath: true, mcpserver.ImageMCPPath: true, mcpserver.ImageMCPFiles + "{name}": true,
-	mcpserver.ToolsMCPPath: true, mcpserver.ToolsMCPOne + "{plugin}": true,
-	mcpserver.HubMCPPath + "{agent}": true, mcpserver.HubMCPAll: true,
-	"GET " + mcpserver.OwnMCPPath: true,
+	"/mcp/{name}":        true,
+	mcpserver.SearchPath: true, mcpserver.VisionPath: true, mcpserver.ImagePath: true, mcpserver.ImageFiles + "{name}": true,
+	mcpserver.ToolsPath: true, mcpserver.ToolsOne + "{plugin}": true,
+	mcpserver.HubPath + "{agent}": true, mcpserver.HubAll: true,
+	"GET " + mcpserver.OwnPath: true,
 }
 
 // KeyNoModelsCode is the error code a key for MCP servers only is refused

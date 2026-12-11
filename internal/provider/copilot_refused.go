@@ -36,8 +36,8 @@ func copilotRefused(ctx context.Context, app copilotApp, model string, status in
 	}
 	// Auto's: the request the gateway resolved for it, or a model test
 	// asking for "auto" itself
-	auto := ok && a.Model == model || model == copilot.CopilotAuto
-	if auto && (model == copilot.CopilotAuto || copilot.Refuses(app.Token, model)) {
+	auto := ok && a.Model == model || model == copilot.Auto
+	if auto && (model == copilot.Auto || copilot.Refuses(app.Token, model)) {
 		// sent as the pick asked for in its stead (copilotAutoSign)
 		copilot.AutoMu.Lock()
 		cur, ok := copilot.AutoSessions[app.Token]
@@ -47,7 +47,7 @@ func copilotRefused(ctx context.Context, app copilotApp, model string, status in
 		}
 		model = cur.Model
 	}
-	if model == "" || model == copilot.CopilotAuto {
+	if model == "" || model == copilot.Auto {
 		return false
 	}
 	if auto {

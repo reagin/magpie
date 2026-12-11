@@ -44,7 +44,7 @@ func copilotCLILogin() (copilotApp, bool) {
 	if app, ok := copilotCLILoginIn(copilot.CLIHome(), copilot.CLISecret); ok {
 		return app, true
 	}
-	if copilot.CopilotWSLDirs == nil {
+	if copilot.WSLDirs == nil {
 		return copilotApp{}, false
 	}
 	c := &copilotWSL
@@ -54,7 +54,7 @@ func copilotCLILogin() (copilotApp, bool) {
 		return c.app, c.ok
 	}
 	if c.done == nil {
-		done, dirs := newInFlight(), copilot.CopilotWSLDirs
+		done, dirs := newInFlight(), copilot.WSLDirs
 		c.done, c.start = done, time.Now()
 		go func() {
 			var found copilotApp

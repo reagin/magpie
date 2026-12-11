@@ -47,7 +47,7 @@ func TestSpendExpiringCodexResetsSkipsLapsedAccessOnly(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := codex.SetCodexAutoResetCase(user, codex.ResetCaseExpiring, true); err != nil {
+			if err := codex.SetAutoResetCase(user, codex.ResetCaseExpiring, true); err != nil {
 				t.Fatal(err)
 			}
 			oldNext, oldUntil, oldPass := expiring.next, expiring.until, expiring.pass
@@ -114,7 +114,7 @@ func TestSpendExpiringCodexResetsRenewsExpiredToken(t *testing.T) {
 			if expired {
 				setSavedAccess(t, user, fakeJWT(map[string]any{"exp": 1}))
 			}
-			if err := codex.SetCodexAutoResetCase(user, codex.ResetCaseExpiring, true); err != nil {
+			if err := codex.SetAutoResetCase(user, codex.ResetCaseExpiring, true); err != nil {
 				t.Fatal(err)
 			}
 			oldNext, oldUntil, oldPass := expiring.next, expiring.until, expiring.pass
@@ -250,14 +250,14 @@ func TestSpendExpiringCodexResets(t *testing.T) {
 		t.Fatalf("not turned on, yet read %d, spent %d", read.Load(), consumed.Load())
 	}
 	// kept to its week used up (#2078): the one about to run out isn't its to spend
-	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+	if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 		t.Fatal(err)
 	}
 	SpendExpiringCodexResets(t.Context())
 	if read.Load() != 0 || consumed.Load() != 0 {
 		t.Fatalf("kept to its week, yet read %d, spent %d", read.Load(), consumed.Load())
 	}
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	SpendExpiringCodexResets(t.Context())
@@ -326,7 +326,7 @@ func TestExpiringSpendKeptToTheCreditChecked(t *testing.T) {
 	oldBase := CodexBase
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = oldBase })
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	due := func() {
@@ -390,7 +390,7 @@ func TestExpiringResetLeftAlone(t *testing.T) {
 	oldBase := CodexBase
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = oldBase })
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -614,7 +614,7 @@ func TestExpiringResetSpentPastAFailedRead(t *testing.T) {
 	oldBase := CodexBase
 	CodexBase = fake.URL + "/backend-api/codex"
 	t.Cleanup(func() { CodexBase = oldBase })
-	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseExpiring, true); err != nil {
+	if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseExpiring, true); err != nil {
 		t.Fatal(err)
 	}
 	due := func() { // the next look's time has come

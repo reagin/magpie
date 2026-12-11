@@ -23,7 +23,7 @@ import (
 // to opencode.ai or a name under it goes gzipped, its header as zlib in
 // OpenCode's Bun writes it; nothing else does, and nothing goes twice.
 func TestOpenCodeCompressedAsOpenCode(t *testing.T) {
-	t.Cleanup(opencode.OpenCodeGzipForTests(true))
+	t.Cleanup(opencode.GzipForTests(true))
 	var capture struct {
 		Headers      [][2]string `json:"headers"`
 		BodyEncoding string      `json:"bodyEncoding"`
@@ -63,7 +63,7 @@ func TestOpenCodeCompressedAsOpenCode(t *testing.T) {
 			t.Fatal(err)
 		}
 		plain, _ := io.ReadAll(zr)
-		if !bytes.Equal(plain, body) || !bytes.Equal(opencode.OpenCodePlain(req.Header, sent), body) {
+		if !bytes.Equal(plain, body) || !bytes.Equal(opencode.Plain(req.Header, sent), body) {
 			t.Fatalf("%s: gunzipped %.60q", u, plain)
 		}
 		// asked again (a redirect, a retry): the same gzipped bytes
@@ -102,11 +102,11 @@ func TestOpenCodeCompressedAsOpenCode(t *testing.T) {
 		t.Errorf("default level: XFL %d", z[8])
 	}
 	// a plain body reads as it is
-	if got := opencode.OpenCodePlain(http.Header{}, body); !bytes.Equal(got, body) {
+	if got := opencode.Plain(http.Header{}, body); !bytes.Equal(got, body) {
 		t.Error("a plain body changed")
 	}
 	// off for the other tests' fakes
-	defer opencode.OpenCodeGzipForTests(false)()
+	defer opencode.GzipForTests(false)()
 	if req, n := ask("POST", "https://opencode.ai/zen/v1/chat/completions", nil); n != len(body) || req.Header.Get("Content-Encoding") != "" {
 		t.Error("gzipped while off")
 	}

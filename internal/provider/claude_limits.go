@@ -79,7 +79,7 @@ func claudeNoFiveHour(prev []QuotaWindow, prevAt time.Time, ws []QuotaWindow, no
 // rate_limit_event often names five_hour alone): the others stand as last
 // read, after a restart as kept on disk (quotas.json), so the week isn't
 // lost to an answer that didn't name it (ifccod7391564 on X).
-func NoteClaudeLimits(user string, ls []claude.ClaudeLimit) {
+func NoteClaudeLimits(user string, ls []claude.Limit) {
 	noteClaudeLimits(user, ls, nil)
 }
 
@@ -89,11 +89,11 @@ func NoteClaudeLimits(user string, ls []claude.ClaudeLimit) {
 // the used-up windows it follows renews, or a later event says false.
 // It says whether the event told a window it knows: one telling none, or
 // only overage, is no reading of the account's usage (#9148).
-func NoteClaudeLimitsWithOverage(user string, ls []claude.ClaudeLimit, usingOverage *bool) bool {
+func NoteClaudeLimitsWithOverage(user string, ls []claude.Limit, usingOverage *bool) bool {
 	return noteClaudeLimits(user, ls, usingOverage)
 }
 
-func noteClaudeLimits(user string, ls []claude.ClaudeLimit, usingOverage *bool) bool {
+func noteClaudeLimits(user string, ls []claude.Limit, usingOverage *bool) bool {
 	var heard []QuotaWindow
 	said := map[string]claude.StatusTold{}
 	for _, l := range ls {
@@ -108,7 +108,7 @@ func noteClaudeLimits(user string, ls []claude.ClaudeLimit, usingOverage *bool) 
 			w.ResetsAt = &t
 		}
 		heard = append(heard, w)
-		if st := claude.ClaudeLimitStatus(l.Status); st != "" && l.ResetsAt > 0 {
+		if st := claude.LimitStatus(l.Status); st != "" && l.ResetsAt > 0 {
 			said[l.Kind] = claude.StatusTold{Status: st, Used: w.Used, ResetsAt: l.ResetsAt}
 		}
 	}
@@ -144,7 +144,7 @@ func noteClaudeLimits(user string, ls []claude.ClaudeLimit, usingOverage *bool) 
 	// a window told again without its status has none known now; the
 	// map is new, as a copy of e read outside the lock may hold the old
 	for kind, st := range e.statuses {
-		if !slices.ContainsFunc(ls, func(l claude.ClaudeLimit) bool { return l.Kind == kind }) {
+		if !slices.ContainsFunc(ls, func(l claude.Limit) bool { return l.Kind == kind }) {
 			said[kind] = st
 		}
 	}
@@ -188,21 +188,21 @@ func ClaudeUsingOverage(user string) bool {
 // A window's Status is what Claude Code last said of it, while the window
 // kept is the one it said it of (claude.StatusTold); "" otherwise. Nil when
 // nothing is kept.
-func KeptClaudeLimits(user string) []claude.ClaudeLimit {
+func KeptClaudeLimits(user string) []claude.Limit {
 	claudeUsage.Lock()
 	e, ok := claudeUsage.m[strings.ToLower(user)]
 	claudeUsage.Unlock()
 	if !ok {
 		return nil
 	}
-	var out []claude.ClaudeLimit
+	var out []claude.Limit
 	for _, w := range e.windows(time.Now()) {
 		if w.ResetsAt == nil {
 			continue // a window that renews when nobody knows says nothing of its own
 		}
 		for _, k := range claude.Kinds {
 			if k.Name == w.Name {
-				l := claude.ClaudeLimit{Kind: k.Kind, Used: w.Used / 100, ResetsAt: w.ResetsAt.Unix()}
+				l := claude.Limit{Kind: k.Kind, Used: w.Used / 100, ResetsAt: w.ResetsAt.Unix()}
 				if st, ok := e.statuses[k.Kind]; ok && st.Used == w.Used && st.ResetsAt == l.ResetsAt {
 					l.Status = st.Status
 				}
@@ -242,7 +242,7 @@ func ForgetClaudeLimitsForTest(user string) {
 
 // ClaudeAllowanceForTest is the allowance routing weighs for limits as
 // Claude Code told them, for the gateway's tests.
-func ClaudeAllowanceForTest(ls []claude.ClaudeLimit, now time.Time) Allowance {
+func ClaudeAllowanceForTest(ls []claude.Limit, now time.Time) Allowance {
 	var ws []QuotaWindow
 	for _, l := range ls {
 		for _, k := range claude.Kinds {

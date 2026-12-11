@@ -137,7 +137,7 @@ func TestOpenCodeGoBare400RestsNobody(t *testing.T) {
 	s := openCodeGoOf(t, b)
 	other := 0
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if opencode.OpenCodeURL(r.URL.String()) {
+		if opencode.URL(r.URL.String()) {
 			return b.RoundTrip(r)
 		}
 		io.Copy(io.Discard, r.Body)

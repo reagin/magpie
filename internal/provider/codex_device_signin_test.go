@@ -99,7 +99,7 @@ func TestCodexSignInByDeviceCode(t *testing.T) {
 	home := claudeHome(t)
 	trades := fakeCodexDevice(t, 2)
 
-	st, err := StartSignInWith("codex", SignInOptions{Site: codex.CodexDeviceSite})
+	st, err := StartSignInWith("codex", SignInOptions{Site: codex.DeviceSite})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestCodexSignInByDeviceCode(t *testing.T) {
 func TestCodexDeviceSignInCanceled(t *testing.T) {
 	home := claudeHome(t)
 	trades := fakeCodexDevice(t, 1<<30)
-	st, err := StartSignInWith("codex", SignInOptions{Site: codex.CodexDeviceSite})
+	st, err := StartSignInWith("codex", SignInOptions{Site: codex.DeviceSite})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestCodexDeviceSignInOff(t *testing.T) {
 	old := codex.Issuer
 	codex.Issuer = fake.URL
 	defer func() { codex.Issuer = old }()
-	_, err := StartSignInWith("codex", SignInOptions{Site: codex.CodexDeviceSite})
+	_, err := StartSignInWith("codex", SignInOptions{Site: codex.DeviceSite})
 	if err == nil || !strings.Contains(err.Error(), "browser sign-in") {
 		t.Fatalf("err %v", err)
 	}

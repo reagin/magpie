@@ -74,7 +74,7 @@ var LoginReturnsMu sync.Mutex
 // (CodexUsedUp) at the last look.
 var WasUsedUp atomic.Bool
 
-// NoteCodexUsedUp tells the agents' files when the account Codex is signed
+// NoteUsedUp tells the agents' files when the account Codex is signed
 // in to runs out (CodexUsedUp: of its allowance and its credits), or has
 // room again: the Codex app sends nothing at all for an account that is
 // out, a magpie model's turn included, so the agent package then makes
@@ -85,7 +85,7 @@ var WasUsedUp atomic.Bool
 // whose kept reading said held made magpie its provider at that sync,
 // and the look's fresh "room" was the same as its last answer (for the
 // account Codex was on before), so nothing told the sync again.
-func NoteCodexUsedUp(known, now bool) {
+func NoteUsedUp(known, now bool) {
 	if WasUsedUp.Swap(now) != now || known != now {
 		catalog.Touched()
 	}

@@ -91,7 +91,7 @@ func refuseClaudeLogin(l *savedLogin, version string) bool {
 // (version): one started on an older credential says nothing of this one.
 // The run's own error stays in the request's trace.
 func NoteClaudeSignInFailure(user, version, message string) {
-	if !claude.ClaudeSignInRequired(message) {
+	if !claude.SignInRequired(message) {
 		return
 	}
 	loginsMu.Lock()

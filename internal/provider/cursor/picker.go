@@ -1,14 +1,4 @@
-package provider
-
-// gateway: Cursor ("cursor") is a built-in subscription here, never moved
-// onto a plugin (Moved), so its sign-ins, models, requests and usage are
-// all this code's.
-
-// `cursor-agent models` lists what GetUsableModels has, and Cursor's model
-// picker (AiService/AvailableModels) offers models it leaves out: one added
-// since, or one the account hasn't turned on (ARNO on Discord: "cursor
-// provider 里少了 glm-5.3 和 glm-5.3-flash"). They are listed too, by the
-// slug or name the agent API takes.
+package cursor
 
 import (
 	"bytes"
@@ -22,10 +12,20 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
-// cursorPickerSkip are left out of the CLI's picker as it leaves them out.
-var cursorPickerSkip = map[string]bool{"claude-4.5-haiku": true, "claude-4.5-haiku-thinking": true, "gemini-2.5-pro": true, "gemini-2.5-flash": true}
+// gateway: Cursor ("cursor") is a built-in subscription here, never moved
+// onto a plugin (Moved), so its sign-ins, models, requests and usage are
+// all this code's.
 
-type cursorPickerModel struct {
+// `cursor-agent models` lists what GetUsableModels has, and Cursor's model
+// picker (AiService/AvailableModels) offers models it leaves out: one added
+// since, or one the account hasn't turned on (ARNO on Discord: "cursor
+// provider 里少了 glm-5.3 和 glm-5.3-flash"). They are listed too, by the
+// slug or name the agent API takes.
+
+// pickerSkip are left out of the CLI's picker as it leaves them out.
+var pickerSkip = map[string]bool{"claude-4.5-haiku": true, "claude-4.5-haiku-thinking": true, "gemini-2.5-pro": true, "gemini-2.5-flash": true}
+
+type pickerModel struct {
 	Name              string   `json:"name"`
 	ClientDisplayName string   `json:"clientDisplayName"`
 	ServerModelName   string   `json:"serverModelName"`
@@ -44,14 +44,14 @@ type cursorPickerModel struct {
 	} `json:"variants"`
 }
 
-// cursorPickerModels are the picker's models that none of have names (by
+// PickerModels are the picker's models that none of have names (by
 // id, name or slug): one for each variant with a slug of its own, else the
 // model by its name. Hidden, chat-only, Tab-only and non-agent models stay
 // out. A picker Cursor can't give is none.
-func cursorPickerModels(ctx context.Context, token string, have []catalog.Model) []catalog.Model {
+func PickerModels(ctx context.Context, token string, have []catalog.Model) []catalog.Model {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cursorBase+"/aiserver.v1.AiService/AvailableModels",
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, API+"/aiserver.v1.AiService/AvailableModels",
 		bytes.NewReader([]byte(`{"useModelParameters":true,"doNotUseMarkdown":true}`)))
 	if err != nil {
 		return nil
@@ -59,7 +59,7 @@ func cursorPickerModels(ctx context.Context, token string, have []catalog.Model)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connect-Protocol-Version", "1")
-	req.Header.Set("x-cursor-client-version", CursorClientVersion())
+	req.Header.Set("x-cursor-client-version", ClientVersion())
 	req.Header.Set("x-cursor-client-type", "cli")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -68,7 +68,7 @@ func cursorPickerModels(ctx context.Context, token string, have []catalog.Model)
 	defer res.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	var data struct {
-		Models []cursorPickerModel `json:"models"`
+		Models []pickerModel `json:"models"`
 	}
 	if res.StatusCode/100 != 2 || json.Unmarshal(b, &data) != nil {
 		return nil
@@ -80,7 +80,7 @@ func cursorPickerModels(ctx context.Context, token string, have []catalog.Model)
 	clean := func(s string) string { return strings.Join(strings.Fields(strings.ReplaceAll(s, "​", "")), " ") }
 	var out []catalog.Model
 	for _, m := range data.Models {
-		if m.Name == "" || m.IsHidden || m.IsChatOnly || m.OnlySupportsCmdK || (m.SupportsAgent != nil && !*m.SupportsAgent) || cursorPickerSkip[m.Name] {
+		if m.Name == "" || m.IsHidden || m.IsChatOnly || m.OnlySupportsCmdK || (m.SupportsAgent != nil && !*m.SupportsAgent) || pickerSkip[m.Name] {
 			continue
 		}
 		names := append([]string{m.Name, m.ServerModelName}, append(m.LegacySlugs, m.IDAliases...)...)
@@ -102,7 +102,7 @@ func cursorPickerModels(ctx context.Context, token string, have []catalog.Model)
 			known[id] = true
 			c := m.ContextTokenLimit
 			if c <= 0 {
-				c = cursorContext(id, name)
+				c = Context(id, name)
 			}
 			out = append(out, catalog.Model{ID: id, Name: name, Context: c})
 		}

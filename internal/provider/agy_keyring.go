@@ -50,7 +50,7 @@ func (f agyFileStore) Where() string { return f.path }
 func (f agyFileStore) Read() (string, error) {
 	b, err := os.ReadFile(f.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", antigravity.ErrAgyNoEntry
+		return "", antigravity.ErrNoEntry
 	}
 	if err != nil {
 		return "", err

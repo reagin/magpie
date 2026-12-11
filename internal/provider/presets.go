@@ -745,7 +745,7 @@ var presets = []PresetDef{
 		Chat: "https://api.aiand.com/v1", Anthropic: "https://api.aiand.com",
 		Website: "https://docs.aiand.com", KeysURL: "https://console.aiand.com"},
 	{ID: "opencode-go", Name: "OpenCode Go", Icon: "opencode", Kind: KindRelay, Catalog: "opencode-go",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic,
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic,
 		// Go's decision models (Jev 1.14, Gemini Decision 1 and GPT-6 Luna
 		// Decision) are served on System One under the same key, while its
 		// model list marks them "type": "decision"

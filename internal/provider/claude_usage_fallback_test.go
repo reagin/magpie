@@ -94,7 +94,7 @@ func TestClaudeUsageUnavailableKeepsAccountReading(t *testing.T) {
 
 func TestClaudeUsageRecentObservationSurvivesTemporaryRead(t *testing.T) {
 	_, card := claudeUsageCards(t, subscriptionNotice, nil)
-	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .42}})
+	NoteClaudeLimits("a@example.com", []claude.Limit{{Kind: "five_hour", Used: .42}})
 	for range 2 {
 		q := card()
 		if q.Error != "" || len(q.Windows) != 1 || q.Windows[0].Used != 42 {
@@ -167,7 +167,7 @@ func TestClaudeUsageExpiredReadingDoesNotSwitchAccounts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			NoteClaudeLimits("b@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .1, ResetsAt: future.Unix()}})
+			NoteClaudeLimits("b@example.com", []claude.Limit{{Kind: "five_hour", Used: .1, ResetsAt: future.Unix()}})
 			AskClaudeUsage()
 			from, to, back, ok := NextLogin(context.Background(), "claude")
 			if ok != tt.move || tt.move && (from != "a@example.com" || to != "b@example.com" || back != tt.back) {
@@ -202,7 +202,7 @@ func TestClaudeUsageFailureDoesNotHideAccountErrors(t *testing.T) {
 			if q := card(); q.Error != "" || len(q.Windows) != 1 {
 				t.Fatalf("first reading: %+v", q)
 			}
-			NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .9}})
+			NoteClaudeLimits("a@example.com", []claude.Limit{{Kind: "five_hour", Used: .9}})
 			out.Store(text)
 			retryClaudeUsage()
 			for range 2 {
@@ -246,7 +246,7 @@ func TestClaudeUsageUnavailableAfterAccountSwitch(t *testing.T) {
 func TestLoginUsageClaudeAskedMeanwhile(t *testing.T) {
 	claudeUsageCards(t, "Current session: 40% used", nil)
 	running, release := make(chan struct{}, 1), make(chan struct{})
-	claude.UsageClaudeVia(func(context.Context, string) (string, error) {
+	claude.UsageVia(func(context.Context, string) (string, error) {
 		select {
 		case running <- struct{}{}:
 		default:
@@ -347,7 +347,7 @@ func TestClaudeUsageWithoutFiguresIsUnknown(t *testing.T) {
 	} {
 		t.Run(err, func(t *testing.T) {
 			_, card := claudeUsageCards(t, "", &snapshot)
-			claude.UsageClaudeVia(func(context.Context, string) (string, error) { return "", errors.New(err) })
+			claude.UsageVia(func(context.Context, string) (string, error) { return "", errors.New(err) })
 			q := card()
 			if q.Error != "" || q.AsOf == nil || !q.AsOf.Equal(at) || len(q.Windows) != 1 || q.Windows[0].Used != 40 {
 				t.Fatalf("a panel that couldn't load its figures should keep this account's reading: %+v", q)
@@ -399,7 +399,7 @@ func TestClaudeUsageWhyKept(t *testing.T) {
 		{Name: "5 hours", Used: 40, ResetsAt: &reset},
 	}}}
 	_, card := claudeUsageCards(t, "", &snapshot)
-	claude.UsageClaudeVia(func(context.Context, string) (string, error) { return "", errors.New(limited) })
+	claude.UsageVia(func(context.Context, string) (string, error) { return "", errors.New(limited) })
 	if q := card(); q.Error != "" || q.AsOf == nil || !q.AsOf.Equal(at) || len(q.Windows) != 1 || q.Windows[0].Used != 40 {
 		t.Fatalf("the usage page turned away should keep this account's reading: %+v", q)
 	}

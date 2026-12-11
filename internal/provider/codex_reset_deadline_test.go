@@ -80,7 +80,7 @@ func TestResetRunsOutForRouting(t *testing.T) {
 	if got := resetRunsOut("codex", "me@example.com", used, held); !got.IsZero() {
 		t.Fatalf("auto-use off: %v", got)
 	}
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {

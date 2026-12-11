@@ -34,7 +34,7 @@ func standInAgy(t *testing.T, importable bool) *agyStandIn {
 		return nil
 	}
 	pluginProviders = func(context.Context) ([]plugin.Provider, error) {
-		return []plugin.Provider{{ID: antigravity.AgyCLIID, Spec: antigravity.AgyCLIPackage, Importable: importable}}, nil
+		return []plugin.Provider{{ID: antigravity.CLIID, Spec: antigravity.CLIPackage, Importable: importable}}, nil
 	}
 	agyCLIMissing = func(string) string { return "" }
 	installAgy = func(ctx context.Context, _ string) error {
@@ -42,7 +42,7 @@ func standInAgy(t *testing.T, importable bool) *agyStandIn {
 		return nil
 	}
 	importPlugin = func(ctx context.Context, id string, texts []string) ([]ImportedAccount, error) {
-		if id != antigravity.AgyCLIID {
+		if id != antigravity.CLIID {
 			return nil, errors.New("imported into " + id)
 		}
 		s.importVia = netproxy.Choice(ctx)
@@ -119,7 +119,7 @@ func TestMoveToAgyImportsTheOldSignIns(t *testing.T) {
 	if len(got) != 1 || got[0].Status != "added" {
 		t.Fatalf("%+v", got)
 	}
-	if !slices.Equal(s.installed, []string{antigravity.AgyCLIPackage + "@" + antigravity.CLIMin}) || antigravity.CLIMin != "0.1.224" {
+	if !slices.Equal(s.installed, []string{antigravity.CLIPackage + "@" + antigravity.CLIMin}) || antigravity.CLIMin != "0.1.224" {
 		t.Fatalf("installed %v", s.installed)
 	}
 	if len(s.texts) != 1 {
@@ -175,10 +175,10 @@ func TestMoveToAgyGoesThroughAntigravitysProxy(t *testing.T) {
 	if !s.cliInstalled || s.cliVia != "http://10.0.0.7:3128" || s.importVia != "http://10.0.0.7:3128" {
 		t.Fatalf("agy installed (%v) through %q, imported through %q", s.cliInstalled, s.cliVia, s.importVia)
 	}
-	if got := ProxyOfLogin(antigravity.AgyCLIID, "a@x.com"); got != "http://10.0.0.7:3128" {
+	if got := ProxyOfLogin(antigravity.CLIID, "a@x.com"); got != "http://10.0.0.7:3128" {
 		t.Fatalf("a@x.com goes through %q", got)
 	}
-	if got := ProxyOfLogin(antigravity.AgyCLIID, "b@x.com"); got != "socks5://10.0.0.8:1080" {
+	if got := ProxyOfLogin(antigravity.CLIID, "b@x.com"); got != "socks5://10.0.0.8:1080" {
 		t.Fatalf("b@x.com goes through %q", got)
 	}
 }
@@ -188,7 +188,7 @@ func TestMoveToAgyGoesThroughAntigravitysProxy(t *testing.T) {
 func TestMoveToAgyKeepsAgyCLIsOwnProxy(t *testing.T) {
 	signIn(t)
 	writePluginAuth(t, map[string]any{"antigravity": map[string]any{"type": "oauth", "refresh": "1//a|p", "accountId": "a@x.com"}})
-	if err := store(file{Providers: []Provider{{ID: "antigravity", Proxy: "http://10.0.0.7:3128"}, {ID: antigravity.AgyCLIID, Proxy: "direct"}}}); err != nil {
+	if err := store(file{Providers: []Provider{{ID: "antigravity", Proxy: "http://10.0.0.7:3128"}, {ID: antigravity.CLIID, Proxy: "direct"}}}); err != nil {
 		t.Fatal(err)
 	}
 	s := standInAgy(t, true)
@@ -196,10 +196,10 @@ func TestMoveToAgyKeepsAgyCLIsOwnProxy(t *testing.T) {
 	if _, err := MoveToAgy(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if ProxyOf(antigravity.AgyCLIID) != "direct" || s.cliVia != "direct" {
-		t.Fatalf("agy-cli's proxy %q, installed through %q", ProxyOf(antigravity.AgyCLIID), s.cliVia)
+	if ProxyOf(antigravity.CLIID) != "direct" || s.cliVia != "direct" {
+		t.Fatalf("agy-cli's proxy %q, installed through %q", ProxyOf(antigravity.CLIID), s.cliVia)
 	}
-	if got := ProxyOfLogin(antigravity.AgyCLIID, "a@x.com"); got != "http://10.0.0.7:3128" {
+	if got := ProxyOfLogin(antigravity.CLIID, "a@x.com"); got != "http://10.0.0.7:3128" {
 		t.Fatalf("a@x.com goes through %q", got)
 	}
 }
@@ -213,7 +213,7 @@ func TestMoveToAgyWithoutAProxyWritesNone(t *testing.T) {
 	if _, err := MoveToAgy(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := storedPicks(antigravity.AgyCLIID); ok || s.cliVia != "" {
+	if _, ok := storedPicks(antigravity.CLIID); ok || s.cliVia != "" {
 		t.Fatalf("agy-cli written (%v), installed through %q", ok, s.cliVia)
 	}
 }

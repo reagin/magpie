@@ -68,7 +68,7 @@ var clientPrefixes = []string{
 	"/v1", "/v1beta",
 	"/models", "/chat/completions", "/responses", "/messages",
 	"/images", "/embeddings", "/rerank", "/decisions", "/audio", "/videos", "/realtime",
-	"/muse-code/models", codex.CodexPath, codex.AlphaSearchPath, "/mcp",
+	"/muse-code/models", codex.Path, codex.AlphaSearchPath, "/mcp",
 	// and magpie's CA (CAPath), which the other computer fetches from the
 	// address it gives its agents
 	CAPath,

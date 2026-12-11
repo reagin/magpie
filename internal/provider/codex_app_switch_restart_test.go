@@ -24,11 +24,11 @@ func TestRestartSwitchedCodexApp(t *testing.T) {
 	codex.AppGoneWait, codex.AppBackWait = 300*time.Millisecond, 300*time.Millisecond
 	t.Cleanup(func() {
 		codex.AppGoneWait, codex.AppBackWait = oldGone, oldBack
-		codex.DismissCodexApp()
+		codex.DismissApp()
 	})
 	ctx := context.Background()
 
-	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrCodexAppGone) {
+	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrAppGone) {
 		t.Fatalf("no app running: %v", err)
 	}
 
@@ -50,48 +50,48 @@ func TestRestartSwitchedCodexApp(t *testing.T) {
 	}
 
 	s.endErr = proc.ErrDenied
-	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrCodexAppNoEnd) {
+	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrAppNoEnd) {
 		t.Fatalf("denied: %v", err)
 	}
 	s.endErr = nil
 
 	// one that doesn't end
-	codex.EndCodexAppServer = func(int) error { return nil }
-	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrCodexAppNoEnd) {
+	codex.EndAppServer = func(int) error { return nil }
+	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrAppNoEnd) {
 		t.Fatalf("one that stays: %v", err)
 	}
 
 	// ended, and the app starts none: said, not success, where the app
 	// can't be reopened (macOS: the user does it)
-	codex.EndCodexAppServer = func(pid int) error {
+	codex.EndAppServer = func(pid int) error {
 		s.running = slices.DeleteFunc(s.running, func(p int) bool { return p == pid })
 		return nil
 	}
 	reopened := 0
-	codex.CodexAppReopen = func(context.Context) error { reopened++; return errors.New("not here") }
+	codex.AppReopen = func(context.Context) error { reopened++; return errors.New("not here") }
 	s.running = []int{7}
-	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrCodexAppNotBack) || reopened != 1 {
+	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrAppNotBack) || reopened != 1 {
 		t.Fatalf("none back: %v, reopened %d", err, reopened)
 	}
 	// the Windows app, whose old app-server's stdout a leftover child
 	// holds open, starts none till it is quit and opened again (蛋仔 on
 	// Discord): reopened, it is on the new account
-	codex.CodexAppReopen = func(context.Context) error { reopened++; return nil }
+	codex.AppReopen = func(context.Context) error { reopened++; return nil }
 	s.running = []int{7}
 	if err := RestartSwitchedCodexApp(ctx); err != nil || reopened != 2 {
 		t.Fatalf("none back on Windows: %v, reopened %d", err, reopened)
 	}
 	// the user quit the app meanwhile: it opens on the new account
-	codex.CodexAppOpen = func(context.Context) (bool, bool) { return false, true }
+	codex.AppOpen = func(context.Context) (bool, bool) { return false, true }
 	s.running = []int{7}
-	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrCodexAppGone) || reopened != 2 {
+	if err := RestartSwitchedCodexApp(ctx); !errors.Is(err, codex.ErrAppGone) || reopened != 2 {
 		t.Fatalf("app quit: %v, reopened %d", err, reopened)
 	}
-	codex.CodexAppOpen = func(context.Context) (bool, bool) { return true, true }
+	codex.AppOpen = func(context.Context) (bool, bool) { return true, true }
 
 	// the listing fails: unknown, not success
 	s.running, s.listErr = []int{9}, errors.New("ps failed")
-	if err := RestartSwitchedCodexApp(ctx); err == nil || errors.Is(err, codex.ErrCodexAppGone) {
+	if err := RestartSwitchedCodexApp(ctx); err == nil || errors.Is(err, codex.ErrAppGone) {
 		t.Fatalf("a failed listing: %v", err)
 	}
 }
@@ -177,7 +177,7 @@ func TestRestartSwitchedCodexAppReal(t *testing.T) {
 		}
 		return []int{f.pid}, nil
 	}
-	codex.EndCodexAppServer = proc.End
+	codex.EndAppServer = proc.End
 	f.start()
 	first := f.started[0]
 	if err := RestartSwitchedCodexApp(context.Background()); err != nil {
@@ -194,8 +194,8 @@ func TestRestartSwitchedCodexAppReal(t *testing.T) {
 	f.mu.Lock()
 	f.back = false
 	f.mu.Unlock()
-	codex.CodexAppReopen = func(context.Context) error { return errors.New("not here") }
-	if err := RestartSwitchedCodexApp(context.Background()); !errors.Is(err, codex.ErrCodexAppNotBack) {
+	codex.AppReopen = func(context.Context) error { return errors.New("not here") }
+	if err := RestartSwitchedCodexApp(context.Background()); !errors.Is(err, codex.ErrAppNotBack) {
 		t.Fatalf("none back: %v", err)
 	}
 }

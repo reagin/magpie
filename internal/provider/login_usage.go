@@ -183,12 +183,12 @@ func loginUsageShown(ctx context.Context, agent string) map[string]SubscriptionQ
 		// agy-tui's: each account's kept reading, or that a refresh reads it
 		return keptAgyTUIUsage(pluginAskableLogins(pp))
 	}
-	if pp, ok := pluginOfAgent(agent); ok && pp.ID == antigravity.AgyCLIID && !settings.AccountDiscoveryOff() {
+	if pp, ok := pluginOfAgent(agent); ok && pp.ID == antigravity.CLIID && !settings.AccountDiscoveryOff() {
 		ls := pluginAskableLogins(pp)
 		out := keptAgyUsage(pp, ls)
 		for _, l := range ls {
 			if _, ok := out[l.User]; !ok {
-				out[l.User] = SubscriptionQuota{Provider: PluginID(pp.ID), User: l.User, Windows: []QuotaWindow{}, Error: antigravity.ErrAgyNotOn}
+				out[l.User] = SubscriptionQuota{Provider: PluginID(pp.ID), User: l.User, Windows: []QuotaWindow{}, Error: antigravity.ErrNotOn}
 			}
 		}
 		return out
@@ -265,7 +265,7 @@ func loginUsageOf(ctx context.Context, agent string, only map[string]bool) (map[
 	out := map[string]SubscriptionQuota{}
 	logins, ok := usageLogins(agent)
 	switching := isAgySwitchReading(ctx)
-	if pp, isPlugin := pluginOfAgent(agent); switching && isPlugin && pp.ID == antigravity.AgyCLIID {
+	if pp, isPlugin := pluginOfAgent(agent); switching && isPlugin && pp.ID == antigravity.CLIID {
 		logins, ok = pluginAskableLogins(pp), true
 	}
 	if !ok {
@@ -537,7 +537,7 @@ func loginQuota(ctx context.Context, l Login) SubscriptionQuota {
 				if q.Error == "" {
 					copilotUnlapse(orig)
 					refreshCopilotEntitlement(c.app, q.Plan, q.AccessSKU)
-				} else if strings.HasSuffix(q.Error, copilot.CopilotToSHint) {
+				} else if strings.HasSuffix(q.Error, copilot.ToSHint) {
 					// turned away under GitHub's terms: signed in
 					// still (copilot_tos.go)
 					copilotUnlapse(orig)
@@ -699,7 +699,7 @@ func codexHoldReading(ctx context.Context) map[string]SubscriptionQuota {
 // there is one the vendor is asked for over the network — a save waited
 // 1.1s of the miss of its minute's cache. Nothing is lost by not asking:
 // KeepOnAnAccountWithRoom reads it every codex.LoginSwitchEvery and
-// codex.NoteCodexUsedUp tells the catalog when the answer changes, which is what
+// codex.NoteUsedUp tells the catalog when the answer changes, which is what
 // the sync is reacting to, and the Usage page and routing read it as the
 // user looks at them.
 func CodexUsedUpKnown() bool {

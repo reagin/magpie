@@ -44,7 +44,7 @@ import (
 // held back by what runs is made around the Antigravity app or kept for
 // later (agy_pick.go), and pick says which; nil for a switch made as
 // asked.
-func SwitchLoginHow(agent, user string) (pick *antigravity.AgyPick, err error) {
+func SwitchLoginHow(agent, user string) (pick *antigravity.Pick, err error) {
 	held := SwitchLogin(agent, user)
 	pick, err = agyPickHeld(agent, user, held)
 	// made around the app, or once agy's idle ACP servers had ended
@@ -57,7 +57,7 @@ func SwitchLoginHow(agent, user string) (pick *antigravity.AgyPick, err error) {
 // agyPickHeld is what is done with the user's pick of agy's account
 // that err held back, err itself for any other; nil and nil once made
 // after agy's idle ACP servers were ended (antigravity.EndIdleACP).
-func agyPickHeld(agent, user string, err error) (*antigravity.AgyPick, error) {
+func agyPickHeld(agent, user string, err error) (*antigravity.Pick, error) {
 	run, turn, busy := antigravity.Busy(err)
 	if !busy {
 		return nil, err
@@ -73,7 +73,7 @@ func agyPickHeld(agent, user string, err error) (*antigravity.AgyPick, error) {
 			}
 		}
 	}
-	if run != nil && run.App && len(run.PIDs) == 0 && len(run.Plugin) == 0 && antigravity.AgyAppQuit != nil {
+	if run != nil && run.App && len(run.PIDs) == 0 && len(run.Plugin) == 0 && antigravity.AppQuit != nil {
 		pick, err, done := switchAroundAgyApp(agent, user)
 		if done {
 			return pick, err
@@ -84,7 +84,7 @@ func agyPickHeld(agent, user string, err error) (*antigravity.AgyPick, error) {
 		// written to within antigravity.QuietBeforeQuit: a turn, for the app
 		turn = antigravity.TurnWithin(antigravity.QuietBeforeQuit) != ""
 	}
-	var r antigravity.AgyRunning
+	var r antigravity.Running
 	if run != nil {
 		r = *run
 	} else {
@@ -100,16 +100,16 @@ func agyPickHeld(agent, user string, err error) (*antigravity.AgyPick, error) {
 // app wasn't idle long enough, or there is no way to quit it here (pick
 // nil), or it stayed open (pick not nil), or something else came to run
 // on agy's sign-in meanwhile; the pick is then held.
-func switchAroundAgyApp(agent, user string) (pick *antigravity.AgyPick, err error, done bool) {
+func switchAroundAgyApp(agent, user string) (pick *antigravity.Pick, err error, done bool) {
 	if antigravity.TurnWithin(antigravity.QuietBeforeQuit) != "" {
 		return nil, nil, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	reopen, err := antigravity.AgyAppQuit(ctx)
+	reopen, err := antigravity.AppQuit(ctx)
 	if err != nil {
 		log.Printf("agy: the Antigravity app didn't quit for the switch to %s: %v", user, err)
-		return &antigravity.AgyPick{StillOpen: true}, nil, false
+		return &antigravity.Pick{StillOpen: true}, nil, false
 	}
 	err = switchLoginBy(agent, user, false)
 	rerr := reopen(ctx)
@@ -123,14 +123,14 @@ func switchAroundAgyApp(agent, user string) (pick *antigravity.AgyPick, err erro
 		return nil, err, true
 	}
 	log.Printf("agy: quit the idle Antigravity app, signed agy in to %s and opened the app again", user)
-	return &antigravity.AgyPick{To: user, Restarted: true, Reopened: rerr == nil}, nil, true
+	return &antigravity.Pick{To: user, Restarted: true, Reopened: rerr == nil}, nil, true
 }
 
 // agyHold keeps the user's pick of user for later, held back by r or a
 // turn under way.
-func agyHold(agent, user string, r antigravity.AgyRunning, turn, stillOpen bool) *antigravity.AgyPick {
+func agyHold(agent, user string, r antigravity.Running, turn, stillOpen bool) *antigravity.Pick {
 	from := ""
-	for _, l := range Logins(antigravity.AgyCLIID) {
+	for _, l := range Logins(antigravity.CLIID) {
 		if l.Active {
 			from = l.User
 		}
@@ -151,7 +151,7 @@ func agyHold(agent, user string, r antigravity.AgyRunning, turn, stillOpen bool)
 	default:
 	}
 	keepAgyPickMade()
-	return &antigravity.AgyPick{To: user, Waiting: true, App: r.App, PIDs: slices.Clone(r.PIDs), Plugin: slices.Clone(r.Plugin), Turn: turn, StillOpen: stillOpen, Quits: antigravity.AgyAppQuit != nil}
+	return &antigravity.Pick{To: user, Waiting: true, App: r.App, PIDs: slices.Clone(r.PIDs), Plugin: slices.Clone(r.Plugin), Turn: turn, StillOpen: stillOpen, Quits: antigravity.AppQuit != nil}
 }
 
 // keepAgyPickMade looks for the held pick every antigravity.WaitEvery, and at
@@ -223,7 +223,7 @@ func retryAgyPick(ctx context.Context) {
 	if !picked {
 		return
 	}
-	if p, err := Find(antigravity.AgyCLIID); err == nil && !p.SwitchOnly {
+	if p, err := Find(antigravity.CLIID); err == nil && !p.SwitchOnly {
 		log.Printf("agy: the switch to %s is dropped: Only switch agy's sign-in is off", to)
 		antigravity.PickDone()
 		return
@@ -239,7 +239,7 @@ func retryAgyPick(ctx context.Context) {
 	turn := antigravity.TurnWithin(quiet) != "" && (r.App || !antigravity.TurnRefused())
 	// agy's idle ACP servers are ended for it (agyPickHeld)
 	acp := !turn && antigravity.ACPIdle(r)
-	if len(r.PIDs) > 0 && !acp || len(r.Plugin) > 0 || turn || r.App && antigravity.AgyAppQuit == nil {
+	if len(r.PIDs) > 0 && !acp || len(r.Plugin) > 0 || turn || r.App && antigravity.AppQuit == nil {
 		antigravity.Pending.Lock()
 		if antigravity.Pending.Picked && strings.EqualFold(antigravity.Pending.To, to) {
 			antigravity.Pending.Running, antigravity.Pending.Turn = r, turn

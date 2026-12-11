@@ -22,7 +22,7 @@ import (
 // plugins were never listed; another plugin's it asks.
 func TestFetchNewLeavesAskedOnly(t *testing.T) {
 	claudeHome(t)
-	agy := PluginForTest(PluginID(antigravity.AgyCLIID), antigravity.AgyCLIID)
+	agy := PluginForTest(PluginID(antigravity.CLIID), antigravity.CLIID)
 	other := PluginForTest(PluginID("fakeco"), "fakeco")
 	newFetches.Lock()
 	due, _ := newDue([]Provider{agy, other})

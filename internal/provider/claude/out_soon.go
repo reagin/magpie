@@ -54,24 +54,24 @@ type SessionAt struct {
 	Gen uint32
 }
 
-// claudeScanTail is the most of one session read by one scan: a refusal is
+// scanTail is the most of one session read by one scan: a refusal is
 // the last line Claude Code writes, and a session that grew more than this
 // since is read from its end.
-const claudeScanTail = 1 << 20
+const scanTail = 1 << 20
 
 // LineKept is the most room for a line kept between scans: a scan
-// can read a line of up to claudeScanTail.
+// can read a line of up to scanTail.
 const LineKept = 64 << 10
 
-// ScanClaudeSession reads path from from to size for rate_limit refusals,
+// ScanSession reads path from from to size for rate_limit refusals,
 // and answers where it got to: the end of its last whole line, so a line
 // still being written is read whole next time. A line longer than the
 // reader's buffer is put together in *room.
-func ScanClaudeSession(path string, from, size int64, room *[]byte) int64 {
+func ScanSession(path string, from, size int64, room *[]byte) int64 {
 	if size < from {
 		from = 0 // written over
 	}
-	start := max(from, size-claudeScanTail)
+	start := max(from, size-scanTail)
 	f, err := os.Open(path)
 	if err != nil {
 		return from
@@ -96,8 +96,8 @@ func ScanClaudeSession(path string, from, size int64, room *[]byte) int64 {
 			return pos // the rest is a line not yet ended
 		}
 		pos += int64(len(line))
-		NoteClaudeModel(line)
-		noteClaudeRefusal(line)
+		NoteModel(line)
+		noteRefusal(line)
 	}
 }
 
@@ -131,27 +131,27 @@ var OnModels struct {
 // it is on.
 const OnRecent = time.Hour
 
-// claudeReplyModel is what marks a line of Claude Code's that names the
+// replyModel is what marks a line of Claude Code's that names the
 // model it answered on, cheaply found before it is read.
-var claudeReplyModel = []byte(`"model":"`)
+var replyModel = []byte(`"model":"`)
 
-// NoteClaudeModel keeps the family of the model line, a reply Claude Code
+// NoteModel keeps the family of the model line, a reply Claude Code
 // wrote, was answered on, by the line's own time. A refusal's is
 // "<synthetic>", no family.
-func NoteClaudeModel(line []byte) {
+func NoteModel(line []byte) {
 	if !bytes.Contains(line, []byte(`"type":"assistant"`)) {
 		return
 	}
-	i := bytes.Index(line, claudeReplyModel)
+	i := bytes.Index(line, replyModel)
 	if i < 0 {
 		return
 	}
-	rest := line[i+len(claudeReplyModel):]
+	rest := line[i+len(replyModel):]
 	j := bytes.IndexByte(rest, '"')
 	if j < 0 || j > 200 {
 		return
 	}
-	family := ClaudeModelFamily(string(rest[:j]))
+	family := ModelFamily(string(rest[:j]))
 	if family == "" {
 		return
 	}
@@ -180,9 +180,9 @@ func NoteClaudeModel(line []byte) {
 // before it is parsed.
 var claudeRefusal = []byte(`"rate_limit"`)
 
-// noteClaudeRefusal keeps the time of line in LimitHit when it is
+// noteRefusal keeps the time of line in LimitHit when it is
 // Claude Code's own message for a rate_limit refusal.
-func noteClaudeRefusal(line []byte) {
+func noteRefusal(line []byte) {
 	if !bytes.Contains(line, claudeRefusal) {
 		return
 	}
@@ -270,7 +270,7 @@ func RefusalUntil(q RefusalQuota, said string, at time.Time) time.Time {
 			return t
 		}
 	}
-	if t, ok := claudeSaidResetAt(said, at); ok {
+	if t, ok := saidResetAt(said, at); ok {
 		return t
 	}
 	switch {

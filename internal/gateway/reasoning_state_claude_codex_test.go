@@ -249,7 +249,7 @@ func TestClaudeBlocksNeverGoToAResponsesAPI(t *testing.T) {
 
 	// and nothing to take out, the body goes byte for byte
 	plain := []byte(`{"input":[{"type":"reasoning","summary":[],"encrypted_content":"gAAAA"}],"x":1}`)
-	if got := claude.WithoutClaudeSeals(plain); string(got) != string(plain) {
+	if got := claude.WithoutSeals(plain); string(got) != string(plain) {
 		t.Fatalf("%s became %s", plain, got)
 	}
 }

@@ -49,11 +49,11 @@ func goRefusing(t *testing.T, zen func() (*http.Response, error)) (*Server, func
 	}
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
-	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "step-5"}, {ID: "hungerg-free"}, {ID: "hy4-flash-free"}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.GoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "step-5"}, {ID: "hungerg-free"}, {ID: "hy4-flash-free"}}); err != nil {
 		t.Fatal(err)
 	}
 	p := provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic}
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}

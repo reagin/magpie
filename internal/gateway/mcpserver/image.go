@@ -23,11 +23,11 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// ImageMCPPath is where the image generation MCP server is served.
-const ImageMCPPath = "/mcp/magpie/image"
+// ImagePath is where the image generation MCP server is served.
+const ImagePath = "/mcp/magpie/image"
 
-// ImageMCPFiles is where the images it made are served from.
-const ImageMCPFiles = ImageMCPPath + "/files/"
+// ImageFiles is where the images it made are served from.
+const ImageFiles = ImagePath + "/files/"
 
 // Under these keys of a tool result's _meta the image server tells a
 // client that saves what it made (magpie tool) what its text tells an
@@ -92,28 +92,28 @@ func ResultToolProps() map[string]any {
 	}
 }
 
-// ImageMCPWithin is how long a call waits for its image or video before it
+// ImageWithin is how long a call waits for its image or video before it
 // answers with an id to wait on (generation_result), as Magpie Image's
 // answerWithin: agents give a tool call as little as 30 s (#575).
-var ImageMCPWithin = 20 * time.Second
+var ImageWithin = 20 * time.Second
 
 const (
-	// ImageMCPKeep is how long an image's file, and a job, is kept.
-	ImageMCPKeep = time.Hour
-	// ImageMCPFilesMost is how many bytes of images are kept at once; the
+	// ImageKeep is how long an image's file, and a job, is kept.
+	ImageKeep = time.Hour
+	// ImageFilesMost is how many bytes of images are kept at once; the
 	// oldest go first.
-	ImageMCPFilesMost = 256 << 20
-	// ImageMCPInline is the largest image put in the answer itself.
-	ImageMCPInline = 5 << 20
-	// ImageMCPJobMost is how long a job may draw.
-	ImageMCPJobMost = 15 * time.Minute
+	ImageFilesMost = 256 << 20
+	// ImageInline is the largest image put in the answer itself.
+	ImageInline = 5 << 20
+	// ImageJobMost is how long a job may draw.
+	ImageJobMost = 15 * time.Minute
 )
 
-const ImageMCPFrom = "an http(s) URL or a data URL (data:image/png;base64,...); an absolute file path only for an agent on the computer magpie runs on"
+const ImageFrom = "an http(s) URL or a data URL (data:image/png;base64,...); an absolute file path only for an agent on the computer magpie runs on"
 
-// ImageMCPStore is what the image server keeps between calls: the jobs
+// ImageStore is what the image server keeps between calls: the jobs
 // still drawing or drawn within the hour, and the images they made.
-type ImageMCPStore struct {
+type ImageStore struct {
 	Mu      sync.Mutex
 	Jobs    map[string]*ImageJob
 	Files   map[string]*ImageFile
@@ -164,7 +164,7 @@ func ImageGenOff() (map[string]any, bool) {
 }
 
 // Drop forgets the file name and removes its bytes; under st.mu.
-func (st *ImageMCPStore) Drop(name string) {
+func (st *ImageStore) Drop(name string) {
 	f := st.Files[name]
 	if f == nil {
 		return
@@ -194,7 +194,7 @@ func ImageFileToken(secret []byte, name, key string, exp int64) string {
 
 // tokenOpens: r's token is the one the gateway made for f, named name,
 // and it hasn't expired; under st.mu.
-func (st *ImageMCPStore) TokenOpens(r *http.Request, name string, f *ImageFile) bool {
+func (st *ImageStore) TokenOpens(r *http.Request, name string, f *ImageFile) bool {
 	t := r.URL.Query().Get(ImageTokenParam)
 	exp, _, ok := strings.Cut(t, ".")
 	if !ok || st.Secret == nil {
@@ -266,9 +266,9 @@ func (w *ReplyRecorder) Code() int {
 	return w.status
 }
 
-// ImageMCPSaid is the message of an error the gateway answered with, else the
+// ImageSaid is the message of an error the gateway answered with, else the
 // answer itself.
-func ImageMCPSaid(data []byte) string {
+func ImageSaid(data []byte) string {
 	var e struct {
 		Error *struct {
 			Message string `json:"message"`

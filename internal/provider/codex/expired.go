@@ -25,9 +25,9 @@ func SignInExpired(status int, body []byte) bool {
 // renewSavedLoginFrom).
 type Renew func(ctx context.Context, stale string) (tok, accountID string, err error)
 
-// ErrCodexStillExpired is a usage read turned away as expired again with
+// ErrStillExpired is a usage read turned away as expired again with
 // the token refreshed just for it: nothing magpie holds will do.
-var ErrCodexStillExpired = errors.New("ChatGPT turned the refreshed sign-in away too; sign in to this account again")
+var ErrStillExpired = errors.New("ChatGPT turned the refreshed sign-in away too; sign in to this account again")
 
 // SignInGone is a usage read turned away for the sign-in itself with
 // a refresh tried for it (charliepu on Discord: an account showing no

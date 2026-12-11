@@ -97,7 +97,7 @@ func CodexSubagentUnserved(id string) string {
 // model of magpie's to put the request on.
 func SetCodexSubagentModel(id string) error {
 	id = strings.TrimSpace(id)
-	if pid, model, ok := strings.Cut(id, "/"); id != "" && id != codex.CodexSubagentLead && (!ok || pid == "" || model == "") {
+	if pid, model, ok := strings.Cut(id, "/"); id != "" && id != codex.SubagentLead && (!ok || pid == "" || model == "") {
 		return fmt.Errorf("Codex's subagents can't be put on %q: pick one of magpie's models (provider/model)", id)
 	}
 	s := settings.Load()

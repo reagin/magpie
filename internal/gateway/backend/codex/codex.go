@@ -30,13 +30,13 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 )
 
-// CodexPath is where Codex's built-in OpenAI provider reaches magpie, as its
+// Path is where Codex's built-in OpenAI provider reaches magpie, as its
 // `openai_base_url`. Codex keeps its own sign-in and sends what it would send
 // the ChatGPT backend: a request for one of its own models goes on there as
 // it came, one for a magpie model (a catalog id, provider/model) is served
 // like any other, and the model list is OpenAI's with magpie's added. Ending
 // in /backend-api/codex keeps Codex treating it as that backend.
-const CodexPath = "/backend-api/codex"
+const Path = "/backend-api/codex"
 
 // APIBase is where a Codex signed in with an API key sends its requests;
 // its model list still comes from the ChatGPT backend. A var so tests can
@@ -678,7 +678,7 @@ func HopHeader(k string) bool {
 	return false
 }
 
-// CodexHeader is one of the headers Codex tells the ChatGPT backend about
+// Header is one of the headers Codex tells the ChatGPT backend about
 // a request by, which go on with it when a pool account signs it as they
 // do when Codex's own sign-in does (codexUpstream): x-openai-subagent (a
 // guardian review, a thread's title, memories, a compaction…), the turn's
@@ -691,7 +691,7 @@ func HopHeader(k string) bool {
 // and x-openai-account-routing-override, the data residency of its
 // workspace (codex-rs sends it for "us" and "us_cr"), which a pool
 // account's workspace may not have (#9325).
-func CodexHeader(k string) bool {
+func Header(k string) bool {
 	k = strings.ToLower(k)
 	if strings.Contains(k, "authorization") || k == "x-oai-attestation" ||
 		k == "x-openai-codex-luna-reserve" || k == "x-codex-turn-state" ||

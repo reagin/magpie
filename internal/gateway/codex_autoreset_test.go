@@ -127,7 +127,7 @@ func (b *resetBackend) seen() (tried, spent string) {
 func resetPost(t *testing.T, srv *Server) (int, string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	srv.Handler().ServeHTTP(rec, req)
@@ -154,7 +154,7 @@ func resetsTraced(srv *Server) []string {
 func TestCodexAutoResetOneAccount(t *testing.T) {
 	codexSignedIn(t)
 	b := newResetBackend(t, "acct-1")
-	if err := providercodex.SetCodexAutoReset("Me@example.com", true); err != nil {
+	if err := providercodex.SetAutoReset("Me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
@@ -184,7 +184,7 @@ func TestCodexAutoResetOneAccount(t *testing.T) {
 func TestCodexAutoResetAfterEveryAccount(t *testing.T) {
 	codexSignedIn(t, "spare@example.com")
 	b := newResetBackend(t, "acct-1", "acct-2")
-	if err := providercodex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := providercodex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()
@@ -222,12 +222,12 @@ func TestCodexAutoResetNot(t *testing.T) {
 			b := newResetBackend(t, "acct-1")
 			b.week["acct-1"], b.held["acct-1"], b.gone = c.week, c.held, c.gone
 			if c.on {
-				if err := providercodex.SetCodexAutoReset("me@example.com", true); err != nil {
+				if err := providercodex.SetAutoReset("me@example.com", true); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if c.expiringOnly {
-				if err := providercodex.SetCodexAutoResetCase("me@example.com", providercodex.ResetCaseWeek, false); err != nil {
+				if err := providercodex.SetAutoResetCase("me@example.com", providercodex.ResetCaseWeek, false); err != nil {
 					t.Fatal(err)
 				}
 			}

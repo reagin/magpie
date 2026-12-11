@@ -758,7 +758,7 @@ func smallCands(p provider.Provider, keep func(catalog.Model) bool) []smallCand 
 				continue
 			}
 		}
-		if m.ID == codex.CodexAutoReview {
+		if m.ID == codex.AutoReview {
 			// Codex's reviewer, priced free for the reviews it runs, not
 			// a model to ask anything else of
 			continue

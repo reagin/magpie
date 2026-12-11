@@ -1020,7 +1020,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := codex.SetCodexServiceTier(in.Tier); err != nil {
+		if err := codex.SetServiceTier(in.Tier); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1065,7 +1065,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := codex.SetCodexWarmAt(in.User, in.At, in.Zone); err != nil {
+		if err := codex.SetWarmAt(in.User, in.At, in.Zone); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1087,9 +1087,9 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, fmt.Errorf("which ChatGPT account?"))
 			return
 		}
-		set := func() error { return codex.SetCodexAutoReset(in.User, in.On) }
+		set := func() error { return codex.SetAutoReset(in.User, in.On) }
 		if in.When != "" {
-			set = func() error { return codex.SetCodexAutoResetCase(in.User, in.When, in.On) }
+			set = func() error { return codex.SetAutoResetCase(in.User, in.When, in.On) }
 		}
 		if err := set(); err != nil {
 			fail(rw, err)
@@ -1105,7 +1105,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := codex.SetCodexResetLead(in.Minutes); err != nil {
+		if err := codex.SetResetLead(in.Minutes); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1120,7 +1120,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := codex.SetCodexResetDays(in.Least, in.Most); err != nil {
+		if err := codex.SetResetDays(in.Least, in.Most); err != nil {
 			fail(rw, err)
 			return
 		}
@@ -1134,7 +1134,7 @@ func settingsRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		if err := codex.SetCodexResetWait(in.Hours); err != nil {
+		if err := codex.SetResetWait(in.Hours); err != nil {
 			fail(rw, err)
 			return
 		}

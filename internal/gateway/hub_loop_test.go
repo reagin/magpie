@@ -47,7 +47,7 @@ func TestHubLoopGivesNothing(t *testing.T) {
 		{"more routers than it takes", many, true},
 	} {
 		before := len(f.fromRouter)
-		got := names(readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, list, mcpserver.RouterHeader, c.via)))
+		got := names(readMCP(t, hubPostAt(h, mcpserver.HubAll, here, list, mcpserver.RouterHeader, c.via)))
 		asked := len(f.fromRouter) > before
 		if c.loop && (len(got) != 0 || asked) {
 			t.Errorf("%s: tools %v, the library asked %v; want none, not asked", c.what, got, asked)
@@ -57,14 +57,14 @@ func TestHubLoopGivesNothing(t *testing.T) {
 		}
 	}
 	call := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fs__read","arguments":{}}}`
-	if m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, call, mcpserver.RouterHeader, self)); !m.Result.IsError || len(m.Result.Content) == 0 || !strings.Contains(m.Result.Content[0].Text, "itself") {
+	if m := readMCP(t, hubPostAt(h, mcpserver.HubAll, here, call, mcpserver.RouterHeader, self)); !m.Result.IsError || len(m.Result.Content) == 0 || !strings.Contains(m.Result.Content[0].Text, "itself") {
 		t.Errorf("a call through itself: %+v, want it said the router reached itself", m)
 	}
 	if ran := f.ran(); len(ran) != 0 {
 		t.Errorf("ran %v for a router that came through itself", ran)
 	}
 	init := `{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`
-	if m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll+"/agy", here, init, mcpserver.RouterHeader, self)); m.Error != nil || m.Result.ServerInfo.Name != "magpie" {
+	if m := readMCP(t, hubPostAt(h, mcpserver.HubAll+"/agy", here, init, mcpserver.RouterHeader, self)); m.Error != nil || m.Result.ServerInfo.Name != "magpie" {
 		t.Errorf("initialize through itself: %+v", m)
 	}
 }

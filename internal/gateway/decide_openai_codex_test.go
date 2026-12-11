@@ -166,7 +166,7 @@ func lunaIntentGroup(t *testing.T) (*intentUpstream, *lunaDecides) {
 // all went where luna is. Each Codex turn is asked at the Decisions API,
 // its answer on the route, and goes to its intent's member.
 func TestCodexTurnsClassifiedByLuna(t *testing.T) {
-	for _, path := range []string{"/v1/responses", codex.CodexPath + "/responses"} {
+	for _, path := range []string{"/v1/responses", codex.Path + "/responses"} {
 		t.Run(path, func(t *testing.T) {
 			u, luna := lunaIntentGroup(t)
 			s := New()
@@ -318,7 +318,7 @@ func (u *siwcLuna) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // first member: each Codex turn's classifier says, on the route, and the
 // turn goes to its intent's member.
 func TestCodexTurnsClassifiedBySignedInLuna(t *testing.T) {
-	for _, path := range []string{"/v1/responses", codex.CodexPath + "/responses"} {
+	for _, path := range []string{"/v1/responses", codex.Path + "/responses"} {
 		t.Run(path, func(t *testing.T) {
 			u := intentGroup(t, "2")
 			for _, k := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"} {

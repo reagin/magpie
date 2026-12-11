@@ -92,7 +92,7 @@ func TestHubAsksTheAgentItsRoots(t *testing.T) {
 	_, got := rootsHub(t)
 	srv := httptest.NewServer(lanGuard(New().Handler()))
 	t.Cleanup(srv.Close)
-	url := srv.URL + mcpserver.HubMCPPath + "claude"
+	url := srv.URL + mcpserver.HubPath + "claude"
 
 	res := hubPostTo(t, url, toolsCall("magpie-image__generate_image", `{"prompt":"a magpie"}`), bothAccept, "claude-code/2.1.314 (sdk-cli)")
 	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
@@ -137,7 +137,7 @@ func TestHubRootsUnasked(t *testing.T) {
 	t.Cleanup(func() { mcpserver.HubRootsWait = old })
 	srv := httptest.NewServer(lanGuard(New().Handler()))
 	t.Cleanup(srv.Close)
-	url := srv.URL + mcpserver.HubMCPPath + "claude"
+	url := srv.URL + mcpserver.HubPath + "claude"
 	call := toolsCall("magpie-image__generate_image", `{}`)
 
 	res := hubPostTo(t, url, call, "application/json", "some-client/1")
@@ -198,9 +198,9 @@ func TestHubRootsOfACodexThread(t *testing.T) {
 	t.Cleanup(srv.Close)
 	call := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"magpie-image__generate_image","arguments":{},"_meta":{"threadId":"` + id + `"}}}`
 
-	ev := hubEvents(t, hubPostTo(t, srv.URL+mcpserver.HubMCPPath+"codex", call, bothAccept, "codex-mcp-client/0.165.0"))
+	ev := hubEvents(t, hubPostTo(t, srv.URL+mcpserver.HubPath+"codex", call, bothAccept, "codex-mcp-client/0.165.0"))
 	ask := nextEvent(t, ev, "roots/list")
-	hubPostTo(t, srv.URL+mcpserver.HubMCPPath+"codex", `{"jsonrpc":"2.0","id":`+string(ask.ID)+`,"result":{"roots":[]}}`, bothAccept, "codex-mcp-client/0.165.0")
+	hubPostTo(t, srv.URL+mcpserver.HubPath+"codex", `{"jsonrpc":"2.0","id":`+string(ask.ID)+`,"result":{"roots":[]}}`, bothAccept, "codex-mcp-client/0.165.0")
 	nextEvent(t, ev, "the call's result")
 	if c := <-got; strings.Join(c.Roots, " ") != mcpserver.FileURI(proj) || c.Client != "codex-mcp-client/0.165.0" {
 		t.Fatalf("called for %+v, want the thread's folder", c)
@@ -228,9 +228,9 @@ func TestHubRootsOfACodexThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	inRepo := string(inRepoBytes)
-	ev = hubEvents(t, hubPostTo(t, srv.URL+mcpserver.HubMCPPath+"codex", inRepo, bothAccept, "codex-mcp-client/0.165.0"))
+	ev = hubEvents(t, hubPostTo(t, srv.URL+mcpserver.HubPath+"codex", inRepo, bothAccept, "codex-mcp-client/0.165.0"))
 	ask = nextEvent(t, ev, "roots/list")
-	hubPostTo(t, srv.URL+mcpserver.HubMCPPath+"codex", `{"jsonrpc":"2.0","id":`+string(ask.ID)+`,"result":{"roots":[]}}`, bothAccept, "codex-mcp-client/0.165.0")
+	hubPostTo(t, srv.URL+mcpserver.HubPath+"codex", `{"jsonrpc":"2.0","id":`+string(ask.ID)+`,"result":{"roots":[]}}`, bothAccept, "codex-mcp-client/0.165.0")
 	nextEvent(t, ev, "the call's result")
 	if c := <-got; strings.Join(c.Roots, " ") != mcpserver.FileURI(repo) {
 		t.Fatalf("called for %+v, want the turn's workspace", c)
@@ -270,7 +270,7 @@ func TestHubRowNamesTheImageModel(t *testing.T) {
 	}
 	srv := httptest.NewServer(lanGuard(New().Handler()))
 	t.Cleanup(srv.Close)
-	url := srv.URL + mcpserver.HubMCPPath + "claude"
+	url := srv.URL + mcpserver.HubPath + "claude"
 	hubPostTo(t, url, toolsCall("magpie-image__generate_image", `{}`), "application/json", "claude-code/2.1.314 (sdk-cli)")
 	hubPostTo(t, url, toolsCall("fs__read", `{}`), "application/json", "claude-code/2.1.314 (sdk-cli)")
 	var rows []usage.Record

@@ -20,15 +20,15 @@ import (
 //go:embed opencode_prompt_2.4.4.txt
 var PromptTemplate string
 
-// openCodePromptHead is how OpenCode 2's system message opens, by which a
+// promptHead is how OpenCode 2's system message opens, by which a
 // client's prompt that is OpenCode's own is known.
-const openCodePromptHead = "You are an AI agent running in OpenCode, a coding agent harness."
+const promptHead = "You are an AI agent running in OpenCode, a coding agent harness."
 
-// OpenCodeHasPrompt says whether system carries OpenCode 2's own system
+// HasPrompt says whether system carries OpenCode 2's own system
 // message, or the environment block OpenCode's releases send in theirs:
 // a request from OpenCode itself, which gets nothing of it again.
-func OpenCodeHasPrompt(system string) bool {
-	return strings.Contains(system, openCodePromptHead) || OpenCodeHasEnvironment(system)
+func HasPrompt(system string) bool {
+	return strings.Contains(system, promptHead) || HasEnvironment(system)
 }
 
 // Model is model as models.dev's provider pid lists it.

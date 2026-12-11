@@ -135,7 +135,7 @@ func TestClaudeSwitchWeeklyOnly(t *testing.T) {
 	}
 	var mu sync.Mutex
 	active := "1"
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if dir == "" {

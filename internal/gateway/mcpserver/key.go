@@ -168,17 +168,17 @@ type ToolsFilter struct {
 }
 
 const (
-	mcpFilterUndecided = iota
-	mcpFilterJSON
-	mcpFilterEvents
-	mcpFilterPass
-	mcpFilterRefused
+	filterUndecided = iota
+	filterJSON
+	filterEvents
+	filterPass
+	filterRefused
 )
 
 func (f *ToolsFilter) Header() http.Header { return f.W.Header() }
 
 func (f *ToolsFilter) WriteHeader(code int) {
-	if f.mode != mcpFilterUndecided {
+	if f.mode != filterUndecided {
 		return
 	}
 	ct := strings.ToLower(f.W.Header().Get("Content-Type"))
@@ -188,7 +188,7 @@ func (f *ToolsFilter) WriteHeader(code int) {
 	case !readable && (strings.HasPrefix(ct, "application/json") || strings.HasPrefix(ct, "text/event-stream")):
 		// an answer that can't be read can't be told to list only the
 		// tools the key may use
-		f.mode = mcpFilterRefused
+		f.mode = filterRefused
 		f.W.Header().Del("Content-Encoding")
 		f.W.Header().Del("Content-Length")
 		f.W.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -196,32 +196,32 @@ func (f *ToolsFilter) WriteHeader(code int) {
 		io.WriteString(f.W, "the MCP server answered in an encoding ("+enc+") magpie can't read, so it can't hold the answer to the tools this gateway key may use\n")
 		return
 	case strings.HasPrefix(ct, "application/json"):
-		f.mode, f.status = mcpFilterJSON, code
+		f.mode, f.status = filterJSON, code
 		f.W.Header().Del("Content-Length")
 		return
 	case strings.HasPrefix(ct, "text/event-stream"):
-		f.mode = mcpFilterEvents
+		f.mode = filterEvents
 		f.W.Header().Del("Content-Length")
 	default:
-		f.mode = mcpFilterPass
+		f.mode = filterPass
 	}
 	f.W.WriteHeader(code)
 }
 
 func (f *ToolsFilter) Write(b []byte) (int, error) {
-	if f.mode == mcpFilterUndecided {
+	if f.mode == filterUndecided {
 		f.WriteHeader(http.StatusOK)
 	}
 	switch f.mode {
-	case mcpFilterJSON:
+	case filterJSON:
 		return f.buf.Write(b)
-	case mcpFilterEvents:
+	case filterEvents:
 		f.buf.Write(b)
 		if err := f.lines(); err != nil {
 			return 0, err
 		}
 		return len(b), nil
-	case mcpFilterRefused:
+	case filterRefused:
 		return len(b), nil
 	}
 	return f.W.Write(b)
@@ -280,7 +280,7 @@ func (f *ToolsFilter) endEvent(end []byte) error {
 }
 
 func (f *ToolsFilter) Flush() {
-	if f.mode == mcpFilterJSON || f.mode == mcpFilterRefused {
+	if f.mode == filterJSON || f.mode == filterRefused {
 		return
 	}
 	if fl, ok := f.W.(http.Flusher); ok {
@@ -292,11 +292,11 @@ func (f *ToolsFilter) Flush() {
 // that stopped mid-event.
 func (f *ToolsFilter) Finish() {
 	switch f.mode {
-	case mcpFilterJSON:
+	case filterJSON:
 		out, _ := keepTools(f.buf.Bytes(), f.Keep)
 		f.W.WriteHeader(f.status)
 		f.W.Write(out)
-	case mcpFilterEvents:
+	case filterEvents:
 		for _, l := range f.event {
 			f.W.Write(l)
 		}
@@ -304,20 +304,20 @@ func (f *ToolsFilter) Finish() {
 	}
 }
 
-// mcpEnvelopeKeys and mcpParamsKeys are the keys a relayed message is
+// envelopeKeys and paramsKeys are the keys a relayed message is
 // read by: the JSON-RPC envelope's, and a tools/call's params'.
 var (
-	mcpEnvelopeKeys = []string{"jsonrpc", "id", "method", "params", "result", "error"}
-	mcpParamsKeys   = []string{"name", "arguments"}
+	envelopeKeys = []string{"jsonrpc", "id", "method", "params", "result", "error"}
+	paramsKeys   = []string{"name", "arguments"}
 )
 
-// StrictMCPBody is body, a JSON-RPC message or a batch of them, written
+// StrictBody is body, a JSON-RPC message or a batch of them, written
 // again from what magpie read of it, and the messages read. Go's decoder
 // matches a key in any case and keeps a key's last value, while a relayed
 // server reads keys as written and may keep the first: so a key that is
 // one of the envelope's or params' in another case is refused, and a key
 // given twice reaches the server once, with the value magpie checked.
-func StrictMCPBody(body []byte) ([]byte, []Message, error) {
+func StrictBody(body []byte) ([]byte, []Message, error) {
 	t := bytes.TrimSpace(body)
 	if len(t) > 0 && t[0] == '[' {
 		var raws []json.RawMessage
@@ -329,7 +329,7 @@ func StrictMCPBody(body []byte) ([]byte, []Message, error) {
 		}
 		msgs := make([]Message, len(raws))
 		for i, raw := range raws {
-			out, m, err := strictMCPMessage(raw)
+			out, m, err := strictMessage(raw)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -338,14 +338,14 @@ func StrictMCPBody(body []byte) ([]byte, []Message, error) {
 		out, err := json.Marshal(raws)
 		return out, msgs, err
 	}
-	out, m, err := strictMCPMessage(t)
+	out, m, err := strictMessage(t)
 	if err != nil {
 		return nil, nil, err
 	}
 	return out, []Message{m}, nil
 }
 
-func strictMCPMessage(raw []byte) (json.RawMessage, Message, error) {
+func strictMessage(raw []byte) (json.RawMessage, Message, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, Message{}, err
@@ -353,7 +353,7 @@ func strictMCPMessage(raw []byte) (json.RawMessage, Message, error) {
 	if m == nil {
 		return nil, Message{}, errors.New("a message that is null")
 	}
-	if err := exactKeys(m, mcpEnvelopeKeys); err != nil {
+	if err := exactKeys(m, envelopeKeys); err != nil {
 		return nil, Message{}, err
 	}
 	var msg Message
@@ -367,7 +367,7 @@ func strictMCPMessage(raw []byte) (json.RawMessage, Message, error) {
 		if err := json.Unmarshal(p, &pm); err != nil {
 			return nil, Message{}, err
 		}
-		if err := exactKeys(pm, mcpParamsKeys); err != nil {
+		if err := exactKeys(pm, paramsKeys); err != nil {
 			return nil, Message{}, err
 		}
 		if v, ok := pm["name"]; ok {

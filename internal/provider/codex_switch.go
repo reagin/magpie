@@ -752,7 +752,7 @@ func KeepOnAnAccountWithRoom(ctx context.Context) {
 		syncClaudeProxyEnvNow()
 		if readCodex {
 			c, cancel := context.WithTimeout(ctx, time.Minute)
-			codex.NoteCodexUsedUp(known, CodexUsedUp(c))
+			codex.NoteUsedUp(known, CodexUsedUp(c))
 			restartCodexAppLeftOnSpent(c)
 			cancel()
 			var codexEvery time.Duration

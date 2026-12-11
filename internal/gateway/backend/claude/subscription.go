@@ -70,7 +70,7 @@ func (e *TUIUntrusted) Unwrap() error { return e.Err }
 //
 // It waits as long as the prompt cache it wrote lasts: on a subscription
 // within its limits Claude Code writes Anthropic's cache for an hour
-// (CacheTTL; claudeRunTTL unless the user picked 5m, when a run kept
+// (CacheTTL; runTTL unless the user picked 5m, when a run kept
 // the hour only holds its process longer), and a run let go sooner has its
 // conversation told to a new one in one message, a prefix the cache has never seen, so the whole of it is written again
 // while what the old run wrote is still there to read (#463: a turn
@@ -365,7 +365,7 @@ var EnvVars = []string{"ENABLE_CLAUDEAI_MCP_SERVERS", "DISABLE_AUTO_COMPACT", "C
 // Env is env for a run in config directory configDir ("" for the account
 // Claude Code is signed in to): for one in WSL, what of it goes in.
 func (c CLI) Env(env []string, configDir string) []string {
-	env = InClaudeDir(env, configDir)
+	env = InDir(env, configDir)
 	if c.Wsl == nil {
 		return env
 	}
@@ -524,7 +524,7 @@ func (e *TUINoStart) Unwrap() error { return e.Err }
 var TUIRuns = true
 
 // MachineWhy is why every run on this machine is -p, whatever it
-// asks: a code for the provider page (ClaudeModeNow) and the log's words,
+// asks: a code for the provider page (ModeNow) and the log's words,
 // "" "" when runs can be the interactive mode.
 func MachineWhy(binary CLI) (code, why string) {
 	for _, c := range []struct {
@@ -543,22 +543,22 @@ func MachineWhy(binary CLI) (code, why string) {
 	return "", ""
 }
 
-// ClaudeMode is how a Claude subscription's runs are made on this
+// Mode is how a Claude subscription's runs are made on this
 // machine, for the Claude Code provider page: TUI when Claude Code's
 // interactive mode, else -p (turned off) or none (it can't run here), Why
 // the code of MachineWhy. With it on, a request only -p takes
 // (claudePrint) is refused.
-type ClaudeMode struct {
+type Mode struct {
 	TUI bool   `json:"tui"`
 	Why string `json:"why,omitempty"`
 	WSL bool   `json:"wsl,omitempty"` // Claude Code in WSL
-	// how the last run since magpie started went (NoteClaudeRun)
-	Last *ClaudeLastRun `json:"last,omitempty"`
+	// how the last run since magpie started went (NoteRun)
+	Last *LastRun `json:"last,omitempty"`
 }
 
-// ClaudeLastRun is how one run went: Why is claudePrint's code ("off")
+// LastRun is how one run went: Why is claudePrint's code ("off")
 // when it was -p.
-type ClaudeLastRun struct {
+type LastRun struct {
 	TUI bool      `json:"tui"`
 	Why string    `json:"why,omitempty"`
 	At  time.Time `json:"at"`
@@ -567,23 +567,23 @@ type ClaudeLastRun struct {
 // Last is the last run's, since magpie started
 var Last struct {
 	sync.Mutex
-	Run ClaudeLastRun
+	Run LastRun
 }
 
-// NoteClaudeRun records a run's mode: "" is the interactive mode, else
+// NoteRun records a run's mode: "" is the interactive mode, else
 // why it is -p.
-func NoteClaudeRun(why string) {
+func NoteRun(why string) {
 	Last.Lock()
-	Last.Run = ClaudeLastRun{TUI: why == "", Why: why, At: time.Now()}
+	Last.Run = LastRun{TUI: why == "", Why: why, At: time.Now()}
 	Last.Unlock()
 }
 
-// ClaudeModeNow is ClaudeMode as of now.
-func ClaudeModeNow() ClaudeMode {
-	m := ClaudeMode{Why: "missing"}
+// ModeNow is Mode as of now.
+func ModeNow() Mode {
+	m := Mode{Why: "missing"}
 	if binary, err := Binary(); err == nil {
 		code, _ := MachineWhy(binary)
-		m = ClaudeMode{TUI: code == "", Why: code, WSL: binary.Wsl != nil}
+		m = Mode{TUI: code == "", Why: code, WSL: binary.Wsl != nil}
 	}
 	Last.Lock()
 	if !Last.Run.At.IsZero() {
@@ -1540,15 +1540,15 @@ func MessageWords(msgs []ir.Message) []string {
 	return out
 }
 
-// claudeKnownLong are the Claude models Claude Code (2.1.316) knows, and
+// knownLong are the Claude models Claude Code (2.1.316) knows, and
 // runs to their 1M window by their own ids.
-var claudeKnownLong = []string{
+var knownLong = []string{
 	"claude-fable-5", "claude-fable-5-1", "claude-mythos-5", "claude-mythos-5-1",
 	"claude-opus-5", "claude-opus-5-5", "claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5",
 }
 
-// claudeGenRe is a Claude model's id, its generation in the first group.
-var claudeGenRe = lazyre.New(`^claude-(?:opus|sonnet|haiku|fable|mythos)-([0-9]+)(?:-[0-9]+)?$`)
+// genRe is a Claude model's id, its generation in the first group.
+var genRe = lazyre.New(`^claude-(?:opus|sonnet|haiku|fable|mythos)-([0-9]+)(?:-[0-9]+)?$`)
 
 // RunName is the name a run asks Claude Code for model by. A Claude
 // model of the 5 generation or later that Claude Code doesn't know (Fable
@@ -1564,8 +1564,8 @@ var claudeGenRe = lazyre.New(`^claude-(?:opus|sonnet|haiku|fable|mythos)-([0-9]+
 // and one whose window magpie knows to be less.
 func RunName(model string) string {
 	id := strings.ToLower(model)
-	m := claudeGenRe.Regexp().FindStringSubmatch(id)
-	if m == nil || slices.Contains(claudeKnownLong, id) {
+	m := genRe.Regexp().FindStringSubmatch(id)
+	if m == nil || slices.Contains(knownLong, id) {
 		return model
 	}
 	if gen, _ := strconv.Atoi(m[1]); gen < 5 {
@@ -1589,7 +1589,7 @@ func CLIArgs(model, mcpConfig, effort string, web bool) []string {
 		"-p", "--output-format", "stream-json", "--input-format", "stream-json",
 		"--include-partial-messages", "--verbose", "--model", model,
 		"--tools", own, "--strict-mcp-config", "--mcp-config", mcpConfig,
-		"--setting-sources", "", "--settings", claudeRunSettings, "--dangerously-skip-permissions",
+		"--setting-sources", "", "--settings", runSettings, "--dangerously-skip-permissions",
 		// the run's history lives in the process; start keeps it on disk
 		// where a turn after the run is let go can go on with it
 		// (SavedSession), in the folder all runs share
@@ -1602,12 +1602,12 @@ func CLIArgs(model, mcpConfig, effort string, web bool) []string {
 	return args
 }
 
-// InClaudeDir is env for a Claude Code run on a saved account in use beside
+// InDir is env for a Claude Code run on a saved account in use beside
 // the one it is signed in to: in the account's config directory
 // (provider's claude_dirs.go), where Claude Code keeps the sign-in fresh
 // itself. configDir "" is the account Claude Code is signed in to, and env
 // is kept as it is.
-func InClaudeDir(env []string, configDir string) []string {
+func InDir(env []string, configDir string) []string {
 	if configDir == "" {
 		return env
 	}
@@ -1632,7 +1632,7 @@ func InClaudeDir(env []string, configDir string) []string {
 func forced(v string) bool { return v != "" && v != "0" && v != "false" }
 
 // Forced5m: FORCE_PROMPT_CACHING_5M is set, in env or in Claude
-// Code's settings.json's env, as claudeRunTTL reads it.
+// Code's settings.json's env, as runTTL reads it.
 func Forced5m(env []string) bool {
 	if v, _ := edit.GetJSON(filepath.Join(ConfigDir(), "settings.json"), "env.FORCE_PROMPT_CACHING_5M"); v != "" {
 		return forced(v)
@@ -1645,7 +1645,7 @@ func Forced5m(env []string) bool {
 	return false
 }
 
-// claudeRunTTL is how long the prompt cache of a bridge's Claude Code run
+// runTTL is how long the prompt cache of a bridge's Claude Code run
 // is kept, "5m" or "1h": the user's own pick for Claude Code's main
 // conversation, as Claude Code resolves it (FORCE_PROMPT_CACHING_5M, then
 // CLAUDE_CODE_PROMPT_CACHE_TTL, in env or in settings.json's env, then
@@ -1654,11 +1654,11 @@ func Forced5m(env []string) bool {
 // its limits. The run is given it in its environment, since a saved
 // account's Claude Code reads the settings of the account's folder, not
 // the user's (linkaww: 5m picked, every relayed write an hour's).
-func claudeRunTTL(env []string) string {
+func runTTL(env []string) string {
 	return RunTTLFor("", env)
 }
 
-// RunTTLFor is claudeRunTTL for user's account: with no pick, Claude
+// RunTTLFor is runTTL for user's account: with no pick, Claude
 // Code writes five minutes while the account is spending overage and an hour
 // while it is within the plan.
 func RunTTLFor(user string, env []string) string {
@@ -1671,7 +1671,7 @@ func RunTTLFor(user string, env []string) string {
 	return "1h"
 }
 
-// PickedTTL is the user's pick claudeRunTTL reads, "" for none.
+// PickedTTL is the user's pick runTTL reads, "" for none.
 func PickedTTL(env []string) string {
 	settingsPath := filepath.Join(ConfigDir(), "settings.json")
 	envOf := func(k string) string {
@@ -1705,13 +1705,13 @@ func SettingsKnown() bool {
 	return err == nil && (len(bytes.TrimSpace(b)) == 0 || edit.ValidJSONC(b))
 }
 
-func CleanClaudeEnv(env []string) []string {
-	return cleanClaudeEnvTTL(env, claudeRunTTL(env))
+func CleanEnv(env []string) []string {
+	return cleanEnvTTL(env, runTTL(env))
 }
 
-// cleanClaudeEnvTTL is CleanClaudeEnv with the run's cache kept ttl
-// (claudeRunTTL).
-func cleanClaudeEnvTTL(env []string, ttl string) []string {
+// cleanEnvTTL is CleanEnv with the run's cache kept ttl
+// (runTTL).
+func cleanEnvTTL(env []string, ttl string) []string {
 	blocked := map[string]bool{
 		"ANTHROPIC_BASE_URL": true, "ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true,
 		"CLAUDECODE": true, "CLAUDE_CODE_ENTRYPOINT": true, "CLAUDE_CODE_SSE_PORT": true,
@@ -1725,8 +1725,8 @@ func cleanClaudeEnvTTL(env []string, ttl string) []string {
 		// their own Claude Code's servers, which these runs never load.
 		"MCP_TOOL_TIMEOUT": true,
 	}
-	// magpie's routing names, never Anthropic's (claudeModelEnv)
-	for _, k := range claudeModelEnv {
+	// magpie's routing names, never Anthropic's (modelEnv)
+	for _, k := range modelEnv {
 		blocked[k] = true
 	}
 	out := make([]string, 0, len(env)+3)
@@ -1750,7 +1750,7 @@ func cleanClaudeEnvTTL(env []string, ttl string) []string {
 		// still names a scratchpad in its environment (2.1.334). The caller's
 		// tools then put files there, and RemoveSession deletes them (#8651)
 		"CLAUDE_CODE_DISABLE_ARTIFACT=1",
-		// the cache kept as the user picked (claudeRunTTL), stated so that
+		// the cache kept as the user picked (runTTL), stated so that
 		// the marks magpie puts in the first message (renderClaudePrompt,
 		// Request.CacheControlTTL) are the same: Anthropic refuses a 1h mark after
 		// a 5m one
@@ -1764,7 +1764,7 @@ func cleanClaudeEnvTTL(env []string, ttl string) []string {
 var QuietVars = []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "DO_NOT_TRACK"}
 
 // RunEnv is the environment a bridge's run (a caller's turns) starts
-// Claude Code in: cleanClaudeEnvTTL's, but with Claude Code's network as a
+// Claude Code in: cleanEnvTTL's, but with Claude Code's network as a
 // plain claude has it, so it reads its feature flags for the account. One of
 // them, tengu_curious_tower, is Message Threads: a turn sends only what came
 // after the last reply instead of the whole history, every image in it again
@@ -1777,13 +1777,13 @@ var QuietVars = []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TE
 // user's telemetry choice for Claude Code.
 //
 // The one-off runs (the model test, the warm-up, /usage) keep
-// CleanClaudeEnv's CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: they have no
+// CleanEnv's CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: they have no
 // history to send, and an interactive one would otherwise send a model
 // request of its own as it starts (probeQuotaStatus, #5582). A turn's
 // interactive run sends that request too, right before the turn's own,
 // which opens the five-hour window anyway.
 func RunEnv(env []string, ttl string) []string {
-	out := slices.DeleteFunc(cleanClaudeEnvTTL(env, ttl), func(e string) bool {
+	out := slices.DeleteFunc(cleanEnvTTL(env, ttl), func(e string) bool {
 		k, _, _ := strings.Cut(e, "=")
 		return slices.Contains(QuietVars, k)
 	})
@@ -1874,7 +1874,7 @@ var SameMessageGap = time.Second
 // is about (rateLimitType, Anthropic's representative claim) has the
 // info's status when it tells none of its own, as that status is the
 // claim's.
-func Limits(raw json.RawMessage) []claude.ClaudeLimit {
+func Limits(raw json.RawMessage) []claude.Limit {
 	type window struct {
 		Utilization float64 `json:"utilization"`
 		ResetsAt    int64   `json:"resetsAt"`
@@ -1890,21 +1890,21 @@ func Limits(raw json.RawMessage) []claude.ClaudeLimit {
 	if json.Unmarshal(raw, &info) != nil {
 		return nil
 	}
-	var out []claude.ClaudeLimit
+	var out []claude.Limit
 	for kind, w := range info.UnifiedWindows {
-		st := claude.ClaudeLimitStatus(w.Status)
+		st := claude.LimitStatus(w.Status)
 		if st == "" && kind == info.RateLimitType {
-			st = claude.ClaudeLimitStatus(info.Status)
+			st = claude.LimitStatus(info.Status)
 		}
-		out = append(out, claude.ClaudeLimit{Kind: kind, Used: w.Utilization, ResetsAt: w.ResetsAt, Status: st})
+		out = append(out, claude.Limit{Kind: kind, Used: w.Utilization, ResetsAt: w.ResetsAt, Status: st})
 	}
 	if _, told := info.UnifiedWindows[info.RateLimitType]; !told && info.RateLimitType != "" {
-		st := claude.ClaudeLimitStatus(info.Status)
+		st := claude.LimitStatus(info.Status)
 		switch {
 		case info.Utilization != nil:
-			out = append(out, claude.ClaudeLimit{Kind: info.RateLimitType, Used: *info.Utilization, ResetsAt: info.ResetsAt, Status: st})
+			out = append(out, claude.Limit{Kind: info.RateLimitType, Used: *info.Utilization, ResetsAt: info.ResetsAt, Status: st})
 		case info.Status == "rejected":
-			out = append(out, claude.ClaudeLimit{Kind: info.RateLimitType, Used: 1, ResetsAt: info.ResetsAt, Status: st})
+			out = append(out, claude.Limit{Kind: info.RateLimitType, Used: 1, ResetsAt: info.ResetsAt, Status: st})
 		}
 	}
 	return out
@@ -2652,7 +2652,7 @@ func CallIDs(parts []ir.Part) string {
 // BridgeAdvisorWaitMost how long the whole consultation may take, waits
 // for a slot, a rest or an interactive Claude Code start included
 // (sideDeadline). Claude Code's MCP client has no 60s default cutoff
-// (ToolWaitVars, cleanClaudeEnvTTL), and reasoning or interactive
+// (ToolWaitVars, cleanEnvTTL), and reasoning or interactive
 // advisor models routinely take past a minute. The whole stays within
 // the ~10 minutes Claude Code waits on a stream that carries only
 // keepBridgeHeard's pings.

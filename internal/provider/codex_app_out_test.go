@@ -48,13 +48,13 @@ func TestCodexMayBeUsedUpReadsAtOnce(t *testing.T) {
 			t.Fatalf("%s: not read", when)
 		}
 	}
-	full := []codex.CodexLimit{{Used: 100, Span: 5 * time.Hour}}
+	full := []codex.Limit{{Used: 100, Span: 5 * time.Hour}}
 
 	NoteCodexLimits("codex", "me@example.com", full)
 	none("live checks off")
 
 	codex.LiveChecks.Store(1)
-	NoteCodexLimits("codex", "me@example.com", []codex.CodexLimit{{Used: 99, Span: 5 * time.Hour}})
+	NoteCodexLimits("codex", "me@example.com", []codex.Limit{{Used: 99, Span: 5 * time.Hour}})
 	none("a window with room")
 	NoteCodexLimits("codex", "other@example.com", full)
 	none("an account Codex isn't on")

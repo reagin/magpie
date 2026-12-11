@@ -181,11 +181,11 @@ func TestDeviceSignInGoesThroughItsProxy(t *testing.T) {
 	}))
 	t.Cleanup(proxy.Close)
 	const gh = "http://github.invalid"
-	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
+	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.UserURL, copilot.GitHubUserURL
 	copilot.GitHubDeviceURL, copilot.GitHubTokenURL = gh+"/login/device/code", gh+"/login/oauth/access_token"
-	copilot.CopilotUserURL, copilot.GitHubUserURL = gh+"/copilot_internal/user", gh+"/user"
+	copilot.UserURL, copilot.GitHubUserURL = gh+"/copilot_internal/user", gh+"/user"
 	t.Cleanup(func() {
-		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.UserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
 	})
 	setProxies(t, "copilot", proxy.URL, nil)
 

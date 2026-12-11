@@ -15,18 +15,18 @@ import (
 func ownMCP() []mcpserver.OwnMCP {
 	out := []mcpserver.OwnMCP{}
 	if canSearch() {
-		out = append(out, mcpserver.OwnMCP{Name: "magpie-web-search", Title: "Magpie Web Search", Path: mcpserver.SearchMCPPath})
+		out = append(out, mcpserver.OwnMCP{Name: "magpie-web-search", Title: "Magpie Web Search", Path: mcpserver.SearchPath})
 	}
 	if _, ok := seer(); ok {
-		out = append(out, mcpserver.OwnMCP{Name: "magpie-vision", Title: "Magpie Image Recognition", Path: mcpserver.VisionMCPPath})
+		out = append(out, mcpserver.OwnMCP{Name: "magpie-vision", Title: "Magpie Image Recognition", Path: mcpserver.VisionPath})
 	}
 	if _, ok := drawer(); ok {
-		out = append(out, mcpserver.OwnMCP{Name: mcpserver.ImageServerName, Title: "Magpie Image", Path: mcpserver.ImageMCPPath})
+		out = append(out, mcpserver.OwnMCP{Name: mcpserver.ImageServerName, Title: "Magpie Image", Path: mcpserver.ImagePath})
 	}
 	// a note that can't be read says nothing: the server is listed, and its
 	// tools/list tells
 	if n, err := mcpserver.ToolsOn(); err != nil || n > 0 {
-		out = append(out, mcpserver.OwnMCP{Name: "magpie-tools", Title: "Magpie Plugin Tools", Path: mcpserver.ToolsMCPPath})
+		out = append(out, mcpserver.OwnMCP{Name: "magpie-tools", Title: "Magpie Plugin Tools", Path: mcpserver.ToolsPath})
 	}
 	return out
 }
@@ -48,15 +48,15 @@ func (s *Server) ownMCPList(w http.ResponseWriter, r *http.Request) {
 // of the servers and tools a gateway key may use (wakaka on Discord). The
 // plugin tools' server is listed with no tools when they can't be read:
 // it can still be given whole.
-func OwnMCPTools(ctx context.Context) []mcpserver.OwnMCPServer {
-	out := []mcpserver.OwnMCPServer{}
+func OwnMCPTools(ctx context.Context) []mcpserver.OwnServer {
+	out := []mcpserver.OwnServer{}
 	for _, o := range ownMCP() {
-		s := mcpserver.OwnMCPServer{Name: o.Name, Title: o.Title}
+		s := mcpserver.OwnServer{Name: o.Name, Title: o.Title}
 		switch o.Name {
 		case "magpie-web-search":
-			s.Tools = []string{mcpserver.SearchMCPTool, fetchMCPTool}
+			s.Tools = []string{mcpserver.SearchTool, fetchMCPTool}
 		case "magpie-vision":
-			s.Tools = []string{mcpserver.VisionMCPTool}
+			s.Tools = []string{mcpserver.VisionTool}
 		case mcpserver.ImageServerName:
 			s.Tools = []string{mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool, mcpserver.GenerationResultTool}
 		case "magpie-tools":
@@ -67,7 +67,7 @@ func OwnMCPTools(ctx context.Context) []mcpserver.OwnMCPServer {
 		}
 		out = append(out, s)
 	}
-	return append(out, mcpserver.OwnMCPServer{Name: "magpie-browser", Title: "Magpie Browser", Tools: []string{"browser"}})
+	return append(out, mcpserver.OwnServer{Name: "magpie-browser", Title: "Magpie Browser", Tools: []string{"browser"}})
 }
 
 // OwnToolDead is whether tool, at magpie's own route (SearchMCPPath,
@@ -82,12 +82,12 @@ func OwnMCPTools(ctx context.Context) []mcpserver.OwnMCPServer {
 // container that searches.
 func OwnToolDead(route, tool string) bool {
 	switch {
-	case route == mcpserver.SearchMCPPath && tool == mcpserver.SearchMCPTool:
+	case route == mcpserver.SearchPath && tool == mcpserver.SearchTool:
 		return !canSearch()
-	case route == mcpserver.VisionMCPPath && tool == mcpserver.VisionMCPTool:
+	case route == mcpserver.VisionPath && tool == mcpserver.VisionTool:
 		_, ok := seer()
 		return !ok && provider.HeldSettings().Vision != "off"
-	case route == mcpserver.ImageMCPPath && tool == mcpserver.GenerateImageTool:
+	case route == mcpserver.ImagePath && tool == mcpserver.GenerateImageTool:
 		_, ok := drawer()
 		return !ok && settings.Shared().ImageGen != "off"
 	}
@@ -98,7 +98,7 @@ func OwnToolDead(route, tool string) bool {
 // hub's Version: a change gives its clients the list again.
 func OwnDeadState() string {
 	b := []byte("000")
-	for i, rt := range [][2]string{{mcpserver.SearchMCPPath, mcpserver.SearchMCPTool}, {mcpserver.VisionMCPPath, mcpserver.VisionMCPTool}, {mcpserver.ImageMCPPath, mcpserver.GenerateImageTool}} {
+	for i, rt := range [][2]string{{mcpserver.SearchPath, mcpserver.SearchTool}, {mcpserver.VisionPath, mcpserver.VisionTool}, {mcpserver.ImagePath, mcpserver.GenerateImageTool}} {
 		if OwnToolDead(rt[0], rt[1]) {
 			b[i] = '1'
 		}

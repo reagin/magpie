@@ -36,7 +36,7 @@ var ACPEnded atomic.Int64
 // ACPOnlyHolds says magpie's own switch waiting on r can be tried
 // before the next full look: r is idle ACP servers alone, the app not
 // running, and none was ended for a switch within codex.LoginSwitchEvery.
-func ACPOnlyHolds(r AgyRunning) bool {
+func ACPOnlyHolds(r Running) bool {
 	return !r.App && time.Since(time.Unix(0, ACPEnded.Load())) >= codex.LoginSwitchEvery && ACPIdle(r)
 }
 
@@ -63,13 +63,13 @@ func OwnACP(args string) bool {
 // ACPIdle says r is ACP servers of agy's own alone, beside the app at
 // most, each with its log in the user's folder, and no conversation
 // written to within QuietBeforeQuit: ending them cuts no turn short.
-func ACPIdle(r AgyRunning) bool {
+func ACPIdle(r Running) bool {
 	if len(r.Plugin) > 0 || len(r.PIDs) == 0 || len(r.Acp) != len(r.PIDs) {
 		return false
 	}
 	// a turn that ended in a quota refusal wrote its conversation just
-	// now, and is over (agyAcpRefused); the app's own turns are another's
-	if TurnWithin(QuietBeforeQuit) != "" && (r.App || !agyAcpRefused(r.Acp)) {
+	// now, and is over (acpRefused); the app's own turns are another's
+	if TurnWithin(QuietBeforeQuit) != "" && (r.App || !acpRefused(r.Acp)) {
 		return false
 	}
 	home, err := os.UserHomeDir()
@@ -94,7 +94,7 @@ func ACPIdle(r AgyRunning) bool {
 // EndIdleACP ends r's ACP servers for the switch to to when they are
 // idle (ACPIdle), and answers once they are gone: true, for the
 // switch to be tried again, false when they weren't idle or didn't end.
-func EndIdleACP(ctx context.Context, r AgyRunning, to string) bool {
+func EndIdleACP(ctx context.Context, r Running, to string) bool {
 	if !ACPIdle(r) {
 		return false
 	}
@@ -133,18 +133,18 @@ func EndIdleACP(ctx context.Context, r AgyRunning, to string) bool {
 // session/prompt". Orca shows the refusal and stops, so the account is
 // spent now, not at the next reading of its usage (codex.LoginSwitchEvery
 // away), and the turn is over: the server is idle until its next prompt
-// (agyAcpRefused). "Individual" is the Gemini models' quota, "Third-party"
+// (acpRefused). "Individual" is the Gemini models' quota, "Third-party"
 // the Claude and GPT models' (routing.go's antigravityPoolQuota). A bare
 // "Resource has been exhausted" is a refusal of the request, not a quota,
 // and counts for nothing.
 var (
-	agyQuotaLine  = lazyre.New(`(?i)\bagent executor error:.*\b429\b.*?\b(individual|third-party) quota reached\b`)
-	agyQuotaReset = lazyre.New(`(?i)\bresets in ((?:\d+h)?(?:\d+m)?(?:\d+(?:\.\d+)?s)?)`)
-	agyAuthLine   = lazyre.New(`\bapplyAuthResult: email=([^,\s]+)`)
-	agyGlogTime   = lazyre.New(`^[IWEF](\d{4} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\s`)
+	quotaLine  = lazyre.New(`(?i)\bagent executor error:.*\b429\b.*?\b(individual|third-party) quota reached\b`)
+	quotaReset = lazyre.New(`(?i)\bresets in ((?:\d+h)?(?:\d+m)?(?:\d+(?:\.\d+)?s)?)`)
+	authLine   = lazyre.New(`\bapplyAuthResult: email=([^,\s]+)`)
+	glogTime   = lazyre.New(`^[IWEF](\d{4} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\s`)
 )
 
-const agyPromptLine = "ACP Request received: session/prompt"
+const promptLine = "ACP Request received: session/prompt"
 
 // ACPLog is what one ACP server's log has said, read as it grows.
 type ACPLog struct {
@@ -162,13 +162,13 @@ type ACPLog struct {
 	Until  time.Time
 }
 
-var agyAcpLogs = struct {
+var acpLogs = struct {
 	sync.Mutex
 	m map[string]*ACPLog
 }{m: map[string]*ACPLog{}}
 
-// agyAcpLogDir is where agy's ACP servers on the user's own folder log.
-func agyAcpLogDir() string {
+// acpLogDir is where agy's ACP servers on the user's own folder log.
+func acpLogDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
@@ -176,17 +176,17 @@ func agyAcpLogDir() string {
 	return filepath.Join(home, ".gemini", "antigravity-cli", "log")
 }
 
-// agyAcpTail is how much of a log first seen is read: its start, for the
+// acpTail is how much of a log first seen is read: its start, for the
 // account, and its end.
 const (
-	agyAcpHead = 64 << 10
-	agyAcpTail = 1 << 20
+	acpHead = 64 << 10
+	acpTail = 1 << 20
 )
 
 // GlogAt is when a glog line was written, in local time, which names
 // no year: the latest one not past now.
 func GlogAt(line string, now time.Time) (time.Time, bool) {
-	m := agyGlogTime.FindStringSubmatch(line)
+	m := glogTime.FindStringSubmatch(line)
 	if m == nil {
 		return time.Time{}, false
 	}
@@ -206,16 +206,16 @@ func (l *ACPLog) Read(b []byte, now time.Time) {
 	for _, line := range strings.Split(string(b), "\n") {
 		switch {
 		case strings.Contains(line, "applyAuthResult: email="):
-			if m := agyAuthLine.FindStringSubmatch(line); m != nil {
+			if m := authLine.FindStringSubmatch(line); m != nil {
 				l.As = m[1]
 			}
-		case strings.Contains(line, agyPromptLine):
+		case strings.Contains(line, promptLine):
 			l.Turn = true
 			if at, ok := GlogAt(line, now); ok {
 				l.prompt = at
 			}
 		case strings.Contains(line, "quota reached"):
-			m := agyQuotaLine.FindStringSubmatch(line)
+			m := quotaLine.FindStringSubmatch(line)
 			if m == nil {
 				continue
 			}
@@ -226,7 +226,7 @@ func (l *ACPLog) Read(b []byte, now time.Time) {
 			l.Turn = false
 			l.Quota, l.QuotaA, l.Kind = at, l.As, strings.ToLower(m[1])
 			l.Until = at.Add(codex.LoginSwitchEvery) // it doesn't say: until the next reading
-			if r := agyQuotaReset.FindStringSubmatch(line); r != nil && r[1] != "" {
+			if r := quotaReset.FindStringSubmatch(line); r != nil && r[1] != "" {
 				if d, err := time.ParseDuration(r[1]); err == nil && d > 0 {
 					l.Until = at.Add(d)
 				}
@@ -235,15 +235,15 @@ func (l *ACPLog) Read(b []byte, now time.Time) {
 	}
 }
 
-// agyAcpScan reads what agy's ACP servers' logs have added since the last
+// acpScan reads what agy's ACP servers' logs have added since the last
 // scan: a log is read once, then only as it grows. One untouched for a
 // day is let go.
-func agyAcpScan() {
-	dir := agyAcpLogDir()
+func acpScan() {
+	dir := acpLogDir()
 	es, err := os.ReadDir(dir)
 	now := time.Now()
-	agyAcpLogs.Lock()
-	defer agyAcpLogs.Unlock()
+	acpLogs.Lock()
+	defer acpLogs.Unlock()
 	seen := map[string]bool{}
 	if err == nil {
 		for _, e := range es {
@@ -257,7 +257,7 @@ func agyAcpScan() {
 			}
 			p := filepath.Join(dir, name)
 			seen[p] = true
-			l := agyAcpLogs.m[p]
+			l := acpLogs.m[p]
 			if l != nil && fi.Size() == l.off {
 				continue
 			}
@@ -266,21 +266,21 @@ func agyAcpScan() {
 				if i := strings.LastIndexByte(strings.TrimSuffix(name, ".log"), '-'); i >= 0 {
 					l.pid, _ = strconv.Atoi(strings.TrimSuffix(name, ".log")[i+1:])
 				}
-				agyAcpLogs.m[p] = l
+				acpLogs.m[p] = l
 			}
 			l.scan(p, fi.Size(), now)
 		}
 	}
-	for p := range agyAcpLogs.m {
+	for p := range acpLogs.m {
 		if !seen[p] {
-			delete(agyAcpLogs.m, p)
+			delete(acpLogs.m, p)
 		}
 	}
 }
 
 // scan reads p from where it was left, up to its last whole line. A
 // long log first seen is read at its start, for the account, and its
-// last agyAcpTail from the first whole line there.
+// last acpTail from the first whole line there.
 func (l *ACPLog) scan(p string, size int64, now time.Time) {
 	f, err := os.Open(p)
 	if err != nil {
@@ -288,13 +288,13 @@ func (l *ACPLog) scan(p string, size int64, now time.Time) {
 	}
 	defer f.Close()
 	midLine := false
-	if l.off == 0 && size > agyAcpHead+agyAcpTail {
-		head := make([]byte, agyAcpHead)
+	if l.off == 0 && size > acpHead+acpTail {
+		head := make([]byte, acpHead)
 		n, _ := io.ReadFull(f, head)
 		if i := bytes.LastIndexByte(head[:n], '\n'); i >= 0 {
 			l.Read(head[:i], now)
 		}
-		l.off, midLine = size-agyAcpTail, true
+		l.off, midLine = size-acpTail, true
 	}
 	if _, err := f.Seek(l.off, io.SeekStart); err != nil {
 		return
@@ -322,11 +322,11 @@ func (l *ACPLog) scan(p string, size int64, now time.Time) {
 // since since (the last switch), whose quota hasn't reset yet: kind is
 // "individual" or "third-party".
 func QuotaSpent(email string, since, now time.Time) (kind string, ok bool) {
-	agyAcpScan()
-	agyAcpLogs.Lock()
-	defer agyAcpLogs.Unlock()
+	acpScan()
+	acpLogs.Lock()
+	defer acpLogs.Unlock()
 	var at time.Time
-	for _, l := range agyAcpLogs.m {
+	for _, l := range acpLogs.m {
 		if l.Quota.After(since) && l.Quota.After(at) && now.Before(l.Until) && l.QuotaA != "" && strings.EqualFold(l.QuotaA, email) {
 			at, kind, ok = l.Quota, l.Kind, true
 		}
@@ -336,11 +336,11 @@ func QuotaSpent(email string, since, now time.Time) (kind string, ok bool) {
 
 // QuotaNewest is the latest quota refusal any ACP server logged.
 func QuotaNewest() time.Time {
-	agyAcpScan()
-	agyAcpLogs.Lock()
-	defer agyAcpLogs.Unlock()
+	acpScan()
+	acpLogs.Lock()
+	defer acpLogs.Unlock()
 	var at time.Time
-	for _, l := range agyAcpLogs.m {
+	for _, l := range acpLogs.m {
 		if l.Quota.After(at) {
 			at = l.Quota
 		}
@@ -348,20 +348,20 @@ func QuotaNewest() time.Time {
 	return at
 }
 
-// agyAcpRefused says each of pids' last turn, as its log tells, ended in
+// acpRefused says each of pids' last turn, as its log tells, ended in
 // a quota refusal, with no prompt since and no conversation written to
-// past agyQuotaSettle after it: it is idle, though the refused turn wrote
+// past quotaSettle after it: it is idle, though the refused turn wrote
 // its conversation within QuietBeforeQuit.
-func agyAcpRefused(pids []int) bool {
+func acpRefused(pids []int) bool {
 	if len(pids) == 0 {
 		return false
 	}
-	agyAcpScan()
-	agyAcpLogs.Lock()
+	acpScan()
+	acpLogs.Lock()
 	var last time.Time
 	for _, pid := range pids {
 		found := false
-		for _, l := range agyAcpLogs.m {
+		for _, l := range acpLogs.m {
 			if l.pid == pid && !l.Quota.IsZero() && !l.Turn {
 				found = true
 				if l.Quota.After(last) {
@@ -371,38 +371,38 @@ func agyAcpRefused(pids []int) bool {
 			}
 		}
 		if !found {
-			agyAcpLogs.Unlock()
+			acpLogs.Unlock()
 			return false
 		}
 	}
-	agyAcpLogs.Unlock()
-	return TurnWithin(time.Since(last.Add(agyQuotaSettle))) == ""
+	acpLogs.Unlock()
+	return TurnWithin(time.Since(last.Add(quotaSettle))) == ""
 }
 
 // TurnRefused says the turn agy last wrote a conversation for, in the
 // user's folder or in homes, ended in a quota refusal: the newest one
 // any ACP server logged, with no prompt to any since, and no
-// conversation written to past agyQuotaSettle after it. The turn check
+// conversation written to past quotaSettle after it. The turn check
 // (TurnUnderWay) holds a switch back for BusyWindow after a turn;
 // one refused is over, and its account spent.
 func TurnRefused(homes ...string) bool {
-	agyAcpScan()
-	agyAcpLogs.Lock()
+	acpScan()
+	acpLogs.Lock()
 	var last time.Time
-	for _, l := range agyAcpLogs.m {
+	for _, l := range acpLogs.m {
 		if l.Quota.After(last) {
 			last = l.Quota
 		}
 	}
-	for _, l := range agyAcpLogs.m {
+	for _, l := range acpLogs.m {
 		if l.prompt.After(last) || l.Turn && l.prompt.IsZero() {
 			last = time.Time{}
 		}
 	}
-	agyAcpLogs.Unlock()
-	return !last.IsZero() && TurnWithin(time.Since(last.Add(agyQuotaSettle)), homes...) == ""
+	acpLogs.Unlock()
+	return !last.IsZero() && TurnWithin(time.Since(last.Add(quotaSettle)), homes...) == ""
 }
 
-// agyQuotaSettle is how long after a refusal its turn may still write
+// quotaSettle is how long after a refusal its turn may still write
 // its conversation: a prompt sent since is a turn of its own.
-var agyQuotaSettle = 10 * time.Second
+var quotaSettle = 10 * time.Second

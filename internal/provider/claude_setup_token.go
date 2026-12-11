@@ -10,7 +10,7 @@ package provider
 // Code tells no email, plan or organization for it (`auth status` says
 // "oauth_token" and no more), and its /usage shows the API cost view, not
 // the subscription's windows. The account is named by the token's own
-// short hash, and its allowance is unknown (claude.ErrClaudeSetupToken) until a
+// short hash, and its allowance is unknown (claude.ErrSetupToken) until a
 // reply's rate-limit headers tell it. There is nothing to put in Claude
 // Code's .credentials.json for it: Claude Code itself is
 // switched to it through its settings.json (claude_token_env.go).
@@ -34,7 +34,7 @@ func AddClaudeSetupToken(token string) (string, error) {
 	if settings.AccountDiscoveryOff() {
 		return "", errAccountDiscoveryOff
 	}
-	token, err := claude.CheckClaudeSetupToken(token)
+	token, err := claude.CheckSetupToken(token)
 	if err != nil {
 		return "", err
 	}

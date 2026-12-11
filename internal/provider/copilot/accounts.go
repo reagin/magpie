@@ -19,12 +19,12 @@ func ConfigDir() string {
 	return filepath.Join(home, ".config")
 }
 
-// CopilotAccountName is how a Copilot account is known in magpie: its
+// AccountName is how a Copilot account is known in magpie: its
 // GitHub login on github.com (host ""), "<login>@<name>.ghe.com" on an
 // enterprise's (#1220). One login on two hosts is two accounts, each with
 // its own token, plan and usage, so the name every list, switch, card and
 // routing setting goes by carries the host. A GitHub login never has an @.
-func CopilotAccountName(login, host string) string {
+func AccountName(login, host string) string {
 	if host == "" || login == "" {
 		return login
 	}

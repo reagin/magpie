@@ -33,6 +33,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -888,7 +889,7 @@ func (f DevinFamily) byLevel(tier string) map[string]string {
 func (f DevinFamily) efforts(tier string) []string {
 	by := f.byLevel(tier)
 	var out []string
-	for _, l := range cursorLevelRank {
+	for _, l := range cursor.LevelRank {
 		if by[l] != "" {
 			out = append(out, l)
 		}
@@ -920,13 +921,13 @@ func devinTierLabel(tier string) string {
 // devinNearest is the one of levels nearest the level asked for, a tie
 // going up, as the gateway fits an effort to a model's levels.
 func devinNearest(want string, levels []string) string {
-	at := slices.Index(cursorLevelRank, want)
+	at := slices.Index(cursor.LevelRank, want)
 	if at < 0 || len(levels) == 0 || slices.Contains(levels, want) {
 		return want
 	}
-	best, dist := want, len(cursorLevelRank)
+	best, dist := want, len(cursor.LevelRank)
 	for _, l := range levels {
-		i := slices.Index(cursorLevelRank, l)
+		i := slices.Index(cursor.LevelRank, l)
 		if d := max(i-at, at-i); d < dist || d == dist && i > at {
 			best, dist = l, d
 		}

@@ -44,7 +44,7 @@ func askClaude(ctx context.Context, configDir, model string) error {
 	cmd := binary.Command(ctx, claude.WarmArgs(model)...)
 	cmd.Dir = tmp
 	cmd.Stdin = strings.NewReader("hi")
-	env, err := binary.Proxied(ctx, claude.CleanClaudeEnv(os.Environ()))
+	env, err := binary.Proxied(ctx, claude.CleanEnv(os.Environ()))
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func askClaudeTUI(ctx context.Context, binary claude.CLI, configDir, model strin
 		return err
 	}
 	cmd.Dir = work
-	env, err := binary.Proxied(ctx, claude.CleanClaudeEnv(os.Environ()))
+	env, err := binary.Proxied(ctx, claude.CleanEnv(os.Environ()))
 	if err != nil {
 		return err
 	}
@@ -120,10 +120,10 @@ func askClaudeTUI(ctx context.Context, binary claude.CLI, configDir, model strin
 }
 
 func init() {
-	providerclaude.ProbeClaudeVia(askClaude)
+	providerclaude.ProbeVia(askClaude)
 	// Warm up now sends what the scheduled warm-up sends
 	provider.WarmClaudeVia(warmClaude)
-	providerclaude.UsageClaudeVia(claudeUsage)
+	providerclaude.UsageVia(claudeUsage)
 }
 
 // claudeUsage is what Claude Code's /usage prints for the account in

@@ -15,7 +15,7 @@ import (
 )
 
 func TestStandaloneChatOrdering(t *testing.T) {
-	for _, endpoint := range []string{"/v1/responses", codex.CodexPath + "/responses"} {
+	for _, endpoint := range []string{"/v1/responses", codex.Path + "/responses"} {
 		for _, kind := range []string{"function", "custom_tool"} {
 			call := func(id string) string {
 				if kind == "function" {
@@ -104,10 +104,10 @@ func TestStandaloneNativeAccounts(t *testing.T) {
 				name, path, model, pin, account string
 				saved                           bool
 			}{
-				{"direct", codex.CodexPath + "/responses", "gpt-5.5", "", "acct-1", false},
-				{"saved", codex.CodexPath + "/responses", "gpt-5.5", "", "acct-1", true},
-				{"fixed", codex.CodexPath + "/responses", "gpt-5.5", "spare@example.com", "acct-2", true},
-				{"namespaced", codex.CodexPath + "/responses", "codex/gpt-5.5", "spare@example.com", "acct-2", true},
+				{"direct", codex.Path + "/responses", "gpt-5.5", "", "acct-1", false},
+				{"saved", codex.Path + "/responses", "gpt-5.5", "", "acct-1", true},
+				{"fixed", codex.Path + "/responses", "gpt-5.5", "spare@example.com", "acct-2", true},
+				{"namespaced", codex.Path + "/responses", "codex/gpt-5.5", "spare@example.com", "acct-2", true},
 				{"v1_saved", "/v1/responses", "codex/gpt-5.5", "", "", true},
 				{"v1_fixed", "/v1/responses", "codex/gpt-5.5", "spare@example.com", "acct-2", true},
 			} {

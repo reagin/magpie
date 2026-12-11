@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 )
 
-// OwnMCPPath lists the MCP servers magpie serves itself (web search,
+// OwnPath lists the MCP servers magpie serves itself (web search,
 // image recognition, image generation, memory, the plugins' tools) that are on
 // now, for an app that gives a model the Library's servers and wants
 // magpie's own beside them: the community chat page (ferock on Discord),
@@ -20,9 +20,9 @@ import (
 // and a plugin that is on gives a tool. Each is named as its own
 // initialize names it, with its path on this gateway; nothing in it is a
 // secret.
-const OwnMCPPath = "/v1/magpie/mcp"
+const OwnPath = "/v1/magpie/mcp"
 
-// OwnMCP is one of magpie's own MCP servers, as OwnMCPPath lists it.
+// OwnMCP is one of magpie's own MCP servers, as OwnPath lists it.
 type OwnMCP struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
@@ -33,7 +33,7 @@ type OwnMCP struct {
 // host keeps (never starting it); a variable for tests.
 var ToolsOn = plugin.ToolsOn
 
-// SignedInMCP is a server magpie is signed in to, as OwnMCPPath lists it
+// SignedInMCP is a server magpie is signed in to, as OwnPath lists it
 // for an app that reads the Library's servers from library.json itself
 // (the community chat page, plugins#873): it showed Signed in in the
 // Library and failed to connect from the chat, which sent the server no
@@ -65,8 +65,8 @@ func SignedInServers(who access.Identity) []SignedInMCP {
 	return out
 }
 
-// OwnMCPServer is one of magpie's own MCP servers with its tools' names.
-type OwnMCPServer struct {
+// OwnServer is one of magpie's own MCP servers with its tools' names.
+type OwnServer struct {
 	Name  string   `json:"name"`
 	Title string   `json:"title"`
 	Tools []string `json:"tools"`

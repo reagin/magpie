@@ -50,7 +50,7 @@ func TestCodexLeavingModelCompactsLocally(t *testing.T) {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", path, strings.NewReader(body(meta(reason))))
-		if path == codex.CodexPath+"/responses" {
+		if path == codex.Path+"/responses" {
 			req.Header.Set("Authorization", "Bearer chatgpt-token")
 			req.Header.Set("chatgpt-account-id", "acct-1")
 		}
@@ -106,10 +106,10 @@ func TestCodexLeavingModelCompactsLocally(t *testing.T) {
 	}
 	// on CodexPath too: Codex's own provider asking the turn's model
 	// again is no sure thing (canlee886 on X)
-	if code, out := post(codex.CodexPath+"/responses", "model_downshift", true); code != 200 || !strings.Contains(summary(out), "build the parser") {
+	if code, out := post(codex.Path+"/responses", "model_downshift", true); code != 200 || !strings.Contains(summary(out), "build the parser") {
 		t.Fatalf("CodexPath model_downshift: %d %s", code, out)
 	}
-	if code, out := post(codex.CodexPath+"/responses", "context_limit", true); code != 429 || !strings.Contains(out, "usage limit") {
+	if code, out := post(codex.Path+"/responses", "context_limit", true); code != 429 || !strings.Contains(out, "usage limit") {
 		t.Fatalf("CodexPath context_limit: %d %s", code, out)
 	}
 }

@@ -23,7 +23,7 @@ func agyMoving() []map[string]any {
 		return nil
 	}
 	have := map[string]bool{}
-	for _, a := range plugin.Auths(antigravity.AgyCLIID) {
+	for _, a := range plugin.Auths(antigravity.CLIID) {
 		if who := agyWho(a); who != "" {
 			have[who] = true
 		}
@@ -93,7 +93,7 @@ func AgyMoveUsers() []string {
 // these are the user's own sign-ins.
 func AgyHasEvery() bool {
 	have := map[string]bool{}
-	for _, a := range plugin.Auths(antigravity.AgyCLIID) {
+	for _, a := range plugin.Auths(antigravity.CLIID) {
 		if who := agyWho(a); who != "" {
 			have[who] = true
 		}
@@ -118,8 +118,8 @@ func MoveToAgy(ctx context.Context) ([]ImportedAccount, error) {
 	if len(accts) == 0 {
 		return nil, errors.New("no Antigravity account is left to move")
 	}
-	if err := installPlugin(ctx, antigravity.AgyCLIPackage, antigravity.CLIMin); err != nil {
-		return nil, installFailed(antigravity.AgyCLIPackage, err)
+	if err := installPlugin(ctx, antigravity.CLIPackage, antigravity.CLIMin); err != nil {
+		return nil, installFailed(antigravity.CLIPackage, err)
 	}
 	pps, err := pluginProviders(ctx)
 	if err != nil {
@@ -127,12 +127,12 @@ func MoveToAgy(ctx context.Context) ([]ImportedAccount, error) {
 	}
 	found := false
 	for _, p := range pps {
-		if p.ID == antigravity.AgyCLIID {
+		if p.ID == antigravity.CLIID {
 			found = p.Importable
 		}
 	}
 	if !found {
-		return nil, fmt.Errorf("%s takes no Antigravity accounts", antigravity.AgyCLIPackage)
+		return nil, fmt.Errorf("%s takes no Antigravity accounts", antigravity.CLIPackage)
 	}
 	forgetAccountCaches()
 	// agy is downloaded from Google and checks each account with Google,
@@ -143,9 +143,9 @@ func MoveToAgy(ctx context.Context) ([]ImportedAccount, error) {
 	if err := carryAgyProxy(accts); err != nil {
 		return nil, err
 	}
-	ctx = Via(ctx, PluginID(antigravity.AgyCLIID))
-	if agyCLIMissing(antigravity.AgyCLIID) != "" {
-		if err := installAgy(ctx, antigravity.AgyCLIID); err != nil {
+	ctx = Via(ctx, PluginID(antigravity.CLIID))
+	if agyCLIMissing(antigravity.CLIID) != "" {
+		if err := installAgy(ctx, antigravity.CLIID); err != nil {
 			return nil, err
 		}
 	}
@@ -153,7 +153,7 @@ func MoveToAgy(ctx context.Context) ([]ImportedAccount, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importPlugin(ctx, PluginID(antigravity.AgyCLIID), []string{string(text)})
+	return importPlugin(ctx, PluginID(antigravity.CLIID), []string{string(text)})
 }
 
 // carryAgyProxy gives agy-cli the proxy Antigravity's requests went
@@ -166,7 +166,7 @@ func carryAgyProxy(accts []map[string]any) error {
 	if !ok {
 		return nil
 	}
-	id := PluginID(antigravity.AgyCLIID)
+	id := PluginID(antigravity.CLIID)
 	f, err := read()
 	if err != nil {
 		return err
@@ -178,7 +178,7 @@ func carryAgyProxy(accts []map[string]any) error {
 	}
 	p := &f.Providers[i]
 	changed := false
-	if p.Proxy == "" && from.Proxy != "" && len(plugin.Auths(antigravity.AgyCLIID)) == 0 {
+	if p.Proxy == "" && from.Proxy != "" && len(plugin.Auths(antigravity.CLIID)) == 0 {
 		p.Proxy, changed = from.Proxy, true
 	}
 	own := maps.Clone(p.AccountProxies)

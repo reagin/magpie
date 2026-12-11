@@ -61,7 +61,7 @@ func TestGatewayConversationCodexDirectRelay(t *testing.T) {
 	if err := sessions.SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"direct question"}`))
+	r := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"direct question"}`))
 	r.Header.Set("Authorization", "Bearer chatgpt-token")
 	r.Header.Set("User-Agent", "codex/1")
 	r.Header.Set("session_id", "codex-thread")

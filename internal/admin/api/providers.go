@@ -146,7 +146,7 @@ func providersState() providersJSON {
 	s.Gateway.Archive = archiveState()
 	s.CodexDaemon = provider.CodexDaemonStale()
 	s.CodexApp = provider.CodexAppStale()
-	s.CodexProjects = codex.CodexAppProjectsShort()
+	s.CodexProjects = codex.AppProjectsShort()
 	s.Plugins = pluginSubs()
 	// and a plugin's, listed again after a sign-in (#8562): it may wait
 	// its turn longer than FetchNewBehind waits for it

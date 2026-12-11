@@ -30,14 +30,14 @@ var codexReadNow = func(user string) {
 	if _, err := SwitchWhenSpent(ctx, "codex"); err != nil {
 		log.Printf("codex: switching to an account with room: %v", err)
 	}
-	codex.NoteCodexUsedUp(known, CodexUsedUp(ctx))
+	codex.NoteUsedUp(known, CodexUsedUp(ctx))
 }
 
 // CodexMayBeUsedUp is a reply's word that user's ChatGPT account may be
 // out (usage_limit_reached, or a window heard at 100%): for the account
 // Codex is signed in to, its allowance is read again at once, at most
 // every codex.RecheckEvery, and a change told as the five-minute look tells
-// it (codex.NoteCodexUsedUp).
+// it (codex.NoteUsedUp).
 func CodexMayBeUsedUp(user string) {
 	if codex.LiveChecks.Load() <= 0 || user == "" {
 		return

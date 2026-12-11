@@ -60,7 +60,7 @@ var keySlotRoutes = map[string]keySlotKind{
 	"POST /api/generate":                            keySlotLazy,
 	"POST /v1beta/models/{call...}":                 keySlotLazy,
 	"POST " + interactionsPath:                      keySlotLazy,
-	codex.CodexPath + "/":                           keySlotLazy,
+	codex.Path + "/":                                keySlotLazy,
 	"POST /v1/systemone":                            keySlotEager,
 	"POST /v1" + codex.AlphaSearchPath:              keySlotEager,
 	"POST " + codex.AlphaSearchPath:                 keySlotEager,

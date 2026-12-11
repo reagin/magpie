@@ -83,7 +83,7 @@ func zenFreeTools(r *Request) *zenTools {
 		tools[i].Description = zenSpaced(tools[i].Description)
 	}
 	official := map[string]bool{}
-	for _, need := range opencode.OpenCodeTools {
+	for _, need := range opencode.Tools {
 		official[need] = true
 		i := slices.IndexFunc(tools, func(t ir.Tool) bool { return t.Name == need })
 		if i < 0 {
@@ -101,7 +101,7 @@ func zenFreeTools(r *Request) *zenTools {
 				if stand := zenShellStand(t); stand != nil {
 					z.shell, z.back[need] = stand, t.Name
 					tools[j].Name = need
-					tools[j].Schema = json.RawMessage(opencode.OpenCodeToolSchemas[need])
+					tools[j].Schema = json.RawMessage(opencode.ToolSchemas[need])
 					tools[j].Strict = false
 					i = j
 					break
@@ -111,7 +111,7 @@ func zenFreeTools(r *Request) *zenTools {
 				continue
 			}
 		}
-		tools = append(tools, ir.Tool{Name: need, Description: opencode.OpenCodeStub, Schema: json.RawMessage(opencode.OpenCodeToolSchemas[need])})
+		tools = append(tools, ir.Tool{Name: need, Description: opencode.Stub, Schema: json.RawMessage(opencode.ToolSchemas[need])})
 		z.stubs[need] = true
 	}
 	to := map[string]string{} // the client's name → the name offered under
@@ -210,7 +210,7 @@ func zenSpaced(s string) string {
 // it. A request whose system prompt is OpenCode's already (OpenCode's own,
 // through magpie) is left as it came.
 func zenPrompt(r *Request, p provider.Provider, model string) {
-	if opencode.OpenCodeHasPrompt(r.System) {
+	if opencode.HasPrompt(r.System) {
 		return
 	}
 	for _, m := range r.Messages {
@@ -218,7 +218,7 @@ func zenPrompt(r *Request, p provider.Provider, model string) {
 			continue
 		}
 		for _, part := range m.Parts {
-			if part.Kind == ir.Text && opencode.OpenCodeHasPrompt(part.Text) {
+			if part.Kind == ir.Text && opencode.HasPrompt(part.Text) {
 				return
 			}
 		}

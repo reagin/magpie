@@ -1,13 +1,13 @@
 package mcpserver
 
-// VisionMCPPath is where the image recognition MCP server is served.
-const VisionMCPPath = "/mcp/magpie/vision"
+// VisionPath is where the image recognition MCP server is served.
+const VisionPath = "/mcp/magpie/vision"
 
-const VisionMCPTool = "analyze_image"
+const VisionTool = "analyze_image"
 
-// VisionMCPBody is how long a message to the server may be: an image is
+// VisionBody is how long a message to the server may be: an image is
 // sent in it as a data URL.
-const VisionMCPBody = 32 << 20
+const VisionBody = 32 << 20
 
 // VisionFileMax is the largest image file the tool reads from a path.
 const VisionFileMax = 20 << 20
@@ -19,7 +19,7 @@ const VisionAskSystem = `You look at an image for an AI agent that cannot see it
 - Say so when what is asked can't be read or isn't in the image; don't guess.
 No preamble.`
 
-var VisionMCPSchema = map[string]any{
+var VisionSchema = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
 		"image": map[string]any{

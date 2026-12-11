@@ -21,7 +21,7 @@ func TestCopilotHost(t *testing.T) {
 		"acme.ghe.com": "acme.ghe.com", "https://acme.ghe.com": "acme.ghe.com", "https://Acme.GHE.com/": "acme.ghe.com",
 		" octo-corp.ghe.com ": "octo-corp.ghe.com",
 	} {
-		if got, err := copilot.CopilotHost(in); err != nil || got != want {
+		if got, err := copilot.Host(in); err != nil || got != want {
 			t.Errorf("CopilotHost(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
@@ -30,7 +30,7 @@ func TestCopilotHost(t *testing.T) {
 		"https://acme.ghe.com:8443", "https://user@acme.ghe.com", "https://acme.ghe.com/x", "acme.ghe.com/x",
 		"-acme.ghe.com", "acme-.ghe.com", "api.github.com", "github.example.com", "ftp://acme.ghe.com", "acme_x.ghe.com",
 	} {
-		if got, err := copilot.CopilotHost(in); err == nil {
+		if got, err := copilot.Host(in); err == nil {
 			t.Errorf("CopilotHost(%q) = %q, want an error", in, got)
 		}
 	}
@@ -103,11 +103,11 @@ func gheServer(t *testing.T, token string) (*httptest.Server, *[]string) {
 		return srv.URL + "/" + host
 	}
 	never := srv.URL + "/github.com"
-	oldDev, oldTok, oldCT, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
-	copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = never, never, never, never, never
+	oldDev, oldTok, oldCT, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.UserURL, copilot.GitHubUserURL
+	copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.UserURL, copilot.GitHubUserURL = never, never, never, never, never
 	t.Cleanup(func() {
 		copilot.GHEOrigin = oldOrigin
-		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCT, oldCU, oldGU
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.UserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCT, oldCU, oldGU
 	})
 	copilotMu.Lock()
 	copilotSessions = map[string]copilotSession{}

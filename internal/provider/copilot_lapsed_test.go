@@ -267,9 +267,9 @@ func TestCopilotUsageRefusedSignsOut(t *testing.T) {
 		w.Write([]byte(`{"copilot_plan":"individual","quota_snapshots":{"chat":{"unlimited":true},"completions":{"unlimited":true},"premium_interactions":{"has_quota":true,"entitlement":300,"quota_remaining":300}}}`))
 	}))
 	defer srv.Close()
-	old := copilot.CopilotUserURL
-	copilot.CopilotUserURL = srv.URL
-	defer func() { copilot.CopilotUserURL = old }()
+	old := copilot.UserURL
+	copilot.UserURL = srv.URL
+	defer func() { copilot.UserURL = old }()
 
 	status.Store(503)
 	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); q.Error == "" || q.Error == copilot.LapsedText {
@@ -321,9 +321,9 @@ func TestCopilotCLIRefusedSignsOut(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"token": "tid", "expires_at": time.Now().Add(time.Hour).Unix()})
 	}))
 	defer exchange.Close()
-	oldUser, oldToken := copilot.CopilotUserURL, CopilotTokenURL
-	copilot.CopilotUserURL, CopilotTokenURL = user.URL, exchange.URL
-	defer func() { copilot.CopilotUserURL, CopilotTokenURL = oldUser, oldToken }()
+	oldUser, oldToken := copilot.UserURL, CopilotTokenURL
+	copilot.UserURL, CopilotTokenURL = user.URL, exchange.URL
+	defer func() { copilot.UserURL, CopilotTokenURL = oldUser, oldToken }()
 	resetCopilotState()
 	t.Cleanup(resetCopilotState)
 

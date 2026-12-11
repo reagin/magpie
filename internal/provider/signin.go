@@ -348,7 +348,7 @@ func (s *signInFlow) begin() error {
 			return err
 		}
 	case "codex":
-		if s.site == codex.CodexDeviceSite {
+		if s.site == codex.DeviceSite {
 			// a code entered on ChatGPT's device page: nothing comes back
 			// to this computer (codex_device_signin.go)
 			return startCodexDeviceSignIn(s)

@@ -36,7 +36,7 @@ func TestClaudeFableWeekRestsFableOnly(t *testing.T) {
 	note := func(fable float64) {
 		mu.Lock()
 		defer mu.Unlock()
-		read = map[string]provider.Allowance{user: provider.ClaudeAllowanceForTest([]claude.ClaudeLimit{
+		read = map[string]provider.Allowance{user: provider.ClaudeAllowanceForTest([]claude.Limit{
 			{Kind: "five_hour", Used: 0.2, ResetsAt: five},
 			{Kind: "seven_day", Used: 0.4, ResetsAt: week},
 			{Kind: "seven_day_overage_included", Used: fable, ResetsAt: week},

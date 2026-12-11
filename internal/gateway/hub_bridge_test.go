@@ -60,10 +60,10 @@ func TestHubLeavesRemoteRouterToARouter(t *testing.T) {
 		return out
 	}
 
-	if got := names(readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, list))); !slices.Equal(got, []string{"fs__read", "home__search"}) {
+	if got := names(readMCP(t, hubPostAt(h, mcpserver.HubAll, here, list))); !slices.Equal(got, []string{"fs__read", "home__search"}) {
 		t.Fatalf("an agent's tools %v, want fs's and home's", got)
 	}
-	if got := names(readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, list, mcpserver.RouterHeader, "1"))); !slices.Equal(got, []string{"fs__read"}) {
+	if got := names(readMCP(t, hubPostAt(h, mcpserver.HubAll, here, list, mcpserver.RouterHeader, "1"))); !slices.Equal(got, []string{"fs__read"}) {
 		t.Fatalf("a router's tools %v, want fs's alone", got)
 	}
 	if !slices.Equal(f.fromRouter, []bool{false, true}) {
@@ -72,13 +72,13 @@ func TestHubLeavesRemoteRouterToARouter(t *testing.T) {
 	// named, home's tool isn't run for a router (hubToolNamed asks
 	// Servers), and is for an agent
 	call := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"home__search","arguments":{"q":"x"}}}`
-	if m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, call, mcpserver.RouterHeader, "1")); m.Error == nil {
+	if m := readMCP(t, hubPostAt(h, mcpserver.HubAll, here, call, mcpserver.RouterHeader, "1")); m.Error == nil {
 		t.Fatalf("home's tool ran for a router: %+v", m.Result)
 	}
 	if ran := f.ran(); len(ran) != 0 {
 		t.Fatalf("ran %v for a router", ran)
 	}
-	if m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, call)); m.Error != nil || m.Result.IsError {
+	if m := readMCP(t, hubPostAt(h, mcpserver.HubAll, here, call)); m.Error != nil || m.Result.IsError {
 		t.Fatalf("home's tool for an agent: %+v", m)
 	}
 }

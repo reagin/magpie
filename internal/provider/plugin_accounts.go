@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/antigravity"
+	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -185,7 +186,7 @@ var pluginOwnUser = func(id string) string {
 			return u
 		}
 	case "cursor":
-		if CursorExecutable() != "" && !cursorSignedOut() {
+		if cursor.Executable() != "" && !cursorSignedOut() {
 			if u, _, ok := cursorIdentity(); ok {
 				return u
 			}
@@ -320,8 +321,8 @@ func pluginOfAgent(agent string) (plugin.Provider, bool) {
 func pluginLoginList(pp plugin.Provider) []Login { return loginsOf(pluginSide(pp)) }
 
 func switchPluginLogin(pp plugin.Provider, user string) error {
-	if pp.ID == antigravity.AgyCLIID && agySwitchesKeyring() { // agy's own sign-in moves (#1908)
-		defer antigravity.ForgetAgyOn() // what the GUI shows reads it again
+	if pp.ID == antigravity.CLIID && agySwitchesKeyring() { // agy's own sign-in moves (#1908)
+		defer antigravity.ForgetOn() // what the GUI shows reads it again
 		return switchAgyLogin(pp, user)
 	}
 	return switchSideLogin(pluginAgent(pp), user, pluginSide(pp))

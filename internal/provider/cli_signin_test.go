@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // cursorLink is what `cursor-agent login` prints, challenge and uuid made up.
@@ -88,7 +90,7 @@ func TestCursorSignInJoinsAWrappedLink(t *testing.T) {
 		{"whole, then a word", `printf "%s\nWaiting...\n" '` + cursorLink + `'`, cursorLink},
 		{"never whole, then words", `echo '` + head + `'; echo 'Waiting for browser authentication...'`, head},
 	} {
-		if got := signInLink(t, cursorLinkWhole, c.script); got != c.want {
+		if got := signInLink(t, cursor.LinkWhole, c.script); got != c.want {
 			t.Errorf("%s: link %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -96,7 +98,7 @@ func TestCursorSignInJoinsAWrappedLink(t *testing.T) {
 	was := linkWait
 	t.Cleanup(func() { linkWait = was })
 	linkWait = 3 * time.Second
-	if got := signInLink(t, cursorLinkWhole, `echo '`+head+`'`); got != head {
+	if got := signInLink(t, cursor.LinkWhole, `echo '`+head+`'`); got != head {
 		t.Errorf("never whole: link %q", got)
 	}
 }

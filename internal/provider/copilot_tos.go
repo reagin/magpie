@@ -46,7 +46,7 @@ func copilotToSHeld(token string, h http.Header, status string, body []byte) err
 		}
 	}
 	d = min(max(d, time.Minute), 24*time.Hour)
-	said := "GitHub refused this Copilot account (" + APIError(body, status) + ") — " + copilot.CopilotToSHint
+	said := "GitHub refused this Copilot account (" + APIError(body, status) + ") — " + copilot.ToSHint
 	copilot.ToSHolds.Lock()
 	copilot.ToSHolds.M[token] = copilot.Hold{Until: now.Add(d), Said: said}
 	copilot.ToSHolds.Unlock()

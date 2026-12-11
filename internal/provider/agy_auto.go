@@ -84,8 +84,8 @@ func agyHasRoom(q SubscriptionQuota, pools []string, share float64, caps WindowC
 // switch agy's sign-in and Switch by itself are both on. Unread, it
 // doesn't: the keyring is written only on the user's word.
 func agyAutoSwitching() bool {
-	p, err := Find(antigravity.AgyCLIID)
-	return err == nil && p.IsPlugin() && p.SwitchOnly && p.AutoSwitch && !leftAlone(antigravity.AgyCLIID)
+	p, err := Find(antigravity.CLIID)
+	return err == nil && p.IsPlugin() && p.SwitchOnly && p.AutoSwitch && !leftAlone(antigravity.CLIID)
 }
 
 // nextAgyLogin is the agy-cli account agy should be signed in to instead
@@ -102,7 +102,7 @@ func nextAgyLogin(ctx context.Context) (from, to string, ok bool, why string) {
 	// the account agy is really on, read from its keyring, not magpie's
 	// own pick: signed in outside magpie, agy is on another (qq101251 on
 	// GitHub, #8429), and that one's usage is what says it is spent
-	ls := Logins(antigravity.AgyCLIID)
+	ls := Logins(antigravity.CLIID)
 	s := MarkAgyOn(ls)
 	if s.Unread != "" {
 		return "", "", false, "agy's sign-in couldn't be read (" + s.Unread + "), so the account it is on is unknown"
@@ -125,15 +125,15 @@ func nextAgyLogin(ctx context.Context) (from, to string, ok bool, why string) {
 	if len(spares) == 0 {
 		return "", "", false, fmt.Sprintf("%s is the only agy-cli account that is on and signed in", from)
 	}
-	share, _ := loginSwitching(antigravity.AgyCLIID)
+	share, _ := loginSwitching(antigravity.CLIID)
 	now := time.Now()
 	// the one reading of agy's usage magpie makes by itself (usageWithheld),
 	// as printOnly: agy -p /usage alone (pluginLoginQuota)
 	ctx = agySwitchReading(ctx)
-	q, known := someLoginUsage(ctx, antigravity.AgyCLIID, from)[from]
+	q, known := someLoginUsage(ctx, antigravity.CLIID, from)[from]
 	// agy's ACP server refused a turn on from's quota since the last
 	// switch: spent now, whatever the reading says yet (#8384, #8429)
-	kind, refused := antigravity.QuotaSpent(from, antigravity.AgySwitchedAt(), now)
+	kind, refused := antigravity.QuotaSpent(from, antigravity.SwitchedAt(), now)
 	if (!known || q.Error != "") && !refused {
 		e := q.Error
 		if !known {
@@ -144,7 +144,7 @@ func nextAgyLogin(ctx context.Context) (from, to string, ok bool, why string) {
 	var pools []string
 	all := true
 	if known && q.Error == "" {
-		pools, all = agyPoolsPast(q, share, AccountCapsOf(antigravity.AgyCLIID, from), now)
+		pools, all = agyPoolsPast(q, share, AccountCapsOf(antigravity.CLIID, from), now)
 	}
 	if !all && len(pools) == 0 && refused {
 		pools = agyQuotaPools(q, kind)
@@ -157,9 +157,9 @@ func nextAgyLogin(ctx context.Context) (from, to string, ok bool, why string) {
 		log.Printf("agy: agy's ACP server was refused on %s's %s quota (RESOURCE_EXHAUSTED, 429); looking for an account with room now", from, kind)
 	}
 	// the spares only once the one agy is on is spent (someLoginUsage)
-	u := someLoginUsage(ctx, antigravity.AgyCLIID, spares...)
+	u := someLoginUsage(ctx, antigravity.CLIID, spares...)
 	for _, user := range spares {
-		if q, known := u[user]; known && agyHasRoom(q, pools, share, AccountCapsOf(antigravity.AgyCLIID, user), now) {
+		if q, known := u[user]; known && agyHasRoom(q, pools, share, AccountCapsOf(antigravity.CLIID, user), now) {
 			return from, user, true, ""
 		}
 	}
@@ -179,9 +179,9 @@ func nextAgyLogin(ctx context.Context) (from, to string, ok bool, why string) {
 
 // AgyWaiting is the switch waiting now, nil for none, or once Switch
 // automatically is off for one magpie makes by itself.
-func AgyWaiting() *antigravity.AgyWait {
+func AgyWaiting() *antigravity.Wait {
 	antigravity.Pending.Lock()
-	w := antigravity.AgyWait{From: antigravity.Pending.From, To: antigravity.Pending.To, App: antigravity.Pending.Running.App, PIDs: slices.Clone(antigravity.Pending.Running.PIDs), Plugin: slices.Clone(antigravity.Pending.Running.Plugin), Picked: antigravity.Pending.Picked, Turn: antigravity.Pending.Turn, Quits: antigravity.AgyAppQuit != nil}
+	w := antigravity.Wait{From: antigravity.Pending.From, To: antigravity.Pending.To, App: antigravity.Pending.Running.App, PIDs: slices.Clone(antigravity.Pending.Running.PIDs), Plugin: slices.Clone(antigravity.Pending.Running.Plugin), Picked: antigravity.Pending.Picked, Turn: antigravity.Pending.Turn, Quits: antigravity.AppQuit != nil}
 	antigravity.Pending.Unlock()
 	if w.To == "" || !w.Picked && !agyAutoSwitching() {
 		return nil
@@ -205,7 +205,7 @@ func SwitchAgyWhenSpent(ctx context.Context) (to string, waiting bool, err error
 	}
 	antigravity.Pending.WhyNot = why
 	if !ok && !antigravity.Pending.Picked {
-		antigravity.Pending.From, antigravity.Pending.To, antigravity.Pending.Said, antigravity.Pending.Running, antigravity.Pending.Turn = "", "", false, antigravity.AgyRunning{}, false
+		antigravity.Pending.From, antigravity.Pending.To, antigravity.Pending.Said, antigravity.Pending.Running, antigravity.Pending.Turn = "", "", false, antigravity.Running{}, false
 	}
 	antigravity.Pending.Unlock()
 	if !ok {
@@ -219,9 +219,9 @@ func SwitchAgyWhenSpent(ctx context.Context) (to string, waiting bool, err error
 // idle ACP servers alone are ended for it (antigravity.EndIdleACP), never the
 // Antigravity app.
 func switchAgyWhenFree(ctx context.Context, from, to string) (string, bool, error) {
-	err := switchLoginBy(antigravity.AgyCLIID, to, true)
+	err := switchLoginBy(antigravity.CLIID, to, true)
 	if busy, _, _ := antigravity.Busy(err); busy != nil && !busy.App && antigravity.EndIdleACP(ctx, *busy, to) {
-		err = switchLoginBy(antigravity.AgyCLIID, to, true)
+		err = switchLoginBy(antigravity.CLIID, to, true)
 	}
 	// a turn under way holds it back as what runs does: made at a later
 	// look, not logged as a failure at each one
@@ -231,7 +231,7 @@ func switchAgyWhenFree(ctx context.Context, from, to string) (string, bool, erro
 		if antigravity.Pending.Picked { // the user picked meanwhile: theirs stays
 			return "", true, nil
 		}
-		var r antigravity.AgyRunning
+		var r antigravity.Running
 		what := "the turn under way has finished"
 		if busy != nil {
 			r, what = *busy, strings.Join(busy.Names(), ", ")+" has quit"
@@ -244,13 +244,13 @@ func switchAgyWhenFree(ctx context.Context, from, to string) (string, bool, erro
 	}
 	antigravity.Pending.Lock()
 	if !antigravity.Pending.Picked {
-		antigravity.Pending.From, antigravity.Pending.To, antigravity.Pending.Said, antigravity.Pending.Running, antigravity.Pending.Turn = "", "", false, antigravity.AgyRunning{}, false
+		antigravity.Pending.From, antigravity.Pending.To, antigravity.Pending.Said, antigravity.Pending.Running, antigravity.Pending.Turn = "", "", false, antigravity.Running{}, false
 	}
 	antigravity.Pending.Unlock()
 	if err != nil {
 		return "", false, err
 	}
-	share, _ := loginSwitching(antigravity.AgyCLIID)
+	share, _ := loginSwitching(antigravity.CLIID)
 	log.Printf("agy: %s has used %g%% or more of its allowance; signed it in to %s", from, share, to)
 	return to, false, nil
 }
@@ -291,7 +291,7 @@ func KeepAgyOnAnAccountWithRoom(ctx context.Context) {
 		var err error
 		due := !time.Now().Before(full)
 		if !due && !pending {
-			if at := antigravity.QuotaNewest(); at.After(refusal) && at.After(antigravity.AgySwitchedAt()) && agyAutoSwitching() {
+			if at := antigravity.QuotaNewest(); at.After(refusal) && at.After(antigravity.SwitchedAt()) && agyAutoSwitching() {
 				refusal, due = at, true
 			}
 		}

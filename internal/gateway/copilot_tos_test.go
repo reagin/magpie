@@ -47,9 +47,9 @@ func TestCopilotToSRefusalAsksGitHubOnce(t *testing.T) {
 		io.WriteString(w, copilotToSBody)
 	}))
 	defer gh.Close()
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	defer func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser }()
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
+	defer func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser }()
 
 	s := New()
 	start := time.Now()
@@ -73,7 +73,7 @@ func TestCopilotToSRefusalAsksGitHubOnce(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &said); err != nil {
 		t.Fatalf("%v: %s", err, body)
 	}
-	if !strings.Contains(said.Error.Message, "For more on scraping GitHub") || !strings.HasSuffix(said.Error.Message, copilot.CopilotToSHint) {
+	if !strings.Contains(said.Error.Message, "For more on scraping GitHub") || !strings.HasSuffix(said.Error.Message, copilot.ToSHint) {
 		t.Fatalf("said: %s", body)
 	}
 	if strings.Contains(said.Error.Message, "sign in to Copilot again") {
@@ -101,7 +101,7 @@ func TestCopilotToSRefusalAsksGitHubOnce(t *testing.T) {
 // still asked, as GitHub refused the account's token before the request
 // was sent.
 func TestCopilotToSHintRestsAsRestricted(t *testing.T) {
-	body := []byte(`{"error":{"message":"copilot: GitHub refused this Copilot account (` + strings.ReplaceAll(`Resource not accessible by integration. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)`, `"`, `\"`) + `) — ` + copilot.CopilotToSHint + `","type":"api_error"}}`)
+	body := []byte(`{"error":{"message":"copilot: GitHub refused this Copilot account (` + strings.ReplaceAll(`Resource not accessible by integration. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)`, `"`, `\"`) + `) — ` + copilot.ToSHint + `","type":"api_error"}}`)
 	if _, ok := passing(502, nil, body, 0); ok {
 		t.Fatal("asked again in place")
 	}

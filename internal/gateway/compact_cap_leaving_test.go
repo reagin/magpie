@@ -41,7 +41,7 @@ func TestCodexPathCappedLeavingModelCompactsLocally(t *testing.T) {
 	// the next turns ask it again: each is answered (no guard holds it)
 	for i := range 4 {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set(codex.TurnMetadataHeader, meta)

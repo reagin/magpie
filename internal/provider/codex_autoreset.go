@@ -60,7 +60,7 @@ func AutoUseCodexReset(ctx context.Context, user string) (codex.ResetOutcome, er
 		}
 		user = live.User
 	}
-	if week, _ := codex.CodexAutoResetWhen(user); !week {
+	if week, _ := codex.AutoResetWhen(user); !week {
 		return codex.ResetOutcome{}, nil
 	}
 	var who string

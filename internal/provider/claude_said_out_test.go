@@ -49,7 +49,7 @@ func claudeSpares(t *testing.T, used map[string]string) (spares []string, ran fu
 	}
 	var mu sync.Mutex
 	runs := map[string]int{}
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		runs[dir]++

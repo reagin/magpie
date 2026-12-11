@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // Cursor's current period comes back as its two pools and the total, each
@@ -24,9 +26,9 @@ func TestCursorWindows(t *testing.T) {
 		})
 	}))
 	defer srv.Close()
-	old := cursorBase
-	cursorBase = srv.URL
-	defer func() { cursorBase = old }()
+	old := cursor.API
+	cursor.API = srv.URL
+	defer func() { cursor.API = old }()
 
 	ws, err := cursorWindows(context.Background(), "tok")
 	if err != nil {
@@ -67,9 +69,9 @@ func TestCursorAllowanceUsesModelPool(t *testing.T) {
 				})
 			}))
 			defer srv.Close()
-			old := cursorBase
-			cursorBase = srv.URL
-			t.Cleanup(func() { cursorBase = old })
+			old := cursor.API
+			cursor.API = srv.URL
+			t.Cleanup(func() { cursor.API = old })
 			ws, err := cursorWindows(t.Context(), "tok")
 			if err != nil {
 				t.Fatal(err)
@@ -138,9 +140,9 @@ func TestCursorOnDemandKeepsTheAccount(t *testing.T) {
 			}
 		}))
 		t.Cleanup(srv.Close)
-		old := cursorBase
-		cursorBase = srv.URL
-		t.Cleanup(func() { cursorBase = old })
+		old := cursor.API
+		cursor.API = srv.URL
+		t.Cleanup(func() { cursor.API = old })
 		ws, err := cursorWindows(t.Context(), "tok")
 		if err != nil {
 			t.Fatal(err)

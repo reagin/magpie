@@ -41,7 +41,7 @@ func gitHubForm(ctx context.Context, u string, form url.Values, v any) error {
 // startCopilotSignIn signs in on github.com, or on the enterprise's
 // <name>.ghe.com the sign-in names (#723).
 func startCopilotSignIn(s *signInFlow) error {
-	host, err := copilot.CopilotHost(s.site)
+	host, err := copilot.Host(s.site)
 	if err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func startCopilotSignIn(s *signInFlow) error {
 				using = true
 			}
 			// named as the account list names it, so the window finds it
-			s.finish(SignInState{State: "done", User: copilot.CopilotAccountName(user, host), Plan: plan, Using: using})
+			s.finish(SignInState{State: "done", User: copilot.AccountName(user, host), Plan: plan, Using: using})
 			return
 		}
 	}()

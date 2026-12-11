@@ -35,7 +35,7 @@ func TestCodexSessionsQuietListed(t *testing.T) {
 		if got := SessionsQuietFor(home, now, time.Minute); got != want {
 			t.Fatalf("%s: quiet %v, want %v", what, got, want)
 		}
-		got, ok := codexSessionsQuietListed(root, now, time.Minute)
+		got, ok := sessionsQuietListed(root, now, time.Minute)
 		if runtime.GOOS == "darwin" && !ok {
 			t.Fatalf("%s: no one-listing read on macOS", what)
 		}
@@ -68,7 +68,7 @@ func TestCodexSessionsQuietListed(t *testing.T) {
 	if SessionsQuietFor(home, now, time.Minute) {
 		t.Fatal("a folder that can't be read: quiet")
 	}
-	if _, ok := codexSessionsQuietListed(root, now, time.Minute); ok {
+	if _, ok := sessionsQuietListed(root, now, time.Minute); ok {
 		t.Fatal("a folder that can't be read: the one-listing read answered for it")
 	}
 }

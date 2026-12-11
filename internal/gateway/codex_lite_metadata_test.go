@@ -83,7 +83,7 @@ func TestCodexTitleRelayKeepsLiteShapeConsistent(t *testing.T) {
 			body := strings.Replace(liteRequest, `"model":"fake/m1",`,
 				`"model":"fake/m1","reasoning":{"effort":"low","context":"all_turns"},"client_metadata":{"session_id":"title-session","ws_request_header_x_openai_internal_codex_responses_lite":"true","x-codex-turn-metadata":"{\"thread_source\":\"thread_title\"}"},`, 1)
 			req := liteSent(body)
-			req.URL.Path = codex.CodexPath + "/responses"
+			req.URL.Path = codex.Path + "/responses"
 			req.RequestURI = ""
 			req.RemoteAddr = "127.0.0.1:51000"
 			req.Header.Set("session_id", "title-session")
@@ -130,7 +130,7 @@ func TestCodexSocketLiteTurnLeavesLiteForARelay(t *testing.T) {
 	u := &respUp{}
 	sockUp(t, u)
 	_, ts := sockServer(t)
-	c, _, err := dialSock(t, ts, codex.CodexPath+"/responses", http.Header{"Openai-Beta": {"responses_websockets=2026-02-06"}})
+	c, _, err := dialSock(t, ts, codex.Path+"/responses", http.Header{"Openai-Beta": {"responses_websockets=2026-02-06"}})
 	if err != nil {
 		t.Fatal(err)
 	}

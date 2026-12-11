@@ -1673,7 +1673,7 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 		return from, nil
 	}
 	if agent == "codex" && target.AccessOnly {
-		return "", fmt.Errorf(codex.ErrCodexAccessOnlySwitch, target.User)
+		return "", fmt.Errorf(codex.ErrAccessOnlySwitch, target.User)
 	}
 	if agent == "claude" {
 		// as Claude Code keeps it, if it has run on the account beside the
@@ -1770,7 +1770,7 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 // refresh locks (claudeRefreshLocks).
 func putClaudeLogin(l savedLogin) error {
 	if claude.SetupToken(l.Auth) != "" {
-		return fmt.Errorf(claude.ErrClaudeTokenSwitch, l.User)
+		return fmt.Errorf(claude.ErrTokenSwitch, l.User)
 	}
 	c, ok := parseClaudeCredentials(l.Auth)
 	if !ok {

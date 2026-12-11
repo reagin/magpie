@@ -253,7 +253,7 @@ func TestCodexOwnModelServedTraced(t *testing.T) {
 		})
 		s := New()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		s.Handler().ServeHTTP(rec, req)
 		r := lastRoute(s)

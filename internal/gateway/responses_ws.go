@@ -211,7 +211,7 @@ func (s *Server) serveResponsesSocket(w http.ResponseWriter, r *http.Request) bo
 	}
 	// a turn on a new socket is the conversation whole (codexBodyLimit)
 	most := int64(defaultBodyLimit)
-	if strings.HasPrefix(r.URL.Path, codex.CodexPath+"/") {
+	if strings.HasPrefix(r.URL.Path, codex.Path+"/") {
 		most = s.codexLimitOf()
 	}
 	c.SetReadLimit(most)
@@ -544,7 +544,7 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 		req.Header.Set("X-Codex-Turn-State", rs.turnState)
 	}
 	out := &socketTurnWriter{rs: rs, ctx: ctx, run: t, h: http.Header{},
-		codex: fromCodex(req.Header) || agentOf(req) == "codex", modelMetadata: req.URL.Path == codex.CodexPath+"/responses"}
+		codex: fromCodex(req.Header) || agentOf(req) == "codex", modelMetadata: req.URL.Path == codex.Path+"/responses"}
 	rs.o.via.ServeHTTP(out, req)
 	out.finish()
 	if ctx.Err() != nil {

@@ -42,7 +42,7 @@ var readOnlyRoutes = map[string]bool{
 	"GET /v1/magpie/concurrency":      true,
 	"GET " + routeSnapshotPath:        true,
 	"GET " + routeEventsPath:          true,
-	"GET " + mcpserver.OwnMCPPath:     true,
+	"GET " + mcpserver.OwnPath:        true,
 	// magpie's CA, answered without a key (https.go caFileOpen)
 	"GET " + CAPath: true,
 	// a proof carries no key, and answers none (remote_prove.go)

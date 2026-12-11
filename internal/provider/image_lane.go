@@ -32,7 +32,7 @@ var ImageRest func(agent, user string, now time.Time) (time.Time, bool)
 // ImageHeard is, set by the gateway, the image window the ChatGPT account
 // user's last reply of the images API told, while it has not renewed;
 // false when none told one.
-var ImageHeard func(agent, user string, now time.Time) (codex.CodexLimit, bool)
+var ImageHeard func(agent, user string, now time.Time) (codex.Limit, bool)
 
 // WithImageLane is qs with a row for the image allowance added to each
 // ChatGPT account's card that was read, once a refusal or a reply's headers

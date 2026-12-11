@@ -38,7 +38,7 @@ func TestCachedCardsTellHeardClaudeLimits(t *testing.T) {
 	// a reading started before (its seq taken), done after the header
 	before := quotaReadSequence.Add(1)
 	resetAt := time.Now().Add(2 * time.Hour).Truncate(time.Second)
-	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.42, ResetsAt: resetAt.Unix()}})
+	NoteClaudeLimits("a@example.com", []claude.Limit{{Kind: "five_hour", Used: 0.42, ResetsAt: resetAt.Unix()}})
 	if got := used(); got != 42 {
 		t.Fatalf("heard reading: used %v, want 42", got)
 	}
@@ -63,7 +63,7 @@ func TestCachedCardsTellHeardClaudeLimits(t *testing.T) {
 	}
 
 	// and the next header after that
-	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.6, ResetsAt: resetAt.Unix()}})
+	NoteClaudeLimits("a@example.com", []claude.Limit{{Kind: "five_hour", Used: 0.6, ResetsAt: resetAt.Unix()}})
 	if got := used(); got != 60 {
 		t.Fatalf("a later header: used %v, want 60", got)
 	}

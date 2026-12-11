@@ -5,10 +5,10 @@ import (
 	"net/http"
 )
 
-// MovedCodexSuggestions is the reason Codex's prompt suggestions went on
+// MovedSuggestions is the reason Codex's prompt suggestions went on
 // the model set for them (provider.CodexSuggestionsModel) rather than the
 // one they asked for.
-const MovedCodexSuggestions = "codex-suggestions"
+const MovedSuggestions = "codex-suggestions"
 
 type suggestionsAskedKey struct{}
 

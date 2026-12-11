@@ -87,7 +87,7 @@ func TestCodexWebRunSearchesOnChatGPTAccount(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 
 	h := New().Handler()
-	for _, path := range []string{"/v1/alpha/search", codex.CodexPath + "/alpha/search"} {
+	for _, path := range []string{"/v1/alpha/search", codex.Path + "/alpha/search"} {
 		mu.Lock()
 		paths, tried, heads, bodies = nil, nil, nil, nil
 		mu.Unlock()
@@ -176,9 +176,9 @@ func TestCodexWebRunOnOtherModelSearchedByMagpie(t *testing.T) {
 		t.Fatalf("asked %q", apis.asked)
 	}
 	// a magpie model through Codex's ChatGPT path is searched the same
-	got = readSearchReply(t, codexSearchPost(h, codex.CodexPath+"/alpha/search", codexSearchBody("deepseek/deepseek-v4")))
+	got = readSearchReply(t, codexSearchPost(h, codex.Path+"/alpha/search", codexSearchBody("deepseek/deepseek-v4")))
 	if !strings.Contains(got.Output, "go1.27.1") {
-		t.Fatalf("on %s: %+v", codex.CodexPath, got)
+		t.Fatalf("on %s: %+v", codex.Path, got)
 	}
 	got = readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", `{"id":"s","model":"deepseek/deepseek-v4","commands":{"open":[{"ref_id":"https://openai.com"}]}}`))
 	if !strings.Contains(got.Output, "search_query") {

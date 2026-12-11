@@ -724,7 +724,7 @@ func remoteHeaders(ctx context.Context, s *Server) (http.Header, *ServerHealth) 
 	// through: a router that finds itself among them, this one at its own
 	// address included, gives nothing (gateway.RouterVia); a request of a
 	// session sends the routers of its own call (httpSession.post)
-	if u, err := url.Parse(s.URL); err == nil && strings.HasPrefix(u.Path, mcpserver.HubMCPAll) {
+	if u, err := url.Parse(s.URL); err == nil && strings.HasPrefix(u.Path, mcpserver.HubAll) {
 		h.Set(mcpserver.RouterHeader, mcpserver.RouterVia(ctx))
 	}
 	if s.Transport == "http" && mcpauth.SignedIn(s.Name, s.URL) {

@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/probelog"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -90,7 +91,7 @@ func (p Provider) listed() []catalog.Model {
 		}
 		switch p.ID {
 		case "cursor":
-			live = withoutCursorCapacity(collapseCursorModels(withCursorContexts(live)))
+			live = cursor.WithoutCapacity(cursor.CollapseModels(cursor.WithContexts(live)))
 		case "devin":
 			live = withDevinContexts(devinCollapse(live, devinCached(), p.Models))
 		case WorkBuddyAIID:
@@ -3857,7 +3858,7 @@ func byIDOrWasIn(all []Provider, id string) (Provider, bool) {
 // left must name a version (a digit in its last part), so a name whose
 // size is a word (mistral-medium, vision-medium) is not taken for an
 // effort of another. A fast one ("grok-4.7-low-fast") doesn't match: fast
-// is a model of its own (cursor_models.go). No regexp, for the same
+// is a model of its own (cursor/models.go). No regexp, for the same
 // reason as below: every model of every provider's list is priced on
 // each Providers poll.
 func effortBase(l string) (string, bool) {

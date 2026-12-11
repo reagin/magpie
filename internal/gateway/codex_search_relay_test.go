@@ -106,7 +106,7 @@ func TestCodexWebRunGoesToRelayThatSearches(t *testing.T) {
 
 	// on: the relay's own search, the request as it came, its answer as it is
 	save(true)
-	for _, path := range []string{"/v1/alpha/search", codex.CodexPath + "/alpha/search"} {
+	for _, path := range []string{"/v1/alpha/search", codex.Path + "/alpha/search"} {
 		relay.reset(200)
 		apis.asked = nil
 		got = readSearchReply(t, codexSearchPost(h, path, codexSearchBody("relay/gpt-5.5")))

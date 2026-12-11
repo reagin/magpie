@@ -128,7 +128,7 @@ func TestAgySwitchesOnAcpQuotaRefusal(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := agyWorld(t, true)
-			if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+			if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 				t.Fatal(err)
 			}
 			soon := time.Now().Add(time.Hour)
@@ -174,7 +174,7 @@ func TestAgySwitchesOnAcpQuotaRefusal(t *testing.T) {
 // codex.LoginSwitchEvery later.
 func TestAgyLoopSwitchesOnAcpQuotaRefusal(t *testing.T) {
 	agyWorld(t, true)
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)

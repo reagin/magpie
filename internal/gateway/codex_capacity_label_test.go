@@ -114,7 +114,7 @@ func TestToldOverloadIsNotQuota(t *testing.T) {
 
 	s := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(oneAccountTurn))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(oneAccountTurn))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	s.Handler().ServeHTTP(rec, req)

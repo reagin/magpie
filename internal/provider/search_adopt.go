@@ -127,7 +127,7 @@ func dropQuietSearches(f *file) []string {
 // had no search, went on as agy's own search_web (agy-cli:agy). agy-cli
 // acts only when asked now (askedOnly), and one whose successor does is
 // carried no more.
-var searchSuccessors = map[string]string{"antigravity:antigravity": antigravity.AgyCLIID}
+var searchSuccessors = map[string]string{"antigravity:antigravity": antigravity.CLIID}
 
 // carrySearch puts the successor's search API in front of a withdrawn
 // plugin's on the list (searchSuccessors), once its provider is signed

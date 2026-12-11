@@ -5,23 +5,23 @@ import (
 	"time"
 )
 
-// ClaudeLimit is one allowance window as Claude Code tells it: its kind
+// Limit is one allowance window as Claude Code tells it: its kind
 // (five_hour, seven_day, seven_day_opus, seven_day_sonnet,
 // seven_day_overage_included), the share used,
 // 0–1, when it renews, in Unix seconds (0 when not said), and its status
 // as Anthropic says it in anthropic-ratelimit-unified-<window>-status
 // ("allowed", "allowed_warning" or "rejected"; "" when not said).
-type ClaudeLimit struct {
+type Limit struct {
 	Kind     string
 	Used     float64
 	ResetsAt int64
 	Status   string
 }
 
-// ClaudeLimitStatus is s when it is a status Anthropic gives a window
+// LimitStatus is s when it is a status Anthropic gives a window
 // (allowed, allowed_warning, rejected), "" for anything else: Claude Code
 // takes no other (its rate_limit_info's schema).
-func ClaudeLimitStatus(s string) string {
+func LimitStatus(s string) string {
 	switch s = strings.TrimSpace(s); s {
 	case "allowed", "allowed_warning", "rejected":
 		return s

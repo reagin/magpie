@@ -22,7 +22,7 @@ import (
 // request is.
 
 func (s *Server) toolsMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsMCPBody, s.toolsMCPCall)
+	serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsBody, s.toolsMCPCall)
 }
 
 func (s *Server) toolsMCPCall(r *http.Request, m mcpserver.Message) (any, map[string]any) {
@@ -31,7 +31,7 @@ func (s *Server) toolsMCPCall(r *http.Request, m mcpserver.Message) (any, map[st
 
 func (s *Server) toolsMCPOne(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("plugin")
-	serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsMCPBody, func(r *http.Request, m mcpserver.Message) (any, map[string]any) {
+	serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsBody, func(r *http.Request, m mcpserver.Message) (any, map[string]any) {
 		return s.toolsMCPServe(r, m, name, func(ctx context.Context) ([]mcpserver.Tool, error) {
 			spec, ts, err := mcpserver.PluginToolsBy(ctx, func(spec string) bool { return mcpserver.ToolPrefix(spec) == name })
 			out := make([]mcpserver.Tool, 0, len(ts))

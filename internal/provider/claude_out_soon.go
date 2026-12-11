@@ -87,7 +87,7 @@ func scanClaudeLimits() {
 			r.At = size
 		case r.At == size:
 		default:
-			r.At = claude.ScanClaudeSession(string(c.Path), max(r.At, 0), size, &c.Line)
+			r.At = claude.ScanSession(string(c.Path), max(r.At, 0), size, &c.Line)
 		}
 	}
 	project := func(root string) {
@@ -193,7 +193,7 @@ func claudeSettingsFamily() string {
 	if json.Unmarshal(b, &s) != nil {
 		return ""
 	}
-	return claude.ClaudeModelFamily(s.Model)
+	return claude.ModelFamily(s.Model)
 }
 
 // keepClaudeRefusal keeps the account Claude Code is on, user, out till

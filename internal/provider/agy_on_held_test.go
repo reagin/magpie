@@ -35,31 +35,31 @@ func agyActive(ls []Login) string {
 func TestMarkAgyOnIsTheKeyrings(t *testing.T) {
 	w := agyWorld(t, true)
 	ls := agyLogins("a@x.com")
-	if s := MarkAgyOn(ls); s != (antigravity.AgySignIn{On: "a@x.com"}) || agyActive(ls) != "a@x.com" {
+	if s := MarkAgyOn(ls); s != (antigravity.SignIn{On: "a@x.com"}) || agyActive(ls) != "a@x.com" {
 		t.Fatalf("agy on a, magpie's pick a: %+v, active %q", s, agyActive(ls))
 	}
 
 	w.kr.value = agyValue("C@x.com", "rc", "acc-c", time.Now().Add(time.Hour))
-	antigravity.ForgetAgyOn()
+	antigravity.ForgetOn()
 	ls = agyLogins("a@x.com")
 	if s := MarkAgyOn(ls); !strings.EqualFold(s.On, "c@x.com") || s.Picked != "a@x.com" || s.Unread != "" || agyActive(ls) != "c@x.com" {
 		t.Fatalf("agy on c outside magpie: %+v, active %q", s, agyActive(ls))
 	}
 
 	w.kr.readErr = errors.New("access denied")
-	antigravity.ForgetAgyOn()
+	antigravity.ForgetOn()
 	ls = agyLogins("a@x.com")
 	if s := MarkAgyOn(ls); s.On != "" || !strings.Contains(s.Unread, "access denied") || !strings.Contains(s.Unread, "the test's keyring") || agyActive(ls) != "a@x.com" {
 		t.Fatalf("unreadable keyring: %+v, active %q", s, agyActive(ls))
 	}
 	w.kr.readErr = nil
 
-	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, false); err != nil {
 		t.Fatal(err)
 	}
 	w.kr.readErr = errors.New("read while switch-only is off")
 	ls = agyLogins("a@x.com")
-	if s := MarkAgyOn(ls); s != (antigravity.AgySignIn{}) || agyActive(ls) != "a@x.com" {
+	if s := MarkAgyOn(ls); s != (antigravity.SignIn{}) || agyActive(ls) != "a@x.com" {
 		t.Fatalf("switch-only off: %+v, active %q", s, agyActive(ls))
 	}
 }
@@ -96,11 +96,11 @@ func TestAgyOnHeldReadsOncePerWhile(t *testing.T) {
 
 	// a switch in magpie shows at once (agy back on a, then to b)
 	w.kr.value = agyValue("a@x.com", "ra", "acc-a", time.Now().Add(time.Hour))
-	antigravity.ForgetAgyOn()
+	antigravity.ForgetOn()
 	if on, _, _ := AgyOnHeld(); on != "a@x.com" {
 		t.Fatalf("AgyOnHeld = %q", on)
 	}
-	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.CLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if on, _, _ := AgyOnHeld(); on != "b@x.com" {
@@ -108,11 +108,11 @@ func TestAgyOnHeldReadsOncePerWhile(t *testing.T) {
 	}
 
 	// Only switch agy's sign-in, off and on again, reads it again
-	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, false); err != nil {
 		t.Fatal(err)
 	}
 	w.kr.value = agyValue("c@x.com", "rc", "acc-c", time.Now().Add(time.Hour))
-	if err := SetSwitchOnly(antigravity.AgyCLIID, true); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	if on, _, _ := AgyOnHeld(); on != "c@x.com" {
@@ -120,12 +120,12 @@ func TestAgyOnHeldReadsOncePerWhile(t *testing.T) {
 	}
 
 	// a poll's read begun before a switch isn't held over it
-	antigravity.ForgetAgyOn()
+	antigravity.ForgetOn()
 	agyKeyringHere = func() (antigravity.Keyring, error) {
 		reads++
 		if reads == 1 { // a switch lands while this read is out
 			w.kr.value = agyValue("b@x.com", "rb", "acc-b", time.Now().Add(time.Hour))
-			antigravity.ForgetAgyOn()
+			antigravity.ForgetOn()
 		}
 		return w.kr, nil
 	}

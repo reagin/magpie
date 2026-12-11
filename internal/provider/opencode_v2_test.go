@@ -76,7 +76,7 @@ func TestOpenCodeClientIs244(t *testing.T) {
 	h.Set("Content-Type", "application/json")
 	OpenCodeClient(h, "conversation-225", "", t.TempDir())
 	// and the body, gzipped as the gateway sends it
-	defer opencode.OpenCodeGzipForTests(true)()
+	defer opencode.GzipForTests(true)()
 	req, _ := http.NewRequest("POST", "https://opencode.ai/inference/openai/v1/chat/completions", nil)
 	req.Header = h
 	OpenCodeCompressed(req, []byte(`{"model":"deepseek-v4.1-flash-free"}`))
@@ -99,7 +99,7 @@ func TestOpenCodeClientIs244(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("headers\n got %v\nwant %v", got, want)
 	}
-	if ua := h.Get("User-Agent"); ua != c.header("User-Agent") || ua != opencode.OpenCodeUserAgent() {
+	if ua := h.Get("User-Agent"); ua != c.header("User-Agent") || ua != opencode.UserAgent() {
 		t.Errorf("User-Agent %q, OpenCode 2.4.4 sent %q", ua, c.header("User-Agent"))
 	}
 	for _, k := range []string{"Accept", "x-opencode-client"} {
@@ -150,7 +150,7 @@ func TestOpenCodeProjectIs244s(t *testing.T) {
 	c := loadOpenCodeChat(t)
 	if runtime.GOOS != "windows" {
 		// the folder 2.4.4 ran in, not a repository: the id it sent
-		if got := opencode.OpenCodeProject("/Users/yetone/runs/zencap244/home/work"); got != c.header("x-opencode-project") {
+		if got := opencode.Project("/Users/yetone/runs/zencap244/home/work"); got != c.header("x-opencode-project") {
 			t.Errorf("project %q, OpenCode sent %q", got, c.header("x-opencode-project"))
 		}
 	}
@@ -185,7 +185,7 @@ func TestOpenCodeProjectIs244s(t *testing.T) {
 		file:                                "directory:" + file,
 		wt:                                  "git-remote:github.com/Foo/Bar",
 	} {
-		if got := opencode.OpenCodeProject(dir); got != sha1Hex(want) {
+		if got := opencode.Project(dir); got != sha1Hex(want) {
 			t.Errorf("%s: %s, want sha1(%q)", dir, got, want)
 		}
 	}
@@ -193,7 +193,7 @@ func TestOpenCodeProjectIs244s(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	home, _ = filepath.EvalSymlinks(home)
-	if got := opencode.OpenCodeProject(""); got != sha1Hex("directory:"+home) {
+	if got := opencode.Project(""); got != sha1Hex("directory:"+home) {
 		t.Errorf("no folder: %s, want the home folder's", got)
 	}
 }
@@ -218,10 +218,10 @@ func TestOpenCodeEnvironmentIs244s(t *testing.T) {
 	want = strings.ReplaceAll(want, "/Users/yetone/runs/zencap244/home/work", dir)
 	want = strings.Replace(want, "Platform: darwin", "Platform: "+platform, 1)
 	want = strings.Replace(want, "/private/tmp/opencode", filepath.Join(realTmp, "opencode"), 1)
-	if got := opencode.OpenCodeEnvironment(dir); got != want {
+	if got := opencode.Environment(dir); got != want {
 		t.Fatalf("block\n%s\nwant\n%s", got, want)
 	}
-	if !opencode.OpenCodeHasEnvironment("You are OpenCode.\n\n"+c.Environment) || opencode.OpenCodeHasEnvironment("<ENV>\n  working directory: /x\n</ENV>") {
+	if !opencode.HasEnvironment("You are OpenCode.\n\n"+c.Environment) || opencode.HasEnvironment("<ENV>\n  working directory: /x\n</ENV>") {
 		t.Fatal("OpenCode's block is told by <env>, Working directory: and </env>")
 	}
 	// in a repository's subfolder: the root is the workspace
@@ -231,7 +231,7 @@ func TestOpenCodeEnvironmentIs244s(t *testing.T) {
 	os.MkdirAll(sub, 0o755)
 	repo, _ = filepath.EvalSymlinks(repo)
 	sub, _ = filepath.EvalSymlinks(sub)
-	got := opencode.OpenCodeEnvironment(sub)
+	got := opencode.Environment(sub)
 	if !strings.Contains(got, "  Working directory: "+sub+"\n  Workspace root folder: "+repo+"\n  Is directory a git repo: yes\n") {
 		t.Fatalf("in a repository:\n%s", got)
 	}
@@ -246,7 +246,7 @@ func TestOpenCodeToolsAre244s(t *testing.T) {
 		names = append(names, tl.Function.Name)
 		var want, got any
 		_ = json.Unmarshal(tl.Function.Parameters, &want)
-		if err := json.Unmarshal([]byte(opencode.OpenCodeToolSchemas[tl.Function.Name]), &got); err != nil {
+		if err := json.Unmarshal([]byte(opencode.ToolSchemas[tl.Function.Name]), &got); err != nil {
 			t.Fatalf("%s: %v", tl.Function.Name, err)
 		}
 		w, _ := json.Marshal(want)
@@ -258,11 +258,11 @@ func TestOpenCodeToolsAre244s(t *testing.T) {
 			t.Fatalf("the capture's %s isn't strict false", tl.Function.Name)
 		}
 	}
-	if !slices.Equal(names, opencode.OpenCodeTools) {
-		t.Fatalf("tools %v, OpenCode 2.4.4 sent %v", opencode.OpenCodeTools, names)
+	if !slices.Equal(names, opencode.Tools) {
+		t.Fatalf("tools %v, OpenCode 2.4.4 sent %v", opencode.Tools, names)
 	}
 	// the Test button's probe offers them so, with the block
-	probe := zenFreeProbe(Chat, `{"model":"m","messages":[{"role":"user","content":"hi"}],"max_tokens":16}`, opencode.OpenCodeEnvironment(""))
+	probe := zenFreeProbe(Chat, `{"model":"m","messages":[{"role":"user","content":"hi"}],"max_tokens":16}`, opencode.Environment(""))
 	var m struct {
 		Messages []struct{ Role, Content string }
 		Tools    []struct {
@@ -277,16 +277,16 @@ func TestOpenCodeToolsAre244s(t *testing.T) {
 	if err := json.Unmarshal([]byte(probe), &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Tools) != len(opencode.OpenCodeTools) || m.Tools[0].Function.Strict == nil || *m.Tools[0].Function.Strict || !m.Stream || !m.StreamOptions["include_usage"] {
+	if len(m.Tools) != len(opencode.Tools) || m.Tools[0].Function.Strict == nil || *m.Tools[0].Function.Strict || !m.Stream || !m.StreamOptions["include_usage"] {
 		t.Fatalf("probe %s", probe)
 	}
-	if len(m.Messages) != 2 || m.Messages[0].Role != "system" || !opencode.OpenCodeHasEnvironment(m.Messages[0].Content) {
+	if len(m.Messages) != 2 || m.Messages[0].Role != "system" || !opencode.HasEnvironment(m.Messages[0].Content) {
 		t.Fatalf("probe's prompt %s", probe)
 	}
 	for proto, key := range map[Protocol]string{Responses: "instructions", Anthropic: "system"} {
 		var o map[string]any
-		_ = json.Unmarshal([]byte(zenFreeProbe(proto, `{"model":"m"}`, opencode.OpenCodeEnvironment(""))), &o)
-		if s, _ := o[key].(string); !opencode.OpenCodeHasEnvironment(s) {
+		_ = json.Unmarshal([]byte(zenFreeProbe(proto, `{"model":"m"}`, opencode.Environment(""))), &o)
+		if s, _ := o[key].(string); !opencode.HasEnvironment(s) {
 			t.Errorf("%s probe: %s %v", proto, key, o[key])
 		}
 	}
@@ -331,7 +331,7 @@ func TestOpenCodeVersionFromUpdater(t *testing.T) {
 		"redirect":                 "",
 	} {
 		answer.Store(a)
-		if got := opencode.AskVersion(srv.URL, opencode.OpenCodeVersion); got != want {
+		if got := opencode.AskVersion(srv.URL, opencode.Version); got != want {
 			t.Errorf("%s: %q, want %q", a, got, want)
 		}
 	}
@@ -350,18 +350,18 @@ func TestOpenCodeVersionFromUpdater(t *testing.T) {
 		opencode.LatestSeen.Unlock()
 		opencode.VersionURL = oldURL
 	})
-	if ua := opencode.OpenCodeUserAgent(); ua != "opencode/latest/2.4.4/cli" {
+	if ua := opencode.UserAgent(); ua != "opencode/latest/2.4.4/cli" {
 		t.Fatalf("before the updater answers: %q", ua)
 	}
 	deadline := time.Now().Add(10 * time.Second)
-	for opencode.OpenCodeUserAgent() != "opencode/latest/2.4.6/cli" {
+	for opencode.UserAgent() != "opencode/latest/2.4.6/cli" {
 		if time.Now().After(deadline) {
-			t.Fatalf("the updater's version never taken: %q", opencode.OpenCodeUserAgent())
+			t.Fatalf("the updater's version never taken: %q", opencode.UserAgent())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	for range 5 {
-		opencode.OpenCodeUserAgent()
+		opencode.UserAgent()
 	}
 	if n := asked.Load(); n != 1 {
 		t.Fatalf("updater asked %d times within six hours", n)
@@ -371,7 +371,7 @@ func TestOpenCodeVersionFromUpdater(t *testing.T) {
 	opencode.LatestSeen.Lock()
 	opencode.LatestSeen.At = time.Now().Add(-opencode.VersionEvery - time.Minute)
 	opencode.LatestSeen.Unlock()
-	opencode.OpenCodeUserAgent()
+	opencode.UserAgent()
 	for asked.Load() != 2 {
 		if time.Now().After(deadline) {
 			t.Fatal("not asked again after six hours")
@@ -387,7 +387,7 @@ func TestOpenCodeVersionFromUpdater(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if ua := opencode.OpenCodeUserAgent(); ua != "opencode/latest/2.4.6/cli" {
+	if ua := opencode.UserAgent(); ua != "opencode/latest/2.4.6/cli" {
 		t.Fatalf("after a failed read: %q", ua)
 	}
 }

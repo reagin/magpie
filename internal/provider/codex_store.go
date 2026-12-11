@@ -45,7 +45,7 @@ func readCodexLogin(home string) ([]byte, codexStore, error) {
 	if discoveryOff() {
 		return nil, st, errAccountDiscoveryOff
 	}
-	s, err := codex.ReadCodexStoreSetting(home)
+	s, err := codex.ReadStoreSetting(home)
 	if err != nil {
 		b, err := readAccountFile(st.file())
 		return b, st, err
@@ -85,7 +85,7 @@ func saveCodexLogin(home string, b []byte) error {
 	if discoveryOff() {
 		return errAccountDiscoveryOff
 	}
-	s, err := codex.ReadCodexStoreSetting(home)
+	s, err := codex.ReadStoreSetting(home)
 	if err != nil {
 		return fmt.Errorf("where Codex keeps its sign-in isn't known (%v); nothing was changed", err)
 	}
@@ -110,7 +110,7 @@ func deleteCodexLogin(home string) error {
 	if discoveryOff() {
 		return errAccountDiscoveryOff
 	}
-	s, err := codex.ReadCodexStoreSetting(home)
+	s, err := codex.ReadStoreSetting(home)
 	if err != nil {
 		return fmt.Errorf("where Codex keeps its sign-in isn't known (%v); nothing was changed", err)
 	}

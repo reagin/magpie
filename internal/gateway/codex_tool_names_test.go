@@ -184,16 +184,16 @@ func TestCodexToolNamesTheBackendTakes(t *testing.T) {
 // goes byte for byte.
 func TestCodexToolNamesKeepValid(t *testing.T) {
 	for _, name := range []string{"Read", "mcp__claude_ai_Gmail__search", "functions.exec_command", "a-b_c.d"} {
-		if got := codex.CodexToolName(name); got != name {
+		if got := codex.ToolName(name); got != name {
 			t.Errorf("%q became %q", name, got)
 		}
 	}
 	body := []byte(`{"model":"gpt-5.5","input":[{"type":"function_call","call_id":"c","name":"Read","arguments":"{}"}],"tools":[{"type":"function","name":"Read"}]}`)
-	if got := codex.CodexToolNames(body); string(got) != string(body) {
+	if got := codex.ToolNames(body); string(got) != string(body) {
 		t.Errorf("changed: %s", got)
 	}
 	long := strings.Repeat("工具", 40)
-	if got := codex.CodexToolName(long); !backendNameOK.MatchString(got) || len(got) > 64 || got != codex.CodexToolName(long) {
+	if got := codex.ToolName(long); !backendNameOK.MatchString(got) || len(got) > 64 || got != codex.ToolName(long) {
 		t.Errorf("long name became %q", got)
 	}
 }

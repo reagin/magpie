@@ -30,11 +30,11 @@ var VersionCache struct {
 	At time.Time
 }
 
-// codexNpmLatest is the @openai/codex the npm registry in use names as
+// npmLatest is the @openai/codex the npm registry in use names as
 // latest, the release its installs and `npm i -g @openai/codex` get: the
 // registry set in magpie or in the user's setup, npm's own only when none
 // is (plugin.NPMLatest, #8233); a var so tests can serve one.
-var codexNpmLatest = func(ctx context.Context) (string, error) {
+var npmLatest = func(ctx context.Context) (string, error) {
 	return plugin.NPMLatest(ctx, "@openai/codex")
 }
 
@@ -42,8 +42,8 @@ var codexNpmLatest = func(ctx context.Context) (string, error) {
 // serves one.
 var AskInTests = false
 
-// codexPublishedEvery is how often npm is asked again.
-const codexPublishedEvery = 6 * time.Hour
+// publishedEvery is how often npm is asked again.
+const publishedEvery = 6 * time.Hour
 
 var PublishedCache struct {
 	sync.Mutex
@@ -53,7 +53,7 @@ var PublishedCache struct {
 }
 
 // Published is npm's latest Codex CLI as last read, "" before it is:
-// asked in the background at most every codexPublishedEvery, of the
+// asked in the background at most every publishedEvery, of the
 // registry in use (its mirror first with the 「国内镜像」 switch, when it is
 // npm's own), and never from a test binary unless a test serves one
 // (AskInTests).
@@ -61,12 +61,12 @@ func Published() string {
 	PublishedCache.Lock()
 	defer PublishedCache.Unlock()
 	v := PublishedCache.V
-	if PublishedCache.Asking || time.Since(PublishedCache.At) < codexPublishedEvery || testing.Testing() && !AskInTests {
+	if PublishedCache.Asking || time.Since(PublishedCache.At) < publishedEvery || testing.Testing() && !AskInTests {
 		return v
 	}
 	PublishedCache.Asking = true
 	go func() {
-		found := codexAskPublished()
+		found := askPublished()
 		PublishedCache.Lock()
 		if found != "" {
 			PublishedCache.V = found
@@ -77,18 +77,18 @@ func Published() string {
 	return v
 }
 
-var codexReleaseRe = lazyre.New(`^\d{1,4}\.\d{1,4}\.\d{1,6}$`)
+var releaseRe = lazyre.New(`^\d{1,4}\.\d{1,4}\.\d{1,6}$`)
 
-// codexAskPublished is the version the registry says is latest, or ""
+// askPublished is the version the registry says is latest, or ""
 // when it can't be read or isn't a release version (an alpha is never
 // named: the backend's lists and requests are a release's). A registry
 // of the user's that doesn't answer leaves it unread; npm's own is not
 // asked in its place.
-func codexAskPublished() string {
+func askPublished() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	v, err := codexNpmLatest(ctx)
-	if err != nil || !codexReleaseRe.MatchString(v) {
+	v, err := npmLatest(ctx)
+	if err != nil || !releaseRe.MatchString(v) {
 		return ""
 	}
 	return v
@@ -110,8 +110,8 @@ var Executable = func() string {
 	return proc.ToolIn("codex", proc.UserBinDirs())
 }
 
-// ParseCodexModels reads the backend's list, the listed ones in its order.
-func ParseCodexModels(b []byte) []catalog.Model {
+// ParseModels reads the backend's list, the listed ones in its order.
+func ParseModels(b []byte) []catalog.Model {
 	var list struct {
 		Models []struct {
 			Slug        string   `json:"slug"`

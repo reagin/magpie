@@ -12,14 +12,14 @@ import (
 )
 
 // heardUsage is creditsUsage for Codex accounts whose credits are known
-// only from what their replies say (codex.NoteCodexCredits) or set: their
+// only from what their replies say (codex.NoteCredits) or set: their
 // /wham/usage reading tells none. It returns the set, by lower-cased user.
 func heardUsage(t *testing.T, used map[string]float64) *sync.Map {
 	t.Helper()
 	var heard sync.Map
-	oldA, oldN := allowances, codex.NoteCodexCredits
-	t.Cleanup(func() { allowances, codex.NoteCodexCredits = oldA, oldN })
-	codex.NoteCodexCredits = func(agent, user string, on bool) { heard.Store(strings.ToLower(user), on) }
+	oldA, oldN := allowances, codex.NoteCredits
+	t.Cleanup(func() { allowances, codex.NoteCredits = oldA, oldN })
+	codex.NoteCredits = func(agent, user string, on bool) { heard.Store(strings.ToLower(user), on) }
 	allowances = func(string) map[string]provider.Allowance {
 		out := map[string]provider.Allowance{}
 		for u, n := range used {

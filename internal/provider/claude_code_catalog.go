@@ -44,7 +44,7 @@ func claudeCatalogOf(profile, org, account string) (claude.Catalog, bool) {
 	var best claude.Catalog
 	found := false
 	for _, d := range claudeCatalogDirs(profile) {
-		if c, ok := claude.ReadKeepingGood("claude catalog", filepath.Join(d, name), claude.ParseClaudeCatalog); ok && (!found || c.At > best.At) {
+		if c, ok := claude.ReadKeepingGood("claude catalog", filepath.Join(d, name), claude.ParseCatalog); ok && (!found || c.At > best.At) {
 			best, found = c, true
 		}
 	}

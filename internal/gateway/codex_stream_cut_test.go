@@ -40,7 +40,7 @@ func TestCodexStreamCutToldTheClient(t *testing.T) {
 	}
 	server := httptest.NewServer(New().Handler())
 	defer server.Close()
-	req, _ := http.NewRequest("POST", server.URL+codex.CodexPath+"/responses",
+	req, _ := http.NewRequest("POST", server.URL+codex.Path+"/responses",
 		strings.NewReader(`{"model":"gpt-6-astra","stream":true,"input":"write a long report"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)
@@ -62,7 +62,7 @@ func TestCodexStreamCutToldTheClient(t *testing.T) {
 	}
 	seen := 0
 	usage.Visit(time.Time{}, func(r usage.Record) {
-		if r.Endpoint != codex.CodexPath+"/responses" {
+		if r.Endpoint != codex.Path+"/responses" {
 			return
 		}
 		seen++
@@ -98,7 +98,7 @@ func TestCodexStreamCutMidLineFailureParses(t *testing.T) {
 	}
 	server := httptest.NewServer(New().Handler())
 	defer server.Close()
-	req, _ := http.NewRequest("POST", server.URL+codex.CodexPath+"/responses",
+	req, _ := http.NewRequest("POST", server.URL+codex.Path+"/responses",
 		strings.NewReader(`{"model":"gpt-6-astra","stream":true,"input":"write a long report"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)

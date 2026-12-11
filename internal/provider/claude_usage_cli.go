@@ -21,17 +21,18 @@ import (
 	_ "time/tzdata"
 
 	"github.com/yetone/magpie/internal/provider/claude"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // readClaudeUsage is the allowance of the account in configDir, from
 // Claude Code's /usage. Empty reads the account it is signed in to.
 func readClaudeUsage(ctx context.Context, configDir string) ([]QuotaWindow, error) {
-	text, err := claude.RunClaudeUsage(ctx, configDir)
+	text, err := claude.RunUsage(ctx, configDir)
 	if err != nil {
 		return []QuotaWindow{}, err
 	}
 	ws, err := parseClaudeUsage(text, time.Now())
-	if errors.Is(err, claude.ErrClaudeUsageUnavailable) && claudeUsageBased(configDir) {
+	if errors.Is(err, claude.ErrUsageUnavailable) && claudeUsageBased(configDir) {
 		// a seat Claude Code itself holds no rate limits for: nothing to
 		// wait for
 		return []QuotaWindow{claudeNoLimitsWindow()}, nil
@@ -114,7 +115,7 @@ func claudeOveragesWindow(ws []QuotaWindow) QuotaWindow {
 // year.
 func parseClaudeUsage(text string, now time.Time) ([]QuotaWindow, error) {
 	out := []QuotaWindow{}
-	text = strings.TrimSpace(ansi.ReplaceAllString(text, ""))
+	text = strings.TrimSpace(cursor.Ansi.ReplaceAllString(text, ""))
 	lines := strings.Split(text, "\n")
 	// Account errors take precedence over notices (and partial readings).
 	for _, line := range lines {
@@ -163,7 +164,7 @@ func parseClaudeUsage(text string, now time.Time) ([]QuotaWindow, error) {
 		out = append(out, claudeOveragesWindow(out))
 	}
 	if len(out) == 0 {
-		if slices.ContainsFunc(lines, func(line string) bool { return strings.TrimSpace(line) == claude.ClaudeNoLimitsLine }) {
+		if slices.ContainsFunc(lines, func(line string) bool { return strings.TrimSpace(line) == claude.NoLimitsLine }) {
 			out = append(out, claudeNoLimitsWindow())
 			if w, ok := claudeExtraWindow(lines); ok {
 				out = append(out, w)
@@ -178,7 +179,7 @@ func parseClaudeUsage(text string, now time.Time) ([]QuotaWindow, error) {
 		if text == "" || slices.ContainsFunc(lines, func(line string) bool {
 			return strings.TrimSuffix(strings.TrimSpace(line), ".") == "You are currently using your subscription to power your Claude Code usage"
 		}) {
-			return out, claude.ErrClaudeUsageUnavailable
+			return out, claude.ErrUsageUnavailable
 		}
 		// a panel with no figure says nothing of the account's allowance:
 		// unknown, its words told whole, not the first line clipped, which

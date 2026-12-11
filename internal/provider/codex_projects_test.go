@@ -406,16 +406,16 @@ func TestCodexProjectsStepWaitsForTheAppToClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := codexStateFixture(t, codexHome(), a, b)
-	oldOpen, oldEvery := codex.CodexAppOpen, codex.ProjectsEvery
+	oldOpen, oldEvery := codex.AppOpen, codex.ProjectsEvery
 	t.Cleanup(func() {
-		codex.CodexAppOpen, codex.ProjectsEvery = oldOpen, oldEvery
+		codex.AppOpen, codex.ProjectsEvery = oldOpen, oldEvery
 		codex.Projects.Lock()
 		codex.Projects.Last, codex.Projects.Tried = "", time.Time{}
 		codex.Projects.Unlock()
 	})
 	codex.ProjectsEvery = 0
 	open := true
-	codex.CodexAppOpen = func(context.Context) (bool, bool) { return open, true }
+	codex.AppOpen = func(context.Context) (bool, bool) { return open, true }
 	before, _ := os.ReadFile(path)
 	codexProjectsStep(context.Background())
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
@@ -460,24 +460,24 @@ func TestCodexAppProjectsShortAfterALiveSwitch(t *testing.T) {
 	app.signIn(a)
 	app.save(t, path)
 	codexProjectsLook(home)
-	if codex.CodexAppProjectsShort() {
+	if codex.AppProjectsShort() {
 		t.Fatal("the app on the account that has the projects is short of none")
 	}
 	app.signIn(b) // the auto switch: auth.json, the app-server's restart
 	app.save(t, path)
 	codexProjectsLook(home)
-	if !codex.CodexAppProjectsShort() {
+	if !codex.AppProjectsShort() {
 		t.Fatal("the app now shows b's empty list; magpie should say so")
 	}
-	codex.DismissCodexAppProjects()
-	if codex.CodexAppProjectsShort() {
+	codex.DismissAppProjects()
+	if codex.AppProjectsShort() {
 		t.Fatal("Got it should hush it")
 	}
 	// back on a: nothing is missing, and a hush is no more
 	app.signIn(a)
 	app.save(t, path)
 	codexProjectsLook(home)
-	if codex.CodexAppProjectsShort() {
+	if codex.AppProjectsShort() {
 		t.Fatal("a has every project")
 	}
 	// the app closed and shared: a switch then loses nothing
@@ -492,7 +492,7 @@ func TestCodexAppProjectsShortAfterALiveSwitch(t *testing.T) {
 	app.signIn(b)
 	app.save(t, path)
 	codexProjectsLook(home)
-	if codex.CodexAppProjectsShort() {
+	if codex.AppProjectsShort() {
 		t.Fatal("b has the shared list; nothing is missing")
 	}
 }
@@ -515,7 +515,7 @@ func TestCodexAppProjectsRemovedByHandIsNoHint(t *testing.T) {
 	bs, _ = json.Marshal(st)
 	_ = os.WriteFile(path, bs, 0o644)
 	codexProjectsLook(home) // short, but the first look is no switch
-	if codex.CodexAppProjectsShort() {
+	if codex.AppProjectsShort() {
 		t.Fatal("no switch seen, no hint")
 	}
 }

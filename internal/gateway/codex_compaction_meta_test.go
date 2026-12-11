@@ -45,7 +45,7 @@ func compaction2352(t *testing.T) (body, turn string) {
 // not confirmed. Nothing else in the metadata changes.
 func TestLocalCompactionSaysLocal(t *testing.T) {
 	refusal := `{"error":{"code":null,"message":"invalid codex request (request id: 20261015000000000000000000000000)","param":null,"type":"invalid_request_error"}}`
-	for _, path := range []string{codex.CodexPath + "/responses", "/v1/responses"} {
+	for _, path := range []string{codex.Path + "/responses", "/v1/responses"} {
 		t.Run(path, func(t *testing.T) {
 			body, turn := compaction2352(t)
 			f := &fake{t: t, reply: sse(
@@ -109,7 +109,7 @@ func TestNativeCompactionKeepsItsMetadata(t *testing.T) {
 	setup(t, provider.Responses, f)
 	nativeOn(t, "fake")
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("User-Agent", "Codex Desktop/26.1007 (Mac OS 26.2.0; arm64)")
 	req.Header.Set(codex.TurnMetadataHeader, turn)

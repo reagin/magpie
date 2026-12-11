@@ -134,7 +134,7 @@ func UsageUnread(agent string) string {
 		}
 		why := "usage not read: asking Google for it every few minutes puts the account at risk"
 		switch pp.ID {
-		case antigravity.AgyCLIID:
+		case antigravity.CLIID:
 			// the account agy is on by itself where agy has `agy usage`
 			// (agy_auto_read.go); each account when the user asks
 			// (agy_asked.go)
@@ -143,7 +143,7 @@ func UsageUnread(agent string) string {
 			// read when the user asks, each account (agyTUICardFetches)
 			why = "usage read only when you ask: magpie quota refresh agy-tui <account>"
 		}
-		if pp.ID == antigravity.AgyCLIID && agyAutoSwitching() {
+		if pp.ID == antigravity.CLIID && agyAutoSwitching() {
 			why += "; Switch by itself reads the account agy is on, and app.log says why it didn't switch"
 		}
 		return why
@@ -203,8 +203,8 @@ func pluginLoginQuota(ctx context.Context, l Login) SubscriptionQuota {
 		q.Error = "no such plugin provider"
 		return q
 	}
-	asked := antigravity.ReadWhenAsked(pp.ID) && antigravity.IsAgyAsked(ctx)
-	autoOnly := pp.ID == antigravity.AgyCLIID && isAgyAutoReadCtx(ctx)
+	asked := antigravity.ReadWhenAsked(pp.ID) && antigravity.IsAsked(ctx)
+	autoOnly := pp.ID == antigravity.CLIID && isAgyAutoReadCtx(ctx)
 	if usageWithheld[pp.ID] && !isAgySwitchReading(ctx) && !autoOnly && !asked {
 		q.Error = errUsageWithheld
 		return q
@@ -224,9 +224,9 @@ func pluginLoginQuota(ctx context.Context, l Login) SubscriptionQuota {
 	// (`agy usage` on agy 1.5.22 and later, `agy -p /usage` before;
 	// agy_asked.go), never agy acp or agy's TUI; an agy-cli too old to be
 	// asked so isn't asked
-	printOnly := pp.ID == antigravity.AgyCLIID && (asked || isAgySwitchReading(ctx) || autoOnly)
+	printOnly := pp.ID == antigravity.CLIID && (asked || isAgySwitchReading(ctx) || autoOnly)
 	if printOnly && antigravity.PluginOld(pp) {
-		q.Error = antigravity.ErrAgyPluginOld
+		q.Error = antigravity.ErrPluginOld
 		return q
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)

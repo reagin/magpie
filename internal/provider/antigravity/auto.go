@@ -70,7 +70,7 @@ func agyCommand(args string) (low, base, rest string) {
 	return low, low[strings.LastIndexByte(low, '/')+1:], rest
 }
 
-// AgyRunning is what runs on agy's own sign-in now: the Antigravity
+// Running is what runs on agy's own sign-in now: the Antigravity
 // app, and agy CLIs by pid, the agy-cli plugin's own apart (Plugin: kept
 // for a request served before Only switch was ticked, each ends after ten
 // idle minutes). As a switch's refusal it names them for the user to
@@ -79,18 +79,18 @@ func agyCommand(args string) (low, base, rest string) {
 // user's own folder (OwnACP), which an editor such as Orca keeps
 // running between messages and starts again by itself: ended for a
 // switch once idle (agy_acp.go).
-type AgyRunning struct {
+type Running struct {
 	App    bool
 	PIDs   []int
 	Plugin []int
 	Acp    []int
 }
 
-func (r AgyRunning) None() bool { return !r.App && len(r.PIDs) == 0 && len(r.Plugin) == 0 }
+func (r Running) None() bool { return !r.App && len(r.PIDs) == 0 && len(r.Plugin) == 0 }
 
 // Names is r as the user would quit it: "the Antigravity app",
 // "agy (pid 123)".
-func (r AgyRunning) Names() []string {
+func (r Running) Names() []string {
 	var out []string
 	if r.App {
 		out = append(out, "the Antigravity app")
@@ -104,21 +104,21 @@ func (r AgyRunning) Names() []string {
 	return out
 }
 
-func (r *AgyRunning) Error() string {
+func (r *Running) Error() string {
 	return fmt.Sprintf("quit %s first: while it runs it keeps the account it started on, and writes it back over a switch; nothing was changed", strings.Join(r.Names(), ", "))
 }
 
-// AgyUnlistedError is a switch refused because the processes couldn't be
+// UnlistedError is a switch refused because the processes couldn't be
 // listed: whether agy runs is unknown.
-type AgyUnlistedError struct{ Err error }
+type UnlistedError struct{ Err error }
 
-func (e *AgyUnlistedError) Error() string {
+func (e *UnlistedError) Error() string {
 	return fmt.Sprintf("magpie couldn't tell whether agy or the Antigravity app is running (%v); nothing was changed", e.Err)
 }
 
-func (e *AgyUnlistedError) Unwrap() error { return e.Err }
+func (e *UnlistedError) Unwrap() error { return e.Err }
 
-// RunningOwn lists what runs on agy's own sign-in now (AgyRunning's
+// RunningOwn lists what runs on agy's own sign-in now (Running's
 // names). A process whose environment can't be read is counted: it may
 // be on the keyring. One magpie started (the agy-cli plugin's) is told by
 // its environment too; on Windows, which doesn't tell it, one of
@@ -129,8 +129,8 @@ func RunningOwn(ctx context.Context) ([]string, error) {
 	return r.Names(), err
 }
 
-func RunningNow(ctx context.Context) (AgyRunning, error) {
-	var r AgyRunning
+func RunningNow(ctx context.Context) (Running, error) {
+	var r Running
 	ps, err := Family(ctx)
 	if err != nil {
 		return r, err
@@ -174,12 +174,12 @@ func RunningNow(ctx context.Context) (AgyRunning, error) {
 }
 
 // QuitFirst is a switch's refusal while something runs on agy's
-// sign-in (*AgyRunning): nil when nothing does. A listing that fails is
-// unknown, and refused (*AgyUnlistedError).
+// sign-in (*Running): nil when nothing does. A listing that fails is
+// unknown, and refused (*UnlistedError).
 func QuitFirst(ctx context.Context) error {
 	r, err := RunningNow(ctx)
 	if err != nil {
-		return &AgyUnlistedError{err}
+		return &UnlistedError{err}
 	}
 	if !r.None() {
 		return &r
@@ -195,20 +195,20 @@ var Pending struct {
 	From, To string
 	Agent    string
 	Picked   bool
-	Said     bool       // its wait was logged
-	Running  AgyRunning // what it waits for
-	Turn     bool       // and a turn under way
-	WhyNot   string     // why no switch is made, as last logged
+	Said     bool    // its wait was logged
+	Running  Running // what it waits for
+	Turn     bool    // and a turn under way
+	WhyNot   string  // why no switch is made, as last logged
 }
 
-// AgyWait is a switch magpie makes by itself that a running agy or
+// Wait is a switch magpie makes by itself that a running agy or
 // Antigravity app holds back: from the account agy is on, which is spent,
 // to the next with room, once what runs has quit. The editor and agy's
 // Agents rows say it, so a switch that hasn't come is not a mystery.
 // Picked is the user's own pick held for later (agy_pick.go), Turn a
 // turn under way that holds it too, Quits that magpie quits and reopens
 // the idle Antigravity app for it.
-type AgyWait struct {
+type Wait struct {
 	From   string `json:"from"`
 	To     string `json:"to"`
 	App    bool   `json:"app,omitempty"`

@@ -20,20 +20,20 @@ import (
 // word of its own script in it, and the agent kept the call in its
 // history beside the "no such tool" it answered. Each request that
 // replays it, a compaction's above all, failed on Codex every time. Such a
-// name goes as CodexToolName makes it; a valid one goes as it is, so a
+// name goes as ToolName makes it; a valid one goes as it is, so a
 // conversation that worked is sent byte for byte as before.
 
-// codexNameOK is a name the ChatGPT backend takes.
-var codexNameOK = lazyre.New(`^[a-zA-Z0-9_.-]+$`)
+// nameOK is a name the ChatGPT backend takes.
+var nameOK = lazyre.New(`^[a-zA-Z0-9_.-]+$`)
 
-// CodexToolName is name as the ChatGPT backend takes it: as it is when
+// ToolName is name as the ChatGPT backend takes it: as it is when
 // it is valid, else each character the backend refuses as "_", cut to
 // 55, and a hash of the whole after it (as FlatName cuts a long name), so
 // a name is made the same on every request and two names that differ
 // never come out alike. An agent's declared tool so renamed is called
-// back by its own name (CodexToolNamesBack).
-func CodexToolName(name string) string {
-	if codexNameOK.MatchString(name) {
+// back by its own name (ToolNamesBack).
+func ToolName(name string) string {
+	if nameOK.MatchString(name) {
 		return name
 	}
 	b := []byte(name)
@@ -52,12 +52,12 @@ func CodexToolName(name string) string {
 	return string(out) + "_" + hex.EncodeToString(sum[:4])
 }
 
-// CodexToolNamesBack maps each name of declared that CodexToolName
+// ToolNamesBack maps each name of declared that ToolName
 // changes back to the name the agent declared; nil when none changes.
-func CodexToolNamesBack(declared []string) map[string]string {
+func ToolNamesBack(declared []string) map[string]string {
 	var back map[string]string
 	for _, n := range declared {
-		if c := CodexToolName(n); c != n {
+		if c := ToolName(n); c != n {
 			if back == nil {
 				back = map[string]string{}
 			}
@@ -67,17 +67,17 @@ func CodexToolNamesBack(declared []string) map[string]string {
 	return back
 }
 
-// CodexToolNames is body, a Responses request for the ChatGPT backend,
-// with every tool name in it as CodexToolName makes it, or body byte for
+// ToolNames is body, a Responses request for the ChatGPT backend,
+// with every tool name in it as ToolName makes it, or body byte for
 // byte when each one is valid already.
-func CodexToolNames(body []byte) []byte {
-	if !codexNamesBad(body) {
+func ToolNames(body []byte) []byte {
+	if !namesBad(body) {
 		return body
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	var m map[string]any
-	if dec.Decode(&m) != nil || m == nil || !codexToolNames(m) {
+	if dec.Decode(&m) != nil || m == nil || !toolNames(m) {
 		return body
 	}
 	var buf bytes.Buffer
@@ -89,12 +89,12 @@ func CodexToolNames(body []byte) []byte {
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 }
 
-// codexNamesBad reports whether body names a tool the backend refuses,
-// read where codexToolNames reads it, without decoding the conversation.
-func codexNamesBad(body []byte) bool {
+// namesBad reports whether body names a tool the backend refuses,
+// read where toolNames reads it, without decoding the conversation.
+func namesBad(body []byte) bool {
 	bad := false
 	name := func(v gjson.Result) {
-		if n := v.Get("name"); n.Type == gjson.String && !codexNameOK.MatchString(n.String()) {
+		if n := v.Get("name"); n.Type == gjson.String && !nameOK.MatchString(n.String()) {
 			bad = true
 		}
 	}
@@ -134,16 +134,16 @@ func codexNamesBad(body []byte) bool {
 	return bad
 }
 
-// codexToolNames makes every tool name in m, a Responses request, one the
+// toolNames makes every tool name in m, a Responses request, one the
 // backend takes: a function's or a custom tool's in tools (a namespace's
 // own among them), in an additional_tools item or a tool search's output,
 // a call's in the input, and the one tool_choice names. It says whether
 // it changed one.
-func codexToolNames(m map[string]any) bool {
+func toolNames(m map[string]any) bool {
 	changed := false
 	fix := func(o map[string]any) {
 		if n, ok := o["name"].(string); ok {
-			if c := CodexToolName(n); c != n {
+			if c := ToolName(n); c != n {
 				o["name"] = c
 				changed = true
 			}

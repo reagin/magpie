@@ -120,7 +120,7 @@ func TestCodexNoCreditsSpendsAReset(t *testing.T) {
 		t.Fatalf("no auto-reset: %d %s tried %q spent %q", code, body, tried, spent)
 	}
 
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	code, body = resetPost(t, srv)
@@ -157,7 +157,7 @@ func TestCodexNoCreditsResetAfterTheLastRefusal(t *testing.T) {
 	if err := provider.SetCodexCredits("spare@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := codex.SetCodexAutoReset("spare@example.com", true); err != nil {
+	if err := codex.SetAutoReset("spare@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	srv := New()

@@ -241,7 +241,7 @@ func TestClaudeSetupTokenInUseNotMovedOff(t *testing.T) {
 			}
 		}
 	}
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		if dir == "" {
 			return "Current session: 100% used", nil
 		}

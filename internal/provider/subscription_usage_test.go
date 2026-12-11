@@ -61,9 +61,9 @@ func TestSubscriptionUsageServesStale(t *testing.T) {
 		w.Write([]byte(`{"copilot_plan":"individual","token_based_billing":true,"quota_snapshots":` +
 			`{"premium_interactions":{"has_quota":true,"unlimited":false,"entitlement":"300","percent_remaining":50}}}`))
 	}))
-	oldUser := copilot.CopilotUserURL
-	copilot.CopilotUserURL = srv.URL
-	t.Cleanup(func() { copilot.CopilotUserURL = oldUser })
+	oldUser := copilot.UserURL
+	copilot.UserURL = srv.URL
+	t.Cleanup(func() { copilot.UserURL = oldUser })
 
 	c := &subscriptionUsageCache
 	c.Lock()
@@ -178,7 +178,7 @@ func TestCopilotQuotaWithoutEditorsSignIn(t *testing.T) {
 		t.Fatalf("copilotLoginList = %+v", ls)
 	}
 
-	old := copilot.CopilotUserURL
+	old := copilot.UserURL
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "token ghu_hubot" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -187,8 +187,8 @@ func TestCopilotQuotaWithoutEditorsSignIn(t *testing.T) {
 		w.Write([]byte(`{"copilot_plan":"individual_pro","quota_snapshots":{"premium_interactions":{"has_quota":true,"entitlement":7000,"quota_remaining":6996}}}`))
 	}))
 	defer srv.Close()
-	copilot.CopilotUserURL = srv.URL
-	t.Cleanup(func() { copilot.CopilotUserURL = old })
+	copilot.UserURL = srv.URL
+	t.Cleanup(func() { copilot.UserURL = old })
 
 	var card *SubscriptionQuota
 	for _, q := range fetchSubscriptionUsage(context.Background()) {

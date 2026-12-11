@@ -36,10 +36,10 @@ func copilotSavedName(l savedLogin) string {
 	if json.Unmarshal(l.Auth, &a) != nil || a.Host == "" {
 		return l.User
 	}
-	if h, err := copilot.CopilotHost(a.Host); err != nil || h != a.Host {
+	if h, err := copilot.Host(a.Host); err != nil || h != a.Host {
 		return l.User // copilotSaved leaves it out anyway
 	}
-	return copilot.CopilotAccountName(l.User, a.Host)
+	return copilot.AccountName(l.User, a.Host)
 }
 
 // renameTo names l now, remembering the name it was read under (was) so
@@ -140,7 +140,7 @@ func copilotSaved(l savedLogin) (copilotApp, bool) {
 		return copilotApp{}, false
 	}
 	// only github.com or an enterprise's <name>.ghe.com gets the token
-	if h, err := copilot.CopilotHost(app.Host); err != nil || h != app.Host {
+	if h, err := copilot.Host(app.Host); err != nil || h != app.Host {
 		return copilotApp{}, false
 	}
 	app.User = l.User
@@ -183,7 +183,7 @@ func copilotOwnUser(cfg string) string {
 	if !ok {
 		return ""
 	}
-	return copilot.CopilotAccountName(firstNonEmpty(own.User, "GitHub"), own.Host)
+	return copilot.AccountName(firstNonEmpty(own.User, "GitHub"), own.Host)
 }
 
 func copilotSide() []sideLogin {
@@ -218,7 +218,7 @@ func addCopilotLogin(user, plan, token, host string) error {
 		a["host"] = host
 	}
 	auth, _ := json.Marshal(a)
-	name := copilot.CopilotAccountName(user, host)
+	name := copilot.AccountName(user, host)
 	own := copilotOwnUser(copilot.ConfigDir())
 	// the editors' own sign-in of this account refused (#1238): this one
 	// is kept, standing for it, rather than let go as the same account

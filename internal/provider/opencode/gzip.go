@@ -12,13 +12,13 @@ import (
 // GzipOff leaves bodies to OpenCode's gateway plain, for tests
 // alone: the fakes of most of the gateway's and provider's tests read the
 // body as it comes, so those packages' TestMain sets it
-// (OpenCodeGzipForTests(false)), and the tests of the compression clear
+// (GzipForTests(false)), and the tests of the compression clear
 // it again.
 var GzipOff atomic.Bool
 
-// OpenCodeGzipForTests sets whether bodies to OpenCode's gateway go
+// GzipForTests sets whether bodies to OpenCode's gateway go
 // gzipped, for a test, and returns what puts it back.
-func OpenCodeGzipForTests(on bool) (restore func()) {
+func GzipForTests(on bool) (restore func()) {
 	was := GzipOff.Swap(!on)
 	return func() { GzipOff.Store(was) }
 }
@@ -60,9 +60,9 @@ func Gzip(body []byte) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// OpenCodePlain is a body req sends, read back plain: gunzipped when req
+// Plain is a body req sends, read back plain: gunzipped when req
 // says it went gzipped (OpenCodeCompressed), else as it is.
-func OpenCodePlain(h http.Header, sent []byte) []byte {
+func Plain(h http.Header, sent []byte) []byte {
 	if !strings.EqualFold(h.Get("Content-Encoding"), "gzip") {
 		return sent
 	}

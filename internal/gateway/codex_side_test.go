@@ -19,7 +19,7 @@ func codexSideRequest(t *testing.T, s *Server, source, schema string) *httptest.
 	body := `{"model":"gpt-6-luna","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Latest message: fixed the login bug"}]}],` +
 		`"text":{"format":{"type":"json_schema","name":"codex_output_schema","strict":true,"schema":` + schema + `}}}`
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("session_id", "side-thread")
 	req.Header.Set("x-codex-turn-metadata", `{"thread_source":"`+source+`"}`)

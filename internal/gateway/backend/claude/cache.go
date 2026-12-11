@@ -114,7 +114,7 @@ type CachePrefix struct {
 	Count int
 	Floor string
 	// ttl is how long the run's Claude Code keeps its cache, as its
-	// first message's marks (claudeRunTTL); "" is a session saved before
+	// first message's marks (runTTL); "" is a session saved before
 	// it was kept, an hour's
 	Ttl string
 }

@@ -50,7 +50,7 @@ func lastQuotasPath() string { return filepath.Join(filepath.Dir(Path()), "quota
 // passing is an error that says nothing about the account: the vendor
 // rate limiting, failing or out of reach, or a Claude account's usage not
 // read this time (errClaudeNotAsked, errClaudeSaved), or one a setup-token
-// can't read at all (claude.ErrClaudeSetupToken). A sign-in gone bad
+// can't read at all (claude.ErrSetupToken). A sign-in gone bad
 // is not one. agy-cli reads its quota through agy alone and says three of
 // its own: agy isn't run while its sign-in is due to be renewed (an hour
 // after agy last ran), agy is still reading past magpie's wait, and agy's
@@ -160,7 +160,7 @@ func hadReading(provider, user string) bool {
 // vendor's HTTP call, so its error carries errNotAsked wrapped: "Get
 // \"https://…\": not read yet: …".
 func readDeferred(err string) bool {
-	for _, e := range []error{errNotAsked, errClaudeNotAsked, errClaudeSaved, errLeftAlone, antigravity.ErrAgyNotAsked} {
+	for _, e := range []error{errNotAsked, errClaudeNotAsked, errClaudeSaved, errLeftAlone, antigravity.ErrNotAsked} {
 		if strings.Contains(err, e.Error()) {
 			return true
 		}

@@ -2,9 +2,9 @@ package codex
 
 import "errors"
 
-// ErrCodexAccessOnlySwitch: Codex is never signed in to an account kept
+// ErrAccessOnlySwitch: Codex is never signed in to an account kept
 // access token only, which it would refresh.
-const ErrCodexAccessOnlySwitch = "%s is kept access token only: magpie's requests use it, but Codex itself isn't signed in to it, as Codex would renew its sign-in"
+const ErrAccessOnlySwitch = "%s is kept access token only: magpie's requests use it, but Codex itself isn't signed in to it, as Codex would renew its sign-in"
 
 // AccessOnlyLapse is what an account kept access token only says once
 // its access token has run out, or ChatGPT turned it away.

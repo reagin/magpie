@@ -223,9 +223,9 @@ func TestCopilotUsageResets(t *testing.T) {
 			"premium_interactions":{"has_quota":true,"entitlement":300,"quota_remaining":75}}}`))
 	}))
 	defer srv.Close()
-	old := copilot.CopilotUserURL
-	copilot.CopilotUserURL = srv.URL
-	defer func() { copilot.CopilotUserURL = old }()
+	old := copilot.UserURL
+	copilot.UserURL = srv.URL
+	defer func() { copilot.UserURL = old }()
 	q := copilotSubscriptionUsage(t.Context(), "tok", "")
 	if q.Error != "" || len(q.Windows) != 2 || q.Windows[1].ResetsAt == nil || q.Windows[1].ResetsAt.Month() != time.October {
 		t.Fatalf("%+v", q)

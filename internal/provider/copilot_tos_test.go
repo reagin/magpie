@@ -66,7 +66,7 @@ func TestCopilotToSRefusalIsNoSignOut(t *testing.T) {
 	}
 	for i := range 5 {
 		err := copilotTrade(t, "hubot")
-		if err == nil || !strings.Contains(err.Error(), "For more on scraping GitHub") || !strings.HasSuffix(err.Error(), copilot.CopilotToSHint) {
+		if err == nil || !strings.Contains(err.Error(), "For more on scraping GitHub") || !strings.HasSuffix(err.Error(), copilot.ToSHint) {
 			t.Fatalf("try %d: %v", i, err)
 		}
 		if strings.Contains(err.Error(), "sign in to Copilot again") || strings.Contains(err.Error(), "signed out") {
@@ -83,10 +83,10 @@ func TestCopilotToSRefusalIsNoSignOut(t *testing.T) {
 	var users atomic.Int32
 	user := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { users.Add(1) }))
 	defer user.Close()
-	oldUser := copilot.CopilotUserURL
-	copilot.CopilotUserURL = user.URL
-	defer func() { copilot.CopilotUserURL = oldUser }()
-	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); !strings.HasSuffix(q.Error, copilot.CopilotToSHint) {
+	oldUser := copilot.UserURL
+	copilot.UserURL = user.URL
+	defer func() { copilot.UserURL = oldUser }()
+	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); !strings.HasSuffix(q.Error, copilot.ToSHint) {
 		t.Fatalf("allowance: %+v", q)
 	}
 	if n := users.Load(); n != 0 {

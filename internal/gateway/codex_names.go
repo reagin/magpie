@@ -37,5 +37,5 @@ func codexRenamedIn(body []byte) map[string]string {
 		}
 		return true
 	})
-	return codex.CodexToolNamesBack(names)
+	return codex.ToolNamesBack(names)
 }

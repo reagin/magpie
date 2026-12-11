@@ -62,7 +62,7 @@ func claudeLapseOf(user string) string {
 }
 
 func TestClaudeLegacyLapseIsNotRunOrBlamedOnLogout(t *testing.T) {
-	p, side := claudeAuthFixture(t, claude.LegacyClaudeLogoutLapse)
+	p, side := claudeAuthFixture(t, claude.LegacyLogoutLapse)
 	if _, err := sideToken(t, p, side.User); err == nil || !strings.Contains(err.Error(), "sign in again") {
 		t.Fatalf("lapsed login run: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestClaudeSignInRequiredDoesNotBlameTemporaryFailures(t *testing.T) {
 		{"Authentication error · This may be a temporary network issue, please try again", false},
 		{"Could not refresh your login because another Claude Code process is refreshing it (or exited mid-refresh) · Try again in a minute; if it keeps happening, close other Claude Code windows or sign in again with /login", false},
 	} {
-		if got := claude.ClaudeSignInRequired(tc.message); got != tc.want {
+		if got := claude.SignInRequired(tc.message); got != tc.want {
 			t.Errorf("%q: got %v, want %v", tc.message, got, tc.want)
 		}
 	}
@@ -214,14 +214,14 @@ func TestClaudeCodeSignInLostByKind(t *testing.T) {
 		{"", 0, "Not logged in · Please run /login", true},
 		{"", 0, "Claude Code ended without an answer", false},
 	} {
-		if got := claude.ClaudeCodeSignInLost(tc.kind, tc.status, tc.message); got != tc.want {
+		if got := claude.CodeSignInLost(tc.kind, tc.status, tc.message); got != tc.want {
 			t.Errorf("%s %d %q: got %v, want %v", tc.kind, tc.status, tc.message, got, tc.want)
 		}
 	}
-	if got := claude.ClaudeSignInLostWords("Not logged in · Please run /login"); got != "Not logged in · Please run /login · sign in to this account again in magpie" || !claude.ClaudeSignInRequired(claude.ClaudeSignInLostWords("anything")) {
+	if got := claude.SignInLostWords("Not logged in · Please run /login"); got != "Not logged in · Please run /login · sign in to this account again in magpie" || !claude.SignInRequired(claude.SignInLostWords("anything")) {
 		t.Fatalf("words: %q", got)
 	}
-	if got := claude.ClaudeSignInLostWords(claude.AuthLapse); got != claude.AuthLapse {
+	if got := claude.SignInLostWords(claude.AuthLapse); got != claude.AuthLapse {
 		t.Fatalf("magpie's own words added to: %q", got)
 	}
 }

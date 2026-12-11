@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // FastWord is the last part of a member typed to be sent fast.
@@ -173,7 +174,7 @@ func listedFast(p Provider, model string) bool {
 			if strings.HasSuffix(own, "-fast") {
 				return false
 			}
-			_, ok := CursorVariants(own + "-fast")
+			_, ok := cursor.Variants(own + "-fast")
 			return ok
 		}
 		return false

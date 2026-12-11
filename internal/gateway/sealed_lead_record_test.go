@@ -225,7 +225,7 @@ func TestSealedTaskGoesToTheLeadsLoggedAccountFirst(t *testing.T) {
 	refusalGroup(t, "xai/m", "codex/gpt-5.5")
 	ask := func(s *Server, session, parent, pin, input string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("session_id", session)

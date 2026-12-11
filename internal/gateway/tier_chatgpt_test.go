@@ -59,7 +59,7 @@ func TestChatGPTBackendTierUnknown(t *testing.T) {
 
 	// Codex's own sign-in, relayed as it sent it
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"ping","service_tier":"priority"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"ping","service_tier":"priority"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-plus")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.160.1")
@@ -127,7 +127,7 @@ func TestOpenAIAPITierKept(t *testing.T) {
 		}
 		b, _ = json.Marshal(ask)
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(string(b)))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(string(b)))
 		req.Header.Set("Authorization", "Bearer sk-test")
 		req.Header.Set("User-Agent", "codex_cli_rs/0.160.1")
 		s.Handler().ServeHTTP(rec, req)
@@ -157,7 +157,7 @@ func TestCodexRelayRouteSaysTier(t *testing.T) {
 			body = `{"model":"gpt-5.5","stream":true,"input":"hi","service_tier":"` + tier + `"}`
 		}
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		s.Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {

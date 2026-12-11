@@ -65,7 +65,7 @@ func (b *badGateway) take() []string {
 func codexAgentTurn(s *Server, session, parent, input string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	body := `{"model":"gpt-5.5","stream":true,"input":[` + input + `]}`
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("session_id", session)

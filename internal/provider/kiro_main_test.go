@@ -35,10 +35,10 @@ func TestMain(m *testing.M) {
 		copilot.CLISecret = func(string) string { return "" }
 		// the fakes of ChatGPT's backend read turns plain; codex_zstd's
 		// tests send them as the real one is sent
-		codex.CodexZstdForTests(false)
+		codex.ZstdForTests(false)
 		// and bodies to OpenCode's gateway plain; opencode_gzip's tests send
 		// them gzipped, as OpenCode 2.4.3 and later do
-		opencode.OpenCodeGzipForTests(false)
+		opencode.GzipForTests(false)
 		// the fakes' device sign-ins give an interval of 0: polled at
 		// once, not a second apart (#2051)
 		devicePollFloor = 10 * time.Millisecond

@@ -24,13 +24,13 @@ var ImageFamily = lazyre.New(`^x-(.+)-(?:primary|secondary)-window-minutes$`)
 // told, by agent (as its usage is read)/lower-cased user.
 var ImageHeard = struct {
 	sync.Mutex
-	M map[string]codex.CodexLimit
-}{M: map[string]codex.CodexLimit{}}
+	M map[string]codex.Limit
+}{M: map[string]codex.Limit{}}
 
 // ImageHeardOf is the image window a reply last told of agent's account
 // user, while it has not renewed: one with no reset said, or one past
 // it, tells nothing of now.
-func ImageHeardOf(agent, user string, now time.Time) (codex.CodexLimit, bool) {
+func ImageHeardOf(agent, user string, now time.Time) (codex.Limit, bool) {
 	ImageHeard.Lock()
 	l, ok := ImageHeard.M[agent+"/"+strings.ToLower(user)]
 	ImageHeard.Unlock()

@@ -46,7 +46,7 @@ func TestClaudeNoExtraUsageHoldsAtThePlan(t *testing.T) {
 	signIn(t)
 	now := time.Now()
 	p := Provider{ID: "claude"}
-	if !claude.ClaudeExtraUsage() || HoldCaps(p, "claude", "c@example.com").Holds() {
+	if !claude.ExtraUsage() || HoldCaps(p, "claude", "c@example.com").Holds() {
 		t.Fatal("held by default")
 	}
 	full := allowanceOf(claudeRead(100, 40, 12, now), now)
@@ -55,7 +55,7 @@ func TestClaudeNoExtraUsageHoldsAtThePlan(t *testing.T) {
 	}
 
 	noExtraUsage(t, true)
-	if claude.ClaudeExtraUsage() {
+	if claude.ExtraUsage() {
 		t.Fatal("on, though turned off")
 	}
 	caps := HoldCaps(p, "claude", "c@example.com")

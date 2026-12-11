@@ -41,20 +41,21 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
+	providercursor "github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // Token and Version are the sign-in and the CLI version the
 // API is told of, API the API that says where a team's agent API is,
 // Agent the one used when it can't say, and cursorVariants the ids a
-// model magpie offers stands for, cursorBaseOf the other way round; vars
+// model magpie offers stands for, baseOf the other way round; vars
 // so tests can stand in for them.
 var (
 	Token          = provider.CursorToken
-	Version        = provider.CursorClientVersion
+	Version        = providercursor.ClientVersion
 	API            = "https://api2.cursor.sh"
 	Agent          = "https://agentn.global.api5.cursor.sh"
-	cursorVariants = provider.CursorVariants
-	cursorBaseOf   = provider.CursorBase
+	cursorVariants = providercursor.Variants
+	baseOf         = providercursor.ModelBase
 )
 
 // Endpoint is the agent API last picked, for the token (by its
@@ -81,7 +82,7 @@ func Regional(msg string) bool {
 // an agent was set to before) is at the effort asked for, and fast, where
 // Cursor has that id; else it goes as it is.
 func ModelID(model, effort string, fast bool) string {
-	if base, at, ok := cursorBaseOf(model); ok {
+	if base, at, ok := baseOf(model); ok {
 		if effort == "" {
 			effort = at
 		}
@@ -396,7 +397,7 @@ func CallID(id string) string {
 
 // ---- the request ---------------------------------------------------------
 
-func cursorBlobID(b []byte) []byte {
+func blobID(b []byte) []byte {
 	h := sha256.Sum256(b)
 	return h[:]
 }
@@ -433,7 +434,7 @@ func BuildRun(msgs [][]byte, lastUser string, tools []backend.Tool, model, conv 
 	}
 	blobs := map[string][]byte{}
 	put := func(b []byte) []byte {
-		id := cursorBlobID(b)
+		id := blobID(b)
 		blobs[string(id)] = b
 		return id
 	}
@@ -761,7 +762,7 @@ func (st *Stream) Decode(ctx context.Context, br *bufio.Reader, out chan<- ir.Ev
 				}) {
 					return
 				}
-				if !called && !cursorAsksContext(m.Data) {
+				if !called && !asksContext(m.Data) {
 					answered++
 				}
 				if stepDone() { // every call made: the caller runs them
@@ -850,9 +851,9 @@ func (st *Stream) exec(msg []byte, tools []backend.Tool, call func(id, name stri
 	return true
 }
 
-// cursorAsksContext is whether an exec is Cursor asking for the
+// asksContext is whether an exec is Cursor asking for the
 // environment (request_context_args), which is not a call of the step.
-func cursorAsksContext(msg []byte) bool {
+func asksContext(msg []byte) bool {
 	for _, e := range PBFields(msg) {
 		if e.Num == 10 {
 			return true

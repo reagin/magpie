@@ -59,38 +59,38 @@ func TestParsePIDFile(t *testing.T) {
 
 func TestFindCodexDaemon(t *testing.T) {
 	home := filepath.Join(t.TempDir(), ".codex")
-	old := codex.ProcessCodexHome
-	t.Cleanup(func() { codex.ProcessCodexHome = old })
+	old := codex.ProcessHome
+	t.Cleanup(func() { codex.ProcessHome = old })
 	homes := map[int]string{}
-	codex.ProcessCodexHome = func(pid int) (string, bool) {
+	codex.ProcessHome = func(pid int) (string, bool) {
 		h, ok := homes[pid]
 		return h, ok
 	}
 	chatgpt := proc.Process{PID: 10, Args: "/Applications/ChatGPT.app/Contents/Resources/codex app-server --analytics-default-enabled"}
 	helper := proc.Process{PID: 11, Args: "/x/codex app-server daemon pid-update-loop"}
 	ps := []proc.Process{chatgpt, helper}
-	if got := codex.FindCodexDaemon(ps, home); got != 0 {
+	if got := codex.FindDaemon(ps, home); got != 0 {
 		t.Fatalf("no managed daemon: got %d", got)
 	}
 	ps = append(ps, proc.Process{PID: 20, Args: "/x/codex app-server --managed-daemon"},
 		proc.Process{PID: 30, Args: "/y/codex app-server --managed-daemon"})
-	if got := codex.FindCodexDaemon(ps, home); got != 20 {
+	if got := codex.FindDaemon(ps, home); got != 20 {
 		t.Fatalf("no pid file: got %d, want the first, 20", got)
 	}
 	// the pid file of this home names the one that is its
 	os.MkdirAll(filepath.Join(home, "app-server-daemon"), 0o700)
 	os.WriteFile(filepath.Join(home, "app-server-daemon", "app-server.pid"), []byte(`{"pid":30}`), 0o600)
-	if got := codex.FindCodexDaemon(ps, home); got != 30 {
+	if got := codex.FindDaemon(ps, home); got != 30 {
 		t.Fatalf("pid file: got %d, want 30", got)
 	}
 	// one known to run for another CODEX_HOME isn't this home's
 	homes[30] = "/elsewhere/.codex"
 	homes[20] = home + "/"
-	if got := codex.FindCodexDaemon(ps, home); got != 20 {
+	if got := codex.FindDaemon(ps, home); got != 20 {
 		t.Fatalf("other home: got %d, want 20", got)
 	}
 	homes[20] = "/elsewhere/too"
-	if got := codex.FindCodexDaemon(ps, home); got != 0 {
+	if got := codex.FindDaemon(ps, home); got != 0 {
 		t.Fatalf("all for other homes: got %d", got)
 	}
 }
@@ -102,12 +102,12 @@ func fakeDaemon(t *testing.T) *int {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	pid := new(int)
-	old, oldHome := codex.ListProcesses, codex.ProcessCodexHome
+	old, oldHome := codex.ListProcesses, codex.ProcessHome
 	t.Cleanup(func() {
-		codex.ListProcesses, codex.ProcessCodexHome = old, oldHome
-		codex.DismissCodexDaemon()
+		codex.ListProcesses, codex.ProcessHome = old, oldHome
+		codex.DismissDaemon()
 	})
-	codex.ProcessCodexHome = func(int) (string, bool) { return "", false }
+	codex.ProcessHome = func(int) (string, bool) { return "", false }
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) {
 		switch *pid {
 		case -1:
@@ -117,7 +117,7 @@ func fakeDaemon(t *testing.T) *int {
 		}
 		return []proc.Process{{PID: 7, Args: "codex app-server"}, {PID: *pid, Args: "codex app-server --managed-daemon"}}, nil
 	}
-	codex.DismissCodexDaemon()
+	codex.DismissDaemon()
 	return pid
 }
 
@@ -160,7 +160,7 @@ func TestCodexDaemonStale(t *testing.T) {
 	if got := CodexDaemonStale(); got != "b@x" {
 		t.Fatalf("list failing: got %q, want b@x", got)
 	}
-	codex.DismissCodexDaemon()
+	codex.DismissDaemon()
 	if got := CodexDaemonStale(); got != "" {
 		t.Fatalf("dismissed: %q", got)
 	}
@@ -352,7 +352,7 @@ func TestIsCodexClient(t *testing.T) {
 		"node /x/codex.js":     false,
 		"":                     false,
 	} {
-		if got := codex.IsCodexClient(args); got != want {
+		if got := codex.IsClient(args); got != want {
 			t.Errorf("isCodexClient(%q) = %v, want %v", args, got, want)
 		}
 	}
@@ -515,7 +515,7 @@ func TestFindCodexApp(t *testing.T) {
 			{PID: 13, Args: "chatgpt/resources/codex app-server"},
 		},
 	} {
-		if got := codex.FindCodexApp(ps); got != want {
+		if got := codex.FindApp(ps); got != want {
 			t.Errorf("findCodexApp = %d, want %d (%v)", got, want, ps)
 		}
 	}
@@ -532,8 +532,8 @@ func TestCodexAppStale(t *testing.T) {
 	old := codex.ListProcesses
 	t.Cleanup(func() {
 		codex.ListProcesses = old
-		codex.DismissCodexDaemon()
-		codex.DismissCodexApp()
+		codex.DismissDaemon()
+		codex.DismissApp()
 	})
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) {
 		if *app < 0 {
@@ -546,7 +546,7 @@ func TestCodexAppStale(t *testing.T) {
 		return ps, nil
 	}
 	recheck := func() { codex.DaemonMu.Lock(); codex.DaemonChecked = time.Time{}; codex.DaemonMu.Unlock() }
-	codex.DismissCodexApp()
+	codex.DismissApp()
 
 	noteCodexSwitch("a@x", "b@x")
 	if got := CodexAppStale(); got != "" {
@@ -581,7 +581,7 @@ func TestCodexAppStale(t *testing.T) {
 	if got := CodexAppStale(); got != "b@x" {
 		t.Fatalf("list failing: got %q, want b@x", got)
 	}
-	codex.DismissCodexApp()
+	codex.DismissApp()
 	if got := CodexAppStale(); got != "" {
 		t.Fatalf("dismissed: %q", got)
 	}
@@ -596,11 +596,11 @@ func TestCodexAppStaleWhileNoServerCameBack(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	server, open := 60, true
-	oldList, oldOpen := codex.ListProcesses, codex.CodexAppOpen
+	oldList, oldOpen := codex.ListProcesses, codex.AppOpen
 	t.Cleanup(func() {
-		codex.ListProcesses, codex.CodexAppOpen = oldList, oldOpen
-		codex.DismissCodexDaemon()
-		codex.DismissCodexApp()
+		codex.ListProcesses, codex.AppOpen = oldList, oldOpen
+		codex.DismissDaemon()
+		codex.DismissApp()
 		codex.App.Lock()
 		codex.App.Switched = false
 		codex.App.Unlock()
@@ -611,9 +611,9 @@ func TestCodexAppStaleWhileNoServerCameBack(t *testing.T) {
 		}
 		return []proc.Process{{PID: server, Args: codexWindowsAppServer}}, nil
 	}
-	codex.CodexAppOpen = func(context.Context) (bool, bool) { return open, true }
+	codex.AppOpen = func(context.Context) (bool, bool) { return open, true }
 	recheck := func() { codex.DaemonMu.Lock(); codex.DaemonChecked = time.Time{}; codex.DaemonMu.Unlock() }
-	codex.DismissCodexApp()
+	codex.DismissApp()
 
 	noteCodexSwitch("a@x", "b@x")
 	server = 0 // ended, and the app started none
@@ -676,11 +676,11 @@ func TestCodexPIDsFindsOpenCodex(t *testing.T) {
 			{PID: codex.SelfPID(), Args: "/usr/local/bin/codex"}, // magpie itself
 		}, nil
 	}
-	if got, err := codex.CodexPIDs(context.Background()); err != nil || !slices.Equal(got, []int{11, 12, 13, 14}) {
+	if got, err := codex.PIDs(context.Background()); err != nil || !slices.Equal(got, []int{11, 12, 13, 14}) {
 		t.Fatalf("got %v, %v", got, err)
 	}
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) { return nil, errors.New("ps failed") }
-	if got, err := codex.CodexPIDs(context.Background()); got != nil || err == nil {
+	if got, err := codex.PIDs(context.Background()); got != nil || err == nil {
 		t.Fatalf("a failed list gave %v, %v", got, err)
 	}
 }

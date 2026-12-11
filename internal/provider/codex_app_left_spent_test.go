@@ -60,7 +60,7 @@ func TestCodexAppLeftOnASpentAccountIsRestarted(t *testing.T) {
 	idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
 	step := func() []int { return codexAppStep(context.Background(), now, idle) }
 	t.Cleanup(func() {
-		codex.DismissCodexApp()
+		codex.DismissApp()
 		codex.DaemonMu.Lock()
 		codex.AppLeftRestarted = codex.LeftDaemon{}
 		codex.DaemonMu.Unlock()

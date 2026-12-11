@@ -20,21 +20,21 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
-// CodexAppRoute is set by the agent package: what in Codex's config the
+// AppRoute is set by the agent package: what in Codex's config the
 // app-server reads as it starts and magpie writes (its provider and base
 // URL: route, compared, never parsed), and whether magpie is Codex's
 // provider for its used-up ChatGPT account (out, AppOut); known false
 // when Codex's config can't be read. Nothing the Codex app writes itself
 // (its model or effort pick) and not the model list is in route, or a
 // pick would restart it.
-var CodexAppRoute func() (route string, out, known bool)
+var AppRoute func() (route string, out, known bool)
 
-// CodexRouteOut ends a CodexAppRoute route while out is true: the rest is
+// RouteOut ends a AppRoute route while out is true: the rest is
 // Codex's config alone, so a takeover's end that left the config as it
 // was is told apart (codexAppStep's quietEnd).
-const CodexRouteOut = "out\n"
+const RouteOut = "out\n"
 
-// CodexAppDesk is set by the agent package: when magpie named its model
+// AppDesk is set by the agent package: when magpie named its model
 // list for the Codex app in Codex's config (model_catalog_json beside the
 // ChatGPT sign-in), zero while it names none or the time isn't known. The
 // app-server reads model_catalog_json only as it starts and never again
@@ -46,16 +46,16 @@ const CodexRouteOut = "out\n"
 // every pick and is left for the app's next launch (#4550), the list is
 // named once, as Codex is connected or the list first becomes known: its
 // app-servers from before are restarted for it once, as for a Connect.
-var CodexAppDesk func() time.Time
+var AppDesk func() time.Time
 
-// CodexAppDeskList is set by the agent package: the models magpie's list
+// AppDeskList is set by the agent package: the models magpie's list
 // for the Codex app names now, "" while that isn't known. An app-server
 // started on the list it names now is not ended for a later naming of the
 // same list (plugins#1884).
-var CodexAppDeskList func() string
+var AppDeskList func() string
 
 // AppDeskGap is how long after magpie ended the Codex app's
-// app-server for a list named (CodexAppDesk) another naming waits to end
+// app-server for a list named (AppDesk) another naming waits to end
 // it again. A list that kept changing, as a provider's models went and
 // came back, ended the app's app-server ten times in 24 minutes with the
 // app idle (AlanWu-lab, plugins#1884); the app is ended at most once a
@@ -98,14 +98,14 @@ func LastAsked() time.Time {
 // AppDeskWhy is what the log line says of an end for a list named.
 const AppDeskWhy = "magpie's model list was named for the Codex app after its app-server started"
 
-// CodexBeforeAppEnd is set by the agent package: it is called with Codex's
+// BeforeAppEnd is set by the agent package: it is called with Codex's
 // home just before the app's app-server is ended for a change of where
 // Codex goes, to put the chats the app has open onto the provider Codex is
 // on now. The app-server that starts in its place resumes them on their
 // row's provider, and Codex refuses a chat of another one.
-var CodexBeforeAppEnd func(home string)
+var BeforeAppEnd func(home string)
 
-// CodexNoAccount is set by the agent package: whether the provider Codex's
+// NoAccount is set by the agent package: whether the provider Codex's
 // config names takes no ChatGPT account at all (a [model_providers] table
 // without requires_openai_auth = true, such as magpie's with the user's
 // own requires_openai_auth = false; danzi002 on Discord). Such a provider
@@ -114,9 +114,9 @@ var CodexBeforeAppEnd func(home string)
 // resolve_provider_auth), so which ChatGPT account auth.json holds is
 // nothing the app-server, the Codex app or the daemon goes by: an account
 // switch restarts none of them. false when it can't be told.
-var CodexNoAccount func() bool
+var NoAccount func() bool
 
-// CodexTakeoverOff is set by the agent package: whether the user has
+// TakeoverOff is set by the agent package: whether the user has
 // turned off magpie's takeover of Codex's used-up account (AppOutOff):
 // its sign-in set to Always ChatGPT, as the takeover note's Keep on
 // ChatGPT does, or Codex not connected. The takeover ending while it says
@@ -127,11 +127,11 @@ var CodexNoAccount func() bool
 // the user who turned the takeover off to have them back can't tell
 // (Herzz____ on X, the Windows app's project list empty). Asked only as
 // the takeover ends; false while it isn't set.
-var CodexTakeoverOff func() bool
+var TakeoverOff func() bool
 
-// NoAccountNow is CodexNoAccount, false while it isn't set.
+// NoAccountNow is NoAccount, false while it isn't set.
 func NoAccountNow() bool {
-	return CodexNoAccount != nil && CodexNoAccount()
+	return NoAccount != nil && NoAccount()
 }
 
 // An app-server ended is not yet one started in its place. The app starts
@@ -147,15 +147,15 @@ func NoAccountNow() bool {
 // stdout ended only when the MCP server did). So once the ones ended are
 // gone, magpie waits AppBackWait for a new one; when none comes
 // while the app still runs, it has the agent package reopen the app
-// (CodexAppReopen), and says it is stuck when that can't be done.
+// (AppReopen), and says it is stuck when that can't be done.
 //
-// CodexAppOpen, set by the agent package, says whether the Codex desktop
-// app runs here; known false when that can't be told. CodexAppReopen
+// AppOpen, set by the agent package, says whether the Codex desktop
+// app runs here; known false when that can't be told. AppReopen
 // quits it and opens it again, erring where magpie doesn't (macOS, where
 // a reopen opens a new window: the user does it).
 var (
-	CodexAppOpen   func(ctx context.Context) (open, known bool)
-	CodexAppReopen func(ctx context.Context) error
+	AppOpen   func(ctx context.Context) (open, known bool)
+	AppReopen func(ctx context.Context) error
 	// AppBackWait is how long after the ended app-servers are gone a
 	// new one has to start: the app starts one within ~1.5s of the old
 	// one's end, hidden in the tray too (its own logs on the Windows box,
@@ -163,12 +163,12 @@ var (
 	AppBackWait = 30 * time.Second
 )
 
-// AppOpenNow is CodexAppOpen, unknown while it isn't set.
+// AppOpenNow is AppOpen, unknown while it isn't set.
 func AppOpenNow(ctx context.Context) (open, known bool) {
-	if CodexAppOpen == nil {
+	if AppOpen == nil {
 		return false, false
 	}
-	return CodexAppOpen(ctx)
+	return AppOpen(ctx)
 }
 
 // AppEvery is how often KeepCodexAppOnItsProvider looks; AppIdle
@@ -196,10 +196,10 @@ const TurnWindow = 30 * time.Minute
 // would refuse.
 var TurnStuckAfter = 2 * time.Minute
 
-// codexTurnSlack is how much earlier than the app-servers' start a turn's
+// turnSlack is how much earlier than the app-servers' start a turn's
 // timestamp may be and still count as theirs: the two clocks are read by
 // different programs.
-const codexTurnSlack = 2 * time.Second
+const turnSlack = 2 * time.Second
 
 // AppListWait bounds one listing of the app-servers and their homes:
 // at a load of 200 a 10s bound ran out on the owner's Mac (the change was
@@ -216,17 +216,17 @@ var (
 		}
 		var out []int
 		for _, p := range ps {
-			if IsCodexAppOwnServer(p.Args) && AppHomeIs(ctx, p.PID, home) {
+			if IsAppOwnServer(p.Args) && AppHomeIs(ctx, p.PID, home) {
 				out = append(out, p.PID)
 			}
 		}
 		return out, nil
 	}
-	EndCodexAppServer = proc.End
-	TurnRunning       = func(home string, now, since time.Time) bool { return TurnOpen(home, now, since) }
-	SessionsQuiet     = func(home string, now time.Time, d time.Duration) bool { return SessionsQuietFor(home, now, d) }
-	ServerStart       = proc.Started
-	ConfigWritten     = func(home string) (time.Time, error) {
+	EndAppServer  = proc.End
+	TurnRunning   = func(home string, now, since time.Time) bool { return TurnOpen(home, now, since) }
+	SessionsQuiet = func(home string, now time.Time, d time.Duration) bool { return SessionsQuietFor(home, now, d) }
+	ServerStart   = proc.Started
+	ConfigWritten = func(home string) (time.Time, error) {
 		fi, err := os.Stat(filepath.Join(home, "config.toml"))
 		if err != nil {
 			return time.Time{}, err
@@ -276,12 +276,12 @@ func ServersSince(pids []int) time.Time {
 	return since
 }
 
-// IsCodexAppOwnServer is whether a command line is the Codex app's own
+// IsAppOwnServer is whether a command line is the Codex app's own
 // app-server, which it talks to over stdio: one another program starts
 // from the app's bundled codex names where it listens (`app-server
 // --listen stdio://`, Miyi Helper on macOS), and is that program's to end.
-func IsCodexAppOwnServer(args string) bool {
-	if !isCodexAppServer(args) {
+func IsAppOwnServer(args string) bool {
+	if !isAppServer(args) {
 		return false
 	}
 	_, rest := splitExe(args)
@@ -328,7 +328,7 @@ var App struct {
 	Seen  bool
 	Route string
 	// out: whether the route last seen was magpie as Codex's provider for
-	// its used-up account (CodexAppRoute's out)
+	// its used-up account (AppRoute's out)
 	Out bool
 	// stale: the app-servers started before Codex's provider last changed,
 	// each with how often it was ended
@@ -346,10 +346,10 @@ var App struct {
 	// it (SwitchWhenSpent, or by hand off one known held, noteCodexSwitch),
 	// or magpie became Codex's provider for it (out)
 	Spent bool
-	// desk: magpie's list named for the app as last handled (CodexAppDesk)
+	// desk: magpie's list named for the app as last handled (AppDesk)
 	Desk time.Time
 	// deskEnded: when magpie last ended the app's app-servers for a list
-	// named, and deskRead the models that list named (CodexAppDeskList),
+	// named, and deskRead the models that list named (AppDeskList),
 	// read by the app-servers started since; deskNext the models of the
 	// naming the app-servers in stale are to be ended for
 	DeskEnded          time.Time
@@ -369,7 +369,7 @@ var App struct {
 	Why string
 	// back: the app-servers left running on magpie as Codex's provider
 	// when magpie gave Codex back its ChatGPT account at the reset, with
-	// Restart the Codex app to follow off (CodexAppBack), and when they
+	// Restart the Codex app to follow off (AppBack), and when they
 	// were last listed
 	Back   map[int]bool
 	BackAt time.Time
@@ -392,7 +392,7 @@ var App struct {
 // run on Windows.
 var AppBackEvery = 30 * time.Second
 
-// CodexAppBack is whether the Codex app still runs on the app-server it
+// AppBack is whether the Codex app still runs on the app-server it
 // started while magpie was Codex's provider for its used-up account, now
 // that magpie gave Codex back its ChatGPT account and left the app
 // running (Restart the Codex app to follow off, #4550). That app-server
@@ -401,17 +401,17 @@ var AppBackEvery = 30 * time.Second
 // ChatGPT side until it restarts: the Agents row says so and offers the
 // restart (練習^1.0beta by mail, 11-04: the panels loaded only after
 // `magpie codex default` and a restart).
-func CodexAppBack() bool {
+func AppBack() bool {
 	c := &App
 	c.Lock()
 	defer c.Unlock()
 	return len(c.Back) > 0
 }
 
-// CheckCodexAppBack forgets the app-servers left on the takeover that are
+// CheckAppBack forgets the app-servers left on the takeover that are
 // gone: the app started another, which reads the account afresh, or was
 // quit. A listing that fails keeps what was known.
-func CheckCodexAppBack(ctx context.Context, now time.Time, home string) {
+func CheckAppBack(ctx context.Context, now time.Time, home string) {
 	c := &App
 	c.Lock()
 	due := len(c.Back) > 0 && now.Sub(c.BackAt) >= AppBackEvery
@@ -435,9 +435,9 @@ func CheckCodexAppBack(ctx context.Context, now time.Time, home string) {
 	}
 }
 
-// CodexAppStuck is whether a Codex app is left on the provider it started
+// AppStuck is whether a Codex app is left on the provider it started
 // with, which magpie couldn't restart: the user quits and opens it.
-func CodexAppStuck() bool {
+func AppStuck() bool {
 	c := &App
 	c.Lock()
 	defer c.Unlock()
@@ -481,7 +481,7 @@ func AppSwitched(spent, byMagpie bool) {
 }
 
 // AppDeskStep notes the Codex app's app-servers that started before
-// magpie last named its list for the app (CodexAppDesk) as stale, once for
+// magpie last named its list for the app (AppDesk) as stale, once for
 // each naming, and says whether a step should go on to end them. Not
 // around the takeover (takeover: magpie Codex's provider for the used-up
 // account now or until this look), where the list is taken out and named
@@ -495,10 +495,10 @@ func AppSwitched(spent, byMagpie bool) {
 // (plugins#1884). One the user asked for since that end
 // (AppAskWindow) doesn't wait for the gap, only to settle.
 func AppDeskStep(ctx context.Context, now time.Time, takeover bool, home string) bool {
-	if CodexAppDesk == nil {
+	if AppDesk == nil {
 		return true
 	}
-	at := CodexAppDesk()
+	at := AppDesk()
 	c := &App
 	c.Lock()
 	fresh := !at.IsZero() && !at.Equal(c.Desk)
@@ -522,8 +522,8 @@ func AppDeskStep(ctx context.Context, now time.Time, takeover bool, home string)
 		return true
 	}
 	list := ""
-	if CodexAppDeskList != nil {
-		list = CodexAppDeskList()
+	if AppDeskList != nil {
+		list = AppDeskList()
 	}
 	lctx, cancel := context.WithTimeout(ctx, AppListWait)
 	pids, err := AppServersOn(lctx, home)
@@ -601,7 +601,7 @@ func TurnOpen(home string, now, since time.Time) bool {
 // written in the last d. A sessions folder that can't be read counts as
 // written: a turn cut short costs more than a restart a little later.
 func SessionsQuietFor(home string, now time.Time, d time.Duration) bool {
-	if quiet, ok := codexSessionsQuietListed(filepath.Join(home, "sessions"), now, d); ok {
+	if quiet, ok := sessionsQuietListed(filepath.Join(home, "sessions"), now, d); ok {
 		return quiet
 	}
 	quiet := true
@@ -631,7 +631,7 @@ func SessionsQuietFor(home string, now time.Time, d time.Duration) bool {
 	return quiet && err == nil
 }
 
-// codexSessionsQuietListed is SessionsQuietFor read with one listing
+// sessionsQuietListed is SessionsQuietFor read with one listing
 // a folder (dirent.Each) where the system has one, not a listing and an
 // lstat() a file: Codex idle runs it on every look while Codex is idle,
 // over every session file of the history, and each walk allocated a
@@ -639,7 +639,7 @@ func SessionsQuietFor(home string, now time.Time, d time.Duration) bool {
 // file now, only a path for each folder. ok is false where a folder can't
 // be read so (no bulk listing, Windows, an error), and the caller walks
 // the folder itself.
-func codexSessionsQuietListed(dir string, now time.Time, d time.Duration) (quiet, ok bool) {
+func sessionsQuietListed(dir string, now time.Time, d time.Duration) (quiet, ok bool) {
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
 		return true, true
 	}
@@ -743,7 +743,7 @@ func sessionTurnOpen(path string, since time.Time) bool {
 			return true
 		}
 		at, ok := sessionTurnStartTime(f, from+int64(started))
-		return !ok || !at.Before(since.Add(-codexTurnSlack))
+		return !ok || !at.Before(since.Add(-turnSlack))
 	}
 	return false
 }
@@ -778,11 +778,11 @@ func sessionLineTime(b []byte, i int) (time.Time, bool) {
 	return l.Timestamp, true
 }
 
-// AppGoneWait is how long RestartCodexApp waits for the app-servers
+// AppGoneWait is how long RestartApp waits for the app-servers
 // it ended to be gone; a var for tests.
 var AppGoneWait = 10 * time.Second
 
-// RestartCodexApp restarts the app-server the Codex desktop app at bundle
+// RestartApp restarts the app-server the Codex desktop app at bundle
 // (/Applications/ChatGPT.app) runs for itself, as codexAppStep does: it is
 // ended as a clean exit, and the app starts another, which reads Codex's
 // config and model list afresh, while the app's window, threads and drafts
@@ -791,7 +791,7 @@ var AppGoneWait = 10 * time.Second
 // app-server another program runs from the bundle (--listen) is left
 // alone. It waits until the ones ended are gone and the app has started
 // another (AppBackWait), and errs when none ran or none started.
-func RestartCodexApp(ctx context.Context, bundle string) error {
+func RestartApp(ctx context.Context, bundle string) error {
 	ps, err := ListProcesses(ctx)
 	if err != nil {
 		return err
@@ -799,14 +799,14 @@ func RestartCodexApp(ctx context.Context, bundle string) error {
 	in := strings.TrimSuffix(bundle, "/") + "/Contents/"
 	var ended []int
 	for _, p := range ps {
-		if !strings.HasPrefix(strings.TrimSpace(p.Args), in) || !IsCodexAppOwnServer(p.Args) {
+		if !strings.HasPrefix(strings.TrimSpace(p.Args), in) || !IsAppOwnServer(p.Args) {
 			continue
 		}
-		if err := EndCodexAppServer(p.PID); err != nil {
+		if err := EndAppServer(p.PID); err != nil {
 			return err
 		}
 		ended = append(ended, p.PID)
-		WatchCodexAppCrash(time.Now())
+		WatchAppCrash(time.Now())
 	}
 	if len(ended) == 0 {
 		return errors.New("the Codex app's app-server isn't running")
@@ -815,7 +815,7 @@ func RestartCodexApp(ctx context.Context, bundle string) error {
 		ps, err := ListProcesses(ctx)
 		var pids []int
 		for _, p := range ps {
-			if strings.HasPrefix(strings.TrimSpace(p.Args), in) && IsCodexAppOwnServer(p.Args) {
+			if strings.HasPrefix(strings.TrimSpace(p.Args), in) && IsAppOwnServer(p.Args) {
 				pids = append(pids, p.PID)
 			}
 		}
@@ -866,7 +866,7 @@ func WaitAppBack(ctx context.Context, list func(context.Context) ([]int, error),
 // What RestartSwitchedCodexApp found when it couldn't restart the app's
 // app-server; the agent package says each in the reader's language.
 var (
-	ErrCodexAppGone    = errors.New("the Codex app isn't running")
-	ErrCodexAppNoEnd   = errors.New("the Codex app's app-server couldn't be ended")
-	ErrCodexAppNotBack = errors.New("the Codex app didn't start another app-server")
+	ErrAppGone    = errors.New("the Codex app isn't running")
+	ErrAppNoEnd   = errors.New("the Codex app's app-server couldn't be ended")
+	ErrAppNotBack = errors.New("the Codex app didn't start another app-server")
 )

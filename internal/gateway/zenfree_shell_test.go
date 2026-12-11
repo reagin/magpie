@@ -35,7 +35,7 @@ func TestZenFreeBashStandsForShell(t *testing.T) {
 					shell = f
 				}
 			}
-			if shell == nil || shell["description"] == opencode.OpenCodeStub {
+			if shell == nil || shell["description"] == opencode.Stub {
 				t.Fatalf("compatible Bash was offered as a missing shell: %v", shell)
 			}
 			out := rec.Body.String()

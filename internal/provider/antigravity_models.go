@@ -20,6 +20,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // antigravityFamily is one family of Antigravity's ids.
@@ -43,8 +44,8 @@ func (f *antigravityFamily) byEffort() map[string]string {
 	}
 	if _, ok := out[""]; !ok {
 		out[""] = out["high"]
-		for i := len(cursorLevelRank) - 1; i >= 0 && out[""] == ""; i-- {
-			out[""] = out[cursorLevelRank[i]]
+		for i := len(cursor.LevelRank) - 1; i >= 0 && out[""] == ""; i-- {
+			out[""] = out[cursor.LevelRank[i]]
 		}
 	}
 	return out
@@ -75,7 +76,7 @@ func (f *antigravityFamily) model() catalog.Model {
 		}
 		m.Images = m.Images && v.Images
 	}
-	for _, l := range cursorLevelRank {
+	for _, l := range cursor.LevelRank {
 		if slices.Contains(f.efforts, l) {
 			m.Efforts = append(m.Efforts, l)
 		}
@@ -89,7 +90,7 @@ func antigravityFamilies(raw []catalog.Model) []*antigravityFamily {
 	var out []*antigravityFamily
 	by := map[string]*antigravityFamily{}
 	for _, m := range raw {
-		id, _ := antigravity.SplitAntigravityID(m.ID)
+		id, _ := antigravity.SplitID(m.ID)
 		f := by[id]
 		if f == nil {
 			f = &antigravityFamily{id: id}
@@ -107,7 +108,7 @@ func antigravityFamilies(raw []catalog.Model) []*antigravityFamily {
 			}
 		}
 		for _, v := range f.variants {
-			_, l := antigravity.SplitAntigravityID(v.ID)
+			_, l := antigravity.SplitID(v.ID)
 			if len(named) == len(f.variants) {
 				_, l = antigravity.NameEffort(v.Name)
 			}
@@ -223,3 +224,9 @@ func antigravityPicks(ids []string) []string {
 	}
 	return out
 }
+
+// EffortFamily is antigravity.EffortFamily, kept here for usage's
+// served.go: that file is one of those the call cache is keyed by
+// (usage's rowSource), so a change to it reads every user's call shards
+// again on upgrade.
+func EffortFamily(id string) string { return antigravity.EffortFamily(id) }

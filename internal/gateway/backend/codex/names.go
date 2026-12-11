@@ -15,5 +15,5 @@ func NamesBack(tools []ir.Tool) map[string]string {
 	for _, t := range tools {
 		names = append(names, t.Name)
 	}
-	return codex.CodexToolNamesBack(names)
+	return codex.ToolNamesBack(names)
 }

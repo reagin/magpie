@@ -25,11 +25,11 @@ import "strings"
 // refuse the request otherwise. Each rule was tried on the backend on
 // 2026-11-19 with strict true.
 
-// codexToolStrict gives every function tool of m, a Responses request for
+// toolStrict gives every function tool of m, a Responses request for
 // the ChatGPT backend, a strict the backend can compile, as above: where
-// the tools are read is where codexToolNames reads them. It says whether
+// the tools are read is where toolNames reads them. It says whether
 // it changed one.
-func codexToolStrict(m map[string]any) bool {
+func toolStrict(m map[string]any) bool {
 	changed := false
 	var tools func(ts []any)
 	tools = func(ts []any) {
@@ -60,7 +60,7 @@ func codexToolStrict(m map[string]any) bool {
 	return changed
 }
 
-// codexStrictTool sets one function tool's strict as codexToolStrict
+// codexStrictTool sets one function tool's strict as toolStrict
 // says, and says whether it changed the tool.
 func codexStrictTool(t map[string]any) bool {
 	if s, ok := t["strict"].(bool); !ok {

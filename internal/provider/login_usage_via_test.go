@@ -61,11 +61,11 @@ func TestUsageClaudeViaWaitsForRunsThroughTheOld(t *testing.T) {
 	claude.CLIUsage.RLock()
 	old := claude.CLIUsage.F
 	claude.CLIUsage.RUnlock()
-	t.Cleanup(func() { claude.UsageClaudeVia(old) })
+	t.Cleanup(func() { claude.UsageVia(old) })
 	swapWaits(t, func(block func()) {
-		claude.UsageClaudeVia(func(context.Context, string) (string, error) {
+		claude.UsageVia(func(context.Context, string) (string, error) {
 			block()
 			return "", nil
 		})
-	}, func() { _, _ = readClaudeUsage(context.Background(), "") }, func() { claude.UsageClaudeVia(nil) })
+	}, func() { _, _ = readClaudeUsage(context.Background(), "") }, func() { claude.UsageVia(nil) })
 }

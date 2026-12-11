@@ -116,7 +116,7 @@ func TestAccountCapSpendsNoCodexReset(t *testing.T) {
 	b := newResetBackend(t)
 	b.week["acct-1"], b.held["acct-1"] = 80, 1
 	capUsage(t, map[string]float64{"me@example.com": 80})
-	if err := providercodex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := providercodex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
@@ -253,7 +253,7 @@ func TestAccountCapLetsAutoReviewThrough(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 	for _, c := range []struct{ path, model string }{
-		{codex.CodexPath + "/responses", "codex-auto-review"},
+		{codex.Path + "/responses", "codex-auto-review"},
 		{"/v1/responses", "codex/codex-auto-review"},
 	} {
 		code, body := post(c.path, c.model)
@@ -262,7 +262,7 @@ func TestAccountCapLetsAutoReviewThrough(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ path, model string }{
-		{codex.CodexPath + "/responses", "gpt-5.5"},
+		{codex.Path + "/responses", "gpt-5.5"},
 		{"/v1/responses", "codex/gpt-5.5"},
 	} {
 		code, body := post(c.path, c.model)
@@ -293,7 +293,7 @@ func TestAccountCapHoldsAutoReviewOnAFreePlan(t *testing.T) {
 	}
 	srv := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"codex-auto-review","stream":true,"input":"review this"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"codex-auto-review","stream":true,"input":"review this"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	srv.Handler().ServeHTTP(rec, req)

@@ -42,7 +42,7 @@ func TestOpenCodeGoServesZenFreeModels(t *testing.T) {
 	// as the preset adds it: no model of the user's own (goFreeServer's
 	// would be listed whatever the list)
 	if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}); err != nil {
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic}); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -107,7 +107,7 @@ func TestOpenCodeGoZenFreeOnEveryAPI(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	writeCatalog(t, zenFreeCatalog)
 	if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}); err != nil {
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic}); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex

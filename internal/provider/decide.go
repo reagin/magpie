@@ -548,7 +548,7 @@ func (p Provider) Jev() string {
 				}
 			}
 			if len(jevs) > 0 {
-				if p.IsOpenCode() && p.Key == opencode.OpenCodeAnonymousKey {
+				if p.IsOpenCode() && p.Key == opencode.AnonymousKey {
 					if i := slices.IndexFunc(jevs, func(id string) bool { return strings.HasSuffix(id, "-free") }); i >= 0 {
 						return jevs[i]
 					}

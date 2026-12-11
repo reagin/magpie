@@ -16,7 +16,7 @@ import (
 // sandbox HOME.
 func setResetDays(t *testing.T, least, most int) {
 	t.Helper()
-	if err := codex.SetCodexResetDays(least, most); err != nil {
+	if err := codex.SetResetDays(least, most); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -63,7 +63,7 @@ func TestResetInDays(t *testing.T) {
 func TestSetCodexResetDays(t *testing.T) {
 	signIn(t)
 	for _, c := range [][2]int{{-1, 0}, {0, -1}, {0, settings.CodexResetDaysLimit + 1}, {8, 7}} {
-		if err := codex.SetCodexResetDays(c[0], c[1]); err == nil {
+		if err := codex.SetResetDays(c[0], c[1]); err == nil {
 			t.Errorf("%v taken", c)
 		}
 	}
@@ -140,7 +140,7 @@ func TestWeekResetKeptToTheDays(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			signIn(t)
 			spent := fakeResetCards(t)
-			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+			if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			setResetDays(t, c.least, c.most)

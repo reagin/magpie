@@ -110,7 +110,7 @@ func saveRelay(t *testing.T, u *relayUpstream) {
 
 func codexPostTo(s *Server, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	s.Handler().ServeHTTP(rec, req)
 	return rec

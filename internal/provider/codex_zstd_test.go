@@ -25,7 +25,7 @@ import (
 // zstd), and only a turn: CodexBase's /responses, POSTed, not already
 // encoded. Anything else is left as it was.
 func TestCodexCompressed(t *testing.T) {
-	t.Cleanup(codex.CodexZstdForTests(true))
+	t.Cleanup(codex.ZstdForTests(true))
 	was := CodexBase
 	CodexBase = "https://chatgpt.example/backend-api/codex"
 	t.Cleanup(func() { CodexBase = was })
@@ -64,7 +64,7 @@ func TestCodexCompressed(t *testing.T) {
 // image is farther back than 4 MiB, as inline screenshots in a history
 // can be, so the encoder's default 8 MiB window would reach it.
 func TestCodexCompressedLargeImageTurn(t *testing.T) {
-	t.Cleanup(codex.CodexZstdForTests(true))
+	t.Cleanup(codex.ZstdForTests(true))
 	img := image.NewGray(image.Rect(0, 0, 2048, 2048))
 	rng := rand.New(rand.NewPCG(1, 2))
 	for i := range img.Pix {
@@ -131,7 +131,7 @@ func TestCodexCompressedLargeImageTurn(t *testing.T) {
 
 // The warm-up "hi" is a turn as Codex's are, and goes compressed too.
 func TestCodexWarmGoesZstd(t *testing.T) {
-	t.Cleanup(codex.CodexZstdForTests(true))
+	t.Cleanup(codex.ZstdForTests(true))
 	var enc string
 	var got map[string]any
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -171,7 +171,7 @@ func TestCodexZstdHoldsLittle(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	z := codex.NewCodexZstd()
+	z := codex.NewZstd()
 	var wg sync.WaitGroup
 	for range 28 {
 		wg.Add(1)

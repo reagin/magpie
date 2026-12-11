@@ -918,7 +918,7 @@ func claudeProvider(acct *Account) Provider {
 	// nothing is sent to Anthropic in Claude Code's name: a request on the
 	// account runs Claude Code itself (the gateway's bridge, a test), so
 	// one that would go straight to the API with its sign-in is refused
-	acct.sign = func(context.Context, *http.Request, []byte) error { return claude.ErrClaudeViaCLI }
+	acct.sign = func(context.Context, *http.Request, []byte) error { return claude.ErrViaCLI }
 	acct.models = claudeModels
 	acct.magpieList = true
 	// Claude's models are the ones magpie knows and the ones Claude Code
@@ -1465,7 +1465,7 @@ func copilotEditorLogins(cfg string) (gh, ghe *copilotApp) {
 			}
 			// "acme.ghe.com:Iv1…", as copilot.lua keeps one (#723)
 			host, _, _ := strings.Cut(k, ":")
-			if h, err := copilot.CopilotHost(host); ghe == nil && err == nil && h != "" && apps[k].Token != "" {
+			if h, err := copilot.Host(host); ghe == nil && err == nil && h != "" && apps[k].Token != "" {
 				app := apps[k]
 				app.Host, app.src = h, src
 				ghe = &app
@@ -1587,11 +1587,11 @@ func (a copilotApp) trade(ctx context.Context) (copilotSession, error) {
 	}
 	who := ""
 	if a.User != "" {
-		who = " for " + copilot.CopilotAccountName(a.User, a.Host)
+		who = " for " + copilot.AccountName(a.User, a.Host)
 	}
 	msg := strings.TrimSuffix(err.Error(), "; sign in to Copilot again") + ": the GitHub token Copilot's editors keep in " + a.src + who + " was refused, and it is read before any other sign-in; sign in to Copilot again in your editor or in magpie, or move that file aside"
 	if ok {
-		msg += " (the Copilot CLI is signed in to " + copilot.CopilotAccountName(cli.User, cli.Host) + ", another account, so it isn't used in its place)"
+		msg += " (the Copilot CLI is signed in to " + copilot.AccountName(cli.User, cli.Host) + ", another account, so it isn't used in its place)"
 	}
 	return copilotSession{}, errors.New(msg)
 }
@@ -1809,7 +1809,7 @@ var (
 // copilotAccept enables model for the account when its terms still wait.
 // A failure is left to the request, whose answer then says why.
 func copilotAccept(ctx context.Context, app copilotApp, s copilotSession, model string) {
-	if model == "" || model == copilot.CopilotAuto {
+	if model == "" || model == copilot.Auto {
 		return
 	}
 	copilotTermsMu.Lock()

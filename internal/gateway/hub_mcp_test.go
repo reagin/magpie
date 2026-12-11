@@ -95,7 +95,7 @@ func withHub(t *testing.T, f mcpserver.Hub) {
 }
 
 func hubPost(h http.Handler, agent, addr, body string, hdr ...string) *httptest.ResponseRecorder {
-	return hubPostAt(h, mcpserver.HubMCPPath+agent, addr, body, hdr...)
+	return hubPostAt(h, mcpserver.HubPath+agent, addr, body, hdr...)
 }
 
 func hubPostAt(h http.Handler, path, addr, body string, hdr ...string) *httptest.ResponseRecorder {
@@ -234,7 +234,7 @@ func TestHubMCPForAnyApp(t *testing.T) {
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 
-	w := hubPostAt(h, mcpserver.HubMCPAll, here, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
+	w := hubPostAt(h, mcpserver.HubAll, here, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
 	if init := readMCP(t, w); init.Error != nil || init.Result.ServerInfo.Name != "magpie" {
 		t.Fatalf("initialize: %+v", init)
 	}
@@ -242,17 +242,17 @@ func TestHubMCPForAnyApp(t *testing.T) {
 		t.Errorf("another app's instructions: %s", w.Body)
 	}
 	var names []string
-	for _, x := range readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, toolsList)).Result.Tools {
+	for _, x := range readMCP(t, hubPostAt(h, mcpserver.HubAll, here, toolsList)).Result.Tools {
 		names = append(names, x.Name)
 	}
 	if strings.Join(names, " ") != "github__create_issue notes__find "+mcpserver.HubCodeTool {
 		t.Fatalf("another app's tools %v", names)
 	}
-	m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, toolsCall("notes__find", `{"q":"x"}`)))
+	m := readMCP(t, hubPostAt(h, mcpserver.HubAll, here, toolsCall("notes__find", `{"q":"x"}`)))
 	if m.Result.IsError || m.Result.Content[0].Text != "ran notes find" {
 		t.Fatalf("another app's call: %+v", m)
 	}
-	m = readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, toolsCall("nope__x", `{}`)))
+	m = readMCP(t, hubPostAt(h, mcpserver.HubAll, here, toolsCall("nope__x", `{}`)))
 	if m.Error == nil || m.Error.Code != -32602 || m.Error.Message != "unknown tool nope__x: no MCP server in magpie's Library gives it" {
 		t.Errorf("another app's unknown tool: %+v", m)
 	}
@@ -266,10 +266,10 @@ func TestHubMCPForAnyApp(t *testing.T) {
 	}
 	// guarded as the agents' paths are: no web page, and no other computer
 	// while magpie isn't shared
-	if w := hubPostAt(h, mcpserver.HubMCPAll, here, toolsList, "Origin", "https://evil.example", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "cors"); w.Code != http.StatusForbidden {
+	if w := hubPostAt(h, mcpserver.HubAll, here, toolsList, "Origin", "https://evil.example", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "cors"); w.Code != http.StatusForbidden {
 		t.Errorf("a foreign page's tools/list: %d %s", w.Code, w.Body)
 	}
-	if w := hubPostAt(h, mcpserver.HubMCPAll, "192.0.2.7:4000", toolsCall("notes__find", `{}`)); w.Code != http.StatusForbidden {
+	if w := hubPostAt(h, mcpserver.HubAll, "192.0.2.7:4000", toolsCall("notes__find", `{}`)); w.Code != http.StatusForbidden {
 		t.Errorf("another computer, not shared: %d %s", w.Code, w.Body)
 	}
 	if got := f.ran(); len(got) != 1 {
@@ -365,7 +365,7 @@ func TestHubMCPGuarded(t *testing.T) {
 			t.Errorf("a page %v: %d %s", hdr, w.Code, w.Body)
 		}
 	}
-	r := httptest.NewRequest(http.MethodPost, mcpserver.HubMCPPath+"claude", strings.NewReader(call))
+	r := httptest.NewRequest(http.MethodPost, mcpserver.HubPath+"claude", strings.NewReader(call))
 	r.RemoteAddr, r.Host = here, "rebind.attacker.example:3425"
 	r.Header.Set("Origin", "http://rebind.attacker.example:3425")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
@@ -375,7 +375,7 @@ func TestHubMCPGuarded(t *testing.T) {
 		t.Errorf("a rebound page: %d %s", rec.Code, rec.Body)
 	}
 	if w := httptest.NewRecorder(); true {
-		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, mcpserver.HubMCPPath+"claude", nil))
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, mcpserver.HubPath+"claude", nil))
 		if w.Code == http.StatusOK {
 			t.Errorf("a GET: %d", w.Code)
 		}
@@ -404,7 +404,7 @@ func TestHubMCPHeldToKeyLimit(t *testing.T) {
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700})
 	capped := access.Identity{KeyID: keys[0].ID, KeyName: "Capped", Limit: &access.Limit{Period: "day", Tokens: 700}}
 	s := New()
-	r := httptest.NewRequest("POST", mcpserver.HubMCPPath+"claude", nil).WithContext(access.WithIdentity(t.Context(), capped))
+	r := httptest.NewRequest("POST", mcpserver.HubPath+"claude", nil).WithContext(access.WithIdentity(t.Context(), capped))
 	res, rpcErr := s.hubMCPCall(r, "claude", mcpserver.Message{ID: json.RawMessage("1"), Method: "tools/call", Params: json.RawMessage(`{"name":"fs__read","arguments":{}}`)})
 	b, _ := json.Marshal(res)
 	if rpcErr != nil || !strings.Contains(string(b), `"isError":true`) || !strings.Contains(string(b), "no limiter serves it") {
@@ -643,16 +643,16 @@ func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 		}
 		t.Errorf("%s: %d %s, want %v", what, w.Code, w.Body, want)
 	}
-	refused("not shared", hubPostAt(h, mcpserver.HubMCPAll, there, call), http.StatusForbidden)
-	refused("not shared, a tools/list", hubPostAt(h, mcpserver.HubMCPAll, there, toolsList), http.StatusForbidden)
+	refused("not shared", hubPostAt(h, mcpserver.HubAll, there, call), http.StatusForbidden)
+	refused("not shared, a tools/list", hubPostAt(h, mcpserver.HubAll, there, toolsList), http.StatusForbidden)
 	_, secrets := newCaller(t, "Remote client") // shares magpie
-	refused("no key, no Origin", hubPostAt(h, mcpserver.HubMCPAll, there, call), http.StatusUnauthorized)
-	refused("no key, a tools/list", hubPostAt(h, mcpserver.HubMCPAll, there, toolsList), http.StatusUnauthorized)
-	refused("a wrong key", hubPostAt(h, mcpserver.HubMCPAll, there, call, "Authorization", "Bearer sk-magpie-wrong"), http.StatusUnauthorized)
+	refused("no key, no Origin", hubPostAt(h, mcpserver.HubAll, there, call), http.StatusUnauthorized)
+	refused("no key, a tools/list", hubPostAt(h, mcpserver.HubAll, there, toolsList), http.StatusUnauthorized)
+	refused("a wrong key", hubPostAt(h, mcpserver.HubAll, there, call, "Authorization", "Bearer sk-magpie-wrong"), http.StatusUnauthorized)
 	for _, origin := range []string{"null", "chrome-extension://abcdefghijklmnop", "file://", "moz-extension://1234", "https://evil.example", "http://192.0.2.7:3425"} {
 		hdr := []string{"Origin", origin, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Mode", "cors"}
-		refused("no key, Origin "+origin+" from there", hubPostAt(h, mcpserver.HubMCPAll, there, call, hdr...), http.StatusUnauthorized, http.StatusForbidden)
-		refused("Origin "+origin+" from here", hubPostAt(h, mcpserver.HubMCPAll, here, call, hdr...), http.StatusForbidden)
+		refused("no key, Origin "+origin+" from there", hubPostAt(h, mcpserver.HubAll, there, call, hdr...), http.StatusUnauthorized, http.StatusForbidden)
+		refused("Origin "+origin+" from here", hubPostAt(h, mcpserver.HubAll, here, call, hdr...), http.StatusForbidden)
 	}
 	// a page whose own name was rebound to this computer: same-origin, so
 	// its Origin is the Host or (as a browser's own marks show) none at all.
@@ -664,7 +664,7 @@ func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 			{"Sec-Fetch-Site", "same-origin", "Sec-Fetch-Mode", "cors"},
 			{"User-Agent", "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15"},
 		} {
-			r := httptest.NewRequest(http.MethodPost, mcpserver.HubMCPAll, strings.NewReader(call))
+			r := httptest.NewRequest(http.MethodPost, mcpserver.HubAll, strings.NewReader(call))
 			r.RemoteAddr, r.Host = addr, "rebind.attacker.example:3425"
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Accept", "application/json, text/event-stream")
@@ -677,17 +677,17 @@ func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 		}
 	}
 	// a proxy or tunnel on this computer passing another's request on
-	refused("through a proxy here, no key", hubPostAt(h, mcpserver.HubMCPAll, here, call, "X-Forwarded-For", "203.0.113.9"), http.StatusUnauthorized, http.StatusForbidden)
-	refused("through a tunnel here, no key", hubPostAt(h, mcpserver.HubMCPAll, here, call, "Cf-Connecting-IP", "203.0.113.9"), http.StatusUnauthorized, http.StatusForbidden)
+	refused("through a proxy here, no key", hubPostAt(h, mcpserver.HubAll, here, call, "X-Forwarded-For", "203.0.113.9"), http.StatusUnauthorized, http.StatusForbidden)
+	refused("through a tunnel here, no key", hubPostAt(h, mcpserver.HubAll, here, call, "Cf-Connecting-IP", "203.0.113.9"), http.StatusUnauthorized, http.StatusForbidden)
 	if got := f.ran(); len(got) != 0 {
 		t.Fatalf("ran for a request turned away: %q", got)
 	}
 	// with its key: the tool runs, from there and through the proxy
-	m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, call, "Authorization", "Bearer "+secrets[0]))
+	m := readMCP(t, hubPostAt(h, mcpserver.HubAll, there, call, "Authorization", "Bearer "+secrets[0]))
 	if m.Result.IsError || m.Result.Content[0].Text != "ran notes find" {
 		t.Fatalf("with its key: %+v", m)
 	}
-	m = readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, call, "X-Forwarded-For", "203.0.113.9", "Authorization", "Bearer "+secrets[0]))
+	m = readMCP(t, hubPostAt(h, mcpserver.HubAll, here, call, "X-Forwarded-For", "203.0.113.9", "Authorization", "Bearer "+secrets[0]))
 	if m.Result.IsError || len(f.ran()) != 2 {
 		t.Fatalf("through a proxy, with its key: %+v, ran %q", m, f.ran())
 	}
@@ -714,7 +714,7 @@ func TestHubMCPMeetsAgentFromAnotherComputer(t *testing.T) {
 
 	hubPost(h, "dsh", here, init)
 	hubPost(h, "dsh", here, toolsList)
-	hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, key...)
+	hubPostAt(h, mcpserver.HubAll, there, toolsList, key...)
 	hubPost(h, "dsh", there, toolsList, append([]string{"Origin", "http://192.0.2.7:3430", "Sec-Fetch-Site", "same-origin"}, key...)...)
 	hubPost(h, "dsh", there, toolsList, append([]string{mcpserver.RouterHeader, "1"}, key...)...)
 	if got := f.metAgents(); len(got) != 0 {

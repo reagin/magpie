@@ -34,7 +34,7 @@ func TestCodexOverloadedAccountFailsOverToOther(t *testing.T) {
 	post := func(s *Server, path, body string) (int, string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
-		if path == codex.CodexPath+"/responses" {
+		if path == codex.Path+"/responses" {
 			req.Header.Set("Authorization", "Bearer chatgpt-token")
 			req.Header.Set("chatgpt-account-id", "acct-1")
 		} else {
@@ -47,7 +47,7 @@ func TestCodexOverloadedAccountFailsOverToOther(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 	doors := map[string][2]string{
-		"codex":       {codex.CodexPath + "/responses", oneAccountTurn},
+		"codex":       {codex.Path + "/responses", oneAccountTurn},
 		"chat stream": {"/v1/chat/completions", `{"model":"codex/gpt-5.5","stream":true,` + turn + `}`},
 		"chat whole":  {"/v1/chat/completions", `{"model":"codex/gpt-5.5",` + turn + `}`},
 		"messages":    {"/v1/messages", `{"model":"codex/gpt-5.5","max_tokens":50,` + turn + `}`},
@@ -108,7 +108,7 @@ func TestCodexOverloadedAccountFailsOverToOther(t *testing.T) {
 func TestCodexKeptConversationMovesOffOverloadedAccount(t *testing.T) {
 	const turn = `"messages":[{"role":"user","content":"ping"}]`
 	for dn, door := range map[string][2]string{
-		"codex":       {codex.CodexPath + "/responses", oneAccountTurn},
+		"codex":       {codex.Path + "/responses", oneAccountTurn},
 		"chat stream": {"/v1/chat/completions", `{"model":"codex/gpt-5.5","stream":true,` + turn + `}`},
 		"messages":    {"/v1/messages", `{"model":"codex/gpt-5.5","max_tokens":50,` + turn + `}`},
 	} {
@@ -149,7 +149,7 @@ func TestCodexKeptConversationMovesOffOverloadedAccount(t *testing.T) {
 			post := func() (int, string) {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", door[0], strings.NewReader(door[1]))
-				if door[0] == codex.CodexPath+"/responses" {
+				if door[0] == codex.Path+"/responses" {
 					req.Header.Set("Authorization", "Bearer chatgpt-token")
 					req.Header.Set("chatgpt-account-id", "acct-1")
 				} else {
@@ -215,7 +215,7 @@ func TestCodexSocketOverloadedAccountFailsOver(t *testing.T) {
 			_, ts := sockServer(t)
 			h := http.Header{"Authorization": {"Bearer chatgpt-token"}, "Chatgpt-Account-Id": {"acct-1"},
 				"Openai-Beta": {"responses_websockets=2026-02-06"}, "User-Agent": {"codex_cli_rs/0.166.0"}}
-			c, _, err := dialSock(t, ts, codex.CodexPath+"/responses", h)
+			c, _, err := dialSock(t, ts, codex.Path+"/responses", h)
 			if err != nil {
 				t.Fatal(err)
 			}

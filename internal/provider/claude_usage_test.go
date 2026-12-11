@@ -26,7 +26,7 @@ func fakeClaudeUsage(t *testing.T, out *atomic.Value, fail *atomic.Bool) *atomic
 	old := claude.CLIUsage.F
 	claude.CLIUsage.RUnlock()
 	oldAsked := claudeAsked.Load()
-	claude.UsageClaudeVia(func(context.Context, string) (string, error) {
+	claude.UsageVia(func(context.Context, string) (string, error) {
 		runs.Add(1)
 		if fail != nil && fail.Load() {
 			return "", errors.New("Claude Code: network is unreachable")
@@ -49,7 +49,7 @@ func fakeClaudeUsage(t *testing.T, out *atomic.Value, fail *atomic.Bool) *atomic
 	claudeUsage.Unlock()
 	t.Cleanup(func() {
 		claudeEveryAsked.Store(0)
-		claude.UsageClaudeVia(old)
+		claude.UsageVia(old)
 		claudeBase, claudeUsageWait, claudeUsedSince = oldBase, oldWait, oldUsed
 		claudeAsked.Store(oldAsked)
 		srv.Close()

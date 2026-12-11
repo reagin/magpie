@@ -50,7 +50,7 @@ func TestImageHeavyCodexTurnIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := zw.EncodeAll([]byte(plain), nil)
-	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", bytes.NewReader(sent))
+	r := httptest.NewRequest("POST", codex.Path+"/responses", bytes.NewReader(sent))
 	r.Header.Set("Content-Encoding", "zstd")
 	w := httptest.NewRecorder()
 	body, status, err := readBoundedRequestBody(w, r, requestLimits{})
@@ -76,7 +76,7 @@ func TestOverLimitSaysWhoseAndWhatToDo(t *testing.T) {
 	zw.Close()
 	s := New()
 	s.requestLimits.body = 1024
-	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", &compressed)
+	r := httptest.NewRequest("POST", codex.Path+"/responses", &compressed)
 	r.Header.Set("Content-Encoding", "zstd")
 	w := httptest.NewRecorder()
 	s.codexBackend(w, r)
@@ -175,7 +175,7 @@ func TestCodexGeneratedImagesPastOldLimit(t *testing.T) {
 	body := turn.Bytes()
 	post := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", bytes.NewReader(body))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		New().Handler().ServeHTTP(rec, req)

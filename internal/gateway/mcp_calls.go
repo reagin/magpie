@@ -56,7 +56,7 @@ func logMCPCall(r *http.Request, agent, server, endpoint, tool, prov, model stri
 // imageMCPCalled writes the row of a call the Magpie Image server an
 // agent runs answered (MCPCalledMethod).
 func imageMCPCalled(r *http.Request, raw json.RawMessage) (any, map[string]any) {
-	var c mcpserver.MCPCalled
+	var c mcpserver.Called
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
 	}

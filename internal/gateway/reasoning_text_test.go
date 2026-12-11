@@ -281,12 +281,12 @@ func TestForeignReasoningNeverReachesOpenAI(t *testing.T) {
 		name, path, model, auth string
 		spare, pauseOwn         bool
 	}{
-		{name: "turn on Codex's sign-in", path: codex.CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
-		{name: "compaction on Codex's sign-in", path: codex.CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
-		{name: "turn on Codex's API key", path: codex.CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
-		{name: "compaction on Codex's API key", path: codex.CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
-		{name: "turn on a magpie account", path: codex.CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
-		{name: "compaction on a magpie account", path: codex.CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
+		{name: "turn on Codex's sign-in", path: codex.Path + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
+		{name: "compaction on Codex's sign-in", path: codex.Path + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
+		{name: "turn on Codex's API key", path: codex.Path + "/responses", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
+		{name: "compaction on Codex's API key", path: codex.Path + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
+		{name: "turn on a magpie account", path: codex.Path + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
+		{name: "compaction on a magpie account", path: codex.Path + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
 		{name: "the gateway's own Responses API", path: "/v1/responses", model: "codex/gpt-6.1-sol", auth: ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

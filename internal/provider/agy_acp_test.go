@@ -97,7 +97,7 @@ func acpTurn(t *testing.T, when time.Time) {
 
 func agySpentA(t *testing.T) {
 	t.Helper()
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -203,11 +203,11 @@ func TestAgyAcpOnlyHolds(t *testing.T) {
 	agyWorld(t, true)
 	orca(t)
 	acpLog(t, 4100)
-	idle := antigravity.AgyRunning{PIDs: []int{4100}, Acp: []int{4100}}
+	idle := antigravity.Running{PIDs: []int{4100}, Acp: []int{4100}}
 	if !antigravity.ACPOnlyHolds(idle) {
 		t.Fatal("Orca's idle agy holds the switch back to the full look")
 	}
-	if r := (antigravity.AgyRunning{App: true, PIDs: []int{4100}, Acp: []int{4100}}); antigravity.ACPOnlyHolds(r) {
+	if r := (antigravity.Running{App: true, PIDs: []int{4100}, Acp: []int{4100}}); antigravity.ACPOnlyHolds(r) {
 		t.Fatal("the app beside it is quit for magpie's own switch")
 	}
 	antigravity.ACPEnded.Store(time.Now().UnixNano())
@@ -223,7 +223,7 @@ func TestAgyPickEndsIdleAcp(t *testing.T) {
 		w := agyWorld(t, true)
 		o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 		acpLog(t, 4100)
-		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+		pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 		if err != nil || pick != nil || agyFirst(t) != "b@x.com" || len(w.kr.writes) == 0 {
 			t.Fatalf("SwitchLoginHow with Orca's idle agy = %+v, %v; first %q", pick, err, agyFirst(t))
 		}
@@ -239,7 +239,7 @@ func TestAgyPickEndsIdleAcp(t *testing.T) {
 		o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 		acpLog(t, 4100)
 		acpTurn(t, time.Now())
-		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+		pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 		if err != nil || pick == nil || !pick.Waiting {
 			t.Fatalf("SwitchLoginHow with Orca's agy in a turn = %+v, %v", pick, err)
 		}
@@ -260,7 +260,7 @@ func TestAgySwitchLoginLeavesAcp(t *testing.T) {
 	agyWorld(t, true)
 	o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 	acpLog(t, 4100)
-	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err == nil || agyFirst(t) == "b@x.com" {
+	if err := SwitchLogin(antigravity.CLIID, "b@x.com"); err == nil || agyFirst(t) == "b@x.com" {
 		t.Fatalf("SwitchLogin with Orca's agy = %v, first %q", err, agyFirst(t))
 	}
 	if got := o.endedPIDs(); len(got) != 0 {

@@ -95,7 +95,7 @@ func TestCodeModeExecKeepsKeyAndV2Boundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := []byte(`{"model":"fake/m1","tools":[{"type":"custom","name":"exec","description":"Discover tools through ALL_TOOLS"}]}`)
-	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", nil)
+	r := httptest.NewRequest("POST", codex.Path+"/responses", nil)
 	if got := spawnAgentModels(r, body, "fake/m1", true); string(got) != string(body) {
 		t.Errorf("V2 Code Mode gained V1 model overrides: %s", got)
 	}

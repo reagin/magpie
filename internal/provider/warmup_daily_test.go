@@ -109,7 +109,7 @@ func TestDayStartAcrossDaylightSaving(t *testing.T) {
 	}
 }
 
-func (f *fakeWarm) runAt(t *testing.T, path, which, at string) []codex.CodexWarm {
+func (f *fakeWarm) runAt(t *testing.T, path, which, at string) []codex.Warm {
 	t.Helper()
 	return f.warmer(path).warmNow(t.Context(), which, times(at))
 }

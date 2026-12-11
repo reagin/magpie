@@ -442,14 +442,14 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 				encoder, _ := zstd.NewWriter(nil)
 				compressed := encoder.EncodeAll(raw, nil)
 				encoder.Close()
-				if !strings.HasPrefix(path, codex.CodexPath) {
+				if !strings.HasPrefix(path, codex.Path) {
 					compressed = raw
 				}
 				r := httptest.NewRequest("POST", path, bytes.NewReader(compressed))
 				r.RemoteAddr = "127.0.0.1:1"
 				r.Header.Set("Session-Id", id)
 				r.Header.Set("User-Agent", "codex/1.0")
-				if strings.HasPrefix(path, codex.CodexPath) {
+				if strings.HasPrefix(path, codex.Path) {
 					r.Header.Set("Content-Encoding", "zstd")
 				}
 				if native && kind == "thread_title" {
@@ -466,12 +466,12 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 			}
 			mainPath := "/v1/responses"
 			if native {
-				mainPath = codex.CodexPath + "/responses"
+				mainPath = codex.Path + "/responses"
 			}
 			send("main-test", "user", "fake/m1", mainPath, "标题关联测试：请只回答测试完成。")
 			model, path := "fake/m1", "/v1/responses"
 			if native {
-				model, path = "gpt-5.6-luna", codex.CodexPath+"/responses"
+				model, path = "gpt-5.6-luna", codex.Path+"/responses"
 			}
 			send("hidden-title-test", "thread_title", model, path, titleTemplate+"标题关联测试：请只回答测试完成。")
 			rows := s.Trace(context.Background(), 0, 0).Routes

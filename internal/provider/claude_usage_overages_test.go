@@ -88,7 +88,7 @@ func TestClaudeSwitchOffOverages(t *testing.T) {
 	under := "Current session: 10% used · resets " + reset + "\nCurrent week (all models): 40% used · resets " + reset + "\n"
 	var mu sync.Mutex
 	active := under
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if dir == "" {

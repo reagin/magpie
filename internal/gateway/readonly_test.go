@@ -31,7 +31,7 @@ var readOnlyRefused = []string{
 	// a Codex reset, which can't be undone (#3850)
 	"POST " + provider.RemoteCodexResetPath,
 	"GET /v1/magpie/route", "GET /v1/magpie/trace",
-	"GET " + claude.ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
+	"GET " + claude.RunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
 	AdminPath, "POST " + KeysPath, "GET " + KeysPath, "DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath,
 	// a rest lifted, which spends the account's next request (unrestAsked)
 	"POST " + UnrestPath,
@@ -54,8 +54,8 @@ var readOnlyRefused = []string{
 	"PUT " + NativePath + "{provider}/{path...}", "PATCH " + NativePath + "{provider}/{path...}",
 	// MCP servers, plugins' and Codex's backends, Gemini, everything else
 	"POST " + claude.MCPPath + "{token}", "/mcp/{name}",
-	mcpserver.SearchMCPPath, mcpserver.VisionMCPPath, mcpserver.ImageMCPPath, mcpserver.ImageMCPFiles + "{name}", mcpserver.ToolsMCPPath, mcpserver.ToolsMCPOne + "{plugin}",
-	mcpserver.HubMCPPath + "{agent}", mcpserver.HubMCPAll, codex.CodexPath + "/", "GET " + codex.CodexCatalogPath,
+	mcpserver.SearchPath, mcpserver.VisionPath, mcpserver.ImagePath, mcpserver.ImageFiles + "{name}", mcpserver.ToolsPath, mcpserver.ToolsOne + "{plugin}",
+	mcpserver.HubPath + "{agent}", mcpserver.HubAll, codex.Path + "/", "GET " + codex.CatalogPath,
 	"GET /v1beta/models", "POST /v1beta/models/{call...}", "POST " + interactionsPath, "/",
 }
 

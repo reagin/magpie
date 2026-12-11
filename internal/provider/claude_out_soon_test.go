@@ -69,7 +69,7 @@ func claudeOutSoon(t *testing.T, first string) (spare string, set func(string), 
 		active = s
 		mu.Unlock()
 	}
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		used := "0" // the spare
@@ -140,7 +140,7 @@ func TestClaudeRefusalInSessionReadsAtOnce(t *testing.T) {
 // the run killed at its deadline), and ages the readings by d.
 func claudeUnread(t *testing.T, err string, age func(time.Duration), d time.Duration) {
 	t.Helper()
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		if dir == "" {
 			return "", errors.New(err)
 		}

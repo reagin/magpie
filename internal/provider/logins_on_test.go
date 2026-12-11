@@ -265,10 +265,10 @@ func TestLoginUsageSharedWithUsagePage(t *testing.T) {
 			"primary_window": map[string]any{"used_percent": n.Add(1), "limit_window_seconds": 18000}}})
 	}))
 	defer fake.Close()
-	old, oldCopilot := CodexBase, copilot.CopilotUserURL
+	old, oldCopilot := CodexBase, copilot.UserURL
 	CodexBase = fake.URL + "/backend-api/codex"
-	copilot.CopilotUserURL = fake.URL + "/copilot" // octocat's card asks no one
-	t.Cleanup(func() { CodexBase, copilot.CopilotUserURL = old, oldCopilot })
+	copilot.UserURL = fake.URL + "/copilot" // octocat's card asks no one
+	t.Cleanup(func() { CodexBase, copilot.UserURL = old, oldCopilot })
 
 	for _, pageFirst := range []bool{false, true} {
 		loginUsageCache.Lock()
@@ -330,10 +330,10 @@ func TestLoginUsageReadOnceAtATime(t *testing.T) {
 	var released atomic.Bool
 	release := sync.OnceFunc(func() { released.Store(true); close(hold) })
 	t.Cleanup(release)
-	old, oldCopilot := CodexBase, copilot.CopilotUserURL
+	old, oldCopilot := CodexBase, copilot.UserURL
 	CodexBase = fake.URL + "/backend-api/codex"
-	copilot.CopilotUserURL = fake.URL + "/copilot"
-	t.Cleanup(func() { CodexBase, copilot.CopilotUserURL = old, oldCopilot })
+	copilot.UserURL = fake.URL + "/copilot"
+	t.Cleanup(func() { CodexBase, copilot.UserURL = old, oldCopilot })
 
 	// the first to ask starts both accounts' readings, then gives up
 	ctx, cancel := context.WithCancel(context.Background())

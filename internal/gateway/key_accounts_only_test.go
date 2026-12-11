@@ -107,7 +107,7 @@ func TestGatewayKeyAccountsOnlyHoldTheModels(t *testing.T) {
 	refused("count_tokens", do(secrets[0], "POST", "/v1/messages/count_tokens", `{"model":"spare/m2","messages":[{"role":"user","content":"hi"}]}`))
 	refused("countTokens", do(secrets[0], "POST", "/v1beta/models/spare/m2:countTokens", `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`))
 	refused("embeddings", do(secrets[0], "POST", "/v1/embeddings", `{"model":"spare/m2","input":"hi"}`))
-	refused("codex backend", do(secrets[0], "POST", codex.CodexPath+"/responses", `{"model":"spare/m2","input":"hi","stream":true}`))
+	refused("codex backend", do(secrets[0], "POST", codex.Path+"/responses", `{"model":"spare/m2","input":"hi","stream":true}`))
 	refused("system one", do(secrets[0], "POST", "/v1/systemone", `{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{"intent":{"type":"choice"}}}`))
 	refused("images", do(secrets[0], "POST", "/v1/images/generations", `{"model":"art/gpt-image-1","prompt":"a magpie"}`))
 	if spare.calls != 0 || decided != 0 || drew != 0 {

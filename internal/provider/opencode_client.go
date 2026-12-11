@@ -56,11 +56,11 @@ func OpenCodeClient(h http.Header, session, parent, dir string) {
 		h.Set("x-parent-session-id", pid)
 	}
 	b3, traceparent := openCodeTrace(id)
-	h.Set("User-Agent", opencode.OpenCodeUserAgent())
+	h.Set("User-Agent", opencode.UserAgent())
 	h.Set("b3", b3)
 	h.Set("traceparent", traceparent)
 	h.Set("x-opencode-client", "cli")
-	h.Set("x-opencode-project", opencode.OpenCodeProject(dir))
+	h.Set("x-opencode-project", opencode.Project(dir))
 	h.Set("x-opencode-session-id", id)
 	for _, k := range []string{"x-opencode-session", "x-session-affinity", "x-session-id"} {
 		h.Set(k, affinity)
@@ -80,7 +80,7 @@ func OpenCodeClient(h http.Header, session, parent, dir string) {
 // by OpenCodeClient, and stays; so does one the user set on the provider.
 // Sign calls it, so every signed request has it.
 func OpenCodeSession(h http.Header, u string) {
-	if !opencode.OpenCodeURL(u) || h.Get("x-opencode-session") != "" {
+	if !opencode.URL(u) || h.Get("x-opencode-session") != "" {
 		return
 	}
 	id := openCodeSession("")
@@ -187,16 +187,16 @@ func zenFreeProbe(proto Protocol, body, system string) string {
 		return body
 	}
 	var tools []any
-	for _, n := range opencode.OpenCodeTools {
+	for _, n := range opencode.Tools {
 		var schema map[string]any
-		_ = json.Unmarshal([]byte(opencode.OpenCodeToolSchemas[n]), &schema)
+		_ = json.Unmarshal([]byte(opencode.ToolSchemas[n]), &schema)
 		switch proto {
 		case Chat:
-			tools = append(tools, map[string]any{"type": "function", "function": map[string]any{"name": n, "description": opencode.OpenCodeStub, "parameters": schema, "strict": false}})
+			tools = append(tools, map[string]any{"type": "function", "function": map[string]any{"name": n, "description": opencode.Stub, "parameters": schema, "strict": false}})
 		case Responses:
-			tools = append(tools, map[string]any{"type": "function", "name": n, "description": opencode.OpenCodeStub, "parameters": schema})
+			tools = append(tools, map[string]any{"type": "function", "name": n, "description": opencode.Stub, "parameters": schema})
 		default:
-			tools = append(tools, map[string]any{"name": n, "description": opencode.OpenCodeStub, "input_schema": schema})
+			tools = append(tools, map[string]any{"name": n, "description": opencode.Stub, "input_schema": schema})
 		}
 	}
 	m["stream"], m["tools"] = true, tools

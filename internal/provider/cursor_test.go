@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // cursorListed is some of `cursor-agent models`, as it prints it.
@@ -28,12 +29,12 @@ const cursorListed = "Available models\n\nauto - Auto (default)\n" +
 // Each family of Cursor's ids is one model, with the efforts it has; fast
 // and thinking are families of their own, and a family of one keeps its id.
 func TestCollapseCursorModels(t *testing.T) {
-	raw := withCursorContexts(parseCursorModels(cursorListed))
+	raw := cursor.WithContexts(cursor.ParseModels(cursorListed))
 	if raw[5].Name != "Grok 4.7 Low" || raw[6].Name != "Grok 4.7 Low Fast" {
 		t.Fatalf("%q %q", raw[5].Name, raw[6].Name)
 	}
 	var got []string
-	for _, m := range collapseCursorModels(raw) {
+	for _, m := range cursor.CollapseModels(raw) {
 		got = append(got, fmt.Sprintf("%s|%s|%d|%s", m.ID, m.Name, m.Context, strings.Join(m.Efforts, ",")))
 	}
 	want := []string{
@@ -62,13 +63,13 @@ func TestCollapseCursorModels(t *testing.T) {
 		{"gpt-5.5", "xhigh", "gpt-5.5-extra-high"},
 		{"gpt-5.5-fast", "", "gpt-5.5-medium-fast"},
 	} {
-		vs, ok := cursorVariantsIn(raw, c.model)
+		vs, ok := cursor.VariantsIn(raw, c.model)
 		if !ok || vs[c.effort] != c.want {
 			t.Errorf("%s at %q: %v", c.model, c.effort, vs)
 		}
 	}
 	for _, id := range []string{"composer-2.5", "gpt-5.3-codex-high-fast", "grok-4.7-low", "nope"} {
-		if _, ok := cursorVariantsIn(raw, id); ok {
+		if _, ok := cursor.VariantsIn(raw, id); ok {
 			t.Errorf("%s stands for a family", id)
 		}
 	}
@@ -86,11 +87,11 @@ func TestCursorContext(t *testing.T) {
 		{"composer-2.5", "Composer 2.5", 200_000},
 		{"auto", "Auto", 200_000},
 	} {
-		if got := cursorContext(c.id, c.name); got != c.want {
+		if got := cursor.Context(c.id, c.name); got != c.want {
 			t.Errorf("%s (%s): %d, want %d", c.id, c.name, got, c.want)
 		}
 	}
-	if ms := withCursorContexts(parseCursorModels("x-1 - X 1M\n")); ms[0].Context != 1_000_000 {
+	if ms := cursor.WithContexts(cursor.ParseModels("x-1 - X 1M\n")); ms[0].Context != 1_000_000 {
 		t.Fatalf("%+v", ms)
 	}
 }
@@ -134,7 +135,7 @@ func TestCursorPluginContext(t *testing.T) {
 
 func TestParseCursorModels(t *testing.T) {
 	out := "\x1b[2K\x1b[GAvailable models\n\nauto - Auto (default)\ngpt-5.3-codex-high - Codex 5.3 High\nclaude-opus-5-thinking-high - Claude Opus 5 Thinking High (current)\n\nTip: use --model <id>\n"
-	ms := parseCursorModels(out)
+	ms := cursor.ParseModels(out)
 	want := [][2]string{{"auto", "Auto"}, {"gpt-5.3-codex-high", "Codex 5.3 High"}, {"claude-opus-5-thinking-high", "Claude Opus 5 Thinking High"}}
 	if len(ms) != len(want) {
 		t.Fatalf("got %d models: %+v", len(ms), ms)
@@ -158,18 +159,18 @@ func TestCursorLegacyPicks(t *testing.T) {
 	was := cursorStatus
 	defer func() { cursorStatus = was }()
 	cursorStatus = &cliIdentity{name: "cursor-test", exe: func() string { return "/bin/sh" }, ask: func() (string, string, bool, error) { return "me@example.com", "Pro", true, nil }}
-	raw := withCursorContexts(parseCursorModels(cursorListed))
+	raw := cursor.WithContexts(cursor.ParseModels(cursorListed))
 	if err := catalog.SaveLive("cursor", "", raw); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]string{"grok-4.7-low": "grok-4.7|low", "grok-4.7-xhigh-fast": "grok-4.7-fast|xhigh",
 		"claude-4.6-opus-high-thinking": "claude-4.6-opus-thinking|high", "gpt-5.5-extra-high": "gpt-5.5|xhigh"} {
-		if b, e, ok := cursorBaseIn(raw, id); !ok || b+"|"+e != want {
+		if b, e, ok := cursor.ModelBaseIn(raw, id); !ok || b+"|"+e != want {
 			t.Errorf("%s: %s|%s %v, want %s", id, b, e, ok, want)
 		}
 	}
 	for _, id := range []string{"grok-4.7", "gpt-5.3-codex-high-fast", "composer-2.5", "claude-4.6-sonnet-medium-thinking", "grok-4.7-high", "nope-low"} {
-		if b, _, ok := cursorBaseIn(raw, id); ok {
+		if b, _, ok := cursor.ModelBaseIn(raw, id); ok {
 			t.Errorf("%s taken for %s", id, b)
 		}
 	}
@@ -200,25 +201,25 @@ func TestCursorClientVersion(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	exe := CursorExecutable
-	defer func() { CursorExecutable = exe }()
-	CursorExecutable = func() string { return "" }
-	if v := CursorClientVersion(); v != "cli-"+cursorVersionFallback {
+	exe := cursor.Executable
+	defer func() { cursor.Executable = exe }()
+	cursor.Executable = func() string { return "" }
+	if v := cursor.ClientVersion(); v != "cli-"+cursor.VersionFallback {
 		t.Fatal(v)
 	}
 	versions := filepath.Join(home, ".local", "share", "cursor-agent", "versions")
 	for _, v := range []string{"2026.08.01-abc123", "2026.09.01-def456", "notes"} {
 		os.MkdirAll(filepath.Join(versions, v), 0o755)
 	}
-	if v := CursorClientVersion(); v != "cli-2026.09.01-def456" {
+	if v := cursor.ClientVersion(); v != "cli-2026.09.01-def456" {
 		t.Fatal(v)
 	}
 	bin := filepath.Join(versions, "2026.08.01-abc123", "cursor-agent")
 	os.WriteFile(bin, nil, 0o755)
 	link := filepath.Join(home, "cursor-agent")
 	if os.Symlink(bin, link) == nil {
-		CursorExecutable = func() string { return link }
-		if v := CursorClientVersion(); v != "cli-2026.08.01-abc123" {
+		cursor.Executable = func() string { return link }
+		if v := cursor.ClientVersion(); v != "cli-2026.08.01-abc123" {
 			t.Fatal(v)
 		}
 	}
@@ -228,11 +229,11 @@ func TestTokenExpiry(t *testing.T) {
 	jwt := func(claims string) string {
 		return "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".sig"
 	}
-	if got := tokenExpiry(jwt(`{"exp":1790000000}`)); !got.Equal(time.Unix(1790000000, 0)) {
+	if got := cursor.TokenExpiry(jwt(`{"exp":1790000000}`)); !got.Equal(time.Unix(1790000000, 0)) {
 		t.Fatal(got)
 	}
 	for _, tok := range []string{"", "opaque", jwt(`{"sub":"x"}`), "a.!!.c"} {
-		if !tokenExpiry(tok).IsZero() {
+		if !cursor.TokenExpiry(tok).IsZero() {
 			t.Fatal(tok)
 		}
 	}

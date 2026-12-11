@@ -17,18 +17,18 @@ func TestClaudeModeLast(t *testing.T) {
 	claude.Last.Unlock()
 	t.Cleanup(func() { claude.Last.Lock(); claude.Last.Run = before; claude.Last.Unlock() })
 
-	claude.NoteClaudeRun("off")
-	if m := claude.ClaudeModeNow(); m.Last == nil || m.Last.TUI || m.Last.Why != "off" || m.Last.At.IsZero() {
+	claude.NoteRun("off")
+	if m := claude.ModeNow(); m.Last == nil || m.Last.TUI || m.Last.Why != "off" || m.Last.At.IsZero() {
 		t.Fatalf("after a -p run: %+v", m.Last)
 	}
-	claude.NoteClaudeRun("")
-	if m := claude.ClaudeModeNow(); m.Last == nil || !m.Last.TUI || m.Last.Why != "" {
+	claude.NoteRun("")
+	if m := claude.ModeNow(); m.Last == nil || !m.Last.TUI || m.Last.Why != "" {
 		t.Fatalf("after an interactive run: %+v", m.Last)
 	}
 	// the helper failing to start is no -p run
 	w := &lockedWriter{run: &subscriptionRun{}}
 	_, _ = w.Write([]byte("claude-tui: Claude Code's interactive mode didn't run: Claude Code ended before it showed its prompt (exit status 1): B\n"))
-	if m := claude.ClaudeModeNow(); m.Last == nil || !m.Last.TUI {
+	if m := claude.ModeNow(); m.Last == nil || !m.Last.TUI {
 		t.Fatalf("after the helper failed: %+v", m.Last)
 	}
 }

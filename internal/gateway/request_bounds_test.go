@@ -140,7 +140,7 @@ func TestCodexExpandedBodyBound(t *testing.T) {
 			}
 			s := New()
 			s.requestLimits.body = 1024
-			r := httptest.NewRequest("POST", codex.CodexPath+"/responses", &compressed)
+			r := httptest.NewRequest("POST", codex.Path+"/responses", &compressed)
 			r.Header.Set("Content-Encoding", enc)
 			w := httptest.NewRecorder()
 			s.codexBackend(w, r)

@@ -557,7 +557,7 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 				if block, ours := claudeseal.Open(it.EncryptedContent); ours {
 					// Claude's block, which magpie gave the client to carry
 					// back: as Claude wrote it, and never to a Responses API
-					// (claude.WithoutClaudeSeals). One that can't be read is its
+					// (claude.WithoutSeals). One that can't be read is its
 					// summary, as before.
 					part = claude.Part(block, part)
 				} else if it.EncryptedContent != "" {

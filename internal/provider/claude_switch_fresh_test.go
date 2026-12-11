@@ -31,10 +31,10 @@ func TestClaudeSwitchSavesTheFreshCredential(t *testing.T) {
 	rememberLogins(true) // magpie has looked at b's credentials just now
 
 	b("b2") // Claude Code refreshes b's sign-in
-	old := claude.ClaudeHandedOver
-	defer func() { claude.ClaudeHandedOver = old }()
+	old := claude.HandedOver
+	defer func() { claude.HandedOver = old }()
 	handed := ""
-	claude.ClaudeHandedOver = func(user string) { handed = user }
+	claude.HandedOver = func(user string) { handed = user }
 	if err := SwitchLogin("claude", "a@example.com"); err != nil {
 		t.Fatal(err)
 	}

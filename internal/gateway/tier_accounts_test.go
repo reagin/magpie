@@ -97,7 +97,7 @@ func tierAccounts(t *testing.T, proOut, echo *bool, said ...func(asked string) (
 		tried = append(tried, acct+":"+q.Tier)
 		mu.Unlock()
 		tierHints.Lock()
-		tierHints.got = append(tierHints.got, acct+":"+q.Tier+" "+r.Header.Get(providercodex.CodexRoutingHintHeader))
+		tierHints.got = append(tierHints.got, acct+":"+q.Tier+" "+r.Header.Get(providercodex.RoutingHintHeader))
 		tierHints.Unlock()
 		if acct == "acct-pro" && proOut != nil && *proOut {
 			w.WriteHeader(429)
@@ -149,7 +149,7 @@ func TestUltrafastGoesToAnAccountOfferingIt(t *testing.T) {
 	codex := func(tier string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"ping","service_tier":"`+tier+`"}`))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"ping","service_tier":"`+tier+`"}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-plus")
 		req.Header.Set("User-Agent", "codex_cli_rs/0.160.1")
@@ -333,7 +333,7 @@ func TestTierRecordedPerTry(t *testing.T) {
 	// Codex's own sign-in, relayed as it sent it, asking the ChatGPT
 	// backend for priority
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"ping","service_tier":"priority"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"ping","service_tier":"priority"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-plus")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.160.1")

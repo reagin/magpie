@@ -54,7 +54,7 @@ func TestCodexBestInFamilyCatalog(t *testing.T) {
 			if err := provider.Save(tc.p); err != nil {
 				t.Fatal(err)
 			}
-			req, err := http.NewRequest(http.MethodGet, gw.URL+codex.CodexPath+"/models?client_version=0.163.0", nil)
+			req, err := http.NewRequest(http.MethodGet, gw.URL+codex.Path+"/models?client_version=0.163.0", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +87,7 @@ func TestCodexBestInFamilyCatalog(t *testing.T) {
 			}
 			tags[tc.name] = res.Header.Get("ETag")
 			var spawn []string
-			for _, c := range spawnChoices(httptest.NewRequest("POST", codex.CodexPath+"/responses", nil), "gpt-6.1-sol", true) {
+			for _, c := range spawnChoices(httptest.NewRequest("POST", codex.Path+"/responses", nil), "gpt-6.1-sol", true) {
 				if slices.Contains(all, c.Slug) {
 					spawn = append(spawn, c.Slug)
 				}

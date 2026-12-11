@@ -57,7 +57,7 @@ func startCodexDeviceSignIn(s *signInFlow) error {
 	}
 	if code == http.StatusNotFound {
 		cancel()
-		return codex.ErrCodexDeviceOff
+		return codex.ErrDeviceOff
 	}
 	if code != http.StatusOK {
 		cancel()

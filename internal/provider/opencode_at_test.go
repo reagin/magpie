@@ -16,7 +16,7 @@ func TestOpenCodeAtReadsTheHostAsAURLWould(t *testing.T) {
 		"evil.com", "evil.com@", "opencode.ai@evil.com", "[::1]:443",
 		"[::1]", "127.0.0.1:3425", "", "localhost",
 	} {
-		if got, want := openCodeAt(h), opencode.OpenCodeURL("//"+h); got != want {
+		if got, want := openCodeAt(h), opencode.URL("//"+h); got != want {
 			t.Errorf("%q: %v, a URL says %v", h, got, want)
 		}
 	}

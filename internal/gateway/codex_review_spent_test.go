@@ -18,7 +18,7 @@ const reviewTurn = `{"model":"codex-auto-review","stream":true,"input":"review t
 // true) or as one of the conversation's own turns.
 func reviewOn(s *Server, body string, guardian bool) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	if guardian {

@@ -16,9 +16,9 @@ func copilotUsageOf(t *testing.T, body string) SubscriptionQuota {
 		w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	old := copilot.CopilotUserURL
-	copilot.CopilotUserURL = srv.URL
-	t.Cleanup(func() { copilot.CopilotUserURL = old })
+	old := copilot.UserURL
+	copilot.UserURL = srv.URL
+	t.Cleanup(func() { copilot.UserURL = old })
 	q := copilotSubscriptionUsage(t.Context(), "tok", "")
 	if q.Error != "" {
 		t.Fatalf("error: %s", q.Error)

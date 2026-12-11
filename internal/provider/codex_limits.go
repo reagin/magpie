@@ -21,13 +21,13 @@ import (
 // An account not read well yet is known from what the reply told, when it
 // told the week, until a reading tells the whole of it: a reply names
 // only the windows it counts.
-func NoteCodexLimits(agent, user string, heard []codex.CodexLimit) {
+func NoteCodexLimits(agent, user string, heard []codex.Limit) {
 	if len(heard) == 0 || user == "" {
 		return
 	}
 	// a window full: Codex's own account may be out, which the Codex app
 	// is told only as it opens (CodexMayBeUsedUp)
-	if agent == "codex" && slices.ContainsFunc(heard, func(h codex.CodexLimit) bool { return h.Used >= 100 }) {
+	if agent == "codex" && slices.ContainsFunc(heard, func(h codex.Limit) bool { return h.Used >= 100 }) {
 		CodexMayBeUsedUp(user)
 	}
 	key := agent + "/" + strings.ToLower(user)
@@ -93,8 +93,8 @@ type heardOnly struct {
 // toldAllowance is the allowance heard tells, nil when it tells no
 // budget window (a day or longer): the five hours alone don't say what
 // the week has left.
-func toldAllowance(heard []codex.CodexLimit) Allowance {
-	if !slices.ContainsFunc(heard, func(h codex.CodexLimit) bool { return h.Span >= budgetSpan }) {
+func toldAllowance(heard []codex.Limit) Allowance {
+	if !slices.ContainsFunc(heard, func(h codex.Limit) bool { return h.Span >= budgetSpan }) {
 		return nil
 	}
 	a := make(Allowance, 0, len(heard))
@@ -106,7 +106,7 @@ func toldAllowance(heard []codex.CodexLimit) Allowance {
 
 // heardWindows is ws, copied, with each window that counts every model
 // and runs as long as one heard taking what was heard.
-func heardWindows(ws []QuotaWindow, heard []codex.CodexLimit) []QuotaWindow {
+func heardWindows(ws []QuotaWindow, heard []codex.Limit) []QuotaWindow {
 	out := make([]QuotaWindow, len(ws))
 	copy(out, ws)
 	for i, w := range out {
@@ -129,7 +129,7 @@ func heardWindows(ws []QuotaWindow, heard []codex.CodexLimit) []QuotaWindow {
 }
 
 // heardAllowance is heardWindows for an allowance as routing keeps it.
-func heardAllowance(a Allowance, heard []codex.CodexLimit) Allowance {
+func heardAllowance(a Allowance, heard []codex.Limit) Allowance {
 	out := make(Allowance, len(a))
 	copy(out, a)
 	for i, l := range out {

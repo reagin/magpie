@@ -39,7 +39,7 @@ func TestCodexModelListBackendSlow(t *testing.T) {
 	t.Cleanup(func() { codex.ModelsWait = was })
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", codex.CodexPath+"/models?client_version=0.159.2", nil)
+	req := httptest.NewRequest("GET", codex.Path+"/models?client_version=0.159.2", nil)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	done := make(chan struct{})
 	go func() { New().Handler().ServeHTTP(rec, req); close(done) }()
@@ -87,7 +87,7 @@ func TestCodexModelListBuildsProvidersOnce(t *testing.T) {
 		t.Helper()
 		n := provider.AllBuilt.Load()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", codex.CodexPath+"/models?client_version=0.159.2", nil)
+		req := httptest.NewRequest("GET", codex.Path+"/models?client_version=0.159.2", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("User-Agent", "codex_cli_rs/0.159.2")
 		h.ServeHTTP(rec, req)

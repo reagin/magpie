@@ -23,7 +23,7 @@ func claudeFableSaid(now time.Time) string {
 	return fmt.Sprintf("Claude Code: You've hit your Fable limit · resets %s at 5am (Asia/Shanghai)", r.Format("Jan 2"))
 }
 
-// claudeOnAs sets what Claude Code answered on lately (claude.NoteClaudeModel),
+// claudeOnAs sets what Claude Code answered on lately (claude.NoteModel),
 // none for no models.
 func claudeOnAs(t *testing.T, models ...string) {
 	t.Helper()
@@ -34,7 +34,7 @@ func claudeOnAs(t *testing.T, models ...string) {
 	}
 	m := map[string]time.Time{}
 	for _, model := range models {
-		m[claude.ClaudeModelFamily(model)] = time.Now()
+		m[claude.ModelFamily(model)] = time.Now()
 	}
 	set(m)
 	t.Cleanup(func() { set(nil) })
@@ -137,7 +137,7 @@ func TestClaudeLimitFamily(t *testing.T) {
 		"claude-fable-5-1[1m]": "fable", "Fable": "fable", "opus": "opus", "claude-sonnet-5-5": "sonnet",
 		"claude-haiku-5-5": "haiku", "default": "", "<synthetic>": "",
 	} {
-		if got := claude.ClaudeModelFamily(model); got != want {
+		if got := claude.ModelFamily(model); got != want {
 			t.Errorf("%q: %q, want %q", model, got, want)
 		}
 	}
@@ -275,8 +275,8 @@ func TestClaudeOnFamiliesFromSettings(t *testing.T) {
 	if fams := claudeOnFamilies(time.Now()); !slices.Equal(fams, []string{"opus"}) {
 		t.Fatalf("an old reply counted: %v", fams)
 	}
-	claude.NoteClaudeModel([]byte(`{"parentUuid":"p","isSidechain":false,"message":{"model":"claude-fable-5-1","id":"m","type":"message","role":"assistant","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
-	claude.NoteClaudeModel([]byte(`{"message":{"model":"<synthetic>","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
+	claude.NoteModel([]byte(`{"parentUuid":"p","isSidechain":false,"message":{"model":"claude-fable-5-1","id":"m","type":"message","role":"assistant","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
+	claude.NoteModel([]byte(`{"message":{"model":"<synthetic>","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
 	if fams := claudeOnFamilies(time.Now()); !slices.Equal(fams, []string{"fable"}) {
 		t.Fatalf("a reply on Fable read: %v", fams)
 	}

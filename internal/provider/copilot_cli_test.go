@@ -50,9 +50,9 @@ func TestCopilotCLILogin(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"endpoints": map[string]string{"api": api.URL}})
 	}))
 	defer user.Close()
-	oldUser, oldToken := copilot.CopilotUserURL, CopilotTokenURL
-	copilot.CopilotUserURL, CopilotTokenURL = user.URL, "http://127.0.0.1:1/never"
-	defer func() { copilot.CopilotUserURL, CopilotTokenURL = oldUser, oldToken }()
+	oldUser, oldToken := copilot.UserURL, CopilotTokenURL
+	copilot.UserURL, CopilotTokenURL = user.URL, "http://127.0.0.1:1/never"
+	defer func() { copilot.UserURL, CopilotTokenURL = oldUser, oldToken }()
 	copilotSessions = map[string]copilotSession{}
 
 	p, ok := find(All(), "copilot")
@@ -60,7 +60,7 @@ func TestCopilotCLILogin(t *testing.T) {
 		t.Fatalf("copilot: %+v, asked %q", p, asked)
 	}
 	ms, err := p.Fetch(context.Background())
-	if err != nil || len(ms) != 2 || ms[0].ID != "claude-sonnet-5" || ms[1].ID != copilot.CopilotAuto {
+	if err != nil || len(ms) != 2 || ms[0].ID != "claude-sonnet-5" || ms[1].ID != copilot.Auto {
 		t.Fatalf("models: %+v %v", ms, err)
 	}
 	req, _ := http.NewRequest("POST", p.Chat+"/chat/completions", nil)
@@ -134,12 +134,12 @@ func TestCopilotCLIInWSL(t *testing.T) {
   "loggedInUsers": [{"host": "https://github.com", "login": "jia2"}],
   "copilotTokens": {"https://github.com:jia2": "gho_wsl"}
 }`), 0o600)
-	oldDirs := copilot.CopilotWSLDirs
+	oldDirs := copilot.WSLDirs
 	homes := []string{filepath.Join(t.TempDir(), "other", ".copilot"), filepath.Join(distro, ".copilot")}
-	copilot.CopilotWSLDirs = func() []string { return homes }
+	copilot.WSLDirs = func() []string { return homes }
 	copilotWSL.at = time.Time{}
 	defer func() {
-		copilot.CLISecret, copilot.CopilotWSLDirs = oldSecret, oldDirs
+		copilot.CLISecret, copilot.WSLDirs = oldSecret, oldDirs
 		copilotWSL.at = time.Time{}
 	}()
 

@@ -94,7 +94,7 @@ func keepClaudeOutFor(user, family string, until time.Time, said string, now tim
 	// one that can't be read is written over: what it held is unknown
 	// either way, and the word just said is known
 	m := claudeSaidNow()
-	claude.PruneClaudeSaid(m, now)
+	claude.PruneSaid(m, now)
 	key := strings.ToLower(user)
 	e := claude.Said{Until: until, Said: claude.ClipLine(strings.TrimSpace(said))}
 	v := m[key]
@@ -134,7 +134,7 @@ func clearClaudeSaid(user string, ws []QuotaWindow) {
 		}
 		read, full := false, false
 		for _, w := range ws {
-			if w.Model != "" && claude.ClaudeModelFamily(w.Model) == f {
+			if w.Model != "" && claude.ModelFamily(w.Model) == f {
 				read = true
 				full = full || w.Used >= 100 && !resetPassed(w, now)
 			}
@@ -198,7 +198,7 @@ func claudeSaidOutFor(user string, fams []string, now time.Time) bool {
 // and still asks it for the others. A whole-account entry isn't this: the
 // gateway rests an account whole by its own refusals and readings.
 func ClaudeModelOutUntil(user, model string, now time.Time) time.Time {
-	family := claude.ClaudeModelFamily(model)
+	family := claude.ModelFamily(model)
 	if user == "" || family == "" {
 		return time.Time{}
 	}
@@ -276,7 +276,7 @@ func NoteClaudeOut(user string, until time.Time, said string, named bool) {
 // out for that family alone, so the switch passes over it as a spare for
 // Claude Code on that family only.
 func NoteClaudeModelOut(user, model string, until time.Time, said string, named bool) {
-	if family := claude.ClaudeModelFamily(model); family != "" {
+	if family := claude.ModelFamily(model); family != "" {
 		noteClaudeOutFor(user, family, until, said, named)
 	}
 }

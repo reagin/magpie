@@ -25,7 +25,7 @@ import (
 // and no read deadline; when the path under it had died without a close
 // (a proxy's TUN or a NAT dropping the flow), the next turn's Write went
 // into the local buffers and its Read waited for ever, so
-// codex.ErrCodexSocketAgain never came. These tests put such a path between
+// codex.ErrSocketAgain never came. These tests put such a path between
 // magpie and a fake backend.
 
 // hole is a TCP relay to a backend whose connections can be cut as a
@@ -284,7 +284,7 @@ func alivePost(t *testing.T, acct, body string, within time.Duration) (int, stri
 	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body)).WithContext(ctx)
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body)).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer chatgpt-token-"+acct)
 	req.Header.Set("chatgpt-account-id", acct)
 	start := time.Now()

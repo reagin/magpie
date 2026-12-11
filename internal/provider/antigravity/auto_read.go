@@ -22,12 +22,12 @@ const CLIUsageCmdMin = "0.1.204"
 // waits.
 const AutoReadEvery = 10 * time.Minute
 
-// AgyVersion is the version of the user's agy on PATH or in UserBinDirs,
+// Version is the version of the user's agy on PATH or in UserBinDirs,
 // "" when unknown; the agent package sets it (its --version, kept per
 // binary). Asked only for an agy-cli that doesn't declare usageCmdOnly
 // (PluginJudgesUsage): agy-cli may run another agy, its own copy in
 // magpie-agy-cli included, which this never sees (#9577).
-var AgyVersion func() string
+var Version func() string
 
 // AppGatewayOn says the Antigravity app's gateway is on in agy's
 // ~/.gemini/config/config.json, as agy-cli judges it (appGatewayOn): a
@@ -59,10 +59,10 @@ var AppGatewayOn = func() bool {
 // HasUsageCmd says the installed agy has `agy usage`: one of unknown
 // version doesn't.
 func HasUsageCmd() bool {
-	if AgyVersion == nil {
+	if Version == nil {
 		return false
 	}
-	v := AgyVersion()
+	v := Version()
 	// an answer that isn't a version is unknown: Newer is false for it
 	return semver.Newer(v, "0.0.0") && !semver.Newer(UsageCmdMin, v)
 }

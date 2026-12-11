@@ -13,9 +13,9 @@ import (
 // ClientID is the client OpenCode signs in as.
 const ClientID = "opencode-cli"
 
-// openCodeRefreshMargin is how long before it runs out a token is
+// refreshMargin is how long before it runs out a token is
 // refreshed (Credential.expiring).
-const openCodeRefreshMargin = 5 * time.Minute
+const refreshMargin = 5 * time.Minute
 
 // RefreshPause is how long a refresh that failed (not refused) is
 // not tried again; the token goes on while it lasts.
@@ -49,8 +49,8 @@ var Refreshing = make(chan struct{}, 1)
 // answer, under Refreshing.
 var RefreshFailed time.Time
 
-// OpenCodeAccountState is the sign-in as the GUI shows it: never a token.
-type OpenCodeAccountState struct {
+// AccountState is the sign-in as the GUI shows it: never a token.
+type AccountState struct {
 	SignedIn bool   `json:"signedIn"`
 	Email    string `json:"email,omitempty"`
 	Org      string `json:"org,omitempty"`
@@ -85,9 +85,9 @@ var Flows struct {
 // var for tests.
 var SlowDown = 5 * time.Second
 
-// OpenCodeSignInState is how the sign-in under way goes: "pending",
+// SignInState is how the sign-in under way goes: "pending",
 // "done" or "failed" with why, or "" when none is.
-func OpenCodeSignInState() (state, why string) {
+func SignInState() (state, why string) {
 	Flows.Lock()
 	defer Flows.Unlock()
 	if f := Flows.Now; f != nil {
@@ -96,8 +96,8 @@ func OpenCodeSignInState() (state, why string) {
 	return "", ""
 }
 
-// CancelOpenCodeSignIn stops waiting on the sign-in.
-func CancelOpenCodeSignIn() {
+// CancelSignIn stops waiting on the sign-in.
+func CancelSignIn() {
 	Flows.Lock()
 	defer Flows.Unlock()
 	if f := Flows.Now; f != nil {
@@ -115,12 +115,12 @@ type Org struct {
 }
 
 func Expiring(a Account, now time.Time) bool {
-	return a.Expires != 0 && a.Expires <= now.Add(openCodeRefreshMargin).UnixMilli()
+	return a.Expires != 0 && a.Expires <= now.Add(refreshMargin).UnixMilli()
 }
 
-// ErrOpenCodeEnded: signed out, or the Console ended the sign-in; its
+// ErrEnded: signed out, or the Console ended the sign-in; its
 // token is never sent again.
-var ErrOpenCodeEnded = errors.New("OpenCode ended the sign-in: sign in again")
+var ErrEnded = errors.New("OpenCode ended the sign-in: sign in again")
 
 // SignWith puts the account's token on req in place of the key
 // it was signed with, in every header the key went in.

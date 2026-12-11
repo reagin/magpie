@@ -22,7 +22,7 @@ func TestRefreshSavedClaudeUsage(t *testing.T) {
 	text.Store("Current session: 17% used\nCurrent week (all models): 38% used")
 	runs := fakeClaudeUsage(t, &text, nil)
 	var expectSaved atomic.Bool
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		runs.Add(1)
 		if expectSaved.Load() {
 			if dir != claudeAccountDir("max@x.com") {
@@ -106,7 +106,7 @@ func TestRefreshEveryReadsSavedClaude(t *testing.T) {
 	runs := fakeClaudeUsage(t, &text, nil)
 	var mu sync.Mutex
 	ran := map[string]int{}
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		runs.Add(1)
 		mu.Lock()
 		ran[dir]++
@@ -217,7 +217,7 @@ func TestSavedClaudeUsageKeepsRotatedSignIn(t *testing.T) {
 	text.Store("Current session: 17% used")
 	fakeClaudeUsage(t, &text, nil)
 	running, release := make(chan string, 1), make(chan struct{})
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		if dir == "" {
 			return text.Load().(string), nil
 		}
@@ -272,7 +272,7 @@ func TestSavedClaudeUsageSavesRotatedSignIn(t *testing.T) {
 	var text atomic.Value
 	text.Store("Current session: 17% used")
 	fakeClaudeUsage(t, &text, nil)
-	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageVia(func(_ context.Context, dir string) (string, error) {
 		if dir != "" {
 			writeFile(t, filepath.Join(dir, ".credentials.json"), map[string]any{"claudeAiOauth": map[string]any{
 				"accessToken": "tok-rotated", "refreshToken": "r-rotated",
@@ -325,7 +325,7 @@ func TestReadAllCardsReadsSavedClaude(t *testing.T) {
 	both := make(chan struct{})
 	var in atomic.Int32
 	var alone atomic.Bool
-	claude.UsageClaudeVia(func(ctx context.Context, dir string) (string, error) {
+	claude.UsageVia(func(ctx context.Context, dir string) (string, error) {
 		if dir != "" {
 			mu.Lock()
 			ran[dir]++
@@ -423,7 +423,7 @@ func TestRefreshEachReadsSideBySide(t *testing.T) {
 	both := make(chan struct{})
 	var in atomic.Int32
 	var alone atomic.Bool
-	claude.UsageClaudeVia(func(ctx context.Context, dir string) (string, error) {
+	claude.UsageVia(func(ctx context.Context, dir string) (string, error) {
 		if dir != "" {
 			if in.Add(1) == 2 {
 				close(both)

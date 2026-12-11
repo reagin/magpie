@@ -101,9 +101,9 @@ func TestCopilotEducationQuotaRefresh(t *testing.T) {
 		w.Write([]byte(`{"copilot_plan":"individual","access_type_sku":"free_educational_quota","quota_snapshots":{"chat":{"unlimited":true},"completions":{"unlimited":true},"premium_interactions":{"has_quota":true,"entitlement":200,"quota_remaining":200}}}`))
 	}))
 	defer srv.Close()
-	old := copilot.CopilotUserURL
-	copilot.CopilotUserURL = srv.URL
-	defer func() { copilot.CopilotUserURL = old }()
+	old := copilot.UserURL
+	copilot.UserURL = srv.URL
+	defer func() { copilot.UserURL = old }()
 	q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"})
 	if q.Error != "" || q.Plan != "Education" || q.AccessSKU != "free_educational_quota" || len(q.Windows) != 3 {
 		t.Fatalf("quota: %+v", q)

@@ -125,7 +125,7 @@ func TestSpawnAgentNamesEveryModelInCodex0169(t *testing.T) {
 				t.Run(fmt.Sprintf("%s, a lead on magpie's model, CodexPath %v, moved %v", sh.name, codexPath, moved), func(t *testing.T) {
 					path := "/v1/responses"
 					if codexPath {
-						path = codex.CodexPath + "/responses"
+						path = codex.Path + "/responses"
 					}
 					r := httptest.NewRequest("POST", path, nil)
 					r.Header.Set("User-Agent", "codex_exec/0.169.0 (Mac OS 27.2.0; arm64) unknown (codex_exec; 0.169.0)")

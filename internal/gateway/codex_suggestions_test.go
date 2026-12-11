@@ -55,7 +55,7 @@ func TestCodexSuggestionsMoved(t *testing.T) {
 				t.Fatalf("suggestions sent %q, want m2", got)
 			}
 			r := lastRoute(s)
-			if r.Kind != tc.source || r.Moved == nil || *r.Moved != (ModelMove{To: "fake/m2", Why: codex.MovedCodexSuggestions}) {
+			if r.Kind != tc.source || r.Moved == nil || *r.Moved != (ModelMove{To: "fake/m2", Why: codex.MovedSuggestions}) {
 				t.Fatalf("trace: kind %q moved %+v", r.Kind, r.Moved)
 			}
 			if rec := codexCall(t, s, "fake/m1", ""); rec.Code != 200 {
@@ -114,7 +114,7 @@ func TestCodexSuggestionsMovedOffChatGPT(t *testing.T) {
 	}
 	s := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"suggest prompts"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"suggest prompts"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("User-Agent", "Codex Desktop/26.1106.0 (Mac OS 26.2.0; arm64)")
@@ -131,7 +131,7 @@ func TestCodexSuggestionsMovedOffChatGPT(t *testing.T) {
 		t.Fatalf("ChatGPT was asked for %v", got)
 	}
 	r := lastRoute(s)
-	if r.Model != "gpt-6-luna" || r.Moved == nil || *r.Moved != (ModelMove{To: "fake/m2", Why: codex.MovedCodexSuggestions}) {
+	if r.Model != "gpt-6-luna" || r.Moved == nil || *r.Moved != (ModelMove{To: "fake/m2", Why: codex.MovedSuggestions}) {
 		t.Fatalf("trace: model %q moved %+v", r.Model, r.Moved)
 	}
 }

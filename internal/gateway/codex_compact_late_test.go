@@ -65,7 +65,7 @@ func TestCodexCompactLateSummaryCompactsLocallyInTime(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-late"))).WithContext(ctx)
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-late"))).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	began := time.Now()
 	New().Handler().ServeHTTP(rec, req)
@@ -106,7 +106,7 @@ func TestCodexCompactLeftBeforeAnsweredStillCounts(t *testing.T) {
 		cancel() // Codex gives up while the vendor says nothing
 	}()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(ctx)
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	s.Handler().ServeHTTP(rec, req)
 	if strings.Contains(rec.Body.String(), "response.completed") {
@@ -116,7 +116,7 @@ func TestCodexCompactLeftBeforeAnsweredStillCounts(t *testing.T) {
 	actx, acancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer acancel()
 	again := httptest.NewRecorder()
-	areq := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(actx)
+	areq := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(actx)
 	areq.Header.Set("Authorization", "Bearer chatgpt-token")
 	s.Handler().ServeHTTP(again, areq)
 	if again.Code != 400 || !strings.Contains(again.Body.String(), "times in a row") {

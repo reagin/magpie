@@ -151,7 +151,7 @@ func TestHubMCPToolsWhole(t *testing.T) {
 			t.Fatalf("%s listed %v", a, got)
 		}
 	}
-	if got := listedNames(t, readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, toolsList))); len(got) != len(many)+1 {
+	if got := listedNames(t, readMCP(t, hubPostAt(h, mcpserver.HubAll, here, toolsList))); len(got) != len(many)+1 {
 		t.Fatalf("any app listed %v", got)
 	}
 	s := settings.Load()
@@ -303,7 +303,7 @@ func TestHubMCPOtherAppsAskForToolsOnDemand(t *testing.T) {
 	}}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
-	asked := mcpserver.HubMCPAll + "?" + mcpserver.HubOnDemandQuery
+	asked := mcpserver.HubAll + "?" + mcpserver.HubOnDemandQuery
 
 	if got := listedNames(t, readMCP(t, hubPostAt(h, asked, here, toolsList))); !slices.Equal(got, []string{mcpserver.HubFindTool, mcpserver.HubCallTool, mcpserver.HubCodeTool}) {
 		t.Fatalf("asked for them on demand, listed %v", got)
@@ -320,7 +320,7 @@ func TestHubMCPOtherAppsAskForToolsOnDemand(t *testing.T) {
 		t.Fatalf("call_tool: %+v", ran)
 	}
 
-	for _, path := range []string{mcpserver.HubMCPAll, mcpserver.HubMCPAll + "?tools=all", mcpserver.HubMCPAll + "?other=on-demand"} {
+	for _, path := range []string{mcpserver.HubAll, mcpserver.HubAll + "?tools=all", mcpserver.HubAll + "?other=on-demand"} {
 		if got := listedNames(t, readMCP(t, hubPostAt(h, path, here, toolsList))); len(got) != len(many)+1 {
 			t.Fatalf("%s listed %v", path, got)
 		}

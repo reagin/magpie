@@ -25,9 +25,9 @@ func claudeLockAccounts(t *testing.T) (home, cred string) {
 	writeFile(t, profile, map[string]any{"oauthAccount": map[string]any{"emailAddress": "b@example.com", "accountUuid": "u-b"}})
 	forgetClaudeCredential()
 	rememberLogins(true)
-	old := claude.ClaudeHandedOver
-	t.Cleanup(func() { claude.ClaudeHandedOver = old })
-	claude.ClaudeHandedOver = func(string) {}
+	old := claude.HandedOver
+	t.Cleanup(func() { claude.HandedOver = old })
+	claude.HandedOver = func(string) {}
 	return home, cred
 }
 
@@ -142,7 +142,7 @@ func TestClaudeSwitchStaleAndHeldLocks(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := SwitchLogin("claude", "a@example.com")
-		if !errors.Is(err, claude.ErrClaudeLocked) {
+		if !errors.Is(err, claude.ErrLocked) {
 			t.Fatalf("got %v", err)
 		}
 		b, _ := os.ReadFile(cred)
@@ -164,9 +164,9 @@ func TestClaudeSwitchStaleAndHeldLocks(t *testing.T) {
 func TestClaudeSwitchWaitsForAnotherMagpiesRun(t *testing.T) {
 	claudeThree(t)
 	home := os.Getenv("HOME")
-	old := claude.ClaudeHandedOver
-	t.Cleanup(func() { claude.ClaudeHandedOver = old })
-	claude.ClaudeHandedOver = func(string) {}
+	old := claude.HandedOver
+	t.Cleanup(func() { claude.HandedOver = old })
+	claude.HandedOver = func(string) {}
 	dir, err := claudeSavedDir("max@x.com")
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestClaudeSwitchRunHeldAndLeft(t *testing.T) {
 			t.Fatal("not held")
 		}
 		defer unlock()
-		if err := SwitchLogin("claude", "max@x.com"); !errors.Is(err, claude.ErrClaudeRunning) {
+		if err := SwitchLogin("claude", "max@x.com"); !errors.Is(err, claude.ErrRunning) {
 			t.Fatalf("got %v", err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, ".claude", ".credentials.json"))
@@ -287,7 +287,7 @@ func TestClaudeForgetRefusedWhileAnotherMagpieRunsTheFolder(t *testing.T) {
 			t.Fatal("not held")
 		}
 		defer unlock()
-		if err := ForgetLogin("claude", "max@x.com"); !errors.Is(err, claude.ErrClaudeRunning) {
+		if err := ForgetLogin("claude", "max@x.com"); !errors.Is(err, claude.ErrRunning) {
 			t.Fatalf("got %v", err)
 		}
 		if _, err := os.Stat(claudeAccountDir("max@x.com")); err != nil {

@@ -92,7 +92,7 @@ func (f *fakeWarm) warmer(path string) codexWarmer {
 		}}
 }
 
-func (f *fakeWarm) run(t *testing.T, path, which string) []codex.CodexWarm {
+func (f *fakeWarm) run(t *testing.T, path, which string) []codex.Warm {
 	t.Helper()
 	return f.warmer(path).warmNow(context.Background(), which, nil)
 }

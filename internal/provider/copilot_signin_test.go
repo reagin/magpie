@@ -32,11 +32,11 @@ func copilotFlowServer(t *testing.T, token, user http.HandlerFunc) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
+	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.UserURL, copilot.GitHubUserURL
 	copilot.GitHubDeviceURL, copilot.GitHubTokenURL = srv.URL+"/login/device/code", srv.URL+"/login/oauth/access_token"
-	copilot.CopilotUserURL, copilot.GitHubUserURL = srv.URL+"/copilot_internal/user", srv.URL+"/user"
+	copilot.UserURL, copilot.GitHubUserURL = srv.URL+"/copilot_internal/user", srv.URL+"/user"
 	t.Cleanup(func() {
-		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.UserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
 	})
 }
 

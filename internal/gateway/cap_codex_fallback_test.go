@@ -33,7 +33,7 @@ func TestCappedLoneCodexAccountGoesToItsFallback(t *testing.T) {
 			}
 			post := func() *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
-				req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(fmt.Sprintf(`{"model":"gpt-5.5","stream":%v,"input":"hi"}`, stream)))
+				req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(fmt.Sprintf(`{"model":"gpt-5.5","stream":%v,"input":"hi"}`, stream)))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("chatgpt-account-id", "acct-1")
 				New().Handler().ServeHTTP(rec, req)

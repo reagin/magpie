@@ -7,22 +7,22 @@ import (
 	"time"
 )
 
-// CodexLimit is one of an account's windows as a reply tells it: the
+// Limit is one of an account's windows as a reply tells it: the
 // share used (0–100), how long the window runs, and when it renews (zero
 // when not said).
-type CodexLimit struct {
+type Limit struct {
 	Used   float64
 	Span   time.Duration
 	Resets time.Time
 }
 
-// CodexGoesOnCredits is whether a ChatGPT account goes on past its
+// GoesOnCredits is whether a ChatGPT account goes on past its
 // allowance on credits, told as Codex reads them (/wham/usage's credits,
 // the x-codex-credits-* headers, a codex.rate_limits event's credits):
 // unlimited, or holding them (has_credits) — a balance said and spent (0
 // or less) is none left, whatever has_credits says. A balance not said,
 // or not a number, is held.
-func CodexGoesOnCredits(has, unlimited bool, balance string) bool {
+func GoesOnCredits(has, unlimited bool, balance string) bool {
 	if unlimited {
 		return true
 	}

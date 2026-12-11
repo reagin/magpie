@@ -159,9 +159,9 @@ func TestImageMCPVideoModelAsked(t *testing.T) {
 	g := newGrokMedia(t)
 	s := New()
 	h := lanGuard(s.Handler())
-	was, wasPoll := mcpserver.ImageMCPWithin, imageMCPPoll
-	t.Cleanup(func() { mcpserver.ImageMCPWithin, imageMCPPoll = was, wasPoll })
-	mcpserver.ImageMCPWithin, imageMCPPoll = time.Minute, time.Millisecond
+	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })
+	mcpserver.ImageWithin, imageMCPPoll = time.Minute, time.Millisecond
 	const here = "127.0.0.1:5000"
 	enum, _ := mcpModelProp(t, h, here, mcpserver.GenerateVideoTool)
 	if len(enum) == 0 || !strings.HasPrefix(enum[0], "grok/") {

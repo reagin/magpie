@@ -106,12 +106,12 @@ func TurnWithin(window time.Duration, homes ...string) string {
 	return ""
 }
 
-// AgyTurnError is a switch of agy's sign-in held back by a turn under
+// TurnError is a switch of agy's sign-in held back by a turn under
 // way (TurnUnderWay): File is the conversation written to. The GUI
 // says it in the reader's language (code agy_turn).
-type AgyTurnError struct{ File string }
+type TurnError struct{ File string }
 
-func (e *AgyTurnError) Error() string {
+func (e *TurnError) Error() string {
 	return "agy or the Antigravity app is in the middle of a turn; switch once it has finished"
 }
 
@@ -122,10 +122,10 @@ func BackupPath() string { return filepath.Join(settings.Dir(), "agy-keyring-bac
 // SwitchedPath has the time magpie last switched agy's account.
 func SwitchedPath() string { return filepath.Join(settings.Dir(), "agy-switched-at") }
 
-// AgySwitchedAt is when magpie last switched agy's account, zero for
+// SwitchedAt is when magpie last switched agy's account, zero for
 // never: the Antigravity app started before it is still on the account
 // it had (agent.AppBehind).
-func AgySwitchedAt() time.Time {
+func SwitchedAt() time.Time {
 	b, err := os.ReadFile(SwitchedPath())
 	if err != nil {
 		return time.Time{}
@@ -136,33 +136,33 @@ func AgySwitchedAt() time.Time {
 
 // OnHeld is AgyOn's last reading, kept a while: the GUI's provider
 // list asks for it on every poll, and on macOS each read runs `security`.
-// A switch forgets it (ForgetAgyOn), so a switch made in magpie shows at
+// A switch forgets it (ForgetOn), so a switch made in magpie shows at
 // once; one made outside magpie shows within OnFor.
 var OnHeld struct {
 	sync.Mutex
 	At        time.Time
 	On, Where string
 	Err       error
-	// gen counts ForgetAgyOn: a read begun before a switch isn't kept
+	// gen counts ForgetOn: a read begun before a switch isn't kept
 	// over it
 	Gen int
 }
 
 const OnFor = 15 * time.Second
 
-func ForgetAgyOn() {
+func ForgetOn() {
 	OnHeld.Lock()
 	OnHeld.At = time.Time{}
 	OnHeld.Gen++
 	OnHeld.Unlock()
 }
 
-// AgySignIn is the account agy and the Antigravity app are signed in to,
+// SignIn is the account agy and the Antigravity app are signed in to,
 // beside agy-cli's accounts in magpie (MarkAgyOn): On it, Picked magpie's
 // own pick when that is another account (agy was signed in outside
 // magpie), Unread why it couldn't be read. All "" with Only switch agy's
 // sign-in off, or nothing stored.
-type AgySignIn struct {
+type SignIn struct {
 	On     string `json:"agyOn,omitempty"`
 	Picked string `json:"agyPicked,omitempty"`
 	Unread string `json:"agyUnread,omitempty"`
@@ -181,7 +181,7 @@ func AuthOf(raw json.RawMessage) (email, homeID string) {
 	return a.Metadata.Email, a.Metadata.AgyHome
 }
 
-func CLIKey(k string) bool { return k == AgyCLIID || strings.HasPrefix(k, AgyCLIID+"#") }
+func CLIKey(k string) bool { return k == CLIID || strings.HasPrefix(k, CLIID+"#") }
 
 // KeptID is the home the agy-cli plugin keeps an account of agy's
 // own in once agy holds another (signin.mjs keptHome): "own" and the

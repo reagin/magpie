@@ -1,4 +1,4 @@
-package provider
+package cursor
 
 import (
 	"context"
@@ -41,15 +41,15 @@ func TestCursorPickerModels(t *testing.T) {
 			{"name":"claude-4.5-haiku","clientDisplayName":"Haiku 4.5"}]}`)
 	}))
 	defer srv.Close()
-	old := cursorBase
-	cursorBase = srv.URL
-	defer func() { cursorBase = old }()
+	old := API
+	API = srv.URL
+	defer func() { API = old }()
 
 	have := []catalog.Model{{ID: "gpt-5.6-luna-low"}, {ID: "composer-2.5"}}
-	got := cursorPickerModels(context.Background(), "tok", have)
+	got := PickerModels(context.Background(), "tok", have)
 	want := []catalog.Model{
 		{ID: "glm-5.3", Name: "GLM-5.3", Context: 200000},
-		{ID: "glm-5.3-flash", Name: "GLM-5.3 Flash", Context: cursorContext("glm-5.3-flash", "GLM-5.3 Flash")},
+		{ID: "glm-5.3-flash", Name: "GLM-5.3 Flash", Context: Context("glm-5.3-flash", "GLM-5.3 Flash")},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -61,8 +61,8 @@ func TestCursorPickerModels(t *testing.T) {
 	}
 
 	// a picker Cursor can't give adds nothing
-	cursorBase = srv.URL + "/down"
-	if got := cursorPickerModels(context.Background(), "tok", have); len(got) != 0 {
+	API = srv.URL + "/down"
+	if got := PickerModels(context.Background(), "tok", have); len(got) != 0 {
 		t.Errorf("picker down: got %+v", got)
 	}
 }

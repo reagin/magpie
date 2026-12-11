@@ -48,14 +48,14 @@ func Part(block json.RawMessage, summary ir.Part) ir.Part {
 	return summary
 }
 
-// WithoutClaudeSeals is a Responses request body with no Claude block in
+// WithoutSeals is a Responses request body with no Claude block in
 // its reasoning items, for a Responses API: OpenAI would refuse the
 // envelope as invalid_encrypted_content, and Claude's thinking is no other
 // vendor's to read. An item keeps its summary, as it was before magpie
 // carried the block; one with none (a block signed with no text, or
 // redacted) goes. Every other item, and a body with none, goes byte for
 // byte.
-func WithoutClaudeSeals(body []byte) []byte {
+func WithoutSeals(body []byte) []byte {
 	if !fastjson.BodyHas(body, claudeseal.Mark) {
 		return body
 	}

@@ -56,7 +56,7 @@ func TestZenFreeAsOpenCode244(t *testing.T) {
 		tools = append(tools, tl.Function.Name)
 	}
 	// as the real gateway sends them, not as the other tests' fakes read them
-	t.Cleanup(opencode.OpenCodeGzipForTests(true))
+	t.Cleanup(opencode.GzipForTests(true))
 
 	if err := provider.Save(provider.Provider{ID: "zen", Name: "Zen", Key: "public",
 		Chat: "https://opencode.ai/zen/v1", Responses: "https://opencode.ai/zen/v1", Anthropic: "https://opencode.ai/zen",
@@ -75,7 +75,7 @@ func TestZenFreeAsOpenCode244(t *testing.T) {
 		raw, _ := io.ReadAll(r.Body)
 		r.Body.Close()
 		var m map[string]any
-		_ = json.Unmarshal(opencode.OpenCodePlain(r.Header, raw), &m)
+		_ = json.Unmarshal(opencode.Plain(r.Header, raw), &m)
 		got = append(got, seen{r.URL.Host + r.URL.Path, r.Header.Clone(), m, raw})
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}},
 			Body: io.NopCloser(strings.NewReader(chatSSE("hi", "", "")))}, nil
@@ -133,14 +133,14 @@ func TestZenFreeAsOpenCode244(t *testing.T) {
 		if !slices.Equal(names, want) {
 			t.Errorf("%s: headers\n got %v\nwant %v", c.name, names, want)
 		}
-		if r.h.Get("User-Agent") != opencode.OpenCodeUserAgent() || r.h.Get("Accept") != "*/*" {
+		if r.h.Get("User-Agent") != opencode.UserAgent() || r.h.Get("Accept") != "*/*" {
 			t.Errorf("%s: User-Agent %q Accept %q", c.name, r.h.Get("User-Agent"), r.h.Get("Accept"))
 		}
-		if p := r.h.Get("x-opencode-project"); p != opencode.OpenCodeProject(dir) {
-			t.Errorf("%s: project %q, want %q (%s's)", c.name, p, opencode.OpenCodeProject(dir), dir)
+		if p := r.h.Get("x-opencode-project"); p != opencode.Project(dir) {
+			t.Errorf("%s: project %q, want %q (%s's)", c.name, p, opencode.Project(dir), dir)
 		}
 		sys := systemText(r.body)
-		if !strings.Contains(sys, opencode.OpenCodeEnvironment(dir)) || strings.Count(sys, "<env>") != 1 {
+		if !strings.Contains(sys, opencode.Environment(dir)) || strings.Count(sys, "<env>") != 1 {
 			t.Errorf("%s: system prompt %q", c.name, sys)
 		}
 		if r.h.Get("Content-Encoding") != "gzip" || len(r.raw) < 2 || r.raw[0] != 0x1f || r.raw[1] != 0x8b || r.body == nil {
@@ -167,7 +167,7 @@ func TestZenFreeAsOpenCode244(t *testing.T) {
 			// the members in OpenCode's order, its output limit under
 			// max_completion_tokens (Claude Code's 10 kept), each
 			// tool's function as OpenCode writes it
-			plain := opencode.OpenCodePlain(r.h, r.raw)
+			plain := opencode.Plain(r.h, r.raw)
 			if keys := topKeys(t, plain); !slices.Equal(keys, capture.BodyKeys) {
 				t.Errorf("%s: body keys %v, OpenCode 2.4.4 sent %v", c.name, keys, capture.BodyKeys)
 			}
@@ -194,7 +194,7 @@ func TestZenFreeAsOpenCode244(t *testing.T) {
 	// OpenCode's own request through magpie: its block and project as it
 	// sent them, nothing added
 	got = nil
-	own := opencode.OpenCodeEnvironment("/somewhere/else")
+	own := opencode.Environment("/somewhere/else")
 	ownJSON, _ := json.Marshal("You are opencode.\n" + own)
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"zen/mimo-v2.6-flash-free","messages":[{"role":"system","content":`+string(ownJSON)+`},{"role":"user","content":"hi"}]}`))
 	req.Header.Set("x-opencode-project", "0123456789abcdef0123456789abcdef01234567")

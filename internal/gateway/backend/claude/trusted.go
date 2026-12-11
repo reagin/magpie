@@ -38,10 +38,10 @@ func Trusts(work string) (bool, error) {
 // Accepting the question records the first of these (TrustKeys'
 // form), which is why a worktree of a trusted checkout isn't asked about.
 func TrustedBy(projects map[string]bool, dir string) bool {
-	root := claudeGitRoot(dir)
+	root := gitRoot(dir)
 	key := dir
 	if root != "" {
-		key = claudeMainCheckout(root)
+		key = mainCheckout(root)
 	}
 	if projects[TrustKey(key)] {
 		return true
@@ -61,10 +61,10 @@ func TrustedBy(projects map[string]bool, dir string) bool {
 	}
 }
 
-// claudeGitRoot is the folder nearest dir, dir itself first, that holds a
+// gitRoot is the folder nearest dir, dir itself first, that holds a
 // .git, a folder or a file (a worktree's, a submodule's) or a link to
 // one, as Claude Code's findGitRoot takes it; "" when none does.
-func claudeGitRoot(dir string) string {
+func gitRoot(dir string) string {
 	for d := dir; ; {
 		if fi, err := os.Stat(filepath.Join(d, ".git")); err == nil && (fi.IsDir() || fi.Mode().IsRegular()) {
 			return d
@@ -77,14 +77,14 @@ func claudeGitRoot(dir string) string {
 	}
 }
 
-// claudeMainCheckout is the checkout a worktree at root was added from,
+// mainCheckout is the checkout a worktree at root was added from,
 // as Claude Code finds it: root's .git file names the worktree's git
 // folder (<common>/worktrees/<name>), whose commondir names the
 // repository's own and whose gitdir names root's .git back; the checkout
 // is the folder holding that common .git, or the common folder itself
 // for a bare repository. Anything else, a repository's own root and a
 // submodule's included, is root.
-func claudeMainCheckout(root string) string {
+func mainCheckout(root string) string {
 	b, err := os.ReadFile(filepath.Join(root, ".git"))
 	if err != nil {
 		return root // a folder, or unreadable

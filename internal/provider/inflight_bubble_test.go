@@ -52,7 +52,7 @@ func TestCopilotWSLReadInABubbleWaitedOutside(t *testing.T) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "no-copilot-here"))
-	oldSecret, oldDirs := copilot.CLISecret, copilot.CopilotWSLDirs
+	oldSecret, oldDirs := copilot.CLISecret, copilot.WSLDirs
 	copilot.CLISecret = func(string) string { return "" }
 	distro := filepath.Join(t.TempDir(), "home", "jia")
 	os.MkdirAll(filepath.Join(distro, ".copilot"), 0o700)
@@ -63,7 +63,7 @@ func TestCopilotWSLReadInABubbleWaitedOutside(t *testing.T) {
 }`), 0o600)
 	gate := make(chan struct{})
 	var reading atomic.Bool
-	copilot.CopilotWSLDirs = func() []string {
+	copilot.WSLDirs = func() []string {
 		reading.Store(true)
 		<-gate
 		return []string{filepath.Join(distro, ".copilot")}
@@ -81,7 +81,7 @@ func TestCopilotWSLReadInABubbleWaitedOutside(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		copilot.CLISecret, copilot.CopilotWSLDirs = oldSecret, oldDirs
+		copilot.CLISecret, copilot.WSLDirs = oldSecret, oldDirs
 		copilotWSL.Lock()
 		copilotWSL.at = time.Time{}
 		copilotWSL.Unlock()
@@ -183,11 +183,11 @@ func TestCopilotWSLWaitersGivingUpLeaveNothing(t *testing.T) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "no-copilot-here"))
-	oldSecret, oldDirs, oldWait := copilot.CLISecret, copilot.CopilotWSLDirs, copilot.WSLWait
+	oldSecret, oldDirs, oldWait := copilot.CLISecret, copilot.WSLDirs, copilot.WSLWait
 	copilot.CLISecret = func(string) string { return "" }
 	copilot.WSLWait = time.Millisecond
 	gate := make(chan struct{})
-	copilot.CopilotWSLDirs = func() []string { <-gate; return nil }
+	copilot.WSLDirs = func() []string { <-gate; return nil }
 	copilotWSL.Lock()
 	copilotWSL.at, copilotWSL.app, copilotWSL.ok = time.Time{}, copilotApp{}, false
 	copilotWSL.Unlock()
@@ -202,7 +202,7 @@ func TestCopilotWSLWaitersGivingUpLeaveNothing(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		copilot.CLISecret, copilot.CopilotWSLDirs, copilot.WSLWait = oldSecret, oldDirs, oldWait
+		copilot.CLISecret, copilot.WSLDirs, copilot.WSLWait = oldSecret, oldDirs, oldWait
 		copilotWSL.Lock()
 		copilotWSL.at = time.Time{}
 		copilotWSL.Unlock()

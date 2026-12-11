@@ -41,13 +41,13 @@ func (p *Provider) openCodeEndpoints() {
 		for _, f := range []struct {
 			have *string
 			to   string
-		}{{&p.Chat, opencode.OpenCodeGoChat}, {&p.Responses, opencode.OpenCodeGoChat}, {&p.Anthropic, opencode.OpenCodeGoAnthropic}} {
+		}{{&p.Chat, opencode.GoChat}, {&p.Responses, opencode.GoChat}, {&p.Anthropic, opencode.GoAnthropic}} {
 			if opencode.GoOld[strings.ToLower(*f.have)] {
 				*f.have = f.to
 			}
 		}
 		if strings.EqualFold(p.Gemini, "https://opencode.ai/inference/go/v1") {
-			p.Gemini = opencode.OpenCodeGoGemini
+			p.Gemini = opencode.GoGemini
 		}
 		root, catalogID = opencode.Root(cmp.Or(p.Chat, p.Responses, p.Anthropic, p.Gemini))
 		if strings.HasSuffix(root, "/inference/go") {

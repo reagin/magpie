@@ -245,7 +245,7 @@ func TestForeignPagesRefused(t *testing.T) {
 		{"GET", "/v1/realtime?model=plan/m1", ""},
 		{"POST", "/v1/images/generations", `{"model":"plan/m1","prompt":"hi"}`},
 		{"POST", "/v1/videos", `{"model":"plan/m1","prompt":"hi"}`},
-		{"POST", codex.CodexPath + "/responses", `{"model":"plan/m1","input":"hi"}`},
+		{"POST", codex.Path + "/responses", `{"model":"plan/m1","input":"hi"}`},
 		{"POST", "/mcp/notes", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
 		{"POST", "/_magpie/claude-mcp/tok", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
 		{"POST", provider.RemoteRefreshPath, ""},
@@ -736,7 +736,7 @@ func TestCORSPreflightFromLANReachesNothing(t *testing.T) {
 		return w
 	}
 	pf := map[string]string{"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization"}
-	for _, path := range []string{codex.CodexPath + "/responses", "/mcp/github", "/v1/models"} {
+	for _, path := range []string{codex.Path + "/responses", "/mcp/github", "/v1/models"} {
 		for _, origin := range []string{
 			"http://localhost:5173",     // a page on this computer
 			"http://127.0.0.1:8080",     // the same, by address

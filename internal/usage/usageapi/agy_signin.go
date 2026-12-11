@@ -24,12 +24,12 @@ const agyCLI = "agy-cli"
 // agySignIns is the record as one page of rows reads it, with each
 // conversation's look at its folder kept for the page.
 type agySignIns struct {
-	switches []antigravity.AgySwitch
+	switches []antigravity.Switch
 	own      map[string]bool
 }
 
 func readAgySignIns() agySignIns {
-	s, err := antigravity.AgySwitches()
+	s, err := antigravity.Switches()
 	if err != nil {
 		log.Printf("usage: magpie's record of agy's switches: %v", err)
 		return agySignIns{}
@@ -45,7 +45,7 @@ func (n namer) agySignedIn(lr *Row) {
 		(r.Agent != "agy" && r.Agent != "antigravity") {
 		return
 	}
-	who := antigravity.AgySignedInAt(n.agy.switches, r.Time)
+	who := antigravity.SignedInAt(n.agy.switches, r.Time)
 	if who == "" || !n.agy.onOwn(r.Agent, r.Session) {
 		return
 	}

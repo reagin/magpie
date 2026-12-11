@@ -104,7 +104,7 @@ func waitClaudeRuns(user string) error {
 		unlock, held := filelock.Lock(m, wait)
 		if !held {
 			if time.Since(start) >= wait {
-				return claude.ErrClaudeRunning
+				return claude.ErrRunning
 			}
 			continue // a file system without locks: nothing to wait on
 		}
@@ -160,7 +160,7 @@ func readSavedClaudeUsage(ctx context.Context, user string) ([]QuotaWindow, erro
 	if claudeTokenAccount(user) {
 		// its /usage shows the API cost view, which would read as no
 		// allowance at all: unknown, not run
-		return ws, claude.ErrClaudeSetupToken
+		return ws, claude.ErrSetupToken
 	}
 	err := inSavedClaudeDir(user, func(dir string) error {
 		var err error
@@ -193,7 +193,7 @@ func claudeSavedDir(user string) (string, error) {
 		// Claude Code's own, though a read just now found it signed in to
 		// none (claudeSignInUnsure): put here too, a second Claude Code
 		// would refresh the refresh token it holds and sign it out
-		return "", fmt.Errorf(claude.ErrClaudeHeld, user)
+		return "", fmt.Errorf(claude.ErrHeld, user)
 	}
 	if claude.SetupToken(ls[i].Auth) != "" {
 		// no sign-in to put there: the token goes in Claude Code's
@@ -592,7 +592,7 @@ func claudeLoggedOut(ls []savedLogin) bool {
 // (claude_auth.go) — a refusal of an earlier one says nothing of it.
 func claudeSignedOut(l savedLogin) string {
 	if l.Lapsed != "" && (l.Refused == "" || l.Refused == claudeLoginVersion(l)) {
-		if l.Lapsed == claude.LegacyClaudeLogoutLapse {
+		if l.Lapsed == claude.LegacyLogoutLapse {
 			return claude.LogoutLapse
 		}
 		return l.Lapsed
@@ -644,7 +644,7 @@ func ClaudeCodeMovedOff(user string) bool {
 	if named {
 		return !strings.EqualFold(strings.TrimSpace(on), strings.TrimSpace(user))
 	}
-	return !claude.SameClaudeUser(on, user)
+	return !claude.SameUser(on, user)
 }
 
 // claudeCodeOn is the account Claude Code itself is signed in to now, as

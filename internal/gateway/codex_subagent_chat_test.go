@@ -93,7 +93,7 @@ func TestCodexSubagentSealedTaskStaysOffAChatProvider(t *testing.T) {
 func TestCodexSubagentFollowsTheLeadWhenSet(t *testing.T) {
 	up := codexSubagentSetup(t)
 	token := chatRecordedOn(t, "token", "deepseek-v4.1-flash")
-	if err := provider.SetCodexSubagentModel(providercodex.CodexSubagentLead); err != nil {
+	if err := provider.SetCodexSubagentModel(providercodex.SubagentLead); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
@@ -134,7 +134,7 @@ func TestCodexSubagentFollowsTheLeadWhenSet(t *testing.T) {
 func TestCodexSubagentFollowsALeadOnCodexsOwnModel(t *testing.T) {
 	up := codexSubagentSetup(t)
 	token := chatRecordedOn(t, "token", "deepseek-v4.1-flash")
-	if err := provider.SetCodexSubagentModel(providercodex.CodexSubagentLead); err != nil {
+	if err := provider.SetCodexSubagentModel(providercodex.SubagentLead); err != nil {
 		t.Fatal(err)
 	}
 	s := New()

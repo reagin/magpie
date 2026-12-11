@@ -532,7 +532,7 @@ func newSubscriptionBridge() *subscriptionBridge {
 }
 
 func init() {
-	providerclaude.ClaudeHandedOver = func(user string) {
+	providerclaude.HandedOver = func(user string) {
 		claude.Bridges.Range(func(b, _ any) bool {
 			b.(*subscriptionBridge).handedOver(user)
 			return true
@@ -963,7 +963,7 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 			initSchema = schema
 		}
 	}
-	claude.NoteClaudeRun(code)
+	claude.NoteRun(code)
 	claude.NoteEntry(ctx, tui, code)
 	var cmd *exec.Cmd
 	if tui {
@@ -3762,8 +3762,8 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 				// went on as another account, which is read only for such
 				// an error
 				if user, own := claude.OwnerAccount(r.owned()); user != "" &&
-					providerclaude.ClaudeCodeSignInLost(errKind, envelope.APIErrorStatus, text) {
-					text = providerclaude.ClaudeSignInLostWords(text)
+					providerclaude.CodeSignInLost(errKind, envelope.APIErrorStatus, text) {
+					text = providerclaude.SignInLostWords(text)
 					if !(own && provider.ClaudeCodeMovedOff(user)) {
 						provider.NoteClaudeSignInFailure(user, r.loginVersion, text)
 					}

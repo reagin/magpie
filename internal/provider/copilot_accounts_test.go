@@ -51,10 +51,10 @@ func TestCopilotAccounts(t *testing.T) {
 		}
 	}))
 	defer gh.Close()
-	oldDev, oldTok, oldUser, oldCU, oldCT := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.CopilotUserURL, CopilotTokenURL
-	copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.CopilotUserURL, CopilotTokenURL = gh.URL+"/device", gh.URL+"/token", gh.URL+"/user", gh.URL+"/copilot_user", gh.URL+"/copilot_token"
+	oldDev, oldTok, oldUser, oldCU, oldCT := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.UserURL, CopilotTokenURL
+	copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.UserURL, CopilotTokenURL = gh.URL+"/device", gh.URL+"/token", gh.URL+"/user", gh.URL+"/copilot_user", gh.URL+"/copilot_token"
 	defer func() {
-		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.CopilotUserURL, CopilotTokenURL = oldDev, oldTok, oldUser, oldCU, oldCT
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.UserURL, CopilotTokenURL = oldDev, oldTok, oldUser, oldCU, oldCT
 	}()
 	copilotSessions = map[string]copilotSession{}
 

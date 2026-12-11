@@ -41,11 +41,11 @@ func goWindowServer(t *testing.T, goWord bool, caps map[string]int) (*Server, pr
 	}
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
-	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free", Free: goWord}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.GoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free", Free: goWord}}); err != nil {
 		t.Fatal(err)
 	}
 	p := provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Key: "sk-go-users-own",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic,
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic,
 		AccountCaps: caps}
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)

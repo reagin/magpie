@@ -30,8 +30,8 @@ import (
 // no call straddles one: a call before at was made on from, one after on
 // to, until the next switch. Only the record is read, never the keyring.
 
-// AgySwitch is one switch of agy's sign-in in the record.
-type AgySwitch struct {
+// Switch is one switch of agy's sign-in in the record.
+type Switch struct {
 	At   time.Time `json:"at"`
 	From string    `json:"from,omitempty"`
 	To   string    `json:"to"`
@@ -41,16 +41,16 @@ type AgySwitch struct {
 
 func SwitchesPath() string { return filepath.Join(settings.Dir(), "agy-switches.jsonl") }
 
-var agySwitchesMu sync.Mutex
+var switchesMu sync.Mutex
 
-// NoteAgySwitch adds a switch to the record.
-func NoteAgySwitch(s AgySwitch) error {
+// NoteSwitch adds a switch to the record.
+func NoteSwitch(s Switch) error {
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	agySwitchesMu.Lock()
-	defer agySwitchesMu.Unlock()
+	switchesMu.Lock()
+	defer switchesMu.Unlock()
 	path := SwitchesPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -75,18 +75,18 @@ func NoteAgySwitch(s AgySwitch) error {
 	return err
 }
 
-// parseAgySwitches reads the record's lines, by time. A line that isn't
+// parseSwitches reads the record's lines, by time. A line that isn't
 // a switch (one a crash cut short) is a gap: the account agy was on from
 // the switch before it to the one after is unknown.
-func parseAgySwitches(b []byte) ([]AgySwitch, error) {
-	var out []AgySwitch
+func parseSwitches(b []byte) ([]Switch, error) {
+	var out []Switch
 	gap := false
 	for line := range bytes.SplitSeq(b, []byte{'\n'}) {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
 			continue
 		}
-		var s AgySwitch
+		var s Switch
 		if err := json.Unmarshal(line, &s); err != nil || s.At.IsZero() || s.To == "" {
 			gap = true
 			continue
@@ -95,30 +95,30 @@ func parseAgySwitches(b []byte) ([]AgySwitch, error) {
 		out = append(out, s)
 	}
 	if gap { // after the last switch
-		out = append(out, AgySwitch{At: time.Unix(1<<40, 0), afterGap: true})
+		out = append(out, Switch{At: time.Unix(1<<40, 0), afterGap: true})
 	}
-	slices.SortStableFunc(out, func(a, b AgySwitch) int { return a.At.Compare(b.At) })
+	slices.SortStableFunc(out, func(a, b Switch) int { return a.At.Compare(b.At) })
 	return out, nil
 }
 
-// AgySwitches is the record of the switches magpie made of agy's own
+// Switches is the record of the switches magpie made of agy's own
 // sign-in, oldest first: none when it never made one. A record that can't
 // be read is an error, not "none".
-func AgySwitches() ([]AgySwitch, error) {
-	s, err := filememo.Read("agy switches", SwitchesPath(), parseAgySwitches)
+func Switches() ([]Switch, error) {
+	s, err := filememo.Read("agy switches", SwitchesPath(), parseSwitches)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	return s, err
 }
 
-// AgySignedInAt is the account agy's own sign-in held at t, by the
+// SignedInAt is the account agy's own sign-in held at t, by the
 // record: the account the last switch at or before t went to. "" when no
 // switch was made before t, or when the next switch found agy on another
 // account than the one this switch left it on (someone signed agy in
 // themselves between the two, at a time the record doesn't know).
-func AgySignedInAt(switches []AgySwitch, t time.Time) string {
-	i, _ := slices.BinarySearchFunc(switches, t, func(s AgySwitch, t time.Time) int {
+func SignedInAt(switches []Switch, t time.Time) string {
+	i, _ := slices.BinarySearchFunc(switches, t, func(s Switch, t time.Time) int {
 		if s.At.After(t) {
 			return 1
 		}

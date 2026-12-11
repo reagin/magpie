@@ -39,7 +39,7 @@ func openCodeUnavailable(status int, b []byte) bool {
 		return false
 	}
 	msg := apiError(b, "")
-	return strings.Contains(msg, "Model is unavailable") || opencode.OpenCodeNotIncluded(msg)
+	return strings.Contains(msg, "Model is unavailable") || opencode.NotIncluded(msg)
 }
 
 // openCodeGoToZenFree is the URL at Zen's free tier of a request on proto
@@ -90,13 +90,13 @@ func RetryOpenCodeFreeOnZen(p Provider, proto Protocol, req *http.Request, res *
 	body.Close()
 	// read plain: the body went gzipped (OpenCodeCompressed), and goes
 	// again to Zen as it went, with its header
-	model := gjson.GetBytes(opencode.OpenCodePlain(req.Header, sent), "model").String()
+	model := gjson.GetBytes(opencode.Plain(req.Header, sent), "model").String()
 	hint := fmt.Sprintf("OpenCode Go doesn't serve %s: pick a model the OpenCode Go provider lists", model)
 	zen := openCodeGoToZenFree(req.URL.String(), proto)
 	// Go saying its plan doesn't include the model is its word over
 	// models.dev's opencode-go, which can still list it as fetched before
 	// (hy4-flash-free, plugins#1818)
-	free := p.OpenCodeFree(model) || (p.IsOpenCode() && opencode.OpenCodeNotIncluded(apiError(b, "")) && opencode.ZenFreeModel(model))
+	free := p.OpenCodeFree(model) || (p.IsOpenCode() && opencode.NotIncluded(apiError(b, "")) && opencode.ZenFreeModel(model))
 	if free && zen != "" && proto != Gemini {
 		again := req.Clone(req.Context())
 		again.Body = io.NopCloser(bytes.NewReader(sent))

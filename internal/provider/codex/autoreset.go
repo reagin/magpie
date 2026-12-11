@@ -18,9 +18,9 @@ const (
 	ResetCaseExpiring = "expiring"
 )
 
-// CodexAutoResetWhen says at which of those times the Codex account user
+// AutoResetWhen says at which of those times the Codex account user
 // spends a reset by itself: both unless the user kept it to one.
-func CodexAutoResetWhen(user string) (week, expiring bool) {
+func AutoResetWhen(user string) (week, expiring bool) {
 	user = strings.ToLower(user)
 	s := settings.Load()
 	if user == "" || !slices.Contains(s.CodexAutoReset, user) {
@@ -35,37 +35,37 @@ func CodexAutoResetWhen(user string) (week, expiring bool) {
 	return true, true
 }
 
-// CodexAutoReset says whether the Codex account user spends a reset by
+// AutoReset says whether the Codex account user spends a reset by
 // itself at either time.
-func CodexAutoReset(user string) bool {
-	week, expiring := CodexAutoResetWhen(user)
+func AutoReset(user string) bool {
+	week, expiring := AutoResetWhen(user)
 	return week || expiring
 }
 
 // AutoResets says whether agent's account user spends its resets by
 // itself at either time; only a Codex account does.
 func AutoResets(agent, user string) bool {
-	return agent == "codex" && CodexAutoReset(user)
+	return agent == "codex" && AutoReset(user)
 }
 
 // AutoResetsWeek says whether agent's account user spends a reset by itself
 // once its week is used up and no other account can answer.
 func AutoResetsWeek(agent, user string) bool {
-	week, _ := CodexAutoResetWhen(user)
+	week, _ := AutoResetWhen(user)
 	return agent == "codex" && week
 }
 
 // AutoResetsExpiring says whether agent's account user spends the reset
 // about to run out by itself.
 func AutoResetsExpiring(agent, user string) bool {
-	_, expiring := CodexAutoResetWhen(user)
+	_, expiring := AutoResetWhen(user)
 	return agent == "codex" && expiring
 }
 
 // AutoResetWords says in a few words when user spends one by itself, for
 // the CLI and TUI: "" when it never does.
 func AutoResetWords(user string) string {
-	switch week, expiring := CodexAutoResetWhen(user); {
+	switch week, expiring := AutoResetWhen(user); {
 	case week && expiring:
 		return "auto"
 	case week:
@@ -76,15 +76,15 @@ func AutoResetWords(user string) string {
 	return ""
 }
 
-// SetCodexAutoReset turns that on or off for user, at both times.
-func SetCodexAutoReset(user string, on bool) error {
-	return setCodexAutoReset(user, on, on)
+// SetAutoReset turns that on or off for user, at both times.
+func SetAutoReset(user string, on bool) error {
+	return setAutoReset(user, on, on)
 }
 
-// SetCodexAutoResetCase turns one of the two times (ResetCaseWeek or
+// SetAutoResetCase turns one of the two times (ResetCaseWeek or
 // ResetCaseExpiring) on or off for user, the other kept as it is.
-func SetCodexAutoResetCase(user, when string, on bool) error {
-	week, expiring := CodexAutoResetWhen(strings.TrimSpace(user))
+func SetAutoResetCase(user, when string, on bool) error {
+	week, expiring := AutoResetWhen(strings.TrimSpace(user))
 	switch when {
 	case ResetCaseWeek:
 		week = on
@@ -93,10 +93,10 @@ func SetCodexAutoResetCase(user, when string, on bool) error {
 	default:
 		return fmt.Errorf("a reset is used by itself when the week runs out (%s) or before one expires (%s), not %q", ResetCaseWeek, ResetCaseExpiring, when)
 	}
-	return setCodexAutoReset(user, week, expiring)
+	return setAutoReset(user, week, expiring)
 }
 
-func setCodexAutoReset(user string, week, expiring bool) error {
+func setAutoReset(user string, week, expiring bool) error {
 	user = strings.ToLower(strings.TrimSpace(user))
 	s := settings.Load()
 	s.CodexAutoReset = slices.DeleteFunc(slices.Clone(s.CodexAutoReset), func(u string) bool { return u == user })
@@ -119,11 +119,11 @@ func setCodexAutoReset(user string, week, expiring bool) error {
 	return settings.Save(s)
 }
 
-// SetCodexResetLead sets how many minutes before a reset about to run out
+// SetResetLead sets how many minutes before a reset about to run out
 // unused it is spent (resetLead), for every account: from
 // settings.CodexResetLeadLeast to CodexResetLeadMost, or 0 for the default
 // half hour.
-func SetCodexResetLead(minutes int) error {
+func SetResetLead(minutes int) error {
 	if minutes != 0 && (minutes < settings.CodexResetLeadLeast || minutes > settings.CodexResetLeadMost) {
 		return fmt.Errorf("a reset about to expire is used from %d minutes to %d hours before it does, not %d minutes", settings.CodexResetLeadLeast, settings.CodexResetLeadMost/60, minutes)
 	}
@@ -132,12 +132,12 @@ func SetCodexResetLead(minutes int) error {
 	return settings.Save(s)
 }
 
-// SetCodexResetDays sets the days a reset may have left before it runs
+// SetResetDays sets the days a reset may have left before it runs
 // out for one to be used by itself, at either time and for every account:
 // at least least and at most most, each from 0 (no bound) to
 // settings.CodexResetDaysLimit, least no more than a most set. Using one
 // by hand is never held to them.
-func SetCodexResetDays(least, most int) error {
+func SetResetDays(least, most int) error {
 	if least < 0 || most < 0 || least > settings.CodexResetDaysLimit || most > settings.CodexResetDaysLimit {
 		return fmt.Errorf("a reset's days left are from 0 to %d, not %d to %d", settings.CodexResetDaysLimit, least, most)
 	}
@@ -149,10 +149,10 @@ func SetCodexResetDays(least, most int) error {
 	return settings.Save(s)
 }
 
-// SetCodexResetWait sets how many hours before a used-up week renews by
+// SetResetWait sets how many hours before a used-up week renews by
 // itself no reset is spent for it (settings' CodexResetWait), for every
 // account: from 1 to settings.CodexResetWaitMost, or 0 for never.
-func SetCodexResetWait(hours int) error {
+func SetResetWait(hours int) error {
 	if hours < 0 || hours > settings.CodexResetWaitMost {
 		return fmt.Errorf("a used-up week is waited for from 1 to %d hours before it renews, or 0 for never, not %d", settings.CodexResetWaitMost, hours)
 	}

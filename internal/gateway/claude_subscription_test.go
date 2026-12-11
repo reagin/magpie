@@ -130,7 +130,7 @@ func TestClaudeCLIEffortXHigh(t *testing.T) {
 }
 
 func TestCleanClaudeEnvRemovesGatewayOverrides(t *testing.T) {
-	got := claude.CleanClaudeEnv([]string{
+	got := claude.CleanEnv([]string{
 		"PATH=/bin", "ANTHROPIC_BASE_URL=http://127.0.0.1:3425",
 		"ANTHROPIC_API_KEY=x", "ANTHROPIC_AUTH_TOKEN=y", "CLAUDECODE=1",
 		"CLAUDE_CODE_ENTRYPOINT=cli", "CLAUDE_CODE_SSE_PORT=9999", "KEEP=yes",
@@ -157,7 +157,7 @@ func TestCleanClaudeEnvRemovesGatewayOverrides(t *testing.T) {
 func TestCleanClaudeEnvRemovesMCPToolTimeout(t *testing.T) {
 	in := []string{"PATH=/bin", "MCP_TOOL_TIMEOUT=30000", "KEEP=yes"}
 	for name, got := range map[string][]string{
-		"one-off": claude.CleanClaudeEnv(in),
+		"one-off": claude.CleanEnv(in),
 		"turn":    claude.RunEnv(in, "1h"),
 	} {
 		joined := strings.Join(got, "\n")
@@ -182,7 +182,7 @@ func TestClaudeRunsDisableArtifact(t *testing.T) {
 	} {
 		for name, build := range map[string]func([]string) []string{
 			"turn":    func(env []string) []string { return claude.RunEnv(env, "1h") },
-			"one-off": claude.CleanClaudeEnv,
+			"one-off": claude.CleanEnv,
 		} {
 			env := append([]string{"PATH=/bin", "KEEP=yes"}, own...)
 			got := build(env)
@@ -208,7 +208,7 @@ func TestClaudeArtifactSettingReachesWSL(t *testing.T) {
 	cli := claude.CLI{Wsl: &wslrun.Tool{Distro: "Ubuntu"}}
 	for name, env := range map[string][]string{
 		"turn":    claude.RunEnv(nil, "1h"),
-		"one-off": claude.CleanClaudeEnv(nil),
+		"one-off": claude.CleanEnv(nil),
 	} {
 		var names []string
 		for _, e := range cli.Env(env, "") {
@@ -471,17 +471,17 @@ func TestClaudeOwnWebSearchStaysInside(t *testing.T) {
 func TestClaudeLimits(t *testing.T) {
 	got := claude.Limits(json.RawMessage(`{"status":"allowed","resetsAt":1800000000,"rateLimitType":"five_hour","utilization":0.42,
 		"unifiedWindows":{"five_hour":{"utilization":0.42,"resetsAt":1800000000},"seven_day":{"utilization":0.1,"resetsAt":1800500000}}}`))
-	slices.SortFunc(got, func(a, b providerclaude.ClaudeLimit) int { return strings.Compare(a.Kind, b.Kind) })
+	slices.SortFunc(got, func(a, b providerclaude.Limit) int { return strings.Compare(a.Kind, b.Kind) })
 	// the status is the five hours', the window rateLimitType names; the week told none
-	want := []providerclaude.ClaudeLimit{{Kind: "five_hour", Used: 0.42, ResetsAt: 1800000000, Status: "allowed"}, {Kind: "seven_day", Used: 0.1, ResetsAt: 1800500000}}
+	want := []providerclaude.Limit{{Kind: "five_hour", Used: 0.42, ResetsAt: 1800000000, Status: "allowed"}, {Kind: "seven_day", Used: 0.1, ResetsAt: 1800500000}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("windows: %+v", got)
 	}
 	// without the windows: the one it is about, and one turned away is full
-	if got := claude.Limits(json.RawMessage(`{"status":"allowed_warning","rateLimitType":"seven_day","utilization":0.9,"resetsAt":5}`)); !slices.Equal(got, []providerclaude.ClaudeLimit{{Kind: "seven_day", Used: 0.9, ResetsAt: 5, Status: "allowed_warning"}}) {
+	if got := claude.Limits(json.RawMessage(`{"status":"allowed_warning","rateLimitType":"seven_day","utilization":0.9,"resetsAt":5}`)); !slices.Equal(got, []providerclaude.Limit{{Kind: "seven_day", Used: 0.9, ResetsAt: 5, Status: "allowed_warning"}}) {
 		t.Fatalf("top level: %+v", got)
 	}
-	if got := claude.Limits(json.RawMessage(`{"status":"rejected","rateLimitType":"five_hour","resetsAt":7}`)); !slices.Equal(got, []providerclaude.ClaudeLimit{{Kind: "five_hour", Used: 1, ResetsAt: 7, Status: "rejected"}}) {
+	if got := claude.Limits(json.RawMessage(`{"status":"rejected","rateLimitType":"five_hour","resetsAt":7}`)); !slices.Equal(got, []providerclaude.Limit{{Kind: "five_hour", Used: 1, ResetsAt: 7, Status: "rejected"}}) {
 		t.Fatalf("rejected: %+v", got)
 	}
 	if got := claude.Limits(json.RawMessage(`{"status":"allowed"}`)); len(got) != 0 {

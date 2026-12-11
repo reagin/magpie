@@ -6,29 +6,29 @@ import (
 	"time"
 )
 
-// CodexAppCrashed and CodexAppRelaunch are set by the agent package.
-// CodexAppCrashed says whether the Codex app logged the page it shows
+// AppCrashed and AppRelaunch are set by the agent package.
+// AppCrashed says whether the Codex app logged the page it shows
 // when it can't go on (fatal_error_broadcasted) at or after since, and
-// when; known false when its logs can't be read. CodexAppRelaunch quits
+// when; known false when its logs can't be read. AppRelaunch quits
 // the app and opens it again, erring where it can't.
 var (
-	CodexAppCrashed  func(since time.Time) (at time.Time, crashed, known bool)
-	CodexAppRelaunch func(ctx context.Context) error
+	AppCrashed  func(since time.Time) (at time.Time, crashed, known bool)
+	AppRelaunch func(ctx context.Context) error
 	// AppCrashWait is how long after an end the logs are read: the
 	// app logs the page within seconds of the new app-server's start
 	AppCrashWait = 60 * time.Second
 )
 
-// WatchCodexAppCrash starts reading the app's logs for the page, from
+// WatchAppCrash starts reading the app's logs for the page, from
 // now, or carries a watch already running on to now's window.
-func WatchCodexAppCrash(now time.Time) {
+func WatchAppCrash(now time.Time) {
 	c := &App
 	c.Lock()
 	defer c.Unlock()
-	WatchCodexAppCrashLocked(now)
+	WatchAppCrashLocked(now)
 }
 
-func WatchCodexAppCrashLocked(now time.Time) {
+func WatchAppCrashLocked(now time.Time) {
 	c := &App
 	if c.CrashBy.IsZero() || c.CrashSince.After(now) {
 		c.CrashSince = now
@@ -36,10 +36,10 @@ func WatchCodexAppCrashLocked(now time.Time) {
 	c.CrashBy = now.Add(AppCrashWait)
 }
 
-// CodexAppSnagged is whether the Codex app showed the page it shows when
+// AppSnagged is whether the Codex app showed the page it shows when
 // it can't go on after magpie restarted its app-server, and magpie
 // couldn't reopen it: the user quits it and opens it again.
-func CodexAppSnagged() bool {
+func AppSnagged() bool {
 	c := &App
 	c.Lock()
 	defer c.Unlock()

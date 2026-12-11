@@ -55,7 +55,7 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 	case "tools/list":
 		t := searchTool(nil)
 		return map[string]any{"tools": []any{map[string]any{
-			"name":        mcpserver.SearchMCPTool,
+			"name":        mcpserver.SearchTool,
 			"title":       "Web search",
 			"description": t.Description,
 			"inputSchema": json.RawMessage(searchMCPSchema(settings.Shared().SearchPages())),
@@ -77,12 +77,12 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 		var said string
 		var err error
 		switch p.Name {
-		case mcpserver.SearchMCPTool:
+		case mcpserver.SearchTool:
 			said, err = s.searchMCPRun(r, strings.TrimSpace(p.Arguments.Query), websearch.CountArg(p.Arguments.Count), p.Arguments.Args.Scope())
 		case fetchMCPTool:
 			said, err = s.fetchMCPRun(r, p.Arguments.fetchArgs)
 		default:
-			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.SearchMCPTool + " and " + fetchMCPTool}
+			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.SearchTool + " and " + fetchMCPTool}
 		}
 		if err != nil {
 			return mcpserver.ToolResult(err.Error(), true), nil
@@ -98,7 +98,7 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 // through searchHitsMost), else the count the user set (searchCount).
 func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *websearch.Scope) (string, error) {
 	if query == "" {
-		return "", mcpserver.SearchMCPError("web_search needs a query")
+		return "", mcpserver.SearchError("web_search needs a query")
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(query)), "", limitClock())
 	if err != nil {
@@ -120,7 +120,7 @@ func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *
 		if errors.Is(err, errNoSearcher) {
 			msg += ": add a search API in magpie's Settings → Models → Web search (or magpie search add <api> <key>), or a provider that can search"
 		}
-		return "", mcpserver.SearchMCPError(msg)
+		return "", mcpserver.SearchError(msg)
 	}
 	// what was masked on the way out (maskedQuery, or the searcher's
 	// request) is the agent's own: it gets it back

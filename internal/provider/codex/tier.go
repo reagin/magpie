@@ -8,8 +8,8 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// SetCodexServiceTier sets settings.CodexServiceTier.
-func SetCodexServiceTier(tier string) error {
+// SetServiceTier sets settings.CodexServiceTier.
+func SetServiceTier(tier string) error {
 	tier = strings.TrimSpace(tier)
 	if !slices.Contains(settings.CodexServiceTiers, tier) {
 		return fmt.Errorf("Codex's service tier must be one of %q, not %q", settings.CodexServiceTiers[1:], tier)
@@ -22,9 +22,9 @@ func SetCodexServiceTier(tier string) error {
 	return settings.Save(s)
 }
 
-// SetCodexOpen sets what Codex opens in from its Agents row menu: "",
+// SetOpen sets what Codex opens in from its Agents row menu: "",
 // "app" or "terminal" (Yink88564391 on X).
-func SetCodexOpen(v string) error {
+func SetOpen(v string) error {
 	v = strings.TrimSpace(v)
 	if !slices.Contains(settings.CodexOpens, v) {
 		return fmt.Errorf("Open Codex with must be one of %q, not %q", settings.CodexOpens[1:], v)
@@ -37,8 +37,8 @@ func SetCodexOpen(v string) error {
 	return settings.Save(s)
 }
 
-// SetCodexClient sets settings.CodexClient.
-func SetCodexClient(v string) error {
+// SetClient sets settings.CodexClient.
+func SetClient(v string) error {
 	v = strings.TrimSpace(v)
 	if !slices.Contains(settings.CodexClients, v) {
 		return fmt.Errorf("the Codex client must be one of %q, not %q", settings.CodexClients[1:], v)

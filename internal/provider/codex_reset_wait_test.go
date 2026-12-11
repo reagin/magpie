@@ -18,7 +18,7 @@ import (
 // is used by itself for it, in a sandbox HOME.
 func setResetWait(t *testing.T, hours int) {
 	t.Helper()
-	if err := codex.SetCodexResetWait(hours); err != nil {
+	if err := codex.SetResetWait(hours); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -62,7 +62,7 @@ func TestSetCodexResetWait(t *testing.T) {
 		t.Fatalf("unset waits %v, want none", s.ResetWait())
 	}
 	for _, h := range []int{-1, settings.CodexResetWaitMost + 1} {
-		if err := codex.SetCodexResetWait(h); err == nil {
+		if err := codex.SetResetWait(h); err == nil {
 			t.Errorf("%d taken", h)
 		}
 	}
@@ -152,7 +152,7 @@ func TestWeekResetWaitsForRenewal(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			signIn(t)
 			spent := fakeWeekRenewing(t, c.weekIn, c.cards)
-			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+			if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			setResetWait(t, c.wait)
@@ -209,7 +209,7 @@ func TestWeekCreditsGoingWaitsForRenewal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			home := signIn(t)
 			forgetWeekCredits(t)
-			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+			if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			setResetWait(t, c.wait)

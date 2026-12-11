@@ -2200,7 +2200,7 @@ func modelRetired(status int, body []byte) bool {
 	// OpenCode Go's 400 for a model its plan doesn't include ("Model
 	// hy4-flash-free isn't included in OpenCode Go", plugins#1818) is
 	// about the model alone, as its 410 for one deprecated is
-	return retiredWords.Match(body) || opencode.OpenCodeNotIncluded(string(body))
+	return retiredWords.Match(body) || opencode.NotIncluded(string(body))
 }
 
 // zenModelGone is OpenCode Zen's 401 for a model it no longer serves,
@@ -2494,7 +2494,7 @@ func riskRefused(c candidate, status int, header http.Header, body []byte) bool 
 		return false
 	}
 	status = carriedStatus(status, body)
-	return !googleSuspended(c.p, status, body) && !claudeAccountOff(c.p, status, body) && !fastjson.BodyHas(wordsOf(body), copilot.CopilotToSHint)
+	return !googleSuspended(c.p, status, body) && !claudeAccountOff(c.p, status, body) && !fastjson.BodyHas(wordsOf(body), copilot.ToSHint)
 }
 
 // elsewhereWeighed is elsewhere on a list of candidates beside their

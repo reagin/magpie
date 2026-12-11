@@ -40,24 +40,24 @@ func (e *Full) Error() string {
 
 // RunsMost is how many Claude Code processes may run at once, and
 // what says so: the user's claudeRunsMost, else what this machine's memory
-// holds (claudeMemRuns), else 0, no bound.
+// holds (memRuns), else 0, no bound.
 func RunsMost() (int, string) {
 	if n := settings.Shared().ClaudeRunsMost; n > 0 {
 		return n, "claudeRunsMost in settings"
 	}
-	return claudeMemRuns()
+	return memRuns()
 }
 
 // ClaudeMemRuns is how many Claude Code processes this machine's memory
 // holds, and why; 0 when not bounded by it (`magpie claude-code runs`).
-func ClaudeMemRuns() (int, string) { return claudeMemRuns() }
+func ClaudeMemRuns() (int, string) { return memRuns() }
 
 // The memory a Claude Code process is given, and what is kept for magpie
 // and the rest of the machine, as the bound is sized from memory: 512 MiB
 // holds 2, 1 GiB 6.
 const (
-	claudeRunMiB     = 128
-	claudeReserveMiB = 256
+	runMiB     = 128
+	reserveMiB = 256
 )
 
 var MemRuns struct {
@@ -67,13 +67,13 @@ var MemRuns struct {
 	Why   string
 }
 
-// claudeMemRuns is how many Claude Code processes this machine's memory
-// holds: (limit - claudeReserveMiB) / claudeRunMiB, 1 at least, the
+// memRuns is how many Claude Code processes this machine's memory
+// holds: (limit - reserveMiB) / runMiB, 1 at least, the
 // limit the least of the cgroup's memory.max and memory.high (v1: its
 // memory.limit_in_bytes) and MemTotal. A machine whose memory can't be
 // read, or that isn't Linux, has no bound from it (0): a limit not known
 // is not a small one. It is read once.
-func claudeMemRuns() (int, string) {
+func memRuns() (int, string) {
 	MemRuns.Lock()
 	defer MemRuns.Unlock()
 	if !MemRuns.Known {
@@ -89,7 +89,7 @@ func claudeMemRuns() (int, string) {
 
 // RunsFor is how many Claude Code processes limit bytes of memory hold.
 func RunsFor(limit int64) int {
-	return max(int((limit>>20-claudeReserveMiB)/claudeRunMiB), 1)
+	return max(int((limit>>20-reserveMiB)/runMiB), 1)
 }
 
 // MemGOOS and MemRoot are the system MemLimit reads, and the root its

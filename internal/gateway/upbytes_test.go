@@ -117,7 +117,7 @@ func TestCodexOwnTurnKeepsUpBytes(t *testing.T) {
 	codexChatGPTAuth(t, "me@example.com")
 	rec := httptest.NewRecorder()
 	turn := `{"model":"gpt-5.5","stream":true,"input":"` + strings.Repeat("the same words again ", 400) + `"}`
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(turn))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(turn))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	New().Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {

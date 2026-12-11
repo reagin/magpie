@@ -136,9 +136,9 @@ func TestImageMCPVideoBusyIsPending(t *testing.T) {
 	}
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	h := lanGuard(s.Handler())
-	was, wasPoll := mcpserver.ImageMCPWithin, imageMCPPoll
-	t.Cleanup(func() { mcpserver.ImageMCPWithin, imageMCPPoll = was, wasPoll })
-	mcpserver.ImageMCPWithin, imageMCPPoll = 0, time.Millisecond
+	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })
+	mcpserver.ImageWithin, imageMCPPoll = 0, time.Millisecond
 
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a magpie lands"})))
 	text := m.Result.Content[0].Text
@@ -158,7 +158,7 @@ func TestImageMCPVideoBusyIsPending(t *testing.T) {
 	}
 
 	// waited on, the hold is waited out and the video had
-	mcpserver.ImageMCPWithin = 20 * time.Second
+	mcpserver.ImageWithin = 20 * time.Second
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id})))
 	if u := urlsIn(m.Result.Content[0].Text); m.Result.IsError || len(u) != 1 || !strings.HasSuffix(u[0], "/content") || m.meta(mcpserver.PendingMeta) != "" {
 		t.Fatalf("waited on: %+v", m)

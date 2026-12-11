@@ -59,7 +59,7 @@ func TestEncodedBodiesOnEveryRoute(t *testing.T) {
 		{"/v1/messages/count_tokens", provider.Anthropic, true},
 		{"/v1beta/models/fake/m1:generateContent", provider.Chat, false},
 		{"/v1beta/models/fake/m1:countTokens", provider.Chat, true},
-		{codex.CodexPath + "/responses", provider.Responses, false},
+		{codex.Path + "/responses", provider.Responses, false},
 	} {
 		for _, enc := range []string{"", "identity", "gzip", "zstd"} {
 			t.Run(tc.path+"/"+enc, func(t *testing.T) {
@@ -119,7 +119,7 @@ func TestEncodedEmbeddingsBody(t *testing.T) {
 // body that inflates past it is refused, on every route.
 func TestEncodedBodyInflatedPastLimit(t *testing.T) {
 	big := []byte(`{"model":"fake/m1","input":"` + strings.Repeat("x", 4096) + `"}`)
-	for _, path := range []string{"/v1/responses", "/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1beta/models/fake/m1:generateContent", "/v1/embeddings", "/v1/images/generations", "/v1/videos", codex.CodexPath + "/responses"} {
+	for _, path := range []string{"/v1/responses", "/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1beta/models/fake/m1:generateContent", "/v1/embeddings", "/v1/images/generations", "/v1/videos", codex.Path + "/responses"} {
 		for _, enc := range []string{"gzip", "zstd"} {
 			t.Run(path+"/"+enc, func(t *testing.T) {
 				f := &fake{t: t}
@@ -146,7 +146,7 @@ func TestEncodedBodyInflatedPastLimit(t *testing.T) {
 // A body in an encoding magpie can't read is refused 415, saying which,
 // rather than read as broken JSON.
 func TestUnknownBodyEncodingRefused(t *testing.T) {
-	for _, path := range []string{"/v1/responses", "/v1/chat/completions", "/v1/messages", "/v1beta/models/fake/m1:generateContent", codex.CodexPath + "/responses"} {
+	for _, path := range []string{"/v1/responses", "/v1/chat/completions", "/v1/messages", "/v1beta/models/fake/m1:generateContent", codex.Path + "/responses"} {
 		t.Run(path, func(t *testing.T) {
 			f := &fake{t: t}
 			setup(t, provider.Chat, f)

@@ -851,7 +851,7 @@ func dashScopeRate(p provider.Provider, status int, body []byte) bool {
 // as failure says, and rests as before.
 func failureOf(c candidate, status int, body []byte) string {
 	status = carriedStatus(status, body)
-	if status >= 400 && c.p.Account != nil && c.p.Account.Agent == "claude" && providerclaude.ClaudeSignInRequired(string(body)) {
+	if status >= 400 && c.p.Account != nil && c.p.Account.Agent == "claude" && providerclaude.SignInRequired(string(body)) {
 		return failAuth
 	}
 	// a subscription's sign-in its vendor revoked (#1793): no wait mends it
@@ -953,7 +953,7 @@ func copilotBackoff(c candidate, now time.Time) (time.Duration, int) {
 // yidasanqian on X). magpie's own words, which no vendor says, so they
 // are read whoever answered.
 func restrictedSaid(status int, body []byte) bool {
-	return status >= 400 && (fastjson.BodyHas(body, provider.WBRestrictedHint) || fastjson.BodyHas(body, provider.ZCodeRestrictedHint) || fastjson.BodyHas(body, copilot.CopilotToSHint))
+	return status >= 400 && (fastjson.BodyHas(body, provider.WBRestrictedHint) || fastjson.BodyHas(body, provider.ZCodeRestrictedHint) || fastjson.BodyHas(body, copilot.ToSHint))
 }
 
 // restrictedRefused says p's vendor restricted the account: magpie's words

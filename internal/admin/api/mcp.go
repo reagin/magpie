@@ -94,7 +94,7 @@ func mcpState() (mcpJSON, error) {
 	if err != nil {
 		return mcpJSON{}, err
 	}
-	out := mcpJSON{Servers: []mcpServerJSON{}, Path: mcpserver.HubMCPAll}
+	out := mcpJSON{Servers: []mcpServerJSON{}, Path: mcpserver.HubAll}
 	for _, s := range list {
 		j := mcpServerJSON{Server: masked(s)}
 		if s.Transport == "http" {

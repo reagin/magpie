@@ -21,16 +21,16 @@ func TestOwnMCPRejectsOversizedBody(t *testing.T) {
 		path  string
 		limit int
 	}{
-		{"vision", mcpserver.VisionMCPPath, mcpserver.VisionMCPBody},
-		{"search", mcpserver.SearchMCPPath, 1 << 20},
-		{"tools", mcpserver.ToolsMCPPath, mcpserver.ToolsMCPBody},
-		{"hub", mcpserver.HubMCPPath + "claude", mcpserver.HubBody},
+		{"vision", mcpserver.VisionPath, mcpserver.VisionBody},
+		{"search", mcpserver.SearchPath, 1 << 20},
+		{"tools", mcpserver.ToolsPath, mcpserver.ToolsBody},
+		{"hub", mcpserver.HubPath + "claude", mcpserver.HubBody},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, upstream := eyed(t)
 			h := lanGuard(s.Handler())
 			call := `{"jsonrpc":"2.0","id":1,"method":"ping"}`
-			if tc.path == mcpserver.VisionMCPPath {
+			if tc.path == mcpserver.VisionPath {
 				call = analyzeCall("https://image.invalid/screenshot.png", "Read the screenshot")
 			}
 			bounded := call + strings.Repeat(" ", tc.limit-len(call))

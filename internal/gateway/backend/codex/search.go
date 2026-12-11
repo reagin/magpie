@@ -8,7 +8,7 @@ import (
 
 // AlphaSearchPath is where Codex's own web search, its web.run tool, goes:
 // "alpha/search" under the model provider's base URL, so /v1/alpha/search
-// on magpie's provider and CodexPath+"/alpha/search" when Codex is signed in
+// on magpie's provider and Path+"/alpha/search" when Codex is signed in
 // to ChatGPT. Codex offers web.run since 0.143 for a provider that sends
 // x-openai-actor-authorization, as magpie's does, on a model whose catalog
 // entry says use_responses_lite, as a ChatGPT account's do in magpie

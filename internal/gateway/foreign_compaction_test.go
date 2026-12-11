@@ -85,7 +85,7 @@ func TestForeignCompactionToGrok(t *testing.T) {
 	turn := func(items ...string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
 		req.Header.Set("session_id", "thread-compacted")
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -142,7 +142,7 @@ func TestForeignContextCompactionToGrok(t *testing.T) {
 	turn := func(items ...string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
 		req.Header.Set("session_id", "thread-context-compacted")
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()

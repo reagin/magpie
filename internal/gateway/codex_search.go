@@ -187,7 +187,7 @@ func (s *Server) alphaSearchAsked(w http.ResponseWriter, r *http.Request, body [
 			continue
 		}
 		for k, vs := range r.Header {
-			if codex.CodexHeader(k) {
+			if codex.Header(k) {
 				req.Header[k] = vs
 			}
 		}

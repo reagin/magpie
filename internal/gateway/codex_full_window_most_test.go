@@ -70,7 +70,7 @@ func TestCodexFullWindowTakesTheEntrysMost(t *testing.T) {
 			t.Helper()
 			ask := func() []byte {
 				rec := httptest.NewRecorder()
-				req := httptest.NewRequest("GET", codex.CodexPath+"/models", nil)
+				req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				New().Handler().ServeHTTP(rec, req)
 				if rec.Code != http.StatusOK {

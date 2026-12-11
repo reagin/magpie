@@ -150,7 +150,7 @@ func setClaudeEnvTokenLocked(token string) error {
 		return writeClaudeTokenRecord("")
 	}
 	if has && !ours && cur != "" {
-		return fmt.Errorf(claude.ErrClaudeOwnToken, path)
+		return fmt.Errorf(claude.ErrOwnToken, path)
 	}
 	// what is about to be written is kept first: a crash between the two
 	// then leaves a record of a value that isn't there, never a value of

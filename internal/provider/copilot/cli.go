@@ -23,9 +23,9 @@ var CLIHeaders = map[string]string{
 	"User-Agent":             "copilot/1.0.88",
 }
 
-// CopilotUserURL says where an account's Copilot API is; a var so tests can
+// UserURL says where an account's Copilot API is; a var so tests can
 // point it elsewhere.
-var CopilotUserURL = "https://api.github.com/copilot_internal/user"
+var UserURL = "https://api.github.com/copilot_internal/user"
 
 type CLIUser struct {
 	Host  string `json:"host"`
@@ -41,13 +41,13 @@ func CLIHome() string {
 	return filepath.Join(home, ".copilot")
 }
 
-// CopilotWSLDirs, set by internal/agent, are the Copilot CLI's folders
+// WSLDirs, set by internal/agent, are the Copilot CLI's folders
 // (~/.copilot), as magpie opens them, in the WSL distros that run now:
 // magpie on Windows finds a Copilot CLI signed in inside one (#723,
 // jia2). Where ~/.copilot is a link the folder is where it leads (#4502).
 // nil, or none, off Windows. A stopped distro isn't in it: reading its
 // files would start it.
-var CopilotWSLDirs func() []string
+var WSLDirs func() []string
 
 // WSLAge is how long a WSL distro's Copilot CLI sign-in is kept as
 // read: its files are read over WSL's file share, slower than a disk's.

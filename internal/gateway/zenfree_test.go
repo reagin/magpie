@@ -291,7 +291,7 @@ func TestZenFreeAtInferenceURL(t *testing.T) {
 		t.Fatalf("paths %v", paths)
 	}
 	tools, _ := sent[0]["tools"].([]any)
-	if len(tools) != len(opencode.OpenCodeTools) {
+	if len(tools) != len(opencode.Tools) {
 		t.Fatalf("tools %v", sent[0]["tools"])
 	}
 	for _, tl := range tools {

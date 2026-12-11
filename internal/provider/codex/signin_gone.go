@@ -19,10 +19,10 @@ func GoneHash(refresh string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// codexRefreshCode is the code a token endpoint's refusal carries, read as
+// refreshCode is the code a token endpoint's refusal carries, read as
 // Codex reads it (codex-rs login/src/oauth/error.rs TokenErrorDetail::parse):
 // "error" as a string, then error.code, then a top-level code.
-func codexRefreshCode(b []byte) string {
+func refreshCode(b []byte) string {
 	var v map[string]json.RawMessage
 	if json.Unmarshal(b, &v) != nil {
 		return ""
@@ -54,7 +54,7 @@ func codexRefreshCode(b []byte) string {
 // sign-in. A 5xx, a 403, a 429 or any other 400 is a hiccup, as Codex
 // takes it.
 func RefreshGone(status int, body []byte) bool {
-	code := strings.ToLower(codexRefreshCode(body))
+	code := strings.ToLower(refreshCode(body))
 	switch {
 	case code == "refresh_token_expired", code == "refresh_token_reused", code == "refresh_token_invalidated":
 		return true

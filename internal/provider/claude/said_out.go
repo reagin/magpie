@@ -36,25 +36,25 @@ func (s Said) Out(family string, now time.Time) bool {
 // own, as a model id or alias names them.
 var claudeFamilies = lazyre.New(`(?i)(opus|sonnet|haiku|fable|mythos)`)
 
-// ClaudeModelFamily is the family of a Claude model id or alias
+// ModelFamily is the family of a Claude model id or alias
 // ("claude-fable-5-2[1m]", "fable", "opusplan"): fable, opus, sonnet,
 // haiku or mythos; empty for none of them ("default", "<synthetic>").
-func ClaudeModelFamily(model string) string {
+func ModelFamily(model string) string {
 	if m := claudeFamilies.FindStringSubmatch(model); m != nil {
 		return strings.ToLower(m[1])
 	}
 	return ""
 }
 
-// claudeFamilyLimitSaid is Claude Code naming one family's limit: "You've
+// familyLimitSaid is Claude Code naming one family's limit: "You've
 // hit your Fable limit · resets …", "… Opus limit", "You've reached your
 // Fable limit for this week".
-var claudeFamilyLimitSaid = lazyre.New(`(?i)(?:hit|reached) your (opus|sonnet|haiku|fable|mythos) limit`)
+var familyLimitSaid = lazyre.New(`(?i)(?:hit|reached) your (opus|sonnet|haiku|fable|mythos) limit`)
 
 // LimitFamily is the one model family a refusal is for: the family
 // of the window Anthropic named (kind, its rateLimitType:
 // seven_day_overage_included is Fable's, as Kinds has it), else the
-// one Claude Code's words name (claudeFamilyLimitSaid). Empty: the whole
+// one Claude Code's words name (familyLimitSaid). Empty: the whole
 // account (the 5-hour, weekly or usage limit, or a window it doesn't
 // say).
 func LimitFamily(kind, said string) string {
@@ -66,7 +66,7 @@ func LimitFamily(kind, said string) string {
 		}
 		return ""
 	}
-	if m := claudeFamilyLimitSaid.FindStringSubmatch(said); m != nil {
+	if m := familyLimitSaid.FindStringSubmatch(said); m != nil {
 		return strings.ToLower(m[1])
 	}
 	return ""
@@ -79,24 +79,24 @@ var SaidMu sync.Mutex
 // looked at again (the next /usage or warm-up says it once more).
 const SaidUnknownFor = time.Hour
 
-// claudeSaidReset is the reset Claude Code names after the limit: "·
+// saidReset is the reset Claude Code names after the limit: "·
 // resets Nov 24 at 5am (Asia/Shanghai)", "resets 5pm".
-var claudeSaidReset = lazyre.New(`(?i)\bresets\s+(.+?)\s*$`)
+var saidReset = lazyre.New(`(?i)\bresets\s+(.+?)\s*$`)
 
 // SaidUntil is when the limit s says the account hit is over: the
 // reset it names, read in a weekly window's span, or in a 5-hour one's
 // for the session limit; else SaidUnknownFor from now.
 func SaidUntil(s string, now time.Time) time.Time {
-	if t, ok := claudeSaidResetAt(s, now); ok {
+	if t, ok := saidResetAt(s, now); ok {
 		return t
 	}
 	return now.Add(SaidUnknownFor)
 }
 
-// claudeSaidResetAt is the reset s names, when it names one magpie can
+// saidResetAt is the reset s names, when it names one magpie can
 // read that is still to come.
-func claudeSaidResetAt(s string, now time.Time) (time.Time, bool) {
-	if m := claudeSaidReset.FindStringSubmatch(s); m != nil {
+func saidResetAt(s string, now time.Time) (time.Time, bool) {
+	if m := saidReset.FindStringSubmatch(s); m != nil {
 		span := 7 * 24 * time.Hour
 		if lower := strings.ToLower(s); strings.Contains(lower, "session") || strings.Contains(lower, "5-hour") {
 			span = 5 * time.Hour
@@ -108,10 +108,10 @@ func claudeSaidResetAt(s string, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// PruneClaudeSaid drops from m what is over at now: an account's whole
+// PruneSaid drops from m what is over at now: an account's whole
 // entry and each family's on their own, and the account once nothing of
 // it stands.
-func PruneClaudeSaid(m map[string]Said, now time.Time) {
+func PruneSaid(m map[string]Said, now time.Time) {
 	for k, v := range m {
 		for f, e := range v.Models {
 			if !e.Until.After(now) {

@@ -82,7 +82,7 @@ func TestSearchCallsInTheirRequestsSession(t *testing.T) {
 				case "web.run":
 					path, body = "/v1/alpha/search", `{"model":"deep/m1","commands":{"search_query":[{"q":"latest go"}]}}`
 				case "mcp":
-					path, body = mcpserver.SearchMCPPath, mcpSearchCall
+					path, body = mcpserver.SearchPath, mcpSearchCall
 				}
 				if backend == "glm" {
 					body = strings.ReplaceAll(body, "deep/m1", "glm/glm-4.6")

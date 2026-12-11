@@ -120,7 +120,7 @@ func agyRenew(ctx context.Context, raw string) (string, error) {
 // agy's own sign-in: the user ticked Only switch agy's sign-in. Unread,
 // it isn't: the keyring is written only on the user's word.
 func agySwitchesKeyring() bool {
-	p, err := Find(antigravity.AgyCLIID)
+	p, err := Find(antigravity.CLIID)
 	return err == nil && p.SwitchOnly && p.IsPlugin()
 }
 
@@ -142,7 +142,7 @@ func AgyOn() (email, where string, err error) {
 	}
 	live, err := kr.Read()
 	switch {
-	case errors.Is(err, antigravity.ErrAgyNoEntry):
+	case errors.Is(err, antigravity.ErrNoEntry):
 		return "", kr.Where(), nil
 	case err != nil:
 		return "", kr.Where(), err
@@ -184,15 +184,15 @@ func AgyOnHeld() (email, where string, err error) {
 // magpie's own pick, which says only what magpie last did (#1762). The
 // GUI's rows show it, as `magpie accounts agy-cli` does. A keyring that
 // can't be read leaves ls as it is and says why.
-func MarkAgyOn(ls []Login) antigravity.AgySignIn {
+func MarkAgyOn(ls []Login) antigravity.SignIn {
 	on, where, err := AgyOnHeld()
 	if err != nil {
-		return antigravity.AgySignIn{Unread: fmt.Sprintf("%s: %v", where, err)}
+		return antigravity.SignIn{Unread: fmt.Sprintf("%s: %v", where, err)}
 	}
 	if on == "" {
-		return antigravity.AgySignIn{}
+		return antigravity.SignIn{}
 	}
-	out := antigravity.AgySignIn{On: on}
+	out := antigravity.SignIn{On: on}
 	for i := range ls {
 		if ls[i].Active && !strings.EqualFold(ls[i].User, on) && out.Picked == "" {
 			out.Picked = ls[i].User
@@ -214,7 +214,7 @@ func AntigravitySwitchesAs() (string, error) {
 	if _, own := pluginOfAgent("antigravity"); own || !BuiltinRetired("antigravity") {
 		return "antigravity", nil
 	}
-	id := PluginID(antigravity.AgyCLIID)
+	id := PluginID(antigravity.CLIID)
 	if _, ok := PluginOf(id); !ok {
 		return "", errors.New("Antigravity's built-in is retired and its saved accounts serve nothing; agy's accounts are agy-cli's, which isn't added: magpie accounts add antigravity adds it; nothing was changed")
 	}
@@ -285,7 +285,7 @@ func switchAgyLogin(pp plugin.Provider, user string) error {
 	}
 	live, err := kr.Read()
 	switch {
-	case errors.Is(err, antigravity.ErrAgyNoEntry):
+	case errors.Is(err, antigravity.ErrNoEntry):
 		live = ""
 	case err != nil:
 		return fmt.Errorf("magpie couldn't read agy's sign-in in %s, so it doesn't know who agy is signed in to; nothing was changed (%v)", kr.Where(), err)
@@ -297,7 +297,7 @@ func switchAgyLogin(pp plugin.Provider, user string) error {
 		}
 	}
 	if f := antigravity.TurnUnderWay(home); f != "" && !antigravity.TurnRefused(home) {
-		return &antigravity.AgyTurnError{File: f}
+		return &antigravity.TurnError{File: f}
 	}
 	// one running keeps its account and writes it back over the switch
 	lc, lcancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -314,7 +314,7 @@ func switchAgyLogin(pp plugin.Provider, user string) error {
 	if s, err := agyParse(cur); err != nil || s.Email != "" && email != "" && !strings.EqualFold(s.Email, email) {
 		return fmt.Errorf("%s's home holds another account's sign-in; nothing was changed", user)
 	}
-	ctx, cancel := context.WithTimeout(ViaLogin(context.Background(), antigravity.AgyCLIID, user), 30*time.Second)
+	ctx, cancel := context.WithTimeout(ViaLogin(context.Background(), antigravity.CLIID, user), 30*time.Second)
 	defer cancel()
 	fresh, err := agyRenew(ctx, cur)
 	if err != nil {
@@ -367,7 +367,7 @@ func switchAgyLogin(pp plugin.Provider, user string) error {
 	_ = writePrivateQuiet(antigravity.SwitchedPath(), []byte(time.Now().UTC().Format(time.RFC3339Nano)))
 	// with no line for this switch, the next one finds agy on an account
 	// the record doesn't know, and the calls between go unnamed
-	if err := antigravity.NoteAgySwitch(antigravity.AgySwitch{At: at, From: old.Email, To: want.Email}); err != nil {
+	if err := antigravity.NoteSwitch(antigravity.Switch{At: at, From: old.Email, To: want.Email}); err != nil {
 		log.Printf("agy: noting the switch for Usage: %v", err)
 	}
 	log.Printf("agy: signed in to %s (was %s)", want.Email, firstNonEmpty(old.Email, "no one"))
@@ -441,7 +441,7 @@ func agySwapAuth(agent, key, now, was, homeID string) error {
 			hk, _ := home["key"].(string)
 			b, _ := json.Marshal(map[string]any{"type": firstNonEmpty(str(home["type"]), "api"), "key": firstNonEmpty(hk, "agy:"+homeID),
 				"metadata": map[string]any{"email": was, "agyHome": homeID}})
-			m[antigravity.AgyCLIID+"#"+antigravity.Slot()] = b
+			m[antigravity.CLIID+"#"+antigravity.Slot()] = b
 		}
 		return true, nil
 	})
@@ -544,9 +544,9 @@ func agySettleOwn(agent string) (bool, error) {
 			if err != nil {
 				return false, err
 			}
-			nk := antigravity.AgyCLIID + "#" + antigravity.Slot()
+			nk := antigravity.CLIID + "#" + antigravity.Slot()
 			for m[nk] != nil {
-				nk = antigravity.AgyCLIID + "#" + antigravity.Slot()
+				nk = antigravity.CLIID + "#" + antigravity.Slot()
 			}
 			delete(m, k)
 			m[nk] = b

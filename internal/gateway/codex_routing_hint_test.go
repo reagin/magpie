@@ -59,7 +59,7 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 		}
 		return http.Header{"X-Codex-Routing-Hint": {v}}
 	}
-	backend := codex.CodexPath + "/responses"
+	backend := codex.Path + "/responses"
 
 	// Codex signed in, its Ultrafast turn: the Pro account offering it
 	// first; when it can't answer, the Plus one at priority, said so
@@ -77,7 +77,7 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 
 	// the tier set for Codex in place of the one it asked, on Codex's own
 	// sign-in's route and through magpie's provider
-	if err := providercodex.SetCodexServiceTier("priority"); err != nil {
+	if err := providercodex.SetServiceTier("priority"); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := send(backend, "chatgpt-token", "ultrafast", codexHint("ultrafast")), []string{"acct-plus:priority model=gpt-6-luna;tier=priority"}; !slices.Equal(got, want) {
@@ -86,7 +86,7 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 	if got, want := send("/v1/responses", TokenFor("codex"), "ultrafast", codexHint("ultrafast")), []string{"acct-plus:priority model=gpt-6-luna;tier=priority"}; !slices.Equal(got, want) {
 		t.Errorf("set priority, asked ultrafast through /v1/responses: %q, want %q", got, want)
 	}
-	if err := providercodex.SetCodexServiceTier(""); err != nil {
+	if err := providercodex.SetServiceTier(""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -111,10 +111,10 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 	if err := provider.SetLoginOn("codex", "pro@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := providercodex.SetCodexServiceTier("priority"); err != nil {
+	if err := providercodex.SetServiceTier("priority"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { providercodex.SetCodexServiceTier("") })
+	t.Cleanup(func() { providercodex.SetServiceTier("") })
 	if got, want := send(backend, "chatgpt-token", "ultrafast", codexHint("ultrafast")), []string{"acct-plus:priority model=gpt-6-luna;tier=priority"}; !slices.Equal(got, want) {
 		t.Errorf("Codex's own sign-in, set priority, asked ultrafast: %q, want %q", got, want)
 	}

@@ -9,9 +9,9 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// codexTurnStateFor is how long a turn's state is kept after its last
+// turnStateFor is how long a turn's state is kept after its last
 // use: a turn's tool calls come seconds or minutes apart.
-const codexTurnStateFor = 2 * time.Hour
+const turnStateFor = 2 * time.Hour
 
 var TurnStates = struct {
 	sync.Mutex
@@ -34,8 +34,8 @@ func TurnAccount(p provider.Provider, signed http.Header) string {
 	return p.Account.UsageAgent() + "\x00" + strings.ToLower(p.Account.User) + "\x00" + signed.Get("chatgpt-account-id")
 }
 
-// HeardCodexTurnState records the turn state acct's reply says for turn.
-func HeardCodexTurnState(acct, turn string, res *http.Response) {
+// HeardTurnState records the turn state acct's reply says for turn.
+func HeardTurnState(acct, turn string, res *http.Response) {
 	if acct == "" || res == nil {
 		return
 	}
@@ -48,12 +48,12 @@ func HeardCodexTurnState(acct, turn string, res *http.Response) {
 	defer TurnStates.Unlock()
 	if len(TurnStates.ByState) > 4096 {
 		for k, o := range TurnStates.ByState {
-			if now.Sub(o.at) > codexTurnStateFor {
+			if now.Sub(o.at) > turnStateFor {
 				delete(TurnStates.ByState, k)
 			}
 		}
 		for k, o := range TurnStates.ByTurn {
-			if now.Sub(o.at) > codexTurnStateFor {
+			if now.Sub(o.at) > turnStateFor {
 				delete(TurnStates.ByTurn, k)
 			}
 		}
@@ -76,7 +76,7 @@ func TurnStateOf(in http.Header, acct, turn string) string {
 	TurnStates.Lock()
 	defer TurnStates.Unlock()
 	if v := in.Get("X-Codex-Turn-State"); v != "" {
-		if o, ok := TurnStates.ByState[v]; ok && o.acct == acct && now.Sub(o.at) <= codexTurnStateFor {
+		if o, ok := TurnStates.ByState[v]; ok && o.acct == acct && now.Sub(o.at) <= turnStateFor {
 			o.at = now
 			TurnStates.ByState[v] = o
 			return v
@@ -87,7 +87,7 @@ func TurnStateOf(in http.Header, acct, turn string) string {
 	}
 	k := acct + "\x00" + turn
 	o, ok := TurnStates.ByTurn[k]
-	if !ok || now.Sub(o.at) > codexTurnStateFor {
+	if !ok || now.Sub(o.at) > turnStateFor {
 		return ""
 	}
 	o.at = now

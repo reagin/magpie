@@ -18,7 +18,7 @@ import (
 // sign-in.
 func TestAgyFullLookListsNoProcesses(t *testing.T) {
 	agyWorld(t, true)
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -28,7 +28,7 @@ func TestAgyFullLookListsNoProcesses(t *testing.T) {
 	}
 	var read, listed atomic.Int32
 	LoginUsageVia(func(_ context.Context, agent string) map[string]SubscriptionQuota {
-		if agent != antigravity.AgyCLIID {
+		if agent != antigravity.CLIID {
 			return nil
 		}
 		read.Add(1)

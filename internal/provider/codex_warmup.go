@@ -108,7 +108,7 @@ func (c codexWarmer) owned() map[string]string {
 // has started over on — or whose 5-hour window isn't running at one of
 // the times of day dayAts ("06:00", none for none), or the account's own
 // (ownAt) — and keeps what it saw.
-func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string) []codex.CodexWarm {
+func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string) []codex.Warm {
 	if settings.AccountDiscoveryOff() {
 		return nil
 	}
@@ -121,7 +121,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 		users = append(users, u)
 	}
 	slices.Sort(users)
-	var out []codex.CodexWarm
+	var out []codex.Warm
 	changed := false
 	for _, user := range users {
 		q := usage[user]
@@ -206,7 +206,7 @@ func (c codexWarmer) warmNow(ctx context.Context, which string, dayAts []string)
 			due = nil
 		}
 		if len(due) > 0 {
-			r := codex.CodexWarm{User: user, Windows: due}
+			r := codex.Warm{User: user, Windows: due}
 			err := c.send(ctx, user)
 			for _, name := range due {
 				n, p := next[name], prev[name]

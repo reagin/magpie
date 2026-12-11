@@ -42,7 +42,7 @@ func TestClaudeInstructionsCachedApart(t *testing.T) {
 	}
 	// a value Claude Code doesn't take is no pick: the hour stays
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	env := claude.CleanClaudeEnv([]string{"CLAUDE_CODE_PROMPT_CACHE_TTL=7d"})
+	env := claude.CleanEnv([]string{"CLAUDE_CODE_PROMPT_CACHE_TTL=7d"})
 	if !slices.Contains(env, "CLAUDE_CODE_PROMPT_CACHE_TTL=1h") || slices.Contains(env, "CLAUDE_CODE_PROMPT_CACHE_TTL=7d") {
 		t.Fatalf("env: %q", env)
 	}

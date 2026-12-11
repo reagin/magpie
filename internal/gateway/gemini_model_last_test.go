@@ -114,17 +114,17 @@ func TestVertexNeverAskedEndingWithModel(t *testing.T) {
 	for _, c := range []struct {
 		name, path, body, want string
 	}{
-		{"codex compaction", codex.CodexPath + "/responses",
+		{"codex compaction", codex.Path + "/responses",
 			`{"model":"google-vertex/gemini-3.8-flash","instructions":"You are Codex.","stream":true,"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{}}}],"input":[` + history + `,{"type":"compaction_trigger"}]}`,
 			codex.CompactPrompt},
-		{"codex turn ending with the assistant's message", codex.CodexPath + "/responses",
+		{"codex turn ending with the assistant's message", codex.Path + "/responses",
 			`{"model":"google-vertex/gemini-3.8-flash","instructions":"You are Codex.","stream":true,"input":[` + history + `]}`,
 			continueText},
 		// #1533's own request, as zhhe17 posted it: the compaction_trigger
 		// right after a tool's output, which went out as one user turn
 		// holding the functionResponse and the compaction prompt
 		{"#1533: codex compaction after a tool's output", "/v1/responses", issue1533, codex.CompactPrompt},
-		{"#1533 on codex's own path", codex.CodexPath + "/responses", issue1533, codex.CompactPrompt},
+		{"#1533 on codex's own path", codex.Path + "/responses", issue1533, codex.CompactPrompt},
 		// an Anthropic client's tool_result beside its words in one
 		// message, which goes to Gemini the same way (ump45nose's case)
 		{"anthropic tool result and words", "/v1/messages", `{"model":"google-vertex/gemini-3.8-flash","max_tokens":64,"stream":true,
@@ -140,7 +140,7 @@ func TestVertexNeverAskedEndingWithModel(t *testing.T) {
 			compactLastText},
 	} {
 		rec := codexPostTo(s, c.body)
-		if c.path != codex.CodexPath+"/responses" {
+		if c.path != codex.Path+"/responses" {
 			rec = vertexPost(s, c.path, c.body)
 		}
 		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "model turn") {

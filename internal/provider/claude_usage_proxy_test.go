@@ -47,7 +47,7 @@ func TestClaudeUsageGoesThroughTheSignedInAccountsProxy(t *testing.T) {
 	t.Cleanup(forget)
 	var mu sync.Mutex
 	var via []string
-	claude.UsageClaudeVia(func(ctx context.Context, dir string) (string, error) {
+	claude.UsageVia(func(ctx context.Context, dir string) (string, error) {
 		mu.Lock()
 		via = append(via, dir+"|"+netproxy.Choice(ctx))
 		mu.Unlock()

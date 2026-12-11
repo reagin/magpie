@@ -226,7 +226,7 @@ func copilotAutoFallback(ctx context.Context, app copilotApp, why string) (copil
 // (Copilot's Auto) into one for the model it picked: ctx then carries what
 // the request is signed with. Any other model comes back as it was.
 func (p Provider) ResolveAuto(ctx context.Context, model string) (context.Context, string, error) {
-	if p.Account == nil || p.Account.auto == nil || model != copilot.CopilotAuto {
+	if p.Account == nil || p.Account.auto == nil || model != copilot.Auto {
 		return ctx, model, nil
 	}
 	a, err := p.Account.auto(p.Via(ctx))
@@ -267,7 +267,7 @@ func copilotAutoSign(ctx context.Context, app copilotApp, req *http.Request, bod
 	}
 	// Auto's pick sent again once the account was refused it
 	// (copilotRefused) goes as Auto's next pick
-	if model != copilot.CopilotAuto && !auto {
+	if model != copilot.Auto && !auto {
 		return model, nil
 	}
 	a, err = copilotAutoResolve(ctx, app, false)

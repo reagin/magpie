@@ -53,7 +53,7 @@ func keptTurn(conv, model string, items ...string) string {
 func keptPost(t *testing.T, acct, body string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token-"+acct)
 	req.Header.Set("chatgpt-account-id", acct)
 	New().Handler().ServeHTTP(rec, req)

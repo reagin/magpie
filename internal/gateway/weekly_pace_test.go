@@ -117,7 +117,7 @@ func TestWeeklyPace(t *testing.T) {
 	// through its, behind one about to lose what it has
 	delete(share, "c@x.com")
 	freshAnswered(t)
-	codex.NoteCodexAnswered("codex", "c@x.com", now)
+	codex.NoteAnswered("codex", "c@x.com", now)
 	share["a@x.com"] = week(40, 5*24*time.Hour)
 	share["b@x.com"] = week(80, time.Hour)
 	if got := order(acct("a@x.com"), acct("c@x.com"), acct("b@x.com")); got != "bca" {
@@ -167,7 +167,7 @@ func TestWeeklyPace(t *testing.T) {
 	share["b@x.com"] = provider.Allowance{{Used: 5, Resets: now.Add(time.Hour), Span: 5 * time.Hour}}  // 95 / 1 h
 	share["c@x.com"] = provider.Allowance{{Used: 0, Resets: now.Add(time.Hour), Span: 5 * time.Hour}}  // 100 / 1 h
 	delete(share, "d@x.com")
-	codex.NoteCodexAnswered("codex", "d@x.com", now) // answered lately: a fresh week, not asked first
+	codex.NoteAnswered("codex", "d@x.com", now) // answered lately: a fresh week, not asked first
 	if got := order(acct("a@x.com"), acct("d@x.com"), acct("c@x.com"), acct("b@x.com")); got != "cbad" {
 		t.Fatalf("five hours alone go by what they lose at their reset: %s", got)
 	}
@@ -283,7 +283,7 @@ func TestUnknownCodexAccountIsAsked(t *testing.T) {
 			t.Fatalf("routing %q: %s first, the account not known is never asked", routing, u)
 		}
 	}
-	codex.NoteCodexAnswered("codex", "u07@x.com", now)
+	codex.NoteAnswered("codex", "u07@x.com", now)
 	for _, routing := range []string{provider.Pace, ""} {
 		p := provider.Provider{ID: "codex", Routing: routing}
 		got, _ := weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)
@@ -291,7 +291,7 @@ func TestUnknownCodexAccountIsAsked(t *testing.T) {
 			t.Fatalf("routing %q: answered a moment ago and still first", routing)
 		}
 	}
-	codex.NoteCodexAnswered("codex", "u07@x.com", now.Add(-codex.LearnAgain-time.Minute))
+	codex.NoteAnswered("codex", "u07@x.com", now.Add(-codex.LearnAgain-time.Minute))
 	p := provider.Provider{ID: "codex", Routing: provider.Pace}
 	if got, _ := weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat); got[0].p.Account.User != "u07@x.com" {
 		t.Fatalf("an hour on, not known still, it isn't asked again: %s", got[0].p.Account.User)
@@ -301,7 +301,7 @@ func TestUnknownCodexAccountIsAsked(t *testing.T) {
 	for k := range share {
 		delete(share, k)
 	}
-	codex.NoteCodexAnswered("codex", "u00@x.com", now) // not to be asked behind the rest
+	codex.NoteAnswered("codex", "u00@x.com", now) // not to be asked behind the rest
 	for _, routing := range []string{provider.Pace, ""} {
 		p := provider.Provider{ID: "codex", Routing: routing}
 		got, _ := weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)

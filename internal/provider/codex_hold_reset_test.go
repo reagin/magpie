@@ -92,11 +92,11 @@ func TestCodexUsedUpToldWhenKnownChanges(t *testing.T) {
 	t.Cleanup(func() { catalog.Changed = was; codex.WasUsedUp.Store(false) })
 	codex.WasUsedUp.Store(false)
 	// the sync knew held, the loop last said not, the read now says not
-	codex.NoteCodexUsedUp(true, false)
+	codex.NoteUsedUp(true, false)
 	if told != 1 {
 		t.Fatalf("told %d times, want 1: the sync took the account as out", told)
 	}
-	codex.NoteCodexUsedUp(false, false)
+	codex.NoteUsedUp(false, false)
 	if told != 1 {
 		t.Fatalf("told %d times, want still 1", told)
 	}

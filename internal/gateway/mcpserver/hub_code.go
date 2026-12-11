@@ -70,7 +70,7 @@ type HubSkill struct {
 // saves a script that ran as a new one (library/mcp_hub.go).
 type HubSkills interface {
 	// Skills are agent's skills with code: those it is given, every one
-	// for agent "" (HubMCPAll's)
+	// for agent "" (HubAll's)
 	Skills(agent string) []HubSkill
 	// SaveSkill makes a skill of the user's called name in the Library,
 	// given to agent, with about as its description and code as its

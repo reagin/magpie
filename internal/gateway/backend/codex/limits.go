@@ -11,26 +11,26 @@ import (
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
-// NoteCodexLimits is provider.NoteCodexLimits, which tests watch.
-var NoteCodexLimits = provider.NoteCodexLimits
+// NoteLimits is provider.NoteCodexLimits, which tests watch.
+var NoteLimits = provider.NoteCodexLimits
 
 // LimitsScan is as far into a reply its codex.rate_limits event is
 // looked for: it comes ahead of the reply.
 const LimitsScan = 64 << 10
 
-// NoteCodexCredits is provider.NoteCodexCredits, which tests watch.
-var NoteCodexCredits = provider.NoteCodexCredits
+// NoteCredits is provider.NoteCodexCredits, which tests watch.
+var NoteCredits = provider.NoteCodexCredits
 
-// HeardCodexCredits keeps what h, a reply to p's Codex account, says of
+// HeardCredits keeps what h, a reply to p's Codex account, says of
 // its credits (HeaderCredits): ChatGPT says them on the 429 that
 // turns a turn away as out of the allowance too, which is then asked
 // again on them (creditsAgain) rather than the account benched.
-func HeardCodexCredits(p provider.Provider, h http.Header) {
+func HeardCredits(p provider.Provider, h http.Header) {
 	if p.Account == nil || p.Account.Agent != "codex" || p.Account.User == "" {
 		return
 	}
 	if on, ok := HeaderCredits(h); ok {
-		NoteCodexCredits(p.Account.UsageAgent(), p.Account.User, on)
+		NoteCredits(p.Account.UsageAgent(), p.Account.User, on)
 	}
 }
 
@@ -49,7 +49,7 @@ func HeaderCredits(h http.Header) (on, ok bool) {
 	if !ok1 || !ok2 {
 		return false, false
 	}
-	return codex.CodexGoesOnCredits(has, unlimited, h.Get("x-codex-credits-balance")), true
+	return codex.GoesOnCredits(has, unlimited, h.Get("x-codex-credits-balance")), true
 }
 
 // headerBool reads a header's bool as Codex does (parse_header_bool).
@@ -88,7 +88,7 @@ func EventCredits(data []byte) (on, ok bool) {
 	if ev.Credits.Balance != nil {
 		balance = *ev.Credits.Balance
 	}
-	return codex.CodexGoesOnCredits(*ev.Credits.Has, *ev.Credits.Unlimited, balance), true
+	return codex.GoesOnCredits(*ev.Credits.Has, *ev.Credits.Unlimited, balance), true
 }
 
 // LearnAgain is how long a Codex account not known that answered is
@@ -103,7 +103,7 @@ var Answered = struct {
 	M map[string]time.Time
 }{M: map[string]time.Time{}}
 
-func NoteCodexAnswered(agent, user string, now time.Time) {
+func NoteAnswered(agent, user string, now time.Time) {
 	Answered.Lock()
 	Answered.M[agent+"/"+strings.ToLower(user)] = now
 	Answered.Unlock()

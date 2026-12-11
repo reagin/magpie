@@ -61,7 +61,7 @@ func TestOpenCodeSessionIsOpenCodes(t *testing.T) {
 	}
 	h := http.Header{"X-Session-Affinity": {"from-the-agent"}}
 	OpenCodeClient(h, "conversation-a", "", "")
-	if h.Get("x-opencode-session") != id || h.Get("x-opencode-session-id") != id || h.Get("User-Agent") != opencode.OpenCodeUserAgent() {
+	if h.Get("x-opencode-session") != id || h.Get("x-opencode-session-id") != id || h.Get("User-Agent") != opencode.UserAgent() {
 		t.Fatalf("headers %v", h)
 	}
 	// OpenCode 2.2.5 sends the session in x-session-affinity and

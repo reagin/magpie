@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // The context Cursor puts in a model's name is its Context, shown apart:
@@ -22,7 +23,7 @@ func TestCursorNamesWithoutCapacity(t *testing.T) {
 		{ID: "only", Name: "1M", Context: 1_000_000},
 	}
 	var got []string
-	for _, m := range withoutCursorCapacity(in) {
+	for _, m := range cursor.WithoutCapacity(in) {
 		got = append(got, m.ID+"|"+m.Name)
 	}
 	want := []string{
@@ -55,7 +56,7 @@ func TestCursorAvailableNames(t *testing.T) {
 	was := cursorStatus
 	defer func() { cursorStatus = was }()
 	cursorStatus = &cliIdentity{name: "cursor-test", exe: func() string { return "/bin/sh" }, ask: func() (string, string, bool, error) { return "me@example.com", "Pro", true, nil }}
-	raw := withCursorContexts(parseCursorModels(cursorListed))
+	raw := cursor.WithContexts(cursor.ParseModels(cursorListed))
 	if err := catalog.SaveLive("cursor", "", raw); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func TestCursorAvailableNames(t *testing.T) {
 			t.Errorf("no %s in\n%s", w, strings.Join(got, "\n"))
 		}
 	}
-	if vs, ok := cursorVariantsIn(raw, "claude-opus-4-7"); !ok || vs[""] != "claude-opus-4-7-xhigh" {
+	if vs, ok := cursor.VariantsIn(raw, "claude-opus-4-7"); !ok || vs[""] != "claude-opus-4-7-xhigh" {
 		t.Errorf("claude-opus-4-7 asks for %v", vs)
 	}
 	if err := SetModelName("cursor/claude-opus-4-7", "Opus Big"); err != nil {

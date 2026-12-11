@@ -22,9 +22,9 @@ import (
 // low-memory mode keep up with dozens of agents and hold ~7 MB, and that
 // only while turns go: the encoder is let go a minute after the last
 // (zstdidle). Neither changes the bytes sent.
-var Zstd = zstdidle.New(time.Minute, NewCodexZstd)
+var Zstd = zstdidle.New(time.Minute, NewZstd)
 
-func NewCodexZstd() *zstd.Encoder {
+func NewZstd() *zstd.Encoder {
 	z, _ := zstd.NewWriter(nil,
 		zstd.WithEncoderLevel(zstd.SpeedDefault),
 		zstd.WithEncoderCRC(false),
@@ -37,13 +37,13 @@ func NewCodexZstd() *zstd.Encoder {
 
 // ZstdOff leaves turns plain, for tests alone: the fake backends of
 // most of the gateway's and provider's tests read the body as it comes, so
-// those packages' TestMain sets it (CodexZstdForTests(false)), and the
+// those packages' TestMain sets it (ZstdForTests(false)), and the
 // tests of the compression clear it again.
 var ZstdOff atomic.Bool
 
-// CodexZstdForTests sets whether turns to the ChatGPT backend go
+// ZstdForTests sets whether turns to the ChatGPT backend go
 // compressed, for a test, and returns what puts it back.
-func CodexZstdForTests(on bool) (restore func()) {
+func ZstdForTests(on bool) (restore func()) {
 	was := ZstdOff.Swap(!on)
 	return func() { ZstdOff.Store(was) }
 }

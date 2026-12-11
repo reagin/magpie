@@ -61,7 +61,7 @@ func codexWindowsLeftRenewing(ctx context.Context, tok, accountID string, renew 
 	plan, out, resets, credits, left, held, err = codexWindowsLeft(ctx, fresh, accountID)
 	switch {
 	case codexExpired(err):
-		err = &codex.SignInGone{Tok: fresh, Err: codex.ErrCodexStillExpired}
+		err = &codex.SignInGone{Tok: fresh, Err: codex.ErrStillExpired}
 	case codexRevoked(err):
 		err = &codex.SignInGone{Tok: fresh, Err: err}
 	}

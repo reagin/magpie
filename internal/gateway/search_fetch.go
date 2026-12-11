@@ -119,14 +119,14 @@ func clientOffersFetch(req *Request, from provider.Protocol, body []byte) bool {
 func (s *Server) runWebFetch(ctx context.Context, who access.Identity, callFor *CallFor, a fetchArgs) (string, error) {
 	raw := strings.TrimSpace(a.URL)
 	if raw == "" {
-		return "", mcpserver.SearchMCPError("web_fetch needs a url")
+		return "", mcpserver.SearchError("web_fetch needs a url")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "", mcpserver.SearchMCPError("web_fetch reads only http:// and https:// URLs, not " + raw)
+		return "", mcpserver.SearchError("web_fetch reads only http:// and https:// URLs, not " + raw)
 	}
 	if a.Offset < 0 {
-		return "", mcpserver.SearchMCPError("offset can't be negative")
+		return "", mcpserver.SearchError("offset can't be negative")
 	}
 	limit := a.MaxChars
 	if limit <= 0 {
@@ -143,7 +143,7 @@ func (s *Server) runWebFetch(ctx context.Context, who access.Identity, callFor *
 	ctx = context.WithValue(netproxy.With(ctx, ""), searchForKey{}, callFor)
 	title, text, final, err := s.readPage(ctx, u)
 	if err != nil {
-		return "", mcpserver.SearchMCPError("couldn't fetch " + u.Redacted() + ": " + err.Error())
+		return "", mcpserver.SearchError("couldn't fetch " + u.Redacted() + ": " + err.Error())
 	}
 	return fetchPart(final, title, text, a.Offset, limit), nil
 }

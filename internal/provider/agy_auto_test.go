@@ -94,7 +94,7 @@ func TestAgyRunningOwn(t *testing.T) {
 func TestAgySwitchRefusedWhileAgyRuns(t *testing.T) {
 	w := agyWorld(t, true)
 	agyRunning(t, proc.Kin{PID: 20, PPID: 1, Args: "/u/bin/agy chat"})
-	err := SwitchLogin(antigravity.AgyCLIID, "b@x.com")
+	err := SwitchLogin(antigravity.CLIID, "b@x.com")
 	if err == nil || !strings.Contains(err.Error(), "quit agy (pid 20) first") {
 		t.Fatalf("SwitchLogin = %v", err)
 	}
@@ -102,14 +102,14 @@ func TestAgySwitchRefusedWhileAgyRuns(t *testing.T) {
 		t.Fatalf("written %d times, first %q", len(w.kr.writes), agyFirst(t))
 	}
 	antigravity.Family = func(context.Context) ([]proc.Kin, error) { return nil, errors.New("ps: not found") }
-	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err == nil || !strings.Contains(err.Error(), "couldn't tell") {
+	if err := SwitchLogin(antigravity.CLIID, "b@x.com"); err == nil || !strings.Contains(err.Error(), "couldn't tell") {
 		t.Fatalf("SwitchLogin with no process list = %v", err)
 	}
 	if len(w.kr.writes) != 0 {
 		t.Fatal("the keyring was written")
 	}
 	agyRunning(t)
-	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
+	if err := SwitchLogin(antigravity.CLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
 		t.Fatalf("SwitchLogin with nothing running = %v, first %q", err, agyFirst(t))
 	}
 }
@@ -136,7 +136,7 @@ func agyUsage(t *testing.T, by map[string]SubscriptionQuota) *agyAskedCount {
 	t.Helper()
 	asked := &agyAskedCount{}
 	LoginUsageVia(func(_ context.Context, agent string) map[string]SubscriptionQuota {
-		if agent != antigravity.AgyCLIID {
+		if agent != antigravity.CLIID {
 			return nil
 		}
 		asked.add()
@@ -193,7 +193,7 @@ func TestAgySwitchesByItselfWhenSpent(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			w := agyWorld(t, true)
-			if err := SetAutoSwitch(antigravity.AgyCLIID, c.auto); err != nil {
+			if err := SetAutoSwitch(antigravity.CLIID, c.auto); err != nil {
 				t.Fatal(err)
 			}
 			agyUsage(t, map[string]SubscriptionQuota{"a@x.com": c.a, "b@x.com": c.b})
@@ -219,7 +219,7 @@ func TestAgySwitchesByItselfWhenSpent(t *testing.T) {
 // it has quit.
 func TestAgyAutoSwitchWaitsForAgy(t *testing.T) {
 	w := agyWorld(t, true)
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -244,10 +244,10 @@ func TestAgyAutoSwitchWaitsForAgy(t *testing.T) {
 	if got := AgyWaiting(); got == nil || got.App || !slices.Equal(got.PIDs, []int{20}) {
 		t.Fatalf("AgyWaiting with agy running = %+v", got)
 	}
-	if err := SetAutoSwitch(antigravity.AgyCLIID, false); err != nil || AgyWaiting() != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, false); err != nil || AgyWaiting() != nil {
 		t.Fatalf("AgyWaiting with Switch automatically off = %+v (%v)", AgyWaiting(), err)
 	}
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	agyRunning(t)
@@ -272,13 +272,13 @@ func TestAgyBgUpdaterHoldsNoSwitch(t *testing.T) {
 	}
 	t.Run("the user's", func(t *testing.T) {
 		updaterOnly(t)
-		if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
+		if err := SwitchLogin(antigravity.CLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
 			t.Fatalf("SwitchLogin with the updater running = %v, first %q", err, agyFirst(t))
 		}
 	})
 	t.Run("by itself", func(t *testing.T) {
 		w := updaterOnly(t)
-		if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+		if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 			t.Fatal(err)
 		}
 		soon := time.Now().Add(time.Hour)
@@ -306,7 +306,7 @@ func TestAgyAutoSwitchSaysWhyNot(t *testing.T) {
 	log.SetFlags(0)
 	t.Cleanup(func() { log.SetOutput(old); log.SetFlags(flags) })
 	agyWorld(t, true)
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -348,32 +348,32 @@ func TestAgyAutoSwitchSaysWhyNot(t *testing.T) {
 // Switch by itself is agy-cli's, and only with Only switch agy's sign-in.
 func TestSetAutoSwitchNeedsSwitchOnly(t *testing.T) {
 	agyWorld(t, true)
-	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err == nil || !strings.Contains(err.Error(), "first") {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err == nil || !strings.Contains(err.Error(), "first") {
 		t.Fatalf("SetAutoSwitch without switch-only = %v", err)
 	}
-	if err := SetSwitchOnly(antigravity.AgyCLIID, true); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := Find(antigravity.AgyCLIID); !p.AutoSwitch {
+	if p, _ := Find(antigravity.CLIID); !p.AutoSwitch {
 		t.Fatal("AutoSwitch not kept")
 	}
 	if !agyAutoSwitching() {
 		t.Fatal("agyAutoSwitching is false")
 	}
 	// unticking switch-only turns it off; ticking again leaves it off
-	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetSwitchOnly(antigravity.AgyCLIID, true); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := Find(antigravity.AgyCLIID); p.AutoSwitch || agyAutoSwitching() {
+	if p, _ := Find(antigravity.CLIID); p.AutoSwitch || agyAutoSwitching() {
 		t.Fatal("AutoSwitch came back with switch-only")
 	}
 }

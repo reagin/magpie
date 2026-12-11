@@ -75,7 +75,7 @@ func serveMCP(w http.ResponseWriter, r *http.Request, what, server string, limit
 	// clients of one server apart by it, as Magpie Browser does to give
 	// each its own tab (browserSession, hubSession)
 	if r.Header.Get("Mcp-Session-Id") == "" && slices.ContainsFunc(msgs, func(m mcpserver.Message) bool { return m.Method == "initialize" }) {
-		w.Header().Set("Mcp-Session-Id", mcpserver.NewMCPSession())
+		w.Header().Set("Mcp-Session-Id", mcpserver.NewSession())
 	}
 	x := &mcpserver.Exchange{W: w, CanStream: !batch && strings.Contains(r.Header.Get("Accept"), "text/event-stream")}
 	r = r.WithContext(context.WithValue(r.Context(), mcpserver.ExchangeKey{}, x))

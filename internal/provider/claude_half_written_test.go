@@ -52,7 +52,7 @@ func TestClaudeHalfWrittenSignInIsNoLogout(t *testing.T) {
 	// whatever reads the account as not in use for a moment (warm-up, a
 	// card's reading, a request served beside it) is given no folder of
 	// its own for it while Claude Code holds it
-	if dir, err := claudeSavedDir("own@example.com"); err == nil || claude.ClaudeSignInRequired(err.Error()) {
+	if dir, err := claudeSavedDir("own@example.com"); err == nil || claude.SignInRequired(err.Error()) {
 		t.Fatalf("Claude Code's own sign-in put in %q: %v", dir, err)
 	}
 	if _, err := os.Stat(claudeAccountDir("own@example.com")); !os.IsNotExist(err) {

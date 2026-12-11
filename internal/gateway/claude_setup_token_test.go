@@ -90,7 +90,7 @@ func TestClaudeSetupTokenReachesItsOwnRunsOnly(t *testing.T) {
 	}
 
 	// the bridge's env is built the same way
-	env := claude.InClaudeDir([]string{"CLAUDE_CODE_OAUTH_TOKEN=leaked", "PATH=/bin"}, dir)
+	env := claude.InDir([]string{"CLAUDE_CODE_OAUTH_TOKEN=leaked", "PATH=/bin"}, dir)
 	n := 0
 	for _, e := range env {
 		if strings.HasPrefix(e, "CLAUDE_CODE_OAUTH_TOKEN=") {

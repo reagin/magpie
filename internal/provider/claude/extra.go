@@ -25,7 +25,7 @@ import "github.com/yetone/magpie/internal/settings"
 // — but holds it as the setting would, at 100% of a plan window, so no
 // more extra usage is spent this month (Allowance.extraCapped).
 
-// ClaudeExtraUsage says whether magpie sends a Claude account requests
+// ExtraUsage says whether magpie sends a Claude account requests
 // once its plan is used up, for Anthropic to bill as extra usage: true
 // unless the user turned it off.
-func ClaudeExtraUsage() bool { return !settings.Shared().ClaudeNoExtraUsage }
+func ExtraUsage() bool { return !settings.Shared().ClaudeNoExtraUsage }

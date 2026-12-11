@@ -19,7 +19,7 @@ import (
 // mcpPost sends one JSON-RPC body to the web search MCP server through h,
 // from addr, with hdr as name, value pairs.
 func mcpPost(h http.Handler, addr, body string, hdr ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, mcpserver.SearchMCPPath, strings.NewReader(body))
+	r := httptest.NewRequest(http.MethodPost, mcpserver.SearchPath, strings.NewReader(body))
 	r.RemoteAddr = addr
 	r.Host = "127.0.0.1:3425"
 	r.Header.Set("Content-Type", "application/json")
@@ -121,7 +121,7 @@ func TestSearchMCPServesWebSearch(t *testing.T) {
 		t.Fatalf("not JSON: %d %s", w.Code, w.Body.String())
 	}
 	// no stream of its own to GET
-	r := httptest.NewRequest(http.MethodGet, mcpserver.SearchMCPPath, nil)
+	r := httptest.NewRequest(http.MethodGet, mcpserver.SearchPath, nil)
 	r.RemoteAddr = here
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
@@ -165,7 +165,7 @@ func TestSearchMCPGuarded(t *testing.T) {
 		t.Fatalf("shared, a wrong key: %d %s", w.Code, w.Body.String())
 	}
 	chrome := []string{"User-Agent", "Mozilla/5.0 (Macintosh) Chrome/140", "Sec-Fetch-Site", "same-origin", "Sec-Fetch-Mode", "cors"}
-	r := httptest.NewRequest(http.MethodPost, mcpserver.SearchMCPPath, strings.NewReader(mcpSearchCall))
+	r := httptest.NewRequest(http.MethodPost, mcpserver.SearchPath, strings.NewReader(mcpSearchCall))
 	r.RemoteAddr = "127.0.0.1:50000"
 	r.Host = "rebind.attacker.example:3425"
 	for i := 0; i+1 < len(chrome); i += 2 {

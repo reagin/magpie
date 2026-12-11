@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// CodexRoutingHint says what Codex's build_routing_hint_header would for
+// RoutingHint says what Codex's build_routing_hint_header would for
 // the body that goes, in place of whatever the request carried.
 func TestCodexRoutingHint(t *testing.T) {
 	for _, c := range []struct {
@@ -29,9 +29,9 @@ func TestCodexRoutingHint(t *testing.T) {
 		if c.guardian != "" {
 			h.Set("x-codex-guardian", c.guardian)
 		}
-		CodexRoutingHint(h, []byte(c.body))
-		if got := h.Get(CodexRoutingHintHeader); got != c.want || len(h.Values(CodexRoutingHintHeader)) > 1 {
-			t.Errorf("%s (guardian %q, had %q): %q, want %q", c.body, c.guardian, c.had, h.Values(CodexRoutingHintHeader), c.want)
+		RoutingHint(h, []byte(c.body))
+		if got := h.Get(RoutingHintHeader); got != c.want || len(h.Values(RoutingHintHeader)) > 1 {
+			t.Errorf("%s (guardian %q, had %q): %q, want %q", c.body, c.guardian, c.had, h.Values(RoutingHintHeader), c.want)
 		}
 	}
 }

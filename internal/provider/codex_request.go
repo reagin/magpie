@@ -42,7 +42,7 @@ func codexSign(token func(context.Context) (tok, accountID string, err error)) f
 		req.Header.Set("Accept", "text/event-stream")
 		codex.SessionHeaders(req.Header, body)
 		if strings.HasSuffix(req.URL.Path, "/responses") {
-			codex.CodexRoutingHint(req.Header, body)
+			codex.RoutingHint(req.Header, body)
 		}
 		return nil
 	}
@@ -87,7 +87,7 @@ func keepCodexClient(h http.Header, ver string) bool {
 	}
 	o := strings.TrimSpace(h.Get("originator"))
 	ua := h.Get("User-Agent")
-	if !codex.CodexOwnClient(o, ua) {
+	if !codex.OwnClient(o, ua) {
 		return false
 	}
 	rest := ua[len(o)+1:]

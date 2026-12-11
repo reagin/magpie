@@ -17,8 +17,8 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 )
 
-// HubMCPPath is where the hub is served, the agent's id after it.
-const HubMCPPath = "/mcp/magpie/hub/"
+// HubPath is where the hub is served, the agent's id after it.
+const HubPath = "/mcp/magpie/hub/"
 
 // HubProjectSep joins an agent's id and a project's key in the hub's
 // address (claude~1a2b3c4d5e6f): the agent run in that project folder is
@@ -33,10 +33,10 @@ func HubAgentOf(agent string) string {
 	return id
 }
 
-// HubMCPAll is the hub for any other app (Cursor, VS Code, a script): one
+// HubAll is the hub for any other app (Cursor, VS Code, a script): one
 // address with every server in the Library, ticked for an agent or not.
 // It is the agent "" to Hub.
-const HubMCPAll = "/mcp/magpie/hub"
+const HubAll = "/mcp/magpie/hub"
 
 // HubTool is one tool a Library server lists, as the hub gives it.
 type HubTool struct {
@@ -116,7 +116,7 @@ type Hub interface {
 	// tool and runs none
 	On() bool
 	// Tools are the tools of the servers ticked for agent (every server
-	// in the Library for agent "", HubMCPAll's), but those turned off; a
+	// in the Library for agent "", HubAll's), but those turned off; a
 	// server that couldn't be reached by ctx's end is left out
 	Tools(ctx context.Context, agent string) []HubTool
 	// Servers are the servers behind agent's tools, by name, each with
@@ -190,8 +190,8 @@ type HubServer struct {
 	Memory bool
 	// Own is the gateway's own route that serves what the server does to
 	// a caller on another computer, held to its gateway key: magpie's
-	// image server (`magpie mcp image`, ImageMCPPath), image recognition
-	// (VisionMCPPath) and web search (SearchMCPPath). The program passes
+	// image server (`magpie mcp image`, ImagePath), image recognition
+	// (VisionPath) and web search (SearchPath). The program passes
 	// each call on to that route as this computer's own; a keyed caller
 	// from elsewhere is given the route itself instead (HubVisitor.Twin),
 	// which answers it as it would at its own address. In Docker every
@@ -315,7 +315,7 @@ func RouterLoop(via []string) bool {
 	return len(via) > HubHopsMax || slices.Contains(via, catalog.Self())
 }
 
-const ErrHubLoop = "This is magpie's own MCP router, reached through itself: a server in magpie's Library points back at the router (an address under " + HubMCPAll + "), directly or through another magpie's. It gives nothing to itself, so the loop ends here; remove that server in magpie's Library → MCP."
+const ErrHubLoop = "This is magpie's own MCP router, reached through itself: a server in magpie's Library points back at the router (an address under " + HubAll + "), directly or through another magpie's. It gives nothing to itself, so the loop ends here; remove that server in magpie's Library → MCP."
 
 // hubHeld are the servers behind agent's tools that the request of ctx
 // isn't given, by why (Passings_z on X: a held key from the host of a
@@ -805,9 +805,9 @@ type HubCallMeta struct {
 	} `json:"x-codex-turn-metadata"`
 }
 
-// NewMCPSession is a session id for a client of one of magpie's MCP
+// NewSession is a session id for a client of one of magpie's MCP
 // servers.
-func NewMCPSession() string { return "magpie-" + rand.Text() }
+func NewSession() string { return "magpie-" + rand.Text() }
 
 // HubRootsWait is how long the agent is given to say its roots.
 var HubRootsWait = 3 * time.Second
@@ -826,7 +826,7 @@ func FileURI(dir string) string {
 // product of its own, only an HTTP library or runtime (Pi's and
 // OpenCode's MCP clients fetch as node or Bun), a browser or Electron
 // (PI-Desktop), or nothing, is the agent the router's address is for
-// (HubMCPPath<agent>, the entry magpie wrote into that agent's config),
+// (HubPath<agent>, the entry magpie wrote into that agent's config),
 // when it is for one: else Magpie Artifacts and Memory keep nobody, and a
 // comment on a page Pi published went to Claude Code (czr on Discord).
 func HubClient(r *http.Request, agent string) string {

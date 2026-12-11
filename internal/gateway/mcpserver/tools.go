@@ -13,12 +13,12 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 )
 
-// ToolsMCPPath is where the plugin tools MCP server is served.
-const ToolsMCPPath = "/mcp/magpie/tools"
+// ToolsPath is where the plugin tools MCP server is served.
+const ToolsPath = "/mcp/magpie/tools"
 
-// ToolsMCPBody is the longest body the server takes: a tool's arguments
+// ToolsBody is the longest body the server takes: a tool's arguments
 // may carry a file's text.
-const ToolsMCPBody = 4 << 20
+const ToolsBody = 4 << 20
 
 // PluginTools and RunPluginTool are the plugin host's, a test's fakes in
 // their place.
@@ -121,12 +121,12 @@ var AnyPluginOn = func() bool {
 	return false
 }
 
-// ToolsMCPOne is where one plugin's tools are served, each by its own
+// ToolsOne is where one plugin's tools are served, each by its own
 // name, the plugin's short name (ToolPrefix) after it: the address of the
 // Library server magpie gives each plugin with tools
 // (library/plugin_tools.go), so it can be switched on per agent and put
 // behind the MCP hub like any other.
-const ToolsMCPOne = ToolsMCPPath + "/"
+const ToolsOne = ToolsPath + "/"
 
 // PluginToolsBy are the tools of the first plugin that is on that is
 // picks, and its spec; none while Plugin tools is off, or no plugin that

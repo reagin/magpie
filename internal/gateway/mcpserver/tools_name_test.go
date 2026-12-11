@@ -18,11 +18,11 @@ func TestToolNameCutKeepsCharactersWhole(t *testing.T) {
 		t.Fatalf("tools %d", len(tools))
 	}
 	for _, tl := range tools {
-		if !utf8.ValidString(tl.Name) || len(tl.Name) > 64 {
-			t.Fatalf("name %q (%d bytes)", tl.Name, len(tl.Name))
+		if !utf8.ValidString(tl.Served) || len(tl.Served) > 64 {
+			t.Fatalf("name %q (%d bytes)", tl.Served, len(tl.Served))
 		}
 	}
-	if tools[0].Name == tools[1].Name || !strings.HasSuffix(tools[1].Name, "_2") {
-		t.Fatalf("names %q %q", tools[0].Name, tools[1].Name)
+	if tools[0].Served == tools[1].Served || !strings.HasSuffix(tools[1].Served, "_2") {
+		t.Fatalf("names %q %q", tools[0].Served, tools[1].Served)
 	}
 }

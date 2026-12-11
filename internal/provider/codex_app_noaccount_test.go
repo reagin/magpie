@@ -24,13 +24,13 @@ func TestCodexNoAccountSwitchRestartsNothing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	s := stubCodexApp(t)
-	old, oldHome, oldNo := codex.ListProcesses, codex.ProcessCodexHome, codex.CodexNoAccount
+	old, oldHome, oldNo := codex.ListProcesses, codex.ProcessHome, codex.NoAccount
 	t.Cleanup(func() {
-		codex.ListProcesses, codex.ProcessCodexHome, codex.CodexNoAccount = old, oldHome, oldNo
-		codex.DismissCodexDaemon()
-		codex.DismissCodexApp()
+		codex.ListProcesses, codex.ProcessHome, codex.NoAccount = old, oldHome, oldNo
+		codex.DismissDaemon()
+		codex.DismissApp()
 	})
-	codex.ProcessCodexHome = func(int) (string, bool) { return "", false }
+	codex.ProcessHome = func(int) (string, bool) { return "", false }
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) {
 		ps := []proc.Process{{PID: 9, Args: "codex app-server --managed-daemon"}}
 		for _, p := range s.running {
@@ -39,7 +39,7 @@ func TestCodexNoAccountSwitchRestartsNothing(t *testing.T) {
 		return ps, nil
 	}
 	noAccount := true
-	codex.CodexNoAccount = func() bool { return noAccount }
+	codex.NoAccount = func() bool { return noAccount }
 	now := time.Now()
 	idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
 	step := func() []int { return codexAppStep(context.Background(), now, idle) }
@@ -99,10 +99,10 @@ func TestCodexTakeoverEndedIntoAlwaysMagpieRestartsNothing(t *testing.T) {
 	for _, restarts := range []bool{false, true} {
 		signIn(t)
 		s := stubCodexApp(t)
-		oldNo := codex.CodexNoAccount
-		t.Cleanup(func() { codex.CodexNoAccount = oldNo })
+		oldNo := codex.NoAccount
+		t.Cleanup(func() { codex.NoAccount = oldNo })
 		noAccount := true
-		codex.CodexNoAccount = func() bool { return noAccount }
+		codex.NoAccount = func() bool { return noAccount }
 		codexRestartsApp = func() bool { return restarts }
 		now := time.Now()
 		idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
@@ -121,7 +121,7 @@ func TestCodexTakeoverEndedIntoAlwaysMagpieRestartsNothing(t *testing.T) {
 				t.Fatalf("restarts %v: the takeover ended into Always magpie: ended %v", restarts, got)
 			}
 		}
-		if codex.CodexAppBack() {
+		if codex.AppBack() {
 			t.Fatalf("restarts %v: said to be left on the takeover's app-server", restarts)
 		}
 

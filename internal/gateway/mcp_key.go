@@ -58,7 +58,7 @@ func mcpKeyGuard(w http.ResponseWriter, r *http.Request, server string) (_ http.
 		// the server is sent the body as checked: one read the server could
 		// read another way (a key in another case, which Go's decoder
 		// matches, or a key twice) is refused
-		body, msgs, err := mcpserver.StrictMCPBody(body)
+		body, msgs, err := mcpserver.StrictBody(body)
 		// a message that can't be read can't be told a tool it may use
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32700, "message": "parse error: the body isn't a JSON-RPC message magpie can read one way: " + err.Error()}})

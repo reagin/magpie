@@ -114,10 +114,10 @@ func SetKeepLoginAs(id, user string) error {
 		return fmt.Errorf("%s has to be signed in to again first", to.User)
 	}
 	if to.Token {
-		return fmt.Errorf(claude.ErrClaudeTokenSwitch, to.User)
+		return fmt.Errorf(claude.ErrTokenSwitch, to.User)
 	}
 	if to.AccessOnly {
-		return fmt.Errorf(codex.ErrCodexAccessOnlySwitch, to.User)
+		return fmt.Errorf(codex.ErrAccessOnlySwitch, to.User)
 	}
 	if !p.KeepLogin || p.KeepLoginAs == "" {
 		// the order the gateway goes by now — the one signed in to

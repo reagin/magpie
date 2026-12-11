@@ -33,7 +33,7 @@ const (
 )
 
 // Keyring is agy's own sign-in where this computer keeps it. Read
-// answers the JSON, ErrAgyNoEntry when there is none; any other error
+// answers the JSON, ErrNoEntry when there is none; any other error
 // means it couldn't be read, which says nothing of what is there.
 type Keyring interface {
 	Read() (string, error)
@@ -42,7 +42,7 @@ type Keyring interface {
 	Where() string
 }
 
-var ErrAgyNoEntry = errors.New("agy has no sign-in stored")
+var ErrNoEntry = errors.New("agy has no sign-in stored")
 
 // EnvSignIns are what agy signs in with in place of its stored
 // sign-in: a Gemini or Google API key, Application Default Credentials,
@@ -69,8 +69,8 @@ func TokenFile(home string) string {
 	return filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token")
 }
 
-// agyKeyWait bounds one run of the tool that reads or writes the keyring.
-var agyKeyWait = 15 * time.Second
+// keyWait bounds one run of the tool that reads or writes the keyring.
+var keyWait = 15 * time.Second
 
 // SecretTool is the Secret Service's item go-keyring keeps, by its
 // attributes service and username.
@@ -79,7 +79,7 @@ type SecretTool struct{ Path string }
 func (SecretTool) Where() string { return "the Secret Service" }
 
 func (s SecretTool) Read() (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), agyKeyWait)
+	ctx, cancel := context.WithTimeout(context.Background(), keyWait)
 	defer cancel()
 	cmd := proc.CommandContext(ctx, s.Path, "lookup", "service", KeyService, "username", KeyUser)
 	var errOut bytes.Buffer
@@ -92,13 +92,13 @@ func (s SecretTool) Read() (string, error) {
 	// secret-tool exits 1 saying nothing when no item matches; a keyring
 	// it couldn't reach it says so
 	case errors.As(err, &exit) && exit.ExitCode() == 1 && strings.TrimSpace(errOut.String()) == "" && ctx.Err() == nil:
-		return "", ErrAgyNoEntry
+		return "", ErrNoEntry
 	}
 	return "", errors.New("the Secret Service didn't give agy's sign-in to magpie")
 }
 
 func (s SecretTool) Write(value string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), agyKeyWait)
+	ctx, cancel := context.WithTimeout(context.Background(), keyWait)
 	defer cancel()
 	cmd := proc.CommandContext(ctx, s.Path, "store", "--label=Password for '"+KeyUser+"' on '"+KeyService+"'",
 		"service", KeyService, "username", KeyUser)

@@ -84,7 +84,7 @@ func RetryZenFreePublic(p Provider, proto Protocol, req *http.Request, res *http
 	// goes again (opencode_account.go)
 	openCodeAccountRefused(req, res)
 	if res == nil || !opencode.ZenPublicRefusal(res.StatusCode) || req.GetBody == nil || !p.atOpenCodeGo() && !openCodeAccountSent(req) || !zenFreeTier(req) ||
-		req.Header.Get("Authorization") == "Bearer "+opencode.OpenCodeAnonymousKey {
+		req.Header.Get("Authorization") == "Bearer "+opencode.AnonymousKey {
 		return res, nil
 	}
 	body, err := req.GetBody()
@@ -100,9 +100,9 @@ func RetryZenFreePublic(p Provider, proto Protocol, req *http.Request, res *http
 	// signed out, OpenCode asks no Console, so nothing it gave the key
 	// goes (opencode_console.go)
 	opencode.ConsoleStrip(again.Header, opencode.SentKey(req))
-	again.Header.Set("Authorization", "Bearer "+opencode.OpenCodeAnonymousKey)
+	again.Header.Set("Authorization", "Bearer "+opencode.AnonymousKey)
 	if again.Header.Get("x-api-key") != "" || proto == Anthropic {
-		again.Header.Set("x-api-key", opencode.OpenCodeAnonymousKey)
+		again.Header.Set("x-api-key", opencode.AnonymousKey)
 	}
 	got, err := do(again)
 	if err != nil {

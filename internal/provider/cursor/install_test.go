@@ -1,4 +1,4 @@
-package provider
+package cursor
 
 import (
 	"archive/tar"
@@ -83,7 +83,7 @@ func TestCursorInstallKeepsItsOwnCopy(t *testing.T) {
 
 	for _, v := range []string{"2026.12.01-aaaaaaa", "2026.12.05-bbbbbbb", "2026.12.10-ccccccc"} {
 		version.Store(v)
-		got, err := installCursorAgent(context.Background())
+		got, err := InstallAgent(context.Background())
 		if err != nil || got != v {
 			t.Fatalf("installCursorAgent = %q, %v; want %s", got, err, v)
 		}
@@ -91,15 +91,15 @@ func TestCursorInstallKeepsItsOwnCopy(t *testing.T) {
 	if n := downloads.Load(); n != 3 {
 		t.Errorf("downloaded %d packages, want 3", n)
 	}
-	if _, err := installCursorAgent(context.Background()); err != nil || downloads.Load() != 3 {
+	if _, err := InstallAgent(context.Background()); err != nil || downloads.Load() != 3 {
 		t.Errorf("installing the release magpie has: %v, %d downloads", err, downloads.Load())
 	}
 
 	want := filepath.Join(cursorRoot(), "2026.12.10-ccccccc", "cursor-agent")
-	if p := CursorExecutable(); p != want {
+	if p := Executable(); p != want {
 		t.Errorf("CursorExecutable() = %q, want magpie's download %q", p, want)
 	}
-	if v := CursorClientVersion(); v != "cli-2026.12.10-ccccccc" {
+	if v := ClientVersion(); v != "cli-2026.12.10-ccccccc" {
 		t.Errorf("CursorClientVersion() = %q", v)
 	}
 	if _, err := os.Stat(filepath.Join(cursorRoot(), "2026.12.10-ccccccc", "node_modules", "x", "index.js")); err != nil {
@@ -133,10 +133,10 @@ func TestCursorInstallRefusesAPackageThatLeadsOut(t *testing.T) {
 			var version atomic.Value
 			version.Store("2026.12.10-ccccccc")
 			cursorRelease(t, &version, pkg)
-			if _, err := installCursorAgent(context.Background()); err == nil {
+			if _, err := InstallAgent(context.Background()); err == nil {
 				t.Fatal("installCursorAgent took a package that leads outside its folder")
 			}
-			if p, _ := cursorDownloaded(); p != "" {
+			if p, _ := Downloaded(); p != "" {
 				t.Errorf("kept %s", p)
 			}
 			ents, _ := os.ReadDir(cursorRoot())

@@ -66,9 +66,9 @@ func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	t.Cleanup(gh.Close)
-	oldToken, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldToken, oldUser })
+	oldToken, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.UserURL = oldToken, oldUser })
 	if err := catalog.SaveLive("copilot", "https://api.githubcopilot.com", []catalog.Model{{ID: "gemini-4-hydrogen", APIs: []string{"chat"}}}); err != nil {
 		t.Fatal(err)
 	}

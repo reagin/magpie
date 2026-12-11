@@ -20,7 +20,7 @@ type Catalog struct {
 	Models []Extra
 }
 
-func ParseClaudeCatalog(b []byte) (Catalog, error) {
+func ParseCatalog(b []byte) (Catalog, error) {
 	var raw struct {
 		Version   int     `json:"version"`
 		FetchedAt float64 `json:"fetchedAt"`

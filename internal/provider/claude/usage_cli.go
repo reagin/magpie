@@ -14,7 +14,7 @@ import (
 
 // CLIUsage runs Claude Code's /usage in configDir, or its own
 // directory when empty, and is what it printed. The gateway sets it
-// (UsageClaudeVia). It is held for reading while it runs, as
+// (UsageVia). It is held for reading while it runs, as
 // loginUsageFor is: Allowances reads Claude's usage in the background, and
 // tests swap it.
 var CLIUsage struct {
@@ -22,30 +22,30 @@ var CLIUsage struct {
 	F func(ctx context.Context, configDir string) (string, error)
 }
 
-// UsageClaudeVia sets how Claude Code's /usage runs. It returns once no
+// UsageVia sets how Claude Code's /usage runs. It returns once no
 // run is still going through the one it replaces.
-func UsageClaudeVia(f func(ctx context.Context, configDir string) (string, error)) {
+func UsageVia(f func(ctx context.Context, configDir string) (string, error)) {
 	CLIUsage.Lock()
 	CLIUsage.F = f
 	CLIUsage.Unlock()
 }
 
-// RunClaudeUsage is what Claude Code's /usage printed, through
-// CLIUsage; errClaudeCannotRun when nothing set it. It runs for
-// claudeUsageTimeout (claudeUsageCtx), not to the deadline of the refresh
+// RunUsage is what Claude Code's /usage printed, through
+// CLIUsage; errCannotRun when nothing set it. It runs for
+// usageTimeout (usageCtx), not to the deadline of the refresh
 // it is part of.
-func RunClaudeUsage(ctx context.Context, configDir string) (string, error) {
+func RunUsage(ctx context.Context, configDir string) (string, error) {
 	CLIUsage.RLock()
 	defer CLIUsage.RUnlock()
 	if CLIUsage.F == nil {
-		return "", errClaudeCannotRun
+		return "", errCannotRun
 	}
-	ctx, done := claudeUsageCtx(ctx)
+	ctx, done := usageCtx(ctx)
 	defer done()
 	return CLIUsage.F(ctx, configDir)
 }
 
-// claudeUsageTimeout bounds one Claude Code /usage run. Claude Code 2.1.327
+// usageTimeout bounds one Claude Code /usage run. Claude Code 2.1.327
 // asks api.anthropic.com in two rounds before /usage prints (three
 // requests at once, then one more), so a run takes about twice one
 // request's time: 0.3s on a near network, 6.3s with each request 3s, 18.3s
@@ -54,13 +54,13 @@ func RunClaudeUsage(ctx context.Context, configDir string) (string, error) {
 // run past 120s. The 20s of a refresh (subscriptionTimeout) killed every
 // read on the owner's Mac, where a request takes longer, and a read killed
 // is no reading at all: the account's last one, days old, stood in for it.
-var claudeUsageTimeout = 45 * time.Second
+var usageTimeout = 45 * time.Second
 
-// claudeUsageCtx is ctx for a /usage run: its deadline claudeUsageTimeout
+// usageCtx is ctx for a /usage run: its deadline usageTimeout
 // from now, whatever deadline ctx has, and ended when ctx is cancelled
 // otherwise (a caller gone, magpie quitting).
-func claudeUsageCtx(ctx context.Context) (context.Context, context.CancelFunc) {
-	run, cancel := context.WithTimeout(context.WithoutCancel(ctx), claudeUsageTimeout)
+func usageCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	run, cancel := context.WithTimeout(context.WithoutCancel(ctx), usageTimeout)
 	stop := context.AfterFunc(ctx, func() {
 		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			cancel()
@@ -69,13 +69,13 @@ func claudeUsageCtx(ctx context.Context) (context.Context, context.CancelFunc) {
 	return run, func() { stop(); cancel() }
 }
 
-// ClaudeNoLimitsLine is the line the gateway adds under /usage's text when
+// NoLimitsLine is the line the gateway adds under /usage's text when
 // Claude Code's usage_report has the server reporting no meters (limits:
 // []): the plan has no 5-hour or weekly limits. Read as /usage's text
 // alone (the subscription line, no window), it said "temporarily
 // unavailable" (@andy_chen1997 on X, a Claude Enterprise seat). Its words
 // say no "usage limit", which UsageDenied reads as an account error.
-const ClaudeNoLimitsLine = "Usage report: no meters on this plan"
+const NoLimitsLine = "Usage report: no meters on this plan"
 
 // "Current session: 13% used · resets Oct 1 at 3:30pm (Asia/Shanghai)",
 // "Current week (all models): 4% used · resets Oct 3 at 2pm (Asia/Shanghai)",
@@ -84,7 +84,7 @@ var UsageLineRE = lazyre.New(`^Current (session|week(?: \(([^)]+)\))?):\s*([0-9.
 
 // A successful /usage run can tell only how the subscription is billed,
 // without an allowance. This says nothing about the account's limits.
-var ErrClaudeUsageUnavailable = errors.New("Claude Code's /usage is temporarily unavailable")
+var ErrUsageUnavailable = errors.New("Claude Code's /usage is temporarily unavailable")
 
 // UsageUnknown is a /usage read that told nothing of the account,
 // for a reason that passes: Claude Code's own "temporarily unavailable",
@@ -94,9 +94,9 @@ var ErrClaudeUsageUnavailable = errors.New("Claude Code's /usage is temporarily 
 // account's last reading. Windows' pseudo console showed 2.1.316's panel
 // while it still loaded, and the card said the account had no allowance
 // (Seagull fries).
-var UsageUnknown = lazyre.New(`^(?:Claude Code: )?(?:` + regexp.QuoteMeta(ErrClaudeUsageUnavailable.Error()) + `|/usage couldn't load the plan's usage)`)
+var UsageUnknown = lazyre.New(`^(?:Claude Code: )?(?:` + regexp.QuoteMeta(ErrUsageUnavailable.Error()) + `|/usage couldn't load the plan's usage)`)
 
-var errClaudeCannotRun = errors.New("Claude Code can't be run from here")
+var errCannotRun = errors.New("Claude Code can't be run from here")
 
 // An account error stays visible even when it also mentions a timeout or
 // rate limit. It is not a temporary failure to read the usage endpoint.
@@ -137,11 +137,11 @@ var Overages = lazyre.New(`(?i)using your overages`)
 // prints no figure for it, but the usage_report it carries (verbose json)
 // has the month's cap and spend, which Claude Code read from Anthropic, so
 // magpie asks Anthropic nothing. "Extra usage: 271.40 / 500.00 USD spent".
-// ClaudeExtraLine writes it.
+// ExtraLine writes it.
 var ExtraLineRE = lazyre.New(`^Extra usage: ([0-9.]+) / ([0-9.]+) ([A-Za-z]{3}) spent$`)
 
-// ClaudeExtraLine is the line for spent and limit, in cents of currency.
-func ClaudeExtraLine(spent, limit float64, currency string) string {
+// ExtraLine is the line for spent and limit, in cents of currency.
+func ExtraLine(spent, limit float64, currency string) string {
 	if currency == "" {
 		currency = "USD"
 	}
@@ -171,7 +171,7 @@ func ClipReason(s string) string {
 // ResetTime reads "Oct 1 at 3:30pm (Asia/Shanghai)", "Oct 9, 2:59pm
 // (UTC)" (Claude Code 2.1.285 on) or "3pm (Asia/Shanghai)", in the zone
 // named, else local time. It ends a window span long, so it is never further
-// ahead than that (and claudeResetSlack): a date with no year is in the first
+// ahead than that (and resetSlack): a date with no year is in the first
 // year it is less than a day past and no further ahead, and a time alone is
 // the next one from now no further ahead. Where none is, as for a reading
 // days old or a clock that is off, it is in the latest year (or day) where
@@ -196,7 +196,7 @@ func ResetTime(s string, now time.Time, span time.Duration) (time.Time, bool) {
 	}
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "AM", "am"), "PM", "pm")
 	ref := now.In(loc)
-	latest := ref.Add(span + claudeResetSlack)
+	latest := ref.Add(span + resetSlack)
 	for _, layout := range []string{
 		"Jan 2 at 3:04pm", "Jan 2 at 3pm", "Jan 2, 2006 at 3:04pm", "Jan 2, 2006 at 3pm",
 		"Jan 2, 3:04pm", "Jan 2, 3pm", "Jan 2, 2006, 3:04pm", "Jan 2, 2006, 3pm",
@@ -251,11 +251,11 @@ func ResetTime(s string, now time.Time, span time.Duration) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// claudeResetSlack is how much further ahead than its window a reset may
+// resetSlack is how much further ahead than its window a reset may
 // read, as this machine's clock may be behind Anthropic's. Claude Code
 // prints the reset from the instant Anthropic gives, seconds dropped, so it
 // is never later than that.
-const claudeResetSlack = 2 * time.Hour
+const resetSlack = 2 * time.Hour
 
 // nextReading is the first instant whose clock reads as t's does that isn't
 // before ref, else the first that isn't before lim. As the clocks go back, an

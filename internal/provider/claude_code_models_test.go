@@ -327,11 +327,11 @@ func TestClaudeCodeCatalogV2Models(t *testing.T) {
 // taken as a catalog with no models.
 func TestClaudeCatalogUnknownShape(t *testing.T) {
 	for _, s := range []string{`{"version":3,"catalog":{"surface":"cc","config":{"models":[]}}}`, `{"version":2,"catalog":{"surface":"web","config":{"models":[]}}}`, `{"version":2}`, `{"version":2,"catalog":`} {
-		if _, err := claude.ParseClaudeCatalog([]byte(s)); err == nil {
+		if _, err := claude.ParseCatalog([]byte(s)); err == nil {
 			t.Errorf("%s parsed", s)
 		}
 	}
-	c, err := claude.ParseClaudeCatalog([]byte(fableCatalog))
+	c, err := claude.ParseCatalog([]byte(fableCatalog))
 	if err != nil || len(c.Models) != 1 || c.Models[0].Id != "claude-fable-5-2" {
 		t.Fatalf("%+v %v", c, err)
 	}

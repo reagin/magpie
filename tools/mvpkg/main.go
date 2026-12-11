@@ -130,6 +130,17 @@ func main() {
 		checkDocs(*dir)
 		return
 	}
+	if flag.Arg(0) == "names" {
+		// the package's own package-level names, test files' included
+		pkg := load(*dir)
+		sc := pkg.Types.Scope()
+		for _, n := range sc.Names() {
+			o := sc.Lookup(n)
+			file := filepath.Base(pkg.Fset.Position(o.Pos()).Filename)
+			fmt.Println(n, file)
+		}
+		return
+	}
 	if flag.Arg(0) == "rename" {
 		renameInPackage(*dir, flag.Args()[1:])
 		return

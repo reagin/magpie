@@ -24,6 +24,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider/claude"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // claudeSignInEnv is env for a Claude Code that signs in to config
@@ -134,8 +135,8 @@ func startClaudeSignIn(s *signInFlow) error {
 		sc := bufio.NewScanner(out)
 		var tail []string
 		for sc.Scan() {
-			line := strings.TrimSpace(ansi.ReplaceAllString(sc.Text(), ""))
-			if u := cursorLoginURL.FindString(line); u != "" {
+			line := strings.TrimSpace(cursor.Ansi.ReplaceAllString(sc.Text(), ""))
+			if u := cursor.LoginURL.FindString(line); u != "" {
 				select {
 				case printed <- u:
 				default:

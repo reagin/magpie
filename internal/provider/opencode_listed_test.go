@@ -54,7 +54,7 @@ func TestOpenCodeDeprecatedLeavesTheList(t *testing.T) {
 	autolistHome(t)
 	modelsDevOpenCode(t)
 	goKey := Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic}
 
 	// no list fetched: models.dev's opencode-go less what it deprecated
 	got := availableIDs(goKey)
@@ -63,7 +63,7 @@ func TestOpenCodeDeprecatedLeavesTheList(t *testing.T) {
 	}
 
 	// the list fetched before Go took hungerg-free off
-	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hungerg-free", Free: true}, {ID: "beam-free", Free: true}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.GoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hungerg-free", Free: true}, {ID: "beam-free", Free: true}}); err != nil {
 		t.Fatal(err)
 	}
 	// and Zen's free hy4-flash-free after them, asked at Zen
@@ -138,18 +138,18 @@ func TestOpenCodeListFetchedOnSchedule(t *testing.T) {
 		listsTried.Unlock()
 	})
 	g := newGoModels(t)
-	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hungerg-free"}, {ID: "hy4-flash-free"}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.GoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hungerg-free"}, {ID: "hy4-flash-free"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Save(Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}); err != nil {
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Save(Provider{ID: "plain", Name: "Plain", Chat: "http://127.0.0.1:1/v1", Key: "sk-plain"}); err != nil {
 		t.Fatal(err)
 	}
 	p, _ := Find("go")
-	if p.RefreshSchedule() != opencode.OpenCodeListEvery || p.RefreshInterval() != 6*time.Hour {
+	if p.RefreshSchedule() != opencode.ListEvery || p.RefreshInterval() != 6*time.Hour {
 		t.Fatalf("Go: schedule %q, every %s", p.RefreshSchedule(), p.RefreshInterval())
 	}
 	if p, _ := Find("plain"); p.RefreshSchedule() != "" {
@@ -201,7 +201,7 @@ func TestOpenCodeReplacementNamed(t *testing.T) {
 	modelsDevOpenCode(t)
 	body := `{"type":"error","error":{"type":"ModelDeprecated","message":"Model hungerg-free has been deprecated. Use step-5 instead."}}`
 	goKey := Provider{ID: "opencode-go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic}
 	answer := func(p Provider, status int, b string) string {
 		res := &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(b))}
 		got, _ := io.ReadAll(OpenCodeReplacement(p, res).Body)

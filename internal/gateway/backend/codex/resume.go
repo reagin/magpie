@@ -14,12 +14,12 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// codexSpawnsKept is how many subagent threads are remembered, the latest.
-const codexSpawnsKept = 512
+// spawnsKept is how many subagent threads are remembered, the latest.
+const spawnsKept = 512
 
-// codexSpawnKeep is how long a subagent thread's model is remembered after
+// spawnKeep is how long a subagent thread's model is remembered after
 // its last request.
-const codexSpawnKeep = 30 * 24 * time.Hour
+const spawnKeep = 30 * 24 * time.Hour
 
 type codexSpawn struct {
 	Model string    `json:"model"`
@@ -34,7 +34,7 @@ type Spawns struct {
 	from string // the file m was read from
 }
 
-func codexSpawnsPath() string {
+func spawnsPath() string {
 	return filepath.Join(filepath.Dir(provider.Path()), "codex-subagents.json")
 }
 
@@ -56,12 +56,12 @@ func (c *Spawns) Moved(thread, from, asked string) {
 func (c *Spawns) Keep(thread, asked string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	path := codexSpawnsPath()
+	path := spawnsPath()
 	if c.m == nil || c.from != path {
-		c.m, c.from = readCodexSpawns(path), path
+		c.m, c.from = readSpawns(path), path
 	}
 	now := time.Now()
-	if v, ok := c.m[thread]; ok && now.Sub(v.At) < codexSpawnKeep {
+	if v, ok := c.m[thread]; ok && now.Sub(v.At) < spawnKeep {
 		v.At = now
 		c.m[thread] = v
 		if v.Model != asked {
@@ -75,7 +75,7 @@ func (c *Spawns) Keep(thread, asked string) string {
 	return ""
 }
 
-func readCodexSpawns(path string) map[string]codexSpawn {
+func readSpawns(path string) map[string]codexSpawn {
 	m := map[string]codexSpawn{}
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -93,15 +93,15 @@ func readCodexSpawns(path string) map[string]codexSpawn {
 func (c *Spawns) save(path string, now time.Time) {
 	ids := make([]string, 0, len(c.m))
 	for id, v := range c.m {
-		if now.Sub(v.At) >= codexSpawnKeep || v.Model == "" {
+		if now.Sub(v.At) >= spawnKeep || v.Model == "" {
 			delete(c.m, id)
 			continue
 		}
 		ids = append(ids, id)
 	}
-	if len(ids) > codexSpawnsKept {
+	if len(ids) > spawnsKept {
 		sort.Slice(ids, func(i, j int) bool { return c.m[ids[i]].At.After(c.m[ids[j]].At) })
-		for _, id := range ids[codexSpawnsKept:] {
+		for _, id := range ids[spawnsKept:] {
 			delete(c.m, id)
 		}
 	}

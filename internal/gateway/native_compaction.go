@@ -211,7 +211,7 @@ func compactionAside(kind, model string) bool {
 	if bare == "" {
 		bare = model
 	}
-	return bare == providercodex.CodexAutoReview
+	return bare == providercodex.AutoReview
 }
 
 // foreignToSignin is the writer of a compaction body carries that

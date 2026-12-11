@@ -44,19 +44,19 @@ func TestWeekUsedUp(t *testing.T) {
 // The setting is kept by account, whatever its case, and turned off again.
 func TestSetCodexAutoReset(t *testing.T) {
 	signIn(t)
-	if err := codex.SetCodexAutoReset(" Me@Example.com ", true); err != nil {
+	if err := codex.SetAutoReset(" Me@Example.com ", true); err != nil {
 		t.Fatal(err)
 	}
 	if got := settings.Load().CodexAutoReset; !slices.Equal(got, []string{"me@example.com"}) {
 		t.Fatalf("kept %v", got)
 	}
-	if !codex.CodexAutoReset("ME@example.com") || codex.CodexAutoReset("other@example.com") || codex.CodexAutoReset("") {
+	if !codex.AutoReset("ME@example.com") || codex.AutoReset("other@example.com") || codex.AutoReset("") {
 		t.Fatal("read back wrong")
 	}
-	if err := codex.SetCodexAutoReset("me@example.com", false); err != nil {
+	if err := codex.SetAutoReset("me@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if codex.CodexAutoReset("me@example.com") || len(settings.Load().CodexAutoReset) != 0 {
+	if codex.AutoReset("me@example.com") || len(settings.Load().CodexAutoReset) != 0 {
 		t.Fatal("still on")
 	}
 }
@@ -73,13 +73,13 @@ func TestCodexAutoResetCases(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	if week, expiring := codex.CodexAutoResetWhen("Me@example.com"); !week || !expiring {
+	if week, expiring := codex.AutoResetWhen("Me@example.com"); !week || !expiring {
 		t.Fatalf("kept from before: week %v expiring %v, want both", week, expiring)
 	}
-	if err := codex.SetCodexAutoResetCase("Me@example.com", codex.ResetCaseWeek, false); err != nil {
+	if err := codex.SetAutoResetCase("Me@example.com", codex.ResetCaseWeek, false); err != nil {
 		t.Fatal(err)
 	}
-	if week, expiring := codex.CodexAutoResetWhen("me@example.com"); week || !expiring {
+	if week, expiring := codex.AutoResetWhen("me@example.com"); week || !expiring {
 		t.Fatalf("week off: week %v expiring %v", week, expiring)
 	}
 	if got := settings.Load().CodexAutoResetOnly; got["me@example.com"] != codex.ResetCaseExpiring {
@@ -104,13 +104,13 @@ func TestCodexAutoResetCases(t *testing.T) {
 	}
 
 	// the week on and the expiring off: the other way round
-	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+	if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseExpiring, false); err != nil {
+	if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseExpiring, false); err != nil {
 		t.Fatal(err)
 	}
-	if week, expiring := codex.CodexAutoResetWhen("me@example.com"); !week || expiring {
+	if week, expiring := codex.AutoResetWhen("me@example.com"); !week || expiring {
 		t.Fatalf("week only: week %v expiring %v", week, expiring)
 	}
 	if got := resetRunsOut("codex", "me@example.com", used, &codex.ResetCredits{Count: 1, Until: &until}); !got.IsZero() {
@@ -121,16 +121,16 @@ func TestCodexAutoResetCases(t *testing.T) {
 	}
 
 	// both off: gone from the list; both on again: nothing kept narrowing it
-	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, false); err != nil {
+	if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, false); err != nil {
 		t.Fatal(err)
 	}
-	if s := settings.Load(); len(s.CodexAutoReset) != 0 || len(s.CodexAutoResetOnly) != 0 || codex.CodexAutoReset("me@example.com") {
+	if s := settings.Load(); len(s.CodexAutoReset) != 0 || len(s.CodexAutoResetOnly) != 0 || codex.AutoReset("me@example.com") {
 		t.Fatalf("both off: %v %v", s.CodexAutoReset, s.CodexAutoResetOnly)
 	}
-	if err := codex.SetCodexAutoResetCase("me@example.com", "sometimes", true); err == nil {
+	if err := codex.SetAutoResetCase("me@example.com", "sometimes", true); err == nil {
 		t.Fatal("an unknown time was taken")
 	}
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings.Load(); !slices.Equal(s.CodexAutoReset, []string{"me@example.com"}) || len(s.CodexAutoResetOnly) != 0 {
@@ -142,7 +142,7 @@ func TestCodexAutoResetCases(t *testing.T) {
 // until the week it was spent in ends.
 func TestAutoResetKeptPastRestart(t *testing.T) {
 	signIn(t)
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	a := &autoReset
@@ -173,7 +173,7 @@ func TestAutoResetKeptPastRestart(t *testing.T) {
 // with it. The use itself is still kept.
 func TestAutoResetUnreadableKeptAside(t *testing.T) {
 	signIn(t)
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	p := autoReset.where()
@@ -278,7 +278,7 @@ func TestAutoResetUnreadableReadsResetsUsed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			signIn(t)
-			if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+			if err := codex.SetAutoReset("me@example.com", true); err != nil {
 				t.Fatal(err)
 			}
 			b, _ := json.Marshal(c.uses)
@@ -302,7 +302,7 @@ func TestAutoResetUnreadableReadsResetsUsed(t *testing.T) {
 // reset by itself, past a restart too, until a week has gone by.
 func TestAutoResetNothingKnownSpendsNone(t *testing.T) {
 	signIn(t)
-	if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+	if err := codex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
 	os.MkdirAll(filepath.Dir(codex.ResetsUsedPath()), 0o755)

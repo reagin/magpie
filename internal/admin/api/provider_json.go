@@ -401,7 +401,7 @@ type providerJSON struct {
 	// an OpenCode provider's free models, signed with the OpenCode
 	// account signed in to in magpie: whether there is one, and whose
 	// (never its token)
-	OpenCodeAccount *opencode.OpenCodeAccountState `json:"opencodeAccount,omitempty"`
+	OpenCodeAccount *opencode.AccountState `json:"opencodeAccount,omitempty"`
 	// a Baidu Qianfan Token Plan Personal's month, told only to a sign-in
 	// on Baidu Cloud's console, brought from the user's browser as
 	// StepFun's is: whether one is kept, and where and how to get one
@@ -497,7 +497,7 @@ type providerJSON struct {
 	AutoSwitch bool `json:"autoSwitch"`
 	// AgyWait: the switch AutoSwitch waits to make until agy and the
 	// Antigravity app have quit (provider.AgyWaiting)
-	AgyWait *antigravity.AgyWait `json:"agyWait,omitempty"`
+	AgyWait *antigravity.Wait `json:"agyWait,omitempty"`
 	// Self: a Remote magpie that turned out to be this magpie (sync
 	// brought it from the computer that uses this one), left out of
 	// routing unless KeepSelf (provider.Provider.SelfAnswered)
@@ -738,7 +738,7 @@ type accountJSON struct {
 	NoUsage bool `json:"noUsage,omitempty"`
 	// agy-cli's: the account agy and the Antigravity app are really
 	// signed in to, which its row is marked by (provider.MarkAgyOn, #1762)
-	antigravity.AgySignIn
+	antigravity.SignIn
 }
 
 type providerAgent struct {
@@ -945,7 +945,7 @@ type providersJSON struct {
 	// AgyPick is what became of a pick of agy's account something running
 	// held back: made around the idle Antigravity app, or kept to be made
 	// once it has finished (provider.SwitchLoginHow)
-	AgyPick *antigravity.AgyPick `json:"agyPick,omitempty"`
+	AgyPick *antigravity.Pick `json:"agyPick,omitempty"`
 	// Placed names the region of its preset a provider saved was moved to,
 	// its key refused where it was and taken there (MoveToKeyPlace).
 	Placed string `json:"placed,omitempty"`

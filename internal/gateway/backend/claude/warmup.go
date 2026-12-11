@@ -110,15 +110,15 @@ func ExtraUsage(out []byte, text string) string {
 			continue
 		}
 		var add strings.Builder
-		var rows []claudeLimitRow
-		if json.Unmarshal(m.Report.Limits.Rows, &rows) == nil && rows != nil && !claudeTextHasWindow(text) {
+		var rows []limitRow
+		if json.Unmarshal(m.Report.Limits.Rows, &rows) == nil && rows != nil && !textHasWindow(text) {
 			for _, row := range rows {
 				if line := row.line(); line != "" {
 					add.WriteString("\n" + line)
 				}
 			}
 			if len(rows) == 0 {
-				add.WriteString("\n" + claude.ClaudeNoLimitsLine)
+				add.WriteString("\n" + claude.NoLimitsLine)
 			}
 		}
 		if x := m.Report.Limits.Extra; x != nil && x.On && x.Limit != nil && *x.Limit > 0 {
@@ -126,18 +126,18 @@ func ExtraUsage(out []byte, text string) string {
 			if x.Used != nil {
 				used = *x.Used
 			}
-			add.WriteString("\n" + claude.ClaudeExtraLine(used, *x.Limit, x.Currency))
+			add.WriteString("\n" + claude.ExtraLine(used, *x.Limit, x.Currency))
 		}
 		return add.String()
 	}
 	return ""
 }
 
-// claudeLimitRow is one of the usage endpoint's limits[] rows as Claude
+// limitRow is one of the usage endpoint's limits[] rows as Claude
 // Code's usage_report carries them (2.1.328's schema): kind is the
 // server's meter ("session", "weekly_all", "weekly_scoped"), percent is
 // 0-100 and resets_at ISO 8601.
-type claudeLimitRow struct {
+type limitRow struct {
 	Kind     string   `json:"kind"`
 	Percent  *float64 `json:"percent"`
 	ResetsAt *string  `json:"resets_at"`
@@ -152,7 +152,7 @@ type claudeLimitRow struct {
 // none for: a meter of no known kind, one with no reading, or one scoped
 // to a surface rather than a model (Claude Code's text leaves those out
 // too).
-func (r claudeLimitRow) line() string {
+func (r limitRow) line() string {
 	if r.Percent == nil {
 		return ""
 	}
@@ -177,8 +177,8 @@ func (r claudeLimitRow) line() string {
 	return line
 }
 
-// claudeTextHasWindow says /usage's text drew a window of its own.
-func claudeTextHasWindow(text string) bool {
+// textHasWindow says /usage's text drew a window of its own.
+func textHasWindow(text string) bool {
 	for _, line := range strings.Split(text, "\n") {
 		if l := strings.TrimSpace(line); strings.HasPrefix(l, "Current session:") || strings.HasPrefix(l, "Current week") {
 			return true
@@ -192,7 +192,7 @@ func claudeTextHasWindow(text string) bool {
 // and show only a reading another run left in the last hour, so it stays
 // only when the user set it.
 func UsageEnv() []string {
-	env := CleanClaudeEnv(os.Environ())
+	env := CleanEnv(os.Environ())
 	if os.Getenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") == "" {
 		env = slices.DeleteFunc(env, func(e string) bool {
 			return strings.HasPrefix(e, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=")
@@ -415,7 +415,7 @@ func Result(b []byte) (claudeRun, bool) {
 // read.
 var disableDeepLinkSettings = withAnthropicModels(`{"disableDeepLinkRegistration":"disable"}`)
 
-// claudeModelEnv are the variables Claude Code picks a model by: the main
+// modelEnv are the variables Claude Code picks a model by: the main
 // one, each tier's (what its alias, haiku in the warm-up, resolves to) and
 // what /model says of it, the small fast model, the subagents' and the auto
 // mode classifier's. Where magpie wires Claude Code to itself they hold
@@ -426,7 +426,7 @@ var disableDeepLinkSettings = withAnthropicModels(`{"disableDeepLinkRegistration
 // haiku as claude/claude-haiku-5-5: Anthropic answered "There's an issue
 // with the selected model" and the 5-hour window never opened
 // (@ahz2ygnhjmIJ0E0 on X).
-var claudeModelEnv = func() []string {
+var modelEnv = func() []string {
 	out := []string{"ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
 		"CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_AUTO_MODE_MODEL"}
 	for _, tier := range []string{"OPUS", "SONNET", "HAIKU", "FABLE"} {
@@ -438,7 +438,7 @@ var claudeModelEnv = func() []string {
 }()
 
 // withAnthropicModels is the --settings JSON object settings with each of
-// claudeModelEnv set empty in its env: --settings outranks both the
+// modelEnv set empty in its env: --settings outranks both the
 // environment and ~/.claude.json, and an empty one is Claude Code's own
 // default, so an alias is Anthropic's model and an id stays as given.
 func withAnthropicModels(settings string) string {
@@ -447,7 +447,7 @@ func withAnthropicModels(settings string) string {
 		panic(err)
 	}
 	env := map[string]string{}
-	for _, k := range claudeModelEnv {
+	for _, k := range modelEnv {
 		env[k] = ""
 	}
 	m["env"] = env
@@ -458,12 +458,12 @@ func withAnthropicModels(settings string) string {
 	return string(b)
 }
 
-// claudeRunSettings is a run's settings: no deep link, and the thinking
+// runSettings is a run's settings: no deep link, and the thinking
 // shown as a summary. -p has --thinking-display, but the interactive mode
 // (interactiveArgs drops that flag) shows none unless showThinkingSummaries
 // is on, so a client saw no thinking at all (DIYgod on X, #5379). It costs
 // no quota.
-var claudeRunSettings = withAnthropicModels(`{"disableDeepLinkRegistration":"disable","showThinkingSummaries":true}`)
+var runSettings = withAnthropicModels(`{"disableDeepLinkRegistration":"disable","showThinkingSummaries":true}`)
 
 func UsageArgs() []string {
 	return []string{"-p", "/usage", "--output-format", "json",

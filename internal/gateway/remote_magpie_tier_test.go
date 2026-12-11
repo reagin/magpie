@@ -81,7 +81,7 @@ func TestRemoteMagpieOffersItsTiers(t *testing.T) {
 
 	// the catalog Codex here reads
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", codex.CodexCatalogPath, nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", codex.CatalogPath, nil))
 	var cat struct {
 		Models []struct {
 			Slug  string `json:"slug"`

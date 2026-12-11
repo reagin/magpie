@@ -200,12 +200,12 @@ func wholeReply(socketTurn) []string {
 // Codex the same events, and the headers the HTTP route says, over HTTP.
 func TestCodexTurnGoesOverWebSocket(t *testing.T) {
 	socketOn(t)
-	defer providercodex.CodexZstdForTests(true)() // as the real turn goes
+	defer providercodex.ZstdForTests(true)() // as the real turn goes
 	f := &fakeSocketBackend{frames: wholeReply}
 	chatgpt(t, f.ServeHTTP)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(
 		`{"model":"gpt-5.5","stream":true,"input":"ping","client_metadata":{"session_id":"s1"}}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")

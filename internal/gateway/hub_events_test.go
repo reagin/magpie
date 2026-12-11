@@ -18,7 +18,7 @@ func hubStream(t *testing.T, srv *httptest.Server) <-chan string {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+mcpserver.HubMCPPath+"claude", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+mcpserver.HubPath+"claude", nil)
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Mcp-Session-Id", "s-1")
 	res, err := srv.Client().Do(req)
@@ -107,7 +107,7 @@ func TestHubEventsGuarded(t *testing.T) {
 		// a stream let through ends here, to be told apart by its code
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		r := httptest.NewRequestWithContext(ctx, http.MethodGet, mcpserver.HubMCPPath+"claude", nil)
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, mcpserver.HubPath+"claude", nil)
 		r.RemoteAddr, r.Host = addr, "127.0.0.1:3425"
 		for i := 0; i+1 < len(hdr); i += 2 {
 			r.Header.Set(hdr[i], hdr[i+1])

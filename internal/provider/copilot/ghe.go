@@ -11,11 +11,11 @@ import (
 // gheName is an enterprise's subdomain of ghe.com: one DNS label.
 var gheName = lazyre.New(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// CopilotHost is where a Copilot account signs in, from what a user typed
+// Host is where a Copilot account signs in, from what a user typed
 // ("acme.ghe.com", "https://acme.ghe.com/", "github.com"): "" for
 // github.com, "<name>.ghe.com" for an enterprise on GHE.com. Nothing else
 // is taken, so a GitHub token is never sent to a host of the user's choosing.
-func CopilotHost(s string) (string, error) {
+func Host(s string) (string, error) {
 	h := strings.ToLower(strings.TrimSpace(s))
 	if strings.Contains(h, "://") {
 		u, err := url.Parse(h)
@@ -49,7 +49,7 @@ func HostOf(cli string) (string, bool) {
 	if cli == "" {
 		return "", true
 	}
-	h, err := CopilotHost(cli)
+	h, err := Host(cli)
 	return h, err == nil
 }
 
@@ -76,7 +76,7 @@ func DevicePage(host string) string {
 
 func UserURLFor(host string) string {
 	if host == "" {
-		return CopilotUserURL
+		return UserURL
 	}
 	return GHEOrigin(host, "api") + "/copilot_internal/user"
 }

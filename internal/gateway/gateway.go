@@ -649,7 +649,7 @@ type Server struct {
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
 	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore   mcpserver.ImageMCPStore
+	imageStore   mcpserver.ImageStore
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
@@ -1192,7 +1192,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("GET /v1/magpie/limit", s.keyLimit)
 	// the management API, for a key that may manage magpie (admin.go)
 	mux.HandleFunc(AdminPath, s.admin)
-	mux.HandleFunc("GET "+mcpserver.OwnMCPPath, s.ownMCPList)
+	mux.HandleFunc("GET "+mcpserver.OwnPath, s.ownMCPList)
 	// short-lived keys, issued by a key let issue them or from loopback
 	// (issue_keys.go)
 	mux.HandleFunc("POST "+KeysPath, s.issueKey)
@@ -1208,7 +1208,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("GET "+CAPath, s.caFile)
 	// the Claude Code processes the Claude subscription runs, for magpie
 	// claude-code runs (loopback only)
-	mux.HandleFunc("GET "+claude.ClaudeRunsPath, s.claudeRuns)
+	mux.HandleFunc("GET "+claude.RunsPath, s.claudeRuns)
 	// a heap profile of this process, for magpie heap (loopback only)
 	mux.HandleFunc("GET "+HeapPath, s.heapProfile)
 	// a CPU profile of this process over some seconds, for magpie cpu
@@ -1264,16 +1264,16 @@ func (s *Server) routes() *routeMux {
 	}
 	mux.HandleFunc("POST "+claude.MCPPath+"{token}", s.subscription.mcpCall)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
-	mux.HandleFunc(mcpserver.SearchMCPPath, s.searchMCP)
-	mux.HandleFunc(mcpserver.VisionMCPPath, s.visionMCP)
-	mux.HandleFunc(mcpserver.ImageMCPPath, s.imageMCP)
-	mux.HandleFunc(mcpserver.ImageMCPFiles+"{name}", s.imageMCPFile)
-	mux.HandleFunc(mcpserver.ToolsMCPPath, s.toolsMCP)
-	mux.HandleFunc(mcpserver.ToolsMCPOne+"{plugin}", s.toolsMCPOne)
-	mux.HandleFunc(mcpserver.HubMCPPath+"{agent}", s.hubMCP)
-	mux.HandleFunc(mcpserver.HubMCPAll, s.hubMCP)
-	mux.HandleFunc(codex.CodexPath+"/", s.codexBackend)
-	mux.HandleFunc("GET "+codex.CodexCatalogPath, s.codexCatalog)
+	mux.HandleFunc(mcpserver.SearchPath, s.searchMCP)
+	mux.HandleFunc(mcpserver.VisionPath, s.visionMCP)
+	mux.HandleFunc(mcpserver.ImagePath, s.imageMCP)
+	mux.HandleFunc(mcpserver.ImageFiles+"{name}", s.imageMCPFile)
+	mux.HandleFunc(mcpserver.ToolsPath, s.toolsMCP)
+	mux.HandleFunc(mcpserver.ToolsOne+"{plugin}", s.toolsMCPOne)
+	mux.HandleFunc(mcpserver.HubPath+"{agent}", s.hubMCP)
+	mux.HandleFunc(mcpserver.HubAll, s.hubMCP)
+	mux.HandleFunc(codex.Path+"/", s.codexBackend)
+	mux.HandleFunc("GET "+codex.CatalogPath, s.codexCatalog)
 	mux.HandleFunc("GET /v1beta/models", s.geminiModels)
 	mux.HandleFunc("POST /v1beta/models/{call...}", s.gemini)
 	mux.HandleFunc("POST "+interactionsPath, s.interactions)
@@ -1307,7 +1307,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", mcpserver.OwnMCPPath, mcpserver.SearchMCPPath, mcpserver.VisionMCPPath, mcpserver.ImageMCPPath, mcpserver.ToolsMCPPath, mcpserver.HubMCPAll, mcpserver.HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", mcpserver.OwnPath, mcpserver.SearchPath, mcpserver.VisionPath, mcpserver.ImagePath, mcpserver.ToolsPath, mcpserver.HubAll, mcpserver.HubPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -3225,10 +3225,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	if was := codex.SuggestionsAskedOf(r); was != "" && was != call.Model {
 		to := call.Model
 		call.Model = was
-		move(to, codex.MovedCodexSuggestions)
+		move(to, codex.MovedSuggestions)
 	} else if m := codexSuggestionsTo(r, agent, call.Kind, asked); m != "" {
 		asked = m
-		move(m, codex.MovedCodexSuggestions)
+		move(m, codex.MovedSuggestions)
 	}
 	// a Codex subagent on the model set for Codex's subagents, whatever
 	// its lead asked for (willz on Discord), and a Claude Desktop
@@ -5782,7 +5782,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 		}
 		if autoPicks(c) && repicked < 2 && !hw.passing && hw.code() == http.StatusBadRequest &&
-			(copilot.CopilotRefusal(hw.errBody()) || wrongEndpoint(hw.code(), hw.errBody())) {
+			(copilot.Refusal(hw.errBody()) || wrongEndpoint(hw.code(), hw.errBody())) {
 			// Copilot refused the model its Auto picked, and Auto has
 			// picked another, which is asked for on the APIs it is
 			// served on (#256)
@@ -7263,7 +7263,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// Copilot's Auto (all a Student plan may pick) is asked which model it
 	// picks, as Copilot's clients do, and the request goes to that model on
 	// the APIs it is served on, with the session's token
-	if model == copilot.CopilotAuto && p.Account != nil && p.Account.Agent == "copilot" {
+	if model == copilot.Auto && p.Account != nil && p.Account.Agent == "copilot" {
 		r = r.WithContext(copilot.WithAutoPrompt(r.Context(), lastUserText(from, body)))
 	}
 	if ctx, m, err := p.ResolveAuto(r.Context(), model); err != nil {
@@ -7500,7 +7500,7 @@ func firstElsewhere(p provider.Provider, model string, from provider.Protocol) b
 
 // autoPicks is whether c is Copilot's Auto, which picks the model itself.
 func autoPicks(c candidate) bool {
-	return c.model == copilot.CopilotAuto && c.p.Account != nil && c.p.Account.Agent == "copilot"
+	return c.model == copilot.Auto && c.p.Account != nil && c.p.Account.Agent == "copilot"
 }
 
 // lastUserText is what the user said last (userSaid), which Copilot's Auto
@@ -7758,7 +7758,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	body = s.withinCap(p, to, path, body)
 	if to == provider.Responses {
 		// whatever the route, Claude's blocks never reach a Responses API
-		body = claude.WithoutClaudeSeals(body)
+		body = claude.WithoutSeals(body)
 	}
 	if to == provider.Responses && !keepsAccessPrograms(p, in) {
 		// Codex's Cyber program, relayed or built, goes to OpenAI alone
@@ -7982,7 +7982,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	}
 	if p.IsRemoteMagpie() && codexTurnHeaders(in) {
 		// to another magpie, what Codex says of the turn goes on as it
-		// sent it (codex.CodexHeader), the session, window and turn metadata,
+		// sent it (codex.Header), the session, window and turn metadata,
 		// as it would had Codex asked that magpie itself: a Codex an app
 		// runs under the app's own name (an ACP client's clientInfo, a
 		// host's) is known there by them alone, and its Codex account
@@ -7990,7 +7990,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// Lite marker only where the body stays Lite
 		lite := liteKept(p, to, fromCodex(in), modelOf(body))
 		for k, vs := range in {
-			if codex.CodexHeader(k) && (lite || !strings.EqualFold(k, liteHeader)) {
+			if codex.Header(k) && (lite || !strings.EqualFold(k, liteHeader)) {
 				req.Header[k] = slices.Clone(vs)
 			}
 		}
@@ -8009,7 +8009,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 			}
 		}
 	}
-	if opencode.OpenCodeURL(req.URL.String()) {
+	if opencode.URL(req.URL.String()) {
 		if zenFree {
 			// only what OpenCode 2.4.4 sends its gateway: an agent's own
 			// headers (Claude Code's x-stainless-*, Codex's originator)
@@ -8048,7 +8048,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// relays it — a subagent's kind, the turn's metadata, a turn on
 		// Luna Reserve — the account signing it being the pool's
 		for k, vs := range in {
-			if codex.CodexHeader(k) {
+			if codex.Header(k) {
 				req.Header[k] = slices.Clone(vs)
 			}
 		}
@@ -8056,7 +8056,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// "Codex Desktop" not magpie's codex_cli_rs, as a turn relayed to
 		// its own sign-in goes; signing keeps it unless a client is set
 		// in Settings (provider.keepCodexClient, AdamLin on Discord)
-		if o, ua := in.Get("originator"), in.Get("User-Agent"); providercodex.CodexOwnClient(o, ua) {
+		if o, ua := in.Get("originator"), in.Get("User-Agent"); providercodex.OwnClient(o, ua) {
 			req.Header.Set("originator", o)
 			req.Header.Set("User-Agent", ua)
 		}
@@ -8107,7 +8107,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	}
 	// and the backend's load-balancer pin and Cloudflare cookies the
 	// account's replies set, as Codex's jar sends them (backend/codex/cookies.go)
-	codex.SendCodexCookies(req, turnAcct)
+	codex.SendCookies(req, turnAcct)
 	// a sign-in its vendor revoked isn't sent again: the next member is
 	// asked, and the agent told to sign in again (#1793)
 	if why, ok := provider.RevokedSignIn(p.Account, req); ok {
@@ -8127,7 +8127,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// sent plain, ChatGPT answered a 1.1 MB one 503 (ylorn on X)
 		sent = provider.CodexCompressed(req, body)
 	}
-	if opencode.OpenCodeURL(req.URL.String()) {
+	if opencode.URL(req.URL.String()) {
 		// gzipped, as OpenCode 2.4.3 and later send their gateway every
 		// body: a plain one under 2.4's User-Agent is no OpenCode's
 		// (opencode_gzip.go; CorrectRoad on X)
@@ -8154,7 +8154,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// a body the other magpie couldn't decode goes again whole
 		res, err = dict.after(req, res, err, again)
 	}
-	if err == nil && res.StatusCode >= 400 && opencode.OpenCodeURL(req.URL.String()) {
+	if err == nil && res.StatusCode >= 400 && opencode.URL(req.URL.String()) {
 		logOpenCodeRefusal(p, req, res.StatusCode)
 	}
 	if err == nil && to == provider.Anthropic {
@@ -8169,12 +8169,12 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// it; else the refusal says what to change (@cleverpigo on X)
 		res, err = provider.RetryZhipuCoding(p, req, res, again)
 	}
-	if err == nil && opencode.OpenCodeURL(req.URL.String()) {
+	if err == nil && opencode.URL(req.URL.String()) {
 		// one of Zen's free models whose key Zen's free tier turned away
 		// as a key, asked again signed out (opencode_go_zen.go)
 		res, err = provider.RetryZenFreePublic(p, to, req, res, again)
 	}
-	if err == nil && opencode.OpenCodeURL(req.URL.String()) {
+	if err == nil && opencode.URL(req.URL.String()) {
 		// a model OpenCode Go answers "Model is unavailable": one of Zen's
 		// free models asked at Zen's free tier with the user's key, as
 		// OpenCode holding it asks it; else the refusal says where it is
@@ -8213,8 +8213,8 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	}
 	// what a Codex account's reply says it has used, for its cap (#1295)
 	heardCodexLimits(ctx, p, res)
-	codex.HeardCodexTurnState(turnAcct, turnOf, res)
-	codex.HeardCodexCookies(turnAcct, req, res)
+	codex.HeardTurnState(turnAcct, turnOf, res)
+	codex.HeardCookies(turnAcct, req, res)
 	// and a Copilot account's sealed reasoning, kept by its tool calls
 	heardCopilotOpaque(p, to, body, res)
 	noteSignIn(ctx, p.Account, req, res)
@@ -8325,14 +8325,14 @@ func codexAsSent(p provider.Provider, in http.Header) bool {
 
 // codexClientHeader is one of the headers Codex tells itself by to an API
 // it talks to with a key: its User-Agent and originator, the session and
-// thread (session-id, thread-id), and what codex.CodexHeader lets through. Never
+// thread (session-id, thread-id), and what codex.Header lets through. Never
 // the key it was given, nor its sign-in's attestation.
 func codexClientHeader(k string) bool {
 	switch strings.ToLower(k) {
 	case "user-agent", "originator", "session-id", "thread-id":
 		return true
 	}
-	return codex.CodexHeader(k)
+	return codex.Header(k)
 }
 
 // biliHeader is one of the headers a billion-context (bili) proxy put in
@@ -8395,7 +8395,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if proto == provider.Responses {
 		// Claude's blocks magpie gave a Responses client go back to Claude
 		// alone; to this API the item is its summary, as before
-		body = claude.WithoutClaudeSeals(body)
+		body = claude.WithoutSeals(body)
 		// and Mistral's takes only the values its schema has room for
 		// (mistral_responses.go)
 		body = mistralResponsesFit(p, body)
@@ -10999,7 +10999,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		if withImage != nil {
 			// not the image tool: offered again, and the next guess tried
 			req, withImage = withImage, nil
-		} else if !imageTried && mayDropImageTool(p) && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !copilot.CopilotRefusal(b) {
+		} else if !imageTried && mayDropImageTool(p) && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !copilot.Refusal(b) {
 			// a bare 400 over Codex's image tool, which a vendor's API
 			// that can't take it gives (#949): asked again without it,
 			// and not offered it again once that works
@@ -11030,7 +11030,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		// magpie's own key is what a refusal is about only when it says so:
 		// another 400 is not asked again for it
 		ownKeyKept := ownKey != "" && req.CacheKey == ownKey && !refusesField(res.StatusCode, b, cacheKeyField)
-		if req.CacheKey != "" && !ownKeyKept && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !copilot.CopilotRefusal(b) {
+		if req.CacheKey != "" && !ownKeyKept && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !copilot.Refusal(b) {
 			// a vendor that turns away fields it doesn't know is asked again
 			// without the cache key, and not sent it again once that works —
 			// at once when its error names the key; not every error does

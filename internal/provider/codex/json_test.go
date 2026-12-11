@@ -125,10 +125,10 @@ func TestDecodeObjectSameAsDecoder(t *testing.T) {
 			t.Fatalf("depth %d: decodeObject ok=%v", n, ok)
 		}
 	}
-	if _, ok := decodeObject(benchCodexLargeBody(1, 3)); !ok {
+	if _, ok := decodeObject(benchLargeBody(1, 3)); !ok {
 		t.Fatal("decodeObject left a real Codex turn to the Decoder")
 	}
-	for _, body := range append(jsonCases(), string(benchCodexLargeBody(1, 3))) {
+	for _, body := range append(jsonCases(), string(benchLargeBody(1, 3))) {
 		step := 1
 		if len(body) > 4096 {
 			step = 97
@@ -143,7 +143,7 @@ func TestDecodeObjectSameAsDecoder(t *testing.T) {
 // same as the Decoder reads them.
 func TestDecodeObjectSameAsDecoderEdited(t *testing.T) {
 	seeds := jsonCases()
-	seeds = append(seeds, string(benchCodexLargeBody(0, 2)))
+	seeds = append(seeds, string(benchLargeBody(0, 2)))
 	alphabet := []byte("{}[]\":,.-+eE0123456789tfnulrsa \t\n\\/bu\x00\x1f\x7f\x80\xc3\xa9\xed\xa0\xff")
 	rng := rand.New(rand.NewPCG(8033, 1))
 	for range 40000 {
@@ -178,7 +178,7 @@ func FuzzDecodeObject(f *testing.F) {
 func TestCodexBodySameAsDecoder(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	for _, body := range append(jsonCases(), string(benchCodexLargeBody(2, 3))) {
+	for _, body := range append(jsonCases(), string(benchLargeBody(2, 3))) {
 		want, ok := beforeDecode([]byte(body))
 		if !ok {
 			if got := Body([]byte(body)); !bytes.Equal(got, []byte(body)) {
@@ -186,16 +186,16 @@ func TestCodexBodySameAsDecoder(t *testing.T) {
 			}
 			continue
 		}
-		if got, w := Body([]byte(body)), codexBodyOf(want); !bytes.Equal(got, w) {
+		if got, w := Body([]byte(body)), bodyOf(want); !bytes.Equal(got, w) {
 			t.Fatalf("%.200q: codexBody %.300q, from the Decoder's map %.300q", body, got, w)
 		}
 	}
 }
 
-// benchCodexLargeBody is a Codex turn as #8033's reporter sent them: ~35
+// benchLargeBody is a Codex turn as #8033's reporter sent them: ~35
 // inline screenshots and a long tool history (from Alchemilla1's
 // BenchmarkCodexBodyLarge).
-func benchCodexLargeBody(images, pairs int) []byte {
+func benchLargeBody(images, pairs int) []byte {
 	var sb strings.Builder
 	sb.WriteString(`{"model":"gpt-6.2-sol","stream":true,"store":false,"prompt_cache_key":"bench-thread","reasoning":{"effort":"high","summary":"auto"},"include":["reasoning.encrypted_content"],"tools":[{"type":"function","name":"exec","strict":false,"parameters":{"type":"object","properties":{"cmd":{"type":"string"}}}}],"input":[`)
 	idx := 0
@@ -241,7 +241,7 @@ func BenchmarkCodexBodyLarge(b *testing.B) {
 		{"text-4mb", 0, 400},
 		{"images-24mb", 35, 200},
 	} {
-		body := benchCodexLargeBody(tc.images, tc.pairs)
+		body := benchLargeBody(tc.images, tc.pairs)
 		b.Run(tc.name, func(b *testing.B) {
 			b.SetBytes(int64(len(body)))
 			b.ReportAllocs()

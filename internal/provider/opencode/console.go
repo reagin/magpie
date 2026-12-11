@@ -71,7 +71,7 @@ func SentKey(req *http.Request) string {
 	if k == "" {
 		k = req.Header.Get("x-api-key")
 	}
-	if k = strings.TrimSpace(k); k == OpenCodeAnonymousKey {
+	if k = strings.TrimSpace(k); k == AnonymousKey {
 		return ""
 	}
 	return k

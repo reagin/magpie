@@ -70,7 +70,7 @@ const (
 )
 
 // HubOnDemandParam and HubOnDemandValue are the query the address for any
-// other app (HubMCPAll) takes to give its tools on demand: which app
+// other app (HubAll) takes to give its tools on demand: which app
 // connects there isn't known, so without it every tool is listed whole (an
 // app that searches its MCP tools itself wants them so), and an app that
 // sends every tool on every request asks for find_tools and call_tool with

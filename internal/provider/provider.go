@@ -32,6 +32,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -1318,7 +1319,7 @@ func allProviders() []Provider {
 		}
 		a = withPicks(a, picks[a.ID])
 		if a.ID == "cursor" { // picked before its efforts were one model
-			a.Models = cursorPicks(a.Models)
+			a.Models = cursor.Picks(a.Models)
 		}
 		if a.ID == "antigravity" { // picked before its levels were one model
 			a.Models = antigravityPicks(a.Models)
@@ -3268,13 +3269,13 @@ func (p Provider) KeptToAgent() bool {
 	if !p.SwitchOnly || p.Account == nil {
 		return false
 	}
-	return p.ID == "claude" && p.Account.Agent == "claude" || p.ID == antigravity.AgyCLIID && p.IsPlugin()
+	return p.ID == "claude" && p.Account.Agent == "claude" || p.ID == antigravity.CLIID && p.IsPlugin()
 }
 
 // KeptAgentName is the agent whose own sign-in a provider KeptToAgent is
 // kept to, as a message names it.
 func (p Provider) KeptAgentName() string {
-	if p.ID == antigravity.AgyCLIID {
+	if p.ID == antigravity.CLIID {
 		return "agy"
 	}
 	return "Claude Code"

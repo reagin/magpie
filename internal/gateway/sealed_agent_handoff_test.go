@@ -23,7 +23,7 @@ func TestCodexSealedAgentHandoffGuidesBeforeRouting(t *testing.T) {
 			var nativeCalls int
 			chatgpt(t, func(w http.ResponseWriter, r *http.Request) { nativeCalls++ })
 			body := `{"model":"fake/m1","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Start"}]},` + sealedHandoff + `,{"type":"compaction_trigger"}]}`
-			req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(string(encodedBody(t, []byte(body), encoding))))
+			req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(string(encodedBody(t, []byte(body), encoding))))
 			req.Header.Set("Content-Encoding", encoding)
 			rec := httptest.NewRecorder()
 			New().Handler().ServeHTTP(rec, req)
@@ -62,7 +62,7 @@ func TestCodexSealedAgentHandoffDoesNotAffectOtherMessages(t *testing.T) {
 			setup(t, provider.Responses, f)
 			body := `{"model":"fake/m1","stream":true,"input":` + tc.input + `}`
 			s := New()
-			code, response := postTo(t, s, codex.CodexPath+"/responses", body)
+			code, response := postTo(t, s, codex.Path+"/responses", body)
 			if code != 200 || f.calls != 1 || strings.Contains(response, "sealed subagent task") {
 				t.Fatalf("normal request: status=%d upstream=%d response=%s", code, f.calls, response)
 			}
@@ -114,7 +114,7 @@ func TestCodexSealedAgentHandoffGoesToGroupsChatGPTAccount(t *testing.T) {
 	s := New()
 	ask := func(session, parent, pin, input string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("session_id", session)

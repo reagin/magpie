@@ -35,11 +35,11 @@ func (s *Server) withHubOwn(ctx context.Context, r *http.Request) context.Contex
 // a hub caller isn't given this way.
 func (s *Server) ownRoute(path string) func(*http.Request, mcpserver.Message) (any, map[string]any) {
 	switch path {
-	case mcpserver.ImageMCPPath:
+	case mcpserver.ImagePath:
 		return s.imageMCPCall
-	case mcpserver.VisionMCPPath:
+	case mcpserver.VisionPath:
 		return s.visionMCPCall
-	case mcpserver.SearchMCPPath:
+	case mcpserver.SearchPath:
 		return s.searchMCPCall
 	}
 	return nil

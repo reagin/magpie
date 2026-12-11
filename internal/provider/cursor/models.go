@@ -1,16 +1,4 @@
-package provider
-
-// gateway: Cursor ("cursor") is a built-in subscription here, never moved
-// onto a plugin (Moved), so its sign-ins, models, requests and usage are
-// all this code's.
-
-// Cursor lists a model once for each effort and speed it serves it at
-// ("grok-4.7-low", "grok-4.7-low-fast", … "grok-4.7-xhigh-fast"), and a
-// Claude with thinking apart from one without. magpie offers one model a
-// family, with the efforts there are, and the gateway asks for the id the
-// effort picks (CursorVariants). Fast stays a model of its own: its context
-// isn't always the same ("GPT-5.5 1M", "GPT-5.5 Fast"), and only Codex has a
-// way to ask for it.
+package cursor
 
 import (
 	"slices"
@@ -20,6 +8,18 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
+// gateway: Cursor ("cursor") is a built-in subscription here, never moved
+// onto a plugin (Moved), so its sign-ins, models, requests and usage are
+// all this code's.
+
+// Cursor lists a model once for each effort and speed it serves it at
+// ("grok-4.7-low", "grok-4.7-low-fast", … "grok-4.7-xhigh-fast"), and a
+// Claude with thinking apart from one without. magpie offers one model a
+// family, with the efforts there are, and the gateway asks for the id the
+// effort picks (Variants). Fast stays a model of its own: its context
+// isn't always the same ("GPT-5.5 1M", "GPT-5.5 Fast"), and only Codex has a
+// way to ask for it.
+
 // cursorEfforts are the effort words of Cursor's ids, the levels magpie
 // names them and the words Cursor's names say them in; extra-high before
 // high.
@@ -28,13 +28,13 @@ var cursorEfforts = []struct{ word, level, label string }{
 	{"none", "none", "None"}, {"low", "low", "Low"}, {"medium", "medium", "Medium"}, {"high", "high", "High"}, {"max", "max", "Max"},
 }
 
-var cursorLevelRank = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+var LevelRank = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 
-// splitCursorID is a Cursor id taken apart: its family, and the effort
+// splitID is a Cursor id taken apart: its family, and the effort
 // ("" for none named) it is at. Thinking comes before the effort or after
 // it ("claude-opus-5-thinking-high", "claude-4.6-opus-high-thinking"); in
 // the family it goes after, as does fast.
-func splitCursorID(id string) (family, effort string) {
+func splitID(id string) (family, effort string) {
 	s := id
 	fast, thinking := false, false
 	if b, ok := strings.CutSuffix(s, "-fast"); ok && b != "" {
@@ -133,7 +133,7 @@ func (f *cursorFamily) model() catalog.Model {
 			m.Context = v.Context
 		}
 	}
-	for _, l := range cursorLevelRank {
+	for _, l := range LevelRank {
 		if slices.Contains(f.efforts, l) {
 			m.Efforts = append(m.Efforts, l)
 		}
@@ -147,7 +147,7 @@ func cursorFamilies(raw []catalog.Model) []*cursorFamily {
 	var out []*cursorFamily
 	by := map[string]*cursorFamily{}
 	for _, m := range raw {
-		id, effort := splitCursorID(m.ID)
+		id, effort := splitID(m.ID)
 		f := by[id]
 		if f == nil {
 			f = &cursorFamily{id: id}
@@ -160,9 +160,9 @@ func cursorFamilies(raw []catalog.Model) []*cursorFamily {
 	return out
 }
 
-// collapseCursorModels is Cursor's list with each family one model; a
+// CollapseModels is Cursor's list with each family one model; a
 // family of one keeps Cursor's id and name.
-func collapseCursorModels(raw []catalog.Model) []catalog.Model {
+func CollapseModels(raw []catalog.Model) []catalog.Model {
 	var out []catalog.Model
 	for _, f := range cursorFamilies(raw) {
 		if len(f.variants) == 1 {
@@ -178,11 +178,11 @@ func collapseCursorModels(raw []catalog.Model) []catalog.Model {
 // Opus 5.5 1M", "GPT-5.5 (1M)").
 var cursorCapacity = lazyre.New(`\(\s*\d+M\s*\)|\b\d+M\b`)
 
-// withoutCursorCapacity is Cursor's list, collapsed, with the context taken
+// WithoutCapacity is Cursor's list, collapsed, with the context taken
 // out of each name: it is the model's Context, shown apart. A name that
 // would then be another model's ("GPT-5.5 1M" beside a "GPT-5.5") keeps
 // it, as that is what tells the two apart. Ids stay as they are.
-func withoutCursorCapacity(ms []catalog.Model) []catalog.Model {
+func WithoutCapacity(ms []catalog.Model) []catalog.Model {
 	strip := func(name string) string {
 		return strings.Join(strings.Fields(cursorCapacity.ReplaceAllString(name, " ")), " ")
 	}
@@ -204,26 +204,26 @@ func withoutCursorCapacity(ms []catalog.Model) []catalog.Model {
 	return out
 }
 
-// builtinCursorList is the list the built-in fetched from `cursor-agent
+// builtinList is the list the built-in fetched from `cursor-agent
 // models`. Upstream's plugin lists Cursor's ids itself; the gateway branch
 // keeps the built-in (cursor.go), so this list is always the one served.
-func builtinCursorList() ([]catalog.Model, bool) {
+func builtinList() ([]catalog.Model, bool) {
 	raw, _, ok := catalog.Live("cursor")
 	return raw, ok
 }
 
-// CursorVariants are Cursor's ids a model magpie offers stands for, by
+// Variants are Cursor's ids a model magpie offers stands for, by
 // effort, "" the default; ok is false for a model that stands for none,
 // which goes to Cursor as it is.
-func CursorVariants(model string) (map[string]string, bool) {
-	raw, ok := builtinCursorList()
+func Variants(model string) (map[string]string, bool) {
+	raw, ok := builtinList()
 	if !ok {
 		return nil, false
 	}
-	return cursorVariantsIn(raw, model)
+	return VariantsIn(raw, model)
 }
 
-func cursorVariantsIn(raw []catalog.Model, model string) (map[string]string, bool) {
+func VariantsIn(raw []catalog.Model, model string) (map[string]string, bool) {
 	for _, f := range cursorFamilies(raw) {
 		if f.id == model && len(f.variants) > 1 {
 			return f.byEffort(), true
@@ -232,21 +232,21 @@ func cursorVariantsIn(raw []catalog.Model, model string) (map[string]string, boo
 	return nil, false
 }
 
-// CursorBase is the model magpie offers for one of Cursor's ids at an
+// ModelBase is the model magpie offers for one of Cursor's ids at an
 // effort ("grok-4.7-low" is grok-4.7 at low, "grok-4.7-low-fast"
 // grok-4.7-fast at low), and that effort; ok is false for an id that is
 // itself a model magpie offers, or that no family has. Picks and agents'
 // models saved before the families were one model still name these ids.
-func CursorBase(id string) (base, effort string, ok bool) {
-	raw, live := builtinCursorList()
+func ModelBase(id string) (base, effort string, ok bool) {
+	raw, live := builtinList()
 	if !live {
 		return "", "", false
 	}
-	return cursorBaseIn(raw, id)
+	return ModelBaseIn(raw, id)
 }
 
-func cursorBaseIn(raw []catalog.Model, id string) (string, string, bool) {
-	family, effort := splitCursorID(id)
+func ModelBaseIn(raw []catalog.Model, id string) (string, string, bool) {
+	family, effort := splitID(id)
 	if family == id {
 		return "", "", false
 	}
@@ -258,17 +258,17 @@ func cursorBaseIn(raw []catalog.Model, id string) (string, string, bool) {
 	return "", "", false
 }
 
-// cursorPicks are the user's picks of Cursor's models with each of
+// Picks are the user's picks of Cursor's models with each of
 // Cursor's own ids the model magpie offers for it, in the order picked,
 // each once.
-func cursorPicks(ids []string) []string {
-	raw, live := builtinCursorList()
+func Picks(ids []string) []string {
+	raw, live := builtinList()
 	if !live {
 		return ids
 	}
 	var out []string
 	for _, id := range ids {
-		if base, _, ok := cursorBaseIn(raw, id); ok {
+		if base, _, ok := ModelBaseIn(raw, id); ok {
 			id = base
 		}
 		if !slices.Contains(out, id) {

@@ -38,7 +38,7 @@ func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, b
 		return nil
 	}
 	to, lead := provider.CodexSubagentModel(), false
-	if to == providercodex.CodexSubagentLead {
+	if to == providercodex.SubagentLead {
 		to, _, _ = s.codexLeads.lookup(r, body)
 		lead = true
 	}

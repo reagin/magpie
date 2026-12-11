@@ -154,7 +154,7 @@ func TestTrafficCountsWhatTheSocketSent(t *testing.T) {
 				keptTurn("conv-1", "gpt-5.5-ws", big, asstPong, userAgain),
 			} {
 				rec := httptest.NewRecorder()
-				req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+				req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 				req.Header.Set("Authorization", "Bearer chatgpt-token-acct-1")
 				req.Header.Set("chatgpt-account-id", "acct-1")
 				s.Handler().ServeHTTP(rec, req)

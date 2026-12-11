@@ -74,12 +74,12 @@ func TestWeekUsedUpCreditsGoingSpendsReset(t *testing.T) {
 			forgetWeekCredits(t)
 			switch c.when {
 			case "both":
-				if err := codex.SetCodexAutoReset("me@example.com", true); err != nil {
+				if err := codex.SetAutoReset("me@example.com", true); err != nil {
 					t.Fatal(err)
 				}
 			case "":
 			default:
-				if err := codex.SetCodexAutoResetCase("me@example.com", c.when, true); err != nil {
+				if err := codex.SetAutoResetCase("me@example.com", c.when, true); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -106,7 +106,7 @@ func TestWeekUsedUpCreditsGoingSpendsReset(t *testing.T) {
 func TestWeekUsedUpCreditsGoingSpendsOneAWeek(t *testing.T) {
 	signIn(t)
 	forgetWeekCredits(t)
-	if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+	if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 		t.Fatal(err)
 	}
 	var balance atomic.Value

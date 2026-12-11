@@ -2,9 +2,9 @@ package codex
 
 import "strings"
 
-// CodexAutoReview is the reviewer model of OpenAI's that Codex asks its
+// AutoReview is the reviewer model of OpenAI's that Codex asks its
 // auto-review of an approval (the guardian) on.
-const CodexAutoReview = "codex-auto-review"
+const AutoReview = "codex-auto-review"
 
 // ChatGPTReviewFree says whether a call on model by a ChatGPT account on
 // plan is free, counted in none of its usage windows and charged nothing:
@@ -15,5 +15,5 @@ const CodexAutoReview = "codex-auto-review"
 // review run on another model (one that follows the session, or a stand-in
 // magpie routes it to), or through an API key, is a call like any other.
 func ChatGPTReviewFree(model, plan string) bool {
-	return strings.EqualFold(strings.TrimSpace(model), CodexAutoReview) && !strings.EqualFold(strings.TrimSpace(plan), "free")
+	return strings.EqualFold(strings.TrimSpace(model), AutoReview) && !strings.EqualFold(strings.TrimSpace(plan), "free")
 }

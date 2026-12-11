@@ -29,6 +29,7 @@ import (
 	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/budget"
@@ -56,7 +57,7 @@ func serve(version string) error {
 	// newest release when magpie downloaded it
 	gateway.WhileServing = append(gateway.WhileServing, claudecode.KeepCurrent)
 	// and the Cursor CLI the Cursor subscription runs, likewise
-	gateway.WhileServing = append(gateway.WhileServing, provider.KeepCursorCurrent)
+	gateway.WhileServing = append(gateway.WhileServing, cursor.KeepCurrent)
 	// an account stopped for a while is used again once its time is up
 	gateway.WhileServing = append(gateway.WhileServing, func(ctx context.Context) {
 		provider.KeepTimedOffWoken(ctx, func() {})

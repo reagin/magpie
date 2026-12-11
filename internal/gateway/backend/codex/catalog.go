@@ -7,12 +7,12 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// CodexCatalogPath is Codex's model list in its own shape, for a Codex that
+// CatalogPath is Codex's model list in its own shape, for a Codex that
 // names magpie its model_provider (base_url <gateway>/v1) on another
 // computer, with a gateway key (#1281): its model_catalog_url. /v1/models
-// stays OpenAI's list, which Codex can't read, and CodexPath's list is the
+// stays OpenAI's list, which Codex can't read, and Path's list is the
 // ChatGPT backend's, for a Codex signed in to ChatGPT here.
-const CodexCatalogPath = "/v1/codex/models"
+const CatalogPath = "/v1/codex/models"
 
 // CatalogMost is the most of a catalog Codex reads from a
 // model_catalog_url (MAX_MODEL_CATALOG_BYTES in codex-rs's models

@@ -32,7 +32,7 @@ func SignInHosts(agent, site string) []string {
 	case "codex":
 		return []string{HostOf(codexTokenURL), HostOf(CodexBase)}
 	case "copilot":
-		if h, err := copilot.CopilotHost(site); err == nil && h != "" {
+		if h, err := copilot.Host(site); err == nil && h != "" {
 			return []string{h}
 		}
 		return []string{HostOf(copilot.GitHubTokenURL)}

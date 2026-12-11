@@ -47,7 +47,7 @@ func loginRoutes(mux *http.ServeMux) {
 		}
 		var change func() error
 		// a pick of agy's account that what runs held back
-		var agyPick *antigravity.AgyPick
+		var agyPick *antigravity.Pick
 		switch r.PathValue("action") {
 		case "switch":
 			change = func() error {
@@ -97,7 +97,7 @@ func loginRoutes(mux *http.ServeMux) {
 	// mode or -p, and why -p, for the Claude Code provider page; read when
 	// the page opens, not in /api/providers' polls
 	mux.HandleFunc("GET /api/claude/mode", func(rw http.ResponseWriter, r *http.Request) {
-		writeJSON(rw, claude.ClaudeModeNow())
+		writeJSON(rw, claude.ModeNow())
 	})
 	// Codex's background app-server, left on the account before a switch
 	// or on the model list before a change (the Agents row's Restart):
@@ -113,7 +113,7 @@ func loginRoutes(mux *http.ServeMux) {
 				return
 			}
 		case "dismiss":
-			codex.DismissCodexDaemon()
+			codex.DismissDaemon()
 		default:
 			http.NotFound(rw, r)
 			return

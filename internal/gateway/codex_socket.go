@@ -136,7 +136,7 @@ func (t codexSocket) overSocket(req *http.Request, shun, relay bool) (*http.Resp
 			k.close()
 		} else {
 			res, err := t.turn(req, k, send, shape, true, after)
-			if !errors.Is(err, codex.ErrCodexSocketAgain) {
+			if !errors.Is(err, codex.ErrSocketAgain) {
 				return res, err
 			}
 		}
@@ -145,17 +145,17 @@ func (t codexSocket) overSocket(req *http.Request, shun, relay bool) (*http.Resp
 		return viaHTTP()
 	}
 	res, err := t.socket(req, msg, key, shape, shun, relay, copilot)
-	if errors.Is(err, codex.ErrCodexSocketRelayError) {
+	if errors.Is(err, codex.ErrSocketRelayError) {
 		// a relay's socket answered a new turn with an error: HTTP
 		// answers it, and a relay whose HTTP takes the turn it refused
 		// is one whose socket isn't to be asked
 		res, err := viaHTTP()
 		if err == nil && res.StatusCode < 400 {
-			codex.ShunCodexSocket(req.URL.Host, "an error frame its HTTP route answered", codex.RelayShun)
+			codex.ShunSocket(req.URL.Host, "an error frame its HTTP route answered", codex.RelayShun)
 		}
 		return res, err
 	}
-	if errors.Is(err, codex.ErrCodexSocketFallBack) {
+	if errors.Is(err, codex.ErrSocketFallBack) {
 		return viaHTTP()
 	}
 	return res, err
@@ -239,15 +239,15 @@ func (t codexSocket) socket(req *http.Request, msg []byte, key string, shape *co
 		case hs == nil && relay:
 			// a relay that never answers the handshake costs a turn
 			// codex.SocketDial each time it is asked
-			codex.ShunCodexSocket(u.Host, err.Error(), codex.RelayShun)
+			codex.ShunSocket(u.Host, err.Error(), codex.RelayShun)
 		case hs == nil:
-			codex.ShunCodexSocket(u.Host, err.Error(), codex.SocketShun)
+			codex.ShunSocket(u.Host, err.Error(), codex.SocketShun)
 		case relay && (hs.StatusCode == http.StatusTooManyRequests || hs.StatusCode >= 500):
-			codex.ShunCodexSocket(u.Host, hs.Status, codex.SocketShun)
+			codex.ShunSocket(u.Host, hs.Status, codex.SocketShun)
 		case relay:
 			// a 401 too: a relay that answers HTTP with the same key
 			// may answer the socket's path with anything
-			codex.ShunCodexSocket(u.Host, hs.Status, codex.RelayShun)
+			codex.ShunSocket(u.Host, hs.Status, codex.RelayShun)
 		case hs.StatusCode == http.StatusUnauthorized || hs.StatusCode == http.StatusPaymentRequired ||
 			hs.StatusCode == http.StatusTooManyRequests || hs.StatusCode >= 500:
 			// the account's or a passing fault: HTTP says it as it is,
@@ -257,9 +257,9 @@ func (t codexSocket) socket(req *http.Request, msg []byte, key string, shape *co
 			// the spent one's socket tried again each time it ended
 			// (plugins#2123)
 		default:
-			codex.ShunCodexSocket(u.Host, hs.Status, codex.SocketShun)
+			codex.ShunSocket(u.Host, hs.Status, codex.SocketShun)
 		}
-		return nil, codex.ErrCodexSocketFallBack
+		return nil, codex.ErrSocketFallBack
 	}
 	if !stopped || !going {
 		c.CloseNow()
@@ -267,7 +267,7 @@ func (t codexSocket) socket(req *http.Request, msg []byte, key string, shape *co
 		if req.Context().Err() != nil {
 			return nil, req.Context().Err()
 		}
-		return nil, codex.ErrCodexSocketFallBack
+		return nil, codex.ErrSocketFallBack
 	}
 	c.SetReadLimit(-1)
 	header := http.Header{}
@@ -288,7 +288,7 @@ func (t codexSocket) socket(req *http.Request, msg []byte, key string, shape *co
 
 // turn sends msg on k and reads the frames ahead of the reply proper. On
 // a kept socket (reused), whatever fails before the reply is handed on
-// is codex.ErrCodexSocketAgain. after is the response a relay's delta was sent
+// is codex.ErrSocketAgain. after is the response a relay's delta was sent
 // after: its reply is handed on only once response.created names it
 // (provider.SocketRelay); one that doesn't is sent again whole.
 func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *codexTurnShape, reused bool, after string) (*http.Response, error) {
@@ -298,7 +298,7 @@ func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *co
 		}
 		err = codex.SocketEnded(k.host, len(msg), err)
 		if reused {
-			return codex.ErrCodexSocketAgain
+			return codex.ErrSocketAgain
 		}
 		return err
 	}
@@ -356,17 +356,17 @@ func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *co
 				// previous_response_not_found, the connection limit, or
 				// any other fault: a new socket answers for itself
 				body.Close()
-				return nil, codex.ErrCodexSocketAgain
+				return nil, codex.ErrSocketAgain
 			}
 			if k.relay {
 				body.Close()
-				return nil, codex.ErrCodexSocketRelayError
+				return nil, codex.ErrSocketRelayError
 			}
 			// ahead of the reply: it stands for the HTTP route's status
 			if res, fall := codex.SocketError(req, header, frame, k.copilot); fall || res != nil {
 				body.Close()
 				if fall {
-					return nil, codex.ErrCodexSocketFallBack
+					return nil, codex.ErrSocketFallBack
 				}
 				return res, nil
 			}
@@ -378,7 +378,7 @@ func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *co
 			// whole on a new socket
 			body.Close()
 			codex.DeltaIgnored(k.host)
-			return nil, codex.ErrCodexSocketAgain
+			return nil, codex.ErrSocketAgain
 		}
 		body.pending = append(body.pending, codex.SSEEvent(kind, frame)...)
 		if kind != "codex.rate_limits" && kind != "codex.response.metadata" {

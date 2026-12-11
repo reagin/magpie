@@ -114,7 +114,7 @@ var GoOld = map[string]bool{
 // OpenCodeGo are the URLs Go's docs give each API (opencode.ai/docs/console/go,
 // Endpoints).
 const (
-	OpenCodeGoChat      = "https://opencode.ai/inference/go/openai/v1"
-	OpenCodeGoAnthropic = "https://opencode.ai/inference/go/anthropic"
-	OpenCodeGoGemini    = "https://opencode.ai/inference/go/google/v1beta"
+	GoChat      = "https://opencode.ai/inference/go/openai/v1"
+	GoAnthropic = "https://opencode.ai/inference/go/anthropic"
+	GoGemini    = "https://opencode.ai/inference/go/google/v1beta"
 )

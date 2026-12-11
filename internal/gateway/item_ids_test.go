@@ -148,9 +148,9 @@ func TestCopilotTakesAnotherVendorsItemIDs(t *testing.T) {
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	defer gh.Close()
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	defer func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser }()
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
+	defer func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser }()
 
 	s := New()
 	rec := httptest.NewRecorder()
@@ -323,9 +323,9 @@ func TestCopilotTakesAnotherVendorsOverlongItemIDs(t *testing.T) {
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	defer gh.Close()
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	defer func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser }()
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
+	defer func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser }()
 
 	body := `{"model":"copilot/gpt-6.1","stream":true,"store":false,"include":["reasoning.encrypted_content"],
 	  "input":[` + copilotOverlongConversation + `]}`
@@ -556,9 +556,9 @@ func onOpaqueCopilot(t *testing.T, up *opaqueCopilot) {
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	t.Cleanup(gh.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser })
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser })
 }
 
 // echo_ts, in Codex on GitHub Copilot: after Codex's native compaction,

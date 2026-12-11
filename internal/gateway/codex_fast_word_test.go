@@ -123,7 +123,7 @@ func TestCodexBackendDropsUnsupportedServiceTier(t *testing.T) {
 	send := func(path, auth, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+path, strings.NewReader(body))
+		req := httptest.NewRequest("POST", codex.Path+path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+auth)
 		if !strings.HasPrefix(auth, "sk-") {
 			req.Header.Set("chatgpt-account-id", "acct-test")

@@ -116,7 +116,7 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 	}
 	var top map[string]json.RawMessage
 	if json.Unmarshal(raw, &top) != nil || top == nil {
-		return 0, codex.ErrCodexStateUnknown
+		return 0, codex.ErrStateUnknown
 	}
 	rs, ok := top[codex.RendererKey]
 	if !ok {
@@ -127,13 +127,13 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 		Inactive map[string]json.RawMessage `json:"inactive"`
 	}
 	if json.Unmarshal(rs, &r) != nil {
-		return 0, codex.ErrCodexStateUnknown
+		return 0, codex.ErrStateUnknown
 	}
 	var keep map[string]json.RawMessage // the whole renderer object, unknown fields kept
 	if json.Unmarshal(rs, &keep) != nil {
-		return 0, codex.ErrCodexStateUnknown
+		return 0, codex.ErrStateUnknown
 	}
-	prev, prevRaw, err := codex.ReadCodexProjectsRecord(recordPath)
+	prev, prevRaw, err := codex.ReadProjectsRecord(recordPath)
 	if err != nil {
 		return 0, err
 	}
@@ -146,11 +146,11 @@ func shareCodexProjects(home string, auths [][]byte, recordPath string) (int, er
 	for h, v := range r.Inactive {
 		var s map[string]json.RawMessage
 		if json.Unmarshal(v, &s) != nil || s == nil {
-			return 0, codex.ErrCodexStateUnknown
+			return 0, codex.ErrStateUnknown
 		}
 		var g map[string]json.RawMessage
 		if gs, ok := s["globals"]; ok && json.Unmarshal(gs, &g) != nil {
-			return 0, codex.ErrCodexStateUnknown
+			return 0, codex.ErrStateUnknown
 		}
 		parked[h], snaps[h] = s, g
 	}

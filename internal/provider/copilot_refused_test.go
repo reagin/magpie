@@ -175,7 +175,7 @@ func TestCopilotRefusedLeavesModels(t *testing.T) {
 	if len(exposed) == 0 || slices.ContainsFunc(exposed, func(id string) bool { return slices.Contains(p.Models, id) }) {
 		t.Fatalf("exposed %q: none of the picks is served, so as if none were picked", exposed)
 	}
-	if !slices.Contains(exposed, "gpt-4.1") || !slices.Contains(exposed, copilot.CopilotAuto) {
+	if !slices.Contains(exposed, "gpt-4.1") || !slices.Contains(exposed, copilot.Auto) {
 		t.Fatalf("exposed %q", exposed)
 	}
 	// another account's refusals are its own
@@ -197,7 +197,7 @@ func TestCopilotRefusedLeavesModels(t *testing.T) {
 // over a model the account was refused.
 func TestCopilotAutoFallbackServed(t *testing.T) {
 	p, up := student371Provider(t, false)
-	ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
+	ctx, model, err := p.ResolveAuto(context.Background(), copilot.Auto)
 	if err != nil || model != "gpt-4.1" {
 		t.Fatalf("Auto stood in with %q, %v; want Copilot's base model gpt-4.1", model, err)
 	}
@@ -206,7 +206,7 @@ func TestCopilotAutoFallbackServed(t *testing.T) {
 	}
 	// once refused that one too, the next it may pick
 	copilotRefused(ctx, copilotApp{Token: "gho_x"}, "gpt-4.1", 400, []byte(`{"error":{"code":"model_not_supported"}}`))
-	if _, model, _ := p.ResolveAuto(context.Background(), copilot.CopilotAuto); model != "gpt-5-mini" {
+	if _, model, _ := p.ResolveAuto(context.Background(), copilot.Auto); model != "gpt-5-mini" {
 		t.Fatalf("after gpt-4.1 was refused, Auto picked %q", model)
 	}
 }
@@ -216,7 +216,7 @@ func TestCopilotAutoFallbackServed(t *testing.T) {
 // the same session, and Auto passes the refused model over from then on.
 func TestCopilotAutoRefusedPicksAnother(t *testing.T) {
 	p, up := student371Provider(t, true)
-	ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
+	ctx, model, err := p.ResolveAuto(context.Background(), copilot.Auto)
 	if err != nil || model != "claude-haiku-4.5" {
 		t.Fatalf("resolve: %q %v", model, err)
 	}
@@ -227,7 +227,7 @@ func TestCopilotAutoRefusedPicksAnother(t *testing.T) {
 	if !slices.Equal(up.asked, want) {
 		t.Fatalf("asked %q, want %q", up.asked, want)
 	}
-	if _, model, _ := p.ResolveAuto(context.Background(), copilot.CopilotAuto); model != "gpt-4.1" {
+	if _, model, _ := p.ResolveAuto(context.Background(), copilot.Auto); model != "gpt-4.1" {
 		t.Fatalf("next Auto request picked %q", model)
 	}
 	// a refusal that isn't one of the model (the wrong endpoint) is the

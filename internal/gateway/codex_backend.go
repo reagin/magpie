@@ -38,16 +38,16 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 	// turn is served as its POST is (responses_ws.go), and Codex sends
 	// only a turn's new input after the reply it follows (#4058)
 	if wantsSocket(r) {
-		if strings.TrimPrefix(r.URL.Path, codex.CodexPath) == "/responses" && s.serveResponsesSocket(w, r) {
+		if strings.TrimPrefix(r.URL.Path, codex.Path) == "/responses" && s.serveResponsesSocket(w, r) {
 			return
 		}
-		http.Error(w, "magpie serves a WebSocket on "+codex.CodexPath+"/responses alone", http.StatusUpgradeRequired)
+		http.Error(w, "magpie serves a WebSocket on "+codex.Path+"/responses alone", http.StatusUpgradeRequired)
 		return
 	}
 	// the pool's accounts and their model lists say they are this Codex, or
 	// newer: the backend serves a model only to a client that knows it
 	provider.SawCodexClient(r.Header)
-	rest := strings.TrimPrefix(r.URL.Path, codex.CodexPath)
+	rest := strings.TrimPrefix(r.URL.Path, codex.Path)
 	// a turn of Codex's own is read to codexBodyLimit, one for a magpie
 	// model held to the limit of every other route once it is named
 	body, ok := s.readRequestBody(w, r, provider.Responses, s.codexLimitOf())
@@ -141,7 +141,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 			// it stays on the model it was named. Set to the lead's model,
 			// a subagent asking for any model goes on the lead's, one of
 			// Codex's own through its sign-in too (codexSubagentPick)
-			if !strings.Contains(model, "/") || provider.CodexSubagentModel() == providercodex.CodexSubagentLead {
+			if !strings.Contains(model, "/") || provider.CodexSubagentModel() == providercodex.SubagentLead {
 				pick := s.codexSubagentPick(r, agentOf(r), kind, model, body, true)
 				r = codex.WithSubagentPick(r, pick)
 				if pick.Moved() {
@@ -449,7 +449,7 @@ func loggedAnswers(convs ...string) []codex.LoggedAnswer {
 		// ponytail: host " as " is provider.Where. A relay that starts
 		// writing Host that way would be counted as a lead's answerer.
 		ownRelay := r.Provider == "openai" || (r.Provider == "codex" && !strings.Contains(r.Host, " as "))
-		if ownRelay && strings.HasPrefix(r.Endpoint, codex.CodexPath) {
+		if ownRelay && strings.HasPrefix(r.Endpoint, codex.Path) {
 			return // Codex's own sign-in
 		}
 		a := codex.LoggedAnswer{Provider: r.Provider, At: r.Time}
@@ -805,7 +805,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 	w0, body0 := w, body // as they came, for the fallbacks (codexFallBack)
 	// Claude's blocks magpie gave Codex (claudeseal) are Claude's alone:
 	// to OpenAI each item is its summary, as before magpie carried them
-	body = claude.WithoutClaudeSeals(body)
+	body = claude.WithoutSeals(body)
 	base := provider.CodexBase
 	if codex.APIKey(r.Header) && rest != "/models" {
 		base = codex.APIBase
@@ -863,7 +863,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 		// a call in the history by a name the backend refuses (another
 		// provider's model wrote it) turned every turn and compaction
 		// away, as on an account's (provider.CodexToolNames, wing3556)
-		body = providercodex.CodexToolNames(body)
+		body = providercodex.ToolNames(body)
 		// and a citation without the offsets the backend's schema wants,
 		// another vendor's Responses reply's (Volcengine Ark's
 		// url_citation) as Codex stored it, turned them away alike
@@ -1170,7 +1170,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 					req.Header.Add("Accept", v)
 				}
 				// what holds for the sign-in's account alone stays with
-				// the sign-in, as in codex.CodexHeader: its plan's allowance
+				// the sign-in, as in codex.Header: its plan's allowance
 				// used up, its turn's routing, its workspace residency
 				for _, k := range []string{"x-openai-codex-luna-reserve", "x-codex-turn-state", "x-openai-account-routing-override"} {
 					req.Header.Del(k)
@@ -1180,14 +1180,14 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 				// the model and tier the turn goes at, which magpie may
 				// have changed from Codex's (codexTiered,
 				// codexTierTakenOut), as Codex says them
-				providercodex.CodexRoutingHint(req.Header, body)
+				providercodex.RoutingHint(req.Header, body)
 			}
 			// the cookies the account's replies set (backend/codex/cookies.go)
 			cookieAcct := ""
 			if acct, ok := codex.RelayedAccount(base, r.Header, on); ok {
 				cookieAcct = codex.TurnAccount(acct, req.Header)
 			}
-			codex.SendCodexCookies(req, cookieAcct)
+			codex.SendCookies(req, cookieAcct)
 			// left to the transport, the reply comes back plain for the usage in it
 			req.Header.Del("Accept-Encoding")
 			// a turn to ChatGPT goes zstd-compressed again, as Codex sent it
@@ -1198,7 +1198,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 			res, err = s.client.Do(req)
 			res = gotDown(r.Context(), res)
 			if err == nil {
-				codex.HeardCodexCookies(cookieAcct, req, res)
+				codex.HeardCookies(cookieAcct, req, res)
 			}
 			if err != nil {
 				msg := "OpenAI: " + err.Error()
@@ -1230,8 +1230,8 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 			if rest == "/responses" && res.StatusCode == http.StatusTooManyRequests {
 				if acct, ok := codex.RelayedAccount(base, r.Header, on); ok {
 					// what the refusal says of the account's credits, for
-					// asking again on them below (codex.HeardCodexCredits)
-					codex.HeardCodexCredits(acct, res.Header)
+					// asking again on them below (codex.HeardCredits)
+					codex.HeardCredits(acct, res.Header)
 				}
 			}
 			if !creditsAsked && rest == "/responses" && base != codex.APIBase && res.StatusCode == http.StatusTooManyRequests && relayOnCredits(on) {
@@ -1706,7 +1706,7 @@ func (s *Server) codexReviewAfter(r *http.Request, p provider.Provider, model st
 // of Codex's own by its bare name, or one of magpie's ids; "" for any
 // other request, or a conversation magpie has seen no turn of.
 func (s *Server) codexReviewLead(r *http.Request, p provider.Provider, model string, body []byte) string {
-	if p.ID != "codex" || p.Account == nil || p.Account.Agent != "codex" || !strings.EqualFold(strings.TrimSpace(model), providercodex.CodexAutoReview) {
+	if p.ID != "codex" || p.Account == nil || p.Account.Agent != "codex" || !strings.EqualFold(strings.TrimSpace(model), providercodex.AutoReview) {
 		return ""
 	}
 	lead, _, _ := s.codexLeads.lookup(r, body)
@@ -2045,8 +2045,8 @@ func (s *Server) askCodexList(rctx context.Context, h http.Header, query string,
 }
 
 func keepCodexListAuth(r *http.Request, identified bool) *http.Request {
-	models := r.Method == http.MethodGet && r.URL.Path == codex.CodexPath+"/models"
-	turn := r.Method == http.MethodPost && r.URL.Path == codex.CodexPath+"/responses"
+	models := r.Method == http.MethodGet && r.URL.Path == codex.Path+"/models"
+	turn := r.Method == http.MethodPost && r.URL.Path == codex.Path+"/responses"
 	if !models && !turn {
 		return r
 	}

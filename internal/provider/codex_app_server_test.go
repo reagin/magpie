@@ -42,8 +42,8 @@ type codexAppStub struct {
 func stubCodexApp(t *testing.T) *codexAppStub {
 	t.Helper()
 	s := &codexAppStub{known: true, next: 100}
-	oldOn, oldList, oldEnd, oldTurn := codex.CodexAppRoute, codex.AppServersOn, codex.EndCodexAppServer, codex.TurnRunning
-	oldOpen, oldReopen, oldQuiet, oldRestarts := codex.CodexAppOpen, codex.CodexAppReopen, codex.SessionsQuiet, codexRestartsApp
+	oldOn, oldList, oldEnd, oldTurn := codex.AppRoute, codex.AppServersOn, codex.EndAppServer, codex.TurnRunning
+	oldOpen, oldReopen, oldQuiet, oldRestarts := codex.AppOpen, codex.AppReopen, codex.SessionsQuiet, codexRestartsApp
 	reset := func() {
 		codex.App.Lock()
 		codex.App.Seen, codex.App.Route, codex.App.Stale, codex.App.Stuck, codex.App.Switched, codex.App.Auto = false, "", nil, false, false, false
@@ -54,13 +54,13 @@ func stubCodexApp(t *testing.T) *codexAppStub {
 		codex.App.DeskEnded, codex.App.DeskRead, codex.App.DeskNext = time.Time{}, "", ""
 		codex.App.Unlock()
 	}
-	oldCrashed, oldRelaunch, oldOff := codex.CodexAppCrashed, codex.CodexAppRelaunch, codex.CodexTakeoverOff
+	oldCrashed, oldRelaunch, oldOff := codex.AppCrashed, codex.AppRelaunch, codex.TakeoverOff
 	oldWritten := codex.ConfigWritten
-	codex.CodexTakeoverOff = nil
+	codex.TakeoverOff = nil
 	t.Cleanup(func() {
-		codex.CodexAppRoute, codex.AppServersOn, codex.EndCodexAppServer, codex.TurnRunning = oldOn, oldList, oldEnd, oldTurn
-		codex.CodexAppOpen, codex.CodexAppReopen, codex.SessionsQuiet, codexRestartsApp = oldOpen, oldReopen, oldQuiet, oldRestarts
-		codex.CodexAppCrashed, codex.CodexAppRelaunch, codex.CodexTakeoverOff = oldCrashed, oldRelaunch, oldOff
+		codex.AppRoute, codex.AppServersOn, codex.EndAppServer, codex.TurnRunning = oldOn, oldList, oldEnd, oldTurn
+		codex.AppOpen, codex.AppReopen, codex.SessionsQuiet, codexRestartsApp = oldOpen, oldReopen, oldQuiet, oldRestarts
+		codex.AppCrashed, codex.AppRelaunch, codex.TakeoverOff = oldCrashed, oldRelaunch, oldOff
 		codex.ConfigWritten = oldWritten
 		reset()
 	})
@@ -68,8 +68,8 @@ func stubCodexApp(t *testing.T) *codexAppStub {
 	// counts as started under the takeover (codex.ReadTakeover)
 	codex.ConfigWritten = func(string) (time.Time, error) { return time.Time{}, errors.New("not in this test") }
 	// the app's logs as tests find them: no error page, and never reopened
-	codex.CodexAppCrashed = func(time.Time) (time.Time, bool, bool) { return time.Time{}, false, true }
-	codex.CodexAppRelaunch = func(context.Context) error {
+	codex.AppCrashed = func(time.Time) (time.Time, bool, bool) { return time.Time{}, false, true }
+	codex.AppRelaunch = func(context.Context) error {
 		t.Error("the Codex app relaunched")
 		return errors.New("not in this test")
 	}
@@ -78,15 +78,15 @@ func stubCodexApp(t *testing.T) *codexAppStub {
 	// (RestartApp); TestCodexAppLeftRunningForMagpiesOwnChanges is without
 	codexRestartsApp = func() bool { return true }
 	// the app as tests find it: open, and never reopened
-	codex.CodexAppOpen = func(context.Context) (bool, bool) { return true, true }
-	codex.CodexAppReopen = func(context.Context) error {
+	codex.AppOpen = func(context.Context) (bool, bool) { return true, true }
+	codex.AppReopen = func(context.Context) error {
 		t.Error("the Codex app reopened")
 		return errors.New("not in this test")
 	}
-	codex.CodexAppRoute = func() (string, bool, bool) {
+	codex.AppRoute = func() (string, bool, bool) {
 		r := s.route
 		if s.on {
-			r += codex.CodexRouteOut
+			r += codex.RouteOut
 		}
 		return r, s.on, s.known
 	}
@@ -96,7 +96,7 @@ func stubCodexApp(t *testing.T) *codexAppStub {
 		}
 		return slices.Clone(s.running), nil
 	}
-	codex.EndCodexAppServer = func(pid int) error {
+	codex.EndAppServer = func(pid int) error {
 		if s.endErr != nil {
 			return s.endErr
 		}
@@ -157,8 +157,8 @@ func TestCodexAppServerRestartedEachWay(t *testing.T) {
 	if got := step(idle); !slices.Equal(got, []int{100}) {
 		t.Fatalf("back on the account: ended %v, want [100]", got)
 	}
-	if got := step(idle); got != nil || codex.CodexAppStuck() {
-		t.Fatalf("after: ended %v, stuck %v", got, codex.CodexAppStuck())
+	if got := step(idle); got != nil || codex.AppStuck() {
+		t.Fatalf("after: ended %v, stuck %v", got, codex.AppStuck())
 	}
 }
 
@@ -304,26 +304,26 @@ func TestCodexAppServerStuck(t *testing.T) {
 	idle := func() (int, time.Time) { return 0, time.Time{} }
 	s.running = []int{60}
 	s.on = true
-	oldEnd := codex.EndCodexAppServer
+	oldEnd := codex.EndAppServer
 	tries := 0
-	codex.EndCodexAppServer = func(int) error { tries++; return nil } // it doesn't end
+	codex.EndAppServer = func(int) error { tries++; return nil } // it doesn't end
 	for range codex.AppTries + 2 {
 		codexAppStep(context.Background(), now, idle)
 	}
-	if tries != codex.AppTries || !codex.CodexAppStuck() {
-		t.Fatalf("tries %d (want %d), stuck %v", tries, codex.AppTries, codex.CodexAppStuck())
+	if tries != codex.AppTries || !codex.AppStuck() {
+		t.Fatalf("tries %d (want %d), stuck %v", tries, codex.AppTries, codex.AppStuck())
 	}
-	codex.EndCodexAppServer = oldEnd
+	codex.EndAppServer = oldEnd
 
 	s.on = false // a change starts afresh
 	codexAppStep(context.Background(), now, idle)
-	if codex.CodexAppStuck() {
+	if codex.AppStuck() {
 		t.Fatal("still stuck after the provider changed")
 	}
 	s.on = true
 	s.endErr = proc.ErrDenied
 	codexAppStep(context.Background(), now, idle)
-	if !codex.CodexAppStuck() {
+	if !codex.AppStuck() {
 		t.Fatal("denied: not stuck")
 	}
 }
@@ -473,8 +473,8 @@ func TestCodexAppSwitchPastATurnItsServerNeverRan(t *testing.T) {
 	oldStart := codex.ServerStart
 	t.Cleanup(func() {
 		codex.ServerStart = oldStart
-		codex.DismissCodexDaemon()
-		codex.DismissCodexApp()
+		codex.DismissDaemon()
+		codex.DismissApp()
 	})
 	now := time.Now()
 	serverStart := now.Add(-5 * time.Minute)
@@ -626,7 +626,7 @@ func TestCodexAppOwnServer(t *testing.T) {
 		codexWindowsAppServer,
 		codexLinuxAppServer,
 	} {
-		if !codex.IsCodexAppOwnServer(own) {
+		if !codex.IsAppOwnServer(own) {
 			t.Errorf("the app's own app-server not taken: %s", own)
 		}
 	}
@@ -641,7 +641,7 @@ func TestCodexAppOwnServer(t *testing.T) {
 		"/usr/lib/chatgpt/resources/codex app-server --listen stdio://",
 		"/usr/lib/chatgpt/resources/codex exec-server --remote x",
 	} {
-		if codex.IsCodexAppOwnServer(other) {
+		if codex.IsAppOwnServer(other) {
 			t.Errorf("taken for the app's own app-server: %s", other)
 		}
 	}
@@ -661,8 +661,8 @@ func TestCodexAppServerRestartedOnAccountSwitch(t *testing.T) {
 	old := codex.ListProcesses
 	t.Cleanup(func() {
 		codex.ListProcesses = old
-		codex.DismissCodexDaemon()
-		codex.DismissCodexApp()
+		codex.DismissDaemon()
+		codex.DismissApp()
 	})
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) {
 		var ps []proc.Process
@@ -713,15 +713,15 @@ func TestRestartCodexAppEndsOnlyItsServer(t *testing.T) {
 		{PID: 5, Args: "/opt/homebrew/bin/codex app-server"},
 		{PID: 6, Args: bundle + "/Contents/Resources/codex exec-server --remote x"},
 	}
-	oldList, oldEnd, oldWait, oldBack, oldPoll := codex.ListProcesses, codex.EndCodexAppServer, codex.AppGoneWait, codex.AppBackWait, codex.AppPoll
+	oldList, oldEnd, oldWait, oldBack, oldPoll := codex.ListProcesses, codex.EndAppServer, codex.AppGoneWait, codex.AppBackWait, codex.AppPoll
 	t.Cleanup(func() {
-		codex.ListProcesses, codex.EndCodexAppServer, codex.AppGoneWait, codex.AppBackWait, codex.AppPoll = oldList, oldEnd, oldWait, oldBack, oldPoll
+		codex.ListProcesses, codex.EndAppServer, codex.AppGoneWait, codex.AppBackWait, codex.AppPoll = oldList, oldEnd, oldWait, oldBack, oldPoll
 	})
 	codex.AppPoll = time.Millisecond
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) { return slices.Clone(ps), nil }
 	var ended []int
 	respawn := true
-	codex.EndCodexAppServer = func(pid int) error {
+	codex.EndAppServer = func(pid int) error {
 		ended = append(ended, pid)
 		i := slices.IndexFunc(ps, func(p proc.Process) bool { return p.PID == pid })
 		if respawn {
@@ -731,7 +731,7 @@ func TestRestartCodexAppEndsOnlyItsServer(t *testing.T) {
 		}
 		return nil
 	}
-	if err := codex.RestartCodexApp(context.Background(), bundle); err != nil {
+	if err := codex.RestartApp(context.Background(), bundle); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(ended, []int{2}) {
@@ -742,21 +742,21 @@ func TestRestartCodexAppEndsOnlyItsServer(t *testing.T) {
 	// for the user to quit and open it, never taken as done
 	respawn, ended = false, nil
 	codex.AppBackWait = 50 * time.Millisecond
-	if err := codex.RestartCodexApp(context.Background(), bundle); err == nil || !slices.Equal(ended, []int{102}) {
+	if err := codex.RestartApp(context.Background(), bundle); err == nil || !slices.Equal(ended, []int{102}) {
 		t.Fatalf("no app-server came back: %v, ended %v", err, ended)
 	}
 
 	// none running: said
 	ended = nil
-	if err := codex.RestartCodexApp(context.Background(), "/Applications/Other.app"); err == nil || len(ended) > 0 {
+	if err := codex.RestartApp(context.Background(), "/Applications/Other.app"); err == nil || len(ended) > 0 {
 		t.Fatalf("no app-server: %v, ended %v", err, ended)
 	}
 
 	// one that doesn't end: said, not waited on forever
 	ps = append(ps, proc.Process{PID: 7, Args: bundle + "/Contents/Resources/codex app-server"})
-	codex.EndCodexAppServer = func(pid int) error { ended = append(ended, pid); return nil }
+	codex.EndAppServer = func(pid int) error { ended = append(ended, pid); return nil }
 	codex.AppGoneWait = 300 * time.Millisecond
-	if err := codex.RestartCodexApp(context.Background(), bundle); err == nil {
+	if err := codex.RestartApp(context.Background(), bundle); err == nil {
 		t.Fatal("an app-server that stays: no error")
 	}
 }
@@ -789,12 +789,12 @@ func TestRestartCodexAppWhenIdle(t *testing.T) {
 	codex.AppBackWait, codex.AppPoll = 20*time.Millisecond, time.Millisecond
 	s.noNext = true
 	reopened := 0
-	codex.CodexAppReopen = func(context.Context) error { reopened++; return nil }
+	codex.AppReopen = func(context.Context) error { reopened++; return nil }
 	if n, left, err := RestartCodexAppWhenIdle(context.Background(), time.Second); n != 2 || left || err != nil || reopened != 1 {
 		t.Fatalf("none came back, reopened: %d %v %v, reopened %d times", n, left, err, reopened)
 	}
 	s.running = []int{9}
-	codex.CodexAppReopen = func(context.Context) error { return errors.New("not here") }
+	codex.AppReopen = func(context.Context) error { return errors.New("not here") }
 	if _, left, _ := RestartCodexAppWhenIdle(context.Background(), time.Second); !left {
 		t.Fatal("none came back and the app not reopened: not said")
 	}
@@ -825,8 +825,8 @@ func TestCodexAppSwitchRestartsTheAppsOwnServers(t *testing.T) {
 	old := codex.ListProcesses
 	t.Cleanup(func() {
 		codex.ListProcesses = old
-		codex.DismissCodexDaemon()
-		codex.DismissCodexApp()
+		codex.DismissDaemon()
+		codex.DismissApp()
 	})
 	var listErr error
 	codex.ListProcesses = func(context.Context) ([]proc.Process, error) {
@@ -894,8 +894,8 @@ func TestCodexAppReopenedWhenNoServerComesBack(t *testing.T) {
 	s.noNext = true
 	open, reopened := true, 0
 	var reopenErr error
-	codex.CodexAppOpen = func(context.Context) (bool, bool) { return open, true }
-	codex.CodexAppReopen = func(context.Context) error {
+	codex.AppOpen = func(context.Context) (bool, bool) { return open, true }
+	codex.AppReopen = func(context.Context) error {
 		reopened++
 		if reopenErr != nil {
 			return reopenErr
@@ -920,8 +920,8 @@ func TestCodexAppReopenedWhenNoServerComesBack(t *testing.T) {
 	if step(codex.AppBackWait / 2); reopened != 0 {
 		t.Fatal("reopened before a new app-server had its time")
 	}
-	if step(codex.AppBackWait); reopened != 1 || codex.CodexAppStuck() {
-		t.Fatalf("no app-server came back: reopened %d times, stuck %v", reopened, codex.CodexAppStuck())
+	if step(codex.AppBackWait); reopened != 1 || codex.AppStuck() {
+		t.Fatalf("no app-server came back: reopened %d times, stuck %v", reopened, codex.AppStuck())
 	}
 	if step(2 * codex.AppBackWait); reopened != 1 {
 		t.Fatalf("the reopened app's app-server: reopened %d times", reopened)
@@ -930,16 +930,16 @@ func TestCodexAppReopenedWhenNoServerComesBack(t *testing.T) {
 	// the app started another in time: nothing more
 	s.noNext = false
 	end(3 * codex.AppBackWait)
-	if step(5 * codex.AppBackWait); reopened != 1 || codex.CodexAppStuck() {
-		t.Fatalf("a new app-server started: reopened %d times, stuck %v", reopened, codex.CodexAppStuck())
+	if step(5 * codex.AppBackWait); reopened != 1 || codex.AppStuck() {
+		t.Fatalf("a new app-server started: reopened %d times, stuck %v", reopened, codex.AppStuck())
 	}
 
 	// one ended that takes its time to go: the wait counts from its end
 	s.noNext = true
-	slow := codex.EndCodexAppServer
-	codex.EndCodexAppServer = func(pid int) error { s.ended = append(s.ended, pid); return nil }
+	slow := codex.EndAppServer
+	codex.EndAppServer = func(pid int) error { s.ended = append(s.ended, pid); return nil }
 	end(6 * codex.AppBackWait)
-	codex.EndCodexAppServer = slow
+	codex.EndAppServer = slow
 	if step(7*codex.AppBackWait + time.Second); reopened != 1 {
 		t.Fatal("reopened while the one ended still ran")
 	}
@@ -955,16 +955,16 @@ func TestCodexAppReopenedWhenNoServerComesBack(t *testing.T) {
 	s.running = []int{600}
 	end(10 * codex.AppBackWait)
 	open = false
-	if step(12 * codex.AppBackWait); reopened != 2 || codex.CodexAppStuck() {
-		t.Fatalf("the app quit: reopened %d times, stuck %v", reopened, codex.CodexAppStuck())
+	if step(12 * codex.AppBackWait); reopened != 2 || codex.AppStuck() {
+		t.Fatalf("the app quit: reopened %d times, stuck %v", reopened, codex.AppStuck())
 	}
 
 	// not reopened (macOS, or the reopen failed): said stuck
 	open, reopenErr = true, errors.New("magpie doesn't reopen it here")
 	s.running = []int{700}
 	end(13 * codex.AppBackWait)
-	if step(15 * codex.AppBackWait); reopened != 3 || !codex.CodexAppStuck() {
-		t.Fatalf("not reopened: reopened %d times, stuck %v", reopened, codex.CodexAppStuck())
+	if step(15 * codex.AppBackWait); reopened != 3 || !codex.AppStuck() {
+		t.Fatalf("not reopened: reopened %d times, stuck %v", reopened, codex.AppStuck())
 	}
 }
 
@@ -1084,8 +1084,8 @@ func TestCodexHandSwitchOffAHeldAccountIsSpent(t *testing.T) {
 		loginUsageCache.Lock()
 		loginUsageCache.m = oldCache
 		loginUsageCache.Unlock()
-		codex.DismissCodexDaemon()
-		codex.DismissCodexApp()
+		codex.DismissDaemon()
+		codex.DismissApp()
 	})
 	for _, c := range []struct {
 		from  string
@@ -1354,7 +1354,7 @@ func TestCodexAppBackSaidTillItRestarts(t *testing.T) {
 	step()
 	codex.AppSwitched(false, true)
 	step()
-	if codex.CodexAppBack() {
+	if codex.AppBack() {
 		t.Fatal("magpie's own switch back among ChatGPT accounts reads as the takeover left")
 	}
 	s.on = true
@@ -1362,32 +1362,32 @@ func TestCodexAppBackSaidTillItRestarts(t *testing.T) {
 		t.Fatalf("the takeover: ended %v, want [60]", got)
 	}
 	step()
-	if codex.CodexAppBack() {
+	if codex.AppBack() {
 		t.Fatal("said while magpie is still Codex's provider")
 	}
 	s.on = false // the reset, the app left running on app-server 100
 	if got := step(); got != nil {
 		t.Fatalf("the reset with Restart off: ended %v", got)
 	}
-	if !codex.CodexAppBack() {
+	if !codex.AppBack() {
 		t.Fatal("the app left on the takeover's app-server isn't said")
 	}
 	// still running at the next looks, listed again only every so often
 	now = now.Add(codex.AppBackEvery)
 	step()
-	if !codex.CodexAppBack() {
+	if !codex.AppBack() {
 		t.Fatal("forgotten while its app-server still runs")
 	}
 	// the user restarts the app: another app-server, which reads the account
 	s.running = []int{200}
 	now = now.Add(codex.AppBackEvery / 2)
 	step()
-	if !codex.CodexAppBack() {
+	if !codex.AppBack() {
 		t.Fatal("listed again before codexAppBackEvery")
 	}
 	now = now.Add(codex.AppBackEvery)
 	step()
-	if codex.CodexAppBack() {
+	if codex.AppBack() {
 		t.Fatal("still said after the app-server it named went")
 	}
 
@@ -1397,13 +1397,13 @@ func TestCodexAppBackSaidTillItRestarts(t *testing.T) {
 	step()
 	s.on = false
 	step()
-	if !codex.CodexAppBack() {
+	if !codex.AppBack() {
 		t.Fatal("the second reset isn't said")
 	}
 	s.listErr = errors.New("ps failed")
 	now = now.Add(2 * codex.AppBackEvery)
 	step()
-	if !codex.CodexAppBack() {
+	if !codex.AppBack() {
 		t.Fatal("a failed listing read as the app-server gone")
 	}
 }
@@ -1422,7 +1422,7 @@ func TestCodexAppRestartedWhenTheTakeoverIsTurnedOff(t *testing.T) {
 	s := stubCodexApp(t)
 	codexRestartsApp = func() bool { return false }
 	off, asked := false, 0
-	codex.CodexTakeoverOff = func() bool { asked++; return off }
+	codex.TakeoverOff = func() bool { asked++; return off }
 	now := time.Now()
 	idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
 	step := func(busy func() (int, time.Time)) []int { return codexAppStep(context.Background(), now, busy) }
@@ -1450,7 +1450,7 @@ func TestCodexAppRestartedWhenTheTakeoverIsTurnedOff(t *testing.T) {
 	if got := step(idle); !slices.Equal(got, []int{100}) {
 		t.Fatalf("the takeover turned off by hand: ended %v, want [100]", got)
 	}
-	if codex.CodexAppBack() {
+	if codex.AppBack() {
 		t.Fatal("restarted, and still said to be left on the takeover")
 	}
 	if asked != 1 {
@@ -1475,7 +1475,7 @@ func TestCodexAppRestartedWhenTheTakeoverIsTurnedOff(t *testing.T) {
 	if got := step(idle); got != nil {
 		t.Fatalf("the reset with Restart off: ended %v", got)
 	}
-	if !codex.CodexAppBack() {
+	if !codex.AppBack() {
 		t.Fatal("the app left on the takeover's app-server at the reset isn't said")
 	}
 }
@@ -1491,12 +1491,12 @@ func TestCodexAppListNamedOftenEndsItOnce(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
 	codexRestartsApp = func() bool { return false }
-	oldDesk, oldList, oldStart := codex.CodexAppDesk, codex.CodexAppDeskList, codex.ServerStart
-	t.Cleanup(func() { codex.CodexAppDesk, codex.CodexAppDeskList, codex.ServerStart = oldDesk, oldList, oldStart })
+	oldDesk, oldList, oldStart := codex.AppDesk, codex.AppDeskList, codex.ServerStart
+	t.Cleanup(func() { codex.AppDesk, codex.AppDeskList, codex.ServerStart = oldDesk, oldList, oldStart })
 	var desk time.Time
 	list := "a"
-	codex.CodexAppDesk = func() time.Time { return desk }
-	codex.CodexAppDeskList = func() string { return list }
+	codex.AppDesk = func() time.Time { return desk }
+	codex.AppDeskList = func() string { return list }
 	starts := map[int]time.Time{}
 	codex.ServerStart = func(pid int) (time.Time, error) { return starts[pid], nil }
 	now := time.Now()
@@ -1560,16 +1560,16 @@ func TestCodexAppListTheUserNamedEndsItInTheGap(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
 	codexRestartsApp = func() bool { return false }
-	oldDesk, oldList, oldStart, oldAsked := codex.CodexAppDesk, codex.CodexAppDeskList, codex.ServerStart, codex.AppAsked.Load()
+	oldDesk, oldList, oldStart, oldAsked := codex.AppDesk, codex.AppDeskList, codex.ServerStart, codex.AppAsked.Load()
 	t.Cleanup(func() {
-		codex.CodexAppDesk, codex.CodexAppDeskList, codex.ServerStart = oldDesk, oldList, oldStart
+		codex.AppDesk, codex.AppDeskList, codex.ServerStart = oldDesk, oldList, oldStart
 		codex.AppAsked.Store(oldAsked)
 	})
 	codex.AppAsked.Store(0)
 	var desk time.Time
 	list := "a"
-	codex.CodexAppDesk = func() time.Time { return desk }
-	codex.CodexAppDeskList = func() string { return list }
+	codex.AppDesk = func() time.Time { return desk }
+	codex.AppDeskList = func() string { return list }
 	starts := map[int]time.Time{}
 	codex.ServerStart = func(pid int) (time.Time, error) { return starts[pid], nil }
 	now := time.Now()
@@ -1665,12 +1665,12 @@ func TestCodexRouteChangeMovesOpenChatsFirst(t *testing.T) {
 	idle := func() (int, time.Time) { return 0, now.Add(-time.Minute) }
 	step := func() []int { return codexAppStep(context.Background(), now, idle) }
 	var order []string
-	old := codex.CodexBeforeAppEnd
-	codex.CodexBeforeAppEnd = func(string) { order = append(order, "move") }
-	t.Cleanup(func() { codex.CodexBeforeAppEnd = old })
-	oldEnd := codex.EndCodexAppServer
-	codex.EndCodexAppServer = func(int) error { order = append(order, "end"); return nil }
-	t.Cleanup(func() { codex.EndCodexAppServer = oldEnd })
+	old := codex.BeforeAppEnd
+	codex.BeforeAppEnd = func(string) { order = append(order, "move") }
+	t.Cleanup(func() { codex.BeforeAppEnd = old })
+	oldEnd := codex.EndAppServer
+	codex.EndAppServer = func(int) error { order = append(order, "end"); return nil }
+	t.Cleanup(func() { codex.EndAppServer = oldEnd })
 
 	s.running = []int{60}
 	s.route = "openai_base_url=http://127.0.0.1:3425/backend-api/codex"
@@ -1696,10 +1696,10 @@ func TestCodexAppRestartedForTheListNamed(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
 	codexRestartsApp = func() bool { return false }
-	oldDesk, oldStart := codex.CodexAppDesk, codex.ServerStart
-	t.Cleanup(func() { codex.CodexAppDesk, codex.ServerStart = oldDesk, oldStart })
+	oldDesk, oldStart := codex.AppDesk, codex.ServerStart
+	t.Cleanup(func() { codex.AppDesk, codex.ServerStart = oldDesk, oldStart })
 	var desk time.Time
-	codex.CodexAppDesk = func() time.Time { return desk }
+	codex.AppDesk = func() time.Time { return desk }
 	starts := map[int]time.Time{}
 	codex.ServerStart = func(pid int) (time.Time, error) {
 		if at, ok := starts[pid]; ok {

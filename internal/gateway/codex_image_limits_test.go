@@ -21,7 +21,7 @@ func forgetImageHeard(t *testing.T) {
 	t.Helper()
 	clear := func() {
 		codex.ImageHeard.Lock()
-		codex.ImageHeard.M = map[string]providercodex.CodexLimit{}
+		codex.ImageHeard.M = map[string]providercodex.Limit{}
 		codex.ImageHeard.Unlock()
 	}
 	clear()
@@ -79,10 +79,10 @@ func TestCodexImageRowFromA200sHeaders(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 	var mu sync.Mutex
-	var chat []providercodex.CodexLimit
-	old := codex.NoteCodexLimits
-	codex.NoteCodexLimits = func(_, _ string, ls []providercodex.CodexLimit) { mu.Lock(); chat = append(chat, ls...); mu.Unlock() }
-	t.Cleanup(func() { codex.NoteCodexLimits = old })
+	var chat []providercodex.Limit
+	old := codex.NoteLimits
+	codex.NoteLimits = func(_, _ string, ls []providercodex.Limit) { mu.Lock(); chat = append(chat, ls...); mu.Unlock() }
+	t.Cleanup(func() { codex.NoteLimits = old })
 
 	noImageRow(t, "me@example.com", "before any drawing")
 	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie","size":"1024x1024"}`)
@@ -176,7 +176,7 @@ func TestCodexRelayedImageWindowHeard(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"a magpie"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"a magpie"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("chatgpt-account-id", "acct-1")

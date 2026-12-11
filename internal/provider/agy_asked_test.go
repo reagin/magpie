@@ -44,7 +44,7 @@ func agyAskedWorldHow(t *testing.T) (ctx context.Context, on, other string, read
 	bun := testenv.Bun(t)
 	claudeHome(t)
 	t.Setenv("MAGPIE_BUN", bun)
-	t.Setenv("FAKE_ID", antigravity.AgyCLIID)
+	t.Setenv("FAKE_ID", antigravity.CLIID)
 	var mu sync.Mutex
 	var got, gotAsked, gotUsageCmdOnly []string
 	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -91,17 +91,17 @@ func agyAskedWorldHow(t *testing.T) (ctx context.Context, on, other string, read
 	on, other = "on@fake", "other@fake"
 	var saved []savedLogin
 	for _, u := range []string{other, on} {
-		k, err := plugin.Import(c, antigravity.AgyCLIID, map[string]any{"type": "oauth", "refresh": "r", "access": "a", "expires": 9e15, "accountId": u})
+		k, err := plugin.Import(c, antigravity.CLIID, map[string]any{"type": "oauth", "refresh": "r", "access": "a", "expires": 9e15, "accountId": u})
 		if err != nil {
 			t.Fatal(err)
 		}
-		saved = append(saved, savedLogin{Agent: "plugin:" + antigravity.AgyCLIID, User: u, Home: k, On: u == on})
+		saved = append(saved, savedLogin{Agent: "plugin:" + antigravity.CLIID, User: u, Home: k, On: u == on})
 	}
 	saveLogins(t, saved...)
 	if _, err := plugin.Providers(c); err != nil {
 		t.Fatal(err)
 	}
-	if pp, ok := pluginOfAgent(antigravity.AgyCLIID); !ok || !pp.Usage || !pp.SignedIn {
+	if pp, ok := pluginOfAgent(antigravity.CLIID); !ok || !pp.Usage || !pp.SignedIn {
 		t.Fatalf("the agy-cli plugin: %+v, %v", pp, ok)
 	}
 	if l, why := agyOnAmong(pluginAskableLogins(agyCLIPluginOrFail(t))); why != "" || l.User != on {
@@ -145,19 +145,19 @@ func agyCLIPluginOrFail(t *testing.T) plugin.Provider {
 // the account rows until the next refresh; nothing reads it again.
 func TestAgyUsageReadWhenAsked(t *testing.T) {
 	ctx, on, other, reads := agyAskedWorld(t)
-	card := PluginID(antigravity.AgyCLIID)
+	card := PluginID(antigravity.CLIID)
 
 	RefreshUsage(ctx, card, "")
 	if got := reads(); len(got) != 1 || got[0] != on {
 		t.Fatalf("a refresh of agy-cli's card read %q, want once, printOnly, for %s", got, on)
 	}
-	rows := LoginUsageShown(ctx, antigravity.AgyCLIID)
+	rows := LoginUsageShown(ctx, antigravity.CLIID)
 	q, ok := rows[on]
 	if !ok || q.Error != "" || q.Plan != "Antigravity Pro" || q.ReadAt == nil {
 		t.Fatalf("the row of the account agy is on after the refresh: %+v, %v", q, ok)
 	}
-	if q := rows[other]; q.Plan != "" || len(q.Windows) != 0 || q.Error != antigravity.ErrAgyNotAsked.Error() {
-		t.Fatalf("the other account's row: %+v, want no reading and %q", q, antigravity.ErrAgyNotAsked.Error())
+	if q := rows[other]; q.Plan != "" || len(q.Windows) != 0 || q.Error != antigravity.ErrNotAsked.Error() {
+		t.Fatalf("the other account's row: %+v, want no reading and %q", q, antigravity.ErrNotAsked.Error())
 	}
 	var shown *SubscriptionQuota
 	for _, q := range fetchSubscriptionUsage(ctx) {
@@ -185,7 +185,7 @@ func TestAgyUsageReadWhenAsked(t *testing.T) {
 	if got := reads(); len(got) != 3 || got[2] != other {
 		t.Fatalf("a refresh of %s read %q, want a third read, printOnly, for %s", other, got, other)
 	}
-	rows = LoginUsageShown(ctx, antigravity.AgyCLIID)
+	rows = LoginUsageShown(ctx, antigravity.CLIID)
 	if q := rows[other]; q.Error != "" || q.Plan != "Antigravity Pro" || q.ReadAt == nil {
 		t.Fatalf("the other account's row after its own refresh: %+v", q)
 	}
@@ -213,7 +213,7 @@ func TestAgyUsageReadWhenAsked(t *testing.T) {
 // nothing keeps the reading, marked the same, and says why.
 func TestAgyKeptReadingIsAsOfItsRefresh(t *testing.T) {
 	ctx, on, _, reads := agyAskedWorld(t)
-	card := PluginID(antigravity.AgyCLIID)
+	card := PluginID(antigravity.CLIID)
 	before := time.Now()
 	RefreshUsage(ctx, card, "")
 	after := time.Now()
@@ -254,7 +254,7 @@ func TestAgyKeptReadingIsAsOfItsRefresh(t *testing.T) {
 			subscriptionUsageCache.data = nil
 			subscriptionUsageCache.Unlock()
 		}
-		q, ok := LoginUsageShown(ctx, antigravity.AgyCLIID)[on]
+		q, ok := LoginUsageShown(ctx, antigravity.CLIID)[on]
 		if !ok || q.Plan != "Antigravity Pro" {
 			t.Fatalf("the row of the account agy is on: %+v, %v", q, ok)
 		}
@@ -293,8 +293,8 @@ func TestAgyKeptReadingIsAsOfItsRefresh(t *testing.T) {
 // card does.
 func TestAgyUsageNotReadInBackground(t *testing.T) {
 	ctx, _, _, reads := agyAskedWorld(t)
-	card := PluginID(antigravity.AgyCLIID)
-	for _, agent := range []string{antigravity.AgyCLIID, "plugin:" + antigravity.AgyCLIID} {
+	card := PluginID(antigravity.CLIID)
+	for _, agent := range []string{antigravity.CLIID, "plugin:" + antigravity.CLIID} {
 		if u := LoginUsage(ctx, agent); len(u) != 0 {
 			t.Errorf("%s: LoginUsage read %+v", agent, u)
 		}
@@ -327,7 +327,7 @@ func TestAgyUsageNotReadInBackground(t *testing.T) {
 // and an agy-cli too old to be asked so isn't asked.
 func TestAgySwitchReadsPrintOnly(t *testing.T) {
 	ctx, on, other, reads := agyAskedWorld(t)
-	u := someLoginUsage(agySwitchReading(ctx), antigravity.AgyCLIID, on, other)
+	u := someLoginUsage(agySwitchReading(ctx), antigravity.CLIID, on, other)
 	got := reads()
 	slices.Sort(got)
 	if want := []string{on, other}; !slices.Equal(got, want) {
@@ -340,11 +340,11 @@ func TestAgySwitchReadsPrintOnly(t *testing.T) {
 	}
 
 	antigravity.PluginVersion = func(plugin.Provider) string { return "0.1.185" }
-	forgetLoginReading(Login{Agent: "plugin:" + antigravity.AgyCLIID, User: on})
+	forgetLoginReading(Login{Agent: "plugin:" + antigravity.CLIID, User: on})
 	loginUsageCache.Lock()
 	loginUsageCache.m, loginUsageCache.pending = nil, nil
 	loginUsageCache.Unlock()
-	q := someLoginUsage(agySwitchReading(ctx), antigravity.AgyCLIID, on)[on]
+	q := someLoginUsage(agySwitchReading(ctx), antigravity.CLIID, on)[on]
 	if got := reads(); len(got) != 2 {
 		t.Fatalf("an agy-cli older than %s was asked by Switch automatically: %q", antigravity.PrintOnlyMin, got)
 	}
@@ -360,7 +360,7 @@ func TestAgySwitchReadsPrintOnly(t *testing.T) {
 // it, nor does any read without a refresh (plugins#1923).
 func TestAgyRefreshTellsItIsAsked(t *testing.T) {
 	ctx, on, other, reads, asked := agyAskedWorldWho(t)
-	card := PluginID(antigravity.AgyCLIID)
+	card := PluginID(antigravity.CLIID)
 
 	RefreshUsage(ctx, card, "")
 	if got := asked(); len(got) != 1 || got[0] != on {
@@ -374,7 +374,7 @@ func TestAgyRefreshTellsItIsAsked(t *testing.T) {
 	}
 
 	// Switch automatically's reading is magpie's own: printOnly, not asked
-	someLoginUsage(agySwitchReading(ctx), antigravity.AgyCLIID, on, other)
+	someLoginUsage(agySwitchReading(ctx), antigravity.CLIID, on, other)
 	got, as := reads(), asked()
 	if len(got) != 4 || len(as) != 4 {
 		t.Fatalf("Switch automatically read %q (asked %q), want two more reads", got, as)
@@ -426,18 +426,18 @@ func TestAgyAskedReadingTellsItsRoom(t *testing.T) {
 			`{"name":"Gemini 3 Pro","family":"Gemini","model":"gemini-3-pro","used":100,"resetsAt":%[1]q,"span":604800}]}`, resets)
 	})
 	t.Cleanup(func() { agyFakeReply.Store((func(http.ResponseWriter))(nil)) })
-	card := PluginID(antigravity.AgyCLIID)
+	card := PluginID(antigravity.CLIID)
 
 	RefreshUsage(ctx, card, "")
 	if r := reads(); len(r) != 1 {
 		t.Fatalf("the refresh read %q", r)
 	}
-	if g := toldNow(); len(g) != 1 || g[0] != (told{"plugin:" + antigravity.AgyCLIID + "/" + on, true, false}) {
+	if g := toldNow(); len(g) != 1 || g[0] != (told{"plugin:" + antigravity.CLIID + "/" + on, true, false}) {
 		t.Fatalf("a refresh finding Opus roomy and Gemini full told %+v", g)
 	}
 
 	RefreshUsage(ctx, card, other)
-	if g := toldNow(); len(g) != 2 || g[1] != (told{"plugin:" + antigravity.AgyCLIID + "/" + other, true, false}) {
+	if g := toldNow(); len(g) != 2 || g[1] != (told{"plugin:" + antigravity.CLIID + "/" + other, true, false}) {
 		t.Fatalf("a refresh of %s told %+v", other, g)
 	}
 
@@ -461,20 +461,20 @@ func TestAgyCLIManualRefreshPerAccount(t *testing.T) {
 	// Add a third displaced keyring-only account (no metadata.agyHome) beside
 	// a@x.com (keyring active) and b@x.com (isolated metadata.agyHome).
 	writePluginAuth(t, map[string]any{
-		antigravity.AgyCLIID:             map[string]any{"type": "api", "key": "agy", "metadata": map[string]any{"email": "a@x.com"}},
-		antigravity.AgyCLIID + "#bbbbbb": map[string]any{"type": "api", "key": "agy:homeb0001", "metadata": map[string]any{"email": "b@x.com", "agyHome": "homeb0001"}},
-		antigravity.AgyCLIID + "#cccccc": map[string]any{"type": "api", "key": "agy", "metadata": map[string]any{"email": "stale@x.com"}},
+		antigravity.CLIID:             map[string]any{"type": "api", "key": "agy", "metadata": map[string]any{"email": "a@x.com"}},
+		antigravity.CLIID + "#bbbbbb": map[string]any{"type": "api", "key": "agy:homeb0001", "metadata": map[string]any{"email": "b@x.com", "agyHome": "homeb0001"}},
+		antigravity.CLIID + "#cccccc": map[string]any{"type": "api", "key": "agy", "metadata": map[string]any{"email": "stale@x.com"}},
 	})
 	plugin.UseCached([]plugin.Provider{{
-		ID:       antigravity.AgyCLIID,
+		ID:       antigravity.CLIID,
 		Name:     "Antigravity CLI",
-		Spec:     antigravity.AgyCLIPackage,
+		Spec:     antigravity.CLIPackage,
 		Usage:    true,
 		SignedIn: true,
 		Accounts: []plugin.Account{
-			{Key: antigravity.AgyCLIID, AccountID: "a@x.com"},
-			{Key: antigravity.AgyCLIID + "#bbbbbb", AccountID: "b@x.com"},
-			{Key: antigravity.AgyCLIID + "#cccccc", AccountID: "stale@x.com"},
+			{Key: antigravity.CLIID, AccountID: "a@x.com"},
+			{Key: antigravity.CLIID + "#bbbbbb", AccountID: "b@x.com"},
+			{Key: antigravity.CLIID + "#cccccc", AccountID: "stale@x.com"},
 		},
 	}})
 	oldVer := antigravity.PluginVersion
@@ -484,12 +484,12 @@ func TestAgyCLIManualRefreshPerAccount(t *testing.T) {
 	resets := time.Now().Add(72 * time.Hour).UTC()
 	oldRead := agyReadLoginQuota
 	agyReadLoginQuota = func(ctx context.Context, l Login) SubscriptionQuota {
-		if !antigravity.IsAgyAsked(ctx) {
+		if !antigravity.IsAsked(ctx) {
 			t.Errorf("agyReadLoginQuota called without agyAskedKey for %s", l.User)
 		}
 		readUsers = append(readUsers, l.User)
 		return SubscriptionQuota{
-			Provider: PluginID(antigravity.AgyCLIID),
+			Provider: PluginID(antigravity.CLIID),
 			Plan:     "Antigravity Pro",
 			User:     l.User,
 			Windows:  []QuotaWindow{{Name: "7 days", Used: 20, ResetsAt: &resets, Span: 604800, Pool: "Gemini"}},
@@ -510,19 +510,19 @@ func TestAgyCLIManualRefreshPerAccount(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	card := PluginID(antigravity.AgyCLIID)
+	card := PluginID(antigravity.CLIID)
 
 	// 1. SwitchOnly ON: a@x.com (keyring) and b@x.com (isolated agyHome) show
-	// antigravity.ErrAgyNotAsked; displaced keyring-only stale@x.com still shows antigravity.ErrAgyNotOn.
+	// antigravity.ErrNotAsked; displaced keyring-only stale@x.com still shows antigravity.ErrNotOn.
 	// Background fetches and RefreshEach make zero reads.
-	rows := LoginUsageShown(ctx, antigravity.AgyCLIID)
-	if rows["a@x.com"].Error != antigravity.ErrAgyNotAsked.Error() {
+	rows := LoginUsageShown(ctx, antigravity.CLIID)
+	if rows["a@x.com"].Error != antigravity.ErrNotAsked.Error() {
 		t.Fatalf("SwitchOnly a@x.com row = %+v, want errAgyNotAsked", rows["a@x.com"])
 	}
-	if rows["b@x.com"].Error != antigravity.ErrAgyNotAsked.Error() {
+	if rows["b@x.com"].Error != antigravity.ErrNotAsked.Error() {
 		t.Fatalf("SwitchOnly b@x.com (with agyHome) row = %+v, want errAgyNotAsked", rows["b@x.com"])
 	}
-	if rows["stale@x.com"].Error != antigravity.ErrAgyNotOn {
+	if rows["stale@x.com"].Error != antigravity.ErrNotOn {
 		t.Fatalf("SwitchOnly stale@x.com (no agyHome) row = %+v, want errAgyNotOn", rows["stale@x.com"])
 	}
 	_ = fetchSubscriptionUsage(ctx)
@@ -536,14 +536,14 @@ func TestAgyCLIManualRefreshPerAccount(t *testing.T) {
 	if !slices.Equal(readUsers, []string{"b@x.com"}) {
 		t.Fatalf("manual refresh b@x.com read %v, want [b@x.com]", readUsers)
 	}
-	if !slices.Equal(eased, []string{"plugin:" + antigravity.AgyCLIID + "/b@x.com"}) {
+	if !slices.Equal(eased, []string{"plugin:" + antigravity.CLIID + "/b@x.com"}) {
 		t.Fatalf("eased = %v, want b@x.com", eased)
 	}
-	rows = LoginUsageShown(ctx, antigravity.AgyCLIID)
+	rows = LoginUsageShown(ctx, antigravity.CLIID)
 	if rows["b@x.com"].Error != "" || rows["b@x.com"].Plan != "Antigravity Pro" || rows["b@x.com"].AsOf == nil {
 		t.Fatalf("b@x.com kept row = %+v", rows["b@x.com"])
 	}
-	if rows["a@x.com"].Error != antigravity.ErrAgyNotAsked.Error() {
+	if rows["a@x.com"].Error != antigravity.ErrNotAsked.Error() {
 		t.Fatalf("a@x.com must stay unread after refreshing b@x.com: %+v", rows["a@x.com"])
 	}
 
@@ -552,7 +552,7 @@ func TestAgyCLIManualRefreshPerAccount(t *testing.T) {
 	if len(readUsers) != 1 {
 		t.Fatalf("displaced stale@x.com under SwitchOnly triggered read %v", readUsers)
 	}
-	if len(subs) != 1 || subs[0].Error != antigravity.ErrAgyNotOn {
+	if len(subs) != 1 || subs[0].Error != antigravity.ErrNotOn {
 		t.Fatalf("displaced stale@x.com refresh = %+v, want errAgyNotOn", subs)
 	}
 
@@ -569,12 +569,12 @@ func TestAgyCLIManualRefreshPerAccount(t *testing.T) {
 
 	// 2. Gateway mode (SwitchOnly OFF): all listed accounts are manually refreshable
 	// one by one without switching active account.
-	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.CLIID, false); err != nil {
 		t.Fatal(err)
 	}
-	antigravity.ForgetAgyOn()
-	rows = LoginUsageShown(ctx, antigravity.AgyCLIID)
-	if rows["stale@x.com"].Error != antigravity.ErrAgyNotAsked.Error() {
+	antigravity.ForgetOn()
+	rows = LoginUsageShown(ctx, antigravity.CLIID)
+	if rows["stale@x.com"].Error != antigravity.ErrNotAsked.Error() {
 		t.Fatalf("gateway mode stale@x.com row = %+v, want errAgyNotAsked", rows["stale@x.com"])
 	}
 	RefreshUsage(ctx, card, "stale@x.com")

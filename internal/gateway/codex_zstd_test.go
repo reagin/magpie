@@ -21,7 +21,7 @@ import (
 // does outside tests (TestMain leaves them plain for the other fakes).
 func zstdTurns(t *testing.T) {
 	t.Helper()
-	t.Cleanup(providercodex.CodexZstdForTests(true))
+	t.Cleanup(providercodex.ZstdForTests(true))
 }
 
 // sentTurn is one request as the stand-in ChatGPT backend got it.
@@ -100,7 +100,7 @@ func codexPostZstd(t *testing.T, path, body string) (int, string) {
 	z := e.EncodeAll([]byte(body), nil)
 	e.Close()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+path, bytes.NewReader(z))
+	req := httptest.NewRequest("POST", codex.Path+path, bytes.NewReader(z))
 	req.Header.Set("Content-Encoding", "zstd")
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
@@ -229,7 +229,7 @@ func TestCodexCompactAndAPIKeyStayPlain(t *testing.T) {
 	codex.APIBase = up.URL + "/v1"
 	t.Cleanup(func() { codex.APIBase = was })
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"hi"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"hi"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	New().Handler().ServeHTTP(rec, req)
 	if api.path != "/v1/responses" || api.head.Get("Content-Encoding") != "" || !json.Valid(api.got) {

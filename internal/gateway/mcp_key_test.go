@@ -64,7 +64,7 @@ func TestKeyMCPOwnServer(t *testing.T) {
 		t.Fatalf("searched for a refused call: %q", apis.asked)
 	}
 	for _, hdr := range [][]string{auth(free), nil} {
-		if got := listedNames(t, readMCP(t, mcpPost(h, here, toolsList, hdr...))); !slices.Equal(got, []string{mcpserver.SearchMCPTool, fetchMCPTool}) {
+		if got := listedNames(t, readMCP(t, mcpPost(h, here, toolsList, hdr...))); !slices.Equal(got, []string{mcpserver.SearchTool, fetchMCPTool}) {
 			t.Fatalf("%v lists %v", hdr, got)
 		}
 	}
@@ -73,7 +73,7 @@ func TestKeyMCPOwnServer(t *testing.T) {
 	}
 
 	own := func(hdr ...string) []string {
-		r := httptest.NewRequest("GET", mcpserver.OwnMCPPath, nil)
+		r := httptest.NewRequest("GET", mcpserver.OwnPath, nil)
 		r.RemoteAddr = here
 		for i := 0; i+1 < len(hdr); i += 2 {
 			r.Header.Set(hdr[i], hdr[i+1])
@@ -154,7 +154,7 @@ func TestKeyMCPHub(t *testing.T) {
 
 	// on demand: find_tools and call_tool are held the same way
 	srv := New()
-	r := httptest.NewRequest("POST", mcpserver.HubMCPPath+"claude", nil)
+	r := httptest.NewRequest("POST", mcpserver.HubPath+"claude", nil)
 	who, _ := access.Authenticate(held)
 	r = r.WithContext(access.WithIdentity(t.Context(), who))
 	ts := hubTools(r.Context(), "claude")

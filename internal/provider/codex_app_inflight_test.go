@@ -156,19 +156,19 @@ func TestCodexAppServerWaitsForATurnTheFallbackServes(t *testing.T) {
 func TestCodexAppServerEndLooksAtRequestsAgain(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
-	old := codex.CodexBeforeAppEnd
-	t.Cleanup(func() { codex.CodexBeforeAppEnd = old })
+	old := codex.BeforeAppEnd
+	t.Cleanup(func() { codex.BeforeAppEnd = old })
 	now := time.Now()
 	s.running = []int{60}
 	inFlight := 0
 	busy := func() (int, time.Time) { return inFlight, now.Add(-time.Minute) }
 	codexAppStep(context.Background(), now, busy)
-	codex.CodexBeforeAppEnd = func(string) { inFlight = 1 } // a request begins meanwhile
+	codex.BeforeAppEnd = func(string) { inFlight = 1 } // a request begins meanwhile
 	s.route = "elsewhere"
 	if got := codexAppStep(context.Background(), now, busy); got != nil {
 		t.Fatalf("a request began before the end: ended %v", got)
 	}
-	codex.CodexBeforeAppEnd = nil
+	codex.BeforeAppEnd = nil
 	inFlight = 0
 	if got := codexAppStep(context.Background(), now.Add(time.Minute), func() (int, time.Time) { return 0, now }); !slices.Equal(got, []int{60}) {
 		t.Fatalf("idle again: ended %v, want [60]", got)
@@ -182,7 +182,7 @@ func TestCodexAppNotReopenedWhileItSends(t *testing.T) {
 	signIn(t)
 	s := stubCodexApp(t)
 	reopened := 0
-	codex.CodexAppReopen = func(context.Context) error { reopened++; return nil }
+	codex.AppReopen = func(context.Context) error { reopened++; return nil }
 	start := time.Now()
 	s.running, s.noNext = []int{60}, true
 	idle := func() (int, time.Time) { return 0, start.Add(-time.Minute) }
@@ -211,7 +211,7 @@ func TestCodexAppStartCountsAsARequest(t *testing.T) {
 	codex.AppEvery = time.Millisecond
 	s.running, s.on = []int{60}, true
 	ended := make(chan int, 1)
-	codex.EndCodexAppServer = func(pid int) error {
+	codex.EndAppServer = func(pid int) error {
 		select {
 		case ended <- pid:
 		default:

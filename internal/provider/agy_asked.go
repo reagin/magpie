@@ -30,13 +30,13 @@ import (
 // only when the user refreshes it: agy-cli's and agy-tui's. The menu bar
 // says so in place of the card's not-read-yet line.
 func UsageReadWhenAsked(cardProvider string) bool {
-	return cardProvider == PluginID(antigravity.AgyCLIID) || cardProvider == PluginID(antigravity.TUIID)
+	return cardProvider == PluginID(antigravity.CLIID) || cardProvider == PluginID(antigravity.TUIID)
 }
 
 // UsageNotAsked says q is agy-cli's or agy-tui's card with no reading
 // yet: nothing kept and none asked for.
 func UsageNotAsked(q SubscriptionQuota) bool {
-	return (q.Error == antigravity.ErrAgyNotAsked.Error() || q.Error == antigravity.ErrAgyTUINotAsked.Error()) && UsageReadWhenAsked(q.Provider)
+	return (q.Error == antigravity.ErrNotAsked.Error() || q.Error == antigravity.ErrTUINotAsked.Error()) && UsageReadWhenAsked(q.Provider)
 }
 
 // agyOwnHomeUsers are agy-cli's accounts (lower-cased) whose sign-in names
@@ -167,13 +167,13 @@ func agyAskedCard(ctx context.Context, pp plugin.Provider, ls []Login, user stri
 	if user != "" {
 		i := slices.IndexFunc(ls, func(l Login) bool { return strings.EqualFold(l.User, user) })
 		if i < 0 {
-			return refused(Login{Agent: pluginAgent(pp), User: user}, antigravity.ErrAgyNotOn)
+			return refused(Login{Agent: pluginAgent(pp), User: user}, antigravity.ErrNotOn)
 		}
 		target = ls[i]
 		switches := agySwitchesKeyring()
 		if !agyCanRefresh(target, on, switches, func() map[string]bool { return agyOwnHomeUsers(pp) }) {
 			if why == "" {
-				why = antigravity.ErrAgyNotOn
+				why = antigravity.ErrNotOn
 			}
 			return refused(target, why)
 		}
@@ -181,7 +181,7 @@ func agyAskedCard(ctx context.Context, pp plugin.Provider, ls []Login, user stri
 		return SubscriptionQuota{Provider: PluginID(pp.ID), Windows: []QuotaWindow{}, Error: why}, user
 	}
 	if antigravity.PluginOld(pp) {
-		return refused(target, antigravity.ErrAgyPluginOld)
+		return refused(target, antigravity.ErrPluginOld)
 	}
 	forgetLoginReading(target)
 	agyAutoAsked(target.User, time.Now())
@@ -245,7 +245,7 @@ func keptAgyUsage(pp plugin.Provider, ls []Login) map[string]SubscriptionQuota {
 // keptAgyReading is the reading kept of l, as of the refresh that made
 // it: the last one the user asked for, not one put off this time.
 func keptAgyReading(l Login) SubscriptionQuota {
-	q := keepLast(cutShort(l, antigravity.ErrAgyNotAsked), l.User)
+	q := keepLast(cutShort(l, antigravity.ErrNotAsked), l.User)
 	q.ReadWhenAsked = q.AsOf != nil
 	return q
 }
@@ -308,7 +308,7 @@ func keptAgyTUIUsage(ls []Login) map[string]SubscriptionQuota {
 
 // keptAgyTUIReading is keptAgyReading of an agy-tui account.
 func keptAgyTUIReading(l Login) SubscriptionQuota {
-	q := keepLast(cutShort(l, antigravity.ErrAgyTUINotAsked), l.User)
+	q := keepLast(cutShort(l, antigravity.ErrTUINotAsked), l.User)
 	q.ReadWhenAsked = q.AsOf != nil
 	return q
 }

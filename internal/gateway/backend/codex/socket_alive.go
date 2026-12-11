@@ -31,9 +31,9 @@ type AliveBounds struct{ Quiet, Pong, Stall, Tick time.Duration }
 // allows for what was sent ahead of the ping, which the pong comes after.
 const SocketSlowest = 8 << 10
 
-// codexWireChunk is the most written to the connection at once, so a
+// wireChunk is the most written to the connection at once, so a
 // write that moves is told from one that doesn't.
-const codexWireChunk = 16 << 10
+const wireChunk = 16 << 10
 
 // Frame is a read of the socket: a message or the error that ended it.
 type Frame struct {
@@ -58,7 +58,7 @@ func (w *Wire) Close() error { return w.rwc.Close() }
 func (w *Wire) Write(p []byte) (n int, err error) {
 	defer w.since.Store(0)
 	for len(p) > 0 {
-		c := p[:min(len(p), codexWireChunk)]
+		c := p[:min(len(p), wireChunk)]
 		w.since.Store(time.Now().UnixNano())
 		m, err := w.rwc.Write(c)
 		n += m
@@ -95,5 +95,5 @@ func (t WireTrip) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, err
 }
 
-// ErrCodexSocketDead says the socket's watch found it dead.
-var ErrCodexSocketDead = errors.New("codex websocket: the connection went silent")
+// ErrSocketDead says the socket's watch found it dead.
+var ErrSocketDead = errors.New("codex websocket: the connection went silent")

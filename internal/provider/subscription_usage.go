@@ -1218,7 +1218,7 @@ func claudeWindows(ctx context.Context, user string, active bool) ([]QuotaWindow
 			return []QuotaWindow{}, errClaudeNotAsked
 		case claudeTokenAccount(user):
 			// a refresh wouldn't read it either (readSavedClaudeUsage)
-			return []QuotaWindow{}, claude.ErrClaudeSetupToken
+			return []QuotaWindow{}, claude.ErrSetupToken
 		default:
 			return []QuotaWindow{}, errClaudeSaved
 		}
@@ -1483,7 +1483,7 @@ func codexWindowsLeft(ctx context.Context, token, accountID string) (plan string
 // or less) is none left, whatever has_credits says.
 func codexGoesOnCredits(u codexUsage) bool {
 	c := u.Credits
-	return c != nil && codex.CodexGoesOnCredits(c.Has, c.Unlimited, c.Balance)
+	return c != nil && codex.GoesOnCredits(c.Has, c.Unlimited, c.Balance)
 }
 
 // codexUsage is what /wham/usage tells of a ChatGPT account.

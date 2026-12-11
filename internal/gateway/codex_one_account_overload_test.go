@@ -72,7 +72,7 @@ func oneCodexAccount(t *testing.T, o *overloadedBackend) {
 	pause := retryPause
 	retryPause = time.Millisecond
 	t.Cleanup(func() { retryPause = pause })
-	if id, routed := codexAccounts(httptest.NewRequest("POST", codex.CodexPath+"/responses", nil), "gpt-5.5"); routed {
+	if id, routed := codexAccounts(httptest.NewRequest("POST", codex.Path+"/responses", nil), "gpt-5.5"); routed {
 		t.Fatalf("one account goes through routing as %s", id)
 	}
 }

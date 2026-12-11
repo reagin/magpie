@@ -25,10 +25,10 @@ func TestCodexResetWaitsForRenewal(t *testing.T) {
 		t.Run("signed in "+name, func(t *testing.T) {
 			codexSignedIn(t)
 			b := newResetBackend(t, "acct-1")
-			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+			if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
-			if err := codex.SetCodexResetWait(c.wait); err != nil {
+			if err := codex.SetResetWait(c.wait); err != nil {
 				t.Fatal(err)
 			}
 			logs := keepLog(t)
@@ -55,10 +55,10 @@ func TestCodexResetWaitsForRenewal(t *testing.T) {
 			codexSignedIn(t, "spare@example.com")
 			b := newResetBackend(t, "acct-1", "acct-2")
 			b.held["acct-2"] = 0
-			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+			if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
-			if err := codex.SetCodexResetWait(c.wait); err != nil {
+			if err := codex.SetResetWait(c.wait); err != nil {
 				t.Fatal(err)
 			}
 			logs := keepLog(t)
@@ -76,10 +76,10 @@ func TestCodexResetWaitsForRenewal(t *testing.T) {
 			b := newResetBackend(t, "acct-1")
 			b.credits["acct-1"] = true
 			creditsUsage(t, map[string]float64{"me@example.com": 100}, "me@example.com")
-			if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+			if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
-			if err := codex.SetCodexResetWait(c.wait); err != nil {
+			if err := codex.SetResetWait(c.wait); err != nil {
 				t.Fatal(err)
 			}
 			logs := keepLog(t)

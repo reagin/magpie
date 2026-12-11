@@ -15,51 +15,51 @@ import (
 // secret_auth_storage: cfg!(windows) (codex-rs/features/src/lib.rs)
 var secretAuthStorageDefault = runtime.GOOS == "windows"
 
-// codexStoreSetting is what config.toml in a Codex home says of where
+// storeSetting is what config.toml in a Codex home says of where
 // the sign-in is kept.
-type codexStoreSetting struct {
+type storeSetting struct {
 	Mode    string // file, keyring, auto or ephemeral
 	Secrets bool   // [features] secret_auth_storage
 }
 
-// ReadCodexStoreSetting reads config.toml as Codex does: no file or no
+// ReadStoreSetting reads config.toml as Codex does: no file or no
 // key is "file". A file that doesn't parse, or a value Codex doesn't
 // know (it would refuse to start), is an error: where the sign-in is
 // isn't known.
-func ReadCodexStoreSetting(home string) (codexStoreSetting, error) {
+func ReadStoreSetting(home string) (storeSetting, error) {
 	path := filepath.Join(home, "config.toml")
-	s, err := filememo.Read("codex credential store", path, func(b []byte) (codexStoreSetting, error) {
+	s, err := filememo.Read("codex credential store", path, func(b []byte) (storeSetting, error) {
 		var c struct {
 			Store    string         `toml:"cli_auth_credentials_store"`
 			Features map[string]any `toml:"features"`
 		}
 		if err := edit.UnmarshalTOML(edit.TOMLWithout(b, "projects"), &c); err != nil {
-			return codexStoreSetting{}, fmt.Errorf("%s doesn't read as TOML", path)
+			return storeSetting{}, fmt.Errorf("%s doesn't read as TOML", path)
 		}
-		s := codexStoreSetting{Mode: c.Store, Secrets: secretAuthStorageDefault}
+		s := storeSetting{Mode: c.Store, Secrets: secretAuthStorageDefault}
 		if v, ok := c.Features["secret_auth_storage"].(bool); ok {
 			s.Secrets = v
 		}
 		return s, nil
 	})
 	if errors.Is(err, fs.ErrNotExist) {
-		return codexStoreSetting{Mode: "file", Secrets: secretAuthStorageDefault}, nil
+		return storeSetting{Mode: "file", Secrets: secretAuthStorageDefault}, nil
 	}
 	if err != nil {
-		return codexStoreSetting{}, err
+		return storeSetting{}, err
 	}
 	switch s.Mode {
 	case "":
 		s.Mode = "file"
 	case "file", "keyring", "auto", "ephemeral":
 	default:
-		return codexStoreSetting{}, fmt.Errorf("cli_auth_credentials_store = %q in %s isn't one Codex knows", s.Mode, path)
+		return storeSetting{}, fmt.Errorf("cli_auth_credentials_store = %q in %s isn't one Codex knows", s.Mode, path)
 	}
 	return s, nil
 }
 
 // where names the store keyring and auto mean.
-func (s codexStoreSetting) where() string {
+func (s storeSetting) where() string {
 	if s.Secrets {
 		return "Codex's encrypted auth storage (features.secret_auth_storage)"
 	}
@@ -69,7 +69,7 @@ func (s codexStoreSetting) where() string {
 // StoreError: Codex keeps its sign-in where magpie doesn't read it,
 // so whether it is signed in, and to whom, isn't known.
 type StoreError struct {
-	Setting codexStoreSetting
+	Setting storeSetting
 	Config  string
 }
 

@@ -42,18 +42,18 @@ func TokenName(token string) string {
 	return "Claude setup-token " + hex.EncodeToString(sum[:])[:6]
 }
 
-// ErrClaudeSetupToken is a setup-token account's allowance: unknown, never
+// ErrSetupToken is a setup-token account's allowance: unknown, never
 // zero. Its words must not read as a refusal (UsageDenied).
-var ErrClaudeSetupToken = errors.New("unknown: a setup-token can't read the allowance (Claude Code's /usage needs a full sign-in); it shows once a reply tells it")
+var ErrSetupToken = errors.New("unknown: a setup-token can't read the allowance (Claude Code's /usage needs a full sign-in); it shows once a reply tells it")
 
-// ErrClaudeTokenSwitch is the answer to keeping Claude Code signed in to a
+// ErrTokenSwitch is the answer to keeping Claude Code signed in to a
 // setup-token account (SetKeepLoginAs), or to putting one in its sign-in
 // store: Claude Code is switched to it in its settings.json alone
 // (claude_token_env.go), when the user picks it.
-const ErrClaudeTokenSwitch = "%s was added by a setup-token: Use switches Claude Code itself to it, but magpie can't keep Claude Code on it, as it can't read its allowance"
+const ErrTokenSwitch = "%s was added by a setup-token: Use switches Claude Code itself to it, but magpie can't keep Claude Code on it, as it can't read its allowance"
 
-// CheckClaudeSetupToken is token trimmed, or why it isn't a setup-token.
-func CheckClaudeSetupToken(token string) (string, error) {
+// CheckSetupToken is token trimmed, or why it isn't a setup-token.
+func CheckSetupToken(token string) (string, error) {
 	token = strings.TrimSpace(token)
 	token = strings.TrimPrefix(token, "CLAUDE_CODE_OAUTH_TOKEN=")
 	token = strings.Trim(token, `"'`)

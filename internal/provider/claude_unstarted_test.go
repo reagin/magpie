@@ -40,7 +40,7 @@ func TestClaudeUnstartedSessionShownUnused(t *testing.T) {
 
 	// the account used: Claude Code's header names the 5-hour window, and
 	// it stands in place of the unused one
-	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .12, ResetsAt: time.Now().Add(4 * time.Hour).Unix()}})
+	NoteClaudeLimits("a@example.com", []claude.Limit{{Kind: "five_hour", Used: .12, ResetsAt: time.Now().Add(4 * time.Hour).Unix()}})
 	lastQuotas.Lock()
 	lastQuotas.m, lastQuotas.loaded = nil, false
 	lastQuotas.Unlock()

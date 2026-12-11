@@ -68,7 +68,7 @@ func TestCodexUsedUpRelayedAsksAtOnce(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1-elsewhere")
 	New().Handler().ServeHTTP(rec, req)
@@ -99,8 +99,8 @@ func TestCodexRelayedWindowsHeard(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 	var mu sync.Mutex
 	var heard []string
-	old := codex.NoteCodexLimits
-	codex.NoteCodexLimits = func(agent, user string, ls []providercodex.CodexLimit) {
+	old := codex.NoteLimits
+	codex.NoteLimits = func(agent, user string, ls []providercodex.Limit) {
 		mu.Lock()
 		defer mu.Unlock()
 		for _, l := range ls {
@@ -109,7 +109,7 @@ func TestCodexRelayedWindowsHeard(t *testing.T) {
 			}
 		}
 	}
-	t.Cleanup(func() { codex.NoteCodexLimits = old })
+	t.Cleanup(func() { codex.NoteLimits = old })
 
 	code, body := codexPost(t, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 	if code != 200 || !strings.Contains(body, "pong") {
@@ -136,7 +136,7 @@ func TestCodexHeldSignInServedWithoutRestart(t *testing.T) {
 	codex.HeldKnown = func() bool { return held }
 	t.Cleanup(func() { codex.HeldKnown = old })
 	ask := func(acct string) (string, bool) {
-		r := httptest.NewRequest("POST", codex.CodexPath+"/responses", nil)
+		r := httptest.NewRequest("POST", codex.Path+"/responses", nil)
 		r.Header.Set("Authorization", "Bearer chatgpt-token")
 		r.Header.Set("chatgpt-account-id", acct)
 		return codexAccounts(r, "gpt-5.5")

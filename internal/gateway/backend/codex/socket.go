@@ -39,9 +39,9 @@ var SocketShun = 10 * time.Minute
 // passing fault (429, 5xx) is still SocketShun's.
 var RelayShun = 6 * time.Hour
 
-// codexDeltaLapse is how long a relay that answered a delta not as one
+// deltaLapse is how long a relay that answered a delta not as one
 // (DeltaIgnored) is sent each turn whole, on its socket still.
-var codexDeltaLapse = 24 * time.Hour
+var deltaLapse = 24 * time.Hour
 
 // SocketDial bounds the handshake, as Codex's own
 // websocket_connect_timeout does.
@@ -65,14 +65,14 @@ var (
 // DeltaIgnored notes that host answered a turn sent after
 // previous_response_id without saying it followed that response, as a
 // relay that drops the field would; its turns go whole for
-// codexDeltaLapse.
+// deltaLapse.
 func DeltaIgnored(host string) {
 	ShunMu.Lock()
 	_, was := NoDelta[host]
-	NoDelta[host] = time.Now().Add(codexDeltaLapse)
+	NoDelta[host] = time.Now().Add(deltaLapse)
 	ShunMu.Unlock()
 	if !was {
-		log.Printf("codex: %s answered a turn after previous_response_id without naming it; its turns go whole for %s", host, codexDeltaLapse)
+		log.Printf("codex: %s answered a turn after previous_response_id without naming it; its turns go whole for %s", host, deltaLapse)
 	}
 }
 
@@ -130,7 +130,7 @@ func Shunned(host string) bool {
 	return ok
 }
 
-func ShunCodexSocket(host string, why string, d time.Duration) {
+func ShunSocket(host string, why string, d time.Duration) {
 	ShunMu.Lock()
 	until, was := Shun[host]
 	if t := time.Now().Add(d); !was || t.After(until) {
@@ -145,14 +145,14 @@ func ShunCodexSocket(host string, why string, d time.Duration) {
 type TranslatedSocketInputKey struct{}
 
 var (
-	// ErrCodexSocketFallBack says the turn goes over HTTP after all.
-	ErrCodexSocketFallBack = errors.New("codex: over HTTP")
-	// ErrCodexSocketAgain says a kept socket failed before the reply was
+	// ErrSocketFallBack says the turn goes over HTTP after all.
+	ErrSocketFallBack = errors.New("codex: over HTTP")
+	// ErrSocketAgain says a kept socket failed before the reply was
 	// handed on, and the turn goes whole on a new one.
-	ErrCodexSocketAgain = errors.New("codex: on a new socket")
-	// ErrCodexSocketRelayError says a relay's new socket answered with
+	ErrSocketAgain = errors.New("codex: on a new socket")
+	// ErrSocketRelayError says a relay's new socket answered with
 	// an error frame ahead of the reply: the turn goes over HTTP.
-	ErrCodexSocketRelayError = errors.New("codex: a relay's error over HTTP")
+	ErrSocketRelayError = errors.New("codex: a relay's error over HTTP")
 )
 
 // Create is body, a JSON object, as a response.create message.
@@ -312,7 +312,7 @@ func SocketEnded(host string, size int, err error) error {
 	if websocket.CloseStatus(err) == websocket.StatusMessageTooBig {
 		refusedTooBig(host, size)
 	}
-	return ErrCodexSocketFallBack
+	return ErrSocketFallBack
 }
 
 // SocketError is the HTTP reply an error frame that comes ahead of

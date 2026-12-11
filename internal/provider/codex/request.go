@@ -22,11 +22,11 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
-// CodexRoutingHintHeader is the header Codex names a turn's model and
+// RoutingHintHeader is the header Codex names a turn's model and
 // service tier in for the ChatGPT backend.
-const CodexRoutingHintHeader = "X-Codex-Routing-Hint"
+const RoutingHintHeader = "X-Codex-Routing-Hint"
 
-// CodexRoutingHint says in h the model and service tier body goes out at,
+// RoutingHint says in h the model and service tier body goes out at,
 // as Codex 0.17x says them on each turn to the ChatGPT backend (codex-rs
 // core/src/client.rs build_routing_hint_header, over HTTP and in the
 // WebSocket's handshake): "model=<model>;tier=<service_tier>", or
@@ -42,8 +42,8 @@ const CodexRoutingHintHeader = "X-Codex-Routing-Hint"
 // naming the tier or model the body doesn't ask is not what Codex ever
 // sends (PaulT on Discord: gpt-6.2-astra at Ultrafast on two Pro accounts
 // kept answering 529 server_is_overloaded).
-func CodexRoutingHint(h http.Header, body []byte) {
-	h.Del(CodexRoutingHintHeader)
+func RoutingHint(h http.Header, body []byte) {
+	h.Del(RoutingHintHeader)
 	if h.Get("X-Codex-Guardian") == "reviewer" {
 		return
 	}
@@ -60,16 +60,16 @@ func CodexRoutingHint(h http.Header, body []byte) {
 			return
 		}
 	}
-	h.Set(CodexRoutingHintHeader, v)
+	h.Set(RoutingHintHeader, v)
 }
 
-// CodexOwnClient says originator and ua, a request's, name one of OpenAI's
+// OwnClient says originator and ua, a request's, name one of OpenAI's
 // own Codex clients as each sends itself: an originator beginning "codex"
 // (codex_cli_rs, codex_exec, codex_vscode, Codex Desktop…) and a
 // User-Agent beginning with it and its version, as codex-rs builds both
 // (login/src/auth/default_client.rs). An app that runs Codex under its
 // own name (an ACP adapter, VS Code's agent host) is not one.
-func CodexOwnClient(originator, ua string) bool {
+func OwnClient(originator, ua string) bool {
 	o := strings.TrimSpace(originator)
 	return strings.HasPrefix(strings.ToLower(o), "codex") && strings.HasPrefix(ua, o+"/")
 }
@@ -80,10 +80,10 @@ func CodexOwnClient(originator, ua string) bool {
 // the same name.
 const DesktopOriginator = "Codex Desktop"
 
-// codexDesktopBuild is the app's own version, the last part of the
+// desktopBuild is the app's own version, the last part of the
 // User-Agent it sends, from the app's logs (26.1026.10807 is the newest
 // build seen); its codex-rs version is ver.
-const codexDesktopBuild = "26.1026.10807"
+const desktopBuild = "26.1026.10807"
 
 // DesktopUserAgent is the User-Agent the Codex app of codex-rs version
 // v sends: "Codex Desktop/0.166.0 (Mac OS 26.6.0; arm64) unknown (Codex
@@ -94,7 +94,7 @@ func DesktopUserAgent(v string) string {
 	if i := strings.Index(ua, ") "); i >= 0 {
 		ua = ua[:i+2]
 	}
-	return DesktopOriginator + strings.TrimPrefix(ua, "codex_cli_rs") + "unknown (" + DesktopOriginator + "; " + codexDesktopBuild + ")"
+	return DesktopOriginator + strings.TrimPrefix(ua, "codex_cli_rs") + "unknown (" + DesktopOriginator + "; " + desktopBuild + ")"
 }
 
 // SessionHeaders names the conversation body belongs to (its
@@ -118,7 +118,7 @@ func SessionHeaders(h http.Header, body []byte) {
 	}
 }
 
-var codexUA struct {
+var uA struct {
 	sync.Once
 	os string
 }
@@ -126,7 +126,7 @@ var codexUA struct {
 // UserAgent is the User-Agent Codex CLI of version v sends:
 // "codex_cli_rs/0.155.1 (Mac OS 26.6.0; arm64) Apple_Terminal/455".
 func UserAgent(v string) string {
-	codexUA.Do(func() { codexUA.os = codexOS() })
+	uA.Do(func() { uA.os = oS() })
 	arch := map[string]string{"arm64": "arm64", "amd64": "x86_64"}[runtime.GOARCH]
 	if arch == "" {
 		arch = runtime.GOARCH
@@ -135,14 +135,14 @@ func UserAgent(v string) string {
 	if term == "" {
 		term = "xterm-256color"
 	}
-	return "codex_cli_rs/" + v + " (" + codexUA.os + "; " + arch + ") " + term
+	return "codex_cli_rs/" + v + " (" + uA.os + "; " + arch + ") " + term
 }
 
 var versionRE = lazyre.New(`\d+(\.\d+)+`)
 
-// codexOS names the system as Codex CLI does: "Mac OS 26.6.0",
+// oS names the system as Codex CLI does: "Mac OS 26.6.0",
 // "Windows 10.0.26100", "Linux 6.8.0".
-func codexOS() string {
+func oS() string {
 	run := func(name string, args ...string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -208,9 +208,9 @@ func codexPrompts(b []byte) map[string]string {
 	return out
 }
 
-// SaveCodexPrompts keeps the instructions a /codex/models answer carries,
+// SavePrompts keeps the instructions a /codex/models answer carries,
 // adding to those of models it doesn't list (another account's).
-func SaveCodexPrompts(b []byte) {
+func SavePrompts(b []byte) {
 	fresh := codexPrompts(b)
 	if len(fresh) == 0 {
 		return
@@ -268,7 +268,7 @@ func (f *promptFile) get(path, model string, parse func([]byte) map[string]strin
 	return s, ok
 }
 
-var savedPrompts, codexCLIPrompts promptFile
+var savedPrompts, cLIPrompts promptFile
 
 // Instructions is what Codex CLI would send as a model's
 // instructions: the account's model list's, Codex CLI's own copy of it
@@ -282,7 +282,7 @@ func Instructions(model string) string {
 	}); ok {
 		return s
 	}
-	if s, ok := codexCLIPrompts.get(catalog.CodexModelsCache(), model, codexPrompts); ok {
+	if s, ok := cLIPrompts.get(catalog.CodexModelsCache(), model, codexPrompts); ok {
 		return s
 	}
 	return codexcat.Official(model)
@@ -302,15 +302,15 @@ func Body(body []byte) []byte {
 			return body
 		}
 	}
-	if out := codexBodyOf(m); out != nil {
+	if out := bodyOf(m); out != nil {
 		return out
 	}
 	return body
 }
 
-// codexBodyOf is Body's request from the body's decoded object, or
+// bodyOf is Body's request from the body's decoded object, or
 // nil if it can't be encoded.
-func codexBodyOf(m map[string]any) []byte {
+func bodyOf(m map[string]any) []byte {
 	// prompt_cache_options, which pi-ai sends as {"mode":"explicit"}: the
 	// ChatGPT backend turns it away on every model it serves ("is not
 	// supported on this model", 400, tried 2026-10-14 on gpt-5.5,
@@ -380,10 +380,10 @@ func codexBodyOf(m map[string]any) []byte {
 	declareSearch(m, false)
 	// a call's name the backend refuses, in a history another provider's
 	// model wrote, turned the whole request away (names.go)
-	codexToolNames(m)
+	toolNames(m)
 	// and a tool's schema the backend's strict mode can't compile, a
 	// oneOf above all, turned it away too (strict.go)
-	codexToolStrict(m)
+	toolStrict(m)
 	if _, ok := m["parallel_tool_calls"]; !ok {
 		m["parallel_tool_calls"] = true
 	}

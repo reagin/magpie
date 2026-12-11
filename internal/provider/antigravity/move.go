@@ -8,12 +8,12 @@ import "strings"
 // (1071006060591-…), so agy takes those sign-ins as its own: agy-cli's
 // auth.import gives each an agy home of its own and keeps it once agy runs
 // with it there. The token goes nowhere it didn't go: agy sends it to
-// Google, as Antigravity did (@tongzhenbao on X). AgyCLIID and
-// AgyCLIPackage are that plugin: `magpie accounts add antigravity` adds
+// Google, as Antigravity did (@tongzhenbao on X). CLIID and
+// CLIPackage are that plugin: `magpie accounts add antigravity` adds
 // it when it isn't here (#7828).
 const (
-	AgyCLIID      = "agy-cli"
-	AgyCLIPackage = "@magpie-community/opencode-agy-cli-auth"
+	CLIID      = "agy-cli"
+	CLIPackage = "@magpie-community/opencode-agy-cli-auth"
 	// 0.1.224: a list that isn't the account's says why, beside the
 	// fellBack mark (Symbol.for("magpie.fellBackWhy")): agy not found and
 	// where it looked, agy not signed in, `agy models` failing with agy's

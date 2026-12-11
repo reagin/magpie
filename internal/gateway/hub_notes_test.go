@@ -217,7 +217,7 @@ func TestHubRelayNeverBlocks(t *testing.T) {
 	fresh(t)
 	w := &stuckWriter{h: http.Header{}, hold: make(chan struct{})}
 	x := &mcpserver.Exchange{W: w, CanStream: true}
-	r := httptest.NewRequest(http.MethodPost, mcpserver.HubMCPPath+"claude", nil)
+	r := httptest.NewRequest(http.MethodPost, mcpserver.HubPath+"claude", nil)
 	r = r.WithContext(context.WithValue(r.Context(), mcpserver.ExchangeKey{}, x))
 	h := newHubRelay(r, "claude", json.RawMessage(`"t"`), true)
 	if h == nil {

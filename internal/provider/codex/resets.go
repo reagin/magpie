@@ -102,11 +102,11 @@ func WithResetDetailsWait(ctx context.Context, d time.Duration) context.Context 
 }
 
 type ResetCreditsWire struct {
-	AvailableCount int                           `json:"available_count"`
-	Credits        []codexResetCreditsWireCredit `json:"credits"`
+	AvailableCount int                      `json:"available_count"`
+	Credits        []resetCreditsWireCredit `json:"credits"`
 }
 
-type codexResetCreditsWireCredit struct {
+type resetCreditsWireCredit struct {
 	ID        string  `json:"id"`
 	ResetType string  `json:"reset_type"`
 	Status    string  `json:"status"`
@@ -140,7 +140,7 @@ func (w ResetCreditsWire) FirstWhere(ok func(*time.Time) bool) (id string, at *t
 
 // expires is when the credit runs out, nil when it never does (or that
 // can't be read, as its card says too).
-func (c codexResetCreditsWireCredit) expires() *time.Time {
+func (c resetCreditsWireCredit) expires() *time.Time {
 	if c.ExpiresAt == nil {
 		return nil
 	}
@@ -163,7 +163,7 @@ func (w ResetCreditsWire) ExpiresOf(credit string) *time.Time {
 
 // Held says whether credit is one of those still to be used.
 func (w ResetCreditsWire) Held(credit string) bool {
-	return slices.ContainsFunc(w.Credits, func(c codexResetCreditsWireCredit) bool {
+	return slices.ContainsFunc(w.Credits, func(c resetCreditsWireCredit) bool {
 		return c.ID == credit && c.Status == "available"
 	})
 }

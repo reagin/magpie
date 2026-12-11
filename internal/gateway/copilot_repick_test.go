@@ -36,9 +36,9 @@ func copilotFake(t *testing.T, gh string, api http.HandlerFunc) {
 		io.WriteString(w, `{"copilot_plan":"individual","access_type_sku":"free_educational_quota"}`)
 	}))
 	t.Cleanup(hub.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = hub.URL+"/token", hub.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser })
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = hub.URL+"/token", hub.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser })
 }
 
 const copilotStudentModels = `{"data":[

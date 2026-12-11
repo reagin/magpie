@@ -45,7 +45,7 @@ func TestSealedTaskWithForkTurnsNoneSaysTheTaskItselfIsSealed(t *testing.T) {
 	}
 	// chatOnlyOn serves "dfmodel"; the subagent asks for the reporter's model
 	body := strings.ReplaceAll(forkNoneTask, "ag/gemini-3.8-flash", "ag/dfmodel")
-	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("User-Agent", "Codex Desktop/0.162.0-alpha.17.2 (Mac OS 15.7.3; arm64) unknown (Codex Desktop; 26.1007.30912)")
@@ -94,7 +94,7 @@ func TestSealedTaskNamesSubagentsOnAnyModel(t *testing.T) {
 	refusal := func() string {
 		t.Helper()
 		body := strings.ReplaceAll(forkNoneTask, "ag/gemini-3.8-flash", "ag/dfmodel")
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("User-Agent", "Codex Desktop/0.162.0-alpha.17.2 (Windows 10.0.26300; x86_64) unknown (Codex Desktop; 26.1007.71326)")

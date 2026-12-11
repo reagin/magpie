@@ -23,19 +23,19 @@ func TestCodexAutoResetAccountWithNoResetHeld(t *testing.T) {
 		"chat":      {"/v1/chat/completions", `{"model":"codex/gpt-5.5",` + turn + `}`},
 		"chat s":    {"/v1/chat/completions", `{"model":"codex/gpt-5.5","stream":true,` + turn + `}`},
 		"messages":  {"/v1/messages", `{"model":"codex/gpt-5.5","max_tokens":50,` + turn + `}`},
-		"codex":     {codex.CodexPath + "/responses", `{"model":"gpt-5.5","stream":true,"input":"ping"}`},
+		"codex":     {codex.Path + "/responses", `{"model":"gpt-5.5","stream":true,"input":"ping"}`},
 	}
 	for _, why := range []string{"none held", "waits for the week"} {
 		for dn, door := range doors {
 			t.Run(why+"/"+dn, func(t *testing.T) {
 				codexSignedIn(t)
 				b := newResetBackend(t, "acct-1")
-				if err := providercodex.SetCodexAutoResetCase("me@example.com", providercodex.ResetCaseWeek, true); err != nil {
+				if err := providercodex.SetAutoResetCase("me@example.com", providercodex.ResetCaseWeek, true); err != nil {
 					t.Fatal(err)
 				}
 				if why == "none held" {
 					b.held["acct-1"] = 0
-				} else if err := providercodex.SetCodexResetWait(72); err != nil {
+				} else if err := providercodex.SetResetWait(72); err != nil {
 					t.Fatal(err)
 				}
 				srv := New()
@@ -43,7 +43,7 @@ func TestCodexAutoResetAccountWithNoResetHeld(t *testing.T) {
 					rec := httptest.NewRecorder()
 					req := httptest.NewRequest("POST", door[0], strings.NewReader(door[1]))
 					req.Header.Set("User-Agent", "Go-http-client/1.1")
-					if door[0] == codex.CodexPath+"/responses" {
+					if door[0] == codex.Path+"/responses" {
 						req.Header.Set("Authorization", "Bearer chatgpt-token")
 						req.Header.Set("chatgpt-account-id", "acct-1")
 					} else if strings.HasSuffix(door[0], "/messages") {
@@ -92,7 +92,7 @@ func TestCodexHeldAccountSpendsItsResetFirst(t *testing.T) {
 			if tried, _ := b.seen(); tried != "acct-1" {
 				t.Fatalf("tried %q before the reset was let spend", tried)
 			}
-			if err := providercodex.SetCodexAutoResetCase("me@example.com", providercodex.ResetCaseWeek, true); err != nil {
+			if err := providercodex.SetAutoResetCase("me@example.com", providercodex.ResetCaseWeek, true); err != nil {
 				t.Fatal(err)
 			}
 			if code, body := post(); code != 200 {

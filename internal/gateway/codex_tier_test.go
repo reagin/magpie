@@ -45,7 +45,7 @@ func TestCodexServiceTierSet(t *testing.T) {
 	viaBackend := func(model, tier string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body(model, tier)))
+		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body(model, tier)))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-plus")
 		req.Header.Set("User-Agent", "codex_cli_rs/0.170.0 (Mac OS 26.6.0; arm64) kitty")
@@ -70,7 +70,7 @@ func TestCodexServiceTierSet(t *testing.T) {
 		{"ultrafast", "", "acct-pro:ultrafast", "ultrafast", "priority"},
 		{"ultrafast", "priority", "acct-pro:ultrafast", "ultrafast", "priority"},
 	} {
-		if err := providercodex.SetCodexServiceTier(c.set); err != nil {
+		if err := providercodex.SetServiceTier(c.set); err != nil {
 			t.Fatal(err)
 		}
 		if got := viaProvider("codex", c.asked); got != c.provider {
@@ -84,12 +84,12 @@ func TestCodexServiceTierSet(t *testing.T) {
 		}
 	}
 	// the rule is Codex's alone
-	providercodex.SetCodexServiceTier(settings.CodexTierStandard)
+	providercodex.SetServiceTier(settings.CodexTierStandard)
 	if got := viaProvider("opencode", "priority"); got != "acct-plus:priority" {
 		t.Errorf("OpenCode's priority tried %s", got)
 	}
 	// a value magpie doesn't know is refused
-	if err := providercodex.SetCodexServiceTier("flex"); err == nil {
+	if err := providercodex.SetServiceTier("flex"); err == nil {
 		t.Error("flex was taken")
 	}
 }

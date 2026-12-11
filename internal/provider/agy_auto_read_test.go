@@ -28,9 +28,9 @@ func agyAutoWorld(t *testing.T) (ctx context.Context, on, other string, reads, a
 
 func setAgyVersion(t *testing.T, v string) {
 	t.Helper()
-	old := antigravity.AgyVersion
-	antigravity.AgyVersion = func() string { return v }
-	t.Cleanup(func() { antigravity.AgyVersion = old })
+	old := antigravity.Version
+	antigravity.Version = func() string { return v }
+	t.Cleanup(func() { antigravity.Version = old })
 }
 
 // agyAutoAge moves every reading kept and every read magpie tried by
@@ -58,7 +58,7 @@ func agyCardOf(t *testing.T, ctx context.Context, user string) SubscriptionQuota
 	t.Helper()
 	var shown []SubscriptionQuota
 	for _, q := range fetchSubscriptionUsage(ctx) {
-		if q.Provider == PluginID(antigravity.AgyCLIID) && strings.EqualFold(q.User, user) {
+		if q.Provider == PluginID(antigravity.CLIID) && strings.EqualFold(q.User, user) {
 			shown = append(shown, q)
 		}
 	}
@@ -89,8 +89,8 @@ func TestAgyAutoReadsTheAccountAgyIsOn(t *testing.T) {
 
 	for range 3 {
 		agyCardOf(t, ctx, on)
-		LoginUsageShown(ctx, antigravity.AgyCLIID)
-		RefreshEach(ctx, []SubscriptionQuota{{Provider: PluginID(antigravity.AgyCLIID)}})
+		LoginUsageShown(ctx, antigravity.CLIID)
+		RefreshEach(ctx, []SubscriptionQuota{{Provider: PluginID(antigravity.CLIID)}})
 	}
 	endReadsOut(t, "after the looks")
 	if got := reads(); len(got) != 1 {
@@ -100,10 +100,10 @@ func TestAgyAutoReadsTheAccountAgyIsOn(t *testing.T) {
 	if kept.Error != "" || kept.AsOf == nil || len(kept.Windows) != 1 || kept.Windows[0].Used != 40 {
 		t.Fatalf("between reads the card shows %+v, want the reading kept", kept)
 	}
-	if row := LoginUsageShown(ctx, antigravity.AgyCLIID)[on]; row.AsOf == nil || len(row.Windows) != 1 {
+	if row := LoginUsageShown(ctx, antigravity.CLIID)[on]; row.AsOf == nil || len(row.Windows) != 1 {
 		t.Fatalf("the account row between reads: %+v", row)
 	}
-	if row := LoginUsageShown(ctx, antigravity.AgyCLIID)[other]; len(row.Windows) != 0 || row.Error != antigravity.ErrAgyNotAsked.Error() {
+	if row := LoginUsageShown(ctx, antigravity.CLIID)[other]; len(row.Windows) != 0 || row.Error != antigravity.ErrNotAsked.Error() {
 		t.Fatalf("the account agy isn't on: %+v, want that it is read when refreshed (#8908)", row)
 	}
 
@@ -141,9 +141,9 @@ func TestAgyAutoReadOnlyWithUsageCmd(t *testing.T) {
 		{"agy's version unknown", func(t *testing.T) { setAgyVersion(t, "") }},
 		{"agy's version unreadable", func(t *testing.T) { setAgyVersion(t, "agy") }},
 		{"no agy version hook", func(t *testing.T) {
-			old := antigravity.AgyVersion
-			antigravity.AgyVersion = nil
-			t.Cleanup(func() { antigravity.AgyVersion = old })
+			old := antigravity.Version
+			antigravity.Version = nil
+			t.Cleanup(func() { antigravity.Version = old })
 		}},
 		{"agy-cli 0.1.203", func(t *testing.T) {
 			antigravity.PluginVersion = func(plugin.Provider) string { return "0.1.203" }
@@ -163,7 +163,7 @@ func TestAgyAutoReadOnlyWithUsageCmd(t *testing.T) {
 			if got := reads(); len(got) != 0 {
 				t.Fatalf("read %q", got)
 			}
-			if q.Error != antigravity.ErrAgyNotAsked.Error() {
+			if q.Error != antigravity.ErrNotAsked.Error() {
 				t.Fatalf("the card: %+v, want it saying it is read when asked", q)
 			}
 		})
@@ -233,14 +233,14 @@ func TestAgyAutoReadFailureIsUnknown(t *testing.T) {
 	if got := reads(); len(got) != 3 {
 		t.Fatalf("reads %q, want three", got)
 	}
-	if row := LoginUsageShown(ctx, antigravity.AgyCLIID)[on]; !strings.Contains(row.ReadError, "timed out") || len(row.Windows) != 1 {
+	if row := LoginUsageShown(ctx, antigravity.CLIID)[on]; !strings.Contains(row.ReadError, "timed out") || len(row.Windows) != 1 {
 		t.Fatalf("the account row after a read that failed: %+v", row)
 	}
 
 	// the user's refresh is the last read: magpie's own waits after it
 	agyFakeReply.Store((func(http.ResponseWriter))(nil))
 	agyAutoAge(antigravity.AutoReadEvery)
-	RefreshUsage(ctx, PluginID(antigravity.AgyCLIID), "")
+	RefreshUsage(ctx, PluginID(antigravity.CLIID), "")
 	if got := reads(); len(got) != 4 {
 		t.Fatalf("the refresh read %q", got)
 	}
@@ -312,7 +312,7 @@ func TestQuotaReportKeepsCardsWhileStillReading(t *testing.T) {
 	}()
 	var card []Quota
 	for _, q := range QuotaReport(asked, time.Now()) {
-		if q.Provider == PluginID(antigravity.AgyCLIID) && strings.EqualFold(q.User, on) {
+		if q.Provider == PluginID(antigravity.CLIID) && strings.EqualFold(q.User, on) {
 			card = append(card, q)
 		}
 	}
@@ -335,7 +335,7 @@ func TestQuotaReportKeepsCardsWhileStillReading(t *testing.T) {
 	// in this process, keeps it too
 	card = nil
 	for _, q := range KeptQuotaReport(time.Now()) {
-		if q.Provider == PluginID(antigravity.AgyCLIID) && strings.EqualFold(q.User, on) {
+		if q.Provider == PluginID(antigravity.CLIID) && strings.EqualFold(q.User, on) {
 			card = append(card, q)
 		}
 	}
@@ -362,7 +362,7 @@ func TestAgyAutoReadPluginJudgesUsageCmd(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	gw := filepath.Join(home, ".gemini", "config", "config.json")
 	writeGW(t, gw, `{"gateway":{"enabled":true,"url":"http://127.0.0.1:3425"}}`)
-	if q := agyCardOf(t, ctx, on); q.Error != antigravity.ErrAgyNotAsked.Error() || len(reads()) != 0 {
+	if q := agyCardOf(t, ctx, on); q.Error != antigravity.ErrNotAsked.Error() || len(reads()) != 0 {
 		t.Fatalf("with the app's gateway on: card %+v, reads %q", q, reads())
 	}
 	os.Remove(gw)
@@ -376,9 +376,9 @@ func TestAgyAutoReadPluginJudgesUsageCmd(t *testing.T) {
 	}
 
 	// Nil AgyVersion hook too.
-	old := antigravity.AgyVersion
-	antigravity.AgyVersion = nil
-	t.Cleanup(func() { antigravity.AgyVersion = old })
+	old := antigravity.Version
+	antigravity.Version = nil
+	t.Cleanup(func() { antigravity.Version = old })
 	agyAutoAge(antigravity.AutoReadEvery)
 	if q := agyCardOf(t, ctx, on); q.Error != "" || q.ReadAt == nil {
 		t.Fatalf("card with AgyVersion nil: %+v", q)
@@ -401,12 +401,12 @@ func TestAgyAutoReadPluginNotReadKeepsReadingAndWaits(t *testing.T) {
 	t.Cleanup(func() { agyFakeReply.Store((func(http.ResponseWriter))(nil)) })
 
 	// 1. Fresh account with no saved reading yet: NotRead leaves no
-	// quotas.json and shows antigravity.ErrAgyNotAsked, waiting 10m before trying again.
+	// quotas.json and shows antigravity.ErrNotAsked, waiting 10m before trying again.
 	agyFakeReply.Store(func(w http.ResponseWriter) {
 		w.Write([]byte(`{"notRead":true,"windows":[]}`))
 	})
 	q0 := agyCardOf(t, ctx, on)
-	if q0.Error != antigravity.ErrAgyNotAsked.Error() || q0.ReadError != "" {
+	if q0.Error != antigravity.ErrNotAsked.Error() || q0.ReadError != "" {
 		t.Fatalf("fresh account NotRead card: %+v, want errAgyNotAsked", q0)
 	}
 	if _, err := os.Stat(lastQuotasPath()); !os.IsNotExist(err) {
@@ -417,7 +417,7 @@ func TestAgyAutoReadPluginNotReadKeepsReadingAndWaits(t *testing.T) {
 	}
 	agyAutoAge(antigravity.AutoReadEvery - time.Minute)
 	agyCardOf(t, ctx, on)
-	LoginUsageShown(ctx, antigravity.AgyCLIID)
+	LoginUsageShown(ctx, antigravity.CLIID)
 	if len(usageCmdOnly()) != 1 {
 		t.Fatalf("asked again before %s: usageCmdOnly=%q", antigravity.AutoReadEvery, usageCmdOnly())
 	}
@@ -434,7 +434,7 @@ func TestAgyAutoReadPluginNotReadKeepsReadingAndWaits(t *testing.T) {
 		t.Fatalf("read quotas.json: %v", err)
 	}
 
-	cacheKey := "plugin:" + antigravity.AgyCLIID + "/" + strings.ToLower(on)
+	cacheKey := "plugin:" + antigravity.CLIID + "/" + strings.ToLower(on)
 	loginUsageCache.Lock()
 	if loginUsageCache.m == nil {
 		loginUsageCache.m = map[string]loginUsageEntry{}
@@ -470,7 +470,7 @@ func TestAgyAutoReadPluginNotReadKeepsReadingAndWaits(t *testing.T) {
 		if look := agyCardOf(t, ctx, on); look.Error != "" || look.ReadError != "" || len(look.Windows) != 1 || look.Windows[0].Used != 40 {
 			t.Fatalf("card between tries: %+v", look)
 		}
-		if row := LoginUsageShown(ctx, antigravity.AgyCLIID)[on]; row.Error != "" || row.ReadError != "" || len(row.Windows) != 1 || row.Windows[0].Used != 40 {
+		if row := LoginUsageShown(ctx, antigravity.CLIID)[on]; row.Error != "" || row.ReadError != "" || len(row.Windows) != 1 || row.Windows[0].Used != 40 {
 			t.Fatalf("row between tries: %+v", row)
 		}
 	}
@@ -493,7 +493,7 @@ func TestAgyAutoReadPluginNotReadKeepsReadingAndWaits(t *testing.T) {
 	// Manual refresh right after NotRead runs at once with printOnly + asked
 	// and no usageCmdOnly.
 	agyFakeReply.Store((func(http.ResponseWriter))(nil))
-	RefreshUsage(ctx, PluginID(antigravity.AgyCLIID), "")
+	RefreshUsage(ctx, PluginID(antigravity.CLIID), "")
 	if len(reads()) != 5 || reads()[4] != on || asked()[4] != on || usageCmdOnly()[4] != "" {
 		t.Fatalf("manual refresh after NotRead: printOnly=%q asked=%q usageCmdOnly=%q", reads(), asked(), usageCmdOnly())
 	}
@@ -512,7 +512,7 @@ func TestAgyAutoReadUndeclaredPluginStillUsesAgyVersion(t *testing.T) {
 	}
 
 	setAgyVersion(t, "")
-	if q := agyCardOf(t, ctx, on); q.Error != antigravity.ErrAgyNotAsked.Error() || len(reads()) != 0 {
+	if q := agyCardOf(t, ctx, on); q.Error != antigravity.ErrNotAsked.Error() || len(reads()) != 0 {
 		t.Fatalf("old agy-cli with unknown AgyVersion: card %+v, reads %q", q, reads())
 	}
 
@@ -535,7 +535,7 @@ func TestAgySwitchAndManualRefreshOmitUsageCmdOnly(t *testing.T) {
 	setAgyVersion(t, "")
 
 	// Switch automatically: printOnly, neither asked nor usageCmdOnly.
-	u := someLoginUsage(agySwitchReading(ctx), antigravity.AgyCLIID, on, other)
+	u := someLoginUsage(agySwitchReading(ctx), antigravity.CLIID, on, other)
 	for _, user := range []string{on, other} {
 		if q := u[user]; q.Error != "" || len(q.Windows) != 1 {
 			t.Fatalf("Switch automatically %s: %+v", user, q)
@@ -546,8 +546,8 @@ func TestAgySwitchAndManualRefreshOmitUsageCmdOnly(t *testing.T) {
 	}
 
 	// User's card refresh and CLI refresh: printOnly + asked, no usageCmdOnly.
-	RefreshUsage(ctx, PluginID(antigravity.AgyCLIID), "")
-	RefreshReport(ctx, PluginID(antigravity.AgyCLIID), "", time.Now())
+	RefreshUsage(ctx, PluginID(antigravity.CLIID), "")
+	RefreshReport(ctx, PluginID(antigravity.CLIID), "", time.Now())
 	if len(reads()) != 4 || !slices.Equal(asked()[2:], []string{on, on}) || !slices.Equal(usageCmdOnly()[2:], []string{"", ""}) {
 		t.Fatalf("manual refresh options: printOnly=%q asked=%q usageCmdOnly=%q", reads(), asked(), usageCmdOnly())
 	}

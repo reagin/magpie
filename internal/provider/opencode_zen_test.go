@@ -88,7 +88,7 @@ func TestZenFreeProbe(t *testing.T) {
 			t.Fatal(err)
 		}
 		tools, _ := m["tools"].([]any)
-		if m["stream"] != true || len(tools) != len(opencode.OpenCodeTools) || m["model"] != "x-free" {
+		if m["stream"] != true || len(tools) != len(opencode.Tools) || m["model"] != "x-free" {
 			t.Fatalf("%v: %v", proto, m)
 		}
 		if _, ok := tools[0].(map[string]any)[key]; !ok {
@@ -126,7 +126,7 @@ func TestOpenCodeZenNeedsNoKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Key != opencode.OpenCodeAnonymousKey {
+	if got.Key != opencode.AnonymousKey {
 		t.Fatalf("key %q", got.Key)
 	}
 	p.Name, p.Key = "Zen paid", "sk-own"
@@ -161,7 +161,7 @@ func TestZenAddKeyEmptyIsPublic(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, _ := Find("zen")
-	if on := p.KeysOn(); len(on) != 2 || on[0].Key != "sk-own" || on[1].Key != opencode.OpenCodeAnonymousKey {
+	if on := p.KeysOn(); len(on) != 2 || on[0].Key != "sk-own" || on[1].Key != opencode.AnonymousKey {
 		t.Fatalf("keys on %+v", on)
 	}
 	if err := AddKey("zen", "", "", ""); err == nil || !strings.Contains(err.Error(), "already has public") {
@@ -326,7 +326,7 @@ func TestZenPublicTestAsksFreeModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	q, _ := Find(id)
-	if q.Key != opencode.OpenCodeAnonymousKey {
+	if q.Key != opencode.AnonymousKey {
 		t.Fatalf("key %q", q.Key)
 	}
 	got := map[Protocol]Result{}

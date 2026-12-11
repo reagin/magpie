@@ -69,9 +69,9 @@ func TestCopilotAutoThroughGateway(t *testing.T) {
 		io.WriteString(w, `{"copilot_plan":"individual","access_type_sku":"free_educational_quota"}`)
 	}))
 	defer gh.Close()
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	defer func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser }()
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
+	defer func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser }()
 
 	s := New()
 	for range 2 {

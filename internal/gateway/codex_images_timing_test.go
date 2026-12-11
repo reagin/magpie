@@ -185,9 +185,9 @@ func TestCopilotLongTurnTiming(t *testing.T) {
 		io.WriteString(w, `{"copilot_plan":"individual","access_type_sku":"monthly_subscriber_quota"}`)
 	}))
 	t.Cleanup(gh.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser })
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser })
 	p, err := provider.Find("copilot")
 	if err != nil {
 		t.Fatal(err)

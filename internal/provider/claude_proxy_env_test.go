@@ -29,9 +29,9 @@ func claudeTwoAccounts(t *testing.T) string {
 	writeFile(t, profile, map[string]any{"oauthAccount": map[string]any{"emailAddress": "b@example.com", "accountUuid": "u-b"}})
 	forgetClaudeCredential()
 	rememberLogins(true)
-	old := claude.ClaudeHandedOver
-	t.Cleanup(func() { claude.ClaudeHandedOver = old })
-	claude.ClaudeHandedOver = func(string) {}
+	old := claude.HandedOver
+	t.Cleanup(func() { claude.HandedOver = old })
+	claude.HandedOver = func(string) {}
 	return filepath.Join(home, ".claude", "settings.json")
 }
 

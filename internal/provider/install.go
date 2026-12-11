@@ -22,6 +22,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // agentCLI is a CLI a subscription runs through: how to find it, and the
@@ -64,9 +65,9 @@ func cliFor(agent string) (agentCLI, bool) {
 			setup: true}, true
 	case "cursor":
 		// gateway: downloaded into magpie's runtime folder, as Claude
-		// Code is, never by running Cursor's installer (cursor_install.go)
-		return agentCLI{Name: "Cursor CLI", find: func() string { return CursorExecutable() },
-			native: func(ctx context.Context) error { _, err := installCursorAgent(ctx); return err },
+		// Code is, never by running Cursor's installer (cursor/install.go)
+		return agentCLI{Name: "Cursor CLI", find: func() string { return cursor.Executable() },
+			native: func(ctx context.Context) error { _, err := cursor.InstallAgent(ctx); return err },
 			manual: "magpie install cursor"}, true
 	case "grok":
 		return agentCLI{Name: "Grok Build", find: func() string { return GrokExecutable() },
@@ -97,11 +98,11 @@ func InstallManagedCLI(ctx context.Context, name string) (path, version string, 
 		p, err := claudecode.Install(ctx, r, nil)
 		return p, r.Version, err
 	case "cursor":
-		v, err := installCursorAgent(ctx)
+		v, err := cursor.InstallAgent(ctx)
 		if err != nil {
 			return "", "", err
 		}
-		p, _ := cursorDownloaded()
+		p, _ := cursor.Downloaded()
 		return p, v, nil
 	}
 	return "", "", errorf("magpie installs %s; not %q", strings.Join(ManagedCLIs, " or "), name)
@@ -270,7 +271,7 @@ func installCLI(ctx context.Context, c agentCLI) error {
 // lastLine is the last line of a command's output with something on it,
 // without its colours.
 func lastLine(out []byte) string {
-	lines := strings.Split(ansi.ReplaceAllString(string(out), ""), "\n")
+	lines := strings.Split(cursor.Ansi.ReplaceAllString(string(out), ""), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		if l := strings.TrimSpace(lines[i]); l != "" {
 			return l

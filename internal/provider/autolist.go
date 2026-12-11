@@ -105,7 +105,7 @@ func (p Provider) RefreshSchedule() string {
 		case p.followsByRule():
 			return LiveFilterEvery
 		case p.openCodeCatalog() != "":
-			return opencode.OpenCodeListEvery
+			return opencode.ListEvery
 		}
 	}
 	return p.RefreshEvery

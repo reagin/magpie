@@ -80,7 +80,7 @@ func TestKeySlotAndNearCapTurnNeverWaitOnEachOther(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	post := func() nearReply {
-		req, _ := http.NewRequest("POST", srv.URL+codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+		req, _ := http.NewRequest("POST", srv.URL+codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 		req.Header.Set("Authorization", "Bearer "+secrets[0])
 		res, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
 		if err != nil {

@@ -249,7 +249,7 @@ func TestClaudeTUIClassifierKeepsLongMarksAsPrint(t *testing.T) {
 					t.Fatalf("a long classifier's marks weren't kept by a -p run: %.400s", log)
 				}
 			}
-			if last := claude.ClaudeModeNow().Last; last == nil || last.TUI || last.Why != claude.CacheMarksCode {
+			if last := claude.ModeNow().Last; last == nil || last.TUI || last.Why != claude.CacheMarksCode {
 				t.Fatalf("the last run: %+v", last)
 			}
 			ask(h, false, true, header)
@@ -266,7 +266,7 @@ func TestClaudeTUIClassifierKeepsLongMarksAsPrint(t *testing.T) {
 			if short != 1 {
 				t.Fatalf("a short classifier left the interactive mode: %d interactive runs", short)
 			}
-			if last := claude.ClaudeModeNow().Last; last == nil || !last.TUI {
+			if last := claude.ModeNow().Last; last == nil || !last.TUI {
 				t.Fatalf("the short classifier's run: %+v", last)
 			}
 		})

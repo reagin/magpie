@@ -243,11 +243,11 @@ func TestCodexInstructionsSaved(t *testing.T) {
 	if got := codex.Instructions("gpt-6-astra"); got != codexcat.Official("gpt-6-astra") || got == codexcat.Prompt {
 		t.Fatalf("bundled model: %.60q", got)
 	}
-	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-5.5","model_messages":{"instructions_template":"fetched"}},{"slug":"gpt-4","base_instructions":"base"}]}`))
+	codex.SavePrompts([]byte(`{"models":[{"slug":"gpt-5.5","model_messages":{"instructions_template":"fetched"}},{"slug":"gpt-4","base_instructions":"base"}]}`))
 	if got := codex.Instructions("gpt-5.5"); got != "fetched" {
 		t.Fatalf("after a fetch: %q", got)
 	}
-	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
+	codex.SavePrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
 	if codex.Instructions("gpt-4") != "base" || codex.Instructions("gpt-6") != "six" {
 		t.Fatal("a second account's list replaced the first's")
 	}
@@ -260,7 +260,7 @@ func TestCodexInstructionsSaved(t *testing.T) {
 func TestCodexPromptsSameMtime(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-4","base_instructions":"base"}]}`))
+	codex.SavePrompts([]byte(`{"models":[{"slug":"gpt-4","base_instructions":"base"}]}`))
 	if got := codex.Instructions("gpt-4"); got != "base" {
 		t.Fatalf("first account: %q", got)
 	}
@@ -270,7 +270,7 @@ func TestCodexPromptsSameMtime(t *testing.T) {
 		t.Fatal(err)
 	}
 	prev := st.ModTime()
-	codex.SaveCodexPrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
+	codex.SavePrompts([]byte(`{"models":[{"slug":"gpt-6","model_messages":{"instructions_template":"six"}}]}`))
 	if err := os.Chtimes(path, prev, prev); err != nil {
 		t.Fatal(err)
 	}
@@ -477,11 +477,11 @@ func TestCodexClientSetting(t *testing.T) {
 		t.Fatalf("by default: %v", h)
 	}
 	for _, bad := range []string{"Codex Desktop", "codex_cli_rs", "evil", "desktop2"} {
-		if err := codex.SetCodexClient(bad); err == nil {
+		if err := codex.SetClient(bad); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}
 	}
-	if err := codex.SetCodexClient("desktop"); err != nil {
+	if err := codex.SetClient("desktop"); err != nil {
 		t.Fatal(err)
 	}
 	h := sign()
@@ -500,7 +500,7 @@ func TestCodexClientSetting(t *testing.T) {
 	if asked.Get("originator") != "Codex Desktop" || !strings.HasPrefix(asked.Get("User-Agent"), "Codex Desktop/") {
 		t.Fatalf("a test asked as Codex: %v", asked)
 	}
-	if err := codex.SetCodexClient(""); err != nil {
+	if err := codex.SetClient(""); err != nil {
 		t.Fatal(err)
 	}
 	if h := sign(); !cli(h) {
@@ -539,7 +539,7 @@ func TestCodexSignKeepsTheClientsName(t *testing.T) {
 	if h.Get("originator") != "Codex Desktop" || h.Get("User-Agent") != "Codex Desktop/"+ver+" (Mac OS 26.6.0; arm64) unknown (Codex Desktop; 26.1026.10807)" {
 		t.Fatalf("the Codex app's turn: %v", h)
 	}
-	if h.Get("chatgpt-account-id") != "acct-1" || h.Get("session-id") != "t1" || h.Get(codex.CodexRoutingHintHeader) != "model=gpt-6.2-sol" {
+	if h.Get("chatgpt-account-id") != "acct-1" || h.Get("session-id") != "t1" || h.Get(codex.RoutingHintHeader) != "model=gpt-6.2-sol" {
 		t.Fatalf("the rest of the headers: %v", h)
 	}
 	if h := sign("codex_exec", "codex_exec/0.166.0-alpha.2 (Ubuntu 24.4.0; x86_64) unknown"); h.Get("originator") != "codex_exec" || h.Get("User-Agent") != "codex_exec/"+h.Get("version")+" (Ubuntu 24.4.0; x86_64) unknown" {
@@ -556,10 +556,10 @@ func TestCodexSignKeepsTheClientsName(t *testing.T) {
 			t.Errorf("%q %q: %v", c[0], c[1], h)
 		}
 	}
-	if err := codex.SetCodexClient("desktop"); err != nil {
+	if err := codex.SetClient("desktop"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { codex.SetCodexClient("") })
+	t.Cleanup(func() { codex.SetClient("") })
 	if h := sign("codex_cli_rs", "codex_cli_rs/0.166.0 (Mac OS 26.6.0; arm64) kitty"); h.Get("originator") != "Codex Desktop" || !strings.HasPrefix(h.Get("User-Agent"), "Codex Desktop/") {
 		t.Fatalf("the app set in Settings, a CLI's turn: %v", h)
 	}

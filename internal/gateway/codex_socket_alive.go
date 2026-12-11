@@ -29,7 +29,7 @@ import (
 //
 // A dead socket is closed. Kept, it is let go; one a turn has just taken
 // is pinged once the turn is written, and a dead one sends the turn whole
-// on a new socket (codex.ErrCodexSocketAgain), as any kept socket that fails
+// on a new socket (codex.ErrSocketAgain), as any kept socket that fails
 // before the reply is handed on; a new socket's turn goes over HTTP; and a
 // reply under way ends cut, as a dropped connection's does. A socket the
 // backend closes while kept is let go then, not at codex.KeepIdle.
@@ -96,7 +96,7 @@ func (k *codexKept) next(ctx context.Context) (websocket.MessageType, []byte, er
 }
 
 func (k *codexKept) deadErr() error {
-	return fmt.Errorf("%w (%s)", codex.ErrCodexSocketDead, *k.dead.Load())
+	return fmt.Errorf("%w (%s)", codex.ErrSocketDead, *k.dead.Load())
 }
 
 // probed has k's watch ping it now, as a turn sent on it once kept.

@@ -111,7 +111,7 @@ func TestAgyTurnNotFromClosedOrRead(t *testing.T) {
 func TestAgyPickWaitsForAgy(t *testing.T) {
 	w := agyWorld(t, true)
 	agyRunning(t, proc.Kin{PID: 20, PPID: 1, Args: "/u/bin/agy chat"})
-	pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+	pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 	if err != nil || pick == nil || !pick.Waiting || pick.To != "b@x.com" || !slices.Equal(pick.PIDs, []int{20}) || pick.App || pick.Turn {
 		t.Fatalf("SwitchLoginHow with agy running = %+v, %v", pick, err)
 	}
@@ -140,7 +140,7 @@ func TestAgyPickWaitsForAgy(t *testing.T) {
 		t.Fatalf("once agy quit: first %q, waiting %+v", agyFirst(t), AgyWaiting())
 	}
 	agyRunning(t, proc.Kin{PID: 20, PPID: 1, Args: "/u/bin/agy chat"})
-	if err := SwitchLogin(antigravity.AgyCLIID, "a@x.com"); err == nil || AgyWaiting() != nil {
+	if err := SwitchLogin(antigravity.CLIID, "a@x.com"); err == nil || AgyWaiting() != nil {
 		t.Fatalf("SwitchLogin (the command line) with agy running = %v, waiting %+v", err, AgyWaiting())
 	}
 }
@@ -153,7 +153,7 @@ func TestAgyPickWaitsForTheTurn(t *testing.T) {
 	if err := os.WriteFile(wal, []byte("step"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+	pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 	if err != nil || pick == nil || !pick.Waiting || !pick.Turn {
 		t.Fatalf("SwitchLoginHow in a turn = %+v, %v", pick, err)
 	}
@@ -179,8 +179,8 @@ func TestAgyPickWaitsForTheTurn(t *testing.T) {
 func agyAppQuitStub(t *testing.T, quitErr error) (quits, reopens *int) {
 	t.Helper()
 	quits, reopens = new(int), new(int)
-	old := antigravity.AgyAppQuit
-	antigravity.AgyAppQuit = func(context.Context) (func(context.Context) error, error) {
+	old := antigravity.AppQuit
+	antigravity.AppQuit = func(context.Context) (func(context.Context) error, error) {
 		*quits++
 		if quitErr != nil {
 			return nil, quitErr
@@ -188,7 +188,7 @@ func agyAppQuitStub(t *testing.T, quitErr error) (quits, reopens *int) {
 		antigravity.Family = func(context.Context) ([]proc.Kin, error) { return nil, nil }
 		return func(context.Context) error { *reopens++; return nil }, nil
 	}
-	t.Cleanup(func() { antigravity.AgyAppQuit = old })
+	t.Cleanup(func() { antigravity.AppQuit = old })
 	return quits, reopens
 }
 
@@ -202,7 +202,7 @@ func TestAgyPickAroundTheApp(t *testing.T) {
 		agyWorld(t, true)
 		agyRunning(t, app)
 		quits, reopens := agyAppQuitStub(t, nil)
-		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+		pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 		if err != nil || pick == nil || !pick.Restarted || !pick.Reopened || pick.Waiting || *quits != 1 || *reopens != 1 {
 			t.Fatalf("SwitchLoginHow = %+v, %v; quit %d, reopened %d", pick, err, *quits, *reopens)
 		}
@@ -223,7 +223,7 @@ func TestAgyPickAroundTheApp(t *testing.T) {
 		if err := os.Chtimes(wal, then, then); err != nil {
 			t.Fatal(err)
 		}
-		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+		pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 		if err != nil || pick == nil || !pick.Waiting || !pick.App || !pick.Turn || !pick.Quits || *quits != 0 || len(w.kr.writes) != 0 {
 			t.Fatalf("SwitchLoginHow = %+v, %v; quit %d, %d writes", pick, err, *quits, len(w.kr.writes))
 		}
@@ -244,7 +244,7 @@ func TestAgyPickAroundTheApp(t *testing.T) {
 		w := agyWorld(t, true)
 		agyRunning(t, app)
 		quits, _ := agyAppQuitStub(t, errors.New("the Antigravity app is still open"))
-		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+		pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 		if err != nil || pick == nil || !pick.Waiting || !pick.StillOpen || *quits != 1 || len(w.kr.writes) != 0 {
 			t.Fatalf("SwitchLoginHow = %+v, %v; quit %d, %d writes", pick, err, *quits, len(w.kr.writes))
 		}
@@ -252,10 +252,10 @@ func TestAgyPickAroundTheApp(t *testing.T) {
 	t.Run("no way to quit it", func(t *testing.T) {
 		w := agyWorld(t, true)
 		agyRunning(t, app)
-		old := antigravity.AgyAppQuit
-		antigravity.AgyAppQuit = nil
-		t.Cleanup(func() { antigravity.AgyAppQuit = old })
-		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+		old := antigravity.AppQuit
+		antigravity.AppQuit = nil
+		t.Cleanup(func() { antigravity.AppQuit = old })
+		pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 		if err != nil || pick == nil || !pick.Waiting || !pick.App || pick.Quits || len(w.kr.writes) != 0 {
 			t.Fatalf("SwitchLoginHow = %+v, %v; %d writes", pick, err, len(w.kr.writes))
 		}
@@ -290,8 +290,8 @@ func TestAgyPickMadeWithNoGatewayLoop(t *testing.T) {
 	}
 	t.Cleanup(func() { antigravity.WaitEvery, antigravity.Family = oldEvery, oldF })
 	antigravity.LoopOn.Add(-1) // no gateway loop here
-	t.Cleanup(func() { antigravity.StopAgyPickLoop(); antigravity.LoopOn.Add(1) })
-	pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
+	t.Cleanup(func() { antigravity.StopPickLoop(); antigravity.LoopOn.Add(1) })
+	pick, err := SwitchLoginHow(antigravity.CLIID, "b@x.com")
 	if err != nil || pick == nil || !pick.Waiting {
 		t.Fatalf("SwitchLoginHow with agy running = %+v, %v", pick, err)
 	}

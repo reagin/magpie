@@ -11,8 +11,8 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
-// CopilotAuto is the model id that has Copilot pick the model.
-const CopilotAuto = "auto"
+// Auto is the model id that has Copilot pick the model.
+const Auto = "auto"
 
 // AutoVersion is the API version VS Code's Copilot Chat asks for an
 // Auto session with; the Copilot CLI's headers name their own.
@@ -28,7 +28,7 @@ const AutoV2Version = "2026-08-01"
 const AutoReuse = time.Hour
 
 // AutoModel is Auto as magpie lists it.
-var AutoModel = catalog.Model{ID: CopilotAuto, Name: "Auto"}
+var AutoModel = catalog.Model{ID: Auto, Name: "Auto"}
 
 type AutoSession struct {
 	Token     string
@@ -133,9 +133,9 @@ func WithAutoPrompt(ctx context.Context, prompt string) context.Context {
 	return context.WithValue(ctx, AutoPromptKey{}, prompt)
 }
 
-// CopilotRefusal is Copilot saying the account may not call the model it
+// Refusal is Copilot saying the account may not call the model it
 // was asked for, which Auto, having picked it, picks another for.
-func CopilotRefusal(body []byte) bool { return NotServed.Match(body) }
+func Refusal(body []byte) bool { return NotServed.Match(body) }
 
 // AutoHeld reports whether a's pick is still the account's Auto
 // session's, a then being that session (asked anew after a was let go): one

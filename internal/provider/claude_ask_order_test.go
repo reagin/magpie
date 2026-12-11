@@ -23,7 +23,7 @@ func askOnSameTick(before time.Time) {
 func blockClaudeUsage(t *testing.T) (running chan struct{}, release chan struct{}) {
 	t.Helper()
 	running, release = make(chan struct{}, 1), make(chan struct{})
-	claude.UsageClaudeVia(func(context.Context, string) (string, error) {
+	claude.UsageVia(func(context.Context, string) (string, error) {
 		select {
 		case running <- struct{}{}:
 		default:

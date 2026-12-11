@@ -35,7 +35,7 @@ import (
 
 // claudeRunList is the bridge's runs, oldest first, and claudeRoom's count;
 // with screens, each one's screen as it stands (screen).
-func (b *subscriptionBridge) claudeRunList(ctx context.Context, screens bool) claude.ClaudeRuns {
+func (b *subscriptionBridge) claudeRunList(ctx context.Context, screens bool) claude.Runs {
 	type seen struct {
 		run  *subscriptionRun
 		idle time.Time
@@ -50,7 +50,7 @@ func (b *subscriptionBridge) claudeRunList(ctx context.Context, screens bool) cl
 		all = append(all, s)
 	}
 	b.mu.Unlock()
-	out := claude.ClaudeRuns{Object: "claude-runs", Runs: []claude.ClaudeRun{}, IdleMost: claude.IdleMost, IdleFor: claude.IdleLongest}
+	out := claude.Runs{Object: "claude-runs", Runs: []claude.Run{}, IdleMost: claude.IdleMost, IdleFor: claude.IdleLongest}
 	var listed []*subscriptionRun // out.Runs' runs, in their order
 	for _, s := range all {
 		r := s.run
@@ -61,7 +61,7 @@ func (b *subscriptionBridge) claudeRunList(ctx context.Context, screens bool) cl
 			continue
 		}
 		user, _ := claude.OwnerAccount(r.owned())
-		c := claude.ClaudeRun{PID: r.pid(), Model: r.model, Account: user, Started: r.started, State: "answering", Since: active, Ends: ends}
+		c := claude.Run{PID: r.pid(), Model: r.model, Account: user, Started: r.started, State: "answering", Since: active, Ends: ends}
 		switch {
 		case !s.idle.IsZero():
 			c.State, c.Since = "idle", s.idle
@@ -90,7 +90,7 @@ func (b *subscriptionBridge) claudeRunList(ctx context.Context, screens bool) cl
 		}
 		looks.Wait()
 	}
-	slices.SortFunc(out.Runs, func(a, b claude.ClaudeRun) int { return a.Started.Compare(b.Started) })
+	slices.SortFunc(out.Runs, func(a, b claude.Run) int { return a.Started.Compare(b.Started) })
 	claudeRoom.mu.Lock()
 	out.Live = claudeRoom.live
 	claudeRoom.mu.Unlock()

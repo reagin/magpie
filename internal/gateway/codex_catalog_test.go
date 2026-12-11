@@ -73,7 +73,7 @@ func TestCodexCatalogForAGatewayKey(t *testing.T) {
 	// what Codex asks: model_catalog_url with ?client_version= after it
 	slugs := func(key string) []string {
 		t.Helper()
-		res, b := get(codex.CodexCatalogPath+"?client_version=0.161.0", key)
+		res, b := get(codex.CatalogPath+"?client_version=0.161.0", key)
 		if res.StatusCode != 200 {
 			t.Fatalf("%d %s", res.StatusCode, b)
 		}
@@ -104,10 +104,10 @@ func TestCodexCatalogForAGatewayKey(t *testing.T) {
 	if got := slugs(secrets[0]); !slices.Contains(got, "plan/m1") || slices.Contains(got, "spare/m2") {
 		t.Fatalf("held key: %v", got)
 	}
-	if res, b := get(codex.CodexCatalogPath, ""); res.StatusCode != 401 {
+	if res, b := get(codex.CatalogPath, ""); res.StatusCode != 401 {
 		t.Fatalf("no key: %d %s", res.StatusCode, b)
 	}
-	if res, b := get(codex.CodexCatalogPath, "sk-not-a-key"); res.StatusCode != 401 {
+	if res, b := get(codex.CatalogPath, "sk-not-a-key"); res.StatusCode != 401 {
 		t.Fatalf("a wrong key: %d %s", res.StatusCode, b)
 	}
 	// /v1/models is OpenAI's list as it was
@@ -140,7 +140,7 @@ func TestCodexCatalogFitsCodexsLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CodexCatalogPath, nil))
+	New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath, nil))
 	if w.Code != 200 || w.Body.Len() > codex.CatalogMost {
 		t.Fatalf("%d, %d bytes", w.Code, w.Body.Len())
 	}
@@ -160,14 +160,14 @@ func TestCodexCatalogFitsCodexsLimit(t *testing.T) {
 	}
 	for _, v := range []string{"0.165.0", "0.99.1", "", "x"} {
 		w := httptest.NewRecorder()
-		New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CodexCatalogPath+"?client_version="+v, nil))
+		New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version="+v, nil))
 		if w.Body.Len() > codex.CatalogMost || w.Header().Get("X-Magpie-Left-Out") == "" {
 			t.Errorf("client_version %q: %d bytes, %q left out", v, w.Body.Len(), w.Header().Get("X-Magpie-Left-Out"))
 		}
 	}
 	for _, v := range []string{"0.166.0", "0.167.0-alpha.1", "1.0.0"} {
 		w := httptest.NewRecorder()
-		New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CodexCatalogPath+"?client_version="+v, nil))
+		New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version="+v, nil))
 		if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 			t.Fatal(err)
 		}

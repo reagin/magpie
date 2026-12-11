@@ -30,7 +30,7 @@ import (
 // models (#904); one read that is a plain list says the vendor gives none.
 //
 // Another magpie is asked for the list it hands a Codex on another
-// computer (codex.RemoteCodexList), where a ChatGPT account it holds has its
+// computer (codex.RemoteList), where a ChatGPT account it holds has its
 // models as the backend lists them (codex/<slug>, base_instructions,
 // model_messages, tools and tiers), and every other model as that magpie
 // describes it to its own Codex. Without it this magpie made an entry of
@@ -50,7 +50,7 @@ func (p Provider) codexEntries(ctx context.Context, list string, ms []catalog.Mo
 		if !ok {
 			return ms
 		}
-		u.Path = path + codex.RemoteCodexList
+		u.Path = path + codex.RemoteList
 	}
 	q := u.Query()
 	q.Set("client_version", codexVersion())
@@ -71,7 +71,7 @@ func (p Provider) codexEntries(ctx context.Context, list string, ms []catalog.Mo
 	out := slices.Clone(ms)
 	for i := range out {
 		if c, ok := byID[out[i].ID]; ok {
-			codex.WithCodex(&out[i], c)
+			codex.With(&out[i], c)
 		}
 	}
 	return out

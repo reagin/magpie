@@ -15,7 +15,7 @@ import (
 // reading there is one the vendor answers over the network: a save waited
 // 1.1s of the reading of the account by the miss of the minute's cache.
 // KeepOnAnAccountWithRoom makes the reading, on a loop that has the time for
-// it, and codex.NoteCodexUsedUp tells the catalog when the answer changes. What a
+// it, and codex.NoteUsedUp tells the catalog when the answer changes. What a
 // reading has already is answered here all the same.
 func TestCodexUsedUpKnownAsksTheVendorNothing(t *testing.T) {
 	signIn(t)

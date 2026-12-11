@@ -15,6 +15,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // An account signed in while magpie runs gets its vendor's list the next
@@ -179,12 +180,12 @@ models) printf 'Available models\n\nauto - Auto (default)\ncomposer-2.5 - Compos
 *) exit 1 ;;
 esac
 `)
-	wasExe, wasOut, wasFirst := CursorExecutable, cursorSignedOut, firstAsk
-	CursorExecutable = func() string { return exe }
+	wasExe, wasOut, wasFirst := cursor.Executable, cursorSignedOut, firstAsk
+	cursor.Executable = func() string { return exe }
 	cursorSignedOut = func() bool { return false }
 	firstAsk = 10 * time.Millisecond // the look gives up before `about` answers
 	t.Cleanup(func() {
-		CursorExecutable, cursorSignedOut, firstAsk = wasExe, wasOut, wasFirst
+		cursor.Executable, cursorSignedOut, firstAsk = wasExe, wasOut, wasFirst
 		ForgetAccounts()
 	})
 	ForgetAccounts()
@@ -231,11 +232,11 @@ models) printf 'Available models\n\nauto - Auto (default)\ncomposer-2.5 - Compos
 *) exit 1 ;;
 esac
 `)
-	wasExe, wasOut, wasCursor := CursorExecutable, cursorSignedOut, cursorStatus
-	CursorExecutable = func() string { return exe }
+	wasExe, wasOut, wasCursor := cursor.Executable, cursorSignedOut, cursorStatus
+	cursor.Executable = func() string { return exe }
 	cursorSignedOut = func() bool { return false }
 	t.Cleanup(func() {
-		cursorStatus, CursorExecutable, cursorSignedOut = wasCursor, wasExe, wasOut
+		cursorStatus, cursor.Executable, cursorSignedOut = wasCursor, wasExe, wasOut
 		ForgetAccounts()
 	})
 	ForgetAccounts()

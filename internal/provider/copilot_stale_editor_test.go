@@ -61,9 +61,9 @@ func staleEditor(t *testing.T, cliUser string) (string, *atomic.Int32, *atomic.I
 		json.NewEncoder(w).Encode(map[string]any{"endpoints": map[string]string{"api": api.URL}})
 	}))
 	t.Cleanup(user.Close)
-	oldUser, oldToken := copilot.CopilotUserURL, CopilotTokenURL
-	copilot.CopilotUserURL, CopilotTokenURL = user.URL, exchange.URL
-	t.Cleanup(func() { copilot.CopilotUserURL, CopilotTokenURL = oldUser, oldToken })
+	oldUser, oldToken := copilot.UserURL, CopilotTokenURL
+	copilot.UserURL, CopilotTokenURL = user.URL, exchange.URL
+	t.Cleanup(func() { copilot.UserURL, CopilotTokenURL = oldUser, oldToken })
 	copilotSessions = map[string]copilotSession{}
 	copilotRefusals.Lock()
 	copilotRefusals.at = map[string]time.Time{}

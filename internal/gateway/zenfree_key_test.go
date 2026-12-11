@@ -52,7 +52,7 @@ func zenKeyServer(t *testing.T, models []string, zen func(auth string) (int, str
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	p := provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Key: "sk-go-users-own",
-		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic, Models: models}
+		Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic, Models: models}
 	if models == nil {
 		writeCatalog(t, zenFreeCatalog)
 		p.Catalog = "opencode-go"
@@ -69,11 +69,11 @@ func zenKeyServer(t *testing.T, models []string, zen func(auth string) (int, str
 		r.Body.Close()
 		auth := r.Header.Get("Authorization")
 		mu.Lock()
-		got = append(got, goAsk{r.URL.Host + r.URL.Path, auth, r.Header.Get("x-api-key"), string(opencode.OpenCodePlain(r.Header, b))})
+		got = append(got, goAsk{r.URL.Host + r.URL.Path, auth, r.Header.Get("x-api-key"), string(opencode.Plain(r.Header, b))})
 		hs = append(hs, r.Header.Clone())
 		mu.Unlock()
 		if strings.HasPrefix(r.URL.Path, "/inference/go/") {
-			if !strings.Contains(string(opencode.OpenCodePlain(r.Header, b)), `"model":"glm-5.3"`) {
+			if !strings.Contains(string(opencode.Plain(r.Header, b)), `"model":"glm-5.3"`) {
 				return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}},
 					Body: io.NopCloser(strings.NewReader(goUnavailable))}, nil
 			}
@@ -119,7 +119,7 @@ func TestZenFreeOnGoSignedAsOpenCodeHoldingTheKey(t *testing.T) {
 		}
 	}
 	slices.Sort(want)
-	t.Cleanup(opencode.OpenCodeGzipForTests(true))
+	t.Cleanup(opencode.GzipForTests(true))
 
 	s, asked, headers := zenKeyServer(t, nil, func(string) (int, string) { return 200, "from zen" })
 	for _, c2 := range []struct{ path, body string }{

@@ -24,7 +24,7 @@ func TestClaudeTestRunsThroughClaudeCode(t *testing.T) {
 	var calls []call
 	old := claude.CLIProbe
 	defer func() { claude.CLIProbe = old }()
-	claude.ProbeClaudeVia(func(_ context.Context, oauth, model string) error {
+	claude.ProbeVia(func(_ context.Context, oauth, model string) error {
 		mu.Lock()
 		calls = append(calls, call{oauth, model})
 		mu.Unlock()
@@ -35,7 +35,7 @@ func TestClaudeTestRunsThroughClaudeCode(t *testing.T) {
 	})
 
 	acct := &Account{Agent: "claude", User: "b@example.com", token: func(context.Context) (string, error) { return "saved-token", nil }}
-	acct.sign = func(context.Context, *http.Request, []byte) error { return claude.ErrClaudeViaCLI }
+	acct.sign = func(context.Context, *http.Request, []byte) error { return claude.ErrViaCLI }
 	p := Provider{ID: "claude", Anthropic: api.URL, Account: acct}
 	r := p.TestModels(context.Background(), []string{"claude-sonnet-4-5", "claude-bad"})
 	if len(r) != 2 || !r[0].OK || r[1].OK || r[1].Error != "Claude Code: no such model" || r[0].Protocol != Anthropic {
@@ -57,7 +57,7 @@ func TestClaudeTestRunsThroughClaudeCode(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest(http.MethodPost, api.URL+"/v1/messages", nil)
-	if err := p.Sign(context.Background(), req, Anthropic, nil); !errors.Is(err, claude.ErrClaudeViaCLI) {
+	if err := p.Sign(context.Background(), req, Anthropic, nil); !errors.Is(err, claude.ErrViaCLI) {
 		t.Fatalf("a direct request was signed: %v", err)
 	}
 }

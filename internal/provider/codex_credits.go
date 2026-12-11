@@ -120,7 +120,7 @@ func HoldCaps(p Provider, agent, user string) WindowCaps {
 	case "codex":
 		c.Credits = user != "" && !CodexCredits(user)
 	case "claude":
-		c.Credits = !claude.ClaudeExtraUsage()
+		c.Credits = !claude.ExtraUsage()
 	}
 	return c
 }

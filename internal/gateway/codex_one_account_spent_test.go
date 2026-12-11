@@ -49,7 +49,7 @@ func spentAccount(t *testing.T, b *spentBackend, fallback bool) *scripted {
 			t.Fatal(err)
 		}
 	}
-	if id, routed := codexAccounts(httptest.NewRequest("POST", codex.CodexPath+"/responses", nil), "gpt-5.5"); routed {
+	if id, routed := codexAccounts(httptest.NewRequest("POST", codex.Path+"/responses", nil), "gpt-5.5"); routed {
 		t.Fatalf("one account goes through routing as %s", id)
 	}
 	return fb

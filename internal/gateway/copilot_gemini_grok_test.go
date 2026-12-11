@@ -357,9 +357,9 @@ func copilotAPIFake(t *testing.T, models map[string]string, api http.HandlerFunc
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	t.Cleanup(ghSrv.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
-	provider.CopilotTokenURL, copilot.CopilotUserURL = ghSrv.URL+"/token", ghSrv.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser })
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.UserURL
+	provider.CopilotTokenURL, copilot.UserURL = ghSrv.URL+"/token", ghSrv.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser })
 }
 
 // copilotNullableRequest carries Codex Desktop's real move_thread_to_project

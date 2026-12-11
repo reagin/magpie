@@ -39,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // GrokExecutable finds the Grok Build CLI; a var so tests can fake it.
@@ -618,12 +619,12 @@ func runCLISignIn(s *signInFlow, what string, env []string, using bool, failed f
 		var tail []string
 		for {
 			raw, rerr := rd.ReadString('\n')
-			line := ansi.ReplaceAllString(strings.TrimRight(raw, "\r\n"), "")
+			line := cursor.Ansi.ReplaceAllString(strings.TrimRight(raw, "\r\n"), "")
 			switch {
 			case sent:
 			case link == "":
 				if !failedLine.MatchString(line) {
-					link = cursorLoginURL.FindString(line)
+					link = cursor.LoginURL.FindString(line)
 				}
 			case linkRest.MatchString(strings.TrimSpace(line)) && (!whole(link) || queryRest.MatchString(strings.TrimSpace(line))):
 				// a whole link takes only more of its query, not "Waiting..." printed after it

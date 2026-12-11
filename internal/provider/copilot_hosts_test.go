@@ -58,12 +58,12 @@ func hostsServer(t *testing.T) {
 		}
 		return srv.URL + "/" + host
 	}
-	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
+	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.UserURL, copilot.GitHubUserURL
 	copilot.GitHubDeviceURL, copilot.GitHubTokenURL = srv.URL+"/github.com/login/device/code", srv.URL+"/github.com/login/oauth/access_token"
-	copilot.CopilotUserURL, copilot.GitHubUserURL = srv.URL+"/api.github.com/copilot_internal/user", srv.URL+"/api.github.com/user"
+	copilot.UserURL, copilot.GitHubUserURL = srv.URL+"/api.github.com/copilot_internal/user", srv.URL+"/api.github.com/user"
 	t.Cleanup(func() {
 		copilot.GHEOrigin = oldOrigin
-		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.UserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
 	})
 }
 

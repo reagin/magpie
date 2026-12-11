@@ -74,7 +74,7 @@ func bareImport(agent, line string) loginImport {
 	case strings.HasPrefix(tok, "sk-ant-oat") && agent != "claude":
 		return loginImport{err: "a Claude setup-token, not a ChatGPT sign-in"}
 	case strings.HasPrefix(tok, "sk-ant-oat"), strings.HasPrefix(tok, "sk-ant-api") && agent == "claude":
-		t, err := claude.CheckClaudeSetupToken(tok)
+		t, err := claude.CheckSetupToken(tok)
 		if err != nil {
 			return loginImport{err: err.Error()}
 		}

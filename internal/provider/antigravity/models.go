@@ -2,17 +2,17 @@ package antigravity
 
 import "strings"
 
-// antigravityEffortWords are the effort words of Antigravity's ids and the
+// effortWords are the effort words of Antigravity's ids and the
 // level each is, longest first.
-var antigravityEffortWords = []struct{ word, level string }{
+var effortWords = []struct{ word, level string }{
 	{"extra-high", "xhigh"}, {"extra-low", "minimal"}, {"xhigh", "xhigh"}, {"minimal", "minimal"},
 	{"low", "low"}, {"medium", "medium"}, {"high", "high"},
 }
 
-// SplitAntigravityID is an id's family and the level its effort word
+// SplitID is an id's family and the level its effort word
 // says, "" when it has none.
-func SplitAntigravityID(id string) (family, effort string) {
-	for _, e := range antigravityEffortWords {
+func SplitID(id string) (family, effort string) {
+	for _, e := range effortWords {
 		if b, ok := strings.CutSuffix(id, "-"+e.word); ok && b != "" {
 			return b, e.level
 		}
@@ -24,7 +24,7 @@ func SplitAntigravityID(id string) (family, effort string) {
 // of ("gemini-3.8-flash-medium" is gemini-3.8-flash), and the id itself
 // when it has none.
 func EffortFamily(id string) string {
-	f, _ := SplitAntigravityID(id)
+	f, _ := SplitID(id)
 	return f
 }
 

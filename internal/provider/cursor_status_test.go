@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // an ask that couldn't tell leaves the account served, on disk too, where
@@ -65,7 +66,7 @@ func TestParseCursorAbout(t *testing.T) {
 		{"Error: network request failed", "", "", false},
 		{`{"userEmail":"me@exa`, "", "", false},
 	} {
-		u, p, said := parseCursorAbout([]byte(c.out))
+		u, p, said := cursor.ParseAbout([]byte(c.out))
 		if u != c.user || p != c.plan || said != c.said {
 			t.Errorf("%q: %q %q %v, want %q %q %v", c.out, u, p, said, c.user, c.plan, c.said)
 		}
@@ -80,9 +81,9 @@ func TestAskCursorStatus(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	exe := filepath.Join(home, "cursor-agent")
-	wasExe, wasOut := CursorExecutable, cursorSignedOut
-	t.Cleanup(func() { CursorExecutable, cursorSignedOut = wasExe, wasOut })
-	CursorExecutable = func() string { return exe }
+	wasExe, wasOut := cursor.Executable, cursorSignedOut
+	t.Cleanup(func() { cursor.Executable, cursorSignedOut = wasExe, wasOut })
+	cursor.Executable = func() string { return exe }
 	signedOut := false
 	cursorSignedOut = func() bool { return signedOut }
 

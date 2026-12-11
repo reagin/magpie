@@ -257,7 +257,7 @@ func TestQuotaShelfFor(t *testing.T) {
 	if got := quotaShelfFor(owner, fmt.Sprintf("usage limit reached|%d", now.Add(2*time.Hour).Unix()), now); got < 3*time.Hour-time.Minute || got > 3*time.Hour+time.Minute {
 		t.Fatalf("said in the refusal: %v", got)
 	}
-	provider.NoteClaudeLimits("quota-shelf-user", []providerclaude.ClaudeLimit{
+	provider.NoteClaudeLimits("quota-shelf-user", []providerclaude.Limit{
 		{Kind: "five_hour", Used: 1, ResetsAt: now.Add(90 * time.Minute).Unix()},
 		{Kind: "seven_day", Used: 0.4, ResetsAt: now.Add(100 * time.Hour).Unix()},
 	})

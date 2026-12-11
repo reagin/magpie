@@ -60,7 +60,7 @@ func (s *Server) codexCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	b.Write(tail)
 	if out > 0 {
-		log.Printf("%s: %d of Codex's %d models left out, past the %d bytes Codex reads of a catalog; pick fewer for Codex on the Agents page, or hold the key to fewer", codex.CodexCatalogPath, out, n+out, codex.CatalogMost)
+		log.Printf("%s: %d of Codex's %d models left out, past the %d bytes Codex reads of a catalog; pick fewer for Codex on the Agents page, or hold the key to fewer", codex.CatalogPath, out, n+out, codex.CatalogMost)
 		w.Header().Set("X-Magpie-Left-Out", strconv.Itoa(out))
 	}
 	w.Header().Set("Content-Type", "application/json")

@@ -26,21 +26,21 @@ import (
 // magpie are two Codex installs, and a pin one account was given never
 // goes out with another's requests. Only the names Codex keeps are kept.
 
-// codexCookieNames are the cookies Codex keeps (is_allowed_cloudflare_cookie_name,
+// cookieNames are the cookies Codex keeps (is_allowed_cloudflare_cookie_name,
 // codex-rs 0.173).
-var codexCookieNames = map[string]bool{
+var cookieNames = map[string]bool{
 	"__cf_bm": true, "__cflb": true, "__cfruid": true, "__cfseq": true,
 	"__cfwaitingroom": true, "__oailb": true, "_cfuvid": true,
 	"cf_clearance": true, "cf_ob_info": true, "cf_use_ob": true,
 }
 
-func codexCookieKept(name string) bool {
-	return codexCookieNames[name] || strings.HasPrefix(name, "cf_chl_")
+func cookieKept(name string) bool {
+	return cookieNames[name] || strings.HasPrefix(name, "cf_chl_")
 }
 
-// codexJarIdle is how long an account's jar is kept unused; the cookies
+// jarIdle is how long an account's jar is kept unused; the cookies
 // in it say for themselves how long they last.
-const codexJarIdle = 6 * time.Hour
+const jarIdle = 6 * time.Hour
 
 var Jars = struct {
 	sync.Mutex
@@ -52,9 +52,9 @@ type codexJar struct {
 	at  time.Time
 }
 
-// codexCookieURL is u when it is the ChatGPT backend's (provider.CodexBase's
+// cookieURL is u when it is the ChatGPT backend's (provider.CodexBase's
 // host and scheme), the only place the jar's cookies come from and go to.
-func codexCookieURL(u *url.URL) (*url.URL, bool) {
+func cookieURL(u *url.URL) (*url.URL, bool) {
 	if u == nil {
 		return nil, false
 	}
@@ -77,7 +77,7 @@ func codexCookieURL(u *url.URL) (*url.URL, bool) {
 	return &c, true
 }
 
-func codexJarOf(acct string, create bool) *cookiejar.Jar {
+func jarOf(acct string, create bool) *cookiejar.Jar {
 	now := time.Now()
 	Jars.Lock()
 	defer Jars.Unlock()
@@ -90,7 +90,7 @@ func codexJarOf(acct string, create bool) *cookiejar.Jar {
 	}
 	if len(Jars.ByAcct) >= 256 {
 		for k, j := range Jars.ByAcct {
-			if now.Sub(j.at) > codexJarIdle {
+			if now.Sub(j.at) > jarIdle {
 				delete(Jars.ByAcct, k)
 			}
 		}
@@ -100,17 +100,17 @@ func codexJarOf(acct string, create bool) *cookiejar.Jar {
 	return jar
 }
 
-// SendCodexCookies puts the cookies acct's replies set for req's URL on
+// SendCookies puts the cookies acct's replies set for req's URL on
 // req, beside any it carries already (a name it carries is left as it is).
-func SendCodexCookies(req *http.Request, acct string) {
+func SendCookies(req *http.Request, acct string) {
 	if acct == "" || req == nil {
 		return
 	}
-	u, ok := codexCookieURL(req.URL)
+	u, ok := cookieURL(req.URL)
 	if !ok {
 		return
 	}
-	jar := codexJarOf(acct, false)
+	jar := jarOf(acct, false)
 	if jar == nil {
 		return
 	}
@@ -120,7 +120,7 @@ func SendCodexCookies(req *http.Request, acct string) {
 	}
 	var add []string
 	for _, c := range jar.Cookies(u) {
-		if codexCookieKept(c.Name) && !has[c.Name] {
+		if cookieKept(c.Name) && !has[c.Name] {
 			add = append(add, c.Name+"="+c.Value)
 		}
 	}
@@ -134,24 +134,24 @@ func SendCodexCookies(req *http.Request, acct string) {
 	req.Header.Set("Cookie", v)
 }
 
-// HeardCodexCookies keeps the cookies Codex keeps from acct's reply to
+// HeardCookies keeps the cookies Codex keeps from acct's reply to
 // req.
-func HeardCodexCookies(acct string, req *http.Request, res *http.Response) {
+func HeardCookies(acct string, req *http.Request, res *http.Response) {
 	if acct == "" || req == nil || res == nil {
 		return
 	}
-	u, ok := codexCookieURL(req.URL)
+	u, ok := cookieURL(req.URL)
 	if !ok {
 		return
 	}
 	var keep []*http.Cookie
 	for _, c := range res.Cookies() {
-		if codexCookieKept(c.Name) {
+		if cookieKept(c.Name) {
 			keep = append(keep, c)
 		}
 	}
 	if len(keep) == 0 {
 		return
 	}
-	codexJarOf(acct, true).SetCookies(u, keep)
+	jarOf(acct, true).SetCookies(u, keep)
 }

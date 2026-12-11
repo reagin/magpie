@@ -84,7 +84,7 @@ func codexOwnOffMagpie(r *http.Request, body []byte, model string) (to *http.Req
 			"Start a new thread in Codex for its own models, or add Codex's ChatGPT account in magpie (Providers)", model, err)
 	}
 	r2 := r.Clone(r.Context())
-	r2.URL.Path = codex.CodexPath + "/responses"
+	r2.URL.Path = codex.Path + "/responses"
 	r2.URL.RawPath = ""
 	r2.RequestURI = ""
 	r2.Body = io.NopCloser(bytes.NewReader(body))

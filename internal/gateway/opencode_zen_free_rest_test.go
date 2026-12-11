@@ -39,9 +39,9 @@ func TestZenFreeOnGoLimitRestsAsZenSays(t *testing.T) {
 			fresh(t)
 			writeCatalog(t, zenFreeCatalog)
 			keyWindows(t, nil)
-			t.Cleanup(opencode.OpenCodeGzipForTests(true))
+			t.Cleanup(opencode.GzipForTests(true))
 			if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-				Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}); err != nil {
+				Chat: opencode.GoChat, Responses: opencode.GoChat, Anthropic: opencode.GoAnthropic}); err != nil {
 				t.Fatal(err)
 			}
 			var free, paid int
@@ -50,7 +50,7 @@ func TestZenFreeOnGoLimitRestsAsZenSays(t *testing.T) {
 				raw, _ := io.ReadAll(r.Body)
 				r.Body.Close()
 				var m struct{ Model string }
-				if err := json.Unmarshal(opencode.OpenCodePlain(r.Header, raw), &m); err != nil || r.Header.Get("Content-Encoding") != "gzip" {
+				if err := json.Unmarshal(opencode.Plain(r.Header, raw), &m); err != nil || r.Header.Get("Content-Encoding") != "gzip" {
 					t.Errorf("%s: Content-Encoding %q, body %.20q", r.URL.Path, r.Header.Get("Content-Encoding"), raw)
 				}
 				if strings.HasSuffix(m.Model, "-free") {

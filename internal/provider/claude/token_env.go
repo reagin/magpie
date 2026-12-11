@@ -50,9 +50,9 @@ func EnvToken() (string, bool, error) {
 	return v.String(), v.Exists(), nil
 }
 
-// ErrClaudeOwnToken: the user set CLAUDE_CODE_OAUTH_TOKEN in Claude
+// ErrOwnToken: the user set CLAUDE_CODE_OAUTH_TOKEN in Claude
 // Code's settings.json themselves.
-const ErrClaudeOwnToken = "Claude Code's %s sets CLAUDE_CODE_OAUTH_TOKEN of your own, which Claude Code uses over any account magpie switches it to; magpie leaves it as it is. Take it out there to switch Claude Code here."
+const ErrOwnToken = "Claude Code's %s sets CLAUDE_CODE_OAUTH_TOKEN of your own, which Claude Code uses over any account magpie switches it to; magpie leaves it as it is. Take it out there to switch Claude Code here."
 
 // SettingsPrivate makes Claude Code's settings.json readable by its
 // owner alone before a token goes in it. Claude Code writes the file 0644,

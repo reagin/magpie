@@ -1,12 +1,4 @@
-package provider
-
-// gateway: the Cursor CLI the Cursor subscription signs in and asks
-// through is magpie's own, as Claude Code's is (claudecode.Root): kept in
-// magpie's runtime folder (appdir.Runtime), one folder per version, never
-// on PATH nor in ~/.local, and kept at Cursor's newest release while magpie
-// serves. Cursor's installer (https://cursor.com/install) is read for the
-// version and its package's address, and is never run: the package is
-// unpacked as the installer unpacks it (tar --strip-components=1).
+package cursor
 
 import (
 	"archive/tar"
@@ -28,31 +20,39 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
+// gateway: the Cursor CLI the Cursor subscription signs in and asks
+// through is magpie's own, as Claude Code's is (claudecode.Root): kept in
+// magpie's runtime folder (appdir.Runtime), one folder per version, never
+// on PATH nor in ~/.local, and kept at Cursor's newest release while magpie
+// serves. Cursor's installer (https://cursor.com/install) is read for the
+// version and its package's address, and is never run: the package is
+// unpacked as the installer unpacks it (tar --strip-components=1).
+
 // cursorInstaller is the page Cursor's installer is served from; a var so
 // tests can point it elsewhere.
 var cursorInstaller = "https://cursor.com/install"
 
-// cursorPackageRe finds the package's address in the installer, its
+// packageRe finds the package's address in the installer, its
 // version in the first group: …/lab/<version>/${OS}/${ARCH}/agent-cli-package.tar.gz.
-var cursorPackageRe = lazyre.New(`https?://[^"'\s]+/lab/([^/"'\s]+)/\$\{OS\}/\$\{ARCH\}/agent-cli-package\.tar\.gz`)
+var packageRe = lazyre.New(`https?://[^"'\s]+/lab/([^/"'\s]+)/\$\{OS\}/\$\{ARCH\}/agent-cli-package\.tar\.gz`)
 
-// cursorMaxPackage bounds what a package unpacks to (~170 MB packed).
-const cursorMaxPackage = 2 << 30
+// maxPackage bounds what a package unpacks to (~170 MB packed).
+const maxPackage = 2 << 30
 
 // cursorRoot is where magpie keeps the Cursor CLI, one folder per version.
 func cursorRoot() string { return appdir.Runtime("cursor-agent") }
 
-// cursorDownloaded is the Cursor CLI magpie downloaded and its version, or
+// Downloaded is the Cursor CLI magpie downloaded and its version, or
 // "" when there is none: the newest of cursorRoot's versions with the
 // program in it.
-func cursorDownloaded() (path, version string) {
+func Downloaded() (path, version string) {
 	ents, err := os.ReadDir(cursorRoot())
 	if err != nil {
 		return "", ""
 	}
 	for _, e := range ents {
 		v := e.Name()
-		if !e.IsDir() || !cursorVersionRe.MatchString(v) {
+		if !e.IsDir() || !versionRe.MatchString(v) {
 			continue
 		}
 		p := filepath.Join(cursorRoot(), v, "cursor-agent")
@@ -96,8 +96,8 @@ func cursorLatest(ctx context.Context) (version, url string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	m := cursorPackageRe.FindStringSubmatch(string(b))
-	if m == nil || !cursorVersionRe.MatchString(m[1]) {
+	m := packageRe.FindStringSubmatch(string(b))
+	if m == nil || !versionRe.MatchString(m[1]) {
 		return "", "", errors.New("Cursor's installer names no package magpie can read")
 	}
 	url = strings.NewReplacer("${OS}", osName, "${ARCH}", arch).Replace(m[0])
@@ -129,14 +129,14 @@ func cursorOpen(ctx context.Context, u string) (*http.Response, error) {
 	return res, nil
 }
 
-// installCursorAgent puts Cursor's newest release in cursorRoot, unless
+// InstallAgent puts Cursor's newest release in cursorRoot, unless
 // it is there already, and says which version magpie has now.
-func installCursorAgent(ctx context.Context) (string, error) {
+func InstallAgent(ctx context.Context) (string, error) {
 	v, url, err := cursorLatest(ctx)
 	if err != nil {
 		return "", err
 	}
-	if _, have := cursorDownloaded(); have != "" && have >= v {
+	if _, have := Downloaded(); have != "" && have >= v {
 		return have, nil
 	}
 	root := cursorRoot()
@@ -203,7 +203,7 @@ func cursorUnpack(ctx context.Context, url, dir string) error {
 			}
 		case tar.TypeReg:
 			total += h.Size
-			if total > cursorMaxPackage {
+			if total > maxPackage {
 				return errors.New("the package unpacks to more than magpie takes")
 			}
 			if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
@@ -261,7 +261,7 @@ func cursorPrune(kept string) {
 		switch {
 		case e.IsDir() && strings.HasPrefix(n, ".tmp-") && !strings.HasPrefix(n, ".tmp-"+kept+"-"):
 			_ = os.RemoveAll(filepath.Join(cursorRoot(), n))
-		case e.IsDir() && cursorVersionRe.MatchString(n) && n < kept:
+		case e.IsDir() && versionRe.MatchString(n) && n < kept:
 			vs = append(vs, n)
 		}
 	}
@@ -273,19 +273,19 @@ func cursorPrune(kept string) {
 	}
 }
 
-// When KeepCursorCurrent first looks, and how often after that; vars for
+// When KeepCurrent first looks, and how often after that; vars for
 // tests.
 var (
-	cursorKeepFirst = time.Minute
-	cursorKeepEvery = 6 * time.Hour
+	keepFirst = time.Minute
+	keepEvery = 6 * time.Hour
 )
 
-// KeepCursorCurrent keeps the Cursor CLI magpie downloaded at Cursor's
+// KeepCurrent keeps the Cursor CLI magpie downloaded at Cursor's
 // newest release while magpie serves, as claudecode.KeepCurrent keeps
 // Claude Code: Cursor's API turns away a version it no longer supports.
 // It does nothing when magpie downloaded none.
-func KeepCursorCurrent(ctx context.Context) {
-	t := time.NewTimer(cursorKeepFirst)
+func KeepCurrent(ctx context.Context) {
+	t := time.NewTimer(keepFirst)
 	defer t.Stop()
 	for {
 		select {
@@ -293,13 +293,13 @@ func KeepCursorCurrent(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		if _, was := cursorDownloaded(); was != "" {
-			if now, err := installCursorAgent(ctx); err != nil {
+		if _, was := Downloaded(); was != "" {
+			if now, err := InstallAgent(ctx); err != nil {
 				log.Printf("Cursor CLI: keeping magpie's download current: %v", err)
 			} else if now != was {
 				log.Printf("Cursor CLI: magpie's download updated from %s to %s", was, now)
 			}
 		}
-		t.Reset(cursorKeepEvery)
+		t.Reset(keepEvery)
 	}
 }

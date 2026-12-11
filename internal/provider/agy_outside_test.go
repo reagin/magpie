@@ -25,12 +25,12 @@ import (
 func agyOutside(t *testing.T, kept string) *agyWorldT {
 	t.Helper()
 	w := agyWorld(t, true)
-	Logins(antigravity.AgyCLIID) // listed, as the page lists them: a first
+	Logins(antigravity.CLIID) // listed, as the page lists them: a first
 	if got := agyFirst(t); got != "a@x.com" {
 		t.Fatalf("first is %q before agy is signed in outside magpie", got)
 	}
 	w.kr.value = agyValue("b@x.com", "rb", "acc-b-live", time.Now().Add(time.Hour))
-	antigravity.ForgetAgyOn()
+	antigravity.ForgetOn()
 	if kept != "" {
 		f := antigravity.TokenFile(antigravity.AccountHome(antigravity.KeptID("a@x.com")))
 		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
@@ -103,7 +103,7 @@ func TestAgyKeptID(t *testing.T) {
 // to the other, both listed once after.
 func TestAgyAutoSwitchFollowsAgysSignIn(t *testing.T) {
 	w := agyOutside(t, "rb")
-	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.CLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -154,8 +154,8 @@ func TestAgySwitchKeepsTheOwnAccountAgyLeft(t *testing.T) {
 			if err := os.WriteFile(f, []byte(agyValue("c@x.com", "rb", "acc-c", time.Now().Add(-time.Minute))), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			Logins(antigravity.AgyCLIID)
-			if err := SwitchLogin(antigravity.AgyCLIID, "c@x.com"); err != nil {
+			Logins(antigravity.CLIID)
+			if err := SwitchLogin(antigravity.CLIID, "c@x.com"); err != nil {
 				t.Fatal(err)
 			}
 			if s, _ := agyParse(w.kr.value); s.Email != "c@x.com" {
@@ -171,7 +171,7 @@ func TestAgySwitchKeepsTheOwnAccountAgyLeft(t *testing.T) {
 				t.Fatalf("first is %q", got)
 			}
 			var users []string
-			for _, l := range Logins(antigravity.AgyCLIID) {
+			for _, l := range Logins(antigravity.CLIID) {
 				users = append(users, l.User)
 			}
 			sort.Strings(users)
@@ -186,7 +186,7 @@ func TestAgySwitchKeepsTheOwnAccountAgyLeft(t *testing.T) {
 // and keeps the one the own sign-in named.
 func TestAgySwitchToTheAccountAgyIsOn(t *testing.T) {
 	w := agyOutside(t, "ra")
-	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.CLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := agyParse(w.kr.value); s.Email != "b@x.com" {

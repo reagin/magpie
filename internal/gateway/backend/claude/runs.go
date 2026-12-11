@@ -9,11 +9,11 @@ import (
 	"github.com/yetone/magpie/internal/privacy/redact"
 )
 
-// ClaudeRunsPath is where the gateway lists its Claude Code runs.
-const ClaudeRunsPath = "/v1/magpie/claude-runs"
+// RunsPath is where the gateway lists its Claude Code runs.
+const RunsPath = "/v1/magpie/claude-runs"
 
-// ClaudeRun is one Claude Code process a conversation runs on.
-type ClaudeRun struct {
+// Run is one Claude Code process a conversation runs on.
+type Run struct {
 	PID     int    `json:"pid"`
 	Model   string `json:"model"`
 	Account string `json:"account,omitempty"`
@@ -34,10 +34,10 @@ type ClaudeRun struct {
 	ScreenWhy string   `json:"screenWhy,omitempty"`
 }
 
-// ClaudeRuns is what ClaudeRunsPath answers.
-type ClaudeRuns struct {
-	Object string      `json:"object"` // "claude-runs"
-	Runs   []ClaudeRun `json:"runs"`
+// Runs is what RunsPath answers.
+type Runs struct {
+	Object string `json:"object"` // "claude-runs"
+	Runs   []Run  `json:"runs"`
 	// Live is every Claude Code magpie has running, the runs and its
 	// one-off asks (a test, a warm-up, a /usage read) together.
 	Live int `json:"live"`

@@ -18,9 +18,9 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
-// CodexDaemonRestart is the command that restarts Codex's app-server, for
+// DaemonRestart is the command that restarts Codex's app-server, for
 // the user to run themselves.
-const CodexDaemonRestart = "codex app-server daemon restart"
+const DaemonRestart = "codex app-server daemon restart"
 
 // ListProcesses lists the processes that may be Codex's; a var so tests
 // can fake it.
@@ -28,14 +28,14 @@ var ListProcesses = func(ctx context.Context) ([]proc.Process, error) {
 	return proc.List(ctx, "codex")
 }
 
-// SelfPID is magpie's own PID, which CodexPIDs leaves out. A var so
+// SelfPID is magpie's own PID, which PIDs leaves out. A var so
 // tests stand in a PID no fake process list gives (#8810).
 var SelfPID = os.Getpid
 
-// ProcessCodexHome is the CODEX_HOME a process was started with, when it
+// ProcessHome is the CODEX_HOME a process was started with, when it
 // can be read (Linux, a process of the user's): "" is unset. A var so tests
 // can fake it.
-var ProcessCodexHome = func(pid int) (home string, ok bool) {
+var ProcessHome = func(pid int) (home string, ok bool) {
 	if runtime.GOOS != "linux" {
 		return "", false
 	}
@@ -100,17 +100,17 @@ func ParsePIDFile(b []byte) (int, bool) {
 	return 0, false
 }
 
-// FindCodexDaemon picks, among the running processes, Codex's managed
+// FindDaemon picks, among the running processes, Codex's managed
 // app-server for home: 0 when none runs. One started for another
 // CODEX_HOME is left out where that can be read; where it can't, the one
 // home's pid file names is taken, else the first.
-func FindCodexDaemon(ps []proc.Process, home string) int {
+func FindDaemon(ps []proc.Process, home string) int {
 	var ids []int
 	for _, p := range ps {
 		if !IsManagedDaemon(p.Args) {
 			continue
 		}
-		if h, ok := ProcessCodexHome(p.PID); ok && h != "" && filepath.Clean(h) != filepath.Clean(home) {
+		if h, ok := ProcessHome(p.PID); ok && h != "" && filepath.Clean(h) != filepath.Clean(home) {
 			continue
 		}
 		ids = append(ids, p.PID)
@@ -167,7 +167,7 @@ func NoteLeft(left *LeftDaemon, pid int, from, to string) {
 }
 
 // LeftOnAccount is was, the account an app-server is left on, or "" when
-// Codex's provider takes no ChatGPT account (CodexNoAccount): the
+// Codex's provider takes no ChatGPT account (NoAccount): the
 // app-server goes by none, so nothing is to be restarted for it.
 func LeftOnAccount(was string) string {
 	if was == "" || NoAccountNow() {
@@ -177,32 +177,32 @@ func LeftOnAccount(was string) string {
 }
 
 // AppStillOpen is whether the Codex desktop app is known to run
-// (CodexAppOpen), for an app-server gone with none in its place.
+// (AppOpen), for an app-server gone with none in its place.
 func AppStillOpen() bool {
-	if CodexAppOpen == nil {
+	if AppOpen == nil {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	open, known := CodexAppOpen(ctx)
+	open, known := AppOpen(ctx)
 	return open && known
 }
 
-// DismissCodexDaemon stops saying the app-server is on another account.
-func DismissCodexDaemon() {
+// DismissDaemon stops saying the app-server is on another account.
+func DismissDaemon() {
 	DaemonMu.Lock()
 	defer DaemonMu.Unlock()
 	DaemonLeft = LeftDaemon{}
 }
 
-// DismissCodexApp stops saying the Codex app is on another account.
-func DismissCodexApp() {
+// DismissApp stops saying the Codex app is on another account.
+func DismissApp() {
 	DaemonMu.Lock()
 	defer DaemonMu.Unlock()
 	AppLeft = LeftDaemon{}
 }
 
-// FindCodexApp picks, among the running processes, the app-server the
+// FindApp picks, among the running processes, the app-server the
 // Codex desktop app runs for itself: 0 when it isn't open. On macOS that
 // is ChatGPT.app's (or Codex.app's) bundled codex, `…/CodexCLI.app/
 // Contents/MacOS/codex [-c k=v…] app-server --analytics-default-enabled …`;
@@ -215,25 +215,25 @@ func DismissCodexApp() {
 // --analytics-default-enabled …`. Not the
 // managed daemon, nor an app-server's helpers or proxy, nor an editor's
 // codex.
-func FindCodexApp(ps []proc.Process) int {
+func FindApp(ps []proc.Process) int {
 	for _, p := range ps {
 		// not another program's, run from the app's codex with --listen
-		if IsCodexAppOwnServer(p.Args) {
+		if IsAppOwnServer(p.Args) {
 			return p.PID
 		}
 	}
 	return 0
 }
 
-// isCodexAppServer is FindCodexApp's test of one command line.
-func isCodexAppServer(args string) bool {
+// isAppServer is FindApp's test of one command line.
+func isAppServer(args string) bool {
 	if IsManagedDaemon(args) {
 		return false
 	}
 	// the program's own path: ps leaves a path's spaces unquoted, so
 	// "…/Codex Computer Use.app/Contents/MacOS/…" reads as one named Codex
 	exe, rest := splitExe(args)
-	if !strings.Contains(exe, ".app/Contents/") && !windowsCodexApp(exe) && !linuxCodexApp(exe) {
+	if !strings.Contains(exe, ".app/Contents/") && !windowsApp(exe) && !linuxApp(exe) {
 		return false
 	}
 	if base := strings.ToLower(exe[strings.LastIndexAny(exe, `/\`)+1:]); base != "codex" && base != "codex.exe" {
@@ -244,20 +244,20 @@ func isCodexAppServer(args string) bool {
 	return i >= 0 && (i+1 >= len(f) || strings.HasPrefix(f[i+1], "-"))
 }
 
-// windowsCodexApp is whether exe is the Windows Codex app's codex: the one
+// windowsApp is whether exe is the Windows Codex app's codex: the one
 // it runs from %LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\, or one in its
 // package under WindowsApps.
-func windowsCodexApp(exe string) bool {
+func windowsApp(exe string) bool {
 	e := strings.ToLower(exe)
 	return strings.Contains(e, `\appdata\local\openai\codex\bin\`) || strings.Contains(e, `\windowsapps\openai.`)
 }
 
-// linuxCodexApp is whether exe is the Linux Codex app's codex: the one in
+// linuxApp is whether exe is the Linux Codex app's codex: the one in
 // its resources, /usr/lib/chatgpt/resources/codex in OpenAI's packages
 // (the deb's and the Arch package's, chatgpt 26.1027). Not a codex the
 // user installed (npm's, a release's): those run from a folder of their
 // own.
-func linuxCodexApp(exe string) bool {
+func linuxApp(exe string) bool {
 	return strings.HasPrefix(exe, "/") && strings.HasSuffix(exe, "/chatgpt/resources/codex")
 }
 
@@ -323,8 +323,8 @@ func DaemonEnv(env []string) []string {
 	return append(out, login...)
 }
 
-// A CodexDaemonCheck is what KeepCodexDaemonCurrent found and did.
-type CodexDaemonCheck struct {
+// A DaemonCheck is what KeepCodexDaemonCurrent found and did.
+type DaemonCheck struct {
 	// Behind: a daemon runs that started before what it reads changed
 	Behind bool
 	// Since is when that daemon started
@@ -382,10 +382,10 @@ func DaemonStarted(home string, pid int) (time.Time, bool) {
 func Clients(ps []proc.Process, home string) int {
 	n := 0
 	for _, p := range ps {
-		if !IsCodexClient(p.Args) {
+		if !IsClient(p.Args) {
 			continue
 		}
-		if h, ok := ProcessCodexHome(p.PID); ok && h != "" && filepath.Clean(h) != filepath.Clean(home) {
+		if h, ok := ProcessHome(p.PID); ok && h != "" && filepath.Clean(h) != filepath.Clean(home) {
 			continue
 		}
 		n++
@@ -393,9 +393,9 @@ func Clients(ps []proc.Process, home string) int {
 	return n
 }
 
-// IsCodexClient reports whether a command line is a codex session that
+// IsClient reports whether a command line is a codex session that
 // may attach to the daemon.
-func IsCodexClient(args string) bool {
+func IsClient(args string) bool {
 	exe, rest := splitExe(args)
 	base := strings.ToLower(exe[strings.LastIndexAny(exe, `/\`)+1:])
 	if base != "codex" && base != "codex.exe" {
@@ -433,11 +433,11 @@ func splitExe(args string) (exe, rest string) {
 	return exe, rest
 }
 
-// CodexPIDs lists the Codex processes running now that may hold a thread
+// PIDs lists the Codex processes running now that may hold a thread
 // sending to magpie's gateway: the Codex app's app-server, the managed
 // daemon, the CLI's sessions, an editor's codex. A relay magpie leaves at
 // quit for them ends once they all have (codexrelay).
-func CodexPIDs(ctx context.Context) ([]int, error) {
+func PIDs(ctx context.Context) ([]int, error) {
 	ps, err := ListProcesses(ctx)
 	if err != nil {
 		return nil, err
@@ -446,7 +446,7 @@ func CodexPIDs(ctx context.Context) ([]int, error) {
 	for _, p := range ps {
 		exe, _ := splitExe(p.Args)
 		base := strings.ToLower(exe[strings.LastIndexAny(exe, `/\`)+1:])
-		if p.PID != SelfPID() && (base == "codex" || base == "codex.exe" || isCodexAppServer(p.Args) || IsManagedDaemon(p.Args)) {
+		if p.PID != SelfPID() && (base == "codex" || base == "codex.exe" || isAppServer(p.Args) || IsManagedDaemon(p.Args)) {
 			pids = append(pids, p.PID)
 		}
 	}

@@ -49,8 +49,8 @@ func noteCodexSwitchBy(from, to string, byMagpie bool) {
 	if !known {
 		return
 	}
-	codex.NoteLeft(&codex.DaemonLeft, codex.FindCodexDaemon(ps, codexHome()), from, to)
-	codex.NoteLeft(&codex.AppLeft, codex.FindCodexApp(ps), from, to)
+	codex.NoteLeft(&codex.DaemonLeft, codex.FindDaemon(ps, codexHome()), from, to)
+	codex.NoteLeft(&codex.AppLeft, codex.FindApp(ps), from, to)
 }
 
 // CodexDaemonStale answers the account Codex's app-server is still signed
@@ -92,13 +92,13 @@ func recheckLeft() {
 	if err != nil {
 		return
 	}
-	if codex.FindCodexDaemon(ps, codexHome()) != codex.DaemonLeft.Pid {
+	if codex.FindDaemon(ps, codexHome()) != codex.DaemonLeft.Pid {
 		codex.DaemonLeft = codex.LeftDaemon{}
 	}
 	// one that went with none in its place left an app still on nothing
 	// new while it runs (codexAppGotNone): the app read no sign-in
 	// afresh, so it is still said
-	if p := codex.FindCodexApp(ps); p != codex.AppLeft.Pid && (p != 0 || !codex.AppStillOpen()) {
+	if p := codex.FindApp(ps); p != codex.AppLeft.Pid && (p != 0 || !codex.AppStillOpen()) {
 		codex.AppLeft = codex.LeftDaemon{}
 	}
 }
@@ -114,7 +114,7 @@ func RestartCodexDaemon(ctx context.Context) error {
 	if err := restartCodexDaemon(ctx, codexHome()); err != nil {
 		return err
 	}
-	codex.DismissCodexDaemon()
+	codex.DismissDaemon()
 	return nil
 }
 
@@ -150,8 +150,8 @@ func restartCodexDaemon(ctx context.Context, home string) error {
 // home when it started before changed (when magpie last changed what Codex
 // reads at start) and no codex session is attached to it. One that can't
 // be found or timed, or a restart already under way, is left as it is.
-func KeepCodexDaemonCurrent(ctx context.Context, home string, changed time.Time) codex.CodexDaemonCheck {
-	var c codex.CodexDaemonCheck
+func KeepCodexDaemonCurrent(ctx context.Context, home string, changed time.Time) codex.DaemonCheck {
+	var c codex.DaemonCheck
 	if changed.IsZero() || !codex.PidFileBehind(home, changed) {
 		return c
 	}
@@ -159,7 +159,7 @@ func KeepCodexDaemonCurrent(ctx context.Context, home string, changed time.Time)
 	if err != nil {
 		return c
 	}
-	pid := codex.FindCodexDaemon(ps, home)
+	pid := codex.FindDaemon(ps, home)
 	if pid == 0 {
 		return c
 	}
@@ -197,7 +197,7 @@ func StopIdleCodexDaemon(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if codex.FindCodexDaemon(ps, home) == 0 || codex.Clients(ps, home) > 0 {
+	if codex.FindDaemon(ps, home) == 0 || codex.Clients(ps, home) > 0 {
 		return false, nil
 	}
 	codex.Restarting.Lock()

@@ -355,7 +355,7 @@ func AddKey(id, name, key string, proto Protocol) error {
 // saved with no key).
 func (p Provider) AnonymousKey() string {
 	if p.Preset == "opencode-zen" {
-		return opencode.OpenCodeAnonymousKey
+		return opencode.AnonymousKey
 	}
 	return ""
 }

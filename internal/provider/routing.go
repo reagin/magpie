@@ -234,7 +234,7 @@ func SetSwitchOnly(id string, on bool) error {
 	if err != nil {
 		return err
 	}
-	agy := p.ID == antigravity.AgyCLIID && p.IsPlugin()
+	agy := p.ID == antigravity.CLIID && p.IsPlugin()
 	if !agy && (p.Account == nil || p.Account.Agent != p.ID || p.ID != "codex" && p.ID != "claude") {
 		return fmt.Errorf("magpie doesn't route %s's own requests for account failover", p.Name)
 	}
@@ -250,7 +250,7 @@ func SetSwitchOnly(id string, on bool) error {
 		p.AutoSwitch = false
 	}
 	if agy {
-		defer antigravity.ForgetAgyOn() // AgyOnHeld reads the keyring again once ticked
+		defer antigravity.ForgetOn() // AgyOnHeld reads the keyring again once ticked
 	}
 	return Save(*p)
 }
@@ -297,7 +297,7 @@ func SetAutoSwitch(id string, on bool) error {
 		p.AutoSwitch, p.AutoSwitchSet = on, true
 		return Save(*p)
 	}
-	if p.ID != antigravity.AgyCLIID || !p.IsPlugin() {
+	if p.ID != antigravity.CLIID || !p.IsPlugin() {
 		return fmt.Errorf("magpie switches no sign-in of %s's by itself this way", p.Name)
 	}
 	if on && !p.SwitchOnly {

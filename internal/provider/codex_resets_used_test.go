@@ -61,7 +61,7 @@ func TestResetUsesKept(t *testing.T) {
 	if got := codex.ResetsUsed(who); len(got) != 0 {
 		t.Fatalf("none used yet, got %+v", got)
 	}
-	if err := codex.SetCodexAutoReset(who, true); err != nil {
+	if err := codex.SetAutoReset(who, true); err != nil {
 		t.Fatal(err)
 	}
 	// about to run out, the account used: spent by itself

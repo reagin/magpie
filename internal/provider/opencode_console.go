@@ -162,7 +162,7 @@ func openCodeConsoleAsk(ctx context.Context, key, org string) (map[string]string
 	h := map[string]string{
 		"accept":        "application/json",
 		"authorization": "Bearer " + key,
-		"user-agent":    opencode.OpenCodeUserAgent(),
+		"user-agent":    opencode.UserAgent(),
 	}
 	if org != "" {
 		h["x-org-id"] = org

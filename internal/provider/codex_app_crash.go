@@ -64,10 +64,10 @@ func codexAppCrashStep(ctx context.Context, now time.Time, busy func() (int, tim
 			return
 		}
 	}
-	if by.IsZero() || codex.CodexAppCrashed == nil {
+	if by.IsZero() || codex.AppCrashed == nil {
 		return
 	}
-	at, crashed, _ := codex.CodexAppCrashed(since)
+	at, crashed, _ := codex.AppCrashed(since)
 	if !crashed {
 		// a page not seen in the window, or logs that can't be read, end
 		// the watch: an unread log never reopens the app
@@ -106,8 +106,8 @@ func codexAppCrashStep(ctx context.Context, now time.Time, busy func() (int, tim
 		// codex 客户端"); the Agents row says to, and its Try again or
 		// Restart is theirs
 		err = codex.ErrRelaunchOff
-	case codex.CodexAppRelaunch != nil:
-		err = codex.CodexAppRelaunch(ctx)
+	case codex.AppRelaunch != nil:
+		err = codex.AppRelaunch(ctx)
 	}
 	if err == nil {
 		log.Printf("codex: the Codex app showed its error page after magpie restarted its app-server; quit it and opened it again")

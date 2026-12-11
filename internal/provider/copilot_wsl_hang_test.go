@@ -20,7 +20,7 @@ func TestCopilotWSLHangHoldsNoRequest(t *testing.T) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "no-copilot-here"))
-	oldSecret, oldDirs, oldWait := copilot.CLISecret, copilot.CopilotWSLDirs, copilot.WSLWait
+	oldSecret, oldDirs, oldWait := copilot.CLISecret, copilot.WSLDirs, copilot.WSLWait
 	copilot.CLISecret = func(string) string { return "" }
 	copilot.WSLWait = 200 * time.Millisecond
 	distro := filepath.Join(t.TempDir(), "home", "jia")
@@ -33,7 +33,7 @@ func TestCopilotWSLHangHoldsNoRequest(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex
 	hang := false
-	copilot.CopilotWSLDirs = func() []string {
+	copilot.WSLDirs = func() []string {
 		mu.Lock()
 		h := hang
 		mu.Unlock()
@@ -58,7 +58,7 @@ func TestCopilotWSLHangHoldsNoRequest(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		copilot.CLISecret, copilot.CopilotWSLDirs, copilot.WSLWait = oldSecret, oldDirs, oldWait
+		copilot.CLISecret, copilot.WSLDirs, copilot.WSLWait = oldSecret, oldDirs, oldWait
 		copilotWSL.Lock()
 		copilotWSL.at = time.Time{}
 		copilotWSL.Unlock()

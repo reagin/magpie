@@ -51,7 +51,7 @@ func newFakeOpenCodeConsole(t *testing.T) *fakeOpenCodeConsole {
 	devicePollFloor, opencode.SlowDown = time.Millisecond, time.Millisecond
 	t.Cleanup(func() { devicePollFloor, opencode.SlowDown = floor, slow })
 	opencode.RefreshFailed = time.Time{}
-	t.Cleanup(func() { opencode.CancelOpenCodeSignIn(); opencode.RefreshFailed = time.Time{} })
+	t.Cleanup(func() { opencode.CancelSignIn(); opencode.RefreshFailed = time.Time{} })
 	return f
 }
 
@@ -140,7 +140,7 @@ func (f *fakeOpenCodeConsole) calls() []string {
 func waitOpenCodeSignIn(t *testing.T) (string, string) {
 	t.Helper()
 	for range 2000 {
-		if s, why := opencode.OpenCodeSignInState(); s != "pending" {
+		if s, why := opencode.SignInState(); s != "pending" {
 			return s, why
 		}
 		time.Sleep(5 * time.Millisecond)

@@ -37,7 +37,7 @@ func TestToolsMCPOnePlugin(t *testing.T) {
 		{Spec: "opencode-weather-tools", Tools: []plugin.Tool{{Name: "now"}}},
 	})
 	h := lanGuard(New().Handler())
-	at := mcpserver.ToolsMCPOne + "search1api"
+	at := mcpserver.ToolsOne + "search1api"
 	m := readMCP(t, toolsPostTo(h, at, toolsList))
 	var names []string
 	for _, x := range m.Result.Tools {
@@ -53,7 +53,7 @@ func TestToolsMCPOnePlugin(t *testing.T) {
 	if m := readMCP(t, toolsPostTo(h, at, toolsCall("now", `{}`))); m.Error == nil || m.Error.Code != -32602 {
 		t.Errorf("another plugin's tool at search1api's address: %+v", m)
 	}
-	if m := readMCP(t, toolsPostTo(h, mcpserver.ToolsMCPOne+"nope", toolsList)); len(m.Result.Tools) != 0 {
+	if m := readMCP(t, toolsPostTo(h, mcpserver.ToolsOne+"nope", toolsList)); len(m.Result.Tools) != 0 {
 		t.Errorf("a plugin not on lists %+v", m)
 	}
 

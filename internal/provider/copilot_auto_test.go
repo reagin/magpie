@@ -81,7 +81,7 @@ func TestCopilotAuto(t *testing.T) {
 
 	p, _ := find(All(), "copilot")
 	ms, err := p.Fetch(context.Background())
-	if err != nil || len(ms) != 1 || ms[0].ID != copilot.CopilotAuto || ms[0].Name != "Auto" {
+	if err != nil || len(ms) != 1 || ms[0].ID != copilot.Auto || ms[0].Name != "Auto" {
 		t.Fatalf("models: %+v %v", ms, err)
 	}
 	// the model Auto picks is served where Copilot's list says, listed or not
@@ -90,7 +90,7 @@ func TestCopilotAuto(t *testing.T) {
 	}
 
 	// the gateway's way: resolved first, so the API is the picked model's
-	ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
+	ctx, model, err := p.ResolveAuto(context.Background(), copilot.Auto)
 	if err != nil || model != "gpt-5-mini" {
 		t.Fatalf("resolve: %q %v", model, err)
 	}
@@ -126,7 +126,7 @@ func TestCopilotAuto(t *testing.T) {
 	a.ExpiresAt = time.Now().Add(time.Minute).Unix()
 	copilot.AutoSessions["gho_x"] = a
 	copilot.AutoMu.Unlock()
-	if _, _, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto); err != nil || up.sessions != 2 {
+	if _, _, err := p.ResolveAuto(context.Background(), copilot.Auto); err != nil || up.sessions != 2 {
 		t.Fatalf("expiring session: %d sessions, %v", up.sessions, err)
 	}
 

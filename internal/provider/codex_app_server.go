@@ -53,7 +53,7 @@ func codexAppGotNone(ctx context.Context) (stuck bool) {
 	if open, known := codex.AppOpenNow(ctx); known && !open {
 		return false
 	}
-	if codex.CodexAppReopen == nil {
+	if codex.AppReopen == nil {
 		return true
 	}
 	if !codexRestartsApp() {
@@ -62,7 +62,7 @@ func codexAppGotNone(ctx context.Context) (stuck bool) {
 		log.Printf("codex: the Codex app started no app-server in place of the one magpie ended; left for the user to reopen (Restart the Codex app is off)")
 		return true
 	}
-	if err := codex.CodexAppReopen(ctx); err != nil {
+	if err := codex.AppReopen(ctx); err != nil {
 		log.Printf("codex: the Codex app started no app-server in place of the one magpie ended; reopening it: %v", err)
 		return true
 	}
@@ -110,10 +110,10 @@ func KeepCodexAppOnItsProvider(ctx context.Context, busy func() (int, time.Time)
 func codexAppStep(ctx context.Context, now time.Time, busy func() (int, time.Time)) []int {
 	codexAppCrashStep(ctx, now, busy)
 	codexProjectsStep(ctx)
-	if codex.CodexAppRoute == nil {
+	if codex.AppRoute == nil {
 		return nil
 	}
-	route, out, known := codex.CodexAppRoute()
+	route, out, known := codex.AppRoute()
 	if !known {
 		return nil
 	}
@@ -129,10 +129,10 @@ func codexAppStep(ctx context.Context, now time.Time, busy func() (int, time.Tim
 	// served Codex (#6140). The app-servers the takeover started read no
 	// account, as Always magpie has them, so nothing is restarted, and
 	// nothing says the app is still on the takeover's (CodexAppBack)
-	quietEnd := wasOut && !out && strings.TrimSuffix(wasRoute, codex.CodexRouteOut) == route && codex.NoAccountNow()
+	quietEnd := wasOut && !out && strings.TrimSuffix(wasRoute, codex.RouteOut) == route && codex.NoAccountNow()
 	// the takeover ending now: by the user's hand (CodexTakeoverOff), or
 	// by the reset, which is magpie's own change
-	offByHand := wasOut && !out && !quietEnd && codex.CodexTakeoverOff != nil && codex.CodexTakeoverOff()
+	offByHand := wasOut && !out && !quietEnd && codex.TakeoverOff != nil && codex.TakeoverOff()
 	// an account switch is nothing to an app-server on a provider that
 	// takes no ChatGPT account (CodexNoAccount): it is forgotten, and a
 	// route change later restarts it all the same
@@ -214,7 +214,7 @@ func codexAppStep(ctx context.Context, now time.Time, busy func() (int, time.Tim
 			c.Unlock()
 		}
 	} else {
-		codex.CheckCodexAppBack(ctx, now, home)
+		codex.CheckAppBack(ctx, now, home)
 	}
 	if !changed && !codex.AppDeskStep(ctx, now, out || wasOut, home) {
 		return nil
@@ -350,8 +350,8 @@ func codexAppStep(ctx context.Context, now time.Time, busy func() (int, time.Tim
 		}
 		log.Printf("codex: a Codex turn left open on the used-up account has done nothing for %s; restarting the Codex app's app-server past it", codex.TurnStuckAfter)
 	}
-	if codex.CodexBeforeAppEnd != nil {
-		codex.CodexBeforeAppEnd(home)
+	if codex.BeforeAppEnd != nil {
+		codex.BeforeAppEnd(home)
 	}
 	// a request Codex began while the turn was looked for, or the open
 	// chats moved, is in flight now: the end waits for the next look
@@ -367,7 +367,7 @@ func codexAppStep(ctx context.Context, now time.Time, busy func() (int, time.Tim
 			continue
 		}
 		c.Stale[p] = tries + 1
-		if err := codex.EndCodexAppServer(p); err != nil {
+		if err := codex.EndAppServer(p); err != nil {
 			log.Printf("codex: restarting the Codex app's app-server %d on its provider: %v", p, err)
 			if errors.Is(err, proc.ErrDenied) {
 				c.Stale[p], c.Stuck = codex.AppTries, true
@@ -385,7 +385,7 @@ func codexAppStep(ctx context.Context, now time.Time, busy func() (int, time.Tim
 			c.DeskEnded, c.DeskRead = now, c.DeskNext
 		}
 		log.Printf("codex: ended the Codex app's app-server %v for the app to start another: %s", ended, c.Why)
-		codex.WatchCodexAppCrashLocked(now)
+		codex.WatchAppCrashLocked(now)
 		c.CrashSpent = c.CrashSpent || spent
 	}
 	return ended
@@ -420,7 +420,7 @@ func RestartCodexAppWhenIdle(ctx context.Context, wait time.Duration) (ended int
 	}
 	var gone []int
 	for _, p := range pids {
-		if err := codex.EndCodexAppServer(p); err != nil {
+		if err := codex.EndAppServer(p); err != nil {
 			log.Printf("codex: restarting the Codex app's app-server %d: %v", p, err)
 			left = true
 			continue
@@ -467,15 +467,15 @@ func RestartSwitchedCodexApp(ctx context.Context) error {
 		return err
 	}
 	if len(pids) == 0 {
-		codex.DismissCodexApp()
-		return codex.ErrCodexAppGone
+		codex.DismissApp()
+		return codex.ErrAppGone
 	}
 	for _, p := range pids {
-		if err := codex.EndCodexAppServer(p); err != nil {
+		if err := codex.EndAppServer(p); err != nil {
 			log.Printf("codex: restarting the Codex app's app-server %d for the account switched to: %v", p, err)
-			return codex.ErrCodexAppNoEnd
+			return codex.ErrAppNoEnd
 		}
-		codex.WatchCodexAppCrash(time.Now())
+		codex.WatchAppCrash(time.Now())
 	}
 	// waitFor lists the app-servers until ok holds of them, for at most limit
 	waitFor := func(limit time.Duration, ok func([]int) bool) (bool, error) {
@@ -505,7 +505,7 @@ func RestartSwitchedCodexApp(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		return codex.ErrCodexAppNoEnd
+		return codex.ErrAppNoEnd
 	}
 	back, err := waitFor(codex.AppBackWait, func(now []int) bool { return len(now) > 0 })
 	if !back {
@@ -518,13 +518,13 @@ func RestartSwitchedCodexApp(ctx context.Context) error {
 		// the Windows app whose old app-server's stdout is held open
 		// starts none till it is quit and opened again (codexAppGotNone)
 		if open, known := codex.AppOpenNow(ctx); known && !open {
-			return codex.ErrCodexAppGone
+			return codex.ErrAppGone
 		}
 		if codexAppGotNone(ctx) {
-			return codex.ErrCodexAppNotBack
+			return codex.ErrAppNotBack
 		}
 	}
-	codex.DismissCodexApp()
+	codex.DismissApp()
 	codex.App.Lock()
 	codex.App.Back = nil // the new one reads the account (CodexAppBack)
 	codex.App.Unlock()

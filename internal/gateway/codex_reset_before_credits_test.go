@@ -20,10 +20,10 @@ func TestCodexResetBeforeCredits(t *testing.T) {
 		// answers all the same, on its credits; the reset held runs out
 		// 20 days on, past the week's own reset 3 days on
 		b.credits[acct] = true
-		if err := codex.SetCodexAutoResetCase(user, codex.ResetCaseWeek, true); err != nil {
+		if err := codex.SetAutoResetCase(user, codex.ResetCaseWeek, true); err != nil {
 			t.Fatal(err)
 		}
-		if w, e := codex.CodexAutoResetWhen(user); !w || e {
+		if w, e := codex.AutoResetWhen(user); !w || e {
 			t.Fatalf("set week only: week %v expiring %v", w, e)
 		}
 	}
@@ -75,7 +75,7 @@ func TestCodexResetBeforeCredits(t *testing.T) {
 		b := newResetBackend(t, "acct-1")
 		b.credits["acct-1"] = true
 		creditsUsage(t, map[string]float64{"me@example.com": 100}, "me@example.com")
-		if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseExpiring, true); err != nil {
+		if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseExpiring, true); err != nil {
 			t.Fatal(err)
 		}
 		code, _ := resetPost(t, New())
@@ -88,7 +88,7 @@ func TestCodexResetBeforeCredits(t *testing.T) {
 		b := newResetBackend(t)
 		b.week["acct-1"], b.held["acct-1"], b.credits["acct-1"] = 60, 1, true
 		creditsUsage(t, map[string]float64{"me@example.com": 60}, "me@example.com")
-		if err := codex.SetCodexAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
+		if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 			t.Fatal(err)
 		}
 		code, _ := resetPost(t, New())

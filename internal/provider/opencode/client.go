@@ -23,7 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
-// OpenCodeVersion is the oldest OpenCode release magpie says it is to
+// Version is the oldest OpenCode release magpie says it is to
 // OpenCode's gateway: 2.4.4, npm's latest @opencode/cli on 2026-12-02, and
 // at least 2.4.3, the first to gzip its requests to OpenCode's gateway
 // (OpenCodeCompressed), so a request never says a version that wouldn't
@@ -33,13 +33,13 @@ import (
 // request says (#3491). A fixed version goes stale as OpenCode updates
 // itself, so the one sent is what OpenCode's own updater says is latest
 // (openCodeLatest), never older than this.
-const OpenCodeVersion = "2.4.4"
+const Version = "2.4.4"
 
-// OpenCodeUserAgent is the User-Agent OpenCode sends on every protocol,
+// UserAgent is the User-Agent OpenCode sends on every protocol,
 // opencode/${channel}/${version}/${name} (packages/core/src/app.ts), as
 // @opencode/cli 2.4.4 sent it to Zen on 2026-12-02:
 // opencode/latest/2.4.4/cli.
-func OpenCodeUserAgent() string {
+func UserAgent() string {
 	return "opencode/latest/" + openCodeLatest() + "/cli"
 }
 
@@ -60,13 +60,13 @@ var LatestSeen struct {
 }
 
 // openCodeLatest is the OpenCode version to send: the updater's latest
-// as last read, or OpenCodeVersion. The updater is asked in the
+// as last read, or Version. The updater is asked in the
 // background at most every VersionEvery, never from a test
 // binary unless a test points VersionURL at a fake.
 func openCodeLatest() string {
 	LatestSeen.Lock()
 	defer LatestSeen.Unlock()
-	v := cmp.Or(LatestSeen.V, OpenCodeVersion)
+	v := cmp.Or(LatestSeen.V, Version)
 	u := VersionURL
 	if LatestSeen.Asking || time.Since(LatestSeen.At) < VersionEvery || testing.Testing() && u == openCodeUpdater {
 		return v
@@ -84,10 +84,10 @@ func openCodeLatest() string {
 	return v
 }
 
-var openCodeVersionRe = lazyre.New(`^\d{1,4}\.\d{1,4}\.\d{1,6}$`)
+var versionRe = lazyre.New(`^\d{1,4}\.\d{1,4}\.\d{1,6}$`)
 
 // AskVersion is the latest version u says, or "" when it can't be
-// read, isn't a release version or is older than OpenCodeVersion (a stale
+// read, isn't a release version or is older than Version (a stale
 // mirror). Asked as the zen-free plugin asks it: 3s, no redirect.
 func AskVersion(u, current string) string {
 	c := &http.Client{
@@ -110,14 +110,14 @@ func AskVersion(u, current string) string {
 		return ""
 	}
 	v, _ := got.Version.(string)
-	if !openCodeVersionRe.MatchString(v) || !openCodeAtLeast(v, OpenCodeVersion) {
+	if !versionRe.MatchString(v) || !atLeast(v, Version) {
 		return ""
 	}
 	return v
 }
 
-// openCodeAtLeast says whether version a is b or later.
-func openCodeAtLeast(a, b string) bool {
+// atLeast says whether version a is b or later.
+func atLeast(a, b string) bool {
 	x, y := strings.Split(a, "."), strings.Split(b, ".")
 	for i := range 3 {
 		m, _ := strconv.Atoi(x[i])
@@ -129,17 +129,17 @@ func openCodeAtLeast(a, b string) bool {
 	return true
 }
 
-// OpenCodeAnonymousKey is the key OpenCode asks Zen with when no one is
+// AnonymousKey is the key OpenCode asks Zen with when no one is
 // signed in to it, which Zen's free models answer.
-const OpenCodeAnonymousKey = "public"
+const AnonymousKey = "public"
 
-// OpenCodeURL says whether u is at OpenCode's gateway (Zen, Go or the
+// URL says whether u is at OpenCode's gateway (Zen, Go or the
 // inference API): opencode.ai or a name under it, whatever port the URL
 // gives. What goes there is judged by the URL it goes to, not by the
 // provider's first base (IsOpenCode), so a custom provider whose URL
 // names a port, or one with only some of its endpoints there, is asked
 // as OpenCode asks too.
-func OpenCodeURL(u string) bool {
+func URL(u string) bool {
 	pu, err := url.Parse(strings.TrimSpace(u))
 	return err == nil && Host(pu.Hostname())
 }
@@ -151,29 +151,29 @@ func Host(h string) bool {
 }
 
 // ZenFreeModel says model is one of Zen's free models: its id ends in -free,
-// or it is one of openCodeFreeIDs, or models.dev's opencode prices it at
+// or it is one of freeIDs, or models.dev's opencode prices it at
 // nothing.
 func ZenFreeModel(model string) bool {
-	if strings.HasSuffix(model, "-free") || openCodeFreeIDs[model] {
+	if strings.HasSuffix(model, "-free") || freeIDs[model] {
 		return true
 	}
 	pr, ok := catalog.PriceOf("opencode", model)
 	return ok && pr.Input == 0 && pr.Output == 0
 }
 
-// openCodeFreeIDs are Zen's free models whose ids don't end in -free.
-var openCodeFreeIDs = map[string]bool{"big-pickle": true, "grok-code": true}
+// freeIDs are Zen's free models whose ids don't end in -free.
+var freeIDs = map[string]bool{"big-pickle": true, "grok-code": true}
 
-// OpenCodeTools are the tools OpenCode 2.4.4 offers a model, by name and
+// Tools are the tools OpenCode 2.4.4 offers a model, by name and
 // in its order (shell, not 1.x's bash), as it sent them to Zen on
 // 2026-12-02 (testdata/opencode-2.4.4-chat.json). Zen's free tier wants
 // OpenCode's tools offered: 2.2.5 offered five, 2.4.4 offers twelve.
-var OpenCodeTools = []string{"edit", "glob", "grep", "question", "read", "shell", "skill", "subagent", "webfetch", "websearch", "write", "execute"}
+var Tools = []string{"edit", "glob", "grep", "question", "read", "shell", "skill", "subagent", "webfetch", "websearch", "write", "execute"}
 
-// OpenCodeToolSchemas are the parameters OpenCode 2.4.4 gives its tools,
+// ToolSchemas are the parameters OpenCode 2.4.4 gives its tools,
 // as it sent them to Zen (testdata/opencode-2.4.4-chat.json). Zen's free
 // tier answers 403 FreeTierError to one offered with no parameters.
-var OpenCodeToolSchemas = map[string]string{
+var ToolSchemas = map[string]string{
 	"edit":      `{"type":"object","properties":{"path":{"type":"string","description":"File to edit"},"oldString":{"type":"string","description":"Exact text to find and replace"},"newString":{"type":"string","description":"Text to replace oldString with (must differ from oldString)"},"replaceAll":{"type":"boolean","description":"Whether to replace every occurrence of oldString. When false, oldString must match exactly once. Defaults to false."}},"required":["path","oldString","newString"],"additionalProperties":false}`,
 	"glob":      `{"type":"object","properties":{"pattern":{"type":"string","description":"Glob pattern to match files against"},"path":{"type":"string","description":"Directory to search. Defaults to the current working directory."},"hidden":{"type":"boolean","description":"Include hidden files and directories (default: false)."},"limit":{"type":"integer","exclusiveMinimum":0,"description":"Maximum number of matching files to return (default: 100)"}},"required":["pattern"],"additionalProperties":false}`,
 	"grep":      `{"type":"object","properties":{"pattern":{"type":"string","minLength":1,"description":"Regular expression or literal text to match in file contents."},"path":{"type":"string","description":"File or directory to search. Defaults to the current working directory."},"include":{"type":"string","description":"Glob pattern to filter files (for example, \"*.js\" or \"*.{ts,tsx}\")"},"literal":{"type":"boolean","description":"Treat ` + "`" + `pattern` + "`" + ` as exact text instead of a regular expression (default: false)."},"caseSensitive":{"type":"boolean","description":"Use case-sensitive matching (default: true)."},"limit":{"type":"integer","exclusiveMinimum":0,"description":"Maximum number of matching lines to return (default: 100)"}},"required":["pattern"],"additionalProperties":false}`,
@@ -188,32 +188,32 @@ var OpenCodeToolSchemas = map[string]string{
 	"execute":   `{"type":"object","properties":{"code":{"type":"string"}},"required":["code"],"additionalProperties":false}`,
 }
 
-// OpenCodeStub describes a tool offered only for Zen's free tier to see,
+// Stub describes a tool offered only for Zen's free tier to see,
 // which the client doesn't have.
-const OpenCodeStub = "Not available in this session. Never call this tool."
+const Stub = "Not available in this session. Never call this tool."
 
-// openCodeHasEnvironment matches OpenCode's environment block: <env>, a
+// hasEnvironment matches OpenCode's environment block: <env>, a
 // Working directory: line and </env>.
-var openCodeHasEnvironment = lazyre.New(`<env>[\s\S]*Working directory:[\s\S]*</env>`)
+var hasEnvironment = lazyre.New(`<env>[\s\S]*Working directory:[\s\S]*</env>`)
 
-// OpenCodeHasEnvironment says whether a system prompt already carries
+// HasEnvironment says whether a system prompt already carries
 // OpenCode's environment block, as OpenCode's own does.
-func OpenCodeHasEnvironment(system string) bool {
-	return openCodeHasEnvironment.MatchString(system)
+func HasEnvironment(system string) bool {
+	return hasEnvironment.MatchString(system)
 }
 
-// OpenCodeEnvironment is OpenCode 2.4.4's environment block, word for word
+// Environment is OpenCode 2.4.4's environment block, word for word
 // (packages/core/src/instructions/builtins.ts, as 2.2.5 sent it to Zen on
 // 2026-11-01 and 2.4.4 on 2026-12-02), said for dir, the home folder when "". Zen's free tier
 // serves a request as OpenCode's own only when a system message carries
 // one; without it a request gets a small allowance a day, then 429
 // FreeUsageLimitError ("Free models work in OpenCode"), and fixed text in
 // it that only magpie would send (a directory "unknown") is a fingerprint.
-func OpenCodeEnvironment(dir string) string {
+func Environment(dir string) string {
 	if dir == "" {
 		dir, _ = os.UserHomeDir()
 	}
-	local := openCodeLocalDir(dir)
+	local := localDir(dir)
 	root, _, isRepo := openCodeRepository(local)
 	workspace := dir
 	if isRepo && root != local {
@@ -243,17 +243,17 @@ func OpenCodeEnvironment(dir string) string {
 	}, "\n")
 }
 
-// OpenCodeProject is OpenCode's project id for dir (packages/core/src/
+// Project is OpenCode's project id for dir (packages/core/src/
 // project.ts), the home folder when "": in a git repository with a remote,
 // sha1 of git-remote:host/path; anywhere else sha1 of directory: and the
 // repository's root, or dir. A repository with no remote, which OpenCode
 // names by its root commit, is named by its folder, as the zen-free plugin
 // names it: the same shape, and no git to run.
-func OpenCodeProject(dir string) string {
+func Project(dir string) string {
 	if dir == "" {
 		dir, _ = os.UserHomeDir()
 	}
-	local := openCodeLocalDir(dir)
+	local := localDir(dir)
 	root, remote, isRepo := openCodeRepository(local)
 	var key string
 	switch {
@@ -268,9 +268,9 @@ func OpenCodeProject(dir string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// openCodeLocalDir is dir with ~ for the home folder and its links
+// localDir is dir with ~ for the home folder and its links
 // resolved, as far as they resolve.
-func openCodeLocalDir(dir string) string {
+func localDir(dir string) string {
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
 		home, _ := os.UserHomeDir()
 		dir = home + dir[1:]
@@ -282,12 +282,12 @@ func openCodeLocalDir(dir string) string {
 }
 
 var (
-	openCodeRemoteRe = lazyre.New(`(?m)^\s*\[remote\s+"([^"]+)"\]([^\[]*)`)
-	openCodeURLRe    = lazyre.New(`(?m)^\s*url\s*=\s*(.+)$`)
-	openCodeGitdirRe = lazyre.New(`(?m)^gitdir:\s*(.+)$`)
-	openCodeSchemeRe = lazyre.New(`(?i)^[a-z][a-z0-9+.-]*://`)
-	openCodeSCPRe    = lazyre.New(`^([^@/:]+@)?([^/:]+):(.+)$`)
-	openCodeDotGitRe = lazyre.New(`\.git/?$`)
+	remoteRe = lazyre.New(`(?m)^\s*\[remote\s+"([^"]+)"\]([^\[]*)`)
+	uRLRe    = lazyre.New(`(?m)^\s*url\s*=\s*(.+)$`)
+	gitdirRe = lazyre.New(`(?m)^gitdir:\s*(.+)$`)
+	schemeRe = lazyre.New(`(?i)^[a-z][a-z0-9+.-]*://`)
+	sCPRe    = lazyre.New(`^([^@/:]+@)?([^/:]+):(.+)$`)
+	dotGitRe = lazyre.New(`\.git/?$`)
 )
 
 // openCodeRepository is the git repository dir is in, as OpenCode finds
@@ -304,7 +304,7 @@ func openCodeRepository(dir string) (root, remote string, ok bool) {
 				if err != nil {
 					return d, "", true
 				}
-				m := openCodeGitdirRe.FindStringSubmatch(string(b))
+				m := gitdirRe.FindStringSubmatch(string(b))
 				if m == nil || strings.TrimSpace(m[1]) == "" {
 					return "", "", false
 				}
@@ -326,9 +326,9 @@ func openCodeRepository(dir string) (root, remote string, ok bool) {
 				return d, "", true
 			}
 			var first, origin string
-			for i, m := range openCodeRemoteRe.FindAllStringSubmatch(string(config), -1) {
+			for i, m := range remoteRe.FindAllStringSubmatch(string(config), -1) {
 				var u string
-				if um := openCodeURLRe.FindStringSubmatch(m[2]); um != nil {
+				if um := uRLRe.FindStringSubmatch(m[2]); um != nil {
 					u = um[1]
 				}
 				if i == 0 {
@@ -340,10 +340,10 @@ func openCodeRepository(dir string) (root, remote string, ok bool) {
 				}
 			}
 			u := first
-			if origin != "" || openCodeRemoteRe.MatchString(string(config)) && strings.Contains(string(config), `"origin"`) {
+			if origin != "" || remoteRe.MatchString(string(config)) && strings.Contains(string(config), `"origin"`) {
 				u = origin
 			}
-			return d, openCodeRemotePath(u), true
+			return d, remotePath(u), true
 		}
 		up := filepath.Dir(d)
 		if up == d {
@@ -353,31 +353,31 @@ func openCodeRepository(dir string) (root, remote string, ok bool) {
 	}
 }
 
-// openCodeRemotePath is a remote's URL as OpenCode names a project by it:
+// remotePath is a remote's URL as OpenCode names a project by it:
 // host/path, the host lowercased, without .git; "" for a file: URL or one
 // it can't read.
-func openCodeRemotePath(value string) string {
+func remotePath(value string) string {
 	in := strings.TrimSpace(value)
 	if in == "" {
 		return ""
 	}
 	parts := func(host, name string) string {
 		p := strings.TrimLeft(name, "/")
-		p = openCodeDotGitRe.ReplaceAllString(p, "")
+		p = dotGitRe.ReplaceAllString(p, "")
 		p = strings.TrimRight(p, "/")
 		if host == "" || p == "" {
 			return ""
 		}
 		return strings.ToLower(host) + "/" + p
 	}
-	if openCodeSchemeRe.MatchString(in) {
+	if schemeRe.MatchString(in) {
 		u, err := url.Parse(in)
 		if err != nil || strings.EqualFold(u.Scheme, "file") {
 			return ""
 		}
 		return parts(u.Hostname(), u.EscapedPath())
 	}
-	if m := openCodeSCPRe.FindStringSubmatch(in); m != nil {
+	if m := sCPRe.FindStringSubmatch(in); m != nil {
 		return parts(m[2], m[3])
 	}
 	return ""

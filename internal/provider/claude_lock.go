@@ -56,7 +56,7 @@ func claudeConfigLock() (release func(), err error) {
 // own: the one waiting on a refresh, not on a save.
 func claudeHeld(err error) error {
 	if errors.Is(err, ErrHeld) {
-		return claude.ErrClaudeLocked
+		return claude.ErrLocked
 	}
 	return err
 }

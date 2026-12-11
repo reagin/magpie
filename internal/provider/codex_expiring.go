@@ -178,7 +178,7 @@ func SpendExpiringCodexResets(ctx context.Context) {
 		if ok, known := usable[strings.ToLower(user)]; known && !ok {
 			continue // a lapsed sign-in waits for a new import or sign-in
 		}
-		if _, expiring := codex.CodexAutoResetWhen(user); !expiring {
+		if _, expiring := codex.AutoResetWhen(user); !expiring {
 			continue // kept to its week used up (#2078)
 		}
 		ctx := codex.WithResetDetailsWait(ctx, codex.ExpiringResetDetailsWait)

@@ -47,9 +47,9 @@ var ProjectKeys = []string{
 	"app-server-migrated-pinned-thread-ids-by-host",
 }
 
-// codexChatGPTProject is the id prefix of a project the app mirrors from
+// chatGPTProject is the id prefix of a project the app mirrors from
 // a ChatGPT account's own projects: that account's, never carried.
-const codexChatGPTProject = "g-p-"
+const chatGPTProject = "g-p-"
 
 // Identity is what a backing in a project names.
 type Identity struct{ User, Account string }
@@ -59,9 +59,9 @@ func GlobalStatePath(home string) string {
 	return filepath.Join(home, ".codex-global-state.json")
 }
 
-// ErrCodexStateUnknown is a state file that isn't the shape this reads:
+// ErrStateUnknown is a state file that isn't the shape this reads:
 // nothing is written to it.
-var ErrCodexStateUnknown = errors.New("the Codex app's state file isn't the shape magpie knows")
+var ErrStateUnknown = errors.New("the Codex app's state file isn't the shape magpie knows")
 
 // ProjectsRecord is that file: per identity hash, each of its local
 // projects' id and the folders it is (RootKey).
@@ -69,10 +69,10 @@ type ProjectsRecord struct {
 	Identities map[string]map[string]string `json:"identities"`
 }
 
-// ReadCodexProjectsRecord is the record at p; none yet is an empty one,
+// ReadProjectsRecord is the record at p; none yet is an empty one,
 // and one that can't be read or parsed is an error: what was removed is
 // unknown then, so nothing is written.
-func ReadCodexProjectsRecord(p string) (map[string]map[string]string, []byte, error) {
+func ReadProjectsRecord(p string) (map[string]map[string]string, []byte, error) {
 	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]map[string]string{}, nil, nil
@@ -117,11 +117,11 @@ func LocalProjects(g map[string]json.RawMessage) (lp map[string]json.RawMessage,
 	}
 	var all map[string]json.RawMessage
 	if json.Unmarshal(v, &all) != nil {
-		return nil, true, ErrCodexStateUnknown
+		return nil, true, ErrStateUnknown
 	}
 	lp = map[string]json.RawMessage{}
 	for id, p := range all {
-		if !strings.HasPrefix(id, codexChatGPTProject) {
+		if !strings.HasPrefix(id, chatGPTProject) {
 			lp[id] = p
 		}
 	}
@@ -137,7 +137,7 @@ func LocalProjects(g map[string]json.RawMessage) (lp map[string]json.RawMessage,
 func SharedGlobals(g map[string]json.RawMessage, h string, who Identity, union map[string]json.RawMessage, seq []string, gone func(string, json.RawMessage) bool, order []string, snaps map[string]map[string]json.RawMessage) (map[string]json.RawMessage, bool, error) {
 	var all map[string]json.RawMessage // its own, ChatGPT mirrors too
 	if v, ok := g["local-projects"]; ok && json.Unmarshal(v, &all) != nil {
-		return nil, false, ErrCodexStateUnknown
+		return nil, false, ErrStateUnknown
 	}
 	if all == nil {
 		all = map[string]json.RawMessage{}
@@ -145,7 +145,7 @@ func SharedGlobals(g map[string]json.RawMessage, h string, who Identity, union m
 	removed := map[string]bool{}
 	roots := map[string]string{} // folders → its project
 	for id, p := range all {
-		if strings.HasPrefix(id, codexChatGPTProject) {
+		if strings.HasPrefix(id, chatGPTProject) {
 			continue
 		}
 		if gone(id, p) {
@@ -388,7 +388,7 @@ func codexRename(e any, as map[string]string) any {
 func withoutChatGPTProjects(v json.RawMessage) json.RawMessage {
 	isGP := func(r json.RawMessage) bool {
 		var s string
-		return json.Unmarshal(r, &s) == nil && strings.HasPrefix(s, codexChatGPTProject)
+		return json.Unmarshal(r, &s) == nil && strings.HasPrefix(s, chatGPTProject)
 	}
 	var list []json.RawMessage
 	if json.Unmarshal(v, &list) == nil {
@@ -404,7 +404,7 @@ func withoutChatGPTProjects(v json.RawMessage) json.RawMessage {
 	var rec map[string]json.RawMessage
 	if json.Unmarshal(v, &rec) == nil && rec != nil {
 		for k, e := range rec {
-			if strings.HasPrefix(k, codexChatGPTProject) || isGP(e) {
+			if strings.HasPrefix(k, chatGPTProject) || isGP(e) {
 				delete(rec, k)
 			}
 		}
@@ -517,16 +517,16 @@ func ProjectsClosed() {
 	ProjectsHint.Unlock()
 }
 
-// CodexAppProjectsShort says the open Codex app shows fewer projects than
+// AppProjectsShort says the open Codex app shows fewer projects than
 // its accounts have, until it is quit and opened again.
-func CodexAppProjectsShort() bool {
+func AppProjectsShort() bool {
 	ProjectsHint.Lock()
 	defer ProjectsHint.Unlock()
 	return ProjectsHint.Short && !ProjectsHint.Hushed
 }
 
-// DismissCodexAppProjects stops saying so.
-func DismissCodexAppProjects() {
+// DismissAppProjects stops saying so.
+func DismissAppProjects() {
 	ProjectsHint.Lock()
 	ProjectsHint.Hushed = true
 	ProjectsHint.Unlock()

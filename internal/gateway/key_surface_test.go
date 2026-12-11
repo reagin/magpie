@@ -28,7 +28,7 @@ var keySurfaceNeither = []string{
 	// files answered without a key, and proofs
 	"GET " + CAPath, "POST " + provider.RemoteProvePath,
 	// this magpie's own: debugging, the admin API, issuing keys
-	"GET " + claude.ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
+	"GET " + claude.RunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
 	AdminPath, "POST " + KeysPath, "GET " + KeysPath, "DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath,
 	// Try now from a magpie window beside this one (unrestAsked)
 	"POST " + UnrestPath,
@@ -143,8 +143,8 @@ func TestKeySurfacesEveryRoute(t *testing.T) {
 			}
 		}
 		for _, secret := range []string{mcpOnly, both} {
-			if c, b := do("GET", mcpserver.OwnMCPPath, from, secret); c != 200 || strings.Contains(b, "gateway_key_") {
-				t.Errorf("a key with MCP servers from %s: %s: %d %.200s", from, mcpserver.OwnMCPPath, c, b)
+			if c, b := do("GET", mcpserver.OwnPath, from, secret); c != 200 || strings.Contains(b, "gateway_key_") {
+				t.Errorf("a key with MCP servers from %s: %s: %d %.200s", from, mcpserver.OwnPath, c, b)
 			}
 		}
 	}
@@ -173,7 +173,7 @@ func TestKeySurfacesEveryRoute(t *testing.T) {
 	// a key issued under one held to no MCP server is held to none too
 	judge(access.Identity{KeyName: "Issued", Issuer: &access.Identity{MCP: []string{access.NoMCP}}}, models)
 	passed = false
-	g.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", mcpserver.HubMCPAll, nil).WithContext(access.WithIdentity(context.Background(), access.Identity{KeyName: "Issued", Issuer: &access.Identity{MCP: []string{access.NoMCP}}})))
+	g.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", mcpserver.HubAll, nil).WithContext(access.WithIdentity(context.Background(), access.Identity{KeyName: "Issued", Issuer: &access.Identity{MCP: []string{access.NoMCP}}})))
 	if passed {
 		t.Error("a key issued under one held to no MCP server reached the hub")
 	}
@@ -220,7 +220,7 @@ func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	const there = "192.0.2.7:4000"
 	auth := func(i int) []string { return []string{"Authorization", "Bearer " + secrets[i]} }
 	listed := func(i int) []string {
-		return listedNames(t, readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, auth(i)...)))
+		return listedNames(t, readMCP(t, hubPostAt(h, mcpserver.HubAll, there, toolsList, auth(i)...)))
 	}
 	if got := listed(0); !slices.Contains(got, "shell"+mcpserver.HubSep+"do") || !slices.Contains(got, "docs"+mcpserver.HubSep+"do") {
 		t.Errorf("the MCP-only key is given %v", got)
@@ -228,7 +228,7 @@ func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	if got := listed(1); slices.Contains(got, "shell"+mcpserver.HubSep+"do") || !slices.Contains(got, "docs"+mcpserver.HubSep+"do") {
 		t.Errorf("a key held to some models is given %v", got)
 	}
-	if w := hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, auth(2)...); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), KeyNoMCPCode) {
+	if w := hubPostAt(h, mcpserver.HubAll, there, toolsList, auth(2)...); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), KeyNoMCPCode) {
 		t.Errorf("the models-only key on the hub: %d %.200s", w.Code, w.Body)
 	}
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))

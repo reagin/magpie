@@ -71,7 +71,7 @@ func TestMCPToolCallIsARequestRow(t *testing.T) {
 		t.Fatalf("MCP rows %+v", rows)
 	}
 	r := rows[0]
-	if r.Requested != mcpserver.GenerateImageTool || r.Host != mcpserver.ImageServerName || r.Kind != usage.KindMCP || r.Endpoint != mcpserver.ImageMCPPath ||
+	if r.Requested != mcpserver.GenerateImageTool || r.Host != mcpserver.ImageServerName || r.Kind != usage.KindMCP || r.Endpoint != mcpserver.ImagePath ||
 		r.Provider != "art" || r.Model == "" || r.Error != "" || r.Operation != "execute_tool" || r.Time.IsZero() {
 		t.Fatalf("row %+v", r)
 	}
@@ -137,9 +137,9 @@ func TestMCPGenerationResultNamesTheJobsModel(t *testing.T) {
 	t.Cleanup(s.imageStore.Running.Wait)
 	t.Cleanup(open)
 	h := lanGuard(s.Handler())
-	was := mcpserver.ImageMCPWithin
-	t.Cleanup(func() { mcpserver.ImageMCPWithin = was })
-	mcpserver.ImageMCPWithin = 10 * time.Millisecond
+	was := mcpserver.ImageWithin
+	t.Cleanup(func() { mcpserver.ImageWithin = was })
+	mcpserver.ImageWithin = 10 * time.Millisecond
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie"})))
 	text := m.Result.Content[0].Text
 	i := strings.Index(text, `"img_`)
@@ -148,7 +148,7 @@ func TestMCPGenerationResultNamesTheJobsModel(t *testing.T) {
 	}
 	id := strings.Trim(strings.Fields(text[i:])[0], `".,`)
 	open()
-	mcpserver.ImageMCPWithin = time.Minute
+	mcpserver.ImageWithin = time.Minute
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id})))
 	if m.Result.IsError {
 		t.Fatalf("waited on: %+v", m)
@@ -216,16 +216,16 @@ func TestMCPSearchCallIsARequestRow(t *testing.T) {
 func TestMCPCalledFromStdioIsARow(t *testing.T) {
 	s, _ := easeled(t)
 	h := lanGuard(s.Handler())
-	body := func(c mcpserver.MCPCalled) string {
-		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 9, "method": mcpserver.MCPCalledMethod, "params": c})
+	body := func(c mcpserver.Called) string {
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 9, "method": mcpserver.CalledMethod, "params": c})
 		return string(b)
 	}
-	m := readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.MCPCalled{Tool: mcpserver.GenerateImageTool, Millis: 1500, Model: "art/gpt-image-1"})))
+	m := readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.Called{Tool: mcpserver.GenerateImageTool, Millis: 1500, Model: "art/gpt-image-1"})))
 	if m.Error != nil {
 		t.Fatalf("reported: %+v", m)
 	}
-	readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.MCPCalled{Tool: mcpserver.GenerateVideoTool, Millis: 20, Error: "no model makes videos"})))
-	if m := readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.MCPCalled{Tool: "rm_rf"}))); m.Error == nil || m.Error.Code != -32602 {
+	readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.Called{Tool: mcpserver.GenerateVideoTool, Millis: 20, Error: "no model makes videos"})))
+	if m := readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.Called{Tool: "rm_rf"}))); m.Error == nil || m.Error.Code != -32602 {
 		t.Fatalf("another tool: %+v", m)
 	}
 	rows := mcpRows(t)

@@ -27,19 +27,19 @@ import (
 // "API key" in it too. The usage log and Recent calls keep the provider's
 // status and message.
 
-// claudeSignIn is a request whose key is a Claude sign-in: an Anthropic
+// signIn is a request whose key is a Claude sign-in: an Anthropic
 // OAuth access token.
-func claudeSignIn(r *http.Request) bool {
+func signIn(r *http.Request) bool {
 	a := strings.TrimSpace(r.Header.Get("Authorization"))
 	return len(a) > 7 && strings.EqualFold(a[:7], "Bearer ") && strings.HasPrefix(strings.TrimSpace(a[7:]), "sk-ant-oat")
 }
 
-// KeepsSignIn is h, a request with a Claude sign-in (claudeSignIn) told a
+// KeepsSignIn is h, a request with a Claude sign-in (signIn) told a
 // 401 as a 502 in magpie's words, and a 403 too where it says the OAuth
 // token was revoked; no error it is told mentions x-api-key.
 func KeepsSignIn(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !claudeSignIn(r) {
+		if !signIn(r) {
 			h(w, r)
 			return
 		}

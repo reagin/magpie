@@ -26,7 +26,7 @@ func (p Provider) OpenCodePrompt(model, dir string, now time.Time) string {
 		"{{PROVIDER_ID}}", pid,
 		"{{MODEL_ID}}", model,
 		"{{DATE}}", now.Format("Mon Jan 02 2006"),
-		"{{ENV}}", opencode.OpenCodeEnvironment(dir),
+		"{{ENV}}", opencode.Environment(dir),
 	).Replace(strings.TrimRight(opencode.PromptTemplate, "\n"))
 }
 

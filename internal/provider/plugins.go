@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/probelog"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -470,8 +471,8 @@ func pluginCatalog(pp plugin.Provider) []catalog.Model {
 		}
 		// Cursor's own ids no catalog knows: one not named a 1M model
 		// holds what the catalog knows its base to, as the built-in's did
-		if pp.ID == "cursor" && c.Context <= cursorDefaultContext {
-			if n := cursorContext(m.ID, m.Name); c.Context == 0 || n < c.Context {
+		if pp.ID == "cursor" && c.Context <= cursor.DefaultContext {
+			if n := cursor.Context(m.ID, m.Name); c.Context == 0 || n < c.Context {
 				c.Context = n
 			}
 		}

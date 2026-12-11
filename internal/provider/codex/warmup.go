@@ -63,9 +63,9 @@ func ReadWarmState(path string) WarmState {
 	return st
 }
 
-// CodexWarm is what came of looking at one account: the windows it was
+// Warm is what came of looking at one account: the windows it was
 // sent a request for, and why that failed.
-type CodexWarm struct {
+type Warm struct {
 	User    string   `json:"user"`
 	Windows []string `json:"windows"`
 	Err     string   `json:"error,omitempty"`
@@ -127,7 +127,7 @@ func WarmedIn(path string) map[string]time.Time {
 
 // WarmZone is the zone a warm-up's times of day are read in, list's
 // (settings.ClockCodexWarm or ClockClaudeWarm) for user "", an
-// account's own (CodexWarmAtOf) by its name: the one each was set in,
+// account's own (WarmAtOf) by its name: the one each was set in,
 // else this computer's.
 func WarmZone(list string) func(user string) *time.Location {
 	return func(user string) *time.Location {
@@ -140,7 +140,7 @@ func WarmZone(list string) func(user string) *time.Location {
 }
 
 // WarmAts is the ChatGPT accounts' own times of day (settings'
-// CodexWarmAtOf), "" for one that has none.
+// WarmAtOf), "" for one that has none.
 func WarmAts() map[string]string {
 	of := settings.Load().CodexWarmAtOf
 	out := make(map[string]string, len(of))
@@ -153,17 +153,17 @@ func WarmAts() map[string]string {
 	return out
 }
 
-// CodexWarmAtOf is user's own time of day to start its 5-hour window at,
+// WarmAtOf is user's own time of day to start its 5-hour window at,
 // "off" for none; false when it follows settings' CodexWarmAts.
-func CodexWarmAtOf(user string) (string, bool) {
+func WarmAtOf(user string) (string, bool) {
 	at, ok := settings.Shared().CodexWarmAtOf[strings.ToLower(strings.TrimSpace(user))]
 	return at, ok
 }
 
-// SetCodexWarmAt gives user a time of day of its own ("06:00"), set in
+// SetWarmAt gives user a time of day of its own ("06:00"), set in
 // zone (the browser's, "" for this computer's), none ("off"), or, "", has
 // it follow settings' CodexWarmAts again.
-func SetCodexWarmAt(user, at, zone string) error {
+func SetWarmAt(user, at, zone string) error {
 	user = strings.ToLower(strings.TrimSpace(user))
 	if user == "" {
 		return fmt.Errorf("which ChatGPT account?")

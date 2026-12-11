@@ -100,10 +100,10 @@ func isolatedTests(m *testing.M) (int, error) {
 	testenv.ClearProxy()
 	// The fakes of ChatGPT's backend read turns plain; codex_zstd_test's
 	// send them zstd, as the real one is sent.
-	providercodex.CodexZstdForTests(false)
+	providercodex.ZstdForTests(false)
 	// So do the fakes of OpenCode's gateway; opencode_gzip_test's get
 	// bodies gzipped, as OpenCode 2.4.3 and later send them.
-	opencode.OpenCodeGzipForTests(false)
+	opencode.GzipForTests(false)
 	// and speak HTTP: codex_socket_test's fakes speak the WebSocket
 	codex.SocketOff.Store(true)
 	// Finding an inert CLI also prevents discovery from falling back to

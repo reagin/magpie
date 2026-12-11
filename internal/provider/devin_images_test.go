@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -24,7 +25,7 @@ import (
 func TestDevinImagesFromModelConfigs(t *testing.T) {
 	home := claudeHome(t)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
-	creds := DevinCredentialsPath()
+	creds := devin.CredentialsPath()
 	os.MkdirAll(filepath.Dir(creds), 0o700)
 	os.WriteFile(creds, []byte("windsurf_api_key = \"devin-session-token$k\"\n"), 0o600)
 
@@ -79,7 +80,7 @@ X
 		t.Fatalf("GetCliModelConfigs was asked with %q", asked)
 	}
 	images := map[string]Entry{}
-	for _, m := range devinModels(families) {
+	for _, m := range devin.Models(families) {
 		images[m.ID] = entryFor(Provider{ID: "devin"}, m, settings.Settings{})
 	}
 	for id, want := range map[string]bool{"swe-2": true, "glm-5.2": false} {

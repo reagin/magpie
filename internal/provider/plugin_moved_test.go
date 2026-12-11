@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -218,14 +219,14 @@ func TestMovedSignInAsBuiltIn(t *testing.T) {
 	pluginOwnUser = func(string) string { return "" }
 	t.Cleanup(func() { pluginOwnUser = old })
 	exe := filepath.Join(home, "bin", "devin")
-	oldExe := DevinExecutable
-	DevinExecutable = func() string {
+	oldExe := devin.Executable
+	devin.Executable = func() string {
 		if grok.IsFile(exe) {
 			return exe
 		}
 		return ""
 	}
-	t.Cleanup(func() { DevinExecutable = oldExe })
+	t.Cleanup(func() { devin.Executable = oldExe })
 	// an early failure ends the test with the install still held: the
 	// fake then gives up without touching the test that has gone
 	release, ended := make(chan struct{}), make(chan struct{})

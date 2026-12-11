@@ -10,10 +10,11 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 func TestParseDevinStatus(t *testing.T) {
-	user, plan, ok := parseDevinStatus(`Logged in (via Devin).
+	user, plan, ok := devin.ParseStatus(`Logged in (via Devin).
 
 Credentials:
   File:              /home/u/.local/share/devin/credentials.toml
@@ -32,18 +33,18 @@ Account:
 	if !ok || user != "someuser@example.com" || plan != "Devin Pro" {
 		t.Fatalf("user=%q plan=%q ok=%v", user, plan, ok)
 	}
-	if _, _, ok := parseDevinStatus("Not logged in."); ok {
+	if _, _, ok := devin.ParseStatus("Not logged in."); ok {
 		t.Fatal("a signed-out status parsed as signed in")
 	}
 	// no email field: the handle still identifies the account
-	user, _, ok = parseDevinStatus("Logged in (via Devin).\n\nUser:\n  Name:  handle\n")
+	user, _, ok = devin.ParseStatus("Logged in (via Devin).\n\nUser:\n  Name:  handle\n")
 	if !ok || user != "handle" {
 		t.Fatalf("handle fallback: %q %v", user, ok)
 	}
 }
 
 func TestParseDevinModels(t *testing.T) {
-	families := parseDevinModels([]byte(`{"families":[
+	families := devin.ParseModels([]byte(`{"families":[
 		{"family_label":"SWE-2","family_uid":"swe-2","slug":"swe-2","aliases":["swe"],
 		 "variants":[{"model_uid":"swe-2-max","label":"SWE-2 Max","max_context_tokens":262000,"max_output_tokens":128000},
 		             {"model_uid":"swe-2-min","label":"SWE-2 Min"}]},
@@ -63,7 +64,7 @@ func TestParseDevinModels(t *testing.T) {
 	if f.Models[0].Context != 262000 || f.Models[0].Output != 128000 {
 		t.Fatalf("a variant's numbers: %+v", f.Models[0])
 	}
-	flat := devinModelsFlatten(families)
+	flat := devin.ModelsFlatten(families)
 	if len(flat) != 7 || flat[0].ID != "swe-2" || flat[1].ID != "swe-2-max" || flat[4].ID != "claude-opus-5-5-high" {
 		t.Fatalf("flat: %v", flat)
 	}
@@ -93,7 +94,7 @@ func TestParseDevinModels(t *testing.T) {
 			t.Fatalf("provider: %v", m)
 		}
 	}
-	if parseDevinModels([]byte("not json")) != nil || parseDevinModels([]byte(`{"families":[]}`)) != nil {
+	if devin.ParseModels([]byte("not json")) != nil || devin.ParseModels([]byte(`{"families":[]}`)) != nil {
 		t.Fatal("bad payloads must not parse")
 	}
 }
@@ -101,7 +102,7 @@ func TestParseDevinModels(t *testing.T) {
 func TestWithDevinContexts(t *testing.T) {
 	// the CLI list last read is the truth for what it names: models.dev has no
 	// swe-2, and its glm-5.2 (1M) isn't the 200K Devin serves
-	devinFamiliesCached([]DevinFamily{
+	devinFamiliesCached([]devin.Family{
 		{UID: "swe-2", Label: "SWE-2", Models: []catalog.Model{{ID: "swe-2-high", Context: 262000, Output: 128000}}},
 		{UID: "glm-5.2", Label: "GLM-5.2", Models: []catalog.Model{
 			{ID: "glm-5-2", Context: 200000, Output: 128000},
@@ -147,19 +148,19 @@ func TestDevinCredentialsPath(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
-	got := DevinCredentialsPath()
+	got := devin.CredentialsPath()
 	if got != filepath.Join(home, "data", "devin", "credentials.toml") {
 		t.Fatalf("path: %q", got)
 	}
 	t.Setenv("XDG_DATA_HOME", "")
-	if got := DevinCredentialsPath(); got != filepath.Join(home, ".local", "share", "devin", "credentials.toml") {
+	if got := devin.CredentialsPath(); got != filepath.Join(home, ".local", "share", "devin", "credentials.toml") {
 		t.Fatalf("default path: %q", got)
 	}
 	_ = os.Getenv("HOME")
 }
 
 func TestDevinCredentials(t *testing.T) {
-	b := string(devinCredentials(`k"ey`, "", "", ""))
+	b := string(devin.Credentials(`k"ey`, "", "", ""))
 	for _, want := range []string{
 		`windsurf_api_key = "k\"ey"`,
 		`api_server_url = "https://server.codeium.com"`,
@@ -200,10 +201,10 @@ func shellFakes(t *testing.T) {
 func fakeDevin(t *testing.T, exe string) {
 	t.Helper()
 	shellFakes(t)
-	old := DevinExecutable
-	DevinExecutable = func() string { return exe }
+	old := devin.Executable
+	devin.Executable = func() string { return exe }
 	t.Cleanup(func() {
-		DevinExecutable = old
+		devin.Executable = old
 		devinStatus.Lock()
 		devinStatus.user, devinStatus.plan, devinStatus.ok = "", "", false
 		devinStatus.Unlock()
@@ -237,12 +238,12 @@ func TestAskDevinStatus(t *testing.T) {
 		{"fails, no key", `exit 1`, false, "", true},
 		{"prints something else", `echo 'Something went wrong'`, true, "", false},
 	} {
-		creds := DevinCredentialsPath()
+		creds := devin.CredentialsPath()
 		if c.creds {
 			if err := os.MkdirAll(filepath.Dir(creds), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(creds, devinCredentials("devin-session-token$k", "", "", ""), 0o600); err != nil {
+			if err := os.WriteFile(creds, devin.Credentials("devin-session-token$k", "", "", ""), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		} else if err := os.Remove(creds); err != nil && !os.IsNotExist(err) {
@@ -264,11 +265,11 @@ func TestDevinStatusKeepsTheAccount(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	exe := filepath.Join(home, "devin")
 	fakeDevin(t, exe)
-	creds := DevinCredentialsPath()
+	creds := devin.CredentialsPath()
 	if err := os.MkdirAll(filepath.Dir(creds), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(creds, devinCredentials("devin-session-token$k", "", "", ""), 0o600); err != nil {
+	if err := os.WriteFile(creds, devin.Credentials("devin-session-token$k", "", "", ""), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -346,7 +347,7 @@ func TestDevinModelEffort(t *testing.T) {
 		"glm-5-2-1m":                {"glm-5-2-1m", ""},
 		"swe-1-6-fast":              {"swe-1-6-fast", ""},
 	} {
-		if m, e := DevinModelEffort(id); m != want[0] || e != want[1] {
+		if m, e := devin.ModelEffort(id); m != want[0] || e != want[1] {
 			t.Errorf("DevinModelEffort(%q) = %q, %q; want %q, %q", id, m, e, want[0], want[1])
 		}
 	}

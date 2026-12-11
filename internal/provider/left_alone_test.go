@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // A provider switched off, or whose account was removed from magpie, gets
@@ -22,7 +23,7 @@ import (
 // stale, as minutes passing leave them.
 func TestLeftAloneRunsNoCLI(t *testing.T) {
 	shellFakes(t)
-	findDevin := DevinExecutable
+	findDevin := devin.Executable
 	home := claudeHome(t)
 	claudeSignIn(t, home, time.Now().Add(24*time.Hour))
 	writeFile(t, filepath.Join(home, ".claude.json"), map[string]any{"oauthAccount": map[string]any{"emailAddress": "me@example.com"}})
@@ -34,7 +35,7 @@ func TestLeftAloneRunsNoCLI(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
 	// the real lookups, which find them on PATH
-	claudeExecutable, DevinExecutable = claudecode.Find, findDevin
+	claudeExecutable, devin.Executable = claudecode.Find, findDevin
 	forgetClaudeStatus()
 	forgetCursorStatus()
 	t.Cleanup(func() { forgetClaudeStatus(); forgetCursorStatus() })

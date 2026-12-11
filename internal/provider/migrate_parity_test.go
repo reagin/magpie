@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // A built-in moved onto its plugin offers the reasoning levels it did for
@@ -89,7 +90,7 @@ func TestDevinOwnMovesWithPlan(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", data)
 	t.Setenv("APPDATA", data) // where Windows' Devin CLI keeps it
 	os.MkdirAll(filepath.Join(data, "devin"), 0o700)
-	if err := os.WriteFile(filepath.Join(data, "devin", "credentials.toml"), devinCredentials("cog_own_key_1234", "", "", ""), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(data, "devin", "credentials.toml"), devin.Credentials("cog_own_key_1234", "", "", ""), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	devinStatus.Lock()

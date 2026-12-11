@@ -9,7 +9,7 @@
 | 层 | 包 | 说明 |
 | --- | --- | --- |
 | 基础库 | `platform/`、`settings/` | 与业务无关的通用能力 |
-| 领域 | `provider/`（及它导入的 `provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok`、`provider/catalog`、`provider/qoder`）、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
+| 领域 | `provider/`（及它导入的 `provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok`、`provider/devin`、`provider/catalog`、`provider/qoder`）、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
 | 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude`、`gateway/mcpserver`；计划中：`gateway/wire/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
@@ -70,6 +70,6 @@
 | 4 | `gateway/websearch`：搜索接口的答案与错误、密钥休息、搜索范围、引用；`gateway/toolschema`：各家工具 JSON Schema 的改写；`gateway/picture`：请求里的图片；`fastjson` 收下按位置改写 JSON 的函数。`gateway/mcpserver`：MCP 的消息、hub 与自有服务器的工具，处理请求的 `Server` 方法留在网关里同名的 `mcp_*.go`、`hub_*.go`、`*_mcp.go` | 已完成 |
 | 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
 | 6 | `gateway/backend`：订阅后端共用的工具形状与令牌；`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude` 已拆出（Server 上的方法留在 gateway 的 `cursor_serve.go`、`codex_*.go`、`claude_*.go`，与子包里的文件同名对应） | 已完成 |
-| 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包；`provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok` 已拆出（留在 provider 的 `codex_*.go`、`claude_*.go`、`agy_*.go`、`copilot_*.go`、`opencode_*.go`、`cursor*.go`、`grok*.go` 管账号列表与额度汇总，与子包里的文件同名对应） | 进行中 |
+| 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包；`provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok`、`provider/devin` 已拆出（留在 provider 的 `codex_*.go`、`claude_*.go`、`agy_*.go`、`copilot_*.go`、`opencode_*.go`、`cursor*.go`、`grok*.go`、`devin*.go` 管账号列表与额度汇总，与子包里的文件同名对应） | 进行中 |
 | 8 | `usage/sessions`、`usage`、`plugin` | 待做 |
 | 9 | `admin/api`：`providers.go` 按职责拆开（路由、单个动作的处理、JSON 结构、单个服务商的信息、休息原因、输入解析、登录），同一主题的文件用同一前缀（`provider_*`、`signin_*`、`model_*`、`group_*`） | 已完成 |

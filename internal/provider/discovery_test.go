@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -134,7 +135,7 @@ func TestAccountDiscoveryOffReadsNoSignIn(t *testing.T) {
 		filepath.Join(cfg, "github-copilot", "apps.json"),
 		filepath.Join(cfg, "github-copilot", "hosts.json"),
 		cursorAuthFile(),
-		DevinCredentialsPath(),
+		devin.CredentialsPath(),
 		filepath.Join(geminiDir(), "oauth_creds.json"),
 		zcodeCredentialsPath(),
 		cmdAuthPath(),

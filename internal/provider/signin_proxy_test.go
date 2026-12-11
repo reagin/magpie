@@ -17,6 +17,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // setProxies gives subscription id a proxy of its own, and its accounts
@@ -354,7 +355,7 @@ func TestDevinCLIGoesThroughItsProxy(t *testing.T) {
 	data := filepath.Join(home, "data")
 	t.Setenv("XDG_DATA_HOME", data)
 	os.MkdirAll(filepath.Join(data, "devin"), 0o700)
-	own := string(devinCredentials("devin-session-token$own", "", "", ""))
+	own := string(devin.Credentials("devin-session-token$own", "", "", ""))
 	os.WriteFile(filepath.Join(data, "devin", "credentials.toml"), []byte(own), 0o600)
 	// a CLI that notes the proxy it was run with, and says whose key is in
 	// the credentials.toml of its data folder
@@ -381,7 +382,7 @@ Account:
 	setProxies(t, "devin", sub, map[string]string{"dev@example.com": mine, "two@example.com": picked})
 	// the CLI's own account, and a second one in a home of magpie's
 	two, _ := newDevinHome()
-	os.WriteFile(devinCredentialsAt(two), devinCredentials("devin-session-token$two", "", "", ""), 0o600)
+	os.WriteFile(devin.CredentialsAt(two), devin.Credentials("devin-session-token$two", "", "", ""), 0o600)
 	writeLogins([]savedLogin{
 		{Agent: "devin", User: "dev@example.com", On: true, First: true},
 		{Agent: "devin", User: "two@example.com", Home: two, On: true},

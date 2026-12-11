@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/provider/grok"
 )
 
@@ -100,7 +101,7 @@ func TestMoveDevin(t *testing.T) {
 	data := filepath.Join(home, "data")
 	t.Setenv("XDG_DATA_HOME", data)
 	os.MkdirAll(filepath.Join(data, "devin"), 0o700)
-	os.WriteFile(DevinCredentialsPath(), devinCredentials("key-own", "", "", ""), 0o600)
+	os.WriteFile(devin.CredentialsPath(), devin.Credentials("key-own", "", "", ""), 0o600)
 	exe := filepath.Join(home, "devin")
 	testenv.Program(t, exe, "#!/bin/sh\n"+devinSigned+"\n")
 	fakeDevin(t, exe)
@@ -110,7 +111,7 @@ func TestMoveDevin(t *testing.T) {
 	firstAsk = time.Minute
 	t.Cleanup(func() { firstAsk = old })
 	two, _ := newDevinHome()
-	os.WriteFile(devinCredentialsAt(two), devinCredentials("key-two", "https://eu.codeium.com", "", ""), 0o600)
+	os.WriteFile(devin.CredentialsAt(two), devin.Credentials("key-two", "https://eu.codeium.com", "", ""), 0o600)
 	writeLogins([]savedLogin{{Agent: "devin", User: "two@example.com", Plan: "Devin Max", Home: two, On: true, First: true}})
 
 	out, before, after := moveAndBack(t, "devin",
@@ -149,7 +150,7 @@ func TestMoveDevin(t *testing.T) {
 	if k, s, _ := DevinAuthAt(two); k != "key-two" || s != "https://eu.codeium.com" {
 		t.Fatalf("two's credentials %s %s", k, s)
 	}
-	if b, _ := os.ReadFile(DevinCredentialsPath()); !strings.Contains(string(b), "key-own") {
+	if b, _ := os.ReadFile(devin.CredentialsPath()); !strings.Contains(string(b), "key-own") {
 		t.Fatalf("the CLI's own changed: %s", b)
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // Work in flight that the whole process shares, begun inside a test's
@@ -146,7 +147,7 @@ func TestDevinListInABubbleWaitedOutside(t *testing.T) {
 		}
 		return n >= 2
 	}
-	var outside []DevinFamily
+	var outside []devin.Family
 	var outsideErr error
 	acrossABubble(t, func() bool {
 		devinFamiliesCache.Lock()

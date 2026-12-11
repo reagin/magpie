@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -74,7 +75,7 @@ func TestDevinRouterPicksNotServed(t *testing.T) {
 		t.Fatalf("providers.json: %s (%v)", b, err)
 	}
 	for _, q := range f.Providers {
-		if q.ID == "devin" && (slices.ContainsFunc(q.Models, devinRouter) || slices.ContainsFunc(q.Delisted, devinRouter)) {
+		if q.ID == "devin" && (slices.ContainsFunc(q.Models, devin.Router) || slices.ContainsFunc(q.Delisted, devin.Router)) {
 			t.Fatalf("saved %v, set aside %v", q.Models, q.Delisted)
 		}
 	}

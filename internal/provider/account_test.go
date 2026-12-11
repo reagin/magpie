@@ -24,6 +24,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // fakeJWT is a token whose payload is the given claims; nobody checks the
@@ -79,7 +80,7 @@ func isolate(t testing.TB) {
 	// nor a read a test before it left running, though it isolated nothing
 	endReadsOut(t, "before the test")
 	oldBase, oldExe := claudeBase, claudeExecutable
-	oldDevin := DevinExecutable
+	oldDevin := devin.Executable
 	// a read this test leaves running ends with it (#3174): registered
 	// first, this runs after every other cleanup, with the test's fakes
 	// let go
@@ -90,7 +91,7 @@ func isolate(t testing.TB) {
 	downloadClaudeCode = func(context.Context) error { return errors.New("no Claude Code download in tests") }
 	t.Cleanup(func() { downloadClaudeCode = oldDownload })
 	// the machine's own devin, if it has one, is no test's
-	DevinExecutable = func() string { return "" }
+	devin.Executable = func() string { return "" }
 	// nor the login shell's Gemini key (agy's, import_agy.go)
 	oldAgyEnv := agyLoginEnv
 	agyLoginEnv = func(string) string { return "" }
@@ -125,7 +126,7 @@ func isolate(t testing.TB) {
 	forgetSIWCTwins()
 	t.Cleanup(func() {
 		claudeBase, claudeExecutable = oldBase, oldExe
-		DevinExecutable = oldDevin
+		devin.Executable = oldDevin
 		forgetClaudeCredential()
 		forgetClaudeStatus()
 		devinStatus.forget()

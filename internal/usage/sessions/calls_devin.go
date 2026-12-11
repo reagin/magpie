@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // Devin CLI's calls (aohan0905 on X: Usage counted none of them). Devin's
@@ -47,7 +47,7 @@ func DevinCLIDirs() []string {
 	if d := appdir.Getenv("DEVIN_SESSIONS_DIR"); d != "" {
 		out = append(out, filepath.Join(d, "cli"))
 	}
-	d := filepath.Join(filepath.Dir(provider.DevinCredentialsPath()), "cli")
+	d := filepath.Join(filepath.Dir(devin.CredentialsPath()), "cli")
 	if len(out) == 0 || out[0] != d {
 		out = append(out, d)
 	}
@@ -272,7 +272,7 @@ func devinCall(st *callFile, m devinMessage) (Call, bool) {
 	if err != nil {
 		return Call{}, false
 	}
-	model, effort := provider.DevinModelEffort(md.Model)
+	model, effort := devin.ModelEffort(md.Model)
 	c := Call{Agent: "devin", Time: t, Session: st.Session, Model: st.str(model), Effort: st.str(effort),
 		Tokens: Tokens{Input: *md.Metrics.Input, Output: *md.Metrics.Output}}
 	if p := md.Metrics.CacheRead; p != nil {

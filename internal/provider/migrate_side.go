@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/provider/grok"
 )
 
@@ -80,10 +81,10 @@ func init() {
 					}
 					home = h
 				}
-				if err := os.MkdirAll(filepath.Dir(devinCredentialsAt(home)), 0o700); err != nil {
+				if err := os.MkdirAll(filepath.Dir(devin.CredentialsAt(home)), 0o700); err != nil {
 					return ls, "", err
 				}
-				if err := writePrivate(devinCredentialsAt(home), devinCredentials(key, str(md["server"]), "", "")); err != nil {
+				if err := writePrivate(devin.CredentialsAt(home), devin.Credentials(key, str(md["server"]), "", "")); err != nil {
 					return ls, "", err
 				}
 			}

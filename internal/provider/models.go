@@ -22,6 +22,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -93,7 +94,7 @@ func (p Provider) listed() []catalog.Model {
 		case "cursor":
 			live = cursor.WithoutCapacity(cursor.CollapseModels(cursor.WithContexts(live)))
 		case "devin":
-			live = withDevinContexts(devinCollapse(live, devinCached(), p.Models))
+			live = withDevinContexts(devin.Collapse(live, devinCached(), p.Models))
 		case WorkBuddyAIID:
 			// a list saved before its GLM models were known to drop
 			// images says they take them (wbSite.textOnly)
@@ -127,7 +128,7 @@ func (p Provider) listed() []catalog.Model {
 	}
 	if signedIn {
 		if p.ID == "devin" { // with the variants the user picked
-			return withDevinContexts(devinCollapse(known, nil, p.Models))
+			return withDevinContexts(devin.Collapse(known, nil, p.Models))
 		}
 		// named as a fetched list is: Codex's "GPT-6.2-Sol" as OpenAI
 		// names it, a plugin's bare ids by the model's name
@@ -2675,7 +2676,7 @@ func (p Provider) Known(model string) []string {
 	// one of Devin's variants an agent was set to, which the list offers as
 	// its family: the one effort its id runs at, whatever effort is asked
 	if p.ID == "devin" {
-		if l := devinEffortOf(model); l != "" {
+		if l := devin.EffortOf(model); l != "" {
 			return []string{l}
 		}
 	}
@@ -2701,7 +2702,7 @@ func (p Provider) KnownBorrowed(model string) bool {
 			return len(m.Efforts) == 0 && m.Provider == "" && len(borrowedEfforts(m.ID)) > 0
 		}
 	}
-	if p.ID == "devin" && devinEffortOf(model) != "" {
+	if p.ID == "devin" && devin.EffortOf(model) != "" {
 		return false
 	}
 	if _, ok := catalog.ListedBy(p.Catalogs(), model); ok {

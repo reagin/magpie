@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // Devin CLI's sessions on the Sessions page, in its search and in the
@@ -190,7 +190,7 @@ func devinTranscript(path string, add func(bool, Part) bool) error {
 			}
 			return add(true, p)
 		case "assistant":
-			model, _ := provider.DevinModelEffort(m.Metadata.Model)
+			model, _ := devin.ModelEffort(m.Metadata.Model)
 			if strings.TrimSpace(text) != "" {
 				p := textPart("assistant", text)
 				p.Model = model

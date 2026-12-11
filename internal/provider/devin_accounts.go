@@ -34,15 +34,6 @@ import (
 // devinAccountsDir holds the homes of the Devin accounts magpie signed in.
 func devinAccountsDir() string { return filepath.Join(filepath.Dir(Path()), "devin") }
 
-// devinCredentialsAt is where an account's credentials.toml is: the CLI's
-// own for home "", else the one in magpie's home.
-func devinCredentialsAt(home string) string {
-	if home == "" {
-		return DevinCredentialsPath()
-	}
-	return filepath.Join(home, "devin", "credentials.toml")
-}
-
 // devinCommand runs the devin CLI for an account: the CLI's own for home
 // "", else with magpie's home as its data folder. It goes through the
 // proxy ctx names (a sign-in's), else the account's own (devinProxy), as

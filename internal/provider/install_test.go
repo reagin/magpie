@@ -11,15 +11,16 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // an installer that fails says so, and how to install it by hand: Devin's
 // plugin signs in through the CLI, which is installed first
 func TestSignInInstallFails(t *testing.T) {
 	claudeHome(t)
-	oldExe := DevinExecutable
-	DevinExecutable = func() string { return "" }
-	t.Cleanup(func() { DevinExecutable = oldExe })
+	oldExe := devin.Executable
+	devin.Executable = func() string { return "" }
+	t.Cleanup(func() { devin.Executable = oldExe })
 	oldRun := runInstaller
 	runInstaller = func(ctx context.Context, c agentCLI) ([]byte, error) {
 		return []byte("downloading…\n\x1b[0;31mError: Failed to download\x1b[0m\n"), errors.New("exit status 1")
@@ -63,9 +64,9 @@ func TestWindowsInstallerNotOnCommandLine(t *testing.T) {
 // canceled while installing: the sign-in never starts
 func TestSignInCanceledWhileInstalling(t *testing.T) {
 	claudeHome(t)
-	oldExe := DevinExecutable
-	DevinExecutable = func() string { return "" }
-	t.Cleanup(func() { DevinExecutable = oldExe })
+	oldExe := devin.Executable
+	devin.Executable = func() string { return "" }
+	t.Cleanup(func() { devin.Executable = oldExe })
 	stopped := make(chan struct{})
 	oldRun := runInstaller
 	runInstaller = func(ctx context.Context, c agentCLI) ([]byte, error) {

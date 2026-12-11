@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/provider/grok"
 )
 
@@ -60,7 +61,7 @@ func cliFor(agent string) (agentCLI, bool) {
 			return c.Path
 		}, native: downloadClaudeCode, manual: "magpie install claude-code"}, true
 	case "devin":
-		return agentCLI{Name: "Devin CLI", find: func() string { return DevinExecutable() },
+		return agentCLI{Name: "Devin CLI", find: func() string { return devin.Executable() },
 			sh:    "curl -fsSL https://cli.devin.ai/install.sh | bash",
 			ps:    "irm https://static.devin.ai/cli/setup.ps1 | iex",
 			setup: true}, true

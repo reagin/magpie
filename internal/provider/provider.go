@@ -33,6 +33,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/cursor"
+	"github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/provider/grok"
 	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
@@ -2508,8 +2509,8 @@ func normalize(p Provider) Provider {
 		// picked from the built-in's list before its API was served
 		// (ce8d0e065), which had Adaptive and Fusion: Devin's chat API
 		// serves neither, and they were listed, and refused, ever after
-		p.Models = withoutDevinRouters(p.Models)
-		p.Delisted = withoutDevinRouters(p.Delisted)
+		p.Models = devin.WithoutRouters(p.Models)
+		p.Delisted = devin.WithoutRouters(p.Delisted)
 	}
 	p.Fallback = cleanList(p.Fallback)
 	// a provider saved under an id a preset carried before (presetAliases:

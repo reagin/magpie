@@ -7,12 +7,13 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/devin"
 )
 
 // devinListed is a CLI list the way Devin gives it: families whose
 // variants are the family at an effort, in either spelling, and variants
 // that are no effort at all.
-var devinListed = []DevinFamily{
+var devinListed = []devin.Family{
 	{UID: "swe-2", Label: "SWE-2", Aliases: []string{"swe"}, Models: []catalog.Model{
 		{ID: "swe-2-low", Name: "SWE-2 Low", Provider: "devin", Context: 262000, Output: 128000},
 		{ID: "swe-2-medium", Name: "SWE-2 Medium", Provider: "devin", Context: 262000, Output: 128000},
@@ -46,12 +47,12 @@ func devinOffered(ms []catalog.Model) string {
 // that is no effort (a 1M window) stays a model of its own, and a family's
 // fast variants are one more model, the family's fast run.
 func TestDevinModelsOfferFamilies(t *testing.T) {
-	got := devinOffered(devinModels(devinListed))
+	got := devinOffered(devin.Models(devinListed))
 	want := "swe-2|low,medium,high,max swe-2-fast|low,high claude-sonnet-5-5|medium,high claude-sonnet-5-5-fast|high glm-5.2| glm-5-2| glm-5-2-1m| kimi-k3|"
 	if got != want {
 		t.Fatalf("offered\n %s\nwant\n %s", got, want)
 	}
-	for _, m := range devinModels(devinListed) {
+	for _, m := range devin.Models(devinListed) {
 		if m.ID == "swe-2" && (m.Name != "SWE-2" || m.Context != 262000) {
 			t.Fatalf("a family keeps its name and window: %+v", m)
 		}
@@ -65,15 +66,15 @@ func TestDevinModelsOfferFamilies(t *testing.T) {
 // the same way once the CLI list is read, but for the variants the user
 // picked: those stay, at the one effort each id is at.
 func TestDevinCollapseKeepsPickedVariants(t *testing.T) {
-	flat := devinModelsFlatten(devinListed)
-	got := devinOffered(devinCollapse(flat, devinListed, []string{"swe-2-medium", "MODEL_CLAUDE_SONNET_5_5_MEDIUM", "claude-sonnet-5-5-high-fast"}))
+	flat := devin.ModelsFlatten(devinListed)
+	got := devinOffered(devin.Collapse(flat, devinListed, []string{"swe-2-medium", "MODEL_CLAUDE_SONNET_5_5_MEDIUM", "claude-sonnet-5-5-high-fast"}))
 	want := "swe-2|low,medium,high,max swe-2-fast|low,high swe-2-medium|medium claude-sonnet-5-5|medium,high claude-sonnet-5-5-fast|high MODEL_CLAUDE_SONNET_5_5_MEDIUM|medium claude-sonnet-5-5-high-fast|high glm-5.2| glm-5-2| glm-5-2-1m| kimi-k3|"
 	if got != want {
 		t.Fatalf("collapsed\n %s\nwant\n %s", got, want)
 	}
 	// a list already collapsed, with no CLI list read: a picked variant is
 	// added back at its effort, one nobody knows of isn't
-	got = devinOffered(devinCollapse(devinModels(devinListed), nil, []string{"swe-2-high", "made-up"}))
+	got = devinOffered(devin.Collapse(devin.Models(devinListed), nil, []string{"swe-2-high", "made-up"}))
 	if !strings.HasSuffix(got, " kimi-k3| swe-2-high|high") {
 		t.Fatalf("picked back: %s", got)
 	}
@@ -108,7 +109,7 @@ func TestDevinVariantIn(t *testing.T) {
 		{"glm-5.2-fast", "high", "glm-5.2-fast"},
 		{"unknown", "high", "unknown"},
 	} {
-		if got := devinVariantIn(devinListed, c.model, c.effort); got != c.want {
+		if got := devin.VariantIn(devinListed, c.model, c.effort); got != c.want {
 			t.Errorf("%s at %q: %s, want %s", c.model, c.effort, got, c.want)
 		}
 	}
@@ -125,7 +126,7 @@ func TestDevinEfforts(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	devinFamiliesCached(devinListed)
 	t.Cleanup(func() { devinFamiliesCached(nil) })
-	if err := catalog.SaveLive("devin", "", devinModels(devinListed)); err != nil {
+	if err := catalog.SaveLive("devin", "", devin.Models(devinListed)); err != nil {
 		t.Fatal(err)
 	}
 	p := Provider{ID: "devin", Models: []string{"swe-2", "swe-2-medium"}}
@@ -149,7 +150,7 @@ func TestDevinEfforts(t *testing.T) {
 // fast with no effort before it (swe-1-6-fast, its own family) stays itself
 // and isn't taken for swe-1.6's fast run.
 func TestDevinTiers(t *testing.T) {
-	families := []DevinFamily{
+	families := []devin.Family{
 		{UID: "claude-opus-5-5", Label: "Claude Opus 5.5", Models: []catalog.Model{
 			{ID: "claude-opus-5-5-medium"}, {ID: "claude-opus-5-5-low"}, {ID: "claude-opus-5-5-high"},
 			{ID: "claude-opus-5-5-low-fast"}, {ID: "claude-opus-5-5-medium-fast"}, {ID: "claude-opus-5-5-max-fast"},
@@ -161,7 +162,7 @@ func TestDevinTiers(t *testing.T) {
 		{UID: "swe-1.6", Label: "SWE-1.6", Models: []catalog.Model{{ID: "swe-1-6"}}},
 		{UID: "swe-1.6-fast", Label: "SWE-1.6 Fast", Models: []catalog.Model{{ID: "swe-1-6-fast"}}},
 	}
-	got := devinOffered(devinModels(families))
+	got := devinOffered(devin.Models(families))
 	want := "claude-opus-5-5|low,medium,high claude-opus-5-5-fast|low,medium,max gpt-6-sol|none,medium,high gpt-6-sol-priority|none,high swe-1.6| swe-1.6-fast|"
 	if got != want {
 		t.Fatalf("offered\n %s\nwant\n %s", got, want)
@@ -174,7 +175,7 @@ func TestDevinTiers(t *testing.T) {
 		{"gpt-6-sol-priority", "", "gpt-6-sol-high-priority"}, // medium, the family default
 		{"swe-1.6-fast", "high", "swe-1-6-fast"},
 	} {
-		if got := devinVariantIn(families, c.model, c.effort); got != c.want {
+		if got := devin.VariantIn(families, c.model, c.effort); got != c.want {
 			t.Errorf("%s at %q: %s, want %s", c.model, c.effort, got, c.want)
 		}
 	}
@@ -187,27 +188,27 @@ func TestDevinTiers(t *testing.T) {
 		{"swe-1-6-fast", "swe-1-6-fast", ""},
 		{"gone-model-high", "gone-model-high", ""},
 	} {
-		m, e := DevinSplit(families, c.id)
+		m, e := devin.Split(families, c.id)
 		if m != c.model || e != c.effort {
 			t.Errorf("split %s: %s at %q, want %s at %q", c.id, m, e, c.model, c.effort)
 		}
-		if back := DevinPick(families, m, e); back != c.id {
+		if back := devin.Pick(families, m, e); back != c.id {
 			t.Errorf("pick %s at %q: %s, want %s", m, e, back, c.id)
 		}
 	}
-	if got := DevinPick(families, "claude-opus-5-5-fast", ""); got != "claude-opus-5-5-medium-fast" {
+	if got := devin.Pick(families, "claude-opus-5-5-fast", ""); got != "claude-opus-5-5-medium-fast" {
 		t.Errorf("a fast run with no effort is its variant at the family's default: %s", got)
 	}
 	// the agent's picker has Adaptive and Fusion too, which Devin's own
 	// agent runs, as one model each
-	withOwn := append([]DevinFamily{{UID: "Adaptive", Label: "Adaptive", Models: []catalog.Model{{ID: "adaptive"}}}}, families...)
-	if got := devinOffered(DevinOffered(withOwn)); !strings.HasPrefix(got, "Adaptive| claude-opus-5-5|") {
+	withOwn := append([]devin.Family{{UID: "Adaptive", Label: "Adaptive", Models: []catalog.Model{{ID: "adaptive"}}}}, families...)
+	if got := devinOffered(devin.Offered(withOwn)); !strings.HasPrefix(got, "Adaptive| claude-opus-5-5|") {
 		t.Errorf("offered to the agent: %s", got)
 	}
 }
 
 // devinFamiliesCached stands in for a model list read from the CLI.
-func devinFamiliesCached(families []DevinFamily) {
+func devinFamiliesCached(families []devin.Family) {
 	devinFamiliesCache.Lock()
 	devinFamiliesCache.families, devinFamiliesCache.at = families, time.Now()
 	devinFamiliesCache.failed, devinFamiliesCache.err = time.Time{}, nil

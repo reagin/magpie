@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -45,7 +46,7 @@ func (s *Server) drawModelScope(ctx context.Context, p provider.Provider, model 
 	if len(d.Images) > 0 { // its edit models take the images by URL
 		var urls []string
 		for _, pic := range d.Images {
-			urls = append(urls, pic.dataURL())
+			urls = append(urls, pic.DataURL())
 		}
 		req["image_url"] = urls
 	}
@@ -69,7 +70,7 @@ func (s *Server) drawModelScope(ctx context.Context, p provider.Provider, model 
 }
 
 // modelScopeTask draws one image: starts the task, then asks after it.
-func (s *Server) modelScopeTask(ctx context.Context, p provider.Provider, base string, body []byte) ([]picture, int, error) {
+func (s *Server) modelScopeTask(ctx context.Context, p provider.Provider, base string, body []byte) ([]media.Picture, int, error) {
 	async := http.Header{"X-Modelscope-Async-Mode": {"true"}}
 	var b []byte
 	var code int
@@ -154,16 +155,16 @@ type modelScopeResult struct {
 	} `json:"images"`
 }
 
-func (r modelScopeResult) pictures() []picture {
-	var out []picture
+func (r modelScopeResult) pictures() []media.Picture {
+	var out []media.Picture
 	for _, u := range r.Output {
 		if u != "" {
-			out = append(out, picture{URL: u})
+			out = append(out, media.Picture{URL: u})
 		}
 	}
 	for _, im := range r.Images {
 		if im.URL != "" {
-			out = append(out, picture{URL: im.URL})
+			out = append(out, media.Picture{URL: im.URL})
 		}
 	}
 	return out

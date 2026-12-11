@@ -9,6 +9,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -70,29 +71,7 @@ func upstreamTold(name string, status int, header http.Header, b []byte, msg str
 // providerError is the provider's error message, with its name added only
 // when the upstream did not already put that exact prefix on the message.
 func providerError(p provider.Provider, fallback string, body []byte) string {
-	return nameOnce(p, provider.APIError(body, fallback))
-}
-
-// nameOnce is msg, the provider's words, with the provider's name before
-// them, unless the words already begin with that exact "<name>:": a
-// plugin or relay that names itself was told "Google AI Studio: Google
-// AI Studio: …" (#8184, plugins#1750). msg may be the error object a
-// stream's error event held, as it was said: its message is what is
-// looked at then.
-func nameOnce(p provider.Provider, msg string) string {
-	words := msg
-	if t := strings.TrimSpace(msg); strings.HasPrefix(t, "{") && gjson.Valid(t) {
-		for _, k := range []string{"message", "error.message"} {
-			if m := gjson.Get(t, k); m.Type == gjson.String {
-				words = m.String()
-				break
-			}
-		}
-	}
-	if strings.HasPrefix(words, p.Name+":") {
-		return msg
-	}
-	return p.Name + ": " + msg
+	return media.NameOnce(p, provider.APIError(body, fallback))
 }
 
 // upstreamNamed is what a vendor named its error by, as the first line

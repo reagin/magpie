@@ -42,6 +42,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -64,10 +65,6 @@ type wbVideoSpec struct {
 	LastNeedsFirstFrame bool     `json:"lastFrameRequiresFirstFrame"`
 }
 
-// filmsWorkBuddy is whether p is a WorkBuddy plan, whose video models are
-// those its config lists.
-func filmsWorkBuddy(p provider.Provider) bool { return drawsWorkBuddy(p) }
-
 func (m wbImageModel) films() bool {
 	return m.tagged("text-to-video") || m.tagged("image-to-video")
 }
@@ -87,8 +84,8 @@ func wbVideomakers(p provider.Provider) []catalog.Model {
 
 // wbVideoModel is model as p's config lists it, asking the config when what
 // magpie has is old: ok false when it lists no such video model.
-func (s *Server) wbVideoModel(ctx context.Context, p provider.Provider, model string) (wbImageModel, bool, error) {
-	ms, err := wbImageModelsOf(ctx, s.client, p, true)
+func wbVideoModel(ctx context.Context, tr media.Transport, p provider.Provider, model string) (wbImageModel, bool, error) {
+	ms, err := wbImageModelsOf(ctx, tr.Client(), p, true)
 	for _, m := range ms {
 		if m.ID == model && m.films() {
 			return m, true, nil
@@ -151,7 +148,7 @@ func wbResolutionFor(size string, rs []string) string {
 
 // wbVideoText reads a field of the caller's own that WorkBuddy takes as
 // text.
-func wbVideoText(f filming, k string) (string, bool, error) {
+func wbVideoText(f media.Filming, k string) (string, bool, error) {
 	v, ok := f.Extra[k]
 	if !ok || v == nil {
 		return "", false, nil
@@ -169,7 +166,7 @@ func wbVideoText(f filming, k string) (string, bool, error) {
 // when the caller gave a URL, as WorkBuddy's CLI fetches them). What the
 // model can't take is said here, before WorkBuddy is asked and anything
 // is spent.
-func (s *Server) wbVideoBody(ctx context.Context, model string, m wbImageModel, f filming) ([]byte, error) {
+func wbVideoBody(ctx context.Context, tr media.Transport, model string, m wbImageModel, f media.Filming) ([]byte, error) {
 	spec := wbVideoSpec{}
 	if m.Video != nil {
 		spec = *m.Video
@@ -208,7 +205,7 @@ func (s *Server) wbVideoBody(ctx context.Context, model string, m wbImageModel, 
 	// the length: the spec's default, or one within its range
 	seconds := cmp.Or(spec.DefaultSeconds, 5)
 	if f.Seconds != "" {
-		n, err := parseSeconds(strings.TrimSpace(f.Seconds))
+		n, err := media.ParseSeconds(strings.TrimSpace(f.Seconds))
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +252,7 @@ func (s *Server) wbVideoBody(ctx context.Context, model string, m wbImageModel, 
 	audio := spec.DefaultEnableAudio == nil || *spec.DefaultEnableAudio
 	if v, ok := f.Extra["enable_audio"]; ok && v != nil {
 		if f.Form {
-			v = formValue("enable_audio", v, nil)
+			v = media.FormValue("enable_audio", v, nil)
 		}
 		b, isBool := v.(bool)
 		if !isBool {
@@ -296,7 +293,7 @@ func (s *Server) wbVideoBody(ctx context.Context, model string, m wbImageModel, 
 			if a, b, ok := strings.Cut(size, ":"); ok {
 				size = a + "x" + b
 			}
-			ratio = aspectAmong(size, ratios)
+			ratio = media.AspectAmong(size, ratios)
 		}
 		if ratio == "" && strings.Contains(spec.DefaultAspectRatio, ":") {
 			ratio = spec.DefaultAspectRatio
@@ -307,18 +304,18 @@ func (s *Server) wbVideoBody(ctx context.Context, model string, m wbImageModel, 
 	}
 
 	req := map[string]any{"prompt": f.Prompt, "model": model, "seconds": seconds, "negative_prompt": neg, "watermark": true}
-	for k, pic := range map[string]*picture{"image_url": f.Start, "last_image_url": f.End} {
+	for k, pic := range map[string]*media.Picture{"image_url": f.Start, "last_image_url": f.End} {
 		if pic == nil {
 			continue
 		}
-		u := pic.dataURL()
+		u := pic.DataURL()
 		if pic.URL != "" {
 			// WorkBuddy's CLI sends a frame given by URL as its bytes
-			b, mt, err := s.fetchPicture(ctx, pic.URL)
+			b, mt, err := tr.FetchPicture(ctx, pic.URL)
 			if err != nil {
 				return nil, err
 			}
-			u = picture{Mime: mt, Data: b}.dataURL()
+			u = media.Picture{Mime: mt, Data: b}.DataURL()
 		}
 		req[k] = u
 	}
@@ -368,15 +365,15 @@ func wbVideoStarted(p provider.Provider, model string, b []byte) ([]byte, error)
 }
 
 // wbVideoStatus asks WorkBuddy how a video task is going, as a videoState.
-func (s *Server) wbVideoStatus(ctx context.Context, p provider.Provider, vendorID string) (videoState, int, error) {
-	var st videoState
-	model, task, ok := dashScopeTask(vendorID)
+func wbVideoStatus(ctx context.Context, tr media.Transport, p provider.Provider, vendorID string) (media.VideoState, int, error) {
+	var st media.VideoState
+	model, task, ok := media.DashScopeTask(vendorID)
 	if !ok {
 		return st, 404, errors.New("this isn't the id of a video magpie started at WorkBuddy")
 	}
 	body, _ := json.Marshal(map[string]string{"task_id": task})
 	at := strings.TrimRight(p.Base(provider.Chat), "/") + "/videos/tasks"
-	b, code, err := s.sendAs(ctx, p, http.MethodPost, at, "application/json", body, true)
+	b, code, err := tr.Send(ctx, p, http.MethodPost, at, "application/json", body, true, nil)
 	if err != nil {
 		return st, code, err
 	}
@@ -427,24 +424,24 @@ func (s *Server) wbVideoStatus(ctx context.Context, p provider.Provider, vendorI
 // wbVideos is a WorkBuddy plan's: the video models its config lists, at
 // <base>/videos/generations, on the plan's accounts as it draws; a refusal
 // comes as a 200 whose code isn't 0
-var wbVideos = videoAPI{
-	name:   "WorkBuddy",
-	makes:  func(p provider.Provider, _ string) bool { return filmsWorkBuddy(p) },
-	models: func(p provider.Provider, _ func() []catalog.Model) []catalog.Model { return wbVideomakers(p) },
-	pick:   pickAccounts,
-	keyed:  true,
-	start: func(ctx context.Context, s *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
-		m, ok, err := s.wbVideoModel(ctx, p, model)
+var wbVideos = media.VideoAPI{
+	Name:   "WorkBuddy",
+	Makes:  func(p provider.Provider, _ string) bool { return media.FilmsWorkBuddy(p) },
+	Models: func(p provider.Provider, _ func() []catalog.Model) []catalog.Model { return wbVideomakers(p) },
+	Pick:   media.PickAccounts,
+	Keyed:  true,
+	Start: func(ctx context.Context, tr media.Transport, p provider.Provider, model string, f media.Filming) (media.VideoRequest, error) {
+		m, ok, err := wbVideoModel(ctx, tr, p, model)
 		if !ok {
 			if err != nil {
-				return videoRequest{}, videoFail{502, err}
+				return media.VideoRequest{}, media.VideoFail{Code: 502, Err: err}
 			}
-			return videoRequest{}, errUnfit
+			return media.VideoRequest{}, media.ErrUnfit
 		}
-		body, err := s.wbVideoBody(ctx, model, m, f)
-		return videoRequest{at: strings.TrimRight(p.Base(provider.Chat), "/") + "/videos/generations", body: body, field: "task_id"}, err
+		body, err := wbVideoBody(ctx, tr, model, m, f)
+		return media.VideoRequest{At: strings.TrimRight(p.Base(provider.Chat), "/") + "/videos/generations", Body: body, Field: "task_id"}, err
 	},
-	accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
+	Accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
 		if err != nil {
 			return b, code, err
 		}
@@ -453,7 +450,7 @@ var wbVideos = videoAPI{
 		}
 		return b, code, nil
 	},
-	status: func(ctx context.Context, s *Server, p provider.Provider, vendorID string) (videoState, int, error) {
-		return s.wbVideoStatus(ctx, p, vendorID)
+	Status: func(ctx context.Context, tr media.Transport, p provider.Provider, vendorID string) (media.VideoState, int, error) {
+		return wbVideoStatus(ctx, tr, p, vendorID)
 	},
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
@@ -1667,7 +1668,7 @@ func (s *Server) askTranslated(p provider.Provider, to provider.Protocol, model 
 		q.Stream = true
 		res, actual, err := s.forwardTranslated(ctx, p, to, &q, model, in)
 		if err != nil {
-			return nil, 502, nameOnce(p, err.Error())
+			return nil, 502, media.NameOnce(p, err.Error())
 		}
 		if res.StatusCode >= 400 {
 			b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
@@ -1740,7 +1741,7 @@ func (s *Server) askTranslated(p provider.Provider, to provider.Protocol, model 
 			})
 			stopKeep()
 			if err != nil && failed == nil && ctx.Err() == nil {
-				send(ir.Event{Kind: ir.KError, Text: nameOnce(p, err.Error())})
+				send(ir.Event{Kind: ir.KError, Text: media.NameOnce(p, err.Error())})
 			}
 		}()
 		return events, 0, ""

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -146,9 +147,9 @@ func TestMediaURLAutoIsOpenAIOffArk(t *testing.T) {
 func TestMediaAPIOpenAIOverridesArksHost(t *testing.T) {
 	fresh(t)
 	m := newMediaRelay(t)
-	was := isArk
-	isArk = func(p provider.Provider) bool { return p.ID == "relay" }
-	t.Cleanup(func() { isArk = was })
+	was := media.IsArk
+	media.IsArk = func(p provider.Provider) bool { return p.ID == "relay" }
+	t.Cleanup(func() { media.IsArk = was })
 	s := mediaProvider(t, m, m.URL+"/v3", provider.MediaOpenAI)
 	if code, _, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"relay/doubao-seedream-4-5-251128","prompt":"一只喜鹊","n":2}`); code != 200 {
 		t.Fatalf("%d %s", code, raw)

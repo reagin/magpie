@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // The Gemini API makes videos with Gemini Omni at its Interactions API,
 // which answers only once the video is made, the MP4 in the answer
@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,11 +35,11 @@ import (
 
 // isGeminiAPIHost is whether host is the Gemini API's. A var so tests can
 // point a provider at a fake server.
-var isGeminiAPIHost = func(host string) bool { return host == "generativelanguage.googleapis.com" }
+var IsGeminiAPIHost = func(host string) bool { return host == "generativelanguage.googleapis.com" }
 
 // geminiAPIRoot is the Gemini API p's key is for, at its v1beta.
 func geminiAPIRoot(p provider.Provider) string {
-	if root := hostRoot(p, isGeminiAPIHost); root != "" {
+	if root := hostRoot(p, IsGeminiAPIHost); root != "" {
 		return root + "/v1beta"
 	}
 	return ""
@@ -50,14 +51,14 @@ func filmsGeminiAPI(p provider.Provider) bool { return apiKeyVendor(p) && gemini
 // geminiVideoBody is f as the Interactions API takes it: the prompt and
 // images as input items, the ratio, resolution and length as the video
 // response's, and the caller's other fields as they came.
-func geminiVideoBody(model string, f filming) ([]byte, error) {
+func geminiVideoBody(model string, f Filming) ([]byte, error) {
 	if f.End != nil {
 		return nil, errors.New("Gemini Omni takes no last frame: send a first frame or reference images")
 	}
 	input := []map[string]any{{"type": "text", "text": f.Prompt}}
 	pics := f.References
 	if f.Start != nil {
-		pics = append([]picture{*f.Start}, pics...)
+		pics = append([]Picture{*f.Start}, pics...)
 	}
 	for _, pic := range pics {
 		if pic.URL != "" {
@@ -70,7 +71,7 @@ func geminiVideoBody(model string, f filming) ([]byte, error) {
 	if a, b, ok := strings.Cut(size, ":"); ok {
 		size = a + "x" + b
 	}
-	if r := aspectAmong(size, []string{"16:9", "9:16"}); r != "" {
+	if r := AspectAmong(size, []string{"16:9", "9:16"}); r != "" {
 		format["aspect_ratio"] = r
 	}
 	if r := pixelResolution(f.Size); r == "720p" || r == "1080p" {
@@ -160,7 +161,7 @@ const geminiVideoWithin = 15 * time.Minute
 // runGeminiVideo asks for model's video in the background, on what ctx
 // carries (the model's proxy) but not its end, and is the id it is asked
 // after by.
-func runGeminiVideo(ctx context.Context, s *Server, p provider.Provider, model string, f filming) (string, error) {
+func runGeminiVideo(ctx context.Context, tr Transport, p provider.Provider, model string, f Filming) (string, error) {
 	body, err := geminiVideoBody(model, f)
 	if err != nil {
 		return "", err
@@ -180,7 +181,7 @@ func runGeminiVideo(ctx context.Context, s *Server, p provider.Provider, model s
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), geminiVideoWithin)
 	go func() {
 		defer cancel()
-		answer, _, err := s.send(ctx, p, geminiAPIRoot(p)+"/interactions", "application/json", body, false)
+		answer, _, err := tr.Send(ctx, p, http.MethodPost, geminiAPIRoot(p)+"/interactions", "application/json", body, false, nil)
 		var data []byte
 		var mime string
 		if err == nil {
@@ -197,8 +198,8 @@ func runGeminiVideo(ctx context.Context, s *Server, p provider.Provider, model s
 }
 
 // geminiVideoStatus is how the video id is going, as magpie asks for it.
-func geminiVideoStatus(id string) (videoState, int, error) {
-	var st videoState
+func geminiVideoStatus(id string) (VideoState, int, error) {
+	var st VideoState
 	geminiVideoJobs.Lock()
 	defer geminiVideoJobs.Unlock()
 	job, ok := geminiVideoJobs.m[id]
@@ -219,12 +220,12 @@ func geminiVideoStatus(id string) (videoState, int, error) {
 
 // geminiAPIVideos is a Gemini API key's Gemini Omni, asked for by magpie
 // in the background (runGeminiVideo)
-var geminiAPIVideos = videoAPI{
-	name:   "Gemini API",
-	makes:  planVideomaker,
-	models: planModels,
-	run:    runGeminiVideo,
-	status: func(_ context.Context, _ *Server, _ provider.Provider, id string) (videoState, int, error) {
+var geminiAPIVideos = VideoAPI{
+	Name:   "Gemini API",
+	Makes:  planVideomaker,
+	Models: PlanModels,
+	Run:    runGeminiVideo,
+	Status: func(_ context.Context, _ Transport, _ provider.Provider, id string) (VideoState, int, error) {
 		return geminiVideoStatus(id)
 	},
 }

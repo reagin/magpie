@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -183,8 +184,8 @@ func TestEditWithAMarkupItCantSendIsRefused(t *testing.T) {
 // an images API that takes a mask nowhere takes no markup either: the
 // caller hears so rather than an edit that left the layer out.
 func TestMarkupRefusedWhereNoLayerIsTaken(t *testing.T) {
-	mk := picture{Mime: "image/png", Data: markupPNG}
-	d := drawing{Prompt: "apply the annotation", N: 1, Images: []picture{{Mime: "image/png", Data: pngBytes}}, Markup: &mk}
+	mk := media.Picture{Mime: "image/png", Data: markupPNG}
+	d := drawing{Prompt: "apply the annotation", N: 1, Images: []media.Picture{{Mime: "image/png", Data: pngBytes}}, Markup: &mk}
 	if _, err := arkBody("doubao-seedream-4-0", d); err == nil || !strings.Contains(err.Error(), "markup") {
 		t.Errorf("Ark: %v, want a refusal naming the markup", err)
 	}

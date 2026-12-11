@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -91,7 +92,7 @@ func TestReplyHeadersOnVideos(t *testing.T) {
 				p := mediaHeaderVendor(t, "studio", code, true)
 				method, path, body := http.MethodPost, "/v1/videos", `{"model":"studio/vid-1","prompt":"a blue bird"}`
 				if phase != "create" {
-					method, path, body = http.MethodGet, "/v1/videos/"+customVideoID(p, "vid_1", time.Now()), ""
+					method, path, body = http.MethodGet, "/v1/videos/"+media.CustomVideoID(p, "vid_1", time.Now()), ""
 					if phase == "content" {
 						path += "/content"
 					}
@@ -369,7 +370,7 @@ func TestNativeVideoReplyHeadersComeFromStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := New().Handler()
-	id := videoID(p, "native-task", time.Now())
+	id := media.VideoID(p, "native-task", time.Now())
 	for _, suffix := range []string{"", "/content"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/videos/"+id+suffix, nil))

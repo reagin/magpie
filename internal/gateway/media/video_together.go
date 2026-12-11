@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // Together AI makes videos at its own asynchronous API (docs.together.ai
 // create-videos and get-videos-id, read 12-11):
@@ -25,19 +25,19 @@ import (
 
 // isTogetherHost is whether host is Together AI's API. A var so tests can
 // point a provider at a fake server.
-var isTogetherHost = func(host string) bool { return host == "api.together.xyz" || host == "api.together.ai" }
+var IsTogetherHost = func(host string) bool { return host == "api.together.xyz" || host == "api.together.ai" }
 
 // togetherRoot is Together AI's API p's key is for.
-func togetherRoot(p provider.Provider) string { return hostRoot(p, isTogetherHost) }
+func TogetherRoot(p provider.Provider) string { return hostRoot(p, IsTogetherHost) }
 
 // togetherKey is whether p is a Together AI API key.
-func togetherKey(p provider.Provider) bool { return apiKeyVendor(p) && togetherRoot(p) != "" }
+func TogetherKey(p provider.Provider) bool { return apiKeyVendor(p) && TogetherRoot(p) != "" }
 
 // togetherVideoBody is f as Together's videos API takes it: the size as
 // width and height, or a ratio as the ratio, the length as a string of
 // seconds, the images under media, and the caller's other fields as they
 // came.
-func togetherVideoBody(model string, f filming) ([]byte, error) {
+func togetherVideoBody(model string, f Filming) ([]byte, error) {
 	req := map[string]any{"model": model, "prompt": f.Prompt}
 	size := strings.ToLower(strings.TrimSpace(f.Size))
 	if w, h, ok := strings.Cut(size, "x"); ok {
@@ -56,10 +56,10 @@ func togetherVideoBody(model string, f filming) ([]byte, error) {
 	media := map[string]any{}
 	var frames []map[string]string
 	if f.Start != nil {
-		frames = append(frames, map[string]string{"input_image": f.Start.dataURL(), "frame": "first"})
+		frames = append(frames, map[string]string{"input_image": f.Start.DataURL(), "frame": "first"})
 	}
 	if f.End != nil {
-		frames = append(frames, map[string]string{"input_image": f.End.dataURL(), "frame": "last"})
+		frames = append(frames, map[string]string{"input_image": f.End.DataURL(), "frame": "last"})
 	}
 	if len(frames) > 0 {
 		media["frame_images"] = frames
@@ -67,7 +67,7 @@ func togetherVideoBody(model string, f filming) ([]byte, error) {
 	if len(f.References) > 0 {
 		refs := make([]string, len(f.References))
 		for i, pic := range f.References {
-			refs[i] = pic.dataURL()
+			refs[i] = pic.DataURL()
 		}
 		media["reference_images"] = refs
 	}
@@ -77,7 +77,7 @@ func togetherVideoBody(model string, f filming) ([]byte, error) {
 	for k, v := range f.Extra {
 		if _, set := req[k]; !set {
 			if f.Form {
-				v = formValue(k, v, []string{"negative_prompt", "resolution", "ratio", "output_format"})
+				v = FormValue(k, v, []string{"negative_prompt", "resolution", "ratio", "output_format"})
 			}
 			req[k] = v
 		}
@@ -86,7 +86,7 @@ func togetherVideoBody(model string, f filming) ([]byte, error) {
 }
 
 // togetherState is a Together video job as GET /v2/videos/<id> answers it.
-func togetherState(b []byte) (videoState, error) {
+func togetherState(b []byte) (VideoState, error) {
 	var r struct {
 		Model   string `json:"model"`
 		Status  string `json:"status"`
@@ -98,7 +98,7 @@ func togetherState(b []byte) (videoState, error) {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	var st videoState
+	var st VideoState
 	if err := json.Unmarshal(b, &r); err != nil || r.Status == "" {
 		return st, fmt.Errorf("its answer isn't a video job's: %.200s", b)
 	}
@@ -120,21 +120,21 @@ func togetherState(b []byte) (videoState, error) {
 
 // togetherVideos is a Together AI key's videos API: the models its preset
 // names, and those the user marks Video, a job of the key's account
-var togetherVideos = videoAPI{
-	name:   "Together AI",
-	makes:  planVideomaker,
-	models: planModels,
-	pick:   pickKeys,
-	keyed:  true,
+var togetherVideos = VideoAPI{
+	Name:   "Together AI",
+	Makes:  planVideomaker,
+	Models: PlanModels,
+	Pick:   PickKeys,
+	Keyed:  true,
 	ids:    idBase64,
-	start: func(_ context.Context, _ *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
+	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
 		body, err := togetherVideoBody(model, f)
-		return videoRequest{at: togetherRoot(p) + "/v2/videos", body: body, field: "id"}, err
+		return VideoRequest{At: TogetherRoot(p) + "/v2/videos", Body: body, Field: "id"}, err
 	},
-	status: func(ctx context.Context, s *Server, p provider.Provider, id string) (videoState, int, error) {
-		b, code, err := s.videoGet(ctx, p, togetherRoot(p)+"/v2/videos/"+videoPathID(id))
+	Status: func(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
+		b, code, err := videoGet(ctx, tr, p, TogetherRoot(p)+"/v2/videos/"+videoPathID(id))
 		if err != nil {
-			return videoState{}, code, err
+			return VideoState{}, code, err
 		}
 		st, err := togetherState(b)
 		if err != nil {

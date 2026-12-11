@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -38,24 +39,9 @@ import (
 // are left as they were.
 func dashScopeDraws(p provider.Provider, model string) bool {
 	m := strings.ToLower(model)
-	return dashScope(p) && (strings.HasPrefix(m, "qwen-image") || strings.HasPrefix(m, "wan2.7-image") ||
+	return media.DashScope(p) && (strings.HasPrefix(m, "qwen-image") || strings.HasPrefix(m, "wan2.7-image") ||
 		strings.HasPrefix(m, "wan2.6-t2i") || strings.HasPrefix(m, "wan2.6-image") ||
 		m == "z-image" || strings.HasPrefix(m, "z-image-"))
-}
-
-// dashScopeRoot is the host's root the native API is under: the base given
-// with its compatible-mode, Anthropic or native path cut off.
-func dashScopeRoot(p provider.Provider) string {
-	base := strings.TrimRight(p.Base(provider.Chat), "/")
-	if base == "" {
-		base = strings.TrimRight(p.Base(provider.Anthropic), "/")
-	}
-	for _, cut := range []string{"/compatible-mode/", "/apps/", "/api/v1"} {
-		if i := strings.Index(base, cut); i >= 0 {
-			return base[:i]
-		}
-	}
-	return base
 }
 
 // dashScopeSize is size as DashScope takes it, W*H, or "" for the model's
@@ -85,14 +71,14 @@ func dashScopeBody(model string, d drawing) ([]byte, error) {
 	}
 	var content []map[string]string
 	for _, pic := range d.Images {
-		content = append(content, map[string]string{"image": pic.dataURL()})
+		content = append(content, map[string]string{"image": pic.DataURL()})
 	}
 	content = append(content, map[string]string{"text": d.Prompt})
 	// no watermark unless the caller asks for one (watermark: true)
 	params := map[string]any{"watermark": false}
 	if v, ok := d.Extra["watermark"]; ok {
 		if d.Form {
-			v = formValue("watermark", v, nil)
+			v = media.FormValue("watermark", v, nil)
 		}
 		if on, isBool := v.(bool); isBool {
 			params["watermark"] = on
@@ -117,30 +103,15 @@ func (s *Server) drawDashScope(ctx context.Context, p provider.Provider, model s
 		return drawn{}, http.StatusBadRequest, err
 	}
 	body = rewriteModel(body, provider.UpstreamName(p, model))
-	url := dashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation"
+	url := media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation"
 	b, code, err := s.send(ctx, p, url, "application/json", body, true)
 	if err != nil {
-		if said := dashScopeSaid(b); said != "" {
+		if said := media.DashScopeSaid(b); said != "" {
 			err = fmt.Errorf("%s: %d %s: %s", provider.HostOf(url), code, http.StatusText(code), said)
 		}
 		return drawn{}, code, err
 	}
 	return readDashScopeAnswer(url, b, code)
-}
-
-// dashScopeSaid is a DashScope error's words, {"code", "message"}, or "".
-func dashScopeSaid(b []byte) string {
-	var e struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}
-	if json.Unmarshal(b, &e) != nil || e.Code == "" && e.Message == "" {
-		return ""
-	}
-	if e.Code == "" {
-		return e.Message
-	}
-	return e.Message + " (" + e.Code + ")"
 }
 
 // readDashScopeAnswer takes every image of every choice; an answer with
@@ -168,7 +139,7 @@ func readDashScopeAnswer(url string, b []byte, code int) (drawn, int, error) {
 		for _, part := range c.Message.Content {
 			switch {
 			case part.Image != "":
-				out.Images = append(out.Images, picture{URL: part.Image})
+				out.Images = append(out.Images, media.Picture{URL: part.Image})
 			case strings.TrimSpace(part.Text) != "":
 				texts = append(texts, part.Text)
 			}
@@ -179,7 +150,7 @@ func readDashScopeAnswer(url string, b []byte, code int) (drawn, int, error) {
 	}
 	out.Text = strings.Join(texts, "\n")
 	if len(out.Images) == 0 {
-		said := dashScopeSaid(b)
+		said := media.DashScopeSaid(b)
 		if said == "" {
 			said = out.Text
 		}

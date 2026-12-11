@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -85,10 +86,10 @@ func minimaxDrawing(t *testing.T, preset string) (*Server, *minimaxImages, provi
 	f := &minimaxImages{}
 	up := httptest.NewServer(f)
 	t.Cleanup(up.Close)
-	was := isMiniMaxHost
-	t.Cleanup(func() { isMiniMaxHost = was })
+	was := media.IsMiniMaxHost
+	t.Cleanup(func() { media.IsMiniMaxHost = was })
 	host := strings.TrimPrefix(up.URL, "http://")
-	isMiniMaxHost = func(h string) bool { return h == host || was(h) }
+	media.IsMiniMaxHost = func(h string) bool { return h == host || was(h) }
 	p, err := provider.FromPreset(preset)
 	if err != nil {
 		t.Fatal(err)
@@ -289,7 +290,7 @@ func TestMiniMaxH3Size(t *testing.T) {
 			t.Errorf("%q: %s, want %s", c.size, b, c.want)
 		}
 	}
-	if _, _, err := minimaxH3Body("MiniMax-H3-Image", drawing{Prompt: "x", Mask: &picture{}}); err == nil {
+	if _, _, err := minimaxH3Body("MiniMax-H3-Image", drawing{Prompt: "x", Mask: &media.Picture{}}); err == nil {
 		t.Error("a mask was taken")
 	}
 }

@@ -1,4 +1,4 @@
-package gateway
+package media
 
 import (
 	"cmp"
@@ -78,7 +78,7 @@ var minimaxVideoRatios = []string{"21:9", "16:9", "4:3", "1:1", "3:4", "9:16"}
 
 // isMiniMaxHost is whether host is MiniMax's API. A var so tests can point a
 // MiniMax provider at a fake server, as isArk does.
-var isMiniMaxHost = func(host string) bool {
+var IsMiniMaxHost = func(host string) bool {
 	switch strings.ToLower(host) {
 	case "api.minimax.io", "api.minimaxi.com", "api.minimax.cn":
 		return true
@@ -88,14 +88,14 @@ var isMiniMaxHost = func(host string) bool {
 
 // minimaxHost is scheme://host of the MiniMax API p's key is for, from its
 // Chat, Anthropic or Responses base: "" when p isn't MiniMax's.
-func minimaxHost(p provider.Provider) string {
-	return hostRoot(p, isMiniMaxHost)
+func MinimaxHost(p provider.Provider) string {
+	return hostRoot(p, IsMiniMaxHost)
 }
 
 // filmsMiniMax is whether p is a MiniMax API key, which makes videos with
 // the H3 models: not a subscription's account, another magpie or a plugin.
-func filmsMiniMax(p provider.Provider) bool {
-	return p.Account == nil && !p.IsRemoteMagpie() && !p.IsPlugin() && minimaxHost(p) != ""
+func FilmsMiniMax(p provider.Provider) bool {
+	return p.Account == nil && !p.IsRemoteMagpie() && !p.IsPlugin() && MinimaxHost(p) != ""
 }
 
 // minimaxVideomakers are the H3 models as p's.
@@ -110,7 +110,7 @@ func minimaxVideomakers(p provider.Provider) []catalog.Model {
 // makesMiniMaxVideo is whether model is one of p's H3 models, or one the
 // user said makes videos, made at the same API (withMarkedVideos).
 func makesMiniMaxVideo(p provider.Provider, model string) bool {
-	return filmsMiniMax(p) && slices.ContainsFunc(withMarkedVideos(p, minimaxVideomakers(p)), func(m catalog.Model) bool { return m.ID == model })
+	return FilmsMiniMax(p) && slices.ContainsFunc(withMarkedVideos(p, minimaxVideomakers(p)), func(m catalog.Model) bool { return m.ID == model })
 }
 
 // minimaxVideoBody is f as MiniMax's video API takes it: the prompt and
@@ -118,7 +118,7 @@ func makesMiniMaxVideo(p provider.Provider, model string) bool {
 // subject reference, and the duration, resolution and ratio each model
 // takes. What it can't take (frames and references together) is said here,
 // before the vendor is asked and nothing is spent.
-func minimaxVideoBody(model string, f filming) ([]byte, error) {
+func MinimaxVideoBody(model string, f Filming) ([]byte, error) {
 	lim, ok := minimaxVideoLimits[model]
 	if !ok {
 		lim = minimaxVideoLimits["MiniMax-H3"]
@@ -131,8 +131,8 @@ func minimaxVideoBody(model string, f filming) ([]byte, error) {
 		return nil, fmt.Errorf("MiniMax takes at most 9 reference images, not %d", len(f.References))
 	}
 	content := []map[string]any{{"type": "text", "text": f.Prompt}}
-	add := func(pic picture, role string) {
-		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": pic.dataURL()}, "role": role})
+	add := func(pic Picture, role string) {
+		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": pic.DataURL()}, "role": role})
 	}
 	if f.Start != nil {
 		add(*f.Start, "first_frame")
@@ -174,7 +174,7 @@ func minimaxVideoBody(model string, f filming) ([]byte, error) {
 // model: a first frame (Hailuo 2.3 Fast's own), a last frame (Hailuo 02's
 // alone), 6 or 10 seconds, and 768P, 1080P (6 seconds only) or Hailuo
 // 02's 512P from an image.
-func minimaxV1Body(model string, f filming) ([]byte, error) {
+func minimaxV1Body(model string, f Filming) ([]byte, error) {
 	if len(f.References) > 0 {
 		return nil, fmt.Errorf("%s makes a video from text or a first frame, not from reference images: use MiniMax-H3", model)
 	}
@@ -201,15 +201,15 @@ func minimaxV1Body(model string, f filming) ([]byte, error) {
 	}
 	req := map[string]any{"model": model, "prompt": f.Prompt, "duration": seconds, "resolution": res}
 	if f.Start != nil {
-		req["first_frame_image"] = f.Start.dataURL()
+		req["first_frame_image"] = f.Start.DataURL()
 	}
 	if f.End != nil {
-		req["last_frame_image"] = f.End.dataURL()
+		req["last_frame_image"] = f.End.DataURL()
 	}
 	for _, k := range []string{"prompt_optimizer", "fast_pretreatment"} {
 		if v, ok := f.Extra[k]; ok {
 			if f.Form {
-				v = formValue(k, v, nil)
+				v = FormValue(k, v, nil)
 			}
 			req[k] = v
 		}
@@ -220,7 +220,7 @@ func minimaxV1Body(model string, f filming) ([]byte, error) {
 // minimaxResolution is the resolution a video is asked for: the caller's
 // own (resolution: "480P"), else by size's shorter side, among the model's;
 // the model's default when neither says.
-func minimaxResolution(allowed []string, f filming) string {
+func minimaxResolution(allowed []string, f Filming) string {
 	if s, ok := f.Extra["resolution"].(string); ok && strings.TrimSpace(s) != "" {
 		return strings.ToUpper(strings.TrimSpace(s)) // what the model can't make the vendor says
 	}
@@ -250,7 +250,7 @@ func minimaxResolution(allowed []string, f filming) string {
 
 // minimaxRatio is the ratio size names, or the caller's ratio field, as
 // one MiniMax takes: the nearest of its ratios. "" when neither says.
-func minimaxRatio(f filming) string {
+func minimaxRatio(f Filming) string {
 	size := strings.TrimSpace(f.Size)
 	if r, ok := f.Extra["ratio"].(string); ok && strings.TrimSpace(r) != "" {
 		size = strings.TrimSpace(r)
@@ -261,7 +261,7 @@ func minimaxRatio(f filming) string {
 	if a, b, ok := strings.Cut(size, ":"); ok {
 		size = a + "x" + b
 	}
-	return aspectAmong(size, minimaxVideoRatios)
+	return AspectAmong(size, minimaxVideoRatios)
 }
 
 // minimaxCode is the code MiniMax put at the end of its message: "insufficient
@@ -270,7 +270,7 @@ var minimaxCode = lazyre.New(`\((\d{3,5})\)\s*$`)
 
 // minimaxSaid is what MiniMax's answer b says went wrong, and its code: its
 // OpenAI-shaped error, or the base_resp its older APIs answer with.
-func minimaxSaid(b []byte) (msg, code string) {
+func MinimaxSaid(b []byte) (msg, code string) {
 	var e struct {
 		Error struct {
 			Type    string `json:"type"`
@@ -317,7 +317,7 @@ func minimaxWhy(code string, status int) string {
 // minimaxLacksH3 is whether MiniMax said the key's plan doesn't make the
 // model: the next key, a pay-as-you-go one, may.
 func minimaxLacksH3(b []byte) bool {
-	_, code := minimaxSaid(b)
+	_, code := MinimaxSaid(b)
 	return code == "2061" || code == "2068" || code == "2057"
 }
 
@@ -325,7 +325,7 @@ func minimaxLacksH3(b []byte) bool {
 // b) with what it means first: a bad key, an empty balance and refused
 // content each said for what they are.
 func minimaxError(status int, b []byte, err error) error {
-	_, code := minimaxSaid(b)
+	_, code := MinimaxSaid(b)
 	if why := minimaxWhy(code, status); why != "" {
 		return fmt.Errorf("%s — %w", why, err)
 	}
@@ -350,17 +350,17 @@ type minimaxTask struct {
 }
 
 // minimaxVideoStatus asks MiniMax how a video task is going, as a videoState.
-func (s *Server) minimaxVideoStatus(ctx context.Context, p provider.Provider, taskID string) (videoState, int, error) {
-	var st videoState
-	at := minimaxHost(p) + "/v2/query/video_generation/" + url.PathEscape(taskID)
-	b, code, err := s.sendAs(ctx, p, http.MethodGet, at, "", nil, true)
+func minimaxVideoStatus(ctx context.Context, tr Transport, p provider.Provider, taskID string) (VideoState, int, error) {
+	var st VideoState
+	at := MinimaxHost(p) + "/v2/query/video_generation/" + url.PathEscape(taskID)
+	b, code, err := tr.Send(ctx, p, http.MethodGet, at, "", nil, true, nil)
 	if err != nil {
 		return st, code, minimaxError(code, b, err)
 	}
 	var t minimaxTask
 	if err := json.Unmarshal(b, &t); err != nil || t.Task.Status == "" {
-		if msg, mcode := minimaxSaid(b); msg != "" {
-			return st, 502, minimaxError(0, b, errors.New(nameOnce(p, msg+codeUnlessSaid(msg, mcode))))
+		if msg, mcode := MinimaxSaid(b); msg != "" {
+			return st, 502, minimaxError(0, b, errors.New(NameOnce(p, msg+CodeUnlessSaid(msg, mcode))))
 		}
 		return st, 502, fmt.Errorf("%s's answer isn't a video task's: %.200s", p.Name, b)
 	}
@@ -378,10 +378,10 @@ func (s *Server) minimaxVideoStatus(ctx context.Context, p provider.Provider, ta
 
 // minimaxV1Status asks MiniMax how a v1 (Hailuo) task is going, and once
 // it has succeeded where its file is.
-func (s *Server) minimaxV1Status(ctx context.Context, p provider.Provider, taskID string) (videoState, int, error) {
-	var st videoState
-	at := minimaxHost(p) + "/v1/query/video_generation?task_id=" + url.QueryEscape(taskID)
-	b, code, err := s.videoGet(ctx, p, at)
+func minimaxV1Status(ctx context.Context, tr Transport, p provider.Provider, taskID string) (VideoState, int, error) {
+	var st VideoState
+	at := MinimaxHost(p) + "/v1/query/video_generation?task_id=" + url.QueryEscape(taskID)
+	b, code, err := videoGet(ctx, tr, p, at)
 	if err != nil {
 		return st, code, minimaxError(code, b, err)
 	}
@@ -390,8 +390,8 @@ func (s *Server) minimaxV1Status(ctx context.Context, p provider.Provider, taskI
 		FileID string `json:"file_id"`
 	}
 	if err := json.Unmarshal(b, &t); err != nil || t.Status == "" {
-		if msg, mcode := minimaxSaid(b); msg != "" {
-			return st, 502, minimaxError(0, b, errors.New(nameOnce(p, msg+codeUnlessSaid(msg, mcode))))
+		if msg, mcode := MinimaxSaid(b); msg != "" {
+			return st, 502, minimaxError(0, b, errors.New(NameOnce(p, msg+CodeUnlessSaid(msg, mcode))))
 		}
 		return st, 502, fmt.Errorf("%s's answer isn't a video task's: %.200s", p.Name, b)
 	}
@@ -401,7 +401,7 @@ func (s *Server) minimaxV1Status(ctx context.Context, p provider.Provider, taskI
 	case "Fail":
 		st.Status = "failed"
 		st.Error.Message = "MiniMax: the video failed"
-		if msg, mcode := minimaxSaid(b); msg != "" {
+		if msg, mcode := MinimaxSaid(b); msg != "" {
 			st.Error.Code, st.Error.Message = mcode, cmp.Or(minimaxWhy(mcode, 0), "MiniMax: "+msg)
 		}
 		return st, 200, nil
@@ -414,7 +414,7 @@ func (s *Server) minimaxV1Status(ctx context.Context, p provider.Provider, taskI
 	if t.FileID == "" {
 		return st, 502, fmt.Errorf("%s made the video but named no file for it", p.Name)
 	}
-	b, code, err = s.videoGet(ctx, p, minimaxHost(p)+"/v1/files/retrieve?file_id="+url.QueryEscape(t.FileID))
+	b, code, err = videoGet(ctx, tr, p, MinimaxHost(p)+"/v1/files/retrieve?file_id="+url.QueryEscape(t.FileID))
 	if err != nil {
 		return st, code, minimaxError(code, b, err)
 	}
@@ -429,7 +429,7 @@ func (s *Server) minimaxV1Status(ctx context.Context, p provider.Provider, taskI
 }
 
 // codeUnlessSaid is " (code)" when msg doesn't end with it already.
-func codeUnlessSaid(msg, code string) string {
+func CodeUnlessSaid(msg, code string) string {
 	if code == "" || strings.HasSuffix(strings.TrimSpace(msg), "("+code+")") {
 		return ""
 	}
@@ -439,29 +439,29 @@ func codeUnlessSaid(msg, code string) string {
 // minimaxVideos is a MiniMax API key's: its H3 models at /v2/video_generation,
 // a task of the key's account, asked after on it; a 200 can say it failed
 // (base_resp), and a key whose plan makes no H3 hands it to the next
-var minimaxVideos = videoAPI{
-	name:  "MiniMax",
-	makes: makesMiniMaxVideo,
-	pick:  pickKeys,
-	keyed: true,
-	models: func(p provider.Provider, _ func() []catalog.Model) []catalog.Model {
+var minimaxVideos = VideoAPI{
+	Name:  "MiniMax",
+	Makes: makesMiniMaxVideo,
+	Pick:  PickKeys,
+	Keyed: true,
+	Models: func(p provider.Provider, _ func() []catalog.Model) []catalog.Model {
 		return withMarkedVideos(p, minimaxVideomakers(p))
 	},
-	start: func(_ context.Context, _ *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
+	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
 		if minimaxHailuo(model) {
 			body, err := minimaxV1Body(model, f)
-			return videoRequest{at: minimaxHost(p) + "/v1/video_generation", body: body, field: "task_id"}, err
+			return VideoRequest{At: MinimaxHost(p) + "/v1/video_generation", Body: body, Field: "task_id"}, err
 		}
-		body, err := minimaxVideoBody(model, f)
-		return videoRequest{at: minimaxHost(p) + "/v2/video_generation", body: body, field: "task_id"}, err
+		body, err := MinimaxVideoBody(model, f)
+		return VideoRequest{At: MinimaxHost(p) + "/v2/video_generation", Body: body, Field: "task_id"}, err
 	},
-	accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
+	Accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
 		if err != nil {
 			return b, code, minimaxError(code, b, err)
 		}
-		if msg, mcode := minimaxSaid(b); msg != "" {
+		if msg, mcode := MinimaxSaid(b); msg != "" {
 			// an answer of 200 that says it failed (base_resp)
-			return b, 502, minimaxError(0, b, fmt.Errorf("%s: %s%s", p.Name, msg, codeUnlessSaid(msg, mcode)))
+			return b, 502, minimaxError(0, b, fmt.Errorf("%s: %s%s", p.Name, msg, CodeUnlessSaid(msg, mcode)))
 		}
 		if minimaxHailuo(model) {
 			// its id says it is asked after at v1
@@ -474,11 +474,11 @@ var minimaxVideos = videoAPI{
 		}
 		return b, code, nil
 	},
-	lacks: func(code int, b []byte, err error) bool { return keyLacksModel(code, err) || minimaxLacksH3(b) },
-	status: func(ctx context.Context, s *Server, p provider.Provider, vendorID string) (videoState, int, error) {
+	Lacks: func(_ int, b []byte, _ error) bool { return minimaxLacksH3(b) },
+	Status: func(ctx context.Context, tr Transport, p provider.Provider, vendorID string) (VideoState, int, error) {
 		if task, ok := strings.CutPrefix(vendorID, minimaxV1); ok {
-			return s.minimaxV1Status(ctx, p, task)
+			return minimaxV1Status(ctx, tr, p, task)
 		}
-		return s.minimaxVideoStatus(ctx, p, vendorID)
+		return minimaxVideoStatus(ctx, tr, p, vendorID)
 	},
 }

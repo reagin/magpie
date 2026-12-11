@@ -40,25 +40,6 @@ const (
 	wbImagesRetry = 5 * time.Minute
 )
 
-// drawsWorkBuddy is whether p is a WorkBuddy plan, the China build's or
-// WorkBuddy AI's: the built-in's, or the WorkBuddy plugin's.
-func drawsWorkBuddy(p provider.Provider) bool {
-	return isWorkBuddy(p) && p.Base(provider.Chat) != ""
-}
-
-// wbImageModel is an image or video model a WorkBuddy config lists, a
-// video model with what it takes (video_workbuddy.go).
-type wbImageModel struct {
-	ID    string       `json:"id"`
-	Name  string       `json:"name"`
-	Tags  []string     `json:"tags"`
-	Video *wbVideoSpec `json:"videoGeneration"`
-}
-
-func (m wbImageModel) tagged(tag string) bool {
-	return slices.ContainsFunc(m.Tags, func(t string) bool { return strings.EqualFold(strings.TrimSpace(t), tag) })
-}
-
 // wbEditor is the model an edit of model's images is asked of: model when
 // it takes images, else the one listed for that beside it (WorkBuddy's CLI
 // pairs hunyuan-image-alpha with hunyuan-image-alpha-edit). "" for none.
@@ -89,57 +70,7 @@ var wbImages = struct {
 	m map[string]*wbImageList
 }{m: map[string]*wbImageList{}}
 
-// wbConfigClient asks a config the gateway isn't asking for a request:
-// through the account's proxy, as the gateway's own client does.
-var wbConfigClient = &http.Client{Timeout: 30 * time.Second, Transport: netproxy.Dispatch(&http.Transport{
-	Proxy:             netproxy.Func,
-	ForceAttemptHTTP2: true,
-})}
-
 func wbImagesKey(p provider.Provider) string { return p.ID + "\x00" + accountOf(p) }
-
-// wbImageModelsOf is the image and video models p's config lists, as last
-// asked within wbImagesFor. With wait it asks the config when that is
-// older and answers with what it says; without, it answers at once with
-// what it has (nothing, the first time) and asks in the background.
-func wbImageModelsOf(ctx context.Context, client *http.Client, p provider.Provider, wait bool) ([]wbImageModel, error) {
-	key := wbImagesKey(p)
-	wbImages.Lock()
-	e := wbImages.m[key]
-	if e != nil && !e.at.IsZero() {
-		ttl := wbImagesFor
-		if e.err != nil {
-			ttl = wbImagesRetry
-		}
-		if time.Since(e.at) < ttl {
-			ms, err := e.models, e.err
-			wbImages.Unlock()
-			if len(ms) > 0 {
-				err = nil
-			}
-			return ms, err
-		}
-	}
-	if e == nil {
-		e = &wbImageList{}
-		wbImages.m[key] = e
-	}
-	if !wait {
-		ms := e.models
-		if !e.asking {
-			e.asking = true
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				defer cancel()
-				wbAskImages(ctx, client, p, key)
-			}()
-		}
-		wbImages.Unlock()
-		return ms, nil
-	}
-	wbImages.Unlock()
-	return wbAskImages(ctx, client, p, key)
-}
 
 // wbAskImages asks p's config for its image models and keeps the answer:
 // a failure keeps the models it had.
@@ -266,11 +197,11 @@ func (s *Server) drawWorkBuddy(ctx context.Context, p provider.Provider, model s
 	if len(d.Images) > 0 {
 		var imgs []string
 		for _, pic := range d.Images {
-			imgs = append(imgs, pic.dataURL())
+			imgs = append(imgs, pic.DataURL())
 		}
 		req["image"] = imgs
 		if gpt && d.Mask != nil {
-			req["mask"] = d.Mask.dataURL()
+			req["mask"] = d.Mask.DataURL()
 		}
 		url = strings.TrimRight(p.Base(provider.Chat), "/") + "/images/edits"
 	}
@@ -294,4 +225,67 @@ func (s *Server) drawWorkBuddy(ctx context.Context, p provider.Provider, model s
 		}
 	}
 	return readImagesAnswer(p, url, b, code)
+}
+
+// wbImageModel is an image or video model a WorkBuddy config lists, a
+// video model with what it takes (video_workbuddy.go).
+type wbImageModel struct {
+	ID    string       `json:"id"`
+	Name  string       `json:"name"`
+	Tags  []string     `json:"tags"`
+	Video *wbVideoSpec `json:"videoGeneration"`
+}
+
+func (m wbImageModel) tagged(tag string) bool {
+	return slices.ContainsFunc(m.Tags, func(t string) bool { return strings.EqualFold(strings.TrimSpace(t), tag) })
+}
+
+// wbConfigClient asks a config the gateway isn't asking for a request:
+// through the account's proxy, as the gateway's own client does.
+var wbConfigClient = &http.Client{Timeout: 30 * time.Second, Transport: netproxy.Dispatch(&http.Transport{
+	Proxy:             netproxy.Func,
+	ForceAttemptHTTP2: true,
+})}
+
+// wbImageModelsOf is the image and video models p's config lists, as last
+// asked within wbImagesFor. With wait it asks the config when that is
+// older and answers with what it says; without, it answers at once with
+// what it has (nothing, the first time) and asks in the background.
+func wbImageModelsOf(ctx context.Context, client *http.Client, p provider.Provider, wait bool) ([]wbImageModel, error) {
+	key := wbImagesKey(p)
+	wbImages.Lock()
+	e := wbImages.m[key]
+	if e != nil && !e.at.IsZero() {
+		ttl := wbImagesFor
+		if e.err != nil {
+			ttl = wbImagesRetry
+		}
+		if time.Since(e.at) < ttl {
+			ms, err := e.models, e.err
+			wbImages.Unlock()
+			if len(ms) > 0 {
+				err = nil
+			}
+			return ms, err
+		}
+	}
+	if e == nil {
+		e = &wbImageList{}
+		wbImages.m[key] = e
+	}
+	if !wait {
+		ms := e.models
+		if !e.asking {
+			e.asking = true
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				wbAskImages(ctx, client, p, key)
+			}()
+		}
+		wbImages.Unlock()
+		return ms, nil
+	}
+	wbImages.Unlock()
+	return wbAskImages(ctx, client, p, key)
 }

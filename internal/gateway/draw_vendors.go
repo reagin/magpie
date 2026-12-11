@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,13 +25,13 @@ type imagesVendor struct {
 var imagesVendors = []imagesVendor{
 	{func(p provider.Provider, _ string) bool { return isOpenRouter(p) }, (*Server).drawOpenRouterImages},
 	{func(p provider.Provider, _ string) bool { return isModelScope(p) }, (*Server).drawModelScope},
-	{func(p provider.Provider, _ string) bool { return arkMedia(p) }, (*Server).drawArk},
+	{func(p provider.Provider, _ string) bool { return media.ArkMedia(p) }, (*Server).drawArk},
 	{dashScopeDraws, (*Server).drawDashScope},
 	{drawsMiniMax, (*Server).drawMiniMax},
-	{func(p provider.Provider, _ string) bool { return drawsGrok(p) || xaiHost(p) }, (*Server).drawGrokImages},
-	{func(p provider.Provider, _ string) bool { return siliconFlowKey(p) }, (*Server).drawSiliconFlowImages},
-	{func(p provider.Provider, _ string) bool { return togetherKey(p) }, (*Server).drawTogetherImages},
-	{func(p provider.Provider, _ string) bool { return zhipuKey(p) }, (*Server).drawZhipuImages},
+	{func(p provider.Provider, _ string) bool { return media.DrawsGrok(p) || media.XAIHost(p) }, (*Server).drawGrokImages},
+	{func(p provider.Provider, _ string) bool { return media.SiliconFlowKey(p) }, (*Server).drawSiliconFlowImages},
+	{func(p provider.Provider, _ string) bool { return media.TogetherKey(p) }, (*Server).drawTogetherImages},
+	{func(p provider.Provider, _ string) bool { return media.ZhipuKey(p) }, (*Server).drawZhipuImages},
 }
 
 // drawGrokImages asks xAI's Imagine API to draw, a Grok subscription's or
@@ -44,7 +45,7 @@ func (s *Server) drawGrokImages(ctx context.Context, p provider.Provider, model 
 	if len(d.Images) > 0 {
 		var imgs []map[string]string
 		for _, pic := range d.Images {
-			imgs = append(imgs, map[string]string{"url": pic.dataURL(), "type": "image_url"})
+			imgs = append(imgs, map[string]string{"url": pic.DataURL(), "type": "image_url"})
 		}
 		req["images"] = imgs
 		url = imagesBase(p) + "/images/edits"
@@ -69,7 +70,7 @@ func withExtra(req map[string]any, d drawing, text ...string) map[string]any {
 	for k, v := range d.Extra {
 		if _, set := req[k]; !set {
 			if d.Form {
-				v = formValue(k, v, text)
+				v = media.FormValue(k, v, text)
 			}
 			req[k] = v
 		}
@@ -110,9 +111,9 @@ func (s *Server) drawSiliconFlowImages(ctx context.Context, p provider.Provider,
 		if i > 0 {
 			field += strconv.Itoa(i + 1)
 		}
-		req[field] = pic.dataURL()
+		req[field] = pic.DataURL()
 	}
-	return s.drawJSON(ctx, p, siliconFlowRoot(p)+"/images/generations", withExtra(req, d, "negative_prompt"))
+	return s.drawJSON(ctx, p, media.SiliconFlowRoot(p)+"/images/generations", withExtra(req, d, "negative_prompt"))
 }
 
 // drawTogetherImages asks Together AI's images API to draw
@@ -128,12 +129,12 @@ func (s *Server) drawTogetherImages(ctx context.Context, p provider.Provider, mo
 		req["width"], req["height"] = w, h
 	}
 	if len(d.Images) == 1 {
-		req["image_url"] = d.Images[0].dataURL()
+		req["image_url"] = d.Images[0].DataURL()
 	}
 	if inline(d.Want) {
 		req["response_format"] = "base64"
 	}
-	return s.drawJSON(ctx, p, togetherRoot(p)+"/v1/images/generations", withExtra(req, d, "negative_prompt", "output_format"))
+	return s.drawJSON(ctx, p, media.TogetherRoot(p)+"/v1/images/generations", withExtra(req, d, "negative_prompt", "output_format"))
 }
 
 // zhipuQuality is a quality as Zhipu's images API takes it: hd for
@@ -162,5 +163,5 @@ func (s *Server) drawZhipuImages(ctx context.Context, p provider.Provider, model
 	if q := zhipuQuality(d.Quality); q != "" {
 		req["quality"] = q
 	}
-	return s.drawJSON(ctx, p, zhipuRoot(p)+"/images/generations", withExtra(req, d, "user_id"))
+	return s.drawJSON(ctx, p, media.ZhipuRoot(p)+"/images/generations", withExtra(req, d, "user_id"))
 }

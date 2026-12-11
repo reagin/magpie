@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -44,9 +45,9 @@ func TestNativeModelSelection(t *testing.T) {
 			if c.ark {
 				id = "ark"
 			}
-			was := isArk
-			isArk = func(p provider.Provider) bool { return p.ID == "ark" }
-			t.Cleanup(func() { isArk = was })
+			was := media.IsArk
+			media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
+			t.Cleanup(func() { media.IsArk = was })
 			saveVendor(t, provider.Provider{ID: id, Name: "Selection", Chat: "https://selection.test/api/v3", Key: "native-key", NoModels: c.none, Models: c.models})
 			if c.disabled {
 				if err := provider.SetDisabledModels([]string{id + "/m"}); err != nil {

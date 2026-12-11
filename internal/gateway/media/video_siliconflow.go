@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // SiliconFlow makes videos with Wan at its own asynchronous API, on a key
 // of either of its sites (docs.siliconflow.com videos_submit and
@@ -26,20 +26,20 @@ import (
 // isSiliconFlowHost is whether host is SiliconFlow's API, of its Chinese or
 // its international site. A var so tests can point a provider at a fake
 // server.
-var isSiliconFlowHost = func(host string) bool {
+var IsSiliconFlowHost = func(host string) bool {
 	return host == "api.siliconflow.cn" || host == "api.siliconflow.com"
 }
 
 // siliconFlowRoot is SiliconFlow's API p's key is for.
-func siliconFlowRoot(p provider.Provider) string {
-	if root := hostRoot(p, isSiliconFlowHost); root != "" {
+func SiliconFlowRoot(p provider.Provider) string {
+	if root := hostRoot(p, IsSiliconFlowHost); root != "" {
 		return root + "/v1"
 	}
 	return ""
 }
 
 // siliconFlowKey is whether p is a SiliconFlow API key.
-func siliconFlowKey(p provider.Provider) bool { return apiKeyVendor(p) && siliconFlowRoot(p) != "" }
+func SiliconFlowKey(p provider.Provider) bool { return apiKeyVendor(p) && SiliconFlowRoot(p) != "" }
 
 // siliconFlowSizes are the sizes SiliconFlow's video models make, by their
 // ratios; 16:9 its default.
@@ -49,7 +49,7 @@ var siliconFlowSizes = map[string]string{"16:9": "1280x720", "9:16": "720x1280",
 // nearest of its sizes, which it needs, the first frame as a data URL for
 // an image-to-video model, and the caller's other fields (negative_prompt,
 // seed) as they came.
-func siliconFlowVideoBody(model string, f filming) ([]byte, error) {
+func siliconFlowVideoBody(model string, f Filming) ([]byte, error) {
 	if f.End != nil || len(f.References) > 0 {
 		return nil, fmt.Errorf("%s makes a video from text or a first frame alone", model)
 	}
@@ -57,17 +57,17 @@ func siliconFlowVideoBody(model string, f filming) ([]byte, error) {
 	if a, b, ok := strings.Cut(size, ":"); ok {
 		size = a + "x" + b
 	}
-	size = cmp.Or(siliconFlowSizes[aspectAmong(size, []string{"16:9", "9:16", "1:1"})], siliconFlowSizes["16:9"])
+	size = cmp.Or(siliconFlowSizes[AspectAmong(size, []string{"16:9", "9:16", "1:1"})], siliconFlowSizes["16:9"])
 	req := map[string]any{"model": model, "prompt": f.Prompt, "image_size": size}
 	if f.Start != nil {
-		req["image"] = f.Start.dataURL()
+		req["image"] = f.Start.DataURL()
 	} else if strings.Contains(model, "I2V") {
 		return nil, fmt.Errorf("%s makes a video from a first frame: send one (input_reference)", model)
 	}
 	for k, v := range f.Extra {
 		if _, set := req[k]; !set {
 			if f.Form {
-				v = formValue(k, v, []string{"negative_prompt"})
+				v = FormValue(k, v, []string{"negative_prompt"})
 			}
 			req[k] = v
 		}
@@ -76,10 +76,10 @@ func siliconFlowVideoBody(model string, f filming) ([]byte, error) {
 }
 
 // siliconFlowVideoStatus asks SiliconFlow how a video is going.
-func (s *Server) siliconFlowVideoStatus(ctx context.Context, p provider.Provider, id string) (videoState, int, error) {
-	var st videoState
+func siliconFlowVideoStatus(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
+	var st VideoState
 	body, _ := json.Marshal(map[string]string{"requestId": id})
-	b, code, err := s.sendAs(ctx, p, http.MethodPost, siliconFlowRoot(p)+"/video/status", "application/json", body, true)
+	b, code, err := tr.Send(ctx, p, http.MethodPost, SiliconFlowRoot(p)+"/video/status", "application/json", body, true, nil)
 	if err != nil {
 		return st, code, err
 	}
@@ -112,18 +112,18 @@ func (s *Server) siliconFlowVideoStatus(ctx context.Context, p provider.Provider
 
 // siliconFlowVideos is a SiliconFlow key's videos API: the Wan models its
 // preset names, a request of the key's account
-var siliconFlowVideos = videoAPI{
-	name:   "SiliconFlow",
-	makes:  planVideomaker,
-	models: planModels,
-	pick:   pickKeys,
-	keyed:  true,
+var siliconFlowVideos = VideoAPI{
+	Name:   "SiliconFlow",
+	Makes:  planVideomaker,
+	Models: PlanModels,
+	Pick:   PickKeys,
+	Keyed:  true,
 	ids:    idBase64,
-	start: func(_ context.Context, _ *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
+	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
 		body, err := siliconFlowVideoBody(model, f)
-		return videoRequest{at: siliconFlowRoot(p) + "/video/submit", body: body, field: "requestId"}, err
+		return VideoRequest{At: SiliconFlowRoot(p) + "/video/submit", Body: body, Field: "requestId"}, err
 	},
-	status: func(ctx context.Context, s *Server, p provider.Provider, id string) (videoState, int, error) {
-		return s.siliconFlowVideoStatus(ctx, p, id)
+	Status: func(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
+		return siliconFlowVideoStatus(ctx, tr, p, id)
 	},
 }

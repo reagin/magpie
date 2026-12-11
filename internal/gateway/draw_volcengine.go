@@ -33,40 +33,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// isArk is a provider at Volcengine Ark (ark.<region>.volces.com): the
-// preset's plans or a provider added by hand on pay-as-you-go.
-var isArk = func(p provider.Provider) bool {
-	for _, base := range []string{p.Base(provider.Chat), p.Base(provider.Responses)} {
-		if h := provider.HostOf(base); strings.HasPrefix(h, "ark.") && strings.HasSuffix(h, ".volces.com") {
-			return true
-		}
-	}
-	return false
-}
-
-// arkMedia is whether p's images and videos are asked in Volcengine Ark's
-// format: the user picked it (provider.MediaArk), or left the format on
-// auto and p is at Ark's own host (isArk). A relay's host never makes it
-// Ark, and one set to OpenAI's format is never asked in Ark's.
-func arkMedia(p provider.Provider) bool {
-	switch p.MediaAPI {
-	case provider.MediaArk:
-		return !p.IsRemoteMagpie()
-	case provider.MediaOpenAI:
-		return false
-	}
-	return isArk(p)
-}
-
-// arkRoot is the root Ark's images and video tasks are under at p: the
-// images and videos URL the user gave (provider.MediaBase), else its
-// Responses or chat base, as Ark serves them beside its chat.
-func arkRoot(p provider.Provider) string {
-	return cmp.Or(p.MediaBase(), strings.TrimRight(p.Base(provider.Responses), "/"), strings.TrimRight(p.Base(provider.Chat), "/"))
-}
 
 // arkRatioSizes are the 2K sizes Ark's doc lists for each ratio (Seedream
 // 4.0, 4.5 and 5.0 lite's table). Each is in every Seedream model's pixel
@@ -121,7 +90,7 @@ func arkBody(model string, d drawing) ([]byte, error) {
 	req := map[string]any{"watermark": false}
 	for k, v := range d.Extra {
 		if d.Form {
-			v = formValue(k, v, arkImageTextFields)
+			v = media.FormValue(k, v, arkImageTextFields)
 		}
 		req[k] = v
 	}
@@ -152,11 +121,11 @@ func arkBody(model string, d drawing) ([]byte, error) {
 	switch len(d.Images) {
 	case 0:
 	case 1:
-		req["image"] = d.Images[0].dataURL()
+		req["image"] = d.Images[0].DataURL()
 	default:
 		var urls []string
 		for _, pic := range d.Images {
-			urls = append(urls, pic.dataURL())
+			urls = append(urls, pic.DataURL())
 		}
 		req["image"] = urls
 	}

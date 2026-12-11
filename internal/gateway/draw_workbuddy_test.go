@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -247,7 +248,7 @@ func TestWorkBuddyPluginDraws(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !drawsWorkBuddy(*p) {
+	if !media.DrawsWorkBuddy(*p) {
 		t.Fatal("the WorkBuddy plugin doesn't draw")
 	}
 	if _, err := wbImageModelsOf(context.Background(), wbConfigClient, *p, true); err != nil {

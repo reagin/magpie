@@ -458,31 +458,44 @@ func main() {
 			add(id, name)
 		}
 	}
-	// a field exported now is kept out of JSON, as it was unexported
+	// a field exported now is kept out of JSON, as it was unexported, in a
+	// struct JSON reads (one with json tags of its own); another struct
+	// isn't given tags it never needed
 	for _, f := range pkg.Syntax {
 		if !moves(fileOf(f.Pos())) {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			fld, ok := n.(*ast.Field)
-			if !ok || len(fld.Names) == 0 {
+			st, ok := n.(*ast.StructType)
+			if !ok {
 				return true
 			}
-			exported := false
-			for _, id := range fld.Names {
-				if _, ok := export[info.Defs[id]]; ok {
-					exported = true
+			jsonShaped := false
+			for _, fld := range st.Fields.List {
+				if fld.Tag != nil && strings.Contains(fld.Tag.Value, "json:") {
+					jsonShaped = true
 				}
 			}
-			if !exported {
+			if !jsonShaped {
 				return true
 			}
-			if fld.Tag == nil {
-				p := fset.Position(fld.Type.End())
-				edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, 0, " `json:\"-\"`"})
-			} else if !strings.Contains(fld.Tag.Value, "json:") {
-				p := fset.Position(fld.Tag.End() - 1)
-				edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, 0, ` json:"-"`})
+			for _, fld := range st.Fields.List {
+				exported := false
+				for _, id := range fld.Names {
+					if _, ok := export[info.Defs[id]]; ok {
+						exported = true
+					}
+				}
+				if !exported {
+					continue
+				}
+				if fld.Tag == nil {
+					p := fset.Position(fld.Type.End())
+					edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, 0, " `json:\"-\"`"})
+				} else if !strings.Contains(fld.Tag.Value, "json:") {
+					p := fset.Position(fld.Tag.End() - 1)
+					edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, 0, ` json:"-"`})
+				}
 			}
 			return true
 		})

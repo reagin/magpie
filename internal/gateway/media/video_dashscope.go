@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // Alibaba's DashScope makes videos with Wan, HappyHorse and HappyWan at its
 // own asynchronous API, on a pay-as-you-go key (Qwen, Qwen (China), Qwen
@@ -44,14 +44,14 @@ import (
 
 // filmsDashScope is whether p is a DashScope key, pay as you go or a
 // Token Plan's: not a subscription's account, another magpie or a plugin.
-func filmsDashScope(p provider.Provider) bool {
-	return apiKeyVendor(p) && dashScope(p)
+func FilmsDashScope(p provider.Provider) bool {
+	return apiKeyVendor(p) && DashScope(p)
 }
 
 // makesDashScopeVideo is whether model is one of the video models p's
 // preset names, or one the user said makes videos (planVideomaker).
-func makesDashScopeVideo(p provider.Provider, model string) bool {
-	return filmsDashScope(p) && planVideomaker(p, model)
+func MakesDashScopeVideo(p provider.Provider, model string) bool {
+	return FilmsDashScope(p) && planVideomaker(p, model)
 }
 
 // dashScopeVideoRatios are the ratios DashScope's video API takes, besides
@@ -104,14 +104,14 @@ var dashScopeInput = []string{"negative_prompt", "audio_url", "template"}
 // fields as they came (watermark, audio, prompt_extend, seed…), DashScope's
 // own. What the model's family can't take is said here, before anything is
 // spent.
-func dashScopeVideoBody(model string, f filming) ([]byte, error) {
+func DashScopeVideoBody(model string, f Filming) ([]byte, error) {
 	proto := dashScopeProtocolOf(model)
 	frames, refs := f.Start != nil || f.End != nil, len(f.References) > 0
 	input := map[string]any{"prompt": f.Prompt}
 	params := map[string]any{}
 	for k, v := range f.Extra {
 		if f.Form {
-			v = formValue(k, v, []string{"resolution", "ratio", "size", "negative_prompt", "audio_url", "template", "shot_type"})
+			v = FormValue(k, v, []string{"resolution", "ratio", "size", "negative_prompt", "audio_url", "template", "shot_type"})
 		}
 		if slices.Contains(dashScopeInput, k) {
 			input[k] = v
@@ -125,8 +125,8 @@ func dashScopeVideoBody(model string, f filming) ([]byte, error) {
 			return nil, fmt.Errorf("DashScope takes at most 10 reference images, not %d", len(f.References))
 		}
 		var media []map[string]string
-		add := func(pic picture, kind string) {
-			media = append(media, map[string]string{"type": kind, "url": pic.dataURL()})
+		add := func(pic Picture, kind string) {
+			media = append(media, map[string]string{"type": kind, "url": pic.DataURL()})
 		}
 		if f.Start != nil {
 			add(*f.Start, "first_frame")
@@ -148,14 +148,14 @@ func dashScopeVideoBody(model string, f filming) ([]byte, error) {
 		if f.Start == nil || f.End != nil || refs {
 			return nil, fmt.Errorf("%s makes a video from a first frame alone: send one (input_reference)", model)
 		}
-		input["img_url"] = f.Start.dataURL()
+		input["img_url"] = f.Start.DataURL()
 	case dsFrames:
 		if f.Start == nil || refs {
 			return nil, fmt.Errorf("%s makes a video from a first frame and, if you like, a last one: send them (input_reference, last_frame)", model)
 		}
-		input["first_frame_url"] = f.Start.dataURL()
+		input["first_frame_url"] = f.Start.DataURL()
 		if f.End != nil {
-			input["last_frame_url"] = f.End.dataURL()
+			input["last_frame_url"] = f.End.DataURL()
 		}
 	case dsRefs:
 		if !refs || frames {
@@ -163,7 +163,7 @@ func dashScopeVideoBody(model string, f filming) ([]byte, error) {
 		}
 		urls := make([]string, len(f.References))
 		for i, pic := range f.References {
-			urls[i] = pic.dataURL()
+			urls[i] = pic.DataURL()
 		}
 		input["reference_urls"] = urls
 	}
@@ -186,7 +186,7 @@ func dashScopeVideoBody(model string, f filming) ([]byte, error) {
 		if a, b, ok := strings.Cut(size, ":"); ok {
 			size = a + "x" + b
 		}
-		if r := aspectAmong(size, dashScopeVideoRatios); r != "" {
+		if r := AspectAmong(size, dashScopeVideoRatios); r != "" {
 			params["ratio"] = r
 		}
 	}
@@ -205,11 +205,11 @@ func dashScopeVideoBody(model string, f filming) ([]byte, error) {
 
 // dashScopeVideoURL is where p starts model's video: a first and last
 // frame's at a path of its own.
-func dashScopeVideoURL(p provider.Provider, model string) string {
+func DashScopeVideoURL(p provider.Provider, model string) string {
 	if dashScopeProtocolOf(model) == dsFrames {
-		return dashScopeRoot(p) + "/api/v1/services/aigc/image2video/video-synthesis"
+		return DashScopeRoot(p) + "/api/v1/services/aigc/image2video/video-synthesis"
 	}
-	return dashScopeRoot(p) + "/api/v1/services/aigc/video-generation/video-synthesis"
+	return DashScopeRoot(p) + "/api/v1/services/aigc/video-generation/video-synthesis"
 }
 
 // dashScopeAsync is the header DashScope starts a task with, and without
@@ -227,8 +227,8 @@ func dashScopeStarted(p provider.Provider, model string, b []byte) ([]byte, erro
 		} `json:"output"`
 	}
 	if json.Unmarshal(b, &res) != nil || res.Output.TaskID == "" {
-		if said := dashScopeSaid(b); said != "" {
-			return nil, errors.New(nameOnce(p, said))
+		if said := DashScopeSaid(b); said != "" {
+			return nil, errors.New(NameOnce(p, said))
 		}
 		return nil, fmt.Errorf("%s started no video: its answer had no output.task_id: %.200s", p.Name, b)
 	}
@@ -238,7 +238,7 @@ func dashScopeStarted(p provider.Provider, model string, b []byte) ([]byte, erro
 
 // dashScopeTask is the model and DashScope's task id a video's vendor id
 // holds (dashScopeStarted).
-func dashScopeTask(vendorID string) (model, task string, ok bool) {
+func DashScopeTask(vendorID string) (model, task string, ok bool) {
 	b, err := base64.RawURLEncoding.DecodeString(vendorID)
 	if err != nil {
 		return "", "", false
@@ -249,16 +249,16 @@ func dashScopeTask(vendorID string) (model, task string, ok bool) {
 
 // dashScopeVideoStatus asks DashScope how a video task is going, as a
 // videoState.
-func (s *Server) dashScopeVideoStatus(ctx context.Context, p provider.Provider, vendorID string) (videoState, int, error) {
-	var st videoState
-	model, task, ok := dashScopeTask(vendorID)
+func dashScopeVideoStatus(ctx context.Context, tr Transport, p provider.Provider, vendorID string) (VideoState, int, error) {
+	var st VideoState
+	model, task, ok := DashScopeTask(vendorID)
 	if !ok {
 		return st, 404, errors.New("this isn't the id of a video magpie started at DashScope")
 	}
-	at := dashScopeRoot(p) + "/api/v1/tasks/" + url.PathEscape(task)
-	b, code, err := s.sendAs(ctx, p, http.MethodGet, at, "", nil, true)
+	at := DashScopeRoot(p) + "/api/v1/tasks/" + url.PathEscape(task)
+	b, code, err := tr.Send(ctx, p, http.MethodGet, at, "", nil, true, nil)
 	if err != nil {
-		if said := dashScopeSaid(b); said != "" {
+		if said := DashScopeSaid(b); said != "" {
 			err = fmt.Errorf("%s: %d %s: %s", provider.HostOf(at), code, http.StatusText(code), said)
 		}
 		return st, code, err
@@ -275,8 +275,8 @@ func (s *Server) dashScopeVideoStatus(ctx context.Context, p provider.Provider, 
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(b, &res); err != nil || res.Output.Status == "" {
-		if said := dashScopeSaid(b); said != "" {
-			return st, 502, errors.New(nameOnce(p, said))
+		if said := DashScopeSaid(b); said != "" {
+			return st, 502, errors.New(NameOnce(p, said))
 		}
 		return st, 502, fmt.Errorf("%s's answer isn't a video task's: %.200s", p.Name, b)
 	}
@@ -304,20 +304,20 @@ func (s *Server) dashScopeVideoStatus(ctx context.Context, p provider.Provider, 
 // dashScopeVideos is Alibaba DashScope's video synthesis: an asynchronous
 // task of the key's account, asked after on it; a refusal says why in its
 // own fields
-var dashScopeVideos = videoAPI{
-	name:   "DashScope",
-	makes:  makesDashScopeVideo,
-	models: planModels,
-	pick:   pickKeys,
-	keyed:  true,
-	start: func(_ context.Context, _ *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
-		body, err := dashScopeVideoBody(model, f)
-		return videoRequest{at: dashScopeVideoURL(p, model), body: body, field: "task_id", header: dashScopeAsync}, err
+var dashScopeVideos = VideoAPI{
+	Name:   "DashScope",
+	Makes:  MakesDashScopeVideo,
+	Models: PlanModels,
+	Pick:   PickKeys,
+	Keyed:  true,
+	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
+		body, err := DashScopeVideoBody(model, f)
+		return VideoRequest{At: DashScopeVideoURL(p, model), Body: body, Field: "task_id", Header: dashScopeAsync}, err
 	},
-	accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
+	Accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
 		if err != nil {
-			if said := dashScopeSaid(b); said != "" {
-				err = fmt.Errorf("%s: %d %s: %s", provider.HostOf(dashScopeRoot(p)), code, http.StatusText(code), said)
+			if said := DashScopeSaid(b); said != "" {
+				err = fmt.Errorf("%s: %d %s: %s", provider.HostOf(DashScopeRoot(p)), code, http.StatusText(code), said)
 			}
 			return b, code, err
 		}
@@ -326,7 +326,7 @@ var dashScopeVideos = videoAPI{
 		}
 		return b, code, nil
 	},
-	status: func(ctx context.Context, s *Server, p provider.Provider, vendorID string) (videoState, int, error) {
-		return s.dashScopeVideoStatus(ctx, p, vendorID)
+	Status: func(ctx context.Context, tr Transport, p provider.Provider, vendorID string) (VideoState, int, error) {
+		return dashScopeVideoStatus(ctx, tr, p, vendorID)
 	},
 }

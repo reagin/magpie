@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -17,9 +18,9 @@ import (
 // are left as they were.
 func TestHiddenVideomakerLeavesListsButStillFilms(t *testing.T) {
 	fresh(t)
-	was := isArk
-	isArk = func(p provider.Provider) bool { return p.ID == "ark" }
-	t.Cleanup(func() { isArk = was })
+	was := media.IsArk
+	media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
+	t.Cleanup(func() { media.IsArk = was })
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: "https://ark.example/api/v3", Key: "key",
 		Models: []string{"doubao-seed-2-1-pro-260915"}}); err != nil {
 		t.Fatal(err)
@@ -89,7 +90,7 @@ func TestHiddenVideomakerLeavesListsButStillFilms(t *testing.T) {
 	if q, id, ok := bareVideomaker("doubao-seedance-2-0-260128"); !ok || q.ID != "ark" || id != "doubao-seedance-2-0-260128" {
 		t.Fatalf("bare hidden: %v %q %v", q.ID, id, ok)
 	}
-	if !arkFilms(p, "doubao-seedance-2-0-260128") {
+	if !media.ArkFilms(p, "doubao-seedance-2-0-260128") {
 		t.Fatal("a hidden Seedance isn't made at Ark's tasks")
 	}
 

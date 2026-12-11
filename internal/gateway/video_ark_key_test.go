@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -70,9 +71,9 @@ func newArkKeyVideos(t *testing.T) *arkKeyVideos {
 func TestArkKeyMakesSeedanceVideos(t *testing.T) {
 	fresh(t)
 	a := newArkKeyVideos(t)
-	was := isArk
-	isArk = func(p provider.Provider) bool { return p.ID == "ark" }
-	t.Cleanup(func() { isArk = was })
+	was := media.IsArk
+	media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
+	t.Cleanup(func() { media.IsArk = was })
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: a.URL + "/api/v3", Key: "key",
 		Models: []string{"doubao-seed-2.1-pro", "doubao-seedance-2-0-260128"}}); err != nil {
 		t.Fatal(err)
@@ -94,7 +95,7 @@ func TestArkKeyMakesSeedanceVideos(t *testing.T) {
 		t.Fatalf("create: %d %s", code, raw)
 	}
 	id, _ := obj["id"].(string)
-	if !strings.HasPrefix(id, "video_ark.cgt-20261008165954-4sc9n.") || !strings.HasSuffix(id, "."+keyMark(*p)) {
+	if !strings.HasPrefix(id, "video_ark.cgt-20261008165954-4sc9n.") || !strings.HasSuffix(id, "."+media.KeyMark(*p)) {
 		t.Fatalf("id %q doesn't name Ark's task and the key", id)
 	}
 	code, obj, raw, _ = request(t, s, http.MethodGet, "/v1/videos/"+id, "", "")
@@ -143,9 +144,9 @@ func TestArkKeyMakesSeedanceVideos(t *testing.T) {
 func TestArkVideoTakesLastFrameAndItsOwnFields(t *testing.T) {
 	fresh(t)
 	a := newArkKeyVideos(t)
-	was := isArk
-	isArk = func(p provider.Provider) bool { return p.ID == "ark" }
-	t.Cleanup(func() { isArk = was })
+	was := media.IsArk
+	media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
+	t.Cleanup(func() { media.IsArk = was })
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: a.URL + "/api/v3", Key: "key",
 		Models: []string{"doubao-seedance-1-0-pro-250528"}}); err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -21,9 +22,9 @@ func arkVideoProvider(t *testing.T) (*Server, *arkKeyVideos) {
 	t.Helper()
 	fresh(t)
 	a := newArkKeyVideos(t)
-	was := isArk
-	isArk = func(p provider.Provider) bool { return p.ID == "ark" }
-	t.Cleanup(func() { isArk = was })
+	was := media.IsArk
+	media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
+	t.Cleanup(func() { media.IsArk = was })
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: a.URL + "/api/v3", Key: "key",
 		Models: []string{"doubao-seedance-2-0-260128", "doubao-seedream-4-5-251128"}}); err != nil {
 		t.Fatal(err)
@@ -144,7 +145,7 @@ func TestArkVideoSize(t *testing.T) {
 		{"2160p", "4k", ""},
 		{"3:4", "", "3:4"},
 	} {
-		res, ratio := arkVideoSize(c.size)
+		res, ratio := media.ArkVideoSize(c.size)
 		if res != c.res || ratio != c.ratio {
 			t.Errorf("%s: %s %s, want %s %s", c.size, res, ratio, c.res, c.ratio)
 		}
@@ -192,12 +193,12 @@ func TestArkVideoFieldTypes(t *testing.T) {
 // A finished task's own fields (the last frame, usage, resolution, ratio,
 // frames per second, seed…) are in the video magpie answers.
 func TestArkVideoAnswersItsOwnFields(t *testing.T) {
-	st := videoState{Status: "succeeded"}
+	st := media.VideoState{Status: "succeeded"}
 	if err := json.Unmarshal([]byte(volcengineVideoSucceededResponse), &st.Ark); err != nil {
 		t.Fatal(err)
 	}
 	st.Ark["content"].(map[string]any)["last_frame_url"] = "https://example.com/last.png"
-	obj := videoObject("video_ark.x", "ark/doubao-seedance-2-0-260128", time.Unix(1, 0), st, filming{})
+	obj := videoObject("video_ark.x", "ark/doubao-seedance-2-0-260128", time.Unix(1, 0), st, media.Filming{})
 	content, _ := obj["content"].(map[string]any)
 	usage, _ := obj["usage"].(map[string]any)
 	if content["last_frame_url"] != "https://example.com/last.png" || content["video_url"] != "VIDEO_URL" || usage["completion_tokens"] != float64(48400) ||
@@ -209,12 +210,12 @@ func TestArkVideoAnswersItsOwnFields(t *testing.T) {
 	}
 
 	// Ark's expired is a task that ran out of time
-	obj = videoObject("video_ark.x", "ark/m", time.Unix(1, 0), videoState{Status: "expired", Ark: map[string]any{"status": "expired"}}, filming{})
+	obj = videoObject("video_ark.x", "ark/m", time.Unix(1, 0), media.VideoState{Status: "expired", Ark: map[string]any{"status": "expired"}}, media.Filming{})
 	e, _ := obj["error"].(map[string]string)
 	if msg := e["message"]; !strings.Contains(msg, "timed out") {
 		t.Fatalf("expired says %v", obj)
 	}
-	obj = videoObject("video_x.x", "x/m", time.Unix(1, 0), videoState{Status: "expired"}, filming{})
+	obj = videoObject("video_x.x", "x/m", time.Unix(1, 0), media.VideoState{Status: "expired"}, media.Filming{})
 	e, _ = obj["error"].(map[string]string)
 	if msg := e["message"]; strings.Contains(msg, "timed out") {
 		t.Fatalf("another vendor's expired says %v", obj)

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -58,10 +59,10 @@ func TestOpenRouterMakesVideos(t *testing.T) {
 	// catalog's, by hostname as catalog reads it
 	hostPort := strings.TrimPrefix(up.URL, "http://")
 	host := hostPort[:strings.Index(hostPort, ":")]
-	was := openRouterVideoHost
-	openRouterVideoHost = hostPort
+	was := media.OpenRouterVideoHost
+	media.OpenRouterVideoHost = hostPort
 	catalog.PublicVideoCatalogs[host] = up.URL + "/api/v1/videos/models"
-	t.Cleanup(func() { openRouterVideoHost = was; delete(catalog.PublicVideoCatalogs, host) })
+	t.Cleanup(func() { media.OpenRouterVideoHost = was; delete(catalog.PublicVideoCatalogs, host) })
 
 	p := saveFetched(t, provider.Provider{ID: "openrouter", Name: "OpenRouter", Chat: up.URL + "/api/v1", Key: "sk-or"})
 	// Veo makes videos alone; Gemini Omni, in both lists, talks and makes videos
@@ -114,17 +115,17 @@ func TestOpenRouterMakesVideos(t *testing.T) {
 // error said: a string, as OpenRouter gives it.
 func TestOpenRouterVideoFailure(t *testing.T) {
 	for _, status := range []string{"failed", "cancelled", "expired"} {
-		st, err := openRouterState([]byte(`{"id":"j","status":"` + status + `","error":"content policy"}`))
+		st, err := media.OpenRouterState([]byte(`{"id":"j","status":"` + status + `","error":"content policy"}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		obj := videoObject("video_x", "or/m", time.Time{}, st, filming{})
+		obj := videoObject("video_x", "or/m", time.Time{}, st, media.Filming{})
 		e, _ := obj["error"].(map[string]string)
 		if obj["status"] != "failed" || e == nil || (status == "failed" && e["message"] != "content policy") {
 			t.Fatalf("%s: %v", status, obj)
 		}
 	}
-	if st, _ := openRouterState([]byte(`{"id":"j","status":"pending"}`)); videoObject("video_x", "or/m", time.Time{}, st, filming{})["status"] != "queued" {
+	if st, _ := media.OpenRouterState([]byte(`{"id":"j","status":"pending"}`)); videoObject("video_x", "or/m", time.Time{}, st, media.Filming{})["status"] != "queued" {
 		t.Fatal("pending isn't queued")
 	}
 }

@@ -29,6 +29,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -829,7 +830,7 @@ var dashScopeTokenRate = lazyre.New(`Allocated quota exceeded, please increase y
 // dashScopeRate says p is DashScope and its 429 is a rate per minute or
 // second (dashScopeTokenRate), not its free allowance or a plan's window.
 func dashScopeRate(p provider.Provider, status int, body []byte) bool {
-	if status != http.StatusTooManyRequests || !dashScope(p) {
+	if status != http.StatusTooManyRequests || !media.DashScope(p) {
 		return false
 	}
 	w := wordsOf(body)
@@ -960,7 +961,7 @@ func restrictedRefused(p provider.Provider, status int, body []byte) bool {
 	if restrictedSaid(status, w) {
 		return true
 	}
-	return isWorkBuddy(p) && provider.WBRestricted(status, w) || googleSuspended(p, status, body) || claudeAccountOff(p, status, body)
+	return media.IsWorkBuddy(p) && provider.WBRestricted(status, w) || googleSuspended(p, status, body) || claudeAccountOff(p, status, body)
 }
 
 // claudeOffWords are Anthropic's, and Claude Code's, words for an account
@@ -1044,19 +1045,6 @@ func googleSignIn(p provider.Provider) bool {
 	return false
 }
 
-// isWorkBuddy is whether p is a WorkBuddy account, either build's: the
-// built-in's, or the WorkBuddy plugin's.
-func isWorkBuddy(p provider.Provider) bool {
-	if p.Account == nil {
-		return false
-	}
-	id := p.PluginProvider()
-	if id == "" {
-		id = p.Account.Agent
-	}
-	return id == "workbuddy" || id == provider.WorkBuddyAIID
-}
-
 // wbModelStateCode is WorkBuddy's 400 "Invalid request parameters".
 // WorkBuddy's own error-code list puts it with 14003 and 1001 as "多与模型
 // 侧状态有关" (mostly about the model's state) and says to switch models
@@ -1074,7 +1062,7 @@ const wbModelStateCode = 11133
 // model's moment, not the account's. Another vendor's 400 with the same
 // code or words is its own, and still ends the route.
 func wbModelState(p provider.Provider, status int, body []byte) bool {
-	if status != http.StatusBadRequest || !isWorkBuddy(p) {
+	if status != http.StatusBadRequest || !media.IsWorkBuddy(p) {
 		return false
 	}
 	var v map[string]any

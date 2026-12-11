@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -239,7 +240,7 @@ func TestDashScopeDrawsScoped(t *testing.T) {
 		"https://dashscope-intl.aliyuncs.com/api/v1":                  "https://dashscope-intl.aliyuncs.com",
 		"https://dashscope.aliyuncs.com":                              "https://dashscope.aliyuncs.com",
 	} {
-		if got := dashScopeRoot(provider.Provider{Chat: base}); got != want {
+		if got := media.DashScopeRoot(provider.Provider{Chat: base}); got != want {
 			t.Errorf("root of %s: %s, want %s", base, got, want)
 		}
 	}

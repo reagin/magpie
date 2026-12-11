@@ -60,7 +60,7 @@ type Part struct {
 	// mergeTurns joined after tool results (a Responses client's next
 	// message after a turn's function_call_output items), so turnIn reads
 	// it as the message it was
-	Opens bool `json:"-"`
+	Opens bool
 
 	// tool_result
 	CallID     string
@@ -100,13 +100,13 @@ type Part struct {
 	// web_search: Text is the query
 	Hits []Hit
 
-	Cache string `json:"-"` // opted-in Claude bridge breakpoint TTL; empty for none
+	Cache string // opted-in Claude bridge breakpoint TTL; empty for none
 
 	// block reports the part came from one content block of the client's
 	// own: a client-marks prompt ends a rendered block there even when the
 	// client put no mark on it, or an earlier round's marked boundary is
 	// merged away and its cache write is found no more (#3835)
-	Block bool `json:"-"`
+	Block bool
 }
 
 // The APIs a Part's Sealed reasoning is in.
@@ -557,15 +557,15 @@ type Usage struct {
 type AdvisedUse struct {
 	// model is magpie's id of the advisor model the request named, which
 	// its rows are priced by; "" until the route names it (advisedAs)
-	Model string        `json:"-"`
-	Calls []AdvisorCall `json:"-"`
+	Model string
+	Calls []AdvisorCall
 }
 
 // AdvisorCall is one advisor_message iteration: the model the vendor
 // says ran it and its own token counts.
 type AdvisorCall struct {
-	Served string `json:"-"`
-	Use    Usage  `json:"-"`
+	Served string
+	Use    Usage
 }
 
 // advisedAs is u with its advisor calls named by magpie's id of the
@@ -735,7 +735,7 @@ type Result struct {
 // collector assembles a Result from events. Encoders use the same logic to
 // know what the reply contained so far.
 type Collector struct {
-	Result Result          `json:"-"`
+	Result Result
 	args   strings.Builder // arguments of the open tool call
 	// text is what the part at textAt-1 has had added to its text since,
 	// written into the part by flush: adding each delta to the part's
@@ -744,13 +744,13 @@ type Collector struct {
 	textAt int
 	// fresh: a KThinkStart said the next reasoning is a block of its own
 	fresh bool
-	Err   string `json:"-"`
+	Err   string
 	// the error's status and kind, as its event gave them
-	ErrStatus int             `json:"-"`
-	ErrCode   string          `json:"-"`
-	ErrSaid   json.RawMessage `json:"-"`
-	ErrVendor string          `json:"-"` // the vendor's own code (Event.VendorCode)
-	ErrResets time.Time       `json:"-"`
+	ErrStatus int
+	ErrCode   string
+	ErrSaid   json.RawMessage
+	ErrVendor string // the vendor's own code (Event.VendorCode)
+	ErrResets time.Time
 }
 
 func (c *Collector) last(k Kind) *Part {
@@ -1136,7 +1136,7 @@ type Format struct {
 	// told is a JSON object the system prompt already asks for in words:
 	// a schema's (asObject) or a Gemini client's any JSON value
 	// (parseGemini), which inSystem doesn't say again.
-	Told bool `json:"-"`
+	Told bool
 }
 
 // answerSchema is the JSON schema the answer has to fit, nil when there is none

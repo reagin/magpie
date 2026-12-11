@@ -1,4 +1,4 @@
-package gateway
+package media
 
 import (
 	"context"
@@ -31,17 +31,17 @@ import (
 
 // openRouterVideoHost is OpenRouter's API host; a var so a test's server
 // can stand in for it.
-var openRouterVideoHost = "openrouter.ai"
+var OpenRouterVideoHost = "openrouter.ai"
 
 // filmsOpenRouter is whether p makes videos at OpenRouter's videos API.
 func filmsOpenRouter(p provider.Provider) bool {
-	return p.Account == nil && !p.IsRemoteMagpie() && provider.HostOf(videoBase(p)) == openRouterVideoHost
+	return p.Account == nil && !p.IsRemoteMagpie() && provider.HostOf(VideoBase(p)) == OpenRouterVideoHost
 }
 
 // openRouterVideoBody is f as OpenRouter's POST /videos takes it. A form's
 // fields come as text: the ones OpenRouter takes as numbers or switches
 // are sent as such.
-func openRouterVideoBody(model string, f filming) ([]byte, error) {
+func openRouterVideoBody(model string, f Filming) ([]byte, error) {
 	req := map[string]any{}
 	for k, v := range f.Extra {
 		if s, ok := v.(string); ok && f.Form {
@@ -51,7 +51,7 @@ func openRouterVideoBody(model string, f filming) ([]byte, error) {
 	}
 	req["model"], req["prompt"] = model, f.Prompt
 	if f.Seconds != "" {
-		n, err := parseSeconds(f.Seconds)
+		n, err := ParseSeconds(f.Seconds)
 		if err != nil {
 			return nil, err
 		}
@@ -60,8 +60,8 @@ func openRouterVideoBody(model string, f filming) ([]byte, error) {
 	if f.Size != "" {
 		req["size"] = f.Size
 	}
-	image := func(pic *picture) map[string]any {
-		return map[string]any{"type": "image_url", "image_url": map[string]string{"url": pic.dataURL()}}
+	image := func(pic *Picture) map[string]any {
+		return map[string]any{"type": "image_url", "image_url": map[string]string{"url": pic.DataURL()}}
 	}
 	var frames []map[string]any
 	if f.Start != nil {
@@ -106,12 +106,12 @@ func openRouterFormValue(k, s string) any {
 // /videos/<id> answered it, as magpie reads a vendor's video: OpenAI's
 // statuses through videoObject, and nothing of OpenRouter's own polling
 // and download URLs, which name its API rather than magpie's.
-func openRouterState(b []byte) (videoState, error) {
+func OpenRouterState(b []byte) (VideoState, error) {
 	var r struct {
 		Status string          `json:"status"`
 		Error  json.RawMessage `json:"error"`
 	}
-	var st videoState
+	var st VideoState
 	if err := json.Unmarshal(b, &r); err != nil {
 		return st, err
 	}
@@ -135,35 +135,35 @@ func openRouterState(b []byte) (videoState, error) {
 
 // openRouterVideos is OpenRouter's videos API: the models its
 // /videos/models lists, on the key that started each
-var openRouterVideos = videoAPI{
-	name:  "OpenRouter",
-	makes: filmsCustom,
-	pick:  pickKeys,
-	keyed: true,
+var openRouterVideos = VideoAPI{
+	Name:  "OpenRouter",
+	Makes: FilmsCustom,
+	Pick:  PickKeys,
+	Keyed: true,
 	ids:   idBase64,
-	start: func(_ context.Context, _ *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
+	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
 		body, err := openRouterVideoBody(model, f)
-		return videoRequest{at: videoBase(p) + "/videos", body: body, field: "id"}, err
+		return VideoRequest{At: VideoBase(p) + "/videos", Body: body, Field: "id"}, err
 	},
-	status: func(ctx context.Context, s *Server, p provider.Provider, vendorID string) (videoState, int, error) {
-		b, code, err := s.videoGet(ctx, p, openRouterVideoURL(p, vendorID))
+	Status: func(ctx context.Context, tr Transport, p provider.Provider, vendorID string) (VideoState, int, error) {
+		b, code, err := videoGet(ctx, tr, p, openRouterVideoURL(p, vendorID))
 		if err != nil {
-			return videoState{}, code, err
+			return VideoState{}, code, err
 		}
-		st, err := openRouterState(b)
+		st, err := OpenRouterState(b)
 		if err != nil {
 			return st, 502, fmt.Errorf("%s's answer isn't a video's: %v", p.Name, err)
 		}
 		return st, code, nil
 	},
-	content: func(p provider.Provider, vendorID string, _ videoState) string {
+	Content: func(p provider.Provider, vendorID string, _ VideoState) string {
 		return openRouterContentURL(p, vendorID)
 	},
 }
 
 // openRouterVideoURL is OpenRouter's job id, at its videos API.
 func openRouterVideoURL(p provider.Provider, id string) string {
-	return videoBase(p) + "/videos/" + url.PathEscape(id)
+	return VideoBase(p) + "/videos/" + url.PathEscape(id)
 }
 
 // openRouterContentURL is where OpenRouter sends a finished video's bytes:

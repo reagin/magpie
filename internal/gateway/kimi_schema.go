@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -229,7 +230,7 @@ func valuesType(vals []gjson.Result) string {
 // ousfifty on X). The plugin's address is plugin://kimi-work, so the host
 // checks above can't see it: the plugin's id says it.
 func kimiLockedSampling(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if !isKimi(p, to) && !isArk(p) && p.PluginProvider() != "kimi-work" {
+	if !isKimi(p, to) && !media.IsArk(p) && p.PluginProvider() != "kimi-work" {
 		return body
 	}
 	if !kimiLockedSamplingModel(fastjson.TopGet(body, "model").String()) {

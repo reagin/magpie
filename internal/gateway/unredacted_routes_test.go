@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -131,9 +132,9 @@ func TestUnredactedProviderArkNativeWhole(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			fresh(t)
 			up := newArkNative(t)
-			was := isArk
-			isArk = func(p provider.Provider) bool { return p.ID == "ark" }
-			t.Cleanup(func() { isArk = was })
+			was := media.IsArk
+			media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
+			t.Cleanup(func() { media.IsArk = was })
 			if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: up.URL + "/api/v3", Key: "key", Models: []string{"doubao-seedream-4-5-251128"}, Unredacted: c.set}); err != nil {
 				t.Fatal(err)
 			}

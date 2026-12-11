@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -129,7 +130,7 @@ func (g *gathered) finish(w http.ResponseWriter, p provider.Provider, sse bool, 
 		msg := failed
 		switch {
 		case streamErr != "":
-			msg = nameOnce(p, streamErr)
+			msg = media.NameOnce(p, streamErr)
 		case cut != "":
 			msg = cut
 		case msg == "":

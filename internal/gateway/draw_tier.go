@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -316,7 +317,7 @@ func imagesAPISize(p provider.Provider, model string, d drawing) string {
 // aspect ratio and a resolution, not a size or a quality.
 func grokImagesReq(model string, d drawing) map[string]any {
 	req := map[string]any{"model": model, "prompt": d.Prompt, "n": d.N, "response_format": "b64_json"}
-	if ar := aspectAmong(d.shape(), grokAspects); ar != "" {
+	if ar := media.AspectAmong(d.shape(), grokAspects); ar != "" {
 		req["aspect_ratio"] = ar
 	}
 	if t := grokResolution(d.Tier); t != "" {

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -62,7 +63,7 @@ func TestDrawingSendsTheWireName(t *testing.T) {
 		}
 	}
 	s := New()
-	edit := drawing{Prompt: "edit", N: 1, Images: []picture{{Mime: "image/png", Data: []byte("png")}}}
+	edit := drawing{Prompt: "edit", N: 1, Images: []media.Picture{{Mime: "image/png", Data: []byte("png")}}}
 	for _, c := range []struct {
 		name string
 		draw func() (drawn, int, error)

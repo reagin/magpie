@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -154,7 +155,7 @@ func (s *Server) relayAsSent(w http.ResponseWriter, r *http.Request, p provider.
 	ctx := context.WithValue(r.Context(), sendingAsSentKey{}, true)
 	res, err := s.forward(ctx, p, proto, model, path, body, r.Header)
 	if err != nil {
-		return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+		return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 	}
 	defer res.Body.Close()
 	u.RequestID = requestID(res.Header)

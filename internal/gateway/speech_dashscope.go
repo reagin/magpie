@@ -32,6 +32,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -41,7 +42,7 @@ import (
 // account, another magpie or a plugin) of a DashScope provider whose plan
 // names the model, or names it qwen-audio-…-tts/-asr.
 func dashScopeAudio(p provider.Provider, model, kind string) bool {
-	if p.Account != nil || p.IsPlugin() || p.IsRemoteMagpie() || !dashScope(p) {
+	if p.Account != nil || p.IsPlugin() || p.IsRemoteMagpie() || !media.DashScope(p) {
 		return false
 	}
 	listed := p.PlanSpeakers()
@@ -112,7 +113,7 @@ func (sp *speechRequest) dashScopeSpeech(p provider.Provider, model string) (*ve
 		input["rate"] = min(max(speed, 0.5), 2)
 	}
 	body, _ := json.Marshal(map[string]any{"model": model, "input": input})
-	return &vendorAsk{url: dashScopeRoot(p) + "/api/v1/services/audio/tts/SpeechSynthesizer", body: body, proto: provider.Chat,
+	return &vendorAsk{url: media.DashScopeRoot(p) + "/api/v1/services/audio/tts/SpeechSynthesizer", body: body, proto: provider.Chat,
 		answer: func(ctx context.Context, b []byte) ([]byte, string, int, int, error) {
 			var res struct {
 				Output struct {
@@ -137,7 +138,7 @@ func (sp *speechRequest) dashScopeSpeech(p provider.Provider, model string) (*ve
 				return out, ctype, res.Usage.Characters, 0, nil
 			}
 			if a.URL == "" {
-				if said := dashScopeSaid(b); said != "" {
+				if said := media.DashScopeSaid(b); said != "" {
 					return nil, "", 0, 0, errors.New(said)
 				}
 				return nil, "", 0, 0, fmt.Errorf("the answer has no audio: %.200s", b)
@@ -246,7 +247,7 @@ func (a *audioForm) dashScopeTranscription(p provider.Provider, model string) (*
 		}}}}},
 		"parameters": params,
 	})
-	return &vendorAsk{url: dashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation", body: body, proto: provider.Chat,
+	return &vendorAsk{url: media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation", body: body, proto: provider.Chat,
 		answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 			var res struct {
 				Output struct {
@@ -275,7 +276,7 @@ func (a *audioForm) dashScopeTranscription(p provider.Provider, model string) (*
 				text = chatContentText(res.Output.Choices[0].Message.Content)
 			}
 			if text == "" && !bytes.Contains(b, []byte(`"output"`)) {
-				if said := dashScopeSaid(b); said != "" {
+				if said := media.DashScopeSaid(b); said != "" {
 					return nil, "", 0, 0, errors.New(said)
 				}
 				return nil, "", 0, 0, fmt.Errorf("the answer has no transcript: %.200s", b)

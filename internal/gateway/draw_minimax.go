@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -143,7 +144,7 @@ func minimaxH3Body(model string, d drawing) ([]byte, string, error) {
 		path = "/v1/images/edits"
 		var imgs []map[string]string
 		for _, pic := range d.Images {
-			imgs = append(imgs, map[string]string{"image_url": pic.dataURL()})
+			imgs = append(imgs, map[string]string{"image_url": pic.DataURL()})
 		}
 		req["images"] = imgs
 	}
@@ -161,7 +162,7 @@ var minimaxDrawRatios = map[string]string{
 // drawsMiniMax is whether model is one of a MiniMax API key's image models,
 // drawn on its image_generation API.
 func drawsMiniMax(p provider.Provider, model string) bool {
-	return filmsMiniMax(p) && slices.ContainsFunc(minimaxDrawModels, func(m catalog.Model) bool { return strings.EqualFold(m.ID, model) })
+	return media.FilmsMiniMax(p) && slices.ContainsFunc(minimaxDrawModels, func(m catalog.Model) bool { return strings.EqualFold(m.ID, model) })
 }
 
 // minimaxDrawers are the image models as p's.
@@ -201,7 +202,7 @@ func minimaxShape(model, size string) map[string]any {
 			return map[string]any{"width": x, "height": y}
 		}
 	}
-	if r := aspectAmong(size, ratios); r != "" && slices.Contains(ratios, r) {
+	if r := media.AspectAmong(size, ratios); r != "" && slices.Contains(ratios, r) {
 		return map[string]any{"aspect_ratio": r}
 	}
 	return nil
@@ -228,7 +229,7 @@ func minimaxDrawBody(model string, d drawing) ([]byte, error) {
 		// a portrait the image is drawn of: MiniMax's only kind of reference
 		var refs []map[string]string
 		for _, pic := range d.Images {
-			refs = append(refs, map[string]string{"type": "character", "image_file": pic.dataURL()})
+			refs = append(refs, map[string]string{"type": "character", "image_file": pic.DataURL()})
 		}
 		req["subject_reference"] = refs
 	}
@@ -248,7 +249,7 @@ func (s *Server) drawMiniMax(ctx context.Context, p provider.Provider, model str
 			return drawn{}, http.StatusBadRequest, err
 		}
 		body = rewriteModel(body, provider.UpstreamName(p, model))
-		url := minimaxHost(p) + path
+		url := media.MinimaxHost(p) + path
 		b, code, err := s.send(ctx, p, url, "application/json", body, true)
 		if err != nil {
 			return drawn{}, code, err
@@ -260,7 +261,7 @@ func (s *Server) drawMiniMax(ctx context.Context, p provider.Provider, model str
 		return drawn{}, http.StatusBadRequest, err
 	}
 	body = rewriteModel(body, provider.UpstreamName(p, model))
-	url := minimaxHost(p) + "/v1/image_generation"
+	url := media.MinimaxHost(p) + "/v1/image_generation"
 	b, code, err := s.send(ctx, p, url, "application/json", body, true)
 	if err != nil {
 		return drawn{}, code, minimaxDrawError(code, b, err)
@@ -289,7 +290,7 @@ func minimaxDrawWhy(code string, status int) (string, int) {
 // minimaxDrawError is err (MiniMax turning a drawing away with status and
 // body b) with what it means first.
 func minimaxDrawError(status int, b []byte, err error) error {
-	_, code := minimaxSaid(b)
+	_, code := media.MinimaxSaid(b)
 	if why, _ := minimaxDrawWhy(code, status); why != "" {
 		return fmt.Errorf("%s — %w", why, err)
 	}
@@ -319,7 +320,7 @@ func readMiniMaxDrawing(url string, b []byte, code int) (drawn, int, error) {
 	}
 	if c := res.BaseResp.StatusCode; c != 0 {
 		mcode := strconv.Itoa(c)
-		said := res.BaseResp.StatusMsg + codeUnlessSaid(res.BaseResp.StatusMsg, mcode)
+		said := res.BaseResp.StatusMsg + media.CodeUnlessSaid(res.BaseResp.StatusMsg, mcode)
 		err := fmt.Errorf("%s: MiniMax: %s", provider.HostOf(url), said)
 		why, status := minimaxDrawWhy(mcode, 0)
 		if why != "" {
@@ -336,11 +337,11 @@ func readMiniMaxDrawing(url string, b []byte, code int) (drawn, int, error) {
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		out.Images = append(out.Images, picture{Mime: http.DetectContentType(raw), Data: raw})
+		out.Images = append(out.Images, media.Picture{Mime: http.DetectContentType(raw), Data: raw})
 	}
 	for _, u := range res.Data.URLs {
 		if u != "" {
-			out.Images = append(out.Images, picture{URL: u})
+			out.Images = append(out.Images, media.Picture{URL: u})
 		}
 	}
 	if len(out.Images) == 0 {

@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -27,7 +28,7 @@ func (s *Server) drawMuse(ctx context.Context, p provider.Provider, model string
 	if len(d.Images) > 0 {
 		parts := []map[string]any{{"type": "input_text", "text": d.Prompt}}
 		for _, pic := range d.Images {
-			u := pic.dataURL()
+			u := pic.DataURL()
 			if pic.URL != "" {
 				u = pic.URL
 			}
@@ -117,7 +118,7 @@ func readMuseAnswer(p provider.Provider, url string, b []byte, code int) (drawn,
 		if err != nil {
 			return drawn{}, 502, fmt.Errorf("%s's image isn't base64: %v", p.Name, err)
 		}
-		out.Images = append(out.Images, picture{Mime: http.DetectContentType(data), Data: data})
+		out.Images = append(out.Images, media.Picture{Mime: http.DetectContentType(data), Data: data})
 	}
 	if len(out.Images) == 0 {
 		var why string

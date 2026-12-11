@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -112,7 +113,7 @@ func TestRemoteMagpieVideoContentCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, _ := provider.Find("office")
-	req := httptest.NewRequest("GET", "/v1/videos/"+videoID(*p, "task", time.Now())+"/content", nil)
+	req := httptest.NewRequest("GET", "/v1/videos/"+media.VideoID(*p, "task", time.Now())+"/content", nil)
 	req.Header.Set("User-Agent", "pi/1.0")
 	req.Header.Set(SessionHeader, "video-session")
 	rec := httptest.NewRecorder()

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -723,7 +724,7 @@ func TestAspectAmong(t *testing.T) {
 		"1792x1024": "16:9", "1024x1792": "9:16", "1024x1024": "1:1", "2048x1024": "2:1", "1536x1024": "3:2",
 		"16:9": "16:9", "garbage": "", "": "", "0x10": "",
 	} {
-		if got := aspectAmong(size, grokAspects); got != want {
+		if got := media.AspectAmong(size, grokAspects); got != want {
 			t.Errorf("aspectAmong(%q, grok) = %q, want %q", size, got, want)
 		}
 	}

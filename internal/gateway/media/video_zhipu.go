@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // Zhipu (open.bigmodel.cn) and Z.ai make videos with CogVideoX and Vidu at
 // their asynchronous API, on a pay-as-you-go key (docs.bigmodel.cn 视频生成
@@ -28,12 +28,12 @@ import (
 
 // isZhipuHost is whether host is Zhipu's or Z.ai's API. A var so tests can
 // point a provider at a fake server.
-var isZhipuHost = func(host string) bool { return host == "open.bigmodel.cn" || host == "api.z.ai" }
+var IsZhipuHost = func(host string) bool { return host == "open.bigmodel.cn" || host == "api.z.ai" }
 
 // zhipuRoot is where p's key makes videos and draws: its host's
 // pay-as-you-go API, whatever plan's path it chats at.
-func zhipuRoot(p provider.Provider) string {
-	if root := hostRoot(p, isZhipuHost); root != "" {
+func ZhipuRoot(p provider.Provider) string {
+	if root := hostRoot(p, IsZhipuHost); root != "" {
 		return root + "/api/paas/v4"
 	}
 	return ""
@@ -41,11 +41,11 @@ func zhipuRoot(p provider.Provider) string {
 
 // zhipuKey is whether p is a Zhipu or Z.ai API key, which makes videos and
 // draws at its vendor's own APIs.
-func zhipuKey(p provider.Provider) bool { return apiKeyVendor(p) && zhipuRoot(p) != "" }
+func ZhipuKey(p provider.Provider) bool { return apiKeyVendor(p) && ZhipuRoot(p) != "" }
 
 // zhipuImage is pic as Zhipu takes an image: its URL, or its bytes in
 // base64.
-func zhipuImage(pic picture) string {
+func zhipuImage(pic Picture) string {
 	if pic.URL != "" {
 		return pic.URL
 	}
@@ -58,7 +58,7 @@ func zhipuImage(pic picture) string {
 // size as WIDTHxHEIGHT and the length in whole seconds; the caller's other
 // fields (quality, with_audio, fps, style, movement_amplitude…) as they
 // came.
-func zhipuVideoBody(model string, f filming) ([]byte, error) {
+func zhipuVideoBody(model string, f Filming) ([]byte, error) {
 	req := map[string]any{"model": model}
 	if f.Prompt != "" {
 		req["prompt"] = f.Prompt
@@ -97,7 +97,7 @@ func zhipuVideoBody(model string, f filming) ([]byte, error) {
 	for k, v := range f.Extra {
 		if _, set := req[k]; !set {
 			if f.Form {
-				v = formValue(k, v, []string{"quality", "style", "aspect_ratio", "movement_amplitude", "request_id", "user_id"})
+				v = FormValue(k, v, []string{"quality", "style", "aspect_ratio", "movement_amplitude", "request_id", "user_id"})
 			}
 			req[k] = v
 		}
@@ -106,9 +106,9 @@ func zhipuVideoBody(model string, f filming) ([]byte, error) {
 }
 
 // zhipuVideoStatus asks Zhipu how a video task is going.
-func (s *Server) zhipuVideoStatus(ctx context.Context, p provider.Provider, id string) (videoState, int, error) {
-	var st videoState
-	b, code, err := s.videoGet(ctx, p, zhipuRoot(p)+"/async-result/"+videoPathID(id))
+func zhipuVideoStatus(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
+	var st VideoState
+	b, code, err := videoGet(ctx, tr, p, ZhipuRoot(p)+"/async-result/"+videoPathID(id))
 	if err != nil {
 		return st, code, err
 	}
@@ -144,18 +144,18 @@ func (s *Server) zhipuVideoStatus(ctx context.Context, p provider.Provider, id s
 
 // zhipuVideos is a Zhipu or Z.ai key's videos API: the models its preset
 // names for pay as you go (CogVideoX, Vidu), a task of the key's account
-var zhipuVideos = videoAPI{
-	name:   "Zhipu",
-	makes:  planVideomaker,
-	models: planModels,
-	pick:   pickKeys,
-	keyed:  true,
+var zhipuVideos = VideoAPI{
+	Name:   "Zhipu",
+	Makes:  planVideomaker,
+	Models: PlanModels,
+	Pick:   PickKeys,
+	Keyed:  true,
 	ids:    idBase64,
-	start: func(_ context.Context, _ *Server, p provider.Provider, model string, f filming) (videoRequest, error) {
+	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
 		body, err := zhipuVideoBody(model, f)
-		return videoRequest{at: zhipuRoot(p) + "/videos/generations", body: body, field: "id"}, err
+		return VideoRequest{At: ZhipuRoot(p) + "/videos/generations", Body: body, Field: "id"}, err
 	},
-	status: func(ctx context.Context, s *Server, p provider.Provider, id string) (videoState, int, error) {
-		return s.zhipuVideoStatus(ctx, p, id)
+	Status: func(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
+		return zhipuVideoStatus(ctx, tr, p, id)
 	},
 }

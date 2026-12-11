@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -45,7 +46,7 @@ const (
 )
 
 // wbSearches is whether p is a WorkBuddy plan that searches for its models.
-func wbSearches(p provider.Provider) bool { return drawsWorkBuddy(p) }
+func wbSearches(p provider.Provider) bool { return media.DrawsWorkBuddy(p) }
 
 // wbSearch asks p's WorkBuddy site to search the web.
 func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {

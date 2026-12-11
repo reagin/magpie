@@ -32,6 +32,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -628,7 +629,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 		res, actual, err := s.forwardTranslated(r.Context(), p, to, req, model, r.Header)
 		if err != nil {
 			if !cont.resume {
-				return writeError(w, from, 502, nameOnce(p, err.Error())), err.Error()
+				return writeError(w, from, 502, media.NameOnce(p, err.Error())), err.Error()
 			}
 			serr = err
 		}

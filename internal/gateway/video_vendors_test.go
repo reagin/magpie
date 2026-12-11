@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -31,7 +32,7 @@ func TestVendorKeysMakeVideos(t *testing.T) {
 		ask                       string
 		sent                      func(m map[string]any) bool
 	}{{
-		name: "zhipu", preset: "zhipu", chat: "/api/paas/v4", model: "cogvideox-3", isHost: &isZhipuHost,
+		name: "zhipu", preset: "zhipu", chat: "/api/paas/v4", model: "cogvideox-3", isHost: &media.IsZhipuHost,
 		create: "/api/paas/v4/videos/generations", created: `{"id":"8000-a1","model":"cogvideox-3","task_status":"PROCESSING"}`,
 		polled:  func(r *http.Request, _ string) bool { return r.URL.Path == "/api/paas/v4/async-result/8000-a1" },
 		running: `{"model":"cogvideox-3","task_status":"PROCESSING"}`,
@@ -43,7 +44,7 @@ func TestVendorKeysMakeVideos(t *testing.T) {
 				slices.Equal(urls, []any{"cG5n", "ZW5k"})
 		},
 	}, {
-		name: "siliconflow", preset: "siliconflow", chat: "/v1", model: "Wan-AI/Wan2.2-I2V-A14B", isHost: &isSiliconFlowHost,
+		name: "siliconflow", preset: "siliconflow", chat: "/v1", model: "Wan-AI/Wan2.2-I2V-A14B", isHost: &media.IsSiliconFlowHost,
 		create: "/v1/video/submit", created: `{"requestId":"req-1"}`,
 		polled: func(r *http.Request, body string) bool {
 			return r.URL.Path == "/v1/video/status" && strings.Contains(body, `"req-1"`)
@@ -55,7 +56,7 @@ func TestVendorKeysMakeVideos(t *testing.T) {
 			return m["image_size"] == "720x1280" && m["image"] == "data:image/png;base64,cG5n" && m["seed"] == float64(7)
 		},
 	}, {
-		name: "together", preset: "together", chat: "/v1", model: "google/veo-3.1", isHost: &isTogetherHost,
+		name: "together", preset: "together", chat: "/v1", model: "google/veo-3.1", isHost: &media.IsTogetherHost,
 		create: "/v2/videos", created: `{"id":"019a-job","object":"video","status":"queued"}`,
 		polled:  func(r *http.Request, _ string) bool { return r.Method == "GET" && r.URL.Path == "/v2/videos/019a-job" },
 		running: `{"id":"019a-job","model":"google/veo-3.1","status":"in_progress"}`,
@@ -232,9 +233,9 @@ func TestVertexMakesVeoVideos(t *testing.T) {
 // last frames at kf2v's own path, and wan3.0 with media; a pay-as-you-go
 // key makes them, not only a Token Plan's.
 func TestDashScopeVideoFamilies(t *testing.T) {
-	read := func(model string, f filming) (map[string]any, map[string]any) {
+	read := func(model string, f media.Filming) (map[string]any, map[string]any) {
 		t.Helper()
-		b, err := dashScopeVideoBody(model, f)
+		b, err := media.DashScopeVideoBody(model, f)
 		if err != nil {
 			t.Fatalf("%s: %v", model, err)
 		}
@@ -245,30 +246,30 @@ func TestDashScopeVideoFamilies(t *testing.T) {
 		json.Unmarshal(b, &m)
 		return m.Input, m.Parameters
 	}
-	png := picture{Mime: "image/png", Data: []byte("png")}
-	in, params := read("wan2.6-t2v", filming{Prompt: "p", Size: "1280x720", Seconds: "10"})
+	png := media.Picture{Mime: "image/png", Data: []byte("png")}
+	in, params := read("wan2.6-t2v", media.Filming{Prompt: "p", Size: "1280x720", Seconds: "10"})
 	if params["size"] != "1280*720" || params["duration"] != float64(10) || in["media"] != nil {
 		t.Fatalf("t2v %v %v", in, params)
 	}
-	in, params = read("wan2.6-i2v-flash", filming{Prompt: "p", Size: "1920x1080", Start: &png, Extra: map[string]any{"audio": false}})
+	in, params = read("wan2.6-i2v-flash", media.Filming{Prompt: "p", Size: "1920x1080", Start: &png, Extra: map[string]any{"audio": false}})
 	if in["img_url"] != "data:image/png;base64,cG5n" || params["resolution"] != "1080P" || params["audio"] != false || params["ratio"] != nil {
 		t.Fatalf("i2v %v %v", in, params)
 	}
-	in, _ = read("wan2.2-kf2v-flash", filming{Prompt: "p", Start: &png, End: &png})
+	in, _ = read("wan2.2-kf2v-flash", media.Filming{Prompt: "p", Start: &png, End: &png})
 	if in["first_frame_url"] == nil || in["last_frame_url"] == nil {
 		t.Fatalf("kf2v %v", in)
 	}
-	if !strings.HasSuffix(dashScopeVideoURL(provider.Provider{Chat: "https://dashscope.aliyuncs.com/compatible-mode/v1"}, "wan2.2-kf2v-flash"), "/aigc/image2video/video-synthesis") {
+	if !strings.HasSuffix(media.DashScopeVideoURL(provider.Provider{Chat: "https://dashscope.aliyuncs.com/compatible-mode/v1"}, "wan2.2-kf2v-flash"), "/aigc/image2video/video-synthesis") {
 		t.Fatal("kf2v isn't asked at its own path")
 	}
-	_, params = read("wan2.7-i2v", filming{Prompt: "p", Size: "9:16", Start: &png})
+	_, params = read("wan2.7-i2v", media.Filming{Prompt: "p", Size: "9:16", Start: &png})
 	if params["ratio"] != nil {
 		t.Fatalf("wan2.7's image-to-video was given a ratio: %v", params)
 	}
-	if _, err := dashScopeVideoBody("wan2.6-t2v", filming{Prompt: "p", Start: &png}); err == nil {
+	if _, err := media.DashScopeVideoBody("wan2.6-t2v", media.Filming{Prompt: "p", Start: &png}); err == nil {
 		t.Fatal("a text model took a frame")
 	}
-	if _, err := dashScopeVideoBody("wan2.6-i2v", filming{Prompt: "p"}); err == nil {
+	if _, err := media.DashScopeVideoBody("wan2.6-i2v", media.Filming{Prompt: "p"}); err == nil {
 		t.Fatal("an image model took no frame")
 	}
 	for _, preset := range []string{"qwen", "qwen-cn", "qwencloud"} {
@@ -277,7 +278,7 @@ func TestDashScopeVideoFamilies(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.ID, p.Key = preset, "sk"
-		if !filmsDashScope(p) || !makesDashScopeVideo(p, "wan2.7-t2v") || !makesDashScopeVideo(p, "wan3.0-video") || makesDashScopeVideo(p, "qwen3.8-max") {
+		if !media.FilmsDashScope(p) || !media.MakesDashScopeVideo(p, "wan2.7-t2v") || !media.MakesDashScopeVideo(p, "wan3.0-video") || media.MakesDashScopeVideo(p, "qwen3.8-max") {
 			t.Fatalf("%s's pay-as-you-go key isn't asked for videos at DashScope", preset)
 		}
 	}
@@ -310,9 +311,9 @@ func TestGeminiOmniMakesVideosInTheBackground(t *testing.T) {
 		}
 	})
 	host := strings.TrimPrefix(up.URL, "http://")
-	was := isGeminiAPIHost
-	isGeminiAPIHost = func(h string) bool { return h == host }
-	t.Cleanup(func() { isGeminiAPIHost = was })
+	was := media.IsGeminiAPIHost
+	media.IsGeminiAPIHost = func(h string) bool { return h == host }
+	t.Cleanup(func() { media.IsGeminiAPIHost = was })
 	p, err := provider.FromPreset("google")
 	if err != nil {
 		t.Fatal(err)

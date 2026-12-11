@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -131,10 +132,10 @@ func (f *fakeMiniMax) seen() (paths, bodies, auth []string) {
 // minimax-cn) pointed at the fake, which stands in for MiniMax's host.
 func minimaxProvider(t *testing.T, preset, id string, up *fakeMiniMax) provider.Provider {
 	t.Helper()
-	was := isMiniMaxHost
-	t.Cleanup(func() { isMiniMaxHost = was })
+	was := media.IsMiniMaxHost
+	t.Cleanup(func() { media.IsMiniMaxHost = was })
 	host := strings.TrimPrefix(up.URL, "http://")
-	isMiniMaxHost = func(h string) bool { return h == host || was(h) }
+	media.IsMiniMaxHost = func(h string) bool { return h == host || was(h) }
 	p, err := provider.FromPreset(preset)
 	if err != nil {
 		t.Fatal(err)
@@ -170,17 +171,17 @@ func TestMiniMaxKeysMakeH3Videos(t *testing.T) {
 		if len(catalog.Chat(Videomakers(p))) != 0 {
 			t.Fatalf("%s: H3 is in the chat list", preset)
 		}
-		if len(customVideomakers(p)) != 0 {
+		if len(media.CustomVideomakers(p)) != 0 {
 			t.Fatalf("%s is asked at an OpenAI videos API", preset)
 		}
 	}
-	if h := minimaxHost(provider.Provider{Chat: "https://api.minimax.io/v1"}); h != "https://api.minimax.io" {
+	if h := media.MinimaxHost(provider.Provider{Chat: "https://api.minimax.io/v1"}); h != "https://api.minimax.io" {
 		t.Fatalf("intl host %q", h)
 	}
-	if h := minimaxHost(provider.Provider{Anthropic: "https://api.minimaxi.com/anthropic"}); h != "https://api.minimaxi.com" {
+	if h := media.MinimaxHost(provider.Provider{Anthropic: "https://api.minimaxi.com/anthropic"}); h != "https://api.minimaxi.com" {
 		t.Fatalf("CN host %q", h)
 	}
-	if h := minimaxHost(provider.Provider{Chat: "https://api.minimax.cn/v1"}); h != "https://api.minimax.cn" {
+	if h := media.MinimaxHost(provider.Provider{Chat: "https://api.minimax.cn/v1"}); h != "https://api.minimax.cn" {
 		t.Fatalf("CN docs host %q", h)
 	}
 	// another vendor, a relay serving MiniMax's models, a sign-in: none
@@ -188,7 +189,7 @@ func TestMiniMaxKeysMakeH3Videos(t *testing.T) {
 		{ID: "x", Chat: "https://api.deepseek.com/v1", Key: "k"},
 		{ID: "relay", Chat: "https://relay.example.com/minimax/v1", Key: "k"},
 	} {
-		if filmsMiniMax(p) || len(Videomakers(p)) != 0 {
+		if media.FilmsMiniMax(p) || len(Videomakers(p)) != 0 {
 			t.Fatalf("%s makes MiniMax videos", p.ID)
 		}
 	}
@@ -255,7 +256,7 @@ func TestMiniMaxVideoIsStartedPolledAndFetched(t *testing.T) {
 		t.Fatalf("create: %d %s", code, raw)
 	}
 	id, _ := obj["id"].(string)
-	if !strings.HasPrefix(id, "video_minimax.424010985738629.") || !strings.HasSuffix(id, "."+keyMark(provider.Provider{Key: "key"})) {
+	if !strings.HasPrefix(id, "video_minimax.424010985738629.") || !strings.HasSuffix(id, "."+media.KeyMark(provider.Provider{Key: "key"})) {
 		t.Fatalf("id %q", id)
 	}
 	for _, want := range []string{"queued", "in_progress"} {
@@ -293,9 +294,9 @@ func TestMiniMaxVideoIsStartedPolledAndFetched(t *testing.T) {
 // shortest is raised to it, and a resolution it doesn't make is its
 // nearest.
 func TestMiniMaxVideoBody(t *testing.T) {
-	png := picture{Mime: "image/png", Data: []byte("png")}
-	end := picture{URL: "https://example.com/end.png"}
-	b, err := minimaxVideoBody("MiniMax-H3-Max", filming{Prompt: "p", Seconds: "2", Size: "1920x1080", Start: &png, End: &end})
+	png := media.Picture{Mime: "image/png", Data: []byte("png")}
+	end := media.Picture{URL: "https://example.com/end.png"}
+	b, err := media.MinimaxVideoBody("MiniMax-H3-Max", media.Filming{Prompt: "p", Seconds: "2", Size: "1920x1080", Start: &png, End: &end})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,29 +318,29 @@ func TestMiniMaxVideoBody(t *testing.T) {
 		t.Fatalf("Max at 2s 1080p: %s", b)
 	}
 	// H3 makes 2K; past 15 seconds is 15; a ratio it doesn't take is its nearest
-	b, _ = minimaxVideoBody("MiniMax-H3", filming{Prompt: "p", Seconds: "40", Size: "1080x1920"})
+	b, _ = media.MinimaxVideoBody("MiniMax-H3", media.Filming{Prompt: "p", Seconds: "40", Size: "1080x1920"})
 	if !strings.Contains(string(b), `"resolution":"2K"`) || !strings.Contains(string(b), `"duration":15`) || !strings.Contains(string(b), `"ratio":"9:16"`) {
 		t.Fatalf("H3 1080x1920: %s", b)
 	}
-	b, _ = minimaxVideoBody("MiniMax-H3", filming{Prompt: "p", Size: "3:2"})
+	b, _ = media.MinimaxVideoBody("MiniMax-H3", media.Filming{Prompt: "p", Size: "3:2"})
 	if !strings.Contains(string(b), `"ratio":"4:3"`) && !strings.Contains(string(b), `"ratio":"16:9"`) || !strings.Contains(string(b), `"duration":5`) || !strings.Contains(string(b), `"resolution":"768P"`) {
 		t.Fatalf("H3 3:2: %s", b)
 	}
 	// references: adaptive (none sent) except Lite, which needs one
-	b, _ = minimaxVideoBody("MiniMax-H3", filming{Prompt: "p", References: []picture{png}})
+	b, _ = media.MinimaxVideoBody("MiniMax-H3", media.Filming{Prompt: "p", References: []media.Picture{png}})
 	if strings.Contains(string(b), `"ratio"`) || !strings.Contains(string(b), `"role":"reference_image"`) {
 		t.Fatalf("H3 references: %s", b)
 	}
-	b, _ = minimaxVideoBody("MiniMax-H3-Lite", filming{Prompt: "p", References: []picture{png}})
+	b, _ = media.MinimaxVideoBody("MiniMax-H3-Lite", media.Filming{Prompt: "p", References: []media.Picture{png}})
 	if !strings.Contains(string(b), `"ratio":"16:9"`) {
 		t.Fatalf("Lite references: %s", b)
 	}
 	// the caller's own resolution goes as said
-	b, _ = minimaxVideoBody("MiniMax-H3-Lite", filming{Prompt: "p", Extra: map[string]any{"resolution": "480p"}})
+	b, _ = media.MinimaxVideoBody("MiniMax-H3-Lite", media.Filming{Prompt: "p", Extra: map[string]any{"resolution": "480p"}})
 	if !strings.Contains(string(b), `"resolution":"480P"`) {
 		t.Fatalf("own resolution: %s", b)
 	}
-	if _, err := minimaxVideoBody("MiniMax-H3", filming{Prompt: "p", Start: &png, References: []picture{png}}); err == nil {
+	if _, err := media.MinimaxVideoBody("MiniMax-H3", media.Filming{Prompt: "p", Start: &png, References: []media.Picture{png}}); err == nil {
 		t.Fatal("frames and references went together")
 	}
 }
@@ -494,10 +495,10 @@ func TestMiniMaxVideoMovesPastATokenPlanKey(t *testing.T) {
 		io.WriteString(w, minimaxVideoCreateResponse)
 	}))
 	t.Cleanup(up.Close)
-	was := isMiniMaxHost
-	t.Cleanup(func() { isMiniMaxHost = was })
+	was := media.IsMiniMaxHost
+	t.Cleanup(func() { media.IsMiniMaxHost = was })
 	host := strings.TrimPrefix(up.URL, "http://")
-	isMiniMaxHost = func(h string) bool { return h == host }
+	media.IsMiniMaxHost = func(h string) bool { return h == host }
 	p, _ := provider.FromPreset("minimax")
 	p.ID, p.Key, p.Chat, p.Anthropic = "minimax", "plan-key", up.URL+"/v1", up.URL+"/anthropic"
 	p.Keys = []provider.KeyAccount{{Key: "plan-key"}, {Key: "payg-key"}}
@@ -506,7 +507,7 @@ func TestMiniMaxVideoMovesPastATokenPlanKey(t *testing.T) {
 	}
 	s := New()
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H3","prompt":"a kite"}`)
-	if code != 200 || !strings.HasSuffix(obj["id"].(string), "."+keyMark(provider.Provider{Key: "payg-key"})) {
+	if code != 200 || !strings.HasSuffix(obj["id"].(string), "."+media.KeyMark(provider.Provider{Key: "payg-key"})) {
 		t.Fatalf("create: %d %s (asked with %v)", code, raw, auth)
 	}
 	mu.Lock()

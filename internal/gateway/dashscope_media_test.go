@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -168,7 +169,7 @@ func TestTokenPlansNameEveryKind(t *testing.T) {
 		if got := ids(p.PlanTranscribers()); strings.Join(got, ",") != "qwen-audio-3.0-asr-flash" {
 			t.Fatalf("%s transcribes with %v", preset, got)
 		}
-		if !filmsDashScope(p) || !makesDashScopeVideo(p, "wan3.0-video") || !makesDashScopeVideo(p, "happywan") || makesDashScopeVideo(p, "qwen3.8-max") {
+		if !media.FilmsDashScope(p) || !media.MakesDashScopeVideo(p, "wan3.0-video") || !media.MakesDashScopeVideo(p, "happywan") || media.MakesDashScopeVideo(p, "qwen3.8-max") {
 			t.Fatalf("%s isn't asked for videos at DashScope", preset)
 		}
 		if !dashScopeAudio(p, "qwen-audio-3.0-tts-plus", catalog.ServesSpeech) || !dashScopeAudio(p, "qwen-audio-3.0-asr-flash", catalog.ServesTranscription) || dashScopeAudio(p, "qwen-audio-3.0-asr-flash", catalog.ServesSpeech) {
@@ -180,7 +181,7 @@ func TestTokenPlansNameEveryKind(t *testing.T) {
 		{ID: "x", Chat: "https://api.deepseek.com/v1", Key: "k"},
 		{ID: "relay", Chat: "https://relay.example.com/qwen/v1", Key: "k"},
 	} {
-		if filmsDashScope(p) || dashScopeAudio(p, "qwen-audio-3.0-tts-plus", catalog.ServesSpeech) {
+		if media.FilmsDashScope(p) || dashScopeAudio(p, "qwen-audio-3.0-tts-plus", catalog.ServesSpeech) {
 			t.Fatalf("%s is asked as DashScope", p.ID)
 		}
 	}
@@ -340,7 +341,7 @@ func TestTokenPlanMakesVideos(t *testing.T) {
 		t.Fatalf("create: %d %s", code, raw)
 	}
 	id, _ := obj["id"].(string)
-	if !strings.HasSuffix(id, "."+keyMark(provider.Provider{Key: "sk-sp-key"})) {
+	if !strings.HasSuffix(id, "."+media.KeyMark(provider.Provider{Key: "sk-sp-key"})) {
 		t.Fatalf("id %q", id)
 	}
 	for _, want := range []string{"queued", "in_progress"} {
@@ -416,7 +417,7 @@ func TestTokenPlanMakesTheVideoModelTheUserMarks(t *testing.T) {
 	if !slices.Contains(ids, "happywan") || slices.Contains(ids, "happyhorse-1.1-r2v") || !slices.Contains(ids, "wan3.0-video") || slices.Contains(ids, "decision-model") {
 		t.Fatalf("videomakers %v", ids)
 	}
-	if !makesDashScopeVideo(p, "happywan") || makesDashScopeVideo(p, "decision-model") {
+	if !media.MakesDashScopeVideo(p, "happywan") || media.MakesDashScopeVideo(p, "decision-model") {
 		t.Fatal("a marked video model isn't made at DashScope, or an unmarked chat model is")
 	}
 	s := New()
@@ -438,9 +439,9 @@ func TestTokenPlanMakesTheVideoModelTheUserMarks(t *testing.T) {
 // first and last frames and references each with their type, and the
 // caller's own fields where DashScope reads them.
 func TestDashScopeVideoBody(t *testing.T) {
-	png := picture{Mime: "image/png", Data: []byte("png")}
-	end := picture{URL: "https://example.com/end.png"}
-	b, err := dashScopeVideoBody("wan3.0-video", filming{Prompt: "p", Size: "9:16", Start: &png, End: &end, References: []picture{end}, Extra: map[string]any{"resolution": "1080p", "negative_prompt": "blur", "audio": true}})
+	png := media.Picture{Mime: "image/png", Data: []byte("png")}
+	end := media.Picture{URL: "https://example.com/end.png"}
+	b, err := media.DashScopeVideoBody("wan3.0-video", media.Filming{Prompt: "p", Size: "9:16", Start: &png, End: &end, References: []media.Picture{end}, Extra: map[string]any{"resolution": "1080p", "negative_prompt": "blur", "audio": true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,9 +450,9 @@ func TestDashScopeVideoBody(t *testing.T) {
 		Parameters map[string]any `json:"parameters"`
 	}
 	json.Unmarshal(b, &m)
-	media, _ := m.Input["media"].([]any)
-	if len(media) != 3 || media[0].(map[string]any)["type"] != "first_frame" || media[1].(map[string]any)["type"] != "last_frame" || media[2].(map[string]any)["url"] != "https://example.com/end.png" {
-		t.Fatalf("media %v", media)
+	items, _ := m.Input["media"].([]any)
+	if len(items) != 3 || items[0].(map[string]any)["type"] != "first_frame" || items[1].(map[string]any)["type"] != "last_frame" || items[2].(map[string]any)["url"] != "https://example.com/end.png" {
+		t.Fatalf("media %v", items)
 	}
 	if m.Input["negative_prompt"] != "blur" || m.Parameters["resolution"] != "1080P" || m.Parameters["ratio"] != "9:16" || m.Parameters["audio"] != true {
 		t.Fatalf("body %s", b)
@@ -459,13 +460,13 @@ func TestDashScopeVideoBody(t *testing.T) {
 	if _, ok := m.Parameters["duration"]; ok {
 		t.Fatalf("a duration with none asked: %s", b)
 	}
-	if _, err := dashScopeVideoBody("wan3.0-video", filming{Prompt: "p", Seconds: "4.5"}); err == nil {
+	if _, err := media.DashScopeVideoBody("wan3.0-video", media.Filming{Prompt: "p", Seconds: "4.5"}); err == nil {
 		t.Fatal("4.5 seconds was taken")
 	}
-	if _, _, ok := dashScopeTask("not-base64!"); ok {
+	if _, _, ok := media.DashScopeTask("not-base64!"); ok {
 		t.Fatal("a foreign id was read as a task")
 	}
-	if _, _, ok := dashScopeTask(base64.RawURLEncoding.EncodeToString([]byte("wan3.0-video ../../x"))); ok {
+	if _, _, ok := media.DashScopeTask(base64.RawURLEncoding.EncodeToString([]byte("wan3.0-video ../../x"))); ok {
 		t.Fatal("a task with a path was read")
 	}
 }

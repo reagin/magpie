@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -37,7 +38,7 @@ func passError(w http.ResponseWriter, p provider.Provider, proto, upstream provi
 		}
 		w.WriteHeader(status)
 		w.Write(b)
-		return status, nameOnce(p, words)
+		return status, media.NameOnce(p, words)
 	}
 	typ, msg := errorTypeFor(status), words
 	var code, param any
@@ -57,5 +58,5 @@ func passError(w http.ResponseWriter, p provider.Provider, proto, upstream provi
 			param = json.RawMessage(pr.Raw)
 		}
 	}
-	return writeErrorAs(w, proto, status, typ, msg, code, param), nameOnce(p, words)
+	return writeErrorAs(w, proto, status, typ, msg, code, param), media.NameOnce(p, words)
 }

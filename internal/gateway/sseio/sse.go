@@ -68,7 +68,7 @@ func ReadAlive(r io.Reader, fn func(event, data string) error, alive func()) err
 type Writer struct {
 	w     http.ResponseWriter
 	f     http.Flusher
-	Begun bool      `json:"-"`
+	Begun bool
 	wrote time.Time // when the client was last written to
 }
 

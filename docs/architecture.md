@@ -12,7 +12,7 @@
 | 领域 | `provider/`、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
-| 网关领域 | 计划中：`gateway/wire/*`、`gateway/media/*`、`gateway/search`、`gateway/mcp`、`gateway/hub`、`gateway/backend/*` | 协议转换、媒体供应商、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
+| 网关领域 | `gateway/media`；计划中：`gateway/wire/*`、`gateway/search`、`gateway/mcp`、`gateway/hub`、`gateway/backend/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
 
 测试专用的 `gateway/gwtest` 不在分层里：只有测试导入它，它可以导入任何下层的包。
@@ -34,6 +34,7 @@
 - 方法只能和它的类型在同一个包。类型下沉时，纯运算的方法跟着下沉（`ir.Usage.Plus`）；把它写成某个协议格式的方法改成上层的函数（`anthropicUsage(u)`），等协议层拆出时再随协议走。
 - 原来小写、搬家后不得不导出的字段加上 `json:"-"`，序列化结果不变。
 - 包名不和常见的局部变量同名：SSE 的包叫 `sseio`，因为 gateway 里有很多叫 `sse` 的变量。
+- 一个领域里有的部分要用上层的内部状态（WorkBuddy 的视频要读账号配置），就把它留在上层，由上层先认出它、其余交给子包（gateway 的 `videoAPIOf` 先认 WorkBuddy，再交给 `media.VideoAPIOf`），子包不为它开口子。
 - 一个类型既装着各 API 共有的内容、又装着上层的运行状态时，拆成两层：下层是纯数据（`ir.Request`），上层内嵌它再加上状态（gateway 的 `Request`），读写字段的代码不用改。
 - 测试跟着代码走：只测本包的测试放在本包。几个包共用的测试数据放 `gateway/gwtest`，只有测试导入它。
 - 一个包要在测试时打开全局检查的，在本包写 `main_test.go` 的 `TestMain`，例如 `fastjson.GuardHeld`。
@@ -59,7 +60,7 @@
 | --- | --- | --- |
 | 1 | `gateway/fastjson`：请求体的 JSON 读写；`gateway/gwtest`：共用测试数据 | 已完成 |
 | 2 | `gateway/ir`：统一中间表示，`Request` 拆成 `ir.Request` 和内嵌它的 gateway `Request`；`gateway/sseio`：SSE 读写 | 已完成 |
-| 3 | `gateway/media`：视频、图片、语音、检索的供应商适配器，经 `Transport` 发请求 | 待做 |
+| 3 | `gateway/media`：媒体供应商的适配器，经 `Transport` 发请求；视频已拆出，图片、语音、检索待做 | 进行中 |
 | 4 | `gateway/search`、`gateway/mcp`、`gateway/hub` | 待做 |
 | 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
 | 6 | `gateway/backend`：codex、claude、copilot 等订阅后端 | 待做 |

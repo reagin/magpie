@@ -28,6 +28,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
@@ -586,7 +587,7 @@ func (s *Server) systemOne(ctx context.Context, p provider.Provider, model strin
 		rec.Status, rec.Error, out = http.StatusBadGateway, err.Error(), err
 	case status >= 300:
 		rec.Error = provider.APIError(b, fmt.Sprintf("%d %s", status, http.StatusText(status)))
-		out = decideRefused{errors.New(nameOnce(p, rec.Error)), status, header, b}
+		out = decideRefused{errors.New(media.NameOnce(p, rec.Error)), status, header, b}
 	default:
 		var use struct {
 			Model string `json:"model"` // the one that answered, when the reply says

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -108,10 +109,10 @@ func TestWorkBuddyMakesVideos(t *testing.T) {
 		t.Fatalf("done: %d %s", code, raw)
 	}
 	_, vendorID, _, by, ok := parseVideoID(id)
-	if !ok || by != keyMark(p) {
+	if !ok || by != media.KeyMark(p) {
 		t.Fatalf("id %q", id)
 	}
-	vs2, _, err := s.wbVideoStatus(context.Background(), p, vendorID)
+	vs2, _, err := wbVideoStatus(context.Background(), s.media(), p, vendorID)
 	if err != nil || vs2.Video.URL != "https://cos.example/v/vt-1.mp4?sign=x" || vs2.Model != "kling-video-v3" {
 		t.Fatalf("status %+v %v", vs2, err)
 	}
@@ -133,7 +134,7 @@ func TestWorkBuddyMakesVideos(t *testing.T) {
 	}
 
 	// a failed task says why
-	failed := strings.TrimSuffix(videoID(p, wbVendorID("kling-video-v3", "vt-2"), time.Now()), "."+signer(p)) + "." + keyMark(p)
+	failed := strings.TrimSuffix(media.VideoID(p, wbVendorID("kling-video-v3", "vt-2"), time.Now()), "."+media.Signer(p)) + "." + media.KeyMark(p)
 	code, obj, raw, _ = request(t, s, http.MethodGet, "/v1/videos/"+failed, "", "")
 	if code != 200 || obj["status"] != "failed" || !strings.Contains(string(raw), "the prompt was refused") {
 		t.Fatalf("failed: %d %s", code, raw)

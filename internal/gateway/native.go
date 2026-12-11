@@ -51,6 +51,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -110,7 +111,7 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request) {
 	}
 	// on the account or key its agent is set to use (agentHeld)
 	p := nativeAgentAccount(r, *found)
-	if !p.IsRemoteMagpie() && arkMedia(p) && nativeArkPath(r.Method, path) {
+	if !p.IsRemoteMagpie() && media.ArkMedia(p) && nativeArkPath(r.Method, path) {
 		s.nativeArk(w, r, p, call, fail)
 		return
 	}
@@ -169,7 +170,7 @@ func (s *Server) nativeArk(w http.ResponseWriter, r *http.Request, p provider.Pr
 	// the model the body names, for its own proxy (Via) and the headers
 	// the user gave it (Sign)
 	ctx := s.metered(p.Via(provider.WithModel(r.Context(), p.ID, call.Model)), p, "")
-	at := arkRoot(p) + "/" + path
+	at := media.ArkRoot(p) + "/" + path
 	if q := r.URL.RawQuery; q != "" {
 		at += "?" + q
 	}

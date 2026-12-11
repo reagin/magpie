@@ -31,6 +31,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -1805,7 +1806,7 @@ func drawerObjects(r *http.Request) []map[string]any {
 			o["supported_endpoint_types"] = ends
 			// one Automatic never draws with here (a WorkBuddy plan's,
 			// each image its credits), so another magpie's doesn't either
-			if drawsWorkBuddy(p) || m.PickedOnly {
+			if media.DrawsWorkBuddy(p) || m.PickedOnly {
 				o["magpie_picked_only"] = true
 			}
 			out = append(out, o)
@@ -1839,7 +1840,7 @@ func videomakerObjects(r *http.Request) []map[string]any {
 				"supported_endpoint_types": []string{"openai-video"},
 				"magpie_via":               catalog.ViaHere(m.Via)}
 			// as drawerObjects' rows say it
-			if filmsWorkBuddy(p) || m.PickedOnly {
+			if media.FilmsWorkBuddy(p) || m.PickedOnly {
 				o["magpie_picked_only"] = true
 			}
 			out = append(out, o)
@@ -2641,7 +2642,7 @@ func (s *Server) countOn(w http.ResponseWriter, r *http.Request, p provider.Prov
 					continue
 				}
 			}
-			writeError(w, provider.Anthropic, 502, nameOnce(c.p, err.Error()))
+			writeError(w, provider.Anthropic, 502, media.NameOnce(c.p, err.Error()))
 			return
 		}
 		if res.StatusCode >= 400 {
@@ -5184,7 +5185,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// of them is back as Retry-After, for an agent that waits as
 			// told to ask then rather than at once
 			msg := fmt.Sprintf("%s (out of its allowance: not asked again before %s)", rested.said, heldClock(back, time.Now()))
-			held, heldBack, call.Status, call.Error = true, back, rested.Status, nameOnce(c.p, msg)
+			held, heldBack, call.Status, call.Error = true, back, rested.Status, media.NameOnce(c.p, msg)
 			// the answer names who held it, as one asked would: a magpie
 			// using this one rests that model of it alone (remoteModelRest)
 			noteMember(hw, r, c.p, c.model)
@@ -5207,7 +5208,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				what = "out of its allowance"
 			}
 			msg := fmt.Sprintf("%s (%s: not asked again before %s)", said, what, heldClock(back, time.Now()))
-			held, heldBack, call.Status, call.Error = true, back, rested.Status, nameOnce(c.p, msg)
+			held, heldBack, call.Status, call.Error = true, back, rested.Status, media.NameOnce(c.p, msg)
 			if wait := time.Until(back); wait > 0 {
 				hw.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 			}
@@ -5234,7 +5235,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				said = http.StatusText(rested.Status)
 			}
 			msg := fmt.Sprintf("%s (overloaded: not asked again before %s)", said, heldClock(back, time.Now()))
-			held, heldOver, heldBack, call.Status, call.Error = true, true, back, rested.Status, nameOnce(c.p, msg)
+			held, heldOver, heldBack, call.Status, call.Error = true, true, back, rested.Status, media.NameOnce(c.p, msg)
 			if wait := time.Until(back); wait > 0 {
 				hw.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 			}
@@ -5515,7 +5516,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 		}
 		if hw.failure != 0 { // the stream failed before any of it was sent
-			call.Status, call.Error = hw.failure, nameOnce(c.p, hw.failMsg)
+			call.Status, call.Error = hw.failure, media.NameOnce(c.p, hw.failMsg)
 			if hw.turnedAway {
 				// Antigravity's refusal said as the stream's error event:
 				// its words, and why, as its 429 is told (#1425)
@@ -7234,7 +7235,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		// further, and as a request that never left, nobody rests for it
 		// and the next member is asked
 		if err := egress.Hold(r.Context(), claudeProxy(r.Context())); err != nil {
-			msg := nameOnce(p, err.Error())
+			msg := media.NameOnce(p, err.Error())
 			return writeError(w, from, http.StatusBadGateway, msg), msg
 		}
 		return s.serveClaudeSubscription(w, r, from, p, model, body, &call.Usage)
@@ -7257,7 +7258,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		r = r.WithContext(provider.WithAutoPrompt(r.Context(), lastUserText(from, body)))
 	}
 	if ctx, m, err := p.ResolveAuto(r.Context(), model); err != nil {
-		msg := nameOnce(p, err.Error())
+		msg := media.NameOnce(p, err.Error())
 		return writeError(w, from, 502, msg), msg
 	} else if m != model {
 		// the model Auto picked, through its own proxy if it has one
@@ -7352,7 +7353,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// asked streamed on Chat and given back whole, its thinking as the
 	// model would have done it (ZekeXiao on X: a group's classifier on the
 	// Qwen Token Plan, which magpie asks for one body)
-	if relay && from == provider.Chat && !streamOf(body) && dashScope(p) {
+	if relay && from == provider.Chat && !streamOf(body) && media.DashScope(p) {
 		relay, ownAPI = false, true
 	}
 	// Codex's compaction trigger, or a compaction sealed where native
@@ -8829,7 +8830,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	}
 	res, err := s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header)
 	if err != nil {
-		return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+		return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 	}
 	if res.StatusCode == http.StatusBadRequest && (proto == provider.Chat || proto == provider.Gemini) && (signaturesReach(p, proto, upstream) || proto == provider.Chat && fastjson.BodyHasBytes(body, thoughtSignatureField)) {
 		// a signature Google won't take (signatureRefused), one given
@@ -8854,7 +8855,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			if !bytes.Equal(bare, body) {
 				body = bare
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 			}
 		}
@@ -8884,7 +8885,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				remote.refused()
 			}
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 		}
 	}
@@ -8897,7 +8898,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		prevDeltaIgnored(p, "answered a turn without naming the response it followed")
 		body = sentWhole
 		if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-			return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+			return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 		}
 	}
 	if proto == provider.Responses {
@@ -8918,7 +8919,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			deepseekSwapped = false
 			body = preDeepSeek
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 			if res.StatusCode < 400 {
 				s.markUnfit(p.ID, deepseekWebToolsRefused(model), proto)
@@ -8964,7 +8965,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		body = nb
 		if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-			return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+			return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 		}
 		if res.StatusCode < 400 {
 			s.markUnfit(p.ID, mark, proto)
@@ -8981,7 +8982,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if nb, names, toolless := withHistoryTools(proto, body); len(names) > 0 && refusesHistoryTools(b, names, toolless) {
 			body = nb
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 			if res.StatusCode < 400 {
 				s.markUnfit(p.ID, historyToolsRefused, proto)
@@ -9005,7 +9006,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, clientSearchRefused)
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9019,7 +9020,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, additionalToolsItem)
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9072,7 +9073,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, prefillRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9084,7 +9085,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, rootUnionRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9096,7 +9097,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, requiredNullRefused)
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9108,7 +9109,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, toolStrictRefused)
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9122,7 +9123,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 					refused = append(refused, passthroughRefused(f))
 					body = nb
 					if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-						return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+						return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 					}
 					continue
 				}
@@ -9137,7 +9138,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, reasoningTextRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9155,7 +9156,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, bareReasoningRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9170,7 +9171,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, idlessReasoningRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9185,7 +9186,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, citationOffsetRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9199,7 +9200,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				refused = append(refused, itemIDsRefused(model))
 				body = nb
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 				continue
 			}
@@ -9218,7 +9219,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			refused = append(refused, imageToolRefused)
 			body = nb
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 			continue
 		}
@@ -9234,7 +9235,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		body = withoutMessageReasoning(body, ms)
 		if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-			return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+			return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 		}
 	}
 	if res.StatusCode < 400 {
@@ -9261,13 +9262,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			s.markUnfit(p.ID, refused, proto)
 			offRetried = true
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(withBodyEffort(proto, body, onEffort(p, model))), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 		} else if proto == provider.Chat && mandatoryReasoning.Match(b) {
 			if nb, ok := withoutReasoningOff(body); ok {
 				offRetried = true
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 			}
 		}
@@ -9286,7 +9287,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 					at.effort, at.set = to, true
 				}
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
-					return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
 			}
 		}
@@ -9305,7 +9306,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				s.markUnfit(p.ID, offRefused(model), proto)
 			}
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(withModelEffort(proto, body, model, onEffort(p, model), p.Efforts(model))), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 		}
 	}
@@ -9318,7 +9319,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if toolsWithoutEffort.Match(b) && !s.servesElsewhere(p, model, proto) && !s.turnedAway(p, model, "none", proto) {
 			off, err := s.forward(r.Context(), p, proto, model, path, p.Prepare(withBodyEffort(proto, body, "none")), r.Header)
 			if err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 			ob, _ := io.ReadAll(io.LimitReader(off.Body, 1<<20))
 			off.Body.Close()
@@ -9347,12 +9348,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// between_tools in place of disabled (#1454)
 		if nb, ok := withBetweenTools(body); ok && asksBetweenTools.Match(b) {
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 		} else if nb, ok := withoutThinkingOff(body); ok && refusesThinkingOff(b) {
 			s.markUnfit(p.ID, offRefused(model), proto)
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 		} else if nb, ok := withThinkingEnabled(body); ok && thinkingNeededRefusal.Match(b) {
 			// thinking left out or off, turned away by an upstream that
@@ -9361,13 +9362,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// from then on
 			s.markThinkingNeeded(p, proto, model, upstream)
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 		} else if nb, ok := withoutSampling(body); ok && samplingDeprecated.Match(b) {
 			// a Claude by a name samplingAsTaken doesn't know refusing
 			// temperature, top_p or top_k (#1454)
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
-				return writeError(w, proto, 502, nameOnce(p, err.Error())), err.Error(), true
+				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 		}
 	}
@@ -9385,7 +9386,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		} else {
 			message, status, err := gatherMessages(gb)
 			if err != nil {
-				msg := nameOnce(p, err.Error())
+				msg := media.NameOnce(p, err.Error())
 				if r.Context().Err() != nil {
 					status = 499
 				}
@@ -11843,7 +11844,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		}
 	}
 	if err != nil {
-		return writeError(w, from, 502, nameOnce(p, err.Error())), err.Error()
+		return writeError(w, from, 502, media.NameOnce(p, err.Error())), err.Error()
 	}
 	defer res.Body.Close()
 	u.RequestID = requestID(res.Header)
@@ -11923,7 +11924,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	held()
 	if err != nil {
 		// a partial answer is not an answer
-		msg := nameOnce(p, err.Error())
+		msg := media.NameOnce(p, err.Error())
 		return writeError(w, from, 502, msg), msg
 	}
 	// a reply the vendor refused part way is no answer either: handed
@@ -11965,7 +11966,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 			// as the same reply relayed says it (#9421)
 			told, _ = json.Marshal(map[string]any{"error": map[string]string{"code": col.ErrVendor}})
 		}
-		return writeVendorError(w, from, cmp.Or(col.ErrStatus, streamStatus(said)), nameOnce(p, said), told), said
+		return writeVendorError(w, from, cmp.Or(col.ErrStatus, streamStatus(said)), media.NameOnce(p, said), told), said
 	}
 	if col.Err == "" && !ended && saysItsEnd(p, actual, model) && r.Context().Err() == nil && endsAtProbeCap(actual, request.MaxTokens, spent) {
 		// a short probe's reply that stopped at its own small limit with
@@ -12563,20 +12564,6 @@ func render(proto provider.Protocol, res ir.Result, r *Request) []byte {
 }
 
 // ---- small helpers ------------------------------------------------------------
-
-// dashScope reports whether p is Alibaba Cloud's Model Studio (DashScope,
-// Bailian, Qwen Cloud): Qwen's presets, or one of its hosts given as a
-// custom provider.
-func dashScope(p provider.Provider) bool {
-	switch p.VendorPreset() {
-	case "qwen", "qwen-cn", "qwen-token-plan", "bailian-token-plan", "alibaba-token-plan", "qwencloud", "qwencloud-token-plan":
-		return true
-	}
-	h := p.VendorHost()
-	return strings.HasPrefix(h, "dashscope") && strings.HasSuffix(h, ".aliyuncs.com") ||
-		strings.HasSuffix(h, ".maas.aliyuncs.com") || h == "maas.qianwenaiapi.com" || strings.HasSuffix(h, ".maas.qianwenaiapi.com") ||
-		h == "maas.qwencloudapi.com" || strings.HasSuffix(h, ".maas.qwencloudapi.com")
-}
 
 func streamOf(body []byte) bool {
 	var v struct {

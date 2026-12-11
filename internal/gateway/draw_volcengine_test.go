@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -69,9 +70,9 @@ func arked(t *testing.T) (*Server, *arkImages) {
 	a := &arkImages{}
 	up := httptest.NewServer(a)
 	t.Cleanup(up.Close)
-	was := isArk
-	isArk = func(p provider.Provider) bool { return p.ID == "ark" }
-	t.Cleanup(func() { isArk = was })
+	was := media.IsArk
+	media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
+	t.Cleanup(func() { media.IsArk = was })
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: up.URL + "/api/v3", Key: "key", Models: []string{"doubao-seedream-4-5-251128"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +175,7 @@ func TestIsArk(t *testing.T) {
 		"https://open.volces.com/api/v3":                false,
 		"https://api.openai.com/v1":                     false,
 	} {
-		if got := isArk(provider.Provider{ID: "x", Chat: base}); got != want {
+		if got := media.IsArk(provider.Provider{ID: "x", Chat: base}); got != want {
 			t.Errorf("%s: %v", base, got)
 		}
 	}

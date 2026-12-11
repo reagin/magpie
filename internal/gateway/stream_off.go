@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -160,5 +161,5 @@ func (e errReader) Read([]byte) (int, error) { return 0, e.err }
 // on to for one body too.
 func wholeAsAsked(p provider.Provider, to provider.Protocol) bool {
 	return (to == provider.Chat || to == provider.Responses || to == provider.Anthropic) &&
-		p.TakesStreamOff() && !p.AsksWhole() && p.VendorPreset() == "" && !dashScope(p)
+		p.TakesStreamOff() && !p.AsksWhole() && p.VendorPreset() == "" && !media.DashScope(p)
 }

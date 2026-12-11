@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -143,7 +144,7 @@ func TestArkGetsCodexWebSearch(t *testing.T) {
 	})
 }
 
-// forArkSearch leaves a body bound elsewhere, or with no search, as it came.
+// websearch.ForArk leaves a body bound elsewhere, or with no search, as it came.
 func TestForArkSearchScope(t *testing.T) {
 	in := []byte(`{"model":"m","tools":[{"type":"web_search","external_web_access":true}]}`)
 	for _, p := range []provider.Provider{
@@ -151,20 +152,20 @@ func TestForArkSearchScope(t *testing.T) {
 		{ID: "byteplus", Responses: "https://ark.ap-southeast.bytepluses.com/api/v3"},
 		{ID: "ark-acct", Responses: "https://ark.cn-beijing.volces.com/api/v3", Account: &provider.Account{Agent: "plugin"}},
 	} {
-		if out := forArkSearch(p, in); string(out) != string(in) {
+		if out := websearch.ForArk(p, in); string(out) != string(in) {
 			t.Errorf("%s: %s, want it as it came", p.ID, out)
 		}
 	}
 	ark := provider.Provider{ID: "volcengine", Responses: "https://ark.cn-beijing.volces.com/api/v3"}
 	plain := []byte(`{"model":"m","tools":[{"type":"function","name":"f"}]}`)
-	if out := forArkSearch(ark, plain); string(out) != string(plain) {
+	if out := websearch.ForArk(ark, plain); string(out) != string(plain) {
 		t.Errorf("a body with no search changed: %s", out)
 	}
-	if out := forArkSearch(ark, []byte(`{"tools":[{"type":"web_search_preview"}]}`)); !strings.Contains(string(out), `{"type":"web_search"}`) {
+	if out := websearch.ForArk(ark, []byte(`{"tools":[{"type":"web_search_preview"}]}`)); !strings.Contains(string(out), `{"type":"web_search"}`) {
 		t.Errorf("web_search_preview isn't web_search for Ark: %s", out)
 	}
 	doubao := []byte(`{"tools":[{"type":"web_search","sources":["doubao"]}]}`)
-	if out := forArkSearch(ark, doubao); string(out) != string(doubao) {
+	if out := websearch.ForArk(ark, doubao); string(out) != string(doubao) {
 		t.Errorf("Ark's own shape changed: %s", out)
 	}
 }
@@ -178,7 +179,7 @@ func arkRefusesInclude(body []byte) (int, string) {
 	}
 	json.Unmarshal(body, &q)
 	for _, v := range q.Include {
-		if !arkIncludes[v] {
+		if !websearch.ArkIncludes[v] {
 			return 400, `{"error":{"code":"InvalidParameter","message":"The parameter ` + "`include`" + ` specified in the request are not valid: unknown type: ` + v + `. Request id: 021793510893623dc6263e9e52ba05a43f20bd75063a4f8b23617","param":"include","type":"BadRequest"}}`
 		}
 	}
@@ -279,9 +280,9 @@ func TestArkIncludeScope(t *testing.T) {
 	}
 	const body = `{"model":"m","input":"hi","reasoning":{"effort":"low"},"include":["reasoning.encrypted_content","message.output_text.logprobs"],"tools":[{"type":"web_search"}]}`
 	for host, want := range map[string][]string{
-		"api.openai.com": {"reasoning.encrypted_content", "message.output_text.logprobs", "web_search_call.action.sources"},
-		"relay.example":  {"reasoning.encrypted_content", "message.output_text.logprobs", "web_search_call.action.sources"},
-		arkHost:          {"reasoning.encrypted_content"},
+		"api.openai.com":  {"reasoning.encrypted_content", "message.output_text.logprobs", "web_search_call.action.sources"},
+		"relay.example":   {"reasoning.encrypted_content", "message.output_text.logprobs", "web_search_call.action.sources"},
+		websearch.ArkHost: {"reasoning.encrypted_content"},
 	} {
 		if got := include(body, host); !slices.Equal(got, want) {
 			t.Errorf("%s: include %q, want %q", host, got, want)
@@ -289,14 +290,14 @@ func TestArkIncludeScope(t *testing.T) {
 	}
 	// a relayed body: OpenAI's as it came, Ark's without what it refuses
 	in := []byte(`{"model":"m","tools":[{"type":"function","name":"f"}],"include":["reasoning.encrypted_content","web_search_call.action.sources"]}`)
-	if out := forArkSearch(provider.Provider{ID: "openai", Responses: "https://api.openai.com/v1"}, in); string(out) != string(in) {
+	if out := websearch.ForArk(provider.Provider{ID: "openai", Responses: "https://api.openai.com/v1"}, in); string(out) != string(in) {
 		t.Errorf("OpenAI's body changed: %s", out)
 	}
-	out := forArkSearch(provider.Provider{ID: "volcengine", Responses: "https://ark.cn-beijing.volces.com/api/v3"}, in)
+	out := websearch.ForArk(provider.Provider{ID: "volcengine", Responses: "https://ark.cn-beijing.volces.com/api/v3"}, in)
 	if !strings.Contains(string(out), `"include":["reasoning.encrypted_content"]`) || !strings.Contains(string(out), `"name":"f"`) {
 		t.Errorf("Ark's body: %s", out)
 	}
-	only := forArkSearch(provider.Provider{ID: "volcengine", Responses: "https://ark.cn-beijing.volces.com/api/v3"}, []byte(`{"model":"m","include":["web_search_call.action.sources"]}`))
+	only := websearch.ForArk(provider.Provider{ID: "volcengine", Responses: "https://ark.cn-beijing.volces.com/api/v3"}, []byte(`{"model":"m","include":["web_search_call.action.sources"]}`))
 	if strings.Contains(string(only), "include") || strings.Contains(string(only), "tools") {
 		t.Errorf("Ark's body with nothing it takes: %s", only)
 	}

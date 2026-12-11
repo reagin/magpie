@@ -34,18 +34,6 @@ import (
 // only when Settings names it: picking it by itself would spend the plan's
 // allowance on them, and change the searcher users have now.
 
-// kimiSearchAgent is the User-Agent kimi-cli sends (constant.py,
-// get_user_agent: KimiCLI/<version>).
-const kimiSearchAgent = "KimiCLI/1.52.0"
-
-// searchOnKey holds the provider serving the conversation a search is
-// made for.
-type searchOnKey struct{}
-
-// searchCallKey holds the id of the model's call a search answers, which
-// kimi-cli sends as X-Msh-Tool-Call-Id.
-type searchCallKey struct{}
-
 // canSearchFor is whether a model of p that can't search is given magpie's
 // search: one of p's own (a Kimi Code plan, a Google sign-in), or
 // canSearch.
@@ -54,7 +42,7 @@ func canSearchFor(p provider.Provider) bool {
 }
 
 // searchesOwn is whether p searches for its own models: by its Kimi Code
-// plan's, GLM Coding Plan's (glmSearches) or WorkBuddy plan's search
+// plan's, GLM Coding Plan's (websearch.GLMSearches) or WorkBuddy plan's search
 // service (#1798), or a Google sign-in's
 // or an AI Studio key's own Gemini (geminiKeySearches). Never with provider search Off in Settings (#1483), which
 // leaves the search APIs alone.
@@ -62,12 +50,7 @@ func searchesOwn(p provider.Provider) bool {
 	if settings.Shared().Searcher == "off" {
 		return false
 	}
-	return provider.KimiCodeSearch(p) != "" || glmSearches(p) || wbSearches(p) || (googleAccount(p) || geminiKeySearches(p)) && searcherModel(p) != ""
-}
-
-// searchingOn is ctx for the searches made for a model of p.
-func searchingOn(ctx context.Context, p provider.Provider) context.Context {
-	return context.WithValue(ctx, searchOnKey{}, p)
+	return provider.KimiCodeSearch(p) != "" || websearch.GLMSearches(p) || websearch.WorkBuddySearches(p) || (googleAccount(p) || geminiKeySearches(p)) && searcherModel(p) != ""
 }
 
 // ownSearcher is the provider serving the conversation when it searches
@@ -76,13 +59,13 @@ func searchingOn(ctx context.Context, p provider.Provider) context.Context {
 // function tools can't have (codeAssistSearches), so the search goes out
 // on its own, and not to another subscription's allowance (#757).
 func ownSearcher(ctx context.Context) (provider.Provider, bool) {
-	p, ok := ctx.Value(searchOnKey{}).(provider.Provider)
+	p, ok := ctx.Value(websearch.OnKey{}).(provider.Provider)
 	return p, ok && searchesOwn(p)
 }
 
 // ownSearch searches with the conversation's own provider (ownSearcher).
 func (s *Server) ownSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
-	if provider.KimiCodeSearch(p) != "" || wbSearches(p) {
+	if provider.KimiCodeSearch(p) != "" || websearch.WorkBuddySearches(p) {
 		// a plan's service, asked with the key itself: the one magpie's
 		// own requests are set to, if any (searchBy)
 		q, ok := ownAccountOn(p)
@@ -94,10 +77,10 @@ func (s *Server) ownSearch(ctx context.Context, p provider.Provider, query strin
 	if provider.KimiCodeSearch(p) != "" {
 		return s.askOwnSearch(ctx, p, provider.KimiCodeSearch(p), query, s.kimiSearch)
 	}
-	if glmSearches(p) {
+	if websearch.GLMSearches(p) {
 		return s.glmSearch(ctx, p, query)
 	}
-	if wbSearches(p) {
+	if websearch.WorkBuddySearches(p) {
 		return s.askOwnSearch(ctx, p, p.Origin(ctx), query, s.wbSearch)
 	}
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, searchingKey{}, true), searchTimeout)
@@ -106,10 +89,10 @@ func (s *Server) ownSearch(ctx context.Context, p provider.Provider, query strin
 }
 
 // searchBy searches with one searcher: a Kimi Code plan by its search
-// service, a ChatGPT account named with codexSearchModel by the backend's
+// service, a ChatGPT account named with websearch.CodexModel by the backend's
 // search, any other by its model.
 func (s *Server) searchBy(ctx context.Context, p provider.Provider, model, query, effort string) (string, []ir.Hit, error) {
-	if provider.KimiCodeSearch(p) != "" || model == codexSearchModel && codexSearches(p) {
+	if provider.KimiCodeSearch(p) != "" || model == websearch.CodexModel && websearch.CodexSearches(p) {
 		// the plan's service is asked with the key itself: the one
 		// magpie's own requests are set to, if any, and none other while
 		// it is off (ownAccountOn); a model's search is held in serve
@@ -124,7 +107,7 @@ func (s *Server) searchBy(ctx context.Context, p provider.Provider, model, query
 	if provider.KimiCodeSearch(p) != "" {
 		return s.askOwnSearch(ctx, p, provider.KimiCodeSearch(p), query, s.kimiSearch)
 	}
-	if model == codexSearchModel && codexSearches(p) {
+	if model == websearch.CodexModel && websearch.CodexSearches(p) {
 		return s.codexSearchBy(ctx, p, query)
 	}
 	return s.searchWith(ctx, p, model, query, effort)
@@ -165,9 +148,9 @@ func (s *Server) kimiSearch(ctx context.Context, p provider.Provider, query stri
 	}
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Accept", "application/json")
-	r.Header.Set("User-Agent", kimiSearchAgent)
+	r.Header.Set("User-Agent", websearch.KimiAgent)
 	r.Header.Set("Authorization", "Bearer "+p.Key)
-	if id, _ := ctx.Value(searchCallKey{}).(string); id != "" {
+	if id, _ := ctx.Value(websearch.CallKey{}).(string); id != "" {
 		r.Header.Set("X-Msh-Tool-Call-Id", id)
 	}
 	res, err := s.client.Do(r)

@@ -1,16 +1,10 @@
 package gateway
 
 import (
-	"cmp"
 	"encoding/json"
-	"errors"
-	"net/url"
-	"strings"
-	"time"
 
-	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
-	"github.com/yetone/magpie/internal/usage/budget"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 )
 
 // A page magpie's web_fetch read for the model in a Claude subscription's
@@ -29,28 +23,21 @@ import (
 // Messages upstream given the client's body as it came (an Anthropic API
 // key, a relay) never offered web_fetch and never ran this call, so both
 // blocks are taken out of it first (ownCardsOut). Their ids carry
-// fetchCardMark, which none of Anthropic's own srvtoolu_ ids do, so a
+// websearch.FetchCardMark, which none of Anthropic's own srvtoolu_ ids do, so a
 // real web_fetch of Anthropic's in the same history goes on as it came.
 
-// fetchCardMark is in the id of every web_fetch card magpie makes.
-const fetchCardMark = "srvtoolu_magpiefetch_"
-
-// fetchCardChars is how much of the page's text the card carries: enough
-// to show what was read, never the page.
-const fetchCardChars = 500
-
 // fetchCardID is a new web_fetch card's id.
-func fetchCardID() string { return fetchCardMark + newID() }
+func fetchCardID() string { return websearch.FetchCardMark + newID() }
 
 // fetchCardEvent is the card of the web_fetch a asked, which answered got
 // or failed with err.
 func fetchCardEvent(a fetchArgs, got string, err error) ir.Event {
 	ev := ir.Event{Kind: ir.KFetch, Text: fetchCardInput(a)}
 	if err != nil {
-		ev.Code = fetchErrorCode(a.URL, err)
+		ev.Code = websearch.FetchErrorCode(a.URL, err)
 		return ev
 	}
-	ev.Hits = []ir.Hit{fetchCardHit(a.URL, got)}
+	ev.Hits = []ir.Hit{websearch.FetchCardHit(a.URL, got)}
 	return ev
 }
 
@@ -68,46 +55,6 @@ func fetchCardInput(a fetchArgs) string {
 	return string(b)
 }
 
-// fetchErrorCode is the error_code of Anthropic's web_fetch nearest to a
-// failed fetch: a URL web_fetch doesn't take, the gateway key's limit, or
-// a page that couldn't be read.
-func fetchErrorCode(asked string, err error) string {
-	var refused *budget.Refusal
-	if errors.As(err, &refused) {
-		return "unavailable"
-	}
-	u, perr := url.Parse(strings.TrimSpace(asked))
-	if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "invalid_tool_input"
-	}
-	return "url_not_accessible"
-}
-
-// fetchCardHit is the page a web_fetch answer (fetchPart's) tells of: the
-// URL it was read from, its title, and the start of its text.
-func fetchCardHit(asked, got string) ir.Hit {
-	h := ir.Hit{URL: strings.TrimSpace(asked)}
-	head, text, _ := strings.Cut(got, "\n\n")
-	for line := range strings.SplitSeq(head, "\n") {
-		switch {
-		case strings.HasPrefix(line, "URL: "):
-			h.URL = strings.TrimPrefix(line, "URL: ")
-		case strings.HasPrefix(line, "Title: "):
-			h.Title = strings.TrimPrefix(line, "Title: ")
-		}
-	}
-	// the note of where the rest starts is web_fetch's to the model
-	if i := strings.LastIndex(text, "\n\n["); i >= 0 && strings.HasSuffix(text, " to read on]") {
-		text = text[:i]
-	}
-	text = strings.TrimSpace(text)
-	if r := []rune(text); len(r) > fetchCardChars {
-		text = strings.TrimSpace(string(r[:fetchCardChars])) + "…"
-	}
-	h.Cited = text
-	return h
-}
-
 // fetchCallBlock is the server_tool_use block of a web_fetch card: with
 // its input (fetchCardInput's JSON) when full, or {} for a stream, which
 // tells the input in an input_json_delta after it.
@@ -117,49 +64,6 @@ func fetchCallBlock(id, input string, full bool) map[string]any {
 		in = json.RawMessage(input)
 	}
 	return map[string]any{"type": "server_tool_use", "id": id, "name": fetchMCPTool, "input": in}
-}
-
-// fetchResultBlock is the web_fetch_tool_result block of a web_fetch card:
-// the page read, or the error_code of a fetch that failed.
-func fetchResultBlock(id string, hits []ir.Hit, code string) map[string]any {
-	if code != "" || len(hits) == 0 {
-		return map[string]any{"type": "web_fetch_tool_result", "tool_use_id": id,
-			"content": map[string]any{"type": "web_fetch_tool_result_error", "error_code": cmp.Or(code, "unavailable")}}
-	}
-	h := hits[0]
-	doc := map[string]any{"type": "document",
-		"source": map[string]any{"type": "text", "media_type": "text/plain", "data": h.Cited}}
-	if h.Title != "" {
-		doc["title"] = h.Title
-	}
-	return map[string]any{"type": "web_fetch_tool_result", "tool_use_id": id,
-		"content": map[string]any{"type": "web_fetch_result", "url": h.URL, "content": doc,
-			"retrieved_at": time.Now().UTC().Format(time.RFC3339)}}
-}
-
-// srvtoolPrefix begins the id of every server tool call, Anthropic's and
-// the cards magpie shows.
-const srvtoolPrefix = "srvtoolu_"
-
-// ownCardID says id is one magpie minted for a card it showed an
-// Anthropic client: a web_fetch card's (fetchCardMark), or a web_search
-// card's, srvtoolu_ and newID's 24 lowercase hex digits (anthropic.go's
-// KSearch). Anthropic's own srvtoolu_ ids are base62 ("srvtoolu_01…"),
-// so a real web_search or web_fetch of Anthropic's goes on as it came.
-func ownCardID(id string) bool {
-	if strings.HasPrefix(id, fetchCardMark) {
-		return true
-	}
-	hex, ok := strings.CutPrefix(id, srvtoolPrefix)
-	if !ok || len(hex) != 24 {
-		return false
-	}
-	for _, c := range []byte(hex) {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 // A client that replays server tool blocks only to Anthropic's own host
@@ -177,82 +81,19 @@ func ownCardID(id string) bool {
 // ownCardCall says a client tool_use named name with id is a card magpie
 // showed, sent back as the client's own call.
 func ownCardCall(name, id string) bool {
-	return name != advisorTool && ownCardID(id)
-}
-
-type srvBlock struct {
-	Type      string `json:"type"`
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	ToolUseID string `json:"tool_use_id"`
-}
-
-// dropSrvBlocks removes blocks selected by drop from an Anthropic Messages
-// body's messages array, dropping any message left empty. Fast-exits byte for
-// byte when body contains no srvtoolu_ prefix or no block matches, leaving
-// untouched messages and every other top-level field byte for byte as sent.
-func dropSrvBlocks(body []byte, drop func(srvBlock) bool) []byte {
-	if !fastjson.BodyHas(body, srvtoolPrefix) {
-		return body
-	}
-	var msgs []json.RawMessage
-	raw, found, ok := fastjson.TopMember(body, "messages")
-	if !ok || !found || fastjson.DecodeView(raw, &msgs) != nil {
-		return body
-	}
-	out := make([]json.RawMessage, 0, len(msgs))
-	changed := false
-	for _, m := range msgs {
-		var msg struct {
-			Content json.RawMessage `json:"content"`
-		}
-		var content []json.RawMessage
-		if !fastjson.BodyHas(m, srvtoolPrefix) || fastjson.DecodeView(m, &msg) != nil || fastjson.DecodeView(msg.Content, &content) != nil {
-			out = append(out, m)
-			continue
-		}
-		var kept []json.RawMessage
-		for _, b := range content {
-			var bl srvBlock
-			if fastjson.DecodeView(b, &bl) == nil && drop(bl) {
-				continue
-			}
-			kept = append(kept, b)
-		}
-		if len(kept) == len(content) {
-			out = append(out, m)
-			continue
-		}
-		changed = true
-		if len(kept) == 0 {
-			continue
-		}
-		encKept, err := fastjson.MarshalPlain(kept)
-		if err != nil {
-			return body
-		}
-		out = append(out, fastjson.WithTopValue(m, "content", encKept))
-	}
-	if !changed {
-		return body
-	}
-	arr, err := fastjson.MarshalPlain(out)
-	if err != nil {
-		return body
-	}
-	return fastjson.WithTopValue(body, "messages", arr)
+	return name != advisorTool && websearch.OwnCardID(id)
 }
 
 // ownCardsOut is a Messages request, relayed as the client wrote it,
 // without the cards magpie gave it, which no upstream ran or was offered:
 // a server_tool_use (never the advisor's), web_search_tool_result or
-// web_fetch_tool_result block of an ownCardID id, and a card sent back as
+// web_fetch_tool_result block of an websearch.OwnCardID id, and a card sent back as
 // a client call (ownCardCall) with the tool_result answering it. A body
 // with none comes back byte for byte, and a message with none as it came;
 // a message left with nothing goes.
 func ownCardsOut(body []byte) []byte {
 	gone := map[string]bool{} // the cards sent back as calls
-	return dropSrvBlocks(body, func(bl srvBlock) bool {
+	return websearch.DropSrvBlocks(body, func(bl websearch.SrvBlock) bool {
 		switch bl.Type {
 		case "server_tool_use", "tool_use":
 			if !ownCardCall(bl.Name, bl.ID) {
@@ -263,7 +104,7 @@ func ownCardsOut(body []byte) []byte {
 			}
 			return true
 		case "web_search_tool_result", "web_fetch_tool_result":
-			return ownCardID(bl.ToolUseID)
+			return websearch.OwnCardID(bl.ToolUseID)
 		case "tool_result":
 			return gone[bl.ToolUseID]
 		}

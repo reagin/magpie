@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/http"
 	"strings"
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -36,11 +36,6 @@ import (
 // See https://api-docs.deepseek.com/guides/web_tools/ and
 // https://api-docs.deepseek.com/guides/anthropic_api/.
 
-var (
-	deepseekWebSearchTool = json.RawMessage(`{"type":"deepseek_web_search","name":"deepseek_web_search"}`)
-	deepseekReadURLTool   = json.RawMessage(`{"type":"deepseek_read_url","name":"deepseek_read_url"}`)
-)
-
 // isDeepSeekOwnAnthropic reports whether p targets DeepSeek's own Anthropic
 // API directly (not an account sign-in, not a plugin, host == api.deepseek.com).
 func isDeepSeekOwnAnthropic(p provider.Provider, to provider.Protocol) bool {
@@ -62,21 +57,6 @@ func deepseekWebToolsModel(p provider.Provider, to provider.Protocol, model stri
 	return base == "deepseek-flash" || strings.HasPrefix(base, "deepseek-v4.1-flash")
 }
 
-// deepseekWebToolsRefused is the unfit key remembering a provider+model whose
-// upstream rejected deepseek_web_search / deepseek_read_url with 400 so later
-// turns stay on web_search_20250305.
-func deepseekWebToolsRefused(model string) string { return "deepseek_web_tools\x00" + model }
-
-// deepseekWebToolsRefusal reports whether a 400 error body from DeepSeek
-// refused the swapped native web tools by naming deepseek_web_search or
-// deepseek_read_url. Generic "tools:" errors without those names (such as a
-// broken client tool schema) do not match, avoiding unnecessary retries or
-// false markUnfit.
-func deepseekWebToolsRefusal(status int, errBody []byte) bool {
-	return status == http.StatusBadRequest &&
-		(fastjson.BodyHas(errBody, "deepseek_web_search") || fastjson.BodyHas(errBody, "deepseek_read_url"))
-}
-
 // withDeepSeekWebTools swaps Anthropic's web_search* server tool in an
 // Anthropic Messages body for DeepSeek's deepseek_web_search and
 // deepseek_read_url when all conditions hold, also dropping output_config.effort
@@ -94,14 +74,14 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 		return body, false
 	}
 	rawTools, foundTools, ok := fastjson.TopMember(body, "tools")
-	if !ok || !foundTools || len(rawTools) == 0 || isJSONNull(rawTools) {
+	if !ok || !foundTools || len(rawTools) == 0 || fastjson.IsNull(rawTools) {
 		return body, false
 	}
 	// Only an omitted/null or auto tool_choice allows DeepSeek's server tools;
 	// none, any, or a forced specific tool must stay untouched.
 	if rawTC, foundTC, ok := fastjson.TopMember(body, "tool_choice"); !ok {
 		return body, false
-	} else if foundTC && len(rawTC) > 0 && !isJSONNull(rawTC) {
+	} else if foundTC && len(rawTC) > 0 && !fastjson.IsNull(rawTC) {
 		var tc struct {
 			Type string `json:"type"`
 		}
@@ -128,7 +108,7 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 		if json.Unmarshal(raw, &tl) != nil {
 			return body, false
 		}
-		hasSchema := len(tl.InputSchema) > 0 && !isJSONNull(tl.InputSchema)
+		hasSchema := len(tl.InputSchema) > 0 && !fastjson.IsNull(tl.InputSchema)
 		isServer := tl.Type != "" && tl.Type != "custom" && !hasSchema
 		if isServer {
 			if strings.HasPrefix(tl.Type, "web_search") {
@@ -136,7 +116,7 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 					return body, false
 				}
 				if !hasWebSearch {
-					out = append(out, deepseekWebSearchTool, deepseekReadURLTool)
+					out = append(out, websearch.DeepSeekSearchTool, websearch.DeepSeekReadURLTool)
 					hasWebSearch = true
 				}
 				continue
@@ -177,7 +157,7 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 	thinkingOn := false
 	if rawThink, foundThink, ok := fastjson.TopMember(body, "thinking"); !ok {
 		return body, false
-	} else if foundThink && len(rawThink) > 0 && !isJSONNull(rawThink) {
+	} else if foundThink && len(rawThink) > 0 && !fastjson.IsNull(rawThink) {
 		var th struct {
 			Type string `json:"type"`
 		}
@@ -195,10 +175,10 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 	nb := fastjson.WithTopValue(body, "tools", encTools)
 	// Drop output_config.effort on swapped turns (see package comment above);
 	// remove output_config altogether if effort was its only field.
-	if rawOC, foundOC, ok := fastjson.TopMember(nb, "output_config"); ok && foundOC && len(rawOC) > 0 && !isJSONNull(rawOC) {
+	if rawOC, foundOC, ok := fastjson.TopMember(nb, "output_config"); ok && foundOC && len(rawOC) > 0 && !fastjson.IsNull(rawOC) {
 		trimmed := fastjson.WithoutTopMember(rawOC, "effort")
 		if !bytes.Equal(trimmed, rawOC) {
-			if isEmptyJSONObject(trimmed) {
+			if fastjson.IsEmptyObject(trimmed) {
 				nb = fastjson.WithoutTopMember(nb, "output_config")
 			} else {
 				nb = fastjson.WithTopValue(nb, "output_config", trimmed)
@@ -234,10 +214,10 @@ func deepseekReplayedCardsOut(p provider.Provider, to provider.Protocol, body []
 		return body
 	}
 	gone := map[string]bool{}
-	return dropSrvBlocks(body, func(bl srvBlock) bool {
+	return websearch.DropSrvBlocks(body, func(bl websearch.SrvBlock) bool {
 		switch bl.Type {
 		case "tool_use":
-			if bl.Name == advisorTool || !strings.HasPrefix(bl.ID, srvtoolPrefix) {
+			if bl.Name == advisorTool || !strings.HasPrefix(bl.ID, websearch.SrvToolPrefix) {
 				return false
 			}
 			gone[bl.ID] = true
@@ -247,16 +227,4 @@ func deepseekReplayedCardsOut(p provider.Provider, to provider.Protocol, body []
 		}
 		return false
 	})
-}
-
-func isJSONNull(raw json.RawMessage) bool {
-	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
-}
-
-func isEmptyJSONObject(raw []byte) bool {
-	b := fastjson.Trim(raw)
-	if len(b) < 2 || b[0] != '{' || b[len(b)-1] != '}' {
-		return false
-	}
-	return len(fastjson.Trim(b[1:len(b)-1])) == 0
 }

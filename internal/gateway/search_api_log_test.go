@@ -165,7 +165,7 @@ func TestOwnSearchIsLogged(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.WithValue(searchingOn(context.Background(), p), searchForKey{}, &CallFor{Agent: "claude"})
+	ctx := context.WithValue(websearch.SearchingOn(context.Background(), p), searchForKey{}, &CallFor{Agent: "claude"})
 	const query = "latest go"
 	if _, _, err := New().ownSearch(ctx, p, query); err != nil {
 		t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -66,13 +67,13 @@ func TestReadGLMSearch(t *testing.T) {
 		"search_result": `{"search_result":` + list + `}`,
 		"results":       `{"results":[{"name":"","url":"https://go.dev/dl/","summary":"go1.27.1 is the latest release.","website":"Go downloads","date":"2026-09-30"}]}`,
 	} {
-		pages := readGLMSearch(text)
+		pages := websearch.ReadGLM(text)
 		if len(pages) != 1 || pages[0].URL != "https://go.dev/dl/" || pages[0].Title != "Go downloads" || pages[0].Text != "go1.27.1 is the latest release." || pages[0].Age != "2026-09-30" {
 			t.Errorf("%s: %+v", name, pages)
 		}
 	}
 	for _, text := range []string{"", "Search quota exhausted", `{"code":1301}`, `"words"`} {
-		if pages := readGLMSearch(text); len(pages) != 0 {
+		if pages := websearch.ReadGLM(text); len(pages) != 0 {
 			t.Errorf("%q: %+v", text, pages)
 		}
 	}

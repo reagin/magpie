@@ -12,6 +12,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -208,7 +209,7 @@ func TestPassthroughChatRepliesTellSearches(t *testing.T) {
 
 // Usage.chat tells searches as magpie_searches beside magpie_deferred,
 // leaves it out at zero, and never in the context counts; a relayed
-// usage's count is told as searchTally reads it.
+// usage's count is told as websearch.Tally reads it.
 func TestChatUsageTellsSearches(t *testing.T) {
 	u := ir.Usage{Input: 10, Output: 3, Searches: 3, Deferred: &ir.Usage{Input: 7, Output: 1}}
 	m := chatUsage(u)
@@ -232,10 +233,10 @@ func TestChatUsageTellsSearches(t *testing.T) {
 		if fmt.Sprint(got) != fmt.Sprint(w) {
 			t.Errorf("tidyUsage(%s) = %s, want %s", raw, out, want)
 		}
-		var tally searchTally
-		tally.see(provider.Chat, []byte(`{"usage":`+raw+`}`))
-		if n := int(gjson.GetBytes(out, "magpie_searches").Int()); n != tally.count() {
-			t.Errorf("tidyUsage(%s) told %d searches, magpie booked %d", raw, n, tally.count())
+		var tally websearch.Tally
+		tally.See(provider.Chat, []byte(`{"usage":`+raw+`}`))
+		if n := int(gjson.GetBytes(out, "magpie_searches").Int()); n != tally.Count() {
+			t.Errorf("tidyUsage(%s) told %d searches, magpie booked %d", raw, n, tally.Count())
 		}
 	}
 }

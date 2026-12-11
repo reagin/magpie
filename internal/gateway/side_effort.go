@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -60,7 +61,7 @@ func VisionEfforts() []string {
 // asked to search at: the one picked in Settings fitted to its levels,
 // or "" to send none.
 func searchEffort(p provider.Provider, model string) string {
-	if model == "" || model == codexSearchModel {
+	if model == "" || model == websearch.CodexModel {
 		return ""
 	}
 	return sideEffort(p.ID+"/"+model, settings.Shared().SearcherEffort)
@@ -78,7 +79,7 @@ func SearchEffortNow() string {
 // SearchEfforts are the levels of the model that searches now: none for
 // a Kimi Code plan's search service, which has no model.
 func SearchEfforts() []string {
-	if p, m, ok := searcher(); ok && m != "" && m != codexSearchModel {
+	if p, m, ok := searcher(); ok && m != "" && m != websearch.CodexModel {
 		return ModelEfforts(p.ID + "/" + m)
 	}
 	return nil

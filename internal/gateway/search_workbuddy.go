@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
-	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -39,16 +36,6 @@ import (
 // moved onto its plugin: magpie shapes the request, Sign and Do send it
 // (the plugin's fetch signs it there).
 
-// wbSearchPath is where a WorkBuddy site's search service is, and
-// wbSearchResults how many results its client asks for.
-const (
-	wbSearchPath    = "/agenttool/v1/search"
-	wbSearchResults = 5
-)
-
-// wbSearches is whether p is a WorkBuddy plan that searches for its models.
-func wbSearches(p provider.Provider) bool { return media.DrawsWorkBuddy(p) }
-
 // wbSearch asks p's WorkBuddy site to search the web.
 func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	origin := p.Origin(ctx)
@@ -64,12 +51,12 @@ func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string
 	}
 	// as many as its client asks for, unless the search named more
 	n := searchCount(ctx)
-	ask := wbSearchResults
+	ask := websearch.WorkBuddyResults
 	if n > searchHits {
 		ask = n
 	}
 	body, _ := json.Marshal(map[string]any{"query": q, "type": "text2text", "max_results": ask})
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+wbSearchPath, bytes.NewReader(body))
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+websearch.WorkBuddyPath, bytes.NewReader(body))
 	if err != nil {
 		return "", nil, err
 	}
@@ -80,7 +67,7 @@ func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string
 	r.Header.Set("Accept", "application/json")
 	r.Header.Set("X-Requested-With", "XMLHttpRequest")
 	if r.Header.Get("X-Request-ID") == "" {
-		id := wbSearchID()
+		id := websearch.WorkBuddyID()
 		r.Header.Set("X-Request-ID", id)
 		r.Header.Set("X-Conversation-Message-ID", id)
 	}
@@ -132,12 +119,4 @@ func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string
 	}
 	said, hits := websearch.PagesSaid(pages)
 	return said, hits, nil
-}
-
-// wbSearchID is a request id as WorkBuddy's client makes them: a UUID's
-// hex without its dashes.
-func wbSearchID() string {
-	var b [16]byte
-	rand.Read(b[:])
-	return hex.EncodeToString(b[:])
 }

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -81,7 +82,7 @@ func TestSearchQueryMasked(t *testing.T) {
 	if err := settings.Save(settings.Settings{RedactPersonal: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := New().ownSearch(searchingOn(context.Background(), p), p, query); err != nil {
+	if _, _, err := New().ownSearch(websearch.SearchingOn(context.Background(), p), p, query); err != nil {
 		t.Fatal(err)
 	}
 	site.mu.Lock()

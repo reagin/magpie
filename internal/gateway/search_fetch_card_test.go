@@ -15,6 +15,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/budget"
@@ -189,8 +190,8 @@ func TestClaudeSearchFetchShowsAnthropicClientTheCard(t *testing.T) {
 		c.Content.Title != "Go 1.24" || c.Content.Source.Type != "text" || !strings.HasPrefix(c.Content.Source.Data, "Go 1.24 released February 2025.") || c.RetrievedAt == "" {
 		t.Fatalf("the card's result is %+v: %s", result, reply.Content[1])
 	}
-	if n := utf8.RuneCountInString(c.Content.Source.Data); n > fetchCardChars+1 {
-		t.Errorf("the card carries %d characters of the page, more than %d", n, fetchCardChars+1)
+	if n := utf8.RuneCountInString(c.Content.Source.Data); n > websearch.FetchCardChars+1 {
+		t.Errorf("the card carries %d characters of the page, more than %d", n, websearch.FetchCardChars+1)
 	}
 	if strings.Contains(whole, "PAGE_TAIL_MARKER") || strings.Contains(whole, `"tool_use"`) || strings.Contains(whole, "mcp__magpie") {
 		t.Fatalf("the client was given the page whole, or magpie's own call: %s", whole)
@@ -211,7 +212,7 @@ func TestClaudeSearchFetchShowsAnthropicClientTheCard(t *testing.T) {
 	}
 	after, _ := os.ReadFile(rig.stdin)
 	told := after[len(before):]
-	if !bytes.Contains(told, []byte("and then?")) || bytes.Contains(told, []byte("web_fetch")) || bytes.Contains(told, []byte(fetchCardMark)) {
+	if !bytes.Contains(told, []byte("and then?")) || bytes.Contains(told, []byte("web_fetch")) || bytes.Contains(told, []byte(websearch.FetchCardMark)) {
 		t.Errorf("Claude Code was told %s", told)
 	}
 }
@@ -356,7 +357,7 @@ func TestClaudeSearchFetchCardOnlyToAnthropicClients(t *testing.T) {
 		if mr := rig.fetched(t); mr.IsError {
 			t.Fatalf("%s: the fetch failed: %+v", path, mr)
 		}
-		if !strings.Contains(got, "Fetched answer ok.") || strings.Contains(got, "web_fetch") || strings.Contains(got, fetchCardMark) {
+		if !strings.Contains(got, "Fetched answer ok.") || strings.Contains(got, "web_fetch") || strings.Contains(got, websearch.FetchCardMark) {
 			t.Errorf("%s: %s", path, got)
 		}
 	}
@@ -385,7 +386,7 @@ func TestOwnCardsOut(t *testing.T) {
 	if !json.Valid(got) {
 		t.Fatalf("not JSON: %s", got)
 	}
-	if bytes.Contains(got, []byte(fetchCardMark)) || bytes.Contains(got, []byte("MAGPIE_CARD_TEXT")) {
+	if bytes.Contains(got, []byte(websearch.FetchCardMark)) || bytes.Contains(got, []byte("MAGPIE_CARD_TEXT")) {
 		t.Errorf("a card is still in the request: %s", got)
 	}
 	for _, kept := range []string{"srvtoolu_01ANTHROPICOWN", "ANTHROPIC_FETCHED", "Go 1.24 came out in February.", "read go.dev", "and Go 1.25?", "web_fetch_20250910"} {
@@ -398,7 +399,7 @@ func TestOwnCardsOut(t *testing.T) {
 	if len(msgs.Messages) != 3 {
 		t.Errorf("an assistant message of cards alone should go, leaving 3: %s", got)
 	}
-	none := []byte(strings.ReplaceAll(fetchCardHistory, fetchCardMark, "srvtoolu_01OTHER_"))
+	none := []byte(strings.ReplaceAll(fetchCardHistory, websearch.FetchCardMark, "srvtoolu_01OTHER_"))
 	if again := ownCardsOut(none); !bytes.Equal(again, none) {
 		t.Errorf("a request with no card changed: %s", again)
 	}
@@ -445,7 +446,7 @@ func TestFetchCardsNeverReachAnUpstream(t *testing.T) {
 		name, history           string
 		gone, kept, keptByAsked []string
 	}{
-		{"cards", fetchCardHistory, []string{fetchCardMark, "MAGPIE_CARD_TEXT"},
+		{"cards", fetchCardHistory, []string{websearch.FetchCardMark, "MAGPIE_CARD_TEXT"},
 			[]string{"Go 1.24 came out in February.", "and Go 1.25?", "read go.dev"}, []string{"srvtoolu_01ANTHROPICOWN"}},
 		{"kelivo", kelivoCardHistory, kelivoGone, kelivoKept, nil},
 	}

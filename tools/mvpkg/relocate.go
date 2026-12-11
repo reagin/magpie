@@ -63,7 +63,8 @@ func relocate(dir, namesFlag, into string) {
 					}
 				}
 			case *ast.GenDecl:
-				if len(d.Specs) != 1 {
+				// a group goes whole, named by its first name
+				if d.Tok == token.IMPORT || len(d.Specs) == 0 {
 					continue
 				}
 				doc = d.Doc
@@ -71,7 +72,7 @@ func relocate(dir, namesFlag, into string) {
 				case *ast.TypeSpec:
 					name = s.Name.Name
 				case *ast.ValueSpec:
-					if len(s.Names) == 1 {
+					if len(s.Names) >= 1 {
 						name = s.Names[0].Name
 					}
 				}

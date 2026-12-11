@@ -34,6 +34,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -701,7 +702,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 				}
 				ended := false // the upstream said its reply ended
 				var tail chatTail
-				var found searchTally // the searches it ran by itself
+				var found websearch.Tally // the searches it ran by itself
 				// the client is kept alive while the upstream says
 				// nothing at all, its first event yet to come too: the
 				// upstream's 200 is in, and a holdWriter holds what is
@@ -717,9 +718,9 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 					defer wmu.Unlock()
 					heard()
 					tail.see([]byte(data))
-					found.see(actual, []byte(data))
+					found.See(actual, []byte(data))
 					st := upstreamStop([]byte(data))
-					u.Add(ir.Usage{Upstream: upstreamOf([]byte(data)), Stop: st, Tier: upstreamTier([]byte(data)), Searches: found.count()})
+					u.Add(ir.Usage{Upstream: upstreamOf([]byte(data)), Stop: st, Tier: upstreamTier([]byte(data)), Searches: found.Count()})
 					ended = ended || replyEnds(actual, data, st)
 					if err := dec(data, attemptSee); err != nil {
 						return err

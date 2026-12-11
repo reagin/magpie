@@ -273,7 +273,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 	// the client is shown the read as Anthropic's web_fetch card
 	// (search_fetch_card_test.go), never magpie's own call
 	if strings.Contains(clientBody, `"tool_use"`) || strings.Contains(clientBody, "mcp__magpie") ||
-		!strings.Contains(clientBody, `"type":"web_fetch_tool_result"`) || !strings.Contains(clientBody, fetchCardMark) {
+		!strings.Contains(clientBody, `"type":"web_fetch_tool_result"`) || !strings.Contains(clientBody, websearch.FetchCardMark) {
 		t.Fatalf("client saw magpie's web_fetch call, or no card of it: %s", clientBody)
 	}
 	if mr.IsError || len(mr.Content) == 0 || !strings.Contains(fmt.Sprint(mr.Content[0]["text"]), "Go 1.24 released February 2025") {

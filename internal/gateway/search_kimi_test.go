@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -144,7 +145,7 @@ func TestKimiCodePlanSearchesForItsModels(t *testing.T) {
 	if !strings.Contains(out, "Go 1.27.1 is out.") || !strings.Contains(out, `"url":"https://go.dev/dl/"`) || !strings.Contains(out, `"page_age":"2026-09-30"`) {
 		t.Fatalf("reply %s", out)
 	}
-	if want := "latest go | " + kimiSearchAgent + " | call_1 | 6,false,30"; strings.Join(kimi.searched, "\n") != want {
+	if want := "latest go | " + websearch.KimiAgent + " | call_1 | 6,false,30"; strings.Join(kimi.searched, "\n") != want {
 		t.Fatalf("searched %q, want %q", kimi.searched, want)
 	}
 	if len(kimi.results) != 1 || !strings.Contains(kimi.results[0], "1. Go downloads — https://go.dev/dl/\ngo1.27.1 is the latest release.") {

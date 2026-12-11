@@ -17,7 +17,6 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // A GLM Coding Plan, Zhipu's or Z.ai's, searches the web with its own Web
@@ -41,21 +40,6 @@ import (
 // provider's models the plan searches only when Settings names it. A
 // provider with several keys asks each of its plan's keys in turn, on to
 // the next when one fails.
-
-// glmSearchTool is the plan's search tool, and glmSearchProtocol the MCP
-// version magpie asks for. Zhipu renamed the tool from camel-case to the
-// snake_case it already used in the endpoint path; only the snake-case name
-// resolves in tools/call.
-const (
-	glmSearchTool     = "web_search_prime"
-	glmSearchProtocol = "2025-03-26"
-)
-
-// glmSearches is whether p is a GLM Coding Plan that searches for its own
-// models first: one with a plan's key, while Settings names no searcher.
-func glmSearches(p provider.Provider) bool {
-	return provider.ZhipuSearches(p) && strings.TrimSpace(settings.Shared().Searcher) == ""
-}
 
 // glmSearch asks p's GLM Coding Plan's search MCP server, with each of its
 // plan's keys in turn until one answers, each ask a row of the request log.
@@ -102,13 +86,13 @@ func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query st
 		return nil, err
 	}
 	c := glmMCP{s: s, at: at, key: p.Key}
-	if _, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": glmSearchProtocol, "capabilities": map[string]any{},
+	if _, err := c.call(ctx, 1, "initialize", map[string]any{"protocolVersion": websearch.GLMProtocol, "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "magpie-search", "version": "1"}}); err != nil {
 		return nil, c.said(ctx, err)
 	}
 	defer c.end()
 	c.note(ctx, "notifications/initialized")
-	res, err := c.call(ctx, 2, "tools/call", map[string]any{"name": glmSearchTool, "arguments": map[string]any{"search_query": q}})
+	res, err := c.call(ctx, 2, "tools/call", map[string]any{"name": websearch.GLMTool, "arguments": map[string]any{"search_query": q}})
 	if err != nil {
 		return nil, c.said(ctx, err)
 	}
@@ -134,7 +118,7 @@ func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query st
 	var pages []websearch.Page
 	n := searchCount(ctx)
 	for _, t := range texts {
-		pages = append(pages, readGLMSearch(t)...)
+		pages = append(pages, websearch.ReadGLM(t)...)
 		if len(pages) >= n {
 			pages = pages[:n]
 			break
@@ -152,69 +136,11 @@ func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query st
 	return pages, nil
 }
 
-// readGLMSearch reads the pages out of the search tool's text (see the
-// top of this file); text that is no such JSON gives none.
-func readGLMSearch(text string) []websearch.Page {
-	var v any = text
-	// a JSON string holding the JSON, as the tool may give it
-	for range 3 {
-		s, ok := v.(string)
-		if !ok {
-			break
-		}
-		if json.Unmarshal([]byte(s), &v) != nil {
-			return nil
-		}
-	}
-	if o, ok := v.(map[string]any); ok {
-		v = nil
-		for _, k := range []string{"search_result", "results", "items", "data"} {
-			if a, ok := o[k].([]any); ok {
-				v = a
-				break
-			}
-		}
-	}
-	list, _ := v.([]any)
-	str := func(o map[string]any, keys ...string) string {
-		for _, k := range keys {
-			if s, ok := o[k].(string); ok && strings.TrimSpace(s) != "" {
-				return s
-			}
-		}
-		return ""
-	}
-	var pages []websearch.Page
-	for _, x := range list {
-		o, ok := x.(map[string]any)
-		if !ok {
-			continue
-		}
-		u := str(o, "link", "url", "href")
-		if u == "" {
-			continue
-		}
-		title := cmp.Or(websearch.Plain(str(o, "title", "name")), websearch.Plain(str(o, "media", "website", "site_name")), u)
-		text := str(o, "content", "summary", "snippet", "description")
-		pages = append(pages, websearch.Page{Title: title, URL: u, Text: websearch.Clip(websearch.Plain(text), websearch.PageText), Age: str(o, "publish_date", "date")})
-	}
-	return pages
-}
-
 // glmMCP is one session with a plan's search MCP server.
 type glmMCP struct {
 	s                *Server
 	at, key, session string
 }
-
-// glmMCPError is an MCP server's refusal: its HTTP status, or the
-// JSON-RPC error it answered.
-type glmMCPError struct {
-	status int
-	msg    string
-}
-
-func (e glmMCPError) Error() string { return e.msg }
 
 func (c *glmMCP) post(ctx context.Context, body []byte) (*http.Response, error) {
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.at, bytes.NewReader(body))
@@ -227,7 +153,7 @@ func (c *glmMCP) post(ctx context.Context, body []byte) (*http.Response, error) 
 	r.Header.Set("Authorization", "Bearer "+c.key)
 	if c.session != "" {
 		r.Header.Set("Mcp-Session-Id", c.session)
-		r.Header.Set("MCP-Protocol-Version", glmSearchProtocol)
+		r.Header.Set("MCP-Protocol-Version", websearch.GLMProtocol)
 	}
 	res, err := c.s.client.Do(r)
 	return tapSearch(ctx, r, body, res), err
@@ -246,7 +172,7 @@ func (c *glmMCP) call(ctx context.Context, id int, method string, params any) (j
 	}
 	if res.StatusCode >= 300 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
-		return nil, glmMCPError{res.StatusCode, c.masked(provider.APIError(b, res.Status))}
+		return nil, websearch.GLMError{Status: res.StatusCode, Msg: c.masked(provider.APIError(b, res.Status))}
 	}
 	m, err := glmReply(res, id)
 	if err != nil {
@@ -257,7 +183,7 @@ func (c *glmMCP) call(ctx context.Context, id int, method string, params any) (j
 			Message string `json:"message"`
 		}
 		json.Unmarshal(m.Error, &e)
-		return nil, glmMCPError{0, c.masked(cmp.Or(e.Message, string(m.Error)))}
+		return nil, websearch.GLMError{Msg: c.masked(cmp.Or(e.Message, string(m.Error)))}
 	}
 	return m.Result, nil
 }
@@ -301,7 +227,7 @@ func (c *glmMCP) said(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return errors.New("no answer in time")
 	}
-	var e glmMCPError
+	var e websearch.GLMError
 	if errors.As(err, &e) {
 		return e
 	}

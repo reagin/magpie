@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/websearch"
@@ -28,87 +26,6 @@ import (
 // 1% of it, each in 7-15s (lucy_85908 on Discord). The account's model
 // searches only when the backend's search fails, or when Settings names a
 // model of it.
-
-// codexSearchModel is the "model" a ChatGPT account searches with when it
-// searches by the backend's search: "<provider>/@search" in Settings'
-// Searcher. No model id starts with "@".
-const codexSearchModel = "@search"
-
-// codexSearchBudget is the max_output_tokens Codex sends with a search: the
-// truncation budget of its models' tool output (10,000 tokens). The backend
-// answered the same whatever it was (1,000 to 10,000 tried).
-const codexSearchBudget = 10000
-
-// codexSearches is whether p searches by the ChatGPT backend's search: a
-// ChatGPT account (Codex's sign-in).
-func codexSearches(p provider.Provider) bool {
-	return p.Account != nil && p.Account.Agent == "codex"
-}
-
-// webAccessKey holds the client's web search mode, as Codex sends it in
-// external_web_access: false for "cached", true for "live", an object for
-// "indexed".
-type webAccessKey struct{}
-
-// withWebAccess is ctx whose searches are made in the mode v says, as the
-// client sent it; none sent leaves ctx as it is.
-func withWebAccess(ctx context.Context, v json.RawMessage) context.Context {
-	if len(bytes.TrimSpace(v)) == 0 || string(bytes.TrimSpace(v)) == "null" {
-		return ctx
-	}
-	return context.WithValue(ctx, webAccessKey{}, v)
-}
-
-// webAccess is the external_web_access a search with ctx is sent with: the
-// client's (#5018: Codex's web_search = "cached" was dropped, and every
-// search went live), else true, a live search, as Codex's "live" sends.
-func webAccess(ctx context.Context) json.RawMessage {
-	if v, ok := ctx.Value(webAccessKey{}).(json.RawMessage); ok {
-		return v
-	}
-	return json.RawMessage("true")
-}
-
-// codexSearchReply is the ChatGPT backend's SearchResponse: output is what
-// Codex shows the model, results the pages it names.
-type codexSearchReply struct {
-	Output  *string `json:"output"`
-	Results []struct {
-		RefID   string `json:"ref_id"`
-		Title   string `json:"title"`
-		URL     string `json:"url"`
-		Snippet string `json:"snippet"`
-	} `json:"results"`
-}
-
-// codexSearchRule is the line between the pages of a search's output.
-var codexSearchRule = "\n" + strings.Repeat("-", 80) + "\n"
-
-// codexBlocks are a search's output cut at its rules. A rule doesn't
-// always start a line: a real image search (2026-11-15) put every rule
-// straight after its page's last word ("…beauty.----…----\n"), and a page
-// search after some, so cutting only at "\n"+rule read twelve images as
-// one. A rule is 80 dashes ending a line with no dash before them, so a
-// longer line of dashes in a page's text is no rule.
-func codexBlocks(output string) []string {
-	dashes := strings.Repeat("-", 80) + "\n"
-	var blocks []string
-	from, at := 0, 0
-	for {
-		i := strings.Index(output[at:], dashes)
-		if i < 0 {
-			break
-		}
-		i += at
-		at = i + len(dashes)
-		if i > 0 && output[i-1] == '-' {
-			continue
-		}
-		blocks = append(blocks, output[from:i])
-		from = at
-	}
-	return append(blocks, output[from:])
-}
 
 // codexSearchBy searches with a ChatGPT account: by the backend's search,
 // then, when it fails, by the account's small model.
@@ -147,7 +64,7 @@ func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query str
 	query1 := map[string]any{"q": q}
 	settingsBody := map[string]any{
 		"allowed_callers":     []string{"direct"},
-		"external_web_access": webAccess(ctx),
+		"external_web_access": websearch.Access(ctx),
 	}
 	kind := "search_query"
 	if sc != nil {
@@ -180,7 +97,7 @@ func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query str
 		"model":             model,
 		"commands":          map[string]any{kind: []map[string]any{query1}},
 		"settings":          settingsBody,
-		"max_output_tokens": codexSearchBudget,
+		"max_output_tokens": websearch.CodexBudget,
 	})
 	who := p.Name + ": "
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.CodexBase+AlphaSearchPath, bytes.NewReader(body))
@@ -213,91 +130,14 @@ func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query str
 		}
 		return "", nil, err
 	}
-	var out codexSearchReply
+	var out websearch.CodexReply
 	if err := json.Unmarshal(b, &out); err != nil || out.Output == nil {
 		return "", nil, fmt.Errorf("%sunexpected reply: %s", who, provider.APIError(b, res.Status))
 	}
-	pages := codexPages(*out.Output, out, searchCount(ctx))
+	pages := websearch.CodexPages(*out.Output, out, searchCount(ctx))
 	if len(pages) == 0 {
 		return "", nil, fmt.Errorf("%s%w", who, errFoundNothing)
 	}
 	said, hits := websearch.PagesSaid(pages)
 	return said, hits, nil
-}
-
-// codexPages are the pages a search's output names, in its order: each
-// is "Title (URL)", then a line opening with its citation mark (the
-// private-use "\ue200cite\ue202turn0search0\ue201") and "[wordlim: N]",
-// then what the page says, and a rule of 80 dashes before the next. The
-// results name each page's title and address by its ref_id, which the
-// mark carries.
-func codexPages(output string, out codexSearchReply, n int) []websearch.Page {
-	type result struct{ title, url, snippet string }
-	byRef := map[string]result{}
-	for _, x := range out.Results {
-		if x.RefID != "" && x.URL != "" {
-			byRef[x.RefID] = result{x.Title, x.URL, x.Snippet}
-		}
-	}
-	var pages []websearch.Page
-	for _, block := range codexBlocks(output) {
-		head, rest, _ := strings.Cut(strings.TrimSpace(block), "\n")
-		title, link := head, ""
-		if i := strings.LastIndex(head, " ("); i >= 0 && strings.HasSuffix(head, ")") {
-			title, link = head[:i], head[i+2:len(head)-1]
-		}
-		ref := ""
-		if i := strings.Index(rest, "\ue202"); i >= 0 {
-			if j := strings.Index(rest[i:], "\ue201"); j >= 0 {
-				ref = rest[i+len("\ue202") : i+j]
-				rest = rest[i+j+len("\ue201"):]
-			}
-		}
-		rest = strings.TrimSpace(rest)
-		if strings.HasPrefix(rest, "[wordlim:") {
-			if _, after, ok := strings.Cut(rest, "]"); ok {
-				rest = after
-			}
-		}
-		text := imageSaid(rest)
-		if r, ok := byRef[ref]; ok {
-			title, link = cmp.Or(strings.TrimSpace(r.title), title), r.url
-			if strings.TrimSpace(text) == "" {
-				text = r.snippet
-			}
-		}
-		if !strings.HasPrefix(link, "http://") && !strings.HasPrefix(link, "https://") {
-			continue
-		}
-		title = websearch.Plain(title)
-		if title == "" {
-			title = link
-		}
-		pages = append(pages, websearch.Page{Title: title, URL: link, Text: websearch.Clip(websearch.Plain(strings.Map(dropPrivateUse, text)), websearch.PageText)})
-		if len(pages) == n {
-			break
-		}
-	}
-	return pages
-}
-
-// dropPrivateUse leaves out the private-use characters OpenAI marks
-// citations with.
-func dropPrivateUse(r rune) rune {
-	if r >= 0xe000 && r <= 0xf8ff {
-		return -1
-	}
-	return r
-}
-
-// imageSaid sets an image result's text out: the backend gives it as
-// "Image URL: <url># <caption>" with no break between the two.
-func imageSaid(text string) string {
-	t := strings.TrimSpace(text)
-	u, ok := strings.CutPrefix(t, "Image URL:")
-	if !ok {
-		return text
-	}
-	img, caption, _ := strings.Cut(strings.TrimSpace(u), "# ")
-	return strings.TrimSpace("Image: " + strings.TrimSpace(img) + "\n" + strings.TrimSpace(caption))
 }

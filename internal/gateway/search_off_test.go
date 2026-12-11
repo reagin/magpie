@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -29,7 +30,7 @@ func TestSearchProviderOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New()
-	ctx := searchingOn(context.Background(), p)
+	ctx := websearch.SearchingOn(context.Background(), p)
 	google := provider.Provider{ID: "ag", Account: &provider.Account{Agent: "antigravity", User: "u"}, Models: []string{"gemini-3.8-flash"}}
 	if canSearchFor(p) || canSearchFor(google) || canSearchFor(provider.Provider{}) {
 		t.Error("search tool offered without an API while provider search is off")

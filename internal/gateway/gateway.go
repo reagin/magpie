@@ -35,6 +35,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/netproxy"
@@ -7135,7 +7136,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		appendAdvised(r, rec, call.Usage)
 		if call.Status < 400 {
 			// what its model searched with its provider's own tool
-			logNativeSearches(r.Context(), call.Usage.Searches, start, call.Agent, call.Provider, where, model)
+			websearch.LogNative(r.Context(), call.Usage.Searches, start, call.Agent, call.Provider, where, model)
 		}
 	}
 }
@@ -8469,8 +8470,8 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		body = forVendor(p, body, asksCompaction(r.Context()))
 		// Ark takes web_search in the shape its docs give, and only the include
-		// values it knows (search_ark.go)
-		body = forArkSearch(p, body)
+		// values it knows (websearch/ark.go)
+		body = websearch.ForArk(p, body)
 		if replay {
 			// its reasoning goes back as text, never left out: DeepSeek
 			// refuses a request without it (#1104)
@@ -8785,7 +8786,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// and thinking / tool constraints allow (search_deepseek.go)
 	preDeepSeek := body
 	deepseekSwapped := false
-	if s.fits(p.ID, deepseekWebToolsRefused(model), proto) && (upstream == model || s.fits(p.ID, deepseekWebToolsRefused(upstream), proto)) {
+	if s.fits(p.ID, websearch.DeepSeekRefused(model), proto) && (upstream == model || s.fits(p.ID, websearch.DeepSeekRefused(upstream), proto)) {
 		body, deepseekSwapped = withDeepSeekWebTools(r.Context(), p, proto, upstream, body)
 	}
 	// a Gemini 3 or later on an Anthropic or Chat relay is asked a
@@ -8917,16 +8918,16 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(b))
-		if deepseekWebToolsRefusal(res.StatusCode, b) {
+		if websearch.DeepSeekRefusal(res.StatusCode, b) {
 			deepseekSwapped = false
 			body = preDeepSeek
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
 				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
 			if res.StatusCode < 400 {
-				s.markUnfit(p.ID, deepseekWebToolsRefused(model), proto)
+				s.markUnfit(p.ID, websearch.DeepSeekRefused(model), proto)
 				if upstream != model {
-					s.markUnfit(p.ID, deepseekWebToolsRefused(upstream), proto)
+					s.markUnfit(p.ID, websearch.DeepSeekRefused(upstream), proto)
 				}
 			}
 		}
@@ -10644,7 +10645,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		// (search_deepseek.go), sharing the passthrough rule after thinking
 		// adjustments; skip if the client scoped web_search by domain
 		deepseekSwapped := false
-		if !sent.WebSearchScoped && !deepseekRetried && s.fits(p.ID, deepseekWebToolsRefused(model), to) && (wire == model || s.fits(p.ID, deepseekWebToolsRefused(wire), to)) {
+		if !sent.WebSearchScoped && !deepseekRetried && s.fits(p.ID, websearch.DeepSeekRefused(model), to) && (wire == model || s.fits(p.ID, websearch.DeepSeekRefused(wire), to)) {
 			body, deepseekSwapped = withDeepSeekWebTools(ctx, p, to, wire, body)
 		}
 		// a Gemini 3 or later on an Anthropic or Chat relay is asked a
@@ -10692,9 +10693,9 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			}
 			if deepseekRetried && err == nil {
 				// DeepSeek turned away the swapped web tools: stay on web_search_20250305
-				s.markUnfit(p.ID, deepseekWebToolsRefused(model), to)
+				s.markUnfit(p.ID, websearch.DeepSeekRefused(model), to)
 				if wire != model {
-					s.markUnfit(p.ID, deepseekWebToolsRefused(wire), to)
+					s.markUnfit(p.ID, websearch.DeepSeekRefused(wire), to)
 				}
 			}
 			return res, to, err
@@ -10703,7 +10704,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 			res.Body.Close()
 			res.Body = io.NopCloser(bytes.NewReader(b))
-			if deepseekWebToolsRefusal(res.StatusCode, b) {
+			if websearch.DeepSeekRefusal(res.StatusCode, b) {
 				deepseekRetried = true
 				continue
 			}
@@ -11813,7 +11814,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		}
 		if search {
 			// a Kimi Code plan's own searches stay on it
-			r = r.WithContext(searchingOn(r.Context(), p))
+			r = r.WithContext(websearch.SearchingOn(r.Context(), p))
 		}
 		return s.searchReply(w, r, from, p, request, u, ask, search)
 	}
@@ -11902,15 +11903,15 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	ended := false // the upstream said its reply ended
 	spent := false // the reply spent some of its tokens (endsAtProbeCap)
 	var tail chatTail
-	var found searchTally // the searches it ran by itself
+	var found websearch.Tally // the searches it ran by itself
 	see, held := written(zenSee(zen, func(ev ir.Event) {
 		spent = spent || spends(ev)
 		col.Add(ev)
 	}))
 	err = sseio.Read(rd, func(_, data string) error {
 		tail.see([]byte(data))
-		found.see(actual, []byte(data))
-		u.Add(ir.Usage{Upstream: upstreamOf([]byte(data)), Tier: upstreamTier([]byte(data)), Searches: found.count()})
+		found.See(actual, []byte(data))
+		u.Add(ir.Usage{Upstream: upstreamOf([]byte(data)), Tier: upstreamTier([]byte(data)), Searches: found.Count()})
 		ended = ended || replyEnds(actual, data, upstreamStop([]byte(data)))
 		return dec(data, see)
 	})

@@ -1,0 +1,197 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// movableDecls reports the declarations of files that use nothing else of
+// dir but each other: a type with its methods and fields is one unit, and
+// a unit moves only when every unit it uses moves. What it prints is the
+// -relocate list that gathers them into one file for a move.
+func movableDecls(dir string, files []string) {
+	pkg := load(dir)
+	fset, info, scope := pkg.Fset, pkg.TypesInfo, pkg.Types.Scope()
+	abs, _ := filepath.Abs(dir)
+	in := map[string]bool{}
+	for _, f := range files {
+		in[filepath.Join(abs, f)] = true
+	}
+	fileOf := func(pos token.Pos) string { return fset.Position(pos).Filename }
+	// unit names a declaration's unit: a method or field is its type's
+	unitOf := func(o types.Object) string {
+		switch o := o.(type) {
+		case *types.Func:
+			if sig, ok := o.Type().(*types.Signature); ok && sig.Recv() != nil {
+				t := sig.Recv().Type()
+				if p, ok := t.(*types.Pointer); ok {
+					t = p.Elem()
+				}
+				if n, ok := t.(*types.Named); ok {
+					return n.Obj().Name()
+				}
+			}
+		case *types.Var:
+			if o.IsField() {
+				return "" // resolved through its struct below
+			}
+		}
+		return o.Name()
+	}
+	fieldUnit := map[*types.Var]string{}
+	for _, n := range scope.Names() {
+		if tn, ok := scope.Lookup(n).(*types.TypeName); ok {
+			if st, ok := tn.Type().Underlying().(*types.Struct); ok {
+				for i := range st.NumFields() {
+					fieldUnit[st.Field(i)] = n
+				}
+			}
+		}
+	}
+	type unit struct {
+		names []string // the -relocate names
+		uses  map[string]bool
+		inAll bool // every declaration of it is in files
+		some  bool // some declaration of it is in files
+	}
+	units := map[string]*unit{}
+	get := func(n string) *unit {
+		if units[n] == nil {
+			units[n] = &unit{uses: map[string]bool{}, inAll: true}
+		}
+		return units[n]
+	}
+	for _, f := range pkg.Syntax {
+		name := fileOf(f.Pos())
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		for _, d := range f.Decls {
+			var u *unit
+			var reloc []string
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				o := info.Defs[d.Name]
+				if o == nil || d.Name.Name == "init" || d.Name.Name == "_" {
+					continue
+				}
+				u = get(unitOf(o))
+				if d.Recv != nil {
+					reloc = append(reloc, unitOf(o)+"."+d.Name.Name)
+				} else {
+					reloc = append(reloc, d.Name.Name)
+				}
+			case *ast.GenDecl:
+				if d.Tok == token.IMPORT {
+					continue
+				}
+				// a group is one unit, named by its first name
+				var first string
+				for _, sp := range d.Specs {
+					switch sp := sp.(type) {
+					case *ast.TypeSpec:
+						if first == "" {
+							first = sp.Name.Name
+						}
+					case *ast.ValueSpec:
+						for _, n := range sp.Names {
+							if first == "" && n.Name != "_" {
+								first = n.Name
+							}
+						}
+					}
+				}
+				if first == "" {
+					continue
+				}
+				u = get(first)
+				reloc = append(reloc, first)
+				for _, sp := range d.Specs {
+					switch sp := sp.(type) {
+					case *ast.TypeSpec:
+						if sp.Name.Name != first {
+							units[sp.Name.Name] = u
+						}
+					case *ast.ValueSpec:
+						for _, n := range sp.Names {
+							if n.Name != first && n.Name != "_" {
+								units[n.Name] = u
+							}
+						}
+					}
+				}
+			}
+			if in[name] {
+				u.some = true
+				u.names = append(u.names, reloc...)
+			} else {
+				u.inAll = false
+			}
+			ast.Inspect(d, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				o := info.Uses[id]
+				if o == nil || o.Pkg() != pkg.Types || !o.Pos().IsValid() {
+					return true
+				}
+				o = originOf(o)
+				if v, ok := o.(*types.Var); ok && v.IsField() {
+					if t := fieldUnit[v]; t != "" {
+						u.uses[t] = true
+					}
+					return true
+				}
+				if o.Parent() == scope || isMember(o) {
+					u.uses[unitOf(o)] = true
+				}
+				return true
+			})
+		}
+	}
+	ok := map[*unit]bool{}
+	for _, u := range units {
+		if u.some && u.inAll {
+			ok[u] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for u := range ok {
+			for n := range u.uses {
+				if v := units[n]; v != nil && v != u && !ok[v] {
+					delete(ok, u)
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	byFile := map[string][]string{}
+	var all []string
+	seen := map[*unit]bool{}
+	for _, u := range units {
+		if ok[u] && !seen[u] {
+			seen[u] = true
+			all = append(all, u.names...)
+		}
+	}
+	_ = byFile
+	sort.Strings(all)
+	var kept []string
+	for _, u := range units {
+		if u.some && !ok[u] && !seen[u] {
+			seen[u] = true
+			kept = append(kept, u.names...)
+		}
+	}
+	sort.Strings(kept)
+	fmt.Printf("movable (%d): %s\n", len(all), strings.Join(all, ","))
+	fmt.Printf("stays (%d): %s\n", len(kept), strings.Join(kept, " "))
+}

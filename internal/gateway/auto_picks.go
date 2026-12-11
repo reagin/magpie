@@ -206,7 +206,7 @@ func seedAutoPicks() {
 			vision = append(vision, r.Provider)
 		case r.Kind == "web_search" && r.Source != usage.SourceSearch:
 			// the searcher's model, not a search API or a provider's
-			// own search for its own model (logNativeSearches)
+			// own search for its own model (websearch.LogNative)
 			search = append(search, r.Provider)
 		}
 	})

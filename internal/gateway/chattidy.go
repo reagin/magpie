@@ -109,7 +109,7 @@ import (
 // in the reply (#9584), is told as magpie counted it (toldSearches): a
 // positive whole number goes as it came, one that counts none (0, a
 // negative) is left out, as a translated reply leaves it out (Usage.chat),
-// and any other value is told as the number searchTally read from it, so
+// and any other value is told as the number websearch.Tally read from it, so
 // a client billing on it reads what magpie booked.
 //
 // Lines pass whole, as they came, unless one has any of them.
@@ -257,9 +257,9 @@ func tidyUsage(raw json.RawMessage) (json.RawMessage, bool) {
 }
 
 // toldSearches is a relayed Chat usage whose magpie_searches is told as
-// searchTally counts it (#9584): left as it came when it is a positive
+// websearch.Tally counts it (#9584): left as it came when it is a positive
 // whole number, the plugin's own count; left out when it counts none, as
-// Usage.chat leaves it out at zero; otherwise the number searchTally read
+// Usage.chat leaves it out at zero; otherwise the number websearch.Tally read
 // from it. It is never added to: the plugin's count is the reply's.
 func toldSearches(raw json.RawMessage) (json.RawMessage, bool) {
 	if !fastjson.BodyHasBytes(raw, magpieSearchesField) {
@@ -269,7 +269,7 @@ func toldSearches(raw json.RawMessage) (json.RawMessage, bool) {
 	if !v.Exists() {
 		return raw, false
 	}
-	n := v.Int() // as searchTally reads it
+	n := v.Int() // as websearch.Tally reads it
 	if n > 0 && v.Type == gjson.Number && v.Raw == strconv.FormatInt(n, 10) {
 		return raw, false
 	}

@@ -1578,7 +1578,7 @@ type cUsage struct {
 	MagpieCacheUnknown bool `json:"magpie_cache_unknown"`
 	// MagpieSearches: how many web searches a plugin's vendor ran inside
 	// this reply (the Cursor plugin's web_search_tool_call completions,
-	// #9584). Read into Usage.searches and searchTally, and told on every
+	// #9584). Read into Usage.searches and websearch.Tally, and told on every
 	// Chat reply under the same name (chat(); a relayed one as it came,
 	// toldSearches): for billing only, never context, left out at zero.
 	MagpieSearches int `json:"magpie_searches"`

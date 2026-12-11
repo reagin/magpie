@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -91,7 +92,7 @@ func TestChatGPTAccountSearchesByItsWebSearch(t *testing.T) {
 	f := newFakeChatGPT(t)
 	s := New()
 
-	if p, m, ok := searcher(); !ok || p.ID != "codex" || m != codexSearchModel {
+	if p, m, ok := searcher(); !ok || p.ID != "codex" || m != websearch.CodexModel {
 		t.Fatalf("searcher = %s/%s %v, want codex by its web search", p.ID, m, ok)
 	}
 	if got := AutoSearcher(); !strings.HasPrefix(got, "ChatGPT") || strings.Contains(got, "@search") {
@@ -129,7 +130,7 @@ func TestChatGPTAccountSearchesByItsWebSearch(t *testing.T) {
 	}
 
 	// Codex's cached web search: the search is cached too
-	if _, _, err := s.webSearch(withWebAccess(context.Background(), json.RawMessage("false")), "Go 1.26"); err != nil {
+	if _, _, err := s.webSearch(websearch.WithAccess(context.Background(), json.RawMessage("false")), "Go 1.26"); err != nil {
 		t.Fatal(err)
 	}
 	if _, bodies := f.asked(); bodies[0]["settings"].(map[string]any)["external_web_access"] != false {
@@ -192,7 +193,7 @@ func TestResponsesWebSearchModeKept(t *testing.T) {
 		if want == "" {
 			want = "true"
 		}
-		if got := string(webAccess(withWebAccess(context.Background(), r.WebAccess))); got != want {
+		if got := string(websearch.Access(websearch.WithAccess(context.Background(), r.WebAccess))); got != want {
 			t.Fatalf("%s: searched with %s", c.tool, got)
 		}
 	}
@@ -201,13 +202,13 @@ func TestResponsesWebSearchModeKept(t *testing.T) {
 // A search's output is read into pages by the marks Codex's own model
 // reads it by; a page with no address is left out.
 func TestCodexPagesRead(t *testing.T) {
-	rule := codexSearchRule
+	rule := websearch.CodexRule
 	out := "Go (https://go.dev/)\nciteturn0search0 [wordlim: 200] Crawled: today; Build simple software.\n" + rule +
 		"No address\nciteturn0search9 [wordlim: 200] nothing" + rule +
 		"Bare (https://example.com/a)\njust text"
-	var reply codexSearchReply
+	var reply websearch.CodexReply
 	json.Unmarshal([]byte(`{"results":[{"ref_id":"turn0search0","title":"The Go Programming Language","url":"https://go.dev/"}]}`), &reply)
-	pages := codexPages(out, reply, searchHits)
+	pages := websearch.CodexPages(out, reply, searchHits)
 	if len(pages) != 2 || pages[0].Title != "The Go Programming Language" || pages[0].URL != "https://go.dev/" ||
 		!strings.Contains(pages[0].Text, "Build simple software.") || strings.Contains(pages[0].Text, "wordlim") ||
 		pages[1].URL != "https://example.com/a" || pages[1].Text != "just text" {

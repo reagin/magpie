@@ -3,6 +3,7 @@ package gateway
 import (
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -26,7 +27,7 @@ func TestCodexSearchesWithItsCheapModel(t *testing.T) {
 	// the cheap model is what it falls back on, and what "codex" names
 	pick := func() (string, string) {
 		p, m, ok := searcher()
-		if !ok || m != codexSearchModel {
+		if !ok || m != websearch.CodexModel {
 			t.Fatalf("searcher = %s/%s %v, want codex by its web search", p.ID, m, ok)
 		}
 		return p.ID, searcherModel(p)

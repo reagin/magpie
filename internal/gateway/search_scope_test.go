@@ -67,7 +67,7 @@ func TestSearchScopeOperatorsForOtherSearchers(t *testing.T) {
 
 func TestImageResultsReadAsPages(t *testing.T) {
 	out := "Bridges | example.com (https://example.com/g)\nciteturn0image0 \nImage URL: https://example.com/a.jpg# Golden Gate Bridge\n\nIt is orange."
-	pages := codexPages(out, codexSearchReply{}, 5)
+	pages := websearch.CodexPages(out, websearch.CodexReply{}, 5)
 	if len(pages) != 1 || !strings.HasPrefix(pages[0].Text, "Image: https://example.com/a.jpg Golden Gate Bridge") {
 		t.Fatalf("%+v", pages)
 	}
@@ -100,12 +100,12 @@ func TestImageSearchGivesTheCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var reply codexSearchReply
+	var reply websearch.CodexReply
 	if err := json.Unmarshal(b, &reply); err != nil || reply.Output == nil {
 		t.Fatal(err)
 	}
 	for _, n := range []int{1, 5, 12} {
-		pages := codexPages(*reply.Output, reply, n)
+		pages := websearch.CodexPages(*reply.Output, reply, n)
 		if len(pages) != n {
 			t.Fatalf("count %d: %d pages", n, len(pages))
 		}
@@ -118,7 +118,7 @@ func TestImageSearchGivesTheCount(t *testing.T) {
 			seen[img] = true
 		}
 	}
-	if pages := codexPages(*reply.Output, reply, 5); pages[1].URL != "https://www.worldatlas.com/articles/the-7-wonders-of-california.html" {
+	if pages := websearch.CodexPages(*reply.Output, reply, 5); pages[1].URL != "https://www.worldatlas.com/articles/the-7-wonders-of-california.html" {
 		t.Fatalf("second page %+v", pages[1])
 	}
 }
@@ -127,7 +127,7 @@ func TestImageSearchGivesTheCount(t *testing.T) {
 func TestCodexBlocksKeepLongDashLines(t *testing.T) {
 	rule := strings.Repeat("-", 80) + "\n"
 	long := strings.Repeat("-", 100) + "\n"
-	got := codexBlocks("A (https://a.example)\ntext\n" + long + "more" + rule + "B (https://b.example)\nb")
+	got := websearch.CodexBlocks("A (https://a.example)\ntext\n" + long + "more" + rule + "B (https://b.example)\nb")
 	if len(got) != 2 || !strings.Contains(got[0], long+"more") || !strings.HasPrefix(got[1], "B ") {
 		t.Fatalf("%q", got)
 	}

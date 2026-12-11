@@ -242,10 +242,10 @@ func TestChatPluginMagpieSearchesToldAndLogged(t *testing.T) {
 }
 
 // An Anthropic plugin model reporting usage.magpie_searches is also read by
-// aUsage and searchTally: translated Responses gets N completed web_search_call
+// aUsage and websearch.Tally: translated Responses gets N completed web_search_call
 // items, translated Chat tells it as magpie_searches, Usage.anthropic() turns it into
 // server_tool_use.web_search_requests without leaking magpie_searches, and
-// logNativeSearches logs N search rows (#9584).
+// websearch.LogNative logs N search rows (#9584).
 func TestAnthropicPluginMagpieSearchesToldAndLogged(t *testing.T) {
 	var au aUsage
 	if err := json.Unmarshal([]byte(`{"input_tokens":15,"output_tokens":6,"magpie_searches":2}`), &au); err != nil {

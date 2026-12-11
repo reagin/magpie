@@ -16,6 +16,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -536,7 +537,7 @@ func TestDeepSeekWebToolsSearchTallyAndDecoder(t *testing.T) {
 			{"deepseek find_in_page", `{"type":"server_tool_use","id":"s4","name":"deepseek_web_search","input":{"action":"find_in_page","url":"","pattern":"foo"},"kind":"deep_search"}`, false},
 			{"deepseek read_url", `{"type":"server_tool_use","id":"s5","name":"deepseek_read_url","input":{"action":"read_link","url":"https://example.com"},"kind":"read_link"}`, false},
 		} {
-			if got := isSearchBlock(gjson.Parse(c.raw)); got != c.want {
+			if got := websearch.IsBlock(gjson.Parse(c.raw)); got != c.want {
 				t.Errorf("%s: isSearchBlock = %v, want %v", c.name, got, c.want)
 			}
 		}
@@ -544,25 +545,25 @@ func TestDeepSeekWebToolsSearchTallyAndDecoder(t *testing.T) {
 
 	t.Run("searchTally counts deepseek_web_search on SSE, whole JSON, and delta-streamed blocks without usage.server_tool_use", func(t *testing.T) {
 		// SSE stream (1 search + 1 open_page + 1 read_link, no usage.server_tool_use)
-		var sseTally searchTally
+		var sseTally websearch.Tally
 		for line := range strings.SplitSeq(deepSeekWebToolsStream, "\n") {
 			if d, ok := strings.CutPrefix(line, "data: "); ok {
-				sseTally.see(provider.Anthropic, []byte(d))
+				sseTally.See(provider.Anthropic, []byte(d))
 			}
 		}
-		if got := sseTally.count(); got != 1 {
+		if got := sseTally.Count(); got != 1 {
 			t.Fatalf("SSE searchTally = %d, want 1", got)
 		}
 
 		// Whole JSON (1 search + 1 open_page + 1 find_in_page + 1 read_link, no usage.server_tool_use)
-		var wholeTally searchTally
-		wholeTally.see(provider.Anthropic, []byte(deepSeekWebToolsWhole))
-		if got := wholeTally.count(); got != 1 {
+		var wholeTally websearch.Tally
+		wholeTally.See(provider.Anthropic, []byte(deepSeekWebToolsWhole))
+		if got := wholeTally.Count(); got != 1 {
 			t.Fatalf("whole JSON searchTally = %d, want 1", got)
 		}
 
 		// Delta-streamed SSE (whole_stream.go shape: empty input on start, action in input_json_delta)
-		var deltaTally searchTally
+		var deltaTally websearch.Tally
 		for _, ev := range []string{
 			`{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"id_open","name":"deepseek_web_search","input":{},"kind":"deep_search"}}`,
 			`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"action\":\"open_page\",\"url\":\"https://example.com\"}"}}`,
@@ -571,9 +572,9 @@ func TestDeepSeekWebToolsSearchTallyAndDecoder(t *testing.T) {
 			`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"action\":\"search\",\"queries\":[\"delta query\"]}"}}`,
 			`{"type":"content_block_stop","index":1}`,
 		} {
-			deltaTally.see(provider.Anthropic, []byte(ev))
+			deltaTally.See(provider.Anthropic, []byte(ev))
 		}
-		if got := deltaTally.count(); got != 1 {
+		if got := deltaTally.Count(); got != 1 {
 			t.Fatalf("delta-streamed searchTally = %d, want 1", got)
 		}
 	})

@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -248,7 +249,7 @@ func TestAIStudioKeySearchesForOthers(t *testing.T) {
 	}
 	var said string
 	var hits []ir.Hit
-	said, hits, err = s.webSearch(searchingOn(t.Context(), other), "who won euro 2024")
+	said, hits, err = s.webSearch(websearch.SearchingOn(t.Context(), other), "who won euro 2024")
 	if err != nil || !strings.Contains(said, "Spain won Euro 2024") || len(hits) == 0 {
 		t.Fatalf("search for plain-1: %q %v %v", said, hits, err)
 	}

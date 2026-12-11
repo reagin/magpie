@@ -83,7 +83,7 @@ func Searcher() string {
 // which searches with no model, and a ChatGPT account by the backend's
 // search, by its name.
 func searcherName(p provider.Provider, model string) string {
-	if model == "" || model == codexSearchModel {
+	if model == "" || model == websearch.CodexModel {
 		return p.Name
 	}
 	if e, ok := provider.ServedEntryOf(p.ID + "/" + model); ok && e.Name != "" {
@@ -109,7 +109,7 @@ func AutoSearcher() string {
 // searches with no model (a Kimi Code plan's search service).
 func NamedSearchModel() string {
 	p, m, why := chosenSearcher()
-	if p == nil || why != "" || m == "" || m == codexSearchModel {
+	if p == nil || why != "" || m == "" || m == websearch.CodexModel {
 		return ""
 	}
 	return p.ID + "/" + m

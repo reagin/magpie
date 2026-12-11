@@ -403,7 +403,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				continue
 			}
 		}
-		if facts && !clientMarks && !advised && len(trimmed) > 0 && trimmed[0] == '[' && !fastjson.BodyHas(trimmed, srvtoolPrefix) {
+		if facts && !clientMarks && !advised && len(trimmed) > 0 && trimmed[0] == '[' && !fastjson.BodyHas(trimmed, websearch.SrvToolPrefix) {
 			start := len(partArena)
 			if next, ok := anthropicFactBlocksInto(partArena, trimmed); ok {
 				partArena = next
@@ -470,7 +470,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				case "tool_result":
 					// facts never read the assistant's calls: an id of
 					// magpie's is enough there
-					if cardsGone[b.ToolUseID] || facts && ownCardID(b.ToolUseID) {
+					if cardsGone[b.ToolUseID] || facts && websearch.OwnCardID(b.ToolUseID) {
 						cards++
 						break
 					}
@@ -2436,7 +2436,7 @@ func (e *anthropicEncoder) event(ev ir.Event) {
 		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
 		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
-			"content_block": fetchResultBlock(id, ev.Hits, ev.Code)})
+			"content_block": websearch.FetchResultBlock(id, ev.Hits, ev.Code)})
 		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
 	case ir.KAdvice:
@@ -2542,7 +2542,7 @@ func renderAnthropic(res ir.Result, model string) []byte {
 			cite.Hits = append(cite.Hits, p.Hits...)
 		case ir.Fetch:
 			id := fetchCardID()
-			content = append(content, fetchCallBlock(id, p.Text, true), fetchResultBlock(id, p.Hits, p.Name))
+			content = append(content, fetchCallBlock(id, p.Text, true), websearch.FetchResultBlock(id, p.Hits, p.Name))
 		case ir.Advice:
 			content = append(content,
 				map[string]any{"type": "server_tool_use", "id": p.ID, "name": advisorTool, "input": map[string]any{}},

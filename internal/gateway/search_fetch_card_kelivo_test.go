@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/websearch"
 )
 
 // kelivoCardHistory is a turn of Kelivo 1.3.9 through a relay
@@ -37,7 +39,7 @@ const kelivoCardHistory = `{"model":"%MODEL%","max_tokens":100,"stream":false,"m
 	{"role":"user","content":"and Go 1.25?"}]}`
 
 var (
-	kelivoGone = []string{fetchCardMark, "MAGPIE_CARD_TEXT", "MAGPIE_SEARCH_TEXT", "srvtoolu_18a0b1c2d3e4f5a600000003"}
+	kelivoGone = []string{websearch.FetchCardMark, "MAGPIE_CARD_TEXT", "MAGPIE_SEARCH_TEXT", "srvtoolu_18a0b1c2d3e4f5a600000003"}
 	kelivoKept = []string{"Go 1.24 came out in February.", "srvtoolu_01ANTHROPICOWN", "ANTHROPIC_FETCHED",
 		"srvtoolu_18a0b1c2d3e4f5a600000009", "ADVISOR_SAID", "toolu_client1", "CLIENT_TOOL_RESULT", "read it", "and Go 1.25?"}
 )
@@ -57,7 +59,7 @@ func TestOwnCardIDs(t *testing.T) {
 		"18a0b1c2d3e4f5a600000003":                      false,
 		"":                                              false,
 	} {
-		if got := ownCardID(id); got != want {
+		if got := websearch.OwnCardID(id); got != want {
 			t.Errorf("ownCardID(%q) = %v, want %v", id, got, want)
 		}
 	}
@@ -112,7 +114,7 @@ func TestKelivoCardsReadAsNothing(t *testing.T) {
 			}
 		}
 		for id := range ids {
-			if ownCardID(id) && id != "srvtoolu_18a0b1c2d3e4f5a600000009" {
+			if websearch.OwnCardID(id) && id != "srvtoolu_18a0b1c2d3e4f5a600000009" {
 				t.Errorf("facts %v: a card's call or result was read: %s", facts, id)
 			}
 		}
@@ -144,7 +146,7 @@ func TestClaudeKelivoCardsKeepTheRun(t *testing.T) {
 		Input json.RawMessage `json:"input"`
 	}
 	_ = json.Unmarshal(reply.Content[0], &call)
-	if !strings.HasPrefix(call.ID, fetchCardMark) {
+	if !strings.HasPrefix(call.ID, websearch.FetchCardMark) {
 		t.Fatalf("no card: %s", whole)
 	}
 	cut, _ := json.Marshal(string(reply.Content[1])[:min(len(reply.Content[1]), 4000)])

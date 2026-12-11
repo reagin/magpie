@@ -336,11 +336,11 @@ func partSearcher(p provider.Provider) bool {
 // DeepSeek's, Zhipu's, Z.ai's and Volcengine Ark's web_search tool
 // (Zhipu's and Ark's on their Responses APIs only, DeepSeek's on its
 // Responses and Anthropic APIs: their Chat APIs have no such tool; Ark's
-// in the shape forArkSearch gives it), Anthropic's web_search_20250305 (DeepSeek's Anthropic
+// in the shape websearch.ForArk gives it), Anthropic's web_search_20250305 (DeepSeek's Anthropic
 // API runs it too, answering web_search_tool_result blocks, #669),
 // OpenRouter's web plugin, Gemini's googleSearch.
 var searchHosts = map[provider.Protocol][]string{
-	provider.Responses: {"api.openai.com", "api.x.ai", "api.deepseek.com", "open.bigmodel.cn", "api.z.ai", arkHost},
+	provider.Responses: {"api.openai.com", "api.x.ai", "api.deepseek.com", "open.bigmodel.cn", "api.z.ai", websearch.ArkHost},
 	provider.Anthropic: {"api.anthropic.com", "api.deepseek.com"},
 	provider.Chat:      {"openrouter.ai"},
 	provider.Gemini:    {"generativelanguage.googleapis.com"},
@@ -529,9 +529,9 @@ func autoSearcherReady() (provider.Provider, string, bool, bool) {
 		if m == "" || have && (bestReady && !ready || ready == bestReady && r >= top) {
 			continue
 		}
-		if codexSearches(p) {
+		if websearch.CodexSearches(p) {
 			// by the backend's search, which spends no model's tokens
-			m = codexSearchModel
+			m = websearch.CodexModel
 		}
 		best, model, top, bestReady, have = p, m, r, ready, true
 	}
@@ -579,9 +579,9 @@ func namedSearcher(v string) (*provider.Provider, string, string) {
 	case provider.KimiCodeSearch(p) != "":
 		// it searches with no model
 		return &p, "", ""
-	case model == codexSearchModel && codexSearches(p):
+	case model == websearch.CodexModel && websearch.CodexSearches(p):
 		// by the ChatGPT backend's search
-		return &p, codexSearchModel, ""
+		return &p, websearch.CodexModel, ""
 	}
 	if model != "" && slices.ContainsFunc(searcherModels(p), func(m catalog.Model) bool { return m.ID == model }) && searchableModel(p, model) {
 		return &p, model, ""
@@ -618,7 +618,7 @@ func Searchers() []SearcherChoice {
 		if len(ms) == 0 {
 			continue
 		}
-		out = append(out, SearcherChoice{Provider: p, Small: searcherModel(p), Models: ms, rank: r, ManualOnly: manualOnly, Own: googleAccount(p) || geminiKeySearches(p), Search: codexSearches(p)})
+		out = append(out, SearcherChoice{Provider: p, Small: searcherModel(p), Models: ms, rank: r, ManualOnly: manualOnly, Own: googleAccount(p) || geminiKeySearches(p), Search: websearch.CodexSearches(p)})
 	}
 	slices.SortStableFunc(out, func(a, b SearcherChoice) int { return cmp.Compare(a.rank, b.rank) })
 	return out
@@ -657,7 +657,7 @@ type SearcherChoice struct {
 	// for the provider's own models first, whoever is named (ownSearcher)
 	Own bool
 	// Search is a ChatGPT account, which searches by the ChatGPT backend's
-	// search besides its models ("<provider>/@search", codexSearchModel):
+	// search besides its models ("<provider>/@search", websearch.CodexModel):
 	// magpie's own pick, and what it asks when another fails
 	Search bool
 }
@@ -1065,7 +1065,7 @@ func (s *Server) modelSearch(ctx context.Context, query string) (string, []ir.Hi
 // account by the backend's search, another by its small model.
 func turnModel(c SearcherChoice) string {
 	if c.Search {
-		return codexSearchModel
+		return websearch.CodexModel
 	}
 	return c.Small
 }
@@ -1204,7 +1204,7 @@ func SearcherFailed() (SearchFailure, bool) {
 // allowance, or searches with no model (a Kimi Code plan's service, a
 // ChatGPT account by the backend's search).
 func searcherSpent(p provider.Provider, model string) error {
-	if model == "" || model == codexSearchModel || provider.KimiCodeSearch(p) != "" {
+	if model == "" || model == websearch.CodexModel || provider.KimiCodeSearch(p) != "" {
 		return nil
 	}
 	back, spent := spentModel(p, model, provider.Anthropic, time.Now())
@@ -1444,7 +1444,7 @@ func textCallRound(ask round) round {
 // sees one reply. The first round's failure is a status, as another
 // provider may take over.
 func (s *Server) searchReply(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, req *Request, usage *ir.Usage, ask round, search bool) (int, string) {
-	ctx, cancel := context.WithCancel(withWebAccess(context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, Model: unprefixed(req.Model)}), req.WebAccess))
+	ctx, cancel := context.WithCancel(websearch.WithAccess(context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, Model: unprefixed(req.Model)}), req.WebAccess))
 	defer cancel()
 	ctx = withAdviseFor(ctx, r.Header)
 	q := *req
@@ -1619,7 +1619,7 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held
 					results[i].Text, results[i].IsError = "query is empty", true
 					return
 				}
-				found, hits, err := s.webSearch(context.WithValue(ctx, searchCallKey{}, c.ID), a.Query)
+				found, hits, err := s.webSearch(context.WithValue(ctx, websearch.CallKey{}, c.ID), a.Query)
 				if err != nil {
 					results[i].Text, results[i].IsError = "search failed: "+err.Error(), true
 					return

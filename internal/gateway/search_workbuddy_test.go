@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -40,7 +41,7 @@ func (s *wbSearchSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/v3/config":
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"code":0,"msg":"OK","data":{"agents":[{"name":"cli","models":["hy3"]}],"models":[{"id":"hy3","name":"Hy3","tags":[]}]}}`)
-	case wbSearchPath:
+	case websearch.WorkBuddyPath:
 		var q map[string]any
 		json.Unmarshal(b, &q)
 		s.searched, s.heads = append(s.searched, q), append(s.heads, r.Header.Clone())
@@ -101,7 +102,7 @@ func TestWorkBuddyPluginSearches(t *testing.T) {
 	if !searchesOwn(*p) {
 		t.Fatal("the WorkBuddy plugin doesn't search for its models")
 	}
-	said, hits, err := New().ownSearch(searchingOn(context.Background(), *p), *p, "Go 1.26 release notes")
+	said, hits, err := New().ownSearch(websearch.SearchingOn(context.Background(), *p), *p, "Go 1.26 release notes")
 	if err != nil || len(hits) != 2 || hits[0].URL != "https://go.dev/doc/go1.26" || !strings.Contains(said, "go.dev/doc/go1.26") {
 		t.Fatalf("%v %v %q", err, hits, said)
 	}
@@ -114,7 +115,7 @@ func TestWorkBuddyPluginSearches(t *testing.T) {
 	// its search quota spent: said, not an empty result
 	site.refusal = `{"code":15001,"msg":"web search quota exhausted"}`
 	site.mu.Unlock()
-	_, _, err = New().ownSearch(searchingOn(context.Background(), *p), *p, "Go 1.26 release notes")
+	_, _, err = New().ownSearch(websearch.SearchingOn(context.Background(), *p), *p, "Go 1.26 release notes")
 	site.mu.Lock()
 	if err == nil || !strings.Contains(err.Error(), "web search quota exhausted (15001)") {
 		t.Fatalf("refusal: %v", err)

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -34,8 +35,8 @@ type usageSniffer struct {
 	failedNamed int
 	// tail: what a Chat stream's chunks say of its end (chatTail)
 	tail chatTail
-	// found: the searches the reply ran by itself (searchTally)
-	found searchTally
+	// found: the searches the reply ran by itself (websearch.Tally)
+	found websearch.Tally
 	// resp: the Responses stream's own response, as far as it went: what
 	// a response.failed magpie ends it with carries (streamFailure)
 	resp respTail
@@ -183,7 +184,7 @@ func (s *usageSniffer) parse(b []byte) {
 			}
 		}
 	}
-	s.found.see(s.proto, b)
+	s.found.See(s.proto, b)
 	if up := upstreamOf(b); up != "" {
 		s.u.Upstream = up
 	}
@@ -361,6 +362,6 @@ func (s *usageSniffer) usage() ir.Usage {
 	}
 	u := s.u
 	u.Served = s.served
-	u.Searches = s.found.count()
+	u.Searches = s.found.Count()
 	return u
 }

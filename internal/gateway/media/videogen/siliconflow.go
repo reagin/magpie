@@ -1,4 +1,4 @@
-package media
+package videogen
 
 // SiliconFlow makes videos with Wan at its own asynchronous API, on a key
 // of either of its sites (docs.siliconflow.com videos_submit and
@@ -20,26 +20,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// isSiliconFlowHost is whether host is SiliconFlow's API, of its Chinese or
-// its international site. A var so tests can point a provider at a fake
-// server.
-var IsSiliconFlowHost = func(host string) bool {
-	return host == "api.siliconflow.cn" || host == "api.siliconflow.com"
-}
-
-// siliconFlowRoot is SiliconFlow's API p's key is for.
-func SiliconFlowRoot(p provider.Provider) string {
-	if root := hostRoot(p, IsSiliconFlowHost); root != "" {
-		return root + "/v1"
-	}
-	return ""
-}
-
-// siliconFlowKey is whether p is a SiliconFlow API key.
-func SiliconFlowKey(p provider.Provider) bool { return apiKeyVendor(p) && SiliconFlowRoot(p) != "" }
 
 // siliconFlowSizes are the sizes SiliconFlow's video models make, by their
 // ratios; 16:9 its default.
@@ -57,7 +40,7 @@ func siliconFlowVideoBody(model string, f Filming) ([]byte, error) {
 	if a, b, ok := strings.Cut(size, ":"); ok {
 		size = a + "x" + b
 	}
-	size = cmp.Or(siliconFlowSizes[AspectAmong(size, []string{"16:9", "9:16", "1:1"})], siliconFlowSizes["16:9"])
+	size = cmp.Or(siliconFlowSizes[media.AspectAmong(size, []string{"16:9", "9:16", "1:1"})], siliconFlowSizes["16:9"])
 	req := map[string]any{"model": model, "prompt": f.Prompt, "image_size": size}
 	if f.Start != nil {
 		req["image"] = f.Start.DataURL()
@@ -67,7 +50,7 @@ func siliconFlowVideoBody(model string, f Filming) ([]byte, error) {
 	for k, v := range f.Extra {
 		if _, set := req[k]; !set {
 			if f.Form {
-				v = FormValue(k, v, []string{"negative_prompt"})
+				v = media.FormValue(k, v, []string{"negative_prompt"})
 			}
 			req[k] = v
 		}
@@ -76,10 +59,10 @@ func siliconFlowVideoBody(model string, f Filming) ([]byte, error) {
 }
 
 // siliconFlowVideoStatus asks SiliconFlow how a video is going.
-func siliconFlowVideoStatus(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
-	var st VideoState
+func siliconFlowVideoStatus(ctx context.Context, tr media.Transport, p provider.Provider, id string) (State, int, error) {
+	var st State
 	body, _ := json.Marshal(map[string]string{"requestId": id})
-	b, code, err := tr.Send(ctx, p, http.MethodPost, SiliconFlowRoot(p)+"/video/status", "application/json", body, true, nil)
+	b, code, err := tr.Send(ctx, p, http.MethodPost, media.SiliconFlow.Root(p)+"/video/status", "application/json", body, true, nil)
 	if err != nil {
 		return st, code, err
 	}
@@ -112,18 +95,18 @@ func siliconFlowVideoStatus(ctx context.Context, tr Transport, p provider.Provid
 
 // siliconFlowVideos is a SiliconFlow key's videos API: the Wan models its
 // preset names, a request of the key's account
-var siliconFlowVideos = VideoAPI{
+var siliconFlowVideos = API{
 	Name:   "SiliconFlow",
 	Makes:  planVideomaker,
 	Models: PlanModels,
 	Pick:   PickKeys,
 	Keyed:  true,
 	ids:    idBase64,
-	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
+	Start: func(_ context.Context, _ media.Transport, p provider.Provider, model string, f Filming) (Request, error) {
 		body, err := siliconFlowVideoBody(model, f)
-		return VideoRequest{At: SiliconFlowRoot(p) + "/video/submit", Body: body, Field: "requestId"}, err
+		return Request{At: media.SiliconFlow.Root(p) + "/video/submit", Body: body, Field: "requestId"}, err
 	},
-	Status: func(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
+	Status: func(ctx context.Context, tr media.Transport, p provider.Provider, id string) (State, int, error) {
 		return siliconFlowVideoStatus(ctx, tr, p, id)
 	},
 }

@@ -568,7 +568,7 @@ type AdvisorCall struct {
 	Use    Usage
 }
 
-// advisedAs is u with its advisor calls named by magpie's id of the
+// AdvisedAs is u with its advisor calls named by magpie's id of the
 // advisor model the request asked for: the iterations name the vendor's.
 func (u Usage) AdvisedAs(model string) Usage {
 	if u.Advised != nil && model != "" {
@@ -602,7 +602,7 @@ func (u Usage) Billed() Usage {
 	return u
 }
 
-// real is u without what a plugin said it estimated (Estimated): only the
+// Real is u without what a plugin said it estimated (Estimated): only the
 // counts its vendor gave, which are what magpie books. The client was told
 // u as it was.
 func (u Usage) Real() Usage {
@@ -618,7 +618,7 @@ func (u Usage) Real() Usage {
 	return u
 }
 
-// prompt is every token the prompt came to, as OpenAI's and Gemini's
+// Prompt is every token the prompt came to, as OpenAI's and Gemini's
 // counts have it: Anthropic's leaves out what was read from its cache and
 // what was written to it.
 func (u Usage) Prompt() int {
@@ -637,7 +637,7 @@ func (u Usage) Prompt() int {
 // write are each the last the reply named, and Input is what they leave.
 type PromptCount struct{ prompt, read, write int }
 
-// fit is u, a chunk's usage whose whole prompt is prompt (0 if the chunk
+// Fit is u, a chunk's usage whose whole prompt is prompt (0 if the chunk
 // didn't count it), with its prompt counts as the reply's so far.
 func (p *PromptCount) Fit(u Usage, prompt int) Usage {
 	if prompt > 0 {
@@ -732,7 +732,7 @@ type Result struct {
 	StopDetails      json.RawMessage
 }
 
-// collector assembles a Result from events. Encoders use the same logic to
+// Collector assembles a Result from events. Encoders use the same logic to
 // know what the reply contained so far.
 type Collector struct {
 	Result Result
@@ -1051,7 +1051,7 @@ func EffortOfBudget(n int) string {
 	return "xhigh"
 }
 
-// carryUpdate keeps this message's known 1h writes when a partial split
+// CarryUpdate keeps this message's known 1h writes when a partial split
 // reports only 5m counts, then adds usage from earlier messages
 // (after).
 func (u Usage) CarryUpdate(this, before Usage) Usage {
@@ -1061,7 +1061,7 @@ func (u Usage) CarryUpdate(this, before Usage) Usage {
 	return u.After(before, true)
 }
 
-// after is u, the usage of the request answering now, as told the
+// After is u, the usage of the request answering now, as told the
 // client of a reply that earlier requests began (before): another try,
 // the message after Claude Code's own tool call, a search round. What
 // they wrote out was streamed to the client as it came, so their output
@@ -1093,7 +1093,7 @@ func (u Usage) After(before Usage, update bool) Usage {
 	return u
 }
 
-// plus adds v's counts to u's; only to those u has, when it only updates
+// Plus adds v's counts to u's; only to those u has, when it only updates
 // what the client was told.
 func (u Usage) Plus(v Usage, only bool) Usage {
 	if only && u.CacheWrite > 0 && !u.CacheCreationHasCounts && u.CacheWrite1h == 0 {
@@ -1139,7 +1139,7 @@ type Format struct {
 	Told bool
 }
 
-// answerSchema is the JSON schema the answer has to fit, nil when there is none
+// AnswerSchema is the JSON schema the answer has to fit, nil when there is none
 // (no format, or any JSON object).
 func (f *Format) AnswerSchema() json.RawMessage {
 	if f == nil || f.Type != "json_schema" {
@@ -1148,7 +1148,7 @@ func (f *Format) AnswerSchema() json.RawMessage {
 	return f.Schema
 }
 
-// responses is the format as Responses' text.format says it.
+// Responses is the format as Responses' text.format says it.
 func (f *Format) Responses() map[string]any {
 	if f.Type != "json_schema" {
 		return map[string]any{"type": "json_object"}
@@ -1163,7 +1163,7 @@ func (f *Format) Responses() map[string]any {
 	return out
 }
 
-// chat is the format as Chat's response_format says it.
+// Chat is the format as Chat's response_format says it.
 func (f *Format) Chat() map[string]any {
 	if f.Type != "json_schema" {
 		return map[string]any{"type": "json_object"}
@@ -1178,7 +1178,7 @@ func (f *Format) Chat() map[string]any {
 	return map[string]any{"type": "json_schema", "json_schema": js}
 }
 
-// instruction is the format said in words, for a model whose API can't be
+// Instruction is the format said in words, for a model whose API can't be
 // asked for it: Anthropic's Messages for any JSON object (its
 // output_config.format takes a schema only), a bridge to a vendor's own
 // API, or an upstream that turned the field away (formatRefused).

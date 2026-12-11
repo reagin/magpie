@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -32,35 +32,35 @@ func TestTierReachesEachProtocol(t *testing.T) {
 		}
 	})
 	t.Run("chat", func(t *testing.T) {
-		c := media.ChatImageConfig("google/gemini-3-pro-image-preview", media.Drawing{Size: "16:9", Tier: "4K"})
+		c := imagegen.ChatImageConfig("google/gemini-3-pro-image-preview", imagegen.Drawing{Size: "16:9", Tier: "4K"})
 		if c["image_size"] != "4K" || c["aspect_ratio"] != "16:9" {
 			t.Fatalf("image_config %v", c)
 		}
 		// a pixel size over 1K asked in chat is its tier, not dropped
-		if c := media.ChatImageConfig("gemini-3-pro-image-preview", media.Drawing{Size: "2048x2048"}); c["image_size"] != "2K" || c["aspect_ratio"] != "1:1" {
+		if c := imagegen.ChatImageConfig("gemini-3-pro-image-preview", imagegen.Drawing{Size: "2048x2048"}); c["image_size"] != "2K" || c["aspect_ratio"] != "1:1" {
 			t.Fatalf("pixels' image_config %v", c)
 		}
-		if c := media.ChatImageConfig("some-painter", media.Drawing{Tier: "4K"}); c != nil {
+		if c := imagegen.ChatImageConfig("some-painter", imagegen.Drawing{Tier: "4K"}); c != nil {
 			t.Fatalf("a model not Gemini's is sent %v", c)
 		}
 	})
 	t.Run("openrouter", func(t *testing.T) {
-		req := media.OpenRouterImagesReq("google/gemini-3-pro-image-preview", media.Drawing{Prompt: "p", N: 1, Size: "16:9", Tier: "4K"})
+		req := imagegen.OpenRouterReq("google/gemini-3-pro-image-preview", imagegen.Drawing{Prompt: "p", N: 1, Size: "16:9", Tier: "4K"})
 		if req["resolution"] != "4K" || req["aspect_ratio"] != "16:9" || req["size"] != nil {
 			t.Fatalf("sent %v", req)
 		}
 		// a tier as size goes as resolution, not as size
-		d := media.Drawing{Prompt: "p", N: 1, Size: "2k"}
+		d := imagegen.Drawing{Prompt: "p", N: 1, Size: "2k"}
 		d.SettleTier("")
-		if req := media.OpenRouterImagesReq("google/gemini-3-pro-image-preview", d); req["resolution"] != "2K" || req["size"] != nil {
+		if req := imagegen.OpenRouterReq("google/gemini-3-pro-image-preview", d); req["resolution"] != "2K" || req["size"] != nil {
 			t.Fatalf("tier as size: sent %v", req)
 		}
 	})
 	t.Run("grok", func(t *testing.T) {
-		if req := media.GrokImagesReq("grok-imagine-image", media.Drawing{Tier: "4K", Size: "16:9"}); req["resolution"] != "2k" || req["aspect_ratio"] != "16:9" {
+		if req := imagegen.GrokReq("grok-imagine-image", imagegen.Drawing{Tier: "4K", Size: "16:9"}); req["resolution"] != "2k" || req["aspect_ratio"] != "16:9" {
 			t.Fatalf("4K: sent %v", req)
 		}
-		if req := media.GrokImagesReq("grok-imagine-image", media.Drawing{Tier: "1K"}); req["resolution"] != "1k" {
+		if req := imagegen.GrokReq("grok-imagine-image", imagegen.Drawing{Tier: "1K"}); req["resolution"] != "1k" {
 			t.Fatalf("1K: sent %v", req)
 		}
 	})
@@ -76,7 +76,7 @@ func TestTierReachesEachProtocol(t *testing.T) {
 			{"doubao-seedream-5-0-lite-20260812", "", "4K", "4K"},
 			{"doubao-seedream-4-5-251128", "1536x1024", "", "1536x1024"},
 		} {
-			b, err := media.ArkBody(c.model, media.Drawing{Prompt: "p", N: 1, Size: c.size, Tier: c.tier})
+			b, err := imagegen.ArkBody(c.model, imagegen.Drawing{Prompt: "p", N: 1, Size: c.size, Tier: c.tier})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -88,7 +88,7 @@ func TestTierReachesEachProtocol(t *testing.T) {
 		}
 	})
 	t.Run("minimax", func(t *testing.T) {
-		b, _, err := media.MinimaxH3Body("MiniMax-H3-Image", media.Drawing{Prompt: "p", N: 1, Size: "16:9", Tier: "2K"})
+		b, _, err := imagegen.MinimaxH3Body("MiniMax-H3-Image", imagegen.Drawing{Prompt: "p", N: 1, Size: "16:9", Tier: "2K"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestTierReachesEachProtocol(t *testing.T) {
 			{"painter", "1024x1024", "", "1024x1024"},
 			{"doubao-seedream-4-5-251128", "", "4K", "4K"},
 		} {
-			if got := media.ImagesAPISize(p, c.model, media.Drawing{Size: c.size, Tier: c.tier}); got != c.want {
+			if got := imagegen.APISize(p, c.model, imagegen.Drawing{Size: c.size, Tier: c.tier}); got != c.want {
 				t.Errorf("%s %q at %s: size %q, want %q", c.model, c.size, c.tier, got, c.want)
 			}
 		}
@@ -130,12 +130,12 @@ func TestSettleTier(t *testing.T) {
 		{"1024x1024", "4K", ""},
 		{"", "", ""},
 	} {
-		d := media.Drawing{Size: c.size}
+		d := imagegen.Drawing{Size: c.size}
 		if err := d.SettleTier(c.resolution); err != nil || d.Tier != c.want {
 			t.Errorf("size %q resolution %q: tier %q (%v), want %q", c.size, c.resolution, d.Tier, err, c.want)
 		}
 	}
-	d := media.Drawing{}
+	d := imagegen.Drawing{}
 	if err := d.SettleTier("8K"); err == nil {
 		t.Fatal("8K taken")
 	}
@@ -158,11 +158,11 @@ func TestImageTierPrecedence(t *testing.T) {
 		{"4K", "", "4K"},
 		{"auto", "", ""},
 	} {
-		if got, err := media.ImageTier(c.arg, c.size); err != nil || got != c.want {
+		if got, err := imagegen.Tier(c.arg, c.size); err != nil || got != c.want {
 			t.Errorf("resolution %q size %q: %q (%v), want %q", c.arg, c.size, got, err, c.want)
 		}
 	}
-	if _, err := media.ImageTier("8K", ""); err == nil {
+	if _, err := imagegen.Tier("8K", ""); err == nil {
 		t.Fatal("8K taken")
 	}
 	st.ImageResolution = "8K"

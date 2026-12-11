@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -140,9 +141,9 @@ func TestVolcengineAgentPlanVideos(t *testing.T) {
 }
 
 func TestVolcengineVideoBody(t *testing.T) {
-	f := media.Filming{Prompt: "a magpie", Seconds: "6", Size: "1280x720", Start: &media.Picture{Mime: "image/png", Data: []byte("png")}, References: []media.Picture{{URL: "https://example.test/ref.png"}}}
+	f := videogen.Filming{Prompt: "a magpie", Seconds: "6", Size: "1280x720", Start: &media.Picture{Mime: "image/png", Data: []byte("png")}, References: []media.Picture{{URL: "https://example.test/ref.png"}}}
 	var got map[string]any
-	if err := json.Unmarshal(media.VolcengineVideoBody("doubao-seedance-2.5", f), &got); err != nil {
+	if err := json.Unmarshal(videogen.VolcengineBody("doubao-seedance-2.5", f), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["model"] != "doubao-seedance-2.5" || got["duration"] != float64(6) || got["resolution"] != "720p" || got["ratio"] != "16:9" {
@@ -248,17 +249,17 @@ func TestVolcengineVideoIsStartedPolledAndFetched(t *testing.T) {
 }
 
 func TestVolcengineVideoState(t *testing.T) {
-	var st media.VideoState
+	var st videogen.State
 	if err := json.Unmarshal([]byte(`{"status":"succeeded","model":"doubao-seedance-2.5","content":{"video_url":"https://example.test/video.mp4"},"duration":5}`), &st); err != nil {
 		t.Fatal(err)
 	}
-	obj := videoObject("video_volcengine.task.1.0", "volcengine/"+st.Model, time.Unix(1, 0), st, media.Filming{})
+	obj := videoObject("video_volcengine.task.1.0", "volcengine/"+st.Model, time.Unix(1, 0), st, videogen.Filming{})
 	if obj["status"] != "completed" || obj["progress"] != 100 || obj["seconds"] != "5" || st.Content.VideoURL != "https://example.test/video.mp4" {
 		t.Fatalf("completed state: %+v, object: %+v", st, obj)
 	}
 	for status, want := range map[string]string{"queued": "queued", "running": "in_progress", "cancelled": "failed"} {
-		st = media.VideoState{Status: status}
-		if got := videoObject("id", "model", time.Unix(1, 0), st, media.Filming{})["status"]; got != want {
+		st = videogen.State{Status: status}
+		if got := videoObject("id", "model", time.Unix(1, 0), st, videogen.Filming{})["status"]; got != want {
 			t.Errorf("%s became %v, want %s", status, got, want)
 		}
 	}
@@ -284,7 +285,7 @@ func TestVideomakersAreAGrokSubscriptions(t *testing.T) {
 }
 
 func TestVideoIDsRoundTrip(t *testing.T) {
-	id := media.VideoID(provider.Provider{ID: "grok"}, "0ab-12", time.Unix(1790000000, 0))
+	id := videogen.ID(provider.Provider{ID: "grok"}, "0ab-12", time.Unix(1790000000, 0))
 	if id != "video_grok.0ab-12.1790000000.0" {
 		t.Fatalf("id %q", id)
 	}
@@ -301,18 +302,18 @@ func TestVideoIDsRoundTrip(t *testing.T) {
 
 func TestVideoResolutionAndAspect(t *testing.T) {
 	for size, want := range map[string]string{"1280x720": "720p", "720x1280": "720p", "1920x1080": "1080p", "854x480": "480p", "640x640": "480p", "1024x1024": "720p", "16:9": "", "": "", "junk": "", "0x5": ""} {
-		if got := media.VideoResolution("grok-imagine-video-1.5", size); got != want {
+		if got := videogen.Resolution("grok-imagine-video-1.5", size); got != want {
 			t.Errorf("videoResolution(1.5, %q) = %q, want %q", size, got, want)
 		}
 	}
 	// grok-imagine-video stops at 720p: the vendor turns 1080p away for it
 	for size, want := range map[string]string{"1920x1080": "720p", "1080x1920": "720p", "1280x720": "720p", "854x480": "480p", "16:9": ""} {
-		if got := media.VideoResolution("grok-imagine-video", size); got != want {
+		if got := videogen.Resolution("grok-imagine-video", size); got != want {
 			t.Errorf("videoResolution(base, %q) = %q, want %q", size, got, want)
 		}
 	}
 	for size, want := range map[string]string{"1280x720": "16:9", "720x1280": "9:16", "1024x1024": "1:1", "1600x1200": "4:3", "9:16": "9:16"} {
-		if got := media.AspectAmong(size, media.GrokVideoAspects); got != want {
+		if got := media.AspectAmong(size, videogen.GrokAspects); got != want {
 			t.Errorf("aspect(%q) = %q, want %q", size, got, want)
 		}
 	}
@@ -328,7 +329,7 @@ func TestVideoIsStartedPolledAndFetched(t *testing.T) {
 		t.Fatalf("%d %s", code, raw)
 	}
 	id, _ := obj["id"].(string)
-	if pid, vid, _, by, ok := parseVideoID(id); !ok || pid != "grok" || vid != "req-1" || by == "0" || by != media.Signer(mustFind(t, "grok")) {
+	if pid, vid, _, by, ok := parseVideoID(id); !ok || pid != "grok" || vid != "req-1" || by == "0" || by != videogen.Signer(mustFind(t, "grok")) {
 		t.Fatalf("id %q", id)
 	}
 	var sent map[string]any
@@ -483,7 +484,7 @@ func TestVideoIDCannotChangeTheUpstreamPath(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
 	s := New()
-	by := media.Signer(mustFind(t, "grok"))
+	by := videogen.Signer(mustFind(t, "grok"))
 	for _, vendor := range []string{"x%3Fa=1", "x%2Fy", "..%2F..%2Fother", "x%23y", "x%20y", "%2e%2e"} {
 		for _, suffix := range []string{"", "/content"} {
 			code, obj, raw, _ := request(t, s, "GET", "/v1/videos/video_grok."+vendor+".1."+by+suffix, "", "")
@@ -506,7 +507,7 @@ func TestVideoOfAnotherAccountSaysSo(t *testing.T) {
 	acct := *other.Account
 	acct.User = "someone-else@x.ai"
 	other.Account = &acct
-	id := media.VideoID(other, "req-1", time.Now())
+	id := videogen.ID(other, "req-1", time.Now())
 	for _, suffix := range []string{"", "/content"} {
 		code, obj, raw, _ := request(t, s, "GET", "/v1/videos/"+id+suffix, "", "")
 		if code != 404 || !strings.Contains(errorOf(obj), "another") || !strings.Contains(errorOf(obj), "account") {

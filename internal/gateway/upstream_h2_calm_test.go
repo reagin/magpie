@@ -21,7 +21,7 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/hpack"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
@@ -228,7 +228,7 @@ func TestOpenAIImagesKeepProxyAlive(t *testing.T) {
 	s := New()
 	t.Cleanup(s.client.CloseIdleConnections)
 
-	ctx, cancel := media.DrawWithin(context.Background(), 5*time.Second)
+	ctx, cancel := imagegen.DrawWithin(context.Background(), 5*time.Second)
 	defer cancel()
 	ctx = netproxy.WithResolve(ctx, map[string][]string{"api.openai.com": {vendor.Addr()}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,

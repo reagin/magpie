@@ -10,69 +10,95 @@ import (
 	"strings"
 )
 
-// rewriteComments puts the moved declarations' new names in the comments
-// that name them: the new name inside the new package, pkg.Name in the old
-// one. Only names that read as identifiers (camelCase, or with a digit) are
-// rewritten, never an English word.
-func rewriteComments(dir, sub string, mapping map[string]string) int {
-	var olds []string
-	for o := range mapping {
-		if strings.IndexFunc(o, func(r rune) bool { return r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' }) > 0 {
-			olds = append(olds, o)
+// rewriteComments puts the new names in the comments that name the old
+// ones. A moved name old=New reads New inside the new package, sub.New in
+// the old one and parent.Old as sub.New in the importers' dirs (in). A
+// staying name exported for -up, ^old=New, reads New in the old package
+// and parent.New inside the new one. Only names that read as identifiers
+// (camelCase, or with a digit) are rewritten bare, never an English word.
+func rewriteComments(dir, sub string, mapping map[string]string, in []string) int {
+	parent := filepath.Base(dir)
+	moved, ups, qualified := map[string]string{}, map[string]string{}, map[string]string{}
+	for o, n := range mapping {
+		if strings.HasPrefix(o, "^") {
+			ups[o[1:]] = n
+			continue
+		}
+		moved[o] = n
+		qualified[parent+"."+o] = sub + "." + n
+	}
+	inside := filepath.Join(dir, sub)
+	changed := rewriteWith(dir, identifiers(moved), func(n string) string { return sub + "." + n })
+	changed += rewriteWith(inside, identifiers(moved), func(n string) string { return n })
+	changed += rewriteWith(dir, identifiers(ups), func(n string) string { return n })
+	changed += rewriteWith(inside, identifiers(ups), func(n string) string { return parent + "." + n })
+	for _, d := range in {
+		changed += rewriteWith(d, qualified, func(n string) string { return n })
+	}
+	return changed
+}
+
+// identifiers is mapping without the names that could be English words.
+func identifiers(mapping map[string]string) map[string]string {
+	out := map[string]string{}
+	for o, n := range mapping {
+		if len(o) > 1 && strings.IndexFunc(o[1:], func(r rune) bool { return r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' }) >= 0 {
+			out[o] = n
 		}
 	}
-	sort.Slice(olds, func(i, j int) bool { return len(olds[i]) > len(olds[j]) })
-	if len(olds) == 0 {
+	return out
+}
+
+// rewriteWith rewrites, in the comments of dir's files, each name of
+// mapping to as(its new name), and says how many files changed.
+func rewriteWith(dir string, mapping map[string]string, as func(string) string) int {
+	if len(mapping) == 0 {
 		return 0
 	}
+	var olds []string
+	for o := range mapping {
+		olds = append(olds, regexp.QuoteMeta(o))
+	}
+	sort.Slice(olds, func(i, j int) bool { return len(olds[i]) > len(olds[j]) })
 	re := regexp.MustCompile(`\b(` + strings.Join(olds, "|") + `)\b`)
+	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 	changed := 0
-	for _, d := range []string{dir, filepath.Join(dir, sub)} {
-		files, _ := filepath.Glob(filepath.Join(d, "*.go"))
-		inside := d != dir
-		for _, path := range files {
-			src, err := os.ReadFile(path)
-			if err != nil {
-				fail("%v", err)
+	for _, path := range files {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			fail("%v", err)
+		}
+		fset := token.NewFileSet()
+		file := fset.AddFile(path, -1, len(src))
+		var s scanner.Scanner
+		s.Init(file, src, nil, scanner.ScanComments)
+		type span struct {
+			off       int
+			text, new string
+		}
+		var spans []span
+		for {
+			pos, tok, lit := s.Scan()
+			if tok == token.EOF {
+				break
 			}
-			fset := token.NewFileSet()
-			file := fset.AddFile(path, -1, len(src))
-			var s scanner.Scanner
-			s.Init(file, src, nil, scanner.ScanComments)
-			type span struct {
-				off  int
-				text string
-				new  string
-			}
-			var spans []span
-			for {
-				pos, tok, lit := s.Scan()
-				if tok == token.EOF {
-					break
-				}
-				if tok != token.COMMENT {
-					continue
-				}
-				repl := re.ReplaceAllStringFunc(lit, func(old string) string {
-					if inside {
-						return mapping[old]
-					}
-					return sub + "." + mapping[old]
-				})
-				if repl != lit {
-					spans = append(spans, span{file.Offset(pos), lit, repl})
-				}
-			}
-			if len(spans) == 0 {
+			if tok != token.COMMENT {
 				continue
 			}
-			for i := len(spans) - 1; i >= 0; i-- {
-				sp := spans[i]
-				src = append(src[:sp.off], append([]byte(sp.new), src[sp.off+len(sp.text):]...)...)
+			repl := re.ReplaceAllStringFunc(lit, func(old string) string { return as(mapping[old]) })
+			if repl != lit {
+				spans = append(spans, span{file.Offset(pos), lit, repl})
 			}
-			os.WriteFile(path, src, 0o644)
-			changed++
 		}
+		if len(spans) == 0 {
+			continue
+		}
+		for i := len(spans) - 1; i >= 0; i-- {
+			sp := spans[i]
+			src = append(src[:sp.off], append([]byte(sp.new), src[sp.off+len(sp.text):]...)...)
+		}
+		os.WriteFile(path, src, 0o644)
+		changed++
 	}
 	return changed
 }

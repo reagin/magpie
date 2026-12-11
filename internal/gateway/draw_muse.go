@@ -20,10 +20,11 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-func (s *Server) drawMuse(ctx context.Context, p provider.Provider, model string, d media.Drawing) (media.Drawn, int, error) {
+func (s *Server) drawMuse(ctx context.Context, p provider.Provider, model string, d imagegen.Drawing) (imagegen.Drawn, int, error) {
 	var input any = d.Prompt
 	if len(d.Images) > 0 {
 		parts := []map[string]any{{"type": "input_text", "text": d.Prompt}}
@@ -38,10 +39,10 @@ func (s *Server) drawMuse(ctx context.Context, p provider.Provider, model string
 	}
 	body, _ := json.Marshal(map[string]any{"model": provider.UpstreamName(p, model), "input": input, "store": false})
 	url := strings.TrimRight(p.Base(provider.Responses), "/") + "/responses"
-	return s.eachDrawing(ctx, max(d.N, 1), func(ctx context.Context) (media.Drawn, int, error) {
+	return s.eachDrawing(ctx, max(d.N, 1), func(ctx context.Context) (imagegen.Drawn, int, error) {
 		b, code, err := s.send(ctx, p, url, "application/json", body, true)
 		if err != nil {
-			return media.Drawn{}, code, err
+			return imagegen.Drawn{}, code, err
 		}
 		return readMuseAnswer(p, url, b, code)
 	})
@@ -50,7 +51,7 @@ func (s *Server) drawMuse(ctx context.Context, p provider.Provider, model string
 // readMuseAnswer is the images in a Responses answer: the
 // image_generation_call items' result, whether the answer is one JSON body
 // or an event stream (its output_item.done and completed events).
-func readMuseAnswer(p provider.Provider, url string, b []byte, code int) (media.Drawn, int, error) {
+func readMuseAnswer(p provider.Provider, url string, b []byte, code int) (imagegen.Drawn, int, error) {
 	type item struct {
 		Type   string `json:"type"`
 		ID     string `json:"id"`
@@ -70,7 +71,7 @@ func readMuseAnswer(p provider.Provider, url string, b []byte, code int) (media.
 	var res response
 	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '{' {
 		if err := json.Unmarshal(t, &res); err != nil {
-			return media.Drawn{}, 502, fmt.Errorf("%s's answer isn't a Responses API's: %v", p.Name, err)
+			return imagegen.Drawn{}, 502, fmt.Errorf("%s's answer isn't a Responses API's: %v", p.Name, err)
 		}
 		items = res.Output
 	} else {
@@ -107,7 +108,7 @@ func readMuseAnswer(p provider.Provider, url string, b []byte, code int) (media.
 			}
 		}
 	}
-	out := media.Drawn{Input: res.Usage.Input, Output: res.Usage.Output}
+	out := imagegen.Drawn{Input: res.Usage.Input, Output: res.Usage.Output}
 	seen := map[string]bool{}
 	for _, it := range items {
 		if it.Type != "image_generation_call" || it.Result == "" || it.ID != "" && seen[it.ID] {
@@ -116,7 +117,7 @@ func readMuseAnswer(p provider.Provider, url string, b []byte, code int) (media.
 		seen[it.ID] = true
 		data, err := base64.StdEncoding.DecodeString(it.Result)
 		if err != nil {
-			return media.Drawn{}, 502, fmt.Errorf("%s's image isn't base64: %v", p.Name, err)
+			return imagegen.Drawn{}, 502, fmt.Errorf("%s's image isn't base64: %v", p.Name, err)
 		}
 		out.Images = append(out.Images, media.Picture{Mime: http.DetectContentType(data), Data: data})
 	}
@@ -125,7 +126,7 @@ func readMuseAnswer(p provider.Provider, url string, b []byte, code int) (media.
 		if res.Error != nil && res.Error.Message != "" {
 			why = ": " + res.Error.Message
 		} else {
-			why = media.VendorSaid(media.VendorMessage(b))
+			why = imagegen.VendorSaid(imagegen.VendorMessage(b))
 		}
 		return out, 502, fmt.Errorf("%s answered with no image%s", provider.HostOf(url), why)
 	}

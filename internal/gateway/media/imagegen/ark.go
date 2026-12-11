@@ -1,4 +1,4 @@
-package media
+package imagegen
 
 // Volcengine Ark's images API (火山方舟 图片生成 API, POST
 // <base>/images/generations, https://www.volcengine.com/docs/82379/1541523)
@@ -34,6 +34,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -67,7 +68,7 @@ func arkSize(size string) (string, error) {
 // from a multipart form.
 var arkImageTextFields = []string{"model", "prompt", "size", "sequential_image_generation", "output_format", "background", "response_format"}
 
-// ArkBody aspectOf=AspectOf chatImageConfig=ChatImageConfig dashScopeBody=DashScopeBody dashScopeDraws=DashScopeDraws drawArk=DrawArk drawOpenRouterImages=DrawOpenRouterImages drawWaitOf=DrawWaitOf drawWithin=DrawWithin drawing=Drawing drawn=Drawn drawsCodex=DrawsCodex drawsCopilot=DrawsCopilot drawsMiniMax=DrawsMiniMax givenTo=GivenTo grokAspects=GrokAspects grokImagesReq=GrokImagesReq imageSizeOf=ImageSizeOf imagesAPISize=ImagesAPISize imagesBase=ImagesBase imagesVendors=ImageVendors inline=Inline isModelScope=IsModelScope isOpenRouter=IsOpenRouter minimaxDrawers=MinimaxDrawers minimaxH3Body=MinimaxH3Body minimaxH3Size=MinimaxH3Size minimaxShape=MinimaxShape modelScopeBusy=ModelScopeBusy modelScopePoll=ModelScopePoll openRouterImagesReq=OpenRouterImagesReq openRouterSize=OpenRouterSize readImagesAnswer=ReadImagesAnswer senseNovaDrawer=SenseNovaDrawer takesImageSize=TakesImageSize tierRefused=TierRefused vendorMessage=VendorMessage vendorSaid=VendorSaid videoBusy=Busy is d as Ark's images API takes it, for one request.
+// ArkBody is d as Ark's images API takes it, for one request.
 func ArkBody(model string, d Drawing) ([]byte, error) {
 	if d.Mask != nil {
 		return nil, errors.New("Volcengine's images API takes no mask: say in the prompt which part of the image to change")
@@ -90,7 +91,7 @@ func ArkBody(model string, d Drawing) ([]byte, error) {
 	req := map[string]any{"watermark": false}
 	for k, v := range d.Extra {
 		if d.Form {
-			v = FormValue(k, v, arkImageTextFields)
+			v = media.FormValue(k, v, arkImageTextFields)
 		}
 		req[k] = v
 	}
@@ -132,7 +133,7 @@ func ArkBody(model string, d Drawing) ([]byte, error) {
 	return json.Marshal(req)
 }
 
-// drawArk asks Ark's images API once for each of d's images.
+// DrawArk asks Ark's images API once for each of d's images.
 func DrawArk(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
 	body, err := ArkBody(model, d)
 	if err != nil {
@@ -145,6 +146,6 @@ func DrawArk(ctx context.Context, tr Transport, p provider.Provider, model strin
 		if err != nil {
 			return Drawn{}, code, err
 		}
-		return ReadImagesAnswer(tr, p, url, b, code)
+		return ReadAnswer(tr, p, url, b, code)
 	})
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -145,7 +146,7 @@ func TestArkVideoSize(t *testing.T) {
 		{"2160p", "4k", ""},
 		{"3:4", "", "3:4"},
 	} {
-		res, ratio := media.ArkVideoSize(c.size)
+		res, ratio := videogen.ArkSize(c.size)
 		if res != c.res || ratio != c.ratio {
 			t.Errorf("%s: %s %s, want %s %s", c.size, res, ratio, c.res, c.ratio)
 		}
@@ -193,12 +194,12 @@ func TestArkVideoFieldTypes(t *testing.T) {
 // A finished task's own fields (the last frame, usage, resolution, ratio,
 // frames per second, seed…) are in the video magpie answers.
 func TestArkVideoAnswersItsOwnFields(t *testing.T) {
-	st := media.VideoState{Status: "succeeded"}
+	st := videogen.State{Status: "succeeded"}
 	if err := json.Unmarshal([]byte(volcengineVideoSucceededResponse), &st.Ark); err != nil {
 		t.Fatal(err)
 	}
 	st.Ark["content"].(map[string]any)["last_frame_url"] = "https://example.com/last.png"
-	obj := videoObject("video_ark.x", "ark/doubao-seedance-2-0-260128", time.Unix(1, 0), st, media.Filming{})
+	obj := videoObject("video_ark.x", "ark/doubao-seedance-2-0-260128", time.Unix(1, 0), st, videogen.Filming{})
 	content, _ := obj["content"].(map[string]any)
 	usage, _ := obj["usage"].(map[string]any)
 	if content["last_frame_url"] != "https://example.com/last.png" || content["video_url"] != "VIDEO_URL" || usage["completion_tokens"] != float64(48400) ||
@@ -210,12 +211,12 @@ func TestArkVideoAnswersItsOwnFields(t *testing.T) {
 	}
 
 	// Ark's expired is a task that ran out of time
-	obj = videoObject("video_ark.x", "ark/m", time.Unix(1, 0), media.VideoState{Status: "expired", Ark: map[string]any{"status": "expired"}}, media.Filming{})
+	obj = videoObject("video_ark.x", "ark/m", time.Unix(1, 0), videogen.State{Status: "expired", Ark: map[string]any{"status": "expired"}}, videogen.Filming{})
 	e, _ := obj["error"].(map[string]string)
 	if msg := e["message"]; !strings.Contains(msg, "timed out") {
 		t.Fatalf("expired says %v", obj)
 	}
-	obj = videoObject("video_x.x", "x/m", time.Unix(1, 0), media.VideoState{Status: "expired"}, media.Filming{})
+	obj = videoObject("video_x.x", "x/m", time.Unix(1, 0), videogen.State{Status: "expired"}, videogen.Filming{})
 	e, _ = obj["error"].(map[string]string)
 	if msg := e["message"]; strings.Contains(msg, "timed out") {
 		t.Fatalf("another vendor's expired says %v", obj)

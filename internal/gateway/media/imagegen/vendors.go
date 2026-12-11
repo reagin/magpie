@@ -1,4 +1,4 @@
-package media
+package imagegen
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,18 +21,18 @@ type imagesVendor struct {
 	Draw  func(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error)
 }
 
-// imagesVendors are the vendors' images APIs magpie speaks, each in its
+// Vendors are the vendors' images APIs magpie speaks, each in its
 // own file but those here.
-var ImageVendors = []imagesVendor{
-	{func(p provider.Provider, _ string) bool { return IsOpenRouter(p) }, DrawOpenRouterImages},
+var Vendors = []imagesVendor{
+	{func(p provider.Provider, _ string) bool { return IsOpenRouter(p) }, DrawOpenRouter},
 	{func(p provider.Provider, _ string) bool { return IsModelScope(p) }, drawModelScope},
-	{func(p provider.Provider, _ string) bool { return ArkMedia(p) }, DrawArk},
+	{func(p provider.Provider, _ string) bool { return media.ArkMedia(p) }, DrawArk},
 	{DashScopeDraws, drawDashScope},
 	{DrawsMiniMax, drawMiniMax},
-	{func(p provider.Provider, _ string) bool { return DrawsGrok(p) || XAIHost(p) }, drawGrokImages},
-	{func(p provider.Provider, _ string) bool { return SiliconFlowKey(p) }, drawSiliconFlowImages},
-	{func(p provider.Provider, _ string) bool { return TogetherKey(p) }, drawTogetherImages},
-	{func(p provider.Provider, _ string) bool { return ZhipuKey(p) }, drawZhipuImages},
+	{func(p provider.Provider, _ string) bool { return media.DrawsGrok(p) || media.XAIHost(p) }, drawGrokImages},
+	{func(p provider.Provider, _ string) bool { return media.SiliconFlow.Key(p) }, drawSiliconFlowImages},
+	{func(p provider.Provider, _ string) bool { return media.Together.Key(p) }, drawTogetherImages},
+	{func(p provider.Provider, _ string) bool { return media.Zhipu.Key(p) }, drawZhipuImages},
 }
 
 // drawGrokImages asks xAI's Imagine API to draw, a Grok subscription's or
@@ -39,16 +40,16 @@ var ImageVendors = []imagesVendor{
 // quality; an edit as JSON, each image a URL (docs.x.ai image generation
 // and editing).
 func drawGrokImages(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
-	req := GrokImagesReq(model, d)
+	req := GrokReq(model, d)
 	req["model"] = provider.UpstreamName(p, model)
-	url := ImagesBase(p) + "/images/generations"
+	url := Base(p) + "/images/generations"
 	if len(d.Images) > 0 {
 		var imgs []map[string]string
 		for _, pic := range d.Images {
 			imgs = append(imgs, map[string]string{"url": pic.DataURL(), "type": "image_url"})
 		}
 		req["images"] = imgs
-		url = ImagesBase(p) + "/images/edits"
+		url = Base(p) + "/images/edits"
 	}
 	return drawJSON(ctx, tr, p, url, req)
 }
@@ -60,7 +61,7 @@ func drawJSON(ctx context.Context, tr Transport, p provider.Provider, url string
 	if err != nil {
 		return Drawn{}, code, err
 	}
-	return ReadImagesAnswer(tr, p, url, b, code)
+	return ReadAnswer(tr, p, url, b, code)
 }
 
 // withExtra is req with the drawing's fields magpie doesn't read, as they
@@ -70,7 +71,7 @@ func withExtra(req map[string]any, d Drawing, text ...string) map[string]any {
 	for k, v := range d.Extra {
 		if _, set := req[k]; !set {
 			if d.Form {
-				v = FormValue(k, v, text)
+				v = media.FormValue(k, v, text)
 			}
 			req[k] = v
 		}
@@ -100,8 +101,8 @@ func drawSiliconFlowImages(ctx context.Context, tr Transport, p provider.Provide
 		return Drawn{}, 400, fmt.Errorf("SiliconFlow edits at most 3 images, not %d", len(d.Images))
 	}
 	req := map[string]any{"model": provider.UpstreamName(p, model), "prompt": d.Prompt}
-	if _, _, ok := pixelsOf(ImagesAPISize(p, model, d)); ok {
-		req["image_size"] = strings.ToLower(ImagesAPISize(p, model, d))
+	if _, _, ok := pixelsOf(APISize(p, model, d)); ok {
+		req["image_size"] = strings.ToLower(APISize(p, model, d))
 	}
 	if d.N > 1 {
 		req["batch_size"] = d.N
@@ -113,7 +114,7 @@ func drawSiliconFlowImages(ctx context.Context, tr Transport, p provider.Provide
 		}
 		req[field] = pic.DataURL()
 	}
-	return drawJSON(ctx, tr, p, SiliconFlowRoot(p)+"/images/generations", withExtra(req, d, "negative_prompt"))
+	return drawJSON(ctx, tr, p, media.SiliconFlow.Root(p)+"/images/generations", withExtra(req, d, "negative_prompt"))
 }
 
 // drawTogetherImages asks Together AI's images API to draw
@@ -125,7 +126,7 @@ func drawTogetherImages(ctx context.Context, tr Transport, p provider.Provider, 
 		return Drawn{}, 400, errors.New("Together AI draws from one image at most")
 	}
 	req := map[string]any{"model": provider.UpstreamName(p, model), "prompt": d.Prompt, "n": d.N}
-	if w, h, ok := pixelsOf(ImagesAPISize(p, model, d)); ok {
+	if w, h, ok := pixelsOf(APISize(p, model, d)); ok {
 		req["width"], req["height"] = w, h
 	}
 	if len(d.Images) == 1 {
@@ -134,7 +135,7 @@ func drawTogetherImages(ctx context.Context, tr Transport, p provider.Provider, 
 	if Inline(d.Want) {
 		req["response_format"] = "base64"
 	}
-	return drawJSON(ctx, tr, p, TogetherRoot(p)+"/v1/images/generations", withExtra(req, d, "negative_prompt", "output_format"))
+	return drawJSON(ctx, tr, p, media.Together.Root(p)+"/v1/images/generations", withExtra(req, d, "negative_prompt", "output_format"))
 }
 
 // zhipuQuality is a quality as Zhipu's images API takes it: hd for
@@ -157,11 +158,14 @@ func drawZhipuImages(ctx context.Context, tr Transport, p provider.Provider, mod
 		return Drawn{}, 400, errors.New("Zhipu's images API draws from text alone: it edits no image")
 	}
 	req := map[string]any{"model": provider.UpstreamName(p, model), "prompt": d.Prompt}
-	if _, _, ok := pixelsOf(ImagesAPISize(p, model, d)); ok {
-		req["size"] = strings.ToLower(ImagesAPISize(p, model, d))
+	if _, _, ok := pixelsOf(APISize(p, model, d)); ok {
+		req["size"] = strings.ToLower(APISize(p, model, d))
 	}
 	if q := zhipuQuality(d.Quality); q != "" {
 		req["quality"] = q
 	}
-	return drawJSON(ctx, tr, p, ZhipuRoot(p)+"/images/generations", withExtra(req, d, "user_id"))
+	return drawJSON(ctx, tr, p, media.Zhipu.Root(p)+"/images/generations", withExtra(req, d, "user_id"))
 }
+
+// GrokAspects are the aspect ratios Grok's Imagine API takes.
+var GrokAspects = []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "2:1", "1:2", "19.5:9", "9:19.5", "20:9", "9:20"}

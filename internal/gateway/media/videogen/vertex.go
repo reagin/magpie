@@ -1,4 +1,4 @@
-package media
+package videogen
 
 // Vertex AI makes videos with Veo at a project (docs.cloud.google.com
 // veo-video-generation and the Veo 3.1 model page, read 12-11), signed as
@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -58,7 +59,7 @@ func vertexOperationModel(op string) string {
 
 // vertexImage is pic as Vertex AI takes an image: its bytes in base64, a
 // gs:// object as itself.
-func vertexImage(ctx context.Context, tr Transport, pic Picture) (map[string]string, error) {
+func vertexImage(ctx context.Context, tr media.Transport, pic media.Picture) (map[string]string, error) {
 	if strings.HasPrefix(pic.URL, "gs://") {
 		return map[string]string{"gcsUri": pic.URL, "mimeType": "image/png"}, nil
 	}
@@ -75,7 +76,7 @@ func vertexImage(ctx context.Context, tr Transport, pic Picture) (map[string]str
 // vertexVideoBody is f as Veo takes it: one video, the images in the
 // instance, the length in whole seconds, the ratio and resolution from
 // size, and the caller's other fields as parameters.
-func vertexVideoBody(ctx context.Context, tr Transport, f Filming) ([]byte, error) {
+func vertexVideoBody(ctx context.Context, tr media.Transport, f Filming) ([]byte, error) {
 	if (f.Start != nil || f.End != nil) && len(f.References) > 0 {
 		return nil, errors.New("Veo makes a video from a first or last frame, or from reference images, not both: send one or the other")
 	}
@@ -123,7 +124,7 @@ func vertexVideoBody(ctx context.Context, tr Transport, f Filming) ([]byte, erro
 	if a, b, ok := strings.Cut(size, ":"); ok {
 		size = a + "x" + b
 	}
-	if r := AspectAmong(size, []string{"16:9", "9:16"}); r != "" {
+	if r := media.AspectAmong(size, []string{"16:9", "9:16"}); r != "" {
 		params["aspectRatio"] = r
 	}
 	if r := pixelResolution(f.Size); r == "1080p" || r == "720p" {
@@ -131,7 +132,7 @@ func vertexVideoBody(ctx context.Context, tr Transport, f Filming) ([]byte, erro
 	}
 	for k, v := range f.Extra {
 		if f.Form {
-			v = FormValue(k, v, []string{"negativePrompt", "personGeneration", "resolution", "aspectRatio", "compressionQuality", "resizeMode"})
+			v = media.FormValue(k, v, []string{"negativePrompt", "personGeneration", "resolution", "aspectRatio", "compressionQuality", "resizeMode"})
 		}
 		params[k] = v
 	}
@@ -139,7 +140,7 @@ func vertexVideoBody(ctx context.Context, tr Transport, f Filming) ([]byte, erro
 }
 
 // vertexOperation is a Veo operation as fetchPredictOperation answers it.
-func vertexOperation(b []byte) (VideoState, error) {
+func vertexOperation(b []byte) (State, error) {
 	var op struct {
 		Done     bool `json:"done"`
 		Response struct {
@@ -156,7 +157,7 @@ func vertexOperation(b []byte) (VideoState, error) {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	var st VideoState
+	var st State
 	if err := json.Unmarshal(b, &op); err != nil {
 		return st, err
 	}
@@ -187,24 +188,24 @@ func vertexOperation(b []byte) (VideoState, error) {
 
 // vertexVideos is Vertex AI's Veo, at the provider's project, the video
 // asked after by its operation's name
-var vertexVideos = VideoAPI{
+var vertexVideos = API{
 	Name:   "Vertex AI",
 	Makes:  planVideomaker,
 	Models: PlanModels,
 	ids:    idBase64,
-	Start: func(ctx context.Context, tr Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
+	Start: func(ctx context.Context, tr media.Transport, p provider.Provider, model string, f Filming) (Request, error) {
 		body, err := vertexVideoBody(ctx, tr, f)
-		return VideoRequest{At: vertexModelAt(p, model) + ":predictLongRunning", Body: body, Field: "name"}, err
+		return Request{At: vertexModelAt(p, model) + ":predictLongRunning", Body: body, Field: "name"}, err
 	},
-	Status: func(ctx context.Context, tr Transport, p provider.Provider, op string) (VideoState, int, error) {
+	Status: func(ctx context.Context, tr media.Transport, p provider.Provider, op string) (State, int, error) {
 		model := vertexOperationModel(op)
 		if model == "" {
-			return VideoState{}, 404, fmt.Errorf("%q isn't a Veo operation", op)
+			return State{}, 404, fmt.Errorf("%q isn't a Veo operation", op)
 		}
 		body, _ := json.Marshal(map[string]string{"operationName": op})
 		b, code, err := tr.Send(ctx, p, http.MethodPost, vertexModelAt(p, model)+":fetchPredictOperation", "application/json", body, true, nil)
 		if err != nil {
-			return VideoState{}, code, err
+			return State{}, code, err
 		}
 		st, err := vertexOperation(b)
 		if err != nil {

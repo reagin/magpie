@@ -6,12 +6,15 @@
 //
 //	mvpkg -dir internal/gateway -to fastjson -files a.go,b.go [-why]           report
 //	mvpkg -dir internal/gateway -to fastjson -files a.go,b.go -rename x=Y -apply
+//	mvpkg -dir internal/gateway/media -to videogen -files a.go -up [-apply]     child imports its parent
 //	mvpkg -dir internal/gateway -relocate f,T.m,v -into a.go                  gather declarations
-//	mvpkg -dir internal/gateway -to fastjson comments old=New …                rename in comments
+//	mvpkg -dir internal/gateway -to fastjson [-in dirs] comments old=New ^up=Up  rename in comments
 //	mvpkg -dir internal/gateway rename old=new …                               rename by type
 //	mvpkg -dir internal/gateway detach T.m=fn …                                method to function
 //	mvpkg -dir internal/gateway splitlit T inner f1,f2,…                       nest a literal's fields
 //	mvpkg fix a.go b.go                                                        fix imports
+//	mvpkg -dir internal/gateway -to media/videogen [-apply] movetests           tests of a subpackage alone
+//	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
 package main
 
@@ -49,9 +52,11 @@ func main() {
 	renameFlag := flag.String("rename", "", "comma-separated old=New names for exported declarations")
 	apply := flag.Bool("apply", false, "write the move; without it, report only")
 	keepTests := flag.Bool("keeptests", false, "move no test file")
+	up := flag.Bool("up", false, "the new subpackage imports the package it leaves, which may not use what moves")
 	why := flag.Bool("why", false, "say which staying files use each export")
 	relocateFlag := flag.String("relocate", "", "comma-separated declarations to move within the package")
 	into := flag.String("into", "", "the file -relocate moves them into")
+	inFlag := flag.String("in", "", "comments: comma-separated dirs of importers, where parent.Old becomes sub.New")
 	flag.Parse()
 	if flag.Arg(0) == "comments" {
 		mapping := map[string]string{}
@@ -60,7 +65,19 @@ func main() {
 				mapping[a] = b
 			}
 		}
-		fmt.Printf("comments rewritten in %d files\n", rewriteComments(*dir, *to, mapping))
+		var in []string
+		if *inFlag != "" {
+			in = strings.Split(*inFlag, ",")
+		}
+		fmt.Printf("comments rewritten in %d files\n", rewriteComments(*dir, *to, mapping, in))
+		return
+	}
+	if flag.Arg(0) == "movetests" {
+		moveTests(*dir, *to, *apply)
+		return
+	}
+	if flag.Arg(0) == "docnames" {
+		fixDocNames(flag.Args()[1:])
 		return
 	}
 	if flag.Arg(0) == "fix" {
@@ -164,7 +181,9 @@ func main() {
 		}
 	}
 	movingTests := map[string]bool{}
-	if !*keepTests {
+	if *up && !*keepTests {
+		movingTests = upTests(testUses, moving, fileOf, isTest)
+	} else if !*keepTests {
 		for f := range testUses {
 			movingTests[f] = true
 		}
@@ -243,12 +262,28 @@ func main() {
 
 	// what the moved code uses of what stays: the move can't be made
 	outward := map[string]int{}
+	// with -up, what moved code uses of what stays is exported and
+	// qualified instead, but for a test's declarations, which can't be
+	// imported; and nothing that stays may use what moves
+	upUses := map[types.Object]bool{}
 	for id, o := range info.Uses {
 		o = origin(o)
-		if !ours(o) || !moves(fileOf(id.Pos())) || moves(fileOf(o.Pos())) {
+		if !ours(o) {
 			continue
 		}
-		outward[fmt.Sprintf("%s (%s)", o.Name(), filepath.Base(fileOf(o.Pos())))]++
+		from, home := fileOf(id.Pos()), fileOf(o.Pos())
+		if *up && !moves(from) && moves(home) {
+			outward[fmt.Sprintf("%s (%s) uses %s, which moves into its subpackage", filepath.Base(from), o.Name(), filepath.Base(home))]++
+			continue
+		}
+		if !moves(from) || moves(home) {
+			continue
+		}
+		if *up && !isTest(home) {
+			upUses[o] = true
+			continue
+		}
+		outward[fmt.Sprintf("%s (%s)", o.Name(), filepath.Base(home))]++
 	}
 	// methods declared where they stay on types that move, or the reverse
 	for _, f := range pkg.Syntax {
@@ -276,6 +311,11 @@ func main() {
 	// what must be exported: moved declarations used from what stays
 	export := map[types.Object]string{}
 	users := map[types.Object]map[string]int{}
+	for o := range upUses {
+		if !o.Exported() {
+			export[o] = exportName(o.Name(), renames)
+		}
+	}
 	for id, o := range info.Uses {
 		o = origin(o)
 		if !ours(o) || moves(fileOf(id.Pos())) || !moves(fileOf(o.Pos())) || o.Exported() {
@@ -319,10 +359,18 @@ func main() {
 		newNames[n] = name
 	}
 
-	// a clash among a moved type's fields and methods once exported
+	// a staying name exported for -up against the names that stay
+	for o, n := range export {
+		if !moves(fileOf(o.Pos())) && o.Parent() == scope {
+			if other := scope.Lookup(n); other != nil && other != o {
+				outward[fmt.Sprintf("name clash: %s becomes %s, which stays", o.Name(), n)]++
+			}
+		}
+	}
+	// a clash among a type's fields and methods once exported
 	for _, name := range scope.Names() {
 		tn, ok := scope.Lookup(name).(*types.TypeName)
-		if !ok || !moves(fileOf(tn.Pos())) {
+		if !ok || !moves(fileOf(tn.Pos())) && !*up {
 			continue
 		}
 		named, ok := tn.Type().(*types.Named)
@@ -351,6 +399,30 @@ func main() {
 		}
 	}
 
+	// a local of the qualifier's name would hide the package a use is
+	// qualified with
+	for id, o := range info.Uses {
+		o = origin(o)
+		if !ours(o) || o.Parent() != scope {
+			continue
+		}
+		from, home := fileOf(id.Pos()), fileOf(o.Pos())
+		qual := ""
+		switch {
+		case !moves(from) && moves(home):
+			qual = *to
+		case *up && moves(from) && !moves(home):
+			qual = pkg.Name
+		}
+		if qual == "" {
+			continue
+		}
+		if inner := pkg.Types.Scope().Innermost(id.Pos()); inner != nil {
+			if _, hide := inner.LookupParent(qual, id.Pos()); hide != nil {
+				outward[fmt.Sprintf("%s: %s hides the package %s.%s is qualified with", fset.Position(hide.Pos()), qual, qual, o.Name())]++
+			}
+		}
+	}
 	var movedFiles, movedTests []string
 	for f := range moving {
 		movedFiles = append(movedFiles, filepath.Base(f))
@@ -422,7 +494,7 @@ func main() {
 	}
 	embeddedName := func(o types.Object) (string, bool) {
 		v, ok := o.(*types.Var)
-		if !ok || !v.IsField() || !v.Embedded() || moves(fileOf(v.Pos())) {
+		if !ok || !v.IsField() || !v.Embedded() || moves(fileOf(v.Pos())) && !*up {
 			return "", false
 		}
 		t := v.Type()
@@ -444,7 +516,20 @@ func main() {
 			}
 			continue
 		}
-		if !ours(o) || !moves(fileOf(o.Pos())) {
+		if !ours(o) {
+			continue
+		}
+		if !moves(fileOf(o.Pos())) {
+			// what stays, used from what moves under -up: qualified
+			name := o.Name()
+			if n, ok := export[o]; ok {
+				name = n
+			}
+			if *up && moves(fileOf(id.Pos())) && o.Parent() == scope {
+				add(id, pkg.Name+"."+name)
+			} else if name != o.Name() {
+				add(id, name)
+			}
 			continue
 		}
 		name := o.Name()
@@ -462,7 +547,7 @@ func main() {
 	// struct JSON reads (one with json tags of its own); another struct
 	// isn't given tags it never needed
 	for _, f := range pkg.Syntax {
-		if !moves(fileOf(f.Pos())) {
+		if !moves(fileOf(f.Pos())) && !*up {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -530,6 +615,24 @@ func main() {
 			edits[name] = append(edits[name], edit{p.Offset, len(f.Name.Name), short})
 		}
 	}
+	// the other packages that use what moves, by its declaration's place
+	movedNames := map[string]movedName{}
+	for _, name := range scope.Names() {
+		o := scope.Lookup(name)
+		if moves(fileOf(o.Pos())) {
+			n := o.Name()
+			if e, ok := export[o]; ok {
+				n = e
+			}
+			movedNames[declKey(fset, o.Pos())] = movedName{n, true}
+		}
+	}
+	for o, n := range export {
+		if isMember(o) && moves(fileOf(o.Pos())) {
+			movedNames[declKey(fset, o.Pos())] = movedName{n, false}
+		}
+	}
+	importerEdits := importers(pkg, short, movedNames)
 	newDir := filepath.Join(abs, short)
 	os.MkdirAll(newDir, 0o755)
 	// every file moves before any is written: a move that fails leaves
@@ -560,6 +663,8 @@ func main() {
 		src = applyEdits(src, es)
 		if !moves(name) {
 			src = withImport(name, src, newPath)
+		} else if *up {
+			src = withImport(dest, src, pkg.PkgPath)
 		}
 		out, err := imports.Process(dest, src, &imports.Options{Comments: true, TabIndent: true, TabWidth: 8, FormatOnly: false})
 		if err != nil {
@@ -568,6 +673,21 @@ func main() {
 		if err := os.WriteFile(dest, out, 0o644); err != nil {
 			fail("%v", err)
 		}
+	}
+	for name, es := range importerEdits {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			fail("%v", err)
+		}
+		src = withImport(name, applyEdits(src, es), newPath)
+		out, err := imports.Process(name, src, &imports.Options{Comments: true, TabIndent: true, TabWidth: 8})
+		if err != nil {
+			fail("%s: %v", name, err)
+		}
+		os.WriteFile(name, out, 0o644)
+	}
+	if len(importerEdits) > 0 {
+		fmt.Printf("rewrote %d files of other packages\n", len(importerEdits))
 	}
 	// moved files with no edit are moved as they are, but their clause
 	for name := range moving {
@@ -578,7 +698,12 @@ func main() {
 	var pairs []string
 	for o, n := range export {
 		if o.Parent() == scope {
-			pairs = append(pairs, o.Name()+"="+n)
+			if !moves(fileOf(o.Pos())) {
+				// a staying name exported for -up: comments takes it as ^old=New
+				pairs = append(pairs, "^"+o.Name()+"="+n)
+			} else {
+				pairs = append(pairs, o.Name()+"="+n)
+			}
 		}
 	}
 	sort.Strings(pairs)
@@ -642,4 +767,32 @@ func applyEdits(src []byte, es []edit) []byte {
 		src = append(src[:e.off], append([]byte(e.text), src[e.off+e.n:]...)...)
 	}
 	return src
+}
+
+// upTests are the tests that move with -up: every test that uses what
+// moves, and every test linked to one by a declaration either uses of the
+// other's, since a test's declarations can't be imported.
+func upTests(uses map[string]map[types.Object]bool, moving map[string]bool, fileOf func(token.Pos) string, isTest func(string) bool) map[string]bool {
+	m := map[string]bool{}
+	for f, us := range uses {
+		for o := range us {
+			if moving[fileOf(o.Pos())] {
+				m[f] = true
+				break
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for f, us := range uses {
+			for o := range us {
+				home := fileOf(o.Pos())
+				if home != f && isTest(home) && m[f] != m[home] {
+					m[f], m[home] = true, true
+					changed = true
+				}
+			}
+		}
+	}
+	return m
 }

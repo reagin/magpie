@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -90,7 +91,7 @@ func TestHiddenVideomakerLeavesListsButStillFilms(t *testing.T) {
 	if q, id, ok := bareVideomaker("doubao-seedance-2-0-260128"); !ok || q.ID != "ark" || id != "doubao-seedance-2-0-260128" {
 		t.Fatalf("bare hidden: %v %q %v", q.ID, id, ok)
 	}
-	if !media.ArkFilms(p, "doubao-seedance-2-0-260128") {
+	if !videogen.ArkFilms(p, "doubao-seedance-2-0-260128") {
 		t.Fatal("a hidden Seedance isn't made at Ark's tasks")
 	}
 

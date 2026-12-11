@@ -1,4 +1,4 @@
-package media
+package imagegen
 
 // ModelScope's API-Inference draws on an images API of its own: a POST to
 // /images/generations with X-ModelScope-Async-Mode starts a task and
@@ -18,19 +18,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// isModelScope is a provider at ModelScope's API-Inference, a preset's or
+// IsModelScope is a provider at ModelScope's API-Inference, a preset's or
 // one added by hand.
 var IsModelScope = func(p provider.Provider) bool {
 	return provider.HostOf(p.Base(provider.Chat)) == "api-inference.modelscope.cn"
 }
 
 var (
-	// modelScopePoll is how often a task is asked after
+	// ModelScopePoll is how often a task is asked after
 	ModelScopePoll = 2 * time.Second
-	// modelScopeBusy are the waits before asking again when busy
+	// ModelScopeBusy are the waits before asking again when busy
 	ModelScopeBusy = []time.Duration{3 * time.Second, 8 * time.Second, 15 * time.Second}
 	// modelScopeQueues hold one task at a time per key
 	modelScopeQueues sync.Map
@@ -69,7 +70,7 @@ func drawModelScope(ctx context.Context, tr Transport, p provider.Provider, mode
 }
 
 // modelScopeTask draws one image: starts the task, then asks after it.
-func modelScopeTask(ctx context.Context, tr Transport, p provider.Provider, base string, body []byte) ([]Picture, int, error) {
+func modelScopeTask(ctx context.Context, tr Transport, p provider.Provider, base string, body []byte) ([]media.Picture, int, error) {
 	async := http.Header{"X-Modelscope-Async-Mode": {"true"}}
 	var b []byte
 	var code int
@@ -154,16 +155,16 @@ type modelScopeResult struct {
 	} `json:"images"`
 }
 
-func (r modelScopeResult) pictures() []Picture {
-	var out []Picture
+func (r modelScopeResult) pictures() []media.Picture {
+	var out []media.Picture
 	for _, u := range r.Output {
 		if u != "" {
-			out = append(out, Picture{URL: u})
+			out = append(out, media.Picture{URL: u})
 		}
 	}
 	for _, im := range r.Images {
 		if im.URL != "" {
-			out = append(out, Picture{URL: im.URL})
+			out = append(out, media.Picture{URL: im.URL})
 		}
 	}
 	return out

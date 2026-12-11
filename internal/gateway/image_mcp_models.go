@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -218,7 +219,7 @@ func pickMediaModel(tool, asked string, video bool, all, shown []string, def str
 		}
 	}
 	if p, id, ok := provider.Resolve(asked); ok && strings.Contains(asked, "/") && p.On() && !p.DecideOnly() {
-		if video && media.DrawsGrok(p) && strings.HasPrefix(id, media.GrokVideoFamily) || !video && drawsFamily(p, id) {
+		if video && media.DrawsGrok(p) && strings.HasPrefix(id, videogen.GrokFamily) || !video && drawsFamily(p, id) {
 			return asked, nil
 		}
 	}

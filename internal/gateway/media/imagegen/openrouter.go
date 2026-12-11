@@ -1,4 +1,4 @@
-package media
+package imagegen
 
 import (
 	"context"
@@ -8,30 +8,31 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// drawOpenRouterImages asks OpenRouter's dedicated Images API, which accepts
+// DrawOpenRouter asks OpenRouter's dedicated Images API, which accepts
 // reference images as input_references rather than OpenAI's edits multipart.
-func DrawOpenRouterImages(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
+func DrawOpenRouter(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
 	if d.Mask != nil {
 		return Drawn{}, http.StatusBadRequest, errors.New("OpenRouter's images API does not support mask edits")
 	}
 	if d.Markup != nil {
 		return Drawn{}, http.StatusBadRequest, errors.New("OpenRouter's images API does not support a markup layer")
 	}
-	body, _ := json.Marshal(OpenRouterImagesReq(model, d))
+	body, _ := json.Marshal(OpenRouterReq(model, d))
 	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
 	url := strings.TrimRight(p.Base(provider.Chat), "/") + "/images"
 	b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 	if err != nil {
 		return Drawn{}, code, err
 	}
-	return ReadImagesAnswer(tr, p, url, b, code)
+	return ReadAnswer(tr, p, url, b, code)
 }
 
-// openRouterImagesReq is d as OpenRouter's Image API takes it.
-func OpenRouterImagesReq(model string, d Drawing) map[string]any {
+// OpenRouterReq is d as OpenRouter's Image API takes it.
+func OpenRouterReq(model string, d Drawing) map[string]any {
 	req := map[string]any{"model": model, "prompt": d.Prompt, "n": d.N}
 	for k, v := range map[string]string{"quality": d.Quality, "background": d.Background, "output_format": d.Format} {
 		if v != "" {
@@ -39,7 +40,7 @@ func OpenRouterImagesReq(model string, d Drawing) map[string]any {
 		}
 	}
 	OpenRouterSize(req, model, d.Shape())
-	if d.Tier != "" && TakesImageSize(model) {
+	if d.Tier != "" && TakesSize(model) {
 		// OpenRouter's own field for it (512 to 4K); a model that draws at
 		// 1K alone is asked at its own
 		req["resolution"] = d.Tier
@@ -54,7 +55,7 @@ func OpenRouterImagesReq(model string, d Drawing) map[string]any {
 	return req
 }
 
-// openRouterSize puts an images API size into req as OpenRouter's Image API
+// OpenRouterSize puts an images API size into req as OpenRouter's Image API
 // takes it. Pixels ("1536x1024") go as aspect_ratio, and as resolution
 // when they ask for more than 1K: no endpoint of its /images/models lists
 // size among what it takes, and Sourceful's Riverflow V2 and xAI's answer
@@ -71,13 +72,13 @@ func OpenRouterSize(req map[string]any, model, size string) {
 		req["aspect_ratio"] = size
 		return
 	}
-	r := AspectAmong(size, []string{"1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9"})
+	r := media.AspectAmong(size, []string{"1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9"})
 	if r == "" {
 		req["size"] = size
 		return
 	}
 	req["aspect_ratio"] = r
-	if t := ImageSizeOf(size); t != "" && TakesImageSize(model) {
+	if t := SizeOf(size); t != "" && TakesSize(model) {
 		req["resolution"] = t
 	}
 }

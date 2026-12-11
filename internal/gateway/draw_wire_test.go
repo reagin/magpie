@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -63,26 +64,26 @@ func TestDrawingSendsTheWireName(t *testing.T) {
 		}
 	}
 	s := New()
-	edit := media.Drawing{Prompt: "edit", N: 1, Images: []media.Picture{{Mime: "image/png", Data: []byte("png")}}}
+	edit := imagegen.Drawing{Prompt: "edit", N: 1, Images: []media.Picture{{Mime: "image/png", Data: []byte("png")}}}
 	for _, c := range []struct {
 		name string
-		draw func() (media.Drawn, int, error)
+		draw func() (imagegen.Drawn, int, error)
 		want sent
 	}{
-		{"images generations", func() (media.Drawn, int, error) {
-			return s.drawImages(context.Background(), p, "gpt-image-2.6", media.Drawing{Prompt: "a cat", N: 1})
+		{"images generations", func() (imagegen.Drawn, int, error) {
+			return s.drawImages(context.Background(), p, "gpt-image-2.6", imagegen.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/images/generations", "image-2.6"}},
-		{"images edits", func() (media.Drawn, int, error) {
+		{"images edits", func() (imagegen.Drawn, int, error) {
 			return s.drawImages(context.Background(), p, "gpt-image-2.6", edit)
 		}, sent{"/v1/images/edits", "image-2.6"}},
-		{"chat", func() (media.Drawn, int, error) {
-			return s.drawChat(context.Background(), p, "gemini-3-pro-image", media.Drawing{Prompt: "a cat", N: 1})
+		{"chat", func() (imagegen.Drawn, int, error) {
+			return s.drawChat(context.Background(), p, "gemini-3-pro-image", imagegen.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/chat/completions", "nano-banana-pro"}},
-		{"gemini", func() (media.Drawn, int, error) {
-			return s.drawGemini(context.Background(), p, "gemini-3-pro-image", media.Drawing{Prompt: "a cat", N: 1})
+		{"gemini", func() (imagegen.Drawn, int, error) {
+			return s.drawGemini(context.Background(), p, "gemini-3-pro-image", imagegen.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/models/nano-banana-pro:generateContent", ""}},
-		{"ark", func() (media.Drawn, int, error) {
-			return media.DrawArk(context.Background(), s.media(), p, "gpt-image-2.6", media.Drawing{Prompt: "a cat", N: 1})
+		{"ark", func() (imagegen.Drawn, int, error) {
+			return imagegen.DrawArk(context.Background(), s.media(), p, "gpt-image-2.6", imagegen.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/images/generations", "image-2.6"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

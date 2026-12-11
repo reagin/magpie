@@ -1,4 +1,4 @@
-package media
+package imagegen
 
 // A resolution tier (1K, 2K, 4K) is how large an image is asked to be
 // drawn, apart from its shape (skingstyle48487 on X: a 4K asked through the
@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -62,11 +63,11 @@ func isPixels(size string) bool {
 	return err1 == nil && err2 == nil && x > 0 && y > 0
 }
 
-// ImageTier is the resolution the image MCP asks the images API for: the
+// Tier is the resolution the image MCP asks the images API for: the
 // one the agent named (arg: 1K, 2K, 4K, or auto for none), else, unless
 // the agent gave a size of its own (WIDTHxHEIGHT, or a tier as size),
 // Settings › Images › Resolution's. "" asks for none.
-func ImageTier(arg, size string) (string, error) {
+func Tier(arg, size string) (string, error) {
 	arg = strings.TrimSpace(arg)
 	switch {
 	case strings.EqualFold(arg, "auto"):
@@ -109,7 +110,7 @@ func bareModel(model string) string {
 // takes an imageSize past 1K.
 func geminiImage(model string) bool {
 	m := bareModel(model)
-	return (strings.HasPrefix(m, "gemini-") || strings.HasPrefix(m, "nano-banana")) && TakesImageSize(model)
+	return (strings.HasPrefix(m, "gemini-") || strings.HasPrefix(m, "nano-banana")) && TakesSize(model)
 }
 
 // fixedSizes is whether model draws only at sizes of its own, none of
@@ -271,10 +272,10 @@ func seedreamSize(model, size, t string) (string, error) {
 	return arkSize(size)
 }
 
-// imagesAPISize is the size an OpenAI-shaped images API is sent for d:
+// APISize is the size an OpenAI-shaped images API is sent for d:
 // d's own, or with a tier, the WIDTHxHEIGHT the tier is at d's ratio
 // for a model that takes it.
-func ImagesAPISize(p provider.Provider, model string, d Drawing) string {
+func APISize(p provider.Provider, model string, d Drawing) string {
 	if d.Tier == "" || p.IsRemoteMagpie() {
 		return d.Size
 	}
@@ -292,11 +293,11 @@ func ImagesAPISize(p provider.Provider, model string, d Drawing) string {
 	return tierPixels(d.Tier, r, gptImageAny(model) || DrawsCodex(p) || DrawsCopilot(p))
 }
 
-// grokImagesReq is d as xAI's Imagine API takes it, but its images: an
+// GrokReq is d as xAI's Imagine API takes it, but its images: an
 // aspect ratio and a resolution, not a size or a quality.
-func GrokImagesReq(model string, d Drawing) map[string]any {
+func GrokReq(model string, d Drawing) map[string]any {
 	req := map[string]any{"model": model, "prompt": d.Prompt, "n": d.N, "response_format": "b64_json"}
-	if ar := AspectAmong(d.Shape(), GrokAspects); ar != "" {
+	if ar := media.AspectAmong(d.Shape(), GrokAspects); ar != "" {
 		req["aspect_ratio"] = ar
 	}
 	if t := grokResolution(d.Tier); t != "" {
@@ -317,7 +318,7 @@ func grokResolution(t string) string {
 	return ""
 }
 
-// chatImageConfig is the image_config a chat model is asked to draw with:
+// ChatImageConfig is the image_config a chat model is asked to draw with:
 // the ratio, and for a Gemini image model the image_size (a tier, or what
 // a pixel size asks past 1K), as OpenRouter's and relays' chat completions
 // take them. nil for none.
@@ -328,7 +329,7 @@ func ChatImageConfig(model string, d Drawing) map[string]string {
 	}
 	t := d.Tier
 	if t == "" {
-		t = ImageSizeOf(d.Size)
+		t = SizeOf(d.Size)
 	}
 	if t != "" && geminiImage(model) {
 		c["image_size"] = t
@@ -339,7 +340,7 @@ func ChatImageConfig(model string, d Drawing) map[string]string {
 	return c
 }
 
-// tierRefused is whether a vendor's refusal of a drawing asked at a tier
+// TierRefused is whether a vendor's refusal of a drawing asked at a tier
 // may be of the tier: a 400 or 422, which is asked once more at the
 // model's own size.
 func TierRefused(d Drawing, code int, err error) bool {
@@ -398,4 +399,60 @@ func AskedTier(tier, size string) string {
 		return tier
 	}
 	return tierOf(size)
+}
+
+// AspectOf is the ratio an images API size ("1536x1024") is, as the models
+// that take a ratio name it: the nearest of those they take. "" for none
+// or "auto".
+func AspectOf(size string) string {
+	return media.AspectAmong(size, []string{"1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"})
+}
+
+// SizeOf is the Gemini imageSize bucket an images API size asks for:
+// the smallest whose long side covers the size asked, and "" when there is
+// nothing to ask. Only 2K and 4K go out: a size at or under the model's 1K
+// default is drawn at anyway, and imageSize isn't every image model's
+// (Vertex lists 1K, 2K, 4K), so the buckets under 1K aren't asked for what
+// the default already gives. A ratio given as one ("16:9") says nothing in
+// pixels, and is "" too.
+func SizeOf(size string) string {
+	w, h, ok := strings.Cut(strings.ToLower(strings.TrimSpace(size)), "x")
+	if !ok {
+		return ""
+	}
+	x, err1 := strconv.ParseFloat(w, 64)
+	y, err2 := strconv.ParseFloat(h, 64)
+	if err1 != nil || err2 != nil || x <= 0 || y <= 0 {
+		return ""
+	}
+	switch m := math.Max(x, y); {
+	case m > 2048:
+		return "4K"
+	case m > 1024:
+		return "2K"
+	}
+	return ""
+}
+
+// TakesSize is whether a model can be asked for an imageSize past 1K.
+// A Gemini image model that draws at 1K alone refuses one: Gemini 2.x's
+// (Google documents imageSize for the Gemini 3 image models only), and a
+// Lite's, which answers 2K with 400 "Image size 2K is not supported for
+// this model" (gemini-3.1-flash-lite-image, Nano Banana 2 Lite: Dani
+// Ariyanto on Discord). Such a model is sent the ratio alone and draws at
+// its own 1K, as it does with no size asked. The id is read as Google
+// names it, without models/ or a relay's google/; any other model is
+// asked as before.
+func TakesSize(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if i := strings.LastIndex(m, "/"); i >= 0 {
+		m = m[i+1:]
+	}
+	switch {
+	case strings.HasPrefix(m, "gemini-2"):
+		return false
+	case strings.HasPrefix(m, "gemini-") || strings.HasPrefix(m, "nano-banana"):
+		return !strings.Contains(m, "lite")
+	}
+	return true
 }

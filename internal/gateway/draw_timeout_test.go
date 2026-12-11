@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -61,7 +61,7 @@ type deadlines struct {
 
 func (d *deadlines) RoundTrip(r *http.Request) (*http.Response, error) {
 	dl, _ := r.Context().Deadline()
-	_, drawn := media.DrawWaitOf(r.Context())
+	_, drawn := imagegen.DrawWaitOf(r.Context())
 	d.mu.Lock()
 	d.got, d.draw = append(d.got, time.Until(dl)), append(d.draw, drawn)
 	d.mu.Unlock()
@@ -150,7 +150,7 @@ func TestOnlyDrawingsWaitPastTheHeaderWait(t *testing.T) {
 		}
 		t.Fatalf("a chat's request waited past the header wait: %v", err)
 	}
-	ctx, cancel := media.DrawWithin(t.Context(), 5*time.Second)
+	ctx, cancel := imagegen.DrawWithin(t.Context(), 5*time.Second)
 	defer cancel()
 	req, _ = http.NewRequestWithContext(ctx, http.MethodGet, up.URL, nil)
 	res, err := c.Do(req)

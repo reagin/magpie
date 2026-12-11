@@ -36,7 +36,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -2655,7 +2655,7 @@ func saysLength(status int, body []byte) bool {
 	if status != 400 && status != 422 {
 		return false
 	}
-	said := media.VendorMessage(body)
+	said := imagegen.VendorMessage(body)
 	return lengthWords.MatchString(said) && !partWords.MatchString(said) && !paceWords.MatchString(said)
 }
 
@@ -2679,7 +2679,7 @@ func copilotGeminiBare(p provider.Provider, model string, status int, body []byt
 	if status != 400 || p.Account == nil || p.Account.Agent != "copilot" || !geminiNamed(model) {
 		return false
 	}
-	said := strings.ToLower(strings.TrimSpace(media.VendorMessage(body)))
+	said := strings.ToLower(strings.TrimSpace(imagegen.VendorMessage(body)))
 	if head, ok := strings.CutSuffix(said, ": invalid request body"); ok {
 		return !strings.Contains(head, ":")
 	}
@@ -2754,7 +2754,7 @@ func tooLongUnsaid(p provider.Provider, model string, tokens, held, status int, 
 	if float64(tokens) < float64(window) {
 		msg = fmt.Sprintf("prompt is too long: about %d tokens, more than %s takes here, though its context window is %d", tokens, model, window)
 	}
-	said := strings.TrimSpace(media.VendorMessage(body))
+	said := strings.TrimSpace(imagegen.VendorMessage(body))
 	if len(said) > 200 {
 		said = said[:200] + "…"
 	}

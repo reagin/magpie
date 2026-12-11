@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -320,7 +320,7 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 	if strings.TrimSpace(a.Prompt) == "" {
 		return nil, toolResult(GenerateImageTool+" needs a prompt", true)
 	}
-	tier, err := media.ImageTier(a.Resolution, a.Size)
+	tier, err := imagegen.Tier(a.Resolution, a.Size)
 	if err != nil {
 		return nil, toolResult(err.Error(), true)
 	}
@@ -372,7 +372,7 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 		defer cancel()
 		rec := &replyRecorder{header: http.Header{}}
 		s.images(edit)(rec, in.WithContext(ctx))
-		return s.imageMCPDrawn(rec, who.KeyID, base, media.AskedTier(tier, a.Size))
+		return s.imageMCPDrawn(rec, who.KeyID, base, imagegen.AskedTier(tier, a.Size))
 	})
 	return j, nil
 }
@@ -432,7 +432,7 @@ func (s *Server) imageMCPDrawn(rec *replyRecorder, key, base, tier string) map[s
 		if !strings.HasPrefix(mt, "image/") {
 			mt = "image/png"
 		}
-		pixels = append(pixels, media.PixelsOf(img))
+		pixels = append(pixels, imagegen.PixelsOf(img))
 		urls = append(urls, base+ImageMCPFiles+s.imageMCPKeepFile(img, mt, key))
 		inline := len(img) <= imageMCPInline
 		if inline {
@@ -455,7 +455,7 @@ func (s *Server) imageMCPDrawn(rec *replyRecorder, key, base, tier string) map[s
 	for _, u := range urls {
 		fmt.Fprintf(&b, "- %s\n", u)
 	}
-	b.WriteString(media.PixelsSaid(pixels, tier))
+	b.WriteString(imagegen.PixelsSaid(pixels, tier))
 	if len(content) < len(urls) {
 		fmt.Fprintf(&b, "Images over %d MB are only at their URL.\n", imageMCPInline>>20)
 	}

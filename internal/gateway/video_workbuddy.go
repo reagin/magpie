@@ -43,6 +43,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -148,7 +149,7 @@ func wbResolutionFor(size string, rs []string) string {
 
 // wbVideoText reads a field of the caller's own that WorkBuddy takes as
 // text.
-func wbVideoText(f media.Filming, k string) (string, bool, error) {
+func wbVideoText(f videogen.Filming, k string) (string, bool, error) {
 	v, ok := f.Extra[k]
 	if !ok || v == nil {
 		return "", false, nil
@@ -166,7 +167,7 @@ func wbVideoText(f media.Filming, k string) (string, bool, error) {
 // when the caller gave a URL, as WorkBuddy's CLI fetches them). What the
 // model can't take is said here, before WorkBuddy is asked and anything
 // is spent.
-func wbVideoBody(ctx context.Context, tr media.Transport, model string, m wbImageModel, f media.Filming) ([]byte, error) {
+func wbVideoBody(ctx context.Context, tr media.Transport, model string, m wbImageModel, f videogen.Filming) ([]byte, error) {
 	spec := wbVideoSpec{}
 	if m.Video != nil {
 		spec = *m.Video
@@ -205,7 +206,7 @@ func wbVideoBody(ctx context.Context, tr media.Transport, model string, m wbImag
 	// the length: the spec's default, or one within its range
 	seconds := cmp.Or(spec.DefaultSeconds, 5)
 	if f.Seconds != "" {
-		n, err := media.ParseSeconds(strings.TrimSpace(f.Seconds))
+		n, err := videogen.ParseSeconds(strings.TrimSpace(f.Seconds))
 		if err != nil {
 			return nil, err
 		}
@@ -365,9 +366,9 @@ func wbVideoStarted(p provider.Provider, model string, b []byte) ([]byte, error)
 }
 
 // wbVideoStatus asks WorkBuddy how a video task is going, as a videoState.
-func wbVideoStatus(ctx context.Context, tr media.Transport, p provider.Provider, vendorID string) (media.VideoState, int, error) {
-	var st media.VideoState
-	model, task, ok := media.DashScopeTask(vendorID)
+func wbVideoStatus(ctx context.Context, tr media.Transport, p provider.Provider, vendorID string) (videogen.State, int, error) {
+	var st videogen.State
+	model, task, ok := videogen.DashScopeTask(vendorID)
 	if !ok {
 		return st, 404, errors.New("this isn't the id of a video magpie started at WorkBuddy")
 	}
@@ -424,22 +425,22 @@ func wbVideoStatus(ctx context.Context, tr media.Transport, p provider.Provider,
 // wbVideos is a WorkBuddy plan's: the video models its config lists, at
 // <base>/videos/generations, on the plan's accounts as it draws; a refusal
 // comes as a 200 whose code isn't 0
-var wbVideos = media.VideoAPI{
+var wbVideos = videogen.API{
 	Name:   "WorkBuddy",
 	Makes:  func(p provider.Provider, _ string) bool { return media.FilmsWorkBuddy(p) },
 	Models: func(p provider.Provider, _ func() []catalog.Model) []catalog.Model { return wbVideomakers(p) },
-	Pick:   media.PickAccounts,
+	Pick:   videogen.PickAccounts,
 	Keyed:  true,
-	Start: func(ctx context.Context, tr media.Transport, p provider.Provider, model string, f media.Filming) (media.VideoRequest, error) {
+	Start: func(ctx context.Context, tr media.Transport, p provider.Provider, model string, f videogen.Filming) (videogen.Request, error) {
 		m, ok, err := wbVideoModel(ctx, tr, p, model)
 		if !ok {
 			if err != nil {
-				return media.VideoRequest{}, media.VideoFail{Code: 502, Err: err}
+				return videogen.Request{}, videogen.Fail{Code: 502, Err: err}
 			}
-			return media.VideoRequest{}, media.ErrUnfit
+			return videogen.Request{}, videogen.ErrUnfit
 		}
 		body, err := wbVideoBody(ctx, tr, model, m, f)
-		return media.VideoRequest{At: strings.TrimRight(p.Base(provider.Chat), "/") + "/videos/generations", Body: body, Field: "task_id"}, err
+		return videogen.Request{At: strings.TrimRight(p.Base(provider.Chat), "/") + "/videos/generations", Body: body, Field: "task_id"}, err
 	},
 	Accept: func(p provider.Provider, model string, b []byte, code int, err error) ([]byte, int, error) {
 		if err != nil {
@@ -450,7 +451,7 @@ var wbVideos = media.VideoAPI{
 		}
 		return b, code, nil
 	},
-	Status: func(ctx context.Context, tr media.Transport, p provider.Provider, vendorID string) (media.VideoState, int, error) {
+	Status: func(ctx context.Context, tr media.Transport, p provider.Provider, vendorID string) (videogen.State, int, error) {
 		return wbVideoStatus(ctx, tr, p, vendorID)
 	},
 }

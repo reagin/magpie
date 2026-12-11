@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -225,14 +226,14 @@ func TestDashScopeSaysWhy(t *testing.T) {
 func TestDashScopeDrawsScoped(t *testing.T) {
 	ds := provider.Provider{Preset: "qwen-token-plan", Chat: "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"}
 	for _, m := range []string{"qwen-image-3.0-pro", "qwen-image-edit-plus", "wan2.7-image", "wan2.7-image-pro"} {
-		if !media.DashScopeDraws(ds, m) {
+		if !imagegen.DashScopeDraws(ds, m) {
 			t.Errorf("%s isn't drawn natively", m)
 		}
 	}
-	if media.DashScopeDraws(ds, "wan2.2-t2i-flash") {
+	if imagegen.DashScopeDraws(ds, "wan2.2-t2i-flash") {
 		t.Error("an older Wan model is drawn on the multimodal API")
 	}
-	if media.DashScopeDraws(provider.Provider{Chat: "https://relay.example.com/v1"}, "qwen-image-3.0-pro") {
+	if imagegen.DashScopeDraws(provider.Provider{Chat: "https://relay.example.com/v1"}, "qwen-image-3.0-pro") {
 		t.Error("a relay is drawn on DashScope's API")
 	}
 	for base, want := range map[string]string{

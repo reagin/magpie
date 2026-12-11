@@ -465,7 +465,7 @@ type Served struct {
 // the fixes since reached their requests. Its version tells it apart.
 func ServedBy() Served { return ServedAt(URL()) }
 
-// servedAt is ServedBy for the magpie at base.
+// ServedAt is ServedBy for the magpie at base.
 func ServedAt(base string) Served {
 	c := &http.Client{Timeout: 700 * time.Millisecond}
 	res, err := c.Get(base + "/")

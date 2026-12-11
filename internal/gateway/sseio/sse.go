@@ -100,7 +100,7 @@ func (s *Writer) flush() {
 	}
 }
 
-// quiet is how long the client has had nothing from s; a stream not yet
+// Quiet is how long the client has had nothing from s; a stream not yet
 // begun has been quiet for ever.
 func (s *Writer) Quiet() time.Duration {
 	if !s.Begun {
@@ -109,7 +109,7 @@ func (s *Writer) Quiet() time.Duration {
 	return time.Since(s.wrote)
 }
 
-// comment writes an SSE comment, which every event stream reader skips:
+// Comment writes an SSE comment, which every event stream reader skips:
 // no event, only the news that the stream is alive. No blank line after
 // it: openai-go v2 (Crush) reads a blank line as an event even with no
 // data, and fails on it ("unexpected end of JSON input").
@@ -120,7 +120,7 @@ func (s *Writer) Comment(text string) {
 	s.wrote = time.Now()
 }
 
-// event writes one event; a JSON-marshallable value or a raw string.
+// Event writes one event; a JSON-marshallable value or a raw string.
 func (s *Writer) Event(name string, v any) {
 	s.Begin()
 	s.w.Write(Bytes(name, v))

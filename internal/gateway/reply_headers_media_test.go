@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
+	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -92,7 +93,7 @@ func TestReplyHeadersOnVideos(t *testing.T) {
 				p := mediaHeaderVendor(t, "studio", code, true)
 				method, path, body := http.MethodPost, "/v1/videos", `{"model":"studio/vid-1","prompt":"a blue bird"}`
 				if phase != "create" {
-					method, path, body = http.MethodGet, "/v1/videos/"+media.CustomVideoID(p, "vid_1", time.Now()), ""
+					method, path, body = http.MethodGet, "/v1/videos/"+videogen.CustomID(p, "vid_1", time.Now()), ""
 					if phase == "content" {
 						path += "/content"
 					}
@@ -266,13 +267,13 @@ func parallelImageReplyHeaders(t *testing.T, failure string, late, allFailed boo
 	ctx := withReplySink(context.Background(), p.ID, heard.put)
 	firstDone := make(chan struct{})
 	var started atomic.Int32
-	out, code, err := s.eachDrawing(ctx, 2, func(ctx context.Context) (media.Drawn, int, error) {
+	out, code, err := s.eachDrawing(ctx, 2, func(ctx context.Context) (imagegen.Drawn, int, error) {
 		if started.Add(1) == 1 {
 			defer close(firstDone)
 		} else {
 			<-firstDone // the second branch starts after the first reply was collected
 		}
-		return s.drawChat(ctx, p, "painter-image-preview", media.Drawing{N: 1, Prompt: "a blue bird"})
+		return s.drawChat(ctx, p, "painter-image-preview", imagegen.Drawing{N: 1, Prompt: "a blue bird"})
 	})
 	if allFailed {
 		if err == nil || code != http.StatusBadRequest || len(out.Images) != 0 || sent.Load() != 2 {
@@ -370,7 +371,7 @@ func TestNativeVideoReplyHeadersComeFromStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := New().Handler()
-	id := media.VideoID(p, "native-task", time.Now())
+	id := videogen.ID(p, "native-task", time.Now())
 	for _, suffix := range []string{"", "/content"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/videos/"+id+suffix, nil))

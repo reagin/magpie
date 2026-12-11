@@ -1,4 +1,4 @@
-package media
+package imagegen
 
 // DashScope (Alibaba Cloud Model Studio, Bailian, the Qwen AI platform and
 // Qwen Cloud, pay as you go and Token Plan alike) draws its Qwen-Image,
@@ -28,10 +28,11 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// dashScopeDraws is whether model draws on DashScope's multimodal-
+// DashScopeDraws is whether model draws on DashScope's multimodal-
 // generation API: the Qwen-Image models (qwen-image-3.0-pro, qwen-image-
 // edit-plus…), Wan 2.7's and 2.6's image ones (wan2.6-t2i, wan2.6-image)
 // and Z-Image (z-image-turbo, #7834).
@@ -39,7 +40,7 @@ import (
 // are left as they were.
 func DashScopeDraws(p provider.Provider, model string) bool {
 	m := strings.ToLower(model)
-	return DashScope(p) && (strings.HasPrefix(m, "qwen-image") || strings.HasPrefix(m, "wan2.7-image") ||
+	return media.DashScope(p) && (strings.HasPrefix(m, "qwen-image") || strings.HasPrefix(m, "wan2.7-image") ||
 		strings.HasPrefix(m, "wan2.6-t2i") || strings.HasPrefix(m, "wan2.6-image") ||
 		m == "z-image" || strings.HasPrefix(m, "z-image-"))
 }
@@ -57,7 +58,7 @@ func dashScopeSize(size string) (string, error) {
 	return strings.ReplaceAll(strings.ToLower(size), "x", "*"), nil
 }
 
-// dashScopeBody is d as the multimodal-generation API takes it.
+// DashScopeBody is d as the multimodal-generation API takes it.
 func DashScopeBody(model string, d Drawing) ([]byte, error) {
 	if d.Mask != nil {
 		return nil, errors.New("DashScope's image models take no mask: say in the prompt which part of the image to change")
@@ -78,7 +79,7 @@ func DashScopeBody(model string, d Drawing) ([]byte, error) {
 	params := map[string]any{"watermark": false}
 	if v, ok := d.Extra["watermark"]; ok {
 		if d.Form {
-			v = FormValue("watermark", v, nil)
+			v = media.FormValue("watermark", v, nil)
 		}
 		if on, isBool := v.(bool); isBool {
 			params["watermark"] = on
@@ -103,10 +104,10 @@ func drawDashScope(ctx context.Context, tr Transport, p provider.Provider, model
 		return Drawn{}, http.StatusBadRequest, err
 	}
 	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
-	url := DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation"
+	url := media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation"
 	b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 	if err != nil {
-		if said := DashScopeSaid(b); said != "" {
+		if said := media.DashScopeSaid(b); said != "" {
 			err = fmt.Errorf("%s: %d %s: %s", provider.HostOf(url), code, http.StatusText(code), said)
 		}
 		return Drawn{}, code, err
@@ -139,7 +140,7 @@ func readDashScopeAnswer(tr Transport, url string, b []byte, code int) (Drawn, i
 		for _, part := range c.Message.Content {
 			switch {
 			case part.Image != "":
-				out.Images = append(out.Images, Picture{URL: part.Image})
+				out.Images = append(out.Images, media.Picture{URL: part.Image})
 			case strings.TrimSpace(part.Text) != "":
 				texts = append(texts, part.Text)
 			}
@@ -150,7 +151,7 @@ func readDashScopeAnswer(tr Transport, url string, b []byte, code int) (Drawn, i
 	}
 	out.Text = strings.Join(texts, "\n")
 	if len(out.Images) == 0 {
-		said := DashScopeSaid(b)
+		said := media.DashScopeSaid(b)
 		if said == "" {
 			said = out.Text
 		}

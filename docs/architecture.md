@@ -12,7 +12,7 @@
 | 领域 | `provider/`、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
-| 网关领域 | `gateway/media`；计划中：`gateway/wire/*`、`gateway/search`、`gateway/mcp`、`gateway/hub`、`gateway/backend/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
+| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`；计划中：`gateway/wire/*`、`gateway/search`、`gateway/mcp`、`gateway/hub`、`gateway/backend/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
 
 测试专用的 `gateway/gwtest` 不在分层里：只有测试导入它，它可以导入任何下层的包。
@@ -20,7 +20,9 @@
 规则：
 
 - 只能依赖同层或下层的包；同一层的子包之间不互相导入。
-- 子包绝不导入它的父包：`gateway/*` 不导入 `gateway`，由 `gateway` 导入它们。
+- 目录上的依赖是单向的，方向由父包是什么决定：
+  - 父包是组装层时，子包在它之下：`gateway/*` 绝不导入 `gateway`，由 `gateway` 导入它们；
+  - 父包是一组子包共用的基础时，子包在它之上：`media/videogen`、`media/imagegen` 导入 `media`，`media` 不导入它们。
 - 子包需要上层的能力（发请求、记录用量、读设置）时，自己定义一个窄接口，通常叫 `Host` 或 `Transport`，由上层实现后传入。
 - 下层不认识上层的类型。需要替上层保存东西时，提供通用的存取函数，例如 `fastjson.KeepWithHeld` 存任意值。
 
@@ -28,6 +30,7 @@
 
 - `doc.go` 只写包说明：做什么、不做什么。
 - 一个文件一件事：一家供应商一个文件，几家共用的类型和入口放在与包同名的文件里。
+- 目录体现关联：一个目录里同一种结构的文件多了（例如各家的视频文件和各家的图片文件混在一起），就按它们的关联拆成子包，每个子包里再一家一个文件；几个文件里重复的样板（每家都有的“认主机、取根地址、判断是否自家密钥”）收成一张表（`media.Vendor`）。
 - 导出名不重复包名：写 `fastjson.Decode`，不写 `fastjson.DecodeJSON`。
 - 只导出包外用到的名字。只给测试用的钩子在注释里写明。
 - 缓存、钩子这类包级状态留在包内，对外只给函数，不暴露结构体内部。
@@ -50,7 +53,7 @@
    - 把留不下的方法改成函数（`mvpkg detach`）；
    - 拆分混了两层内容的结构体，先拆它的字面量（`mvpkg splitlit`），再拆类型；
    - 把下沉代码对上层类型的引用改成通用接口，共用的测试数据移到 `gwtest`。
-2. 用 `tools/mvpkg` 搬迁。先不带 `-apply` 运行：它按类型信息列出会移走的测试、要导出的名字（加 `-why` 说明谁在用），以及挡住搬迁的引用和撞名。确认后带上 `-rename` 起好的名字和 `-apply` 执行：所有文件先移动，再写改动，出错时不会留下改了一半的包。执行完它打印包级名字的新旧对照，用 `comments` 子命令把注释里的旧名字也改掉。
+2. 用 `tools/mvpkg` 搬迁。先不带 `-apply` 运行：它按类型信息列出会移走的测试、要导出的名字（加 `-why` 说明谁在用），以及挡住搬迁的引用、撞名和会被局部变量遮住的包名。确认后带上 `-rename` 起好的名字和 `-apply` 执行：所有文件先移动，再写改动，出错时不会留下改了一半的包；模块里其他导入原包的包（测试也算）用到搬走的名字的地方一并改写。子包要导入原包时（父包是共用基础的情况）加 `-up`：搬走的代码用到留下的名字时改成带包名的写法，没导出的就导出，而留下的代码不能再用搬走的名字。执行完它打印包级名字的新旧对照，用 `comments` 子命令把注释里的旧名字也改掉（`-in` 给出导入方的目录），再用 `docnames` 把文档注释开头的名字改成导出后的写法。只测子包的测试用 `movetests` 移进子包。
 3. 运行 `go vet` 和全量测试，再同步文档：本文的分层表和阶段表、README 的目录结构。最后运行 `mvpkg -dir . docs`，它核对两份文档里写到的目录和包都确实存在。
 
 `tools/mvpkg` 是一个独立模块，有自己的 `go.mod`，不进入主程序，也不改变主模块的依赖。
@@ -61,7 +64,7 @@
 | --- | --- | --- |
 | 1 | `gateway/fastjson`：请求体的 JSON 读写；`gateway/gwtest`：共用测试数据 | 已完成 |
 | 2 | `gateway/ir`：统一中间表示，`Request` 拆成 `ir.Request` 和内嵌它的 gateway `Request`；`gateway/sseio`：SSE 读写 | 已完成 |
-| 3 | `gateway/media`：媒体供应商的适配器，经 `Transport` 发请求；视频、图片已拆出，语音、检索待做 | 进行中 |
+| 3 | `gateway/media`：媒体供应商的适配器，经 `Transport` 发请求；视频、图片已拆出，各成 `videogen`、`imagegen` 子包；语音、检索待做 | 进行中 |
 | 4 | `gateway/search`、`gateway/mcp`、`gateway/hub` | 待做 |
 | 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
 | 6 | `gateway/backend`：codex、claude、copilot 等订阅后端 | 待做 |

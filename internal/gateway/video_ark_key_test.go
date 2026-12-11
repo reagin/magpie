@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -95,7 +96,7 @@ func TestArkKeyMakesSeedanceVideos(t *testing.T) {
 		t.Fatalf("create: %d %s", code, raw)
 	}
 	id, _ := obj["id"].(string)
-	if !strings.HasPrefix(id, "video_ark.cgt-20261008165954-4sc9n.") || !strings.HasSuffix(id, "."+media.KeyMark(*p)) {
+	if !strings.HasPrefix(id, "video_ark.cgt-20261008165954-4sc9n.") || !strings.HasSuffix(id, "."+videogen.KeyMark(*p)) {
 		t.Fatalf("id %q doesn't name Ark's task and the key", id)
 	}
 	code, obj, raw, _ = request(t, s, http.MethodGet, "/v1/videos/"+id, "", "")

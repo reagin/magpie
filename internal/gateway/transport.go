@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -22,7 +22,7 @@ func (t serverTransport) FetchPicture(ctx context.Context, url string) ([]byte, 
 
 func (t serverTransport) Client() *http.Client { return t.s.client }
 
-func (t serverTransport) Each(ctx context.Context, n int, ask func(context.Context) (media.Drawn, int, error)) (media.Drawn, int, error) {
+func (t serverTransport) Each(ctx context.Context, n int, ask func(context.Context) (imagegen.Drawn, int, error)) (imagegen.Drawn, int, error) {
 	return t.s.eachDrawing(ctx, n, ask)
 }
 

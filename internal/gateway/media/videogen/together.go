@@ -1,4 +1,4 @@
-package media
+package videogen
 
 // Together AI makes videos at its own asynchronous API (docs.together.ai
 // create-videos and get-videos-id, read 12-11):
@@ -20,18 +20,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// isTogetherHost is whether host is Together AI's API. A var so tests can
-// point a provider at a fake server.
-var IsTogetherHost = func(host string) bool { return host == "api.together.xyz" || host == "api.together.ai" }
-
-// togetherRoot is Together AI's API p's key is for.
-func TogetherRoot(p provider.Provider) string { return hostRoot(p, IsTogetherHost) }
-
-// togetherKey is whether p is a Together AI API key.
-func TogetherKey(p provider.Provider) bool { return apiKeyVendor(p) && TogetherRoot(p) != "" }
 
 // togetherVideoBody is f as Together's videos API takes it: the size as
 // width and height, or a ratio as the ratio, the length as a string of
@@ -53,7 +44,7 @@ func togetherVideoBody(model string, f Filming) ([]byte, error) {
 	if f.Seconds != "" {
 		req["seconds"] = strings.TrimSpace(f.Seconds)
 	}
-	media := map[string]any{}
+	items := map[string]any{}
 	var frames []map[string]string
 	if f.Start != nil {
 		frames = append(frames, map[string]string{"input_image": f.Start.DataURL(), "frame": "first"})
@@ -62,22 +53,22 @@ func togetherVideoBody(model string, f Filming) ([]byte, error) {
 		frames = append(frames, map[string]string{"input_image": f.End.DataURL(), "frame": "last"})
 	}
 	if len(frames) > 0 {
-		media["frame_images"] = frames
+		items["frame_images"] = frames
 	}
 	if len(f.References) > 0 {
 		refs := make([]string, len(f.References))
 		for i, pic := range f.References {
 			refs[i] = pic.DataURL()
 		}
-		media["reference_images"] = refs
+		items["reference_images"] = refs
 	}
-	if len(media) > 0 {
-		req["media"] = media
+	if len(items) > 0 {
+		req["media"] = items
 	}
 	for k, v := range f.Extra {
 		if _, set := req[k]; !set {
 			if f.Form {
-				v = FormValue(k, v, []string{"negative_prompt", "resolution", "ratio", "output_format"})
+				v = media.FormValue(k, v, []string{"negative_prompt", "resolution", "ratio", "output_format"})
 			}
 			req[k] = v
 		}
@@ -86,7 +77,7 @@ func togetherVideoBody(model string, f Filming) ([]byte, error) {
 }
 
 // togetherState is a Together video job as GET /v2/videos/<id> answers it.
-func togetherState(b []byte) (VideoState, error) {
+func togetherState(b []byte) (State, error) {
 	var r struct {
 		Model   string `json:"model"`
 		Status  string `json:"status"`
@@ -98,7 +89,7 @@ func togetherState(b []byte) (VideoState, error) {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	var st VideoState
+	var st State
 	if err := json.Unmarshal(b, &r); err != nil || r.Status == "" {
 		return st, fmt.Errorf("its answer isn't a video job's: %.200s", b)
 	}
@@ -120,21 +111,21 @@ func togetherState(b []byte) (VideoState, error) {
 
 // togetherVideos is a Together AI key's videos API: the models its preset
 // names, and those the user marks Video, a job of the key's account
-var togetherVideos = VideoAPI{
+var togetherVideos = API{
 	Name:   "Together AI",
 	Makes:  planVideomaker,
 	Models: PlanModels,
 	Pick:   PickKeys,
 	Keyed:  true,
 	ids:    idBase64,
-	Start: func(_ context.Context, _ Transport, p provider.Provider, model string, f Filming) (VideoRequest, error) {
+	Start: func(_ context.Context, _ media.Transport, p provider.Provider, model string, f Filming) (Request, error) {
 		body, err := togetherVideoBody(model, f)
-		return VideoRequest{At: TogetherRoot(p) + "/v2/videos", Body: body, Field: "id"}, err
+		return Request{At: media.Together.Root(p) + "/v2/videos", Body: body, Field: "id"}, err
 	},
-	Status: func(ctx context.Context, tr Transport, p provider.Provider, id string) (VideoState, int, error) {
-		b, code, err := videoGet(ctx, tr, p, TogetherRoot(p)+"/v2/videos/"+videoPathID(id))
+	Status: func(ctx context.Context, tr media.Transport, p provider.Provider, id string) (State, int, error) {
+		b, code, err := videoGet(ctx, tr, p, media.Together.Root(p)+"/v2/videos/"+videoPathID(id))
 		if err != nil {
-			return VideoState{}, code, err
+			return State{}, code, err
 		}
 		st, err := togetherState(b)
 		if err != nil {

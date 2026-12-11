@@ -21,9 +21,14 @@ func TestNoCommandBypassesProc(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			// third_party/clipboard is a separate vendored module (cannot import
-			// internal/platform/proc); on Windows it calls user32 directly with no exec.
-			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || path == filepath.Join(root, "internal", "platform", "proc") || path == filepath.Join(root, "internal", "platform", "testenv") || path == filepath.Join(root, "third_party", "clipboard")) {
+			// a folder with its own go.mod is a module of its own, never built
+			// into magpie and unable to import internal/platform/proc: a
+			// vendored library under third_party, or a tool under tools
+			// (mvpkg, which runs git mv)
+			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil && path != root {
+				return filepath.SkipDir
+			}
+			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || path == filepath.Join(root, "internal", "platform", "proc") || path == filepath.Join(root, "internal", "platform", "testenv")) {
 				return filepath.SkipDir
 			}
 			return nil

@@ -358,7 +358,7 @@ func withDisplay(body []byte, all bool) []byte {
 	default:
 		delete(v.Thinking, "display")
 	}
-	return withFields(body, map[string]any{"thinking": v.Thinking})
+	return fastjson.WithFields(body, map[string]any{"thinking": v.Thinking})
 }
 
 // hasTurnEffort is a request with an output_config on one of its messages.
@@ -409,7 +409,7 @@ func withoutTurnEffort(body []byte) []byte {
 		}
 		out = append(out, b)
 	}
-	return withFields(body, map[string]any{"messages": out})
+	return fastjson.WithFields(body, map[string]any{"messages": out})
 }
 
 // withSystemOnTop is body with no system message inside messages: the text
@@ -466,7 +466,7 @@ func withSystemOnTop(body []byte) []byte {
 		}
 		fields["system"] = append(top, moved...)
 	}
-	return withFields(body, fields)
+	return fastjson.WithFields(body, fields)
 }
 
 // emptyContent is a message's content with nothing in it: missing, "", or
@@ -592,7 +592,7 @@ func withoutDeferredTools(body []byte) []byte {
 	if len(tools) != len(v.Tools) {
 		fields["tools"] = tools
 	}
-	return withFields(body, fields)
+	return fastjson.WithFields(body, fields)
 }
 
 // resultDefinitionRef is a tool_result whose content carries a
@@ -771,7 +771,7 @@ func withRefsSaid(body []byte) []byte {
 		}
 		out = append(out, nb)
 	}
-	return withFields(body, map[string]any{"messages": out})
+	return fastjson.WithFields(body, map[string]any{"messages": out})
 }
 
 // refsRefused is a refusal that names tool_reference other than as what
@@ -917,7 +917,7 @@ func withRefsAsText(body []byte) []byte {
 	if toolsChanged {
 		fields["tools"] = tools
 	}
-	return withFields(body, fields)
+	return fastjson.WithFields(body, fields)
 }
 
 // placeholderTool is the tool Claude Code keeps on the list while tool
@@ -985,7 +985,7 @@ func withToolsDeclared(body []byte) []byte {
 		// tool_choice naming one
 		return withoutFields(body, "tools", "tool_choice")
 	}
-	return withFields(body, map[string]any{"tools": tools})
+	return fastjson.WithFields(body, map[string]any{"tools": tools})
 }
 
 // deferredOutUpFront is a provider sent no deferred-tool block from the

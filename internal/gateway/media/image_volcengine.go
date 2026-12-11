@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // Volcengine Ark's images API (火山方舟 图片生成 API, POST
 // <base>/images/generations, https://www.volcengine.com/docs/82379/1541523)
@@ -33,7 +33,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -67,15 +67,15 @@ func arkSize(size string) (string, error) {
 // from a multipart form.
 var arkImageTextFields = []string{"model", "prompt", "size", "sequential_image_generation", "output_format", "background", "response_format"}
 
-// arkBody is d as Ark's images API takes it, for one request.
-func arkBody(model string, d drawing) ([]byte, error) {
+// ArkBody aspectOf=AspectOf chatImageConfig=ChatImageConfig dashScopeBody=DashScopeBody dashScopeDraws=DashScopeDraws drawArk=DrawArk drawOpenRouterImages=DrawOpenRouterImages drawWaitOf=DrawWaitOf drawWithin=DrawWithin drawing=Drawing drawn=Drawn drawsCodex=DrawsCodex drawsCopilot=DrawsCopilot drawsMiniMax=DrawsMiniMax givenTo=GivenTo grokAspects=GrokAspects grokImagesReq=GrokImagesReq imageSizeOf=ImageSizeOf imagesAPISize=ImagesAPISize imagesBase=ImagesBase imagesVendors=ImageVendors inline=Inline isModelScope=IsModelScope isOpenRouter=IsOpenRouter minimaxDrawers=MinimaxDrawers minimaxH3Body=MinimaxH3Body minimaxH3Size=MinimaxH3Size minimaxShape=MinimaxShape modelScopeBusy=ModelScopeBusy modelScopePoll=ModelScopePoll openRouterImagesReq=OpenRouterImagesReq openRouterSize=OpenRouterSize readImagesAnswer=ReadImagesAnswer senseNovaDrawer=SenseNovaDrawer takesImageSize=TakesImageSize tierRefused=TierRefused vendorMessage=VendorMessage vendorSaid=VendorSaid videoBusy=Busy is d as Ark's images API takes it, for one request.
+func ArkBody(model string, d Drawing) ([]byte, error) {
 	if d.Mask != nil {
 		return nil, errors.New("Volcengine's images API takes no mask: say in the prompt which part of the image to change")
 	}
 	if d.Markup != nil {
 		return nil, errors.New("Volcengine's images API takes no markup layer: say in the prompt what to change")
 	}
-	size, err := seedreamSize(model, d.shape(), d.Tier)
+	size, err := seedreamSize(model, d.Shape(), d.Tier)
 	if d.Tier == "" {
 		size, err = arkSize(d.Size)
 	}
@@ -90,7 +90,7 @@ func arkBody(model string, d drawing) ([]byte, error) {
 	req := map[string]any{"watermark": false}
 	for k, v := range d.Extra {
 		if d.Form {
-			v = media.FormValue(k, v, arkImageTextFields)
+			v = FormValue(k, v, arkImageTextFields)
 		}
 		req[k] = v
 	}
@@ -133,18 +133,18 @@ func arkBody(model string, d drawing) ([]byte, error) {
 }
 
 // drawArk asks Ark's images API once for each of d's images.
-func (s *Server) drawArk(ctx context.Context, p provider.Provider, model string, d drawing) (drawn, int, error) {
-	body, err := arkBody(model, d)
+func DrawArk(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
+	body, err := ArkBody(model, d)
 	if err != nil {
-		return drawn{}, http.StatusBadRequest, err
+		return Drawn{}, http.StatusBadRequest, err
 	}
-	body = rewriteModel(body, provider.UpstreamName(p, model))
+	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
 	url := cmp.Or(p.MediaBase(), strings.TrimRight(p.Base(provider.Chat), "/"), strings.TrimRight(p.Base(provider.Responses), "/")) + "/images/generations"
-	return s.eachDrawing(ctx, max(d.N, 1), func(ctx context.Context) (drawn, int, error) {
-		b, code, err := s.send(ctx, p, url, "application/json", body, true)
+	return tr.Each(ctx, max(d.N, 1), func(ctx context.Context) (Drawn, int, error) {
+		b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 		if err != nil {
-			return drawn{}, code, err
+			return Drawn{}, code, err
 		}
-		return readImagesAnswer(p, url, b, code)
+		return ReadImagesAnswer(tr, p, url, b, code)
 	})
 }

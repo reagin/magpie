@@ -246,7 +246,7 @@ func autoModeClassifierBody(model string, body []byte) []byte {
 	if asked <= 0 || asked >= classifierRoom {
 		return body
 	}
-	return withFields(body, map[string]any{"max_tokens": asked + classifierRoom})
+	return fastjson.WithFields(body, map[string]any{"max_tokens": asked + classifierRoom})
 }
 
 // autoModeClassifierAsk reports whether body, a Messages API request, is

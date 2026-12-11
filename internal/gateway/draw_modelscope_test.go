@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -108,10 +109,10 @@ func modelScoped(t *testing.T) (*Server, *modelScope) {
 	up := httptest.NewServer(m)
 	t.Cleanup(up.Close)
 	m.url = up.URL
-	was, poll, busy := isModelScope, modelScopePoll, modelScopeBusy
-	isModelScope = func(p provider.Provider) bool { return p.ID == "ms" }
-	modelScopePoll, modelScopeBusy = 5*time.Millisecond, []time.Duration{5 * time.Millisecond, 5 * time.Millisecond}
-	t.Cleanup(func() { isModelScope, modelScopePoll, modelScopeBusy = was, poll, busy })
+	was, poll, busy := media.IsModelScope, media.ModelScopePoll, media.ModelScopeBusy
+	media.IsModelScope = func(p provider.Provider) bool { return p.ID == "ms" }
+	media.ModelScopePoll, media.ModelScopeBusy = 5*time.Millisecond, []time.Duration{5 * time.Millisecond, 5 * time.Millisecond}
+	t.Cleanup(func() { media.IsModelScope, media.ModelScopePoll, media.ModelScopeBusy = was, poll, busy })
 	if err := provider.Save(provider.Provider{ID: "ms", Name: "ModelScope", Chat: up.URL + "/v1", Key: "key", Models: []string{"Qwen/Qwen-Image-2.1"}}); err != nil {
 		t.Fatal(err)
 	}

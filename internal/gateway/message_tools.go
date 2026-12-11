@@ -88,7 +88,7 @@ func liftMessageTools(body []byte) []byte {
 	if len(tools) > 0 {
 		fields["tools"] = tools
 	}
-	return withFields(body, fields)
+	return fastjson.WithFields(body, fields)
 }
 
 // chatToolKey is a Chat tool's name, a hosted tool's without one by its

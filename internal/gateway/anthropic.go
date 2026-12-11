@@ -653,7 +653,7 @@ func thinkingOffWithLong(body []byte, keepLong bool) ([]byte, *fastjson.LongFact
 	// added at the end, the rest left byte for byte as the agent sent it
 	b := bytes.TrimRight(body, " \t\r\n")
 	if len(b) < 2 || b[len(b)-1] != '}' {
-		return withFields(body, map[string]any{"thinking": map[string]any{"type": "disabled"}}), nil
+		return fastjson.WithFields(body, map[string]any{"thinking": map[string]any{"type": "disabled"}}), nil
 	}
 	needComma := len(oldMembers) > 0
 	if oldMembers == nil {
@@ -929,7 +929,7 @@ func asAdaptive(body []byte) []byte {
 			fields["output_config"] = oc
 		}
 	}
-	return withFields(body, fields)
+	return fastjson.WithFields(body, fields)
 }
 
 // claudeLine finds a Claude model's family and version however a relay
@@ -1108,7 +1108,7 @@ func withBetweenTools(body []byte) ([]byte, bool) {
 		oc["effort"] = "high"
 		fields["output_config"] = oc
 	}
-	return withFields(body, fields), true
+	return fastjson.WithFields(body, fields), true
 }
 
 // samplingRefused is a Claude that answers temperature, top_p or top_k
@@ -1278,7 +1278,7 @@ func withOutputEffort(body []byte, levels []string) []byte {
 		oc = map[string]any{}
 	}
 	oc["effort"] = ir.FitEffort(e, levels)
-	return withFields(body, map[string]any{"output_config": oc})
+	return fastjson.WithFields(body, map[string]any{"output_config": oc})
 }
 
 // imageBlock is an image as an Anthropic block: inline, or by its URL.

@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // DashScope (Alibaba Cloud Model Studio, Bailian, the Qwen AI platform and
 // Qwen Cloud, pay as you go and Token Plan alike) draws its Qwen-Image,
@@ -27,7 +27,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -37,9 +37,9 @@ import (
 // and Z-Image (z-image-turbo, #7834).
 // Older Wan text-to-image models draw on another, asynchronous API and
 // are left as they were.
-func dashScopeDraws(p provider.Provider, model string) bool {
+func DashScopeDraws(p provider.Provider, model string) bool {
 	m := strings.ToLower(model)
-	return media.DashScope(p) && (strings.HasPrefix(m, "qwen-image") || strings.HasPrefix(m, "wan2.7-image") ||
+	return DashScope(p) && (strings.HasPrefix(m, "qwen-image") || strings.HasPrefix(m, "wan2.7-image") ||
 		strings.HasPrefix(m, "wan2.6-t2i") || strings.HasPrefix(m, "wan2.6-image") ||
 		m == "z-image" || strings.HasPrefix(m, "z-image-"))
 }
@@ -58,7 +58,7 @@ func dashScopeSize(size string) (string, error) {
 }
 
 // dashScopeBody is d as the multimodal-generation API takes it.
-func dashScopeBody(model string, d drawing) ([]byte, error) {
+func DashScopeBody(model string, d Drawing) ([]byte, error) {
 	if d.Mask != nil {
 		return nil, errors.New("DashScope's image models take no mask: say in the prompt which part of the image to change")
 	}
@@ -78,7 +78,7 @@ func dashScopeBody(model string, d drawing) ([]byte, error) {
 	params := map[string]any{"watermark": false}
 	if v, ok := d.Extra["watermark"]; ok {
 		if d.Form {
-			v = media.FormValue("watermark", v, nil)
+			v = FormValue("watermark", v, nil)
 		}
 		if on, isBool := v.(bool); isBool {
 			params["watermark"] = on
@@ -97,26 +97,26 @@ func dashScopeBody(model string, d drawing) ([]byte, error) {
 	})
 }
 
-func (s *Server) drawDashScope(ctx context.Context, p provider.Provider, model string, d drawing) (drawn, int, error) {
-	body, err := dashScopeBody(model, d)
+func drawDashScope(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
+	body, err := DashScopeBody(model, d)
 	if err != nil {
-		return drawn{}, http.StatusBadRequest, err
+		return Drawn{}, http.StatusBadRequest, err
 	}
-	body = rewriteModel(body, provider.UpstreamName(p, model))
-	url := media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation"
-	b, code, err := s.send(ctx, p, url, "application/json", body, true)
+	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+	url := DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation"
+	b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 	if err != nil {
-		if said := media.DashScopeSaid(b); said != "" {
+		if said := DashScopeSaid(b); said != "" {
 			err = fmt.Errorf("%s: %d %s: %s", provider.HostOf(url), code, http.StatusText(code), said)
 		}
-		return drawn{}, code, err
+		return Drawn{}, code, err
 	}
-	return readDashScopeAnswer(url, b, code)
+	return readDashScopeAnswer(tr, url, b, code)
 }
 
 // readDashScopeAnswer takes every image of every choice; an answer with
 // none says what DashScope said, or how it ended.
-func readDashScopeAnswer(url string, b []byte, code int) (drawn, int, error) {
+func readDashScopeAnswer(tr Transport, url string, b []byte, code int) (Drawn, int, error) {
 	var res struct {
 		Output struct {
 			Choices []struct {
@@ -131,15 +131,15 @@ func readDashScopeAnswer(url string, b []byte, code int) (drawn, int, error) {
 		} `json:"output"`
 	}
 	if err := json.Unmarshal(b, &res); err != nil {
-		return drawn{}, 502, fmt.Errorf("%s's answer isn't DashScope's: %v", provider.HostOf(url), err)
+		return Drawn{}, 502, fmt.Errorf("%s's answer isn't DashScope's: %v", provider.HostOf(url), err)
 	}
-	var out drawn
+	var out Drawn
 	var texts, ends []string
 	for _, c := range res.Output.Choices {
 		for _, part := range c.Message.Content {
 			switch {
 			case part.Image != "":
-				out.Images = append(out.Images, media.Picture{URL: part.Image})
+				out.Images = append(out.Images, Picture{URL: part.Image})
 			case strings.TrimSpace(part.Text) != "":
 				texts = append(texts, part.Text)
 			}
@@ -150,14 +150,14 @@ func readDashScopeAnswer(url string, b []byte, code int) (drawn, int, error) {
 	}
 	out.Text = strings.Join(texts, "\n")
 	if len(out.Images) == 0 {
-		said := media.DashScopeSaid(b)
+		said := DashScopeSaid(b)
 		if said == "" {
 			said = out.Text
 		}
 		if said == "" && len(ends) > 0 {
 			said = "it ended with " + strings.Join(ends, ", ")
 		}
-		return out, saidStatus(said), fmt.Errorf("%s answered with no image%s", provider.HostOf(url), vendorSaid(said))
+		return out, tr.StatusOf(said), fmt.Errorf("%s answered with no image%s", provider.HostOf(url), VendorSaid(said))
 	}
 	return out, code, nil
 }

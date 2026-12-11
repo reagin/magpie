@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -26,11 +27,11 @@ func TestDashScopeZImageFamily(t *testing.T) {
 		{"wan2.2-t2i-flash", false},
 		{"qwen3.8-max", false},
 	} {
-		if got := dashScopeDraws(p, c.model); got != c.want {
+		if got := media.DashScopeDraws(p, c.model); got != c.want {
 			t.Errorf("dashScopeDraws(%q) = %v, want %v", c.model, got, c.want)
 		}
 	}
-	if dashScopeDraws(provider.Provider{}, "z-image-turbo") {
+	if media.DashScopeDraws(provider.Provider{}, "z-image-turbo") {
 		t.Error("a relay's Z-Image selected DashScope's native API")
 	}
 }

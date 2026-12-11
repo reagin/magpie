@@ -74,7 +74,7 @@ func TestHeldBodyRewritePreservesSpans(t *testing.T) {
 
 	rewritten, release1 := rewriteModelHeld(orig, "claude-much-longer-upstream-model")
 	defer release1()
-	if want := rewriteModel(orig, "claude-much-longer-upstream-model"); !bytes.Equal(rewritten, want) {
+	if want := fastjson.WithModel(orig, "claude-much-longer-upstream-model"); !bytes.Equal(rewritten, want) {
 		t.Fatalf("rewriteModelHeld mismatch")
 	}
 	noThink, release2 := thinkingOffUnlessAskedHeld(rewritten)
@@ -556,7 +556,7 @@ func TestShortModelAndThinkingOffAsInTurn(t *testing.T) {
 	}
 	for _, b := range bodies {
 		for _, model := range []string{"same", "deepseek-v4-much-longer", `a"b<c>`} {
-			want := thinkingOffUnlessAsked(rewriteModel([]byte(b), model))
+			want := thinkingOffUnlessAsked(fastjson.WithModel([]byte(b), model))
 			got, release := rewriteModelAndThinkingOffHeld([]byte(b), model)
 			got = thinkingOffUnlessAsked(got) // as passthrough does after it
 			if release != nil {
@@ -579,7 +579,7 @@ func TestShortModelAndThinkingOffAsInTurn(t *testing.T) {
 		runtime.ReadMemStats(&b)
 		return (b.TotalAlloc - a.TotalAlloc) / 20
 	}
-	inTurn := perRun(func() { thinkingOffUnlessAsked(rewriteModel(body, "deepseek-v4")) })
+	inTurn := perRun(func() { thinkingOffUnlessAsked(fastjson.WithModel(body, "deepseek-v4")) })
 	once := perRun(func() {
 		if out, _ := rewriteModelAndThinkingOffShort(body, "deepseek-v4"); out == nil {
 			t.Fatal("not rewritten")

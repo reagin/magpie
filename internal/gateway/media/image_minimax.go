@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // MiniMax draws its image-01 and image-01-live models on its own API, not
 // the OpenAI images API (platform.minimax.io/docs/api-reference/
@@ -27,7 +27,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -57,7 +57,7 @@ func minimaxH3Image(model string) bool {
 // never together with a size): a tier as the tier, a ratio as the ratio,
 // and a pixel size it can't draw as its ratio and the tier nearest to it.
 // Nothing asked is the vendor's own: auto at 4K.
-func minimaxH3Size(req map[string]any, size string) {
+func MinimaxH3Size(req map[string]any, size string) {
 	size = strings.ToLower(strings.TrimSpace(size))
 	switch size {
 	case "", "auto":
@@ -120,7 +120,7 @@ func gcd(a, b int) int {
 // minimaxH3Body is d as H3-Image's images API takes it, and the path it is
 // asked at. The images of an edit go as JSON, each as images[].image_url (a
 // URL or a data URL); it takes no mask, and has no markup layer.
-func minimaxH3Body(model string, d drawing) ([]byte, string, error) {
+func MinimaxH3Body(model string, d Drawing) ([]byte, string, error) {
 	if d.Mask != nil {
 		return nil, "", errors.New("MiniMax-H3-Image takes no mask: say in the prompt what to change")
 	}
@@ -131,7 +131,7 @@ func minimaxH3Body(model string, d drawing) ([]byte, string, error) {
 		return nil, "", errors.New("MiniMax-H3-Image takes at most 16 reference images")
 	}
 	req := map[string]any{"model": model, "prompt": d.Prompt, "n": min(max(d.N, 1), 10)}
-	minimaxH3Size(req, d.Size)
+	MinimaxH3Size(req, d.Size)
 	if _, px := req["size"]; d.Tier != "" && !px {
 		req["area"] = d.Tier
 	}
@@ -161,12 +161,12 @@ var minimaxDrawRatios = map[string]string{
 
 // drawsMiniMax is whether model is one of a MiniMax API key's image models,
 // drawn on its image_generation API.
-func drawsMiniMax(p provider.Provider, model string) bool {
-	return media.FilmsMiniMax(p) && slices.ContainsFunc(minimaxDrawModels, func(m catalog.Model) bool { return strings.EqualFold(m.ID, model) })
+func DrawsMiniMax(p provider.Provider, model string) bool {
+	return FilmsMiniMax(p) && slices.ContainsFunc(minimaxDrawModels, func(m catalog.Model) bool { return strings.EqualFold(m.ID, model) })
 }
 
 // minimaxDrawers are the image models as p's.
-func minimaxDrawers(p provider.Provider) []catalog.Model {
+func MinimaxDrawers(p provider.Provider) []catalog.Model {
 	out := slices.Clone(minimaxDrawModels)
 	for i := range out {
 		out[i].Provider = p.ID
@@ -178,7 +178,7 @@ func minimaxDrawers(p provider.Provider) []catalog.Model {
 // lists (by the ratio, or the size it draws for one), else for image-01 a
 // WIDTHxHEIGHT it can draw (512 to 2048, each a multiple of 8), else the
 // nearest of its ratios. nil for none asked: the vendor's 1:1.
-func minimaxShape(model, size string) map[string]any {
+func MinimaxShape(model, size string) map[string]any {
 	size = strings.ToLower(strings.TrimSpace(size))
 	if size == "" || size == "auto" {
 		return nil
@@ -202,7 +202,7 @@ func minimaxShape(model, size string) map[string]any {
 			return map[string]any{"width": x, "height": y}
 		}
 	}
-	if r := media.AspectAmong(size, ratios); r != "" && slices.Contains(ratios, r) {
+	if r := AspectAmong(size, ratios); r != "" && slices.Contains(ratios, r) {
 		return map[string]any{"aspect_ratio": r}
 	}
 	return nil
@@ -210,7 +210,7 @@ func minimaxShape(model, size string) map[string]any {
 
 // minimaxDrawBody is d as image_generation takes it. What it can't take (a
 // mask, a markup layer) is said before it is asked.
-func minimaxDrawBody(model string, d drawing) ([]byte, error) {
+func minimaxDrawBody(model string, d Drawing) ([]byte, error) {
 	if d.Mask != nil {
 		return nil, errors.New("MiniMax's image models take no mask: say in the prompt what to change")
 	}
@@ -222,7 +222,7 @@ func minimaxDrawBody(model string, d drawing) ([]byte, error) {
 		format = "url"
 	}
 	req := map[string]any{"model": model, "prompt": d.Prompt, "n": max(d.N, 1), "response_format": format}
-	for k, v := range minimaxShape(model, d.Size) {
+	for k, v := range MinimaxShape(model, d.Size) {
 		req[k] = v
 	}
 	if len(d.Images) > 0 {
@@ -242,31 +242,31 @@ func minimaxDrawBody(model string, d drawing) ([]byte, error) {
 	return json.Marshal(req)
 }
 
-func (s *Server) drawMiniMax(ctx context.Context, p provider.Provider, model string, d drawing) (drawn, int, error) {
+func drawMiniMax(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
 	if minimaxH3Image(model) {
-		body, path, err := minimaxH3Body(model, d)
+		body, path, err := MinimaxH3Body(model, d)
 		if err != nil {
-			return drawn{}, http.StatusBadRequest, err
+			return Drawn{}, http.StatusBadRequest, err
 		}
-		body = rewriteModel(body, provider.UpstreamName(p, model))
-		url := media.MinimaxHost(p) + path
-		b, code, err := s.send(ctx, p, url, "application/json", body, true)
+		body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+		url := MinimaxHost(p) + path
+		b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 		if err != nil {
-			return drawn{}, code, err
+			return Drawn{}, code, err
 		}
-		return readImagesAnswer(p, url, b, code)
+		return ReadImagesAnswer(tr, p, url, b, code)
 	}
 	body, err := minimaxDrawBody(model, d)
 	if err != nil {
-		return drawn{}, http.StatusBadRequest, err
+		return Drawn{}, http.StatusBadRequest, err
 	}
-	body = rewriteModel(body, provider.UpstreamName(p, model))
-	url := media.MinimaxHost(p) + "/v1/image_generation"
-	b, code, err := s.send(ctx, p, url, "application/json", body, true)
+	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+	url := MinimaxHost(p) + "/v1/image_generation"
+	b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 	if err != nil {
-		return drawn{}, code, minimaxDrawError(code, b, err)
+		return Drawn{}, code, minimaxDrawError(code, b, err)
 	}
-	return readMiniMaxDrawing(url, b, code)
+	return readMiniMaxDrawing(tr, url, b, code)
 }
 
 // minimaxDrawWhy is what a MiniMax error code means for a drawing, and the
@@ -290,7 +290,7 @@ func minimaxDrawWhy(code string, status int) (string, int) {
 // minimaxDrawError is err (MiniMax turning a drawing away with status and
 // body b) with what it means first.
 func minimaxDrawError(status int, b []byte, err error) error {
-	_, code := media.MinimaxSaid(b)
+	_, code := MinimaxSaid(b)
 	if why, _ := minimaxDrawWhy(code, status); why != "" {
 		return fmt.Errorf("%s — %w", why, err)
 	}
@@ -300,7 +300,7 @@ func minimaxDrawError(status int, b []byte, err error) error {
 // readMiniMaxDrawing takes every image of an image_generation answer. Its
 // base_resp says a failure in a 200; an answer with no image says why: the
 // vendor's words, or that its safety check held them all back.
-func readMiniMaxDrawing(url string, b []byte, code int) (drawn, int, error) {
+func readMiniMaxDrawing(tr Transport, url string, b []byte, code int) (Drawn, int, error) {
 	var res struct {
 		Data struct {
 			Base64 []string `json:"image_base64"`
@@ -316,39 +316,39 @@ func readMiniMaxDrawing(url string, b []byte, code int) (drawn, int, error) {
 		} `json:"base_resp"`
 	}
 	if err := json.Unmarshal(b, &res); err != nil {
-		return drawn{}, 502, fmt.Errorf("%s's answer isn't MiniMax's: %v", provider.HostOf(url), err)
+		return Drawn{}, 502, fmt.Errorf("%s's answer isn't MiniMax's: %v", provider.HostOf(url), err)
 	}
 	if c := res.BaseResp.StatusCode; c != 0 {
 		mcode := strconv.Itoa(c)
-		said := res.BaseResp.StatusMsg + media.CodeUnlessSaid(res.BaseResp.StatusMsg, mcode)
+		said := res.BaseResp.StatusMsg + CodeUnlessSaid(res.BaseResp.StatusMsg, mcode)
 		err := fmt.Errorf("%s: MiniMax: %s", provider.HostOf(url), said)
 		why, status := minimaxDrawWhy(mcode, 0)
 		if why != "" {
 			err = fmt.Errorf("%s — %w", why, err)
 		}
 		if status == 0 {
-			status = saidStatus(said)
+			status = tr.StatusOf(said)
 		}
-		return drawn{}, status, err
+		return Drawn{}, status, err
 	}
-	var out drawn
+	var out Drawn
 	for _, s := range res.Data.Base64 {
 		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		out.Images = append(out.Images, media.Picture{Mime: http.DetectContentType(raw), Data: raw})
+		out.Images = append(out.Images, Picture{Mime: http.DetectContentType(raw), Data: raw})
 	}
 	for _, u := range res.Data.URLs {
 		if u != "" {
-			out.Images = append(out.Images, media.Picture{URL: u})
+			out.Images = append(out.Images, Picture{URL: u})
 		}
 	}
 	if len(out.Images) == 0 {
 		if n, _ := strconv.Atoi(strings.Trim(string(res.Metadata.Failed), `"`)); n > 0 {
 			return out, http.StatusBadRequest, fmt.Errorf("%s answered with no image: MiniMax held back %d as sensitive content; change what the image asks for", provider.HostOf(url), n)
 		}
-		return out, 502, fmt.Errorf("%s answered with no image%s", provider.HostOf(url), vendorSaid(res.BaseResp.StatusMsg))
+		return out, 502, fmt.Errorf("%s answered with no image%s", provider.HostOf(url), VendorSaid(res.BaseResp.StatusMsg))
 	}
 	return out, code, nil
 }

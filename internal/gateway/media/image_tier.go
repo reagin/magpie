@@ -1,4 +1,4 @@
-package gateway
+package media
 
 // A resolution tier (1K, 2K, 4K) is how large an image is asked to be
 // drawn, apart from its shape (skingstyle48487 on X: a 4K asked through the
@@ -37,7 +37,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -61,26 +60,6 @@ func isPixels(size string) bool {
 	x, err1 := strconv.Atoi(strings.TrimSpace(w))
 	y, err2 := strconv.Atoi(strings.TrimSpace(h))
 	return err1 == nil && err2 == nil && x > 0 && y > 0
-}
-
-// settleTier reads a drawing's tier: resolution as given, or a tier given
-// as size ("4K"; d.shape() leaves it out where the tier is sent). A
-// WIDTHxHEIGHT size is the size asked, and no tier goes beside it. A
-// resolution that isn't a tier (or auto) is an error.
-func (d *drawing) settleTier(resolution string) error {
-	resolution = strings.TrimSpace(resolution)
-	t := tierOf(resolution)
-	if t == "" && resolution != "" && !strings.EqualFold(resolution, "auto") {
-		return fmt.Errorf("resolution is 1K, 2K or 4K (or auto for the model's own), not %q", resolution)
-	}
-	if st := tierOf(d.Size); st != "" && t == "" && !strings.EqualFold(resolution, "auto") {
-		t = st
-	}
-	if isPixels(d.Size) {
-		t = ""
-	}
-	d.Tier = t
-	return nil
 }
 
 // ImageTier is the resolution the image MCP asks the images API for: the
@@ -130,7 +109,7 @@ func bareModel(model string) string {
 // takes an imageSize past 1K.
 func geminiImage(model string) bool {
 	m := bareModel(model)
-	return (strings.HasPrefix(m, "gemini-") || strings.HasPrefix(m, "nano-banana")) && takesImageSize(model)
+	return (strings.HasPrefix(m, "gemini-") || strings.HasPrefix(m, "nano-banana")) && TakesImageSize(model)
 }
 
 // fixedSizes is whether model draws only at sizes of its own, none of
@@ -295,29 +274,29 @@ func seedreamSize(model, size, t string) (string, error) {
 // imagesAPISize is the size an OpenAI-shaped images API is sent for d:
 // d's own, or with a tier, the WIDTHxHEIGHT the tier is at d's ratio
 // for a model that takes it.
-func imagesAPISize(p provider.Provider, model string, d drawing) string {
+func ImagesAPISize(p provider.Provider, model string, d Drawing) string {
 	if d.Tier == "" || p.IsRemoteMagpie() {
 		return d.Size
 	}
 	m := strings.ToLower(model)
 	switch {
 	case isSeedream(model):
-		if s, err := seedreamSize(model, d.shape(), d.Tier); err == nil {
+		if s, err := seedreamSize(model, d.Shape(), d.Tier); err == nil {
 			return s
 		}
-		return d.shape()
-	case fixedSizes(model) || senseNovaDrawer(m):
-		return d.shape()
+		return d.Shape()
+	case fixedSizes(model) || SenseNovaDrawer(m):
+		return d.Shape()
 	}
-	r := aspectOf(d.shape())
-	return tierPixels(d.Tier, r, gptImageAny(model) || drawsCodex(p) || drawsCopilot(p))
+	r := AspectOf(d.Shape())
+	return tierPixels(d.Tier, r, gptImageAny(model) || DrawsCodex(p) || DrawsCopilot(p))
 }
 
 // grokImagesReq is d as xAI's Imagine API takes it, but its images: an
 // aspect ratio and a resolution, not a size or a quality.
-func grokImagesReq(model string, d drawing) map[string]any {
+func GrokImagesReq(model string, d Drawing) map[string]any {
 	req := map[string]any{"model": model, "prompt": d.Prompt, "n": d.N, "response_format": "b64_json"}
-	if ar := media.AspectAmong(d.shape(), grokAspects); ar != "" {
+	if ar := AspectAmong(d.Shape(), GrokAspects); ar != "" {
 		req["aspect_ratio"] = ar
 	}
 	if t := grokResolution(d.Tier); t != "" {
@@ -342,14 +321,14 @@ func grokResolution(t string) string {
 // the ratio, and for a Gemini image model the image_size (a tier, or what
 // a pixel size asks past 1K), as OpenRouter's and relays' chat completions
 // take them. nil for none.
-func chatImageConfig(model string, d drawing) map[string]string {
+func ChatImageConfig(model string, d Drawing) map[string]string {
 	c := map[string]string{}
-	if r := aspectOf(d.shape()); r != "" {
+	if r := AspectOf(d.Shape()); r != "" {
 		c["aspect_ratio"] = r
 	}
 	t := d.Tier
 	if t == "" {
-		t = imageSizeOf(d.Size)
+		t = ImageSizeOf(d.Size)
 	}
 	if t != "" && geminiImage(model) {
 		c["image_size"] = t
@@ -363,7 +342,7 @@ func chatImageConfig(model string, d drawing) map[string]string {
 // tierRefused is whether a vendor's refusal of a drawing asked at a tier
 // may be of the tier: a 400 or 422, which is asked once more at the
 // model's own size.
-func tierRefused(d drawing, code int, err error) bool {
+func TierRefused(d Drawing, code int, err error) bool {
 	return d.Tier != "" && err != nil && (code == 400 || code == 422)
 }
 

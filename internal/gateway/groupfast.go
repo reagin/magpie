@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -26,9 +27,9 @@ func withFast(proto provider.Protocol, body []byte) []byte {
 		if askedTier(body) == "ultrafast" {
 			return body
 		}
-		return withFields(body, map[string]any{"service_tier": "priority"})
+		return fastjson.WithFields(body, map[string]any{"service_tier": "priority"})
 	case provider.Anthropic:
-		return withFields(body, map[string]any{"speed": "fast"})
+		return fastjson.WithFields(body, map[string]any{"speed": "fast"})
 	}
 	return body
 }

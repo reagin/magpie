@@ -117,7 +117,7 @@ func TestMiniMaxDrawsOnImageGeneration(t *testing.T) {
 			if !strings.Contains(","+strings.Join(ids, ",")+",", ",image-01,image-01-live,") {
 				t.Fatalf("%s draws with %v", preset, ids)
 			}
-			if len(catalog.Chat(minimaxDrawers(p))) != 0 {
+			if len(catalog.Chat(media.MinimaxDrawers(p))) != 0 {
 				t.Fatal("image-01 is a chat model")
 			}
 			code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"`+preset+`/image-01","prompt":"a cat","n":1,"size":"1024x1024"}`)
@@ -162,7 +162,7 @@ func TestMiniMaxDrawingFields(t *testing.T) {
 		{"image-01", "auto", `null`},
 		{"image-01", "", `null`},
 	} {
-		b, _ := json.Marshal(minimaxShape(c.model, c.size))
+		b, _ := json.Marshal(media.MinimaxShape(c.model, c.size))
 		if string(b) != c.want {
 			t.Errorf("%s %s: %s, want %s", c.model, c.size, b, c.want)
 		}
@@ -213,12 +213,12 @@ func TestMiniMaxDrawingErrors(t *testing.T) {
 // API: image-01 there is asked as before.
 func TestMiniMaxDrawingOnlyAtMiniMax(t *testing.T) {
 	p := provider.Provider{ID: "relay", Chat: "https://relay.example.com/minimax/v1", Key: "k"}
-	if drawsMiniMax(p, "image-01") {
+	if media.DrawsMiniMax(p, "image-01") {
 		t.Fatal("a relay draws on MiniMax's API")
 	}
-	if !drawsMiniMax(provider.Provider{ID: "minimax-cn", Chat: "https://api.minimaxi.com/v1", Key: "k"}, "image-01") ||
-		!drawsMiniMax(provider.Provider{ID: "mm", Chat: "https://api.minimax.cn/v1", Key: "k"}, "image-01-live") ||
-		drawsMiniMax(provider.Provider{ID: "minimax", Chat: "https://api.minimax.io/v1", Key: "k"}, "MiniMax-M3") {
+	if !media.DrawsMiniMax(provider.Provider{ID: "minimax-cn", Chat: "https://api.minimaxi.com/v1", Key: "k"}, "image-01") ||
+		!media.DrawsMiniMax(provider.Provider{ID: "mm", Chat: "https://api.minimax.cn/v1", Key: "k"}, "image-01-live") ||
+		media.DrawsMiniMax(provider.Provider{ID: "minimax", Chat: "https://api.minimax.io/v1", Key: "k"}, "MiniMax-M3") {
 		t.Fatal("drawsMiniMax")
 	}
 }
@@ -285,12 +285,12 @@ func TestMiniMaxH3Size(t *testing.T) {
 		{"nonsense", `{}`},
 	} {
 		req := map[string]any{}
-		minimaxH3Size(req, c.size)
+		media.MinimaxH3Size(req, c.size)
 		if b, _ := json.Marshal(req); string(b) != c.want {
 			t.Errorf("%q: %s, want %s", c.size, b, c.want)
 		}
 	}
-	if _, _, err := minimaxH3Body("MiniMax-H3-Image", drawing{Prompt: "x", Mask: &media.Picture{}}); err == nil {
+	if _, _, err := media.MinimaxH3Body("MiniMax-H3-Image", media.Drawing{Prompt: "x", Mask: &media.Picture{}}); err == nil {
 		t.Error("a mask was taken")
 	}
 }

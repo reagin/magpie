@@ -500,6 +500,28 @@ func main() {
 			return true
 		})
 	}
+	// a moved file's uses of the package it moves into lose their
+	// qualifier: it can't import itself
+	for _, f := range pkg.Syntax {
+		if !moves(fileOf(f.Pos())) {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+			if pn, ok := info.Uses[id].(*types.PkgName); ok && pn.Imported().Path() == newPath {
+				p := fset.Position(id.Pos())
+				edits[p.Filename] = append(edits[p.Filename], edit{p.Offset, fset.Position(sel.Sel.Pos()).Offset - p.Offset, ""})
+			}
+			return true
+		})
+	}
 	// the package clause of what moves
 	for _, f := range pkg.Syntax {
 		name := fileOf(f.Pos())

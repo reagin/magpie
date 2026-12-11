@@ -225,14 +225,14 @@ func TestDashScopeSaysWhy(t *testing.T) {
 func TestDashScopeDrawsScoped(t *testing.T) {
 	ds := provider.Provider{Preset: "qwen-token-plan", Chat: "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"}
 	for _, m := range []string{"qwen-image-3.0-pro", "qwen-image-edit-plus", "wan2.7-image", "wan2.7-image-pro"} {
-		if !dashScopeDraws(ds, m) {
+		if !media.DashScopeDraws(ds, m) {
 			t.Errorf("%s isn't drawn natively", m)
 		}
 	}
-	if dashScopeDraws(ds, "wan2.2-t2i-flash") {
+	if media.DashScopeDraws(ds, "wan2.2-t2i-flash") {
 		t.Error("an older Wan model is drawn on the multimodal API")
 	}
-	if dashScopeDraws(provider.Provider{Chat: "https://relay.example.com/v1"}, "qwen-image-3.0-pro") {
+	if media.DashScopeDraws(provider.Provider{Chat: "https://relay.example.com/v1"}, "qwen-image-3.0-pro") {
 		t.Error("a relay is drawn on DashScope's API")
 	}
 	for base, want := range map[string]string{

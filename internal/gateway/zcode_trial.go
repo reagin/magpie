@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -34,7 +35,7 @@ func zcodeTrialRefused(c candidate, status int, body []byte) bool {
 	if c.p.PluginProvider() != "zcode" || !strings.HasSuffix(strings.ToLower(c.model), "-trial") {
 		return false
 	}
-	said := strings.TrimSpace(vendorMessage(body))
+	said := strings.TrimSpace(media.VendorMessage(body))
 	switch status {
 	case http.StatusBadRequest:
 		m := zcodeEndedWords.FindStringSubmatch(said)

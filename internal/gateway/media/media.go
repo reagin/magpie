@@ -1,13 +1,16 @@
 package media
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -224,4 +227,32 @@ func VideoResolution(model, size string) string {
 		return "720p"
 	}
 	return res
+}
+
+// Transport is what a media vendor's adapter asks of the server: a request
+// to the vendor, signed as the provider's requests are, a picture a caller
+// named by its URL, the client a vendor's own configuration is read with,
+// several images drawn at once, the wait a refusal asked for, and the
+// status a failure is answered with. The adapters know the vendors; the
+// server knows how to reach them.
+type Transport interface {
+	// Send asks the vendor at url and reads its answer; a failure's code
+	// is the vendor's, with its own message. sign signs it as p's
+	// requests are; extra are headers of the vendor's own.
+	Send(ctx context.Context, p provider.Provider, method, url, contentType string, body []byte, sign bool, extra http.Header) ([]byte, int, error)
+	// FetchPicture downloads an image a caller gave by URL, from public
+	// addresses only.
+	FetchPicture(ctx context.Context, url string) ([]byte, string, error)
+	// Client is the HTTP client a vendor's own configuration is read with.
+	Client() *http.Client
+	// Each asks once for each of n images, at once, for a vendor that
+	// draws one image an answer, and sums what they drew and cost, the
+	// reply's headers passed on as the gateway passes on any reply's.
+	Each(ctx context.Context, n int, ask func(context.Context) (Drawn, int, error)) (Drawn, int, error)
+	// WithWait is ctx noting in *wait the Retry-After of a vendor's
+	// refusal, which the error it is wrapped in loses.
+	WithWait(ctx context.Context, wait *time.Duration) context.Context
+	// StatusOf is the status the gateway answers with for what a vendor
+	// said of a failure: 429 for a limit, 402 for credit, else 502.
+	StatusOf(said string) int
 }

@@ -203,7 +203,7 @@ func withReplyRoom(proto provider.Protocol, body []byte, e string) []byte {
 		field, n = "max_output_tokens", v.MaxOutput
 	}
 	if n > 0 {
-		body = withFields(body, map[string]any{field: replyRoom(n, e)})
+		body = fastjson.WithFields(body, map[string]any{field: replyRoom(n, e)})
 	}
 	return body
 }

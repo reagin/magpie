@@ -266,13 +266,13 @@ func parallelImageReplyHeaders(t *testing.T, failure string, late, allFailed boo
 	ctx := withReplySink(context.Background(), p.ID, heard.put)
 	firstDone := make(chan struct{})
 	var started atomic.Int32
-	out, code, err := s.eachDrawing(ctx, 2, func(ctx context.Context) (drawn, int, error) {
+	out, code, err := s.eachDrawing(ctx, 2, func(ctx context.Context) (media.Drawn, int, error) {
 		if started.Add(1) == 1 {
 			defer close(firstDone)
 		} else {
 			<-firstDone // the second branch starts after the first reply was collected
 		}
-		return s.drawChat(ctx, p, "painter-image-preview", drawing{N: 1, Prompt: "a blue bird"})
+		return s.drawChat(ctx, p, "painter-image-preview", media.Drawing{N: 1, Prompt: "a blue bird"})
 	})
 	if allFailed {
 		if err == nil || code != http.StatusBadRequest || len(out.Images) != 0 || sent.Load() != 2 {

@@ -63,26 +63,26 @@ func TestDrawingSendsTheWireName(t *testing.T) {
 		}
 	}
 	s := New()
-	edit := drawing{Prompt: "edit", N: 1, Images: []media.Picture{{Mime: "image/png", Data: []byte("png")}}}
+	edit := media.Drawing{Prompt: "edit", N: 1, Images: []media.Picture{{Mime: "image/png", Data: []byte("png")}}}
 	for _, c := range []struct {
 		name string
-		draw func() (drawn, int, error)
+		draw func() (media.Drawn, int, error)
 		want sent
 	}{
-		{"images generations", func() (drawn, int, error) {
-			return s.drawImages(context.Background(), p, "gpt-image-2.6", drawing{Prompt: "a cat", N: 1})
+		{"images generations", func() (media.Drawn, int, error) {
+			return s.drawImages(context.Background(), p, "gpt-image-2.6", media.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/images/generations", "image-2.6"}},
-		{"images edits", func() (drawn, int, error) {
+		{"images edits", func() (media.Drawn, int, error) {
 			return s.drawImages(context.Background(), p, "gpt-image-2.6", edit)
 		}, sent{"/v1/images/edits", "image-2.6"}},
-		{"chat", func() (drawn, int, error) {
-			return s.drawChat(context.Background(), p, "gemini-3-pro-image", drawing{Prompt: "a cat", N: 1})
+		{"chat", func() (media.Drawn, int, error) {
+			return s.drawChat(context.Background(), p, "gemini-3-pro-image", media.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/chat/completions", "nano-banana-pro"}},
-		{"gemini", func() (drawn, int, error) {
-			return s.drawGemini(context.Background(), p, "gemini-3-pro-image", drawing{Prompt: "a cat", N: 1})
+		{"gemini", func() (media.Drawn, int, error) {
+			return s.drawGemini(context.Background(), p, "gemini-3-pro-image", media.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/models/nano-banana-pro:generateContent", ""}},
-		{"ark", func() (drawn, int, error) {
-			return s.drawArk(context.Background(), p, "gpt-image-2.6", drawing{Prompt: "a cat", N: 1})
+		{"ark", func() (media.Drawn, int, error) {
+			return media.DrawArk(context.Background(), s.media(), p, "gpt-image-2.6", media.Drawing{Prompt: "a cat", N: 1})
 		}, sent{"/v1/images/generations", "image-2.6"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

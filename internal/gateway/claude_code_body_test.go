@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -66,7 +67,7 @@ func TestRewriteModel(t *testing.T) {
 		{`{"model":"same"}`, "same", `{"model":"same"}`},
 		{`{"x":1}`, "b", `{"model":"b","x":1}`},
 	} {
-		if got := string(rewriteModel([]byte(c.in), c.model)); got != c.want {
+		if got := string(fastjson.WithModel([]byte(c.in), c.model)); got != c.want {
 			t.Errorf("%s → %s, want %s", c.in, got, c.want)
 		}
 	}

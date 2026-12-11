@@ -45,7 +45,7 @@ func withThinkingEnabled(body []byte) ([]byte, bool) {
 		maxTokens = neededBudget + max(maxTokens, 1)
 	}
 	out := withoutFields(body, "temperature", "top_p", "top_k")
-	out = withFields(out, map[string]any{
+	out = fastjson.WithFields(out, map[string]any{
 		"thinking":   map[string]any{"type": "enabled", "budget_tokens": neededBudget},
 		"max_tokens": maxTokens,
 	})

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -526,7 +527,7 @@ func codeAssistBody(p provider.Provider, r *Request, model string, wires map[str
 	}
 	body := buildCodeAssistSent(r, sent, p.Account.Agent)
 	if wire := provider.UpstreamNameAsIn(wires, p.ID, model, sent); wire != sent {
-		body = rewriteModel(body, wire)
+		body = fastjson.WithModel(body, wire)
 	}
 	return body
 }

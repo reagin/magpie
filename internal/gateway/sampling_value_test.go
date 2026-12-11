@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -69,7 +70,7 @@ func TestOutOfRangeTemperatureNotRemembered(t *testing.T) {
 				}
 				for turn, temp := range []float64{0.5, 1.5, 0.5} {
 					calls := f.calls
-					code, reply := postTo(t, srv, ask, string(withFields([]byte(body), map[string]any{"temperature": temp})))
+					code, reply := postTo(t, srv, ask, string(fastjson.WithFields([]byte(body), map[string]any{"temperature": temp})))
 					wantCode := 200
 					if temp > 1 {
 						wantCode = 400

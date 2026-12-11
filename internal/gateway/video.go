@@ -678,7 +678,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		w, done = restoring(w)
 		defer done()
 	}
-	ctx, cancel := drawWithin(r.Context(), videoTimeout)
+	ctx, cancel := media.DrawWithin(r.Context(), videoTimeout)
 	defer cancel()
 	var (
 		v       videoStart
@@ -946,7 +946,7 @@ func (s *Server) videosGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Chat, http.StatusTooManyRequests, fmt.Sprintf("%s asked to wait before this video is asked after again; it is still being made: ask again in %d s", p.Name, waitSeconds(wait)))
 		return
 	}
-	ctx, cancel := drawWithin(r.Context(), videoTimeout)
+	ctx, cancel := media.DrawWithin(r.Context(), videoTimeout)
 	defer cancel()
 	// asked after through the proxy its model's start went through
 	ctx = provider.WithModel(ctx, p.ID, videoModelOf(id))
@@ -954,7 +954,7 @@ func (s *Server) videosGet(w http.ResponseWriter, r *http.Request) {
 	var said time.Duration
 	ctx = withWaitSink(withReplySink(ctx, p.ID, heard.put), &said)
 	failed := func(code int, err error) {
-		if videoBusy(code, said) {
+		if media.Busy(code, said) {
 			// a busy vendor hasn't failed the video (WorkBuddy's 429)
 			wait := s.videoHolds.busy(id, said, time.Now())
 			retryAfterOn(w, wait)
@@ -1006,7 +1006,7 @@ func (s *Server) videosContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Chat, 403, held)
 		return
 	}
-	ctx, cancel := drawWithin(r.Context(), videoTimeout)
+	ctx, cancel := media.DrawWithin(r.Context(), videoTimeout)
 	defer cancel()
 	// its bytes fetched through the proxy its model's start went through
 	ctx = provider.WithModel(ctx, p.ID, videoModelOf(id))
@@ -1153,7 +1153,7 @@ func (s *Server) videoBytesAt(ctx context.Context, w http.ResponseWriter, p prov
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		said, ok := provider.Unsaid(b)
 		if !ok {
-			said = vendorMessage(b)
+			said = media.VendorMessage(b)
 		}
 		writeError(w, provider.Chat, res.StatusCode, media.NameOnce(p, said))
 		return

@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
@@ -21,5 +22,15 @@ func (t serverTransport) FetchPicture(ctx context.Context, url string) ([]byte, 
 
 func (t serverTransport) Client() *http.Client { return t.s.client }
 
+func (t serverTransport) Each(ctx context.Context, n int, ask func(context.Context) (media.Drawn, int, error)) (media.Drawn, int, error) {
+	return t.s.eachDrawing(ctx, n, ask)
+}
+
+func (t serverTransport) WithWait(ctx context.Context, wait *time.Duration) context.Context {
+	return withWaitSink(ctx, wait)
+}
+
+func (t serverTransport) StatusOf(said string) int { return saidStatus(said) }
+
 // media is the server as the media adapters' transport.
-func (s *Server) media() media.Transport { return serverTransport{s} }
+func (s *Server) media() serverTransport { return serverTransport{s} }

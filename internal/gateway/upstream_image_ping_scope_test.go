@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/media"
 )
 
 // Only official Images API drawings get the shorter interval: changing the
@@ -36,7 +38,7 @@ func TestOpenAIImagesPingPolicyScope(t *testing.T) {
 			ctx := context.Background()
 			if tc.drawing {
 				var cancel context.CancelFunc
-				ctx, cancel = drawWithin(ctx, time.Minute)
+				ctx, cancel = media.DrawWithin(ctx, time.Minute)
 				defer cancel()
 			}
 			req, err := http.NewRequestWithContext(ctx, http.MethodPost, tc.url, nil)

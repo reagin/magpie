@@ -237,19 +237,3 @@ func (e VideoFail) Unwrap() error { return e.Err }
 // errUnfit is a start's answer for a model its provider makes no videos
 // with, before any vendor is asked
 var ErrUnfit = errors.New("makes no videos")
-
-// transport is what a media vendor's adapter asks of the server: a request
-// to the vendor, signed as the provider's requests are, a picture a caller
-// named by its URL, and the client a vendor's own configuration is read
-// with. The adapters know the vendors; the server knows how to reach them.
-type Transport interface {
-	// Send asks the vendor at url and reads its answer; a failure's code
-	// is the vendor's, with its own message. sign signs it as p's
-	// requests are; extra are headers of the vendor's own.
-	Send(ctx context.Context, p provider.Provider, method, url, contentType string, body []byte, sign bool, extra http.Header) ([]byte, int, error)
-	// FetchPicture downloads an image a caller gave by URL, from public
-	// addresses only.
-	FetchPicture(ctx context.Context, url string) ([]byte, string, error)
-	// Client is the HTTP client a vendor's own configuration is read with.
-	Client() *http.Client
-}

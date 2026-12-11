@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -121,7 +122,7 @@ func aliasBody(r *http.Request, who access.Identity) *http.Request {
 	if !ok {
 		return r
 	}
-	buf = rewriteModel(buf, real)
+	buf = fastjson.WithModel(buf, real)
 	r.Body = io.NopCloser(bytes.NewReader(buf))
 	r.ContentLength = int64(len(buf))
 	r.Header = r.Header.Clone()

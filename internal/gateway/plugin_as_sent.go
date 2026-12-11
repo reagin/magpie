@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
@@ -24,7 +25,7 @@ import (
 // dropped. Such a plugin is given, on a request relayed in the agent's
 // own API:
 //   - the body's bytes as they came, the model alone named as the
-//     plugin knows it (rewriteModel keeps every other byte);
+//     plugin knows it (fastjson.WithModel keeps every other byte);
 //   - the path magpie sends the API at, with the agent's query;
 //   - the agent's headers but its key, cookies, the connection's and
 //     magpie's own (asSentHeader), and magpie's X-Magpie-* for the plugin
@@ -146,7 +147,7 @@ func asSentQuery(raw string) string {
 func (s *Server) relayAsSent(w http.ResponseWriter, r *http.Request, p provider.Provider, proto provider.Protocol, model string, a *agentRequest, u *ir.Usage) (status int, msg string, done bool) {
 	r = r.WithContext(provider.WithModel(r.Context(), p.ID, model))
 	upstream := provider.UpstreamNameAsIn(wiresOf(r.Context()), p.ID, model, p.SentIDAt(model, sentEffortIf(p, model, proto, a.body)))
-	body := rewriteModel(a.body, upstream)
+	body := fastjson.WithModel(a.body, upstream)
 	r = r.WithContext(provider.WithSentName(r.Context(), p.ID, upstream))
 	path := upstreamPath(p, proto, model, upstream)
 	if q := asSentQuery(r.URL.RawQuery); q != "" {

@@ -151,10 +151,10 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 	return withTopMembers(body, fields)
 }
 
-// withTopMembers is withFields(body, fields) for body, a valid JSON
+// withTopMembers is fastjson.WithFields(body, fields) for body, a valid JSON
 // object: each field's member is given its value where body has it and
 // is added first where it hasn't, every other byte as it came, where
-// withFields decodes and encodes the whole of it.
+// fastjson.WithFields decodes and encodes the whole of it.
 func withTopMembers(body []byte, fields map[string]any) []byte {
 	raw := fastjson.Trim(body)
 	set := make(map[string][]byte, len(fields))
@@ -162,7 +162,7 @@ func withTopMembers(body []byte, fields map[string]any) []byte {
 	for k, v := range fields {
 		var b bytes.Buffer
 		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(false) // as withFields writes them
+		enc.SetEscapeHTML(false) // as fastjson.WithFields writes them
 		if enc.Encode(v) != nil {
 			return body
 		}
@@ -190,7 +190,7 @@ func withTopMembers(body []byte, fields map[string]any) []byte {
 		return true
 	})
 	if !ok {
-		return withFields(body, fields)
+		return fastjson.WithFields(body, fields)
 	}
 	var missing []string
 	for k := range set {

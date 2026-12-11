@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -159,7 +160,7 @@ func wbDrawers(p provider.Provider) []catalog.Model {
 // wbImageBody is d as WorkBuddy takes it for target: GPT Image gets OpenAI's
 // fields and the caller's response format, Hunyuan the prompt, n and size
 // alone.
-func wbImageBody(target string, d drawing) map[string]any {
+func wbImageBody(target string, d media.Drawing) map[string]any {
 	gpt := strings.Contains(strings.ToLower(target), "gpt-image")
 	req := map[string]any{"model": target, "prompt": d.Prompt, "n": d.N}
 	if d.Size != "" && (gpt || d.Size != "auto") {
@@ -180,15 +181,15 @@ func wbImageBody(target string, d drawing) map[string]any {
 // OpenAI's parameters and response format, Hunyuan with the prompt, n and
 // size alone; an edit goes to the model that edits (wbEditor), its images
 // as data URLs.
-func (s *Server) drawWorkBuddy(ctx context.Context, p provider.Provider, model string, d drawing) (drawn, int, error) {
+func (s *Server) drawWorkBuddy(ctx context.Context, p provider.Provider, model string, d media.Drawing) (media.Drawn, int, error) {
 	target := model
 	if len(d.Images) > 0 {
 		ms, err := wbImageModelsOf(ctx, s.client, p, true)
 		if err != nil {
-			return drawn{}, 502, err
+			return media.Drawn{}, 502, err
 		}
 		if target = wbEditor(ms, model); target == "" {
-			return drawn{}, 400, fmt.Errorf("%s draws %s from a prompt only: its config lists no model to edit images with", p.Name, model)
+			return media.Drawn{}, 400, fmt.Errorf("%s draws %s from a prompt only: its config lists no model to edit images with", p.Name, model)
 		}
 	}
 	req := wbImageBody(target, d)
@@ -208,7 +209,7 @@ func (s *Server) drawWorkBuddy(ctx context.Context, p provider.Provider, model s
 	body, _ := json.Marshal(req)
 	b, code, err := s.send(ctx, p, url, "application/json", body, true)
 	if err != nil {
-		return drawn{}, code, err
+		return media.Drawn{}, code, err
 	}
 	// OpenAI's answer is WorkBuddy's data
 	var env struct {
@@ -218,13 +219,13 @@ func (s *Server) drawWorkBuddy(ctx context.Context, p provider.Provider, model s
 	}
 	if json.Unmarshal(b, &env) == nil && len(env.Code) > 0 {
 		if c := strings.Trim(string(env.Code), `"`); c != "0" {
-			return drawn{}, 502, fmt.Errorf("%s: %s (%s)", provider.HostOf(url), cmp.Or(env.Msg, "error"), c)
+			return media.Drawn{}, 502, fmt.Errorf("%s: %s (%s)", provider.HostOf(url), cmp.Or(env.Msg, "error"), c)
 		}
 		if len(env.Data) > 0 && env.Data[0] == '{' {
 			b = env.Data
 		}
 	}
-	return readImagesAnswer(p, url, b, code)
+	return media.ReadImagesAnswer(s.media(), p, url, b, code)
 }
 
 // wbImageModel is an image or video model a WorkBuddy config lists, a

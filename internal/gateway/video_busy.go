@@ -25,12 +25,6 @@ const (
 	videoHoldKept = 30 * time.Minute
 )
 
-// videoBusy is whether a status check's answer means "ask later": 429, or
-// 503 and any other answer with a Retry-After.
-func videoBusy(code int, wait time.Duration) bool {
-	return code == http.StatusTooManyRequests || code == http.StatusServiceUnavailable || (code >= 400 && wait > 0)
-}
-
 type waitSinkKey struct{}
 
 // withWaitSink has sendWith note the Retry-After of a vendor's refusal in

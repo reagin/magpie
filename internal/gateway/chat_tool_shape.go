@@ -77,7 +77,7 @@ func shapeChatTools(body []byte) []byte {
 		}
 		raw[i] = out
 	}
-	return withFields(body, map[string]any{"tools": raw})
+	return fastjson.WithFields(body, map[string]any{"tools": raw})
 }
 
 // unshapedChatTool is whether t is a function tool with its name at the

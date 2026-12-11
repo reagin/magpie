@@ -2625,7 +2625,7 @@ func (s *Server) countOn(w http.ResponseWriter, r *http.Request, p provider.Prov
 	for i, c := range counts {
 		// xAI's own API checks the tools and messages counted as it
 		// checks a turn's (xai_body.go, #3392)
-		counted := xaiBody(c.p, provider.Anthropic, rewriteModel(body, provider.UpstreamNameAsIn(wires(), c.p.ID, model, c.p.SentIDAt(model, sentEffortIf(c.p, model, provider.Anthropic, body)))))
+		counted := xaiBody(c.p, provider.Anthropic, fastjson.WithModel(body, provider.UpstreamNameAsIn(wires(), c.p.ID, model, c.p.SentIDAt(model, sentEffortIf(c.p, model, provider.Anthropic, body)))))
 		// its calls' ids as the turn's go (call_id_marks.go, search_deepseek.go)
 		counted = ownCallIDsOut(c.p, provider.Anthropic, counted)
 		counted = deepseekReplayedCardsOut(c.p, provider.Anthropic, counted)
@@ -2887,7 +2887,7 @@ func (s *Server) gemini(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Gemini, 404, "unknown method "+method)
 		return
 	}
-	s.serveAgent(w, r, provider.Gemini, withFields(body, map[string]any{"model": model, "stream": stream}))
+	s.serveAgent(w, r, provider.Gemini, fastjson.WithFields(body, map[string]any{"model": model, "stream": stream}))
 }
 
 // geminiCount unwraps generateContentRequest, if present, and estimates the
@@ -2991,16 +2991,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// id would find. The reply keeps the name asked for (askedFor)
 	byName := askedFor
 	if id, ok := namedFor(r, askedFor); ok {
-		body = rewriteModel(body, id)
-		plain = rewriteModel(plain, id)
+		body = fastjson.WithModel(body, id)
+		plain = fastjson.WithModel(plain, id)
 		byName = id
 	}
 	// a model asked for at an effort of its own (a Claude Code tier, #536)
 	// is the model, every try of it asked for that effort
 	asked, askedEffort := askedAt(byName)
 	if askedEffort != "" {
-		body = rewriteModel(body, asked)
-		plain = rewriteModel(plain, asked)
+		body = fastjson.WithModel(body, asked)
+		plain = fastjson.WithModel(plain, asked)
 	}
 	// the body as the agent wrote it is rarely the one read (requestModel,
 	// spawnAgentModels and the Lite lift each write a new one), and its
@@ -5082,7 +5082,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// Fast is (OwnFast), and turned away, asked again without it
 		ultra := fast && (c.ultra || extraUltra(c.p))
 		if ultra && (from == provider.Chat || from == provider.Responses) {
-			attemptBody = withFields(attemptBody, map[string]any{"service_tier": "ultrafast"})
+			attemptBody = fastjson.WithFields(attemptBody, map[string]any{"service_tier": "ultrafast"})
 		}
 		// a member known not to think is sent no reasoning ask (#950): the
 		// group reasons for the members that do, and asking one that can't
@@ -5131,7 +5131,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				continue
 			}
 			if openAI {
-				attemptBody = withFields(attemptBody, map[string]any{"service_tier": "priority"})
+				attemptBody = fastjson.WithFields(attemptBody, map[string]any{"service_tier": "priority"})
 			}
 			ultra = false
 		}
@@ -8402,7 +8402,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// others turn stream:false away or answer it with nothing
 	wholeMessages := proto == provider.Anthropic && (p.IsRemoteMagpie() || searching(r.Context())) && !streamOf(body)
 	if wholeMessages {
-		body = withFields(body, map[string]any{"stream": true})
+		body = fastjson.WithFields(body, map[string]any{"stream": true})
 	}
 	// a client that asked for one body, of an account that only streams:
 	// asked streamed, the stream read here (gathered)
@@ -8417,7 +8417,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			gather.compact, gather.kept = true, compactKept(body)
 			body = withCompactionTrigger(body)
 		}
-		body = withFields(body, map[string]any{"stream": true})
+		body = fastjson.WithFields(body, map[string]any{"stream": true})
 	}
 	if !wholeMessages && gather == nil {
 		// the reply the agent asked, so its own Accept goes with it
@@ -10617,7 +10617,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		}
 		if to == provider.Chat && req.WebSearch && (p.IsRemoteMagpie() || chatPluginSearches(p)) {
 			// the other magpie, or a chat plugin whose upstream searches, searches for it
-			body = withFields(body, map[string]any{"web_search_options": map[string]any{}})
+			body = fastjson.WithFields(body, map[string]any{"web_search_options": map[string]any{}})
 		}
 		if to == provider.Responses && !s.fits(p.ID, idlessReasoningRefused(model), to) {
 			// a reasoning item without an id (a turn's text, or the " "
@@ -10659,7 +10659,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			// and nowhere else: everything above shaped the request from
 			// the model magpie knows, which is what those decisions are
 			// about
-			body = rewriteModel(body, wire)
+			body = fastjson.WithModel(body, wire)
 		}
 		path := upstreamPath(p, to, model, wire)
 		if req.Resume && to == provider.Chat && chatPrefill(p.VendorHost(), model) == "prefix" {
@@ -12325,7 +12325,7 @@ func build(proto provider.Protocol, r *Request, model, host string, rejectTemp b
 	if r.Fast && host == "api.anthropic.com" && provider.ClaudeFast(model) {
 		// Claude's fast mode, on the models that have it (its beta header
 		// goes with it: forwardOnce)
-		out = withFields(out, map[string]any{"speed": "fast"})
+		out = fastjson.WithFields(out, map[string]any{"speed": "fast"})
 	}
 	return out, nil
 }
@@ -12638,7 +12638,7 @@ func requestModel(body []byte) ([]byte, string, error) {
 	if model != q.Model {
 		// only the model changes: a map written again sorted the agent's
 		// fields, escaped its <, > and &, and copied the body twice over
-		body = rewriteModel(body, model)
+		body = fastjson.WithModel(body, model)
 	}
 	return body, model, nil
 }
@@ -12651,24 +12651,15 @@ func modelOf(body []byte) string {
 	return v.Model
 }
 
-// rewriteModel swaps the model field, keeping every other byte as it was:
-// the fields in their order, and the text unescaped. A relay that only lets
-// Claude Code in (packy) takes a body with its fields sorted and its < and >
-// escaped, as re-encoding leaves it, for one tampered with (#179).
-func rewriteModel(body []byte, model string) []byte {
-	out, _ := rewriteModelWithLong(body, model, false)
-	return out
-}
-
 func rewriteModelHeld(body []byte, model string) ([]byte, func()) {
-	out, pre := rewriteModelWithLong(body, model, true)
+	out, pre := fastjson.WithModelLong(body, model, true)
 	if pre == nil {
 		return out, nil
 	}
 	return out, fastjson.HoldScoped(out, pre)
 }
 
-// rewriteModelAndThinkingOffHeld applies rewriteModel and thinkingOffUnlessAsked
+// rewriteModelAndThinkingOffHeld applies fastjson.WithModel and thinkingOffUnlessAsked
 // in a single allocation when body is a held long JSON object that needs both.
 func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) {
 	if len(body) < fastjson.MemoMin {
@@ -12736,7 +12727,7 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 // result would be byte for byte theirs; the caller then does them in
 // turn. Neither holds a short body, so there is nothing to release.
 func rewriteModelAndThinkingOffShort(body []byte, model string) ([]byte, bool) {
-	// as rewriteModelWithLong reads a short body
+	// as fastjson.WithModelLong reads a short body
 	v := fastjson.TopGet(body, "model")
 	if v.Type != gjson.String || v.Index <= 0 || v.Str == model || !fastjson.Valid(body) {
 		return nil, false
@@ -12758,54 +12749,6 @@ func rewriteModelAndThinkingOffShort(body []byte, model string) ([]byte, bool) {
 	out = append(out, b[end:len(b)-1]...)
 	out = append(out, ',')
 	return append(out, thinkingOffSuffix...), true
-}
-
-func rewriteModelWithLong(body []byte, model string, keepLong bool) ([]byte, *fastjson.LongFacts) {
-	var oldMembers []fastjson.Span
-	var lead int
-	if len(body) >= fastjson.MemoMin {
-		valid, members := fastjson.LongBody(body)
-		if valid && members != nil {
-			oldMembers = members
-			lead = fastjson.SkipSpace(body, 0)
-			raw := body[lead:]
-			for _, m := range members {
-				if fastjson.KeyIs(raw[m.K0:m.K1], "model") {
-					val := raw[m.V0:m.V1]
-					if len(val) < 2 || val[0] != '"' {
-						return withFields(body, map[string]any{"model": model}), nil
-					}
-					if s, ok := fastjson.StringBytes(val); ok && string(s) == model {
-						return body, nil
-					}
-					name, _ := json.Marshal(model)
-					idx := lead + m.V0
-					out := make([]byte, 0, len(body)-len(val)+len(name))
-					out = append(out, body[:idx]...)
-					out = append(out, name...)
-					out = append(out, body[idx+len(val):]...)
-					if keepLong {
-						shifted := fastjson.ShiftSpans(oldMembers, m.V0, len(val), len(name))
-						return out, &fastjson.LongFacts{N: len(out), Valid: true, Members: shifted}
-					}
-					return out, nil
-				}
-			}
-			return withFields(body, map[string]any{"model": model}), nil
-		}
-	}
-	v := fastjson.TopGet(body, "model")
-	if v.Type == gjson.String && v.Str == model {
-		return body, nil
-	}
-	if v.Type != gjson.String || v.Index <= 0 || !fastjson.Valid(body) {
-		return withFields(body, map[string]any{"model": model}), nil
-	}
-	name, _ := json.Marshal(model)
-	out := make([]byte, 0, len(body)-len(v.Raw)+len(name))
-	out = append(out, body[:v.Index]...)
-	out = append(out, name...)
-	return append(out, body[v.Index+len(v.Raw):]...), nil
 }
 
 // developerAsSystem turns "developer" messages into "system" ones. Agents
@@ -13366,7 +13309,7 @@ func offAsNone(from provider.Protocol, body []byte) []byte {
 	if len(fields) == 0 {
 		return body
 	}
-	return withFields(body, fields)
+	return fastjson.WithFields(body, fields)
 }
 
 // saysOff is whether body has an effort field valued "off" anywhere,
@@ -13556,9 +13499,9 @@ func withBodyEffort(proto provider.Protocol, body []byte, effort string) []byte 
 			return body
 		}
 		v.OutputConfig["effort"] = effort
-		return withFields(body, map[string]any{"output_config": v.OutputConfig})
+		return fastjson.WithFields(body, map[string]any{"output_config": v.OutputConfig})
 	case provider.Chat:
-		return withFields(body, map[string]any{"reasoning_effort": effort})
+		return fastjson.WithFields(body, map[string]any{"reasoning_effort": effort})
 	case provider.Responses:
 		var v struct {
 			Reasoning map[string]any `json:"reasoning"`
@@ -13571,7 +13514,7 @@ func withBodyEffort(proto provider.Protocol, body []byte, effort string) []byte 
 			return withEffortUpdated(body, effort)
 		}
 		v.Reasoning["effort"] = effort
-		return withFields(body, map[string]any{"reasoning": v.Reasoning})
+		return fastjson.WithFields(body, map[string]any{"reasoning": v.Reasoning})
 	}
 	return body
 }
@@ -13617,26 +13560,6 @@ func withoutReasoningOff(body []byte) ([]byte, bool) {
 	}
 	out, err := json.Marshal(fields)
 	return out, err == nil
-}
-
-// withFields sets top-level fields, keeping every other field as it was.
-func withFields(body []byte, fields map[string]any) []byte {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var m map[string]any
-	if err := dec.Decode(&m); err != nil {
-		return body
-	}
-	for k, v := range fields {
-		m[k] = v
-	}
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	enc.SetEscapeHTML(false) // <, > and & as the agent wrote them
-	if enc.Encode(m) != nil {
-		return body
-	}
-	return bytes.TrimSuffix(out.Bytes(), []byte("\n"))
 }
 
 // withoutFields drops fields the vendor refuses to see: Qoder asks every

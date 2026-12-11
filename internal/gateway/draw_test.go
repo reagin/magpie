@@ -188,7 +188,7 @@ func TestDrawCappedSaysWhenItIsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New()
-	_, _, code, back, err := s.drawOnAccounts(context.Background(), httptest.NewRequest("POST", "/v1/images/generations", nil), *p, "gpt-image-1", drawing{})
+	_, _, code, back, err := s.drawOnAccounts(context.Background(), httptest.NewRequest("POST", "/v1/images/generations", nil), *p, "gpt-image-1", media.Drawing{})
 	if code != http.StatusTooManyRequests || err == nil {
 		t.Fatalf("%d %v", code, err)
 	}
@@ -445,7 +445,7 @@ func TestOpenRouterImagesAPIFailureIsReturnedWithoutChatRetry(t *testing.T) {
 
 func TestAspectOf(t *testing.T) {
 	for size, want := range map[string]string{"1024x1024": "1:1", "1536x1024": "3:2", "1024x1536": "2:3", "1792x1024": "16:9", "auto": "", "": "", "4:3": "4:3"} {
-		if got := aspectOf(size); got != want {
+		if got := media.AspectOf(size); got != want {
 			t.Errorf("aspectOf(%q) = %q, want %q", size, got, want)
 		}
 	}
@@ -724,12 +724,12 @@ func TestAspectAmong(t *testing.T) {
 		"1792x1024": "16:9", "1024x1792": "9:16", "1024x1024": "1:1", "2048x1024": "2:1", "1536x1024": "3:2",
 		"16:9": "16:9", "garbage": "", "": "", "0x10": "",
 	} {
-		if got := media.AspectAmong(size, grokAspects); got != want {
+		if got := media.AspectAmong(size, media.GrokAspects); got != want {
 			t.Errorf("aspectAmong(%q, grok) = %q, want %q", size, got, want)
 		}
 	}
 	// the ratios the other vendors take are unchanged
-	if got := aspectOf("1024x1280"); got != "4:5" {
+	if got := media.AspectOf("1024x1280"); got != "4:5" {
 		t.Errorf("aspectOf(1024x1280) = %q, want 4:5", got)
 	}
 }

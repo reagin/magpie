@@ -101,7 +101,7 @@ func compactInput(body []byte) []json.RawMessage {
 // request Codex compacts with: its input, then {"type":"compaction_trigger"}.
 func withCompactionTrigger(body []byte) []byte {
 	items := append(compactInput(body), json.RawMessage(`{"type":"compaction_trigger"}`))
-	return withFields(body, map[string]any{"input": items})
+	return fastjson.WithFields(body, map[string]any{"input": items})
 }
 
 // compactKept is what of a /responses/compact input the reply keeps ahead

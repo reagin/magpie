@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
@@ -130,7 +131,7 @@ type drawsApart struct {
 }
 
 func (t drawsApart) RoundTrip(r *http.Request) (*http.Response, error) {
-	if _, ok := drawWaitOf(r.Context()); ok {
+	if _, ok := media.DrawWaitOf(r.Context()); ok {
 		if t.openAIImages != nil && strings.EqualFold(r.URL.Hostname(), "api.openai.com") {
 			switch r.URL.Path {
 			case "/v1/images/generations", "/v1/images/edits":

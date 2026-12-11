@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -34,12 +35,12 @@ func TestOptionalFieldValueErrorNotRetried(t *testing.T) {
 				setup(t, proto, f)
 				srv := New()
 				path, body := optionalFieldAsk(proto)
-				code, reply := postTo(t, srv, path, string(withFields([]byte(body), map[string]any{tt.field: json.RawMessage(tt.invalid)})))
+				code, reply := postTo(t, srv, path, string(fastjson.WithFields([]byte(body), map[string]any{tt.field: json.RawMessage(tt.invalid)})))
 				if code != tt.status || f.calls != 1 {
 					t.Errorf("invalid value: %d after %d calls, want %d after one: %s", code, f.calls, tt.status, reply)
 				}
 				calls := f.calls
-				code, reply = postTo(t, srv, path, string(withFields([]byte(body), map[string]any{tt.field: json.RawMessage(tt.valid)})))
+				code, reply = postTo(t, srv, path, string(fastjson.WithFields([]byte(body), map[string]any{tt.field: json.RawMessage(tt.valid)})))
 				if code != 200 || f.calls-calls != 1 {
 					t.Fatalf("valid value: %d after %d calls: %s", code, f.calls-calls, reply)
 				}
@@ -82,7 +83,7 @@ func TestOptionalFieldUnsupportedRetried(t *testing.T) {
 				setup(t, proto, f)
 				srv := New()
 				path, body := optionalFieldAsk(proto)
-				request := string(withFields([]byte(body), map[string]any{"store": false, "metadata": map[string]string{"session": "synthetic"}}))
+				request := string(fastjson.WithFields([]byte(body), map[string]any{"store": false, "metadata": map[string]string{"session": "synthetic"}}))
 				for turn, want := range []int{2, 1} {
 					calls := f.calls
 					code, reply := postTo(t, srv, path, request)
@@ -132,7 +133,7 @@ func TestOptionalFieldMixedValidation(t *testing.T) {
 				{map[string]string{"session": "synthetic"}, 200, 1},
 			} {
 				calls := f.calls
-				code, reply := postTo(t, srv, path, string(withFields([]byte(body), map[string]any{"store": false, "metadata": tt.metadata})))
+				code, reply := postTo(t, srv, path, string(fastjson.WithFields([]byte(body), map[string]any{"store": false, "metadata": tt.metadata})))
 				if code != tt.status || f.calls-calls != tt.calls {
 					t.Fatalf("turn %d: %d after %d calls, want %d after %d: %s", turn+1, code, f.calls-calls, tt.status, tt.calls, reply)
 				}
@@ -271,7 +272,7 @@ func TestPromptCacheOptionsRefusedRetried(t *testing.T) {
 	setup(t, provider.Responses, f)
 	srv := New()
 	path, body := optionalFieldAsk(provider.Responses)
-	request := string(withFields([]byte(body), map[string]any{"prompt_cache_options": map[string]string{"mode": "explicit"}, "prompt_cache_key": "k1"}))
+	request := string(fastjson.WithFields([]byte(body), map[string]any{"prompt_cache_options": map[string]string{"mode": "explicit"}, "prompt_cache_key": "k1"}))
 	for turn, want := range []int{2, 1} {
 		calls := f.calls
 		code, reply := postTo(t, srv, path, request)
@@ -303,7 +304,7 @@ func TestServiceTierRefusedForTheValueRetried(t *testing.T) {
 	setup(t, provider.Responses, f)
 	srv := New()
 	path, body := optionalFieldAsk(provider.Responses)
-	request := string(withFields([]byte(body), map[string]any{"service_tier": "priority", "metadata": map[string]string{"session": "synthetic"}}))
+	request := string(fastjson.WithFields([]byte(body), map[string]any{"service_tier": "priority", "metadata": map[string]string{"session": "synthetic"}}))
 	for turn, want := range []int{2, 1} {
 		calls := f.calls
 		code, reply := postTo(t, srv, path, request)

@@ -145,7 +145,7 @@ func withoutReasoningFields(proto provider.Protocol, body []byte, all bool) []by
 		return body
 	}
 	// the fields the agent sent, as it wrote them: <, > and & are not
-	// escaped (withFields)
+	// escaped (fastjson.WithFields)
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	enc.SetEscapeHTML(false)

@@ -123,7 +123,7 @@ func withMaxOutput(proto provider.Protocol, body []byte, limit int) []byte {
 	if len(fields) == 0 {
 		return body
 	}
-	return withFields(body, fields)
+	return fastjson.WithFields(body, fields)
 }
 
 // replyLeft reads, from a refusal that counts the reply asked for in the
@@ -248,12 +248,12 @@ func withReplyCap(proto provider.Protocol, body []byte, limit int) ([]byte, bool
 			}
 		}
 		m["maxOutputTokens"] = limit
-		return withFields(body, map[string]any{"generationConfig": m}), true
+		return fastjson.WithFields(body, map[string]any{"generationConfig": m}), true
 	default:
 		// Anthropic's always names one
 		return nil, false
 	}
-	return withFields(body, map[string]any{key: limit}), true
+	return fastjson.WithFields(body, map[string]any{key: limit}), true
 }
 
 // namesOutput is whether body, in proto's words, names a reply limit.
@@ -611,7 +611,7 @@ func withThinkingRoom(p provider.Provider, model string, proto provider.Protocol
 	if own := askedOutput(p, model); own > 0 && n > own {
 		n = own
 	}
-	return withFields(body, map[string]any{field: n})
+	return fastjson.WithFields(body, map[string]any{field: n})
 }
 
 // thinkingRoomBelow is the largest reply limit a request names that is

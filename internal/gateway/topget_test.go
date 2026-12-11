@@ -12,7 +12,7 @@ import (
 // TestTopGetIsGjson holds fastjson.TopGet to gjson.GetBytes for every top-level key
 // of long bodies and short ones: the first member of a name a body has
 // twice, a key written with escapes, a missing key, values of each kind,
-// where the value starts (Index, which rewriteModel splices at), a body
+// where the value starts (Index, which fastjson.WithModel splices at), a body
 // with leading spaces, and bodies that aren't an object or aren't valid.
 func TestTopGetIsGjson(t *testing.T) {
 	pad := strings.Repeat("x", fastjson.MemoMin)

@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -477,7 +478,7 @@ func (s *Server) dialRealtime(ctx context.Context, r *http.Request, p provider.P
 			if res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusMethodNotAllowed {
 				hint = " — " + p.Name + " may not serve the Realtime API"
 			}
-			return nil, res.StatusCode, fmt.Errorf("%s: %d %s%s%s", host, res.StatusCode, http.StatusText(res.StatusCode), vendorSaid(vendorMessage(bytes.TrimSpace(b))), hint)
+			return nil, res.StatusCode, fmt.Errorf("%s: %d %s%s%s", host, res.StatusCode, http.StatusText(res.StatusCode), media.VendorSaid(media.VendorMessage(bytes.TrimSpace(b))), hint)
 		}
 		if timedOut {
 			return nil, http.StatusGatewayTimeout, fmt.Errorf("%s didn't open the session in %s", host, realtimeDial)

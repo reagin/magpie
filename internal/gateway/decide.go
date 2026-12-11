@@ -866,7 +866,7 @@ func withEffort(proto provider.Protocol, body []byte, effort string) []byte {
 		if v.ReasoningEffort == "" || v.ReasoningEffort == "none" {
 			return body
 		}
-		return withFields(body, map[string]any{"reasoning_effort": effort})
+		return fastjson.WithFields(body, map[string]any{"reasoning_effort": effort})
 	case provider.Responses:
 		if v.Reasoning == nil || v.Reasoning.Effort == "" || v.Reasoning.Effort == "none" {
 			return body
@@ -888,7 +888,7 @@ func withEffort(proto provider.Protocol, body []byte, effort string) []byte {
 				oc = map[string]any{}
 			}
 			oc["effort"] = effort
-			return withFields(body, map[string]any{"output_config": oc})
+			return fastjson.WithFields(body, map[string]any{"output_config": oc})
 		case "enabled":
 			// the budget must leave room for the answer
 			budget := ir.BudgetOf(effort)
@@ -905,7 +905,7 @@ func withEffort(proto provider.Protocol, body []byte, effort string) []byte {
 			} else if oc := levelBeside(body, v.OutputConfig, effort); oc != nil {
 				fields["output_config"] = oc
 			}
-			return withFields(body, fields)
+			return fastjson.WithFields(body, fields)
 		}
 	}
 	return body
@@ -1054,7 +1054,7 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 	}
 	switch proto {
 	case provider.Chat:
-		return withFields(body, map[string]any{"reasoning_effort": effort})
+		return fastjson.WithFields(body, map[string]any{"reasoning_effort": effort})
 	case provider.Responses:
 		var v struct {
 			Reasoning map[string]any `json:"reasoning"`
@@ -1068,7 +1068,7 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 		v.Reasoning["effort"] = effort
 		// and the agent's last change of effort mid-thread, which an
 		// upstream reading the items would take over the top's
-		return withEffortUpdated(withFields(body, map[string]any{"reasoning": v.Reasoning}), effort)
+		return withEffortUpdated(fastjson.WithFields(body, map[string]any{"reasoning": v.Reasoning}), effort)
 	case provider.Anthropic:
 		var v struct {
 			Thinking *struct {
@@ -1080,7 +1080,7 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 			return body
 		}
 		if effort == "none" {
-			return withFields(body, map[string]any{"thinking": map[string]any{"type": "disabled"}})
+			return fastjson.WithFields(body, map[string]any{"thinking": map[string]any{"type": "disabled"}})
 		}
 		level := ir.EffortOf(effort) // in Anthropic's words: minimal is low
 		if v.Thinking != nil && (v.Thinking.Type == "enabled" || v.Thinking.Type == "adaptive") {
@@ -1098,7 +1098,7 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 		if oc := levelBeside(body, nil, level); oc != nil {
 			fields["output_config"] = oc
 		}
-		return withFields(body, fields)
+		return fastjson.WithFields(body, fields)
 	case provider.Gemini:
 		var v struct {
 			Model string `json:"model"`
@@ -1248,7 +1248,7 @@ func withGeminiEffortFor(body []byte, model, effort string, efforts []string) []
 		tc["thinkingLevel"] = level
 	}
 	gc[tcKey] = tc
-	return withFields(body, map[string]any{gcKey: gc})
+	return fastjson.WithFields(body, map[string]any{gcKey: gc})
 }
 
 // groupLevels are the reasoning levels the group offers for the member a

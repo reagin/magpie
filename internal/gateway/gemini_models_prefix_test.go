@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -87,7 +88,7 @@ func TestOpenRouterSizeOfALiteImageModel(t *testing.T) {
 		{"sourceful/riverflow-v2", "2K"},
 	} {
 		req := map[string]any{}
-		openRouterSize(req, c.model, "1024x1536")
+		media.OpenRouterSize(req, c.model, "1024x1536")
 		got, _ := req["resolution"].(string)
 		if got != c.res || req["aspect_ratio"] != "2:3" {
 			t.Errorf("%s: %v, want resolution %q beside 2:3", c.model, req, c.res)

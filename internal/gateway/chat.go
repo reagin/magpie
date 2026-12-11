@@ -1370,7 +1370,7 @@ func thinkingEffort(body []byte) []byte {
 		return body
 	}
 	delete(v.Thinking, "effort")
-	return withFields(body, map[string]any{"reasoning_effort": effort, "thinking": v.Thinking})
+	return fastjson.WithFields(body, map[string]any{"reasoning_effort": effort, "thinking": v.Thinking})
 }
 
 // cacheKeyCamel names OpenCode 1's camelCase promptCacheKey, which it

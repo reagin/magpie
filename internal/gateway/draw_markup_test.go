@@ -39,7 +39,7 @@ func TestCodexEditSendsTheMarkup(t *testing.T) {
 	t.Cleanup(up.Close)
 	p := provider.Provider{ID: "art", Name: "Art", Responses: up.URL + "/v1", Key: "key",
 		Account: &provider.Account{Agent: "codex", User: "u@example.com"}}
-	if !drawsCodex(p) {
+	if !media.DrawsCodex(p) {
 		t.Fatal("the provider is not a ChatGPT account")
 	}
 	s := New()
@@ -185,16 +185,16 @@ func TestEditWithAMarkupItCantSendIsRefused(t *testing.T) {
 // caller hears so rather than an edit that left the layer out.
 func TestMarkupRefusedWhereNoLayerIsTaken(t *testing.T) {
 	mk := media.Picture{Mime: "image/png", Data: markupPNG}
-	d := drawing{Prompt: "apply the annotation", N: 1, Images: []media.Picture{{Mime: "image/png", Data: pngBytes}}, Markup: &mk}
-	if _, err := arkBody("doubao-seedream-4-0", d); err == nil || !strings.Contains(err.Error(), "markup") {
+	d := media.Drawing{Prompt: "apply the annotation", N: 1, Images: []media.Picture{{Mime: "image/png", Data: pngBytes}}, Markup: &mk}
+	if _, err := media.ArkBody("doubao-seedream-4-0", d); err == nil || !strings.Contains(err.Error(), "markup") {
 		t.Errorf("Ark: %v, want a refusal naming the markup", err)
 	}
-	if _, err := dashScopeBody("qwen-image-edit", d); err == nil || !strings.Contains(err.Error(), "markup") {
+	if _, err := media.DashScopeBody("qwen-image-edit", d); err == nil || !strings.Contains(err.Error(), "markup") {
 		t.Errorf("DashScope: %v, want a refusal naming the markup", err)
 	}
 	s := New()
 	p := provider.Provider{ID: "or", Name: "OpenRouter", Chat: "http://127.0.0.1:1/api/v1", Key: "key"}
-	if _, code, err := s.drawOpenRouterImages(context.Background(), p, "openai/gpt-image-1", d); code != 400 || err == nil || !strings.Contains(err.Error(), "markup") {
+	if _, code, err := media.DrawOpenRouterImages(context.Background(), s.media(), p, "openai/gpt-image-1", d); code != 400 || err == nil || !strings.Contains(err.Error(), "markup") {
 		t.Errorf("OpenRouter: %d %v, want 400 naming the markup", code, err)
 	}
 }

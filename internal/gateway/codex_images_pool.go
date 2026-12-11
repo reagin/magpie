@@ -22,7 +22,7 @@ import (
 // False leaves the call to the relay: an API key, a request signed by an
 // account magpie doesn't have, one named account, or a sign-in alone.
 func (s *Server) codexDrawsOnPool(w http.ResponseWriter, r *http.Request, rest string, body []byte) bool {
-	if codex.ApiKey(r.Header) || r.Header.Get(AccountHeader) != "" {
+	if codex.APIKey(r.Header) || r.Header.Get(AccountHeader) != "" {
 		return false
 	}
 	if acct := r.Header.Get("chatgpt-account-id"); acct != "" && acct != provider.CodexSignedInAccount() {

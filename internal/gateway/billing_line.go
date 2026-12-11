@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -19,7 +20,7 @@ import (
 // without the line (#1600, justrun1983). It goes on only to a Claude model
 // asked on Anthropic's Messages API (Anthropic's own, a relay's, Bedrock's),
 // as Claude Code sent it. The Claude subscription's run sends its own
-// (withoutBillingHeader), and another magpie decides for the provider it
+// (claude.WithoutBillingHeader), and another magpie decides for the provider it
 // picks.
 //
 // A Gemini CLI sign-in goes without it too: Code Assist was sent it as
@@ -69,7 +70,7 @@ func withoutBillingLine(body []byte) []byte {
 	var out []byte
 	switch {
 	case sys.Type == gjson.String:
-		cut := withoutBillingHeader(sys.Str)
+		cut := claude.WithoutBillingHeader(sys.Str)
 		if cut == sys.Str {
 			return body
 		}
@@ -92,7 +93,7 @@ func withoutBillingLine(body []byte) []byte {
 				continue
 			}
 			if i == 0 {
-				if cut := withoutBillingHeader(text.Str); cut != text.Str && text.Index > 0 {
+				if cut := claude.WithoutBillingHeader(text.Str); cut != text.Str && text.Index > 0 {
 					b = append(append(append([]byte(nil), b[:text.Index]...), billingJSON(cut)...), b[text.Index+len(text.Raw):]...)
 					changed = true
 				}

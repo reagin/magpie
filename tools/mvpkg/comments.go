@@ -40,6 +40,17 @@ func rewriteComments(dir, sub string, mapping map[string]string, in []string) in
 	return changed
 }
 
+// humps counts the capitals and digits of name after its first letter.
+func humps(name string) int {
+	n := 0
+	for _, r := range name[1:] {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			n++
+		}
+	}
+	return n
+}
+
 // identifiers is mapping without the names that could be English words.
 func identifiers(mapping map[string]string) map[string]string {
 	out := map[string]string{}
@@ -79,17 +90,32 @@ func rewriteWith(dir string, mapping map[string]string, as func(string) string) 
 			text, new string
 		}
 		var spans []span
+		var comments []span
+		code := map[string]bool{} // the identifiers the file's code has
 		for {
 			pos, tok, lit := s.Scan()
 			if tok == token.EOF {
 				break
 			}
-			if tok != token.COMMENT {
-				continue
+			switch tok {
+			case token.IDENT:
+				code[lit] = true
+			case token.COMMENT:
+				comments = append(comments, span{off: file.Offset(pos), text: lit})
 			}
-			repl := re.ReplaceAllStringFunc(lit, func(old string) string { return as(mapping[old]) })
-			if repl != lit {
-				spans = append(spans, span{file.Offset(pos), lit, repl})
+		}
+		for _, c := range comments {
+			repl := re.ReplaceAllStringFunc(c.text, func(old string) string {
+				// a name with one hump (apiKey) may be another thing's, a
+				// field of a file format, say: it is rewritten only where
+				// the code uses what it names
+				if humps(old) < 2 && !code[mapping[old]] && !code[old] {
+					return old
+				}
+				return as(mapping[old])
+			})
+			if repl != c.text {
+				spans = append(spans, span{c.off, c.text, repl})
 			}
 		}
 		if len(spans) == 0 {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -129,12 +130,12 @@ func TestClaudeSilentTurnFails(t *testing.T) {
 					t.Run(fmt.Sprintf("tui=%v/%s%s/stream=%v", tui, past.name, path, stream), func(t *testing.T) {
 						claudeSilentAt(t, past.lines)
 						if tui {
-							claudeTUIRuns = true
-							t.Cleanup(func() { claudeTUIRuns = false })
+							claude.TUIRuns = true
+							t.Cleanup(func() { claude.TUIRuns = false })
 							helper := filepath.Join(t.TempDir(), "magpie")
 							testenv.Program(t, helper, "#!/bin/sh\n[ \"$1\" = \""+claudetui.Command+"\" ] || exit 9\nshift; claude=$1; shift\nexec \"$claude\" \"$@\"\n")
-							claudeTUIHelper = helper
-							t.Cleanup(func() { claudeTUIHelper = "" })
+							claude.TUIHelper = helper
+							t.Cleanup(func() { claude.TUIHelper = "" })
 						}
 						s := New()
 						t.Cleanup(s.subscription.abortAll)
@@ -191,7 +192,7 @@ func TestClaudeSilentTurnFailsAfterKeepalive(t *testing.T) {
 				rec := httptest.NewRecorder()
 				r := httptest.NewRequest(http.MethodPost, "/", nil)
 				go func() {
-					time.Sleep(bridgeHeardAfter + keepaliveEvery + keepaliveGap)
+					time.Sleep(claude.BridgeHeardAfter + keepaliveEvery + keepaliveGap)
 					synctest.Wait()
 					if !rec.Flushed || rec.Code != http.StatusOK {
 						t.Error("the stream did not open while Claude Code was quiet")

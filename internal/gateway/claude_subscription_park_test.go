@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -145,9 +146,9 @@ func askForCall(t *testing.T, s *Server, ctx context.Context, what string) int {
 // its result.
 func TestClaudeRunEndsAfterStructuredOutput(t *testing.T) {
 	fakeClaudeCalling(t)
-	grace := finalGrace
-	finalGrace = 100 * time.Millisecond
-	t.Cleanup(func() { finalGrace = grace })
+	grace := claude.FinalGrace
+	claude.FinalGrace = 100 * time.Millisecond
+	t.Cleanup(func() { claude.FinalGrace = grace })
 	s := New()
 	t.Cleanup(s.subscription.abortAll)
 
@@ -195,18 +196,18 @@ func keptRuns(s *Server, want int, within time.Duration) int {
 }
 
 // Runs whose callers stopped with their tool calls unanswered are let go
-// past parkedMost, the longest waiting first; the one that just asked is
+// past claude.ParkedMost, the longest waiting first; the one that just asked is
 // kept.
 func TestClaudeParkedRunsAreBounded(t *testing.T) {
 	fakeClaudeCalling(t)
-	longest := parkLongest
-	parkLongest = 0
-	t.Cleanup(func() { parkLongest = longest })
+	longest := claude.ParkLongest
+	claude.ParkLongest = 0
+	t.Cleanup(func() { claude.ParkLongest = longest })
 	s := New()
 	t.Cleanup(s.subscription.abortAll)
 
 	var pids []int
-	for i := range parkedMost + 3 {
+	for i := range claude.ParkedMost + 3 {
 		pids = append(pids, askForCall(t, s, context.Background(), fmt.Sprintf("subagent %d: read a file", i)))
 		if t.Failed() {
 			return
@@ -267,7 +268,7 @@ func TestClaudeRunEndsWhenTheClientLeaves(t *testing.T) {
 // whole conversation in one message, which wrote all of it to the cache
 // again while what the old run wrote was still there to read (#463).
 func TestClaudeIdleRunKeptWhileItsCacheLasts(t *testing.T) {
-	if claudeCacheTTL < time.Hour || idleLongest < claudeCacheTTL {
-		t.Fatalf("an idle run is let go after %s, before the cache it wrote, kept %s, expires", idleLongest, claudeCacheTTL)
+	if claude.CacheTTL < time.Hour || claude.IdleLongest < claude.CacheTTL {
+		t.Fatalf("an idle run is let go after %s, before the cache it wrote, kept %s, expires", claude.IdleLongest, claude.CacheTTL)
 	}
 }

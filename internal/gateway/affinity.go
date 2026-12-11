@@ -41,6 +41,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
@@ -531,7 +532,7 @@ func turnBegun(req *Request) (turn int, within bool, at turnAt) {
 		case result:
 			within = true
 			results = true
-		case results && withImages(m):
+		case results && claude.WithImages(m):
 			// the words beside the images are their caption, as match
 			// reads them; the user's words in a message of no images
 			// begin a turn (saidWithResults)

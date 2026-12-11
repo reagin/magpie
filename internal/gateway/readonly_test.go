@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -29,7 +30,7 @@ var readOnlyRefused = []string{
 	// a Codex reset, which can't be undone (#3850)
 	"POST " + provider.RemoteCodexResetPath,
 	"GET /v1/magpie/route", "GET /v1/magpie/trace",
-	"GET " + ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
+	"GET " + claude.ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
 	AdminPath, "POST " + KeysPath, "GET " + KeysPath, "DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath,
 	// a rest lifted, which spends the account's next request (unrestAsked)
 	"POST " + UnrestPath,
@@ -51,7 +52,7 @@ var readOnlyRefused = []string{
 	"POST " + NativePath + "{provider}/{path...}", "GET " + NativePath + "{provider}/{path...}", "DELETE " + NativePath + "{provider}/{path...}",
 	"PUT " + NativePath + "{provider}/{path...}", "PATCH " + NativePath + "{provider}/{path...}",
 	// MCP servers, plugins' and Codex's backends, Gemini, everything else
-	"POST " + claudeMCPPath + "{token}", "/mcp/{name}",
+	"POST " + claude.MCPPath + "{token}", "/mcp/{name}",
 	SearchMCPPath, VisionMCPPath, ImageMCPPath, ImageMCPFiles + "{name}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
 	HubMCPPath + "{agent}", HubMCPAll, codex.CodexPath + "/", "GET " + codex.CodexCatalogPath,
 	"GET /v1beta/models", "POST /v1beta/models/{call...}", "POST " + interactionsPath, "/",

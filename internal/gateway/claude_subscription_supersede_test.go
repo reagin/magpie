@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -29,9 +30,9 @@ func newSupersedeHarness(t *testing.T) *supersedeHarness {
 	return &supersedeHarness{t: t, s: New()}
 }
 
-func (h *supersedeHarness) calls(run *subscriptionRun, id string) chan mcpToolResult {
+func (h *supersedeHarness) calls(run *subscriptionRun, id string) chan claude.MCPToolResult {
 	b := h.s.subscription
-	waiter := make(chan mcpToolResult, 1)
+	waiter := make(chan claude.MCPToolResult, 1)
 	run.mu.Lock()
 	run.pending[id] = waiter
 	run.mu.Unlock()
@@ -55,14 +56,14 @@ func (h *supersedeHarness) says(run *subscriptionRun, text string) {
 
 func (h *supersedeHarness) start(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 	b := h.s.subscription
-	run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(h.started)), pending: map[string]chan mcpToolResult{}, stdin: nopStdin{}}
+	run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(h.started)), pending: map[string]chan claude.MCPToolResult{}, stdin: nopStdin{}}
 	b.mu.Lock()
 	b.runs[run.token] = run
 	b.mu.Unlock()
 	events := run.attach()
-	// as a run started for real: runTimeout, which park leaves as it is
-	run.timer = time.AfterFunc(runTimeout, func() { run.abortFor("it waited as long as it may") })
-	run.ends = time.Now().Add(runTimeout)
+	// as a run started for real: claude.RunTimeout, which park leaves as it is
+	run.timer = time.AfterFunc(claude.RunTimeout, func() { run.abortFor("it waited as long as it may") })
+	run.ends = time.Now().Add(claude.RunTimeout)
 	h.t.Cleanup(func() { run.abort() })
 	if h.next != "" {
 		h.calls(run, h.next)
@@ -192,17 +193,17 @@ func TestAnotherConversationLeavesAWaitingRunAlone(t *testing.T) {
 	if closedRun(h.started[0]) {
 		t.Fatal("a run waiting on its calls was ended by another conversation")
 	}
-	if d := endsIn(h.started[0]); d < runTimeout-time.Minute {
+	if d := endsIn(h.started[0]); d < claude.RunTimeout-time.Minute {
 		t.Fatalf("a run waiting on its calls was cut to %s by another conversation", d.Round(time.Second))
 	}
 }
 
 // A turn sent again while the run it started waits on its calls (Alma
 // sending a sub-agent's Task request again): the new request gets a run of
-// its own, as before, and the first one isn't left waiting runTimeout on
+// its own, as before, and the first one isn't left waiting claude.RunTimeout on
 // calls whose client gave up on the turn. It isn't ended at once either,
 // since two of a client's sub-agents may be asked the very same thing: it
-// waits parkLongest, as a run whose caller stopped does, and goes on if
+// waits claude.ParkLongest, as a run whose caller stopped does, and goes on if
 // its results come.
 func TestTurnSentAgainBoundsTheRunWaitingOnIt(t *testing.T) {
 	h := newSupersedeHarness(t)
@@ -219,10 +220,10 @@ func TestTurnSentAgainBoundsTheRunWaitingOnIt(t *testing.T) {
 	if closedRun(first) {
 		t.Fatal("the run of a turn sent again was ended at once: it may be a sub-agent asked the same thing")
 	}
-	if d := endsIn(first); d > parkLongest {
-		t.Fatalf("the run of a turn sent again waits %s more on its calls, past parkLongest (%s)", d.Round(time.Second), parkLongest)
+	if d := endsIn(first); d > claude.ParkLongest {
+		t.Fatalf("the run of a turn sent again waits %s more on its calls, past parkLongest (%s)", d.Round(time.Second), claude.ParkLongest)
 	}
-	if d := endsIn(h.started[1]); d < runTimeout-time.Minute {
+	if d := endsIn(h.started[1]); d < claude.RunTimeout-time.Minute {
 		t.Fatalf("the run the turn went on in waits only %s", d.Round(time.Second))
 	}
 	// its own results come all the same: it goes on, its wait a turn's

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
@@ -90,7 +91,7 @@ var ephemeral = map[string]string{"type": "ephemeral"}
 // none comes after a shorter one, which Anthropic refuses.
 func addedMark(r *Request, model string) map[string]string {
 	if r.hourMarks && anthropicModel.MatchString(model) {
-		return cacheMark1h()
+		return claude.CacheMark1h()
 	}
 	return ephemeral
 }
@@ -504,11 +505,11 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 					}
 				}
 				if clientMarks && !(mi == len(a.Messages)-1 && i == len(blocks)-1) {
-					if ttl := cacheTTL(b.CacheControl); ttl != "" {
+					if ttl := claude.CacheControlTTL(b.CacheControl); ttl != "" {
 						if len(msg.Parts) > before && renderedCacheBlock(b) {
 							msg.Parts[len(msg.Parts)-1].Cache = ttl
 						} else {
-							r.clientCache.droppedMessages++
+							r.clientCache.DroppedMessages++
 						}
 					}
 				}
@@ -1342,12 +1343,12 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 			switch p.Kind {
 			case ir.Text:
 				if strings.TrimSpace(p.Text) != "" {
-					rest = append(rest, aBlock{Type: "text", Text: p.Text, CacheControl: partMark(p.Cache)})
+					rest = append(rest, aBlock{Type: "text", Text: p.Text, CacheControl: claude.PartMark(p.Cache)})
 				}
 			case ir.File:
 				if isVideo(p) && !r.videoOff {
 					b := videoBlock(p)
-					b.CacheControl = partMark(p.Cache)
+					b.CacheControl = claude.PartMark(p.Cache)
 					rest = append(rest, b)
 					break
 				}
@@ -1356,7 +1357,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 					// user's and inline: agy-cli's plugin takes no sound
 					// by its address, nor one in the model's turn
 					b := imageBlock(p)
-					b.Type, b.CacheControl = "audio", partMark(p.Cache)
+					b.Type, b.CacheControl = "audio", claude.PartMark(p.Cache)
 					rest = append(rest, b)
 					break
 				}
@@ -1375,13 +1376,13 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 				}
 			case ir.Image:
 				b := imageBlock(p)
-				b.CacheControl = partMark(p.Cache)
+				b.CacheControl = claude.PartMark(p.Cache)
 				rest = append(rest, b)
 			case ir.ToolCall:
 				// Anthropic takes a tool_use id only of [A-Za-z0-9_-]:
 				// another vendor's call (Devin's "Bash:0#…") goes as
 				// anthropicOutID makes it, its result named the same
-				rest = append(rest, aBlock{Type: "tool_use", ID: anthropicOutID(p.ID), Name: p.Name, Input: ir.ArgsOf(p), CacheControl: partMark(p.Cache)})
+				rest = append(rest, aBlock{Type: "tool_use", ID: anthropicOutID(p.ID), Name: p.Name, Input: ir.ArgsOf(p), CacheControl: claude.PartMark(p.Cache)})
 			case ir.ToolResult:
 				c, _ := json.Marshal(p.Text)
 				if len(p.Images) > 0 {
@@ -1395,7 +1396,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 					}
 					c, _ = json.Marshal(blocks)
 				}
-				results = append(results, aBlock{Type: "tool_result", ToolUseID: anthropicOutID(p.CallID), Content: c, IsError: p.IsError, CacheControl: partMark(p.Cache)})
+				results = append(results, aBlock{Type: "tool_result", ToolUseID: anthropicOutID(p.CallID), Content: c, IsError: p.IsError, CacheControl: claude.PartMark(p.Cache)})
 			case ir.Thinking:
 				if p.IsSealedBy(ir.SealAnthropic) {
 					rest = append(rest, aBlock{Type: "redacted_thinking", sealed: p.Sealed})
@@ -1431,16 +1432,16 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 	// is magpie's to mark, as before.
 	mark := addedMark(r, model)
 	var tail, systemMark map[string]string
-	if c := r.clientCache; c == nil || c.count == 0 {
+	if c := r.clientCache; c == nil || c.Count == 0 {
 		tail, systemMark = mark, mark
 	} else {
-		if c.tail != "" {
-			tail = cacheMark(c.tail)
+		if c.Tail != "" {
+			tail = claude.CacheMark(c.Tail)
 		}
-		if n := len(c.system); n > 0 {
+		if n := len(c.System); n > 0 {
 			// the system's blocks are one text block in the rebuild: a
 			// fixed system needs only its end marked, the last mark's ttl
-			systemMark = cacheMark(c.system[n-1].TTL)
+			systemMark = claude.CacheMark(c.System[n-1].TTL)
 		}
 	}
 	if n := len(msgs); n > 0 && tail != nil {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/bridgesid"
-	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
 
 // replaySession is a saved session written for a conversation no run has
@@ -32,12 +32,12 @@ import (
 // when there is no such reply (none that calls no tool, or one with no
 // words), or the file can't be written; the run is then told the
 // conversation whole.
-func replaySession(dirs []string, work, model string, req *Request) *savedSession {
-	split := historyEnd(req.Messages)
+func replaySession(dirs []string, work, model string, req *Request) *claude.SavedSession {
+	split := claude.HistoryEnd(req.Messages)
 	if split < 2 || len(dirs) == 0 {
 		return nil
 	}
-	reply := replyWords(req.Messages[split-1])
+	reply := claude.ReplyWords(req.Messages[split-1])
 	if reply == "" {
 		return nil
 	}
@@ -98,23 +98,12 @@ func replaySession(dirs []string, work, model string, req *Request) *savedSessio
 		log.Printf("claude: a conversation's transcript couldn't be written (%v); a new Claude Code is told it whole", err)
 		return nil
 	}
-	log.Printf("claude: a new Claude Code goes on with the conversation from a transcript of it (%d messages, %d images), typed the last turn's %d", split, countImages(req.Messages[:split]), len(req.Messages)-split)
+	log.Printf("claude: a new Claude Code goes on with the conversation from a transcript of it (%d messages, %d images), typed the last turn's %d", split, claude.CountImages(req.Messages[:split]), len(req.Messages)-split)
 	// its first message has no marks: the run keeps its cache as the user
 	// picked (runTTLFor)
 	ttl := req.cacheTTL
 	if ttl == "" {
 		ttl = runTTLFor(req, os.Environ())
 	}
-	return &savedSession{session: sid, sessions: dirs, since: req.Messages[split:], tui: true, appended: req.appendPrompt, cachePrefix: cachePrefix{ttl: ttl}}
-}
-
-// replyWords is what a reply says, its thinking left out.
-func replyWords(m ir.Message) string {
-	var words []string
-	for _, p := range m.Parts {
-		if p.Kind == ir.Text && strings.TrimSpace(p.Text) != "" {
-			words = append(words, p.Text)
-		}
-	}
-	return strings.Join(words, "\n\n")
+	return &claude.SavedSession{Session: sid, Sessions: dirs, Since: req.Messages[split:], Tui: true, Appended: req.appendPrompt, CachePrefix: claude.CachePrefix{Ttl: ttl}}
 }

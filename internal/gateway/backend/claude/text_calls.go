@@ -1,4 +1,4 @@
-package gateway
+package claude
 
 import "strings"
 
@@ -18,30 +18,30 @@ const textCallOpen = "[tool call "
 // its <function_calls>.
 var textCallOpens = []string{textCallOpen, "<invoke name=", "<function_calls>"}
 
-// textCallsAsk is what a run whose reply wrote its calls as text is told,
+// TextCallsAsk is what a run whose reply wrote its calls as text is told,
 // once, so it makes them (readOutput).
-const textCallsAsk = `Your last message wrote tool calls out as text instead of calling the tools. ` +
+const TextCallsAsk = `Your last message wrote tool calls out as text instead of calling the tools. ` +
 	`Text like that runs nothing: no tool ran, and the user doesn't see those lines. Make the calls with your tools now.`
 
-// pastCallsNote ends a prompt that tells past calls as text: the lines
+// PastCallsNote ends a prompt that tells past calls as text: the lines
 // record them, and writing one calls nothing.
-const pastCallsNote = "(The \"[tool call …]\" and \"[tool result …]\" lines above record calls made earlier. " +
+const PastCallsNote = "(The \"[tool call …]\" and \"[tool result …]\" lines above record calls made earlier. " +
 	"Writing such a line calls nothing: call a tool only with the tool itself.)"
 
-// textCalls holds back a reply's words from the first line that opens as a
+// TextCalls holds back a reply's words from the first line that opens as a
 // call told in text (textCallOpens), so the client isn't shown it. Words up
 // to that line go on as they come; a line is held only while it could
 // still open so.
-type textCalls struct {
+type TextCalls struct {
 	mid  bool   // the words so far end inside a line that can't be one
 	line string // the start of a line that may open as one
 	seen bool   // a line opened as one: the rest is held
 	held strings.Builder
 }
 
-// push takes the next of the reply's words and says which go to the client
+// Push takes the next of the reply's words and says which go to the client
 // now.
-func (c *textCalls) push(s string) string {
+func (c *TextCalls) Push(s string) string {
 	if c.seen {
 		c.held.WriteString(s)
 		return ""
@@ -77,9 +77,9 @@ func (c *textCalls) push(s string) string {
 	return out.String()
 }
 
-// end is what was held at the reply's end: the words from the call told in
+// End is what was held at the reply's end: the words from the call told in
 // text on when seen, else a line's start that never became one.
-func (c *textCalls) end() (held string, seen bool) {
+func (c *TextCalls) End() (held string, seen bool) {
 	if !c.seen {
 		held, c.line = c.line, ""
 		return held, false

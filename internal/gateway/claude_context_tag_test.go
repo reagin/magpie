@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -138,7 +139,7 @@ func TestWithoutContextTag(t *testing.T) {
 		"<acp ref=m00002>hi": "<acp ref=m00002>hi",
 		"plain":              "plain",
 	} {
-		if got := withoutContextTag(in); got != want {
+		if got := claude.WithoutContextTag(in); got != want {
 			t.Errorf("withoutContextTag(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -167,14 +168,14 @@ func TestContextNudge(t *testing.T) {
 		want bool
 	}{
 		{"bili's nudge", nudge, true},
-		{"with its visibility markers off", strings.TrimSuffix(nudge, biliSilenceClause), true},
+		{"with its visibility markers off", strings.TrimSuffix(nudge, claude.BiliSilenceClause), true},
 		{"spaced", "\n" + nudge + "\n", true},
-		{"the lines alone", strings.TrimSpace(biliIntegrityNote) + biliSilenceClause, false},
+		{"the lines alone", strings.TrimSpace(claude.BiliIntegrityNote) + claude.BiliSilenceClause, false},
 		{"quoted before the user's words", nudge + "\n\nwhy does bili say this?", false},
-		{"the last sentence alone", "Do this." + biliSilenceClause, false},
+		{"the last sentence alone", "Do this." + claude.BiliSilenceClause, false},
 		{"a user's words", "and the tests?", false},
 	} {
-		if got := contextNudge(c.s); got != c.want {
+		if got := claude.ContextNudge(c.s); got != c.want {
 			t.Errorf("%s: contextNudge = %t, want %t", c.name, got, c.want)
 		}
 	}

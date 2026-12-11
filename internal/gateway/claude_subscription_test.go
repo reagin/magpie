@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/testenv"
@@ -100,7 +101,7 @@ func TestClaudeSubscriptionPromptKeepsForeignHarnessOutOfSystem(t *testing.T) {
 	// renderClaudePrompt is the user content passed to the genuine CLI. The
 	// foreign harness is never supplied through --system-prompt, where
 	// Anthropic's subscription classifier rejects it.
-	args := strings.Join(claudeCLIArgs("claude-sonnet-5", `{}`, "medium", false), " ")
+	args := strings.Join(claude.CLIArgs("claude-sonnet-5", `{}`, "medium", false), " ")
 	if strings.Contains(args, "system-prompt") {
 		t.Fatal("Claude bridge must retain the genuine Claude Code preset")
 	}
@@ -120,7 +121,7 @@ func TestClaudeSubscriptionPromptKeepsForeignHarnessOutOfSystem(t *testing.T) {
 // output_config.effort "xhigh"; turned into max it used more of the plan (#385).
 func TestClaudeCLIEffortXHigh(t *testing.T) {
 	for _, e := range []string{"low", "medium", "high", "xhigh", "max"} {
-		args := strings.Join(claudeCLIArgs("claude-opus-5-5", `{}`, e, false), " ")
+		args := strings.Join(claude.CLIArgs("claude-opus-5-5", `{}`, e, false), " ")
 		if !strings.Contains(args, "--effort "+e+" ") {
 			t.Fatalf("effort %s: %q", e, args)
 		}
@@ -128,7 +129,7 @@ func TestClaudeCLIEffortXHigh(t *testing.T) {
 }
 
 func TestCleanClaudeEnvRemovesGatewayOverrides(t *testing.T) {
-	got := cleanClaudeEnv([]string{
+	got := claude.CleanClaudeEnv([]string{
 		"PATH=/bin", "ANTHROPIC_BASE_URL=http://127.0.0.1:3425",
 		"ANTHROPIC_API_KEY=x", "ANTHROPIC_AUTH_TOKEN=y", "CLAUDECODE=1",
 		"CLAUDE_CODE_ENTRYPOINT=cli", "CLAUDE_CODE_SSE_PORT=9999", "KEEP=yes",
@@ -155,8 +156,8 @@ func TestCleanClaudeEnvRemovesGatewayOverrides(t *testing.T) {
 func TestCleanClaudeEnvRemovesMCPToolTimeout(t *testing.T) {
 	in := []string{"PATH=/bin", "MCP_TOOL_TIMEOUT=30000", "KEEP=yes"}
 	for name, got := range map[string][]string{
-		"one-off": cleanClaudeEnv(in),
-		"turn":    claudeRunEnv(in, "1h"),
+		"one-off": claude.CleanClaudeEnv(in),
+		"turn":    claude.RunEnv(in, "1h"),
 	} {
 		joined := strings.Join(got, "\n")
 		if strings.Contains(joined, "MCP_TOOL_TIMEOUT=") {
@@ -179,8 +180,8 @@ func TestClaudeRunsDisableArtifact(t *testing.T) {
 		{"CLAUDE_CODE_DISABLE_ARTIFACT=1", "CLAUDE_CODE_DISABLE_ARTIFACT=0"},
 	} {
 		for name, build := range map[string]func([]string) []string{
-			"turn":    func(env []string) []string { return claudeRunEnv(env, "1h") },
-			"one-off": cleanClaudeEnv,
+			"turn":    func(env []string) []string { return claude.RunEnv(env, "1h") },
+			"one-off": claude.CleanClaudeEnv,
 		} {
 			env := append([]string{"PATH=/bin", "KEEP=yes"}, own...)
 			got := build(env)
@@ -203,13 +204,13 @@ func TestClaudeRunsDisableArtifact(t *testing.T) {
 }
 
 func TestClaudeArtifactSettingReachesWSL(t *testing.T) {
-	cli := claudeCLI{wsl: &wslrun.Tool{Distro: "Ubuntu"}}
+	cli := claude.CLI{Wsl: &wslrun.Tool{Distro: "Ubuntu"}}
 	for name, env := range map[string][]string{
-		"turn":    claudeRunEnv(nil, "1h"),
-		"one-off": cleanClaudeEnv(nil),
+		"turn":    claude.RunEnv(nil, "1h"),
+		"one-off": claude.CleanClaudeEnv(nil),
 	} {
 		var names []string
-		for _, e := range cli.env(env, "") {
+		for _, e := range cli.Env(env, "") {
 			if v, ok := strings.CutPrefix(e, "WSLENV="); ok {
 				names = strings.Split(v, ":")
 			}
@@ -256,7 +257,7 @@ func runsEndWithTest(t *testing.T, dir string) {
 	t.Cleanup(func() {
 		t.Helper()
 		var left []*subscriptionRun
-		bridges.Range(func(key, _ any) bool {
+		claude.Bridges.Range(func(key, _ any) bool {
 			b := key.(*subscriptionBridge)
 			b.mu.Lock()
 			for _, run := range b.runs {
@@ -415,8 +416,8 @@ func TestClaudeOwnWebSearchStaysInside(t *testing.T) {
 	if !req.WebSearch || len(req.Tools) != 0 {
 		t.Fatalf("web search not noted: %+v", req)
 	}
-	on := strings.Join(claudeCLIArgs("m", `{}`, "", true), "\x00")
-	off := strings.Join(claudeCLIArgs("m", `{}`, "", false), "\x00")
+	on := strings.Join(claude.CLIArgs("m", `{}`, "", true), "\x00")
+	off := strings.Join(claude.CLIArgs("m", `{}`, "", false), "\x00")
 	if !strings.Contains(on, "--tools\x00WebSearch\x00") || !strings.Contains(off, "--tools\x00\x00") {
 		t.Fatalf("tools: %q / %q", on, off)
 	}
@@ -467,7 +468,7 @@ func TestClaudeOwnWebSearchStaysInside(t *testing.T) {
 }
 
 func TestClaudeLimits(t *testing.T) {
-	got := claudeLimits(json.RawMessage(`{"status":"allowed","resetsAt":1800000000,"rateLimitType":"five_hour","utilization":0.42,
+	got := claude.Limits(json.RawMessage(`{"status":"allowed","resetsAt":1800000000,"rateLimitType":"five_hour","utilization":0.42,
 		"unifiedWindows":{"five_hour":{"utilization":0.42,"resetsAt":1800000000},"seven_day":{"utilization":0.1,"resetsAt":1800500000}}}`))
 	slices.SortFunc(got, func(a, b provider.ClaudeLimit) int { return strings.Compare(a.Kind, b.Kind) })
 	// the status is the five hours', the window rateLimitType names; the week told none
@@ -476,24 +477,24 @@ func TestClaudeLimits(t *testing.T) {
 		t.Fatalf("windows: %+v", got)
 	}
 	// without the windows: the one it is about, and one turned away is full
-	if got := claudeLimits(json.RawMessage(`{"status":"allowed_warning","rateLimitType":"seven_day","utilization":0.9,"resetsAt":5}`)); !slices.Equal(got, []provider.ClaudeLimit{{Kind: "seven_day", Used: 0.9, ResetsAt: 5, Status: "allowed_warning"}}) {
+	if got := claude.Limits(json.RawMessage(`{"status":"allowed_warning","rateLimitType":"seven_day","utilization":0.9,"resetsAt":5}`)); !slices.Equal(got, []provider.ClaudeLimit{{Kind: "seven_day", Used: 0.9, ResetsAt: 5, Status: "allowed_warning"}}) {
 		t.Fatalf("top level: %+v", got)
 	}
-	if got := claudeLimits(json.RawMessage(`{"status":"rejected","rateLimitType":"five_hour","resetsAt":7}`)); !slices.Equal(got, []provider.ClaudeLimit{{Kind: "five_hour", Used: 1, ResetsAt: 7, Status: "rejected"}}) {
+	if got := claude.Limits(json.RawMessage(`{"status":"rejected","rateLimitType":"five_hour","resetsAt":7}`)); !slices.Equal(got, []provider.ClaudeLimit{{Kind: "five_hour", Used: 1, ResetsAt: 7, Status: "rejected"}}) {
 		t.Fatalf("rejected: %+v", got)
 	}
-	if got := claudeLimits(json.RawMessage(`{"status":"allowed"}`)); len(got) != 0 {
+	if got := claude.Limits(json.RawMessage(`{"status":"allowed"}`)); len(got) != 0 {
 		t.Fatalf("nothing said: %+v", got)
 	}
-	using := claudeUsingOverage(json.RawMessage(`{"isUsingOverage":true}`))
+	using := claude.UsingOverage(json.RawMessage(`{"isUsingOverage":true}`))
 	if using == nil || !*using {
 		t.Fatalf("using overage: %v", using)
 	}
-	using = claudeUsingOverage(json.RawMessage(`{"isUsingOverage":false}`))
+	using = claude.UsingOverage(json.RawMessage(`{"isUsingOverage":false}`))
 	if using == nil || *using {
 		t.Fatalf("overage ended: %v", using)
 	}
-	if using = claudeUsingOverage(json.RawMessage(`{"status":"allowed"}`)); using != nil {
+	if using = claude.UsingOverage(json.RawMessage(`{"status":"allowed"}`)); using != nil {
 		t.Fatalf("overage not said: %v", using)
 	}
 }
@@ -565,7 +566,7 @@ func TestClaudeRunLetGoWhenTheConversationMovedOn(t *testing.T) {
 }
 
 func TestClaudeBridgeKeepsNoSessionsOnDisk(t *testing.T) {
-	args := claudeCLIArgs("m", `{}`, "", false)
+	args := claude.CLIArgs("m", `{}`, "", false)
 	if !slices.Contains(args, "--no-session-persistence") || !slices.Contains(args, "-p") {
 		t.Fatalf("bridge runs must not persist sessions: %q", args)
 	}
@@ -577,7 +578,7 @@ func TestSweepBridgeProjectsTakesOnlyTheBridgesFolders(t *testing.T) {
 	if err := os.MkdirAll(real, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	real = evalSymlinks(real) // what Claude Code names a folder after
+	real = claude.EvalSymlinks(real) // what Claude Code names a folder after
 	link := filepath.Join(base, "link")
 	if err := os.Symlink(filepath.Join(base, "real"), link); err != nil {
 		t.Fatal(err)
@@ -585,21 +586,21 @@ func TestSweepBridgeProjectsTakesOnlyTheBridgesFolders(t *testing.T) {
 	claudeDir := filepath.Join(base, "claude")
 	projects := filepath.Join(claudeDir, "projects")
 	gone := []string{
-		claudeProjectName(filepath.Join(real, "magpie-claude-1097091858")),
-		claudeProjectName(filepath.Join(link, "T", "magpie-claude-42")),
+		claude.ProjectName(filepath.Join(real, "magpie-claude-1097091858")),
+		claude.ProjectName(filepath.Join(link, "T", "magpie-claude-42")),
 	}
 	kept := []string{
-		claudeProjectName(filepath.Join(real, "magpie-claude-")),
-		claudeProjectName(filepath.Join(real, "magpie-claude-12-x")),
-		claudeProjectName(filepath.Join(real, "other")),
-		claudeProjectName("/Users/me/code/magpie-claude-7"),
+		claude.ProjectName(filepath.Join(real, "magpie-claude-")),
+		claude.ProjectName(filepath.Join(real, "magpie-claude-12-x")),
+		claude.ProjectName(filepath.Join(real, "other")),
+		claude.ProjectName("/Users/me/code/magpie-claude-7"),
 	}
 	for _, d := range append(append([]string{}, gone...), kept...) {
 		if err := os.MkdirAll(filepath.Join(projects, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	sweepBridgeProjects(claudeDir, filepath.Join(link, "T"))
+	claude.SweepBridgeProjects(claudeDir, filepath.Join(link, "T"))
 	for _, d := range gone {
 		if _, err := os.Stat(filepath.Join(projects, d)); !os.IsNotExist(err) {
 			t.Fatalf("%s should be swept", d)
@@ -610,7 +611,7 @@ func TestSweepBridgeProjectsTakesOnlyTheBridgesFolders(t *testing.T) {
 			t.Fatalf("%s should be kept: %v", d, err)
 		}
 	}
-	sweepBridgeProjects(filepath.Join(base, "missing"), real) // no projects folder: nothing to do
+	claude.SweepBridgeProjects(filepath.Join(base, "missing"), real) // no projects folder: nothing to do
 }
 
 // A gateway quit for an update, or killed, leaves its runs' temp folders;
@@ -619,7 +620,7 @@ func TestSweepBridgeProjectsTakesOnlyTheBridgesFolders(t *testing.T) {
 // (#958).
 func TestBridgeTempsSwept(t *testing.T) {
 	tmp := t.TempDir()
-	old := time.Now().Add(-tempLongest - time.Hour)
+	old := time.Now().Add(-claude.TempLongest - time.Hour)
 	mk := func(name string, stale bool) string {
 		dir := filepath.Join(tmp, name)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -646,7 +647,7 @@ func TestBridgeTempsSwept(t *testing.T) {
 		mk("magpie-claude-12-x", true),
 		mk("other-1", true),
 	}
-	sweepBridgeTemps(tmp)
+	claude.SweepBridgeTemps(tmp)
 	for _, d := range gone {
 		if _, err := os.Stat(d); !os.IsNotExist(err) {
 			t.Fatalf("%s should be swept", d)
@@ -657,7 +658,7 @@ func TestBridgeTempsSwept(t *testing.T) {
 			t.Fatalf("%s should be kept: %v", d, err)
 		}
 	}
-	sweepBridgeTemps(filepath.Join(tmp, "missing")) // nothing to do
+	claude.SweepBridgeTemps(filepath.Join(tmp, "missing")) // nothing to do
 }
 
 // Out of quota, Claude Code ends the turn with an error result and no

@@ -17,6 +17,7 @@ import (
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
 	"github.com/yetone/magpie/internal/gateway/backend"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -280,9 +281,9 @@ func TestClaudeAsideLeavesTheConversationsRun(t *testing.T) {
 // after, each its own session's; a line still being written is not there
 // yet, and one never written is an error, not a branch of the whole.
 func TestClaudeCutSessionCopiesAsFarAsTheLine(t *testing.T) {
-	was := cutWait
-	cutWait = 50 * time.Millisecond
-	t.Cleanup(func() { cutWait = was })
+	was := claude.CutWait
+	claude.CutWait = 50 * time.Millisecond
+	t.Cleanup(func() { claude.CutWait = was })
 	dirs := []string{t.TempDir(), t.TempDir()}
 	lines := `{"type":"user","uuid":"a","sessionId":"S"}` + "\n" +
 		`{"type":"assistant","parentUuid":"b","uuid":"b","sessionId":"S","message":{"content":"\"uuid\":\"c\""}}` + "\n" +
@@ -291,7 +292,7 @@ func TestClaudeCutSessionCopiesAsFarAsTheLine(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dirs[1], "S.jsonl"), []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	id, err := cutSession(dirs, "S", "b")
+	id, err := claude.CutSession(dirs, "S", "b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +305,7 @@ func TestClaudeCutSessionCopiesAsFarAsTheLine(t *testing.T) {
 		t.Fatalf("the run's session changed: %s", src)
 	}
 	for _, at := range []string{"d", "z"} {
-		if id, err := cutSession(dirs, "S", at); err == nil {
+		if id, err := claude.CutSession(dirs, "S", at); err == nil {
 			t.Errorf("cut at %s: %s, want an error", at, id)
 		}
 	}
@@ -314,16 +315,16 @@ func TestClaudeCutSessionCopiesAsFarAsTheLine(t *testing.T) {
 // its helper is a stand-in that runs the stand-in Claude Code as asked.
 func (h *prefixHarness) interactive() {
 	h.t.Helper()
-	claudeTUIRuns = true
-	h.t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	h.t.Cleanup(func() { claude.TUIRuns = false })
 	helper := filepath.Join(h.t.TempDir(), "magpie")
 	testenv.Program(h.t, helper, `#!/bin/sh
 [ "$1" = "`+claudetui.Command+`" ] || exit 9
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-	claudeTUIHelper = helper
-	h.t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIHelper = helper
+	h.t.Cleanup(func() { claude.TUIHelper = "" })
 }
 
 // Claude Code asks its prompt suggestion after each turn as the
@@ -483,7 +484,7 @@ func TestClaudeInteractiveSideQuestionAfterAFirstReplyOfWordsKeepsTheReply(t *te
 	}
 }
 
-// The same run let go past idleMost after the suggestion: its session is
+// The same run let go past claude.IdleMost after the suggestion: its session is
 // shelved where the suggestion put it, and the conversation's next turn
 // finds it by the reply's id alone and resumes a copy cut before the
 // suggestion (#4914), not a transcript of the whole conversation.
@@ -503,14 +504,14 @@ func TestClaudeShelvedSideQuestionAfterAFirstReplyOfWordsKeepsTheReply(t *testin
 	if got, _ := h.ask(tools, `[`+conv+`,`+rmsg("user", suggestionMode)+`]`); got != "pid "+pid+" had 0 turn 2" {
 		t.Fatalf("the suggestion: %q", got)
 	}
-	for i := range idleMost {
+	for i := range claude.IdleMost {
 		h.ask(tools, `[`+rmsg("user", "other conversation "+strconv.Itoa(i))+`]`)
 	}
 	h.s.subscription.mu.Lock()
 	var behindLine, behindMsg string
 	for _, e := range h.s.subscription.shelf {
-		if e.session == "s"+pid {
-			behindLine, behindMsg = e.behindLine, e.behindMsg
+		if e.Session == "s"+pid {
+			behindLine, behindMsg = e.BehindLine, e.BehindMsg
 		}
 	}
 	h.s.subscription.mu.Unlock()
@@ -540,13 +541,13 @@ func TestClaudeShelvedSideQuestionAfterAFirstReplyOfWordsKeepsTheReply(t *testin
 }
 
 // A run that heard a line of an earlier turn last, its new reply's lines
-// not yet in the session as the next turn comes: cutReply waits for the
+// not yet in the session as the next turn comes: claude.CutReply waits for the
 // reply's lines, as it would for the line, before it cuts after the
 // earlier line, which would leave the last turn out.
 func TestClaudeCutReplyWaitsForTheReplysLines(t *testing.T) {
-	was := cutWait
-	cutWait = 5 * time.Second
-	t.Cleanup(func() { cutWait = was })
+	was := claude.CutWait
+	claude.CutWait = 5 * time.Second
+	t.Cleanup(func() { claude.CutWait = was })
 	dir := t.TempDir()
 	f := filepath.Join(dir, "S.jsonl")
 	early := `{"type":"user","uuid":"u1","sessionId":"S","message":{"role":"user","content":"hi"}}` + "\n" +
@@ -563,7 +564,7 @@ func TestClaudeCutReplyWaitsForTheReplysLines(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 		os.WriteFile(f, []byte(early+late), 0o600)
 	}()
-	id, err := cutReply([]string{dir}, "S", "a1", "msg_2")
+	id, err := claude.CutReply([]string{dir}, "S", "a1", "msg_2")
 	<-written
 	if err != nil {
 		t.Fatal(err)
@@ -574,16 +575,16 @@ func TestClaudeCutReplyWaitsForTheReplysLines(t *testing.T) {
 	}
 }
 
-// cutReply keeps a reply whole: Claude Code writes a line a content
+// claude.CutReply keeps a reply whole: Claude Code writes a line a content
 // block, each under the message's id, and the line the run heard last as
 // the side question began may be the turn's tool call. The copy goes as
 // far as the reply's last line, past the call's result, and leaves the
 // prompt suggestion and its answer out; a sub-agent's line of the same
 // id (isSidechain) is no line of the reply.
 func TestClaudeCutReplyKeepsTheWholeReply(t *testing.T) {
-	was := cutWait
-	cutWait = 50 * time.Millisecond
-	t.Cleanup(func() { cutWait = was })
+	was := claude.CutWait
+	claude.CutWait = 50 * time.Millisecond
+	t.Cleanup(func() { claude.CutWait = was })
 	dir := t.TempDir()
 	// the shape of a Claude Code 2.1.318 session, trimmed
 	rows := []string{
@@ -599,11 +600,11 @@ func TestClaudeCutReplyKeepsTheWholeReply(t *testing.T) {
 	}
 	lines := strings.Join(rows, "\n") + "\n"
 	partial := strings.Join(rows[:5], "\n") + "\n"
-	if end := cutAfterReply([]byte(partial), "msg_01B", true); end >= 0 {
+	if end := claude.CutAfterReply([]byte(partial), "msg_01B", true); end >= 0 {
 		t.Fatalf("accepted an incomplete reply at %d", end)
 	}
 	complete := partial + rows[5] + "\n"
-	if end := cutAfterReply([]byte(lines), "msg_01B", true); end != len(complete) {
+	if end := claude.CutAfterReply([]byte(lines), "msg_01B", true); end != len(complete) {
 		t.Fatalf("completed reply ends at %d, want %d", end, len(complete))
 	}
 	if err := os.WriteFile(filepath.Join(dir, "S.jsonl"), []byte(lines), 0o600); err != nil {
@@ -624,7 +625,7 @@ func TestClaudeCutReplyKeepsTheWholeReply(t *testing.T) {
 		{"no line heard, the reply's id only", "", "msg_01B", 6},
 		{"no line heard, the call's reply", "", "msg_01A", 2},
 	} {
-		id, err := cutReply([]string{dir}, "S", c.line, c.msg)
+		id, err := claude.CutReply([]string{dir}, "S", c.line, c.msg)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -633,13 +634,13 @@ func TestClaudeCutReplyKeepsTheWholeReply(t *testing.T) {
 			t.Errorf("%s: copy\n%s\nwant\n%s", c.name, got, want)
 		}
 	}
-	if id, err := cutReply([]string{dir}, "S", "zz", "msg_none"); err == nil {
+	if id, err := claude.CutReply([]string{dir}, "S", "zz", "msg_none"); err == nil {
 		t.Errorf("a cut at no line nor reply: %s, want an error", id)
 	}
-	if id, err := cutReply([]string{dir}, "S", "", "msg_none"); err == nil {
+	if id, err := claude.CutReply([]string{dir}, "S", "", "msg_none"); err == nil {
 		t.Errorf("a cut at no line and a reply not in the session: %s, want an error", id)
 	}
-	if id, err := cutReply([]string{dir}, "S", "", ""); err == nil {
+	if id, err := claude.CutReply([]string{dir}, "S", "", ""); err == nil {
 		t.Errorf("a cut at neither a line nor a reply: %s, want an error", id)
 	}
 }

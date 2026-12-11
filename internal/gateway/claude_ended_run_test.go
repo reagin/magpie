@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -41,7 +42,7 @@ func TestClaudeUnloadableSessionStartsAnew(t *testing.T) {
 			for pid := range h.runs() {
 				sidA = "s" + pid
 			}
-			for i := range idleMost {
+			for i := range claude.IdleMost {
 				h.ask(fmt.Sprintf("rules %d", i), "x")
 			}
 			eventually(t, "A's session on the shelf", func() bool {

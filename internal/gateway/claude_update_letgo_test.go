@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
@@ -46,7 +47,7 @@ func TestLetGoIdleClaudeCodeFreesTheExe(t *testing.T) {
 			t.Fatal(err)
 		}
 		exited := make(chan struct{})
-		r := &subscriptionRun{bridge: b, cmd: cmd, tree: tree, exited: exited, pending: map[string]chan mcpToolResult{}}
+		r := &subscriptionRun{bridge: b, cmd: cmd, tree: tree, exited: exited, pending: map[string]chan claude.MCPToolResult{}}
 		go func() {
 			tree.Wait()
 			r.mu.Lock()
@@ -60,20 +61,20 @@ func TestLetGoIdleClaudeCodeFreesTheExe(t *testing.T) {
 	waiting.sessionID, waiting.sessions = "s1", []string{filepath.Join(dir, "project")}
 	b.keepIdle(waiting, "conversation", "conversation")
 	b.runs["waiting"] = waiting
-	busy := &subscriptionRun{bridge: b, pending: map[string]chan mcpToolResult{}}
+	busy := &subscriptionRun{bridge: b, pending: map[string]chan claude.MCPToolResult{}}
 	b.runs["busy"] = busy
 	t.Cleanup(func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		for _, s := range b.shelf {
-			if s.timer != nil {
-				s.timer.Stop()
+			if s.Timer != nil {
+				s.Timer.Stop()
 			}
 		}
 	})
 
-	bridges.Store(b, true)
-	t.Cleanup(func() { bridges.Delete(b) })
+	claude.Bridges.Store(b, true)
+	t.Cleanup(func() { claude.Bridges.Delete(b) })
 	if n := LetGoIdleClaudeCode(); n < 1 {
 		t.Fatalf("let go of %d runs; one was waiting", n)
 	}
@@ -85,7 +86,7 @@ func TestLetGoIdleClaudeCodeFreesTheExe(t *testing.T) {
 	if len(b.idle) != 0 {
 		t.Fatalf("%d runs still kept for a next turn", len(b.idle))
 	}
-	if s := b.shelf["conversation"]; s == nil || s.session != "s1" {
+	if s := b.shelf["conversation"]; s == nil || s.Session != "s1" {
 		t.Fatal("the waiting run's conversation was not shelved for its next turn")
 	}
 	busy.mu.Lock()

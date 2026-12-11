@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -16,7 +17,7 @@ import (
 // waits for its call instead of being lost (#84).
 func TestResultForACallNotMadeYetWaitsForIt(t *testing.T) {
 	b := newSubscriptionBridge()
-	run := &subscriptionRun{bridge: b, token: "tok", pending: map[string]chan mcpToolResult{}}
+	run := &subscriptionRun{bridge: b, token: "tok", pending: map[string]chan claude.MCPToolResult{}}
 	b.runs["tok"] = run
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /cb/{token}", b.mcpCall)
@@ -31,7 +32,7 @@ func TestResultForACallNotMadeYetWaitsForIt(t *testing.T) {
 				return
 			}
 			defer res.Body.Close()
-			var r mcpToolResult
+			var r claude.MCPToolResult
 			_ = json.NewDecoder(res.Body).Decode(&r)
 			out <- r.Content[0]["text"].(string)
 		}()

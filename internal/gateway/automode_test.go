@@ -19,6 +19,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/testenv"
@@ -762,10 +763,10 @@ for line in sys.stdin:
 		if err := json.Unmarshal([]byte(parts[2]), &extra); err != nil {
 			t.Fatal(err)
 		}
-		expected := safeguardBody(nil)
+		expected := claude.SafeguardBody(nil)
 		if v := b["safeguards"]; v != nil {
 			raw, _ := json.Marshal(v)
-			expected = safeguardBody(raw)
+			expected = claude.SafeguardBody(raw)
 		}
 		got, _ := json.Marshal(extra)
 		if string(got) != expected {
@@ -777,8 +778,8 @@ for line in sys.stdin:
 
 // The beta must reach a Claude Code running in WSL as well as a native run.
 func TestClaudeBridgeSafeguardWSLEnv(t *testing.T) {
-	cli := claudeCLI{wsl: &wslrun.Tool{}}
-	env := cli.env([]string{"ANTHROPIC_BETAS=dangerous-tool-use-2026-09-03"}, "")
+	cli := claude.CLI{Wsl: &wslrun.Tool{}}
+	env := cli.Env([]string{"ANTHROPIC_BETAS=dangerous-tool-use-2026-09-03"}, "")
 	if !slices.Contains(env, "ANTHROPIC_BETAS=dangerous-tool-use-2026-09-03") ||
 		!slices.Contains(env, "WSLENV=ANTHROPIC_BETAS") {
 		t.Fatalf("safety beta not forwarded to WSL: %v", env)
@@ -795,7 +796,7 @@ func TestClaudeBridgeSafeguardConcurrentHandoff(t *testing.T) {
 	input, stdin := io.Pipe()
 	stdout, output := io.Pipe()
 	run := &subscriptionRun{bridge: b, token: "tok", stdin: stdin, safeguardBeta: "dangerous-tool-use-2026-09-03",
-		pending: map[string]chan mcpToolResult{"a": make(chan mcpToolResult, 1), "b": make(chan mcpToolResult, 1)}}
+		pending: map[string]chan claude.MCPToolResult{"a": make(chan claude.MCPToolResult, 1), "b": make(chan claude.MCPToolResult, 1)}}
 	b.runs[run.token], b.calls["a"], b.calls["b"] = run, run, run
 	t.Cleanup(func() { b.abortAll(); stdin.Close(); input.Close(); output.Close(); stdout.Close() })
 	go run.readOutput(stdout)

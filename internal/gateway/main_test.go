@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/gwbudget"
@@ -37,7 +38,7 @@ func TestMain(m *testing.M) {
 	serveMiddleware()
 	limitsOn = gwbudget.Limit(budget.Limiter{})
 	// the test binary is no magpie: it runs no claude-tui-helper
-	claudeTUIRuns = false
+	claude.TUIRuns = false
 	// the tests serve their Remote magpie from this process, which is
 	// then this magpie itself (remote_self_test.go turns it on again)
 	provider.LeaveOutSelf = false
@@ -137,7 +138,7 @@ func isolatedTests(m *testing.M) (int, error) {
 		p, _ := claudecode.Downloaded()
 		return p
 	}
-	claudeFind = findClaude
+	claude.Find = findClaude
 	restoreClaude := provider.ClaudeExecutableForTest(findClaude)
 	defer restoreClaude()
 	proc.Forget()

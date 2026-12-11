@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
@@ -158,11 +159,11 @@ func TestClaudeLeanPromptRunNotResumedAcrossTheSetting(t *testing.T) {
 // A Claude Code in WSL reads the system prompt file under the distro's
 // mount of the drive.
 func TestClaudeLeanPromptFileInWSL(t *testing.T) {
-	c := claudeCLI{wsl: &wslrun.Tool{Path: "/usr/bin/claude"}}
-	if got := c.file(`C:\Users\me\AppData\Local\Temp\magpie-claude-1\system.md`); got != "/mnt/c/Users/me/AppData/Local/Temp/magpie-claude-1/system.md" {
+	c := claude.CLI{Wsl: &wslrun.Tool{Path: "/usr/bin/claude"}}
+	if got := c.File(`C:\Users\me\AppData\Local\Temp\magpie-claude-1\system.md`); got != "/mnt/c/Users/me/AppData/Local/Temp/magpie-claude-1/system.md" {
 		t.Fatalf("%q", got)
 	}
-	if got := (claudeCLI{}).file("/tmp/x/system.md"); got != "/tmp/x/system.md" {
+	if got := (claude.CLI{}).File("/tmp/x/system.md"); got != "/tmp/x/system.md" {
 		t.Fatalf("%q", got)
 	}
 }
@@ -181,10 +182,10 @@ func TestClaudeLeanPromptSaysWhereToolsRun(t *testing.T) {
 	h.from = "127.0.0.1:51000"
 	h.post(`{"model":"claude-sonnet-5","max_tokens":100,"system":"Rules.","messages":[{"role":"user","content":"turn-three"}]}`)
 
-	if one := told(t, runs(), "turn-one"); one.system != "Rules."+envUnknownNote {
+	if one := told(t, runs(), "turn-one"); one.system != "Rules."+claude.EnvUnknownNote {
 		t.Fatalf("a caller elsewhere naming no folder: %q", one.system)
 	}
-	if two := told(t, runs(), "turn-two"); !strings.HasSuffix(two.system, envElsewhereLeanNote) {
+	if two := told(t, runs(), "turn-two"); !strings.HasSuffix(two.system, claude.EnvElsewhereLeanNote) {
 		t.Fatalf("a caller naming a folder elsewhere: %q", two.system)
 	}
 	if three := told(t, runs(), "turn-three"); three.system != "Rules." {
@@ -221,10 +222,10 @@ func TestClaudeCallerEnvironmentInAMessageIsNamedByItsFolder(t *testing.T) {
 
 		one, two := told(t, runs(), "turn-one"), told(t, runs(), "turn-two")
 		if lean {
-			if !strings.HasSuffix(one.system, envTurnsNote("/Users/someone/proj")) || !strings.Contains(one.system, last) || strings.Contains(one.system, "the last one given") {
+			if !strings.HasSuffix(one.system, claude.EnvTurnsNote("/Users/someone/proj")) || !strings.Contains(one.system, last) || strings.Contains(one.system, "the last one given") {
 				t.Fatalf("lean, environment in a message: system %q", one.system)
 			}
-			if !strings.HasSuffix(two.system, envElsewhereLeanNote) {
+			if !strings.HasSuffix(two.system, claude.EnvElsewhereLeanNote) {
 				t.Fatalf("lean, environment in the instructions: system %q", two.system)
 			}
 			continue
@@ -262,7 +263,7 @@ func TestClaudeCallerEnvironmentInAUserReminderIsNamedByItsFolder(t *testing.T) 
 		h.post(body)
 		one := told(t, runs(), "turn-one")
 		if lean {
-			if !strings.HasSuffix(one.system, envTurnsNote("/Users/someone/proj")) || strings.Contains(one.system, "not the one the tools run on") {
+			if !strings.HasSuffix(one.system, claude.EnvTurnsNote("/Users/someone/proj")) || strings.Contains(one.system, "not the one the tools run on") {
 				t.Fatalf("lean: system %q", one.system)
 			}
 			// with the instructions (callerContext), not typed
@@ -310,12 +311,12 @@ func TestClaudeCodeClientPromptIsNotSentTwice(t *testing.T) {
 		claudeMD = "Contents of /Users/someone/proj/CLAUDE.md: always run make lint (RULE-FROM-CLAUDE-MD)."
 		title    = "You are naming a coding session so the user can pick it out of a long list of sessions."
 	)
-	opening, security := claudeCodeOpenings[0], claudeCodeSecurityLine
+	opening, security := claude.CodeOpenings[0], claude.CodeSecurityLine
 	if !strings.HasPrefix(main, "\n"+opening+"\n\n"+security+"\n\n# Harness") {
 		t.Fatalf("the captured prompt is not laid out as this test takes it: %.400q", main)
 	}
 	cut := strings.Index(main, "Refuse requests")
-	style := strings.Replace(main, opening, claudeCodeOpenings[1], 1)
+	style := strings.Replace(main, opening, claude.CodeOpenings[1], 1)
 	body := func(say string, blocks ...string) string {
 		sys := []map[string]string{{"type": "text", "text": billing}}
 		for _, b := range blocks {

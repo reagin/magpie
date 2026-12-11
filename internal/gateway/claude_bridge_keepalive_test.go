@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -18,15 +19,15 @@ import (
 // high effort) left a streaming client with the held stream's comments
 // only, and those stop at keepaliveLongest: Claude Code 2.1.316's byte
 // watchdog then hung up 300s later, at 599s, and its event watchdog
-// counts no comment at all. Past bridgeHeardAfter the reply begins
+// counts no comment at all. Past claude.BridgeHeardAfter the reply begins
 // (message_start) and the client is sent its protocol's pings while the
 // run is quiet, and the run's own start, when it comes, adds its usage.
 func TestClaudeBridgeQuietRunKeepsClientAlive(t *testing.T) {
 	claudeMadeFirst(t, false)
 	keepFast(t, 10*time.Millisecond, 50*time.Millisecond, keepaliveLongest)
-	heard, ping := bridgeHeardAfter, pingEvery
-	bridgeHeardAfter, pingEvery = 200*time.Millisecond, 100*time.Millisecond
-	t.Cleanup(func() { bridgeHeardAfter, pingEvery = heard, ping })
+	heard, ping := claude.BridgeHeardAfter, pingEvery
+	claude.BridgeHeardAfter, pingEvery = 200*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { claude.BridgeHeardAfter, pingEvery = heard, ping })
 
 	// a Claude Code quiet for 1.5s before its reply: ~13 pings' room at
 	// 100ms from 200ms, of which 3 are asked for

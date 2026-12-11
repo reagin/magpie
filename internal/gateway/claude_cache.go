@@ -8,48 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// clientCache owns the marks of an explicitly opted-in Messages request.
-// Message marks stay out of conversation hashes: a running process cannot
-// move them in its existing history, and reports that gap on the reply.
-type clientCache struct {
-	system          []cachePoint
-	tail            string
-	count           int
-	tools           int
-	messages        int
-	droppedSystem   int
-	droppedMessages int
-	systemMarks     int // the system's marks, as the request has them
-	fresh           bool
-	// pasted: the run is Claude Code's interactive mode, which is pasted
-	// the words with none of their marks (claudetui's userPieces), and
-	// keeps its own prompt caching (startRun): every mark but the tools'
-	// is dropped
-	pasted bool
-	// print: the run is claude -p though the interactive mode is on
-	// (Request.tuiRefused)
-	print bool
-	// kept: the run is claude -p for the marks' sake (keptByPrint)
-	kept   bool
-	report func()
-}
-
-// marksPrintAt is how much of a request's history its client's cache
-// marks keep before claude -p is cheaper than the interactive mode for it
-// (keptByPrint). The interactive mode is pasted the words with no marks,
-// and Claude Code marks only the end of what it is pasted, so a fresh run
-// writes everything after Claude Code's own prompt again, at 2x for an
-// hour's cache (about 0.1·S + 2·M a call, S its prompt and M the marked
-// history). -p is counted at about twice the five-hour allowance a token,
-// but keeps the client's marks, so a call reads what the last one wrote
-// and writes only what is new (about 2·(0.1·(S+M) + 2·D), D the new part).
-// With S ≈ 69K tokens and D ≈ 5K the two meet at M ≈ 15–20K tokens, about
-// 64KB of text (#5585, #5655).
-const marksPrintAt = 64 << 10
 
 // markedHistory is the bytes of req's messages up to the last part a
 // client's cache mark ends (Part.cache): what a run that keeps the marks
@@ -70,21 +32,12 @@ func markedHistory(req *Request) int {
 // keptByPrint is whether req runs as claude -p though the interactive
 // mode is on, for its client's cache marks: Claude Code's auto mode
 // classifier, asked afresh each call with the transcript so far, marking
-// more history than marksPrintAt. Pasted, each call wrote that history
+// more history than claude.MarksPrintAt. Pasted, each call wrote that history
 // again and read only Claude Code's own prompt (#5585, #5655); a
 // conversation's turns go on in their run, which keeps its own cache, and
 // stay in the interactive mode.
 func keptByPrint(req *Request) bool {
-	return req.clientCache != nil && autoModeClassifier(req) && markedHistory(req) >= marksPrintAt
-}
-
-// keptAsPrint reports whether the run is claude -p for the marks' sake.
-func (c *clientCache) keptAsPrint() bool {
-	return c != nil && c.kept
-}
-
-func wantsClientCache(r *http.Request, from provider.Protocol) bool {
-	return from == provider.Anthropic && r.Header.Get("X-Magpie-Cache-Marks") == "client"
+	return req.clientCache != nil && autoModeClassifier(req) && markedHistory(req) >= claude.MarksPrintAt
 }
 
 // classifierClientCache reports whether a Messages body is Claude Code's
@@ -98,19 +51,6 @@ func classifierClientCache(from provider.Protocol, body []byte) bool {
 	return from == provider.Anthropic &&
 		fastjson.BodyHas(body, "cache_control") &&
 		autoModeClassifierAsk(body)
-}
-
-// selected reports the mapping as soon as run selection is known. Starting
-// Claude Code or waiting for its first output must not hold keepalives.
-func (c *clientCache) selected(fresh bool) {
-	if c == nil {
-		return
-	}
-	c.fresh = fresh
-	c.pasted = claudeTUIOn() && !c.print
-	if c.report != nil {
-		c.report()
-	}
 }
 
 // cacheReportTry scopes the report and selection hold to this candidate.
@@ -135,21 +75,6 @@ func cacheReportReady(w http.ResponseWriter, req *Request) {
 	}
 }
 
-type cachePoint struct {
-	End int
-	TTL string
-}
-
-func cacheTTL(cc map[string]string) string {
-	if cc["type"] != "ephemeral" {
-		return ""
-	}
-	if cc["ttl"] == "" {
-		return "5m"
-	}
-	return cc["ttl"]
-}
-
 // askedCacheTTL is the longest TTL a Messages request's own cache marks
 // ask for, on its tools, its system, its messages or the request itself,
 // "" for one that marks nothing. A Claude bridge run started for it keeps
@@ -168,7 +93,7 @@ func askedCacheTTL(a *aRequest) (ttl string, bare bool) {
 		if json.Unmarshal(raw, &cc) != nil {
 			return
 		}
-		switch t := cacheTTL(cc); t {
+		switch t := claude.CacheControlTTL(cc); t {
 		case "5m", "1h":
 			if ttl == "" || t == "1h" {
 				ttl = t
@@ -239,36 +164,10 @@ func renderedCacheBlock(b aBlock) bool {
 	return true
 }
 
-func cacheMark(ttl string) map[string]string {
-	return map[string]string{"type": "ephemeral", "ttl": ttl}
-}
-
-// partMark is the mark of a client's own a rebuilt block keeps (#4571):
-// the ttl the parse read off the block, or none.
-func partMark(ttl string) map[string]string {
-	if ttl == "" {
-		return nil
-	}
-	return cacheMark(ttl)
-}
-
-func shorterTTL(a, b string) string {
-	if a == "" {
-		return b
-	}
-	if b == "" {
-		return a
-	}
-	if a == "5m" || b == "5m" {
-		return "5m"
-	}
-	return "1h"
-}
-
 // readClientCache validates the request in Anthropic's tools, system,
 // messages order before the bridge starts or claims any process.
-func readClientCache(a aRequest) (*clientCache, error) {
-	c := &clientCache{}
+func readClientCache(a aRequest) (*claude.ClientCache, error) {
+	c := &claude.ClientCache{}
 	floor := ""
 	mark := func(raw json.RawMessage, path string) (string, error) {
 		if len(raw) == 0 || string(raw) == "null" {
@@ -278,8 +177,8 @@ func readClientCache(a aRequest) (*clientCache, error) {
 		if json.Unmarshal(raw, &cc) != nil || cc["type"] != "ephemeral" || (cc["ttl"] != "" && cc["ttl"] != "5m" && cc["ttl"] != "1h") {
 			return "", fmt.Errorf("cache_control must have type ephemeral and ttl 5m or 1h")
 		}
-		ttl := cacheTTL(cc)
-		c.count++
+		ttl := claude.CacheControlTTL(cc)
+		c.Count++
 		if floor == "5m" && ttl == "1h" {
 			return "", fmt.Errorf("%s.ttl: a ttl='1h' cache_control block must not come after a ttl='5m' cache_control block. Note that blocks are processed in the following order: `tools`, `system`, `messages`.", path)
 		}
@@ -290,12 +189,12 @@ func readClientCache(a aRequest) (*clientCache, error) {
 		if ttl, err := mark(t.CacheControl, fmt.Sprintf("tools.%d.cache_control", i)); err != nil {
 			return nil, err
 		} else if ttl != "" {
-			c.tools++
+			c.Tools++
 		}
 	}
 	var system []json.RawMessage
 	_ = json.Unmarshal(a.System, &system)
-	cut := len(stringOrText(a.System)) - len(withoutBillingHeader(stringOrText(a.System)))
+	cut := len(stringOrText(a.System)) - len(claude.WithoutBillingHeader(stringOrText(a.System)))
 	lastEnd := cut
 	for i, raw := range system {
 		var b struct {
@@ -307,13 +206,13 @@ func readClientCache(a aRequest) (*clientCache, error) {
 			return nil, err
 		}
 		if ttl != "" {
-			c.systemMarks++
+			c.SystemMarks++
 			prefix, _ := json.Marshal(system[:i+1])
 			end := len(stringOrText(prefix))
 			if end <= lastEnd {
-				c.droppedSystem++
+				c.DroppedSystem++
 			} else {
-				c.system = append(c.system, cachePoint{end, ttl})
+				c.System = append(c.System, claude.CachePoint{End: end, TTL: ttl})
 				lastEnd = end
 			}
 		}
@@ -332,9 +231,9 @@ func readClientCache(a aRequest) (*clientCache, error) {
 				continue
 			}
 			if i == len(a.Messages)-1 && j == len(blocks)-1 {
-				c.tail = ttl
+				c.Tail = ttl
 			} else {
-				c.messages++
+				c.Messages++
 			}
 		}
 	}
@@ -343,17 +242,17 @@ func readClientCache(a aRequest) (*clientCache, error) {
 		// represents their shared boundary with one request-level mark.
 		var cc map[string]string
 		_ = json.Unmarshal(a.CacheControl, &cc)
-		if c.tail != "" && cacheTTL(cc) != c.tail {
+		if c.Tail != "" && claude.CacheControlTTL(cc) != c.Tail {
 			return nil, fmt.Errorf("automatic cache_control and the last block must have the same ttl")
 		}
 		ttl, err := mark(a.CacheControl, "cache_control")
 		if err != nil {
 			return nil, err
 		}
-		c.tail = ttl
+		c.Tail = ttl
 	}
-	if c.count > 4 {
-		return nil, fmt.Errorf("A maximum of 4 blocks with cache_control may be provided. Found %d.", c.count)
+	if c.Count > 4 {
+		return nil, fmt.Errorf("A maximum of 4 blocks with cache_control may be provided. Found %d.", c.Count)
 	}
 	return c, nil
 }
@@ -361,7 +260,7 @@ func readClientCache(a aRequest) (*clientCache, error) {
 // cacheIdentity adds no bytes for ordinary requests, preserving their keys.
 func cacheIdentity(h hash.Hash, req *Request) {
 	if c := req.clientCache; c != nil {
-		fmt.Fprintf(h, "\x00client-cache:%v", c.system)
+		fmt.Fprintf(h, "\x00client-cache:%v", c.System)
 	}
 	// a run started with the caller's instructions as its system prompt
 	// was never told Claude Code's, and one started with Claude Code's has
@@ -377,16 +276,16 @@ func cacheDropped(w http.ResponseWriter, req *Request) {
 		return
 	}
 	var fields []string
-	if c.tools > 0 {
-		fields = append(fields, fmt.Sprintf("tools:%d", c.tools))
+	if c.Tools > 0 {
+		fields = append(fields, fmt.Sprintf("tools:%d", c.Tools))
 	}
-	system, messages := c.droppedSystem, c.messages
-	if c.fresh {
-		messages = c.droppedMessages
+	system, messages := c.DroppedSystem, c.Messages
+	if c.Fresh {
+		messages = c.DroppedMessages
 	}
-	if c.pasted {
-		system, messages = c.systemMarks, c.messages
-		if c.tail != "" {
+	if c.Pasted {
+		system, messages = c.SystemMarks, c.Messages
+		if c.Tail != "" {
 			messages++
 		}
 	}
@@ -406,42 +305,9 @@ func cacheDropped(w http.ResponseWriter, req *Request) {
 	}
 }
 
-// cachePrefix is immutable after launch and survives shelving. A new tail
-// must fit the marks already stored in Claude Code's first user message.
-type cachePrefix struct {
-	count int
-	floor string
-	// ttl is how long the run's Claude Code keeps its cache, as its
-	// first message's marks (claudeRunTTL); "" is a session saved before
-	// it was kept, an hour's
-	ttl string
-}
-
-func (p cachePrefix) runTTL() string {
-	if p.ttl == "" {
-		return "1h"
-	}
-	return p.ttl
-}
-
-func (p cachePrefix) accepts(tail string) bool {
-	return tail == "" || (p.count < 4 && !(p.floor == "5m" && tail == "1h"))
-}
-
 func (r *Request) cacheTail() string {
 	if r.clientCache != nil {
-		return r.clientCache.tail
+		return r.clientCache.Tail
 	}
 	return ""
-}
-
-func promptCachePrefix(blocks []map[string]any) cachePrefix {
-	var p cachePrefix
-	for _, b := range blocks {
-		if cc, ok := b["cache_control"].(map[string]string); ok {
-			p.count++
-			p.floor = shorterTTL(p.floor, cacheTTL(cc))
-		}
-	}
-	return p
 }

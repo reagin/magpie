@@ -1,4 +1,4 @@
-package gateway
+package claude
 
 import (
 	"bytes"
@@ -34,10 +34,10 @@ func claudeSignIn(r *http.Request) bool {
 	return len(a) > 7 && strings.EqualFold(a[:7], "Bearer ") && strings.HasPrefix(strings.TrimSpace(a[7:]), "sk-ant-oat")
 }
 
-// keepsSignIn is h, a request with a Claude sign-in (claudeSignIn) told a
+// KeepsSignIn is h, a request with a Claude sign-in (claudeSignIn) told a
 // 401 as a 502 in magpie's words, and a 403 too where it says the OAuth
 // token was revoked; no error it is told mentions x-api-key.
-func keepsSignIn(h http.HandlerFunc) http.HandlerFunc {
+func KeepsSignIn(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !claudeSignIn(r) {
 			h(w, r)
@@ -49,7 +49,7 @@ func keepsSignIn(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// signInWriter is keepsSignIn's: an error's status is held until its
+// signInWriter is KeepsSignIn's: an error's status is held until its
 // body, which says whose refusal it was and is said without x-api-key —
 // magpie writes an error whole, in one write, and a stream's event the
 // same.

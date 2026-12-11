@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/bridgesid"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
 
 // runSession is the session a run's Claude Code was named: given with
@@ -74,7 +75,7 @@ func TestClaudeCutSessionIsTheBridges(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "S.jsonl"), []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	id, err := cutSession([]string{dir}, "S", "b")
+	id, err := claude.CutSession([]string{dir}, "S", "b")
 	if err != nil {
 		t.Fatal(err)
 	}

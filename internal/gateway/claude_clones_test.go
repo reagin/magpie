@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -62,7 +63,7 @@ func readClaudeCodeCapture(t *testing.T, name string) capturedRequest {
 }
 
 // SadApple235141 on X (v0.1.4743): "在omp使用Antigravity插件后 magpie会将
-// omp识别为Claude code". omp's anthropic-messages provider with an codex.ApiKey
+// omp识别为Claude code". omp's anthropic-messages provider with an apiKey
 // and no auth is shaped as a Claude subscription's, so its request comes in
 // Claude Code's headers; the fixtures are omp 19.1.1's and 18.20.0's
 // requests as they reached a stand-in gateway. Its calls, and the side
@@ -77,9 +78,9 @@ func TestOmpInClaudeCodeHeadersIsOmp(t *testing.T) {
 	was := claudeClones
 	t.Cleanup(func() {
 		claudeClones = was
-		cloneSessions.Lock()
-		cloneSessions.m = map[string]string{}
-		cloneSessions.Unlock()
+		claude.CloneSessions.Lock()
+		claude.CloneSessions.M = map[string]string{}
+		claude.CloneSessions.Unlock()
 	})
 	s := New()
 	h := s.Handler()
@@ -176,9 +177,9 @@ func TestOmpInClaudeCodeHeadersIsOmp(t *testing.T) {
 	// only the name changes: with no clone known, omp's requests go
 	// upstream as they did when they were named Claude Code's
 	claudeClones = nil
-	cloneSessions.Lock()
-	cloneSessions.m = map[string]string{}
-	cloneSessions.Unlock()
+	claude.CloneSessions.Lock()
+	claude.CloneSessions.M = map[string]string{}
+	claude.CloneSessions.Unlock()
 	for i, c := range cases[:2] {
 		send(c.req)
 		var got []usage.Record

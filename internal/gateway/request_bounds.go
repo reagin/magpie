@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider"
@@ -51,19 +52,19 @@ const codexBodyMost = 2 << 30
 func codexBodyLimit() int64 {
 	codexLimit.Lock()
 	defer codexLimit.Unlock()
-	if codexLimit.goos != memGOOS || codexLimit.root != memRoot || codexLimit.n == 0 {
-		limit, _ := memLimit(memGOOS, memRoot)
-		if limit <= 0 && memOwn() {
+	if codexLimit.goos != claude.MemGOOS || codexLimit.root != claude.MemRoot || codexLimit.n == 0 {
+		limit, _ := claude.MemLimit(claude.MemGOOS, claude.MemRoot)
+		if limit <= 0 && claude.MemOwn() {
 			limit = proc.MemTotal()
 		}
-		codexLimit.goos, codexLimit.root = memGOOS, memRoot
+		codexLimit.goos, codexLimit.root = claude.MemGOOS, claude.MemRoot
 		codexLimit.n = min(max(limit/16, defaultBodyLimit), codexBodyMost)
 	}
 	return codexLimit.n
 }
 
 // codexLimit is codexBodyLimit as last read, for the memory it was read
-// from (memGOOS and memRoot change only in tests).
+// from (claude.MemGOOS and claude.MemRoot change only in tests).
 var codexLimit struct {
 	sync.Mutex
 	goos, root string

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -23,14 +24,14 @@ import (
 // The run that made the calls is not ended by the rewrite: a fork or a
 // resumed session of the same conversation answers the very calls it waits
 // on (#2933), by their ids, and its request must not end a run whose own
-// results are still to come. It waits parkLongest more, as a run whose
+// results are still to come. It waits claude.ParkLongest more, as a run whose
 // caller stopped does, and is let go if they never come.
 func TestRunLetGoWhenTheClientRewroteTheConversation(t *testing.T) {
 	s := New()
 	b := s.subscription
 	// what a run's agent does with a turn: call a tool, or say a word
-	calls := func(run *subscriptionRun, id string) chan mcpToolResult {
-		waiter := make(chan mcpToolResult, 1)
+	calls := func(run *subscriptionRun, id string) chan claude.MCPToolResult {
+		waiter := make(chan claude.MCPToolResult, 1)
 		run.mu.Lock()
 		run.pending[id] = waiter
 		run.mu.Unlock()
@@ -52,10 +53,10 @@ func TestRunLetGoWhenTheClientRewroteTheConversation(t *testing.T) {
 	}
 	var started []*subscriptionRun
 	var told [][]ir.Message
-	var first chan mcpToolResult
-	second := make(chan chan mcpToolResult, 1)
+	var first chan claude.MCPToolResult
+	second := make(chan chan claude.MCPToolResult, 1)
 	start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
-		run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(started)), pending: map[string]chan mcpToolResult{}}
+		run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(started)), pending: map[string]chan claude.MCPToolResult{}}
 		b.mu.Lock()
 		b.runs[run.token] = run
 		b.mu.Unlock()
@@ -115,7 +116,7 @@ func TestRunLetGoWhenTheClientRewroteTheConversation(t *testing.T) {
 	// client that has not rewritten anything. (A client that compacted
 	// it, beginning it with a summary, has the run ended instead:
 	// TestCompactedConversationEndsTheRunThatWaitedOnItsCalls.)
-	go func(run *subscriptionRun, waiter chan mcpToolResult) {
+	go func(run *subscriptionRun, waiter chan claude.MCPToolResult) {
 		if r, ok := <-waiter; !ok {
 			t.Errorf("the run's call was closed before its own results came")
 			return
@@ -152,7 +153,7 @@ func TestRunLetGoWhenTheClientRewroteTheConversation(t *testing.T) {
 }
 
 // nopStdin stands for Claude Code's open input: a run kept for its
-// conversation's next turn, whose park does not reset its timer (parkLongest
+// conversation's next turn, whose park does not reset its timer (claude.ParkLongest
 // is what released promises, not what park leaves).
 type nopStdin struct{}
 
@@ -160,18 +161,18 @@ func (nopStdin) Write(p []byte) (int, error) { return len(p), nil }
 func (nopStdin) Close() error                { return nil }
 
 // A run whose conversation was rewritten by another's request goes on
-// waiting parkLongest for the results of the client that has not rewritten
+// waiting claude.ParkLongest for the results of the client that has not rewritten
 // anything, and is let go then: a rewrite leaves no Claude Code waiting an
 // hour for results that came by another conversation (#2933).
 func TestRewrittenRunWaitsParkLongestForItsOwnResults(t *testing.T) {
-	oldPark := parkLongest
-	parkLongest = time.Second
-	defer func() { parkLongest = oldPark }()
+	oldPark := claude.ParkLongest
+	claude.ParkLongest = time.Second
+	defer func() { claude.ParkLongest = oldPark }()
 
 	s := New()
 	b := s.subscription
-	calls := func(run *subscriptionRun, id string) chan mcpToolResult {
-		waiter := make(chan mcpToolResult, 1)
+	calls := func(run *subscriptionRun, id string) chan claude.MCPToolResult {
+		waiter := make(chan claude.MCPToolResult, 1)
 		run.mu.Lock()
 		run.pending[id] = waiter
 		run.mu.Unlock()
@@ -193,7 +194,7 @@ func TestRewrittenRunWaitsParkLongestForItsOwnResults(t *testing.T) {
 	}
 	var started []*subscriptionRun
 	start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
-		run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(started)), pending: map[string]chan mcpToolResult{}, stdin: nopStdin{}}
+		run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(started)), pending: map[string]chan claude.MCPToolResult{}, stdin: nopStdin{}}
 		b.mu.Lock()
 		b.runs[run.token] = run
 		b.mu.Unlock()
@@ -249,7 +250,7 @@ func TestRewrittenRunWaitsParkLongestForItsOwnResults(t *testing.T) {
 	if closed {
 		t.Fatal("the run that made the calls was ended at once by another conversation's results")
 	}
-	// past parkLongest with no results of its own, it is let go
+	// past claude.ParkLongest with no results of its own, it is let go
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		started[0].mu.Lock()

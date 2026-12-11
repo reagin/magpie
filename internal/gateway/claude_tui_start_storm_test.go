@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -29,8 +30,8 @@ import (
 // call is answered.
 func TestClaudeTUIStartsTakeTurns(t *testing.T) {
 	h := newReplyHarness(t, "ok")
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
 	log := filepath.Join(t.TempDir(), "starts")
 	helper := filepath.Join(t.TempDir(), "magpie")
 	testenv.Program(t, helper, `#!/bin/sh
@@ -41,8 +42,8 @@ echo end >> '`+log+`'
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
 
 	const calls = 4
 	var wg sync.WaitGroup

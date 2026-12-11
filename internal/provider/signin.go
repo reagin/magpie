@@ -4,7 +4,7 @@ package provider
 // browser sign-in — the one `codex login` runs, with its OAuth client —
 // takes the tokens at a callback on this machine, and keeps the account
 // with the others in logins.json. A Claude account is signed in by Claude
-// Code itself (claude_signin.go). An agent that has no
+// Code itself (gateway/backend/claude/signin.go). An agent that has no
 // account yet is signed in to it straight away; otherwise it stays one
 // click away, beside the rest.
 

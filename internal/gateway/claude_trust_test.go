@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/platform/wslrun"
@@ -60,7 +61,7 @@ func trustedIn(t *testing.T, b []byte) []string {
 
 // claudeKey is the key Claude Code 2.1.316 looks folder work up by: the
 // path its links lead to, with forward slashes on Windows.
-func claudeKey(work string) string { return filepath.ToSlash(evalSymlinks(work)) }
+func claudeKey(work string) string { return filepath.ToSlash(claude.EvalSymlinks(work)) }
 
 // mydosu's saved account (#4830, Windows, Claude Code 2.1.316) was asked
 // whether to trust magpie's folder on every /usage read and every test,
@@ -79,8 +80,8 @@ func TestClaudeOneOffTrustsMagpiesFolder(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fakeWarmClaude(t, `{}`, 0)
-			claudeTUIRuns = true
-			t.Cleanup(func() { claudeTUIRuns = false })
+			claude.TUIRuns = true
+			t.Cleanup(func() { claude.TUIRuns = false })
 			t.Setenv("TMPDIR", t.TempDir())
 			cfg := savedClaudeDir(t)
 			seen := filepath.Join(t.TempDir(), "seen")
@@ -92,14 +93,14 @@ cat "$CLAUDE_CONFIG_DIR/.claude.json" > '`+seen+`'
 printf '%s\n' '{"type":"result","subtype":"success","is_error":false,`+c.say+`}'
 cat > /dev/null
 `)
-			claudeTUIHelper = helper
-			t.Cleanup(func() { claudeTUIHelper = "" })
+			claude.TUIHelper = helper
+			t.Cleanup(func() { claude.TUIHelper = "" })
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			if err := c.run(ctx, cfg); err != nil {
 				t.Fatal(err)
 			}
-			work, err := claudeWorkDir()
+			work, err := claude.WorkDir()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -130,23 +131,23 @@ func TestClaudeTrustWorkOnlyMagpiesFolderInSavedAccounts(t *testing.T) {
 	cfg := savedClaudeDir(t)
 	home, _ := os.UserHomeDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
-	work, err := claudeWorkDir()
+	work, err := claude.WorkDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	trustWork(claudeCLI{}, "", work)
+	claude.TrustWork(claude.CLI{}, "", work)
 	for _, f := range []string{filepath.Join(home, ".claude.json"), filepath.Join(home, ".claude", ".claude.json")} {
 		if _, err := os.Stat(f); !os.IsNotExist(err) {
 			t.Errorf("%s was written", f)
 		}
 	}
 	own := t.TempDir()
-	trustWork(claudeCLI{}, cfg, own)
+	claude.TrustWork(claude.CLI{}, cfg, own)
 	b, _ := os.ReadFile(filepath.Join(cfg, ".claude.json"))
 	if got := trustedIn(t, b); len(got) != 0 {
 		t.Errorf("a folder of the run's own was recorded: %v", got)
 	}
-	trustWork(claudeCLI{}, cfg, work)
+	claude.TrustWork(claude.CLI{}, cfg, work)
 	b, _ = os.ReadFile(filepath.Join(cfg, ".claude.json"))
 	if got := trustedIn(t, b); !slices.Contains(got, claudeKey(work)) {
 		t.Errorf("magpie's folder wasn't recorded: %v", got)
@@ -157,11 +158,11 @@ func TestClaudeTrustWorkOnlyMagpiesFolderInSavedAccounts(t *testing.T) {
 // slashes (C:/Users/<me>/AppData/Local/Temp/magpie-claude-work): an entry
 // under the backslashed path is never found, and the question is asked.
 func TestClaudeTrustKeysAsClaudeCodeKeys(t *testing.T) {
-	old := trustGOOS
-	t.Cleanup(func() { trustGOOS = old })
-	trustGOOS = "windows"
+	old := claude.TrustGOOS
+	t.Cleanup(func() { claude.TrustGOOS = old })
+	claude.TrustGOOS = "windows"
 	// mydosu's folder, a name in NFD as a file system may give it
-	got := claudeTrustKeys(claudeCLI{}, "C:\\Users\\Me\u0301\\AppData\\Local\\Temp\\magpie-claude-work")
+	got := claude.TrustKeys(claude.CLI{}, "C:\\Users\\Me\u0301\\AppData\\Local\\Temp\\magpie-claude-work")
 	if want := "C:/Users/M\u00e9/AppData/Local/Temp/magpie-claude-work"; !slices.Contains(got, want) {
 		t.Errorf("keys %q, want %q among them", got, want)
 	}
@@ -170,13 +171,13 @@ func TestClaudeTrustKeysAsClaudeCodeKeys(t *testing.T) {
 			t.Errorf("key %q has a backslash", k)
 		}
 	}
-	trustGOOS = "linux"
+	claude.TrustGOOS = "linux"
 	if runtime.GOOS != "windows" {
-		if got := claudeTrustKeys(claudeCLI{}, `/tmp/a\b`); !slices.Contains(got, `/tmp/a\b`) {
+		if got := claude.TrustKeys(claude.CLI{}, `/tmp/a\b`); !slices.Contains(got, `/tmp/a\b`) {
 			t.Errorf("a backslash in a Unix name was changed: %v", got)
 		}
 	}
-	got = claudeTrustKeys(claudeCLI{wsl: &wslrun.Tool{Mount: "/mnt/"}}, `C:\Users\me\AppData\Local\Temp\magpie-claude-work`)
+	got = claude.TrustKeys(claude.CLI{Wsl: &wslrun.Tool{Mount: "/mnt/"}}, `C:\Users\me\AppData\Local\Temp\magpie-claude-work`)
 	if len(got) != 1 || got[0] != "/mnt/c/Users/me/AppData/Local/Temp/magpie-claude-work" {
 		t.Errorf("Claude Code in WSL runs in its mount of the folder, keys %v", got)
 	}
@@ -210,7 +211,7 @@ func TestClaudeBridgeTrustsMagpiesFolderForSavedAccount(t *testing.T) {
 		}
 		return len(b) > 0
 	})
-	work, err := claudeWorkDir()
+	work, err := claude.WorkDir()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +266,7 @@ func TestClaudeBridgeTrustsCallersFolderForSavedAccount(t *testing.T) {
 		})
 		return b
 	}
-	if got := strings.TrimSpace(string(read(".pwd"))); evalSymlinks(got) != evalSymlinks(caller) {
+	if got := strings.TrimSpace(string(read(".pwd"))); claude.EvalSymlinks(got) != claude.EvalSymlinks(caller) {
 		t.Fatalf("the run went in %s, not the caller's %s", got, caller)
 	}
 	got := trustedIn(t, read(".seen"))
@@ -275,7 +276,7 @@ func TestClaudeBridgeTrustsCallersFolderForSavedAccount(t *testing.T) {
 
 	// the signed-in account's own file is never written
 	home, _ := os.UserHomeDir()
-	trustCaller(claudeCLI{}, "", caller)
+	claude.TrustCaller(claude.CLI{}, "", caller)
 	for _, f := range []string{filepath.Join(home, ".claude.json"), filepath.Join(home, ".claude", ".claude.json")} {
 		if _, err := os.Stat(f); !os.IsNotExist(err) {
 			t.Errorf("%s was written", f)

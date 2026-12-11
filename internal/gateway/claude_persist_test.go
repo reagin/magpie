@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
 
 // runStartedSince is the log of the run that started after before.
@@ -62,7 +64,7 @@ func TestClaudeShelfFileUnreadableFallsBackToReplay(t *testing.T) {
 			h := newResumeHarness(t)
 			h.ask("rules A", "a1")
 			h.s.subscription.abortAll()
-			if err := os.WriteFile(shelfPath(), []byte(content), 0o600); err != nil {
+			if err := os.WriteFile(claude.ShelfPath(), []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			h.s = New()
@@ -134,7 +136,7 @@ func (h *resumeHarness) calledRead() (sid string) {
 	run.noteLines("a-call-1", "claude-sonnet-5", "msg_1", []string{"toolu_1"})
 	run.mu.Lock()
 	l := run.lines["toolu_1"]
-	l.told = run.told
+	l.Told = run.told
 	run.lines["toolu_1"] = l
 	run.mu.Unlock()
 	return sid
@@ -207,7 +209,7 @@ func TestClaudeCallsMadeBeforeARestartBranchOffTheSavedSession(t *testing.T) {
 		h.ask("rules A", "a1")
 		h.calledRead()
 		h.s.subscription.abortAll()
-		data, err := os.ReadFile(shelfPath())
+		data, err := os.ReadFile(claude.ShelfPath())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,7 +224,7 @@ func TestClaudeCallsMadeBeforeARestartBranchOffTheSavedSession(t *testing.T) {
 		if data, err = json.Marshal(f); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(shelfPath(), data, 0o600); err != nil {
+		if err := os.WriteFile(claude.ShelfPath(), data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		h.s = New()
@@ -236,7 +238,7 @@ func TestClaudeCallsMadeBeforeARestartBranchOffTheSavedSession(t *testing.T) {
 	})
 }
 
-// A saved session keeps its run's newest linesMost call lines, as the run
+// A saved session keeps its run's newest claude.LinesMost call lines, as the run
 // does, through the file and back.
 func TestClaudeShelfEntryLinesBounded(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "projects", "p")
@@ -246,13 +248,13 @@ func TestClaudeShelfEntryLinesBounded(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	run := &subscriptionRun{lines: map[string]callLine{}}
-	for i := 1; i <= linesMost+40; i++ {
-		run.lines[fmt.Sprintf("toolu_%d", i)] = callLine{uuid: fmt.Sprintf("u%d", i), seq: i, told: "t"}
+	run := &subscriptionRun{lines: map[string]claude.CallLine{}}
+	for i := 1; i <= claude.LinesMost+40; i++ {
+		run.lines[fmt.Sprintf("toolu_%d", i)] = claude.CallLine{Uuid: fmt.Sprintf("u%d", i), Seq: i, Told: "t"}
 	}
-	run.lineSeq = linesMost + 40
+	run.lineSeq = claude.LinesMost + 40
 	lines, seq := run.keptLines()
-	if len(lines) != linesMost || seq != linesMost+40 {
+	if len(lines) != claude.LinesMost || seq != claude.LinesMost+40 {
 		t.Fatalf("kept %d lines, count %d", len(lines), seq)
 	}
 	if _, ok := lines["toolu_40"]; ok {
@@ -260,14 +262,14 @@ func TestClaudeShelfEntryLinesBounded(t *testing.T) {
 	}
 	e := shelfEntry{Session: "s1", Key: "k", Sessions: []string{dir}, At: time.Now(), LineSeq: seq}
 	for id, l := range lines {
-		e.Lines = append(e.Lines, shelfEntryLine{Call: id, UUID: l.uuid, Seq: l.seq, Told: l.told})
+		e.Lines = append(e.Lines, claude.ShelfEntryLine{Call: id, UUID: l.Uuid, Seq: l.Seq, Told: l.Told})
 	}
-	e.Lines = append(e.Lines, shelfEntryLine{Call: "toolu_x", Seq: 1}) // no uuid: no place to cut at
+	e.Lines = append(e.Lines, claude.ShelfEntryLine{Call: "toolu_x", Seq: 1}) // no uuid: no place to cut at
 	s := e.saved()
-	if s == nil || len(s.lines) != linesMost || s.lineSeq != seq || s.lines["toolu_296"].uuid != "u296" {
+	if s == nil || len(s.Lines) != claude.LinesMost || s.LineSeq != seq || s.Lines["toolu_296"].Uuid != "u296" {
 		t.Fatalf("read back: %+v", s)
 	}
-	if _, ok := s.lines["toolu_x"]; ok {
+	if _, ok := s.Lines["toolu_x"]; ok {
 		t.Fatal("a line with no uuid was taken")
 	}
 	run.rewound = true

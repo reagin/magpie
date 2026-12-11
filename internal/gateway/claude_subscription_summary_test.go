@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -36,7 +37,7 @@ func TestClaudeBranchForSummaryWithoutThePendingCall(t *testing.T) {
 	run := &subscriptionRun{sessionID: sid, sessions: []string{dir}, tui: true}
 	own := "claude\x00u"
 	run.owner.Store(&own)
-	run.lines = map[string]callLine{"toolu_1": {uuid: "a-call", seq: 1, told: historyKey(history)}}
+	run.lines = map[string]claude.CallLine{"toolu_1": {Uuid: "a-call", Seq: 1, Told: claude.HistoryKey(history)}}
 	b.runs["r"] = run
 
 	req := &Request{Request: ir.Request{Messages: append(append(append([]ir.Message{}, history...), words), user("Describe your progress in 3-5 words."))}}
@@ -44,10 +45,10 @@ func TestClaudeBranchForSummaryWithoutThePendingCall(t *testing.T) {
 	if got == nil {
 		t.Fatalf("no branch for the summary request: %s", why)
 	}
-	if !got.cutBefore || got.cut != "a-call" || len(got.since) != 1 {
-		t.Fatalf("branch = cutBefore %v at %q, %d messages told; want cut before a-call, told the summary only", got.cutBefore, got.cut, len(got.since))
+	if !got.CutBefore || got.Cut != "a-call" || len(got.Since) != 1 {
+		t.Fatalf("branch = cutBefore %v at %q, %d messages told; want cut before a-call, told the summary only", got.CutBefore, got.Cut, len(got.Since))
 	}
-	id, err := cutSessionBefore(got.sessions, got.session, got.cut)
+	id, err := claude.CutSessionBefore(got.Sessions, got.Session, got.Cut)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,9 +81,9 @@ func TestClaudeBranchForSummaryWithoutThePendingCall(t *testing.T) {
 // the call answered, and the branch is cut before the call by its id,
 // whether the line is on disk by then or not.
 func TestClaudeBranchForSummaryBeforeTheCallLineIsRead(t *testing.T) {
-	was := cutWait
-	cutWait = 300 * time.Millisecond
-	t.Cleanup(func() { cutWait = was })
+	was := claude.CutWait
+	claude.CutWait = 300 * time.Millisecond
+	t.Cleanup(func() { claude.CutWait = was })
 	dir := t.TempDir()
 	const sid = "lead-session"
 	path := filepath.Join(dir, sid+".jsonl")
@@ -97,14 +98,14 @@ func TestClaudeBranchForSummaryBeforeTheCallLineIsRead(t *testing.T) {
 	run := &subscriptionRun{sessionID: sid, sessions: []string{dir}, tui: true}
 	own := "claude\x00u"
 	run.owner.Store(&own)
-	run.lines = map[string]callLine{"toolu_1": {seq: 1, told: historyKey(history)}} // parked, no uuid yet
+	run.lines = map[string]claude.CallLine{"toolu_1": {Seq: 1, Told: claude.HistoryKey(history)}} // parked, no uuid yet
 	b.runs["r"] = run
 	req := &Request{Request: ir.Request{Messages: append(append(append([]ir.Message{}, history...), words), user("Describe your progress in 3-5 words."))}}
 	got, why := b.branch(req, own)
 	if got == nil {
 		t.Fatalf("no branch while the call's line is unread: %s", why)
 	}
-	if !got.cutBefore || len(got.cutCalls) != 1 || got.cutCalls[0] != "toolu_1" {
+	if !got.CutBefore || len(got.CutCalls) != 1 || got.CutCalls[0] != "toolu_1" {
 		t.Fatalf("branch = %+v, want cut before the call toolu_1", got)
 	}
 	// the line is written while the cut waits for it: the cut is before it
@@ -114,7 +115,7 @@ func TestClaudeBranchForSummaryBeforeTheCallLineIsRead(t *testing.T) {
 		defer f.Close()
 		f.WriteString(`{"uuid":"a-call","sessionId":"` + sid + `","type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1"}]}}` + "\n")
 	}()
-	id, err := cutSessionBeforeCalls(got.sessions, got.session, got.cutCalls)
+	id, err := claude.CutSessionBeforeCalls(got.Sessions, got.Session, got.CutCalls)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +123,7 @@ func TestClaudeBranchForSummaryBeforeTheCallLineIsRead(t *testing.T) {
 		t.Fatalf("branch keeps %q, want the words and not the call", s)
 	}
 	// the line never comes: what is on disk is what came before the call
-	id, err = cutSessionBeforeCalls(got.sessions, got.session, []string{"toolu_9"})
+	id, err = claude.CutSessionBeforeCalls(got.Sessions, got.Session, []string{"toolu_9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,7 @@ func TestClaudeBranchForSummaryWhileTheReplyStreams(t *testing.T) {
 	words := ir.Message{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "I will write the file."}}}
 	history := []ir.Message{user("task")}
 	b := newSubscriptionBridge()
-	run := &subscriptionRun{sessionID: "lead-session", sessions: []string{t.TempDir()}, tui: true, told: historyKey(history)}
+	run := &subscriptionRun{sessionID: "lead-session", sessions: []string{t.TempDir()}, tui: true, told: claude.HistoryKey(history)}
 	own := "claude\x00u"
 	run.owner.Store(&own)
 	b.runs["r"] = run
@@ -153,7 +154,7 @@ func TestClaudeBranchForSummaryWhileTheReplyStreams(t *testing.T) {
 	if got == nil {
 		t.Fatalf("no branch while the reply streams: %s", why)
 	}
-	if !got.cutBefore || len(got.cutCalls) != 1 || got.cutCalls[0] != "toolu_1" {
+	if !got.CutBefore || len(got.CutCalls) != 1 || got.CutCalls[0] != "toolu_1" {
 		t.Fatalf("branch = %+v, want cut before the call toolu_1", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -43,7 +44,7 @@ func TestClaudeTUIBranchOfPrintRunIsToldWhole(t *testing.T) {
 		{Role: "assistant", Parts: []ir.Part{{Kind: ir.Text, Text: "ok"}}},
 		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "later words"}}},
 	}
-	from := &savedSession{session: "s-print", sessions: sessions, at: time.Now(), since: msgs[2:], cut: "u-print", gone: true}
+	from := &claude.SavedSession{Session: "s-print", Sessions: sessions, At: time.Now(), Since: msgs[2:], Cut: "u-print", Gone: true}
 	req := &Request{Request: ir.Request{Messages: msgs}, branch: from}
 	run, _, err := h.s.subscription.start(context.Background(), req, "claude-sonnet-5", h.config, "", from)
 	if err != nil {

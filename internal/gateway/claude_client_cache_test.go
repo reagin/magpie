@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -110,11 +111,11 @@ func TestClaudeClientCachePrompt(t *testing.T) {
 			var body struct {
 				CacheControl map[string]string `json:"cache_control"`
 			}
-			_ = json.Unmarshal([]byte(claudeExtraBody(nil, r.cacheTail())), &body)
+			_ = json.Unmarshal([]byte(claude.ExtraBody(nil, r.cacheTail())), &body)
 			if body.CacheControl["ttl"] != want {
 				t.Fatalf("request tail: %+v", body)
 			}
-			if n := promptCachePrefix(blocks).count; n != 0 {
+			if n := claude.PromptCachePrefix(blocks).Count; n != 0 {
 				t.Fatalf("tail duplicated on first message: %d marks", n)
 			}
 		})
@@ -301,11 +302,11 @@ func TestClaudeClientCacheAbsentUnchanged(t *testing.T) {
 func TestClaudeClientCacheIdentity(t *testing.T) {
 	plain, _ := parseAnthropic([]byte(`{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"ok"}]}`))
 	cached := *plain
-	cached.clientCache = &clientCache{}
+	cached.clientCache = &claude.ClientCache{}
 	if turnKey("owner", plain, plain.Messages) == turnKey("owner", &cached, cached.Messages) {
 		t.Fatal("exact identity shares cache modes")
 	}
-	if newLooseTurn("owner", plain, plain.Messages, true).key == newLooseTurn("owner", &cached, cached.Messages, true).key {
+	if newLooseTurn("owner", plain, plain.Messages, true).Key == newLooseTurn("owner", &cached, cached.Messages, true).Key {
 		t.Fatal("rewritten identity shares cache modes")
 	}
 	// The identity step must leave ordinary key bytes untouched, whatever

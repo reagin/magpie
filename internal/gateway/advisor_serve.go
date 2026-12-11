@@ -14,6 +14,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
@@ -344,7 +345,7 @@ func (e errAdvice) Error() string { return e.err.Error() }
 // so a timeout, a broken reply and a refused request looked the same and
 // the billed call left no trace to judge the provider by (#7354).
 func adviseLog(model, code string, took time.Duration, what string) {
-	log.Printf("advisor: asking %s failed in %s (the client is told %q): %s", model, took.Round(time.Millisecond), code, logSafe(what))
+	log.Printf("advisor: asking %s failed in %s (the client is told %q): %s", model, took.Round(time.Millisecond), code, claude.LogSafe(what))
 }
 
 // advise asks the advisor model, model, about q, the model's request, and

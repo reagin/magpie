@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
@@ -28,13 +29,13 @@ const (
 func TestClaudeSandboxIgnoresMachineClaude(t *testing.T) {
 	if os.Getenv(claudeSandboxChild) == "1" {
 		proc.Forget()
-		binary, err := claudeBinary()
+		binary, err := claude.Binary()
 		if err != nil {
 			t.Fatal(err)
 		}
 		bin := os.Getenv(claudeSandboxBin)
-		if rel, err := filepath.Rel(bin, binary.path); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			t.Fatalf("Claude Code = %s, outside the test's stand-ins in %s", binary.path, bin)
+		if rel, err := filepath.Rel(bin, binary.Path); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			t.Fatalf("Claude Code = %s, outside the test's stand-ins in %s", binary.Path, bin)
 		}
 		if b, err := os.ReadFile(os.Getenv(claudeSandboxRan)); err == nil && len(b) > 0 {
 			t.Fatalf("the machine's Claude Code made the test stand-in run --version")

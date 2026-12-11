@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -83,8 +84,8 @@ func TestClaudeTUIBigFirstMessage(t *testing.T) {
 // at the result; turned off, it runs as -p, with no helper.
 func TestAskClaudeTUIOn(t *testing.T) {
 	h := newReplyHarness(t, "ok")
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
 	env := filepath.Join(t.TempDir(), "env")
 	helper := filepath.Join(t.TempDir(), "magpie")
 	testenv.Program(t, helper, `#!/bin/sh
@@ -93,8 +94,8 @@ echo "trust=$`+claudetui.TrustEnv+`" >> '`+env+`'
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := askClaude(ctx, "", "haiku"); err != nil {

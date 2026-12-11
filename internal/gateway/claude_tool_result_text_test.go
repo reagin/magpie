@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -99,14 +100,14 @@ func TestClaudePromptKeepsInstructionsTheToolPrintedInItsResult(t *testing.T) {
 // (command_lifecycle). It returns the MCP result call-1 was answered with,
 // and the user messages written, each with whether call-1 was answered
 // before Claude Code had it.
-func continuing(t *testing.T, body string) (mcpToolResult, []string, []bool) {
+func continuing(t *testing.T, body string) (claude.MCPToolResult, []string, []bool) {
 	t.Helper()
 	s := New()
 	b := s.subscription
 	input, stdin := io.Pipe()
 	stdout, output := io.Pipe()
-	waiter := make(chan mcpToolResult, 1)
-	run := &subscriptionRun{bridge: b, token: "tok", stdin: stdin, pending: map[string]chan mcpToolResult{"call-1": waiter},
+	waiter := make(chan claude.MCPToolResult, 1)
+	run := &subscriptionRun{bridge: b, token: "tok", stdin: stdin, pending: map[string]chan claude.MCPToolResult{"call-1": waiter},
 		timer: time.AfterFunc(time.Hour, func() {})}
 	b.runs[run.token], b.calls["call-1"] = run, run
 	t.Cleanup(func() { b.abortAll(); stdin.Close(); input.Close(); output.Close(); stdout.Close() })
@@ -117,7 +118,7 @@ func continuing(t *testing.T, body string) (mcpToolResult, []string, []bool) {
 	}
 	lines := make(chan told, 4)
 	var answered atomic.Bool
-	answer := make(chan mcpToolResult, 1)
+	answer := make(chan claude.MCPToolResult, 1)
 	go func() {
 		if r, ok := <-waiter; ok {
 			answered.Store(true)
@@ -159,7 +160,7 @@ func continuing(t *testing.T, body string) (mcpToolResult, []string, []bool) {
 			})
 		done <- code
 	}()
-	var got mcpToolResult
+	var got claude.MCPToolResult
 	select {
 	case got = <-answer:
 	case code := <-done:
@@ -196,7 +197,7 @@ func continuing(t *testing.T, body string) (mcpToolResult, []string, []bool) {
 	}
 }
 
-func resultText(r mcpToolResult) string {
+func resultText(r claude.MCPToolResult) string {
 	var text strings.Builder
 	for _, c := range r.Content {
 		if c["type"] == "text" {

@@ -380,7 +380,7 @@ func (t codexSocket) turn(req *http.Request, k *codexKept, msg []byte, shape *co
 			codex.DeltaIgnored(k.host)
 			return nil, codex.ErrCodexSocketAgain
 		}
-		body.pending = append(body.pending, codex.SseEvent(kind, frame)...)
+		body.pending = append(body.pending, codex.SSEEvent(kind, frame)...)
 		if kind != "codex.rate_limits" && kind != "codex.response.metadata" {
 			break
 		}
@@ -482,7 +482,7 @@ func (b *codexSocketBody) Read(p []byte) (int, error) {
 			continue
 		}
 		if frame != nil {
-			b.pending = codex.SseEvent(fastjson.TopGet(frame, "type").String(), frame)
+			b.pending = codex.SSEEvent(fastjson.TopGet(frame, "type").String(), frame)
 		}
 	}
 	n := copy(p, b.pending)

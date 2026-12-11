@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
@@ -101,9 +102,9 @@ func codexMemory(t *testing.T, memTotal int64) {
 	if err := os.WriteFile(filepath.Join(root, "proc/meminfo"), []byte(fmt.Sprintf("MemTotal: %d kB\n", memTotal>>10)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	wasGOOS, wasRoot := memGOOS, memRoot
-	memGOOS, memRoot = "linux", root
-	t.Cleanup(func() { memGOOS, memRoot = wasGOOS, wasRoot })
+	wasGOOS, wasRoot := claude.MemGOOS, claude.MemRoot
+	claude.MemGOOS, claude.MemRoot = "linux", root
+	t.Cleanup(func() { claude.MemGOOS, claude.MemRoot = wasGOOS, wasRoot })
 }
 
 // A turn's limit on Codex's own path is a sixteenth of the machine's
@@ -122,7 +123,7 @@ func TestCodexBodyLimitFromMemory(t *testing.T) {
 		}
 	}
 	// memory not known is not a small machine, nor a large one
-	memGOOS, memRoot = "linux", t.TempDir()
+	claude.MemGOOS, claude.MemRoot = "linux", t.TempDir()
 	if got := codexBodyLimit(); got != defaultBodyLimit {
 		t.Errorf("unknown: %d MiB", got>>20)
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -116,7 +117,7 @@ func TestWithTaskNoticesLeavesOtherResults(t *testing.T) {
 	for _, body := range []string{notifyBody(`]}`), cc296Hooks, reportedHooks} {
 		req := parsed(t, body)
 		results := []ir.Part{{Kind: ir.ToolResult, CallID: "call-1", Text: "hi"}}
-		if got := withTaskNotices(results, req.Messages); len(got) != 1 || got[0].Text != "hi" {
+		if got := claude.WithTaskNotices(results, req.Messages); len(got) != 1 || got[0].Text != "hi" {
 			t.Fatalf("the result changed: %+v", got)
 		}
 	}

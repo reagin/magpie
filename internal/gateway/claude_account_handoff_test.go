@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -29,12 +30,12 @@ func TestClaudeToolResultsKeepTheSelectedAccount(t *testing.T) {
 				h := newRemapHarness(t)
 				received := make(chan bool, 1)
 				h.first = func(run *subscriptionRun, req *Request) {
-					o := "claude\x00a@example.com\x00" + ownHome
+					o := "claude\x00a@example.com\x00" + claude.OwnHome
 					if strings.HasPrefix(mode, "named since") || strings.HasPrefix(mode, "unnamed") {
-						o = "claude\x00Claude Max\x00" + ownHome + "\x00" + unnamedOwner
+						o = "claude\x00Claude Max\x00" + claude.OwnHome + "\x00" + claude.UnnamedOwner
 					}
 					run.owner.Store(&o)
-					waiters := h.calls(run, true, shownCall{"call-a", "read", `{}`})
+					waiters := h.calls(run, true, claude.ShownCall{Id: "call-a", Name: "read", Args: `{}`})
 					go func() {
 						_, ok := <-waiters[0]
 						if ok {
@@ -119,17 +120,17 @@ func TestClaudeToolResultsKeepTheSelectedAccount(t *testing.T) {
 // takes a new owner, and only that sign-in named: a different account never
 // takes the waiting process.
 func TestClaudeRunTakesOnlyItsOwnSignInsName(t *testing.T) {
-	unnamed := "claude\x00Claude Max\x00" + ownHome + "\x00" + unnamedOwner
-	named := "claude\x00a@example.com\x00" + ownHome
+	unnamed := "claude\x00Claude Max\x00" + claude.OwnHome + "\x00" + claude.UnnamedOwner
+	named := "claude\x00a@example.com\x00" + claude.OwnHome
 	for _, c := range []struct {
 		was, now string
 		takes    bool
 	}{
 		{unnamed, named, true},
-		{named, "claude\x00b@example.com\x00" + ownHome, false},
+		{named, "claude\x00b@example.com\x00" + claude.OwnHome, false},
 		{unnamed, "claude\x00a@example.com", false},
-		{unnamed, "other\x00a@example.com\x00" + ownHome, false},
-		{"claude\x00Claude Max\x00" + ownHome, named, false},
+		{unnamed, "other\x00a@example.com\x00" + claude.OwnHome, false},
+		{"claude\x00Claude Max\x00" + claude.OwnHome, named, false},
 	} {
 		r := &subscriptionRun{}
 		was := c.was
@@ -169,16 +170,16 @@ func TestClaudeIdleRunKeptUnderItsOwnSignInsName(t *testing.T) {
 		t.Run(map[bool]string{true: "named since", false: "still unnamed"}[named], func(t *testing.T) {
 			claudeMadeFirst(t, false)
 			h := newRemapHarness(t)
-			old := claudeOwnName
-			claudeOwnName = func() (string, bool) {
+			old := claude.OwnName
+			claude.OwnName = func() (string, bool) {
 				if named {
 					return "a@example.com", true
 				}
 				return "", false
 			}
-			t.Cleanup(func() { claudeOwnName = old })
+			t.Cleanup(func() { claude.OwnName = old })
 			h.first = func(run *subscriptionRun, req *Request) {
-				o := "claude\x00Claude Max\x00" + ownHome + "\x00" + unnamedOwner
+				o := "claude\x00Claude Max\x00" + claude.OwnHome + "\x00" + claude.UnnamedOwner
 				run.owner.Store(&o)
 				run.stdin = turnWriter{once: &sync.Once{}, turn: func() { h.says(run, "kept run") }}
 				run.timer = time.AfterFunc(time.Hour, func() { run.abort() })

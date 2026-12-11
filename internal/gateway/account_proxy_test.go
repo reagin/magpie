@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
@@ -222,7 +223,7 @@ func TestClaudeAccountProxyEnv(t *testing.T) {
 	os.MkdirAll(filepath.Dir(provider.Path()), 0o755)
 	os.WriteFile(provider.Path(), []byte(`{"providers":[{"id":"claude","key":"","proxy":"http://10.0.0.9:7890","accountProxies":{"a@example.com":"socks5://10.0.0.8:1080","b@example.com":"direct"}}]}`), 0o600)
 	env := func(user string) string {
-		for _, kv := range netproxy.EnvWith(claudeProxy(provider.ViaLogin(context.Background(), "claude", user)), []string{"PATH=/bin"}) {
+		for _, kv := range netproxy.EnvWith(claude.Proxy(provider.ViaLogin(context.Background(), "claude", user)), []string{"PATH=/bin"}) {
 			if v, ok := strings.CutPrefix(kv, "HTTPS_PROXY="); ok {
 				return v
 			}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -168,15 +169,15 @@ func TestClaudeTUIReplayMarksNoEarlierTurnCurrent(t *testing.T) {
 			if s == nil {
 				t.Fatal("no transcript")
 			}
-			b, err := os.ReadFile(filepath.Join(dir, s.session+".jsonl"))
-			s.discard()
+			b, err := os.ReadFile(filepath.Join(dir, s.Session+".jsonl"))
+			s.Discard()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(s.since) != tc.typed {
-				t.Fatalf("typed %d messages, want %d", len(s.since), tc.typed)
+			if len(s.Since) != tc.typed {
+				t.Fatalf("typed %d messages, want %d", len(s.Since), tc.typed)
 			}
-			if got := s.since[0].Parts[0].Text; got != "U2 newest ask" {
+			if got := s.Since[0].Parts[0].Text; got != "U2 newest ask" {
 				t.Fatalf("typed %q first, want the newest ask", got)
 			}
 			lines := strings.Split(strings.TrimSpace(string(b)), "\n")
@@ -200,7 +201,7 @@ func TestClaudeTUIReplayMarksNoEarlierTurnCurrent(t *testing.T) {
 			if strings.Contains(text, "current_turn") || strings.Contains(text, "turn to answer now") {
 				t.Fatalf("the transcript marks a turn its reply answers as the one to answer now:\n%s", text)
 			}
-			if open := strings.Index(text, historyOpen); open < 0 || open > strings.Index(text, tc.told[0]) || !strings.HasSuffix(strings.TrimSpace(text), "</conversation_history>") {
+			if open := strings.Index(text, claude.HistoryOpen); open < 0 || open > strings.Index(text, tc.told[0]) || !strings.HasSuffix(strings.TrimSpace(text), "</conversation_history>") {
 				t.Fatalf("the transcript's turns aren't told as history:\n%s", text)
 			}
 			for _, w := range tc.told {

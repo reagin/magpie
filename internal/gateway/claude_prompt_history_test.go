@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -172,10 +173,10 @@ func TestClaudePromptSaysToolResultImagesAreAttached(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := text(blocks); !strings.Contains(got, imageNotesNote) {
+	if got := text(blocks); !strings.Contains(got, claude.ImageNotesNote) {
 		t.Fatalf("the prompt doesn't say the images are attached:\n%s", got)
 	}
-	if got := text(renderClaudeTurn(msgs[2:], tools)); !strings.Contains(got, imageNotesNote) {
+	if got := text(renderClaudeTurn(msgs[2:], tools)); !strings.Contains(got, claude.ImageNotesNote) {
 		t.Fatalf("the saved session's turn doesn't say the images are attached:\n%s", got)
 	}
 	// no image, no note

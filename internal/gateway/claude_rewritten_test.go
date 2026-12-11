@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -139,7 +140,7 @@ func TestClaudeRewrittenTurnOfAnotherConversationStartsAnew(t *testing.T) {
 	}
 }
 
-// A rewritten conversation whose run was let go past idleMost goes on from
+// A rewritten conversation whose run was let go past claude.IdleMost goes on from
 // its saved session, which is resumed with the tools offered now; not when
 // one its session called may be gone from them.
 func TestClaudeRewrittenTurnResumesItsSession(t *testing.T) {
@@ -159,13 +160,13 @@ func TestClaudeRewrittenTurnResumesItsSession(t *testing.T) {
 			for pid := range h.runs() {
 				sidA = "s" + pid
 			}
-			for i := range idleMost {
+			for i := range claude.IdleMost {
 				h.send(fmt.Sprintf("rules %d", i), []string{"read"}, user("x"))
 			}
 			eventually(t, "A's run still going", func() bool {
 				h.s.subscription.mu.Lock()
 				defer h.s.subscription.mu.Unlock()
-				return len(h.s.subscription.idle) == idleMost && len(h.s.subscription.shelf) == 1
+				return len(h.s.subscription.idle) == claude.IdleMost && len(h.s.subscription.shelf) == 1
 			})
 			h.send("rules A", c.tools, user("hi"), assistant("ok"), user("[Context: 10:05] more"))
 			var resumed bool
@@ -182,14 +183,14 @@ func TestClaudeRewrittenTurnResumesItsSession(t *testing.T) {
 // Claude Code keeps the images a session was given in a folder of its
 // own under /tmp (#912), which goes with the session: when its run ends or
 // its saved session is discarded, and, left by a gateway that stopped,
-// once nothing in it changed for tempLongest and its session file is gone.
+// once nothing in it changed for claude.TempLongest and its session file is gone.
 func TestClaudeSessionTempFilesAreRemoved(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Claude Code names its temp folder by the uid")
 	}
 	t.Setenv("CLAUDE_CODE_TMPDIR", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "-tmp-magpie-claude-work-1")
-	tmp := claudeTempDir(dir)
+	tmp := claude.TempDir(dir)
 	if want := filepath.Join(os.Getenv("CLAUDE_CODE_TMPDIR"), fmt.Sprintf("claude-%d", os.Getuid()), filepath.Base(dir)); tmp != want {
 		t.Fatalf("temp folder %s, want %s", tmp, want)
 	}
@@ -206,13 +207,13 @@ func TestClaudeSessionTempFilesAreRemoved(t *testing.T) {
 	gone := func(p string) bool { _, err := os.Stat(p); return os.IsNotExist(err) }
 
 	ended, other := image("ended", 0), image("other", 0)
-	removeSession([]string{dir}, "ended")
+	claude.RemoveSession([]string{dir}, "ended")
 	if !gone(ended) || gone(other) {
 		t.Fatalf("ended's temp files gone: %t, another's: %t", gone(ended), gone(other))
 	}
 
 	os.MkdirAll(dir, 0o700)
-	left, kept, recent, touched := image("left", 2*tempLongest), image("kept", 2*tempLongest), image("recent", time.Hour), image("touched", 2*tempLongest)
+	left, kept, recent, touched := image("left", 2*claude.TempLongest), image("kept", 2*claude.TempLongest), image("recent", time.Hour), image("touched", 2*claude.TempLongest)
 	os.WriteFile(filepath.Join(dir, "kept.jsonl"), []byte("{}"), 0o600)
 	os.WriteFile(filepath.Join(touched, "images", "2.png"), []byte("png"), 0o600)
 	newSubscriptionBridge().sweepSessions([]string{dir}, false)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -30,7 +31,7 @@ func TestClaudeRunWaitsOnToolCalls(t *testing.T) {
 			{name: "magpie's env", env: map[string]string{"CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "600000"}, want: "background 600000 idle 0"},
 		} {
 			t.Run(fmt.Sprintf("tui=%v/%s", tui, c.name), func(t *testing.T) {
-				for _, kv := range claudeToolWaitVars {
+				for _, kv := range claude.ToolWaitVars {
 					k, _, _ := strings.Cut(kv, "=")
 					t.Setenv(k, "")
 					os.Unsetenv(k)
@@ -42,12 +43,12 @@ func TestClaudeRunWaitsOnToolCalls(t *testing.T) {
 				if tui {
 					// the interactive mode, its helper a stand-in running
 					// the Claude Code it was handed
-					claudeTUIRuns = true
-					t.Cleanup(func() { claudeTUIRuns = false })
+					claude.TUIRuns = true
+					t.Cleanup(func() { claude.TUIRuns = false })
 					helper := filepath.Join(t.TempDir(), "magpie")
 					testenv.Program(t, helper, "#!/bin/sh\n[ \"$1\" = \""+claudetui.Command+"\" ] || exit 9\necho start >> '"+helped+"'\nshift; claude=$1; shift\nexec \"$claude\" \"$@\"\n")
-					claudeTUIHelper = helper
-					t.Cleanup(func() { claudeTUIHelper = "" })
+					claude.TUIHelper = helper
+					t.Cleanup(func() { claude.TUIHelper = "" })
 				}
 				h := newScriptHarness(t, "ok", `echo "background ${CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS-unset} idle ${CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT-unset}" >> $log`)
 				h.ask("rules", "hello", "next")
@@ -68,12 +69,12 @@ func TestClaudeRunWaitsOnToolCalls(t *testing.T) {
 	}
 }
 
-// A run in WSL is handed the same variables: claudeEnvVars names them for
+// A run in WSL is handed the same variables: claude.EnvVars names them for
 // wslrun's Env.
 func TestClaudeToolWaitVarsReachWSL(t *testing.T) {
-	for _, kv := range claudeToolWaitVars {
+	for _, kv := range claude.ToolWaitVars {
 		k, _, _ := strings.Cut(kv, "=")
-		if !slices.Contains(claudeEnvVars, k) {
+		if !slices.Contains(claude.EnvVars, k) {
 			t.Fatalf("%s isn't in claudeEnvVars, so a run in WSL waits on its calls 120s at most", k)
 		}
 	}

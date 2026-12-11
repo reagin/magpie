@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -106,17 +107,17 @@ func TestSignInWriterReleasesA403(t *testing.T) {
 	r := httptest.NewRequest("POST", "/v1/messages", nil)
 	r.Header.Set("Authorization", "Bearer sk-ant-oat01-x")
 	rec := httptest.NewRecorder()
-	keepsSignIn(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(403) })(rec, r)
+	claude.KeepsSignIn(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(403) })(rec, r)
 	if rec.Code != 403 {
 		t.Fatalf("%d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	keepsSignIn(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(401) })(rec, r)
+	claude.KeepsSignIn(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(401) })(rec, r)
 	if rec.Code != 502 {
 		t.Fatalf("401 with no body: %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	keepsSignIn(func(w http.ResponseWriter, _ *http.Request) {
+	claude.KeepsSignIn(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(200)
 		w.Write([]byte("event: ping\ndata: {\"type\":\"ping\"}\n\n"))
 		w.Write([]byte(`event: error` + "\n" + `data: {"type":"error","error":{"type":"api_error","message":"Fake: invalid X-Api-Key"}}` + "\n\n"))
@@ -125,7 +126,7 @@ func TestSignInWriterReleasesA403(t *testing.T) {
 		t.Errorf("stream: %d %q", rec.Code, body)
 	}
 	rec = httptest.NewRecorder()
-	keepsSignIn(func(w http.ResponseWriter, _ *http.Request) {
+	claude.KeepsSignIn(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(403)
 		w.(http.Flusher).Flush()
 		if rec.Code != 403 || !rec.Flushed {

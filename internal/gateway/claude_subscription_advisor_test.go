@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -84,7 +85,7 @@ func TestClaudeTUIAdvisorAnsweredHere(t *testing.T) {
 	first := c.run.segment
 	// a message's blocks are each a row of their own, by its id
 	c.write(tuiRow("msg_a0", `{"type":"text","text":"Let me ask."}`, "tool_use", 4))
-	var res []mcpToolResult
+	var res []claude.MCPToolResult
 	for i := range advisorUses + 1 {
 		id := "toolu_adv" + itoa(i)
 		c.write(tuiRow("msg_a"+itoa(i), `{"type":"tool_use","id":"`+id+`","name":"mcp__magpie__advisor","input":{}}`, "tool_use", 2))
@@ -138,13 +139,13 @@ func TestClaudeTUIAdvisorAnsweredHere(t *testing.T) {
 
 // adviceCall makes Claude Code's call of the advisor tool and returns
 // what the MCP helper is told.
-func (c *tuiCalls) adviceCall(id string) mcpToolResult {
+func (c *tuiCalls) adviceCall(id string) claude.MCPToolResult {
 	c.t.Helper()
 	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"`+id+`","name":"advisor","arguments":{}}`))
 	r.SetPathValue("token", "run")
 	rec := httptest.NewRecorder()
 	c.bridge.mcpCall(rec, r)
-	var res mcpToolResult
+	var res claude.MCPToolResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
 		c.t.Fatalf("the advisor tool said %q: %v", rec.Body.String(), err)
 	}
@@ -189,7 +190,7 @@ func TestClaudeTUIAdvisorHeldToTheCallersKey(t *testing.T) {
 // hold it, never as the run's own MCP call, which carries no key.
 func TestClaudeRunSearchAskedAsTheCaller(t *testing.T) {
 	var asked []access.Identity
-	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search"}
+	run := &subscriptionRun{pending: map[string]chan claude.MCPToolResult{}, searchName: "web_search"}
 	run.search = func(ctx context.Context, query string) (string, []ir.Hit, error) {
 		asked = append(asked, access.Caller(ctx))
 		return "found", nil, nil
@@ -269,7 +270,7 @@ func TestClaudeTUIAdvisorBudgetExceedsOneMinute(t *testing.T) {
 func TestClaudeRunSearchBudgetExceedsOneMinute(t *testing.T) {
 	var hasDeadline bool
 	var remaining time.Duration
-	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search"}
+	run := &subscriptionRun{pending: map[string]chan claude.MCPToolResult{}, searchName: "web_search"}
 	run.search = func(ctx context.Context, query string) (string, []ir.Hit, error) {
 		if dl, ok := ctx.Deadline(); ok {
 			hasDeadline = true
@@ -291,12 +292,12 @@ func TestClaudeRunSearchBudgetExceedsOneMinute(t *testing.T) {
 }
 
 // Bridge advisor timeouts use sideDeadline: an advisor that answers within
-// bridgeAdvisorTimeout succeeds, while one that stalls past it returns
+// claude.BridgeAdvisorTimeout succeeds, while one that stalls past it returns
 // execution_time_exceeded and records magpie's own advisor timeout rather
 // than a false "the agent canceled the request".
 func TestClaudeTUIAdvisorTimeoutUsesSideDeadline(t *testing.T) {
-	if bridgeAdvisorTimeout < 2*time.Minute || bridgeAdvisorWaitMost < bridgeAdvisorTimeout {
-		t.Fatalf("default bridge advisor timeouts too short: try=%s whole=%s", bridgeAdvisorTimeout, bridgeAdvisorWaitMost)
+	if claude.BridgeAdvisorTimeout < 2*time.Minute || claude.BridgeAdvisorWaitMost < claude.BridgeAdvisorTimeout {
+		t.Fatalf("default bridge advisor timeouts too short: try=%s whole=%s", claude.BridgeAdvisorTimeout, claude.BridgeAdvisorWaitMost)
 	}
 	fresh(t)
 	var hang atomic.Bool
@@ -339,11 +340,11 @@ func TestClaudeTUIAdvisorTimeoutUsesSideDeadline(t *testing.T) {
 		t.Fatalf("prompt advisor call failed: %+v", okRes)
 	}
 
-	// Call 2: advisor stalls past bridgeAdvisorTimeout -> sideDeadline cuts it
+	// Call 2: advisor stalls past claude.BridgeAdvisorTimeout -> sideDeadline cuts it
 	// off cleanly as execution_time_exceeded, not as an agent cancel.
-	oldTry, oldWhole := bridgeAdvisorTimeout, bridgeAdvisorWaitMost
-	bridgeAdvisorTimeout, bridgeAdvisorWaitMost = 150*time.Millisecond, 500*time.Millisecond
-	t.Cleanup(func() { bridgeAdvisorTimeout, bridgeAdvisorWaitMost = oldTry, oldWhole })
+	oldTry, oldWhole := claude.BridgeAdvisorTimeout, claude.BridgeAdvisorWaitMost
+	claude.BridgeAdvisorTimeout, claude.BridgeAdvisorWaitMost = 150*time.Millisecond, 500*time.Millisecond
+	t.Cleanup(func() { claude.BridgeAdvisorTimeout, claude.BridgeAdvisorWaitMost = oldTry, oldWhole })
 	hang.Store(true)
 	logs := catchLog(t)
 	c.write(tuiRow("msg_a1", `{"type":"tool_use","id":"toolu_adv_hang","name":"mcp__magpie__advisor","input":{}}`, "tool_use", 2))
@@ -441,7 +442,7 @@ func TestClaudeAdvisorEndsWithATurnTakenBack(t *testing.T) {
 // for its answer.
 func TestClaudeRunSearchEndsWithTheRun(t *testing.T) {
 	asked, ended := make(chan struct{}), make(chan error, 1)
-	run := &subscriptionRun{pending: map[string]chan mcpToolResult{}, searchName: "web_search", token: "run"}
+	run := &subscriptionRun{pending: map[string]chan claude.MCPToolResult{}, searchName: "web_search", token: "run"}
 	run.search = func(ctx context.Context, query string) (string, []ir.Hit, error) {
 		close(asked)
 		<-ctx.Done()

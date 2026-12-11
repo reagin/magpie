@@ -1,6 +1,6 @@
 //go:build !windows
 
-package gateway
+package claude
 
 import (
 	"os"
@@ -17,6 +17,6 @@ func ownedByMe(fi os.FileInfo) bool {
 // othersCanWrite says the group or anyone else may write in the folder.
 func othersCanWrite(fi os.FileInfo) bool { return fi.Mode().Perm()&0o022 != 0 }
 
-// claudeWorkName is the work folder's name in the temp folder, which on
+// WorkName is the work folder's name in the temp folder, which on
 // Linux every user shares.
-func claudeWorkName() string { return "magpie-claude-work-" + strconv.Itoa(os.Getuid()) }
+func WorkName() string { return "magpie-claude-work-" + strconv.Itoa(os.Getuid()) }

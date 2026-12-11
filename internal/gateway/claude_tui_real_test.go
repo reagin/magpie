@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -41,10 +42,10 @@ func TestClaudeTUIRealClaudeCode(t *testing.T) {
 func realTurn(t *testing.T, real, helper string, sideBySide bool) {
 	logs := keepLog(t)
 	h := newScriptHarness(t, "ok", "")
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
 
 	const calls = 4
 	var mu sync.Mutex
@@ -156,7 +157,7 @@ func realTurn(t *testing.T, real, helper string, sideBySide bool) {
 	// the MCP helper hands each call back to this gateway, as it does to
 	// magpie's own: the call waits there for the client's result
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+claudeMCPPath+"{token}", h.s.subscription.mcpCall)
+	mux.HandleFunc("POST "+claude.MCPPath+"{token}", h.s.subscription.mcpCall)
 	back := httptest.NewServer(mux)
 	t.Cleanup(back.Close)
 	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(back.URL, "http://"))
@@ -166,7 +167,7 @@ func realTurn(t *testing.T, real, helper string, sideBySide bool) {
 	const key = "sk-ant-api03-fake-0123456789abcdefghijklmnop"
 	bin := t.TempDir()
 	// magpie's tool server is this test binary as the bridge names it
-	// (claudeCLI.exe): the real magpie is put in its place
+	// (claude.CLI.exe): the real magpie is put in its place
 	exe, _ := os.Executable()
 	testenv.Program(t, filepath.Join(bin, "claude"), `#!/usr/bin/env python3
 import os, sys

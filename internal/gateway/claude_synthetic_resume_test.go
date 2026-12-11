@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -48,7 +49,7 @@ func TestClaudeSyntheticResumeKeepsTheRun(t *testing.T) {
 						t.Fatalf("original run not found in %v", h.runs())
 					}
 					if shelved {
-						for i := range idleMost {
+						for i := range claude.IdleMost {
 							h.ask(fmt.Sprintf("other rules %d", i), "other ask")
 						}
 						eventually(t, "the original session was not shelved", func() bool {
@@ -192,8 +193,8 @@ func TestClaudeResumePrefixRequiresTheSameConversation(t *testing.T) {
 			}
 			key := turnKey("owner", req, req.Messages[:2])
 			b := newSubscriptionBridge()
-			saved := &savedSession{key: key, timer: time.NewTimer(time.Hour)}
-			t.Cleanup(func() { saved.timer.Stop() })
+			saved := &claude.SavedSession{Key: key, Timer: time.NewTimer(time.Hour)}
+			t.Cleanup(func() { saved.Timer.Stop() })
 			b.shelf[key] = saved
 			owner := "owner"
 			c.change(req, &owner)
@@ -202,17 +203,17 @@ func TestClaudeResumePrefixRequiresTheSameConversation(t *testing.T) {
 				t.Fatalf("found original conversation: %t, want %t", got == saved, c.want)
 			}
 			if c.want {
-				if len(got.since) != c.wantSince {
-					t.Fatalf("increment length = %d, want %d: %+v", len(got.since), c.wantSince, got.since)
+				if len(got.Since) != c.wantSince {
+					t.Fatalf("increment length = %d, want %d: %+v", len(got.Since), c.wantSince, got.Since)
 				}
 				foundLocal := false
-				for _, m := range got.since {
+				for _, m := range got.Since {
 					if m.Role == "assistant" && len(m.Parts) == 1 && m.Parts[0].Kind == ir.Text && m.Parts[0].Text == resumeLocalReply {
 						foundLocal = true
 					}
 				}
 				if !foundLocal {
-					t.Fatalf("lost the local reply in increment: %+v", got.since)
+					t.Fatalf("lost the local reply in increment: %+v", got.Since)
 				}
 			}
 		})

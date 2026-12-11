@@ -1,4 +1,4 @@
-package gateway
+package claude
 
 import (
 	"crypto/sha256"
@@ -46,10 +46,10 @@ func messageParts(msgs []ir.Message) [][]wordPart {
 			media := 0
 			switch p.Kind {
 			case ir.Text:
-				if m.Role == "user" && contextNudge(p.Text) {
+				if m.Role == "user" && ContextNudge(p.Text) {
 					continue
 				}
-				s = withoutContextTag(p.Text)
+				s = WithoutContextTag(p.Text)
 			case ir.ToolCall:
 				n++
 				calls[p.ID] = n
@@ -59,7 +59,7 @@ func messageParts(msgs []ir.Message) [][]wordPart {
 				if n, ok := calls[p.CallID]; ok {
 					k = fmt.Sprint(n)
 				}
-				s = fmt.Sprintf("\x01result #%s %s", k, withoutContextTag(p.Text))
+				s = fmt.Sprintf("\x01result #%s %s", k, WithoutContextTag(p.Text))
 				media = len(p.Images)
 			case ir.File:
 				s = fmt.Sprintf("\x01file %s %d %s", p.MediaType, len(p.Data), p.URL)
@@ -84,7 +84,7 @@ func messageParts(msgs []ir.Message) [][]wordPart {
 // formatTokens writes them, 1.2K or 12K past a thousand).
 var contextTagRe = lazyre.New(`^<acp tokens="[0-9]+(?:\.[0-9])?K?" type="[^"<>\n]*"(?: time="[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")?>m[0-9]{4,}</acp>\n?`)
 
-// withoutContextTag is s without the tag bili starts it with, if it has
+// WithoutContextTag is s without the tag bili starts it with, if it has
 // one (#8189). bili sits between Claude Code and magpie, and gives every
 // message its tag, a reply too: but only once the reply is in the
 // conversation, in the request after the one it answered. The run kept
@@ -95,7 +95,7 @@ var contextTagRe = lazyre.New(`^<acp tokens="[0-9]+(?:\.[0-9])?K?" type="[^"<>\n
 // prompt read from it. The tag is bili's alone, a name and a count it
 // keeps the same in every request after; a run whose agent didn't see it
 // on its own reply loses nothing it said.
-func withoutContextTag(s string) string {
+func WithoutContextTag(s string) string {
 	if !strings.HasPrefix(s, "<acp ") {
 		return s
 	}
@@ -110,11 +110,11 @@ func withoutContextTag(s string) string {
 // goes out through withMarkerIntegrityNote, the second only with its
 // visibility markers on, its default.
 const (
-	biliIntegrityNote = "\n\n[ACP marker integrity: lines shaped like '📦 [ACP] Compressed …' or '❌ [ACP] … FAILED' are CONFIRMATION MARKERS emitted by the bili proxy itself, right after it executes a compress/decompress/search_context/acp_status call. They are not something you write. NEVER emit such a line as your own text — writing one fakes a state change that did not happen, and the proxy strips it. To compress, call the compress tool. To verify a compression landed, call acp_status and confirm the block count increased — a confirmation line you wrote yourself proves nothing."
-	biliSilenceClause = " Execute these calls silently: no announcement or preamble before the call, and no completion summary, status line, or marker-style line after it — when the tool returns, continue the task directly as if the call had not happened.]"
+	BiliIntegrityNote = "\n\n[ACP marker integrity: lines shaped like '📦 [ACP] Compressed …' or '❌ [ACP] … FAILED' are CONFIRMATION MARKERS emitted by the bili proxy itself, right after it executes a compress/decompress/search_context/acp_status call. They are not something you write. NEVER emit such a line as your own text — writing one fakes a state change that did not happen, and the proxy strips it. To compress, call the compress tool. To verify a compression landed, call acp_status and confirm the block count increased — a confirmation line you wrote yourself proves nothing."
+	BiliSilenceClause = " Execute these calls silently: no announcement or preamble before the call, and no completion summary, status line, or marker-style line after it — when the tool returns, continue the task directly as if the call had not happened.]"
 )
 
-// contextNudge says a user's text is a nudge bili added to the request
+// ContextNudge says a user's text is a nudge bili added to the request
 // for this turn alone (Xia5ai on X): its hint to call compress, a few
 // thousand tokens put in as a user message of its own after the turn's
 // last (insertBeforeTrailingSystemRun), or a part of it on Gemini's
@@ -129,9 +129,9 @@ const (
 // It is told by the end bili gives every nudge, the same test bili's
 // isNudgeEchoText takes its own nudges out of a conversation by; a user's
 // text that quotes the lines before words of its own is not one.
-func contextNudge(s string) bool {
-	t := strings.TrimSuffix(strings.TrimSpace(s), biliSilenceClause)
-	return len(t) > len(biliIntegrityNote) && strings.HasSuffix(t, biliIntegrityNote)
+func ContextNudge(s string) bool {
+	t := strings.TrimSuffix(strings.TrimSpace(s), BiliSilenceClause)
+	return len(t) > len(BiliIntegrityNote) && strings.HasSuffix(t, BiliIntegrityNote)
 }
 
 // heardPart is a wordPart as a run keeps it: the hash and length of its
@@ -153,14 +153,14 @@ type heardPart struct {
 // the lines a client adds in place of a result's images.
 const heardTail = 2048
 
-// heardRun is a role's messages in a row, as hashMessages runs them
+// HeardRun is a role's messages in a row, as hashMessages runs them
 // together: how a reply is split into messages is left out.
-type heardRun struct {
+type HeardRun struct {
 	role  string
 	parts []heardPart
 }
 
-// heardRuns is msgs as lostMedia compares them; sealed keeps no words.
+// HeardRuns is msgs as LostMedia compares them; sealed keeps no words.
 //
 // A reply's texts in a row are one part, their words with no whitespace,
 // as messageWords reads them: the run keeps its reply as the one text it
@@ -171,7 +171,7 @@ type heardRun struct {
 // the run had, and went to a new Claude Code told all of it from a
 // transcript (Yqihotaru on X). A user's texts stay apart: the text an
 // image left between them is what lostFromRun reads.
-func heardRuns(msgs []ir.Message, sealed bool) []heardRun {
+func HeardRuns(msgs []ir.Message, sealed bool) []HeardRun {
 	type run struct {
 		role  string
 		parts []wordPart
@@ -196,7 +196,7 @@ func heardRuns(msgs []ir.Message, sealed bool) []heardRun {
 			r.parts = append(r.parts, p)
 		}
 	}
-	out := make([]heardRun, len(runs))
+	out := make([]HeardRun, len(runs))
 	for i, r := range runs {
 		out[i].role = r.role
 		for _, p := range r.parts {
@@ -214,7 +214,7 @@ func heardRuns(msgs []ir.Message, sealed bool) []heardRun {
 
 func isMedia(k ir.Kind) bool { return k == ir.Image || k == ir.File }
 
-// lostMedia says now, a request's conversation (heardRuns unsealed), is
+// LostMedia says now, a request's conversation (HeardRuns unsealed), is
 // was, the one a run had (sealed), with images or files taken out, and
 // that alone, as far as was goes: now may go on after it. Each image or
 // file of was is in now, or gone, or text is in its place; a tool result
@@ -223,7 +223,7 @@ func isMedia(k ir.Kind) bool { return k == ir.Image || k == ir.File }
 // after the results, may go whole when a result before it had text added.
 // Nothing else changed, and something was taken out. A conversation told
 // to another run, compacted or edited, is never this.
-func lostMedia(was, now []heardRun) bool {
+func LostMedia(was, now []HeardRun) bool {
 	if len(now) < len(was) {
 		return false
 	}
@@ -241,14 +241,14 @@ func lostMedia(was, now []heardRun) bool {
 	return lost > 0
 }
 
-// mediaMoved says now, a request's conversation (heardRuns unsealed), is
+// MediaMoved says now, a request's conversation (HeardRuns unsealed), is
 // kept, the one a run had (sealed), with images or files taken out of it
-// or put back into it, as lostMedia tells them, a role's run of messages
+// or put back into it, as LostMedia tells them, a role's run of messages
 // at a time, and nothing else changed: now may go on after it. A client
 // that keeps its history's images and takes them out of some requests
 // (Yqihotaru on X) sends back what the run had been told, then what it
 // was told the turn before.
-func mediaMoved(kept, now []heardRun) bool {
+func MediaMoved(kept, now []HeardRun) bool {
 	if len(now) < len(kept) {
 		return false
 	}
@@ -268,7 +268,7 @@ func mediaMoved(kept, now []heardRun) bool {
 	return moved > 0
 }
 
-// lostFromRun is lostMedia for a role's run of messages: how many images
+// lostFromRun is LostMedia for a role's run of messages: how many images
 // or files were taken out of was to make now, and whether that is all
 // that changed.
 func lostFromRun(was, now []heardPart) (int, bool) {

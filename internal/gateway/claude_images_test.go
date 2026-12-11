@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
@@ -142,7 +143,7 @@ func TestClaudeImagePNGAndToolResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	wide := base64.StdEncoding.EncodeToString(b.Bytes())
-	res := mcpResult(ir.Part{Text: "shot", Images: []ir.Part{{MediaType: "image/png", Data: wide}}})
+	res := claude.MCPResult(ir.Part{Text: "shot", Images: []ir.Part{{MediaType: "image/png", Data: wide}}})
 	if len(res.Content) != 2 {
 		t.Fatalf("%d contents", len(res.Content))
 	}

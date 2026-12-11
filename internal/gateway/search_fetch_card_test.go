@@ -15,6 +15,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -114,13 +115,13 @@ func (rig *fetchCardRig) post(t *testing.T, path, body string) string {
 }
 
 // fetched is the MCP result the fake Claude Code got for its web_fetch.
-func (rig *fetchCardRig) fetched(t *testing.T) mcpToolResult {
+func (rig *fetchCardRig) fetched(t *testing.T) claude.MCPToolResult {
 	t.Helper()
 	raw, err := os.ReadFile(rig.res)
 	if err != nil {
 		t.Fatalf("the web_fetch never ran: %v", err)
 	}
-	var mr mcpToolResult
+	var mr claude.MCPToolResult
 	if err := json.Unmarshal(raw, &mr); err != nil {
 		t.Fatalf("bad MCP result %q: %v", raw, err)
 	}

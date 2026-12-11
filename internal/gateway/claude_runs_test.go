@@ -16,31 +16,32 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // listClaudeRuns asks srv for its Claude Code runs as `magpie claude-code
 // runs` does, over loopback.
-func listClaudeRuns(t *testing.T, srv *Server) ClaudeRuns {
+func listClaudeRuns(t *testing.T, srv *Server) claude.ClaudeRuns {
 	t.Helper()
-	r := httptest.NewRequest("GET", ClaudeRunsPath, nil)
+	r := httptest.NewRequest("GET", claude.ClaudeRunsPath, nil)
 	r.RemoteAddr, r.Host = "127.0.0.1:50123", "127.0.0.1:3425"
 	r.Header.Set("User-Agent", "Go-http-client/1.1")
 	w := httptest.NewRecorder()
 	lanGuard(srv.Handler()).ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
-		t.Fatalf("%s: %d %s", ClaudeRunsPath, w.Code, w.Body.String())
+		t.Fatalf("%s: %d %s", claude.ClaudeRunsPath, w.Code, w.Body.String())
 	}
-	var out ClaudeRuns
+	var out claude.ClaudeRuns
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.Object != "claude-runs" {
-		t.Fatalf("%s answered %s (%v)", ClaudeRunsPath, w.Body.String(), err)
+		t.Fatalf("%s answered %s (%v)", claude.ClaudeRunsPath, w.Body.String(), err)
 	}
 	return out
 }
 
 // runsUntil asks for the runs until ok holds of them, 10s at most.
-func runsUntil(t *testing.T, srv *Server, what string, ok func(ClaudeRuns) bool) ClaudeRuns {
+func runsUntil(t *testing.T, srv *Server, what string, ok func(claude.ClaudeRuns) bool) claude.ClaudeRuns {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -85,7 +86,7 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 			t.Fatalf("the reply names no pid: %s", rec.Body.String())
 		}
 		pid, _ := strconv.Atoi(m[1])
-		l := runsUntil(t, s, "idle", func(l ClaudeRuns) bool { return len(l.Runs) == 1 && l.Runs[0].State == "idle" })
+		l := runsUntil(t, s, "idle", func(l claude.ClaudeRuns) bool { return len(l.Runs) == 1 && l.Runs[0].State == "idle" })
 		r := l.Runs[0]
 		if r.PID != pid || !alive(pid) || r.Model != "claude-opus-4-1" || r.Account != "me@example.com" {
 			t.Errorf("the run is listed as %+v; Claude Code is pid %d", r, pid)
@@ -93,14 +94,14 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 		if r.Started.Before(before) || r.Since.Before(r.Started) || time.Since(r.Since) > time.Minute {
 			t.Errorf("started %v, idle since %v (asked at %v)", r.Started, r.Since, before)
 		}
-		if left := time.Until(r.Ends); left < idleLongest-time.Minute || left > idleLongest {
-			t.Errorf("it ends in %s, not the %s an idle run is kept", left, idleLongest)
+		if left := time.Until(r.Ends); left < claude.IdleLongest-time.Minute || left > claude.IdleLongest {
+			t.Errorf("it ends in %s, not the %s an idle run is kept", left, claude.IdleLongest)
 		}
-		if l.Live < 1 || l.IdleMost != idleMost || l.IdleFor != idleLongest {
+		if l.Live < 1 || l.IdleMost != claude.IdleMost || l.IdleFor != claude.IdleLongest {
 			t.Errorf("live %d, idleMost %d, idleFor %s", l.Live, l.IdleMost, l.IdleFor)
 		}
 		s.subscription.abortAll()
-		runsUntil(t, s, "dropped once it ended", func(l ClaudeRuns) bool { return len(l.Runs) == 0 })
+		runsUntil(t, s, "dropped once it ended", func(l claude.ClaudeRuns) bool { return len(l.Runs) == 0 })
 	})
 
 	t.Run("waiting on tools, and answering", func(t *testing.T) {
@@ -123,7 +124,7 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 		}()
 		t.Cleanup(func() { cancel(); <-done })
 		var hung int
-		l := runsUntil(t, s, "two runs, one answering", func(l ClaudeRuns) bool {
+		l := runsUntil(t, s, "two runs, one answering", func(l claude.ClaudeRuns) bool {
 			b, err := os.ReadFile(filepath.Join(dir, "hang.pid"))
 			hung, _ = strconv.Atoi(strings.TrimSpace(string(b)))
 			if err != nil || hung <= 0 || len(l.Runs) != 2 {
@@ -138,11 +139,11 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 			}
 			return false
 		})
-		by := map[int]ClaudeRun{}
+		by := map[int]claude.ClaudeRun{}
 		for _, r := range l.Runs {
 			by[r.PID] = r
 		}
-		if r := by[pid]; r.State != "tools" || r.Model != "claude-sonnet-5" || r.Account != "u" || !r.Ends.After(time.Now()) || time.Until(r.Ends) > runTimeout {
+		if r := by[pid]; r.State != "tools" || r.Model != "claude-sonnet-5" || r.Account != "u" || !r.Ends.After(time.Now()) || time.Until(r.Ends) > claude.RunTimeout {
 			t.Errorf("the run waiting on tools, pid %d, is listed as %+v", pid, r)
 		}
 		if r := by[hung]; r.State != "answering" || r.Since.IsZero() {
@@ -150,7 +151,7 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 		}
 		cancel()
 		<-done
-		runsUntil(t, s, "the given-up turn's run dropped", func(l ClaudeRuns) bool {
+		runsUntil(t, s, "the given-up turn's run dropped", func(l claude.ClaudeRuns) bool {
 			return len(l.Runs) == 1 && l.Runs[0].PID == pid
 		})
 	})
@@ -158,7 +159,7 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 	t.Run("to this computer's programs only", func(t *testing.T) {
 		srv := New()
 		for _, c := range profileCallersRefused("magpie-no-such-key") {
-			r := httptest.NewRequest("GET", ClaudeRunsPath, nil)
+			r := httptest.NewRequest("GET", claude.ClaudeRunsPath, nil)
 			r.RemoteAddr, r.Host = c.remote, c.host
 			for i := 0; i+1 < len(c.hdr); i += 2 {
 				r.Header.Set(c.hdr[i], c.hdr[i+1])
@@ -174,16 +175,16 @@ func TestClaudeRunsNamesEachProcess(t *testing.T) {
 
 // screensOf asks srv for its runs with their screens, as `magpie
 // claude-code screen` does.
-func screensOf(t *testing.T, srv *Server) ClaudeRuns {
+func screensOf(t *testing.T, srv *Server) claude.ClaudeRuns {
 	t.Helper()
-	r := httptest.NewRequest("GET", ClaudeRunsPath+"?screen=1", nil)
+	r := httptest.NewRequest("GET", claude.ClaudeRunsPath+"?screen=1", nil)
 	r.RemoteAddr, r.Host = "127.0.0.1:50123", "127.0.0.1:3425"
 	r.Header.Set("User-Agent", "Go-http-client/1.1")
 	w := httptest.NewRecorder()
 	lanGuard(srv.Handler()).ServeHTTP(w, r)
-	var out ClaudeRuns
+	var out claude.ClaudeRuns
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil {
-		t.Fatalf("%s?screen=1: %d %s", ClaudeRunsPath, w.Code, w.Body.String())
+		t.Fatalf("%s?screen=1: %d %s", claude.ClaudeRunsPath, w.Code, w.Body.String())
 	}
 	return out
 }
@@ -192,12 +193,12 @@ func screensOf(t *testing.T, srv *Server) ClaudeRuns {
 // screen as it stands, asked of its helper (claudetui.ScreenRequest), row
 // by row as drawn, with the home folders and secrets on it masked as the
 // logs mask them (FremontDango on Discord, #8075). A -p run says it draws
-// none, and a helper that doesn't answer is said so in screenWait, not
+// none, and a helper that doesn't answer is said so in claude.ScreenWait, not
 // waited on.
 func TestClaudeRunsShowTheScreen(t *testing.T) {
-	was := screenWait
-	screenWait = 500 * time.Millisecond
-	t.Cleanup(func() { screenWait = was })
+	was := claude.ScreenWait
+	claude.ScreenWait = 500 * time.Millisecond
+	t.Cleanup(func() { claude.ScreenWait = was })
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
@@ -252,8 +253,8 @@ func TestClaudeRunsShowTheScreen(t *testing.T) {
 	}
 	start := time.Now()
 	l := screensOf(t, s)
-	if d := time.Since(start); d > screenWait+5*time.Second {
-		t.Errorf("the looks took %s, screenWait %s", d, screenWait)
+	if d := time.Since(start); d > claude.ScreenWait+5*time.Second {
+		t.Errorf("the looks took %s, screenWait %s", d, claude.ScreenWait)
 	}
 	if len(l.Runs) != 3 {
 		t.Fatalf("runs %+v", l.Runs)

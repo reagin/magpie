@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -43,7 +44,7 @@ func (h *resumeHarness) askRaw(body string) int {
 }
 
 // startBound checks each run's arguments and environment: no value over
-// startValueMax that the run wasn't started with before this change (the
+// claude.StartValueMax that the run wasn't started with before this change (the
 // test's own environment), and no more than 64KiB of them in all.
 func startBound(t *testing.T, runs map[string]string) {
 	t.Helper()
@@ -64,8 +65,8 @@ func startBound(t *testing.T, runs map[string]string) {
 				continue
 			}
 			size, _ := strconv.Atoi(n)
-			if size > startValueMax && size > base {
-				t.Fatalf("run %s was started with a %s of %d bytes, over %d", name, strings.TrimSuffix(kind, "len"), size, startValueMax)
+			if size > claude.StartValueMax && size > base {
+				t.Fatalf("run %s was started with a %s of %d bytes, over %d", name, strings.TrimSuffix(kind, "len"), size, claude.StartValueMax)
 			}
 			if kind == "arglen" {
 				total += size
@@ -126,7 +127,7 @@ func TestClaudePrintStartBounded(t *testing.T) {
 			if err := json.Unmarshal([]byte(strings.TrimPrefix(l, "control ")), &m); err != nil {
 				t.Fatal(err)
 			}
-			if string(m.Request.JSONSchema) == string(cliSchema(json.RawMessage(bigSchema))) {
+			if string(m.Request.JSONSchema) == string(claude.CLISchema(json.RawMessage(bigSchema))) {
 				seen = true
 			}
 		}

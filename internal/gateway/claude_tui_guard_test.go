@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -89,16 +90,16 @@ done
 `
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
 	helper := filepath.Join(t.TempDir(), "magpie")
 	testenv.Program(t, helper, `#!/bin/sh
 [ "$1" = "`+claudetui.Command+`" ] || exit 9
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
 	return log
 }
 
@@ -170,7 +171,7 @@ func TestClaudeTUIToolLoopCarriesEachBatchsSafeguards(t *testing.T) {
 	text := ""
 	for n := 0; n <= 3; n++ {
 		g := guardsAt(n, "")
-		sent = append(sent, claudeExtraBody(json.RawMessage(g), ""))
+		sent = append(sent, claude.ExtraBody(json.RawMessage(g), ""))
 		var id string
 		id, text = guardTurn(t, s, conv, g)
 		if n == 3 {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -40,7 +41,7 @@ func TestClaudeRunName(t *testing.T) {
 		"haiku":                "haiku",
 		"m":                    "m",
 	} {
-		if got := claudeRunName(model); got != want {
+		if got := claude.RunName(model); got != want {
 			t.Errorf("claudeRunName(%q) = %q, want %q", model, got, want)
 		}
 	}

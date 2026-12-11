@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
 
 // EricWvi on X (Claude Code → a local magpie → a magpie on a server →
@@ -16,7 +18,7 @@ import (
 // /x)", after the environment it gave first. The bridge took the last
 // folder named, so a run started again for the conversation (its saved
 // session resumed, a branch, a replay) was given another system prompt
-// than the conversation's first run: envTurnsNote names the folder, and
+// than the conversation's first run: claude.EnvTurnsNote names the folder, and
 // the caller's own folder on this computer is the one the run works in,
 // which is in Claude Code's own environment and decides which project its
 // session is saved in. Either way the prompt differed right after Claude
@@ -60,11 +62,11 @@ func TestClaudeTUIConversationKeepsItsFolderWhenTheCallerMoves(t *testing.T) {
 				sid, file = "s"+pid, appended()[log]
 			}
 			// the conversation's run is let go and shelved, as one is past
-			// idleMost others or idleLongest
-			for i := range idleMost {
+			// claude.IdleMost others or idleLongest
+			for i := range claude.IdleMost {
 				h.ask(fmt.Sprintf("rules %d", i), "x")
 			}
-			eventually(t, "the other runs still going", func() bool { return len(h.s.subscription.idle) == idleMost })
+			eventually(t, "the other runs still going", func() bool { return len(h.s.subscription.idle) == claude.IdleMost })
 			before := h.runs()
 			h.post(body(append(first, `{"role":"assistant","content":"ok"}`, system(moved(src, frontend)), user("a2"))...))
 			for log, again := range appended() {

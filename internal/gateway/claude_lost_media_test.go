@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -75,7 +76,7 @@ func piMessages(t *testing.T, msgs ...string) []ir.Message {
 }
 
 // The images a client took out of its conversation, and only that, are
-// told from every other change to it (lostMedia).
+// told from every other change to it (claude.LostMedia).
 func TestLostMediaIsOnlyTheImagesTakenOut(t *testing.T) {
 	read := "Read image file [image/png]"
 	gone := read + "\n" + hanaImageGone
@@ -143,8 +144,8 @@ func TestLostMediaIsOnlyTheImagesTakenOut(t *testing.T) {
 			[]string{piUserParts(piText("这是什么"), piText(hanaImageGone))}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			was, now := heardRuns(piMessages(t, c.was...), true), heardRuns(piMessages(t, c.now...), false)
-			if got := lostMedia(was, now); got != c.want {
+			was, now := claude.HeardRuns(piMessages(t, c.was...), true), claude.HeardRuns(piMessages(t, c.now...), false)
+			if got := claude.LostMedia(was, now); got != c.want {
 				t.Fatalf("lostMedia: %t, want %t", got, c.want)
 			}
 		})
@@ -212,8 +213,8 @@ func TestClaudeToolResultsAfterTheImagesTakenOutGoOn(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := New()
 			b := s.subscription
-			calls := func(run *subscriptionRun, id string) chan mcpToolResult {
-				waiter := make(chan mcpToolResult, 1)
+			calls := func(run *subscriptionRun, id string) chan claude.MCPToolResult {
+				waiter := make(chan claude.MCPToolResult, 1)
 				run.mu.Lock()
 				run.pending[id] = waiter
 				run.mu.Unlock()
@@ -234,10 +235,10 @@ func TestClaudeToolResultsAfterTheImagesTakenOutGoOn(t *testing.T) {
 				run.endSegment()
 			}
 			var started []*subscriptionRun
-			var first chan mcpToolResult
-			second := make(chan chan mcpToolResult, 1)
+			var first chan claude.MCPToolResult
+			second := make(chan chan claude.MCPToolResult, 1)
 			start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
-				run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(started)), pending: map[string]chan mcpToolResult{}}
+				run := &subscriptionRun{bridge: b, token: "run" + strconv.Itoa(len(started)), pending: map[string]chan claude.MCPToolResult{}}
 				b.mu.Lock()
 				b.runs[run.token] = run
 				b.mu.Unlock()
@@ -288,7 +289,7 @@ func TestClaudeToolResultsAfterTheImagesTakenOutGoOn(t *testing.T) {
 			if got := ask(piUser("看看截图"), piCalls("call_1"), piResult("call_1", read), piImages(1)); got != "call call_2" || len(started) != 1 {
 				t.Fatalf("the image read: %q from %d runs", got, len(started))
 			}
-			go func(run *subscriptionRun, waiter chan mcpToolResult) {
+			go func(run *subscriptionRun, waiter chan claude.MCPToolResult) {
 				if _, ok := <-waiter; ok {
 					says(run, "the run that read the image")
 				}
@@ -396,7 +397,7 @@ func TestClaudeToolResultsAfterTheImagesSentBackGoOn(t *testing.T) {
 }
 
 // Images taken out or sent back, and only that, in any turn and either
-// way, are told from every other change (mediaMoved).
+// way, are told from every other change (claude.MediaMoved).
 func TestMediaMovedIsOnlyImagesComingAndGoing(t *testing.T) {
 	read := "Read image file [image/png]"
 	gone := read + "\n" + hanaImageGone
@@ -421,8 +422,8 @@ func TestMediaMovedIsOnlyImagesComingAndGoing(t *testing.T) {
 		{"a line where no image was", bare[:2], append([]string{piUserParts(piText("这是什么"), piText(hanaImageGone))}, bare[1:2]...), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			kept, now := heardRuns(piMessages(t, c.kept...), true), heardRuns(piMessages(t, c.now...), false)
-			if got := mediaMoved(kept, now); got != c.want {
+			kept, now := claude.HeardRuns(piMessages(t, c.kept...), true), claude.HeardRuns(piMessages(t, c.now...), false)
+			if got := claude.MediaMoved(kept, now); got != c.want {
 				t.Fatalf("mediaMoved: %t, want %t", got, c.want)
 			}
 		})

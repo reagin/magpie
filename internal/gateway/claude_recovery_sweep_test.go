@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/bridgesid"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -22,7 +23,7 @@ func TestClaudeSweepKeepsQuotaSessions(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			old := time.Now().Add(-2 * idleLongest)
+			old := time.Now().Add(-2 * claude.IdleLongest)
 			for _, id := range []string{"kept", "expired"} {
 				path := filepath.Join(dir, id+".jsonl")
 				if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
@@ -33,14 +34,14 @@ func TestClaudeSweepKeepsQuotaSessions(t *testing.T) {
 				}
 			}
 			entry := shelfEntry{Session: "kept", Sessions: []string{dir}, Key: "conversation", At: old, Until: time.Now().Add(time.Hour)}
-			b, err := json.Marshal(shelfFile{Version: shelfFileVersion, Entries: []shelfEntry{entry}})
+			b, err := json.Marshal(shelfFile{Version: claude.ShelfFileVersion, Entries: []shelfEntry{entry}})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.MkdirAll(filepath.Dir(shelfPath()), 0o700); err != nil {
+			if err := os.MkdirAll(filepath.Dir(claude.ShelfPath()), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(shelfPath(), b, 0o600); err != nil {
+			if err := os.WriteFile(claude.ShelfPath(), b, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			bridge := newSubscriptionBridge()
@@ -50,13 +51,13 @@ func TestClaudeSweepKeepsQuotaSessions(t *testing.T) {
 			}
 			if state == "resuming" || state == "transferred" {
 				saved := bridge.shelf[entry.Key]
-				saved.gone = state == "transferred"
+				saved.Gone = state == "transferred"
 				delete(bridge.shelf, entry.Key)
-				bridge.resuming = map[*savedSession]bool{saved: true}
-				defer saved.timer.Stop()
+				bridge.resuming = map[*claude.SavedSession]bool{saved: true}
+				defer saved.Timer.Stop()
 			}
 			if state == "running" {
-				bridge.shelf[entry.Key].timer.Stop()
+				bridge.shelf[entry.Key].Timer.Stop()
 				delete(bridge.shelf, entry.Key)
 				bridge.runs["active"] = &subscriptionRun{sessionID: entry.Session, sessions: entry.Sessions}
 				defer func() {
@@ -81,11 +82,11 @@ func TestClaudeSweepKeepsQuotaSessions(t *testing.T) {
 
 func TestClaudeSweepUnknownShelfLeavesFiles(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if err := os.MkdirAll(filepath.Dir(shelfPath()), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(claude.ShelfPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, data := range []string{`{`, `{"version":999}`} {
-		if err := os.WriteFile(shelfPath(), []byte(data), 0o600); err != nil {
+		if err := os.WriteFile(claude.ShelfPath(), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, known := newSubscriptionBridge().keptSessions(); known {
@@ -109,7 +110,7 @@ func TestClaudeRunSessionsSweptFromEveryProject(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	old := time.Now().Add(-2 * idleLongest)
+	old := time.Now().Add(-2 * claude.IdleLongest)
 	mine, left, kept, recent := newUUID(), bridgesid.New(), bridgesid.New(), bridgesid.New()
 	if bridgesid.Is(mine) || !bridgesid.Is(left) {
 		t.Fatal("the runs' ids aren't told from the user's")

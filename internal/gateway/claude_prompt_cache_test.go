@@ -12,6 +12,7 @@ import (
 
 	"net/http/httptest"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -41,7 +42,7 @@ func TestClaudeInstructionsCachedApart(t *testing.T) {
 	}
 	// a value Claude Code doesn't take is no pick: the hour stays
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	env := cleanClaudeEnv([]string{"CLAUDE_CODE_PROMPT_CACHE_TTL=7d"})
+	env := claude.CleanClaudeEnv([]string{"CLAUDE_CODE_PROMPT_CACHE_TTL=7d"})
 	if !slices.Contains(env, "CLAUDE_CODE_PROMPT_CACHE_TTL=1h") || slices.Contains(env, "CLAUDE_CODE_PROMPT_CACHE_TTL=7d") {
 		t.Fatalf("env: %q", env)
 	}
@@ -269,7 +270,7 @@ func TestThirdPartyBareMarksPickNothing(t *testing.T) {
 			}
 			req := &Request{askedTTL: "5m", bareTTL: c.bare}
 			if c.optedIn {
-				req.clientCache = &clientCache{}
+				req.clientCache = &claude.ClientCache{}
 			}
 			if bareMarksNoPick(r, req) {
 				req.askedTTL = ""
@@ -307,7 +308,7 @@ func TestClaudeInstructionsWithoutBillingHeader(t *testing.T) {
 	if first[0] != first[1] {
 		t.Fatalf("instructions differ: %q", first)
 	}
-	if got := withoutBillingHeader("Rules mention x-anthropic-billing-header: here"); got != "Rules mention x-anthropic-billing-header: here" {
+	if got := claude.WithoutBillingHeader("Rules mention x-anthropic-billing-header: here"); got != "Rules mention x-anthropic-billing-header: here" {
 		t.Fatalf("a mention later on: %q", got)
 	}
 }
@@ -411,7 +412,7 @@ func TestClaudeToolLoopCachedAcrossNewRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if historyEnd(loop(20, "x").Messages) != 0 {
+	if claude.HistoryEnd(loop(20, "x").Messages) != 0 {
 		t.Fatal("the loop has a history")
 	}
 	first, second := marked(earlier), marked(later)
@@ -429,7 +430,7 @@ func TestClaudeToolLoopCachedAcrossNewRuns(t *testing.T) {
 	// the last message is never in a chunk, when it would end one either
 	even := loop(15, "summarize at the end of a chunk")
 	even.Messages = append([]ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "context"}}}}, even.Messages...)
-	if len(even.Messages)%historyChunk != 0 {
+	if len(even.Messages)%claude.HistoryChunk != 0 {
 		t.Fatalf("%d messages", len(even.Messages))
 	}
 	blocks := mustRender(t, even)

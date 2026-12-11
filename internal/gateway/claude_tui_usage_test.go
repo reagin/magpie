@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -22,8 +23,8 @@ import (
 func TestClaudeUsageStartsNoInteractiveRun(t *testing.T) {
 	text := "Current session: 13% used · resets 4pm (Asia/Shanghai)"
 	plog := fakeWarmClaude(t, `{"type":"result","is_error":false,"result":"`+text+`"}`, 0)
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
 	t.Setenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
 	os.Unsetenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
 	started := filepath.Join(t.TempDir(), "started")
@@ -33,9 +34,9 @@ echo "$@" >> '`+started+`'
 printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"local_command":"usage","result":"`+text+`"}'
 cat > /dev/null
 `)
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
-	if !claudeTUIOn() {
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
+	if !claude.TUIOn() {
 		t.Fatal("the interactive mode isn't on")
 	}
 	for _, cfg := range []string{"", t.TempDir()} {

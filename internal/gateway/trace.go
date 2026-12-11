@@ -585,7 +585,7 @@ type Try struct {
 	// Entry: how Claude Code ran a Claude subscription's request, "tui" for
 	// its interactive mode or "print" for claude -p, whose cost to the
 	// plan differs; EntryWhy is claudePrint's code for why it was -p
-	// (claude_entry.go). "" for a try that ran no Claude Code.
+	// (backend/claude/entry.go). "" for a try that ran no Claude Code.
 	Entry    string `json:"entry,omitempty"`
 	EntryWhy string `json:"entryWhy,omitempty"`
 	// FirstReasoning: ms to the reply's first sign of reasoning, streamed or sealed (a reasoning delta, a reasoning item's or thinking block's start, or a sealed one's start once its reasoning streamed), or to its request going out when the stream didn't show the reasoning being written (firstToken.reasonedFrom); 0 for none.

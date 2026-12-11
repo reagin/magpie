@@ -112,7 +112,7 @@ func webSearchOf(e provider.Entry, magpie bool) string {
 }
 
 // claudeAccount is a Claude subscription's sign-in, whose Claude Code runs
-// a search offered to it with its own WebSearch (claudeCLIArgs): the
+// a search offered to it with its own WebSearch (claude.CLIArgs): the
 // searcher magpie picks first (searchRank).
 func claudeAccount(p provider.Provider) bool {
 	return p.Account != nil && p.Account.Agent == "claude"

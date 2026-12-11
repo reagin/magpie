@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
 
 // writeProfile writes the account's Claude Code profile (CLAUDE_CONFIG_DIR's
@@ -19,7 +20,7 @@ func writeProfile(t *testing.T, config string, folders ...string) {
 	t.Helper()
 	projects := map[string]any{}
 	for _, f := range folders {
-		projects[claudeTrustKey(f)] = map[string]any{"hasTrustDialogAccepted": true, "allowedTools": []any{}}
+		projects[claude.TrustKey(f)] = map[string]any{"hasTrustDialogAccepted": true, "allowedTools": []any{}}
 	}
 	b, _ := json.Marshal(map[string]any{"projects": projects})
 	if err := os.MkdirAll(config, 0o755); err != nil {
@@ -33,7 +34,7 @@ func writeProfile(t *testing.T, config string, folders ...string) {
 // trustInProfile records the user trusting folder in h's Claude Code.
 func trustInProfile(t *testing.T, h *resumeHarness, folder string) {
 	t.Helper()
-	writeProfile(t, h.config, evalSymlinks(folder))
+	writeProfile(t, h.config, claude.EvalSymlinks(folder))
 }
 
 // askingClaude is a tuiHelperHarness hold for a Claude Code that asks
@@ -94,15 +95,15 @@ func untrustedKeepsSession(t *testing.T, profile string, starts int) {
 	for pid := range first {
 		sid = "s" + pid
 	}
-	// past untrustedFor
+	// past claude.UntrustedFor
 	h.s.subscription.untrusted.Range(func(k, _ any) bool {
-		h.s.subscription.untrusted.Store(k, time.Now().Add(-untrustedFor-time.Minute))
+		h.s.subscription.untrusted.Store(k, time.Now().Add(-claude.UntrustedFor-time.Minute))
 		return true
 	})
-	for i := range idleMost {
+	for i := range claude.IdleMost {
 		h.ask(fmt.Sprintf("rules %d", i), "x")
 	}
-	eventually(t, "the conversation's run still going", func() bool { return len(h.s.subscription.idle) == idleMost })
+	eventually(t, "the conversation's run still going", func() bool { return len(h.s.subscription.idle) == claude.IdleMost })
 
 	before, was := h.runs(), helperStarts(started)
 	h.ask(system, "a1", "a2")
@@ -126,14 +127,14 @@ func untrustedKeepsSession(t *testing.T, profile string, starts int) {
 	}
 	b, _ := os.ReadFile(cwds)
 	for _, d := range strings.Fields(string(b)) {
-		if evalSymlinks(d) == evalSymlinks(caller) {
+		if claude.EvalSymlinks(d) == claude.EvalSymlinks(caller) {
 			t.Fatalf("a run went in the caller's folder %s, which the user never trusted", caller)
 		}
 	}
 }
 
 // A folder the user trusts in Claude Code after magpie went around it is
-// run in from the next run on, not after untrustedFor.
+// run in from the next run on, not after claude.UntrustedFor.
 func TestClaudeTUIFolderTrustedLaterRunInAtOnce(t *testing.T) {
 	caller := t.TempDir()
 	cwds := filepath.Join(t.TempDir(), "cwds")
@@ -147,7 +148,7 @@ func TestClaudeTUIFolderTrustedLaterRunInAtOnce(t *testing.T) {
 	}
 	b, _ := os.ReadFile(cwds)
 	ran := strings.Fields(string(b))
-	if len(ran) == 0 || evalSymlinks(ran[len(ran)-1]) != evalSymlinks(caller) {
+	if len(ran) == 0 || claude.EvalSymlinks(ran[len(ran)-1]) != claude.EvalSymlinks(caller) {
 		t.Fatalf("the run after the user trusted %s ran in %q", caller, ran)
 	}
 }
@@ -160,20 +161,20 @@ func TestClaudeTrustsUnreadableProfileIsUnknown(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(config, ".claude.json"), []byte(`{"projects":`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := claudeTrusts(t.TempDir()); err == nil {
+	if _, err := claude.Trusts(t.TempDir()); err == nil {
 		t.Fatal("a half-written profile read as known")
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(t.TempDir(), "none"))
-	if ok, err := claudeTrusts(t.TempDir()); ok || err != nil {
+	if ok, err := claude.Trusts(t.TempDir()); ok || err != nil {
 		t.Fatalf("no profile at all: %v %v, want untrusted", ok, err)
 	}
 }
 
-// claudeTrustedBy follows Claude Code 2.1.316's own check (UI, zh, jh, Y0/lr):
+// claude.TrustedBy follows Claude Code 2.1.316's own check (UI, zh, jh, Y0/lr):
 // the key of the repository's main checkout, or any folder from the run's
 // up to the repository's root, never past it.
 func TestClaudeTrustedFolders(t *testing.T) {
-	top := evalSymlinks(t.TempDir())
+	top := claude.EvalSymlinks(t.TempDir())
 	mk := func(p ...string) string {
 		d := filepath.Join(append([]string{top}, p...)...)
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -205,7 +206,7 @@ func TestClaudeTrustedFolders(t *testing.T) {
 	trusted := func(folders ...string) map[string]bool {
 		m := map[string]bool{}
 		for _, f := range folders {
-			m[claudeTrustKey(f)] = true
+			m[claude.TrustKey(f)] = true
 		}
 		return m
 	}
@@ -228,7 +229,7 @@ func TestClaudeTrustedFolders(t *testing.T) {
 		{"outside a repository, nothing trusted", nil, plain, false},
 		{"another folder", []string{repo}, filepath.Join(top, "wts"), false},
 	} {
-		if got := claudeTrustedBy(trusted(c.trusted...), c.dir); got != c.want {
+		if got := claude.TrustedBy(trusted(c.trusted...), c.dir); got != c.want {
 			t.Errorf("%s: claudeTrustedBy = %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -238,13 +239,13 @@ func TestClaudeTrustedFolders(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", config)
 	writeProfile(t, config, repo)
-	if ok, err := claudeTrusts(link); linked && (!ok || err != nil) {
+	if ok, err := claude.Trusts(link); linked && (!ok || err != nil) {
 		t.Fatalf("a link to a trusted repository: %v %v", ok, err)
 	}
 	// keys are NFC: a folder named in NFD is trusted by its NFC key
 	nfd := mk("café")
 	writeProfile(t, config, filepath.Join(top, "café"))
-	if ok, err := claudeTrusts(nfd); !ok || err != nil {
+	if ok, err := claude.Trusts(nfd); !ok || err != nil {
 		t.Fatalf("a folder named in NFD: %v %v", ok, err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -53,12 +54,12 @@ func TestClaudeSubscriptionRunExitedMidReplyFails(t *testing.T) {
 						if tui {
 							// the interactive mode, its helper a stand-in
 							// running the Claude Code it was handed
-							claudeTUIRuns = true
-							t.Cleanup(func() { claudeTUIRuns = false })
+							claude.TUIRuns = true
+							t.Cleanup(func() { claude.TUIRuns = false })
 							helper := filepath.Join(t.TempDir(), "magpie")
 							testenv.Program(t, helper, "#!/bin/sh\n[ \"$1\" = \""+claudetui.Command+"\" ] || exit 9\necho start >> '"+helped+"'\nshift; claude=$1; shift\nexec \"$claude\" \"$@\"\n")
-							claudeTUIHelper = helper
-							t.Cleanup(func() { claudeTUIHelper = "" })
+							claude.TUIHelper = helper
+							t.Cleanup(func() { claude.TUIHelper = "" })
 						}
 						s := New()
 						t.Cleanup(s.subscription.abortAll)

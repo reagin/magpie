@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -38,7 +39,7 @@ func TestClaudeReadingClaim(t *testing.T) {
 			s.lanes.turns[who] = 4
 			owner := "claude\x00claim-" + strings.ReplaceAll(tc.name, " ", "-") + "@example.com"
 			start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
-				run := &subscriptionRun{bridge: s.subscription, token: "reading", pending: map[string]chan mcpToolResult{}}
+				run := &subscriptionRun{bridge: s.subscription, token: "reading", pending: map[string]chan claude.MCPToolResult{}}
 				run.owner.Store(&owner)
 				events := run.attach()
 				req.runTold(run)

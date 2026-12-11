@@ -12,6 +12,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
@@ -555,9 +556,9 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 				if block, ours := claudeseal.Open(it.EncryptedContent); ours {
 					// Claude's block, which magpie gave the client to carry
 					// back: as Claude wrote it, and never to a Responses API
-					// (withoutClaudeSeals). One that can't be read is its
+					// (claude.WithoutClaudeSeals). One that can't be read is its
 					// summary, as before.
-					part = claudePart(block, part)
+					part = claude.Part(block, part)
 				} else if it.EncryptedContent != "" {
 					// sealed: the item goes back to a Responses API as it
 					// came, id, summary and all (#1445)
@@ -2744,7 +2745,7 @@ func (e *responsesEncoder) closeAs(sealed json.RawMessage) {
 		m := map[string]any{"id": e.itemID, "type": "reasoning", "status": "completed", "summary": summary}
 		if e.sig.Len() > 0 {
 			// Claude's block, signed, for the next request to give back
-			m["encrypted_content"] = claudeThinking(t, e.sig.String())
+			m["encrypted_content"] = claude.Thinking(t, e.sig.String())
 		}
 		item = m
 		if sealed != nil {
@@ -3014,8 +3015,8 @@ func renderResponses(res ir.Result, model string, named map[string]ir.Namespaced
 					"summary": []any{}, "encrypted_content": claudeseal.Seal(p.Sealed)})
 				continue
 			}
-			claude := p.SignedBy == ir.SealAnthropic && p.Signature != ""
-			if p.Text == "" && !claude {
+			fromClaude := p.SignedBy == ir.SealAnthropic && p.Signature != ""
+			if p.Text == "" && !fromClaude {
 				continue // another API's sealed thinking, or only its signature
 			}
 			summary := []map[string]any{}
@@ -3023,8 +3024,8 @@ func renderResponses(res ir.Result, model string, named map[string]ir.Namespaced
 				summary = append(summary, map[string]any{"type": "summary_text", "text": p.Text})
 			}
 			item := map[string]any{"id": "rs_" + newID(), "type": "reasoning", "status": "completed", "summary": summary}
-			if claude {
-				item["encrypted_content"] = claudeThinking(p.Text, p.Signature)
+			if fromClaude {
+				item["encrypted_content"] = claude.Thinking(p.Text, p.Signature)
 			}
 			output = append(output, item)
 		case ir.ToolCall:

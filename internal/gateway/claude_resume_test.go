@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -168,7 +169,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// A conversation whose run was let go past idleMost goes on from its run's
+// A conversation whose run was let go past claude.IdleMost goes on from its run's
 // saved session: Claude Code is started with --resume on it and told the
 // turn's message alone, where a run started anew is told the whole
 // conversation in one message, all of it written to the prompt cache again
@@ -188,13 +189,13 @@ func TestClaudeLetGoConversationResumesItsSession(t *testing.T) {
 			t.Fatalf("its session isn't kept: %s", log)
 		}
 	}
-	for i := range idleMost {
+	for i := range claude.IdleMost {
 		h.ask(fmt.Sprintf("rules %d", i), "x")
 	}
 	// A, the longest waiting, was let go; its session stays for its next turn
-	eventually(t, "A's run still going", func() bool { return len(h.s.subscription.idle) == idleMost })
-	if got := h.sessions(); len(got) != idleMost+1 || !containsStr(got, sidA) {
-		t.Fatalf("sessions %v, want A's %s among %d", got, sidA, idleMost+1)
+	eventually(t, "A's run still going", func() bool { return len(h.s.subscription.idle) == claude.IdleMost })
+	if got := h.sessions(); len(got) != claude.IdleMost+1 || !containsStr(got, sidA) {
+		t.Fatalf("sessions %v, want A's %s among %d", got, sidA, claude.IdleMost+1)
 	}
 
 	before := h.runs()
@@ -219,13 +220,13 @@ func TestClaudeLetGoConversationResumesItsSession(t *testing.T) {
 
 	// a resumed conversation goes on in its run, as any other
 	h.ask("rules A", "a1", "a2", "a3")
-	if n := len(h.runs()); n != idleMost+2 {
-		t.Fatalf("runs: %d, want %d", n, idleMost+2)
+	if n := len(h.runs()); n != claude.IdleMost+2 {
+		t.Fatalf("runs: %d, want %d", n, claude.IdleMost+2)
 	}
 }
 
 // A run that answered the conversation's prompt suggestion since its last
-// turn, and was let go past idleMost, leaves its session where the
+// turn, and was let go past claude.IdleMost, leaves its session where the
 // conversation's next turn comes by: that turn resumes a copy of it cut
 // before the suggestion, which the client's conversation never had, and
 // Claude Code goes on from it told the new message alone.
@@ -252,9 +253,9 @@ func TestClaudeLetGoConversationAfterSuggestionResumesItsSession(t *testing.T) {
 	if n := len(h.runs()); n != 1 {
 		t.Fatalf("%d runs, the conversation's own all along", n)
 	}
-	// let go past idleMost, its session stays for its conversation's next
+	// let go past claude.IdleMost, its session stays for its conversation's next
 	// turn, whatever suggestions it answered since
-	for i := range idleMost {
+	for i := range claude.IdleMost {
 		h.ask(fmt.Sprintf("rules %d", i), "x")
 	}
 	h.s.subscription.mu.Lock()
@@ -316,7 +317,7 @@ func TestClaudeSessionFilesAreRemoved(t *testing.T) {
 	}
 	eventually(t, "a one-off ask's session stayed", func() bool { return len(h.sessions()) == 0 })
 
-	for i := range idleMost + 1 {
+	for i := range claude.IdleMost + 1 {
 		h.ask(fmt.Sprintf("rules %d", i), "x")
 	}
 	eventually(t, "the shelf", func() bool {
@@ -324,15 +325,15 @@ func TestClaudeSessionFilesAreRemoved(t *testing.T) {
 		defer h.s.subscription.mu.Unlock()
 		return len(h.s.subscription.shelf) == 1
 	})
-	var saved *savedSession
+	var saved *claude.SavedSession
 	for _, s := range h.s.subscription.shelf {
 		saved = s
 	}
-	if !saved.saved() {
+	if !saved.Saved() {
 		t.Fatal("the shelved session has no file")
 	}
-	saved.discard()
-	if saved.saved() {
+	saved.Discard()
+	if saved.Saved() {
 		t.Fatal("a discarded session's file stayed")
 	}
 
@@ -341,7 +342,7 @@ func TestClaudeSessionFilesAreRemoved(t *testing.T) {
 	h.s.subscription.abortAll()
 	eventually(t, "the waiting runs ended", func() bool { return len(h.s.subscription.idle) == 0 && len(h.s.subscription.runs) == 0 })
 	for _, s := range h.s.subscription.shelf {
-		s.discard()
+		s.Discard()
 	}
 	eventually(t, "sessions left", func() bool { return len(h.sessions()) == 0 })
 }
@@ -356,7 +357,7 @@ func TestClaudeOldSessionsAreSwept(t *testing.T) {
 	os.Mkdir(filepath.Join(dir, "old"), 0o700)
 	os.WriteFile(recent, []byte("{}"), 0o600)
 	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o600)
-	long := time.Now().Add(-2 * idleLongest)
+	long := time.Now().Add(-2 * claude.IdleLongest)
 	os.Chtimes(old, long, long)
 	newSubscriptionBridge().sweepSessions([]string{dir}, false)
 	// The sweep removes the session's file, then its folder: wait for both.
@@ -429,10 +430,10 @@ func TestClaudeRunKeysLeaveOutTheBillingLine(t *testing.T) {
 	if turnKey("o", a, msgs) != turnKey("o", b, msgs) {
 		t.Fatal("turnKey changes with the billing line")
 	}
-	if newLooseTurn("o", a, msgs, false).key != newLooseTurn("o", b, msgs, false).key {
+	if newLooseTurn("o", a, msgs, false).Key != newLooseTurn("o", b, msgs, false).Key {
 		t.Fatal("newLooseTurn's key changes with the billing line")
 	}
-	if turnKey("o", a, msgs) == turnKey("o", other, msgs) || newLooseTurn("o", a, msgs, false).key == newLooseTurn("o", other, msgs, false).key {
+	if turnKey("o", a, msgs) == turnKey("o", other, msgs) || newLooseTurn("o", a, msgs, false).Key == newLooseTurn("o", other, msgs, false).Key {
 		t.Fatal("a key leaves out the system prompt itself")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -33,7 +34,7 @@ echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"de
 echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}}'
 echo '{"type":"stream_event","event":{"type":"message_stop"}}'
 `)
-	if c, err := claudeBinary(); err != nil || c.path != exe {
+	if c, err := claude.Binary(); err != nil || c.Path != exe {
 		t.Fatalf("claudeBinary() = %+v, %v; want %s", c, err, exe)
 	}
 	s := New()
@@ -55,7 +56,7 @@ func TestClaudeSubscriptionWithoutClaudeCodeSaysHowToGetIt(t *testing.T) {
 	}
 	t.Setenv("PATH", t.TempDir())
 	_ = os.RemoveAll(claudecode.Root())
-	_, err := claudeBinary()
+	_, err := claude.Binary()
 	if err == nil || !strings.Contains(err.Error(), "magpie install claude-code") {
 		t.Fatalf("claudeBinary() error = %v", err)
 	}

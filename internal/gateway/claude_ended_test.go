@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -48,7 +49,7 @@ func newEndedFixture(t *testing.T, b *subscriptionBridge, token string) *endedFi
 	own := "claude\x00u"
 	run := &subscriptionRun{bridge: b, token: token, sessionID: sid, sessions: []string{dir}, tui: true, lineSeq: 1}
 	run.owner.Store(&own)
-	run.lines = map[string]callLine{"toolu_ask": {uuid: "a-call", seq: 1, told: historyKey([]ir.Message{user})}}
+	run.lines = map[string]claude.CallLine{"toolu_ask": {Uuid: "a-call", Seq: 1, Told: claude.HistoryKey([]ir.Message{user})}}
 	b.mu.Lock()
 	b.runs[token] = run
 	b.mu.Unlock()
@@ -101,10 +102,10 @@ func TestClaudeAnswerAfterTheRunEndedBranchesOffItsKeptSession(t *testing.T) {
 	if got == nil {
 		t.Fatalf("the answer found no branch: %s", why)
 	}
-	if got.cut != "a-call" || got.cutBefore || len(got.since) != 1 || got.since[0].Parts[0].Kind != ir.ToolResult {
-		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.cut, got.cutBefore, len(got.since))
+	if got.Cut != "a-call" || got.CutBefore || len(got.Since) != 1 || got.Since[0].Parts[0].Kind != ir.ToolResult {
+		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.Cut, got.CutBefore, len(got.Since))
 	}
-	id, err := cutSession(got.sessions, got.session, got.cut)
+	id, err := claude.CutSession(got.Sessions, got.Session, got.Cut)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +122,8 @@ func TestClaudeAnswerAfterTheRunEndedBranchesOffItsKeptSession(t *testing.T) {
 	if sum == nil {
 		t.Fatalf("the delayed summary found no branch: %s", why)
 	}
-	if !sum.cutBefore || sum.cut != "a-call" {
-		t.Fatalf("summary branch = cut %q before %v, want before a-call", sum.cut, sum.cutBefore)
+	if !sum.CutBefore || sum.Cut != "a-call" {
+		t.Fatalf("summary branch = cut %q before %v, want before a-call", sum.Cut, sum.CutBefore)
 	}
 	if !f.saved() {
 		t.Fatal("a branch took the kept session")
@@ -135,13 +136,13 @@ func TestClaudeAnswerAfterTheRunEndedBranchesOffItsKeptSession(t *testing.T) {
 }
 
 // What is kept is bounded: each ended run's session goes after
-// endedLongest, and the oldest past endedMost. A gateway stop writes
+// claude.EndedLongest, and the oldest past claude.EndedMost. A gateway stop writes
 // the kept sessions to the shelf for the next gateway.
 func TestClaudeEndedRunsSessionsAreBounded(t *testing.T) {
 	t.Run("time", func(t *testing.T) {
-		was := endedLongest
-		endedLongest = 50 * time.Millisecond
-		t.Cleanup(func() { endedLongest = was })
+		was := claude.EndedLongest
+		claude.EndedLongest = 50 * time.Millisecond
+		t.Cleanup(func() { claude.EndedLongest = was })
 		b := newSubscriptionBridge()
 		t.Cleanup(b.abortAll)
 		f := newEndedFixture(t, b, "r1")
@@ -161,7 +162,7 @@ func TestClaudeEndedRunsSessionsAreBounded(t *testing.T) {
 		b := newSubscriptionBridge()
 		t.Cleanup(b.abortAll)
 		var fs []*endedFixture
-		for i := range endedMost + 1 {
+		for i := range claude.EndedMost + 1 {
 			f := newEndedFixture(t, b, fmt.Sprintf("r%d", i))
 			f.run.abortFor("the client went away during a turn it can't take back")
 			fs = append(fs, f)
@@ -172,14 +173,14 @@ func TestClaudeEndedRunsSessionsAreBounded(t *testing.T) {
 		}
 		for _, f := range fs[1:] {
 			if !f.saved() {
-				t.Fatalf("session %s went, want the newest %d kept", f.sid, endedMost)
+				t.Fatalf("session %s went, want the newest %d kept", f.sid, claude.EndedMost)
 			}
 		}
 		b.mu.Lock()
 		n := len(b.ended)
 		b.mu.Unlock()
-		if n != endedMost {
-			t.Fatalf("%d kept, want %d", n, endedMost)
+		if n != claude.EndedMost {
+			t.Fatalf("%d kept, want %d", n, claude.EndedMost)
 		}
 	})
 	t.Run("stop", func(t *testing.T) {

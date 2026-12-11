@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -66,14 +67,14 @@ func TestClaudeRunsAskAnthropicsOwnModels(t *testing.T) {
 		checkOwnModelSettings(t, name, strings.Split(got, "\n"), reporter)
 	}
 	// a bridge's turns
-	args := claudeCLIArgs("claude-opus-5-5[1m]", `{}`, "", false)
+	args := claude.CLIArgs("claude-opus-5-5[1m]", `{}`, "", false)
 	var lines []string
 	for _, a := range args {
 		lines = append(lines, "arg:"+a)
 	}
 	checkOwnModelSettings(t, "a bridge run", lines, reporter)
 	// and its environment
-	for _, e := range claudeRunEnv(os.Environ(), "1h") {
+	for _, e := range claude.RunEnv(os.Environ(), "1h") {
 		if k, _, _ := strings.Cut(e, "="); reporter[k] != "" {
 			t.Errorf("a bridge run keeps %s", e)
 		}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -17,25 +18,25 @@ import (
 func schemaTUI(t *testing.T, schema string) *tuiCalls {
 	t.Helper()
 	c := newTUICalls(t)
-	s, err := compileAnswerSchema(json.RawMessage(schema))
+	s, err := claude.CompileAnswerSchema(json.RawMessage(schema))
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.run.mu.Lock()
-	c.run.schema, c.run.answerName, c.run.answerSchema = true, answerToolName, s
+	c.run.schema, c.run.answerName, c.run.answerSchema = true, claude.AnswerToolName, s
 	c.run.mu.Unlock()
 	return c
 }
 
 // answerCall makes Claude Code's call of the answer tool and returns what
 // the MCP helper is told.
-func (c *tuiCalls) answerCall(id, args string) mcpToolResult {
+func (c *tuiCalls) answerCall(id, args string) claude.MCPToolResult {
 	c.t.Helper()
-	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"`+id+`","name":"`+answerToolName+`","arguments":`+args+`}`))
+	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"`+id+`","name":"`+claude.AnswerToolName+`","arguments":`+args+`}`))
 	r.SetPathValue("token", "run")
 	rec := httptest.NewRecorder()
 	c.bridge.mcpCall(rec, r)
-	var res mcpToolResult
+	var res claude.MCPToolResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
 		c.t.Fatalf("the answer tool said %q: %v", rec.Body.String(), err)
 	}
@@ -43,7 +44,7 @@ func (c *tuiCalls) answerCall(id, args string) mcpToolResult {
 }
 
 func answerRow(id, input string) string {
-	return tuiRow("msg_"+id, `{"type":"tool_use","id":"`+id+`","name":"mcp__magpie__`+answerToolName+`","input":`+input+`}`, "tool_use", 9)
+	return tuiRow("msg_"+id, `{"type":"tool_use","id":"`+id+`","name":"mcp__magpie__`+claude.AnswerToolName+`","input":`+input+`}`, "tool_use", 9)
 }
 
 // Claude Code's interactive mode ignores --json-schema: the answer is the
@@ -67,7 +68,7 @@ func TestClaudeTUISchemaAnswer(t *testing.T) {
 	if text != `{"color":"blue"}` || len(calls) != 0 || stop != "end_turn" {
 		t.Fatalf("the reply %q %v %q:\n%s", text, calls, stop, raw)
 	}
-	for _, said := range []string{"Let me answer", "Done.", "colour", answerToolName} {
+	for _, said := range []string{"Let me answer", "Done.", "colour", claude.AnswerToolName} {
 		if strings.Contains(raw, said) {
 			t.Fatalf("the client was told %q:\n%s", said, raw)
 		}
@@ -93,7 +94,7 @@ func TestClaudeTUISchemaAskedOnce(t *testing.T) {
 		c.write(tuiRow("msg_w", `{"type":"text","text":"blue"}`, "end_turn", 4), tuiDone)
 		select {
 		case line := <-told:
-			if !strings.Contains(line, "calling the "+answerToolName+" tool") {
+			if !strings.Contains(line, "calling the "+claude.AnswerToolName+" tool") {
 				t.Fatalf("the run was told %s", line)
 			}
 		case <-time.After(5 * time.Second):
@@ -126,16 +127,16 @@ func TestClaudeTUISchemaAskedOnce(t *testing.T) {
 // schema as Claude Code's -p does (no root $schema), and a schema that
 // refers outside itself is refused, not fetched.
 func TestAnswerTool(t *testing.T) {
-	tool := answerTool([]ir.Tool{{Name: answerToolName}}, json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}`))
-	if tool.Name != answerToolName+"2" || string(tool.Schema) != `{"type":"object"}` {
+	tool := claude.AnswerTool([]ir.Tool{{Name: claude.AnswerToolName}}, json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}`))
+	if tool.Name != claude.AnswerToolName+"2" || string(tool.Schema) != `{"type":"object"}` {
 		t.Fatalf("tool %s %s", tool.Name, tool.Schema)
 	}
 	for _, s := range []string{`{"$ref":"https://example.com/s.json"}`, `{"$ref":"file:///etc/passwd"}`, `not json`} {
-		if _, err := compileAnswerSchema(json.RawMessage(s)); err == nil {
+		if _, err := claude.CompileAnswerSchema(json.RawMessage(s)); err == nil {
 			t.Fatalf("%s compiled", s)
 		}
 	}
-	if _, err := compileAnswerSchema(json.RawMessage(`{"$defs":{"c":{"type":"string"}},"type":"object","properties":{"c":{"$ref":"#/$defs/c"}}}`)); err != nil {
+	if _, err := claude.CompileAnswerSchema(json.RawMessage(`{"$defs":{"c":{"type":"string"}},"type":"object","properties":{"c":{"$ref":"#/$defs/c"}}}`)); err != nil {
 		t.Fatalf("a schema's own $ref: %v", err)
 	}
 }
@@ -149,7 +150,7 @@ func TestAnswerSchemaCheckedAgainstItsDraft(t *testing.T) {
 		`{"type":"object","properties":{"a":{"minLength":"x"}}}`,
 		`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":"a"}`,
 	} {
-		if _, err := compileAnswerSchema(json.RawMessage(s)); err == nil {
+		if _, err := claude.CompileAnswerSchema(json.RawMessage(s)); err == nil {
 			t.Errorf("%s compiled", s)
 		}
 	}

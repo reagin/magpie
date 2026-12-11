@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
@@ -57,14 +58,14 @@ var bodyRoomWait = 100 * time.Second
 const bodyRoomFloor = 64 << 20
 
 // bodyRoomSize is a thirty-second of what magpie's processes may use
-// (memLimit on Linux, the computer's memory elsewhere), bodyRoomFloor at
+// (claude.MemLimit on Linux, the computer's memory elsewhere), bodyRoomFloor at
 // least: a 44 MiB Responses turn sent on as Chat peaked at ~700 MiB of Go
 // heap on its way, garbage not yet collected included, and a plugin's host
 // holds more. Where neither is known there is no bound: a limit not known
 // is not a small one.
 func bodyRoomSize() (int64, string) {
-	limit, why := memLimit(memGOOS, memRoot)
-	if limit <= 0 && memOwn() {
+	limit, why := claude.MemLimit(claude.MemGOOS, claude.MemRoot)
+	if limit <= 0 && claude.MemOwn() {
 		limit, why = proc.MemTotal(), "the computer's memory"
 	}
 	if limit <= 0 {

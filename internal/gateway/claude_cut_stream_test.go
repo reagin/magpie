@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -143,9 +144,9 @@ func TestClaudeCutStreamAnsweredUnstreamed(t *testing.T) {
 // them and waits, writing nothing more, so the reply ends once its blocks
 // stop coming.
 func TestClaudeCutStreamUnstreamedToolCalls(t *testing.T) {
-	was := unstreamedQuiet
-	unstreamedQuiet = 50 * time.Millisecond
-	t.Cleanup(func() { unstreamedQuiet = was })
+	was := claude.UnstreamedQuiet
+	claude.UnstreamedQuiet = 50 * time.Millisecond
+	t.Cleanup(func() { claude.UnstreamedQuiet = was })
 	lines := append(append(append([]string{}, cutAttempt...), cutAttempt...),
 		`{"type":"assistant","message":{"id":"msg_whole","model":"claude-opus-5-5","content":[{"type":"text","text":"calling"}],"stop_reason":"tool_use","usage":{"output_tokens":777}}}`,
 		`{"type":"assistant","message":{"id":"msg_whole","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"toolu_a","name":"mcp__magpie__Read","input":{"p":1}}],"stop_reason":"tool_use","usage":{"output_tokens":777}}}`,

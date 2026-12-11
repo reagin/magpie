@@ -3,6 +3,8 @@ package gateway
 import (
 	"net/http"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
 
 // A local TUI error can quote account-limit words from its screen
@@ -12,7 +14,7 @@ func TestClaudeTUIQuotedScreenKeepsLocalFailure(t *testing.T) {
 		"Resume this conversation? Resuming it will use about 6% of your 5-hour usage limit.",
 		"The usage limit has been reached; credit balance is insufficient; rate limit exceeded",
 	} {
-		msg := claudeTUIErr("interactive mode didn't start: " + screen).Error()
+		msg := claude.TUIErr("interactive mode didn't start: " + screen).Error()
 		body := []byte(msg)
 		if quotaSaid(msg) {
 			t.Errorf("local screen was treated as an upstream quota refusal: %s", screen)
@@ -45,7 +47,7 @@ func TestClaudeTUIQuotedScreenKeepsLocalFailure(t *testing.T) {
 	if !retryable(http.StatusTooManyRequests, []byte(upstream)) || failure(http.StatusTooManyRequests, []byte(upstream)) != failQuota {
 		t.Error("an upstream quota refusal no longer retries with the quota cooldown")
 	}
-	if code, _ := bridgeFailed("Claude Code", claudeTUIErr(upstream).Error(), http.StatusForbidden); code != http.StatusForbidden {
+	if code, _ := bridgeFailed("Claude Code", claude.TUIErr(upstream).Error(), http.StatusForbidden); code != http.StatusForbidden {
 		t.Errorf("an explicit bridge status changed from 403 to %d", code)
 	}
 }

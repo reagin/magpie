@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/platform/wslrun"
@@ -84,9 +85,9 @@ func TestClaudeRunsAsRoot(t *testing.T) {
 		return code, res.Content[0].Text
 	}
 
-	euid := claudeEuid
-	t.Cleanup(func() { claudeEuid = euid })
-	claudeEuid = func() int { return 0 }
+	euid := claude.Euid
+	t.Cleanup(func() { claude.Euid = euid })
+	claude.Euid = func() int { return 0 }
 	if err := os.WriteFile(root, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestClaudeRunsAsRoot(t *testing.T) {
 		t.Fatalf("as root: %d %q", code, got)
 	}
 
-	claudeEuid = func() int { return 1000 }
+	claude.Euid = func() int { return 1000 }
 	if err := os.Remove(root); err != nil {
 		t.Fatal(err)
 	}
@@ -104,19 +105,19 @@ func TestClaudeRunsAsRoot(t *testing.T) {
 }
 
 func TestClaudeAsRootEnv(t *testing.T) {
-	euid := claudeEuid
-	t.Cleanup(func() { claudeEuid = euid })
-	local := claudeCLI{path: "/usr/bin/claude"}
+	euid := claude.Euid
+	t.Cleanup(func() { claude.Euid = euid })
+	local := claude.CLI{Path: "/usr/bin/claude"}
 	base := []string{"PATH=/bin", "HOME=/root"}
 
-	claudeEuid = func() int { return 1000 }
+	claude.Euid = func() int { return 1000 }
 	for _, env := range [][]string{base, append(slices.Clone(base), "IS_SANDBOX=yes")} {
-		if got := local.asRoot(slices.Clone(env)); !slices.Equal(got, env) {
+		if got := local.AsRoot(slices.Clone(env)); !slices.Equal(got, env) {
 			t.Fatalf("not root: %q, want %q as it was", got, env)
 		}
 	}
 
-	claudeEuid = func() int { return 0 }
+	claude.Euid = func() int { return 0 }
 	for _, c := range []struct{ env, want []string }{
 		{base, append(slices.Clone(base), "IS_SANDBOX=1")},
 		// a value Claude Code doesn't take is put right
@@ -125,14 +126,14 @@ func TestClaudeAsRootEnv(t *testing.T) {
 		{[]string{"PATH=/bin", "IS_SANDBOX=1"}, []string{"PATH=/bin", "IS_SANDBOX=1"}},
 		{[]string{"PATH=/bin", "CLAUDE_CODE_BUBBLEWRAP=1"}, []string{"PATH=/bin", "CLAUDE_CODE_BUBBLEWRAP=1"}},
 	} {
-		if got := local.asRoot(slices.Clone(c.env)); !slices.Equal(got, c.want) {
+		if got := local.AsRoot(slices.Clone(c.env)); !slices.Equal(got, c.want) {
 			t.Errorf("root %q: %q, want %q", c.env, got, c.want)
 		}
 	}
 
 	// a WSL distro's user decides, not magpie's on Windows; and IS_SANDBOX
 	// goes into the distro only for root
-	claudeEuid = func() int { return 1000 }
+	claude.Euid = func() int { return 1000 }
 	wslenv := func(env []string) string {
 		for _, e := range env {
 			if v, ok := strings.CutPrefix(e, "WSLENV="); ok {
@@ -141,13 +142,13 @@ func TestClaudeAsRootEnv(t *testing.T) {
 		}
 		return ""
 	}
-	root := claudeCLI{wsl: &wslrun.Tool{Path: "/usr/bin/claude", Root: true}}
-	env := root.env(root.asRoot(slices.Clone(base)), "")
+	root := claude.CLI{Wsl: &wslrun.Tool{Path: "/usr/bin/claude", Root: true}}
+	env := root.Env(root.AsRoot(slices.Clone(base)), "")
 	if !slices.Contains(env, "IS_SANDBOX=1") || !slices.Contains(strings.Split(wslenv(env), ":"), "IS_SANDBOX") {
 		t.Fatalf("WSL as root: %q", env)
 	}
-	user := claudeCLI{wsl: &wslrun.Tool{Path: "/usr/bin/claude"}}
-	env = user.env(user.asRoot(append(slices.Clone(base), "IS_SANDBOX=x")), "")
+	user := claude.CLI{Wsl: &wslrun.Tool{Path: "/usr/bin/claude"}}
+	env = user.Env(user.AsRoot(append(slices.Clone(base), "IS_SANDBOX=x")), "")
 	if slices.Contains(env, "IS_SANDBOX=1") || slices.Contains(strings.Split(wslenv(env), ":"), "IS_SANDBOX") {
 		t.Fatalf("WSL as a user: %q", env)
 	}

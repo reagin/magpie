@@ -3,62 +3,12 @@ package gateway
 import (
 	"fmt"
 	"log"
-	"sync"
 
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
-
-// A Claude Code run is kept for its conversation's next turn, turn after
-// turn, for days on a service that is never restarted, and nothing bounded
-// what one process grew to: claudeRoom bounds how many run, not how large
-// each is. On a 31 GiB host one reached 8 GiB resident after four days of
-// a large conversation, and the kernel's OOM killer took the machine's
-// other work with it (#3256). Once a turn is over, a run holding more than
-// claudeRunBudget is let go instead of kept: its session is shelved, and
-// the next turn resumes it in a new Claude Code, which asks Anthropic the
-// same cached prefix.
-//
-// The budget is an eighth of what magpie's processes may use (memLimit on
-// Linux, the computer's memory elsewhere), claudeRunFloor at least, and
-// half of it at most: the floor alone was twice a 512 MiB container, so
-// there a run grew until the kernel's OOM killer ended the container
-// before it was ever let go (precis1onz on X). Where neither is known,
-// claudeRunUnknown. A Claude Code holds ~100 MiB of its own at the start
-// (claudeRoom).
-const (
-	claudeRunFloor   = 1 << 30
-	claudeRunUnknown = 4 << 30
-)
-
-// claudeRunRSS reads a run's resident memory, for tests to give one.
-var claudeRunRSS = func(t *proc.Tree) (int64, bool) { return t.RSS() }
-
-var runBudget struct {
-	sync.Once
-	n   int64
-	why string
-}
-
-// claudeRunBudget is the most a Claude Code run may hold resident and
-// still be kept for its next turn, and what sized it.
-func claudeRunBudget() (int64, string) {
-	runBudget.Do(func() {
-		limit, why := memLimit(memGOOS, memRoot)
-		if limit <= 0 && memOwn() {
-			limit, why = proc.MemTotal(), "the computer's memory"
-		}
-		if limit <= 0 {
-			runBudget.n, runBudget.why = claudeRunUnknown, "memory not known"
-			return
-		}
-		runBudget.n = min(max(limit/8, claudeRunFloor), limit/2)
-		runBudget.why = fmt.Sprintf("an eighth of %d MiB (%s), %d MiB at least, half at most", limit>>20, why, claudeRunFloor>>20)
-	})
-	return runBudget.n, runBudget.why
-}
 
 // sizeUp reads what the run holds once its turn is over, off the
-// request, and lets it go past claudeRunBudget times share/2 (2 a whole
+// request, and lets it go past claude.RunBudget times share/2 (2 a whole
 // turn, 3 a run that waits on tool calls): letGo is given why, and lets it
 // go if it still waits where its turn left it. What it holds is logged
 // either way: a run's growth across turns is in the log, for an OOM to be
@@ -81,8 +31,8 @@ func (r *subscriptionRun) sizeUp(share int64, letGo func(why string)) {
 		return
 	}
 	// read here, on the request: a test's own are put back as it ends
-	read, start := claudeRunRSS, sizeUpStart
-	budget, why := claudeRunBudget()
+	read, start := claude.RunRSS, claude.SizeUpStart
+	budget, why := claude.RunBudget()
 	budget = budget * share / 2
 	pid := r.pid()
 	start(func() {
@@ -97,10 +47,6 @@ func (r *subscriptionRun) sizeUp(share int64, letGo func(why string)) {
 		letGo(fmt.Sprintf("its Claude Code held %d MiB, over the %d MiB a run may hold to be kept (%s)", rss>>20, budget>>20, why))
 	})
 }
-
-// sizeUpStart runs a sizeUp reading beside the request; a var so a test
-// can wait for its readings, and what they let go, before it ends.
-var sizeUpStart = func(read func()) { go read() }
 
 // pid is the run's Claude Code process id, 0 before it starts. It is
 // read once tree is set under mu: cmd.Process is written by cmd.Start,

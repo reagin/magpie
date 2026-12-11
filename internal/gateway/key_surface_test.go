@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -26,12 +27,12 @@ var keySurfaceNeither = []string{
 	// files answered without a key, and proofs
 	"GET " + CAPath, "POST " + provider.RemoteProvePath,
 	// this magpie's own: debugging, the admin API, issuing keys
-	"GET " + ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
+	"GET " + claude.ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
 	AdminPath, "POST " + KeysPath, "GET " + KeysPath, "DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath,
 	// Try now from a magpie window beside this one (unrestAsked)
 	"POST " + UnrestPath,
 	// the Claude bridge's own helper, by a token of its own, not a key
-	"POST " + claudeMCPPath + "{token}",
+	"POST " + claude.MCPPath + "{token}",
 }
 
 // ifitscolorful on X moved an MCP gateway off magpie: model access and

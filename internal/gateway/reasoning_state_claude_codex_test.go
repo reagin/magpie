@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
@@ -201,7 +202,7 @@ func TestCodexToolLoopGivesClaudeItsThinkingBack(t *testing.T) {
 // now goes on with another model: a reasoning item with a summary and
 // Claude's block, one with Claude's block alone, and one OpenAI sealed.
 func claudeConversation() string {
-	think := claudeThinking("I should list the files.", "ErUBCkYIBxgCIkB2signed")
+	think := claude.Thinking("I should list the files.", "ErUBCkYIBxgCIkB2signed")
 	redacted := claudeseal.Seal([]byte(redactedBlock))
 	return `{"type":"message","role":"user","content":[{"type":"input_text","text":"What is here?"}]},` +
 		`{"type":"reasoning","summary":[{"type":"summary_text","text":"I should list the files."}],"encrypted_content":"` + think + `"},` +
@@ -248,7 +249,7 @@ func TestClaudeBlocksNeverGoToAResponsesAPI(t *testing.T) {
 
 	// and nothing to take out, the body goes byte for byte
 	plain := []byte(`{"input":[{"type":"reasoning","summary":[],"encrypted_content":"gAAAA"}],"x":1}`)
-	if got := withoutClaudeSeals(plain); string(got) != string(plain) {
+	if got := claude.WithoutClaudeSeals(plain); string(got) != string(plain) {
 		t.Fatalf("%s became %s", plain, got)
 	}
 }

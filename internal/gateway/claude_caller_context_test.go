@@ -114,7 +114,7 @@ func TestClaudeCallerContextGoesWithItsInstructions(t *testing.T) {
 	})
 
 	// Claude Code 2.1.336's environment as a <system-reminder> of its own
-	// in the user's turn (claudeEnvReminder) goes the same way
+	// in the user's turn (claude.EnvReminder) goes the same way
 	t.Run("reminder", func(t *testing.T) {
 		h, runs := newLeanHarness(t)
 		leanSetting(t, true)

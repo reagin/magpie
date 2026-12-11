@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -42,7 +43,7 @@ func TestSubscriptionToolResultImages(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			b := newSubscriptionBridge()
-			run := &subscriptionRun{bridge: b, token: "tok", pending: map[string]chan mcpToolResult{}}
+			run := &subscriptionRun{bridge: b, token: "tok", pending: map[string]chan claude.MCPToolResult{}}
 			b.runs["tok"] = run
 			mux := http.NewServeMux()
 			mux.HandleFunc("POST /cb/{token}", b.mcpCall)
@@ -50,15 +51,15 @@ func TestSubscriptionToolResultImages(t *testing.T) {
 			defer srv.Close()
 
 			// Claude Code's tools/call, as the MCP helper hands it over
-			answer := make(chan mcpToolResult, 1)
+			answer := make(chan claude.MCPToolResult, 1)
 			go func() {
 				res, err := http.Post(srv.URL+"/cb/tok", "application/json", strings.NewReader(`{"tool_call_id":"call_1","name":"Read","arguments":{}}`))
 				if err != nil {
-					answer <- mcpToolResult{}
+					answer <- claude.MCPToolResult{}
 					return
 				}
 				defer res.Body.Close()
-				var r mcpToolResult
+				var r claude.MCPToolResult
 				_ = json.NewDecoder(res.Body).Decode(&r)
 				answer <- r
 			}()
@@ -86,7 +87,7 @@ func TestSubscriptionToolResultImages(t *testing.T) {
 			if _, err := run.continueWith(results, "", nil); err != nil {
 				t.Fatal(err)
 			}
-			var got mcpToolResult
+			var got claude.MCPToolResult
 			select {
 			case got = <-answer:
 			case <-time.After(2 * time.Second):

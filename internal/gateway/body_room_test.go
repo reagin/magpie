@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -226,9 +227,9 @@ func TestBodyRoomSize(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wasGOOS, wasRoot := memGOOS, memRoot
-	memGOOS, memRoot = "linux", root
-	defer func() { memGOOS, memRoot = wasGOOS, wasRoot }()
+	wasGOOS, wasRoot := claude.MemGOOS, claude.MemRoot
+	claude.MemGOOS, claude.MemRoot = "linux", root
+	defer func() { claude.MemGOOS, claude.MemRoot = wasGOOS, wasRoot }()
 	writeMeminfo("1710080") // 1,670 MiB
 	if n, why := bodyRoomSize(); n != bodyRoomFloor || !strings.Contains(why, "1670 MiB") {
 		t.Fatalf("1,670 MiB: %d MiB (%s), want the floor", n>>20, why)

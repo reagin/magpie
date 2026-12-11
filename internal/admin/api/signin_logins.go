@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -95,7 +95,7 @@ func loginRoutes(mux *http.ServeMux) {
 	// mode or -p, and why -p, for the Claude Code provider page; read when
 	// the page opens, not in /api/providers' polls
 	mux.HandleFunc("GET /api/claude/mode", func(rw http.ResponseWriter, r *http.Request) {
-		writeJSON(rw, gateway.ClaudeModeNow())
+		writeJSON(rw, claude.ClaudeModeNow())
 	})
 	// Codex's background app-server, left on the account before a switch
 	// or on the model list before a change (the Agents row's Restart):

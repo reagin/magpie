@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -24,16 +25,16 @@ for a in "$@"; do
   prev=$a
 done`)
 	if tui {
-		claudeTUIRuns = true
-		t.Cleanup(func() { claudeTUIRuns = false })
+		claude.TUIRuns = true
+		t.Cleanup(func() { claude.TUIRuns = false })
 		helper := filepath.Join(t.TempDir(), "magpie")
 		testenv.Program(t, helper, `#!/bin/sh
 [ "$1" = "`+claudetui.Command+`" ] || exit 9
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-		claudeTUIHelper = helper
-		t.Cleanup(func() { claudeTUIHelper = "" })
+		claude.TUIHelper = helper
+		t.Cleanup(func() { claude.TUIHelper = "" })
 	}
 	return h, func() map[string]string {
 		out := map[string]string{}
@@ -70,7 +71,7 @@ func TestClaudeTUIOneOffAskAppendsInstructions(t *testing.T) {
 	for log, file := range runs {
 		// a test's request comes from another computer: where its tools
 		// run follows the instructions, as in a lean run's
-		if !strings.HasPrefix(file, classifierRules+"\n\n") || !strings.HasSuffix(file, strings.TrimSpace(envUnknownNote)) {
+		if !strings.HasPrefix(file, classifierRules+"\n\n") || !strings.HasSuffix(file, strings.TrimSpace(claude.EnvUnknownNote)) {
 			t.Errorf("a one-off ask's run was given %q after Claude Code's system prompt, want the caller's instructions\n%s", file, log)
 		}
 		if strings.Contains(log, "external_system_instructions") || strings.Contains(log, "security monitor") {
@@ -185,7 +186,7 @@ func TestClaudeTUIConversationKeepsItsInstructionsWhereTheFirstAskHadThem(t *tes
 	}
 }
 
-// A conversation's saved session, resumed past idleMost, is given the
+// A conversation's saved session, resumed past claude.IdleMost, is given the
 // caller's instructions after Claude Code's system prompt as its run had
 // them: the session keeps no system prompt, and before, a run that had
 // them so was never shelved, so its next turn was a new run that wrote
@@ -197,10 +198,10 @@ func TestClaudeTUIResumedSessionIsGivenItsInstructions(t *testing.T) {
 	for pid := range h.runs() {
 		sidA = "s" + pid
 	}
-	for i := range idleMost {
+	for i := range claude.IdleMost {
 		h.ask(fmt.Sprintf("rules %d", i), "x")
 	}
-	eventually(t, "A's run still going", func() bool { return len(h.s.subscription.idle) == idleMost })
+	eventually(t, "A's run still going", func() bool { return len(h.s.subscription.idle) == claude.IdleMost })
 	before := h.runs()
 	h.ask("rules A", "a1", "a2")
 	for log, file := range appended() {

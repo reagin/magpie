@@ -432,7 +432,7 @@ func Served(base string, h http.Header, on *provider.Provider) (id, account stri
 // or Codex's own sign-in when the request names it; false for a call to
 // OpenAI's API, or one signed by an account magpie doesn't have.
 func RelayedAccount(base string, h http.Header, on *provider.Provider) (provider.Provider, bool) {
-	if base != provider.CodexBase || ApiKey(h) {
+	if base != provider.CodexBase || APIKey(h) {
 		return provider.Provider{}, false
 	}
 	if on != nil && on.Account != nil && on.Account.User != "" {
@@ -663,9 +663,9 @@ func Who(base string, on *provider.Provider) string {
 	return "OpenAI"
 }
 
-// ApiKey reports whether Codex signed in with an API key rather than a
+// APIKey reports whether Codex signed in with an API key rather than a
 // ChatGPT account.
-func ApiKey(h http.Header) bool {
+func APIKey(h http.Header) bool {
 	return strings.HasPrefix(strings.TrimPrefix(h.Get("Authorization"), "Bearer "), "sk-")
 }
 

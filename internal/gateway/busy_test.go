@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -71,7 +72,7 @@ func TestBusy(t *testing.T) {
 	}
 
 	// a Claude Code turn parked on its caller's tools
-	run := &subscriptionRun{bridge: s.subscription, token: "t", pending: map[string]chan mcpToolResult{}}
+	run := &subscriptionRun{bridge: s.subscription, token: "t", pending: map[string]chan claude.MCPToolResult{}}
 	s.subscription.mu.Lock()
 	s.subscription.runs["t"] = run
 	s.subscription.mu.Unlock()

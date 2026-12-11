@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -101,22 +102,22 @@ func TestClaudeTUICallToldWithItsUsage(t *testing.T) {
 		for _, when := range []string{"before its call", "while its call waits"} {
 			t.Run(string(proto)+"/"+when, func(t *testing.T) {
 				c := newTUICalls(t)
-				was, gap := statusWait, sameMessageGap
-				statusWait = 10 * time.Second // the status line comes well within it
-				sameMessageGap = 50 * time.Millisecond
-				t.Cleanup(func() { statusWait, sameMessageGap = was, gap })
+				was, gap := claude.StatusWait, claude.SameMessageGap
+				claude.StatusWait = 10 * time.Second // the status line comes well within it
+				claude.SameMessageGap = 50 * time.Millisecond
+				t.Cleanup(func() { claude.StatusWait, claude.SameMessageGap = was, gap })
 				seg := c.run.segment
 				c.write(tuiUsage{}.status()) // as Claude Code starts: no message yet
 				for i := 1; i <= 3; i++ {
 					id, args := "toolu_"+itoa(i), `{"p":`+itoa(i)+`}`
 					u := tuiUsage{in: 100 * i, read: 300000 * i, write: 1000 * i, out: 20 + i}
-					time.Sleep(3 * sameMessageGap) // Anthropic's round trip after the last result
+					time.Sleep(3 * claude.SameMessageGap) // Anthropic's round trip after the last result
 					if when == "before its call" {
 						c.write(u.status())
 						c.call(id, args)
 					} else {
 						c.call(id, args)
-						time.Sleep(callFirst * 3) // the call waits on the status line now
+						time.Sleep(claude.CallFirst * 3) // the call waits on the status line now
 						c.write(u.status())
 					}
 					prompt, ledger, raw := c.replyIn(proto, seg)
@@ -144,15 +145,15 @@ func TestClaudeTUICallToldWithItsUsage(t *testing.T) {
 	}
 }
 
-// A status line that says nothing new within statusWait (a Claude Code
+// A status line that says nothing new within claude.StatusWait (a Claude Code
 // that runs none tells nothing at all) leaves the call's usage to the
 // next reply, as before: it is never another message's, and never lost.
 func TestClaudeTUICallUsageLateStatus(t *testing.T) {
 	logs := keepLog(t)
 	c := newTUICalls(t)
-	was := statusWait
-	statusWait = 100 * time.Millisecond
-	t.Cleanup(func() { statusWait = was })
+	was := claude.StatusWait
+	claude.StatusWait = 100 * time.Millisecond
+	t.Cleanup(func() { claude.StatusWait = was })
 	prev := tuiUsage{in: 5, read: 1000, write: 10, out: 4}
 	seg := c.run.segment
 	// the message before, told and written: its status line says it again
@@ -194,9 +195,9 @@ func TestClaudeTUICallUsageLateStatus(t *testing.T) {
 // so nothing is lost and nothing counted twice.
 func TestClaudeTUISecondCallNoStatusWait(t *testing.T) {
 	c := newTUICalls(t)
-	was := statusWait
-	statusWait = 10 * time.Second
-	t.Cleanup(func() { statusWait = was })
+	was := claude.StatusWait
+	claude.StatusWait = 10 * time.Second
+	t.Cleanup(func() { claude.StatusWait = was })
 	u := tuiUsage{in: 100, read: 300000, write: 1000, out: 40}
 	streaming := u
 	streaming.out = 0
@@ -217,7 +218,7 @@ func TestClaudeTUISecondCallNoStatusWait(t *testing.T) {
 	began := time.Now()
 	c.call("toolu_2", `{"p":2}`)
 	prompt, ledger, raw = c.replyIn(provider.Responses, seg)
-	if took := time.Since(began); took > statusWait/2 {
+	if took := time.Since(began); took > claude.StatusWait/2 {
 		t.Fatalf("the second call waited %v for a status line", took)
 	}
 	if b := ledger.Billed(); prompt != 0 || b.Input+b.CacheRead+b.CacheWrite != 0 {

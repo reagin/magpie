@@ -1,4 +1,4 @@
-package gateway
+package claude
 
 import (
 	"context"
@@ -16,10 +16,10 @@ type entryNote struct {
 	why      string
 }
 
-// withEntry has the try's context carry a note of the entry point its run
+// WithEntry has the try's context carry a note of the entry point its run
 // takes; the func returns it: "tui" or "print" (and claudePrint's code for
 // why it is -p), "" for a try that ran no Claude Code.
-func withEntry(ctx context.Context) (context.Context, func() (entry, why string)) {
+func WithEntry(ctx context.Context) (context.Context, func() (entry, why string)) {
 	n := &entryNote{}
 	return context.WithValue(ctx, entryKey{}, n), func() (string, string) {
 		n.mu.Lock()
@@ -34,10 +34,10 @@ func withEntry(ctx context.Context) (context.Context, func() (entry, why string)
 	}
 }
 
-// noteEntry notes the run ctx belongs to is the interactive mode (tui) or
+// NoteEntry notes the run ctx belongs to is the interactive mode (tui) or
 // -p, and for -p claudePrint's code. The last run of a try is the one told,
 // as a run started again is.
-func noteEntry(ctx context.Context, tui bool, why string) {
+func NoteEntry(ctx context.Context, tui bool, why string) {
 	if n, ok := ctx.Value(entryKey{}).(*entryNote); ok {
 		n.mu.Lock()
 		n.set, n.tui, n.why = true, tui, why

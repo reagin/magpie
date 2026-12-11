@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -337,8 +338,8 @@ wait
 	if mode != "print" {
 		// the interactive mode's helper, a stand-in that runs Claude
 		// Code as it was asked, saying the run is the interactive mode's
-		claudeTUIRuns = true
-		t.Cleanup(func() { claudeTUIRuns = false })
+		claude.TUIRuns = true
+		t.Cleanup(func() { claude.TUIRuns = false })
 		// "unpasted": the interactive mode takes no message, and each
 		// turn it is given is asked again as -p (#7556)
 		unpaste := ""
@@ -351,8 +352,8 @@ wait
 shift; claude=$1; shift
 `+unpaste+`FAKE_TUI=interactive exec "$claude" "$@"
 `)
-		claudeTUIHelper = helper
-		t.Cleanup(func() { claudeTUIHelper = "" })
+		claude.TUIHelper = helper
+		t.Cleanup(func() { claude.TUIHelper = "" })
 	}
 	provider.ForgetAccounts()
 	t.Cleanup(provider.ForgetAccounts)

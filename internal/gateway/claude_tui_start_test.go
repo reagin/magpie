@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -21,8 +22,8 @@ import (
 func tuiHelperHarness(t *testing.T, hold string) (*resumeHarness, string) {
 	t.Helper()
 	h := newReplyHarness(t, "ok")
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
 	started := filepath.Join(t.TempDir(), "started")
 	helper := filepath.Join(t.TempDir(), "magpie")
 	testenv.Program(t, helper, `#!/bin/sh
@@ -32,8 +33,8 @@ echo start >> '`+started+`'
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
 	return h, started
 }
 
@@ -62,9 +63,9 @@ func TestClaudeTUISlowStartAnswered(t *testing.T) {
 // interactive mode's cache (the owner, 11-01). Nothing is marked: the next
 // turn tries the interactive mode again.
 func TestClaudeTUIHungHelperNeverPrint(t *testing.T) {
-	was := tuiInitWait
-	tuiInitWait = time.Second
-	t.Cleanup(func() { tuiInitWait = was })
+	was := claude.TuiInitWait
+	claude.TuiInitWait = time.Second
+	t.Cleanup(func() { claude.TuiInitWait = was })
 	h, started := tuiHelperHarness(t, "exec sleep 600")
 	code, msg := h.askCode("rules", "hi")
 	if code == 200 || !strings.Contains(msg, "interactive mode didn't start") || !strings.Contains(msg, "never runs it as claude -p") {
@@ -104,7 +105,7 @@ pwd >> '`+cwds+`'`)
 	h.ask("Primary working directory: "+caller, "hi") // fails the test on anything but 200
 	b, _ := os.ReadFile(cwds)
 	ran := strings.Fields(string(b))
-	if len(ran) != 1 || evalSymlinks(ran[0]) == evalSymlinks(caller) {
+	if len(ran) != 1 || claude.EvalSymlinks(ran[0]) == claude.EvalSymlinks(caller) {
 		t.Fatalf("the answered run ran in %q, the caller's folder %s", ran, caller)
 	}
 	if n := helperStarts(started); n != 2 {
@@ -174,7 +175,7 @@ exit 1`)
 	}
 }
 
-// A claudeTUIErr whose quoted TUI screen mentions a usage limit (such as
+// A claude.TUIErr whose quoted TUI screen mentions a usage limit (such as
 // Claude Code's cold-resume dialog saying "Resuming it will use about 6%
 // of your 5-hour usage limit.") is not an account out of quota: a 400
 // tuiRefusal stays non-retryable, a start failure stays 502 instead of
@@ -205,7 +206,7 @@ exit 1`)
 		}
 	})
 	t.Run("startup failure is 502 and failOther, never 429 or failQuota", func(t *testing.T) {
-		msg := claudeTUIErr("Claude Code's interactive mode didn't start: exited before it answered magpie's initialize request (exit status 1): " + screen).Error()
+		msg := claude.TUIErr("Claude Code's interactive mode didn't start: exited before it answered magpie's initialize request (exit status 1): " + screen).Error()
 		if code, _ := bridgeFailed("Claude Code", msg, 0); code != 502 {
 			t.Fatalf("bridgeFailed = %d, want 502", code)
 		}

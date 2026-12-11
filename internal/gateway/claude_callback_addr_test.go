@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -133,18 +134,18 @@ func TestOnlyALiveRunsCallbackSkipsTheKey(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	// past the guard: this server has no such run, so mcpCall says so
-	if c, b := call("POST", claudeMCPPath+token); c != http.StatusNotFound || !strings.Contains(b, "unknown or expired Claude run") {
+	if c, b := call("POST", claude.MCPPath+token); c != http.StatusNotFound || !strings.Contains(b, "unknown or expired Claude run") {
 		t.Fatalf("the live token: %d %s", c, b)
 	}
 	for _, p := range [][2]string{
-		{"POST", claudeMCPPath + backend.RandomToken()},
-		{"POST", claudeMCPPath + token[:len(token)-1]},
-		{"POST", claudeMCPPath + token + "0"},
-		{"POST", claudeMCPPath},
-		{"POST", claudeMCPPath + token + "/x"},
-		{"POST", claudeMCPPath + fmt.Sprintf("%%%02X", token[0]) + token[1:]},
-		{"POST", "/x" + claudeMCPPath + token},
-		{"GET", claudeMCPPath + token},
+		{"POST", claude.MCPPath + backend.RandomToken()},
+		{"POST", claude.MCPPath + token[:len(token)-1]},
+		{"POST", claude.MCPPath + token + "0"},
+		{"POST", claude.MCPPath},
+		{"POST", claude.MCPPath + token + "/x"},
+		{"POST", claude.MCPPath + fmt.Sprintf("%%%02X", token[0]) + token[1:]},
+		{"POST", "/x" + claude.MCPPath + token},
+		{"GET", claude.MCPPath + token},
 		{"POST", "/v1/messages"}, {"POST", "/v1/chat/completions"}, {"GET", "/v1/models"},
 		{"GET", "/v1/magpie/quotas"}, {"POST", "/mcp/neon"},
 	} {
@@ -157,7 +158,7 @@ func TestOnlyALiveRunsCallbackSkipsTheKey(t *testing.T) {
 	}
 	// a run let go takes its token with it
 	dropCallback(token)
-	if c, b := call("POST", claudeMCPPath+token); c != http.StatusUnauthorized {
+	if c, b := call("POST", claude.MCPPath+token); c != http.StatusUnauthorized {
 		t.Fatalf("a spent token: %d %s", c, b)
 	}
 }

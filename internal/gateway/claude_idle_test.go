@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 func idleTestBridge() *subscriptionBridge {
-	return &subscriptionBridge{runs: map[string]*subscriptionRun{}, calls: map[string]*subscriptionRun{}, idle: map[string]*subscriptionRun{}, shelf: map[string]*savedSession{}}
+	return &subscriptionBridge{runs: map[string]*subscriptionRun{}, calls: map[string]*subscriptionRun{}, idle: map[string]*subscriptionRun{}, shelf: map[string]*claude.SavedSession{}}
 }
 
 // A run kept again moves to its new key: left under the old one too, a request there would
@@ -51,7 +52,7 @@ func TestClaudeIdleReplacementKeepsItsKey(t *testing.T) {
 }
 
 // X, Sma1lboy: magpie grew to 158 GB in two days. One run under two keys
-// was the oldest on every pass of keepIdle's loop past idleMost, which
+// was the oldest on every pass of keepIdle's loop past claude.IdleMost, which
 // took out one key only, so the loop never ended and grew its drop list
 // with the bridge's lock held. Run in a child, which the old loop is taken
 // down with rather than left spinning in the suite. The child fails on what
@@ -91,7 +92,7 @@ func idleEvictionChild(t *testing.T, scenario string) {
 	stale.idleAt = time.Unix(1, 0)
 	done := make(chan struct{})
 	go func() {
-		for i := 0; i < idleMost+2; i++ {
+		for i := 0; i < claude.IdleMost+2; i++ {
 			b.keepIdle(&subscriptionRun{bridge: b}, fmt.Sprint(i), "")
 		}
 		close(done)
@@ -103,7 +104,7 @@ func idleEvictionChild(t *testing.T, scenario string) {
 	for {
 		select {
 		case <-done:
-			if len(b.idle) != idleMost || b.idle["before"] != nil || b.idle["after"] != nil {
+			if len(b.idle) != claude.IdleMost || b.idle["before"] != nil || b.idle["after"] != nil {
 				t.Fatalf("kept %d runs; the oldest still there: %t", len(b.idle), b.idle["before"] != nil || b.idle["after"] != nil)
 			}
 			return
@@ -122,7 +123,7 @@ func idleEvictionChild(t *testing.T, scenario string) {
 // #1667: a resumed turn's 30-minute timer that fires mid-reply ends the run
 // (abort), and the reply's last event, already in the segment, still reaches
 // the client whole, so ended is told it went well. The ended run was kept
-// idle then, holding one of idleMost slots until evicted: its timer, re-armed,
+// idle then, holding one of claude.IdleMost slots until evicted: its timer, re-armed,
 // found it closed and never took it out.
 func TestClaudeRunEndedMidReplyIsNotKeptIdle(t *testing.T) {
 	b := idleTestBridge()
@@ -143,7 +144,7 @@ func TestClaudeRunEndedMidReplyIsNotKeptIdle(t *testing.T) {
 	kept := len(b.idle)
 	b.mu.Unlock()
 	if kept != 0 {
-		t.Fatalf("a run its timer ended mid-reply is kept idle (%d runs), holding a slot of %d", kept, idleMost)
+		t.Fatalf("a run its timer ended mid-reply is kept idle (%d runs), holding a slot of %d", kept, claude.IdleMost)
 	}
 	r.timer.Stop()
 }

@@ -1,4 +1,4 @@
-package gateway
+package claude
 
 import (
 	"encoding/json"
@@ -15,9 +15,9 @@ import (
 // (claudeseal), and the next request reads it back into the block as
 // Claude wrote it, which Anthropic wants back on a tool loop's next turn.
 
-// claudeThinking is the encrypted_content of a reasoning item for Claude's
+// Thinking is the encrypted_content of a reasoning item for Claude's
 // thinking block with its signature.
-func claudeThinking(text, signature string) string {
+func Thinking(text, signature string) string {
 	b, _ := json.Marshal(struct {
 		Type      string `json:"type"`
 		Thinking  string `json:"thinking"`
@@ -26,10 +26,10 @@ func claudeThinking(text, signature string) string {
 	return claudeseal.Seal(b)
 }
 
-// claudePart is the reasoning a block magpie sealed stands for: Claude's
+// Part is the reasoning a block magpie sealed stands for: Claude's
 // thinking, signed, or its redacted_thinking whole; summary (the item's
 // own reasoning, as it is without one) when the block can't be read.
-func claudePart(block json.RawMessage, summary ir.Part) ir.Part {
+func Part(block json.RawMessage, summary ir.Part) ir.Part {
 	var b struct {
 		Type      string `json:"type"`
 		Thinking  string `json:"thinking"`
@@ -48,14 +48,14 @@ func claudePart(block json.RawMessage, summary ir.Part) ir.Part {
 	return summary
 }
 
-// withoutClaudeSeals is a Responses request body with no Claude block in
+// WithoutClaudeSeals is a Responses request body with no Claude block in
 // its reasoning items, for a Responses API: OpenAI would refuse the
 // envelope as invalid_encrypted_content, and Claude's thinking is no other
 // vendor's to read. An item keeps its summary, as it was before magpie
 // carried the block; one with none (a block signed with no text, or
 // redacted) goes. Every other item, and a body with none, goes byte for
 // byte.
-func withoutClaudeSeals(body []byte) []byte {
+func WithoutClaudeSeals(body []byte) []byte {
 	if !fastjson.BodyHas(body, claudeseal.Mark) {
 		return body
 	}

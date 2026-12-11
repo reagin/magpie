@@ -604,7 +604,7 @@ func codexMaskRoute(r *http.Request, rest string, body []byte) string {
 	}
 	// one the user set to go unmasked goes there as written anyway
 	// (codexUpstreamOn), and stays on it
-	if !codex.ApiKey(r.Header) && codexRouteUnmasked(nil) {
+	if !codex.APIKey(r.Header) && codexRouteUnmasked(nil) {
 		return ""
 	}
 	_, _, _, hits, err := redactedHits(r.Context(), httptest.NewRecorder(), body)

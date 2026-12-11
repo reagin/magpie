@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -21,16 +22,16 @@ import (
 func tuiScriptHarness(t *testing.T, script string) *resumeHarness {
 	t.Helper()
 	h := newScriptHarness(t, "ok", script)
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
 	helper := filepath.Join(t.TempDir(), "magpie")
 	testenv.Program(t, helper, `#!/bin/sh
 [ "$1" = "`+claudetui.Command+`" ] || exit 9
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
 	return h
 }
 
@@ -210,7 +211,7 @@ func TestClaudeTUIImageByURL(t *testing.T) {
 // transcript so far, its marks moving on with it. Pasted into the
 // interactive mode, which places no mark of the client's, each call read
 // only Claude Code's own prompt and wrote the whole transcript again
-// (#5585, #5655). With a transcript longer than marksPrintAt it runs as
+// (#5585, #5655). With a transcript longer than claude.MarksPrintAt it runs as
 // claude -p, which keeps the marks: Claude Code's own caching is off and
 // the run is told the client's cache_control, Desktop's header-less
 // classifier and an opted-in client alike. A short one stays interactive.
@@ -248,7 +249,7 @@ func TestClaudeTUIClassifierKeepsLongMarksAsPrint(t *testing.T) {
 					t.Fatalf("a long classifier's marks weren't kept by a -p run: %.400s", log)
 				}
 			}
-			if last := ClaudeModeNow().Last; last == nil || last.TUI || last.Why != cacheMarksCode {
+			if last := claude.ClaudeModeNow().Last; last == nil || last.TUI || last.Why != claude.CacheMarksCode {
 				t.Fatalf("the last run: %+v", last)
 			}
 			ask(h, false, true, header)
@@ -265,7 +266,7 @@ func TestClaudeTUIClassifierKeepsLongMarksAsPrint(t *testing.T) {
 			if short != 1 {
 				t.Fatalf("a short classifier left the interactive mode: %d interactive runs", short)
 			}
-			if last := ClaudeModeNow().Last; last == nil || !last.TUI {
+			if last := claude.ClaudeModeNow().Last; last == nil || !last.TUI {
 				t.Fatalf("the short classifier's run: %+v", last)
 			}
 		})

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/bridgesid"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
@@ -65,7 +66,7 @@ func claudeWorkDirsBody(t *testing.T, from string, prepare func(work string), bo
 	testenv.SetHome(t, home)
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
 	t.Setenv("TMPDIR", t.TempDir())
-	work = filepath.Join(os.TempDir(), claudeWorkName())
+	work = filepath.Join(os.TempDir(), claude.WorkName())
 	if prepare != nil {
 		prepare(work)
 	}
@@ -102,7 +103,7 @@ done
 	bb, _ := os.ReadFile(filepath.Join(dir, "dirs"))
 	e, _ := os.ReadFile(filepath.Join(dir, "env"))
 	m, _ := os.ReadFile(filepath.Join(dir, "told"))
-	return strings.Fields(string(bb)), evalSymlinks(work), s, string(e), string(m)
+	return strings.Fields(string(bb)), claude.EvalSymlinks(work), s, string(e), string(m)
 }
 
 // Every run works in the same folder: Claude Code puts its working
@@ -116,7 +117,7 @@ func TestClaudeRunsShareAWorkDir(t *testing.T) {
 	if len(dirs) != 2 || dirs[0] != work || dirs[1] != work {
 		t.Fatalf("working directories: %q, want %s", dirs, work)
 	}
-	if home := evalSymlinks(os.Getenv("HOME")); strings.HasPrefix(work, home+string(filepath.Separator)) || !strings.HasPrefix(work, evalSymlinks(os.TempDir())+string(filepath.Separator)) {
+	if home := claude.EvalSymlinks(os.Getenv("HOME")); strings.HasPrefix(work, home+string(filepath.Separator)) || !strings.HasPrefix(work, claude.EvalSymlinks(os.TempDir())+string(filepath.Separator)) {
 		t.Fatalf("work folder %s: in the home %s, or not in the temp folder", work, home)
 	}
 	fi, err := os.Stat(work)
@@ -150,7 +151,7 @@ func TestClaudeWorkDirSymlinkIsAvoided(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	target = evalSymlinks(target)
+	target = claude.EvalSymlinks(target)
 	if len(dirs) != 2 || dirs[0] == target || dirs[1] == target || dirs[0] == dirs[1] {
 		t.Fatalf("working directories: %q, linked %s (%s)", dirs, target, work)
 	}
@@ -195,7 +196,7 @@ func TestClaudeRunsInTheCallersWorkDir(t *testing.T) {
 				}
 				// a session of the user's own in that folder, older than
 				// any the bridge keeps
-				sessions := claudeSessions("", evalSymlinks(proj))
+				sessions := claude.Sessions("", claude.EvalSymlinks(proj))
 				old = filepath.Join(sessions[0], "mine.jsonl")
 				if err := os.MkdirAll(sessions[0], 0o700); err != nil {
 					t.Fatal(err)
@@ -217,7 +218,7 @@ func TestClaudeRunsInTheCallersWorkDir(t *testing.T) {
 				}
 				return strings.ReplaceAll(c.said, "%s", said)
 			})
-			proj = evalSymlinks(proj)
+			proj = claude.EvalSymlinks(proj)
 			if len(dirs) != 2 || dirs[0] != proj || dirs[1] != proj {
 				t.Fatalf("working directories: %q, want the caller's %s (not %s)", dirs, proj, work)
 			}
@@ -377,7 +378,7 @@ func TestClaudeRunsWhereTheCallerRunsNotWhereATurnQuotes(t *testing.T) {
 				}
 				return c.body(proj, other)(home)
 			})
-			proj = evalSymlinks(proj)
+			proj = claude.EvalSymlinks(proj)
 			if len(dirs) != 2 || dirs[0] != proj || dirs[1] != proj {
 				t.Fatalf("working directories %q, want the caller's %s (shared %s)", dirs, proj, work)
 			}
@@ -482,7 +483,7 @@ func TestClaudeCodeEnvironmentInAUserTurnIsTheCallers(t *testing.T) {
 		}, true, ""},
 		{"on another computer", "192.0.2.7:51000", func(string) string {
 			return claudeCodeTurnBody(claudeCodeEnvReminder("/Users/someone/proj"), "hi")
-		}, false, envTurnsNote("/Users/someone/proj")},
+		}, false, claude.EnvTurnsNote("/Users/someone/proj")},
 		{"moved, the first one goes", "127.0.0.1:51000", func(proj string) string {
 			return claudeCodeTurnBody(claudeCodeEnvReminder(proj), "hi",
 				"<system-reminder>\n# Environment update\n - Primary working directory: /no/such/folder/here (was "+proj+")\n</system-reminder>")
@@ -505,7 +506,7 @@ func TestClaudeCodeEnvironmentInAUserTurnIsTheCallers(t *testing.T) {
 			})
 			want := work
 			if c.inCallers {
-				want = evalSymlinks(proj)
+				want = claude.EvalSymlinks(proj)
 			}
 			if len(dirs) != 2 || dirs[0] != want || dirs[1] != want {
 				t.Fatalf("working directories %q, want %s (the caller's %s, magpie's %s)", dirs, want, proj, work)

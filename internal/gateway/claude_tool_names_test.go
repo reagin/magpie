@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -150,11 +151,11 @@ done
 		t.Errorf("tool choice %q, want %q", got, want)
 	}
 	var text strings.Builder
-	renderParts(nil, &text, []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "a.b", Args: json.RawMessage(`{}`)}, {Kind: ir.ToolCall, ID: "c2", Name: long, Args: json.RawMessage(`{}`)}}, offeredTools(req.Tools))
+	renderParts(nil, &text, []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: "a.b", Args: json.RawMessage(`{}`)}, {Kind: ir.ToolCall, ID: "c2", Name: long, Args: json.RawMessage(`{}`)}}, claude.OfferedTools(req.Tools))
 	if !strings.Contains(text.String(), "[tool call mcp__magpie__"+offer[0].Name+" id=c1 ") {
 		t.Errorf("history tells a.b otherwise than it is offered (%s): %q", offer[0].Name, text.String())
 	}
-	if !strings.Contains(text.String(), "[tool call mcp__magpie__"+bridgeToolName(long)+" id=c2 ") || len("mcp__magpie__"+bridgeToolName(long)) > 64 {
+	if !strings.Contains(text.String(), "[tool call mcp__magpie__"+claude.BridgeToolName(long)+" id=c2 ") || len("mcp__magpie__"+claude.BridgeToolName(long)) > 64 {
 		t.Errorf("history tells the long name as %q", text.String())
 	}
 }
@@ -180,7 +181,7 @@ func TestClaudeBridgeKeepsMagpieMCPNames(t *testing.T) {
 		tools = append(tools, ir.Tool{Name: n})
 	}
 	req := &Request{Request: ir.Request{Tools: tools}}
-	names := bridgeNames(tools)
+	names := claude.BridgeNames(tools)
 	for i, offer := range bridgeTools(req) {
 		n := declared[i]
 		seen := "mcp__magpie__" + offer.Name
@@ -190,15 +191,15 @@ func TestClaudeBridgeKeepsMagpieMCPNames(t *testing.T) {
 		if strings.Contains(seen, "mcp__magpie__mcp__magpie__") {
 			t.Errorf("%s is offered with mcp__magpie__ twice: %s", n, seen)
 		}
-		if got := declaredName(names, offer.Name); got != n {
+		if got := claude.DeclaredName(names, offer.Name); got != n {
 			t.Errorf("a call of %s (offered %s) comes back as %s", n, offer.Name, got)
 		}
-		if bridgeName(n) != seen {
-			t.Errorf("history and tool choice name %s as %s, the tool list as %s", n, bridgeName(n), seen)
+		if claude.BridgeName(n) != seen {
+			t.Errorf("history and tool choice name %s as %s, the tool list as %s", n, claude.BridgeName(n), seen)
 		}
 	}
 	var text strings.Builder
-	renderParts(nil, &text, []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: declared[0], Args: json.RawMessage(`{}`)}}, offeredTools(tools))
+	renderParts(nil, &text, []ir.Part{{Kind: ir.ToolCall, ID: "c1", Name: declared[0], Args: json.RawMessage(`{}`)}}, claude.OfferedTools(tools))
 	if !strings.Contains(text.String(), "[tool call "+declared[0]+" id=c1 ") {
 		t.Errorf("history tells %s as %q", declared[0], text.String())
 	}

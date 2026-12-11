@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
@@ -724,7 +725,7 @@ func failure(status int, body []byte) string {
 	// the words are matched decoded, too
 	body = wordsOf(body)
 	switch {
-	case fastjson.BodyHas(body, claudeTUIErrLead):
+	case fastjson.BodyHas(body, claude.TUIErrLead):
 		// magpie's own error for Claude Code's interactive mode refusing
 		// or failing to start: its quoted TUI screen can mention a usage
 		// limit (such as the cold-resume dialog's "5-hour usage limit"),

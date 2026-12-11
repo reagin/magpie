@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/netguard"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -639,7 +640,7 @@ func dropCallback(token string) {
 }
 
 // ownCallback: r is the MCP helper of a Claude Code magpie runs handing a
-// tool call back, on the path it was given — POST claudeMCPPath and the
+// tool call back, on the path it was given — POST claude.MCPPath and the
 // callback token of a run now live, nothing else. It is let in without a
 // gateway key from wherever it comes: the helper calls the address the
 // gateway listens on, and with MAGPIE_ADDR on one interface's address (a
@@ -654,7 +655,7 @@ func ownCallback(r *http.Request) bool {
 	if r.Method != http.MethodPost || r.URL.RawPath != "" {
 		return false
 	}
-	token, ok := strings.CutPrefix(r.URL.Path, claudeMCPPath)
+	token, ok := strings.CutPrefix(r.URL.Path, claude.MCPPath)
 	if !ok || token == "" {
 		return false
 	}

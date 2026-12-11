@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -37,24 +38,24 @@ func newRemapHarness(t *testing.T) *remapHarness {
 // calls has the run's reply call each of cs, Claude Code's id, the tool and
 // its arguments; its agent waits on the first registered of them, as
 // Claude Code makes its MCP calls one after another (all of them when all).
-func (h *remapHarness) calls(run *subscriptionRun, all bool, cs ...shownCall) []chan mcpToolResult {
-	waiters := make([]chan mcpToolResult, len(cs))
+func (h *remapHarness) calls(run *subscriptionRun, all bool, cs ...claude.ShownCall) []chan claude.MCPToolResult {
+	waiters := make([]chan claude.MCPToolResult, len(cs))
 	for n, c := range cs {
 		if n > 0 && !all {
 			break
 		}
-		waiters[n] = make(chan mcpToolResult, 1)
+		waiters[n] = make(chan claude.MCPToolResult, 1)
 		run.mu.Lock()
-		run.pending[c.id] = waiters[n]
+		run.pending[c.Id] = waiters[n]
 		run.mu.Unlock()
 		h.b.mu.Lock()
-		h.b.calls[c.id] = run
+		h.b.calls[c.Id] = run
 		h.b.mu.Unlock()
 	}
 	run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-sonnet-5"})
 	for _, c := range cs {
-		run.emit(ir.Event{Kind: ir.KToolStart, ID: c.id, Name: c.name})
-		run.emit(ir.Event{Kind: ir.KToolArgs, Text: c.args})
+		run.emit(ir.Event{Kind: ir.KToolStart, ID: c.Id, Name: c.Name})
+		run.emit(ir.Event{Kind: ir.KToolArgs, Text: c.Args})
 	}
 	run.emit(ir.Event{Kind: ir.KStop, Stop: "tool"})
 	run.endSegment()
@@ -70,7 +71,7 @@ func (h *remapHarness) says(run *subscriptionRun, text string) {
 
 func (h *remapHarness) start(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 	h.mu.Lock()
-	run := &subscriptionRun{bridge: h.b, token: "run" + strconv.Itoa(len(h.started)), model: "claude-sonnet-5", pending: map[string]chan mcpToolResult{}}
+	run := &subscriptionRun{bridge: h.b, token: "run" + strconv.Itoa(len(h.started)), model: "claude-sonnet-5", pending: map[string]chan claude.MCPToolResult{}}
 	h.started = append(h.started, run)
 	h.mu.Unlock()
 	h.b.mu.Lock()
@@ -135,7 +136,7 @@ func remapResults(results ...string) string {
 	return `{"role":"user","content":[` + strings.Join(blocks, ",") + `]}`
 }
 
-func resultOf(t *testing.T, w chan mcpToolResult) string {
+func resultOf(t *testing.T, w chan claude.MCPToolResult) string {
 	t.Helper()
 	select {
 	case r, ok := <-w:
@@ -157,28 +158,28 @@ func resultOf(t *testing.T, w chan mcpToolResult) string {
 // and goes on in the same Claude Code turn after turn.
 func TestRewrittenToolIDsKeepTheRun(t *testing.T) {
 	h := newRemapHarness(t)
-	var first []chan mcpToolResult
+	var first []chan claude.MCPToolResult
 	h.first = func(run *subscriptionRun, _ *Request) {
-		first = h.calls(run, false, shownCall{"toolu_01A", "read", `{"path":"a"}`})
+		first = h.calls(run, false, claude.ShownCall{Id: "toolu_01A", Name: "read", Args: `{"path":"a"}`})
 	}
 	conv := []string{remapUser("read a, then b")}
 	if got := h.ask(conv...); len(got) != 1 || got[0] != "tool_use toolu_01A" {
 		t.Fatalf("first turn: %v", got)
 	}
 	run := h.started[0]
-	second := make(chan []chan mcpToolResult, 1)
+	second := make(chan []chan claude.MCPToolResult, 1)
 	go func() {
 		if got := resultOf(t, first[0]); got != "A" {
 			t.Errorf("toolu_01A answered %q", got)
 		}
-		second <- h.calls(run, false, shownCall{"toolu_01B", "read", `{"path":"b"}`})
+		second <- h.calls(run, false, claude.ShownCall{Id: "toolu_01B", Name: "read", Args: `{"path":"b"}`})
 	}()
 	// the client's own ids, and its arguments spaced its own way
 	conv = append(conv, remapCalls(`TU-1={ "path": "a" }`), remapResults("TU-1=A"))
 	if got := h.ask(conv...); len(got) != 1 || got[0] != "tool_use toolu_01B" || h.runs() != 1 {
 		t.Fatalf("second turn: %v from %d runs", got, h.runs())
 	}
-	go func(w []chan mcpToolResult) {
+	go func(w []chan claude.MCPToolResult) {
 		if got := resultOf(t, w[0]); got != "B" {
 			t.Errorf("toolu_01B answered %q", got)
 		}
@@ -197,15 +198,15 @@ func TestRewrittenToolIDsKeepTheRun(t *testing.T) {
 func TestRewrittenToolIDsParallelAndRepeated(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		calls []shownCall
+		calls []claude.ShownCall
 		all   bool // the agent waits on every call at once
 	}{
-		{"parallel", []shownCall{{"toolu_a", "read", `{"path":"a"}`}, {"toolu_b", "read", `{"path":"b"}`}}, false},
-		{"repeated", []shownCall{{"toolu_1", "read", `{"path":"a"}`}, {"toolu_2", "read", `{"path":"a"}`}}, true},
+		{"parallel", []claude.ShownCall{{Id: "toolu_a", Name: "read", Args: `{"path":"a"}`}, {Id: "toolu_b", Name: "read", Args: `{"path":"b"}`}}, false},
+		{"repeated", []claude.ShownCall{{Id: "toolu_1", Name: "read", Args: `{"path":"a"}`}, {Id: "toolu_2", Name: "read", Args: `{"path":"a"}`}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newRemapHarness(t)
-			var waiters []chan mcpToolResult
+			var waiters []chan claude.MCPToolResult
 			h.first = func(run *subscriptionRun, _ *Request) { waiters = h.calls(run, tc.all, tc.calls...) }
 			h.ask(remapUser("read twice"))
 			run := h.started[0]
@@ -220,23 +221,23 @@ func TestRewrittenToolIDsParallelAndRepeated(t *testing.T) {
 				h.says(run, "done")
 			}()
 			reply := h.ask(remapUser("read twice"),
-				remapCalls("TU-x="+tc.calls[0].args, "TU-y="+tc.calls[1].args),
+				remapCalls("TU-x="+tc.calls[0].Args, "TU-y="+tc.calls[1].Args),
 				remapResults("TU-y=second", "TU-x=first"))
 			if len(reply) != 1 || reply[0] != "text done" || h.runs() != 1 {
 				t.Fatalf("reply %v from %d runs", reply, h.runs())
 			}
 			r := <-got
 			if r[0] != "first" {
-				t.Errorf("%s answered %q", tc.calls[0].id, r[0])
+				t.Errorf("%s answered %q", tc.calls[0].Id, r[0])
 			}
 			if tc.all {
 				if r[1] != "second" {
-					t.Errorf("%s answered %q", tc.calls[1].id, r[1])
+					t.Errorf("%s answered %q", tc.calls[1].Id, r[1])
 				}
 				return
 			}
 			run.mu.Lock()
-			early := run.early[tc.calls[1].id]
+			early := run.early[tc.calls[1].Id]
 			run.mu.Unlock()
 			if len(early.Content) == 0 || early.Content[0]["text"] != "second" {
 				t.Errorf("the call not made yet is kept %v", early)
@@ -251,10 +252,10 @@ func TestRewrittenToolIDsParallelAndRepeated(t *testing.T) {
 // no telling which, so neither is handed it and a run is started anew.
 func TestRewrittenToolIDsNotCrossWired(t *testing.T) {
 	h := newRemapHarness(t)
-	waiters := map[string]chan mcpToolResult{}
+	waiters := map[string]chan claude.MCPToolResult{}
 	var mu sync.Mutex
 	h.first = func(run *subscriptionRun, req *Request) {
-		w := h.calls(run, false, shownCall{"toolu_" + run.token, "read", `{"path":"x"}`})
+		w := h.calls(run, false, claude.ShownCall{Id: "toolu_" + run.token, Name: "read", Args: `{"path":"x"}`})
 		mu.Lock()
 		waiters[req.Messages[0].Parts[0].Text+" "+run.token] = w[0]
 		mu.Unlock()
@@ -296,13 +297,13 @@ func TestRewrittenToolIDsNotCrossWired(t *testing.T) {
 			},
 		},
 	}
-	if run, _, why := h.b.match(req); run != nil || why != ambiguousCalls {
+	if run, _, why := h.b.match(req); run != nil || why != claude.AmbiguousCalls {
 		t.Fatalf("two conversations the same so far: %v, %q", run != nil, why)
 	}
 	if got := h.ask(remapUser("conversation C"), remapCalls(`TU-9={"path":"x"}`), remapResults("TU-9=for C")); len(got) != 1 || got[0] != "text a run started anew" || h.runs() != 5 {
 		t.Fatalf("C: %v from %d runs", got, h.runs())
 	}
-	for _, w := range []chan mcpToolResult{c1, c2} {
+	for _, w := range []chan claude.MCPToolResult{c1, c2} {
 		select {
 		case r := <-w:
 			t.Errorf("a C run was handed %v", r)
@@ -317,9 +318,9 @@ func TestRewrittenToolIDsNotCrossWired(t *testing.T) {
 // the run waiting is handed nothing.
 func TestRewrittenToolIDsNeedTheSameConversationAndCalls(t *testing.T) {
 	h := newRemapHarness(t)
-	var w []chan mcpToolResult
+	var w []chan claude.MCPToolResult
 	h.first = func(run *subscriptionRun, _ *Request) {
-		w = h.calls(run, false, shownCall{"toolu_1", "read", `{"path":"a"}`})
+		w = h.calls(run, false, claude.ShownCall{Id: "toolu_1", Name: "read", Args: `{"path":"a"}`})
 	}
 	h.ask(remapUser("read a"))
 	h.first = nil
@@ -328,9 +329,9 @@ func TestRewrittenToolIDsNeedTheSameConversationAndCalls(t *testing.T) {
 		msgs []string
 		why  string
 	}{
-		{"compacted", []string{remapUser("a summary"), remapCalls(`TU-1={"path":"a"}`), remapResults("TU-1=A")}, historyChanged},
-		{"other arguments", []string{remapUser("read a"), remapCalls(`TU-1={"path":"b"}`), remapResults("TU-1=A")}, noRunWaiting},
-		{"one more call", []string{remapUser("read a"), remapCalls(`TU-1={"path":"a"}`, `TU-2={"path":"a"}`), remapResults("TU-1=A", "TU-2=A")}, noRunWaiting},
+		{"compacted", []string{remapUser("a summary"), remapCalls(`TU-1={"path":"a"}`), remapResults("TU-1=A")}, claude.HistoryChanged},
+		{"other arguments", []string{remapUser("read a"), remapCalls(`TU-1={"path":"b"}`), remapResults("TU-1=A")}, claude.NoRunWaiting},
+		{"one more call", []string{remapUser("read a"), remapCalls(`TU-1={"path":"a"}`, `TU-2={"path":"a"}`), remapResults("TU-1=A", "TU-2=A")}, claude.NoRunWaiting},
 	} {
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[` + strings.Join(tc.msgs, ",") + `]}`
 		req, err := parse(provider.Anthropic, []byte(body))
@@ -363,12 +364,12 @@ func TestHistoryKeyLeavesOutToolIDs(t *testing.T) {
 			{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: result + "1", Text: "A"}, {Kind: ir.ToolResult, CallID: result + "2", Text: "B"}}},
 		}
 	}
-	if historyKey(conv("toolu_", "toolu_")) != historyKey(conv("TU-", "TU-")) {
+	if claude.HistoryKey(conv("toolu_", "toolu_")) != claude.HistoryKey(conv("TU-", "TU-")) {
 		t.Error("the same conversation under other ids has another key")
 	}
 	swapped := conv("TU-", "TU-")
 	swapped[2].Parts[0].CallID, swapped[2].Parts[1].CallID = "TU-2", "TU-1"
-	if historyKey(swapped) == historyKey(conv("TU-", "TU-")) {
+	if claude.HistoryKey(swapped) == claude.HistoryKey(conv("TU-", "TU-")) {
 		t.Error("results answering the other calls have the same key")
 	}
 }

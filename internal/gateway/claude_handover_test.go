@@ -3,6 +3,7 @@ package gateway
 import (
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -15,7 +16,7 @@ import (
 func TestClaudeHandOverLetsGoOfTheAccountsRuns(t *testing.T) {
 	b := newSubscriptionBridge()
 	run := func(owner string) *subscriptionRun {
-		r := &subscriptionRun{bridge: b, pending: map[string]chan mcpToolResult{}}
+		r := &subscriptionRun{bridge: b, pending: map[string]chan claude.MCPToolResult{}}
 		r.owner.Store(&owner)
 		b.mu.Lock()
 		b.idle[owner] = r
@@ -25,7 +26,7 @@ func TestClaudeHandOverLetsGoOfTheAccountsRuns(t *testing.T) {
 	}
 	moved := run("claude\x00B@example.com")
 	other := run("claude\x00a@example.com")
-	own := run("claude\x00b@example.com\x00" + ownHome)
+	own := run("claude\x00b@example.com\x00" + claude.OwnHome)
 
 	provider.ClaudeHandedOver("b@example.com")
 
@@ -51,7 +52,7 @@ func TestClaudeHandOverLetsGoOfTheAccountsRuns(t *testing.T) {
 func TestClaudeHandOverEndsTheAccountsBusyRuns(t *testing.T) {
 	b := newSubscriptionBridge()
 	run := func(owner string) *subscriptionRun {
-		r := &subscriptionRun{bridge: b, token: owner, pending: map[string]chan mcpToolResult{}}
+		r := &subscriptionRun{bridge: b, token: owner, pending: map[string]chan claude.MCPToolResult{}}
 		r.owner.Store(&owner)
 		b.mu.Lock()
 		b.runs[owner] = r // in a turn: a run, not waiting

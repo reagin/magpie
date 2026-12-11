@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -115,8 +116,8 @@ func newBusyRetryHarness(t *testing.T, mode string) *busyRetryHarness {
 	os.WriteFile(filepath.Join(config, ".credentials.json"), mustJSON(map[string]any{"claudeAiOauth": map[string]any{
 		"accessToken": "tok", "refreshToken": "r", "expiresAt": time.Now().Add(24 * time.Hour).UnixMilli(), "subscriptionType": "max"}}), 0o600)
 	if mode != "print" {
-		claudeTUIRuns = true
-		t.Cleanup(func() { claudeTUIRuns = false })
+		claude.TUIRuns = true
+		t.Cleanup(func() { claude.TUIRuns = false })
 		// "unpasted": the interactive mode takes no message, as a console
 		// that doesn't pass pasting through (#7556)
 		unpaste := ""
@@ -129,8 +130,8 @@ func newBusyRetryHarness(t *testing.T, mode string) *busyRetryHarness {
 shift; claude=$1; shift
 `+unpaste+`FAKE_TUI=interactive exec "$claude" "$@"
 `)
-		claudeTUIHelper = helper
-		t.Cleanup(func() { claudeTUIHelper = "" })
+		claude.TUIHelper = helper
+		t.Cleanup(func() { claude.TUIHelper = "" })
 	}
 	return &busyRetryHarness{rewindHarness: &rewindHarness{t: t, s: New(), log: told,
 		p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}}, logs: logs, told: told}

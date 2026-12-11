@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -26,8 +27,8 @@ func TestClaudeOneOffFailureLogged(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fakeWarmClaude(t, `{}`, 0)
-			claudeTUIRuns = true
-			t.Cleanup(func() { claudeTUIRuns = false })
+			claude.TUIRuns = true
+			t.Cleanup(func() { claude.TUIRuns = false })
 			t.Setenv("TMPDIR", t.TempDir())
 			cfg := savedClaudeDir(t)
 			home, _ := os.UserHomeDir()
@@ -42,8 +43,8 @@ func TestClaudeOneOffFailureLogged(t *testing.T) {
 printf '%s\n' '`+reason+`' >&2
 exit 1
 `)
-			claudeTUIHelper = helper
-			t.Cleanup(func() { claudeTUIHelper = "" })
+			claude.TUIHelper = helper
+			t.Cleanup(func() { claude.TUIHelper = "" })
 			logs := keepLog(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -126,7 +127,7 @@ func (h *rewindHarness) giveUp(msgs string) {
 // rewindAsked waits for the run given up on to be told to rewind. letGo
 // runs on its own once the request has returned, and keeps the run for the
 // resend just before it asks: a resend sent before that finds no run kept
-// and starts a new one, and a rewind still under way reads rewindLongest
+// and starts a new one, and a rewind still under way reads claude.RewindLongest
 // as the next case sets it. A user rewording a message is never that quick.
 func (h *rewindHarness) rewindAsked() {
 	h.t.Helper()
@@ -228,9 +229,9 @@ func TestClaudeTurnGivenUpOnNotRewound(t *testing.T) {
 	for _, mode := range []string{"refuse", "silent"} {
 		t.Run(mode, func(t *testing.T) {
 			if mode == "silent" {
-				old := rewindLongest
-				rewindLongest = 300 * time.Millisecond
-				t.Cleanup(func() { rewindLongest = old })
+				old := claude.RewindLongest
+				claude.RewindLongest = 300 * time.Millisecond
+				t.Cleanup(func() { claude.RewindLongest = old })
 			}
 			h := newRewindHarness(t, mode)
 			first := h.ask(`[` + rmsg("user", "hi") + `]`)

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -76,16 +77,16 @@ func TestToolResultsNameTheChangedOwner(t *testing.T) {
 	run := &subscriptionRun{}
 	o := "claude\x00a@example.com"
 	run.owner.Store(&o)
-	said := ownerSaid(run.owned())
+	said := claude.OwnerSaid(run.owned())
 	if !strings.Contains(said, "a@example.com") || !strings.Contains(said, "claude") {
 		t.Fatalf("ownerSaid(%q) = %q", run.owned(), said)
 	}
-	o = "claude\x00Claude Max\x00" + ownHome + "\x00" + unnamedOwner
+	o = "claude\x00Claude Max\x00" + claude.OwnHome + "\x00" + claude.UnnamedOwner
 	run.owner.Store(&o)
-	if said = ownerSaid(run.owned()); !strings.Contains(said, "Claude Max") || !strings.Contains(said, "own sign-in") || !strings.Contains(said, "unnamed") {
+	if said = claude.OwnerSaid(run.owned()); !strings.Contains(said, "Claude Max") || !strings.Contains(said, "own sign-in") || !strings.Contains(said, "unnamed") {
 		t.Fatalf("ownerSaid(%q) = %q", run.owned(), said)
 	}
-	if said = ownerSaid("claude\x00"); said != "claude" {
+	if said = claude.OwnerSaid("claude\x00"); said != "claude" {
 		t.Fatalf("ownerSaid of a userless owner: %q", said)
 	}
 }

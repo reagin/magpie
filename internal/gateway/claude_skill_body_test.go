@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -27,7 +28,7 @@ func TestSkillBodyReachesTheSkillResult(t *testing.T) {
 		}},
 	}
 	results := msgs[2].Parts[:2]
-	got := withSkillBodies(results, msgs)
+	got := claude.WithSkillBodies(results, msgs)
 	if !strings.Contains(got[1].Text, "Use pdftotext.") || !strings.HasPrefix(got[1].Text, "Launching skill: pdf") {
 		t.Fatalf("the Skill result doesn't carry the skill's body: %q", got[1].Text)
 	}
@@ -44,14 +45,14 @@ func TestSkillBodyReachesTheSkillResult(t *testing.T) {
 	// in a reminder, and with no Skill call to match: the last result
 	msgs[1].Parts[1].Name = "Other"
 	msgs[2].Parts[2].Text = "<system-reminder>\n" + body + "\n</system-reminder>"
-	got = withSkillBodies(results, msgs)
+	got = claude.WithSkillBodies(results, msgs)
 	if !strings.HasSuffix(got[1].Text, "Use pdftotext.") {
 		t.Fatalf("no Skill call: %q", got[1].Text)
 	}
 
 	// nothing after the results: the same results
 	msgs[2].Parts = msgs[2].Parts[:2]
-	if got := withSkillBodies(results, msgs); &got[0] != &results[0] {
+	if got := claude.WithSkillBodies(results, msgs); &got[0] != &results[0] {
 		t.Fatal("no body, yet the results were copied")
 	}
 }
@@ -70,7 +71,7 @@ func TestSkillBodiesTwoSkills(t *testing.T) {
 			{Kind: ir.Text, Text: "Base directory for this skill: /s/xlsx\n\nXLSX body"},
 		}},
 	}
-	got := withSkillBodies(msgs[1].Parts[:2], msgs)
+	got := claude.WithSkillBodies(msgs[1].Parts[:2], msgs)
 	if !strings.HasSuffix(got[0].Text, "PDF body") || !strings.HasSuffix(got[1].Text, "XLSX body") {
 		t.Fatalf("%q / %q", got[0].Text, got[1].Text)
 	}
@@ -94,7 +95,7 @@ func TestSkillBodyRealClaudeCode(t *testing.T) {
 			results = append(results, p)
 		}
 	}
-	got := withTaskNotices(withSkillBodies(results, r.Messages), r.Messages)
+	got := claude.WithTaskNotices(claude.WithSkillBodies(results, r.Messages), r.Messages)
 	if len(got) != 1 || !strings.HasPrefix(got[0].Text, "Launching skill: magpie-skills\n\nBase directory for this skill: ") ||
 		!strings.Contains(got[0].Text, "/Users/u/.claude/skills/magpie-skills/.skills/greet-user/SKILL.md") {
 		t.Fatalf("the run is handed: %+v", got)

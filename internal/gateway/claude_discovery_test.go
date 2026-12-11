@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -75,7 +76,7 @@ func TestClaudeCodeDiscoveryKeepsEveryModel(t *testing.T) {
 		if _, ok := got[id]; !ok {
 			t.Fatalf("Claude Code's discovery was not shown %s for %s: %v", id, real, got)
 		}
-		if !claudeCodeKept.MatchString(id) {
+		if !claude.CodeKept.MatchString(id) {
 			t.Fatalf("Claude Code leaves out %s", id)
 		}
 		if u := unprefixed(id); u != real {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/settings"
@@ -22,9 +23,9 @@ import (
 func TestClaudeTUIChosen(t *testing.T) {
 	was := settings.Load()
 	t.Cleanup(func() { _ = settings.Save(was) })
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
-	here := claudeCLI{path: "/usr/local/bin/claude"}
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
+	here := claude.CLI{Path: "/usr/local/bin/claude"}
 	text := func(s string) []ir.Message {
 		return []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: s}}}}
 	}
@@ -32,17 +33,17 @@ func TestClaudeTUIChosen(t *testing.T) {
 	cases := []struct {
 		name   string
 		req    *Request
-		binary claudeCLI
+		binary claude.CLI
 		print  bool
 		want   bool
 		why    string // what is logged, on macOS, Linux and Windows
 	}{
 		{"a plain turn", &Request{Request: ir.Request{Messages: text("hi")}}, here, false, on, ""},
 		{"turned off", &Request{Request: ir.Request{Messages: text("hi")}}, here, true, false, "the interactive mode is turned off"},
-		{"in WSL", &Request{Request: ir.Request{Messages: text("hi")}}, claudeCLI{path: "claude", wsl: &wslrun.Tool{Distro: "Ubuntu", Home: "/home/me"}}, false, on, ""},
-		{"in WSL, its home unknown", &Request{Request: ir.Request{Messages: text("hi")}}, claudeCLI{path: "claude", wsl: &wslrun.Tool{Distro: "Ubuntu"}}, false, on, ""},
+		{"in WSL", &Request{Request: ir.Request{Messages: text("hi")}}, claude.CLI{Path: "claude", Wsl: &wslrun.Tool{Distro: "Ubuntu", Home: "/home/me"}}, false, on, ""},
+		{"in WSL, its home unknown", &Request{Request: ir.Request{Messages: text("hi")}}, claude.CLI{Path: "claude", Wsl: &wslrun.Tool{Distro: "Ubuntu"}}, false, on, ""},
 		{"safeguards", &Request{Request: ir.Request{Messages: text("hi"), Safeguards: json.RawMessage(`{"a":1}`)}}, here, false, on, ""},
-		{"client cache marks", &Request{Request: ir.Request{Messages: text("hi")}, clientCache: &clientCache{}}, here, false, on, ""},
+		{"client cache marks", &Request{Request: ir.Request{Messages: text("hi")}, clientCache: &claude.ClientCache{}}, here, false, on, ""},
 		{"a schema", &Request{Request: ir.Request{Messages: text("hi"), Format: &ir.Format{Type: "json_schema", Schema: json.RawMessage(`{"type":"object"}`)}}}, here, false, on, ""},
 		{"an image", &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Image, MediaType: "image/png", Data: "AA=="}}}}}}, here, false, on, ""},
 		{"an image by its URL", &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Image, URL: "https://example.com/a.png"}}}}}}, here, false, false, "an image known by its URL"},
@@ -82,7 +83,7 @@ func TestClaudeTUIFallbackLogged(t *testing.T) {
 
 // The helper's lines, why it ended and Claude Code's screen row by row,
 // go to the log without the user's folders or secrets, as a one-off run's
-// do (logOneOff): the screen is the user's own, a folder and a token on it.
+// do (claude.LogOneOff): the screen is the user's own, a folder and a token on it.
 func TestClaudeTUIScreenLoggedSafe(t *testing.T) {
 	logs := keepLog(t)
 	token := "sk-ant-oat01-" + strings.Repeat("Q7x", 20)
@@ -135,15 +136,15 @@ func TestClaudeTUIEndedSaysNoScreen(t *testing.T) {
 func TestClaudeTUIWSL(t *testing.T) {
 	var asked []string
 	readable := true
-	old := wslStat
-	wslStat = func(p string) (os.FileInfo, error) {
+	old := claude.WslStat
+	claude.WslStat = func(p string) (os.FileInfo, error) {
 		asked = append(asked, p)
 		if readable {
 			return nil, nil
 		}
 		return nil, os.ErrNotExist
 	}
-	t.Cleanup(func() { wslStat = old })
+	t.Cleanup(func() { claude.WslStat = old })
 	tool := wslrun.Tool{Distro: "Ubuntu", Path: "/home/me/.local/bin/claude", Home: "/home/me", Mount: "/mnt/"}
 	homeless := tool
 	homeless.Home = ""
@@ -161,9 +162,9 @@ func TestClaudeTUIWSL(t *testing.T) {
 		{"its home unknown", homeless, true, "", "", "Ubuntu", nil},
 	} {
 		asked, readable = nil, tc.readable
-		c := claudeCLI{path: "claude", wsl: &tc.tool}
+		c := claude.CLI{Path: "claude", Wsl: &tc.tool}
 		var w claudetui.WSL
-		if err := json.Unmarshal([]byte(c.tuiWSL(tc.configDir)), &w); err != nil {
+		if err := json.Unmarshal([]byte(c.TUIWSL(tc.configDir)), &w); err != nil {
 			t.Fatal(err)
 		}
 		if w.Projects != tc.projects || w.Distro != tc.distro || w.Mount != "/mnt/" || !slices.Equal(asked, tc.asked) {
@@ -172,7 +173,7 @@ func TestClaudeTUIWSL(t *testing.T) {
 		if len(w.Args) < 2 || w.Args[0] != "-d" || w.Args[1] != "Ubuntu" || w.Args[len(w.Args)-1] != tool.Path {
 			t.Fatalf("%s: args %q", tc.name, w.Args)
 		}
-		if code, why := claudeMachineWhy(c); code == "wsl-home" {
+		if code, why := claude.MachineWhy(c); code == "wsl-home" {
 			t.Fatalf("%s: every run refused: %s", tc.name, why)
 		}
 	}
@@ -186,32 +187,32 @@ func TestClaudeMachineWhy(t *testing.T) {
 	}
 	was := settings.Load()
 	t.Cleanup(func() { _ = settings.Save(was) })
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
-	here := claudeCLI{path: "/usr/local/bin/claude"}
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
+	here := claude.CLI{Path: "/usr/local/bin/claude"}
 	for _, c := range []struct {
 		name   string
-		binary claudeCLI
+		binary claude.CLI
 		print  bool
 		code   string
 	}{
 		{"here", here, false, ""},
-		{"in WSL", claudeCLI{wsl: &wslrun.Tool{Distro: "Ubuntu", Home: "/home/me"}}, false, ""},
+		{"in WSL", claude.CLI{Wsl: &wslrun.Tool{Distro: "Ubuntu", Home: "/home/me"}}, false, ""},
 		{"turned off", here, true, "off"},
-		{"in WSL, its home unknown", claudeCLI{wsl: &wslrun.Tool{Distro: "Ubuntu"}}, false, ""},
-		{"none", claudeCLI{}, false, "missing"},
+		{"in WSL, its home unknown", claude.CLI{Wsl: &wslrun.Tool{Distro: "Ubuntu"}}, false, ""},
+		{"none", claude.CLI{}, false, "missing"},
 	} {
 		st := settings.Load()
 		st.ClaudePrintMode = c.print
 		if err := settings.Save(st); err != nil {
 			t.Fatal(err)
 		}
-		if code, why := claudeMachineWhy(c.binary); code != c.code || (code == "") != (why == "") {
+		if code, why := claude.MachineWhy(c.binary); code != c.code || (code == "") != (why == "") {
 			t.Errorf("%s: %q %q, want code %q", c.name, code, why, c.code)
 		}
 	}
-	claudeTUIRuns = false
-	if code, _ := claudeMachineWhy(here); code != "no-shim" {
+	claude.TUIRuns = false
+	if code, _ := claude.MachineWhy(here); code != "no-shim" {
 		t.Errorf("no shim: %q", code)
 	}
 }

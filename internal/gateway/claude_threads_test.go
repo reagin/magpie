@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 )
 
 // A turn's Claude Code runs with its network as a plain claude has it, so it
@@ -27,7 +29,7 @@ func TestClaudeRunReadsItsFlags(t *testing.T) {
 		{name: "magpie's env", env: map[string]string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DO_NOT_TRACK": "1"}, want: "traffic 1 telemetry unset track 1 tether unset updater 1 errors 1"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			for _, k := range append(claudeQuietVars, "CLAUDE_CODE_TETHER_LIVE", "DISABLE_AUTOUPDATER", "DISABLE_ERROR_REPORTING") {
+			for _, k := range append(claude.QuietVars, "CLAUDE_CODE_TETHER_LIVE", "DISABLE_AUTOUPDATER", "DISABLE_ERROR_REPORTING") {
 				t.Setenv(k, "")
 				os.Unsetenv(k)
 			}

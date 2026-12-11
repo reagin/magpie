@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -99,16 +100,16 @@ func newQuotaHarness(t *testing.T, mode string, resetsAt int64) *quotaHarness {
 	os.WriteFile(filepath.Join(config, ".credentials.json"), mustJSON(map[string]any{"claudeAiOauth": map[string]any{
 		"accessToken": "tok", "refreshToken": "r", "expiresAt": time.Now().Add(24 * time.Hour).UnixMilli(), "subscriptionType": "max"}}), 0o600)
 	if mode != "print" {
-		claudeTUIRuns = true
-		t.Cleanup(func() { claudeTUIRuns = false })
+		claude.TUIRuns = true
+		t.Cleanup(func() { claude.TUIRuns = false })
 		helper := filepath.Join(t.TempDir(), "magpie")
 		testenv.Program(t, helper, `#!/bin/sh
 [ "$1" = "`+claudetui.Command+`" ] || exit 9
 shift; claude=$1; shift
 FAKE_TUI=interactive exec "$claude" "$@"
 `)
-		claudeTUIHelper = helper
-		t.Cleanup(func() { claudeTUIHelper = "" })
+		claude.TUIHelper = helper
+		t.Cleanup(func() { claude.TUIHelper = "" })
 	}
 	h := &quotaHarness{busyRetryHarness: &busyRetryHarness{rewindHarness: &rewindHarness{t: t, s: New(),
 		p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u@example.com"}}}, logs: logs},
@@ -130,7 +131,7 @@ func (h *quotaHarness) try(msgs string) (int, string) {
 }
 
 // shelved is the bridge's one saved session, nil with none or more.
-func (h *quotaHarness) shelved() *savedSession {
+func (h *quotaHarness) shelved() *claude.SavedSession {
 	b := h.s.subscription
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -194,22 +195,22 @@ func quotaKeepsSession(t *testing.T, mode string) {
 			t.Fatalf("try %d: no session kept for the turn asked again after the reset\nmagpie log:\n%s", try, logs.String())
 		}
 		// the reset the rate_limit_event said, an hour over
-		if want := reset.Add(quotaShelfMargin); s.until.Before(want.Add(-time.Minute)) || s.until.After(want.Add(time.Minute)) {
-			t.Fatalf("try %d: kept until %v, want about %v (asked at %v)", try, s.until, want, before)
+		if want := reset.Add(quotaShelfMargin); s.Until.Before(want.Add(-time.Minute)) || s.Until.After(want.Add(time.Minute)) {
+			t.Fatalf("try %d: kept until %v, want about %v (asked at %v)", try, s.Until, want, before)
 		}
 		// as the conversation stood before the refused turn: its first
 		// turn whole, nothing of the refused one
-		lines := h.sessionFile(s.session)
+		lines := h.sessionFile(s.Session)
 		if n := strings.Count(lines, "\n"); n != 2 || !strings.Contains(lines, `"type":"assistant","uuid":"line-`) ||
 			strings.Contains(lines, "rate_limit") || strings.Contains(lines, "<synthetic>") {
-			t.Fatalf("try %d: the kept session %s isn't the conversation before the refused turn:\n%s", try, s.session, lines)
+			t.Fatalf("try %d: the kept session %s isn't the conversation before the refused turn:\n%s", try, s.Session, lines)
 		}
 	}
-	kept := h.shelved().session
+	kept := h.shelved().Session
 
 	// magpie restarts while the account waits for its reset
 	h.s.subscription.abortAll()
-	if b, err := os.ReadFile(shelfPath()); err != nil || !strings.Contains(string(b), kept) || !strings.Contains(string(b), `"until"`) {
+	if b, err := os.ReadFile(claude.ShelfPath()); err != nil || !strings.Contains(string(b), kept) || !strings.Contains(string(b), `"until"`) {
 		t.Fatalf("the kept session isn't saved for the next start: %v %s", err, b)
 	}
 	h.s = New()
@@ -265,7 +266,7 @@ func TestQuotaShelfFor(t *testing.T) {
 	if got := quotaShelfFor(owner, fmt.Sprintf("usage limit reached|%d", now.Add(30*24*time.Hour).Unix()), now); got != quotaShelfLongest {
 		t.Fatalf("bound: %v", got)
 	}
-	if got := quotaShelfFor(owner, fmt.Sprintf("usage limit reached|%d", now.Add(time.Minute).Unix()), now); got < idleLongest {
+	if got := quotaShelfFor(owner, fmt.Sprintf("usage limit reached|%d", now.Add(time.Minute).Unix()), now); got < claude.IdleLongest {
 		t.Fatalf("less than a run waits: %v", got)
 	}
 }

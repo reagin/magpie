@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -112,21 +113,21 @@ func TestClaudeCodeTakesCodexTitleSchema(t *testing.T) {
 	}
 }
 
-// cliSchema takes the root $schema out and nothing else: $id, $defs and a
+// claude.CLISchema takes the root $schema out and nothing else: $id, $defs and a
 // $schema below the root pass Claude Code's Ajv as they are, and a schema
 // without a root $schema goes byte for byte.
 func TestCLISchemaKeepsTheRest(t *testing.T) {
 	in := `{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://example.com/title.json","type":"object",` +
 		`"properties":{"title":{"$ref":"#/$defs/t"},"note":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"string"}},"$defs":{"t":{"type":"string"}}}`
 	var got, want map[string]any
-	json.Unmarshal(cliSchema(json.RawMessage(in)), &got)
+	json.Unmarshal(claude.CLISchema(json.RawMessage(in)), &got)
 	json.Unmarshal([]byte(in), &want)
 	delete(want, "$schema")
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("cliSchema: %v", got)
 	}
 	for _, plain := range []string{`{"type":"object","properties":{"title":{"type":"string"}}}`, `not json`, `true`} {
-		if out := string(cliSchema(json.RawMessage(plain))); out != plain {
+		if out := string(claude.CLISchema(json.RawMessage(plain))); out != plain {
 			t.Fatalf("%s became %s", plain, out)
 		}
 	}

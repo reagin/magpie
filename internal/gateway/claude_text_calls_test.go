@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -123,12 +124,12 @@ func TestClaudeTextToolCallsAreMadeForReal(t *testing.T) {
 		} `json:"message"`
 	}
 	if json.Unmarshal([]byte(asks[0]), &ask) != nil || ask.Type != "user" || ask.Message.Role != "user" ||
-		len(ask.Message.Content) != 1 || ask.Message.Content[0].Text != textCallsAsk {
+		len(ask.Message.Content) != 1 || ask.Message.Content[0].Text != claude.TextCallsAsk {
 		t.Fatalf("the run was told %s", asks[0])
 	}
 	// the ask names neither magpie nor the vendor
 	for _, w := range []string{"magpie", "Claude", "Anthropic"} {
-		if strings.Contains(textCallsAsk, w) || strings.Contains(pastCallsNote, w) {
+		if strings.Contains(claude.TextCallsAsk, w) || strings.Contains(claude.PastCallsNote, w) {
 			t.Fatalf("the text magpie adds names %s", w)
 		}
 	}
@@ -169,20 +170,20 @@ func TestClaudeTextCallsHoldsOnlyTheLine(t *testing.T) {
 		"一只猫\n  [工具] 调用 …\n[tool callé]",
 	} {
 		for size := 1; size <= len(words)+1; size++ {
-			var c textCalls
+			var c claude.TextCalls
 			var out strings.Builder
 			for i := 0; i < len(words); i += size {
-				out.WriteString(c.push(words[i:min(i+size, len(words))]))
+				out.WriteString(c.Push(words[i:min(i+size, len(words))]))
 			}
-			held, seen := c.end()
+			held, seen := c.End()
 			if seen || out.String()+held != words {
 				t.Fatalf("%q in chunks of %d: shown %q, held %q (%v)", words, size, out.String(), held, seen)
 			}
 		}
 	}
-	var c textCalls
-	shown := c.push("ok\n  ") + c.push(reportedPlanCall[:3]) + c.push(reportedPlanCall[3:]+"\nmore")
-	if held, seen := c.end(); shown != "ok\n" || !seen || held != "  "+reportedPlanCall+"\nmore" {
+	var c claude.TextCalls
+	shown := c.Push("ok\n  ") + c.Push(reportedPlanCall[:3]) + c.Push(reportedPlanCall[3:]+"\nmore")
+	if held, seen := c.End(); shown != "ok\n" || !seen || held != "  "+reportedPlanCall+"\nmore" {
 		t.Fatalf("shown %q, held %q (%v)", shown, held, seen)
 	}
 }
@@ -212,15 +213,15 @@ func TestClaudePromptSaysPastCallsAreARecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := all(blocks); !strings.HasSuffix(got, pastCallsNote+"\n\n</current_turn>") || !strings.Contains(got, "[tool call mcp__magpie__Bash id=toolu_01") {
+	if got := all(blocks); !strings.HasSuffix(got, claude.PastCallsNote+"\n\n</current_turn>") || !strings.Contains(got, "[tool call mcp__magpie__Bash id=toolu_01") {
 		t.Fatalf("started anew:\n%s", got)
 	}
-	if got := all(renderClaudeTurn(msgs[1:3], tools)); !strings.HasSuffix(got, "\n\n"+pastCallsNote) {
+	if got := all(renderClaudeTurn(msgs[1:3], tools)); !strings.HasSuffix(got, "\n\n"+claude.PastCallsNote) {
 		t.Fatalf("the turn since:\n%s", got)
 	}
 	for _, m := range [][]ir.Message{{msgs[0]}, {msgs[0], msgs[3], msgs[4]}} {
 		blocks, _ := renderClaudePrompt(&Request{Request: ir.Request{Messages: m, Tools: tools}})
-		if got := all(blocks) + all(renderClaudeTurn(m, tools)); strings.Contains(got, pastCallsNote) {
+		if got := all(blocks) + all(renderClaudeTurn(m, tools)); strings.Contains(got, claude.PastCallsNote) {
 			t.Fatalf("no calls, yet told:\n%s", got)
 		}
 	}
@@ -262,10 +263,10 @@ func TestClaudeTextInvokeCallsAreMadeForReal(t *testing.T) {
 		}
 	}
 	// a line that only names the form mid-line, or starts like it, goes on
-	var c textCalls
+	var c claude.TextCalls
 	words := "use <invoke name=\"x\"> to call\n<invoked> later\n<function_call"
-	shown := c.push(words)
-	if held, seen := c.end(); seen || shown+held != words {
+	shown := c.Push(words)
+	if held, seen := c.End(); seen || shown+held != words {
 		t.Fatalf("shown %q, held %q (%v)", shown, held, seen)
 	}
 }

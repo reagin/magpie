@@ -28,6 +28,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
@@ -1203,7 +1204,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("GET "+CAPath, s.caFile)
 	// the Claude Code processes the Claude subscription runs, for magpie
 	// claude-code runs (loopback only)
-	mux.HandleFunc("GET "+ClaudeRunsPath, s.claudeRuns)
+	mux.HandleFunc("GET "+claude.ClaudeRunsPath, s.claudeRuns)
 	// a heap profile of this process, for magpie heap (loopback only)
 	mux.HandleFunc("GET "+HeapPath, s.heapProfile)
 	// a CPU profile of this process over some seconds, for magpie cpu
@@ -1220,13 +1221,13 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("POST /responses/compact", s.responsesCompact)
 	mux.HandleFunc("GET /v1/responses", s.responsesOverHTTP)
 	mux.HandleFunc("GET /responses", s.responsesOverHTTP)
-	mux.HandleFunc("POST /v1/messages", keepsSignIn(s.handle(provider.Anthropic)))
-	mux.HandleFunc("POST /messages", keepsSignIn(s.handle(provider.Anthropic)))
+	mux.HandleFunc("POST /v1/messages", claude.KeepsSignIn(s.handle(provider.Anthropic)))
+	mux.HandleFunc("POST /messages", claude.KeepsSignIn(s.handle(provider.Anthropic)))
 	mux.HandleFunc("POST /v1/systemone", s.serveSystemOne)
 	// Codex's web.run tool (anton on Discord)
 	mux.HandleFunc("POST /v1"+codex.AlphaSearchPath, s.alphaSearch)
 	mux.HandleFunc("POST "+codex.AlphaSearchPath, s.alphaSearch)
-	mux.HandleFunc("POST /v1/messages/count_tokens", keepsSignIn(s.countTokens))
+	mux.HandleFunc("POST /v1/messages/count_tokens", claude.KeepsSignIn(s.countTokens))
 	mux.HandleFunc("POST /v1/images/generations", s.images(false))
 	mux.HandleFunc("POST /images/generations", s.images(false))
 	mux.HandleFunc("POST /v1/images/edits", s.images(true))
@@ -1257,7 +1258,7 @@ func (s *Server) routes() *routeMux {
 	for _, m := range nativeMethods {
 		mux.HandleFunc(m+" "+NativePath+"{provider}/{path...}", s.native)
 	}
-	mux.HandleFunc("POST "+claudeMCPPath+"{token}", s.subscription.mcpCall)
+	mux.HandleFunc("POST "+claude.MCPPath+"{token}", s.subscription.mcpCall)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc(SearchMCPPath, s.searchMCP)
 	mux.HandleFunc(VisionMCPPath, s.visionMCP)
@@ -4137,7 +4138,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// next, once every one asked has failed for itself (briefLeftOf)
 	briefLeft := briefLeftOf(restLeft)
 	var cacheReport *Request
-	if wantsClientCache(r, from) && slices.ContainsFunc(cands, func(c candidate) bool { return c.p.Account != nil && c.p.Account.Agent == "claude" }) {
+	if claude.WantsClientCache(r, from) && slices.ContainsFunc(cands, func(c candidate) bool { return c.p.Account != nil && c.p.Account.Agent == "claude" }) {
 		var err error
 		cacheReport, err = parseAnthropicRequest(body, true)
 		if err != nil {
@@ -4148,7 +4149,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		}
 		// Tool drops are known before a queue or slow run selection can
 		// send streaming headers. Message drops wait for that selection.
-		cacheReport.clientCache.fresh = true
+		cacheReport.clientCache.Fresh = true
 	}
 	shown := aff
 	if len(cands) == 1 && aff.Why != "strict" {
@@ -5279,7 +5280,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if sentBy(c.p) == "claude" {
 				// the entry point its Claude Code run takes, for the
 				// try's row (Try.Entry)
-				ctx, entryOf = withEntry(ctx)
+				ctx, entryOf = claude.WithEntry(ctx)
 			}
 			if autoPicks(c) {
 				// the reply names the pick it went as last (#256: it
@@ -6264,7 +6265,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// (#2956): no account's fault, and each Claude account would wait
 		// for the same room, so none rests, none is asked next, nor this
 		// one again after a moment. Another provider left is asked
-		noRoom := hw.failed() && claudeNoRoom(hw.code(), hw.errBody())
+		noRoom := hw.failed() && claude.NoRoom(hw.code(), hw.errBody())
 		if protected || zdr || noRoom {
 			if other == nil {
 				other = &Try{Status: call.Status, Error: call.Error, errType: call.Usage.ErrType}
@@ -7238,7 +7239,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		// is in a region Anthropic doesn't list (egress.Hold): it goes no
 		// further, and as a request that never left, nobody rests for it
 		// and the next member is asked
-		if err := egress.Hold(r.Context(), claudeProxy(r.Context())); err != nil {
+		if err := egress.Hold(r.Context(), claude.Proxy(r.Context())); err != nil {
 			msg := media.NameOnce(p, err.Error())
 			return writeError(w, from, http.StatusBadGateway, msg), msg
 		}
@@ -7753,7 +7754,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	body = s.withinCap(p, to, path, body)
 	if to == provider.Responses {
 		// whatever the route, Claude's blocks never reach a Responses API
-		body = withoutClaudeSeals(body)
+		body = claude.WithoutClaudeSeals(body)
 	}
 	if to == provider.Responses && !keepsAccessPrograms(p, in) {
 		// Codex's Cyber program, relayed or built, goes to OpenAI alone
@@ -8390,7 +8391,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if proto == provider.Responses {
 		// Claude's blocks magpie gave a Responses client go back to Claude
 		// alone; to this API the item is its summary, as before
-		body = withoutClaudeSeals(body)
+		body = claude.WithoutClaudeSeals(body)
 		// and Mistral's takes only the values its schema has room for
 		// (mistral_responses.go)
 		body = mistralResponsesFit(p, body)
@@ -10564,13 +10565,13 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		// request was built at (effort_variants.go)
 		wire := provider.UpstreamNameAsIn(wires, p.ID, model, p.SentIDAt(model, req.Effort))
 		sent := req
-		if dropsBillingLine(p, to, model, wire) && billingHeader.MatchString(req.System) {
+		if dropsBillingLine(p, to, model, wire) && claude.BillingHeader.MatchString(req.System) {
 			// Claude Code's billing line, which changes every turn, as the
 			// first words of another API's prompt or a vendor's model's:
 			// its prompt cache missed from the first byte (#1600,
 			// billing_line.go)
 			r := *req
-			r.System, sent = withoutBillingHeader(r.System), &r
+			r.System, sent = claude.WithoutBillingHeader(r.System), &r
 		}
 		body, err := buildFor(p, to, sent, model)
 		if err != nil {

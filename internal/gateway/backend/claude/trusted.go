@@ -1,4 +1,4 @@
-package gateway
+package claude
 
 import (
 	"os"
@@ -8,46 +8,46 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// claudeTrusts is whether Claude Code, under the account it is signed in
+// Trusts is whether Claude Code, under the account it is signed in
 // to, runs in folder work without asking whether to trust it, by the
 // answers the user gave it (provider.ClaudeTrustedProjects); err when
 // those can't be read, which is unknown. Either path of work counts, as
 // written and with its links followed: Claude Code keys a folder by the
 // one its working directory has, and a Mac's getcwd says /private/var/…
-// for /var/… (claudeTrustKeys).
-func claudeTrusts(work string) (bool, error) {
+// for /var/… (TrustKeys).
+func Trusts(work string) (bool, error) {
 	projects, err := provider.ClaudeTrustedProjects()
 	if err != nil {
 		return false, err
 	}
-	for _, w := range []string{work, evalSymlinks(work)} {
-		if claudeTrustedBy(projects, filepath.Clean(w)) {
+	for _, w := range []string{work, EvalSymlinks(work)} {
+		if TrustedBy(projects, filepath.Clean(w)) {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// claudeTrustedBy is Claude Code's own trust check (2.1.316, read from its
+// TrustedBy is Claude Code's own trust check (2.1.316, read from its
 // code), for a run in dir: the folder is trusted when the user trusted
 // the main checkout of the repository dir is in (its own root, or for a
 // worktree the checkout it was added from), dir itself when it is in
 // none, or dir or a folder above it up to the root of the repository
 // it is in, never past it: a trusted repository doesn't trust a
 // repository inside it. Outside a repository every folder above counts.
-// Accepting the question records the first of these (claudeTrustKeys'
+// Accepting the question records the first of these (TrustKeys'
 // form), which is why a worktree of a trusted checkout isn't asked about.
-func claudeTrustedBy(projects map[string]bool, dir string) bool {
+func TrustedBy(projects map[string]bool, dir string) bool {
 	root := claudeGitRoot(dir)
 	key := dir
 	if root != "" {
 		key = claudeMainCheckout(root)
 	}
-	if projects[claudeTrustKey(key)] {
+	if projects[TrustKey(key)] {
 		return true
 	}
 	for d := dir; ; {
-		if projects[claudeTrustKey(d)] {
+		if projects[TrustKey(d)] {
 			return true
 		}
 		if d == root {
@@ -106,7 +106,7 @@ func claudeMainCheckout(root string) string {
 	if err != nil {
 		return root
 	}
-	if evalSymlinks(resolveFrom(gitDir, strings.TrimSpace(string(back)))) != filepath.Join(evalSymlinks(root), ".git") {
+	if EvalSymlinks(resolveFrom(gitDir, strings.TrimSpace(string(back)))) != filepath.Join(EvalSymlinks(root), ".git") {
 		return root
 	}
 	if filepath.Base(commonDir) != ".git" {

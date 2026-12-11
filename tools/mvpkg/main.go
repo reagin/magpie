@@ -17,6 +17,7 @@
 //	mvpkg -dir internal/gateway graph [prefix …]                               each file's dependencies
 //	mvpkg -dir internal/gateway -to picture -files a.go [-apply] testsplit      tests of what moves, out of mixed files
 //	mvpkg -dir internal/gateway -files a.go,b.go movable                        what of them needs nothing staying
+//	mvpkg -dir internal/gateway keyed T …                                     name the fields of T's unkeyed literals
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
 package main
@@ -73,6 +74,10 @@ func main() {
 			in = strings.Split(*inFlag, ",")
 		}
 		fmt.Printf("comments rewritten in %d files\n", rewriteComments(*dir, *to, mapping, in))
+		return
+	}
+	if flag.Arg(0) == "keyed" {
+		keyLiterals(*dir, flag.Args()[1:])
 		return
 	}
 	if flag.Arg(0) == "movable" {
@@ -431,6 +436,11 @@ func main() {
 			for i := range st.NumFields() {
 				f := st.Field(i)
 				seen[final(f)] = "field " + f.Name()
+				// an embedded field is named by its type: it can't be
+				// renamed to be exported
+				if n, ok := export[f]; ok && f.Embedded() && n != f.Name() {
+					outward[fmt.Sprintf("%s embeds %s, which the rest uses: name the field first", name, f.Name())]++
+				}
 			}
 		}
 		for i := range named.NumMethods() {

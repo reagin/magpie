@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -22,22 +23,22 @@ import (
 func TestToolSearchLoadKeepsTheRun(t *testing.T) {
 	s := New()
 	b := s.subscription
-	run := &subscriptionRun{bridge: b, token: "tok", pending: map[string]chan mcpToolResult{}, tools: map[string]bool{"ToolSearch": true}}
+	run := &subscriptionRun{bridge: b, token: "tok", pending: map[string]chan claude.MCPToolResult{}, tools: map[string]bool{"ToolSearch": true}}
 	b.runs["tok"] = run
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /cb/{token}", b.mcpCall)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	answer := make(chan mcpToolResult, 1)
+	answer := make(chan claude.MCPToolResult, 1)
 	go func() {
 		res, err := http.Post(srv.URL+"/cb/tok", "application/json", strings.NewReader(`{"tool_call_id":"toolu_1","name":"ToolSearch","arguments":{"query":"select:WebFetch"}}`))
 		if err != nil {
-			answer <- mcpToolResult{}
+			answer <- claude.MCPToolResult{}
 			return
 		}
 		defer res.Body.Close()
-		var r mcpToolResult
+		var r claude.MCPToolResult
 		_ = json.NewDecoder(res.Body).Decode(&r)
 		answer <- r
 	}()
@@ -74,7 +75,7 @@ func TestToolSearchLoadKeepsTheRun(t *testing.T) {
 		s.serveSubscription(w, r, provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &ir.Usage{}, start)
 	}()
 
-	var got mcpToolResult
+	var got claude.MCPToolResult
 	select {
 	case got = <-answer:
 	case <-done:

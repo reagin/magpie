@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
@@ -90,7 +91,7 @@ type caller struct {
 	// hops: the magpies the request was passed on through before this
 	// one (HopsHeader)
 	hops int
-	// cacheTTL is the Claude Code cache lifetime another magpie named
+	// claude.CacheControlTTL is the Claude Code cache lifetime another magpie named
 	// (ClaudeCacheTTLHeader); claudeHere, that the request is Claude
 	// Code's on this computer, whose user's pick is read here
 	// (claudeTTLOf)
@@ -276,10 +277,10 @@ func claudeTTLOf(c caller) string {
 	if c.cacheTTL != "" || !c.claudeHere {
 		return c.cacheTTL
 	}
-	if !claudeSettingsKnown() {
+	if !claude.SettingsKnown() {
 		return ""
 	}
-	if ttl := claudePickedTTL(os.Environ()); ttl != "" {
+	if ttl := claude.PickedTTL(os.Environ()); ttl != "" {
 		return ttl
 	}
 	return "default"

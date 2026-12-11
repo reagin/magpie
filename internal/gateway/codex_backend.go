@@ -22,6 +22,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
 	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
@@ -582,7 +583,7 @@ func sealedCompactHeldError(who access.Identity, model string, writer *provider.
 // first. nil keeps the relay to the sign-in: not paused, or nothing else
 // on, or Codex on an API key.
 func compactOn(r *http.Request, model string) *provider.Provider {
-	if model == "" || strings.Contains(model, "/") || codex.ApiKey(r.Header) || r.Header.Get(AccountHeader) != "" {
+	if model == "" || strings.Contains(model, "/") || codex.APIKey(r.Header) || r.Header.Get(AccountHeader) != "" {
 		return nil
 	}
 	p, _, ok := provider.Resolve("codex/" + model)
@@ -640,7 +641,7 @@ func (s *Server) compactCapped(on *provider.Provider, model string, body []byte,
 
 func codexAccounts(r *http.Request, model string) (string, bool) {
 	h := r.Header
-	if model == "" || strings.Contains(model, "/") || codex.ApiKey(h) {
+	if model == "" || strings.Contains(model, "/") || codex.APIKey(h) {
 		return "", false
 	}
 	id := "codex/" + model
@@ -691,7 +692,7 @@ func codexAccounts(r *http.Request, model string) (string, bool) {
 // whoever sealed it, and was refused there (#2642: the account that
 // compacted it switched off, the one left was sent it).
 func codexSealedFor(r *http.Request, model string, body []byte) (string, bool) {
-	if model == "" || strings.Contains(model, "/") || codex.ApiKey(r.Header) {
+	if model == "" || strings.Contains(model, "/") || codex.APIKey(r.Header) {
 		return "", false
 	}
 	if _, sealed := checkpointOf(body); !sealed {
@@ -803,9 +804,9 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 	w0, body0 := w, body // as they came, for the fallbacks (codexFallBack)
 	// Claude's blocks magpie gave Codex (claudeseal) are Claude's alone:
 	// to OpenAI each item is its summary, as before magpie carried them
-	body = withoutClaudeSeals(body)
+	body = claude.WithoutClaudeSeals(body)
 	base := provider.CodexBase
-	if codex.ApiKey(r.Header) && rest != "/models" {
+	if codex.APIKey(r.Header) && rest != "/models" {
 		base = codex.APIBase
 	}
 	// the account ChatGPT limited till a time it named is not asked again
@@ -951,7 +952,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 	}
 	if rest == "/responses" {
 		imageProvider := ""
-		if !codex.ApiKey(r.Header) {
+		if !codex.APIKey(r.Header) {
 			imageProvider = "codex"
 		}
 		who := "Codex's own sign-in"

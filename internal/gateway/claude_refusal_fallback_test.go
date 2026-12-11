@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -117,9 +118,9 @@ func claudeEvents(t *testing.T, lines []string) []ir.Event {
 // at the first attempt's refusal: "Partial " and a refusal, the answer
 // lost.
 func TestClaudeRefusalFallbackAnswers(t *testing.T) {
-	was := unstreamedQuiet
-	unstreamedQuiet = 50 * time.Millisecond
-	t.Cleanup(func() { unstreamedQuiet = was })
+	was := claude.UnstreamedQuiet
+	claude.UnstreamedQuiet = 50 * time.Millisecond
+	t.Cleanup(func() { claude.UnstreamedQuiet = was })
 	for name, c := range map[string]struct {
 		lines []string
 		text  string
@@ -159,9 +160,9 @@ func TestClaudeRefusalFallbackAnswers(t *testing.T) {
 // refusal, and the reply is a refusal still, its classifier's details
 // with it, for the gateway's refusal handling (refusal_accounts_test.go).
 func TestClaudeRefusalWithNoFallback(t *testing.T) {
-	was := unstreamedQuiet
-	unstreamedQuiet = 50 * time.Millisecond
-	t.Cleanup(func() { unstreamedQuiet = was })
+	was := claude.UnstreamedQuiet
+	claude.UnstreamedQuiet = 50 * time.Millisecond
+	t.Cleanup(func() { claude.UnstreamedQuiet = was })
 	for name, lines := range map[string][]string{
 		"print": joined(refusedAttempt, fallbackRefuses),
 		"tui":   append([]string{tuiRefused}, tuiNoFallback...),

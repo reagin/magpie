@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
@@ -17,9 +18,9 @@ import (
 // when over), what its real process holds left out.
 func giveRSS(t *testing.T, over bool, share int64) {
 	t.Helper()
-	old := claudeRunRSS
-	claudeRunRSS = func(*proc.Tree) (int64, bool) {
-		budget, _ := claudeRunBudget()
+	old := claude.RunRSS
+	claude.RunRSS = func(*proc.Tree) (int64, bool) {
+		budget, _ := claude.RunBudget()
 		budget = budget * share / 2
 		if over {
 			return budget + 1, true
@@ -29,7 +30,7 @@ func giveRSS(t *testing.T, over bool, share int64) {
 	wait := readingsOwned(t)
 	t.Cleanup(func() {
 		wait()
-		claudeRunRSS = old
+		claude.RunRSS = old
 	})
 }
 
@@ -62,10 +63,10 @@ func readingsOwned(t *testing.T) (wait func()) {
 	}
 	r := &testReadings{}
 	readingsNow = r
-	old := sizeUpStart
+	old := claude.SizeUpStart
 	// the app's own start still starts it, so a test of where it runs
 	// tests that
-	sizeUpStart = func(read func()) {
+	claude.SizeUpStart = func(read func()) {
 		r.wg.Add(1)
 		old(func() {
 			defer r.wg.Done()
@@ -74,7 +75,7 @@ func readingsOwned(t *testing.T) (wait func()) {
 	}
 	return func() {
 		r.wait()
-		sizeUpStart = old
+		claude.SizeUpStart = old
 		readingsNow = nil
 	}
 }
@@ -96,7 +97,7 @@ func (r *testReadings) wait() {
 // readingsNow is the readings counted now, nil between tests.
 var readingsNow *testReadings
 
-// A run that holds more than claudeRunBudget once its turn is whole is let
+// A run that holds more than claude.RunBudget once its turn is whole is let
 // go, not kept for the next turn: its session is shelved, and that turn
 // resumes it in a new Claude Code, told only the new message (#3256: one
 // kept for days reached 8 GiB and took the machine down).
@@ -173,20 +174,20 @@ func TestClaudeOversizedParkedRunIsLetGo(t *testing.T) {
 func TestClaudeRunBudgetScalesWithMemory(t *testing.T) {
 	root := t.TempDir()
 	putMeminfo(t, root, "MemTotal:       32505856 kB\n")
-	oldGOOS, oldRoot := memGOOS, memRoot
-	memGOOS, memRoot = "linux", root
-	t.Cleanup(func() { memGOOS, memRoot = oldGOOS, oldRoot })
+	oldGOOS, oldRoot := claude.MemGOOS, claude.MemRoot
+	claude.MemGOOS, claude.MemRoot = "linux", root
+	t.Cleanup(func() { claude.MemGOOS, claude.MemRoot = oldGOOS, oldRoot })
 	budget := func() int64 {
-		runBudget.Once = sync.Once{}
-		n, _ := claudeRunBudget()
+		claude.RunBudgetOnce.Once = sync.Once{}
+		n, _ := claude.RunBudget()
 		return n
 	}
-	t.Cleanup(func() { runBudget.Once = sync.Once{} })
+	t.Cleanup(func() { claude.RunBudgetOnce.Once = sync.Once{} })
 	if n := budget(); n != 32505856<<10/8 {
 		t.Fatalf("31 GiB holds a run of %d MiB", n>>20)
 	}
 	putMeminfo(t, root, "MemTotal:       2097152 kB\n")
-	if n := budget(); n != claudeRunFloor {
+	if n := budget(); n != claude.RunFloor {
 		t.Fatalf("2 GiB holds a run of %d MiB, not the floor", n>>20)
 	}
 	// under 2 GiB the floor would be more than half: a 512 MiB container
@@ -215,8 +216,8 @@ func putMeminfo(t *testing.T, root, text string) {
 func hangRSS(t *testing.T) {
 	t.Helper()
 	hang := make(chan struct{})
-	old := claudeRunRSS
-	claudeRunRSS = func(*proc.Tree) (int64, bool) {
+	old := claude.RunRSS
+	claude.RunRSS = func(*proc.Tree) (int64, bool) {
 		<-hang
 		return 0, false
 	}
@@ -227,7 +228,7 @@ func hangRSS(t *testing.T) {
 	t.Cleanup(func() {
 		release()
 		wait()
-		claudeRunRSS = old
+		claude.RunRSS = old
 	})
 }
 

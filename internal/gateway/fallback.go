@@ -35,6 +35,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
@@ -2095,7 +2096,7 @@ var quotaWords = lazyre.New(`(?i)quota|insufficient|balance|credit|billing|` + p
 // is too long for the model, whose "context_length_exceeded" or "exceeds
 // the maximum" holds quotaWords' "exceeded" (#1944).
 func quotaSaid(msg string) bool {
-	return quotaWords.MatchString(msg) && !tooLong(http.StatusBadRequest, msg) && !strings.Contains(msg, claudeTUIErrLead)
+	return quotaWords.MatchString(msg) && !tooLong(http.StatusBadRequest, msg) && !strings.Contains(msg, claude.TUIErrLead)
 }
 
 // unservedWords are how a vendor says the model isn't one it serves this
@@ -2531,7 +2532,7 @@ func retryable(status int, body []byte) bool {
 		// a conversation too long for the model is as long on every
 		// account of it: the agent is told, and compacts
 		return false
-	case status == http.StatusBadRequest && fastjson.BodyHas(body, claudeTUIErrLead):
+	case status == http.StatusBadRequest && fastjson.BodyHas(body, claude.TUIErrLead):
 		// a tuiRefusal (400) is the same on every account: words quoted
 		// from Claude Code's TUI screen (such as "5-hour usage limit")
 		// must not make the fallback ask the next account
@@ -5732,7 +5733,7 @@ func magpieSaid(msg string) bool {
 func streamStatus(msg string) int {
 	l := strings.ToLower(msg)
 	switch {
-	case strings.Contains(msg, claudeTUIErrLead):
+	case strings.Contains(msg, claude.TUIErrLead):
 		// magpie's own TUI refusal/startup error relayed in a stream is
 		// never an upstream quota, credit, or rate-limit refusal even
 		// when the quoted screen mentions a usage limit

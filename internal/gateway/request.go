@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
@@ -15,12 +16,12 @@ import (
 type Request struct {
 	ir.Request
 
-	// clientCache is non-nil only for a request read with its client's
+	// claude.ClientCache is non-nil only for a request read with its client's
 	// marks: the Claude bridge's explicit opt-in, and a Messages ask
 	// translated to an Anthropic upstream (parseTranslated, #4571).
-	clientCache *clientCache
+	clientCache *claude.ClientCache
 
-	// cacheTTL is how long a Claude bridge run started for the request
+	// claude.CacheControlTTL is how long a Claude bridge run started for the request
 	// keeps its prompt cache (claudeRunTTL), which the marks magpie adds
 	// follow (runMark); "" is an hour
 	cacheTTL string
@@ -50,13 +51,13 @@ type Request struct {
 	// envElsewhere: the caller's instructions name a working directory the
 	// Claude bridge's run is not in (a client on another computer, or in
 	// Windows with Claude Code in WSL), so the run's own prompt describes
-	// another machine than the one the tools run on (envElsewhereNote).
+	// another machine than the one the tools run on (claude.EnvElsewhereNote).
 	envElsewhere bool
 
 	// envInTurns: that working directory is named in a message (Claude
 	// Code's environment as a {role: "system"} message, or as a
 	// <system-reminder> in the user's turn), not in the caller's
-	// instructions (envTurnsNote).
+	// instructions (claude.EnvTurnsNote).
 	envInTurns bool
 
 	// envDir: that working directory, as the caller names it.
@@ -65,7 +66,7 @@ type Request struct {
 	// envUnknown: the caller is on another computer (remoteCaller) and its
 	// instructions name no working directory, so the run's own prompt
 	// describes a machine no tool runs on, and nothing says which does
-	// (envUnknownNote).
+	// (claude.EnvUnknownNote).
 	envUnknown bool
 
 	// remoteCaller: the request came from another computer (not local).
@@ -83,7 +84,7 @@ type Request struct {
 	// branch, for the Claude bridge, is the session of the run whose
 	// reply made the calls this request answers after another request
 	// did: its run branches off it there (subscriptionBridge.branch).
-	branch *savedSession
+	branch *claude.SavedSession
 
 	// runTold, for the Claude bridge, sets what a run started for this
 	// request is told (its tools, magpie's search and answer tools)

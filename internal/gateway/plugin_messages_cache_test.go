@@ -223,7 +223,7 @@ func TestTranslatedWithMarksTakesSignaturesOffCallIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.clientCache == nil || req.clientCache.tail != "1h" {
+	if req.clientCache == nil || req.clientCache.Tail != "1h" {
 		t.Fatalf("not read with its marks: %+v", req.clientCache)
 	}
 	call, result := req.Messages[1].Parts[0], req.Messages[2].Parts[0]

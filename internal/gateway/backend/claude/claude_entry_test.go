@@ -1,4 +1,4 @@
-package gateway
+package claude
 
 import (
 	"context"
@@ -9,18 +9,18 @@ import (
 // interactive mode, or -p and why, the last run's when it was started
 // again, and nothing for a try that ran none.
 func TestEntryNoted(t *testing.T) {
-	ctx, entry := withEntry(context.Background())
+	ctx, entry := WithEntry(context.Background())
 	if e, w := entry(); e != "" || w != "" {
 		t.Fatalf("before any run: %q %q", e, w)
 	}
-	noteEntry(ctx, false, "third-party")
+	NoteEntry(ctx, false, "third-party")
 	if e, w := entry(); e != "print" || w != "third-party" {
 		t.Fatalf("-p for a refused prompt: %q %q", e, w)
 	}
-	noteEntry(ctx, true, "")
+	NoteEntry(ctx, true, "")
 	if e, w := entry(); e != "tui" || w != "" {
 		t.Fatalf("started again in the interactive mode: %q %q", e, w)
 	}
 	// a context that carries no note is told nothing, and doesn't panic
-	noteEntry(context.Background(), true, "")
+	NoteEntry(context.Background(), true, "")
 }

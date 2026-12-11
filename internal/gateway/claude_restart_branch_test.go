@@ -7,15 +7,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
 func cleanShelfForTest(t *testing.T) {
 	t.Helper()
-	path := shelfPath()
+	path := claude.ShelfPath()
 	reset := func() {
 		os.Remove(path)
-		shelfRead.Delete(path)
+		claude.ShelfRead.Delete(path)
 	}
 	reset()
 	t.Cleanup(reset)
@@ -23,7 +24,7 @@ func cleanShelfForTest(t *testing.T) {
 
 func shelfHas(t *testing.T, want ...string) {
 	t.Helper()
-	data, err := os.ReadFile(shelfPath())
+	data, err := os.ReadFile(claude.ShelfPath())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,7 @@ func shelfHas(t *testing.T, want ...string) {
 func parked(run *subscriptionRun) {
 	run.mu.Lock()
 	run.parkedAt = time.Now()
-	run.pending = map[string]chan mcpToolResult{"toolu_ask": make(chan mcpToolResult)}
+	run.pending = map[string]chan claude.MCPToolResult{"toolu_ask": make(chan claude.MCPToolResult)}
 	run.mu.Unlock()
 }
 
@@ -58,8 +59,8 @@ func TestClaudeRestartEndedAnswerBranches(t *testing.T) {
 	if got == nil {
 		t.Fatalf("the answer found no branch after the restart: %s", why)
 	}
-	if got.cut != "a-call" || got.cutBefore || len(got.since) != 1 || got.since[0].Parts[0].Kind != ir.ToolResult {
-		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.cut, got.cutBefore, len(got.since))
+	if got.Cut != "a-call" || got.CutBefore || len(got.Since) != 1 || got.Since[0].Parts[0].Kind != ir.ToolResult {
+		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.Cut, got.CutBefore, len(got.Since))
 	}
 }
 
@@ -79,8 +80,8 @@ func TestClaudeRestartParkedResultsBranch(t *testing.T) {
 	if got == nil {
 		t.Fatalf("the parked run's results found no branch after the restart: %s", why)
 	}
-	if got.cut != "a-call" || got.cutBefore || len(got.since) != 1 {
-		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.cut, got.cutBefore, len(got.since))
+	if got.Cut != "a-call" || got.CutBefore || len(got.Since) != 1 {
+		t.Fatalf("branch = cut %q before %v, %d messages told; want cut after a-call, told the result only", got.Cut, got.CutBefore, len(got.Since))
 	}
 }
 
@@ -116,14 +117,14 @@ func TestClaudeRestartRetryBranches(t *testing.T) {
 	}
 	own := "claude\x00u"
 	convKey := ""
-	if keys := conversationKeys(own, req.Messages); len(keys) > 0 {
+	if keys := claude.ConversationKeys(own, req.Messages); len(keys) > 0 {
 		convKey = keys[len(keys)-1]
 	}
 	b := newSubscriptionBridge()
 	run := &subscriptionRun{
 		bridge: b, token: "restart-retry",
 		sessionID: sid, sessions: []string{dir},
-		convKey: convKey, told: historyKey(req.Messages), lean: req.leanPrompt,
+		convKey: convKey, told: claude.HistoryKey(req.Messages), lean: req.leanPrompt,
 		backLine: "a1", backMsg: "msg_1", started: time.Now(), tui: true,
 	}
 	run.owner.Store(&own)
@@ -138,8 +139,8 @@ func TestClaudeRestartRetryBranches(t *testing.T) {
 	if got == nil {
 		t.Fatal("the retry found no saved branch after the restart")
 	}
-	if len(got.since) != 1 || got.since[0].Parts[0].Text != "and run the tests" {
-		t.Fatalf("the retry was told %d messages, want its turn alone", len(got.since))
+	if len(got.Since) != 1 || got.Since[0].Parts[0].Text != "and run the tests" {
+		t.Fatalf("the retry was told %d messages, want its turn alone", len(got.Since))
 	}
 }
 
@@ -160,13 +161,13 @@ func TestClaudeRestartRetryKeepsConversationBoundary(t *testing.T) {
 		},
 	}
 	own := "claude\x00u"
-	keys := conversationKeys(own, req.Messages)
+	keys := claude.ConversationKeys(own, req.Messages)
 	if len(keys) == 0 {
 		t.Fatal("the request has no conversation key")
 	}
 	validConv := keys[len(keys)-1]
 	otherConv := ""
-	if other := conversationKeys(own, []ir.Message{user("another conversation")}); len(other) > 0 {
+	if other := claude.ConversationKeys(own, []ir.Message{user("another conversation")}); len(other) > 0 {
 		otherConv = other[len(other)-1]
 	}
 	for _, c := range []struct {
@@ -195,7 +196,7 @@ func TestClaudeRestartRetryKeepsConversationBoundary(t *testing.T) {
 				}
 				run := &subscriptionRun{
 					bridge: b, token: token, sessionID: sid, sessions: []string{dir},
-					convKey: conv, told: historyKey(req.Messages), lean: req.leanPrompt,
+					convKey: conv, told: claude.HistoryKey(req.Messages), lean: req.leanPrompt,
 					backLine: token + "-line", backMsg: token + "-msg", started: started, tui: true,
 				}
 				run.owner.Store(&own)
@@ -216,8 +217,8 @@ func TestClaudeRestartRetryKeepsConversationBoundary(t *testing.T) {
 			if got == nil {
 				t.Fatal("the retry found no saved branch after the restart")
 			}
-			if len(got.sessions) != 1 || got.sessions[0] != validDir {
-				t.Fatalf("the retry used sessions %v, want the request's conversation in %s", got.sessions, validDir)
+			if len(got.Sessions) != 1 || got.Sessions[0] != validDir {
+				t.Fatalf("the retry used sessions %v, want the request's conversation in %s", got.Sessions, validDir)
 			}
 		})
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -89,7 +90,7 @@ func TestClaudeSetupTokenReachesItsOwnRunsOnly(t *testing.T) {
 	}
 
 	// the bridge's env is built the same way
-	env := inClaudeDir([]string{"CLAUDE_CODE_OAUTH_TOKEN=leaked", "PATH=/bin"}, dir)
+	env := claude.InClaudeDir([]string{"CLAUDE_CODE_OAUTH_TOKEN=leaked", "PATH=/bin"}, dir)
 	n := 0
 	for _, e := range env {
 		if strings.HasPrefix(e, "CLAUDE_CODE_OAUTH_TOKEN=") {

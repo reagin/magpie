@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -34,7 +35,7 @@ func TestClaudeSubscriptionReplySaysEachWindowsStatus(t *testing.T) {
 		t.Helper()
 		s := New()
 		start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
-			run := &subscriptionRun{bridge: s.subscription, token: "st", pending: map[string]chan mcpToolResult{}}
+			run := &subscriptionRun{bridge: s.subscription, token: "st", pending: map[string]chan claude.MCPToolResult{}}
 			run.owner.Store(&owner)
 			events := run.attach()
 			go run.readOutput(strings.NewReader(strings.Join(lines, "\n") + "\n"))

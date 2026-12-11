@@ -38,6 +38,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
@@ -512,7 +513,7 @@ func (s *Server) review(req *http.Request, c *Request, model string) (redo bool,
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code >= 300 {
 		err = fmt.Errorf("%s: %d %s", model, w.Code, provider.APIError(w.Body.Bytes(), http.StatusText(w.Code)))
-		log.Printf("review: asking %s failed in %s, the reply goes as it is: %s", model, time.Since(began).Round(time.Millisecond), logSafe(err.Error()))
+		log.Printf("review: asking %s failed in %s, the reply goes as it is: %s", model, time.Since(began).Round(time.Millisecond), claude.LogSafe(err.Error()))
 		return false, "", err
 	}
 	var said bytes.Buffer

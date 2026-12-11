@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -24,23 +25,23 @@ import (
 )
 
 // freshRoom gives the test a claudeRoom of its own, at most runs at once
-// (claudeRunsMost in settings), what the machine's memory holds left out.
+// (claude.RunsMost in settings), what the machine's memory holds left out.
 func freshRoom(t *testing.T, most int) {
 	t.Helper()
 	old := claudeRoom
 	claudeRoom = &claudeRoomT{freed: make(chan struct{})}
-	memRuns.Lock()
-	known, n, why := memRuns.known, memRuns.n, memRuns.why
-	memRuns.known, memRuns.n, memRuns.why = true, 0, ""
-	memRuns.Unlock()
+	claude.MemRuns.Lock()
+	known, n, why := claude.MemRuns.Known, claude.MemRuns.N, claude.MemRuns.Why
+	claude.MemRuns.Known, claude.MemRuns.N, claude.MemRuns.Why = true, 0, ""
+	claude.MemRuns.Unlock()
 	// the package's tests share one settings.json: the bound is put back
 	// as it was, or later tests' runs wait for room
 	was := settings.Load().ClaudeRunsMost
 	t.Cleanup(func() {
 		claudeRoom = old
-		memRuns.Lock()
-		memRuns.known, memRuns.n, memRuns.why = known, n, why
-		memRuns.Unlock()
+		claude.MemRuns.Lock()
+		claude.MemRuns.Known, claude.MemRuns.N, claude.MemRuns.Why = known, n, why
+		claude.MemRuns.Unlock()
 		setRunsMost(t, was)
 	})
 	// a run let go as the test ends reads claudeRoom: its readings end
@@ -49,7 +50,7 @@ func freshRoom(t *testing.T, most int) {
 	setRunsMost(t, most)
 }
 
-// setRunsMost sets claudeRunsMost, the rest of settings.json as it is.
+// setRunsMost sets claude.RunsMost, the rest of settings.json as it is.
 func setRunsMost(t *testing.T, n int) {
 	t.Helper()
 	s := settings.Load()
@@ -167,15 +168,15 @@ func TestClaudeRoomLetsAnIdleRunGoAndItResumes(t *testing.T) {
 	}
 }
 
-// With no run to let go and none ending, a turn waits claudeRoomWait and
+// With no run to let go and none ending, a turn waits claude.RoomWait and
 // is answered 503, which routing passes to the next account, with what
 // held it and how to change it; once room is freed, the next turn runs.
 func TestClaudeRoomFullIs503(t *testing.T) {
 	h := newScriptHarness(t, "ok", "")
 	freshRoom(t, 1)
-	old := claudeRoomWait
-	claudeRoomWait = 50 * time.Millisecond
-	t.Cleanup(func() { claudeRoomWait = old })
+	old := claude.RoomWait
+	claude.RoomWait = 50 * time.Millisecond
+	t.Cleanup(func() { claude.RoomWait = old })
 	release, err := claudeRoom.take(context.Background(), "a test holding the room")
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +185,7 @@ func TestClaudeRoomFullIs503(t *testing.T) {
 	if code != 503 || !strings.Contains(msg, "1 Claude Code processes are running") || !strings.Contains(msg, "claudeRunsMost") {
 		t.Fatalf("%d %s", code, msg)
 	}
-	if !claudeNoRoom(code, []byte(msg)) {
+	if !claude.NoRoom(code, []byte(msg)) {
 		t.Fatal("routing doesn't know a full room's 503")
 	}
 	if n := len(h.runs()); n != 0 {
@@ -259,11 +260,11 @@ func TestClaudeMemRunsFromTheCgroup(t *testing.T) {
 		"sys/fs/cgroup/system.slice/magpie.service/memory.high": "max\n",
 		"sys/fs/cgroup/system.slice/memory.max":                 "max\n",
 	})
-	limit, why := memLimit("linux", root)
+	limit, why := claude.MemLimit("linux", root)
 	if limit != 536870912 || !strings.Contains(why, "memory.max") {
 		t.Fatalf("limit %d (%s)", limit, why)
 	}
-	if n := runsFor(limit); n != 2 {
+	if n := claude.RunsFor(limit); n != 2 {
 		t.Fatalf("512 MiB holds %d", n)
 	}
 
@@ -273,11 +274,11 @@ func TestClaudeMemRunsFromTheCgroup(t *testing.T) {
 		"proc/self/cgroup":                    "0::/user.slice\n",
 		"sys/fs/cgroup/user.slice/memory.max": "max\n",
 	})
-	limit, why = memLimit("linux", root)
+	limit, why = claude.MemLimit("linux", root)
 	if limit != 987728<<10 || why != "MemTotal" {
 		t.Fatalf("limit %d (%s)", limit, why)
 	}
-	if n := runsFor(limit); n != 5 {
+	if n := claude.RunsFor(limit); n != 5 {
 		t.Fatalf("964 MiB holds %d", n)
 	}
 
@@ -287,15 +288,15 @@ func TestClaudeMemRunsFromTheCgroup(t *testing.T) {
 		"proc/self/cgroup": "12:memory:/docker/abc\n11:cpu,cpuacct:/docker/abc\n",
 		"sys/fs/cgroup/memory/memory.limit_in_bytes": "1073741824\n",
 	})
-	if limit, why = memLimit("linux", root); limit != 1<<30 {
+	if limit, why = claude.MemLimit("linux", root); limit != 1<<30 {
 		t.Fatalf("v1 limit %d (%s)", limit, why)
 	}
-	if n := runsFor(limit); n != 6 {
+	if n := claude.RunsFor(limit); n != 6 {
 		t.Fatalf("1 GiB holds %d", n)
 	}
 
 	// so little the reserve takes it all: 1 still runs
-	if n := runsFor(200 << 20); n != 1 {
+	if n := claude.RunsFor(200 << 20); n != 1 {
 		t.Fatalf("200 MiB holds %d", n)
 	}
 }
@@ -312,7 +313,7 @@ func TestClaudeMemWalkEndsAtRoot(t *testing.T) {
 	var limit int64
 	var why string
 	go func() {
-		limit, why = memLimit("linux", root)
+		limit, why = claude.MemLimit("linux", root)
 		close(done)
 	}()
 	select {
@@ -328,22 +329,22 @@ func TestClaudeMemWalkEndsAtRoot(t *testing.T) {
 // Memory not read is not known, and bounds nothing: never 0 or 1 places
 // from files that weren't there, nor on another system.
 func TestClaudeMemRunsUnknownBoundsNothing(t *testing.T) {
-	if limit, _ := memLimit("linux", t.TempDir()); limit != 0 {
+	if limit, _ := claude.MemLimit("linux", t.TempDir()); limit != 0 {
 		t.Fatalf("nothing readable gave %d", limit)
 	}
 	root := memFixture(t, map[string]string{"proc/meminfo": "MemTotal:  987728 kB\n"})
-	if limit, _ := memLimit("darwin", root); limit != 0 {
+	if limit, _ := claude.MemLimit("darwin", root); limit != 0 {
 		t.Fatalf("darwin gave %d", limit)
 	}
 	testenv.SetHome(t, t.TempDir())
 	freshRoom(t, 0)
-	memRuns.Lock()
-	memRuns.known = false
-	memRuns.Unlock()
-	oldGOOS, oldRoot := memGOOS, memRoot
-	memGOOS, memRoot = "linux", t.TempDir()
-	t.Cleanup(func() { memGOOS, memRoot = oldGOOS, oldRoot })
-	if n, why := claudeRunsMost(); n != 0 {
+	claude.MemRuns.Lock()
+	claude.MemRuns.Known = false
+	claude.MemRuns.Unlock()
+	oldGOOS, oldRoot := claude.MemGOOS, claude.MemRoot
+	claude.MemGOOS, claude.MemRoot = "linux", t.TempDir()
+	t.Cleanup(func() { claude.MemGOOS, claude.MemRoot = oldGOOS, oldRoot })
+	if n, why := claude.RunsMost(); n != 0 {
 		t.Fatalf("unknown memory bounded runs to %d (%s)", n, why)
 	}
 }
@@ -354,41 +355,41 @@ func TestClaudeMemRunsUnknownBoundsNothing(t *testing.T) {
 // such a root, so each read the test machine's (#5118: a Codex turn's
 // limit on an "unknown" machine was 998 MiB on ubuntu CI, 1994 MiB on WSL).
 func TestAFixtureRootIsNotThisComputer(t *testing.T) {
-	oldGOOS, oldRoot := memGOOS, memRoot
-	memGOOS, memRoot = runtime.GOOS, t.TempDir()
-	t.Cleanup(func() { memGOOS, memRoot = oldGOOS, oldRoot })
+	oldGOOS, oldRoot := claude.MemGOOS, claude.MemRoot
+	claude.MemGOOS, claude.MemRoot = runtime.GOOS, t.TempDir()
+	t.Cleanup(func() { claude.MemGOOS, claude.MemRoot = oldGOOS, oldRoot })
 	if n, why := bodyRoomSize(); n != 0 {
 		t.Errorf("body room %d MiB (%s), want none", n>>20, why)
 	}
-	runBudget.Once = sync.Once{}
-	t.Cleanup(func() { runBudget.Once = sync.Once{} })
-	if n, why := claudeRunBudget(); n != claudeRunUnknown {
-		t.Errorf("run budget %d MiB (%s), want the unknown %d MiB", n>>20, why, claudeRunUnknown>>20)
+	claude.RunBudgetOnce.Once = sync.Once{}
+	t.Cleanup(func() { claude.RunBudgetOnce.Once = sync.Once{} })
+	if n, why := claude.RunBudget(); n != claude.RunUnknown {
+		t.Errorf("run budget %d MiB (%s), want the unknown %d MiB", n>>20, why, claude.RunUnknown>>20)
 	}
 	if n := codexBodyLimit(); n != defaultBodyLimit {
 		t.Errorf("Codex turn limit %d MiB, want %d MiB", n>>20, defaultBodyLimit>>20)
 	}
 }
 
-// The user's claudeRunsMost wins over what the memory holds.
+// The user's claude.RunsMost wins over what the memory holds.
 func TestClaudeRunsMostTheUsersOwn(t *testing.T) {
 	testenv.SetHome(t, t.TempDir())
 	freshRoom(t, 0)
-	memRuns.Lock()
-	memRuns.known = false
-	memRuns.Unlock()
-	oldGOOS, oldRoot := memGOOS, memRoot
-	memGOOS, memRoot = "linux", memFixture(t, map[string]string{
+	claude.MemRuns.Lock()
+	claude.MemRuns.Known = false
+	claude.MemRuns.Unlock()
+	oldGOOS, oldRoot := claude.MemGOOS, claude.MemRoot
+	claude.MemGOOS, claude.MemRoot = "linux", memFixture(t, map[string]string{
 		"proc/meminfo":     "MemTotal:         987728 kB\n",
 		"proc/self/cgroup": "0::/system.slice/magpie.service\n",
 		"sys/fs/cgroup/system.slice/magpie.service/memory.max": "536870912\n",
 	})
-	t.Cleanup(func() { memGOOS, memRoot = oldGOOS, oldRoot })
-	if n, why := claudeRunsMost(); n != 2 || !strings.Contains(why, "512 MiB") {
+	t.Cleanup(func() { claude.MemGOOS, claude.MemRoot = oldGOOS, oldRoot })
+	if n, why := claude.RunsMost(); n != 2 || !strings.Contains(why, "512 MiB") {
 		t.Fatalf("auto: %d (%s)", n, why)
 	}
 	setRunsMost(t, 5)
-	if n, why := claudeRunsMost(); n != 5 || !strings.Contains(why, "settings") {
+	if n, why := claude.RunsMost(); n != 5 || !strings.Contains(why, "settings") {
 		t.Fatalf("the user's 5 gave %d (%s)", n, why)
 	}
 }
@@ -401,9 +402,9 @@ func TestClaudeNoRoomPassesOnAndRestsNobody(t *testing.T) {
 	fresh(t)
 	claudeMadeFirst(t, false) // two Claude accounts
 	freshRoom(t, 1)
-	old := claudeRoomWait
-	claudeRoomWait = 50 * time.Millisecond
-	t.Cleanup(func() { claudeRoomWait = old })
+	old := claude.RoomWait
+	claude.RoomWait = 50 * time.Millisecond
+	t.Cleanup(func() { claude.RoomWait = old })
 	release, err := claudeRoom.take(context.Background(), "a test holding the room")
 	if err != nil {
 		t.Fatal(err)
@@ -442,7 +443,7 @@ func TestClaudeNoRoomPassesOnAndRestsNobody(t *testing.T) {
 	noneRested(t, "claude")
 
 	w = post("claude/claude-sonnet-5")
-	if w.Code != 503 || !strings.Contains(w.Body.String(), claudeNoRoomSaid) {
+	if w.Code != 503 || !strings.Contains(w.Body.String(), claude.NoRoomSaid) {
 		t.Fatalf("alone: %d %s", w.Code, w.Body)
 	}
 	if tries := s.trace.routes[len(s.trace.routes)-1].Tries; len(tries) != 1 {
@@ -453,21 +454,21 @@ func TestClaudeNoRoomPassesOnAndRestsNobody(t *testing.T) {
 
 // A lead conversation waiting on its subagents' Task calls holds a Claude
 // Code doing nothing, and each subagent needs one of its own: once the
-// lead has waited roomParkLongest, a subagent waiting for room has its
-// place, well before parkLongest and claudeRoomWait. Kept until
+// lead has waited claude.RoomParkLongest, a subagent waiting for room has its
+// place, well before parkLongest and claude.RoomWait. Kept until
 // parkLongest, the lead held the room while its subagents waited 2
 // minutes and were answered 503 (Wing8Aqua on X). A lead parked less
 // than that keeps its run.
 func TestClaudeRoomLetsALeadWaitingOnSubagentsGo(t *testing.T) {
 	fakeClaudeCalling(t)
 	freshRoom(t, 1)
-	oldWait, oldLook, oldPark := claudeRoomWait, roomLook, roomParkLongest
-	roomLook = 20 * time.Millisecond
-	t.Cleanup(func() { claudeRoomWait, roomLook, roomParkLongest = oldWait, oldLook, oldPark })
+	oldWait, oldLook, oldPark := claude.RoomWait, claude.RoomLook, claude.RoomParkLongest
+	claude.RoomLook = 20 * time.Millisecond
+	t.Cleanup(func() { claude.RoomWait, claude.RoomLook, claude.RoomParkLongest = oldWait, oldLook, oldPark })
 
 	t.Run("parked past roomParkLongest", func(t *testing.T) {
-		claudeRoomWait = 30 * time.Second // parkLongest's 5 minutes would run past it
-		roomParkLongest = 100 * time.Millisecond
+		claude.RoomWait = 30 * time.Second // parkLongest's 5 minutes would run past it
+		claude.RoomParkLongest = 100 * time.Millisecond
 		s := New()
 		t.Cleanup(s.subscription.abortAll)
 		lead := askForCall(t, s, context.Background(), "lead: start three subagents")
@@ -487,8 +488,8 @@ func TestClaudeRoomLetsALeadWaitingOnSubagentsGo(t *testing.T) {
 		}
 	})
 	t.Run("parked a moment", func(t *testing.T) {
-		claudeRoomWait = 300 * time.Millisecond
-		roomParkLongest = time.Hour
+		claude.RoomWait = 300 * time.Millisecond
+		claude.RoomParkLongest = time.Hour
 		s := New()
 		t.Cleanup(s.subscription.abortAll)
 		lead := askForCall(t, s, context.Background(), "lead: read a file")
@@ -499,7 +500,7 @@ func TestClaudeRoomLetsALeadWaitingOnSubagentsGo(t *testing.T) {
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"another conversation"}]}`
 		var u ir.Usage
 		code, msg := s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, p, "claude-sonnet-5", []byte(body), &u)
-		if code != 503 || !strings.Contains(msg, claudeNoRoomSaid) {
+		if code != 503 || !strings.Contains(msg, claude.NoRoomSaid) {
 			t.Fatalf("%d %s", code, msg)
 		}
 		if !alive(lead) {

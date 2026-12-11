@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -66,8 +67,8 @@ func tuiThirdPartyHarness(t *testing.T, hold, print string) (*resumeHarness, str
 fi
 ` + print
 	h := newScriptHarness(t, "ok", start)
-	claudeTUIRuns = true
-	t.Cleanup(func() { claudeTUIRuns = false })
+	claude.TUIRuns = true
+	t.Cleanup(func() { claude.TUIRuns = false })
 	started := filepath.Join(t.TempDir(), "started")
 	helper := filepath.Join(t.TempDir(), "magpie")
 	testenv.Program(t, helper, `#!/bin/sh
@@ -78,8 +79,8 @@ export MG_TEST_TUI
 shift; claude=$1; shift
 exec "$claude" "$@"
 `)
-	claudeTUIHelper = helper
-	t.Cleanup(func() { claudeTUIHelper = "" })
+	claude.TUIHelper = helper
+	t.Cleanup(func() { claude.TUIHelper = "" })
 	return h, started
 }
 
@@ -141,7 +142,7 @@ func TestClaudeTUIThirdPartyRefusalRedoneAsPrint(t *testing.T) {
 			if code != 200 || !strings.Contains(body, "ok") {
 				t.Fatalf("%d %.300s %.400s", code, msg, body)
 			}
-			if strings.Contains(body, thirdPartyWords) || u.ErrType != "" {
+			if strings.Contains(body, claude.ThirdPartyWords) || u.ErrType != "" {
 				t.Fatalf("the client, or its usage row, has the refusal: %q %s", u.ErrType, body)
 			}
 			if n := helperStarts(started); n != 1 {
@@ -150,7 +151,7 @@ func TestClaudeTUIThirdPartyRefusalRedoneAsPrint(t *testing.T) {
 			if runs := h.runs(); len(runs) != 2 {
 				t.Fatalf("%d runs, want two: the interactive mode's, then claude -p", len(runs))
 			}
-			if claudeTUIOn() == false || settings.Load().ClaudePrintMode {
+			if claude.TUIOn() == false || settings.Load().ClaudePrintMode {
 				t.Fatal("the user's setting changed")
 			}
 		})
@@ -202,7 +203,7 @@ fi
 `
 	h, started := tuiThirdPartyHarness(t, "", print)
 	code, msg, body, _ := askThirdParty(t, h, piSystem(t, "/w"), false)
-	if code != 400 || !strings.Contains(msg, thirdPartyWords) || !strings.Contains(body, "run as claude -p") {
+	if code != 400 || !strings.Contains(msg, claude.ThirdPartyWords) || !strings.Contains(body, "run as claude -p") {
 		t.Fatalf("%d %.300s %.300s", code, msg, body)
 	}
 	if n := helperStarts(started); n != 1 {
@@ -224,12 +225,12 @@ fi
 // not asked again: the client has the reply's start already. Its agent's
 // next turn runs as claude -p.
 func TestClaudeTUIThirdPartyRefusalAfterStartNotRedone(t *testing.T) {
-	heard, every := bridgeHeardAfter, keepaliveEvery
-	bridgeHeardAfter, keepaliveEvery = 0, 20*time.Millisecond
-	t.Cleanup(func() { bridgeHeardAfter, keepaliveEvery = heard, every })
+	heard, every := claude.BridgeHeardAfter, keepaliveEvery
+	claude.BridgeHeardAfter, keepaliveEvery = 0, 20*time.Millisecond
+	t.Cleanup(func() { claude.BridgeHeardAfter, keepaliveEvery = heard, every })
 	h, started := tuiThirdPartyHarness(t, "sleep 1", "")
 	code, _, body, _ := askThirdParty(t, h, piSystem(t, "/w"), true)
-	if code != 200 || !strings.Contains(body, "message_start") || !strings.Contains(body, thirdPartyWords) {
+	if code != 200 || !strings.Contains(body, "message_start") || !strings.Contains(body, claude.ThirdPartyWords) {
 		t.Fatalf("%d %.400s", code, body)
 	}
 	if runs := len(h.runs()); runs != 1 {
@@ -253,7 +254,7 @@ func TestClaudeTUIThirdPartyRefusalAfterWordsNotRedone(t *testing.T) {
 		t.Run(map[bool]string{false: "whole", true: "stream"}[stream], func(t *testing.T) {
 			h, started := tuiThirdPartyHarness(t, said, "")
 			code, _, body, _ := askThirdParty(t, h, piSystem(t, "/w"), stream)
-			if !strings.Contains(body, thirdPartyWords) || !stream && code != 400 {
+			if !strings.Contains(body, claude.ThirdPartyWords) || !stream && code != 400 {
 				t.Fatalf("%d %.400s", code, body)
 			}
 			if runs := len(h.runs()); runs != 1 {

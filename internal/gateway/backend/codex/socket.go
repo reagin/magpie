@@ -417,8 +417,8 @@ func LimitHeaders(h http.Header, frame []byte) {
 	}
 }
 
-// SseEvent is a frame as the HTTP route sends it.
-func SseEvent(kind string, frame []byte) []byte {
+// SSEEvent is a frame as the HTTP route sends it.
+func SSEEvent(kind string, frame []byte) []byte {
 	if bytes.ContainsAny(frame, "\r\n") {
 		var b bytes.Buffer
 		if json.Compact(&b, frame) == nil {

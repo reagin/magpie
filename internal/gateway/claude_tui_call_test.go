@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -26,12 +27,12 @@ type tuiCalls struct {
 
 func newTUICalls(t *testing.T) *tuiCalls {
 	t.Helper()
-	for v, d := range map[*time.Duration]time.Duration{&callFirst: 50 * time.Millisecond, &unstreamedQuiet: 50 * time.Millisecond} {
+	for v, d := range map[*time.Duration]time.Duration{&claude.CallFirst: 50 * time.Millisecond, &claude.UnstreamedQuiet: 50 * time.Millisecond} {
 		was := *v
 		*v = d
 		t.Cleanup(func() { *v = was })
 	}
-	run := &subscriptionRun{tui: true, model: "claude-haiku-5-5", pending: map[string]chan mcpToolResult{}}
+	run := &subscriptionRun{tui: true, model: "claude-haiku-5-5", pending: map[string]chan claude.MCPToolResult{}}
 	c := &tuiCalls{t: t, run: run, bridge: &subscriptionBridge{runs: map[string]*subscriptionRun{"run": run}, calls: map[string]*subscriptionRun{}}, called: map[string]chan struct{}{}}
 	run.attach() // the first reply's
 	pr, pw := io.Pipe()
@@ -95,7 +96,7 @@ func (c *tuiCalls) answer(id string) chan ir.Event {
 	if waiter == nil {
 		c.t.Fatalf("%s isn't waiting", id)
 	}
-	waiter <- mcpToolResult{Content: []map[string]any{{"type": "text", "text": "result of " + id}}}
+	waiter <- claude.MCPToolResult{Content: []map[string]any{{"type": "text", "text": "result of " + id}}}
 	close(waiter)
 	select {
 	case <-c.called[id]:
@@ -220,7 +221,7 @@ func TestClaudeTUICallAfterItsMessage(t *testing.T) {
 	if text != "reading" || len(calls) != 1 || calls[0] != `toolu_a{"p":1}` || stop != "tool_use" {
 		t.Fatalf("first reply %q %v %q:\n%s", text, calls, stop, raw)
 	}
-	time.Sleep(3 * callFirst) // the call's own turn to tell the client passes
+	time.Sleep(3 * claude.CallFirst) // the call's own turn to tell the client passes
 	seg := c.answer("toolu_a")
 	c.write(tuiRow("msg_ans", `{"type":"text","text":"done"}`, "end_turn", 7), tuiDone)
 	text, calls, stop, out, raw := c.reply(seg)
@@ -284,8 +285,8 @@ func TestClaudeTUICallWithNoInputYetWaitsForItsMessage(t *testing.T) {
 		t.Fatalf("first reply %v:\n%s", calls, raw)
 	}
 	seg := c.answer("toolu_a")
-	c.call("toolu_b", "")     // its input not written yet: no arguments at all
-	time.Sleep(3 * callFirst) // the call's own turn to tell the client passes
+	c.call("toolu_b", "")            // its input not written yet: no arguments at all
+	time.Sleep(3 * claude.CallFirst) // the call's own turn to tell the client passes
 	c.write(
 		tuiRow("msg_late", tuiCall("toolu_a", 1), "tool_use", 40),
 		tuiRow("msg_late", tuiCall("toolu_b", 2), "tool_use", 40),
@@ -314,7 +315,7 @@ func TestClaudeTUIStreamedCallToldOnce(t *testing.T) {
 		se(`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"p\":1}"}}`),
 	)
 	c.call("toolu_a", `{"p":1}`)
-	time.Sleep(3 * callFirst) // the call's own turn to tell the client passes
+	time.Sleep(3 * claude.CallFirst) // the call's own turn to tell the client passes
 	c.write(
 		se(`{"type":"content_block_stop","index":1}`),
 		se(`{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":40}}`),
@@ -641,7 +642,7 @@ func TestClaudeTUIMessageAfterOneWithoutItsCall(t *testing.T) {
 		t.Fatalf("third reply %q %v %q:\n%s", text, calls, stop, raw)
 	}
 	replies = append(replies, calls)
-	time.Sleep(3 * callFirst) // the call's own turn to tell the client passes
+	time.Sleep(3 * claude.CallFirst) // the call's own turn to tell the client passes
 	seg = c.answer("toolu_y")
 	c.write(tuiRow("msg_ans", `{"type":"text","text":"done"}`, "end_turn", 7), tuiDone)
 	text, calls, stop, _, raw = c.reply(seg)
@@ -794,7 +795,7 @@ func TestClaudeTUIRefusedMessageWithItsCall(t *testing.T) {
 // Claude Code 2.1.339 writes each message to the transcript only once its
 // calls are answered (#9441): every call tells the client itself, its
 // message written after the client's result, then the next call made.
-// The rows come in late on purpose here, after the call's callFirst has
+// The rows come in late on purpose here, after the call's claude.CallFirst has
 // passed and its answer is in, for five calls in a row. Each message is
 // left out, each call is told once, and no reply stops on tool_use
 // without one (reply). The message left out before, taken as this one's,

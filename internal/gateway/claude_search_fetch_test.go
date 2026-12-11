@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/testenv"
@@ -240,7 +241,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 		t.Fatal(err)
 	}
 
-	ask := func(targetURL string) (int, string, mcpToolResult) {
+	ask := func(targetURL string) (int, string, claude.MCPToolResult) {
 		t.Helper()
 		_ = os.WriteFile(urlFile, []byte(targetURL), 0o600)
 		_ = os.Remove(resFile)
@@ -258,7 +259,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 		if err != nil {
 			t.Fatalf("missing MCP result file: %v (http %d: %s)", err, resp.StatusCode, string(b))
 		}
-		var mr mcpToolResult
+		var mr claude.MCPToolResult
 		if err := json.Unmarshal(rawRes, &mr); err != nil {
 			t.Fatalf("bad MCP result %q: %v", string(rawRes), err)
 		}
@@ -388,7 +389,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 		t.Fatal(err)
 	}
 
-	callFetch := func(targetURL string) mcpToolResult {
+	callFetch := func(targetURL string) claude.MCPToolResult {
 		t.Helper()
 		_ = os.WriteFile(urlFile, []byte(targetURL), 0o600)
 		_ = os.Remove(resFile)
@@ -406,7 +407,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 		if err != nil {
 			t.Fatalf("URL %s: missing MCP result: %v", targetURL, err)
 		}
-		var mr mcpToolResult
+		var mr claude.MCPToolResult
 		if err := json.Unmarshal(rawRes, &mr); err != nil {
 			t.Fatalf("URL %s: bad MCP result %q: %v", targetURL, string(rawRes), err)
 		}
@@ -586,7 +587,7 @@ wait
 	if strings.Contains(body, `"tool_use"`) || strings.Contains(body, `web_fetch`) {
 		t.Fatalf("turn 2 leaked lingering web_fetch tool_use to client: %s", body)
 	}
-	var mr2 mcpToolResult
+	var mr2 claude.MCPToolResult
 	if raw, err := os.ReadFile(t2File); err != nil || json.Unmarshal(raw, &mr2) != nil {
 		t.Fatalf("turn 2 MCP result missing or invalid: %v %s", err, string(raw))
 	}
@@ -631,9 +632,9 @@ wait
 	// finishes its immediate web_fetch MCP call; without resume calling
 	// req.runTold before run.tell, mcpCall sees Turn 1's stale run.fetch and
 	// actually fetches countingSrv on this non-search turn.
-	wasAfterStart := afterSubscriptionStart
-	t.Cleanup(func() { afterSubscriptionStart = wasAfterStart })
-	afterSubscriptionStart = func() {
+	wasAfterStart := claude.AfterSubscriptionStart
+	t.Cleanup(func() { claude.AfterSubscriptionStart = wasAfterStart })
+	claude.AfterSubscriptionStart = func() {
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			if _, err := os.Stat(t2File); err == nil {
@@ -643,14 +644,14 @@ wait
 		}
 	}
 	code, body = post(sa2)
-	afterSubscriptionStart = wasAfterStart
+	claude.AfterSubscriptionStart = wasAfterStart
 	if code != 200 || !strings.Contains(body, "turn2-ok") {
 		t.Fatalf("SearchAll turn 2 (no search): code=%d body=%s", code, body)
 	}
 	if strings.Contains(body, `"tool_use"`) || strings.Contains(body, `web_fetch`) {
 		t.Fatalf("SearchAll turn 2 leaked lingering web_fetch tool_use to client: %s", body)
 	}
-	var mr3 mcpToolResult
+	var mr3 claude.MCPToolResult
 	if raw, err := os.ReadFile(t2File); err != nil || json.Unmarshal(raw, &mr3) != nil {
 		t.Fatalf("SearchAll turn 2 MCP result missing or invalid: %v %s", err, string(raw))
 	}
@@ -687,7 +688,7 @@ wait
 	if strings.Contains(body, `"tool_use"`) || strings.Contains(body, `web_fetch`) {
 		t.Fatalf("midturn step 2 leaked web_fetch tool_use to client: %s", body)
 	}
-	var mrMid mcpToolResult
+	var mrMid claude.MCPToolResult
 	if raw, err := os.ReadFile(midFile); err != nil || json.Unmarshal(raw, &mrMid) != nil {
 		t.Fatalf("midturn MCP result missing or invalid: %v %s", err, string(raw))
 	}
@@ -804,7 +805,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 	if err != nil {
 		t.Fatalf("missing MCP result: %v", err)
 	}
-	var mr mcpToolResult
+	var mr claude.MCPToolResult
 	if err := json.Unmarshal(rawRes, &mr); err != nil {
 		t.Fatalf("bad MCP result %q: %v", string(rawRes), err)
 	}
@@ -918,7 +919,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 		t.Fatalf("the client was told of the key's limit: %s", body)
 	}
 
-	var mr1, mr2 mcpToolResult
+	var mr1, mr2 claude.MCPToolResult
 	if raw1, err := os.ReadFile(res1File); err != nil || json.Unmarshal(raw1, &mr1) != nil {
 		t.Fatalf("first MCP result missing or invalid: %v %s", err, string(raw1))
 	}

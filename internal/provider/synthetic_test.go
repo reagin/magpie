@@ -46,7 +46,7 @@ func TestSyntheticPreset(t *testing.T) {
 		t.Error("api.synthetic.new should be in noProbeHosts")
 	}
 	// Bundled monochrome SVG icon must exist.
-	if b, err := os.ReadFile("../../web/public/icons/synthetic.svg"); err != nil || !strings.Contains(string(b), "stroke=\"currentColor\"") {
+	if b, err := os.ReadFile("../../frontend/public/icons/synthetic.svg"); err != nil || !strings.Contains(string(b), "stroke=\"currentColor\"") {
 		t.Fatalf("synthetic icon missing or unexpected: %v", err)
 	}
 	// Importing either documented endpoint resolves to the full preset.

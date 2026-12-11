@@ -52,7 +52,7 @@ func TestAiandPreset(t *testing.T) {
 	if got := p.BillingKind(); got != BillingPAYG {
 		t.Errorf("billing: %q, want pay as you go", got)
 	}
-	if b, err := os.ReadFile("../../web/public/icons/aiand.svg"); err != nil || !strings.Contains(string(b), `fill="currentColor"`) {
+	if b, err := os.ReadFile("../../frontend/public/icons/aiand.svg"); err != nil || !strings.Contains(string(b), `fill="currentColor"`) {
 		t.Fatalf("aiand icon missing or not monochrome: %v", err)
 	}
 	for _, e := range []endpoints{

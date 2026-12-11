@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 
 // The page is served by magpie under /admin/ (internal/admin). In
 // development its API is magpie's own, on MAGPIE_DEV_GATEWAY.
-const gateway = process.env.MAGPIE_DEV_GATEWAY ?? "http://127.0.0.1:3425";
+const gateway = process.env.MAGPIE_DEV_GATEWAY ?? "http://127.0.0.1:3000";
 
 export default defineConfig({
   base: "/admin/",

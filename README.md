@@ -63,7 +63,7 @@ docker compose up -d --build
 | `/api/tags`、`/api/version`、`/api/chat`、`/api/generate`、`/api/show` | Ollama 兼容接口 | 网关密钥 |
 | `/mcp/*` | MCP router 与内置工具（搜索、识图、生图） | 网关密钥 |
 | `/backend-api/codex/*`、`/alpha/search`、`/magpie-ca.crt` | Codex 与搜索的兼容接口、magpie 的 CA 证书 | 网关密钥 |
-| `/` | 网关信息（JSON），健康检查读这里；浏览器打开时跳转到 `/admin/` | 无 |
+| `/` | 网关信息（JSON），容器的健康检查读这里；浏览器打开时跳转到 `/admin/` | 网关密钥（容器内的健康检查不需要） |
 
 管理页只用 `/admin/` 这一个前缀，网关的任何接口都不在它下面；网关的 `/api/*` 是 Ollama 接口，所以管理页的数据接口放在 `/admin/api/*`，两者不会混淆。`MAGPIE_ALLOW_IPS` 同时限制管理页和网关。经反向代理发布时，把整个站点转发到 3000 端口即可，不需要拆分路径。
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // setProxies gives subscription id a proxy of its own, and its accounts
@@ -180,10 +181,12 @@ func TestDeviceSignInGoesThroughItsProxy(t *testing.T) {
 	}))
 	t.Cleanup(proxy.Close)
 	const gh = "http://github.invalid"
-	oldDev, oldTok, oldCU, oldGU := gitHubDeviceURL, gitHubTokenURL, CopilotUserURL, GitHubUserURL
-	gitHubDeviceURL, gitHubTokenURL = gh+"/login/device/code", gh+"/login/oauth/access_token"
-	CopilotUserURL, GitHubUserURL = gh+"/copilot_internal/user", gh+"/user"
-	t.Cleanup(func() { gitHubDeviceURL, gitHubTokenURL, CopilotUserURL, GitHubUserURL = oldDev, oldTok, oldCU, oldGU })
+	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
+	copilot.GitHubDeviceURL, copilot.GitHubTokenURL = gh+"/login/device/code", gh+"/login/oauth/access_token"
+	copilot.CopilotUserURL, copilot.GitHubUserURL = gh+"/copilot_internal/user", gh+"/user"
+	t.Cleanup(func() {
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
+	})
 	setProxies(t, "copilot", proxy.URL, nil)
 
 	st, err := StartSignIn("copilot")

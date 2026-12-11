@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // copilotFake signs a Copilot account in (its GitHub token gh) to a fake
@@ -35,9 +36,9 @@ func copilotFake(t *testing.T, gh string, api http.HandlerFunc) {
 		io.WriteString(w, `{"copilot_plan":"individual","access_type_sku":"free_educational_quota"}`)
 	}))
 	t.Cleanup(hub.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = hub.URL+"/token", hub.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser })
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
+	provider.CopilotTokenURL, copilot.CopilotUserURL = hub.URL+"/token", hub.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser })
 }
 
 const copilotStudentModels = `{"data":[
@@ -271,7 +272,7 @@ func TestCopilotAutoFallsBackToBase(t *testing.T) {
 	if strings.Join(asked, "|") != "/responses gpt-5.6-luna|/chat/completions gpt-4.1" {
 		t.Errorf("Copilot was asked %q", asked)
 	}
-	var picks []provider.AutoPick
+	var picks []copilot.AutoPick
 	for _, tr := range lastRoute(s).Tries {
 		picks = append(picks, tr.Auto...)
 	}

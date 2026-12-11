@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // studentAuto stands in for Copilot's API as a Student plan sees it on
@@ -81,11 +83,11 @@ func TestCopilotAutoPickServed(t *testing.T) {
 	CopilotTokenURL = tokens.URL
 	defer func() { CopilotTokenURL = old }()
 	copilotSessions = map[string]copilotSession{}
-	copilotAutoSessions = map[string]copilotAutoSession{}
+	copilot.AutoSessions = map[string]copilot.AutoSession{}
 	copilotTerms = map[string]map[string]bool{}
 	copilotPicks = map[string][]string{}
-	copilotRefusedAt = map[string]map[string]time.Time{}
-	copilotSeen = map[string][]string{}
+	copilot.RefusedAt = map[string]map[string]time.Time{}
+	copilot.Seen = map[string][]string{}
 
 	p, _ := find(All(), "copilot")
 	if _, err := p.Fetch(context.Background()); err != nil {
@@ -95,7 +97,7 @@ func TestCopilotAutoPickServed(t *testing.T) {
 	// while the account says it is worth it
 	send := func() (int, string) {
 		t.Helper()
-		ctx, model, err := p.ResolveAuto(context.Background(), CopilotAuto)
+		ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
 		if err != nil || model != "gpt-5.6-luna" {
 			t.Fatalf("resolve: %q %v", model, err)
 		}
@@ -132,7 +134,7 @@ func TestCopilotAutoPickServed(t *testing.T) {
 			t.Errorf("%s: %q, want %q", k, h.Get(k), v)
 		}
 	}
-	if copilotRefuses("gho_x", "gpt-5.6-luna") {
+	if copilot.Refuses("gho_x", "gpt-5.6-luna") {
 		t.Fatal("gpt-5.6-luna noted as refused")
 	}
 
@@ -146,7 +148,7 @@ func TestCopilotAutoPickServed(t *testing.T) {
 	if len(up.asked) != 2 || up.asked[1].Get("Copilot-Session-Token") != "auto-2" || up.autos != 2 {
 		t.Fatalf("sent with %d tries (%v), %d sessions asked; last token %q", len(up.asked), up.answers, up.autos, up.asked[len(up.asked)-1].Get("Copilot-Session-Token"))
 	}
-	if copilotRefuses("gho_x", "gpt-5.6-luna") {
+	if copilot.Refuses("gho_x", "gpt-5.6-luna") {
 		t.Fatal("a session let go noted as a refusal")
 	}
 }

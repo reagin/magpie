@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // sideLogin is one of those accounts, with what magpie saved of it.
@@ -58,14 +60,14 @@ func keepSideLogins(ls []savedLogin, agent, ownUser string, look bool) ([]savedL
 			if ls[i].Agent == agent && ls[i].own() {
 				found = true
 				changed, renamed := false, false
-				if agent == "copilot" && copilotRenamed(ls[i].User, ownUser) {
+				if agent == "copilot" && copilot.Renamed(ls[i].User, ownUser) {
 					if look {
 						return ls, true
 					}
 					// the same account, its host now in its name (#1220):
 					// kept as it was, hidden or not, its settings with it
 					ls[i].renameTo(ownUser)
-					renamed = renameDue()
+					renamed = copilot.RenameDue()
 				}
 				if !strings.EqualFold(ls[i].User, ownUser) {
 					if look {
@@ -106,7 +108,7 @@ func keepSideLogins(ls []savedLogin, agent, ownUser string, look bool) ([]savedL
 	}
 	// a saved account renamed as it was read (nameAlike) is written under
 	// its new name, its settings moved to it, the first time it is listed
-	if agent == "copilot" && renameDue() && slices.ContainsFunc(ls, func(l savedLogin) bool { return l.was != "" }) {
+	if agent == "copilot" && copilot.RenameDue() && slices.ContainsFunc(ls, func(l savedLogin) bool { return l.was != "" }) {
 		if look {
 			return ls, true
 		}

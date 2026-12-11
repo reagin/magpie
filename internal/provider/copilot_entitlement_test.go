@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 func TestCopilotEntitlementLabels(t *testing.T) {
@@ -23,8 +25,8 @@ func TestCopilotEntitlementLabels(t *testing.T) {
 		{"", "free_limited_copilot", "Free"}, {"", "unknown-sku", ""},
 		{"future_plan", "future-sku", "Future_plan"}, {"", "", ""},
 	} {
-		e := copilotEntitlement{Plan: x.plan, AccessSKU: x.sku}
-		if got := e.label(); got != x.want {
+		e := copilot.Entitlement{Plan: x.plan, AccessSKU: x.sku}
+		if got := e.Label(); got != x.want {
 			t.Errorf("%+v: %q, want %q", e, got, x.want)
 		}
 	}
@@ -99,9 +101,9 @@ func TestCopilotEducationQuotaRefresh(t *testing.T) {
 		w.Write([]byte(`{"copilot_plan":"individual","access_type_sku":"free_educational_quota","quota_snapshots":{"chat":{"unlimited":true},"completions":{"unlimited":true},"premium_interactions":{"has_quota":true,"entitlement":200,"quota_remaining":200}}}`))
 	}))
 	defer srv.Close()
-	old := CopilotUserURL
-	CopilotUserURL = srv.URL
-	defer func() { CopilotUserURL = old }()
+	old := copilot.CopilotUserURL
+	copilot.CopilotUserURL = srv.URL
+	defer func() { copilot.CopilotUserURL = old }()
 	q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"})
 	if q.Error != "" || q.Plan != "Education" || q.AccessSKU != "free_educational_quota" || len(q.Windows) != 3 {
 		t.Fatalf("quota: %+v", q)
@@ -128,7 +130,7 @@ func TestCopilotEducationQuotaRefresh(t *testing.T) {
 
 func TestCopilotOwnEntitlementWithoutUser(t *testing.T) {
 	signIn(t)
-	writeFile(t, filepath.Join(copilotConfigDir(), "github-copilot", "apps.json"), map[string]any{"github.com": map[string]any{"oauth_token": "gho_x"}})
+	writeFile(t, filepath.Join(copilot.ConfigDir(), "github-copilot", "apps.json"), map[string]any{"github.com": map[string]any{"oauth_token": "gho_x"}})
 	ls := copilotLoginList()
 	if len(ls) != 1 || ls[0].User != "GitHub" {
 		t.Fatalf("logins %+v", ls)

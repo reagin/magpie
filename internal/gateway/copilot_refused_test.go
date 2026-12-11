@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // #256: on a Copilot Student account, copilot/auto answered 400 "Copilot:
@@ -64,9 +65,9 @@ func TestCopilotAutoRefusedThroughGateway(t *testing.T) {
 		io.WriteString(w, `{"copilot_plan":"individual","access_type_sku":"free_educational_quota"}`)
 	}))
 	defer gh.Close()
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	defer func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser }()
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
+	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
+	defer func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser }()
 
 	s := New()
 	for range 2 {

@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // lapsedCopilot is a machine with the editors signed in to octocat (gho_x,
@@ -19,7 +21,7 @@ import (
 func lapsedCopilot(t *testing.T) *atomic.Int32 {
 	t.Helper()
 	signIn(t)
-	os.RemoveAll(copilotCLIHome()) // no CLI sign-in
+	os.RemoveAll(copilot.CLIHome()) // no CLI sign-in
 	var status atomic.Int32
 	status.Store(200)
 	exchange := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,12 +52,12 @@ func resetCopilotState() {
 	copilotRefusals.Lock()
 	copilotRefusals.at, copilotRefusals.status, copilotRefusals.said = map[string]time.Time{}, map[string]int{}, map[string]error{}
 	copilotRefusals.Unlock()
-	copilotToSHolds.Lock()
-	copilotToSHolds.m = map[string]copilotHold{}
-	copilotToSHolds.Unlock()
-	copilotLapsedMu.Lock()
-	copilotLapsedSeen = map[string]bool{}
-	copilotLapsedMu.Unlock()
+	copilot.ToSHolds.Lock()
+	copilot.ToSHolds.M = map[string]copilot.Hold{}
+	copilot.ToSHolds.Unlock()
+	copilot.LapsedMu.Lock()
+	copilot.LapsedSeen = map[string]bool{}
+	copilot.LapsedMu.Unlock()
 }
 
 func copilotLapsedOf(t *testing.T, user string) string {
@@ -73,7 +75,7 @@ func copilotLapsedOf(t *testing.T, user string) string {
 // does, and says what it got.
 func copilotTrade(t *testing.T, user string) error {
 	t.Helper()
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		if strings.EqualFold(c.User, user) {
 			copilotMu.Lock()
 			copilotSessions = map[string]copilotSession{}
@@ -105,7 +107,7 @@ func TestCopilotRefusedTokenSignsTheAccountOut(t *testing.T) {
 			if err := copilotTrade(t, "hubot"); err == nil || !strings.Contains(err.Error(), "signed out") {
 				t.Fatalf("refused: %v", err)
 			}
-			if l := copilotLapsedOf(t, "hubot"); l != copilotLapsedText {
+			if l := copilotLapsedOf(t, "hubot"); l != copilot.LapsedText {
 				t.Fatalf("refused %d, the account reads %q", code, l)
 			}
 			if l := copilotLapsedOf(t, "octocat"); l != "" {
@@ -113,7 +115,7 @@ func TestCopilotRefusedTokenSignsTheAccountOut(t *testing.T) {
 			}
 			// marked in logins.json: it reads so after a restart as well
 			resetCopilotState()
-			if l := copilotLapsedOf(t, "hubot"); l != copilotLapsedText {
+			if l := copilotLapsedOf(t, "hubot"); l != copilot.LapsedText {
 				t.Fatalf("after a restart the account reads %q", l)
 			}
 			var before Login
@@ -204,9 +206,9 @@ func TestCopilotServedAgainClearsTheMark(t *testing.T) {
 func TestCopilotStandInIsNotSignedOut(t *testing.T) {
 	staleEditor(t, "octocat")
 	t.Cleanup(resetCopilotState)
-	copilotLapsedMu.Lock()
-	copilotLapsedSeen = map[string]bool{}
-	copilotLapsedMu.Unlock()
+	copilot.LapsedMu.Lock()
+	copilot.LapsedSeen = map[string]bool{}
+	copilot.LapsedMu.Unlock()
 	p, ok := find(All(), "copilot")
 	if !ok {
 		t.Fatal("no copilot")
@@ -226,9 +228,9 @@ func TestCopilotStandInIsNotSignedOut(t *testing.T) {
 func TestCopilotEditorRefusedSignsOut(t *testing.T) {
 	staleEditor(t, "hubot")
 	t.Cleanup(resetCopilotState)
-	copilotLapsedMu.Lock()
-	copilotLapsedSeen = map[string]bool{}
-	copilotLapsedMu.Unlock()
+	copilot.LapsedMu.Lock()
+	copilot.LapsedSeen = map[string]bool{}
+	copilot.LapsedMu.Unlock()
 	p, ok := find(All(), "copilot")
 	if !ok {
 		t.Fatal("no copilot")
@@ -236,7 +238,7 @@ func TestCopilotEditorRefusedSignsOut(t *testing.T) {
 	if _, err := p.Fetch(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
-	if l := copilotLapsedOf(t, "octocat"); l != copilotLapsedText {
+	if l := copilotLapsedOf(t, "octocat"); l != copilot.LapsedText {
 		t.Fatalf("refused, the editors' account reads %q", l)
 	}
 	if err := addCopilotLogin("octocat", "Business", "gho_magpie", ""); err != nil {
@@ -265,22 +267,22 @@ func TestCopilotUsageRefusedSignsOut(t *testing.T) {
 		w.Write([]byte(`{"copilot_plan":"individual","quota_snapshots":{"chat":{"unlimited":true},"completions":{"unlimited":true},"premium_interactions":{"has_quota":true,"entitlement":300,"quota_remaining":300}}}`))
 	}))
 	defer srv.Close()
-	old := CopilotUserURL
-	CopilotUserURL = srv.URL
-	defer func() { CopilotUserURL = old }()
+	old := copilot.CopilotUserURL
+	copilot.CopilotUserURL = srv.URL
+	defer func() { copilot.CopilotUserURL = old }()
 
 	status.Store(503)
-	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); q.Error == "" || q.Error == copilotLapsedText {
+	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); q.Error == "" || q.Error == copilot.LapsedText {
 		t.Fatalf("503: %+v", q)
 	}
 	if l := copilotLapsedOf(t, "hubot"); l != "" {
 		t.Fatalf("503 signed the account out: %q", l)
 	}
 	status.Store(401)
-	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); q.Error != copilotLapsedText {
+	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); q.Error != copilot.LapsedText {
 		t.Fatalf("401: %+v", q)
 	}
-	if l := copilotLapsedOf(t, "hubot"); l != copilotLapsedText {
+	if l := copilotLapsedOf(t, "hubot"); l != copilot.LapsedText {
 		t.Fatalf("401, the account reads %q", l)
 	}
 	if l := copilotLapsedOf(t, "octocat"); l != "" {
@@ -319,9 +321,9 @@ func TestCopilotCLIRefusedSignsOut(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"token": "tid", "expires_at": time.Now().Add(time.Hour).Unix()})
 	}))
 	defer exchange.Close()
-	oldUser, oldToken := CopilotUserURL, CopilotTokenURL
-	CopilotUserURL, CopilotTokenURL = user.URL, exchange.URL
-	defer func() { CopilotUserURL, CopilotTokenURL = oldUser, oldToken }()
+	oldUser, oldToken := copilot.CopilotUserURL, CopilotTokenURL
+	copilot.CopilotUserURL, CopilotTokenURL = user.URL, exchange.URL
+	defer func() { copilot.CopilotUserURL, CopilotTokenURL = oldUser, oldToken }()
 	resetCopilotState()
 	t.Cleanup(resetCopilotState)
 
@@ -332,7 +334,7 @@ func TestCopilotCLIRefusedSignsOut(t *testing.T) {
 	if err := copilotTrade(t, "octocat"); err == nil {
 		t.Fatal("refused: no error")
 	}
-	if l := copilotLapsedOf(t, "octocat"); l != copilotLapsedText {
+	if l := copilotLapsedOf(t, "octocat"); l != copilot.LapsedText {
 		t.Fatalf("refused, the CLI's account reads %q", l)
 	}
 	// a restart forgets the refusal; the sign-in asks GitHub again
@@ -345,7 +347,7 @@ func TestCopilotCLIRefusedSignsOut(t *testing.T) {
 		t.Fatalf("signed in again, the account reads %q", l)
 	}
 	n := 0
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		if strings.EqualFold(c.User, "octocat") {
 			n++
 			if c.app.Token != "gho_magpie" {

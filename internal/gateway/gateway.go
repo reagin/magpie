@@ -47,6 +47,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	providercodex "github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -5168,7 +5169,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		at := &wireAt{}         // the level a translated request was built at
 		// the models Copilot's Auto picked for it, where from, and which
 		// were refused (#256)
-		autoPicked := func() []provider.AutoPick { return nil }
+		autoPicked := func() []copilot.AutoPick { return nil }
 		entryOf := func() (string, string) { return "", "" }
 		if said, ok := verifyHeld(c); ok && last {
 			// the account must be verified first (#152): the agent's
@@ -5288,7 +5289,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// the reply names the pick it went as last (#256: it
 				// named one Copilot refused)
 				p := c.p
-				ctx, autoPicked = provider.WithAutoPicks(ctx, func(m string) { noteMember(hw, r, p, m) })
+				ctx, autoPicked = copilot.WithAutoPicks(ctx, func(m string) { noteMember(hw, r, p, m) })
 			}
 			// when the request last went out to the vendor, its body
 			// written: what came after is the vendor's (Record.Sent).
@@ -5780,7 +5781,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 		}
 		if autoPicks(c) && repicked < 2 && !hw.passing && hw.code() == http.StatusBadRequest &&
-			(provider.CopilotRefusal(hw.errBody()) || wrongEndpoint(hw.code(), hw.errBody())) {
+			(copilot.CopilotRefusal(hw.errBody()) || wrongEndpoint(hw.code(), hw.errBody())) {
 			// Copilot refused the model its Auto picked, and Auto has
 			// picked another, which is asked for on the APIs it is
 			// served on (#256)
@@ -7261,8 +7262,8 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// Copilot's Auto (all a Student plan may pick) is asked which model it
 	// picks, as Copilot's clients do, and the request goes to that model on
 	// the APIs it is served on, with the session's token
-	if model == provider.CopilotAuto && p.Account != nil && p.Account.Agent == "copilot" {
-		r = r.WithContext(provider.WithAutoPrompt(r.Context(), lastUserText(from, body)))
+	if model == copilot.CopilotAuto && p.Account != nil && p.Account.Agent == "copilot" {
+		r = r.WithContext(copilot.WithAutoPrompt(r.Context(), lastUserText(from, body)))
 	}
 	if ctx, m, err := p.ResolveAuto(r.Context(), model); err != nil {
 		msg := media.NameOnce(p, err.Error())
@@ -7498,7 +7499,7 @@ func firstElsewhere(p provider.Provider, model string, from provider.Protocol) b
 
 // autoPicks is whether c is Copilot's Auto, which picks the model itself.
 func autoPicks(c candidate) bool {
-	return c.model == provider.CopilotAuto && c.p.Account != nil && c.p.Account.Agent == "copilot"
+	return c.model == copilot.CopilotAuto && c.p.Account != nil && c.p.Account.Agent == "copilot"
 }
 
 // lastUserText is what the user said last (userSaid), which Copilot's Auto
@@ -10997,7 +10998,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		if withImage != nil {
 			// not the image tool: offered again, and the next guess tried
 			req, withImage = withImage, nil
-		} else if !imageTried && mayDropImageTool(p) && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !provider.CopilotRefusal(b) {
+		} else if !imageTried && mayDropImageTool(p) && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !copilot.CopilotRefusal(b) {
 			// a bare 400 over Codex's image tool, which a vendor's API
 			// that can't take it gives (#949): asked again without it,
 			// and not offered it again once that works
@@ -11028,7 +11029,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		// magpie's own key is what a refusal is about only when it says so:
 		// another 400 is not asked again for it
 		ownKeyKept := ownKey != "" && req.CacheKey == ownKey && !refusesField(res.StatusCode, b, cacheKeyField)
-		if req.CacheKey != "" && !ownKeyKept && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !provider.CopilotRefusal(b) {
+		if req.CacheKey != "" && !ownKeyKept && badRequest(res.StatusCode) && !wrongEndpoint(res.StatusCode, b) && !copilot.CopilotRefusal(b) {
 			// a vendor that turns away fields it doesn't know is asked again
 			// without the cache key, and not sent it again once that works —
 			// at once when its error names the key; not every error does

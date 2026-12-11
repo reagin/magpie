@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/filelock"
 	"github.com/yetone/magpie/internal/provider/claude"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // signInAlertsOf is what a look at the accounts calls for now, the marks
@@ -132,7 +133,7 @@ func TestSignInGoneAsThePageSaysIt(t *testing.T) {
 		want   bool
 	}{
 		{"claude", false, claude.AuthLapse, true},
-		{"copilot", false, copilotLapsedText, true},
+		{"copilot", false, copilot.LapsedText, true},
 		{"cursor", true, "Cursor refused this sign-in", true},
 		{"codex", false, revokedText("a@example.com"), true},
 		{"codex", false, "a@example.com's sign-in has expired — add the account again to use it", true},

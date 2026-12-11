@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // copilotUsageOf is the card magpie makes of one /copilot_internal/user body.
@@ -14,9 +16,9 @@ func copilotUsageOf(t *testing.T, body string) SubscriptionQuota {
 		w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	old := CopilotUserURL
-	CopilotUserURL = srv.URL
-	t.Cleanup(func() { CopilotUserURL = old })
+	old := copilot.CopilotUserURL
+	copilot.CopilotUserURL = srv.URL
+	t.Cleanup(func() { copilot.CopilotUserURL = old })
 	q := copilotSubscriptionUsage(t.Context(), "tok", "")
 	if q.Error != "" {
 		t.Fatalf("error: %s", q.Error)

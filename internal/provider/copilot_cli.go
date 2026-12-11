@@ -12,67 +12,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/tidwall/jsonc"
 
-	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 )
-
-// copilotCLIHeaders are what the CLI sends with its token.
-var copilotCLIHeaders = map[string]string{
-	"Editor-Version":         "copilot/1.0.88",
-	"Copilot-Integration-Id": "copilot-developer-cli",
-	"X-GitHub-Api-Version":   "2026-07-01",
-	"User-Agent":             "copilot/1.0.88",
-}
-
-// CopilotUserURL says where an account's Copilot API is; a var so tests can
-// point it elsewhere.
-var CopilotUserURL = "https://api.github.com/copilot_internal/user"
-
-type copilotCLIUser struct {
-	Host  string `json:"host"`
-	Login string `json:"login"`
-}
-
-// copilotCLIHome is where the CLI keeps its settings.
-func copilotCLIHome() string {
-	if h := appdir.Getenv("COPILOT_HOME"); h != "" {
-		return h
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".copilot")
-}
-
-// CopilotWSLDirs, set by internal/agent, are the Copilot CLI's folders
-// (~/.copilot), as magpie opens them, in the WSL distros that run now:
-// magpie on Windows finds a Copilot CLI signed in inside one (#723,
-// jia2). Where ~/.copilot is a link the folder is where it leads (#4502).
-// nil, or none, off Windows. A stopped distro isn't in it: reading its
-// files would start it.
-var CopilotWSLDirs func() []string
-
-// copilotWSLAge is how long a WSL distro's Copilot CLI sign-in is kept as
-// read: its files are read over WSL's file share, slower than a disk's.
-var copilotWSLAge = 20 * time.Second
-
-// copilotWSLWait is how long a request waits for a distro's sign-in to
-// be read the first time, from when that read started (a read again
-// answers the last one meanwhile): one read at a time, outside
-// copilotWSL's lock, and a read WSL holds up answers the sign-in read
-// before. Held under the lock, a hung WSL queued every request behind
-// the first, and the gateway sent 504s after 30s (vsoullai on X, #6167).
-// A var for tests.
-var copilotWSLWait = 2 * time.Second
 
 var copilotWSL struct {
 	sync.Mutex
@@ -92,20 +41,20 @@ func copilotCLILogin() (copilotApp, bool) {
 	if settings.AccountDiscoveryOff() {
 		return copilotApp{}, false
 	}
-	if app, ok := copilotCLILoginIn(copilotCLIHome(), copilotCLISecret); ok {
+	if app, ok := copilotCLILoginIn(copilot.CLIHome(), copilot.CLISecret); ok {
 		return app, true
 	}
-	if CopilotWSLDirs == nil {
+	if copilot.CopilotWSLDirs == nil {
 		return copilotApp{}, false
 	}
 	c := &copilotWSL
 	c.Lock()
-	if !c.at.IsZero() && time.Since(c.at) < copilotWSLAge {
+	if !c.at.IsZero() && time.Since(c.at) < copilot.WSLAge {
 		defer c.Unlock()
 		return c.app, c.ok
 	}
 	if c.done == nil {
-		done, dirs := newInFlight(), CopilotWSLDirs
+		done, dirs := newInFlight(), copilot.CopilotWSLDirs
 		c.done, c.start = done, time.Now()
 		go func() {
 			var found copilotApp
@@ -125,14 +74,14 @@ func copilotCLILogin() (copilotApp, bool) {
 	if !c.at.IsZero() {
 		// what was read before is answered while it is read again: each
 		// read waiting for it held a page's first ask (the Sessions page's,
-		// on a slow WSL) copilotWSLWait every copilotWSLAge (shangyuan0818
+		// on a slow WSL) copilot.WSLWait every copilot.WSLAge (shangyuan0818
 		// on X)
 		defer c.Unlock()
 		return c.app, c.ok
 	}
 	done, start := c.done, c.start
 	c.Unlock()
-	t := time.NewTimer(time.Until(start.Add(copilotWSLWait)))
+	t := time.NewTimer(time.Until(start.Add(copilot.WSLWait)))
 	defer t.Stop()
 	ended, stop := done.ended()
 	defer stop()
@@ -154,8 +103,8 @@ func copilotCLILoginIn(dir string, secret func(string) string) (copilotApp, bool
 		return copilotApp{}, false
 	}
 	var cfg struct {
-		Last   *copilotCLIUser   `json:"lastLoggedInUser"`
-		Users  []copilotCLIUser  `json:"loggedInUsers"`
+		Last   *copilot.CLIUser  `json:"lastLoggedInUser"`
+		Users  []copilot.CLIUser `json:"loggedInUsers"`
 		Tokens map[string]string `json:"copilotTokens"`
 	}
 	if json.Unmarshal(jsonc.ToJSON(raw), &cfg) != nil {
@@ -163,14 +112,14 @@ func copilotCLILoginIn(dir string, secret func(string) string) (copilotApp, bool
 	}
 	users := cfg.Users
 	if cfg.Last != nil {
-		users = append([]copilotCLIUser{*cfg.Last}, users...)
+		users = append([]copilot.CLIUser{*cfg.Last}, users...)
 	}
 	// a github.com account first, as before; then one an enterprise's
 	// `copilot login --host <name>.ghe.com` signed in (#723). A GitHub
 	// Enterprise Server's own host is left out: its API isn't GHE.com's.
 	for _, ghe := range []bool{false, true} {
 		for _, u := range users {
-			host, ok := copilotHostOf(u.Host)
+			host, ok := copilot.HostOf(u.Host)
 			if u.Login == "" || !ok || (host != "") != ghe {
 				continue
 			}
@@ -190,64 +139,6 @@ func copilotCLILoginIn(dir string, secret func(string) string) (copilotApp, bool
 	return copilotApp{}, false
 }
 
-var copilotSecrets struct {
-	sync.Mutex
-	at  map[string]time.Time
-	tok map[string]string
-}
-
-// copilotCLISecret reads the CLI's token from the Secret Service, once in
-// a while: each read may ask the user to allow it.
-var copilotCLISecret = func(account string) string {
-	if settings.AccountDiscoveryOff() {
-		return ""
-	}
-	c := &copilotSecrets
-	c.Lock()
-	defer c.Unlock()
-	if c.at == nil {
-		c.at, c.tok = map[string]time.Time{}, map[string]string{}
-	}
-	ttl := time.Hour
-	if c.tok[account] == "" {
-		ttl = 10 * time.Minute // denied or absent; don't ask again at once
-	}
-	if at, ok := c.at[account]; ok && time.Since(at) < ttl {
-		return c.tok[account]
-	}
-	tok := ""
-	if runtime.GOOS == "linux" {
-		if p, err := exec.LookPath("secret-tool"); err == nil {
-			tok = copilotSecretTool(p, account)
-		}
-	}
-	c.at[account], c.tok[account] = time.Now(), tok
-	return c.tok[account]
-}
-
-// copilotSecretWait bounds one secret-tool lookup: a keyring that waits on
-// a prompt nobody answers would hold the sign-in that asked (#723).
-var copilotSecretWait = 5 * time.Second
-
-// copilotSecretTool is the CLI's token in the Secret Service, as
-// secret-tool (at path) finds it. The CLI before 1.0 (keytar, libsecret)
-// keyed it by service and account; 1.0's own keyring store
-// (zbus-secret-service-keyring-store) by service and username, so both
-// are asked (#723).
-func copilotSecretTool(path, account string) string {
-	for _, attr := range []string{"account", "username"} {
-		ctx, cancel := context.WithTimeout(context.Background(), copilotSecretWait)
-		cmd := proc.CommandContext(ctx, path, "lookup", "service", "copilot-cli", attr, account)
-		cmd.WaitDelay = time.Second
-		out, _ := cmd.Output()
-		cancel()
-		if tok := strings.TrimSpace(string(out)); tok != "" {
-			return tok
-		}
-	}
-	return ""
-}
-
 // copilotDirect is the session a CLI token makes: the token itself, at the
 // API its account is served from.
 func copilotDirect(ctx context.Context, app copilotApp) (copilotSession, error) {
@@ -257,10 +148,10 @@ func copilotDirect(ctx context.Context, app copilotApp) (copilotSession, error) 
 	if s, ok := copilotSessions[github]; ok && time.Until(time.Unix(s.ExpiresAt, 0)) > 2*time.Minute {
 		return s, nil
 	}
-	if err := copilotHeld(github); err != nil {
+	if err := copilot.Held(github); err != nil {
 		return copilotSession{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, copilotUserURL(app.Host), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, copilot.UserURLFor(app.Host), nil)
 	if err != nil {
 		return copilotSession{}, err
 	}
@@ -278,7 +169,7 @@ func copilotDirect(ctx context.Context, app copilotApp) (copilotSession, error) 
 		} `json:"endpoints"`
 	}
 	if res.StatusCode != 200 || json.Unmarshal(b, &u) != nil {
-		if copilotToSRefused(res.StatusCode, b) {
+		if copilot.ToSRefused(res.StatusCode, b) {
 			// the account's use, not its token (copilot_tos.go)
 			return copilotSession{}, copilotToSHeld(github, res.Header, res.Status, b)
 		}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -65,9 +66,9 @@ func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	t.Cleanup(gh.Close)
-	oldToken, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldToken, oldUser })
+	oldToken, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
+	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldToken, oldUser })
 	if err := catalog.SaveLive("copilot", "https://api.githubcopilot.com", []catalog.Model{{ID: "gemini-4-hydrogen", APIs: []string{"chat"}}}); err != nil {
 		t.Fatal(err)
 	}

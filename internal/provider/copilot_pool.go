@@ -16,33 +16,11 @@ import (
 	"context"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
-
-// copilotSavedListAge is how old another account's list is before it is
-// asked for again, and copilotSavedAtOnce how many such lists one fetch of
-// the first account's asks. An account with no list yet is asked at once.
-// A plan's models change seldom, and N /models calls from one address for
-// accounts no editor uses is a pattern GitHub's own clients never make.
-const (
-	copilotSavedListAge = 24 * time.Hour
-	copilotSavedAtOnce  = 1
-	copilotSavedRetry   = time.Hour
-)
-
-// copilotSavedAsked is when each other account's list was last asked for
-// and not saved, so one that keeps failing waits copilotSavedRetry; an ask
-// in flight is held here too, so two fetches don't both make it.
-var copilotSavedAsked = struct {
-	sync.Mutex
-	m map[string]time.Time
-}{m: map[string]time.Time{}}
-
-// copilotSavedNow is copilotFetchSaved's clock; a var so tests can move it.
-var copilotSavedNow = time.Now
 
 // copilotPoolModels is ms, the list of the Copilot account in use first,
 // user's, kept as that account's own, with the other accounts on's lists
@@ -57,21 +35,21 @@ func copilotPoolModels(ctx context.Context, user string, ms []catalog.Model) []c
 // first, each with its own sign-in and through its own proxy. One that
 // can't be asked now keeps what it listed last.
 func copilotFetchSaved(ctx context.Context, first string) {
-	now := copilotSavedNow()
+	now := copilot.SavedNow()
 	type due struct {
 		c  copilotLoginApp
 		at time.Time
 	}
 	var fresh, stale []due
-	copilotSavedAsked.Lock()
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	copilot.SavedAsked.Lock()
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		if c.Active || !c.On || strings.EqualFold(c.User, first) || c.app.Token == "" {
 			continue
 		}
-		asked := copilotSavedAsked.m[strings.ToLower(c.User)]
+		asked := copilot.SavedAsked.M[strings.ToLower(c.User)]
 		_, at, ok := catalog.LiveShared(accountModels("copilot", c.User))
 		if !ok {
-			if now.Sub(asked) >= copilotSavedRetry {
+			if now.Sub(asked) >= copilot.SavedRetry {
 				fresh = append(fresh, due{c, at})
 			}
 			continue
@@ -79,16 +57,16 @@ func copilotFetchSaved(ctx context.Context, first string) {
 		if asked.After(at) {
 			at = asked
 		}
-		if now.Sub(at) >= copilotSavedListAge {
+		if now.Sub(at) >= copilot.SavedListAge {
 			stale = append(stale, due{c, at})
 		}
 	}
 	sort.SliceStable(stale, func(i, j int) bool { return stale[i].at.Before(stale[j].at) })
-	ask := append(fresh, stale[:min(len(stale), copilotSavedAtOnce)]...)
+	ask := append(fresh, stale[:min(len(stale), copilot.SavedAtOnce)]...)
 	for _, d := range ask {
-		copilotSavedAsked.m[strings.ToLower(d.c.User)] = now
+		copilot.SavedAsked.M[strings.ToLower(d.c.User)] = now
 	}
-	copilotSavedAsked.Unlock()
+	copilot.SavedAsked.Unlock()
 	for _, d := range ask {
 		ms, err := copilotModels(ViaLogin(ctx, "copilot", d.c.User), d.c.app)
 		if err != nil {
@@ -98,11 +76,11 @@ func copilotFetchSaved(ctx context.Context, first string) {
 			// the list saved says when it was asked; only a failed ask
 			// is held here, so a list gone (a new HOME, its file
 			// removed) is asked for again at once
-			copilotSavedAsked.Lock()
-			if copilotSavedAsked.m[strings.ToLower(d.c.User)].Equal(now) {
-				delete(copilotSavedAsked.m, strings.ToLower(d.c.User))
+			copilot.SavedAsked.Lock()
+			if copilot.SavedAsked.M[strings.ToLower(d.c.User)].Equal(now) {
+				delete(copilot.SavedAsked.M, strings.ToLower(d.c.User))
 			}
-			copilotSavedAsked.Unlock()
+			copilot.SavedAsked.Unlock()
 		}
 	}
 }
@@ -112,7 +90,7 @@ func copilotFetchSaved(ctx context.Context, first string) {
 // Copilot refused user stays the provider's while another serves it.
 func copilotOthersList(user string) map[string]bool {
 	out := map[string]bool{}
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		if !c.On || strings.EqualFold(c.User, user) {
 			continue
 		}
@@ -121,7 +99,7 @@ func copilotOthersList(user string) map[string]bool {
 			continue
 		}
 		for _, m := range live {
-			if !copilotRefuses(c.app.Token, m.ID) {
+			if !copilot.Refuses(c.app.Token, m.ID) {
 				out[m.ID] = true
 			}
 		}

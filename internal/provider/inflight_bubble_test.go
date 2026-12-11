@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // Work in flight that the whole process shares, begun inside a test's
@@ -45,14 +46,14 @@ func acrossABubble(t *testing.T, under func() bool, inside, outside func(), rele
 // The Copilot CLI's sign-in in WSL: the gui's bubbled
 // TestGatewayModeStatsNameTheGatewaySessions starts this read in its
 // bubble, through the accounts. A caller outside it answers what was read
-// before (nothing here) once copilotWSLWait from the read's start has
+// before (nothing here) once copilot.WSLWait from the read's start has
 // gone, which on the bubble's clock is long ago.
 func TestCopilotWSLReadInABubbleWaitedOutside(t *testing.T) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "no-copilot-here"))
-	oldSecret, oldDirs := copilotCLISecret, CopilotWSLDirs
-	copilotCLISecret = func(string) string { return "" }
+	oldSecret, oldDirs := copilot.CLISecret, copilot.CopilotWSLDirs
+	copilot.CLISecret = func(string) string { return "" }
 	distro := filepath.Join(t.TempDir(), "home", "jia")
 	os.MkdirAll(filepath.Join(distro, ".copilot"), 0o700)
 	os.WriteFile(filepath.Join(distro, ".copilot", "config.json"), []byte(`{
@@ -62,7 +63,7 @@ func TestCopilotWSLReadInABubbleWaitedOutside(t *testing.T) {
 }`), 0o600)
 	gate := make(chan struct{})
 	var reading atomic.Bool
-	CopilotWSLDirs = func() []string {
+	copilot.CopilotWSLDirs = func() []string {
 		reading.Store(true)
 		<-gate
 		return []string{filepath.Join(distro, ".copilot")}
@@ -80,7 +81,7 @@ func TestCopilotWSLReadInABubbleWaitedOutside(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		copilotCLISecret, CopilotWSLDirs = oldSecret, oldDirs
+		copilot.CLISecret, copilot.CopilotWSLDirs = oldSecret, oldDirs
 		copilotWSL.Lock()
 		copilotWSL.at = time.Time{}
 		copilotWSL.Unlock()
@@ -182,11 +183,11 @@ func TestCopilotWSLWaitersGivingUpLeaveNothing(t *testing.T) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "no-copilot-here"))
-	oldSecret, oldDirs, oldWait := copilotCLISecret, CopilotWSLDirs, copilotWSLWait
-	copilotCLISecret = func(string) string { return "" }
-	copilotWSLWait = time.Millisecond
+	oldSecret, oldDirs, oldWait := copilot.CLISecret, copilot.CopilotWSLDirs, copilot.WSLWait
+	copilot.CLISecret = func(string) string { return "" }
+	copilot.WSLWait = time.Millisecond
 	gate := make(chan struct{})
-	CopilotWSLDirs = func() []string { <-gate; return nil }
+	copilot.CopilotWSLDirs = func() []string { <-gate; return nil }
 	copilotWSL.Lock()
 	copilotWSL.at, copilotWSL.app, copilotWSL.ok = time.Time{}, copilotApp{}, false
 	copilotWSL.Unlock()
@@ -201,7 +202,7 @@ func TestCopilotWSLWaitersGivingUpLeaveNothing(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		copilotCLISecret, CopilotWSLDirs, copilotWSLWait = oldSecret, oldDirs, oldWait
+		copilot.CLISecret, copilot.CopilotWSLDirs, copilot.WSLWait = oldSecret, oldDirs, oldWait
 		copilotWSL.Lock()
 		copilotWSL.at = time.Time{}
 		copilotWSL.Unlock()

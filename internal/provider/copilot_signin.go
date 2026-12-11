@@ -15,26 +15,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
-)
 
-// copilotPollMisses is how many polls of GitHub's token endpoint in a row
-// may fail (no answer, an error status, a body that isn't JSON) before the
-// sign-in fails with the last one's error, rather than wait out
-// signInTimeout saying nothing (#723).
-var copilotPollMisses = 5
-
-// copilotFinishWait bounds what follows GitHub's token: asking whose
-// account it is and its Copilot plan. An answer that never comes (a proxy
-// that holds api.github.com) failed nothing until signInTimeout (#723).
-var copilotFinishWait = time.Minute
-
-// copilotClientID is the OAuth app of Copilot's editors.
-const copilotClientID = "Iv1.b507a08c87ecfe98"
-
-// GitHub's device flow; vars so tests can point them elsewhere.
-var (
-	gitHubDeviceURL = "https://github.com/login/device/code"
-	gitHubTokenURL  = "https://github.com/login/oauth/access_token"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 func gitHubForm(ctx context.Context, u string, form url.Values, v any) error {
@@ -59,7 +41,7 @@ func gitHubForm(ctx context.Context, u string, form url.Values, v any) error {
 // startCopilotSignIn signs in on github.com, or on the enterprise's
 // <name>.ghe.com the sign-in names (#723).
 func startCopilotSignIn(s *signInFlow) error {
-	host, err := CopilotHost(s.site)
+	host, err := copilot.CopilotHost(s.site)
 	if err != nil {
 		return err
 	}
@@ -71,7 +53,7 @@ func startCopilotSignIn(s *signInFlow) error {
 		ExpiresIn  int    `json:"expires_in"`
 		Interval   int    `json:"interval"`
 	}
-	if err := gitHubForm(ctx, copilotDeviceURL(host), url.Values{"client_id": {copilotClientID}, "scope": {"read:user"}}, &dc); err != nil {
+	if err := gitHubForm(ctx, copilot.DeviceURL(host), url.Values{"client_id": {copilot.ClientID}, "scope": {"read:user"}}, &dc); err != nil {
 		cancel()
 		return err
 	}
@@ -81,7 +63,7 @@ func startCopilotSignIn(s *signInFlow) error {
 	}
 	s.st.URL, s.st.Code = dc.URI, dc.UserCode
 	if s.st.URL == "" {
-		s.st.URL = copilotDevicePage(host)
+		s.st.URL = copilot.DevicePage(host)
 	}
 	s.stop = cancel
 	interval := devicePoll(dc.Interval)
@@ -103,7 +85,7 @@ func startCopilotSignIn(s *signInFlow) error {
 				Error string `json:"error"`
 				Desc  string `json:"error_description"`
 			}
-			err := gitHubForm(ctx, copilotOAuthURL(host), url.Values{"client_id": {copilotClientID}, "device_code": {dc.DeviceCode},
+			err := gitHubForm(ctx, copilot.OAuthURL(host), url.Values{"client_id": {copilot.ClientID}, "device_code": {dc.DeviceCode},
 				"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}}, &tok)
 			switch {
 			case ctx.Err() != nil:
@@ -112,7 +94,7 @@ func startCopilotSignIn(s *signInFlow) error {
 				// a hiccup: ask again, unless it keeps failing
 				misses++
 				log.Printf("copilot sign-in on %s: asking GitHub for the token failed (%d in a row): %v", site, misses, err)
-				if misses >= copilotPollMisses {
+				if misses >= copilot.PollMisses {
 					fail("couldn't get the token from GitHub: " + err.Error())
 					return
 				}
@@ -136,7 +118,7 @@ func startCopilotSignIn(s *signInFlow) error {
 				return
 			}
 			log.Printf("copilot sign-in on %s: GitHub gave the token; asking whose account it is", site)
-			fctx, fcancel := context.WithTimeout(ctx, copilotFinishWait)
+			fctx, fcancel := context.WithTimeout(ctx, copilot.FinishWait)
 			user, plan, err := copilotUser(fctx, tok.Token, host)
 			if err != nil {
 				fcancel()
@@ -144,7 +126,7 @@ func startCopilotSignIn(s *signInFlow) error {
 					return
 				}
 				if fctx.Err() != nil {
-					err = errors.New("GitHub gave the token, but didn't answer within " + copilotFinishWait.String() + " whose account it is: " + err.Error())
+					err = errors.New("GitHub gave the token, but didn't answer within " + copilot.FinishWait.String() + " whose account it is: " + err.Error())
 				}
 				fail(err.Error())
 				return
@@ -157,11 +139,11 @@ func startCopilotSignIn(s *signInFlow) error {
 			}
 			// the one Copilot's editors are signed in to, if it is this
 			using := false
-			if own, ok := copilotLogin(copilotConfigDir()); ok && strings.EqualFold(own.User, user) && own.Host == host {
+			if own, ok := copilotLogin(copilot.ConfigDir()); ok && strings.EqualFold(own.User, user) && own.Host == host {
 				using = true
 			}
 			// named as the account list names it, so the window finds it
-			s.finish(SignInState{State: "done", User: CopilotAccountName(user, host), Plan: plan, Using: using})
+			s.finish(SignInState{State: "done", User: copilot.CopilotAccountName(user, host), Plan: plan, Using: using})
 			return
 		}
 	}()

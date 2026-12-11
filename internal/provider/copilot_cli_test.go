@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // The standalone CLI's sign-in: who in a JSONC config.json, the token in
@@ -28,10 +29,10 @@ func TestCopilotCLILogin(t *testing.T) {
   "lastLoggedInUser": {"host": "https://github.com", "login": "octocat"},
   "loggedInUsers": [{"host": "https://github.com", "login": "octocat"}], // one
 }`), 0o600)
-	oldSecret := copilotCLISecret
+	oldSecret := copilot.CLISecret
 	var asked string
-	copilotCLISecret = func(account string) string { asked = account; return "gho_cli" }
-	defer func() { copilotCLISecret = oldSecret }()
+	copilot.CLISecret = func(account string) string { asked = account; return "gho_cli" }
+	defer func() { copilot.CLISecret = oldSecret }()
 
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer gho_cli" || r.Header.Get("Copilot-Integration-Id") != "copilot-developer-cli" {
@@ -49,9 +50,9 @@ func TestCopilotCLILogin(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"endpoints": map[string]string{"api": api.URL}})
 	}))
 	defer user.Close()
-	oldUser, oldToken := CopilotUserURL, CopilotTokenURL
-	CopilotUserURL, CopilotTokenURL = user.URL, "http://127.0.0.1:1/never"
-	defer func() { CopilotUserURL, CopilotTokenURL = oldUser, oldToken }()
+	oldUser, oldToken := copilot.CopilotUserURL, CopilotTokenURL
+	copilot.CopilotUserURL, CopilotTokenURL = user.URL, "http://127.0.0.1:1/never"
+	defer func() { copilot.CopilotUserURL, CopilotTokenURL = oldUser, oldToken }()
 	copilotSessions = map[string]copilotSession{}
 
 	p, ok := find(All(), "copilot")
@@ -59,7 +60,7 @@ func TestCopilotCLILogin(t *testing.T) {
 		t.Fatalf("copilot: %+v, asked %q", p, asked)
 	}
 	ms, err := p.Fetch(context.Background())
-	if err != nil || len(ms) != 2 || ms[0].ID != "claude-sonnet-5" || ms[1].ID != CopilotAuto {
+	if err != nil || len(ms) != 2 || ms[0].ID != "claude-sonnet-5" || ms[1].ID != copilot.CopilotAuto {
 		t.Fatalf("models: %+v %v", ms, err)
 	}
 	req, _ := http.NewRequest("POST", p.Chat+"/chat/completions", nil)
@@ -84,7 +85,7 @@ func TestCopilotCLILogin(t *testing.T) {
 //
 // The fakes are testenv.Programs: macOS checks a newly written program
 // before its first exec, which under a loaded go test ./... took longer
-// than copilotSecretWait, so both lookups ran out and the token read as ""
+// than copilot.SecretWait, so both lookups ran out and the token read as ""
 // (#1627). Which attribute is asked is no question of time, so the lookups
 // that answer get a wait no loaded runner reaches; only the keyring that
 // never answers is held to a short one.
@@ -92,27 +93,27 @@ func TestCopilotSecretToolUsername(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a shell script stands in for secret-tool")
 	}
-	old := copilotSecretWait
-	defer func() { copilotSecretWait = old }()
-	copilotSecretWait = 10 * time.Minute
+	old := copilot.SecretWait
+	defer func() { copilot.SecretWait = old }()
+	copilot.SecretWait = 10 * time.Minute
 	dir := t.TempDir()
 	tool := filepath.Join(dir, "secret-tool")
 	testenv.Program(t, tool, `#!/bin/sh
 [ "$*" = "lookup service copilot-cli username https://github.com:octocat" ] && { echo gho_keyring; exit 0; }
 exit 1
 `)
-	if got := copilotSecretTool(tool, "https://github.com:octocat"); got != "gho_keyring" {
+	if got := copilot.SecretTool(tool, "https://github.com:octocat"); got != "gho_keyring" {
 		t.Fatalf("token %q, want the one under username", got)
 	}
-	if got := copilotSecretTool(tool, "https://github.com:hubot"); got != "" {
+	if got := copilot.SecretTool(tool, "https://github.com:hubot"); got != "" {
 		t.Fatalf("another account's token: %q", got)
 	}
-	copilotSecretWait = 200 * time.Millisecond
+	copilot.SecretWait = 200 * time.Millisecond
 	hang := filepath.Join(dir, "secret-tool-hang")
 	testenv.Program(t, hang, "#!/bin/sh\nexec sleep 30\n")
 	start := time.Now()
 	// unbounded, the two lookups take 60s; bounded, 2.4s at most unloaded
-	if got := copilotSecretTool(hang, "https://github.com:octocat"); got != "" || time.Since(start) > 30*time.Second {
+	if got := copilot.SecretTool(hang, "https://github.com:octocat"); got != "" || time.Since(start) > 30*time.Second {
 		t.Fatalf("a keyring that never answers: %q after %v", got, time.Since(start))
 	}
 }
@@ -124,8 +125,8 @@ func TestCopilotCLIInWSL(t *testing.T) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "no-copilot-here"))
-	oldSecret := copilotCLISecret
-	copilotCLISecret = func(string) string { return "" }
+	oldSecret := copilot.CLISecret
+	copilot.CLISecret = func(string) string { return "" }
 	distro := filepath.Join(t.TempDir(), "home", "jia")
 	os.MkdirAll(filepath.Join(distro, ".copilot"), 0o700)
 	os.WriteFile(filepath.Join(distro, ".copilot", "config.json"), []byte(`{
@@ -133,12 +134,12 @@ func TestCopilotCLIInWSL(t *testing.T) {
   "loggedInUsers": [{"host": "https://github.com", "login": "jia2"}],
   "copilotTokens": {"https://github.com:jia2": "gho_wsl"}
 }`), 0o600)
-	oldDirs := CopilotWSLDirs
+	oldDirs := copilot.CopilotWSLDirs
 	homes := []string{filepath.Join(t.TempDir(), "other", ".copilot"), filepath.Join(distro, ".copilot")}
-	CopilotWSLDirs = func() []string { return homes }
+	copilot.CopilotWSLDirs = func() []string { return homes }
 	copilotWSL.at = time.Time{}
 	defer func() {
-		copilotCLISecret, CopilotWSLDirs = oldSecret, oldDirs
+		copilot.CLISecret, copilot.CopilotWSLDirs = oldSecret, oldDirs
 		copilotWSL.at = time.Time{}
 	}()
 
@@ -151,7 +152,7 @@ func TestCopilotCLIInWSL(t *testing.T) {
 	}
 
 	// the distro stopped: it isn't listed, and isn't read once the
-	// sign-in read before is older than copilotWSLAge
+	// sign-in read before is older than copilot.WSLAge
 	homes = nil
 	copilotWSL.at = time.Time{}
 	if app, ok := copilotLogin(filepath.Join(home, ".config")); ok {

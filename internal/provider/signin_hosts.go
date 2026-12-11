@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/netproxy"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -31,10 +32,10 @@ func SignInHosts(agent, site string) []string {
 	case "codex":
 		return []string{HostOf(codexTokenURL), HostOf(CodexBase)}
 	case "copilot":
-		if h, err := CopilotHost(site); err == nil && h != "" {
+		if h, err := copilot.CopilotHost(site); err == nil && h != "" {
 			return []string{h}
 		}
-		return []string{HostOf(gitHubTokenURL)}
+		return []string{HostOf(copilot.GitHubTokenURL)}
 	case "gemini", "antigravity":
 		return []string{HostOf(googleTokenURL)}
 	}

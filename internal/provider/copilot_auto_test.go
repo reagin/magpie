@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // studentCopilot stands in for Copilot's API as a Student plan sees it: its
@@ -74,12 +76,12 @@ func TestCopilotAuto(t *testing.T) {
 	CopilotTokenURL = tokens.URL
 	defer func() { CopilotTokenURL = old }()
 	copilotSessions = map[string]copilotSession{}
-	copilotAutoSessions = map[string]copilotAutoSession{}
+	copilot.AutoSessions = map[string]copilot.AutoSession{}
 	copilotTerms = map[string]map[string]bool{}
 
 	p, _ := find(All(), "copilot")
 	ms, err := p.Fetch(context.Background())
-	if err != nil || len(ms) != 1 || ms[0].ID != CopilotAuto || ms[0].Name != "Auto" {
+	if err != nil || len(ms) != 1 || ms[0].ID != copilot.CopilotAuto || ms[0].Name != "Auto" {
 		t.Fatalf("models: %+v %v", ms, err)
 	}
 	// the model Auto picks is served where Copilot's list says, listed or not
@@ -88,7 +90,7 @@ func TestCopilotAuto(t *testing.T) {
 	}
 
 	// the gateway's way: resolved first, so the API is the picked model's
-	ctx, model, err := p.ResolveAuto(context.Background(), CopilotAuto)
+	ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
 	if err != nil || model != "gpt-5-mini" {
 		t.Fatalf("resolve: %q %v", model, err)
 	}
@@ -119,12 +121,12 @@ func TestCopilotAuto(t *testing.T) {
 	}
 
 	// a session near its end is asked for again
-	copilotAutoMu.Lock()
-	a := copilotAutoSessions["gho_x"]
+	copilot.AutoMu.Lock()
+	a := copilot.AutoSessions["gho_x"]
 	a.ExpiresAt = time.Now().Add(time.Minute).Unix()
-	copilotAutoSessions["gho_x"] = a
-	copilotAutoMu.Unlock()
-	if _, _, err := p.ResolveAuto(context.Background(), CopilotAuto); err != nil || up.sessions != 2 {
+	copilot.AutoSessions["gho_x"] = a
+	copilot.AutoMu.Unlock()
+	if _, _, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto); err != nil || up.sessions != 2 {
 		t.Fatalf("expiring session: %d sessions, %v", up.sessions, err)
 	}
 
@@ -151,7 +153,7 @@ func TestCopilotAutoSessionShapes(t *testing.T) {
 	copilotSessions = map[string]copilotSession{"gho_shapes": {Token: "sess", ExpiresAt: time.Now().Add(time.Hour).Unix(), Endpoints: struct {
 		API string `json:"api"`
 	}{API: api.URL}}}
-	copilotAutoSessions = map[string]copilotAutoSession{}
+	copilot.AutoSessions = map[string]copilot.AutoSession{}
 	a, err := copilotAutoResolve(context.Background(), app, false)
 	if err != nil || a.Model != "claude-sonnet-5" || a.Token != "t2" {
 		t.Fatalf("v2: %+v %v", a, err)
@@ -189,8 +191,8 @@ func TestCopilotAutoSessionAsVSCode(t *testing.T) {
 	copilotSessions = map[string]copilotSession{"gho_vscode": {Token: "sess", ExpiresAt: time.Now().Add(time.Hour).Unix(), Endpoints: struct {
 		API string `json:"api"`
 	}{API: api.URL}}}
-	copilotAutoSessions = map[string]copilotAutoSession{}
-	copilotSeen = map[string][]string{}
+	copilot.AutoSessions = map[string]copilot.AutoSession{}
+	copilot.Seen = map[string][]string{}
 	if _, err := copilotModels(context.Background(), app); err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +223,7 @@ func TestCopilotAutoUnavailable(t *testing.T) {
 	copilotSessions = map[string]copilotSession{"gho_noauto": {Token: "sess", ExpiresAt: time.Now().Add(time.Hour).Unix(), Endpoints: struct {
 		API string `json:"api"`
 	}{API: api.URL}}}
-	copilotAutoSessions = map[string]copilotAutoSession{}
+	copilot.AutoSessions = map[string]copilot.AutoSession{}
 
 	// nothing to pick by hand either: the error says Auto isn't offered
 	list = `{"data":[{"id":"gpt-5-mini","name":"GPT-5 mini","model_picker_enabled":true,"policy":{"state":"disabled"},"supported_endpoints":["/responses"],"capabilities":{"type":"chat"}}]}`

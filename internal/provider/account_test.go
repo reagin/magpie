@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // fakeJWT is a token whose payload is the given claims; nobody checks the
@@ -554,9 +555,9 @@ func TestCopilotModelsWithoutEndpointsOnChat(t *testing.T) {
 	CopilotTokenURL = tokens.URL
 	defer func() { CopilotTokenURL = old }()
 	copilotSessions = map[string]copilotSession{}
-	copilotSeenMu.Lock()
-	copilotSeen = map[string][]string{}
-	copilotSeenMu.Unlock()
+	copilot.SeenMu.Lock()
+	copilot.Seen = map[string][]string{}
+	copilot.SeenMu.Unlock()
 
 	p, _ := find(All(), "copilot")
 	if _, err := p.Fetch(context.Background()); err != nil {

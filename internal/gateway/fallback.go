@@ -44,6 +44,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -2492,7 +2493,7 @@ func riskRefused(c candidate, status int, header http.Header, body []byte) bool 
 		return false
 	}
 	status = carriedStatus(status, body)
-	return !googleSuspended(c.p, status, body) && !claudeAccountOff(c.p, status, body) && !fastjson.BodyHas(wordsOf(body), provider.CopilotToSHint)
+	return !googleSuspended(c.p, status, body) && !claudeAccountOff(c.p, status, body) && !fastjson.BodyHas(wordsOf(body), copilot.CopilotToSHint)
 }
 
 // elsewhereWeighed is elsewhere on a list of candidates beside their

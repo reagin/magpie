@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // copilot371Models is a Copilot Student account's /models as #371 measured
@@ -102,10 +103,10 @@ func student371Provider(t *testing.T, auto bool) (Provider, *student371) {
 	CopilotTokenURL = tokens.URL
 	t.Cleanup(func() { CopilotTokenURL = old })
 	copilotSessions = map[string]copilotSession{}
-	copilotAutoSessions = map[string]copilotAutoSession{}
+	copilot.AutoSessions = map[string]copilot.AutoSession{}
 	copilotTerms = map[string]map[string]bool{}
 	copilotPicks = map[string][]string{}
-	copilotRefusedAt = map[string]map[string]time.Time{}
+	copilot.RefusedAt = map[string]map[string]time.Time{}
 
 	p, _ := find(All(), "copilot")
 	if _, err := p.Fetch(context.Background()); err != nil {
@@ -174,17 +175,17 @@ func TestCopilotRefusedLeavesModels(t *testing.T) {
 	if len(exposed) == 0 || slices.ContainsFunc(exposed, func(id string) bool { return slices.Contains(p.Models, id) }) {
 		t.Fatalf("exposed %q: none of the picks is served, so as if none were picked", exposed)
 	}
-	if !slices.Contains(exposed, "gpt-4.1") || !slices.Contains(exposed, CopilotAuto) {
+	if !slices.Contains(exposed, "gpt-4.1") || !slices.Contains(exposed, copilot.CopilotAuto) {
 		t.Fatalf("exposed %q", exposed)
 	}
 	// another account's refusals are its own
-	if copilotRefuses("gho_other", "gpt-5.6-luna") || !copilotRefuses("gho_x", "gpt-5.6-luna") {
+	if copilot.Refuses("gho_other", "gpt-5.6-luna") || !copilot.Refuses("gho_x", "gpt-5.6-luna") {
 		t.Fatal("refusals are kept by account")
 	}
 	// a refusal is forgotten after a while: a plan may change
-	copilotRefusedMu.Lock()
-	copilotRefusedAt["gho_x"]["gpt-5.6-luna"] = time.Now().Add(-copilotRefusedFor)
-	copilotRefusedMu.Unlock()
+	copilot.RefusedMu.Lock()
+	copilot.RefusedAt["gho_x"]["gpt-5.6-luna"] = time.Now().Add(-copilot.RefusedFor)
+	copilot.RefusedMu.Unlock()
 	if !slices.Contains(modelIDs(p.Available()), "gpt-5.6-luna") {
 		t.Fatal("gpt-5.6-luna not listed again once its refusal is old")
 	}
@@ -196,7 +197,7 @@ func TestCopilotRefusedLeavesModels(t *testing.T) {
 // over a model the account was refused.
 func TestCopilotAutoFallbackServed(t *testing.T) {
 	p, up := student371Provider(t, false)
-	ctx, model, err := p.ResolveAuto(context.Background(), CopilotAuto)
+	ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
 	if err != nil || model != "gpt-4.1" {
 		t.Fatalf("Auto stood in with %q, %v; want Copilot's base model gpt-4.1", model, err)
 	}
@@ -205,7 +206,7 @@ func TestCopilotAutoFallbackServed(t *testing.T) {
 	}
 	// once refused that one too, the next it may pick
 	copilotRefused(ctx, copilotApp{Token: "gho_x"}, "gpt-4.1", 400, []byte(`{"error":{"code":"model_not_supported"}}`))
-	if _, model, _ := p.ResolveAuto(context.Background(), CopilotAuto); model != "gpt-5-mini" {
+	if _, model, _ := p.ResolveAuto(context.Background(), copilot.CopilotAuto); model != "gpt-5-mini" {
 		t.Fatalf("after gpt-4.1 was refused, Auto picked %q", model)
 	}
 }
@@ -215,7 +216,7 @@ func TestCopilotAutoFallbackServed(t *testing.T) {
 // the same session, and Auto passes the refused model over from then on.
 func TestCopilotAutoRefusedPicksAnother(t *testing.T) {
 	p, up := student371Provider(t, true)
-	ctx, model, err := p.ResolveAuto(context.Background(), CopilotAuto)
+	ctx, model, err := p.ResolveAuto(context.Background(), copilot.CopilotAuto)
 	if err != nil || model != "claude-haiku-4.5" {
 		t.Fatalf("resolve: %q %v", model, err)
 	}
@@ -226,12 +227,12 @@ func TestCopilotAutoRefusedPicksAnother(t *testing.T) {
 	if !slices.Equal(up.asked, want) {
 		t.Fatalf("asked %q, want %q", up.asked, want)
 	}
-	if _, model, _ := p.ResolveAuto(context.Background(), CopilotAuto); model != "gpt-4.1" {
+	if _, model, _ := p.ResolveAuto(context.Background(), copilot.CopilotAuto); model != "gpt-4.1" {
 		t.Fatalf("next Auto request picked %q", model)
 	}
 	// a refusal that isn't one of the model (the wrong endpoint) is the
 	// gateway's to mend, not noted
-	if copilotRefused(ctx, copilotApp{Token: "gho_x"}, "gpt-4o", 400, []byte(`{"error":{"message":"model gpt-4o is not accessible via the /chat/completions endpoint","code":"unsupported_api_for_model"}}`)) || copilotRefuses("gho_x", "gpt-4o") {
+	if copilotRefused(ctx, copilotApp{Token: "gho_x"}, "gpt-4o", 400, []byte(`{"error":{"message":"model gpt-4o is not accessible via the /chat/completions endpoint","code":"unsupported_api_for_model"}}`)) || copilot.Refuses("gho_x", "gpt-4o") {
 		t.Fatal("a wrong endpoint taken for a refused model")
 	}
 }

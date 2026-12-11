@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -673,7 +674,7 @@ type Try struct {
 	Credits bool `json:"credits,omitempty"`
 	// Auto: the models Copilot's Auto picked for it, in turn — where each
 	// pick came from and Copilot's refusal of it — Model being "auto"
-	Auto []provider.AutoPick `json:"auto,omitempty"`
+	Auto []copilot.AutoPick `json:"auto,omitempty"`
 }
 
 // AutoReset is a Codex reset spent by itself, on Who's account. (Claude's

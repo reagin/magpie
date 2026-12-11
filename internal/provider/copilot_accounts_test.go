@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // A second Copilot account, signed in from magpie with GitHub's device
@@ -20,7 +22,7 @@ func TestCopilotAccounts(t *testing.T) {
 		r.ParseForm()
 		switch r.URL.Path {
 		case "/device":
-			if r.Form.Get("client_id") != copilotClientID {
+			if r.Form.Get("client_id") != copilot.ClientID {
 				w.WriteHeader(400)
 				return
 			}
@@ -49,10 +51,10 @@ func TestCopilotAccounts(t *testing.T) {
 		}
 	}))
 	defer gh.Close()
-	oldDev, oldTok, oldUser, oldCU, oldCT := gitHubDeviceURL, gitHubTokenURL, GitHubUserURL, CopilotUserURL, CopilotTokenURL
-	gitHubDeviceURL, gitHubTokenURL, GitHubUserURL, CopilotUserURL, CopilotTokenURL = gh.URL+"/device", gh.URL+"/token", gh.URL+"/user", gh.URL+"/copilot_user", gh.URL+"/copilot_token"
+	oldDev, oldTok, oldUser, oldCU, oldCT := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.CopilotUserURL, CopilotTokenURL
+	copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.CopilotUserURL, CopilotTokenURL = gh.URL+"/device", gh.URL+"/token", gh.URL+"/user", gh.URL+"/copilot_user", gh.URL+"/copilot_token"
 	defer func() {
-		gitHubDeviceURL, gitHubTokenURL, GitHubUserURL, CopilotUserURL, CopilotTokenURL = oldDev, oldTok, oldUser, oldCU, oldCT
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.GitHubUserURL, copilot.CopilotUserURL, CopilotTokenURL = oldDev, oldTok, oldUser, oldCU, oldCT
 	}()
 	copilotSessions = map[string]copilotSession{}
 

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // #874: a subscription signed in to one account of magpie's could never be
@@ -67,7 +69,7 @@ func TestForgetOnlyFirstLogin(t *testing.T) {
 // first; put another account first".
 func TestForgetFirstCopilotLogin(t *testing.T) {
 	signIn(t)
-	writeFile(t, filepath.Join(copilotConfigDir(), "github-copilot", "apps.json"), map[string]any{"github.com": map[string]any{"user": "octo", "oauth_token": "gho_own"}})
+	writeFile(t, filepath.Join(copilot.ConfigDir(), "github-copilot", "apps.json"), map[string]any{"github.com": map[string]any{"user": "octo", "oauth_token": "gho_own"}})
 	tok := func(s string) json.RawMessage { return json.RawMessage(`{"oauth_token":"` + s + `"}`) }
 	saved := []savedLogin{
 		{Agent: "copilot", User: "octo"},

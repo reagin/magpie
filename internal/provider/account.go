@@ -37,6 +37,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -102,7 +103,7 @@ type Account struct {
 
 	// auto is set on a Copilot account: the session of Copilot's Auto,
 	// the model it picks for the account (copilot_auto.go).
-	auto func(ctx context.Context) (copilotAutoSession, error)
+	auto func(ctx context.Context) (copilot.AutoSession, error)
 
 	// retry is asked about a refusal the backend answered to a request for
 	// model: true when the account has put right what it names and the
@@ -1399,7 +1400,7 @@ type copilotSession struct {
 // headers are what a request with this session carries.
 func (s copilotSession) headers() map[string]string {
 	if s.direct {
-		return copilotCLIHeaders
+		return copilot.CLIHeaders
 	}
 	return copilotAPIHeaders
 }
@@ -1464,7 +1465,7 @@ func copilotEditorLogins(cfg string) (gh, ghe *copilotApp) {
 			}
 			// "acme.ghe.com:Iv1…", as copilot.lua keeps one (#723)
 			host, _, _ := strings.Cut(k, ":")
-			if h, err := CopilotHost(host); ghe == nil && err == nil && h != "" && apps[k].Token != "" {
+			if h, err := copilot.CopilotHost(host); ghe == nil && err == nil && h != "" && apps[k].Token != "" {
 				app := apps[k]
 				app.Host, app.src = h, src
 				ghe = &app
@@ -1586,11 +1587,11 @@ func (a copilotApp) trade(ctx context.Context) (copilotSession, error) {
 	}
 	who := ""
 	if a.User != "" {
-		who = " for " + CopilotAccountName(a.User, a.Host)
+		who = " for " + copilot.CopilotAccountName(a.User, a.Host)
 	}
 	msg := strings.TrimSuffix(err.Error(), "; sign in to Copilot again") + ": the GitHub token Copilot's editors keep in " + a.src + who + " was refused, and it is read before any other sign-in; sign in to Copilot again in your editor or in magpie, or move that file aside"
 	if ok {
-		msg += " (the Copilot CLI is signed in to " + CopilotAccountName(cli.User, cli.Host) + ", another account, so it isn't used in its place)"
+		msg += " (the Copilot CLI is signed in to " + copilot.CopilotAccountName(cli.User, cli.Host) + ", another account, so it isn't used in its place)"
 	}
 	return copilotSession{}, errors.New(msg)
 }
@@ -1631,7 +1632,7 @@ func copilotProvider(app copilotApp, plan string) Provider {
 		}
 		return nil
 	}
-	acct.auto = func(ctx context.Context) (copilotAutoSession, error) {
+	acct.auto = func(ctx context.Context) (copilot.AutoSession, error) {
 		// the list says which APIs the picked model is served on
 		copilotTermsMu.Lock()
 		_, known := copilotTerms[app.Token]
@@ -1644,7 +1645,7 @@ func copilotProvider(app copilotApp, plan string) Provider {
 	acct.retry = func(ctx context.Context, model string, status int, body []byte) bool {
 		return copilotRefused(ctx, app, model, status, body)
 	}
-	acct.unusable = func(model string) bool { return copilotRefuses(app.Token, model) }
+	acct.unusable = func(model string) bool { return copilot.Refuses(app.Token, model) }
 	acct.explain = copilotExplain
 	acct.fetch = func(ctx context.Context) ([]catalog.Model, error) {
 		ms, err := copilotModels(ctx, app)
@@ -1737,7 +1738,7 @@ func copilotToken(ctx context.Context, app copilotApp) (copilotSession, error) {
 	}
 	// GitHub turned it away under its terms, or refused it a moment ago:
 	// not asked again till then (copilot_tos.go)
-	if err := copilotHeld(github); err != nil {
+	if err := copilot.Held(github); err != nil {
 		return copilotSession{}, err
 	}
 	if err := copilotRefusedLately(github); err != nil {
@@ -1760,7 +1761,7 @@ func copilotToken(ctx context.Context, app copilotApp) (copilotSession, error) {
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	var s copilotSession
 	if res.StatusCode != 200 || json.Unmarshal(b, &s) != nil || s.Token == "" {
-		if copilotToSRefused(res.StatusCode, b) {
+		if copilot.ToSRefused(res.StatusCode, b) {
 			// the account's use, not its token: held, not signed out
 			return copilotSession{}, copilotToSHeld(github, res.Header, res.Status, b)
 		}
@@ -1808,7 +1809,7 @@ var (
 // copilotAccept enables model for the account when its terms still wait.
 // A failure is left to the request, whose answer then says why.
 func copilotAccept(ctx context.Context, app copilotApp, s copilotSession, model string) {
-	if model == "" || model == CopilotAuto {
+	if model == "" || model == copilot.CopilotAuto {
 		return
 	}
 	copilotTermsMu.Lock()
@@ -1924,13 +1925,13 @@ func copilotModels(ctx context.Context, app copilotApp) ([]catalog.Model, error)
 	notFor := func(plans []string) bool {
 		return tier != "" && len(plans) > 0 && !slices.Contains(plans, tier)
 	}
-	copilotSeenMu.Lock()
+	copilot.SeenMu.Lock()
 	for _, m := range v.Data {
 		if m.Capabilities.Type == "chat" {
 			copilotSee(m.ID, m.Endpoints)
 		}
 	}
-	copilotSeenMu.Unlock()
+	copilot.SeenMu.Unlock()
 	for _, m := range v.Data {
 		if copilotDrawsModel(m.Capabilities.Type, m.ID) && !copilotInternal.MatchString(m.ID) {
 			// an image model (GPT Image 2.5 Flare in Copilot CLI): drawn at
@@ -1993,7 +1994,7 @@ func copilotModels(ctx context.Context, app copilotApp) ([]catalog.Model, error)
 	// Auto, which Copilot's clients offer every account beside the models
 	// it lists, and the only choice a Student plan has: an account whose
 	// list leaves it nothing to pick by hand still has it
-	out = append(out, copilotAutoModel)
+	out = append(out, copilot.AutoModel)
 	slices.SortStableFunc(picks, func(a, b string) int { return rank[a] - rank[b] })
 	copilotTermsMu.Lock()
 	copilotTerms[app.Token] = waiting

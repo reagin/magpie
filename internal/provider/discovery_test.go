@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -129,7 +130,7 @@ func TestAccountDiscoveryOffReadsNoSignIn(t *testing.T) {
 		claudeCredentialsPath(),
 		filepath.Join(home, ".claude.json"),
 		codexAuthPath(),
-		filepath.Join(copilotCLIHome(), "config.json"),
+		filepath.Join(copilot.CLIHome(), "config.json"),
 		filepath.Join(cfg, "github-copilot", "apps.json"),
 		filepath.Join(cfg, "github-copilot", "hosts.json"),
 		cursorAuthFile(),

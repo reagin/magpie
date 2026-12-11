@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // copilotToSBody is GitHub's 403 on the trade for a session token, word
@@ -53,18 +55,18 @@ func TestCopilotToSRefusalIsNoSignOut(t *testing.T) {
 	refuse.Store(true)
 	// left by the refusal read as a sign-out before
 	copilotRefuse("gho_kept", http.StatusForbidden)
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		if c.User == "hubot" {
 			copilotLapse(c.app)
 		}
 	}
 	resetCopilotState()
-	if l := copilotLapsedOf(t, "hubot"); l != copilotLapsedText {
+	if l := copilotLapsedOf(t, "hubot"); l != copilot.LapsedText {
 		t.Fatalf("not marked to begin with: %q", l)
 	}
 	for i := range 5 {
 		err := copilotTrade(t, "hubot")
-		if err == nil || !strings.Contains(err.Error(), "For more on scraping GitHub") || !strings.HasSuffix(err.Error(), CopilotToSHint) {
+		if err == nil || !strings.Contains(err.Error(), "For more on scraping GitHub") || !strings.HasSuffix(err.Error(), copilot.CopilotToSHint) {
 			t.Fatalf("try %d: %v", i, err)
 		}
 		if strings.Contains(err.Error(), "sign in to Copilot again") || strings.Contains(err.Error(), "signed out") {
@@ -81,10 +83,10 @@ func TestCopilotToSRefusalIsNoSignOut(t *testing.T) {
 	var users atomic.Int32
 	user := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { users.Add(1) }))
 	defer user.Close()
-	oldUser := CopilotUserURL
-	CopilotUserURL = user.URL
-	defer func() { CopilotUserURL = oldUser }()
-	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); !strings.HasSuffix(q.Error, CopilotToSHint) {
+	oldUser := copilot.CopilotUserURL
+	copilot.CopilotUserURL = user.URL
+	defer func() { copilot.CopilotUserURL = oldUser }()
+	if q := loginQuota(context.Background(), Login{Agent: "copilot", User: "hubot"}); !strings.HasSuffix(q.Error, copilot.CopilotToSHint) {
 		t.Fatalf("allowance: %+v", q)
 	}
 	if n := users.Load(); n != 0 {
@@ -100,15 +102,15 @@ func TestCopilotToSHoldEnds(t *testing.T) {
 	if err := copilotTrade(t, "hubot"); err == nil {
 		t.Fatal("no error")
 	}
-	copilotToSHolds.Lock()
-	h := copilotToSHolds.m["gho_kept"]
-	if d := time.Until(h.until); d < 110*time.Second || d > 130*time.Second {
-		copilotToSHolds.Unlock()
+	copilot.ToSHolds.Lock()
+	h := copilot.ToSHolds.M["gho_kept"]
+	if d := time.Until(h.Until); d < 110*time.Second || d > 130*time.Second {
+		copilot.ToSHolds.Unlock()
 		t.Fatalf("held %s", d)
 	}
-	h.until = time.Now().Add(-time.Second)
-	copilotToSHolds.m["gho_kept"] = h
-	copilotToSHolds.Unlock()
+	h.Until = time.Now().Add(-time.Second)
+	copilot.ToSHolds.M["gho_kept"] = h
+	copilot.ToSHolds.Unlock()
 	refuse.Store(false)
 	if err := copilotTrade(t, "hubot"); err != nil {
 		t.Fatalf("after the hold: %v", err)
@@ -141,7 +143,7 @@ func TestCopilotRefusedTokenNotTradedAtEveryTry(t *testing.T) {
 	if got := n.Load(); got != 1 {
 		t.Fatalf("traded %d times", got)
 	}
-	if l := copilotLapsedOf(t, "hubot"); l != copilotLapsedText {
+	if l := copilotLapsedOf(t, "hubot"); l != copilot.LapsedText {
 		t.Fatalf("the account reads %q", l)
 	}
 }
@@ -160,7 +162,7 @@ func TestCopilotToSWords(t *testing.T) {
 		{401, copilotToSBody, false},
 		{500, copilotToSBody, false},
 	} {
-		if got := copilotToSRefused(c.status, []byte(c.body)); got != c.want {
+		if got := copilot.ToSRefused(c.status, []byte(c.body)); got != c.want {
 			t.Errorf("%d %s: %v", c.status, c.body, got)
 		}
 	}

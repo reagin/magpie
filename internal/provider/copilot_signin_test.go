@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // copilotFlowServer is GitHub's device flow, where token answers the
@@ -30,10 +32,12 @@ func copilotFlowServer(t *testing.T, token, user http.HandlerFunc) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	oldDev, oldTok, oldCU, oldGU := gitHubDeviceURL, gitHubTokenURL, CopilotUserURL, GitHubUserURL
-	gitHubDeviceURL, gitHubTokenURL = srv.URL+"/login/device/code", srv.URL+"/login/oauth/access_token"
-	CopilotUserURL, GitHubUserURL = srv.URL+"/copilot_internal/user", srv.URL+"/user"
-	t.Cleanup(func() { gitHubDeviceURL, gitHubTokenURL, CopilotUserURL, GitHubUserURL = oldDev, oldTok, oldCU, oldGU })
+	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
+	copilot.GitHubDeviceURL, copilot.GitHubTokenURL = srv.URL+"/login/device/code", srv.URL+"/login/oauth/access_token"
+	copilot.CopilotUserURL, copilot.GitHubUserURL = srv.URL+"/copilot_internal/user", srv.URL+"/user"
+	t.Cleanup(func() {
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
+	})
 }
 
 // copilotSignInEnds is how a Copilot sign-in ended, failing the test when
@@ -66,9 +70,9 @@ func TestCopilotSignInPollKeepsFailing(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"login": "jia2"})
 	})
-	old := copilotPollMisses
-	copilotPollMisses = 2
-	defer func() { copilotPollMisses = old }()
+	old := copilot.PollMisses
+	copilot.PollMisses = 2
+	defer func() { copilot.PollMisses = old }()
 
 	st := copilotSignInEnds(t, 15*time.Second)
 	if st.State != "failed" || !strings.Contains(st.Error, "upstream connect error") {
@@ -94,9 +98,9 @@ func TestCopilotSignInPollHiccup(t *testing.T) {
 	}, func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"login": "jia2"})
 	})
-	old := copilotPollMisses
-	copilotPollMisses = 2
-	defer func() { copilotPollMisses = old }()
+	old := copilot.PollMisses
+	copilot.PollMisses = 2
+	defer func() { copilot.PollMisses = old }()
 
 	if st := copilotSignInEnds(t, 15*time.Second); st.State != "done" || st.User != "jia2" {
 		t.Fatalf("%+v", st)
@@ -105,7 +109,7 @@ func TestCopilotSignInPollHiccup(t *testing.T) {
 
 // After the token, asking whose account it is hung for as long as GitHub
 // (or a proxy before api.github.com) held the request: the sign-in now
-// fails, saying so, once copilotFinishWait has passed.
+// fails, saying so, once copilot.FinishWait has passed.
 func TestCopilotSignInUserHangs(t *testing.T) {
 	signIn(t)
 	release := make(chan struct{})
@@ -118,9 +122,9 @@ func TestCopilotSignInUserHangs(t *testing.T) {
 		}
 	})
 	defer close(release)
-	old := copilotFinishWait
-	copilotFinishWait = 300 * time.Millisecond
-	defer func() { copilotFinishWait = old }()
+	old := copilot.FinishWait
+	copilot.FinishWait = 300 * time.Millisecond
+	defer func() { copilot.FinishWait = old }()
 
 	st := copilotSignInEnds(t, 10*time.Second)
 	if st.State != "failed" || !strings.Contains(st.Error, "whose account it is") {

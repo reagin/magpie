@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // copilotVersionedAPI answers /models with the real reply Copilot gave
@@ -135,8 +136,8 @@ func TestCopilotCLIKeepsItsModelsVersion(t *testing.T) {
 	signIn(t)
 	api, asked := copilotVersionedAPI(t)
 	got := copilotTestModels(t, copilotTestSession(api.URL, true))
-	if v := asked(); len(v) != 1 || v[0] != copilotCLIHeaders["X-GitHub-Api-Version"] {
-		t.Fatalf("CLI /models asked at %q; want %q", v, copilotCLIHeaders["X-GitHub-Api-Version"])
+	if v := asked(); len(v) != 1 || v[0] != copilot.CLIHeaders["X-GitHub-Api-Version"] {
+		t.Fatalf("CLI /models asked at %q; want %q", v, copilot.CLIHeaders["X-GitHub-Api-Version"])
 	}
 	// served the 2026-01-09 reply: flat nano-AIU prices, no tiers
 	if m := got["claude-opus-5.5"]; m.Context != 200000 || m.MaxContext != 0 || m.Price != nil {

@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // revokedPrefix starts a savedLogin's Refused when it holds the mark of a
@@ -211,7 +212,7 @@ func ServedSignIn(a *Account) {
 	}
 	_ = editSideLogin(a.Agent, a.User, func(ls []savedLogin, i int) ([]savedLogin, error) {
 		if !strings.HasPrefix(ls[i].Refused, revokedPrefix) {
-			return nil, errUnchanged
+			return nil, copilot.ErrUnchanged
 		}
 		ls[i].Lapsed, ls[i].Refused = "", ""
 		return ls, nil

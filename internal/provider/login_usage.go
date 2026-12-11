@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -512,7 +513,7 @@ func loginQuota(ctx context.Context, l Login) SubscriptionQuota {
 		return siwcQuota(ctx, l)
 	}
 	if l.Agent == "copilot" {
-		for _, c := range copilotLogins(copilotConfigDir()) {
+		for _, c := range copilotLogins(copilot.ConfigDir()) {
 			if strings.EqualFold(c.User, l.User) {
 				orig := c.app
 				q := copilotSubscriptionUsage(ctx, c.app.Token, c.app.Host)
@@ -531,12 +532,12 @@ func loginQuota(ctx context.Context, l Login) SubscriptionQuota {
 					copilotRefuse(orig.Token, http.StatusUnauthorized)
 					copilotRefuse(c.app.Token, http.StatusUnauthorized)
 					copilotLapse(orig)
-					q.Error = copilotLapsedText
+					q.Error = copilot.LapsedText
 				}
 				if q.Error == "" {
 					copilotUnlapse(orig)
 					refreshCopilotEntitlement(c.app, q.Plan, q.AccessSKU)
-				} else if strings.HasSuffix(q.Error, CopilotToSHint) {
+				} else if strings.HasSuffix(q.Error, copilot.CopilotToSHint) {
 					// turned away under GitHub's terms: signed in
 					// still (copilot_tos.go)
 					copilotUnlapse(orig)

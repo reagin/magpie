@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // copilotTwoPlans signs Copilot's editors in to octocat (Pro+) and saves
@@ -96,9 +97,9 @@ func copilotTwoPlansListing(t *testing.T, extra []string) (tried func() string) 
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	t.Cleanup(gh.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser })
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
+	provider.CopilotTokenURL, copilot.CopilotUserURL = gh.URL+"/token", gh.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser })
 	return func() string {
 		mu.Lock()
 		defer mu.Unlock()

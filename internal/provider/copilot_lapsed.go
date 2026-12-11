@@ -17,48 +17,28 @@ package provider
 // signed out for the old one, and a request served on the account clears it.
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
-	"sync"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
-
-// copilotLapsedText is what a lapsed Copilot account's row says.
-const copilotLapsedText = "GitHub refused this Copilot sign-in; sign in again"
-
-// copilotTokenMark tells a GitHub token from another without keeping it.
-func copilotTokenMark(token string) string {
-	sum := sha256.Sum256([]byte("copilot\x00" + token))
-	return hex.EncodeToString(sum[:12])
-}
 
 // copilotLapsedOn says a saved Copilot account is signed out with token:
 // it was marked so while it had this very token.
 func copilotLapsedOn(l savedLogin, token string) bool {
-	return l.Lapsed != "" && token != "" && slices.Contains(strings.Split(l.Refused, ","), copilotTokenMark(token))
+	return l.Lapsed != "" && token != "" && slices.Contains(strings.Split(l.Refused, ","), copilot.TokenMark(token))
 }
-
-// copilotLapsedSeen is the Copilot accounts known marked lapsed, by
-// accountKey: a request served on one clears its mark without reading
-// logins.json at every request.
-var (
-	copilotLapsedMu   sync.Mutex
-	copilotLapsedSeen = map[string]bool{}
-)
 
 func copilotLapsedNote(user string, lapsed bool) {
-	copilotLapsedMu.Lock()
-	defer copilotLapsedMu.Unlock()
+	copilot.LapsedMu.Lock()
+	defer copilot.LapsedMu.Unlock()
 	if lapsed {
-		copilotLapsedSeen[accountKey(user)] = true
+		copilot.LapsedSeen[accountKey(user)] = true
 	} else {
-		delete(copilotLapsedSeen, accountKey(user))
+		delete(copilot.LapsedSeen, accountKey(user))
 	}
 }
-
-var errUnchanged = errors.New("unchanged")
 
 // copilotLapsedBy says GitHub refused app's sign-in, with nothing standing
 // in for it: its token refused, and an editor's token's stand-in, the
@@ -83,18 +63,18 @@ func copilotLapse(app copilotApp) {
 	if app.User == "" {
 		return
 	}
-	marks := []string{copilotTokenMark(app.Token)}
+	marks := []string{copilot.TokenMark(app.Token)}
 	if app.src != "" && !app.cli {
 		if cli, ok := copilotStandIn(app); ok {
-			marks = append(marks, copilotTokenMark(cli.Token))
+			marks = append(marks, copilot.TokenMark(cli.Token))
 		}
 	}
 	err := editSideLogin("copilot", app.User, func(ls []savedLogin, i int) ([]savedLogin, error) {
 		was := strings.Split(ls[i].Refused, ",")
-		if ls[i].Lapsed == copilotLapsedText && !slices.ContainsFunc(marks, func(m string) bool { return !slices.Contains(was, m) }) {
-			return nil, errUnchanged
+		if ls[i].Lapsed == copilot.LapsedText && !slices.ContainsFunc(marks, func(m string) bool { return !slices.Contains(was, m) }) {
+			return nil, copilot.ErrUnchanged
 		}
-		if ls[i].Lapsed != copilotLapsedText {
+		if ls[i].Lapsed != copilot.LapsedText {
 			was = nil
 		}
 		for _, m := range marks {
@@ -102,30 +82,30 @@ func copilotLapse(app copilotApp) {
 				was = append(was, m)
 			}
 		}
-		ls[i].Lapsed, ls[i].Refused = copilotLapsedText, strings.Join(slices.DeleteFunc(was, func(m string) bool { return m == "" }), ",")
+		ls[i].Lapsed, ls[i].Refused = copilot.LapsedText, strings.Join(slices.DeleteFunc(was, func(m string) bool { return m == "" }), ",")
 		return ls, nil
 	})
-	if err == nil || errors.Is(err, errUnchanged) {
+	if err == nil || errors.Is(err, copilot.ErrUnchanged) {
 		copilotLapsedNote(app.User, true)
 	}
 }
 
 // copilotUnlapse clears the mark of the account of app: GitHub served it.
 func copilotUnlapse(app copilotApp) {
-	copilotLapsedMu.Lock()
-	seen := copilotLapsedSeen[accountKey(app.User)]
-	copilotLapsedMu.Unlock()
+	copilot.LapsedMu.Lock()
+	seen := copilot.LapsedSeen[accountKey(app.User)]
+	copilot.LapsedMu.Unlock()
 	if !seen || app.User == "" {
 		return
 	}
 	err := editSideLogin("copilot", app.User, func(ls []savedLogin, i int) ([]savedLogin, error) {
 		if ls[i].Lapsed == "" && ls[i].Refused == "" {
-			return nil, errUnchanged
+			return nil, copilot.ErrUnchanged
 		}
 		ls[i].Lapsed, ls[i].Refused = "", ""
 		return ls, nil
 	})
-	if err == nil || errors.Is(err, errUnchanged) {
+	if err == nil || errors.Is(err, copilot.ErrUnchanged) {
 		copilotLapsedNote(app.User, false)
 	}
 }
@@ -133,7 +113,7 @@ func copilotUnlapse(app copilotApp) {
 // copilotSessionDone notes what GitHub said of app's sign-in at a trade:
 // served, its mark goes; refused with nothing in its place, it is marked.
 func copilotSessionDone(app copilotApp, err error) {
-	if err == nil || copilotToSSaid(err) {
+	if err == nil || copilot.ToSSaid(err) {
 		// served, or turned away under GitHub's terms, which is no
 		// refusal of the sign-in: a mark an earlier such refusal left,
 		// read as one, goes (copilot_tos.go)

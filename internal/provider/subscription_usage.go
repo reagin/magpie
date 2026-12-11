@@ -26,6 +26,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -1695,18 +1696,18 @@ func (w codexWindow) window() QuotaWindow {
 func copilotSubscriptionUsage(ctx context.Context, githubToken, host string) SubscriptionQuota {
 	q := SubscriptionQuota{Provider: "copilot", Name: "Copilot", Icon: "githubcopilot", Windows: []QuotaWindow{}}
 	var data struct {
-		copilotEntitlement
+		copilot.Entitlement
 		Snapshots map[string]copilotQuotaWire `json:"quota_snapshots"`
 		Reset     string                      `json:"quota_reset_date_utc"`
 		ResetDay  string                      `json:"quota_reset_date"`
 	}
-	if err := copilotHeld(githubToken); err != nil {
+	if err := copilot.Held(githubToken); err != nil {
 		// GitHub turned the account away under its terms: not asked
 		// again till the hold ends (copilot_tos.go)
 		q.Error = err.Error()
 		return q
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, copilotUserURL(host), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, copilot.UserURLFor(host), nil)
 	if err == nil {
 		req.Header.Set("Authorization", "token "+githubToken)
 		req.Header.Set("Accept", "application/json")
@@ -1718,7 +1719,7 @@ func copilotSubscriptionUsage(ctx context.Context, githubToken, host string) Sub
 		if err == nil {
 			defer res.Body.Close()
 			b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-			if copilotToSRefused(res.StatusCode, b) {
+			if copilot.ToSRefused(res.StatusCode, b) {
 				err = copilotToSHeld(githubToken, res.Header, res.Status, b)
 			} else if res.StatusCode < 200 || res.StatusCode >= 300 {
 				err = &accountStatusError{status: res.StatusCode}
@@ -1731,7 +1732,7 @@ func copilotSubscriptionUsage(ctx context.Context, githubToken, host string) Sub
 		q.Error = err.Error()
 		return q
 	}
-	q.Plan, q.AccessSKU = data.label(), data.AccessSKU
+	q.Plan, q.AccessSKU = data.Label(), data.AccessSKU
 	// the allowances renew with the month, on the day GitHub says
 	var unlimited []QuotaWindow
 	var resets *time.Time

@@ -17,6 +17,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // #4374 (RoyShen12): Codex Desktop through Copilot — the Gemini models all
@@ -356,9 +357,9 @@ func copilotAPIFake(t *testing.T, models map[string]string, api http.HandlerFunc
 		io.WriteString(w, `{"copilot_plan":"individual"}`)
 	}))
 	t.Cleanup(ghSrv.Close)
-	oldTok, oldUser := provider.CopilotTokenURL, provider.CopilotUserURL
-	provider.CopilotTokenURL, provider.CopilotUserURL = ghSrv.URL+"/token", ghSrv.URL+"/user"
-	t.Cleanup(func() { provider.CopilotTokenURL, provider.CopilotUserURL = oldTok, oldUser })
+	oldTok, oldUser := provider.CopilotTokenURL, copilot.CopilotUserURL
+	provider.CopilotTokenURL, copilot.CopilotUserURL = ghSrv.URL+"/token", ghSrv.URL+"/user"
+	t.Cleanup(func() { provider.CopilotTokenURL, copilot.CopilotUserURL = oldTok, oldUser })
 }
 
 // copilotNullableRequest carries Codex Desktop's real move_thread_to_project

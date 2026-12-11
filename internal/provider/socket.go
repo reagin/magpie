@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // The ways a provider's Socket is set: SocketAuto tries the Responses
@@ -222,7 +224,7 @@ func CopilotSocketTurn(req *http.Request) bool {
 // CopilotSocketModel says Copilot's list named model served over its
 // Responses WebSocket ("ws:/responses" in its supported_endpoints).
 func CopilotSocketModel(model string) bool {
-	copilotSeenMu.Lock()
-	defer copilotSeenMu.Unlock()
-	return copilotSeenWS[model]
+	copilot.SeenMu.Lock()
+	defer copilot.SeenMu.Unlock()
+	return copilot.SeenWS[model]
 }

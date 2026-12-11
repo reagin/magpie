@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 func TestCopilotHost(t *testing.T) {
@@ -19,7 +21,7 @@ func TestCopilotHost(t *testing.T) {
 		"acme.ghe.com": "acme.ghe.com", "https://acme.ghe.com": "acme.ghe.com", "https://Acme.GHE.com/": "acme.ghe.com",
 		" octo-corp.ghe.com ": "octo-corp.ghe.com",
 	} {
-		if got, err := CopilotHost(in); err != nil || got != want {
+		if got, err := copilot.CopilotHost(in); err != nil || got != want {
 			t.Errorf("CopilotHost(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
@@ -28,7 +30,7 @@ func TestCopilotHost(t *testing.T) {
 		"https://acme.ghe.com:8443", "https://user@acme.ghe.com", "https://acme.ghe.com/x", "acme.ghe.com/x",
 		"-acme.ghe.com", "acme-.ghe.com", "api.github.com", "github.example.com", "ftp://acme.ghe.com", "acme_x.ghe.com",
 	} {
-		if got, err := CopilotHost(in); err == nil {
+		if got, err := copilot.CopilotHost(in); err == nil {
 			t.Errorf("CopilotHost(%q) = %q, want an error", in, got)
 		}
 	}
@@ -50,14 +52,14 @@ func gheServer(t *testing.T, token string) (*httptest.Server, *[]string) {
 		switch r.Method + " " + r.URL.Path {
 		case "POST /acme.ghe.com/login/device/code":
 			r.ParseForm()
-			if r.Form.Get("client_id") != copilotClientID {
+			if r.Form.Get("client_id") != copilot.ClientID {
 				w.WriteHeader(400)
 				return
 			}
 			json.NewEncoder(w).Encode(map[string]any{"device_code": "dc", "user_code": "ABCD-1234", "verification_uri": "https://acme.ghe.com/login/device", "interval": 1})
 		case "POST /acme.ghe.com/login/oauth/access_token":
 			r.ParseForm()
-			if r.Form.Get("device_code") != "dc" || r.Form.Get("client_id") != copilotClientID {
+			if r.Form.Get("device_code") != "dc" || r.Form.Get("client_id") != copilot.ClientID {
 				w.WriteHeader(400)
 				return
 			}
@@ -93,19 +95,19 @@ func gheServer(t *testing.T, token string) (*httptest.Server, *[]string) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	oldOrigin := copilotGHEOrigin
-	copilotGHEOrigin = func(host, sub string) string {
+	oldOrigin := copilot.GHEOrigin
+	copilot.GHEOrigin = func(host, sub string) string {
 		if sub != "" {
 			host = sub + "." + host
 		}
 		return srv.URL + "/" + host
 	}
 	never := srv.URL + "/github.com"
-	oldDev, oldTok, oldCT, oldCU, oldGU := gitHubDeviceURL, gitHubTokenURL, CopilotTokenURL, CopilotUserURL, GitHubUserURL
-	gitHubDeviceURL, gitHubTokenURL, CopilotTokenURL, CopilotUserURL, GitHubUserURL = never, never, never, never, never
+	oldDev, oldTok, oldCT, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
+	copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = never, never, never, never, never
 	t.Cleanup(func() {
-		copilotGHEOrigin = oldOrigin
-		gitHubDeviceURL, gitHubTokenURL, CopilotTokenURL, CopilotUserURL, GitHubUserURL = oldDev, oldTok, oldCT, oldCU, oldGU
+		copilot.GHEOrigin = oldOrigin
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, CopilotTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCT, oldCU, oldGU
 	})
 	copilotMu.Lock()
 	copilotSessions = map[string]copilotSession{}
@@ -147,7 +149,7 @@ func TestCopilotGHESignIn(t *testing.T) {
 	}
 
 	var app copilotApp
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		if c.User == "mona_acme@acme.ghe.com" {
 			app = c.app
 		}
@@ -197,9 +199,9 @@ func TestCopilotCLIGHELogin(t *testing.T) {
 	t.Setenv("COPILOT_HOME", cli)
 	os.MkdirAll(cli, 0o700)
 	srv, _ := gheServer(t, "gho_ent")
-	oldSecret := copilotCLISecret
-	copilotCLISecret = func(string) string { return "" }
-	defer func() { copilotCLISecret = oldSecret }()
+	oldSecret := copilot.CLISecret
+	copilot.CLISecret = func(string) string { return "" }
+	defer func() { copilot.CLISecret = oldSecret }()
 
 	write := func(s string) { os.WriteFile(filepath.Join(cli, "config.json"), []byte(s), 0o600) }
 	write(`{"lastLoggedInUser":{"host":"https://acme.ghe.com","login":"mona_acme"},

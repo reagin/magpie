@@ -9,6 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // TestMain keeps the package's tests off the Kiro and Copilot CLI sign-ins
@@ -30,7 +31,7 @@ func TestMain(m *testing.M) {
 		askKiroIdentity = func(string, string) (string, string) { return "", "" }
 		// never the runner's keyring: a test that wants the Copilot
 		// CLI's token there stands one in itself
-		copilotCLISecret = func(string) string { return "" }
+		copilot.CLISecret = func(string) string { return "" }
 		// the fakes of ChatGPT's backend read turns plain; codex_zstd's
 		// tests send them as the real one is sent
 		codex.CodexZstdForTests(false)

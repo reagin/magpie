@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // hostsServer stands in for github.com and any <name>.ghe.com at once: a
@@ -49,19 +51,19 @@ func hostsServer(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	oldOrigin := copilotGHEOrigin
-	copilotGHEOrigin = func(host, sub string) string {
+	oldOrigin := copilot.GHEOrigin
+	copilot.GHEOrigin = func(host, sub string) string {
 		if sub != "" {
 			host = sub + "." + host
 		}
 		return srv.URL + "/" + host
 	}
-	oldDev, oldTok, oldCU, oldGU := gitHubDeviceURL, gitHubTokenURL, CopilotUserURL, GitHubUserURL
-	gitHubDeviceURL, gitHubTokenURL = srv.URL+"/github.com/login/device/code", srv.URL+"/github.com/login/oauth/access_token"
-	CopilotUserURL, GitHubUserURL = srv.URL+"/api.github.com/copilot_internal/user", srv.URL+"/api.github.com/user"
+	oldDev, oldTok, oldCU, oldGU := copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL
+	copilot.GitHubDeviceURL, copilot.GitHubTokenURL = srv.URL+"/github.com/login/device/code", srv.URL+"/github.com/login/oauth/access_token"
+	copilot.CopilotUserURL, copilot.GitHubUserURL = srv.URL+"/api.github.com/copilot_internal/user", srv.URL+"/api.github.com/user"
 	t.Cleanup(func() {
-		copilotGHEOrigin = oldOrigin
-		gitHubDeviceURL, gitHubTokenURL, CopilotUserURL, GitHubUserURL = oldDev, oldTok, oldCU, oldGU
+		copilot.GHEOrigin = oldOrigin
+		copilot.GitHubDeviceURL, copilot.GitHubTokenURL, copilot.CopilotUserURL, copilot.GitHubUserURL = oldDev, oldTok, oldCU, oldGU
 	})
 }
 
@@ -83,7 +85,7 @@ func copilotSignInAt(t *testing.T, host string) SignInState {
 // copilotTokens is each listed Copilot account's token and host, by name.
 func copilotTokens() map[string]string {
 	out := map[string]string{}
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		out[c.User] = c.app.Token + " " + c.app.Host
 	}
 	return out
@@ -270,7 +272,7 @@ func oldGHEFiles(t *testing.T, providers string) {
 	home := signIn(t)
 	os.Remove(filepath.Join(home, ".config", "github-copilot", "apps.json"))
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "copilot-home"))
-	renameFailedAt = time.Time{}
+	copilot.RenameFailedAt = time.Time{}
 	old := `[
   {"id": "1111111111111111", "agent": "copilot", "user": "mona", "plan": "Enterprise", "seen": "2026-10-05T10:00:00Z", "on": true,
    "auth": {"host": "a.ghe.com", "oauth_token": "gho_a"}},
@@ -357,7 +359,7 @@ func TestCopilotRenameKeepsSettings(t *testing.T) {
 func TestCopilotOwnGHERenameKeepsSettings(t *testing.T) {
 	home := signIn(t)
 	t.Setenv("COPILOT_HOME", filepath.Join(home, "copilot-home"))
-	renameFailedAt = time.Time{}
+	copilot.RenameFailedAt = time.Time{}
 	writeFile(t, filepath.Join(home, ".config", "github-copilot", "apps.json"), map[string]any{
 		"a.ghe.com:Iv1.x": map[string]any{"user": "mona", "oauth_token": "gho_own"},
 	})
@@ -403,7 +405,7 @@ func TestCopilotRenameWaitsForSettings(t *testing.T) {
 	if err := os.WriteFile(Path(), []byte(`{"providers": [{"id": "copilot", "accountProxies": {"mona": "http://127.0.0.1:9"}, "accountCaps": {"mona": 70}}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	renameFailedAt = time.Time{}
+	copilot.RenameFailedAt = time.Time{}
 	copilotNames()
 	if ProxyOfLogin("copilot", "mona@a.ghe.com") != "http://127.0.0.1:9" || AccountCapOf("copilot", "mona@a.ghe.com") != 70 {
 		t.Fatalf("settings not moved once readable: %+v", load().Providers)

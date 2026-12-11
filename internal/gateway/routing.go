@@ -38,6 +38,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 	providerclaude "github.com/yetone/magpie/internal/provider/claude"
 	providercodex "github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -952,7 +953,7 @@ func copilotBackoff(c candidate, now time.Time) (time.Duration, int) {
 // yidasanqian on X). magpie's own words, which no vendor says, so they
 // are read whoever answered.
 func restrictedSaid(status int, body []byte) bool {
-	return status >= 400 && (fastjson.BodyHas(body, provider.WBRestrictedHint) || fastjson.BodyHas(body, provider.ZCodeRestrictedHint) || fastjson.BodyHas(body, provider.CopilotToSHint))
+	return status >= 400 && (fastjson.BodyHas(body, provider.WBRestrictedHint) || fastjson.BodyHas(body, provider.ZCodeRestrictedHint) || fastjson.BodyHas(body, copilot.CopilotToSHint))
 }
 
 // restrictedRefused says p's vendor restricted the account: magpie's words

@@ -14,36 +14,12 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
-
-// copilotConfigDir is where the Copilot editors keep their sign-in.
-func copilotConfigDir() string {
-	if cfg := appdir.Getenv("XDG_CONFIG_HOME"); cfg != "" {
-		return cfg
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config")
-}
-
-// CopilotAccountName is how a Copilot account is known in magpie: its
-// GitHub login on github.com (host ""), "<login>@<name>.ghe.com" on an
-// enterprise's (#1220). One login on two hosts is two accounts, each with
-// its own token, plan and usage, so the name every list, switch, card and
-// routing setting goes by carries the host. A GitHub login never has an @.
-func CopilotAccountName(login, host string) string {
-	if host == "" || login == "" {
-		return login
-	}
-	return login + "@" + host
-}
 
 // copilotSavedName is a saved Copilot account's name as CopilotAccountName
 // gives it. One magpie signed in on an enterprise's host before #1220 was
@@ -60,18 +36,10 @@ func copilotSavedName(l savedLogin) string {
 	if json.Unmarshal(l.Auth, &a) != nil || a.Host == "" {
 		return l.User
 	}
-	if h, err := CopilotHost(a.Host); err != nil || h != a.Host {
+	if h, err := copilot.CopilotHost(a.Host); err != nil || h != a.Host {
 		return l.User // copilotSaved leaves it out anyway
 	}
-	return CopilotAccountName(l.User, a.Host)
-}
-
-// copilotRenamed says the agent's own account, remembered by its login
-// alone before #1220, is the one now named with its enterprise's host:
-// the same account, not a new sign-in.
-func copilotRenamed(was, now string) bool {
-	login, _, ok := strings.Cut(now, "@")
-	return ok && !strings.Contains(was, "@") && strings.EqualFold(login, was)
+	return copilot.CopilotAccountName(l.User, a.Host)
 }
 
 // renameTo names l now, remembering the name it was read under (was) so
@@ -85,20 +53,6 @@ func (l *savedLogin) renameTo(now string) {
 		l.was = l.User
 	}
 	l.User = now
-}
-
-// renameFailedAt is when the settings of a renamed account last couldn't
-// be moved; renames wait a while after it rather than write logins.json
-// at every listing while providers.json can't be read or written.
-var (
-	renameMu       sync.Mutex
-	renameFailedAt time.Time
-)
-
-func renameDue() bool {
-	renameMu.Lock()
-	defer renameMu.Unlock()
-	return time.Since(renameFailedAt) > time.Minute
 }
 
 // renameSettled is ls as it is written: each account renamed on read
@@ -123,9 +77,9 @@ func renameSettled(ls []savedLogin) []savedLogin {
 	err := moveAccountSettings("copilot", moves)
 	if err != nil {
 		log.Printf("copilot accounts renamed with their host (#1220): their settings couldn't be moved (%v); kept under their old names for now", err)
-		renameMu.Lock()
-		renameFailedAt = time.Now()
-		renameMu.Unlock()
+		copilot.RenameMu.Lock()
+		copilot.RenameFailedAt = time.Now()
+		copilot.RenameMu.Unlock()
 	}
 	disk := slices.Clone(ls)
 	for i := range ls {
@@ -162,34 +116,21 @@ func moveAccountSettings(id string, moves map[string]string) error {
 		}
 		for was, now := range moves {
 			from, to := accountKey(was), accountKey(now)
-			moved = moveKey(p.AccountProxies, from, to) || moved
-			moved = moveKey(p.AccountModels, from, to) || moved
-			moved = moveKey(p.AccountModelsSeen, from, to) || moved
-			moved = moveKey(p.AccountCaps, from, to) || moved
-			moved = moveKey(p.AccountWindowCaps, from, to) || moved
-			moved = moveKey(p.AccountWindowAmounts, from, to) || moved
-			moved = moveKey(p.AccountConcurrency, from, to) || moved
-			moved = moveKey(p.AccountWeights, from, to) || moved
-			moved = moveKey(p.AccountNames, from, to) || moved
+			moved = copilot.MoveKey(p.AccountProxies, from, to) || moved
+			moved = copilot.MoveKey(p.AccountModels, from, to) || moved
+			moved = copilot.MoveKey(p.AccountModelsSeen, from, to) || moved
+			moved = copilot.MoveKey(p.AccountCaps, from, to) || moved
+			moved = copilot.MoveKey(p.AccountWindowCaps, from, to) || moved
+			moved = copilot.MoveKey(p.AccountWindowAmounts, from, to) || moved
+			moved = copilot.MoveKey(p.AccountConcurrency, from, to) || moved
+			moved = copilot.MoveKey(p.AccountWeights, from, to) || moved
+			moved = copilot.MoveKey(p.AccountNames, from, to) || moved
 		}
 	}
 	if !moved {
 		return nil
 	}
 	return store(f)
-}
-
-func moveKey[V any](m map[string]V, from, to string) bool {
-	v, ok := m[from]
-	if !ok || from == to {
-		return false
-	}
-	if _, taken := m[to]; taken {
-		return false
-	}
-	m[to] = v
-	delete(m, from)
-	return true
 }
 
 // copilotSaved is the sign-in of an account magpie keeps.
@@ -199,7 +140,7 @@ func copilotSaved(l savedLogin) (copilotApp, bool) {
 		return copilotApp{}, false
 	}
 	// only github.com or an enterprise's <name>.ghe.com gets the token
-	if h, err := CopilotHost(app.Host); err != nil || h != app.Host {
+	if h, err := copilot.CopilotHost(app.Host); err != nil || h != app.Host {
 		return copilotApp{}, false
 	}
 	app.User = l.User
@@ -242,12 +183,12 @@ func copilotOwnUser(cfg string) string {
 	if !ok {
 		return ""
 	}
-	return CopilotAccountName(firstNonEmpty(own.User, "GitHub"), own.Host)
+	return copilot.CopilotAccountName(firstNonEmpty(own.User, "GitHub"), own.Host)
 }
 
 func copilotSide() []sideLogin {
 	var out []sideLogin
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		out = append(out, sideLogin{Login: c.Login})
 	}
 	return out
@@ -277,11 +218,11 @@ func addCopilotLogin(user, plan, token, host string) error {
 		a["host"] = host
 	}
 	auth, _ := json.Marshal(a)
-	name := CopilotAccountName(user, host)
-	own := copilotOwnUser(copilotConfigDir())
+	name := copilot.CopilotAccountName(user, host)
+	own := copilotOwnUser(copilot.ConfigDir())
 	// the editors' own sign-in of this account refused (#1238): this one
 	// is kept, standing for it, rather than let go as the same account
-	if strings.EqualFold(own, name) && copilotEditorRefused(copilotConfigDir(), user, host) {
+	if strings.EqualFold(own, name) && copilotEditorRefused(copilot.ConfigDir(), user, host) {
 		own = ""
 	}
 	return addSideLogin(savedLogin{Agent: "copilot", User: name, Plan: plan, Auth: auth}, own, func(savedLogin) {})
@@ -307,13 +248,13 @@ func copilotEditorRefused(cfg, user, host string) bool {
 // of user on host, when magpie has not asked yet: a sign-in from magpie of
 // the same account is kept only when it doesn't (addCopilotLogin).
 func copilotProbeEditor(ctx context.Context, user, host string) {
-	gh, ghe := copilotEditorLogins(copilotConfigDir())
+	gh, ghe := copilotEditorLogins(copilot.ConfigDir())
 	for _, e := range []*copilotApp{gh, ghe} {
 		if e != nil && copilotSameAccount(*e, copilotApp{User: user, Host: host}) && !copilotRefusedToken(e.Token) {
 			_, _ = copilotToken(ctx, *e)
 		}
 	}
-	if own, ok := copilotLogin(copilotConfigDir()); ok && own.cli && copilotSameAccount(own, copilotApp{User: user, Host: host}) && !copilotRefusedToken(own.Token) {
+	if own, ok := copilotLogin(copilot.ConfigDir()); ok && own.cli && copilotSameAccount(own, copilotApp{User: user, Host: host}) && !copilotRefusedToken(own.Token) {
 		_, _ = copilotDirect(ctx, own)
 	}
 }
@@ -331,23 +272,12 @@ func copilotAccount(cfg string) (Provider, bool) {
 // those turned off too, marked off.
 func copilotAlsoOn(withOff bool) []Provider {
 	var out []Provider
-	for _, c := range copilotLogins(copilotConfigDir()) {
+	for _, c := range copilotLogins(copilot.ConfigDir()) {
 		if !c.Active && (c.On || withOff) {
 			out = append(out, offIf(copilotProvider(c.app, c.Plan), !c.On))
 		}
 	}
 	return out
-}
-
-// copilotPlans names Copilot's plans as GitHub sells them, as GitHub's own
-// clients name each copilot_plan (VS Code's chatEntitlementService,
-// CopilotForXcode's planDisplayName): individual_pro is Pro+ and
-// individual_max is Max. individual_edu is the student plan, which the
-// free_educational_quota SKU also names.
-var copilotPlans = map[string]string{
-	"free": "Free", "individual": "Pro", "individual_pro": "Pro+",
-	"individual_max": "Max", "individual_edu": "Education",
-	"business": "Business", "enterprise": "Enterprise",
 }
 
 // copilotUser is who a GitHub token belongs to and which Copilot plan it
@@ -374,7 +304,7 @@ func copilotUser(ctx context.Context, token, host string) (user, plan string, er
 	var gh struct {
 		Login string `json:"login"`
 	}
-	if _, err := get(gitHubUserURL(host), &gh); err != nil || gh.Login == "" {
+	if _, err := get(copilot.GitHubUserURLFor(host), &gh); err != nil || gh.Login == "" {
 		msg := "GitHub didn't say whose account this is"
 		if err != nil {
 			// why, for a sign-in that ends here (#723)
@@ -382,17 +312,13 @@ func copilotUser(ctx context.Context, token, host string) (user, plan string, er
 		}
 		return "", "", errors.New(msg)
 	}
-	var cp copilotEntitlement
-	if code, err := get(copilotUserURL(host), &cp); err != nil {
+	var cp copilot.Entitlement
+	if code, err := get(copilot.UserURLFor(host), &cp); err != nil {
 		if code == 401 || code == 403 || code == 404 {
 			return gh.Login, "", errors.New(gh.Login + " has no Copilot subscription")
 		}
 		return gh.Login, "", errors.New("Copilot: " + err.Error())
 	}
-	plan = cp.label()
+	plan = cp.Label()
 	return gh.Login, plan, nil
 }
-
-// GitHubUserURL says whose a GitHub token is; a var so tests can point it
-// elsewhere.
-var GitHubUserURL = "https://api.github.com/user"

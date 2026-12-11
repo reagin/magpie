@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/copilot"
 )
 
 // staleEditor is #1238's machine: Copilot's editors keep a GitHub token
@@ -59,9 +61,9 @@ func staleEditor(t *testing.T, cliUser string) (string, *atomic.Int32, *atomic.I
 		json.NewEncoder(w).Encode(map[string]any{"endpoints": map[string]string{"api": api.URL}})
 	}))
 	t.Cleanup(user.Close)
-	oldUser, oldToken := CopilotUserURL, CopilotTokenURL
-	CopilotUserURL, CopilotTokenURL = user.URL, exchange.URL
-	t.Cleanup(func() { CopilotUserURL, CopilotTokenURL = oldUser, oldToken })
+	oldUser, oldToken := copilot.CopilotUserURL, CopilotTokenURL
+	copilot.CopilotUserURL, CopilotTokenURL = user.URL, exchange.URL
+	t.Cleanup(func() { copilot.CopilotUserURL, CopilotTokenURL = oldUser, oldToken })
 	copilotSessions = map[string]copilotSession{}
 	copilotRefusals.Lock()
 	copilotRefusals.at = map[string]time.Time{}
@@ -92,7 +94,7 @@ func TestCopilotStaleEditorFallsBackToCLI(t *testing.T) {
 		t.Fatalf("the stale token was traded %d times; once is enough", refused.Load())
 	}
 	// known refused, the account is the CLI's sign-in from then on
-	if app, ok := copilotLogin(copilotConfigDir()); !ok || !app.cli || app.Token != "gho_cli" || app.User != "octocat" {
+	if app, ok := copilotLogin(copilot.ConfigDir()); !ok || !app.cli || app.Token != "gho_cli" || app.User != "octocat" {
 		t.Fatalf("login after the refusal: %+v", app)
 	}
 }
@@ -112,7 +114,7 @@ func TestCopilotStaleEditorNotAnotherAccount(t *testing.T) {
 	if served.Load() != 0 {
 		t.Fatalf("the CLI's token for hubot reached the API %d times", served.Load())
 	}
-	if app, ok := copilotLogin(copilotConfigDir()); !ok || app.cli || app.Token != "gho_x" {
+	if app, ok := copilotLogin(copilot.ConfigDir()); !ok || app.cli || app.Token != "gho_x" {
 		t.Fatalf("login after the refusal: %+v", app)
 	}
 }
@@ -122,13 +124,13 @@ func TestCopilotStaleEditorNotAnotherAccount(t *testing.T) {
 // the Magpie device login still leaves the editor credential selected").
 func TestCopilotSignInKeptOverStaleEditor(t *testing.T) {
 	staleEditor(t, "nobody")
-	os.RemoveAll(copilotCLIHome()) // no CLI sign-in
-	copilotLoginList()             // the editors' own octocat, remembered
+	os.RemoveAll(copilot.CLIHome()) // no CLI sign-in
+	copilotLoginList()              // the editors' own octocat, remembered
 	copilotProbeEditor(context.Background(), "octocat", "")
 	if err := addCopilotLogin("octocat", "Business", "gho_magpie", ""); err != nil {
 		t.Fatal(err)
 	}
-	ls := copilotLogins(copilotConfigDir())
+	ls := copilotLogins(copilot.ConfigDir())
 	if len(ls) != 1 || ls[0].User != "octocat" || ls[0].app.Token != "gho_magpie" {
 		t.Fatalf("accounts: %+v", ls)
 	}
@@ -145,7 +147,7 @@ func TestCopilotSignInKeptOverStaleEditor(t *testing.T) {
 // account is let go as before: the editors' own stands for it.
 func TestCopilotSignInSameAsWorkingEditor(t *testing.T) {
 	staleEditor(t, "nobody")
-	os.RemoveAll(copilotCLIHome()) // no CLI sign-in
+	os.RemoveAll(copilot.CLIHome()) // no CLI sign-in
 	exchange := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"token": "tid", "expires_at": time.Now().Add(time.Hour).Unix()})
 	}))
@@ -156,7 +158,7 @@ func TestCopilotSignInSameAsWorkingEditor(t *testing.T) {
 	if err := addCopilotLogin("octocat", "Business", "gho_magpie", ""); err != nil {
 		t.Fatal(err)
 	}
-	ls := copilotLogins(copilotConfigDir())
+	ls := copilotLogins(copilot.ConfigDir())
 	if len(ls) != 1 || ls[0].app.Token != "gho_x" {
 		t.Fatalf("accounts: %+v", ls)
 	}

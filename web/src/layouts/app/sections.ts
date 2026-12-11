@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ArrowLeftRight, ChartNoAxesColumn, Cpu, Grid2x2Plus, KeyRound, Server, Settings, Shield, SlidersHorizontal } from "lucide-react";
+import { Activity, ArrowLeftRight, ChartNoAxesColumn, Cpu, Grid2x2Plus, KeyRound, Plug, Server, Settings, Shield, SlidersHorizontal } from "lucide-react";
 
 export type Page = { to: string; label: string; icon: LucideIcon; end?: boolean };
 export type Section = Page & { group: string; pages?: Page[] };
@@ -10,6 +10,7 @@ export const groups: { label: string; sections: Section[] }[] = [
     label: "模型",
     sections: [
       { group: "模型", to: "/providers", label: "供应商", icon: KeyRound },
+      { group: "模型", to: "/routing", label: "路由", icon: Activity },
       { group: "模型", to: "/groups", label: "路由组", icon: Grid2x2Plus },
       { group: "模型", to: "/gateway", label: "网关", icon: Server },
     ],
@@ -29,6 +30,10 @@ export const groups: { label: string; sections: Section[] }[] = [
       },
       { group: "观测", to: "/masking", label: "脱敏", icon: Shield },
     ],
+  },
+  {
+    label: "扩展",
+    sections: [{ group: "扩展", to: "/mcp", label: "MCP", icon: Plug }],
   },
 ];
 

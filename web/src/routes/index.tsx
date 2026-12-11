@@ -4,7 +4,9 @@ import { GatewayPage } from "@/pages/gateway";
 import { GroupsPage } from "@/pages/groups";
 import { LoginPage } from "@/pages/login.page";
 import { MaskingPage } from "@/pages/masking";
+import { MCPPage } from "@/pages/mcp";
 import { ProvidersPage } from "@/pages/providers";
+import { RoutingPage } from "@/pages/routing";
 import { SettingsPage } from "@/pages/settings";
 import { SettingsModelsPage } from "@/pages/settings-models";
 import { SettingsPrivacyPage } from "@/pages/settings-privacy";
@@ -25,11 +27,13 @@ export const router = createBrowserRouter(
           children: [
             { index: true, element: <Navigate to="/providers" replace /> },
             { path: "/providers", element: <ProvidersPage /> },
+            { path: "/routing", element: <RoutingPage /> },
             { path: "/groups", element: <GroupsPage /> },
             { path: "/gateway", element: <GatewayPage /> },
             { path: "/usage", element: <UsagePage /> },
             { path: "/usage/requests", element: <UsageRequestsPage /> },
             { path: "/masking", element: <MaskingPage /> },
+            { path: "/mcp", element: <MCPPage /> },
             { path: "/settings", element: <SettingsPage /> },
             { path: "/settings/models", element: <SettingsModelsPage /> },
             { path: "/settings/privacy", element: <SettingsPrivacyPage /> },

@@ -40,6 +40,7 @@ func Handler(s *gateway.Server) http.Handler {
 	proxyRoutes(mux)
 	modelPriceRoutes(mux)
 	settingsRoutes(mux)
+	mcpRoutes(mux)
 	return mux
 }
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/cursor"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -20,27 +21,27 @@ import (
 func TestServeCursorMaxModeRequired(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	cursorMaxOnly.Clear()
-	t.Cleanup(cursorMaxOnly.Clear)
+	cursor.MaxOnly.Clear()
+	t.Cleanup(cursor.MaxOnly.Clear)
 	var ran []string // each Run's model, its ModelDetails' max_mode and its RequestedModel's
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f, err := readConnectFrame(bufio.NewReader(r.Body))
+		f, err := cursor.ReadConnectFrame(bufio.NewReader(r.Body))
 		if err != nil {
 			http.Error(w, `{"code":"invalid_argument","message":"no run"}`, 400)
 			return
 		}
 		var model string
 		var details, requested uint64
-		for _, rf := range pbFields(f.data) {
-			if rf.num != 1 {
+		for _, rf := range cursor.PBFields(f.Data) {
+			if rf.Num != 1 {
 				continue
 			}
-			for _, x := range pbFields(rf.data) {
-				switch x.num {
+			for _, x := range cursor.PBFields(rf.Data) {
+				switch x.Num {
 				case 3:
-					model, details = pbStr(pbFields(x.data), 1), pbNum(pbFields(x.data), 7)
+					model, details = cursor.PBStr(cursor.PBFields(x.Data), 1), cursor.PBNum(cursor.PBFields(x.Data), 7)
 				case 9:
-					requested = pbNum(pbFields(x.data), 2)
+					requested = cursor.PBNum(cursor.PBFields(x.Data), 2)
 				}
 			}
 		}
@@ -50,17 +51,17 @@ func TestServeCursorMaxModeRequired(t *testing.T) {
 		if strings.HasPrefix(model, "gpt-5.6-luna") && details == 0 {
 			w.Write(cursorEnd(`{"error":{"code":"failed_precondition","message":"Error","details":[{"debug":{"error":"ERROR_MAX_MODE_REQUIRED","details":{"title":"Max Mode Required","detail":"The model \"` + model + `\" requires Max Mode to be enabled. Please enable Max Mode and try again."}}}]}}`))
 		} else {
-			w.Write(cursorUpdate(1, pb{}.str(1, "Hello")))
-			w.Write(cursorUpdate(14, pb{}.varint(1, 3).varint(2, 1)))
+			w.Write(cursorUpdate(1, cursor.PB{}.Str(1, "Hello")))
+			w.Write(cursorUpdate(14, cursor.PB{}.Varint(1, 3).Varint(2, 1)))
 		}
 		w.(http.Flusher).Flush()
 	}))
 	defer up.Close()
-	tok, ver, agent, api := cursorToken, cursorVersion, cursorAgent, cursorAPI
-	cursorToken = func() (string, error) { return "tok", nil }
-	cursorVersion = func() string { return "cli-test" }
-	cursorAgent, cursorAPI = up.URL, up.URL
-	defer func() { cursorToken, cursorVersion, cursorAgent, cursorAPI = tok, ver, agent, api }()
+	tok, ver, agent, api := cursor.Token, cursor.Version, cursor.Agent, cursor.API
+	cursor.Token = func() (string, error) { return "tok", nil }
+	cursor.Version = func() string { return "cli-test" }
+	cursor.Agent, cursor.API = up.URL, up.URL
+	defer func() { cursor.Token, cursor.Version, cursor.Agent, cursor.API = tok, ver, agent, api }()
 	forgetCursorEndpoint(t)
 
 	serve := func(model string) *httptest.ResponseRecorder {
@@ -83,7 +84,7 @@ func TestServeCursorMaxModeRequired(t *testing.T) {
 	if w := serve("composer-2.5"); w.Code != 200 || strings.Join(ran, ",") != "composer-2.5:0:0" {
 		t.Fatalf("%d %s %v", w.Code, w.Body, ran)
 	}
-	if !cursorMaxRequired(`Max Mode Required: The model "gpt-5.6-luna-low" requires Max Mode to be enabled. Please enable M`) || cursorMaxRequired("usage limit reached") {
+	if !cursor.MaxRequired(`Max Mode Required: The model "gpt-5.6-luna-low" requires Max Mode to be enabled. Please enable M`) || cursor.MaxRequired("usage limit reached") {
 		t.Fatal("cursorMaxRequired")
 	}
 }

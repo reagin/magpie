@@ -32,7 +32,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -65,6 +64,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/bridgesid"
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend"
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
@@ -510,13 +510,7 @@ type mcpToolResult struct {
 	// Tools, when set, is the run's tools from now on: the MCP helper tells
 	// Claude Code its list changed, and answers the call once Claude Code
 	// has listed them again
-	Tools []bridgeTool `json:"tools,omitempty"`
-}
-
-type bridgeTool struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	InputSchema json.RawMessage `json:"inputSchema"`
+	Tools []backend.Tool `json:"tools,omitempty"`
 }
 
 func claudeConfigDir() string { return appdir.ClaudeDir() }
@@ -821,14 +815,6 @@ func (b *subscriptionBridge) handedOver(user string) {
 	for _, run := range drop {
 		run.abort()
 	}
-}
-
-func randomToken() string {
-	var b [24]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return fmt.Sprintf("%d", time.Now().UnixNano())
-	}
-	return hex.EncodeToString(b[:])
 }
 
 // claudeCLI is the Claude Code magpie runs: this machine's, or, on Windows
@@ -1151,7 +1137,7 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 	// (ownCallback), so it is handed over in a file of the run's own, which
 	// only this user reads, never on Claude Code's command line, which every
 	// user of the computer can list
-	token := randomToken()
+	token := backend.RandomToken()
 	callbackPath := filepath.Join(tmp, "callback")
 	if err := os.WriteFile(callbackPath, []byte(callbackBaseURL()+claudeMCPPath+token), 0o600); err != nil {
 		cleanup()
@@ -2094,7 +2080,7 @@ func (r *subscriptionRun) cliControl(request map[string]any) error {
 
 // cliControlWithin is cliControl, answered within wait, while ctx lasts.
 func (r *subscriptionRun) cliControlWithin(ctx context.Context, request map[string]any, wait time.Duration) error {
-	reply, err := r.control(ctx, randomToken(), request, wait)
+	reply, err := r.control(ctx, backend.RandomToken(), request, wait)
 	if err != nil {
 		return err
 	}
@@ -2598,7 +2584,7 @@ func callsTool(m ir.Message) bool {
 // turn, as its SDK's applyFlagSettings does: a control request, answered
 // with a control_response its output is read past.
 func (r *subscriptionRun) setEffort(effort string) error {
-	line, _ := json.Marshal(map[string]any{"type": "control_request", "request_id": "effort-" + randomToken()[:12],
+	line, _ := json.Marshal(map[string]any{"type": "control_request", "request_id": "effort-" + backend.RandomToken()[:12],
 		"request": map[string]any{"subtype": "apply_flag_settings", "settings": map[string]any{"effortLevel": effort}}})
 	if err := r.tell(line); err != nil {
 		return err
@@ -4159,7 +4145,7 @@ func (r *subscriptionRun) letGo() {
 // before the user message turn, stopping a reply under way, as its SDK's
 // rewindConversation does.
 func (r *subscriptionRun) rewind(turn string) error {
-	id := "rewind-" + randomToken()[:12]
+	id := "rewind-" + backend.RandomToken()[:12]
 	ch := make(chan controlReply, 1)
 	r.mu.Lock()
 	if r.closed {
@@ -7378,7 +7364,7 @@ var queuedWait = 2 * time.Second
 // turn it is in. Handed over as part of the MCP result, the words were the
 // tool's output to the model, which went on with the task instead of
 // doing what they asked (#1878).
-func (r *subscriptionRun) continueWith(results []ir.Part, said string, tools []bridgeTool) (<-chan ir.Event, error) {
+func (r *subscriptionRun) continueWith(results []ir.Part, said string, tools []backend.Tool) (<-chan ir.Event, error) {
 	if r.timer != nil {
 		r.endIn(runTimeout)
 	}
@@ -8696,7 +8682,7 @@ func (s *Server) serveSubscriptionAs(w http.ResponseWriter, r *http.Request, fro
 	// with the results, as its MCP server's tools changed. A run started
 	// anew would be told the conversation in one message, its tool calls as
 	// text, and its model went on to write its own calls as text.
-	var more []bridgeTool
+	var more []backend.Tool
 	if run != nil && !run.offers(req.Tools) {
 		more = bridgeTools(req)
 	}
@@ -9389,8 +9375,8 @@ func relayFailing(w http.ResponseWriter, r *http.Request, from provider.Protocol
 // inputSchema has a oneOf, anyOf or allOf at its root, which Anthropic's
 // API refuses, so Codex desktop's browser tool mcp__cua_repl__js, a oneOf
 // of objects, never reached the model (Lee931018 on X).
-func bridgeTools(req *Request) []bridgeTool {
-	tools := make([]bridgeTool, 0, len(req.Tools))
+func bridgeTools(req *Request) []backend.Tool {
+	tools := make([]backend.Tool, 0, len(req.Tools))
 	for _, t := range req.Tools {
 		if strings.HasPrefix(req.ToolChoice, "name:") && t.Name != strings.TrimPrefix(req.ToolChoice, "name:") {
 			continue
@@ -9400,7 +9386,7 @@ func bridgeTools(req *Request) []bridgeTool {
 			schema = json.RawMessage(`{"type":"object","properties":{}}`)
 		}
 		schema = objectSchema(schema)
-		tools = append(tools, bridgeTool{Name: bridgeToolName(t.Name), Description: t.Description, InputSchema: schema})
+		tools = append(tools, backend.Tool{Name: bridgeToolName(t.Name), Description: t.Description, InputSchema: schema})
 	}
 	return tools
 }

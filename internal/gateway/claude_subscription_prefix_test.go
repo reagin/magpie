@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -182,13 +183,13 @@ func (h *prefixHarness) pids() []string {
 }
 
 // tools is the tools the run of pid's MCP helper offered its agent.
-func (h *prefixHarness) tools(pid string) []bridgeTool {
+func (h *prefixHarness) tools(pid string) []backend.Tool {
 	h.t.Helper()
 	b, err := os.ReadFile(filepath.Join(h.logs, pid+".tools"))
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	var tools []bridgeTool
+	var tools []backend.Tool
 	if err := json.Unmarshal(b, &tools); err != nil {
 		h.t.Fatalf("%v: %s", err, b)
 	}

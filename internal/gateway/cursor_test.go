@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend"
+	"github.com/yetone/magpie/internal/gateway/backend/cursor"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -21,7 +23,7 @@ import (
 // serveCursor with it.
 var cursorProvider = provider.Provider{ID: "cursor", Name: "Cursor", Account: &provider.Account{Agent: "cursor"}}
 
-func cursorFrame(msg pb) []byte { return connectFrame(msg) }
+func cursorFrame(msg cursor.PB) []byte { return cursor.ConnectFrame(msg) }
 
 // cursorDuplex has a fake Cursor answer a Run while its body is still
 // open, as Cursor does, and close the connection after the reply. A Go
@@ -38,76 +40,76 @@ func cursorDuplex(w http.ResponseWriter) {
 }
 
 func cursorEnd(js string) []byte {
-	b := connectFrame([]byte(js))
+	b := cursor.ConnectFrame([]byte(js))
 	b[0] = 2
 	return b
 }
 
-func cursorUpdate(num int, msg pb) []byte {
-	return cursorFrame(pb{}.bytes(1, pb{}.bytes(num, msg)))
+func cursorUpdate(num int, msg cursor.PB) []byte {
+	return cursorFrame(cursor.PB{}.Bytes(1, cursor.PB{}.Bytes(num, msg)))
 }
 
 // cursorCallFrame is the server handing the client a call of an MCP tool.
 func cursorCallFrame(id uint64, callID, name, city string) []byte {
-	arg := pb{}.str(1, "city").bytes(2, pb{}.str(3, city))
-	return cursorFrame(pb{}.bytes(2, pb{}.varint(1, id).str(15, "exec-1").
-		bytes(11, pb{}.str(1, "magpie-"+name).bytes(2, arg).str(3, callID).str(5, name))))
+	arg := cursor.PB{}.Str(1, "city").Bytes(2, cursor.PB{}.Str(3, city))
+	return cursorFrame(cursor.PB{}.Bytes(2, cursor.PB{}.Varint(1, id).Str(15, "exec-1").
+		Bytes(11, cursor.PB{}.Str(1, "magpie-"+name).Bytes(2, arg).Str(3, callID).Str(5, name))))
 }
 
 // cursorDecoded runs decode over frames, and is what it said and what it
 // sent back.
-func cursorDecoded(t *testing.T, blobs map[string][]byte, frames ...[]byte) ([]ir.Event, [][]pbField, int) {
+func cursorDecoded(t *testing.T, blobs map[string][]byte, frames ...[]byte) ([]ir.Event, [][]cursor.PBField, int) {
 	t.Helper()
 	pr, pw := io.Pipe()
-	st := &cursorStream{pw: pw, blobs: blobs}
-	sent := make(chan [][]pbField)
+	st := &cursor.Stream{Pipe: pw, Blobs: blobs}
+	sent := make(chan [][]cursor.PBField)
 	go func() {
-		var got [][]pbField
+		var got [][]cursor.PBField
 		br := bufio.NewReader(pr)
 		for {
-			f, err := readConnectFrame(br)
+			f, err := cursor.ReadConnectFrame(br)
 			if err != nil {
 				sent <- got
 				return
 			}
-			got = append(got, pbFields(f.data))
+			got = append(got, cursor.PBFields(f.Data))
 		}
 	}()
 	out := make(chan ir.Event, 256)
-	st.decode(context.Background(), bufio.NewReader(bytes.NewReader(bytes.Join(frames, nil))), out, nil)
+	st.Decode(context.Background(), bufio.NewReader(bytes.NewReader(bytes.Join(frames, nil))), out, nil)
 	pw.Close()
 	var evs []ir.Event
 	for ev := range out {
 		evs = append(evs, ev)
 	}
-	return evs, <-sent, st.status
+	return evs, <-sent, st.Status
 }
 
 func TestCursorDecodesTextAndCalls(t *testing.T) {
 	evs, sent, _ := cursorDecoded(t, map[string][]byte{"k1": []byte("blob")},
-		cursorFrame(pb{}.bytes(4, pb{}.varint(1, 7).bytes(2, pb{}.str(1, "k1")))),
-		cursorFrame(pb{}.bytes(4, pb{}.varint(1, 8).bytes(3, pb{}.str(1, "k2")))),
-		cursorUpdate(4, pb{}.str(1, "Hmm.")),
-		cursorUpdate(1, pb{}.str(1, "Let me ")),
-		cursorUpdate(1, pb{}.str(1, "look.")),
-		cursorUpdate(27, pb{}.varint(1, 2)),
+		cursorFrame(cursor.PB{}.Bytes(4, cursor.PB{}.Varint(1, 7).Bytes(2, cursor.PB{}.Str(1, "k1")))),
+		cursorFrame(cursor.PB{}.Bytes(4, cursor.PB{}.Varint(1, 8).Bytes(3, cursor.PB{}.Str(1, "k2")))),
+		cursorUpdate(4, cursor.PB{}.Str(1, "Hmm.")),
+		cursorUpdate(1, cursor.PB{}.Str(1, "Let me ")),
+		cursorUpdate(1, cursor.PB{}.Str(1, "look.")),
+		cursorUpdate(27, cursor.PB{}.Varint(1, 2)),
 		cursorCallFrame(3, "call_a\nfc_1", "get_weather", "Paris"),
 		cursorCallFrame(4, "call_b\nfc_2", "get_weather", "Lima"),
-		cursorUpdate(1, pb{}.str(1, "never read")),
+		cursorUpdate(1, cursor.PB{}.Str(1, "never read")),
 	)
 	want := `|think:Hmm.|text:Let me look.|call:call_a__fc_1/get_weather|args:{"city":"Paris"}|call:call_b__fc_2/get_weather|args:{"city":"Lima"}|stop:tool`
 	if got := said(evs); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 	// the blob asked for is given, the one to keep acked
-	if len(sent) != 2 || sent[0][0].num != 3 || sent[1][0].num != 3 {
+	if len(sent) != 2 || sent[0][0].Num != 3 || sent[1][0].Num != 3 {
 		t.Fatalf("sent %v", sent)
 	}
-	got := pbFields(sent[0][0].data)
-	if got[0].n != 7 || string(pbFields(got[1].data)[0].data) != "blob" {
+	got := cursor.PBFields(sent[0][0].Data)
+	if got[0].Value != 7 || string(cursor.PBFields(got[1].Data)[0].Data) != "blob" {
 		t.Fatalf("get_blob answered %v", got)
 	}
-	if cursorCallID("call_a__fc_1") != "call_a\nfc_1" || cursorCallID("toolu_x__fc_1") != "toolu_x__fc_1" {
+	if cursor.CallID("call_a__fc_1") != "call_a\nfc_1" || cursor.CallID("toolu_x__fc_1") != "toolu_x__fc_1" {
 		t.Fatal("call ids don't come back")
 	}
 }
@@ -120,7 +122,7 @@ func cursorCaptured(t *testing.T, h string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return cursorFrame(pb(b))
+	return cursorFrame(cursor.PB(b))
 }
 
 // Cursor's count of a step's calls (update 27, sent after them) takes in
@@ -133,13 +135,13 @@ func TestCursorCountTakesAnsweredExecs(t *testing.T) {
 		cursorCaptured(t, "123f9a01360a2031633366376432386261313531653137303639616231343163626637316165651210653532623935616633363331663934321800a20200b80300"),
 		cursorCaptured(t, "12f80108015a91010a106d61677069652d576562536561726368120b0a047061746812031a01781a5563616c6c2d35653434356466642d636438612d343238642d623561352d6562656137313838376435392d310a66635f61633833643337622d666536362d393964622d623036652d3736613663633562616564325f3122066d61677069652a095765625365617263684a066d61677069657a2462616465343834312d366230342d346464632d626330392d3936313763306635343666389a01360a2031633366376432386261313531653137303639616231343163626637316165651210333632323535313938666465653532321800b80301"),
 		cursorCaptured(t, "0a05da01020802"),
-		cursorUpdate(1, pb{}.str(1, "never read")),
+		cursorUpdate(1, cursor.PB{}.Str(1, "never read")),
 	)
 	want := `|call:call-5e445dfd-cd8a-428d-b5a5-ebea71887d59-1__fc_ac83d37b-fe66-99db-b06e-76a6cc5baed2_1/WebSearch|args:{"path":"x"}|stop:tool`
 	if got := said(evs); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if len(sent) == 0 || sent[0][0].num != 2 {
+	if len(sent) == 0 || sent[0][0].Num != 2 {
 		t.Fatalf("get_mcp_tools not answered: %v", sent)
 	}
 
@@ -147,11 +149,11 @@ func TestCursorCountTakesAnsweredExecs(t *testing.T) {
 	// next step's two calls both go to the caller, not the first alone
 	evs, _, _ = cursorDecoded(t, nil,
 		cursorCaptured(t, "123f9a01360a2031633366376432386261313531653137303639616231343163626637316165651210653532623935616633363331663934321800a20200b80300"),
-		cursorUpdate(27, pb{}.varint(1, 1)),
+		cursorUpdate(27, cursor.PB{}.Varint(1, 1)),
 		cursorCallFrame(3, "call_a", "get_weather", "Paris"),
 		cursorCallFrame(4, "call_b", "get_weather", "Lima"),
-		cursorUpdate(27, pb{}.varint(1, 2)),
-		cursorUpdate(1, pb{}.str(1, "never read")),
+		cursorUpdate(27, cursor.PB{}.Varint(1, 2)),
+		cursorUpdate(1, cursor.PB{}.Str(1, "never read")),
 	)
 	want = `|call:call_a/get_weather|args:{"city":"Paris"}|call:call_b/get_weather|args:{"city":"Lima"}|stop:tool`
 	if got := said(evs); got != want {
@@ -161,8 +163,8 @@ func TestCursorCountTakesAnsweredExecs(t *testing.T) {
 
 func TestCursorDecodesTheEnd(t *testing.T) {
 	evs, _, _ := cursorDecoded(t, nil,
-		cursorUpdate(1, pb{}.str(1, "Hi")),
-		cursorUpdate(14, pb{}.varint(1, 120).varint(2, 30).varint(3, 7)),
+		cursorUpdate(1, cursor.PB{}.Str(1, "Hi")),
+		cursorUpdate(14, cursor.PB{}.Varint(1, 120).Varint(2, 30).Varint(3, 7)),
 	)
 	if got := said(evs); got != "|text:Hi|stop:stop" {
 		t.Fatal(got)
@@ -200,7 +202,7 @@ func TestCursorMessages(t *testing.T) {
 		},
 	}
 	var got []string
-	for _, m := range cursorMessages(r, bridgeTools(r)) {
+	for _, m := range cursor.Messages(&r.Request, bridgeTools(r)) {
 		got = append(got, string(m))
 	}
 	lt, gt := `\u003c`, `\u003e` // as encoding/json escapes < and >
@@ -211,7 +213,7 @@ func TestCursorMessages(t *testing.T) {
 	want := []string{
 		`{"content":[{"text":"look at a","type":"text"}],"role":"user"}`,
 		`{"content":[{"text":"Reading.","type":"text"},{"args":{"arguments":{"p":"a"},"namespace":"magpie","toolName":"read"},"toolCallId":"call_1\nfc_1","toolName":"CallDynamicTool","type":"tool-call"},{"args":{"arguments":{},"namespace":"magpie","toolName":"gone"},"toolCallId":"c2","toolName":"CallDynamicTool","type":"tool-call"}],"role":"assistant"}`,
-		`{"content":[{"experimental_content":[{"text":"{\"ok\":1}","type":"text"}],"isError":true,"result":{"ok":1},"toolCallId":"call_1\nfc_1","toolName":"CallDynamicTool","type":"tool-result"},{"experimental_content":[{"text":"` + cursorNoResult + `","type":"text"}],"isError":true,"result":"` + cursorNoResult + `","toolCallId":"c2","toolName":"CallDynamicTool","type":"tool-result"}],"role":"tool"}`,
+		`{"content":[{"experimental_content":[{"text":"{\"ok\":1}","type":"text"}],"isError":true,"result":{"ok":1},"toolCallId":"call_1\nfc_1","toolName":"CallDynamicTool","type":"tool-result"},{"experimental_content":[{"text":"` + cursor.NoResult + `","type":"text"}],"isError":true,"result":"` + cursor.NoResult + `","toolCallId":"c2","toolName":"CallDynamicTool","type":"tool-result"}],"role":"tool"}`,
 		`{"content":[{"image":{"__type":"Uint8Array","hex":"0001"},"mimeType":"image/png","type":"image"},{"text":"and this","type":"text"}],"role":"user"}`,
 	}
 	if strings.Join(got[1:], "\n") != strings.Join(want, "\n") {
@@ -221,19 +223,19 @@ func TestCursorMessages(t *testing.T) {
 
 func TestBuildCursorRun(t *testing.T) {
 	msgs := [][]byte{[]byte(`{"role":"user","content":"hi"}`)}
-	tools := []bridgeTool{{Name: "read", InputSchema: json.RawMessage(`{"type":"object","required":["p"]}`)}}
-	run, blobs := buildCursorRun(msgs, "hi", tools, "gpt-5.4", "", false)
-	rr := pbFields(pbFields(run)[0].data)
-	var state []pbField
+	tools := []backend.Tool{{Name: "read", InputSchema: json.RawMessage(`{"type":"object","required":["p"]}`)}}
+	run, blobs := cursor.BuildRun(msgs, "hi", tools, "gpt-5.4", "", false)
+	rr := cursor.PBFields(cursor.PBFields(run)[0].Data)
+	var state []cursor.PBField
 	var models, mcp []string
 	for _, f := range rr {
-		switch f.num {
+		switch f.Num {
 		case 1:
-			state = pbFields(f.data)
+			state = cursor.PBFields(f.Data)
 		case 3, 9:
-			models = append(models, string(pbFields(f.data)[0].data))
+			models = append(models, string(cursor.PBFields(f.Data)[0].Data))
 		case 4:
-			mcp = append(mcp, string(pbFields(pbFields(f.data)[0].data)[0].data))
+			mcp = append(mcp, string(cursor.PBFields(cursor.PBFields(f.Data)[0].Data)[0].Data))
 		}
 	}
 	if strings.Join(models, ",") != "gpt-5.4,gpt-5.4" || strings.Join(mcp, ",") != "read" {
@@ -241,16 +243,16 @@ func TestBuildCursorRun(t *testing.T) {
 	}
 	var ids int
 	for _, f := range state {
-		switch f.num {
+		switch f.Num {
 		case 1:
 			ids++
-			if string(blobs[string(f.data)]) != string(msgs[0]) {
+			if string(blobs[string(f.Data)]) != string(msgs[0]) {
 				t.Fatal("the message's blob is missing")
 			}
 		case 8: // the turn, whose user message names the words
-			turn := pbFields(blobs[string(f.data)])
-			user := blobs[string(pbFields(turn[0].data)[0].data)]
-			if string(pbFields(user)[0].data) != "hi" {
+			turn := cursor.PBFields(blobs[string(f.Data)])
+			user := blobs[string(cursor.PBFields(turn[0].Data)[0].Data)]
+			if string(cursor.PBFields(user)[0].Data) != "hi" {
 				t.Fatalf("turn %q", user)
 			}
 		}
@@ -259,8 +261,8 @@ func TestBuildCursorRun(t *testing.T) {
 		t.Fatalf("%d ids, %d blobs", ids, len(blobs))
 	}
 	// a schema goes as a google.protobuf.Value too, and reads back the same
-	def := pbFields(cursorToolDef(tools[0]))
-	b, _ := json.Marshal(pbAny(def[1].data))
+	def := cursor.PBFields(cursor.ToolDef(tools[0]))
+	b, _ := json.Marshal(cursor.PBAny(def[1].Data))
 	if string(b) != `{"required":["p"],"type":"object"}` {
 		t.Fatal(string(b))
 	}
@@ -275,8 +277,8 @@ func TestServeCursor(t *testing.T) {
 			http.Error(w, `{"code":"unauthenticated","message":"no"}`, 401)
 			return
 		}
-		f, err := readConnectFrame(bufio.NewReader(r.Body))
-		if err != nil || len(pbFields(f.data)) == 0 {
+		f, err := cursor.ReadConnectFrame(bufio.NewReader(r.Body))
+		if err != nil || len(cursor.PBFields(f.Data)) == 0 {
 			http.Error(w, `{"code":"invalid_argument","message":"no run"}`, 400)
 			return
 		}
@@ -288,11 +290,11 @@ func TestServeCursor(t *testing.T) {
 		w.(http.Flusher).Flush()
 	}))
 	defer up.Close()
-	tok, ver, agent, api := cursorToken, cursorVersion, cursorAgent, cursorAPI
-	cursorToken = func() (string, error) { return "tok", nil }
-	cursorVersion = func() string { return "cli-test" }
-	cursorAgent, cursorAPI = up.URL, up.URL // no server config there: the global API
-	defer func() { cursorToken, cursorVersion, cursorAgent, cursorAPI = tok, ver, agent, api }()
+	tok, ver, agent, api := cursor.Token, cursor.Version, cursor.Agent, cursor.API
+	cursor.Token = func() (string, error) { return "tok", nil }
+	cursor.Version = func() string { return "cli-test" }
+	cursor.Agent, cursor.API = up.URL, up.URL // no server config there: the global API
+	defer func() { cursor.Token, cursor.Version, cursor.Agent, cursor.API = tok, ver, agent, api }()
 	forgetCursorEndpoint(t)
 
 	serve := func(from provider.Protocol, body string) *httptest.ResponseRecorder {
@@ -302,8 +304,8 @@ func TestServeCursor(t *testing.T) {
 		return w
 	}
 	reply = bytes.Join([][]byte{
-		cursorUpdate(1, pb{}.str(1, "Hello")),
-		cursorUpdate(27, pb{}.varint(1, 1)),
+		cursorUpdate(1, cursor.PB{}.Str(1, "Hello")),
+		cursorUpdate(27, cursor.PB{}.Varint(1, 1)),
 		cursorCallFrame(1, "toolu_1", "read", "x"),
 	}, nil)
 	w := serve(provider.Anthropic, `{"model":"x","max_tokens":10,"tools":[{"name":"read","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`)
@@ -330,9 +332,9 @@ func TestServeCursor(t *testing.T) {
 func forgetCursorEndpoint(t *testing.T) {
 	t.Helper()
 	reset := func() {
-		cursorEndpoint.Lock()
-		cursorEndpoint.key, cursorEndpoint.url, cursorEndpoint.listed = "", "", false
-		cursorEndpoint.Unlock()
+		cursor.Endpoint.Lock()
+		cursor.Endpoint.Key, cursor.Endpoint.URL, cursor.Endpoint.Listed = "", "", false
+		cursor.Endpoint.Unlock()
 	}
 	reset()
 	t.Cleanup(reset)
@@ -366,9 +368,9 @@ func TestCursorAgentURL(t *testing.T) {
 	forgetCursorEndpoint(t)
 	agent, asked := "https://agent.us.example", 0
 	srv := cursorConfigServer(t, &agent, &asked)
-	api, global := cursorAPI, cursorAgent
-	cursorAPI, cursorAgent = srv.URL, "https://global.example"
-	defer func() { cursorAPI, cursorAgent = api, global }()
+	api, global := cursor.API, cursor.Agent
+	cursor.API, cursor.Agent = srv.URL, "https://global.example"
+	defer func() { cursor.API, cursor.Agent = api, global }()
 	s, ctx := New(), context.Background()
 
 	if u := s.cursorAgentURL(ctx, "tok-a", false); u != "https://agent.us.example" || asked != 1 {
@@ -404,14 +406,14 @@ func TestServeCursorRegion(t *testing.T) {
 	run := func(name string, ok bool) *httptest.Server {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ran = append(ran, name)
-			readConnectFrame(bufio.NewReader(r.Body))
+			cursor.ReadConnectFrame(bufio.NewReader(r.Body))
 			cursorDuplex(w)
 			w.Header().Set("Content-Type", "application/connect+proto")
 			if !ok { // a stream's error comes at its end
 				w.Write(cursorEnd(`{"error":` + regionErr + `}`))
 			} else {
-				w.Write(cursorUpdate(1, pb{}.str(1, "Hello")))
-				w.Write(cursorUpdate(14, pb{}.varint(1, 3).varint(2, 1)))
+				w.Write(cursorUpdate(1, cursor.PB{}.Str(1, "Hello")))
+				w.Write(cursorUpdate(14, cursor.PB{}.Varint(1, 3).Varint(2, 1)))
 			}
 			w.(http.Flusher).Flush()
 		}))
@@ -421,11 +423,11 @@ func TestServeCursorRegion(t *testing.T) {
 	global, us := run("global", false), run("us", true)
 	agent, asked := global.URL, 0
 	srv := cursorConfigServer(t, &agent, &asked)
-	tok, ver, api, glob := cursorToken, cursorVersion, cursorAPI, cursorAgent
-	cursorToken = func() (string, error) { return "tok", nil }
-	cursorVersion = func() string { return "cli-test" }
-	cursorAPI, cursorAgent = srv.URL, global.URL
-	defer func() { cursorToken, cursorVersion, cursorAPI, cursorAgent = tok, ver, api, glob }()
+	tok, ver, api, glob := cursor.Token, cursor.Version, cursor.API, cursor.Agent
+	cursor.Token = func() (string, error) { return "tok", nil }
+	cursor.Version = func() string { return "cli-test" }
+	cursor.API, cursor.Agent = srv.URL, global.URL
+	defer func() { cursor.Token, cursor.Version, cursor.API, cursor.Agent = tok, ver, api, glob }()
 
 	serve := func() *httptest.ResponseRecorder {
 		body := `{"model":"x","messages":[{"role":"user","content":"hi"}]}`
@@ -466,7 +468,7 @@ func TestCursorFailureWords(t *testing.T) {
 		{403, `{"code":"permission_denied","message":"Your team doesn't allow this model"}`, 403, "Your team doesn't allow this model", []string{"sign in"}},
 		{200, `{"error":{"code":"resource_exhausted","message":"out of credits"}}`, 429, "usage limit reached: out of credits", nil},
 	} {
-		status, msg := cursorFailure(c.status, []byte(c.body))
+		status, msg := cursor.Failure(c.status, []byte(c.body))
 		if status != c.code || !strings.Contains(msg, c.has) {
 			t.Errorf("%s: %d %q", c.body, status, msg)
 		}
@@ -476,7 +478,7 @@ func TestCursorFailureWords(t *testing.T) {
 			}
 		}
 	}
-	if status, msg := cursorFailure(200, []byte(`{}`)); status != 200 || msg != "" {
+	if status, msg := cursor.Failure(200, []byte(`{}`)); status != 200 || msg != "" {
 		t.Fatal("a stream that ended well:", status, msg)
 	}
 }
@@ -539,7 +541,7 @@ claude-4.5-sonnet - Claude Sonnet 4.5`), "\n") {
 		{"claude-4.5-sonnet", "high", false, "claude-4.5-sonnet"},
 		{"auto", "", false, "auto"},
 	} {
-		if got := cursorModelID(c.model, c.effort, c.fast); got != c.want {
+		if got := cursor.ModelID(c.model, c.effort, c.fast); got != c.want {
 			t.Errorf("%s at %q fast %v: %s, want %s", c.model, c.effort, c.fast, got, c.want)
 		}
 	}

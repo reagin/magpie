@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -118,7 +119,7 @@ func TestOnlyALiveRunsCallbackSkipsTheKey(t *testing.T) {
 	}
 	newCaller(t, "Host")
 	h := lanGuard(New().Handler())
-	token := randomToken()
+	token := backend.RandomToken()
 	addCallback(token)
 	t.Cleanup(func() { dropCallback(token) })
 	call := func(method, path string, hdr ...string) (int, string) {
@@ -136,7 +137,7 @@ func TestOnlyALiveRunsCallbackSkipsTheKey(t *testing.T) {
 		t.Fatalf("the live token: %d %s", c, b)
 	}
 	for _, p := range [][2]string{
-		{"POST", claudeMCPPath + randomToken()},
+		{"POST", claudeMCPPath + backend.RandomToken()},
 		{"POST", claudeMCPPath + token[:len(token)-1]},
 		{"POST", claudeMCPPath + token + "0"},
 		{"POST", claudeMCPPath},

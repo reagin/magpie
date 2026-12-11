@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/gateway/backend"
 	"github.com/yetone/magpie/internal/privacy/redact"
 )
 
@@ -174,7 +175,7 @@ func (r *subscriptionRun) screen(ctx context.Context) ([]string, string) {
 	if !tui || !in {
 		return nil, "Claude Code runs as claude -p here, which draws no screen"
 	}
-	reply, err := r.control(ctx, screenPrefix+randomToken(), map[string]any{"subtype": claudetui.ScreenRequest}, screenWait)
+	reply, err := r.control(ctx, screenPrefix+backend.RandomToken(), map[string]any{"subtype": claudetui.ScreenRequest}, screenWait)
 	switch {
 	case err != nil:
 		return nil, "the screen couldn't be read: " + logSafe(err.Error())

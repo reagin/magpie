@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/cursor"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -21,17 +22,17 @@ func TestCursorConversationID(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	var got []string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f, err := readConnectFrame(bufio.NewReader(r.Body))
+		f, err := cursor.ReadConnectFrame(bufio.NewReader(r.Body))
 		if err != nil {
 			http.Error(w, `{"code":"invalid_argument","message":"no run"}`, 400)
 			return
 		}
 		conv := ""
-		for _, rf := range pbFields(f.data) {
-			if rf.num == 1 {
-				for _, x := range pbFields(rf.data) {
-					if x.num == 5 {
-						conv = string(x.data)
+		for _, rf := range cursor.PBFields(f.Data) {
+			if rf.Num == 1 {
+				for _, x := range cursor.PBFields(rf.Data) {
+					if x.Num == 5 {
+						conv = string(x.Data)
 					}
 				}
 			}
@@ -39,16 +40,16 @@ func TestCursorConversationID(t *testing.T) {
 		got = append(got, conv)
 		cursorDuplex(w)
 		w.Header().Set("Content-Type", "application/connect+proto")
-		w.Write(cursorUpdate(1, pb{}.str(1, "ok")))
-		w.Write(cursorUpdate(14, pb{}.varint(1, 3).varint(2, 1)))
+		w.Write(cursorUpdate(1, cursor.PB{}.Str(1, "ok")))
+		w.Write(cursorUpdate(14, cursor.PB{}.Varint(1, 3).Varint(2, 1)))
 		w.(http.Flusher).Flush()
 	}))
 	defer up.Close()
-	tok, ver, agent, api := cursorToken, cursorVersion, cursorAgent, cursorAPI
-	cursorToken = func() (string, error) { return "tok", nil }
-	cursorVersion = func() string { return "cli-test" }
-	cursorAgent, cursorAPI = up.URL, up.URL
-	defer func() { cursorToken, cursorVersion, cursorAgent, cursorAPI = tok, ver, agent, api }()
+	tok, ver, agent, api := cursor.Token, cursor.Version, cursor.Agent, cursor.API
+	cursor.Token = func() (string, error) { return "tok", nil }
+	cursor.Version = func() string { return "cli-test" }
+	cursor.Agent, cursor.API = up.URL, up.URL
+	defer func() { cursor.Token, cursor.Version, cursor.Agent, cursor.API = tok, ver, agent, api }()
 	forgetCursorEndpoint(t)
 
 	conv := func(from provider.Protocol, header, body string) string {
@@ -114,19 +115,19 @@ func TestCursorConversationID(t *testing.T) {
 // Input is the uncached rest, and reasoning_tokens is kept (#498).
 func TestCursorUsageTakesTheCacheOut(t *testing.T) {
 	for _, c := range []struct {
-		end  pb
+		end  cursor.PB
 		want ir.Usage
 	}{
-		{pb{}.varint(1, 137300).varint(2, 204).varint(3, 132352).varint(5, 90),
+		{cursor.PB{}.Varint(1, 137300).Varint(2, 204).Varint(3, 132352).Varint(5, 90),
 			ir.Usage{Input: 4948, Output: 204, CacheRead: 132352, Reasoning: 90}},
-		{pb{}.varint(1, 5000).varint(2, 10).varint(3, 1024).varint(4, 2048),
+		{cursor.PB{}.Varint(1, 5000).Varint(2, 10).Varint(3, 1024).Varint(4, 2048),
 			ir.Usage{Input: 1928, Output: 10, CacheRead: 1024, CacheWrite: 2048}},
-		{pb{}.varint(1, 100).varint(2, 1),
+		{cursor.PB{}.Varint(1, 100).Varint(2, 1),
 			ir.Usage{Input: 100, Output: 1}},
-		{pb{}.varint(1, 10).varint(2, 1).varint(3, 64), // never below none
+		{cursor.PB{}.Varint(1, 10).Varint(2, 1).Varint(3, 64), // never below none
 			ir.Usage{Input: 0, Output: 1, CacheRead: 64}},
 	} {
-		evs, _, _ := cursorDecoded(t, nil, cursorUpdate(1, pb{}.str(1, "Hi")), cursorUpdate(14, c.end))
+		evs, _, _ := cursorDecoded(t, nil, cursorUpdate(1, cursor.PB{}.Str(1, "Hi")), cursorUpdate(14, c.end))
 		var u *ir.Usage
 		for _, ev := range evs {
 			if ev.Kind == ir.KUsage {
@@ -136,7 +137,7 @@ func TestCursorUsageTakesTheCacheOut(t *testing.T) {
 		if u == nil || *u != c.want {
 			t.Fatalf("usage %+v, want %+v", u, c.want)
 		}
-		if u.Prompt() != int(pbNum(pbFields(c.end), 1)) && u.Input > 0 {
+		if u.Prompt() != int(cursor.PBNum(cursor.PBFields(c.end), 1)) && u.Input > 0 {
 			t.Fatalf("prompt %d", u.Prompt())
 		}
 	}

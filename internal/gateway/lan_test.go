@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -445,7 +446,7 @@ func TestNetworkGatewayGuardsEveryRoute(t *testing.T) {
 	h := lanGuard(New().Handler())
 	// a Claude subscription run is live: its callback token lets in its
 	// own callback alone (TestOnlyALiveRunsCallbackSkipsTheKey)
-	live := randomToken()
+	live := backend.RandomToken()
 	addCallback(live)
 	t.Cleanup(func() { dropCallback(live) })
 	routes := [][2]string{

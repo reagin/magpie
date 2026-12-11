@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/cursor"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -23,9 +24,9 @@ import (
 func TestCursorToolStepReadsItsUsageEvent(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	wait := cursorStepWait
-	cursorStepWait.first, cursorStepWait.every, cursorStepWait.until = 0, 10*time.Millisecond, 2*time.Second
-	defer func() { cursorStepWait = wait }()
+	wait := cursor.StepWait
+	cursor.StepWait.First, cursor.StepWait.Every, cursor.StepWait.Until = 0, 10*time.Millisecond, 2*time.Second
+	defer func() { cursor.StepWait = wait }()
 
 	var mu sync.Mutex
 	var conv string
@@ -60,29 +61,29 @@ func TestCursorToolStepReadsItsUsageEvent(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]any{"usageEventsDisplay": evs, "totalUsageEventsCount": len(evs)})
 			return
 		}
-		f, err := readConnectFrame(bufio.NewReader(r.Body))
+		f, err := cursor.ReadConnectFrame(bufio.NewReader(r.Body))
 		if err != nil {
 			http.Error(w, `{"code":"not_found"}`, 404)
 			return
 		}
 		mu.Lock()
 		ran, closed = time.Now(), false
-		for _, rf := range pbFields(f.data) {
-			if rf.num == 1 {
-				conv = pbStr(pbFields(rf.data), 5)
+		for _, rf := range cursor.PBFields(f.Data) {
+			if rf.Num == 1 {
+				conv = cursor.PBStr(cursor.PBFields(rf.Data), 5)
 			}
 		}
 		mu.Unlock()
 		cursorDuplex(w)
 		w.Header().Set("Content-Type", "application/connect+proto")
 		if text {
-			w.Write(cursorUpdate(1, pb{}.str(1, "READY")))
-			w.Write(cursorUpdate(14, pb{}.varint(1, 900).varint(2, 3).varint(3, 900)))
+			w.Write(cursorUpdate(1, cursor.PB{}.Str(1, "READY")))
+			w.Write(cursorUpdate(14, cursor.PB{}.Varint(1, 900).Varint(2, 3).Varint(3, 900)))
 			w.(http.Flusher).Flush()
 			return
 		}
-		w.Write(cursorUpdate(1, pb{}.str(1, "probing")))
-		w.Write(cursorUpdate(27, pb{}.varint(1, 1)))
+		w.Write(cursorUpdate(1, cursor.PB{}.Str(1, "probing")))
+		w.Write(cursorUpdate(27, cursor.PB{}.Varint(1, 1)))
 		w.Write(cursorCallFrame(1, "call_1", "cache_probe", "ok"))
 		w.(http.Flusher).Flush()
 		// as Cursor does: the Run stays open for the call's result, which
@@ -99,11 +100,11 @@ func TestCursorToolStepReadsItsUsageEvent(t *testing.T) {
 	}))
 	defer up.Close()
 	defer close(quit)
-	tok, ver, agent, api := cursorToken, cursorVersion, cursorAgent, cursorAPI
-	cursorToken = func() (string, error) { return "tok", nil }
-	cursorVersion = func() string { return "cli-test" }
-	cursorAgent, cursorAPI = up.URL, up.URL
-	defer func() { cursorToken, cursorVersion, cursorAgent, cursorAPI = tok, ver, agent, api }()
+	tok, ver, agent, api := cursor.Token, cursor.Version, cursor.Agent, cursor.API
+	cursor.Token = func() (string, error) { return "tok", nil }
+	cursor.Version = func() string { return "cli-test" }
+	cursor.Agent, cursor.API = up.URL, up.URL
+	defer func() { cursor.Token, cursor.Version, cursor.Agent, cursor.API = tok, ver, agent, api }()
 	forgetCursorEndpoint(t)
 
 	type chatUsage struct {
@@ -137,7 +138,7 @@ func TestCursorToolStepReadsItsUsageEvent(t *testing.T) {
 		t.Fatalf("a tool step's usage is %s %+v, want the event's: 4265 in, 4224 of it cached, 133 out", finish, u)
 	}
 	// counted once: the next step of the conversation doesn't take it again
-	cursorStepWait.until = 100 * time.Millisecond
+	cursor.StepWait.Until = 100 * time.Millisecond
 	if _, u = ask(); u.Details.Cached != 0 || u.Prompt == 4265 {
 		t.Fatalf("the event was counted twice: %+v", u)
 	}

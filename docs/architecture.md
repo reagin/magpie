@@ -12,7 +12,7 @@
 | 领域 | `provider/`、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
-| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`；计划中：`gateway/wire/*`、`gateway/search`、`gateway/mcp`、`gateway/hub`、`gateway/backend/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
+| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`；计划中：`gateway/wire/*`、MCP 的 hub、其余订阅后端 | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
 
 测试专用的 `gateway/gwtest` 不在分层里：只有测试导入它，它可以导入任何下层的包。
@@ -22,7 +22,7 @@
 - 只能依赖同层或下层的包；同一层的子包之间不互相导入。
 - 目录上的依赖是单向的，方向由父包是什么决定：
   - 父包是组装层时，子包在它之下：`gateway/*` 绝不导入 `gateway`，由 `gateway` 导入它们；
-  - 父包是一组子包共用的基础时，子包在它之上：`media/videogen`、`media/speech` 等导入 `media`，`media` 不导入它们。
+  - 父包是一组子包共用的基础时，子包在它之上：`media/videogen`、`media/speech` 等导入 `media`，`backend/cursor` 导入 `backend`，基础包不导入它们。
 - 子包需要上层的能力（发请求、记录用量、读设置）时，自己定义一个窄接口，通常叫 `Host` 或 `Transport`，由上层实现后传入。
 - 下层不认识上层的类型。需要替上层保存东西时，提供通用的存取函数，例如 `fastjson.KeepWithHeld` 存任意值。
 
@@ -69,7 +69,7 @@
 | 3 | `gateway/media`：各家自己接口的适配器，经 `Transport` 发请求；视频、图片、语音、向量各成子包（`videogen`、`imagegen`、`speech`、`embedding`），请求类型拆成纯数据（语音的 JSON、转写的 `speech.Hearing`）和留在网关的状态 | 已完成 |
 | 4 | `gateway/websearch`：搜索接口的答案与错误、密钥休息、搜索范围、引用；`gateway/toolschema`：各家工具 JSON Schema 的改写；`gateway/picture`：请求里的图片；`fastjson` 收下按位置改写 JSON 的函数。MCP 的 hub 与自有服务器要先给 `Server` 抽出 `Host` 接口 | 进行中 |
 | 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
-| 6 | `gateway/backend`：codex、claude、copilot 等订阅后端 | 待做 |
+| 6 | `gateway/backend`：订阅后端共用的工具形状与令牌；`gateway/backend/cursor` 已拆出（Server 上的方法留在 gateway 的 `cursor_serve.go`）；codex、claude 等待做 | 进行中 |
 | 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包 | 待做 |
 | 8 | `usage/sessions`、`usage`、`plugin` | 待做 |
 | 9 | `admin/api`：`providers.go` 按动作拆成多个文件 | 待做 |

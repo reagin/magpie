@@ -624,7 +624,7 @@ var callbacks = struct {
 	tokens map[string]bool
 }{tokens: map[string]bool{}}
 
-// addCallback makes token, a run's callback token (randomToken: 24 bytes
+// addCallback makes token, a run's callback token (backend.RandomToken: 24 bytes
 // from crypto/rand), one ownCallback takes, until dropCallback.
 func addCallback(token string) {
 	callbacks.Lock()

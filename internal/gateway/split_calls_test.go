@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/cursor"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -134,8 +135,8 @@ func TestResponsesSplitParallelCallsKeepTheirResults(t *testing.T) {
 // as Chat did.
 func TestCursorSplitParallelCallsKeepTheirResults(t *testing.T) {
 	r := parseSplit(t, splitCalls)
-	b := bytes.Join(cursorMessages(r, bridgeTools(r)), []byte("\n"))
-	if bytes.Contains(b, []byte(cursorNoResult)) {
+	b := bytes.Join(cursor.Messages(&r.Request, bridgeTools(r)), []byte("\n"))
+	if bytes.Contains(b, []byte(cursor.NoResult)) {
 		t.Fatalf("a call answered as interrupted:\n%s", b)
 	}
 	if !bytes.Contains(b, []byte(`"result":"A!"`)) || !bytes.Contains(b, []byte(`"result":"B!"`)) {

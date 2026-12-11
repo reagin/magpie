@@ -20,6 +20,7 @@
   --thumb-edge: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   --border: #e3e3e8;
   --hairline: #ececf0;
+  --border-strong: #cfcfd6;
   --input: var(--border);
   --text-secondary: #4b4b53;
   --ctl: #63636b;
@@ -62,6 +63,7 @@
   --thumb-edge: inset 0 0.5px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.3);
   --border: #333339;
   --hairline: #2c2c32;
+  --border-strong: #46464e;
   --text-secondary: #b9b9c1;
   --ctl: #a1a1aa;
   --muted: #2d2d33;
@@ -138,6 +140,7 @@
   --color-thumb: var(--thumb);
   --color-border: var(--border);
   --color-hairline: var(--hairline);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-text-secondary: var(--text-secondary);
   --color-ctl: var(--ctl);

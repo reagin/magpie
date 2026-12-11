@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -81,7 +82,7 @@ func TestSearchCallsInTheirRequestsSession(t *testing.T) {
 				case "web.run":
 					path, body = "/v1/alpha/search", `{"model":"deep/m1","commands":{"search_query":[{"q":"latest go"}]}}`
 				case "mcp":
-					path, body = SearchMCPPath, mcpSearchCall
+					path, body = mcpserver.SearchMCPPath, mcpSearchCall
 				}
 				if backend == "glm" {
 					body = strings.ReplaceAll(body, "deep/m1", "glm/glm-4.6")

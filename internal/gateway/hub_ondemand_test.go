@@ -8,20 +8,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
 
 // manyHubTools are n tools of two servers, github's create_issue among
 // them, more than an agent is given whole.
-func manyHubTools(n int) []HubTool {
-	ts := []HubTool{{Server: "github", Tool: "create_issue", Spec: map[string]json.RawMessage{
+func manyHubTools(n int) []mcpserver.HubTool {
+	ts := []mcpserver.HubTool{{Server: "github", Tool: "create_issue", Spec: map[string]json.RawMessage{
 		"name":        json.RawMessage(`"create_issue"`),
 		"description": json.RawMessage(`"Opens a new issue in a GitHub repository. Needs a title."`),
 		"inputSchema": json.RawMessage(`{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}`),
 	}}}
 	for i := 1; len(ts) < n; i++ {
-		ts = append(ts, HubTool{Server: "fs", Tool: fmt.Sprintf("op%d", i), Spec: hubSpec(fmt.Sprintf("op%d", i))})
+		ts = append(ts, mcpserver.HubTool{Server: "fs", Tool: fmt.Sprintf("op%d", i), Spec: hubSpec(fmt.Sprintf("op%d", i))})
 	}
 	return ts
 }
@@ -49,7 +50,7 @@ func initInstructions(t *testing.T, body string) string {
 const hubInit = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`
 
 // An agent that doesn't search its MCP tools itself, given more than
-// hubOnDemandOver, is given find_tools and call_tool in their place
+// mcpserver.HubOnDemandOver, is given find_tools and call_tool in their place
 // (ArvinCharl on X: the tools filled the context); the instructions say
 // so and still name each server's tools. find_tools gives a match's
 // parameters, call_tool runs it by its name, its bare name or with its
@@ -57,13 +58,13 @@ const hubInit = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protoc
 // ones. A tool called by its own name still runs.
 func TestHubMCPToolsOnDemand(t *testing.T) {
 	fresh(t)
-	tools := manyHubTools(hubOnDemandOver + 2)
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"opencode": tools},
-		servers: map[string][]HubServer{"opencode": {
-			{Name: "github", Known: true, Tools: []HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}},
-			{Name: "fs", Known: true, Tools: func() (ns []HubToolNote) {
+	tools := manyHubTools(mcpserver.HubOnDemandOver + 2)
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"opencode": tools},
+		servers: map[string][]mcpserver.HubServer{"opencode": {
+			{Name: "github", Known: true, Tools: []mcpserver.HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}},
+			{Name: "fs", Known: true, Tools: func() (ns []mcpserver.HubToolNote) {
 				for _, x := range tools[1:] {
-					ns = append(ns, HubToolNote{Name: x.Tool})
+					ns = append(ns, mcpserver.HubToolNote{Name: x.Tool})
 				}
 				return
 			}()},
@@ -75,11 +76,11 @@ func TestHubMCPToolsOnDemand(t *testing.T) {
 	if !strings.Contains(say, "on demand") || !strings.Contains(say, "create_issue") {
 		t.Fatalf("instructions: %s", say)
 	}
-	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{hubFindTool, hubCallTool, hubCodeTool}) {
+	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{mcpserver.HubFindTool, mcpserver.HubCallTool, mcpserver.HubCodeTool}) {
 		t.Fatalf("listed %v", got)
 	}
 
-	found := readMCP(t, hubPost(h, "opencode", here, toolsCall(hubFindTool, `{"query":"open an issue"}`)))
+	found := readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubFindTool, `{"query":"open an issue"}`)))
 	if found.Result.IsError || len(found.Result.Content) == 0 {
 		t.Fatalf("find: %+v", found)
 	}
@@ -87,13 +88,13 @@ func TestHubMCPToolsOnDemand(t *testing.T) {
 	if !strings.Contains(text, `"github__create_issue"`) || !strings.Contains(text, `"required"`) || strings.Contains(text, "fs__op") {
 		t.Fatalf("find gave: %s", text)
 	}
-	all := readMCP(t, hubPost(h, "opencode", here, toolsCall(hubFindTool, `{}`))).Result.Content[0].Text
+	all := readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubFindTool, `{}`))).Result.Content[0].Text
 	for _, x := range []string{"github__create_issue", "fs__op1", "fs__op11"} {
 		if !strings.Contains(all, x) {
 			t.Fatalf("an empty query left out %s: %s", x, all)
 		}
 	}
-	if s := readMCP(t, hubPost(h, "opencode", here, toolsCall(hubFindTool, `{"query":"op","server":"github"}`))); strings.Contains(s.Result.Content[0].Text, "fs__") {
+	if s := readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubFindTool, `{"query":"op","server":"github"}`))); strings.Contains(s.Result.Content[0].Text, "fs__") {
 		t.Fatalf("server not kept to: %s", s.Result.Content[0].Text)
 	}
 
@@ -105,7 +106,7 @@ func TestHubMCPToolsOnDemand(t *testing.T) {
 		`{"name":"magpie__github_create_issue","arguments":{"title":"a"}}`,
 		`{"name":"mcp__magpie__github__create_issue","arguments":{"title":"a"}}`,
 	} {
-		ran := readMCP(t, hubPost(h, "opencode", here, toolsCall(hubCallTool, args)))
+		ran := readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubCallTool, args)))
 		if ran.Result.IsError || ran.Result.Content[0].Text != "ran github create_issue" {
 			t.Fatalf("call_tool %s: %+v", args, ran)
 		}
@@ -115,7 +116,7 @@ func TestHubMCPToolsOnDemand(t *testing.T) {
 			t.Fatalf("ran %q", c)
 		}
 	}
-	missed := readMCP(t, hubPost(h, "opencode", here, toolsCall(hubCallTool, `{"name":"create_isue"}`)))
+	missed := readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubCallTool, `{"name":"create_isue"}`)))
 	if !missed.Result.IsError || !strings.Contains(missed.Result.Content[0].Text, "github__create_issue") {
 		t.Fatalf("an unknown name: %+v", missed)
 	}
@@ -125,7 +126,7 @@ func TestHubMCPToolsOnDemand(t *testing.T) {
 	// the row names the tool that ran, not call_tool
 	rows := mcpRows(t)
 	if len(rows) == 0 || !slices.ContainsFunc(rows, func(r usage.Record) bool { return r.Requested == "github__create_issue" && r.Host == "github" }) ||
-		slices.ContainsFunc(rows, func(r usage.Record) bool { return r.Requested == hubCallTool && r.Error == "" }) {
+		slices.ContainsFunc(rows, func(r usage.Record) bool { return r.Requested == mcpserver.HubCallTool && r.Error == "" }) {
 		t.Fatalf("rows %+v", rows)
 	}
 }
@@ -137,20 +138,20 @@ func TestHubMCPToolsOnDemand(t *testing.T) {
 // once the user turns on every tool whole, are given every tool.
 func TestHubMCPToolsWhole(t *testing.T) {
 	fresh(t)
-	many := manyHubTools(hubOnDemandOver + 2)
-	f := &fakeHub{on: true, tools: map[string][]HubTool{
+	many := manyHubTools(mcpserver.HubOnDemandOver + 2)
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{
 		"claude": many, "claude@wsl:Ubuntu": many, "claude-desktop": many, "codex": many, "pi": many, "": many,
 		"droid": many, "droid@wsl:Ubuntu": many, "omp": many, "agy": many, "antigravity": many,
-		"gemini": manyHubTools(hubOnDemandOver), "opencode": many,
+		"gemini": manyHubTools(mcpserver.HubOnDemandOver), "opencode": many,
 	}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	for _, a := range []string{"claude", "claude@wsl:Ubuntu", "claude-desktop", "codex", "pi", "droid", "droid@wsl:Ubuntu", "omp", "agy", "antigravity", "gemini"} {
-		if got := listedNames(t, readMCP(t, hubPost(h, a, here, toolsList))); len(got) != len(f.tools[a])+1 || got[len(got)-1] != hubCodeTool {
+		if got := listedNames(t, readMCP(t, hubPost(h, a, here, toolsList))); len(got) != len(f.tools[a])+1 || got[len(got)-1] != mcpserver.HubCodeTool {
 			t.Fatalf("%s listed %v", a, got)
 		}
 	}
-	if got := listedNames(t, readMCP(t, hubPostAt(h, HubMCPAll, here, toolsList))); len(got) != len(many)+1 {
+	if got := listedNames(t, readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, toolsList))); len(got) != len(many)+1 {
 		t.Fatalf("any app listed %v", got)
 	}
 	s := settings.Load()
@@ -189,22 +190,22 @@ func listedSpecs(t *testing.T, body string) map[string]string {
 // imageAndNotes are an image server and one of n tools, ticked for agent,
 // as the hub lists and describes them.
 func imageAndNotes(agent string, n int) *fakeHub {
-	img := []HubTool{
+	img := []mcpserver.HubTool{
 		{Server: "magpie-image", Tool: "generate_image", Spec: map[string]json.RawMessage{
 			"name":        json.RawMessage(`"generate_image"`),
 			"description": json.RawMessage(`"Generate an image from a text prompt, saved in the project."`),
 			"inputSchema": json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"}},"required":["prompt"]}`),
 		}},
 	}
-	notes := HubServer{Name: "notes", Known: true}
+	notes := mcpserver.HubServer{Name: "notes", Known: true}
 	ts := slices.Clone(img)
 	for i := 1; i <= n; i++ {
 		name := fmt.Sprintf("note_op%d", i)
-		ts = append(ts, HubTool{Server: "notes", Tool: name, Spec: hubSpec(name)})
-		notes.Tools = append(notes.Tools, HubToolNote{Name: name, About: "Does " + name})
+		ts = append(ts, mcpserver.HubTool{Server: "notes", Tool: name, Spec: hubSpec(name)})
+		notes.Tools = append(notes.Tools, mcpserver.HubToolNote{Name: name, About: "Does " + name})
 	}
-	return &fakeHub{on: true, tools: map[string][]HubTool{agent: ts}, servers: map[string][]HubServer{agent: {
-		{Name: "magpie-image", About: "Generate and edit images", Known: true, Tools: []HubToolNote{{Name: "generate_image", About: "Generate an image from a text prompt"}}},
+	return &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{agent: ts}, servers: map[string][]mcpserver.HubServer{agent: {
+		{Name: "magpie-image", About: "Generate and edit images", Known: true, Tools: []mcpserver.HubToolNote{{Name: "generate_image", About: "Generate an image from a text prompt"}}},
 		notes,
 	}}}
 }
@@ -218,10 +219,10 @@ func imageAndNotes(agent string, n int) *fakeHub {
 // servers keep it bounded.
 func TestHubFindToolsSaysWhatIsBehind(t *testing.T) {
 	fresh(t)
-	withHub(t, imageAndNotes("opencode", hubOnDemandOver+2))
+	withHub(t, imageAndNotes("opencode", mcpserver.HubOnDemandOver+2))
 	h := lanGuard(New().Handler())
 	specs := listedSpecs(t, hubPost(h, "opencode", here, toolsList).Body.String())
-	find, ok := specs[hubFindTool]
+	find, ok := specs[mcpserver.HubFindTool]
 	if !ok || len(specs) != 3 {
 		t.Fatalf("listed %v", specs)
 	}
@@ -236,20 +237,20 @@ func TestHubFindToolsSaysWhatIsBehind(t *testing.T) {
 	}
 
 	// forty servers of twenty tools each: the description stays bounded
-	many := &fakeHub{on: true, tools: map[string][]HubTool{}, servers: map[string][]HubServer{}}
+	many := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{}, servers: map[string][]mcpserver.HubServer{}}
 	for i := range 40 {
-		s := HubServer{Name: fmt.Sprintf("server%02d", i), About: "Does a long list of things for the user, each of them described at length", Known: true}
+		s := mcpserver.HubServer{Name: fmt.Sprintf("server%02d", i), About: "Does a long list of things for the user, each of them described at length", Known: true}
 		for j := range 20 {
 			name := fmt.Sprintf("tool_with_a_long_name_%d", j)
-			many.tools["opencode"] = append(many.tools["opencode"], HubTool{Server: s.Name, Tool: name, Spec: hubSpec(name)})
-			s.Tools = append(s.Tools, HubToolNote{Name: name, About: "Does something rather long to describe in a clause"})
+			many.tools["opencode"] = append(many.tools["opencode"], mcpserver.HubTool{Server: s.Name, Tool: name, Spec: hubSpec(name)})
+			s.Tools = append(s.Tools, mcpserver.HubToolNote{Name: name, About: "Does something rather long to describe in a clause"})
 		}
 		many.servers["opencode"] = append(many.servers["opencode"], s)
 	}
 	withHub(t, many)
-	find = listedSpecs(t, hubPost(h, "opencode", here, toolsList).Body.String())[hubFindTool]
-	if max := hubLineMax + len(hubFindHow) + hubFindSayMax + 2; runeLen(find) > max || !strings.Contains(find, "server00") {
-		t.Fatalf("with 40 servers find_tools' description is %d characters (at most %d): %s", runeLen(find), max, find)
+	find = listedSpecs(t, hubPost(h, "opencode", here, toolsList).Body.String())[mcpserver.HubFindTool]
+	if max := mcpserver.HubLineMax + len(mcpserver.HubFindHow) + mcpserver.HubFindSayMax + 2; mcpserver.RuneLen(find) > max || !strings.Contains(find, "server00") {
+		t.Fatalf("with 40 servers find_tools' description is %d characters (at most %d): %s", mcpserver.RuneLen(find), max, find)
 	}
 }
 
@@ -261,25 +262,25 @@ func TestHubFindToolsSaysWhatIsBehind(t *testing.T) {
 // place of the tools it searches itself.
 func TestHubProfileSearchesAsItsAgent(t *testing.T) {
 	fresh(t)
-	n := hubOnDemandOver + 2
+	n := mcpserver.HubOnDemandOver + 2
 	ids := []string{"claude#work", "omp#work", "claude#work@wsl:Ubuntu", "claude#work~1a2b3c4d5e6f"}
-	tools := map[string][]HubTool{}
+	tools := map[string][]mcpserver.HubTool{}
 	for _, id := range ids {
 		tools[id] = manyHubTools(n)
 	}
 	withHub(t, &fakeHub{on: true, tools: tools})
 	h := lanGuard(New().Handler())
 	for _, id := range ids {
-		if hubOnDemand(id, n, false) {
+		if mcpserver.HubOnDemand(id, n, false) {
 			t.Errorf("%s given its %d tools on demand", id, n)
 		}
 		got := listedNames(t, readMCP(t, hubPost(h, url.PathEscape(id), here, toolsList)))
-		if slices.Contains(got, hubFindTool) || !slices.Contains(got, "github__create_issue") {
+		if slices.Contains(got, mcpserver.HubFindTool) || !slices.Contains(got, "github__create_issue") {
 			t.Errorf("hub/%s listed %v", id, got)
 		}
 	}
 	// a profile of an agent that sends every tool keeps them on demand
-	if !hubOnDemand("hermes#work", n, false) {
+	if !mcpserver.HubOnDemand("hermes#work", n, false) {
 		t.Error("hermes#work given every tool whole")
 	}
 }
@@ -287,47 +288,47 @@ func TestHubProfileSearchesAsItsAgent(t *testing.T) {
 // The address for any other app gives its tools on demand when asked
 // (HubOnDemandQuery): Passings_z on X (11-21) connected their own harness
 // to /mcp/magpie/hub with Tools on demand on and was given every tool.
-// Asked, it is held to the same rule as an agent: past hubOnDemandOver
+// Asked, it is held to the same rule as an agent: past mcpserver.HubOnDemandOver
 // tools, and not with every tool whole (RouterAllTools); find_tools and
 // call_tool run its tools. Not asked, it lists every tool, as before.
 func TestHubMCPOtherAppsAskForToolsOnDemand(t *testing.T) {
 	fresh(t)
-	many := manyHubTools(hubOnDemandOver + 2)
-	fs := HubServer{Name: "fs", Known: true}
+	many := manyHubTools(mcpserver.HubOnDemandOver + 2)
+	fs := mcpserver.HubServer{Name: "fs", Known: true}
 	for _, x := range many[1:] {
-		fs.Tools = append(fs.Tools, HubToolNote{Name: x.Tool})
+		fs.Tools = append(fs.Tools, mcpserver.HubToolNote{Name: x.Tool})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"": many}, servers: map[string][]HubServer{"": {
-		{Name: "github", Known: true, Tools: []HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}}, fs,
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": many}, servers: map[string][]mcpserver.HubServer{"": {
+		{Name: "github", Known: true, Tools: []mcpserver.HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}}, fs,
 	}}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
-	asked := HubMCPAll + "?" + HubOnDemandQuery
+	asked := mcpserver.HubMCPAll + "?" + mcpserver.HubOnDemandQuery
 
-	if got := listedNames(t, readMCP(t, hubPostAt(h, asked, here, toolsList))); !slices.Equal(got, []string{hubFindTool, hubCallTool, hubCodeTool}) {
+	if got := listedNames(t, readMCP(t, hubPostAt(h, asked, here, toolsList))); !slices.Equal(got, []string{mcpserver.HubFindTool, mcpserver.HubCallTool, mcpserver.HubCodeTool}) {
 		t.Fatalf("asked for them on demand, listed %v", got)
 	}
 	if say := initInstructions(t, hubPostAt(h, asked, here, hubInit).Body.String()); !strings.Contains(say, "on demand") {
 		t.Fatalf("instructions: %s", say)
 	}
-	found := readMCP(t, hubPostAt(h, asked, here, toolsCall(hubFindTool, `{"query":"open an issue"}`)))
+	found := readMCP(t, hubPostAt(h, asked, here, toolsCall(mcpserver.HubFindTool, `{"query":"open an issue"}`)))
 	if found.Result.IsError || !strings.Contains(found.Result.Content[0].Text, `"github__create_issue"`) {
 		t.Fatalf("find: %+v", found)
 	}
-	ran := readMCP(t, hubPostAt(h, asked, here, toolsCall(hubCallTool, `{"name":"github__create_issue","arguments":{"title":"a"}}`)))
+	ran := readMCP(t, hubPostAt(h, asked, here, toolsCall(mcpserver.HubCallTool, `{"name":"github__create_issue","arguments":{"title":"a"}}`)))
 	if ran.Result.IsError || ran.Result.Content[0].Text != "ran github create_issue" {
 		t.Fatalf("call_tool: %+v", ran)
 	}
 
-	for _, path := range []string{HubMCPAll, HubMCPAll + "?tools=all", HubMCPAll + "?other=on-demand"} {
+	for _, path := range []string{mcpserver.HubMCPAll, mcpserver.HubMCPAll + "?tools=all", mcpserver.HubMCPAll + "?other=on-demand"} {
 		if got := listedNames(t, readMCP(t, hubPostAt(h, path, here, toolsList))); len(got) != len(many)+1 {
 			t.Fatalf("%s listed %v", path, got)
 		}
 	}
 
-	withHub(t, &fakeHub{on: true, tools: map[string][]HubTool{"": manyHubTools(hubOnDemandOver)}})
-	if got := listedNames(t, readMCP(t, hubPostAt(h, asked, here, toolsList))); len(got) != hubOnDemandOver+1 {
-		t.Fatalf("with %d tools, asked listed %v", hubOnDemandOver, got)
+	withHub(t, &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": manyHubTools(mcpserver.HubOnDemandOver)}})
+	if got := listedNames(t, readMCP(t, hubPostAt(h, asked, here, toolsList))); len(got) != mcpserver.HubOnDemandOver+1 {
+		t.Fatalf("with %d tools, asked listed %v", mcpserver.HubOnDemandOver, got)
 	}
 
 	withHub(t, f)
@@ -352,26 +353,26 @@ func TestHubMCPOtherAppsAskForToolsOnDemand(t *testing.T) {
 // lists nothing more.
 func TestHubOnDemandKeepsAlwaysLoaded(t *testing.T) {
 	fresh(t)
-	tools := manyHubTools(hubOnDemandOver + 2)
+	tools := manyHubTools(mcpserver.HubOnDemandOver + 2)
 	pub := map[string]json.RawMessage{
 		"name":        json.RawMessage(`"publish"`),
 		"description": json.RawMessage(`"Publishes a page"`),
 		"inputSchema": json.RawMessage(`{"type":"object"}`),
-		"_meta":       json.RawMessage(`{"` + hubAlwaysClaude + `":true,"` + hubAlwaysAgy + `":true}`),
+		"_meta":       json.RawMessage(`{"` + mcpserver.HubAlwaysClaude + `":true,"` + mcpserver.HubAlwaysAgy + `":true}`),
 	}
-	tools = append(tools, HubTool{Server: "pages", Tool: "publish", Spec: pub})
-	withHub(t, &fakeHub{on: true, tools: map[string][]HubTool{"opencode": tools}})
+	tools = append(tools, mcpserver.HubTool{Server: "pages", Tool: "publish", Spec: pub})
+	withHub(t, &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"opencode": tools}})
 	h := lanGuard(New().Handler())
 	body := hubPost(h, "opencode", here, toolsList).Body.String()
-	want := HubToolName("pages", "publish")
-	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{hubFindTool, hubCallTool, want, hubCodeTool}) {
+	want := mcpserver.HubToolName("pages", "publish")
+	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{mcpserver.HubFindTool, mcpserver.HubCallTool, want, mcpserver.HubCodeTool}) {
 		t.Fatalf("listed %v", got)
 	}
 	if !strings.Contains(body, `"anthropic/alwaysLoad":true`) || !strings.Contains(body, `"antigravity/alwaysLoad":true`) {
 		t.Fatalf("the publish tool's _meta is gone: %s", body)
 	}
 	delete(pub, "_meta")
-	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{hubFindTool, hubCallTool, hubCodeTool}) {
+	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{mcpserver.HubFindTool, mcpserver.HubCallTool, mcpserver.HubCodeTool}) {
 		t.Fatalf("without the mark, listed %v", got)
 	}
 }

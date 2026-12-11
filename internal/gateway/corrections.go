@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -90,7 +91,7 @@ func corrects(text, before string) bool {
 // correctionText is a message as corrects reads it: one line, lowercased,
 // a typographic apostrophe made plain.
 func correctionText(s string) string {
-	return strings.ReplaceAll(strings.ToLower(oneLine(s)), "’", "'")
+	return strings.ReplaceAll(strings.ToLower(mcpserver.OneLine(s)), "’", "'")
 }
 
 // answerSample is one turn a member answered: when the next began (unix

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/media/videogen"
 	"github.com/yetone/magpie/internal/provider"
@@ -436,22 +437,22 @@ func TestImageMCPMakesMiniMaxVideos(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	s := New()
 	h := lanGuard(s.Handler())
-	was, wasPoll := imageMCPWithin, imageMCPPoll
-	t.Cleanup(func() { imageMCPWithin, imageMCPPoll = was, wasPoll })
-	imageMCPWithin, imageMCPPoll = 30*time.Millisecond, time.Millisecond
-	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateVideoTool, map[string]any{"prompt": "STUCK kite", "seconds": 4})))
+	was, wasPoll := mcpserver.ImageMCPWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.ImageMCPWithin, imageMCPPoll = was, wasPoll })
+	mcpserver.ImageMCPWithin, imageMCPPoll = 30*time.Millisecond, time.Millisecond
+	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "STUCK kite", "seconds": 4})))
 	text := m.Result.Content[0].Text
 	i := strings.Index(text, `"video_minimax-cn.424010985738699.`)
-	if m.Result.IsError || i < 0 || !strings.Contains(text, GenerationResultTool) {
+	if m.Result.IsError || i < 0 || !strings.Contains(text, mcpserver.GenerationResultTool) {
 		t.Fatalf("still queued: %+v", m)
 	}
 	id := strings.Trim(strings.Fields(text[i:])[0], `".,`)
-	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerationResultTool, map[string]any{"id": id})))
+	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id})))
 	if m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, id) {
 		t.Fatalf("still queued again: %+v", m)
 	}
-	imageMCPWithin = time.Minute
-	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateVideoTool, map[string]any{"prompt": "a kite", "seconds": 4})))
+	mcpserver.ImageMCPWithin = time.Minute
+	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a kite", "seconds": 4})))
 	urls := urlsIn(m.Result.Content[0].Text)
 	if m.Result.IsError || len(urls) != 1 || !strings.HasSuffix(urls[0], "/content") {
 		t.Fatalf("made: %+v", m)

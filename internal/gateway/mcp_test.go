@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
 	"github.com/yetone/magpie/internal/mcp/mcpauth/mcpauthtest"
 )
@@ -203,7 +204,7 @@ func TestMCPProxyNotForWebPages(t *testing.T) {
 		}
 	}
 	for _, host := range []string{"localhost:3425", "[::1]:3425", "127.0.0.1"} {
-		if !loopbackHost(host) {
+		if !mcpserver.LoopbackHost(host) {
 			t.Fatalf("%s is this computer", host)
 		}
 	}
@@ -290,7 +291,7 @@ func TestMCPProxyRefusedAfterRenewalRunsOut(t *testing.T) {
 // notification for the client) reaches the agent with its headers at once,
 // as agy's MCP client waits on them before it finishes connecting; its
 // events then come as they are sent. The same through a key held to some
-// of the server's tools, whose answers go through mcpToolsFilter
+// of the server's tools, whose answers go through mcpserver.ToolsFilter
 // (wjhwjhn, #7744).
 func TestMCPProxyFlushesSilentGETStreamHeaders(t *testing.T) {
 	for _, tc := range []struct {

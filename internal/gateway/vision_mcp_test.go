@@ -13,13 +13,14 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/usage/budget"
 )
 
 // visionPost sends one JSON-RPC body to the image recognition MCP server
 // through h, from addr, with hdr as name, value pairs.
 func visionPost(h http.Handler, addr, body string, hdr ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, VisionMCPPath, strings.NewReader(body))
+	r := httptest.NewRequest(http.MethodPost, mcpserver.VisionMCPPath, strings.NewReader(body))
 	r.RemoteAddr = addr
 	r.Host = "127.0.0.1:3425"
 	r.Header.Set("Content-Type", "application/json")

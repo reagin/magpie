@@ -7,15 +7,15 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
-	"time"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // A server behind the router may ask its client something while it runs
 // a call: elicitation/create, a question for the user (a confirmation, a
 // form), as Claude Code shows in a dialog of its own (#6137, bolin12). The
 // router asks the agent of the call the same, on that call's own event
-// stream (askClient), and hands the server the agent's answer: when the
+// stream (mcpserver.AskClient), and hands the server the agent's answer: when the
 // agent declared elicitation at initialize, and takes an event stream
 // back for its POST. Any other agent's server is answered as before, that
 // the method isn't offered. The question's message starts with the
@@ -30,47 +30,14 @@ import (
 // answer, and one agent's roots would stand for every agent's. A server
 // that needs them is kept direct (HubDirect).
 
-// HubAsk asks the agent of a hub call what the server running it asked
-// during the call, ctx (the call's), and is the agent's result or JSON-RPC
-// error. It blocks until the agent answers, ctx ends or hubAskWait passes.
-type HubAsk func(ctx context.Context, method string, params json.RawMessage) (result, rpcErr json.RawMessage, err error)
-
-type hubAskKey struct{}
-
-// WithHubAsk is ctx carrying a, for the call ctx is of.
-func WithHubAsk(ctx context.Context, a HubAsk) context.Context {
-	return context.WithValue(ctx, hubAskKey{}, a)
-}
-
-// HubAskOf is how the agent of the call ctx is of is asked; nil when it
-// can't be.
-func HubAskOf(ctx context.Context) HubAsk {
-	a, _ := ctx.Value(hubAskKey{}).(HubAsk)
-	return a
-}
-
-// HubAsked are the methods a server's request is asked on to the agent.
-var HubAsked = []string{"elicitation/create"}
-
-// hubAskWait is how long a user is given to answer a server's question.
-var hubAskWait = 10 * time.Minute
-
-// hubAsks are the capabilities clients of the router declared at
-// initialize, of those it asks on (HubAsked), by their path's agent and
-// session, as hubLevels keeps their log levels.
-var hubAsks = struct {
-	sync.Mutex
-	m map[string]map[string]bool
-}{m: map[string]map[string]bool{}}
-
 // hubSessionKey is hubLevelKey with the session initialize was just
 // given, which the client sends from its next request on.
 func hubSessionKey(r *http.Request, agent string) string {
 	if k := hubLevelKey(r, agent); k != "" {
 		return k
 	}
-	if x, _ := r.Context().Value(mcpExchangeKey{}).(*mcpExchange); x != nil {
-		if sid := boundedSession(x.w.Header().Get("Mcp-Session-Id")); sid != "" {
+	if x, _ := r.Context().Value(mcpserver.ExchangeKey{}).(*mcpserver.Exchange); x != nil {
+		if sid := boundedSession(x.W.Header().Get("Mcp-Session-Id")); sid != "" {
 			return agent + "\x00" + sid
 		}
 	}
@@ -91,15 +58,15 @@ func hubMet(r *http.Request, agent string, params json.RawMessage) {
 	if v, ok := p.Capabilities["elicitation"]; ok && string(v) != "null" {
 		caps["elicitation/create"] = true
 	}
-	hubAsks.Lock()
-	defer hubAsks.Unlock()
-	if _, had := hubAsks.m[k]; !had && len(hubAsks.m) >= hubLevelsMost {
-		for old := range hubAsks.m {
-			delete(hubAsks.m, old)
+	mcpserver.HubAsks.Lock()
+	defer mcpserver.HubAsks.Unlock()
+	if _, had := mcpserver.HubAsks.M[k]; !had && len(mcpserver.HubAsks.M) >= mcpserver.HubLevelsMost {
+		for old := range mcpserver.HubAsks.M {
+			delete(mcpserver.HubAsks.M, old)
 			break
 		}
 	}
-	hubAsks.m[k] = caps
+	mcpserver.HubAsks.M[k] = caps
 }
 
 // hubDeclared is whether the session r is of declared it answers method.
@@ -108,9 +75,9 @@ func hubDeclared(r *http.Request, agent, method string) bool {
 	if k == "" {
 		return false
 	}
-	hubAsks.Lock()
-	defer hubAsks.Unlock()
-	return hubAsks.m[k][method]
+	mcpserver.HubAsks.Lock()
+	defer mcpserver.HubAsks.Unlock()
+	return mcpserver.HubAsks.M[k][method]
 }
 
 // hubAsker is the HubAsk of the call r is, run by server, whose wait is
@@ -118,13 +85,13 @@ func hubDeclared(r *http.Request, agent, method string) bool {
 // hubAnswers is whether the call's client takes an event stream back and
 // said at initialize that it answers some question a server may ask.
 func hubAnswers(r *http.Request, agent string) bool {
-	x, _ := r.Context().Value(mcpExchangeKey{}).(*mcpExchange)
-	return x != nil && x.canStream && slices.ContainsFunc(HubAsked, func(m string) bool { return hubDeclared(r, agent, m) })
+	x, _ := r.Context().Value(mcpserver.ExchangeKey{}).(*mcpserver.Exchange)
+	return x != nil && x.CanStream && slices.ContainsFunc(mcpserver.HubAsked, func(m string) bool { return hubDeclared(r, agent, m) })
 }
 
-func hubAsker(r *http.Request, agent, server string, w *hubWaitTimer) HubAsk {
-	x, _ := r.Context().Value(mcpExchangeKey{}).(*mcpExchange)
-	if x == nil || !x.canStream {
+func hubAsker(r *http.Request, agent, server string, w *mcpserver.HubWaitTimer) mcpserver.HubAsk {
+	x, _ := r.Context().Value(mcpserver.ExchangeKey{}).(*mcpserver.Exchange)
+	if x == nil || !x.CanStream {
 		return nil
 	}
 	return func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, json.RawMessage, error) {
@@ -139,43 +106,12 @@ func hubAsker(r *http.Request, agent, server string, w *hubWaitTimer) HubAsk {
 		if json.Unmarshal(p["message"], &msg) == nil && server != "" && !strings.HasPrefix(msg, server+": ") {
 			p["message"], _ = json.Marshal(server + ": " + msg)
 		}
-		w.hold()
-		defer w.again()
-		m, err := askClient(ctx, method, p, hubAskWait)
+		w.Hold()
+		defer w.Again()
+		m, err := mcpserver.AskClient(ctx, method, p, mcpserver.HubAskWait)
 		if err != nil {
 			return nil, nil, err
 		}
 		return m.Result, m.Error, nil
 	}
 }
-
-// hubWaitTimer ends a call's context once its wait passes, and is held
-// while the agent's user is asked something: the wait starts again once
-// they answer.
-type hubWaitTimer struct {
-	mu     sync.Mutex
-	wait   time.Duration
-	t      *time.Timer
-	asking int
-}
-
-func newHubWaitTimer(wait time.Duration, cancel func()) *hubWaitTimer {
-	return &hubWaitTimer{wait: wait, t: time.AfterFunc(wait, cancel)}
-}
-
-func (w *hubWaitTimer) hold() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.asking++
-	w.t.Stop()
-}
-
-func (w *hubWaitTimer) again() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.asking--; w.asking == 0 {
-		w.t.Reset(w.wait)
-	}
-}
-
-func (w *hubWaitTimer) stop() { w.t.Stop() }

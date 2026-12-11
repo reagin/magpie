@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // skillHub is a fakeHub that also keeps skills with code, and records the
@@ -14,12 +16,12 @@ import (
 type skillHub struct {
 	*fakeHub
 	smu    sync.Mutex
-	skills map[string][]HubSkill // by agent
+	skills map[string][]mcpserver.HubSkill // by agent
 	saved  []string
 	refuse error
 }
 
-func (s *skillHub) Skills(agent string) []HubSkill {
+func (s *skillHub) Skills(agent string) []mcpserver.HubSkill {
 	s.smu.Lock()
 	defer s.smu.Unlock()
 	return s.skills[agent]
@@ -32,13 +34,13 @@ func (s *skillHub) SaveSkill(agent, name, about, code string) error {
 		return s.refuse
 	}
 	s.saved = append(s.saved, agent+" "+name+" "+about)
-	s.skills[agent] = append(s.skills[agent], HubSkill{Name: name, About: about, Code: code})
+	s.skills[agent] = append(s.skills[agent], mcpserver.HubSkill{Name: name, About: about, Code: code})
 	return nil
 }
 
 // skillCodeHub is codeHub's hub with skills, and a run that takes
 // run_code's whole arguments.
-func skillCodeHub(t *testing.T, skills []HubSkill) (*skillHub, func(args map[string]any) mcpReply) {
+func skillCodeHub(t *testing.T, skills []mcpserver.HubSkill) (*skillHub, func(args map[string]any) mcpReply) {
 	t.Helper()
 	f, _ := codeHub(t, func(ctx context.Context, server, tool string) (json.RawMessage, error) {
 		if tool == "search_issues" {
@@ -46,12 +48,12 @@ func skillCodeHub(t *testing.T, skills []HubSkill) (*skillHub, func(args map[str
 		}
 		return json.RawMessage(`{"content":[{"type":"text","text":"ok"}]}`), nil
 	})
-	sh := &skillHub{fakeHub: f, skills: map[string][]HubSkill{"opencode": skills}}
+	sh := &skillHub{fakeHub: f, skills: map[string][]mcpserver.HubSkill{"opencode": skills}}
 	withHub(t, sh)
 	h := lanGuard(New().Handler())
 	return sh, func(args map[string]any) mcpReply {
 		b, _ := json.Marshal(args)
-		return readMCP(t, hubPost(h, "opencode", here, toolsCall(hubCodeTool, string(b))))
+		return readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubCodeTool, string(b))))
 	}
 }
 
@@ -68,7 +70,7 @@ func TestHubCodeRunsSkills(t *testing.T) {
 		"  return titles(prs.filter(keep))\n" +
 		"}\n" +
 		"function titles(ps) { return ps.map(p => p.title) }\n"
-	f, run := skillCodeHub(t, []HubSkill{
+	f, run := skillCodeHub(t, []mcpserver.HubSkill{
 		{Name: "weekly-report", About: "This week's merged PRs. args: {repo}", Code: report},
 		{Name: "broken", Code: "return 1"},
 	})
@@ -83,7 +85,7 @@ func TestHubCodeRunsSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, x := range listed.Result.Tools {
-		if x.Name == hubCodeTool {
+		if x.Name == mcpserver.HubCodeTool {
 			desc = x.Description
 		}
 	}

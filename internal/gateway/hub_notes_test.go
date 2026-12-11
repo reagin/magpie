@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // noteEvents are the messages of an event stream reply, in order.
@@ -40,7 +42,7 @@ func hubCallWithToken(name, args, token string) string {
 // invalid params (#7920).
 func TestHubDeclaresLogging(t *testing.T) {
 	fresh(t)
-	withHub(t, &fakeHub{on: true, tools: map[string][]HubTool{"claude": {{Server: "s", Tool: "a", Spec: hubSpec("a")}}}})
+	withHub(t, &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"claude": {{Server: "s", Tool: "a", Spec: hubSpec("a")}}}})
 	h := lanGuard(New().Handler())
 	init := hubPost(h, "claude", here, hubInit)
 	var r struct {
@@ -76,9 +78,9 @@ func TestHubRelaysNotes(t *testing.T) {
 	fresh(t)
 	type asked struct{ note, progress bool }
 	seen := make(chan asked, 8)
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"claude": {{Server: "s", Tool: "a", Spec: hubSpec("a")}}},
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"claude": {{Server: "s", Tool: "a", Spec: hubSpec("a")}}},
 		call: func(ctx context.Context, server, tool string) (json.RawMessage, error) {
-			n, progress := HubNoteOf(ctx)
+			n, progress := mcpserver.HubNoteOf(ctx)
 			seen <- asked{n != nil, progress}
 			if n != nil {
 				n("notifications/progress", json.RawMessage(`{"progressToken":"magpie-1","progress":1,"total":2}`))
@@ -164,7 +166,7 @@ func TestHubRelaysThroughCallToolAndCode(t *testing.T) {
 	type asked struct{ note, progress bool }
 	seen := make(chan asked, 8)
 	_, _ = codeHub(t, func(ctx context.Context, server, tool string) (json.RawMessage, error) {
-		n, progress := HubNoteOf(ctx)
+		n, progress := mcpserver.HubNoteOf(ctx)
 		seen <- asked{n != nil, progress}
 		if n != nil {
 			n("notifications/progress", json.RawMessage(`{"progressToken":"magpie-1","progress":1}`))
@@ -174,7 +176,7 @@ func TestHubRelaysThroughCallToolAndCode(t *testing.T) {
 	})
 	h := lanGuard(New().Handler())
 
-	evs := noteEvents(t, hubPost(h, "opencode", here, hubCallWithToken(hubCallTool, `{"name":"github__get_issue","arguments":{}}`, `"c"`)))
+	evs := noteEvents(t, hubPost(h, "opencode", here, hubCallWithToken(mcpserver.HubCallTool, `{"name":"github__get_issue","arguments":{}}`, `"c"`)))
 	if a := <-seen; !a.note || !a.progress {
 		t.Fatalf("call_tool: asked %+v", a)
 	}
@@ -183,7 +185,7 @@ func TestHubRelaysThroughCallToolAndCode(t *testing.T) {
 	}
 
 	code, _ := json.Marshal(map[string]string{"code": `await tools.github__get_issue({}); await tools.github__search_issues({}); return 1;`})
-	evs = noteEvents(t, hubPost(h, "opencode", here, hubCallWithToken(hubCodeTool, string(code), `"r"`)))
+	evs = noteEvents(t, hubPost(h, "opencode", here, hubCallWithToken(mcpserver.HubCodeTool, string(code), `"r"`)))
 	for range 2 {
 		if a := <-seen; !a.note || a.progress {
 			t.Fatalf("run_code: asked %+v, want log lines only", a)
@@ -214,9 +216,9 @@ func (s *stuckWriter) Write(b []byte) (int, error) { <-s.hold; return len(b), ni
 func TestHubRelayNeverBlocks(t *testing.T) {
 	fresh(t)
 	w := &stuckWriter{h: http.Header{}, hold: make(chan struct{})}
-	x := &mcpExchange{w: w, canStream: true}
-	r := httptest.NewRequest(http.MethodPost, HubMCPPath+"claude", nil)
-	r = r.WithContext(context.WithValue(r.Context(), mcpExchangeKey{}, x))
+	x := &mcpserver.Exchange{W: w, CanStream: true}
+	r := httptest.NewRequest(http.MethodPost, mcpserver.HubMCPPath+"claude", nil)
+	r = r.WithContext(context.WithValue(r.Context(), mcpserver.ExchangeKey{}, x))
 	h := newHubRelay(r, "claude", json.RawMessage(`"t"`), true)
 	if h == nil {
 		t.Fatal("no relay")
@@ -224,8 +226,8 @@ func TestHubRelayNeverBlocks(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for range 10 * hubRelayQueue {
-			h.note("notifications/progress", json.RawMessage(`{"progressToken":"magpie-1","progress":1}`))
+		for range 10 * mcpserver.HubRelayQueue {
+			h.Note("notifications/progress", json.RawMessage(`{"progressToken":"magpie-1","progress":1}`))
 		}
 	}()
 	select {
@@ -234,7 +236,7 @@ func TestHubRelayNeverBlocks(t *testing.T) {
 		t.Fatal("note blocked on a client that reads nothing")
 	}
 	close(w.hold)
-	h.end()
+	h.End()
 	// after the end nothing more is sent
-	h.note("notifications/progress", json.RawMessage(`{"progressToken":"magpie-1","progress":2}`))
+	h.Note("notifications/progress", json.RawMessage(`{"progressToken":"magpie-1","progress":2}`))
 }

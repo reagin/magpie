@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/plugin"
 )
 
@@ -18,19 +19,19 @@ func fakePluginTools(t *testing.T, pts []plugin.PluginTools) *[]string {
 	t.Helper()
 	var ran []string
 	listed := 0
-	oldList, oldRun, oldOn := pluginTools, runPluginTool, anyPluginOn
-	pluginTools = func(context.Context) ([]plugin.PluginTools, error) { listed++; return pts, nil }
-	runPluginTool = func(_ context.Context, spec, name string, args json.RawMessage, agent string) (string, error) {
+	oldList, oldRun, oldOn := mcpserver.PluginTools, mcpserver.RunPluginTool, mcpserver.AnyPluginOn
+	mcpserver.PluginTools = func(context.Context) ([]plugin.PluginTools, error) { listed++; return pts, nil }
+	mcpserver.RunPluginTool = func(_ context.Context, spec, name string, args json.RawMessage, agent string) (string, error) {
 		ran = append(ran, spec+" "+name+" "+string(args)+" "+agent)
 		return "ran " + name, nil
 	}
-	anyPluginOn = func() bool { return true }
-	t.Cleanup(func() { pluginTools, runPluginTool, anyPluginOn = oldList, oldRun, oldOn })
+	mcpserver.AnyPluginOn = func() bool { return true }
+	t.Cleanup(func() { mcpserver.PluginTools, mcpserver.RunPluginTool, mcpserver.AnyPluginOn = oldList, oldRun, oldOn })
 	return &ran
 }
 
 func toolsPost(h http.Handler, body string, hdr ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, ToolsMCPPath, strings.NewReader(body))
+	r := httptest.NewRequest(http.MethodPost, mcpserver.ToolsMCPPath, strings.NewReader(body))
 	r.RemoteAddr, r.Host = "127.0.0.1:50000", "127.0.0.1:3425"
 	r.Header.Set("Content-Type", "application/json")
 	for i := 0; i+1 < len(hdr); i += 2 {
@@ -104,8 +105,8 @@ func TestToolsMCPHeldToKeyLimit(t *testing.T) {
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700})
 	capped := access.Identity{KeyID: keys[0].ID, KeyName: "Capped", Limit: &access.Limit{Period: "day", Tokens: 700}}
 	s := New()
-	r := httptest.NewRequest("POST", ToolsMCPPath, nil).WithContext(access.WithIdentity(t.Context(), capped))
-	res, rpcErr := s.toolsMCPCall(r, mcpMessage{ID: json.RawMessage("1"), Method: "tools/call", Params: json.RawMessage(`{"name":"x_y","arguments":{}}`)})
+	r := httptest.NewRequest("POST", mcpserver.ToolsMCPPath, nil).WithContext(access.WithIdentity(t.Context(), capped))
+	res, rpcErr := s.toolsMCPCall(r, mcpserver.Message{ID: json.RawMessage("1"), Method: "tools/call", Params: json.RawMessage(`{"name":"x_y","arguments":{}}`)})
 	b, _ := json.Marshal(res)
 	if rpcErr != nil || !strings.Contains(string(b), `"isError":true`) || !strings.Contains(string(b), "no limiter serves it") {
 		t.Errorf("a limited key with limits off: %s %v", b, rpcErr)

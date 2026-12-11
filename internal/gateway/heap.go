@@ -17,6 +17,7 @@ import (
 	"runtime/pprof"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -120,7 +121,7 @@ func profileRefused(r *http.Request, what, cmd string) string {
 		return "magpie hands its " + what + " only to a program on this computer, over loopback: run " + cmd + " there"
 	case fromBrowser(r):
 		return "magpie doesn't hand its " + what + " to a web page: run " + cmd + " in a terminal"
-	case !loopbackHost(r.Host):
+	case !mcpserver.LoopbackHost(r.Host):
 		return "magpie hands its " + what + " only to a call to localhost or a loopback address, not " + r.Host + ": run " + cmd
 	}
 	return ""

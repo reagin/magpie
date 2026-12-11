@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 const (
@@ -104,11 +105,11 @@ func priorCall(c *ir.Part) string {
 		b, _ := json.Marshal(args)
 		what = string(b)
 	}
-	what = oneLine(what)
+	what = mcpserver.OneLine(what)
 	if what == "" {
 		return name
 	}
-	return name + " " + oneLine(cutMiddle(what, priorCallCap*3/4, priorCallCap/4))
+	return name + " " + mcpserver.OneLine(cutMiddle(what, priorCallCap*3/4, priorCallCap/4))
 }
 
 // priorResult is how a call went: failed, with its text's head and end,
@@ -126,9 +127,9 @@ func priorResult(c *ir.Part, r *ir.Part) string {
 		}
 		failed = true
 	}
-	said := oneLine(text)
+	said := mcpserver.OneLine(text)
 	if said != "" {
-		said = oneLine(cutMiddle(said, priorResultCap*2/3, priorResultCap/3))
+		said = mcpserver.OneLine(cutMiddle(said, priorResultCap*2/3, priorResultCap/3))
 	}
 	switch {
 	case failed && said != "":

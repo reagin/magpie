@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
 	"github.com/yetone/magpie/internal/mcp/mcpauth/mcpauthtest"
 	"github.com/yetone/magpie/internal/provider"
@@ -16,18 +17,18 @@ import (
 // page plugin does, and gives each one's name and path.
 func ownMCPNames(t *testing.T, s *Server) map[string]string {
 	t.Helper()
-	r := httptest.NewRequest("GET", OwnMCPPath, nil)
+	r := httptest.NewRequest("GET", mcpserver.OwnMCPPath, nil)
 	r.RemoteAddr = "127.0.0.1:50000"
 	w := httptest.NewRecorder()
 	lanGuard(s.Handler()).ServeHTTP(w, r)
 	if w.Code != 200 {
-		t.Fatalf("%s: %d %s", OwnMCPPath, w.Code, w.Body)
+		t.Fatalf("%s: %d %s", mcpserver.OwnMCPPath, w.Code, w.Body)
 	}
 	var got struct {
-		Servers []OwnMCP `json:"servers"`
+		Servers []mcpserver.OwnMCP `json:"servers"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.Servers == nil {
-		t.Fatalf("%s: %v %s", OwnMCPPath, err, w.Body)
+		t.Fatalf("%s: %v %s", mcpserver.OwnMCPPath, err, w.Body)
 	}
 	out := map[string]string{}
 	for _, m := range got.Servers {
@@ -38,9 +39,9 @@ func ownMCPNames(t *testing.T, s *Server) map[string]string {
 
 func toolsAre(t *testing.T, n int) {
 	t.Helper()
-	was := toolsOn
-	toolsOn = func() (int, error) { return n, nil }
-	t.Cleanup(func() { toolsOn = was })
+	was := mcpserver.ToolsOn
+	mcpserver.ToolsOn = func() (int, error) { return n, nil }
+	t.Cleanup(func() { mcpserver.ToolsOn = was })
 }
 
 // With nothing set up, none is listed: each needs a model.
@@ -58,7 +59,7 @@ func TestOwnMCPNoneWhenNothingIsOn(t *testing.T) {
 func TestOwnMCPListsVisionWhileOn(t *testing.T) {
 	s, _ := eyed(t)
 	toolsAre(t, 0)
-	if got := ownMCPNames(t, s); got["magpie-vision"] != VisionMCPPath {
+	if got := ownMCPNames(t, s); got["magpie-vision"] != mcpserver.VisionMCPPath {
 		t.Fatalf("vision on: %v", got)
 	}
 	noVision(t)
@@ -71,7 +72,7 @@ func TestOwnMCPListsVisionWhileOn(t *testing.T) {
 func TestOwnMCPListsImageWhileOn(t *testing.T) {
 	s, _ := easeled(t)
 	toolsAre(t, 0)
-	if got := ownMCPNames(t, s); got[imageServerName] != ImageMCPPath {
+	if got := ownMCPNames(t, s); got[mcpserver.ImageServerName] != mcpserver.ImageMCPPath {
 		t.Fatalf("image on: %v", got)
 	}
 	st := settings.Load()
@@ -79,7 +80,7 @@ func TestOwnMCPListsImageWhileOn(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	if got := ownMCPNames(t, s); got[imageServerName] != "" {
+	if got := ownMCPNames(t, s); got[mcpserver.ImageServerName] != "" {
 		t.Fatalf("image off: %v", got)
 	}
 }
@@ -94,7 +95,7 @@ func TestOwnMCPListsSearchWhileOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New()
-	if got := ownMCPNames(t, s); got["magpie-web-search"] != SearchMCPPath {
+	if got := ownMCPNames(t, s); got["magpie-web-search"] != mcpserver.SearchMCPPath {
 		t.Fatalf("search on: %v", got)
 	}
 }
@@ -105,7 +106,7 @@ func TestOwnMCPListsPluginToolsWhileOn(t *testing.T) {
 	fresh(t)
 	s := New()
 	toolsAre(t, 2)
-	if got := ownMCPNames(t, s); got["magpie-tools"] != ToolsMCPPath {
+	if got := ownMCPNames(t, s); got["magpie-tools"] != mcpserver.ToolsMCPPath {
 		t.Fatalf("tools on: %v", got)
 	}
 	toolsAre(t, 0)
@@ -113,7 +114,7 @@ func TestOwnMCPListsPluginToolsWhileOn(t *testing.T) {
 		t.Fatalf("no plugin gives a tool: %v", got)
 	}
 	toolsAre(t, 2)
-	if got := ownMCPNames(t, s); got["magpie-tools"] != ToolsMCPPath {
+	if got := ownMCPNames(t, s); got["magpie-tools"] != mcpserver.ToolsMCPPath {
 		t.Fatalf("tools on again: %v", got)
 	}
 }
@@ -125,7 +126,7 @@ func TestOwnMCPListsPluginToolsWhileOn(t *testing.T) {
 func TestOwnUnreadyWhileNotListed(t *testing.T) {
 	fresh(t)
 	toolsAre(t, 0)
-	for _, n := range []string{"magpie-web-search", "magpie-vision", imageServerName} {
+	for _, n := range []string{"magpie-web-search", "magpie-vision", mcpserver.ImageServerName} {
 		if why := OwnUnready(n); !strings.Contains(why, "yet") {
 			t.Errorf("%s with nothing set up: %q", n, why)
 		}
@@ -146,7 +147,7 @@ func TestOwnUnreadyWhileNotListed(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	if why := OwnUnready(imageServerName); !strings.Contains(why, "off in Settings") {
+	if why := OwnUnready(mcpserver.ImageServerName); !strings.Contains(why, "off in Settings") {
 		t.Fatalf("image generation off: %q", why)
 	}
 }
@@ -166,9 +167,9 @@ func TestOwnMCPListsSignedInServers(t *testing.T) {
 	f.SignIn(t, "neon")
 	token, _ := mcpauth.Token(t.Context(), "neon")
 	h := lanGuard(New().Handler())
-	list := func(hdr ...string) (string, []SignedInMCP) {
+	list := func(hdr ...string) (string, []mcpserver.SignedInMCP) {
 		t.Helper()
-		r := httptest.NewRequest("GET", OwnMCPPath, nil)
+		r := httptest.NewRequest("GET", mcpserver.OwnMCPPath, nil)
 		r.RemoteAddr = "127.0.0.1:50000"
 		for i := 0; i+1 < len(hdr); i += 2 {
 			r.Header.Set(hdr[i], hdr[i+1])
@@ -176,15 +177,15 @@ func TestOwnMCPListsSignedInServers(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		var got struct {
-			SignedIn []SignedInMCP `json:"signedIn"`
+			SignedIn []mcpserver.SignedInMCP `json:"signedIn"`
 		}
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
-			t.Fatalf("%s: %d %s", OwnMCPPath, w.Code, w.Body)
+			t.Fatalf("%s: %d %s", mcpserver.OwnMCPPath, w.Code, w.Body)
 		}
 		return w.Body.String(), got.SignedIn
 	}
 	body, got := list()
-	if len(got) != 1 || got[0] != (SignedInMCP{Name: "neon", URL: f.URL, Path: "/mcp/neon"}) {
+	if len(got) != 1 || got[0] != (mcpserver.SignedInMCP{Name: "neon", URL: f.URL, Path: "/mcp/neon"}) {
 		t.Fatalf("signed in: %+v", got)
 	}
 	if token == "" || strings.Contains(body, token) {

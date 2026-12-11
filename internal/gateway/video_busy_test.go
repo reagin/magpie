@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -135,31 +136,31 @@ func TestImageMCPVideoBusyIsPending(t *testing.T) {
 	}
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	h := lanGuard(s.Handler())
-	was, wasPoll := imageMCPWithin, imageMCPPoll
-	t.Cleanup(func() { imageMCPWithin, imageMCPPoll = was, wasPoll })
-	imageMCPWithin, imageMCPPoll = 0, time.Millisecond
+	was, wasPoll := mcpserver.ImageMCPWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.ImageMCPWithin, imageMCPPoll = was, wasPoll })
+	mcpserver.ImageMCPWithin, imageMCPPoll = 0, time.Millisecond
 
-	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateVideoTool, map[string]any{"prompt": "a magpie lands"})))
+	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a magpie lands"})))
 	text := m.Result.Content[0].Text
 	i := strings.Index(text, `"video_`)
 	if m.Result.IsError || i < 0 {
 		t.Fatalf("busy start: %+v", m)
 	}
 	id := strings.Trim(strings.Fields(text[i:])[0], `".,`)
-	if !strings.Contains(text, "ask") || m.meta(PendingMeta) != `"`+id+`"` {
+	if !strings.Contains(text, "ask") || m.meta(mcpserver.PendingMeta) != `"`+id+`"` {
 		t.Fatalf("busy: %+v", m)
 	}
 
 	// still held: pending again, the vendor not asked
-	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerationResultTool, map[string]any{"id": id})))
-	if m.Result.IsError || m.meta(PendingMeta) != `"`+id+`"` {
+	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id})))
+	if m.Result.IsError || m.meta(mcpserver.PendingMeta) != `"`+id+`"` {
 		t.Fatalf("held: %+v", m)
 	}
 
 	// waited on, the hold is waited out and the video had
-	imageMCPWithin = 20 * time.Second
-	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerationResultTool, map[string]any{"id": id})))
-	if u := urlsIn(m.Result.Content[0].Text); m.Result.IsError || len(u) != 1 || !strings.HasSuffix(u[0], "/content") || m.meta(PendingMeta) != "" {
+	mcpserver.ImageMCPWithin = 20 * time.Second
+	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id})))
+	if u := urlsIn(m.Result.Content[0].Text); m.Result.IsError || len(u) != 1 || !strings.HasSuffix(u[0], "/content") || m.meta(mcpserver.PendingMeta) != "" {
 		t.Fatalf("waited on: %+v", m)
 	}
 }

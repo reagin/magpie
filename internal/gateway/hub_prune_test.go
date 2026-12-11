@@ -4,6 +4,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // heldHub's Prune holds until released, and says while it runs.
@@ -33,13 +35,13 @@ func (h *heldHub) Prune() {
 func TestGatewayEndEndsHubPruner(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", freeAddr(t))
-	was := hubPruneEvery
-	hubPruneEvery = time.Millisecond
-	t.Cleanup(func() { hubPruneEvery = was })
+	was := mcpserver.HubPruneEvery
+	mcpserver.HubPruneEvery = time.Millisecond
+	t.Cleanup(func() { mcpserver.HubPruneEvery = was })
 	h := &heldHub{entered: make(chan struct{}, 1), release: make(chan struct{})}
-	old := MCPHub
-	MCPHub = h
-	t.Cleanup(func() { MCPHub = old })
+	old := mcpserver.MCPHub
+	mcpserver.MCPHub = h
+	t.Cleanup(func() { mcpserver.MCPHub = old })
 	stop, done := listening(t, New())
 	select {
 	case <-h.entered:

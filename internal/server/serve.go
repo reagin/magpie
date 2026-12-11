@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/gateway/gwbudget"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/mcp"
 	"github.com/yetone/magpie/internal/platform/proc"
@@ -131,7 +132,7 @@ func installFeatures() {
 	gwmw.Use(middleware.Chain{})
 	usage.Observe(middleware.Points())
 	usage.Observe(otlp.New())
-	gateway.MCPHub = mcp.Router
+	mcpserver.MCPHub = mcp.Router
 }
 
 // makeDirs makes the home and XDG folders the environment names, which a

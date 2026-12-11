@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/platform/ghtoken"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
@@ -304,7 +304,7 @@ func pluginsState(ctx context.Context) pluginsJSON {
 			}
 		}
 	}
-	toolNames := gateway.ToolNames(tools)
+	toolNames := mcpserver.ToolNames(tools)
 	// each plugin's subscriptions, by the names it gave last (plugin.Cached,
 	// which holds them without starting the host or asking anyone, and asks
 	// the plugins again in the background when a sign-in or the plugins

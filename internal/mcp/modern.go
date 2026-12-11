@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // MCP 2026-07-28 has no initialize. Every request carries its protocol
@@ -459,7 +460,7 @@ func (r *inputRequired) answer(ctx context.Context) (map[string]json.RawMessage,
 	out := map[string]json.RawMessage{}
 	for _, k := range keys {
 		q := r.InputRequests[k]
-		if !slices.Contains(gateway.HubAsked, q.Method) {
+		if !slices.Contains(mcpserver.HubAsked, q.Method) {
 			return nil, fmt.Errorf("it asks for %s, which magpie's hub doesn't offer", q.Method)
 		}
 		if n == nil || n.ask == nil {

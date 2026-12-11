@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -24,22 +25,6 @@ import (
 // gateway key (lanGuard), a gateway key's limit holds each search
 // (reserveFor), and a web page is turned away, as the MCP spec has a
 // server check Origin.
-
-// SearchMCPPath is where the web search MCP server is served. It has two
-// segments under /mcp/, so it can't hide a signed-in server's /mcp/{name}.
-const SearchMCPPath = "/mcp/magpie/web-search"
-
-// OwnMCPServers are the MCP servers the gateway serves itself, by the
-// names `magpie tools` lists their tools under, in the order a tool name
-// two of them have is looked for.
-var OwnMCPServers = []struct{ Name, Path string }{
-	{"image", ImageMCPPath},
-	{"vision", VisionMCPPath},
-	{"web-search", SearchMCPPath},
-	{"tools", ToolsMCPPath},
-}
-
-const searchMCPTool = "web_search"
 
 // searchMCPSchema is web_search's input: the query, and how many results,
 // held to 1 through searchHitsMost; when not given, n, the count the user
@@ -56,11 +41,11 @@ func (s *Server) searchMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 // searchMCPCall answers one request: its result, or its JSON-RPC error.
-func (s *Server) searchMCPCall(r *http.Request, m mcpMessage) (any, map[string]any) {
+func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[string]any) {
 	switch m.Method {
 	case "initialize":
 		return map[string]any{
-			"protocolVersion": mcpVersion(m),
+			"protocolVersion": mcpserver.Version(m),
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "magpie-web-search", "title": "Magpie Web Search", "version": Version},
 			"instructions":    "web_search searches the web with the search magpie gives its models: a provider that can search, or the search APIs set up in magpie (Settings → Models → Web search). web_fetch reads a page it found, by its URL.",
@@ -70,7 +55,7 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 	case "tools/list":
 		t := searchTool(nil)
 		return map[string]any{"tools": []any{map[string]any{
-			"name":        searchMCPTool,
+			"name":        mcpserver.SearchMCPTool,
 			"title":       "Web search",
 			"description": t.Description,
 			"inputSchema": json.RawMessage(searchMCPSchema(settings.Shared().SearchPages())),
@@ -92,24 +77,20 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 		var said string
 		var err error
 		switch p.Name {
-		case searchMCPTool:
+		case mcpserver.SearchMCPTool:
 			said, err = s.searchMCPRun(r, strings.TrimSpace(p.Arguments.Query), websearch.CountArg(p.Arguments.Count), p.Arguments.Args.Scope())
 		case fetchMCPTool:
 			said, err = s.fetchMCPRun(r, p.Arguments.fetchArgs)
 		default:
-			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + searchMCPTool + " and " + fetchMCPTool}
+			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.SearchMCPTool + " and " + fetchMCPTool}
 		}
 		if err != nil {
-			return toolResult(err.Error(), true), nil
+			return mcpserver.ToolResult(err.Error(), true), nil
 		}
-		return toolResult(said, false), nil
+		return mcpserver.ToolResult(said, false), nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + m.Method}
 }
-
-type searchMCPError string
-
-func (e searchMCPError) Error() string { return string(e) }
 
 // searchMCPRun searches for the query as a model's web_search would be:
 // held to the calling gateway key's limit, and named in the Routing view
@@ -117,7 +98,7 @@ func (e searchMCPError) Error() string { return string(e) }
 // through searchHitsMost), else the count the user set (searchCount).
 func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *websearch.Scope) (string, error) {
 	if query == "" {
-		return "", searchMCPError("web_search needs a query")
+		return "", mcpserver.SearchMCPError("web_search needs a query")
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(query)), "", limitClock())
 	if err != nil {
@@ -139,7 +120,7 @@ func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *
 		if errors.Is(err, errNoSearcher) {
 			msg += ": add a search API in magpie's Settings → Models → Web search (or magpie search add <api> <key>), or a provider that can search"
 		}
-		return "", searchMCPError(msg)
+		return "", mcpserver.SearchMCPError(msg)
 	}
 	// what was masked on the way out (maskedQuery, or the searcher's
 	// request) is the agent's own: it gets it back

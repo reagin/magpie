@@ -5,12 +5,9 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"net/http"
-)
 
-// HubKeyHeader carries the hub key (HubKey) in the hub's entry magpie
-// writes for an agent on this computer whose MCP client goes out through
-// Chromium's network stack.
-const HubKeyHeader = "X-Magpie-Hub-Key"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
+)
 
 // HubKey is what an agent on this computer that magpie gave the hub
 // sends it to be told apart from a web page (hubFromPage). PI-Desktop
@@ -35,7 +32,7 @@ func HubKey() string {
 
 // hubKeyed is whether r, from this computer, carries the hub key.
 func hubKeyed(r *http.Request) bool {
-	got := r.Header.Get(HubKeyHeader)
+	got := r.Header.Get(mcpserver.HubKeyHeader)
 	if got == "" || !local(r) {
 		return false
 	}

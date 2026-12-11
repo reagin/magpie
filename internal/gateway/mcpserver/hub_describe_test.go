@@ -1,4 +1,4 @@
-package gateway
+package mcpserver
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 )
 
 // However many servers and tools there are, the instructions stay within
-// hubSayMax with the tail whole, and every server magpie knows anything
+// HubSayMax with the tail whole, and every server magpie knows anything
 // of is named on a line of its own.
 func TestHubAboutBounded(t *testing.T) {
 	const tail = "The tools of every MCP server in magpie's Library, each named <server>__<tool>."
@@ -20,8 +20,8 @@ func TestHubAboutBounded(t *testing.T) {
 					ss[i].Tools = append(ss[i].Tools, HubToolNote{Name: fmt.Sprintf("tool_%03d", j), About: strings.Repeat("word ", 60)})
 				}
 			}
-			say := hubAbout(ss, "This router: Los Angeles.", tail)
-			if l := runeLen(say); l > hubSayMax {
+			say := HubAbout(ss, "This router: Los Angeles.", tail)
+			if l := RuneLen(say); l > HubSayMax {
 				t.Errorf("%d servers × %d tools: %d characters", n, tools, l)
 			}
 			if !strings.HasSuffix(say, tail) {
@@ -52,7 +52,7 @@ func TestHubServerLine(t *testing.T) {
 	if got := hubServerLine(HubServer{Name: "bare"}, 1000); got != "" {
 		t.Errorf("a server known by name only has a line: %q", got)
 	}
-	if got := hubServerLine(s, 30); runeLen(got) > 30 {
+	if got := hubServerLine(s, 30); RuneLen(got) > 30 {
 		t.Errorf("%q is over 30", got)
 	}
 }

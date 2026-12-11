@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // mcpModelProp is the model argument tools/list gives tool, for the key
@@ -50,10 +51,10 @@ func mcpModelProp(t *testing.T, h http.Handler, addr, tool string, hdr ...string
 // does, and nothing is drawn.
 func TestImageMCPDrawsWithTheModelAsked(t *testing.T) {
 	s, e := easeled(t)
-	t.Cleanup(s.imageStore.running.Wait)
+	t.Cleanup(s.imageStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	const here = "127.0.0.1:5000"
-	enum, desc := mcpModelProp(t, h, here, GenerateImageTool)
+	enum, desc := mcpModelProp(t, h, here, mcpserver.GenerateImageTool)
 	if !slices.Contains(enum, "art/gpt-image-1") || !slices.Contains(enum, "art/painter-image-preview") || slices.Contains(enum, "art/text") || enum[0] != Drawer() {
 		t.Fatalf("enum %v (default %s)", enum, Drawer())
 	}
@@ -61,13 +62,13 @@ func TestImageMCPDrawsWithTheModelAsked(t *testing.T) {
 		t.Fatalf("description %q", desc)
 	}
 	// left out: the default, at the images API
-	m := readImageReply(t, imagePost(h, here, imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie"})))
+	m := readImageReply(t, imagePost(h, here, imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie"})))
 	if m.Result.IsError || len(e.got("/v1/images/generations")) != 1 || len(e.got("/v1/chat/completions")) != 0 {
 		t.Fatalf("default: %+v %v", m, e.got("/v1/chat/completions"))
 	}
 	// asked by its whole id, then by its bare one: drawn with it
 	for i, model := range []string{"art/painter-image-preview", "painter-image-preview"} {
-		m = readImageReply(t, imagePost(h, here, imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": model})))
+		m = readImageReply(t, imagePost(h, here, imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": model})))
 		if sent := e.got("/v1/chat/completions"); m.Result.IsError || len(sent) != i+1 || !strings.Contains(sent[i], "painter-image-preview") || !strings.Contains(m.Result.Content[0].Text, "art/painter-image-preview") {
 			t.Fatalf("%s: %+v, sent %v", model, m, sent)
 		}
@@ -77,7 +78,7 @@ func TestImageMCPDrawsWithTheModelAsked(t *testing.T) {
 	}
 	// unknown, or not an image model: an error naming those there are
 	for _, model := range []string{"art/nope", "art/text", "nope"} {
-		m = readImageReply(t, imagePost(h, here, imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": model})))
+		m = readImageReply(t, imagePost(h, here, imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": model})))
 		if txt := m.Result.Content[0].Text; !m.Result.IsError || !strings.Contains(txt, `"`+model+`"`) || !strings.Contains(txt, "art/gpt-image-1") || !strings.Contains(txt, "art/painter-image-preview") {
 			t.Fatalf("%s: %+v", model, m)
 		}
@@ -87,7 +88,7 @@ func TestImageMCPDrawsWithTheModelAsked(t *testing.T) {
 	}
 	// the stdio server asks the same
 	ask := func(model string) mediaReply {
-		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 9, "method": MediaModelMethod, "params": map[string]any{"tool": GenerateImageTool, "model": model}})
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 9, "method": mcpserver.MediaModelMethod, "params": map[string]any{"tool": mcpserver.GenerateImageTool, "model": model}})
 		return readMCPRaw(t, imagePost(h, here, string(b)))
 	}
 	if r := ask("painter-image-preview"); r.Error != nil || !strings.Contains(string(r.Result), `"art/painter-image-preview"`) {
@@ -122,7 +123,7 @@ func readMCPRaw(t *testing.T, w *httptest.ResponseRecorder) mediaReply {
 // check, and nothing is drawn.
 func TestImageMCPModelHeldToTheKey(t *testing.T) {
 	s, e := easeled(t)
-	t.Cleanup(s.imageStore.running.Wait)
+	t.Cleanup(s.imageStore.Running.Wait)
 	keys, secrets := newCaller(t, "Narrow")
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{Drawer()}}); err != nil {
 		t.Fatal(err)
@@ -130,14 +131,14 @@ func TestImageMCPModelHeldToTheKey(t *testing.T) {
 	h := lanGuard(s.Handler())
 	const there = "192.0.2.7:4000"
 	auth := []string{"Authorization", "Bearer " + secrets[0]}
-	if enum, _ := mcpModelProp(t, h, there, GenerateImageTool, auth...); len(enum) != 1 || enum[0] != Drawer() {
+	if enum, _ := mcpModelProp(t, h, there, mcpserver.GenerateImageTool, auth...); len(enum) != 1 || enum[0] != Drawer() {
 		t.Fatalf("the key's enum %v", enum)
 	}
-	m := readImageReply(t, imagePost(h, there, imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "art/painter-image-preview"}), auth...))
+	m := readImageReply(t, imagePost(h, there, imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "art/painter-image-preview"}), auth...))
 	if txt := m.Result.Content[0].Text; !m.Result.IsError || !strings.Contains(txt, "may not use") || !strings.Contains(txt, `"Narrow"`) {
 		t.Fatalf("a model the key may not use: %+v", m)
 	}
-	m = readImageReply(t, imagePost(h, there, imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "art/nope"}), auth...))
+	m = readImageReply(t, imagePost(h, there, imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "art/nope"}), auth...))
 	if txt := m.Result.Content[0].Text; !m.Result.IsError || !strings.Contains(txt, Drawer()) || strings.Contains(txt, "painter") {
 		t.Fatalf("unknown, for the key: %+v", m)
 	}
@@ -145,7 +146,7 @@ func TestImageMCPModelHeldToTheKey(t *testing.T) {
 		t.Fatalf("drew %d times", n)
 	}
 	// the one it may use draws
-	m = readImageReply(t, imagePost(h, there, imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": Drawer()}), auth...))
+	m = readImageReply(t, imagePost(h, there, imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": Drawer()}), auth...))
 	if m.Result.IsError || len(e.got("/v1/images/generations")) != 1 {
 		t.Fatalf("the key's model: %+v", m)
 	}
@@ -158,25 +159,25 @@ func TestImageMCPVideoModelAsked(t *testing.T) {
 	g := newGrokMedia(t)
 	s := New()
 	h := lanGuard(s.Handler())
-	was, wasPoll := imageMCPWithin, imageMCPPoll
-	t.Cleanup(func() { imageMCPWithin, imageMCPPoll = was, wasPoll })
-	imageMCPWithin, imageMCPPoll = time.Minute, time.Millisecond
+	was, wasPoll := mcpserver.ImageMCPWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.ImageMCPWithin, imageMCPPoll = was, wasPoll })
+	mcpserver.ImageMCPWithin, imageMCPPoll = time.Minute, time.Millisecond
 	const here = "127.0.0.1:5000"
-	enum, _ := mcpModelProp(t, h, here, GenerateVideoTool)
+	enum, _ := mcpModelProp(t, h, here, mcpserver.GenerateVideoTool)
 	if len(enum) == 0 || !strings.HasPrefix(enum[0], "grok/") {
 		t.Fatalf("video enum %v", enum)
 	}
-	m := readImageReply(t, imagePost(h, here, imageToolCall(GenerateVideoTool, map[string]any{"prompt": "a kite", "model": "grok/nope-video"})))
+	m := readImageReply(t, imagePost(h, here, imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a kite", "model": "grok/nope-video"})))
 	if txt := m.Result.Content[0].Text; !m.Result.IsError || !strings.Contains(txt, enum[0]) || g.body("/v1/videos/generations", 0) != "" {
 		t.Fatalf("unknown video model: %+v", m)
 	}
-	m = readImageReply(t, imagePost(h, here, imageToolCall(GenerateVideoTool, map[string]any{"prompt": "a kite", "model": enum[0]})))
+	m = readImageReply(t, imagePost(h, here, imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a kite", "model": enum[0]})))
 	_, id, _ := strings.Cut(enum[0], "/")
 	if sent := g.body("/v1/videos/generations", 0); m.Result.IsError || !strings.Contains(sent, `"model":"`+id+`"`) {
 		t.Fatalf("video %s: %+v, sent %s", enum[0], m, sent)
 	}
 	// a newer model of the family Grok serves, before magpie lists it
-	m = readImageReply(t, imagePost(h, here, imageToolCall(GenerateVideoTool, map[string]any{"prompt": "a kite", "model": "grok/grok-imagine-video-9"})))
+	m = readImageReply(t, imagePost(h, here, imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a kite", "model": "grok/grok-imagine-video-9"})))
 	if sent := g.body("/v1/videos/generations", 1); m.Result.IsError || !strings.Contains(sent, `"model":"grok-imagine-video-9"`) {
 		t.Fatalf("a newer video model: %+v, sent %s", m, sent)
 	}

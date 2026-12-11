@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -236,7 +237,7 @@ func (c *glmMCP) said(ctx context.Context, err error) error {
 
 // glmReply is the reply to id in a response: its JSON body, or the event
 // stream's message that carries it.
-func glmReply(res *http.Response, id int) (*mcpMessage, error) {
+func glmReply(res *http.Response, id int) (*mcpserver.Message, error) {
 	want := fmt.Sprint(id)
 	body := io.LimitReader(res.Body, 8<<20)
 	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
@@ -244,7 +245,7 @@ func glmReply(res *http.Response, id int) (*mcpMessage, error) {
 		if err != nil {
 			return nil, err
 		}
-		var m mcpMessage
+		var m mcpserver.Message
 		if err := json.Unmarshal(b, &m); err != nil {
 			return nil, fmt.Errorf("not an MCP reply: %s", websearch.Clip(string(b), 300))
 		}
@@ -253,9 +254,9 @@ func glmReply(res *http.Response, id int) (*mcpMessage, error) {
 	sc := bufio.NewScanner(body)
 	sc.Buffer(make([]byte, 64<<10), 8<<20)
 	var data []string
-	flush := func() *mcpMessage {
+	flush := func() *mcpserver.Message {
 		defer func() { data = nil }()
-		var m mcpMessage
+		var m mcpserver.Message
 		if len(data) > 0 && json.Unmarshal([]byte(strings.Join(data, "\n")), &m) == nil && string(m.ID) == want {
 			return &m
 		}

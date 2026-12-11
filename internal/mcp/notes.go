@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // A call through the router whose agent asked to be told its progress, or
@@ -30,15 +30,15 @@ import (
 // is the call's. note or ask may be nil.
 type callNotes struct {
 	token string
-	note  gateway.HubNote
+	note  mcpserver.HubNote
 	ctx   context.Context
-	ask   gateway.HubAsk
+	ask   mcpserver.HubAsk
 }
 
 var progressTokens atomic.Int64
 
 // newCallNotes is a call's notes, with a progressToken no other call has.
-func newCallNotes(note gateway.HubNote) *callNotes {
+func newCallNotes(note mcpserver.HubNote) *callNotes {
 	return &callNotes{token: fmt.Sprintf("magpie-%d", progressTokens.Add(1)), note: note}
 }
 
@@ -93,7 +93,7 @@ func answerServer(m *rpcMsg, whose func() *callNotes, send func(context.Context,
 	id := json.RawMessage(bytes.TrimSpace(m.ID))
 	method, params := m.Method, m.Params
 	var n *callNotes
-	if slices.Contains(gateway.HubAsked, method) {
+	if slices.Contains(mcpserver.HubAsked, method) {
 		n = whose()
 	}
 	go func() {

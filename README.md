@@ -27,6 +27,7 @@ internal/
       imagegen/             图片：各家图片接口的请求与解析、尺寸档位，一家一个文件
       speech/               语音：文字转语音、语音转文字在各家自己接口上的请求与解析，一家一个文件
       embedding/            向量：各家自己形状的 embeddings 请求与解析，一家一个文件
+    mcpserver/            网关自己的 MCP 服务器：MCP 的 JSON-RPC、向客户端反问、把用户的 MCP 服务器合成一个的 hub（按需加载、代码模式、通知、变更事件）、自带的图片/视觉/搜索/插件工具服务器、限制 MCP 范围的密钥、调用记录
     picture/              请求里的图片：在各协议的请求体里找到它们、HEIC/WebP 转 JPEG、按各家上限缩放、请求体暂存时把 base64 拿出来
     sseio/                SSE 流的读写
     toolschema/           各家读工具 JSON Schema 的方式：请求里改写，回复里的参数改回客户端声明的样子，一家一个文件

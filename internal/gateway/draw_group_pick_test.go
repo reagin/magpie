@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -21,7 +22,7 @@ import (
 func TestImageGroupPickedInSettingsDraws(t *testing.T) {
 	s, e := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.running.Wait)
+	t.Cleanup(s.imageStore.Running.Wait)
 	var brokeAsked atomic.Int32
 	broke := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		brokeAsked.Add(1)
@@ -72,7 +73,7 @@ func TestImageGroupPickedInSettingsDraws(t *testing.T) {
 	// the MCP draws with the pick too
 	h := lanGuard(s.Handler())
 	before := len(e.got("/v1/images/generations"))
-	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie"})))
+	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie"})))
 	if m.Result.IsError || len(e.got("/v1/images/generations")) != before+1 || !strings.Contains(m.Result.Content[0].Text, "art/gpt-image-2.5-flare") {
 		t.Fatalf("MCP: %+v", m)
 	}

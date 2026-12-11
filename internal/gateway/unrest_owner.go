@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -30,7 +31,7 @@ func unrestRefused(r *http.Request) string {
 		return "magpie lifts a rest only when a program on this computer asks, over loopback"
 	case fromBrowser(r):
 		return "magpie doesn't lift a rest when a web page asks: use Try now in magpie's window"
-	case !loopbackHost(r.Host):
+	case !mcpserver.LoopbackHost(r.Host):
 		return "magpie lifts a rest only on a call to localhost or a loopback address, not " + r.Host
 	}
 	return ""

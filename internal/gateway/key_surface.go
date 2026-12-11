@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -60,11 +61,11 @@ var keyModelRoutes = map[string]bool{
 // servers relayed, magpie's own servers and the files they made, and the
 // list of magpie's own.
 var keyMCPRoutes = map[string]bool{
-	"/mcp/{name}": true,
-	SearchMCPPath: true, VisionMCPPath: true, ImageMCPPath: true, ImageMCPFiles + "{name}": true,
-	ToolsMCPPath: true, ToolsMCPOne + "{plugin}": true,
-	HubMCPPath + "{agent}": true, HubMCPAll: true,
-	"GET " + OwnMCPPath: true,
+	"/mcp/{name}":           true,
+	mcpserver.SearchMCPPath: true, mcpserver.VisionMCPPath: true, mcpserver.ImageMCPPath: true, mcpserver.ImageMCPFiles + "{name}": true,
+	mcpserver.ToolsMCPPath: true, mcpserver.ToolsMCPOne + "{plugin}": true,
+	mcpserver.HubMCPPath + "{agent}": true, mcpserver.HubMCPAll: true,
+	"GET " + mcpserver.OwnMCPPath: true,
 }
 
 // KeyNoModelsCode is the error code a key for MCP servers only is refused
@@ -93,13 +94,13 @@ func keySurfaceGuard(mux *routeMux, next http.Handler) http.Handler {
 		case noModels && keyModelRoutes[pattern]:
 			log.Printf("refused %s %s: gateway key %q is for MCP servers only", r.Method, r.URL.Path, who.KeyName)
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
-				"message": "the gateway key " + quoteName(who.KeyName) + " is for MCP servers only: it may use no model, nor read the quotas or accounts behind them. Its owner picks its models in Gateway → Gateway keys, or with magpie gateway-key models <id> all",
+				"message": "the gateway key " + mcpserver.QuoteName(who.KeyName) + " is for MCP servers only: it may use no model, nor read the quotas or accounts behind them. Its owner picks its models in Gateway → Gateway keys, or with magpie gateway-key models <id> all",
 				"type":    "permission_error", "code": KeyNoModelsCode}})
 			return
 		case noMCP && keyMCPRoutes[pattern]:
 			log.Printf("refused %s %s: gateway key %q may use no MCP server", r.Method, r.URL.Path, who.KeyName)
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
-				"message": "the gateway key " + quoteName(who.KeyName) + " may use no MCP server: it is for models only. Its owner picks its MCP servers in Gateway → Gateway keys, or with magpie gateway-key mcp <id> all",
+				"message": "the gateway key " + mcpserver.QuoteName(who.KeyName) + " may use no MCP server: it is for models only. Its owner picks its MCP servers in Gateway → Gateway keys, or with magpie gateway-key mcp <id> all",
 				"type":    "permission_error", "code": KeyNoMCPCode}})
 			return
 		}

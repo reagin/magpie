@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -24,19 +25,19 @@ func codeHub(t *testing.T, call func(ctx context.Context, server, tool string) (
 		return map[string]json.RawMessage{"name": json.RawMessage(`"` + n + `"`), "description": json.RawMessage(`"` + n + `"`),
 			"inputSchema": json.RawMessage(`{"type":"object"}`)}
 	}
-	f := &fakeHub{on: true, call: call, tools: map[string][]HubTool{"opencode": {
+	f := &fakeHub{on: true, call: call, tools: map[string][]mcpserver.HubTool{"opencode": {
 		{Server: "github", Tool: "search_issues", Spec: spec("search_issues")},
 		{Server: "github", Tool: "get_issue", Spec: spec("get_issue")},
 		{Server: "web-fetch", Tool: "fetch", Spec: spec("fetch")},
-	}}, servers: map[string][]HubServer{"opencode": {
-		{Name: "github", Known: true, Tools: []HubToolNote{{Name: "search_issues"}, {Name: "get_issue"}}},
-		{Name: "web-fetch", Known: true, Tools: []HubToolNote{{Name: "fetch"}}},
+	}}, servers: map[string][]mcpserver.HubServer{"opencode": {
+		{Name: "github", Known: true, Tools: []mcpserver.HubToolNote{{Name: "search_issues"}, {Name: "get_issue"}}},
+		{Name: "web-fetch", Known: true, Tools: []mcpserver.HubToolNote{{Name: "fetch"}}},
 	}}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	return f, func(code string) mcpReply {
 		args, _ := json.Marshal(map[string]string{"code": code})
-		return readMCP(t, hubPost(h, "opencode", here, toolsCall(hubCodeTool, string(args))))
+		return readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubCodeTool, string(args))))
 	}
 }
 
@@ -70,10 +71,10 @@ func TestHubCodeRunsTools(t *testing.T) {
 		return json.RawMessage(`{"content":[{"type":"text","text":"plain words"}]}`), nil
 	})
 	h := lanGuard(New().Handler())
-	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Contains(got, hubCodeTool) || len(got) != 4 {
+	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Contains(got, mcpserver.HubCodeTool) || len(got) != 4 {
 		t.Fatalf("listed %v", got)
 	}
-	if say := initInstructions(t, hubPost(h, "opencode", here, hubInit).Body.String()); !strings.Contains(say, hubCodeTool) {
+	if say := initInstructions(t, hubPost(h, "opencode", here, hubInit).Body.String()); !strings.Contains(say, mcpserver.HubCodeTool) {
 		t.Fatalf("instructions: %s", say)
 	}
 
@@ -110,7 +111,7 @@ return {issues: found.map((i, k) => ({n: i.number, state: states[k].state})), pa
 	if n := len(slices.DeleteFunc(slices.Clone(rows), func(r usage.Record) bool { return r.Requested != "github__get_issue" })); n != 2 {
 		t.Fatalf("rows %+v", rows)
 	}
-	if !slices.ContainsFunc(rows, func(r usage.Record) bool { return r.Requested == hubCodeTool }) {
+	if !slices.ContainsFunc(rows, func(r usage.Record) bool { return r.Requested == mcpserver.HubCodeTool }) {
 		t.Fatalf("no row of run_code's own: %+v", rows)
 	}
 }
@@ -159,12 +160,12 @@ func TestHubCodeErrors(t *testing.T) {
 }
 
 // A script that never ends is stopped at its time, a tool call still
-// running is cancelled with it, and one that calls more than hubCodeCalls
+// running is cancelled with it, and one that calls more than mcpserver.HubCodeCalls
 // tools is refused past them; what it gives back is cut.
 func TestHubCodeLimits(t *testing.T) {
-	was := hubCodeWait
-	hubCodeWait = 300 * time.Millisecond
-	t.Cleanup(func() { hubCodeWait = was })
+	was := mcpserver.HubCodeWait
+	mcpserver.HubCodeWait = 300 * time.Millisecond
+	t.Cleanup(func() { mcpserver.HubCodeWait = was })
 	var cancelled atomic.Bool
 	_, run := codeHub(t, func(ctx context.Context, server, tool string) (json.RawMessage, error) {
 		if tool == "fetch" {
@@ -187,7 +188,7 @@ func TestHubCodeLimits(t *testing.T) {
 	if !cancelled.Load() {
 		t.Fatal("the call kept running")
 	}
-	hubCodeWait = 20 * time.Second
+	mcpserver.HubCodeWait = 20 * time.Second
 	got := run(`let n = 0, refused = "";
 for (let i = 0; i < 105; i++) { try { await tools.github__search_issues({}); n++ } catch (e) { refused = e.message } }
 return n + " " + refused`)
@@ -198,7 +199,7 @@ return n + " " + refused`)
 		t.Fatalf("deep recursion: %+v", got)
 	}
 	big := codeText(run(`return "x".repeat(100000)`))
-	if len(big) > hubCodeMax+200 || !strings.Contains(big, "cut") {
+	if len(big) > mcpserver.HubCodeMax+200 || !strings.Contains(big, "cut") {
 		t.Fatalf("a big result is %d long", len(big))
 	}
 	for _, code := range []string{`return typeof require`, `return typeof fetch`, `return typeof setTimeout`, `return typeof process`} {
@@ -213,7 +214,7 @@ return n + " " + refused`)
 func TestHubCodeKeepsToTheAgentsTools(t *testing.T) {
 	f, run := codeHub(t, nil)
 	f.mu.Lock()
-	f.tools["claude"] = []HubTool{{Server: "secret", Tool: "read", Spec: hubSpec("read")}}
+	f.tools["claude"] = []mcpserver.HubTool{{Server: "secret", Tool: "read", Spec: hubSpec("read")}}
 	f.mu.Unlock()
 	if got := run(`return await tools.secret__read({})`); !got.Result.IsError {
 		t.Fatalf("another agent's tool: %+v", got)
@@ -238,10 +239,10 @@ func TestHubCodeOff(t *testing.T) {
 		settings.Save(s)
 	})
 	h := lanGuard(New().Handler())
-	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); slices.Contains(got, hubCodeTool) {
+	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); slices.Contains(got, mcpserver.HubCodeTool) {
 		t.Fatalf("listed %v", got)
 	}
-	if say := initInstructions(t, hubPost(h, "opencode", here, hubInit).Body.String()); strings.Contains(say, hubCodeTool) {
+	if say := initInstructions(t, hubPost(h, "opencode", here, hubInit).Body.String()); strings.Contains(say, mcpserver.HubCodeTool) {
 		t.Fatalf("instructions: %s", say)
 	}
 	if got := run(`return 1`); got.Error == nil {
@@ -254,14 +255,14 @@ func TestHubCodeOff(t *testing.T) {
 // is ended at its memory or its time, with the script's process when it
 // has to, and takes neither magpie's memory nor the request with it.
 func TestHubCodeBuiltinsEndWithTheirProcess(t *testing.T) {
-	was, wasHeap := hubCodeWait, hubCodeHeap
-	t.Cleanup(func() { hubCodeWait, hubCodeHeap = was, wasHeap })
+	was, wasHeap := mcpserver.HubCodeWait, mcpserver.HubCodeHeap
+	t.Cleanup(func() { mcpserver.HubCodeWait, mcpserver.HubCodeHeap = was, wasHeap })
 	// The script runs in this test binary. moejs's "x".repeat(1 << 20)
 	// appends one byte at a time, which under -race makes 20 MB a second
 	// on an idle Mac, against 400 without it: 512 MB took 26s there, and
 	// over 30s on macOS CI (#8099). A cap of 64 MB is the same cap,
 	// reached in about 3s.
-	hubCodeHeap = 64 << 20
+	mcpserver.HubCodeHeap = 64 << 20
 	_, run := codeHub(t, nil)
 	// A case about memory gets a time it can't reach first, and its reply
 	// saying memory is what shows the cap ended it, however long the
@@ -279,7 +280,7 @@ func TestHubCodeBuiltinsEndWithTheirProcess(t *testing.T) {
 		{`const a = []; a.length = 4e9; return a.indexOf(1)`, "didn't finish", timed},
 	} {
 		code, want := c.code, c.want
-		hubCodeWait = c.wait
+		mcpserver.HubCodeWait = c.wait
 		before := hubHeapNow()
 		start := time.Now()
 		got := make(chan mcpReply, 1)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -142,8 +143,8 @@ func TestKeySurfacesEveryRoute(t *testing.T) {
 			}
 		}
 		for _, secret := range []string{mcpOnly, both} {
-			if c, b := do("GET", OwnMCPPath, from, secret); c != 200 || strings.Contains(b, "gateway_key_") {
-				t.Errorf("a key with MCP servers from %s: %s: %d %.200s", from, OwnMCPPath, c, b)
+			if c, b := do("GET", mcpserver.OwnMCPPath, from, secret); c != 200 || strings.Contains(b, "gateway_key_") {
+				t.Errorf("a key with MCP servers from %s: %s: %d %.200s", from, mcpserver.OwnMCPPath, c, b)
 			}
 		}
 	}
@@ -172,7 +173,7 @@ func TestKeySurfacesEveryRoute(t *testing.T) {
 	// a key issued under one held to no MCP server is held to none too
 	judge(access.Identity{KeyName: "Issued", Issuer: &access.Identity{MCP: []string{access.NoMCP}}}, models)
 	passed = false
-	g.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", HubMCPAll, nil).WithContext(access.WithIdentity(context.Background(), access.Identity{KeyName: "Issued", Issuer: &access.Identity{MCP: []string{access.NoMCP}}})))
+	g.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", mcpserver.HubMCPAll, nil).WithContext(access.WithIdentity(context.Background(), access.Identity{KeyName: "Issued", Issuer: &access.Identity{MCP: []string{access.NoMCP}}})))
 	if passed {
 		t.Error("a key issued under one held to no MCP server reached the hub")
 	}
@@ -198,12 +199,12 @@ func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	servers := []HubServer{{Name: "shell", Program: true}, {Name: "docs"}}
-	var tools []HubTool
+	servers := []mcpserver.HubServer{{Name: "shell", Program: true}, {Name: "docs"}}
+	var tools []mcpserver.HubTool
 	for _, s := range servers {
-		tools = append(tools, HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
+		tools = append(tools, mcpserver.HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"": tools}, servers: map[string][]HubServer{"": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	keys, secrets := newCaller(t, "MCP gateway", "Narrow", "Models only")
@@ -219,15 +220,15 @@ func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	const there = "192.0.2.7:4000"
 	auth := func(i int) []string { return []string{"Authorization", "Bearer " + secrets[i]} }
 	listed := func(i int) []string {
-		return listedNames(t, readMCP(t, hubPostAt(h, HubMCPAll, there, toolsList, auth(i)...)))
+		return listedNames(t, readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, auth(i)...)))
 	}
-	if got := listed(0); !slices.Contains(got, "shell"+hubSep+"do") || !slices.Contains(got, "docs"+hubSep+"do") {
+	if got := listed(0); !slices.Contains(got, "shell"+mcpserver.HubSep+"do") || !slices.Contains(got, "docs"+mcpserver.HubSep+"do") {
 		t.Errorf("the MCP-only key is given %v", got)
 	}
-	if got := listed(1); slices.Contains(got, "shell"+hubSep+"do") || !slices.Contains(got, "docs"+hubSep+"do") {
+	if got := listed(1); slices.Contains(got, "shell"+mcpserver.HubSep+"do") || !slices.Contains(got, "docs"+mcpserver.HubSep+"do") {
 		t.Errorf("a key held to some models is given %v", got)
 	}
-	if w := hubPostAt(h, HubMCPAll, there, toolsList, auth(2)...); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), KeyNoMCPCode) {
+	if w := hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, auth(2)...); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), KeyNoMCPCode) {
 		t.Errorf("the models-only key on the hub: %d %.200s", w.Code, w.Body)
 	}
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))

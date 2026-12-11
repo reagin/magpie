@@ -4,9 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"net/http"
 	"runtime"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // Images the image MCP server draws are kept for an hour so a link can
@@ -38,8 +39,8 @@ func TestImageMCPKeepsDrawingsOffTheHeap(t *testing.T) {
 
 	var urls []string
 	for range 3 {
-		rec := &replyRecorder{header: http.Header{}}
-		rec.body.Write(body)
+		rec := mcpserver.NewReplyRecorder()
+		rec.Body.Write(body)
 		res := s.imageMCPDrawn(rec, "", "http://127.0.0.1:3425", "")
 		if res["isError"] == true {
 			t.Fatalf("%v", res)
@@ -49,9 +50,9 @@ func TestImageMCPKeepsDrawingsOffTheHeap(t *testing.T) {
 	after := heap() - uint64(len(body))
 	runtime.KeepAlive(body)
 	st := &s.imageStore
-	st.mu.Lock()
-	n, kept := len(st.files), st.bytes
-	st.mu.Unlock()
+	st.Mu.Lock()
+	n, kept := len(st.Files), st.Bytes
+	st.Mu.Unlock()
 	if n != 6 || kept < 6*(12<<20) {
 		t.Fatalf("kept %d files, %d bytes", n, kept)
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/budget"
@@ -18,7 +19,7 @@ import (
 // mcpPost sends one JSON-RPC body to the web search MCP server through h,
 // from addr, with hdr as name, value pairs.
 func mcpPost(h http.Handler, addr, body string, hdr ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, SearchMCPPath, strings.NewReader(body))
+	r := httptest.NewRequest(http.MethodPost, mcpserver.SearchMCPPath, strings.NewReader(body))
 	r.RemoteAddr = addr
 	r.Host = "127.0.0.1:3425"
 	r.Header.Set("Content-Type", "application/json")
@@ -83,7 +84,7 @@ func TestSearchMCPServesWebSearch(t *testing.T) {
 		t.Fatalf("initialize: %+v", init)
 	}
 	// a version it doesn't speak is answered in its newest
-	if v := readMCP(t, mcpPost(h, here, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}`)).Result.ProtocolVersion; v != searchMCPVersions[0] {
+	if v := readMCP(t, mcpPost(h, here, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}`)).Result.ProtocolVersion; v != mcpserver.SearchVersions[0] {
 		t.Fatalf("unknown version answered in %q", v)
 	}
 	if w := mcpPost(h, here, `{"jsonrpc":"2.0","method":"notifications/initialized"}`); w.Code != http.StatusAccepted || w.Body.Len() != 0 {
@@ -120,7 +121,7 @@ func TestSearchMCPServesWebSearch(t *testing.T) {
 		t.Fatalf("not JSON: %d %s", w.Code, w.Body.String())
 	}
 	// no stream of its own to GET
-	r := httptest.NewRequest(http.MethodGet, SearchMCPPath, nil)
+	r := httptest.NewRequest(http.MethodGet, mcpserver.SearchMCPPath, nil)
 	r.RemoteAddr = here
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
@@ -164,7 +165,7 @@ func TestSearchMCPGuarded(t *testing.T) {
 		t.Fatalf("shared, a wrong key: %d %s", w.Code, w.Body.String())
 	}
 	chrome := []string{"User-Agent", "Mozilla/5.0 (Macintosh) Chrome/140", "Sec-Fetch-Site", "same-origin", "Sec-Fetch-Mode", "cors"}
-	r := httptest.NewRequest(http.MethodPost, SearchMCPPath, strings.NewReader(mcpSearchCall))
+	r := httptest.NewRequest(http.MethodPost, mcpserver.SearchMCPPath, strings.NewReader(mcpSearchCall))
 	r.RemoteAddr = "127.0.0.1:50000"
 	r.Host = "rebind.attacker.example:3425"
 	for i := 0; i+1 < len(chrome); i += 2 {

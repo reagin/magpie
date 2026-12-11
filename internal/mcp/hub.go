@@ -16,13 +16,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
 	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // Router is the MCP router as the gateway asks it (gateway.MCPHub).
-var Router gateway.Hub = theHub{}
+var Router mcpserver.Hub = theHub{}
 
 // hubIdle is how long a command the router started is kept with no call.
 var hubIdle = 10 * time.Minute
@@ -45,11 +45,11 @@ func given() []*Server {
 	return slices.DeleteFunc(slices.Clone(f.Servers), func(s *Server) bool { return s.Off })
 }
 
-func (theHub) Servers(string) []gateway.HubServer { return hubAbouts(given()) }
+func (theHub) Servers(string) []mcpserver.HubServer { return hubAbouts(given()) }
 
 // hubAbouts are ss as a client is told of them.
-func hubAbouts(ss []*Server) []gateway.HubServer {
-	out := make([]gateway.HubServer, len(ss))
+func hubAbouts(ss []*Server) []mcpserver.HubServer {
+	out := make([]mcpserver.HubServer, len(ss))
 	for i, s := range ss {
 		out[i] = hubServerOf(s)
 	}
@@ -60,13 +60,13 @@ func hubAbouts(ss []*Server) []gateway.HubServer {
 // given (gateway.HubVisitor): the gateway leaves them out too, and this
 // holds when it doesn't.
 func visitorServers(ctx context.Context, ss []*Server) []*Server {
-	v := gateway.HubVisitorOf(ctx)
+	v := mcpserver.HubVisitorOf(ctx)
 	return slices.DeleteFunc(ss, func(s *Server) bool { return !v.Runs(hubServerOf(s)) })
 }
 
-func (theHub) Tools(ctx context.Context, _ string) []gateway.HubTool {
+func (theHub) Tools(ctx context.Context, _ string) []mcpserver.HubTool {
 	ss := visitorServers(ctx, given())
-	lists := make([][]gateway.HubTool, len(ss))
+	lists := make([][]mcpserver.HubTool, len(ss))
 	var wg sync.WaitGroup
 	for i, s := range ss {
 		wg.Add(1)
@@ -83,12 +83,12 @@ func (theHub) Tools(ctx context.Context, _ string) []gateway.HubTool {
 				if json.Unmarshal(t["name"], &name) != nil || name == "" || slices.Contains(s.DisabledTools, name) {
 					continue
 				}
-				lists[i] = append(lists[i], gateway.HubTool{Server: s.Name, Tool: name, Spec: t, Wait: s.callWait()})
+				lists[i] = append(lists[i], mcpserver.HubTool{Server: s.Name, Tool: name, Spec: t, Wait: s.callWait()})
 			}
 		}()
 	}
 	wg.Wait()
-	var out []gateway.HubTool
+	var out []mcpserver.HubTool
 	for _, l := range lists {
 		out = append(out, l...)
 	}
@@ -102,8 +102,8 @@ func (theHub) Call(ctx context.Context, _, server, tool string, args json.RawMes
 		return nil, errNoServer
 	}
 	s := ss[i]
-	if !gateway.HubVisitorOf(ctx).Runs(hubServerOf(s)) {
-		return nil, errors.New("it isn't given to this caller. " + gateway.HubHeldReason(hubServerOf(s)))
+	if !mcpserver.HubVisitorOf(ctx).Runs(hubServerOf(s)) {
+		return nil, errors.New("it isn't given to this caller. " + mcpserver.HubHeldReason(hubServerOf(s)))
 	}
 	if slices.Contains(s.DisabledTools, tool) {
 		return nil, errors.New("the tool is turned off in the MCP router")
@@ -427,7 +427,7 @@ func (b *backend) tools(ctx context.Context) ([]map[string]json.RawMessage, erro
 		b.list, b.listed, b.at = all, true, time.Now()
 		b.mu.Unlock()
 		if changed {
-			gateway.HubChanged()
+			mcpserver.HubChanged()
 		}
 		return all, nil
 	}
@@ -481,8 +481,8 @@ func (b *backend) call(ctx context.Context, tool string, args json.RawMessage, m
 	if err != nil {
 		return nil, err
 	}
-	note, progress := gateway.HubNoteOf(ctx)
-	if ask := gateway.HubAskOf(ctx); note != nil || ask != nil {
+	note, progress := mcpserver.HubNoteOf(ctx)
+	if ask := mcpserver.HubAskOf(ctx); note != nil || ask != nil {
 		// the agent is told what the server says of this call
 		// (mcp_hub_notes.go): asked for progress, under a token of its
 		// own; and asked what the server asks during it

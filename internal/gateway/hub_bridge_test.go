@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // bridgeHub is fakeHub whose Tools, as the library's, leaves out a
@@ -17,13 +19,13 @@ type bridgeHub struct {
 	fromRouter []bool
 }
 
-func (b *bridgeHub) Tools(ctx context.Context, agent string) []HubTool {
+func (b *bridgeHub) Tools(ctx context.Context, agent string) []mcpserver.HubTool {
 	b.mu.Lock()
-	b.fromRouter = append(b.fromRouter, FromRouter(ctx))
+	b.fromRouter = append(b.fromRouter, mcpserver.FromRouter(ctx))
 	b.mu.Unlock()
 	ts := b.fakeHub.Tools(ctx, agent)
-	if FromRouter(ctx) {
-		ts = slices.DeleteFunc(slices.Clone(ts), func(t HubTool) bool { return t.Server == "home" })
+	if mcpserver.FromRouter(ctx) {
+		ts = slices.DeleteFunc(slices.Clone(ts), func(t mcpserver.HubTool) bool { return t.Server == "home" })
 	}
 	return ts
 }
@@ -36,21 +38,21 @@ func (b *bridgeHub) Tools(ctx context.Context, agent string) []HubTool {
 func TestHubLeavesRemoteRouterToARouter(t *testing.T) {
 	fresh(t)
 	f := &bridgeHub{fakeHub: &fakeHub{on: true,
-		tools: map[string][]HubTool{"": {
+		tools: map[string][]mcpserver.HubTool{"": {
 			{Server: "fs", Tool: "read", Spec: hubSpec("read")},
 			{Server: "home", Tool: "search", Spec: hubSpec("search")},
 		}},
-		servers: map[string][]HubServer{"": {{Name: "fs", Known: true}, {Name: "home", Known: true, Bridge: true}}},
+		servers: map[string][]mcpserver.HubServer{"": {{Name: "fs", Known: true}, {Name: "home", Known: true, Bridge: true}}},
 	}}
-	old := MCPHub
-	MCPHub = f
-	t.Cleanup(func() { MCPHub = old })
+	old := mcpserver.MCPHub
+	mcpserver.MCPHub = f
+	t.Cleanup(func() { mcpserver.MCPHub = old })
 	h := lanGuard(New().Handler())
 	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	names := func(m mcpReply) []string {
 		var out []string
 		for _, x := range m.Result.Tools {
-			if x.Name != hubCodeTool { // the servers' tools; run_code is the router's own
+			if x.Name != mcpserver.HubCodeTool { // the servers' tools; run_code is the router's own
 				out = append(out, x.Name)
 			}
 		}
@@ -58,10 +60,10 @@ func TestHubLeavesRemoteRouterToARouter(t *testing.T) {
 		return out
 	}
 
-	if got := names(readMCP(t, hubPostAt(h, HubMCPAll, here, list))); !slices.Equal(got, []string{"fs__read", "home__search"}) {
+	if got := names(readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, list))); !slices.Equal(got, []string{"fs__read", "home__search"}) {
 		t.Fatalf("an agent's tools %v, want fs's and home's", got)
 	}
-	if got := names(readMCP(t, hubPostAt(h, HubMCPAll, here, list, RouterHeader, "1"))); !slices.Equal(got, []string{"fs__read"}) {
+	if got := names(readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, list, mcpserver.RouterHeader, "1"))); !slices.Equal(got, []string{"fs__read"}) {
 		t.Fatalf("a router's tools %v, want fs's alone", got)
 	}
 	if !slices.Equal(f.fromRouter, []bool{false, true}) {
@@ -70,13 +72,13 @@ func TestHubLeavesRemoteRouterToARouter(t *testing.T) {
 	// named, home's tool isn't run for a router (hubToolNamed asks
 	// Servers), and is for an agent
 	call := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"home__search","arguments":{"q":"x"}}}`
-	if m := readMCP(t, hubPostAt(h, HubMCPAll, here, call, RouterHeader, "1")); m.Error == nil {
+	if m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, call, mcpserver.RouterHeader, "1")); m.Error == nil {
 		t.Fatalf("home's tool ran for a router: %+v", m.Result)
 	}
 	if ran := f.ran(); len(ran) != 0 {
 		t.Fatalf("ran %v for a router", ran)
 	}
-	if m := readMCP(t, hubPostAt(h, HubMCPAll, here, call)); m.Error != nil || m.Result.IsError {
+	if m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, call)); m.Error != nil || m.Result.IsError {
 		t.Fatalf("home's tool for an agent: %+v", m)
 	}
 }
@@ -86,7 +88,7 @@ func TestHubLeavesRemoteRouterToARouter(t *testing.T) {
 // for another magpie that has this one as a provider to give it a server.
 func TestInfoSaysMCPHub(t *testing.T) {
 	fresh(t)
-	f := &fakeHub{on: true, servers: map[string][]HubServer{"": {{Name: "home", Bridge: true}}}}
+	f := &fakeHub{on: true, servers: map[string][]mcpserver.HubServer{"": {{Name: "home", Bridge: true}}}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	says := func() bool {
@@ -108,7 +110,7 @@ func TestInfoSaysMCPHub(t *testing.T) {
 		t.Error("mcp_hub with only a Remote magpie's router behind it")
 	}
 	f.mu.Lock()
-	f.servers[""] = append(f.servers[""], HubServer{Name: "fs"})
+	f.servers[""] = append(f.servers[""], mcpserver.HubServer{Name: "fs"})
 	f.mu.Unlock()
 	if !says() {
 		t.Error("no mcp_hub with fs behind the hub")

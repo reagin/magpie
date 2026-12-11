@@ -18,6 +18,7 @@
 //	mvpkg -dir internal/gateway -to picture -files a.go [-apply] testsplit      tests of what moves, out of mixed files
 //	mvpkg -dir internal/gateway -files a.go,b.go movable                        what of them needs nothing staying
 //	mvpkg -dir internal/gateway keyed T …                                     name the fields of T's unkeyed literals
+//	mvpkg -dir . shadows ./internal/...                                      fields hiding promoted names
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
 package main
@@ -74,6 +75,10 @@ func main() {
 			in = strings.Split(*inFlag, ",")
 		}
 		fmt.Printf("comments rewritten in %d files\n", rewriteComments(*dir, *to, mapping, in))
+		return
+	}
+	if flag.Arg(0) == "shadows" {
+		promotedShadows(*dir, flag.Args()[1:])
 		return
 	}
 	if flag.Arg(0) == "keyed" {
@@ -449,6 +454,47 @@ func main() {
 				outward[fmt.Sprintf("name clash in %s: %s and method %s both become %s", name, was, m.Name(), final(m))]++
 			}
 			seen[final(m)] = "method " + m.Name()
+		}
+		// an exported field or method that would hide one promoted from an
+		// embedded type: legal, and every use of the promoted one would
+		// silently read the new one
+		if st, ok := named.Underlying().(*types.Struct); ok {
+			promoted := map[string]string{}
+			for i := range st.NumFields() {
+				e := st.Field(i)
+				if !e.Embedded() {
+					continue
+				}
+				t := e.Type()
+				if p, ok := t.(*types.Pointer); ok {
+					t = p.Elem()
+				}
+				ms := types.NewMethodSet(types.NewPointer(t))
+				for j := range ms.Len() {
+					promoted[ms.At(j).Obj().Name()] = e.Name()
+				}
+				if es, ok := t.Underlying().(*types.Struct); ok {
+					for j := range es.NumFields() {
+						promoted[es.Field(j).Name()] = e.Name()
+					}
+				}
+			}
+			var own []types.Object
+			for i := range st.NumFields() {
+				if f := st.Field(i); !f.Embedded() {
+					own = append(own, f)
+				}
+			}
+			for i := range named.NumMethods() {
+				own = append(own, named.Method(i))
+			}
+			for _, o := range own {
+				if n, ok := export[o]; ok && n != o.Name() {
+					if from, hides := promoted[n]; hides {
+						outward[fmt.Sprintf("%s.%s becomes %s, which hides %s's %s: name it apart", name, o.Name(), n, from, n)]++
+					}
+				}
+			}
 		}
 	}
 

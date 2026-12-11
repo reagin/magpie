@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // A caller on another computer, by any gateway key, is never given a
@@ -22,18 +23,18 @@ func TestHubKeepsThisComputersOwnServersHere(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	servers := []HubServer{
+	servers := []mcpserver.HubServer{
 		{Name: "magpie-browser", HereOnly: true, Program: true},
 		{Name: "magpie-image", HereOnly: true, Program: true},
 		{Name: "home-magpie", HereOnly: true, Bridge: true},
 		{Name: "shell", Program: true},
 		{Name: "docs"},
 	}
-	var tools []HubTool
+	var tools []mcpserver.HubTool
 	for _, s := range servers {
-		tools = append(tools, HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
+		tools = append(tools, mcpserver.HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"": tools}, servers: map[string][]HubServer{"": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	keys, secrets := newCaller(t, "Full", "Narrow")
@@ -43,11 +44,11 @@ func TestHubKeepsThisComputersOwnServersHere(t *testing.T) {
 	const there = "192.0.2.7:4000"
 	listed := func(addr string, hdr ...string) []string {
 		t.Helper()
-		m := readMCP(t, hubPostAt(h, HubMCPAll, addr, toolsList, hdr...))
+		m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, addr, toolsList, hdr...))
 		var out []string
 		for _, t := range m.Result.Tools {
-			if t.Name != hubCodeTool { // the servers given; run_code is the router's own
-				out = append(out, strings.TrimSuffix(t.Name, hubSep+"do"))
+			if t.Name != mcpserver.HubCodeTool { // the servers given; run_code is the router's own
+				out = append(out, strings.TrimSuffix(t.Name, mcpserver.HubSep+"do"))
 			}
 		}
 		slices.Sort(out)
@@ -74,7 +75,7 @@ func TestHubKeepsThisComputersOwnServersHere(t *testing.T) {
 		{"magpie-browser", full}, {"magpie-image", full}, {"home-magpie", full},
 		{"magpie-browser", narrow}, {"shell", narrow},
 	} {
-		m := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall(c.name+hubSep+"do", `{"action":"tabs"}`), c.auth...))
+		m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall(c.name+mcpserver.HubSep+"do", `{"action":"tabs"}`), c.auth...))
 		if m.Error == nil && !m.Result.IsError {
 			t.Errorf("%s ran for %s from there: %+v", c.name, c.auth[1][:12], m)
 		}
@@ -82,11 +83,11 @@ func TestHubKeepsThisComputersOwnServersHere(t *testing.T) {
 	if got := f.ran(); len(got) != 0 {
 		t.Fatalf("ran for a caller not given them: %q", got)
 	}
-	m := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall("docs"+hubSep+"do", `{}`), narrow...))
+	m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("docs"+mcpserver.HubSep+"do", `{}`), narrow...))
 	if m.Error != nil || m.Result.IsError {
 		t.Fatalf("docs for the held key: %+v", m)
 	}
-	m = readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall("shell"+hubSep+"do", `{}`), full...))
+	m = readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("shell"+mcpserver.HubSep+"do", `{}`), full...))
 	if m.Error != nil || m.Result.IsError {
 		t.Fatalf("shell for the full key: %+v", m)
 	}
@@ -102,19 +103,19 @@ func TestHubGivesAlmaItsHereOnlyServersNotAPage(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	servers := []HubServer{{Name: "magpie-image", HereOnly: true, Program: true}, {Name: "magpie-vision"}}
-	var tools []HubTool
+	servers := []mcpserver.HubServer{{Name: "magpie-image", HereOnly: true, Program: true}, {Name: "magpie-vision"}}
+	var tools []mcpserver.HubTool
 	for _, s := range servers {
-		tools = append(tools, HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
+		tools = append(tools, mcpserver.HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"alma": tools}, servers: map[string][]HubServer{"alma": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"alma": tools}, servers: map[string][]mcpserver.HubServer{"alma": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	listed := func(host string, hdr ...string) (int, []string) {
 		t.Helper()
-		w := hubPostAt(h, HubMCPPath+"alma", here, toolsList, hdr...)
+		w := hubPostAt(h, mcpserver.HubMCPPath+"alma", here, toolsList, hdr...)
 		if host != "" {
-			r := httptest.NewRequest(http.MethodPost, HubMCPPath+"alma", strings.NewReader(toolsList))
+			r := httptest.NewRequest(http.MethodPost, mcpserver.HubMCPPath+"alma", strings.NewReader(toolsList))
 			r.RemoteAddr, r.Host = here, host
 			for i := 0; i+1 < len(hdr); i += 2 {
 				r.Header.Set(hdr[i], hdr[i+1])
@@ -127,8 +128,8 @@ func TestHubGivesAlmaItsHereOnlyServersNotAPage(t *testing.T) {
 		}
 		var out []string
 		for _, x := range readMCP(t, w).Result.Tools {
-			if x.Name != hubCodeTool { // the servers given; run_code is the router's own
-				out = append(out, strings.TrimSuffix(x.Name, hubSep+"do"))
+			if x.Name != mcpserver.HubCodeTool { // the servers given; run_code is the router's own
+				out = append(out, strings.TrimSuffix(x.Name, mcpserver.HubSep+"do"))
 			}
 		}
 		slices.Sort(out)
@@ -155,7 +156,7 @@ func TestHubGivesAlmaItsHereOnlyServersNotAPage(t *testing.T) {
 		if _, got := listed("", hdr...); slices.Contains(got, "magpie-image") {
 			t.Errorf("a page %v is given %v", hdr, got)
 		}
-		w := hubPostAt(h, HubMCPPath+"alma", here, toolsCall("magpie-image"+hubSep+"do", `{}`), hdr...)
+		w := hubPostAt(h, mcpserver.HubMCPPath+"alma", here, toolsCall("magpie-image"+mcpserver.HubSep+"do", `{}`), hdr...)
 		if w.Code == http.StatusOK {
 			if m := readMCP(t, w); m.Error == nil && !m.Result.IsError {
 				t.Errorf("a page %v ran magpie-image", hdr)
@@ -183,16 +184,16 @@ func TestHubGivesMemoryToAKeyLetUseIt(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	servers := []HubServer{
+	servers := []mcpserver.HubServer{
 		{Name: "magpie-memory", HereOnly: true, Program: true, Memory: true},
 		{Name: "magpie-image", HereOnly: true, Program: true},
 		{Name: "docs"},
 	}
-	var tools []HubTool
+	var tools []mcpserver.HubTool
 	for _, s := range servers {
-		tools = append(tools, HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
+		tools = append(tools, mcpserver.HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"": tools}, servers: map[string][]HubServer{"": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	keys, secrets := newCaller(t, "Remote box", "Friend")
@@ -202,11 +203,11 @@ func TestHubGivesMemoryToAKeyLetUseIt(t *testing.T) {
 	const there = "192.0.2.7:4000"
 	listed := func(hdr ...string) []string {
 		t.Helper()
-		m := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsList, hdr...))
+		m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, hdr...))
 		var out []string
 		for _, t := range m.Result.Tools {
-			if t.Name != hubCodeTool { // the servers given; run_code is the router's own
-				out = append(out, strings.TrimSuffix(t.Name, hubSep+"do"))
+			if t.Name != mcpserver.HubCodeTool { // the servers given; run_code is the router's own
+				out = append(out, strings.TrimSuffix(t.Name, mcpserver.HubSep+"do"))
 			}
 		}
 		slices.Sort(out)
@@ -219,7 +220,7 @@ func TestHubGivesMemoryToAKeyLetUseIt(t *testing.T) {
 	if got, want := listed(given...), []string{"docs", "magpie-memory"}; !slices.Equal(got, want) {
 		t.Errorf("the key let use memory is given %v, want %v", got, want)
 	}
-	m := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall("magpie-memory"+hubSep+"do", `{}`), given...))
+	m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("magpie-memory"+mcpserver.HubSep+"do", `{}`), given...))
 	if m.Error != nil || m.Result.IsError {
 		t.Fatalf("memory for the key let use it: %+v", m)
 	}
@@ -230,12 +231,12 @@ func TestHubGivesMemoryToAKeyLetUseIt(t *testing.T) {
 		t.Errorf("another key is given %v, want %v", got, want)
 	}
 	for _, auth := range [][]string{other, browser} {
-		m := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall("magpie-memory"+hubSep+"do", `{}`), auth...))
+		m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("magpie-memory"+mcpserver.HubSep+"do", `{}`), auth...))
 		if m.Error == nil && !m.Result.IsError {
 			t.Errorf("memory ran for %v: %+v", auth, m)
 		}
 	}
-	if w := hubPostAt(h, HubMCPAll, there, toolsList, page...); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "magpie-memory") {
+	if w := hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, page...); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "magpie-memory") {
 		t.Errorf("a page with the key is given memory: %s", w.Body.String())
 	}
 	if _, err := access.Update("memory-key", access.Change{Key: keys[0].ID}); err != nil {
@@ -260,7 +261,7 @@ func TestHubSaysWhatItHoldsBack(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	servers := []HubServer{
+	servers := []mcpserver.HubServer{
 		{Name: "magpie-browser", HereOnly: true, Program: true, Keyed: true},
 		{Name: "magpie-image", HereOnly: true, Program: true},
 		{Name: "magpie-memory", Program: true, Memory: true},
@@ -268,11 +269,11 @@ func TestHubSaysWhatItHoldsBack(t *testing.T) {
 		{Name: "fs", Program: true},
 		{Name: "docs"},
 	}
-	var tools []HubTool
+	var tools []mcpserver.HubTool
 	for _, s := range servers {
-		tools = append(tools, HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
+		tools = append(tools, mcpserver.HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"": tools}, servers: map[string][]HubServer{"": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	keys, secrets := newCaller(t, "Full", "Narrow", "Docs")
@@ -287,7 +288,7 @@ func TestHubSaysWhatItHoldsBack(t *testing.T) {
 	say := func(addr string, hdr ...string) string {
 		t.Helper()
 		var m struct{ Result struct{ Instructions string } }
-		if err := json.Unmarshal(hubPostAt(h, HubMCPAll, addr, init, hdr...).Body.Bytes(), &m); err != nil {
+		if err := json.Unmarshal(hubPostAt(h, mcpserver.HubMCPAll, addr, init, hdr...).Body.Bytes(), &m); err != nil {
 			t.Fatal(err)
 		}
 		return m.Result.Instructions
@@ -319,7 +320,7 @@ func TestHubSaysWhatItHoldsBack(t *testing.T) {
 			t.Errorf("the docs key is told the name of %s, which it may not use:\n%s", s.Name, docs)
 		}
 	}
-	m := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall("shell"+hubSep+"do", `{}`), auth(1)...))
+	m := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("shell"+mcpserver.HubSep+"do", `{}`), auth(1)...))
 	if m.Error == nil || !strings.Contains(m.Error.Message, "the MCP server shell isn't given to this caller. "+"It runs as a program on the computer magpie runs on, and this caller's gateway key, from another computer, has a model, account or spend limit. A key with no such limit, or a connection from that computer, is given it.") {
 		t.Errorf("a call of shell by the held key: %+v", m.Error)
 	}
@@ -340,21 +341,21 @@ func TestHubSaysWhatItHoldsBack(t *testing.T) {
 // and a web page with the key is given none of them.
 func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 	s, e := easeled(t)
-	t.Cleanup(s.imageStore.running.Wait)
+	t.Cleanup(s.imageStore.Running.Wait)
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	servers := []HubServer{
-		{Name: "magpie-image", HereOnly: true, Program: true, Own: ImageMCPPath},
-		{Name: "magpie-web-search", Program: true, Own: SearchMCPPath, Off: []string{fetchMCPTool}},
+	servers := []mcpserver.HubServer{
+		{Name: "magpie-image", HereOnly: true, Program: true, Own: mcpserver.ImageMCPPath},
+		{Name: "magpie-web-search", Program: true, Own: mcpserver.SearchMCPPath, Off: []string{fetchMCPTool}},
 		{Name: "magpie-sessions", HereOnly: true, Program: true},
 		{Name: "docs"},
 	}
-	var tools []HubTool
+	var tools []mcpserver.HubTool
 	for _, sv := range servers {
-		tools = append(tools, HubTool{Server: sv.Name, Tool: "do", Spec: hubSpec("do")})
+		tools = append(tools, mcpserver.HubTool{Server: sv.Name, Tool: "do", Spec: hubSpec("do")})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"": tools}, servers: map[string][]HubServer{"": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
 	h := lanGuard(s.Handler())
 	keys, secrets := newCaller(t, "Full", "Narrow")
@@ -372,14 +373,14 @@ func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 	}
 	list := func(addr string, hdr ...string) (names []string, byName map[string]listedTool) {
 		t.Helper()
-		w := hubPostAt(h, HubMCPAll, addr, toolsList, hdr...)
+		w := hubPostAt(h, mcpserver.HubMCPAll, addr, toolsList, hdr...)
 		var m struct{ Result struct{ Tools []listedTool } }
 		if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
 			t.Fatalf("%v: %s", err, w.Body.String())
 		}
 		byName = map[string]listedTool{}
 		for _, x := range m.Result.Tools {
-			if x.Name != hubCodeTool {
+			if x.Name != mcpserver.HubCodeTool {
 				names = append(names, x.Name)
 				byName[x.Name] = x
 			}
@@ -387,7 +388,7 @@ func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 		slices.Sort(names)
 		return names, byName
 	}
-	away := []string{"docs__do", "magpie-image__" + GenerateImageTool, "magpie-image__" + GenerateVideoTool, "magpie-image__" + GenerationResultTool, "magpie-web-search__" + searchMCPTool}
+	away := []string{"docs__do", "magpie-image__" + mcpserver.GenerateImageTool, "magpie-image__" + mcpserver.GenerateVideoTool, "magpie-image__" + mcpserver.GenerationResultTool, "magpie-web-search__" + mcpserver.SearchMCPTool}
 	slices.Sort(away)
 	if got, _ := list(there, full...); !slices.Equal(got, away) {
 		t.Errorf("a full key from there is given %v, want %v", got, away)
@@ -396,35 +397,35 @@ func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 	if !slices.Equal(got, away) {
 		t.Errorf("a held key from there is given %v, want %v", got, away)
 	}
-	if enum := byName["magpie-image__"+GenerateImageTool].InputSchema.Properties["model"].Enum; len(enum) != 1 || enum[0] != Drawer() {
+	if enum := byName["magpie-image__"+mcpserver.GenerateImageTool].InputSchema.Properties["model"].Enum; len(enum) != 1 || enum[0] != Drawer() {
 		t.Errorf("the held key's image models through the hub: %v", enum)
 	}
 	if got, want := func() []string { g, _ := list(here); return g }(), []string{"docs__do", "magpie-image__do", "magpie-sessions__do", "magpie-web-search__do"}; !slices.Equal(got, want) {
 		t.Errorf("this computer is given %v, want %v", got, want)
 	}
 	page := append([]string{"Origin", "https://evil.example"}, full...)
-	if w := hubPostAt(h, HubMCPAll, there, toolsList, page...); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "magpie-image") {
+	if w := hubPostAt(h, mcpserver.HubMCPAll, there, toolsList, page...); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "magpie-image") {
 		t.Errorf("a page with the key is given magpie-image: %s", w.Body.String())
 	}
 
 	// drawn at the route, held to the key, for a call by its listed name
-	m := readImageReply(t, hubPostAt(h, HubMCPAll, there, toolsCall("magpie-image__"+GenerateImageTool, `{"prompt":"a magpie"}`), narrow...))
+	m := readImageReply(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("magpie-image__"+mcpserver.GenerateImageTool, `{"prompt":"a magpie"}`), narrow...))
 	if m.Result.IsError || len(e.got("/v1/images/generations")) != 1 {
 		t.Fatalf("drawn for the held key: %+v %v", m, e.got("/v1/images/generations"))
 	}
-	m = readImageReply(t, hubPostAt(h, HubMCPAll, there, toolsCall("magpie-image__"+GenerateImageTool, `{"prompt":"a magpie","model":"art/painter-image-preview"}`), narrow...))
+	m = readImageReply(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("magpie-image__"+mcpserver.GenerateImageTool, `{"prompt":"a magpie","model":"art/painter-image-preview"}`), narrow...))
 	if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "may not use") || len(e.got("/v1/images/generations")) != 1 {
 		t.Fatalf("a model the held key may not use: %+v", m)
 	}
 	// a tool turned off in the Library isn't run by its name either
-	if r := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall("magpie-web-search__"+fetchMCPTool, `{"url":"https://example.com"}`), full...)); r.Error == nil && !r.Result.IsError {
+	if r := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, there, toolsCall("magpie-web-search__"+fetchMCPTool, `{"url":"https://example.com"}`), full...)); r.Error == nil && !r.Result.IsError {
 		t.Errorf("a tool turned off ran: %+v", r)
 	}
 	if got := f.ran(); len(got) != 0 {
 		t.Fatalf("the Library's program ran for a caller from there: %q", got)
 	}
 	// here, the Library's own program runs, as before
-	if r := readMCP(t, hubPostAt(h, HubMCPAll, here, toolsCall("magpie-image__do", `{}`))); r.Error != nil || r.Result.IsError {
+	if r := readMCP(t, hubPostAt(h, mcpserver.HubMCPAll, here, toolsCall("magpie-image__do", `{}`))); r.Error != nil || r.Result.IsError {
 		t.Fatalf("magpie-image here: %+v", r)
 	}
 	if got := f.ran(); len(got) != 1 || !strings.Contains(got[0], "magpie-image do") {
@@ -433,7 +434,7 @@ func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 
 	const init = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`
 	var said struct{ Result struct{ Instructions string } }
-	if err := json.Unmarshal(hubPostAt(h, HubMCPAll, there, init, narrow...).Body.Bytes(), &said); err != nil {
+	if err := json.Unmarshal(hubPostAt(h, mcpserver.HubMCPAll, there, init, narrow...).Body.Bytes(), &said); err != nil {
 		t.Fatal(err)
 	}
 	if s := said.Result.Instructions; !strings.Contains(s, "Not given to this caller: magpie-sessions. ") {
@@ -444,7 +445,7 @@ func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 			t.Errorf("the held key is told: %s", line)
 		}
 	}
-	if s := said.Result.Instructions; !strings.Contains(s, GenerateImageTool) {
+	if s := said.Result.Instructions; !strings.Contains(s, mcpserver.GenerateImageTool) {
 		t.Errorf("the held key isn't told magpie-image's tools:\n%s", s)
 	}
 }
@@ -462,19 +463,19 @@ func TestHubGivesPIDesktopItsHereOnlyServersByTheHubKey(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	servers := []HubServer{
+	servers := []mcpserver.HubServer{
 		{Name: "magpie-memory", HereOnly: true, Program: true, Memory: true},
 		{Name: "magpie-sessions", HereOnly: true, Program: true},
 		{Name: "docs"},
 	}
-	var tools []HubTool
+	var tools []mcpserver.HubTool
 	for _, s := range servers {
-		tools = append(tools, HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
+		tools = append(tools, mcpserver.HubTool{Server: s.Name, Tool: "do", Spec: hubSpec("do")})
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"pi-desktop": tools}, servers: map[string][]HubServer{"pi-desktop": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"pi-desktop": tools}, servers: map[string][]mcpserver.HubServer{"pi-desktop": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
-	path := HubMCPPath + "pi-desktop"
+	path := mcpserver.HubMCPPath + "pi-desktop"
 	listed := func(addr string, hdr ...string) (int, []string) {
 		t.Helper()
 		w := hubPostAt(h, path, addr, toolsList, hdr...)
@@ -483,8 +484,8 @@ func TestHubGivesPIDesktopItsHereOnlyServersByTheHubKey(t *testing.T) {
 		}
 		var out []string
 		for _, x := range readMCP(t, w).Result.Tools {
-			if x.Name != hubCodeTool { // the servers given; run_code is the router's own
-				out = append(out, strings.TrimSuffix(x.Name, hubSep+"do"))
+			if x.Name != mcpserver.HubCodeTool { // the servers given; run_code is the router's own
+				out = append(out, strings.TrimSuffix(x.Name, mcpserver.HubSep+"do"))
 			}
 		}
 		slices.Sort(out)
@@ -501,13 +502,13 @@ func TestHubGivesPIDesktopItsHereOnlyServersByTheHubKey(t *testing.T) {
 		"User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) PI-Desktop/0.24.0 Chrome/140.0.7339.133 Electron/38.2.0 Safari/537.36",
 		"Sec-Fetch-Site", "none", "Sec-Fetch-Mode", "no-cors", "Sec-Fetch-Dest", "empty",
 	}
-	keyed := append(slices.Clone(electron), HubKeyHeader, key)
+	keyed := append(slices.Clone(electron), mcpserver.HubKeyHeader, key)
 	all := []string{"docs", "magpie-memory", "magpie-sessions"}
 	if code, got := listed(here, keyed...); code != 200 || !slices.Equal(got, all) {
 		t.Errorf("PI-Desktop with the hub key is given %d %v, want %v", code, got, all)
 	}
 	for _, name := range []string{"magpie-memory", "magpie-sessions"} {
-		m := readMCP(t, hubPostAt(h, path, here, toolsCall(name+hubSep+"do", `{}`), keyed...))
+		m := readMCP(t, hubPostAt(h, path, here, toolsCall(name+mcpserver.HubSep+"do", `{}`), keyed...))
 		if m.Error != nil || m.Result.IsError {
 			t.Errorf("%s for PI-Desktop with the hub key: %+v", name, m)
 		}
@@ -517,8 +518,8 @@ func TestHubGivesPIDesktopItsHereOnlyServersByTheHubKey(t *testing.T) {
 	}
 	pages := [][]string{
 		electron, // no key
-		append(slices.Clone(electron), HubKeyHeader, strings.Repeat("0", 64)),
-		append(slices.Clone(electron), HubKeyHeader, SelfProof("magpie mcp hub key\x00")),
+		append(slices.Clone(electron), mcpserver.HubKeyHeader, strings.Repeat("0", 64)),
+		append(slices.Clone(electron), mcpserver.HubKeyHeader, SelfProof("magpie mcp hub key\x00")),
 		{"Sec-Fetch-Site", "none", "Sec-Fetch-Mode", "navigate"},
 		{"User-Agent", "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15"},
 	}
@@ -543,7 +544,7 @@ func TestHubGivesPIDesktopItsHereOnlyServersByTheHubKey(t *testing.T) {
 			t.Errorf("a page %v is given %v", hdr, got)
 		}
 		for _, name := range []string{"magpie-memory", "magpie-sessions"} {
-			w := hubPostAt(h, path, here, toolsCall(name+hubSep+"do", `{}`), hdr...)
+			w := hubPostAt(h, path, here, toolsCall(name+mcpserver.HubSep+"do", `{}`), hdr...)
 			if w.Code == http.StatusOK {
 				if m := readMCP(t, w); m.Error == nil && !m.Result.IsError {
 					t.Errorf("a page %v ran %s", hdr, name)

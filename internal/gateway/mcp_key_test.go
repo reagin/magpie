@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp/mcpauth/mcpauthtest"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -63,7 +64,7 @@ func TestKeyMCPOwnServer(t *testing.T) {
 		t.Fatalf("searched for a refused call: %q", apis.asked)
 	}
 	for _, hdr := range [][]string{auth(free), nil} {
-		if got := listedNames(t, readMCP(t, mcpPost(h, here, toolsList, hdr...))); !slices.Equal(got, []string{searchMCPTool, fetchMCPTool}) {
+		if got := listedNames(t, readMCP(t, mcpPost(h, here, toolsList, hdr...))); !slices.Equal(got, []string{mcpserver.SearchMCPTool, fetchMCPTool}) {
 			t.Fatalf("%v lists %v", hdr, got)
 		}
 	}
@@ -72,14 +73,14 @@ func TestKeyMCPOwnServer(t *testing.T) {
 	}
 
 	own := func(hdr ...string) []string {
-		r := httptest.NewRequest("GET", OwnMCPPath, nil)
+		r := httptest.NewRequest("GET", mcpserver.OwnMCPPath, nil)
 		r.RemoteAddr = here
 		for i := 0; i+1 < len(hdr); i += 2 {
 			r.Header.Set(hdr[i], hdr[i+1])
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		var got struct{ Servers []OwnMCP }
+		var got struct{ Servers []mcpserver.OwnMCP }
 		json.Unmarshal(w.Body.Bytes(), &got)
 		var names []string
 		for _, o := range got.Servers {
@@ -113,24 +114,24 @@ func TestKeyMCPOwnServer(t *testing.T) {
 // fallback); any other is unknown and never runs.
 func TestKeyMCPHub(t *testing.T) {
 	fresh(t)
-	tools := []HubTool{
+	tools := []mcpserver.HubTool{
 		{Server: "github", Tool: "create_issue", Spec: hubSpec("create_issue")},
 		{Server: "github", Tool: "delete_repo", Spec: hubSpec("delete_repo")},
 		{Server: "fs", Tool: "read", Spec: hubSpec("read")},
 		{Server: "linear", Tool: "list_issues", Spec: hubSpec("list_issues")},
 	}
-	servers := []HubServer{
-		{Name: "github", Known: true, Tools: []HubToolNote{{Name: "create_issue", About: "Opens an issue"}, {Name: "delete_repo", About: "Deletes a repository"}}},
-		{Name: "fs", Known: true, Tools: []HubToolNote{{Name: "read", About: "Reads a file"}}},
-		{Name: "linear", Known: true, About: "Linear's issues", Tools: []HubToolNote{{Name: "list_issues", About: "Lists issues"}}},
+	servers := []mcpserver.HubServer{
+		{Name: "github", Known: true, Tools: []mcpserver.HubToolNote{{Name: "create_issue", About: "Opens an issue"}, {Name: "delete_repo", About: "Deletes a repository"}}},
+		{Name: "fs", Known: true, Tools: []mcpserver.HubToolNote{{Name: "read", About: "Reads a file"}}},
+		{Name: "linear", Known: true, About: "Linear's issues", Tools: []mcpserver.HubToolNote{{Name: "list_issues", About: "Lists issues"}}},
 	}
-	f := &fakeHub{on: true, tools: map[string][]HubTool{"claude": tools}, servers: map[string][]HubServer{"claude": servers}}
+	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"claude": tools}, servers: map[string][]mcpserver.HubServer{"claude": servers}}
 	withHub(t, f)
 	h := lanGuard(New().Handler())
 	held := keyHeldToMCP(t, "Held", "github/create_issue", "fs")
 	key := []string{"Authorization", "Bearer " + held}
 
-	if got := listedNames(t, readMCP(t, hubPost(h, "claude", here, toolsList, key...))); !slices.Equal(got, []string{"github__create_issue", "fs__read", hubCodeTool}) {
+	if got := listedNames(t, readMCP(t, hubPost(h, "claude", here, toolsList, key...))); !slices.Equal(got, []string{"github__create_issue", "fs__read", mcpserver.HubCodeTool}) {
 		t.Fatalf("listed %v", got)
 	}
 	say := initInstructions(t, hubPost(h, "claude", here, hubInit, key...).Body.String())
@@ -153,18 +154,18 @@ func TestKeyMCPHub(t *testing.T) {
 
 	// on demand: find_tools and call_tool are held the same way
 	srv := New()
-	r := httptest.NewRequest("POST", HubMCPPath+"claude", nil)
+	r := httptest.NewRequest("POST", mcpserver.HubMCPPath+"claude", nil)
 	who, _ := access.Authenticate(held)
 	r = r.WithContext(access.WithIdentity(t.Context(), who))
 	ts := hubTools(r.Context(), "claude")
-	if res, _ := json.Marshal(srv.hubCallByName(r, "claude", ts, json.RawMessage(`{"name":"delete_repo"}`), hubCallMeta{})); !strings.Contains(string(res), `"isError":true`) {
+	if res, _ := json.Marshal(srv.hubCallByName(r, "claude", ts, json.RawMessage(`{"name":"delete_repo"}`), mcpserver.HubCallMeta{})); !strings.Contains(string(res), `"isError":true`) {
 		t.Fatalf("call_tool delete_repo: %s", res)
 	}
-	if found := hubMatches(ts, "issue"); slices.ContainsFunc(found, func(t hubTool) bool { return t.Server == "linear" || t.Tool == "delete_repo" }) {
+	if found := mcpserver.HubMatches(ts, "issue"); slices.ContainsFunc(found, func(t mcpserver.NamedTool) bool { return t.Server == "linear" || t.Tool == "delete_repo" }) {
 		t.Fatalf("find_tools found %v", found)
 	}
 	// every hub call is held where it runs, however it was found
-	res, _ := json.Marshal(srv.hubMCPRun(r, "claude", hubTool{HubTool: HubTool{Server: "github", Tool: "delete_repo"}, name: "github__delete_repo"}, nil))
+	res, _ := json.Marshal(srv.hubMCPRun(r, "claude", mcpserver.NamedTool{HubTool: mcpserver.HubTool{Server: "github", Tool: "delete_repo"}, Name: "github__delete_repo"}, nil))
 	if !strings.Contains(string(res), "may not use the tool delete_repo") {
 		t.Fatalf("hubMCPRun: %s", res)
 	}
@@ -226,12 +227,12 @@ func TestKeyMCPProxy(t *testing.T) {
 // to a key held to some tools: the tools it lists couldn't be cut.
 func TestKeyMCPFilterRefusesUnreadable(t *testing.T) {
 	rec := httptest.NewRecorder()
-	f := &mcpToolsFilter{w: rec, keep: func(string) bool { return false }}
+	f := &mcpserver.ToolsFilter{W: rec, Keep: func(string) bool { return false }}
 	f.Header().Set("Content-Type", "application/json")
 	f.Header().Set("Content-Encoding", "zstd")
 	f.WriteHeader(200)
 	f.Write([]byte(`{"result":{"tools":[{"name":"x"}]}}`))
-	f.finish()
+	f.Finish()
 	if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), `"x"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

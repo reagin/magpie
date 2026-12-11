@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp"
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
 	"github.com/yetone/magpie/internal/provider"
@@ -94,7 +94,7 @@ func mcpState() (mcpJSON, error) {
 	if err != nil {
 		return mcpJSON{}, err
 	}
-	out := mcpJSON{Servers: []mcpServerJSON{}, Path: gateway.HubMCPAll}
+	out := mcpJSON{Servers: []mcpServerJSON{}, Path: mcpserver.HubMCPAll}
 	for _, s := range list {
 		j := mcpServerJSON{Server: masked(s)}
 		if s.Transport == "http" {

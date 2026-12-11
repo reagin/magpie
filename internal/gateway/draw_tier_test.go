@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -265,14 +266,14 @@ func TestImagesAPIResolution(t *testing.T) {
 func TestImageMCPAsksTheSetResolution(t *testing.T) {
 	s, e := tierEaseled(t, pngOf(2048, 1152))
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.running.Wait)
+	t.Cleanup(s.imageStore.Running.Wait)
 	st := settings.Load()
 	st.ImageResolution = "4K"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
 	h := lanGuard(s.Handler())
-	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "size": "16:9"})))
+	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "size": "16:9"})))
 	if m.Result.IsError {
 		t.Fatalf("drawn: %+v", m)
 	}
@@ -284,12 +285,12 @@ func TestImageMCPAsksTheSetResolution(t *testing.T) {
 	}
 
 	// a size of the agent's own is the size: no tier goes beside it
-	readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "size": "1536x1024"})))
+	readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "size": "1536x1024"})))
 	if got := e.sent()[1]["size"]; got != "1536x1024" {
 		t.Fatalf("sent size %v", got)
 	}
 	// and so is one the agent names in resolution
-	readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "resolution": "1K"})))
+	readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "model": "relay/gpt-image-2", "resolution": "1K"})))
 	if got := e.sent()[2]["size"]; got != "1024x1024" {
 		t.Fatalf("sent size %v", got)
 	}

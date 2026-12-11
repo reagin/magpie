@@ -5,17 +5,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // realHubTools are tools as real MCP servers describe them: GitHub's
 // (github-mcp-server), the reference filesystem server's, Linear's, and
 // magpie-image's and magpie-browser's own.
-func realHubTools() []hubTool {
-	var ts []HubTool
+func realHubTools() []mcpserver.NamedTool {
+	var ts []mcpserver.HubTool
 	add := func(server, tool, desc string) {
 		d, _ := json.Marshal(desc)
 		n, _ := json.Marshal(tool)
-		ts = append(ts, HubTool{Server: server, Tool: tool, Spec: map[string]json.RawMessage{
+		ts = append(ts, mcpserver.HubTool{Server: server, Tool: tool, Spec: map[string]json.RawMessage{
 			"name": n, "description": d, "inputSchema": json.RawMessage(`{"type":"object","properties":{}}`),
 		}})
 	}
@@ -33,12 +35,12 @@ func realHubTools() []hubTool {
 	add("linear", "search_documentation", "Search Linear's product documentation for feature and usage guidance. Returns up to five results with titles, URLs, and content snippets per page.")
 	add("magpie-image", "generate_image", "Generate an image from a text prompt, or edit/combine images given as reference_images, with the image model set in Magpie. The image is saved as a file in the project (generated-images/ unless path says where) and its path is returned.")
 	add("magpie-browser", "browser", "Act in the user's own browser. Actions, with the arguments each takes:\ntabs: list them. tab_new [url, background]. navigate [url]. back. forward. reload.\nsnapshot [interactive, ref, maxChars]: the page as an accessibility tree, a ref on each element you can act on.\nclick [ref]. type [ref, text]. screenshot [ref, fullPage, png]. text [maxChars]: the visible text.")
-	return hubNamed(ts)
+	return mcpserver.HubNamed(ts)
 }
 
-func findText(t *testing.T, ts []hubTool, args string) string {
+func findText(t *testing.T, ts []mcpserver.NamedTool, args string) string {
 	t.Helper()
-	b, _ := json.Marshal(hubFind(ts, json.RawMessage(args), ""))
+	b, _ := json.Marshal(mcpserver.HubFind(ts, json.RawMessage(args), ""))
 	var r struct {
 		Content []struct{ Text string }
 		IsError bool
@@ -60,7 +62,7 @@ func findText(t *testing.T, ts []hubTool, args string) string {
 func TestHubFindNothingClose(t *testing.T) {
 	ts := realHubTools()
 	for _, q := range []string{"send an email", "search the web", "picture of a cat", "book a flight to Tokyo", "draw an image of a cat", "translate this text to French", "it"} {
-		if ms := hubMatches(ts, q); len(ms) > 0 {
+		if ms := mcpserver.HubMatches(ts, q); len(ms) > 0 {
 			t.Errorf("%q matched %v", q, hubToolNames(ms))
 		}
 		text := findText(t, ts, `{"query":`+jsonString(q)+`}`)
@@ -85,14 +87,14 @@ func TestHubFindNothingClose(t *testing.T) {
 		"write_file":                 "filesystem__write_file",
 		"列出":                         "",
 	} {
-		ms := hubMatches(ts, q)
+		ms := mcpserver.HubMatches(ts, q)
 		if want == "" {
 			if len(ms) > 0 {
 				t.Errorf("%q matched %v", q, hubToolNames(ms))
 			}
 			continue
 		}
-		if len(ms) == 0 || ms[0].name != want {
+		if len(ms) == 0 || ms[0].Name != want {
 			t.Errorf("%q matched %v, want %s first", q, hubToolNames(ms), want)
 		}
 	}
@@ -103,16 +105,16 @@ func TestHubFindNothingClose(t *testing.T) {
 	}
 }
 
-func hubToolNames(ts []hubTool) []string {
+func hubToolNames(ts []mcpserver.NamedTool) []string {
 	out := make([]string, len(ts))
 	for i, t := range ts {
-		out[i] = t.name
+		out[i] = t.Name
 	}
 	return out
 }
 
 func TestHubFindGenerationRanksAction(t *testing.T) {
-	ts := hubNamed([]HubTool{
+	ts := mcpserver.HubNamed([]mcpserver.HubTool{
 		{Server: "magpie-image", Tool: "generation_result", Spec: map[string]json.RawMessage{
 			"description": json.RawMessage(`"Get the result of an image or video generation task"`),
 		}},
@@ -136,12 +138,12 @@ func TestHubFindGenerationRanksAction(t *testing.T) {
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			for range 2 {
-				got := hubMatches(ts, tc.query)
+				got := mcpserver.HubMatches(ts, tc.query)
 				if tc.first == "" {
 					if len(got) != 0 {
 						t.Errorf("unrelated query matched %v", hubToolNames(got))
 					}
-				} else if len(got) == 0 || got[0].name != tc.first {
+				} else if len(got) == 0 || got[0].Name != tc.first {
 					t.Errorf("%q matched %v, want %s first", tc.query, hubToolNames(got), tc.first)
 				}
 				slices.Reverse(ts)
@@ -163,8 +165,8 @@ func TestHubFindActionNouns(t *testing.T) {
 		{"general_info", "generation info", false},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
-			ts := hubNamed([]HubTool{{Server: "tools", Tool: tc.tool}})
-			if got := hubMatches(ts, tc.query); (len(got) != 0) != tc.match {
+			ts := mcpserver.HubNamed([]mcpserver.HubTool{{Server: "tools", Tool: tc.tool}})
+			if got := mcpserver.HubMatches(ts, tc.query); (len(got) != 0) != tc.match {
 				t.Errorf("%q matched %v, want match %v", tc.query, hubToolNames(got), tc.match)
 			}
 		})

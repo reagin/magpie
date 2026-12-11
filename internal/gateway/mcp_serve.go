@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // What magpie's own MCP servers share: the JSON-RPC message, the
@@ -28,7 +30,7 @@ func mcpServes(w http.ResponseWriter, r *http.Request, what, server string) bool
 		return false
 	}
 	// a gateway key held to some MCP servers (access.Key.MCP)
-	return mcpKeyServe(w, r, server)
+	return mcpserver.KeyServe(w, r, server)
 }
 
 // serveMCP answers the JSON-RPC messages POSTed to one of magpie's own MCP
@@ -36,7 +38,7 @@ func mcpServes(w http.ResponseWriter, r *http.Request, what, server string) bool
 // call, a body up to limit bytes long: guarded as a gateway route, and a
 // web page turned away. Each tools/call is a row of the request log
 // (callMCPTool).
-func serveMCP(w http.ResponseWriter, r *http.Request, what, server string, limit int64, call func(*http.Request, mcpMessage) (any, map[string]any)) {
+func serveMCP(w http.ResponseWriter, r *http.Request, what, server string, limit int64, call func(*http.Request, mcpserver.Message) (any, map[string]any)) {
 	if !mcpServes(w, r, what, server) {
 		return
 	}
@@ -46,20 +48,20 @@ func serveMCP(w http.ResponseWriter, r *http.Request, what, server string, limit
 		http.Error(w, "POST JSON-RPC messages here (MCP Streamable HTTP)", http.StatusMethodNotAllowed)
 		return
 	}
-	body, ok := readMCPBody(w, r, limit)
+	body, ok := mcpserver.ReadBody(w, r, limit)
 	if !ok {
 		return
 	}
 	body = bytes.TrimSpace(body)
 	batch := len(body) > 0 && body[0] == '['
-	var msgs []mcpMessage
+	var msgs []mcpserver.Message
 	var err error
 	if batch {
 		err = json.Unmarshal(body, &msgs)
 	} else {
-		var m mcpMessage
+		var m mcpserver.Message
 		err = json.Unmarshal(body, &m)
-		msgs = []mcpMessage{m}
+		msgs = []mcpserver.Message{m}
 	}
 	if err != nil || len(msgs) == 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32700, "message": "parse error: the body isn't a JSON-RPC message"}})
@@ -72,17 +74,17 @@ func serveMCP(w http.ResponseWriter, r *http.Request, what, server string, limit
 	// nothing by it and never refuses a request for it, but tells two
 	// clients of one server apart by it, as Magpie Browser does to give
 	// each its own tab (browserSession, hubSession)
-	if r.Header.Get("Mcp-Session-Id") == "" && slices.ContainsFunc(msgs, func(m mcpMessage) bool { return m.Method == "initialize" }) {
-		w.Header().Set("Mcp-Session-Id", newMCPSession())
+	if r.Header.Get("Mcp-Session-Id") == "" && slices.ContainsFunc(msgs, func(m mcpserver.Message) bool { return m.Method == "initialize" }) {
+		w.Header().Set("Mcp-Session-Id", mcpserver.NewMCPSession())
 	}
-	x := &mcpExchange{w: w, canStream: !batch && strings.Contains(r.Header.Get("Accept"), "text/event-stream")}
-	r = r.WithContext(context.WithValue(r.Context(), mcpExchangeKey{}, x))
+	x := &mcpserver.Exchange{W: w, CanStream: !batch && strings.Contains(r.Header.Get("Accept"), "text/event-stream")}
+	r = r.WithContext(context.WithValue(r.Context(), mcpserver.ExchangeKey{}, x))
 	var out []any
 	for _, m := range msgs {
 		// a notification (no id) or a response to the server is answered
 		// with nothing; a response is handed to the request it answers
 		if m.Method == "" && len(m.ID) > 0 {
-			clientAnswered(m)
+			mcpserver.ClientAnswered(m)
 		}
 		if len(m.ID) == 0 || bytes.Equal(m.ID, []byte("null")) || m.Method == "" {
 			continue
@@ -91,12 +93,12 @@ func serveMCP(w http.ResponseWriter, r *http.Request, what, server string, limit
 		var rpcErr map[string]any
 		switch {
 		case m.Method == "tools/call":
-			if rpcErr = mcpKeyCall(r, server, m); rpcErr == nil {
+			if rpcErr = mcpserver.KeyCall(r, server, m); rpcErr == nil {
 				result, rpcErr = callMCPTool(r, server, m, call)
 			}
 		case m.Method == "tools/list":
 			if result, rpcErr = call(r, m); rpcErr == nil {
-				result = mcpKeyList(r, server, result)
+				result = mcpserver.KeyList(r, server, result)
 			}
 		default:
 			result, rpcErr = call(r, m)
@@ -109,8 +111,8 @@ func serveMCP(w http.ResponseWriter, r *http.Request, what, server string, limit
 		}
 		out = append(out, reply)
 	}
-	if x.streamed {
-		x.send(out[0])
+	if x.Streamed {
+		x.Send(out[0])
 		return
 	}
 	if len(out) == 0 {

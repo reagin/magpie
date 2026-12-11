@@ -1,4 +1,4 @@
-package gateway
+package mcpserver
 
 import (
 	"strings"
@@ -18,11 +18,11 @@ func TestToolNameCutKeepsCharactersWhole(t *testing.T) {
 		t.Fatalf("tools %d", len(tools))
 	}
 	for _, tl := range tools {
-		if !utf8.ValidString(tl.name) || len(tl.name) > 64 {
-			t.Fatalf("name %q (%d bytes)", tl.name, len(tl.name))
+		if !utf8.ValidString(tl.Name) || len(tl.Name) > 64 {
+			t.Fatalf("name %q (%d bytes)", tl.Name, len(tl.Name))
 		}
 	}
-	if tools[0].name == tools[1].name || !strings.HasSuffix(tools[1].name, "_2") {
-		t.Fatalf("names %q %q", tools[0].name, tools[1].name)
+	if tools[0].Name == tools[1].Name || !strings.HasSuffix(tools[1].Name, "_2") {
+		t.Fatalf("names %q %q", tools[0].Name, tools[1].Name)
 	}
 }

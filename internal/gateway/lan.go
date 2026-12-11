@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/platform/netguard"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -833,7 +834,7 @@ func appendUsage(r *http.Request, rec usage.Record) {
 	}
 	if !rec.IsProbe() {
 		// a request an MCP tool call made: its row names the model (mcpUse)
-		mcpUseOf(r.Context()).used(rec.Provider, rec.Model)
+		mcpserver.UseOf(r.Context()).Used(rec.Provider, rec.Model)
 	}
 	// a relay check reads its calls' rows (relay_check.go)
 	tapUsage(r, rec)

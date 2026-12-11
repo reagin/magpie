@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // hubStream opens the hub's event stream at srv as an MCP client does
@@ -16,7 +18,7 @@ func hubStream(t *testing.T, srv *httptest.Server) <-chan string {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+HubMCPPath+"claude", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+mcpserver.HubMCPPath+"claude", nil)
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Mcp-Session-Id", "s-1")
 	res, err := srv.Client().Do(req)
@@ -63,9 +65,9 @@ func waitData(c <-chan string, d time.Duration) string {
 // once it was restarted).
 func TestHubEventsSayToolsChanged(t *testing.T) {
 	fresh(t)
-	was := hubWatchEvery
-	hubWatchEvery = 50 * time.Millisecond
-	t.Cleanup(func() { hubWatchEvery = was })
+	was := mcpserver.HubWatchEvery
+	mcpserver.HubWatchEvery = 50 * time.Millisecond
+	t.Cleanup(func() { mcpserver.HubWatchEvery = was })
 	f := &fakeHub{on: true, version: "1"}
 	withHub(t, f)
 	srv := httptest.NewServer(New().Handler())
@@ -77,7 +79,7 @@ func TestHubEventsSayToolsChanged(t *testing.T) {
 	}
 	const changed = `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`
 	f.setVersion("2")
-	HubChanged()
+	mcpserver.HubChanged()
 	if got := waitData(events, 5*time.Second); got != changed {
 		t.Fatalf("after a change the stream said %q", got)
 	}
@@ -105,7 +107,7 @@ func TestHubEventsGuarded(t *testing.T) {
 		// a stream let through ends here, to be told apart by its code
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		r := httptest.NewRequestWithContext(ctx, http.MethodGet, HubMCPPath+"claude", nil)
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, mcpserver.HubMCPPath+"claude", nil)
 		r.RemoteAddr, r.Host = addr, "127.0.0.1:3425"
 		for i := 0; i+1 < len(hdr); i += 2 {
 			r.Header.Set(hdr[i], hdr[i+1])

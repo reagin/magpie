@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -53,8 +54,8 @@ var readOnlyRefused = []string{
 	"PUT " + NativePath + "{provider}/{path...}", "PATCH " + NativePath + "{provider}/{path...}",
 	// MCP servers, plugins' and Codex's backends, Gemini, everything else
 	"POST " + claude.MCPPath + "{token}", "/mcp/{name}",
-	SearchMCPPath, VisionMCPPath, ImageMCPPath, ImageMCPFiles + "{name}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
-	HubMCPPath + "{agent}", HubMCPAll, codex.CodexPath + "/", "GET " + codex.CodexCatalogPath,
+	mcpserver.SearchMCPPath, mcpserver.VisionMCPPath, mcpserver.ImageMCPPath, mcpserver.ImageMCPFiles + "{name}", mcpserver.ToolsMCPPath, mcpserver.ToolsMCPOne + "{plugin}",
+	mcpserver.HubMCPPath + "{agent}", mcpserver.HubMCPAll, codex.CodexPath + "/", "GET " + codex.CodexCatalogPath,
 	"GET /v1beta/models", "POST /v1beta/models/{call...}", "POST " + interactionsPath, "/",
 }
 

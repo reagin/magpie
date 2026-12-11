@@ -3,16 +3,14 @@ package gateway
 import (
 	"bytes"
 	"crypto/tls"
-	"errors"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 )
@@ -33,15 +31,6 @@ func mcpTransport(tc *tls.Config) http.RoundTripper {
 	return stallGuard{netproxy.Dispatch(t)}
 }
 
-// mcpHop are the headers a relay doesn't pass on.
-var mcpHop = map[string]bool{
-	"Authorization": true, "Host": true, "Connection": true, "Keep-Alive": true,
-	"Proxy-Authorization": true, "Proxy-Connection": true, "Te": true, "Trailer": true,
-	"Transfer-Encoding": true, "Upgrade": true, "Content-Length": true, "Accept-Encoding": true,
-	// this magpie's own, never a server's (HubKey)
-	HubKeyHeader: true,
-}
-
 // mcpProxy is /mcp/<server>: a remote MCP server magpie signed in to once,
 // for every agent the Library gives it to (#615). The agent speaks to it as
 // to the server itself (streamable HTTP: a POST answered with JSON or an
@@ -58,7 +47,7 @@ func (s *Server) mcpProxy(w http.ResponseWriter, r *http.Request) {
 	// a hostname of its own pointed at 127.0.0.1), and magpie would carry
 	// it to the server with the user's sign-in; agents send no Origin and
 	// name this computer, as the MCP spec has servers check
-	if r.Header.Get("Origin") != "" || !sharedWith(r) && !loopbackHost(r.Host) {
+	if r.Header.Get("Origin") != "" || !sharedWith(r) && !mcpserver.LoopbackHost(r.Host) {
 		http.Error(w, "magpie lends its MCP sign-ins to agents, not to web pages", http.StatusForbidden)
 		return
 	}
@@ -74,7 +63,7 @@ func (s *Server) mcpProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// a body cut at the limit would go to the server as a shorter message
-	body, ok := readMCPBody(w, r, 32<<20)
+	body, ok := mcpserver.ReadBody(w, r, 32<<20)
 	if !ok {
 		return
 	}
@@ -92,7 +81,7 @@ func (s *Server) mcpProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := mcpauth.Token(r.Context(), name)
 	if err != nil {
-		mcpRefused(w, name, err)
+		mcpserver.Refused(w, name, err)
 		return
 	}
 	send := func(token string) (*http.Response, error) {
@@ -102,7 +91,7 @@ func (s *Server) mcpProxy(w http.ResponseWriter, r *http.Request) {
 		}
 		for k, v := range r.Header {
 			// nor what a proxy in front of magpie says of the caller
-			if mcpHop[http.CanonicalHeaderKey(k)] || proxyIdentity(k) {
+			if mcpserver.Hop[http.CanonicalHeaderKey(k)] || proxyIdentity(k) {
 				continue
 			}
 			// the gateway's own key, which the caller check put there
@@ -123,7 +112,7 @@ func (s *Server) mcpProxy(w http.ResponseWriter, r *http.Request) {
 		resp.Body.Close()
 		fresh, rerr := mcpauth.Renew(r.Context(), name, token)
 		if rerr != nil {
-			mcpRefused(w, name, rerr)
+			mcpserver.Refused(w, name, rerr)
 			return
 		}
 		resp, err = send(fresh)
@@ -144,11 +133,11 @@ func (s *Server) mcpProxy(w http.ResponseWriter, r *http.Request) {
 	if resp.StatusCode == http.StatusUnauthorized {
 		// the agent would start a sign-in of its own, at magpie's address
 		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-		mcpRefused(w, name, mcpauth.ErrExpired)
+		mcpserver.Refused(w, name, mcpauth.ErrExpired)
 		return
 	}
 	for k, v := range resp.Header {
-		if mcpHop[http.CanonicalHeaderKey(k)] || strings.EqualFold(k, "WWW-Authenticate") {
+		if mcpserver.Hop[http.CanonicalHeaderKey(k)] || strings.EqualFold(k, "WWW-Authenticate") {
 			continue
 		}
 		w.Header()[k] = v
@@ -177,43 +166,4 @@ func (s *Server) mcpProxy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-}
-
-// mcpRefused answers an agent whose request magpie has no token for. It is
-// not a 401, which would set the agent signing in itself.
-func mcpRefused(w http.ResponseWriter, name string, err error) {
-	status := http.StatusBadGateway
-	msg := err.Error()
-	if errors.Is(err, mcpauth.ErrExpired) || errors.Is(err, mcpauth.ErrNotSignedIn) {
-		msg = "magpie's sign-in to the MCP server " + name + " has run out: sign in to it again in magpie's Library"
-	}
-	// a renewal the server rate-limited: the agent is told how long to
-	// wait, and that the sign-in stands (#7451)
-	var rl *mcpauth.RateLimitError
-	if errors.As(err, &rl) {
-		status = http.StatusTooManyRequests
-		w.Header().Set("Retry-After", strconv.Itoa(int(rl.Wait()/time.Second)))
-		msg = "the MCP server " + name + ": " + msg
-	}
-	var unavailable *mcpauth.RenewalUnavailableError
-	if errors.As(err, &unavailable) {
-		status = http.StatusServiceUnavailable
-		w.Header().Set("Retry-After", strconv.Itoa(int(unavailable.Wait()/time.Second)))
-		msg = "the MCP server " + name + ": " + msg
-	}
-	http.Error(w, msg, status)
-}
-
-// loopbackHost: a Host header naming this computer, localhost or a loopback
-// address, with or without a port.
-func loopbackHost(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	host = strings.Trim(host, "[]")
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }

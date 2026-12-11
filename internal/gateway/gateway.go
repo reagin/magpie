@@ -33,6 +33,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/sseio"
@@ -645,7 +646,7 @@ type Server struct {
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
 	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore   imageMCPStore
+	imageStore   mcpserver.ImageMCPStore
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
@@ -991,7 +992,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	// It reads MCPHub, which a test swaps, so the gateway's end waits for
 	// it: once ListenAndServe has returned, nothing it started still looks.
 	pruned := make(chan struct{})
-	go func() { defer close(pruned); keepHubPruned(freshCtx) }()
+	go func() { defer close(pruned); mcpserver.KeepHubPruned(freshCtx) }()
 	defer func() { stopFresh(); <-pruned }()
 	srv := &http.Server{Handler: s.closesWhileDraining(s.Front()), ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 5 * time.Minute}
 	// what the magpie serving the gateway does, and only it: at once, or
@@ -1087,7 +1088,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		flushSticks()          // who answered which conversation, for the next start or the magpie handed over to
 		redact.FlushSent()     // how each text sent was masked, so the next start sends it the same
 		// the MCP servers the hub started end with the gateway
-		StopHub()
+		mcpserver.StopHub()
 	}()
 	err = srv.Serve(ln)
 	if err == nil || errors.Is(err, http.ErrServerClosed) {
@@ -1188,7 +1189,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("GET /v1/magpie/limit", s.keyLimit)
 	// the management API, for a key that may manage magpie (admin.go)
 	mux.HandleFunc(AdminPath, s.admin)
-	mux.HandleFunc("GET "+OwnMCPPath, s.ownMCPList)
+	mux.HandleFunc("GET "+mcpserver.OwnMCPPath, s.ownMCPList)
 	// short-lived keys, issued by a key let issue them or from loopback
 	// (issue_keys.go)
 	mux.HandleFunc("POST "+KeysPath, s.issueKey)
@@ -1260,14 +1261,14 @@ func (s *Server) routes() *routeMux {
 	}
 	mux.HandleFunc("POST "+claude.MCPPath+"{token}", s.subscription.mcpCall)
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
-	mux.HandleFunc(SearchMCPPath, s.searchMCP)
-	mux.HandleFunc(VisionMCPPath, s.visionMCP)
-	mux.HandleFunc(ImageMCPPath, s.imageMCP)
-	mux.HandleFunc(ImageMCPFiles+"{name}", s.imageMCPFile)
-	mux.HandleFunc(ToolsMCPPath, s.toolsMCP)
-	mux.HandleFunc(ToolsMCPOne+"{plugin}", s.toolsMCPOne)
-	mux.HandleFunc(HubMCPPath+"{agent}", s.hubMCP)
-	mux.HandleFunc(HubMCPAll, s.hubMCP)
+	mux.HandleFunc(mcpserver.SearchMCPPath, s.searchMCP)
+	mux.HandleFunc(mcpserver.VisionMCPPath, s.visionMCP)
+	mux.HandleFunc(mcpserver.ImageMCPPath, s.imageMCP)
+	mux.HandleFunc(mcpserver.ImageMCPFiles+"{name}", s.imageMCPFile)
+	mux.HandleFunc(mcpserver.ToolsMCPPath, s.toolsMCP)
+	mux.HandleFunc(mcpserver.ToolsMCPOne+"{plugin}", s.toolsMCPOne)
+	mux.HandleFunc(mcpserver.HubMCPPath+"{agent}", s.hubMCP)
+	mux.HandleFunc(mcpserver.HubMCPAll, s.hubMCP)
 	mux.HandleFunc(codex.CodexPath+"/", s.codexBackend)
 	mux.HandleFunc("GET "+codex.CodexCatalogPath, s.codexCatalog)
 	mux.HandleFunc("GET /v1beta/models", s.geminiModels)
@@ -1303,7 +1304,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", OwnMCPPath, SearchMCPPath, VisionMCPPath, ImageMCPPath, ToolsMCPPath, HubMCPAll, HubMCPPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", mcpserver.OwnMCPPath, mcpserver.SearchMCPPath, mcpserver.VisionMCPPath, mcpserver.ImageMCPPath, mcpserver.ToolsMCPPath, mcpserver.HubMCPAll, mcpserver.HubMCPPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {
@@ -1319,7 +1320,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	// its MCP router has a server to give, for another magpie that has
 	// this one as a Remote magpie to give it a server of its own
 	// (provider/remote_hub.go); told to whoever the router answers
-	if (local(r) || sharedWith(r)) && hubServes() {
+	if (local(r) || sharedWith(r)) && mcpserver.HubServes() {
 		out["mcp_hub"] = true
 	}
 	// a gateway ending (Drain) is no longer ready: `magpie healthcheck`,

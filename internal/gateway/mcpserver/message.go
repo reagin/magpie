@@ -1,4 +1,4 @@
-package gateway
+package mcpserver
 
 import (
 	"encoding/json"
@@ -10,11 +10,11 @@ import (
 // MCP's JSON-RPC as magpie's servers speak it: the message, the
 // versions, a tool's result, and reading a request's body.
 
-// searchMCPVersions are the MCP versions the server speaks, newest first:
+// SearchVersions are the MCP versions the server speaks, newest first:
 // a client asking for one of them is answered in it, any other in the first.
-var searchMCPVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
+var SearchVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
 
-type mcpMessage struct {
+type Message struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method,omitempty"`
@@ -24,28 +24,28 @@ type mcpMessage struct {
 	Error  json.RawMessage `json:"error,omitempty"`
 }
 
-// mcpVersion is the MCP version an initialize is answered in: the one it
+// Version is the MCP version an initialize is answered in: the one it
 // asks for when the server speaks it, else the newest.
-func mcpVersion(m mcpMessage) string {
+func Version(m Message) string {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
 	}
 	json.Unmarshal(m.Params, &p)
-	if slices.Contains(searchMCPVersions, p.ProtocolVersion) {
+	if slices.Contains(SearchVersions, p.ProtocolVersion) {
 		return p.ProtocolVersion
 	}
-	return searchMCPVersions[0]
+	return SearchVersions[0]
 }
 
-func toolResult(text string, isError bool) map[string]any {
+func ToolResult(text string, isError bool) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": isError}
 }
 
-// readMCPBody reads a request body of at most limit bytes, answering 413
+// ReadBody reads a request body of at most limit bytes, answering 413
 // for a longer one. A LimitReader alone ends at the limit as if the body
 // had, so a valid message padded past it was read as its prefix and run
 // (#1766); one byte more tells a body that ended from one that was cut.
-func readMCPBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
+func ReadBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
 	if r.Body == nil {
 		return nil, true
 	}

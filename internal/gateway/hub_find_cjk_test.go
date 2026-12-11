@@ -6,19 +6,21 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // cjkHubTools are realHubTools with more: a screenshot tool described in
 // English, two described in Chinese, and one of a server named in Chinese.
-func cjkHubTools() []hubTool {
-	var ts []HubTool
+func cjkHubTools() []mcpserver.NamedTool {
+	var ts []mcpserver.HubTool
 	for _, t := range realHubTools() {
 		ts = append(ts, t.HubTool)
 	}
 	add := func(server, tool, desc string) {
 		d, _ := json.Marshal(desc)
 		n, _ := json.Marshal(tool)
-		ts = append(ts, HubTool{Server: server, Tool: tool, Spec: map[string]json.RawMessage{
+		ts = append(ts, mcpserver.HubTool{Server: server, Tool: tool, Spec: map[string]json.RawMessage{
 			"name": n, "description": d, "inputSchema": json.RawMessage(`{"type":"object","properties":{}}`),
 		}})
 	}
@@ -26,7 +28,7 @@ func cjkHubTools() []hubTool {
 	add("desktop", "snap", "截取当前屏幕或窗口的截图，保存为 PNG 文件。")
 	add("feishu", "send_message", "发送飞书消息到群聊或个人。")
 	add("截屏工具", "capture", "Capture the whole screen as a PNG.")
-	return hubNamed(ts)
+	return mcpserver.HubNamed(ts)
 }
 
 // An agent that works in Chinese finds the tools there are (Passings_z on
@@ -46,8 +48,8 @@ func TestHubFindInChinese(t *testing.T) {
 		"发消息到群聊":               "feishu__send_message",
 		"截屏":                   "截屏工具/capture",
 	} {
-		ms := hubMatches(ts, q)
-		if len(ms) == 0 || ms[0].name != want && ms[0].Server+"/"+ms[0].Tool != want {
+		ms := mcpserver.HubMatches(ts, q)
+		if len(ms) == 0 || ms[0].Name != want && ms[0].Server+"/"+ms[0].Tool != want {
 			t.Errorf("%q matched %v, want %s first", q, hubToolNames(ms), want)
 		}
 	}
@@ -56,7 +58,7 @@ func TestHubFindInChinese(t *testing.T) {
 		"帮我截个图":  "feishu__send_message",
 		"截图":     "github__create_issue",
 	} {
-		if ms := hubMatches(ts, q); slices.ContainsFunc(ms, func(t hubTool) bool { return t.name == not }) {
+		if ms := mcpserver.HubMatches(ts, q); slices.ContainsFunc(ms, func(t mcpserver.NamedTool) bool { return t.Name == not }) {
 			t.Errorf("%q matched %v", q, hubToolNames(ms))
 		}
 	}
@@ -71,12 +73,12 @@ func TestHubFindInChinese(t *testing.T) {
 // English or pick one; naming eight of a server's, it had no way to the
 // rest.
 func TestHubFindNotFoundNamesEveryTool(t *testing.T) {
-	var raw []HubTool
+	var raw []mcpserver.HubTool
 	for i := range 12 {
 		d, _ := json.Marshal("Does thing " + fmt.Sprint(i) + ".")
-		raw = append(raw, HubTool{Server: "chrome-devtools", Tool: fmt.Sprintf("tool_%d", i), Spec: map[string]json.RawMessage{"description": d}})
+		raw = append(raw, mcpserver.HubTool{Server: "chrome-devtools", Tool: fmt.Sprintf("tool_%d", i), Spec: map[string]json.RawMessage{"description": d}})
 	}
-	ts := hubNamed(raw)
+	ts := mcpserver.HubNamed(raw)
 	text := findText(t, ts, `{"query":"帮我截个图"}`)
 	if !strings.HasPrefix(text, "No tool was found for") || !strings.Contains(text, "chrome-devtools (12 tools: tool_0,") || !strings.Contains(text, "tool_11)") || strings.Contains(text, "…") {
 		t.Errorf("not every tool: %s", text)
@@ -91,10 +93,10 @@ func TestHubFindNotFoundNamesEveryTool(t *testing.T) {
 	raw = nil
 	for i := range 300 {
 		d, _ := json.Marshal("Does thing.")
-		raw = append(raw, HubTool{Server: "big", Tool: fmt.Sprintf("a_rather_long_tool_name_%d", i), Spec: map[string]json.RawMessage{"description": d}})
+		raw = append(raw, mcpserver.HubTool{Server: "big", Tool: fmt.Sprintf("a_rather_long_tool_name_%d", i), Spec: map[string]json.RawMessage{"description": d}})
 	}
-	text = findText(t, hubNamed(raw), `{"query":"send an email"}`)
-	if !strings.Contains(text, "big (300 tools: a_rather_long_tool_name_0,") || !strings.Contains(text, "…") || !strings.Contains(text, hubFindTool+" with an empty query names every tool") || runeLen(text) > hubSayMax+500 {
+	text = findText(t, mcpserver.HubNamed(raw), `{"query":"send an email"}`)
+	if !strings.Contains(text, "big (300 tools: a_rather_long_tool_name_0,") || !strings.Contains(text, "…") || !strings.Contains(text, mcpserver.HubFindTool+" with an empty query names every tool") || mcpserver.RuneLen(text) > mcpserver.HubSayMax+500 {
 		t.Errorf("300 tools: %s", text)
 	}
 }
@@ -137,7 +139,7 @@ func TestHubFindEnglishAsBefore(t *testing.T) {
 		"find files":                  {"filesystem__search_files", "filesystem__list_directory"},
 		"edit images":                 {"magpie-image__generate_image"},
 	} {
-		if got := hubToolNames(hubMatches(ts, q)); !slices.Equal(got, want) && !(len(got) == 0 && len(want) == 0) {
+		if got := hubToolNames(mcpserver.HubMatches(ts, q)); !slices.Equal(got, want) && !(len(got) == 0 && len(want) == 0) {
 			t.Errorf("%q matched %q, want %q", q, got, want)
 		}
 	}

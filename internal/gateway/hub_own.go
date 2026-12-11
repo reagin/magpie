@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
 // magpie's own servers in the Library (image, image recognition, web
@@ -17,8 +19,6 @@ import (
 // process: its tools as the route lists them to that key, and each call
 // answered as the route answers it at its own address.
 
-type hubOwnKey struct{}
-
 // hubOwnAt is what a hub request reaches the gateway's own routes with:
 // the gateway, and the request as it came.
 type hubOwnAt struct {
@@ -28,18 +28,18 @@ type hubOwnAt struct {
 
 // withHubOwn is ctx with r's own routes reachable (hubOwnTools).
 func (s *Server) withHubOwn(ctx context.Context, r *http.Request) context.Context {
-	return context.WithValue(ctx, hubOwnKey{}, hubOwnAt{s, r})
+	return context.WithValue(ctx, mcpserver.HubOwnKey{}, hubOwnAt{s, r})
 }
 
 // ownRoute is the handler of the gateway's own route at path, nil for one
 // a hub caller isn't given this way.
-func (s *Server) ownRoute(path string) func(*http.Request, mcpMessage) (any, map[string]any) {
+func (s *Server) ownRoute(path string) func(*http.Request, mcpserver.Message) (any, map[string]any) {
 	switch path {
-	case ImageMCPPath:
+	case mcpserver.ImageMCPPath:
 		return s.imageMCPCall
-	case VisionMCPPath:
+	case mcpserver.VisionMCPPath:
 		return s.visionMCPCall
-	case SearchMCPPath:
+	case mcpserver.SearchMCPPath:
 		return s.searchMCPCall
 	}
 	return nil
@@ -48,8 +48,8 @@ func (s *Server) ownRoute(path string) func(*http.Request, mcpMessage) (any, map
 // hubOwnTools are sv's tools as its own route lists them to the request
 // of ctx, but those turned off in the Library; none when ctx isn't a hub
 // request's.
-func hubOwnTools(ctx context.Context, sv HubServer) []HubTool {
-	at, ok := ctx.Value(hubOwnKey{}).(hubOwnAt)
+func hubOwnTools(ctx context.Context, sv mcpserver.HubServer) []mcpserver.HubTool {
+	at, ok := ctx.Value(mcpserver.HubOwnKey{}).(hubOwnAt)
 	if !ok {
 		return nil
 	}
@@ -57,7 +57,7 @@ func hubOwnTools(ctx context.Context, sv HubServer) []HubTool {
 	if call == nil {
 		return nil
 	}
-	res, rpcErr := call(at.r.WithContext(ctx), mcpMessage{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/list"})
+	res, rpcErr := call(at.r.WithContext(ctx), mcpserver.Message{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/list"})
 	if rpcErr != nil {
 		return nil
 	}
@@ -71,13 +71,13 @@ func hubOwnTools(ctx context.Context, sv HubServer) []HubTool {
 	if json.Unmarshal(b, &list) != nil {
 		return nil
 	}
-	var out []HubTool
+	var out []mcpserver.HubTool
 	for _, spec := range list.Tools {
 		var name string
 		if json.Unmarshal(spec["name"], &name) != nil || name == "" || slices.Contains(sv.Off, name) {
 			continue
 		}
-		out = append(out, HubTool{Server: sv.Name, Tool: name, Spec: spec, Wait: sv.Wait, Own: sv.Own})
+		out = append(out, mcpserver.HubTool{Server: sv.Name, Tool: name, Spec: spec, Wait: sv.Wait, Own: sv.Own})
 	}
 	return out
 }
@@ -85,19 +85,19 @@ func hubOwnTools(ctx context.Context, sv HubServer) []HubTool {
 // hubOwnRun runs t at its own route for r, as the route runs a call made
 // at its own address: held to r's gateway key, and with its model on this
 // call's row.
-func (s *Server) hubOwnRun(r *http.Request, t hubTool, args json.RawMessage) any {
+func (s *Server) hubOwnRun(r *http.Request, t mcpserver.NamedTool, args json.RawMessage) any {
 	call := s.ownRoute(t.Own)
 	if call == nil {
-		return toolResult("The MCP server "+t.Server+" couldn't run "+t.Tool+": magpie has no route for it", true)
+		return mcpserver.ToolResult("The MCP server "+t.Server+" couldn't run "+t.Tool+": magpie has no route for it", true)
 	}
 	params, err := json.Marshal(map[string]any{"name": t.Tool, "arguments": args})
 	if err != nil {
-		return toolResult(err.Error(), true)
+		return mcpserver.ToolResult(err.Error(), true)
 	}
-	res, rpcErr := call(r, mcpMessage{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
+	res, rpcErr := call(r, mcpserver.Message{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
 	if rpcErr != nil {
 		msg, _ := rpcErr["message"].(string)
-		return toolResult("The MCP server "+t.Server+" couldn't run "+t.Tool+": "+msg, true)
+		return mcpserver.ToolResult("The MCP server "+t.Server+" couldn't run "+t.Tool+": "+msg, true)
 	}
 	return res
 }

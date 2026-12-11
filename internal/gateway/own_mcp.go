@@ -3,57 +3,30 @@ package gateway
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"slices"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/mcp/mcpauth"
-	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// OwnMCPPath lists the MCP servers magpie serves itself (web search,
-// image recognition, image generation, memory, the plugins' tools) that are on
-// now, for an app that gives a model the Library's servers and wants
-// magpie's own beside them: the community chat page (ferock on Discord),
-// which read only library.json. A server is listed while an agent that
-// mounts it would get its tools to work: the search while plugins/search
-// serves and something searches (canSearch), image recognition while a
-// model sees (seer: not Off in Settings), image generation while a model
-// draws (drawer: not Off), the plugin tools while plugins/tools serves
-// and a plugin that is on gives a tool. Each is named as its own
-// initialize names it, with its path on this gateway; nothing in it is a
-// secret.
-const OwnMCPPath = "/v1/magpie/mcp"
-
-// OwnMCP is one of magpie's own MCP servers, as OwnMCPPath lists it.
-type OwnMCP struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
-	Path  string `json:"path"` // on this gateway, Streamable HTTP
-}
-
-// toolsOn is how many plugins that are on give a tool, from the note the
-// host keeps (never starting it); a variable for tests.
-var toolsOn = plugin.ToolsOn
-
 // ownMCP are magpie's own MCP servers that are on now.
-func ownMCP() []OwnMCP {
-	out := []OwnMCP{}
+func ownMCP() []mcpserver.OwnMCP {
+	out := []mcpserver.OwnMCP{}
 	if canSearch() {
-		out = append(out, OwnMCP{"magpie-web-search", "Magpie Web Search", SearchMCPPath})
+		out = append(out, mcpserver.OwnMCP{Name: "magpie-web-search", Title: "Magpie Web Search", Path: mcpserver.SearchMCPPath})
 	}
 	if _, ok := seer(); ok {
-		out = append(out, OwnMCP{"magpie-vision", "Magpie Image Recognition", VisionMCPPath})
+		out = append(out, mcpserver.OwnMCP{Name: "magpie-vision", Title: "Magpie Image Recognition", Path: mcpserver.VisionMCPPath})
 	}
 	if _, ok := drawer(); ok {
-		out = append(out, OwnMCP{imageServerName, "Magpie Image", ImageMCPPath})
+		out = append(out, mcpserver.OwnMCP{Name: mcpserver.ImageServerName, Title: "Magpie Image", Path: mcpserver.ImageMCPPath})
 	}
 	// a note that can't be read says nothing: the server is listed, and its
 	// tools/list tells
-	if n, err := toolsOn(); err != nil || n > 0 {
-		out = append(out, OwnMCP{"magpie-tools", "Magpie Plugin Tools", ToolsMCPPath})
+	if n, err := mcpserver.ToolsOn(); err != nil || n > 0 {
+		out = append(out, mcpserver.OwnMCP{Name: "magpie-tools", Title: "Magpie Plugin Tools", Path: mcpserver.ToolsMCPPath})
 	}
 	return out
 }
@@ -61,45 +34,13 @@ func ownMCP() []OwnMCP {
 func (s *Server) ownMCPList(w http.ResponseWriter, r *http.Request) {
 	// a gateway key held to some MCP servers is told of those alone
 	who := access.Caller(r.Context())
-	ss := slices.DeleteFunc(ownMCP(), func(o OwnMCP) bool { ok, _ := who.MCPServer(o.Name); return !ok })
+	ss := slices.DeleteFunc(ownMCP(), func(o mcpserver.OwnMCP) bool { ok, _ := who.MCPServer(o.Name); return !ok })
 	out := map[string]any{"servers": ss}
 	// told only to whom mcpProxy lends the sign-ins
 	if local(r) || sharedWith(r) {
-		out["signedIn"] = signedInMCP(who)
+		out["signedIn"] = mcpserver.SignedInServers(who)
 	}
 	writeJSON(w, 200, out)
-}
-
-// SignedInMCP is a server magpie is signed in to, as OwnMCPPath lists it
-// for an app that reads the Library's servers from library.json itself
-// (the community chat page, plugins#873): it showed Signed in in the
-// Library and failed to connect from the chat, which sent the server no
-// sign-in. The app matches a Library entry by its name and its URL both
-// (a sign-in to another URL under the same name is not that entry's) and,
-// for a streamable HTTP entry, calls Path on this gateway, which carries
-// magpie's sign-in to the server (mcpProxy), as an agent is given it
-// (library's through). Nothing in it is a credential: the token stays in
-// magpie, which renews it.
-type SignedInMCP struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
-	Path string `json:"path"`
-}
-
-// signedInMCP are the servers magpie is signed in to that the caller's key
-// may use.
-func signedInMCP(who access.Identity) []SignedInMCP {
-	out := []SignedInMCP{}
-	for _, m := range mcpauth.Servers() {
-		if ok, _ := who.MCPServer(m.Name); !ok {
-			continue
-		}
-		if u, err := url.Parse(m.URL); err != nil || u.Scheme != "http" && u.Scheme != "https" {
-			continue
-		}
-		out = append(out, SignedInMCP{Name: m.Name, URL: m.URL, Path: "/mcp/" + url.PathEscape(m.Name)})
-	}
-	return out
 }
 
 // OwnMCPTools are magpie's own MCP servers that are on now, Magpie
@@ -107,33 +48,26 @@ func signedInMCP(who access.Identity) []SignedInMCP {
 // of the servers and tools a gateway key may use (wakaka on Discord). The
 // plugin tools' server is listed with no tools when they can't be read:
 // it can still be given whole.
-func OwnMCPTools(ctx context.Context) []OwnMCPServer {
-	out := []OwnMCPServer{}
+func OwnMCPTools(ctx context.Context) []mcpserver.OwnMCPServer {
+	out := []mcpserver.OwnMCPServer{}
 	for _, o := range ownMCP() {
-		s := OwnMCPServer{Name: o.Name, Title: o.Title}
+		s := mcpserver.OwnMCPServer{Name: o.Name, Title: o.Title}
 		switch o.Name {
 		case "magpie-web-search":
-			s.Tools = []string{searchMCPTool, fetchMCPTool}
+			s.Tools = []string{mcpserver.SearchMCPTool, fetchMCPTool}
 		case "magpie-vision":
-			s.Tools = []string{visionMCPTool}
-		case imageServerName:
-			s.Tools = []string{GenerateImageTool, GenerateVideoTool, GenerationResultTool}
+			s.Tools = []string{mcpserver.VisionMCPTool}
+		case mcpserver.ImageServerName:
+			s.Tools = []string{mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool, mcpserver.GenerationResultTool}
 		case "magpie-tools":
-			ts, _ := servedTools(ctx)
+			ts, _ := mcpserver.ServedTools(ctx)
 			for _, t := range ts {
-				s.Tools = append(s.Tools, t.name)
+				s.Tools = append(s.Tools, t.Name)
 			}
 		}
 		out = append(out, s)
 	}
-	return append(out, OwnMCPServer{Name: "magpie-browser", Title: "Magpie Browser", Tools: []string{"browser"}})
-}
-
-// OwnMCPServer is one of magpie's own MCP servers with its tools' names.
-type OwnMCPServer struct {
-	Name  string   `json:"name"`
-	Title string   `json:"title"`
-	Tools []string `json:"tools"`
+	return append(out, mcpserver.OwnMCPServer{Name: "magpie-browser", Title: "Magpie Browser", Tools: []string{"browser"}})
 }
 
 // OwnToolDead is whether tool, at magpie's own route (SearchMCPPath,
@@ -148,12 +82,12 @@ type OwnMCPServer struct {
 // container that searches.
 func OwnToolDead(route, tool string) bool {
 	switch {
-	case route == SearchMCPPath && tool == searchMCPTool:
+	case route == mcpserver.SearchMCPPath && tool == mcpserver.SearchMCPTool:
 		return !canSearch()
-	case route == VisionMCPPath && tool == visionMCPTool:
+	case route == mcpserver.VisionMCPPath && tool == mcpserver.VisionMCPTool:
 		_, ok := seer()
 		return !ok && provider.HeldSettings().Vision != "off"
-	case route == ImageMCPPath && tool == GenerateImageTool:
+	case route == mcpserver.ImageMCPPath && tool == mcpserver.GenerateImageTool:
 		_, ok := drawer()
 		return !ok && settings.Shared().ImageGen != "off"
 	}
@@ -164,7 +98,7 @@ func OwnToolDead(route, tool string) bool {
 // hub's Version: a change gives its clients the list again.
 func OwnDeadState() string {
 	b := []byte("000")
-	for i, rt := range [][2]string{{SearchMCPPath, searchMCPTool}, {VisionMCPPath, visionMCPTool}, {ImageMCPPath, GenerateImageTool}} {
+	for i, rt := range [][2]string{{mcpserver.SearchMCPPath, mcpserver.SearchMCPTool}, {mcpserver.VisionMCPPath, mcpserver.VisionMCPTool}, {mcpserver.ImageMCPPath, mcpserver.GenerateImageTool}} {
 		if OwnToolDead(rt[0], rt[1]) {
 			b[i] = '1'
 		}
@@ -193,7 +127,7 @@ func OwnUnready(name string) string {
 			return "Image recognition is off in Settings › Models › Images: its tool says so until a model is picked there"
 		}
 		return "No model that sees images is set up yet: it reads images once a provider with one is added, and says so until then"
-	case imageServerName:
+	case mcpserver.ImageServerName:
 		if _, ok := drawer(); ok {
 			return ""
 		}

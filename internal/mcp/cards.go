@@ -19,7 +19,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -174,8 +174,8 @@ func writeCards(m map[string]hubCard) {
 // as it last listed them. A command runs in the container with its rights
 // (Program), which a gateway key held to some models or a spend limit
 // isn't given (gateway.HubVisitor).
-func hubServerOf(s *Server) gateway.HubServer {
-	out := gateway.HubServer{Name: s.Name, About: s.Note, Program: !s.Remote(), Off: s.DisabledTools, Wait: s.callWait()}
+func hubServerOf(s *Server) mcpserver.HubServer {
+	out := mcpserver.HubServer{Name: s.Name, About: s.Note, Program: !s.Remote(), Off: s.DisabledTools, Wait: s.callWait()}
 	c := cardOf(s)
 	if c == nil {
 		return out
@@ -187,7 +187,7 @@ func hubServerOf(s *Server) gateway.HubServer {
 	out.Title = c.Title
 	for _, t := range c.Tools {
 		if !slices.Contains(s.DisabledTools, t.Name) {
-			out.Tools = append(out.Tools, gateway.HubToolNote{Name: t.Name, About: t.Description})
+			out.Tools = append(out.Tools, mcpserver.HubToolNote{Name: t.Name, About: t.Description})
 		}
 	}
 	return out
@@ -196,7 +196,7 @@ func hubServerOf(s *Server) gateway.HubServer {
 // KeyMCPServers are every server of the router, by name, with its tools
 // but those turned off as it last listed them (none when it never has),
 // for the picker of the servers and tools a gateway key may use.
-func KeyMCPServers() []gateway.HubServer {
+func KeyMCPServers() []mcpserver.HubServer {
 	f, err := load()
 	if err != nil {
 		return nil

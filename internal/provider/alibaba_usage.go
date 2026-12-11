@@ -41,10 +41,6 @@ package provider
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -56,6 +52,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -250,51 +247,10 @@ func aliReadUsage(ctx context.Context, ak, sk string, site aliSite, now func() t
 
 var errAliNotLogged = fmt.Errorf("not logged in")
 
-// aliACSSign is the headers of an ACS3-HMAC-SHA256 request of the
-// control plane's RPC action to host at path, with no query and body, at
-// now with nonce: as Alibaba's own client (acs.ts signAcsRequest) signs it,
-// the signed headers sorted, content-type among them.
-func aliACSSign(ak, sk, host, path, action, version string, body []byte, now time.Time, nonce string) map[string]string {
-	sum := sha256.Sum256(body)
-	hashed := hex.EncodeToString(sum[:])
-	h := map[string]string{
-		"host":                  host,
-		"x-acs-action":          action,
-		"x-acs-version":         version,
-		"x-acs-date":            now.UTC().Format("2006-01-02T15:04:05Z"),
-		"x-acs-signature-nonce": nonce,
-		"x-acs-content-sha256":  hashed,
-		"content-type":          "application/json",
-	}
-	keys := make([]string, 0, len(h))
-	for k := range h {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var ch strings.Builder
-	for _, k := range keys {
-		ch.WriteString(k + ":" + h[k] + "\n")
-	}
-	signed := strings.Join(keys, ";")
-	canonical := strings.Join([]string{http.MethodPost, path, "", ch.String(), signed, hashed}, "\n")
-	csum := sha256.Sum256([]byte(canonical))
-	toSign := "ACS3-HMAC-SHA256\n" + hex.EncodeToString(csum[:])
-	m := hmac.New(sha256.New, []byte(sk))
-	m.Write([]byte(toSign))
-	h["authorization"] = "ACS3-HMAC-SHA256 Credential=" + ak + ",SignedHeaders=" + signed + ",Signature=" + hex.EncodeToString(m.Sum(nil))
-	return h
-}
-
-func aliNonce() string {
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
 // aliMintToken makes the console token from the access key. The access
 // key is sent nowhere but modelstudio.<region>.aliyuncs.com.
 func aliMintToken(ctx context.Context, ak, sk string, site aliSite, now time.Time) (string, error) {
-	h := aliACSSign(ak, sk, site.mint, aliACSPath, aliACSAction, aliACSVersion, nil, now, aliNonce())
+	h := cloudsign.ACS3(ak, sk, site.mint, aliACSPath, aliACSAction, aliACSVersion, nil, now, cloudsign.Nonce())
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+site.mint+aliACSPath, nil)
 	if err != nil {
 		return "", err

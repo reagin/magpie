@@ -14,13 +14,14 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/agentenv"
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 // the signature is fixed by the algorithm: this one was made by hand with
 // openssl from the canonical request below
 func TestAliACSSignIsACS3(t *testing.T) {
 	now := time.Date(2026, 11, 12, 1, 2, 3, 0, time.UTC)
-	h := aliACSSign("AKID", "SECRET", "modelstudio.cn-beijing.aliyuncs.com", aliACSPath, aliACSAction, aliACSVersion, nil, now, "nonce1")
+	h := cloudsign.ACS3("AKID", "SECRET", "modelstudio.cn-beijing.aliyuncs.com", aliACSPath, aliACSAction, aliACSVersion, nil, now, "nonce1")
 	const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	if h["x-acs-content-sha256"] != empty || h["x-acs-date"] != "2026-11-12T01:02:03Z" {
 		t.Fatalf("%v", h)
@@ -32,7 +33,7 @@ func TestAliACSSignIsACS3(t *testing.T) {
 		t.Fatalf("Authorization %q", auth)
 	}
 	// another secret, another signature
-	if aliACSSign("AKID", "OTHER", "modelstudio.cn-beijing.aliyuncs.com", aliACSPath, aliACSAction, aliACSVersion, nil, now, "nonce1")["authorization"] == auth {
+	if cloudsign.ACS3("AKID", "OTHER", "modelstudio.cn-beijing.aliyuncs.com", aliACSPath, aliACSAction, aliACSVersion, nil, now, "nonce1")["authorization"] == auth {
 		t.Fatal("the secret doesn't sign")
 	}
 }
@@ -109,7 +110,7 @@ func TestAliPlanQuotas(t *testing.T) {
 				return
 			}
 			date, _ := time.Parse("2006-01-02T15:04:05Z", r.Header.Get("x-acs-date"))
-			want := aliACSSign("AK1", "SK1", host, aliACSPath, aliACSAction, aliACSVersion, nil, date, r.Header.Get("x-acs-signature-nonce"))["authorization"]
+			want := cloudsign.ACS3("AK1", "SK1", host, aliACSPath, aliACSAction, aliACSVersion, nil, date, r.Header.Get("x-acs-signature-nonce"))["authorization"]
 			if auth != want {
 				w.WriteHeader(http.StatusForbidden)
 				io.WriteString(w, `{"Code":"SignatureDoesNotMatch","Message":"bad"}`)

@@ -1,4 +1,4 @@
-package provider
+package cloudsign
 
 import (
 	"net/http"
@@ -12,21 +12,21 @@ import (
 // in it, a Date header, and a query with a name alone and one with values.
 func TestSigV4Vectors(t *testing.T) {
 	const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-	suite := Signer{ID: "AKIDEXAMPLE", Secret: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", Region: "us-east-1", Service: "service"}
-	s3doc := Signer{ID: "AKIAIOSFODNN7EXAMPLE", Secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", Region: "us-east-1", Service: "s3"}
+	suite := SigV4{ID: "AKIDEXAMPLE", Secret: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", Region: "us-east-1", Service: "service"}
+	s3doc := SigV4{ID: "AKIAIOSFODNN7EXAMPLE", Secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", Region: "us-east-1", Service: "s3"}
 	suiteAt := time.Date(2015, 8, 30, 12, 36, 0, 0, time.UTC)
 	botoAt := time.Date(2026, 11, 24, 20, 35, 19, 0, time.UTC)
 	const stsToken = "AQoDYXdzEPT//////////wEXAMPLEtc764bNrC9SAPBSM22wDOk4x4HIZ8j4FZTwdQWLWsKWHGBuFqwAeMicRXmxfpSPfIeoIYRqTflfKD8YUuwthAx7mSEI/qkPpKPi/kMcGdQrmGdeehM4IC1NtBmUpp2wUE8phUZampKsburEDy0KPkyQDYwT7WZ0wq5VSXDvp75YU9HFvlRd8Tx6q6fE8YQcHNVXAkiY9q6d+xo0rKwT38xVqr7ZD0u0iPPkUL64lIZbqBAz+scqKmlzm8FDrypNC9Yjc8fPOLn9FX9KSYvKTr4rvx3iSIlTJabIQwj2ICCR/oLxBA=="
-	withToken := func(s Signer, tok string) Signer { s.Token = tok; return s }
-	few := func(s Signer) Signer { s.Few = true; return s }
-	bedrock := func(region, service string) Signer {
-		return Signer{ID: "AKIDEXAMPLE", Secret: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", Token: "FQoGZXIvYXdzEXAMPLETOKEN",
+	withToken := func(s SigV4, tok string) SigV4 { s.Token = tok; return s }
+	few := func(s SigV4) SigV4 { s.Few = true; return s }
+	bedrock := func(region, service string) SigV4 {
+		return SigV4{ID: "AKIDEXAMPLE", Secret: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", Token: "FQoGZXIvYXdzEXAMPLETOKEN",
 			Region: region, Service: service, Few: true, Twice: true}
 	}
 	s3At := time.Date(2013, 5, 24, 0, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
 		name    string
-		s       Signer
+		s       SigV4
 		at      time.Time
 		method  string
 		url     string

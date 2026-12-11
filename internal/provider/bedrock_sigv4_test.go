@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 // #7687: Bedrock with an AWS access key in place of its API key. Its
@@ -194,8 +196,8 @@ func awsCheck(r *http.Request, body []byte, id, secret, region, service string) 
 	}
 	again, _ := http.NewRequest(r.Method, "http://"+r.Host+r.URL.RequestURI(), nil)
 	again.Header.Set("X-Amz-Security-Token", r.Header.Get("X-Amz-Security-Token"))
-	Signer{ID: id, Secret: secret, Token: r.Header.Get("X-Amz-Security-Token"), Region: region, Service: service, Few: true, Twice: true}.
-		Sign(again, Hash(body), at)
+	cloudsign.SigV4{ID: id, Secret: secret, Token: r.Header.Get("X-Amz-Security-Token"), Region: region, Service: service, Few: true, Twice: true}.
+		Sign(again, cloudsign.Hash(body), at)
 	if got, want := r.Header.Get("Authorization"), again.Header.Get("Authorization"); got != want {
 		return "signature " + got + ", want " + want
 	}

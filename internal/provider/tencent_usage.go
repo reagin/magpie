@@ -28,7 +28,6 @@ package provider
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,6 +37,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 const (
@@ -363,31 +364,6 @@ func (t tencentPlan) window(now time.Time) (QuotaWindow, bool) {
 	return w, true
 }
 
-// tc3Sign is the Authorization header of a POST to host's "/" with payload
-// for action, at ts, as Tencent Cloud's TC3-HMAC-SHA256 makes it with the
-// headers tencentAPICall sends: Content-Type, Host and X-TC-Action signed.
-func tc3Sign(secretID, secretKey, service, host, action string, payload []byte, ts time.Time) string {
-	date := ts.UTC().Format("2006-01-02")
-	const signed = "content-type;host;x-tc-action"
-	canonical := strings.Join([]string{
-		http.MethodPost,
-		"/",
-		"",
-		"content-type:" + tcContentType + "\n" +
-			"host:" + host + "\n" +
-			"x-tc-action:" + strings.ToLower(action) + "\n",
-		signed,
-		volcHex(payload),
-	}, "\n")
-	scope := date + "/" + service + "/tc3_request"
-	toSign := strings.Join([]string{"TC3-HMAC-SHA256", strconv.FormatInt(ts.Unix(), 10), scope, volcHex([]byte(canonical))}, "\n")
-	key := volcMAC([]byte("TC3"+secretKey), date)
-	key = volcMAC(key, service)
-	key = volcMAC(key, "tc3_request")
-	sig := hex.EncodeToString(volcMAC(key, toSign))
-	return "TC3-HMAC-SHA256 Credential=" + secretID + "/" + scope + ", SignedHeaders=" + signed + ", Signature=" + sig
-}
-
 // tencentAPICall asks TokenHub's cloud API action in region with params,
 // signed with the SecretId and SecretKey, and gives the reply's body. The
 // key is sent nowhere but tokenhub.tencentcloudapi.com. Tencent answers an
@@ -406,7 +382,7 @@ func tencentAPICall(ctx context.Context, secretID, secretKey, region, action str
 	req.Header.Set("X-TC-Version", tcAPIVersion)
 	req.Header.Set("X-TC-Region", region)
 	req.Header.Set("X-TC-Timestamp", strconv.FormatInt(now.Unix(), 10))
-	req.Header.Set("Authorization", tc3Sign(secretID, secretKey, tcAPIService, tcAPIHost, action, body, now))
+	req.Header.Set("Authorization", cloudsign.TC3(secretID, secretKey, tcAPIService, tcAPIHost, action, tcContentType, body, now))
 	res, err := Keyed(http.DefaultClient).Do(req)
 	if err != nil {
 		return nil, err

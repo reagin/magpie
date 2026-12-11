@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/agentenv"
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 // The signature is the one Tencent Cloud's signing doc (api/213/30654)
@@ -23,18 +24,18 @@ func TestTC3SignMatchesDoc(t *testing.T) {
 	// the doc sends the name as JSON escapes (a backslash and u672a…), not UTF-8
 	esc := strings.ReplaceAll("#u672a#u547d#u540d", "#", `\`)
 	payload := []byte(`{"Limit": 1, "Filters": [{"Values": ["` + esc + `"], "Name": "instance-name"}]}`)
-	if got := volcHex(payload); got != "35e9c5b0e3ae67532d3c9f17ead6c90222632e5b1ff7f6e89887f1398934f064" {
+	if got := cloudsign.Hash(payload); got != "35e9c5b0e3ae67532d3c9f17ead6c90222632e5b1ff7f6e89887f1398934f064" {
 		t.Fatalf("payload hash %s", got)
 	}
 	id, key := "AKID"+strings.Repeat("*", 32), strings.Repeat("*", 32)
-	got := tc3Sign(id, key, "cvm", "cvm.tencentcloudapi.com", "DescribeInstances", payload, time.Unix(1551113065, 0))
+	got := cloudsign.TC3(id, key, "cvm", "cvm.tencentcloudapi.com", "DescribeInstances", tcContentType, payload, time.Unix(1551113065, 0))
 	want := "TC3-HMAC-SHA256 Credential=" + id + "/2019-02-25/cvm/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=10b1a37a7301a02ca19a647ad722d5e43b4b3cff309d421d85b46093f6ab6c4f"
 	if got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)
 	}
 	// a time in another zone signs with the UTC date
 	cst := time.Unix(1551113065, 0).In(time.FixedZone("CST", 8*3600))
-	if tc3Sign(id, key, "cvm", "cvm.tencentcloudapi.com", "DescribeInstances", payload, cst) != want {
+	if cloudsign.TC3(id, key, "cvm", "cvm.tencentcloudapi.com", "DescribeInstances", tcContentType, payload, cst) != want {
 		t.Error("CST time signed differently")
 	}
 }
@@ -162,7 +163,7 @@ func TestTencentPlanQuotas(t *testing.T) {
 		cred, _, _ := strings.Cut(strings.TrimPrefix(auth, "TC3-HMAC-SHA256 Credential="), "/")
 		ts, _ := strconv.ParseInt(r.Header.Get("X-TC-Timestamp"), 10, 64)
 		region := r.Header.Get("X-TC-Region")
-		if want := tc3Sign(cred, secrets[cred], "tokenhub", tcAPIHost, action, body, time.Unix(ts, 0)); cred == "AKIDbad" || auth != want {
+		if want := cloudsign.TC3(cred, secrets[cred], "tokenhub", tcAPIHost, action, tcContentType, body, time.Unix(ts, 0)); cred == "AKIDbad" || auth != want {
 			io.WriteString(w, `{"Response":{"Error":{"Code":"AuthFailure.SignatureFailure","Message":"The provided credentials could not be validated."},"RequestId":"e1"}}`)
 			return
 		}

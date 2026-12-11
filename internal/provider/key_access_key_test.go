@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 // volcAccountsFake is Ark's control plane for several accounts: each
@@ -40,7 +42,7 @@ func volcAccountsFake(t *testing.T, secrets map[string]string, used map[string]f
 		ak, region, action := parts[0], parts[2], r.URL.Query().Get("Action")
 		xDate, _ := time.Parse("20060102T150405Z", r.Header.Get("X-Date"))
 		sk, known := secrets[ak]
-		if want, _, _ := volcSign(ak, sk, region, r.URL.Query(), body, xDate); !known || auth != want {
+		if want, _, _ := cloudsign.Volc(ak, sk, region, volcService, volcOpenAPIHost, volcContentType, r.URL.Query(), body, xDate); !known || auth != want {
 			w.WriteHeader(http.StatusUnauthorized)
 			io.WriteString(w, `{"ResponseMetadata":{"Action":"`+action+`","Error":{"Code":"SignatureDoesNotMatch","Message":"The request signature we calculated does not match"}}}`)
 			return

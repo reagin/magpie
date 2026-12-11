@@ -1,7 +1,4 @@
-// Package sigv4 signs a request with AWS Signature Version 4: by hand, a
-// few dozen lines, rather than an SDK, for S3-compatible sync (davsync)
-// and Amazon Bedrock's access keys (provider).
-package provider
+package cloudsign
 
 import (
 	"crypto/hmac"
@@ -15,8 +12,9 @@ import (
 	"time"
 )
 
-// Signer is a credential and where it is used.
-type Signer struct {
+// SigV4 is an AWS credential and where it is used, signing a request
+// with AWS Signature Version 4.
+type SigV4 struct {
 	ID, Secret string
 	// Token is a temporary credential's session token, sent (and signed)
 	// in X-Amz-Security-Token; "" for a long-term access key
@@ -37,7 +35,7 @@ type Signer struct {
 // x-amz-* alone) and its host. payload is the body's SHA-256, in hex
 // (Hash); an S3 server wants it in X-Amz-Content-Sha256 too, which the
 // caller sets.
-func (s Signer) Sign(req *http.Request, payload string, t time.Time) {
+func (s SigV4) Sign(req *http.Request, payload string, t time.Time) {
 	stamp := t.UTC().Format("20060102T150405Z")
 	day := stamp[:8]
 	req.Header.Set("X-Amz-Date", stamp)
@@ -87,7 +85,8 @@ func (s Signer) Sign(req *http.Request, payload string, t time.Time) {
 		", SignedHeaders="+signed+", Signature="+hex.EncodeToString(mac(key, toSign)))
 }
 
-// Hash is b's SHA-256, in hex: a payload's hash for Sign.
+// Hash is b's SHA-256, in hex: a payload's hash, as every signer here
+// hashes one.
 func Hash(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])

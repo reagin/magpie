@@ -18,9 +18,6 @@ package provider
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,6 +27,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 const (
@@ -240,61 +239,14 @@ func volcHead(raw []byte) string {
 	return s
 }
 
-// volcSign is the Authorization header of a POST to the control plane's
-// "/" with query and body, at now, as volc-sdk-golang's GetSignRequest
-// makes it for the headers volcOpenAPICall sends: Content-Type, Host,
-// X-Content-Sha256 and X-Date, signed in that (sorted) order.
-func volcSign(ak, sk, region string, query url.Values, body []byte, now time.Time) (auth, xDate, contentSHA string) {
-	xDate = now.UTC().Format("20060102T150405Z")
-	date := xDate[:8]
-	contentSHA = volcHex(body)
-	const signed = "content-type;host;x-content-sha256;x-date"
-	canonical := strings.Join([]string{
-		http.MethodPost,
-		"/",
-		volcQuery(query),
-		"content-type:" + volcContentType + "\n" +
-			"host:" + volcOpenAPIHost + "\n" +
-			"x-content-sha256:" + contentSHA + "\n" +
-			"x-date:" + xDate + "\n",
-		signed,
-		contentSHA,
-	}, "\n")
-	scope := date + "/" + region + "/" + volcService + "/request"
-	toSign := strings.Join([]string{"HMAC-SHA256", xDate, scope, volcHex([]byte(canonical))}, "\n")
-	key := volcMAC([]byte(sk), date)
-	for _, s := range []string{region, volcService, "request"} {
-		key = volcMAC(key, s)
-	}
-	sig := hex.EncodeToString(volcMAC(key, toSign))
-	return "HMAC-SHA256 Credential=" + ak + "/" + scope + ", SignedHeaders=" + signed + ", Signature=" + sig, xDate, contentSHA
-}
-
-// volcQuery is a query as the SDK signs and sends it: sorted by key,
-// percent-encoded, a space as %20 (its normquery).
-func volcQuery(v url.Values) string {
-	return strings.ReplaceAll(v.Encode(), "+", "%20")
-}
-
-func volcMAC(key []byte, s string) []byte {
-	m := hmac.New(sha256.New, key)
-	m.Write([]byte(s))
-	return m.Sum(nil)
-}
-
-func volcHex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
-}
-
 // volcOpenAPICall asks the control plane's action, signed with the access
 // key ak and its Secret sk, and gives the reply's body. The access key is
 // sent nowhere but open.volcengineapi.com.
 func volcOpenAPICall(ctx context.Context, ak, sk, region, action string, now time.Time) ([]byte, error) {
 	query := url.Values{"Action": {action}, "Version": {volcAPIVersion}}
 	body := []byte("{}")
-	auth, xDate, contentSHA := volcSign(ak, sk, region, query, body, now)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+volcOpenAPIHost+"/?"+volcQuery(query), strings.NewReader(string(body)))
+	auth, xDate, contentSHA := cloudsign.Volc(ak, sk, region, volcService, volcOpenAPIHost, volcContentType, query, body, now)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+volcOpenAPIHost+"/?"+cloudsign.Query(query), strings.NewReader(string(body)))
 	if err != nil {
 		return nil, err
 	}

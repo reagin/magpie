@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 // SignsWithAccessKey reports whether p is Amazon Bedrock (its runtime or
@@ -56,7 +58,7 @@ func (p Provider) signAWS(req *http.Request, body []byte) error {
 		h.Write(b)
 	}
 	region, service := p.awsScope(req.URL.Host)
-	Signer{ID: p.AccessKeyID, Secret: p.SecretAccessKey, Token: p.SessionToken,
+	cloudsign.SigV4{ID: p.AccessKeyID, Secret: p.SecretAccessKey, Token: p.SessionToken,
 		Region: region, Service: service, Few: true, Twice: true}.Sign(req, hex.EncodeToString(h.Sum(nil)), awsNow())
 	return nil
 }

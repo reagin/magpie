@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -40,8 +41,8 @@ func (b *signedBedrock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		again, _ := http.NewRequest(r.Method, "http://"+r.Host+r.URL.RequestURI(), nil)
 		again.Header.Set("X-Amz-Security-Token", b.token)
-		provider.Signer{ID: b.id, Secret: b.secret, Token: b.token, Region: "us-east-1", Service: "bedrock", Few: true, Twice: true}.
-			Sign(again, provider.Hash(body), at)
+		cloudsign.SigV4{ID: b.id, Secret: b.secret, Token: b.token, Region: "us-east-1", Service: "bedrock", Few: true, Twice: true}.
+			Sign(again, cloudsign.Hash(body), at)
 		if got, want := r.Header.Get("Authorization"), again.Header.Get("Authorization"); got != want {
 			why = "signature " + got + ", want " + want
 		}

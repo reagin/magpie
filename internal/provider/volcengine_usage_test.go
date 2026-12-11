@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/agentenv"
+	"github.com/yetone/magpie/internal/platform/cloudsign"
 )
 
 // The signature is the one Volcengine's own SDK makes: these were made by
@@ -26,7 +27,7 @@ func TestVolcSignMatchesSDK(t *testing.T) {
 		{"cn-beijing", "GetCodingPlanUsage", "deb80c0cd8bd77768ca40f6d47c7204621c0994428f6ab77e23b76e15dc4c047"},
 		{"cn-shanghai", "GetAFPUsage", "8a241be0996c93de4dfcd9e8b1db37494bf63170804fcaebe8380ff7dca2bb23"},
 	} {
-		auth, xDate, sha := volcSign("AKLTexample", "c2VjcmV0LWV4YW1wbGU=", c.region,
+		auth, xDate, sha := cloudsign.Volc("AKLTexample", "c2VjcmV0LWV4YW1wbGU=", c.region, volcService, volcOpenAPIHost, volcContentType,
 			url.Values{"Action": {c.action}, "Version": {"2024-01-01"}}, []byte("{}"), now)
 		want := "HMAC-SHA256 Credential=AKLTexample/20261009/" + c.region + "/ark/request, SignedHeaders=content-type;host;x-content-sha256;x-date, Signature=" + c.sig
 		if auth != want {
@@ -38,7 +39,7 @@ func TestVolcSignMatchesSDK(t *testing.T) {
 	}
 	// a time in another zone signs as the same instant in UTC
 	cst := time.Date(2026, 10, 9, 16, 30, 15, 0, time.FixedZone("CST", 8*3600))
-	if _, xDate, _ := volcSign("a", "b", "cn-beijing", url.Values{}, nil, cst); xDate != "20261009T083015Z" {
+	if _, xDate, _ := cloudsign.Volc("a", "b", "cn-beijing", volcService, volcOpenAPIHost, volcContentType, url.Values{}, nil, cst); xDate != "20261009T083015Z" {
 		t.Errorf("X-Date in CST: %s", xDate)
 	}
 }
@@ -142,7 +143,7 @@ func TestVolcPlanQuotas(t *testing.T) {
 		}
 		ak, region, action := parts[0], parts[2], r.URL.Query().Get("Action")
 		xDate, _ := time.Parse("20060102T150405Z", r.Header.Get("X-Date"))
-		want, _, _ := volcSign(ak, secrets[ak], region, r.URL.Query(), body, xDate)
+		want, _, _ := cloudsign.Volc(ak, secrets[ak], region, volcService, volcOpenAPIHost, volcContentType, r.URL.Query(), body, xDate)
 		if ak == "AKbad" || auth != want || r.Header.Get("Content-Type") != "application/json" {
 			w.WriteHeader(http.StatusUnauthorized)
 			io.WriteString(w, `{"ResponseMetadata":{"Action":"`+action+`","Error":{"Code":"SignatureDoesNotMatch","Message":"The request signature we calculated does not match"}}}`)

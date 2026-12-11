@@ -42,7 +42,7 @@ type ResultLines struct {
 	Res  *claudeRun
 	Done func()
 	// sid is the session the helper said it runs (its init's session_id)
-	Sid string
+	SID string
 }
 
 func (w *ResultLines) Write(p []byte) (int, error) {
@@ -58,7 +58,7 @@ func (w *ResultLines) Write(p []byte) (int, error) {
 		var r claudeRun
 		if json.Unmarshal(w.buf[:i], &r) == nil {
 			if r.SessionID != "" {
-				w.Sid = r.SessionID
+				w.SID = r.SessionID
 			}
 			if r.Type == "result" {
 				w.Res = &r

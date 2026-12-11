@@ -503,7 +503,7 @@ func (s *Server) imageMCPResult(r *http.Request, id string) map[string]any {
 // imageMCPStart runs draw as a job started by key, in a call that is use.
 func (s *Server) imageMCPStart(key string, use *mcpserver.Use, draw func() map[string]any) *mcpserver.ImageJob {
 	st := &s.imageStore
-	j := &mcpserver.ImageJob{Id: "img_" + mcpserver.RandomHex(12), Key: key, Started: time.Now(), Done: make(chan struct{}), Use: use}
+	j := &mcpserver.ImageJob{ID: "img_" + mcpserver.RandomHex(12), Key: key, Started: time.Now(), Done: make(chan struct{}), Use: use}
 	st.Mu.Lock()
 	if st.Jobs == nil {
 		st.Jobs = map[string]*mcpserver.ImageJob{}
@@ -517,7 +517,7 @@ func (s *Server) imageMCPStart(key string, use *mcpserver.Use, draw func() map[s
 		default:
 		}
 	}
-	st.Jobs[j.Id] = j
+	st.Jobs[j.ID] = j
 	st.Running.Add(1)
 	st.Mu.Unlock()
 	go func() {
@@ -543,7 +543,7 @@ func (s *Server) imageMCPAwait(r *http.Request, j *mcpserver.ImageJob) map[strin
 	case <-r.Context().Done():
 	}
 	return mcpserver.WithMeta(mcpserver.ToolResult(fmt.Sprintf("The image is still being made (%d s so far; it can take a few minutes). It goes on without this call. "+
-		"Don't ask for it again: call %s with id %q to wait for it and get it.\n", int(time.Since(j.Started)/time.Second), mcpserver.GenerationResultTool, j.Id), false), mcpserver.PendingMeta, j.Id)
+		"Don't ask for it again: call %s with id %q to wait for it and get it.\n", int(time.Since(j.Started)/time.Second), mcpserver.GenerationResultTool, j.ID), false), mcpserver.PendingMeta, j.ID)
 }
 
 // imageMCPKeepFile keeps img for an hour, for key, and is its file's name

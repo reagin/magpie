@@ -22,9 +22,9 @@ func checkinAtSet(t *testing.T, at string) {
 // pluginCheckinClaims is a plugin provider whose one account's check-in
 // claims at each ask, with until (none when nil) after it, counting asks.
 func pluginCheckinClaims(id string, until func(time.Time) time.Time, now *time.Time, calls *int) pluginCheckinProvider {
-	return pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) WorkBuddyCheckin {
+	return pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) Checkin {
 		*calls++
-		r := WorkBuddyCheckin{Outcome: CheckinClaimed, Credit: 1}
+		r := Checkin{Outcome: CheckinClaimed, Credit: 1}
 		if until != nil {
 			r.ValidUntil = until(*now)
 		}
@@ -82,7 +82,7 @@ func TestCheckinAtTimeOfDay(t *testing.T) {
 			days := map[string]bool{}
 			for i, a := range asked {
 				if i == 0 && tc.catchUp {
-					days[wbCheckinDay(a)] = true
+					days[checkinDay(a)] = true
 					continue
 				}
 				if got := a.In(beijing).Format("15:04"); got != tc.want {
@@ -91,7 +91,7 @@ func TestCheckinAtTimeOfDay(t *testing.T) {
 				if tc.at != "" && a.Format("15:04") != tc.at {
 					t.Fatalf("asked at %s on the computer's clock, want %s", a.Format("15:04"), tc.at)
 				}
-				day := wbCheckinDay(a)
+				day := checkinDay(a)
 				if days[day] {
 					t.Fatalf("asked twice on Beijing %s: %v", day, asked)
 				}
@@ -100,8 +100,8 @@ func TestCheckinAtTimeOfDay(t *testing.T) {
 			// every Beijing day from the first ask's to the last's
 			first, last := asked[0].In(beijing), asked[len(asked)-1].In(beijing)
 			for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
-				if !days[wbCheckinDay(d)] {
-					t.Fatalf("Beijing %s skipped: %v", wbCheckinDay(d), asked)
+				if !days[checkinDay(d)] {
+					t.Fatalf("Beijing %s skipped: %v", checkinDay(d), asked)
 				}
 			}
 			if len(days) < 3 {

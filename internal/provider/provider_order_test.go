@@ -3,6 +3,8 @@ package provider
 import (
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // #499: a provider added later can be put first. The order is the list's
@@ -123,16 +125,16 @@ func TestOrderKeepsAPluginsPlaceByEitherID(t *testing.T) {
 		return out
 	}
 	// put in order where both were moved: workbuddy-ai, workbuddy
-	order := []string{WorkBuddyAIID, "workbuddy", "zhipu", "deepseek"}
+	order := []string{workbuddy.AIID, "workbuddy", "zhipu", "deepseek"}
 	// here neither is moved, so the plugin signed in under its own id
-	got := ids(ordered(ps("zhipu", "deepseek", "workbuddy-plugin", WorkBuddyAIID+"-plugin"), order))
-	if want := []string{WorkBuddyAIID + "-plugin", "workbuddy-plugin", "zhipu", "deepseek"}; !slices.Equal(got, want) {
+	got := ids(ordered(ps("zhipu", "deepseek", "workbuddy-plugin", workbuddy.AIID+"-plugin"), order))
+	if want := []string{workbuddy.AIID + "-plugin", "workbuddy-plugin", "zhipu", "deepseek"}; !slices.Equal(got, want) {
 		t.Fatalf("not moved here: %v, want %v", got, want)
 	}
 	// and the other way round
-	order = []string{"workbuddy-plugin", WorkBuddyAIID + "-plugin", "zhipu"}
-	got = ids(ordered(ps("zhipu", WorkBuddyAIID, "workbuddy"), order))
-	if want := []string{"workbuddy", WorkBuddyAIID, "zhipu"}; !slices.Equal(got, want) {
+	order = []string{"workbuddy-plugin", workbuddy.AIID + "-plugin", "zhipu"}
+	got = ids(ordered(ps("zhipu", workbuddy.AIID, "workbuddy"), order))
+	if want := []string{"workbuddy", workbuddy.AIID, "zhipu"}; !slices.Equal(got, want) {
 		t.Fatalf("moved here: %v, want %v", got, want)
 	}
 	// an id the order names itself wins over its counterpart's place
@@ -159,9 +161,9 @@ func TestSyncedOrderKeepsAPluginsPlaceNamedBoth(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	plug := WorkBuddyAIID + "-plugin"
+	plug := workbuddy.AIID + "-plugin"
 	// this computer's order, as it had it: WorkBuddy AI last
-	if err := MirrorOrder([]string{"zhipu", "deepseek", WorkBuddyAIID}); err != nil {
+	if err := MirrorOrder([]string{"zhipu", "deepseek", workbuddy.AIID}); err != nil {
 		t.Fatal(err)
 	}
 	// the other computer put it first, under its plugin's id
@@ -169,26 +171,26 @@ func TestSyncedOrderKeepsAPluginsPlaceNamedBoth(t *testing.T) {
 		t.Fatal(err)
 	}
 	order, _ := StoredOrder()
-	if want := []string{plug, "zhipu", "deepseek", WorkBuddyAIID}; !slices.Equal(order, want) {
+	if want := []string{plug, "zhipu", "deepseek", workbuddy.AIID}; !slices.Equal(order, want) {
 		t.Fatalf("mirrored: %v, want %v", order, want)
 	}
 	var got []string
-	for _, p := range ordered([]Provider{{ID: "zhipu"}, {ID: "deepseek"}, {ID: WorkBuddyAIID}}, order) {
+	for _, p := range ordered([]Provider{{ID: "zhipu"}, {ID: "deepseek"}, {ID: workbuddy.AIID}}, order) {
 		got = append(got, p.ID)
 	}
-	if want := []string{WorkBuddyAIID, "zhipu", "deepseek"}; !slices.Equal(got, want) {
+	if want := []string{workbuddy.AIID, "zhipu", "deepseek"}; !slices.Equal(got, want) {
 		t.Fatalf("listed: %v, want %v", got, want)
 	}
 	// where both are providers here, each keeps its own place
 	got = nil
-	for _, p := range ordered([]Provider{{ID: "zhipu"}, {ID: "deepseek"}, {ID: WorkBuddyAIID}, {ID: plug}}, order) {
+	for _, p := range ordered([]Provider{{ID: "zhipu"}, {ID: "deepseek"}, {ID: workbuddy.AIID}, {ID: plug}}, order) {
 		got = append(got, p.ID)
 	}
-	if want := []string{plug, "zhipu", "deepseek", WorkBuddyAIID}; !slices.Equal(got, want) {
+	if want := []string{plug, "zhipu", "deepseek", workbuddy.AIID}; !slices.Equal(got, want) {
 		t.Fatalf("both here: %v, want %v", got, want)
 	}
 	synced := []Provider{{ID: plug, Models: []string{"m"}}, {ID: "commandcode-plan-plugin", Models: []string{"m"}}}
-	if left := notSignedIn(synced, map[string]bool{WorkBuddyAIID: true}); !slices.Equal(left, []string{"commandcode-plan-plugin"}) {
+	if left := notSignedIn(synced, map[string]bool{workbuddy.AIID: true}); !slices.Equal(left, []string{"commandcode-plan-plugin"}) {
 		t.Fatalf("not signed in here: %v, want only commandcode-plan-plugin", left)
 	}
 }

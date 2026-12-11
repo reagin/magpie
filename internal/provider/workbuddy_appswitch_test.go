@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // wbSessionBytes is an auth file as WorkBuddy writes it, plain.
@@ -33,9 +35,9 @@ func wbSessionBytes(uid, nickname, refresh string, refreshExpires int64) []byte 
 
 // wbAppWrite writes the app's auth file as the app would, at a time
 // later than anything written before it in the test.
-func wbAppWrite(t *testing.T, w *wbSite, b []byte, mode os.FileMode, at time.Time) {
+func wbAppWrite(t *testing.T, w *workbuddy.Site, b []byte, mode os.FileMode, at time.Time) {
 	t.Helper()
-	p := wbAuthPath(w)
+	p := workbuddy.AuthPath(w)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -48,12 +50,12 @@ func wbAppWrite(t *testing.T, w *wbSite, b []byte, mode os.FileMode, at time.Tim
 
 func wbFresh(t *testing.T) {
 	sandboxHome(t)
-	wbAppMu.Lock()
-	wbAppSeen = map[string]string{}
-	wbAppMu.Unlock()
+	workbuddy.AppMu.Lock()
+	workbuddy.AppSeen = map[string]string{}
+	workbuddy.AppMu.Unlock()
 }
 
-func signInsSaid(ls []AppSignIn) string {
+func signInsSaid(ls []workbuddy.AppSignIn) string {
 	var s []string
 	for _, l := range ls {
 		x := l.User
@@ -76,31 +78,31 @@ func TestAppSignInSwitchPutsTheAccountBack(t *testing.T) {
 	now := time.Now().Add(-time.Hour)
 	later := time.Now().Add(-30*time.Minute).UnixMilli() + 86_400_000*30
 	a := wbSessionBytes("uid-aaaa", "Alice", "rt-a1", later)
-	wbAppWrite(t, wbCN, a, 0o644, now)
+	wbAppWrite(t, workbuddy.CN, a, 0o644, now)
 	if got := signInsSaid(AppSignIns("workbuddy")); got != "Alice*" {
 		t.Fatalf("after Alice signed in: %q", got)
 	}
 	b1 := wbSessionBytes("uid-bbbb", "Bob", "rt-b1", later)
-	wbAppWrite(t, wbCN, b1, 0o644, now.Add(time.Minute))
+	wbAppWrite(t, workbuddy.CN, b1, 0o644, now.Add(time.Minute))
 	if got := signInsSaid(AppSignIns("workbuddy")); got != "Alice,Bob*" {
 		t.Fatalf("after Bob signed in: %q", got)
 	}
 	// the app renews Bob's sign-in, and magpie hasn't read it since: the
 	// switch reads it first
 	b2 := wbSessionBytes("uid-bbbb", "Bob", "rt-b2", later)
-	wbAppWrite(t, wbCN, b2, 0o644, now.Add(2*time.Minute))
+	wbAppWrite(t, workbuddy.CN, b2, 0o644, now.Add(2*time.Minute))
 	if err := SwitchAppSignIn("workbuddy", "alice"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(wbAuthPath(wbCN))
+	got, _ := os.ReadFile(workbuddy.AuthPath(workbuddy.CN))
 	if !bytes.Equal(got, a) {
 		t.Fatalf("the app's file isn't Alice's bytes:\n%s", got)
 	}
 	if runtime.GOOS != "windows" {
-		if fi, _ := os.Stat(wbAuthPath(wbCN)); fi.Mode().Perm() != 0o644 {
+		if fi, _ := os.Stat(workbuddy.AuthPath(workbuddy.CN)); fi.Mode().Perm() != 0o644 {
 			t.Errorf("mode %v, want the app's 0644 kept", fi.Mode().Perm())
 		}
-		if fi, _ := os.Stat(wbCopyPath(wbCN, "uid-bbbb")); fi.Mode().Perm() != 0o600 {
+		if fi, _ := os.Stat(workbuddy.CopyPath(workbuddy.CN, "uid-bbbb")); fi.Mode().Perm() != 0o600 {
 			t.Errorf("magpie's copy is %v, want 0600", fi.Mode().Perm())
 		}
 	}
@@ -110,12 +112,12 @@ func TestAppSignInSwitchPutsTheAccountBack(t *testing.T) {
 	if err := SwitchAppSignIn("workbuddy", "Bob"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = os.ReadFile(wbAuthPath(wbCN))
+	got, _ = os.ReadFile(workbuddy.AuthPath(workbuddy.CN))
 	if !bytes.Equal(got, b2) {
 		t.Fatalf("Bob came back as an older sign-in than the app last had:\n%s", got)
 	}
 	// nothing is left beside the app's file but the file
-	es, _ := os.ReadDir(filepath.Dir(wbAuthPath(wbCN)))
+	es, _ := os.ReadDir(filepath.Dir(workbuddy.AuthPath(workbuddy.CN)))
 	for _, e := range es {
 		if e.Name() != "workbuddy-desktop.info" {
 			t.Errorf("left beside the app's file: %s", e.Name())
@@ -129,26 +131,26 @@ func TestAppSignInSealedFields(t *testing.T) {
 	wbFresh(t)
 	sealed := []byte(`{"account":{"uid":"u-sealed-1","nickname":{"$wbEncrypted":1,"envelope":"AAAA"},"phoneNumber":{"$wbEncrypted":1,"envelope":"BBBB"}},"auth":{"accessToken":{"$wbEncrypted":1,"envelope":"CCCC"},"refreshToken":{"$wbEncrypted":1,"envelope":"DDDD"},"refreshExpiresAt":0}}`)
 	at := time.Now().Add(-time.Hour)
-	wbAppWrite(t, wbAI, sealed, 0o600, at)
+	wbAppWrite(t, workbuddy.AI, sealed, 0o600, at)
 	if got := signInsSaid(AppSignIns("workbuddy-ai")); got != "u-sealed-1*" {
 		t.Fatalf("sealed: %q", got)
 	}
 	plain := wbSessionBytes("u-plain-2", "Carol", "rt", 0)
-	wbAppWrite(t, wbAI, plain, 0o600, at.Add(time.Minute))
+	wbAppWrite(t, workbuddy.AI, plain, 0o600, at.Add(time.Minute))
 	if err := SwitchAppSignIn("workbuddy-ai", "u-sealed-1"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(wbAuthPath(wbAI)); !bytes.Equal(got, sealed) {
+	if got, _ := os.ReadFile(workbuddy.AuthPath(workbuddy.AI)); !bytes.Equal(got, sealed) {
 		t.Fatalf("the sealed sign-in wasn't put back byte for byte:\n%s", got)
 	}
 
 	// sealed whole: the bytes aren't JSON
 	whole := append([]byte("WBENC1\x00"), bytes.Repeat([]byte{0xA5}, 64)...)
-	wbAppWrite(t, wbAI, whole, 0o600, at.Add(2*time.Minute))
+	wbAppWrite(t, workbuddy.AI, whole, 0o600, at.Add(2*time.Minute))
 	if err := SwitchAppSignIn("workbuddy-ai", "Carol"); err == nil {
 		t.Fatal("switched over a sign-in magpie can't read")
 	}
-	if got, _ := os.ReadFile(wbAuthPath(wbAI)); !bytes.Equal(got, whole) {
+	if got, _ := os.ReadFile(workbuddy.AuthPath(workbuddy.AI)); !bytes.Equal(got, whole) {
 		t.Fatal("a sign-in magpie can't read was written over")
 	}
 }
@@ -159,10 +161,10 @@ func TestAppSignInSealedFields(t *testing.T) {
 // while it is there.
 func TestAppSignInAfterSignOut(t *testing.T) {
 	wbFresh(t)
-	p := wbAuthPath(wbCN)
+	p := workbuddy.AuthPath(workbuddy.CN)
 	a := wbSessionBytes("uid-aaaa", "Alice", "rt-a", 0)
 	at := time.Now().Add(-time.Hour)
-	wbAppWrite(t, wbCN, a, 0o600, at)
+	wbAppWrite(t, workbuddy.CN, a, 0o600, at)
 	// signed out the way the app does it: never read by magpie before
 	backup := filepath.Join(filepath.Dir(p), "workbuddy-desktop.2026-12-01T10-00-00-000Z.4242.0b7f.info")
 	if err := os.Rename(p, backup); err != nil {
@@ -190,16 +192,16 @@ func TestAppSignInAfterSignOut(t *testing.T) {
 // is stale, as proper-lockfile does.
 func TestAppSignInTakesTheAppsLock(t *testing.T) {
 	wbFresh(t)
-	defer func(w, s time.Duration) { wbLockWait, wbLockStale = w, s }(wbLockWait, wbLockStale)
-	wbLockWait = 150 * time.Millisecond
+	defer func(w, s time.Duration) { workbuddy.LockWait, workbuddy.LockStale = w, s }(workbuddy.LockWait, workbuddy.LockStale)
+	workbuddy.LockWait = 150 * time.Millisecond
 	at := time.Now().Add(-time.Hour)
 	a := wbSessionBytes("uid-aaaa", "Alice", "rt-a", 0)
 	b := wbSessionBytes("uid-bbbb", "Bob", "rt-b", 0)
-	wbAppWrite(t, wbCN, a, 0o600, at)
+	wbAppWrite(t, workbuddy.CN, a, 0o600, at)
 	AppSignIns("workbuddy")
-	wbAppWrite(t, wbCN, b, 0o600, at.Add(time.Minute))
+	wbAppWrite(t, workbuddy.CN, b, 0o600, at.Add(time.Minute))
 	AppSignIns("workbuddy")
-	p := wbAuthPath(wbCN)
+	p := workbuddy.AuthPath(workbuddy.CN)
 	lock := filepath.Join(filepath.Dir(p), ".workbuddy-desktop.info.workbuddy.lock")
 	if err := os.Mkdir(lock, 0o755); err != nil {
 		t.Fatal(err)
@@ -212,7 +214,7 @@ func TestAppSignInTakesTheAppsLock(t *testing.T) {
 	}
 	// released while the switch waits
 	go func() { time.Sleep(30 * time.Millisecond); os.Remove(lock) }()
-	wbLockWait = 5 * time.Second
+	workbuddy.LockWait = 5 * time.Second
 	if err := SwitchAppSignIn("workbuddy", "Alice"); err != nil {
 		t.Fatalf("after the lock was let go: %v", err)
 	}
@@ -234,18 +236,18 @@ func TestAppSignInTakesTheAppsLock(t *testing.T) {
 // the renewal before.
 func TestAppSignInKeepsAWriteMadeWhileItWaited(t *testing.T) {
 	wbFresh(t)
-	defer func(w time.Duration) { wbLockWait = w }(wbLockWait)
-	wbLockWait = time.Minute
+	defer func(w time.Duration) { workbuddy.LockWait = w }(workbuddy.LockWait)
+	workbuddy.LockWait = time.Minute
 	at := time.Now().Add(-time.Hour)
 	a := wbSessionBytes("uid-aaaa", "Alice", "rt-a", 0)
 	b1 := wbSessionBytes("uid-bbbb", "Bob", "rt-b1", 0)
-	wbAppWrite(t, wbCN, a, 0o600, at)
+	wbAppWrite(t, workbuddy.CN, a, 0o600, at)
 	AppSignIns("workbuddy")
-	wbAppWrite(t, wbCN, b1, 0o600, at.Add(time.Minute))
+	wbAppWrite(t, workbuddy.CN, b1, 0o600, at.Add(time.Minute))
 	AppSignIns("workbuddy")
 	b2 := wbSessionBytes("uid-bbbb", "Bob", "rt-b2", 0)
-	wbAppWrite(t, wbCN, b2, 0o600, at.Add(2*time.Minute))
-	p := wbAuthPath(wbCN)
+	wbAppWrite(t, workbuddy.CN, b2, 0o600, at.Add(2*time.Minute))
+	p := workbuddy.AuthPath(workbuddy.CN)
 	lock := filepath.Join(filepath.Dir(p), ".workbuddy-desktop.info.workbuddy.lock")
 	if err := os.Mkdir(lock, 0o755); err != nil {
 		t.Fatal(err)
@@ -255,7 +257,7 @@ func TestAppSignInKeepsAWriteMadeWhileItWaited(t *testing.T) {
 	// the switch has read b2 (its copy says so); now the app writes b3
 	// under its lock, and lets go
 	for deadline := time.Now().Add(30 * time.Second); ; {
-		if got, _ := os.ReadFile(wbCopyPath(wbCN, "uid-bbbb")); bytes.Equal(got, b2) {
+		if got, _ := os.ReadFile(workbuddy.CopyPath(workbuddy.CN, "uid-bbbb")); bytes.Equal(got, b2) {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -264,7 +266,7 @@ func TestAppSignInKeepsAWriteMadeWhileItWaited(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	b3 := wbSessionBytes("uid-bbbb", "Bob", "rt-b3", 0)
-	wbAppWrite(t, wbCN, b3, 0o600, at.Add(3*time.Minute))
+	wbAppWrite(t, workbuddy.CN, b3, 0o600, at.Add(3*time.Minute))
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
@@ -283,13 +285,13 @@ func TestAppSignInKeepsAWriteMadeWhileItWaited(t *testing.T) {
 // the app signs in to it anew; the one the app has can't be forgotten.
 func TestAppSignInForget(t *testing.T) {
 	wbFresh(t)
-	p := wbAuthPath(wbCN)
+	p := workbuddy.AuthPath(workbuddy.CN)
 	at := time.Now().Add(-time.Hour)
 	a := wbSessionBytes("uid-aaaa", "Alice", "rt-a", 0)
-	wbAppWrite(t, wbCN, a, 0o600, at)
+	wbAppWrite(t, workbuddy.CN, a, 0o600, at)
 	backup := filepath.Join(filepath.Dir(p), "workbuddy-desktop.2026-12-01T10-00-00-000Z.1.x.info")
 	os.Rename(p, backup)
-	wbAppWrite(t, wbCN, wbSessionBytes("uid-bbbb", "Bob", "rt-b", 0), 0o600, at.Add(time.Minute))
+	wbAppWrite(t, workbuddy.CN, wbSessionBytes("uid-bbbb", "Bob", "rt-b", 0), 0o600, at.Add(time.Minute))
 	if got := signInsSaid(AppSignIns("workbuddy")); got != "Alice,Bob*" {
 		t.Fatalf("%q", got)
 	}
@@ -299,13 +301,13 @@ func TestAppSignInForget(t *testing.T) {
 	if err := ForgetAppSignIn("workbuddy", "Alice"); err != nil {
 		t.Fatal(err)
 	}
-	wbAppMu.Lock()
-	wbAppSeen = map[string]string{}
-	wbAppMu.Unlock()
+	workbuddy.AppMu.Lock()
+	workbuddy.AppSeen = map[string]string{}
+	workbuddy.AppMu.Unlock()
 	if got := signInsSaid(AppSignIns("workbuddy")); got != "Bob*" {
 		t.Fatalf("after forgetting Alice: %q", got)
 	}
-	wbAppWrite(t, wbCN, a, 0o600, time.Now())
+	wbAppWrite(t, workbuddy.CN, a, 0o600, time.Now())
 	if got := signInsSaid(AppSignIns("workbuddy")); got != "Alice*,Bob" {
 		t.Fatalf("Alice signed in anew: %q", got)
 	}
@@ -316,9 +318,9 @@ func TestAppSignInForget(t *testing.T) {
 func TestAppSignInNames(t *testing.T) {
 	wbFresh(t)
 	at := time.Now().Add(-time.Hour)
-	wbAppWrite(t, wbCN, wbSessionBytes("uid-1111", "Sam", "rt", time.Now().Add(-time.Hour).UnixMilli()), 0o600, at)
+	wbAppWrite(t, workbuddy.CN, wbSessionBytes("uid-1111", "Sam", "rt", time.Now().Add(-time.Hour).UnixMilli()), 0o600, at)
 	AppSignIns("workbuddy")
-	wbAppWrite(t, wbCN, wbSessionBytes("uid-2222", "sam", "rt", 0), 0o600, at.Add(time.Minute))
+	wbAppWrite(t, workbuddy.CN, wbSessionBytes("uid-2222", "sam", "rt", 0), 0o600, at.Add(time.Minute))
 	if got := signInsSaid(AppSignIns("workbuddy")); got != "Sam (…1111)!,sam (…2222)*" {
 		t.Fatalf("%q", got)
 	}
@@ -333,15 +335,15 @@ func TestAppSignInNames(t *testing.T) {
 // The app's folder on each system, as its file-authentication-storage
 // names it.
 func TestAppSignInPathPerSystem(t *testing.T) {
-	defer func(o string) { wbOS = o }(wbOS)
+	defer func(o string) { workbuddy.OS = o }(workbuddy.OS)
 	home, _ := os.UserHomeDir()
 	for goos, want := range map[string]string{
 		"darwin":  filepath.Join(home, "Library", "Application Support", "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop-ai.info"),
 		"windows": filepath.Join(home, "AppData", "Local", "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop-ai.info"),
 		"linux":   filepath.Join(home, ".local", "share", "CodeBuddyExtension", "Data", "Public", "auth", "workbuddy-desktop-ai.info"),
 	} {
-		wbOS = goos
-		if got := wbAuthPath(wbAI); got != want {
+		workbuddy.OS = goos
+		if got := workbuddy.AuthPath(workbuddy.AI); got != want {
 			t.Errorf("%s: %s, want %s", goos, got, want)
 		}
 	}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/claude"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // cardFace is what a card is named and drawn with.
@@ -78,7 +79,7 @@ func pluginCardFace(pp plugin.Provider) cardFace {
 // on the Usage page, read as LoginUsage reads them. Cursor's account is
 // known by asking its CLI, Grok's are read by home, and a Kiro key has
 // one card for itself: their cards stay as the page read them.
-var cardAgents = []string{"claude", "codex", "copilot", "kiro", "zcode", "workbuddy", WorkBuddyAIID,
+var cardAgents = []string{"claude", "codex", "copilot", "kiro", "zcode", "workbuddy", workbuddy.AIID,
 	CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID, "gemini", "antigravity"}
 
 // cardLogins are the accounts the Usage page has a card of its own for,

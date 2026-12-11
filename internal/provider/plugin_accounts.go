@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/provider/grok"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -159,7 +160,7 @@ func pluginOwn(id string, auth map[string]any) bool {
 		return samePath(str(auth["refresh"]), grok.Home())
 	case "cursor":
 		return str(auth["refresh"]) == cursorCLIMark
-	case "kiro", "workbuddy", WorkBuddyAIID:
+	case "kiro", "workbuddy", workbuddy.AIID:
 		return str(auth["source"]) != ""
 	case "zcode":
 		var s struct{ Source string }
@@ -198,8 +199,8 @@ var pluginOwnUser = func(id string) string {
 		if u, _, ok := zcodeOwn(); ok {
 			return u
 		}
-	case "workbuddy", WorkBuddyAIID:
-		if u, _, ok := wbOwn(wbSiteOf(id)); ok {
+	case "workbuddy", workbuddy.AIID:
+		if u, _, ok := wbOwn(workbuddy.SiteOf(id)); ok {
 			return u
 		}
 	}

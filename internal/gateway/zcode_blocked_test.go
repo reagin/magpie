@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // countAsked is an upstream that counts tokens, noting each time it's asked.
@@ -267,7 +268,7 @@ func TestZCodeStartPlanBlockRestsRestricted(t *testing.T) {
 	s := New()
 	p := provider.Provider{ID: "zcode", Name: "ZCode", Account: &provider.Account{Agent: "plugin", User: "u1"}}
 	c := candidate{p: p, model: "GLM-5.3-Flash", rest: p.ID + "#u1"}
-	body := []byte(`{"type":"error","error":{"type":"permission_error","message":"request has been blocked due to unusual activity. (405, code 3012) — ` + provider.ZCodeRestrictedHint + `"}}`)
+	body := []byte(`{"type":"error","error":{"type":"permission_error","message":"request has been blocked due to unusual activity. (405, code 3012) — ` + workbuddy.ZCodeRestrictedHint + `"}}`)
 	now := time.Now()
 	rest := s.restAfter(c, 405, nil, body)
 	if rest.Why != failRestricted || rest.By != "restricted" || rest.Key != c.restKey() {
@@ -300,8 +301,8 @@ func TestZCodeRiskControlNotToldAsFirewall(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, says, notSays, why string
 	}{
-		{"risk control", `{"type":"error","error":{"type":"permission_error","message":"request has been blocked due to unusual activity. (405, code 3012) — ` + provider.ZCodeRestrictedHint + `"}}`, provider.ZCodeRestrictedHint, provider.BlockedHint, failRestricted},
-		{"block page", `{"type":"error","error":{"type":"permission_error","message":"405 Method Not Allowed — ` + provider.BlockedHint + `"}}`, provider.BlockedHint, provider.ZCodeRestrictedHint, failOther},
+		{"risk control", `{"type":"error","error":{"type":"permission_error","message":"request has been blocked due to unusual activity. (405, code 3012) — ` + workbuddy.ZCodeRestrictedHint + `"}}`, workbuddy.ZCodeRestrictedHint, provider.BlockedHint, failRestricted},
+		{"block page", `{"type":"error","error":{"type":"permission_error","message":"405 Method Not Allowed — ` + provider.BlockedHint + `"}}`, provider.BlockedHint, workbuddy.ZCodeRestrictedHint, failOther},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("FAKE_ZCODE", "1")
@@ -346,8 +347,8 @@ func TestZCodeRiskControlNotToldAsFirewall(t *testing.T) {
 // provider's other accounts are still skipped by riskRefused, and a plain
 // 405 without a restricted or firewall hint stays non-retryable.
 func TestRestricted4xxFailsOver(t *testing.T) {
-	zcodeSuspended := `{"type":"error","error":{"type":"permission_error","message":"ZCode: Your account has been suspended for misusing the Start Plan, such as proxying it to non-ZCode clients. Please contact support if you believe this is a mistake. (405, code 3012) — ` + provider.ZCodeRestrictedHint + `"}}`
-	wbHint405 := `{"error":{"message":"request illegal — ` + provider.WBRestrictedHint + `","type":"permission_error"}}`
+	zcodeSuspended := `{"type":"error","error":{"type":"permission_error","message":"ZCode: Your account has been suspended for misusing the Start Plan, such as proxying it to non-ZCode clients. Please contact support if you believe this is a mistake. (405, code 3012) — ` + workbuddy.ZCodeRestrictedHint + `"}}`
+	wbHint405 := `{"error":{"message":"request illegal — ` + workbuddy.RestrictedHint + `","type":"permission_error"}}`
 	old405 := `{"type":"error","error":{"type":"permission_error","message":"405 Method Not Allowed — ZCode's Start Plan still turned this request away"}}`
 
 	if provider.EdgeBlocked([]byte(zcodeSuspended)) {
@@ -370,7 +371,7 @@ func TestRestricted4xxFailsOver(t *testing.T) {
 	}
 	// the hint's apostrophe as a JSON encoder may write it
 	escaped := strings.Replace(zcodeSuspended, "'", `\u0027`, 1)
-	if escaped == zcodeSuspended || strings.Contains(escaped, provider.ZCodeRestrictedHint) {
+	if escaped == zcodeSuspended || strings.Contains(escaped, workbuddy.ZCodeRestrictedHint) {
 		t.Fatal("the escaped fixture still has the hint as written")
 	}
 	if !retryable(http.StatusMethodNotAllowed, []byte(escaped)) {
@@ -443,7 +444,7 @@ func TestRestricted4xxFailsOver(t *testing.T) {
 		})
 		s := New()
 		code, body := postAs(t, s, "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
-		if code != http.StatusMethodNotAllowed || !strings.Contains(body, provider.ZCodeRestrictedHint) {
+		if code != http.StatusMethodNotAllowed || !strings.Contains(body, workbuddy.ZCodeRestrictedHint) {
 			t.Fatalf("reply %d %s", code, body)
 		}
 		if strings.Join(tried, ",") != "acct-1" {
@@ -465,7 +466,7 @@ func TestRestricted4xxFailsOver(t *testing.T) {
 // as restricted, and the provider's other ZCode account is never sent the
 // request the vendor's risk control just read.
 func TestZCodeSuspendedGroupFailsOver(t *testing.T) {
-	const suspended = `{"type":"error","error":{"type":"permission_error","message":"ZCode: Your account has been suspended for misusing the Start Plan, such as proxying it to non-ZCode clients. Please contact support if you believe this is a mistake. (405, code 3012) — ` + provider.ZCodeRestrictedHint + `"}}`
+	const suspended = `{"type":"error","error":{"type":"permission_error","message":"ZCode: Your account has been suspended for misusing the Start Plan, such as proxying it to non-ZCode clients. Please contact support if you believe this is a mistake. (405, code 3012) — ` + workbuddy.ZCodeRestrictedHint + `"}}`
 	t.Setenv("FAKE_ZCODE", "1")
 	var mu sync.Mutex
 	var asked []string
@@ -513,7 +514,7 @@ func TestZCodeSuspendedGroupFailsOver(t *testing.T) {
 	if f.Fail != failRestricted || f.Rest == nil || f.Rest.Why != failRestricted || f.Rest.By != "restricted" {
 		t.Fatalf("ZCode's try failed %q, rested %+v", f.Fail, f.Rest)
 	}
-	if !strings.Contains(f.Error, provider.ZCodeRestrictedHint) {
+	if !strings.Contains(f.Error, workbuddy.ZCodeRestrictedHint) {
 		t.Fatalf("ZCode's try told %q", f.Error)
 	}
 }

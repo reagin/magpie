@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -339,9 +340,9 @@ type SubscriptionQuota struct {
 	// daily check-in is pressed for, CheckinBy whose ("" WorkBuddy's,
 	// "trae" Trae CN's), and Checkin is how its last one went, nil before
 	// the first; never cached, added as the page asks (WithCheckins).
-	Checkins  bool              `json:"checkins,omitempty"`
-	CheckinBy string            `json:"checkinBy,omitempty"`
-	Checkin   *WorkBuddyCheckin `json:"checkin,omitempty"`
+	Checkins  bool     `json:"checkins,omitempty"`
+	CheckinBy string   `json:"checkinBy,omitempty"`
+	Checkin   *Checkin `json:"checkin,omitempty"`
 	// CheckinOff is set on such an account the user left out of its
 	// vendor's check-in (settings.CheckinOff, #1902): it isn't checked in.
 	CheckinOff bool `json:"checkinOff,omitempty"`
@@ -735,7 +736,7 @@ func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
 		for _, p := range load().Providers {
 			hidden[p.ID] = hidden[p.ID] || p.ID != r.provider
 		}
-		for _, id := range []string{"claude", "cursor", "grok", "codex", "copilot", "kiro", "zcode", wbCN.id, wbAI.id, CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID, ChatGPTAPIID, "gemini", "antigravity"} {
+		for _, id := range []string{"claude", "cursor", "grok", "codex", "copilot", "kiro", "zcode", workbuddy.CN.ID, workbuddy.AI.ID, CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID, ChatGPTAPIID, "gemini", "antigravity"} {
 			hidden[id] = hidden[id] || id != r.provider
 		}
 		for _, pp := range plugin.Cached() {
@@ -806,7 +807,7 @@ func fetchSubscriptionUsage(ctx context.Context) []SubscriptionQuota {
 			fetches = append(fetches, perLogin(via("copilot"), ls, accountCard("copilot"))...)
 		}
 	}
-	for _, id := range []string{"kiro", "zcode", wbCN.id, wbAI.id, CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID} {
+	for _, id := range []string{"kiro", "zcode", workbuddy.CN.ID, workbuddy.AI.ID, CommandCodePlanID, "qoder", QoderCNID, "zed", "devin", "factory", MiMoID} {
 		moved(id)
 	}
 	for _, agent := range []string{"gemini", "antigravity"} {

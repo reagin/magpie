@@ -49,6 +49,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -325,7 +326,7 @@ var retiredBuiltins = map[string]bool{
 	"qoder":           true,
 	QoderCNID:         true,
 	"workbuddy":       true,
-	WorkBuddyAIID:     true,
+	workbuddy.AIID:    true,
 	MiMoID:            true,
 	"zcode":           true,
 	"factory":         true,

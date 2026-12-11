@@ -95,7 +95,7 @@ func TestPluginCheckinGoesThroughItsProxy(t *testing.T) {
 	}
 	setProxies(t, PluginID("fakeco"), "direct", map[string]string{accountKey(ownUser): own.URL})
 
-	check := func(name string, rs []WorkBuddyCheckin) {
+	check := func(name string, rs []Checkin) {
 		t.Helper()
 		if len(rs) != 2 {
 			t.Fatalf("%s: %+v", name, rs)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // wbInvalidParams is WorkBuddy's 400 11133 as the reporter's route had it
@@ -24,7 +25,7 @@ const wbInvalidParams = `{"code":11133,"msg":"Invalid request parameters","reque
 // comes in, from a WorkBuddy account only; another vendor's, another
 // code, or another status is not.
 func TestWBModelStateScoped(t *testing.T) {
-	wb := provider.Provider{ID: provider.WorkBuddyAIID, Account: &provider.Account{Agent: provider.WorkBuddyAIID, User: "u1"}}
+	wb := provider.Provider{ID: workbuddy.AIID, Account: &provider.Account{Agent: workbuddy.AIID, User: "u1"}}
 	cn := provider.Provider{ID: "workbuddy", Account: &provider.Account{Agent: "workbuddy", User: "u1"}}
 	for _, body := range []string{
 		wbInvalidParams,
@@ -76,7 +77,7 @@ func TestWBModelStateScoped(t *testing.T) {
 // "Invalid request parameters" ended the route there, with members left.
 // Now the next member answers, and the WorkBuddy account doesn't rest.
 func TestWorkBuddyInvalidParamsGroupGoesOn(t *testing.T) {
-	for _, id := range []string{"workbuddy", provider.WorkBuddyAIID} {
+	for _, id := range []string{"workbuddy", workbuddy.AIID} {
 		t.Run(id, func(t *testing.T) {
 			var mu sync.Mutex
 			asked := 0
@@ -154,7 +155,7 @@ func TestWorkBuddyInvalidParamsStrictNobodyRests(t *testing.T) {
 	var mu sync.Mutex
 	var asked []string
 	bad := false
-	movedFake(t, provider.WorkBuddyAIID, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	movedFake(t, workbuddy.AIID, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.ReadAll(r.Body)
 		mu.Lock()
 		asked = append(asked, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
@@ -172,16 +173,16 @@ func TestWorkBuddyInvalidParamsStrictNobodyRests(t *testing.T) {
 	}))
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if _, err := plugin.APIKey(ctx, provider.WorkBuddyAIID, 0, nil, "k2", plugin.NewAccount); err != nil {
+	if _, err := plugin.APIKey(ctx, workbuddy.AIID, 0, nil, "k2", plugin.NewAccount); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := plugin.Providers(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetRouting(provider.WorkBuddyAIID, provider.Ordered); err != nil {
+	if err := provider.SetRouting(workbuddy.AIID, provider.Ordered); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.SetAffinity(provider.WorkBuddyAIID, provider.AffinityStrict); err != nil {
+	if err := provider.SetAffinity(workbuddy.AIID, provider.AffinityStrict); err != nil {
 		t.Fatal(err)
 	}
 	sticks.Lock()
@@ -197,7 +198,7 @@ func TestWorkBuddyInvalidParamsStrictNobodyRests(t *testing.T) {
 		mu.Lock()
 		asked = nil
 		mu.Unlock()
-		code, body := postAs(t, s, session, `{"model":"`+provider.WorkBuddyAIID+`/fake-1","messages":[{"role":"user","content":"hi `+session+`"}]}`)
+		code, body := postAs(t, s, session, `{"model":"`+workbuddy.AIID+`/fake-1","messages":[{"role":"user","content":"hi `+session+`"}]}`)
 		mu.Lock()
 		defer mu.Unlock()
 		return code, body, strings.Join(asked, ",")
@@ -212,7 +213,7 @@ func TestWorkBuddyInvalidParamsStrictNobodyRests(t *testing.T) {
 		t.Fatalf("strict, 11133: %d %s, asked %s", code, body, who)
 	}
 	for _, id := range restingNow(t) {
-		if _, ok := restOf(id); ok && strings.HasPrefix(id, provider.WorkBuddyAIID) {
+		if _, ok := restOf(id); ok && strings.HasPrefix(id, workbuddy.AIID) {
 			t.Fatalf("WorkBuddy resting after its 11133: %s", id)
 		}
 	}

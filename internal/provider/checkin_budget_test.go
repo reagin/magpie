@@ -18,12 +18,12 @@ func TestCheckinRoundKeepsBuiltinTwoMinuteDeadline(t *testing.T) {
 		now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 		runner := checkinRunnerFunc{
 			clockFunc: func() time.Time { return now },
-			checkinFunc: func(ctx context.Context, _ bool) []WorkBuddyCheckin {
+			checkinFunc: func(ctx context.Context, _ bool) []Checkin {
 				time.Sleep(3 * time.Minute)
 				if err := ctx.Err(); err != nil {
-					return []WorkBuddyCheckin{{Outcome: CheckinFailed, Msg: err.Error()}}
+					return []Checkin{{Outcome: CheckinFailed, Msg: err.Error()}}
 				}
-				return []WorkBuddyCheckin{{Outcome: CheckinDone}}
+				return []Checkin{{Outcome: CheckinDone}}
 			},
 		}
 		var loop wbCheckinLoop
@@ -96,7 +96,7 @@ func TestPluginCheckinParentCancellationAfterRoundStopsNextAccount(t *testing.T)
 }
 
 // A check-in that runs its own budget out is a slow plugin, not one that
-// got no answer: it waits wbCheckinRetry, never the offline 1, 2, 4
+// got no answer: it waits checkinRetry, never the offline 1, 2, 4
 // minutes, each of which started the plugin's day over (#7894).
 func TestPluginCheckinBudgetSpentIsNotOffline(t *testing.T) {
 	pluginCheckinBudgetFixture(t, "slow-a")
@@ -113,7 +113,7 @@ func TestPluginCheckinBudgetSpentIsNotOffline(t *testing.T) {
 		if len(rs) != 1 || rs[0].Outcome != CheckinFailed {
 			t.Fatalf("a check-in past its budget: %+v", rs)
 		}
-		if rs[0].Offline || rs[0].retryAfter() != wbCheckinRetry {
+		if rs[0].Offline || rs[0].retryAfter() != checkinRetry {
 			t.Fatalf("a check-in past its budget was taken for offline: offline=%v, again in %s", rs[0].Offline, rs[0].retryAfter())
 		}
 	})
@@ -195,21 +195,21 @@ type checkinBudgetTestKey struct{}
 
 type checkinRunnerFunc struct {
 	clockFunc   func() time.Time
-	checkinFunc func(context.Context, bool) []WorkBuddyCheckin
+	checkinFunc func(context.Context, bool) []Checkin
 }
 
 func (f checkinRunnerFunc) clock() time.Time {
 	return f.clockFunc()
 }
 
-func (f checkinRunnerFunc) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin {
+func (f checkinRunnerFunc) checkinNow(ctx context.Context, soon bool) []Checkin {
 	return f.checkinFunc(ctx, soon)
 }
 
 // A plugin that answers a fetch with no reply as a failed check-in, not a
 // throw, is offline all the same: WorkBuddy's plugin handed Bun's
 // "getaddrinfo ENOTFOUND copilot.tencent.com" back on a wake-up, and the
-// claim waited the full wbCheckinRetry where a thrown one waits a minute
+// claim waited the full checkinRetry where a thrown one waits a minute
 // (plugins#2134). A failure the vendor answered still waits the half hour.
 func TestPluginCheckinFailedAnswerWithNoReplyIsOffline(t *testing.T) {
 	pluginCheckinBudgetFixture(t, "wake-a", "vendor-b")
@@ -242,13 +242,13 @@ func TestPluginCheckinFailedAnswerWithNoReplyIsOffline(t *testing.T) {
 	}
 	// a minute on, the one that got no reply is asked again; the vendor's
 	// refusal is not
-	now = now.Add(wbCheckinSoon)
+	now = now.Add(checkinSoon)
 	c.checkinNow(context.Background(), false)
 	if asked["wake-a"] != 2 || asked["vendor-b"] != 1 {
 		t.Fatalf("a minute on, asked %v; want wake-a twice, vendor-b once", asked)
 	}
 	// and again two minutes after that, its second offline try
-	now = now.Add(2 * wbCheckinSoon)
+	now = now.Add(2 * checkinSoon)
 	c.checkinNow(context.Background(), false)
 	if asked["wake-a"] != 3 || asked["vendor-b"] != 1 {
 		t.Fatalf("three minutes on, asked %v; want wake-a three times, vendor-b once", asked)

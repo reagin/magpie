@@ -231,14 +231,14 @@ func openCodeTrace(session string) (b3, traceparent string) {
 	opencode.Traces.Lock()
 	if e, ok := opencode.Traces.Of[session]; ok {
 		opencode.Traces.Order.MoveToBack(e)
-		trace = e.Value.(opencode.Kept).Id
+		trace = e.Value.(opencode.Kept).ID
 	} else {
 		if opencode.Traces.Order.Len() >= opencode.Keep {
 			oldest := opencode.Traces.Order.Front()
 			opencode.Traces.Order.Remove(oldest)
 			delete(opencode.Traces.Of, oldest.Value.(opencode.Kept).Seed)
 		}
-		opencode.Traces.Of[session] = opencode.Traces.Order.PushBack(opencode.Kept{Seed: session, Id: trace})
+		opencode.Traces.Of[session] = opencode.Traces.Order.PushBack(opencode.Kept{Seed: session, ID: trace})
 	}
 	opencode.Traces.Unlock()
 	span := hexOf(8)
@@ -289,13 +289,13 @@ func openCodeSession(seed string) string {
 	defer opencode.IDs.Unlock()
 	if e, ok := opencode.IDs.Sessions[seed]; ok {
 		opencode.IDs.Order.MoveToBack(e)
-		return e.Value.(opencode.Kept).Id
+		return e.Value.(opencode.Kept).ID
 	}
 	if opencode.IDs.Order.Len() >= opencode.Keep {
 		oldest := opencode.IDs.Order.Front()
 		opencode.IDs.Order.Remove(oldest)
 		delete(opencode.IDs.Sessions, oldest.Value.(opencode.Kept).Seed)
 	}
-	opencode.IDs.Sessions[seed] = opencode.IDs.Order.PushBack(opencode.Kept{Seed: seed, Id: id})
+	opencode.IDs.Sessions[seed] = opencode.IDs.Order.PushBack(opencode.Kept{Seed: seed, ID: id})
 	return id
 }

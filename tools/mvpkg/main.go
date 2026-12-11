@@ -130,6 +130,10 @@ func main() {
 		checkDocs(*dir)
 		return
 	}
+	if flag.Arg(0) == "encoded" {
+		encodedFields(*dir, flag.Args()[1:])
+		return
+	}
 	if flag.Arg(0) == "names" {
 		// the package's own package-level names, test files' included
 		pkg := load(*dir)
@@ -905,7 +909,7 @@ func exportName(name string, renames map[string]string) string {
 	if r == '_' {
 		return "X" + name
 	}
-	return string(unicode.ToUpper(r)) + name[size:]
+	return initialisms(string(unicode.ToUpper(r)) + name[size:])
 }
 
 // withImport is src with path imported.
@@ -1007,4 +1011,36 @@ func declaredIn(dir string) map[string]bool {
 		}
 	}
 	return names
+}
+
+// initialismWords are spelled upper case wherever they are a word of a
+// name, as Go names spell them: Id is ID, ApiKey APIKey.
+var initialismWords = []string{"Acp", "Api", "Cli", "Css", "Html", "Http", "Https", "Id", "Ip", "Json", "Jwt", "Mcp", "Sid", "Sql", "Sse", "Tcp", "Ttl", "Tui", "Ui", "Uri", "Url", "Uuid", "Xml"}
+
+// initialisms is name with each initialism word upper case: a word is
+// one that starts upper case and is followed by an upper-case letter, a
+// digit or the end.
+func initialisms(name string) string {
+	var b strings.Builder
+	for i := 0; i < len(name); {
+		hit := ""
+		if name[i] >= 'A' && name[i] <= 'Z' {
+			for _, w := range initialismWords {
+				if strings.HasPrefix(name[i:], w) && len(w) > len(hit) {
+					rest := name[i+len(w):]
+					if rest == "" || rest[0] >= 'A' && rest[0] <= 'Z' || rest[0] >= '0' && rest[0] <= '9' {
+						hit = w
+					}
+				}
+			}
+		}
+		if hit != "" {
+			b.WriteString(strings.ToUpper(hit))
+			i += len(hit)
+			continue
+		}
+		b.WriteByte(name[i])
+		i++
+	}
+	return b.String()
 }

@@ -129,7 +129,7 @@ type ImageStore struct {
 // ImageJob is one generate_image call's drawing: it goes on after the call
 // that started it has answered.
 type ImageJob struct {
-	Id, Key string
+	ID, Key string
 	Started time.Time
 	Done    chan struct{}
 	Result  map[string]any // the tool result, once done

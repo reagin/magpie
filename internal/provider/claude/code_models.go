@@ -28,7 +28,7 @@ type CodeModels struct {
 // images are its catalog's runtime, when the catalog has it, for a model
 // models.dev doesn't describe.
 type Extra struct {
-	Id, Name        string
+	ID, Name        string
 	Context, Output int
 	Efforts         []string
 	Images          bool
@@ -73,7 +73,7 @@ func ParseClaudeCodeModels(b []byte) (CodeModels, error) {
 			continue
 		}
 		seen[id] = true
-		out.Extra = append(out.Extra, Extra{Id: id, Name: strings.TrimSpace(o.Label)})
+		out.Extra = append(out.Extra, Extra{ID: id, Name: strings.TrimSpace(o.Label)})
 	}
 	for _, a := range raw.Access {
 		if id := APIID(a.APIName); id != "" && a.Entitled != nil {
@@ -83,7 +83,7 @@ func ParseClaudeCodeModels(b []byte) (CodeModels, error) {
 			out.Entitled[id] = *a.Entitled
 			if *a.Entitled && !seen[id] {
 				seen[id] = true
-				out.Extra = append(out.Extra, Extra{Id: id})
+				out.Extra = append(out.Extra, Extra{ID: id})
 			}
 		}
 	}

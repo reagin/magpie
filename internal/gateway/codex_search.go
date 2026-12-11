@@ -46,7 +46,7 @@ func (s *Server) alphaSearchBody(w http.ResponseWriter, r *http.Request, body []
 	if ons, model := chatGPTSearchers(r, q.Model); len(ons) > 0 {
 		ts := make([]codex.SearchTarget, len(ons))
 		for i, on := range ons {
-			ts[i] = codex.SearchTarget{P: on, Model: model, Url: provider.CodexBase + codex.AlphaSearchPath}
+			ts[i] = codex.SearchTarget{P: on, Model: model, URL: provider.CodexBase + codex.AlphaSearchPath}
 		}
 		answered, why := s.alphaSearchOn(w, r, body, ts)
 		if answered {
@@ -109,7 +109,7 @@ func (s *Server) relaySearchers(r *http.Request, model string) []codex.SearchTar
 			}
 			continue
 		}
-		out = append(out, codex.SearchTarget{P: c.p, Model: c.model, Url: c.p.Base(provider.Responses) + codex.AlphaSearchPath})
+		out = append(out, codex.SearchTarget{P: c.p, Model: c.model, URL: c.p.Base(provider.Responses) + codex.AlphaSearchPath})
 	}
 	return out
 }
@@ -181,7 +181,7 @@ func (s *Server) alphaSearchAsked(w http.ResponseWriter, r *http.Request, body [
 			who = "OpenAI (" + on.AccountShown(on.Account.User) + "): "
 		}
 		ctx := on.Via(r.Context())
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.Url, bytes.NewReader(codex.WithModel(body, model)))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.URL, bytes.NewReader(codex.WithModel(body, model)))
 		if err != nil {
 			errs = append(errs, who+err.Error())
 			continue

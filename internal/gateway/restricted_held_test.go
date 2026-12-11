@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // agyTurn sends one chat turn for an Antigravity model to s.
@@ -78,7 +79,7 @@ func TestRestrictedLoneAccountNotAskedWhileItRests(t *testing.T) {
 	s := New()
 	for n := 1; n <= 3; n++ {
 		code, body := postAs(t, s, "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
-		if code != http.StatusForbidden || !strings.Contains(body, provider.ZCodeRestrictedHint) || strings.Join(tried, ",") != "acct-1" {
+		if code != http.StatusForbidden || !strings.Contains(body, workbuddy.ZCodeRestrictedHint) || strings.Join(tried, ",") != "acct-1" {
 			t.Fatalf("request %d: %d %s; asked %v", n, code, body, tried)
 		}
 	}

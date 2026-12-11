@@ -49,7 +49,7 @@ func newEndedFixture(t *testing.T, b *subscriptionBridge, token string) *endedFi
 	own := "claude\x00u"
 	run := &subscriptionRun{bridge: b, token: token, sessionID: sid, sessions: []string{dir}, tui: true, lineSeq: 1}
 	run.owner.Store(&own)
-	run.lines = map[string]claude.CallLine{"toolu_ask": {Uuid: "a-call", Seq: 1, Told: claude.HistoryKey([]ir.Message{user})}}
+	run.lines = map[string]claude.CallLine{"toolu_ask": {UUID: "a-call", Seq: 1, Told: claude.HistoryKey([]ir.Message{user})}}
 	b.mu.Lock()
 	b.runs[token] = run
 	b.mu.Unlock()

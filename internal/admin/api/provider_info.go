@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -68,7 +69,7 @@ func accountLabel(p provider.Provider) (name, icon string) {
 		name, icon = "Kiro", "kiro-color"
 	} else if a.Agent == "antigravity" {
 		name, icon = "Antigravity", "antigravity-color"
-	} else if a.Agent == provider.WorkBuddyAIID {
+	} else if a.Agent == workbuddy.AIID {
 		// WorkBuddy AI, the international build, isn't an agent magpie configures
 		name, icon = "WorkBuddy AI", "workbuddy-color"
 	} else if a.Agent == provider.CommandCodePlanID {

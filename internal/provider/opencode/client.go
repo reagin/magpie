@@ -404,7 +404,7 @@ var IDs = struct {
 	Order         *list.List               // of Kept, the least recently used first
 }{Sessions: map[string]*list.Element{}, Order: list.New()}
 
-type Kept struct{ Seed, Id string }
+type Kept struct{ Seed, ID string }
 
 // Keep is how many conversations' session ids are kept.
 const Keep = 1000

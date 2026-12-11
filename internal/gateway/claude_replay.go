@@ -105,5 +105,5 @@ func replaySession(dirs []string, work, model string, req *Request) *claude.Save
 	if ttl == "" {
 		ttl = runTTLFor(req, os.Environ())
 	}
-	return &claude.SavedSession{Session: sid, Sessions: dirs, Since: req.Messages[split:], Tui: true, Appended: req.appendPrompt, CachePrefix: claude.CachePrefix{Ttl: ttl}}
+	return &claude.SavedSession{Session: sid, Sessions: dirs, Since: req.Messages[split:], TUI: true, Appended: req.appendPrompt, CachePrefix: claude.CachePrefix{Ttl: ttl}}
 }

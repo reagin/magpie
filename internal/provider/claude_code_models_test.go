@@ -318,7 +318,7 @@ func TestClaudeCodeCatalogV2Models(t *testing.T) {
 	if ids := modelIDs(claudeModels()); !slices.Contains(ids, "claude-fable-5-2") {
 		t.Errorf("a saved account's catalog not read: %v", ids)
 	}
-	if cm, ok := claudeModelsOf(saved); !ok || !slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.Id == "claude-fable-5-2" }) {
+	if cm, ok := claudeModelsOf(saved); !ok || !slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.ID == "claude-fable-5-2" }) {
 		t.Errorf("claudeModelsOf(saved) = %+v %v", cm, ok)
 	}
 }
@@ -332,7 +332,7 @@ func TestClaudeCatalogUnknownShape(t *testing.T) {
 		}
 	}
 	c, err := claude.ParseCatalog([]byte(fableCatalog))
-	if err != nil || len(c.Models) != 1 || c.Models[0].Id != "claude-fable-5-2" {
+	if err != nil || len(c.Models) != 1 || c.Models[0].ID != "claude-fable-5-2" {
 		t.Fatalf("%+v %v", c, err)
 	}
 }

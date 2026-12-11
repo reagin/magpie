@@ -18,14 +18,19 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"maps"
+	"net"
+	"os"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -35,7 +40,7 @@ type checkinAcct struct {
 	On       bool
 	key      string // its entry in the file; "" for one that can't be told apart
 	provider string // the provider its card is under, which the user can switch off
-	do       func(context.Context) WorkBuddyCheckin
+	do       func(context.Context) Checkin
 }
 
 // checkiner checks the accounts it lists in, keeping what came of it at
@@ -45,7 +50,7 @@ type checkiner struct {
 	path     string
 	now      func() time.Time
 	mu       *sync.Mutex
-	by       string // the vendor, WorkBuddyCheckin.By; "" for WorkBuddy
+	by       string // the vendor, Checkin.By; "" for WorkBuddy
 	label    string // the vendor in the log
 	recheck  bool   // its campaigns can change before the Beijing day ends
 	accounts func() []checkinAcct
@@ -57,7 +62,7 @@ type checkiner struct {
 
 // checkinRunner is a check-in the daily loop runs.
 type checkinRunner interface {
-	checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin
+	checkinNow(ctx context.Context, soon bool) []Checkin
 	clock() time.Time
 }
 
@@ -71,23 +76,23 @@ func (c checkiner) clock() time.Time { return c.now() }
 
 // checkinNow checks each account in use in for today that isn't yet, and
 // keeps what came of it; soon, a failure is tried again without waiting
-// out wbCheckinRetry. It says how every account stands, those it didn't
+// out checkinRetry. It says how every account stands, those it didn't
 // ask as last kept.
-func (c checkiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin {
+func (c checkiner) checkinNow(ctx context.Context, soon bool) []Checkin {
 	if discoveryOff() {
 		return nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
-	day := wbCheckinDay(now)
+	day := checkinDay(now)
 	st, err := readCheckins(c.path)
 	if err != nil {
 		// unknown, never empty: nothing is asked or written, the file
 		// is left as it is, and each account says why
 		return c.unread(now, err)
 	}
-	var out []WorkBuddyCheckin
+	var out []Checkin
 	changed := false
 	// one account signed in twice (the built-in and the plugin) is
 	// checked in once
@@ -128,7 +133,7 @@ func (c checkiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin
 		// day before (#3326), unless the vendor said when its day turns
 		// (ValidUntil, held to in settled)
 		if settled && prev.provisional() && prev.ValidUntil.IsZero() {
-			settled = now.Sub(prev.At) < wbCheckinEvery
+			settled = now.Sub(prev.At) < checkinEvery
 		}
 		if c.recheck {
 			// a captcha or own-app answer waits on the user, in the
@@ -143,7 +148,7 @@ func (c checkiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin
 			// and ZCode's plan not offered yet says half an hour.
 			// A failure held to its until waits it out (heldUntil).
 			waits := prev.Outcome == CheckinCaptcha || prev.Outcome == CheckinOwnApp || prev.Outcome == CheckinIneligible || now.Before(prev.heldUntil())
-			settled = settled && !soon && (waits || now.Sub(prev.At) < wbCheckinEvery)
+			settled = settled && !soon && (waits || now.Sub(prev.At) < checkinEvery)
 			if prev.Checked() && !prev.ValidUntil.IsZero() {
 				settled = settled && now.Before(prev.ValidUntil)
 			}
@@ -289,10 +294,10 @@ func nextCheckinGate(c checkinRunner, now time.Time) time.Time {
 
 // unread is how the accounts checkinNow would look at stand while its file
 // can't be read (err, logged by readCheckins): each failed with err, at
-// now, so the loop tries again after wbCheckinRetry and a press says why;
+// now, so the loop tries again after checkinRetry and a press says why;
 // none was asked.
-func (c checkiner) unread(now time.Time, err error) []WorkBuddyCheckin {
-	var out []WorkBuddyCheckin
+func (c checkiner) unread(now time.Time, err error) []Checkin {
+	var out []Checkin
 	listed := map[string]bool{}
 	off := checkinOff()
 	for _, a := range c.accounts() {
@@ -300,7 +305,7 @@ func (c checkiner) unread(now time.Time, err error) []WorkBuddyCheckin {
 			continue
 		}
 		listed[a.key] = true
-		out = append(out, WorkBuddyCheckin{User: a.User, Name: checkinName(a.provider, a.User), By: c.by, Day: wbCheckinDay(now), At: now, Outcome: CheckinFailed, Msg: err.Error()})
+		out = append(out, Checkin{User: a.User, Name: checkinName(a.provider, a.User), By: c.by, Day: checkinDay(now), At: now, Outcome: CheckinFailed, Msg: err.Error()})
 	}
 	return out
 }
@@ -326,7 +331,7 @@ func checkinOff() map[string]bool {
 
 // CheckinAccount is an account a daily check-in reaches, for Settings: its
 // entry in its vendor's file (Key, which settings.CheckinOff names), the
-// vendor (By, as WorkBuddyCheckin's), and whether it is checked in while
+// vendor (By, as Checkin's), and whether it is checked in while
 // its vendor's check-in is on (#1902, magicLaLa: 根据每个账号设置是否开启
 // 自动签到).
 type CheckinAccount struct {
@@ -374,7 +379,7 @@ func CheckinAccounts() []CheckinAccount {
 // checkiners are every vendor's check-in: WorkBuddy's, Trae CN's, MiniMax
 // Code's, Qoder's, each plugin's that checks in itself and each relay's,
 // with its name (a plugin's or relay's provider's, for
-// WorkBuddyCheckin.Vendor; "" for a built-in).
+// Checkin.Vendor; "" for a built-in).
 func checkiners() []checkiner {
 	cs, _ := namedCheckiners()
 	return cs
@@ -404,7 +409,7 @@ func namedCheckiners() ([]checkiner, []string) {
 // unless claimed today, even while left out of the daily check-in, and
 // no switch changed (xiaowu_95660: 手动签到一次). It says how the account
 // stands, or nothing for an account no check-in reaches.
-func CheckInAccount(ctx context.Context, by, key string) []WorkBuddyCheckin {
+func CheckInAccount(ctx context.Context, by, key string) []Checkin {
 	if key == "" {
 		return nil
 	}
@@ -423,4 +428,274 @@ func CheckInAccount(ctx context.Context, by, key string) []WorkBuddyCheckin {
 		return rs
 	}
 	return nil
+}
+
+const (
+	// checkinEvery is how often the accounts are looked at.
+	checkinEvery = 30 * time.Minute
+	// checkinRetry is how long a check-in that got no answer waits
+	// before it is tried again the same day.
+	checkinRetry = 30 * time.Minute
+)
+
+// What came of a day's check-in, Checkin.Outcome.
+const (
+	CheckinClaimed    = "claimed"    // claimed by magpie
+	CheckinDone       = "done"       // in already, pressed in WorkBuddy or before
+	CheckinIneligible = "ineligible" // the account can't take part
+	CheckinInactive   = "inactive"   // no event running, or it has ended
+	CheckinFailed     = "failed"     // no answer; tried again later, at its until if given
+	// CheckinCaptcha is a plugin's check-in the vendor asked a captcha
+	// of: the user checks in in its own app, magpie never solves one
+	CheckinCaptcha = "captcha"
+	// CheckinOwnApp is a check-in the user is to do in the vendor's own
+	// app: an answer for the day. WorkBuddy's check-in answered 401 while
+	// the sign-in works; Trae CN refused the claim with 9074, which says
+	// so in its own words (#1920), not that only its app is paid
+	CheckinOwnApp = "own-app"
+)
+
+// checkinSoon is how long a check-in that never reached its vendor waits
+// before it is tried again, doubling each time to checkinRetry.
+const checkinSoon = time.Minute
+
+// beijing is China's time, UTC+8 all year, which check-in days and
+// Chinese vendors' quota days count in; fixed, so it needs no time zone
+// database (Windows has none Go can read without one).
+var beijing = time.FixedZone("CST", 8*60*60)
+
+// CheckinDay is the day (Beijing, "2006-01-02") a check-in
+// counts t in: a Checkin of that Day is today's.
+func CheckinDay(t time.Time) string { return checkinDay(t) }
+
+// checkinDay is the Beijing day ("2006-01-02") t falls on.
+func checkinDay(t time.Time) string { return t.In(beijing).Format("2006-01-02") }
+
+// Checkin is what came of an account's check-in on Day
+// (Beijing): the credits it gave and the streak it made, or why none.
+type Checkin struct {
+	User string `json:"user,omitempty"` // as listed now; never kept
+	// Name is User by the name the user gave it (checkinName), "" for
+	// none; never kept.
+	Name    string    `json:"name,omitempty"`
+	Day     string    `json:"day"`
+	At      time.Time `json:"at"`
+	Outcome string    `json:"outcome"`
+	Credit  float64   `json:"credit,omitempty"`
+	Streak  int       `json:"streak,omitempty"`
+	Msg     string    `json:"msg,omitempty"`
+	// ValidUntil is a campaign's end, or when a plugin said its vendor's
+	// day turns (auth.checkin's until), when the answer must be checked
+	// again, even if the Beijing day hasn't changed; on a failure, the
+	// time before which it isn't asked again (heldUntil).
+	ValidUntil time.Time `json:"until,omitzero"`
+	// Offline is a failure that never reached the vendor, and Tries how
+	// many before it the same day did the same.
+	Offline bool `json:"offline,omitempty"`
+	Tries   int  `json:"tries,omitempty"`
+	// By is the vendor whose check-in it is: "" WorkBuddy's, "trae"
+	// Trae CN's; never kept.
+	By string `json:"by,omitempty"`
+	// Vendor is a plugin's provider by name, for a check-in By
+	// "plugin:<id>"; never kept.
+	Vendor string `json:"vendor,omitempty"`
+	// Asked is true of one checked in on this run, not one read back;
+	// sent so a press can tell a claim now from one earlier today.
+	// Never kept: the file is written before it is set.
+	Asked bool `json:"asked,omitempty"`
+	// Claimed is when magpie last saw the account's credits claimed,
+	// carried over while later answers that day say done: a done after
+	// magpie's own claim is the day's, one before it may be yesterday's
+	// (#3326).
+	Claimed time.Time `json:"claimed,omitzero"`
+	// Again says the answer is provisional (provisional): magpie asks
+	// the vendor again later that day. Worked out when shown, never
+	// kept.
+	Again bool `json:"again,omitempty"`
+}
+
+// checkinSureHour is the Beijing hour from which a done, inactive or
+// ineligible answer is taken as the day's. Before it, the vendor's own
+// day may not have turned: at 00:00:28 Beijing AutoClaw CN, WorkBuddy,
+// CodeArts, Trae CN, MiniMax and Raccoon answered "already in" for
+// accounts whose day's credits were still to claim, and a claim at 10:54
+// paid them (#3326, connoryang331, 14 of 29 accounts). Days that turn at
+// UTC midnight (08:00 Beijing) and Qoder CN's 10:00 campaigns are past by
+// noon; a vendor counting a US day isn't covered.
+const checkinSureHour = 12
+
+// checkinHoldMax bounds how long a failure's until holds it (heldUntil),
+// so a far-off or wrong until can't stop an account's check-ins for good.
+const checkinHoldMax = 24 * time.Hour
+
+// readCheckins is what a check-in file at path keeps, by entry. A file not
+// there is empty. One there that can't be read or doesn't parse into
+// entries (cut short, zeroed, `[]`) is unknown, never empty: the error
+// says so, and what is given is what last read from it in this process,
+// so a card still shows it. A check-in neither asks nor writes on an
+// error, or it would check an account in twice in a day and write over
+// the entries it couldn't read.
+func readCheckins(path string) (map[string]Checkin, error) {
+	st := map[string]Checkin{}
+	b, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		err = nil
+	case err == nil:
+		if err = json.Unmarshal(b, &st); err != nil || st == nil {
+			if err == nil {
+				err = errors.New("it holds null")
+			}
+			err = fmt.Errorf("%s doesn't parse (%v): magpie leaves it as it is and checks in no account of it until it does", path, err)
+		}
+	default:
+		err = fmt.Errorf("%s can't be read (%v): magpie leaves it as it is and checks in no account of it until it can", path, err)
+	}
+	checkinsReadMu.Lock()
+	defer checkinsReadMu.Unlock()
+	if err != nil {
+		// logged once while it stays the same, not on every card read
+		if checkinsBad[path] != err.Error() {
+			checkinsBad[path] = err.Error()
+			log.Printf("check-in: %v", err)
+		}
+		return maps.Clone(checkinsRead[path]), err
+	}
+	delete(checkinsBad, path)
+	checkinsRead[path] = maps.Clone(st)
+	return st, nil
+}
+
+// checkinsRead is each check-in file's entries as last read, for
+// readCheckins to give when the file can't be read now, and checkinsBad
+// the error last logged for one that can't.
+var (
+	checkinsReadMu sync.Mutex
+	checkinsRead   = map[string]map[string]Checkin{}
+	checkinsBad    = map[string]string{}
+)
+
+// wroteCheckins notes st as written to path: what last read from it.
+func wroteCheckins(path string, st map[string]Checkin) {
+	checkinsReadMu.Lock()
+	defer checkinsReadMu.Unlock()
+	delete(checkinsBad, path)
+	checkinsRead[path] = maps.Clone(st)
+}
+
+// shownCheckins is readCheckins for a reader that only shows the entries:
+// on an error, what last read (logged by readCheckins); each with Again
+// worked out.
+func shownCheckins(path string) map[string]Checkin {
+	st, _ := readCheckins(path)
+	if st == nil {
+		st = map[string]Checkin{}
+	}
+	for k, r := range st {
+		st[k] = r.shown()
+	}
+	return st
+}
+
+// checkinFailed is a check-in err kept from an answer: offline when the
+// request got no reply at all (no name lookup, no connection, no answer
+// in time), as a *url.Error from the client says, or, for a check-in sent
+// through a plugin's fetch, as Bun's words for it say: that comes back as
+// text, and a moved WorkBuddy account's "ECONNRESET: The socket connection
+// was closed unexpectedly" waited half an hour (plugins #149).
+func checkinFailed(err error) Checkin {
+	var ne net.Error
+	return Checkin{Outcome: CheckinFailed, Msg: err.Error(), Offline: errors.As(err, &ne) || unanswered.MatchString(err.Error())}
+}
+
+// unanswered is Bun's and Node's words for a fetch that got no reply: no
+// name lookup, no connection, or one closed or mangled before the answer
+// (EPROTO: Bun 1.4.4's word for a TLS stream broken under it, which 1.4.3
+// said as ECONNRESET), or one that waited past its own timeout
+// (AbortSignal.timeout: "The operation timed out." in Bun, "The operation
+// was aborted due to timeout" in Node; undici's connect timeout).
+var unanswered = lazyre.New(`\b(ECONNRESET|EPROTO|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|ConnectionRefused|ConnectionClosed|FailedToOpenSocket|UND_ERR_CONNECT_TIMEOUT)\b|Unable to connect|socket connection was closed unexpectedly|The operation timed out|The operation was aborted due to timeout`)
+
+// checkinCard is an account checked in each day, by the usage card it is
+// shown on and its entry in the vendor's file.
+type checkinCard struct{ User, card, key string }
+
+// claimedOn says whether magpie saw the account's credits claimed on day.
+func (r Checkin) claimedOn(day string) bool {
+	return r.Outcome == CheckinClaimed && r.Day == day || !r.Claimed.IsZero() && checkinDay(r.Claimed) == day
+}
+
+// provisional says whether r is an answer that may describe the vendor's
+// day before (#3326): a done, inactive or ineligible one given before
+// checkinSureHour, on a day magpie saw no claim. The loop asks such an
+// account again every checkinEvery until a claim, or one of these
+// answers from checkinSureHour on, settles the day: at most 24 more
+// asks a day for an account that was in early, none once magpie claims.
+func (r Checkin) provisional() bool {
+	return r.unclaimedAnswer() && r.At.In(beijing).Hour() < checkinSureHour
+}
+
+// unclaimedAnswer says whether r is the vendor's word on how its day
+// stands (done, inactive or ineligible) on a day magpie saw no claim:
+// one a press asks the vendor again for, as it may have changed.
+func (r Checkin) unclaimedAnswer() bool {
+	switch r.Outcome {
+	case CheckinDone, CheckinInactive, CheckinIneligible:
+		return !r.claimedOn(r.Day)
+	}
+	return false
+}
+
+// shown is r as a reader is given it: Again worked out.
+func (r Checkin) shown() Checkin {
+	r.Again = r.provisional()
+	return r
+}
+
+// Checked says whether the day's credits are in, claimed now or before.
+func (r Checkin) Checked() bool {
+	return r.Outcome == CheckinClaimed || r.Outcome == CheckinDone
+}
+
+// settled says whether r answers for day: it is that day's, not past
+// ValidUntil (a plugin's vendor whose day turns at another hour said when:
+// Qoder's daily credits open at 10:00 UTC+8, sdytman on Discord), and not
+// a failure due another try (at now; soon, at once).
+func (r Checkin) settled(day string, now time.Time, soon bool) bool {
+	// a failure held to the plugin's until waits it out, the day's turn
+	// too; a press still asks
+	if h := r.heldUntil(); !soon && now.Before(h) {
+		return true
+	}
+	if r.Day != day || !r.ValidUntil.IsZero() && !now.Before(r.ValidUntil) {
+		return false
+	}
+	return r.Outcome != CheckinFailed || !soon && now.Sub(r.At) < r.retryAfter()
+}
+
+// retryAfter is how long a failure waits to be tried again: checkinRetry,
+// or one that never reached its vendor checkinSoon, doubled for each try
+// before it that didn't either (#265: a check-in the moment the machine
+// woke, "no such host", then half an hour of 签到失败).
+func (r Checkin) retryAfter() time.Duration {
+	if !r.Offline {
+		return checkinRetry
+	}
+	return min(checkinRetry, checkinSoon<<min(r.Tries, 5))
+}
+
+// heldUntil is when a failure a plugin gave an until later than its own
+// retry (ZCode's claim read rate limited, its Retry-After or the plugin's
+// own backoff: plugins#503, plugins#793) is asked again: at the until, at
+// most checkinHoldMax after the failure, not every checkinRetry, which
+// kept the limit on. Zero for any other answer: a failure with no until,
+// or one sooner than its retry, which settled asks again at the until.
+func (r Checkin) heldUntil() time.Time {
+	if r.Outcome != CheckinFailed || !r.ValidUntil.After(r.At.Add(r.retryAfter())) {
+		return time.Time{}
+	}
+	if most := r.At.Add(checkinHoldMax); most.Before(r.ValidUntil) {
+		return most
+	}
+	return r.ValidUntil
 }

@@ -88,7 +88,7 @@ func newQoderCheckiner(accounts func() []qoderCheckinAcct, now func() time.Time)
 	return checkiner{path: qoderCheckinPath(), now: now, mu: &qoderCheckinMu, by: "qoder", label: "qoder", recheck: true, accounts: func() []checkinAcct {
 		var out []checkinAcct
 		for _, a := range accounts() {
-			out = append(out, checkinAcct{User: a.User, On: a.On, key: qoderCheckinKey(a), provider: cmp.Or(a.card, a.site), do: func(ctx context.Context) WorkBuddyCheckin { return qoderCheckin(ctx, a, now()) }})
+			out = append(out, checkinAcct{User: a.User, On: a.On, key: qoderCheckinKey(a), provider: cmp.Or(a.card, a.site), do: func(ctx context.Context) Checkin { return qoderCheckin(ctx, a, now()) }})
 		}
 		return out
 	}}
@@ -97,12 +97,12 @@ func newQoderCheckiner(accounts func() []qoderCheckinAcct, now func() time.Time)
 // qoderCheckin claims a's claimable daily credits. None claimable: one
 // claimed for the day now is a check-in done, no daily campaign at all is
 // none running, and one neither is a failure, tried again later.
-func qoderCheckin(ctx context.Context, a qoderCheckinAcct, now time.Time) WorkBuddyCheckin {
+func qoderCheckin(ctx context.Context, a qoderCheckinAcct, now time.Time) Checkin {
 	var list struct {
 		Campaigns []qoderCampaign `json:"campaigns"`
 	}
 	if err := qoderCall(ctx, a, http.MethodGet, qoderCampaignURLs[a.site], &list); err != nil {
-		return wbCheckinFailed(err)
+		return checkinFailed(err)
 	}
 	var daily []qoderCampaign
 	for _, c := range list.Campaigns {
@@ -145,18 +145,18 @@ func qoderCheckin(ctx context.Context, a qoderCheckinAcct, now time.Time) WorkBu
 	}
 	switch {
 	case failed > 0:
-		return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: why}
+		return Checkin{Outcome: CheckinFailed, Msg: why}
 	case claimed > 0:
-		return WorkBuddyCheckin{Outcome: CheckinClaimed, Credit: credit, ValidUntil: until}
+		return Checkin{Outcome: CheckinClaimed, Credit: credit, ValidUntil: until}
 	case len(daily) == 0:
-		return WorkBuddyCheckin{Outcome: CheckinInactive}
+		return Checkin{Outcome: CheckinInactive}
 	}
 	for _, c := range daily {
 		if c.ClaimStatus == "CLAIMED" && c.active(now) {
-			return WorkBuddyCheckin{Outcome: CheckinDone, Credit: c.Benefit.Amount, ValidUntil: until}
+			return Checkin{Outcome: CheckinDone, Credit: c.Benefit.Amount, ValidUntil: until}
 		}
 	}
-	return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: "today's credits aren't offered yet"}
+	return Checkin{Outcome: CheckinFailed, Msg: "today's credits aren't offered yet"}
 }
 
 // active includes the start and excludes the end, regardless of the Beijing day.
@@ -216,15 +216,15 @@ func qoderCall(ctx context.Context, a qoderCheckinAcct, method, u string, dst an
 
 // CheckInQoder checks each Qoder account in use in for today now, those
 // not in yet, and says how each stands.
-func CheckInQoder(ctx context.Context) []WorkBuddyCheckin {
+func CheckInQoder(ctx context.Context) []Checkin {
 	return newQoderCheckiner(qoderCheckinAccounts, time.Now).checkinNow(ctx, true)
 }
 
 // QoderCheckins is each Qoder account's last check-in, as kept, by its
 // name now; asks nothing.
-func QoderCheckins() []WorkBuddyCheckin {
+func QoderCheckins() []Checkin {
 	st := shownCheckins(qoderCheckinPath())
-	var out []WorkBuddyCheckin
+	var out []Checkin
 	listed := map[string]bool{}
 	for _, a := range qoderCheckinAccounts() {
 		key := qoderCheckinKey(a)

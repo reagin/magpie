@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/provider/grok"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // movedCards are the names and icons the built-ins' usage cards have,
@@ -32,7 +33,7 @@ var movedCards = map[string]struct{ name, icon, site string }{
 	"kiro":            {"Kiro", "kiro-color", "https://kiro.dev"},
 	"zcode":           {"ZCode", "zcode", "https://zcode.z.ai"},
 	"workbuddy":       {"WorkBuddy", "workbuddy-color", "https://www.codebuddy.cn"},
-	WorkBuddyAIID:     {"WorkBuddy AI", "workbuddy-color", "https://www.workbuddy.ai"},
+	workbuddy.AIID:    {"WorkBuddy AI", "workbuddy-color", "https://www.workbuddy.ai"},
 	"cursor":          {"Cursor", "cursor", "https://cursor.com"},
 	"grok":            {"Grok", "xai", "https://x.ai/cli"},
 	"devin":           {"Devin", "devin", "https://devin.ai"},
@@ -51,9 +52,9 @@ func builtinHost(id string) string {
 	case "zcode":
 		return HostOf(ZCodeZaiBase)
 	case "workbuddy":
-		return HostOf(wbCN.api())
-	case WorkBuddyAIID:
-		return HostOf(wbAI.api())
+		return HostOf(workbuddy.CN.API())
+	case workbuddy.AIID:
+		return HostOf(workbuddy.AI.API())
 	}
 	return ""
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // movedGrok is Grok moved onto its plugin, which lists grok-new.
@@ -126,7 +127,7 @@ func TestMovedAccountKeepsItsPlace(t *testing.T) {
 func TestMovedAccountsKeepTheirOrder(t *testing.T) {
 	claudeHome(t)
 	var ps []Provider
-	for _, id := range []string{WorkBuddyAIID, "workbuddy"} {
+	for _, id := range []string{workbuddy.AIID, "workbuddy"} {
 		if err := setMigration(id, func(m *Migration) { m.State = MovePlugin }); err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +138,7 @@ func TestMovedAccountsKeepTheirOrder(t *testing.T) {
 	for _, p := range out {
 		ids = append(ids, p.ID)
 	}
-	if want := []string{"claude", "workbuddy", WorkBuddyAIID, CommandCodePlanID, "zed"}; !slices.Equal(ids, want) {
+	if want := []string{"claude", "workbuddy", workbuddy.AIID, CommandCodePlanID, "zed"}; !slices.Equal(ids, want) {
 		t.Fatalf("accounts %v, want %v", ids, want)
 	}
 }

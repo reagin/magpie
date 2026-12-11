@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/cursor"
 	"github.com/yetone/magpie/internal/provider/devin"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -95,10 +96,10 @@ func (p Provider) listed() []catalog.Model {
 			live = cursor.WithoutCapacity(cursor.CollapseModels(cursor.WithContexts(live)))
 		case "devin":
 			live = withDevinContexts(devin.Collapse(live, devinCached(), p.Models))
-		case WorkBuddyAIID:
+		case workbuddy.AIID:
 			// a list saved before its GLM models were known to drop
 			// images says they take them (wbSite.textOnly)
-			live = wbAI.textOnly(live)
+			live = workbuddy.AI.TextOnly(live)
 		case "antigravity":
 			// after its names are filled in, and so that a family's
 			// levels aren't taken off by a known model of its id

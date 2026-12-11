@@ -71,7 +71,7 @@ type TokenReply struct {
 
 // a sign-in under way: there is one at a time
 type Flow struct {
-	Url, Code  string
+	URL, Code  string
 	State, Err string // "pending", "done" or "failed"
 	Cancel     context.CancelFunc
 }

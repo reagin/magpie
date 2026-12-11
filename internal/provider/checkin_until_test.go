@@ -10,9 +10,9 @@ import (
 // pluginCheckinFails is a plugin provider whose one account's check-in
 // answers failed, with until (zero for none) after the ask, counting asks.
 func pluginCheckinFails(id string, until func(time.Time) time.Time, now *time.Time, calls *int) pluginCheckinProvider {
-	return pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) WorkBuddyCheckin {
+	return pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) Checkin {
 		*calls++
-		r := WorkBuddyCheckin{Outcome: CheckinFailed, Msg: "gift plans to claim: Too Many Requests"}
+		r := Checkin{Outcome: CheckinFailed, Msg: "gift plans to claim: Too Many Requests"}
 		if until != nil {
 			r.ValidUntil = until(*now)
 		}
@@ -36,7 +36,7 @@ func TestPluginCheckinFailedWaitsForUntil(t *testing.T) {
 			sixHours := func(at time.Time) time.Time { return at.Add(6 * time.Hour) }
 			p := pluginCheckinFails(id, sixHours, &now, &calls)
 			c := p.checkiner(func() time.Time { return now })
-			ask := func(press bool) WorkBuddyCheckin {
+			ask := func(press bool) Checkin {
 				t.Helper()
 				got := c.checkinNow(context.Background(), press)
 				if len(got) != 1 || got[0].Outcome != CheckinFailed {

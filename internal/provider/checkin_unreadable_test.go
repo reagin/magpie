@@ -58,9 +58,9 @@ func TestCheckinUnreadableFileLeftAlone(t *testing.T) {
 		}
 		c := checkiner{path: path, now: time.Now, mu: &pluginCheckinMu, by: "plugin:x", label: "x", recheck: true,
 			accounts: func() []checkinAcct {
-				return []checkinAcct{{User: "a", On: true, key: "x|a", do: func(context.Context) WorkBuddyCheckin {
+				return []checkinAcct{{User: "a", On: true, key: "x|a", do: func(context.Context) Checkin {
 					asked.Add(1)
-					return WorkBuddyCheckin{Outcome: CheckinClaimed}
+					return Checkin{Outcome: CheckinClaimed}
 				}}}
 			}}
 		rs := c.checkinNow(context.Background(), true)

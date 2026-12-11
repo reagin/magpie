@@ -350,7 +350,7 @@ func usageRoutes(mux *http.ServeMux) {
 		defer cancel()
 		rs := provider.CheckInWorkBuddy(ctx)
 		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
+			rs = []provider.Checkin{}
 		}
 		writeJSON(rw, rs)
 	})
@@ -360,7 +360,7 @@ func usageRoutes(mux *http.ServeMux) {
 		defer cancel()
 		rs := provider.CheckInTrae(ctx)
 		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
+			rs = []provider.Checkin{}
 		}
 		writeJSON(rw, rs)
 	})
@@ -370,7 +370,7 @@ func usageRoutes(mux *http.ServeMux) {
 		defer cancel()
 		rs := provider.CheckInMiniMax(ctx)
 		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
+			rs = []provider.Checkin{}
 		}
 		writeJSON(rw, rs)
 	})
@@ -380,7 +380,7 @@ func usageRoutes(mux *http.ServeMux) {
 		defer cancel()
 		rs := provider.CheckInQoder(ctx)
 		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
+			rs = []provider.Checkin{}
 		}
 		writeJSON(rw, rs)
 	})
@@ -395,7 +395,7 @@ func usageRoutes(mux *http.ServeMux) {
 		defer cancel()
 		rs := provider.CheckInPlugins(ctx, in.Provider)
 		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
+			rs = []provider.Checkin{}
 		}
 		writeJSON(rw, rs)
 	})
@@ -410,7 +410,7 @@ func usageRoutes(mux *http.ServeMux) {
 		defer cancel()
 		rs := provider.CheckInRelays(ctx, in.Provider)
 		if rs == nil {
-			rs = []provider.WorkBuddyCheckin{}
+			rs = []provider.Checkin{}
 		}
 		writeJSON(rw, rs)
 	})

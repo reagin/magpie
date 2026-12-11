@@ -110,7 +110,7 @@ const ParkedMost = 16
 // conversation the reply answered (HistoryKey), set as the run parks on
 // the calls.
 type CallLine struct {
-	Uuid string
+	UUID string
 	Seq  int
 	Told string
 }
@@ -121,7 +121,7 @@ const LinesMost = 256
 // ShownCall is one of a reply's calls of the client's tools, as the client
 // was told it: Claude Code's id for it, the tool and its arguments.
 type ShownCall struct {
-	Id, Name, Args string
+	ID, Name, Args string
 }
 
 // WaitTool collects a tool result that took longer than an agent's patience.
@@ -977,7 +977,7 @@ type SavedSession struct {
 	CutCalls []string
 	// tui: the session was made by Claude Code's interactive mode; a
 	// branch of it is too, where it can be (claudePrint)
-	Tui bool
+	TUI bool
 	// appended: its run had the caller's instructions after Claude Code's
 	// system prompt (appendsPrompt), which the session doesn't keep: the
 	// run that resumes it is given them so again
@@ -1043,7 +1043,7 @@ func LinesIn(lines map[string]CallLine, dirs []string, sid string) map[string]Ca
 		}
 		out := map[string]CallLine{}
 		for id, l := range lines {
-			if l.Uuid != "" && bytes.Contains(b, []byte(`"uuid":"`+l.Uuid+`"`)) {
+			if l.UUID != "" && bytes.Contains(b, []byte(`"uuid":"`+l.UUID+`"`)) {
 				out[id] = l
 			}
 		}

@@ -220,7 +220,7 @@ func StartOpenCodeSignIn(ctx context.Context) (page, code string, err error) {
 		life = 10 * time.Minute
 	}
 	wait, cancel := context.WithTimeout(context.Background(), life)
-	f := &opencode.Flow{Url: pu.String(), Code: r.UserCode, State: "pending", Cancel: cancel}
+	f := &opencode.Flow{URL: pu.String(), Code: r.UserCode, State: "pending", Cancel: cancel}
 	opencode.Flows.Lock()
 	if old := opencode.Flows.Now; old != nil && old.Cancel != nil {
 		old.Cancel()
@@ -241,7 +241,7 @@ func StartOpenCodeSignIn(ctx context.Context) (page, code string, err error) {
 		}
 		f.State = "done"
 	}()
-	return f.Url, f.Code, nil
+	return f.URL, f.Code, nil
 }
 
 // openCodeWait asks the Console whether the user approved the sign-in,

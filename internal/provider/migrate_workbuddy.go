@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // WorkBuddy's and WorkBuddy AI's accounts on
@@ -13,11 +15,11 @@ import (
 // on each request, as the built-in does, so no refresh token is held by
 // both. An account magpie signed in goes whole.
 func init() {
-	for _, w := range []*wbSite{wbCN, wbAI} {
-		movers[w.id] = &mover{
+	for _, w := range []*workbuddy.Site{workbuddy.CN, workbuddy.AI} {
+		movers[w.ID] = &mover{
 			pkg:    "@magpie-community/opencode-workbuddy-auth",
 			min:    "0.2.63", // 0.2.63: a renewal a request makes is made under magpie's renewal lock (client.auth.lock), so two plugin hosts no longer spend one refresh token and get the sign-in revoked (12153; plugins#332, plugins#2156, #8763); the reasons for earlier mins are in this line's git history
-			agents: []string{w.id},
+			agents: []string{w.ID},
 			out: func() ([]Moving, error) {
 				var out []Moving
 				for _, a := range wbLogins(w) {
@@ -45,24 +47,24 @@ func init() {
 					// the desktop app's: nothing of it was the plugin's
 					return ls, firstNonEmpty(user, str(auth["accountId"])), nil
 				}
-				c := wbCreds{UID: str(auth["uid"]), Access: str(auth["access"]), Refresh: str(auth["refresh"]),
+				c := workbuddy.Creds{UID: str(auth["uid"]), Access: str(auth["access"]), Refresh: str(auth["refresh"]),
 					ExpiresAt: msOf(auth["expires"]), RefreshExpiresAt: msOf(auth["refreshExpiresAt"]),
 					Domain: str(auth["domain"]), TokenType: str(auth["tokenType"])}
 				if c.UID == "" || c.Access == "" {
-					return ls, "", errors.New(w.name + ": an unreadable plugin sign-in")
+					return ls, "", errors.New(w.Name + ": an unreadable plugin sign-in")
 				}
 				if user == "" {
 					user = str(auth["accountId"])
 				}
-				i := backInto(&ls, w.id, user)
+				i := backInto(&ls, w.ID, user)
 				b, err := json.Marshal(c)
 				if err != nil {
 					return ls, "", err
 				}
 				ls[i].Auth, ls[i].Lapsed, ls[i].Seen = b, "", time.Now().UTC().Truncate(time.Second)
-				wbTokens.Lock()
-				delete(wbTokens.m, w.id+"|"+c.UID)
-				wbTokens.Unlock()
+				workbuddy.Tokens.Lock()
+				delete(workbuddy.Tokens.M, w.ID+"|"+c.UID)
+				workbuddy.Tokens.Unlock()
 				return ls, ls[i].User, nil
 			},
 		}

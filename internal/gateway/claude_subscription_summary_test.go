@@ -37,7 +37,7 @@ func TestClaudeBranchForSummaryWithoutThePendingCall(t *testing.T) {
 	run := &subscriptionRun{sessionID: sid, sessions: []string{dir}, tui: true}
 	own := "claude\x00u"
 	run.owner.Store(&own)
-	run.lines = map[string]claude.CallLine{"toolu_1": {Uuid: "a-call", Seq: 1, Told: claude.HistoryKey(history)}}
+	run.lines = map[string]claude.CallLine{"toolu_1": {UUID: "a-call", Seq: 1, Told: claude.HistoryKey(history)}}
 	b.runs["r"] = run
 
 	req := &Request{Request: ir.Request{Messages: append(append(append([]ir.Message{}, history...), words), user("Describe your progress in 3-5 words."))}}

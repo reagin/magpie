@@ -35,7 +35,7 @@ func TestClaudeToolResultsKeepTheSelectedAccount(t *testing.T) {
 						o = "claude\x00Claude Max\x00" + claude.OwnHome + "\x00" + claude.UnnamedOwner
 					}
 					run.owner.Store(&o)
-					waiters := h.calls(run, true, claude.ShownCall{Id: "call-a", Name: "read", Args: `{}`})
+					waiters := h.calls(run, true, claude.ShownCall{ID: "call-a", Name: "read", Args: `{}`})
 					go func() {
 						_, ok := <-waiters[0]
 						if ok {

@@ -98,7 +98,7 @@ func newTraeCheckiner(accounts func() []traeAccount) checkiner {
 	return checkiner{path: traeCheckinPath(), now: time.Now, mu: &traeCheckinMu, by: "trae", label: "trae", accounts: func() []checkinAcct {
 		var out []checkinAcct
 		for _, a := range accounts() {
-			out = append(out, checkinAcct{User: a.User, On: a.On, key: traeCheckinKey(a), provider: cmp.Or(a.card, TraeCNID), do: func(ctx context.Context) WorkBuddyCheckin { return traeCheckin(ctx, a) }})
+			out = append(out, checkinAcct{User: a.User, On: a.On, key: traeCheckinKey(a), provider: cmp.Or(a.card, TraeCNID), do: func(ctx context.Context) Checkin { return traeCheckin(ctx, a) }})
 		}
 		return out
 	}}
@@ -106,29 +106,29 @@ func newTraeCheckiner(accounts func() []traeAccount) checkiner {
 
 // traeCheckin checks a in for the day as Trae's IDE does: the status
 // first, and a claim only while it is on and today's isn't in.
-func traeCheckin(ctx context.Context, a traeAccount) WorkBuddyCheckin {
+func traeCheckin(ctx context.Context, a traeAccount) Checkin {
 	var st traeCheckinStatus
 	if err := traeCall(ctx, a, "/status", &st); err != nil {
-		return wbCheckinFailed(err)
+		return checkinFailed(err)
 	}
 	if st.Code != 0 {
 		return traeRefused(st.Code, st.Message)
 	}
 	switch {
 	case !st.Enable:
-		return WorkBuddyCheckin{Outcome: CheckinInactive}
+		return Checkin{Outcome: CheckinInactive}
 	case st.CheckedIn:
-		return WorkBuddyCheckin{Outcome: CheckinDone, Credit: st.Credits}
+		return Checkin{Outcome: CheckinDone, Credit: st.Credits}
 	}
 	var got traeCheckinStatus
 	if err := traeCall(ctx, a, "/claim", &got); err != nil {
-		return wbCheckinFailed(err)
+		return checkinFailed(err)
 	}
 	if got.Code == traeOwnAppOnly {
 		// status said on and not in, so the claim itself is refused, and
 		// asking again that day never changed it (#808); the account is
 		// told to check in in Trae CN's app
-		return WorkBuddyCheckin{Outcome: CheckinOwnApp, Msg: orStr(got.Message, "Trae CN refused the check-in (9074)")}
+		return Checkin{Outcome: CheckinOwnApp, Msg: orStr(got.Message, "Trae CN refused the check-in (9074)")}
 	}
 	if got.Code != 0 {
 		return traeRefused(got.Code, got.Message)
@@ -137,22 +137,22 @@ func traeCheckin(ctx context.Context, a traeAccount) WorkBuddyCheckin {
 	if credit == 0 {
 		credit = st.Credits
 	}
-	return WorkBuddyCheckin{Outcome: CheckinClaimed, Credit: credit + got.ExtraCredits}
+	return Checkin{Outcome: CheckinClaimed, Credit: credit + got.ExtraCredits}
 }
 
 // traeRefused is what a code Trae answered with comes to: an answer for
 // the day, or a failure to try again.
-func traeRefused(code int, msg string) WorkBuddyCheckin {
+func traeRefused(code int, msg string) Checkin {
 	switch code {
 	case traeDeviceChecked:
-		return WorkBuddyCheckin{Outcome: CheckinIneligible, Msg: orStr(msg, "this device has checked in today")}
+		return Checkin{Outcome: CheckinIneligible, Msg: orStr(msg, "this device has checked in today")}
 	case traeSignedOut:
-		return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: "Trae CN's sign-in has expired — sign in again"}
+		return Checkin{Outcome: CheckinFailed, Msg: "Trae CN's sign-in has expired — sign in again"}
 	case traeOwnAppOnly:
 		// on /status, before any claim: tried again later as before
-		return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: orStr(msg, "asked too often")}
+		return Checkin{Outcome: CheckinFailed, Msg: orStr(msg, "asked too often")}
 	}
-	return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: fmt.Sprintf("code %d: %s", code, msg)}
+	return Checkin{Outcome: CheckinFailed, Msg: fmt.Sprintf("code %d: %s", code, msg)}
 }
 
 func orStr(s, or string) string {
@@ -194,15 +194,15 @@ func traeCall(ctx context.Context, a traeAccount, path string, dst *traeCheckinS
 
 // CheckInTrae checks each Trae CN account in use in for today now, those
 // not in yet, and says how each stands.
-func CheckInTrae(ctx context.Context) []WorkBuddyCheckin {
+func CheckInTrae(ctx context.Context) []Checkin {
 	return newTraeCheckiner(traeCheckinAccounts).checkinNow(ctx, true)
 }
 
 // TraeCheckins is each Trae CN account's last check-in, as kept, by its
 // name now; asks nothing.
-func TraeCheckins() []WorkBuddyCheckin {
+func TraeCheckins() []Checkin {
 	st := shownCheckins(traeCheckinPath())
-	var out []WorkBuddyCheckin
+	var out []Checkin
 	listed := map[string]bool{}
 	for _, a := range traeCheckinAccounts() {
 		key := traeCheckinKey(a)

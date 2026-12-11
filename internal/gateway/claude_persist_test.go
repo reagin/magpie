@@ -250,7 +250,7 @@ func TestClaudeShelfEntryLinesBounded(t *testing.T) {
 	}
 	run := &subscriptionRun{lines: map[string]claude.CallLine{}}
 	for i := 1; i <= claude.LinesMost+40; i++ {
-		run.lines[fmt.Sprintf("toolu_%d", i)] = claude.CallLine{Uuid: fmt.Sprintf("u%d", i), Seq: i, Told: "t"}
+		run.lines[fmt.Sprintf("toolu_%d", i)] = claude.CallLine{UUID: fmt.Sprintf("u%d", i), Seq: i, Told: "t"}
 	}
 	run.lineSeq = claude.LinesMost + 40
 	lines, seq := run.keptLines()
@@ -262,11 +262,11 @@ func TestClaudeShelfEntryLinesBounded(t *testing.T) {
 	}
 	e := shelfEntry{Session: "s1", Key: "k", Sessions: []string{dir}, At: time.Now(), LineSeq: seq}
 	for id, l := range lines {
-		e.Lines = append(e.Lines, claude.ShelfEntryLine{Call: id, UUID: l.Uuid, Seq: l.Seq, Told: l.Told})
+		e.Lines = append(e.Lines, claude.ShelfEntryLine{Call: id, UUID: l.UUID, Seq: l.Seq, Told: l.Told})
 	}
 	e.Lines = append(e.Lines, claude.ShelfEntryLine{Call: "toolu_x", Seq: 1}) // no uuid: no place to cut at
 	s := e.saved()
-	if s == nil || len(s.Lines) != claude.LinesMost || s.LineSeq != seq || s.Lines["toolu_296"].Uuid != "u296" {
+	if s == nil || len(s.Lines) != claude.LinesMost || s.LineSeq != seq || s.Lines["toolu_296"].UUID != "u296" {
 		t.Fatalf("read back: %+v", s)
 	}
 	if _, ok := s.Lines["toolu_x"]; ok {

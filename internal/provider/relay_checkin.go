@@ -38,7 +38,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// relayCheckinBy is the WorkBuddyCheckin.By of a relay's check-in.
+// relayCheckinBy is the Checkin.By of a relay's check-in.
 func relayCheckinBy(id string) string { return "relay:" + id }
 
 func relayCheckinPath() string { return filepath.Join(filepath.Dir(Path()), "relay-checkin.json") }
@@ -180,7 +180,7 @@ func (p relayCheckinProvider) checkiner(now func() time.Time) checkiner {
 		var out []checkinAcct
 		for _, a := range p.accounts {
 			a := a
-			out = append(out, checkinAcct{User: a.User, On: true, key: a.key, provider: p.ID, do: func(ctx context.Context) WorkBuddyCheckin {
+			out = append(out, checkinAcct{User: a.User, On: true, key: a.key, provider: p.ID, do: func(ctx context.Context) Checkin {
 				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 				defer cancel()
 				return relayCheckin(a.q.Via(ctx), a.q, a.u)
@@ -192,10 +192,10 @@ func (p relayCheckinProvider) checkiner(now func() time.Time) checkiner {
 
 // relayCheckin presses q's check-in at u, unless it is off or the
 // account is in today already, and says what came of it.
-func relayCheckin(ctx context.Context, q Provider, u string) WorkBuddyCheckin {
+func relayCheckin(ctx context.Context, q Provider, u string) Checkin {
 	st, b, err := relayCheckinAsk(ctx, q, u, http.MethodGet)
 	if err != nil {
-		return wbCheckinFailed(err)
+		return checkinFailed(err)
 	}
 	if r, done := relayCheckinAnswer(st, b); done {
 		return r
@@ -210,14 +210,14 @@ func relayCheckin(ctx context.Context, q Provider, u string) WorkBuddyCheckin {
 	}
 	_ = json.Unmarshal(b, &info)
 	if !info.Data.Enabled {
-		return WorkBuddyCheckin{Outcome: CheckinInactive, Msg: "the relay's daily check-in is turned off"}
+		return Checkin{Outcome: CheckinInactive, Msg: "the relay's daily check-in is turned off"}
 	}
 	if info.Data.Stats.CheckedInToday {
-		return WorkBuddyCheckin{Outcome: CheckinDone}
+		return Checkin{Outcome: CheckinDone}
 	}
 	st, b, err = relayCheckinAsk(ctx, q, u, http.MethodPost)
 	if err != nil {
-		return wbCheckinFailed(err)
+		return checkinFailed(err)
 	}
 	if r, done := relayCheckinAnswer(st, b); done {
 		return r
@@ -228,7 +228,7 @@ func relayCheckin(ctx context.Context, q Provider, u string) WorkBuddyCheckin {
 		} `json:"data"`
 	}
 	_ = json.Unmarshal(b, &got)
-	return WorkBuddyCheckin{Outcome: CheckinClaimed, Credit: math.Round(got.Data.QuotaAwarded/newAPIQuotaPerDollar*100) / 100}
+	return Checkin{Outcome: CheckinClaimed, Credit: math.Round(got.Data.QuotaAwarded/newAPIQuotaPerDollar*100) / 100}
 }
 
 // relayCheckinAsk asks the check-in at u with method as q's balance is
@@ -255,7 +255,7 @@ func relayCheckinAsk(ctx context.Context, q Provider, u, method string) (int, []
 // relayCheckinAnswer is what a reply that isn't the check-in's own says,
 // and whether it is one: no check-in at the relay, a refusal, a failing
 // status.
-func relayCheckinAnswer(status int, b []byte) (WorkBuddyCheckin, bool) {
+func relayCheckinAnswer(status int, b []byte) (Checkin, bool) {
 	var r struct {
 		Success *bool  `json:"success"`
 		Message string `json:"message"`
@@ -264,25 +264,25 @@ func relayCheckinAnswer(status int, b []byte) (WorkBuddyCheckin, bool) {
 		if status == http.StatusNotFound || status < 300 {
 			// a page, or an answer of some other shape: a relay that
 			// isn't new-api, or one too old to check in
-			return WorkBuddyCheckin{Outcome: CheckinInactive, Msg: "this relay has no daily check-in"}, true
+			return Checkin{Outcome: CheckinInactive, Msg: "this relay has no daily check-in"}, true
 		}
-		return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: http.StatusText(status)}, true
+		return Checkin{Outcome: CheckinFailed, Msg: http.StatusText(status)}, true
 	}
 	if *r.Success && status < 300 {
-		return WorkBuddyCheckin{}, false
+		return Checkin{}, false
 	}
 	msg := strings.TrimSpace(r.Message)
 	low := strings.ToLower(msg)
 	switch {
 	case strings.Contains(low, "already") || strings.Contains(msg, "已签到") || strings.Contains(msg, "已经签到"):
-		return WorkBuddyCheckin{Outcome: CheckinDone}, true
+		return Checkin{Outcome: CheckinDone}, true
 	case strings.Contains(low, "turnstile") || strings.Contains(low, "captcha") || strings.Contains(msg, "人机"):
 		// the relay wants its captcha answered: only on the site
-		return WorkBuddyCheckin{Outcome: CheckinCaptcha, Msg: msg}, true
+		return Checkin{Outcome: CheckinCaptcha, Msg: msg}, true
 	case strings.Contains(low, "not enabled") || strings.Contains(msg, "未启用") || strings.Contains(msg, "未开启"):
-		return WorkBuddyCheckin{Outcome: CheckinInactive, Msg: msg}, true
+		return Checkin{Outcome: CheckinInactive, Msg: msg}, true
 	case strings.Contains(low, "scope"):
-		return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: "the access token can't check in: make one with the wallet:write scope, or one without scopes; the relay said: " + msg}, true
+		return Checkin{Outcome: CheckinFailed, Msg: "the access token can't check in: make one with the wallet:write scope, or one without scopes; the relay said: " + msg}, true
 	}
 	if msg == "" {
 		msg = http.StatusText(status)
@@ -291,7 +291,7 @@ func relayCheckinAnswer(status int, b []byte) (WorkBuddyCheckin, bool) {
 	if status >= 300 {
 		msg = fmt.Sprintf("%d %s: %s", status, http.StatusText(status), msg)
 	}
-	return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: msg}, true
+	return Checkin{Outcome: CheckinFailed, Msg: msg}, true
 }
 
 // relayCheckiner checks in the relays' accounts: of those whose provider
@@ -313,11 +313,11 @@ func (c relayCheckiner) checkinBys() []string {
 	return out
 }
 
-func (c relayCheckiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin {
+func (c relayCheckiner) checkinNow(ctx context.Context, soon bool) []Checkin {
 	if discoveryOff() {
 		return nil
 	}
-	var out []WorkBuddyCheckin
+	var out []Checkin
 	for _, p := range relayCheckinProviders() {
 		if c.only != nil && !c.only(p.ID) {
 			continue
@@ -332,7 +332,7 @@ func (c relayCheckiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCh
 
 // CheckInRelays checks the relays' accounts in for today now, those not
 // in yet; with ids, only those providers'. It says how each stands.
-func CheckInRelays(ctx context.Context, ids ...string) []WorkBuddyCheckin {
+func CheckInRelays(ctx context.Context, ids ...string) []Checkin {
 	c := relayCheckiner{now: time.Now}
 	if len(ids) > 0 {
 		c.only = func(id string) bool {
@@ -350,10 +350,10 @@ func CheckInRelays(ctx context.Context, ids ...string) []WorkBuddyCheckin {
 // RelayCheckin is a relay provider that can check in, for Settings: its
 // switch and how each account's last check-in went.
 type RelayCheckin struct {
-	ID       string             `json:"id"`
-	Name     string             `json:"name"`
-	On       bool               `json:"on"`
-	Checkins []WorkBuddyCheckin `json:"checkins,omitempty"`
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	On       bool      `json:"on"`
+	Checkins []Checkin `json:"checkins,omitempty"`
 }
 
 // RelayCheckins are the relay providers that can check in, each with its

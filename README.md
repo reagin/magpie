@@ -47,6 +47,7 @@ internal/
     grok/                 xAI 的 Grok Build CLI 这一侧：CLI 可能所在的位置与辨认、它保存的凭据、探测与登录链接、安装、发往其 API 的请求体与拍平的工具名、用量（与 provider 的 grok*.go 同名对应）
     opencode/             OpenCode 账号这一侧：magpie 扮演的客户端及其版本与系统提示词、登录、控制台的密钥、Zen 与 Go 列出的端点和模型（与 provider 的 opencode_*.go 同名对应）
     qoder/                Qoder 账号凭据（带自己的许可证）
+    workbuddy/            WorkBuddy 这一侧：国内版与 WorkBuddy AI 两个站点、各自保存的登录与会话、令牌与业务错误、受限账号的拒绝、每日签到的状态与领取、按应用自己的文件切换 WorkBuddy 应用的登录（与 provider 的 workbuddy*.go 同名对应；各厂商共用的签到逻辑留在 provider 的 checkin.go）
   plugin/               OpenCode 插件供应商的宿主（Bun）
     middleware/           插件声明的 JS 网关中间件
   access/               网关 API 密钥：命名密钥、权限、限额定义

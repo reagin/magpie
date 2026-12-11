@@ -61,7 +61,7 @@ func ParseCatalog(b []byte) (Catalog, error) {
 		seen[id] = true
 		r := m.Runtime
 		out.Models = append(out.Models, Extra{
-			Id: id, Name: strings.TrimSpace(m.Name),
+			ID: id, Name: strings.TrimSpace(m.Name),
 			Context: max(r.MaxInput, 0), Output: max(r.MaxOutput, 0),
 			Efforts: slices.Clip(r.Efforts), Images: slices.Contains(r.Capabilities, "mm_images"),
 			Credits: strings.EqualFold(strings.TrimSpace(m.Badge.Message), "Requires usage credits"),
@@ -113,7 +113,7 @@ func ReadKeepingGood[T any](kind, path string, parse func([]byte) (T, error)) (T
 func (m CodeModels) WithCatalog(c Catalog) CodeModels {
 	m.Extra = slices.Clone(m.Extra)
 	for _, x := range c.Models {
-		if i := slices.IndexFunc(m.Extra, func(e Extra) bool { return e.Id == x.Id }); i >= 0 {
+		if i := slices.IndexFunc(m.Extra, func(e Extra) bool { return e.ID == x.ID }); i >= 0 {
 			if m.Extra[i].Name == "" {
 				m.Extra[i].Name = x.Name
 			}

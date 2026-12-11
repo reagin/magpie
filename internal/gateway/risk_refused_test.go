@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // riskBlocked answers as an account whose vendor's risk control blocked it,
@@ -15,7 +16,7 @@ import (
 func riskBlocked(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)
-	io.WriteString(w, `{"error":{"message":"blocked — `+provider.ZCodeRestrictedHint+`","type":"permission_error"}}`)
+	io.WriteString(w, `{"error":{"message":"blocked — `+workbuddy.ZCodeRestrictedHint+`","type":"permission_error"}}`)
 }
 
 // A vendor's risk control reads the request as well as the account: one
@@ -79,7 +80,7 @@ func TestRiskRefusalAloneIsToldAndRests(t *testing.T) {
 			chatgptRefusing(t, &tried, riskBlocked)
 			s := New()
 			code, body := postAs(t, s, "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
-			if code != http.StatusForbidden || !strings.Contains(body, provider.ZCodeRestrictedHint) || strings.Join(tried, ",") != "acct-1" {
+			if code != http.StatusForbidden || !strings.Contains(body, workbuddy.ZCodeRestrictedHint) || strings.Join(tried, ",") != "acct-1" {
 				t.Fatalf("%d %s; asked %v", code, body, tried)
 			}
 			r, ok := restOf("codex@me@example.com")

@@ -25,6 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/probelog"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/opencode"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -1551,7 +1552,7 @@ func EdgeBlocked(b []byte) bool {
 // "405 Method Not Allowed — " BlockedHint, the same words ZCode's 3012
 // and Alibaba Cloud's page were both told in.
 func restrictedHinted(b []byte) bool {
-	return bytes.Contains(b, []byte(ZCodeRestrictedHint)) || bytes.Contains(b, []byte(WBRestrictedHint))
+	return bytes.Contains(b, []byte(workbuddy.ZCodeRestrictedHint)) || bytes.Contains(b, []byte(workbuddy.RestrictedHint))
 }
 
 // APIError pulls the human message out of an error body when there is one.

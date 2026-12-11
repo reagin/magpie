@@ -46,15 +46,15 @@ func (h *remapHarness) calls(run *subscriptionRun, all bool, cs ...claude.ShownC
 		}
 		waiters[n] = make(chan claude.MCPToolResult, 1)
 		run.mu.Lock()
-		run.pending[c.Id] = waiters[n]
+		run.pending[c.ID] = waiters[n]
 		run.mu.Unlock()
 		h.b.mu.Lock()
-		h.b.calls[c.Id] = run
+		h.b.calls[c.ID] = run
 		h.b.mu.Unlock()
 	}
 	run.emit(ir.Event{Kind: ir.KStart, MsgID: "m", Model: "claude-sonnet-5"})
 	for _, c := range cs {
-		run.emit(ir.Event{Kind: ir.KToolStart, ID: c.Id, Name: c.Name})
+		run.emit(ir.Event{Kind: ir.KToolStart, ID: c.ID, Name: c.Name})
 		run.emit(ir.Event{Kind: ir.KToolArgs, Text: c.Args})
 	}
 	run.emit(ir.Event{Kind: ir.KStop, Stop: "tool"})
@@ -160,7 +160,7 @@ func TestRewrittenToolIDsKeepTheRun(t *testing.T) {
 	h := newRemapHarness(t)
 	var first []chan claude.MCPToolResult
 	h.first = func(run *subscriptionRun, _ *Request) {
-		first = h.calls(run, false, claude.ShownCall{Id: "toolu_01A", Name: "read", Args: `{"path":"a"}`})
+		first = h.calls(run, false, claude.ShownCall{ID: "toolu_01A", Name: "read", Args: `{"path":"a"}`})
 	}
 	conv := []string{remapUser("read a, then b")}
 	if got := h.ask(conv...); len(got) != 1 || got[0] != "tool_use toolu_01A" {
@@ -172,7 +172,7 @@ func TestRewrittenToolIDsKeepTheRun(t *testing.T) {
 		if got := resultOf(t, first[0]); got != "A" {
 			t.Errorf("toolu_01A answered %q", got)
 		}
-		second <- h.calls(run, false, claude.ShownCall{Id: "toolu_01B", Name: "read", Args: `{"path":"b"}`})
+		second <- h.calls(run, false, claude.ShownCall{ID: "toolu_01B", Name: "read", Args: `{"path":"b"}`})
 	}()
 	// the client's own ids, and its arguments spaced its own way
 	conv = append(conv, remapCalls(`TU-1={ "path": "a" }`), remapResults("TU-1=A"))
@@ -201,8 +201,8 @@ func TestRewrittenToolIDsParallelAndRepeated(t *testing.T) {
 		calls []claude.ShownCall
 		all   bool // the agent waits on every call at once
 	}{
-		{"parallel", []claude.ShownCall{{Id: "toolu_a", Name: "read", Args: `{"path":"a"}`}, {Id: "toolu_b", Name: "read", Args: `{"path":"b"}`}}, false},
-		{"repeated", []claude.ShownCall{{Id: "toolu_1", Name: "read", Args: `{"path":"a"}`}, {Id: "toolu_2", Name: "read", Args: `{"path":"a"}`}}, true},
+		{"parallel", []claude.ShownCall{{ID: "toolu_a", Name: "read", Args: `{"path":"a"}`}, {ID: "toolu_b", Name: "read", Args: `{"path":"b"}`}}, false},
+		{"repeated", []claude.ShownCall{{ID: "toolu_1", Name: "read", Args: `{"path":"a"}`}, {ID: "toolu_2", Name: "read", Args: `{"path":"a"}`}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newRemapHarness(t)
@@ -228,16 +228,16 @@ func TestRewrittenToolIDsParallelAndRepeated(t *testing.T) {
 			}
 			r := <-got
 			if r[0] != "first" {
-				t.Errorf("%s answered %q", tc.calls[0].Id, r[0])
+				t.Errorf("%s answered %q", tc.calls[0].ID, r[0])
 			}
 			if tc.all {
 				if r[1] != "second" {
-					t.Errorf("%s answered %q", tc.calls[1].Id, r[1])
+					t.Errorf("%s answered %q", tc.calls[1].ID, r[1])
 				}
 				return
 			}
 			run.mu.Lock()
-			early := run.early[tc.calls[1].Id]
+			early := run.early[tc.calls[1].ID]
 			run.mu.Unlock()
 			if len(early.Content) == 0 || early.Content[0]["text"] != "second" {
 				t.Errorf("the call not made yet is kept %v", early)
@@ -255,7 +255,7 @@ func TestRewrittenToolIDsNotCrossWired(t *testing.T) {
 	waiters := map[string]chan claude.MCPToolResult{}
 	var mu sync.Mutex
 	h.first = func(run *subscriptionRun, req *Request) {
-		w := h.calls(run, false, claude.ShownCall{Id: "toolu_" + run.token, Name: "read", Args: `{"path":"x"}`})
+		w := h.calls(run, false, claude.ShownCall{ID: "toolu_" + run.token, Name: "read", Args: `{"path":"x"}`})
 		mu.Lock()
 		waiters[req.Messages[0].Parts[0].Text+" "+run.token] = w[0]
 		mu.Unlock()
@@ -320,7 +320,7 @@ func TestRewrittenToolIDsNeedTheSameConversationAndCalls(t *testing.T) {
 	h := newRemapHarness(t)
 	var w []chan claude.MCPToolResult
 	h.first = func(run *subscriptionRun, _ *Request) {
-		w = h.calls(run, false, claude.ShownCall{Id: "toolu_1", Name: "read", Args: `{"path":"a"}`})
+		w = h.calls(run, false, claude.ShownCall{ID: "toolu_1", Name: "read", Args: `{"path":"a"}`})
 	}
 	h.ask(remapUser("read a"))
 	h.first = nil

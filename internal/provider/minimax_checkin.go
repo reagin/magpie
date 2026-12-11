@@ -132,7 +132,7 @@ func newMiniMaxCheckiner(accounts func() []miniMaxAccount) checkiner {
 	return checkiner{path: miniMaxCheckinPath(), now: time.Now, mu: &miniMaxCheckinMu, by: "minimax", label: "minimax", accounts: func() []checkinAcct {
 		var out []checkinAcct
 		for _, a := range accounts() {
-			out = append(out, checkinAcct{User: a.User, On: a.On, key: miniMaxCheckinKey(a), provider: cmp.Or(a.card, a.siteID()), do: func(ctx context.Context) WorkBuddyCheckin { return miniMaxCheckin(ctx, a) }})
+			out = append(out, checkinAcct{User: a.User, On: a.On, key: miniMaxCheckinKey(a), provider: cmp.Or(a.card, a.siteID()), do: func(ctx context.Context) Checkin { return miniMaxCheckin(ctx, a) }})
 		}
 		return out
 	}}
@@ -141,13 +141,13 @@ func newMiniMaxCheckiner(accounts func() []miniMaxAccount) checkiner {
 // miniMaxCheckin checks a in for the day as MiniMax Code's page does: the
 // panel first, and a claim only while today's is claimable. The streak is
 // today's day of the week's panel.
-func miniMaxCheckin(ctx context.Context, a miniMaxAccount) WorkBuddyCheckin {
+func miniMaxCheckin(ctx context.Context, a miniMaxAccount) Checkin {
 	var st miniMaxStatus
 	if err := miniMaxCall(ctx, a, http.MethodGet, "/status", &st); err != nil {
-		return wbCheckinFailed(err)
+		return checkinFailed(err)
 	}
 	if st.Base != nil && st.Base.Code != 0 {
-		return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: fmt.Sprintf("code %d: %s", st.Base.Code, st.Base.Msg)}
+		return Checkin{Outcome: CheckinFailed, Msg: fmt.Sprintf("code %d: %s", st.Base.Code, st.Base.Msg)}
 	}
 	var today *miniMaxDay
 	for i := range st.Data.Days {
@@ -158,18 +158,18 @@ func miniMaxCheckin(ctx context.Context, a miniMaxAccount) WorkBuddyCheckin {
 	}
 	switch {
 	case today == nil:
-		return WorkBuddyCheckin{Outcome: CheckinInactive}
+		return Checkin{Outcome: CheckinInactive}
 	case today.Status == mmDayClaimed:
-		return WorkBuddyCheckin{Outcome: CheckinDone, Credit: today.Points, Streak: today.DayNo}
+		return Checkin{Outcome: CheckinDone, Credit: today.Points, Streak: today.DayNo}
 	case today.Status == mmDayDisabled:
-		return WorkBuddyCheckin{Outcome: CheckinIneligible, Msg: "today's check-in is closed for this account"}
+		return Checkin{Outcome: CheckinIneligible, Msg: "today's check-in is closed for this account"}
 	}
 	var got miniMaxClaim
 	if err := miniMaxCall(ctx, a, http.MethodPost, "/claim", &got); err != nil {
-		return wbCheckinFailed(err)
+		return checkinFailed(err)
 	}
 	if got.Base != nil && got.Base.Code != 0 {
-		return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: fmt.Sprintf("code %d: %s", got.Base.Code, got.Base.Msg)}
+		return Checkin{Outcome: CheckinFailed, Msg: fmt.Sprintf("code %d: %s", got.Base.Code, got.Base.Msg)}
 	}
 	day, credit := got.Data.DayNo, got.Data.Points
 	if day == 0 {
@@ -180,11 +180,11 @@ func miniMaxCheckin(ctx context.Context, a miniMaxAccount) WorkBuddyCheckin {
 	}
 	switch got.Data.ClaimResult {
 	case 1:
-		return WorkBuddyCheckin{Outcome: CheckinClaimed, Credit: credit, Streak: day}
+		return Checkin{Outcome: CheckinClaimed, Credit: credit, Streak: day}
 	case 2:
-		return WorkBuddyCheckin{Outcome: CheckinDone, Credit: credit, Streak: day}
+		return Checkin{Outcome: CheckinDone, Credit: credit, Streak: day}
 	}
-	return WorkBuddyCheckin{Outcome: CheckinFailed, Msg: fmt.Sprintf("claim_result %d", got.Data.ClaimResult)}
+	return Checkin{Outcome: CheckinFailed, Msg: fmt.Sprintf("claim_result %d", got.Data.ClaimResult)}
 }
 
 // miniMaxCall asks the check-in's path as a, signed as MiniMax Code's page
@@ -234,15 +234,15 @@ func miniMaxCall(ctx context.Context, a miniMaxAccount, method, path string, dst
 
 // CheckInMiniMax checks each MiniMax Code account in use in for today now,
 // those not in yet, and says how each stands.
-func CheckInMiniMax(ctx context.Context) []WorkBuddyCheckin {
+func CheckInMiniMax(ctx context.Context) []Checkin {
 	return newMiniMaxCheckiner(miniMaxCheckinAccounts).checkinNow(ctx, true)
 }
 
 // MiniMaxCheckins is each MiniMax Code account's last check-in, as kept,
 // by its name now; asks nothing.
-func MiniMaxCheckins() []WorkBuddyCheckin {
+func MiniMaxCheckins() []Checkin {
 	st := shownCheckins(miniMaxCheckinPath())
-	var out []WorkBuddyCheckin
+	var out []Checkin
 	listed := map[string]bool{}
 	for _, a := range miniMaxCheckinAccounts() {
 		key := miniMaxCheckinKey(a)

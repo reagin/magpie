@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // wbStudio is WorkBuddy's API as far as drawing goes: its product config,
@@ -187,7 +188,7 @@ func TestWorkBuddyAIDrawsGPTImage(t *testing.T) {
 		}
 		return `{"code":0,"msg":"OK","data":{"created":1,"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString(pngBytes) + `","revised_prompt":"a magpie, painted"}]}}`
 	}}
-	p := wbSignedIn(t, provider.WorkBuddyAIID, st)
+	p := wbSignedIn(t, workbuddy.AIID, st)
 	if _, err := wbImageModelsOf(context.Background(), wbConfigClient, p, true); err != nil {
 		t.Fatal(err)
 	}

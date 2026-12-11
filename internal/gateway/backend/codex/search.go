@@ -47,7 +47,7 @@ type AlphaSearchReply struct {
 type SearchTarget struct {
 	P     provider.Provider
 	Model string
-	Url   string
+	URL   string
 }
 
 // UpstreamSearches is whether p answers Codex's web.run itself, at

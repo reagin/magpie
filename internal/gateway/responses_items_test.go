@@ -52,14 +52,14 @@ const respCompleted = `{"type":"response.completed","response":{"id":"r","status
 // ran it, or a call the client had to run that magpie can't give, which
 // ends the reply with an error rather than as a reply with nothing more
 // to do. The kinds are the ones magpie meets elsewhere, as OpenAI's SDK
-// lists them (codex.ItemKindPrefix, codex.IdOptional): one added there and not here
+// lists them (codex.ItemKindPrefix, codex.IDOptional): one added there and not here
 // fails.
 func TestEveryResponsesItemKindHasAFate(t *testing.T) {
 	kinds := map[string]bool{}
 	for k := range codex.ItemKindPrefix {
 		kinds[k] = true
 	}
-	for k := range codex.IdOptional {
+	for k := range codex.IDOptional {
 		if k != "" && !strings.HasSuffix(k, "_output") && k != "additional_tools" && k != "mcp_approval_response" {
 			kinds[k] = true
 		}

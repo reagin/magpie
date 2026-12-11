@@ -195,9 +195,9 @@ func TestTraeCheckin9074IsOwnAppOnly(t *testing.T) {
 	if got := strings.Join(f.asked(), ", "); got != "POST /status, POST /claim" {
 		t.Fatalf("asked %s", got)
 	}
-	// the loop past wbCheckinRetry, and a press (soon), the same day
+	// the loop past checkinRetry, and a press (soon), the same day
 	for _, soon := range []bool{false, true} {
-		now = now.Add(wbCheckinRetry + time.Minute)
+		now = now.Add(checkinRetry + time.Minute)
 		rs := c.checkinNow(ctx, soon)
 		if got := f.asked(); len(got) != 0 {
 			t.Fatalf("same day, soon=%v, asked again after 9074: %v", soon, got)
@@ -224,7 +224,7 @@ func TestTraeCheckin9074IsOwnAppOnly(t *testing.T) {
 // A Trae CN account's usage card is told its check-in, and whose it is,
 // so the card's switch is Trae's; another plugin's card isn't.
 func TestTraeCheckinOnTheCard(t *testing.T) {
-	st := map[string]WorkBuddyCheckin{TraeCNID + "|7300": {Day: "2026-10-04", Outcome: CheckinClaimed, Credit: 100}}
+	st := map[string]Checkin{TraeCNID + "|7300": {Day: "2026-10-04", Outcome: CheckinClaimed, Credit: 100}}
 	accts := []traeAccount{{User: "hu", On: true, uid: "7300", card: TraeCNID}, {User: "nouid", On: true, card: TraeCNID}}
 	qs := []SubscriptionQuota{{Provider: TraeCNID, User: "hu"}, {Provider: TraeCNID, User: "nouid"}, {Provider: "kiro", User: "hu"}}
 	out := markCheckins(qs, traeCards(accts), st, "trae")

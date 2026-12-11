@@ -41,6 +41,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -1305,7 +1306,7 @@ func loginsNow(agent string) []Login {
 			list func() []Login
 		}{
 			{"grok", nil}, {"copilot", copilotLoginList}, {"zcode", nil}, {"kiro", nil},
-			{"devin", nil}, {"workbuddy", nil}, {WorkBuddyAIID, nil}, {CommandCodePlanID, nil},
+			{"devin", nil}, {"workbuddy", nil}, {workbuddy.AIID, nil}, {CommandCodePlanID, nil},
 			{"qoder", nil}, {QoderCNID, nil}, {"zed", nil}, {"factory", nil},
 			{MiMoID, nil}, {ChatGPTAPIID, siwcLoginList}, {"gemini", func() []Login { return googleLoginList("gemini") }},
 			{"antigravity", func() []Login { return googleLoginList("antigravity") }},

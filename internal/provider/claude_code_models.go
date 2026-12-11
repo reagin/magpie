@@ -113,18 +113,18 @@ func claudeModels() []catalog.Model {
 			continue
 		}
 		for _, x := range cm.Extra {
-			if have[x.Id] {
+			if have[x.ID] {
 				continue
 			}
-			have[x.Id] = true
+			have[x.ID] = true
 			// Claude Code's label is its menu's short one ("Fable",
 			// "Mythos 5.2"); the model's name is Anthropic's, Claude
 			// Mythos 5.2 (shangyuan0818 on X)
 			name := x.Name
-			if n := catalog.NameFor(x.Id); n != "" {
+			if n := catalog.NameFor(x.ID); n != "" {
 				name = n
 			}
-			m := catalog.Describe(x.Id, name)
+			m := catalog.Describe(x.ID, name)
 			m.Provider = "anthropic"
 			if m.Context == 0 {
 				m.Context = x.Context
@@ -136,7 +136,7 @@ func claudeModels() []catalog.Model {
 				m.Efforts, m.Reasoning = slices.Clone(x.Efforts), true
 			}
 			m.Images = m.Images || x.Images
-			if p, ok := cm.Prices[x.Id]; ok {
+			if p, ok := cm.Prices[x.ID]; ok {
 				m.Price = &p
 			}
 			out = append(out, m)
@@ -175,14 +175,14 @@ func claudeLists(user, model string) (has, ok bool) {
 	if id == "" {
 		return true, true
 	}
-	if slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.Id == id && x.Credits }) {
+	if slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.ID == id && x.Credits }) {
 		return false, true
 	}
 	if e, said := cm.Entitled[id]; said {
 		return e, true
 	}
 	offers := func(cm claude.CodeModels) bool {
-		return slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.Id == id })
+		return slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.ID == id })
 	}
 	if offers(cm) || slices.ContainsFunc(catalog.ProviderShared("anthropic"), func(m catalog.Model) bool {
 		return strings.EqualFold(m.ID, id)
@@ -222,7 +222,7 @@ func claudeModelsWith(cm claude.CodeModels, ok bool) []catalog.Model {
 	}
 	own := map[string]bool{}
 	for _, x := range cm.Extra {
-		own[x.Id] = true
+		own[x.ID] = true
 	}
 	return slices.DeleteFunc(claudeModels(), func(m catalog.Model) bool {
 		if e, said := cm.Entitled[m.ID]; said && !e {

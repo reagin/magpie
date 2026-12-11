@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // caa536733's rule for a remote magpie's quota, credit and rate refusals,
@@ -35,7 +36,7 @@ func TestRemoteMagpieRestrictedRestsTheModel(t *testing.T) {
 			// the plugin's restricted account, as it says it (#1849: the
 			// 403 11140 ends in magpie's own hint words)
 			w.WriteHeader(http.StatusForbidden)
-			io.WriteString(w, `{"error":{"message":"403 11140: `+provider.WBRestrictedHint+`"}}`)
+			io.WriteString(w, `{"error":{"message":"403 11140: `+workbuddy.RestrictedHint+`"}}`)
 			return
 		}
 		io.WriteString(w, `{"id":"x","choices":[{"index":0,"message":{"role":"assistant","content":"from `+req.Model+`"},"finish_reason":"stop"}]}`)

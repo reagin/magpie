@@ -3,14 +3,16 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/yetone/magpie/internal/platform/semver"
-	"github.com/yetone/magpie/internal/provider/catalog"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/semver"
+	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // saveLogins writes logins.json as ls.
@@ -152,11 +154,11 @@ func TestKiroMover(t *testing.T) {
 // with the plugin's renewed tokens.
 func TestWorkBuddyMover(t *testing.T) {
 	home := signIn(t)
-	wbTokens.Lock()
-	wbTokens.m = map[string]wbCreds{}
-	wbTokens.Unlock()
+	workbuddy.Tokens.Lock()
+	workbuddy.Tokens.M = map[string]workbuddy.Creds{}
+	workbuddy.Tokens.Unlock()
 	wbWriteOwn(t, home, "own-access")
-	two := wbCreds{UID: "u2", Access: "a2", Refresh: "r2", ExpiresAt: 1_900_000_000_000, RefreshExpiresAt: 1_950_000_000_000, Domain: "www.codebuddy.cn", TokenType: "Bearer"}
+	two := workbuddy.Creds{UID: "u2", Access: "a2", Refresh: "r2", ExpiresAt: 1_900_000_000_000, RefreshExpiresAt: 1_950_000_000_000, Domain: "www.codebuddy.cn", TokenType: "Bearer"}
 	// the desktop's row is the one the built-in wrote while it ran: retired,
 	// nothing writes it anew
 	saveLogins(t, savedLogin{Agent: "workbuddy", User: "Me", On: true},
@@ -172,7 +174,7 @@ func TestWorkBuddyMover(t *testing.T) {
 		b.Auth["refreshExpiresAt"] != two.RefreshExpiresAt || b.Auth["uid"] != "u2" || b.Auth["domain"] != two.Domain || b.Auth["tokenType"] != "Bearer" {
 		t.Fatalf("Two: %+v", b.Auth)
 	}
-	if len(movingOf(t, WorkBuddyAIID)) != 0 {
+	if len(movingOf(t, workbuddy.AIID)) != 0 {
 		t.Fatal("WorkBuddy AI has no account here")
 	}
 
@@ -201,7 +203,7 @@ func TestWorkBuddyMover(t *testing.T) {
 func TestWorkBuddyMoverSameNameOtherUID(t *testing.T) {
 	home := signIn(t)
 	wbWriteOwn(t, home, "own-access") // "Me", u1
-	other := wbCreds{UID: "u9", Access: "a9", Refresh: "r9", ExpiresAt: 1_900_000_000_000}
+	other := workbuddy.Creds{UID: "u9", Access: "a9", Refresh: "r9", ExpiresAt: 1_900_000_000_000}
 	saveLogins(t, savedLogin{Agent: "workbuddy", User: "Me", On: true, Auth: json.RawMessage(jsonText(other))})
 	ms, err := movers["workbuddy"].out()
 	if err != nil {

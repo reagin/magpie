@@ -25,7 +25,7 @@ func OffCheckins() []SubscriptionQuota {
 	seen := map[string]bool{}
 	skip := checkinOff()
 	for _, c := range checkiners() {
-		var st map[string]WorkBuddyCheckin
+		var st map[string]Checkin
 		for _, a := range c.accounts() {
 			p, ok := off[a.provider]
 			if !ok || !a.On || a.key == "" || seen[c.by+"\x00"+a.key] {

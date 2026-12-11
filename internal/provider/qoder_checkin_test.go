@@ -187,7 +187,7 @@ func TestQoderCNCheckin(t *testing.T) {
 // A Qoder account's usage card is told it is checked in, and how.
 func TestQoderCheckinOnTheCard(t *testing.T) {
 	accts := []qoderCheckinAcct{{User: "arno", On: true, site: "qoder", uid: "u1", card: "qoder"}}
-	st := map[string]WorkBuddyCheckin{"qoder|u1": {Day: CheckinDay(time.Now()), Outcome: CheckinClaimed, Credit: 100}}
+	st := map[string]Checkin{"qoder|u1": {Day: CheckinDay(time.Now()), Outcome: CheckinClaimed, Credit: 100}}
 	qs := []SubscriptionQuota{{Provider: "qoder", User: "arno"}}
 	out := markCheckins(qs, qoderCards(accts), st, "qoder")
 	if !out[0].Checkins || out[0].CheckinBy != "qoder" || out[0].Checkin == nil || out[0].Checkin.Credit != 100 {
@@ -242,7 +242,7 @@ func TestQoderCheckinCampaignRollover(t *testing.T) {
 						t.Fatal(err)
 					}
 					status = "CLAIMED"
-					now = now.Add(wbCheckinEvery - time.Nanosecond)
+					now = now.Add(checkinEvery - time.Nanosecond)
 					rs := c.checkinNow(t.Context(), false)
 					if len(rs) != 1 || rs[0].Outcome != outcome || rs[0].Asked || gets != 0 {
 						t.Fatalf("old saved result wasn't reused: %+v, reads %d", rs, gets)
@@ -274,7 +274,7 @@ func TestQoderCheckinCampaignRollover(t *testing.T) {
 					t.Fatalf("new campaign wasn't claimed: %+v, claims %d", rs, posts)
 				}
 				beforeReads, beforeClaims := gets, posts
-				now = now.Add(wbCheckinEvery - time.Nanosecond)
+				now = now.Add(checkinEvery - time.Nanosecond)
 				rs = c.checkinNow(t.Context(), false)
 				if len(rs) != 1 || rs[0].Outcome != CheckinClaimed || rs[0].Asked || gets != beforeReads || posts != beforeClaims {
 					t.Fatalf("asked again before campaign expiry: %+v, reads %d, claims %d", rs, gets-beforeReads, posts-beforeClaims)
@@ -328,12 +328,12 @@ func TestQoderCheckinCampaignCache(t *testing.T) {
 				if len(rs) != 1 || rs[0].Outcome != want || !rs[0].ValidUntil.Equal(end) || posts != claims {
 					t.Fatalf("first check-in: %+v, claims %d", rs, posts)
 				}
-				now = start.Add(wbCheckinEvery - time.Nanosecond)
+				now = start.Add(checkinEvery - time.Nanosecond)
 				rs = c.checkinNow(t.Context(), false)
 				if len(rs) != 1 || rs[0].Outcome != want || rs[0].Asked || gets != 1 || posts != claims {
 					t.Fatalf("asked before the refresh interval: %+v, reads %d, claims %d", rs, gets, posts)
 				}
-				now = start.Add(wbCheckinEvery)
+				now = start.Add(checkinEvery)
 				rs = l.tick(t.Context(), c)
 				if len(rs) != 1 || rs[0].Outcome != CheckinDone || !rs[0].Asked || gets != 2 || posts != claims {
 					t.Fatalf("campaign wasn't refreshed: %+v, reads %d, claims %d", rs, gets, posts)
@@ -343,17 +343,17 @@ func TestQoderCheckinCampaignCache(t *testing.T) {
 				l.tick(t.Context(), c)
 				now = time.Date(2026, 10, 8, 0, 0, 0, 0, beijing)
 				rs = l.tick(t.Context(), c)
-				if len(rs) != 1 || rs[0].Outcome != CheckinDone || rs[0].Day != wbCheckinDay(now) || !rs[0].Asked || gets != 4 || posts != claims {
+				if len(rs) != 1 || rs[0].Outcome != CheckinDone || rs[0].Day != checkinDay(now) || !rs[0].Asked || gets != 4 || posts != claims {
 					t.Fatalf("midnight kept yesterday's result: %+v, reads %d, claims %d", rs, gets, posts)
 				}
-				if saved := shownCheckins(c.path)[qoderCheckinKey(a)]; saved.Day != wbCheckinDay(now) {
+				if saved := shownCheckins(c.path)[qoderCheckinKey(a)]; saved.Day != checkinDay(now) {
 					t.Fatalf("midnight didn't update the saved day: %+v", saved)
 				}
 				// A restart reads the same recent result from disk.
 				restarted := newQoderCheckiner(func() []qoderCheckinAcct { return []qoderCheckinAcct{a} }, func() time.Time { return now })
 				restarted.path = c.path
 				rs = restarted.checkinNow(t.Context(), false)
-				if len(rs) != 1 || rs[0].Day != wbCheckinDay(now) || rs[0].Asked || gets != 4 {
+				if len(rs) != 1 || rs[0].Day != checkinDay(now) || rs[0].Asked || gets != 4 {
 					t.Fatalf("restart didn't reuse the saved result: %+v, reads %d", rs, gets)
 				}
 				now = end.Add(-time.Minute)
@@ -376,7 +376,7 @@ func TestQoderCheckinCampaignCache(t *testing.T) {
 				campaign.StartAt += 86400
 				campaign.EndAt += 86400
 				campaign.ClaimStatus = "CLAIMABLE"
-				now = end.Add(wbCheckinRetry - time.Nanosecond)
+				now = end.Add(checkinRetry - time.Nanosecond)
 				rs = c.checkinNow(t.Context(), false)
 				if len(rs) != 1 || rs[0].Asked || gets != 7 {
 					t.Fatalf("retried too soon: %+v, reads %d", rs, gets)
@@ -433,13 +433,13 @@ func TestQoderCheckinCampaignChanges(t *testing.T) {
 				campaign.ClaimStatus = "CLAIMABLE"
 				if change == "long-campaign" {
 					campaign.ID = "next-daily"
-					campaign.StartAt = float64(now.Add(wbCheckinEvery).Unix())
+					campaign.StartAt = float64(now.Add(checkinEvery).Unix())
 					campaign.EndAt = campaign.StartAt + 86400
 					campaigns = append(campaigns, campaign)
 				} else {
 					campaigns = []qoderCampaign{campaign}
 				}
-				now = now.Add(wbCheckinEvery - time.Nanosecond)
+				now = now.Add(checkinEvery - time.Nanosecond)
 				rs = c.checkinNow(t.Context(), false)
 				if len(rs) != 1 || rs[0].Outcome != want || rs[0].Asked || gets != 1 || posts != 0 {
 					t.Fatalf("asked too soon: %+v, reads %d, claims %d", rs, gets, posts)

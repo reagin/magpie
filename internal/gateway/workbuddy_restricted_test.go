@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // wbRestrictedBody is WorkBuddy's 403 for an account it restricted, byte
@@ -34,12 +35,12 @@ func restedFor(r Rest, from time.Time) time.Duration { return r.Until.Sub(from) 
 // backoff, and the Routing page can lift it.
 func TestWorkBuddyRestrictedRestsHours(t *testing.T) {
 	fresh(t)
-	p := provider.Provider{ID: provider.WorkBuddyAIID, Name: "WorkBuddy AI", Account: &provider.Account{Agent: provider.WorkBuddyAIID, User: "u1"}}
+	p := provider.Provider{ID: workbuddy.AIID, Name: "WorkBuddy AI", Account: &provider.Account{Agent: workbuddy.AIID, User: "u1"}}
 	s := New()
 
 	// the plugin's explained(), as it puts the same answer
 	// (@magpie-community/opencode-workbuddy-auth 0.1.17)
-	plugin := []byte(`{"error":{"message":"request illegal — ` + provider.WBRestrictedHint + `","type":"permission_error","code":11140}}`)
+	plugin := []byte(`{"error":{"message":"request illegal — ` + workbuddy.RestrictedHint + `","type":"permission_error","code":11140}}`)
 
 	escaped := []byte(`{"code":"11140","msg":"request illegal","displayMsg":{"zh":"账号存在异常行为，已被限制使用"}}`)
 	worded := []byte(`{"msg":"request illegal","displayMsg":{"zh-hant":"帳號存在異常行為，已被限制使用"}}`)
@@ -98,7 +99,7 @@ func TestOnlyWorkBuddyRestrictedRestsAsRestricted(t *testing.T) {
 		t.Fatal("a non-WorkBuddy account's 11140 read as restricted")
 	}
 
-	wb := provider.Provider{ID: provider.WorkBuddyAIID, Account: &provider.Account{Agent: provider.WorkBuddyAIID, User: "u1"}}
+	wb := provider.Provider{ID: workbuddy.AIID, Account: &provider.Account{Agent: workbuddy.AIID, User: "u1"}}
 	for _, body := range []string{
 		`{"code":11128,"msg":"Illegal API invocation from an unapproved channel"}`,
 		`{"code":14018,"msg":"Credits exhausted. Please visit the link to purchase."}`,
@@ -132,7 +133,7 @@ func TestPluginRestrictedAccountSkipped(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, why string
 	}{
-		{"WorkBuddy plugin's words", `{"error":{"message":"request illegal — ` + provider.WBRestrictedHint + `","type":"permission_error","code":11140}}`, failRestricted},
+		{"WorkBuddy plugin's words", `{"error":{"message":"request illegal — ` + workbuddy.RestrictedHint + `","type":"permission_error","code":11140}}`, failRestricted},
 		{"another vendor's 11140", wbRestrictedBody, failOther},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -191,7 +192,7 @@ func TestPluginRestrictedAccountSkipped(t *testing.T) {
 			mu.Unlock()
 			if tc.why == failRestricted {
 				// the agent is told, and b never sent the request
-				if code != http.StatusForbidden || !strings.Contains(body, provider.WBRestrictedHint) || first != "a" || len(r.Tries) != 1 {
+				if code != http.StatusForbidden || !strings.Contains(body, workbuddy.RestrictedHint) || first != "a" || len(r.Tries) != 1 {
 					t.Fatalf("%d %s; asked %s; tries %+v", code, body, first, r.Tries)
 				}
 			} else if code != 200 || !strings.Contains(body, "from b") || len(r.Tries) != 2 {

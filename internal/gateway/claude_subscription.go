@@ -807,7 +807,7 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 			from = nil
 		}
 	}
-	if from != nil && from == req.branch && !from.Tui && wantTUI(req) {
+	if from != nil && from == req.branch && !from.TUI && wantTUI(req) {
 		// a branch of a -p run's session, made before the interactive
 		// mode was turned on: -p's prompt isn't the interactive mode's,
 		// so the cache has nothing of it; a new interactive Claude Code
@@ -2102,7 +2102,7 @@ func (b *subscriptionBridge) shelveStopped(run *subscriptionRun, at time.Time, p
 	}
 	s := &claude.SavedSession{Session: sid, Sessions: sessions, Owner: run.owned(), Conv: conv, Key: key,
 		BackKey: backKey, BackLine: backLine, BackMsg: backMsg, Told: told, Started: started,
-		Tools: tools, At: at, Tui: tui, Appended: appended, CachePrefix: prefix, Lean: lean}
+		Tools: tools, At: at, TUI: tui, Appended: appended, CachePrefix: prefix, Lean: lean}
 	s.Lines, s.LineSeq = lines, seq
 	b.shelf[key] = s
 	run.mu.Lock()
@@ -2238,7 +2238,7 @@ func (r *subscriptionRun) noteLines(uuid, model, msg string, ids []string) {
 	for _, id := range ids {
 		// the conversation its reply answered, kept as the run parked on
 		// the call before its line was read (park)
-		r.lines[id] = claude.CallLine{Uuid: uuid, Seq: r.lineSeq, Told: r.lines[id].Told}
+		r.lines[id] = claude.CallLine{UUID: uuid, Seq: r.lineSeq, Told: r.lines[id].Told}
 	}
 	if len(r.lines) > claude.LinesMost {
 		for id, l := range r.lines {
@@ -2338,7 +2338,7 @@ func (b *subscriptionBridge) branch(req *Request, owner string) (*claude.SavedSe
 			for id, l := range lines {
 				switch {
 				case l.Told != told:
-				case l.Uuid == "":
+				case l.UUID == "":
 					unread = append(unread, id)
 					if seq == 0 || l.Seq < seq {
 						seq, said = l.Seq, l.Told
@@ -2351,16 +2351,16 @@ func (b *subscriptionBridge) branch(req *Request, owner string) (*claude.SavedSe
 			// already read is a surer place.
 			slices.Sort(unread)
 			for _, l := range lines {
-				if l.Uuid != "" && l.Told == told && (at == "" || l.Seq < seq) {
-					at, seq, said = l.Uuid, l.Seq, l.Told
+				if l.UUID != "" && l.Told == told && (at == "" || l.Seq < seq) {
+					at, seq, said = l.UUID, l.Seq, l.Told
 					unread = nil
 				}
 			}
 			return
 		}
 		for _, id := range calls {
-			if l, ok := lines[id]; ok && l.Uuid != "" && l.Seq > seq {
-				at, seq, said = l.Uuid, l.Seq, l.Told
+			if l, ok := lines[id]; ok && l.UUID != "" && l.Seq > seq {
+				at, seq, said = l.UUID, l.Seq, l.Told
 			}
 		}
 		return
@@ -2395,7 +2395,7 @@ func (b *subscriptionBridge) branch(req *Request, owner string) (*claude.SavedSe
 			if pending && found != nil && seq <= foundSeq {
 				continue
 			}
-			found, foundSeq = &claude.SavedSession{Session: sid, Sessions: sessions, Owner: owner, At: time.Now(), Since: msgs[i:], Cut: at, CutCalls: unread, CutBefore: pending, Tui: run.tui, Appended: run.appended, CachePrefix: prefix, Gone: true, Unpasted: unpasted}, seq
+			found, foundSeq = &claude.SavedSession{Session: sid, Sessions: sessions, Owner: owner, At: time.Now(), Since: msgs[i:], Cut: at, CutCalls: unread, CutBefore: pending, TUI: run.tui, Appended: run.appended, CachePrefix: prefix, Gone: true, Unpasted: unpasted}, seq
 			foundEnded = nil
 			if gone {
 				foundEnded = run
@@ -2418,14 +2418,14 @@ func (b *subscriptionBridge) branch(req *Request, owner string) (*claude.SavedSe
 			continue
 		}
 		switch {
-		case s.Lean != req.leanPrompt || !s.Tui && wantTUI(req):
+		case s.Lean != req.leanPrompt || !s.TUI && wantTUI(req):
 			why = "the saved session is of another mode"
 		case said != told:
 			why = "the conversation before the reply isn't the one the saved session's run answered"
 		default:
 			// the shelf keeps the session for its next turn: the branch
 			// is a copy, cut at the call's line, as of a live run
-			found = &claude.SavedSession{Session: sid, Sessions: slices.Clone(s.Sessions), Owner: owner, At: time.Now(), Since: msgs[i:], Cut: at, CutBefore: pending, Tui: s.Tui, Appended: s.Appended, CachePrefix: s.CachePrefix, Gone: true}
+			found = &claude.SavedSession{Session: sid, Sessions: slices.Clone(s.Sessions), Owner: owner, At: time.Now(), Since: msgs[i:], Cut: at, CutBefore: pending, TUI: s.TUI, Appended: s.Appended, CachePrefix: s.CachePrefix, Gone: true}
 			foundShelved = s
 		}
 	}
@@ -2530,7 +2530,7 @@ func (b *subscriptionBridge) retryBranch(req *Request, owner string) *claude.Sav
 		// the turn as the run took it: past Claude Code's local reply,
 		// a cancelled user message is in it (#3808)
 		key, since := turnFrom(req, owner, backKey)
-		found, at = &claude.SavedSession{Session: cut, Sessions: sessions, Owner: owner, Key: key, At: time.Now(), Since: since, Tui: tui, Appended: appended, CachePrefix: prefix, Unpasted: unpasted}, started
+		found, at = &claude.SavedSession{Session: cut, Sessions: sessions, Owner: owner, Key: key, At: time.Now(), Since: since, TUI: tui, Appended: appended, CachePrefix: prefix, Unpasted: unpasted}, started
 		foundEnded = nil
 		foundShelved = nil
 		if gone {
@@ -2542,7 +2542,7 @@ func (b *subscriptionBridge) retryBranch(req *Request, owner string) *claude.Sav
 		gone, sid, conv, sessions := s.Gone, s.Session, s.Conv, slices.Clone(s.Sessions)
 		backKey, backLine, backMsg := s.BackKey, s.BackLine, s.BackMsg
 		started, told := s.Started, s.Told
-		tui, appended, lean, prefix := s.Tui, s.Appended, s.Lean, s.CachePrefix
+		tui, appended, lean, prefix := s.TUI, s.Appended, s.Lean, s.CachePrefix
 		s.Mu.Unlock()
 		if started.IsZero() {
 			started = s.At
@@ -2563,7 +2563,7 @@ func (b *subscriptionBridge) retryBranch(req *Request, owner string) *claude.Sav
 			found.Discard()
 		}
 		key, since := turnFrom(req, owner, backKey)
-		found, at = &claude.SavedSession{Session: cut, Sessions: sessions, Owner: owner, Key: key, At: time.Now(), Since: since, Tui: tui, Appended: appended, CachePrefix: prefix}, started
+		found, at = &claude.SavedSession{Session: cut, Sessions: sessions, Owner: owner, Key: key, At: time.Now(), Since: since, TUI: tui, Appended: appended, CachePrefix: prefix}, started
 		foundEnded, foundShelved = nil, s
 	}
 	if found == nil {
@@ -2612,7 +2612,7 @@ func (r *subscriptionRun) branchAt(at, msg, owner string, since []ir.Message) *c
 		return nil
 	}
 	log.Printf("claude: the conversation's next turn goes on in a branch of its interactive run's session, cut before the side question it answered since")
-	return &claude.SavedSession{Session: cut, Sessions: sessions, Owner: owner, At: time.Now(), Since: since, Tui: true, Appended: r.appended, CachePrefix: r.cachePrefix}
+	return &claude.SavedSession{Session: cut, Sessions: sessions, Owner: owner, At: time.Now(), Since: since, TUI: true, Appended: r.appended, CachePrefix: r.cachePrefix}
 }
 
 // sweepSessions removes, once a gateway for each of Claude Code's
@@ -2813,12 +2813,12 @@ func (r *subscriptionRun) park() {
 		r.lines = map[string]claude.CallLine{}
 	}
 	for _, c := range r.shown {
-		if l := r.lines[c.Id]; l.Told == "" {
-			if l.Uuid == "" {
+		if l := r.lines[c.ID]; l.Told == "" {
+			if l.UUID == "" {
 				l.Seq = r.lineSeq // aged as a line noted now (claude.LinesMost)
 			}
 			l.Told = r.told
-			r.lines[c.Id] = l
+			r.lines[c.ID] = l
 		}
 	}
 	r.parkedSeq = r.lineSeq
@@ -3046,7 +3046,7 @@ func (r *subscriptionRun) emit(ev ir.Event) {
 		case ir.KStop, ir.KError:
 			r.unended = false
 		case ir.KToolStart:
-			r.shown = append(r.shown, claude.ShownCall{Id: ev.ID, Name: ev.Name})
+			r.shown = append(r.shown, claude.ShownCall{ID: ev.ID, Name: ev.Name})
 			// The call answers the conversation the run last heard from
 			// the moment it is shown, not from park: a side request that
 			// arrives while the reply still streams (Claude Code's
@@ -3055,7 +3055,7 @@ func (r *subscriptionRun) emit(ev ir.Event) {
 				r.lines = map[string]claude.CallLine{}
 			}
 			if l := r.lines[ev.ID]; l.Told == "" && r.told != "" {
-				if l.Uuid == "" {
+				if l.UUID == "" {
 					l.Seq = r.lineSeq
 				}
 				l.Told = r.told
@@ -4655,7 +4655,7 @@ func (b *subscriptionBridge) remap(model string, calls, fresh []ir.Part, before 
 		}
 		found, ids = run, make([]string, len(shown))
 		for n, c := range shown {
-			ids[n] = c.Id
+			ids[n] = c.ID
 		}
 	}
 	if found == nil {

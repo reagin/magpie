@@ -2543,7 +2543,7 @@ func itemCitesWithoutOffsets(it []byte) bool {
 // Reasoning of the characters they take, but longer than they take
 // (Copilot's own, #4525), keeps its place, its id bound; any other item (a
 // message, a call) keeps what it says, its id left out when it was long and
-// may be (codex.IdOptional), bound when it was long and may not (codex.BoundItemID), or
+// may be (codex.IDOptional), bound when it was long and may not (codex.BoundItemID), or
 // with each other character as "_"; a call's call_id, which its output
 // names it by, stays as it was.
 func plainItemIDs(body []byte) []byte {
@@ -2581,7 +2581,7 @@ func plainItemIDs(body []byte) []byte {
 			continue
 		}
 		switch {
-		case len(id) > codex.ItemIDCap && codex.IdOptional[typ]:
+		case len(id) > codex.ItemIDCap && codex.IDOptional[typ]:
 			delete(it, "id")
 		case len(id) > codex.ItemIDCap:
 			it["id"], _ = json.Marshal(codex.BoundItemID(id, typ))

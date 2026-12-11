@@ -611,7 +611,7 @@ func wasPlainItemIDs(body []byte) []byte {
 			continue
 		}
 		switch {
-		case len(id) > codex.ItemIDCap && codex.IdOptional[typ]:
+		case len(id) > codex.ItemIDCap && codex.IDOptional[typ]:
 			delete(it, "id")
 		case len(id) > codex.ItemIDCap:
 			it["id"], _ = json.Marshal(codex.BoundItemID(id, typ))

@@ -57,7 +57,7 @@ func pressed(t *testing.T, file string) []string {
 
 // A plugin's own check-in (auth.checkin; Lemon on Discord) runs as magpie's
 // own do: each account once a Beijing day while it is on, a failure asked
-// again after wbCheckinRetry, a captcha left for the user (never retried
+// again after checkinRetry, a captcha left for the user (never retried
 // that day), and what came of each kept, on its card and in Settings.
 func TestPluginCheckinRunsAsTheBuiltinsDo(t *testing.T) {
 	keys := []string{"ck-claim", "ck-done", "ck-captcha", "ck-throw", "ck-odd"}
@@ -91,7 +91,7 @@ func TestPluginCheckinRunsAsTheBuiltinsDo(t *testing.T) {
 		t.Fatalf("on: %d answers, want %d: %+v", len(rs), len(keys), rs)
 	}
 	// by what each answered: one account per key
-	got := map[string]WorkBuddyCheckin{}
+	got := map[string]Checkin{}
 	for _, r := range rs {
 		if r.By != "plugin:fakeco" || r.Vendor != "FakeCo" || !r.Asked || r.Day != "2026-10-06" {
 			t.Fatalf("an answer: %+v", r)
@@ -134,9 +134,9 @@ func TestPluginCheckinRunsAsTheBuiltinsDo(t *testing.T) {
 	if rs := loop.checkinNow(ctx, false); len(rs) != len(keys) || len(pressed(t, presses)) != len(keys) {
 		t.Fatalf("a minute on: %+v, pressed %q", rs, pressed(t, presses))
 	}
-	// past wbCheckinRetry: the failures, and the done given before noon
+	// past checkinRetry: the failures, and the done given before noon
 	// (#3326), not the captcha
-	now = now.Add(wbCheckinRetry)
+	now = now.Add(checkinRetry)
 	loop.checkinNow(ctx, false)
 	if p := pressed(t, presses)[len(keys):]; strings.Join(slices.Sorted(slices.Values(p)), ",") != "ck-done,ck-odd,ck-throw" {
 		t.Fatalf("past the retry, pressed again %q", p)
@@ -379,7 +379,7 @@ func TestPluginCheckinCarriesOverDisplayNameEntries(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	now := time.Date(2026, 10, 6, 10, 0, 0, 0, beijing)
-	legacy := map[string]WorkBuddyCheckin{
+	legacy := map[string]Checkin{
 		"fakeco|A@fake": {Day: "2026-10-06", At: now.Add(-time.Hour), Outcome: CheckinClaimed, Credit: 400},
 		"fakeco|B@fake": {Day: "2026-10-06", At: now.Add(-time.Hour), Outcome: CheckinClaimed, Credit: 400},
 		// another plugin's, whose accounts aren't signed in: left as kept
@@ -488,9 +488,9 @@ func TestPluginCheckinCarriesNothingOverAnUnreadableFile(t *testing.T) {
 // pluginCheckinCounter is a plugin provider with one account whose
 // check-in answers what *outcome holds and counts the asks in *calls.
 func pluginCheckinCounter(id string, outcome *string, calls *int) pluginCheckinProvider {
-	return pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) WorkBuddyCheckin {
+	return pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) Checkin {
 		*calls++
-		return WorkBuddyCheckin{Outcome: *outcome}
+		return Checkin{Outcome: *outcome}
 	}}}}
 }
 
@@ -558,7 +558,7 @@ func TestPluginCheckinRecheckLeavesCaptcha(t *testing.T) {
 				now := time.Date(2026, 11, 3, 14, 16, 0, 0, time.UTC) // 22:16 Beijing
 				outcome, calls := first, 0
 				p := pluginCheckinCounter(id, &outcome, &calls)
-				run := func(press bool) WorkBuddyCheckin {
+				run := func(press bool) Checkin {
 					t.Helper()
 					got := p.checkiner(func() time.Time { return now }).checkinNow(context.Background(), press)
 					if len(got) != 1 {
@@ -606,15 +606,15 @@ func TestPluginCheckinRecheckLeavesIneligible(t *testing.T) {
 				claudeHome(t)
 				now := time.Date(2026, 12, 3, 10, 18, 0, 0, time.UTC) // 18:18 Beijing
 				outcome, calls := CheckinIneligible, 0
-				p := pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) WorkBuddyCheckin {
+				p := pluginCheckinProvider{ID: id, accounts: []pluginCheckinAcct{{User: "ann", On: true, key: id + "|ann", card: id, do: func(context.Context) Checkin {
 					calls++
-					r := WorkBuddyCheckin{Outcome: outcome}
+					r := Checkin{Outcome: outcome}
 					if withUntil {
 						r.ValidUntil = now.Add(30 * time.Minute)
 					}
 					return r
 				}}}}
-				run := func(press bool) WorkBuddyCheckin {
+				run := func(press bool) Checkin {
 					t.Helper()
 					got := p.checkiner(func() time.Time { return now }).checkinNow(context.Background(), press)
 					if len(got) != 1 {
@@ -693,7 +693,7 @@ func TestPluginCheckinOthersSettledForTheDay(t *testing.T) {
 // again every 30 minutes; a press asks at once.
 func TestPluginCheckinEarlyDoneAskedAgain(t *testing.T) {
 	early := time.Date(2026, 10, 23, 0, 0, 28, 0, beijing)
-	run := func(p pluginCheckinProvider, now time.Time, press bool) WorkBuddyCheckin {
+	run := func(p pluginCheckinProvider, now time.Time, press bool) Checkin {
 		t.Helper()
 		got := p.checkiner(func() time.Time { return now }).checkinNow(context.Background(), press)
 		if len(got) != 1 {
@@ -716,18 +716,18 @@ func TestPluginCheckinEarlyDoneAskedAgain(t *testing.T) {
 		if r := run(p, now.Add(29*time.Minute), false); r.Outcome != CheckinDone || !r.Again || calls != 1 {
 			t.Fatalf("29 minutes on: %+v after %d asks", r, calls)
 		}
-		now = now.Add(wbCheckinEvery)
+		now = now.Add(checkinEvery)
 		if r := run(p, now, false); r.Outcome != CheckinDone || !r.Again || calls != 2 {
 			t.Fatalf("30 minutes on: %+v after %d asks", r, calls)
 		}
 		// the vendor's day turns
 		outcome = CheckinClaimed
-		now = now.Add(wbCheckinEvery)
+		now = now.Add(checkinEvery)
 		if r := run(p, now, false); r.Outcome != CheckinClaimed || r.Again || calls != 3 {
 			t.Fatalf("after the vendor's turn: %+v after %d asks", r, calls)
 		}
 		// a claim settles the day, for the loop and a press
-		for _, step := range []time.Duration{wbCheckinEvery, 5 * time.Hour} {
+		for _, step := range []time.Duration{checkinEvery, 5 * time.Hour} {
 			now = now.Add(step)
 			for _, press := range []bool{false, true} {
 				if r := run(p, now, press); r.Outcome != CheckinClaimed || calls != 3 {
@@ -750,8 +750,8 @@ func TestPluginCheckinEarlyDoneAskedAgain(t *testing.T) {
 		claudeHome(t)
 		outcome, calls := CheckinDone, 0
 		p := pluginCheckinCounter("autoclaw-cn", &outcome, &calls)
-		var last WorkBuddyCheckin
-		for now := early; wbCheckinDay(now) == "2026-10-23"; now = now.Add(wbCheckinEvery) {
+		var last Checkin
+		for now := early; checkinDay(now) == "2026-10-23"; now = now.Add(checkinEvery) {
 			last = run(p, now, false)
 		}
 		// 00:00:28 to 11:30:28 provisional, 12:00:28 the day's
@@ -766,7 +766,7 @@ func TestPluginCheckinEarlyDoneAskedAgain(t *testing.T) {
 		p := pluginCheckinCounter("qoder", &outcome, &calls)
 		run(p, early, false)
 		outcome = CheckinDone
-		if r := run(p, early.Add(wbCheckinEvery), false); r.Outcome != CheckinDone || r.Again || r.Claimed.IsZero() || calls != 2 {
+		if r := run(p, early.Add(checkinEvery), false); r.Outcome != CheckinDone || r.Again || r.Claimed.IsZero() || calls != 2 {
 			t.Fatalf("done after the claim: %+v after %d asks", r, calls)
 		}
 	})

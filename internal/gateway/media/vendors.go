@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // XAIHost is whether p is a provider set up with a key for xAI's own API.
@@ -102,7 +103,7 @@ func IsWorkBuddy(p provider.Provider) bool {
 	if id == "" {
 		id = p.Account.Agent
 	}
-	return id == "workbuddy" || id == provider.WorkBuddyAIID
+	return id == "workbuddy" || id == workbuddy.AIID
 }
 
 // IsArk is a provider at Volcengine Ark (ark.<region>.volces.com): the

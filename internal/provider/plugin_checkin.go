@@ -23,10 +23,11 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// pluginCheckinBy is the WorkBuddyCheckin.By of a plugin's check-in.
+// pluginCheckinBy is the Checkin.By of a plugin's check-in.
 func pluginCheckinBy(id string) string { return "plugin:" + id }
 
 func pluginCheckinPath() string { return filepath.Join(filepath.Dir(Path()), "plugin-checkin.json") }
@@ -42,7 +43,7 @@ type pluginCheckinAcct struct {
 	// pluginCheckinLegacyKey
 	legacy string
 	card   string
-	do     func(context.Context) WorkBuddyCheckin
+	do     func(context.Context) Checkin
 }
 
 var pluginAccountCheckin = plugin.AccountCheckin
@@ -87,23 +88,23 @@ var pluginCheckinProviders = func() []pluginCheckinProvider {
 			acct := l.acct.Key
 			id := pp.ID
 			p.accounts = append(p.accounts, pluginCheckinAcct{User: l.User, On: l.On, key: pluginCheckinKey(id, acct), legacy: pluginCheckinLegacyKey(id, l.acct), card: card,
-				do: func(round context.Context) WorkBuddyCheckin {
+				do: func(round context.Context) Checkin {
 					ctx, cancel := withCheckinBudget(round)
 					defer cancel()
 					if err := ctx.Err(); err != nil {
-						return wbCheckinFailed(err)
+						return checkinFailed(err)
 					}
 					c, err := pluginAccountCheckin(ctx, id, acct)
 					if err != nil {
 						return checkinBudgetFailed(round, ctx, err)
 					}
-					r := WorkBuddyCheckin{Outcome: c.Outcome, Credit: c.Credit, Streak: c.Streak, Msg: c.Message}
+					r := Checkin{Outcome: c.Outcome, Credit: c.Credit, Streak: c.Streak, Msg: c.Message}
 					// a failure the plugin answered with rather than threw
 					// is still offline when its words are Bun's for a fetch
-					// that got no reply, as a thrown one is (wbCheckinFailed):
+					// that got no reply, as a thrown one is (checkinFailed):
 					// many plugins hand e.message back as a failed answer,
 					// and a wake-up's ENOTFOUND waited the full
-					// wbCheckinRetry (plugins#2134)
+					// checkinRetry (plugins#2134)
 					r.Offline = r.Outcome == CheckinFailed && unanswered.MatchString(r.Msg)
 					// the vendor's own day turns then (Qoder's 10:00
 					// UTC+8); a time that doesn't parse is not told
@@ -266,7 +267,7 @@ func PluginCheckinOn(s settings.Settings, id string) bool {
 		return on
 	}
 	switch id {
-	case wbCN.id:
+	case workbuddy.CN.ID:
 		return s.WorkBuddyCheckin
 	case TraeCNID:
 		return s.TraeCheckin
@@ -318,11 +319,11 @@ func (c pluginCheckiner) checkinBys() []string {
 	return out
 }
 
-func (c pluginCheckiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyCheckin {
+func (c pluginCheckiner) checkinNow(ctx context.Context, soon bool) []Checkin {
 	if discoveryOff() {
 		return nil
 	}
-	var out []WorkBuddyCheckin
+	var out []Checkin
 	for _, p := range pluginCheckinProviders() {
 		if c.only != nil && !c.only(p.ID) {
 			continue
@@ -338,7 +339,7 @@ func (c pluginCheckiner) checkinNow(ctx context.Context, soon bool) []WorkBuddyC
 // CheckInPlugins checks the accounts of each plugin that checks in in for
 // today now, those not in yet; with ids, only those providers'. It says
 // how each stands.
-func CheckInPlugins(ctx context.Context, ids ...string) []WorkBuddyCheckin {
+func CheckInPlugins(ctx context.Context, ids ...string) []Checkin {
 	c := pluginCheckiner{now: time.Now}
 	if len(ids) > 0 {
 		c.only = func(id string) bool {
@@ -356,10 +357,10 @@ func CheckInPlugins(ctx context.Context, ids ...string) []WorkBuddyCheckin {
 // PluginCheckin is a plugin's provider that checks in, for Settings: its
 // switch and how each account's last check-in went.
 type PluginCheckin struct {
-	ID       string             `json:"id"`
-	Name     string             `json:"name"`
-	On       bool               `json:"on"`
-	Checkins []WorkBuddyCheckin `json:"checkins,omitempty"`
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	On       bool      `json:"on"`
+	Checkins []Checkin `json:"checkins,omitempty"`
 }
 
 // PluginCheckins are the plugins' providers that check in, each with its

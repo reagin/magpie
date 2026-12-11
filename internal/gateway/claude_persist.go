@@ -107,12 +107,12 @@ func (b *subscriptionBridge) keepShelf() {
 		e := shelfEntry{Session: s.Session, Sessions: s.Sessions, Owner: s.Owner, Conv: s.Conv, Key: s.Key,
 			Behind: s.Behind, BehindTurn: s.BehindTurn, BehindLine: s.BehindLine, BehindMsg: s.BehindMsg,
 			BackKey: s.BackKey, BackLine: s.BackLine, BackMsg: s.BackMsg, Told: s.Told, Started: s.Started,
-			At: s.At, Until: s.Until, TUI: s.Tui, Appended: s.Appended, Lean: s.Lean,
+			At: s.At, Until: s.Until, TUI: s.TUI, Appended: s.Appended, Lean: s.Lean,
 			Cache: claude.ShelfEntryCache{Count: s.CachePrefix.Count, Floor: s.CachePrefix.Floor, TTL: s.CachePrefix.Ttl}}
 		lines, seq := s.SavedLines()
 		for id, l := range claude.NewestLines(lines, claude.LinesMost) {
-			if l.Uuid != "" { // a call whose line wasn't read has no place to cut at
-				e.Lines = append(e.Lines, claude.ShelfEntryLine{Call: id, UUID: l.Uuid, Seq: l.Seq, Told: l.Told})
+			if l.UUID != "" { // a call whose line wasn't read has no place to cut at
+				e.Lines = append(e.Lines, claude.ShelfEntryLine{Call: id, UUID: l.UUID, Seq: l.Seq, Told: l.Told})
 			}
 		}
 		if len(e.Lines) > 0 {
@@ -213,7 +213,7 @@ func (e shelfEntry) saved() *claude.SavedSession {
 	s := &claude.SavedSession{Session: e.Session, Sessions: e.Sessions, Owner: e.Owner, Conv: e.Conv, Key: e.Key,
 		Behind: e.Behind, BehindTurn: e.BehindTurn, BehindLine: e.BehindLine, BehindMsg: e.BehindMsg,
 		BackKey: e.BackKey, BackLine: e.BackLine, BackMsg: e.BackMsg, Told: e.Told, Started: e.Started,
-		At: e.At, Until: e.Until, Tui: e.TUI, Appended: e.Appended, Lean: e.Lean, CachePrefix: claude.CachePrefix{Count: e.Cache.Count, Floor: e.Cache.Floor, Ttl: e.Cache.TTL}}
+		At: e.At, Until: e.Until, TUI: e.TUI, Appended: e.Appended, Lean: e.Lean, CachePrefix: claude.CachePrefix{Count: e.Cache.Count, Floor: e.Cache.Floor, Ttl: e.Cache.TTL}}
 	// a line with no uuid has no place to cut at, and a count below its
 	// lines' is a misreading: neither is taken
 	for _, l := range e.Lines {
@@ -223,7 +223,7 @@ func (e shelfEntry) saved() *claude.SavedSession {
 		if s.Lines == nil {
 			s.Lines = map[string]claude.CallLine{}
 		}
-		s.Lines[l.Call] = claude.CallLine{Uuid: l.UUID, Seq: l.Seq, Told: l.Told}
+		s.Lines[l.Call] = claude.CallLine{UUID: l.UUID, Seq: l.Seq, Told: l.Told}
 	}
 	if s.Lines != nil {
 		s.LineSeq = e.LineSeq
@@ -409,7 +409,7 @@ func (b *subscriptionBridge) keepBeforeTurn(run *subscriptionRun, req *Request, 
 	}
 	now := time.Now()
 	s := &claude.SavedSession{Session: cut, Sessions: sessions, Owner: owner, Conv: conv, Key: key, Tools: tools,
-		At: now, Tui: tui, Appended: appended, CachePrefix: prefix, Lean: lean}
+		At: now, TUI: tui, Appended: appended, CachePrefix: prefix, Lean: lean}
 	// the calls whose lines the copy has: the turn's own were cut off
 	if lines, seq := run.keptLines(); len(lines) > 0 {
 		s.Lines, s.LineSeq = claude.LinesIn(lines, sessions, cut), seq

@@ -1309,7 +1309,7 @@ func BoundItemID(id, typ string) string {
 	return prefix + digest[:ItemIDCap-len(prefix)]
 }
 
-// IdOptional are the kinds of input item whose id OpenAI's /responses
+// IDOptional are the kinds of input item whose id OpenAI's /responses
 // takes left out ("" is a message given with no type), as OpenAI's own SDK
 // has them (openai-go v3.42.0's ResponseInputItemUnionParam: the id is
 // param.Opt on each of these, required on the rest). One of these with an
@@ -1318,7 +1318,7 @@ func BoundItemID(id, typ string) string {
 // and the same id as a bare digest with an empty 400 "invalid_request_body"
 // (isnine on #4525, echo_ts after Codex's compaction). A call and its
 // output keep their call_id, which pairs them.
-var IdOptional = map[string]bool{
+var IDOptional = map[string]bool{
 	"": true, "message": true,
 	"function_call": true, "function_call_output": true,
 	"custom_tool_call": true, "custom_tool_call_output": true,

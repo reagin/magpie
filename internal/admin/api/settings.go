@@ -222,17 +222,17 @@ type settingsJSON struct {
 	CodexUsers   []string   `json:"codexUsers,omitempty"`
 	ClaudeUsers  []string   `json:"claudeUsers,omitempty"`
 
-	WorkBuddy         bool                        `json:"workbuddy"`
-	WorkBuddyCheckins []provider.WorkBuddyCheckin `json:"workbuddyCheckins,omitempty"`
-	Trae              bool                        `json:"trae"`
-	TraeCheckins      []provider.WorkBuddyCheckin `json:"traeCheckins,omitempty"`
-	MiniMax           bool                        `json:"minimax"`
-	MiniMaxCheckins   []provider.WorkBuddyCheckin `json:"minimaxCheckins,omitempty"`
-	Qoder             bool                        `json:"qoder"`
-	QoderCheckins     []provider.WorkBuddyCheckin `json:"qoderCheckins,omitempty"`
-	CheckinAccounts   []provider.CheckinAccount   `json:"checkinAccounts,omitempty"`
-	CheckinPlugins    []provider.PluginCheckin    `json:"checkinPlugins,omitempty"`
-	CheckinRelays     []provider.RelayCheckin     `json:"checkinRelays,omitempty"`
+	WorkBuddy         bool                      `json:"workbuddy"`
+	WorkBuddyCheckins []provider.Checkin        `json:"workbuddyCheckins,omitempty"`
+	Trae              bool                      `json:"trae"`
+	TraeCheckins      []provider.Checkin        `json:"traeCheckins,omitempty"`
+	MiniMax           bool                      `json:"minimax"`
+	MiniMaxCheckins   []provider.Checkin        `json:"minimaxCheckins,omitempty"`
+	Qoder             bool                      `json:"qoder"`
+	QoderCheckins     []provider.Checkin        `json:"qoderCheckins,omitempty"`
+	CheckinAccounts   []provider.CheckinAccount `json:"checkinAccounts,omitempty"`
+	CheckinPlugins    []provider.PluginCheckin  `json:"checkinPlugins,omitempty"`
+	CheckinRelays     []provider.RelayCheckin   `json:"checkinRelays,omitempty"`
 
 	FX fxJSON `json:"fx"`
 }

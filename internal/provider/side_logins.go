@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // sideLogin is one of those accounts, with what magpie saved of it.
@@ -437,7 +438,7 @@ func addSideLoginNamed(in *savedLogin, ownUser string, dup func(savedLogin)) (er
 // agent's own store as Claude Code's and Codex's are.
 func sideAgent(agent string) bool {
 	switch agent {
-	case "grok", "copilot", "zcode", "kiro", "devin", "workbuddy", WorkBuddyAIID, CommandCodePlanID, "gemini", "antigravity", "qoder", QoderCNID, "zed", "factory", MiMoID, ChatGPTAPIID:
+	case "grok", "copilot", "zcode", "kiro", "devin", "workbuddy", workbuddy.AIID, CommandCodePlanID, "gemini", "antigravity", "qoder", QoderCNID, "zed", "factory", MiMoID, ChatGPTAPIID:
 		return true
 	}
 	return false

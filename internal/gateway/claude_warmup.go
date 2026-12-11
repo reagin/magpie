@@ -107,7 +107,7 @@ func askClaudeTUI(ctx context.Context, binary claude.CLI, configDir, model strin
 	var stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = out, &stderr
 	runErr := runClaudeTree(ctx, cmd, "a Claude Code test on "+model)
-	claude.DropOneOff(binary, configDir, work, out.Sid)
+	claude.DropOneOff(binary, configDir, work, out.SID)
 	if out.Res != nil {
 		if out.Res.IsError {
 			return errors.New("Claude Code: " + claude.Clip(out.Res.Result))

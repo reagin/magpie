@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
 
 // fakeWBCheckin is WorkBuddy's check-in API as one account sees it: the
@@ -119,9 +121,9 @@ func wbPluginSigned(req *http.Request) (*http.Response, error) {
 func wbCheckinFixture(t *testing.T, srv *httptest.Server, now *time.Time) wbCheckiner {
 	t.Helper()
 	endpoint := srv.URL
-	site := &wbSite{id: "workbuddy", name: "WorkBuddy", endpoint: &endpoint}
+	site := &workbuddy.Site{ID: "workbuddy", Name: "WorkBuddy", Endpoint: &endpoint}
 	a := wbAccount{Login: Login{User: "旅行者", On: true, Active: true}, site: site,
-		creds: wbCreds{UID: "u1"}, via: wbPluginSigned}
+		creds: workbuddy.Creds{UID: "u1"}, via: wbPluginSigned}
 	return wbCheckiner{
 		path:     filepath.Join(t.TempDir(), "workbuddy-checkin.json"),
 		now:      func() time.Time { return *now },
@@ -216,7 +218,7 @@ func TestWorkBuddyCheckinNothingToClaim(t *testing.T) {
 // A claim refused as already made (1001) or not eligible (1002) from noon
 // Beijing on is that day's answer, not asked again by the loop.
 func TestWorkBuddyCheckinRefused(t *testing.T) {
-	for code, outcome := range map[int]string{wbCheckinAlready: CheckinDone, wbCheckinIneligible: CheckinIneligible, wbCheckinEnded: CheckinInactive} {
+	for code, outcome := range map[int]string{workbuddy.CheckinAlready: CheckinDone, workbuddy.CheckinIneligible: CheckinIneligible, workbuddy.CheckinEnded: CheckinInactive} {
 		f := &fakeWBCheckin{active: true, claimCode: code}
 		srv := f.serve(t)
 		now := time.Date(2026, 3, 1, 4, 0, 0, 0, time.UTC) // 12:00 Beijing
@@ -234,7 +236,7 @@ func TestWorkBuddyCheckinRefused(t *testing.T) {
 }
 
 // An answer that isn't one of the event's (a 500, a refused token) is
-// tried again later that day, not before wbCheckinRetry.
+// tried again later that day, not before checkinRetry.
 func TestWorkBuddyCheckinRetriesAfterFailure(t *testing.T) {
 	f := &fakeWBCheckin{active: true, broken: true}
 	srv := f.serve(t)
@@ -250,7 +252,7 @@ func TestWorkBuddyCheckinRetriesAfterFailure(t *testing.T) {
 	if rs := c.checkinNow(context.Background(), false); rs[0].Outcome != CheckinFailed || rs[0].Asked {
 		t.Fatalf("tried again too soon: %+v", rs)
 	}
-	now = now.Add(wbCheckinRetry)
+	now = now.Add(checkinRetry)
 	if rs := c.checkinNow(context.Background(), false); rs[0].Outcome != CheckinClaimed || !rs[0].Asked {
 		t.Fatalf("not tried again: %+v", rs)
 	}
@@ -262,7 +264,7 @@ func TestWorkBuddyCheckinRetriesAfterFailure(t *testing.T) {
 // A check-in that never reached WorkBuddy — the machine just woke and its
 // network isn't back, "no such host" (#265) — is tried again a minute
 // later, not half an hour, by the loop as well; while it still doesn't,
-// the wait doubles up to wbCheckinRetry.
+// the wait doubles up to checkinRetry.
 func TestWorkBuddyCheckinOfflineRetriesSoon(t *testing.T) {
 	f := &fakeWBCheckin{active: true, down: true}
 	srv := f.serve(t)
@@ -338,11 +340,11 @@ func TestWorkBuddyCheckinPluginResetRetriesSoon(t *testing.T) {
 
 	// Bun 1.4.4's words for a TLS stream mangled under the fetch, which
 	// 1.4.3 said as the ECONNRESET above
-	if r := wbCheckinFailed(errors.New("EPROTO: The TLS handshake failed. Does the server speak TLS on this port?")); !r.Offline {
+	if r := checkinFailed(errors.New("EPROTO: The TLS handshake failed. Does the server speak TLS on this port?")); !r.Offline {
 		t.Errorf("Bun's EPROTO read as answered")
 	}
 	for _, msg := range []string{"plugin fetch: HTTP 500", "WorkBuddy refused: code 11140", "Unable to parse the reply"} {
-		if r := wbCheckinFailed(errors.New(msg)); r.Offline {
+		if r := checkinFailed(errors.New(msg)); r.Offline {
 			t.Errorf("%q read as never answered", msg)
 		}
 	}
@@ -363,7 +365,7 @@ func TestWorkBuddyCheckinThroughPlugin(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
 	}
-	a := wbAccount{Login: Login{User: "me", On: true}, site: wbCN, creds: wbCreds{UID: "u1"}, via: via}
+	a := wbAccount{Login: Login{User: "me", On: true}, site: workbuddy.CN, creds: workbuddy.Creds{UID: "u1"}, via: via}
 	r := wbCheckin(context.Background(), a)
 	if r.Outcome != CheckinClaimed || r.Credit != 50 || r.Streak != 3 {
 		t.Fatalf("check-in through the plugin: %+v", r)
@@ -379,11 +381,11 @@ func TestWorkBuddyCheckinThroughPlugin(t *testing.T) {
 // and the cards given (the usage cache) left as they were.
 func TestWorkBuddyCheckinOnTheCard(t *testing.T) {
 	accts := []wbAccount{
-		{Login: Login{User: "Ann", On: true}, site: wbCN, creds: wbCreds{UID: "u1"}},
-		{Login: Login{User: "Bob", On: true}, site: wbCN, creds: wbCreds{UID: "u2"}},
-		{Login: Login{User: "Off", On: false}, site: wbCN, creds: wbCreds{UID: "u3"}},
+		{Login: Login{User: "Ann", On: true}, site: workbuddy.CN, creds: workbuddy.Creds{UID: "u1"}},
+		{Login: Login{User: "Bob", On: true}, site: workbuddy.CN, creds: workbuddy.Creds{UID: "u2"}},
+		{Login: Login{User: "Off", On: false}, site: workbuddy.CN, creds: workbuddy.Creds{UID: "u3"}},
 	}
-	st := map[string]WorkBuddyCheckin{
+	st := map[string]Checkin{
 		"workbuddy|u1": {Day: "2026-10-03", Outcome: CheckinClaimed, Credit: 50, Streak: 3},
 		"workbuddy|u3": {Day: "2026-10-03", Outcome: CheckinDone},
 	}
@@ -432,7 +434,7 @@ func TestWorkBuddyCheckinPluginAccounts(t *testing.T) {
 	if !HasWorkBuddy() {
 		t.Fatal("Settings has no check-in")
 	}
-	st := map[string]WorkBuddyCheckin{"workbuddy|u2": {Day: "2026-10-04", Outcome: CheckinClaimed, Credit: 100, Streak: 5}}
+	st := map[string]Checkin{"workbuddy|u2": {Day: "2026-10-04", Outcome: CheckinClaimed, Credit: 100, Streak: 5}}
 	qs := []SubscriptionQuota{
 		{Provider: "workbuddy", User: "Ann"},
 		{Provider: "workbuddy", User: "Bob"},
@@ -458,8 +460,8 @@ func TestWorkBuddyCheckinPluginAccounts(t *testing.T) {
 	now := time.Date(2026, 10, 4, 3, 0, 0, 0, time.UTC)
 	c := wbCheckiner{path: filepath.Join(t.TempDir(), "c.json"), now: func() time.Time { return now }, accounts: func() []wbAccount {
 		return []wbAccount{
-			{Login: Login{User: "Ann", On: true}, site: wbCN, creds: wbCreds{UID: "u1"}, via: via},
-			{Login: Login{User: "Ann", On: true}, site: wbCN, card: "workbuddy-plugin", creds: wbCreds{UID: "u1"}, via: via},
+			{Login: Login{User: "Ann", On: true}, site: workbuddy.CN, creds: workbuddy.Creds{UID: "u1"}, via: via},
+			{Login: Login{User: "Ann", On: true}, site: workbuddy.CN, card: "workbuddy-plugin", creds: workbuddy.Creds{UID: "u1"}, via: via},
 		}
 	}}
 	if rs := c.checkinNow(context.Background(), true); len(rs) != 1 || asked != 1 || rs[0].Outcome != CheckinDone {
@@ -499,7 +501,7 @@ func TestWorkBuddyCheckinUnauthorized(t *testing.T) {
 			if f.summaries != 1 {
 				t.Fatalf("credits read %d times", f.summaries)
 			}
-			now = now.Add(wbCheckinRetry + time.Minute)
+			now = now.Add(checkinRetry + time.Minute)
 			c.checkinNow(context.Background(), false)
 			s, cl := f.counts()
 			if again := s == 2; again != tc.again || cl > tc.claims {
@@ -521,7 +523,7 @@ func TestWorkBuddyCheckinUnauthorizedThroughPlugin(t *testing.T) {
 		body := `{"code":0,"data":{"Packages":[]}}`
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
 	}
-	a := wbAccount{Login: Login{User: "me", On: true}, site: wbCN, creds: wbCreds{UID: "u1"}, via: via}
+	a := wbAccount{Login: Login{User: "me", On: true}, site: workbuddy.CN, creds: workbuddy.Creds{UID: "u1"}, via: via}
 	r := wbCheckin(context.Background(), a)
 	if r.Outcome != CheckinOwnApp {
 		t.Fatalf("got %+v", r)
@@ -545,7 +547,7 @@ func TestWorkBuddyCheckinEarlyDoneAskedAgain(t *testing.T) {
 	f.mu.Lock()
 	f.checked = false
 	f.mu.Unlock()
-	now = now.Add(wbCheckinEvery)
+	now = now.Add(checkinEvery)
 	if rs := c.checkinNow(context.Background(), false); len(rs) != 1 || rs[0].Outcome != CheckinClaimed {
 		t.Fatalf("30 minutes on: %+v", rs)
 	}

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // fakeOpenCodeConsole is OpenCode's Console as OpenCode 2.4.4's device
@@ -45,11 +47,11 @@ func newFakeOpenCodeConsole(t *testing.T) *fakeOpenCodeConsole {
 	t.Cleanup(srv.Close)
 	f.url = srv.URL + "/console"
 	t.Cleanup(OpenCodeConsoleForTests(f.url))
-	floor, slow := devicePollFloor, openCodeSlowDown
-	devicePollFloor, openCodeSlowDown = time.Millisecond, time.Millisecond
-	t.Cleanup(func() { devicePollFloor, openCodeSlowDown = floor, slow })
-	openCodeRefreshFailed = time.Time{}
-	t.Cleanup(func() { CancelOpenCodeSignIn(); openCodeRefreshFailed = time.Time{} })
+	floor, slow := devicePollFloor, opencode.SlowDown
+	devicePollFloor, opencode.SlowDown = time.Millisecond, time.Millisecond
+	t.Cleanup(func() { devicePollFloor, opencode.SlowDown = floor, slow })
+	opencode.RefreshFailed = time.Time{}
+	t.Cleanup(func() { opencode.CancelOpenCodeSignIn(); opencode.RefreshFailed = time.Time{} })
 	return f
 }
 
@@ -138,7 +140,7 @@ func (f *fakeOpenCodeConsole) calls() []string {
 func waitOpenCodeSignIn(t *testing.T) (string, string) {
 	t.Helper()
 	for range 2000 {
-		if s, why := OpenCodeSignInState(); s != "pending" {
+		if s, why := opencode.OpenCodeSignInState(); s != "pending" {
 			return s, why
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -147,10 +149,10 @@ func waitOpenCodeSignIn(t *testing.T) (string, string) {
 	return "", ""
 }
 
-func saveTestOpenCodeAccount(t *testing.T, a openCodeAccount) {
+func saveTestOpenCodeAccount(t *testing.T, a opencode.Account) {
 	t.Helper()
-	openCodeAccountMu.Lock()
-	defer openCodeAccountMu.Unlock()
+	opencode.AccountMu.Lock()
+	defer opencode.AccountMu.Unlock()
 	if err := saveOpenCodeAccount(&a); err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +241,7 @@ func TestOpenCodeSignInNamedOrg(t *testing.T) {
 // out it goes with the key, as before.
 func TestOpenCodeAccountSignsZenFreeOnly(t *testing.T) {
 	newFakeOpenCodeConsole(t)
-	saveTestOpenCodeAccount(t, openCodeAccount{Access: "oc-access-1", Refresh: "r", Expires: time.Now().Add(time.Hour).UnixMilli(), OrgID: "org_a"})
+	saveTestOpenCodeAccount(t, opencode.Account{Access: "oc-access-1", Refresh: "r", Expires: time.Now().Add(time.Hour).UnixMilli(), OrgID: "org_a"})
 	for _, x := range []struct {
 		url, header string
 		free        bool
@@ -294,7 +296,7 @@ func TestOpenCodeAccountRefreshed(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		return 200, `{"access_token":"oc-access-2","refresh_token":"oc-refresh-2","expires_in":3600,"org_id":"org_b"}`
 	}
-	saveTestOpenCodeAccount(t, openCodeAccount{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(4 * time.Minute).UnixMilli(),
+	saveTestOpenCodeAccount(t, opencode.Account{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(4 * time.Minute).UnixMilli(),
 		Server: f.url, OrgID: "org_a", OrgName: "Alpha"})
 	var wg sync.WaitGroup
 	got := make([]http.Header, 6)
@@ -327,7 +329,7 @@ func TestOpenCodeAccountRefreshed(t *testing.T) {
 func TestOpenCodeAccountRefreshRefused(t *testing.T) {
 	f := newFakeOpenCodeConsole(t)
 	f.refresh = func(map[string]any) (int, string) { return 503, `{"error":"unavailable"}` }
-	saveTestOpenCodeAccount(t, openCodeAccount{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(time.Minute).UnixMilli(), Server: f.url, OrgID: "org_a"})
+	saveTestOpenCodeAccount(t, opencode.Account{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(time.Minute).UnixMilli(), Server: f.url, OrgID: "org_a"})
 	ask := func() http.Header {
 		req := httptest.NewRequest("POST", "https://opencode.ai/inference/openai/v1/chat/completions", nil)
 		req.Header.Set("Authorization", "Bearer sk-own")
@@ -341,7 +343,7 @@ func TestOpenCodeAccountRefreshRefused(t *testing.T) {
 		t.Fatalf("asked again at once (%d), went with %v", f.refreshN, h)
 	}
 
-	openCodeRefreshFailed = time.Time{}
+	opencode.RefreshFailed = time.Time{}
 	f.refresh = func(map[string]any) (int, string) { return 400, `{"error":"invalid_grant"}` }
 	if h := ask(); h.Get("Authorization") != "Bearer sk-own" || h.Get("x-opencode-org-id") != "" {
 		t.Fatalf("refused: went with %v", h)
@@ -362,7 +364,7 @@ func TestOpenCodeAccountRefusedByZen(t *testing.T) {
 	f.refresh = func(map[string]any) (int, string) {
 		return 200, `{"access_token":"oc-access-2","refresh_token":"oc-refresh-2","expires_in":3600}`
 	}
-	saveTestOpenCodeAccount(t, openCodeAccount{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(time.Hour).UnixMilli(), Server: f.url, OrgID: "org_a"})
+	saveTestOpenCodeAccount(t, opencode.Account{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(time.Hour).UnixMilli(), Server: f.url, OrgID: "org_a"})
 	p := Provider{ID: "zen", Preset: "opencode-zen", Chat: "https://opencode.ai/zen/v1"}
 	req := httptest.NewRequest("POST", "https://opencode.ai/inference/openai/v1/chat/completions", strings.NewReader("{}"))
 	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("{}")), nil }
@@ -395,8 +397,8 @@ func TestOpenCodeAccountNeverRealInTests(t *testing.T) {
 	if _, _, err := StartOpenCodeSignIn(context.Background()); err == nil || !strings.Contains(err.Error(), "test never") {
 		t.Fatalf("signed in at the real Console: %v", err)
 	}
-	openCodeRefreshFailed = time.Time{}
-	saveTestOpenCodeAccount(t, openCodeAccount{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(time.Minute).UnixMilli()})
+	opencode.RefreshFailed = time.Time{}
+	saveTestOpenCodeAccount(t, opencode.Account{Access: "oc-access-1", Refresh: "oc-refresh-1", Expires: time.Now().Add(time.Minute).UnixMilli()})
 	if _, err := openCodeRefresh(context.Background(), "oc-access-1"); err == nil || !strings.Contains(err.Error(), "test never") {
 		t.Fatalf("refreshed at the real Console: %v", err)
 	}

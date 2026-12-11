@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // openCodeSeed names the conversation a request to OpenCode's gateway is a
@@ -122,7 +123,7 @@ const openCodeBare = "which is no error, not an API reply"
 // does, goes on as it came, as does a body that isn't a JSON object.
 func openCodeBareRefusal(req *http.Request, res *http.Response) *http.Response {
 	if res == nil || res.StatusCode != http.StatusBadRequest || res.Body == nil ||
-		req == nil || !provider.OpenCodeURL(req.URL.String()) {
+		req == nil || !opencode.OpenCodeURL(req.URL.String()) {
 		return res
 	}
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))

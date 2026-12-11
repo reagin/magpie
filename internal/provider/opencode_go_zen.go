@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // Zen's free models on an OpenCode Go provider (CorrectRoad on X: "magpie
@@ -70,12 +71,6 @@ func ZenFreeOnGoURL(u string, proto Protocol) string {
 	return openCodeGoToZenFree(u, proto)
 }
 
-// zenPublicRefusal is an answer from Zen's free tier that turns the key
-// away as a key: 401, 402 (no balance on it) or 403.
-func zenPublicRefusal(status int) bool {
-	return status == http.StatusUnauthorized || status == http.StatusPaymentRequired || status == http.StatusForbidden
-}
-
 // RetryZenFreePublic asks Zen's free tier again signed out, with
 // OpenCode's public key, when it turned away (req, res), a request of an
 // OpenCode Go provider's signed with the user's key, as a key (401, 402,
@@ -88,8 +83,8 @@ func RetryZenFreePublic(p Provider, proto Protocol, req *http.Request, res *http
 	// the OpenCode account's token turned away is refreshed before it
 	// goes again (opencode_account.go)
 	openCodeAccountRefused(req, res)
-	if res == nil || !zenPublicRefusal(res.StatusCode) || req.GetBody == nil || !p.atOpenCodeGo() && !openCodeAccountSent(req) || !zenFreeTier(req) ||
-		req.Header.Get("Authorization") == "Bearer "+OpenCodeAnonymousKey {
+	if res == nil || !opencode.ZenPublicRefusal(res.StatusCode) || req.GetBody == nil || !p.atOpenCodeGo() && !openCodeAccountSent(req) || !zenFreeTier(req) ||
+		req.Header.Get("Authorization") == "Bearer "+opencode.OpenCodeAnonymousKey {
 		return res, nil
 	}
 	body, err := req.GetBody()
@@ -104,10 +99,10 @@ func RetryZenFreePublic(p Provider, proto Protocol, req *http.Request, res *http
 	again.ContentLength = int64(len(sent))
 	// signed out, OpenCode asks no Console, so nothing it gave the key
 	// goes (opencode_console.go)
-	openCodeConsoleStrip(again.Header, openCodeSentKey(req))
-	again.Header.Set("Authorization", "Bearer "+OpenCodeAnonymousKey)
+	opencode.ConsoleStrip(again.Header, opencode.SentKey(req))
+	again.Header.Set("Authorization", "Bearer "+opencode.OpenCodeAnonymousKey)
 	if again.Header.Get("x-api-key") != "" || proto == Anthropic {
-		again.Header.Set("x-api-key", OpenCodeAnonymousKey)
+		again.Header.Set("x-api-key", opencode.OpenCodeAnonymousKey)
 	}
 	got, err := do(again)
 	if err != nil {
@@ -127,7 +122,7 @@ func (p Provider) withZenFree(ms []catalog.Model) []catalog.Model {
 	}
 	var add []catalog.Model
 	for _, m := range catalog.ProviderShared("opencode") {
-		if !zenFreeModel(m.ID) || catalog.Deprecated("opencode", m.ID) || !p.OpenCodeFree(m.ID) ||
+		if !opencode.ZenFreeModel(m.ID) || catalog.Deprecated("opencode", m.ID) || !p.OpenCodeFree(m.ID) ||
 			len(m.OutputModalities) > 0 && !slices.Contains(m.OutputModalities, "text") ||
 			slices.ContainsFunc(ms, func(h catalog.Model) bool { return h.ID == m.ID }) {
 			continue

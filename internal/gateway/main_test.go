@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
 	providercodex "github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/usage/budget"
 )
 
@@ -102,7 +103,7 @@ func isolatedTests(m *testing.M) (int, error) {
 	providercodex.CodexZstdForTests(false)
 	// So do the fakes of OpenCode's gateway; opencode_gzip_test's get
 	// bodies gzipped, as OpenCode 2.4.3 and later send them.
-	provider.OpenCodeGzipForTests(false)
+	opencode.OpenCodeGzipForTests(false)
 	// and speak HTTP: codex_socket_test's fakes speak the WebSocket
 	codex.SocketOff.Store(true)
 	// Finding an inert CLI also prevents discovery from falling back to

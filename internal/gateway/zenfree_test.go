@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // zenServer is a gateway whose provider zen is OpenCode Zen (chat
@@ -290,7 +291,7 @@ func TestZenFreeAtInferenceURL(t *testing.T) {
 		t.Fatalf("paths %v", paths)
 	}
 	tools, _ := sent[0]["tools"].([]any)
-	if len(tools) != len(provider.OpenCodeTools) {
+	if len(tools) != len(opencode.OpenCodeTools) {
 		t.Fatalf("tools %v", sent[0]["tools"])
 	}
 	for _, tl := range tools {

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // goUnavailable is what OpenCode Go answered on 2026-11-02 to a model it
@@ -39,7 +40,7 @@ func goFreeServer(t *testing.T, models, serves []string, zenStatus int, zenRefus
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Key: "sk-go-users-own",
-		Chat: provider.OpenCodeGoChat, Responses: provider.OpenCodeGoChat, Anthropic: provider.OpenCodeGoAnthropic,
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic,
 		Models: models}); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +173,7 @@ func TestOpenCodeGoOwnFreeModelAsOpenCodeAsksIt(t *testing.T) {
 			t.Fatalf("Go's own free model's system lacks %q: %.300q", want, sys)
 		}
 	}
-	if !strings.Contains(a[0].body, provider.OpenCodeStub) {
+	if !strings.Contains(a[0].body, opencode.OpenCodeStub) {
 		t.Fatalf("Go's own free model wasn't offered OpenCode's tools: %.300s", a[0].body)
 	}
 	if rec := goClaudeAsk(s, "go/glm-5-free"); rec.Code != 200 {
@@ -187,7 +188,7 @@ func TestOpenCodeGoOwnFreeModelAsOpenCodeAsksIt(t *testing.T) {
 		tmp = real
 	}
 	prefer, _ := json.Marshal("Prefer " + filepath.Join(tmp, "opencode") + " over generic system temporary directories such as /tmp")
-	if len(a) != 3 || !strings.Contains(a[2].body, strings.Trim(string(prefer), `"`)) || !strings.Contains(a[2].body, provider.OpenCodeStub) ||
+	if len(a) != 3 || !strings.Contains(a[2].body, strings.Trim(string(prefer), `"`)) || !strings.Contains(a[2].body, opencode.OpenCodeStub) ||
 		!strings.Contains(systemOf(t, a[2].body), "\n- Model ID: glm-5-free\n") {
 		t.Fatalf("Zen's free model at Zen: %+v", a)
 	}
@@ -196,7 +197,7 @@ func TestOpenCodeGoOwnFreeModelAsOpenCodeAsksIt(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	a = asked()[n:]
-	if len(a) != 1 || strings.Contains(a[0].body, "running in OpenCode") || strings.Contains(a[0].body, provider.OpenCodeStub) {
+	if len(a) != 1 || strings.Contains(a[0].body, "running in OpenCode") || strings.Contains(a[0].body, opencode.OpenCodeStub) {
 		t.Fatalf("a paid model of Go's got OpenCode's body: %+v", a)
 	}
 }

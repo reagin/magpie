@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // OpenCode 2.4.4 sends a subagent's requests as a child session's: its
@@ -23,7 +24,7 @@ func TestOpenCodeSubagentIsAChildSession(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Key: "sk-go-users-own",
-		Chat: provider.OpenCodeGoChat, Responses: provider.OpenCodeGoChat, Anthropic: provider.OpenCodeGoAnthropic,
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic,
 		Models: []string{"kimi-k3"}}); err != nil {
 		t.Fatal(err)
 	}

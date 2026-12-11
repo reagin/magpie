@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/codex"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // planQuotaSource is where a provider's key tells its plan's windows.
@@ -43,7 +44,7 @@ type planQuotaSource struct {
 func planQuotaSourceOf(p Provider) (planQuotaSource, bool) {
 	for _, base := range []string{p.Chat, p.Anthropic, p.Responses} {
 		coding := strings.Contains(base, "/api/coding/")
-		if openCodeGateway(base) == "go" {
+		if opencode.Gateway(base) == "go" {
 			// Go at Zen's gateway or at the inference API, the URL
 			// models.dev and Go's docs give since October 2026: the same
 			// key, told its windows at the same usage query

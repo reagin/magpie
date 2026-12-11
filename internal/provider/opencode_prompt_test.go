@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // OpenCode 2.4.4 opens every request with its own system message (as it
@@ -26,14 +28,14 @@ func TestOpenCodePromptAsOpenCode244(t *testing.T) {
 		"\n# Your Model\n- Name: DeepSeek V4.1 Flash Free\n- Provider ID: opencode\n- Model ID: deepseek-v4.1-flash-free\n# Code Mode\n",
 		"\n<available_skills>\n  <skill>\n    <id>opencode</id>",
 		"<id>report</id>",
-		"</available_skills>\n\nToday's date: Wed Dec 02 2026\n\n" + OpenCodeEnvironment(dir) + "\nWhen you create a worktree outside the current working directory",
+		"</available_skills>\n\nToday's date: Wed Dec 02 2026\n\n" + opencode.OpenCodeEnvironment(dir) + "\nWhen you create a worktree outside the current working directory",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("part %d %q not in\n%s", i, want, got)
 		}
 	}
 	if !strings.HasSuffix(got, "make the worktree the session's working directory.") || strings.Contains(got, "{{") ||
-		strings.Count(got, "<skill>") != 2 || !OpenCodeHasPrompt(got) {
+		strings.Count(got, "<skill>") != 2 || !opencode.OpenCodeHasPrompt(got) {
 		t.Fatalf("prompt:\n%s", got)
 	}
 	// a model models.dev doesn't name goes by its id
@@ -42,14 +44,14 @@ func TestOpenCodePromptAsOpenCode244(t *testing.T) {
 	}
 	// on an OpenCode Go key, Zen's free model goes under opencode, Go's
 	// own under opencode-go
-	goKey := Provider{ID: "go", Preset: "opencode-go", Key: "sk-go", Chat: OpenCodeGoChat}
+	goKey := Provider{ID: "go", Preset: "opencode-go", Key: "sk-go", Chat: opencode.OpenCodeGoChat}
 	if got := goKey.OpenCodePrompt("deepseek-v4.1-flash-free", dir, day); !strings.Contains(got, "- Provider ID: opencode\n") {
 		t.Fatalf("Zen's free model on Go: %.2000s", got)
 	}
 	if got := goKey.OpenCodePrompt("beam-free", dir, day); !strings.Contains(got, "- Provider ID: opencode-go\n- Model ID: beam-free\n") {
 		t.Fatalf("Go's own free model: %.2000s", got)
 	}
-	if OpenCodeHasPrompt("You are Claude Code.") {
+	if opencode.OpenCodeHasPrompt("You are Claude Code.") {
 		t.Fatal("Claude Code's prompt passes for OpenCode's")
 	}
 }
@@ -80,7 +82,7 @@ func TestOpenCodeClientChildSession(t *testing.T) {
 	c := http.Header{}
 	OpenCodeClient(c, "conversation-p\x00agent\x00a", "conversation-p", "")
 	id := c.Get("x-opencode-session-id")
-	if id == parent || !openCodeRealSession(id) {
+	if id == parent || !opencode.RealSession(id) {
 		t.Fatalf("child %q, parent %q", id, parent)
 	}
 	for _, k := range []string{"x-opencode-parent-session-id", "x-parent-session-id", "x-opencode-session", "x-session-affinity", "x-session-id"} {

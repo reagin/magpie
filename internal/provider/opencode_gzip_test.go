@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // CorrectRoad on X: Zen's free tier served magpie one request, then 429
@@ -21,7 +23,7 @@ import (
 // to opencode.ai or a name under it goes gzipped, its header as zlib in
 // OpenCode's Bun writes it; nothing else does, and nothing goes twice.
 func TestOpenCodeCompressedAsOpenCode(t *testing.T) {
-	t.Cleanup(OpenCodeGzipForTests(true))
+	t.Cleanup(opencode.OpenCodeGzipForTests(true))
 	var capture struct {
 		Headers      [][2]string `json:"headers"`
 		BodyEncoding string      `json:"bodyEncoding"`
@@ -61,7 +63,7 @@ func TestOpenCodeCompressedAsOpenCode(t *testing.T) {
 			t.Fatal(err)
 		}
 		plain, _ := io.ReadAll(zr)
-		if !bytes.Equal(plain, body) || !bytes.Equal(OpenCodePlain(req.Header, sent), body) {
+		if !bytes.Equal(plain, body) || !bytes.Equal(opencode.OpenCodePlain(req.Header, sent), body) {
 			t.Fatalf("%s: gunzipped %.60q", u, plain)
 		}
 		// asked again (a redirect, a retry): the same gzipped bytes
@@ -91,20 +93,20 @@ func TestOpenCodeCompressedAsOpenCode(t *testing.T) {
 		}
 	}
 	// a body OpenCode takes past 2 MiB goes at level 1, as its does
-	big := bytes.Repeat([]byte("x"), openCodeGzipFast+1)
-	z, err := openCodeGzip(big)
+	big := bytes.Repeat([]byte("x"), opencode.GzipFast+1)
+	z, err := opencode.Gzip(big)
 	if err != nil || z[8] != 4 {
 		t.Errorf("past 2 MiB: %v, XFL %d", err, z[8])
 	}
-	if z, _ := openCodeGzip(body); z[8] != 0 {
+	if z, _ := opencode.Gzip(body); z[8] != 0 {
 		t.Errorf("default level: XFL %d", z[8])
 	}
 	// a plain body reads as it is
-	if got := OpenCodePlain(http.Header{}, body); !bytes.Equal(got, body) {
+	if got := opencode.OpenCodePlain(http.Header{}, body); !bytes.Equal(got, body) {
 		t.Error("a plain body changed")
 	}
 	// off for the other tests' fakes
-	defer OpenCodeGzipForTests(false)()
+	defer opencode.OpenCodeGzipForTests(false)()
 	if req, n := ask("POST", "https://opencode.ai/zen/v1/chat/completions", nil); n != len(body) || req.Header.Get("Content-Encoding") != "" {
 		t.Error("gzipped while off")
 	}

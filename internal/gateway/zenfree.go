@@ -15,6 +15,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // OpenCode Zen's free models (-free) are served to OpenCode alone: a
@@ -82,7 +83,7 @@ func zenFreeTools(r *Request) *zenTools {
 		tools[i].Description = zenSpaced(tools[i].Description)
 	}
 	official := map[string]bool{}
-	for _, need := range provider.OpenCodeTools {
+	for _, need := range opencode.OpenCodeTools {
 		official[need] = true
 		i := slices.IndexFunc(tools, func(t ir.Tool) bool { return t.Name == need })
 		if i < 0 {
@@ -100,7 +101,7 @@ func zenFreeTools(r *Request) *zenTools {
 				if stand := zenShellStand(t); stand != nil {
 					z.shell, z.back[need] = stand, t.Name
 					tools[j].Name = need
-					tools[j].Schema = json.RawMessage(provider.OpenCodeToolSchemas[need])
+					tools[j].Schema = json.RawMessage(opencode.OpenCodeToolSchemas[need])
 					tools[j].Strict = false
 					i = j
 					break
@@ -110,7 +111,7 @@ func zenFreeTools(r *Request) *zenTools {
 				continue
 			}
 		}
-		tools = append(tools, ir.Tool{Name: need, Description: provider.OpenCodeStub, Schema: json.RawMessage(provider.OpenCodeToolSchemas[need])})
+		tools = append(tools, ir.Tool{Name: need, Description: opencode.OpenCodeStub, Schema: json.RawMessage(opencode.OpenCodeToolSchemas[need])})
 		z.stubs[need] = true
 	}
 	to := map[string]string{} // the client's name → the name offered under
@@ -209,7 +210,7 @@ func zenSpaced(s string) string {
 // it. A request whose system prompt is OpenCode's already (OpenCode's own,
 // through magpie) is left as it came.
 func zenPrompt(r *Request, p provider.Provider, model string) {
-	if provider.OpenCodeHasPrompt(r.System) {
+	if opencode.OpenCodeHasPrompt(r.System) {
 		return
 	}
 	for _, m := range r.Messages {
@@ -217,7 +218,7 @@ func zenPrompt(r *Request, p provider.Provider, model string) {
 			continue
 		}
 		for _, part := range m.Parts {
-			if part.Kind == ir.Text && provider.OpenCodeHasPrompt(part.Text) {
+			if part.Kind == ir.Text && opencode.OpenCodeHasPrompt(part.Text) {
 				return
 			}
 		}

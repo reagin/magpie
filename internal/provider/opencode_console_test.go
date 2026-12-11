@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // Only a request signed with the user's own key for Zen's free tier asks
@@ -49,7 +51,7 @@ func TestOpenCodeConsoleOnlyForTheKeyOnZenFree(t *testing.T) {
 
 // A test binary never asks the real Console.
 func TestOpenCodeConsoleNeverRealInTests(t *testing.T) {
-	openCodeConsoleClear()
+	opencode.ConsoleClear()
 	req := httptest.NewRequest("POST", "https://opencode.ai/inference/openai/v1/chat/completions", nil)
 	req.Header.Set("Authorization", "Bearer sk-own")
 	OpenCodeFreeAuth(req)

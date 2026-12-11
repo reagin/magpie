@@ -19,6 +19,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // KeyAccount is a saved key after the first. Off keeps it without using it.
@@ -353,7 +355,7 @@ func AddKey(id, name, key string, proto Protocol) error {
 // saved with no key).
 func (p Provider) AnonymousKey() string {
 	if p.Preset == "opencode-zen" {
-		return OpenCodeAnonymousKey
+		return opencode.OpenCodeAnonymousKey
 	}
 	return ""
 }

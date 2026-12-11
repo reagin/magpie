@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 const zenBashSchema = `{"type":"object","properties":{"command":{"type":"string"},"description":{"type":"string"},"timeout":{"type":"integer"},"run_in_background":{"type":"boolean"}},"required":["command","description"],"additionalProperties":false}`
@@ -35,7 +35,7 @@ func TestZenFreeBashStandsForShell(t *testing.T) {
 					shell = f
 				}
 			}
-			if shell == nil || shell["description"] == provider.OpenCodeStub {
+			if shell == nil || shell["description"] == opencode.OpenCodeStub {
 				t.Fatalf("compatible Bash was offered as a missing shell: %v", shell)
 			}
 			out := rec.Body.String()

@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // goWeekly is OpenCode Go's 429 for a key whose weekly window is used up,
@@ -40,11 +41,11 @@ func goWindowServer(t *testing.T, goWord bool, caps map[string]int) (*Server, pr
 	}
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
-	if err := catalog.SaveLive("go", provider.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free", Free: goWord}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free", Free: goWord}}); err != nil {
 		t.Fatal(err)
 	}
 	p := provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Key: "sk-go-users-own",
-		Chat: provider.OpenCodeGoChat, Responses: provider.OpenCodeGoChat, Anthropic: provider.OpenCodeGoAnthropic,
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic,
 		AccountCaps: caps}
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)

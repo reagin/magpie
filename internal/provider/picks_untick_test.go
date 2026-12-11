@@ -3,6 +3,8 @@ package provider
 import (
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // goPickedBeforeZenFree stores the OpenCode Go key provider "go" as one
@@ -15,8 +17,8 @@ func goPickedBeforeZenFree(t *testing.T) (own, zen []string) {
 	autolistHome(t)
 	modelsDevZenFree(t)
 	goKey := Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go",
-		Chat: OpenCodeGoChat, Responses: OpenCodeGoChat, Anthropic: OpenCodeGoAnthropic}
-	goListed(t, "go", OpenCodeGoChat)
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
+	goListed(t, "go", opencode.OpenCodeGoChat)
 	for _, id := range availableIDs(goKey) {
 		if goKey.ZenFreeOnGo(id) {
 			zen = append(zen, id)

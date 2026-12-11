@@ -784,6 +784,35 @@ func main() {
 			fail("%v", err)
 		}
 	}
+	// what a moved file embeds moves with it, its path the same
+	for name := range edits {
+		if !moves(name) {
+			continue
+		}
+		src, _ := os.ReadFile(filepath.Join(newDir, filepath.Base(name)))
+		for _, line := range strings.Split(string(src), "\n") {
+			pats, ok := strings.CutPrefix(strings.TrimSpace(line), "//go:embed ")
+			if !ok {
+				continue
+			}
+			for _, pat := range strings.Fields(pats) {
+				matches, _ := filepath.Glob(filepath.Join(abs, pat))
+				for _, m := range matches {
+					rel, _ := filepath.Rel(abs, m)
+					dest := filepath.Join(newDir, rel)
+					os.MkdirAll(filepath.Dir(dest), 0o755)
+					if _, err := exec.Command("git", "-C", abs, "ls-files", "--error-unmatch", rel).CombinedOutput(); err == nil {
+						if out, err := exec.Command("git", "-C", abs, "mv", rel, filepath.Join(*to, rel)).CombinedOutput(); err != nil {
+							fail("git mv %s: %v %s", rel, err, out)
+						}
+					} else if err := os.Rename(m, dest); err != nil {
+						fail("%v", err)
+					}
+					fmt.Printf("moved %s, which %s embeds\n", rel, filepath.Base(name))
+				}
+			}
+		}
+	}
 	for name, es := range edits {
 		src, err := os.ReadFile(name)
 		dest := name

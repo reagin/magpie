@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // CorrectRoad on X: a Zen free model listed under OpenCode Go
@@ -38,9 +39,9 @@ func TestZenFreeOnGoLimitRestsAsZenSays(t *testing.T) {
 			fresh(t)
 			writeCatalog(t, zenFreeCatalog)
 			keyWindows(t, nil)
-			t.Cleanup(provider.OpenCodeGzipForTests(true))
+			t.Cleanup(opencode.OpenCodeGzipForTests(true))
 			if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-				Chat: provider.OpenCodeGoChat, Responses: provider.OpenCodeGoChat, Anthropic: provider.OpenCodeGoAnthropic}); err != nil {
+				Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}); err != nil {
 				t.Fatal(err)
 			}
 			var free, paid int
@@ -49,7 +50,7 @@ func TestZenFreeOnGoLimitRestsAsZenSays(t *testing.T) {
 				raw, _ := io.ReadAll(r.Body)
 				r.Body.Close()
 				var m struct{ Model string }
-				if err := json.Unmarshal(provider.OpenCodePlain(r.Header, raw), &m); err != nil || r.Header.Get("Content-Encoding") != "gzip" {
+				if err := json.Unmarshal(opencode.OpenCodePlain(r.Header, raw), &m); err != nil || r.Header.Get("Content-Encoding") != "gzip" {
 					t.Errorf("%s: Content-Encoding %q, body %.20q", r.URL.Path, r.Header.Get("Content-Encoding"), raw)
 				}
 				if strings.HasSuffix(m.Model, "-free") {

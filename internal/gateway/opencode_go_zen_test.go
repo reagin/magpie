@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // zenFreeCatalog is models.dev's opencode-go and opencode (Zen) as
@@ -41,7 +42,7 @@ func TestOpenCodeGoServesZenFreeModels(t *testing.T) {
 	// as the preset adds it: no model of the user's own (goFreeServer's
 	// would be listed whatever the list)
 	if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-		Chat: provider.OpenCodeGoChat, Responses: provider.OpenCodeGoChat, Anthropic: provider.OpenCodeGoAnthropic}); err != nil {
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -106,7 +107,7 @@ func TestOpenCodeGoZenFreeOnEveryAPI(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	writeCatalog(t, zenFreeCatalog)
 	if err := provider.Save(provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-		Chat: provider.OpenCodeGoChat, Responses: provider.OpenCodeGoChat, Anthropic: provider.OpenCodeGoAnthropic}); err != nil {
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex

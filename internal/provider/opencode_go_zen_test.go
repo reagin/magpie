@@ -14,6 +14,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // modelsDevZenFree writes models.dev's opencode-go and opencode (Zen)
@@ -66,8 +67,8 @@ func TestOpenCodeGoListsZenFreeModels(t *testing.T) {
 	autolistHome(t)
 	modelsDevZenFree(t)
 	goKey := Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go",
-		Chat: OpenCodeGoChat, Responses: OpenCodeGoChat, Anthropic: OpenCodeGoAnthropic}
-	goListed(t, "go", OpenCodeGoChat)
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
+	goListed(t, "go", opencode.OpenCodeGoChat)
 
 	got := availableIDs(goKey)
 	for _, id := range []string{"hy4-flash-free", "deepseek-v4.1-flash-free", "big-pickle", "nemotron-3.5-lightning-free"} {
@@ -104,7 +105,7 @@ func TestOpenCodeGoListsZenFreeModels(t *testing.T) {
 	// with none of Go's own free models listed they came first
 	paid := goKey
 	paid.ID = "go-paid"
-	if err := catalog.SaveLive(paid.ID, OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash"}}); err != nil {
+	if err := catalog.SaveLive(paid.ID, opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash"}}); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(availableIDs(paid), "hy4-flash-free") {
@@ -129,7 +130,7 @@ func TestOpenCodeGoListsZenFreeModels(t *testing.T) {
 		t.Errorf("minimax-m3-free is asked on %v, Zen serves it on Messages", apis)
 	}
 
-	zen := Provider{ID: "zen", Name: "OpenCode Zen", Preset: "opencode-zen", Catalog: "opencode", Chat: "https://opencode.ai/zen/v1", Key: OpenCodeAnonymousKey}
+	zen := Provider{ID: "zen", Name: "OpenCode Zen", Preset: "opencode-zen", Catalog: "opencode", Chat: "https://opencode.ai/zen/v1", Key: opencode.OpenCodeAnonymousKey}
 	if zen.ZenFreeOnGo("hy4-flash-free") {
 		t.Error("Zen's own free model read as Zen's on Go")
 	}
@@ -152,21 +153,21 @@ func TestOpenCodeGoModelTestAsksZenFreeAtZen(t *testing.T) {
 	modelsDevZenFree(t)
 	// the bodies gzipped, as OpenCode 2.4.3 and later send them: the retry
 	// at Zen reads the model from the gzipped body
-	t.Cleanup(OpenCodeGzipForTests(true))
+	t.Cleanup(opencode.OpenCodeGzipForTests(true))
 	var mu sync.Mutex
 	var asked []goModelTestAsk
 	refuseKey := false // Zen's free tier turns the user's key away
 	rt := openCodeTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()
-		model := gjson.GetBytes(OpenCodePlain(r.Header, b), "model").String()
+		model := gjson.GetBytes(opencode.OpenCodePlain(r.Header, b), "model").String()
 		mu.Lock()
 		asked = append(asked, goModelTestAsk{r.URL.Host + r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("x-api-key"), model, r.Header.Get("Content-Encoding")})
 		refuse := refuseKey
 		mu.Unlock()
 		h := http.Header{"Content-Type": {"application/json"}}
 		reply, status := `{"id":"c","object":"chat.completion","model":"`+model+`","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`, 200
-		if refuse && !strings.HasPrefix(r.URL.Path, "/inference/go/") && r.Header.Get("Authorization") != "Bearer "+OpenCodeAnonymousKey {
+		if refuse && !strings.HasPrefix(r.URL.Path, "/inference/go/") && r.Header.Get("Authorization") != "Bearer "+opencode.OpenCodeAnonymousKey {
 			reply, status = `{"type":"error","error":{"type":"AuthError","message":"Invalid API key."}}`, 401
 		}
 		if strings.HasPrefix(r.URL.Path, "/inference/go/") && model != "glm-5.3" {
@@ -192,11 +193,11 @@ func TestOpenCodeGoModelTestAsksZenFreeAtZen(t *testing.T) {
 	}
 
 	goKey := Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-		Chat: OpenCodeGoChat, Responses: OpenCodeGoChat, Anthropic: OpenCodeGoAnthropic}
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
 	if err := Save(goKey); err != nil {
 		t.Fatal(err)
 	}
-	goListed(t, "go", OpenCodeGoChat)
+	goListed(t, "go", opencode.OpenCodeGoChat)
 	p, _ := Find("go")
 	if !p.ZenFreeOnGo("deepseek-v4.1-flash-free") {
 		t.Fatal("deepseek-v4.1-flash-free isn't one of Zen's free models on Go")
@@ -226,7 +227,7 @@ func TestOpenCodeGoModelTestAsksZenFreeAtZen(t *testing.T) {
 	if err := Save(stale); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalog.SaveLive(stale.ID, OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free"}}); err != nil {
+	if err := catalog.SaveLive(stale.ID, opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free"}}); err != nil {
 		t.Fatal(err)
 	}
 	q, _ := Find(stale.ID)
@@ -247,7 +248,7 @@ func TestOpenCodeGoModelTestAsksZenFreeAtZen(t *testing.T) {
 	mu.Unlock()
 	r = p.TestModels(context.Background(), []string{"deepseek-v4.1-flash-free"})[0]
 	a = take()
-	if !r.OK || len(a) != 2 || a[0].auth != "Bearer sk-go-users-own" || a[1].auth != "Bearer "+OpenCodeAnonymousKey ||
+	if !r.OK || len(a) != 2 || a[0].auth != "Bearer sk-go-users-own" || a[1].auth != "Bearer "+opencode.OpenCodeAnonymousKey ||
 		a[1].url != a[0].url || strings.Contains(a[1].auth+a[1].apiKey, "sk-go") {
 		t.Errorf("key turned away: %+v asked %+v", r, a)
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // peakBill is a vendor that bills DeepSeek's models by the hour a call is
@@ -40,7 +41,7 @@ var peakBills = []peakBill{
 	{at: func(b string) bool { return HostOf(b) == "api.commandcode.ai" }, ids: []string{"commandcode", CommandCodePlanID}, peak: catalog.PeakWeekdays,
 		models: []string{"deepseek-v4.1-flash", "deepseek-v4.1-flash-fast", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4-pro"}},
 	// OpenCode Go's (https://opencode.ai/docs/go): Off-Peak and Peak rows
-	{at: func(b string) bool { return openCodeGateway(b) == "go" }, ids: []string{"opencode-go"}, peak: catalog.PeakWeekdays,
+	{at: func(b string) bool { return opencode.Gateway(b) == "go" }, ids: []string{"opencode-go"}, peak: catalog.PeakWeekdays,
 		models: []string{"deepseek-v4.1-flash", "deepseek-v4-pro"}},
 	// Ollama Cloud's (https://ollama.com/pricing): the two models with an
 	// Off-Peak row, at half the price 12:00 to 18:00 UTC on weekdays,

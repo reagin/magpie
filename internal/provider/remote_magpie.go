@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // A remote magpie is another computer's magpie gateway, shared on its
@@ -357,7 +358,7 @@ func (p Provider) listHeaders() map[string]string {
 // user set one on the provider.
 func (p Provider) listHeadersAt(u string) map[string]string {
 	h := p.listHeaders()
-	if !OpenCodeURL(u) {
+	if !opencode.OpenCodeURL(u) {
 		return h
 	}
 	for k := range h {
@@ -373,7 +374,7 @@ func (p Provider) listHeadersAt(u string) map[string]string {
 	h["X-Opencode-Session"], h["X-Opencode-Session-Id"] = id, id
 	// as OpenCode 2 asks its gateway (#3491), unless the user set their own
 	if !slices.ContainsFunc(slices.Collect(maps.Keys(h)), func(k string) bool { return strings.EqualFold(k, "User-Agent") }) {
-		h["User-Agent"] = OpenCodeUserAgent()
+		h["User-Agent"] = opencode.OpenCodeUserAgent()
 	}
 	if !slices.ContainsFunc(slices.Collect(maps.Keys(h)), func(k string) bool { return strings.EqualFold(k, "x-opencode-client") }) {
 		h["X-Opencode-Client"] = "cli"

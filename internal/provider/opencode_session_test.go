@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // openCodeAsked stands in for OpenCode's gateway on http.DefaultClient,
@@ -91,7 +93,7 @@ func TestOpenCodeSessionOnEveryCall(t *testing.T) {
 	}
 	zen := Provider{ID: "zen", Key: "k", Chat: "https://opencode.ai/zen/v1", Decide: "https://opencode.ai/zen/v1"}
 	h1, h2 := sign(zen, "https://opencode.ai/zen/v1/systemone"), sign(zen, "https://opencode.ai/zen/v1/systemone")
-	if s := h1.Get("x-opencode-session"); !openCodeRealSession(s) || h1.Get("x-opencode-session-id") != s || h2.Get("x-opencode-session") == s {
+	if s := h1.Get("x-opencode-session"); !opencode.RealSession(s) || h1.Get("x-opencode-session-id") != s || h2.Get("x-opencode-session") == s {
 		t.Errorf("decisions: %q %q", s, h2.Get("x-opencode-session"))
 	}
 	// a turn's session, named before signing, stays

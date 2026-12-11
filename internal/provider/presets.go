@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // A preset is a vendor magpie already knows: adding one only asks for the key.
@@ -743,7 +745,7 @@ var presets = []PresetDef{
 		Chat: "https://api.aiand.com/v1", Anthropic: "https://api.aiand.com",
 		Website: "https://docs.aiand.com", KeysURL: "https://console.aiand.com"},
 	{ID: "opencode-go", Name: "OpenCode Go", Icon: "opencode", Kind: KindRelay, Catalog: "opencode-go",
-		Chat: OpenCodeGoChat, Responses: OpenCodeGoChat, Anthropic: OpenCodeGoAnthropic,
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic,
 		// Go's decision models (Jev 1.14, Gemini Decision 1 and GPT-6 Luna
 		// Decision) are served on System One under the same key, while its
 		// model list marks them "type": "decision"

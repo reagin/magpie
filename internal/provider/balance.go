@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // balanceSource is where one provider's balance is asked and how the
@@ -2090,7 +2091,7 @@ var errOpenCodeNoBalance = errors.New("OpenCode tells no API key its balance: Ze
 func openCodeZen(p Provider) bool {
 	zen := false
 	for _, b := range []string{p.Chat, p.Responses, p.Anthropic} {
-		switch openCodeGateway(b) {
+		switch opencode.Gateway(b) {
 		case "go":
 			return false
 		case "zen":

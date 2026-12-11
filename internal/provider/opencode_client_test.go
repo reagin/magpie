@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // openCodeDecode reads an id as OpenCode's identifier.ts lays it out: the
@@ -33,7 +35,7 @@ func TestOpenCodeSessionIsOpenCodes(t *testing.T) {
 	before := uint64(time.Now().UnixMilli()) % (1 << 36)
 	id := openCodeSession("conversation-a")
 	after := uint64(time.Now().UnixMilli()) % (1 << 36)
-	if !openCodeIDRe.MatchString(id) || id[:4] != "ses_" || !openCodeRealSession(id) {
+	if !opencode.IDRe.MatchString(id) || id[:4] != "ses_" || !opencode.RealSession(id) {
 		t.Fatalf("session %q", id)
 	}
 	if ms, n := openCodeDecode(t, id, true); ms < before || ms > after || n < 1 || n >= 16 {
@@ -43,7 +45,7 @@ func TestOpenCodeSessionIsOpenCodes(t *testing.T) {
 	if again, other := openCodeSession("conversation-a"), openCodeSession("conversation-b"); again != id || other == id {
 		t.Fatalf("sessions %q %q %q", id, again, other)
 	}
-	if a, b := openCodeSession(""), openCodeSession(""); a == b || !openCodeRealSession(a) {
+	if a, b := openCodeSession(""), openCodeSession(""); a == b || !opencode.RealSession(a) {
 		t.Fatalf("no conversation: %q %q", a, b)
 	}
 	// OpenCode's own goes as it is; a hash cut to its shape doesn't
@@ -51,15 +53,15 @@ func TestOpenCodeSessionIsOpenCodes(t *testing.T) {
 	if got := openCodeSession(real); got != real {
 		t.Fatalf("OpenCode's own session became %q", got)
 	}
-	if openCodeRealSession(hashed) {
+	if opencode.RealSession(hashed) {
 		t.Fatal("a hash passes for OpenCode's session")
 	}
-	if got := openCodeSession(hashed); got == hashed || !openCodeRealSession(got) {
+	if got := openCodeSession(hashed); got == hashed || !opencode.RealSession(got) {
 		t.Fatalf("a hashed session went on as %q", got)
 	}
 	h := http.Header{"X-Session-Affinity": {"from-the-agent"}}
 	OpenCodeClient(h, "conversation-a", "", "")
-	if h.Get("x-opencode-session") != id || h.Get("x-opencode-session-id") != id || h.Get("User-Agent") != OpenCodeUserAgent() {
+	if h.Get("x-opencode-session") != id || h.Get("x-opencode-session-id") != id || h.Get("User-Agent") != opencode.OpenCodeUserAgent() {
 		t.Fatalf("headers %v", h)
 	}
 	// OpenCode 2.2.5 sends the session in x-session-affinity and
@@ -82,16 +84,16 @@ func TestOpenCodeIDsCountUp(t *testing.T) {
 	}
 }
 
-// Only the last openCodeKeep conversations' sessions are kept.
+// Only the last opencode.Keep conversations' sessions are kept.
 func TestOpenCodeSessionsKeptBounded(t *testing.T) {
 	first := openCodeSession("bounded-0")
-	for i := 1; i <= openCodeKeep; i++ {
+	for i := 1; i <= opencode.Keep; i++ {
 		openCodeSession("bounded-" + strconv.Itoa(i))
 	}
-	openCodeIDs.Lock()
-	n := openCodeIDs.order.Len()
-	openCodeIDs.Unlock()
-	if n > openCodeKeep {
+	opencode.IDs.Lock()
+	n := opencode.IDs.Order.Len()
+	opencode.IDs.Unlock()
+	if n > opencode.Keep {
 		t.Fatalf("%d kept", n)
 	}
 	if openCodeSession("bounded-0") == first {

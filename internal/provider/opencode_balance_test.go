@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/platform/agentenv"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // noVendor answers no request and keeps what was asked: OpenCode tells
@@ -102,7 +103,7 @@ func TestOpenCodeGateway(t *testing.T) {
 		"https://example.com/zen/go/v1":              "",
 		"":                                           "",
 	} {
-		if got := openCodeGateway(base); got != want {
+		if got := opencode.Gateway(base); got != want {
 			t.Errorf("%q: %q, want %q", base, got, want)
 		}
 	}

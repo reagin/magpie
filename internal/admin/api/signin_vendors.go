@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // vendorSigninRoutes serve the sign-ins of vendors with flows of their
@@ -192,14 +193,14 @@ func vendorSigninRoutes(mux *http.ServeMux) {
 		}{u, code})
 	})
 	mux.HandleFunc("GET /api/opencode/signin", func(rw http.ResponseWriter, r *http.Request) {
-		state, why := provider.OpenCodeSignInState()
+		state, why := opencode.OpenCodeSignInState()
 		writeJSON(rw, struct {
 			State string `json:"state"`
 			Error string `json:"error,omitempty"`
 		}{state, why})
 	})
 	mux.HandleFunc("POST /api/opencode/signin/cancel", func(rw http.ResponseWriter, r *http.Request) {
-		provider.CancelOpenCodeSignIn()
+		opencode.CancelOpenCodeSignIn()
 		rw.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /api/opencode/signout", func(rw http.ResponseWriter, r *http.Request) {

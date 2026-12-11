@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // OpenCode Zen's free tier serves OpenCode alone, and knows it by its
@@ -47,8 +48,8 @@ const zenBunProvider = "magpie-opencode-free"
 // "ECONNRESET: The socket connection was closed unexpectedly", while CC
 // Switch and other agents were answered on the same key (L_8ang on X).
 func zenFreeTier(req *http.Request) bool {
-	return req.URL != nil && openCodeHost(req.URL.Hostname()) && strings.HasPrefix(req.URL.Path, "/inference/") &&
-		openCodeGateway(req.URL.String()) == "zen"
+	return req.URL != nil && opencode.Host(req.URL.Hostname()) && strings.HasPrefix(req.URL.Path, "/inference/") &&
+		opencode.Gateway(req.URL.String()) == "zen"
 }
 
 // zenFreeInBun sends a request to Zen's free tier through Bun's fetch.

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // OpenCode Zen's free models answer 403 "OpenCode's free tier can only be
@@ -67,7 +68,7 @@ func TestOpenCodeClientHeaders(t *testing.T) {
 	}
 	id := regexp.MustCompile(`^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$`)
 	for i, r := range zen {
-		if ua := r.h.Get("User-Agent"); ua != provider.OpenCodeUserAgent() {
+		if ua := r.h.Get("User-Agent"); ua != opencode.OpenCodeUserAgent() {
 			t.Errorf("zen %d: User-Agent %q", i, ua)
 		}
 		if !id.MatchString(r.h.Get("x-opencode-session")) || r.h.Get("x-opencode-request") != "" {

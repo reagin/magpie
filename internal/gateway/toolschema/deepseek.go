@@ -10,6 +10,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // DeepSeekPatterns normalizes the ECMAScript null escape \0 in tool schemas
@@ -196,7 +197,7 @@ func deepseekModel(id string) bool {
 // deepseek.com, not opencode.ai), and the body openCodeChatBody shapes as
 // OpenCode's goes with it, not renamed after.
 func DeepSeekTokenField(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if provider.OpenCodeURL(p.Base(to)) {
+	if opencode.OpenCodeURL(p.Base(to)) {
 		return body
 	}
 	if to != provider.Chat || p.VendorPreset() != "deepseek" && provider.HostOf(p.Base(to)) != "api.deepseek.com" && p.VendorHost() != "api.deepseek.com" && !deepseekModel(fastjson.TopGet(body, "model").String()) {

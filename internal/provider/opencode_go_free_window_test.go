@@ -9,11 +9,12 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // goFreeKey is an OpenCode Go key as the preset adds it.
 var goFreeKey = Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Key: "sk-go-a",
-	Chat: OpenCodeGoChat, Responses: OpenCodeGoChat, Anthropic: OpenCodeGoAnthropic}
+	Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
 
 // goUsedUp has OpenCode Go's /usage answer the key's 5 hours used up, as
 // Winnie7572's was, with the week and the month below theirs.
@@ -72,7 +73,7 @@ func TestOpenCodeGoWindowsLeaveFreeModels(t *testing.T) {
 			keyLimitsHome(t)
 			goUsedUp(t)
 			goPrices(t)
-			if err := catalog.SaveLive("go", OpenCodeGoChat, c.list); err != nil {
+			if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, c.list); err != nil {
 				t.Fatal(err)
 			}
 			if err := Save(goFreeKey); err != nil {
@@ -146,7 +147,7 @@ func TestKeyWindowsElsewhereStayWhole(t *testing.T) {
 func TestKeyCapLeavesGoFreeModels(t *testing.T) {
 	keyLimitsHome(t)
 	goPrices(t)
-	if err := catalog.SaveLive("go", OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free"}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free"}}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -194,7 +195,7 @@ func TestKeyCapLeavesGoFreeModels(t *testing.T) {
 func TestModelsRestAlone(t *testing.T) {
 	keyLimitsHome(t)
 	goPrices(t)
-	if err := catalog.SaveLive("go", OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free"}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free"}}); err != nil {
 		t.Fatal(err)
 	}
 	if !goFreeKey.ModelsRestAlone() {

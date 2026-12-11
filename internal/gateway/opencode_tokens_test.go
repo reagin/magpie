@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // OpenCode Zen and Go are asked for a DeepSeek model's reply length with
@@ -45,7 +46,7 @@ func TestOpenCodeDeepSeekKeepsMaxCompletionTokens(t *testing.T) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()
 		sent = nil
-		_ = json.Unmarshal(provider.OpenCodePlain(r.Header, b), &sent)
+		_ = json.Unmarshal(opencode.OpenCodePlain(r.Header, b), &sent)
 		host = r.URL.Host
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}},
 			Body: io.NopCloser(strings.NewReader(chatSSE("hi", "", "")))}, nil

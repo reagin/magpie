@@ -10,6 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // TestMain keeps the package's tests off the Kiro and Copilot CLI sign-ins
@@ -37,7 +38,7 @@ func TestMain(m *testing.M) {
 		codex.CodexZstdForTests(false)
 		// and bodies to OpenCode's gateway plain; opencode_gzip's tests send
 		// them gzipped, as OpenCode 2.4.3 and later do
-		OpenCodeGzipForTests(false)
+		opencode.OpenCodeGzipForTests(false)
 		// the fakes' device sign-ins give an interval of 0: polled at
 		// once, not a second apart (#2051)
 		devicePollFloor = 10 * time.Millisecond

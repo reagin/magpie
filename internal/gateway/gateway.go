@@ -48,6 +48,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -8008,7 +8009,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 			}
 		}
 	}
-	if provider.OpenCodeURL(req.URL.String()) {
+	if opencode.OpenCodeURL(req.URL.String()) {
 		if zenFree {
 			// only what OpenCode 2.4.4 sends its gateway: an agent's own
 			// headers (Claude Code's x-stainless-*, Codex's originator)
@@ -8126,7 +8127,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// sent plain, ChatGPT answered a 1.1 MB one 503 (ylorn on X)
 		sent = provider.CodexCompressed(req, body)
 	}
-	if provider.OpenCodeURL(req.URL.String()) {
+	if opencode.OpenCodeURL(req.URL.String()) {
 		// gzipped, as OpenCode 2.4.3 and later send their gateway every
 		// body: a plain one under 2.4's User-Agent is no OpenCode's
 		// (opencode_gzip.go; CorrectRoad on X)
@@ -8153,7 +8154,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// a body the other magpie couldn't decode goes again whole
 		res, err = dict.after(req, res, err, again)
 	}
-	if err == nil && res.StatusCode >= 400 && provider.OpenCodeURL(req.URL.String()) {
+	if err == nil && res.StatusCode >= 400 && opencode.OpenCodeURL(req.URL.String()) {
 		logOpenCodeRefusal(p, req, res.StatusCode)
 	}
 	if err == nil && to == provider.Anthropic {
@@ -8168,12 +8169,12 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// it; else the refusal says what to change (@cleverpigo on X)
 		res, err = provider.RetryZhipuCoding(p, req, res, again)
 	}
-	if err == nil && provider.OpenCodeURL(req.URL.String()) {
+	if err == nil && opencode.OpenCodeURL(req.URL.String()) {
 		// one of Zen's free models whose key Zen's free tier turned away
 		// as a key, asked again signed out (opencode_go_zen.go)
 		res, err = provider.RetryZenFreePublic(p, to, req, res, again)
 	}
-	if err == nil && provider.OpenCodeURL(req.URL.String()) {
+	if err == nil && opencode.OpenCodeURL(req.URL.String()) {
 		// a model OpenCode Go answers "Model is unavailable": one of Zen's
 		// free models asked at Zen's free tier with the user's key, as
 		// OpenCode holding it asks it; else the refusal says where it is

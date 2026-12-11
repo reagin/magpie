@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // What OpenCode Go answered AlanWu-lab on 2026-12-01 (plugins#1818), the
@@ -48,11 +49,11 @@ func goRefusing(t *testing.T, zen func() (*http.Response, error)) (*Server, func
 	}
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
-	if err := catalog.SaveLive("go", provider.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "step-5"}, {ID: "hungerg-free"}, {ID: "hy4-flash-free"}}); err != nil {
+	if err := catalog.SaveLive("go", opencode.OpenCodeGoChat, []catalog.Model{{ID: "glm-5.3"}, {ID: "step-5"}, {ID: "hungerg-free"}, {ID: "hy4-flash-free"}}); err != nil {
 		t.Fatal(err)
 	}
 	p := provider.Provider{ID: "go", Name: "OpenCode Go", Preset: "opencode-go", Catalog: "opencode-go", Key: "sk-go-users-own",
-		Chat: provider.OpenCodeGoChat, Responses: provider.OpenCodeGoChat, Anthropic: provider.OpenCodeGoAnthropic}
+		Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat, Anthropic: opencode.OpenCodeGoAnthropic}
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}

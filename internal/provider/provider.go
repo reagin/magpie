@@ -32,6 +32,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -3067,7 +3068,7 @@ func openCodeAt(h string) bool {
 	if i := strings.IndexByte(h, ':'); i >= 0 {
 		h = h[:i]
 	}
-	return openCodeHost(h)
+	return opencode.Host(h)
 }
 
 // IsBedrock reports whether the provider is Amazon Bedrock: its runtime

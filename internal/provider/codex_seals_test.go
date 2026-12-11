@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // A model seals a V2 lead's subagent tasks when its provider is a no-sign-in
@@ -16,8 +17,8 @@ func TestCodexSeals(t *testing.T) {
 	relay := Provider{ID: "relay", Chat: "https://relay.example/v1", Responses: "https://relay.example/v1"}
 	chat := Provider{ID: "ds", Chat: "https://api.deepseek.example/v1"}
 	copilot := Provider{ID: "copilot", Responses: "https://api.githubcopilot.example", Account: &Account{Agent: "copilot"}}
-	opencodeGo := Provider{ID: "opencode-go", Preset: "opencode-go", Chat: OpenCodeGoChat, Responses: OpenCodeGoChat}
-	opencodeGoCustom := Provider{ID: "custom-go", Chat: OpenCodeGoChat, Responses: OpenCodeGoChat}
+	opencodeGo := Provider{ID: "opencode-go", Preset: "opencode-go", Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat}
+	opencodeGoCustom := Provider{ID: "custom-go", Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat}
 	members := map[string][]Member{
 		"group/mixed":     {{Provider: chat, Model: "deepseek-v4"}, {Provider: relay, Model: "gpt-6-astra"}},
 		"group/plain":     {{Provider: chat, Model: "deepseek-v4"}, {Provider: copilot, Model: "gpt-6.1-sol"}},
@@ -52,8 +53,8 @@ func TestCodexSeals(t *testing.T) {
 // Codex's actual model catalog must offer Ultra on OpenCode Go models and
 // groups, while keeping it off a group containing a ChatGPT-backend relay.
 func TestOpenCodeGoCodexCatalogOffersUltra(t *testing.T) {
-	goProvider := Provider{ID: "opencode-go", Preset: "opencode-go", Chat: OpenCodeGoChat, Responses: OpenCodeGoChat}
-	customGo := Provider{ID: "custom-go", Chat: OpenCodeGoChat, Responses: OpenCodeGoChat}
+	goProvider := Provider{ID: "opencode-go", Preset: "opencode-go", Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat}
+	customGo := Provider{ID: "custom-go", Chat: opencode.OpenCodeGoChat, Responses: opencode.OpenCodeGoChat}
 	relay := Provider{ID: "relay", Chat: "https://relay.example/v1", Responses: "https://relay.example/v1"}
 	members := map[string][]Member{
 		"group/go":        {{Provider: goProvider, Model: "deepseek-v4.1-flash"}},

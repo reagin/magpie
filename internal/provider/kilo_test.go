@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // kiloList is the Kilo Gateway's /models as it answers (October 2026):
@@ -242,7 +243,7 @@ func TestKiloClient(t *testing.T) {
 	h := http.Header{"Authorization": {"Bearer "}}
 	KiloClient(h, "", "conversation-1")
 	id := h.Get("X-KILOCODE-TASKID")
-	if !openCodeIDRe.MatchString(id) || id[:4] != "ses_" || h.Get("x-session-affinity") != id || h.Get("X-Session-Id") != id ||
+	if !opencode.IDRe.MatchString(id) || id[:4] != "ses_" || h.Get("x-session-affinity") != id || h.Get("X-Session-Id") != id ||
 		h.Get("x-kilocode-mode") != "code" || len(h.Values("Authorization")) != 0 {
 		t.Fatalf("headers: %v", h)
 	}

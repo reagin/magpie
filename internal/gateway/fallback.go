@@ -45,6 +45,7 @@ import (
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/copilot"
+	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -2199,7 +2200,7 @@ func modelRetired(status int, body []byte) bool {
 	// OpenCode Go's 400 for a model its plan doesn't include ("Model
 	// hy4-flash-free isn't included in OpenCode Go", plugins#1818) is
 	// about the model alone, as its 410 for one deprecated is
-	return retiredWords.Match(body) || provider.OpenCodeNotIncluded(string(body))
+	return retiredWords.Match(body) || opencode.OpenCodeNotIncluded(string(body))
 }
 
 // zenModelGone is OpenCode Zen's 401 for a model it no longer serves,

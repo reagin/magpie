@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
-	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // OpenCode's two gateways serve different free models. Zen's free tier
@@ -39,16 +39,8 @@ func openCodeUnavailable(status int, b []byte) bool {
 		return false
 	}
 	msg := apiError(b, "")
-	return strings.Contains(msg, "Model is unavailable") || OpenCodeNotIncluded(msg)
+	return strings.Contains(msg, "Model is unavailable") || opencode.OpenCodeNotIncluded(msg)
 }
-
-// openCodeNotIncluded is Go's word for a model its plan doesn't include,
-// the apostrophe typed either way.
-var openCodeNotIncluded = lazyre.New(`(?i)\bmodel \S+ (isn't|isn’t|is not) included in OpenCode\b`)
-
-// OpenCodeNotIncluded says s holds OpenCode Go's refusal of a model its
-// plan doesn't include.
-func OpenCodeNotIncluded(s string) bool { return openCodeNotIncluded.MatchString(s) }
 
 // openCodeGoToZenFree is the URL at Zen's free tier of a request on proto
 // that went to Go's gateway at u, "" when u isn't Go's: …/zen/go/v1/… and
@@ -57,7 +49,7 @@ func OpenCodeNotIncluded(s string) bool { return openCodeNotIncluded.MatchString
 // (…/inference/go/openai/v1/…) are Zen's beside them.
 func openCodeGoToZenFree(u string, proto Protocol) string {
 	pu, err := url.Parse(u)
-	if err != nil || openCodeGateway(u) != "go" {
+	if err != nil || opencode.Gateway(u) != "go" {
 		return ""
 	}
 	seg := strings.SplitN(strings.TrimPrefix(pu.Path, "/"), "/", 3) // zen|inference, go, rest
@@ -81,7 +73,7 @@ func openCodeGoToZenFree(u string, proto Protocol) string {
 // it. Otherwise res is returned, its message saying where the model is
 // served. Any other request or answer is res as it was.
 func RetryOpenCodeFreeOnZen(p Provider, proto Protocol, req *http.Request, res *http.Response, do func(*http.Request) (*http.Response, error)) (*http.Response, error) {
-	if res == nil || res.StatusCode != http.StatusBadRequest || req.GetBody == nil || openCodeGateway(req.URL.String()) != "go" {
+	if res == nil || res.StatusCode != http.StatusBadRequest || req.GetBody == nil || opencode.Gateway(req.URL.String()) != "go" {
 		return res, nil
 	}
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
@@ -98,13 +90,13 @@ func RetryOpenCodeFreeOnZen(p Provider, proto Protocol, req *http.Request, res *
 	body.Close()
 	// read plain: the body went gzipped (OpenCodeCompressed), and goes
 	// again to Zen as it went, with its header
-	model := gjson.GetBytes(OpenCodePlain(req.Header, sent), "model").String()
+	model := gjson.GetBytes(opencode.OpenCodePlain(req.Header, sent), "model").String()
 	hint := fmt.Sprintf("OpenCode Go doesn't serve %s: pick a model the OpenCode Go provider lists", model)
 	zen := openCodeGoToZenFree(req.URL.String(), proto)
 	// Go saying its plan doesn't include the model is its word over
 	// models.dev's opencode-go, which can still list it as fetched before
 	// (hy4-flash-free, plugins#1818)
-	free := p.OpenCodeFree(model) || (p.IsOpenCode() && OpenCodeNotIncluded(apiError(b, "")) && zenFreeModel(model))
+	free := p.OpenCodeFree(model) || (p.IsOpenCode() && opencode.OpenCodeNotIncluded(apiError(b, "")) && opencode.ZenFreeModel(model))
 	if free && zen != "" && proto != Gemini {
 		again := req.Clone(req.Context())
 		again.Body = io.NopCloser(bytes.NewReader(sent))

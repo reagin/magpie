@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // openCodeBareBody is what OpenCode's gateway answered s-leeq's turn-start
@@ -136,7 +137,7 @@ func TestOpenCodeGoBare400RestsNobody(t *testing.T) {
 	s := openCodeGoOf(t, b)
 	other := 0
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if provider.OpenCodeURL(r.URL.String()) {
+		if opencode.OpenCodeURL(r.URL.String()) {
 			return b.RoundTrip(r)
 		}
 		io.Copy(io.Discard, r.Body)

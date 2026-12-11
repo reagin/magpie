@@ -34,6 +34,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/beat"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 )
 
 // MinRefreshEvery is the shortest RefreshEvery: a vendor's list changes
@@ -104,7 +105,7 @@ func (p Provider) RefreshSchedule() string {
 		case p.followsByRule():
 			return LiveFilterEvery
 		case p.openCodeCatalog() != "":
-			return OpenCodeListEvery
+			return opencode.OpenCodeListEvery
 		}
 	}
 	return p.RefreshEvery

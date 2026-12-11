@@ -24,6 +24,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/probelog"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -934,7 +935,7 @@ func (p Provider) keyFor(proto Protocol) (Provider, bool) {
 // zenPublic is whether p is OpenCode Zen asked with the key OpenCode
 // sends signed out (public), which Zen's free models alone answer.
 func (p Provider) zenPublic() bool {
-	return p.IsOpenCode() && p.Key == OpenCodeAnonymousKey
+	return p.IsOpenCode() && p.Key == opencode.OpenCodeAnonymousKey
 }
 
 // zenPublicNone is why Zen's public key has nothing to test.
@@ -1278,7 +1279,7 @@ func probeOnce(ctx context.Context, p Provider, proto Protocol, url string, body
 	if proto == Anthropic {
 		req.Header.Set("anthropic-version", "2023-06-01")
 	}
-	if OpenCodeURL(url) {
+	if opencode.OpenCodeURL(url) {
 		OpenCodeClient(req.Header, "", "", "") // a session of the probe's own, from the home folder
 	}
 	if p.IsCline() {
@@ -1307,7 +1308,7 @@ func probeOnce(ctx context.Context, p Provider, proto Protocol, url string, body
 	// the OpenCode account, else the user's key, and what OpenCode's
 	// Console gives it, as the gateway sends it (opencode_account.go)
 	OpenCodeFreeAuth(req)
-	if OpenCodeURL(url) {
+	if opencode.OpenCodeURL(url) {
 		// gzipped, as the gateway sends it and OpenCode 2.4.3 and later
 		// send theirs (opencode_gzip.go)
 		OpenCodeCompressed(req, body)
@@ -1363,12 +1364,12 @@ func probeOnce(ctx context.Context, p Provider, proto Protocol, url string, body
 		// a GLM Coding Plan's key at Zhipu's pay-as-you-go endpoint
 		res, err = RetryZhipuCoding(p, req, res, send)
 	}
-	if err == nil && OpenCodeURL(req.URL.String()) {
+	if err == nil && opencode.OpenCodeURL(req.URL.String()) {
 		// one of Zen's free models whose key Zen turned away as a key,
 		// asked again signed out, as the gateway asks it
 		res, err = RetryZenFreePublic(p, proto, req, res, send)
 	}
-	if err == nil && OpenCodeURL(req.URL.String()) {
+	if err == nil && opencode.OpenCodeURL(req.URL.String()) {
 		// a free model OpenCode Go turns away ("Model is unavailable",
 		// "isn't included in OpenCode Go") asked at Zen's free tier with
 		// the user's key, as the gateway asks it

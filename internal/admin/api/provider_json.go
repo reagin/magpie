@@ -10,6 +10,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/opencode"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -400,7 +401,7 @@ type providerJSON struct {
 	// an OpenCode provider's free models, signed with the OpenCode
 	// account signed in to in magpie: whether there is one, and whose
 	// (never its token)
-	OpenCodeAccount *provider.OpenCodeAccountState `json:"opencodeAccount,omitempty"`
+	OpenCodeAccount *opencode.OpenCodeAccountState `json:"opencodeAccount,omitempty"`
 	// a Baidu Qianfan Token Plan Personal's month, told only to a sign-in
 	// on Baidu Cloud's console, brought from the user's browser as
 	// StepFun's is: whether one is kept, and where and how to get one

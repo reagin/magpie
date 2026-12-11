@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -263,7 +264,7 @@ func (s *Server) serveDecideTries(w http.ResponseWriter, r *http.Request, body [
 				}
 			})
 		}
-		d, err := s.postDecideSent(r.Context(), c.p, c.model, withModel(body, c.model))
+		d, err := s.postDecideSent(r.Context(), c.p, c.model, codex.WithModel(body, c.model))
 		status, b, header := d.status, d.answer, d.header
 		call.Provider = c.p.ID
 		if err != nil {

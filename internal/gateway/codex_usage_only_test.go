@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -68,7 +69,7 @@ func TestCodexUsageOnlyCatalog(t *testing.T) {
 			if left := provider.OwnModelsLeftOut("codex"); left != (tc.want == nil) {
 				t.Errorf("the switch reads Codex's own models left out %v, its list has %v (settings hidden %v shown %v)", left, tc.want, s.OwnModelsHidden, s.OwnModelsShown)
 			}
-			req, err := http.NewRequest(http.MethodGet, gw.URL+CodexPath+"/models?client_version=0.163.0", nil)
+			req, err := http.NewRequest(http.MethodGet, gw.URL+codex.CodexPath+"/models?client_version=0.163.0", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -101,9 +102,9 @@ func TestCodexUsageOnlyCatalog(t *testing.T) {
 			}
 			tags[tc.name] = res.Header.Get("ETag")
 			var spawn []string
-			for _, c := range spawnChoices(httptest.NewRequest("POST", CodexPath+"/responses", nil), "gpt-6-sol", true) {
-				if c.slug == "gpt-6-sol" || c.slug == "gpt-5.5" {
-					spawn = append(spawn, c.slug)
+			for _, c := range spawnChoices(httptest.NewRequest("POST", codex.CodexPath+"/responses", nil), "gpt-6-sol", true) {
+				if c.Slug == "gpt-6-sol" || c.Slug == "gpt-5.5" {
+					spawn = append(spawn, c.Slug)
 				}
 			}
 			if !slices.Equal(spawn, tc.want) {

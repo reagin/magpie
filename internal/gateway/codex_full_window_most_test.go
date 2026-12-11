@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -69,7 +70,7 @@ func TestCodexFullWindowTakesTheEntrysMost(t *testing.T) {
 			t.Helper()
 			ask := func() []byte {
 				rec := httptest.NewRecorder()
-				req := httptest.NewRequest("GET", CodexPath+"/models", nil)
+				req := httptest.NewRequest("GET", codex.CodexPath+"/models", nil)
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				New().Handler().ServeHTTP(rec, req)
 				if rec.Code != http.StatusOK {
@@ -79,7 +80,7 @@ func TestCodexFullWindowTakesTheEntrysMost(t *testing.T) {
 			}
 			// the first may be a fallback while the backend is asked
 			ask()
-			codexLists.asking.Wait()
+			codex.Lists.Asking.Wait()
 			var got struct {
 				Models []map[string]any `json:"models"`
 			}

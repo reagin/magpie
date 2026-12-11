@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -70,7 +71,7 @@ func TestCodexLiteCompactionOffersNoTools(t *testing.T) {
 		t.Fatalf("fixture: %s", body)
 	}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")
@@ -97,7 +98,7 @@ func TestCodexLiteCompactionOffersNoTools(t *testing.T) {
 		}
 	}
 	enc, _ := item["encrypted_content"].(string)
-	sum, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(enc, magpieCompaction))
+	sum, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(enc, codex.MagpieCompaction))
 	if item["type"] != "compaction" || string(sum) != "SUMMARY of the work" {
 		t.Errorf("compaction: %s", rec.Body.String())
 	}
@@ -113,11 +114,11 @@ func TestCompactNoSummarySaysWhatCame(t *testing.T) {
 		{`{"id":"r","status":"completed","output":[{"type":"reasoning"},{"type":"function_call","name":"shell"},{"type":"function_call","name":"shell"}]}`, " (it answered with reasoning, function_call shell)"},
 		{`{"id":"r","status":"completed","output":[]}`, " (it answered with nothing)"},
 	} {
-		res, err := compactReply([]byte(c.reply))
+		res, err := codex.CompactReply([]byte(c.reply))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := answeredWith(res.Output); got != c.want {
+		if got := codex.AnsweredWith(res.Output); got != c.want {
 			t.Errorf("%s: %q, want %q", c.reply, got, c.want)
 		}
 	}

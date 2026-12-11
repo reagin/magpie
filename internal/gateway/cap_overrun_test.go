@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -139,7 +140,7 @@ func capOverrunFailing(t *testing.T, failRead, sessions int, start float64, cost
 			for n := range 60 {
 				rec := httptest.NewRecorder()
 				body := fmt.Sprintf(`{"model":"gpt-5.5","stream":true,"input":%q}`, strings.Repeat("x", size(s, n)))
-				req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+				req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("chatgpt-account-id", "acct-1")
 				srv.Handler().ServeHTTP(rec, req)

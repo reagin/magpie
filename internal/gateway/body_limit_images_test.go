@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -48,7 +49,7 @@ func TestImageHeavyCodexTurnIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := zw.EncodeAll([]byte(plain), nil)
-	r := httptest.NewRequest("POST", CodexPath+"/responses", bytes.NewReader(sent))
+	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", bytes.NewReader(sent))
 	r.Header.Set("Content-Encoding", "zstd")
 	w := httptest.NewRecorder()
 	body, status, err := readBoundedRequestBody(w, r, requestLimits{})
@@ -74,7 +75,7 @@ func TestOverLimitSaysWhoseAndWhatToDo(t *testing.T) {
 	zw.Close()
 	s := New()
 	s.requestLimits.body = 1024
-	r := httptest.NewRequest("POST", CodexPath+"/responses", &compressed)
+	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", &compressed)
 	r.Header.Set("Content-Encoding", "zstd")
 	w := httptest.NewRecorder()
 	s.codexBackend(w, r)
@@ -173,7 +174,7 @@ func TestCodexGeneratedImagesPastOldLimit(t *testing.T) {
 	body := turn.Bytes()
 	post := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", bytes.NewReader(body))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		New().Handler().ServeHTTP(rec, req)
@@ -253,7 +254,7 @@ func TestOversizedImageThreadCompactsAndGoesOn(t *testing.T) {
 func TestSummaryClipKeepsWholeCharacters(t *testing.T) {
 	output := strings.Repeat("界", 150_000)
 	body := []byte(`{"input":[{"type":"function_call_output","output":"` + output + `"},{"type":"compaction_trigger"}]}`)
-	got := summaryUnder(body, int64(len(body)-1))
+	got := codex.SummaryUnder(body, int64(len(body)-1))
 	if len(got) >= len(body) || !json.Valid(got) {
 		t.Fatalf("output was not compacted as valid JSON: %d bytes", len(got))
 	}
@@ -262,7 +263,7 @@ func TestSummaryClipKeepsWholeCharacters(t *testing.T) {
 		!strings.HasPrefix(text, "界界") || !strings.HasSuffix(text, "界界") || !strings.Contains(text, "\n…\n") {
 		t.Fatalf("truncated tool output lost UTF-8 content: prefix %q, suffix %q", text[:min(len(text), 16)], text[max(0, len(text)-16):])
 	}
-	_, said := itemText(map[string]any{"type": "function_call_output", "output": strings.Repeat("界", 2000)})
+	_, said := codex.ItemText(map[string]any{"type": "function_call_output", "output": strings.Repeat("界", 2000)})
 	if !utf8.ValidString(said) || !strings.HasPrefix(said, "界") || !strings.HasSuffix(said, "界") {
 		t.Fatalf("a summary's tool output cut a character: prefix %q, suffix %q", said[:min(len(said), 16)], said[max(0, len(said)-16):])
 	}
@@ -278,7 +279,7 @@ func TestSummaryUnderKeepsWhatItCannotUse(t *testing.T) {
 		`{"role":"user","content":"` + strings.Repeat("x", 512) + `"},{"type":"compaction_trigger"}`,
 	} {
 		body := []byte(`{"input":[` + image + "," + tail + "]}")
-		if got := summaryUnder(body, 256); !bytes.Equal(got, body) {
+		if got := codex.SummaryUnder(body, 256); !bytes.Equal(got, body) {
 			t.Fatal("an ordinary, malformed or still oversized request was changed")
 		}
 	}

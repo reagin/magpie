@@ -8,11 +8,12 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/gwtest"
 )
 
-// hasSealedAgentMessageListed is hasSealedAgentMessage as it was: the body
+// hasSealedAgentMessageListed is codex.HasSealedAgentMessage as it was: the body
 // decoded, its input listed and every item decoded.
 func hasSealedAgentMessageListed(body []byte) bool {
 	var request map[string]json.RawMessage
@@ -24,14 +25,14 @@ func hasSealedAgentMessageListed(body []byte) bool {
 		return false
 	}
 	for _, raw := range items {
-		if sealedAgentItem(raw) {
+		if codex.SealedAgentItem(raw) {
 			return true
 		}
 	}
 	return false
 }
 
-// hasSealedAgentMessage answers as the listing it replaces did, for agent
+// codex.HasSealedAgentMessage answers as the listing it replaces did, for agent
 // messages sealed or not, a type spelt with escapes or under a key in
 // other case, items that aren't objects, and inputs that aren't lists.
 func TestHasSealedAgentMessageAsListed(t *testing.T) {
@@ -86,7 +87,7 @@ func TestHasSealedAgentMessageAsListed(t *testing.T) {
 	n := 0
 	for _, b := range bodies {
 		want := hasSealedAgentMessageListed([]byte(b))
-		if got := hasSealedAgentMessage([]byte(b)); got != want {
+		if got := codex.HasSealedAgentMessage([]byte(b)); got != want {
 			t.Errorf("%.200s: %v, listed %v", b, got, want)
 		}
 		if want {
@@ -102,15 +103,15 @@ func TestHasSealedAgentMessageAsListed(t *testing.T) {
 // its input or decoding its items: each item decoded, it cost ~560 KB.
 func TestHasSealedAgentMessageDecodesNoItem(t *testing.T) {
 	body := gwtest.LargeConversation(provider.Responses, "m", 75_000)
-	if hasSealedAgentMessage(body) {
+	if codex.HasSealedAgentMessage(body) {
 		t.Fatal("no agent message in it")
 	}
-	if n := allocatedEach(func() { hasSealedAgentMessage(body) }); n > 4<<10 {
+	if n := allocatedEach(func() { codex.HasSealedAgentMessage(body) }); n > 4<<10 {
 		t.Fatalf("%d bytes to find no agent message in a %d KB request", n, len(body)>>10)
 	}
 	// a sealed agent message among them is still found
 	sealed := strings.Replace(string(body), `"input":[`, fmt.Sprintf(`"input":[{"type":"agent_message","content":[{"type":"encrypted_content","encrypted_content":%q}]},`, "gAAAAABoXyZ_abc"), 1)
-	if !hasSealedAgentMessage([]byte(sealed)) {
+	if !codex.HasSealedAgentMessage([]byte(sealed)) {
 		t.Fatal("the sealed agent message was missed")
 	}
 }
@@ -120,6 +121,6 @@ func BenchmarkHasSealedAgentMessage(b *testing.B) {
 	b.SetBytes(int64(len(body)))
 	b.ReportAllocs()
 	for b.Loop() {
-		hasSealedAgentMessage(body)
+		codex.HasSealedAgentMessage(body)
 	}
 }

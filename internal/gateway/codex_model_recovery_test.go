@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -52,7 +53,7 @@ func TestCodexThirdPartyReplyAdvertisesCatalog(t *testing.T) {
 				_, secrets := newCaller(t, "Metadata client")
 				h.Set("X-Api-Key", secrets[0])
 			}
-			prime := httptest.NewRequest("GET", "http://127.0.0.1"+CodexPath+"/models?client_version=0.169.1", nil)
+			prime := httptest.NewRequest("GET", "http://127.0.0.1"+codex.CodexPath+"/models?client_version=0.169.1", nil)
 			prime.RemoteAddr = "127.0.0.1:1234"
 			prime.Header = h.Clone()
 			if name == "other account" {
@@ -74,7 +75,7 @@ func TestCodexThirdPartyReplyAdvertisesCatalog(t *testing.T) {
 			}
 			want := catalog.Header().Get("ETag")
 			if name == "other account" || name == "other version" || name == "missing version" || name == "other token" || name == "gateway key only" {
-				want = codexcat.WithTag("", codexListTag())
+				want = codexcat.WithTag("", codex.ListTag())
 			}
 			if name == "cold" && strings.Contains(want, "upstream") {
 				t.Fatal("a failed discovery acquired the upstream's tag")
@@ -85,7 +86,7 @@ func TestCodexThirdPartyReplyAdvertisesCatalog(t *testing.T) {
 			if name == "gateway key only" {
 				h.Set("Authorization", "Bearer "+h.Get("X-Api-Key"))
 			}
-			req := httptest.NewRequest("POST", "http://127.0.0.1"+CodexPath+"/responses", strings.NewReader(`{"model":"fake/m1","stream":true,"input":"hi"}`))
+			req := httptest.NewRequest("POST", "http://127.0.0.1"+codex.CodexPath+"/responses", strings.NewReader(`{"model":"fake/m1","stream":true,"input":"hi"}`))
 			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header = h.Clone()
 			if fromCodex(req.Header) || agentOf(req) == "codex" {
@@ -99,7 +100,7 @@ func TestCodexThirdPartyReplyAdvertisesCatalog(t *testing.T) {
 			if rec.Header().Get("X-Provider-Trace") != "kept" {
 				t.Error("the Codex catalog tag displaced another passed provider header")
 			}
-			c, _, err := dialSock(t, ts, CodexPath+"/responses", h)
+			c, _, err := dialSock(t, ts, codex.CodexPath+"/responses", h)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -137,7 +138,7 @@ func TestCodexThirdPartyReplyAdvertisesCatalog(t *testing.T) {
 // An embedded client on the backend route needs the catalog signal alone.
 // Other Responses routes keep their existing client detection.
 func TestCodexEmbeddedSocketCatalogMetadataOnly(t *testing.T) {
-	for _, path := range []string{CodexPath + "/responses", "/v1/responses", "/responses"} {
+	for _, path := range []string{codex.CodexPath + "/responses", "/v1/responses", "/responses"} {
 		t.Run(path, func(t *testing.T) {
 			fresh(t)
 			reply := func(w http.ResponseWriter, r *http.Request, n int) {
@@ -163,7 +164,7 @@ func TestCodexEmbeddedSocketCatalogMetadataOnly(t *testing.T) {
 				t.Fatal(err)
 			}
 			frame := create("", userHi)
-			if path == CodexPath+"/responses" {
+			if path == codex.CodexPath+"/responses" {
 				frame = strings.ReplaceAll(frame, "fake/m1", "gpt-5.5")
 			}
 			frames := c.turn(frame)
@@ -177,7 +178,7 @@ func TestCodexEmbeddedSocketCatalogMetadataOnly(t *testing.T) {
 				}
 			}
 			want := 0
-			if path == CodexPath+"/responses" {
+			if path == codex.CodexPath+"/responses" {
 				want = 1
 			}
 			if metadata != want || last(frames).Get("type").String() != "response.completed" {

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -79,7 +80,7 @@ func TestFastTier(t *testing.T) {
 // client service_tier values (such as "flex", an OpenAI API billing tier)
 // must be stripped so the ChatGPT backend doesn't 400 every turn, while
 // "priority", "ultrafast", and "fast" (-> "priority") still reach it, and
-// API-key Codex turns relayed to codexAPIBase keep "flex".
+// API-key Codex turns relayed to codex.APIBase keep "flex".
 func TestCodexBackendDropsUnsupportedServiceTier(t *testing.T) {
 	fresh(t)
 	var mu sync.Mutex
@@ -114,15 +115,15 @@ func TestCodexBackendDropsUnsupportedServiceTier(t *testing.T) {
 	}))
 	t.Cleanup(apiSrv.Close)
 
-	origBase, origAPI := provider.CodexBase, codexAPIBase
-	provider.CodexBase, codexAPIBase = chatgpt.URL, apiSrv.URL
-	t.Cleanup(func() { provider.CodexBase, codexAPIBase = origBase, origAPI })
+	origBase, origAPI := provider.CodexBase, codex.APIBase
+	provider.CodexBase, codex.APIBase = chatgpt.URL, apiSrv.URL
+	t.Cleanup(func() { provider.CodexBase, codex.APIBase = origBase, origAPI })
 
 	s := New()
 	send := func(path, auth, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+path, strings.NewReader(body))
+		req := httptest.NewRequest("POST", codex.CodexPath+path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+auth)
 		if !strings.HasPrefix(auth, "sk-") {
 			req.Header.Set("chatgpt-account-id", "acct-test")
@@ -162,7 +163,7 @@ func TestCodexBackendDropsUnsupportedServiceTier(t *testing.T) {
 		}
 	}
 
-	// API-key Codex turns relay to codexAPIBase (api.openai.com/v1), where "flex" is valid.
+	// API-key Codex turns relay to codex.APIBase (api.openai.com/v1), where "flex" is valid.
 	rec := send("/responses", "sk-test-openai-key", `{"model":"gpt-6.2-sol","stream":true,"input":"hi","service_tier":"flex"}`)
 	if rec.Code != 200 {
 		t.Fatalf("api-key flex: got %d %s", rec.Code, rec.Body.String())

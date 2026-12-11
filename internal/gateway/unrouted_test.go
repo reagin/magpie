@@ -13,6 +13,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -711,7 +712,7 @@ func TestUnroutedCodexPathShowsItsModel(t *testing.T) {
 	got := make(chan int, 1)
 	go func() {
 		c := &http.Client{Timeout: 30 * time.Second}
-		resp, err := c.Post(srv.URL+CodexPath+"/responses", "application/json", strings.NewReader(`{"model":"probe/text","input":"hi"}`))
+		resp, err := c.Post(srv.URL+codex.CodexPath+"/responses", "application/json", strings.NewReader(`{"model":"probe/text","input":"hi"}`))
 		if err != nil {
 			got <- 0
 			return

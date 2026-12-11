@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -264,7 +265,7 @@ func (s *Server) keySessions(mux *routeMux, next http.Handler) http.Handler {
 			// no session named: the conversation is told by how it
 			// opens, read from the body, which goes on as it was read
 			var most int64
-			if strings.HasPrefix(r.URL.Path, CodexPath+"/") {
+			if strings.HasPrefix(r.URL.Path, codex.CodexPath+"/") {
 				most = codexBodyLimit()
 			}
 			b, status, err := readBoundedRequestBody(w, r, requestLimits{body: most})

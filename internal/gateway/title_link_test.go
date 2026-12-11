@@ -16,6 +16,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions"
@@ -154,7 +155,7 @@ func TestTitleReplyEvidence(t *testing.T) {
 	if titleReplyDigest(response("完成标题关联测试"), nil) != "" {
 		t.Fatal("native plain text accepted")
 	}
-	if titleReplyDigest(response("完成标题关联测试"), &titleShape{}) != want {
+	if titleReplyDigest(response("完成标题关联测试"), &codex.TitleShape{}) != want {
 		t.Fatal("wrapped title differs from the title handed to Codex")
 	}
 	for _, text := range []string{`{"title":7}`, `{"title":""}`, `{"other":"title"}`} {
@@ -441,14 +442,14 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 				encoder, _ := zstd.NewWriter(nil)
 				compressed := encoder.EncodeAll(raw, nil)
 				encoder.Close()
-				if !strings.HasPrefix(path, CodexPath) {
+				if !strings.HasPrefix(path, codex.CodexPath) {
 					compressed = raw
 				}
 				r := httptest.NewRequest("POST", path, bytes.NewReader(compressed))
 				r.RemoteAddr = "127.0.0.1:1"
 				r.Header.Set("Session-Id", id)
 				r.Header.Set("User-Agent", "codex/1.0")
-				if strings.HasPrefix(path, CodexPath) {
+				if strings.HasPrefix(path, codex.CodexPath) {
 					r.Header.Set("Content-Encoding", "zstd")
 				}
 				if native && kind == "thread_title" {
@@ -465,12 +466,12 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 			}
 			mainPath := "/v1/responses"
 			if native {
-				mainPath = CodexPath + "/responses"
+				mainPath = codex.CodexPath + "/responses"
 			}
 			send("main-test", "user", "fake/m1", mainPath, "标题关联测试：请只回答测试完成。")
 			model, path := "fake/m1", "/v1/responses"
 			if native {
-				model, path = "gpt-5.6-luna", CodexPath+"/responses"
+				model, path = "gpt-5.6-luna", codex.CodexPath+"/responses"
 			}
 			send("hidden-title-test", "thread_title", model, path, titleTemplate+"标题关联测试：请只回答测试完成。")
 			rows := s.Trace(context.Background(), 0, 0).Routes

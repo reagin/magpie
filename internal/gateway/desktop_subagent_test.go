@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -123,7 +124,7 @@ func TestDesktopSubagentMoved(t *testing.T) {
 				t.Fatalf("subagent sent %q, want m2", got)
 			}
 			r := lastRoute(s)
-			if r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: "fake/m1", To: "fake/m2"}) || r.Model != "fake/m1" || r.Kind != "" {
+			if r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: "fake/m1", To: "fake/m2"}) || r.Model != "fake/m1" || r.Kind != "" {
 				t.Fatalf("trace: model %q kind %q subagent %+v", r.Model, r.Kind, r.Subagent)
 			}
 			log, err := os.ReadFile(usage.Path())
@@ -281,7 +282,7 @@ func TestDesktopSubagentKept(t *testing.T) {
 			if got, _ := u.seen(); got != "m1" {
 				t.Fatalf("kept sent %q, want m1", got)
 			}
-			if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: "fake/m1", To: target, Kept: why}) {
+			if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: "fake/m1", To: target, Kept: why}) {
 				t.Fatalf("kept trace %+v, want %q", r.Subagent, why)
 			}
 			desktopSubagentAsk(t, s, key, "fake/m1", "worker", "/v1/messages/count_tokens", true, ua)

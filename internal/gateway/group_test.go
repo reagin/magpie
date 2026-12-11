@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
@@ -104,9 +105,9 @@ func fresh(t *testing.T) {
 	// a turn's state another test's account was told: its fake upstream
 	// numbers states by request, so -count=2 sent the first count's state
 	// on the second count's first request
-	codexTurnStates.Lock()
-	codexTurnStates.byTurn, codexTurnStates.byState = map[string]codexTurnState{}, map[string]codexTurnState{}
-	codexTurnStates.Unlock()
+	codex.TurnStates.Lock()
+	codex.TurnStates.ByTurn, codex.TurnStates.ByState = map[string]codex.TurnState{}, map[string]codex.TurnState{}
+	codex.TurnStates.Unlock()
 	provider.ForgetCopilotForTest()
 	provider.ForgetRemoteCardsForTest()
 	provider.ForgetKeptCardsForTest()

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -74,19 +75,19 @@ func TestCodexPredictionsSetting(t *testing.T) {
 	})
 	s := New()
 
-	rec := codexPredictionRequest(t, s, CodexPath+"/responses", "gpt-6-astra")
+	rec := codexPredictionRequest(t, s, codex.CodexPath+"/responses", "gpt-6-astra")
 	if text, _ := outputText(t, rec.Body.String()); chatgptCalls != 1 || f.calls != 0 || text != `{"suggestion":"From ChatGPT"}` {
 		t.Fatalf("default: chatgpt %d, magpie model %d, %q", chatgptCalls, f.calls, text)
 	}
 
 	saveCodexPredictions(t, "off")
-	rec = codexPredictionRequest(t, s, CodexPath+"/responses", "gpt-6-astra")
+	rec = codexPredictionRequest(t, s, codex.CodexPath+"/responses", "gpt-6-astra")
 	if text, n := outputText(t, rec.Body.String()); rec.Code != 200 || n != 1 || text != `{"suggestion":null}` || chatgptCalls != 1 || f.calls != 0 {
 		t.Fatalf("off: %d %q, %d items, chatgpt %d, magpie model %d", rec.Code, rec.Body.String(), n, chatgptCalls, f.calls)
 	}
 
 	saveCodexPredictions(t, "fake/m1")
-	rec = codexPredictionRequest(t, s, CodexPath+"/responses", "gpt-6-astra")
+	rec = codexPredictionRequest(t, s, codex.CodexPath+"/responses", "gpt-6-astra")
 	if text, _ := outputText(t, rec.Body.String()); rec.Code != 200 || text != `{"suggestion":"Run the tests again"}` || f.calls != 1 || chatgptCalls != 1 {
 		t.Fatalf("routed: %d %q, magpie model %d, chatgpt %d", rec.Code, rec.Body.String(), f.calls, chatgptCalls)
 	}
@@ -100,7 +101,7 @@ func TestCodexPredictionsSetting(t *testing.T) {
 
 	// a turn of the conversation is not a prediction: it goes as before
 	rec = httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-astra","stream":true,"input":"hi"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-astra","stream":true,"input":"hi"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	s.Handler().ServeHTTP(rec, req)
 	if chatgptCalls != 2 || f.calls != 1 {
@@ -133,7 +134,7 @@ func TestNoPrediction(t *testing.T) {
 	setup(t, provider.Chat, f)
 	saveCodexPredictions(t, "fake/m1")
 	s := New()
-	rec := codexPredictionRequest(t, s, CodexPath+"/responses", "gpt-6-astra")
+	rec := codexPredictionRequest(t, s, codex.CodexPath+"/responses", "gpt-6-astra")
 	if text, n := outputText(t, rec.Body.String()); rec.Code != 200 || n != 1 || text != `{"suggestion":null}` {
 		t.Fatalf("talking reply: %d %q", rec.Code, rec.Body.String())
 	}
@@ -207,7 +208,7 @@ func samplePredictionRequest(t *testing.T, s *Server, agent, prompt string) *htt
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"第一组的平均值是 4。"}]},` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":` + string(in) + `}]}]}`
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("originator", agent)
 	req.Header.Set("session_id", "prediction-fork")
@@ -317,7 +318,7 @@ func TestPredictionWantsObject(t *testing.T) {
 		"quoted before the fork":  {`{"input":[` + msg("user", `the "suggestion" key`) + `,` + msg("assistant", "ok") + `,` + msg("user", orcaPredictionPrompt) + `]}`, false},
 		"after a tool call":       {`{"input":[` + msg("user", `"suggestion"`) + `,{"type":"function_call_output","call_id":"c","output":"x"},` + msg("user", orcaPredictionPrompt) + `]}`, false},
 	} {
-		if got := predictionWantsObject([]byte(c.body)); got != c.want {
+		if got := codex.PredictionWantsObject([]byte(c.body)); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}

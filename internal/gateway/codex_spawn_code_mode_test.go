@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -53,9 +54,9 @@ func TestCodeModeExecCatalogIsBoundedAndScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { provider.SetCodexAgentsV1(false) })
-	choices := []spawnChoice{{"fixture/duplicate", "Duplicate"}, {"fixture/duplicate", "Duplicate"}}
+	choices := []codex.SpawnChoice{{Slug: "fixture/duplicate", Name: "Duplicate"}, {Slug: "fixture/duplicate", Name: "Duplicate"}}
 	for i := range 205 {
-		choices = append(choices, spawnChoice{fmt.Sprintf("fixture/catalog-%03d", i), "Fixture"})
+		choices = append(choices, codex.SpawnChoice{Slug: fmt.Sprintf("fixture/catalog-%03d", i), Name: "Fixture"})
 	}
 	for _, tc := range []struct{ name, kind, description string }{
 		{"exec", "custom", "Use ALL_TOOLS"},
@@ -64,7 +65,7 @@ func TestCodeModeExecCatalogIsBoundedAndScoped(t *testing.T) {
 		{"other", "custom", "Use ALL_TOOLS"},
 	} {
 		tool := map[string]json.RawMessage{"name": fastjson.RawOf(tc.name), "type": fastjson.RawOf(tc.kind), "description": fastjson.RawOf(tc.description)}
-		changed := moreSpawnModels(tool, choices)
+		changed := codex.MoreSpawnModels(tool, choices)
 		want := tc.name == "exec" && tc.kind == "custom" && strings.Contains(tc.description, "ALL_TOOLS")
 		if changed != want {
 			t.Errorf("%+v: changed %v, want %v", tc, changed, want)
@@ -94,7 +95,7 @@ func TestCodeModeExecKeepsKeyAndV2Boundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := []byte(`{"model":"fake/m1","tools":[{"type":"custom","name":"exec","description":"Discover tools through ALL_TOOLS"}]}`)
-	r := httptest.NewRequest("POST", CodexPath+"/responses", nil)
+	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", nil)
 	if got := spawnAgentModels(r, body, "fake/m1", true); string(got) != string(body) {
 		t.Errorf("V2 Code Mode gained V1 model overrides: %s", got)
 	}

@@ -3,6 +3,7 @@ package gateway
 import (
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -21,7 +22,7 @@ import (
 // the gateway key; when it isn't, the request goes on as asked and the
 // pick says why. The cheap checks come first, so an unset model costs a
 // held settings read.
-func desktopSubagentPick(r *http.Request, agent, named, resolved string, body []byte) *SubagentPick {
+func desktopSubagentPick(r *http.Request, agent, named, resolved string, body []byte) *codex.SubagentPick {
 	to := provider.DesktopSubagentModel()
 	if to == "" || agent != "claude-desktop" || to == named || to == resolved {
 		return nil
@@ -32,7 +33,7 @@ func desktopSubagentPick(r *http.Request, agent, named, resolved string, body []
 	if !hasTools(body) || desktopSearchHelper(agent, body) {
 		return nil
 	}
-	pick := &SubagentPick{Asked: named, To: to}
+	pick := &codex.SubagentPick{Asked: named, To: to}
 	if _, off := idOff(to); off {
 		pick.Kept = "it is disabled in magpie"
 		return pick
@@ -57,7 +58,7 @@ func desktopSubagentPick(r *http.Request, agent, named, resolved string, body []
 // picks, an unchanged model and a kept model all take it. A non-nil Desktop
 // model pick already checked the agent id and tools, so the body isn't decoded
 // twice. With no effort set, even that check is left out.
-func desktopSubagentEffort(r *http.Request, agent string, body []byte, pick *SubagentPick) string {
+func desktopSubagentEffort(r *http.Request, agent string, body []byte, pick *codex.SubagentPick) string {
 	level := provider.DesktopSubagentEffort()
 	if level == "" || agent != "claude-desktop" {
 		return ""

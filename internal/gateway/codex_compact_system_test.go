@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -86,7 +87,7 @@ func errorEvent(typ, msg string) func(http.ResponseWriter) {
 // of a ChatGPT account: the summary ask went out with its developer
 // messages as system ones (forVendor, #2955) and the backend behind the
 // relay refused every one, 400 "System messages are not allowed", three
-// of the failures holding the conversation (compactFails) — while the
+// of the failures holding the conversation (codex.CompactFails) — while the
 // turns around it, developer as they came, are taken. The summary is
 // asked again with the roles as the client sent them, and the backend
 // takes it the way it takes the turns: the model's summary of the
@@ -127,7 +128,7 @@ func TestCodexCompactSystemRefusedAsksAgainDeveloper(t *testing.T) {
 
 // Refused as sent too, the summary is asked as text, and made by magpie
 // when that is refused as well: compaction after compaction goes on, and
-// the conversation is never held (compactFails). An error event after a
+// the conversation is never held (codex.CompactFails). An error event after a
 // 200 the same.
 func TestCodexCompactSystemRefusedEverywhereNeverHolds(t *testing.T) {
 	for name, refusal := range map[string]func(http.ResponseWriter){
@@ -150,7 +151,7 @@ func TestCodexCompactSystemRefusedEverywhereNeverHolds(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := New()
-			for i := range compactFailsMost + 1 {
+			for i := range codex.CompactFailsMost + 1 {
 				mu.Lock()
 				calls = 0
 				mu.Unlock()

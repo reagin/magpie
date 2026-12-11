@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -93,7 +94,7 @@ func TestCodexModelListOnlyPicked(t *testing.T) {
 	defer func() { provider.CodexBase = was }()
 	list := func() []string {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", CodexPath+"/models", nil)
+		req := httptest.NewRequest("GET", codex.CodexPath+"/models", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		New().Handler().ServeHTTP(rec, req)
 		var got struct {
@@ -114,7 +115,7 @@ func TestCodexModelListOnlyPicked(t *testing.T) {
 	if native := list(); len(native) != 1 || native[0] != "gpt-5.5" {
 		t.Fatalf("switched on: %v", native)
 	}
-	// the account gains a model: the backend's list, kept codexListFor,
+	// the account gains a model: the backend's list, kept codex.ListFor,
 	// is asked again
 	slugs += `,{"slug":"gpt-6","priority":2}`
 	forgetCodexLists(t)

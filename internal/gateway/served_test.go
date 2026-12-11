@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -252,7 +253,7 @@ func TestCodexOwnModelServedTraced(t *testing.T) {
 		})
 		s := New()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		s.Handler().ServeHTTP(rec, req)
 		r := lastRoute(s)

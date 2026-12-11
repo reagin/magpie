@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -39,7 +40,7 @@ func TestCodexCompactsThroughXAI(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
 	}}}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"fake/m1","stream":true,"store":false,
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"fake/m1","stream":true,"store":false,
 	  "tool_choice":"auto","parallel_tool_calls":true,"reasoning":{"effort":"low"},
 	  "tools":[{"type":"function","name":"shell","parameters":{"type":"object"}}],
 	  "input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"remember the word ping"}]},{"type":"compaction_trigger"}]}`))

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 )
 
 func TestInterruptedSocketOnlyKeepsDeliveredCalls(t *testing.T) {
@@ -48,7 +49,7 @@ func TestResponsesSocketInterruptedResponseContinues(t *testing.T) {
 			u := &respUp{}
 			sockUp(t, u)
 			_, ts := sockServer(t)
-			c, _, err := dialSock(t, ts, CodexPath+"/responses", http.Header{"User-Agent": {"codex_cli_rs/0.166.0"}})
+			c, _, err := dialSock(t, ts, codex.CodexPath+"/responses", http.Header{"User-Agent": {"codex_cli_rs/0.166.0"}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +107,7 @@ func TestResponsesSocketInterruptedResponseContinues(t *testing.T) {
 			u.mu.Unlock()
 			calls := u.calls()
 			next := `{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]}`
-			other, _, err := dialSock(t, ts, CodexPath+"/responses", http.Header{"User-Agent": {"codex_cli_rs/0.166.0"}})
+			other, _, err := dialSock(t, ts, codex.CodexPath+"/responses", http.Header{"User-Agent": {"codex_cli_rs/0.166.0"}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -177,7 +178,7 @@ func TestResponsesSocketInterruptedResponseKeepsCompletedToolCalls(t *testing.T)
 			}
 			sockUp(t, u)
 			_, ts := sockServer(t)
-			c, _, err := dialSock(t, ts, CodexPath+"/responses", http.Header{"User-Agent": {"codex_cli_rs/0.166.0"}})
+			c, _, err := dialSock(t, ts, codex.CodexPath+"/responses", http.Header{"User-Agent": {"codex_cli_rs/0.166.0"}})
 			if err != nil {
 				t.Fatal(err)
 			}

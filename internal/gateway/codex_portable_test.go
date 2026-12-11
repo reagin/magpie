@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 )
 
 // A rollout written portable (sessions.PortCodexRollouts) holds, in place
@@ -17,7 +18,7 @@ func TestPortedCompactionReadsTheSame(t *testing.T) {
 	msg, _ := codexsummary.Message(enc)
 	body := func(item any) []byte {
 		b, _ := json.Marshal(map[string]any{"model": "gpt-5.4", "input": []any{
-			userMessage("fix the build"), item, userMessage("go on")}})
+			codex.UserMessage("fix the build"), item, codex.UserMessage("go on")}})
 		return b
 	}
 	before := body(map[string]any{"type": "compaction", "id": "cmp_magpie_1", "encrypted_content": enc})

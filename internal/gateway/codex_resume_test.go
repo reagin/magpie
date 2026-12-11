@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -19,7 +20,7 @@ const workerAsk = `{"type":"message","role":"user","content":[{"type":"input_tex
 func codexThreadAsks(s *Server, model, thread, parent string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	body := `{"model":"` + model + `","stream":true,"input":[` + workerAsk + `]}`
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.162.1 (Mac OS 26.2.0; arm64)")

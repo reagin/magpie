@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -38,7 +39,7 @@ var keyModelRoutes = map[string]bool{
 	"POST /v1/responses": true, "POST /responses": true, "GET /v1/responses": true, "GET /responses": true,
 	"POST /v1/responses/compact": true, "POST /responses/compact": true,
 	"POST /v1/messages": true, "POST /messages": true, "POST /v1/systemone": true,
-	"POST /v1" + AlphaSearchPath: true, "POST " + AlphaSearchPath: true, "POST /v1/messages/count_tokens": true,
+	"POST /v1" + codex.AlphaSearchPath: true, "POST " + codex.AlphaSearchPath: true, "POST /v1/messages/count_tokens": true,
 	"POST /v1/images/generations": true, "POST /images/generations": true, "POST /v1/images/edits": true, "POST /images/edits": true,
 	"POST /v1/embeddings": true, "POST /embeddings": true, "POST /v1/rerank": true, "POST /rerank": true,
 	"POST /v1/decisions": true, "POST /decisions": true,
@@ -51,7 +52,7 @@ var keyModelRoutes = map[string]bool{
 	"POST " + NativePath + "{provider}/{path...}": true, "GET " + NativePath + "{provider}/{path...}": true,
 	"DELETE " + NativePath + "{provider}/{path...}": true, "PUT " + NativePath + "{provider}/{path...}": true,
 	"PATCH " + NativePath + "{provider}/{path...}": true,
-	CodexPath + "/": true, "GET " + CodexCatalogPath: true,
+	codex.CodexPath + "/":                          true, "GET " + codex.CodexCatalogPath: true,
 	"GET /v1beta/models": true, "POST /v1beta/models/{call...}": true, "POST " + interactionsPath: true,
 }
 

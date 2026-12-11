@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/usage/sessions"
@@ -674,7 +675,7 @@ func (p *titlePrompts) observe(r *http.Request, body []byte, m sessionMetadata, 
 	return &link
 }
 
-func titleReplyDigest(body []byte, shape *titleShape) string {
+func titleReplyDigest(body []byte, shape *codex.TitleShape) string {
 	if !gjson.ValidBytes(body) {
 		completed := false
 		sseio.Read(strings.NewReader(string(body)), func(_, data string) error {
@@ -692,11 +693,11 @@ func titleReplyDigest(body []byte, shape *titleShape) string {
 	} else if status := fastjson.TopGet(body, "status").String(); status != "" && status != "completed" {
 		return ""
 	}
-	res, err := compactReply(body)
+	res, err := codex.CompactReply(body)
 	if err != nil || res.Error != nil {
 		return ""
 	}
-	text := messageText(res)
+	text := codex.MessageText(res)
 	if shape != nil {
 		text = titleJSON(text, *shape)
 	} // exactly the title handed to Codex

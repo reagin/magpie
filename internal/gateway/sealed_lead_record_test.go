@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -179,10 +180,10 @@ func TestSealedTaskLogDoesNotOpenItToAnotherProvider(t *testing.T) {
 		t.Fatalf("unknown lead, the way on not said: %s", rec.Body.String())
 	}
 	// an answer older than the log is read back for counts for nothing
-	usage.Append(usage.Record{Time: time.Now().Add(-sealerKeep - time.Hour), Agent: "codex", Provider: "xxxx", Model: "gpt-6-astra", Status: 200, Session: "lead-old", NativeSession: "lead-old"})
+	usage.Append(usage.Record{Time: time.Now().Add(-codex.SealerKeep - time.Hour), Agent: "codex", Provider: "xxxx", Model: "gpt-6-astra", Status: 200, Session: "lead-old", NativeSession: "lead-old"})
 	rec = codexSubTurn(s, "xxxx/gpt-6-astra", "worker-3", "lead-old", sealedTaskFernet)
 	if rec.Code != 400 {
-		t.Fatalf("lead answered %v ago: %d %s", sealerKeep+time.Hour, rec.Code, rec.Body.String())
+		t.Fatalf("lead answered %v ago: %d %s", codex.SealerKeep+time.Hour, rec.Code, rec.Body.String())
 	}
 	if xxxx.requests() != 0 || other.requests() != 1 {
 		t.Fatalf("xxxx asked %d times, other %d", xxxx.requests(), other.requests())
@@ -224,7 +225,7 @@ func TestSealedTaskGoesToTheLeadsLoggedAccountFirst(t *testing.T) {
 	refusalGroup(t, "xai/m", "codex/gpt-5.5")
 	ask := func(s *Server, session, parent, pin, input string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("session_id", session)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -40,10 +41,10 @@ func TestCodexPathCappedLeavingModelCompactsLocally(t *testing.T) {
 	// the next turns ask it again: each is answered (no guard holds it)
 	for i := range 4 {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
-		req.Header.Set(turnMetadataHeader, meta)
+		req.Header.Set(codex.TurnMetadataHeader, meta)
 		h.ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("try %d: %d %s", i, rec.Code, rec.Body.String())

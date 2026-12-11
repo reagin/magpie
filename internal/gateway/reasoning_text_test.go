@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -280,12 +281,12 @@ func TestForeignReasoningNeverReachesOpenAI(t *testing.T) {
 		name, path, model, auth string
 		spare, pauseOwn         bool
 	}{
-		{name: "turn on Codex's sign-in", path: CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
-		{name: "compaction on Codex's sign-in", path: CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
-		{name: "turn on Codex's API key", path: CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
-		{name: "compaction on Codex's API key", path: CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
-		{name: "turn on a magpie account", path: CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
-		{name: "compaction on a magpie account", path: CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
+		{name: "turn on Codex's sign-in", path: codex.CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
+		{name: "compaction on Codex's sign-in", path: codex.CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token"},
+		{name: "turn on Codex's API key", path: codex.CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
+		{name: "compaction on Codex's API key", path: codex.CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer sk-test"},
+		{name: "turn on a magpie account", path: codex.CodexPath + "/responses", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
+		{name: "compaction on a magpie account", path: codex.CodexPath + "/responses/compact", model: "gpt-6.1-sol", auth: "Bearer chatgpt-token", spare: true, pauseOwn: true},
 		{name: "the gateway's own Responses API", path: "/v1/responses", model: "codex/gpt-6.1-sol", auth: ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -302,9 +303,9 @@ func TestForeignReasoningNeverReachesOpenAI(t *testing.T) {
 			u := &openaiItems{}
 			srv := httptest.NewServer(u)
 			t.Cleanup(srv.Close)
-			was, wasAPI := provider.CodexBase, codexAPIBase
-			provider.CodexBase, codexAPIBase = srv.URL+"/backend-api/codex", srv.URL+"/v1"
-			t.Cleanup(func() { provider.CodexBase, codexAPIBase = was, wasAPI })
+			was, wasAPI := provider.CodexBase, codex.APIBase
+			provider.CodexBase, codex.APIBase = srv.URL+"/backend-api/codex", srv.URL+"/v1"
+			t.Cleanup(func() { provider.CodexBase, codex.APIBase = was, wasAPI })
 
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", tc.path, strings.NewReader(switchedBackFromDeepSeek(tc.model)))

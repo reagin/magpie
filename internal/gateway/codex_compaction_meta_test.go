@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -44,7 +45,7 @@ func compaction2352(t *testing.T) (body, turn string) {
 // not confirmed. Nothing else in the metadata changes.
 func TestLocalCompactionSaysLocal(t *testing.T) {
 	refusal := `{"error":{"code":null,"message":"invalid codex request (request id: 20261015000000000000000000000000)","param":null,"type":"invalid_request_error"}}`
-	for _, path := range []string{CodexPath + "/responses", "/v1/responses"} {
+	for _, path := range []string{codex.CodexPath + "/responses", "/v1/responses"} {
 		t.Run(path, func(t *testing.T) {
 			body, turn := compaction2352(t)
 			f := &fake{t: t, reply: sse(
@@ -56,7 +57,7 @@ func TestLocalCompactionSaysLocal(t *testing.T) {
 				if bytes.Contains(b, []byte(`"compaction_trigger"`)) {
 					return 0, ""
 				}
-				if bytes.Contains(b, remote) || strings.Contains(f.head.Get(turnMetadataHeader), string(remote)) {
+				if bytes.Contains(b, remote) || strings.Contains(f.head.Get(codex.TurnMetadataHeader), string(remote)) {
 					return 400, refusal
 				}
 				return 0, ""
@@ -67,7 +68,7 @@ func TestLocalCompactionSaysLocal(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer chatgpt-token")
 			req.Header.Set("User-Agent", "Codex Desktop/26.1007 (Mac OS 26.2.0; arm64)")
 			req.Header.Set("originator", "Codex Desktop")
-			req.Header.Set(turnMetadataHeader, turn)
+			req.Header.Set(codex.TurnMetadataHeader, turn)
 			New().Handler().ServeHTTP(rec, req)
 			if rec.Code != 200 || f.calls == 0 || !strings.Contains(rec.Body.String(), `"type":"compaction"`) {
 				t.Fatalf("%d %s\nupstream got %.300s", rec.Code, rec.Body.String(), f.got)
@@ -85,7 +86,7 @@ func TestLocalCompactionSaysLocal(t *testing.T) {
 			if got := q.ClientMetadata["x-codex-turn-metadata"]; got != want {
 				t.Errorf("body's turn metadata = %s\nwant %s", got, want)
 			}
-			if got := f.head.Get(turnMetadataHeader); got != want {
+			if got := f.head.Get(codex.TurnMetadataHeader); got != want {
 				t.Errorf("header's turn metadata = %s\nwant %s", got, want)
 			}
 			for _, k := range []string{"mcp_attribution", "guardian_credits_requested", "x-codex-window-id", "turn_id"} {
@@ -108,10 +109,10 @@ func TestNativeCompactionKeepsItsMetadata(t *testing.T) {
 	setup(t, provider.Responses, f)
 	nativeOn(t, "fake")
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("User-Agent", "Codex Desktop/26.1007 (Mac OS 26.2.0; arm64)")
-	req.Header.Set(turnMetadataHeader, turn)
+	req.Header.Set(codex.TurnMetadataHeader, turn)
 	New().Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !bytes.Contains(f.got, []byte(`"compaction_trigger"`)) {
 		t.Fatalf("%d %s\nupstream got %s", rec.Code, rec.Body.String(), f.got)
@@ -125,7 +126,7 @@ func TestNativeCompactionKeepsItsMetadata(t *testing.T) {
 	if got := q.ClientMetadata["x-codex-turn-metadata"]; got != turn {
 		t.Errorf("native compaction's metadata changed: %s", got)
 	}
-	if got := f.head.Get(turnMetadataHeader); got != turn {
+	if got := f.head.Get(codex.TurnMetadataHeader); got != turn {
 		t.Errorf("native compaction's header changed: %s", got)
 	}
 }
@@ -143,7 +144,7 @@ func TestLocalCompactionTurn(t *testing.T) {
 		{`{"compaction":`, `{"compaction":`, false},
 		{"", "", false},
 	} {
-		got, ok := localCompactionTurn(tc.in)
+		got, ok := codex.LocalCompactionTurn(tc.in)
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("localCompactionTurn(%s) = %s, %v; want %s, %v", tc.in, got, ok, tc.want, tc.ok)
 		}

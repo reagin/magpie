@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -79,7 +80,7 @@ func newRelay(t *testing.T) (*relayList, string) {
 func codexEntry(t *testing.T, id string) map[string]any {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", CodexCatalogPath+"?client_version=0.164.0", nil))
+	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", codex.CodexCatalogPath+"?client_version=0.164.0", nil))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

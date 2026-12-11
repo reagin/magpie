@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -15,7 +16,7 @@ import (
 // routing group with two APIs; the group's next member takes the request.
 func TestCappedSubscriptionGivesWayInGroup(t *testing.T) {
 	for _, routing := range []string{"", provider.Ordered, provider.Rotate, provider.LeastUsed, provider.Pace, provider.Weighted, provider.FreeFirst, provider.Fastest, provider.Cheapest, provider.Drain, provider.FreeExpiring} {
-		for _, path := range []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", CodexPath + "/responses"} {
+		for _, path := range []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", codex.CodexPath + "/responses"} {
 			t.Run(routing+path, func(t *testing.T) {
 				codexSignedIn(t)
 				b := newResetBackend(t)
@@ -34,7 +35,7 @@ func TestCappedSubscriptionGivesWayInGroup(t *testing.T) {
 				var code int
 				var body string
 				switch {
-				case strings.HasPrefix(path, CodexPath):
+				case strings.HasPrefix(path, codex.CodexPath):
 					rec := codexOn(s, path, `{"model":"group/g","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
 					code, body = rec.Code, rec.Body.String()
 				case path == "/v1/responses":
@@ -111,7 +112,7 @@ func TestSubscriptionCappedMidConversationGivesWay(t *testing.T) {
 // is that provider's alone: TestNamedProviderCappedRefuses.
 func TestCappedCodexOwnModelGoesToItsGroup(t *testing.T) {
 	for _, c := range []struct{ path, model string }{
-		{CodexPath + "/responses", "gpt-5.5"},
+		{codex.CodexPath + "/responses", "gpt-5.5"},
 	} {
 		for _, stream := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s-%s-%v", c.path, c.model, stream), func(t *testing.T) {

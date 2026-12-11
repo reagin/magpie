@@ -17,6 +17,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -166,15 +167,15 @@ func (f *fakeSocketBackend) counts() (posts, sockets int) {
 
 func socketOn(t *testing.T) {
 	t.Helper()
-	codexSocketOff.Store(false)
+	codex.SocketOff.Store(false)
 	t.Cleanup(func() {
-		codexSocketOff.Store(true)
+		codex.SocketOff.Store(true)
 		codexKeepDrain()
-		codexShunMu.Lock()
-		clear(codexShun)
-		clear(codexTooBig)
-		clear(codexNoDelta)
-		codexShunMu.Unlock()
+		codex.ShunMu.Lock()
+		clear(codex.Shun)
+		clear(codex.TooBig)
+		clear(codex.NoDelta)
+		codex.ShunMu.Unlock()
 	})
 }
 
@@ -203,7 +204,7 @@ func TestCodexTurnGoesOverWebSocket(t *testing.T) {
 	chatgpt(t, f.ServeHTTP)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(
 		`{"model":"gpt-5.5","stream":true,"input":"ping","client_metadata":{"session_id":"s1"}}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
@@ -240,7 +241,7 @@ func TestCodexTurnGoesOverWebSocket(t *testing.T) {
 		t.Errorf("x-models-etag %q, not the backend's", got)
 	}
 	turn := f.sockets[0]
-	if got := turn.header.Get("OpenAI-Beta"); got != codexSocketBeta {
+	if got := turn.header.Get("OpenAI-Beta"); got != codex.SocketBeta {
 		t.Errorf("OpenAI-Beta %q", got)
 	}
 	if turn.header.Get("Authorization") != "Bearer chatgpt-token" || turn.header.Get("chatgpt-account-id") != "acct-1" {

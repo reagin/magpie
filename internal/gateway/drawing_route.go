@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -56,7 +57,7 @@ func (server *Server) codexDrawingProvider(request *http.Request) (string, strin
 	if rawTurn != "" && turn == "" || turn == "" && session == "" {
 		return "", ""
 	}
-	caller := codexTurnKey(request, callerOf(request).agent)
+	caller := codex.TurnKey(request, callerOf(request).agent)
 	server.trace.mu.Lock()
 	defer server.trace.mu.Unlock()
 	for index := len(server.trace.routes) - 1; index >= 0; index-- {

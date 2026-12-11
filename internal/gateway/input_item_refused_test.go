@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -169,7 +170,7 @@ func TestInputItemRefusalWordings(t *testing.T) {
 		commandCodeInputRefusal,
 		`{"error":{"message":"unknown item type"}}`,
 	} {
-		if !inputKindWords.MatchString(b) {
+		if !codex.InputKindWords.MatchString(b) {
 			t.Errorf("not read as an input item refusal: %s", b)
 		}
 	}
@@ -178,7 +179,7 @@ func TestInputItemRefusalWordings(t *testing.T) {
 		`{"error":{"message":"Invalid API key"}}`,
 		deepSeekCustomRefusal,
 	} {
-		if inputKindWords.MatchString(b) {
+		if codex.InputKindWords.MatchString(b) {
 			t.Errorf("read as an input item refusal: %s", b)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/gwbudget"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
@@ -101,7 +102,7 @@ func isolatedTests(m *testing.M) (int, error) {
 	// bodies gzipped, as OpenCode 2.4.3 and later send them.
 	provider.OpenCodeGzipForTests(false)
 	// and speak HTTP: codex_socket_test's fakes speak the WebSocket
-	codexSocketOff.Store(true)
+	codex.SocketOff.Store(true)
 	// Finding an inert CLI also prevents discovery from falling back to
 	// one installed at an absolute system path. A machine's own Claude
 	// Code is passed over too: FindTools would otherwise compare its

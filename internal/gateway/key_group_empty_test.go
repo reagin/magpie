@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -104,7 +105,7 @@ func TestKeyGroupWithNothingLeaksNothing(t *testing.T) {
 		{"GET", "/v1beta/models", ""},
 		{"GET", "/models", ""},
 		{"GET", "/api/tags", ""},
-		{"GET", CodexCatalogPath, ""},
+		{"GET", codex.CodexCatalogPath, ""},
 		{"GET", "/v1/magpie/quotas?kept=1", ""},
 	}
 	for key, secret := range secrets {

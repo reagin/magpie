@@ -17,6 +17,7 @@ internal/
     api/                  管理页的数据接口（供应商、路由组、网关密钥、用量、脱敏、MCP、设置）
   gateway/              网关：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
     backend/              订阅后端共用的部分：告诉订阅客户端的工具、随机令牌
+      codex/                ChatGPT 账号的 Codex 后端：请求的形状、WebSocket 与保活、模型目录、额度、Cookie、压缩、子线程、标题、搜索（与网关的 codex_*.go 同名对应）
       cursor/               Cursor 账号：Agent 接口的 Run、Connect 分帧与 protobuf、回复的事件流
     fastjson/             请求体的 JSON 读写（共享请求体字节、按成员查找、快速序列化、按位置改写）
     ir/                   统一中间表示：请求、消息、流式事件、用量

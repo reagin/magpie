@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -99,7 +100,7 @@ func TestCodexPrefixSameOnEveryRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn1 := withModel(b, "fake/m1")
+	turn1 := codex.WithModel(b, "fake/m1")
 	// the next turn: the conversation so far, Codex's answer and the
 	// user's next words after it
 	q, err := fastjson.RawObject(turn1)
@@ -131,7 +132,7 @@ func TestCodexPrefixSameOnEveryRequest(t *testing.T) {
 	if at < 0 {
 		t.Fatalf("no skills message upstream: %.500s", first)
 	}
-	if txt := upText(t, items[at]); !strings.Contains(txt, spawnMore) || !strings.Contains(txt, "- `fake/m12`") || !strings.Contains(txt, "- `other/z9`") {
+	if txt := upText(t, items[at]); !strings.Contains(txt, codex.SpawnMore) || !strings.Contains(txt, "- `fake/m12`") || !strings.Contains(txt, "- `other/z9`") {
 		t.Fatalf("the catalog isn't widened, so this tests nothing:\n%s", txt)
 	}
 	same := func(t *testing.T, name string, got []byte) {

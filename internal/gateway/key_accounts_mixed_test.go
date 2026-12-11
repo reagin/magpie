@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -119,7 +120,7 @@ func TestGatewayKeyAccountBesideAnotherProvidersModel(t *testing.T) {
 		"count_tokens":  do("POST", "/v1/messages/count_tokens", `{"model":"acme/m1","messages":[{"role":"user","content":"hi"}]}`),
 		"countTokens":   do("POST", "/v1beta/models/acme/m1:countTokens", `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`),
 		"embeddings":    do("POST", "/v1/embeddings", `{"model":"acme/m1","input":"hi"}`),
-		"codex backend": do("POST", CodexPath+"/responses", `{"model":"acme/m1","input":"hi","stream":true}`),
+		"codex backend": do("POST", codex.CodexPath+"/responses", `{"model":"acme/m1","input":"hi","stream":true}`),
 	} {
 		if w.Code == 403 {
 			t.Errorf("%s: %d %s", what, w.Code, w.Body.String())

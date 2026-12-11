@@ -41,6 +41,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/edit"
@@ -1595,7 +1596,7 @@ var sealedKinds = map[string]bool{"reasoning": true, "compaction": true, "compac
 var compactionKinds = []string{"compaction", "compaction_summary"}
 
 // sealedCompactionKinds are the compactions Codex keeps a seal on
-// (keepsSeal), what withoutRefusedCompaction takes out.
+// (codex.KeepsSeal), what withoutRefusedCompaction takes out.
 var sealedCompactionKinds = append(slices.Clone(compactionKinds), "context_compaction")
 
 // seals are what is sealed (encrypted_content) in a Responses request's
@@ -1703,7 +1704,7 @@ func withoutRefused(key, who string, body []byte) ([]byte, bool) {
 				}
 			}
 			if t.Type == "agent_message" {
-				if b, ok := withoutSealedAgentMessage(it, func(c string) bool {
+				if b, ok := codex.WithoutSealedAgentMessage(it, func(c string) bool {
 					return r.seals[sha256.Sum256([]byte(c))]
 				}); ok {
 					it, changed = b, true
@@ -1865,7 +1866,7 @@ func withoutSeals(body []byte) ([]byte, bool) {
 			it, changed = b, true
 		}
 		if t.Type == "agent_message" {
-			if b, ok := withoutSealedAgentMessage(it, nil); ok {
+			if b, ok := codex.WithoutSealedAgentMessage(it, nil); ok {
 				it, changed = b, true
 			}
 		}
@@ -1881,10 +1882,10 @@ func withoutSeals(body []byte) ([]byte, bool) {
 
 // withoutItemSeal is an input item without its sealed copy
 // (encrypted_content), every other byte as it came; false for one with
-// nothing sealed, and for reasoning and a compaction (keepsSeal), whose
+// nothing sealed, and for reasoning and a compaction (codex.KeepsSeal), whose
 // seal is all there is of them.
 func withoutItemSeal(it []byte) ([]byte, bool) {
-	if keepsSeal[string(fastjson.MemberOrNil(it, "type"))] {
+	if codex.KeepsSeal[string(fastjson.MemberOrNil(it, "type"))] {
 		return nil, false
 	}
 	if s, ok := fastjson.StringBytes(fastjson.MemberOrNil(it, "encrypted_content")); !ok || len(s) == 0 {
@@ -1904,7 +1905,7 @@ func withoutCompaction(body []byte) ([]byte, bool) {
 
 // withoutRefusedCompaction is withoutCompaction for a request refused
 // for what it has sealed: a context_compaction goes too, which
-// withoutSeals leaves as a compaction (keepsSeal), so a conversation
+// withoutSeals leaves as a compaction (codex.KeepsSeal), so a conversation
 // holding one was refused to the end (#3934).
 func withoutRefusedCompaction(body []byte) ([]byte, bool) {
 	return withoutCompactionOf(body, sealedCompactionKinds)

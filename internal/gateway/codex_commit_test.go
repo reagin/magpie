@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -45,22 +46,22 @@ func TestCodexCommitMessageOnMagpieProvider(t *testing.T) {
 }
 
 func TestCommitJSON(t *testing.T) {
-	var both titleShape
+	var both codex.TitleShape
 	json.Unmarshal([]byte(`{"properties":{"message":{"type":"string"},"title":{"type":"string","maxLength":10},"body":{"type":"string"}},"required":["message","title","body"]}`), &both)
 	long := strings.Repeat("x", 80)
 	for _, c := range []struct {
 		in    string
-		shape titleShape
+		shape codex.TitleShape
 		want  string
 	}{
-		{"Add tests", titleShape{}, `{"message":"Add tests"}`},
-		{"message: Add tests", titleShape{}, `{"message":"Add tests"}`},
-		{long + "\n\nbody", titleShape{}, `{"message":"` + long[:72] + `\n\nbody"}`},
+		{"Add tests", codex.TitleShape{}, `{"message":"Add tests"}`},
+		{"message: Add tests", codex.TitleShape{}, `{"message":"Add tests"}`},
+		{long + "\n\nbody", codex.TitleShape{}, `{"message":"` + long[:72] + `\n\nbody"}`},
 		{"Add the tests\n\nlong body", both, `{"body":"long body","message":"Add the tests\n\nlong body","title":"Add the te"}`},
 		// #2690: the title under a label in the conversation's language
 		{"标题：修复登录\n\n正文", both, `{"body":"正文","message":"标题：修复登录\n\n正文","title":"修复登录"}`},
-		{"", titleShape{}, ""},
-		{"{broken", titleShape{}, ""},
+		{"", codex.TitleShape{}, ""},
+		{"{broken", codex.TitleShape{}, ""},
 	} {
 		if got := commitJSON(c.in, c.shape); got != c.want {
 			t.Errorf("commitJSON(%q) = %s, want %s", c.in, got, c.want)

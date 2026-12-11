@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -85,17 +86,17 @@ func TestCodexAsSent(t *testing.T) {
 // turn byte for byte, web_search in it, its model name alone swapped; a
 // relay left at the default is still translated and searched for.
 func TestCodexAsSentWebSearch(t *testing.T) {
-	codex, err := os.ReadFile("testdata/workdir/codex-0.162.0.json")
+	turn, err := os.ReadFile("testdata/workdir/codex-0.162.0.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(codex, []byte(`{"type":"web_search"`)) || !bytes.Contains(codex, []byte(`"role":"developer"`)) {
+	if !bytes.Contains(turn, []byte(`{"type":"web_search"`)) || !bytes.Contains(turn, []byte(`"role":"developer"`)) {
 		t.Fatal("the fixture is no longer a Codex turn offering web_search")
 	}
 	// spawn_agent's description is widened with the catalog's models on
 	// every Codex turn, as sent or not (spawnAgentModels), so the turn
 	// goes without the multi-agent tools: each other tool is Codex's bytes
-	tools, _, _ := fastjson.TopMember(codex, "tools")
+	tools, _, _ := fastjson.TopMember(turn, "tools")
 	var each []json.RawMessage
 	if err := json.Unmarshal(tools, &each); err != nil {
 		t.Fatal(err)
@@ -105,9 +106,9 @@ func TestCodexAsSentWebSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	codex = withMembers(codex, map[string][]byte{"tools": kept})
-	asked := bytes.Replace(codex, []byte(`"model":"gpt-5"`), []byte(`"model":"fake/m1"`), 1)
-	want := bytes.Replace(codex, []byte(`"model":"gpt-5"`), []byte(`"model":"m1"`), 1)
+	turn = codex.WithMembers(turn, map[string][]byte{"tools": kept})
+	asked := bytes.Replace(turn, []byte(`"model":"gpt-5"`), []byte(`"model":"fake/m1"`), 1)
+	want := bytes.Replace(turn, []byte(`"model":"gpt-5"`), []byte(`"model":"m1"`), 1)
 	f := &fake{t: t, reply: sse(
 		`data: {"type":"response.created","response":{"id":"r1","model":"m1"}}`,
 		`data: {"type":"response.completed","response":{"id":"r1","output":[],"usage":{"input_tokens":5,"output_tokens":2}}}`)}

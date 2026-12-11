@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/platform/testenv"
@@ -1709,7 +1710,7 @@ func TestRequestValidationBeforeRouting(t *testing.T) {
 		{"trailing_junk", `{"model":"fake/m1"}garbage`},
 		{"second_object", `{"model":"fake/m1"}{}`},
 	}
-	for _, path := range []string{"/v1/responses", "/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens", CodexPath + "/responses", CodexPath + "/responses/compact"} {
+	for _, path := range []string{"/v1/responses", "/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens", codex.CodexPath + "/responses", codex.CodexPath + "/responses/compact"} {
 		t.Run(path, func(t *testing.T) {
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {

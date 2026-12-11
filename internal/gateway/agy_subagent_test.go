@@ -13,6 +13,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -121,7 +122,7 @@ func TestAgySubagentMoved(t *testing.T) {
 		if path != "/v1beta/models/sub:streamGenerateContent" || !strings.Contains(thinking, c.thinking) {
 			t.Errorf("%s went to %s with %s, want the model set at %s", c.name, path, thinking, c.thinking)
 		}
-		if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: c.asked, To: "relay/sub"}) || r.Model != c.asked {
+		if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: c.asked, To: "relay/sub"}) || r.Model != c.asked {
 			t.Errorf("%s trace: model %q subagent %+v", c.name, r.Model, r.Subagent)
 		}
 	}
@@ -175,7 +176,7 @@ func TestAgySubagentKept(t *testing.T) {
 			if path, _ := u.seen(); path != "/v1beta/models/gemini-3.8-flash:streamGenerateContent" {
 				t.Errorf("kept went to %s", path)
 			}
-			if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: "gemini-3.8-flash", To: tc.target, Kept: tc.why}) {
+			if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: "gemini-3.8-flash", To: tc.target, Kept: tc.why}) {
 				t.Errorf("kept trace %+v", r.Subagent)
 			}
 		})

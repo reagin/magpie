@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"sync"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
@@ -29,9 +29,9 @@ import (
 // ids and the subagent headers, so another account's turn never finds it.
 // The next turn of that key takes it out of codexKeepPool, so a second
 // turn of the conversation at the same time opens its own socket, and the
-// last to end is the one kept. A kept socket is let go after codexKeepIdle
-// unused, at codexKeepAge (the backend ends a connection at 60 minutes),
-// and the oldest past codexKeepMax.
+// last to end is the one kept. A kept socket is let go after codex.KeepIdle
+// unused, at codex.KeepAge (the backend ends a connection at 60 minutes),
+// and the oldest past codex.KeepMax.
 //
 // The turn goes as a delta when every field but input, client_metadata
 // and stream_options is as the last turn sent it, and its input starts
@@ -48,16 +48,6 @@ import (
 // socket, and from there over HTTP, as a turn with no kept socket does. A
 // kept socket the backend ends, or that is found dead, while it waits is
 // let go then.
-
-var (
-	// codexKeepIdle is how long a kept socket waits for its next turn
-	codexKeepIdle = 10 * time.Minute
-	// codexKeepAge is how long a socket is used, from its handshake
-	codexKeepAge = 55 * time.Minute
-)
-
-// codexKeepMax is how many sockets are kept at most.
-const codexKeepMax = 32
 
 var (
 	codexKeepMu   sync.Mutex
@@ -86,13 +76,13 @@ type codexKept struct {
 	// carries on from it without those items is still a delta.
 	sealed  []bool
 	replyID string
-	copilot bool // Copilot's socket (copilotCreate)
+	copilot bool // Copilot's socket (codex.CopilotCreate)
 	relay   bool // a relay's (provider.SocketRelay)
 
 	// what tells a live socket from a dead one (codex_socket_alive.go)
-	wire    *codexWire
-	bounds  codexAliveBounds
-	frames  chan codexFrame
+	wire    *codex.Wire
+	bounds  codex.AliveBounds
+	frames  chan codex.Frame
 	done    <-chan struct{}
 	probe   chan struct{}
 	reading atomic.Bool  // the reader waits on the socket
@@ -121,46 +111,6 @@ func (k *codexKept) closeNormally() {
 	})
 }
 
-// codexKeepKey is req's conversation's key in codexKeepPool, "" for a
-// request that names none.
-func codexKeepKey(req *http.Request, body []byte) string {
-	sid, tid := req.Header.Get("Session-Id"), req.Header.Get("Thread-Id")
-	if sid == "" && tid == "" {
-		// a turn to OpenCode's gateway names its session in
-		// x-opencode-session-id (provider.OpenCodeClient), so its next
-		// turn finds the socket the last one was on (#9501); not in
-		// x-opencode-session, which is a subagent's parent's, and would
-		// put a parent and its subagents on one socket
-		if sid = req.Header.Get("X-Opencode-Session-Id"); sid == "" {
-			// Codex's prompt_cache_key is its thread's id
-			if sid = fastjson.TopGet(body, "prompt_cache_key").String(); sid == "" {
-				return ""
-			}
-		}
-	}
-	return codexKeepKeyOf(req, sid, tid)
-}
-
-// codexKeepKeyOf is the key of req's conversation named sid and tid.
-func codexKeepKeyOf(req *http.Request, sid, tid string) string {
-	if sid == "" && tid == "" {
-		return ""
-	}
-	h := sha256.New()
-	for _, v := range []string{
-		req.URL.Scheme, req.URL.Host, req.URL.Path, req.Header.Get("Authorization"), req.Header.Get("Chatgpt-Account-Id"),
-		// a Responses provider's key may be said in either (#5781)
-		req.Header.Get("X-Api-Key"), req.Header.Get("Api-Key"),
-		sid, tid, req.Header.Get("X-Openai-Subagent"), req.Header.Get("X-Codex-Parent-Thread-Id"),
-		// Copilot Auto's session, which the handshake carries
-		req.Header.Get("Copilot-Session-Token"),
-	} {
-		h.Write([]byte(v))
-		h.Write([]byte{0})
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
 // codexKeepTake takes key's kept socket out of the pool, nil for none.
 func codexKeepTake(key string) *codexKept {
 	codexKeepMu.Lock()
@@ -170,7 +120,7 @@ func codexKeepTake(key string) *codexKept {
 		k.timer.Stop()
 	}
 	codexKeepMu.Unlock()
-	if k != nil && time.Since(k.opened) >= codexKeepAge {
+	if k != nil && time.Since(k.opened) >= codex.KeepAge {
 		k.close()
 		return nil
 	}
@@ -180,7 +130,7 @@ func codexKeepTake(key string) *codexKept {
 // codexKeepPut keeps k for its conversation's next turn, in place of one
 // kept before it.
 func codexKeepPut(k *codexKept) {
-	if k.key == "" || time.Since(k.opened) >= codexKeepAge {
+	if k.key == "" || time.Since(k.opened) >= codex.KeepAge {
 		k.close()
 		return
 	}
@@ -191,9 +141,9 @@ func codexKeepPut(k *codexKept) {
 		old.timer.Stop()
 	}
 	codexKeepPool[k.key] = k
-	k.timer = time.AfterFunc(codexKeepIdle, func() { codexKeepDrop(k) })
+	k.timer = time.AfterFunc(codex.KeepIdle, func() { codexKeepDrop(k) })
 	var evict *codexKept
-	if len(codexKeepPool) > codexKeepMax {
+	if len(codexKeepPool) > codex.KeepMax {
 		for _, e := range codexKeepPool {
 			if evict == nil || e.used.Before(evict.used) {
 				evict = e
@@ -307,33 +257,11 @@ func codexSocketItem(raw []byte) (itemSum, bool) {
 	}
 	delete(m, "id")
 	delete(m, "status")
-	b, err := json.Marshal(codexSocketItemBare(m))
+	b, err := json.Marshal(codex.SocketItemBare(m))
 	if err != nil {
 		return itemSum{}, false
 	}
 	return sha256.Sum256(b), true
-}
-
-func codexSocketItemBare(v any) any {
-	switch x := v.(type) {
-	case map[string]any:
-		for k, e := range x {
-			if k == "annotations" || k == "logprobs" || e == nil {
-				delete(x, k)
-				continue
-			}
-			if l, ok := e.([]any); ok && len(l) == 0 {
-				delete(x, k)
-				continue
-			}
-			x[k] = codexSocketItemBare(e)
-		}
-	case []any:
-		for i, e := range x {
-			x[i] = codexSocketItemBare(e)
-		}
-	}
-	return v
 }
 
 // delta is body as its new input after previous_response_id, when s
@@ -383,22 +311,7 @@ func (k *codexKept) delta(body []byte, s *codexTurnShape, translated bool) ([]by
 	out = append(out, rest...)
 	out = append(out, body[in.Index+len(in.Raw):]...)
 	id, _ := json.Marshal(k.replyID)
-	return withField(out, "previous_response_id", id), true
-}
-
-// withField is body, a JSON object, with key set to raw ahead of the rest.
-func withField(body []byte, key string, raw []byte) []byte {
-	rest := bytes.TrimSpace(body[1:])
-	out := make([]byte, 0, len(body)+len(key)+len(raw)+4)
-	out = append(out, '{')
-	k, _ := json.Marshal(key)
-	out = append(out, k...)
-	out = append(out, ':')
-	out = append(out, raw...)
-	if len(rest) > 0 && rest[0] != '}' {
-		out = append(out, ',')
-	}
-	return append(out, rest...)
+	return codex.WithField(out, "previous_response_id", id), true
 }
 
 // codexReplyItem is a response.output_item.done frame's item's digest.

@@ -1,4 +1,4 @@
-package gateway
+package codex
 
 import (
 	"context"
@@ -22,7 +22,7 @@ import (
 // shorter. A foreground one is asked again twice more by Codex itself on
 // a 5xx or a 429.
 //
-// After compactFailsMost failures in a row of one conversation's
+// After codex.CompactFailsMost failures in a row of one conversation's
 // compaction on one model, each within compactHeldFor of the one before,
 // the next is answered at once with a 400 saying so, which Codex doesn't
 // ask again, and no model is asked, until compactHeldFor has passed since
@@ -33,11 +33,11 @@ import (
 // again the next compaction should go.
 
 const (
-	compactFailsMost = 3
+	CompactFailsMost = 3
 	compactHeldFor   = 5 * time.Minute
 )
 
-type compactFails struct {
+type CompactFails struct {
 	mu sync.Mutex
 	m  map[string]compactFail
 }
@@ -48,9 +48,9 @@ type compactFail struct {
 	why  string
 }
 
-// compactKey is the conversation and model a summary request is of, "" for
+// CompactKey is the conversation and model a summary request is of, "" for
 // one that doesn't say its conversation.
-func compactKey(body []byte) string {
+func CompactKey(body []byte) string {
 	var q struct {
 		Model string `json:"model"`
 		Key   string `json:"prompt_cache_key"`
@@ -61,16 +61,16 @@ func compactKey(body []byte) string {
 	return q.Model + "\x00" + q.Key
 }
 
-// held says the conversation's compaction has failed compactFailsMost
+// Held says the conversation's compaction has failed CompactFailsMost
 // times in a row lately, and what to tell Codex instead of asking again.
-func (f *compactFails) held(key, model string) (string, bool) {
+func (f *CompactFails) Held(key, model string) (string, bool) {
 	if key == "" {
 		return "", false
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, ok := f.m[key]
-	if !ok || c.n < compactFailsMost || time.Since(c.last) >= compactHeldFor {
+	if !ok || c.n < CompactFailsMost || time.Since(c.last) >= compactHeldFor {
 		return "", false
 	}
 	left := (compactHeldFor - time.Since(c.last)).Round(time.Second)
@@ -78,9 +78,9 @@ func (f *compactFails) held(key, model string) (string, bool) {
 		model, c.n, c.why, left), true
 }
 
-// failed counts a failed summary of the conversation, unless it was a
+// Failed counts a failed summary of the conversation, unless it was a
 // sign-in's (nothing paid, and fixed by signing in).
-func (f *compactFails) failed(key string, status int, why string) {
+func (f *CompactFails) Failed(key string, status int, why string) {
 	if key == "" || status == http.StatusUnauthorized || status == http.StatusForbidden {
 		return
 	}
@@ -105,8 +105,8 @@ func (f *compactFails) failed(key string, status int, why string) {
 	}
 }
 
-// done clears the conversation's count: its summary came.
-func (f *compactFails) done(key string) {
+// Done clears the conversation's count: its summary came.
+func (f *CompactFails) Done(key string) {
 	if key == "" {
 		return
 	}
@@ -120,7 +120,7 @@ func (f *compactFails) done(key string) {
 // (holdWriter.wantWhole).
 type wholeReplyKey struct{}
 
-func wantsWhole(ctx context.Context) bool {
+func WantsWhole(ctx context.Context) bool {
 	v, _ := ctx.Value(wholeReplyKey{}).(bool)
 	return v
 }
@@ -131,31 +131,31 @@ func wantsWhole(ctx context.Context) bool {
 // are (forVendor), while Codex's own turns keep the role the client sent.
 type compactionAskKey struct{}
 
-func asksCompaction(ctx context.Context) bool {
+func AsksCompaction(ctx context.Context) bool {
 	v, _ := ctx.Value(compactionAskKey{}).(bool)
 	return v
 }
 
-// inCompaction is whether ctx is a summary ask for a compaction, its
-// roles swapped or as sent (askAsSent).
-func inCompaction(ctx context.Context) bool {
+// InCompaction is whether ctx is a summary ask for a compaction, its
+// roles swapped or as sent (AskAsSent).
+func InCompaction(ctx context.Context) bool {
 	_, ok := ctx.Value(compactionAskKey{}).(bool)
 	return ok
 }
 
-func askCompaction(r *http.Request) *http.Request {
+func AskCompaction(r *http.Request) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), compactionAskKey{}, true))
 }
 
-// askAsSent is a summary ask taken back to the roles the client sent,
+// AskAsSent is a summary ask taken back to the roles the client sent,
 // after the swap was refused: the ChatGPT backend behind a relay takes
 // developer alone, and the summary went to it as system (forVendor,
 // #5067). Its turns, developer as they came, are taken, and the summary
 // goes the same way.
-func askAsSent(r *http.Request) *http.Request {
+func AskAsSent(r *http.Request) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), compactionAskKey{}, false))
 }
 
-func askWhole(r *http.Request) *http.Request {
+func AskWhole(r *http.Request) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), wholeReplyKey{}, true))
 }

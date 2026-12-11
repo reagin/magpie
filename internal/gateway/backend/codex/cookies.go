@@ -1,4 +1,4 @@
-package gateway
+package codex
 
 import (
 	"net/http"
@@ -42,10 +42,10 @@ func codexCookieKept(name string) bool {
 // in it say for themselves how long they last.
 const codexJarIdle = 6 * time.Hour
 
-var codexJars = struct {
+var Jars = struct {
 	sync.Mutex
-	byAcct map[string]*codexJar
-}{byAcct: map[string]*codexJar{}}
+	ByAcct map[string]*codexJar
+}{ByAcct: map[string]*codexJar{}}
 
 type codexJar struct {
 	jar *cookiejar.Jar
@@ -79,30 +79,30 @@ func codexCookieURL(u *url.URL) (*url.URL, bool) {
 
 func codexJarOf(acct string, create bool) *cookiejar.Jar {
 	now := time.Now()
-	codexJars.Lock()
-	defer codexJars.Unlock()
-	if j, ok := codexJars.byAcct[acct]; ok {
+	Jars.Lock()
+	defer Jars.Unlock()
+	if j, ok := Jars.ByAcct[acct]; ok {
 		j.at = now
 		return j.jar
 	}
 	if !create {
 		return nil
 	}
-	if len(codexJars.byAcct) >= 256 {
-		for k, j := range codexJars.byAcct {
+	if len(Jars.ByAcct) >= 256 {
+		for k, j := range Jars.ByAcct {
 			if now.Sub(j.at) > codexJarIdle {
-				delete(codexJars.byAcct, k)
+				delete(Jars.ByAcct, k)
 			}
 		}
 	}
 	jar, _ := cookiejar.New(nil)
-	codexJars.byAcct[acct] = &codexJar{jar: jar, at: now}
+	Jars.ByAcct[acct] = &codexJar{jar: jar, at: now}
 	return jar
 }
 
-// sendCodexCookies puts the cookies acct's replies set for req's URL on
+// SendCodexCookies puts the cookies acct's replies set for req's URL on
 // req, beside any it carries already (a name it carries is left as it is).
-func sendCodexCookies(req *http.Request, acct string) {
+func SendCodexCookies(req *http.Request, acct string) {
 	if acct == "" || req == nil {
 		return
 	}
@@ -134,9 +134,9 @@ func sendCodexCookies(req *http.Request, acct string) {
 	req.Header.Set("Cookie", v)
 }
 
-// heardCodexCookies keeps the cookies Codex keeps from acct's reply to
+// HeardCodexCookies keeps the cookies Codex keeps from acct's reply to
 // req.
-func heardCodexCookies(acct string, req *http.Request, res *http.Response) {
+func HeardCodexCookies(acct string, req *http.Request, res *http.Response) {
 	if acct == "" || req == nil || res == nil {
 		return
 	}

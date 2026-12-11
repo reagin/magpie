@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -106,7 +107,7 @@ func TestCodexReplyBrokenOffLogged(t *testing.T) {
 	})
 	server := httptest.NewServer(New().Handler())
 	defer server.Close()
-	req, _ := http.NewRequest("POST", server.URL+CodexPath+"/responses",
+	req, _ := http.NewRequest("POST", server.URL+codex.CodexPath+"/responses",
 		strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"input":"hi"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.160.0 (Windows 10.0.26100; x86_64)")
@@ -157,7 +158,7 @@ func TestCodexClientGoneLogged(t *testing.T) {
 	defer server.Close()
 	tr := &http.Transport{}
 	defer tr.CloseIdleConnections()
-	req, _ := http.NewRequest("POST", server.URL+CodexPath+"/responses",
+	req, _ := http.NewRequest("POST", server.URL+codex.CodexPath+"/responses",
 		strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"input":"hi"}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Transport: tr}).Do(req)

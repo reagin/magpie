@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -196,7 +197,7 @@ func TestSearchedConversationOnCodexSignIn(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"store":false,"parallel_tool_calls":false,"reasoning":{"effort":"medium","context":"all_turns"},"input":[`+searchedHistory+`,{"type":"compaction_trigger"}]}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"store":false,"parallel_tool_calls":false,"reasoning":{"effort":"medium","context":"all_turns"},"input":[`+searchedHistory+`,{"type":"compaction_trigger"}]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")
@@ -227,7 +228,7 @@ func TestSearchedConversationUnderWebRun(t *testing.T) {
 	got := protectedSearch(t)
 	lite := `{"model":"gpt-6.1-sol","stream":true,"store":false,"parallel_tool_calls":false,"reasoning":{"effort":"medium","context":"all_turns"},"input":[{"type":"additional_tools","role":"developer","tools":[` + webRunTool + `]},` + searchedHistory + `]}`
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(lite))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(lite))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")

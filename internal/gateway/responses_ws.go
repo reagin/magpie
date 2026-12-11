@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 )
@@ -210,7 +211,7 @@ func (s *Server) serveResponsesSocket(w http.ResponseWriter, r *http.Request) bo
 	}
 	// a turn on a new socket is the conversation whole (codexBodyLimit)
 	most := int64(defaultBodyLimit)
-	if strings.HasPrefix(r.URL.Path, CodexPath+"/") {
+	if strings.HasPrefix(r.URL.Path, codex.CodexPath+"/") {
 		most = s.codexLimitOf()
 	}
 	c.SetReadLimit(most)
@@ -543,7 +544,7 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 		req.Header.Set("X-Codex-Turn-State", rs.turnState)
 	}
 	out := &socketTurnWriter{rs: rs, ctx: ctx, run: t, h: http.Header{},
-		codex: fromCodex(req.Header) || agentOf(req) == "codex", modelMetadata: req.URL.Path == CodexPath+"/responses"}
+		codex: fromCodex(req.Header) || agentOf(req) == "codex", modelMetadata: req.URL.Path == codex.CodexPath+"/responses"}
 	rs.o.via.ServeHTTP(out, req)
 	out.finish()
 	if ctx.Err() != nil {
@@ -659,7 +660,7 @@ func (rs *responsesSocket) request(ctx context.Context, body []byte) *http.Reque
 	req.Header = http.Header{}
 	for k, vs := range o.Header {
 		ck := http.CanonicalHeaderKey(k)
-		if hopHeader(ck) || strings.HasPrefix(ck, "Sec-Websocket-") {
+		if codex.HopHeader(ck) || strings.HasPrefix(ck, "Sec-Websocket-") {
 			continue
 		}
 		switch ck {
@@ -688,7 +689,7 @@ func (rs *responsesSocket) request(ctx context.Context, body []byte) *http.Reque
 	// account that was given it (codex_turnstate.go)
 	if v := gjson.GetBytes(body, `client_metadata.x-codex-turn-state`).String(); v != "" {
 		req.Header.Set("X-Codex-Turn-State", v)
-		body = withoutClientMetadata(body, "x-codex-turn-state")
+		body = codex.WithoutClientMetadata(body, "x-codex-turn-state")
 	}
 	if strings.EqualFold(gjson.GetBytes(body, `client_metadata.ws_request_header_x_openai_internal_codex_responses_lite`).String(), "true") {
 		req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")
@@ -824,7 +825,7 @@ func (w *socketTurnWriter) headerFrames() [][]byte {
 }
 
 // codexLimitsFrame is the codex.rate_limits event the x-codex-* headers
-// of a reply say (codexLimitHeaders, the other way), nil for none.
+// of a reply say (codex.LimitHeaders, the other way), nil for none.
 func codexLimitsFrame(h http.Header) []byte {
 	windows := map[string]any{}
 	for _, which := range []string{"primary", "secondary"} {
@@ -889,7 +890,7 @@ func (w *socketTurnWriter) event(data []byte) error {
 	case "response.incomplete", "response.failed", "response.cancelled", "error":
 		w.ended = true
 	case "codex.response.metadata":
-		// the model list's tag as magpie gives it (modelsEtag), which the
+		// the model list's tag as magpie gives it (codex.ModelsEtag), which the
 		// reply's header has
 		if v := w.h.Get("X-Models-Etag"); v != "" && gjson.GetBytes(data, "headers.x-models-etag").Exists() {
 			if b, ok := withModelsEtag(data, v); ok {

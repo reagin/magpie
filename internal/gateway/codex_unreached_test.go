@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -15,11 +16,11 @@ func TestCodexOwnModelUnreached(t *testing.T) {
 	// port 1: refused at once, and no test can listen on it. A closed
 	// server's port was handed to another test's server on Linux CI, whose
 	// fake answered "pong" with 200.
-	was := codexAPIBase
-	codexAPIBase = "http://127.0.0.1:1"
-	t.Cleanup(func() { codexAPIBase = was })
+	was := codex.APIBase
+	codex.APIBase = "http://127.0.0.1:1"
+	t.Cleanup(func() { codex.APIBase = was })
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","input":"hi","stream":true}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","input":"hi","stream":true}`))
 	req.Header.Set("Authorization", "Bearer sk-relay-key")
 	New().Handler().ServeHTTP(rec, req)
 	body := rec.Body.String()

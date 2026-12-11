@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
@@ -461,7 +462,7 @@ export async function onResponse(reply,ctx){await fetch(ctx.options.url,{method:
 	defer gw.Close()
 	ctx, hangUp := context.WithCancel(t.Context())
 	defer hangUp()
-	req, _ := http.NewRequestWithContext(ctx, "POST", gw.URL+CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+	req, _ := http.NewRequestWithContext(ctx, "POST", gw.URL+codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	res, err := gw.Client().Do(req)
 	if err != nil {

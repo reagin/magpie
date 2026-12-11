@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 )
 
 // codexFollowSetup is Codex signed in to ChatGPT, its conversation put on
@@ -92,7 +94,7 @@ func TestCodexSideCallsStayOnChatGPT(t *testing.T) {
 func codexAppSide(t *testing.T, s *Server, source, session string) {
 	t.Helper()
 	body := `{"model":"gpt-6-luna","stream":true,"input":[` + leadAsk + `]}`
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("session_id", session)
@@ -118,7 +120,7 @@ func codexOwnCall(t *testing.T, s *Server, model, session, source string) {
 // the headers Codex sends for it.
 func codexSideAsk(s *Server, model string, h map[string]string) {
 	body := `{"model":"` + model + `","stream":true,"input":[` + leadAsk + `]}`
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.159.0 (Mac OS 26.2.0; arm64)")
@@ -162,9 +164,9 @@ func beforeTheTurn(t *testing.T, s *Server, side, turn func()) {
 func TestCodexMemoryStandInFollowsTheSwitch(t *testing.T) {
 	fresh(t)
 	old, switched := relayOn(t, "third"), relayOn(t, "fourth")
-	wasFresh, wasWait := codexSideFresh, codexSideWait
-	codexSideFresh, codexSideWait = 0, time.Minute
-	t.Cleanup(func() { codexSideFresh, codexSideWait = wasFresh, wasWait })
+	wasFresh, wasWait := codex.SideFresh, codex.SideWait
+	codex.SideFresh, codex.SideWait = 0, time.Minute
+	t.Cleanup(func() { codex.SideFresh, codex.SideWait = wasFresh, wasWait })
 	s := New()
 	if rec := codexCall(t, s, "third/gpt-6-astra", ""); rec.Code != 200 {
 		t.Fatalf("the old turn: %d %s", rec.Code, rec.Body.String())

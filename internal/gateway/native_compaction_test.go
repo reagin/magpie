@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -64,7 +65,7 @@ func TestNativeCompactionPassesTheTrigger(t *testing.T) {
 		`data: {"type":"response.output_item.done","output_index":0,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"SUMMARY"}]}}`,
 		`data: {"type":"response.completed","response":{"id":"resp_s","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`)
 	code, body := nativeAsk(t, "fake/m1", compactTurn)
-	if code != 200 || strings.Contains(string(f.got), "compaction_trigger") || !strings.Contains(body, magpieCompaction) {
+	if code != 200 || strings.Contains(string(f.got), "compaction_trigger") || !strings.Contains(body, codex.MagpieCompaction) {
 		t.Fatalf("off: %d %s\nrelay got %s", code, body, f.got)
 	}
 
@@ -81,7 +82,7 @@ func TestNativeCompactionPassesTheTrigger(t *testing.T) {
 	if f.path != "/v1/responses" {
 		t.Errorf("asked at %s", f.path)
 	}
-	if !strings.Contains(body, `"encrypted_content":"gAAAAB-sealed-by-relay"`) || strings.Contains(body, magpieCompaction) {
+	if !strings.Contains(body, `"encrypted_content":"gAAAAB-sealed-by-relay"`) || strings.Contains(body, codex.MagpieCompaction) {
 		t.Errorf("Codex got %s", body)
 	}
 
@@ -107,7 +108,7 @@ func TestNativeCompactionRefusalGoesBack(t *testing.T) {
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(400) })
 	nativeOn(t, "fake")
 	code, body := nativeAsk(t, "fake/m1", compactTurn)
-	if code != 400 || !strings.Contains(body, "Invalid value: 'compaction_trigger'") || strings.Contains(body, magpieCompaction) {
+	if code != 400 || !strings.Contains(body, "Invalid value: 'compaction_trigger'") || strings.Contains(body, codex.MagpieCompaction) {
 		t.Fatalf("%d %s", code, body)
 	}
 	if f.calls != 1 {
@@ -195,7 +196,7 @@ func TestNativeCompactionCopilot(t *testing.T) {
 	mu.Unlock()
 
 	code, body = nativeAsk(t, "copilot/claude-sonnet-4.5", compactTurn)
-	if code != 200 || !strings.Contains(body, magpieCompaction) {
+	if code != 200 || !strings.Contains(body, codex.MagpieCompaction) {
 		t.Fatalf("claude: %d %s", code, body)
 	}
 	mu.Lock()
@@ -293,7 +294,7 @@ func TestNativeCompactionWriterAtItsCap(t *testing.T) {
 	wroteCheckpoint("gAAAAB-sealed-by-me", candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: "me@example.com"}}})
 	srv := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	srv.Handler().ServeHTTP(rec, req)
@@ -342,7 +343,7 @@ func TestNativeCompactionWriterWhoseListLacksTheModel(t *testing.T) {
 	wroteCheckpoint("gAAAAB-sealed-by-me", candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: "me@example.com"}}})
 	srv := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	srv.Handler().ServeHTTP(rec, req)
@@ -389,7 +390,7 @@ func TestNativeCompactionWriterThroughAGroupWhoseListLacksTheModel(t *testing.T)
 	wroteCheckpoint("gAAAAB-sealed-by-me", candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: "me@example.com"}}})
 	srv := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	srv.Handler().ServeHTTP(rec, req)
@@ -448,7 +449,7 @@ func TestCodexOwnModelCompactionHonoursTheToggle(t *testing.T) {
 	}
 
 	code, body := nativeAsk(t, "gpt-5.5", compactTurn)
-	if code != 200 || !strings.Contains(body, magpieCompaction) || strings.Contains(body, "gAAAAB-sealed-by-chatgpt") {
+	if code != 200 || !strings.Contains(body, codex.MagpieCompaction) || strings.Contains(body, "gAAAAB-sealed-by-chatgpt") {
 		t.Fatalf("off: %d %s", code, body)
 	}
 	mu.Lock()
@@ -468,7 +469,7 @@ func TestCodexOwnModelCompactionHonoursTheToggle(t *testing.T) {
 
 	nativeOn(t, "codex")
 	code, body = nativeAsk(t, "gpt-5.5", compactTurn)
-	if code != 200 || !strings.Contains(body, `"encrypted_content":"gAAAAB-sealed-by-chatgpt"`) || strings.Contains(body, magpieCompaction) {
+	if code != 200 || !strings.Contains(body, `"encrypted_content":"gAAAAB-sealed-by-chatgpt"`) || strings.Contains(body, codex.MagpieCompaction) {
 		t.Fatalf("on: %d %s", code, body)
 	}
 	mu.Lock()
@@ -672,7 +673,7 @@ func sealedCompactAsked(t *testing.T, enc, auth, acct string) (int, string, stri
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 	body := `{"model":"gpt-5.5","stream":true,"input":[{"type":"compaction","encrypted_content":"` + enc + `"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`
-	req := httptest.NewRequest("POST", CodexPath+"/responses/compact", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses/compact", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+auth)
 	if acct != "" {
 		req.Header.Set("chatgpt-account-id", acct)
@@ -856,7 +857,7 @@ func TestNativeCompactionTriggerSummarisedWhenNoListedKeyCarriesIt(t *testing.T)
 	if f.path != "/v1/chat/completions" || f.head.Get("Authorization") != "Bearer kchat" {
 		t.Errorf("the summary didn't go by the listed key: %s %q", f.path, f.head.Get("Authorization"))
 	}
-	if !strings.Contains(body, magpieCompaction) || strings.Contains(body, "gAAAAB") {
+	if !strings.Contains(body, codex.MagpieCompaction) || strings.Contains(body, "gAAAAB") {
 		t.Errorf("Codex got %s", body)
 	}
 }
@@ -902,7 +903,7 @@ func TestNativeCompactionTriggerThroughTheListedKeyThatCarriesIt(t *testing.T) {
 	if f.path != "/v1/responses" || f.head.Get("Authorization") != "Bearer kcarries" {
 		t.Errorf("the trigger didn't go by the listed key: %s %q", f.path, f.head.Get("Authorization"))
 	}
-	if !strings.Contains(body, `"encrypted_content":"gAAAAB-sealed-by-listed"`) || strings.Contains(body, magpieCompaction) {
+	if !strings.Contains(body, `"encrypted_content":"gAAAAB-sealed-by-listed"`) || strings.Contains(body, codex.MagpieCompaction) {
 		t.Errorf("Codex got %s", body)
 	}
 }
@@ -1004,7 +1005,7 @@ func TestForeignCompactionLeftOutOfAutoReview(t *testing.T) {
 		  {"type":"function_call_output","call_id":"call_1","output":"app.o main.o"},
 		  {"type":"message","role":"user","content":[{"type":"input_text","text":"Review: rm -rf build"}]}]}`
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+path, strings.NewReader(body))
+		req := httptest.NewRequest("POST", codex.CodexPath+path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		if kind != "" {
@@ -1106,7 +1107,7 @@ func beforeSealedCompactions(body []byte) []string {
 		if !slices.Contains(compactionKinds, it.Get("type").Str) {
 			continue
 		}
-		if enc := it.Get("encrypted_content").Str; enc != "" && !strings.HasPrefix(enc, magpieCompaction) {
+		if enc := it.Get("encrypted_content").Str; enc != "" && !strings.HasPrefix(enc, codex.MagpieCompaction) {
 			out = append(out, enc)
 		}
 	}

@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -122,7 +123,7 @@ func stoodStill(now, due time.Time, in bool, since time.Time) time.Duration {
 func unroutedWatched(path string) bool {
 	switch path {
 	case "/v1/chat/completions", "/chat/completions", "/v1/responses", "/responses",
-		"/v1/messages", "/messages", CodexPath + "/responses", interactionsPath:
+		"/v1/messages", "/messages", codex.CodexPath + "/responses", interactionsPath:
 		return true
 	}
 	return strings.HasPrefix(path, "/v1beta/models/") && (strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent"))

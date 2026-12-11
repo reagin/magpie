@@ -17,7 +17,7 @@ import (
 // the claude-code beta, so its requests read as Claude Code's
 // everywhere magpie names the caller (the Routing card, usage, Sessions,
 // the logs). omp is one: an anthropic-messages provider in its
-// models.yml with an apiKey and no auth (internal/agent/omp.go writes one
+// models.yml with an codex.ApiKey and no auth (internal/agent/omp.go writes one
 // once an image model is listed, or the gateway asks for a named key) is
 // taken for a Claude subscription (pi-coding-agent's
 // resolveCustomModelIsOAuth), and pi-ai's OAuth shaping sends

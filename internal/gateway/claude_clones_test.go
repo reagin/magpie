@@ -62,7 +62,7 @@ func readClaudeCodeCapture(t *testing.T, name string) capturedRequest {
 }
 
 // SadApple235141 on X (v0.1.4743): "在omp使用Antigravity插件后 magpie会将
-// omp识别为Claude code". omp's anthropic-messages provider with an apiKey
+// omp识别为Claude code". omp's anthropic-messages provider with an codex.ApiKey
 // and no auth is shaped as a Claude subscription's, so its request comes in
 // Claude Code's headers; the fixtures are omp 19.1.1's and 18.20.0's
 // requests as they reached a stand-in gateway. Its calls, and the side

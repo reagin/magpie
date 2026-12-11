@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -124,19 +124,8 @@ func codexCommitsTo(h http.Header, body []byte, ours bool, session func() string
 // that model, its text handed back as the JSON the request's schema asks
 // for.
 func (s *Server) codexCommit(w http.ResponseWriter, r *http.Request, body []byte, to string) {
-	shape := titleShapeOf(body)
-	s.codexShaped(w, r, body, to, "commit message", false, func(said string) string { return commitJSON(said, shape) }, noCommit)
-}
-
-func noCommit(said string) string {
-	said = strings.Join(strings.Fields(said), " ")
-	if said == "" {
-		return "commit message: the model answered with no text, so Codex got no message"
-	}
-	if r := []rune(said); len(r) > 80 {
-		said = string(r[:80]) + "…"
-	}
-	return "commit message: no usable text in the model's answer, so Codex got none: " + said
+	shape := codex.TitleShapeOf(body)
+	s.codexShaped(w, r, body, to, "commit message", false, func(said string) string { return commitJSON(said, shape) }, codex.NoCommit)
 }
 
 // commitJSON is a model's answer to a commit message or pull request
@@ -146,7 +135,7 @@ func noCommit(said string) string {
 // as the app's schema requires; title is the first line (a leading "#" or
 // "Title:" dropped) and body the rest, or the whole text when that is
 // short. "" when the answer holds no text.
-func commitJSON(said string, shape titleShape) string {
+func commitJSON(said string, shape codex.TitleShape) string {
 	t := strings.TrimSpace(said)
 	t = afterThought(t)
 	if strings.HasPrefix(t, "```") {
@@ -186,7 +175,7 @@ func commitJSON(said string, shape titleShape) string {
 	} else {
 		first, rest, _ := strings.Cut(t, "\n")
 		title = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(first), "# "))
-		title = unlabelled(title, titleLabels)
+		title = codex.Unlabelled(title, codex.TitleLabels)
 		title = strings.Trim(title, "\"'`*")
 		body = strings.TrimSpace(rest)
 		if low := strings.ToLower(body); strings.HasPrefix(low, "body:") {
@@ -263,50 +252,6 @@ func codexPredictionsTo(h http.Header, body []byte, ours bool, session func() st
 	// the app asks on the thread's model, but one of Codex's own when the
 	// thread is new to it: the session's, as titles' (codexSideTo)
 	return codexSideTo(body, ours, session)
-}
-
-// titleCheckKey holds, in a request's context, what serve asks of the
-// reply it relayed before it records the call: the reason it fails its
-// caller although the vendor answered, or "".
-type titleCheckKey struct{}
-type titleShapeKey struct{}
-
-// replyTitleShape is the exact schema used by the title wrapper, or nil for a
-// native reply. Inference must fingerprint the title the caller actually gets.
-func replyTitleShape(ctx context.Context) *titleShape {
-	shape, _ := ctx.Value(titleShapeKey{}).(*titleShape)
-	return shape
-}
-
-// replyCheck is the check a request's context holds for serve, if any.
-func replyCheck(ctx context.Context) func(reply string) string {
-	f, _ := ctx.Value(titleCheckKey{}).(func(string) string)
-	return f
-}
-
-// codexTitleTool is the one tool a title request is sent with: the
-// set_thread_title a Codex title hook offers (#4942), whose call is the
-// title. The thread's other tools are its own turns'; offered on a title,
-// a model may call one, or end the turn with no message at all, and Codex
-// gets no title (#6910, #9096).
-const codexTitleTool = "set_thread_title"
-
-// sideToolsKey holds, in the context of a side turn magpie answers by a
-// model of its choosing (codexTitle, codexShaped, codexPrediction), the
-// one tool the turn keeps, "" for none: each try that isn't sent in
-// Codex's own shape is sent with no other (attempt, codexSideBody).
-type sideToolsKey struct{}
-
-// withSideTools marks ctx as a side turn's that keeps the tool keep alone.
-func withSideTools(ctx context.Context, keep string) context.Context {
-	return context.WithValue(ctx, sideToolsKey{}, keep)
-}
-
-// sideTools is the tool a side turn's request keeps, and whether ctx is
-// one's at all.
-func sideTools(ctx context.Context) (keep string, ok bool) {
-	keep, ok = ctx.Value(sideToolsKey{}).(string)
-	return keep, ok
 }
 
 // sideToolsKept is whether a side turn's try to p goes with the tools
@@ -428,33 +373,33 @@ func (s *Server) codexTitle(w http.ResponseWriter, r *http.Request, body []byte,
 		s.codexTitleOff(w, r, body)
 		return
 	}
-	shape := titleShapeOf(body)
+	shape := codex.TitleShapeOf(body)
 	body, _ = codexInput(body, true)
-	rec := &recorder{header: http.Header{}, status: 200}
+	rec := codex.NewRecorder()
 	check := func(reply string) string {
-		if res, err := compactReply([]byte(reply)); err == nil && len(titleCallItems(res.Output)) == 0 && titleJSON(messageText(res), shape) == "" {
-			return noTitle(messageText(res))
+		if res, err := codex.CompactReply([]byte(reply)); err == nil && len(titleCallItems(res.Output)) == 0 && titleJSON(codex.MessageText(res), shape) == "" {
+			return codex.NoTitle(codex.MessageText(res))
 		}
 		return ""
 	}
-	ctx := context.WithValue(r.Context(), titleCheckKey{}, check)
-	ctx = context.WithValue(ctx, titleShapeKey{}, &shape)
-	ctx = withSideTools(ctx, codexTitleTool)
+	ctx := context.WithValue(r.Context(), codex.TitleCheckKey{}, check)
+	ctx = context.WithValue(ctx, codex.TitleShapeKey{}, &shape)
+	ctx = codex.WithSideTools(ctx, codex.TitleTool)
 	if to == settings.Shared().CodexTitles {
 		// the model picked for titles in magpie's settings, not by the
 		// caller's key (#882)
 		ctx = magpieChose(ctx)
 	}
-	s.serve(rec, r.WithContext(ctx), provider.Responses, codexSideEffort(withModel(body, to), to))
-	if rec.status >= 400 {
-		for k, vs := range rec.header {
+	s.serve(rec, r.WithContext(ctx), provider.Responses, codexSideEffort(codex.WithModel(body, to), to))
+	if rec.Status >= 400 {
+		for k, vs := range rec.Header() {
 			w.Header()[k] = vs
 		}
-		w.WriteHeader(rec.status)
-		w.Write(rec.body.Bytes())
+		w.WriteHeader(rec.Status)
+		w.Write(rec.Body.Bytes())
 		return
 	}
-	res, err := compactReply(rec.body.Bytes())
+	res, err := codex.CompactReply(rec.Body.Bytes())
 	if err != nil {
 		writeError(w, provider.Responses, 502, "title: "+err.Error())
 		return
@@ -468,7 +413,7 @@ func (s *Server) codexTitle(w http.ResponseWriter, r *http.Request, body []byte,
 		// a title hook's set_thread_title: the call goes to Codex as a
 		// normal turn's would, and is the title (#4942)
 		out = calls
-	} else if t := titleJSON(messageText(res), shape); t != "" {
+	} else if t := titleJSON(codex.MessageText(res), shape); t != "" {
 		out = append(out, map[string]any{"type": "message", "id": "msg_" + strings.TrimPrefix(id, "resp_"), "role": "assistant", "status": "completed",
 			"content": []any{map[string]any{"type": "output_text", "text": t, "annotations": []any{}}}})
 	} else if res.Status == "incomplete" {
@@ -476,10 +421,10 @@ func (s *Server) codexTitle(w http.ResponseWriter, r *http.Request, body []byte,
 		// as the vendor told magpie, not that the model finished with
 		// nothing to say (#1466). Codex takes it as a stream error and asks
 		// again, as it does when its own backend answers so.
-		writeTitleEnd(w, id, nil, res.Usage, "incomplete", res.IncompleteDetails)
+		codex.WriteTitleEnd(w, id, nil, res.Usage, "incomplete", res.IncompleteDetails)
 		return
 	}
-	writeTitleReply(w, id, out, res.Usage)
+	codex.WriteTitleReply(w, id, out, res.Usage)
 }
 
 // codexDescription answers a thread_description request as
@@ -495,7 +440,7 @@ func (s *Server) codexDescription(w http.ResponseWriter, r *http.Request, body [
 		s.sentNowhere(w, r, body, "Descriptions off", "Codex descriptions are off in Codex's settings on magpie's Agents page: answered with no description, sent nowhere", nil)
 		return
 	}
-	s.codexShaped(w, r, body, to, "description", true, descriptionJSON, noDescription)
+	s.codexShaped(w, r, body, to, "description", true, descriptionJSON, codex.NoDescription)
 }
 
 // codexSummary answers a thread_summary request as codexSummariesTo says,
@@ -503,8 +448,8 @@ func (s *Server) codexDescription(w http.ResponseWriter, r *http.Request, body [
 // schema asks for (a compactSummary beside it when the schema asks for
 // one too).
 func (s *Server) codexSummary(w http.ResponseWriter, r *http.Request, body []byte, to string) {
-	shape := titleShapeOf(body)
-	s.codexShaped(w, r, body, to, "summary", false, func(said string) string { return summaryJSON(said, shape) }, noSummary)
+	shape := codex.TitleShapeOf(body)
+	s.codexShaped(w, r, body, to, "summary", false, func(said string) string { return summaryJSON(said, shape) }, codex.NoSummary)
 }
 
 // codexShaped answers one of Codex's hidden side turns by the model to,
@@ -514,27 +459,27 @@ func (s *Server) codexSummary(w http.ResponseWriter, r *http.Request, body []byt
 // model in its settings rather than the caller (magpieChose).
 func (s *Server) codexShaped(w http.ResponseWriter, r *http.Request, body []byte, to, what string, chose bool, shaped func(said string) string, missing func(said string) string) {
 	body, _ = codexInput(body, true)
-	rec := &recorder{header: http.Header{}, status: 200}
+	rec := codex.NewRecorder()
 	check := func(reply string) string {
-		if res, err := compactReply([]byte(reply)); err == nil && shaped(messageText(res)) == "" {
-			return missing(messageText(res))
+		if res, err := codex.CompactReply([]byte(reply)); err == nil && shaped(codex.MessageText(res)) == "" {
+			return missing(codex.MessageText(res))
 		}
 		return ""
 	}
-	ctx := withSideTools(context.WithValue(r.Context(), titleCheckKey{}, check), "")
+	ctx := codex.WithSideTools(context.WithValue(r.Context(), codex.TitleCheckKey{}, check), "")
 	if chose {
 		ctx = magpieChose(ctx)
 	}
-	s.serve(rec, r.WithContext(ctx), provider.Responses, codexSideEffort(withModel(body, to), to))
-	if rec.status >= 400 {
-		for k, vs := range rec.header {
+	s.serve(rec, r.WithContext(ctx), provider.Responses, codexSideEffort(codex.WithModel(body, to), to))
+	if rec.Status >= 400 {
+		for k, vs := range rec.Header() {
 			w.Header()[k] = vs
 		}
-		w.WriteHeader(rec.status)
-		w.Write(rec.body.Bytes())
+		w.WriteHeader(rec.Status)
+		w.Write(rec.Body.Bytes())
 		return
 	}
-	res, err := compactReply(rec.body.Bytes())
+	res, err := codex.CompactReply(rec.Body.Bytes())
 	if err != nil {
 		writeError(w, provider.Responses, 502, what+": "+err.Error())
 		return
@@ -544,11 +489,11 @@ func (s *Server) codexShaped(w http.ResponseWriter, r *http.Request, body []byte
 		id = fmt.Sprintf("resp_magpie_%d", time.Now().UnixNano())
 	}
 	var out []any
-	if d := shaped(messageText(res)); d != "" {
+	if d := shaped(codex.MessageText(res)); d != "" {
 		out = append(out, map[string]any{"type": "message", "id": "msg_" + strings.TrimPrefix(id, "resp_"), "role": "assistant", "status": "completed",
 			"content": []any{map[string]any{"type": "output_text", "text": d, "annotations": []any{}}}})
 	}
-	writeTitleReply(w, id, out, res.Usage)
+	codex.WriteTitleReply(w, id, out, res.Usage)
 }
 
 // codexPrediction answers a composer_predictions request as
@@ -558,48 +503,48 @@ func (s *Server) codexShaped(w http.ResponseWriter, r *http.Request, body []byte
 // reply without one as a failed request, so an answer with no
 // suggestion in it goes back as {"suggestion": null}, no prediction, and
 // is in the Usage and Routing views as the failure it is. A request that
-// asks for no object (predictionWantsObject), as Orca's doesn't, is
+// asks for no object (codex.PredictionWantsObject), as Orca's doesn't, is
 // answered in the plain text it asked for, and with no message at all
 // when there is no prediction (#8017).
 func (s *Server) codexPrediction(w http.ResponseWriter, r *http.Request, body []byte, to string) {
-	object := predictionWantsObject(body)
+	object := codex.PredictionWantsObject(body)
 	if to == "off" {
 		var out []any
 		if object {
-			out = []any{predictionItem(fmt.Sprintf("resp_magpie_%d", time.Now().UnixNano()), noSuggestion)}
+			out = []any{codex.PredictionItem(fmt.Sprintf("resp_magpie_%d", time.Now().UnixNano()), codex.NoSuggestion)}
 		}
 		s.sentNowhere(w, r, body, "Predictions off",
 			"Codex composer predictions are off in Codex's settings on magpie's Agents page: answered with no prediction, sent nowhere", out)
 		return
 	}
 	body, _ = codexInput(body, true)
-	rec := &recorder{header: http.Header{}, status: 200}
+	rec := codex.NewRecorder()
 	check := func(reply string) string {
-		if res, err := compactReply([]byte(reply)); err == nil {
+		if res, err := codex.CompactReply([]byte(reply)); err == nil {
 			if !object {
-				if strings.TrimSpace(afterThought(strings.TrimSpace(messageText(res)))) == "" {
-					return noPrediction("")
+				if strings.TrimSpace(afterThought(strings.TrimSpace(codex.MessageText(res)))) == "" {
+					return codex.NoPrediction("")
 				}
-			} else if _, ok := predictionJSON(messageText(res)); !ok {
-				return noPrediction(messageText(res))
+			} else if _, ok := predictionJSON(codex.MessageText(res)); !ok {
+				return codex.NoPrediction(codex.MessageText(res))
 			}
 		}
 		return ""
 	}
-	ctx := withSideTools(context.WithValue(r.Context(), titleCheckKey{}, check), "")
+	ctx := codex.WithSideTools(context.WithValue(r.Context(), codex.TitleCheckKey{}, check), "")
 	if to == settings.Shared().CodexPredictions {
 		ctx = magpieChose(ctx)
 	}
-	s.serve(rec, r.WithContext(ctx), provider.Responses, codexSideEffort(withModel(body, to), to))
-	if rec.status >= 400 {
-		for k, vs := range rec.header {
+	s.serve(rec, r.WithContext(ctx), provider.Responses, codexSideEffort(codex.WithModel(body, to), to))
+	if rec.Status >= 400 {
+		for k, vs := range rec.Header() {
 			w.Header()[k] = vs
 		}
-		w.WriteHeader(rec.status)
-		w.Write(rec.body.Bytes())
+		w.WriteHeader(rec.Status)
+		w.Write(rec.Body.Bytes())
 		return
 	}
-	res, err := compactReply(rec.body.Bytes())
+	res, err := codex.CompactReply(rec.Body.Bytes())
 	if err != nil {
 		writeError(w, provider.Responses, 502, "prediction: "+err.Error())
 		return
@@ -610,69 +555,15 @@ func (s *Server) codexPrediction(w http.ResponseWriter, r *http.Request, body []
 	}
 	if !object {
 		var out []any
-		if p := predictionText(messageText(res)); p != "" {
-			out = []any{predictionItem(id, p)}
+		if p := predictionText(codex.MessageText(res)); p != "" {
+			out = []any{codex.PredictionItem(id, p)}
 		}
-		writeTitleReply(w, id, out, res.Usage)
+		codex.WriteTitleReply(w, id, out, res.Usage)
 		return
 	}
-	p, _ := predictionJSON(messageText(res))
-	writeTitleReply(w, id, []any{predictionItem(id, p)}, res.Usage)
+	p, _ := predictionJSON(codex.MessageText(res))
+	codex.WriteTitleReply(w, id, []any{codex.PredictionItem(id, p)}, res.Usage)
 }
-
-// predictionWantsObject is whether a composer_predictions request asks
-// for the {"suggestion": …} object: in its text.format's schema, as the
-// Codex app's hidden turn did, or in the words of the turn that asks for
-// the prediction, as the app's thread/sample prompt does ("Return only
-// JSON matching this schema: {…"suggestion"…}"). A client that asks for
-// neither wants the message itself: Orca's prompt asks for "only that
-// message", or NO_PREDICTION, and shows the text Codex's thread/sample
-// hands it as the suggestion, so {"suggestion":null} landed in its
-// composer as words (#8017). Only the turn's own input is read, from the
-// last item back to the conversation it forks: a "suggestion" quoted
-// earlier in the thread asks for nothing. A body that can't be read keeps
-// the object, the strict rule.
-func predictionWantsObject(body []byte) bool {
-	var q struct {
-		Text struct {
-			Format struct {
-				Schema struct {
-					Properties map[string]json.RawMessage `json:"properties"`
-				} `json:"schema"`
-			} `json:"format"`
-		} `json:"text"`
-		Input json.RawMessage `json:"input"`
-	}
-	if json.Unmarshal(body, &q) != nil {
-		return true
-	}
-	if _, ok := q.Text.Format.Schema.Properties["suggestion"]; ok {
-		return true
-	}
-	var items []map[string]any
-	if json.Unmarshal(q.Input, &items) != nil {
-		var one string
-		if json.Unmarshal(q.Input, &one) == nil {
-			return strings.Contains(one, `"suggestion"`)
-		}
-		return true
-	}
-	for i := len(items) - 1; i >= 0; i-- {
-		typ, _ := items[i]["type"].(string)
-		role, text := itemText(items[i])
-		if (typ != "" && typ != "message") || (role != "user" && role != "developer" && role != "system") {
-			break
-		}
-		if strings.Contains(text, `"suggestion"`) {
-			return true
-		}
-	}
-	return false
-}
-
-// noPredictionWord is what Orca's prompt asks for when the user is done
-// (stablyai/orca src/main/codex/structured/turns/codex-composer-predictions.ts).
-const noPredictionWord = "NO_PREDICTION"
 
 // predictionText is a model's answer to a plain-text prediction as the
 // message it predicts, its reasoning left out; "" for no prediction: no
@@ -680,30 +571,10 @@ const noPredictionWord = "NO_PREDICTION"
 // stop, as models write it, which Orca matches only bare).
 func predictionText(said string) string {
 	t := strings.TrimSpace(afterThought(strings.TrimSpace(said)))
-	if strings.EqualFold(strings.Trim(t, "\"'`*.。 \n"), noPredictionWord) {
+	if strings.EqualFold(strings.Trim(t, "\"'`*.。 \n"), codex.NoPredictionWord) {
 		return ""
 	}
 	return t
-}
-
-// noSuggestion is the reply that predicts nothing, which Codex shows as
-// no prediction.
-const noSuggestion = `{"suggestion":null}`
-
-func predictionItem(id, text string) map[string]any {
-	return map[string]any{"type": "message", "id": "msg_" + strings.TrimPrefix(id, "resp_"), "role": "assistant", "status": "completed",
-		"content": []any{map[string]any{"type": "output_text", "text": text, "annotations": []any{}}}}
-}
-
-func noPrediction(said string) string {
-	said = strings.Join(strings.Fields(said), " ")
-	if said == "" {
-		return "prediction: the model answered with no text, so Codex got no prediction"
-	}
-	if r := []rune(said); len(r) > 80 {
-		said = string(r[:80]) + "…"
-	}
-	return "prediction: no {\"suggestion\"} in the model's answer, so Codex got none: " + said
 }
 
 // predictionJSON is the model's answer as the {"suggestion": …} Codex
@@ -725,39 +596,28 @@ func predictionJSON(said string) (string, bool) {
 	}
 	var fields map[string]json.RawMessage
 	if !strings.HasPrefix(t, "{") || json.NewDecoder(strings.NewReader(t)).Decode(&fields) != nil {
-		return noSuggestion, false
+		return codex.NoSuggestion, false
 	}
 	raw, ok := fields["suggestion"]
 	if !ok {
-		return noSuggestion, false
+		return codex.NoSuggestion, false
 	}
 	var v *string
 	if json.Unmarshal(raw, &v) != nil {
-		return noSuggestion, false
+		return codex.NoSuggestion, false
 	}
 	if v == nil || strings.TrimSpace(*v) == "" {
-		return noSuggestion, true
+		return codex.NoSuggestion, true
 	}
 	b, _ := json.Marshal(map[string]string{"suggestion": strings.TrimSpace(*v)})
 	return string(b), true
-}
-
-func noSummary(said string) string {
-	said = strings.Join(strings.Fields(said), " ")
-	if said == "" {
-		return "summary: the model answered with no text, so Codex got no summary"
-	}
-	if r := []rune(said); len(r) > 80 {
-		said = string(r[:80]) + "…"
-	}
-	return "summary: no summary in the model's answer, so Codex got none: " + said
 }
 
 // summaryJSON is a model's answer to a thread_summary request as Codex
 // reads one: {"summary": "…"} on one line, with each other string its
 // shape requires (compactSummary) the model's own when its JSON gave one,
 // else the summary, cut to the schema's length. "" when it gave none.
-func summaryJSON(said string, shape titleShape) string {
+func summaryJSON(said string, shape codex.TitleShape) string {
 	t := strings.TrimSpace(said)
 	t = afterThought(t)
 	if strings.HasPrefix(t, "```") {
@@ -770,13 +630,13 @@ func summaryJSON(said string, shape titleShape) string {
 	fields := map[string]any{}
 	if strings.HasPrefix(t, "{") {
 		if json.NewDecoder(bytes.NewReader([]byte(t))).Decode(&fields) == nil {
-			if v, ok := labelled(fields, summaryLabels); ok {
+			if v, ok := codex.Labelled(fields, codex.SummaryLabels); ok {
 				t = v
 			}
 		}
 	}
 	t = strings.Join(strings.Fields(t), " ")
-	t = unlabelled(t, summaryLabels)
+	t = codex.Unlabelled(t, codex.SummaryLabels)
 	t = strings.TrimSpace(strings.Trim(strings.TrimSpace(t), "\"'`*“”‘’"))
 	if t == "" || strings.HasPrefix(t, "{") {
 		return ""
@@ -807,17 +667,6 @@ func summaryJSON(said string, shape titleShape) string {
 	return string(b)
 }
 
-func noDescription(said string) string {
-	said = strings.Join(strings.Fields(said), " ")
-	if said == "" {
-		return "description: the model answered with no text, so Codex got no description"
-	}
-	if r := []rune(said); len(r) > 80 {
-		said = string(r[:80]) + "…"
-	}
-	return "description: no description in the model's answer, so Codex got none: " + said
-}
-
 // descriptionJSON returns the model's text as the nonempty description
 // object Codex asks for. An unusable answer returns an empty string.
 func descriptionJSON(said string) string {
@@ -833,12 +682,12 @@ func descriptionJSON(said string) string {
 	if strings.HasPrefix(t, "{") {
 		fields := map[string]any{}
 		if json.NewDecoder(bytes.NewReader([]byte(t))).Decode(&fields) == nil {
-			if v, ok := labelled(fields, descriptionLabels); ok {
+			if v, ok := codex.Labelled(fields, codex.DescriptionLabels); ok {
 				t = v
 			}
 		}
 	}
-	t = unlabelled(strings.TrimSpace(t), descriptionLabels)
+	t = codex.Unlabelled(strings.TrimSpace(t), codex.DescriptionLabels)
 	t = strings.TrimSpace(strings.Trim(strings.TrimSpace(t), "\"`'"))
 	if t == "" || strings.HasPrefix(t, "{") {
 		return ""
@@ -847,30 +696,16 @@ func descriptionJSON(said string) string {
 	return string(b)
 }
 
-// messageText is the text of a reply's messages, its reasoning left out.
-func messageText(res compactResult) string {
-	var said strings.Builder
-	for _, o := range res.Output {
-		if o.Type != "message" {
-			continue
-		}
-		for _, c := range o.Content {
-			said.WriteString(c.Text)
-		}
-	}
-	return said.String()
-}
-
 // titleCallItems is a title reply's calls of the title hook's tool
-// (codexTitleTool) as Responses function_call items: call_id, name and
+// (codex.TitleTool) as Responses function_call items: call_id, name and
 // arguments as the model made them, the item id minted as a normal turn's
 // is (itemPrefix). The wrapper rebuilds the reply by hand and dropped
 // them, so a hook never saw its tool called (#4942). A call of any other
 // tool is no title, and is not handed to Codex on its title thread.
-func titleCallItems(out []compactOutput) []any {
+func titleCallItems(out []codex.CompactOutput) []any {
 	var items []any
 	for _, o := range out {
-		if o.Type != "function_call" || o.Name != codexTitleTool {
+		if o.Type != "function_call" || o.Name != codex.TitleTool {
 			continue
 		}
 		callID := o.CallID
@@ -883,20 +718,6 @@ func titleCallItems(out []compactOutput) []any {
 		items = append(items, item)
 	}
 	return items
-}
-
-// noTitle is why an answer to a title request gave Codex no title: what
-// the Routing and Usage views say of it, with the start of what the model
-// said.
-func noTitle(said string) string {
-	said = strings.Join(strings.Fields(said), " ")
-	if said == "" {
-		return "title: the model answered with no text, so Codex got no title"
-	}
-	if r := []rune(said); len(r) > 80 {
-		said = string(r[:80]) + "…"
-	}
-	return "title: no title in the model's answer, so Codex got none: " + said
 }
 
 // codexTitleOff answers a title request with no title, sending it nowhere:
@@ -914,7 +735,7 @@ func (s *Server) codexTitleOff(w http.ResponseWriter, r *http.Request, body []by
 // was, answered by magpie.
 func (s *Server) sentNowhere(w http.ResponseWriter, r *http.Request, body []byte, who, why string, out []any) {
 	s.answeredHere(r, provider.Responses, body, who, why, func() {
-		writeTitleReply(w, fmt.Sprintf("resp_magpie_%d", time.Now().UnixNano()), out, nil)
+		codex.WriteTitleReply(w, fmt.Sprintf("resp_magpie_%d", time.Now().UnixNano()), out, nil)
 	})
 }
 
@@ -946,130 +767,12 @@ func (s *Server) answeredHere(r *http.Request, from provider.Protocol, body []by
 		Kind: kind, Endpoint: r.URL.Path})
 }
 
-// writeTitleReply streams a finished Responses reply with these output
-// items, as the ChatGPT backend streams one to Codex.
-func writeTitleReply(w http.ResponseWriter, id string, out []any, used json.RawMessage) {
-	writeTitleEnd(w, id, out, used, "completed", nil)
-}
-
-// writeTitleEnd streams a Responses reply that ended so: "completed", or
-// "incomplete" for why in details, the one terminal event
-// response.<status>.
-func writeTitleEnd(w http.ResponseWriter, id string, out []any, used json.RawMessage, status string, details json.RawMessage) {
-	if out == nil {
-		out = []any{}
-	}
-	done := map[string]any{"id": id, "object": "response", "status": status, "output": out}
-	if len(used) > 0 {
-		done["usage"] = used
-	}
-	if status != "completed" {
-		if len(details) == 0 || string(details) == "null" {
-			details = json.RawMessage(`{"reason":"unknown"}`)
-		}
-		done["incomplete_details"] = details
-	}
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	w.WriteHeader(200)
-	evs := []map[string]any{{"type": "response.created", "response": map[string]any{"id": id, "object": "response", "status": "in_progress", "output": []any{}}}}
-	for i, it := range out {
-		evs = append(evs, map[string]any{"type": "response.output_item.added", "output_index": i, "item": it},
-			map[string]any{"type": "response.output_item.done", "output_index": i, "item": it})
-	}
-	evs = append(evs, map[string]any{"type": "response." + status, "response": done})
-	for _, ev := range evs {
-		b, _ := json.Marshal(ev)
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev["type"], b)
-	}
-	if f, ok := w.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-// titleShape is the object a title request's text.format asks for: its
-// string properties' bounds and which are required. Codex 0.160's TUI asks
-// for {"title"} alone; another of its builds for a description beside the
-// title, both required and nothing else allowed (#743: magpie gave it the
-// title alone, so it kept the first message as the thread's name).
-type titleShape struct {
-	Properties map[string]struct {
-		Type      string `json:"type"`
-		MaxLength int    `json:"maxLength"`
-	} `json:"properties"`
-	Required []string `json:"required"`
-}
-
-// titleShapeOf is the shape a Responses request's text.format.schema asks
-// for, the zero shape (a title) when it names none.
-func titleShapeOf(body []byte) titleShape {
-	var q struct {
-		Text struct {
-			Format struct {
-				Schema titleShape `json:"schema"`
-			} `json:"format"`
-		} `json:"text"`
-	}
-	json.Unmarshal(body, &q)
-	return q.Text.Format.Schema
-}
-
-// The labels a model may put its answer under, as a key of its JSON or
-// before a colon, in English or in the conversation's language: Codex asks
-// for the title, the description and the summary in that language.
-var (
-	titleLabels       = []string{"title", "标题", "標題", "题目", "題目", "タイトル", "見出し", "제목"}
-	descriptionLabels = []string{"description", "描述", "说明", "說明", "説明", "설명"}
-	summaryLabels     = []string{"summary", "摘要", "总结", "總結", "要約", "요약"}
-)
-
-// unlabelled is t without a label of labels at its start, case aside,
-// when a colon of either width follows it. A label alone, or a word that
-// starts with one (标题党), stays.
-func unlabelled(t string, labels []string) string {
-	for _, label := range labels {
-		if len(t) < len(label) || !strings.EqualFold(t[:len(label)], label) {
-			continue
-		}
-		rest := strings.TrimLeft(t[len(label):], " ")
-		if after, ok := strings.CutPrefix(rest, ":"); ok {
-			return strings.TrimSpace(after)
-		}
-		if after, ok := strings.CutPrefix(rest, "："); ok {
-			return strings.TrimSpace(after)
-		}
-	}
-	return t
-}
-
-// labelled is the string fields holds under one of labels: an exact key
-// first, in labels' order ("title" before "标题"), then a key that differs
-// only in case, the first in sorted order, so the answer never depends on
-// Go's map order. An exact key holding "" is that answer.
-func labelled(fields map[string]any, labels []string) (string, bool) {
-	for _, label := range labels {
-		if v, ok := fields[label].(string); ok {
-			return v, true
-		}
-	}
-	keys := slices.Sorted(maps.Keys(fields))
-	for _, label := range labels {
-		for _, k := range keys {
-			if v, ok := fields[k].(string); ok && strings.EqualFold(k, label) {
-				return v, true
-			}
-		}
-	}
-	return "", false
-}
-
 // titleJSON is a model's answer to a title request as Codex reads one:
 // {"title": "…"}, with each other string its shape requires. Codex asks
 // for that shape in the request's text.format, which a model behind
 // another API never sees, and so may answer with the title alone, in
 // quotes, or in a code fence. "" when it gave none.
-func titleJSON(said string, shape titleShape) string {
+func titleJSON(said string, shape codex.TitleShape) string {
 	t := strings.TrimSpace(said)
 	// a reasoning model's thoughts, where its API leaves them in the text
 	t = afterThought(t)
@@ -1083,7 +786,7 @@ func titleJSON(said string, shape titleShape) string {
 	fields := map[string]any{}
 	if strings.HasPrefix(t, "{") {
 		if json.NewDecoder(bytes.NewReader([]byte(t))).Decode(&fields) == nil {
-			if v, ok := labelled(fields, titleLabels); ok {
+			if v, ok := codex.Labelled(fields, codex.TitleLabels); ok {
 				t = v
 			}
 		}
@@ -1095,7 +798,7 @@ func titleJSON(said string, shape titleShape) string {
 			break
 		}
 	}
-	t = unlabelled(t, titleLabels)
+	t = codex.Unlabelled(t, codex.TitleLabels)
 	t = strings.TrimSpace(strings.Trim(strings.TrimSpace(t), "\"'`*#“”‘’"))
 	if t == "" || strings.HasPrefix(t, "{") {
 		return ""

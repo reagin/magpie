@@ -14,6 +14,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -29,7 +30,7 @@ import (
 // Discord, a Codex session of many screenshots), Anthropic's 32 MB
 // request_too_large, DeepSeek's 413 — every turn and every compaction was
 // refused, the same body asked again until the compaction guard held it
-// (compactFails), and the conversation could neither compact nor go on.
+// (codex.CompactFails), and the conversation could neither compact nor go on.
 //
 // A refusal that says the body is too large (byteCapRefusal) teaches the
 // provider's cap: the one it states, or else three quarters of what was
@@ -372,7 +373,7 @@ func latestUser(to provider.Protocol, items []gjson.Result) int {
 			}
 			return true
 		})
-		if own && strings.TrimSpace(said) != strings.TrimSpace(codexCompactPrompt) {
+		if own && strings.TrimSpace(said) != strings.TrimSpace(codex.CompactPrompt) {
 			return i
 		}
 	}

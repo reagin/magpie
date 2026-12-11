@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -94,7 +95,7 @@ func TestCodexLeavingGoneGroupCompactsLocally(t *testing.T) {
 		`{"type":"compaction_trigger"}]}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
-	req.Header.Set(turnMetadataHeader, meta)
+	req.Header.Set(codex.TurnMetadataHeader, meta)
 	New().Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "response.completed") {
 		t.Fatalf("compaction on a gone group: %d %s", rec.Code, rec.Body.String())

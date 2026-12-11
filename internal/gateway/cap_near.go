@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -159,7 +160,7 @@ func capWatched(c candidate) (provider.Allowance, provider.WindowCaps, bool) {
 		return nil, provider.WindowCaps{}, false
 	}
 	caps := provider.HoldCaps(c.p, a.Agent, a.User)
-	if a.Agent == "codex" && freeOnChatGPT(c.model, a.Plan) {
+	if a.Agent == "codex" && codex.FreeOnChatGPT(c.model, a.Plan) {
 		return nil, provider.WindowCaps{}, false // spends nothing a cap keeps (capHeld)
 	}
 	if !caps.Holds() {

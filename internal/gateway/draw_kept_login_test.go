@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -18,7 +19,7 @@ import (
 // the signed-in account, whose image allowance is spent, is not asked
 // first (Richyisaflower on X).
 func TestDrawingFollowsThePoolNotTheKeptLogin(t *testing.T) {
-	for _, path := range []string{"/v1/images/generations", CodexPath + "/images/generations"} {
+	for _, path := range []string{"/v1/images/generations", codex.CodexPath + "/images/generations"} {
 		t.Run(path, func(t *testing.T) { drawingFollowsThePool(t, path) })
 	}
 }
@@ -67,9 +68,9 @@ func drawingFollowsThePool(t *testing.T, path string) {
 		r := httptest.NewRequest("POST", path, strings.NewReader(`{"model":"gpt-image-2","prompt":"a magpie"}`))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("User-Agent", "codex_cli_rs/0.130.0")
-		if strings.HasPrefix(path, CodexPath) {
+		if strings.HasPrefix(path, codex.CodexPath) {
 			// as Codex sends it, signed in to acct-1
-			tok, _, _ := codexSignInToken()
+			tok, _, _ := codex.SignInToken()
 			r.Header.Set("Authorization", "Bearer "+tok)
 			r.Header.Set("Chatgpt-Account-Id", "acct-1")
 		}
@@ -100,10 +101,10 @@ func TestCodexImagesRelayedWithTheSignInAlone(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = was }()
-	r := httptest.NewRequest("POST", CodexPath+"/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"a magpie"}`))
+	r := httptest.NewRequest("POST", codex.CodexPath+"/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"a magpie"}`))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("User-Agent", "codex_cli_rs/0.130.0")
-	tok, _, _ := codexSignInToken()
+	tok, _, _ := codex.SignInToken()
 	r.Header.Set("Authorization", "Bearer "+tok)
 	r.Header.Set("Chatgpt-Account-Id", "acct-1")
 	New().Handler().ServeHTTP(httptest.NewRecorder(), r)

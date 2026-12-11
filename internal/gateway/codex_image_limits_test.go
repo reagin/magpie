@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -18,9 +19,9 @@ import (
 func forgetImageHeard(t *testing.T) {
 	t.Helper()
 	clear := func() {
-		codexImageHeard.Lock()
-		codexImageHeard.m = map[string]provider.CodexLimit{}
-		codexImageHeard.Unlock()
+		codex.ImageHeard.Lock()
+		codex.ImageHeard.M = map[string]provider.CodexLimit{}
+		codex.ImageHeard.Unlock()
 	}
 	clear()
 	t.Cleanup(clear)
@@ -78,9 +79,9 @@ func TestCodexImageRowFromA200sHeaders(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 	var mu sync.Mutex
 	var chat []provider.CodexLimit
-	old := noteCodexLimits
-	noteCodexLimits = func(_, _ string, ls []provider.CodexLimit) { mu.Lock(); chat = append(chat, ls...); mu.Unlock() }
-	t.Cleanup(func() { noteCodexLimits = old })
+	old := codex.NoteCodexLimits
+	codex.NoteCodexLimits = func(_, _ string, ls []provider.CodexLimit) { mu.Lock(); chat = append(chat, ls...); mu.Unlock() }
+	t.Cleanup(func() { codex.NoteCodexLimits = old })
 
 	noImageRow(t, "me@example.com", "before any drawing")
 	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie","size":"1024x1024"}`)
@@ -174,7 +175,7 @@ func TestCodexRelayedImageWindowHeard(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"a magpie"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/images/generations", strings.NewReader(`{"model":"gpt-image-2","prompt":"a magpie"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("chatgpt-account-id", "acct-1")

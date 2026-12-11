@@ -7,16 +7,13 @@ package gateway
 
 import (
 	"context"
-	"log"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// autoResetTimeout bounds the look at an account's week and the reset.
-var autoResetTimeout = 20 * time.Second
 
 // autoReset spends a reset of one of cands' Codex accounts, c — the last
 // one, just out of its allowance — first: only when every other one of
@@ -46,7 +43,7 @@ func (s *Server) autoReset(ctx context.Context, cands []candidate, c candidate, 
 			continue
 		}
 		seen[x.restKey()] = true
-		if out, ok := autoResetOf(ctx, a.Agent, a.User); ok {
+		if out, ok := codex.AutoResetOf(ctx, a.Agent, a.User); ok {
 			s.Unrest(x.restKey())
 			x.capped = nil // its windows started again: held no more
 			x.letPast = true
@@ -63,32 +60,11 @@ func (s *Server) autoResetSignedIn(ctx context.Context) (string, provider.ResetO
 	if !ok || !provider.AutoResetsWeek("codex", who) {
 		return "", provider.ResetOutcome{}, false
 	}
-	out, ok := autoResetOf(ctx, "codex", who)
+	out, ok := codex.AutoResetOf(ctx, "codex", who)
 	if ok {
 		s.Unrest("codex@" + strings.ToLower(who))
 	}
 	return who, out, ok
-}
-
-// autoResetOf spends one of agent's account user's resets if its rules
-// let it, and says whether the windows started again.
-func autoResetOf(ctx context.Context, agent, user string) (provider.ResetOutcome, bool) {
-	ctx, cancel := context.WithTimeout(ctx, autoResetTimeout)
-	defer cancel()
-	out, err := provider.AutoUseCodexReset(ctx, user)
-	who := user // the log names it as the user does, and by its own name
-	if n := provider.AccountLabelOf(agent, user); n != "" {
-		who = n + " (" + user + ")"
-	}
-	switch {
-	case err != nil:
-		log.Printf("%s reset for %s not used: %v", agent, who, err)
-	case out.Code == "reset":
-		log.Printf("%s reset used for %s, its week used up: %s", agent, who, out.Text())
-	case out.Code != "":
-		log.Printf("%s reset for %s not used: %s", agent, who, out.Text())
-	}
-	return out, err == nil && out.Code == "reset"
 }
 
 // unhold moves the account c of a plan's left, held as it won't spend its
@@ -123,7 +99,7 @@ func (s *Server) resetBeforeCredits(ctx context.Context, c candidate) (provider.
 	if al, ok := c.allowance(); !ok || !spendsCredits(c.p, al) || !al.WeekUsedUp(time.Now()) {
 		return provider.ResetOutcome{}, false
 	}
-	out, ok := autoResetOf(ctx, a.Agent, a.User)
+	out, ok := codex.AutoResetOf(ctx, a.Agent, a.User)
 	if ok {
 		s.Unrest(c.restKey())
 	}
@@ -144,7 +120,7 @@ func (s *Server) resetBeforeCreditsOn(ctx context.Context, on *provider.Provider
 	if !signed || !provider.AutoResetsWeek("codex", who) || !relayOnCredits(nil) || !allowances("codex")[who].WeekUsedUp(time.Now()) {
 		return "", provider.ResetOutcome{}, false
 	}
-	if out, ok = autoResetOf(ctx, "codex", who); ok {
+	if out, ok = codex.AutoResetOf(ctx, "codex", who); ok {
 		s.Unrest("codex@" + strings.ToLower(who))
 	}
 	return who, out, ok

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 )
 
 // A gateway key's MaxConcurrency (young02036 on Discord: providers have
@@ -59,10 +60,10 @@ var keySlotRoutes = map[string]keySlotKind{
 	"POST /api/generate":                            keySlotLazy,
 	"POST /v1beta/models/{call...}":                 keySlotLazy,
 	"POST " + interactionsPath:                      keySlotLazy,
-	CodexPath + "/":                                 keySlotLazy,
+	codex.CodexPath + "/":                           keySlotLazy,
 	"POST /v1/systemone":                            keySlotEager,
-	"POST /v1" + AlphaSearchPath:                    keySlotEager,
-	"POST " + AlphaSearchPath:                       keySlotEager,
+	"POST /v1" + codex.AlphaSearchPath:              keySlotEager,
+	"POST " + codex.AlphaSearchPath:                 keySlotEager,
 	"POST /v1/images/generations":                   keySlotEager,
 	"POST /images/generations":                      keySlotEager,
 	"POST /v1/images/edits":                         keySlotEager,

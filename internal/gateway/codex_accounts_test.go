@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -221,7 +222,7 @@ func TestCodexPausedOwnAccountNotCompactedOn(t *testing.T) {
 		t.Helper()
 		tried, auths, paths, own = nil, nil, nil, nil
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","input":[{"type":"message","role":"user","content":"ping"}]}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","input":[{"type":"message","role":"user","content":"ping"}]}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("x-openai-codex-luna-reserve", "true")
@@ -251,7 +252,7 @@ func TestCodexPausedOwnAccountNotCompactedOn(t *testing.T) {
 		}
 		tried = nil
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","input":[]}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","input":[]}`))
 		req.Header.Set("Authorization", "Bearer "+secrets[0])
 		New().Handler().ServeHTTP(rec, req)
 		return rec.Code
@@ -312,7 +313,7 @@ func TestGatewayKeyAccountsHoldCodexOwnModel(t *testing.T) {
 	post := func(secret string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 		req.Header.Set("Authorization", "Bearer "+secret)
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -386,7 +387,7 @@ func TestGatewayKeyAccountsHoldCodexCompact(t *testing.T) {
 	post := func(secret string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses/compact", strings.NewReader(compact))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses/compact", strings.NewReader(compact))
 		req.Header.Set("Authorization", "Bearer "+secret)
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -481,7 +482,7 @@ func TestGatewayKeyCompactOnCodexAPIKey(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"x"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"x"}`))
 	req.Header.Set("Authorization", "Bearer "+secrets[0])
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || strings.Join(asked, ",") != "/responses/compact gpt-5.5" {
@@ -520,7 +521,7 @@ func TestGatewayKeyModelsHoldCodexOwnModel(t *testing.T) {
 	post := func(secret string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 		req.Header.Set("Authorization", "Bearer "+secret)
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -574,7 +575,7 @@ func TestCodexOwnModelRelayedForAFreeKey(t *testing.T) {
 	s := New()
 	_, secrets := newCaller(t, "Free")
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer "+secrets[0])
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
@@ -635,7 +636,7 @@ func TestCodexPoolForwardsCodexHeaders(t *testing.T) {
 
 	s := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.155.1")
@@ -727,7 +728,7 @@ func TestCodexPoolTurnStateStaysWithItsAccount(t *testing.T) {
 			body += `,"client_metadata":{"thread_id":"th-1","turn_id":"` + turn + `"}`
 		}
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body+"}"))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body+"}"))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("User-Agent", "codex_cli_rs/0.165.0")
@@ -790,7 +791,7 @@ func TestCallKind(t *testing.T) {
 		"Authorization": false, "chatgpt-account-id": false, "x-oai-attestation": false,
 		"x-openai-actor-authorization": false, "User-Agent": false, "Cookie": false,
 	} {
-		if codexHeader(k) != want {
+		if codex.CodexHeader(k) != want {
 			t.Errorf("codexHeader(%q) = %v", k, !want)
 		}
 	}
@@ -828,7 +829,7 @@ func TestCodexPoolSaysTheClientsVersion(t *testing.T) {
 
 	s := New()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("originator", "codex_cli_rs")
@@ -890,7 +891,7 @@ func TestCodexPoolKeepsUltrafast(t *testing.T) {
 	for _, tier := range []string{"ultrafast", "priority", "flex"} {
 		tiers = nil
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping","service_tier":"`+tier+`"}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping","service_tier":"`+tier+`"}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("User-Agent", "codex_cli_rs/0.160.1")
@@ -927,7 +928,7 @@ func TestCodexReviewPassesAnAccountsModelList(t *testing.T) {
 	}
 	post := func(model, kind string) (int, string) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"`+model+`","stream":true,"input":"ping"}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"`+model+`","stream":true,"input":"ping"}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		if kind != "" {

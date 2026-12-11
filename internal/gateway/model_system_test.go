@@ -11,6 +11,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -126,7 +127,7 @@ func TestModelSystemNotOnMagpiesOwnAsks(t *testing.T) {
 	if !magpiesOwnAsk(r.WithContext(ownAsk(r.Context()))) {
 		t.Error("search and vision stand-ins are sent it")
 	}
-	if !magpiesOwnAsk(r.WithContext(context.WithValue(r.Context(), titleCheckKey{}, func(string) string { return "" }))) {
+	if !magpiesOwnAsk(r.WithContext(context.WithValue(r.Context(), codex.TitleCheckKey{}, func(string) string { return "" }))) {
 		t.Error("a title is sent it")
 	}
 	cl := httptest.NewRequest("POST", "/v1/chat/completions", nil)

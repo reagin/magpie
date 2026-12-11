@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -70,9 +71,10 @@ func TestCopilotInputEnumRefusalIsNarrow(t *testing.T) {
 		{"message outside enum", 400, `{"error":{"message":"Invalid value: 'ultra'. Supported values are: 'low', 'high'. The 'message' field is valid."}}`, nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := &recorder{status: tc.status}
-			rec.body.WriteString(tc.body)
-			if got := inputKindRefused(rec, tc.err); got != tc.want {
+			rec := codex.NewRecorder()
+			rec.Status = tc.status
+			rec.Body.WriteString(tc.body)
+			if got := codex.InputKindRefused(rec, tc.err); got != tc.want {
 				t.Errorf("input kind refusal = %t, want %t: %s", got, tc.want, tc.body)
 			}
 		})

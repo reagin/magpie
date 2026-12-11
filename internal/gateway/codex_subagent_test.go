@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -71,7 +72,7 @@ func codexAsks(s *Server, model, kind, input string) *httptest.ResponseRecorder 
 func codexAsksIn(s *Server, session, model, kind, input string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	body := `{"model":"` + model + `","stream":true,"input":[` + input + `]}`
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.159.0 (Mac OS 26.2.0; arm64)")
@@ -103,7 +104,7 @@ func TestCodexSubagentPutOnTheModelSet(t *testing.T) {
 		t.Fatalf("ChatGPT was asked for %v, not gpt-6-astra", got)
 	}
 	r := lastRoute(s)
-	if r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: "gpt-5.5", To: "codex/gpt-6-astra"}) || r.Model != "gpt-5.5" || r.Kind != "collab_spawn" {
+	if r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: "gpt-5.5", To: "codex/gpt-6-astra"}) || r.Model != "gpt-5.5" || r.Kind != "collab_spawn" {
 		t.Fatalf("trace: model %q kind %q subagent %+v", r.Model, r.Kind, r.Subagent)
 	}
 }
@@ -130,7 +131,7 @@ func TestCodexSubagentOnAnotherProviderPutOnTheModelSet(t *testing.T) {
 		t.Fatalf("the relay was asked %d times", n)
 	}
 	r := lastRoute(s)
-	if r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: "third/gpt-6-astra", To: "codex/gpt-6-astra"}) || r.Model != "third/gpt-6-astra" {
+	if r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: "third/gpt-6-astra", To: "codex/gpt-6-astra"}) || r.Model != "third/gpt-6-astra" {
 		t.Fatalf("trace: model %q subagent %+v", r.Model, r.Subagent)
 	}
 }
@@ -209,7 +210,7 @@ func TestCodexSubagentModelHeldKeyKeepsTheAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[`+sealedTaskFernet+`]}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[`+sealedTaskFernet+`]}`))
 	req.Header.Set("Authorization", "Bearer "+secrets[0])
 	req.Header.Set("User-Agent", "codex_cli_rs/0.159.0 (Mac OS 26.2.0; arm64)")
 	req.Header.Set("x-openai-subagent", "collab_spawn")

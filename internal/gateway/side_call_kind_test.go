@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -31,7 +32,7 @@ func TestCallKindThreadSource(t *testing.T) {
 		}
 	}
 	for _, meta := range []string{"", "{", `{"thread_source":"subagent"}`, `{"turn_id":"t"}`} {
-		if got := threadSource(meta); got != "" {
+		if got := codex.ThreadSource(meta); got != "" {
 			t.Errorf("threadSource(%q) = %q", meta, got)
 		}
 	}

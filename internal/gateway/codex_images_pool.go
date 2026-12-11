@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -21,7 +22,7 @@ import (
 // False leaves the call to the relay: an API key, a request signed by an
 // account magpie doesn't have, one named account, or a sign-in alone.
 func (s *Server) codexDrawsOnPool(w http.ResponseWriter, r *http.Request, rest string, body []byte) bool {
-	if apiKey(r.Header) || r.Header.Get(AccountHeader) != "" {
+	if codex.ApiKey(r.Header) || r.Header.Get(AccountHeader) != "" {
 		return false
 	}
 	if acct := r.Header.Get("chatgpt-account-id"); acct != "" && acct != provider.CodexSignedInAccount() {
@@ -38,7 +39,7 @@ func (s *Server) codexDrawsOnPool(w http.ResponseWriter, r *http.Request, rest s
 	if strings.Contains(model, "/") || !strings.Contains(r.Header.Get("Content-Type"), "json") {
 		return false
 	}
-	body = withModel(body, "codex/"+model)
+	body = codex.WithModel(body, "codex/"+model)
 	r2 := r.Clone(r.Context())
 	r2.URL.Path, r2.URL.RawPath = "/v1"+rest, ""
 	r2.RequestURI = ""

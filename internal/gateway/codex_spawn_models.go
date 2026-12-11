@@ -2,15 +2,14 @@ package gateway
 
 import (
 	"cmp"
-	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 )
 
 // Codex's spawn_agent tool names only the first five models of its
@@ -27,19 +26,6 @@ import (
 // is answered by the ChatGPT backend in multi-agent V2, which seals its
 // subagents' tasks for a ChatGPT account alone (#619).
 
-// spawnMore heads the models spawnAgentModels adds to spawn_agent's
-// description; one that has it already is left as it is. It goes upstream
-// with the rest of the prompt, to OpenAI too when the lead is a ChatGPT
-// account, so it stays neutral: it names neither magpie nor Codex's limit,
-// and says nothing of who the agent is.
-const spawnMore = "More models that may be set as `model`:"
-
-// spawnMost is the most models spawnAgentModels adds, to keep the tool's
-// description in bounds.
-const spawnMost = 200
-
-type spawnChoice struct{ slug, name string }
-
 // spawnAgentModels is body, a Codex request at CodexPath (codexPath) or at
 // /v1/responses (Codex with magpie as its model provider), with its
 // spawn_agent tool naming every model of the catalog that Codex was handed
@@ -47,7 +33,7 @@ type spawnChoice struct{ slug, name string }
 func spawnAgentModels(r *http.Request, body []byte, lead string, codexPath bool) []byte {
 	listed := fastjson.BodyHas(body, `"spawn_agent"`) && fastjson.BodyHas(body, "Available model overrides")
 	codeMode := fastjson.BodyHas(body, "ALL_TOOLS") && codexcat.V1()
-	if !listed && !hasSpawnCatalog(body) && !codeMode {
+	if !listed && !codex.HasSpawnCatalog(body) && !codeMode {
 		return body
 	}
 	choices := spawnChoices(r, lead, codexPath)
@@ -56,9 +42,9 @@ func spawnAgentModels(r *http.Request, body []byte, lead string, codexPath bool)
 		// outside the calling gateway key's own catalog in Code Mode.
 		allowed := make(map[string]bool)
 		for _, c := range spawnChoices(r, lead, false) {
-			allowed[c.slug] = true
+			allowed[c.Slug] = true
 		}
-		choices = slices.DeleteFunc(choices, func(c spawnChoice) bool { return !allowed[c.slug] })
+		choices = slices.DeleteFunc(choices, func(c codex.SpawnChoice) bool { return !allowed[c.Slug] })
 	}
 	if len(choices) == 0 {
 		return body
@@ -75,7 +61,7 @@ func spawnAgentModels(r *http.Request, body []byte, lead string, codexPath bool)
 	}
 	set := map[string][]byte{}
 	if found {
-		if t, ok := moreSpawnTools(tools, choices); ok {
+		if t, ok := codex.MoreSpawnTools(tools, choices); ok {
 			set["tools"] = t
 		}
 	}
@@ -91,271 +77,23 @@ func spawnAgentModels(r *http.Request, body []byte, lead string, codexPath bool)
 	// features.model_catalog_in_context the models are in a
 	// <model_catalog> developer message, not in spawn_agent at all
 	// (@m0eaki on X, Codex 0.169).
-	if input, found, _ := fastjson.TopMember(body, "input"); found && (fastjson.BodyHas(input, "tool_search_output") || fastjson.BodyHas(input, "additional_tools") || hasSpawnCatalog(input)) {
-		if in, ok := moreSpawnInput(input, choices); ok {
+	if input, found, _ := fastjson.TopMember(body, "input"); found && (fastjson.BodyHas(input, "tool_search_output") || fastjson.BodyHas(input, "additional_tools") || codex.HasSpawnCatalog(input)) {
+		if in, ok := codex.MoreSpawnInput(input, choices); ok {
 			set["input"] = in
 		}
 	}
 	if len(set) == 0 {
 		return body
 	}
-	return withMembers(body, set)
-}
-
-// moreSpawnInput is input, a request's input list, with each
-// inline or search tool list naming choices too; false when there is
-// none to widen. Only those items are decoded and written again.
-func moreSpawnInput(input []byte, choices []spawnChoice) ([]byte, bool) {
-	raw := fastjson.Trim(input)
-	if len(raw) == 0 || raw[0] != '[' {
-		return input, false
-	}
-	var out []byte
-	last := 0
-	i := fastjson.SkipSpace(raw, 1)
-	for raw[i] != ']' {
-		at := i
-		i = fastjson.SkipValue(raw, i)
-		if el := raw[at:i]; el[0] == '{' && (fastjson.BodyHas(el, "tool_search_output") || fastjson.BodyHas(el, "additional_tools") || hasSpawnCatalog(el)) {
-			if it, ok := moreSpawnItem(el, choices); ok {
-				out = append(append(out, raw[last:at]...), it...)
-				last = i
-			}
-		}
-		if i = fastjson.SkipSpace(raw, i); raw[i] == ',' {
-			i = fastjson.SkipSpace(raw, i+1)
-		}
-	}
-	if out == nil {
-		return input, false
-	}
-	return append(out, raw[last:]...), true
-}
-
-// moreSpawnItem is el, an input item, when it is a tool_search_output or
-// an additional_tools item whose spawn_agent can name more choices, or a
-// developer message with Codex's <model_catalog>, written again naming
-// them.
-func moreSpawnItem(el []byte, choices []spawnChoice) ([]byte, bool) {
-	var it map[string]json.RawMessage
-	if json.Unmarshal(el, &it) != nil {
-		return nil, false
-	}
-	var kind, role string
-	json.Unmarshal(it["type"], &kind)
-	json.Unmarshal(it["role"], &role)
-	if kind == "message" && role == "developer" {
-		return moreSpawnCatalog(it, choices)
-	}
-	if kind != "tool_search_output" && kind != "additional_tools" {
-		return nil, false
-	}
-	tools, ok := moreSpawnTools(it["tools"], choices)
-	if !ok {
-		return nil, false
-	}
-	it["tools"] = tools
-	return fastjson.RawOf(it), true
-}
-
-// withMembers is body, a valid JSON object, with the members set names
-// given set's values, every other byte of it as it was (a name the body
-// has twice is given the value at both).
-func withMembers(body []byte, set map[string][]byte) []byte {
-	raw := fastjson.Trim(body)
-	out := make([]byte, 0, len(raw)+len(set["tools"])+len(set["input"]))
-	last := 0
-	fastjson.EachMemberAt(raw, func(k0, k1, v0, v1 int) bool {
-		name, ok := fastjson.Unquote(raw[k0:k1])
-		if v, has := set[name]; ok && has {
-			out = append(append(out, raw[last:v0]...), v...)
-			last = v1
-		}
-		return true
-	})
-	return append(out, raw[last:]...)
-}
-
-// moreSpawnTools is raw, a list of tools (a request's, or the ones a
-// tool_search_output hands the model), with the spawn_agent among them,
-// on its own or in Codex's collaboration namespace, naming choices too;
-// false when there is none to widen.
-func moreSpawnTools(raw json.RawMessage, choices []spawnChoice) (json.RawMessage, bool) {
-	var tools []map[string]json.RawMessage
-	if json.Unmarshal(raw, &tools) != nil {
-		return raw, false
-	}
-	changed := false
-	for _, t := range tools {
-		if moreSpawnModels(t, choices) {
-			changed = true
-			continue
-		}
-		// Codex's collaboration namespace holds it
-		var kind string
-		json.Unmarshal(t["type"], &kind)
-		var inner []map[string]json.RawMessage
-		if kind != "namespace" || json.Unmarshal(t["tools"], &inner) != nil {
-			continue
-		}
-		in := false
-		for _, it := range inner {
-			in = moreSpawnModels(it, choices) || in
-		}
-		if in {
-			t["tools"] = fastjson.RawOf(inner)
-			changed = true
-		}
-	}
-	if !changed {
-		return raw, false
-	}
-	return fastjson.RawOf(tools), true
-}
-
-// moreSpawnModels adds to t, when it is spawn_agent with a model
-// argument and Codex's list of models in its description, the choices
-// that list doesn't name.
-func moreSpawnModels(t map[string]json.RawMessage, choices []spawnChoice) bool {
-	var name, kind, desc string
-	json.Unmarshal(t["name"], &name)
-	json.Unmarshal(t["type"], &kind)
-	json.Unmarshal(t["description"], &desc)
-	// Code Mode gives the lead exec instead of a spawn_agent descriptor,
-	// and its ALL_TOOLS lookup runs in the client, which can show the
-	// short list again (#5375). Name the overrides where the lead sees
-	// exec. The note goes upstream with the prompt, so it names neither
-	// magpie nor the client's limit.
-	if name == "exec" && kind == "custom" && strings.Contains(desc, "ALL_TOOLS") && codexcat.V1() {
-		const heading = "V1 subagent model overrides:"
-		if strings.Contains(desc, heading) {
-			return false
-		}
-		var ids []string
-		seen := make(map[string]bool)
-		for _, c := range choices {
-			if !seen[c.slug] {
-				ids = append(ids, c.slug)
-				seen[c.slug] = true
-			}
-			if len(ids) == spawnMost {
-				break
-			}
-		}
-		note := heading + " When multi_agent_v1__spawn_agent is available, its model argument also accepts these catalog IDs. Include them when listing choices: " + string(fastjson.RawOf(ids))
-		if settings.Shared().CodexSubagentModel != "" {
-			note += ". A fixed subagent model is configured and takes precedence over the requested model."
-		}
-		t["description"] = fastjson.RawOf(desc + "\n\n" + note)
-		return true
-	}
-	if name != "spawn_agent" || kind != "function" || !strings.Contains(desc, "Available model overrides") || strings.Contains(desc, spawnMore) {
-		return false
-	}
-	var params struct {
-		Properties map[string]json.RawMessage `json:"properties"`
-	}
-	if json.Unmarshal(t["parameters"], &params) != nil || params.Properties["model"] == nil {
-		return false
-	}
-	lines := spawnLines(desc, choices)
-	if len(lines) == 0 {
-		return false
-	}
-	// after Codex's own list, its header's line and a "- `slug`: …" line
-	// each, ahead of the text that follows it
-	end := strings.Index(desc, "Available model overrides")
-	for {
-		nl := strings.IndexByte(desc[end:], '\n')
-		if nl < 0 {
-			end = len(desc)
-			break
-		}
-		end += nl
-		if !strings.HasPrefix(desc[end+1:], "- `") {
-			break
-		}
-		end++
-	}
-	add := "\n" + spawnMore + "\n" + strings.Join(lines, "\n")
-	t["description"] = fastjson.RawOf(desc[:end] + add + desc[end:])
-	return true
-}
-
-// spawnLines is a "- `slug`: name" line for each of choices that text,
-// Codex's list of models, doesn't name, spawnMost at most.
-func spawnLines(text string, choices []spawnChoice) []string {
-	var lines []string
-	for _, c := range choices {
-		if strings.Contains(text, "`"+c.slug+"`") {
-			continue
-		}
-		line := "- `" + c.slug + "`"
-		if c.name != "" && c.name != c.slug {
-			line += ": " + c.name
-		}
-		lines = append(lines, line)
-		if len(lines) == spawnMost {
-			break
-		}
-	}
-	return lines
-}
-
-// spawnCatalog opens the developer message part in which Codex, with
-// features.model_catalog_in_context, lists the models spawn_agent may be
-// set to (codex-rs core/src/context/world_state/model_catalog.rs), its
-// first five as well, in place of spawn_agent's description.
-const spawnCatalog = "<model_catalog>"
-
-// hasSpawnCatalog says b, JSON, may hold a <model_catalog> listing: as Codex
-// writes it, or with its angle brackets escaped, as Go's encoder writes a
-// body magpie has written again (withModel).
-func hasSpawnCatalog(b []byte) bool {
-	return fastjson.BodyHas(b, spawnCatalog) || fastjson.BodyHas(b, `\u003cmodel_catalog\u003e`)
-}
-
-// moreSpawnCatalog is it, a developer message, with each of its
-// <model_catalog> listings naming choices too, ahead of its closing tag;
-// false when it has none to widen. One saying the listing no longer
-// applies names no model and is left as it is.
-func moreSpawnCatalog(it map[string]json.RawMessage, choices []spawnChoice) ([]byte, bool) {
-	var parts []map[string]json.RawMessage
-	if json.Unmarshal(it["content"], &parts) != nil {
-		return nil, false
-	}
-	changed := false
-	for _, p := range parts {
-		var text string
-		json.Unmarshal(p["text"], &text)
-		end := strings.LastIndex(text, "</model_catalog>")
-		if !strings.HasPrefix(text, spawnCatalog) || end < 0 || !strings.Contains(text, "\n- `") || strings.Contains(text, spawnMore) {
-			continue
-		}
-		lines := spawnLines(text, choices)
-		if len(lines) == 0 {
-			continue
-		}
-		head := text[:end]
-		if !strings.HasSuffix(head, "\n") {
-			head += "\n"
-		}
-		p["text"] = fastjson.RawOf(head + spawnMore + "\n" + strings.Join(lines, "\n") + "\n" + text[end:])
-		changed = true
-	}
-	if !changed {
-		return nil, false
-	}
-	it["content"] = fastjson.RawOf(parts)
-	return fastjson.RawOf(it), true
+	return codex.WithMembers(body, set)
 }
 
 // spawnChoices is the models of the catalog Codex was handed, at CodexPath
 // or at /v1, that a subagent of a lead on lead can work on, in the
 // catalog's order.
-func spawnChoices(r *http.Request, lead string, codexPath bool) []spawnChoice {
+func spawnChoices(r *http.Request, lead string, codexPath bool) []codex.SpawnChoice {
 	sealed := !codexcat.V1() && (codexPath && !strings.Contains(lead, "/") || provider.CodexAccountModel(lead))
-	var out []spawnChoice
+	var out []codex.SpawnChoice
 	if codexPath {
 		// Codex's own, as its backend lists them to it, less the ones
 		// taken out of its list on the Agents page
@@ -367,7 +105,7 @@ func spawnChoices(r *http.Request, lead string, codexPath bool) []spawnChoice {
 		keep, narrowed := provider.CodexNativePicked()
 		leftOut := provider.CodexOwnLeftOut("")
 		type own struct {
-			spawnChoice
+			codex.SpawnChoice
 			at int
 		}
 		var owns []own
@@ -378,11 +116,11 @@ func spawnChoices(r *http.Request, lead string, codexPath bool) []spawnChoice {
 			}
 			name, _ := e["display_name"].(string)
 			at, _ := e["priority"].(float64)
-			owns = append(owns, own{spawnChoice{slug, name}, int(at)})
+			owns = append(owns, own{codex.SpawnChoice{Slug: slug, Name: name}, int(at)})
 		}
-		slices.SortFunc(owns, func(a, b own) int { return cmp.Or(a.at-b.at, strings.Compare(a.slug, b.slug)) })
+		slices.SortFunc(owns, func(a, b own) int { return cmp.Or(a.at-b.at, strings.Compare(a.Slug, b.Slug)) })
 		for _, o := range owns {
-			out = append(out, o.spawnChoice)
+			out = append(out, o.SpawnChoice)
 		}
 		if sealed {
 			return out
@@ -394,7 +132,7 @@ func spawnChoices(r *http.Request, lead string, codexPath bool) []spawnChoice {
 			backend[slug] = true
 		}
 		for _, m := range provider.CodexListedBeside(backend) {
-			out = append(out, spawnChoice{m.ID, m.Name})
+			out = append(out, codex.SpawnChoice{Slug: m.ID, Name: m.Name})
 		}
 		return out
 	}
@@ -403,7 +141,7 @@ func spawnChoices(r *http.Request, lead string, codexPath bool) []spawnChoice {
 		if sealed && !provider.CodexAccountModel(m.ID) {
 			continue
 		}
-		out = append(out, spawnChoice{m.ID, m.Name})
+		out = append(out, codex.SpawnChoice{Slug: m.ID, Name: m.Name})
 	}
 	return out
 }

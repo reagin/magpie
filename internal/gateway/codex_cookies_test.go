@@ -10,15 +10,16 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 func clearCodexJars(t *testing.T) {
 	t.Helper()
 	clean := func() {
-		codexJars.Lock()
-		clear(codexJars.byAcct)
-		codexJars.Unlock()
+		codex.Jars.Lock()
+		clear(codex.Jars.ByAcct)
+		codex.Jars.Unlock()
 	}
 	clean()
 	t.Cleanup(clean)
@@ -80,7 +81,7 @@ func TestCodexAccountSendsItsLoadBalancerCookies(t *testing.T) {
 				n := len(heads)
 				mu.Unlock()
 				rec := httptest.NewRecorder()
-				req := httptest.NewRequest("POST", CodexPath+"/responses",
+				req := httptest.NewRequest("POST", codex.CodexPath+"/responses",
 					strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("chatgpt-account-id", "acct-1")

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -126,7 +127,7 @@ func TestCodexCompactCutSummaryIsNoSummary(t *testing.T) {
 			f := &fake{t: t, reply: cut}
 			setup(t, provider.Responses, f)
 			code, body := codexPost(t, compact404Request)
-			if code < 400 || strings.Contains(body, magpieCompaction) {
+			if code < 400 || strings.Contains(body, codex.MagpieCompaction) {
 				t.Fatalf("%d %s", code, body)
 			}
 		})
@@ -163,7 +164,7 @@ func TestCodexCompactCutAloneCompactsLocally(t *testing.T) {
 	}
 }
 
-// One conversation's compaction that fails compactFailsMost times in a
+// One conversation's compaction that fails codex.CompactFailsMost times in a
 // row is answered at once after, with a 400 Codex doesn't ask again on,
 // no model asked; another conversation's still is, and one that worked
 // clears the count.
@@ -173,7 +174,7 @@ func TestCodexCompactKeepsFailingIsHeld(t *testing.T) {
 	f := &fake{t: t, reply: cutReplies(provider.Responses)["incomplete"]}
 	setup(t, provider.Responses, f)
 	s := New()
-	for i := range compactFailsMost {
+	for i := range codex.CompactFailsMost {
 		if rec := codexPostTo(s, codexCompactOf("fake/m1", "thread-1")); rec.Code < 500 {
 			t.Fatalf("try %d: %d %s", i, rec.Code, rec.Body)
 		}
@@ -193,7 +194,7 @@ func TestCodexCompactKeepsFailingIsHeld(t *testing.T) {
 	// a summary that came clears it
 	s2 := New()
 	f.reply = cutReplies(provider.Responses)["incomplete"]
-	for range compactFailsMost - 1 {
+	for range codex.CompactFailsMost - 1 {
 		codexPostTo(s2, codexCompactOf("fake/m1", "thread-3"))
 	}
 	f.reply = wholeSummary(provider.Responses)
@@ -243,7 +244,7 @@ func TestCodexCompactCutShapesCompactLocally(t *testing.T) {
 	t.Run("HTTP 502 saying more", func(t *testing.T) {
 		f := &fake{t: t, code: 502, ctype: "application/json", reply: `{"error":{"message":"` + cut + `; and the relay is down"}}`}
 		setup(t, provider.Responses, f)
-		if code, body := codexPost(t, compact404Request); code != 502 || strings.Contains(body, magpieCompaction) {
+		if code, body := codexPost(t, compact404Request); code != 502 || strings.Contains(body, codex.MagpieCompaction) {
 			t.Fatalf("%d %s", code, body)
 		}
 	})

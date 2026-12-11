@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
@@ -1274,7 +1275,7 @@ func (s *Server) drawingAccounts(r *http.Request, p provider.Provider, model, as
 // restDrawer rests the image model on c's account when the account is out
 // of its quota for it, until the reset the refusal names (Antigravity's
 // "Your quota will reset after 3h19m30s.", resetsAt), or a ChatGPT
-// account's image window's as its headers told it (imageHeardOf), else
+// account's image window's as its headers told it (codex.ImageHeardOf), else
 // quotaRest; a 429 the headers said came with that window full is out of
 // quota whatever its words. Only the model rests (restID), never the
 // account: its text models draw on allowances of their own. The next
@@ -1291,7 +1292,7 @@ func restDrawer(c candidate, code int, msg string) {
 	now := time.Now()
 	agent, user := c.p.Account.UsageAgent(), c.p.Account.User
 	// the image window a ChatGPT account's reply told (#6412)
-	heard, told := imageHeardOf(agent, user, now)
+	heard, told := codex.ImageHeardOf(agent, user, now)
 	told = told && strings.HasPrefix(c.model, codexDrawerFamily)
 	if failure(code, []byte(msg)) != failQuota && (code != http.StatusTooManyRequests || !told || heard.Used < 100) {
 		// a 429 whose words read as a short rate limit ("image limit

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -57,7 +58,7 @@ func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 		}
 		return http.Header{"X-Codex-Routing-Hint": {v}}
 	}
-	backend := CodexPath + "/responses"
+	backend := codex.CodexPath + "/responses"
 
 	// Codex signed in, its Ultrafast turn: the Pro account offering it
 	// first; when it can't answer, the Plus one at priority, said so

@@ -1,4 +1,4 @@
-package gateway
+package codex
 
 import (
 	"regexp"
@@ -23,7 +23,7 @@ func TestItemIDRefusalAsTheRegexp(t *testing.T) {
 		}
 	}
 	for _, s := range in {
-		if w, g := was.MatchString(s), itemIDRefusal([]byte(s)); w != g {
+		if w, g := was.MatchString(s), ItemIDRefusal([]byte(s)); w != g {
 			t.Errorf("%d bytes: %v, want %v", len(s), g, w)
 		}
 	}
@@ -54,7 +54,7 @@ func TestItemIDRefusalLengthTooLong(t *testing.T) {
 		{head + strings.Repeat("x", 1001) + " Expected a string with maximum length 64, but got a string with length 428 instead.", false},
 	}
 	for _, c := range in {
-		if g := itemIDRefusal([]byte(c.s)); g != c.want {
+		if g := ItemIDRefusal([]byte(c.s)); g != c.want {
 			t.Errorf("%d bytes: %v, want %v", len(c.s), g, c.want)
 		}
 	}

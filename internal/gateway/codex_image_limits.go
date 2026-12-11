@@ -3,10 +3,9 @@ package gateway
 import (
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -21,28 +20,17 @@ import (
 // kept apart from them (provider.NoteCodexLimits is never told it), and a
 // chat reply that names an image limit tells no chat window either.
 
-// imageLimitName is a limit id of the image allowance: imagegen_premium,
-// image_gen, as x-codex-active-limit or a header family names it.
-func imageLimitName(name string) bool {
-	n := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), "-", "_")
-	return strings.HasPrefix(n, "imagegen") || strings.HasPrefix(n, "image_gen")
-}
-
-// imageFamily is a header of a limit's own family's window
-// (x-imagegen-premium-primary-window-minutes), with the limit's name.
-var imageFamily = lazyre.New(`^x-(.+)-(?:primary|secondary)-window-minutes$`)
-
 // codexImageHeaderLimit is the image window h tells: of the family named
 // for the image limit first, else, when x-codex-active-limit names an
 // image limit, of the x-codex-* family; false when it tells none.
 func codexImageHeaderLimit(h http.Header, now time.Time) (provider.CodexLimit, bool) {
 	var fams []string
 	for k := range h {
-		if m := imageFamily.FindStringSubmatch(strings.ToLower(k)); m != nil && m[1] != "codex" && imageLimitName(m[1]) {
+		if m := codex.ImageFamily.FindStringSubmatch(strings.ToLower(k)); m != nil && m[1] != "codex" && codex.ImageLimitName(m[1]) {
 			fams = append(fams, m[1])
 		}
 	}
-	if imageLimitName(h.Get("x-codex-active-limit")) {
+	if codex.ImageLimitName(h.Get("x-codex-active-limit")) {
 		fams = append(fams, "codex")
 	}
 	for _, fam := range fams {
@@ -60,14 +48,7 @@ func codexImageHeaderLimit(h http.Header, now time.Time) (provider.CodexLimit, b
 	return provider.CodexLimit{}, false
 }
 
-// codexImageHeard is the image window each ChatGPT account's last reply
-// told, by agent (as its usage is read)/lower-cased user.
-var codexImageHeard = struct {
-	sync.Mutex
-	m map[string]provider.CodexLimit
-}{m: map[string]provider.CodexLimit{}}
-
-func init() { provider.ImageHeard = imageHeardOf }
+func init() { provider.ImageHeard = codex.ImageHeardOf }
 
 // heardCodexImage keeps the image window h tells of p's ChatGPT account.
 func heardCodexImage(p provider.Provider, h http.Header) {
@@ -78,17 +59,7 @@ func heardCodexImage(p provider.Provider, h http.Header) {
 	if !ok {
 		return
 	}
-	codexImageHeard.Lock()
-	codexImageHeard.m[p.Account.UsageAgent()+"/"+strings.ToLower(p.Account.User)] = l
-	codexImageHeard.Unlock()
-}
-
-// imageHeardOf is the image window a reply last told of agent's account
-// user, while it has not renewed: one with no reset said, or one past
-// it, tells nothing of now.
-func imageHeardOf(agent, user string, now time.Time) (provider.CodexLimit, bool) {
-	codexImageHeard.Lock()
-	l, ok := codexImageHeard.m[agent+"/"+strings.ToLower(user)]
-	codexImageHeard.Unlock()
-	return l, ok && l.Resets.After(now)
+	codex.ImageHeard.Lock()
+	codex.ImageHeard.M[p.Account.UsageAgent()+"/"+strings.ToLower(p.Account.User)] = l
+	codex.ImageHeard.Unlock()
 }

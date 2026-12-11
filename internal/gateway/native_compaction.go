@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
@@ -75,7 +76,7 @@ func sealedCompactions(body []byte) []string {
 		if !slices.Contains(compactionKinds, fastjson.GJSONStr(fastjson.GJSONMember(it, "type"))) {
 			return true
 		}
-		if enc := fastjson.GJSONStr(fastjson.GJSONMember(it, "encrypted_content")); enc != "" && !strings.HasPrefix(enc, magpieCompaction) {
+		if enc := fastjson.GJSONStr(fastjson.GJSONMember(it, "encrypted_content")); enc != "" && !strings.HasPrefix(enc, codex.MagpieCompaction) {
 			out = append(out, strings.Clone(enc))
 		}
 		return true
@@ -86,7 +87,7 @@ func sealedCompactions(body []byte) []string {
 		if !slices.Contains(compactionKinds, it.Get("type").Str) {
 			continue
 		}
-		if enc := it.Get("encrypted_content").Str; enc != "" && !strings.HasPrefix(enc, magpieCompaction) {
+		if enc := it.Get("encrypted_content").Str; enc != "" && !strings.HasPrefix(enc, codex.MagpieCompaction) {
 			out = append(out, enc)
 		}
 	}
@@ -614,7 +615,7 @@ func (c *compactionWatch) sealed() string {
 	fromItems := func(items []gjson.Result) {
 		for _, it := range items {
 			if slices.Contains(compactionKinds, it.Get("type").Str) {
-				if enc := it.Get("encrypted_content").Str; enc != "" && !strings.HasPrefix(enc, magpieCompaction) {
+				if enc := it.Get("encrypted_content").Str; enc != "" && !strings.HasPrefix(enc, codex.MagpieCompaction) {
 					found = enc
 				}
 			}

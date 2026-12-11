@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -71,7 +72,7 @@ func oneCodexAccount(t *testing.T, o *overloadedBackend) {
 	pause := retryPause
 	retryPause = time.Millisecond
 	t.Cleanup(func() { retryPause = pause })
-	if id, routed := codexAccounts(httptest.NewRequest("POST", CodexPath+"/responses", nil), "gpt-5.5"); routed {
+	if id, routed := codexAccounts(httptest.NewRequest("POST", codex.CodexPath+"/responses", nil), "gpt-5.5"); routed {
 		t.Fatalf("one account goes through routing as %s", id)
 	}
 }
@@ -91,8 +92,8 @@ func noneResting(t *testing.T) {
 
 // overloadHold is the one account's hold of model for an overload, and
 // its overloads in a row (noteCodexOverload).
-func overloadHold(model string) (codexHold, slowRun, bool) {
-	key := codexOverKey("me@example.com", model)
+func overloadHold(model string) (codex.Hold, slowRun, bool) {
+	key := codex.OverKey("me@example.com", model)
 	codexHolds.Lock()
 	defer codexHolds.Unlock()
 	h, ok := codexHolds.m[key]
@@ -103,9 +104,9 @@ func overloadHold(model string) (codexHold, slowRun, bool) {
 func overloadOver(model string) {
 	codexHolds.Lock()
 	defer codexHolds.Unlock()
-	key := codexOverKey("me@example.com", model)
+	key := codex.OverKey("me@example.com", model)
 	if h, ok := codexHolds.m[key]; ok {
-		h.until = time.Now().Add(-time.Second)
+		h.Until = time.Now().Add(-time.Second)
 		codexHolds.m[key] = h
 	}
 }
@@ -324,7 +325,7 @@ func TestCodexOneAccountOverloadRests(t *testing.T) {
 			if o.asked() != 3*turn || !ok || run.n != 2 {
 				t.Fatalf("after the rest: %d asks, held %v, run %d", o.asked(), ok, run.n)
 			}
-			if d1, d2 := first.until.Sub(time.Now()), second.until.Sub(time.Now()); d2 < d1*3/2 {
+			if d1, d2 := first.Until.Sub(time.Now()), second.Until.Sub(time.Now()); d2 < d1*3/2 {
 				t.Fatalf("second rest %v, the first %v", d2, d1)
 			}
 			overloadOver("gpt-5.5")

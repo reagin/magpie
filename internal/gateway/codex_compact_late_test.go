@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -49,22 +50,22 @@ func silentUpstream(t *testing.T) (asked chan struct{}) {
 
 func withCompactWithin(t *testing.T, d time.Duration) {
 	t.Helper()
-	was := compactWithin
-	compactWithin = d
-	t.Cleanup(func() { compactWithin = was })
+	was := codex.CompactWithin
+	codex.CompactWithin = d
+	t.Cleanup(func() { codex.CompactWithin = was })
 }
 
-// A summary that hasn't come by compactWithin is magpie's own, sent while
+// A summary that hasn't come by codex.CompactWithin is magpie's own, sent while
 // Codex still waits: the compaction completes, saying why, and the vendor
 // is no longer waited on.
 func TestCodexCompactLateSummaryCompactsLocallyInTime(t *testing.T) {
 	asked := silentUpstream(t)
 	withCompactWithin(t, 300*time.Millisecond)
-	// Codex's patience, far past compactWithin here as 300s is past 4m
+	// Codex's patience, far past codex.CompactWithin here as 300s is past 4m
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-late"))).WithContext(ctx)
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-late"))).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	began := time.Now()
 	New().Handler().ServeHTTP(rec, req)
@@ -89,15 +90,15 @@ func TestCodexCompactLateSummaryCompactsLocallyInTime(t *testing.T) {
 
 // A compaction Codex left before it was answered is no success: what was
 // made reached nobody, so the conversation's failures still count and its
-// compaction is held after compactFailsMost of them, rather than cleared
+// compaction is held after codex.CompactFailsMost of them, rather than cleared
 // for the next to wait as long again.
 func TestCodexCompactLeftBeforeAnsweredStillCounts(t *testing.T) {
 	asked := silentUpstream(t)
 	withCompactWithin(t, time.Minute)
 	s := New()
-	key := compactKey([]byte(codexCompactOf("fake/m1", "thread-left")))
-	for range compactFailsMost - 1 {
-		s.compactFails.failed(key, 502, "the reply ended before it was complete")
+	key := codex.CompactKey([]byte(codexCompactOf("fake/m1", "thread-left")))
+	for range codex.CompactFailsMost - 1 {
+		s.compactFails.Failed(key, 502, "the reply ended before it was complete")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -105,7 +106,7 @@ func TestCodexCompactLeftBeforeAnsweredStillCounts(t *testing.T) {
 		cancel() // Codex gives up while the vendor says nothing
 	}()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(ctx)
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	s.Handler().ServeHTTP(rec, req)
 	if strings.Contains(rec.Body.String(), "response.completed") {
@@ -115,7 +116,7 @@ func TestCodexCompactLeftBeforeAnsweredStillCounts(t *testing.T) {
 	actx, acancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer acancel()
 	again := httptest.NewRecorder()
-	areq := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(actx)
+	areq := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-left"))).WithContext(actx)
 	areq.Header.Set("Authorization", "Bearer chatgpt-token")
 	s.Handler().ServeHTTP(again, areq)
 	if again.Code != 400 || !strings.Contains(again.Body.String(), "times in a row") {

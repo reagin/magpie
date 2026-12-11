@@ -13,45 +13,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// AlphaSearchPath is where Codex's own web search, its web.run tool, goes:
-// "alpha/search" under the model provider's base URL, so /v1/alpha/search
-// on magpie's provider and CodexPath+"/alpha/search" when Codex is signed in
-// to ChatGPT. Codex offers web.run since 0.143 for a provider that sends
-// x-openai-actor-authorization, as magpie's does, on a model whose catalog
-// entry says use_responses_lite, as a ChatGPT account's do in magpie
-// (codexcat copies Codex's own entry). Unanswered, the 404 ended the turn:
-// Codex takes any failure of web.run as fatal (anton on Discord).
-const AlphaSearchPath = "/alpha/search"
-
-// alphaSearchRequest is the part of Codex's SearchRequest magpie reads; the
-// rest goes on to the ChatGPT backend as it came.
-type alphaSearchRequest struct {
-	Model    string `json:"model"`
-	Commands struct {
-		SearchQuery []alphaQuery `json:"search_query"`
-		ImageQuery  []alphaQuery `json:"image_query"`
-	} `json:"commands"`
-	Settings struct {
-		// Codex's web_search mode: false "cached", true "live"
-		ExternalWebAccess json.RawMessage `json:"external_web_access"`
-	} `json:"settings"`
-}
-
-type alphaQuery struct {
-	Q       string   `json:"q"`
-	Domains []string `json:"domains"`
-}
-
-// alphaSearchReply is Codex's SearchResponse: output is what the model is
-// shown as the tool's result.
-type alphaSearchReply struct {
-	EncryptedOutput *string `json:"encrypted_output"`
-	Output          string  `json:"output"`
-}
 
 // alphaSearch answers POST /v1/alpha/search. A ChatGPT account's model
 // goes to the ChatGPT backend's search, as Codex sends it there itself,
@@ -68,7 +33,7 @@ func (s *Server) alphaSearch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) alphaSearchBody(w http.ResponseWriter, r *http.Request, body []byte) {
-	var q alphaSearchRequest
+	var q codex.AlphaSearchRequest
 	if err := json.Unmarshal(body, &q); err != nil {
 		writeError(w, provider.Responses, http.StatusBadRequest, "magpie couldn't read the web search request: "+err.Error())
 		return
@@ -79,9 +44,9 @@ func (s *Server) alphaSearchBody(w http.ResponseWriter, r *http.Request, body []
 	}
 	note := ""
 	if ons, model := chatGPTSearchers(r, q.Model); len(ons) > 0 {
-		ts := make([]searchTarget, len(ons))
+		ts := make([]codex.SearchTarget, len(ons))
 		for i, on := range ons {
-			ts[i] = searchTarget{p: on, model: model, url: provider.CodexBase + AlphaSearchPath}
+			ts[i] = codex.SearchTarget{P: on, Model: model, Url: provider.CodexBase + codex.AlphaSearchPath}
 		}
 		answered, why := s.alphaSearchOn(w, r, body, ts)
 		if answered {
@@ -95,39 +60,19 @@ func (s *Server) alphaSearchBody(w http.ResponseWriter, r *http.Request, body []
 		if answered {
 			return
 		}
-		log.Printf("web search on %s for %s: %s", ts[0].p.Name, q.Model, why)
-		note = ts[0].p.Name + "'s web search failed (" + why + "); magpie searched in its place.\n\n"
+		log.Printf("web search on %s for %s: %s", ts[0].P.Name, q.Model, why)
+		note = ts[0].P.Name + "'s web search failed (" + why + "); magpie searched in its place.\n\n"
 	}
 	s.alphaSearchHere(w, r, q, note)
 }
 
-// searchTarget is where a web.run search goes: the provider, its model
-// as it knows it, and the address its search is at.
-type searchTarget struct {
-	p     provider.Provider
-	model string
-	url   string
-}
-
-// upstreamSearches is whether p answers Codex's web.run itself, at
-// alpha/search under its Responses address: a key+URL provider set to
-// search the web by itself (Searches, #359), as a relay of OpenAI's API
-// or of the ChatGPT backend does. Such a relay's web.run was searched by
-// magpie, and the relay's own search never used (YIXIE233 on X). A
-// partner's word (provider.PresetSearches) is not read: it is about the
-// web_search tools, and CoreCode, which runs both, has no alpha/search,
-// so its web.run is magpie's search as before.
-func upstreamSearches(p provider.Provider) bool {
-	return p.Account == nil && !p.IsPlugin() && p.Searches && p.Base(provider.Responses) != ""
-}
-
 // relaySearchers is where a web.run search for model goes when a provider
-// set to search by itself serves it (upstreamSearches): the model's
+// set to search by itself serves it (codex.UpstreamSearches): the model's
 // provider, or the members of a routing group, in the order a turn of
 // the model is routed, those that search by themselves alone. None when
 // the one a turn goes to first can't, or Settings has magpie search for
 // every model (magpieSearches): magpie searches then, as before.
-func (s *Server) relaySearchers(r *http.Request, model string) []searchTarget {
+func (s *Server) relaySearchers(r *http.Request, model string) []codex.SearchTarget {
 	who, keyHeld := keyHolds(r)
 	ref := model
 	if !provider.IsGroupRef(ref) {
@@ -153,18 +98,18 @@ func (s *Server) relaySearchers(r *http.Request, model string) []searchTarget {
 		}
 		cs = s.candidates(p, bare, provider.Responses)
 	}
-	var out []searchTarget
+	var out []codex.SearchTarget
 	for _, c := range cs {
 		if !accountAllowed(who, c) {
 			continue
 		}
-		if !upstreamSearches(c.p) || magpieSearches(r.Context(), c.p) {
+		if !codex.UpstreamSearches(c.p) || magpieSearches(r.Context(), c.p) {
 			if len(out) == 0 {
 				return nil // the turn goes to one that can't: magpie's
 			}
 			continue
 		}
-		out = append(out, searchTarget{p: c.p, model: c.model, url: c.p.Base(provider.Responses) + AlphaSearchPath})
+		out = append(out, codex.SearchTarget{P: c.p, Model: c.model, Url: c.p.Base(provider.Responses) + codex.AlphaSearchPath})
 	}
 	return out
 }
@@ -208,12 +153,12 @@ func chatGPTSearchers(r *http.Request, model string) ([]provider.Provider, strin
 // answer as it is. It says whether one answered: when none did, nothing
 // is written, and the search is magpie's (alphaSearchHere), with why
 // returned.
-func (s *Server) alphaSearchOn(w http.ResponseWriter, r *http.Request, body []byte, ts []searchTarget) (bool, string) {
+func (s *Server) alphaSearchOn(w http.ResponseWriter, r *http.Request, body []byte, ts []codex.SearchTarget) (bool, string) {
 	start := time.Now()
 	// as written only when every account it may be asked on is set to go
 	// unmasked (provider.SkipsRedaction, isee1_1 on Discord); magpie's own
 	// search in its place masks its query itself (maskedQuery)
-	if len(ts) > 0 && !slices.ContainsFunc(ts, func(t searchTarget) bool { return !t.p.SkipsRedaction() }) {
+	if len(ts) > 0 && !slices.ContainsFunc(ts, func(t codex.SearchTarget) bool { return !t.P.SkipsRedaction() }) {
 		return s.alphaSearchAsked(w, r, body, ts, start)
 	}
 	w, body, unmask, hits, err := redactedHits(r.Context(), w, body)
@@ -221,28 +166,28 @@ func (s *Server) alphaSearchOn(w http.ResponseWriter, r *http.Request, body []by
 	if err != nil {
 		return false, err.Error()
 	}
-	noteMasked(r, "search", hits, sentOf(hits, body), 0, "openai", ts[0].model)
+	noteMasked(r, "search", hits, sentOf(hits, body), 0, "openai", ts[0].Model)
 	noteRulesAlone(r, hits)
 	return s.alphaSearchAsked(w, r, body, ts, start)
 }
 
 // alphaSearchAsked is alphaSearchOn once body is as it goes.
-func (s *Server) alphaSearchAsked(w http.ResponseWriter, r *http.Request, body []byte, ts []searchTarget, start time.Time) (bool, string) {
+func (s *Server) alphaSearchAsked(w http.ResponseWriter, r *http.Request, body []byte, ts []codex.SearchTarget, start time.Time) (bool, string) {
 	var errs []string
 	for _, t := range ts {
-		on, model := t.p, t.model
+		on, model := t.P, t.Model
 		who := on.Name + ": "
 		if on.Account != nil {
 			who = "OpenAI (" + on.AccountShown(on.Account.User) + "): "
 		}
 		ctx := on.Via(r.Context())
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.url, bytes.NewReader(withModel(body, model)))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.Url, bytes.NewReader(codex.WithModel(body, model)))
 		if err != nil {
 			errs = append(errs, who+err.Error())
 			continue
 		}
 		for k, vs := range r.Header {
-			if codexHeader(k) {
+			if codex.CodexHeader(k) {
 				req.Header[k] = vs
 			}
 		}
@@ -285,7 +230,7 @@ func (s *Server) alphaSearchAsked(w http.ResponseWriter, r *http.Request, body [
 			continue
 		}
 		for k, vs := range res.Header {
-			if !hopHeader(k) {
+			if !codex.HopHeader(k) {
 				w.Header()[k] = vs
 			}
 		}
@@ -303,7 +248,7 @@ func (s *Server) alphaSearchAsked(w http.ResponseWriter, r *http.Request, body [
 // its search_query and image_query searched as magpie searches for a
 // model that can't, the findings the tool's output. Opening, clicking or
 // finding in a page is the ChatGPT backend's alone, and said so.
-func (s *Server) alphaSearchHere(w http.ResponseWriter, r *http.Request, q alphaSearchRequest, note string) {
+func (s *Server) alphaSearchHere(w http.ResponseWriter, r *http.Request, q codex.AlphaSearchRequest, note string) {
 	var queries []string
 	for _, x := range append(q.Commands.SearchQuery, q.Commands.ImageQuery...) {
 		text := strings.TrimSpace(x.Q)
@@ -318,7 +263,7 @@ func (s *Server) alphaSearchHere(w http.ResponseWriter, r *http.Request, q alpha
 		queries = append(queries, text)
 	}
 	if len(queries) == 0 {
-		writeJSON(w, http.StatusOK, alphaSearchReply{Output: note + "magpie can only search the web for " + q.Model + ": give web.run a search_query. Opening, clicking or finding in a page goes to the ChatGPT backend, for a ChatGPT account's model in magpie."})
+		writeJSON(w, http.StatusOK, codex.AlphaSearchReply{Output: note + "magpie can only search the web for " + q.Model + ": give web.run a search_query. Opening, clicking or finding in a page goes to the ChatGPT backend, for a ChatGPT account's model in magpie."})
 		return
 	}
 	ctx := websearch.WithAccess(context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, Model: q.Model}), q.Settings.ExternalWebAccess)
@@ -343,5 +288,5 @@ func (s *Server) alphaSearchHere(w http.ResponseWriter, r *http.Request, q alpha
 		}
 		said = append(said, found)
 	}
-	writeJSON(w, http.StatusOK, alphaSearchReply{Output: note + strings.Join(said, "\n\n")})
+	writeJSON(w, http.StatusOK, codex.AlphaSearchReply{Output: note + strings.Join(said, "\n\n")})
 }

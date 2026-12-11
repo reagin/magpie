@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -80,7 +81,7 @@ func TestRemoteMagpieOffersItsTiers(t *testing.T) {
 
 	// the catalog Codex here reads
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", CodexCatalogPath, nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", codex.CodexCatalogPath, nil))
 	var cat struct {
 		Models []struct {
 			Slug  string `json:"slug"`

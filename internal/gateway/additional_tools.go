@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -69,7 +70,7 @@ func withoutLiteMetadata(body []byte) []byte {
 	if err != nil {
 		return body
 	}
-	return withMembers(body, map[string][]byte{"client_metadata": nb})
+	return codex.WithMembers(body, map[string][]byte{"client_metadata": nb})
 }
 
 // withoutReasoningContext is body without reasoning.context, the rest of
@@ -94,7 +95,7 @@ func withoutReasoningContext(body []byte) []byte {
 	if err != nil {
 		return body
 	}
-	return withMembers(body, map[string][]byte{"reasoning": nb})
+	return codex.WithMembers(body, map[string][]byte{"reasoning": nb})
 }
 
 // liteKept says a Responses request to p goes in Codex's Lite shape as it

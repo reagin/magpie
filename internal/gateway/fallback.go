@@ -35,6 +35,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/gateway/picture"
@@ -1120,7 +1121,7 @@ func capHeld(p, acct provider.Provider, model string, now time.Time) *capHold {
 	}
 	a := acct.Account
 	caps := provider.HoldCaps(p, a.Agent, a.User)
-	if a.Agent == "codex" && freeOnChatGPT(model, a.Plan) {
+	if a.Agent == "codex" && codex.FreeOnChatGPT(model, a.Plan) {
 		// a call ChatGPT counts in no window spends nothing a usage cap
 		// keeps (#1593); credits set not to be spent still hold it at
 		// 100%, as nothing says the backend answers it there
@@ -2295,7 +2296,7 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 // another member, on another API or another vendor, may serve it (#2670:
 // a relay with a Chat URL alone, refusing tools with reasoning there).
 // A relay's own word that the provider behind it turned the request away
-// (upstreamFailedWords: "sub2api: Upstream request failed", type
+// (codex.UpstreamFailedWords: "sub2api: Upstream request failed", type
 // upstream_error) is the relay's failure, not this seat's and not the
 // request's — the words the Codex compaction already reads (#866, #1511) —
 // and another member may answer (#4632: the group's second member never
@@ -2315,7 +2316,7 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 func shapeRefused(status int, body []byte) bool {
 	// the words are matched decoded, too (#1669)
 	body = wordsOf(body)
-	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) || upstreamFailedWords.Match(body) || reasoningBackRefused(body) || signatureRefused.Match(body)) &&
+	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) || codex.UpstreamFailedWords.Match(body) || reasoningBackRefused(body) || signatureRefused.Match(body)) &&
 		!quotaWords.Match(body) && !creditWords.Match(body) && !unservedWords.Match(body) && !refusedWords.Match(body)
 }
 
@@ -2583,7 +2584,7 @@ func retryable(status int, body []byte) bool {
 		return quotaWords.Match(body) || unservedWords.Match(body) || refusedWords.Match(body) || shapeWords.Match(body) || unsaidWords.Match(body) || regionWords.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) ||
 			// a relay's own word that the provider behind it turned the
 			// request away (#4632): another member may answer
-			upstreamFailedWords.Match(body) ||
+			codex.UpstreamFailedWords.Match(body) ||
 			// a model's demand for an earlier turn's reasoning (EDwinpzy):
 			// another member's model may not make it
 			reasoningBackRefused(body)
@@ -3998,7 +3999,7 @@ type keptAlive struct {
 	streams bool
 	// codex, whether Codex sent the request (fromCodex)
 	codex bool
-	// whole, a reply wanted only whole (wantsWhole): a compaction's summary
+	// whole, a reply wanted only whole (codex.WantsWhole): a compaction's summary
 	// ask, written into codexCompact's recorder, which Codex never reads.
 	// It is never sent a 200 or a comment: once one went, a refusal after
 	// it came as the stream's error, not its status, and a summary over

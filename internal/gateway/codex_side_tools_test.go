@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -126,7 +127,7 @@ func (u *threadToolsUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	u.mu.Lock()
 	u.got = append(u.got, b)
 	u.mu.Unlock()
-	threadTools := slices.ContainsFunc(sideOffered(u.t, b), func(n string) bool { return n != codexTitleTool })
+	threadTools := slices.ContainsFunc(sideOffered(u.t, b), func(n string) bool { return n != codex.TitleTool })
 	w.Header().Set("Content-Type", "text/event-stream")
 	io.WriteString(w, u.answer(threadTools))
 }
@@ -256,7 +257,7 @@ func TestCodexTitleKeepsTheHooksTool(t *testing.T) {
 			`data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":30,"completion_tokens":4}}`,
 			`data: [DONE]`)
 	}
-	name := codexTitleTool
+	name := codex.TitleTool
 	u := &threadToolsUp{t: t, answer: func(bool) string { return call(name) }}
 	sideUpstream(t, provider.Chat, u)
 	s := New()
@@ -273,17 +274,17 @@ func TestCodexTitleKeepsTheHooksTool(t *testing.T) {
 		return nil
 	}
 	for _, lite := range []bool{false, true} {
-		name = codexTitleTool
+		name = codex.TitleTool
 		rec := askSide(t, s, "thread_title", sideTurnBody(lite, titleSchema, threadToolExec, titleHookTool), lite, nil)
-		if names := sideOffered(t, u.last()); !slices.Equal(names, []string{codexTitleTool}) {
-			t.Fatalf("lite %v: tools %v, want only %s: %s", lite, names, codexTitleTool, u.last())
+		if names := sideOffered(t, u.last()); !slices.Equal(names, []string{codex.TitleTool}) {
+			t.Fatalf("lite %v: tools %v, want only %s: %s", lite, names, codex.TitleTool, u.last())
 		}
 		out := completed(rec)
 		if len(out) != 1 {
 			t.Fatalf("lite %v: output %#v, want the one function_call", lite, out)
 		}
 		item, _ := out[0].(map[string]any)
-		if item["type"] != "function_call" || item["call_id"] != "call_1" || item["name"] != codexTitleTool || item["arguments"] != `{"title":"Fix login bug"}` {
+		if item["type"] != "function_call" || item["call_id"] != "call_1" || item["name"] != codex.TitleTool || item["arguments"] != `{"title":"Fix login bug"}` {
 			t.Fatalf("lite %v: the call went back as %#v", lite, item)
 		}
 		if id, _ := item["id"].(string); !strings.HasPrefix(id, "fc_") {
@@ -406,11 +407,11 @@ func TestCodexSideToolsOnlyOnMagpiesSideTurns(t *testing.T) {
 // function, and leaves a body offering no tool byte for byte.
 func TestCodexSideBody(t *testing.T) {
 	bare := `{"model":"m","input":[{"type":"message","role":"user","content":"hi"}],"text":{"format":{"type":"text"}}}`
-	if got := codexSideBody([]byte(bare), codexTitleTool); string(got) != bare {
+	if got := codexSideBody([]byte(bare), codex.TitleTool); string(got) != bare {
 		t.Errorf("a body offering no tool changed: %s", got)
 	}
 	nested := `{"model":"m","input":[{"type":"additional_tools","tools":[{"type":"namespace","name":"functions","tools":[` + threadToolExec + `,` + titleHookTool + `]},{"type":"namespace","name":"codex_app","tools":[` + titleHookTool + `]}]},{"type":"message","role":"user","content":"hi"}],"tools":[]}`
-	got := codexSideBody([]byte(nested), codexTitleTool)
+	got := codexSideBody([]byte(nested), codex.TitleTool)
 	var q struct {
 		Tools []map[string]any `json:"tools"`
 		Input []map[string]any `json:"input"`
@@ -418,7 +419,7 @@ func TestCodexSideBody(t *testing.T) {
 	if err := json.Unmarshal(got, &q); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.Tools) != 1 || q.Tools[0]["name"] != codexTitleTool || q.Tools[0]["type"] != "function" {
+	if len(q.Tools) != 1 || q.Tools[0]["name"] != codex.TitleTool || q.Tools[0]["type"] != "function" {
 		t.Errorf("tools %v, want set_thread_title alone, a plain function", q.Tools)
 	}
 	if len(q.Input) != 1 || q.Input[0]["type"] != "message" {

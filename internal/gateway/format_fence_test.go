@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
@@ -156,8 +157,8 @@ func TestStructuredOutputFenceAfterSystemFallback(t *testing.T) {
 			if got := responsesText(t, out, stream); got != memory {
 				t.Fatalf("text = %q, want %q", got, memory)
 			}
-			res, err := compactReply([]byte(out))
-			if err != nil || messageText(res) != memory || res.Status != "completed" {
+			res, err := codex.CompactReply([]byte(out))
+			if err != nil || codex.MessageText(res) != memory || res.Status != "completed" {
 				t.Fatalf("final reply: %+v, error %v", res, err)
 			}
 			if !strings.Contains(out, "reasoning") || u.ResponseID != "resp_fence" || u.Input != 5 || u.Output != 8 {

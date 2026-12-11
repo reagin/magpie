@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -22,7 +23,7 @@ func codexTitleRequest(t *testing.T, s *Server, subagent string) *httptest.Respo
 	body := `{"model":"gpt-5.6-luna","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Generate a concise title. User prompt:\nfix the login bug"}]}],` +
 		`"text":{"format":{"type":"json_schema","name":"codex_output_schema","strict":true,"schema":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}}}}`
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("session_id", "title-thread")
 	if subagent != "" {
@@ -120,7 +121,7 @@ func TestCodexTitlesSetting(t *testing.T) {
 
 	// a turn of the conversation is not a title: it goes as before
 	rec = httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	s.Handler().ServeHTTP(rec, req)
 	if chatgptCalls != 2 || f.calls != 1 {
@@ -167,7 +168,7 @@ func codexProviderTitle(t *testing.T, s *Server, backend bool) *httptest.Respons
 		`"text":{"format":{"type":"json_schema","name":"codex_output_schema","strict":true,"schema":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":36}},"required":["title"],"additionalProperties":false}}}}`
 	path := "/v1/responses"
 	if backend {
-		path = CodexPath + "/responses"
+		path = codex.CodexPath + "/responses"
 	}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
@@ -283,7 +284,7 @@ func TestTitleJSON(t *testing.T) {
 		"":             "",
 		`{"name":"x"}`: "",
 	} {
-		if got := titleJSON(in, titleShape{}); got != want {
+		if got := titleJSON(in, codex.TitleShape{}); got != want {
 			t.Errorf("titleJSON(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -295,7 +296,7 @@ func TestLabelledPrefersTheExactKey(t *testing.T) {
 		"title": "exact title",
 	}
 	for range 100 {
-		if got, ok := labelled(fields, titleLabels); !ok || got != "exact title" {
+		if got, ok := codex.Labelled(fields, codex.TitleLabels); !ok || got != "exact title" {
 			t.Fatalf("labelled(%v) = %q, %v, want exact title", fields, got, ok)
 		}
 	}
@@ -307,7 +308,7 @@ func TestLabelledTakesLabelsInOrderBeforeCase(t *testing.T) {
 		"标题":    "simplified Chinese",
 		"TITLE": "case-insensitive compatibility",
 	}
-	if got, ok := labelled(fields, titleLabels); !ok || got != "simplified Chinese" {
+	if got, ok := codex.Labelled(fields, codex.TitleLabels); !ok || got != "simplified Chinese" {
 		t.Fatalf("labelled(%v) = %q, %v, want simplified Chinese", fields, got, ok)
 	}
 }
@@ -317,7 +318,7 @@ func TestLabelledTakesLabelsInOrderBeforeCase(t *testing.T) {
 // model's own description when its JSON has one.
 func TestTitleJSONFillsTheSchema(t *testing.T) {
 	body := `{"text":{"format":{"type":"json_schema","strict":true,"schema":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":36},"description":{"type":"string","minLength":1}},"required":["title","description"],"additionalProperties":false}}}}`
-	shape := titleShapeOf([]byte(body))
+	shape := codex.TitleShapeOf([]byte(body))
 	for in, want := range map[string]string{
 		"Fix login bug": `{"description":"Fix login bug","title":"Fix login bug"}`,
 		`{"title":"Fix login","description":"The login form rejects valid passwords"}`: `{"description":"The login form rejects valid passwords","title":"Fix login"}`,
@@ -328,7 +329,7 @@ func TestTitleJSONFillsTheSchema(t *testing.T) {
 			t.Errorf("titleJSON(%q) = %s, want %s", in, got, want)
 		}
 	}
-	if got := titleJSON("Fix login", titleShapeOf([]byte(`{}`))); got != `{"title":"Fix login"}` {
+	if got := titleJSON("Fix login", codex.TitleShapeOf([]byte(`{}`))); got != `{"title":"Fix login"}` {
 		t.Errorf("no schema: %s", got)
 	}
 }
@@ -340,7 +341,7 @@ func codexDescriptionRequest(t *testing.T, s *Server) *httptest.ResponseRecorder
 	body := `{"model":"gpt-6-luna","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Describe the thread"}]}],` +
 		`"text":{"format":{"type":"json_schema","strict":true,"schema":{"type":"object","properties":{"description":{"type":"string","minLength":1}},"required":["description"],"additionalProperties":false}}}}`
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("session_id", "description-thread")
 	req.Header.Set("x-codex-turn-metadata", `{"thread_source":"thread_description"}`)

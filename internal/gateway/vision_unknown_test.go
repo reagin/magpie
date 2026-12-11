@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -34,7 +35,7 @@ func TestModelNotKnownToSeeIsGivenTheDescription(t *testing.T) {
 	s, u := unknownEyed(t)
 	cases := []struct{ path, body string }{
 		{"/v1/responses", `{"model":"probe/text","input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}]}`},
-		{CodexPath + "/responses", `{"model":"probe/text","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"https://example.com/a.png"}]}]}`},
+		{codex.CodexPath + "/responses", `{"model":"probe/text","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"https://example.com/a.png"}]}]}`},
 		{"/v1/chat/completions", `{"model":"probe/text","messages":[{"role":"user","content":[{"type":"text","text":"read"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}]}`},
 	}
 	for _, tc := range cases {
@@ -64,7 +65,7 @@ func TestModelNotKnownToSeeToolAndGroupImages(t *testing.T) {
 	s, u := unknownEyed(t)
 	body := `{"model":"probe/text","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"open a.png"}]},{"type":"function_call","call_id":"call_1","name":"view_image","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_text","text":"a.png"},{"type":"input_image","image_url":"data:image/png;base64,dG9vbA=="}]}]}`
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body)))
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("tool image: %d %s", rec.Code, rec.Body.String())
 	}
@@ -87,7 +88,7 @@ func TestModelNotKnownToSeeToolAndGroupImages(t *testing.T) {
 // model that described, for the request and in its session.
 func TestDescriptionIsInRouting(t *testing.T) {
 	s, _ := eyed(t)
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"probe/text","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}]}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"probe/text","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}]}`))
 	req.Header.Set("session_id", "s-1")
 	req.Header.Set("User-Agent", "codex_cli_rs/0.50.0")
 	rec := httptest.NewRecorder()
@@ -149,7 +150,7 @@ func TestDescriptionSaysWhyTheModelCantSee(t *testing.T) {
 			return "/v1/responses", `{"model":"` + m + `","input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"` + src() + `"}]}]}`
 		},
 		"codex": func(m string) (string, string) {
-			return CodexPath + "/responses", `{"model":"` + m + `","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"` + src() + `"}]}]}`
+			return codex.CodexPath + "/responses", `{"model":"` + m + `","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"read"},{"type":"input_image","image_url":"` + src() + `"}]}]}`
 		},
 		"chat": func(m string) (string, string) {
 			return "/v1/chat/completions", `{"model":"` + m + `","messages":[{"role":"user","content":[{"type":"text","text":"read"},{"type":"image_url","image_url":{"url":"` + src() + `"}}]}]}`

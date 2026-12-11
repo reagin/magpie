@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -25,7 +26,7 @@ func TestCompacting(t *testing.T) {
 				Messages: []ir.Message{user("fix it"), said, user("Your task is to create a detailed summary of the conversation so far, paying close attention to the user's explicit requests")},
 			},
 		},
-		"codex":      {Request: ir.Request{Messages: []ir.Message{user("fix it"), said, user(codexCompactPrompt)}}},
+		"codex":      {Request: ir.Request{Messages: []ir.Message{user("fix it"), said, user(codex.CompactPrompt)}}},
 		"opencode":   {Request: ir.Request{System: "You are a context summarization agent. You are given a conversation between a user and an agent.", Messages: []ir.Message{user("fix it")}}},
 		"pi":         {Request: ir.Request{System: "You are a context summarization assistant. Your task is to read a conversation", Messages: []ir.Message{user("<conversation>…</conversation>")}}},
 		"gemini cli": {Request: ir.Request{System: "You are a specialized system component responsible for distilling chat history into a structured XML <state_snapshot>.", Messages: []ir.Message{user("fix it")}}},
@@ -39,7 +40,7 @@ func TestCompacting(t *testing.T) {
 	}
 	for name, req := range map[string]*Request{
 		"plain":  {Request: ir.Request{System: "You are a coding agent.", Messages: []ir.Message{user("fix it")}}},
-		"quoted": {Request: ir.Request{Messages: []ir.Message{user(codexCompactPrompt), said, user("thanks, go on")}}},
+		"quoted": {Request: ir.Request{Messages: []ir.Message{user(codex.CompactPrompt), said, user("thanks, go on")}}},
 		"nil":    nil,
 	} {
 		if compacting(req) {
@@ -71,7 +72,7 @@ func TestRuleCompact(t *testing.T) {
 		{chat(first, nil, 1, ""), "kb", 2, true},  // its tool round stays
 		{compaction(first), "ka", 1, false},       // Claude Code compacts it: to a
 		{chat(first, nil, 2, ""), "kb", 2, true},  // and the turn goes on on b
-		{strings.Replace(chat(first, nil, 0, ""), `]}`, `,{"role":"assistant","content":"ok"},{"role":"user","content":`+quote(codexCompactPrompt)+`}]}`, 1), "ka", 1, false}, // Codex's
+		{strings.Replace(chat(first, nil, 0, ""), `]}`, `,{"role":"assistant","content":"ok"},{"role":"user","content":`+quote(codex.CompactPrompt)+`}]}`, 1), "ka", 1, false}, // Codex's
 		{chat(first, nil, 3, ""), "kb", 2, true},
 	} {
 		code, out := postAs(t, s, "sess", tc.body)

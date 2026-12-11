@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -19,10 +20,10 @@ import (
 func forgetCodexLists(t *testing.T) {
 	t.Helper()
 	reset := func() {
-		codexLists.asking.Wait()
-		codexLists.Lock()
-		codexLists.at = map[string]*codexListed{}
-		codexLists.Unlock()
+		codex.Lists.Asking.Wait()
+		codex.Lists.Lock()
+		codex.Lists.At = map[string]*codex.Listed{}
+		codex.Lists.Unlock()
 	}
 	reset()
 	t.Cleanup(reset)
@@ -31,7 +32,7 @@ func forgetCodexLists(t *testing.T) {
 // codexListAsk is one /models request as a Codex app-server sends it.
 func codexListAsk(h http.Handler) (int, map[string]bool) {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", CodexPath+"/models?client_version=0.164.0", nil)
+	req := httptest.NewRequest("GET", codex.CodexPath+"/models?client_version=0.164.0", nil)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	h.ServeHTTP(rec, req)
@@ -51,7 +52,7 @@ func codexListAsk(h http.Handler) (int, map[string]bool) {
 // ChatGPT backend slower than magpie waits for it (#3734): the backend is
 // asked once for all of them, and its list, though it came after they
 // were answered, is what the next ones get, at once, with magpie's
-// models. Before, each asked on its own and gave up at codexModelsWait,
+// models. Before, each asked on its own and gave up at codex.ModelsWait,
 // so a slow backend's list never came through.
 func TestCodexModelListSharedWhenSlow(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
@@ -73,9 +74,9 @@ func TestCodexModelListSharedWhenSlow(t *testing.T) {
 	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
 	os.WriteFile(filepath.Join(home, ".codex", "models_cache.json"),
 		[]byte(`{"etag":"\"v1\"","models":[{"slug":"gpt-cached","priority":1,"base_instructions":"x"}]}`), 0o644)
-	was := codexModelsWait
-	codexModelsWait = 200 * time.Millisecond
-	t.Cleanup(func() { codexModelsWait = was })
+	was := codex.ModelsWait
+	codex.ModelsWait = 200 * time.Millisecond
+	t.Cleanup(func() { codex.ModelsWait = was })
 	h := New().Handler()
 
 	// the backend held: every one answered from Codex's last list, the
@@ -128,7 +129,7 @@ func TestCodexModelListSharedWhenSlow(t *testing.T) {
 	}
 }
 
-// Past codexListFor the last list is handed out at once while the backend
+// Past codex.ListFor the last list is handed out at once while the backend
 // is asked again, so a slow backend holds no answer once it has answered
 // one; what it says then is what the callers after get.
 func TestCodexModelListStaleAnsweredAtOnce(t *testing.T) {
@@ -148,9 +149,9 @@ func TestCodexModelListStaleAnsweredAtOnce(t *testing.T) {
 		w.Write([]byte(`{"models":[{"slug":"gpt-new","priority":1}]}`))
 	})
 	t.Cleanup(func() { close(slow) })
-	was, wasFor := codexModelsWait, codexListFor
-	codexModelsWait, codexListFor = 3*time.Second, time.Nanosecond
-	t.Cleanup(func() { codexModelsWait, codexListFor = was, wasFor })
+	was, wasFor := codex.ModelsWait, codex.ListFor
+	codex.ModelsWait, codex.ListFor = 3*time.Second, time.Nanosecond
+	t.Cleanup(func() { codex.ModelsWait, codex.ListFor = was, wasFor })
 	h := New().Handler()
 	if _, has := codexListAsk(h); !has["gpt-old"] {
 		t.Fatalf("first list %v", has)
@@ -163,7 +164,7 @@ func TestCodexModelListStaleAnsweredAtOnce(t *testing.T) {
 			t.Fatalf("a stale list not handed out: %v", has)
 		}
 	}
-	if d := time.Since(start); d >= codexModelsWait {
+	if d := time.Since(start); d >= codex.ModelsWait {
 		t.Fatalf("three answers took %v with a list in hand: they waited on the backend", d)
 	}
 	// the ask they started reaches the backend, once
@@ -189,16 +190,16 @@ func TestCodexModelListRefusedSignInPassed(t *testing.T) {
 		w.WriteHeader(401)
 		w.Write([]byte(`{"detail":"token expired"}`))
 	})
-	was := codexListFor
-	codexListFor = time.Nanosecond
-	t.Cleanup(func() { codexListFor = was })
+	was := codex.ListFor
+	codex.ListFor = time.Nanosecond
+	t.Cleanup(func() { codex.ListFor = was })
 	h := New().Handler()
 	if code, has := codexListAsk(h); code != 200 || !has["gpt-old"] {
 		t.Fatalf("first list %d %v", code, has)
 	}
 	// stale: handed out while the backend is asked again, which refuses
 	codexListAsk(h)
-	codexLists.asking.Wait()
+	codex.Lists.Asking.Wait()
 	if code, _ := codexListAsk(h); code != 401 {
 		t.Fatalf("after the backend refused the sign-in: %d, want its 401", code)
 	}
@@ -206,12 +207,12 @@ func TestCodexModelListRefusedSignInPassed(t *testing.T) {
 
 // A backend that always answers after magpie stops waiting still gets its
 // list to Codex: the ask goes on, and the next caller has it. Before,
-// every ask was given up at codexModelsWait, so such a backend's list,
+// every ask was given up at codex.ModelsWait, so such a backend's list,
 // and the version and tools its entries say, never came through (#3734).
 func TestCodexModelListBackendAlwaysSlow(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
-		// three times what magpie waits, well inside codexListFetch
+		// three times what magpie waits, well inside codex.ListFetch
 		select {
 		case <-time.After(600 * time.Millisecond):
 		case <-r.Context().Done():
@@ -219,9 +220,9 @@ func TestCodexModelListBackendAlwaysSlow(t *testing.T) {
 		}
 		w.Write([]byte(`{"models":[{"slug":"gpt-live","priority":1}]}`))
 	})
-	was := codexModelsWait
-	codexModelsWait = 200 * time.Millisecond
-	t.Cleanup(func() { codexModelsWait = was })
+	was := codex.ModelsWait
+	codex.ModelsWait = 200 * time.Millisecond
+	t.Cleanup(func() { codex.ModelsWait = was })
 	h := New().Handler()
 	for deadline := time.Now().Add(10 * time.Second); ; {
 		if _, has := codexListAsk(h); has["gpt-live"] && has["fake/m1"] {

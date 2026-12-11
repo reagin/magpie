@@ -19,6 +19,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -51,7 +52,7 @@ func heardReply(ctx context.Context, p provider.Provider, res *http.Response) {
 		return
 	}
 	passed := p.PassedReplyHeaders(res.Header)
-	if own, _ := ctx.Value(codexCatalogReply{}).(bool); own {
+	if own, _ := ctx.Value(codex.CatalogReply{}).(bool); own {
 		// The Codex route's tag is magpie's model list's, not the vendor's.
 		passed.Del("X-Models-Etag")
 	}

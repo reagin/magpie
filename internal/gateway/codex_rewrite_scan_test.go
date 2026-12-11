@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -52,12 +53,12 @@ type codexRewrite struct {
 var codexRewrites = func() []codexRewrite {
 	relay := provider.Provider{Responses: "https://relay.example/v1"}
 	rs := []codexRewrite{
-		{"callItemIDs", callItemIDs, wasCallItemIDs},
+		{"callItemIDs", codex.CallItemIDs, wasCallItemIDs},
 		{"plainItemIDs", plainItemIDs, wasPlainItemIDs},
-		{"withoutBareReasoning", withoutBareReasoning, wasWithoutBareReasoning},
-		{"withoutReasoningText", withoutReasoningText, wasWithoutReasoningText},
+		{"withoutBareReasoning", codex.WithoutBareReasoning, wasWithoutBareReasoning},
+		{"withoutReasoningText", codex.WithoutReasoningText, wasWithoutReasoningText},
 		{"withoutOffsetlessCitations", withoutOffsetlessCitations, wasWithoutOffsetlessCitations},
-		{"withModel", func(b []byte) []byte { return withModel(b, "gpt-5.5<&>") }, func(b []byte) []byte {
+		{"withModel", func(b []byte) []byte { return codex.WithModel(b, "gpt-5.5<&>") }, func(b []byte) []byte {
 			if string(fastjson.Trim(b)) == "null" {
 				return b // was a panic
 			}
@@ -183,11 +184,11 @@ var codexMarks = []func(it map[string]any){
 	func(it map[string]any) { it["type"] = "reasoning"; it["content"] = map[string]any{} },
 	func(it map[string]any) {
 		it["type"] = "compaction"
-		it["encrypted_content"] = magpieCompaction + base64.StdEncoding.EncodeToString([]byte("sum"))
+		it["encrypted_content"] = codex.MagpieCompaction + base64.StdEncoding.EncodeToString([]byte("sum"))
 	},
 	func(it map[string]any) {
 		it["type"] = "compaction_summary"
-		it["encrypted_content"] = magpieCompaction + "!!"
+		it["encrypted_content"] = codex.MagpieCompaction + "!!"
 	},
 	func(it map[string]any) { it["type"] = "compaction"; it["encrypted_content"] = "gAAAA" },
 	func(it map[string]any) { it["type"] = "compaction_trigger" },
@@ -337,14 +338,14 @@ func wasCodexInputAs(body []byte, magpieModel, native bool) (_ []byte, compact b
 		switch it["type"] {
 		case "compaction", "compaction_summary":
 			enc, _ := it["encrypted_content"].(string)
-			sum, ok := strings.CutPrefix(enc, magpieCompaction)
+			sum, ok := strings.CutPrefix(enc, codex.MagpieCompaction)
 			if !ok {
 				out = append(out, it) // OpenAI's own, for OpenAI
 				continue
 			}
 			changed = true
 			if b, err := base64.StdEncoding.DecodeString(sum); err == nil {
-				out = append(out, userMessage(codexSummaryPrefix+"\n"+string(b)))
+				out = append(out, codex.UserMessage(codex.SummaryPrefix+"\n"+string(b)))
 			}
 		case "compaction_trigger":
 			if !magpieModel || native {
@@ -352,7 +353,7 @@ func wasCodexInputAs(body []byte, magpieModel, native bool) (_ []byte, compact b
 				continue
 			}
 			changed, compact = true, true
-			out = append(out, userMessage(codexCompactPrompt))
+			out = append(out, codex.UserMessage(codex.CompactPrompt))
 		case "reasoning":
 			// OpenAI accepts no reasoning content parts in replayed input.
 			// Drop the item so its encrypted_content cannot fail there too.
@@ -392,7 +393,7 @@ func wasCodexInputAs(body []byte, magpieModel, native bool) (_ []byte, compact b
 		q["tools"] = json.RawMessage("[]")
 		q["tool_choice"] = json.RawMessage(`"auto"`)
 		q["parallel_tool_calls"] = json.RawMessage("false")
-		if cm, ok := localCompactionMeta(q["client_metadata"]); ok {
+		if cm, ok := codex.LocalCompactionMeta(q["client_metadata"]); ok {
 			q["client_metadata"] = cm
 		}
 	}
@@ -558,7 +559,7 @@ func wasCallItemIDs(body []byte) []byte {
 		if json.Unmarshal(raw, &it) != nil || json.Unmarshal(it["type"], &typ) != nil {
 			continue
 		}
-		prefix := openaiItemPrefix[typ]
+		prefix := codex.OpenaiItemPrefix[typ]
 		if prefix == "" || json.Unmarshal(it["id"], &id) != nil || id == "" || strings.HasPrefix(id, prefix) {
 			continue
 		}
@@ -601,7 +602,7 @@ func wasPlainItemIDs(body []byte) []byte {
 		var it map[string]json.RawMessage
 		var typ, id string
 		if json.Unmarshal(raw, &it) != nil || json.Unmarshal(it["id"], &id) != nil || id == "" ||
-			len(id) <= itemIDCap && safeIDChars.MatchString(id) {
+			len(id) <= codex.ItemIDCap && safeIDChars.MatchString(id) {
 			kept = append(kept, raw)
 			continue
 		}
@@ -610,10 +611,10 @@ func wasPlainItemIDs(body []byte) []byte {
 			continue
 		}
 		switch {
-		case len(id) > itemIDCap && idOptional[typ]:
+		case len(id) > codex.ItemIDCap && codex.IdOptional[typ]:
 			delete(it, "id")
-		case len(id) > itemIDCap:
-			it["id"], _ = json.Marshal(boundItemID(id, typ))
+		case len(id) > codex.ItemIDCap:
+			it["id"], _ = json.Marshal(codex.BoundItemID(id, typ))
 		default:
 			it["id"], _ = json.Marshal(unsafeToolID.ReplaceAllString(id, "_"))
 		}
@@ -638,7 +639,7 @@ func wasForVendor(p provider.Provider, body []byte) []byte {
 	if p.Account != nil && p.Account.Agent == "codex" || strings.HasSuffix(p.Host(), "openai.com") {
 		return body
 	}
-	if !slices.ContainsFunc(openaiOnly, func(k []byte) bool { return bytes.Contains(body, k) }) {
+	if !slices.ContainsFunc(codex.OpenaiOnly, func(k []byte) bool { return bytes.Contains(body, k) }) {
 		return body
 	}
 	var q map[string]json.RawMessage

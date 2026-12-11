@@ -1,18 +1,12 @@
 package gateway
 
 import (
-	"context"
 	"log"
 	"net/http"
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
-
-// movedCodexSuggestions is the reason Codex's prompt suggestions went on
-// the model set for them (provider.CodexSuggestionsModel) rather than the
-// one they asked for.
-const movedCodexSuggestions = "codex-suggestions"
 
 // codexSuggestionsTo is the model one of the Codex app's prompt-suggestion
 // calls (thread_source ambient_suggestions, and the safety check of what
@@ -40,18 +34,4 @@ func codexSuggestionsTo(r *http.Request, agent, kind, asked string) string {
 		return ""
 	}
 	return to
-}
-
-type suggestionsAskedKey struct{}
-
-// withSuggestionsAsked carries the model a prompt-suggestion call asked
-// for, put on the model set for them on the ChatGPT backend's route, to
-// serve, so the trace and the ledger keep what it asked.
-func withSuggestionsAsked(r *http.Request, asked string) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), suggestionsAskedKey{}, asked))
-}
-
-func suggestionsAskedOf(r *http.Request) string {
-	s, _ := r.Context().Value(suggestionsAskedKey{}).(string)
-	return s
 }

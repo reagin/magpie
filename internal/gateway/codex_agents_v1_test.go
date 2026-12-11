@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,7 +25,7 @@ func TestCodexModelsAgentsV1(t *testing.T) {
 	list := func() (string, map[string]map[string]any) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", CodexPath+"/models?client_version=0.159.2", nil)
+		req := httptest.NewRequest("GET", codex.CodexPath+"/models?client_version=0.159.2", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		New().Handler().ServeHTTP(rec, req)
 		var l struct {
@@ -58,7 +59,7 @@ func TestCodexModelsAgentsV1(t *testing.T) {
 		t.Fatalf("ETag %q → %q", tagOff, tagOn)
 	}
 	h := http.Header{"X-Models-Etag": {`W/"up"`}}
-	modelsEtag(h)
+	codex.ModelsEtag(h)
 	if h.Get("X-Models-Etag") != tagOn {
 		t.Fatalf("X-Models-Etag %q, list %q", h.Get("X-Models-Etag"), tagOn)
 	}

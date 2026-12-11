@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -55,6 +56,7 @@ func movableDecls(dir string, files []string) {
 	}
 	type unit struct {
 		names []string // the -relocate names
+		files []string // the file of each name
 		uses  map[string]bool
 		inAll bool // every declaration of it is in files
 		some  bool // some declaration of it is in files
@@ -129,6 +131,9 @@ func movableDecls(dir string, files []string) {
 			if in[name] {
 				u.some = true
 				u.names = append(u.names, reloc...)
+				for range reloc {
+					u.files = append(u.files, filepath.Base(name))
+				}
 			} else {
 				u.inAll = false
 			}
@@ -180,9 +185,23 @@ func movableDecls(dir string, files []string) {
 		if ok[u] && !seen[u] {
 			seen[u] = true
 			all = append(all, u.names...)
+			for i, n := range u.names {
+				byFile[u.files[i]] = append(byFile[u.files[i]], n)
+			}
 		}
 	}
-	_ = byFile
+	if os.Getenv("MVPKG_BYFILE") != "" {
+		var fs []string
+		for f := range byFile {
+			fs = append(fs, f)
+		}
+		sort.Strings(fs)
+		for _, f := range fs {
+			sort.Strings(byFile[f])
+			fmt.Printf("%s %s\n", f, strings.Join(byFile[f], ","))
+		}
+		return
+	}
 	sort.Strings(all)
 	var kept []string
 	for _, u := range units {

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -37,7 +38,7 @@ var readOnlyRefused = []string{
 	"POST /v1/responses", "POST /responses", "GET /v1/responses", "GET /responses",
 	"POST /v1/responses/compact", "POST /responses/compact",
 	"POST /v1/messages", "POST /messages", "POST /v1/systemone",
-	"POST /v1" + AlphaSearchPath, "POST " + AlphaSearchPath, "POST /v1/messages/count_tokens",
+	"POST /v1" + codex.AlphaSearchPath, "POST " + codex.AlphaSearchPath, "POST /v1/messages/count_tokens",
 	"POST /v1/images/generations", "POST /images/generations", "POST /v1/images/edits", "POST /images/edits",
 	"POST /v1/embeddings", "POST /embeddings", "POST /v1/rerank", "POST /rerank",
 	"POST /v1/decisions", "POST /decisions",
@@ -52,7 +53,7 @@ var readOnlyRefused = []string{
 	// MCP servers, plugins' and Codex's backends, Gemini, everything else
 	"POST " + claudeMCPPath + "{token}", "/mcp/{name}",
 	SearchMCPPath, VisionMCPPath, ImageMCPPath, ImageMCPFiles + "{name}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
-	HubMCPPath + "{agent}", HubMCPAll, CodexPath + "/", "GET " + CodexCatalogPath,
+	HubMCPPath + "{agent}", HubMCPAll, codex.CodexPath + "/", "GET " + codex.CodexCatalogPath,
 	"GET /v1beta/models", "POST /v1beta/models/{call...}", "POST " + interactionsPath, "/",
 }
 

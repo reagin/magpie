@@ -26,7 +26,7 @@ import (
 // Another magpie reads the marks itself and is sent them as they are: the
 // reasoning or signature its key names is in its folder, not this one's.
 // An id with no mark, a long one of another provider's included, goes as
-// it came: whether it is bound is the upstream's to say (boundCallIDs).
+// it came: whether it is bound is the upstream's to say (codex.BoundCallIDs).
 
 // sigKeptTail is what an id carrying a kept signature ends with before its
 // key (signedID).

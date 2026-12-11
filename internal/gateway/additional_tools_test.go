@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -199,7 +200,7 @@ func TestRemoteMagpieCodexModelKeepsLiteOnCodexPath(t *testing.T) {
 		`"model":"office/codex/m1","reasoning":{"effort":"xhigh","context":"all_turns"},`, 1)
 	rec := httptest.NewRecorder()
 	req := liteSent(body)
-	req.URL.Path = CodexPath + "/responses"
+	req.URL.Path = codex.CodexPath + "/responses"
 	req.RequestURI = ""
 	req.RemoteAddr = "127.0.0.1:51000"
 	New().Handler().ServeHTTP(rec, req)

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,7 +21,7 @@ func TestRelayFailureKeepsItsOwnWords(t *testing.T) {
 	asks := []struct{ name, path, body string }{
 		{"responses", "/v1/responses", `{"model":"fake/m1","input":"` + big + `"}`},
 		{"responses streamed", "/v1/responses", `{"model":"fake/m1","stream":true,"input":"` + big + `"}`},
-		{"codex", CodexPath + "/responses", `{"model":"fake/m1","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"` + big + `"}]}]}`},
+		{"codex", codex.CodexPath + "/responses", `{"model":"fake/m1","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"` + big + `"}]}]}`},
 		{"chat", "/v1/chat/completions", `{"model":"fake/m1","messages":[{"role":"user","content":"` + big + `"}]}`},
 		{"chat streamed", "/v1/chat/completions", `{"model":"fake/m1","stream":true,"messages":[{"role":"user","content":"` + big + `"}]}`},
 		{"messages", "/v1/messages", `{"model":"fake/m1","max_tokens":10,"messages":[{"role":"user","content":"` + big + `"}]}`},

@@ -12,6 +12,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -82,7 +83,7 @@ func TestResponsesProviderTurnGoesOverWebSocket(t *testing.T) {
 	if got := turn.header.Get("Authorization"); got != "Bearer sk-relay" {
 		t.Errorf("handshake Authorization %q, want the provider's key", got)
 	}
-	if got := turn.header.Get("OpenAI-Beta"); got != codexSocketBeta {
+	if got := turn.header.Get("OpenAI-Beta"); got != codex.SocketBeta {
 		t.Errorf("OpenAI-Beta %q", got)
 	}
 	m := gjson.ParseBytes(turn.msg)
@@ -125,7 +126,7 @@ func TestResponsesProviderSocketRefusedAutoShuns(t *testing.T) {
 	if posts, _ := f.counts(); posts != 2 || asked.Load() != 1 {
 		t.Fatalf("%d posts, %d handshakes; want both over HTTP after one refusal", posts, asked.Load())
 	}
-	if u, _ := url.Parse(up.URL); !codexShunned(u.Host) {
+	if u, _ := url.Parse(up.URL); !codex.Shunned(u.Host) {
 		t.Error("the host isn't left to HTTP")
 	}
 }
@@ -141,7 +142,7 @@ func TestResponsesProviderSocketRefusedOnTriesAgain(t *testing.T) {
 	if posts, _ := f.counts(); posts != 2 || asked.Load() != 2 {
 		t.Fatalf("%d posts, %d handshakes; want both over HTTP, each asking first", posts, asked.Load())
 	}
-	if u, _ := url.Parse(up.URL); codexShunned(u.Host) {
+	if u, _ := url.Parse(up.URL); codex.Shunned(u.Host) {
 		t.Error("on left the host to HTTP")
 	}
 }
@@ -317,7 +318,7 @@ func TestRelayTurnsGoOverWebSocketByDefault(t *testing.T) {
 }
 
 // Most relays refuse the handshake (DeepSeek 405, OpenRouter 404, tried
-// 11-21), a 401 too: one that does is spoken HTTP for codexRelayShun, not
+// 11-21), a 401 too: one that does is spoken HTTP for codex.RelayShun, not
 // asked again in ten minutes. OpenAI's own API keeps the short shun.
 func TestRelayRefusedSocketIsLeftToHTTPForHours(t *testing.T) {
 	for _, code := range []int{http.StatusMethodNotAllowed, http.StatusNotFound, http.StatusUnauthorized} {
@@ -330,11 +331,11 @@ func TestRelayRefusedSocketIsLeftToHTTPForHours(t *testing.T) {
 			if posts, _ := f.counts(); posts != 2 || asked.Load() != 1 {
 				t.Fatalf("%d posts, %d handshakes; want both over HTTP after one refusal", posts, asked.Load())
 			}
-			codexShunMu.Lock()
-			until := codexShun["relay.example"]
-			codexShunMu.Unlock()
-			if left := time.Until(until); left < codexRelayShun-time.Minute {
-				t.Errorf("left to HTTP for %s, want %s", left, codexRelayShun)
+			codex.ShunMu.Lock()
+			until := codex.Shun["relay.example"]
+			codex.ShunMu.Unlock()
+			if left := time.Until(until); left < codex.RelayShun-time.Minute {
+				t.Errorf("left to HTTP for %s, want %s", left, codex.RelayShun)
 			}
 		})
 	}
@@ -343,11 +344,11 @@ func TestRelayRefusedSocketIsLeftToHTTPForHours(t *testing.T) {
 		f := &fakeSocketBackend{whole: true, refuse: http.StatusNotFound}
 		openAIAt(t, f, "")
 		relayPost(t, strings.Replace(relayPing, "relay/m1", "oai/m1", 1))
-		codexShunMu.Lock()
-		until := codexShun["api.openai.com"]
-		codexShunMu.Unlock()
-		if left := time.Until(until); left <= 0 || left > codexSocketShun {
-			t.Errorf("OpenAI left to HTTP for %s, want %s", left, codexSocketShun)
+		codex.ShunMu.Lock()
+		until := codex.Shun["api.openai.com"]
+		codex.ShunMu.Unlock()
+		if left := time.Until(until); left <= 0 || left > codex.SocketShun {
+			t.Errorf("OpenAI left to HTTP for %s, want %s", left, codex.SocketShun)
 		}
 	})
 }
@@ -393,7 +394,7 @@ func TestRelayDeltaNotAnsweredAsOneGoesWhole(t *testing.T) {
 
 // A relay's socket that answers a new turn with an error frame has the
 // turn go over HTTP; when HTTP takes it, the socket isn't asked again
-// for codexRelayShun.
+// for codex.RelayShun.
 func TestRelaySocketErrorGoesOverHTTP(t *testing.T) {
 	socketOn(t)
 	f := &fakeSocketBackend{whole: true}
@@ -409,10 +410,10 @@ func TestRelaySocketErrorGoesOverHTTP(t *testing.T) {
 	if posts, sockets := f.counts(); posts != 2 || sockets != 1 || asked.Load() != 1 {
 		t.Fatalf("%d posts, %d socket turns, %d handshakes; want the socket tried once", posts, sockets, asked.Load())
 	}
-	codexShunMu.Lock()
-	until := codexShun["relay.example"]
-	codexShunMu.Unlock()
-	if left := time.Until(until); left < codexRelayShun-time.Minute {
-		t.Errorf("left to HTTP for %s, want %s", left, codexRelayShun)
+	codex.ShunMu.Lock()
+	until := codex.Shun["relay.example"]
+	codex.ShunMu.Unlock()
+	if left := time.Until(until); left < codex.RelayShun-time.Minute {
+		t.Errorf("left to HTTP for %s, want %s", left, codex.RelayShun)
 	}
 }

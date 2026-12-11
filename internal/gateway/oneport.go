@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 )
 
 // Front is what the gateway's own listener serves: Handler behind
@@ -66,7 +68,7 @@ var clientPrefixes = []string{
 	"/v1", "/v1beta",
 	"/models", "/chat/completions", "/responses", "/messages",
 	"/images", "/embeddings", "/rerank", "/decisions", "/audio", "/videos", "/realtime",
-	"/muse-code/models", CodexPath, AlphaSearchPath, "/mcp",
+	"/muse-code/models", codex.CodexPath, codex.AlphaSearchPath, "/mcp",
 	// and magpie's CA (CAPath), which the other computer fetches from the
 	// address it gives its agents
 	CAPath,

@@ -18,6 +18,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
@@ -574,7 +575,7 @@ func clientWholeHistory(fresh []json.RawMessage) bool {
 		}
 		var typ string
 		json.Unmarshal(it["type"], &typ)
-		if typ == "reasoning" || idOptional[typ] {
+		if typ == "reasoning" || codex.IdOptional[typ] {
 			return true
 		}
 	}
@@ -699,7 +700,7 @@ func prevForeign(status int, b []byte) bool {
 // provider or key than the one whose reply they were (or always, when
 // force: one upstream said they are another resource's — a conversation
 // the client replayed whole itself goes the same way, its echoed ids
-// taken out, #6320). An item that can go without its id (idOptional) goes
+// taken out, #6320). An item that can go without its id (codex.IdOptional) goes
 // without it, its text and call_id kept; reasoning keeps its place only
 // with its encrypted_content, as Codex sends it, since what it held lives
 // only where it was made. Any other kind, and the client's own new input
@@ -745,7 +746,7 @@ func prevElsewhere(r *http.Request, p provider.Provider, body []byte, force bool
 		case typ == "reasoning" && fastjson.TopGet(raw, "encrypted_content").String() == "":
 			changed = true
 			continue
-		case typ == "reasoning" || idOptional[typ]:
+		case typ == "reasoning" || codex.IdOptional[typ]:
 			delete(it, "id")
 			b, err := fastjson.MarshalPlain(it)
 			if err != nil {

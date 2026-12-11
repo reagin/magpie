@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -60,7 +61,7 @@ func TestGatewayConversationCodexDirectRelay(t *testing.T) {
 	if err := sessions.SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"direct question"}`))
+	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"direct question"}`))
 	r.Header.Set("Authorization", "Bearer chatgpt-token")
 	r.Header.Set("User-Agent", "codex/1")
 	r.Header.Set("session_id", "codex-thread")

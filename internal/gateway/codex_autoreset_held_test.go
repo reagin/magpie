@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -22,7 +23,7 @@ func TestCodexAutoResetAccountWithNoResetHeld(t *testing.T) {
 		"chat":      {"/v1/chat/completions", `{"model":"codex/gpt-5.5",` + turn + `}`},
 		"chat s":    {"/v1/chat/completions", `{"model":"codex/gpt-5.5","stream":true,` + turn + `}`},
 		"messages":  {"/v1/messages", `{"model":"codex/gpt-5.5","max_tokens":50,` + turn + `}`},
-		"codex":     {CodexPath + "/responses", `{"model":"gpt-5.5","stream":true,"input":"ping"}`},
+		"codex":     {codex.CodexPath + "/responses", `{"model":"gpt-5.5","stream":true,"input":"ping"}`},
 	}
 	for _, why := range []string{"none held", "waits for the week"} {
 		for dn, door := range doors {
@@ -42,7 +43,7 @@ func TestCodexAutoResetAccountWithNoResetHeld(t *testing.T) {
 					rec := httptest.NewRecorder()
 					req := httptest.NewRequest("POST", door[0], strings.NewReader(door[1]))
 					req.Header.Set("User-Agent", "Go-http-client/1.1")
-					if door[0] == CodexPath+"/responses" {
+					if door[0] == codex.CodexPath+"/responses" {
 						req.Header.Set("Authorization", "Bearer chatgpt-token")
 						req.Header.Set("chatgpt-account-id", "acct-1")
 					} else if strings.HasSuffix(door[0], "/messages") {

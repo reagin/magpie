@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -88,7 +89,7 @@ func magpiesOwnAsk(r *http.Request) bool {
 	if on, set := ctx.Value(agentTurnKey{}).(bool); set && !on {
 		return true // ownAsk: search and vision stand-ins
 	}
-	if ctx.Value(titleCheckKey{}) != nil {
+	if ctx.Value(codex.TitleCheckKey{}) != nil {
 		return true // a title, in the shape it is read in
 	}
 	return r.UserAgent() == RouterAgent // the router's classifier

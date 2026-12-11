@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -743,7 +744,7 @@ func askThread(s *Server, path, model, signedIn string, items ...string) (int, s
 // of Codex's own models signed in, the codex provider's model, and a
 // routing group of it.
 var codexAccountRoutes = []struct{ name, path, model string }{
-	{"signed in", CodexPath + "/responses", "gpt-5.5"},
+	{"signed in", codex.CodexPath + "/responses", "gpt-5.5"},
 	{"magpie model", "/v1/responses", "codex/gpt-5.5"},
 	{"group", "/v1/responses", "group/g"},
 }
@@ -889,7 +890,7 @@ func TestForeignSealedItemsRelayedToAnotherSignIn(t *testing.T) {
 	up := &accountSealer{}
 	up.on(t)
 	turn := []string{codexUser("上海天气怎么样"), replayedTurn("acct-1", "1"), codexUser("明天呢")}
-	code, body := askThread(New(), CodexPath+"/responses", "gpt-5.5", "acct-2", turn...)
+	code, body := askThread(New(), codex.CodexPath+"/responses", "gpt-5.5", "acct-2", turn...)
 	if code != 200 || !strings.Contains(body, "from acct-2") {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -1009,7 +1010,7 @@ func TestSealsTakenOutHandlesAgentMessages(t *testing.T) {
 
 // #7830: A routing group has a third-party Responses provider (provider-a) and
 // a ChatGPT Codex account. Because codex is a sealedReader, pre-route
-// withoutSealedMessages is skipped. When provider-a fails over to codex and
+// codex.WithoutSealedMessages is skipped. When provider-a fails over to codex and
 // codex rejects provider-a's sealed agent_message (Message Type: MESSAGE) with
 // invalid_encrypted_content, the foreignReasoning retry strips both top-level
 // seals and sealed agent_message MESSAGE items, records the refusal, and lets

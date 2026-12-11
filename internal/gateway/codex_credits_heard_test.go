@@ -7,18 +7,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // heardUsage is creditsUsage for Codex accounts whose credits are known
-// only from what their replies say (noteCodexCredits) or set: their
+// only from what their replies say (codex.NoteCodexCredits) or set: their
 // /wham/usage reading tells none. It returns the set, by lower-cased user.
 func heardUsage(t *testing.T, used map[string]float64) *sync.Map {
 	t.Helper()
 	var heard sync.Map
-	oldA, oldN := allowances, noteCodexCredits
-	t.Cleanup(func() { allowances, noteCodexCredits = oldA, oldN })
-	noteCodexCredits = func(agent, user string, on bool) { heard.Store(strings.ToLower(user), on) }
+	oldA, oldN := allowances, codex.NoteCodexCredits
+	t.Cleanup(func() { allowances, codex.NoteCodexCredits = oldA, oldN })
+	codex.NoteCodexCredits = func(agent, user string, on bool) { heard.Store(strings.ToLower(user), on) }
 	allowances = func(string) map[string]provider.Allowance {
 		out := map[string]provider.Allowance{}
 		for u, n := range used {
@@ -80,8 +81,8 @@ func TestCodexCreditsHeardOnTheRefusal(t *testing.T) {
 			t.Fatalf("refused twice: %d", code)
 		}
 		h, ok := codexHeld("me@example.com", time.Now())
-		if ok && time.Until(h.until) > fallbackCooldown {
-			t.Fatalf("held %v", time.Until(h.until).Round(time.Second))
+		if ok && time.Until(h.Until) > fallbackCooldown {
+			t.Fatalf("held %v", time.Until(h.Until).Round(time.Second))
 		}
 	})
 	t.Run("says none", func(t *testing.T) {
@@ -189,7 +190,7 @@ func TestCodexCreditsRead(t *testing.T) {
 		{h("x-codex-credits-has-credits", "yes", "x-codex-credits-unlimited", "false"), false, false},
 		{h("x-codex-active-limit", "imagegen_premium", "x-codex-credits-has-credits", "true", "x-codex-credits-unlimited", "false"), false, false},
 	} {
-		if on, ok := codexHeaderCredits(c.h); on != c.on || ok != c.ok {
+		if on, ok := codex.HeaderCredits(c.h); on != c.on || ok != c.ok {
 			t.Errorf("%v: %v %v, want %v %v", c.h, on, ok, c.on, c.ok)
 		}
 	}
@@ -204,7 +205,7 @@ func TestCodexCreditsRead(t *testing.T) {
 		{`{"type":"codex.rate_limits","metered_limit_name":"gpt-5.5-pro","credits":{"has_credits":true,"unlimited":false}}`, false, false},
 		{`{"type":"response.created","credits":{"has_credits":true,"unlimited":false}}`, false, false},
 	} {
-		if on, ok := codexEventCredits([]byte(c.data)); on != c.on || ok != c.ok {
+		if on, ok := codex.EventCredits([]byte(c.data)); on != c.on || ok != c.ok {
 			t.Errorf("%s: %v %v, want %v %v", c.data, on, ok, c.on, c.ok)
 		}
 	}

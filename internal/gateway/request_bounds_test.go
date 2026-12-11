@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -139,7 +140,7 @@ func TestCodexExpandedBodyBound(t *testing.T) {
 			}
 			s := New()
 			s.requestLimits.body = 1024
-			r := httptest.NewRequest("POST", CodexPath+"/responses", &compressed)
+			r := httptest.NewRequest("POST", codex.CodexPath+"/responses", &compressed)
 			r.Header.Set("Content-Encoding", enc)
 			w := httptest.NewRecorder()
 			s.codexBackend(w, r)

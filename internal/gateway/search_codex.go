@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
@@ -100,7 +101,7 @@ func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query str
 		"max_output_tokens": websearch.CodexBudget,
 	})
 	who := p.Name + ": "
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.CodexBase+AlphaSearchPath, bytes.NewReader(body))
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, provider.CodexBase+codex.AlphaSearchPath, bytes.NewReader(body))
 	if err != nil {
 		return "", nil, err
 	}

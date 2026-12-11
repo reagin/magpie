@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -160,7 +161,7 @@ var levels = []string{"2", "This is a moderately complex request."}
 // each route Codex reaches magpie by, go where Pi's do.
 func TestCodexTurnsRoutedByIntent(t *testing.T) {
 	for _, level := range levels {
-		for _, path := range []string{"/v1/responses", CodexPath + "/responses"} {
+		for _, path := range []string{"/v1/responses", codex.CodexPath + "/responses"} {
 			t.Run(path+" "+level, func(t *testing.T) {
 				u := intentGroup(t, level)
 				s := New()
@@ -186,7 +187,7 @@ func TestCodexTurnsRoutedByIntent(t *testing.T) {
 // and sends only the user's next message.
 func TestCodexSocketTurnsRoutedByIntent(t *testing.T) {
 	for _, level := range levels {
-		for _, path := range []string{"/v1/responses", CodexPath + "/responses"} {
+		for _, path := range []string{"/v1/responses", codex.CodexPath + "/responses"} {
 			t.Run(path+" "+level, func(t *testing.T) {
 				u := intentGroup(t, level)
 				_, ts := sockServer(t)

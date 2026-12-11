@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -18,7 +19,7 @@ func codexSideRequest(t *testing.T, s *Server, source, schema string) *httptest.
 	body := `{"model":"gpt-6-luna","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Latest message: fixed the login bug"}]}],` +
 		`"text":{"format":{"type":"json_schema","name":"codex_output_schema","strict":true,"schema":` + schema + `}}}`
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("session_id", "side-thread")
 	req.Header.Set("x-codex-turn-metadata", `{"thread_source":"`+source+`"}`)
@@ -54,7 +55,7 @@ func TestCodexSummaryOnMagpieProvider(t *testing.T) {
 
 func TestSummaryJSON(t *testing.T) {
 	long := `{"type":"object","properties":{"summary":{"type":"string"},"compactSummary":{"type":"string","maxLength":10}},"required":["summary","compactSummary"]}`
-	var shape titleShape
+	var shape codex.TitleShape
 	json.Unmarshal([]byte(long), &shape)
 	for in, want := range map[string]string{
 		"Fixed it":                               `{"compactSummary":"Fixed it","summary":"Fixed it"}`,
@@ -72,7 +73,7 @@ func TestSummaryJSON(t *testing.T) {
 			t.Errorf("summaryJSON(%q) = %s, want %s", in, got, want)
 		}
 	}
-	if got := summaryJSON("Ran the tests", titleShape{}); got != `{"summary":"Ran the tests"}` {
+	if got := summaryJSON("Ran the tests", codex.TitleShape{}); got != `{"summary":"Ran the tests"}` {
 		t.Errorf("no shape: %s", got)
 	}
 }

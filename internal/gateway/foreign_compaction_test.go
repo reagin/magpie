@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -84,7 +85,7 @@ func TestForeignCompactionToGrok(t *testing.T) {
 	turn := func(items ...string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
 		req.Header.Set("session_id", "thread-compacted")
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
@@ -119,7 +120,7 @@ func TestForeignCompactionToGrok(t *testing.T) {
 }
 
 // The same with the compaction a context_compaction, the other kind Codex
-// keeps a seal on (keepsSeal): withoutSeals leaves it, as a compaction,
+// keeps a seal on (codex.KeepsSeal): withoutSeals leaves it, as a compaction,
 // for withoutCompaction, which took only compaction and
 // compaction_summary, so Grok refused the conversation to the end (#3934).
 // Now it goes as a compaction does, and later turns leave it out up front.
@@ -141,7 +142,7 @@ func TestForeignContextCompactionToGrok(t *testing.T) {
 	turn := func(items ...string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"grok1/grok-4","stream":true,"input":[`+strings.Join(items, ",")+`]}`))
 		req.Header.Set("session_id", "thread-context-compacted")
 		s.Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -45,21 +46,21 @@ func TestCodexModelListRevokedSignIn(t *testing.T) {
 	os.MkdirAll(filepath.Join(home, ".codex"), 0o755)
 	os.WriteFile(filepath.Join(home, ".codex", "models_cache.json"),
 		[]byte(`{"etag":"\"v1\"","models":[{"slug":"gpt-5.5","priority":1,"base_instructions":"x"}]}`), 0o644)
-	was := codexListFor
-	codexListFor = time.Nanosecond
-	t.Cleanup(func() { codexListFor = was })
+	was := codex.ListFor
+	codex.ListFor = time.Nanosecond
+	t.Cleanup(func() { codex.ListFor = was })
 	h := New().Handler()
 
 	if code, has := codexListAsk(h); code != 200 || !has["fake/m1"] || !has["gpt-5.5"] {
 		t.Fatalf("revoked sign-in: %d %v, want 200 with magpie's models and Codex's last list", code, has)
 	}
-	codexLists.asking.Wait()
+	codex.Lists.Asking.Wait()
 
 	say.Store("expired")
 	if code, _ := codexListAsk(h); code != 401 {
 		t.Fatalf("expired token: %d, want the backend's 401 for Codex to refresh", code)
 	}
-	codexLists.asking.Wait()
+	codex.Lists.Asking.Wait()
 
 	say.Store("ok")
 	if code, has := codexListAsk(h); code != 200 || !has["gpt-new"] || !has["fake/m1"] {

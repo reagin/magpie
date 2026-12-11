@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 )
@@ -74,19 +75,19 @@ func TestPluginGeminiNeverAskedEndingWithModel(t *testing.T) {
 	for i, c := range []struct {
 		name, path, body, want string
 	}{
-		{"codex compaction after the model's reply", CodexPath + "/responses",
+		{"codex compaction after the model's reply", codex.CodexPath + "/responses",
 			`{` + model + `,"instructions":"You are Codex.","stream":true,"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{}}}],"input":[` + history + `,{"type":"compaction_trigger"}]}`,
-			codexCompactPrompt},
-		{"codex turn ending with the assistant's message", CodexPath + "/responses",
+			codex.CompactPrompt},
+		{"codex turn ending with the assistant's message", codex.CodexPath + "/responses",
 			`{` + model + `,"instructions":"You are Codex.","stream":true,"input":[` + history + `]}`,
 			continueText},
-		{"codex compaction after a tool's output", CodexPath + "/responses",
-			strings.Replace(issue1533, `"model": "google-vertex/gemini-3.8-flash"`, model, 1), codexCompactPrompt},
+		{"codex compaction after a tool's output", codex.CodexPath + "/responses",
+			strings.Replace(issue1533, `"model": "google-vertex/gemini-3.8-flash"`, model, 1), codex.CompactPrompt},
 		{"compaction after a tool's output on /v1/responses", "/v1/responses",
-			strings.Replace(issue1533, `"model": "google-vertex/gemini-3.8-flash"`, model, 1), codexCompactPrompt},
+			strings.Replace(issue1533, `"model": "google-vertex/gemini-3.8-flash"`, model, 1), codex.CompactPrompt},
 	} {
 		var rec *httptest.ResponseRecorder
-		if c.path == CodexPath+"/responses" {
+		if c.path == codex.CodexPath+"/responses" {
 			rec = codexPostTo(s, c.body)
 		} else {
 			rec = vertexPost(s, c.path, c.body)

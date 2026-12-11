@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -32,7 +33,7 @@ func TestCodexSubagentPutOnAChatProviderUnderAChatLead(t *testing.T) {
 		t.Fatalf("token was asked %v", got)
 	}
 	r := lastRoute(s)
-	if r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: "gpt-6-astra", To: "token/gpt-6.1-sol"}) || r.Provider != "token" {
+	if r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: "gpt-6-astra", To: "token/gpt-6.1-sol"}) || r.Provider != "token" {
 		t.Fatalf("trace: provider %q subagent %+v", r.Provider, r.Subagent)
 	}
 	// the lead on its own model, magpie's token one
@@ -67,7 +68,7 @@ func TestCodexSubagentSealedTaskStaysOffAChatProvider(t *testing.T) {
 	if n := len(token.requests()); n != 0 {
 		t.Fatalf("token was asked %d times", n)
 	}
-	if r := lastRoute(s); r.Subagent == nil || r.Subagent.To != "token/gpt-6.1-sol" || r.Subagent.Kept != sealedKept {
+	if r := lastRoute(s); r.Subagent == nil || r.Subagent.To != "token/gpt-6.1-sol" || r.Subagent.Kept != codex.SealedKept {
 		t.Fatalf("trace: %+v", r.Subagent)
 	}
 	rec = codexAsks(s, "gpt-5.5", "collab_spawn", plainTask+","+sealedWorkerMessage)
@@ -110,7 +111,7 @@ func TestCodexSubagentFollowsTheLeadWhenSet(t *testing.T) {
 			t.Fatalf("%s: ChatGPT was asked for %v", asked, got)
 		}
 		r := lastRoute(s)
-		if r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: asked, To: "token/deepseek-v4.1-flash", Lead: true}) || r.Provider != "token" {
+		if r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: asked, To: "token/deepseek-v4.1-flash", Lead: true}) || r.Provider != "token" {
 			t.Fatalf("%s: trace: provider %q subagent %+v", asked, r.Provider, r.Subagent)
 		}
 	}
@@ -154,7 +155,7 @@ func TestCodexSubagentFollowsALeadOnCodexsOwnModel(t *testing.T) {
 	if n := len(token.requests()); n != 1 {
 		t.Fatalf("token was asked %d times", n)
 	}
-	if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (SubagentPick{Asked: "token/deepseek-v4.1-flash", To: "gpt-5.5", Lead: true}) {
+	if r := lastRoute(s); r.Subagent == nil || *r.Subagent != (codex.SubagentPick{Asked: "token/deepseek-v4.1-flash", To: "gpt-5.5", Lead: true}) {
 		t.Fatalf("trace: %+v", r.Subagent)
 	}
 }

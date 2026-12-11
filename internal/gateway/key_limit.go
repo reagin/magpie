@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/gwbudget"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -71,7 +72,7 @@ func keyLimited(next http.Handler) http.Handler {
 		} else if enc := r.Header.Get("Content-Encoding"); costCap || scoped || size < 0 || (enc != "" && !strings.EqualFold(enc, "identity")) {
 			// a turn on Codex's own path reads to its own limit (codexBackend)
 			var most int64
-			if strings.HasPrefix(r.URL.Path, CodexPath+"/") {
+			if strings.HasPrefix(r.URL.Path, codex.CodexPath+"/") {
 				most = codexBodyLimit()
 			}
 			b, status, err := readBoundedRequestBody(w, r, requestLimits{body: most})

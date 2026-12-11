@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -196,7 +197,7 @@ func TestStreamErrorWithItsOwnNameSaysItOnce(t *testing.T) {
 		"chat-stream":   {"/v1/chat/completions", `{"model":"MODEL","stream":true,"messages":[{"role":"user","content":"hi"}]}`},
 		"chat":          {"/v1/chat/completions", `{"model":"MODEL","messages":[{"role":"user","content":"hi"}]}`},
 		"resp-stream":   {"/v1/responses", `{"model":"MODEL","stream":true,"input":"hi"}`},
-		"codex-stream":  {CodexPath + "/responses", `{"model":"MODEL","stream":true,"input":"hi"}`},
+		"codex-stream":  {codex.CodexPath + "/responses", `{"model":"MODEL","stream":true,"input":"hi"}`},
 		"anthro-stream": {"/v1/messages", `{"model":"MODEL","max_tokens":10,"stream":true,"messages":[{"role":"user","content":"hi"}]}`},
 	}
 	for _, kind := range []string{"own", "plugin"} {

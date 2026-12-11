@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -63,7 +64,7 @@ var grokAnswer = sse(`data: {"id":"c1","choices":[{"index":0,"delta":{"role":"as
 // Codex is answered by it rather than handed the refusal.
 func TestCodexSpentMovesToNextGroupMember(t *testing.T) {
 	for _, x := range codexSpent {
-		for _, path := range []string{CodexPath + "/responses", "/v1/responses"} {
+		for _, path := range []string{codex.CodexPath + "/responses", "/v1/responses"} {
 			t.Run(x.name+" "+path, func(t *testing.T) {
 				codexSignedIn(t)
 				sticks.Lock()
@@ -133,7 +134,7 @@ func TestCodexSpentMovesToGrokWithSealedReasoning(t *testing.T) {
 					`{"type":"reasoning","id":"rs_o","summary":[],"content":null,"encrypted_content":"sealed-by-openai"},` +
 					`{"type":"function_call","call_id":"c1","name":"shell","arguments":"{}"},{"type":"function_call_output","call_id":"c1","output":"ok"}`
 				rec := httptest.NewRecorder()
-				req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+in+`]}`))
+				req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+in+`]}`))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("chatgpt-account-id", "acct-1")
 				req.Header.Set("session_id", "thread-1")
@@ -174,7 +175,7 @@ func TestCodexSpentGrokBusyIsAskedAgain(t *testing.T) {
 		refusalGroup(t, "codex/gpt-5.5", "xai/m")
 		s := New()
 		for turn := range 2 {
-			rec := codexOn(s, CodexPath+"/responses", codexAsk)
+			rec := codexOn(s, codex.CodexPath+"/responses", codexAsk)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") {
 				t.Fatalf("turn %d %d: %s (codex %v, grok %d)", turn, rec.Code, rec.Body.String(), tried, grok.n)
 			}
@@ -199,10 +200,10 @@ func TestCodexSpentGrokFailingIsTold(t *testing.T) {
 		scriptedOn(t, "xai", provider.Chat, grok)
 		refusalGroup(t, "codex/gpt-5.5", "xai/m")
 		s := New()
-		if rec := codexOn(s, CodexPath+"/responses", codexAsk); rec.Code != 200 {
+		if rec := codexOn(s, codex.CodexPath+"/responses", codexAsk); rec.Code != 200 {
 			t.Fatalf("first turn %d: %s", rec.Code, rec.Body.String())
 		}
-		rec := codexOn(s, CodexPath+"/responses", codexAsk)
+		rec := codexOn(s, codex.CodexPath+"/responses", codexAsk)
 		body := rec.Body.String()
 		if rec.Code != 503 || !strings.Contains(body, "upstream busy") || strings.Contains(strings.ToLower(body), "usage limit") {
 			t.Fatalf("%d: %s (codex %v, grok %d)", rec.Code, body, tried, grok.n)

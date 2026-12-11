@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -99,7 +100,7 @@ func endTurnSaid(proto provider.Protocol, h http.Header, b []byte, wait time.Dur
 		e["details"] = append(details, map[string]any{"@type": geminiRetryInfo, "retryDelay": strconv.FormatInt(secs, 10) + "s"})
 	case provider.Responses:
 		t, _ := e["type"].(string)
-		for _, o := range codexOutTypes {
+		for _, o := range codex.OutTypes {
 			if t == o {
 				return b // the ChatGPT backend's own, as it said it
 			}

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -66,7 +67,7 @@ func TestCodexUsedUpRelayedAsksAtOnce(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1-elsewhere")
 	New().Handler().ServeHTTP(rec, req)
@@ -97,8 +98,8 @@ func TestCodexRelayedWindowsHeard(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 	var mu sync.Mutex
 	var heard []string
-	old := noteCodexLimits
-	noteCodexLimits = func(agent, user string, ls []provider.CodexLimit) {
+	old := codex.NoteCodexLimits
+	codex.NoteCodexLimits = func(agent, user string, ls []provider.CodexLimit) {
 		mu.Lock()
 		defer mu.Unlock()
 		for _, l := range ls {
@@ -107,7 +108,7 @@ func TestCodexRelayedWindowsHeard(t *testing.T) {
 			}
 		}
 	}
-	t.Cleanup(func() { noteCodexLimits = old })
+	t.Cleanup(func() { codex.NoteCodexLimits = old })
 
 	code, body := codexPost(t, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 	if code != 200 || !strings.Contains(body, "pong") {
@@ -130,11 +131,11 @@ func TestCodexRelayedWindowsHeard(t *testing.T) {
 func TestCodexHeldSignInServedWithoutRestart(t *testing.T) {
 	codexSignedIn(t)
 	held := false
-	old := codexHeldKnown
-	codexHeldKnown = func() bool { return held }
-	t.Cleanup(func() { codexHeldKnown = old })
+	old := codex.HeldKnown
+	codex.HeldKnown = func() bool { return held }
+	t.Cleanup(func() { codex.HeldKnown = old })
 	ask := func(acct string) (string, bool) {
-		r := httptest.NewRequest("POST", CodexPath+"/responses", nil)
+		r := httptest.NewRequest("POST", codex.CodexPath+"/responses", nil)
 		r.Header.Set("Authorization", "Bearer chatgpt-token")
 		r.Header.Set("chatgpt-account-id", acct)
 		return codexAccounts(r, "gpt-5.5")

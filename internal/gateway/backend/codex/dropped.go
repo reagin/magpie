@@ -1,4 +1,4 @@
-package gateway
+package codex
 
 import (
 	"bytes"
@@ -36,12 +36,12 @@ var edgeUnbuffered = lazyre.New(`(?i)exceeded request buffer limit while retryin
 const codexDropBody = 1 << 20
 
 // codexResetSaid is in what a ChatGPT account's reply says once
-// codexDropped has read it as that 503 to a request this large: what the
+// Dropped has read it as that 503 to a request this large: what the
 // accounts loop tells it by, through its own error shape, to ask again
 // without resting anybody.
 const codexResetSaid = "This usually passes, so magpie asked again without resting the account."
 
-// codexDropped is the reply, still the 503 it is, that a ChatGPT Codex
+// Dropped is the reply, still the 503 it is, that a ChatGPT Codex
 // backend gave a request of size bytes when it closed the connection
 // before answering one this large. It says what happened and, should it
 // keep happening, what makes the request smaller. It stays a 503 so
@@ -49,16 +49,16 @@ const codexResetSaid = "This usually passes, so magpie asked again without resti
 // next turn carries the same images, so the conversation was stuck on a
 // drop the next try may not get (#1628). A smaller request's reset is left
 // as it came.
-func codexDropped(res *http.Response, size int) *http.Response {
+func Dropped(res *http.Response, size int) *http.Response {
 	if res == nil {
 		return res
 	}
-	if !edgeMayDrop(res.StatusCode, size) {
+	if !EdgeMayDrop(res.StatusCode, size) {
 		return res
 	}
 	unbuffered := res.StatusCode == http.StatusInsufficientStorage
 	head, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
-	if !edgeSaidDrop(res.StatusCode, head) {
+	if !EdgeSaidDrop(res.StatusCode, head) {
 		res.Body = struct {
 			io.Reader
 			io.Closer
@@ -88,24 +88,24 @@ func codexDropped(res *http.Response, size int) *http.Response {
 	return &out
 }
 
-// edgeMayDrop says a reply of status to a request of size bytes may be
+// EdgeMayDrop says a reply of status to a request of size bytes may be
 // ChatGPT's front dropping it for its size: a 503 to one of at least
 // codexDropBody, or a 507 to any (the 507 says the body was large).
-func edgeMayDrop(status, size int) bool {
+func EdgeMayDrop(status, size int) bool {
 	return status == http.StatusInsufficientStorage || (status == http.StatusServiceUnavailable && size >= codexDropBody)
 }
 
-// edgeSaidDrop says the words of such a reply, head, are the front's own:
+// EdgeSaidDrop says the words of such a reply, head, are the front's own:
 // Envoy's reset for a 503, its buffer limit for a 507.
-func edgeSaidDrop(status int, head []byte) bool {
+func EdgeSaidDrop(status int, head []byte) bool {
 	if status == http.StatusInsufficientStorage {
 		return edgeUnbuffered.Match(head)
 	}
 	return edgeReset.Match(head)
 }
 
-// codexReset says a failure is a large request's reset codexDropped read:
+// Reset says a failure is a large request's reset Dropped read:
 // no account's fault, and asked again.
-func codexReset(status int, body []byte) bool {
+func Reset(status int, body []byte) bool {
 	return status == http.StatusServiceUnavailable && fastjson.BodyHas(body, codexResetSaid)
 }

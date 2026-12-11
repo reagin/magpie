@@ -12,6 +12,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
@@ -1901,7 +1902,7 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 	var include []string
 	for _, v := range r.Include {
 		if v == "" || slices.Contains(include, v) || (v == "reasoning.encrypted_content" && out["reasoning"] == nil) ||
-			v == outputReplay && host != "chatgpt.com" && host != "api.openai.com" || !websearch.IncludeTaken(host, v) {
+			v == codex.OutputReplay && host != "chatgpt.com" && host != "api.openai.com" || !websearch.IncludeTaken(host, v) {
 			continue
 		}
 		include = append(include, v)
@@ -2633,11 +2634,11 @@ func callTo(item map[string]any, name string, named map[string]ir.NamespacedTool
 // itemPrefix is the prefix of a call item's id, by its type: OpenAI turns
 // away a tool_search_call or custom_tool_call whose id isn't its own kind
 // ("Invalid 'input[98].id': 'fc_…'. Expected an ID that begins with
-// 'tsc'", openaiItemPrefix), and Codex hands the item back to it when the
+// 'tsc'", codex.OpenaiItemPrefix), and Codex hands the item back to it when the
 // conversation goes there.
 func itemPrefix(item map[string]any) string {
-	if t, _ := item["type"].(string); openaiItemPrefix[t] != "" {
-		return openaiItemPrefix[t]
+	if t, _ := item["type"].(string); codex.OpenaiItemPrefix[t] != "" {
+		return codex.OpenaiItemPrefix[t]
 	}
 	return "fc_"
 }

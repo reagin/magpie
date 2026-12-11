@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -203,7 +204,7 @@ func TestCodexListHasAnotherAccountsModels(t *testing.T) {
 		req.Header.Set("chatgpt-account-id", "acct-free")
 	}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", CodexPath+"/models", nil)
+	req := httptest.NewRequest("GET", codex.CodexPath+"/models", nil)
 	free(req)
 	New().Handler().ServeHTTP(rec, req)
 	var list struct {
@@ -233,7 +234,7 @@ func TestCodexListHasAnotherAccountsModels(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"codex/gpt-6.1-sol","input":"ping","stream":true}`))
+	req = httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"codex/gpt-6.1-sol","input":"ping","stream":true}`))
 	free(req)
 	New().Handler().ServeHTTP(rec, req)
 	if got := tried(); rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") || got != "acct-prolite:gpt-6.1-sol" {
@@ -251,7 +252,7 @@ func TestCodexListHasAnotherAccountsModels(t *testing.T) {
 	}
 	var spawn []string
 	for _, c := range spawnChoices(req, "relay/m1", true) {
-		spawn = append(spawn, c.slug)
+		spawn = append(spawn, c.Slug)
 	}
 	for _, want := range []string{"gpt-6-luna", "codex/gpt-6.1-sol", "relay/m1"} {
 		if !slices.Contains(spawn, want) {
@@ -279,7 +280,7 @@ func TestCodexListOneAccountNoneTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", CodexPath+"/models", nil)
+	req := httptest.NewRequest("GET", codex.CodexPath+"/models", nil)
 	req.Header.Set("Authorization", "Bearer free-token")
 	req.Header.Set("chatgpt-account-id", "acct-free")
 	New().Handler().ServeHTTP(rec, req)

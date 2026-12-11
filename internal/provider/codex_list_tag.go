@@ -11,7 +11,7 @@ import (
 )
 
 // Codex's list's tag is asked for on every GET of its models and every
-// backend reply that carries X-Models-Etag (gateway.modelsEtag), and
+// backend reply that carries X-Models-Etag (codex.ModelsEtag), and
 // each time it built the whole catalog: 3.5 MB a call while a request
 // held the catalog, 22 MB without, with 8 providers of 40 models. A live
 // heap profile of a magpie at rest had 2.1 GB of it in 67 minutes, the

@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media"
@@ -127,7 +128,7 @@ func plainForbidden(c candidate, status int, body []byte) bool {
 // plainUnavailable says a reply is a 500, 502 or 503 that says nothing
 // the account is at fault for, nor that the vendor is busy: no quota,
 // credit, rate, overload (vendorOverloaded), no proxy down, not ChatGPT's
-// reset (codexReset) or its protection refusal, each read on its own
+// reset (codex.Reset) or its protection refusal, each read on its own
 // path. Such a 5xx may be an outage or the request's: an upstream, or a
 // plugin putting its upstream's error in its own words, refusing a
 // request it will always refuse (mycf_711 on Discord: 127 of one
@@ -144,7 +145,7 @@ func plainUnavailable(c candidate, status int, body []byte) bool {
 		return false
 	}
 	return failureOf(c, status, body) == failOther && !vendorOverloaded(status, body) &&
-		!modelRefused(status, body) && !codexReset(status, body) && !protectionRefused(status, body) &&
+		!modelRefused(status, body) && !codex.Reset(status, body) && !protectionRefused(status, body) &&
 		!fastjson.BodyHas(body, didNotStream) && !unansweredWords.Match(body) && refusalWords(status, body) != ""
 }
 
@@ -1184,7 +1185,7 @@ type Rest struct {
 	// now
 	there bool
 	// out, outHeader: a ChatGPT account's refusal as the backend gave it
-	// (codexOutRefusal) and its x-codex-* windows, for a turn held on it
+	// (codex.OutRefusal) and its x-codex-* windows, for a turn held on it
 	// (timedHeld) to be told as Codex is told on its own sign-in
 	out       []byte
 	outHeader http.Header
@@ -1341,7 +1342,7 @@ func creditsKnown(agent, user string) {
 	restingUntil.Unlock()
 	saveDropped()
 	codexHolds.Lock()
-	if h, ok := codexHolds.m[strings.ToLower(user)]; ok && h.why == failQuota {
+	if h, ok := codexHolds.m[strings.ToLower(user)]; ok && h.Why == failQuota {
 		delete(codexHolds.m, strings.ToLower(user))
 	}
 	codexHolds.Unlock()
@@ -2096,7 +2097,7 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		// the vendor's words, for quotaHeld to give again
 		r.said = provider.APIError(body, http.StatusText(status))
 	}
-	if codexOutRefusal(c.p, provider.Responses, status, body) {
+	if codex.OutRefusal(c.p, provider.Responses, status, body) {
 		r.out = append([]byte(nil), body...)
 		r.outHeader = http.Header{}
 		for k, vs := range header {
@@ -3089,12 +3090,12 @@ func spendsCredits(p provider.Provider, a provider.Allowance) bool {
 // model is used up, where an account set not to spend them is held: it
 // goes on on its credits now, so it is tried after every candidate that
 // isn't (restLast), in its place among those that are. A call ChatGPT
-// counts in no window (freeOnChatGPT) spends no credits, so it stays.
+// counts in no window (codex.FreeOnChatGPT) spends no credits, so it stays.
 // Asked for gokoshiki on Discord: a subscription, then an API key, then
 // the subscription's credits.
 func (c candidate) creditsLast(now time.Time) bool {
 	acct := c.p.Account
-	if acct == nil || acct.UsageAgent() != "codex" || !provider.CodexCreditsLast(acct.User) || freeOnChatGPT(c.model, acct.Plan) {
+	if acct == nil || acct.UsageAgent() != "codex" || !provider.CodexCreditsLast(acct.User) || codex.FreeOnChatGPT(c.model, acct.Plan) {
 		return false
 	}
 	return c.pastWindows(now)
@@ -3462,7 +3463,7 @@ type left struct {
 // learns: c is a subscription whose allowance isn't known yet, of an agent
 // that tells it as it answers (Claude Code's rate_limit_event; a ChatGPT
 // account's x-codex-* headers, provider.NoteCodexLimits). A Codex account
-// only while it hasn't answered lately (codexAnswered): its reply makes it
+// only while it hasn't answered lately (codex.Answered): its reply makes it
 // known when it tells the week, and one that told nothing isn't sent
 // every request first. Not known and kept after those known, an account
 // whose usage can't be read was never sent one, under Use before expiry
@@ -3477,7 +3478,7 @@ func learns(c candidate, lefts map[allowanceKey]left) bool {
 	case "codex":
 		// only behind one known: of accounts none known, the order stands,
 		// and no week is started before it is needed
-		return len(lefts) > 0 && !codexAnsweredLately(c.p.Account.UsageAgent(), c.p.Account.User, time.Now())
+		return len(lefts) > 0 && !codex.AnsweredLately(c.p.Account.UsageAgent(), c.p.Account.User, time.Now())
 	}
 	return false
 }

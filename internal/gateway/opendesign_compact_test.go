@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 )
 
 // amrRefusal is how Open Design's amr-link turns a request away for the
@@ -54,7 +56,7 @@ func openDesignCompaction(t *testing.T, refuse func(b []byte) bool) (*httptest.R
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
 	req.Header.Set("User-Agent", "Codex Desktop/26.1007 (Mac OS 26.2.0; arm64)")
 	req.Header.Set("originator", "Codex Desktop")
-	req.Header.Set(turnMetadataHeader, turn)
+	req.Header.Set(codex.TurnMetadataHeader, turn)
 	New().Handler().ServeHTTP(rec, req)
 	mu.Lock()
 	defer mu.Unlock()

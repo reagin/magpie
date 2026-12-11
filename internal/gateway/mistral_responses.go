@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
@@ -111,7 +112,7 @@ func mistralResponsesFit(p provider.Provider, body []byte) []byte {
 				if effort != nil {
 					r = append(append([]byte(`{"effort":`), effort...), '}')
 				}
-				body = withMembers(body, map[string][]byte{"reasoning": r})
+				body = codex.WithMembers(body, map[string][]byte{"reasoning": r})
 			}
 		}
 	}

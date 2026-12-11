@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/privacy/masking"
@@ -603,7 +604,7 @@ func codexMaskRoute(r *http.Request, rest string, body []byte) string {
 	}
 	// one the user set to go unmasked goes there as written anyway
 	// (codexUpstreamOn), and stays on it
-	if !apiKey(r.Header) && codexRouteUnmasked(nil) {
+	if !codex.ApiKey(r.Header) && codexRouteUnmasked(nil) {
 		return ""
 	}
 	_, _, _, hits, err := redactedHits(r.Context(), httptest.NewRecorder(), body)

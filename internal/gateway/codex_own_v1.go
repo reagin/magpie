@@ -8,16 +8,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yetone/magpie/internal/bridge/codexcat"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
-
-// codexSignInToken is Codex's ChatGPT sign-in as Codex keeps it, which
-// tests set.
-var codexSignInToken = provider.CodexSignInAsKept
 
 // codexOwnOffMagpie is the request a Codex on this computer sent to /v1
 // for one of its own models that magpie serves nothing for, put on the
@@ -76,10 +71,10 @@ func codexOwnOffMagpie(r *http.Request, body []byte, model string) (to *http.Req
 	if accountHoldsOn(r, "codex") {
 		return nil, ""
 	}
-	if !codexOwnModel(model) {
+	if !codex.OwnModel(model) {
 		return nil, ""
 	}
-	tok, acct, err := codexSignInToken()
+	tok, acct, err := codex.SignInToken()
 	if err != nil || tok == "" {
 		if err == nil {
 			err = errors.New("Codex is signed out")
@@ -89,7 +84,7 @@ func codexOwnOffMagpie(r *http.Request, body []byte, model string) (to *http.Req
 			"Start a new thread in Codex for its own models, or add Codex's ChatGPT account in magpie (Providers)", model, err)
 	}
 	r2 := r.Clone(r.Context())
-	r2.URL.Path = CodexPath + "/responses"
+	r2.URL.Path = codex.CodexPath + "/responses"
 	r2.URL.RawPath = ""
 	r2.RequestURI = ""
 	r2.Body = io.NopCloser(bytes.NewReader(body))
@@ -105,21 +100,6 @@ func codexOwnOffMagpie(r *http.Request, body []byte, model string) (to *http.Req
 		r2.Header.Set("Chatgpt-Account-Id", acct)
 	}
 	return r2, ""
-}
-
-// codexOwnModel: model is one of Codex's own, as the ChatGPT backend last
-// listed it to Codex (models_cache.json, magpie's entries left out) or as
-// the catalog has it for OpenAI.
-func codexOwnModel(model string) bool {
-	if _, ok := codexcat.CacheEntries()[model]; ok {
-		return true
-	}
-	for _, m := range catalog.Provider("openai") {
-		if m.ID == model {
-			return true
-		}
-	}
-	return false
 }
 
 // codexSideSet: a side call of this kind has a setting naming where it

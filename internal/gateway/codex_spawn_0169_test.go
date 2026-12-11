@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -107,7 +108,7 @@ func TestSpawnAgentNamesEveryModelInCodex0169(t *testing.T) {
 			}
 		}
 		t.Run(sh.name+", CodexPath, a lead on OpenAI's model", func(t *testing.T) {
-			code, body := codexPost(t, string(withModel(b, "gpt-6-sol")))
+			code, body := codexPost(t, string(codex.WithModel(b, "gpt-6-sol")))
 			if code != 200 {
 				t.Fatalf("%d %s", code, body)
 			}
@@ -117,20 +118,20 @@ func TestSpawnAgentNamesEveryModelInCodex0169(t *testing.T) {
 		// ChatGPT account's model in magpie is Lite too): as the request
 		// goes on, before a provider that takes neither Lite's items nor
 		// a tool search has them made over. The body as Codex wrote it,
-		// and as withModel writes it again when the request is moved to
+		// and as codex.WithModel writes it again when the request is moved to
 		// another model, its angle brackets escaped
 		for _, codexPath := range []bool{true, false} {
 			for _, moved := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s, a lead on magpie's model, CodexPath %v, moved %v", sh.name, codexPath, moved), func(t *testing.T) {
 					path := "/v1/responses"
 					if codexPath {
-						path = CodexPath + "/responses"
+						path = codex.CodexPath + "/responses"
 					}
 					r := httptest.NewRequest("POST", path, nil)
 					r.Header.Set("User-Agent", "codex_exec/0.169.0 (Mac OS 27.2.0; arm64) unknown (codex_exec; 0.169.0)")
 					in := b
 					if moved {
-						in = withModel(b, "fake/m1")
+						in = codex.WithModel(b, "fake/m1")
 					}
 					out := spawnAgentModels(r, in, "fake/m1", codexPath)
 					if !json.Valid(out) {
@@ -197,7 +198,7 @@ func TestSpawnAgentNamesEveryModelForAnAppServerHost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b = withModel(b, "fake/m1")
+		b = codex.WithModel(b, "fake/m1")
 		t.Run(sh.name+", LobeHub's Codex", func(t *testing.T) {
 			post(t, b, lobehub)
 			l := sh.listing(t, f.got)
@@ -209,7 +210,7 @@ func TestSpawnAgentNamesEveryModelForAnAppServerHost(t *testing.T) {
 		})
 		t.Run(sh.name+", an app's request without Codex's turn headers", func(t *testing.T) {
 			post(t, b, map[string]string{"User-Agent": lobehub["User-Agent"], "originator": "lobehub-desktop"})
-			if l := sh.listing(t, f.got); strings.Contains(l, spawnMore) {
+			if l := sh.listing(t, f.got); strings.Contains(l, codex.SpawnMore) {
 				t.Fatalf("widened:\n%s", l)
 			}
 		})

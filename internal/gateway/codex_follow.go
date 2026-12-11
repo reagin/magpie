@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -26,24 +27,16 @@ import (
 // magpie's entries); left to Codex it stays on codex-auto-review, which a
 // ChatGPT sign-in runs free (#1593).
 
-// codexLeadsCap bounds how many conversations codexLeads keeps.
-const codexLeadsCap = 512
-
 // codexLeads is the model each Codex conversation's own turns last went
 // on, by its thread id, and the one any of them last went on, by the
 // gateway key it came with.
 type codexLeads struct {
 	mu     sync.Mutex
-	thread map[string]codexLead
-	last   map[string]codexLead
+	thread map[string]codex.Lead
+	last   map[string]codex.Lead
 	// next is closed, and replaced, when any conversation's own turn
 	// comes (codexSideSession waits on it)
 	next chan struct{}
-}
-
-type codexLead struct {
-	model string
-	at    time.Time
 }
 
 // saw notes a turn of a Codex conversation's own (no call kind) on model.
@@ -56,9 +49,9 @@ func (l *codexLeads) saw(r *http.Request, kind, model string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.thread == nil {
-		l.thread, l.last = map[string]codexLead{}, map[string]codexLead{}
+		l.thread, l.last = map[string]codex.Lead{}, map[string]codex.Lead{}
 	}
-	l.last[key] = codexLead{model: model, at: time.Now()}
+	l.last[key] = codex.Lead{Model: model, At: time.Now()}
 	if l.next != nil {
 		close(l.next)
 		l.next = nil
@@ -66,16 +59,16 @@ func (l *codexLeads) saw(r *http.Request, kind, model string) {
 	if thread == "" {
 		return
 	}
-	if _, ok := l.thread[thread]; !ok && len(l.thread) >= codexLeadsCap {
+	if _, ok := l.thread[thread]; !ok && len(l.thread) >= codex.LeadsCap {
 		oldest, at := "", time.Time{}
 		for id, v := range l.thread {
-			if oldest == "" || v.at.Before(at) {
-				oldest, at = id, v.at
+			if oldest == "" || v.At.Before(at) {
+				oldest, at = id, v.At
 			}
 		}
 		delete(l.thread, oldest)
 	}
-	l.thread[thread] = codexLead{model: model, at: time.Now()}
+	l.thread[thread] = codex.Lead{Model: model, At: time.Now()}
 }
 
 // lookup is the model the conversation a side call was made for is on:
@@ -94,21 +87,12 @@ func (l *codexLeads) lookup(r *http.Request, body []byte) (model string, tied bo
 	defer l.mu.Unlock()
 	for _, id := range []string{parent, meta.Forked, sessionOf(r.Header)} {
 		if v, ok := l.thread[id]; ok && id != "" {
-			return v.model, true, v.at
+			return v.Model, true, v.At
 		}
 	}
 	v := l.last[access.Caller(r.Context()).KeyID]
-	return v.model, false, v.at
+	return v.Model, false, v.At
 }
-
-// codexSideFresh is how recent the key's last turn must be for a side
-// call tied to no conversation magpie has seen to take its model at once;
-// codexSideWait bounds how long such a call waits for the turn it was
-// started beside.
-var (
-	codexSideFresh = 3 * time.Second
-	codexSideWait  = 5 * time.Second
-)
 
 // sideOf is of for a side call started beside a turn: the Codex app's
 // title, description, summary or prediction, and Codex's memories. Codex
@@ -118,8 +102,8 @@ var (
 // Read then, the key's last turn is the previous conversation's, on the
 // model the user switched away from (cybercaius on Discord: the first
 // title after a switch came from the old model). When this key's last
-// turn is older than codexSideFresh, such a call waits, up to
-// codexSideWait or until it is cancelled, for the next turn of any
+// turn is older than codex.SideFresh, such a call waits, up to
+// codex.SideWait or until it is cancelled, for the next turn of any
 // conversation, and takes that one's model. So does one that comes before
 // this key's Codex has had any turn through magpie, the first new
 // conversation after magpie starts (tenacious_eagle_96548 on Discord):
@@ -138,7 +122,7 @@ var (
 // with no turn on the way: it takes the config's model at once.
 func (l *codexLeads) sideOf(r *http.Request, body []byte, beside bool) string {
 	model, tied, at := l.lookup(r, body)
-	if tied && !beside || model == "" && beside || model != "" && time.Since(at) < codexSideFresh {
+	if tied && !beside || model == "" && beside || model != "" && time.Since(at) < codex.SideFresh {
 		return model
 	}
 	l.mu.Lock()
@@ -147,7 +131,7 @@ func (l *codexLeads) sideOf(r *http.Request, body []byte, beside bool) string {
 	}
 	next := l.next
 	l.mu.Unlock()
-	t := time.NewTimer(codexSideWait)
+	t := time.NewTimer(codex.SideWait)
 	defer t.Stop()
 	select {
 	case <-next:

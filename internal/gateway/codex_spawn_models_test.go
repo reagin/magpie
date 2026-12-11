@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -53,7 +54,7 @@ func codexSpawnRequest(t *testing.T, model string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(withModel(b, model))
+	return string(codex.WithModel(b, model))
 }
 
 // Codex's spawn_agent names only the first five models of its catalog
@@ -91,7 +92,7 @@ func TestSpawnAgentNamesEveryModel(t *testing.T) {
 			}
 		}
 		// Codex's own five kept, and its text after the list
-		head, tail, _ := strings.Cut(desc, spawnMore)
+		head, tail, _ := strings.Cut(desc, codex.SpawnMore)
 		list, rest, ok := strings.Cut(tail, "\n        Spawn a sub-agent")
 		// what magpie adds goes upstream in the prompt, to OpenAI too:
 		// it names neither magpie nor Codex and its limit
@@ -134,7 +135,7 @@ func TestSpawnAgentNamesEveryModel(t *testing.T) {
 		if code != 200 {
 			t.Fatalf("%d %s", code, body)
 		}
-		if d := spawnDescription(t, upstream); d == "" || strings.Contains(d, "fake/") || strings.Contains(d, spawnMore) {
+		if d := spawnDescription(t, upstream); d == "" || strings.Contains(d, "fake/") || strings.Contains(d, codex.SpawnMore) {
 			t.Fatalf("a sealed lead's subagents offered magpie's models:\n%s", d)
 		}
 	})
@@ -213,7 +214,7 @@ func TestSpawnAgentNamesEveryModelAfterToolSearch(t *testing.T) {
 		if strings.Contains(spawnDescription(t, b), "spawn") {
 			t.Fatal("the fixture has spawn_agent in its tools; it should be deferred")
 		}
-		return string(withModel(b, model))
+		return string(codex.WithModel(b, model))
 	}
 	namesAll := func(t *testing.T, desc string) {
 		t.Helper()
@@ -225,7 +226,7 @@ func TestSpawnAgentNamesEveryModelAfterToolSearch(t *testing.T) {
 				t.Fatalf("spawn_agent doesn't name fake/%s:\n%s", m, desc)
 			}
 		}
-		if _, rest, _ := strings.Cut(desc, spawnMore); !strings.Contains(rest, "Spawn a sub-agent for a well-scoped task.") {
+		if _, rest, _ := strings.Cut(desc, codex.SpawnMore); !strings.Contains(rest, "Spawn a sub-agent for a well-scoped task.") {
 			t.Fatalf("the models aren't between Codex's list and its text:\n%s", desc)
 		}
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -52,7 +53,7 @@ func keptTurn(conv, model string, items ...string) string {
 func keptPost(t *testing.T, acct, body string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token-"+acct)
 	req.Header.Set("chatgpt-account-id", acct)
 	New().Handler().ServeHTTP(rec, req)
@@ -295,12 +296,12 @@ func TestCodexKeptSocketIsTheAccounts(t *testing.T) {
 }
 
 // A turn that names no conversation leaves no socket kept, and a kept
-// one is let go once it has waited codexKeepIdle.
+// one is let go once it has waited codex.KeepIdle.
 func TestCodexKeptSocketLetGo(t *testing.T) {
 	socketOn(t)
-	was := codexKeepIdle
-	codexKeepIdle = 20 * time.Millisecond
-	t.Cleanup(func() { codexKeepIdle = was })
+	was := codex.KeepIdle
+	codex.KeepIdle = 20 * time.Millisecond
+	t.Cleanup(func() { codex.KeepIdle = was })
 	f := &fakeSocketBackend{keep: true}
 	f.frames = keptReply(f)
 	chatgpt(t, f.ServeHTTP)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -98,7 +99,7 @@ func codexPostZstd(t *testing.T, path, body string) (int, string) {
 	z := e.EncodeAll([]byte(body), nil)
 	e.Close()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+path, bytes.NewReader(z))
+	req := httptest.NewRequest("POST", codex.CodexPath+path, bytes.NewReader(z))
 	req.Header.Set("Content-Encoding", "zstd")
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
@@ -223,11 +224,11 @@ func TestCodexCompactAndAPIKeyStayPlain(t *testing.T) {
 	api := &fake{t: t}
 	up := httptest.NewServer(api)
 	t.Cleanup(up.Close)
-	was := codexAPIBase
-	codexAPIBase = up.URL + "/v1"
-	t.Cleanup(func() { codexAPIBase = was })
+	was := codex.APIBase
+	codex.APIBase = up.URL + "/v1"
+	t.Cleanup(func() { codex.APIBase = was })
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"hi"}`))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"hi"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
 	New().Handler().ServeHTTP(rec, req)
 	if api.path != "/v1/responses" || api.head.Get("Content-Encoding") != "" || !json.Valid(api.got) {

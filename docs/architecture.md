@@ -12,7 +12,7 @@
 | 领域 | `provider/`、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
-| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`；计划中：`gateway/wire/*`、MCP 的 hub、其余订阅后端 | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
+| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`；计划中：`gateway/wire/*`、MCP 的 hub、其余订阅后端 | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
 
 测试专用的 `gateway/gwtest` 不在分层里：只有测试导入它，它可以导入任何下层的包。
@@ -56,7 +56,7 @@
 2. 用 `tools/mvpkg` 搬迁。先不带 `-apply` 运行：它按类型信息列出会移走的测试、要导出的名字（加 `-why` 说明谁在用），以及挡住搬迁的引用、撞名和会被局部变量遮住的包名。确认后带上 `-rename` 起好的名字和 `-apply` 执行：所有文件先移动，再写改动，出错时不会留下改了一半的包；模块里其他导入原包的包（测试也算）用到搬走的名字的地方一并改写。子包要导入原包时（父包是共用基础的情况）加 `-up`：搬走的代码用到留下的名字时改成带包名的写法，没导出的就导出，而留下的代码不能再用搬走的名字。执行完它打印包级名字的新旧对照，用 `comments` 子命令把注释里的旧名字也改掉（`-in` 给出导入方的目录），再用 `docnames` 把文档注释开头的名字改成导出后的写法。只测子包的测试用 `movetests` 移进子包。
 3. 运行 `go vet` 和全量测试，再同步文档：本文的分层表和阶段表、README 的目录结构。最后运行 `mvpkg -dir . docs`，它核对两份文档里写到的目录和包都确实存在。
 
-找下一块可拆的代码时，先运行 `mvpkg -dir internal/gateway graph`：它列出每个文件用到包里哪些别的文件，依赖少、彼此相连的一组文件就是现成的子包。
+找下一块可拆的代码时，先运行 `mvpkg -dir internal/gateway graph`：它列出每个文件用到包里哪些别的文件，依赖少、彼此相连的一组文件就是现成的子包。一组文件里既有协议又有 `Server` 上的方法时，运行 `mvpkg -dir internal/gateway -files a.go,b.go movable`：它列出这些文件里不依赖留下代码的声明（类型连同方法算一个整体），加 `MVPKG_BYFILE=1` 按文件分开列出。先用 `-relocate` 把每个文件可移的部分收进一个临时文件，再整体搬进子包，子包里的文件与网关里留下的文件同名对应（`backend/codex/socket.go` 对 `codex_socket.go`）。混在一个测试文件里的单元测试用 `testsplit` 分出来，随代码一起搬走。
 
 `tools/mvpkg` 是一个独立模块，有自己的 `go.mod`，不进入主程序，也不改变主模块的依赖。
 
@@ -69,7 +69,7 @@
 | 3 | `gateway/media`：各家自己接口的适配器，经 `Transport` 发请求；视频、图片、语音、向量各成子包（`videogen`、`imagegen`、`speech`、`embedding`），请求类型拆成纯数据（语音的 JSON、转写的 `speech.Hearing`）和留在网关的状态 | 已完成 |
 | 4 | `gateway/websearch`：搜索接口的答案与错误、密钥休息、搜索范围、引用；`gateway/toolschema`：各家工具 JSON Schema 的改写；`gateway/picture`：请求里的图片；`fastjson` 收下按位置改写 JSON 的函数。MCP 的 hub 与自有服务器要先给 `Server` 抽出 `Host` 接口 | 进行中 |
 | 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
-| 6 | `gateway/backend`：订阅后端共用的工具形状与令牌；`gateway/backend/cursor` 已拆出（Server 上的方法留在 gateway 的 `cursor_serve.go`）；codex、claude 等待做 | 进行中 |
+| 6 | `gateway/backend`：订阅后端共用的工具形状与令牌；`gateway/backend/cursor`、`gateway/backend/codex` 已拆出（Server 上的方法留在 gateway 的 `cursor_serve.go`、`codex_*.go`，与子包里的文件同名对应）；claude 等待做 | 进行中 |
 | 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包 | 待做 |
 | 8 | `usage/sessions`、`usage`、`plugin` | 待做 |
 | 9 | `admin/api`：`providers.go` 按职责拆开（路由、单个动作的处理、JSON 结构、单个服务商的信息、休息原因、输入解析、登录），同一主题的文件用同一前缀（`provider_*`、`signin_*`、`model_*`、`group_*`） | 已完成 |

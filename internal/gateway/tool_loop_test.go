@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
@@ -129,7 +130,7 @@ var toolLoopAsks = []struct {
 }{
 	{"responses", provider.Responses, "/v1/responses", true, `"type":"response.completed"`},
 	{"responses whole", provider.Responses, "/v1/responses", false, `"status":"completed"`},
-	{"codex", provider.Responses, CodexPath + "/responses", true, `"type":"response.completed"`},
+	{"codex", provider.Responses, codex.CodexPath + "/responses", true, `"type":"response.completed"`},
 	{"chat", provider.Chat, "/v1/chat/completions", true, "data: [DONE]"},
 	{"chat whole", provider.Chat, "/v1/chat/completions", false, `"finish_reason":"stop"`},
 	{"anthropic", provider.Anthropic, "/v1/messages", true, `"type":"message_stop"`},
@@ -208,7 +209,7 @@ func TestToolLoopStoppedOnCodexsOwnSignIn(t *testing.T) {
 	gw := httptest.NewServer(New().Handler())
 	t.Cleanup(gw.Close)
 	body := strings.Replace(toolTurns(provider.Responses, toolLoopStops, codexRead, true), `"model":"wb/deepseek-v4-pro"`, `"model":"gpt-5.5"`, 1)
-	got := askAgent(t, gw.URL+CodexPath+"/responses", body)
+	got := askAgent(t, gw.URL+codex.CodexPath+"/responses", body)
 	if !strings.Contains(got, "This turn was stopped") || !strings.Contains(got, `"type":"response.completed"`) {
 		t.Fatalf("Codex wasn't told of the loop:\n%s", got)
 	}
@@ -216,13 +217,13 @@ func TestToolLoopStoppedOnCodexsOwnSignIn(t *testing.T) {
 		t.Fatalf("the ChatGPT backend was asked %d times for a looping turn", n)
 	}
 	// one short goes on to the backend
-	askAgent(t, gw.URL+CodexPath+"/responses", strings.Replace(toolTurns(provider.Responses, toolLoopRepeats-1, codexRead, true), `"model":"wb/deepseek-v4-pro"`, `"model":"gpt-5.5"`, 1))
+	askAgent(t, gw.URL+codex.CodexPath+"/responses", strings.Replace(toolTurns(provider.Responses, toolLoopRepeats-1, codexRead, true), `"model":"wb/deepseek-v4-pro"`, `"model":"gpt-5.5"`, 1))
 	if n := v.asked.Load(); n != 1 {
 		t.Fatalf("the ChatGPT backend was asked %d times for a turn short of a loop", n)
 	}
 	// the loop's first request goes on too, the model told on its newest
 	// result alone
-	askAgent(t, gw.URL+CodexPath+"/responses", strings.Replace(toolTurns(provider.Responses, toolLoopRepeats, codexRead, true), `"model":"wb/deepseek-v4-pro"`, `"model":"gpt-5.5"`, 1))
+	askAgent(t, gw.URL+codex.CodexPath+"/responses", strings.Replace(toolTurns(provider.Responses, toolLoopRepeats, codexRead, true), `"model":"wb/deepseek-v4-pro"`, `"model":"gpt-5.5"`, 1))
 	if n := v.asked.Load(); n != 2 {
 		t.Fatalf("the ChatGPT backend was asked %d times; the loop's first request wasn't sent on", n)
 	}

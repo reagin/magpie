@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
@@ -119,7 +120,7 @@ func TestMagpieModelOpenAICallIDs(t *testing.T) {
 	s := New()
 	for _, model := range []string{"openai/gpt-5.5", "group/g"} {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"`+model+`","stream":true,"store":false,"input":`+otherVendorsCalls+`}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"`+model+`","stream":true,"store":false,"input":`+otherVendorsCalls+`}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		s.Handler().ServeHTTP(rec, req)
@@ -153,8 +154,8 @@ func TestResponsesRelayCallIDs(t *testing.T) {
 			compact bool
 		}{
 			{"responses", "/v1/responses", false},
-			{"codex", CodexPath + "/responses", false},
-			{"compact", CodexPath + "/responses", true},
+			{"codex", codex.CodexPath + "/responses", false},
+			{"compact", codex.CodexPath + "/responses", true},
 		} {
 			t.Run(model+"/"+tc.name, func(t *testing.T) {
 				input := otherVendorsCalls
@@ -185,7 +186,7 @@ func TestResponsesRelayCallIDs(t *testing.T) {
 					if string(sent["tools"]) != "[]" || !strings.Contains(last, "CONTEXT CHECKPOINT COMPACTION") {
 						t.Errorf("not a compaction request: %s", last)
 					}
-					if !strings.Contains(rec.Body.String(), `"type":"compaction"`) || !strings.Contains(rec.Body.String(), magpieCompaction) {
+					if !strings.Contains(rec.Body.String(), `"type":"compaction"`) || !strings.Contains(rec.Body.String(), codex.MagpieCompaction) {
 						t.Errorf("not a compaction response: %s", rec.Body)
 					}
 				} else if !strings.Contains(rec.Body.String(), "on it") {
@@ -204,7 +205,7 @@ func TestCodexOwnModelCustomCallIDs(t *testing.T) {
 	chatgpt(t, openaiIDs(&got))
 	for _, path := range []string{"/responses", "/responses/compact"} {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("POST", CodexPath+path, strings.NewReader(`{"model":"gpt-5.5","stream":true,"store":false,"input":`+otherVendorsCalls+`}`))
+		req := httptest.NewRequest("POST", codex.CodexPath+path, strings.NewReader(`{"model":"gpt-5.5","stream":true,"store":false,"input":`+otherVendorsCalls+`}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		New().Handler().ServeHTTP(rec, req)
@@ -223,7 +224,7 @@ func TestCodexOwnModelCustomCallIDs(t *testing.T) {
 // A custom tool's call already OpenAI's leaves the request byte for byte.
 func TestCustomCallIDsUntouched(t *testing.T) {
 	b := `{"model":"gpt-5.5",  "input":[{"type":"custom_tool_call","id":"ctc_1","call_id":"p","name":"apply_patch","input":"x"},{"type":"custom_tool_call","call_id":"q","name":"apply_patch","input":"y"}]}`
-	if got := callItemIDs([]byte(b)); string(got) != b {
+	if got := codex.CallItemIDs([]byte(b)); string(got) != b {
 		t.Errorf("%s -> %s", b, got)
 	}
 }

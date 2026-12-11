@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-const codexAuthList = CodexPath + "/models?client_version=0.166.0&auth_test=kept"
+const codexAuthList = codex.CodexPath + "/models?client_version=0.166.0&auth_test=kept"
 
 // Codex sends its ChatGPT OAuth token beside the gateway key. Both guards
 // must keep their identities apart, including when the key came in a URL.
@@ -31,7 +32,7 @@ func TestCodexModelsKeepOAuthBesideGatewayKey(t *testing.T) {
 			chatgpt(t, func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Query().Get("auth_test") == "kept" {
 					asks.Add(1)
-					if r.URL.Path != CodexPath+"/models" || r.URL.Query().Get("client_version") != "0.166.0" {
+					if r.URL.Path != codex.CodexPath+"/models" || r.URL.Query().Get("client_version") != "0.166.0" {
 						t.Errorf("model-list route changed: %s", r.URL)
 					}
 					if r.Header.Get("Authorization") != "Bearer client-oauth" || r.Header.Get("chatgpt-account-id") != "client-account" {

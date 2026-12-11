@@ -3,7 +3,6 @@ package gateway
 import (
 	"github.com/tidwall/gjson"
 
-	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -15,20 +14,7 @@ import (
 // declared: from a translated reply's events (decoderFor), and from a
 // Responses reply relayed as it came (nsTidy's back).
 
-// codexNamesBack maps each declared tool's name the ChatGPT backend is
-// given in its place back to the agent's; nil when none is renamed.
-func codexNamesBack(tools []ir.Tool) map[string]string {
-	if len(tools) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(tools))
-	for _, t := range tools {
-		names = append(names, t.Name)
-	}
-	return provider.CodexToolNamesBack(names)
-}
-
-// codexRenamedIn is codexNamesBack for body, a Responses request: the
+// codexRenamedIn is codex.NamesBack for body, a Responses request: the
 // functions and custom tools it declares in tools or in an
 // additional_tools item.
 func codexRenamedIn(body []byte) map[string]string {

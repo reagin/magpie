@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -31,27 +30,7 @@ import (
 // words and type: those say which setting to change, and Codex shows a
 // usage_limit_reached in its own words alone.
 
-// codexOutTypes are the ChatGPT backend's error types for an account
-// that has nothing left for Codex.
-var codexOutTypes = []string{"usage_limit_reached", "usage_not_included"}
-
-// codexOutRefusal is whether b, a refusal of a turn on p, is the ChatGPT
-// backend saying p's account has nothing left for Codex, answered on the
-// Responses API it came on.
-func codexOutRefusal(p provider.Provider, proto provider.Protocol, status int, b []byte) bool {
-	if proto != provider.Responses || p.Account == nil || p.Account.Agent != "codex" || status != http.StatusTooManyRequests && status != http.StatusForbidden {
-		return false
-	}
-	t := fastjson.TopGet(b, "error").Get("type").String()
-	for _, o := range codexOutTypes {
-		if t == o {
-			return true
-		}
-	}
-	return false
-}
-
-// writeCodexOut answers a codexOutRefusal as the backend did: its error
+// writeCodexOut answers a codex.OutRefusal as the backend did: its error
 // object, its message magpie's msg, and the x-codex-* headers of h.
 func writeCodexOut(w http.ResponseWriter, h http.Header, status int, msg string, b []byte) int {
 	var e struct {

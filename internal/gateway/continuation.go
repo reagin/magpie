@@ -30,6 +30,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
@@ -825,7 +826,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 				failed = emptyReplyFailed(p.Name, this)
 				break
 			}
-			if voids && replyCheck(r.Context()) == nil && cutVoid(stop, !said, this.Output, request.MaxTokens) {
+			if voids && codex.ReplyCheck(r.Context()) == nil && cutVoid(stop, !said, this.Output, request.MaxTokens) {
 				// a void cut at its length fails at once, asked again
 				// nowhere: its budget is spent, and a second ask at the
 				// same max_tokens would mostly spend it twice over before

@@ -8,6 +8,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -74,18 +75,11 @@ func fastTier(body []byte) []byte {
 	return withServiceTier(body, "priority")
 }
 
-// codexTierNative are the service_tier values the ChatGPT backend takes on
-// its native route: omitted (standard), "priority" (Fast), and "ultrafast".
-// A client's own word for a tier that lane refuses — such as "flex", an
-// OpenAI API billing tier — is stripped, matching provider.codexBody on
-// /v1/responses, so the backend does not 400 every turn of the thread (#7793).
-var codexTierNative = map[string]bool{"priority": true, "ultrafast": true}
-
 // codexTierTakenOut removes a top-level service_tier that the ChatGPT
 // backend refuses, leaving every other byte unchanged.
 func codexTierTakenOut(body []byte) []byte {
 	t := fastjson.TopValue(body, tierField)
-	if !t.Exists() || t.Type == gjson.String && codexTierNative[t.Str] {
+	if !t.Exists() || t.Type == gjson.String && codex.TierNative[t.Str] {
 		return body
 	}
 	return withServiceTier(body, "")

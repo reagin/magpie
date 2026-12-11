@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -42,14 +43,14 @@ func TestCodexEveryAccountOutToldAsTheBackend(t *testing.T) {
 			was := provider.CodexBase
 			provider.CodexBase = up.URL + "/backend-api/codex"
 			t.Cleanup(func() { provider.CodexBase = was })
-			if _, routed := codexAccounts(httptest.NewRequest("POST", CodexPath+"/responses", nil), "gpt-5.5"); !routed {
+			if _, routed := codexAccounts(httptest.NewRequest("POST", codex.CodexPath+"/responses", nil), "gpt-5.5"); !routed {
 				t.Fatal("two accounts on: Codex's turn isn't routed")
 			}
 			var want map[string]any
 			json.Unmarshal([]byte(x.body), &want)
 			for i := range 2 {
 				rec := httptest.NewRecorder()
-				req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
+				req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("chatgpt-account-id", "acct-1")
 				New().Handler().ServeHTTP(rec, req)
@@ -90,16 +91,16 @@ func TestCodexEveryAccountOutToldAsTheBackend(t *testing.T) {
 // minute) keeps magpie's shape: Codex retries it, as it should.
 func TestCodexRateLimitNotToldAsUsedUp(t *testing.T) {
 	p := provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex"}}
-	if codexOutRefusal(p, provider.Responses, 429, []byte(`{"error":{"type":"rate_limit_exceeded","message":"slow down"}}`)) {
+	if codex.OutRefusal(p, provider.Responses, 429, []byte(`{"error":{"type":"rate_limit_exceeded","message":"slow down"}}`)) {
 		t.Fatal("a rate limit told as used up")
 	}
-	if codexOutRefusal(provider.Provider{ID: "k"}, provider.Responses, 429, []byte(`{"error":{"type":"usage_limit_reached"}}`)) {
+	if codex.OutRefusal(provider.Provider{ID: "k"}, provider.Responses, 429, []byte(`{"error":{"type":"usage_limit_reached"}}`)) {
 		t.Fatal("a key's 429 told as a ChatGPT account's")
 	}
-	if codexOutRefusal(p, provider.Chat, 429, []byte(`{"error":{"type":"usage_limit_reached"}}`)) {
+	if codex.OutRefusal(p, provider.Chat, 429, []byte(`{"error":{"type":"usage_limit_reached"}}`)) {
 		t.Fatal("Chat Completions told in the ChatGPT backend's shape")
 	}
-	if !codexOutRefusal(p, provider.Responses, 429, []byte(`{"error":{"type":"usage_limit_reached"}}`)) {
+	if !codex.OutRefusal(p, provider.Responses, 429, []byte(`{"error":{"type":"usage_limit_reached"}}`)) {
 		t.Fatal("a used-up ChatGPT account not told as the backend")
 	}
 }

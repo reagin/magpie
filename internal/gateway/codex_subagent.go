@@ -1,44 +1,13 @@
 package gateway
 
 import (
-	"context"
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
-
-// SubagentPick is a subagent's request put on the model the user set for
-// its agent's subagents, in place of the one its lead asked for: Codex's
-// (provider.CodexSubagentModel, willz on Discord), Claude Desktop's
-// (provider.DesktopSubagentModel) or Antigravity CLI's
-// (provider.AgySubagentModel). Kept says why it went on the model
-// asked for instead, "" when it was put on To. Lead says To is the model
-// the lead's own turns go on (provider.CodexSubagentLead).
-type SubagentPick struct {
-	Asked string `json:"asked"`
-	To    string `json:"to"`
-	Kept  string `json:"kept,omitempty"`
-	Lead  bool   `json:"lead,omitempty"`
-}
-
-// Moved says the request went on To.
-func (p *SubagentPick) Moved() bool { return p != nil && p.Kept == "" }
-
-type subagentPickKey struct{}
-
-func withSubagentPick(r *http.Request, p *SubagentPick) *http.Request {
-	if p == nil {
-		return r
-	}
-	return r.WithContext(context.WithValue(r.Context(), subagentPickKey{}, p))
-}
-
-func subagentPickOf(r *http.Request) *SubagentPick {
-	p, _ := r.Context().Value(subagentPickKey{}).(*SubagentPick)
-	return p
-}
 
 // codexSubagentPick is what is done with the model of a request: nil when
 // it isn't a Codex subagent's or no model is set for them, so the request
@@ -61,7 +30,7 @@ func subagentPickOf(r *http.Request) *SubagentPick {
 // ChatGPT). native says the request can go to Codex's own ChatGPT sign-in
 // (its backend's route), where a lead on one of Codex's own models is
 // followed too; elsewhere such a lead leaves the request as asked.
-func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, body []byte, native bool) *SubagentPick {
+func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, body []byte, native bool) *codex.SubagentPick {
 	// Codex by its token or by its User-Agent (fromCodex: its CLI, exec,
 	// the IDE extension, the desktop app)
 	if agent != "codex" && !fromCodex(r.Header) || usage.PurposeOf(kind) != "kind:collab_spawn" {
@@ -75,7 +44,7 @@ func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, b
 	if to == "" || to == asked {
 		return nil
 	}
-	pick := &SubagentPick{Asked: asked, To: to, Lead: lead}
+	pick := &codex.SubagentPick{Asked: asked, To: to, Lead: lead}
 	if lead && !strings.Contains(to, "/") {
 		// the lead on one of Codex's own models: the subagent goes to
 		// the ChatGPT sign-in on it, where a model the user disabled is
@@ -95,8 +64,8 @@ func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, b
 		pick.Kept = why
 		return pick
 	}
-	if !provider.CodexAccountModel(to) && sealedTaskIn(body) {
-		pick.Kept = sealedKept
+	if !provider.CodexAccountModel(to) && codex.SealedTaskIn(body) {
+		pick.Kept = codex.SealedKept
 		return pick
 	}
 	if who, held := keyHolds(r); held {
@@ -110,18 +79,4 @@ func (s *Server) codexSubagentPick(r *http.Request, agent, kind, asked string, b
 		}
 	}
 	return pick
-}
-
-// sealedKept is why a Codex subagent stayed on the model its lead asked
-// for when the one set for its subagents can't open its task.
-const sealedKept = "its task was sealed by the ChatGPT backend that answered its lead, and only a ChatGPT account can open it"
-
-// sealedTaskIn says a request carries a sealed agent task, not only sealed
-// messages: serve leaves those out with a note (withoutSealedMessages).
-func sealedTaskIn(body []byte) bool {
-	if !hasSealedAgentMessage(body) {
-		return false
-	}
-	b, _ := withoutSealedMessages(body)
-	return hasSealedAgentMessage(b)
 }

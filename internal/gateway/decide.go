@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
@@ -782,7 +783,7 @@ func (s *Server) serveSystemOneBody(w http.ResponseWriter, r *http.Request, body
 		writeError(w, provider.Chat, provider.DecideRouteStatus(err), err.Error())
 		return
 	}
-	body = withModel(body, model)
+	body = codex.WithModel(body, model)
 	start := time.Now()
 	asked := q.Model
 	if asked == "" {

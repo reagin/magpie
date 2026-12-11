@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
@@ -222,7 +223,7 @@ func (t *nsTidy) call(it map[string]any) bool {
 
 // sealedArgs is the encrypted_function_args a relayed call's arguments
 // say: the names of those the ChatGPT backend sealed (a "gAAAAA…" token,
-// nativeSealedAgentPayload), [] when none is. A relay of that backend
+// codex.NativeSealedAgentPayload), [] when none is. A relay of that backend
 // (CPA, Sub2API) seals spawn_agent's, send_message's and followup_task's
 // message as the backend does, but leaves the list out; given [] Codex
 // handed the token to the other agent as plain text, and a subagent's
@@ -243,7 +244,7 @@ func sealedArgs(args string) ([]any, bool) {
 	}
 	slices.Sort(keys)
 	for _, k := range keys {
-		if v, _ := a[k].(string); nativeSealedAgentPayload.MatchString(v) {
+		if v, _ := a[k].(string); codex.NativeSealedAgentPayload.MatchString(v) {
 			sealed = append(sealed, k)
 		}
 	}

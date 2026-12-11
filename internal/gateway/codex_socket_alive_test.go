@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,7 +25,7 @@ import (
 // and no read deadline; when the path under it had died without a close
 // (a proxy's TUN or a NAT dropping the flow), the next turn's Write went
 // into the local buffers and its Read waited for ever, so
-// errCodexSocketAgain never came. These tests put such a path between
+// codex.ErrCodexSocketAgain never came. These tests put such a path between
 // magpie and a fake backend.
 
 // hole is a TCP relay to a backend whose connections can be cut as a
@@ -283,7 +284,7 @@ func alivePost(t *testing.T, acct, body string, within time.Duration) (int, stri
 	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body)).WithContext(ctx)
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body)).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer chatgpt-token-"+acct)
 	req.Header.Set("chatgpt-account-id", acct)
 	start := time.Now()
@@ -453,10 +454,10 @@ func codexKeptSocket(t *testing.T) *codexKept {
 // aliveKnobs sets the socket's liveness bounds for one test.
 func aliveKnobs(t *testing.T, quiet, pong, stall time.Duration) {
 	t.Helper()
-	q, p, s, k := codexSocketQuiet, codexSocketPong, codexSocketStall, codexSocketTick
-	codexSocketQuiet, codexSocketPong, codexSocketStall = quiet, pong, stall
-	codexSocketTick = max(min(quiet, pong, stall)/4, 10*time.Millisecond)
+	q, p, s, k := codex.SocketQuiet, codex.SocketPong, codex.SocketStall, codex.SocketTick
+	codex.SocketQuiet, codex.SocketPong, codex.SocketStall = quiet, pong, stall
+	codex.SocketTick = max(min(quiet, pong, stall)/4, 10*time.Millisecond)
 	t.Cleanup(func() {
-		codexSocketQuiet, codexSocketPong, codexSocketStall, codexSocketTick = q, p, s, k
+		codex.SocketQuiet, codex.SocketPong, codex.SocketStall, codex.SocketTick = q, p, s, k
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -401,7 +402,7 @@ func TestGatewayKeyAccountsHoldASideCall(t *testing.T) {
 	}
 	body := `{"model":"gpt-5.6-luna","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Generate a concise title. User prompt:\nfix the login bug"}]}],` +
 		`"text":{"format":{"type":"json_schema","name":"codex_output_schema","strict":true,"schema":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}}}}`
-	r := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	r := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	r.Header.Set("Authorization", "Bearer "+secrets[0])
 	r.Header.Set("session_id", "title-thread")
 	r.Header.Set("x-codex-turn-metadata", `{"thread_source":"thread_title","parent_thread_id":"main-chat"}`)

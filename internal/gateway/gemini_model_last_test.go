@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 )
 
@@ -113,17 +114,17 @@ func TestVertexNeverAskedEndingWithModel(t *testing.T) {
 	for _, c := range []struct {
 		name, path, body, want string
 	}{
-		{"codex compaction", CodexPath + "/responses",
+		{"codex compaction", codex.CodexPath + "/responses",
 			`{"model":"google-vertex/gemini-3.8-flash","instructions":"You are Codex.","stream":true,"tools":[{"type":"function","name":"shell","parameters":{"type":"object","properties":{}}}],"input":[` + history + `,{"type":"compaction_trigger"}]}`,
-			codexCompactPrompt},
-		{"codex turn ending with the assistant's message", CodexPath + "/responses",
+			codex.CompactPrompt},
+		{"codex turn ending with the assistant's message", codex.CodexPath + "/responses",
 			`{"model":"google-vertex/gemini-3.8-flash","instructions":"You are Codex.","stream":true,"input":[` + history + `]}`,
 			continueText},
 		// #1533's own request, as zhhe17 posted it: the compaction_trigger
 		// right after a tool's output, which went out as one user turn
 		// holding the functionResponse and the compaction prompt
-		{"#1533: codex compaction after a tool's output", "/v1/responses", issue1533, codexCompactPrompt},
-		{"#1533 on codex's own path", CodexPath + "/responses", issue1533, codexCompactPrompt},
+		{"#1533: codex compaction after a tool's output", "/v1/responses", issue1533, codex.CompactPrompt},
+		{"#1533 on codex's own path", codex.CodexPath + "/responses", issue1533, codex.CompactPrompt},
 		// an Anthropic client's tool_result beside its words in one
 		// message, which goes to Gemini the same way (ump45nose's case)
 		{"anthropic tool result and words", "/v1/messages", `{"model":"google-vertex/gemini-3.8-flash","max_tokens":64,"stream":true,
@@ -139,7 +140,7 @@ func TestVertexNeverAskedEndingWithModel(t *testing.T) {
 			compactLastText},
 	} {
 		rec := codexPostTo(s, c.body)
-		if c.path != CodexPath+"/responses" {
+		if c.path != codex.CodexPath+"/responses" {
 			rec = vertexPost(s, c.path, c.body)
 		}
 		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "model turn") {
@@ -229,7 +230,7 @@ func TestGeminiToolResponseTurnHoldsNoText(t *testing.T) {
 				{Role: "user", Parts: []ir.Part{
 					{Kind: ir.ToolResult, CallID: "call_diagnostic_1", Text: "Sample file content: hello.", Images: []ir.Part{{Kind: ir.Image, MediaType: "image/png", Data: "iVBORw0KGgo="}}},
 					{Kind: ir.ToolResult, CallID: "call_2", Text: "other"},
-					{Kind: ir.Text, Text: codexCompactPrompt},
+					{Kind: ir.Text, Text: codex.CompactPrompt},
 				}},
 			},
 		},
@@ -262,7 +263,7 @@ func TestGeminiToolResponseTurnHoldsNoText(t *testing.T) {
 			if len(tools.Parts) != 2 || tools.Parts[0]["functionResponse"] == nil || tools.Parts[1]["functionResponse"] == nil {
 				t.Errorf("vertex: the tools' turn is %v", tools)
 			}
-			if said.Role != "user" || len(said.Parts) != 2 || said.Parts[0]["inlineData"] == nil || said.Parts[1]["text"] != codexCompactPrompt {
+			if said.Role != "user" || len(said.Parts) != 2 || said.Parts[0]["inlineData"] == nil || said.Parts[1]["text"] != codex.CompactPrompt {
 				t.Errorf("vertex: the user's turn after it is %v", said)
 			}
 			continue
@@ -270,7 +271,7 @@ func TestGeminiToolResponseTurnHoldsNoText(t *testing.T) {
 		if tools.Role != "user" || len(tools.Parts) != 3 || tools.Parts[0]["functionResponse"] == nil || tools.Parts[1]["inlineData"] == nil || tools.Parts[2]["functionResponse"] == nil {
 			t.Errorf("%s: the tools' turn is %v", name, tools)
 		}
-		if said.Role != "user" || len(said.Parts) != 1 || said.Parts[0]["text"] != codexCompactPrompt {
+		if said.Role != "user" || len(said.Parts) != 1 || said.Parts[0]["text"] != codex.CompactPrompt {
 			t.Errorf("%s: the user's turn after it is %v", name, said)
 		}
 	}

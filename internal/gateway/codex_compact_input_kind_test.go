@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -82,7 +83,7 @@ func TestCodexCompactUnsupportedInputItemAsksAgainAsText(t *testing.T) {
 			setup(t, provider.Responses, f)
 			s := New()
 			// more than the guard's count: none of them is held
-			for i := range compactFailsMost + 1 {
+			for i := range codex.CompactFailsMost + 1 {
 				rec := codexPostTo(s, compactSubagentRequest)
 				if rec.Code != 200 {
 					t.Fatalf("try %d: %d %s", i, rec.Code, rec.Body)

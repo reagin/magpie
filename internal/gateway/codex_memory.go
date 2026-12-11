@@ -5,22 +5,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
-
-// isMemoryKind: a call Codex makes to write or consolidate its memories,
-// however it names one (usage.PurposeOf's memory_consolidation).
-func isMemoryKind(kind string) bool {
-	return usage.PurposeOf(kind) == "kind:memory_consolidation"
-}
-
-// codexTurnKey is whose turns codexTurns holds: the agent recorded and the
-// gateway key it came with, so a Codex on another computer (its own key,
-// #742's Codex-BWG and Codex-R4S) is told apart from this one's.
-func codexTurnKey(r *http.Request, who string) string {
-	return who + "\x00" + access.Caller(r.Context()).KeyID
-}
 
 // rememberCodexTurn keeps the model a turn of Codex's own conversation
 // was asked on, one magpie serves, for its memory calls.
@@ -28,23 +16,11 @@ func (s *Server) rememberCodexTurn(r *http.Request, who, agent, kind, asked stri
 	if agent != "codex" || kind != "" {
 		return
 	}
-	s.codexTurns.Store(codexTurnKey(r, who), asked)
+	s.codexTurns.Store(codex.TurnKey(r, who), asked)
 	// and by its conversation, for a memory call that raced it
 	// (codexMemoryStandIn)
 	s.codexLeads.saw(r, kind, asked)
 }
-
-// isReviewCall: Codex's auto-review of an approval (the guardian), which
-// it asks for on codex-auto-review, the reviewer model of OpenAI's, when
-// its list has that or names it as a model's auto_review_model_override.
-func isReviewCall(kind, asked string) bool {
-	return kind == "guardian" || asked == "codex-auto-review"
-}
-
-// freeOnChatGPT says whether a call on model by a ChatGPT account on plan
-// is free (provider.ChatGPTReviewFree, which the Usage page's prices
-// follow too).
-func freeOnChatGPT(model, plan string) bool { return provider.ChatGPTReviewFree(model, plan) }
 
 // codexMemoryStandIn is the model a Codex memory call goes to when magpie
 // knows none by the name it came with (#742): Codex writes and
@@ -56,7 +32,7 @@ func freeOnChatGPT(model, plan string) bool { return provider.ChatGPTReviewFree(
 // goes to the model that Codex's own turns go to — the last one it had
 // answered here, else the last in the ledger (a week back) from the same
 // agent with the same key — so it is routed, and in the views, as the
-// memory call it is. Its auto-review (isReviewCall) goes there too when
+// memory call it is. Its auto-review (codex.IsReviewCall) goes there too when
 // Codex's config names no model magpie serves (StandIn): Codex reviews on
 // the conversation's model when it has no reviewer, and a Codex whose
 // config magpie doesn't read as its own — on magpie through another
@@ -74,7 +50,7 @@ func freeOnChatGPT(model, plan string) bool { return provider.ChatGPTReviewFree(
 // why is the move's reason for the trace: movedCodexTurn for a model
 // magpie doesn't serve.
 func (s *Server) codexMemoryStandIn(r *http.Request, who, agent, kind, asked string, body []byte) (to, why string) {
-	if agent != "codex" || !isMemoryKind(kind) && !isReviewCall(kind, asked) {
+	if agent != "codex" || !codex.IsMemoryKind(kind) && !codex.IsReviewCall(kind, asked) {
 		return "", ""
 	}
 	if _, _, ok := provider.Resolve(asked); ok {
@@ -84,14 +60,14 @@ func (s *Server) codexMemoryStandIn(r *http.Request, who, agent, kind, asked str
 		// memories (#4765, #5413)
 		return "", ""
 	}
-	if isMemoryKind(kind) {
+	if codex.IsMemoryKind(kind) {
 		if m := s.codexLeads.sideOf(r, body, true); m != "" && m != asked {
 			if _, _, ok := provider.Resolve(m); ok {
 				return m, movedCodexTurn
 			}
 		}
 	}
-	key := codexTurnKey(r, who)
+	key := codex.TurnKey(r, who)
 	if m, ok := s.codexTurns.Load(key); ok {
 		if m, _ := m.(string); m != "" && m != asked {
 			if _, _, ok := provider.Resolve(m); ok {

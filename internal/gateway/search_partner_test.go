@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -108,7 +109,7 @@ func TestPartnerSaidToSearch(t *testing.T) {
 	if !searchesItself(p, provider.Responses) {
 		t.Error("Codex's web_search on the partner's Responses API isn't its own")
 	}
-	if upstreamSearches(p) {
+	if codex.UpstreamSearches(p) {
 		t.Error("Codex's web.run goes to the partner's alpha/search, which it hasn't")
 	}
 	if r := searchRank(p); r >= 0 {

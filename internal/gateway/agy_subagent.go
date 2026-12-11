@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -23,7 +24,7 @@ import (
 // the request as asked, and the pick says why, as Desktop's does
 // (desktopSubagentPick). The cheap checks come first: another agent's
 // request, or agy's on a magpie model, reads no settings.
-func agySubagentPick(r *http.Request, agent string, proto provider.Protocol, named, resolved string) *SubagentPick {
+func agySubagentPick(r *http.Request, agent string, proto provider.Protocol, named, resolved string) *codex.SubagentPick {
 	if agent != "agy" || proto != provider.Gemini || !agyOwnModel(named) {
 		return nil
 	}
@@ -31,7 +32,7 @@ func agySubagentPick(r *http.Request, agent string, proto provider.Protocol, nam
 	if to == "" || to == named || to == resolved {
 		return nil
 	}
-	pick := &SubagentPick{Asked: named, To: to}
+	pick := &codex.SubagentPick{Asked: named, To: to}
 	if _, off := idOff(to); off {
 		pick.Kept = "it is disabled in magpie"
 		return pick

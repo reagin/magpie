@@ -18,6 +18,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/platform/zstdidle"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -730,7 +731,7 @@ func keptBodyRequests(next http.Handler) http.Handler {
 			r = r.WithContext(context.WithValue(r.Context(), dictCtx{}, dict))
 		}
 		var most int64
-		if strings.HasPrefix(r.URL.Path, CodexPath+"/") {
+		if strings.HasPrefix(r.URL.Path, codex.CodexPath+"/") {
 			most = codexBodyLimit()
 		}
 		b, status, err := readBoundedRequestBody(w, r, requestLimits{body: most})

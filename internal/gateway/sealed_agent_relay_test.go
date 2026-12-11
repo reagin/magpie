@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -56,7 +57,7 @@ func TestOpenCodeGoIsNotASealedTaskReader(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	if canSeal(p.ID) {
+	if codex.CanSeal(p.ID) {
 		t.Error("OpenCode Go was identified as a provider that seals tasks")
 	}
 
@@ -74,7 +75,7 @@ func TestOpenCodeGoIsNotASealedTaskReader(t *testing.T) {
 func codexSubTurn(s *Server, model, session, parent, input string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	body := `{"model":"` + model + `","stream":true,"tools":[{"type":"web_search","external_web_access":true}],"input":[` + input + `]}`
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("session_id", session)
@@ -96,7 +97,7 @@ const subTools = `[{"type":"web_search","external_web_access":true},{"type":"cus
 func codexSubTurnTools(s *Server, model, session, parent, input, tools string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	body := `{"model":"` + model + `","stream":true,"tools":` + tools + `,"input":[` + input + `]}`
-	req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body))
+	req := httptest.NewRequest("POST", codex.CodexPath+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("session_id", session)

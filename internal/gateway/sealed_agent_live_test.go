@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -41,7 +42,7 @@ func TestLiveCodexSealedAgentGuidance(t *testing.T) {
 	var childStatus int
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		isChild := false
-		if r.Method == http.MethodPost && r.URL.Path == CodexPath+"/responses" {
+		if r.Method == http.MethodPost && r.URL.Path == codex.CodexPath+"/responses" {
 			body, ok := s.readRequestBody(w, r, provider.Responses, 0)
 			if !ok {
 				return
@@ -76,7 +77,7 @@ func TestLiveCodexSealedAgentGuidance(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "exec", "--ignore-user-config", "--ephemeral", "--sandbox", "read-only", "--skip-git-repo-check",
-		"-C", t.TempDir(), "-m", "gpt-6-sol", "-c", fmt.Sprintf("openai_base_url=%q", gateway.URL+CodexPath),
+		"-C", t.TempDir(), "-m", "gpt-6-sol", "-c", fmt.Sprintf("openai_base_url=%q", gateway.URL+codex.CodexPath),
 		"-c", "features.multi_agent_v2=true", "Spawn one worker subagent on model fake/m1 with fork_turns=none. Tell it to reply PONG-LIVE-AGENT. Wait for it. If the tool fails, report its exact error message. Do not use other tools.")
 	cmd.Env = append(os.Environ(), "HOME="+home, "CODEX_HOME="+codexHome)
 	output, err := cmd.CombinedOutput()

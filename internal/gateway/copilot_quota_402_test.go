@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -138,7 +139,7 @@ func TestCopilot402HandshakeLeavesTheHost(t *testing.T) {
 	if handshakes.Load() != 1 {
 		t.Fatalf("%d handshakes", handshakes.Load())
 	}
-	if codexShunned(host()) {
+	if codex.Shunned(host()) {
 		t.Fatalf("a 402 left %s to HTTP for every account", host())
 	}
 }

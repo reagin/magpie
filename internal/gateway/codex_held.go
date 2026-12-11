@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,42 +21,12 @@ import (
 // limited for 300 seconds was asked again every time Codex tried again,
 // till ChatGPT flagged it. Keyed by the account's user, lower case; a
 // model the backend said is overloaded is held alone, under the user and
-// the model (codexOverKey, noteCodexOverload).
+// the model (codex.OverKey, noteCodexOverload).
 var codexHolds struct {
 	sync.Mutex
-	m map[string]codexHold
+	m map[string]codex.Hold
 	// over: each such model's overloads in a row (restOverload's ladder)
 	over map[string]slowRun
-}
-
-// codexHold is a refusal given again without asking until it ends.
-type codexHold struct {
-	until  time.Time
-	status int
-	why    string // failRate, failQuota, failCredit or "overloaded"
-	body   []byte // as ChatGPT said it, for Codex to show as it would
-	ctype  string
-	codex  http.Header // its x-codex-* windows, which Codex reads beside it
-}
-
-// codexHoldKey is who a turn relayed to base on on goes to, for its hold;
-// "" for one not held: Codex's API key, which OpenAI's platform limits
-// by its own headers Codex reads, or a sign-in magpie can't name.
-func codexHoldKey(base string, on *provider.Provider) string {
-	if base != provider.CodexBase {
-		return ""
-	}
-	if on != nil {
-		if on.Account == nil || on.LimitRestOff {
-			return ""
-		}
-		return strings.ToLower(on.Account.User)
-	}
-	who, ok := provider.CodexSignedIn()
-	if !ok {
-		return ""
-	}
-	return strings.ToLower(who)
 }
 
 // noteCodexHold holds who after ChatGPT refused a turn with res's 429,
@@ -84,9 +55,9 @@ func noteCodexHold(who string, status int, header http.Header, body []byte, onCr
 	codexHolds.Lock()
 	defer codexHolds.Unlock()
 	if codexHolds.m == nil {
-		codexHolds.m = map[string]codexHold{}
+		codexHolds.m = map[string]codex.Hold{}
 	}
-	if h, ok := codexHolds.m[who]; ok && h.until.After(now.Add(d)) {
+	if h, ok := codexHolds.m[who]; ok && h.Until.After(now.Add(d)) {
 		return // a longer hold stands
 	}
 	windows := http.Header{}
@@ -95,16 +66,7 @@ func noteCodexHold(who string, status int, header http.Header, body []byte, onCr
 			windows[k] = slices.Clone(vs)
 		}
 	}
-	codexHolds.m[who] = codexHold{until: onWall(now.Add(d)), status: status, why: why, body: append([]byte(nil), body...), ctype: header.Get("Content-Type"), codex: windows}
-}
-
-// codexOverKey is the hold of who's model, held for an overload; "" for
-// one not held.
-func codexOverKey(who, model string) string {
-	if who == "" || model == "" {
-		return ""
-	}
-	return who + "/" + model
+	codexHolds.m[who] = codex.Hold{Until: onWall(now.Add(d)), Status: status, Why: why, Body: append([]byte(nil), body...), Ctype: header.Get("Content-Type"), Codex: windows}
 }
 
 // noteCodexOverload holds who's model after the ChatGPT backend said it
@@ -116,7 +78,7 @@ func codexOverKey(who, model string) string {
 // to 1+lastRetries times each, for as long as the overload lasted
 // (#9333).
 func noteCodexOverload(who, model string, status int, header http.Header, body []byte) {
-	key := codexOverKey(who, model)
+	key := codex.OverKey(who, model)
 	if key == "" {
 		return
 	}
@@ -124,26 +86,26 @@ func noteCodexOverload(who, model string, status int, header http.Header, body [
 	codexHolds.Lock()
 	defer codexHolds.Unlock()
 	if codexHolds.m == nil {
-		codexHolds.m = map[string]codexHold{}
+		codexHolds.m = map[string]codex.Hold{}
 	}
 	if codexHolds.over == nil {
 		codexHolds.over = map[string]slowRun{}
 	}
 	h, resting := codexHolds.m[key]
-	resting = resting && now.Before(h.until)
+	resting = resting && now.Before(h.Until)
 	run := codexHolds.over[key]
 	overloadStep(&run, resting, now)
 	codexHolds.over[key] = run
 	until := onWall(now.Add(overloadRestFor(run, header, now)))
-	if resting && h.until.After(until) {
+	if resting && h.Until.After(until) {
 		return // a longer hold stands
 	}
-	codexHolds.m[key] = codexHold{until: until, status: status, why: "overloaded", body: append([]byte(nil), body...)}
+	codexHolds.m[key] = codex.Hold{Until: until, Status: status, Why: "overloaded", Body: append([]byte(nil), body...)}
 }
 
 // codexOverloadAnswered ends who's model's overload run: it answered.
 func codexOverloadAnswered(who, model string) {
-	key := codexOverKey(who, model)
+	key := codex.OverKey(who, model)
 	if key == "" {
 		return
 	}
@@ -154,14 +116,14 @@ func codexOverloadAnswered(who, model string) {
 }
 
 // codexHeld is who's hold, while it lasts.
-func codexHeld(who string, now time.Time) (codexHold, bool) {
+func codexHeld(who string, now time.Time) (codex.Hold, bool) {
 	if who == "" {
-		return codexHold{}, false
+		return codex.Hold{}, false
 	}
 	codexHolds.Lock()
 	defer codexHolds.Unlock()
 	h, ok := codexHolds.m[who]
-	if ok && !now.Before(h.until) {
+	if ok && !now.Before(h.Until) {
 		delete(codexHolds.m, who)
 		ok = false
 	}
@@ -175,7 +137,7 @@ func liftCodexHold(user string) {
 	codexHolds.Lock()
 	defer codexHolds.Unlock()
 	who := strings.ToLower(user)
-	if h, ok := codexHolds.m[who]; ok && h.why != failRate {
+	if h, ok := codexHolds.m[who]; ok && h.Why != failRate {
 		delete(codexHolds.m, who)
 	}
 }
@@ -184,28 +146,28 @@ func liftCodexHold(user string) {
 // when it is back as Retry-After, and says so in the request log. A
 // model held for an overload is answered as the accounts loop answers
 // one resting so (overloadHeld).
-func (s *Server) writeCodexHeld(w http.ResponseWriter, r *http.Request, h codexHold, base string, on *provider.Provider, model string, start time.Time) {
-	wait := time.Until(h.until)
+func (s *Server) writeCodexHeld(w http.ResponseWriter, r *http.Request, h codex.Hold, base string, on *provider.Provider, model string, start time.Time) {
+	wait := time.Until(h.Until)
 	w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
 	what := "rate limited"
-	switch h.why {
+	switch h.Why {
 	case "overloaded":
 		what = "overloaded"
 	case failQuota, failCredit:
 		what = "out of its allowance"
 	}
-	said := provider.APIError(h.body, http.StatusText(h.status)) + " (" + what + ": not asked again before " + heldClock(h.until, time.Now()) + ")"
-	if h.why == "overloaded" {
-		writeError(w, provider.Responses, h.status, said)
+	said := provider.APIError(h.Body, http.StatusText(h.Status)) + " (" + what + ": not asked again before " + heldClock(h.Until, time.Now()) + ")"
+	if h.Why == "overloaded" {
+		writeError(w, provider.Responses, h.Status, said)
 	} else {
-		for k, vs := range h.codex {
+		for k, vs := range h.Codex {
 			w.Header()[k] = vs
 		}
-		w.Header().Set("Content-Type", cmp.Or(h.ctype, "application/json"))
-		w.WriteHeader(h.status)
-		w.Write(h.body)
+		w.Header().Set("Content-Type", cmp.Or(h.Ctype, "application/json"))
+		w.WriteHeader(h.Status)
+		w.Write(h.Body)
 	}
 	s.record(Call{Time: start, From: provider.Responses, To: provider.Responses, Model: model,
-		Provider: "openai", Agent: callerOf(r).agent, Kind: callKind(r.Header), Status: h.status,
-		Millis: time.Since(start).Milliseconds(), Error: codexWho(base, on) + ": " + said, headers: headerLogOf(r.Context())})
+		Provider: "openai", Agent: callerOf(r).agent, Kind: callKind(r.Header), Status: h.Status,
+		Millis: time.Since(start).Milliseconds(), Error: codex.Who(base, on) + ": " + said, headers: headerLogOf(r.Context())})
 }

@@ -25,6 +25,22 @@ function reason(e: unknown): string {
 const field =
   "h-10 rounded-lg bg-surface-2 px-3 text-[16px] transition-[background-color,border-color,box-shadow] duration-150 sm:text-sm dark:border-border-strong/60 hover:border-border-strong focus-visible:border-primary focus-visible:bg-card focus-visible:shadow-[inset_0_0_0_1px_var(--primary)] aria-invalid:border-destructive aria-invalid:focus-visible:shadow-[inset_0_0_0_1px_var(--destructive)]";
 
+// FieldLabel is a field's label, with what is wrong with the field, or a
+// hint for it, at the row's other end: the row is always there, so the
+// form doesn't move when a message comes or goes.
+function FieldLabel({ htmlFor, label, id, message, hint }: { htmlFor: string; label: string; id: string; message: string | null; hint?: string | null }) {
+  const text = message ?? hint ?? null;
+  return (
+    <div className="flex h-4 items-center justify-between gap-3">
+      <Label htmlFor={htmlFor} className="shrink-0 text-xs font-medium text-text-secondary">{label}</Label>
+      <span id={id} role="alert" className={cn("flex min-w-0 items-center gap-1 text-sub", message ? "text-destructive" : "text-warning")}>
+        {text && <CircleAlert className="size-3 shrink-0" aria-hidden />}
+        <span className="truncate">{text ?? ""}</span>
+      </span>
+    </div>
+  );
+}
+
 export function LoginPage() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/providers";
@@ -77,8 +93,12 @@ export function LoginPage() {
   };
   const onPasswordKey = (e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState("CapsLock"));
 
-  const message = missing === "user" ? "请填写账号" : missing === "password" ? "请填写密码" : login.isError ? reason(login.error) : null;
-  const hint = !message && caps ? "大写锁定已开启" : null;
+  // each message where it belongs: a field's beside its label, and what
+  // concerns the sign-in as a whole (locked out, magpie unreachable) in
+  // the line under the title
+  const userMessage = missing === "user" ? "请填写账号" : null;
+  const passwordMessage = missing === "password" ? "请填写密码" : wrong ? "账号或密码不正确" : null;
+  const formMessage = login.isError && !wrong ? reason(login.error) : null;
 
   return (
     <div className="relative flex h-full items-center justify-center overflow-y-auto bg-background p-4">
@@ -94,11 +114,14 @@ export function LoginPage() {
             <MagpieLogo className="size-7" />
           </span>
           <h1 className="text-xl font-semibold tracking-[-.01em]">magpie</h1>
-          <p className="mt-1 text-sub text-muted-foreground">登录以管理网关</p>
+          <p role="alert" className={cn("mt-1 flex h-4 max-w-full items-center gap-1 text-sub", formMessage ? "text-destructive" : "text-muted-foreground")}>
+            {formMessage && <CircleAlert className="size-3 shrink-0" aria-hidden />}
+            <span className="truncate">{formMessage ?? "登录以管理网关"}</span>
+          </p>
         </div>
         <div className="flex flex-col gap-3.5">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="user" className="text-xs font-medium text-text-secondary">账号</Label>
+            <FieldLabel htmlFor="user" label="账号" id="user-message" message={userMessage} />
             <Input
               ref={userRef}
               id="user"
@@ -113,11 +136,11 @@ export function LoginPage() {
               onChange={(e) => { setUser(e.target.value); if (missing === "user") setMissing(null); if (login.isError) login.reset(); }}
               onKeyDown={onUserKey}
               aria-invalid={wrong || missing === "user" || undefined}
-              aria-describedby="login-message"
+              aria-describedby="user-message"
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="password" className="text-xs font-medium text-text-secondary">密码</Label>
+            <FieldLabel htmlFor="password" label="密码" id="password-message" message={passwordMessage} hint={caps ? "大写锁定已开启" : null} />
             <Input
               ref={passwordRef}
               id="password"
@@ -132,18 +155,13 @@ export function LoginPage() {
               onKeyUp={onPasswordKey}
               onBlur={() => setCaps(false)}
               aria-invalid={wrong || missing === "password" || undefined}
-              aria-describedby="login-message"
+              aria-describedby="password-message"
             />
           </div>
         </div>
-        {/* one line kept for what went wrong, so nothing moves when it shows */}
-        <p id="login-message" role="alert" aria-live="polite" className={cn("flex h-9 items-center gap-1.5 text-xs", message ? "text-destructive" : "text-warning")}>
-          {(message || hint) && <CircleAlert className="size-3.5 shrink-0" aria-hidden />}
-          <span className="truncate">{message ?? hint ?? ""}</span>
-        </p>
         <Button
           type="submit"
-          className="h-10 w-full rounded-lg text-sm font-medium shadow-[0_1px_2px_rgba(20,22,30,.18)] focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--primary-foreground)_55%,transparent)] active:translate-y-px"
+          className="mt-6 h-10 w-full rounded-lg text-sm font-medium shadow-[0_1px_2px_rgba(20,22,30,.18)] focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--primary-foreground)_55%,transparent)] active:translate-y-px"
           aria-busy={login.isPending}
         >
           {login.isPending ? <><Loader2 className="size-4 animate-spin" />正在登录</> : "登录"}

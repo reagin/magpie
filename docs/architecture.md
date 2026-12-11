@@ -72,4 +72,4 @@
 | 6 | `gateway/backend`：订阅后端共用的工具形状与令牌；`gateway/backend/cursor` 已拆出（Server 上的方法留在 gateway 的 `cursor_serve.go`）；codex、claude 等待做 | 进行中 |
 | 7 | `provider`：各家订阅（codex、claude、agy、copilot、cursor…）、额度、迁移拆为子包 | 待做 |
 | 8 | `usage/sessions`、`usage`、`plugin` | 待做 |
-| 9 | `admin/api`：`providers.go` 按动作拆成多个文件 | 待做 |
+| 9 | `admin/api`：`providers.go` 按职责拆开（路由、单个动作的处理、JSON 结构、单个服务商的信息、休息原因、输入解析、登录），同一主题的文件用同一前缀（`provider_*`、`signin_*`、`model_*`、`group_*`） | 已完成 |

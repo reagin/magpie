@@ -43,7 +43,7 @@ func (f *needsEffort) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{\"title\":\"Fix the build\"}"}]}]}}`))
 }
 
-// ir.EffortOf is the reasoning effort a Responses or Chat body asks for.
+// effortOf is the reasoning effort a Responses or Chat body asks for.
 func (f *needsEffort) effortOf(body string) string {
 	var v struct {
 		ReasoningEffort string `json:"reasoning_effort"`

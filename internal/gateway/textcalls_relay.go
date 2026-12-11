@@ -203,7 +203,7 @@ func (t *responsesTextCalls) doneText(s string) []byte {
 	return out
 }
 
-// codex.ItemText rewrites the held message item's part's text to s.
+// itemText rewrites the held message item's part's text to s.
 func (t *responsesTextCalls) itemText(s string) []byte {
 	if t.itemDone == nil {
 		return nil

@@ -650,7 +650,7 @@ type Server struct {
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
-	// codex.CompactFails are the summaries each Codex conversation failed to
+	// compactFails are the summaries each Codex conversation failed to
 	// get in a row, for a compaction that keeps failing to stop being
 	// asked (backend/codex/compact_guard.go, #2274)
 	compactFails codex.CompactFails
@@ -680,7 +680,7 @@ type Server struct {
 	// asked for on a turn of its own, for its side calls to follow
 	// (t3ThreadTo)
 	t3Leads t3Leads
-	// codex.Spawns is the model each Codex subagent thread was spawned on,
+	// codexSpawns is the model each Codex subagent thread was spawned on,
 	// which a resumed one goes back on (codexResumeTo)
 	codexSpawns codex.Spawns
 	// the listener
@@ -1462,14 +1462,14 @@ func (s *Server) quotaCardsRefresh(w http.ResponseWriter, r *http.Request) {
 }
 
 // codexResetsAsked are the Codex accounts a reset is being spent on now
-// (codex.Reset): a second ask while the first is out is refused, not
+// (codexReset): a second ask while the first is out is refused, not
 // spent as well.
 var codexResetsAsked = struct {
 	sync.Mutex
 	m map[string]bool
 }{m: map[string]bool{}}
 
-// codex.Reset spends one of a Codex account's rate-limit resets, as the
+// codexReset spends one of a Codex account's rate-limit resets, as the
 // Usage page's "Use a reset" does (provider.SpendCodexReset, the same
 // code), asked by another magpie's card or an app holding a gateway key
 // (#3850, prgrmrwy). A reset can't be undone, so beyond what

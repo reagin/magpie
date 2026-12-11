@@ -25,7 +25,7 @@ import (
 )
 
 // freshRoom gives the test a claudeRoom of its own, at most runs at once
-// (claude.RunsMost in settings), what the machine's memory holds left out.
+// (claudeRunsMost in settings), what the machine's memory holds left out.
 func freshRoom(t *testing.T, most int) {
 	t.Helper()
 	old := claudeRoom
@@ -50,7 +50,7 @@ func freshRoom(t *testing.T, most int) {
 	setRunsMost(t, most)
 }
 
-// setRunsMost sets claude.RunsMost, the rest of settings.json as it is.
+// setRunsMost sets claudeRunsMost, the rest of settings.json as it is.
 func setRunsMost(t *testing.T, n int) {
 	t.Helper()
 	s := settings.Load()
@@ -371,7 +371,7 @@ func TestAFixtureRootIsNotThisComputer(t *testing.T) {
 	}
 }
 
-// The user's claude.RunsMost wins over what the memory holds.
+// The user's claudeRunsMost wins over what the memory holds.
 func TestClaudeRunsMostTheUsersOwn(t *testing.T) {
 	testenv.SetHome(t, t.TempDir())
 	freshRoom(t, 0)

@@ -39,7 +39,7 @@ func (e *Full) Error() string {
 }
 
 // RunsMost is how many Claude Code processes may run at once, and
-// what says so: the user's RunsMost, else what this machine's memory
+// what says so: the user's claudeRunsMost, else what this machine's memory
 // holds (claudeMemRuns), else 0, no bound.
 func RunsMost() (int, string) {
 	if n := settings.Shared().ClaudeRunsMost; n > 0 {

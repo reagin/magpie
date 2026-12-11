@@ -91,7 +91,7 @@ type caller struct {
 	// hops: the magpies the request was passed on through before this
 	// one (HopsHeader)
 	hops int
-	// claude.CacheControlTTL is the Claude Code cache lifetime another magpie named
+	// cacheTTL is the Claude Code cache lifetime another magpie named
 	// (ClaudeCacheTTLHeader); claudeHere, that the request is Claude
 	// Code's on this computer, whose user's pick is read here
 	// (claudeTTLOf)

@@ -106,10 +106,16 @@ func rewriteWith(dir string, mapping map[string]string, as func(string) string) 
 		}
 		for _, c := range comments {
 			repl := re.ReplaceAllStringFunc(c.text, func(old string) string {
+				// the old name still in the file's code is another thing's
+				// (a field, a method, a local, a setting): the comment may
+				// be about that, so it is left as it is
+				if code[old] {
+					return old
+				}
 				// a name with one hump (apiKey) may be another thing's, a
 				// field of a file format, say: it is rewritten only where
 				// the code uses what it names
-				if humps(old) < 2 && !code[mapping[old]] && !code[old] {
+				if humps(old) < 2 && !code[mapping[old]] {
 					return old
 				}
 				return as(mapping[old])

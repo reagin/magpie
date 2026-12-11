@@ -16,12 +16,12 @@ import (
 type Request struct {
 	ir.Request
 
-	// claude.ClientCache is non-nil only for a request read with its client's
+	// clientCache is non-nil only for a request read with its client's
 	// marks: the Claude bridge's explicit opt-in, and a Messages ask
 	// translated to an Anthropic upstream (parseTranslated, #4571).
 	clientCache *claude.ClientCache
 
-	// claude.CacheControlTTL is how long a Claude bridge run started for the request
+	// cacheTTL is how long a Claude bridge run started for the request
 	// keeps its prompt cache (claudeRunTTL), which the marks magpie adds
 	// follow (runMark); "" is an hour
 	cacheTTL string

@@ -160,6 +160,14 @@ func movableDecls(dir string, files []string) {
 			})
 		}
 	}
+	// firstName is the name a unit is listed under
+	names := map[*unit]string{}
+	for n, u := range units {
+		if names[u] == "" || n < names[u] {
+			names[u] = n
+		}
+	}
+	firstName := func(u *unit) string { return names[u] }
 	ok := map[*unit]bool{}
 	for _, u := range units {
 		if u.some && u.inAll {
@@ -211,6 +219,29 @@ func movableDecls(dir string, files []string) {
 		}
 	}
 	sort.Strings(kept)
+	if os.Getenv("MVPKG_WHY") != "" {
+		// what each staying unit uses that neither moves nor is in files
+		counts := map[string]int{}
+		for n, u := range units {
+			if !u.some || ok[u] || n != firstName(u) {
+				continue
+			}
+			for d := range u.uses {
+				if v := units[d]; v != nil && !v.some {
+					counts[d]++
+				}
+			}
+		}
+		var ds []string
+		for d := range counts {
+			ds = append(ds, d)
+		}
+		sort.Slice(ds, func(i, j int) bool { return counts[ds[i]] > counts[ds[j]] })
+		for _, d := range ds {
+			fmt.Printf("  %-32s holds %d\n", d, counts[d])
+		}
+		return
+	}
 	fmt.Printf("movable (%d): %s\n", len(all), strings.Join(all, ","))
 	fmt.Printf("stays (%d): %s\n", len(kept), strings.Join(kept, " "))
 }

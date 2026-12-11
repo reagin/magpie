@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -45,7 +46,7 @@ func TestClaudeNoExtraUsageHoldsAtThePlan(t *testing.T) {
 	signIn(t)
 	now := time.Now()
 	p := Provider{ID: "claude"}
-	if !ClaudeExtraUsage() || HoldCaps(p, "claude", "c@example.com").Holds() {
+	if !claude.ClaudeExtraUsage() || HoldCaps(p, "claude", "c@example.com").Holds() {
 		t.Fatal("held by default")
 	}
 	full := allowanceOf(claudeRead(100, 40, 12, now), now)
@@ -54,7 +55,7 @@ func TestClaudeNoExtraUsageHoldsAtThePlan(t *testing.T) {
 	}
 
 	noExtraUsage(t, true)
-	if ClaudeExtraUsage() {
+	if claude.ClaudeExtraUsage() {
 		t.Fatal("on, though turned off")
 	}
 	caps := HoldCaps(p, "claude", "c@example.com")

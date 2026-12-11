@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // @andy_chen1997 on X signed a Claude Enterprise seat in, and the card
@@ -31,7 +33,7 @@ func TestClaudeEnterpriseUsage(t *testing.T) {
 	}
 
 	// the server reported no meters: a plan without them, no error
-	for _, text := range []string{sub + "\n" + ClaudeNoLimitsLine, sub + "\n" + ClaudeNoLimitsLine + "\n" + ClaudeExtraLine(1200, 50000, "USD")} {
+	for _, text := range []string{sub + "\n" + claude.ClaudeNoLimitsLine, sub + "\n" + claude.ClaudeNoLimitsLine + "\n" + claude.ClaudeExtraLine(1200, 50000, "USD")} {
 		ws, err := parseClaudeUsage(text, now)
 		if err != nil || len(ws) == 0 {
 			t.Fatalf("no meters: %+v %v", ws, err)
@@ -43,13 +45,13 @@ func TestClaudeEnterpriseUsage(t *testing.T) {
 			t.Fatal("a plan with no limits read as used up")
 		}
 	}
-	if ws, _ := parseClaudeUsage(sub+"\n"+ClaudeNoLimitsLine+"\n"+ClaudeExtraLine(1200, 50000, "USD"), now); len(ws) != 2 || ws[1].Name != "Usage credits" {
+	if ws, _ := parseClaudeUsage(sub+"\n"+claude.ClaudeNoLimitsLine+"\n"+claude.ClaudeExtraLine(1200, 50000, "USD"), now); len(ws) != 2 || ws[1].Name != "Usage credits" {
 		t.Fatalf("no meters with usage credits: %+v", ws)
 	}
 
 	// the subscription line alone, the report saying nothing: unknown,
 	// as before
-	if _, err := parseClaudeUsage(sub, now); !errors.Is(err, errClaudeUsageUnavailable) {
+	if _, err := parseClaudeUsage(sub, now); !errors.Is(err, claude.ErrClaudeUsageUnavailable) {
 		t.Fatalf("subscription line alone: %v", err)
 	}
 }
@@ -58,8 +60,8 @@ func TestClaudeEnterpriseUsage(t *testing.T) {
 // /usage draws nothing is told as having no limits, from what Claude Code
 // saved of its organization; any other account's stays unknown.
 func TestClaudeUsageBasedSeat(t *testing.T) {
-	t.Cleanup(func() { UsageClaudeVia(nil) })
-	UsageClaudeVia(func(context.Context, string) (string, error) {
+	t.Cleanup(func() { claude.UsageClaudeVia(nil) })
+	claude.UsageClaudeVia(func(context.Context, string) (string, error) {
 		return "You are currently using your subscription to power your Claude Code usage", nil
 	})
 	for _, c := range []struct {
@@ -83,7 +85,7 @@ func TestClaudeUsageBasedSeat(t *testing.T) {
 			if err != nil || len(ws) != 1 || ws[0].Display != "None on this plan" {
 				t.Errorf("%s: %+v %v", c.name, ws, err)
 			}
-		} else if !errors.Is(err, errClaudeUsageUnavailable) {
+		} else if !errors.Is(err, claude.ErrClaudeUsageUnavailable) {
 			t.Errorf("%s: %+v %v, want unavailable", c.name, ws, err)
 		}
 	}

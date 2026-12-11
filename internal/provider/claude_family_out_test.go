@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // claudeFableSaid is Claude Code's line for an account out of its Fable
@@ -21,18 +23,18 @@ func claudeFableSaid(now time.Time) string {
 	return fmt.Sprintf("Claude Code: You've hit your Fable limit · resets %s at 5am (Asia/Shanghai)", r.Format("Jan 2"))
 }
 
-// claudeOnAs sets what Claude Code answered on lately (noteClaudeModel),
+// claudeOnAs sets what Claude Code answered on lately (claude.NoteClaudeModel),
 // none for no models.
 func claudeOnAs(t *testing.T, models ...string) {
 	t.Helper()
 	set := func(m map[string]time.Time) {
-		claudeOnModels.Lock()
-		claudeOnModels.at = m
-		claudeOnModels.Unlock()
+		claude.OnModels.Lock()
+		claude.OnModels.At = m
+		claude.OnModels.Unlock()
 	}
 	m := map[string]time.Time{}
 	for _, model := range models {
-		m[claudeModelFamily(model)] = time.Now()
+		m[claude.ClaudeModelFamily(model)] = time.Now()
 	}
 	set(m)
 	t.Cleanup(func() { set(nil) })
@@ -127,7 +129,7 @@ func TestClaudeLimitFamily(t *testing.T) {
 		{"seven_day", "You've hit your Fable limit", ""}, // Anthropic's window decides
 		{"five_hour", "", ""},
 	} {
-		if got := claudeLimitFamily(c.kind, c.said); got != c.want {
+		if got := claude.LimitFamily(c.kind, c.said); got != c.want {
 			t.Errorf("%q %q: %q, want %q", c.kind, c.said, got, c.want)
 		}
 	}
@@ -135,15 +137,15 @@ func TestClaudeLimitFamily(t *testing.T) {
 		"claude-fable-5-1[1m]": "fable", "Fable": "fable", "opus": "opus", "claude-sonnet-5-5": "sonnet",
 		"claude-haiku-5-5": "haiku", "default": "", "<synthetic>": "",
 	} {
-		if got := claudeModelFamily(model); got != want {
+		if got := claude.ClaudeModelFamily(model); got != want {
 			t.Errorf("%q: %q, want %q", model, got, want)
 		}
 	}
 	// Claude Code's own word that it went on, on usage credits, is no limit
-	if claudeLimitSaid.MatchString("Fable limit reached · continuing on Opus uses usage credits") {
+	if claude.LimitSaid.MatchString("Fable limit reached · continuing on Opus uses usage credits") {
 		t.Error("going on past the Fable limit read as out")
 	}
-	if !claudeLimitSaid.MatchString("You've reached your Fable limit for this week. Switch models?") {
+	if !claude.LimitSaid.MatchString("You've reached your Fable limit for this week. Switch models?") {
 		t.Error("the Fable limit reached isn't a limit")
 	}
 }
@@ -221,9 +223,9 @@ func TestClaudeRefusalKeptForItsFamily(t *testing.T) {
 	session := filepath.Join(filepath.Dir(claudeCredentialsPath()), "projects", "-work", "s1.jsonl")
 	writeSession(t, session, `{"type":"user","message":{"role":"user","content":"go"},"timestamp":"`+time.Now().UTC().Format(time.RFC3339Nano)+`"}`)
 	claudeLookDue()
-	claudeOn.Lock()
-	claudeOn.since = claudeOn.since.Add(-2 * time.Minute)
-	claudeOn.Unlock()
+	claude.On.Lock()
+	claude.On.Since = claude.On.Since.Add(-2 * time.Minute)
+	claude.On.Unlock()
 	resets := time.Now().Add(49 * time.Hour).Truncate(time.Second)
 	line := strings.NewReplacer(`"rateLimitType":"seven_day"`, `"rateLimitType":"seven_day_overage_included"`,
 		"You've hit your weekly limit", "You've hit your Fable limit").Replace(claudeWeeklyRefusal(time.Now(), resets))
@@ -266,15 +268,15 @@ func TestClaudeOnFamiliesFromSettings(t *testing.T) {
 	if fams := claudeOnFamilies(time.Now()); !slices.Equal(fams, []string{"opus"}) {
 		t.Fatalf("settings on opus: %v", fams)
 	}
-	// a reply read more lately than claudeOnRecent doesn't count
-	claudeOnModels.Lock()
-	claudeOnModels.at = map[string]time.Time{"fable": time.Now().Add(-2 * claudeOnRecent)}
-	claudeOnModels.Unlock()
+	// a reply read more lately than claude.OnRecent doesn't count
+	claude.OnModels.Lock()
+	claude.OnModels.At = map[string]time.Time{"fable": time.Now().Add(-2 * claude.OnRecent)}
+	claude.OnModels.Unlock()
 	if fams := claudeOnFamilies(time.Now()); !slices.Equal(fams, []string{"opus"}) {
 		t.Fatalf("an old reply counted: %v", fams)
 	}
-	noteClaudeModel([]byte(`{"parentUuid":"p","isSidechain":false,"message":{"model":"claude-fable-5-1","id":"m","type":"message","role":"assistant","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
-	noteClaudeModel([]byte(`{"message":{"model":"<synthetic>","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
+	claude.NoteClaudeModel([]byte(`{"parentUuid":"p","isSidechain":false,"message":{"model":"claude-fable-5-1","id":"m","type":"message","role":"assistant","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
+	claude.NoteClaudeModel([]byte(`{"message":{"model":"<synthetic>","content":[]},"type":"assistant","timestamp":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`))
 	if fams := claudeOnFamilies(time.Now()); !slices.Equal(fams, []string{"fable"}) {
 		t.Fatalf("a reply on Fable read: %v", fams)
 	}

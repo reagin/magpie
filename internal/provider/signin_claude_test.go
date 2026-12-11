@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // fakeClaudeAccount is who a fake `claude auth login` signs in to.
@@ -89,15 +90,15 @@ echo "Login successful."
 	browser := filepath.Join(dir, "browser")
 	body := "#!/bin/sh\nexit 1\n"
 	if opens {
-		body = "#!/bin/sh\nprintf %s \"$1\" > \"$" + openedURLEnv + "\"\n"
+		body = "#!/bin/sh\nprintf %s \"$1\" > \"$" + claude.OpenedURLEnv + "\"\n"
 	}
 	testenv.Program(t, browser, body)
-	oldExe, oldOpener := claudeExecutable, claudeURLOpener
+	oldExe, oldOpener := claudeExecutable, claude.URLOpener
 	claudeExecutable = func() string { return exe }
-	claudeURLOpener = func() string { return browser }
+	claude.URLOpener = func() string { return browser }
 	forgetClaudeStatus()
 	t.Cleanup(func() {
-		claudeExecutable, claudeURLOpener = oldExe, oldOpener
+		claudeExecutable, claude.URLOpener = oldExe, oldOpener
 		forgetClaudeStatus()
 	})
 	endClaudeSignIns(t)
@@ -129,7 +130,7 @@ func endClaudeSignIns(t *testing.T) {
 		}
 		ended := make(chan struct{})
 		go func() {
-			claudeLogins.Wait()
+			claude.Logins.Wait()
 			close(ended)
 		}()
 		select {

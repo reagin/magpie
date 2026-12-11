@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -100,7 +101,7 @@ func KeepClaudeWindowsWarm(ctx context.Context, send func(ctx context.Context, c
 // account (ClaudeExtraUsage), or its extra usage at the cap set on its
 // Usage credits (Allowance.extraCapped).
 func claudeHeldFull(user string, q SubscriptionQuota, now time.Time) bool {
-	if !ClaudeExtraUsage() {
+	if !claude.ClaudeExtraUsage() {
 		return true
 	}
 	return allowanceOf(q.Windows, now).extraCapped("", AccountCapsOf("claude", user), now).Credits

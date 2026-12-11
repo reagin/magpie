@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
-	"github.com/yetone/magpie/internal/provider"
+	providerclaude "github.com/yetone/magpie/internal/provider/claude"
 )
 
 // 0xAncientTwo on X: the Claude subscription was signed out again and again.
@@ -28,7 +28,7 @@ func TestClaudeHandOverLetsGoOfTheAccountsRuns(t *testing.T) {
 	other := run("claude\x00a@example.com")
 	own := run("claude\x00b@example.com\x00" + claude.OwnHome)
 
-	provider.ClaudeHandedOver("b@example.com")
+	providerclaude.ClaudeHandedOver("b@example.com")
 
 	if !moved.closed {
 		t.Fatal("a run in the handed-over account's directory waits on")
@@ -62,7 +62,7 @@ func TestClaudeHandOverEndsTheAccountsBusyRuns(t *testing.T) {
 	moved := run("claude\x00b@example.com")
 	other := run("claude\x00a@example.com")
 
-	provider.ClaudeHandedOver("b@example.com")
+	providerclaude.ClaudeHandedOver("b@example.com")
 
 	if b.keepIdle(moved, "next", "") || !moved.closed {
 		t.Fatal("a run of the handed-over account was kept for its next turn")

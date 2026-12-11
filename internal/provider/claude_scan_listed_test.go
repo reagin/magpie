@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // scanHome is a HOME of its own for a scan, the scan's state forgotten
@@ -20,11 +22,11 @@ func scanHome(tb testing.TB) string {
 	tb.Setenv("USERPROFILE", home)
 	tb.Setenv("CLAUDE_CONFIG_DIR", "")
 	reset := func() {
-		claudeLimitHit.Store(0)
+		claude.LimitHit.Store(0)
 		forgetClaudeRefused()
-		claudeTranscripts.Lock()
-		claudeTranscripts.started, claudeTranscripts.off, claudeTranscripts.line = false, nil, nil
-		claudeTranscripts.Unlock()
+		claude.Transcripts.Lock()
+		claude.Transcripts.Started, claude.Transcripts.Off, claude.Transcripts.Line = false, nil, nil
+		claude.Transcripts.Unlock()
 	}
 	reset()
 	tb.Cleanup(reset)
@@ -62,11 +64,11 @@ func TestScanClaudeLongLineAndSessionBegunAgain(t *testing.T) {
 	long := strings.Replace(claudeRefusalLine(at), `"uuid":"u"`, `"uuid":"u","pad":"`+strings.Repeat("x", 20000)+`"`, 1)
 	writeSession(t, s, long)
 	scanClaudeLimits()
-	if !claudeLimitHitAfter(at.Add(-time.Millisecond)) {
+	if !claude.LimitHitAfter(at.Add(-time.Millisecond)) {
 		t.Fatal("a refusal on a 20 KB line not counted")
 	}
 
-	claudeLimitHit.Store(0)
+	claude.LimitHit.Store(0)
 	if err := os.Remove(s); err != nil {
 		t.Fatal(err)
 	}
@@ -74,12 +76,12 @@ func TestScanClaudeLongLineAndSessionBegunAgain(t *testing.T) {
 	at = time.Now().Add(-time.Second)
 	writeSession(t, s, claudeRefusalLine(at))
 	scanClaudeLimits()
-	if !claudeLimitHitAfter(at.Add(-time.Millisecond)) {
+	if !claude.LimitHitAfter(at.Add(-time.Millisecond)) {
 		t.Fatal("a session begun again under a gone one's name not read from its start")
 	}
-	claudeTranscripts.Lock()
-	n := len(claudeTranscripts.off)
-	claudeTranscripts.Unlock()
+	claude.Transcripts.Lock()
+	n := len(claude.Transcripts.Off)
+	claude.Transcripts.Unlock()
 	if n != 1 {
 		t.Fatalf("%d sessions kept, want 1", n)
 	}
@@ -101,9 +103,9 @@ func TestScanClaudeUnchangedMakesNothingASession(t *testing.T) {
 	if allocs > 4*k+20 {
 		t.Fatalf("%.0f allocations a scan of %d unchanged sessions in %d projects, want at most %d", allocs, k*n, k, 4*k+20)
 	}
-	claudeTranscripts.Lock()
-	kept := len(claudeTranscripts.off)
-	claudeTranscripts.Unlock()
+	claude.Transcripts.Lock()
+	kept := len(claude.Transcripts.Off)
+	claude.Transcripts.Unlock()
 	if kept != k*n {
 		t.Fatalf("%d sessions kept, want %d", kept, k*n)
 	}

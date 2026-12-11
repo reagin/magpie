@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -111,7 +112,7 @@ func SetCodexCreditsMode(user, mode string) error {
 // account user of p, of agent, as used up: its usage cap and its windows'
 // own (account_caps.go), and for a Codex account set not to spend its
 // credits, or a Claude account set not to spend extra usage
-// (claude_extra.go), 100% of any window with no cap. Holds() is false
+// (claude/extra.go), 100% of any window with no cap. Holds() is false
 // when nothing holds it before the vendor does.
 func HoldCaps(p Provider, agent, user string) WindowCaps {
 	c := p.CapsOf(user)
@@ -119,7 +120,7 @@ func HoldCaps(p Provider, agent, user string) WindowCaps {
 	case "codex":
 		c.Credits = user != "" && !CodexCredits(user)
 	case "claude":
-		c.Credits = !ClaudeExtraUsage()
+		c.Credits = !claude.ClaudeExtraUsage()
 	}
 	return c
 }

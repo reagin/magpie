@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // A relay added by hand, with no Balance URL, is asked where relays tell a
@@ -194,7 +196,7 @@ func probeOrigins(p Provider) []string {
 // host a vendor's or a local server's preset names.
 func notProbed(host string) bool {
 	host = strings.ToLower(host)
-	if !probeLocal && (isLoopback(host) || strings.HasSuffix(host, ".localhost")) {
+	if !probeLocal && (claude.IsLoopback(host) || strings.HasSuffix(host, ".localhost")) {
 		return true
 	}
 	if contains(noProbeHosts, host) {

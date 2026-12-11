@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -21,11 +22,11 @@ import (
 func fakeClaudeUsage(t *testing.T, out *atomic.Value, fail *atomic.Bool) *atomic.Int32 {
 	t.Helper()
 	var runs atomic.Int32
-	claudeCLIUsage.RLock()
-	old := claudeCLIUsage.f
-	claudeCLIUsage.RUnlock()
+	claude.CLIUsage.RLock()
+	old := claude.CLIUsage.F
+	claude.CLIUsage.RUnlock()
 	oldAsked := claudeAsked.Load()
-	UsageClaudeVia(func(context.Context, string) (string, error) {
+	claude.UsageClaudeVia(func(context.Context, string) (string, error) {
 		runs.Add(1)
 		if fail != nil && fail.Load() {
 			return "", errors.New("Claude Code: network is unreachable")
@@ -48,7 +49,7 @@ func fakeClaudeUsage(t *testing.T, out *atomic.Value, fail *atomic.Bool) *atomic
 	claudeUsage.Unlock()
 	t.Cleanup(func() {
 		claudeEveryAsked.Store(0)
-		UsageClaudeVia(old)
+		claude.UsageClaudeVia(old)
 		claudeBase, claudeUsageWait, claudeUsedSince = oldBase, oldWait, oldUsed
 		claudeAsked.Store(oldAsked)
 		srv.Close()
@@ -171,7 +172,7 @@ What's contributing to your limits usage?
 		}
 	}
 	// a time alone is the next one
-	if r, ok := claudeResetTime("3am (UTC)", now, claudeWeek); !ok || !r.Equal(time.Date(2026, 10, 2, 3, 0, 0, 0, time.UTC)) {
+	if r, ok := claude.ResetTime("3am (UTC)", now, claudeWeek); !ok || !r.Equal(time.Date(2026, 10, 2, 3, 0, 0, 0, time.UTC)) {
 		t.Fatalf("time alone: %v %v", r, ok)
 	}
 	// Claude Code 2.1.285 on puts a comma where "at" was (#631), read
@@ -184,7 +185,7 @@ What's contributing to your limits usage?
 		"Jan 2, 2027, 9am (UTC)":     time.Date(2027, 1, 2, 9, 0, 0, 0, time.UTC),
 		"Oct 3, 2pm (Asia/Shanghai)": time.Date(2026, 10, 3, 14, 0, 0, 0, sh),
 	} {
-		if r, ok := claudeResetTime(in, seen, claudeWeek); !ok || !r.Equal(want) {
+		if r, ok := claude.ResetTime(in, seen, claudeWeek); !ok || !r.Equal(want) {
 			t.Errorf("%q: %v %v, want %v", in, r, ok, want)
 		}
 	}
@@ -223,7 +224,7 @@ Last 7d · 403 requests · 388 sessions`
 		t.Fatalf("a separated count: %+v %v", ws, err)
 	}
 	// a count alone tells no windows: unknown, not denied
-	if _, err := parseClaudeUsage("Last 24h · 401 requests · 403 sessions", now); err == nil || !strings.Contains(err.Error(), "no usage figures") || claudeUsageDenied.MatchString(err.Error()) {
+	if _, err := parseClaudeUsage("Last 24h · 401 requests · 403 sessions", now); err == nil || !strings.Contains(err.Error(), "no usage figures") || claude.UsageDenied.MatchString(err.Error()) {
 		t.Fatalf("counts: %v", err)
 	}
 	// a denial still reads as one: on its own line, with the account's
@@ -293,7 +294,7 @@ func TestClaudeResetTimeAroundClockChanges(t *testing.T) {
 		{time.Date(2026, 9, 5, 23, 31, 0, 0, santiago), "12:30am (America/Santiago)", time.Date(2026, 9, 7, 0, 30, 0, 0, santiago)},
 		{time.Date(2026, 9, 5, 23, 31, 0, 0, santiago), "1:30am (America/Santiago)", time.Date(2026, 9, 6, 1, 30, 0, 0, santiago)},
 	} {
-		if r, ok := claudeResetTime(c.in, c.now, claudeWeek); !ok || !r.Equal(c.want) {
+		if r, ok := claude.ResetTime(c.in, c.now, claudeWeek); !ok || !r.Equal(c.want) {
 			t.Errorf("%q at %v: %v %v (in %v), want %v", c.in, c.now, r, ok, r.Sub(c.now), c.want)
 		}
 	}
@@ -323,7 +324,7 @@ func TestClaudeResetTimeAtNewYear(t *testing.T) {
 		{time.Date(2026, 12, 31, 22, 0, 0, 0, ny), "Jan 1, 3pm (America/New_York)", time.Date(2027, 1, 1, 15, 0, 0, 0, ny)},
 		{time.Date(2026, 12, 31, 22, 0, 0, 0, ny), "Dec 31, 9pm (America/New_York)", time.Date(2026, 12, 31, 21, 0, 0, 0, ny)},
 	} {
-		if r, ok := claudeResetTime(c.in, c.now, claudeWeek); !ok || !r.Equal(c.want) {
+		if r, ok := claude.ResetTime(c.in, c.now, claudeWeek); !ok || !r.Equal(c.want) {
 			t.Errorf("%q at %v: %v %v (in %v), want %v", c.in, c.now, r, ok, r.Sub(c.now), c.want)
 		}
 	}
@@ -374,7 +375,7 @@ func TestClaudeResetTimeWithinItsWindow(t *testing.T) {
 		// the year said is kept
 		{oct5, "Oct 1, 2027, 3pm (UTC)", session, time.Date(2027, 10, 1, 15, 0, 0, 0, time.UTC)},
 	} {
-		if r, ok := claudeResetTime(c.in, c.now, c.span); !ok || !r.Equal(c.want) {
+		if r, ok := claude.ResetTime(c.in, c.now, c.span); !ok || !r.Equal(c.want) {
 			t.Errorf("%q for %v at %v: %v %v (in %v), want %v", c.in, c.span, c.now, r, ok, r.Sub(c.now), c.want)
 		}
 	}

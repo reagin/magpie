@@ -3,6 +3,8 @@ package provider
 import (
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // TestClaudeSignedOutKeepsWhatItParsed: claudeSignedOut and
@@ -12,7 +14,7 @@ import (
 func TestClaudeSignedOutKeepsWhatItParsed(t *testing.T) {
 	auth := []byte(`{"claudeAiOauth":{"accessToken":"sk-ant-oat01-` + strings.Repeat("a", 100) +
 		`","refreshToken":"sk-ant-ort01-b","expiresAt":1,"scopes":["user:inference","user:profile"],"subscriptionType":"max"},"mcpOAuth":{"x":{"accessToken":"m"}}}`)
-	l := savedLogin{Agent: "claude", User: "a@example.com", Auth: auth, Lapsed: claudeAuthLapse, Refused: "old"}
+	l := savedLogin{Agent: "claude", User: "a@example.com", Auth: auth, Lapsed: claude.AuthLapse, Refused: "old"}
 	parsed := allocatedBy(func() {
 		c, _ := parseClaudeCredentials(auth)
 		_ = c.version()
@@ -27,7 +29,7 @@ func TestClaudeSignedOutKeepsWhatItParsed(t *testing.T) {
 	}
 	c, _ := parseClaudeCredentials(auth)
 	l.Refused = c.version()
-	if got := claudeSignedOut(l); got != claudeAuthLapse {
+	if got := claudeSignedOut(l); got != claude.AuthLapse {
 		t.Fatalf("the refused credential reads %q", got)
 	}
 	// signed in again: its new credential isn't the one refused
@@ -36,7 +38,7 @@ func TestClaudeSignedOutKeepsWhatItParsed(t *testing.T) {
 		t.Fatalf("a credential changed since reads %q", got)
 	}
 	l.Lapsed, l.Refused, l.Auth = "", "", []byte(`{"claudeAiOauth":{"accessToken":""}}`)
-	if got := claudeSignedOut(l); got != claudeGoneLapse {
+	if got := claudeSignedOut(l); got != claude.GoneLapse {
 		t.Fatalf("an emptied sign-in reads %q", got)
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 const testSetupToken = "sk-ant-oat01-setuptoken-abcdefghijklmnopqrstuvwxyz0123456789"
@@ -132,13 +134,13 @@ func TestClaudeSetupTokenAllowanceUnknown(t *testing.T) {
 	}
 	ctx := context.Background()
 	ws, err := readSavedClaudeUsage(ctx, user)
-	if !errors.Is(err, errClaudeSetupToken) || len(ws) != 0 {
+	if !errors.Is(err, claude.ErrClaudeSetupToken) || len(ws) != 0 {
 		t.Fatalf("read %+v, %v; want unknown", ws, err)
 	}
 	if runs.Load() != 0 {
 		t.Fatal("/usage was run for a setup-token")
 	}
-	if claudeUsageDenied.MatchString(err.Error()) {
+	if claude.UsageDenied.MatchString(err.Error()) {
 		t.Fatalf("%q reads as a refusal", err)
 	}
 	if !passing.MatchString(err.Error()) {
@@ -146,7 +148,7 @@ func TestClaudeSetupTokenAllowanceUnknown(t *testing.T) {
 	}
 	RefreshUsage(ctx, "claude", user)
 	q := LoginUsage(ctx, "claude")[user]
-	if q.Error != errClaudeSetupToken.Error() || len(q.Windows) != 0 || runs.Load() != 0 {
+	if q.Error != claude.ErrClaudeSetupToken.Error() || len(q.Windows) != 0 || runs.Load() != 0 {
 		t.Fatalf("card %+v after %d runs; want unknown", q, runs.Load())
 	}
 }
@@ -161,7 +163,7 @@ func TestCheckClaudeSetupToken(t *testing.T) {
 		"sk-ant-oat01-a b":                    false,
 		`{"claudeAiOauth":{"accessToken":1}}`: false,
 	} {
-		tok, err := checkClaudeSetupToken(in)
+		tok, err := claude.CheckClaudeSetupToken(in)
 		if (err == nil) != ok {
 			t.Errorf("%q: %q %v", in, tok, err)
 		}
@@ -229,7 +231,7 @@ func TestClaudeSetupTokenCardShowsWhatRepliesTold(t *testing.T) {
 					}
 				}
 				card("") // the card is read, before any reply
-				NoteClaudeLimits(user, []ClaudeLimit{{Kind: "five_hour", Used: 0.64, ResetsAt: time.Now().Add(4 * time.Hour).Unix()}})
+				NoteClaudeLimits(user, []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.64, ResetsAt: time.Now().Add(4 * time.Hour).Unix()}})
 				heard := time.Now().Add(-ago)
 				claudeUsage.Lock()
 				e := claudeUsage.m[key]

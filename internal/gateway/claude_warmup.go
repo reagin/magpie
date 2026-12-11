@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider"
+	providerclaude "github.com/yetone/magpie/internal/provider/claude"
 )
 
 // warmClaude sends a Claude account one "hi" through Claude Code, as the
@@ -119,10 +120,10 @@ func askClaudeTUI(ctx context.Context, binary claude.CLI, configDir, model strin
 }
 
 func init() {
-	provider.ProbeClaudeVia(askClaude)
+	providerclaude.ProbeClaudeVia(askClaude)
 	// Warm up now sends what the scheduled warm-up sends
 	provider.WarmClaudeVia(warmClaude)
-	provider.UsageClaudeVia(claudeUsage)
+	providerclaude.UsageClaudeVia(claudeUsage)
 }
 
 // claudeUsage is what Claude Code's /usage prints for the account in

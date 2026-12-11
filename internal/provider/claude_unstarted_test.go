@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // motui9535 (Discord, v0.1.2909, a screenshot): of three Team accounts the
@@ -38,7 +40,7 @@ func TestClaudeUnstartedSessionShownUnused(t *testing.T) {
 
 	// the account used: Claude Code's header names the 5-hour window, and
 	// it stands in place of the unused one
-	NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .12, ResetsAt: time.Now().Add(4 * time.Hour).Unix()}})
+	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .12, ResetsAt: time.Now().Add(4 * time.Hour).Unix()}})
 	lastQuotas.Lock()
 	lastQuotas.m, lastQuotas.loaded = nil, false
 	lastQuotas.Unlock()

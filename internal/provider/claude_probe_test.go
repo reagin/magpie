@@ -8,6 +8,8 @@ import (
 	"sort"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // A Claude account is tested by Claude Code, with a saved account's own
@@ -20,9 +22,9 @@ func TestClaudeTestRunsThroughClaudeCode(t *testing.T) {
 	type call struct{ oauth, model string }
 	var mu sync.Mutex
 	var calls []call
-	old := claudeCLIProbe
-	defer func() { claudeCLIProbe = old }()
-	ProbeClaudeVia(func(_ context.Context, oauth, model string) error {
+	old := claude.CLIProbe
+	defer func() { claude.CLIProbe = old }()
+	claude.ProbeClaudeVia(func(_ context.Context, oauth, model string) error {
 		mu.Lock()
 		calls = append(calls, call{oauth, model})
 		mu.Unlock()
@@ -33,7 +35,7 @@ func TestClaudeTestRunsThroughClaudeCode(t *testing.T) {
 	})
 
 	acct := &Account{Agent: "claude", User: "b@example.com", token: func(context.Context) (string, error) { return "saved-token", nil }}
-	acct.sign = func(context.Context, *http.Request, []byte) error { return errClaudeViaCLI }
+	acct.sign = func(context.Context, *http.Request, []byte) error { return claude.ErrClaudeViaCLI }
 	p := Provider{ID: "claude", Anthropic: api.URL, Account: acct}
 	r := p.TestModels(context.Background(), []string{"claude-sonnet-4-5", "claude-bad"})
 	if len(r) != 2 || !r[0].OK || r[1].OK || r[1].Error != "Claude Code: no such model" || r[0].Protocol != Anthropic {
@@ -55,7 +57,7 @@ func TestClaudeTestRunsThroughClaudeCode(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest(http.MethodPost, api.URL+"/v1/messages", nil)
-	if err := p.Sign(context.Background(), req, Anthropic, nil); !errors.Is(err, errClaudeViaCLI) {
+	if err := p.Sign(context.Background(), req, Anthropic, nil); !errors.Is(err, claude.ErrClaudeViaCLI) {
 		t.Fatalf("a direct request was signed: %v", err)
 	}
 }

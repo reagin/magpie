@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Claude Code tells what an account has left as it answers (its
@@ -11,65 +13,15 @@ import (
 // so an account whose usage endpoint keeps turning magpie away (429) is
 // known all the same once it has answered.
 
-// ClaudeLimit is one allowance window as Claude Code tells it: its kind
-// (five_hour, seven_day, seven_day_opus, seven_day_sonnet,
-// seven_day_overage_included), the share used,
-// 0–1, when it renews, in Unix seconds (0 when not said), and its status
-// as Anthropic says it in anthropic-ratelimit-unified-<window>-status
-// ("allowed", "allowed_warning" or "rejected"; "" when not said).
-type ClaudeLimit struct {
-	Kind     string
-	Used     float64
-	ResetsAt int64
-	Status   string
-}
-
-// ClaudeLimitStatus is s when it is a status Anthropic gives a window
-// (allowed, allowed_warning, rejected), "" for anything else: Claude Code
-// takes no other (its rate_limit_info's schema).
-func ClaudeLimitStatus(s string) string {
-	switch s = strings.TrimSpace(s); s {
-	case "allowed", "allowed_warning", "rejected":
-		return s
-	}
-	return ""
-}
-
-// claudeStatusTold is a window's status as Claude Code told it, with the
-// share and reset it was told beside: it stands only while the window kept
-// is that one, as told, so a later reading (another reply, /usage) or a
-// renewal leaves it unknown, never stale.
-type claudeStatusTold struct {
-	status   string
-	used     float64 // as kept: QuotaWindow.Used, 0–100
-	resetsAt int64
-}
-
-// claudeKinds are the windows Claude Code names, as the usage endpoint's
-// are kept, in that order.
-var claudeKinds = []struct {
-	kind, name, model string
-	span              time.Duration
-}{
-	{"five_hour", "5 hours", "", 5 * time.Hour},
-	{"seven_day", "7 days", "", 7 * 24 * time.Hour},
-	{"seven_day_opus", "7 days · Opus", "opus", 7 * 24 * time.Hour},
-	{"seven_day_sonnet", "7 days · Sonnet", "sonnet", 7 * 24 * time.Hour},
-	// the week's allowance of the models Claude Code lists as taking
-	// usage credits past it ("Fable", "Fable 5", "Fable 5.1"), which it
-	// calls the Fable limit: the usage endpoint's weekly_scoped Fable
-	{"seven_day_overage_included", "7 days · Fable", "fable", 7 * 24 * time.Hour},
-}
-
-// claudeKindOrder is w's place among claudeKinds, the windows Claude Code
+// claudeKindOrder is w's place among claude.Kinds, the windows Claude Code
 // names, as a reading orders them; one it doesn't name goes last.
 func claudeKindOrder(w QuotaWindow) int {
-	for i, k := range claudeKinds {
-		if k.name == w.Name {
+	for i, k := range claude.Kinds {
+		if k.Name == w.Name {
 			return i
 		}
 	}
-	return len(claudeKinds)
+	return len(claude.Kinds)
 }
 
 // claudeWithUnstarted is a whole reading ws with the 5-hour window every
@@ -121,17 +73,13 @@ func claudeNoFiveHour(prev []QuotaWindow, prevAt time.Time, ws []QuotaWindow, no
 	return ok1 && ok2 && b.Used > a.Used && b.ResetsAt.Sub(*a.ResetsAt).Abs() < time.Hour
 }
 
-// claudeHeard is how long what Claude Code said as it answered stands in
-// for the usage endpoint when that fails.
-const claudeHeard = time.Hour
-
 // NoteClaudeLimits keeps what Claude Code said of user's allowance as it
 // answered, in place of the windows of the same names last read, and has
 // routing weigh the account by it. An answer tells only some windows (a
 // rate_limit_event often names five_hour alone): the others stand as last
 // read, after a restart as kept on disk (quotas.json), so the week isn't
 // lost to an answer that didn't name it (ifccod7391564 on X).
-func NoteClaudeLimits(user string, ls []ClaudeLimit) {
+func NoteClaudeLimits(user string, ls []claude.ClaudeLimit) {
 	noteClaudeLimits(user, ls, nil)
 }
 
@@ -141,32 +89,27 @@ func NoteClaudeLimits(user string, ls []ClaudeLimit) {
 // the used-up windows it follows renews, or a later event says false.
 // It says whether the event told a window it knows: one telling none, or
 // only overage, is no reading of the account's usage (#9148).
-func NoteClaudeLimitsWithOverage(user string, ls []ClaudeLimit, usingOverage *bool) bool {
+func NoteClaudeLimitsWithOverage(user string, ls []claude.ClaudeLimit, usingOverage *bool) bool {
 	return noteClaudeLimits(user, ls, usingOverage)
 }
 
-func noteClaudeLimits(user string, ls []ClaudeLimit, usingOverage *bool) bool {
+func noteClaudeLimits(user string, ls []claude.ClaudeLimit, usingOverage *bool) bool {
 	var heard []QuotaWindow
-	said := map[string]claudeStatusTold{}
+	said := map[string]claude.StatusTold{}
 	for _, l := range ls {
-		i := slices.IndexFunc(claudeKinds, func(k struct {
-			kind, name, model string
-			span              time.Duration
-		}) bool {
-			return k.kind == l.Kind
-		})
+		i := slices.IndexFunc(claude.Kinds, func(k claude.Window) bool { return k.Kind == l.Kind })
 		if i < 0 {
 			continue
 		}
-		k := claudeKinds[i]
-		w := QuotaWindow{Name: k.name, Used: l.Used * 100, Span: k.span, Model: k.model}
+		k := claude.Kinds[i]
+		w := QuotaWindow{Name: k.Name, Used: l.Used * 100, Span: k.Span, Model: k.Model}
 		if l.ResetsAt > 0 {
 			t := time.Unix(l.ResetsAt, 0)
 			w.ResetsAt = &t
 		}
 		heard = append(heard, w)
-		if st := ClaudeLimitStatus(l.Status); st != "" && l.ResetsAt > 0 {
-			said[l.Kind] = claudeStatusTold{status: st, used: w.Used, resetsAt: l.ResetsAt}
+		if st := claude.ClaudeLimitStatus(l.Status); st != "" && l.ResetsAt > 0 {
+			said[l.Kind] = claude.StatusTold{Status: st, Used: w.Used, ResetsAt: l.ResetsAt}
 		}
 	}
 	if len(heard) == 0 && usingOverage == nil {
@@ -201,7 +144,7 @@ func noteClaudeLimits(user string, ls []ClaudeLimit, usingOverage *bool) bool {
 	// a window told again without its status has none known now; the
 	// map is new, as a copy of e read outside the lock may hold the old
 	for kind, st := range e.statuses {
-		if !slices.ContainsFunc(ls, func(l ClaudeLimit) bool { return l.Kind == kind }) {
+		if !slices.ContainsFunc(ls, func(l claude.ClaudeLimit) bool { return l.Kind == kind }) {
 			said[kind] = st
 		}
 	}
@@ -243,25 +186,25 @@ func ClaudeUsingOverage(user string) bool {
 // windows Claude Code names (ClaudeLimit's kinds), each that says when it
 // renews: what Claude Code last said as it answered, or its /usage read.
 // A window's Status is what Claude Code last said of it, while the window
-// kept is the one it said it of (claudeStatusTold); "" otherwise. Nil when
+// kept is the one it said it of (claude.StatusTold); "" otherwise. Nil when
 // nothing is kept.
-func KeptClaudeLimits(user string) []ClaudeLimit {
+func KeptClaudeLimits(user string) []claude.ClaudeLimit {
 	claudeUsage.Lock()
 	e, ok := claudeUsage.m[strings.ToLower(user)]
 	claudeUsage.Unlock()
 	if !ok {
 		return nil
 	}
-	var out []ClaudeLimit
+	var out []claude.ClaudeLimit
 	for _, w := range e.windows(time.Now()) {
 		if w.ResetsAt == nil {
 			continue // a window that renews when nobody knows says nothing of its own
 		}
-		for _, k := range claudeKinds {
-			if k.name == w.Name {
-				l := ClaudeLimit{Kind: k.kind, Used: w.Used / 100, ResetsAt: w.ResetsAt.Unix()}
-				if st, ok := e.statuses[k.kind]; ok && st.used == w.Used && st.resetsAt == l.ResetsAt {
-					l.Status = st.status
+		for _, k := range claude.Kinds {
+			if k.Name == w.Name {
+				l := claude.ClaudeLimit{Kind: k.Kind, Used: w.Used / 100, ResetsAt: w.ResetsAt.Unix()}
+				if st, ok := e.statuses[k.Kind]; ok && st.Used == w.Used && st.ResetsAt == l.ResetsAt {
+					l.Status = st.Status
 				}
 				out = append(out, l)
 				break
@@ -299,14 +242,14 @@ func ForgetClaudeLimitsForTest(user string) {
 
 // ClaudeAllowanceForTest is the allowance routing weighs for limits as
 // Claude Code told them, for the gateway's tests.
-func ClaudeAllowanceForTest(ls []ClaudeLimit, now time.Time) Allowance {
+func ClaudeAllowanceForTest(ls []claude.ClaudeLimit, now time.Time) Allowance {
 	var ws []QuotaWindow
 	for _, l := range ls {
-		for _, k := range claudeKinds {
-			if k.kind != l.Kind {
+		for _, k := range claude.Kinds {
+			if k.Kind != l.Kind {
 				continue
 			}
-			w := QuotaWindow{Name: k.name, Used: l.Used * 100, Span: k.span, Model: k.model}
+			w := QuotaWindow{Name: k.Name, Used: l.Used * 100, Span: k.Span, Model: k.Model}
 			if l.ResetsAt > 0 {
 				t := time.Unix(l.ResetsAt, 0)
 				w.ResetsAt = &t

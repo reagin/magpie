@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // nearCapBackend is a ChatGPT backend for the near-cap tests: each
@@ -353,8 +354,8 @@ func TestNearCapClaudeAccountsTakeOneTurnEach(t *testing.T) {
 		}
 	}
 	five, week := time.Now().Add(2*time.Hour).Unix(), time.Now().Add(4*24*time.Hour).Unix()
-	provider.NoteClaudeLimits("me@example.com", []provider.ClaudeLimit{{Kind: "five_hour", Used: 0.89, ResetsAt: five}, {Kind: "seven_day", Used: 0.1, ResetsAt: week}})
-	provider.NoteClaudeLimits("spare@example.com", []provider.ClaudeLimit{{Kind: "five_hour", Used: 0.2, ResetsAt: five}, {Kind: "seven_day", Used: 0.1, ResetsAt: week}})
+	provider.NoteClaudeLimits("me@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.89, ResetsAt: five}, {Kind: "seven_day", Used: 0.1, ResetsAt: week}})
+	provider.NoteClaudeLimits("spare@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.2, ResetsAt: five}, {Kind: "seven_day", Used: 0.1, ResetsAt: week}})
 	t.Cleanup(func() {
 		provider.StaleAllowance("claude", "me@example.com")
 		provider.StaleAllowance("claude", "spare@example.com")

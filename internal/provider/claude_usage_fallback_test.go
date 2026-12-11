@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudetui"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -93,7 +94,7 @@ func TestClaudeUsageUnavailableKeepsAccountReading(t *testing.T) {
 
 func TestClaudeUsageRecentObservationSurvivesTemporaryRead(t *testing.T) {
 	_, card := claudeUsageCards(t, subscriptionNotice, nil)
-	NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .42}})
+	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .42}})
 	for range 2 {
 		q := card()
 		if q.Error != "" || len(q.Windows) != 1 || q.Windows[0].Used != 42 {
@@ -166,7 +167,7 @@ func TestClaudeUsageExpiredReadingDoesNotSwitchAccounts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			NoteClaudeLimits("b@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .1, ResetsAt: future.Unix()}})
+			NoteClaudeLimits("b@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .1, ResetsAt: future.Unix()}})
 			AskClaudeUsage()
 			from, to, back, ok := NextLogin(context.Background(), "claude")
 			if ok != tt.move || tt.move && (from != "a@example.com" || to != "b@example.com" || back != tt.back) {
@@ -201,7 +202,7 @@ func TestClaudeUsageFailureDoesNotHideAccountErrors(t *testing.T) {
 			if q := card(); q.Error != "" || len(q.Windows) != 1 {
 				t.Fatalf("first reading: %+v", q)
 			}
-			NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .9}})
+			NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .9}})
 			out.Store(text)
 			retryClaudeUsage()
 			for range 2 {
@@ -245,7 +246,7 @@ func TestClaudeUsageUnavailableAfterAccountSwitch(t *testing.T) {
 func TestLoginUsageClaudeAskedMeanwhile(t *testing.T) {
 	claudeUsageCards(t, "Current session: 40% used", nil)
 	running, release := make(chan struct{}, 1), make(chan struct{})
-	UsageClaudeVia(func(context.Context, string) (string, error) {
+	claude.UsageClaudeVia(func(context.Context, string) (string, error) {
 		select {
 		case running <- struct{}{}:
 		default:
@@ -346,7 +347,7 @@ func TestClaudeUsageWithoutFiguresIsUnknown(t *testing.T) {
 	} {
 		t.Run(err, func(t *testing.T) {
 			_, card := claudeUsageCards(t, "", &snapshot)
-			UsageClaudeVia(func(context.Context, string) (string, error) { return "", errors.New(err) })
+			claude.UsageClaudeVia(func(context.Context, string) (string, error) { return "", errors.New(err) })
 			q := card()
 			if q.Error != "" || q.AsOf == nil || !q.AsOf.Equal(at) || len(q.Windows) != 1 || q.Windows[0].Used != 40 {
 				t.Fatalf("a panel that couldn't load its figures should keep this account's reading: %+v", q)
@@ -361,10 +362,10 @@ func TestClaudeUsageWithoutFiguresIsUnknown(t *testing.T) {
 // panel's words, and the card showed Claude Code's banner as its error
 // and no window (koohoko5924, v0.1.3057).
 func TestClaudeUsageNoWindowStarted(t *testing.T) {
-	if claudeNoWindow != claudetui.NoUsageWindow {
-		t.Fatalf("the helper says %q, the card reads %q", claudetui.NoUsageWindow, claudeNoWindow)
+	if claude.NoWindow != claudetui.NoUsageWindow {
+		t.Fatalf("the helper says %q, the card reads %q", claudetui.NoUsageWindow, claude.NoWindow)
 	}
-	_, card := claudeUsageCards(t, claudeNoWindow, nil)
+	_, card := claudeUsageCards(t, claude.NoWindow, nil)
 	q := card()
 	if q.Error != "" || len(q.Windows) != 1 || q.Windows[0].Name != "5 hours" || q.Windows[0].Used != 0 || q.Windows[0].ResetsAt != nil {
 		t.Fatalf("no window started read as %+v", q)
@@ -382,14 +383,14 @@ func TestClaudeUsageWhyKept(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("told %v, want %q", err, want)
 	}
-	if claudeDenied(err.Error()) {
+	if claude.Denied(err.Error()) {
 		t.Fatalf("%q read as an account refused", err)
 	}
 	limited := "Claude Code: /usage couldn't load the plan's usage: Error: Claude is temporarily limiting requests to the usage page (not your usage limit). Try again in a moment."
-	if claudeDenied(limited) {
+	if claude.Denied(limited) {
 		t.Fatalf("%q read as an account refused", limited)
 	}
-	if !claudeDenied("You've hit your session limit · resets 7pm") || !claudeDenied("Error: 401 unauthorized") {
+	if !claude.Denied("You've hit your session limit · resets 7pm") || !claude.Denied("Error: 401 unauthorized") {
 		t.Fatal("an account refused isn't read as one")
 	}
 	at := time.Now().Add(-10 * time.Minute).Truncate(time.Second)
@@ -398,7 +399,7 @@ func TestClaudeUsageWhyKept(t *testing.T) {
 		{Name: "5 hours", Used: 40, ResetsAt: &reset},
 	}}}
 	_, card := claudeUsageCards(t, "", &snapshot)
-	UsageClaudeVia(func(context.Context, string) (string, error) { return "", errors.New(limited) })
+	claude.UsageClaudeVia(func(context.Context, string) (string, error) { return "", errors.New(limited) })
 	if q := card(); q.Error != "" || q.AsOf == nil || !q.AsOf.Equal(at) || len(q.Windows) != 1 || q.Windows[0].Used != 40 {
 		t.Fatalf("the usage page turned away should keep this account's reading: %+v", q)
 	}

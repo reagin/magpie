@@ -52,10 +52,10 @@ func cliFor(agent string) (agentCLI, bool) {
 		// magpie's runtime folder and not put on PATH
 		return agentCLI{Name: "Claude Code", find: func() string {
 			c, ok := findClaudeCLI()
-			if ok && c.wsl != nil {
-				return "wsl:" + c.wsl.Distro
+			if ok && c.Wsl != nil {
+				return "wsl:" + c.Wsl.Distro
 			}
-			return c.path
+			return c.Path
 		}, native: downloadClaudeCode, manual: "magpie install claude-code"}, true
 	case "devin":
 		return agentCLI{Name: "Devin CLI", find: func() string { return DevinExecutable() },

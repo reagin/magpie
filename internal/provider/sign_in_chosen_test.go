@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // spentCodex has Codex signed in to work@example.com, with me@example.com
@@ -198,7 +200,7 @@ func TestClaudeOwnSignInToASpentAccountStays(t *testing.T) {
 		claudeUsage.m = nil
 		claudeUsage.Unlock()
 		for user, u := range used {
-			NoteClaudeLimits(user, []ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
+			NoteClaudeLimits(user, []claude.ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
 		}
 		to, err := SwitchWhenSpent(context.Background(), "claude")
 		if err != nil {

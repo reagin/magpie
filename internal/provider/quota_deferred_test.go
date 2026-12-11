@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // An account deliberately not read has an older reading, not a failed
@@ -44,7 +46,7 @@ func TestQuotaDeferredReadIsNotFailure(t *testing.T) {
 		// arrives wrapped by the HTTP client.
 		{"held request", `Get "https://api.example.com/usage": ` + errNotAsked.Error(), true},
 		{"rate limited", "HTTP 429 Too Many Requests", false},
-		{"unavailable", errClaudeUsageUnavailable.Error(), false},
+		{"unavailable", claude.ErrClaudeUsageUnavailable.Error(), false},
 		{"network", "connection refused", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

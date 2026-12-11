@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -35,7 +36,7 @@ func TestFreshClaudeReadingPastItsResetIsNotSpent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			NoteClaudeLimits("b@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .1, ResetsAt: time.Now().Add(3 * time.Hour).Unix()}})
+			NoteClaudeLimits("b@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .1, ResetsAt: time.Now().Add(3 * time.Hour).Unix()}})
 
 			q := card() // a fresh /usage run
 			if q.Error != "" || q.AsOf != nil || len(q.Windows) != 2 {

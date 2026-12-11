@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Claude Code wired to magpie, its accounts served by magpie: the user logs
@@ -76,7 +78,7 @@ func TestClaudeAccountsOutliveLogout(t *testing.T) {
 	for _, l := range ls {
 		revoked := l.User == "own@example.com"
 		if l.Active || l.On != (l.User == "on@example.com" || l.User == "two@example.com") ||
-			(l.Lapsed == claudeLogoutLapse) != revoked {
+			(l.Lapsed == claude.LogoutLapse) != revoked {
 			t.Fatalf("login %+v", l)
 		}
 	}
@@ -194,7 +196,7 @@ func TestClaudeAllSignedOutStaysListed(t *testing.T) {
 	far := time.Now().Add(24 * time.Hour).UnixMilli()
 	seen := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
 	writeFile(t, loginsPath(), []map[string]any{
-		{"agent": "claude", "user": "two@example.com", "plan": "pro", "on": true, "seen": seen, "lapsed": claudeLogoutLapse,
+		{"agent": "claude", "user": "two@example.com", "plan": "pro", "on": true, "seen": seen, "lapsed": claude.LogoutLapse,
 			"auth": map[string]any{"claudeAiOauth": map[string]any{"accessToken": "tok-two", "refreshToken": "r-two", "expiresAt": far, "subscriptionType": "pro"}}},
 	})
 	loginsMu.Lock()
@@ -221,7 +223,7 @@ func TestClaudeAllSignedOutStaysListed(t *testing.T) {
 	if p.Account.User != "own@example.com" {
 		t.Fatalf("listed as %q; want the one seen last", p.Account.User)
 	}
-	if _, _, err := p.Account.Token(context.Background()); err == nil || err.Error() != claudeLogoutLapse {
+	if _, _, err := p.Account.Token(context.Background()); err == nil || err.Error() != claude.LogoutLapse {
 		t.Fatalf("token of a signed-out account: %v", err)
 	}
 	ls := Logins("claude")
@@ -230,7 +232,7 @@ func TestClaudeAllSignedOutStaysListed(t *testing.T) {
 	}
 	listedOn := false
 	for _, l := range ls {
-		if l.Lapsed != claudeLogoutLapse {
+		if l.Lapsed != claude.LogoutLapse {
 			t.Fatalf("not signed out: %+v", l)
 		}
 		listedOn = listedOn || l.On && l.User == "own@example.com"

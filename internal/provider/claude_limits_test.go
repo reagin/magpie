@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // What Claude Code says as it answers is the account's allowance, without
@@ -23,7 +25,7 @@ func TestNoteClaudeLimits(t *testing.T) {
 	claudeUsage.Unlock()
 	defer func() { claudeUsage.Lock(); claudeUsage.m = nil; claudeUsage.Unlock() }()
 
-	NoteClaudeLimits("Kev@example.com", []ClaudeLimit{{Kind: "five_hour", Used: 0.42, ResetsAt: reset.Unix()}, {Kind: "seven_day", Used: 0.1}, {Kind: "overage", Used: 1}})
+	NoteClaudeLimits("Kev@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.42, ResetsAt: reset.Unix()}, {Kind: "seven_day", Used: 0.1}, {Kind: "overage", Used: 1}})
 	ws, err := claudeWindows(context.Background(), "kev@example.com", true)
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +86,7 @@ func TestNoteClaudeLimitsKeepsTheWeekOnDisk(t *testing.T) {
 	reset() // a cold start: nothing heard or read in this run
 	t.Cleanup(reset)
 
-	NoteClaudeLimits("A@example.com", []ClaudeLimit{{Kind: "five_hour", Used: 0.2, ResetsAt: five.Unix()}})
+	NoteClaudeLimits("A@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.2, ResetsAt: five.Unix()}})
 	q := cardOf(CachedCards(time.Now()), "claude", "a@example.com")
 	if q == nil {
 		t.Fatal("no Claude card")
@@ -105,7 +107,7 @@ func TestNoteClaudeLimitsKeepsTheWeekOnDisk(t *testing.T) {
 	writeFile(t, lastQuotasPath(), map[string]lastQuota{"claude/a@example.com": {At: time.Now().Add(-8 * 24 * time.Hour), Q: SubscriptionQuota{
 		Provider: "claude", User: "a@example.com", Windows: []QuotaWindow{{Name: "7 days", Used: 90, ResetsAt: &gone}},
 	}}})
-	NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: 0.2, ResetsAt: five.Unix()}})
+	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.2, ResetsAt: five.Unix()}})
 	if ls := KeptClaudeLimits("a@example.com"); len(ls) != 1 || ls[0].Kind != "five_hour" {
 		t.Fatalf("a renewed week came back: %+v", ls)
 	}
@@ -121,7 +123,7 @@ func TestClaudeOverageIsKeptForTheNextRun(t *testing.T) {
 	t.Cleanup(reset)
 	user := "overage-next-run@example.com"
 	future := time.Now().Add(time.Hour).Truncate(time.Second)
-	limits := []ClaudeLimit{{Kind: "five_hour", Used: 1, ResetsAt: future.Unix()}}
+	limits := []claude.ClaudeLimit{{Kind: "five_hour", Used: 1, ResetsAt: future.Unix()}}
 
 	using := true
 	NoteClaudeLimitsWithOverage(user, limits, &using)
@@ -182,7 +184,7 @@ func TestKeptClaudeLimitsSayEachWindowsStatus(t *testing.T) {
 		}
 	}
 
-	NoteClaudeLimits("st@example.com", []ClaudeLimit{
+	NoteClaudeLimits("st@example.com", []claude.ClaudeLimit{
 		{Kind: "five_hour", Used: 0.81, ResetsAt: five, Status: "allowed_warning"},
 		{Kind: "seven_day", Used: 0.07, ResetsAt: week, Status: "allowed"},
 	})
@@ -190,11 +192,11 @@ func TestKeptClaudeLimitsSayEachWindowsStatus(t *testing.T) {
 
 	// a telling of the 5-hour window alone leaves the week's as it was;
 	// one that says no status, or one Claude Code takes none of, has none
-	NoteClaudeLimits("st@example.com", []ClaudeLimit{{Kind: "five_hour", Used: 0.83, ResetsAt: five}})
+	NoteClaudeLimits("st@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.83, ResetsAt: five}})
 	want(status(), map[string]string{"five_hour": "", "seven_day": "allowed"})
-	NoteClaudeLimits("st@example.com", []ClaudeLimit{{Kind: "five_hour", Used: 0.84, ResetsAt: five, Status: "maybe"}})
+	NoteClaudeLimits("st@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.84, ResetsAt: five, Status: "maybe"}})
 	want(status(), map[string]string{"five_hour": "", "seven_day": "allowed"})
-	NoteClaudeLimits("st@example.com", []ClaudeLimit{{Kind: "five_hour", Used: 1, ResetsAt: five, Status: "rejected"}})
+	NoteClaudeLimits("st@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 1, ResetsAt: five, Status: "rejected"}})
 	want(status(), map[string]string{"five_hour": "rejected", "seven_day": "allowed"})
 
 	// a window read otherwise since (/usage) says no status told of another

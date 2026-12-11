@@ -1,4 +1,4 @@
-package provider
+package claude
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 // claudeUsageWaiting has /usage answer after d, or end with its ctx.
 func claudeUsageWaiting(t *testing.T, d time.Duration) {
 	t.Helper()
-	claudeCLIUsage.RLock()
-	old := claudeCLIUsage.f
-	claudeCLIUsage.RUnlock()
+	CLIUsage.RLock()
+	old := CLIUsage.F
+	CLIUsage.RUnlock()
 	t.Cleanup(func() { UsageClaudeVia(old) })
 	UsageClaudeVia(func(ctx context.Context, _ string) (string, error) {
 		select {
@@ -31,7 +31,7 @@ func TestClaudeUsageOutlastsRefresh(t *testing.T) {
 	claudeUsageWaiting(t, 200*time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	got, err := runClaudeUsage(ctx, "")
+	got, err := RunClaudeUsage(ctx, "")
 	if err != nil || got == "" {
 		t.Fatalf("run cut at its refresh's deadline: %q, %v", got, err)
 	}
@@ -44,7 +44,7 @@ func TestClaudeUsageBounded(t *testing.T) {
 	t.Cleanup(func() { claudeUsageTimeout = old })
 	claudeUsageWaiting(t, time.Minute)
 	start := time.Now()
-	_, err := runClaudeUsage(context.Background(), "")
+	_, err := RunClaudeUsage(context.Background(), "")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want the run's own deadline", err)
 	}
@@ -58,7 +58,7 @@ func TestClaudeUsageEndsWithCaller(t *testing.T) {
 	claudeUsageWaiting(t, time.Minute)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(20 * time.Millisecond); cancel() }()
-	_, err := runClaudeUsage(ctx, "")
+	_, err := RunClaudeUsage(ctx, "")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want canceled", err)
 	}

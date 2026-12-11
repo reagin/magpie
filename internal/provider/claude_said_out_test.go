@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // claudeSpares sets up the owner's case of 11-22: Claude Code, kept to
@@ -47,7 +49,7 @@ func claudeSpares(t *testing.T, used map[string]string) (spares []string, ran fu
 	}
 	var mu sync.Mutex
 	runs := map[string]int{}
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		runs[dir]++
@@ -177,11 +179,11 @@ func TestClaudeSaidUntil(t *testing.T) {
 		{"Claude Code: You've hit your weekly limit · resets Nov 24 at 5am (Asia/Shanghai)", time.Date(2026, 11, 24, 5, 0, 0, 0, sh)},
 		{"You've hit your session limit · resets 11pm (Asia/Shanghai)", time.Date(2026, 11, 22, 23, 0, 0, 0, sh)},
 		{"You've hit your session limit · resets 3:30am (Asia/Shanghai).", time.Date(2026, 11, 23, 3, 30, 0, 0, sh)},
-		{"You've hit your Fable limit for this week. Switch models?", now.Add(claudeSaidUnknownFor)},
+		{"You've hit your Fable limit for this week. Switch models?", now.Add(claude.SaidUnknownFor)},
 		// a session limit whose reset reads further than its 5 hours
-		{"You've hit your session limit · resets Nov 30 at 5am (Asia/Shanghai)", now.Add(claudeSaidUnknownFor)},
+		{"You've hit your session limit · resets Nov 30 at 5am (Asia/Shanghai)", now.Add(claude.SaidUnknownFor)},
 	} {
-		if got := claudeSaidUntil(c.said, now); !got.Equal(c.want) {
+		if got := claude.SaidUntil(c.said, now); !got.Equal(c.want) {
 			t.Errorf("%q: %v, want %v", c.said, got, c.want)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // A Claude account's Fable week used up rests Fable on it, not the account
@@ -35,7 +36,7 @@ func TestClaudeFableWeekRestsFableOnly(t *testing.T) {
 	note := func(fable float64) {
 		mu.Lock()
 		defer mu.Unlock()
-		read = map[string]provider.Allowance{user: provider.ClaudeAllowanceForTest([]provider.ClaudeLimit{
+		read = map[string]provider.Allowance{user: provider.ClaudeAllowanceForTest([]claude.ClaudeLimit{
 			{Kind: "five_hour", Used: 0.2, ResetsAt: five},
 			{Kind: "seven_day", Used: 0.4, ResetsAt: week},
 			{Kind: "seven_day_overage_included", Used: fable, ResetsAt: week},

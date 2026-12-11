@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Claude Max 20x is sold as Claude Ultra now, but Claude Code still says
@@ -181,7 +182,7 @@ func TestClaudeUpgradedFromProReadsMax(t *testing.T) {
 	var text atomic.Value
 	text.Store("Current session: 33% used\nCurrent week (all models): 40% used\nCurrent week (Fable): 40% used")
 	runs := fakeClaudeUsage(t, &text, nil)
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		runs.Add(1)
 		if dir == claudeAccountDir(pro) {
 			// Claude Code's run renews the profile: the tokens it holds

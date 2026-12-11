@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 func claudeAuthFixture(t *testing.T, lapse string) (Provider, savedLogin) {
@@ -60,14 +62,14 @@ func claudeLapseOf(user string) string {
 }
 
 func TestClaudeLegacyLapseIsNotRunOrBlamedOnLogout(t *testing.T) {
-	p, side := claudeAuthFixture(t, legacyClaudeLogoutLapse)
+	p, side := claudeAuthFixture(t, claude.LegacyClaudeLogoutLapse)
 	if _, err := sideToken(t, p, side.User); err == nil || !strings.Contains(err.Error(), "sign in again") {
 		t.Fatalf("lapsed login run: %v", err)
 	}
 	if _, err := os.Stat(claudeAccountDir(side.User)); !os.IsNotExist(err) {
 		t.Fatalf("a directory was made for the lapsed login: %v", err)
 	}
-	if got := claudeLapseOf(side.User); got != claudeLogoutLapse {
+	if got := claudeLapseOf(side.User); got != claude.LogoutLapse {
 		t.Fatalf("lapse shown as %q", got)
 	}
 }
@@ -117,7 +119,7 @@ func TestClaudeEmptiedSignInIsNotPutBack(t *testing.T) {
 	if b, _ := os.ReadFile(creds); strings.Contains(string(b), "old-refresh") {
 		t.Fatal("the refused copy was put back")
 	}
-	if claudeLapseOf(side.User) != claudeAuthLapse {
+	if claudeLapseOf(side.User) != claude.AuthLapse {
 		t.Fatalf("lapse: %q", claudeLapseOf(side.User))
 	}
 }
@@ -186,7 +188,7 @@ func TestClaudeSignInRequiredDoesNotBlameTemporaryFailures(t *testing.T) {
 		{"Authentication error · This may be a temporary network issue, please try again", false},
 		{"Could not refresh your login because another Claude Code process is refreshing it (or exited mid-refresh) · Try again in a minute; if it keeps happening, close other Claude Code windows or sign in again with /login", false},
 	} {
-		if got := ClaudeSignInRequired(tc.message); got != tc.want {
+		if got := claude.ClaudeSignInRequired(tc.message); got != tc.want {
 			t.Errorf("%q: got %v, want %v", tc.message, got, tc.want)
 		}
 	}
@@ -212,23 +214,23 @@ func TestClaudeCodeSignInLostByKind(t *testing.T) {
 		{"", 0, "Not logged in · Please run /login", true},
 		{"", 0, "Claude Code ended without an answer", false},
 	} {
-		if got := ClaudeCodeSignInLost(tc.kind, tc.status, tc.message); got != tc.want {
+		if got := claude.ClaudeCodeSignInLost(tc.kind, tc.status, tc.message); got != tc.want {
 			t.Errorf("%s %d %q: got %v, want %v", tc.kind, tc.status, tc.message, got, tc.want)
 		}
 	}
-	if got := ClaudeSignInLostWords("Not logged in · Please run /login"); got != "Not logged in · Please run /login · sign in to this account again in magpie" || !ClaudeSignInRequired(ClaudeSignInLostWords("anything")) {
+	if got := claude.ClaudeSignInLostWords("Not logged in · Please run /login"); got != "Not logged in · Please run /login · sign in to this account again in magpie" || !claude.ClaudeSignInRequired(claude.ClaudeSignInLostWords("anything")) {
 		t.Fatalf("words: %q", got)
 	}
-	if got := ClaudeSignInLostWords(claudeAuthLapse); got != claudeAuthLapse {
+	if got := claude.ClaudeSignInLostWords(claude.AuthLapse); got != claude.AuthLapse {
 		t.Fatalf("magpie's own words added to: %q", got)
 	}
 }
 
 func TestClaudeProbeReportsTheAccountAndMarksItsFailedLogin(t *testing.T) {
 	p, side := claudeAuthFixture(t, "")
-	old := claudeCLIProbe
-	t.Cleanup(func() { claudeCLIProbe = old })
-	claudeCLIProbe = func(context.Context, string, string) error {
+	old := claude.CLIProbe
+	t.Cleanup(func() { claude.CLIProbe = old })
+	claude.CLIProbe = func(context.Context, string, string) error {
 		return errors.New("Failed to authenticate: OAuth session expired and could not be refreshed")
 	}
 	var saved Provider

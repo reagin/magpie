@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // claudeOveragesText is Claude Code's /usage for an account past a limit
@@ -86,7 +88,7 @@ func TestClaudeSwitchOffOverages(t *testing.T) {
 	under := "Current session: 10% used · resets " + reset + "\nCurrent week (all models): 40% used · resets " + reset + "\n"
 	var mu sync.Mutex
 	active := under
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if dir == "" {

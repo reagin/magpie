@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/agentenv"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // mythosCatalogs puts models.dev's catalogs as they were on 10-27, cut to
@@ -266,14 +267,14 @@ func TestClaudeCodeCatalogV2Models(t *testing.T) {
 	}
 
 	// another account's catalog (same org, another accountUuid) is not this one's
-	other := claudeCatalogName(fableOrg, "00000000-0000-4000-8000-000000000009")
+	other := claude.CatalogName(fableOrg, "00000000-0000-4000-8000-000000000009")
 	write(other, fableCatalog)
 	if ids := modelIDs(listed()); slices.Contains(ids, "claude-fable-5-2") {
 		t.Fatalf("another account's catalog listed: %v", ids)
 	}
 	os.Remove(filepath.Join(dir, other))
 
-	own := claudeCatalogName(fableOrg, fableAccount)
+	own := claude.CatalogName(fableOrg, fableAccount)
 	if want := fableOrg + "-" + "11e594f48195" + "-cc.json"; own != want {
 		// sha256("00000000-0000-4000-8000-000000000001")[:12]
 		t.Fatalf("catalog name %s, want %s", own, want)
@@ -312,12 +313,12 @@ func TestClaudeCodeCatalogV2Models(t *testing.T) {
 		"oauthAccount": map[string]any{"emailAddress": saved, "accountUuid": "acct-saved", "organizationUuid": "org-saved"},
 	})
 	os.MkdirAll(filepath.Join(sdir, "cache", "model-catalog"), 0o755)
-	os.WriteFile(filepath.Join(sdir, "cache", "model-catalog", claudeCatalogName("org-saved", "acct-saved")), []byte(fableCatalog), 0o600)
+	os.WriteFile(filepath.Join(sdir, "cache", "model-catalog", claude.CatalogName("org-saved", "acct-saved")), []byte(fableCatalog), 0o600)
 	filememo.Forget()
 	if ids := modelIDs(claudeModels()); !slices.Contains(ids, "claude-fable-5-2") {
 		t.Errorf("a saved account's catalog not read: %v", ids)
 	}
-	if cm, ok := claudeModelsOf(saved); !ok || !slices.ContainsFunc(cm.extra, func(x claudeExtra) bool { return x.id == "claude-fable-5-2" }) {
+	if cm, ok := claudeModelsOf(saved); !ok || !slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.Id == "claude-fable-5-2" }) {
 		t.Errorf("claudeModelsOf(saved) = %+v %v", cm, ok)
 	}
 }
@@ -326,12 +327,12 @@ func TestClaudeCodeCatalogV2Models(t *testing.T) {
 // taken as a catalog with no models.
 func TestClaudeCatalogUnknownShape(t *testing.T) {
 	for _, s := range []string{`{"version":3,"catalog":{"surface":"cc","config":{"models":[]}}}`, `{"version":2,"catalog":{"surface":"web","config":{"models":[]}}}`, `{"version":2}`, `{"version":2,"catalog":`} {
-		if _, err := parseClaudeCatalog([]byte(s)); err == nil {
+		if _, err := claude.ParseClaudeCatalog([]byte(s)); err == nil {
 			t.Errorf("%s parsed", s)
 		}
 	}
-	c, err := parseClaudeCatalog([]byte(fableCatalog))
-	if err != nil || len(c.models) != 1 || c.models[0].id != "claude-fable-5-2" {
+	c, err := claude.ParseClaudeCatalog([]byte(fableCatalog))
+	if err != nil || len(c.Models) != 1 || c.Models[0].Id != "claude-fable-5-2" {
 		t.Fatalf("%+v %v", c, err)
 	}
 }
@@ -365,10 +366,10 @@ func TestClaudePlanModelPrecedesUsageCredits(t *testing.T) {
 		filememo.Forget()
 		ForgetAccounts()
 	}
-	write(sdir, claudeCatalogName("org-max", "acct-max"), fableCatalog)
+	write(sdir, claude.CatalogName("org-max", "acct-max"), fableCatalog)
 	credits := strings.Replace(fableCatalog, `"short_name": "Fable"`,
 		`"badge": {"message": "Requires usage credits"}, "short_name": "Fable"`, 1)
-	write(filepath.Join(home, ".claude"), claudeCatalogName(fableOrg, fableAccount), credits)
+	write(filepath.Join(home, ".claude"), claude.CatalogName(fableOrg, fableAccount), credits)
 	p, err := Find("claude")
 	if err != nil {
 		t.Fatal(err)
@@ -394,18 +395,18 @@ func TestClaudePlanModelPrecedesUsageCredits(t *testing.T) {
 		t.Errorf("the user's account restriction: preferred %v, fallback %v, barred %v", users(on), users(left), users(barred))
 	}
 	p.AccountModels = nil
-	write(filepath.Join(home, ".claude"), claudeCatalogName(fableOrg, fableAccount), strings.Replace(credits, "Requires usage credits", "New", 1))
+	write(filepath.Join(home, ".claude"), claude.CatalogName(fableOrg, fableAccount), strings.Replace(credits, "Requires usage credits", "New", 1))
 	if on, left, _ := p.AccountsFor("claude-fable-5-2", nil); !slices.Equal(users(on), []string{own, spare}) || len(left) != 0 {
 		t.Errorf("an unrelated badge: preferred %v, fallback %v", users(on), users(left))
 	}
-	write(filepath.Join(home, ".claude"), claudeCatalogName(fableOrg, fableAccount), credits)
+	write(filepath.Join(home, ".claude"), claude.CatalogName(fableOrg, fableAccount), credits)
 	// A credits-only account stays usable when no plan includes the model
-	write(sdir, claudeCatalogName("org-max", "acct-max"), credits)
+	write(sdir, claude.CatalogName("org-max", "acct-max"), credits)
 	if on, left, _ := p.AccountsFor("claude-fable-5-2", nil); !slices.Equal(users(on), []string{own, spare}) || len(left) != 0 {
 		t.Errorf("only credits accounts: preferred %v, fallback %v", users(on), users(left))
 	}
 	// A later catalog without the badge restores the account's plan access
-	write(filepath.Join(home, ".claude"), claudeCatalogName(fableOrg, fableAccount), fableCatalog)
+	write(filepath.Join(home, ".claude"), claude.CatalogName(fableOrg, fableAccount), fableCatalog)
 	if on, left, _ := p.AccountsFor("claude-fable-5-2", nil); !slices.Equal(users(on), []string{own}) || !slices.Equal(users(left), []string{spare}) {
 		t.Errorf("updated plan: preferred %v, fallback %v", users(on), users(left))
 	}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // signInAlertsOf is what a look at the accounts calls for now, the marks
@@ -28,7 +29,7 @@ func setSideClaude(t *testing.T, side savedLogin) {
 // usable in between, for signInSettles (steven_4422 on Discord: nothing
 // said so outside the account's row).
 func TestSignInAlertClaudeSignedOut(t *testing.T) {
-	_, side := claudeAuthFixture(t, claudeAuthLapse)
+	_, side := claudeAuthFixture(t, claude.AuthLapse)
 	path := filepath.Join(t.TempDir(), "signin-alerts.json")
 	now := time.Now()
 	got := signInAlertsOf(t, path, now)
@@ -46,7 +47,7 @@ func TestSignInAlertClaudeSignedOut(t *testing.T) {
 	if got := signInAlertsOf(t, path, now.Add(10*time.Minute+signInSettles)); len(got) != 0 {
 		t.Fatalf("a usable account told of: %+v", got)
 	}
-	side.Lapsed = claudeAuthLapse
+	side.Lapsed = claude.AuthLapse
 	setSideClaude(t, side)
 	if got := signInAlertsOf(t, path, now.Add(15*time.Minute+signInSettles)); len(got) != 1 || got[0].Kind != "lapsed" {
 		t.Fatalf("signed out again, not told: %+v", got)
@@ -55,7 +56,7 @@ func TestSignInAlertClaudeSignedOut(t *testing.T) {
 
 // An account not in use is told of nothing: no request goes to it.
 func TestSignInAlertSkipsAccountsNotInUse(t *testing.T) {
-	_, side := claudeAuthFixture(t, claudeAuthLapse)
+	_, side := claudeAuthFixture(t, claude.AuthLapse)
 	side.On = false
 	setSideClaude(t, side)
 	if got := signInAlertsOf(t, filepath.Join(t.TempDir(), "a.json"), time.Now()); len(got) != 0 {
@@ -130,7 +131,7 @@ func TestSignInGoneAsThePageSaysIt(t *testing.T) {
 		lapsed string
 		want   bool
 	}{
-		{"claude", false, claudeAuthLapse, true},
+		{"claude", false, claude.AuthLapse, true},
 		{"copilot", false, copilotLapsedText, true},
 		{"cursor", true, "Cursor refused this sign-in", true},
 		{"codex", false, revokedText("a@example.com"), true},
@@ -265,7 +266,7 @@ func TestCheckSignInsLockedAcrossMagpies(t *testing.T) {
 // account (PluginOf) and again for the list of accounts: it ran twice
 // every two minutes, all day.
 func TestSignInLookBuildsPluginsOnce(t *testing.T) {
-	claudeAuthFixture(t, claudeAuthLapse)
+	claudeAuthFixture(t, claude.AuthLapse)
 	forgetAccountCaches()
 	before := pluginsBuilt.Load()
 	if len(signInStates()) == 0 {

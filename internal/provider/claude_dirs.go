@@ -10,7 +10,6 @@ package provider
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,11 +18,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -61,75 +59,19 @@ func clearClaudeDir(dir string) {
 	_ = os.Remove(filepath.Join(dir, ".credentials.json"))
 }
 
-// forgetClaudeDir removes a saved account's config directory altogether.
-// ClaudeHandedOver is told of a saved Claude account switched in to Claude
-// Code itself, whose directory forgetClaudeDir has just removed: a Claude
-// Code still running there (the gateway's, waiting for its conversation's
-// next turn) holds the refresh token that is Claude Code's own now, and a
-// refresh of it there would leave Claude Code's copy refused, the account
-// signed out (0xAncientTwo on X). The gateway sets it.
-var ClaudeHandedOver func(user string)
-
-func claudeHandedOver(user string) {
-	if f := ClaudeHandedOver; f != nil {
-		f(user)
-	}
-}
-
 func forgetClaudeDir(user string) {
 	dir := claudeAccountDir(user)
 	clearClaudeDir(dir)
 	_ = os.RemoveAll(dir)
 }
 
-// claudeDirRuns are the runs magpie waits on in a saved Claude account's
-// config directory (inSavedClaudeDir), by account: its /usage, a warm-up.
-// Claude Code may refresh the sign-in it keeps there as it runs, spending
-// the refresh token, so the account isn't handed over to Claude Code
-// itself (switchSavedLogin) until they end: Claude Code's own copy would
-// be the spent one. Two Claude Codes in one directory don't both refresh
-// it: Claude Code takes a lock in its config directory to refresh, and
-// reads the sign-in again once it has it.
-var claudeDirRuns struct {
-	sync.Mutex
-	m map[string]*sync.RWMutex
-}
-
-func claudeDirRun(user string) *sync.RWMutex {
-	key := strings.ToLower(strings.TrimSpace(user))
-	claudeDirRuns.Lock()
-	defer claudeDirRuns.Unlock()
-	if claudeDirRuns.m == nil {
-		claudeDirRuns.m = map[string]*sync.RWMutex{}
-	}
-	mu := claudeDirRuns.m[key]
-	if mu == nil {
-		mu = &sync.RWMutex{}
-		claudeDirRuns.m[key] = mu
-	}
-	return mu
-}
-
-// claudeDirRun is this magpie's own runs only: a switch from another
+// claude.DirRun is this magpie's own runs only: a switch from another
 // magpie process (`magpie accounts switch` while the app reads a card)
 // didn't wait for them, and handed Claude Code the refresh token a run of
 // the app's could still spend (#4532). So each run also holds a lock file
 // of its own beside the account's directory, for as long as it runs, and
 // a switch waits on every one of them (waitClaudeRuns). A file whose
 // holder ended without removing it is free, and taken out.
-
-// claudeRunWait is how long a switch waits for runs in the account's
-// directory: a /usage or a warm-up takes seconds.
-var claudeRunWait = 90 * time.Second
-
-var claudeRunSeq atomic.Int64
-
-// runMarkTag tells this process's run marks from another's with its pid.
-var runMarkTag = func() string {
-	b := make([]byte, 4)
-	rand.Read(b)
-	return hex.EncodeToString(b)
-}()
 
 // claudeRunMarks matches the lock files of the runs in user's directory.
 func claudeRunMarks(user string) string { return claudeAccountDir(user) + ".run-*.lock" }
@@ -139,7 +81,7 @@ func markClaudeRun(user string) (release func()) {
 	// named past the pid and the count: another pod's magpie on the same
 	// volume has pid 1 too, and would take this one's name, fail its lock
 	// and remove the file this run holds
-	path := fmt.Sprintf("%s.run-%d-%d-%s.lock", claudeAccountDir(user), os.Getpid(), claudeRunSeq.Add(1), runMarkTag)
+	path := fmt.Sprintf("%s.run-%d-%d-%s.lock", claudeAccountDir(user), os.Getpid(), claude.RunSeq.Add(1), claude.RunMarkTag)
 	unlock, held := filelock.Lock(path, 0)
 	if !held {
 		_ = os.Remove(path)
@@ -151,21 +93,18 @@ func markClaudeRun(user string) (release func()) {
 	}
 }
 
-// errClaudeRunning is a run in the account's directory past claudeRunWait.
-var errClaudeRunning = errors.New("Claude Code is still running on this account for magpie (its usage or a warm-up): try again in a moment")
-
 // waitClaudeRuns waits until no process runs Claude Code in user's
 // directory for magpie.
 func waitClaudeRuns(user string) error {
 	marks, _ := filepath.Glob(claudeRunMarks(user))
-	deadline := time.Now().Add(claudeRunWait)
+	deadline := time.Now().Add(claude.RunWait)
 	for _, m := range marks {
 		start := time.Now()
 		wait := max(time.Until(deadline), 0)
 		unlock, held := filelock.Lock(m, wait)
 		if !held {
 			if time.Since(start) >= wait {
-				return errClaudeRunning
+				return claude.ErrClaudeRunning
 			}
 			continue // a file system without locks: nothing to wait on
 		}
@@ -180,7 +119,7 @@ func waitClaudeRuns(user string) error {
 // sign-in there in logins.json once it is done: a refreshed one is the
 // account's now, the one it replaced spent.
 func inSavedClaudeDir(user string, f func(dir string) error) error {
-	mu := claudeDirRun(user)
+	mu := claude.DirRun(user)
 	mu.RLock()
 	defer mu.RUnlock()
 	defer markClaudeRun(user)()
@@ -202,7 +141,7 @@ func syncSavedClaude(user string) {
 	ls := readLogins()
 	for i := range ls {
 		if ls[i].Agent == "claude" && strings.EqualFold(ls[i].User, user) {
-			if claudeSetupToken(ls[i].Auth) != "" {
+			if claude.SetupToken(ls[i].Auth) != "" {
 				return // Claude Code keeps no sign-in of its own there
 			}
 			if _, changed, err := syncClaudeDir(&ls[i]); err == nil && changed {
@@ -221,7 +160,7 @@ func readSavedClaudeUsage(ctx context.Context, user string) ([]QuotaWindow, erro
 	if claudeTokenAccount(user) {
 		// its /usage shows the API cost view, which would read as no
 		// allowance at all: unknown, not run
-		return ws, errClaudeSetupToken
+		return ws, claude.ErrClaudeSetupToken
 	}
 	err := inSavedClaudeDir(user, func(dir string) error {
 		var err error
@@ -254,9 +193,9 @@ func claudeSavedDir(user string) (string, error) {
 		// Claude Code's own, though a read just now found it signed in to
 		// none (claudeSignInUnsure): put here too, a second Claude Code
 		// would refresh the refresh token it holds and sign it out
-		return "", fmt.Errorf(errClaudeHeld, user)
+		return "", fmt.Errorf(claude.ErrClaudeHeld, user)
 	}
-	if claudeSetupToken(ls[i].Auth) != "" {
+	if claude.SetupToken(ls[i].Auth) != "" {
 		// no sign-in to put there: the token goes in Claude Code's
 		// environment (ClaudeDirToken)
 		if why := claudeSignedOut(ls[i]); why != "" {
@@ -343,10 +282,6 @@ func claudeOnboarded(dir string, acct map[string]any) {
 	_ = writePrivate(profile, append(pb, '\n'))
 }
 
-// claudeTrustMu keeps two runs' ClaudeTrustFolder from writing one
-// .claude.json at once.
-var claudeTrustMu sync.Mutex
-
 // ClaudeTrustFolder records, in saved account config directory dir, that
 // Claude Code may work in a folder (magpie's own, or a caller's), which
 // keys names as Claude Code keys its projects (2.1.316: the folder's
@@ -365,8 +300,8 @@ func ClaudeTrustFolder(dir string, keys ...string) error {
 	if rel, err := filepath.Rel(root, dir); err != nil || rel == "." || strings.HasPrefix(rel, "..") || strings.ContainsAny(rel, `/\`) {
 		return fmt.Errorf("%s is not a saved Claude account's folder", dir)
 	}
-	claudeTrustMu.Lock()
-	defer claudeTrustMu.Unlock()
+	claude.TrustMu.Lock()
+	defer claude.TrustMu.Unlock()
 	profile := filepath.Join(dir, ".claude.json")
 	m := map[string]any{}
 	b, err := os.ReadFile(profile)
@@ -463,7 +398,7 @@ func takeClaudeDir(l *savedLogin, c claudeCredentials) (bool, error) {
 		// which it read with this sign-in, when it names a plan
 		// or its organization's Max tier: kept as the login's profile,
 		// so the plan holds when the logins are read again (#8150)
-		if d := claudeDirAccount(claudeAccountDir(l.User)); d != nil {
+		if d := claude.DirAccount(claudeAccountDir(l.User)); d != nil {
 			maxTier := claudeProfileTier(d, l.User) != ""
 			if claudeShownPlan(d) != "" || maxTier {
 				acct = d
@@ -501,23 +436,6 @@ func takeClaudeDir(l *savedLogin, c claudeCredentials) (bool, error) {
 		l.Lapsed, l.Refused = "", ""
 	}
 	return true, nil
-}
-
-// claudeDirAccount is the profile Claude Code keeps in config directory
-// dir (its oauthAccount): nil when it keeps none, or the file can't be
-// read.
-func claudeDirAccount(dir string) map[string]any {
-	b, err := os.ReadFile(filepath.Join(dir, ".claude.json"))
-	if err != nil {
-		return nil
-	}
-	var p struct {
-		Account map[string]any `json:"oauthAccount"`
-	}
-	if json.Unmarshal(b, &p) != nil {
-		return nil
-	}
-	return p.Account
 }
 
 // claudeStandIn is the saved account served in the place of Claude Code's
@@ -576,57 +494,27 @@ func claudeListed(ls []savedLogin) string {
 	return user
 }
 
-// claudeLogoutLapse is why the account Claude Code was signed in to can't
-// be used once Claude Code let go of it: logged out, which revokes the
-// sign-in it held, or emptied that sign-in once Anthropic refused it.
-const claudeLogoutLapse = "Claude Code is no longer signed in; sign in again in magpie"
-
-// legacyClaudeLogoutLapse is claudeLogoutLapse as magpie wrote it before,
-// which took every such lapse for a /logout.
-const legacyClaudeLogoutLapse = "Claude Code's /logout signed it out (it revokes the sign-in it holds); sign in again"
-
-// claudeGoneLapse is why a saved Claude account with no sign-in kept can't
-// be used.
-const claudeGoneLapse = "its sign-in is gone; sign in again"
-
-// errClaudeHeld is why the account Claude Code itself is signed in to gets
-// no config directory of magpie's.
-const errClaudeHeld = "Claude Code itself is signed in to %s; magpie runs it there, not in a folder of its own"
-
-// claudeUnsureGrace is how long a sign-in of Claude Code's that can't be
-// read is taken for one being written. Claude Code on Windows rewrites
-// .credentials.json and .claude.json in place while magpie has the file
-// open (its rename over it gets EPERM), and a read between the truncate
-// and the write finds it empty or cut short. A write takes milliseconds;
-// one unreadable for longer is gone.
-var claudeUnsureGrace = 2 * time.Minute
-
-var claudeUnsure struct {
-	sync.Mutex
-	since time.Time
-}
-
 // claudeSignInUnsure says, once liveLogin found Claude Code signed in to
 // no account, that this isn't known: what it keeps its sign-in in can't be
 // read whole now (claudeSignInUnread), and has been so for less than
-// claudeUnsureGrace. The account it held stays its own meanwhile, neither
+// claude.UnsureGrace. The account it held stays its own meanwhile, neither
 // lapsed (claudeLoggedOut) nor run elsewhere (claudeSavedDir).
 func claudeSignInUnsure() bool {
 	if settings.AccountDiscoveryOff() {
 		return false
 	}
 	unread := claudeSignInUnread()
-	claudeUnsure.Lock()
-	defer claudeUnsure.Unlock()
+	claude.Unsure.Lock()
+	defer claude.Unsure.Unlock()
 	if !unread {
-		claudeUnsure.since = time.Time{}
+		claude.Unsure.Since = time.Time{}
 		return false
 	}
 	now := time.Now()
-	if claudeUnsure.since.IsZero() {
-		claudeUnsure.since = now
+	if claude.Unsure.Since.IsZero() {
+		claude.Unsure.Since = now
 	}
-	return now.Sub(claudeUnsure.since) < claudeUnsureGrace
+	return now.Sub(claude.Unsure.Since) < claude.UnsureGrace
 }
 
 // claudeSignInUnread says Claude Code's sign-in isn't known to be gone:
@@ -692,7 +580,7 @@ func claudeLoggedOut(ls []savedLogin) bool {
 		}
 		ls[i].Held, changed = false, true
 		if claudeSignedOut(ls[i]) == "" {
-			ls[i].Lapsed, ls[i].Refused = claudeLogoutLapse, ""
+			ls[i].Lapsed, ls[i].Refused = claude.LogoutLapse, ""
 		}
 	}
 	return changed
@@ -704,15 +592,15 @@ func claudeLoggedOut(ls []savedLogin) bool {
 // (claude_auth.go) — a refusal of an earlier one says nothing of it.
 func claudeSignedOut(l savedLogin) string {
 	if l.Lapsed != "" && (l.Refused == "" || l.Refused == claudeLoginVersion(l)) {
-		if l.Lapsed == legacyClaudeLogoutLapse {
-			return claudeLogoutLapse
+		if l.Lapsed == claude.LegacyClaudeLogoutLapse {
+			return claude.LogoutLapse
 		}
 		return l.Lapsed
 	}
-	if claudeAuthOf(l.Auth).ok || claudeSetupToken(l.Auth) != "" {
+	if claudeAuthOf(l.Auth).Ok || claude.SetupToken(l.Auth) != "" {
 		return ""
 	}
-	return claudeGoneLapse
+	return claude.GoneLapse
 }
 
 // claudeStandInAccount is the Claude Code provider while Claude Code is
@@ -756,7 +644,7 @@ func ClaudeCodeMovedOff(user string) bool {
 	if named {
 		return !strings.EqualFold(strings.TrimSpace(on), strings.TrimSpace(user))
 	}
-	return !sameClaudeUser(on, user)
+	return !claude.SameClaudeUser(on, user)
 }
 
 // claudeCodeOn is the account Claude Code itself is signed in to now, as
@@ -769,17 +657,4 @@ func claudeCodeOn() (user string, named bool) {
 		return "", false
 	}
 	return l.User, len(l.Profile) > 0
-}
-
-// sameClaudeUser: a and b name one account, the one as magpie names a Team
-// or Enterprise seat ("me@x.com · Org") and the other as its email alone,
-// as `claude auth status` gives it.
-func sameClaudeUser(a, b string) bool {
-	a, b = strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
-	if a == b {
-		return true
-	}
-	ea, _, _ := strings.Cut(a, " · ")
-	eb, _, _ := strings.Cut(b, " · ")
-	return (ea == b || eb == a) && ea != ""
 }

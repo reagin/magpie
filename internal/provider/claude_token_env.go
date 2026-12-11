@@ -22,38 +22,18 @@ package provider
 // the sessions started after a switch that are on the new account.
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/jsonc"
 	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
-
-const claudeTokenEnvKey = "CLAUDE_CODE_OAUTH_TOKEN"
-
-var claudeTokenEnvMu sync.Mutex
 
 func claudeTokenRecordPath() string {
 	return filepath.Join(filepath.Dir(Path()), "claude-token-env.json")
-}
-
-// claudeTokenRecord is what magpie last wrote to Claude Code's env: the
-// token's hash, never the token.
-type claudeTokenRecord struct {
-	Hash string `json:"hash"`
-}
-
-func claudeTokenHash(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
 }
 
 // readClaudeTokenRecord is the hash magpie wrote, "" for none. One that
@@ -67,7 +47,7 @@ func readClaudeTokenRecord() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var r claudeTokenRecord
+	var r claude.TokenRecord
 	if err := json.Unmarshal(b, &r); err != nil {
 		return "", fmt.Errorf("%s: %w", claudeTokenRecordPath(), err)
 	}
@@ -81,39 +61,19 @@ func writeClaudeTokenRecord(hash string) error {
 		}
 		return nil
 	}
-	b, err := json.MarshalIndent(claudeTokenRecord{Hash: hash}, "", "  ")
+	b, err := json.MarshalIndent(claude.TokenRecord{Hash: hash}, "", "  ")
 	if err != nil {
 		return err
 	}
 	return writePrivate(claudeTokenRecordPath(), append(b, '\n'))
 }
 
-// claudeEnvToken is CLAUDE_CODE_OAUTH_TOKEN in the env of Claude Code's
-// settings.json, and whether it is set there. A file that can't be read
-// is an error: what it holds is unknown.
-func claudeEnvToken() (string, bool, error) {
-	path := claudeSettingsFile()
-	raw, err := edit.Read(path)
-	if err != nil {
-		return "", false, err
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return "", false, nil
-	}
-	stripped := jsonc.ToJSON(raw)
-	if !json.Valid(stripped) {
-		return "", false, fmt.Errorf("%s can't be read", path)
-	}
-	v := gjson.GetBytes(stripped, "env."+claudeTokenEnvKey)
-	return v.String(), v.Exists(), nil
-}
-
 // claudeTokenInUse is the setup-token magpie has Claude Code use, ""
 // when there is none of magpie's in its settings.json (none, the user's
 // own, or one that can't be read).
 func claudeTokenInUse() string {
-	claudeTokenEnvMu.Lock()
-	defer claudeTokenEnvMu.Unlock()
+	claude.TokenEnvMu.Lock()
+	defer claude.TokenEnvMu.Unlock()
 	return claudeTokenOursLocked()
 }
 
@@ -122,8 +82,8 @@ func claudeTokenOursLocked() string {
 	if err != nil || hash == "" {
 		return ""
 	}
-	v, ok, err := claudeEnvToken()
-	if err != nil || !ok || v == "" || claudeTokenHash(v) != hash {
+	v, ok, err := claude.EnvToken()
+	if err != nil || !ok || v == "" || claude.TokenHash(v) != hash {
 		return ""
 	}
 	return v
@@ -146,23 +106,19 @@ func claudeTokenUserIn(ls []savedLogin, tok string) string {
 		return ""
 	}
 	for _, l := range ls {
-		if l.Agent == "claude" && claudeSetupToken(l.Auth) == tok {
+		if l.Agent == "claude" && claude.SetupToken(l.Auth) == tok {
 			return l.User
 		}
 	}
 	return ""
 }
 
-// errClaudeOwnToken: the user set CLAUDE_CODE_OAUTH_TOKEN in Claude
-// Code's settings.json themselves.
-const errClaudeOwnToken = "Claude Code's %s sets CLAUDE_CODE_OAUTH_TOKEN of your own, which Claude Code uses over any account magpie switches it to; magpie leaves it as it is. Take it out there to switch Claude Code here."
-
 // setClaudeEnvToken has Claude Code use token (setClaudeEnvToken("")
 // takes magpie's out again), leaving a value the user set alone: putting
 // one in over it is an error, taking magpie's out leaves it.
 func setClaudeEnvToken(token string) error {
-	claudeTokenEnvMu.Lock()
-	defer claudeTokenEnvMu.Unlock()
+	claude.TokenEnvMu.Lock()
+	defer claude.TokenEnvMu.Unlock()
 	return setClaudeEnvTokenLocked(token)
 }
 
@@ -174,8 +130,8 @@ func setClaudeEnvTokenLocked(token string) error {
 	if token == "" && hash == "" {
 		return nil // nothing of magpie's there, nor to be
 	}
-	path := claudeSettingsFile()
-	cur, has, err := claudeEnvToken()
+	path := claude.SettingsFile()
+	cur, has, err := claude.EnvToken()
 	if err != nil {
 		if token == "" {
 			// what it holds is unknown: magpie's token may be there yet,
@@ -184,22 +140,22 @@ func setClaudeEnvTokenLocked(token string) error {
 		}
 		return fmt.Errorf("%w; Claude Code is left on the account it is on", err)
 	}
-	ours := has && hash != "" && claudeTokenHash(cur) == hash
+	ours := has && hash != "" && claude.TokenHash(cur) == hash
 	if token == "" {
 		if ours {
-			if err := edit.DelJSON(path, "env."+claudeTokenEnvKey); err != nil {
+			if err := edit.DelJSON(path, "env."+claude.TokenEnvKey); err != nil {
 				return err
 			}
 		}
 		return writeClaudeTokenRecord("")
 	}
 	if has && !ours && cur != "" {
-		return fmt.Errorf(errClaudeOwnToken, path)
+		return fmt.Errorf(claude.ErrClaudeOwnToken, path)
 	}
 	// what is about to be written is kept first: a crash between the two
 	// then leaves a record of a value that isn't there, never a value of
 	// magpie's that looks like the user's
-	if err := writeClaudeTokenRecord(claudeTokenHash(token)); err != nil {
+	if err := writeClaudeTokenRecord(claude.TokenHash(token)); err != nil {
 		return err
 	}
 	if has && cur == token {
@@ -208,55 +164,22 @@ func setClaudeEnvTokenLocked(token string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := claudeSettingsPrivate(path); err != nil {
+	if err := claude.SettingsPrivate(path); err != nil {
 		return err
 	}
-	return edit.SetJSON(path, edit.KV{Path: "env." + claudeTokenEnvKey, Value: token})
-}
-
-// claudeSettingsPrivate makes Claude Code's settings.json readable by its
-// owner alone before a token goes in it. Claude Code writes the file 0644,
-// and edit.SetJSON keeps a file's mode, so a long-lived subscription token
-// would sit where every other account on the computer can read it, unlike
-// the sign-in Claude Code keeps in .credentials.json (0600). A file that
-// isn't there yet is made 0600 first, so the token
-// is never in a file anyone else can read, not even for a moment.
-func claudeSettingsPrivate(path string) error {
-	target, err := edit.Target(path) // a symlink's target holds the token
-	if err != nil {
-		return err
-	}
-	st, err := os.Stat(target)
-	if errors.Is(err, os.ErrNotExist) {
-		f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return err
-		}
-		if _, err := f.WriteString("{}\n"); err != nil {
-			f.Close()
-			return err
-		}
-		return f.Close()
-	}
-	if err != nil {
-		return err
-	}
-	if perm := st.Mode().Perm(); perm&0o077 != 0 {
-		return os.Chmod(target, perm&^0o077)
-	}
-	return nil
+	return edit.SetJSON(path, edit.KV{Path: "env." + claude.TokenEnvKey, Value: token})
 }
 
 // claudeTokenGone takes magpie's token for the removed account l out of
 // Claude Code's settings.json, so Claude Code goes back to its own
 // sign-in; another account's, or the user's own, stays.
 func claudeTokenGone(l savedLogin) error {
-	tok := claudeSetupToken(l.Auth)
+	tok := claude.SetupToken(l.Auth)
 	if tok == "" || l.Agent != "claude" {
 		return nil
 	}
-	claudeTokenEnvMu.Lock()
-	defer claudeTokenEnvMu.Unlock()
+	claude.TokenEnvMu.Lock()
+	defer claude.TokenEnvMu.Unlock()
 	if claudeTokenOursLocked() != tok {
 		return nil
 	}

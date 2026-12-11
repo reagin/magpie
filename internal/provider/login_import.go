@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/netproxy"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -73,7 +74,7 @@ func bareImport(agent, line string) loginImport {
 	case strings.HasPrefix(tok, "sk-ant-oat") && agent != "claude":
 		return loginImport{err: "a Claude setup-token, not a ChatGPT sign-in"}
 	case strings.HasPrefix(tok, "sk-ant-oat"), strings.HasPrefix(tok, "sk-ant-api") && agent == "claude":
-		t, err := checkClaudeSetupToken(tok)
+		t, err := claude.CheckClaudeSetupToken(tok)
 		if err != nil {
 			return loginImport{err: err.Error()}
 		}
@@ -486,7 +487,7 @@ func importLogins(ctx context.Context, agent string, files []string, o ImportOpt
 		if t := loginAccessToken(l); t != "" {
 			haveAccess[t] = l.User
 		}
-		if t := claudeSetupToken(l.Auth); t != "" && agent == "claude" {
+		if t := claude.SetupToken(l.Auth); t != "" && agent == "claude" {
 			have["setup:"+t] = l.User
 		}
 	}
@@ -533,7 +534,7 @@ func importLogins(ctx context.Context, agent string, files []string, o ImportOpt
 		case e.setupToken != "":
 			key = "setup:" + e.setupToken
 			if seen[key] {
-				out[i] = ImportedAccount{User: claudeTokenName(e.setupToken), Status: "failed", Error: "in the files twice"}
+				out[i] = ImportedAccount{User: claude.TokenName(e.setupToken), Status: "failed", Error: "in the files twice"}
 				continue
 			}
 		case e.refreshToken == "":
@@ -668,7 +669,7 @@ func importAccessOnly(e loginImport, name string, kept []savedLogin) ImportedAcc
 func importSetupToken(token string) ImportedAccount {
 	user, err := AddClaudeSetupToken(token)
 	if err != nil {
-		return ImportedAccount{User: claudeTokenName(token), Status: "failed", Error: err.Error()}
+		return ImportedAccount{User: claude.TokenName(token), Status: "failed", Error: err.Error()}
 	}
 	return ImportedAccount{User: user, Status: "added"}
 }

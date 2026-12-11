@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -399,7 +400,7 @@ func TestClaudeAccountIsProvider(t *testing.T) {
 	// by running Claude Code, so a direct request is refused unsigned and
 	// a body is sent as written
 	req, _ := http.NewRequest("POST", p.Anthropic+"/v1/messages", nil)
-	if err := p.Sign(context.Background(), req, Anthropic, nil); !errors.Is(err, errClaudeViaCLI) || req.Header.Get("Authorization") != "" {
+	if err := p.Sign(context.Background(), req, Anthropic, nil); !errors.Is(err, claude.ErrClaudeViaCLI) || req.Header.Get("Authorization") != "" {
 		t.Fatalf("signed a direct request: %v %v", err, req.Header)
 	}
 	if body := `{"model":"claude-sonnet-5","messages":[]}`; string(p.Prepare([]byte(body))) != body {

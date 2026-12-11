@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/netproxy"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -28,9 +29,9 @@ func claudeTwoAccounts(t *testing.T) string {
 	writeFile(t, profile, map[string]any{"oauthAccount": map[string]any{"emailAddress": "b@example.com", "accountUuid": "u-b"}})
 	forgetClaudeCredential()
 	rememberLogins(true)
-	old := ClaudeHandedOver
-	t.Cleanup(func() { ClaudeHandedOver = old })
-	ClaudeHandedOver = func(string) {}
+	old := claude.ClaudeHandedOver
+	t.Cleanup(func() { claude.ClaudeHandedOver = old })
+	claude.ClaudeHandedOver = func(string) {}
 	return filepath.Join(home, ".claude", "settings.json")
 }
 
@@ -74,7 +75,7 @@ func TestClaudeSwitchTakesTheAccountsProxy(t *testing.T) {
 			t.Fatalf("on b, %s = %q, want b's proxy", k, v)
 		}
 	}
-	if v := claudeEnvOf(t, settingsPath, "NO_PROXY"); v != claudeNoProxy {
+	if v := claudeEnvOf(t, settingsPath, "NO_PROXY"); v != claude.NoProxy {
 		t.Fatalf("NO_PROXY = %q: the gateway on loopback would go through the proxy", v)
 	}
 	claudeSwitch(t, "a@example.com")

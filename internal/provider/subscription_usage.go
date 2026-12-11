@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -980,7 +981,7 @@ type claudeUsageEntry struct {
 	whole    bool          // /usage was read: ws has every window the account has
 	// statuses is each window's status Claude Code told, by kind: a new map
 	// each telling, never written to in place (KeptClaudeLimits)
-	statuses map[string]claudeStatusTold
+	statuses map[string]claude.StatusTold
 }
 
 // windows is what e keeps as of now, partial where /usage never read it.
@@ -994,7 +995,7 @@ func (e claudeUsageEntry) windows(now time.Time) []QuotaWindow {
 
 // claudeHeardStands says what Claude Code said as it answered still stands
 // for user's allowance in place of a /usage read that failed: for
-// claudeHeard, and for a setup-token account, which /usage can't read at
+// claude.Heard, and for a setup-token account, which /usage can't read at
 // all, so a reply's headers are the only reading it will ever have, until
 // its windows renew (windows reads those as started again), however long
 // ago it answered (mayne_wong on X).
@@ -1002,7 +1003,7 @@ func claudeHeardStands(e claudeUsageEntry, user string, now time.Time) bool {
 	if e.ws == nil || e.heard.IsZero() {
 		return false
 	}
-	return now.Sub(e.heard) < claudeHeard || claudeTokenAccount(user)
+	return now.Sub(e.heard) < claude.Heard || claudeTokenAccount(user)
 }
 
 // claudeAskFloor is the least time between two readings, however often the
@@ -1142,7 +1143,7 @@ func AskUsage() {
 // claudeWindows is the allowance of the Claude account user, read by
 // Claude Code's own /usage. The account Claude Code is signed in to
 // (active) is read when the user asked since it last was, when the last
-// reading's claudeUsageWait (claudeNearOutWait near out) is up and Claude
+// reading's claudeUsageWait (claude.NearOutWait near out) is up and Claude
 // Code was used since, or when Claude Code was refused for its limit
 // since. A saved account is read only when its card is refreshed
 // (savedRefresh) or every allowance was refreshed by hand since it was
@@ -1163,10 +1164,10 @@ func claudeWindows(ctx context.Context, user string, active bool) ([]QuotaWindow
 	c.Unlock()
 	// the account Claude Code is on is read sooner near out
 	// (claudeWaitOf), and at once once Claude Code was refused for its
-	// limit since (claudeLimitHitAfter, #4443)
+	// limit since (claude.LimitHitAfter, #4443)
 	due := e.tried.IsZero() || claudeAsked.Load() != 0 && asked > e.asked ||
 		active && now.Sub(e.tried) >= claudeWaitOf(user, e, now) && (e.heard.After(e.tried) || claudeUsedSince(e.tried)) ||
-		active && claudeLimitHitAfter(e.tried) ||
+		active && claude.LimitHitAfter(e.tried) ||
 		// a first reading that failed (Claude Code not on a GUI's PATH, a
 		// network blink) is tried again after the wait, as nothing is kept
 		// to show and nobody need have used Claude Code since: a user who
@@ -1207,7 +1208,7 @@ func claudeWindows(ctx context.Context, user string, active bool) ([]QuotaWindow
 	heard := claudeHeardStands(e, user, now)
 	if !read {
 		switch {
-		case ok && e.err != nil && !(heard && !claudeDenied(e.err.Error())):
+		case ok && e.err != nil && !(heard && !claude.Denied(e.err.Error())):
 			return []QuotaWindow{}, e.err
 		case ok && e.ws != nil:
 			return e.windows(now), nil
@@ -1215,7 +1216,7 @@ func claudeWindows(ctx context.Context, user string, active bool) ([]QuotaWindow
 			return []QuotaWindow{}, errClaudeNotAsked
 		case claudeTokenAccount(user):
 			// a refresh wouldn't read it either (readSavedClaudeUsage)
-			return []QuotaWindow{}, errClaudeSetupToken
+			return []QuotaWindow{}, claude.ErrClaudeSetupToken
 		default:
 			return []QuotaWindow{}, errClaudeSaved
 		}
@@ -1252,7 +1253,7 @@ func claudeWindows(ctx context.Context, user string, active bool) ([]QuotaWindow
 		if f, ok := c.m[key]; ok {
 			// A failed read cannot establish that an account refusal cleared.
 			// A successful reading or a new header clears it instead.
-			if f.err != nil && claudeDenied(f.err.Error()) && !claudeDenied(err.Error()) {
+			if f.err != nil && claude.Denied(f.err.Error()) && !claude.Denied(err.Error()) {
 				err = f.err
 			}
 			if f.tried.Equal(now) {
@@ -1262,7 +1263,7 @@ func claudeWindows(ctx context.Context, user string, active bool) ([]QuotaWindow
 			e = f // headers received while /usage ran are newer than e
 		}
 		c.Unlock()
-		if claudeHeardStands(e, user, time.Now()) && !claudeDenied(err.Error()) {
+		if claudeHeardStands(e, user, time.Now()) && !claude.Denied(err.Error()) {
 			return e.windows(time.Now()), nil // a fresh header stands unless the account was refused
 		}
 		return ws, err

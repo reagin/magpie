@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 var lastQuotas lastQuotasT
@@ -48,7 +49,7 @@ func lastQuotasPath() string { return filepath.Join(filepath.Dir(Path()), "quota
 // passing is an error that says nothing about the account: the vendor
 // rate limiting, failing or out of reach, or a Claude account's usage not
 // read this time (errClaudeNotAsked, errClaudeSaved), or one a setup-token
-// can't read at all (errClaudeSetupToken). A sign-in gone bad
+// can't read at all (claude.ErrClaudeSetupToken). A sign-in gone bad
 // is not one. agy-cli reads its quota through agy alone and says three of
 // its own: agy isn't run while its sign-in is due to be renewed (an hour
 // after agy last ran), agy is still reading past magpie's wait, and agy's
@@ -111,10 +112,10 @@ func keepLast(q SubscriptionQuota, user string) SubscriptionQuota {
 		}
 		return q
 	}
-	if q.Provider == "claude" && claudeDenied(q.Error) {
+	if q.Provider == "claude" && claude.Denied(q.Error) {
 		return q
 	}
-	claudeUnavailable := q.Provider == "claude" && claudeUsageUnknown.MatchString(q.Error)
+	claudeUnavailable := q.Provider == "claude" && claude.UsageUnknown.MatchString(q.Error)
 	if !claudeUnavailable && !passing.MatchString(q.Error) {
 		return q
 	}

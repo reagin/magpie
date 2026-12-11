@@ -43,6 +43,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -1873,7 +1874,7 @@ var SameMessageGap = time.Second
 // is about (rateLimitType, Anthropic's representative claim) has the
 // info's status when it tells none of its own, as that status is the
 // claim's.
-func Limits(raw json.RawMessage) []provider.ClaudeLimit {
+func Limits(raw json.RawMessage) []claude.ClaudeLimit {
 	type window struct {
 		Utilization float64 `json:"utilization"`
 		ResetsAt    int64   `json:"resetsAt"`
@@ -1889,21 +1890,21 @@ func Limits(raw json.RawMessage) []provider.ClaudeLimit {
 	if json.Unmarshal(raw, &info) != nil {
 		return nil
 	}
-	var out []provider.ClaudeLimit
+	var out []claude.ClaudeLimit
 	for kind, w := range info.UnifiedWindows {
-		st := provider.ClaudeLimitStatus(w.Status)
+		st := claude.ClaudeLimitStatus(w.Status)
 		if st == "" && kind == info.RateLimitType {
-			st = provider.ClaudeLimitStatus(info.Status)
+			st = claude.ClaudeLimitStatus(info.Status)
 		}
-		out = append(out, provider.ClaudeLimit{Kind: kind, Used: w.Utilization, ResetsAt: w.ResetsAt, Status: st})
+		out = append(out, claude.ClaudeLimit{Kind: kind, Used: w.Utilization, ResetsAt: w.ResetsAt, Status: st})
 	}
 	if _, told := info.UnifiedWindows[info.RateLimitType]; !told && info.RateLimitType != "" {
-		st := provider.ClaudeLimitStatus(info.Status)
+		st := claude.ClaudeLimitStatus(info.Status)
 		switch {
 		case info.Utilization != nil:
-			out = append(out, provider.ClaudeLimit{Kind: info.RateLimitType, Used: *info.Utilization, ResetsAt: info.ResetsAt, Status: st})
+			out = append(out, claude.ClaudeLimit{Kind: info.RateLimitType, Used: *info.Utilization, ResetsAt: info.ResetsAt, Status: st})
 		case info.Status == "rejected":
-			out = append(out, provider.ClaudeLimit{Kind: info.RateLimitType, Used: 1, ResetsAt: info.ResetsAt, Status: st})
+			out = append(out, claude.ClaudeLimit{Kind: info.RateLimitType, Used: 1, ResetsAt: info.ResetsAt, Status: st})
 		}
 	}
 	return out

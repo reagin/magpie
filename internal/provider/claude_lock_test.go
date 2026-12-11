@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // claudeLockAccounts signs Claude Code in to b, with a saved beside it,
@@ -24,9 +25,9 @@ func claudeLockAccounts(t *testing.T) (home, cred string) {
 	writeFile(t, profile, map[string]any{"oauthAccount": map[string]any{"emailAddress": "b@example.com", "accountUuid": "u-b"}})
 	forgetClaudeCredential()
 	rememberLogins(true)
-	old := ClaudeHandedOver
-	t.Cleanup(func() { ClaudeHandedOver = old })
-	ClaudeHandedOver = func(string) {}
+	old := claude.ClaudeHandedOver
+	t.Cleanup(func() { claude.ClaudeHandedOver = old })
+	claude.ClaudeHandedOver = func(string) {}
 	return home, cred
 }
 
@@ -141,7 +142,7 @@ func TestClaudeSwitchStaleAndHeldLocks(t *testing.T) {
 			t.Fatal(err)
 		}
 		err := SwitchLogin("claude", "a@example.com")
-		if !errors.Is(err, errClaudeLocked) {
+		if !errors.Is(err, claude.ErrClaudeLocked) {
 			t.Fatalf("got %v", err)
 		}
 		b, _ := os.ReadFile(cred)
@@ -163,9 +164,9 @@ func TestClaudeSwitchStaleAndHeldLocks(t *testing.T) {
 func TestClaudeSwitchWaitsForAnotherMagpiesRun(t *testing.T) {
 	claudeThree(t)
 	home := os.Getenv("HOME")
-	old := ClaudeHandedOver
-	t.Cleanup(func() { ClaudeHandedOver = old })
-	ClaudeHandedOver = func(string) {}
+	old := claude.ClaudeHandedOver
+	t.Cleanup(func() { claude.ClaudeHandedOver = old })
+	claude.ClaudeHandedOver = func(string) {}
 	dir, err := claudeSavedDir("max@x.com")
 	if err != nil {
 		t.Fatal(err)
@@ -212,15 +213,15 @@ func TestClaudeSwitchRunHeldAndLeft(t *testing.T) {
 	t.Run("held", func(t *testing.T) {
 		claudeThree(t)
 		home := os.Getenv("HOME")
-		w := claudeRunWait
-		claudeRunWait = 300 * time.Millisecond
-		t.Cleanup(func() { claudeRunWait = w })
+		w := claude.RunWait
+		claude.RunWait = 300 * time.Millisecond
+		t.Cleanup(func() { claude.RunWait = w })
 		unlock, held := filelock.Lock(claudeAccountDir("max@x.com")+".run-99999-1.lock", time.Second)
 		if !held {
 			t.Fatal("not held")
 		}
 		defer unlock()
-		if err := SwitchLogin("claude", "max@x.com"); !errors.Is(err, errClaudeRunning) {
+		if err := SwitchLogin("claude", "max@x.com"); !errors.Is(err, claude.ErrClaudeRunning) {
 			t.Fatalf("got %v", err)
 		}
 		b, _ := os.ReadFile(filepath.Join(home, ".claude", ".credentials.json"))
@@ -278,15 +279,15 @@ func TestClaudeForgetRefusedWhileAnotherMagpieRunsTheFolder(t *testing.T) {
 		if err := os.MkdirAll(claudeAccountDir("max@x.com"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		w := claudeRunWait
-		claudeRunWait = 300 * time.Millisecond
-		t.Cleanup(func() { claudeRunWait = w })
+		w := claude.RunWait
+		claude.RunWait = 300 * time.Millisecond
+		t.Cleanup(func() { claude.RunWait = w })
 		unlock, held := filelock.Lock(claudeAccountDir("max@x.com")+".run-99999-1.lock", time.Second)
 		if !held {
 			t.Fatal("not held")
 		}
 		defer unlock()
-		if err := ForgetLogin("claude", "max@x.com"); !errors.Is(err, errClaudeRunning) {
+		if err := ForgetLogin("claude", "max@x.com"); !errors.Is(err, claude.ErrClaudeRunning) {
 			t.Fatalf("got %v", err)
 		}
 		if _, err := os.Stat(claudeAccountDir("max@x.com")); err != nil {

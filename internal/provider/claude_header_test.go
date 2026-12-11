@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 func TestClaudeLocalPermissionFailureIsNotAccountRefusal(t *testing.T) {
@@ -30,9 +32,9 @@ func TestClaudeLocalPermissionFailureIsNotAccountRefusal(t *testing.T) {
 		t.Run(map[bool]string{false: "without header", true: "fresh header"}[fresh], func(t *testing.T) {
 			_, card := claudeUsageCards(t, "", nil)
 			if fresh {
-				NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .42}})
+				NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .42}})
 			}
-			UsageClaudeVia(func(context.Context, string) (string, error) { return "", execErr })
+			claude.UsageClaudeVia(func(context.Context, string) (string, error) { return "", execErr })
 			for range 2 {
 				q := card()
 				if fresh {
@@ -44,7 +46,7 @@ func TestClaudeLocalPermissionFailureIsNotAccountRefusal(t *testing.T) {
 				}
 			}
 			timeout := errors.New("network timeout")
-			UsageClaudeVia(func(context.Context, string) (string, error) { return "", timeout })
+			claude.UsageClaudeVia(func(context.Context, string) (string, error) { return "", timeout })
 			retryClaudeUsage()
 			q := card()
 			if fresh {
@@ -76,7 +78,7 @@ func TestClaudeUsageWithPermissionDeniedExplanation(t *testing.T) {
 func TestClaudeHeaderSurvivesUnclassifiedUsageFailure(t *testing.T) {
 	_, card := claudeUsageCards(t, "offline", nil)
 	reset := time.Now().Add(time.Hour).Unix()
-	NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .42, ResetsAt: reset}})
+	NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .42, ResetsAt: reset}})
 	claudeUsage.Lock()
 	before := claudeUsage.m["a@example.com"]
 	claudeUsage.Unlock()
@@ -109,12 +111,12 @@ func TestClaudeHeaderReceivedDuringFailedUsage(t *testing.T) {
 		t.Run(map[bool]string{false: "first header", true: "newer header"}[prior], func(t *testing.T) {
 			_, card := claudeUsageCards(t, "offline", nil)
 			if prior {
-				NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .42}})
+				NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .42}})
 			}
 			runs := 0
-			UsageClaudeVia(func(context.Context, string) (string, error) {
+			claude.UsageClaudeVia(func(context.Context, string) (string, error) {
 				runs++
-				NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .7}})
+				NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .7}})
 				return "", errors.New("offline")
 			})
 			for range 2 {
@@ -129,7 +131,7 @@ func TestClaudeHeaderReceivedDuringFailedUsage(t *testing.T) {
 
 func TestClaudeHeaderFallbackIsAccountScoped(t *testing.T) {
 	_, card := claudeUsageCards(t, "offline", nil)
-	NoteClaudeLimits("b@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .42}})
+	NoteClaudeLimits("b@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .42}})
 	if q := card(); q.Error == "" || q.AsOf != nil || len(q.Windows) != 0 {
 		t.Fatalf("another account's header hid this failure: %+v", q)
 	}
@@ -151,7 +153,7 @@ func TestClaudeHeaderDoesNotClearAccountFailureOnAnotherReadError(t *testing.T) 
 	for _, failure := range []string{"HTTP 401 Unauthorized", "HTTP 403 Forbidden", "You've hit your limit"} {
 		t.Run(failure, func(t *testing.T) {
 			out, card := claudeUsageCards(t, failure, nil)
-			NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .42}})
+			NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .42}})
 			if q := card(); q.Error == "" {
 				t.Fatalf("the account failure was hidden: %+v", q)
 			}
@@ -162,7 +164,7 @@ func TestClaudeHeaderDoesNotClearAccountFailureOnAnotherReadError(t *testing.T) 
 			}
 			// A genuinely new observation, rather than a failed read,
 			// can establish that the account is usable again.
-			NoteClaudeLimits("a@example.com", []ClaudeLimit{{Kind: "five_hour", Used: .3}})
+			NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: .3}})
 			retryClaudeUsage()
 			if q := card(); q.Error != "" || len(q.Windows) != 1 || q.Windows[0].Used != 30 {
 				t.Fatalf("new header did not restore the account reading: %+v", q)

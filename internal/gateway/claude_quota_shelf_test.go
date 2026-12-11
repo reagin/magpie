@@ -16,6 +16,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
+	providerclaude "github.com/yetone/magpie/internal/provider/claude"
 )
 
 // quotaClaude stands in for Claude Code, keeping its session as it does
@@ -256,7 +257,7 @@ func TestQuotaShelfFor(t *testing.T) {
 	if got := quotaShelfFor(owner, fmt.Sprintf("usage limit reached|%d", now.Add(2*time.Hour).Unix()), now); got < 3*time.Hour-time.Minute || got > 3*time.Hour+time.Minute {
 		t.Fatalf("said in the refusal: %v", got)
 	}
-	provider.NoteClaudeLimits("quota-shelf-user", []provider.ClaudeLimit{
+	provider.NoteClaudeLimits("quota-shelf-user", []providerclaude.ClaudeLimit{
 		{Kind: "five_hour", Used: 1, ResetsAt: now.Add(90 * time.Minute).Unix()},
 		{Kind: "seven_day", Used: 0.4, ResetsAt: now.Add(100 * time.Hour).Unix()},
 	})

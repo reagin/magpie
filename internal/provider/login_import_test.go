@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 func importStatuses(rs []ImportedAccount) string {
@@ -252,7 +254,7 @@ func TestImportClaudeSetupToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := claudeTokenName(testSetupToken)
+	name := claude.TokenName(testSetupToken)
 	if got := importStatuses(rs); got != "max@example.com:added,"+name+":added,#3:failed,"+name+":failed,#5:failed" || asked != 0 {
 		t.Fatalf("got %s %+v, asked %d", got, rs, asked)
 	}

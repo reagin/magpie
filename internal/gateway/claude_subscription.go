@@ -65,6 +65,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider"
+	providerclaude "github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/budget"
 )
@@ -531,7 +532,7 @@ func newSubscriptionBridge() *subscriptionBridge {
 }
 
 func init() {
-	provider.ClaudeHandedOver = func(user string) {
+	providerclaude.ClaudeHandedOver = func(user string) {
 		claude.Bridges.Range(func(b, _ any) bool {
 			b.(*subscriptionBridge).handedOver(user)
 			return true
@@ -3761,8 +3762,8 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 				// went on as another account, which is read only for such
 				// an error
 				if user, own := claude.OwnerAccount(r.owned()); user != "" &&
-					provider.ClaudeCodeSignInLost(errKind, envelope.APIErrorStatus, text) {
-					text = provider.ClaudeSignInLostWords(text)
+					providerclaude.ClaudeCodeSignInLost(errKind, envelope.APIErrorStatus, text) {
+					text = providerclaude.ClaudeSignInLostWords(text)
 					if !(own && provider.ClaudeCodeMovedOff(user)) {
 						provider.NoteClaudeSignInFailure(user, r.loginVersion, text)
 					}

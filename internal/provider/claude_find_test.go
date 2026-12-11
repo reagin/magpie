@@ -30,7 +30,7 @@ func TestClaudeFoundInLocalBin(t *testing.T) {
 	if got := claudeExecutable(); got != exe {
 		t.Fatalf("claude: %q, want %q", got, exe)
 	}
-	if cli, ok := findClaudeCLI(); !ok || cli.path != exe {
+	if cli, ok := findClaudeCLI(); !ok || cli.Path != exe {
 		t.Fatalf("sign-in's claude: %+v %v", cli, ok)
 	}
 }

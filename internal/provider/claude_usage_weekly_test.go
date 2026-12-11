@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // claudeWeeklyOnly is `claude -p /usage` of a Max 20x account, which has no
@@ -133,7 +135,7 @@ func TestClaudeSwitchWeeklyOnly(t *testing.T) {
 	}
 	var mu sync.Mutex
 	active := "1"
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		if dir == "" {

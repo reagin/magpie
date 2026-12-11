@@ -36,6 +36,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	providerclaude "github.com/yetone/magpie/internal/provider/claude"
 	providercodex "github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -849,7 +850,7 @@ func dashScopeRate(p provider.Provider, status int, body []byte) bool {
 // as failure says, and rests as before.
 func failureOf(c candidate, status int, body []byte) string {
 	status = carriedStatus(status, body)
-	if status >= 400 && c.p.Account != nil && c.p.Account.Agent == "claude" && provider.ClaudeSignInRequired(string(body)) {
+	if status >= 400 && c.p.Account != nil && c.p.Account.Agent == "claude" && providerclaude.ClaudeSignInRequired(string(body)) {
 		return failAuth
 	}
 	// a subscription's sign-in its vendor revoked (#1793): no wait mends it

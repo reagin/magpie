@@ -7,16 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
 func forgetClaudeRefused() {
-	claudeRefused.Lock()
-	claudeRefused.at, claudeRefused.until, claudeRefused.said, claudeRefused.kept, claudeRefused.family = time.Time{}, time.Time{}, "", false, ""
-	claudeRefused.Unlock()
-	claudeOnModels.Lock()
-	claudeOnModels.at = nil
-	claudeOnModels.Unlock()
+	claude.Refused.Lock()
+	claude.Refused.At, claude.Refused.Until, claude.Refused.Said, claude.Refused.Kept, claude.Refused.Family = time.Time{}, time.Time{}, "", false, ""
+	claude.Refused.Unlock()
+	claude.OnModels.Lock()
+	claude.OnModels.At = nil
+	claude.OnModels.Unlock()
 }
 
 // claudeWeeklyRefusal is the line Claude Code 2.1 wrote to the owner's
@@ -64,12 +65,12 @@ func TestClaudeRefusalKeptTillItsReset(t *testing.T) {
 			session := filepath.Join(filepath.Dir(claudeCredentialsPath()), "projects", "-work", "s1.jsonl")
 			writeSession(t, session, `{"type":"user","message":{"role":"user","content":"go"},"timestamp":"`+time.Now().UTC().Format(time.RFC3339Nano)+`"}`)
 			claudeLookDue() // finds Claude Code on user
-			claudeOn.Lock()
-			claudeOn.since = claudeOn.since.Add(-c.on)
-			claudeOn.Unlock()
+			claude.On.Lock()
+			claude.On.Since = claude.On.Since.Add(-c.on)
+			claude.On.Unlock()
 			at := time.Now()
 			if c.before {
-				at = claudeOn.since.Add(-time.Minute)
+				at = claude.On.Since.Add(-time.Minute)
 			}
 			resets := time.Now().Add(49 * time.Hour).Truncate(time.Second)
 			if c.other {
@@ -100,19 +101,19 @@ func TestClaudeRefusalUntil(t *testing.T) {
 	noon := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
 		name string
-		q    claudeRefusalQuota
+		q    claude.RefusalQuota
 		said string
 		want time.Time
 	}{
-		{"resetsAt", claudeRefusalQuota{ResetsAt: 1794463200, Type: "seven_day"}, "You've hit your weekly limit · resets Nov 12 at 2pm (Asia/Shanghai)", time.Unix(1794463200, 0)},
-		{"words", claudeRefusalQuota{}, "You've hit your 5-hour limit · resets 12pm (UTC)", noon},
-		{"gone resetsAt, words", claudeRefusalQuota{ResetsAt: at.Add(-time.Minute).Unix(), Type: "five_hour"}, "You've hit your 5-hour limit · resets 12pm (UTC)", noon},
-		{"5-hour", claudeRefusalQuota{Type: "five_hour"}, "You've hit your 5-hour limit", at.Add(5 * time.Hour)},
-		{"week", claudeRefusalQuota{Type: "seven_day"}, "You've hit your weekly limit", at.Add(24 * time.Hour)},
-		{"nothing", claudeRefusalQuota{}, "API Error: Rate limited", at.Add(claudeSaidUnknownFor)},
+		{"resetsAt", claude.RefusalQuota{ResetsAt: 1794463200, Type: "seven_day"}, "You've hit your weekly limit · resets Nov 12 at 2pm (Asia/Shanghai)", time.Unix(1794463200, 0)},
+		{"words", claude.RefusalQuota{}, "You've hit your 5-hour limit · resets 12pm (UTC)", noon},
+		{"gone resetsAt, words", claude.RefusalQuota{ResetsAt: at.Add(-time.Minute).Unix(), Type: "five_hour"}, "You've hit your 5-hour limit · resets 12pm (UTC)", noon},
+		{"5-hour", claude.RefusalQuota{Type: "five_hour"}, "You've hit your 5-hour limit", at.Add(5 * time.Hour)},
+		{"week", claude.RefusalQuota{Type: "seven_day"}, "You've hit your weekly limit", at.Add(24 * time.Hour)},
+		{"nothing", claude.RefusalQuota{}, "API Error: Rate limited", at.Add(claude.SaidUnknownFor)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := claudeRefusalUntil(c.q, c.said, at); !got.Equal(c.want) {
+			if got := claude.RefusalUntil(c.q, c.said, at); !got.Equal(c.want) {
 				t.Fatalf("until %v, want %v", got, c.want)
 			}
 		})

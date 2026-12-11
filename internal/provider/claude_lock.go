@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Claude Code refreshes its sign-in under two of its own locks, in this
@@ -19,9 +20,6 @@ import (
 // it may hold the refresh locks: so it is taken after them, as Claude
 // Code does. The locks are mkdir locks, taken as Claude Code takes them
 // (claudelock).
-
-// errClaudeLocked is a lock Claude Code held past Wait.
-var errClaudeLocked = errors.New("Claude Code is refreshing its sign-in: try again in a moment")
 
 // claudeRefreshLocks takes the locks Claude Code refreshes its sign-in
 // under, for the config directory magpie reads the sign-in of. The
@@ -58,7 +56,7 @@ func claudeConfigLock() (release func(), err error) {
 // own: the one waiting on a refresh, not on a save.
 func claudeHeld(err error) error {
 	if errors.Is(err, ErrHeld) {
-		return errClaudeLocked
+		return claude.ErrClaudeLocked
 	}
 	return err
 }

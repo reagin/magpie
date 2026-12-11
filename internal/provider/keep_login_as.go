@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -113,7 +114,7 @@ func SetKeepLoginAs(id, user string) error {
 		return fmt.Errorf("%s has to be signed in to again first", to.User)
 	}
 	if to.Token {
-		return fmt.Errorf(errClaudeTokenSwitch, to.User)
+		return fmt.Errorf(claude.ErrClaudeTokenSwitch, to.User)
 	}
 	if to.AccessOnly {
 		return fmt.Errorf(codex.ErrCodexAccessOnlySwitch, to.User)

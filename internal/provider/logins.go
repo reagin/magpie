@@ -39,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -1398,7 +1399,7 @@ func loginsNow(agent string) []Login {
 		}
 		if l.Agent == "claude" {
 			lg.Lapsed = claudeSignedOut(l)
-			lg.Token = claudeSetupToken(l.Auth) != ""
+			lg.Token = claude.SetupToken(l.Auth) != ""
 			lg.Uses = lg.Token && strings.EqualFold(tokenUser, l.User)
 		} else {
 			// the one in use too, its sign-in revoked (#1793)
@@ -1604,7 +1605,7 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 	if agent == "claude" {
 		// nor while Claude Code runs in the account's own directory for
 		// magpie (inSavedClaudeDir), which may refresh it there
-		mu := claudeDirRun(user)
+		mu := claude.DirRun(user)
 		mu.Lock()
 		defer mu.Unlock()
 		// nor while another magpie process runs it there (#4532)
@@ -1649,7 +1650,7 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 	if agent == "claude" {
 		tokenFrom = claudeTokenUserIn(ls, claudeTokenInUse())
 	}
-	if tok := claudeSetupToken(target.Auth); agent == "claude" && tok != "" {
+	if tok := claude.SetupToken(target.Auth); agent == "claude" && tok != "" {
 		// no sign-in to put in its store: Claude Code is given the token
 		// in its settings.json's env, over its stored sign-in, which stays
 		if why := claudeSignedOut(*target); why != "" {
@@ -1752,7 +1753,7 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 		if err = putClaudeLogin(want); err == nil {
 			// Claude Code's own now: its only holder
 			forgetClaudeDir(want.User)
-			claudeHandedOver(want.User)
+			claude.NoteHandedOver(want.User)
 		}
 	default:
 		err = fmt.Errorf("%s accounts can't be switched", agent)
@@ -1768,8 +1769,8 @@ func switchSavedLogin(agent, user string) (from string, _ error) {
 // putClaudeLogin signs Claude Code in to l. The caller holds Claude Code's
 // refresh locks (claudeRefreshLocks).
 func putClaudeLogin(l savedLogin) error {
-	if claudeSetupToken(l.Auth) != "" {
-		return fmt.Errorf(errClaudeTokenSwitch, l.User)
+	if claude.SetupToken(l.Auth) != "" {
+		return fmt.Errorf(claude.ErrClaudeTokenSwitch, l.User)
 	}
 	c, ok := parseClaudeCredentials(l.Auth)
 	if !ok {
@@ -1846,7 +1847,7 @@ func ForgetLogin(agent, user string) error {
 		// (a /usage, a warm-up) ends first, and another magpie process's
 		// is refused past the wait (#4532's run marks) — the removal here
 		// would take the directory from under that run (#3254)
-		mu := claudeDirRun(user)
+		mu := claude.DirRun(user)
 		mu.Lock()
 		defer mu.Unlock()
 		if err := waitClaudeRuns(user); err != nil {
@@ -1924,7 +1925,7 @@ func forgetLogin(agent, user string) (signedOut bool, err error) {
 			// accounts while it is signed out (claudeStandIn). Still on user, after a switch
 			// to another (ForgetLogin): that one couldn't be signed in to.
 			other = slices.ContainsFunc(ls, func(l savedLogin) bool {
-				return l.Agent == agent && !strings.EqualFold(l.User, user) && claudeSetupToken(l.Auth) == ""
+				return l.Agent == agent && !strings.EqualFold(l.User, user) && claude.SetupToken(l.Auth) == ""
 			})
 			return false, &SignedInError{Agent: agent, User: user, Only: !other}
 		}
@@ -2074,13 +2075,13 @@ func claudeHolders(ls []savedLogin, l savedLogin) (same bool, others []savedLogi
 		return false, nil
 	}
 	c, ok := parseClaudeCredentials(l.Auth)
-	tok := claudeSetupToken(l.Auth)
+	tok := claude.SetupToken(l.Auth)
 	if !ok && tok == "" {
 		return false, nil
 	}
 	holds := func(x savedLogin) bool {
 		if tok != "" {
-			return claudeSetupToken(x.Auth) == tok
+			return claude.SetupToken(x.Auth) == tok
 		}
 		o, ok := parseClaudeCredentials(x.Auth)
 		return ok && (c.OAuth.AccessToken != "" && o.OAuth.AccessToken == c.OAuth.AccessToken ||
@@ -2142,7 +2143,7 @@ func claudeRenewedHeld(ls []savedLogin, l savedLogin) (savedLogin, bool) {
 		return savedLogin{}, false
 	}
 	for _, h := range ls {
-		if h.Agent != "claude" || !h.Held || h.HeldAs != key || sameLogin(h, l) || claudeSetupToken(h.Auth) != "" {
+		if h.Agent != "claude" || !h.Held || h.HeldAs != key || sameLogin(h, l) || claude.SetupToken(h.Auth) != "" {
 			continue
 		}
 		if plan := c.OAuth.plan(); plan != "" && h.Plan != "" && !strings.EqualFold(plan, h.Plan) {

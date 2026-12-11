@@ -10,19 +10,20 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // envTokenOf is CLAUDE_CODE_OAUTH_TOKEN in Claude Code's settings.json.
 func envTokenOf(t *testing.T) (string, bool) {
 	t.Helper()
-	b, err := os.ReadFile(claudeSettingsFile())
+	b, err := os.ReadFile(claude.SettingsFile())
 	if os.IsNotExist(err) {
 		return "", false
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := gjson.GetBytes(b, "env."+claudeTokenEnvKey)
+	v := gjson.GetBytes(b, "env."+claude.TokenEnvKey)
 	return v.String(), v.Exists()
 }
 
@@ -45,14 +46,14 @@ func claudeLoginOf(t *testing.T, user string) Login {
 func TestClaudeCodeSwitchedToSetupToken(t *testing.T) {
 	claudeThree(t) // Claude Code on the Pro, the Team and Max saved
 	pro, team := "pro@x.com", "team@x.com · Acme"
-	cred := claudeSettingsFile()
+	cred := claude.SettingsFile()
 	cred = filepath.Join(filepath.Dir(cred), ".credentials.json")
 	before, err := os.ReadFile(cred)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// the user's own env stays beside magpie's token
-	writeFile(t, claudeSettingsFile(), map[string]any{"env": map[string]any{"FOO": "bar"}, "model": "opus"})
+	writeFile(t, claude.SettingsFile(), map[string]any{"env": map[string]any{"FOO": "bar"}, "model": "opus"})
 	tok, err := AddClaudeSetupToken(testSetupToken)
 	if err != nil {
 		t.Fatal(err)
@@ -62,12 +63,12 @@ func TestClaudeCodeSwitchedToSetupToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	if v, _ := envTokenOf(t); v != testSetupToken {
-		t.Fatalf("settings.json's %s = %q, want the setup-token", claudeTokenEnvKey, v)
+		t.Fatalf("settings.json's %s = %q, want the setup-token", claude.TokenEnvKey, v)
 	}
 	if after, _ := os.ReadFile(cred); string(after) != string(before) {
 		t.Fatal("a switch to a setup-token wrote Claude Code's stored sign-in")
 	}
-	b, _ := os.ReadFile(claudeSettingsFile())
+	b, _ := os.ReadFile(claude.SettingsFile())
 	if gjson.GetBytes(b, "env.FOO").String() != "bar" || gjson.GetBytes(b, "model").String() != "opus" {
 		t.Fatalf("the user's settings were lost: %s", b)
 	}
@@ -94,7 +95,7 @@ func TestClaudeCodeSwitchedToSetupToken(t *testing.T) {
 	if _, err := os.Stat(claudeTokenRecordPath()); !os.IsNotExist(err) {
 		t.Fatalf("the record stayed: %v", err)
 	}
-	if b, _ := os.ReadFile(claudeSettingsFile()); gjson.GetBytes(b, "env.FOO").String() != "bar" {
+	if b, _ := os.ReadFile(claude.SettingsFile()); gjson.GetBytes(b, "env.FOO").String() != "bar" {
 		t.Fatalf("the user's env was lost: %s", b)
 	}
 	if l := claudeLoginOf(t, tok); l.Uses {
@@ -121,7 +122,7 @@ func TestClaudeCodeSwitchedToSetupToken(t *testing.T) {
 func TestClaudeOwnEnvTokenLeftAlone(t *testing.T) {
 	claudeThree(t)
 	team := "team@x.com · Acme"
-	writeFile(t, claudeSettingsFile(), map[string]any{"env": map[string]any{claudeTokenEnvKey: "sk-ant-oat01-users-own"}})
+	writeFile(t, claude.SettingsFile(), map[string]any{"env": map[string]any{claude.TokenEnvKey: "sk-ant-oat01-users-own"}})
 	tok, err := AddClaudeSetupToken(testSetupToken)
 	if err != nil {
 		t.Fatal(err)
@@ -140,11 +141,11 @@ func TestClaudeOwnEnvTokenLeftAlone(t *testing.T) {
 	}
 
 	// magpie's, then changed by the user: theirs from then on
-	writeFile(t, claudeSettingsFile(), map[string]any{})
+	writeFile(t, claude.SettingsFile(), map[string]any{})
 	if err := SwitchLogin("claude", tok); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, claudeSettingsFile(), map[string]any{"env": map[string]any{claudeTokenEnvKey: "sk-ant-oat01-users-later"}})
+	writeFile(t, claude.SettingsFile(), map[string]any{"env": map[string]any{claude.TokenEnvKey: "sk-ant-oat01-users-later"}})
 	if err := SwitchLogin("claude", "max@x.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -164,14 +165,14 @@ func TestClaudeEnvTokenUnreadableSettings(t *testing.T) {
 	if err := SwitchLogin("claude", tok); err != nil {
 		t.Fatal(err)
 	}
-	broken := []byte(`{"env": {"` + claudeTokenEnvKey + `": "` + testSetupToken + `",`)
-	if err := os.WriteFile(claudeSettingsFile(), broken, 0o600); err != nil {
+	broken := []byte(`{"env": {"` + claude.TokenEnvKey + `": "` + testSetupToken + `",`)
+	if err := os.WriteFile(claude.SettingsFile(), broken, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := SwitchLogin("claude", "team@x.com · Acme"); err == nil {
 		t.Fatal("a switch past an unreadable settings.json said it took the token out")
 	}
-	if b, _ := os.ReadFile(claudeSettingsFile()); string(b) != string(broken) {
+	if b, _ := os.ReadFile(claude.SettingsFile()); string(b) != string(broken) {
 		t.Fatalf("an unreadable settings.json was written: %s", b)
 	}
 	if claudeLoginOf(t, "team@x.com · Acme").Active {
@@ -181,7 +182,7 @@ func TestClaudeEnvTokenUnreadableSettings(t *testing.T) {
 		t.Fatalf("the record went with the token still there: %v", err)
 	}
 	// readable again: the token goes on the next switch
-	writeFile(t, claudeSettingsFile(), map[string]any{"env": map[string]any{claudeTokenEnvKey: testSetupToken}})
+	writeFile(t, claude.SettingsFile(), map[string]any{"env": map[string]any{claude.TokenEnvKey: testSetupToken}})
 	if err := SwitchLogin("claude", "team@x.com · Acme"); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +241,7 @@ func TestClaudeSetupTokenInUseNotMovedOff(t *testing.T) {
 			}
 		}
 	}
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		if dir == "" {
 			return "Current session: 100% used", nil
 		}
@@ -282,11 +283,11 @@ func TestClaudeSetupTokenSettingsPrivate(t *testing.T) {
 		t.Run(map[bool]string{true: "0644", false: "missing"}[existed], func(t *testing.T) {
 			claudeThree(t)
 			if existed {
-				writeFile(t, claudeSettingsFile(), map[string]any{"model": "opus"})
-				if err := os.Chmod(claudeSettingsFile(), 0o644); err != nil {
+				writeFile(t, claude.SettingsFile(), map[string]any{"model": "opus"})
+				if err := os.Chmod(claude.SettingsFile(), 0o644); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := os.Remove(claudeSettingsFile()); err != nil && !os.IsNotExist(err) {
+			} else if err := os.Remove(claude.SettingsFile()); err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
 			tok, err := AddClaudeSetupToken(testSetupToken)
@@ -297,9 +298,9 @@ func TestClaudeSetupTokenSettingsPrivate(t *testing.T) {
 				t.Fatal(err)
 			}
 			if v, _ := envTokenOf(t); v != testSetupToken {
-				t.Fatalf("settings.json's %s = %q, want the setup-token", claudeTokenEnvKey, v)
+				t.Fatalf("settings.json's %s = %q, want the setup-token", claude.TokenEnvKey, v)
 			}
-			st, err := os.Stat(claudeSettingsFile())
+			st, err := os.Stat(claude.SettingsFile())
 			if err != nil {
 				t.Fatal(err)
 			}

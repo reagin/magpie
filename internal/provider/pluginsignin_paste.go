@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // A plugin's browser sign-in ("auto") that the plugin finishes at a port of
@@ -71,7 +72,7 @@ func readQueryPorts(q url.Values, depth int, add func(string)) {
 	for k, vs := range q {
 		for _, v := range vs {
 			r, err := url.Parse(v)
-			if err == nil && r.Scheme == "http" && isLoopback(r.Hostname()) {
+			if err == nil && r.Scheme == "http" && claude.IsLoopback(r.Hostname()) {
 				p := r.Port()
 				if p == "" {
 					p = "80"
@@ -115,7 +116,7 @@ func openPastedCallback(ctx context.Context, ports []string, raw string) (next s
 	if port == "" {
 		port = "80"
 	}
-	if !isLoopback(u.Hostname()) || !slices.Contains(ports, port) {
+	if !claude.IsLoopback(u.Hostname()) || !slices.Contains(ports, port) {
 		return "", 0, errors.New("that address isn't from this sign-in: paste the one its browser tab ended on")
 	}
 	// the plugin listens on 127.0.0.1, which "localhost" may not resolve to

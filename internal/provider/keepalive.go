@@ -34,6 +34,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -170,7 +171,7 @@ func renewLogins(ctx context.Context, every time.Duration, atOnce int) []Renewal
 // which its row says. Switched off or not: off, it is still a sign-in
 // kept for when it is turned on.
 func claudeKeptAlive(l savedLogin) bool {
-	return l.Agent == "claude" && claudeSetupToken(l.Auth) == "" && claudeSignedOut(l) == ""
+	return l.Agent == "claude" && claude.SetupToken(l.Auth) == "" && claudeSignedOut(l) == ""
 }
 
 // keepAliveRun is the keep-alive's run of Claude Code's /usage for one

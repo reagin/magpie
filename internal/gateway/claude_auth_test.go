@@ -15,6 +15,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // claudeRefuses has the fake Claude Code fail as Claude Code does on a
@@ -205,7 +206,7 @@ func TestClaudeCodeTemporaryAuthErrorIsAskedAgain(t *testing.T) {
 				if kept == "no status" {
 					status = ""
 				}
-				provider.NoteClaudeLimits("a@example.com", []provider.ClaudeLimit{{Kind: "five_hour", Used: 0.1, ResetsAt: time.Now().Add(3 * time.Hour).Unix(), Status: status}})
+				provider.NoteClaudeLimits("a@example.com", []claude.ClaudeLimit{{Kind: "five_hour", Used: 0.1, ResetsAt: time.Now().Add(3 * time.Hour).Unix(), Status: status}})
 			}
 			calls := filepath.Join(t.TempDir(), "calls")
 			claudeSaysAuth(t, calls, "authentication_failed", "Authentication error · This may be a temporary network issue, please try again")

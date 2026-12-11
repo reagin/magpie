@@ -22,39 +22,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/yetone/magpie/internal/settings"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+
+	"github.com/yetone/magpie/internal/provider/claude"
+	"github.com/yetone/magpie/internal/settings"
 
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/jsonc"
-	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 )
 
-// claudeProxyAddr are the keys Claude Code takes its proxy from (Node's
-// and Bun's, each in both cases); one the user set says the route is
-// theirs.
-var claudeProxyAddr = []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"}
-
-// claudeProxyWrites are the keys magpie writes the account's proxy to.
-var claudeProxyWrites = []string{"HTTPS_PROXY", "HTTP_PROXY"}
-
-// claudeNoProxy keeps loopback off the proxy: magpie's gateway, and an
-// MCP server on this machine, are reached straight.
-const claudeNoProxy = "localhost,127.0.0.1,::1"
-
-var claudeProxyEnvMu sync.Mutex
-
 func claudeProxyRecordPath() string {
 	return filepath.Join(filepath.Dir(Path()), "claude-proxy-env.json")
 }
-
-func claudeSettingsFile() string { return filepath.Join(appdir.ClaudeDir(), "settings.json") }
 
 // readClaudeProxyRecord is what magpie last wrote to Claude Code's env, by
 // key. One that can't be read is an error, never "nothing written": that
@@ -127,8 +111,8 @@ func SyncClaudeProxyEnv(user string) (string, error) {
 }
 
 func setClaudeProxyEnv(want string) (string, error) {
-	claudeProxyEnvMu.Lock()
-	defer claudeProxyEnvMu.Unlock()
+	claude.ProxyEnvMu.Lock()
+	defer claude.ProxyEnvMu.Unlock()
 	rec, err := readClaudeProxyRecord()
 	if err != nil {
 		return "", err
@@ -136,7 +120,7 @@ func setClaudeProxyEnv(want string) (string, error) {
 	if want == "" && len(rec) == 0 {
 		return "", nil // nothing of magpie's there, nor to be
 	}
-	path := claudeSettingsFile()
+	path := claude.SettingsFile()
 	raw, err := edit.Read(path)
 	if err != nil {
 		return "", err
@@ -161,7 +145,7 @@ func setClaudeProxyEnv(want string) (string, error) {
 		return ok && rec[k] != "" && v == rec[k]
 	}
 	userRoute := false
-	for _, k := range claudeProxyAddr {
+	for _, k := range claude.ProxyAddr {
 		if _, ok := cur(k); ok && !ours(k) {
 			userRoute = true
 		}
@@ -179,14 +163,14 @@ func setClaudeProxyEnv(want string) (string, error) {
 		}
 		want = ""
 	} else {
-		for _, k := range claudeProxyWrites {
+		for _, k := range claude.ProxyWrites {
 			set[k] = want
 		}
 		// one the user set, in either case, is theirs
 		_, upper := cur("NO_PROXY")
 		_, lower := cur("no_proxy")
 		if ours("NO_PROXY") || !upper && !lower {
-			set["NO_PROXY"] = claudeNoProxy
+			set["NO_PROXY"] = claude.NoProxy
 		}
 	}
 	// what is about to be written is kept first: a crash between the two
@@ -205,7 +189,7 @@ func setClaudeProxyEnv(want string) (string, error) {
 	}
 	if changed {
 		var kvs []edit.KV
-		for _, k := range append(claudeProxyWrites, "NO_PROXY") {
+		for _, k := range append(claude.ProxyWrites, "NO_PROXY") {
 			if v, ok := set[k]; ok {
 				kvs = append(kvs, edit.KV{Path: "env." + k, Value: v})
 			}

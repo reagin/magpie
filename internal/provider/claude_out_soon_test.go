@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -36,14 +37,14 @@ func claudeOutSoon(t *testing.T, first string) (spare string, set func(string), 
 		loginUsageCache.Lock()
 		loginUsageCache.m = nil
 		loginUsageCache.Unlock()
-		claudeLimitHit.Store(0)
+		claude.LimitHit.Store(0)
 		forgetClaudeRefused()
-		claudeTranscripts.Lock()
-		claudeTranscripts.started, claudeTranscripts.off = false, nil
-		claudeTranscripts.Unlock()
-		claudeOn.Lock()
-		claudeOn.user, claudeOn.since = "", time.Time{}
-		claudeOn.Unlock()
+		claude.Transcripts.Lock()
+		claude.Transcripts.Started, claude.Transcripts.Off = false, nil
+		claude.Transcripts.Unlock()
+		claude.On.Lock()
+		claude.On.User, claude.On.Since = "", time.Time{}
+		claude.On.Unlock()
 	}
 	forget()
 	t.Cleanup(forget)
@@ -68,7 +69,7 @@ func claudeOutSoon(t *testing.T, first string) (spare string, set func(string), 
 		active = s
 		mu.Unlock()
 	}
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		used := "0" // the spare
@@ -104,7 +105,7 @@ func TestClaudeNearOutIsReadEveryMinute(t *testing.T) {
 		t.Fatal("near out, but no look due before the next full one")
 	}
 	set("100")
-	age(claudeLookEvery)
+	age(claude.LookEvery)
 	if to, err := SwitchWhenSpent(context.Background(), "claude"); err != nil || to != spare {
 		t.Fatalf("a minute on, spent: switched to %q: %v, want %q", to, err, spare)
 	}
@@ -139,7 +140,7 @@ func TestClaudeRefusalInSessionReadsAtOnce(t *testing.T) {
 // the run killed at its deadline), and ages the readings by d.
 func claudeUnread(t *testing.T, err string, age func(time.Duration), d time.Duration) {
 	t.Helper()
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		if dir == "" {
 			return "", errors.New(err)
 		}
@@ -158,7 +159,7 @@ func TestClaudeUnreadRefusedMovesOn(t *testing.T) {
 	session := filepath.Join(filepath.Dir(claudeCredentialsPath()), "projects", "-work", "s1.jsonl")
 	writeSession(t, session, `{"type":"user","message":{"role":"user","content":"go"},"timestamp":"`+time.Now().UTC().Format(time.RFC3339Nano)+`"}`)
 	claudeLookDue() // the minute's look finds Claude Code on pro@x.com
-	claudeUnread(t, "signal: killed", age, claudeLookEvery)
+	claudeUnread(t, "signal: killed", age, claude.LookEvery)
 	if to, err := SwitchWhenSpent(context.Background(), "claude"); err != nil || to != "" {
 		t.Fatalf("unread with no refusal: switched to %q: %v", to, err)
 	}
@@ -215,11 +216,11 @@ func TestClaudeLimitSaidMovesOn(t *testing.T) {
 func TestScanClaudeLimits(t *testing.T) {
 	claudeHome(t)
 	reset := func() {
-		claudeLimitHit.Store(0)
+		claude.LimitHit.Store(0)
 		forgetClaudeRefused()
-		claudeTranscripts.Lock()
-		claudeTranscripts.started, claudeTranscripts.off = false, nil
-		claudeTranscripts.Unlock()
+		claude.Transcripts.Lock()
+		claude.Transcripts.Started, claude.Transcripts.Off = false, nil
+		claude.Transcripts.Unlock()
 	}
 	reset()
 	t.Cleanup(reset)
@@ -228,7 +229,7 @@ func TestScanClaudeLimits(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
 	writeSession(t, old, claudeRefusalLine(at))
 	scanClaudeLimits()
-	if claudeLimitHitAfter(time.Time{}) {
+	if claude.LimitHitAfter(time.Time{}) {
 		t.Fatal("a refusal from before the first scan counted")
 	}
 	// a tool's output naming it, and a refusal half written
@@ -237,19 +238,19 @@ func TestScanClaudeLimits(t *testing.T) {
 	line := claudeRefusalLine(now)
 	appendRaw(t, old, line[:40])
 	scanClaudeLimits()
-	if claudeLimitHitAfter(time.Time{}) {
+	if claude.LimitHitAfter(time.Time{}) {
 		t.Fatal("a tool's output or a half-written line counted")
 	}
 	appendRaw(t, old, line[40:]+"\n")
 	scanClaudeLimits()
-	if !claudeLimitHitAfter(now.Add(-time.Millisecond)) || claudeLimitHitAfter(now) {
-		t.Fatalf("the refusal finished since: hit at %v, want %v", time.Unix(0, claudeLimitHit.Load()), now)
+	if !claude.LimitHitAfter(now.Add(-time.Millisecond)) || claude.LimitHitAfter(now) {
+		t.Fatalf("the refusal finished since: hit at %v, want %v", time.Unix(0, claude.LimitHit.Load()), now)
 	}
 	// a session begun since the last scan is read from its start
-	claudeLimitHit.Store(0)
+	claude.LimitHit.Store(0)
 	writeSession(t, filepath.Join(projects, "-b", "new.jsonl"), claudeRefusalLine(time.Now()))
 	scanClaudeLimits()
-	if !claudeLimitHitAfter(now) {
+	if !claude.LimitHitAfter(now) {
 		t.Fatal("a refusal in a new session not counted")
 	}
 }
@@ -288,8 +289,8 @@ func appendRaw(t *testing.T, path, s string) {
 // look, spent a minute on, is moved off before the next full look.
 func TestKeepOnAnAccountWithRoomLooksAtClaudeNearOut(t *testing.T) {
 	spare, set, age := claudeOutSoon(t, "96")
-	oldFirst, oldEvery, oldLooked := codex.FirstSignInLook, claudeLookEvery, codex.SignInsLooked
-	codex.FirstSignInLook, claudeLookEvery = time.Millisecond, 10*time.Millisecond
+	oldFirst, oldEvery, oldLooked := codex.FirstSignInLook, claude.LookEvery, codex.SignInsLooked
+	codex.FirstSignInLook, claude.LookEvery = time.Millisecond, 10*time.Millisecond
 	fulls := make(chan struct{}, 1)
 	codex.SignInsLooked = func(full bool) {
 		if full {
@@ -308,7 +309,7 @@ func TestKeepOnAnAccountWithRoomLooksAtClaudeNearOut(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		<-done
-		codex.FirstSignInLook, claudeLookEvery, codex.SignInsLooked = oldFirst, oldEvery, oldLooked
+		codex.FirstSignInLook, claude.LookEvery, codex.SignInsLooked = oldFirst, oldEvery, oldLooked
 	})
 	// the full look done at 96%, the next is five minutes off
 	select {
@@ -320,7 +321,7 @@ func TestKeepOnAnAccountWithRoomLooksAtClaudeNearOut(t *testing.T) {
 		t.Fatal("moved on at 96%")
 	}
 	set("100")
-	age(claudeNearOutWait)
+	age(claude.NearOutWait)
 	on := func() string {
 		for _, l := range Logins("claude") {
 			if l.Active {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // #1907 (foobra): Codex Desktop and the CLI on their own ChatGPT
@@ -198,7 +199,7 @@ func TestClaudeSwitchOnlyServesNothingAndStillSwitches(t *testing.T) {
 
 	// spent: Claude Code's own sign-in goes on to b
 	for user, u := range map[string]float64{"a@example.com": 99, "b@example.com": 10} {
-		NoteClaudeLimits(user, []ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
+		NoteClaudeLimits(user, []claude.ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
 	}
 	to, err := SwitchWhenSpent(context.Background(), "claude")
 	if err != nil || to != "b@example.com" {
@@ -350,7 +351,7 @@ func TestClaudeSwitchOnlyMovesASignInKeptOnOne(t *testing.T) {
 	defer fake.Close()
 	claudeBase = fake.URL // isolate puts it back
 	for user, u := range map[string]float64{"a@example.com": 100, "b@example.com": 10} {
-		NoteClaudeLimits(user, []ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
+		NoteClaudeLimits(user, []claude.ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
 	}
 	if err := SetKeepLogin("claude", true); err != nil {
 		t.Fatal(err)
@@ -415,7 +416,7 @@ func TestClaudeSwitchOnlyReadsUnreadSpares(t *testing.T) {
 	used := map[string]string{"": "100", claudeAccountDir(spares[1]): "10"}
 	ran := map[string]int{}
 	var mu sync.Mutex
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		runs.Add(1)
 		mu.Lock()
 		ran[dir]++

@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // An ask that comes while a Claude reading is under way is answered by a
@@ -21,7 +23,7 @@ func askOnSameTick(before time.Time) {
 func blockClaudeUsage(t *testing.T) (running chan struct{}, release chan struct{}) {
 	t.Helper()
 	running, release = make(chan struct{}, 1), make(chan struct{})
-	UsageClaudeVia(func(context.Context, string) (string, error) {
+	claude.UsageClaudeVia(func(context.Context, string) (string, error) {
 		select {
 		case running <- struct{}{}:
 		default:

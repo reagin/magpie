@@ -46,6 +46,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -579,7 +580,7 @@ func claudeSpare(ctx context.Context, l Login, fams []string, q SubscriptionQuot
 // by: never read (a /usage not run), or a read that failed for a reason
 // not the account's own. Its /usage is then run (readSpare).
 func unreadSpare(q SubscriptionQuota) bool {
-	return q.Error != "" && (readDeferred(q.Error) || !claudeDenied(q.Error))
+	return q.Error != "" && (readDeferred(q.Error) || !claude.Denied(q.Error))
 }
 
 // readSpare is the reading of the saved Claude account l, its /usage run
@@ -697,7 +698,7 @@ func setLoginReturn(agent string, r codex.LoginReturn) {
 // minute after it starts and every codex.LoginSwitchEvery after that (Codex's
 // codexLookEvery), until ctx ends, and keeps Claude Code's proxy that of
 // its account (SyncClaudeProxyEnv). Between those looks Claude's sign-in is
-// looked at every claudeLookEvery when claudeLookDue: Claude Code asks
+// looked at every claude.LookEvery when claudeLookDue: Claude Code asks
 // Anthropic itself, and an account burnt fast was out minutes before the
 // next look (#4443).
 func KeepOnAnAccountWithRoom(ctx context.Context) {
@@ -733,7 +734,7 @@ func KeepOnAnAccountWithRoom(ctx context.Context) {
 				lookAtSignIn(ctx, "claude")
 			}
 			codex.SignInsLooked(false)
-			t.Reset(min(time.Until(full), claudeLookEvery))
+			t.Reset(min(time.Until(full), claude.LookEvery))
 			continue
 		}
 		now := time.Now()
@@ -763,7 +764,7 @@ func KeepOnAnAccountWithRoom(ctx context.Context) {
 		every := min(codex.LoginSwitchEvery, max(time.Until(codexNext), 0))
 		full = time.Now().Add(every)
 		codex.SignInsLooked(true)
-		t.Reset(min(every, claudeLookEvery))
+		t.Reset(min(every, claude.LookEvery))
 	}
 }
 

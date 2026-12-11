@@ -3,6 +3,8 @@ package provider
 import (
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Shinji_Zl on X asked for Claude's prepaid credits on its usage card, as
@@ -14,7 +16,7 @@ import (
 func TestClaudeUsageCredits(t *testing.T) {
 	now := time.Date(2026, 11, 11, 13, 0, 0, 0, time.UTC)
 	base := "Current session: 10% used · resets 3pm (UTC)\nCurrent week (all models): 20% used · resets Nov 17 at 11am (UTC)\n"
-	ws, err := parseClaudeUsage(base+"\n"+ClaudeExtraLine(27140, 50000, "USD"), now)
+	ws, err := parseClaudeUsage(base+"\n"+claude.ClaudeExtraLine(27140, 50000, "USD"), now)
 	if err != nil || len(ws) != 3 {
 		t.Fatalf("windows %+v %v", ws, err)
 	}
@@ -23,7 +25,7 @@ func TestClaudeUsageCredits(t *testing.T) {
 		t.Fatalf("credits row: %+v", x)
 	}
 	// spent to its cap, it is not the account spent
-	ws, err = parseClaudeUsage(base+ClaudeExtraLine(50000, 50000, "usd"), now)
+	ws, err = parseClaudeUsage(base+claude.ClaudeExtraLine(50000, 50000, "usd"), now)
 	if err != nil || len(ws) != 3 || ws[2].Used != 100 || ws[2].Unit != "USD" {
 		t.Fatalf("spent cap: %+v %v", ws, err)
 	}

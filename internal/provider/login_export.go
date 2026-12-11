@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Export formats.
@@ -192,7 +193,7 @@ func exportRead(agent string, l savedLogin) (exportAccount, string) {
 			a.expires = time.Unix(int64(exp), 0)
 		}
 	case "claude":
-		if claudeSetupToken(l.Auth) != "" {
+		if claude.SetupToken(l.Auth) != "" {
 			return a, "a setup-token account has no refresh token to give"
 		}
 		c, ok := parseClaudeCredentials(l.Auth)

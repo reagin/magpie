@@ -1,4 +1,6 @@
-package provider
+package claude
+
+import "github.com/yetone/magpie/internal/settings"
 
 // Whether a Claude subscription account spends extra usage. Once a plan
 // window that stops a Claude account (its 5 hours, its week) is used up,
@@ -22,8 +24,6 @@ package provider
 // the account outright — the plan's own windows still have what they have
 // — but holds it as the setting would, at 100% of a plan window, so no
 // more extra usage is spent this month (Allowance.extraCapped).
-
-import "github.com/yetone/magpie/internal/settings"
 
 // ClaudeExtraUsage says whether magpie sends a Claude account requests
 // once its plan is used up, for Anthropic to bill as extra usage: true

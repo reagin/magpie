@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -53,7 +54,7 @@ func TestSignInMovesSaysWhatSwitchDoes(t *testing.T) {
 		claudeUsage.m = nil
 		claudeUsage.Unlock()
 		for user, u := range used {
-			NoteClaudeLimits(user, []ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
+			NoteClaudeLimits(user, []claude.ClaudeLimit{{Kind: "five_hour", Used: u / 100, ResetsAt: time.Now().Add(time.Hour).Unix()}})
 		}
 		to, err := SwitchWhenSpent(context.Background(), "claude")
 		if err != nil {

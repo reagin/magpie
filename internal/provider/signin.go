@@ -31,6 +31,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/signinpage"
 	"github.com/yetone/magpie/internal/privacy/redact"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -106,10 +107,10 @@ type signInFlow struct {
 	state    string
 	redirect string
 	srv      *http.Server
-	stop     func()           // ends an agent's own login command, when that is the sign-in
-	site     string           // where to sign in, for an agent with more than one (ZCode: "zai" or "bigmodel")
-	plugin   string           // a plugin's sign-in session, finished with the code pasted back
-	claude   *claudeCLISignIn // Claude Code's own sign-in, run by magpie
+	stop     func()            // ends an agent's own login command, when that is the sign-in
+	site     string            // where to sign in, for an agent with more than one (ZCode: "zai" or "bigmodel")
+	plugin   string            // a plugin's sign-in session, finished with the code pasted back
+	claude   *claude.CLISignIn // Claude Code's own sign-in, run by magpie
 	// pluginPorts are where a plugin's browser sign-in comes back to on
 	// this machine, for its address pasted (pluginsignin_paste.go)
 	pluginPorts []string
@@ -956,7 +957,7 @@ func addLoginAs(in *savedLogin, update bool) (using bool, err error) {
 		// folder for it (account_homes.go), when that holds none
 		using = signedIn && sameLogin(live, l) || !signedIn && ownAccountHomes()
 	}
-	if l.Agent == "claude" && claudeSetupToken(l.Auth) != "" {
+	if l.Agent == "claude" && claude.SetupToken(l.Auth) != "" {
 		// Claude Code itself can't be signed in to a setup-token: the
 		// account is magpie's alone, its own sign-in left as it is
 		using = false

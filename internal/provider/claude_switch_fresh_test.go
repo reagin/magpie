@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // 0xAncientTwo on X: the Claude subscription was signed out again and again.
@@ -29,10 +31,10 @@ func TestClaudeSwitchSavesTheFreshCredential(t *testing.T) {
 	rememberLogins(true) // magpie has looked at b's credentials just now
 
 	b("b2") // Claude Code refreshes b's sign-in
-	old := ClaudeHandedOver
-	defer func() { ClaudeHandedOver = old }()
+	old := claude.ClaudeHandedOver
+	defer func() { claude.ClaudeHandedOver = old }()
 	handed := ""
-	ClaudeHandedOver = func(user string) { handed = user }
+	claude.ClaudeHandedOver = func(user string) { handed = user }
 	if err := SwitchLogin("claude", "a@example.com"); err != nil {
 		t.Fatal(err)
 	}

@@ -17,138 +17,26 @@ package provider
 // read with the .claude.json of the account it names.
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/settings"
 )
-
-// claudeCodeModels is what Claude Code keeps of an account's models.
-type claudeCodeModels struct {
-	// at is when Anthropic answered (additionalModelOptionsAnsweredAt),
-	// in ms: of two files of one account, the later one's word goes
-	at float64
-	// extra are the models it offers beyond its own, by API id, with the
-	// name it gives them
-	extra []claudeExtra
-	// entitled is, by API id, whether the account may call the model
-	entitled map[string]bool
-	// prices are Anthropic's, by API id, USD per million tokens
-	prices map[string]catalog.Price
-	// org and account are the oauthAccount's organizationUuid and
-	// accountUuid: whose catalog file goes with this one
-	org, account string
-}
-
-// claudeExtra is a model Claude Code offers; context, output, efforts and
-// images are its catalog's runtime, when the catalog has it, for a model
-// models.dev doesn't describe.
-type claudeExtra struct {
-	id, name        string
-	context, output int
-	efforts         []string
-	images          bool
-	credits         bool // the catalog says "Requires usage credits", outside the plan
-}
-
-func parseClaudeCodeModels(b []byte) (claudeCodeModels, error) {
-	var raw struct {
-		Options []struct {
-			Value    *string `json:"value"`
-			Label    string  `json:"label"`
-			Disabled bool    `json:"disabled"`
-		} `json:"additionalModelOptionsCache"`
-		At     float64 `json:"additionalModelOptionsAnsweredAt"`
-		Access []struct {
-			APIName  string `json:"apiName"`
-			Entitled *bool  `json:"entitled"`
-		} `json:"modelAccessCache"`
-		Costs map[string]struct {
-			Input     float64  `json:"inputTokens"`
-			Output    float64  `json:"outputTokens"`
-			Write     float64  `json:"promptCacheWriteTokens"`
-			Write1h   *float64 `json:"promptCacheWrite1hTokens"`
-			CacheRead float64  `json:"promptCacheReadTokens"`
-		} `json:"additionalModelCostsCache"`
-		Account struct {
-			Org     string `json:"organizationUuid"`
-			Account string `json:"accountUuid"`
-		} `json:"oauthAccount"`
-	}
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return claudeCodeModels{}, err
-	}
-	out := claudeCodeModels{at: raw.At, org: strings.TrimSpace(raw.Account.Org), account: strings.TrimSpace(raw.Account.Account)}
-	seen := map[string]bool{}
-	for _, o := range raw.Options {
-		if o.Value == nil || o.Disabled {
-			continue
-		}
-		id := claudeAPIID(*o.Value)
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out.extra = append(out.extra, claudeExtra{id: id, name: strings.TrimSpace(o.Label)})
-	}
-	for _, a := range raw.Access {
-		if id := claudeAPIID(a.APIName); id != "" && a.Entitled != nil {
-			if out.entitled == nil {
-				out.entitled = map[string]bool{}
-			}
-			out.entitled[id] = *a.Entitled
-			if *a.Entitled && !seen[id] {
-				seen[id] = true
-				out.extra = append(out.extra, claudeExtra{id: id})
-			}
-		}
-	}
-	for id, c := range raw.Costs {
-		id = claudeAPIID(id)
-		if id == "" || c.Input <= 0 || c.Output <= 0 {
-			continue
-		}
-		p := catalog.Price{Input: c.Input, Output: c.Output, CacheRead: c.CacheRead, CacheWrite: c.Write}
-		if c.Write1h != nil && *c.Write1h > 0 {
-			p.CacheWrite1h = *c.Write1h
-		}
-		catalog.OneHourFor(id, &p)
-		if out.prices == nil {
-			out.prices = map[string]catalog.Price{}
-		}
-		out.prices[id] = p
-	}
-	return out, nil
-}
-
-// claudeAPIID is a model id as Claude Code names it, without the window
-// it takes in the name (claude-mythos-5-1[1m]): the id the API knows. ""
-// for one that isn't a Claude model's id (an alias, "default").
-func claudeAPIID(v string) string {
-	v = strings.ToLower(strings.TrimSpace(v))
-	if i := strings.IndexByte(v, '['); i > 0 && strings.HasSuffix(v, "]") {
-		v = v[:i]
-	}
-	if !strings.HasPrefix(v, "claude-") || strings.ContainsAny(v, " /") {
-		return ""
-	}
-	return v
-}
 
 // readClaudeCodeModels is what the .claude.json at path and its
 // account's model catalog say: a file that doesn't parse now is what it
 // said last.
-func readClaudeCodeModels(path string) (claudeCodeModels, bool) {
-	m, ok := readKeepingGood("claude models", path, parseClaudeCodeModels)
+func readClaudeCodeModels(path string) (claude.CodeModels, bool) {
+	m, ok := claude.ReadKeepingGood("claude models", path, claude.ParseClaudeCodeModels)
 	if !ok {
 		return m, false
 	}
-	if c, ok := claudeCatalogOf(path, m.org, m.account); ok {
-		m = m.withCatalog(c)
+	if c, ok := claudeCatalogOf(path, m.Org, m.Account); ok {
+		m = m.WithCatalog(c)
 	}
 	return m, true
 }
@@ -183,11 +71,11 @@ func listClaudeCodeFiles() []string {
 // claudeModelsOf is what Claude Code keeps of the account user's models:
 // from its saved directory or Claude Code's own sign-in, whichever
 // Anthropic answered last, as that file's account is the user's.
-func claudeModelsOf(user string) (claudeCodeModels, bool) {
-	var best claudeCodeModels
+func claudeModelsOf(user string) (claude.CodeModels, bool) {
+	var best claude.CodeModels
 	found := false
-	take := func(m claudeCodeModels) {
-		if !found || m.at > best.at {
+	take := func(m claude.CodeModels) {
+		if !found || m.At > best.At {
 			best, found = m, true
 		}
 	}
@@ -224,31 +112,31 @@ func claudeModels() []catalog.Model {
 		if !ok {
 			continue
 		}
-		for _, x := range cm.extra {
-			if have[x.id] {
+		for _, x := range cm.Extra {
+			if have[x.Id] {
 				continue
 			}
-			have[x.id] = true
+			have[x.Id] = true
 			// Claude Code's label is its menu's short one ("Fable",
 			// "Mythos 5.2"); the model's name is Anthropic's, Claude
 			// Mythos 5.2 (shangyuan0818 on X)
-			name := x.name
-			if n := catalog.NameFor(x.id); n != "" {
+			name := x.Name
+			if n := catalog.NameFor(x.Id); n != "" {
 				name = n
 			}
-			m := catalog.Describe(x.id, name)
+			m := catalog.Describe(x.Id, name)
 			m.Provider = "anthropic"
 			if m.Context == 0 {
-				m.Context = x.context
+				m.Context = x.Context
 			}
 			if m.Output == 0 {
-				m.Output = x.output
+				m.Output = x.Output
 			}
-			if len(m.Efforts) == 0 && len(x.efforts) > 0 {
-				m.Efforts, m.Reasoning = slices.Clone(x.efforts), true
+			if len(m.Efforts) == 0 && len(x.Efforts) > 0 {
+				m.Efforts, m.Reasoning = slices.Clone(x.Efforts), true
 			}
-			m.Images = m.Images || x.images
-			if p, ok := cm.prices[x.id]; ok {
+			m.Images = m.Images || x.Images
+			if p, ok := cm.Prices[x.Id]; ok {
 				m.Price = &p
 			}
 			out = append(out, m)
@@ -283,18 +171,18 @@ func claudeLists(user, model string) (has, ok bool) {
 	if !found {
 		return false, false
 	}
-	id := claudeAPIID(model)
+	id := claude.APIID(model)
 	if id == "" {
 		return true, true
 	}
-	if slices.ContainsFunc(cm.extra, func(x claudeExtra) bool { return x.id == id && x.credits }) {
+	if slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.Id == id && x.Credits }) {
 		return false, true
 	}
-	if e, said := cm.entitled[id]; said {
+	if e, said := cm.Entitled[id]; said {
 		return e, true
 	}
-	offers := func(cm claudeCodeModels) bool {
-		return slices.ContainsFunc(cm.extra, func(x claudeExtra) bool { return x.id == id })
+	offers := func(cm claude.CodeModels) bool {
+		return slices.ContainsFunc(cm.Extra, func(x claude.Extra) bool { return x.Id == id })
 	}
 	if offers(cm) || slices.ContainsFunc(catalog.ProviderShared("anthropic"), func(m catalog.Model) bool {
 		return strings.EqualFold(m.ID, id)
@@ -324,7 +212,7 @@ func ClaudeCodeModels() []catalog.Model {
 // claudeModelsWith is the provider's list as one account's Claude Code
 // was told it: none it isn't entitled to, and of the models models.dev
 // doesn't list for every account only its own.
-func claudeModelsWith(cm claudeCodeModels, ok bool) []catalog.Model {
+func claudeModelsWith(cm claude.CodeModels, ok bool) []catalog.Model {
 	if !ok {
 		return catalog.Provider("anthropic")
 	}
@@ -333,11 +221,11 @@ func claudeModelsWith(cm claudeCodeModels, ok bool) []catalog.Model {
 		base[m.ID] = true
 	}
 	own := map[string]bool{}
-	for _, x := range cm.extra {
-		own[x.id] = true
+	for _, x := range cm.Extra {
+		own[x.Id] = true
 	}
 	return slices.DeleteFunc(claudeModels(), func(m catalog.Model) bool {
-		if e, said := cm.entitled[m.ID]; said && !e {
+		if e, said := cm.Entitled[m.ID]; said && !e {
 			return true
 		}
 		return !base[m.ID] && !own[m.ID]
@@ -347,13 +235,13 @@ func claudeModelsWith(cm claudeCodeModels, ok bool) []catalog.Model {
 // claudeCodePrice is Anthropic's price for a model Claude Code was told
 // of, from any account's: a gated model models.dev prices nowhere.
 func claudeCodePrice(model string) (catalog.Price, bool) {
-	id := claudeAPIID(model)
+	id := claude.APIID(model)
 	if id == "" {
 		return catalog.Price{}, false
 	}
 	for _, f := range claudeCodeFiles() {
 		if cm, ok := readClaudeCodeModels(f); ok {
-			if p, ok := cm.prices[id]; ok {
+			if p, ok := cm.Prices[id]; ok {
 				return p, true
 			}
 		}

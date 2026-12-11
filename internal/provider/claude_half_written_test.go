@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Claude Code on Windows rewrites ~/.claude/.credentials.json and
@@ -50,7 +52,7 @@ func TestClaudeHalfWrittenSignInIsNoLogout(t *testing.T) {
 	// whatever reads the account as not in use for a moment (warm-up, a
 	// card's reading, a request served beside it) is given no folder of
 	// its own for it while Claude Code holds it
-	if dir, err := claudeSavedDir("own@example.com"); err == nil || ClaudeSignInRequired(err.Error()) {
+	if dir, err := claudeSavedDir("own@example.com"); err == nil || claude.ClaudeSignInRequired(err.Error()) {
 		t.Fatalf("Claude Code's own sign-in put in %q: %v", dir, err)
 	}
 	if _, err := os.Stat(claudeAccountDir("own@example.com")); !os.IsNotExist(err) {
@@ -87,13 +89,13 @@ func TestClaudeHalfWrittenSignInIsNoLogout(t *testing.T) {
 	}
 
 	// unreadable past what a write takes: gone after all
-	old := claudeUnsureGrace
-	claudeUnsureGrace = 0
-	t.Cleanup(func() { claudeUnsureGrace = old })
+	old := claude.UnsureGrace
+	claude.UnsureGrace = 0
+	t.Cleanup(func() { claude.UnsureGrace = old })
 	if err := os.WriteFile(cred, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if l := own("left empty"); l.Active || l.Lapsed != claudeLogoutLapse {
+	if l := own("left empty"); l.Active || l.Lapsed != claude.LogoutLapse {
 		t.Fatalf("left empty: %+v", l)
 	}
 }

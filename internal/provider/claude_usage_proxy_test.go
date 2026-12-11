@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/netproxy"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // #1938 (kensenzhao): two Claude accounts, each with its own proxy. magpie
@@ -46,7 +47,7 @@ func TestClaudeUsageGoesThroughTheSignedInAccountsProxy(t *testing.T) {
 	t.Cleanup(forget)
 	var mu sync.Mutex
 	var via []string
-	UsageClaudeVia(func(ctx context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(ctx context.Context, dir string) (string, error) {
 		mu.Lock()
 		via = append(via, dir+"|"+netproxy.Choice(ctx))
 		mu.Unlock()

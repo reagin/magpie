@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // cardFace is what a card is named and drawn with.
@@ -186,7 +187,7 @@ func withHeardClaude(q SubscriptionQuota, l Login) SubscriptionQuota {
 	switch {
 	case e.heardSeq > q.readSeq && e.heardSeq != 0:
 	case failed && claudeHeardStands(e, l.User, now) && (q.AsOf == nil || e.heard.After(*q.AsOf)) &&
-		!claudeDenied(q.Error) && !claudeDenied(q.ReadError):
+		!claude.Denied(q.Error) && !claude.Denied(q.ReadError):
 	default:
 		return q
 	}

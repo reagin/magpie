@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -117,7 +118,7 @@ func ExtraUsage(out []byte, text string) string {
 				}
 			}
 			if len(rows) == 0 {
-				add.WriteString("\n" + provider.ClaudeNoLimitsLine)
+				add.WriteString("\n" + claude.ClaudeNoLimitsLine)
 			}
 		}
 		if x := m.Report.Limits.Extra; x != nil && x.On && x.Limit != nil && *x.Limit > 0 {
@@ -125,7 +126,7 @@ func ExtraUsage(out []byte, text string) string {
 			if x.Used != nil {
 				used = *x.Used
 			}
-			add.WriteString("\n" + provider.ClaudeExtraLine(used, *x.Limit, x.Currency))
+			add.WriteString("\n" + claude.ClaudeExtraLine(used, *x.Limit, x.Currency))
 		}
 		return add.String()
 	}

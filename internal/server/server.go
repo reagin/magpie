@@ -18,7 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/termsafe"
 	"github.com/yetone/magpie/internal/plugin"
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -38,7 +38,7 @@ func Main(version string) {
 	if coderun.Helping() {
 		os.Exit(coderun.Main())
 	}
-	if provider.TookOpenedURL(os.Args[1:]) {
+	if claude.TookOpenedURL(os.Args[1:]) {
 		// Claude Code, signing in for magpie, handed over the page to open
 		return
 	}

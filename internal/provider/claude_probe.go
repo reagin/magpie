@@ -5,29 +5,12 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/probelog"
+	"github.com/yetone/magpie/internal/provider/claude"
 )
-
-// errClaudeViaCLI is what a request straight to Anthropic's API on a
-// Claude account comes to: such requests run Claude Code instead.
-var errClaudeViaCLI = errors.New("a Claude account is used through Claude Code, not by requests to Anthropic's API")
-
-// claudeCLIProbe has Claude Code answer one "hi" at model, with configDir
-// the config directory of a saved account (claude_dirs.go), "" for the one
-// Claude Code is signed in to.
-// The gateway, which runs Claude Code, sets it (ProbeClaudeVia).
-var claudeCLIProbe func(ctx context.Context, configDir, model string) error
-
-// ProbeClaudeVia sets how a Claude account's test runs Claude Code.
-func ProbeClaudeVia(f func(ctx context.Context, configDir, model string) error) { claudeCLIProbe = f }
-
-// claudeWait is how long a test waits on Claude Code, which takes a few
-// seconds to start before it asks.
-const claudeWait = time.Minute
 
 // testClaude is a Claude account's test of model, run by Claude Code.
 func (p Provider) testClaude(ctx context.Context, model string) Result {
@@ -36,11 +19,11 @@ func (p Provider) testClaude(ctx context.Context, model string) Result {
 		r.Error = "no model to try: expose one, or refresh the model list"
 		return r
 	}
-	if claudeCLIProbe == nil {
+	if claude.CLIProbe == nil {
 		r.Error = "Claude Code isn't available to run the test"
 		return r
 	}
-	ctx, cancel := context.WithTimeout(ctx, claudeWait)
+	ctx, cancel := context.WithTimeout(ctx, claude.Wait)
 	defer cancel()
 	dir, _, err := p.Account.Token(ctx)
 	if err != nil {
@@ -49,7 +32,7 @@ func (p Provider) testClaude(ctx context.Context, model string) Result {
 	}
 	start := time.Now()
 	version := ClaudeLoginVersion(p.Account.User)
-	err = claudeCLIProbe(probelog.Taken(ctx), dir, model)
+	err = claude.CLIProbe(probelog.Taken(ctx), dir, model)
 	r.Millis = time.Since(start).Milliseconds()
 	// Claude Code sent it, not a client of magpie's: written down from
 	// what it came to

@@ -35,6 +35,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -916,7 +917,7 @@ func claudeProvider(acct *Account) Provider {
 	// nothing is sent to Anthropic in Claude Code's name: a request on the
 	// account runs Claude Code itself (the gateway's bridge, a test), so
 	// one that would go straight to the API with its sign-in is refused
-	acct.sign = func(context.Context, *http.Request, []byte) error { return errClaudeViaCLI }
+	acct.sign = func(context.Context, *http.Request, []byte) error { return claude.ErrClaudeViaCLI }
 	acct.models = claudeModels
 	acct.magpieList = true
 	// Claude's models are the ones magpie knows and the ones Claude Code

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // swapWaits says whether swap, run while a call through the stand-in it
@@ -56,14 +58,14 @@ func TestLoginUsageViaWaitsForReadingsThroughTheOld(t *testing.T) {
 }
 
 func TestUsageClaudeViaWaitsForRunsThroughTheOld(t *testing.T) {
-	claudeCLIUsage.RLock()
-	old := claudeCLIUsage.f
-	claudeCLIUsage.RUnlock()
-	t.Cleanup(func() { UsageClaudeVia(old) })
+	claude.CLIUsage.RLock()
+	old := claude.CLIUsage.F
+	claude.CLIUsage.RUnlock()
+	t.Cleanup(func() { claude.UsageClaudeVia(old) })
 	swapWaits(t, func(block func()) {
-		UsageClaudeVia(func(context.Context, string) (string, error) {
+		claude.UsageClaudeVia(func(context.Context, string) (string, error) {
 			block()
 			return "", nil
 		})
-	}, func() { _, _ = readClaudeUsage(context.Background(), "") }, func() { UsageClaudeVia(nil) })
+	}, func() { _, _ = readClaudeUsage(context.Background(), "") }, func() { claude.UsageClaudeVia(nil) })
 }

@@ -15,77 +15,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
-	"sync"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
-
-// claudeAuthLapse is why a saved Claude account whose credential Anthropic
-// refused can't be used.
-const claudeAuthLapse = "Claude Code could not authenticate this account; sign in again in magpie"
-
-// ClaudeSignInRequired says message is Claude Code's, or magpie's, word that
-// a Claude sign-in is gone and has to be made again: not a failure of the
-// moment, as a network error or another Claude Code holding the refresh is
-// ("Failed to refresh OAuth token: another Claude Code process is
-// refreshing it").
-//
-// Claude Code 2.1 says most of them in words of its own, told as its
-// authentication_failed: "Not logged in · Please run /login" for a sign-in
-// it no longer has (as one whose refresh Anthropic refused, emptied),
-// "Login expired · Please run /login", and Anthropic's 401 as "Failed to
-// authenticate. API Error: 401 …" (or "Please run /login · API Error:
-// 401 …"). Its word for a moment's failure, "Authentication error · This
-// may be a temporary network issue, please try again", is not one.
-func ClaudeSignInRequired(message string) bool {
-	for _, text := range []string{
-		"OAuth session expired and could not be refreshed", // Claude Code: its refresh refused
-		"OAuth token revoked",                              // Claude Code: Anthropic revoked it
-		"OAuth access token has been revoked",              // Anthropic's own 401
-		"Not logged in · Please run /login",                // Claude Code: no sign-in, or an emptied one
-		"Login expired · Please run /login",                // Claude Code: its refresh refused
-		"Authentication required · Sign in again to continue",
-		"Failed to authenticate. API Error: 401", // Claude Code: Anthropic's 401
-		"Please run /login · API Error: 401",
-		claudeAuthLapse, claudeLogoutLapse, claudeGoneLapse, claudeSignInAgain,
-	} {
-		if strings.Contains(message, text) {
-			return true
-		}
-	}
-	return false
-}
-
-// claudeSignInAgain is what magpie adds to Claude Code's own word that a
-// run's sign-in is gone (ClaudeSignInLostWords): its "Please run /login"
-// is for Claude Code's own window, which magpie's accounts aren't signed
-// in from.
-const claudeSignInAgain = "sign in to this account again in magpie"
-
-// ClaudeCodeSignInLost says a Claude Code run failed for its account's
-// sign-in: its words say so (ClaudeSignInRequired), or Claude Code told
-// the failure as authentication_failed (the kind on its assistant line),
-// with no status or a 401, and not in its words for a moment's failure.
-// A 403 told so may be about the organization or the request, not the
-// sign-in, and stays as it was.
-func ClaudeCodeSignInLost(kind string, status int, message string) bool {
-	if ClaudeSignInRequired(message) {
-		return true
-	}
-	if kind != "authentication_failed" || status != 0 && status != 401 {
-		return false
-	}
-	m := strings.ToLower(message)
-	return !strings.Contains(m, "temporary") && !strings.Contains(m, "try again") &&
-		!strings.Contains(m, "won't change") && !strings.Contains(m, "won't help")
-}
-
-// ClaudeSignInLostWords is message, a Claude Code run's word that its
-// sign-in is gone, with where to sign in again: the account in magpie.
-func ClaudeSignInLostWords(message string) string {
-	if strings.Contains(message, "magpie") {
-		return message
-	}
-	return strings.TrimRight(message, " .") + " · " + claudeSignInAgain
-}
 
 // version tells a credential from the one it is refreshed to: a refresh
 // replaces both tokens.
@@ -103,51 +35,31 @@ func (c claudeCredentials) cleared() bool {
 }
 
 func claudeLoginVersion(l savedLogin) string {
-	if f := claudeAuthOf(l.Auth); f.ok {
-		return f.version
+	if f := claudeAuthOf(l.Auth); f.Ok {
+		return f.Version
 	}
-	if tok := claudeSetupToken(l.Auth); tok != "" {
-		return claudeTokenVersion(tok)
+	if tok := claude.SetupToken(l.Auth); tok != "" {
+		return claude.TokenVersion(tok)
 	}
 	return ""
 }
 
-// claudeAuthFacts is what claudeSignedOut and claudeLoginVersion read of a
-// saved sign-in: whether it parses as one (parseClaudeCredentials), and
-// its version.
-type claudeAuthFacts struct {
-	ok      bool
-	version string
-}
-
-// claudeAuthKept keeps claudeAuthFacts by the sign-in's bytes. Both are
-// read for every saved Claude account on each Providers poll, and parsing
-// each sign-in whole for them was 15 MB of what forty polls allocated with
-// real accounts. The bytes change only when the account is signed in or
-// refreshed; at most claudeAuthKeep are kept.
-var claudeAuthKept struct {
-	sync.Mutex
-	m map[string]claudeAuthFacts
-}
-
-const claudeAuthKeep = 64
-
-func claudeAuthOf(auth []byte) claudeAuthFacts {
-	claudeAuthKept.Lock()
-	f, hit := claudeAuthKept.m[string(auth)]
-	claudeAuthKept.Unlock()
+func claudeAuthOf(auth []byte) claude.AuthFacts {
+	claude.AuthKept.Lock()
+	f, hit := claude.AuthKept.M[string(auth)]
+	claude.AuthKept.Unlock()
 	if hit {
 		return f
 	}
 	if c, ok := parseClaudeCredentials(auth); ok {
-		f = claudeAuthFacts{ok: true, version: c.version()}
+		f = claude.AuthFacts{Ok: true, Version: c.version()}
 	}
-	claudeAuthKept.Lock()
-	if claudeAuthKept.m == nil || len(claudeAuthKept.m) >= claudeAuthKeep {
-		claudeAuthKept.m = map[string]claudeAuthFacts{}
+	claude.AuthKept.Lock()
+	if claude.AuthKept.M == nil || len(claude.AuthKept.M) >= claude.AuthKeep {
+		claude.AuthKept.M = map[string]claude.AuthFacts{}
 	}
-	claudeAuthKept.m[string(auth)] = f
-	claudeAuthKept.Unlock()
+	claude.AuthKept.M[string(auth)] = f
+	claude.AuthKept.Unlock()
 	return f
 }
 
@@ -167,10 +79,10 @@ func ClaudeLoginVersion(user string) string {
 // refuseClaudeLogin keeps on l that Anthropic refused its credential
 // version, and says whether that changed l.
 func refuseClaudeLogin(l *savedLogin, version string) bool {
-	if version == "" || l.Refused == version && l.Lapsed == claudeAuthLapse {
+	if version == "" || l.Refused == version && l.Lapsed == claude.AuthLapse {
 		return false
 	}
-	l.Lapsed, l.Refused = claudeAuthLapse, version
+	l.Lapsed, l.Refused = claude.AuthLapse, version
 	return true
 }
 
@@ -179,7 +91,7 @@ func refuseClaudeLogin(l *savedLogin, version string) bool {
 // (version): one started on an older credential says nothing of this one.
 // The run's own error stays in the request's trace.
 func NoteClaudeSignInFailure(user, version, message string) {
-	if !ClaudeSignInRequired(message) {
+	if !claude.ClaudeSignInRequired(message) {
 		return
 	}
 	loginsMu.Lock()

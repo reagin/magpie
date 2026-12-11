@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // Claude Code's /usage tells a week's allowance per model (#139).
@@ -92,7 +94,7 @@ func TestNoteClaudeLimitsFable(t *testing.T) {
 	claudeUsage.Unlock()
 	defer func() { claudeUsage.Lock(); claudeUsage.m = nil; claudeUsage.Unlock() }()
 
-	NoteClaudeLimits("kev@example.com", []ClaudeLimit{{Kind: "seven_day_overage_included", Used: 1}})
+	NoteClaudeLimits("kev@example.com", []claude.ClaudeLimit{{Kind: "seven_day_overage_included", Used: 1}})
 	ws, err := claudeWindows(context.Background(), "kev@example.com", true)
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +135,7 @@ Current week (Sonnet only): 100% used · resets Nov 5 at 8pm (UTC)`, now)
 	claudeUsage.m = map[string]claudeUsageEntry{"s@example.com": {at: time.Now().Add(-time.Hour), ws: ws}}
 	claudeUsage.Unlock()
 	defer func() { claudeUsage.Lock(); claudeUsage.m = nil; claudeUsage.Unlock() }()
-	NoteClaudeLimits("s@example.com", []ClaudeLimit{{Kind: "seven_day_sonnet", Used: .5}})
+	NoteClaudeLimits("s@example.com", []claude.ClaudeLimit{{Kind: "seven_day_sonnet", Used: .5}})
 	claudeUsage.Lock()
 	got := claudeUsage.m["s@example.com"].ws
 	claudeUsage.Unlock()

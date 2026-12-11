@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/claude"
 )
 
 // #4532: a saved Claude account not needed for weeks (switch-only, or
@@ -29,7 +31,7 @@ func TestRenewLoginsKeepsSavedClaudeSignedIn(t *testing.T) {
 	var fail atomic.Value
 	fail.Store("")
 	rotate := atomic.Bool{}
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		dirs = append(dirs, dir)
 		mu.Unlock()
@@ -194,7 +196,7 @@ func TestRenewLoginsKeepsClaudeReading(t *testing.T) {
 	text.Store(resetsAhead(claudeWeeklyOnly))
 	fakeClaudeUsage(t, &text, nil)
 	runs := atomic.Int32{}
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		runs.Add(1)
 		return strings.Replace(resetsAhead(claudeWeeklyOnly), "(all models): 1%", "(all models): 37%", 1), nil
 	})
@@ -279,7 +281,7 @@ func TestRenewLoginsFailedWaitsItsTurn(t *testing.T) {
 	first, second := order[0], order[1]
 	var mu sync.Mutex
 	var ran []string
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		ran = append(ran, dir)
@@ -350,7 +352,7 @@ func TestRenewLoginsClaudeEmptiedSignIn(t *testing.T) {
 	text.Store("Current week (all models): 1% used")
 	fakeClaudeUsage(t, &text, nil)
 	max := "max@x.com"
-	UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
+	claude.UsageClaudeVia(func(_ context.Context, dir string) (string, error) {
 		writeFile(t, filepath.Join(dir, ".credentials.json"), map[string]any{"claudeAiOauth": map[string]any{
 			"accessToken": "", "refreshToken": "", "expiresAt": 0}})
 		return "", errors.New("Claude Code: Not logged in · Please run /login")

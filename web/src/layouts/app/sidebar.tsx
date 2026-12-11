@@ -41,7 +41,7 @@ function SectionLink({ s, path, onPick, foot }: { s: Section; path: string; onPi
     <>
       {foot && subs}
       <NavLink to={s.to} onClick={onPick} className={cn(item, here && (!s.pages || foot) && current, here && s.pages && !foot && "bg-pill font-medium text-foreground")}>
-        <s.icon className={cn("size-4 shrink-0 text-muted-foreground", here && "text-foreground")} aria-hidden />
+        <s.icon className={cn("size-4 shrink-0 text-muted-foreground", here && "text-mark")} aria-hidden />
         <span className="min-w-0 flex-1 truncate">{s.label}</span>
         {s.pages && <ChevronRight className={cn("size-3 text-muted-foreground transition-transform duration-200", here && (foot ? "-rotate-90" : "rotate-90"))} aria-hidden />}
       </NavLink>

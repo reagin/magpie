@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useTheme } from "next-themes";
 import { LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import type { Theme } from "@/api/appearance.api";
 import { getSession, signOut } from "@/api/session.api";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,10 +13,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useLookSave } from "@/hooks/use-settings";
 import { queryClient, sessionKey } from "@/lib/query-client";
+import { useAppearance } from "@/providers/appearance";
 
 export function AccountMenu() {
-  const { theme, setTheme } = useTheme();
+  const { theme } = useAppearance();
+  const saveLook = useLookSave();
   const session = useQuery({ queryKey: sessionKey, queryFn: getSession });
   const out = useMutation({
     mutationFn: signOut,
@@ -36,7 +39,7 @@ export function AccountMenu() {
         <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{session.data?.user ?? "—"}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">外观</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={setTheme}>
+        <DropdownMenuRadioGroup value={theme} onValueChange={(t) => saveLook({ theme: t as Theme })}>
           <DropdownMenuRadioItem value="system"><Monitor className="size-4" />跟随系统</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="light"><Sun className="size-4" />浅色</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="dark"><Moon className="size-4" />深色</DropdownMenuRadioItem>

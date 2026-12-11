@@ -29,6 +29,8 @@ import (
 // names. Every other field is kept as saved, or set by a route of its own
 // (secrets among them, which the page never reads back).
 var settingKeys = []string{
+	// the page's look: the theme and the accent (#rrggbb, "" for magpie's own)
+	"theme", "accent",
 	// usage
 	"currency", "totalCurrency", "inUncached", "dayStart", "timeZone",
 	// network

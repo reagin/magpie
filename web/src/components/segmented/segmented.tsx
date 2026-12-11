@@ -13,7 +13,7 @@ export function Segmented<T extends string>({ items, value, onChange, label, siz
     <div ref={ref} role="radiogroup" aria-label={label} className={cn("relative inline-flex max-w-full shrink-0 items-center overflow-x-auto rounded-md bg-pill p-0.5 [scrollbar-width:none]", className)}>
       <span
         aria-hidden
-        className={cn("absolute top-0.5 bottom-0.5 rounded-xs bg-thumb shadow-thumb", animate && "transition-[left,width] duration-200 ease-in-out", !thumb.shown && "opacity-0")}
+        className={cn("absolute top-0.5 bottom-0.5 rounded-xs bg-mark-fill shadow-thumb", animate && "transition-[left,width] duration-200 ease-in-out", !thumb.shown && "opacity-0")}
         style={{ left: thumb.left, width: thumb.width }}
       />
       {items.map((it) => (
@@ -27,7 +27,7 @@ export function Segmented<T extends string>({ items, value, onChange, label, siz
           data-current={it.value === value}
           onClick={() => onChange(it.value)}
           className={cn(
-            "relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xs whitespace-nowrap text-muted-foreground transition-colors duration-150 outline-none hover:text-text-secondary focus-visible:ring-1 focus-visible:ring-primary data-[current=true]:text-foreground pointer-coarse:h-10",
+            "relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xs whitespace-nowrap text-muted-foreground transition-colors duration-150 outline-none hover:text-text-secondary focus-visible:ring-1 focus-visible:ring-primary data-[current=true]:text-mark pointer-coarse:h-10",
             size === "sm" ? "h-5 px-2 text-2xs" : "h-[22px] px-2.5 text-xs",
           )}
         >

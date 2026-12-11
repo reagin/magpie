@@ -42,6 +42,9 @@ magpie 管理页的设计系统。管理页沿用 magpie 桌面版窗口原有�
 | 强调 | `--primary` | `#4f46e5` | `#a5b4fc` | 主操作底色、链接、焦点 |
 | 强调软底 | `--primary-soft` | `#eeedfd` | `#2b2c47` | 选中的菜单项 |
 | 强调上的字 | `--primary-foreground` | `#ffffff` | `#14142a` | 主操作文字 |
+| 选中的墨色 | `--mark` | 同主文字 | 同主文字 | 打开的开关、分段选项与当前页的图标 |
+| 选中的底 | `--mark-fill` | 同滑块 | 同滑块 | 分段选项的滑块 |
+| 选区 | `--selection` | `#ecebfb` | `#33345a` | 选中文字的底色 |
 | 成功 | `--success` / `--success-soft` | `#189a58` / `#e4f6ec` | `#6fd99b` / `#1e3a2b` | 可用、运行中 |
 | 警告 | `--warning` / `--warning-soft` | `#b45309` / `#fbf0df` | `#f2b544` / `#3f3220` | 冷却、额度将尽 |
 | 危险 | `--destructive` / `--destructive-soft` | `#d64545` / `#fbe9e9` | `#f28b82` / `#45272a` | 失败、删除 |
@@ -49,7 +52,12 @@ magpie 管理页的设计系统。管理页沿用 magpie 桌面版窗口原有�
 
 派生值：悬停用 `--pill`；当前项与滑块的阴影浅色为 `0 1px 2px rgba(0,0,0,.14), 0 0 0 .5px rgba(0,0,0,.08)`，深色为 `inset 0 .5px 0 rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.3)`。
 
-强调色只用于主操作、链接、焦点和选中的菜单项；开关打开时用主文字的墨色，不用强调色。
+强调色只用于主操作、链接、焦点和选中的菜单项；开关打开、分段选项与当前页用 `--mark`，未设强调色时就是主文字的墨色。
+
+用户的外观与强调色：
+- 外观（跟随系统、浅色、深色）与强调色（`#rrggbb`，空为 magpie 自己的靛蓝）存在 magpie 的设置里，所有浏览器一致；预设为默认、蓝 `#2563eb`、青 `#0d9488`、绿 `#16a34a`、橙 `#ea580c`、粉 `#db2777`、石墨 `#52525b`，另可自选。
+- 选定强调色后，每个主题各自推出 `--primary`（调深或调浅到对背景至少 4.5:1）、`--primary-soft`、`--primary-foreground`、`--selection`、`--mark`、`--mark-fill`，并给画布、卡片、灰底、边框和浮层底色加一点它的色相（浅色 5%，深色 8%，深色的选色越深背景越暗）。
+- 首屏不变色：服务器在返回 `index.html` 时把外观写进 `<html data-theme>`（深色直接加 `dark` 类），把强调色的样式表写进 `<head>`，跟随系统由同一段内联脚本在绘制前判断；登录前就能读取的 `/admin/api/appearance` 只给页面在设置改变后更新用。
 
 领域颜色，含义在两种主题下固定：
 
@@ -145,6 +153,7 @@ magpie 管理页的设计系统。管理页沿用 magpie 桌面版窗口原有�
 - shadcn/ui 生成的组件沿用 shadcn 的令牌名（`--background`、`--primary`、`--border` 等），本产品的角色用同样的短横线命名（`--pill`、`--thumb`、`--hairline`、`--ctl`）。
 - 新增令牌：同时写进 `:root` 与 `.dark`，再在 `@theme inline` 里映射，并补进本文件第 2 节的表。
 - 组件只通过 Tailwind 类或 `var(--令牌)` 读取，不写十六进制颜色；图表在主题切换时重新读取 CSS 变量。
+- 强调色的推算在 `internal/admin/appearance.go`，输出覆盖上述令牌的 `:root:not(.dark)` 与 `:root.dark` 两段，优先级高于 `globals.css`；开发服务器由 `web/vite.config.ts` 的插件注入同样的内容。
 
 ## 展示面
 

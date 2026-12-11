@@ -2,13 +2,18 @@ import { toast } from "sonner";
 import { setQuotaEvery } from "@/api/settings.api";
 import { RegionError, RegionLoading } from "@/components/region-state";
 import { ChoiceField, NumberField, SettingRow, SettingsSection, TextField, ToggleField } from "@/components/settings-form";
-import { useSettingSave, useSettings, useSettingsChange } from "@/hooks/use-settings";
+import type { Theme } from "@/api/appearance.api";
+import { useLookSave, useSettingSave, useSettings, useSettingsChange } from "@/hooks/use-settings";
+import { useAppearance } from "@/providers/appearance";
+import { AccentPicker } from "./accent-picker";
 
 const warmups = [{ value: "off", label: "关闭" }, { value: "week", label: "每周窗口" }, { value: "all", label: "每周与 5 小时" }];
 
 export function SettingsPage() {
   const q = useSettings();
   const save = useSettingSave();
+  const look = useAppearance();
+  const saveLook = useLookSave();
   const quotaEvery = useSettingsChange<number>("保存额度读取间隔失败", (n) => setQuotaEvery(n).then((st) => { toast.success("已保存"); return st; }));
   if (q.isPending) return <RegionLoading />;
   if (q.isError) return <RegionError title="读取设置失败" error={q.error} />;
@@ -16,6 +21,15 @@ export function SettingsPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-6">
+      <SettingsSection title="外观">
+        <SettingRow label="外观" hint="登录页与管理页都按这里显示，所有浏览器一致">
+          <ChoiceField label="外观" value={look.theme} onChange={(v) => saveLook({ theme: v as Theme })} choices={[{ value: "system", label: "跟随系统" }, { value: "light", label: "浅色" }, { value: "dark", label: "深色" }]} />
+        </SettingRow>
+        <SettingRow label="强调色" hint="按钮、链接与焦点的颜色；深浅两种主题会各自调整到清晰可读">
+          <AccentPicker value={look.accent} onChange={(v) => saveLook({ accent: v })} />
+        </SettingRow>
+      </SettingsSection>
+
       <SettingsSection title="网络">
         <SettingRow label="代理" htmlFor="proxy" sub="供应商请求与下载经由的代理；留空时使用环境里的代理">
           <TextField id="proxy" className="w-64" value={s.proxy} onCommit={(v) => save("proxy", v)} placeholder={s.proxyNow || "不使用代理"} />

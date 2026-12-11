@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/yetone/magpie/internal/settings"
 	"time"
 )
 
@@ -176,5 +178,28 @@ func TestPageServed(t *testing.T) {
 	}
 	if w := call(t, h, "GET", Prefix, ""); w.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Errorf("framed: %q", w.Header().Get("Content-Security-Policy"))
+	}
+}
+
+// The look is read before signing in, and the page's first paint is drawn
+// in it: the theme on <html>, the accent's colours in its head.
+func TestPageDrawnInTheLook(t *testing.T) {
+	s := settings.Load()
+	s.Theme, s.Accent = "dark", "#16a34a"
+	if err := settings.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	page := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html lang=\"zh-CN\"><head><title>magpie</title></head><body></body></html>")}}
+	h := New(creds, http.NotFoundHandler(), page).Handler()
+	w := call(t, h, "GET", Prefix+"api/appearance", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"theme":"dark"`) || !strings.Contains(w.Body.String(), "--primary:") {
+		t.Fatalf("the look, signed out: %d %s", w.Code, w.Body)
+	}
+	body := call(t, h, "GET", Prefix+"providers", "").Body.String()
+	if !strings.Contains(body, `<html data-theme="dark" class="dark" lang="zh-CN">`) {
+		t.Fatalf("the theme isn't on <html>: %s", body)
+	}
+	if !strings.Contains(body, `<style id="magpie-appearance">:root:not(.dark){--primary:`) || strings.Index(body, "magpie-appearance") > strings.Index(body, "</head>") {
+		t.Fatalf("the accent isn't in the head: %s", body)
 	}
 }

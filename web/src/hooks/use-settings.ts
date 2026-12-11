@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { appearanceKey, type Appearance, type Theme } from "@/api/appearance.api";
 import { getSettings, saveSettings, settingsKey, type SettingsState } from "@/api/settings.api";
 
 export function useSettings() {
@@ -37,4 +38,28 @@ export function useSettingSave() {
     },
   });
   return <K extends Key>(k: K, v: SettingsState[K]) => save.mutate({ [k]: v } as Partial<Record<Key, unknown>>);
+}
+
+// useLookSave saves the page's look, the theme or the accent, to magpie's
+// settings: the theme shows at once, the accent's colours as the server
+// works them out (internal/admin/appearance.go).
+export function useLookSave() {
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (change: { theme?: Theme; accent?: string }) => saveSettings(change),
+    onMutate: (change) => {
+      const was = qc.getQueryData<Appearance>(appearanceKey);
+      if (was && change.theme) qc.setQueryData(appearanceKey, { ...was, theme: change.theme });
+      return { was };
+    },
+    onSuccess: (st) => {
+      qc.setQueryData(settingsKey, st);
+      qc.invalidateQueries({ queryKey: appearanceKey });
+    },
+    onError: (e, _, ctx) => {
+      if (ctx?.was) qc.setQueryData(appearanceKey, ctx.was);
+      toast.error("保存外观失败", { description: e.message });
+    },
+  });
+  return (change: { theme?: Theme; accent?: string }) => save.mutate(change);
 }

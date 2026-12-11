@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // Prefix is where the admin page is served.
@@ -39,8 +40,10 @@ func New(creds Credentials, data http.Handler, page fs.FS) *Admin {
 	a.mux.HandleFunc("POST "+Prefix+"api/login", a.login)
 	a.mux.HandleFunc("POST "+Prefix+"api/logout", a.logout)
 	a.mux.HandleFunc("GET "+Prefix+"api/session", a.signedIn(a.session))
+	// the look, before signing in too: the sign-in page is drawn in it
+	a.mux.HandleFunc("GET "+Prefix+"api/appearance", a.appearance)
 	a.mux.Handle(Prefix+"api/", a.signedIn(http.StripPrefix(strings.TrimSuffix(Prefix, "/"), data).ServeHTTP))
-	a.mux.Handle(Prefix, servePage(page))
+	a.mux.Handle(Prefix, servePage(page, func() appearance { return appearanceOf(settings.Load()) }))
 	return a
 }
 

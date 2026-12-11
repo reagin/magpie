@@ -24,14 +24,20 @@
   --input: var(--border);
   --text-secondary: #4b4b53;
   --ctl: #63636b;
-  --muted: #f1f1f4;
+  --muted: var(--pill);
   --muted-foreground: #85858d;
   --text-faint: #b9b9c2;
   --primary: #4f46e5;
   --primary-soft: #eeedfd;
   --primary-foreground: #ffffff;
-  --secondary: #f1f1f4;
+  --secondary: var(--pill);
   --secondary-foreground: var(--foreground);
+  /* the ink of what is chosen (a switch turned on, the current option and
+     page) and the thumb under it: the text's own until an accent of the
+     user's tints them (internal/admin/appearance.go) */
+  --mark: var(--foreground);
+  --mark-fill: var(--thumb);
+  --selection: #ecebfb;
   --accent: var(--pill);
   --accent-foreground: var(--foreground);
   --success: #189a58;
@@ -66,13 +72,12 @@
   --border-strong: #46464e;
   --text-secondary: #b9b9c1;
   --ctl: #a1a1aa;
-  --muted: #2d2d33;
   --muted-foreground: #9c9ca6;
   --text-faint: #90909a;
   --primary: #a5b4fc;
   --primary-soft: #2b2c47;
   --primary-foreground: #14142a;
-  --secondary: #2d2d33;
+  --selection: #33345a;
   --success: #6fd99b;
   --success-soft: #1e3a2b;
   --warning: #f2b544;
@@ -150,6 +155,9 @@
   --color-primary: var(--primary);
   --color-primary-soft: var(--primary-soft);
   --color-primary-foreground: var(--primary-foreground);
+  --color-mark: var(--mark);
+  --color-mark-fill: var(--mark-fill);
+  --color-selection: var(--selection);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
@@ -179,9 +187,19 @@
   #root {
     height: 100%;
   }
+  /* the theme the settings pick, for the browser's own controls too */
+  :root {
+    color-scheme: light;
+  }
+  :root.dark {
+    color-scheme: dark;
+  }
   body {
     @apply bg-background font-sans text-sm text-foreground antialiased;
     overflow: hidden;
+  }
+  ::selection {
+    background: var(--selection);
   }
   /* scrollbars take no width and show only while needed */
   * {

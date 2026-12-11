@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -18,9 +18,9 @@ import (
 // that names no property says nothing a model can act on, so it is dropped
 // and the first of two same-named tools is kept; a schema without either
 // is not touched, byte for byte.
-func copilotGeminiToolsFit(p provider.Provider, to provider.Protocol, body []byte) []byte {
+func CopilotGeminiFit(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	if to != provider.Chat || p.Account == nil || p.Account.Agent != "copilot" ||
-		!geminiNamed(fastjson.TopGet(body, "model").String()) {
+		!GeminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	tools := fastjson.TopGet(body, "tools")

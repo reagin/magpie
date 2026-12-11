@@ -15,7 +15,7 @@ import (
 // max_completion_tokens, as OpenCode 2.4.4 asks every model there
 // (openai-chat.ts detectMaxTokensField: max_tokens only for DeepSeek's
 // own provider and deepseek.com). magpie's DeepSeek rename
-// (deepseekTokenField) took the body openCodeChatBody had shaped as
+// (toolschema.DeepSeekTokenField) took the body openCodeChatBody had shaped as
 // OpenCode's and sent max_tokens: the one body field that differed from
 // OpenCode's in a recorded side-by-side of deepseek-v4.1-flash-free on
 // 2026-12-04 (both served 200, so it was not what Zen refused). DeepSeek's

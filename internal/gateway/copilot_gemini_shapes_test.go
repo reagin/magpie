@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -115,7 +116,7 @@ func TestCopilotGeminiTakesToolShapes(t *testing.T) {
 // another vendor's body is not touched.
 func TestCopilotGeminiToolShapesLeavesFitSchemas(t *testing.T) {
 	fit := `{"model":"gemini-3.8-flash","tools":[{"type":"function","function":{"name":"t","parameters":{"type":"object","properties":{"n":{"anyOf":[{"type":"string"},{"type":"null"}]},"u":{"oneOf":[{"type":"string"},{"type":"number"}]},"a":{"type":"array","items":{"type":"string"}}}}}}]}`
-	if got := string(copilotGeminiToolShapes(provider.Provider{Account: &provider.Account{Agent: "copilot"}}, provider.Chat, []byte(fit))); got != fit {
+	if got := string(toolschema.CopilotGeminiShapes(provider.Provider{Account: &provider.Account{Agent: "copilot"}}, provider.Chat, []byte(fit))); got != fit {
 		t.Errorf("changed a fit schema: %s", got)
 	}
 }

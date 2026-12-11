@@ -7,6 +7,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -995,5 +996,5 @@ func withToolsDeclared(body []byte) []byte {
 // no position (#5404), and OpenCode's DeepSeek route hides the refusal
 // behind a 422 "Endpoint is unavailable.".
 func deferredOutUpFront(p provider.Provider, to provider.Protocol, body []byte) bool {
-	return isKimi(p, to) || isDeepSeekAnthropic(p, to) || p.IsOpenCode() && strings.Contains(strings.ToLower(modelOf(body)), "deepseek")
+	return toolschema.IsKimi(p, to) || isDeepSeekAnthropic(p, to) || p.IsOpenCode() && strings.Contains(strings.ToLower(modelOf(body)), "deepseek")
 }

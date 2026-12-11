@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 )
 
 // recordedArgs is an encoder that keeps each call's arguments as given.
@@ -57,7 +58,7 @@ func TestCustomToolCallKeepsItsNumbers(t *testing.T) {
 // a function's loses its zero fractions.
 func TestWholeResultLeavesCustomToolsAsTheyCame(t *testing.T) {
 	named := map[string]ir.NamespacedTool{"exec": {Name: "exec", Custom: true}}
-	res := wholeResult(ir.Result{Parts: []ir.Part{
+	res := toolschema.WholeResult(ir.Result{Parts: []ir.Part{
 		{Kind: ir.ToolCall, ID: "call_1", Name: "exec", Args: json.RawMessage(`{"input":"x = "2.0""}`)},
 		{Kind: ir.ToolCall, ID: "call_2", Name: "wait", Args: json.RawMessage(`{"ms":2500.0}`)},
 	}}, named)

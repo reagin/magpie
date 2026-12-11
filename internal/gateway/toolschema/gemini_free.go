@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -21,11 +21,11 @@ import (
 // nested objects in it cut to strings ("boundary":"{strategy:") or made
 // booleans ("workspace":true), through a relay's chat completions to
 // gemini-4-hydrogen (#7363, @JNDliuliuM on X); Copilot's Gemini, which
-// is given properties {} for it (copilot_gemini_shapes.go), answered
+// is given properties {} for it (copilot_shapes.go), answered
 // every such call with "arguments":{} (probed live, gemini-4-hydrogen
 // and gemini-4-argon). Whoever relays a Chat, Responses or Messages body
 // to Gemini turns its schemas into that Schema object, so it is keyed on
-// the model, not the provider, as geminiToolTypes is. Google's own
+// the model, not the provider, as GeminiToolTypes is. Google's own
 // Gemini API, Vertex AI and Code Assist are sent parametersJsonSchema,
 // which takes JSON Schema whole, and their bodies aren't walked.
 //
@@ -94,21 +94,21 @@ func freeObject(s gjson.Result) bool {
 // arguments (property names, "[]" for each of an array's items) and the
 // node itself.
 type freeObjectSpot struct {
-	path      []string
+	Path      []string
 	node      gjson.Result
 	jsonValue bool
 }
 
-// freeArgPath keeps the original schema's value kind beside the path:
+// FreeArgPath keeps the original schema's value kind beside the path:
 // an object schema accepts objects, an unconstrained schema any JSON value.
-type freeArgPath struct {
-	keys      []string
+type FreeArgPath struct {
+	Keys      []string
 	jsonValue bool
 }
 
-// freeObjectSpots lists free objects and unconstrained values under a
+// FreeObjectSpots lists free objects and unconstrained values under a
 // tool's root schema.
-func freeObjectSpots(root gjson.Result) []freeObjectSpot {
+func FreeObjectSpots(root gjson.Result) []freeObjectSpot {
 	var out []freeObjectSpot
 	var walk func(s gjson.Result, path []string, depth int)
 	visit := func(s gjson.Result, path []string, depth int) {
@@ -153,7 +153,7 @@ func geminiFreeObjects(body []byte) []byte {
 			if !root.IsObject() {
 				continue
 			}
-			for _, sp := range freeObjectSpots(root) {
+			for _, sp := range FreeObjectSpots(root) {
 				n := sp.node
 				if n.Index <= 0 || n.Index+len(n.Raw) > len(body) || string(body[n.Index:n.Index+len(n.Raw)]) != n.Raw {
 					continue
@@ -192,28 +192,28 @@ func geminiFreeObjects(body []byte) []byte {
 	return append(out, body[last:]...)
 }
 
-// freeObjectPaths are the JSON-text parameters of each tool the client
+// FreeObjectPaths are the JSON-text parameters of each tool the client
 // declared, by its name, for reading a Gemini model's calls back; nil
 // when there are none.
-func freeObjectPaths(tools []ir.Tool) map[string][]freeArgPath {
-	var out map[string][]freeArgPath
+func FreeObjectPaths(tools []ir.Tool) map[string][]FreeArgPath {
+	var out map[string][]FreeArgPath
 	for _, t := range tools {
 		if len(t.Schema) == 0 {
 			continue
 		}
-		for _, sp := range freeObjectSpots(gjson.ParseBytes(t.Schema)) {
+		for _, sp := range FreeObjectSpots(gjson.ParseBytes(t.Schema)) {
 			if out == nil {
-				out = map[string][]freeArgPath{}
+				out = map[string][]FreeArgPath{}
 			}
-			out[t.Name] = append(out[t.Name], freeArgPath{sp.path, sp.jsonValue})
+			out[t.Name] = append(out[t.Name], FreeArgPath{sp.Path, sp.jsonValue})
 		}
 	}
 	return out
 }
 
-// freeObjectPathsOf is freeObjectPaths for a request body as a client sent
+// FreeObjectPathsOf is FreeObjectPaths for a request body as a client sent
 // it, on any of the three APIs.
-func freeObjectPathsOf(body []byte) map[string][]freeArgPath {
+func FreeObjectPathsOf(body []byte) map[string][]FreeArgPath {
 	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() {
 		return nil
@@ -231,19 +231,19 @@ func freeObjectPathsOf(body []byte) map[string][]freeArgPath {
 		}
 		return true
 	})
-	return freeObjectPaths(list)
+	return FreeObjectPaths(list)
 }
 
-// geminiServed is whether a request for model on p goes to a Gemini
+// GeminiServed is whether a request for model on p goes to a Gemini
 // model, by magpie's id for it or the name it is sent upstream under.
-func geminiServed(wires map[string]string, p provider.Provider, model string) bool {
-	return geminiNamed(model) || geminiNamed(provider.UpstreamNameIn(wires, p.ID, model))
+func GeminiServed(wires map[string]string, p provider.Provider, model string) bool {
+	return GeminiNamed(model) || GeminiNamed(provider.UpstreamNameIn(wires, p.ID, model))
 }
 
-// freeArgs reads JSON text at each tracked path back into the value the
+// FreeArgs reads JSON text at each tracked path back into the value the
 // original schema accepts: an object schema's only a JSON object, an
 // unconstrained one's any JSON value. Everything else stays byte for byte.
-func freeArgs(args string, paths []freeArgPath) string {
+func FreeArgs(args string, paths []FreeArgPath) string {
 	if len(paths) == 0 || !gjson.Valid(args) {
 		return args
 	}
@@ -285,7 +285,7 @@ func freeArgs(args string, paths []freeArgPath) string {
 	}
 	root := gjson.Parse(args)
 	for _, p := range paths {
-		walk(root, p.keys, p.jsonValue)
+		walk(root, p.Keys, p.jsonValue)
 	}
 	if len(reps) == 0 {
 		return args
@@ -305,51 +305,9 @@ func freeArgs(args string, paths []freeArgPath) string {
 	return b.String()
 }
 
-// freeEncoder hands its encoder a Gemini model's reply with each call's
-// free objects read back: the arguments of a call to a tool that has any
-// are held until the call is whole, and said at once.
-type freeEncoder struct {
-	streamEncoder
-	paths []freeArgPath // of the call being held; nil when none is
-	held  strings.Builder
-	open  bool
-	req   *Request
-}
-
-func (e *freeEncoder) event(ev ir.Event) {
-	if ev.Kind == ir.KToolArgs && e.open {
-		e.held.WriteString(ev.Text)
-		return
-	}
-	e.release()
-	if ev.Kind == ir.KToolStart {
-		if ps := e.req.Free[ev.Name]; len(ps) > 0 {
-			e.paths, e.open = ps, true
-		}
-	}
-	e.streamEncoder.event(ev)
-}
-
-func (e *freeEncoder) release() {
-	if !e.open {
-		return
-	}
-	e.open = false
-	text := e.held.String()
-	e.held.Reset()
-	if text != "" {
-		e.streamEncoder.event(ir.Event{Kind: ir.KToolArgs, Text: freeArgs(text, e.paths)})
-	}
-}
-
-func (e *freeEncoder) finish() {
-	e.release()
-	e.streamEncoder.finish()
-}
-
-// freeResult is a Gemini model's whole reply with its calls' free objects
+// FreeResult is a Gemini model's whole reply with its calls' free objects
 // read back.
-func freeResult(res ir.Result, tools map[string][]freeArgPath) ir.Result {
+func FreeResult(res ir.Result, tools map[string][]FreeArgPath) ir.Result {
 	if len(tools) == 0 {
 		return res
 	}
@@ -359,7 +317,7 @@ func freeResult(res ir.Result, tools map[string][]freeArgPath) ir.Result {
 		if p.Kind != ir.ToolCall || len(p.Args) == 0 || len(ps) == 0 {
 			continue
 		}
-		if a := freeArgs(string(p.Args), ps); a != string(p.Args) {
+		if a := FreeArgs(string(p.Args), ps); a != string(p.Args) {
 			if parts == nil {
 				parts = append([]ir.Part(nil), res.Parts...)
 			}
@@ -372,7 +330,7 @@ func freeResult(res ir.Result, tools map[string][]freeArgPath) ir.Result {
 	return res
 }
 
-// freeTidy reads back, in a Gemini model's reply relayed as it came, the
+// FreeTidy reads back, in a Gemini model's reply relayed as it came, the
 // free objects of its calls: Chat's tool_calls, Responses' function_call
 // items and argument deltas, and Messages' tool_use input. A streamed
 // call to a tool with free objects is told with its argument pieces
@@ -380,10 +338,10 @@ func freeResult(res ir.Result, tools map[string][]freeArgPath) ir.Result {
 // at the chunk that ends its choice, Responses' and Messages' in the
 // last delta, held until the event that ends the call. Every other event
 // passes as it came; a reply that isn't a stream is held whole.
-type freeTidy struct {
-	proto provider.Protocol
-	sse   bool
-	tools map[string][]freeArgPath
+type FreeTidy struct {
+	Proto provider.Protocol
+	SSE   bool
+	Tools map[string][]FreeArgPath
 	buf   []byte
 	block []byte // a stream's event so far, to its blank line
 
@@ -400,9 +358,9 @@ type freeHeld struct {
 	post []byte // its data line's end, and the lines after it
 }
 
-func (t *freeTidy) write(b []byte) []byte {
+func (t *FreeTidy) Write(b []byte) []byte {
 	t.buf = append(t.buf, b...)
-	if !t.sse {
+	if !t.SSE {
 		return nil
 	}
 	var out []byte
@@ -423,8 +381,8 @@ func (t *freeTidy) write(b []byte) []byte {
 	return out
 }
 
-func (t *freeTidy) flush() []byte {
-	if !t.sse {
+func (t *FreeTidy) Flush() []byte {
+	if !t.SSE {
 		b := t.buf
 		t.buf = nil
 		if out, ok := t.whole(b); ok {
@@ -443,9 +401,9 @@ func (t *freeTidy) flush() []byte {
 
 // drain is what is still held at the end of a stream: Chat's calls in a
 // chunk of their own, the last deltas with what they held so far.
-func (t *freeTidy) drain() []byte {
+func (t *FreeTidy) drain() []byte {
 	var out []byte
-	if t.proto == provider.Chat && len(t.order) > 0 {
+	if t.Proto == provider.Chat && len(t.order) > 0 {
 		chunk := map[string]any{"object": "chat.completion.chunk", "choices": t.chatHeld("", nil)}
 		if nb, err := fastjson.MarshalPlain(chunk); err == nil {
 			out = append(append(append(out, "data: "...), nb...), "\n\n"...)
@@ -484,10 +442,10 @@ func freeDataOf(b []byte) (from, to int, data []byte, ok bool) {
 
 // event is one stream event, as it goes on: as it came, rewritten, held
 // (nothing), or with what was held before it.
-func (t *freeTidy) event(b []byte) []byte {
+func (t *FreeTidy) event(b []byte) []byte {
 	from, to, data, ok := freeDataOf(b)
 	if !ok || len(data) == 0 || data[0] != '{' {
-		if ok && string(data) == "[DONE]" && t.proto == provider.Chat && len(t.order) > 0 {
+		if ok && string(data) == "[DONE]" && t.Proto == provider.Chat && len(t.order) > 0 {
 			return append(t.drain(), b...)
 		}
 		return append([]byte(nil), b...)
@@ -499,7 +457,7 @@ func (t *freeTidy) event(b []byte) []byte {
 		return append([]byte(nil), b...)
 	}
 	h := &freeHeld{ev: ev, pre: append([]byte(nil), b[:from]...), post: append([]byte(nil), b[to:]...)}
-	switch t.proto {
+	switch t.Proto {
 	case provider.Chat:
 		if !t.chat(ev) {
 			return append([]byte(nil), b...)
@@ -523,7 +481,7 @@ func (h *freeHeld) bytes() []byte {
 	return append(out, h.post...)
 }
 
-func (t *freeTidy) hold(key, name string) {
+func (t *FreeTidy) hold(key, name string) {
 	if t.names == nil {
 		t.names, t.text = map[string]string{}, map[string]*strings.Builder{}
 	}
@@ -534,7 +492,7 @@ func (t *freeTidy) hold(key, name string) {
 	}
 }
 
-func (t *freeTidy) forget(key string) {
+func (t *FreeTidy) forget(key string) {
 	delete(t.names, key)
 	delete(t.text, key)
 	for i, k := range t.order {
@@ -548,7 +506,7 @@ func (t *freeTidy) forget(key string) {
 // chatHeld is the tool_calls deltas of choice ci's held calls ("" for
 // every choice), their whole arguments read back, and forgets them; one
 // choice's list when ci is given, else a list of choices.
-func (t *freeTidy) chatHeld(ci string, into []any) []any {
+func (t *FreeTidy) chatHeld(ci string, into []any) []any {
 	byChoice := map[string][]any{}
 	var choices []string
 	for _, key := range append([]string(nil), t.order...) {
@@ -556,7 +514,7 @@ func (t *freeTidy) chatHeld(ci string, into []any) []any {
 		if ci != "" && c != ci {
 			continue
 		}
-		args := freeArgs(t.text[key].String(), t.tools[t.names[key]])
+		args := FreeArgs(t.text[key].String(), t.Tools[t.names[key]])
 		n, err := strconv.Atoi(idx)
 		var index any = json.Number(idx)
 		if err == nil {
@@ -579,7 +537,7 @@ func (t *freeTidy) chatHeld(ci string, into []any) []any {
 	return out
 }
 
-func (t *freeTidy) chat(ev map[string]any) bool {
+func (t *FreeTidy) chat(ev map[string]any) bool {
 	changed := false
 	choices, _ := ev["choices"].([]any)
 	for _, c := range choices {
@@ -602,7 +560,7 @@ func (t *freeTidy) chat(ev map[string]any) bool {
 					idx = strconv.Itoa(j)
 				}
 				key := ci + "/" + idx
-				if name, _ := fn["name"].(string); name != "" && len(t.tools[name]) > 0 {
+				if name, _ := fn["name"].(string); name != "" && len(t.Tools[name]) > 0 {
 					t.hold(key, name)
 				}
 				if _, held := t.names[key]; !held {
@@ -634,7 +592,7 @@ func (t *freeTidy) chat(ev map[string]any) bool {
 				tm, _ := tc.(map[string]any)
 				fn, _ := tm["function"].(map[string]any)
 				name, _ := fn["name"].(string)
-				if ps := t.tools[name]; fn != nil && len(ps) > 0 && set(fn, "arguments", func(s string) string { return freeArgs(s, ps) }) {
+				if ps := t.Tools[name]; fn != nil && len(ps) > 0 && SetArgs(fn, "arguments", func(s string) string { return FreeArgs(s, ps) }) {
 					changed = true
 				}
 			}
@@ -645,7 +603,7 @@ func (t *freeTidy) chat(ev map[string]any) bool {
 
 // releasePend is the delta held for key, told the call's whole arguments
 // read back when last, else an empty piece.
-func (t *freeTidy) releasePend(key string, last bool) []byte {
+func (t *FreeTidy) releasePend(key string, last bool) []byte {
 	h := t.pend[key]
 	if h == nil {
 		return nil
@@ -653,10 +611,10 @@ func (t *freeTidy) releasePend(key string, last bool) []byte {
 	delete(t.pend, key)
 	text := ""
 	if last {
-		text = freeArgs(t.text[key].String(), t.tools[t.names[key]])
+		text = FreeArgs(t.text[key].String(), t.Tools[t.names[key]])
 	}
 	field := "delta"
-	if t.proto == provider.Anthropic {
+	if t.Proto == provider.Anthropic {
 		if d, _ := h.ev["delta"].(map[string]any); d != nil {
 			d["partial_json"] = text
 		}
@@ -666,7 +624,7 @@ func (t *freeTidy) releasePend(key string, last bool) []byte {
 	return h.bytes()
 }
 
-func (t *freeTidy) holdDelta(key string, h *freeHeld) []byte {
+func (t *FreeTidy) holdDelta(key string, h *freeHeld) []byte {
 	out := t.releasePend(key, false)
 	if t.pend == nil {
 		t.pend = map[string]*freeHeld{}
@@ -675,7 +633,7 @@ func (t *freeTidy) holdDelta(key string, h *freeHeld) []byte {
 	return out
 }
 
-func (t *freeTidy) responses(h *freeHeld, b []byte) []byte {
+func (t *FreeTidy) responses(h *freeHeld, b []byte) []byte {
 	ev := h.ev
 	changed := false
 	item := func(it map[string]any) {
@@ -683,7 +641,7 @@ func (t *freeTidy) responses(h *freeHeld, b []byte) []byte {
 			return
 		}
 		name, _ := it["name"].(string)
-		if ps := t.tools[name]; len(ps) > 0 && set(it, "arguments", func(s string) string { return freeArgs(s, ps) }) {
+		if ps := t.Tools[name]; len(ps) > 0 && SetArgs(it, "arguments", func(s string) string { return FreeArgs(s, ps) }) {
 			changed = true
 		}
 	}
@@ -691,7 +649,7 @@ func (t *freeTidy) responses(h *freeHeld, b []byte) []byte {
 	switch ev["type"] {
 	case "response.output_item.added":
 		if it, _ := ev["item"].(map[string]any); it != nil && it["type"] == "function_call" {
-			if name, _ := it["name"].(string); len(t.tools[name]) > 0 {
+			if name, _ := it["name"].(string); len(t.Tools[name]) > 0 {
 				if id, _ := it["id"].(string); id != "" {
 					t.hold(id, name)
 				}
@@ -717,7 +675,7 @@ func (t *freeTidy) responses(h *freeHeld, b []byte) []byte {
 			t.text[key].WriteString(s)
 		}
 		pre = t.releasePend(key, true)
-		ev["arguments"] = freeArgs(t.text[key].String(), t.tools[t.names[key]])
+		ev["arguments"] = FreeArgs(t.text[key].String(), t.Tools[t.names[key]])
 		t.forgetResp(ev)
 		changed = true
 	}
@@ -742,7 +700,7 @@ func (t *freeTidy) responses(h *freeHeld, b []byte) []byte {
 
 // respKey is the key a Responses argument event's held call is under, ""
 // when it isn't held.
-func (t *freeTidy) respKey(ev map[string]any) string {
+func (t *FreeTidy) respKey(ev map[string]any) string {
 	if id, _ := ev["item_id"].(string); id != "" {
 		if _, held := t.names[id]; held {
 			return id
@@ -754,7 +712,7 @@ func (t *freeTidy) respKey(ev map[string]any) string {
 	return ""
 }
 
-func (t *freeTidy) forgetResp(ev map[string]any) {
+func (t *FreeTidy) forgetResp(ev map[string]any) {
 	id, _ := ev["item_id"].(string)
 	k := "#" + fastjson.Text(ev["output_index"])
 	// both keys share one call's text: the one written to is the one kept
@@ -765,7 +723,7 @@ func (t *freeTidy) forgetResp(ev map[string]any) {
 	}
 }
 
-func (t *freeTidy) anthropic(h *freeHeld, b []byte) []byte {
+func (t *FreeTidy) anthropic(h *freeHeld, b []byte) []byte {
 	ev := h.ev
 	changed := false
 	block := func(bl map[string]any) {
@@ -773,7 +731,7 @@ func (t *freeTidy) anthropic(h *freeHeld, b []byte) []byte {
 			return
 		}
 		name, _ := bl["name"].(string)
-		ps := t.tools[name]
+		ps := t.Tools[name]
 		if len(ps) == 0 {
 			return
 		}
@@ -781,7 +739,7 @@ func (t *freeTidy) anthropic(h *freeHeld, b []byte) []byte {
 		if err != nil {
 			return
 		}
-		if out := freeArgs(string(in), ps); out != string(in) {
+		if out := FreeArgs(string(in), ps); out != string(in) {
 			bl["input"] = json.RawMessage(out)
 			changed = true
 		}
@@ -798,7 +756,7 @@ func (t *freeTidy) anthropic(h *freeHeld, b []byte) []byte {
 		cb, _ := ev["content_block"].(map[string]any)
 		block(cb)
 		if cb != nil && cb["type"] == "tool_use" {
-			if name, _ := cb["name"].(string); len(t.tools[name]) > 0 {
+			if name, _ := cb["name"].(string); len(t.Tools[name]) > 0 {
 				t.hold(key, name)
 			}
 		}
@@ -823,7 +781,7 @@ func (t *freeTidy) anthropic(h *freeHeld, b []byte) []byte {
 
 // whole is a reply that came whole with its calls' free objects read
 // back, and whether that changed it.
-func (t *freeTidy) whole(b []byte) ([]byte, bool) {
+func (t *FreeTidy) whole(b []byte) ([]byte, bool) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	var ev map[string]any
@@ -832,7 +790,7 @@ func (t *freeTidy) whole(b []byte) ([]byte, bool) {
 	}
 	h := &freeHeld{ev: ev}
 	var out []byte
-	switch t.proto {
+	switch t.Proto {
 	case provider.Chat:
 		if !t.chat(ev) {
 			return nil, false
@@ -846,7 +804,7 @@ func (t *freeTidy) whole(b []byte) ([]byte, bool) {
 	if len(out) == 0 {
 		return nil, false
 	}
-	if t.proto != provider.Chat {
+	if t.Proto != provider.Chat {
 		// h.bytes() said it as an event's data line
 		out = bytes.TrimPrefix(out, []byte("data: "))
 	}

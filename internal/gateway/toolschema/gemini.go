@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"strings"
@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
-// geminiToolTypes is body with a type written into each schema of its
+// GeminiToolTypes is body with a type written into each schema of its
 // tools' that has none, for a Gemini model whoever serves it. Vertex AI
 // takes a function declaration's parameters as its own Schema object, whose
 // type is required, and turns the whole request away over one schema
@@ -28,7 +28,7 @@ import (
 // branches have more than one type, or a $ref or union whose types can't
 // be told, is left as it came: no one type is right for it. One that says
 // nothing ({} or only a description) goes as a string of JSON text
-// (geminiToolJSON); a tool's root is an object. "not" and "if" are left
+// (GeminiJSON); a tool's root is an object. "not" and "if" are left
 // alone: a type there would turn the rule round. The type is written in place,
 // after the schema's brace, so the rest of the body and a cache's prefix
 // stay as they were; every other model's body goes as it came.
@@ -39,31 +39,31 @@ import (
 // Google's own Gemini API and Code Assist are sent parametersJsonSchema,
 // which takes JSON Schema whole, and Antigravity its own cut-down schema
 // (plainSchema), so a Gemini-shaped body isn't walked.
-func geminiToolTypes(body []byte) []byte { return geminiTypes(geminiToolJSON(body), false) }
+func GeminiToolTypes(body []byte) []byte { return GeminiTypes(GeminiJSON(body), false) }
 
-// geminiToolJSON is body with the client's own free objects and
-// unconstrained parameters as JSON text (gemini_free_objects.go), for a
+// GeminiJSON is body with the client's own free objects and
+// unconstrained parameters as JSON text (gemini_free.go), for a
 // Gemini model. forwardOnce runs it before a vendor's schema fitting
-// (copilotGeminiToolShapes) adds or flattens nodes, so each one it
+// (CopilotGeminiShapes) adds or flattens nodes, so each one it
 // rewrites is one the client's tools name, and its reply is read back.
-func geminiToolJSON(body []byte) []byte {
-	if !geminiNamed(fastjson.TopGet(body, "model").String()) {
+func GeminiJSON(body []byte) []byte {
+	if !GeminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	return geminiFreeObjects(body)
 }
 
-// geminiTypes is geminiToolTypes, with keepUnions leaving a union node
+// GeminiTypes is GeminiToolTypes, with keepUnions leaving a union node
 // (anyOf or oneOf) without the type written beside it: Copilot's Gemini
 // turns the request away over `type: string` next to a nullable
 // `anyOf: [string, null]` (#4374, isolated by one field in a live request),
 // whatever the union's branches say, so a union goes as its client wrote it.
 // Its branches are typed as ever.
-func geminiTypes(body []byte, keepUnions bool) []byte {
-	if !geminiNamed(fastjson.TopGet(body, "model").String()) {
+func GeminiTypes(body []byte, keepUnions bool) []byte {
+	if !GeminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
-	body = geminiTypeLists(geminiSchemaShapes(body))
+	body = GeminiTypeLists(geminiSchemaShapes(body))
 	tools := fastjson.TopGet(body, "tools")
 	if !tools.IsArray() || tools.Index <= 0 {
 		return body
@@ -80,11 +80,11 @@ func geminiTypes(body []byte, keepUnions bool) []byte {
 	return withTypes(body, ins)
 }
 
-// geminiNamed is whether a model id names a Gemini model: gemini-…, a
+// GeminiNamed is whether a model id names a Gemini model: gemini-…, a
 // relay's or router's vendor/gemini-… (google/gemini-3.8-flash,
 // vertex_ai/gemini-…), or one in a dotted namespace: Databricks AI
 // Gateway serves system.ai.gemini-4-neon (#9460).
-func geminiNamed(id string) bool {
+func GeminiNamed(id string) bool {
 	if i := strings.LastIndexByte(id, '/'); i >= 0 {
 		id = id[i+1:]
 	}

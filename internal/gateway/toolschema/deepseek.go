@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// deepseekToolPatterns normalizes the ECMAScript null escape \0 in tool schemas
+// DeepSeekPatterns normalizes the ECMAScript null escape \0 in tool schemas
 // to the Unicode escape \u0000. DeepSeek's schema validator rejects \0 with:
 // "Invalid schema for function ... is not a 'regex'".
 //
@@ -20,14 +20,14 @@ import (
 // escapes <, > and &, and breaks prompt caching), it finds only the offending
 // "pattern" fields in tool schemas using gjson and splices the normalized string
 // literals in place from the end of the body backwards.
-func deepseekToolPatterns(p provider.Provider, to provider.Protocol, body []byte) []byte {
+func DeepSeekPatterns(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	if p.VendorPreset() != "deepseek" && provider.HostOf(p.Base(to)) != "api.deepseek.com" && p.VendorHost() != "api.deepseek.com" {
 		return body
 	}
 	if !fastjson.BodyHas(body, `\\0`) {
 		return body
 	}
-	return toolPatterns(body, unicodeNullEscape)
+	return toolPatterns(body, UnicodeNullEscape)
 }
 
 // toolPatterns is body with fix applied to every "pattern" of its tools'
@@ -146,7 +146,7 @@ func encodeJSONStringNoHTMLEscape(s string) string {
 	return b.String()
 }
 
-func unicodeNullEscape(pattern string) string {
+func UnicodeNullEscape(pattern string) string {
 	var out strings.Builder
 	for i := 0; i < len(pattern); i++ {
 		if pattern[i] != '\\' || i+1 == len(pattern) {
@@ -179,13 +179,13 @@ func deepseekModel(id string) bool {
 	return strings.HasPrefix(strings.ToLower(id), "deepseek")
 }
 
-// deepseekTokenField names a chat request's reply length max_tokens, the
+// DeepSeekTokenField names a chat request's reply length max_tokens, the
 // field DeepSeek's chat API reads: it has no max_completion_tokens and
 // ignores one, so a client that asks OpenAI's way (DSH's pi-ai with a
 // custom provider) got DeepSeek's default, 8K without thinking (#2355).
 // It is DeepSeek's API whoever serves a DeepSeek model: on a relay's own
 // domain the model named in the body tells (#5030, NOMOAX), as Grok's
-// schema quirk is told by its model (grokModel). Only the key is renamed,
+// schema quirk is told by its model (GrokModel). Only the key is renamed,
 // in place, so the rest of the body keeps its bytes. A request that names
 // max_tokens too goes as it is, since DeepSeek reads that one. Another
 // vendor's chat API is left alone: OpenAI's and Azure's want
@@ -195,7 +195,7 @@ func deepseekModel(id string) bool {
 // detectMaxTokensField names max_tokens for DeepSeek's own provider and
 // deepseek.com, not opencode.ai), and the body openCodeChatBody shapes as
 // OpenCode's goes with it, not renamed after.
-func deepseekTokenField(p provider.Provider, to provider.Protocol, body []byte) []byte {
+func DeepSeekTokenField(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	if provider.OpenCodeURL(p.Base(to)) {
 		return body
 	}

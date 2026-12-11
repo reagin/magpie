@@ -37,6 +37,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -2667,7 +2668,7 @@ func saysLength(status int, body []byte) bool {
 // while the same conversation cut to 798,942 was answered; Copilot counts
 // about 1.2 of the estimate. pi, told it as the vendor's error, never
 // compacted. The same words also answer a tool schema Copilot's Gemini
-// can't take (copilotGeminiToolsFit), on a request of any size, so the
+// can't take (toolschema.CopilotGeminiFit), on a request of any size, so the
 // margin keeps a small request's refusal the vendor's.
 const copilotGeminiMargin = 0.8
 
@@ -2676,7 +2677,7 @@ const copilotGeminiMargin = 0.8
 // wrote it or with the provider's name before it, as the gateway hands it
 // on ("Copilot: invalid request body").
 func copilotGeminiBare(p provider.Provider, model string, status int, body []byte) bool {
-	if status != 400 || p.Account == nil || p.Account.Agent != "copilot" || !geminiNamed(model) {
+	if status != 400 || p.Account == nil || p.Account.Agent != "copilot" || !toolschema.GeminiNamed(model) {
 		return false
 	}
 	said := strings.ToLower(strings.TrimSpace(imagegen.VendorMessage(body)))

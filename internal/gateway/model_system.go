@@ -121,14 +121,14 @@ func addSystemAnthropic(body []byte, text string) []byte {
 	case !s.Exists():
 		return withTopField(body, "system", noteQuoted(text))
 	case s.Type == gjson.Null:
-		return spliced(body, s, noteQuoted(text))
+		return fastjson.Spliced(body, s, noteQuoted(text))
 	case s.Type == gjson.String:
-		return spliced(body, s, noteQuoted(withLine(s.String(), text)))
+		return fastjson.Spliced(body, s, noteQuoted(withLine(s.String(), text)))
 	case s.IsArray():
 		if len(s.Array()) == 0 {
-			return spliced(body, s, noteQuoted(text))
+			return fastjson.Spliced(body, s, noteQuoted(text))
 		}
-		return appended(body, s, noteJSON(map[string]any{"type": "text", "text": "\n\n" + text}))
+		return fastjson.Appended(body, s, noteJSON(map[string]any{"type": "text", "text": "\n\n" + text}))
 	}
 	return body
 }
@@ -151,11 +151,11 @@ func addSystemChat(body []byte, text string) []byte {
 	c := gjson.GetBytes(body, "messages."+strconv.Itoa(last)+".content")
 	switch {
 	case c.Type == gjson.String:
-		return spliced(body, c, noteQuoted(withLine(c.String(), text)))
+		return fastjson.Spliced(body, c, noteQuoted(withLine(c.String(), text)))
 	case c.IsArray():
-		return appended(body, c, noteJSON(map[string]any{"type": "text", "text": "\n\n" + text}))
+		return fastjson.Appended(body, c, noteJSON(map[string]any{"type": "text", "text": "\n\n" + text}))
 	case c.Type == gjson.Null:
-		return spliced(body, c, noteQuoted(text))
+		return fastjson.Spliced(body, c, noteQuoted(text))
 	}
 	return body
 }
@@ -168,7 +168,7 @@ func addSystemResponses(body []byte, text string) []byte {
 	dev := noteJSON(map[string]any{"type": "message", "role": "developer", "content": []any{map[string]any{"type": "input_text", "text": text}}})
 	if in.Type == gjson.String {
 		user := noteJSON(map[string]any{"role": "user", "content": in.String()})
-		return spliced(body, in, []byte("["+string(dev)+","+string(user)+"]"))
+		return fastjson.Spliced(body, in, []byte("["+string(dev)+","+string(user)+"]"))
 	}
 	if !in.IsArray() {
 		return body
@@ -184,10 +184,10 @@ func addSystemResponses(body []byte, text string) []byte {
 		return prepended(body, in, dev)
 	}
 	after := gjson.GetBytes(body, "input."+strconv.Itoa(last))
-	if !at(body, after) {
+	if !fastjson.Located(body, after) {
 		return body
 	}
-	return insertAt(body, after.Index+len(after.Raw), ","+string(dev))
+	return fastjson.InsertAt(body, after.Index+len(after.Raw), ","+string(dev))
 }
 
 func addSystemGemini(body []byte, text string) []byte {
@@ -200,15 +200,15 @@ func addSystemGemini(body []byte, text string) []byte {
 		parts := si.Get("parts")
 		switch {
 		case parts.IsArray() && len(parts.Array()) > 0:
-			return appended(body, parts, noteJSON(map[string]any{"text": "\n\n" + text}))
+			return fastjson.Appended(body, parts, noteJSON(map[string]any{"text": "\n\n" + text}))
 		case parts.IsArray():
-			return appended(body, parts, noteJSON(map[string]any{"text": text}))
+			return fastjson.Appended(body, parts, noteJSON(map[string]any{"text": text}))
 		}
 		return body
 	}
 	for _, key := range []string{"systemInstruction", "system_instruction"} {
 		if si := fastjson.TopGet(body, key); si.Type == gjson.Null && si.Exists() {
-			return spliced(body, si, part)
+			return fastjson.Spliced(body, si, part)
 		}
 	}
 	return withTopField(body, "systemInstruction", part)

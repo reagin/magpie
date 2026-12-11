@@ -136,18 +136,18 @@ func withNoteAnthropic(body []byte) []byte {
 		// (web_search_tool_result, mcp_tool_result…), is told after it
 		c := gjson.GetBytes(body, "messages."+strconv.Itoa(i)+".content")
 		if c.IsArray() && anyHolds(c, func(b gjson.Result) bool { return strings.HasSuffix(b.Get("type").String(), "tool_result") }) {
-			return appended(body, c, textPart("text"))
+			return fastjson.Appended(body, c, textPart("text"))
 		}
 	}
 	switch {
 	case !s.Exists():
 		return withTopField(body, "system", noteQuoted(placeholderNote))
 	case s.Type == gjson.Null:
-		return spliced(body, s, noteQuoted(placeholderNote))
+		return fastjson.Spliced(body, s, noteQuoted(placeholderNote))
 	case s.Type == gjson.String:
-		return spliced(body, s, noteQuoted(withLine(s.String(), placeholderNote)))
+		return fastjson.Spliced(body, s, noteQuoted(withLine(s.String(), placeholderNote)))
 	case s.IsArray():
-		return appended(body, s, textPart("text"))
+		return fastjson.Appended(body, s, textPart("text"))
 	}
 	return body
 }
@@ -183,11 +183,11 @@ func withNoteOnChatMessage(body []byte, i int) []byte {
 	c := gjson.GetBytes(body, "messages."+strconv.Itoa(i)+".content")
 	switch {
 	case c.Type == gjson.String:
-		return spliced(body, c, noteQuoted(withLine(c.String(), placeholderNote)))
+		return fastjson.Spliced(body, c, noteQuoted(withLine(c.String(), placeholderNote)))
 	case c.IsArray():
-		return appended(body, c, textPart("text"))
+		return fastjson.Appended(body, c, textPart("text"))
 	case c.Type == gjson.Null:
-		return spliced(body, c, noteQuoted(placeholderNote))
+		return fastjson.Spliced(body, c, noteQuoted(placeholderNote))
 	}
 	return body
 }
@@ -202,7 +202,7 @@ func withNoteResponses(body []byte) []byte {
 	dev := noteJSON(map[string]any{"type": "message", "role": "developer", "content": []any{map[string]any{"type": "input_text", "text": placeholderNote}}})
 	if in.Type == gjson.String {
 		user := noteJSON(map[string]any{"role": "user", "content": in.String()})
-		return spliced(body, in, []byte("["+string(dev)+","+string(user)+"]"))
+		return fastjson.Spliced(body, in, []byte("["+string(dev)+","+string(user)+"]"))
 	}
 	if !in.IsArray() {
 		return body
@@ -220,20 +220,20 @@ func withNoteResponses(body []byte) []byte {
 	// what it belongs with (a reasoning item before it), told after
 	if isSystemRole(items[i]) || items[i].Get("role").String() == "user" {
 		first := gjson.GetBytes(body, "input."+strconv.Itoa(i))
-		if !at(body, first) {
+		if !fastjson.Located(body, first) {
 			return body
 		}
-		return insertAt(body, first.Index, string(dev)+",")
+		return fastjson.InsertAt(body, first.Index, string(dev)+",")
 	}
 	// after the outputs beside it: a call's run of outputs stays whole
 	for i+1 < len(items) && strings.HasSuffix(items[i+1].Get("type").String(), "_call_output") {
 		i++
 	}
 	last := gjson.GetBytes(body, "input."+strconv.Itoa(i))
-	if !at(body, last) {
+	if !fastjson.Located(body, last) {
 		return body
 	}
-	return insertAt(body, last.Index+len(last.Raw), ","+string(dev))
+	return fastjson.InsertAt(body, last.Index+len(last.Raw), ","+string(dev))
 }
 
 func withNoteGemini(body []byte) []byte {
@@ -253,7 +253,7 @@ func withNoteGemini(body []byte) []byte {
 		if parts.IsArray() && anyHolds(parts, func(p gjson.Result) bool {
 			return p.Get("functionResponse").Exists() || p.Get("function_response").Exists()
 		}) {
-			return appended(body, parts, noteJSON(map[string]any{"text": noteBlock}))
+			return fastjson.Appended(body, parts, noteJSON(map[string]any{"text": noteBlock}))
 		}
 	}
 	own := noteJSON(map[string]any{"parts": []any{map[string]any{"text": placeholderNote}}})
@@ -261,10 +261,10 @@ func withNoteGemini(body []byte) []byte {
 	case !si.Exists():
 		return withTopField(body, key, own)
 	case si.Type == gjson.Null:
-		return spliced(body, si, own)
+		return fastjson.Spliced(body, si, own)
 	}
 	if parts := si.Get("parts"); parts.IsArray() {
-		return appended(body, parts, noteJSON(map[string]any{"text": noteBlock}))
+		return fastjson.Appended(body, parts, noteJSON(map[string]any{"text": noteBlock}))
 	}
 	return body
 }
@@ -285,46 +285,16 @@ func noteJSON(v any) []byte {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
 
-// at says whether r's raw text is where its Index says in body: gjson
-// sets no Index for a value it can't place.
-func at(body []byte, r gjson.Result) bool {
-	return r.Index > 0 && r.Index+len(r.Raw) <= len(body) && string(body[r.Index:r.Index+len(r.Raw)]) == r.Raw
-}
-
-// spliced is body with r's value replaced by v.
-func spliced(body []byte, r gjson.Result, v []byte) []byte {
-	if !at(body, r) {
-		return body
-	}
-	out := make([]byte, 0, len(body)+len(v))
-	out = append(out, body[:r.Index]...)
-	out = append(out, v...)
-	return append(out, body[r.Index+len(r.Raw):]...)
-}
-
-// appended is body with item added at the end of the array r.
-func appended(body []byte, r gjson.Result, item []byte) []byte {
-	if !at(body, r) {
-		return body
-	}
-	end := r.Index + len(r.Raw) - 1 // its ]
-	sep := ","
-	if len(r.Array()) == 0 {
-		sep = ""
-	}
-	return insertAt(body, end, sep+string(item))
-}
-
 // prepended is body with item put first in the array r.
 func prepended(body []byte, r gjson.Result, item []byte) []byte {
-	if !at(body, r) {
+	if !fastjson.Located(body, r) {
 		return body
 	}
 	sep := ","
 	if len(r.Array()) == 0 {
 		sep = ""
 	}
-	return insertAt(body, r.Index+1, string(item)+sep)
+	return fastjson.InsertAt(body, r.Index+1, string(item)+sep)
 }
 
 // withTopField is the object body with a field it doesn't have added
@@ -338,7 +308,7 @@ func withTopField(body []byte, key string, v []byte) []byte {
 	if firstByte(body[i+1:]) == '}' {
 		sep = ""
 	}
-	return insertAt(body, i+1, string(noteQuoted(key))+":"+string(v)+sep)
+	return fastjson.InsertAt(body, i+1, string(noteQuoted(key))+":"+string(v)+sep)
 }
 
 // firstByte is b's first byte that isn't JSON's white space, 0 for none.
@@ -351,11 +321,4 @@ func firstByte(b []byte) byte {
 		}
 	}
 	return 0
-}
-
-func insertAt(body []byte, i int, s string) []byte {
-	out := make([]byte, 0, len(body)+len(s))
-	out = append(out, body[:i]...)
-	out = append(out, s...)
-	return append(out, body[i:]...)
 }

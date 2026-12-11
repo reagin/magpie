@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -149,7 +150,7 @@ func TestCopilotGeminiShapesLeaveOthersAlone(t *testing.T) {
 	body := `{"model":"gemini-3.8-flash","tools":[{"type":"function","function":{"name":"t","parameters":{"type":"object","properties":{"a":{"type":"array"},"x":{"type":"string","anyOf":[{"type":"string"},{"type":"null"}]}}}}}]}`
 	for _, agent := range []string{"claude", ""} {
 		p := provider.Provider{Account: &provider.Account{Agent: agent}}
-		if got := string(copilotGeminiToolShapes(p, provider.Chat, []byte(body))); got != body {
+		if got := string(toolschema.CopilotGeminiShapes(p, provider.Chat, []byte(body))); got != body {
 			t.Errorf("%q changed: %s", agent, got)
 		}
 	}
@@ -428,14 +429,14 @@ func TestCopilotGeminiKeepsNullableUnionsUntyped(t *testing.T) {
 func TestGeminiTypesOtherVendorsKeepTheirs(t *testing.T) {
 	body := []byte(`{"model":"gemini-3.8-flash","tools":[{"type":"function","function":{"name":"f","parameters":{"type":"object","properties":{"p":{"anyOf":[{"type":"string"},{"type":"null"}]}}}}}]}`)
 	other := provider.Provider{Account: &provider.Account{Agent: "claude"}}
-	if copilotGemini(other, body) {
+	if toolschema.CopilotGemini(other, body) {
 		t.Fatal("another provider counted as Copilot")
 	}
-	if got := geminiTypes(body, copilotGemini(other, body)); !strings.Contains(string(got), `"p":{"type":"string","anyOf"`) {
+	if got := toolschema.GeminiTypes(body, toolschema.CopilotGemini(other, body)); !strings.Contains(string(got), `"p":{"type":"string","anyOf"`) {
 		t.Errorf("another vendor's union lost its type: %s", got)
 	}
 	cp := provider.Provider{Account: &provider.Account{Agent: "copilot"}}
-	if got := geminiTypes(body, copilotGemini(cp, body)); strings.Contains(string(got), `"type":"string","anyOf"`) {
+	if got := toolschema.GeminiTypes(body, toolschema.CopilotGemini(cp, body)); strings.Contains(string(got), `"type":"string","anyOf"`) {
 		t.Errorf("Copilot's union was typed: %s", got)
 	}
 }

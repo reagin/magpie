@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -60,7 +61,7 @@ func TestSearchAPIAsksAreLogged(t *testing.T) {
 	ctx := context.WithValue(context.Background(), searchForKey{}, &CallFor{Agent: "claude"})
 	search := func(keys string) {
 		t.Helper()
-		forgetSearchKeys()
+		websearch.ForgetKeys()
 		if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: keys, URL: srv.URL}); err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +135,7 @@ func TestSearchAPIFailureKeepsNoURL(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "brave", Key: "brave-k-0001", URL: srv.URL}); err != nil {
 		t.Fatal(err)
 	}

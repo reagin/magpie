@@ -1,8 +1,10 @@
 package gateway
 
 import (
-	"github.com/yetone/magpie/internal/provider"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/toolschema"
+	"github.com/yetone/magpie/internal/provider"
 
 	"github.com/tidwall/gjson"
 )
@@ -15,7 +17,7 @@ import (
 // function_declarations[19].parameters.properties[display].items: field
 // predicate failed: $type == Type.ARRAY". The tool's literal schema
 // wasn't posted; this is the shape that error and the update that broke it
-// (geminiToolTypes, which typed such a node from its enum) point to.
+// (toolschema.GeminiToolTypes, which typed such a node from its enum) point to.
 const displayItemsAsk = `{"model":"group/gemini-3-8-flash","max_tokens":32,"messages":[{"role":"user","content":"hi"}],
  "tools":[{"name":"show","description":"show rows","input_schema":{"type":"object","properties":{
    "display":{"description":"columns to display","items":{"type":"string"},"enum":["name","size","date"]},
@@ -27,7 +29,7 @@ const displayItemsAsk = `{"model":"group/gemini-3-8-flash","max_tokens":32,"mess
 // from its values, the node went on with items on a string.
 func TestGeminiToolTypesItemsBeforeEnum(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	out := geminiToolTypes([]byte(displayItemsAsk))
+	out := toolschema.GeminiToolTypes([]byte(displayItemsAsk))
 	props := gjson.GetBytes(out, "tools.0.input_schema.properties")
 	if got := props.Get("display.type").String(); got != "array" {
 		t.Errorf("display typed %q, want array: %s", got, props.Get("display").Raw)
@@ -37,7 +39,7 @@ func TestGeminiToolTypesItemsBeforeEnum(t *testing.T) {
 	}
 	// an enum with no items or properties is still typed from its values
 	enum := `{"model":"gemini-3.8-flash","tools":[{"name":"a","input_schema":{"type":"object","properties":{"m":{"enum":["a","b"]}}}}]}`
-	if got := gjson.GetBytes(geminiToolTypes([]byte(enum)), "tools.0.input_schema.properties.m.type").String(); got != "string" {
+	if got := gjson.GetBytes(toolschema.GeminiToolTypes([]byte(enum)), "tools.0.input_schema.properties.m.type").String(); got != "string" {
 		t.Errorf("enum typed %q, want string", got)
 	}
 }
@@ -56,7 +58,7 @@ func TestAntigravityItemsOnlyOnArrays(t *testing.T) {
    "word":{"type":"string","minItems":1,"properties":{"q":{"type":"string"}},"required":["q"]}}}}]}`
 	for name, body := range map[string]string{
 		"as sent":     displayItemsAsk,
-		"local typed": string(geminiToolTypes([]byte(displayItemsAsk))),
+		"local typed": string(toolschema.GeminiToolTypes([]byte(displayItemsAsk))),
 		"older local": older,
 	} {
 		r, err := parseAnthropic([]byte(body))

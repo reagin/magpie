@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"strconv"
+	"strings"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -72,7 +73,7 @@ func importers(src *packages.Package, sub string, moved map[string]movedName) ma
 					if o := q.TypesInfo.Uses[n.Sel]; o != nil {
 						if m, ok := moved[declKey(q.Fset, originOf(o).Pos())]; ok && m.pkgLevel {
 							if inner := q.Types.Scope().Innermost(id.Pos()); inner != nil {
-								if _, hide := inner.LookupParent(sub, id.Pos()); hide != nil {
+								if _, hide := inner.LookupParent(sub, id.Pos()); hide != nil && !isImportOf(hide, src.PkgPath+"/") {
 									fail("%s: %s hides the package %s is qualified with", q.Fset.Position(hide.Pos()), sub, m.name)
 								}
 							}
@@ -108,4 +109,10 @@ func originOf(o types.Object) types.Object {
 		return o.Origin()
 	}
 	return o
+}
+
+// isImportOf is whether o is an import of a package whose path has prefix.
+func isImportOf(o types.Object, prefix string) bool {
+	pn, ok := o.(*types.PkgName)
+	return ok && strings.HasPrefix(pn.Imported().Path(), prefix)
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/privacy/masking"
@@ -443,7 +444,7 @@ type searchKeyJSON struct {
 	Masked string `json:"masked"`
 	Off    bool   `json:"off,omitempty"`
 	// Rest is why the gateway asks it last now, RestUntil until when
-	// (gateway.SearchKeyRest)
+	// (websearch.KeyRest)
 	Rest      string    `json:"rest,omitempty"`
 	RestUntil time.Time `json:"restUntil,omitzero"`
 }
@@ -512,7 +513,7 @@ func searchState(s *settingsJSON) {
 		for _, k := range a.SearchKeys() {
 			kj := searchKeyJSON{Ref: provider.SearchKeyRef(k.Key), Masked: provider.MaskSearchKey(k.Key), Off: k.Off}
 			if !k.Off {
-				kj.Rest, kj.RestUntil = gateway.SearchKeyRest(a.Vendor, k.Key)
+				kj.Rest, kj.RestUntil = websearch.KeyRest(a.Vendor, k.Key)
 			}
 			j.KeyList = append(j.KeyList, kj)
 		}

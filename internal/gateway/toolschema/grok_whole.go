@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -33,31 +33,31 @@ import (
 // the same arguments whether they come whole or in deltas cut anywhere:
 // what the deltas of a call add up to is what its done events say.
 
-// grokModel is whether id, the model as magpie or its upstream names it, is
+// GrokModel is whether id, the model as magpie or its upstream names it, is
 // one of Grok's, under whatever vendor prefix a relay or router gives it
-// (xai/grok-4.5, x-ai/grok-4). Grok's schema quirks (grok_schema.go) are
+// (xai/grok-4.5, x-ai/grok-4). Grok's schema quirks (grok.go) are
 // still Grok's alone; whole floats in calls' arguments are every model's.
-func grokModel(id string) bool {
+func GrokModel(id string) bool {
 	if i := strings.LastIndexByte(id, '/'); i >= 0 {
 		id = id[i+1:]
 	}
 	return strings.HasPrefix(strings.ToLower(id), "grok")
 }
 
-// wholeNums drops the zero fraction of each number in a stream of JSON
+// WholeNums drops the zero fraction of each number in a stream of JSON
 // text, fed to it a piece at a time. It holds only a fraction of zeros
 // (".0", ".00") until it knows whether the number ends there, in which
 // case the fraction is dropped, or goes on (2500.05, 2500.0e3), in which
 // case it is written as it came; so a piece never waits on the next one
 // for anything but such a fraction, and nothing is held at the end.
-type wholeNums struct {
+type WholeNums struct {
 	str, esc bool // in a string, after its backslash
 	num      bool // in a number
 	asIs     bool // the rest of this number goes as written
 	zeros    int  // a fraction of zeros held: its dot, then its zeros
 }
 
-func (n *wholeNums) feed(s string) string {
+func (n *WholeNums) Feed(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		c := s[i]
@@ -105,60 +105,35 @@ func (n *wholeNums) feed(s string) string {
 	return b.String()
 }
 
-// wholeArgs is a call's whole arguments with the zero fraction of each of
+// WholeArgs is a call's whole arguments with the zero fraction of each of
 // their numbers dropped.
-func wholeArgs(s string) string {
+func WholeArgs(s string) string {
 	if !strings.Contains(s, ".") {
 		return s
 	}
-	var n wholeNums
-	return n.feed(s)
-}
-
-// wholeEncoder hands its encoder a reply with the zero fractions dropped
-// from its calls' arguments, streamed in pieces. A call to a custom tool
-// keeps its arguments as they came (customTool).
-type wholeEncoder struct {
-	streamEncoder
-	args  wholeNums
-	named map[string]ir.NamespacedTool // the request's namespaced tools
-	asIs  bool                         // the open call is to a custom tool
-}
-
-func (e *wholeEncoder) event(ev ir.Event) {
-	switch ev.Kind {
-	case ir.KToolStart:
-		e.args, e.asIs = wholeNums{}, customTool(e.named, ev.Name)
-	case ir.KToolArgs:
-		if e.asIs {
-			break
-		}
-		if ev.Text = e.args.feed(ev.Text); ev.Text == "" {
-			return // held: a fraction of zeros the next piece may end
-		}
-	}
-	e.streamEncoder.event(ev)
+	var n WholeNums
+	return n.Feed(s)
 }
 
 // A custom tool's call is left as it came: its arguments hold the tool's
 // free-form input, code or a patch, as one string, not numbers a client
 // reads as integers. A model offered the tool as a function writes quotes
-// in that string it does not escape, and wholeNums, reading the text
+// in that string it does not escape, and WholeNums, reading the text
 // between two of them as outside a string, dropped the zero fractions
 // there: "2.0" in the code reached the tool as "2", "1.0.2" as "1.2".
-func customTool(named map[string]ir.NamespacedTool, name string) bool {
+func CustomTool(named map[string]ir.NamespacedTool, name string) bool {
 	return named[name].Custom
 }
 
-// wholeResult is a whole reply with its calls' arguments' zero fractions
+// WholeResult is a whole reply with its calls' arguments' zero fractions
 // dropped, but for a custom tool's calls.
-func wholeResult(res ir.Result, named map[string]ir.NamespacedTool) ir.Result {
+func WholeResult(res ir.Result, named map[string]ir.NamespacedTool) ir.Result {
 	var parts []ir.Part
 	for i, p := range res.Parts {
-		if p.Kind != ir.ToolCall || len(p.Args) == 0 || customTool(named, p.Name) {
+		if p.Kind != ir.ToolCall || len(p.Args) == 0 || CustomTool(named, p.Name) {
 			continue
 		}
-		if a := wholeArgs(string(p.Args)); a != string(p.Args) {
+		if a := WholeArgs(string(p.Args)); a != string(p.Args) {
 			if parts == nil {
 				parts = append([]ir.Part(nil), res.Parts...)
 			}
@@ -171,21 +146,21 @@ func wholeResult(res ir.Result, named map[string]ir.NamespacedTool) ir.Result {
 	return res
 }
 
-// intTidy drops, in a reply relayed as it came, the zero fractions of its
+// IntTidy drops, in a reply relayed as it came, the zero fractions of its
 // calls' arguments: Responses' function_call items and argument deltas,
 // Chat's tool_calls, and Messages' tool_use input. A stream's lines pass
 // as they came unless one carries arguments that change; a reply that
 // isn't one is held whole and gone through at the end.
-type intTidy struct {
-	proto provider.Protocol
-	sse   bool
+type IntTidy struct {
+	Proto provider.Protocol
+	SSE   bool
 	buf   []byte
-	calls map[string]*wholeNums // a streamed call's arguments so far, by its index or item id
+	calls map[string]*WholeNums // a streamed call's arguments so far, by its index or item id
 }
 
-func (t *intTidy) write(b []byte) []byte {
+func (t *IntTidy) Write(b []byte) []byte {
 	t.buf = append(t.buf, b...)
-	if !t.sse {
+	if !t.SSE {
 		return nil
 	}
 	i := bytes.LastIndexByte(t.buf, '\n')
@@ -197,10 +172,10 @@ func (t *intTidy) write(b []byte) []byte {
 	return out
 }
 
-func (t *intTidy) flush() []byte {
+func (t *IntTidy) Flush() []byte {
 	b := t.buf
 	t.buf = nil
-	if !t.sse {
+	if !t.SSE {
 		// every model's whole reply comes here now: one with no call in
 		// it is said as it came, without being decoded
 		if !t.carries(b) {
@@ -215,8 +190,8 @@ func (t *intTidy) flush() []byte {
 }
 
 // carries is whether b may carry a call's arguments.
-func (t *intTidy) carries(b []byte) bool {
-	switch t.proto {
+func (t *IntTidy) carries(b []byte) bool {
+	switch t.Proto {
 	case provider.Responses:
 		return fastjson.BodyHas(b, `function_call`)
 	case provider.Chat:
@@ -227,7 +202,7 @@ func (t *intTidy) carries(b []byte) bool {
 	return false
 }
 
-func (t *intTidy) lines(b []byte) []byte {
+func (t *IntTidy) lines(b []byte) []byte {
 	if !t.carries(b) {
 		return append([]byte(nil), b...)
 	}
@@ -257,7 +232,7 @@ func (t *intTidy) lines(b []byte) []byte {
 
 // event is an event, or a whole reply, with its calls' arguments' zero
 // fractions dropped, and whether that changed it.
-func (t *intTidy) event(data []byte) ([]byte, bool) {
+func (t *IntTidy) event(data []byte) ([]byte, bool) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber() // the event's own numbers as they came
 	var ev map[string]any
@@ -265,7 +240,7 @@ func (t *intTidy) event(data []byte) ([]byte, bool) {
 		return nil, false
 	}
 	var changed bool
-	switch t.proto {
+	switch t.Proto {
 	case provider.Responses:
 		changed = t.responses(ev)
 	case provider.Chat:
@@ -284,13 +259,13 @@ func (t *intTidy) event(data []byte) ([]byte, bool) {
 }
 
 // stream is the arguments so far of the streamed call at key.
-func (t *intTidy) stream(key string) *wholeNums {
+func (t *IntTidy) stream(key string) *WholeNums {
 	if t.calls == nil {
-		t.calls = map[string]*wholeNums{}
+		t.calls = map[string]*WholeNums{}
 	}
 	n := t.calls[key]
 	if n == nil {
-		n = &wholeNums{}
+		n = &WholeNums{}
 		t.calls[key] = n
 	}
 	return n
@@ -298,7 +273,7 @@ func (t *intTidy) stream(key string) *wholeNums {
 
 // set writes m[k], a string of arguments, through f, and says whether it
 // changed.
-func set(m map[string]any, k string, f func(string) string) bool {
+func SetArgs(m map[string]any, k string, f func(string) string) bool {
 	s, ok := m[k].(string)
 	if !ok {
 		return false
@@ -310,10 +285,10 @@ func set(m map[string]any, k string, f func(string) string) bool {
 	return false
 }
 
-func (t *intTidy) responses(ev map[string]any) bool {
+func (t *IntTidy) responses(ev map[string]any) bool {
 	changed := false
 	item := func(it map[string]any) {
-		if it != nil && it["type"] == "function_call" && set(it, "arguments", wholeArgs) {
+		if it != nil && it["type"] == "function_call" && SetArgs(it, "arguments", WholeArgs) {
 			changed = true
 		}
 	}
@@ -321,13 +296,13 @@ func (t *intTidy) responses(ev map[string]any) bool {
 	item(it)
 	switch ev["type"] {
 	case "response.function_call_arguments.delta":
-		key := callKeyOf(ev)
-		if set(ev, "delta", t.stream(key).feed) {
+		key := CallKey(ev)
+		if SetArgs(ev, "delta", t.stream(key).Feed) {
 			changed = true
 		}
 	case "response.function_call_arguments.done":
-		delete(t.calls, callKeyOf(ev))
-		if set(ev, "arguments", wholeArgs) {
+		delete(t.calls, CallKey(ev))
+		if SetArgs(ev, "arguments", WholeArgs) {
 			changed = true
 		}
 	}
@@ -345,16 +320,16 @@ func (t *intTidy) responses(ev map[string]any) bool {
 	return changed
 }
 
-// callKeyOf is the key a Responses argument event's call is streamed under:
+// CallKey is the key a Responses argument event's call is streamed under:
 // its item id, or where it is in the output.
-func callKeyOf(ev map[string]any) string {
+func CallKey(ev map[string]any) string {
 	if id, _ := ev["item_id"].(string); id != "" {
 		return id
 	}
 	return "#" + fastjson.Text(ev["output_index"])
 }
 
-func (t *intTidy) chat(ev map[string]any) bool {
+func (t *IntTidy) chat(ev map[string]any) bool {
 	changed := false
 	choices, _ := ev["choices"].([]any)
 	for _, c := range choices {
@@ -375,7 +350,7 @@ func (t *intTidy) chat(ev map[string]any) bool {
 				if tm["index"] == nil {
 					idx = strconv.Itoa(j)
 				}
-				if set(fn, "arguments", t.stream(fastjson.Text(cm["index"])+"/"+idx).feed) {
+				if SetArgs(fn, "arguments", t.stream(fastjson.Text(cm["index"])+"/"+idx).Feed) {
 					changed = true
 				}
 			}
@@ -385,7 +360,7 @@ func (t *intTidy) chat(ev map[string]any) bool {
 			calls, _ := m["tool_calls"].([]any)
 			for _, tc := range calls {
 				tm, _ := tc.(map[string]any)
-				if fn, _ := tm["function"].(map[string]any); fn != nil && set(fn, "arguments", wholeArgs) {
+				if fn, _ := tm["function"].(map[string]any); fn != nil && SetArgs(fn, "arguments", WholeArgs) {
 					changed = true
 				}
 			}
@@ -394,7 +369,7 @@ func (t *intTidy) chat(ev map[string]any) bool {
 	return changed
 }
 
-func (t *intTidy) anthropic(ev map[string]any) bool {
+func (t *IntTidy) anthropic(ev map[string]any) bool {
 	changed := false
 	// a whole reply's tool_use blocks, their input an object
 	block := func(b map[string]any) {
@@ -405,7 +380,7 @@ func (t *intTidy) anthropic(ev map[string]any) bool {
 		if err != nil {
 			return
 		}
-		if out := wholeArgs(string(in)); out != string(in) {
+		if out := WholeArgs(string(in)); out != string(in) {
 			b["input"] = json.RawMessage(out)
 			changed = true
 		}
@@ -420,7 +395,7 @@ func (t *intTidy) anthropic(ev map[string]any) bool {
 	// a stream's input, in pieces by the block's index
 	if ev["type"] == "content_block_delta" {
 		if d, _ := ev["delta"].(map[string]any); d != nil && d["type"] == "input_json_delta" {
-			if set(d, "partial_json", t.stream(fastjson.Text(ev["index"])).feed) {
+			if SetArgs(d, "partial_json", t.stream(fastjson.Text(ev["index"])).Feed) {
 				changed = true
 			}
 		}

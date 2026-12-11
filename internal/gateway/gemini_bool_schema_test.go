@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 )
 
 // boolSchemaAsk is han_tiv's case (Discord, v0.1.1982 and v0.1.1989):
@@ -139,7 +140,7 @@ func TestGeminiToolTypesDropsBooleansAndXKeys(t *testing.T) {
 	"properties":{"x-region":{"type":"string","x-mcp-header":"Region"},"rows":{"type":"array","items":{"type":"array","items":true}},
 	"gone":false,"u":{"anyOf":[false,{"type":"string"}]}},"additionalProperties":false}}},
 	{"type":"function","function":{"name":"plain","parameters":{"type":"object",  "properties":{"a":{"type":"string"}}}}}]}`)
-	out := geminiToolTypes(body)
+	out := toolschema.GeminiToolTypes(body)
 	if !json.Valid(out) {
 		t.Fatalf("invalid: %s", out)
 	}
@@ -161,7 +162,7 @@ func TestGeminiToolTypesDropsBooleansAndXKeys(t *testing.T) {
 	}
 	// another model's body goes as it came
 	other := []byte(strings.Replace(string(body), "google/gemini-3.8-flash", "gpt-5.5", 1))
-	if string(geminiToolTypes(other)) != string(other) {
+	if string(toolschema.GeminiToolTypes(other)) != string(other) {
 		t.Error("a non-Gemini body was changed")
 	}
 }

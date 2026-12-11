@@ -17,6 +17,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -2178,7 +2179,7 @@ type anthropicEncoder struct {
 	// cite cuts the text said after a search into lines, each naming a
 	// page found its own block with citations (search_cite.go); cited:
 	// the open text block is such a line's
-	cite  citer
+	cite  websearch.Citer
 	cited bool
 	// req is the client's request, whose estimated prompt message_start
 	// tells when the upstream counted none by then (startUsage)
@@ -2344,7 +2345,7 @@ func (e *anthropicEncoder) event(ev ir.Event) {
 	case ir.KText, ir.KUsage, ir.KStart, ir.KTextSig, ir.KStop, ir.KAlive:
 	default:
 		// anything else ends the text: its last line is said
-		e.cite.flush(e.sayCited)
+		e.cite.Flush(e.sayCited)
 	}
 	switch ev.Kind {
 	case ir.KStart:
@@ -2353,8 +2354,8 @@ func (e *anthropicEncoder) event(ev ir.Event) {
 		if ev.Text == "" {
 			return
 		}
-		if e.cite.on() {
-			e.cite.feed(ev.Text, e.sayCited)
+		if e.cite.On() {
+			e.cite.Feed(ev.Text, e.sayCited)
 			break
 		}
 		e.openBlock(ir.Text, map[string]any{"text": ""})
@@ -2421,7 +2422,7 @@ func (e *anthropicEncoder) event(ev ir.Event) {
 		e.index++
 		e.w.Event("content_block_start", map[string]any{"type": "content_block_start", "index": e.index,
 			"content_block": searchResultBlock(id, ev.Hits)})
-		e.cite.hits = append(e.cite.hits, ev.Hits...)
+		e.cite.Hits = append(e.cite.Hits, ev.Hits...)
 		e.w.Event("content_block_stop", map[string]any{"type": "content_block_stop", "index": e.index})
 		e.index++
 	case ir.KFetch:
@@ -2486,7 +2487,7 @@ func (e *anthropicEncoder) finish() {
 	if !e.started {
 		e.start(ir.Event{})
 	}
-	e.cite.flush(e.sayCited)
+	e.cite.Flush(e.sayCited)
 	e.close()
 	res := e.col.Finish()
 	stop, sequence := anthropicStopOf(res)
@@ -2506,14 +2507,14 @@ func (e *anthropicEncoder) finish() {
 // renderAnthropic is the non-streaming reply.
 func renderAnthropic(res ir.Result, model string) []byte {
 	content := []any{}
-	var cite citer
+	var cite websearch.Citer
 	for _, p := range res.Parts {
 		switch p.Kind {
 		case ir.Text:
 			if p.Text == "" && p.Signature != "" {
 				continue // only Gemini's signature, which is Gemini's
 			}
-			if cite.on() {
+			if cite.On() {
 				content = append(content, citedBlocks(&cite, p.Text)...)
 				continue
 			}
@@ -2538,7 +2539,7 @@ func renderAnthropic(res ir.Result, model string) []byte {
 			content = append(content,
 				map[string]any{"type": "server_tool_use", "id": id, "name": "web_search", "input": map[string]any{"query": p.Text}},
 				searchResultBlock(id, p.Hits))
-			cite.hits = append(cite.hits, p.Hits...)
+			cite.Hits = append(cite.Hits, p.Hits...)
 		case ir.Fetch:
 			id := fetchCardID()
 			content = append(content, fetchCallBlock(id, p.Text, true), fetchResultBlock(id, p.Hits, p.Name))
@@ -2567,7 +2568,7 @@ func renderAnthropic(res ir.Result, model string) []byte {
 
 // citedBlocks are the text blocks of text said after a search, as the
 // stream's sayCited makes them.
-func citedBlocks(c *citer, text string) []any {
+func citedBlocks(c *websearch.Citer, text string) []any {
 	var blocks []any
 	var open map[string]any // the last text block, while it may go on
 	cited := false
@@ -2586,8 +2587,8 @@ func citedBlocks(c *citer, text string) []any {
 		blocks = append(blocks, open)
 		cited = false
 	}
-	c.feed(text, say)
-	c.flush(say)
+	c.Feed(text, say)
+	c.Flush(say)
 	return blocks
 }
 

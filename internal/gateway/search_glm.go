@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -77,7 +78,7 @@ func (s *Server) glmSearch(ctx context.Context, p provider.Provider, query strin
 		pages, err := s.glmSearchKey(ctx, k, query)
 		s.logOwnSearch(ctx, k, provider.ZhipuCodingSearch(k), query, start, len(pages), err)
 		if err == nil {
-			said, hits := pagesSaid(pages)
+			said, hits := websearch.PagesSaid(pages)
 			return said, hits, nil
 		}
 		if len(keys) > 1 {
@@ -92,7 +93,7 @@ func (s *Server) glmSearch(ctx context.Context, p provider.Provider, query strin
 }
 
 // glmSearchKey asks the MCP server with p's key.
-func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query string) ([]foundPage, error) {
+func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query string) ([]websearch.Page, error) {
 	at := provider.ZhipuCodingSearch(p)
 	ctx, cancel := context.WithTimeout(s.metered(p.Via(ctx), p, ""), searchTimeout/2)
 	defer cancel()
@@ -119,7 +120,7 @@ func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query st
 		IsError bool `json:"isError"`
 	}
 	if err := json.Unmarshal(res, &out); err != nil {
-		return nil, fmt.Errorf("unexpected reply: %s", clipText(string(res), 300))
+		return nil, fmt.Errorf("unexpected reply: %s", websearch.Clip(string(res), 300))
 	}
 	var texts []string
 	for _, b := range out.Content {
@@ -128,9 +129,9 @@ func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query st
 		}
 	}
 	if out.IsError {
-		return nil, errors.New(c.masked(clipText(cmp.Or(strings.Join(texts, " "), "the search tool failed"), 500)))
+		return nil, errors.New(c.masked(websearch.Clip(cmp.Or(strings.Join(texts, " "), "the search tool failed"), 500)))
 	}
-	var pages []foundPage
+	var pages []websearch.Page
 	n := searchCount(ctx)
 	for _, t := range texts {
 		pages = append(pages, readGLMSearch(t)...)
@@ -144,7 +145,7 @@ func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query st
 			!strings.HasPrefix(strings.TrimSpace(texts[0]), `"`) {
 			// words, not results: what the tool said instead (a spent
 			// allowance, a refusal)
-			return nil, errors.New(c.masked(clipText(texts[0], 500)))
+			return nil, errors.New(c.masked(websearch.Clip(texts[0], 500)))
 		}
 		return nil, errFoundNothing
 	}
@@ -153,7 +154,7 @@ func (s *Server) glmSearchKey(ctx context.Context, p provider.Provider, query st
 
 // readGLMSearch reads the pages out of the search tool's text (see the
 // top of this file); text that is no such JSON gives none.
-func readGLMSearch(text string) []foundPage {
+func readGLMSearch(text string) []websearch.Page {
 	var v any = text
 	// a JSON string holding the JSON, as the tool may give it
 	for range 3 {
@@ -183,7 +184,7 @@ func readGLMSearch(text string) []foundPage {
 		}
 		return ""
 	}
-	var pages []foundPage
+	var pages []websearch.Page
 	for _, x := range list {
 		o, ok := x.(map[string]any)
 		if !ok {
@@ -193,9 +194,9 @@ func readGLMSearch(text string) []foundPage {
 		if u == "" {
 			continue
 		}
-		title := cmp.Or(searchPlain(str(o, "title", "name")), searchPlain(str(o, "media", "website", "site_name")), u)
+		title := cmp.Or(websearch.Plain(str(o, "title", "name")), websearch.Plain(str(o, "media", "website", "site_name")), u)
 		text := str(o, "content", "summary", "snippet", "description")
-		pages = append(pages, foundPage{Title: title, URL: u, Text: clipText(searchPlain(text), pageText), Age: str(o, "publish_date", "date")})
+		pages = append(pages, websearch.Page{Title: title, URL: u, Text: websearch.Clip(websearch.Plain(text), websearch.PageText), Age: str(o, "publish_date", "date")})
 	}
 	return pages
 }
@@ -319,7 +320,7 @@ func glmReply(res *http.Response, id int) (*mcpMessage, error) {
 		}
 		var m mcpMessage
 		if err := json.Unmarshal(b, &m); err != nil {
-			return nil, fmt.Errorf("not an MCP reply: %s", clipText(string(b), 300))
+			return nil, fmt.Errorf("not an MCP reply: %s", websearch.Clip(string(b), 300))
 		}
 		return &m, nil
 	}

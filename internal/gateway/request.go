@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 )
 
 // Request is a call to a model as the gateway serves it: what the client
@@ -185,10 +186,10 @@ type Request struct {
 
 	// Free is, for a Gemini model, each tool's free objects and untyped
 	// values, by its name: sent as JSON text, they reach the client read
-	// back with their original value kind (gemini_free_objects.go, #7363,
+	// back with their original value kind (toolschema/gemini_free.go, #7363,
 	// #9073). nil once the reply comes from Gemini's own API or Code Assist,
 	// which are sent the schema whole.
-	Free map[string][]freeArgPath
+	Free map[string][]toolschema.FreeArgPath
 }
 
 // systemTexts is each block of the system prompt as the client sent it

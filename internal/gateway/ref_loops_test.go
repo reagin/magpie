@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -42,11 +43,11 @@ func asJSON(t *testing.T, s string) any {
 	return v
 }
 
-// breaks is refLoopsBroken on schema, checked to leave its input alone.
+// breaks is toolschema.RefLoopsBroken on schema, checked to leave its input alone.
 func breaks(t *testing.T, schema string) (string, bool) {
 	t.Helper()
 	in := []byte(schema)
-	out, changed := refLoopsBroken(in, newRefWork())
+	out, changed := toolschema.RefLoopsBroken(in, toolschema.NewRefWork())
 	if string(in) != schema {
 		t.Fatalf("the caller's bytes were written: %s", in)
 	}
@@ -289,12 +290,12 @@ func TestRefLoopsBrokenInBuiltRequests(t *testing.T) {
 	}
 }
 
-// googleToolRefLoops writes only the schemas it breaks, and gives every
+// toolschema.GoogleRefLoops writes only the schemas it breaks, and gives every
 // other body back as it came.
 func TestGoogleToolRefLoopsBody(t *testing.T) {
 	fine := `{"type":"object","properties":{"a":{"$ref":"#/$defs/a"}},"$defs":{"a":{"type":"string"}}}`
 	body := fmt.Sprintf(`{"contents":[{"role":"user","parts":[{"text":"x"}]}],"tools":[{"functionDeclarations":[{"name":"a","parametersJsonSchema":%s},{"name":"b","parametersJsonSchema":%s}]}],"generationConfig":{"thinkingConfig":{"thinkingLevel":"high"}}}`, fine, zodJSONTool)
-	out := googleToolRefLoops(provider.Gemini, []byte(body))
+	out := toolschema.GoogleRefLoops(provider.Gemini, []byte(body))
 	if loopAt(gjson.GetBytes(out, "tools.0.functionDeclarations.1.parametersJsonSchema")) {
 		t.Errorf("the loop went: %s", out)
 	}
@@ -306,13 +307,13 @@ func TestGoogleToolRefLoopsBody(t *testing.T) {
 		`{"tools":"x"}`,
 		`{"tools":[null,1,{"functionDeclarations":[null,{"name":"n"}]}],"x":"$ref"}`,
 	} {
-		if got := googleToolRefLoops(provider.Gemini, []byte(b)); string(got) != b {
+		if got := toolschema.GoogleRefLoops(provider.Gemini, []byte(b)); string(got) != b {
 			t.Errorf("went as\n%s\nwant\n%s", got, b)
 		}
 	}
 	// a Chat body for a model no one calls Gemini goes as it came
 	chat := `{"model":"gpt-5.5","tools":[{"type":"function","function":{"name":"x","parameters":` + zodJSONTool + `}}]}`
-	if got := googleToolRefLoops(provider.Chat, []byte(chat)); string(got) != chat {
+	if got := toolschema.GoogleRefLoops(provider.Chat, []byte(chat)); string(got) != chat {
 		t.Errorf("gpt's body changed: %s", got)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -44,7 +45,7 @@ func readerPlugged(t *testing.T, reads bool) {
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: readerID, Key: "spent-key-0001,good-key-0003"}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(forgetSearchKeys)
+	t.Cleanup(websearch.ForgetKeys)
 }
 
 // pickReader saves Settings' Read pages with.
@@ -184,7 +185,7 @@ func TestPageReaderFallsBackToOwnFetch(t *testing.T) {
 		if isErr || !strings.HasSuffix(got, "\n\nread by magpie") || !*hit || len(*asked) == 0 {
 			t.Fatalf("fell back: %v %q hit %v asked %q", isErr, got, *hit, *asked)
 		}
-		forgetSearchKeys()
+		websearch.ForgetKeys()
 	}
 }
 

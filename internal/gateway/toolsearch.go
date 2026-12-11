@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -361,11 +362,11 @@ func searchCall(it map[string]any) bool {
 }
 
 // searchCallArgs is a tool_search_call's arguments, args with the zero
-// fraction of each whole number dropped (wholeArgs): Codex reads its limit
+// fraction of each whole number dropped (toolschema.WholeArgs): Codex reads its limit
 // as usize though the schema says number, and turns away "8.0" (#7019). In
-// passthrough searchTidy makes the call before intTidy runs, and the call's
-// arguments are then an object intTidy doesn't read, so both builders
+// passthrough searchTidy makes the call before toolschema.IntTidy runs, and the call's
+// arguments are then an object toolschema.IntTidy doesn't read, so both builders
 // (searchCall, callTo) drop the fraction here.
 func searchCallArgs(args string) json.RawMessage {
-	return ir.ParseArgs(wholeArgs(args))
+	return ir.ParseArgs(toolschema.WholeArgs(args))
 }

@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -39,7 +39,7 @@ import (
 // required even under a nullable anyOf, and anyOf / oneOf / allOf branches
 // and a $ref pass the loop on.
 //
-// refLoopsBroken finds each loop with nothing in it that ends it and
+// RefLoopsBroken finds each loop with nothing in it that ends it and
 // changes one step of it, the least it can, until none is left:
 //  1. a required property: it leaves the object's required;
 //  2. array items: the array's minItems goes;
@@ -57,7 +57,7 @@ import (
 // forwardOnce, for a Gemini-shaped body relayed as it came (Gemini CLI or
 // the Interactions API to a Gemini API or Vertex AI) and for a Gemini
 // model's Chat, Responses or Messages body, which a relay turns into
-// Vertex's request (as geminiToolTypes). Antigravity's plainSchema
+// Vertex's request (as GeminiToolTypes). Antigravity's plainSchema
 // inlines every $ref, so it has none to loop.
 
 const (
@@ -370,17 +370,17 @@ const refWorkMost = 2_000_000
 // refWork is what is left of a request's refWorkMost.
 type refWork struct{ left int }
 
-func newRefWork() *refWork { return &refWork{left: refWorkMost} }
+func NewRefWork() *refWork { return &refWork{left: refWorkMost} }
 
 func (w *refWork) spend(n int) { w.left -= n }
 
 func (w *refWork) out() bool { return w.left < 0 }
 
-// refLoopsBroken is schema with every loop Vertex turns away broken, and
+// RefLoopsBroken is schema with every loop Vertex turns away broken, and
 // whether it changed. A schema with no such loop, that isn't an object of
 // JSON, or whose look ran past w, is given back as it came; the caller's
 // bytes are never written.
-func refLoopsBroken(schema []byte, w *refWork) ([]byte, bool) {
+func RefLoopsBroken(schema []byte, w *refWork) ([]byte, bool) {
 	if !bytes.Contains(schema, []byte(`"$ref"`)) {
 		return schema, false
 	}
@@ -430,21 +430,21 @@ func refLoopsBroken(schema []byte, w *refWork) ([]byte, bool) {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), true
 }
 
-// refLoopsRaw is refLoopsBroken for a schema held as json.RawMessage.
-func refLoopsRaw(schema json.RawMessage, w *refWork) json.RawMessage {
-	out, _ := refLoopsBroken(schema, w)
+// RefLoopsRaw is RefLoopsBroken for a schema held as json.RawMessage.
+func RefLoopsRaw(schema json.RawMessage, w *refWork) json.RawMessage {
+	out, _ := RefLoopsBroken(schema, w)
 	return out
 }
 
-// googleToolRefLoops is body with every tool schema's loops broken, for a
+// GoogleRefLoops is body with every tool schema's loops broken, for a
 // request that reaches Google's: any to a Gemini API or Vertex AI
 // (functionDeclarations' parametersJsonSchema or parameters, in either
 // spelling), and a Gemini model's Chat, Responses or Messages body, which
 // a relay turns into Vertex's request. Only the schemas that change are
 // written; the rest of the body goes as it came, and so does every other
 // request.
-func googleToolRefLoops(to provider.Protocol, body []byte) []byte {
-	if to != provider.Gemini && !geminiNamed(fastjson.TopGet(body, "model").String()) {
+func GoogleRefLoops(to provider.Protocol, body []byte) []byte {
+	if to != provider.Gemini && !GeminiNamed(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	if !fastjson.BodyHas(body, `"$ref"`) {
@@ -459,12 +459,12 @@ func googleToolRefLoops(to provider.Protocol, body []byte) []byte {
 		raw []byte
 	}
 	var cuts []cut
-	w := newRefWork()
+	w := NewRefWork()
 	try := func(s gjson.Result) {
-		if !s.IsObject() || !at(body, s) {
+		if !s.IsObject() || !fastjson.Located(body, s) {
 			return
 		}
-		if raw, changed := refLoopsBroken([]byte(s.Raw), w); changed {
+		if raw, changed := RefLoopsBroken([]byte(s.Raw), w); changed {
 			cuts = append(cuts, cut{s, raw})
 		}
 	}
@@ -490,7 +490,7 @@ func googleToolRefLoops(to provider.Protocol, body []byte) []byte {
 	// the last first, so each one's place in body still holds
 	sort.Slice(cuts, func(i, j int) bool { return cuts[i].r.Index > cuts[j].r.Index })
 	for _, c := range cuts {
-		body = spliced(body, c.r, c.raw)
+		body = fastjson.Spliced(body, c.r, c.raw)
 	}
 	return body
 }

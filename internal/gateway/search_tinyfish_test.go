@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -86,11 +87,11 @@ func TestTinyFishSearchAPI(t *testing.T) {
 		status, reply = c.status, []byte(c.body)
 		mu.Unlock()
 		_, err := s.askSearchAPI(context.Background(), a, "q")
-		var r searchRefused
-		if !errors.As(err, &r) || r.status != c.status || !strings.Contains(err.Error(), c.said) || strings.Contains(err.Error(), key) {
+		var r websearch.Refused
+		if !errors.As(err, &r) || r.Status != c.status || !strings.Contains(err.Error(), c.said) || strings.Contains(err.Error(), key) {
 			t.Fatalf("%d: %#v", c.status, err)
 		}
-		if _, why := searchRestFor("tinyfish", c.status, "", time.Now()); why != c.why {
+		if _, why := websearch.RestFor("tinyfish", c.status, "", time.Now()); why != c.why {
 			t.Errorf("%d rests as %q", c.status, why)
 		}
 	}

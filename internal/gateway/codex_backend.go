@@ -398,7 +398,7 @@ func summaryUnder(body []byte, limit int64) []byte {
 	size := int64(len(body))
 	add := func(value gjson.Result, replacement string) {
 		end := value.Index + len(value.Raw)
-		if len(replacement) >= len(value.Raw) || !at(body, value) {
+		if len(replacement) >= len(value.Raw) || !fastjson.Located(body, value) {
 			return
 		}
 		edits = append(edits, span{value.Index, end, replacement})

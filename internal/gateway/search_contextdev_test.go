@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -98,7 +99,7 @@ func TestContextDevSearchAPI(t *testing.T) {
 	if _, err := s.askSearchAPI(context.Background(), a, strings.Repeat("搜", 600)); err != nil {
 		t.Fatal(err)
 	}
-	if q, _ := last().body["query"].(string); utf8.RuneCountInString(q) != contextDevQueryMax {
+	if q, _ := last().body["query"].(string); utf8.RuneCountInString(q) != websearch.ContextDevQueryMax {
 		t.Fatalf("query of %d characters sent", utf8.RuneCountInString(q))
 	}
 
@@ -153,12 +154,12 @@ func TestContextDevSearchAPI(t *testing.T) {
 		if c.api.Key == "" && strings.Contains(err.Error(), "API key is") {
 			t.Fatalf("%s blames a key it wasn't sent: %v", c.name, err)
 		}
-		var r searchRefused
-		if refused := errors.As(err, &r); refused != (c.why != "") || refused && (r.status != c.status || r.retryAfter != c.retry) {
+		var r websearch.Refused
+		if refused := errors.As(err, &r); refused != (c.why != "") || refused && (r.Status != c.status || r.RetryAfter != c.retry) {
 			t.Fatalf("%s: %#v", c.name, err)
 		}
 		if c.why != "" {
-			if _, why := searchRestFor("contextdev", r.status, r.retryAfter, time.Now()); why != c.why {
+			if _, why := websearch.RestFor("contextdev", r.Status, r.RetryAfter, time.Now()); why != c.why {
 				t.Errorf("%s rests as %q", c.name, why)
 			}
 		}

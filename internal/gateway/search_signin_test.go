@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -109,10 +110,10 @@ func TestPluginSearchSignsIn(t *testing.T) {
 		t.Fatalf("signed in: %q %+v %v", said, hits, err)
 	}
 	// the rate limit rested a for search alone
-	if r, ok := searchKeyRest(seek.ID, searchAccountID(cs[0].p), time.Now()); !ok || r.Why != "rate limited" {
+	if r, ok := websearch.RestOf(seek.ID, searchAccountID(cs[0].p), time.Now()); !ok || r.Why != "rate limited" {
 		t.Errorf("a's search rest: %+v %v", r, ok)
 	}
-	if _, ok := searchKeyRest(seek.ID, searchAccountID(cs[1].p), time.Now()); ok {
+	if _, ok := websearch.RestOf(seek.ID, searchAccountID(cs[1].p), time.Now()); ok {
 		t.Error("b rests, having answered")
 	}
 	for _, c := range accountsOn(*p, "") {
@@ -145,7 +146,7 @@ func TestPluginSearchSignsIn(t *testing.T) {
 	if err := provider.SetLoginOn("plugin:seekco", "b@seek", false); err != nil {
 		t.Fatal(err)
 	}
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if _, hits, err := s.apiSearch(ctx, "go"); err != nil || len(hits) != 1 || hits[0].Title != "k9 undefined" {
 		t.Fatalf("a alone, rate limited: %+v %v", hits, err)
 	}

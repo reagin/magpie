@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -754,7 +755,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 
 	if len(r.Tools) > 0 && r.ToolChoice != "none" {
 		var decls []map[string]any
-		w := newRefWork() // one bound for the request's schemas together
+		w := toolschema.NewRefWork() // one bound for the request's schemas together
 		for _, t := range r.Tools {
 			d := map[string]any{"name": geminiFuncName(t.Name)}
 			if t.Description != "" {
@@ -769,7 +770,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 			} else {
 				// with the $ref loops Vertex AI turns away broken
 				// (ref_loops.go, #9463)
-				d["parametersJsonSchema"] = refLoopsRaw(schema, w)
+				d["parametersJsonSchema"] = toolschema.RefLoopsRaw(schema, w)
 			}
 			decls = append(decls, d)
 		}

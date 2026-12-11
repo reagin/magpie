@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -153,7 +154,7 @@ func (s *Server) askReader(ctx context.Context, a provider.SearchAPI, v provider
 		ids[i] = t.id
 	}
 	var errs []error
-	for _, i := range searchKeyOrder(pick, ids, time.Now()) {
+	for _, i := range websearch.KeyOrder(pick, ids, time.Now()) {
 		t := tries[i]
 		c := ctx
 		if t.p != nil {
@@ -167,10 +168,10 @@ func (s *Server) askReader(ctx context.Context, a provider.SearchAPI, v provider
 		rec := usage.Record{Kind: kindWebFetch, Requested: a.Name()}
 		switch {
 		case t.account != "":
-			rec.ProviderKeyID, rec.ProviderKeyName = searchKeyID(a.Vendor, t.id), t.user
+			rec.ProviderKeyID, rec.ProviderKeyName = websearch.KeyID(a.Vendor, t.id), t.user
 		case t.key != "":
 			rec.Host = provider.HostOf(a.Base())
-			rec.ProviderKeyID, rec.ProviderKeyName = searchKeyID(a.Vendor, t.key), provider.MaskSearchKey(t.key)
+			rec.ProviderKeyID, rec.ProviderKeyName = websearch.KeyID(a.Vendor, t.key), provider.MaskSearchKey(t.key)
 		default:
 			rec.Host = provider.HostOf(a.Base())
 		}
@@ -180,20 +181,20 @@ func (s *Server) askReader(ctx context.Context, a provider.SearchAPI, v provider
 		}
 		s.logSearch(c, rec, page, start, found, err)
 		if err == nil {
-			wakeSearchKey(a.Vendor, t.id)
+			websearch.WakeKey(a.Vendor, t.id)
 			return got, nil
 		}
-		var r searchRefused
+		var r websearch.Refused
 		refused := errors.As(err, &r)
 		if refused && t.id != "" {
-			d, why := searchRestFor(a.Vendor, r.status, r.retryAfter, time.Now())
-			restSearchKey(a.Vendor, t.id, d, why, time.Now())
+			d, why := websearch.RestFor(a.Vendor, r.Status, r.RetryAfter, time.Now())
+			websearch.RestKey(a.Vendor, t.id, d, why, time.Now())
 		}
 		if len(tries) > 1 {
 			if t.account != "" {
 				err = fmt.Errorf("account %s: %w", t.p.AccountShown(t.user), err)
 			} else {
-				err = fmt.Errorf("%s: %w", keyLabel(i, t.key), err)
+				err = fmt.Errorf("%s: %w", websearch.KeyLabel(i, t.key), err)
 			}
 		}
 		errs = append(errs, err)
@@ -235,8 +236,8 @@ func (s *Server) askPluginRead(ctx context.Context, a provider.SearchAPI, v prov
 			if t.key != "" {
 				msg = strings.ReplaceAll(msg, t.key, provider.MaskSearchKey(t.key))
 			}
-			if keyRefusal(r.Status) {
-				return got, searchRefused{r.Status, msg, r.RetryAfter}
+			if websearch.KeyRefusal(r.Status) {
+				return got, websearch.Refused{Status: r.Status, Msg: msg, RetryAfter: r.RetryAfter}
 			}
 			return got, errors.New(msg)
 		}

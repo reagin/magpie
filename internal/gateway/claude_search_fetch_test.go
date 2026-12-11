@@ -20,6 +20,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -40,7 +41,7 @@ func TestClaudeSearchFetchOfferMatrix(t *testing.T) {
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-good-0001", URL: tavily.URL}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(forgetSearchKeys)
+	t.Cleanup(websearch.ForgetKeys)
 
 	dir := t.TempDir()
 	ownOut := filepath.Join(dir, "got-own")
@@ -608,7 +609,7 @@ wait
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-good-0001", URL: tavily.URL}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(forgetSearchKeys)
+	t.Cleanup(websearch.ForgetKeys)
 	st := settings.Load()
 	st.SearchAll = true
 	st.Searcher = "off"

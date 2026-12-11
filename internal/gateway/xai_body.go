@@ -238,7 +238,7 @@ func toolsRequiredFilled(body []byte) []byte {
 	if err != nil {
 		return body
 	}
-	return spliced(body, r, out)
+	return fastjson.Spliced(body, r, out)
 }
 
 // Where a JSON Schema holds schemas of its own: a keyword's value is one,

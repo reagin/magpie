@@ -17,7 +17,8 @@ import (
 // and parent.New inside the new one. Only names that read as identifiers
 // (camelCase, or with a digit) are rewritten bare, never an English word.
 func rewriteComments(dir, sub string, mapping map[string]string, in []string) int {
-	parent := filepath.Base(dir)
+	absDir, _ := filepath.Abs(dir)
+	parent := filepath.Base(absDir)
 	inside := filepath.Join(dir, sub)
 	sub = filepath.Base(sub)
 	moved, ups, qualified := map[string]string{}, map[string]string{}, map[string]string{}

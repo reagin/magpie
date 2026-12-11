@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -40,7 +41,7 @@ type SearchKeyQuota struct {
 	UsedUp bool `json:"usedUp,omitempty"`
 	// Err is why it couldn't be read: Known is false
 	Err string `json:"err,omitempty"`
-	// Resting is why searches ask the key last now (searchKeyOrder), and
+	// Resting is why searches ask the key last now (websearch.KeyOrder), and
 	// RestUntil until when; "" when they don't
 	Resting   string    `json:"resting,omitempty"`
 	RestUntil time.Time `json:"restUntil,omitzero"`
@@ -124,7 +125,7 @@ type keptQuota struct {
 	q  SearchKeyQuota
 }
 
-// searchQuotas is, by searchKeyID, the last quota read of each key.
+// searchQuotas is, by websearch.KeyID, the last quota read of each key.
 var searchQuotas sync.Map
 
 // quotaClient asks for quotas through the proxy settings searches use.
@@ -154,7 +155,7 @@ func SearchQuotas(ctx context.Context, a provider.SearchAPI, fresh bool) []Searc
 	wg.Wait()
 	now := time.Now()
 	for i, k := range keys {
-		if r, ok := searchKeyRest(a.Vendor, k, now); ok {
+		if r, ok := websearch.RestOf(a.Vendor, k, now); ok {
 			out[i].Resting, out[i].RestUntil = r.Why, r.Until
 		}
 	}
@@ -163,7 +164,7 @@ func SearchQuotas(ctx context.Context, a provider.SearchAPI, fresh bool) []Searc
 
 // searchQuota is one key's quota, read or kept.
 func searchQuota(ctx context.Context, a provider.SearchAPI, key string, fresh bool) SearchKeyQuota {
-	id := searchKeyID(a.Vendor+" "+a.Base(), key)
+	id := websearch.KeyID(a.Vendor+" "+a.Base(), key)
 	if v, ok := searchQuotas.Load(id); ok && !fresh && time.Since(v.(keptQuota).at) < searchQuotaKeep {
 		return v.(keptQuota).q
 	}
@@ -176,10 +177,10 @@ func searchQuota(ctx context.Context, a provider.SearchAPI, key string, fresh bo
 	searchQuotas.Store(id, keptQuota{time.Now(), q})
 	switch {
 	case q.UsedUp:
-		restSearchKey(a.Vendor, key, outOfCreditRest, "used up", time.Now())
+		websearch.RestKey(a.Vendor, key, websearch.OutOfCreditRest, "used up", time.Now())
 	case q.Known:
-		if r, ok := searchKeyRest(a.Vendor, key, time.Now()); ok && (r.Why == "used up" || r.Why == "out of credit") {
-			wakeSearchKey(a.Vendor, key)
+		if r, ok := websearch.RestOf(a.Vendor, key, time.Now()); ok && (r.Why == "used up" || r.Why == "out of credit") {
+			websearch.WakeKey(a.Vendor, key)
 		}
 	}
 	return q

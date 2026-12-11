@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -218,7 +219,7 @@ func TestCitesOnlyTheWholeURL(t *testing.T) {
 		"no address":                           nil,
 	} {
 		var got []string
-		for _, c := range citesOf(line, hits) {
+		for _, c := range websearch.CitesOf(line, hits) {
 			got = append(got, c["url"].(string))
 		}
 		if !reflect.DeepEqual(got, want) {

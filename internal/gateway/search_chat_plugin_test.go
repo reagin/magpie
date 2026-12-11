@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -140,7 +141,7 @@ func TestChatOnlyPluginSearchesWhenSaid(t *testing.T) {
 	}))
 	defer tavily.Close()
 
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-good-0001", URL: tavily.URL}); err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +265,7 @@ func TestChatPluginWithoutSearchesAndCustomRelayUnchanged(t *testing.T) {
 		io.WriteString(w, `{"query":"x","results":[{"title":"Go","url":"https://go.dev/dl/","content":"go1.27.1","score":0.9}]}`)
 	}))
 	defer tavily.Close()
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-good-0001", URL: tavily.URL}); err != nil {
 		t.Fatal(err)
 	}

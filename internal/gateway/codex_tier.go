@@ -115,5 +115,5 @@ func withServiceTier(body []byte, tier string) []byte {
 	if j := fastjson.SkipSpace(b, i+1); j < len(b) && b[j] == '}' {
 		sep = ""
 	}
-	return insertAt(b, i+1, `"`+tierField+`":`+string(want)+sep)
+	return fastjson.InsertAt(b, i+1, `"`+tierField+`":`+string(want)+sep)
 }

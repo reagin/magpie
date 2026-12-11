@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"strings"
@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// grokToolPatterns is body with each "pattern" in its tools' schemas
+// GrokPatterns is body with each "pattern" in its tools' schemas
 // spelled so a Rust regex reads it as the ECMAScript regex JSON Schema
 // says it is. xAI turns away a tool whose pattern Rust's regex syntax
 // can't parse, and there a "[" inside a character class opens a nested
@@ -19,16 +19,16 @@ import (
 // grok-4.6 through a relay). Such a character is escaped instead, which is
 // the same character to ECMAScript.
 //
-// It is Grok's whoever serves it (grokModel), the model named in the body
+// It is Grok's whoever serves it (GrokModel), the model named in the body
 // as it goes upstream, or xAI's own API; every other model's tools go as
 // they came.
-func grokToolPatterns(p provider.Provider, to provider.Protocol, body []byte) []byte {
+func GrokPatterns(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	// the cheap look first: most requests hold no pattern, and finding the
 	// model walks the whole body when it comes after the conversation
 	if !fastjson.BodyHas(body, `"pattern"`) {
 		return body
 	}
-	if p.VendorHost() != "api.x.ai" && !grokModel(fastjson.TopGet(body, "model").String()) {
+	if p.VendorHost() != "api.x.ai" && !GrokModel(fastjson.TopGet(body, "model").String()) {
 		return body
 	}
 	return toolPatterns(body, ecmaClassForRust)

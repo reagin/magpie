@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -314,7 +315,7 @@ func TestDeepSeekSearchAPI(t *testing.T) {
 	if got[0]["query"] != "latest go" || got[0]["count"] != float64(searchHits) || len(got[0]) != 2 {
 		t.Fatalf("body %v", got[0])
 	}
-	if q, _ := got[1]["query"].(string); q != strings.Repeat("搜", deepseekQueryMax) {
+	if q, _ := got[1]["query"].(string); q != strings.Repeat("搜", websearch.DeepSeekQueryMax) {
 		t.Fatalf("a long query went as %d characters", len([]rune(q)))
 	}
 	for _, c := range []struct {
@@ -325,11 +326,11 @@ func TestDeepSeekSearchAPI(t *testing.T) {
 		status = c.status
 		mu.Unlock()
 		_, err := s.askSearchAPI(context.Background(), a, "q")
-		var r searchRefused
-		if !errors.As(err, &r) || r.status != c.status {
+		var r websearch.Refused
+		if !errors.As(err, &r) || r.Status != c.status {
 			t.Fatalf("%d: %v", c.status, err)
 		}
-		if _, why := searchRestFor("deepseek", c.status, "", time.Now()); why != c.why {
+		if _, why := websearch.RestFor("deepseek", c.status, "", time.Now()); why != c.why {
 			t.Errorf("%d rests as %q", c.status, why)
 		}
 	}
@@ -401,7 +402,7 @@ func TestVolcengineSearchAPI(t *testing.T) {
 			pages[1].URL != "https://www.cnblogs.com/chun-wan-lv/p/22651954" || pages[1].Age != "2026-08-24T11:37:00+08:00" {
 			t.Fatalf("pages %+v", pages)
 		}
-		if len(pages[0].Text) > pageText+len("…") {
+		if len(pages[0].Text) > websearch.PageText+len("…") {
 			t.Fatalf("text of %d bytes", len(pages[0].Text))
 		}
 	}
@@ -412,7 +413,7 @@ func TestVolcengineSearchAPI(t *testing.T) {
 	if string(b) != `{"Count":6,"Filter":{"NeedUrl":true},"Query":"北京最新游玩攻略","SearchType":"web"}` {
 		t.Fatalf("body %s", b)
 	}
-	if q, _ := got[1]["Query"].(string); q != strings.Repeat("搜", volcQueryMax) {
+	if q, _ := got[1]["Query"].(string); q != strings.Repeat("搜", websearch.VolcQueryMax) {
 		t.Fatalf("a long query went as %d characters", len([]rune(q)))
 	}
 
@@ -453,12 +454,12 @@ func TestVolcengineSearchAPI(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), strconv.Itoa(c.code)+" ") || strings.Contains(err.Error(), "volc-key-123456") {
 			t.Fatalf("%d %d: %v", c.status, c.code, err)
 		}
-		var r searchRefused
-		if refused := errors.As(err, &r); refused != (c.want != 0) || refused && r.status != c.want {
+		var r websearch.Refused
+		if refused := errors.As(err, &r); refused != (c.want != 0) || refused && r.Status != c.want {
 			t.Fatalf("%d %d: %#v", c.status, c.code, err)
 		}
 		if c.want != 0 {
-			if _, why := searchRestFor("volcengine", r.status, "", time.Now()); why != c.why {
+			if _, why := websearch.RestFor("volcengine", r.Status, "", time.Now()); why != c.why {
 				t.Errorf("%d rests as %q", c.code, why)
 			}
 		}
@@ -577,12 +578,12 @@ func TestWSASearchAPI(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.code+" ") || strings.Contains(err.Error(), "sk-209b0123456789e23d") {
 			t.Fatalf("%s: %v", c.code, err)
 		}
-		var r searchRefused
-		if refused := errors.As(err, &r); refused != (c.want != 0) || refused && r.status != c.want {
+		var r websearch.Refused
+		if refused := errors.As(err, &r); refused != (c.want != 0) || refused && r.Status != c.want {
 			t.Fatalf("%s: %#v", c.code, err)
 		}
 		if c.want != 0 {
-			if _, why := searchRestFor("wsa", r.status, "", time.Now()); why != c.why {
+			if _, why := websearch.RestFor("wsa", r.Status, "", time.Now()); why != c.why {
 				t.Errorf("%s rests as %q", c.code, why)
 			}
 		}
@@ -689,12 +690,12 @@ func TestJinaSearchAPI(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.said) || strings.Contains(err.Error(), "jina_secret_key_value") {
 			t.Fatalf("%d: %v", c.status, err)
 		}
-		var r searchRefused
-		if refused := errors.As(err, &r); refused != (c.want != 0) || refused && r.status != c.want {
+		var r websearch.Refused
+		if refused := errors.As(err, &r); refused != (c.want != 0) || refused && r.Status != c.want {
 			t.Fatalf("%d: %#v", c.status, err)
 		}
 		if c.want != 0 {
-			if _, why := searchRestFor("jina", r.status, r.retryAfter, time.Now()); why != c.why {
+			if _, why := websearch.RestFor("jina", r.Status, r.RetryAfter, time.Now()); why != c.why {
 				t.Errorf("%d rests as %q", c.status, why)
 			}
 		}

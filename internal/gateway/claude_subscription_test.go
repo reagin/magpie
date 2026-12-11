@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/platform/wslrun"
 	"github.com/yetone/magpie/internal/provider"
@@ -887,7 +888,7 @@ func TestClaudeWebSearchUsesOwnUnlessSearchAll(t *testing.T) {
 	}
 
 	// SearchAll on, but magpie has no searcher or search API: Claude keeps its own WebSearch.
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	setSearchAll(true, "off")
 	for _, in := range inbound {
 		if web, tools := ask(context.Background(), in.from, in.path, in.body); !web || len(tools) != 0 {

@@ -33,6 +33,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/netproxy"
@@ -7384,7 +7385,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		// (#2951, #4374: six requests of one turn, all refused) — so
 		// nothing tells magpie what to learn from. They go as functions
 		// from the first ask.
-		grok := p.Account != nil && p.Account.Agent == "copilot" && grokModel(model)
+		grok := p.Account != nil && p.Account.Agent == "copilot" && toolschema.GrokModel(model)
 		// Mistral's, which takes functions alone, by its schema: any other
 		// tool goes the same way (mistral_responses.go)
 		if p.MistralResponses() {
@@ -7712,21 +7713,21 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provider.Protocol, path string, body []byte, in http.Header) (*http.Response, error) {
 	reqCtx := ctx
 	ctx = s.metered(p.Via(ctx), p, "")
-	body = deepseekToolPatterns(p, to, body)
-	body = grokToolPatterns(p, to, body)
-	body = deepseekTokenField(p, to, body)
+	body = toolschema.DeepSeekPatterns(p, to, body)
+	body = toolschema.GrokPatterns(p, to, body)
+	body = toolschema.DeepSeekTokenField(p, to, body)
 	body = s.chatTokenField(p, to, body)
-	body = toolOneOfAsAnyOf(p, to, body)
-	body = geminiToolJSON(body)
-	body = copilotGeminiToolsFit(p, to, body)
-	body = copilotGeminiToolShapes(p, to, body)
-	body = copilotGrokFlat(p, to, body)
-	body = kimiToolEnumTypes(p, to, body)
-	body = kimiToolRefTypes(p, to, body)
+	body = toolschema.OneOfAsAnyOf(p, to, body)
+	body = toolschema.GeminiJSON(body)
+	body = toolschema.CopilotGeminiFit(p, to, body)
+	body = toolschema.CopilotGeminiShapes(p, to, body)
+	body = toolschema.CopilotGrokFlat(p, to, body)
+	body = toolschema.KimiEnumTypes(p, to, body)
+	body = toolschema.KimiRefTypes(p, to, body)
 	// tool schemas whose $refs loop where Vertex AI turns the request
 	// away, broken (ref_loops.go, #9463)
-	body = googleToolRefLoops(to, body)
-	body = geminiTypes(body, copilotGemini(p, body))
+	body = toolschema.GoogleRefLoops(to, body)
+	body = toolschema.GeminiTypes(body, toolschema.CopilotGemini(p, body))
 	body = kimiLockedSampling(p, to, body)
 	body = clinePin(p, to, body)
 	// the upstream provider the user picked for the model at OpenRouter
@@ -8583,7 +8584,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			body = mistralThinking(body)
 			body = mistralImageLimit(body)
 		}
-		if isKimi(p, proto) {
+		if toolschema.IsKimi(p, proto) {
 			// another vendor's reasoning_details (MiMo's, with a stream's
 			// index in each entry), which Kimi turns away in any shape:
 			// its thinking as the reasoning_content Kimi takes (#1765)
@@ -9517,10 +9518,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		made = &reasoningTidy{sse: sse}
 	}
 	// a model's 2500.0 in a call's arguments, which Codex turns away
-	// (grok_integral.go, #1431, #3152: Grok's models and muse-spark alike)
-	var ints *intTidy
+	// (toolschema/grok_whole.go, #1431, #3152: Grok's models and muse-spark alike)
+	var ints *toolschema.IntTidy
 	if proto == provider.Responses || proto == provider.Chat || proto == provider.Anthropic {
-		ints = &intTidy{proto: proto, sse: sse}
+		ints = &toolschema.IntTidy{Proto: proto, SSE: sse}
 	}
 	// a glm-5.3-flash* replica's CR stitched into a call's argument
 	// fragments goes (tool_args_cr.go, #4256); any other model's reply
@@ -9530,12 +9531,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		crArgs = &crTidy{proto: proto, sse: sse}
 	}
 	// a Gemini model's objects of any fields, asked for as JSON text, read
-	// back in its calls (gemini_free_objects.go, #7363); after crArgs,
+	// back in its calls (toolschema/gemini_free.go, #7363); after crArgs,
 	// which drops what would keep the text from parsing
-	var free *freeTidy
-	if (proto == provider.Responses || proto == provider.Chat || proto == provider.Anthropic) && (geminiNamed(model) || geminiNamed(upstream)) {
-		if tools := freeObjectPathsOf(body); len(tools) > 0 {
-			free = &freeTidy{proto: proto, sse: sse, tools: tools}
+	var free *toolschema.FreeTidy
+	if (proto == provider.Responses || proto == provider.Chat || proto == provider.Anthropic) && (toolschema.GeminiNamed(model) || toolschema.GeminiNamed(upstream)) {
+		if tools := toolschema.FreeObjectPathsOf(body); len(tools) > 0 {
+			free = &toolschema.FreeTidy{Proto: proto, SSE: sse, Tools: tools}
 		}
 	}
 	// a message the upstream gave no phase gets one, as OpenAI's own
@@ -9736,13 +9737,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				out = crArgs.write(out)
 			}
 			if free != nil {
-				out = free.write(out)
+				out = free.Write(out)
 			}
 			if made != nil {
 				out = made.write(out)
 			}
 			if ints != nil {
-				out = ints.write(out)
+				out = ints.Write(out)
 			}
 			if sigs != nil {
 				out = sigs.write(out)
@@ -9781,13 +9782,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			b = crArgs.write(b)
 		}
 		if free != nil {
-			b = free.write(b)
+			b = free.Write(b)
 		}
 		if made != nil {
 			b = made.write(b)
 		}
 		if ints != nil {
-			b = ints.write(b)
+			b = ints.Write(b)
 		}
 		if sigs != nil {
 			b = sigs.write(b)
@@ -9825,7 +9826,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if free != nil {
 			// free, after crArgs, holds what it can't say yet to its own
 			// drain below
-			b = free.write(b)
+			b = free.Write(b)
 		}
 		if made != nil {
 			// made holds a whole reply until its own drain below, as ints
@@ -9835,7 +9836,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if ints != nil {
 			// ints holds a whole reply until its own drain below, so the
 			// tail ints has not seen goes through it here first
-			b = ints.write(b)
+			b = ints.Write(b)
 		}
 		if sigs != nil {
 			b = sigs.write(b)
@@ -9845,12 +9846,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if free != nil {
 		// past crArgs, drained above: what free held goes on through the
 		// filters after it
-		b := free.flush()
+		b := free.Flush()
 		if made != nil {
 			b = made.write(b)
 		}
 		if ints != nil {
-			b = ints.write(b)
+			b = ints.Write(b)
 		}
 		if sigs != nil {
 			b = sigs.write(b)
@@ -9862,7 +9863,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// filters after it only
 		b := made.flush()
 		if ints != nil {
-			b = ints.write(b)
+			b = ints.Write(b)
 		}
 		if sigs != nil {
 			b = sigs.write(b)
@@ -9870,7 +9871,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		write(out(b))
 	}
 	if ints != nil {
-		b := ints.flush()
+		b := ints.Flush()
 		if sigs != nil {
 			b = sigs.write(b)
 		}
@@ -11783,14 +11784,14 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	// (tool_args_cr.go, #4256)
 	request.CR = glmServed(wiresOf(r.Context()), p, model)
 	// a Gemini model's objects of any fields, sent as JSON text, read
-	// back in its calls (gemini_free_objects.go, #7363)
-	if geminiServed(wiresOf(r.Context()), p, model) {
-		request.Free = freeObjectPaths(request.Tools)
+	// back in its calls (toolschema/gemini_free.go, #7363)
+	if toolschema.GeminiServed(wiresOf(r.Context()), p, model) {
+		request.Free = toolschema.FreeObjectPaths(request.Tools)
 	}
 	// Grok's reasoning, carried in its calls' ids (reasoning_carry.go)
 	askSealedReasoning(p, from, request)
 	// a model's 2500.0 in a call's arguments, which Codex turns away, is
-	// rewritten at the encoder and at render (grok_integral.go, #1431,
+	// rewritten at the encoder and at render (toolschema/grok_whole.go, #1431,
 	// #3152)
 	if from == provider.Anthropic {
 		// Claude Code's auto mode classifier, on a model that reasons
@@ -12502,12 +12503,12 @@ func encoder(proto provider.Protocol, w *sseio.Writer, r *Request, usage ...*ir.
 		enc = &usageEncoder{streamEncoder: enc, usage: usage[0]}
 	}
 	// a model's whole floats in a call's arguments reach the client as
-	// integers (grok_integral.go, #1431, #3152), outside usageEncoder,
+	// integers (toolschema/grok_whole.go, #1431, #3152), outside usageEncoder,
 	// which reads its encoder's reply id
 	enc = &wholeEncoder{streamEncoder: enc, named: r.Namespaced}
 	if len(r.Free) > 0 {
 		// a Gemini model's objects of any fields, which it was asked for
-		// as JSON text, read back (gemini_free_objects.go, #7363); past
+		// as JSON text, read back (toolschema/gemini_free.go, #7363); past
 		// crEncoder, which drops what would keep the text from parsing
 		enc = &freeEncoder{streamEncoder: enc, req: r}
 	}
@@ -12540,14 +12541,14 @@ func makeEncoder(proto provider.Protocol, w *sseio.Writer, r *Request) streamEnc
 func render(proto provider.Protocol, res ir.Result, r *Request) []byte {
 	model := r.Model
 	// a model's whole floats in a call's arguments reach the client as
-	// integers (grok_integral.go, #1431, #3152)
-	res = wholeResult(res, r.Namespaced)
+	// integers (toolschema/grok_whole.go, #1431, #3152)
+	res = toolschema.WholeResult(res, r.Namespaced)
 	// a call naming no function reaches no client (nameless_calls.go, #7565)
 	res = namelessResult(res)
 	if r.CR {
 		res = crResult(res)
 	}
-	res = freeResult(res, r.Free)
+	res = toolschema.FreeResult(res, r.Free)
 	res = unfencedResult(res, r)
 	switch proto {
 	case provider.Chat:

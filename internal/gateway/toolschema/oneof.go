@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// toolOneOfAsAnyOf is body with every oneOf in its tools' schemas named
+// OneOfAsAnyOf is body with every oneOf in its tools' schemas named
 // anyOf, for the routers whose models are served behind a grammar
 // compiler (xgrammar) that refuses oneOf: OpenRouter's ModelRun answered
 // a tool of Codex's (mcp__codex_app__automation_update) "unsupported
@@ -17,7 +17,7 @@ import (
 // model choosing what to call, one of the branches is what either says.
 // The key is renamed in place, the same length, so nothing else of the
 // body changes and a cache keeps its prefix.
-func toolOneOfAsAnyOf(p provider.Provider, to provider.Protocol, body []byte) []byte {
+func OneOfAsAnyOf(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	if !(p.IsCline() || p.IsKilo() || provider.HostOf(p.Base(to)) == "openrouter.ai") {
 		return body
 	}

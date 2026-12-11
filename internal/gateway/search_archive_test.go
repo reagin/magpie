@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -164,7 +165,7 @@ func TestPluginSearchAPIRoutedAndArchived(t *testing.T) {
 	const spec = "@acme/opencode-mojeek-search@1.0.0"
 	const id = "mojeek-search:mojeek"
 	plugged(t, spec, false)
-	t.Cleanup(forgetSearchKeys) // the refused key rests past the test otherwise
+	t.Cleanup(websearch.ForgetKeys) // the refused key rests past the test otherwise
 	old := runPluginSearch
 	t.Cleanup(func() { runPluginSearch = old })
 	runPluginSearch = func(_ context.Context, _, _, _ string, _ int, key, _ string) ([]plugin.SearchPage, error) {

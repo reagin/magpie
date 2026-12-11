@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"encoding/json"
@@ -72,7 +72,7 @@ func TestRefLoopsBoundedWork(t *testing.T) {
 	body := `{"model":"gemini-3.8-flash","tools":[{"type":"function","function":{"name":"behind","parameters":` + behind + `}},` +
 		`{"type":"function","function":{"name":"through","parameters":` + through + `}}]}`
 	done := make(chan []byte, 1)
-	go func() { done <- googleToolRefLoops(provider.Chat, []byte(body)) }()
+	go func() { done <- GoogleRefLoops(provider.Chat, []byte(body)) }()
 	var out []byte
 	select {
 	case out = <-done:
@@ -92,7 +92,7 @@ func TestRefLoopsBoundedWork(t *testing.T) {
 // properties are all broken.
 func TestRefLoopsBoundFitsLargeSchemas(t *testing.T) {
 	schema := loopsBehindProperties(2000, 300)
-	out, changed := refLoopsBroken([]byte(schema), newRefWork())
+	out, changed := RefLoopsBroken([]byte(schema), NewRefWork())
 	if !changed {
 		t.Fatal("a schema within the bound was left with its loops")
 	}
@@ -144,14 +144,14 @@ func TestRefLoopsRandomSchemasEndLoopFree(t *testing.T) {
 			ds = append(ds, fmt.Sprintf(`"d%d":%s`, i, def(i)))
 		}
 		schema := `{"type":"object","properties":{"top":{"$ref":"#/$defs/d0"}},"required":["top"],"$defs":{` + strings.Join(ds, ",") + `}}`
-		out, _ := refLoopsBroken([]byte(schema), newRefWork())
+		out, _ := RefLoopsBroken([]byte(schema), NewRefWork())
 		var root map[string]any
 		dec := json.NewDecoder(strings.NewReader(string(out)))
 		dec.UseNumber()
 		if err := dec.Decode(&root); err != nil {
 			t.Fatalf("#%d: %v", n, err)
 		}
-		if loop := refLoop(root, &refFind{w: newRefWork(), state: map[uintptr]int{}}); loop != nil {
+		if loop := refLoop(root, &refFind{w: NewRefWork(), state: map[uintptr]int{}}); loop != nil {
 			t.Fatalf("#%d: a loop is left in\n%s\nfrom\n%s", n, out, schema)
 		}
 		if len(out) > len(schema) {

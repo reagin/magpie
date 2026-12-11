@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -112,22 +113,22 @@ func TestGeminiFreeObjectsWhich(t *testing.T) {
 		`"none":{"type":"object","additionalProperties":false},"shaped":{"type":"object","properties":{"k":{"type":"object"}}},` +
 		`"pat":{"type":"object","patternProperties":{"^x":{"type":"string"}}},"union":{"type":"object","anyOf":[{"type":"object"}]},` +
 		`"list":{"type":"array","items":{"type":"object"}},"untyped":{"description":"d"}}}`
-	got := freeObjectSpots(gjson.Parse(params))
+	got := toolschema.FreeObjectSpots(gjson.Parse(params))
 	var paths []string
 	for _, sp := range got {
-		paths = append(paths, strings.Join(sp.path, "."))
+		paths = append(paths, strings.Join(sp.Path, "."))
 	}
 	want := []string{"free", "emptied", "more", "shaped.k", "list.[]", "untyped"}
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("free objects at %v, want %v", paths, want)
 	}
-	if spots := freeObjectSpots(gjson.Parse(`{"type":"object"}`)); len(spots) != 0 {
+	if spots := toolschema.FreeObjectSpots(gjson.Parse(`{"type":"object"}`)); len(spots) != 0 {
 		t.Fatalf("a free root counted: %v", spots)
 	}
 	// only a string that is a JSON object is read back
-	paths2 := []freeArgPath{{keys: []string{"free"}}, {keys: []string{"list", "[]"}}}
+	paths2 := []toolschema.FreeArgPath{{Keys: []string{"free"}}, {Keys: []string{"list", "[]"}}}
 	in := `{"free":"{\"a\":1}","list":["{\"b\":[2]}","plain",{"c":3},"{bad"],"other":"{\"x\":1}"}`
-	out := freeArgs(in, paths2)
+	out := toolschema.FreeArgs(in, paths2)
 	if wantOut := `{"free":{"a":1},"list":[{"b":[2]},"plain",{"c":3},"{bad"],"other":"{\"x\":1}"}`; out != wantOut {
 		t.Fatalf("freeArgs:\n%s\nwant\n%s", out, wantOut)
 	}

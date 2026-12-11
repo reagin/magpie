@@ -11,6 +11,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,9 +21,9 @@ const agyLazySchema = `{"$schema":"https://json-schema.org/draft/2020-12/schema"
 
 func TestGeminiUntypedValuesRoundTrip(t *testing.T) {
 	tools := []ir.Tool{{Name: "call_mcp_tool", Schema: json.RawMessage(agyLazySchema)}}
-	paths := freeObjectPaths(tools)["call_mcp_tool"]
+	paths := toolschema.FreeObjectPaths(tools)["call_mcp_tool"]
 	body := []byte(`{"model":"gemini-4-neon","tools":[{"type":"function","function":{"name":"call_mcp_tool","parameters":` + agyLazySchema + `}}]}`)
-	sent := geminiToolTypes(body)
+	sent := toolschema.GeminiToolTypes(body)
 	args := gjson.GetBytes(sent, "tools.0.function.parameters.properties.Arguments")
 	if args.Get("type").String() != "string" || !strings.Contains(args.Get("description").String(), "JSON value") {
 		t.Errorf("untyped arguments need a JSON value instruction, got %s", args.Raw)
@@ -34,7 +35,7 @@ func TestGeminiUntypedValuesRoundTrip(t *testing.T) {
 			quoted, _ := json.Marshal(value)
 			in := `{"Arguments":` + string(quoted) + `,"ServerName":"42","ToolName":"{}"}`
 			want := `{"Arguments":` + value + `,"ServerName":"42","ToolName":"{}"}`
-			if got := freeArgs(in, paths); !freeSameJSON(t, got, want) {
+			if got := toolschema.FreeArgs(in, paths); !freeSameJSON(t, got, want) {
 				t.Errorf("decoded arguments = %s, want %s", got, want)
 			}
 		})
@@ -42,7 +43,7 @@ func TestGeminiUntypedValuesRoundTrip(t *testing.T) {
 	for _, value := range []string{`{bad`, `ordinary text`, ``} {
 		quoted, _ := json.Marshal(value)
 		in := `{"Arguments":` + string(quoted) + `}`
-		if got := freeArgs(in, paths); got != in {
+		if got := toolschema.FreeArgs(in, paths); got != in {
 			t.Errorf("invalid JSON text changed: %s, want %s", got, in)
 		}
 	}

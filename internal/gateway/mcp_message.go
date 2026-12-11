@@ -1,0 +1,69 @@
+package gateway
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"slices"
+)
+
+// MCP's JSON-RPC as magpie's servers speak it: the message, the
+// versions, a tool's result, and reading a request's body.
+
+// searchMCPVersions are the MCP versions the server speaks, newest first:
+// a client asking for one of them is answered in it, any other in the first.
+var searchMCPVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
+
+type mcpMessage struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	// a client's answer to a request of the server's (askClient)
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  json.RawMessage `json:"error,omitempty"`
+}
+
+// mcpVersion is the MCP version an initialize is answered in: the one it
+// asks for when the server speaks it, else the newest.
+func mcpVersion(m mcpMessage) string {
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	json.Unmarshal(m.Params, &p)
+	if slices.Contains(searchMCPVersions, p.ProtocolVersion) {
+		return p.ProtocolVersion
+	}
+	return searchMCPVersions[0]
+}
+
+func toolResult(text string, isError bool) map[string]any {
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": isError}
+}
+
+// readMCPBody reads a request body of at most limit bytes, answering 413
+// for a longer one. A LimitReader alone ends at the limit as if the body
+// had, so a valid message padded past it was read as its prefix and run
+// (#1766); one byte more tells a body that ended from one that was cut.
+func readMCPBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool) {
+	if r.Body == nil {
+		return nil, true
+	}
+	tooLarge := func() ([]byte, bool) {
+		w.Header().Set("Connection", "close")
+		http.Error(w, "the request body is longer than this server takes", http.StatusRequestEntityTooLarge)
+		return nil, false
+	}
+	if r.ContentLength > limit {
+		return tooLarge()
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return nil, false
+	}
+	if int64(len(body)) > limit {
+		return tooLarge()
+	}
+	return body, true
+}

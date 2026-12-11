@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -95,7 +96,7 @@ func TestKimiToolEnumTypesItemsBeforeEnum(t *testing.T) {
 		`"filter":{"description":"a filter","properties":{"q":{"type":"string"}},"const":"x"},` +
 		`"limit":{"type":"integer"},"m":{"enum":["a","b"]}}}}}]}`
 
-	out := kimiToolEnumTypes(kimi, provider.Chat, []byte(ask))
+	out := toolschema.KimiEnumTypes(kimi, provider.Chat, []byte(ask))
 	if !json.Valid(out) {
 		t.Fatalf("Kimi was sent invalid JSON: %s", out)
 	}
@@ -114,7 +115,7 @@ func TestKimiToolEnumTypesItemsBeforeEnum(t *testing.T) {
 	}
 
 	ref := `{"model":"kimi/m","tools":[{"type":"function","function":{"name":"show","parameters":{"type":"object","properties":{"a":{"$ref":"#/$defs/choice"}},"$defs":{"choice":{"description":"a choice","items":{"type":"string"},"enum":["a","b"]}}}}}]}`
-	out = kimiToolRefTypes(kimi, provider.Chat, []byte(ref))
+	out = toolschema.KimiRefTypes(kimi, provider.Chat, []byte(ref))
 	if !json.Valid(out) {
 		t.Fatalf("Kimi was sent invalid JSON: %s", out)
 	}
@@ -271,7 +272,7 @@ func TestKimiToolRefTypesRefChain(t *testing.T) {
 	// Moonshot's check, as an assertion: nothing it refuses may be left —
 	// no type beside a $ref anywhere in the schema as it goes.
 	var besideRef []string
-	walkSchema(sent, func(s gjson.Result) {
+	toolschema.Walk(sent, func(s gjson.Result) {
 		if s.Get("type").Exists() && s.Get(`\$ref`).Type == gjson.String {
 			besideRef = append(besideRef, s.Raw)
 		}

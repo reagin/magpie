@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -116,7 +117,7 @@ func TestSearchAllTakesTheSearchFromAProviderThatSearches(t *testing.T) {
 		t.Fatalf("no search of magpie's: %d asks, provider sent %s", n, tools)
 	}
 
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-good-0001", URL: tavily.URL}); err != nil {
 		t.Fatal(err)
 	}

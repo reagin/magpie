@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -9,11 +9,10 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
-	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// kimiToolEnumTypes is body with a type written into each schema of its
+// KimiEnumTypes is body with a type written into each schema of its
 // tools' that has an enum (or a const) and no type, for Kimi and Moonshot:
 // their "moonshot flavored json schema" refuses one, 400 "tools.function.
 // parameters is not a valid moonshot flavored json schema … type is not
@@ -24,8 +23,8 @@ import (
 // one type array Kimi takes beside an enum; values of other mixed types are
 // left as they were. It is written in place, after the schema's brace, so
 // the rest of the body and a cache's prefix stay as they were.
-func kimiToolEnumTypes(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if !isKimi(p, to) {
+func KimiEnumTypes(p provider.Provider, to provider.Protocol, body []byte) []byte {
+	if !IsKimi(p, to) {
 		return body
 	}
 	if !fastjson.BodyHas(body, `"enum"`) && !fastjson.BodyHas(body, `"const"`) {
@@ -81,9 +80,9 @@ func emptyObjectAt(body []byte, at int) bool {
 	return false
 }
 
-// isKimi is whether p is served by Moonshot: the Kimi platform's API or a
+// IsKimi is whether p is served by Moonshot: the Kimi platform's API or a
 // Kimi Code membership's.
-func isKimi(p provider.Provider, to provider.Protocol) bool {
+func IsKimi(p provider.Provider, to provider.Protocol) bool {
 	switch provider.HostOf(p.Base(to)) {
 	case "api.moonshot.ai", "api.moonshot.cn", "api.kimi.com", "api.kimi.ai":
 		return true
@@ -207,74 +206,9 @@ func valuesType(vals []gjson.Result) string {
 	return t
 }
 
-// kimiLockedSampling is body without temperature and top_p when the model's
-// server locks them to one value: since kimi-k2.5 every kimi-kX.Y on both
-// Kimi platforms (Moonshot's API and a Kimi Code membership's), Kimi
-// Code's own kimi-for-coding and k3*, and the same models on Volcengine
-// Ark, whose coding plan serves kimi-kX.Y behind hosts the preset's plans
-// and a provider added by hand both reach (#4495: 400 "Volcengine Ark:
-// `temperature` only 1 is allowed for this model"). A client that sends
-// its own defaults — VS Code Copilot's chat sends temperature 0.1 and
-// top_p 1 — is refused 400 "invalid temperature: only 1 is allowed for
-// this model" before any token is read (a K2.5/K2.6 with thinking off
-// takes only 0.6), and the whole request fails. Left out, the server
-// fills in the value the model and mode want, so no number is written
-// here. Models that take a range — moonshot-v1-*, kimi-k2-0905-preview,
-// kimi-k2-thinking, kimi-latest — keep what the user set, as does anyone
-// not served by Moonshot or Ark.
-//
-// Kimi Work's plugin (kimi-work) serves Work's models at Kimi's own
-// agent-gw, which locks them the same way: Work's menu names them k3-agent,
-// k3d1-agent (K3.1 Pro) and k2d8-preview (K2.8), and an agent's own
-// temperature failed every request ("kimi work 插件要求temperature 必须为1",
-// ousfifty on X). The plugin's address is plugin://kimi-work, so the host
-// checks above can't see it: the plugin's id says it.
-func kimiLockedSampling(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if !isKimi(p, to) && !media.IsArk(p) && p.PluginProvider() != "kimi-work" {
-		return body
-	}
-	if !kimiLockedSamplingModel(fastjson.TopGet(body, "model").String()) {
-		return body
-	}
-	return withoutFields(body, "temperature", "top_p")
-}
-
-// kimiLockedSamplingModel is whether the model's server locks temperature
-// and top_p: kimi-for-coding* and k3* on Kimi Code, and kimi-k2.5 and
-// later (kimi-k2.6, kimi-k3, …) on either platform. Kimi Work writes the
-// version's dot as a d (k2d8-preview is K2.8, k3d1-agent K3.1). A leading
-// "vendor/" is ignored.
-func kimiLockedSamplingModel(model string) bool {
-	m := strings.ToLower(model)
-	if i := strings.LastIndexByte(m, '/'); i >= 0 {
-		m = m[i+1:]
-	}
-	if strings.HasPrefix(m, "kimi-for-coding") {
-		return true
-	}
-	v, ok := strings.CutPrefix(m, "kimi-k")
-	if !ok {
-		if v, ok = strings.CutPrefix(m, "k"); !ok {
-			return false
-		}
-	}
-	major, rest := leadingInt(v)
-	if major < 0 {
-		return false
-	}
-	if major != 2 {
-		return major >= 3
-	}
-	if !strings.HasPrefix(rest, ".") && !strings.HasPrefix(rest, "d") {
-		return false // kimi-k2-thinking, kimi-k2-0905-preview
-	}
-	minor, _ := leadingInt(rest[1:])
-	return minor >= 5
-}
-
-// leadingInt reads the decimal integer s begins with, -1 when there is
+// LeadingInt reads the decimal integer s begins with, -1 when there is
 // none, and what follows it.
-func leadingInt(s string) (int, string) {
+func LeadingInt(s string) (int, string) {
 	i := 0
 	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
 		i++
@@ -289,7 +223,7 @@ func leadingInt(s string) (int, string) {
 	return n, s[i:]
 }
 
-// kimiToolRefTypes is body with a type written into each schema its tools'
+// KimiRefTypes is body with a type written into each schema its tools'
 // $refs reach that has none, for Kimi and Moonshot. Their validator expands
 // a $ref and refuses a target with no type — 400 "not a valid moonshot
 // flavored json schema … At path 'properties.b': detected infinite
@@ -310,9 +244,9 @@ func leadingInt(s string) (int, string) {
 // defined in the referenced schema instead of the parent schema" (#3205),
 // so the type goes to the chain's end or nowhere; a chain that ends at a
 // ref to nowhere, or never ends, leaves its schemas as they were. Written
-// in place, like kimiToolEnumTypes', after which it runs.
-func kimiToolRefTypes(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if !isKimi(p, to) || !fastjson.BodyHas(body, `"$ref"`) {
+// in place, like KimiEnumTypes', after which it runs.
+func KimiRefTypes(p provider.Provider, to provider.Protocol, body []byte) []byte {
+	if !IsKimi(p, to) || !fastjson.BodyHas(body, `"$ref"`) {
 		return body
 	}
 	tools := fastjson.TopGet(body, "tools")
@@ -337,7 +271,7 @@ func kimiToolRefTypes(p provider.Provider, to provider.Protocol, body []byte) []
 // chain of $refs ends at, the one place a type may go (#3205); a chain
 // that ends at a ref to nowhere, or never ends, adds nothing.
 func collectRefTargets(body []byte, root, node gjson.Result, ins *[]typeInsert) {
-	walkSchema(node, func(s gjson.Result) {
+	Walk(node, func(s gjson.Result) {
 		ref := s.Get(`\$ref`)
 		if ref.Type != gjson.String {
 			return
@@ -369,13 +303,13 @@ func collectRefTargets(body []byte, root, node gjson.Result, ins *[]typeInsert) 
 	})
 }
 
-// walkSchema calls f with node and every schema under it, through the
+// Walk calls f with node and every schema under it, through the
 // keywords that hold schemas.
-func walkSchema(node gjson.Result, f func(gjson.Result)) {
+func Walk(node gjson.Result, f func(gjson.Result)) {
 	switch {
 	case node.IsArray():
 		node.ForEach(func(_, v gjson.Result) bool {
-			walkSchema(v, f)
+			Walk(v, f)
 			return true
 		})
 	case node.IsObject():
@@ -384,11 +318,11 @@ func walkSchema(node gjson.Result, f func(gjson.Result)) {
 			switch key.String() {
 			case "properties", "$defs", "definitions", "dependentSchemas", "patternProperties":
 				v.ForEach(func(_, s gjson.Result) bool {
-					walkSchema(s, f)
+					Walk(s, f)
 					return true
 				})
 			case "items", "additionalProperties", "contains", "propertyNames", "not", "if", "then", "else", "allOf", "anyOf", "oneOf", "prefixItems", "unevaluatedProperties", "unevaluatedItems", "contentSchema":
-				walkSchema(v, f)
+				Walk(v, f)
 			}
 			return true
 		})

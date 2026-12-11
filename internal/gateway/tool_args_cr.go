@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -419,9 +420,9 @@ func (t *crTidy) responses(ev map[string]any) bool {
 		}
 		switch it["type"] {
 		case "function_call":
-			changed = set(it, "arguments", dropCR) || changed
+			changed = toolschema.SetArgs(it, "arguments", dropCR) || changed
 		case "custom_tool_call":
-			changed = set(it, "input", dropRawCR) || changed
+			changed = toolschema.SetArgs(it, "input", dropRawCR) || changed
 		}
 	}
 	it, _ := ev["item"].(map[string]any)
@@ -430,21 +431,21 @@ func (t *crTidy) responses(ev map[string]any) bool {
 	// fragments travel here, a text or reasoning delta never
 	switch ev["type"] {
 	case "response.function_call_arguments.delta":
-		if set(ev, "delta", t.stream(callKeyOf(ev)).write) {
+		if toolschema.SetArgs(ev, "delta", t.stream(toolschema.CallKey(ev)).write) {
 			changed = true
 		}
 	case "response.custom_tool_call_input.delta":
-		if set(ev, "delta", t.rawText(callKeyOf(ev)).write) {
+		if toolschema.SetArgs(ev, "delta", t.rawText(toolschema.CallKey(ev)).write) {
 			changed = true
 		}
 	case "response.function_call_arguments.done":
-		delete(t.calls, callKeyOf(ev))
-		if set(ev, "arguments", dropCR) {
+		delete(t.calls, toolschema.CallKey(ev))
+		if toolschema.SetArgs(ev, "arguments", dropCR) {
 			changed = true
 		}
 	case "response.custom_tool_call_input.done":
-		delete(t.texts, callKeyOf(ev))
-		if set(ev, "input", dropRawCR) {
+		delete(t.texts, toolschema.CallKey(ev))
+		if toolschema.SetArgs(ev, "input", dropRawCR) {
 			changed = true
 		}
 	}
@@ -483,7 +484,7 @@ func (t *crTidy) chat(ev map[string]any) bool {
 				if tm["index"] == nil {
 					idx = strconv.Itoa(j)
 				}
-				if set(fn, "arguments", t.stream(fastjson.Text(cm["index"])+"/"+idx).write) {
+				if toolschema.SetArgs(fn, "arguments", t.stream(fastjson.Text(cm["index"])+"/"+idx).write) {
 					changed = true
 				}
 			}
@@ -493,7 +494,7 @@ func (t *crTidy) chat(ev map[string]any) bool {
 			calls, _ := m["tool_calls"].([]any)
 			for _, tc := range calls {
 				tm, _ := tc.(map[string]any)
-				if fn, _ := tm["function"].(map[string]any); fn != nil && set(fn, "arguments", dropCR) {
+				if fn, _ := tm["function"].(map[string]any); fn != nil && toolschema.SetArgs(fn, "arguments", dropCR) {
 					changed = true
 				}
 			}
@@ -528,7 +529,7 @@ func (t *crTidy) anthropic(ev map[string]any) bool {
 	// a stream's input, in pieces by the block's index
 	if ev["type"] == "content_block_delta" {
 		if d, _ := ev["delta"].(map[string]any); d != nil && d["type"] == "input_json_delta" {
-			if set(d, "partial_json", t.stream(fastjson.Text(ev["index"])).write) {
+			if toolschema.SetArgs(d, "partial_json", t.stream(fastjson.Text(ev["index"])).write) {
 				changed = true
 			}
 		}

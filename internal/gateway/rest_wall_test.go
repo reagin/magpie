@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -65,8 +66,8 @@ func TestRestsKeepTheWallClock(t *testing.T) {
 		t.Fatal("slow starts never rested: the test proves nothing")
 	}
 
-	restSearchKey("tavily", "k1", time.Hour, "rate limited", time.Now())
-	if r, ok := searchKeyRest("tavily", "k1", time.Now()); !ok || monotonic(r.Until) {
+	websearch.RestKey("tavily", "k1", time.Hour, "rate limited", time.Now())
+	if r, ok := websearch.RestOf("tavily", "k1", time.Now()); !ok || monotonic(r.Until) {
 		t.Errorf("a search key's rest %v (%v) counts on the monotonic clock", r.Until, ok)
 	}
 }

@@ -14,6 +14,7 @@
 //	mvpkg -dir internal/gateway splitlit T inner f1,f2,…                       nest a literal's fields
 //	mvpkg fix a.go b.go                                                        fix imports
 //	mvpkg -dir internal/gateway -to media/videogen [-apply] movetests           tests of a subpackage alone
+//	mvpkg -dir internal/gateway graph [prefix …]                               each file's dependencies
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
 package main
@@ -70,6 +71,10 @@ func main() {
 			in = strings.Split(*inFlag, ",")
 		}
 		fmt.Printf("comments rewritten in %d files\n", rewriteComments(*dir, *to, mapping, in))
+		return
+	}
+	if flag.Arg(0) == "graph" {
+		graph(*dir, flag.Args()[1:])
 		return
 	}
 	if flag.Arg(0) == "movetests" {
@@ -359,6 +364,22 @@ func main() {
 		newNames[n] = name
 	}
 
+	// moving into a package that is there already: against its names
+	if taken := declaredIn(filepath.Join(abs, *to)); len(taken) > 0 {
+		for _, name := range scope.Names() {
+			o := scope.Lookup(name)
+			if !moves(fileOf(o.Pos())) {
+				continue
+			}
+			n := name
+			if e, ok := export[o]; ok {
+				n = e
+			}
+			if taken[n] {
+				outward[fmt.Sprintf("name clash: %s becomes %s, which %s declares", name, n, *to)]++
+			}
+		}
+	}
 	// a staying name exported for -up against the names that stay
 	for o, n := range export {
 		if !moves(fileOf(o.Pos())) && o.Parent() == scope {
@@ -399,6 +420,32 @@ func main() {
 		}
 	}
 
+	// an unkeyed literal of a moved struct, outside the new package, can't
+	// set its unexported fields: it is keyed first
+	for _, f := range pkg.Syntax {
+		if moves(fileOf(f.Pos())) {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.CompositeLit)
+			if !ok || len(lit.Elts) == 0 {
+				return true
+			}
+			if _, keyed := lit.Elts[0].(*ast.KeyValueExpr); keyed {
+				return true
+			}
+			t := info.TypeOf(lit)
+			if p, ok := t.(*types.Pointer); ok {
+				t = p.Elem()
+			}
+			if nt, ok := t.(*types.Named); ok && ours(nt.Obj()) && moves(fileOf(nt.Obj().Pos())) {
+				if _, isStruct := nt.Underlying().(*types.Struct); isStruct {
+					outward[fmt.Sprintf("%s: an unkeyed %s literal: key it first", fset.Position(lit.Pos()), nt.Obj().Name())]++
+				}
+			}
+			return true
+		})
+	}
 	// a local of the qualifier's name would hide the package a use is
 	// qualified with
 	for id, o := range info.Uses {
@@ -418,7 +465,11 @@ func main() {
 			continue
 		}
 		if inner := pkg.Types.Scope().Innermost(id.Pos()); inner != nil {
-			if _, hide := inner.LookupParent(qual, id.Pos()); hide != nil {
+			_, hide := inner.LookupParent(qual, id.Pos())
+			if pn, ok := hide.(*types.PkgName); ok && (pn.Imported().Path() == newPath || pn.Imported() == pkg.Types) {
+				hide = nil // the package itself, imported already
+			}
+			if hide != nil {
 				outward[fmt.Sprintf("%s: %s hides the package %s.%s is qualified with", fset.Position(hide.Pos()), qual, qual, o.Name())]++
 			}
 		}
@@ -795,4 +846,36 @@ func upTests(uses map[string]map[types.Object]bool, moving map[string]bool, file
 		}
 	}
 	return m
+}
+
+// declaredIn is the package-level names the .go files in dir declare.
+func declaredIn(dir string) map[string]bool {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	names := map[string]bool{}
+	for _, path := range files {
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Recv == nil {
+					names[d.Name.Name] = true
+				}
+			case *ast.GenDecl:
+				for _, sp := range d.Specs {
+					switch sp := sp.(type) {
+					case *ast.TypeSpec:
+						names[sp.Name.Name] = true
+					case *ast.ValueSpec:
+						for _, n := range sp.Names {
+							names[n.Name] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	return names
 }

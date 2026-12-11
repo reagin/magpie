@@ -15,6 +15,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -115,13 +116,13 @@ func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string
 	if out.Results == nil {
 		return "", nil, fmt.Errorf("%s's search: unexpected reply: %s", p.Name, provider.APIError(b, res.Status))
 	}
-	var pages []foundPage
+	var pages []websearch.Page
 	for _, x := range *out.Results {
 		if x.URL == "" {
 			continue
 		}
-		title := cmp.Or(searchPlain(x.Title), searchPlain(x.Site), x.URL)
-		pages = append(pages, foundPage{Title: title, URL: x.URL, Text: clipText(searchPlain(x.Snippet), pageText)})
+		title := cmp.Or(websearch.Plain(x.Title), websearch.Plain(x.Site), x.URL)
+		pages = append(pages, websearch.Page{Title: title, URL: x.URL, Text: websearch.Clip(websearch.Plain(x.Snippet), websearch.PageText)})
 		if len(pages) == n {
 			break
 		}
@@ -129,7 +130,7 @@ func (s *Server) wbSearch(ctx context.Context, p provider.Provider, query string
 	if len(pages) == 0 {
 		return "", nil, fmt.Errorf("%s found nothing", p.Name)
 	}
-	said, hits := pagesSaid(pages)
+	said, hits := websearch.PagesSaid(pages)
 	return said, hits, nil
 }
 

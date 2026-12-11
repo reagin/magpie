@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -100,8 +101,8 @@ func TestYouSearch(t *testing.T) {
 func TestYouKeyOutOfCredit(t *testing.T) {
 	s, _ := youServer(t, 402, "keyed_402.json")
 	_, err := s.askSearchAPI(context.Background(), provider.SearchAPI{Vendor: "you", Key: "ydc-k"}, "q")
-	var r searchRefused
-	if !errors.As(err, &r) || r.status != 402 || !strings.Contains(err.Error(), "prepaid credit balance has been depleted") {
+	var r websearch.Refused
+	if !errors.As(err, &r) || r.Status != 402 || !strings.Contains(err.Error(), "prepaid credit balance has been depleted") {
 		t.Fatalf("%v", err)
 	}
 }

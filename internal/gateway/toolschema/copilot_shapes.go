@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -19,14 +19,14 @@ import (
 // nearest schema Gemini takes, keeping what the model can act on:
 //
 //   - object with no properties: properties {} added (under the root,
-//     geminiTypes then sends it as JSON text in a string: given
+//     GeminiTypes then sends it as JSON text in a string: given
 //     properties {}, Copilot's Gemini fills it with {}, #7363);
 //   - anyOf of one type (null apart): that one schema, branches merged
 //     (object properties joined, string enums joined), nullable kept as an
 //     anyOf with null;
 //   - anyOf with a branch whose type can't be told: the union goes, the
 //     description stays, and the node is typed like any untyped schema
-//     (geminiTypes, which runs after);
+//     (GeminiTypes, which runs after);
 //   - enum on an array: moved to items when those are strings, else dropped;
 //   - union at the root: an object holding the properties of its object
 //     branches, none of them required;
@@ -39,8 +39,8 @@ import (
 // wrote is left (#4374). A schema with
 // none of the six goes byte for byte as it came, and only Copilot's Gemini
 // on chat is touched.
-func copilotGeminiToolShapes(p provider.Provider, to provider.Protocol, body []byte) []byte {
-	if to != provider.Chat || !copilotGemini(p, body) {
+func CopilotGeminiShapes(p provider.Provider, to provider.Protocol, body []byte) []byte {
+	if to != provider.Chat || !CopilotGemini(p, body) {
 		return body
 	}
 	tools := fastjson.TopGet(body, "tools")
@@ -127,7 +127,7 @@ func shapeForGemini(s map[string]any, root bool, top map[string]any) bool {
 	}
 
 	// an array with no items: Vertex behind Copilot turns it away, and the
-	// untyped items are typed after (geminiTypes)
+	// untyped items are typed after (GeminiTypes)
 	if s["type"] == "array" && s["items"] == nil {
 		s["items"] = map[string]any{}
 		changed = true

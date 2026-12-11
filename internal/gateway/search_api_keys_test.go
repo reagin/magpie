@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -56,7 +57,7 @@ func TestSearchAPIKeysTakeTurns(t *testing.T) {
 	}
 	took := func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(asked) }
 
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if said, err := search("tvly-spent, tvly-bad\ntvly-good"); err != nil || !strings.Contains(said, "go1.27.1") {
 		t.Fatalf("spent, bad, good: %q, %v", said, err)
 	}
@@ -70,7 +71,7 @@ func TestSearchAPIKeysTakeTurns(t *testing.T) {
 		t.Errorf("the next search asked with %v, want the key that answered, the others resting", got)
 	}
 
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if _, err := search("tvly-down,tvly-good"); err == nil {
 		t.Error("a 500 on the first key went on to the next")
 	}
@@ -78,7 +79,7 @@ func TestSearchAPIKeysTakeTurns(t *testing.T) {
 		t.Errorf("asked with %v after a 500, want the first key alone", got)
 	}
 
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	_, err := search("tvly-spent,tvly-bad")
 	if err == nil || !strings.Contains(err.Error(), "key 1 (") || !strings.Contains(err.Error(), "usage limit") || !strings.Contains(err.Error(), "key 2 (") {
 		t.Errorf("every key refused: %v", err)
@@ -119,7 +120,7 @@ func TestSearchKeyOffAndWhyItRests(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	forgetSearchKeys()
+	websearch.ForgetKeys()
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: "tvly-off,tvly-limited,tvly-paygo,tvly-bad,tvly-good", URL: srv.URL, Pick: provider.SearchPickOrder}); err != nil {
 		t.Fatal(err)
 	}
@@ -137,12 +138,12 @@ func TestSearchKeyOffAndWhyItRests(t *testing.T) {
 		t.Fatalf("asked with %v", got)
 	}
 	for key, want := range map[string]string{"tvly-limited": "rate limited", "tvly-paygo": "out of credit", "tvly-bad": "turned away", "tvly-good": "", "tvly-off": ""} {
-		why, until := SearchKeyRest("tavily", key)
+		why, until := websearch.KeyRest("tavily", key)
 		if why != want || (want == "") != until.IsZero() {
 			t.Errorf("%s rests %q until %v, want %q", key, why, until, want)
 		}
 	}
-	if _, until := SearchKeyRest("tavily", "tvly-limited"); time.Until(until) < 90*time.Second || time.Until(until) > 125*time.Second {
+	if _, until := websearch.KeyRest("tavily", "tvly-limited"); time.Until(until) < 90*time.Second || time.Until(until) > 125*time.Second {
 		t.Errorf("a 429 with Retry-After 120 rests until %v", until)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -128,7 +129,7 @@ func TestGeminiToolTypes(t *testing.T) {
 	).Replace(params)
 	for _, id := range []string{"gemini-3.8-flash", "google/gemini-3.8-flash", "vertex_ai/Gemini-2.5-pro"} {
 		body := []byte(`{"model":"` + id + `","tools":[{"type":"function","function":{"name":"t","parameters":` + params + `}}]}`)
-		out := geminiToolTypes(body)
+		out := toolschema.GeminiToolTypes(body)
 		if !json.Valid(out) {
 			t.Fatalf("%s: invalid JSON:\n%s", id, out)
 		}
@@ -138,7 +139,7 @@ func TestGeminiToolTypes(t *testing.T) {
 	}
 	for _, id := range []string{"claude-sonnet-4.6", "gpt-5.5", "google/gemma-4", "my-gemini/m", "kimi-k3", ""} {
 		body := []byte(`{"model":"` + id + `","tools":[{"type":"function","function":{"name":"t","parameters":` + params + `}}]}`)
-		if out := geminiToolTypes(body); !bytes.Equal(out, body) {
+		if out := toolschema.GeminiToolTypes(body); !bytes.Equal(out, body) {
 			t.Errorf("%s: the body changed:\n%s", id, out)
 		}
 	}

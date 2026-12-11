@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -194,12 +195,12 @@ func (s *Server) kimiSearch(ctx context.Context, p provider.Provider, query stri
 	if err := json.Unmarshal(b, &out); err != nil || out.Results == nil {
 		return "", nil, fmt.Errorf("%s: unexpected reply: %s", p.Name, provider.APIError(b, res.Status))
 	}
-	var pages []foundPage
+	var pages []websearch.Page
 	for _, x := range *out.Results {
 		if x.URL == "" {
 			continue
 		}
-		title := searchPlain(x.Title)
+		title := websearch.Plain(x.Title)
 		if title == "" {
 			title = x.URL
 		}
@@ -207,7 +208,7 @@ func (s *Server) kimiSearch(ctx context.Context, p provider.Provider, query stri
 		if text == "" {
 			text = x.Snippet
 		}
-		pages = append(pages, foundPage{Title: title, URL: x.URL, Text: clipText(searchPlain(text), pageText), Age: x.Date})
+		pages = append(pages, websearch.Page{Title: title, URL: x.URL, Text: websearch.Clip(websearch.Plain(text), websearch.PageText), Age: x.Date})
 		if len(pages) == searchCount(ctx) {
 			break
 		}
@@ -215,6 +216,6 @@ func (s *Server) kimiSearch(ctx context.Context, p provider.Provider, query stri
 	if len(pages) == 0 {
 		return "", nil, fmt.Errorf("%s %w", p.Name, errFoundNothing)
 	}
-	said, hits := pagesSaid(pages)
+	said, hits := websearch.PagesSaid(pages)
 	return said, hits, nil
 }

@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"bytes"
@@ -9,9 +9,9 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
-// geminiTypeLists is body with every tool schema's type list ("type":
+// GeminiTypeLists is body with every tool schema's type list ("type":
 // ["number", "null"]) written as the one type it holds, a null beside it
-// as nullable, for a Gemini model (geminiTypes keys it on the model).
+// as nullable, for a Gemini model (GeminiTypes keys it on the model).
 // Google's Schema takes one type a node, and a relay that turns a Chat,
 // Responses or Messages body into Google's passes the list on, which its
 // Proto API refuses: 400 "Proto field is not repeating, cannot start list"
@@ -19,7 +19,7 @@ import (
 // codermaybe: DoneHub's gemini-4-neon). Of two types or more the one the
 // schema's keywords say is kept (items: array), else the first: Google
 // turns away items on a string too. A list of null alone is left.
-func geminiTypeLists(body []byte) []byte {
+func GeminiTypeLists(body []byte) []byte {
 	if !bytes.Contains(body, []byte(`"type"`)) {
 		return body
 	}

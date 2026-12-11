@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -21,7 +22,7 @@ func TestUnicodeNullEscape(t *testing.T) {
 		{`^https?://`, `^https?://`},
 		{`\\\0`, `\\\u0000`},
 	} {
-		if got := unicodeNullEscape(tc[0]); got != tc[1] {
+		if got := toolschema.UnicodeNullEscape(tc[0]); got != tc[1] {
 			t.Errorf("%q: got %q, want %q", tc[0], got, tc[1])
 		}
 	}
@@ -30,7 +31,7 @@ func TestUnicodeNullEscape(t *testing.T) {
 func TestDeepSeekToolPatternsOnlySchemas(t *testing.T) {
 	input := []byte(`{"messages":[{"role":"user","content":"\\0"}],"tools":[{"name":"Artifact","input_schema":{"type":"object","properties":{"content":{"type":"string","pattern":"^[^\\0]*$","default":{"pattern":"\\0"}}},"const":{"pattern":"\\0"}}},{"type":"function","function":{"name":"other","parameters":{"anyOf":[{"pattern":"\\0"}]}}}]}`)
 	p := provider.Provider{Preset: "deepseek"}
-	out := deepseekToolPatterns(p, provider.Anthropic, input)
+	out := toolschema.DeepSeekPatterns(p, provider.Anthropic, input)
 	var got map[string]any
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatal(err)
@@ -52,7 +53,7 @@ func TestDeepSeekToolPatternsOnlySchemas(t *testing.T) {
 		t.Fatal("Chat function schema not normalized")
 	}
 	unchanged := []byte(` {"tools":[{"input_schema":{"pattern":"^https?://"}}]} `)
-	if !bytes.Equal(deepseekToolPatterns(p, provider.Anthropic, unchanged), unchanged) {
+	if !bytes.Equal(toolschema.DeepSeekPatterns(p, provider.Anthropic, unchanged), unchanged) {
 		t.Fatal("unchanged request was re-encoded")
 	}
 }
@@ -69,7 +70,7 @@ func TestDeepSeekToolPatternsByteIdentity(t *testing.T) {
 			{"name": "test", "description": "<escapes> & unescaped", "input_schema": {"type": "object", "properties": {"url": {"pattern": "^https?://.*$"}}}}
 		]
 	}`)
-	if got := deepseekToolPatterns(p, provider.Anthropic, nothingToFix); !bytes.Equal(got, nothingToFix) {
+	if got := toolschema.DeepSeekPatterns(p, provider.Anthropic, nothingToFix); !bytes.Equal(got, nothingToFix) {
 		t.Fatalf("body with nothing to fix did not pass through byte for byte:\ngot : %s\nwant: %s", got, nothingToFix)
 	}
 
@@ -110,7 +111,7 @@ func TestDeepSeekToolPatternsByteIdentity(t *testing.T) {
 		"messages": [{"role": "user", "content": "hello <world> & fun"}]
 	}`)
 
-	gotFixed := deepseekToolPatterns(p, provider.Anthropic, fixedBodyInput)
+	gotFixed := toolschema.DeepSeekPatterns(p, provider.Anthropic, fixedBodyInput)
 	if !bytes.Equal(gotFixed, wantFixedBody) {
 		t.Fatalf("fixed body differed by more than the pattern:\ngot : %s\nwant: %s", gotFixed, wantFixedBody)
 	}
@@ -119,12 +120,12 @@ func TestDeepSeekToolPatternsByteIdentity(t *testing.T) {
 func TestDeepSeekToolPatternsResponsesAndInvalidBodies(t *testing.T) {
 	input := []byte(`{"id":9007199254740993,"tools":[{"type":"function","name":"Artifact","parameters":{"$defs":{"content":{"pattern":"^[^\\0]*$"}},"properties":{"value":{"items":{"pattern":"\\0"}}}}}]}`)
 	p := provider.Provider{Preset: "deepseek"}
-	out := deepseekToolPatterns(p, provider.Anthropic, input)
+	out := toolschema.DeepSeekPatterns(p, provider.Anthropic, input)
 	if bytes.Contains(out, []byte(`\\0`)) || !bytes.Contains(out, []byte(`9007199254740993`)) || !bytes.Contains(out, []byte(`\\u0000`)) {
 		t.Fatalf("flattened schema or number not preserved: %s", out)
 	}
 	for _, in := range [][]byte{[]byte(`{"tools":`), []byte(`null`), []byte(`{"tools":[null]}`)} {
-		if !bytes.Equal(deepseekToolPatterns(p, provider.Anthropic, in), in) {
+		if !bytes.Equal(toolschema.DeepSeekPatterns(p, provider.Anthropic, in), in) {
 			t.Fatal("invalid or unchanged request modified")
 		}
 	}
@@ -152,7 +153,7 @@ func TestDeepSeekForwardNormalizesArtifact(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := deepseekToolPatterns(c.p, provider.Anthropic, body)
+			res := toolschema.DeepSeekPatterns(c.p, provider.Anthropic, body)
 			if c.wantNorm && !bytes.Contains(res, []byte(`\\u0000`)) {
 				t.Fatalf("%s should be normalized: %s", c.name, res)
 			}
@@ -236,7 +237,7 @@ func TestDeepSeekToolPatternsSpecialPropertyNames(t *testing.T) {
 		]
 	}`)
 
-	got := deepseekToolPatterns(p, provider.Anthropic, input)
+	got := toolschema.DeepSeekPatterns(p, provider.Anthropic, input)
 	if !bytes.Equal(got, want) {
 		t.Fatalf("special property names not preserved byte-for-byte:\ngot : %s\nwant: %s", got, want)
 	}
@@ -250,7 +251,7 @@ func TestDeepSeekToolPatternsPreservesCallerSpareCapacity(t *testing.T) {
 	body := make([]byte, len(src), len(src)+4096)
 	copy(body, src)
 
-	out := deepseekToolPatterns(p, provider.Anthropic, body)
+	out := toolschema.DeepSeekPatterns(p, provider.Anthropic, body)
 	if bytes.Equal(body, out) {
 		t.Fatal("expected body and out to differ")
 	}

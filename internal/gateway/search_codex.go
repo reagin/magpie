@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -132,7 +133,7 @@ func (s *Server) codexSearchBy(ctx context.Context, p provider.Provider, query s
 func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query string) (string, []ir.Hit, error) {
 	ctx, cancel := context.WithTimeout(s.metered(p.Via(ctx), p, ""), searchTimeout/2)
 	defer cancel()
-	q, err := maskedQuery(ctx, unscoped(ctx, query), &p)
+	q, err := maskedQuery(ctx, websearch.Unscoped(ctx, query), &p)
 	if err != nil {
 		return "", nil, err
 	}
@@ -142,7 +143,7 @@ func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query str
 	if model == "" {
 		model = "gpt-5"
 	}
-	sc := scopeOf(ctx)
+	sc := websearch.ScopeOf(ctx)
 	query1 := map[string]any{"q": q}
 	settingsBody := map[string]any{
 		"allowed_callers":     []string{"direct"},
@@ -220,7 +221,7 @@ func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query str
 	if len(pages) == 0 {
 		return "", nil, fmt.Errorf("%s%w", who, errFoundNothing)
 	}
-	said, hits := pagesSaid(pages)
+	said, hits := websearch.PagesSaid(pages)
 	return said, hits, nil
 }
 
@@ -230,7 +231,7 @@ func (s *Server) codexSearch(ctx context.Context, p provider.Provider, query str
 // then what the page says, and a rule of 80 dashes before the next. The
 // results name each page's title and address by its ref_id, which the
 // mark carries.
-func codexPages(output string, out codexSearchReply, n int) []foundPage {
+func codexPages(output string, out codexSearchReply, n int) []websearch.Page {
 	type result struct{ title, url, snippet string }
 	byRef := map[string]result{}
 	for _, x := range out.Results {
@@ -238,7 +239,7 @@ func codexPages(output string, out codexSearchReply, n int) []foundPage {
 			byRef[x.RefID] = result{x.Title, x.URL, x.Snippet}
 		}
 	}
-	var pages []foundPage
+	var pages []websearch.Page
 	for _, block := range codexBlocks(output) {
 		head, rest, _ := strings.Cut(strings.TrimSpace(block), "\n")
 		title, link := head, ""
@@ -268,11 +269,11 @@ func codexPages(output string, out codexSearchReply, n int) []foundPage {
 		if !strings.HasPrefix(link, "http://") && !strings.HasPrefix(link, "https://") {
 			continue
 		}
-		title = searchPlain(title)
+		title = websearch.Plain(title)
 		if title == "" {
 			title = link
 		}
-		pages = append(pages, foundPage{Title: title, URL: link, Text: clipText(searchPlain(strings.Map(dropPrivateUse, text)), pageText)})
+		pages = append(pages, websearch.Page{Title: title, URL: link, Text: websearch.Clip(websearch.Plain(strings.Map(dropPrivateUse, text)), websearch.PageText)})
 		if len(pages) == n {
 			break
 		}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -253,14 +254,14 @@ func TestWholeNumsAnyCut(t *testing.T) {
 		`{"ok":true,"no":null,"x":false}`:                     `{"ok":true,"no":null,"x":false}`,
 		`[100.000, 7.0]`:                                      `[100, 7]`,
 	} {
-		if got := wholeArgs(in); got != want {
+		if got := toolschema.WholeArgs(in); got != want {
 			t.Errorf("wholeArgs(%s) = %s, want %s", in, got, want)
 		}
 		for name, pieces := range cutsOf(in) {
-			var n wholeNums
+			var n toolschema.WholeNums
 			var got string
 			for _, p := range pieces {
-				got += n.feed(p)
+				got += n.Feed(p)
 			}
 			if got != want {
 				t.Errorf("%s cut %s: %s, want %s", in, name, got, want)
@@ -704,14 +705,14 @@ func TestToolSearchWholeFloatLimitGivesCodexIntegers(t *testing.T) {
 	}
 }
 
-// grokModel tells Grok's models by the id, however a relay or a router
+// toolschema.GrokModel tells Grok's models by the id, however a relay or a router
 // names their vendor.
 func TestGrokModel(t *testing.T) {
 	for id, want := range map[string]bool{
 		"grok-4.6": true, "grok-4.7": true, "xai/grok-4.5": true, "x-ai/grok-4": true, "relay/grok-4.6": true, "Grok-4": true, "grok-code-fast-1": true,
 		"gpt-5.5": false, "deepseek-v4-pro": false, "openrouter/x-ai-grok-4": false, "": false,
 	} {
-		if grokModel(id) != want {
+		if toolschema.GrokModel(id) != want {
 			t.Errorf("grokModel(%q) = %v", id, !want)
 		}
 	}

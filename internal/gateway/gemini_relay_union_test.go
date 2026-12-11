@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -111,7 +112,7 @@ func TestGeminiTypeListShapes(t *testing.T) {
 		{`{"type":"string"}`, `{"type":"string"}`},
 	} {
 		body := `{"model":"system.ai.gemini-4-neon","tools":[{"type":"function","name":"f","parameters":{"type":"object","properties":{"p":` + c.in + `}}}]}`
-		got := gjson.GetBytes(geminiTypeLists([]byte(body)), "tools.0.parameters.properties.p").Raw
+		got := gjson.GetBytes(toolschema.GeminiTypeLists([]byte(body)), "tools.0.parameters.properties.p").Raw
 		if got != c.want {
 			t.Errorf("%s went as %s, want %s", c.in, got, c.want)
 		}
@@ -120,7 +121,7 @@ func TestGeminiTypeListShapes(t *testing.T) {
 		"system.ai.gemini-4-neon": true, "relay/system.ai.gemini-4-neon": true, "gemini-4-neon": true,
 		"google/gemini-3.8-flash": true, "gpt-5.5": false, "claude-opus-5": false, "databricks-meta-llama": false,
 	} {
-		if geminiNamed(id) != want {
+		if toolschema.GeminiNamed(id) != want {
 			t.Errorf("geminiNamed(%q) = %v, want %v", id, !want, want)
 		}
 	}

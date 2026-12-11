@@ -3,7 +3,7 @@ package usageapi
 import (
 	"log"
 
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -24,12 +24,12 @@ const agyCLI = "agy-cli"
 // agySignIns is the record as one page of rows reads it, with each
 // conversation's look at its folder kept for the page.
 type agySignIns struct {
-	switches []provider.AgySwitch
+	switches []antigravity.AgySwitch
 	own      map[string]bool
 }
 
 func readAgySignIns() agySignIns {
-	s, err := provider.AgySwitches()
+	s, err := antigravity.AgySwitches()
 	if err != nil {
 		log.Printf("usage: magpie's record of agy's switches: %v", err)
 		return agySignIns{}
@@ -45,7 +45,7 @@ func (n namer) agySignedIn(lr *Row) {
 		(r.Agent != "agy" && r.Agent != "antigravity") {
 		return
 	}
-	who := provider.AgySignedInAt(n.agy.switches, r.Time)
+	who := antigravity.AgySignedInAt(n.agy.switches, r.Time)
 	if who == "" || !n.agy.onOwn(r.Agent, r.Session) {
 		return
 	}

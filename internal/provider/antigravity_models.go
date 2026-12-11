@@ -18,77 +18,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
-
-// antigravityEffortWords are the effort words of Antigravity's ids and the
-// level each is, longest first.
-var antigravityEffortWords = []struct{ word, level string }{
-	{"extra-high", "xhigh"}, {"extra-low", "minimal"}, {"xhigh", "xhigh"}, {"minimal", "minimal"},
-	{"low", "low"}, {"medium", "medium"}, {"high", "high"},
-}
-
-// splitAntigravityID is an id's family and the level its effort word
-// says, "" when it has none.
-func splitAntigravityID(id string) (family, effort string) {
-	for _, e := range antigravityEffortWords {
-		if b, ok := strings.CutSuffix(id, "-"+e.word); ok && b != "" {
-			return b, e.level
-		}
-	}
-	return id, ""
-}
-
-// EffortFamily is the model an id with an effort word after it is a level
-// of ("gemini-3.8-flash-medium" is gemini-3.8-flash), and the id itself
-// when it has none.
-func EffortFamily(id string) string {
-	f, _ := splitAntigravityID(id)
-	return f
-}
-
-// antigravityNameEffort is the level a name's last words in brackets say
-// ("Gemini 3.7 Flash (High)" is high), and the name without them.
-func antigravityNameEffort(name string) (string, string) {
-	open := strings.LastIndex(name, " (")
-	if open < 0 || !strings.HasSuffix(name, ")") {
-		return name, ""
-	}
-	var level string
-	switch strings.ToLower(name[open+2 : len(name)-1]) {
-	case "minimal", "extra low":
-		level = "minimal"
-	case "low":
-		level = "low"
-	case "medium":
-		level = "medium"
-	case "high":
-		level = "high"
-	case "extra high", "xhigh":
-		level = "xhigh"
-	default:
-		return name, ""
-	}
-	return strings.TrimSpace(name[:open]), level
-}
-
-// antigravityNameSpells is whether a name, without the level in brackets,
-// is the id's family written out: "Gemini 3.5 Flash Lite" spells
-// gemini-3.5-flash-lite, "Gemini 3.7 Flash (Low)" gemini-3.7-flash-low;
-// "Gemini 3.5 Flash Lite" doesn't spell gemini-2.5-flash.
-func antigravityNameSpells(name, id string) bool {
-	n, _ := antigravityNameEffort(name)
-	n = strings.Join(strings.Fields(n), "-")
-	return n != "" && strings.EqualFold(n, EffortFamily(id))
-}
-
-// antigravityEnumNames is whether Antigravity's enum for a model names that
-// id itself (MODEL_GOOGLE_GEMINI_2_5_FLASH is gemini-2.5-flash); the
-// models it names for themselves have placeholders (MODEL_PLACEHOLDER_M198).
-func antigravityEnumNames(enum, id string) bool {
-	e, ok := strings.CutPrefix(enum, "MODEL_GOOGLE_")
-	return ok && e != "" && strings.EqualFold(e, strings.NewReplacer("-", "_", ".", "_").Replace(id))
-}
 
 // antigravityFamily is one family of Antigravity's ids.
 type antigravityFamily struct {
@@ -130,7 +62,7 @@ func (f *antigravityFamily) model() catalog.Model {
 		}
 	}
 	m.ID, m.Efforts = f.id, nil
-	m.Name, _ = antigravityNameEffort(m.Name)
+	m.Name, _ = antigravity.NameEffort(m.Name)
 	if m.Name == "" || m.Name == def {
 		m.Name = f.id
 	}
@@ -157,7 +89,7 @@ func antigravityFamilies(raw []catalog.Model) []*antigravityFamily {
 	var out []*antigravityFamily
 	by := map[string]*antigravityFamily{}
 	for _, m := range raw {
-		id, _ := splitAntigravityID(m.ID)
+		id, _ := antigravity.SplitAntigravityID(m.ID)
 		f := by[id]
 		if f == nil {
 			f = &antigravityFamily{id: id}
@@ -170,14 +102,14 @@ func antigravityFamilies(raw []catalog.Model) []*antigravityFamily {
 		// the level each name says, if each says one and no two the same
 		var named []string
 		for _, v := range f.variants {
-			if _, l := antigravityNameEffort(v.Name); l != "" && !slices.Contains(named, l) {
+			if _, l := antigravity.NameEffort(v.Name); l != "" && !slices.Contains(named, l) {
 				named = append(named, l)
 			}
 		}
 		for _, v := range f.variants {
-			_, l := splitAntigravityID(v.ID)
+			_, l := antigravity.SplitAntigravityID(v.ID)
 			if len(named) == len(f.variants) {
-				_, l = antigravityNameEffort(v.Name)
+				_, l = antigravity.NameEffort(v.Name)
 			}
 			f.efforts = append(f.efforts, l)
 		}

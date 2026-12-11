@@ -8,6 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -495,7 +496,7 @@ type providerJSON struct {
 	AutoSwitch bool `json:"autoSwitch"`
 	// AgyWait: the switch AutoSwitch waits to make until agy and the
 	// Antigravity app have quit (provider.AgyWaiting)
-	AgyWait *provider.AgyWait `json:"agyWait,omitempty"`
+	AgyWait *antigravity.AgyWait `json:"agyWait,omitempty"`
 	// Self: a Remote magpie that turned out to be this magpie (sync
 	// brought it from the computer that uses this one), left out of
 	// routing unless KeepSelf (provider.Provider.SelfAnswered)
@@ -736,7 +737,7 @@ type accountJSON struct {
 	NoUsage bool `json:"noUsage,omitempty"`
 	// agy-cli's: the account agy and the Antigravity app are really
 	// signed in to, which its row is marked by (provider.MarkAgyOn, #1762)
-	provider.AgySignIn
+	antigravity.AgySignIn
 }
 
 type providerAgent struct {
@@ -943,7 +944,7 @@ type providersJSON struct {
 	// AgyPick is what became of a pick of agy's account something running
 	// held back: made around the idle Antigravity app, or kept to be made
 	// once it has finished (provider.SwitchLoginHow)
-	AgyPick *provider.AgyPick `json:"agyPick,omitempty"`
+	AgyPick *antigravity.AgyPick `json:"agyPick,omitempty"`
 	// Placed names the region of its preset a provider saved was moved to,
 	// its key refused where it was and taken there (MoveToKeyPlace).
 	Placed string `json:"placed,omitempty"`

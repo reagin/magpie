@@ -17,75 +17,27 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
-
-// agyPrintOnlyMin is the first agy-cli that reads with `agy -p /usage`
-// alone when asked so (printOnly); an older one could start agy acp or
-// agy's TUI for it, so it isn't asked.
-const agyPrintOnlyMin = "0.1.186"
-
-// errAgyNotAsked is what agy-cli's card and account rows say between the
-// readings the user asks for: keepLast shows the one kept under it.
-var errAgyNotAsked = errors.New("not read yet: magpie reads allowances only when you ask (for agy-cli, refresh the account)")
-
-// ErrUsageNotAsked is errAgyNotAsked, for the menu bar's tests.
-var ErrUsageNotAsked = errAgyNotAsked
-
-// agyTUIID is the agy-tui plugin's provider: agy run in its own TUI, each
-// account in a home of its own, so any of them can be read, not only one
-// agy is on.
-const agyTUIID = "agy-tui"
-
-// errAgyTUINotAsked is what an agy-tui account's card and row say between
-// the readings the user asks for: keepLast shows the one kept under it.
-var errAgyTUINotAsked = errors.New("not read yet: magpie reads allowances only when you ask (for agy, refresh this account)")
 
 // UsageReadWhenAsked says a usage card's provider (its PluginID) is read
 // only when the user refreshes it: agy-cli's and agy-tui's. The menu bar
 // says so in place of the card's not-read-yet line.
 func UsageReadWhenAsked(cardProvider string) bool {
-	return cardProvider == PluginID(agyCLIID) || cardProvider == PluginID(agyTUIID)
+	return cardProvider == PluginID(antigravity.AgyCLIID) || cardProvider == PluginID(antigravity.TUIID)
 }
 
 // UsageNotAsked says q is agy-cli's or agy-tui's card with no reading
 // yet: nothing kept and none asked for.
 func UsageNotAsked(q SubscriptionQuota) bool {
-	return (q.Error == errAgyNotAsked.Error() || q.Error == errAgyTUINotAsked.Error()) && UsageReadWhenAsked(q.Provider)
+	return (q.Error == antigravity.ErrAgyNotAsked.Error() || q.Error == antigravity.ErrAgyTUINotAsked.Error()) && UsageReadWhenAsked(q.Provider)
 }
-
-// readWhenAsked are the plugin providers (by the plugin's id) whose usage
-// a refresh the user asks for reads (agyAskedKey).
-func readWhenAsked(id string) bool { return id == agyCLIID || id == agyTUIID }
-
-// ErrUsageNotOn is errAgyNotOn, for the CLI.
-const ErrUsageNotOn = errAgyNotOn
-
-// errAgyNotOn is a refresh of an account agy isn't signed in to that has
-// no home of its own, with Only switch agy's sign-in on (agyCanRefresh):
-// only the keyring's account is read of those.
-const errAgyNotOn = "agy isn't signed in to this account: magpie reads the usage of the account agy is on only"
-
-// errAgyPluginOld is a refresh with an agy-cli too old to read with
-// `agy -p /usage` alone.
-var errAgyPluginOld = fmt.Sprintf("agy-cli's plugin is older than %s, which reads agy's usage with agy -p /usage alone: update it under Plugins", agyPrintOnlyMin)
-
-// agyPluginOld says pp, agy-cli, is older than agyPrintOnlyMin or of no
-// known version: it isn't asked for agy's usage.
-func agyPluginOld(pp plugin.Provider) bool {
-	v := agyPluginVersion(pp)
-	return v == "" || semver.Newer(agyPrintOnlyMin, v)
-}
-
-// agyPluginVersion is the agy-cli installed (tests set it).
-var agyPluginVersion = func(pp plugin.Provider) string { return plugin.Version(pp.Spec) }
 
 // agyOwnHomeUsers are agy-cli's accounts (lower-cased) whose sign-in names
 // a home of their own (metadata.agyHome): the plugin runs their agy there,
@@ -102,7 +54,7 @@ func agyOwnHomeUsers(pp plugin.Provider) map[string]bool {
 		if !ok {
 			continue
 		}
-		if _, homeID := agyAuthOf(raw); agyAccountHome(homeID) != "" {
+		if _, homeID := antigravity.AuthOf(raw); antigravity.AccountHome(homeID) != "" {
 			out[strings.ToLower(strings.TrimSpace(x.User))] = true
 		}
 	}
@@ -122,23 +74,6 @@ func agyCanRefresh(l, on Login, switches bool, ownHome func() map[string]bool) b
 	return ownHome()[strings.ToLower(strings.TrimSpace(l.User))]
 }
 
-// oneCardKey marks a read as a refresh of one card the user asked for
-// (RefreshUsage, RefreshReport), not of all of them (RefreshEach).
-type oneCardKey struct{}
-
-func oneCardAsked(ctx context.Context) context.Context {
-	return context.WithValue(ctx, oneCardKey{}, true)
-}
-
-// agyAskedKey marks the ctx of the one reading of agy's usage a refresh
-// makes (agyAskedCard): pluginLoginQuota lets it by, as printOnly.
-type agyAskedKey struct{}
-
-func isAgyAsked(ctx context.Context) bool {
-	on, _ := ctx.Value(agyAskedKey{}).(bool)
-	return on
-}
-
 // agyRefreshed is the refresh of agy-cli's card ctx is, if it is one the
 // user asked for of that card alone.
 func agyRefreshed(ctx context.Context, pp plugin.Provider) (cardRefresh, bool) {
@@ -146,7 +81,7 @@ func agyRefreshed(ctx context.Context, pp plugin.Provider) (cardRefresh, bool) {
 	if !ok || r.provider != PluginID(pp.ID) {
 		return r, false
 	}
-	one, _ := ctx.Value(oneCardKey{}).(bool)
+	one, _ := ctx.Value(antigravity.OneCardKey{}).(bool)
 	return r, one
 }
 
@@ -171,11 +106,11 @@ func agyOnAmong(ls []Login) (Login, string) {
 // agyCardFetches are agy-cli's cards: on a refresh of its card the user
 // asked for, the one reading of the account it names (of the account agy
 // is on, naming none); otherwise what was kept of each account, the one
-// agy is on read every agyAutoReadEvery where agy has `agy usage`
+// agy is on read every antigravity.AutoReadEvery where agy has `agy usage`
 // (agyAutoReading), each other saying it is read when the user refreshes
 // it.
 func agyCardFetches(ctx context.Context, via func(string) context.Context, hidden map[string]bool) []func() SubscriptionQuota {
-	pp, ok := agyCLIPlugin()
+	pp, ok := antigravity.CLIPlugin()
 	if !ok || hidden[PluginID(pp.ID)] || hidden[pp.ID] {
 		return nil
 	}
@@ -232,25 +167,25 @@ func agyAskedCard(ctx context.Context, pp plugin.Provider, ls []Login, user stri
 	if user != "" {
 		i := slices.IndexFunc(ls, func(l Login) bool { return strings.EqualFold(l.User, user) })
 		if i < 0 {
-			return refused(Login{Agent: pluginAgent(pp), User: user}, errAgyNotOn)
+			return refused(Login{Agent: pluginAgent(pp), User: user}, antigravity.ErrAgyNotOn)
 		}
 		target = ls[i]
 		switches := agySwitchesKeyring()
 		if !agyCanRefresh(target, on, switches, func() map[string]bool { return agyOwnHomeUsers(pp) }) {
 			if why == "" {
-				why = errAgyNotOn
+				why = antigravity.ErrAgyNotOn
 			}
 			return refused(target, why)
 		}
 	} else if why != "" {
 		return SubscriptionQuota{Provider: PluginID(pp.ID), Windows: []QuotaWindow{}, Error: why}, user
 	}
-	if agyPluginOld(pp) {
-		return refused(target, errAgyPluginOld)
+	if antigravity.PluginOld(pp) {
+		return refused(target, antigravity.ErrAgyPluginOld)
 	}
 	forgetLoginReading(target)
 	agyAutoAsked(target.User, time.Now())
-	rctx := context.WithValue(ctx, agyAskedKey{}, true)
+	rctx := context.WithValue(ctx, antigravity.AskedKey{}, true)
 	q := readNow(namedFor(target, agyReadLoginQuota(rctx, target)))
 	agyAskedRoom(pp, target.User, q)
 	return keepReading(rctx, q, target.User), target.User
@@ -310,7 +245,7 @@ func keptAgyUsage(pp plugin.Provider, ls []Login) map[string]SubscriptionQuota {
 // keptAgyReading is the reading kept of l, as of the refresh that made
 // it: the last one the user asked for, not one put off this time.
 func keptAgyReading(l Login) SubscriptionQuota {
-	q := keepLast(cutShort(l, errAgyNotAsked), l.User)
+	q := keepLast(cutShort(l, antigravity.ErrAgyNotAsked), l.User)
 	q.ReadWhenAsked = q.AsOf != nil
 	return q
 }
@@ -322,19 +257,6 @@ func isAgyCard(q SubscriptionQuota) bool {
 	return strings.HasPrefix(q.Provider, "agy-") && UsageReadWhenAsked(q.Provider)
 }
 
-// agyCLIPlugin is agy-cli's plugin provider, when it is here.
-func agyCLIPlugin() (plugin.Provider, bool) { return cachedPluginProvider(agyCLIID) }
-
-// cachedPluginProvider is the plugin provider id, when it is here.
-func cachedPluginProvider(id string) (plugin.Provider, bool) {
-	for _, pp := range plugin.Cached() {
-		if pp.ID == id {
-			return pp, true
-		}
-	}
-	return plugin.Provider{}, false
-}
-
 // agyTUICardFetches are agy-tui's cards, one for each account. agy-tui
 // runs each account's agy in that account's own home, so a refresh of
 // its card the user asked for reads the account it is of (every one, for
@@ -343,7 +265,7 @@ func cachedPluginProvider(id string) (plugin.Provider, bool) {
 // user refreshes it. Only a refresh asks agy (swag15183972801 on X asked
 // where agy-tui's quota is).
 func agyTUICardFetches(ctx context.Context, via func(string) context.Context, hidden map[string]bool) []func() SubscriptionQuota {
-	pp, ok := cachedPluginProvider(agyTUIID)
+	pp, ok := antigravity.CachedPluginProvider(antigravity.TUIID)
 	if !ok || hidden[PluginID(pp.ID)] || hidden[pp.ID] {
 		return nil
 	}
@@ -363,7 +285,7 @@ func agyTUICardFetches(ctx context.Context, via func(string) context.Context, hi
 		case r.user == "" || strings.EqualFold(l.User, r.user):
 			out = append(out, func() SubscriptionQuota {
 				forgetLoginReading(l)
-				rctx := context.WithValue(via(PluginID(pp.ID)), agyAskedKey{}, true)
+				rctx := context.WithValue(via(PluginID(pp.ID)), antigravity.AskedKey{}, true)
 				q := readNow(namedFor(l, pluginLoginQuota(rctx, l)))
 				agyAskedRoom(pp, l.User, q)
 				return named(keepReading(rctx, q, l.User), l.User)
@@ -386,7 +308,7 @@ func keptAgyTUIUsage(ls []Login) map[string]SubscriptionQuota {
 
 // keptAgyTUIReading is keptAgyReading of an agy-tui account.
 func keptAgyTUIReading(l Login) SubscriptionQuota {
-	q := keepLast(cutShort(l, errAgyTUINotAsked), l.User)
+	q := keepLast(cutShort(l, antigravity.ErrAgyTUINotAsked), l.User)
 	q.ReadWhenAsked = q.AsOf != nil
 	return q
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -26,7 +27,7 @@ func TestAgyUsageNotAsked(t *testing.T) {
 	bun := testenv.Bun(t)
 	claudeHome(t)
 	t.Setenv("MAGPIE_BUN", bun)
-	t.Setenv("FAKE_ID", agyCLIID)
+	t.Setenv("FAKE_ID", antigravity.AgyCLIID)
 	var asked atomic.Int32
 	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
@@ -52,37 +53,37 @@ func TestAgyUsageNotAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	const user = "agy@fake"
-	k, err := plugin.Import(ctx, agyCLIID, map[string]any{"type": "oauth", "refresh": "r", "access": "a", "expires": 9e15, "accountId": user})
+	k, err := plugin.Import(ctx, antigravity.AgyCLIID, map[string]any{"type": "oauth", "refresh": "r", "access": "a", "expires": 9e15, "accountId": user})
 	if err != nil {
 		t.Fatal(err)
 	}
-	saveLogins(t, savedLogin{Agent: "plugin:" + agyCLIID, User: user, Home: k, On: true})
+	saveLogins(t, savedLogin{Agent: "plugin:" + antigravity.AgyCLIID, User: user, Home: k, On: true})
 	if _, err := plugin.Providers(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if pp, ok := pluginOfAgent(agyCLIID); !ok || !pp.Usage || !pp.SignedIn {
+	if pp, ok := pluginOfAgent(antigravity.AgyCLIID); !ok || !pp.Usage || !pp.SignedIn {
 		t.Fatalf("the agy-cli plugin: %+v, %v", pp, ok)
 	}
 
-	for _, agent := range []string{agyCLIID, "plugin:" + agyCLIID} {
+	for _, agent := range []string{antigravity.AgyCLIID, "plugin:" + antigravity.AgyCLIID} {
 		if u := LoginUsage(ctx, agent); len(u) != 0 {
 			t.Errorf("%s: usage read %+v", agent, u)
 		}
 	}
 	// its card says it is read when the user refreshes it (agy_asked.go)
 	for _, q := range fetchSubscriptionUsage(ctx) {
-		if q.Provider == agyCLIID && (q.Error != errAgyNotAsked.Error() || len(q.Windows) != 0) {
+		if q.Provider == antigravity.AgyCLIID && (q.Error != antigravity.ErrAgyNotAsked.Error() || len(q.Windows) != 0) {
 			t.Errorf("a usage card for agy-cli: %+v", q)
 		}
 	}
-	if q := loginReading(ctx, Login{Agent: "plugin:" + agyCLIID, User: user}).read; q.Error != errUsageWithheld {
+	if q := loginReading(ctx, Login{Agent: "plugin:" + antigravity.AgyCLIID, User: user}).read; q.Error != errUsageWithheld {
 		t.Errorf("a reading asked for anyway: %+v", q)
 	}
 	if n := asked.Load(); n != 0 {
 		t.Fatalf("agy's usage was asked %d times", n)
 	}
 	// the menu bar names a card ticked before (plugins#1761)
-	if name, ok := UsageWithheldCard(PluginID(agyCLIID)); !ok || name == "" {
+	if name, ok := UsageWithheldCard(PluginID(antigravity.AgyCLIID)); !ok || name == "" {
 		t.Errorf("UsageWithheldCard(agy-cli) = %q, %v", name, ok)
 	}
 	if _, ok := UsageWithheldCard("claude"); ok {
@@ -92,15 +93,15 @@ func TestAgyUsageNotAsked(t *testing.T) {
 	// Switch automatically's own reading, of the account agy is on, with
 	// an agy-cli that reads it with agy -p /usage alone
 	forget()
-	oldVersion := agyPluginVersion
-	agyPluginVersion = func(plugin.Provider) string { return agyPrintOnlyMin }
-	t.Cleanup(func() { agyPluginVersion = oldVersion })
-	q, ok := someLoginUsage(agySwitchReading(ctx), agyCLIID, user)[user]
+	oldVersion := antigravity.PluginVersion
+	antigravity.PluginVersion = func(plugin.Provider) string { return antigravity.PrintOnlyMin }
+	t.Cleanup(func() { antigravity.PluginVersion = oldVersion })
+	q, ok := someLoginUsage(agySwitchReading(ctx), antigravity.AgyCLIID, user)[user]
 	if !ok || q.Error != "" || q.Plan != "Antigravity Pro" || asked.Load() != 1 {
 		t.Fatalf("Switch automatically's reading: %+v, %v; asked %d", q, ok, asked.Load())
 	}
 	// and it is its own: the account row still reads nothing
-	if u := LoginUsage(ctx, agyCLIID); len(u) != 0 || asked.Load() != 1 {
+	if u := LoginUsage(ctx, antigravity.AgyCLIID); len(u) != 0 || asked.Load() != 1 {
 		t.Fatalf("after the switch's reading: %+v; asked %d", u, asked.Load())
 	}
 }
@@ -112,15 +113,15 @@ func TestAgyUsageNotAsked(t *testing.T) {
 // provider's says nothing.
 func TestUsageUnreadSaysWhy(t *testing.T) {
 	agyWorld(t, true)
-	for _, agent := range []string{agyCLIID, "plugin:" + agyCLIID} {
+	for _, agent := range []string{antigravity.AgyCLIID, "plugin:" + antigravity.AgyCLIID} {
 		if got := UsageUnread(agent); !strings.Contains(got, "magpie quota refresh agy-cli") || strings.Contains(got, "app.log") {
 			t.Fatalf("UsageUnread(%q) = %q", agent, got)
 		}
 	}
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
-	if got := UsageUnread(agyCLIID); !strings.Contains(got, "app.log") {
+	if got := UsageUnread(antigravity.AgyCLIID); !strings.Contains(got, "app.log") {
 		t.Fatalf("UsageUnread with Switch by itself on = %q", got)
 	}
 	if got := UsageUnread("antigravity"); !strings.Contains(got, "retired") || !strings.Contains(got, "magpie accounts agy-cli") {
@@ -133,11 +134,11 @@ func TestUsageUnreadSaysWhy(t *testing.T) {
 	}
 	// the withdrawn plugin's accounts are its own, and withheld as agy-cli's
 	const withdrawn = "@magpie-community/opencode-antigravity-auth"
-	b, _ := json.Marshal(map[string]any{"plugins": []map[string]any{{"spec": agyCLIPackage}, {"spec": withdrawn}}})
+	b, _ := json.Marshal(map[string]any{"plugins": []map[string]any{{"spec": antigravity.AgyCLIPackage}, {"spec": withdrawn}}})
 	if err := os.WriteFile(filepath.Join(settings.Dir(), "plugins.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plugin.UseCached([]plugin.Provider{{ID: agyCLIID, Name: "Antigravity CLI", Spec: agyCLIPackage}, {ID: "antigravity", Name: "Antigravity", Spec: withdrawn}})
+	plugin.UseCached([]plugin.Provider{{ID: antigravity.AgyCLIID, Name: "Antigravity CLI", Spec: antigravity.AgyCLIPackage}, {ID: "antigravity", Name: "Antigravity", Spec: withdrawn}})
 	if got := UsageUnread("antigravity"); !strings.Contains(got, "usage not read") {
 		t.Fatalf("UsageUnread(antigravity) with its plugin = %q", got)
 	}

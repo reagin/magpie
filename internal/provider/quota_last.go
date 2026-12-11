@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/claude"
 )
 
@@ -159,7 +160,7 @@ func hadReading(provider, user string) bool {
 // vendor's HTTP call, so its error carries errNotAsked wrapped: "Get
 // \"https://…\": not read yet: …".
 func readDeferred(err string) bool {
-	for _, e := range []error{errNotAsked, errClaudeNotAsked, errClaudeSaved, errLeftAlone, errAgyNotAsked} {
+	for _, e := range []error{errNotAsked, errClaudeNotAsked, errClaudeSaved, errLeftAlone, antigravity.ErrAgyNotAsked} {
 		if strings.Contains(err, e.Error()) {
 			return true
 		}

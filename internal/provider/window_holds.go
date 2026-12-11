@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // WindowHolds is a window's whole allowance reckoned from magpie's own
@@ -168,7 +170,7 @@ func (w QuotaWindow) CountsIn(ws []QuotaWindow, model string) bool {
 	}
 	for _, o := range PoolMembers(ws, w) {
 		id := strings.ToLower(o.Model)
-		if id == m || strings.ToLower(EffortFamily(id)) == m || EffortFamily(m) == EffortFamily(id) {
+		if id == m || strings.ToLower(antigravity.EffortFamily(id)) == m || antigravity.EffortFamily(m) == antigravity.EffortFamily(id) {
 			return true
 		}
 	}

@@ -41,6 +41,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/probelog"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -1160,15 +1161,15 @@ func (g googleAccount) modelInfo(ctx context.Context) ([]googleModelInfo, error)
 		// (gemini-3.7-flash, -low) keep the name they share.
 		spelled := map[string]bool{}
 		for _, mi := range out {
-			if antigravityNameSpells(mi.Name, mi.ID) {
+			if antigravity.NameSpells(mi.Name, mi.ID) {
 				spelled[mi.Name] = true
 			}
 		}
 		for i, mi := range out {
-			if mi.Name == "" || antigravityNameSpells(mi.Name, mi.ID) {
+			if mi.Name == "" || antigravity.NameSpells(mi.Name, mi.ID) {
 				continue
 			}
-			if spelled[mi.Name] || antigravityEnumNames(res.Models[mi.ID].Model, mi.ID) {
+			if spelled[mi.Name] || antigravity.EnumNames(res.Models[mi.ID].Model, mi.ID) {
 				out[i].Name = catalog.NameOf(mi.ID) // "" is named later, by its id at the least
 			}
 		}

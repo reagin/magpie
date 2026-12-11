@@ -1,4 +1,4 @@
-package provider
+package antigravity
 
 import (
 	"bytes"
@@ -39,19 +39,19 @@ type AgySwitch struct {
 	afterGap bool
 }
 
-func agySwitchesPath() string { return filepath.Join(settings.Dir(), "agy-switches.jsonl") }
+func SwitchesPath() string { return filepath.Join(settings.Dir(), "agy-switches.jsonl") }
 
 var agySwitchesMu sync.Mutex
 
-// noteAgySwitch adds a switch to the record.
-func noteAgySwitch(s AgySwitch) error {
+// NoteAgySwitch adds a switch to the record.
+func NoteAgySwitch(s AgySwitch) error {
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
 	agySwitchesMu.Lock()
 	defer agySwitchesMu.Unlock()
-	path := agySwitchesPath()
+	path := SwitchesPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -105,7 +105,7 @@ func parseAgySwitches(b []byte) ([]AgySwitch, error) {
 // sign-in, oldest first: none when it never made one. A record that can't
 // be read is an error, not "none".
 func AgySwitches() ([]AgySwitch, error) {
-	s, err := filememo.Read("agy switches", agySwitchesPath(), parseAgySwitches)
+	s, err := filememo.Read("agy switches", SwitchesPath(), parseAgySwitches)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/settings"
@@ -555,10 +556,10 @@ func keptCards() []SubscriptionQuota {
 			out = append(out, q)
 		}
 	}
-	if pp, ok := agyCLIPlugin(); ok {
+	if pp, ok := antigravity.CLIPlugin(); ok {
 		add(pp, keptAgyUsage(pp, pluginAskableLogins(pp)))
 	}
-	if pp, ok := cachedPluginProvider(agyTUIID); ok {
+	if pp, ok := antigravity.CachedPluginProvider(antigravity.TUIID); ok {
 		add(pp, keptAgyTUIUsage(pluginAskableLogins(pp)))
 	}
 	return out

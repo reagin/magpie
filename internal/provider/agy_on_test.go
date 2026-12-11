@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // A switch of Antigravity's accounts, from the CLI or the GUI (both call
@@ -33,7 +35,7 @@ func TestSwitchAntigravityWritesAgysSignIn(t *testing.T) {
 // and nothing changes.
 func TestSwitchAntigravityRefusedWithoutSwitchOnly(t *testing.T) {
 	w := agyWorld(t, true)
-	if err := SetSwitchOnly(agyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
 		t.Fatal(err)
 	}
 	was := w.kr.value
@@ -61,7 +63,7 @@ func TestAgyOnIsTheKeyrings(t *testing.T) {
 		t.Fatalf("AgyOn after a sign-in outside magpie = %q, %v", on, err)
 	}
 	was := w.kr.value
-	err := SwitchLogin(agyCLIID, "a@x.com")
+	err := SwitchLogin(antigravity.AgyCLIID, "a@x.com")
 	if err == nil || !strings.Contains(err.Error(), "signed in to c@x.com") {
 		t.Fatalf("switch to a@x.com while agy is on c@x.com: %v", err)
 	}
@@ -72,11 +74,11 @@ func TestAgyOnIsTheKeyrings(t *testing.T) {
 	if on, _, err := AgyOn(); err == nil || on != "" {
 		t.Fatalf("AgyOn on an unreadable keyring = %q, %v", on, err)
 	}
-	if err := SwitchLogin(agyCLIID, "a@x.com"); err == nil || !strings.Contains(err.Error(), "couldn't read") {
+	if err := SwitchLogin(antigravity.AgyCLIID, "a@x.com"); err == nil || !strings.Contains(err.Error(), "couldn't read") {
 		t.Fatalf("switch with an unreadable keyring: %v", err)
 	}
 	w.kr.readErr = nil
-	if err := SetSwitchOnly(agyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
 		t.Fatal(err)
 	}
 	if on, where, err := AgyOn(); on != "" || where != "" || err != nil {
@@ -92,7 +94,7 @@ func TestAgyOnIsTheKeyrings(t *testing.T) {
 func TestAgySwitchToOwnIsNothingToDo(t *testing.T) {
 	w := agyWorld(t, true)
 	was := w.kr.value
-	if err := SwitchLogin(agyCLIID, "a@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "a@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if w.kr.value != was || len(w.kr.writes) != 0 {

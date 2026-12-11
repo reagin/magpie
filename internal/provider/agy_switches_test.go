@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // The record of agy's switches names the account a call at a time was
@@ -18,25 +20,25 @@ func TestAgySignedInAt(t *testing.T) {
 	at := func(h int) time.Time { return t0.Add(time.Duration(h) * time.Hour) }
 	write := func(t *testing.T, s string) {
 		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(agySwitchesPath()), 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(antigravity.SwitchesPath()), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(agySwitchesPath(), []byte(s), 0o600); err != nil {
+		if err := os.WriteFile(antigravity.SwitchesPath(), []byte(s), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	read := func(t *testing.T) []AgySwitch {
+	read := func(t *testing.T) []antigravity.AgySwitch {
 		t.Helper()
-		sw, err := AgySwitches()
+		sw, err := antigravity.AgySwitches()
 		if err != nil {
 			t.Fatal(err)
 		}
 		return sw
 	}
-	want := func(t *testing.T, sw []AgySwitch, cases map[int]string) {
+	want := func(t *testing.T, sw []antigravity.AgySwitch, cases map[int]string) {
 		t.Helper()
 		for h, w := range cases {
-			if got := AgySignedInAt(sw, at(h).Add(30*time.Minute)); got != w {
+			if got := antigravity.AgySignedInAt(sw, at(h).Add(30*time.Minute)); got != w {
 				t.Errorf("at %d:30 agy was on %q, want %q", 8+h, got, w)
 			}
 		}
@@ -44,14 +46,14 @@ func TestAgySignedInAt(t *testing.T) {
 
 	t.Run("none", func(t *testing.T) {
 		ownHome(t)
-		if sw, err := AgySwitches(); err != nil || sw != nil {
+		if sw, err := antigravity.AgySwitches(); err != nil || sw != nil {
 			t.Fatalf("no record reads as %+v, %v", sw, err)
 		}
 	})
 	t.Run("noted", func(t *testing.T) {
 		ownHome(t)
-		for _, s := range []AgySwitch{{At: at(0), To: "a@x.com"}, {At: at(2), From: "a@x.com", To: "b@x.com"}, {At: at(4), From: "B@x.com", To: "a@x.com"}} {
-			if err := noteAgySwitch(s); err != nil {
+		for _, s := range []antigravity.AgySwitch{{At: at(0), To: "a@x.com"}, {At: at(2), From: "a@x.com", To: "b@x.com"}, {At: at(4), From: "B@x.com", To: "a@x.com"}} {
+			if err := antigravity.NoteAgySwitch(s); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -60,7 +62,7 @@ func TestAgySignedInAt(t *testing.T) {
 			t.Fatalf("the record: %+v", sw)
 		}
 		want(t, sw, map[int]string{-1: "", 0: "a@x.com", 1: "a@x.com", 2: "b@x.com", 3: "b@x.com", 4: "a@x.com", 40: "a@x.com"})
-		if got := AgySignedInAt(sw, at(2)); got != "b@x.com" {
+		if got := antigravity.AgySignedInAt(sw, at(2)); got != "b@x.com" {
 			t.Errorf("at the switch itself agy was on %q, want the account it went to", got)
 		}
 	})
@@ -85,7 +87,7 @@ func TestAgySignedInAt(t *testing.T) {
 		// written, may have moved agy on
 		want(t, sw, map[int]string{0: "", 2: "", 4: "a@x.com", 6: "", 8: "", 400: ""})
 		// the next switch starts on a line of its own
-		if err := noteAgySwitch(AgySwitch{At: at(10), From: "c@x.com", To: "a@x.com"}); err != nil {
+		if err := antigravity.NoteAgySwitch(antigravity.AgySwitch{At: at(10), From: "c@x.com", To: "a@x.com"}); err != nil {
 			t.Fatal(err)
 		}
 		sw = read(t)
@@ -95,10 +97,10 @@ func TestAgySignedInAt(t *testing.T) {
 		ownHome(t)
 		// a folder where the record goes: a read that fails is no record
 		// to name a call by, not an empty one
-		if err := os.MkdirAll(agySwitchesPath(), 0o700); err != nil {
+		if err := os.MkdirAll(antigravity.SwitchesPath(), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if sw, err := AgySwitches(); err == nil {
+		if sw, err := antigravity.AgySwitches(); err == nil {
 			t.Fatalf("an unreadable record reads as %+v", sw)
 		}
 	})

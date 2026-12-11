@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -21,7 +22,7 @@ import (
 // plugins were never listed; another plugin's it asks.
 func TestFetchNewLeavesAskedOnly(t *testing.T) {
 	claudeHome(t)
-	agy := PluginForTest(PluginID(agyCLIID), agyCLIID)
+	agy := PluginForTest(PluginID(antigravity.AgyCLIID), antigravity.AgyCLIID)
 	other := PluginForTest(PluginID("fakeco"), "fakeco")
 	newFetches.Lock()
 	due, _ := newDue([]Provider{agy, other})

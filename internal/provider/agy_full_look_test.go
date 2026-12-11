@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -17,7 +18,7 @@ import (
 // sign-in.
 func TestAgyFullLookListsNoProcesses(t *testing.T) {
 	agyWorld(t, true)
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -27,21 +28,21 @@ func TestAgyFullLookListsNoProcesses(t *testing.T) {
 	}
 	var read, listed atomic.Int32
 	LoginUsageVia(func(_ context.Context, agent string) map[string]SubscriptionQuota {
-		if agent != agyCLIID {
+		if agent != antigravity.AgyCLIID {
 			return nil
 		}
 		read.Add(1)
 		return by
 	})
-	oldF, oldFirst := agyFamily, codex.FirstSignInLook
-	agyFamily = func(context.Context) ([]proc.Kin, error) {
+	oldF, oldFirst := antigravity.Family, codex.FirstSignInLook
+	antigravity.Family = func(context.Context) ([]proc.Kin, error) {
 		listed.Add(1)
 		return nil, nil
 	}
 	codex.FirstSignInLook = time.Millisecond
 	t.Cleanup(func() {
 		LoginUsageVia(nil)
-		agyFamily, codex.FirstSignInLook = oldF, oldFirst
+		antigravity.Family, codex.FirstSignInLook = oldF, oldFirst
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

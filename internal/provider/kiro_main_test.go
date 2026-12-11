@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -39,11 +40,11 @@ func TestMain(m *testing.M) {
 		// the fakes' device sign-ins give an interval of 0: polled at
 		// once, not a second apart (#2051)
 		devicePollFloor = 10 * time.Millisecond
-		// magpie's own PID, which agyRunningNow and CodexPIDs leave out,
+		// magpie's own PID, which antigravity.RunningNow and CodexPIDs leave out,
 		// is one no fake process list gives: the tests' lists use small
 		// PIDs, and in a fresh PID namespace the binary's own can be one
 		// of them (#8810). Past every system's highest PID.
-		agySelfPID = func() int { return testSelfPID }
+		antigravity.SelfPID = func() int { return testSelfPID }
 		codex.SelfPID = func() int { return testSelfPID }
 	}))
 }

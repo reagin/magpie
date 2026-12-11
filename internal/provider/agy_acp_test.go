@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // orcaAcp is the command line Orca starts agy's ACP server with on
@@ -18,7 +19,7 @@ import (
 const orcaAcp = `"C:\Users\u\AppData\Local\agy\agy.exe" acp --dangerously-skip-permissions`
 
 // orcaT stands in for Orca's agy ACP servers: ps is what runs, and
-// ending one (agyAcpEnd) takes it out, as the real end does.
+// ending one (antigravity.ACPEnd) takes it out, as the real end does.
 type orcaT struct {
 	mu    sync.Mutex
 	ps    []proc.Kin
@@ -29,16 +30,16 @@ type orcaT struct {
 func orca(t *testing.T, ps ...proc.Kin) *orcaT {
 	t.Helper()
 	o := &orcaT{ps: ps}
-	oldF, oldE, oldEnd, oldGone := agyFamily, agyEnvOf, agyAcpEnd, agyAcpGone
-	agyFamily = func(context.Context) ([]proc.Kin, error) {
+	oldF, oldE, oldEnd, oldGone := antigravity.Family, antigravity.EnvOf, antigravity.ACPEnd, antigravity.ACPGone
+	antigravity.Family = func(context.Context) ([]proc.Kin, error) {
 		o.mu.Lock()
 		defer o.mu.Unlock()
 		return slices.Clone(o.ps), nil
 	}
-	agyEnvOf = func(context.Context, int, ...string) (map[string]string, error) {
+	antigravity.EnvOf = func(context.Context, int, ...string) (map[string]string, error) {
 		return nil, proc.ErrNoEnv // Windows tells no environment
 	}
-	agyAcpEnd = func(pid int) error {
+	antigravity.ACPEnd = func(pid int) error {
 		o.mu.Lock()
 		defer o.mu.Unlock()
 		o.ended = append(o.ended, pid)
@@ -47,11 +48,11 @@ func orca(t *testing.T, ps ...proc.Kin) *orcaT {
 		}
 		return nil
 	}
-	agyAcpGone = 200 * time.Millisecond
-	agyAcpEnded.Store(0)
+	antigravity.ACPGone = 200 * time.Millisecond
+	antigravity.ACPEnded.Store(0)
 	t.Cleanup(func() {
-		agyFamily, agyEnvOf, agyAcpEnd, agyAcpGone = oldF, oldE, oldEnd, oldGone
-		agyAcpEnded.Store(0)
+		antigravity.Family, antigravity.EnvOf, antigravity.ACPEnd, antigravity.ACPGone = oldF, oldE, oldEnd, oldGone
+		antigravity.ACPEnded.Store(0)
 	})
 	return o
 }
@@ -96,7 +97,7 @@ func acpTurn(t *testing.T, when time.Time) {
 
 func agySpentA(t *testing.T) {
 	t.Helper()
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -121,7 +122,7 @@ func TestAgyOwnAcp(t *testing.T) {
 		`"C:\Users\u\AppData\Local\agy\agy.exe" --bg-updater`:                                                                    false,
 		"/bin/zsh -c agy acp": false,
 	} {
-		if got := agyOwnAcp(args); got != want {
+		if got := antigravity.OwnACP(args); got != want {
 			t.Errorf("agyOwnAcp(%q) = %v, want %v", args, got, want)
 		}
 	}
@@ -150,7 +151,7 @@ func TestAgyAutoSwitchEndsIdleAcp(t *testing.T) {
 }
 
 // What is never ended for it: an ACP server in a turn, or written to
-// within agyQuietBeforeQuit; one whose log isn't in the user's folder
+// within antigravity.QuietBeforeQuit; one whose log isn't in the user's folder
 // (its conversations aren't the ones looked at); one beside agy in a
 // terminal, the app or the plugin's agy; one on a folder of its own.
 func TestAgyAutoSwitchLeavesBusyAcp(t *testing.T) {
@@ -197,20 +198,20 @@ func TestAgyAutoSwitchLeavesBusyAcp(t *testing.T) {
 // The gateway's loop, waiting on Orca's agy, makes the switch at its next
 // look once it is idle rather than at the next full look, and not again
 // within codex.LoginSwitchEvery of one it ended: an editor that starts it again
-// at once doesn't have agy's usage read every agyWaitEvery.
+// at once doesn't have agy's usage read every antigravity.WaitEvery.
 func TestAgyAcpOnlyHolds(t *testing.T) {
 	agyWorld(t, true)
 	orca(t)
 	acpLog(t, 4100)
-	idle := AgyRunning{PIDs: []int{4100}, Acp: []int{4100}}
-	if !agyAcpOnlyHolds(idle) {
+	idle := antigravity.AgyRunning{PIDs: []int{4100}, Acp: []int{4100}}
+	if !antigravity.ACPOnlyHolds(idle) {
 		t.Fatal("Orca's idle agy holds the switch back to the full look")
 	}
-	if r := (AgyRunning{App: true, PIDs: []int{4100}, Acp: []int{4100}}); agyAcpOnlyHolds(r) {
+	if r := (antigravity.AgyRunning{App: true, PIDs: []int{4100}, Acp: []int{4100}}); antigravity.ACPOnlyHolds(r) {
 		t.Fatal("the app beside it is quit for magpie's own switch")
 	}
-	agyAcpEnded.Store(time.Now().UnixNano())
-	if agyAcpOnlyHolds(idle) {
+	antigravity.ACPEnded.Store(time.Now().UnixNano())
+	if antigravity.ACPOnlyHolds(idle) {
 		t.Fatal("tried again within loginSwitchEvery of an end")
 	}
 }
@@ -222,14 +223,14 @@ func TestAgyPickEndsIdleAcp(t *testing.T) {
 		w := agyWorld(t, true)
 		o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 		acpLog(t, 4100)
-		pick, err := SwitchLoginHow(agyCLIID, "b@x.com")
+		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
 		if err != nil || pick != nil || agyFirst(t) != "b@x.com" || len(w.kr.writes) == 0 {
 			t.Fatalf("SwitchLoginHow with Orca's idle agy = %+v, %v; first %q", pick, err, agyFirst(t))
 		}
 		if got := o.endedPIDs(); !slices.Equal(got, []int{4100}) {
 			t.Fatalf("ended %v", got)
 		}
-		if agyPickWaiting() {
+		if antigravity.PickWaiting() {
 			t.Fatal("a pick made is still held")
 		}
 	})
@@ -238,7 +239,7 @@ func TestAgyPickEndsIdleAcp(t *testing.T) {
 		o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 		acpLog(t, 4100)
 		acpTurn(t, time.Now())
-		pick, err := SwitchLoginHow(agyCLIID, "b@x.com")
+		pick, err := SwitchLoginHow(antigravity.AgyCLIID, "b@x.com")
 		if err != nil || pick == nil || !pick.Waiting {
 			t.Fatalf("SwitchLoginHow with Orca's agy in a turn = %+v, %v", pick, err)
 		}
@@ -248,8 +249,8 @@ func TestAgyPickEndsIdleAcp(t *testing.T) {
 		}
 		acpTurn(t, time.Now().Add(-5*time.Minute))
 		retryAgyPick(context.Background())
-		if agyFirst(t) != "b@x.com" || agyPickWaiting() || !slices.Equal(o.endedPIDs(), []int{4100}) {
-			t.Fatalf("once the turn finished: first %q, held %v, ended %v", agyFirst(t), agyPickWaiting(), o.endedPIDs())
+		if agyFirst(t) != "b@x.com" || antigravity.PickWaiting() || !slices.Equal(o.endedPIDs(), []int{4100}) {
+			t.Fatalf("once the turn finished: first %q, held %v, ended %v", agyFirst(t), antigravity.PickWaiting(), o.endedPIDs())
 		}
 	})
 }
@@ -259,7 +260,7 @@ func TestAgySwitchLoginLeavesAcp(t *testing.T) {
 	agyWorld(t, true)
 	o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 	acpLog(t, 4100)
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err == nil || agyFirst(t) == "b@x.com" {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err == nil || agyFirst(t) == "b@x.com" {
 		t.Fatalf("SwitchLogin with Orca's agy = %v, first %q", err, agyFirst(t))
 	}
 	if got := o.endedPIDs(); len(got) != 0 {

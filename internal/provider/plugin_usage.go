@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -133,16 +134,16 @@ func UsageUnread(agent string) string {
 		}
 		why := "usage not read: asking Google for it every few minutes puts the account at risk"
 		switch pp.ID {
-		case agyCLIID:
+		case antigravity.AgyCLIID:
 			// the account agy is on by itself where agy has `agy usage`
 			// (agy_auto_read.go); each account when the user asks
 			// (agy_asked.go)
-			why = "usage read when you ask (magpie quota refresh agy-cli [<account>]), and for the account agy is on every 10 minutes with agy " + agyUsageCmdMin + " or later"
-		case agyTUIID:
+			why = "usage read when you ask (magpie quota refresh agy-cli [<account>]), and for the account agy is on every 10 minutes with agy " + antigravity.UsageCmdMin + " or later"
+		case antigravity.TUIID:
 			// read when the user asks, each account (agyTUICardFetches)
 			why = "usage read only when you ask: magpie quota refresh agy-tui <account>"
 		}
-		if pp.ID == agyCLIID && agyAutoSwitching() {
+		if pp.ID == antigravity.AgyCLIID && agyAutoSwitching() {
 			why += "; Switch by itself reads the account agy is on, and app.log says why it didn't switch"
 		}
 		return why
@@ -202,8 +203,8 @@ func pluginLoginQuota(ctx context.Context, l Login) SubscriptionQuota {
 		q.Error = "no such plugin provider"
 		return q
 	}
-	asked := readWhenAsked(pp.ID) && isAgyAsked(ctx)
-	autoOnly := pp.ID == agyCLIID && isAgyAutoReadCtx(ctx)
+	asked := antigravity.ReadWhenAsked(pp.ID) && antigravity.IsAgyAsked(ctx)
+	autoOnly := pp.ID == antigravity.AgyCLIID && isAgyAutoReadCtx(ctx)
 	if usageWithheld[pp.ID] && !isAgySwitchReading(ctx) && !autoOnly && !asked {
 		q.Error = errUsageWithheld
 		return q
@@ -223,9 +224,9 @@ func pluginLoginQuota(ctx context.Context, l Login) SubscriptionQuota {
 	// (`agy usage` on agy 1.5.22 and later, `agy -p /usage` before;
 	// agy_asked.go), never agy acp or agy's TUI; an agy-cli too old to be
 	// asked so isn't asked
-	printOnly := pp.ID == agyCLIID && (asked || isAgySwitchReading(ctx) || autoOnly)
-	if printOnly && agyPluginOld(pp) {
-		q.Error = errAgyPluginOld
+	printOnly := pp.ID == antigravity.AgyCLIID && (asked || isAgySwitchReading(ctx) || autoOnly)
+	if printOnly && antigravity.PluginOld(pp) {
+		q.Error = antigravity.ErrAgyPluginOld
 		return q
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)

@@ -3,6 +3,8 @@ package provider
 import (
 	"maps"
 	"slices"
+
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // askedOnly are the plugin providers (by the plugin's own id) of a vendor
@@ -26,7 +28,7 @@ import (
 // its daily check-in is the user's to turn on; Claude's accounts are no
 // plugin's. Each one added here costs its users the models its vendor
 // adds until they fetch the list.
-var askedOnly = map[string]bool{agyCLIID: true, "agy-tui": true, "antigravity": true}
+var askedOnly = map[string]bool{antigravity.AgyCLIID: true, "agy-tui": true, "antigravity": true}
 
 // AskedOnly says the plugin provider id acts only when asked (askedOnly).
 func AskedOnly(id string) bool { return askedOnly[id] }

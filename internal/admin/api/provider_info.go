@@ -11,6 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/egress"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -399,10 +400,10 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 			// each one, as any other plugin's row is refreshed, once its
 			// plugin reads usage at all (agy-tui 0.1.14): before, agy-tui's
 			// rows still say magpie doesn't read it (#8908)
-			asked := provider.UsageReadWhenAsked(p.ID) && (pp.ID == provider.AgyCLIID || pp.Usage)
+			asked := provider.UsageReadWhenAsked(p.ID) && (pp.ID == antigravity.AgyCLIID || pp.Usage)
 			out.Account.NoUsage = provider.UsageWithheld(pp.ID) && !asked
 			out.Account.Logins = provider.Logins(p.ID)
-			if pp.ID == provider.AgyCLIID {
+			if pp.ID == antigravity.AgyCLIID {
 				out.Account.AgySignIn = markAgyOn(out.Account.Logins)
 			}
 			if out.Icon == "" || out.Icon == "generic" {

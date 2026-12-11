@@ -40,6 +40,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -163,7 +164,7 @@ func familyName(name, id, family string, byLevel map[string]string) string {
 	if name == "" || name == id {
 		return family
 	}
-	if n, l := antigravityNameEffort(name); l != "" && byLevel[l] != "" {
+	if n, l := antigravity.NameEffort(name); l != "" && byLevel[l] != "" {
 		return n
 	}
 	if i := strings.LastIndexByte(name, ' '); i > 0 {

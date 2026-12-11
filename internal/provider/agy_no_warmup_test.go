@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // xuanwo on X: a request agy's own users never send puts the account at
@@ -12,10 +14,10 @@ import (
 func TestAgyHasNoWarmUp(t *testing.T) {
 	claudeHome(t)
 	ctx := context.Background()
-	if err := WarmNow(ctx, agyCLIID, "agy@fake"); err == nil || !strings.Contains(err.Error(), "has no warm-up") {
+	if err := WarmNow(ctx, antigravity.AgyCLIID, "agy@fake"); err == nil || !strings.Contains(err.Error(), "has no warm-up") {
 		t.Errorf("WarmNow(agy-cli) = %v", err)
 	}
-	if _, err := WarmAll(ctx, agyCLIID); err == nil || !strings.Contains(err.Error(), "has no warm-up") {
+	if _, err := WarmAll(ctx, antigravity.AgyCLIID); err == nil || !strings.Contains(err.Error(), "has no warm-up") {
 		t.Errorf("WarmAll(agy-cli) = %v", err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -46,7 +47,7 @@ func loginRoutes(mux *http.ServeMux) {
 		}
 		var change func() error
 		// a pick of agy's account that what runs held back
-		var agyPick *provider.AgyPick
+		var agyPick *antigravity.AgyPick
 		switch r.PathValue("action") {
 		case "switch":
 			change = func() error {

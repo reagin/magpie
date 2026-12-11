@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -68,7 +69,7 @@ func bareModel(m string) string {
 // (RelayRenamed), nor the model at a region's deployment (RegionTail).
 func Swapped(sent, served string) bool {
 	a, b := bareModel(sent), bareModel(served)
-	return a != "" && b != "" && squash(a) != squash(b) && a != "auto" && squash(bareModel(provider.EffortFamily(a))) != squash(b) && !GroupRouted(sent, served) && !ServingName(sent, served) && !RelayRenamed(sent, served) && !VendorAlias(sent, served) && !RegionTail(sent, served)
+	return a != "" && b != "" && squash(a) != squash(b) && a != "auto" && squash(bareModel(antigravity.EffortFamily(a))) != squash(b) && !GroupRouted(sent, served) && !ServingName(sent, served) && !RelayRenamed(sent, served) && !VendorAlias(sent, served) && !RegionTail(sent, served)
 }
 
 // regionTail is a region a vendor's id names its deployment of a model
@@ -286,7 +287,7 @@ var vmcPoint = lazyre.New(`(\d)p(\d)`)
 // grok-4.7-build-fast (the fast one), grok-4.6-build or grok-4.7-mini is
 // still a swap, as is gpt-5 answered as gpt-5-build.
 func GrokServing(sent, served string) bool {
-	a := squash(bareModel(provider.EffortFamily(bareModel(sent))))
+	a := squash(bareModel(antigravity.EffortFamily(bareModel(sent))))
 	b := bareModel(served)
 	m := grokBuild.FindStringSubmatchIndex(b)
 	if m == nil || !strings.HasPrefix(a, "grok") {
@@ -310,7 +311,7 @@ var grokBuild = lazyre.New(`^grok-[0-9][0-9.]*(-build)(?:-|$)`)
 // gpt-5-n is still a swap, as is gemini-3.8-flash answered as
 // gemini-3.8-flash-lite or gemini-3.7-flash-n.
 func GeminiServing(sent, served string) bool {
-	a := squash(bareModel(provider.EffortFamily(bareModel(sent))))
+	a := squash(bareModel(antigravity.EffortFamily(bareModel(sent))))
 	b, ok := sessions.GeminiDeployment(bareModel(served))
 	return ok && strings.HasPrefix(a, "gemini") && squash(b) == a
 }

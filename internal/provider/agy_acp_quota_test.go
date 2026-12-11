@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
 
@@ -27,16 +28,16 @@ const (
 func TestAgyAcpLogRead(t *testing.T) {
 	now := time.Date(2026, 12, 1, 16, 12, 0, 0, time.Local)
 	at := time.Date(2026, 12, 1, 16, 11, 7, 474350000, time.Local)
-	var l agyAcpLog
-	l.read([]byte(strings.Join([]string{agyProbeAuth, agyProbePrompt, agyProbeQuota, agyProbeTitle}, "\n")), now)
-	if l.as != "a@probe.test" || l.quotaA != "a@probe.test" || l.kind != "individual" || !l.quota.Equal(at) || l.turn {
+	var l antigravity.ACPLog
+	l.Read([]byte(strings.Join([]string{agyProbeAuth, agyProbePrompt, agyProbeQuota, agyProbeTitle}, "\n")), now)
+	if l.As != "a@probe.test" || l.QuotaA != "a@probe.test" || l.Kind != "individual" || !l.Quota.Equal(at) || l.Turn {
 		t.Fatalf("read %+v", l)
 	}
-	if want := at.Add(95*time.Hour + 50*time.Minute + 36*time.Second); !l.until.Equal(want) {
-		t.Fatalf("until %v, want %v", l.until, want)
+	if want := at.Add(95*time.Hour + 50*time.Minute + 36*time.Second); !l.Until.Equal(want) {
+		t.Fatalf("until %v, want %v", l.Until, want)
 	}
-	l.read([]byte(agyProbePrompt), now)
-	if !l.turn {
+	l.Read([]byte(agyProbePrompt), now)
+	if !l.Turn {
 		t.Fatal("a prompt after the refusal isn't a turn")
 	}
 
@@ -45,21 +46,21 @@ func TestAgyAcpLogRead(t *testing.T) {
 		"a bare refusal":  "E1201 16:11:07.474350     253 errorreport.go:282] agent executor error: generating and executing: transport error (ResourceExhausted, HTTP 429): Resource has been exhausted (e.g. check quota).",
 		"no time":         "agent executor error: transport error (ResourceExhausted, HTTP 429): Individual quota reached.",
 	} {
-		var l agyAcpLog
-		l.read([]byte(agyProbeAuth+"\n"+line), now)
-		if !l.quota.IsZero() {
+		var l antigravity.ACPLog
+		l.Read([]byte(agyProbeAuth+"\n"+line), now)
+		if !l.Quota.IsZero() {
 			t.Errorf("%s counted as a quota refusal: %+v", name, l)
 		}
 	}
 
-	var tp agyAcpLog
-	tp.read([]byte("E1201 16:11:07.474350     253 errorreport.go:282] agent executor error: generating and executing: transport error (ResourceExhausted, HTTP 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 3h22m19s.: RESOURCE_EXHAUSTED (code 429)"), now)
-	if tp.kind != "third-party" || !tp.until.Equal(at.Add(3*time.Hour+22*time.Minute+19*time.Second)) {
+	var tp antigravity.ACPLog
+	tp.Read([]byte("E1201 16:11:07.474350     253 errorreport.go:282] agent executor error: generating and executing: transport error (ResourceExhausted, HTTP 429): Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 3h22m19s.: RESOURCE_EXHAUSTED (code 429)"), now)
+	if tp.Kind != "third-party" || !tp.Until.Equal(at.Add(3*time.Hour+22*time.Minute+19*time.Second)) {
 		t.Fatalf("third-party read %+v", tp)
 	}
 
 	// written on Dec 31, read on Jan 1
-	if got, _ := agyGlogAt("E1231 23:59:59.000000 1 x.go:1] y", time.Date(2027, 1, 1, 0, 0, 5, 0, time.Local)); got.Year() != 2026 {
+	if got, _ := antigravity.GlogAt("E1231 23:59:59.000000 1 x.go:1] y", time.Date(2027, 1, 1, 0, 0, 5, 0, time.Local)); got.Year() != 2026 {
 		t.Fatalf("a line of last year read as %v", got)
 	}
 }
@@ -127,7 +128,7 @@ func TestAgySwitchesOnAcpQuotaRefusal(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := agyWorld(t, true)
-			if err := SetAutoSwitch(agyCLIID, true); err != nil {
+			if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 				t.Fatal(err)
 			}
 			soon := time.Now().Add(time.Hour)
@@ -149,7 +150,7 @@ func TestAgySwitchesOnAcpQuotaRefusal(t *testing.T) {
 				acpTurn(t, time.Now())
 			}
 			if c.switched {
-				if err := writePrivateQuiet(agySwitchedPath(), []byte(time.Now().UTC().Format(time.RFC3339Nano))); err != nil {
+				if err := writePrivateQuiet(antigravity.SwitchedPath(), []byte(time.Now().UTC().Format(time.RFC3339Nano))); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -168,12 +169,12 @@ func TestAgySwitchesOnAcpQuotaRefusal(t *testing.T) {
 	}
 }
 
-// The gateway's loop looks at agy's ACP logs every agyWaitEvery: a
+// The gateway's loop looks at agy's ACP logs every antigravity.WaitEvery: a
 // refusal logged between two full looks brings the switch then, not
 // codex.LoginSwitchEvery later.
 func TestAgyLoopSwitchesOnAcpQuotaRefusal(t *testing.T) {
 	agyWorld(t, true)
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -183,9 +184,9 @@ func TestAgyLoopSwitchesOnAcpQuotaRefusal(t *testing.T) {
 	})
 	o := orca(t, proc.Kin{PID: 4100, PPID: 900, Args: orcaAcp})
 	acpLog(t, 4100)
-	oldFirst, oldWait := codex.FirstSignInLook, agyWaitEvery
-	codex.FirstSignInLook, agyWaitEvery = time.Millisecond, 20*time.Millisecond
-	t.Cleanup(func() { codex.FirstSignInLook, agyWaitEvery = oldFirst, oldWait })
+	oldFirst, oldWait := codex.FirstSignInLook, antigravity.WaitEvery
+	codex.FirstSignInLook, antigravity.WaitEvery = time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { codex.FirstSignInLook, antigravity.WaitEvery = oldFirst, oldWait })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); KeepAgyOnAnAccountWithRoom(ctx) }()

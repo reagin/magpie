@@ -12,23 +12,24 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
-// agyRunning has agyRunningOwn see ps, with env as each one's
+// agyRunning has antigravity.RunningOwn see ps, with env as each one's
 // SSH_CONNECTION (absent: none set; envErr: unreadable), never this
 // machine's processes.
 func agyRunning(t *testing.T, ps ...proc.Kin) (env map[int]string, envErr map[int]error) {
 	t.Helper()
 	env, envErr = map[int]string{}, map[int]error{}
-	oldF, oldE := agyFamily, agyEnvOf
-	agyFamily = func(context.Context) ([]proc.Kin, error) { return ps, nil }
-	agyEnvOf = func(_ context.Context, pid int, _ ...string) (map[string]string, error) {
+	oldF, oldE := antigravity.Family, antigravity.EnvOf
+	antigravity.Family = func(context.Context) ([]proc.Kin, error) { return ps, nil }
+	antigravity.EnvOf = func(_ context.Context, pid int, _ ...string) (map[string]string, error) {
 		if err := envErr[pid]; err != nil {
 			return nil, err
 		}
 		return map[string]string{"SSH_CONNECTION": env[pid]}, nil
 	}
-	t.Cleanup(func() { agyFamily, agyEnvOf = oldF, oldE })
+	t.Cleanup(func() { antigravity.Family, antigravity.EnvOf = oldF, oldE })
 	return env, envErr
 }
 
@@ -52,7 +53,7 @@ func TestAgyProcKind(t *testing.T) {
 		"/Users/u/.local/bin/agy --bg-updater=1 --app_data_dir=antigravity-cli":                                   "",
 		"/Users/u/.local/bin/agy chat --bg-updater-notes":                                                         "agy",
 	} {
-		if got := agyProcKind(args); got != want {
+		if got := antigravity.ProcKind(args); got != want {
 			t.Errorf("agyProcKind(%q) = %q, want %q", args, got, want)
 		}
 	}
@@ -64,7 +65,7 @@ func TestAgyProcKind(t *testing.T) {
 // counts, unless it is magpie's own on a system that tells no
 // environment.
 func TestAgyRunningOwn(t *testing.T) {
-	me := agySelfPID() // TestMain's, never a PID a fake list gives
+	me := antigravity.SelfPID() // TestMain's, never a PID a fake list gives
 	env, envErr := agyRunning(t,
 		proc.Kin{PID: me, PPID: 1, Args: "/x/magpie serve"},
 		proc.Kin{PID: 10, PPID: 1, Args: "/Applications/Antigravity.app/Contents/MacOS/Electron"},
@@ -80,7 +81,7 @@ func TestAgyRunningOwn(t *testing.T) {
 	env[30] = "127.0.0.1 0 127.0.0.1 0"
 	envErr[40] = proc.ErrNoEnv
 	envErr[50] = proc.ErrNoEnv
-	got, err := agyRunningOwn(context.Background())
+	got, err := antigravity.RunningOwn(context.Background())
 	want := "the Antigravity app|agy (pid 20)|agy (pid 50)|agy (pid 60, the Antigravity CLI plugin's, which ends by itself within ten minutes)"
 	if err != nil || strings.Join(got, "|") != want {
 		t.Fatalf("agyRunningOwn = %q, %v\nwant %q", got, err, want)
@@ -93,22 +94,22 @@ func TestAgyRunningOwn(t *testing.T) {
 func TestAgySwitchRefusedWhileAgyRuns(t *testing.T) {
 	w := agyWorld(t, true)
 	agyRunning(t, proc.Kin{PID: 20, PPID: 1, Args: "/u/bin/agy chat"})
-	err := SwitchLogin(agyCLIID, "b@x.com")
+	err := SwitchLogin(antigravity.AgyCLIID, "b@x.com")
 	if err == nil || !strings.Contains(err.Error(), "quit agy (pid 20) first") {
 		t.Fatalf("SwitchLogin = %v", err)
 	}
 	if len(w.kr.writes) != 0 || agyFirst(t) != "a@x.com" {
 		t.Fatalf("written %d times, first %q", len(w.kr.writes), agyFirst(t))
 	}
-	agyFamily = func(context.Context) ([]proc.Kin, error) { return nil, errors.New("ps: not found") }
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err == nil || !strings.Contains(err.Error(), "couldn't tell") {
+	antigravity.Family = func(context.Context) ([]proc.Kin, error) { return nil, errors.New("ps: not found") }
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err == nil || !strings.Contains(err.Error(), "couldn't tell") {
 		t.Fatalf("SwitchLogin with no process list = %v", err)
 	}
 	if len(w.kr.writes) != 0 {
 		t.Fatal("the keyring was written")
 	}
 	agyRunning(t)
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
 		t.Fatalf("SwitchLogin with nothing running = %v, first %q", err, agyFirst(t))
 	}
 }
@@ -135,7 +136,7 @@ func agyUsage(t *testing.T, by map[string]SubscriptionQuota) *agyAskedCount {
 	t.Helper()
 	asked := &agyAskedCount{}
 	LoginUsageVia(func(_ context.Context, agent string) map[string]SubscriptionQuota {
-		if agent != agyCLIID {
+		if agent != antigravity.AgyCLIID {
 			return nil
 		}
 		asked.add()
@@ -192,7 +193,7 @@ func TestAgySwitchesByItselfWhenSpent(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			w := agyWorld(t, true)
-			if err := SetAutoSwitch(agyCLIID, c.auto); err != nil {
+			if err := SetAutoSwitch(antigravity.AgyCLIID, c.auto); err != nil {
 				t.Fatal(err)
 			}
 			agyUsage(t, map[string]SubscriptionQuota{"a@x.com": c.a, "b@x.com": c.b})
@@ -218,7 +219,7 @@ func TestAgySwitchesByItselfWhenSpent(t *testing.T) {
 // it has quit.
 func TestAgyAutoSwitchWaitsForAgy(t *testing.T) {
 	w := agyWorld(t, true)
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -243,10 +244,10 @@ func TestAgyAutoSwitchWaitsForAgy(t *testing.T) {
 	if got := AgyWaiting(); got == nil || got.App || !slices.Equal(got.PIDs, []int{20}) {
 		t.Fatalf("AgyWaiting with agy running = %+v", got)
 	}
-	if err := SetAutoSwitch(agyCLIID, false); err != nil || AgyWaiting() != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, false); err != nil || AgyWaiting() != nil {
 		t.Fatalf("AgyWaiting with Switch automatically off = %+v (%v)", AgyWaiting(), err)
 	}
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	agyRunning(t)
@@ -271,13 +272,13 @@ func TestAgyBgUpdaterHoldsNoSwitch(t *testing.T) {
 	}
 	t.Run("the user's", func(t *testing.T) {
 		updaterOnly(t)
-		if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
+		if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil || agyFirst(t) != "b@x.com" {
 			t.Fatalf("SwitchLogin with the updater running = %v, first %q", err, agyFirst(t))
 		}
 	})
 	t.Run("by itself", func(t *testing.T) {
 		w := updaterOnly(t)
-		if err := SetAutoSwitch(agyCLIID, true); err != nil {
+		if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 			t.Fatal(err)
 		}
 		soon := time.Now().Add(time.Hour)
@@ -305,7 +306,7 @@ func TestAgyAutoSwitchSaysWhyNot(t *testing.T) {
 	log.SetFlags(0)
 	t.Cleanup(func() { log.SetOutput(old); log.SetFlags(flags) })
 	agyWorld(t, true)
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -347,32 +348,32 @@ func TestAgyAutoSwitchSaysWhyNot(t *testing.T) {
 // Switch by itself is agy-cli's, and only with Only switch agy's sign-in.
 func TestSetAutoSwitchNeedsSwitchOnly(t *testing.T) {
 	agyWorld(t, true)
-	if err := SetSwitchOnly(agyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetAutoSwitch(agyCLIID, true); err == nil || !strings.Contains(err.Error(), "first") {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err == nil || !strings.Contains(err.Error(), "first") {
 		t.Fatalf("SetAutoSwitch without switch-only = %v", err)
 	}
-	if err := SetSwitchOnly(agyCLIID, true); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := Find(agyCLIID); !p.AutoSwitch {
+	if p, _ := Find(antigravity.AgyCLIID); !p.AutoSwitch {
 		t.Fatal("AutoSwitch not kept")
 	}
 	if !agyAutoSwitching() {
 		t.Fatal("agyAutoSwitching is false")
 	}
 	// unticking switch-only turns it off; ticking again leaves it off
-	if err := SetSwitchOnly(agyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetSwitchOnly(agyCLIID, true); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := Find(agyCLIID); p.AutoSwitch || agyAutoSwitching() {
+	if p, _ := Find(antigravity.AgyCLIID); p.AutoSwitch || agyAutoSwitching() {
 		t.Fatal("AutoSwitch came back with switch-only")
 	}
 }

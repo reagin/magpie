@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // agyTUIAskedWorld is agy-tui's fake plugin with two accounts, a and b,
@@ -24,7 +25,7 @@ func agyTUIAskedWorld(t *testing.T) (ctx context.Context, a, b string, reads fun
 	bun := testenv.Bun(t)
 	claudeHome(t)
 	t.Setenv("MAGPIE_BUN", bun)
-	t.Setenv("FAKE_ID", agyTUIID)
+	t.Setenv("FAKE_ID", antigravity.TUIID)
 	var mu sync.Mutex
 	var got []string
 	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,17 +64,17 @@ func agyTUIAskedWorld(t *testing.T) (ctx context.Context, a, b string, reads fun
 	a, b = "a@fake", "b@fake"
 	var saved []savedLogin
 	for _, u := range []string{a, b} {
-		k, err := plugin.Import(c, agyTUIID, map[string]any{"type": "oauth", "refresh": "r", "access": "a", "expires": 9e15, "accountId": u})
+		k, err := plugin.Import(c, antigravity.TUIID, map[string]any{"type": "oauth", "refresh": "r", "access": "a", "expires": 9e15, "accountId": u})
 		if err != nil {
 			t.Fatal(err)
 		}
-		saved = append(saved, savedLogin{Agent: "plugin:" + agyTUIID, User: u, Home: k})
+		saved = append(saved, savedLogin{Agent: "plugin:" + antigravity.TUIID, User: u, Home: k})
 	}
 	saveLogins(t, saved...)
 	if _, err := plugin.Providers(c); err != nil {
 		t.Fatal(err)
 	}
-	if pp, ok := pluginOfAgent(agyTUIID); !ok || !pp.Usage || !pp.SignedIn {
+	if pp, ok := pluginOfAgent(antigravity.TUIID); !ok || !pp.Usage || !pp.SignedIn {
 		t.Fatalf("the agy-tui plugin: %+v, %v", pp, ok)
 	}
 	return c, a, b, func() []string {
@@ -93,7 +94,7 @@ func agyTUIAskedWorld(t *testing.T) (ctx context.Context, a, b string, reads fun
 // else reads it, and its reading routes nothing.
 func TestAgyTUIUsageReadWhenAsked(t *testing.T) {
 	ctx, a, b, reads := agyTUIAskedWorld(t)
-	card := PluginID(agyTUIID)
+	card := PluginID(antigravity.TUIID)
 	cardOf := func(user string) *SubscriptionQuota {
 		for _, q := range fetchSubscriptionUsage(ctx) {
 			if q.Provider == card && strings.EqualFold(q.User, user) {
@@ -109,14 +110,14 @@ func TestAgyTUIUsageReadWhenAsked(t *testing.T) {
 		if q := cardOf(user); q == nil || !UsageNotAsked(*q) || q.Name == "" {
 			t.Fatalf("%s's card before a refresh: %+v, want one saying it is read when asked", user, q)
 		}
-		if q := LoginUsageShown(ctx, agyTUIID)[user]; !UsageNotAsked(q) {
+		if q := LoginUsageShown(ctx, antigravity.TUIID)[user]; !UsageNotAsked(q) {
 			t.Fatalf("%s's row before a refresh: %+v", user, q)
 		}
 	}
 	RefreshEach(ctx, []SubscriptionQuota{{Provider: card}, {Provider: card, User: a}})
 	RefreshUsage(ctx, "claude", "")
-	LoginUsage(ctx, agyTUIID)
-	LoginUsage(ctx, "plugin:"+agyTUIID)
+	LoginUsage(ctx, antigravity.TUIID)
+	LoginUsage(ctx, "plugin:"+antigravity.TUIID)
 	if got := reads(); len(got) != 0 {
 		t.Fatalf("agy-tui's usage was read with no refresh of its card: %q", got)
 	}
@@ -126,7 +127,7 @@ func TestAgyTUIUsageReadWhenAsked(t *testing.T) {
 	if got := reads(); !slices.Equal(got, []string{a}) {
 		t.Fatalf("a refresh of %s's card read %q, want %s once, asked", a, got, a)
 	}
-	row := LoginUsageShown(ctx, agyTUIID)
+	row := LoginUsageShown(ctx, antigravity.TUIID)
 	if q := row[a]; q.Error != "" || len(q.Windows) != 1 || q.AsOf == nil || !q.ReadWhenAsked {
 		t.Fatalf("%s's row after its refresh: %+v", a, q)
 	}
@@ -166,7 +167,7 @@ func TestAgyTUIUsageReadWhenAsked(t *testing.T) {
 	if !UsageReadWhenAsked(card) || UsageReadWhenAsked(PluginID("antigravity")) {
 		t.Fatal("UsageReadWhenAsked doesn't tell agy-tui's card")
 	}
-	if why := UsageUnread("plugin:" + agyTUIID); !strings.Contains(why, "magpie quota refresh agy-tui") {
+	if why := UsageUnread("plugin:" + antigravity.TUIID); !strings.Contains(why, "magpie quota refresh agy-tui") {
 		t.Fatalf("UsageUnread for agy-tui: %q", why)
 	}
 }
@@ -209,8 +210,8 @@ func TestAgyTUIReadingTellsItsRoom(t *testing.T) {
 			`{"name":"Gemini 3 Pro","family":"Gemini","model":"gemini-3-pro","used":100,"resetsAt":%[1]q,"span":604800}]}`, resets)
 	})
 	t.Cleanup(func() { agyFakeReply.Store((func(http.ResponseWriter))(nil)) })
-	card := PluginID(agyTUIID)
-	agent := "plugin:" + agyTUIID
+	card := PluginID(antigravity.TUIID)
+	agent := "plugin:" + antigravity.TUIID
 
 	RefreshUsage(ctx, card, a)
 	if g := toldNow(); len(g) != 1 || g[0] != (told{agent + "/" + a, true, false}) {

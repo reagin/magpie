@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/codex"
 )
@@ -233,7 +234,7 @@ func SetSwitchOnly(id string, on bool) error {
 	if err != nil {
 		return err
 	}
-	agy := p.ID == agyCLIID && p.IsPlugin()
+	agy := p.ID == antigravity.AgyCLIID && p.IsPlugin()
 	if !agy && (p.Account == nil || p.Account.Agent != p.ID || p.ID != "codex" && p.ID != "claude") {
 		return fmt.Errorf("magpie doesn't route %s's own requests for account failover", p.Name)
 	}
@@ -249,7 +250,7 @@ func SetSwitchOnly(id string, on bool) error {
 		p.AutoSwitch = false
 	}
 	if agy {
-		defer forgetAgyOn() // AgyOnHeld reads the keyring again once ticked
+		defer antigravity.ForgetAgyOn() // AgyOnHeld reads the keyring again once ticked
 	}
 	return Save(*p)
 }
@@ -296,7 +297,7 @@ func SetAutoSwitch(id string, on bool) error {
 		p.AutoSwitch, p.AutoSwitchSet = on, true
 		return Save(*p)
 	}
-	if p.ID != agyCLIID || !p.IsPlugin() {
+	if p.ID != antigravity.AgyCLIID || !p.IsPlugin() {
 		return fmt.Errorf("magpie switches no sign-in of %s's by itself this way", p.Name)
 	}
 	if on && !p.SwitchOnly {

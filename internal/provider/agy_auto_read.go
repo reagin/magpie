@@ -9,7 +9,7 @@ package provider
 // agy ships for scripts to read the quota, no model turn and no print
 // mode, and Orca and T3 Code read it on their own (dasungta_zhang and
 // lzyinori on X). So where it is there, agy-cli's card reads the account
-// agy is signed in to every agyAutoReadEvery, as agy's own TUI reads its
+// agy is signed in to every antigravity.AutoReadEvery, as agy's own TUI reads its
 // status line's quota by itself.
 //
 // Only that account. It is the one the user runs agy on, and Switch
@@ -31,80 +31,14 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/semver"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
-
-// agyUsageCmdMin is the first agy with `agy usage`.
-const agyUsageCmdMin = "1.5.22"
-
-// agyCLIUsageCmdMin is the first agy-cli that reads with `agy usage` on
-// an agy that has it (plugins#1935).
-const agyCLIUsageCmdMin = "0.1.204"
-
-// agyAutoReadEvery is how often magpie reads the usage of the account agy
-// is on by itself: a kept reading this new, or a read tried this recently,
-// waits.
-const agyAutoReadEvery = 10 * time.Minute
-
-// AgyVersion is the version of the user's agy on PATH or in UserBinDirs,
-// "" when unknown; the agent package sets it (its --version, kept per
-// binary). Asked only for an agy-cli that doesn't declare usageCmdOnly
-// (agyPluginJudgesUsage): agy-cli may run another agy, its own copy in
-// magpie-agy-cli included, which this never sees (#9577).
-var AgyVersion func() string
-
-// agyAppGatewayOn says the Antigravity app's gateway is on in agy's
-// ~/.gemini/config/config.json, as agy-cli judges it (appGatewayOn): a
-// file that can't be read as JSON counts as on. agy-cli then reads with
-// `agy -p /usage`, which magpie makes only when asked.
-var agyAppGatewayOn = func() bool {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return true // unknown: as on
-	}
-	b, err := os.ReadFile(filepath.Join(home, ".gemini", "config", "config.json"))
-	if os.IsNotExist(err) {
-		return false
-	}
-	if err != nil {
-		return true
-	}
-	var c struct {
-		Gateway *struct {
-			Enabled any `json:"enabled"`
-		} `json:"gateway"`
-	}
-	if json.Unmarshal(b, &c) != nil {
-		return true
-	}
-	return c.Gateway != nil && c.Gateway.Enabled == true
-}
-
-// agyHasUsageCmd says the installed agy has `agy usage`: one of unknown
-// version doesn't.
-func agyHasUsageCmd() bool {
-	if AgyVersion == nil {
-		return false
-	}
-	v := AgyVersion()
-	// an answer that isn't a version is unknown: Newer is false for it
-	return semver.Newer(v, "0.0.0") && !semver.Newer(agyUsageCmdMin, v)
-}
-
-// agyPluginJudgesUsage says pp, agy-cli, declares usageCmdOnly: it checks
-// the agy it runs itself, and answers NotRead with no command run where
-// that agy has no `agy usage`. Its declaration, not a version number: an
-// agy-cli that doesn't know the option would take the read for a
-// printOnly one and run `agy -p /usage` on an agy before 1.5.22.
-func agyPluginJudgesUsage(pp plugin.Provider) bool { return pp.UsageCmdOnly }
 
 // agyAuto is what magpie's own reads of the account agy is on left: when
 // each account was last tried, the reading of one that failed (shown until
@@ -117,7 +51,7 @@ var agyAuto struct {
 }
 
 // agyAutoAsked notes a refresh of user the user asked for, made at at:
-// magpie's own next read waits agyAutoReadEvery from it, and what its own
+// magpie's own next read waits antigravity.AutoReadEvery from it, and what its own
 // last one failed with is no longer shown.
 func agyAutoAsked(user string, at time.Time) {
 	agyAuto.Lock()
@@ -131,11 +65,11 @@ func agyAutoAsked(user string, at time.Time) {
 
 // agyReadsItself says magpie may read the usage of the account agy is on,
 // on, by itself with ctx: every condition above but the version of agy,
-// which agyHasUsageCmd asks once the read is due.
+// which antigravity.HasUsageCmd asks once the read is due.
 func agyReadsItself(ctx context.Context, pp plugin.Provider, on Login) bool {
-	v := agyPluginVersion(pp)
+	v := antigravity.PluginVersion(pp)
 	return on.User != "" && on.Lapsed == "" && !heldRead(ctx) &&
-		v != "" && !semver.Newer(agyCLIUsageCmdMin, v)
+		v != "" && !semver.Newer(antigravity.CLIUsageCmdMin, v)
 }
 
 // agyAutoShown is the card of the account agy is on, on, as magpie's own
@@ -169,7 +103,7 @@ func agyAutoFailed(kept, failed SubscriptionQuota, ok bool, tried time.Time) Sub
 // agyAutoReading is the card of the account agy is on, on, between the
 // readings the user asks for: read now (printOnly, not asked: agy renews
 // nothing for it) when the last reading kept and the last one tried are
-// both agyAutoReadEvery old, else agyAutoShown. A read under way already
+// both antigravity.AutoReadEvery old, else agyAutoShown. A read under way already
 // isn't waited for.
 func agyAutoReading(ctx context.Context, pp plugin.Provider, on Login) SubscriptionQuota {
 	if !agyReadsItself(ctx, pp, on) {
@@ -181,8 +115,8 @@ func agyAutoReading(ctx context.Context, pp plugin.Provider, on Login) Subscript
 	agyAuto.Lock()
 	tried := agyAuto.tried[user]
 	failed, hasFailed := agyAuto.failed[user]
-	keptNew := kept.AsOf != nil && now.Sub(*kept.AsOf) < agyAutoReadEvery && !kept.AsOf.After(now)
-	triedNew := now.Sub(tried) < agyAutoReadEvery && !tried.After(now)
+	keptNew := kept.AsOf != nil && now.Sub(*kept.AsOf) < antigravity.AutoReadEvery && !kept.AsOf.After(now)
+	triedNew := now.Sub(tried) < antigravity.AutoReadEvery && !tried.After(now)
 	if agyAuto.busy || keptNew || triedNew {
 		agyAuto.Unlock()
 		return agyAutoFailed(kept, failed, hasFailed, tried)
@@ -196,8 +130,8 @@ func agyAutoReading(ctx context.Context, pp plugin.Provider, on Login) Subscript
 	}()
 	// asked only once it is due: the version may run agy --version, and
 	// the gateway's is a file read
-	pluginJudges := agyPluginJudgesUsage(pp)
-	if agyAppGatewayOn() || (!pluginJudges && !agyHasUsageCmd()) {
+	pluginJudges := antigravity.PluginJudgesUsage(pp)
+	if antigravity.AppGatewayOn() || (!pluginJudges && !antigravity.HasUsageCmd()) {
 		return agyAutoFailed(kept, failed, hasFailed, tried)
 	}
 	rctx := agySwitchReading(ctx) // printOnly, and not asked

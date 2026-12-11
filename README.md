@@ -37,6 +37,7 @@ internal/
     routes/               路由策略
     mtls/ egress/         双向 TLS、Claude 出口地区检测
   provider/             供应商与账号：API 密钥、订阅登录、模型列表、额度
+    antigravity/          Google 账号这一侧的 Antigravity 与 agy CLI：密钥环与令牌、ACP 会话与额度、切换登录及其记录、定时读用量、把旧插件的账号迁到 agy（与 provider 的 agy_*.go、antigravity_*.go 同名对应）
     catalog/              模型目录（models.dev 与内置列表）
     claude/               claude.ai 账号这一侧的 Claude Code：登录与令牌、配置目录与锁、代理设置、用量与限额、可用模型（与 provider 的 claude_*.go 同名对应）
     codex/                ChatGPT 账号这一侧的 Codex：auth.json 与账号存储、本机的 app-server/应用/守护进程、额度与重置、模型与项目、预热、请求的写法（与 provider 的 codex_*.go 同名对应）

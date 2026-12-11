@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 func mustTime(t *testing.T, s string) time.Time {
@@ -175,7 +176,7 @@ func TestQuotaStaleOnlyGoogle(t *testing.T) {
 func TestAgyCardHasQuotaHistory(t *testing.T) {
 	testenv.SetHome(t, t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	card := PluginID(agyCLIID)
+	card := PluginID(antigravity.AgyCLIID)
 	if !isAgyCard(SubscriptionQuota{Provider: card}) {
 		t.Fatalf("%s isn't agy's card", card)
 	}
@@ -224,7 +225,7 @@ func TestQuotaStaleLaterWindowNotToldAgain(t *testing.T) {
 	week, five := 7*24*time.Hour, 5*time.Hour
 	card := func(at time.Time, used5 float64, reset5 time.Time, used7 float64, reset7 time.Time) []SubscriptionQuota {
 		r5, r7 := reset5, reset7
-		q := SubscriptionQuota{Provider: PluginID(agyCLIID), Name: "agy CLI", User: "a@x.com", ReadAt: &at, Windows: []QuotaWindow{
+		q := SubscriptionQuota{Provider: PluginID(antigravity.AgyCLIID), Name: "agy CLI", User: "a@x.com", ReadAt: &at, Windows: []QuotaWindow{
 			{Name: "Gemini 3.8 Flash", Model: "gemini-3.8-flash", Family: "Gemini", Pool: "Gemini", Aside: true, Used: used7, Span: week, ResetsAt: &r7},
 			{Name: "5 hours", Pool: "Gemini", Aside: true, Used: used5, Span: five, ResetsAt: &r5},
 			{Name: "7 days", Pool: "Gemini", Aside: true, Used: used7, Span: week, ResetsAt: &r7},

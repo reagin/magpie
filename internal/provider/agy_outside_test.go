@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // agy signed in outside magpie (qq101251 on GitHub, #8429): agy's
@@ -24,14 +25,14 @@ import (
 func agyOutside(t *testing.T, kept string) *agyWorldT {
 	t.Helper()
 	w := agyWorld(t, true)
-	Logins(agyCLIID) // listed, as the page lists them: a first
+	Logins(antigravity.AgyCLIID) // listed, as the page lists them: a first
 	if got := agyFirst(t); got != "a@x.com" {
 		t.Fatalf("first is %q before agy is signed in outside magpie", got)
 	}
 	w.kr.value = agyValue("b@x.com", "rb", "acc-b-live", time.Now().Add(time.Hour))
-	forgetAgyOn()
+	antigravity.ForgetAgyOn()
 	if kept != "" {
-		f := agyTokenFile(agyAccountHome(agyKeptID("a@x.com")))
+		f := antigravity.TokenFile(antigravity.AccountHome(antigravity.KeptID("a@x.com")))
 		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -52,10 +53,10 @@ func agyListed(t *testing.T) []string {
 	}
 	var out []string
 	for k, raw := range m {
-		if !agyCLIKey(k) {
+		if !antigravity.CLIKey(k) {
 			continue
 		}
-		e, h := agyAuthOf(raw)
+		e, h := antigravity.AuthOf(raw)
 		if h == "" {
 			e += " own"
 		}
@@ -73,8 +74,8 @@ func agyHomeOf(t *testing.T, email string) string {
 		t.Fatal(err)
 	}
 	for _, raw := range m {
-		if e, h := agyAuthOf(raw); strings.EqualFold(e, email) && h != "" {
-			b, err := os.ReadFile(agyTokenFile(agyAccountHome(h)))
+		if e, h := antigravity.AuthOf(raw); strings.EqualFold(e, email) && h != "" {
+			b, err := os.ReadFile(antigravity.TokenFile(antigravity.AccountHome(h)))
 			if err != nil {
 				return ""
 			}
@@ -88,10 +89,10 @@ func agyHomeOf(t *testing.T, email string) string {
 func TestAgyKeptID(t *testing.T) {
 	// signin.mjs keptHome(" A@X.com "): "own" and whoOf's sha256, as node
 	// gives it for "a@x.com"
-	if got, want := agyKeptID(" A@X.com "), "own478abec7430569163161dfea"; got != want || !agyHomeIDRe.MatchString(got) {
+	if got, want := antigravity.KeptID(" A@X.com "), "own478abec7430569163161dfea"; got != want || !antigravity.HomeIDRe.MatchString(got) {
 		t.Fatalf("agyKeptID = %q, want %q", got, want)
 	}
-	if agyKeptID(" ") != "" {
+	if antigravity.KeptID(" ") != "" {
 		t.Fatal("agyKeptID of no email isn't empty")
 	}
 }
@@ -102,7 +103,7 @@ func TestAgyKeptID(t *testing.T) {
 // to the other, both listed once after.
 func TestAgyAutoSwitchFollowsAgysSignIn(t *testing.T) {
 	w := agyOutside(t, "rb")
-	if err := SetAutoSwitch(agyCLIID, true); err != nil {
+	if err := SetAutoSwitch(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	soon := time.Now().Add(time.Hour)
@@ -146,15 +147,15 @@ func TestAgySwitchKeepsTheOwnAccountAgyLeft(t *testing.T) {
 				"agy-cli#bbbbbb": map[string]any{"type": "api", "key": "agy:homeb0001", "metadata": map[string]any{"email": "b@x.com", "agyHome": "homeb0001"}},
 				"agy-cli#cccccc": map[string]any{"type": "api", "key": "agy:homec0001", "metadata": map[string]any{"email": "c@x.com", "agyHome": "homec0001"}},
 			})
-			f := agyTokenFile(agyAccountHome("homec0001"))
+			f := antigravity.TokenFile(antigravity.AccountHome("homec0001"))
 			if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(f, []byte(agyValue("c@x.com", "rb", "acc-c", time.Now().Add(-time.Minute))), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			Logins(agyCLIID)
-			if err := SwitchLogin(agyCLIID, "c@x.com"); err != nil {
+			Logins(antigravity.AgyCLIID)
+			if err := SwitchLogin(antigravity.AgyCLIID, "c@x.com"); err != nil {
 				t.Fatal(err)
 			}
 			if s, _ := agyParse(w.kr.value); s.Email != "c@x.com" {
@@ -170,7 +171,7 @@ func TestAgySwitchKeepsTheOwnAccountAgyLeft(t *testing.T) {
 				t.Fatalf("first is %q", got)
 			}
 			var users []string
-			for _, l := range Logins(agyCLIID) {
+			for _, l := range Logins(antigravity.AgyCLIID) {
 				users = append(users, l.User)
 			}
 			sort.Strings(users)
@@ -185,7 +186,7 @@ func TestAgySwitchKeepsTheOwnAccountAgyLeft(t *testing.T) {
 // and keeps the one the own sign-in named.
 func TestAgySwitchToTheAccountAgyIsOn(t *testing.T) {
 	w := agyOutside(t, "ra")
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := agyParse(w.kr.value); s.Email != "b@x.com" {

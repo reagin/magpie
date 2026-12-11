@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -319,8 +320,8 @@ func pluginOfAgent(agent string) (plugin.Provider, bool) {
 func pluginLoginList(pp plugin.Provider) []Login { return loginsOf(pluginSide(pp)) }
 
 func switchPluginLogin(pp plugin.Provider, user string) error {
-	if pp.ID == agyCLIID && agySwitchesKeyring() { // agy's own sign-in moves (#1908)
-		defer forgetAgyOn() // what the GUI shows reads it again
+	if pp.ID == antigravity.AgyCLIID && agySwitchesKeyring() { // agy's own sign-in moves (#1908)
+		defer antigravity.ForgetAgyOn() // what the GUI shows reads it again
 		return switchAgyLogin(pp, user)
 	}
 	return switchSideLogin(pluginAgent(pp), user, pluginSide(pp))

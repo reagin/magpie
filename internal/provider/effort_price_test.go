@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -60,8 +61,8 @@ func TestEffortIDPricedAsItsModel(t *testing.T) {
 		for name, price := range map[string]func(string) (catalog.Price, bool){
 			"MakerPrice": MakerPrice, "antigravity ListPrice": ag.ListPrice, "relay ListPrice": other.ListPrice} {
 			w := want[base]
-			if _, orig := antigravityOriginal[base]; name == "antigravity ListPrice" && orig {
-				w = antigravityOriginal[base] // Antigravity counts Carbon and Argon at the original price
+			if _, orig := antigravity.Original[base]; name == "antigravity ListPrice" && orig {
+				w = antigravity.Original[base] // Antigravity counts Carbon and Argon at the original price
 			}
 			pr, ok := price(id)
 			if !ok || pr.Input != w.Input || pr.Output != w.Output || pr.CacheRead != w.CacheRead || pr.CacheWrite != w.CacheWrite {

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -76,8 +77,8 @@ func TestAntigravityOrchestratorIDsPricedAsTheirModel(t *testing.T) {
 	} {
 		w := want[model]
 		// Argon and Carbon under Antigravity's own ids at its original price
-		// (antigravityOriginal); cache read the catalog's where higher
-		if o, ok := antigravityOriginal[model]; ok {
+		// (antigravity.Original); cache read the catalog's where higher
+		if o, ok := antigravity.Original[model]; ok {
 			w = catalog.Price{Input: o.Input, Output: o.Output, CacheRead: max(o.CacheRead, w.CacheRead)}
 		}
 		for name, price := range map[string]func(string) (catalog.Price, bool){

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -35,7 +36,7 @@ func (k *agyFakeKeyring) Read() (string, error) {
 		return "", k.readErr
 	}
 	if k.value == "" {
-		return "", errAgyNoEntry
+		return "", antigravity.ErrAgyNoEntry
 	}
 	return k.value, nil
 }
@@ -74,30 +75,30 @@ func agyWorld(t *testing.T, ownListed bool) *agyWorldT {
 	home := signIn(t)
 	t.Setenv("MAGPIE_BUN", "") // nothing here runs a plugin
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
-	for _, k := range agyEnvSignIns {
+	for _, k := range antigravity.EnvSignIns {
 		t.Setenv(k, "")
 	}
 	w := &agyWorldT{kr: &agyFakeKeyring{value: agyValue("a@x.com", "ra", "acc-a", time.Now().Add(time.Hour))}, google: &atomic.Int32{}}
 	w.googleUp.Store(true)
 	old := agyKeyringHere
-	agyKeyringHere = func() (agyKeyring, error) { return w.kr, nil }
-	forgetAgyOn()
+	agyKeyringHere = func() (antigravity.Keyring, error) { return w.kr, nil }
+	antigravity.ForgetAgyOn()
 	t.Cleanup(func() {
 		agyKeyringHere = old
-		forgetAgyOn()
-		agyPending.Lock()
-		agyPending.from, agyPending.to, agyPending.said, agyPending.running, agyPending.whyNot = "", "", false, AgyRunning{}, ""
-		agyPending.agent, agyPending.picked, agyPending.turn = "", false, false
-		agyPending.Unlock()
+		antigravity.ForgetAgyOn()
+		antigravity.Pending.Lock()
+		antigravity.Pending.From, antigravity.Pending.To, antigravity.Pending.Said, antigravity.Pending.Running, antigravity.Pending.WhyNot = "", "", false, antigravity.AgyRunning{}, ""
+		antigravity.Pending.Agent, antigravity.Pending.Picked, antigravity.Pending.Turn = "", false, false
+		antigravity.Pending.Unlock()
 		select {
-		case <-agyWake:
+		case <-antigravity.Wake:
 		default:
 		}
 	})
 	// a held pick is looked at by the test (retryAgyPick), as the gateway's
 	// loop does, not by keepAgyPickMade
-	agyLoopOn.Add(1)
-	t.Cleanup(func() { agyLoopOn.Add(-1); stopAgyPickLoop() })
+	antigravity.LoopOn.Add(1)
+	t.Cleanup(func() { antigravity.LoopOn.Add(-1); antigravity.StopAgyPickLoop() })
 	agyRunning(t) // nothing runs on agy's sign-in, whatever runs here
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		w.google.Add(1)
@@ -121,11 +122,11 @@ func agyWorld(t *testing.T, ownListed bool) *agyWorldT {
 	if err := os.MkdirAll(settings.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(map[string]any{"plugins": []map[string]any{{"spec": agyCLIPackage}}})
+	b, _ := json.Marshal(map[string]any{"plugins": []map[string]any{{"spec": antigravity.AgyCLIPackage}}})
 	if err := os.WriteFile(filepath.Join(settings.Dir(), "plugins.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plugin.UseCached([]plugin.Provider{{ID: agyCLIID, Name: "Antigravity CLI", Spec: agyCLIPackage}})
+	plugin.UseCached([]plugin.Provider{{ID: antigravity.AgyCLIID, Name: "Antigravity CLI", Spec: antigravity.AgyCLIPackage}})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 	auth := map[string]any{
 		"agy-cli#bbbbbb": map[string]any{"type": "api", "key": "agy:homeb0001", "metadata": map[string]any{"email": "b@x.com", "agyHome": "homeb0001"}},
@@ -134,14 +135,14 @@ func agyWorld(t *testing.T, ownListed bool) *agyWorldT {
 		auth["agy-cli"] = map[string]any{"type": "api", "key": "agy", "metadata": map[string]any{"email": "a@x.com"}}
 	}
 	writePluginAuth(t, auth)
-	w.bHome = agyAccountHome("homeb0001")
-	if err := os.MkdirAll(filepath.Dir(agyTokenFile(w.bHome)), 0o700); err != nil {
+	w.bHome = antigravity.AccountHome("homeb0001")
+	if err := os.MkdirAll(filepath.Dir(antigravity.TokenFile(w.bHome)), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(agyTokenFile(w.bHome), []byte(agyValue("b@x.com", "rb", "acc-b", time.Now().Add(-time.Minute))), 0o600); err != nil {
+	if err := os.WriteFile(antigravity.TokenFile(w.bHome), []byte(agyValue("b@x.com", "rb", "acc-b", time.Now().Add(-time.Minute))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetSwitchOnly(agyCLIID, true); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, true); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -155,7 +156,7 @@ func agyAuthEmails(t *testing.T) map[string]string {
 	}
 	out := map[string]string{}
 	for k, raw := range m {
-		e, h := agyAuthOf(raw)
+		e, h := antigravity.AuthOf(raw)
 		out[k] = e + "@" + h
 	}
 	return out
@@ -163,7 +164,7 @@ func agyAuthEmails(t *testing.T) map[string]string {
 
 func agyFirst(t *testing.T) string {
 	t.Helper()
-	for _, l := range Logins(agyCLIID) {
+	for _, l := range Logins(antigravity.AgyCLIID) {
 		if l.Active {
 			return l.User
 		}
@@ -179,27 +180,27 @@ func agyFirst(t *testing.T) string {
 // Switching back trades them again.
 func TestAgySwitchTradesSignIns(t *testing.T) {
 	w := agyWorld(t, true)
-	if p, err := Find(agyCLIID); err != nil || !p.SwitchOnly || !p.KeptToAgent() || p.On() {
+	if p, err := Find(antigravity.AgyCLIID); err != nil || !p.SwitchOnly || !p.KeptToAgent() || p.On() {
 		t.Fatalf("Find = %+v, %v: switch-only isn't kept to agy", p, err)
 	}
 	if got := agyFirst(t); got != "a@x.com" {
 		t.Fatalf("first is %q", got)
 	}
 	was := w.kr.value
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := agyParse(w.kr.value)
-	if err != nil || s.Email != "b@x.com" || s.refreshToken() != "rb" || s.Token["access_token"] != "fresh-b" {
+	if err != nil || s.Email != "b@x.com" || s.RefreshToken() != "rb" || s.Token["access_token"] != "fresh-b" {
 		t.Fatalf("the keyring holds %s", w.kr.value)
 	}
-	if !s.expiry().After(time.Now().Add(50 * time.Minute)) {
-		t.Fatalf("the renewed sign-in's expiry is %v", s.expiry())
+	if !s.Expiry().After(time.Now().Add(50 * time.Minute)) {
+		t.Fatalf("the renewed sign-in's expiry is %v", s.Expiry())
 	}
 	if w.google.Load() != 1 {
 		t.Fatalf("Google was asked %d times", w.google.Load())
 	}
-	if b, _ := os.ReadFile(agyTokenFile(w.bHome)); string(b) != was {
+	if b, _ := os.ReadFile(antigravity.TokenFile(w.bHome)); string(b) != was {
 		t.Fatalf("b's home holds %s, not the sign-in agy had", b)
 	}
 	if got := agyAuthEmails(t); got["agy-cli"] != "b@x.com@" || got["agy-cli#bbbbbb"] != "a@x.com@homeb0001" || len(got) != 2 {
@@ -208,30 +209,30 @@ func TestAgySwitchTradesSignIns(t *testing.T) {
 	if got := agyFirst(t); got != "b@x.com" {
 		t.Fatalf("first is %q after the switch", got)
 	}
-	if fi, err := os.Stat(agyBackupPath()); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+	if fi, err := os.Stat(antigravity.BackupPath()); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("backup: %v, %v", fi, err)
 	}
-	if b, _ := os.ReadFile(agyBackupPath()); string(b) != was {
+	if b, _ := os.ReadFile(antigravity.BackupPath()); string(b) != was {
 		t.Fatalf("the backup holds %s", b)
 	}
-	if at := AgySwitchedAt(); time.Since(at) > time.Minute {
+	if at := antigravity.AgySwitchedAt(); time.Since(at) > time.Minute {
 		t.Fatalf("AgySwitchedAt = %v", at)
 	}
 	// Usage names agy's own calls by the record (Q_in_Atl on X)
-	if sw, err := AgySwitches(); err != nil || len(sw) != 1 || sw[0].From != "a@x.com" || sw[0].To != "b@x.com" || time.Since(sw[0].At) > time.Minute {
+	if sw, err := antigravity.AgySwitches(); err != nil || len(sw) != 1 || sw[0].From != "a@x.com" || sw[0].To != "b@x.com" || time.Since(sw[0].At) > time.Minute {
 		t.Fatalf("the record of switches: %+v, %v", sw, err)
 	}
 
 	// and back: a's refresh token is its own, which this Google refuses,
 	// but its access token has an hour to run
 	w.googleUp.Store(false)
-	if err := SwitchLogin(agyCLIID, "a@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "a@x.com"); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := agyParse(w.kr.value); s.Email != "a@x.com" || s.refreshToken() != "ra" {
+	if s, _ := agyParse(w.kr.value); s.Email != "a@x.com" || s.RefreshToken() != "ra" {
 		t.Fatalf("the keyring holds %s after switching back", w.kr.value)
 	}
-	if b, _ := os.ReadFile(agyTokenFile(w.bHome)); !strings.Contains(string(b), `"rb"`) {
+	if b, _ := os.ReadFile(antigravity.TokenFile(w.bHome)); !strings.Contains(string(b), `"rb"`) {
 		t.Fatalf("b's home holds %s", b)
 	}
 	if got := agyAuthEmails(t); got["agy-cli"] != "a@x.com@" || got["agy-cli#bbbbbb"] != "b@x.com@homeb0001" {
@@ -240,17 +241,17 @@ func TestAgySwitchTradesSignIns(t *testing.T) {
 	if got := agyFirst(t); got != "a@x.com" {
 		t.Fatalf("first is %q after switching back", got)
 	}
-	sw, err := AgySwitches()
+	sw, err := antigravity.AgySwitches()
 	if err != nil || len(sw) != 2 || sw[1].From != "b@x.com" || sw[1].To != "a@x.com" || sw[1].At.Before(sw[0].At) {
 		t.Fatalf("the record of switches: %+v, %v", sw, err)
 	}
-	if got := AgySignedInAt(sw, sw[1].At.Add(-time.Nanosecond)); got != "b@x.com" {
+	if got := antigravity.AgySignedInAt(sw, sw[1].At.Add(-time.Nanosecond)); got != "b@x.com" {
 		t.Fatalf("between the switches agy was on %q, want b@x.com", got)
 	}
-	if got := AgySignedInAt(sw, time.Now()); got != "a@x.com" {
+	if got := antigravity.AgySignedInAt(sw, time.Now()); got != "a@x.com" {
 		t.Fatalf("since the switch back agy is on %q, want a@x.com", got)
 	}
-	if fi, err := os.Stat(agySwitchesPath()); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+	if fi, err := os.Stat(antigravity.SwitchesPath()); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("the record: %v, %v", fi, err)
 	}
 }
@@ -259,7 +260,7 @@ func TestAgySwitchTradesSignIns(t *testing.T) {
 // here) across a switch: the record goes with the account, not the key.
 func TestAgySwitchKeepsEachAccountsRecord(t *testing.T) {
 	agyWorld(t, true)
-	Logins(agyCLIID) // listed, as the page lists them
+	Logins(antigravity.AgyCLIID) // listed, as the page lists them
 	loginsMu.Lock()
 	ls := readLogins()
 	for i := range ls {
@@ -272,11 +273,11 @@ func TestAgySwitchKeepsEachAccountsRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	loginsMu.Unlock()
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	for _, l := range readLogins() {
-		if l.Agent != pluginAgent(plugin.Provider{ID: agyCLIID}) {
+		if l.Agent != pluginAgent(plugin.Provider{ID: antigravity.AgyCLIID}) {
 			continue
 		}
 		if (l.Plan == "b-plan") != (l.Home == "agy-cli") {
@@ -289,7 +290,7 @@ func TestAgySwitchKeepsEachAccountsRecord(t *testing.T) {
 // the one agy had gets a sign-in of its own in the picked one's home.
 func TestAgySwitchWithNoOwnSignInListed(t *testing.T) {
 	w := agyWorld(t, false)
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := agyParse(w.kr.value); s.Email != "b@x.com" {
@@ -348,10 +349,10 @@ func TestAgySwitchRefusals(t *testing.T) {
 			w := agyWorld(t, true)
 			c.set(t, w)
 			was, bWas := w.kr.value, ""
-			if b, err := os.ReadFile(agyTokenFile(w.bHome)); err == nil {
+			if b, err := os.ReadFile(antigravity.TokenFile(w.bHome)); err == nil {
 				bWas = string(b)
 			}
-			err := SwitchLogin(agyCLIID, "b@x.com")
+			err := SwitchLogin(antigravity.AgyCLIID, "b@x.com")
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("SwitchLogin = %v, want %q", err, c.want)
 			}
@@ -359,8 +360,8 @@ func TestAgySwitchRefusals(t *testing.T) {
 				t.Fatalf("the keyring holds %s, not %s", w.kr.value, was)
 			}
 			// b's home holds b's sign-in still: as it was, or renewed
-			if b, _ := os.ReadFile(agyTokenFile(w.bHome)); string(b) != bWas {
-				if s, err := agyParse(string(b)); err != nil || s.Email != "b@x.com" || s.refreshToken() != "rb" {
+			if b, _ := os.ReadFile(antigravity.TokenFile(w.bHome)); string(b) != bWas {
+				if s, err := agyParse(string(b)); err != nil || s.Email != "b@x.com" || s.RefreshToken() != "rb" {
 					t.Fatalf("b's home holds %s", b)
 				}
 			}
@@ -370,10 +371,10 @@ func TestAgySwitchRefusals(t *testing.T) {
 			if got := agyFirst(t); got != "a@x.com" {
 				t.Fatalf("first is %q", got)
 			}
-			if !AgySwitchedAt().IsZero() {
+			if !antigravity.AgySwitchedAt().IsZero() {
 				t.Fatal("a refused switch was recorded")
 			}
-			if sw, err := AgySwitches(); err != nil || len(sw) != 0 {
+			if sw, err := antigravity.AgySwitches(); err != nil || len(sw) != 0 {
 				t.Fatalf("a refused switch is in the record of switches: %+v, %v", sw, err)
 			}
 		})
@@ -384,20 +385,20 @@ func TestAgySwitchRefusals(t *testing.T) {
 // never touched, as before.
 func TestAgySwitchOffLeavesKeyring(t *testing.T) {
 	w := agyWorld(t, true)
-	if err := SetSwitchOnly(agyCLIID, false); err != nil {
+	if err := SetSwitchOnly(antigravity.AgyCLIID, false); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := Find(agyCLIID); p.KeptToAgent() {
+	if p, _ := Find(antigravity.AgyCLIID); p.KeptToAgent() {
 		t.Fatal("kept to agy with Only switch off")
 	}
 	was := w.kr.value
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.kr.writes) != 0 || w.kr.value != was || w.google.Load() != 0 {
 		t.Fatalf("the keyring was written: %v", w.kr.writes)
 	}
-	if sw, _ := AgySwitches(); len(sw) != 0 {
+	if sw, _ := antigravity.AgySwitches(); len(sw) != 0 {
 		t.Fatalf("a pick that left the keyring is in the record of switches: %+v", sw)
 	}
 	if got := agyFirst(t); got != "b@x.com" {
@@ -409,8 +410,8 @@ func TestAgySwitchOffLeavesKeyring(t *testing.T) {
 // switch writes there: replaced whole, readable by the user alone.
 func TestAgyFileKeyring(t *testing.T) {
 	home := t.TempDir()
-	f := agyFileStore{path: agyTokenFile(home)}
-	if _, err := f.Read(); !errors.Is(err, errAgyNoEntry) {
+	f := agyFileStore{path: antigravity.TokenFile(home)}
+	if _, err := f.Read(); !errors.Is(err, antigravity.ErrAgyNoEntry) {
 		t.Fatalf("a missing file read as %v", err)
 	}
 	v := agyValue("a@x.com", "ra", "x", time.Now())
@@ -428,7 +429,7 @@ func TestAgyFileKeyring(t *testing.T) {
 			t.Fatal(err)
 		}
 		if os.Getuid() != 0 {
-			if _, err := f.Read(); err == nil || errors.Is(err, errAgyNoEntry) {
+			if _, err := f.Read(); err == nil || errors.Is(err, antigravity.ErrAgyNoEntry) {
 				t.Fatalf("an unreadable file read as %v", err)
 			}
 		}
@@ -465,13 +466,13 @@ func TestAgySwitchFromAgysOwnSignInKeepsIt(t *testing.T) {
 	w := agyWorld(t, true)
 	w.kr.value = agyOwnValue("a@x.com", "ra", "acc-a", time.Now().Add(time.Hour))
 	own := w.kr.value
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil {
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if got := agyAuthEmails(t); got["agy-cli"] != "b@x.com@" || got["agy-cli#bbbbbb"] != "a@x.com@homeb0001" || len(got) != 2 {
 		t.Fatalf("plugin-auth.json: %v (a@x.com lost)", got)
 	}
-	if sw, err := AgySwitches(); err != nil || len(sw) != 1 || sw[0].From != "a@x.com" {
+	if sw, err := antigravity.AgySwitches(); err != nil || len(sw) != 1 || sw[0].From != "a@x.com" {
 		t.Fatalf("the record of switches: %+v, %v", sw, err)
 	}
 	if s, err := agyParse(own); err != nil || s.Email != "a@x.com" {
@@ -483,8 +484,8 @@ func TestAgySwitchFromAgysOwnSignInKeepsIt(t *testing.T) {
 // first, not nobody.
 func TestAgySwitchWithNoOwnSignInListedPutsItFirst(t *testing.T) {
 	agyWorld(t, false)
-	Logins(agyCLIID) // listed, as the page lists them
-	if err := SwitchLogin(agyCLIID, "b@x.com"); err != nil {
+	Logins(antigravity.AgyCLIID) // listed, as the page lists them
+	if err := SwitchLogin(antigravity.AgyCLIID, "b@x.com"); err != nil {
 		t.Fatal(err)
 	}
 	if got := agyFirst(t); got != "b@x.com" {

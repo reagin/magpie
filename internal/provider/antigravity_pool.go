@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -109,11 +110,6 @@ func mergeAntigravityModels(out, ms []catalog.Model) []catalog.Model {
 	return out
 }
 
-// antigravityNoted serialises noteAntigravityList's read, merge and save of
-// the pooled list, for two accounts' readings at once not to save over
-// each other's.
-var antigravityNoted sync.Mutex
-
 // noteAntigravityList keeps what an On account's quota reading listed as
 // its own list, and the pooled list merged again from every On account's
 // own, when the account's models changed: the reading runs for every
@@ -137,10 +133,10 @@ func noteAntigravityList(user, base string, ms []catalog.Model) {
 	if !on {
 		return
 	}
-	antigravityNoted.Lock()
-	defer antigravityNoted.Unlock()
+	antigravity.Noted.Lock()
+	defer antigravity.Noted.Unlock()
 	key := accountModels("antigravity", user)
-	if had, _, ok := catalog.Live(key); ok && sameModelIDs(had, ms) {
+	if had, _, ok := catalog.Live(key); ok && antigravity.SameModelIDs(had, ms) {
 		return
 	}
 	if err := catalog.SaveLive(key, base, ms); err != nil {
@@ -156,15 +152,10 @@ func noteAntigravityList(user, base string, ms []catalog.Model) {
 		own, _, _ := catalog.Live(accountModels("antigravity", l.User))
 		out = mergeAntigravityModels(out, own)
 	}
-	if len(out) == 0 || sameModelIDs(out, pooled) {
+	if len(out) == 0 || antigravity.SameModelIDs(out, pooled) {
 		return
 	}
 	if err := catalog.SaveLive("antigravity", codeAssistDaily, out); err != nil {
 		log.Printf("antigravity: pooled models not kept: %v", err)
 	}
-}
-
-// sameModelIDs says two lists name the same models in the same order.
-func sameModelIDs(a, b []catalog.Model) bool {
-	return slices.EqualFunc(a, b, func(x, y catalog.Model) bool { return x.ID == y.ID })
 }

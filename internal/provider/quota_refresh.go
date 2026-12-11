@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/yetone/magpie/internal/provider/antigravity"
 )
 
 // A card read again on its own, from its refresh button on the Usage page
@@ -94,7 +96,7 @@ func forgetLoginReading(l Login) {
 // balance, and keeps it with the others, which aren't asked. The next
 // Quotas has it.
 func RefreshUsage(ctx context.Context, provider, user string) {
-	refreshCards(oneCardAsked(ctx), provider, user)
+	refreshCards(antigravity.OneCardAsked(ctx), provider, user)
 	// the menu bar shows the same card: it reads it again now (#2357)
 	toldUsage()
 }
@@ -125,7 +127,7 @@ func RefreshEach(ctx context.Context, cards []SubscriptionQuota) {
 // that has read no other card yet (the CLI) has nothing to merge it into,
 // so the cards come from the read itself, not from the caches.
 func RefreshReport(ctx context.Context, provider, user string, now time.Time) []Quota {
-	subs, plans, balances := refreshCards(oneCardAsked(ctx), provider, user)
+	subs, plans, balances := refreshCards(antigravity.OneCardAsked(ctx), provider, user)
 	plans, subs = seatCards(plans, subs)
 	subs, plans, balances = withAccountNames(subs), withKeyNames(plans), withKeyNames(balances)
 	return withServed(quotaReport(subs, plans, balances, now), LastServed())

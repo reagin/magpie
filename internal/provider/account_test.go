@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
+	"github.com/yetone/magpie/internal/provider/antigravity"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
@@ -96,7 +97,7 @@ func isolate(t testing.TB) {
 	// nor agy's keyring entry (#1908): a test switching agy's account
 	// gets a stand-in of its own, never the system's
 	oldAgyKeyring := agyKeyringHere
-	agyKeyringHere = func() (agyKeyring, error) { return nil, errors.New("no system keyring in tests") }
+	agyKeyringHere = func() (antigravity.Keyring, error) { return nil, errors.New("no system keyring in tests") }
 	t.Cleanup(func() { agyKeyringHere = oldAgyKeyring })
 	forgetClaudeCredential()
 	forgetClaudeStatus()

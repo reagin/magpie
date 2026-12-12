@@ -14,10 +14,11 @@ export function SettingsSection({ title, children, aside }: { title: string; chi
 
 // SettingRow is magpie's settings row: its name, and a line of what it
 // does where one is needed, at the left, its control at the row's end
-// (DESIGN.md). hint says what the picked option does, on hover.
+// (DESIGN.md). hint says what the picked option does, on hover; the
+// settings search finds the row by its label.
 export function SettingRow({ label, htmlFor, sub, hint, children, className }: { label: string; htmlFor?: string; sub?: ReactNode; hint?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 py-3", className)}>
+    <div data-setting={label} className={cn("flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-2 px-3.5 py-3 transition-colors duration-200 ease-out data-found:bg-primary-soft", className)}>
       <div className="min-w-0 flex-[1_1_14em]" title={hint}>
         <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label>
         {sub && <div className="mt-0.5 text-sub text-text-secondary">{sub}</div>}

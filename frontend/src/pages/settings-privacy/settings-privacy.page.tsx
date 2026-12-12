@@ -3,6 +3,7 @@ import { SettingRow, SettingsSection, ToggleField } from "@/components/settings-
 import { Textarea } from "@/components/ui/textarea";
 import { useSettingSave, useSettings } from "@/hooks/use-settings";
 import { MaskingRules } from "./masking-rules";
+import { SettingsSearch } from "@/components/settings-search";
 
 export function SettingsPrivacyPage() {
   const q = useSettings();
@@ -13,7 +14,8 @@ export function SettingsPrivacyPage() {
   const words = (s.redactWords ?? []).join("\n");
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-6 *:shrink-0">
+      <div className="flex min-h-8 items-center justify-end"><SettingsSearch /></div>
       <SettingsSection title="发送前脱敏">
         <SettingRow label="密钥与凭证" sub="请求里的 API 密钥、私钥、令牌和密码以占位符发给供应商，回复中再换回原值">
           <ToggleField label="密钥与凭证" checked={s.redact} onChange={(v) => save("redact", v)} />

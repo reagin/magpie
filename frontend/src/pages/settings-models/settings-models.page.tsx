@@ -3,6 +3,7 @@ import { RegionError, RegionLoading } from "@/components/region-state";
 import { ChoiceField, SettingRow, SettingsSection, type Choice } from "@/components/settings-form";
 import { useSettingSave, useSettings } from "@/hooks/use-settings";
 import { SearchAPIs } from "./search-apis";
+import { SettingsSearch } from "@/components/settings-search";
 
 // the choices of a model a tool runs on: magpie's own pick, off where the
 // tool can be, then every model that can do it
@@ -21,7 +22,8 @@ export function SettingsModelsPage() {
   const s = q.data;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-6 *:shrink-0">
+      <div className="flex min-h-8 items-center justify-end"><SettingsSearch /></div>
       <SettingsSection title="网页搜索">
         <SettingRow label="搜索模型" sub="不会联网搜索的模型收到搜索请求时，交给它代为搜索">
           <ChoiceField label="搜索模型" value={s.searcher} onChange={(v) => save("searcher", v)} choices={modelChoices(s.searchChoices.flatMap((c) => c.models), s.searchAuto)} />

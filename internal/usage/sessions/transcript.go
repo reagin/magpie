@@ -11,6 +11,7 @@ import (
 	"math"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -337,7 +338,7 @@ func branchTranscript(s store.Session, add func(bool, store.Part) bool) error {
 // ccMessageUUID is the uuid of a Claude-format user or assistant line, ""
 // for any other line.
 func ccMessageUUID(b []byte) string {
-	if !bytes.Contains(b, ccUser) && !bytes.Contains(b, ccAssistant) {
+	if !bytes.Contains(b, claude.User) && !bytes.Contains(b, claude.Assistant) {
 		return ""
 	}
 	r := gjson.GetManyBytes(b, "type", "uuid")

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -921,7 +922,7 @@ func TestClaudeKeptUUIDsRoundTrip(t *testing.T) {
 		t.Fatalf("decoded %q %+v, %v; want %+v", path, got, err, m)
 	}
 	ids := map[string][][16]byte{"a\x00b": {uuidKey("x"), uuidKey("y")}, "c": {}}
-	back := decodeRestIDs(encodeRestIDs(ids))
+	back := claude.DecodeRestIDs(claude.EncodeRestIDs(ids))
 	if len(back) != 2 || len(back["c"]) != 0 || back["c"] == nil || !slices.Equal(back["a\x00b"], ids["a\x00b"]) {
 		t.Fatalf("rest ids = %v, want %v", back, ids)
 	}

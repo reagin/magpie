@@ -1,4 +1,4 @@
-package sessions
+package claude
 
 import (
 	"time"
@@ -6,21 +6,21 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-// claudeWindowOf is the window kept as entries.
-func claudeWindowOf(entries []store.ClaudeWindowEntry) *store.ClaudeUsageState {
+// WindowOf is the window kept as entries.
+func WindowOf(entries []store.ClaudeWindowEntry) *store.ClaudeUsageState {
 	w := &store.ClaudeUsageState{}
 	w.Fill(entries)
 	return w
 }
 
-func ccUsageState(p **store.ClaudeUsageState) *store.ClaudeUsageState {
+func UsageState(p **store.ClaudeUsageState) *store.ClaudeUsageState {
 	if *p == nil {
 		*p = &store.ClaudeUsageState{}
 	}
 	return *p
 }
 
-func ccCount(s *store.State, m *store.ClaudeContribution, at time.Time, model string, tokens store.Tokens, main bool) {
+func Count(s *store.State, m *store.ClaudeContribution, at time.Time, model string, tokens store.Tokens, main bool) {
 	old, changed := m.Accept(at, model, tokens)
 	if changed {
 		if old != nil {
@@ -35,7 +35,7 @@ func ccCount(s *store.State, m *store.ClaudeContribution, at time.Time, model st
 }
 
 // A later block can contain new tools even though its message usage repeats.
-func ccTool(s *store.State, m *store.ClaudeContribution, at time.Time, id, name, skill string) {
+func Tool(s *store.State, m *store.ClaudeContribution, at time.Time, id, name, skill string) {
 	if store.IsRouterSkill(skill) {
 		skill = ""
 	}

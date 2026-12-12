@@ -44,6 +44,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -786,7 +787,7 @@ func agentVersion(agent string) string {
 // line naming the one before it as its parent, its fields in Claude Code's
 // order.
 func writeClaudeCarry(cwd string, items []carryItem, now time.Time) (CarryResult, error) {
-	name, err := claudeProjectName(cwd)
+	name, err := claude.ProjectName(cwd)
 	if err != nil {
 		return CarryResult{}, err
 	}

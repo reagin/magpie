@@ -39,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -1178,10 +1179,10 @@ func saved() {
 		saving.Wait()
 	}
 	saving.Unlock()
-	ccFamilyWrites.Wait()
-	ccRestWrites.Wait()
-	ccRestIDWrites.Wait()
-	ccUUIDWait()
+	claude.FamilyWrites.Wait()
+	claude.RestWrites.Wait()
+	claude.RestIDWrites.Wait()
+	claude.UUIDWait()
 	flushCallPack()
 }
 

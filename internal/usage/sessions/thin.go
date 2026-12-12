@@ -3,6 +3,7 @@ package sessions
 import (
 	"bytes"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -163,8 +164,8 @@ func thinCodex([]byte) (thinner, bool) {
 func ccResultHead(c []byte) bool {
 	c = bytes.TrimLeft(c, " \t\r\n")
 	h := c[:min(len(c), 1024)]
-	if bytes.HasPrefix(h, ccTop) {
-		switch string(store.TypeAfterBytes(h, ccTop)) {
+	if bytes.HasPrefix(h, claude.Top) {
+		switch string(store.TypeAfterBytes(h, claude.Top)) {
 		case "user", "assistant":
 		case "ai-title", "custom-title", "summary":
 			return false
@@ -172,10 +173,10 @@ func ccResultHead(c []byte) bool {
 			return true
 		}
 	}
-	m, a := bytes.Index(h, ccMessage), bytes.Index(h, ccAttach)
+	m, a := bytes.Index(h, claude.Message), bytes.Index(h, claude.Attach)
 	if m < 0 || a >= 0 && a < m {
 		return false
 	}
-	msg := h[m+len(ccMessage):]
-	return bytes.HasPrefix(msg, ccRole) && string(store.TypeAfterBytes(msg, ccRole)) == "user" && ccToolResult(msg)
+	msg := h[m+len(claude.Message):]
+	return bytes.HasPrefix(msg, claude.Role) && string(store.TypeAfterBytes(msg, claude.Role)) == "user" && claude.ToolResult(msg)
 }

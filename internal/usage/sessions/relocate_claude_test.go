@@ -7,16 +7,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 )
 
-func relocationFixture(t *testing.T) (string, string, ClaudeRelocation) {
+func relocationFixture(t *testing.T) (string, string, claude.Relocation) {
 	t.Helper()
 	root := t.TempDir()
-	in := ClaudeRelocation{From: filepath.Join(root, "old_app"), To: filepath.Join(root, "new_app")}
+	in := claude.Relocation{From: filepath.Join(root, "old_app"), To: filepath.Join(root, "new_app")}
 	if err := os.Mkdir(in.To, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	name, _ := claudeProjectName(in.From)
+	name, _ := claude.ProjectName(in.From)
 	source := filepath.Join(root, "projects", name)
 	row := map[string]any{
 		"type": "user", "cwd": in.From, "sessionId": mgCC, "uuid": "unchanged",
@@ -69,7 +71,7 @@ func TestClaudeRelocationPreviewAndCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, _ := claudeProjectName(in.To)
+	name, _ := claude.ProjectName(in.To)
 	dest := filepath.Join(root, "projects", name)
 	if _, err := os.Stat(source); !os.IsNotExist(err) {
 		t.Fatal("source remains discoverable")
@@ -112,7 +114,7 @@ func TestClaudeRelocationPublishRollback(t *testing.T) {
 				os.WriteFile(filepath.Join(dest, "keep"), []byte("untouched"), 0o600)
 			}
 			// No staged tree: publishing must fail even without a conflict.
-			if err := publishClaudeRelocation(source, dest, backup); err == nil {
+			if err := claude.PublishRelocation(source, dest, backup); err == nil {
 				t.Fatal("publish unexpectedly succeeded")
 			}
 			if _, err := os.Stat(filepath.Join(source, mgCC+".jsonl")); err != nil {
@@ -142,7 +144,7 @@ func TestClaudeRelocationRefusesUnsafeInputs(t *testing.T) {
 			case "active":
 				os.Chtimes(p, time.Now(), time.Now())
 			case "conflict":
-				name, _ := claudeProjectName(in.To)
+				name, _ := claude.ProjectName(in.To)
 				os.Mkdir(filepath.Join(root, "projects", name), 0o700)
 			case "stale":
 				os.WriteFile(filepath.Join(source, "extra"), []byte("new"), 0o600)
@@ -175,7 +177,7 @@ func TestClaudeRelocationRefusesUnsafeInputs(t *testing.T) {
 
 func TestClaudeRelocationMetadata(t *testing.T) {
 	b := []byte("{\"cwd\":\"/old/sub\",\"message\":{\"cwd\":\"/old\",\"content\":\"/old\"}}\n{\"cwd\":\"/external/worktree\"}\n")
-	got, found, err := relocateClaudeJSONL(b, "/old", "/new", true)
+	got, found, err := claude.RelocateJSONL(b, "/old", "/new", true)
 	if err != nil || !found {
 		t.Fatal(err)
 	}
@@ -184,7 +186,7 @@ func TestClaudeRelocationMetadata(t *testing.T) {
 		t.Fatalf("unexpected rewrite %s", got)
 	}
 	index := []byte(`{"version":1,"originalPath":"/old","entries":[{"sessionId":"s","projectPath":"/old","fullPath":"/config/projects/-old/s.jsonl","summary":"Read /old"}]}`)
-	got, err = relocateClaudeIndex(index, "/config/projects/-old", "/config/projects/-new", "/old", "/new")
+	got, err = claude.RelocateIndex(index, "/config/projects/-old", "/config/projects/-new", "/old", "/new")
 	if err != nil || !strings.Contains(string(got), `"/config/projects/-new/s.jsonl"`) ||
 		!strings.Contains(string(got), `"summary":"Read /old"`) {
 		t.Fatalf("index %s: %v", got, err)
@@ -192,14 +194,14 @@ func TestClaudeRelocationMetadata(t *testing.T) {
 }
 
 func TestClaudeProjectName(t *testing.T) {
-	got, err := claudeProjectName("/home/user/my_app")
+	got, err := claude.ProjectName("/home/user/my_app")
 	if err != nil || got != "-home-user-my-app" {
 		t.Fatalf("%q %v", got, err)
 	}
-	if _, err := claudeProjectName("/" + strings.Repeat("a", 200)); err == nil {
+	if _, err := claude.ProjectName("/" + strings.Repeat("a", 200)); err == nil {
 		t.Fatal("unsupported hashed path accepted")
 	}
-	if _, _, err := relocationPaths(ClaudeRelocation{From: "/a_b", To: "/a-b", WSL: "Ubuntu"}); err == nil {
+	if _, _, err := claude.RelocationPaths(claude.Relocation{From: "/a_b", To: "/a-b", WSL: "Ubuntu"}); err == nil {
 		t.Fatal("encoding collision accepted")
 	}
 }

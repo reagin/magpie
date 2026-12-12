@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -153,7 +154,7 @@ func claudeContentOf(c store.Call, keep func([]byte) bool, add func(input bool, 
 			return true
 		}
 		user := bytes.Contains(b, ccUserLine)
-		asst := bytes.Contains(b, ccAssistant)
+		asst := bytes.Contains(b, claude.Assistant)
 		if !user && !asst {
 			return true
 		}

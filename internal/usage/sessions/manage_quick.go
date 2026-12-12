@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sync"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -251,7 +252,7 @@ func claudeTail(s *store.State, f store.File) {
 		if start == from && from > 0 {
 			return true // the end of a line begun before
 		}
-		if bytes.Contains(b, ccTitle) || bytes.Contains(b, ccCustom) || bytes.Contains(b, ccRelocatedCwd) {
+		if bytes.Contains(b, claude.Title) || bytes.Contains(b, claude.Custom) || bytes.Contains(b, claude.RelocatedCwd) {
 			p.line(s, b, true)
 		}
 		return true

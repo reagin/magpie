@@ -12,36 +12,37 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func codexTitleIndexPath() string { return filepath.Join(CodexDir(), "session_index.jsonl") }
 func parseCodexTitleRow(b []byte) (id, name string, updated time.Time, ok bool) {
-	i := skipCCSpace(b, 0)
+	i := store.SkipJSONSpace(b, 0)
 	if i >= len(b) || b[i] != '{' {
 		return "", "", time.Time{}, false
 	}
-	i = skipCCSpace(b, i+1)
+	i = store.SkipJSONSpace(b, i+1)
 	if i < len(b) && b[i] == '}' {
-		return "", "", time.Time{}, skipCCSpace(b, i+1) == len(b)
+		return "", "", time.Time{}, store.SkipJSONSpace(b, i+1) == len(b)
 	}
 	var updatedRaw []byte
 	var updatedStr string
 	hasUpdated := false
 	for {
-		key, next, kok := scanPlainJSONKey(b, i)
+		key, next, kok := store.ScanPlainJSONKey(b, i)
 		if !kok {
 			return "", "", time.Time{}, false
 		}
-		i = skipCCSpace(b, next)
+		i = store.SkipJSONSpace(b, next)
 		if i >= len(b) || b[i] != ':' {
 			return "", "", time.Time{}, false
 		}
-		i = skipCCSpace(b, i+1)
+		i = store.SkipJSONSpace(b, i+1)
 		switch string(key) {
 		case "id":
-			i, kok = parseStrictJSONString(b, i, false, &id)
+			i, kok = store.ParseStrictJSONString(b, i, false, &id)
 		case "thread_name":
-			i, kok = parseStrictJSONString(b, i, false, &name)
+			i, kok = store.ParseStrictJSONString(b, i, false, &name)
 		case "updated_at":
 			if i+4 <= len(b) && string(b[i:i+4]) == "null" {
 				i += 4
@@ -58,31 +59,31 @@ func parseCodexTitleRow(b []byte) (id, name string, updated time.Time, ok bool) 
 					kok = true
 				} else {
 					updatedRaw = nil
-					i, kok = parseStrictJSONString(b, i, false, &updatedStr)
+					i, kok = store.ParseStrictJSONString(b, i, false, &updatedStr)
 					hasUpdated = true
 				}
 			} else {
 				kok = false
 			}
 		default:
-			if eqFoldASCIIStr(key, "id") || eqFoldASCIIStr(key, "thread_name") || eqFoldASCIIStr(key, "updated_at") {
+			if store.EqFoldASCIIStr(key, "id") || store.EqFoldASCIIStr(key, "thread_name") || store.EqFoldASCIIStr(key, "updated_at") {
 				return "", "", time.Time{}, false
 			}
-			i, kok = skipStrictJSONVal(b, i, 1)
+			i, kok = store.SkipStrictJSONVal(b, i, 1)
 		}
 		if !kok {
 			return "", "", time.Time{}, false
 		}
-		i = skipCCSpace(b, i)
+		i = store.SkipJSONSpace(b, i)
 		if i >= len(b) {
 			return "", "", time.Time{}, false
 		}
 		if b[i] == ',' {
-			i = skipCCSpace(b, i+1)
+			i = store.SkipJSONSpace(b, i+1)
 			continue
 		}
 		if b[i] == '}' {
-			if skipCCSpace(b, i+1) != len(b) {
+			if store.SkipJSONSpace(b, i+1) != len(b) {
 				return "", "", time.Time{}, false
 			}
 			break

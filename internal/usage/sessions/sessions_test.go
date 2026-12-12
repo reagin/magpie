@@ -12,6 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/agentenv"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -215,7 +216,7 @@ func TestPrompt(t *testing.T) {
 		`"<local-command-stdout>hi</local-command-stdout>"`:                                                                  "",
 		`"[Request interrupted by user]"`:                                                                                    "",
 	} {
-		if got := ccPrompt(json.RawMessage(in)); got != want {
+		if got := claude.Prompt(json.RawMessage(in)); got != want {
 			t.Errorf("ccPrompt(%s) = %q, want %q", in, got, want)
 		}
 	}

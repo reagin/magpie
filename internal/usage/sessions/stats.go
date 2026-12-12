@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -315,7 +316,7 @@ func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) 
 	// session it was forked from doesn't hold, so the shared part is
 	// counted once.
 	copies, branches := ccFamily(files)
-	copied := ccCopyStates(files, ccJoin(copies, branches))
+	copied := ccCopyStates(files, claude.Join(copies, branches))
 	// a subagent's file counts in the folder of its session's own file
 	folder := map[string]string{}
 	for _, f := range files {

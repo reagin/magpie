@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -174,7 +175,7 @@ func ccTask(p string) string {
 			} `json:"message"`
 		}
 		if json.Unmarshal(b, &l) == nil && l.Type == "user" && !l.IsMeta {
-			task = untagged(ccText(l.Message.Content))
+			task = untagged(claude.Text(l.Message.Content))
 		}
 		return task == ""
 	})

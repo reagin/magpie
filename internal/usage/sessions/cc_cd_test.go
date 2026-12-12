@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -171,14 +172,14 @@ func TestClaudeCdKeptParseReadAgain(t *testing.T) {
 // A path whose folder name Claude Code cuts at 200 and ends with a hash.
 func TestClaudeCdLongFolder(t *testing.T) {
 	cwd := "/" + strings.Repeat("a", 230)
-	name := claudeSlug(cwd)[:200] + "-1x2y3z"
-	if !ccInProject(name, cwd) {
+	name := claude.Slug(cwd)[:200] + "-1x2y3z"
+	if !claude.InProject(name, cwd) {
 		t.Error("the hashed folder isn't the cwd's")
 	}
-	if ccInProject(name, "/"+strings.Repeat("b", 230)) {
+	if claude.InProject(name, "/"+strings.Repeat("b", 230)) {
 		t.Error("another cwd's")
 	}
-	if !ccInProject("-w-projB", "/w/projB") || ccInProject("-w-projA", "/w/projB") {
+	if !claude.InProject("-w-projB", "/w/projB") || claude.InProject("-w-projA", "/w/projB") {
 		t.Error("short names")
 	}
 }
@@ -188,7 +189,7 @@ func TestClaudeCdLongFolder(t *testing.T) {
 // folder being moved.
 func TestClaudeRelocationAfterCd(t *testing.T) {
 	b := ccCdFixture(t, "moved.jsonl")
-	out, changed, err := relocateClaudeJSONL(b, "/w/projB", "/w/projC", true)
+	out, changed, err := claude.RelocateJSONL(b, "/w/projB", "/w/projC", true)
 	if err != nil || !changed {
 		t.Fatalf("changed %v, err %v", changed, err)
 	}
@@ -201,7 +202,7 @@ func TestClaudeRelocationAfterCd(t *testing.T) {
 		t.Error("the lines from before the move were rewritten")
 	}
 	// the session is no longer in projA: moving projA doesn't take it
-	if _, _, err := relocateClaudeJSONL(b, "/w/projA", "/w/projC", true); err == nil {
+	if _, _, err := claude.RelocateJSONL(b, "/w/projA", "/w/projC", true); err == nil {
 		t.Error("moved a session /cd took out of the folder")
 	}
 }

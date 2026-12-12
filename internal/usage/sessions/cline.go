@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -164,7 +165,7 @@ func parseCline(f store.File, old *store.State) *store.State {
 		if !named && m.Role == "user" {
 			// the first prompt that names the session by itself
 			var t store.State
-			text := ccText(m.Content)
+			text := claude.Text(m.Content)
 			if clineTitle(&t, text); t.Title != "" || t.More().First != "" {
 				c.Prompt, named = text, true
 			}

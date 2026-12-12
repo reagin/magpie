@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -334,7 +335,7 @@ func dshCount(s *store.State, h *store.DshHead, b []byte, main bool) {
 	case "user/message":
 		if main && s.Title == "" && s.More().First == "" && e.Data.Source.Kind == "user" {
 			s.Own().Convs = append(s.More().Convs, dshConvs(e.Data.Content)...)
-			if t := ccText(e.Data.Content); strings.HasPrefix(t, "<") {
+			if t := claude.Text(e.Data.Content); strings.HasPrefix(t, "<") {
 				s.Own().First = untagged(t)
 			} else {
 				s.Title = store.Title(t)

@@ -5,18 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
-
-// Claude appends one record per content block, repeating message-level usage.
-// Keep the current response until a result, next response or turn boundary;
-// count it once, using the last usage record. Transcript timestamps don't
-// record request or tool start, so those intervals are explicitly inferred.
-type claudeTraceMessage struct {
-	span    store.TraceSpan
-	content []json.RawMessage
-	stop    string
-}
 
 func (c *traceCursor) flushClaude() []store.TraceSpan {
 	m := c.claudeMessage
@@ -24,16 +15,16 @@ func (c *traceCursor) flushClaude() []store.TraceSpan {
 		return nil
 	}
 	c.claudeMessage = nil
-	if len(m.content) > 0 {
-		b, _ := json.Marshal(m.content)
-		m.span.Output = string(b)
+	if len(m.Content) > 0 {
+		b, _ := json.Marshal(m.Content)
+		m.Span.Output = string(b)
 	}
-	return []store.TraceSpan{m.span}
+	return []store.TraceSpan{m.Span}
 }
 
 func (c *traceCursor) finishClaude(force bool) []store.TraceSpan {
 	m := c.claudeMessage
-	if m == nil || !force && (len(c.tools) != 0 || m.stop == "tool_use") {
+	if m == nil || !force && (len(c.tools) != 0 || m.Stop == "tool_use") {
 		return nil
 	}
 	out := c.flushClaude()
@@ -178,7 +169,7 @@ func (c *traceCursor) claude(line []byte, bodies bool) []store.TraceSpan {
 	if o.Type != "assistant" || o.Message.ID == "" || o.Message.Model == "<synthetic>" {
 		return nil
 	}
-	if c.claudeMessage != nil && c.claudeMessage.span.ID != traceSpanID(c.agent, c.session, c.current, o.Message.ID) {
+	if c.claudeMessage != nil && c.claudeMessage.Span.ID != traceSpanID(c.agent, c.session, c.current, o.Message.ID) {
 		out = append(out, c.flushClaude()...)
 	}
 	if c.claudeMessage == nil {
@@ -187,15 +178,15 @@ func (c *traceCursor) claude(line []byte, bodies bool) []store.TraceSpan {
 		if bodies {
 			s.Input = t.input
 		}
-		c.claudeMessage = &claudeTraceMessage{span: s}
+		c.claudeMessage = &claude.TraceMessage{Span: s}
 	}
 	m := c.claudeMessage
-	m.span.End = o.Timestamp
-	m.span.Tokens = store.Tokens{Input: o.Message.Usage.Input, Output: o.Message.Usage.Output, CacheRead: o.Message.Usage.CacheRead, CacheWrite: o.Message.Usage.CacheWrite}
-	m.span.Error = o.IsApiErrorMessage
-	m.stop = o.Message.StopReason
+	m.Span.End = o.Timestamp
+	m.Span.Tokens = store.Tokens{Input: o.Message.Usage.Input, Output: o.Message.Usage.Output, CacheRead: o.Message.Usage.CacheRead, CacheWrite: o.Message.Usage.CacheWrite}
+	m.Span.Error = o.IsApiErrorMessage
+	m.Stop = o.Message.StopReason
 	if bodies {
-		m.content = append(m.content, blocks...)
+		m.Content = append(m.Content, blocks...)
 	}
 	for _, p := range parts {
 		if p.Type != "tool_use" || p.ID == "" {
@@ -208,7 +199,7 @@ func (c *traceCursor) claude(line []byte, bodies bool) []store.TraceSpan {
 		}
 		c.tools[p.ID] = tool
 	}
-	t.last, t.failed = o.Timestamp, t.failed || m.span.Error
+	t.last, t.failed = o.Timestamp, t.failed || m.Span.Error
 	// Keep end_turn blocks pending too: thinking and text can each repeat
 	// the stop reason and usage for the same message. The next boundary or
 	// Poll's unchanged-file fallback exports the combined response once.

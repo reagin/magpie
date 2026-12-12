@@ -1,4 +1,4 @@
-package sessions
+package claude
 
 import (
 	"fmt"
@@ -29,8 +29,8 @@ func TestClaudeWeightFollowsChanges(t *testing.T) {
 		m := r.Message(fmt.Sprintf("msg%d", i%(store.ClaudeRevisionEntries/2)), fmt.Sprintf("req%d", i%7))
 		check(fmt.Sprintf("line %d before finish", i))
 		at = at.Add(time.Second)
-		ccCount(s, m, at, "claude-x", store.Tokens{Input: i}, true)
-		ccTool(s, m, at, fmt.Sprintf("tool%d", i%5), fmt.Sprintf("Name%d", i%3), "")
+		Count(s, m, at, "claude-x", store.Tokens{Input: i}, true)
+		Tool(s, m, at, fmt.Sprintf("tool%d", i%5), fmt.Sprintf("Name%d", i%3), "")
 		if m.Blocks == nil {
 			m.Blocks = map[string]bool{}
 		}
@@ -42,7 +42,7 @@ func TestClaudeWeightFollowsChanges(t *testing.T) {
 	if got, want := c.Weight(), c.CountWeight(); got != want {
 		t.Fatalf("clone: weight %d, counted %d", got, want)
 	}
-	w := claudeWindowOf(r.Window())
+	w := WindowOf(r.Window())
 	if got, want := w.Weight(), w.CountWeight(); got != want {
 		t.Fatalf("window read back: weight %d, counted %d", got, want)
 	}

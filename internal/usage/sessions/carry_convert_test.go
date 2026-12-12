@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -25,12 +26,12 @@ const (
 )
 
 func carrySetup(t *testing.T) (claudeSrc, codexSrc string) {
-	claude, codex := setup(t)
-	name, err := claudeProjectName(carryCwd)
+	cc, codex := setup(t)
+	name, err := claude.ProjectName(carryCwd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claudeSrc = filepath.Join(claude, "projects", name, carryClaude+".jsonl")
+	claudeSrc = filepath.Join(cc, "projects", name, carryClaude+".jsonl")
 	codexSrc = filepath.Join(codex, "sessions", "2026", "10", "25", "rollout-2026-10-25T11-48-11-"+carryCodex+".jsonl")
 	for src, to := range map[string]string{"testdata/carry/claude-tools.jsonl": claudeSrc, "testdata/carry/codex-tools.jsonl": codexSrc} {
 		b, err := os.ReadFile(src)
@@ -177,7 +178,7 @@ func TestCarryCodexToClaude(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, _ := claudeProjectName(carryCwd)
+	name, _ := claude.ProjectName(carryCwd)
 	if r.Path != filepath.Join(ClaudeDir(), "projects", name, r.ID+".jsonl") || !strings.Contains(r.Command, "claude --resume "+r.ID) {
 		t.Fatalf("result %+v", r)
 	}

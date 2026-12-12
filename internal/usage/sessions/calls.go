@@ -18,9 +18,11 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/platform/desktopdir"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	claudestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // callFile is what one file's read has come to: the calls found in it, and
@@ -726,14 +728,14 @@ func claudeCallLine(st *callFile, b []byte) {
 		ccOtherCallLine(st, b)
 		return
 	case top == nil:
-		if reply = ccReplyHead(b); !reply && !bytes.Contains(b, ccAssistant) {
+		if reply = ccReplyHead(b); !reply && !bytes.Contains(b, claude.Assistant) {
 			ccOtherCallLine(st, b)
 			return
 		}
 	}
 	var l ccCall
 	if ccDecode(b, &l) != nil || l.Type != "assistant" {
-		if reply && !bytes.Contains(b, ccAssistant) {
+		if reply && !bytes.Contains(b, claude.Assistant) {
 			ccOtherCallLine(st, b)
 		}
 		return
@@ -775,16 +777,16 @@ func ccLineType(b []byte) []byte {
 // message first, with its model, then its role (claudeLine).
 func ccReplyHead(b []byte) bool {
 	h := b[:min(len(b), 1024)]
-	m, a := bytes.Index(h, ccMessage), bytes.Index(h, ccAttach)
+	m, a := bytes.Index(h, claude.Message), bytes.Index(h, claude.Attach)
 	if m < 0 || a >= 0 && a < m {
 		return false
 	}
-	msg := h[m+len(ccMessage):]
-	if !bytes.HasPrefix(msg, ccModel) {
+	msg := h[m+len(claude.Message):]
+	if !bytes.HasPrefix(msg, claude.Model) {
 		return false
 	}
-	i := bytes.Index(msg, ccRole)
-	return i >= 0 && bytes.HasPrefix(msg[i+len(ccRole):], []byte(`assistant"`))
+	i := bytes.Index(msg, claude.Role)
+	return i >= 0 && bytes.HasPrefix(msg[i+len(claude.Role):], []byte(`assistant"`))
 }
 
 // ccDecode is json.Unmarshal of b into l with its message's content
@@ -796,46 +798,46 @@ func ccReplyHead(b []byte) bool {
 // read of a 21 GB history made 82 MB of those lines and 27 MB of copies
 // of their content, which nothing kept (#2278).
 func scanClaudeCall(b []byte, l *ccCall) bool {
-	i := skipCCSpace(b, 0)
+	i := claudestore.SkipJSONSpace(b, 0)
 	if i >= len(b) || b[i] != '{' {
 		return false
 	}
-	i = skipCCSpace(b, i+1)
+	i = claudestore.SkipJSONSpace(b, i+1)
 	if i < len(b) && b[i] == '}' {
-		return skipCCSpace(b, i+1) == len(b)
+		return claudestore.SkipJSONSpace(b, i+1) == len(b)
 	}
 	seenMsg := false
 	for {
-		key, next, ok := scanPlainJSONKey(b, i)
+		key, next, ok := claudestore.ScanPlainJSONKey(b, i)
 		if !ok {
 			return false
 		}
-		i = skipCCSpace(b, next)
+		i = claudestore.SkipJSONSpace(b, next)
 		if i >= len(b) || b[i] != ':' {
 			return false
 		}
-		i = skipCCSpace(b, i+1)
+		i = claudestore.SkipJSONSpace(b, i+1)
 		switch string(key) {
 		case "uuid":
-			i, ok = parseStrictJSONString(b, i, false, &l.UUID)
+			i, ok = claudestore.ParseStrictJSONString(b, i, false, &l.UUID)
 		case "type":
-			i, ok = parseStrictJSONString(b, i, false, &l.Type)
+			i, ok = claudestore.ParseStrictJSONString(b, i, false, &l.Type)
 		case "timestamp":
-			i, ok = parseStrictJSONString(b, i, false, &l.Time)
+			i, ok = claudestore.ParseStrictJSONString(b, i, false, &l.Time)
 		case "sessionId":
-			i, ok = parseStrictJSONString(b, i, true, (*string)(&l.SessionID))
+			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.SessionID))
 		case "requestId":
-			i, ok = parseStrictJSONString(b, i, true, (*string)(&l.RequestID))
+			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.RequestID))
 		case "cwd":
-			i, ok = parseStrictJSONString(b, i, true, (*string)(&l.Cwd))
+			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Cwd))
 		case "entrypoint":
-			i, ok = parseStrictJSONString(b, i, true, (*string)(&l.Entrypoint))
+			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Entrypoint))
 		case "error":
-			i, ok = parseStrictJSONString(b, i, true, (*string)(&l.Error))
+			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Error))
 		case "effort":
-			i, ok = parseStrictJSONString(b, i, true, (*string)(&l.Effort))
+			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Effort))
 		case "perTurnEffort":
-			i, ok = parseStrictJSONString(b, i, true, (*string)(&l.PerTurn))
+			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.PerTurn))
 		case "isApiErrorMessage":
 			switch {
 			case i+4 <= len(b) && string(b[i:i+4]) == "true":
@@ -864,29 +866,29 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 			if b[i] != '{' {
 				return false
 			}
-			i = skipCCSpace(b, i+1)
+			i = claudestore.SkipJSONSpace(b, i+1)
 			if i < len(b) && b[i] == '}' {
 				i++
 				break
 			}
 			seenUsage := false
 			for {
-				mk, mn, mok := scanPlainJSONKey(b, i)
+				mk, mn, mok := claudestore.ScanPlainJSONKey(b, i)
 				if !mok {
 					return false
 				}
-				i = skipCCSpace(b, mn)
+				i = claudestore.SkipJSONSpace(b, mn)
 				if i >= len(b) || b[i] != ':' {
 					return false
 				}
-				i = skipCCSpace(b, i+1)
+				i = claudestore.SkipJSONSpace(b, i+1)
 				switch string(mk) {
 				case "id":
-					i, mok = parseStrictJSONString(b, i, false, &l.Message.ID)
+					i, mok = claudestore.ParseStrictJSONString(b, i, false, &l.Message.ID)
 				case "model":
-					i, mok = parseStrictJSONString(b, i, false, &l.Message.Model)
+					i, mok = claudestore.ParseStrictJSONString(b, i, false, &l.Message.Model)
 				case "content":
-					i, mok = skipCCValue(b, i)
+					i, mok = claudestore.SkipJSONValue(b, i)
 				case "usage":
 					if seenUsage || i >= len(b) {
 						return false
@@ -903,7 +905,7 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 					if b[i] != '{' {
 						return false
 					}
-					uEnd, uok := skipCCValue(b, i)
+					uEnd, uok := claudestore.SkipJSONValue(b, i)
 					if !uok {
 						return false
 					}
@@ -928,20 +930,20 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 					}
 					i = uEnd
 				default:
-					if eqFoldASCIIStr(mk, "id") || eqFoldASCIIStr(mk, "model") || eqFoldASCIIStr(mk, "usage") || eqFoldASCIIStr(mk, "content") {
+					if claudestore.EqFoldASCIIStr(mk, "id") || claudestore.EqFoldASCIIStr(mk, "model") || claudestore.EqFoldASCIIStr(mk, "usage") || claudestore.EqFoldASCIIStr(mk, "content") {
 						return false
 					}
-					i, mok = skipStrictJSONVal(b, i, 2)
+					i, mok = claudestore.SkipStrictJSONVal(b, i, 2)
 				}
 				if !mok {
 					return false
 				}
-				i = skipCCSpace(b, i)
+				i = claudestore.SkipJSONSpace(b, i)
 				if i >= len(b) {
 					return false
 				}
 				if b[i] == ',' {
-					i = skipCCSpace(b, i+1)
+					i = claudestore.SkipJSONSpace(b, i+1)
 					continue
 				}
 				if b[i] == '}' {
@@ -951,27 +953,27 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 				return false
 			}
 		default:
-			if eqFoldASCIIStr(key, "uuid") || eqFoldASCIIStr(key, "type") || eqFoldASCIIStr(key, "timestamp") ||
-				eqFoldASCIIStr(key, "sessionId") || eqFoldASCIIStr(key, "requestId") || eqFoldASCIIStr(key, "cwd") ||
-				eqFoldASCIIStr(key, "entrypoint") || eqFoldASCIIStr(key, "isApiErrorMessage") || eqFoldASCIIStr(key, "error") ||
-				eqFoldASCIIStr(key, "effort") || eqFoldASCIIStr(key, "perTurnEffort") || eqFoldASCIIStr(key, "message") {
+			if claudestore.EqFoldASCIIStr(key, "uuid") || claudestore.EqFoldASCIIStr(key, "type") || claudestore.EqFoldASCIIStr(key, "timestamp") ||
+				claudestore.EqFoldASCIIStr(key, "sessionId") || claudestore.EqFoldASCIIStr(key, "requestId") || claudestore.EqFoldASCIIStr(key, "cwd") ||
+				claudestore.EqFoldASCIIStr(key, "entrypoint") || claudestore.EqFoldASCIIStr(key, "isApiErrorMessage") || claudestore.EqFoldASCIIStr(key, "error") ||
+				claudestore.EqFoldASCIIStr(key, "effort") || claudestore.EqFoldASCIIStr(key, "perTurnEffort") || claudestore.EqFoldASCIIStr(key, "message") {
 				return false
 			}
-			i, ok = skipStrictJSONVal(b, i, 1)
+			i, ok = claudestore.SkipStrictJSONVal(b, i, 1)
 		}
 		if !ok {
 			return false
 		}
-		i = skipCCSpace(b, i)
+		i = claudestore.SkipJSONSpace(b, i)
 		if i >= len(b) {
 			return false
 		}
 		if b[i] == ',' {
-			i = skipCCSpace(b, i+1)
+			i = claudestore.SkipJSONSpace(b, i+1)
 			continue
 		}
 		if b[i] == '}' {
-			return skipCCSpace(b, i+1) == len(b)
+			return claudestore.SkipJSONSpace(b, i+1) == len(b)
 		}
 		return false
 	}
@@ -1063,7 +1065,7 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 	}
 	c := store.Call{Time: at, Agent: st.Agent, Session: st.str(string(l.SessionID)), Cwd: st.str(string(l.Cwd)), RequestID: string(l.RequestID)}
 	c.Requested = st.Requested
-	m := ccUsageState(&st.Claude).Message(l.Message.ID, string(l.RequestID))
+	m := claude.UsageState(&st.Claude).Message(l.Message.ID, string(l.RequestID))
 	defer st.Claude.Finish(m)
 	// Materialized rows already carry the last known usage beyond the recent
 	// replay window. Reuse the original row lookup when that history expires.
@@ -1135,7 +1137,7 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 			} `json:"message"`
 		}
 		json.Unmarshal(b, &m)
-		c.ErrorText = firstChars(ccText(m.Message.Content), 400)
+		c.ErrorText = firstChars(claude.Text(m.Message.Content), 400)
 	} else {
 		u := l.Message.Usage
 		if u == nil {

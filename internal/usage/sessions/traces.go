@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -45,7 +46,7 @@ type traceCursor struct {
 	current                  string
 	tools                    map[string]store.TraceSpan
 	parents                  map[string]string
-	claudeMessage            *claudeTraceMessage
+	claudeMessage            *claude.TraceMessage
 	codexBase                string // Codex base instructions, kept only with bodies
 }
 

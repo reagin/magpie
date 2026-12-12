@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/jsonc"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -420,7 +421,7 @@ func piParse(s *store.State, b []byte, main bool) {
 		}
 		switch m.Role {
 		case "user":
-			text := ccText(m.Content)
+			text := claude.Text(m.Content)
 			skill := piSkillBlock(text)
 			if main && !copied {
 				if piPrompt(text) != "" || skill != "" {

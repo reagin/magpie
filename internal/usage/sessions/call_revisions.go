@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -105,7 +106,7 @@ func withCallRevisions(old *callFile) *callFile {
 		c.CX = r.CX
 		return &c
 	}
-	c.Claude, c.CompactMs = claudeWindowOf(r.Window), r.CompactMs
+	c.Claude, c.CompactMs = claude.WindowOf(r.Window), r.CompactMs
 	return &c
 }
 

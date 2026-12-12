@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -25,7 +26,7 @@ func TestObjectEnd(t *testing.T) {
 		{` {}`, -1},
 		{``, -1},
 	} {
-		if got := objectEnd([]byte(c.in)); got != c.want {
+		if got := claude.ObjectEnd([]byte(c.in)); got != c.want {
 			t.Errorf("objectEnd(%s) = %d, want %d", c.in, got, c.want)
 		}
 	}

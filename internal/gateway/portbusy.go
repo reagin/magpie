@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/listen"
 )
 
 // Who holds the gateway's port when it can't listen there (pluoki on X:
@@ -38,25 +38,25 @@ type PortHeld struct {
 	// Alt: a port to give Tailscale's HTTPS proxy in its place
 	Alt string `json:"alt,omitempty"`
 	// Reserved: no program holds it; Windows keeps the port in a range
-	// excluded for Hyper-V, WSL or Docker (proc.PortReserved), which only
+	// excluded for Hyper-V, WSL or Docker (listen.PortReserved), which only
 	// another port or winnat restarted gets past
 	Reserved bool `json:"reserved,omitempty"`
 }
 
 // readHolder and readServes are the system readers, vars for the tests.
 var (
-	readHolder = proc.PortHolder
-	readServes = proc.TailscaleServes
+	readHolder = listen.HolderOf
+	readServes = listen.TailscaleServes
 	readOwn    = ownMagpie
 )
 
 // ownMagpie says h is a magpie running this install's program: the same
 // file as this process's, symlinks followed (the service starts
-// ~/.local/bin/magpie, a link to the app's binary), as proc.RunsMagpie
+// ~/.local/bin/magpie, a link to the app's binary), as listen.RunsMagpie
 // reads its process. Norethcy on X: `magpie daemon restart` after an
 // update, and the app said another program held the port.
-func ownMagpie(h proc.Holder) bool {
-	if h.PID <= 0 || h.Path == "" || !proc.RunsMagpie(h.PID, h.Path) {
+func ownMagpie(h listen.Holder) bool {
+	if h.PID <= 0 || h.Path == "" || !listen.RunsMagpie(h.PID, h.Path) {
 		return false
 	}
 	exe, err := os.Executable()
@@ -107,7 +107,7 @@ func NoteHeld() (PortHeld, bool) {
 
 // whoHolds, with the readers given for the tests.
 func whoHolds(ctx context.Context, port string,
-	holder func(context.Context, int) (proc.Holder, bool),
+	holder func(context.Context, int) (listen.Holder, bool),
 	serves func(context.Context, int) bool) (PortHeld, bool) {
 	n, err := strconv.Atoi(port)
 	if err != nil {
@@ -139,7 +139,7 @@ func whoHolds(ctx context.Context, port string,
 // line for a log or a terminal.
 func (b PortHeld) Sentence() string {
 	if b.Reserved {
-		return fmt.Sprintf("Windows reserves port %s for Hyper-V, WSL or Docker, so no program can listen there: move the gateway to another port (Settings' Gateway port, or MAGPIE_ADDR=127.0.0.1:<port>), %s", b.Port, proc.ReservedFix)
+		return fmt.Sprintf("Windows reserves port %s for Hyper-V, WSL or Docker, so no program can listen there: move the gateway to another port (Settings' Gateway port, or MAGPIE_ADDR=127.0.0.1:<port>), %s", b.Port, listen.ReservedFix)
 	}
 	who := "another program"
 	switch {
@@ -162,11 +162,11 @@ func (b PortHeld) Sentence() string {
 
 // listenHeld is what the error of a listen on the gateway's port says of who
 // has the port, kept for LastHeld: the program, when it can be read, or
-// Windows keeping the port for itself (proc.PortReserved). WSAEACCES is
+// Windows keeping the port for itself (listen.PortReserved). WSAEACCES is
 // also what a program bound with SO_EXCLUSIVEADDRUSE gives, so a holder
 // read is named first.
 func listenHeld(err error) (PortHeld, bool) {
-	inUse, reserved := addrInUse(err), proc.PortReserved(err)
+	inUse, reserved := addrInUse(err), listen.PortReserved(err)
 	if !inUse && !reserved {
 		return PortHeld{}, false
 	}

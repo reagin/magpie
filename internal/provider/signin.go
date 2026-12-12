@@ -28,7 +28,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/netproxy"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/listen"
 	"github.com/yetone/magpie/internal/platform/signinpage"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider/claude"
@@ -439,9 +439,9 @@ func (s *signInFlow) begin() error {
 
 // callbackBlocked names why a callback port couldn't be listened on, as
 // SignInState.CallbackBlocked says it: a port Windows reserves for
-// Hyper-V, WSL or Docker (proc.PortReserved), or one another program has.
+// Hyper-V, WSL or Docker (listen.PortReserved), or one another program has.
 func callbackBlocked(err error) string {
-	if proc.PortReserved(err) {
+	if listen.PortReserved(err) {
 		return "reserved"
 	}
 	return "busy"

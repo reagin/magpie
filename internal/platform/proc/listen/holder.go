@@ -1,4 +1,4 @@
-package proc
+package listen
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // Who holds a port, for a message that names it (pluoki on X: Tailscale's
@@ -24,11 +26,11 @@ type Holder struct {
 	Path string // where it runs from, "" when the system won't say
 }
 
-// PortHolder is the first process other than this one that this user can
+// HolderOf is the first process other than this one that this user can
 // see listening on TCP port. false when none is seen, or the read failed:
 // an unreadable holder is unknown, never "none".
-func PortHolder(ctx context.Context, port int) (Holder, bool) {
-	pids, err := ListeningOn(ctx, port)
+func HolderOf(ctx context.Context, port int) (Holder, bool) {
+	pids, err := On(ctx, port)
 	if err != nil {
 		return Holder{}, false
 	}
@@ -71,7 +73,7 @@ func (h Holder) IsTailscale() bool {
 
 // TailscaleServes says whether Tailscale's serve or funnel is set to answer
 // on port, as `tailscale serve status --json` says it. The daemon runs as
-// root, so its sockets are often out of this user's sight and PortHolder
+// root, so its sockets are often out of this user's sight and HolderOf
 // finds nobody; Tailscale itself still tells. Read only, within ctx: false
 // for no Tailscale, no answer or output that doesn't parse.
 func TailscaleServes(ctx context.Context, port int) bool {
@@ -79,7 +81,7 @@ func TailscaleServes(ctx context.Context, port int) bool {
 	if bin == "" {
 		return false
 	}
-	out, err := CommandContext(ctx, bin, "serve", "status", "--json").Output()
+	out, err := proc.CommandContext(ctx, bin, "serve", "status", "--json").Output()
 	if err != nil {
 		return false
 	}
@@ -89,7 +91,7 @@ func TailscaleServes(ctx context.Context, port int) bool {
 // tailscaleCLI is the tailscale command: on PATH, or where the Mac app and
 // the Windows installer put it.
 func tailscaleCLI() string {
-	if p, err := Look("tailscale"); err == nil {
+	if p, err := proc.Look("tailscale"); err == nil {
 		return p
 	}
 	var cand []string

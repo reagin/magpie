@@ -9,22 +9,22 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/listen"
 )
 
-func noHolder(context.Context, int) (proc.Holder, bool) { return proc.Holder{}, false }
-func noServe(context.Context, int) bool                 { return false }
+func noHolder(context.Context, int) (listen.Holder, bool) { return listen.Holder{}, false }
+func noServe(context.Context, int) bool                   { return false }
 
 // pluoki on X: Tailscale's serve held the gateway's port. Whoever holds it
 // is named when it is read, Tailscale gets the way out, and a holder that
 // can't be read is not named at all.
 func TestWhoHolds(t *testing.T) {
 	ctx := context.Background()
-	tsd := func(context.Context, int) (proc.Holder, bool) {
-		return proc.Holder{PID: 612, Name: "tailscaled", Path: "/usr/sbin/tailscaled"}, true
+	tsd := func(context.Context, int) (listen.Holder, bool) {
+		return listen.Holder{PID: 612, Name: "tailscaled", Path: "/usr/sbin/tailscaled"}, true
 	}
-	nginx := func(context.Context, int) (proc.Holder, bool) {
-		return proc.Holder{PID: 77, Name: "nginx", Path: "/usr/sbin/nginx"}, true
+	nginx := func(context.Context, int) (listen.Holder, bool) {
+		return listen.Holder{PID: 77, Name: "nginx", Path: "/usr/sbin/nginx"}, true
 	}
 
 	b, ok := whoHolds(ctx, "8848", tsd, noServe)
@@ -87,8 +87,8 @@ func TestListenErrorNamesTheHolder(t *testing.T) {
 		readHolder, readServes = wasHolder, wasServes
 		ClearHeld()
 	}()
-	readHolder = func(context.Context, int) (proc.Holder, bool) {
-		return proc.Holder{PID: 612, Name: "tailscaled", Path: "/usr/sbin/tailscaled"}, true
+	readHolder = func(context.Context, int) (listen.Holder, bool) {
+		return listen.Holder{PID: 612, Name: "tailscaled", Path: "/usr/sbin/tailscaled"}, true
 	}
 	readServes = noServe
 
@@ -136,7 +136,7 @@ func TestListenErrorSaysWindowsReservesThePort(t *testing.T) {
 		return nil, &net.OpError{Op: "listen", Net: network, Err: os.NewSyscallError("bind", syscall.Errno(10013))}
 	}
 	reads := 0
-	readHolder = func(context.Context, int) (proc.Holder, bool) { reads++; return proc.Holder{}, false }
+	readHolder = func(context.Context, int) (listen.Holder, bool) { reads++; return listen.Holder{}, false }
 	readServes = noServe
 
 	for try := 1; try <= 2; try++ {
@@ -163,8 +163,8 @@ func TestListenErrorSaysWindowsReservesThePort(t *testing.T) {
 
 	// a program read on the port: named, not called Windows' reservation
 	reservedPort.Store("")
-	readHolder = func(context.Context, int) (proc.Holder, bool) {
-		return proc.Holder{PID: 77, Name: "nginx", Path: `C:\nginx\nginx.exe`}, true
+	readHolder = func(context.Context, int) (listen.Holder, bool) {
+		return listen.Holder{PID: 77, Name: "nginx", Path: `C:\nginx\nginx.exe`}, true
 	}
 	err := New().ListenAndServe(t.Context())
 	if err == nil || !strings.Contains(err.Error(), "port 3425 is held by nginx (pid 77)") || strings.Contains(err.Error(), "reserves") {
@@ -189,15 +189,15 @@ func TestAddrInUseIsOnlyThat(t *testing.T) {
 func TestWhoHoldsOwnMagpie(t *testing.T) {
 	was := readOwn
 	defer func() { readOwn = was }()
-	svc := func(context.Context, int) (proc.Holder, bool) {
-		return proc.Holder{PID: 47634, Name: "magpie", Path: "/home/u/.local/bin/magpie"}, true
+	svc := func(context.Context, int) (listen.Holder, bool) {
+		return listen.Holder{PID: 47634, Name: "magpie", Path: "/home/u/.local/bin/magpie"}, true
 	}
-	readOwn = func(h proc.Holder) bool { return h.PID == 47634 }
+	readOwn = func(h listen.Holder) bool { return h.PID == 47634 }
 	b, ok := whoHolds(context.Background(), "3425", svc, noServe)
 	if !ok || !b.Own {
 		t.Fatalf("own service: %+v %v", b, ok)
 	}
-	readOwn = func(proc.Holder) bool { return false }
+	readOwn = func(listen.Holder) bool { return false }
 	if b, _ := whoHolds(context.Background(), "3425", svc, noServe); b.Own {
 		t.Fatalf("another magpie marked own: %+v", b)
 	}

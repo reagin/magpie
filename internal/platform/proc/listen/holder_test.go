@@ -1,4 +1,4 @@
-package proc
+package listen
 
 import (
 	"bufio"
@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// PortHolder names the program another process keeps a port with: a child
+// HolderOf names the program another process keeps a port with: a child
 // of the test, started under a name of its own, listening on a port of its
 // own; and this process, which has the port too, is not the answer.
 func TestPortHolderNamesTheProgram(t *testing.T) {
@@ -62,7 +62,7 @@ func TestPortHolderNamesTheProgram(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	h, ok := PortHolder(ctx, port)
+	h, ok := HolderOf(ctx, port)
 	if !ok {
 		t.Fatalf("port %d is held by pid %d, and nobody was read", port, cmd.Process.Pid)
 	}
@@ -79,7 +79,7 @@ func TestPortHolderNamesTheProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer mine.Close()
-	if h, ok := PortHolder(ctx, mine.Addr().(*net.TCPAddr).Port); ok {
+	if h, ok := HolderOf(ctx, mine.Addr().(*net.TCPAddr).Port); ok {
 		t.Fatalf("this process was named as another's: %+v", h)
 	}
 }
@@ -93,12 +93,12 @@ func TestPortHolderUnknownIsNotNamed(t *testing.T) {
 	}
 	port := probe.Addr().(*net.TCPAddr).Port
 	probe.Close()
-	if h, ok := PortHolder(context.Background(), port); ok {
+	if h, ok := HolderOf(context.Background(), port); ok {
 		t.Fatalf("a free port has a holder: %+v", h)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if h, ok := PortHolder(ctx, port); ok {
+	if h, ok := HolderOf(ctx, port); ok {
 		t.Fatalf("a cancelled read named %+v", h)
 	}
 }

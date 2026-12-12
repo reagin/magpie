@@ -1,9 +1,8 @@
-package proc
+package listen
 
 import (
 	"context"
 	"debug/buildinfo"
-	"errors"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -15,14 +14,10 @@ import (
 // asks it to (leslie_luo on Discord: the page said an older magpie served
 // the gateway, with no way to find it and quit it).
 
-// ErrDenied is a process this user may not end: another user's, or one
-// run as administrator.
-var ErrDenied = errors.New("not allowed to end it")
-
-// ListeningOn is the ids of the processes listening on TCP port, that this
+// On is the ids of the processes listening on TCP port, that this
 // user can see: lsof on a Mac, /proc on Linux, Get-NetTCPConnection on
 // Windows. Another user's process may be missing.
-func ListeningOn(ctx context.Context, port int) ([]int, error) { return listeningOn(ctx, port) }
+func On(ctx context.Context, port int) ([]int, error) { return listeningOn(ctx, port) }
 
 // Executable is the path of the program process pid runs, as the system
 // says it: the one it was started from, also when that file has been
@@ -35,14 +30,6 @@ func Executable(pid int) (string, error) {
 	// Linux names a replaced file so
 	return strings.TrimSuffix(p, " (deleted)"), nil
 }
-
-// Terminate asks process pid to end: SIGTERM on Unix, which a magpie quits
-// on; on Windows it is ended at once (nothing else reaches a tray app).
-// ErrDenied when this user may not.
-func Terminate(pid int) error { return terminate(pid) }
-
-// Kill ends process pid at once. ErrDenied when this user may not.
-func Kill(pid int) error { return kill(pid) }
 
 // RunsMagpie says whether process pid, running the program at path (as
 // Executable says), is a magpie: by the program's name (IsMagpie), or else

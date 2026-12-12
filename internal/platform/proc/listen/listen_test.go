@@ -1,4 +1,4 @@
-package proc
+package listen
 
 import (
 	"context"
@@ -20,7 +20,7 @@ func TestListeningOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	pids, err := ListeningOn(context.Background(), ln.Addr().(*net.TCPAddr).Port)
+	pids, err := On(context.Background(), ln.Addr().(*net.TCPAddr).Port)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestNothingListeningIsNoError(t *testing.T) {
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
-	pids, err := ListeningOn(context.Background(), port)
+	pids, err := On(context.Background(), port)
 	if err != nil {
 		t.Fatalf("nothing listens on %d: %v", port, err)
 	}

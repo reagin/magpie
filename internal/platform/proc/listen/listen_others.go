@@ -1,6 +1,6 @@
 //go:build !darwin && !linux && !windows
 
-package proc
+package listen
 
 import (
 	"context"

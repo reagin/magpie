@@ -41,7 +41,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/filelock"
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/platform/netproxy"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/listen"
 	"github.com/yetone/magpie/internal/platform/signinpage"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/privacy/redact"
@@ -1368,8 +1368,8 @@ func start(ctx context.Context, name, serverURL string, app *App, add *string) (
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		if port != 0 && proc.PortReserved(err) {
-			return State{}, fmt.Errorf("the OAuth app's callback port %d is reserved by Windows for Hyper-V, WSL or Docker: register the app with another callback port, %s: %w", port, proc.ReservedFix, err)
+		if port != 0 && listen.PortReserved(err) {
+			return State{}, fmt.Errorf("the OAuth app's callback port %d is reserved by Windows for Hyper-V, WSL or Docker: register the app with another callback port, %s: %w", port, listen.ReservedFix, err)
 		}
 		if port != 0 {
 			return State{}, fmt.Errorf("the OAuth app's callback port %d is in use by another program: %w", port, err)

@@ -177,8 +177,10 @@ export function loginAction(action: "switch" | "forget" | "on" | "off", agent: s
 
 // providerAction is one of a provider's own settings changed at once:
 // its accounts' order (arrange), whether the agent stays signed in to one
-// (keeplogin) or moves on by itself (autoswitch)
-export function providerAction(action: "arrange" | "keeplogin" | "autoswitch", body: Record<string, unknown>) {
+// (keeplogin) or moves on by itself (autoswitch), how it routes over its
+// keys or accounts (route), how long a conversation stays on one
+// (affinity), and where one rate limited goes (sink)
+export function providerAction(action: "arrange" | "keeplogin" | "autoswitch" | "route" | "affinity" | "sink", body: Record<string, unknown>) {
   return post<ProvidersState>(`provider/${action}`, body);
 }
 

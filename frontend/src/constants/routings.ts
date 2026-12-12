@@ -13,3 +13,24 @@ export const routings: { id: string; name: string; note: string }[] = [
   { id: "free", name: "免费优先", note: "先把不花钱的用完：供应商对本订阅的额度或积分不收费的模型排在前面，按它们原来的顺序；这些都不能响应时，才用要花额度的。不花额度的一个都不剩下。" },
   { id: "fast", name: "速度优先", note: "请求先发给最近回答这个模型最快的那个，按首字时间和输出速度算；相差不到一成的保持列出的顺序。最近没测过的每五个请求分到一个，好重新测一次；失败的在休息期间会被跳过。" },
 ];
+
+// The ways a routing group spreads its requests: a provider's, over all
+// its members' keys and accounts (By weight wants the weights the editor
+// doesn't set), In order reading member by member, then those only a
+// group has.
+export const groupRoutings: { id: string; name: string; note: string }[] = [
+  ...routings
+    .filter((r) => r.id !== "weight")
+    .map((r) => (r.id === "order" ? { ...r, note: "按顺序：逐个成员，先用组内第一个模型，无法响应再换下一个；各成员按其供应商的路由在自己的账号或 Key 间分配。" } : r)),
+  { id: "cheap", name: "最便宜优先", note: "请求先发给此刻模型最便宜的成员：看此时每百万输入、输出 token 的价格；价格相同时看缓存读取哪个便宜，再相同的按列出的顺序，不知道价格的排最后。" },
+  { id: "expiring", name: "免费额度先到期先用", note: "免费套餐的账号，或模型在那里不花钱的，先用，其中免费额度最先失效的最先；用完了就换下一个。只有所有免费的都没有额度了，才用付费的，付费的按额度优先的顺序。" },
+  { id: "free-cheap", name: "先免费，再最便宜", note: "免费套餐的账号，或模型在那里不花钱的，先用，其中免费额度最先失效的最先。所有免费的都没有额度了，再用此刻模型最便宜的成员；价格相同的，额度最先重置或过期的先用。不知道价格的排在有价格的后面。" },
+  { id: "fit", name: "小上下文优先", note: "每个请求交给能装下它、上下文窗口最小的成员，大窗口的留给长请求；窗口比请求短的不参与。" },
+];
+
+// routingName is a routing's one name, a provider's or a group's
+export function routingName(id: string | undefined): string {
+  const r = id ?? "";
+  if (r === "manual") return "手动";
+  return groupRoutings.find((x) => x.id === r)?.name ?? routings.find((x) => x.id === r)?.name ?? r;
+}

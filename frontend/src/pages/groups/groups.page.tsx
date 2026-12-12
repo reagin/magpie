@@ -1,53 +1,106 @@
 import { useMemo, useState } from "react";
-import { Plus, Waypoints } from "lucide-react";
+import { ChevronDown, Plus, Search, Waypoints } from "lucide-react";
 import { toast } from "sonner";
-import { arrangeGroups, deleteGroup, saveGroup, setGroupDefaults, setGroupsFound, type Group, type GroupDefaults, type GroupDraft } from "@/api/groups.api";
+import { addTemplate, arrangeGroups, copyGroup, deleteGroup, saveGroup, shareGroup, type Group, type GroupDraft, type Template } from "@/api/groups.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
 import { RegionEmpty, RegionError } from "@/components/region-state";
-import { ChoiceField, SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
 import { SortableList } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { useArrive } from "@/hooks/use-arrive";
 import { GroupDialog } from "./group-dialog";
 import { GroupRow } from "./group-row";
+import { GroupsSettings } from "./groups-settings";
+import { PoolsSection } from "./pools-section";
+import { TemplateCards } from "./template-cards";
+import { tplMembers, tplName, tplNeed, tplNote } from "./templates";
 import { useGroupChange, useGroups } from "./use-groups";
 
-// what every group does that says nothing of its own, as magpie's own
-// page offers it; a patience of 60 is the default, named 1 min
-const sinkChoices = [{ value: "", label: "保持原位" }, { value: "sink", label: "排到最后" }];
-const firstChoices = [{ value: "0", label: "一直等" }, { value: "30", label: "30 秒" }, { value: "60", label: "1 分钟" }, { value: "120", label: "2 分钟" }];
-const patienceChoices = [{ value: "-1", label: "关闭" }, { value: "0", label: "1 分钟" }, { value: "120", label: "2 分钟" }, { value: "240", label: "4 分钟" }];
+// what a group is saved as: as it was read, without what the page adds
+const draftOf = (g: Group): GroupDraft => {
+  const { ready: _r, memberInfo: _m, ref: _f, ...was } = g;
+  void _r; void _m; void _f;
+  return { ...was, routing: g.routing ?? "" };
+};
+
+// a group's words a filter matches: its name, id, and its members
+const hay = (g: Group) => [g.name, g.id, g.ref, ...g.members, ...g.memberInfo.map((m) => `${m.name ?? ""} ${m.model ?? ""}`)].join(" ").toLowerCase();
 
 export function GroupsPage() {
   const q = useGroups();
   const [editing, setEditing] = useState<Group | null>(null);
   const [adding, setAdding] = useState(false);
+  const [seed, setSeed] = useState<GroupDraft | null>(null);
   const [removing, setRemoving] = useState<Group | null>(null);
+  const [query, setQuery] = useState("");
   const arrange = useGroupChange<string[]>("调整顺序失败", arrangeGroups);
   const remove = useGroupChange<string>("删除路由组失败", deleteGroup);
   const save = useGroupChange<GroupDraft>("保存路由组失败", saveGroup);
-  const found = useGroupChange<boolean>("切换自动创建失败", setGroupsFound);
-  const defaults = useGroupChange<GroupDefaults>("保存默认设置失败", setGroupDefaults);
+  const template = useGroupChange<{ kind: string; name: string }>("添加路由组失败", addTemplate);
+  const copy = useGroupChange<{ id: string; name: string }>("复制路由组失败", copyGroup);
 
   const groups = useMemo(() => (q.data?.groups ?? []).filter((g) => !g.hidden), [q.data]);
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = words.length ? groups.filter((g) => words.every((w) => hay(g).includes(w))) : groups;
   const byID = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const ids = useMemo(() => groups.map((g) => g.id), [groups]);
   const arrive = useArrive(q.isSuccess ? ids : null);
-  const def = q.data?.defaults;
+  const models = q.data?.models ?? [];
+  const templates = q.data?.templates ?? [];
+  // cards while the user has no group of their own, a menu by New group after
+  const own = groups.some((g) => !g.auto);
   const on = groups.filter((g) => !g.disabled).length;
 
-  const toggle = (g: Group, enabled: boolean) => {
-    const { ready: _r, memberInfo: _m, ref: _f, ...was } = g;
-    void _r; void _m; void _f;
-    save.mutate({ ...was, routing: g.routing ?? "", disabled: !enabled, from: g.id });
+  // filtered, the groups shown take the places they had among them all
+  const reorder = (order: string[]) => {
+    const moved = new Set(order);
+    let i = 0;
+    arrange.mutate(ids.map((id) => (moved.has(id) ? order[i++] : id)));
+  };
+  const toggle = (g: Group, enabled: boolean) => save.mutate({ ...draftOf(g), disabled: !enabled, from: g.id });
+  const addFrom = (t: Template) => {
+    const name = tplName(t);
+    template.mutate({ kind: t.kind, name }, { onSuccess: () => toast.success(`已添加 ${name}`) });
+  };
+  const editFrom = (t: Template) => setSeed({ ...draftOf(t.group as Group), name: tplName(t), template: t.kind });
+  const share = async (g: Group) => {
+    try {
+      const st = await shareGroup(g.id);
+      await navigator.clipboard.writeText(st.shared ?? "");
+      toast.success(`已复制 ${g.name || g.id} 的文字`);
+    } catch (e) {
+      toast.error("复制为文字失败", { description: (e as Error).message });
+    }
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4">
-      <div className="flex min-h-7 shrink-0 items-center gap-1">
-        <span className="flex-1 text-xs text-text-faint">{groups.length ? `${groups.length} 个组 · ${on} 个开启` : ""}</span>
-        <Button onClick={() => setAdding(true)}><Plus />新建组</Button>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 *:shrink-0">
+      <div className="flex min-h-8 items-center gap-2">
+        {groups.length > 1 && (
+          <div className="relative w-[220px] max-sm:w-auto max-sm:flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
+            <Input className="h-[27px] pl-8" placeholder="筛选路由组和模型" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} aria-label="筛选路由组和模型" />
+          </div>
+        )}
+        <span className="flex-1 truncate text-xs text-text-faint max-sm:hidden">{groups.length ? `${groups.length} 个组 · ${on} 个开启` : ""}</span>
+        {own && templates.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost">模板<ChevronDown /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              {templates.map((t) => (
+                <DropdownMenuItem key={t.kind} disabled={!!t.need} title={t.need ? tplNeed(t) : `${tplNote(t)}\n${tplMembers(t, models)}`} onSelect={() => editFrom(t)}>
+                  <Plus />
+                  {tplName(t)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <Button onClick={() => setAdding(true)} title="用任意模型新建一个路由组，Agent 会把它当作一个模型来选"><Plus />新建组</Button>
       </div>
       {q.isPending ? (
         <ListSkeleton rows={3} />
@@ -55,46 +108,46 @@ export function GroupsPage() {
         <RegionError title="读取路由组失败" error={q.error} />
       ) : (
         <>
+          {!own && !words.length && templates.length > 0 && <TemplateCards templates={templates} models={models} onAdd={addFrom} onEdit={editFrom} />}
           {groups.length === 0 ? (
-            <List><RegionEmpty icon={Waypoints} title="还没有路由组" className="py-10" /></List>
+            templates.length === 0 && <List><RegionEmpty icon={Waypoints} title="还没有路由组" className="py-10" /></List>
+          ) : !shown.length ? (
+            <List><RegionEmpty icon={Search} title={`没有和“${query.trim()}”匹配的路由组`} className="py-10" /></List>
           ) : (
             <SortableList
               className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
-              ids={ids}
+              ids={shown.map((g) => g.id)}
               arrive={arrive}
               itemLabel={(id) => byID.get(id)?.name ?? id}
-              onReorder={(order) => arrange.mutate(order)}
+              onReorder={reorder}
               renderItem={(id, handle) => {
                 const g = byID.get(id);
-                return g ? <GroupRow group={g} handle={handle} onEdit={() => setEditing(g)} onToggle={(v) => toggle(g, v)} /> : null;
+                if (!g) return null;
+                const name = g.name || g.id;
+                return (
+                  <GroupRow
+                    group={g}
+                    handle={handle}
+                    onEdit={() => setEditing(g)}
+                    onToggle={(v) => toggle(g, v)}
+                    onCopy={() => copy.mutate({ id: g.id, name: `${name} 副本` }, { onSuccess: () => toast.success(`已复制 ${name}`) })}
+                    onShare={() => void share(g)}
+                    onDelete={() => setRemoving(g)}
+                  />
+                );
               }}
             />
           )}
-          {def && (
-            <div className="pt-3">
-              <SettingsSection title="设置">
-                <SettingRow label="自动创建路由组" sub="多个供应商都有的模型，自动合成一个路由组">
-                  <ToggleField label="自动创建路由组" checked={q.data?.found} onChange={(v) => found.mutate(v)} />
-                </SettingRow>
-                <SettingRow label="被限流时" hint={def.sink ? "被限流但仍有额度的成员排到最后再试" : "被限流的成员保持原来的位置"}>
-                  <ChoiceField label="被限流时" value={def.sink ? "sink" : ""} onChange={(v) => defaults.mutate({ ...def, sink: v === "sink" })} choices={sinkChoices} />
-                </SettingRow>
-                <SettingRow label="迟迟不出字" hint={def.firstToken > 0 ? "成员超过这个时间还没开始回答，就换下一个成员" : "无论多久，都等成员开始回答"}>
-                  <ChoiceField label="迟迟不出字" value={String(def.firstToken)} onChange={(v) => defaults.mutate({ ...def, firstToken: Number(v) })} choices={firstChoices} />
-                </SettingRow>
-                <SettingRow label="成员全都忙" hint={def.patience < 0 ? "所有成员都失败时，立即返回最后一个错误" : "所有成员都暂时不可用时，稍等后再依次重试"}>
-                  <ChoiceField label="成员全都忙" value={String(def.patience === 60 ? 0 : def.patience)} onChange={(v) => defaults.mutate({ ...def, patience: Number(v) })} choices={patienceChoices} />
-                </SettingRow>
-              </SettingsSection>
-            </div>
-          )}
+          {q.data && <GroupsSettings st={q.data} />}
+          <PoolsSection pools={q.data?.pools ?? []} />
         </>
       )}
       <GroupDialog
-        open={adding || !!editing}
+        open={adding || !!editing || !!seed}
         group={editing}
-        models={q.data?.models ?? []}
-        onOpenChange={(o) => { if (!o) { setAdding(false); setEditing(null); } }}
+        seed={seed}
+        models={models}
+        onOpenChange={(o) => { if (!o) { setAdding(false); setEditing(null); setSeed(null); } }}
         onDelete={() => editing && setRemoving(editing)}
       />
       <ConfirmDialog

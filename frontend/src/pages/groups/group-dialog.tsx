@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { routings, saveGroup, type Group, type GroupDraft, type ModelRef } from "@/api/groups.api";
+import { saveGroup, type Group, type GroupDraft, type ModelRef } from "@/api/groups.api";
 import { ModelPicker } from "@/components/model-picker";
 import { ProviderIcon } from "@/components/provider-icon";
 import { SortableList } from "@/components/sortable-list";
@@ -10,7 +10,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { groupRoutings, routingName } from "@/constants/routings";
 import { useGroupChange } from "./use-groups";
+
+// Radix's Select takes no "" value: quota first is sent as this
+const quota = "__quota";
 
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9.-]+/g, "-").replace(/^-+|-+$/g, "");
 
@@ -24,22 +28,24 @@ function Row({ id, label, children }: { id: string; label: string; children: Rea
 }
 
 // GroupDialog adds a routing group, or edits one: its name, id, how it
-// routes, and its members in the order they are tried.
-export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { group: Group | null; open: boolean; onOpenChange: (o: boolean) => void; models: ModelRef[]; onDelete?: () => void }) {
+// routes, and its members in the order they are tried. seed fills in a
+// new one, a template's, keeping what the form doesn't show.
+export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete }: { group: Group | null; seed?: GroupDraft | null; open: boolean; onOpenChange: (o: boolean) => void; models: ModelRef[]; onDelete?: () => void }) {
   const [name, setName] = useState("");
   const [id, setID] = useState("");
   const [idTouched, setIDTouched] = useState(false);
-  const [routing, setRouting] = useState("order");
+  const [routing, setRouting] = useState("");
   const [members, setMembers] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
-    setName(group?.name ?? "");
-    setID(group?.id ?? "");
-    setIDTouched(!!group);
-    setRouting(group?.routing || "order");
-    setMembers(group?.members ?? []);
-  }, [open, group]);
+    const base = group ?? seed;
+    setName(base?.name ?? "");
+    setID(base?.id ?? "");
+    setIDTouched(!!base);
+    setRouting(base?.routing ?? "");
+    setMembers(base?.members ?? []);
+  }, [open, group, seed]);
 
   const byID = useMemo(() => {
     const m = new Map(models.map((x) => [x.id, x]));
@@ -53,7 +59,7 @@ export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { g
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (save.isPending) return;
-    const { ready: _r, memberInfo: _m, ref: _f, ...was } = group ?? ({} as Group);
+    const { ready: _r, memberInfo: _m, ref: _f, ...was } = (group ?? seed ?? {}) as Group;
     void _r; void _m; void _f;
     const draft: GroupDraft = { ...was, id: slug(id || name), name: name.trim(), members, routing, from: group?.id };
     if (!draft.id) {
@@ -86,14 +92,15 @@ export function GroupDialog({ group, open, onOpenChange, models, onDelete }: { g
             </div>
           </Row>
           <Row id="group-routing" label="路由方式">
-            <Select value={routing} onValueChange={setRouting}>
-              <SelectTrigger id="group-routing" className="w-full"><SelectValue /></SelectTrigger>
+            <Select value={routing || quota} onValueChange={(v) => setRouting(v === quota ? "" : v)}>
+              <SelectTrigger id="group-routing" className="w-full" title={groupRoutings.find((r) => r.id === routing)?.note}><SelectValue /></SelectTrigger>
               <SelectContent>
-                {routings.map((r) => (
-                  <SelectItem key={r.value} value={r.value} title={r.hint}>
-                    {r.label}
+                {groupRoutings.map((r) => (
+                  <SelectItem key={r.id || quota} value={r.id || quota} title={r.note}>
+                    {r.name}
                   </SelectItem>
                 ))}
+                {!groupRoutings.some((r) => r.id === routing) && <SelectItem value={routing}>{routingName(routing)}</SelectItem>}
               </SelectContent>
             </Select>
           </Row>

@@ -13,6 +13,9 @@ export type Group = {
   auto?: boolean;
   hidden?: boolean;
   disabled?: boolean;
+  // template: the template it was added from, whose models magpie picks
+  // as they change until the user changes a pick
+  template?: string;
   ready: boolean;
   memberInfo: MemberInfo[];
   ref: string;
@@ -20,7 +23,28 @@ export type Group = {
 
 export type GroupDefaults = { sink: boolean; firstToken: number; patience: number };
 
-export type GroupsState = { groups: Group[]; models: ModelRef[]; found: boolean; defaults: GroupDefaults };
+// Template is a group for a common need made of the user's own models
+// (provider.Template): none of its members when it can't be made, need
+// saying what is missing
+export type Template = { kind: string; group: Group & { members: string[] }; need?: "" | "provider" | "providers" | "cheap" | "plan"; of?: string };
+
+// Pool is a provider with several keys or accounts on, routing over them
+export type Pool = { provider: string; name: string; icon?: string; kind: "account" | "key"; who: string[]; routing: string; affinity: string; sink?: boolean; protocol?: string };
+
+export type GroupsState = {
+  groups: Group[];
+  models: ModelRef[];
+  found: boolean;
+  // ofOne: a model one provider alone serves is a found group too
+  ofOne: boolean;
+  // skip: the providers kept out of found groups; skippable: those that can be
+  skip: string[];
+  skippable: { id: string; name: string; icon?: string }[];
+  templates: Template[];
+  pools: Pool[];
+  defaults: GroupDefaults;
+  shared?: string;
+};
 
 export const groupsKey = ["groups"] as const;
 
@@ -52,15 +76,25 @@ export function deleteGroup(id: string) {
   return post<GroupsState>("groups/delete", { id });
 }
 
-// how a group spreads its requests over its members (provider.Routing)
-export const routings = [
-  { value: "order", label: "按顺序", hint: "依次尝试，前一个不可用时换下一个" },
-  { value: "rotate", label: "轮流", hint: "成员之间轮流分配" },
-  { value: "usage", label: "用量最少", hint: "交给用量最少的成员" },
-  { value: "pace", label: "均衡额度", hint: "按各订阅额度的消耗速度分配" },
-  { value: "weight", label: "按权重", hint: "按成员的权重分配" },
-  { value: "free", label: "免费优先", hint: "先用免费的成员" },
-  { value: "fast", label: "最快", hint: "交给最近响应最快的成员" },
-  { value: "cheap", label: "最便宜", hint: "交给单价最低的成员" },
-  { value: "drain", label: "先用完", hint: "先用完快到期的额度" },
-] as const;
+export function setGroupsOfOne(on: boolean) {
+  return post<GroupsState>("groups/ofone", { on });
+}
+
+export function setGroupsSkip(skip: string[]) {
+  return post<GroupsState>("groups/skip", { skip });
+}
+
+// addTemplate saves template kind as a group under name
+export function addTemplate(t: { kind: string; name: string }) {
+  return post<GroupsState>("groups/template", t);
+}
+
+// copyGroup saves a copy of group id under name
+export function copyGroup(g: { id: string; name: string }) {
+  return post<GroupsState>("groups/copy", g);
+}
+
+// shareGroup answers the group as text another magpie can take, no key in it
+export function shareGroup(id: string) {
+  return post<GroupsState>("groups/share", { id });
+}

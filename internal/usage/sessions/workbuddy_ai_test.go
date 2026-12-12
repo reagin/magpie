@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // WorkBuddy AI, the international build, keeps its sessions as the China
@@ -100,10 +101,10 @@ func TestWorkBuddyAIGatewayIsItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	Reset()
-	if !workbuddyGateway("custom-local:own-proxy/glm-5") {
+	if !workbuddy.Gateway("custom-local:own-proxy/glm-5") {
 		t.Fatal("WorkBuddy's models.json is not read as naming magpie's gateway")
 	}
-	if buddyGateway(WorkBuddyAIDir(), "custom-local:own-proxy/glm-5") {
+	if workbuddy.BuddyGateway(workbuddy.AIDir(), "custom-local:own-proxy/glm-5") {
 		t.Fatal("WorkBuddy AI's own provider is read as magpie's gateway")
 	}
 	var ai, wb bool

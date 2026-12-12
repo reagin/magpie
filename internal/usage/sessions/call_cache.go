@@ -26,6 +26,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -672,7 +673,7 @@ func (s callDiskState) restore() *callFile {
 		st.Grok = &grok.CallCarry{Since: s.GrokSince, Model: s.GrokModel, Asked: s.GrokAsked}
 	}
 	if s.BuddyOn {
-		st.Buddy = &buddyCallCarry{Last: s.BuddyLast, ModelsStamp: s.BuddyModelsStamp}
+		st.Buddy = &workbuddy.BuddyCallCarry{Last: s.BuddyLast, ModelsStamp: s.BuddyModelsStamp}
 	}
 	return st
 }

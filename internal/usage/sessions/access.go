@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -301,9 +302,9 @@ func Found() []string {
 	add("qoder", filepath.Join(QoderDir("qoder"), "projects"))
 	add("qoder-cn", filepath.Join(QoderDir("qoder-cn"), "projects"))
 	add("grok", filepath.Join(GrokDir(), "sessions"))
-	add("workbuddy", filepath.Join(WorkBuddyDir(), "projects"))
-	add("workbuddy-ai", filepath.Join(WorkBuddyAIDir(), "projects"))
-	add("codebuddy", filepath.Join(CodeBuddyDir(), "projects"))
+	add("workbuddy", filepath.Join(workbuddy.Dir(), "projects"))
+	add("workbuddy-ai", filepath.Join(workbuddy.AIDir(), "projects"))
+	add("codebuddy", filepath.Join(workbuddy.CodeBuddyDir(), "projects"))
 	add("omp", filepath.Join(OmpDir(), "sessions"))
 	add("droid", filepath.Join(FactoryDir(), "sessions"))
 	add("cursor", filepath.Join(CursorDir(), "chats"), filepath.Join(cursorDataDir(), "projects"), cursorEditorDB())

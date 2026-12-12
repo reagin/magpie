@@ -7,6 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -22,7 +23,7 @@ import (
 // So the provider's address decides, read from both of ZCode's provider
 // files (internal/agent's zcode.go says which ZCode reads which): a
 // provider whose base URL is this machine's, on the gateway's port, is the
-// gateway. Like workbuddyGateway, this reads the user's configuration as it
+// gateway. Like workbuddy.Gateway, this reads the user's configuration as it
 // is now, not a record of the call: a session read again after its provider
 // was pointed elsewhere has its earlier calls read as its own.
 
@@ -64,7 +65,7 @@ func zcodeGatewayIDs() map[string]bool {
 // there or can't be read.
 func zcodeProviderFile(path string, bases func([]byte) []zcode.Base) zcode.Providers {
 	p, err := filememo.Read("sessions zcode providers", path, func(b []byte) (zcode.Providers, error) {
-		return zcode.Providers{Sum: bytesSum(b), Bases: bases(b)}, nil
+		return zcode.Providers{Sum: store.BytesSum(b), Bases: bases(b)}, nil
 	})
 	if err != nil {
 		return zcode.Providers{}

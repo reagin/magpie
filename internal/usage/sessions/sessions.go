@@ -46,6 +46,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -614,9 +615,9 @@ func Dirs() []string {
 		{QoderDir("qoder"), filepath.Join(QoderDir("qoder"), "projects")},
 		{QoderDir("qoder-cn"), filepath.Join(QoderDir("qoder-cn"), "projects")},
 		{GrokDir(), filepath.Join(GrokDir(), "sessions")},
-		{WorkBuddyDir(), filepath.Join(WorkBuddyDir(), "projects")},
-		{WorkBuddyAIDir(), filepath.Join(WorkBuddyAIDir(), "projects")},
-		{CodeBuddyDir(), filepath.Join(CodeBuddyDir(), "projects")},
+		{workbuddy.Dir(), filepath.Join(workbuddy.Dir(), "projects")},
+		{workbuddy.AIDir(), filepath.Join(workbuddy.AIDir(), "projects")},
+		{workbuddy.CodeBuddyDir(), filepath.Join(workbuddy.CodeBuddyDir(), "projects")},
 		{OmpDir(), filepath.Join(OmpDir(), "sessions")},
 		{StepCodeDir(), filepath.Join(StepCodeDir(), "sessions")},
 		{FactoryDir(), filepath.Join(FactoryDir(), "sessions")},
@@ -2008,8 +2009,8 @@ func parseRead(f store.File, old *store.State, calls *callsRide) *store.State {
 			}
 		}
 	}
-	if isBuddy(f.Agent) && s.Cwd == "" {
-		workbuddyMeta(s, f.Path)
+	if workbuddy.IsBuddy(f.Agent) && s.Cwd == "" {
+		workbuddy.Meta(s, f.Path)
 	}
 	return s
 }

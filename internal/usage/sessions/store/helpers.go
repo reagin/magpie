@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -44,4 +46,11 @@ func ExpandHome(p string) string {
 		return filepath.Join(home, p[1:])
 	}
 	return p
+}
+
+// BytesSum is a digest of b, to tell one reading of a file from another
+// by its bytes.
+func BytesSum(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
 }

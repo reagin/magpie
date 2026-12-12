@@ -26,6 +26,7 @@ import (
 
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // Hit is where a session said what was searched for: a few words either
@@ -655,7 +656,7 @@ func firstAsked(parts []store.Part) string {
 			continue
 		}
 		s := strings.TrimSpace(p.Text)
-		if typed, _, ok := wbTyped(s); ok && strings.HasPrefix(s, "<") {
+		if typed, _, ok := workbuddy.Typed(s); ok && strings.HasPrefix(s, "<") {
 			// WorkBuddy's context and the user's words in one block
 			s = typed
 		}

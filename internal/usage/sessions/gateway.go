@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 const gatewayTurnMax = 1 << 20
@@ -490,7 +491,7 @@ func GatewayTranscript(agent, id string) (Transcript, error) {
 			// user's words in one block, as in its own files (wbTyped)
 			parts := []store.Part{p}
 			if p.Role == "user" && p.Kind == "text" && strings.HasPrefix(strings.TrimSpace(p.Text), "<") {
-				if split, ok := wbSplit(p.Text); ok {
+				if split, ok := workbuddy.Split(p.Text); ok {
 					parts = split
 				}
 			}

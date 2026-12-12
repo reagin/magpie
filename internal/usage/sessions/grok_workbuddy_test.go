@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 const (
@@ -125,7 +126,7 @@ func TestWorkBuddyPrompt(t *testing.T) {
 		`"<command>x</command>"`:                       "",
 		`[{"type":"input_image","image_url":"data:"}]`: "",
 	} {
-		if got := wbPrompt(json.RawMessage(in)); got != want {
+		if got := workbuddy.Prompt(json.RawMessage(in)); got != want {
 			t.Errorf("wbPrompt(%s) = %q, want %q", in, got, want)
 		}
 	}

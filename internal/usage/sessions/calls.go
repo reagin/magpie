@@ -24,6 +24,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	claudestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // callFile is what one file's read has come to: the calls found in it, and
@@ -70,7 +71,7 @@ type callFile struct {
 	// Grok Build
 	Grok *grok.CallCarry
 	// WorkBuddy, WorkBuddy AI and CodeBuddy Code
-	Buddy *buddyCallCarry
+	Buddy *workbuddy.BuddyCallCarry
 }
 
 // cxRun is where a rollout's read stands: what its lines have said so far.
@@ -462,7 +463,7 @@ func (st *callFile) cloneState() *callFile {
 	}
 	if st.Buddy != nil {
 		b := *st.Buddy
-		b.gateway = nil // read again for the next read (buddyCallCarry)
+		b.Gateway = nil // read again for the next read (workbuddy.BuddyCallCarry)
 		c.Buddy = &b
 	}
 	return &c

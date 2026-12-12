@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // Each Buddy app appends reply updates to its JSONL file. Reading an append
@@ -155,7 +156,7 @@ func TestBuddyCallsRecheckGatewayOnAppend(t *testing.T) {
 		for _, restart := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/restart=%v", agent, restart), func(t *testing.T) {
 				setup(t)
-				dir := buddyDir(agent)
+				dir := workbuddy.BuddyDir(agent)
 				if err := os.MkdirAll(dir, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -214,7 +215,7 @@ func TestBuddyCallsRecheckGatewayOnAppend(t *testing.T) {
 // session again from the start with the new one.
 func TestBuddyCallsModelsChangedMidRead(t *testing.T) {
 	setup(t)
-	dir := buddyDir("workbuddy")
+	dir := workbuddy.BuddyDir("workbuddy")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +265,7 @@ func TestBuddyCallsModelsChangedMidRead(t *testing.T) {
 // line: just after it was written each look reads it whole (filememo).
 func TestBuddyCallsReadModelsOncePerRead(t *testing.T) {
 	setup(t)
-	dir := buddyDir("workbuddy")
+	dir := workbuddy.BuddyDir("workbuddy")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -284,12 +285,12 @@ func TestBuddyCallsReadModelsOncePerRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	var reads atomic.Int32
-	buddyModelsHook = func(d string) {
+	workbuddy.BuddyModelsHook = func(d string) {
 		if d == dir {
 			reads.Add(1)
 		}
 	}
-	t.Cleanup(func() { buddyModelsHook = nil })
+	t.Cleanup(func() { workbuddy.BuddyModelsHook = nil })
 	read := func(want int) {
 		t.Helper()
 		reads.Store(0)

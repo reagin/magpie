@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // listedAgents are the agent ids a Session's Agent names, from its doc
@@ -156,11 +157,11 @@ func TestWorkBuddyOneBlockTurnsAreSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, _, _ := strings.Cut(string(line), "\n")
-	var l wbLine
+	var l workbuddy.Line
 	if err := json.Unmarshal([]byte(first), &l); err != nil {
 		t.Fatal(err)
 	}
-	if got := wbPrompt(l.Content); got != "你好" {
+	if got := workbuddy.Prompt(l.Content); got != "你好" {
 		t.Fatalf("first prompt %q", got)
 	}
 }

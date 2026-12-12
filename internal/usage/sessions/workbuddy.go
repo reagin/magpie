@@ -9,11 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // WorkBuddy (Tencent's desktop agent) keeps its sessions much as Claude
@@ -31,26 +29,9 @@ import (
 // output_tokens instead, at times one line for the whole conversation.
 // WorkBuddy is a desktop app: nothing resumes a session from a terminal.
 
-// WorkBuddyDir is WorkBuddy's folder: $WORKBUDDY_CONFIG_DIR, else ~/.workbuddy.
-func WorkBuddyDir() string {
-	if d := strings.TrimSpace(appdir.Getenv("WORKBUDDY_CONFIG_DIR")); d != "" {
-		return pistore.ExpandHome(d)
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".workbuddy")
-}
-
 // workbuddyFiles are the sessions under WorkBuddy's projects/, however deep:
 // a session's own <id>.jsonl, and a subagent's under <id>/subagents/.
-func workbuddyFiles() []store.File { return buddyFiles("workbuddy", WorkBuddyDir()) }
-
-// WorkBuddyAIDir is WorkBuddy AI's folder, the international build's
-// (www.workbuddy.ai): ~/.workbuddy-ai, its cli/product.json's
-// dataFolderName, as internal/agent's workbuddy.go wires it.
-func WorkBuddyAIDir() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".workbuddy-ai")
-}
+func workbuddyFiles() []store.File { return buddyFiles("workbuddy", workbuddy.Dir()) }
 
 // workbuddyAIFiles are WorkBuddy AI's sessions, kept as the China build
 // keeps its own, in its own folder: listed under its own agent, not
@@ -59,44 +40,20 @@ func WorkBuddyAIDir() string {
 // Sessions page's agents). None when its folder is WorkBuddy's (a link),
 // which workbuddyFiles reads already.
 func workbuddyAIFiles() []store.File {
-	if sameFolder(WorkBuddyAIDir(), WorkBuddyDir()) {
+	if workbuddy.SameFolder(workbuddy.AIDir(), workbuddy.Dir()) {
 		return nil
 	}
-	return buddyFiles("workbuddy-ai", WorkBuddyAIDir())
+	return buddyFiles("workbuddy-ai", workbuddy.AIDir())
 }
 
 // codebuddyFiles are the same under CodeBuddy Code's projects/: the CLI keeps
 // them as its desktop sibling does, one agent's folder apart (#1779). None
 // when its folder is WorkBuddy's, which workbuddyFiles reads already.
 func codebuddyFiles() []store.File {
-	if codebuddyInWorkBuddy() {
+	if workbuddy.CodebuddyIn() {
 		return nil
 	}
-	return buddyFiles("codebuddy", CodeBuddyDir())
-}
-
-// codebuddyInWorkBuddy is whether CodeBuddy Code's folder is WorkBuddy's
-// ($CODEBUDDY_CONFIG_DIR set to ~/.workbuddy, or a link to it). Its sessions
-// are then read once, as WorkBuddy's: read as both, each was listed and
-// counted twice, and one refresh took each path twice (#2932).
-func codebuddyInWorkBuddy() bool { return sameFolder(CodeBuddyDir(), WorkBuddyDir()) }
-
-// sameFolder is whether a and b are one folder on disk, however each is
-// spelled (a link, a letter's case where the disk ignores it). A folder
-// that can't be read is no other.
-func sameFolder(a, b string) bool {
-	x, err := os.Stat(a)
-	if err != nil {
-		return false
-	}
-	y, err := os.Stat(b)
-	return err == nil && os.SameFile(x, y)
-}
-
-// isBuddy is whether agent keeps its sessions the way WorkBuddy does: its
-// own, WorkBuddy AI's, or CodeBuddy Code's.
-func isBuddy(agent string) bool {
-	return agent == "workbuddy" || agent == "workbuddy-ai" || agent == "codebuddy"
+	return buddyFiles("codebuddy", workbuddy.CodeBuddyDir())
 }
 
 // buddyFiles are the sessions under projects/ in dir, as agent's: WorkBuddy's,
@@ -122,75 +79,16 @@ func buddyFiles(agent, dir string) []store.File {
 	return out
 }
 
-// wbDetails are the details of a count WorkBuddy wrote down: a list of them
-// (inputTokensDetails: [{cached_tokens}]), or one.
-type wbDetails []map[string]int
-
-func (d *wbDetails) UnmarshalJSON(b []byte) error {
-	var list []map[string]int
-	if json.Unmarshal(b, &list) == nil {
-		*d = list
-		return nil
-	}
-	var one map[string]int
-	if json.Unmarshal(b, &one) == nil {
-		*d = wbDetails{one}
-	}
-	return nil
-}
-
-func (d wbDetails) sum(key string) int {
-	n := 0
-	for _, m := range d {
-		n += m[key]
-	}
-	return n
-}
-
-type wbLine struct {
-	Type         string          `json:"type"`
-	Role         string          `json:"role"`
-	ID           string          `json:"id"`
-	Cwd          string          `json:"cwd"`
-	SessionID    string          `json:"sessionId"`
-	AITitle      string          `json:"aiTitle"`
-	CustomTitle  string          `json:"customTitle"`
-	Content      json.RawMessage `json:"content"`
-	ProviderData struct {
-		MessageID    string `json:"messageId"`
-		Model        string `json:"model"`
-		RequestModel string `json:"requestModelId"`
-		Usage        *struct {
-			Input         int       `json:"inputTokens"`
-			Output        int       `json:"outputTokens"`
-			InputDetails  wbDetails `json:"inputTokensDetails"`
-			OldInput      int       `json:"input_tokens"`
-			OldOutput     int       `json:"output_tokens"`
-			OldDetails    wbDetails `json:"input_tokens_details"`
-			CacheWrite    int       `json:"cacheCreationTokens"`
-			OldCacheWrite int       `json:"cache_creation_input_tokens"`
-		} `json:"usage"`
-	} `json:"providerData"`
-}
-
-var (
-	wbUsage = []byte(`"usage"`)
-	wbTitle = []byte(`-title"`)
-	wbUser  = []byte(`"role":"user"`)
-	wbCwd   = []byte(`"cwd":"`)
-	wbScene = lazyre.New(`^@[\w-]+:\S*$`)
-)
-
 func workbuddyLine(s *store.State, b []byte, main bool) {
 	at := numTS(b)
 	s.Saw(at, main)
-	want := bytes.Contains(b, wbUsage) ||
-		main && (bytes.Contains(b, wbTitle) || s.More().First == "" && bytes.Contains(b, wbUser)) ||
-		s.Cwd == "" && bytes.Contains(b, wbCwd)
+	want := bytes.Contains(b, workbuddy.Usage) ||
+		main && (bytes.Contains(b, workbuddy.Title) || s.More().First == "" && bytes.Contains(b, workbuddy.User)) ||
+		s.Cwd == "" && bytes.Contains(b, workbuddy.Cwd)
 	if !want {
 		return
 	}
-	var l wbLine
+	var l workbuddy.Line
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
@@ -216,7 +114,7 @@ func workbuddyLine(s *store.State, b []byte, main bool) {
 		}
 	case "message":
 		if main && l.Role == "user" && s.More().First == "" {
-			s.Own().First = wbPrompt(l.Content)
+			s.Own().First = workbuddy.Prompt(l.Content)
 		}
 	}
 	u := p.Usage
@@ -224,7 +122,7 @@ func workbuddyLine(s *store.State, b []byte, main bool) {
 		return
 	}
 	in, out := cmp.Or(u.Input, u.OldInput), cmp.Or(u.Output, u.OldOutput)
-	read := u.InputDetails.sum("cached_tokens") + u.OldDetails.sum("cached_tokens")
+	read := u.InputDetails.Sum("cached_tokens") + u.OldDetails.Sum("cached_tokens")
 	write := cmp.Or(u.CacheWrite, u.OldCacheWrite)
 	t := store.Tokens{Input: max(0, in-read-write), Output: out, CacheRead: read, CacheWrite: write}
 	model := cmp.Or(p.Model, p.RequestModel, s.Model, "auto")
@@ -246,55 +144,4 @@ func workbuddyLine(s *store.State, b []byte, main bool) {
 		s.StateMore.MsgAt = time.Time{}
 	}
 	s.UseAt(at, model, t)
-}
-
-// wbPrompt is the words typed in a user message: its input_text blocks,
-// less what WorkBuddy put in beside them (<system-reminder>…, @scene:…),
-// or a block's <user_query> when WorkBuddy wrote both in one (wbTyped).
-func wbPrompt(content json.RawMessage) string {
-	var text string
-	if json.Unmarshal(content, &text) == nil {
-		if typed, _, ok := wbTyped(text); ok {
-			return store.Title(typed)
-		}
-		if strings.HasPrefix(strings.TrimSpace(text), "<") {
-			return ""
-		}
-		return store.Title(text)
-	}
-	var blocks []struct{ Type, Text string }
-	if json.Unmarshal(content, &blocks) != nil {
-		return ""
-	}
-	var parts []string
-	for _, b := range blocks {
-		t := strings.TrimSpace(b.Text)
-		if b.Type != "input_text" && b.Type != "text" {
-			continue
-		}
-		if typed, _, ok := wbTyped(t); ok {
-			t = typed
-		} else if strings.HasPrefix(t, "<") || wbScene.MatchString(t) {
-			continue
-		}
-		if t != "" {
-			parts = append(parts, t)
-		}
-	}
-	return store.Title(strings.Join(parts, " "))
-}
-
-// workbuddyMeta fills in a session's cwd from its meta file, for the lines
-// that name none.
-func workbuddyMeta(s *store.State, path string) {
-	b, err := os.ReadFile(strings.TrimSuffix(path, ".jsonl") + ".meta.json")
-	if err != nil {
-		return
-	}
-	var m struct {
-		Cwd string `json:"cwd"`
-	}
-	if json.Unmarshal(b, &m) == nil {
-		s.Cwd = m.Cwd
-	}
 }

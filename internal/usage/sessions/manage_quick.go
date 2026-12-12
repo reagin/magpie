@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // The Sessions page answers before the files it has never read are read
@@ -214,8 +215,8 @@ func glance(f store.File) *store.State {
 	if p.claude && f.Main {
 		claudeTail(s, f)
 	}
-	if isBuddy(f.Agent) && s.Cwd == "" {
-		workbuddyMeta(s, f.Path)
+	if workbuddy.IsBuddy(f.Agent) && s.Cwd == "" {
+		workbuddy.Meta(s, f.Path)
 	}
 	g := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), ID: s.ID, Cwd: s.Cwd, Title: s.Title,
 		Start: s.Start, Last: f.Mod.Time(), CodexIdentity: s.CodexIdentity, Provider: s.Provider,

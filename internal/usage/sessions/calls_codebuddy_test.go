@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // CodeBuddy Code's direct calls reach the usage ledger (#1779). The two
@@ -48,13 +49,13 @@ func TestCodeBuddyCalls(t *testing.T) {
 // would be the user's own.
 func TestCodeBuddyGatewayIsItsOwn(t *testing.T) {
 	setupAgents(t)
-	if !buddyGateway(CodeBuddyDir(), "custom-local:deepseek/pro") {
+	if !workbuddy.BuddyGateway(workbuddy.CodeBuddyDir(), "custom-local:deepseek/pro") {
 		t.Fatal("magpie's model in CodeBuddy's models.json is not read as the gateway's")
 	}
-	if buddyGateway(CodeBuddyDir(), "custom-local:fake-m1") {
+	if workbuddy.BuddyGateway(workbuddy.CodeBuddyDir(), "custom-local:fake-m1") {
 		t.Fatal("the user's own model in CodeBuddy's models.json is read as the gateway's")
 	}
-	if workbuddyGateway("custom-local:deepseek/pro") {
+	if workbuddy.Gateway("custom-local:deepseek/pro") {
 		t.Fatal("CodeBuddy's models.json was read for WorkBuddy")
 	}
 }
@@ -106,7 +107,7 @@ func TestCodeBuddyInWorkBuddysFolderIsReadOnce(t *testing.T) {
 			}
 			named := 0
 			for _, d := range Dirs() {
-				if sameFolder(d, filepath.Join(home, ".workbuddy")) {
+				if workbuddy.SameFolder(d, filepath.Join(home, ".workbuddy")) {
 					named++
 				}
 			}

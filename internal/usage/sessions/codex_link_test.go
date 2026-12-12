@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // linkFolder makes path a link to the folder target: on Windows a junction,
@@ -89,7 +90,7 @@ func TestBuddyProjectsBehindALink(t *testing.T) {
 	if len(before) == 0 {
 		t.Fatal("the fixture has no WorkBuddy session")
 	}
-	live := filepath.Join(WorkBuddyDir(), "projects")
+	live := filepath.Join(workbuddy.Dir(), "projects")
 	elsewhere := filepath.Join(t.TempDir(), "projects")
 	if err := os.Rename(live, elsewhere); err != nil {
 		t.Fatal(err)

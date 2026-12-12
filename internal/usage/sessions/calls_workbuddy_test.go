@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // workbuddyCalls are the WorkBuddy calls Calls gives, by message id. Calls
@@ -111,7 +112,7 @@ func TestWorkBuddyCallsSkipsMagpiesGateway(t *testing.T) {
 	}
 }
 
-// workbuddyGateway reads models.json whichever shape WorkBuddy wrote it in,
+// workbuddy.Gateway reads models.json whichever shape WorkBuddy wrote it in,
 // and names a routing group on its own: "group/<id>" is a name only a magpie
 // answers to, so it needs no configuration behind it.
 func TestWorkBuddyGateway(t *testing.T) {
@@ -139,7 +140,7 @@ func TestWorkBuddyGateway(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if got := workbuddyGateway(c.id); got != c.want {
+		if got := workbuddy.Gateway(c.id); got != c.want {
 			t.Fatalf("workbuddyGateway(%q) with %s = %v, want %v", c.id, c.shape, got, c.want)
 		}
 	}
@@ -157,17 +158,17 @@ func TestWorkBuddyGatewayFollowsModelsJSON(t *testing.T) {
 	if err := os.WriteFile(with, []byte(`[{"id":"deepseek/v4","vendor":"magpie"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !workbuddyGateway("custom-local:deepseek/v4") {
+	if !workbuddy.Gateway("custom-local:deepseek/v4") {
 		t.Fatal("magpie's entry in models.json is not the gateway's")
 	}
 	// magpie taken out of WorkBuddy's picker (agent.workbuddyWrite, off)
 	if err := os.WriteFile(with, []byte(`[{"id":"hy3","vendor":"workbuddy"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if workbuddyGateway("custom-local:deepseek/v4") {
+	if workbuddy.Gateway("custom-local:deepseek/v4") {
 		t.Fatal("a call asked for by an id models.json no longer holds is still the gateway's")
 	}
-	if !workbuddyGateway("custom-local:group/auto-deepseek-v4-1-flash") {
+	if !workbuddy.Gateway("custom-local:group/auto-deepseek-v4-1-flash") {
 		t.Fatal("a routing group's name stopped being the gateway's")
 	}
 }

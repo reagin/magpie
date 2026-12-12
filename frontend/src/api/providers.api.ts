@@ -2,7 +2,24 @@ import { get, post } from "./client";
 
 // kind: what the user said the model makes, "" for what its vendor's list says
 export type ModelKind = "" | "image" | "video" | "speech" | "transcription";
-export type ProviderModel = { id: string; name: string; on: boolean; free?: boolean; context?: number; kind?: ModelKind };
+// efforts: the reasoning levels it has; kept: those agents are offered,
+// given: only the levels it was given are known; reasonless: it is sent
+// no reasoning field
+export type ProviderModel = {
+  id: string;
+  name: string;
+  on: boolean;
+  free?: boolean;
+  context?: number;
+  output?: number;
+  kind?: ModelKind;
+  efforts?: string[];
+  kept?: string[];
+  given?: boolean;
+  reasonless?: boolean;
+  images?: boolean;
+  inputs?: string[];
+};
 export type ProviderKeyInfo = { id: string; name?: string; masked: string; active: boolean; on: boolean; offUntil?: string };
 // Login is a subscription's account as magpie keeps it (provider.Login)
 export type Login = {
@@ -91,8 +108,24 @@ export type Preset = {
 
 export type PresetRegion = { id: string; name: string; chat?: string; responses?: string; anthropic?: string; catalog?: string; keysUrl?: string; website?: string };
 
+// GatewayGroup is a routing group as the gateway lists it to agents
+export type GatewayGroup = {
+  id: string;
+  name?: string;
+  icons?: string[];
+  providers?: string[];
+  efforts?: string[];
+  images?: boolean;
+  inputs?: string[];
+  context?: number;
+  output?: number;
+  members?: string[];
+};
+
 export type ProvidersState = {
   providers: Provider[];
+  // where the gateway answers and the routing groups it lists
+  gateway?: { url: string; running: boolean; models: number; groups?: GatewayGroup[] };
   presets: Preset[];
   // built-in subscriptions that now run on a plugin, and those magpie gives nobody new
   movable?: string[];

@@ -26,7 +26,7 @@ export function RoutingPage() {
   const arrive = useArrive(loading ? null : routes.map((r) => String(r.id)));
   const lastFailed = routes.find((r) => stateOf(r) === "bad");
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 *:shrink-0">
       <div className="flex min-h-8 shrink-0 items-center gap-2 text-xs text-muted-foreground">
         {pinned ? (
           <>

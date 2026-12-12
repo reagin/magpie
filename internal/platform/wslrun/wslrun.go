@@ -27,7 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
-	"github.com/yetone/magpie/internal/platform/proc/wsl"
+	"github.com/yetone/magpie/internal/platform/wsl"
 	"github.com/yetone/magpie/internal/settings"
 )
 

@@ -5,7 +5,7 @@
 //
 // Finding a program as the user's shell would (tool) and the process on a
 // port (listen) are subpackages that build on proc; whether wsl.exe may
-// run at all is wsl's, which every command made here asks.
+// run at all is platform/wsl's, which every command made here asks.
 //
 // The desktop app on Windows is linked as a GUI program and has no console.
 // A console program it starts (devin, claude, codex, cursor-agent, grok, the
@@ -23,7 +23,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/proc/wsl"
+	"github.com/yetone/magpie/internal/platform/wsl"
 )
 
 // Command is exec.Command, with no window of its own on Windows.

@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/yetone/magpie/internal/platform/proc/wsl"
+	"github.com/yetone/magpie/internal/platform/wsl"
 	"github.com/yetone/magpie/internal/settings"
 )
 

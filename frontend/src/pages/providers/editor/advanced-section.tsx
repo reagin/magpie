@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { cn } from "cn";
 import { several, type Draft, type EditorProvider, type ProxyMode } from "./draft";
 import { ActionButton, AdvHead, EdInput, EdTextarea, Field, Fold, Pill, TextButton, Tick } from "./parts";
-import { routings } from "./routings";
+import { routings } from "@/constants/routings";
 
 type Set = (d: Partial<Draft>) => void;
 

@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
+	"github.com/yetone/magpie/internal/usage/clients"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
 
@@ -27,6 +28,10 @@ type traceJSON struct {
 
 type routeJSON struct {
 	gateway.Route
+	// AgentName and AgentIcon are the client's, as the pages draw it
+	// (usage.AgentName): Claude Code and its logo for claude
+	AgentName    string  `json:"agentName"`
+	AgentIcon    string  `json:"agentIcon,omitempty"`
 	SessionTitle string  `json:"sessionTitle,omitempty"`
 	Cost         float64 `json:"cost"`
 	Priced       bool    `json:"priced"`
@@ -142,7 +147,7 @@ func pricedRoutes(routes []gateway.Route) []routeJSON {
 			alone = routeAlone(r.Model, recs, sum.Unpriced)
 		}
 		r.Agent = reported(r.Agent)
-		out = append(out, routeJSON{Route: r, SessionTitle: name, Cost: sum.Cost, Priced: priced, Unpriced: sum.Unpriced, Alone: alone})
+		out = append(out, routeJSON{Route: r, AgentName: usage.AgentName(r.Agent), AgentIcon: clients.Icon(r.Agent), SessionTitle: name, Cost: sum.Cost, Priced: priced, Unpriced: sum.Unpriced, Alone: alone})
 	}
 	return out
 }

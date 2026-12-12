@@ -249,6 +249,13 @@
     background-position: -100% 0;
   }
 }
+/* a wire on the Routing stage while its request is on the way: its
+   dashes run from the agent toward who answers */
+@keyframes wire-flow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
 @keyframes row-in {
   from {
     opacity: 0;

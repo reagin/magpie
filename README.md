@@ -53,7 +53,7 @@ internal/
     middleware/           插件声明的 JS 网关中间件
   access/               网关 API 密钥：命名密钥、权限、限额定义
     oidc/                 用 OIDC 令牌换取短期密钥
-  usage/                用量记录与统计（budget 限额、usageapi 查询、otlp 上报）
+  usage/                用量记录与统计（budget 限额、usageapi 查询、otlp 上报、clients 已知客户端）
     sessions/             各 agent 本地的会话：列出、用量与花费、对话记录、恢复命令、会话归属
       store/                会话文件的解析结果与缓存（含各 agent 解析时留下的状态）、会话与调用的记录类型、读行与日期工具
       agy/                  Antigravity：对话的摘要、步骤与对话记录，桌面应用的数据库，调用与登录

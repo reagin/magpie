@@ -1,36 +1,59 @@
 import { useState } from "react";
-import { Activity } from "lucide-react";
-import { List, ListSkeleton } from "@/components/list";
-import { RegionEmpty, RegionError } from "@/components/region-state";
-import { formatInt } from "@/utils/format";
-import { RouteRow } from "./route-row";
+import { Link } from "react-router";
+import { ChevronRight } from "lucide-react";
+import { ListSkeleton } from "@/components/list";
+import { Button } from "@/components/ui/button";
+import { RegionError } from "@/components/region-state";
+import { useArrive } from "@/hooks/use-arrive";
+import { cn } from "cn";
+import { AccountsCard } from "./accounts-card";
+import { stateOf } from "./explain";
+import { RequestList } from "./request-list";
+import { Stage } from "./stage";
 import { useTrace } from "./use-trace";
 
-// RoutingPage is the gateway's routing as it happens: each request, the
-// model it asked for and where magpie sent it, updated live.
+const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+// RoutingPage is the gateway's routing as it happens: the newest request
+// drawn on the stage with how it was routed, every request kept under it,
+// and each account or key as those requests found it.
 export function RoutingPage() {
   const { routes, totals, error, loading } = useTrace();
-  const [open, setOpen] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
+  const pinned = picked !== null ? routes.find((r) => r.id === picked) ?? null : null;
+  const shown = pinned ?? routes[0] ?? null;
+  const live = routes.some((r) => !r.done);
+  const arrive = useArrive(loading ? null : routes.map((r) => String(r.id)));
+  const lastFailed = routes.find((r) => stateOf(r) === "bad");
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4">
-      <div className="flex min-h-7 shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
-        {totals && (
-          <span>
-            {formatInt(totals.requests)} 次请求 · {formatInt(totals.rerouted)} 次改道 ·{" "}
-            <span className={totals.errors ? "text-destructive" : ""}>{formatInt(totals.errors)} 次失败</span>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+      <div className="flex min-h-8 shrink-0 items-center gap-2 text-xs text-muted-foreground">
+        {pinned ? (
+          <>
+            <span className="text-foreground tabular-nums">{clock.format(new Date(pinned.time))} 的请求</span>
+            <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>回到实时</Button>
+          </>
+        ) : (
+          <span className="flex items-center gap-2">
+            <i aria-hidden className={cn("size-1.5 rounded-full", error ? "bg-destructive" : "bg-success", live && "animate-pulse")} />
+            实时 · 网关正在做的决定
           </span>
         )}
+        <Button variant="ghost" size="sm" className="ml-auto" asChild>
+          <Link to="/groups">
+            路由组
+            <ChevronRight className="size-3" />
+          </Link>
+        </Button>
       </div>
-      {loading ? (
-        <ListSkeleton />
-      ) : error && routes.length === 0 ? (
+      {error && !routes.length && !loading ? (
         <RegionError title="读取路由失败" error={error} />
-      ) : routes.length === 0 ? (
-        <List><RegionEmpty icon={Activity} title="还没有请求经过网关，请求到来时会实时出现在这里" className="py-10" /></List>
       ) : (
-        <List>
-          {routes.map((r) => <RouteRow key={r.id} route={r} open={open === r.id} onOpen={() => setOpen((o) => (o === r.id ? null : r.id))} />)}
-        </List>
+        <>
+          <Stage route={shown} totals={totals} loading={loading} pinned={!!pinned} onLive={() => setPicked(null)} onLastFailed={lastFailed ? () => setPicked(lastFailed.id) : undefined} />
+          {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} />}
+          <AccountsCard routes={routes} />
+        </>
       )}
     </div>
   );

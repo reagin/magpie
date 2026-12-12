@@ -33,12 +33,16 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/budget"
+	"github.com/yetone/magpie/internal/usage/clients"
 	"github.com/yetone/magpie/internal/usage/otlp"
 )
 
 // serve runs the gateway until SIGINT or SIGTERM. A SIGTERM first lets the
 // requests in flight finish, for up to MAGPIE_DRAIN.
 func serve(version string) error {
+	// a request's agent named by its User-Agent (Claude Code for
+	// claude-cli), set before anything reads usage's agents once
+	usage.Agents = clients.Known
 	makeDirs()
 	settings.Migrate()
 	// the Claude and ChatGPT sign-ins in magpie's own folder, before any

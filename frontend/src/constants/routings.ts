@@ -1,6 +1,6 @@
-// The ways a provider spreads its requests over its keys or accounts, as
-// the original lists them (ROUTINGS in app.js): the id provider/save takes,
-// its name and what it does.
+// The ways a provider spreads its requests over its keys or accounts: the
+// id provider/save takes, its name and what it does, as the provider
+// editor offers them and the Routing page's stage says them.
 export const routings: { id: string; name: string; note: string }[] = [
   { id: "", name: "额度优先", note: "不是负载均衡：所有请求（新会话也一样）都给额度最先重置的那一个账号（它剩下的额度到时就作废），直到它快用完或无法响应才换下一个；密钥按顺序。要平均分摊，请选“轮流”或“用量少的优先”。欠费的暂停半小时，额度用完的暂停到重置，被限流的按厂商要求暂停，出错的暂停一分钟，再出错则逐次延长。" },
   { id: "order", name: "按顺序", note: "请求先发给第一个；它额度用完、被限流或出错时，由下一个接手。" },

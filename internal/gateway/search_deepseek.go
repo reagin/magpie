@@ -9,6 +9,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/websearch"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -39,7 +40,7 @@ import (
 // isDeepSeekOwnAnthropic reports whether p targets DeepSeek's own Anthropic
 // API directly (not an account sign-in, not a plugin, host == api.deepseek.com).
 func isDeepSeekOwnAnthropic(p provider.Provider, to provider.Protocol) bool {
-	return to == provider.Anthropic && p.Account == nil && !p.IsPlugin() && provider.HostOf(p.Base(to)) == deepseekHost
+	return to == provider.Anthropic && p.Account == nil && !p.IsPlugin() && provider.HostOf(p.Base(to)) == wire.DeepSeekHost
 }
 
 // deepseekWebToolsModel reports whether p serves model on DeepSeek's own
@@ -135,11 +136,11 @@ func withDeepSeekWebTools(ctx context.Context, p provider.Provider, to provider.
 		return body, false
 	}
 	// Deferred tool definitions carried inline in messages will be promoted
-	// into tools[] by withoutDeferredTools in forwardOnce for DeepSeek's
+	// into tools[] by wire.WithoutDeferredTools in forwardOnce for DeepSeek's
 	// Anthropic endpoint, so inspect them for client fetch tools and client
 	// tools as well.
-	if hasDeferredTools(body) {
-		for _, t := range gjson.GetBytes(withoutDeferredTools(body), "tools").Array() {
+	if wire.HasDeferredTools(body) {
+		for _, t := range gjson.GetBytes(wire.WithoutDeferredTools(body), "tools").Array() {
 			typ := t.Get("type").String()
 			schema := t.Get("input_schema")
 			if typ != "" && typ != "custom" && (!schema.Exists() || schema.Type == gjson.Null) {

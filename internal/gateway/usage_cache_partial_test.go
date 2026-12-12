@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 func TestCachePartialUpdateMatrix(t *testing.T) {
@@ -80,13 +81,13 @@ func TestCacheZeroFilledPartialUpdateOmitsSplit(t *testing.T) {
 		{"zeroTotal", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			u := aUsage{CacheCreationInputTokens: tc.total, CacheCreation: &aCacheCreation{}}.usage().Plus(before, true)
+			u := aUsage{CacheCreationInputTokens: tc.total, CacheCreation: &wire.AnthropicCacheCreation{}}.usage().Plus(before, true)
 			got := anthropicUsage(u).CacheCreation
 			if tc.total > 0 {
 				if got != nil {
 					t.Fatalf("zero-filled partial update rendered split %+v, want none", got)
 				}
-			} else if got == nil || *got != (aCacheCreation{}) {
+			} else if got == nil || *got != (wire.AnthropicCacheCreation{}) {
 				t.Fatalf("zero-total split = %+v, want reported zero split", got)
 			}
 		})

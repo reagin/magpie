@@ -9,7 +9,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // Responses over a WebSocket, as Codex speaks it to its own provider
@@ -50,42 +50,6 @@ import (
 // account, sees what it would over HTTP. An id the socket doesn't hold
 // is answered previous_response_not_found, on which Codex opens a new
 // socket and sends the conversation whole.
-
-// socketOriginKey holds the request a socket was opened with.
-type socketOriginKey struct{}
-
-type socketOrigin struct {
-	ctx context.Context // the request's own, before any guard's
-	req *http.Request   // as it arrived: URL, Host, RemoteAddr, headers
-	via http.Handler    // where it arrived, which each turn goes through
-}
-
-// wantsSocket: r asks for a WebSocket.
-func wantsSocket(r *http.Request) bool {
-	return r.Method == http.MethodGet && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
-}
-
-// socketEntry is where a request reaches the gateway (Front, Handler): a
-// socket's turns are sent through it again, as they arrived.
-func socketEntry(next http.Handler) http.Handler {
-	var self http.Handler
-	self = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if wantsSocket(r) && r.Context().Value(socketOriginKey{}) == nil {
-			o := &socketOrigin{ctx: r.Context(), req: r.Clone(r.Context()), via: self}
-			r = r.WithContext(context.WithValue(r.Context(), socketOriginKey{}, o))
-		}
-		next.ServeHTTP(w, r)
-	})
-	return self
-}
-
-const (
-	// socketKeep is how many replies a socket holds: Codex names only the
-	// last, and a warmup's before its first turn
-	socketKeep = 2
-	// socketErrMax is the most of an error reply sent on
-	socketErrMax = 1 << 20
-)
 
 // clientSockets are the sockets being served, which end with the gateway.
 type clientSockets struct {
@@ -156,23 +120,16 @@ func (cs *clientSockets) drain(ctx context.Context) {
 	}
 }
 
-// heldTurn is one reply a socket holds: the conversation up to and
-// with it.
-type heldTurn struct {
-	id    string
-	items []json.RawMessage
-}
-
 type responsesSocket struct {
 	s    *Server
-	o    *socketOrigin
+	o    *wire.SocketOrigin
 	path string
 	c    *websocket.Conn
 	ctx  context.Context
 	live context.Context // the socket's, for writes (send)
 
 	writeMu sync.Mutex
-	turns   []heldTurn // the newest last
+	turns   []wire.HeldTurn // the newest last
 
 	// the turn state the last reply said, and the turn it is for
 	// (client_metadata.turn_id): Codex continues a turn on its socket by
@@ -193,7 +150,7 @@ type responsesSocket struct {
 // serveResponsesSocket serves a WebSocket upgrade on a Responses route,
 // and false when r didn't come through socketEntry.
 func (s *Server) serveResponsesSocket(w http.ResponseWriter, r *http.Request) bool {
-	o, _ := r.Context().Value(socketOriginKey{}).(*socketOrigin)
+	o, _ := r.Context().Value(wire.SocketOriginKey{}).(*wire.SocketOrigin)
 	if o == nil {
 		return false
 	}
@@ -215,7 +172,7 @@ func (s *Server) serveResponsesSocket(w http.ResponseWriter, r *http.Request) bo
 		most = s.codexLimitOf()
 	}
 	c.SetReadLimit(most)
-	sock := &responsesSocket{s: s, o: o, path: r.URL.Path, c: c, ctx: o.ctx}
+	sock := &responsesSocket{s: s, o: o, path: r.URL.Path, c: c, ctx: o.Ctx}
 	if !s.sockets.add(sock) {
 		c.Close(websocket.StatusGoingAway, "magpie is restarting")
 		return true
@@ -240,17 +197,12 @@ func (rs *responsesSocket) goingAway() {
 	}
 }
 
-type socketMsg struct {
-	data []byte
-	err  error
-}
-
 func (rs *responsesSocket) serve() {
 	ctx, cancel := context.WithCancel(rs.ctx)
 	defer cancel()
 	defer rs.c.CloseNow()
 	rs.live = ctx
-	in := make(chan socketMsg)
+	in := make(chan wire.SocketMsg)
 	go func() {
 		for {
 			typ, data, err := rs.c.Read(ctx)
@@ -259,7 +211,7 @@ func (rs *responsesSocket) serve() {
 				rs.c.Close(websocket.StatusUnsupportedData, "text frames only")
 			}
 			select {
-			case in <- socketMsg{data, err}:
+			case in <- wire.SocketMsg{Data: data, Err: err}:
 			case <-ctx.Done():
 				return
 			}
@@ -268,9 +220,9 @@ func (rs *responsesSocket) serve() {
 			}
 		}
 	}()
-	var queued []socketMsg
+	var queued []wire.SocketMsg
 	for {
-		var m socketMsg
+		var m wire.SocketMsg
 		if len(queued) > 0 {
 			m, queued = queued[0], queued[1:]
 		} else {
@@ -280,15 +232,15 @@ func (rs *responsesSocket) serve() {
 				return
 			}
 		}
-		if m.err != nil {
+		if m.Err != nil {
 			return
 		}
-		kind := fastjson.TopGet(m.data, "type").String()
+		kind := fastjson.TopGet(m.Data, "type").String()
 		switch kind {
 		case "response.create":
 		case "response.interrupt":
 			// nothing in flight: it ended before the ask came
-			rs.write(ctx, interruptReply("response.interrupt.failed", fastjson.TopGet(m.data, "response_id").String()))
+			rs.write(ctx, wire.InterruptReply("response.interrupt.failed", fastjson.TopGet(m.Data, "response_id").String()))
 			continue
 		default:
 			rs.writeError(ctx, http.StatusBadRequest, "invalid_request_error", "unsupported_message",
@@ -299,36 +251,36 @@ func (rs *responsesSocket) serve() {
 		rs.turning = true
 		rs.mu.Unlock()
 		turnCtx, stop := context.WithCancel(ctx)
-		t := &socketTurnRun{}
+		t := &wire.SocketTurnRun{}
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			rs.turn(turnCtx, t, m.data)
+			rs.turn(turnCtx, t, m.Data)
 		}()
 		for waiting := true; waiting; {
 			select {
 			case <-done:
 				waiting = false
 			case n := <-in:
-				if n.err != nil {
+				if n.Err != nil {
 					// the client went: what is in flight ends with it
 					stop()
 					<-done
 					return
 				}
-				if fastjson.TopGet(n.data, "type").String() != "response.interrupt" {
+				if fastjson.TopGet(n.Data, "type").String() != "response.interrupt" {
 					queued = append(queued, n)
 					continue
 				}
-				id := fastjson.TopGet(n.data, "response_id").String()
-				if !t.interrupt(id) {
-					rs.write(ctx, interruptReply("response.interrupt.failed", id))
+				id := fastjson.TopGet(n.Data, "response_id").String()
+				if !t.Interrupt(id) {
+					rs.write(ctx, wire.InterruptReply("response.interrupt.failed", id))
 					continue
 				}
 				stop()
 				<-done
 				waiting = false
-				rs.write(ctx, interruptReply("response.interrupt.accepted", id))
+				rs.write(ctx, wire.InterruptReply("response.interrupt.accepted", id))
 				// the reply ends as interrupted: Codex keeps none of it
 				// (discard_partial_items) and waits for its end
 				end, _ := json.Marshal(map[string]any{"type": "response.incomplete", "response": map[string]any{
@@ -343,7 +295,7 @@ func (rs *responsesSocket) serve() {
 		rs.turning = false
 		away := rs.away
 		rs.mu.Unlock()
-		if t.cut {
+		if t.Cut {
 			// the reply ended before its end: as over HTTP, Codex asks
 			// again, on a new socket, with the conversation whole
 			rs.c.Close(websocket.StatusInternalError, "the reply ended before response.completed")
@@ -354,11 +306,6 @@ func (rs *responsesSocket) serve() {
 			return
 		}
 	}
-}
-
-func interruptReply(kind, id string) []byte {
-	b, _ := json.Marshal(map[string]string{"type": kind, "response_id": id})
-	return b
 }
 
 // write sends frame unless ctx, a turn's, has ended (interrupted, or the
@@ -384,31 +331,11 @@ func (rs *responsesSocket) writeError(ctx context.Context, status int, typ, code
 	return rs.write(ctx, b)
 }
 
-// socketTurnRun is what a turn in flight has said so far.
-type socketTurnRun struct {
-	mu            sync.Mutex
-	ids           []string // the response ids it gave
-	cut           bool     // its reply ended before its end
-	interruptedID string   // an explicitly accepted interrupt, not a client disconnect
-}
-
-func (t *socketTurnRun) interrupt(id string) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	for _, have := range t.ids {
-		if have == id {
-			t.interruptedID = id
-			return true
-		}
-	}
-	return false
-}
-
 // held is the conversation a reply the socket holds ends.
 func (rs *responsesSocket) held(id string) ([]json.RawMessage, bool) {
 	for i := len(rs.turns) - 1; i >= 0; i-- {
-		if rs.turns[i].id == id {
-			return rs.turns[i].items, true
+		if rs.turns[i].ID == id {
+			return rs.turns[i].Items, true
 		}
 	}
 	return nil, false
@@ -420,58 +347,18 @@ func (rs *responsesSocket) held(id string) ([]json.RawMessage, bool) {
 // Codex's tools and instructions, on every turn a socket held, ~39 MB of
 // a long session's live heap.
 func (rs *responsesSocket) keep(id string, prior, fresh, reply []json.RawMessage) {
-	t := heldTurn{id: id, items: make([]json.RawMessage, 0, len(prior)+len(fresh)+len(reply))}
-	t.items = append(t.items, prior...)
-	t.items = append(t.items, ownItems(fresh)...)
-	t.items = append(t.items, reply...)
+	t := wire.HeldTurn{ID: id, Items: make([]json.RawMessage, 0, len(prior)+len(fresh)+len(reply))}
+	t.Items = append(t.Items, prior...)
+	t.Items = append(t.Items, wire.OwnItems(fresh)...)
+	t.Items = append(t.Items, reply...)
 	rs.turns = append(rs.turns, t)
-	if len(rs.turns) > socketKeep {
-		rs.turns = append(rs.turns[:0:0], rs.turns[len(rs.turns)-socketKeep:]...)
+	if len(rs.turns) > wire.SocketKeep {
+		rs.turns = append(rs.turns[:0:0], rs.turns[len(rs.turns)-wire.SocketKeep:]...)
 	}
-}
-
-// interruptedCalls is what an interrupted reply leaves of its delivered
-// items (#8430): the tool calls the client may have run, whose results
-// its next turn can name, and the reasoning items before the last of them,
-// which a call is replayed with as a turn that wasn't interrupted has it
-// (OpenAI refuses a call without its reasoning item). The reply's message
-// output was discarded, and is not replayed.
-func interruptedCalls(items []json.RawMessage) []json.RawMessage {
-	isCall := func(item json.RawMessage) bool {
-		return strings.HasSuffix(fastjson.TopGet(item, "type").String(), "_call") && fastjson.TopGet(item, "call_id").String() != ""
-	}
-	last := -1
-	for i, item := range items {
-		if isCall(item) {
-			last = i
-		}
-	}
-	var kept []json.RawMessage
-	for _, item := range items[:last+1] {
-		if isCall(item) || fastjson.TopGet(item, "type").String() == "reasoning" {
-			kept = append(kept, item)
-		}
-	}
-	return kept
-}
-
-// ownItems are items copied into one buffer of their own.
-func ownItems(items []json.RawMessage) []json.RawMessage {
-	n := 0
-	for _, it := range items {
-		n += len(it)
-	}
-	buf := make([]byte, 0, n)
-	out := make([]json.RawMessage, len(items))
-	for i, it := range items {
-		buf = append(buf, it...)
-		out[i] = buf[len(buf)-len(it) : len(buf) : len(buf)]
-	}
-	return out
 }
 
 // turn serves one response.create.
-func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []byte) {
+func (rs *responsesSocket) turn(ctx context.Context, t *wire.SocketTurnRun, frame []byte) {
 	rs.frames++
 	rs.got += int64(len(frame))
 	var q map[string]json.RawMessage
@@ -503,10 +390,10 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 	// the conversation ahead of its first turn, and that turn follows it
 	var generate bool
 	if raw := q["generate"]; len(raw) > 0 && json.Unmarshal(raw, &generate) == nil && !generate {
-		id := "resp_" + newID()
-		t.mu.Lock()
-		t.ids = append(t.ids, id)
-		t.mu.Unlock()
+		id := "resp_" + wire.NewID()
+		t.Mu.Lock()
+		t.Ids = append(t.Ids, id)
+		t.Mu.Unlock()
 		resp := map[string]any{"id": id, "object": "response", "created_at": time.Now().Unix(), "status": "in_progress", "output": []any{}}
 		if m := q["model"]; len(m) > 0 {
 			resp["model"] = m
@@ -529,14 +416,14 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 	delete(q, "generate")
 	// WebSocket mode is always streamed; clients omit the HTTP stream field.
 	q["stream"] = json.RawMessage("true")
-	body, err := turnBody(q, input)
+	body, err := wire.TurnBody(q, input)
 	if err != nil {
 		rs.writeError(ctx, http.StatusBadRequest, "invalid_request_error", "invalid_json", err.Error(), "")
 		return
 	}
 	rs.sent += int64(len(body))
-	if socketTurnBody != nil {
-		socketTurnBody(body)
+	if wire.SocketTurnBody != nil {
+		wire.SocketTurnBody(body)
 	}
 	turnID := fastjson.TopGet(body, "client_metadata").Get("turn_id").String()
 	req := rs.request(ctx, body)
@@ -545,21 +432,21 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 	}
 	out := &socketTurnWriter{rs: rs, ctx: ctx, run: t, h: http.Header{},
 		codex: fromCodex(req.Header) || agentOf(req) == "codex", modelMetadata: req.URL.Path == codex.Path+"/responses"}
-	rs.o.via.ServeHTTP(out, req)
+	rs.o.Via.ServeHTTP(out, req)
 	out.finish()
 	if ctx.Err() != nil {
-		t.mu.Lock()
-		interruptedID := t.interruptedID
-		t.mu.Unlock()
+		t.Mu.Lock()
+		interruptedID := t.InterruptedID
+		t.Mu.Unlock()
 		if interruptedID != "" {
 			// A continuation can carry results for calls the client already ran,
 			// so those calls stay beside the input while other output is discarded
-			rs.keep(interruptedID, held, fresh, interruptedCalls(out.items))
+			rs.keep(interruptedID, held, fresh, wire.InterruptedCalls(out.items))
 		}
 		return
 	}
 	if !out.ended {
-		t.cut = true
+		t.Cut = true
 		return
 	}
 	if v := out.h.Get("X-Codex-Turn-State"); v != "" && turnID != "" {
@@ -570,91 +457,10 @@ func (rs *responsesSocket) turn(ctx context.Context, t *socketTurnRun, frame []b
 	}
 }
 
-// socketTurnBody, set by the tests, is handed each body a turn is served
-// with, to see that nothing keeps it once the turn is over.
-var socketTurnBody func(body []byte)
-
-// turnBody is json.Marshal(q) with input, as json.Marshal writes it, for
-// q's input, written once into a slice of about its size. A turn wrote
-// its conversation with json.Marshal twice, the list and then q around
-// it, through encoding/json's scanner a byte at a time and a buffer that
-// doubles and is copied out: about five copies of a long conversation on
-// every turn, the garbage that sets the peak (marshalRaw has the rest).
-func turnBody(q map[string]json.RawMessage, input []json.RawMessage) ([]byte, error) {
-	q["input"] = nil
-	n := 2
-	keys := make([]string, 0, len(q))
-	for k, raw := range q {
-		n += len(k) + escapedSize(raw) + 4
-		keys = append(keys, k)
-	}
-	for _, raw := range input {
-		n += escapedSize(raw) + 1
-	}
-	slices.Sort(keys)
-	dst := make([]byte, 0, n)
-	dst = append(dst, '{')
-	ok := true
-	for i, k := range keys {
-		if i > 0 {
-			dst = append(dst, ',')
-		}
-		if dst, ok = fastjson.AppendKey(dst, k, true); !ok {
-			break
-		}
-		dst = append(dst, ':')
-		if k != "input" {
-			if dst, ok = fastjson.AppendRaw(dst, q[k], true); !ok {
-				break
-			}
-			continue
-		}
-		if input == nil {
-			dst = append(dst, "null"...)
-			continue
-		}
-		dst = append(dst, '[')
-		for j, raw := range input {
-			if j > 0 {
-				dst = append(dst, ',')
-			}
-			if dst, ok = fastjson.AppendRaw(dst, raw, true); !ok {
-				break
-			}
-		}
-		if !ok {
-			break
-		}
-		dst = append(dst, ']')
-	}
-	if ok {
-		return append(dst, '}'), nil
-	}
-	// a value encoding/json refuses: it says why
-	in, err := json.Marshal(input)
-	if err != nil {
-		return nil, err
-	}
-	q["input"] = in
-	return json.Marshal(q)
-}
-
-// escapedSize is about what fastjson.AppendRaw writes of raw: its length, and
-// the five bytes each <, > and & grows by as \u003c and the like. Code
-// is full of them, and a slice that grows doubles.
-func escapedSize(raw []byte) int {
-	return len(raw) + 5*(bytes.Count(raw, []byte("<"))+bytes.Count(raw, []byte(">"))+bytes.Count(raw, []byte("&")))
-}
-
-// socketPostBody owns the serialized turn. GetBody reads the same immutable bytes with an independent cursor.
-type socketPostBody struct{ *bytes.Buffer }
-
-func (socketPostBody) Close() error { return nil }
-
 // request is the POST a turn stands for: the upgrade's own request, its
 // URL, Host, address and headers, with the turn as its body.
 func (rs *responsesSocket) request(ctx context.Context, body []byte) *http.Request {
-	o := rs.o.req
+	o := rs.o.Req
 	req := o.Clone(ctx)
 	req.Method = http.MethodPost
 	req.Header = http.Header{}
@@ -697,7 +503,7 @@ func (rs *responsesSocket) request(ctx context.Context, body []byte) *http.Reque
 	// A small turn may be retained for the prompt card. Give that cache
 	// its own HTTP body so it cannot pin the socket's backing array.
 	if len(body) > promptBodyMax {
-		req.Body = socketPostBody{bytes.NewBuffer(body[:len(body):len(body)])}
+		req.Body = wire.SocketPostBody{Buffer: bytes.NewBuffer(body[:len(body):len(body)])}
 	} else {
 		req.Body = io.NopCloser(bytes.NewReader(body))
 	}
@@ -714,7 +520,7 @@ func (rs *responsesSocket) request(ctx context.Context, body []byte) *http.Reque
 type socketTurnWriter struct {
 	rs    *responsesSocket
 	ctx   context.Context
-	run   *socketTurnRun
+	run   *wire.SocketTurnRun
 	h     http.Header
 	codex bool // the client is Codex's own: the backend's events are for it
 	// modelMetadata says the turn is on the Codex backend's path, where a
@@ -757,7 +563,7 @@ func (w *socketTurnWriter) Write(b []byte) (int, error) {
 	if w.stream {
 		return w.pw.Write(b)
 	}
-	if w.buf.Len() < socketErrMax || w.status/100 == 2 {
+	if w.buf.Len() < wire.SocketErrMax || w.status/100 == 2 {
 		w.buf.Write(b)
 	}
 	return len(b), nil
@@ -817,49 +623,11 @@ func (w *socketTurnWriter) headerFrames() [][]byte {
 		out = append(out, b)
 	}
 	if w.codex {
-		if f := codexLimitsFrame(w.h); f != nil {
+		if f := wire.CodexLimitsFrame(w.h); f != nil {
 			out = append(out, f)
 		}
 	}
 	return out
-}
-
-// codexLimitsFrame is the codex.rate_limits event the x-codex-* headers
-// of a reply say (codex.LimitHeaders, the other way), nil for none.
-func codexLimitsFrame(h http.Header) []byte {
-	windows := map[string]any{}
-	for _, which := range []string{"primary", "secondary"} {
-		used := h.Get("x-codex-" + which + "-used-percent")
-		p, err := strconv.ParseFloat(used, 64)
-		if err != nil {
-			continue
-		}
-		w := map[string]any{"used_percent": p}
-		if v, err := strconv.ParseInt(h.Get("x-codex-"+which+"-window-minutes"), 10, 64); err == nil {
-			w["window_minutes"] = v
-		}
-		if v, err := strconv.ParseInt(h.Get("x-codex-"+which+"-reset-at"), 10, 64); err == nil {
-			w["reset_at"] = v
-		}
-		windows[which] = w
-	}
-	if len(windows) == 0 {
-		return nil
-	}
-	ev := map[string]any{"type": "codex.rate_limits", "rate_limits": windows}
-	if p := h.Get("x-codex-plan-type"); p != "" {
-		ev["plan_type"] = p
-	}
-	has, unl := h.Get("x-codex-credits-has-credits"), h.Get("x-codex-credits-unlimited")
-	if has != "" && unl != "" {
-		cr := map[string]any{"has_credits": strings.EqualFold(has, "true"), "unlimited": strings.EqualFold(unl, "true")}
-		if b := h.Get("x-codex-credits-balance"); b != "" {
-			cr["balance"] = b
-		}
-		ev["credits"] = cr
-	}
-	b, _ := json.Marshal(ev)
-	return b
 }
 
 // event is one event of the reply's stream.
@@ -893,7 +661,7 @@ func (w *socketTurnWriter) event(data []byte) error {
 		// the model list's tag as magpie gives it (codex.ModelsEtag), which the
 		// reply's header has
 		if v := w.h.Get("X-Models-Etag"); v != "" && gjson.GetBytes(data, "headers.x-models-etag").Exists() {
-			if b, ok := withModelsEtag(data, v); ok {
+			if b, ok := wire.WithModelsEtag(data, v); ok {
 				data = b
 			}
 		}
@@ -906,15 +674,15 @@ func (w *socketTurnWriter) note(id string) {
 		return
 	}
 	w.id = id
-	w.run.mu.Lock()
-	for _, have := range w.run.ids {
+	w.run.Mu.Lock()
+	for _, have := range w.run.Ids {
 		if have == id {
-			w.run.mu.Unlock()
+			w.run.Mu.Unlock()
 			return
 		}
 	}
-	w.run.ids = append(w.run.ids, id)
-	w.run.mu.Unlock()
+	w.run.Ids = append(w.run.Ids, id)
+	w.run.Mu.Unlock()
 }
 
 func (w *socketTurnWriter) send(frame []byte) error { return w.rs.write(w.ctx, frame) }
@@ -994,18 +762,4 @@ func (w *socketTurnWriter) sendHTTPError() {
 	}
 	b, _ := json.Marshal(frame)
 	w.send(b)
-}
-
-// withModelsEtag is a codex.response.metadata event with its
-// x-models-etag set to v, every other member as it was.
-func withModelsEtag(data []byte, v string) ([]byte, bool) {
-	var top map[string]json.RawMessage
-	var h map[string]json.RawMessage
-	if json.Unmarshal(data, &top) != nil || json.Unmarshal(top["headers"], &h) != nil {
-		return nil, false
-	}
-	h["x-models-etag"], _ = json.Marshal(v)
-	top["headers"], _ = json.Marshal(h)
-	b, err := json.Marshal(top)
-	return b, err == nil
 }

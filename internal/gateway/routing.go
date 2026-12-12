@@ -33,6 +33,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/routes"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -2014,9 +2015,9 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		// nowhere
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
-	if status == http.StatusBadRequest && signatureRefused.Match(wordsOf(body)) {
+	if status == http.StatusBadRequest && wire.SignatureRefused.Match(wordsOf(body)) {
 		// Google turned a thought signature away as one it didn't give
-		// (signatureRefused): the history's doing, not the account's. A
+		// (wire.SignatureRefused): the history's doing, not the account's. A
 		// group that moved from Vertex AI to AI Studio was refused on every
 		// account alike (mimi001234); none is set aside
 		return Rest{Why: why, Status: status, By: "off", Until: now}

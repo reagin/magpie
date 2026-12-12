@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -58,9 +59,10 @@ func archiveLimit() int64 {
 	return int64(min(mb, 1024)) << 20
 }
 
-// wire is what an archived call keeps besides what Call has: the request's
-// method, path, headers and whole body, the response's, and where it goes.
-type wire struct {
+// archiveWire is what an archived call keeps besides what Call has: the
+// request's method, path, headers and whole body, the response's, and
+// where it goes.
+type archiveWire struct {
 	name         string // <date>/<id>
 	method, path string
 	query        string // its secrets taken out on the way (a key= Gemini's way)
@@ -87,7 +89,7 @@ func archiveDest() (Putter, bool) {
 // archiving is r's wire when the archive is on, nil otherwise: nothing is
 // kept, and nothing sent. body is the request's, as Recent calls has it
 // before the first 256 KB is cut from it.
-func archiving(r *http.Request, res *captureResponseWriter, start time.Time, body []byte) *wire {
+func archiving(r *http.Request, res *captureResponseWriter, start time.Time, body []byte) *archiveWire {
 	to, ok := archiveDest()
 	if !ok {
 		return nil
@@ -95,7 +97,7 @@ func archiving(r *http.Request, res *captureResponseWriter, start time.Time, bod
 	name, id := archiveID(start)
 	res.Header().Set(ArchiveHeader, id)
 	res.full = &spool{limit: archiveLimit()}
-	return &wire{name: name, method: r.Method, path: r.URL.Path,
+	return &archiveWire{name: name, method: r.Method, path: r.URL.Path,
 		query: r.URL.RawQuery, req: r.Header.Clone(), body: body, res: res, to: to}
 }
 
@@ -121,7 +123,7 @@ func archiveOwn(c Call, sent *http.Request, body []byte, status int, head http.H
 	}
 	name, _ := archiveID(c.Time)
 	c.Archive, c.Status, c.wire = name, status, nil
-	w := &wire{name: name, method: sent.Method, path: sent.URL.Path, query: sent.URL.RawQuery, req: sent.Header.Clone(), to: to}
+	w := &archiveWire{name: name, method: sent.Method, path: sent.URL.Path, query: sent.URL.RawQuery, req: sent.Header.Clone(), to: to}
 	req, res := &spool{limit: archiveLimit()}, &spool{limit: archiveLimit()}
 	req.add(body)
 	res.add(answer)
@@ -173,7 +175,7 @@ type Archived struct {
 	// Upstream: each request magpie sent upstream for it, its headers
 	// both ways (wire_headers.go), their secrets taken out; none in an
 	// archive from before them
-	Upstream []UpstreamHeaders `json:"upstream,omitempty"`
+	Upstream []wire.UpstreamHeaders `json:"upstream,omitempty"`
 	// UpstreamMore: the upstream requests past those, not kept
 	UpstreamMore int `json:"upstreamMore,omitempty"`
 }
@@ -196,7 +198,7 @@ type ArchivePart struct {
 
 type archiveJob struct {
 	c        Call
-	w        *wire
+	w        *archiveWire
 	resHead  http.Header
 	req, res *spool
 }

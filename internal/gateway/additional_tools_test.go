@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -274,8 +275,8 @@ func TestAdditionalToolsMerged(t *testing.T) {
 			{"type":"namespace","name":"mcp__probe","tools":[{"type":"function","name":"read"},{"type":"function","name":"write"}]}]},
 		{"type":"message","role":"user","content":"hi"}]}`
 	var got struct {
-		Tools []rTool          `json:"tools"`
-		Input []map[string]any `json:"input"`
+		Tools []wire.ResponsesTool `json:"tools"`
+		Input []map[string]any     `json:"input"`
 	}
 	out := liftAdditionalTools([]byte(in))
 	if err := json.Unmarshal(out, &got); err != nil {

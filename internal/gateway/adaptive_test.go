@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // A Chat client's max tokens is what the model can write — Pi sends the
@@ -59,7 +60,7 @@ func TestAdaptiveThinking(t *testing.T) {
 		"claude-opus-5-5-20260901": true, "claude-5-5-opus": true, "claude-3-5-sonnet-20241022": false,
 		"claude-opus-4-20250514": false, "claude-opus-4-1-20250805": false, "kimi-k3": false, "gpt-5.5": false,
 	} {
-		if got := adaptiveOnly(model); got != want {
+		if got := wire.AdaptiveOnly(model); got != want {
 			t.Errorf("adaptiveOnly(%q) = %v", model, got)
 		}
 	}
@@ -88,7 +89,7 @@ func TestGLMEffortInOutputConfig(t *testing.T) {
 		"GLM-5.3": true, "glm-5.3-flash": true, "GLM-5.2": true, "zai/glm-5.3": true,
 		"GLM-5-Turbo": false, "glm-5.1": false, "glm-5.30": false, "claude-opus-5-5": false,
 	} {
-		if got := effortInOutputConfig.MatchString(model); got != want {
+		if got := wire.EffortInOutputConfig.MatchString(model); got != want {
 			t.Errorf("effortInOutputConfig(%q) = %v", model, got)
 		}
 	}

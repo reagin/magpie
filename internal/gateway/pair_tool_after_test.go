@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -60,7 +61,7 @@ func openaiPairing(body []byte) string {
 // "compress" call reached magpie with no result after it, its result
 // before it. The ChatGPT backend refused every retry of the conversation:
 // "No tool output found for function call
-// call_3fb6650014564573902ff01943f48f2e". pairToolItems counted a result
+// call_3fb6650014564573902ff01943f48f2e". wire.PairToolItems counted a result
 // anywhere in the input as the call's answer, so a call answered only
 // before itself, or a call id used again after its first exchange, went
 // unanswered.
@@ -68,7 +69,7 @@ func TestPairToolItemsWantsTheResultAfterItsCall(t *testing.T) {
 	const id = "call_3fb6650014564573902ff01943f48f2e"
 	// the call's only result sits before it: the result itself goes after
 	// the call, so what it said is kept and no id is answered twice
-	got := pairToolItems([]byte(`{"model":"m","input":[` +
+	got := wire.PairToolItems([]byte(`{"model":"m","input":[` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"go"}]},` +
 		`{"type":"function_call_output","call_id":"` + id + `","output":"compressed: 40 turns"},` +
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]},` +
@@ -88,7 +89,7 @@ func TestPairToolItemsWantsTheResultAfterItsCall(t *testing.T) {
 
 	// an id used again after its first exchange: the second call gets its
 	// own result, the first exchange stays as it was
-	got = pairToolItems([]byte(`{"model":"m","input":[` +
+	got = wire.PairToolItems([]byte(`{"model":"m","input":[` +
 		`{"type":"function_call","call_id":"` + id + `","name":"compress","arguments":"{}"},` +
 		`{"type":"function_call_output","call_id":"` + id + `","output":"first"},` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"more"}]},` +
@@ -99,13 +100,13 @@ func TestPairToolItemsWantsTheResultAfterItsCall(t *testing.T) {
 	if s := shapes(in); strings.Join(s, ",") != strings.Join(want, ",") {
 		t.Fatalf("items %v, want %v", s, want)
 	}
-	if in[1]["output"] != "first" || in[4]["output"] != interruptedTool {
+	if in[1]["output"] != "first" || in[4]["output"] != wire.InterruptedTool {
 		t.Fatalf("results %v / %v", in[1], in[4])
 	}
 
 	// in a batch of calls, the early result goes after the batch's
 	// results, never between two calls; a custom call takes its own kind
-	got = pairToolItems([]byte(`{"model":"m","input":[` +
+	got = wire.PairToolItems([]byte(`{"model":"m","input":[` +
 		`{"type":"custom_tool_call_output","call_id":"p1","output":"patched"},` +
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"go"}]},` +
 		`{"type":"custom_tool_call","call_id":"p1","name":"apply_patch","input":"x"},` +
@@ -122,7 +123,7 @@ func TestPairToolItemsWantsTheResultAfterItsCall(t *testing.T) {
 
 	// a result of another kind than its call isn't taken for it: the call
 	// gets a synthetic one, and the other stays where it was
-	got = pairToolItems([]byte(`{"model":"m","input":[` +
+	got = wire.PairToolItems([]byte(`{"model":"m","input":[` +
 		`{"type":"function_call_output","call_id":"p1","output":"other kind"},` +
 		`{"type":"custom_tool_call","call_id":"p1","name":"apply_patch","input":"x"}]}`))
 	in = inputOf(t, got)

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -186,7 +187,7 @@ func TestNamelessCallHandsOnItsSignature(t *testing.T) {
 // speaks. Relayed bodies keep each call and its answer paired.
 func TestNamelessCallInHistoryHandsOnItsSignature(t *testing.T) {
 	fresh(t)
-	signed := signedID("function-call-1", namelessSig)
+	signed := wire.SignedID("function-call-1", namelessSig)
 	asks := map[provider.Protocol]string{
 		provider.Responses: `{"model":"m","input":[
 			{"role":"user","content":"list files"},
@@ -265,7 +266,7 @@ func TestNamelessCallInHistoryHandsOnItsSignature(t *testing.T) {
 			if named == nil || result == nil || named.ID != "function-call-2" || named.Signature != namelessSig || result.CallID != "function-call-2" {
 				t.Fatalf("read as the call %+v and the result %+v", named, result)
 			}
-			if out := string(buildChat(r, "gemini-4-argon", aiStudioHost, false)); !strings.Contains(out, namelessSig) || strings.Contains(out, skipSignature) {
+			if out := string(buildChat(r, "gemini-4-argon", wire.AIStudioHost, false)); !strings.Contains(out, namelessSig) || strings.Contains(out, skipSignature) {
 				t.Errorf("Gemini on chat completions was sent %s", out)
 			}
 			if out, err := buildGemini(r, "gemini-4-argon"); err != nil || !strings.Contains(string(out), namelessSig) {
@@ -291,7 +292,7 @@ func TestNamelessCallInHistoryHandsOnItsSignature(t *testing.T) {
 				t.Fatalf("relayed %+v", q.Messages)
 			}
 			call := q.Messages[1].ToolCalls[0]
-			if call.ID != "function-call-2" || googleSignature(call.Extra) != namelessSig || q.Messages[2].ToolCallID != "function-call-2" {
+			if call.ID != "function-call-2" || wire.GoogleSignature(call.Extra) != namelessSig || q.Messages[2].ToolCallID != "function-call-2" {
 				t.Errorf("relayed the call %s %s and the result for %s", call.ID, call.Extra, q.Messages[2].ToolCallID)
 			}
 		})
@@ -332,9 +333,9 @@ func TestNamelessUnsignedHandsNothing(t *testing.T) {
 	}
 
 	// a named call with a signature of its own keeps it
-	own := signedID("call_ok", "b3duLXNpZw==")
+	own := wire.SignedID("call_ok", "b3duLXNpZw==")
 	res = namelessResult(ir.Result{Stop: "tool", Parts: []ir.Part{
-		{Kind: ir.ToolCall, ID: signedID("call_bad", namelessSig), Name: ""}, {Kind: ir.ToolCall, ID: own, Name: "Read"},
+		{Kind: ir.ToolCall, ID: wire.SignedID("call_bad", namelessSig), Name: ""}, {Kind: ir.ToolCall, ID: own, Name: "Read"},
 	}})
 	if len(res.Parts) != 1 || res.Parts[0].ID != own {
 		t.Errorf("a signed named call became %+v", res.Parts)
@@ -362,7 +363,7 @@ func TestNamelessUnsignedHandsNothing(t *testing.T) {
 		} else {
 			out = namelessChatCallsOut([]byte(ask))
 		}
-		if strings.Count(string(out), `"call_ok"`) != 2 || strings.Contains(string(out), sigMark) || strings.Contains(string(out), "extra_content") {
+		if strings.Count(string(out), `"call_ok"`) != 2 || strings.Contains(string(out), wire.SigMark) || strings.Contains(string(out), "extra_content") {
 			t.Errorf("%s: relayed %s", proto, out)
 		}
 	}

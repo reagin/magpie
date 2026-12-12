@@ -1,4 +1,4 @@
-package gateway
+package wire
 
 import (
 	"encoding/json"
@@ -19,14 +19,14 @@ func TestGeminiSchemaLiteralValuesStayData(t *testing.T) {
 			raw := []byte(`{"type":"OBJECT","properties":{"type":{"type":"STRING"}},"` + key + `":` + data + `}`)
 			want := []byte(`{"type":"object","properties":{"type":{"type":"string"}},"` + key + `":` + data + `}`)
 			var gotValue, wantValue any
-			if err := json.Unmarshal(jsonSchema(raw), &gotValue); err != nil {
+			if err := json.Unmarshal(JSONSchema(raw), &gotValue); err != nil {
 				t.Fatal(err)
 			}
 			if err := json.Unmarshal(want, &wantValue); err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(gotValue, wantValue) {
-				t.Errorf("%s data was read as a schema: %s, want %s", key, jsonSchema(raw), want)
+				t.Errorf("%s data was read as a schema: %s, want %s", key, JSONSchema(raw), want)
 			}
 		})
 	}

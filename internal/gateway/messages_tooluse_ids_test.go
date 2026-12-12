@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -385,14 +386,14 @@ func TestMessagesRelayedWholeToolUseIDsUniqueAcrossTurns(t *testing.T) {
 // A salted id (#4910) that a later turn sends to an upstream of another
 // wire — a group that moved on — goes there as the client holds it, never
 // decoded into the upstream's id and the salt's NUL, and the ids
-// anthropicOutID made for other vendors still come back as they were.
+// wire.AnthropicOutID made for other vendors still come back as they were.
 func TestSaltedToolUseIDTranslatedAsHeld(t *testing.T) {
-	salted := saltCallID("fc_0", newID())
+	salted := saltCallID("fc_0", wire.NewID())
 	if got := anthropicInID(salted); got != salted || strings.ContainsRune(got, 0) {
 		t.Fatalf("salted id to a translated upstream: %q, want %q", got, salted)
 	}
 	for _, id := range []string{"Bash:0#a65b", "call_1", "mp_x"} {
-		if got := anthropicInID(anthropicOutID(id)); got != id {
+		if got := anthropicInID(wire.AnthropicOutID(id)); got != id {
 			t.Errorf("anthropicInID(anthropicOutID(%q)) = %q", id, got)
 		}
 	}

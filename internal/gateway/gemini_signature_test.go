@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -131,9 +132,9 @@ func TestGeminiThoughtSignatureThroughPi(t *testing.T) {
 			id = id[:strings.IndexByte(id, '"')]
 			// Pi's next request: the call as it kept it, no extra_content,
 			// and an earlier turn's text signature that a translated reply
-			// gave it in reasoning_details (textSigDetail), which goes to
+			// gave it in reasoning_details (wire.TextSigDetail), which goes to
 			// Google's OpenAI-compatible API as nothing at all
-			carried, _ := json.Marshal([]any{textSigDetail("dGV4dC1zaWduYXR1cmU=", 0)})
+			carried, _ := json.Marshal([]any{wire.TextSigDetail("dGV4dC1zaWduYXR1cmU=", 0)})
 			second := `{"model":"google/gemini-3.8-flash","stream":true,"reasoning_effort":"high","messages":[
 				{"role":"user","content":"list files"},
 				{"role":"assistant","content":null,"reasoning_details":` + string(carried) + `,"tool_calls":[{"id":"` + id + `","type":"function","function":{"name":"bash","arguments":"{\"command\":\"ls\"}"}}]},
@@ -253,7 +254,7 @@ func TestGeminiTextSignatureThroughPi(t *testing.T) {
 		t.Fatalf("turn 3: AI Studio was asked %d times", len(*bodies))
 	}
 	sent, _ := json.Marshal((*bodies)[0])
-	if strings.Contains(string(sent), sigMark) || strings.Contains(string(sent), "reasoning_details") || strings.Contains(string(sent), vertexThoughtSig) ||
+	if strings.Contains(string(sent), wire.SigMark) || strings.Contains(string(sent), "reasoning_details") || strings.Contains(string(sent), vertexThoughtSig) ||
 		!strings.Contains(string(sent), "391 is not prime") {
 		t.Fatalf("turn 3: AI Studio was sent %s", sent)
 	}
@@ -314,7 +315,7 @@ func TestGeminiThoughtSignatureThroughAnthropic(t *testing.T) {
 // on the first call of the turn; a later call of a signed turn goes
 // without. Another upstream gets the calls' own ids and no extra_content.
 func TestGeminiCallsWithoutSignature(t *testing.T) {
-	signed := signedID("call_a", "c2ln")
+	signed := wire.SignedID("call_a", "c2ln")
 	body := []byte(`{"messages":[
 		{"role":"assistant","tool_calls":[{"id":"toolu_1","type":"function","function":{"name":"a","arguments":"{}"}},{"id":"toolu_2","type":"function","function":{"name":"b","arguments":"{}"}}]},
 		{"role":"tool","tool_call_id":"toolu_1","content":"x"},{"role":"tool","tool_call_id":"toolu_2","content":"y"},
@@ -349,7 +350,7 @@ func TestGeminiCallsWithoutSignature(t *testing.T) {
 		t.Errorf("a signed turn went as %+v", q.Messages[3:5])
 	}
 	other := string(chatCallSignatures(body, false, "google", true))
-	if strings.Contains(other, sigMark) || strings.Contains(other, "extra_content") || !strings.Contains(other, `"id":"call_a"`) {
+	if strings.Contains(other, wire.SigMark) || strings.Contains(other, "extra_content") || !strings.Contains(other, `"id":"call_a"`) {
 		t.Errorf("another upstream was sent %s", other)
 	}
 
@@ -362,7 +363,7 @@ func TestGeminiCallsWithoutSignature(t *testing.T) {
 			},
 		},
 	}
-	if out := string(buildChat(r, "gemini-3.8-flash", aiStudioHost, false)); !strings.Contains(out, skipSignature) {
+	if out := string(buildChat(r, "gemini-3.8-flash", wire.AIStudioHost, false)); !strings.Contains(out, skipSignature) {
 		t.Errorf("Gemini was sent %s", out)
 	}
 	if out := string(buildChat(r, "deepseek-chat", "api.deepseek.com", false)); strings.Contains(out, "extra_content") {
@@ -380,22 +381,22 @@ func TestSignedID(t *testing.T) {
 		{"call_x", "not base64!"},
 		{"call_x", ""},
 	} {
-		got := signedID(c.id, c.sig)
+		got := wire.SignedID(c.id, c.sig)
 		if strings.ContainsAny(got, "+/=! ") {
 			t.Errorf("signedID(%q, %q) = %q, not an id every client takes", c.id, c.sig, got)
 		}
-		id, sig := unsignedID(got)
+		id, sig := wire.UnsignedID(got)
 		if sig != c.sig || (c.id != "" && id != c.id) || id == "" {
 			t.Errorf("signedID(%q, %q) = %q came back as %q, %q", c.id, c.sig, got, id, sig)
 		}
 	}
-	if id, sig := unsignedID("toolu_01__ts__"); id != "toolu_01__ts__" || sig != "" {
+	if id, sig := wire.UnsignedID("toolu_01__ts__"); id != "toolu_01__ts__" || sig != "" {
 		t.Errorf("a plain id read as %q, %q", id, sig)
 	}
 }
 
 // sigFixtures are ids as magpie gives them for Gemini 3's calls: Gemini's
-// own call id or magpie's call_<newID>, with a signature the size of
+// own call id or magpie's call_<wire.NewID>, with a signature the size of
 // vertexCallSig and of the 421-character one #1536 measured (315 bytes),
 // and one that isn't canonical base64 (__tsr).
 func sigFixtures() []struct{ id, sig string } {
@@ -418,13 +419,13 @@ func sigFixtures() []struct{ id, sig string } {
 // now carries no signature, and stays as the client sent it.
 func TestShortenedIDHasNoSignature(t *testing.T) {
 	for _, c := range sigFixtures() {
-		full := signedID(c.id, c.sig)
-		if id, sig := unsignedID(full); id != c.id || sig != c.sig {
+		full := wire.SignedID(c.id, c.sig)
+		if id, sig := wire.UnsignedID(full); id != c.id || sig != c.sig {
 			t.Fatalf("signedID(%q, …) = %q came back as %q, %q", c.id, full, id, sig)
 		}
 		for n := range len(full) {
 			cut := full[:n]
-			if id, sig := unsignedID(cut); sig != "" || id != cut {
+			if id, sig := wire.UnsignedID(cut); sig != "" || id != cut {
 				t.Errorf("%q cut to %d: read as %q with a signature of %d characters", c.id, n, id, len(sig))
 			}
 		}
@@ -441,23 +442,23 @@ func TestOldSignedIDsStillRead(t *testing.T) {
 		} else {
 			old = c.id + "__tsr__" + base64.RawURLEncoding.EncodeToString([]byte(c.sig))
 		}
-		if id, sig := unsignedID(old); id != c.id || sig != c.sig {
+		if id, sig := wire.UnsignedID(old); id != c.id || sig != c.sig {
 			t.Errorf("old id %q read as %q, %q", old, id, sig)
 		}
 	}
 	// literal ids of the old form (from ump45nose's patch on #1536)
-	if id, sig := unsignedID("call_a__ts__c2ln"); id != "call_a" || sig != "c2ln" {
+	if id, sig := wire.UnsignedID("call_a__ts__c2ln"); id != "call_a" || sig != "c2ln" {
 		t.Errorf("an old signed id read as %q, %q", id, sig)
 	}
-	if id, sig := unsignedID("call_a__tsr__bm90IGJhc2U2NCE"); id != "call_a" || sig != "not base64!" {
+	if id, sig := wire.UnsignedID("call_a__tsr__bm90IGJhc2U2NCE"); id != "call_a" || sig != "not base64!" {
 		t.Errorf("an old raw-signed id read as %q, %q", id, sig)
 	}
 	for _, id := range []string{"toolu_01__ts__", "call__tsx__ts", "a__ts12", "a__ts12__", "a__ts3__YWJj", "a__ts5__YWJj", "a__ts04__YWJj"} {
-		if got, sig := unsignedID(id); got != id || sig != "" {
+		if got, sig := wire.UnsignedID(id); got != id || sig != "" {
 			t.Errorf("%q read as %q, %q", id, got, sig)
 		}
 	}
-	if id, sig := unsignedID("a__tsx_b__ts4__YWJj"); id != "a__tsx_b" || sig != "YWJj" {
+	if id, sig := wire.UnsignedID("a__tsx_b__ts4__YWJj"); id != "a__tsx_b" || sig != "YWJj" {
 		t.Errorf("a mark after a look-alike read as %q, %q", id, sig)
 	}
 }
@@ -467,7 +468,7 @@ func TestOldSignedIDsStillRead(t *testing.T) {
 // it is, magpie's own Chat, Gemini and Code Assist (Antigravity) requests.
 func TestShortenedIDGoesUnsigned(t *testing.T) {
 	for _, c := range sigFixtures() {
-		full := signedID(c.id, c.sig)
+		full := wire.SignedID(c.id, c.sig)
 		for n := len(c.id) + 1; n < len(full); n++ {
 			cut := full[:n]
 			body := []byte(`{"messages":[{"role":"user","content":"list files"},
@@ -489,13 +490,13 @@ func TestShortenedIDGoesUnsigned(t *testing.T) {
 			if s := r.Messages[1].Parts[0].Signature; s != "" {
 				t.Fatalf("%q cut to %d: the call has a signature of %d characters", c.id, n, len(s))
 			}
-			if out := string(buildChat(r, "gemini-3.8-flash", aiStudioHost, false)); !strings.Contains(out, skipSignature) {
+			if out := string(buildChat(r, "gemini-3.8-flash", wire.AIStudioHost, false)); !strings.Contains(out, skipSignature) {
 				t.Fatalf("%q cut to %d: Gemini's Chat was sent %s", c.id, n, out)
 			}
 			if out := string(buildCodeAssist(r, "gemini-3.8-flash", "")); !strings.Contains(out, `"thoughtSignature":"`+skipSignature+`"`) {
 				t.Fatalf("%q cut to %d: Code Assist was sent %s", c.id, n, out)
 			}
-			for _, p := range geminiParts(r.Messages[1].Parts) {
+			for _, p := range wire.GeminiParts(r.Messages[1].Parts) {
 				if s, ok := p["thoughtSignature"]; ok {
 					t.Fatalf("%q cut to %d: Gemini was sent the signature %v", c.id, n, s)
 				}
@@ -556,11 +557,11 @@ func TestLongSignatureGivesShortID(t *testing.T) {
 	}
 	sig := base64.StdEncoding.EncodeToString(long)
 	for _, own := range []string{"function-call-7", "call_811277", ""} {
-		id := signedID(own, sig)
+		id := wire.SignedID(own, sig)
 		if len(id) > 64 {
 			t.Fatalf("signedID(%q, %d bytes) is %d characters: %q", own, len(sig), len(id), id)
 		}
-		got, back := unsignedID(id)
+		got, back := wire.UnsignedID(id)
 		if back != sig || (own != "" && got != own) {
 			t.Fatalf("%q came back as %q with %d bytes of signature", id, got, len(back))
 		}
@@ -572,20 +573,20 @@ func TestLongSignatureGivesShortID(t *testing.T) {
 // goes to Gemini unsigned rather than with someone else's signature.
 func TestKeptSignatureGoneOrChanged(t *testing.T) {
 	sig := sigFixtures()[1].sig
-	id := signedID("function-call-7", sig)
-	if !strings.Contains(id, sigMark+sigKept) {
+	id := wire.SignedID("function-call-7", sig)
+	if !strings.Contains(id, wire.SigMark+wire.SigKept) {
 		t.Fatalf("the signature wasn't kept: %q", id)
 	}
-	key := id[strings.LastIndex(id, sigEnd)+len(sigEnd):]
-	path := filepath.Join(sigDir(), key)
+	key := id[strings.LastIndex(id, wire.SigEnd)+len(wire.SigEnd):]
+	path := filepath.Join(wire.SigDir(), key)
 	if err := os.WriteFile(path, []byte(sigFixtures()[0].sig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, back := unsignedID(id); got != id || back != "" {
+	if got, back := wire.UnsignedID(id); got != id || back != "" {
 		t.Fatalf("a changed file read as %q, %d bytes", got, len(back))
 	}
 	os.Remove(path)
-	if got, back := unsignedID(id); got != id || back != "" {
+	if got, back := wire.UnsignedID(id); got != id || back != "" {
 		t.Fatalf("a gone file read as %q, %d bytes", got, len(back))
 	}
 	body := []byte(`{"messages":[{"role":"assistant","tool_calls":[{"id":"` + id + `","type":"function","function":{"name":"bash","arguments":"{}"}}]}]}`)
@@ -593,10 +594,10 @@ func TestKeptSignatureGoneOrChanged(t *testing.T) {
 		t.Fatalf("relayed as %s", out)
 	}
 	// written again, it is read again
-	if again := signedID("function-call-7", sig); again != id {
+	if again := wire.SignedID("function-call-7", sig); again != id {
 		t.Fatalf("the same signature has a new id %q", again)
 	}
-	if _, back := unsignedID(id); back != sig {
+	if _, back := wire.UnsignedID(id); back != sig {
 		t.Fatalf("a signature written again read as %d bytes", len(back))
 	}
 }
@@ -604,39 +605,41 @@ func TestKeptSignatureGoneOrChanged(t *testing.T) {
 // Where magpie can't keep a signature (its folder can't be written), the
 // id carries the signature itself, as before #2411.
 func TestUnkeptSignatureRidesInTheID(t *testing.T) {
-	dir := sigDir
-	t.Cleanup(func() { sigDir = dir })
+	dir := wire.SigDir
+	t.Cleanup(func() { wire.SigDir = dir })
 	blocked := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(blocked, nil, 0o600)
-	sigDir = func() string { return filepath.Join(blocked, "gemini-signatures") }
+	wire.SigDir = func() string { return filepath.Join(blocked, "gemini-signatures") }
 	sig := sigFixtures()[1].sig
-	id := signedID("function-call-7", sig)
-	if strings.Contains(id, sigMark+sigKept) {
+	id := wire.SignedID("function-call-7", sig)
+	if strings.Contains(id, wire.SigMark+wire.SigKept) {
 		t.Fatalf("kept in a folder that can't be written: %q", id)
 	}
-	if got, back := unsignedID(id); got != "function-call-7" || back != sig {
+	if got, back := wire.UnsignedID(id); got != "function-call-7" || back != sig {
 		t.Fatalf("%q came back as %q, %d bytes", id, got, len(back))
 	}
 }
 
-// A signature not read for sigKeep goes when the folder is next pruned; one
+// A signature not read for wire.SigKeep goes when the folder is next pruned; one
 // read lately stays.
 func TestOldSignaturesPruned(t *testing.T) {
-	tick, dir := sigPruneTick, sigDir
-	t.Cleanup(func() { sigPruneTick, sigDir = tick, dir })
+	tick, dir := wire.SigPruneTick, wire.SigDir
+	t.Cleanup(func() { wire.SigPruneTick, wire.SigDir = tick, dir })
 	folder := t.TempDir()
-	sigPruneTick, sigDir = 0, func() string { return folder }
-	oldID, keptID := signedID("a", sigFixtures()[0].sig), signedID("b", sigFixtures()[1].sig)
-	key := func(id string) string { return filepath.Join(sigDir(), id[strings.LastIndex(id, sigEnd)+len(sigEnd):]) }
-	past := time.Now().Add(-sigKeep - time.Hour)
+	wire.SigPruneTick, wire.SigDir = 0, func() string { return folder }
+	oldID, keptID := wire.SignedID("a", sigFixtures()[0].sig), wire.SignedID("b", sigFixtures()[1].sig)
+	key := func(id string) string {
+		return filepath.Join(wire.SigDir(), id[strings.LastIndex(id, wire.SigEnd)+len(wire.SigEnd):])
+	}
+	past := time.Now().Add(-wire.SigKeep - time.Hour)
 	os.Chtimes(key(oldID), past, past)
 	os.Chtimes(key(keptID), past, past)
-	unsignedID(keptID)                // read: kept another sigKeep
-	signedID("c", "c2lnbmF0dXJlLWM=") // a new signature written: the folder is pruned
+	wire.UnsignedID(keptID)                // read: kept another wire.SigKeep
+	wire.SignedID("c", "c2lnbmF0dXJlLWM=") // a new signature written: the folder is pruned
 	if _, err := os.Stat(key(oldID)); !os.IsNotExist(err) {
 		t.Fatalf("an unread signature stayed: %v", err)
 	}
-	if _, back := unsignedID(keptID); back != sigFixtures()[1].sig {
+	if _, back := wire.UnsignedID(keptID); back != sigFixtures()[1].sig {
 		t.Fatal("a signature read lately was pruned")
 	}
 }

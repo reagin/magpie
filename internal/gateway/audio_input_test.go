@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -29,7 +30,7 @@ func TestChatAudioReachesGemini(t *testing.T) {
 
 func TestAudioType(t *testing.T) {
 	for in, want := range map[string]string{"": "audio/wav", "wav": "audio/wav", "MP3": "audio/mp3", "mpeg": "audio/mp3", "flac": "audio/flac", "audio/ogg": "audio/ogg"} {
-		if got := audioType(in); got != want {
+		if got := wire.AudioType(in); got != want {
 			t.Errorf("audioType(%q) = %q, want %q", in, got, want)
 		}
 	}

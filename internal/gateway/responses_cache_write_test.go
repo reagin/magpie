@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // #589: a Responses upstream's cache_write_tokens is counted as a cache
@@ -29,7 +30,7 @@ func TestResponsesUsageCacheWrite(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 		// told to Codex again, it reads back the same
-		b, _ := json.Marshal(responsesUsage(got))
+		b, _ := json.Marshal(wire.ResponsesUsage(got))
 		var back rUsage
 		if err := json.Unmarshal(b, &back); err != nil || back.usage() != c.want {
 			t.Errorf("%s: told as %s, read back %+v", c.name, b, back.usage())

@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -202,25 +203,25 @@ func TestPluginThinkTagIsText(t *testing.T) {
 // A title, description or prediction Codex asked for loses a leading
 // thinking block the same way: up to the close outside code.
 func TestAfterThoughtCloseInCode(t *testing.T) {
-	if got := afterThought(exampleClose); got != "最终正文。" {
+	if got := wire.AfterThought(exampleClose); got != "最终正文。" {
 		t.Errorf("afterThought = %q", got)
 	}
 	if got := descriptionJSON("<think>`</think>` is a tag</think>\nFix the parser"); !strings.Contains(got, "Fix the parser") || strings.Contains(got, "is a tag") {
 		t.Errorf("descriptionJSON = %q", got)
 	}
-	if got := afterThought("<think>never closed"); got != "<think>never closed" {
+	if got := wire.AfterThought("<think>never closed"); got != "<think>never closed" {
 		t.Errorf("afterThought of an open block = %q", got)
 	}
-	if got := afterThought("\r\n<think>a</think>\r\nb"); got != "b" {
+	if got := wire.AfterThought("\r\n<think>a</think>\r\nb"); got != "b" {
 		t.Errorf("afterThought after a line end = %q", got)
 	}
 	// the other tags a streamed reply's thinking is read between (#5106)
 	for _, c := range []string{"<thinking>a</thinking>\nb", "<thought>a</thought>b", " <thinking>\na\n</thinking>\n\nb"} {
-		if got := afterThought(c); got != "b" {
+		if got := wire.AfterThought(c); got != "b" {
 			t.Errorf("afterThought(%q) = %q, want b", c, got)
 		}
 	}
-	if got := afterThought("<thinking>never closed"); got != "<thinking>never closed" {
+	if got := wire.AfterThought("<thinking>never closed"); got != "<thinking>never closed" {
 		t.Errorf("an unclosed <thinking> = %q, want it as it was", got)
 	}
 }

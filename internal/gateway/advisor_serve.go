@@ -17,6 +17,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -96,7 +97,7 @@ func advisedHere(r *http.Request, p provider.Provider, from, to provider.Protoco
 	if resolved == "" {
 		return false
 	}
-	if to == provider.Anthropic && anthropicModel.MatchString(provider.UpstreamNameIn(wires, p.ID, model)) {
+	if to == provider.Anthropic && wire.AnthropicModel.MatchString(provider.UpstreamNameIn(wires, p.ID, model)) {
 		if _, ok := advisorModel(p, resolved, wires); ok {
 			return false // Anthropic's server runs it (advisorTools)
 		}
@@ -178,7 +179,7 @@ func adviceBlock(id, text, code string) map[string]any {
 
 // adviceOutID is the id an advisor call is given to the client by, which
 // adviceInID turns back: Anthropic's own are srvtoolu_…
-func adviceOutID(id string) string { return "srvtoolu_" + anthropicOutID(id) }
+func adviceOutID(id string) string { return "srvtoolu_" + wire.AnthropicOutID(id) }
 
 func adviceInID(id string) string { return anthropicInID(strings.TrimPrefix(id, "srvtoolu_")) }
 

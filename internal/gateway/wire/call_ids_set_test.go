@@ -1,4 +1,4 @@
-package gateway
+package wire
 
 import (
 	"bytes"
@@ -70,7 +70,7 @@ func TestCallIDsSetNeverSkipsAnEdit(t *testing.T) {
 		} else {
 			unset++
 		}
-		if out := chatCallIDs(bytes.Clone(body)); !bytes.Equal(out, got) {
+		if out := ChatCallIDs(bytes.Clone(body)); !bytes.Equal(out, got) {
 			t.Fatalf("chatCallIDs(%s) = %s, want %s", body, out, got)
 		}
 	}
@@ -78,7 +78,7 @@ func TestCallIDsSetNeverSkipsAnEdit(t *testing.T) {
 		t.Fatalf("set %d, unset %d, edited %d: the test reaches too little", set, unset, edited)
 	}
 	for _, b := range []string{`{"model":"m"}`, `{"messages":null}`, `{"messages":{}}`, `[]`} {
-		if got := chatCallIDs([]byte(b)); string(got) != b {
+		if got := ChatCallIDs([]byte(b)); string(got) != b {
 			t.Errorf("chatCallIDs(%s) = %s", b, got)
 		}
 	}

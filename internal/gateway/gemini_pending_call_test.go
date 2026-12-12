@@ -139,7 +139,7 @@ func geminiAnswersEveryCall(body []byte) bool {
 // in the same conversation) is replayed by the client with the call and no
 // result. Google turns a history whose call turn goes unanswered away with
 // 400, every later turn with it, so the chat build answers such a call
-// with a synthetic result (pairToolMessages, #1275). The Gemini build,
+// with a synthetic result (wire.PairToolMessages, #1275). The Gemini build,
 // which serves a Google sign-in, Vertex AI and a custom provider's Gemini
 // API alike, sent the call as it was.
 func TestGeminiInterruptedCallIsAnswered(t *testing.T) {

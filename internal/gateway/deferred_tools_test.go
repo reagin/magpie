@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -338,10 +339,10 @@ func TestNestedToolResultDefinitionBecomesReference(t *testing.T) {
 		`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_02","name":"ToolSearch","input":{"query":"grep"}}]},` +
 		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_02","content":[{"type":"tool_definition","definition":{"name":"Grep","description":"search files","input_schema":{"type":"object"}}}]}]},` +
 		`{"role":"user","content":"go"}]}`
-	if !hasDeferredTools([]byte(body)) {
+	if !wire.HasDeferredTools([]byte(body)) {
 		t.Fatal("a nested tool_definition was not seen as a deferred tool")
 	}
-	out := string(withoutDeferredTools([]byte(body)))
+	out := string(wire.WithoutDeferredTools([]byte(body)))
 	if strings.Contains(out, `"tool_definition"`) {
 		t.Fatalf("the body still carried a tool_definition: %s", out)
 	}
@@ -359,27 +360,27 @@ func TestNestedToolResultDefinitionBecomesReference(t *testing.T) {
 	// a result whose content is no array of blocks goes as it came
 	unreadable := `{"model":"m","max_tokens":8,"stream":false,"tools":[{"name":"ToolSearch","description":"find tools","input_schema":{"type":"object"}}],"messages":[` +
 		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":{"type":"tool_definition","definition":{"name":"Read","description":"read a file","input_schema":{"type":"object"}}}}]}]}`
-	if !hasDeferredTools([]byte(unreadable)) {
+	if !wire.HasDeferredTools([]byte(unreadable)) {
 		t.Fatal("a result carrying a tool_definition was not seen as a deferred tool")
 	}
-	out = string(withoutDeferredTools([]byte(unreadable)))
+	out = string(wire.WithoutDeferredTools([]byte(unreadable)))
 	if !strings.Contains(out, `"content":{"type":"tool_definition"`) {
 		t.Fatalf("the unreadable result was reworked: %s", out)
 	}
 }
 
-// isDeepSeekAnthropic is DeepSeek's own Anthropic endpoint alone, however
+// wire.IsDeepSeekAnthropic is DeepSeek's own Anthropic endpoint alone, however
 // the provider is built (#5404): a preset pointed elsewhere keeps the
 // blocks until that endpoint refuses them.
 func TestDeepSeekAnthropicRecognized(t *testing.T) {
 	ds := provider.Provider{ID: "deepseek", Name: "DeepSeek", Key: "k",
 		Anthropic: "https://api.deepseek.com/anthropic", Models: []string{"deepseek-chat"}}
-	if !isDeepSeekAnthropic(ds, provider.Anthropic) {
+	if !wire.IsDeepSeekAnthropic(ds, provider.Anthropic) {
 		t.Fatal("DeepSeek's own endpoint was not recognized")
 	}
 	relay := provider.Provider{ID: "relay", Name: "Relay", Preset: "deepseek", Key: "k",
 		Anthropic: "https://relay.example.invalid/anthropic", Models: []string{"deepseek-chat"}}
-	if isDeepSeekAnthropic(relay, provider.Anthropic) {
+	if wire.IsDeepSeekAnthropic(relay, provider.Anthropic) {
 		t.Fatal("another host was taken for DeepSeek's endpoint")
 	}
 }

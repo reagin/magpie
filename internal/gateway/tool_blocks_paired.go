@@ -6,11 +6,12 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
-// toolBlocksPaired is pairToolBlocks for a Messages request relayed as the
-// client sent it (passthrough, count_tokens), as toolPairsOut is
-// pairToolMessages for a Chat one. Anthropic, and the relays and plugins
+// toolBlocksPaired is wire.PairToolBlocks for a Messages request relayed as the
+// client sent it (passthrough, count_tokens), as wire.ToolPairsOut is
+// wire.PairToolMessages for a Chat one. Anthropic, and the relays and plugins
 // serving Claude over Messages, turn the whole request away when its tool
 // exchange doesn't pair: a call the next message doesn't answer
 // ("messages.N: `tool_use` ids were found without `tool_result` blocks
@@ -22,7 +23,7 @@ import (
 // the conversation was stuck (miwanzi on Discord: several conversations
 // at once through magpie). A reply cut after a call's block was told, a
 // stop while parallel calls ran, or a client that lost a result leaves
-// such a history; the translations had it mended (pairToolBlocks), the
+// such a history; the translations had it mended (wire.PairToolBlocks), the
 // relay sent it as it came.
 //
 // A body whose exchange pairs comes back byte for byte: nothing is decoded
@@ -38,7 +39,7 @@ import (
 // a tool ran, a deferred tool's tool_addition) goes after the results.
 // It answers nothing: read as the turn after the call, it took the
 // call's synthetic result (which a system message can't hold, and which
-// withSystemOnTop and withoutTurnEffort then dropped) while the real
+// wire.WithSystemOnTop and wire.WithoutTurnEffort then dropped) while the real
 // result after it turned into text, and DeepSeek, which counts it as the
 // next message, refused the request either way, 400 "messages.N:
 // `tool_use` ids were found without `tool_result` blocks immediately
@@ -451,9 +452,9 @@ func blockIDs(b []byte) (typ, id, useID string) {
 	return typ, id, useID
 }
 
-// syntheticResult is a call's missing result, as pairToolBlocks makes it.
+// syntheticResult is a call's missing result, as wire.PairToolBlocks makes it.
 func syntheticResult(id string) json.RawMessage {
-	b, _ := fastjson.MarshalPlain(map[string]any{"type": "tool_result", "tool_use_id": id, "content": interruptedTool, "is_error": true})
+	b, _ := fastjson.MarshalPlain(map[string]any{"type": "tool_result", "tool_use_id": id, "content": wire.InterruptedTool, "is_error": true})
 	return b
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,7 +25,7 @@ import (
 //
 // So the reasoning items that come before a step's first call ride in
 // that call's id, as Gemini's signatures do (gemini_signature.go): they
-// are kept in magpie's folder (keepSignature, by their hash) and the id
+// are kept in magpie's folder (wire.KeepSignature, by their hash) and the id
 // carries the key, <id>__rk16__<key>. Every client sends a call's id back
 // as it was given, and on the way back the items go in front of the
 // assistant turn that made the call, and the id is the call's own again.
@@ -37,7 +38,7 @@ const (
 )
 
 // reasonKeyLen is a kept item's key's length in an id.
-var reasonKeyLen = len(sigKey(""))
+var reasonKeyLen = len(wire.SigKey(""))
 
 // reasonTail is what an id carrying reasoning ends with before its key.
 var reasonTail = reasonMark + strconv.Itoa(reasonKeyLen) + reasonEnd
@@ -69,12 +70,12 @@ func reasonedID(id string, items []json.RawMessage) string {
 	if err != nil {
 		return id
 	}
-	key := keepSignature(string(b))
+	key := wire.KeepSignature(string(b))
 	if key == "" {
 		return id
 	}
 	if id == "" {
-		id = "call_" + newID()
+		id = "call_" + wire.NewID()
 	}
 	return id + reasonTail + key
 }
@@ -89,7 +90,7 @@ func unreasonedID(id string) (string, []json.RawMessage) {
 	}
 	key := id[len(own)+len(reasonTail):]
 	var items []json.RawMessage
-	if kept := keptSignature(key); kept != "" {
+	if kept := wire.KeptSignature(key); kept != "" {
 		if json.Unmarshal([]byte(kept), &items) != nil {
 			items = nil
 		}

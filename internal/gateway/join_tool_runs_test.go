@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -43,7 +44,7 @@ func TestJoinToolRunsMovesAnItemOutOfARun(t *testing.T) {
 		`{"type":"message","role":"developer","content":[{"type":"input_text","text":` + jsonStr(resizeNotice) + `}]},` +
 		`{"type":"function_call_output","call_id":"call_01_mNySew0rARWuQYQXPeIY2319","output":"PIL 11.3.0\r\n"}]}`)
 	original := bytes.Clone(body)
-	got := joinToolRuns(body)
+	got := wire.JoinToolRuns(body)
 	if !bytes.Equal(body, original) {
 		t.Fatal("mutated the caller's request buffer")
 	}
@@ -71,7 +72,7 @@ func TestJoinToolRunsMovesAnItemOutOfARun(t *testing.T) {
 		t.Fatalf("lost an item's content: %s", got)
 	}
 	// the same request again is left as it is
-	if again := joinToolRuns(got); !bytes.Equal(again, got) {
+	if again := wire.JoinToolRuns(got); !bytes.Equal(again, got) {
 		t.Fatalf("not idempotent:\n%s\n%s", got, again)
 	}
 }
@@ -102,7 +103,7 @@ func TestJoinToolRunsLeavesWholeExchangesAlone(t *testing.T) {
 		`{"model":"m","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}]}`,
 		`not json`, `{}`, `{"input":"hello"}`,
 	} {
-		if got := joinToolRuns([]byte(keep)); string(got) != keep {
+		if got := wire.JoinToolRuns([]byte(keep)); string(got) != keep {
 			t.Fatalf("rewritten:\n%s\nto\n%s", keep, got)
 		}
 	}
@@ -265,13 +266,13 @@ func TestJoinToolRunsOnlyMovesWhatBreaksARun(t *testing.T) {
 			[]string{"function_call:a", "function_call:b", "function_call:c", "function_call_output:a", "function_call_output:b", "function_call_output:c", "message:", "message:", "message:"}},
 	} {
 		body := `{"model":"m","input":[` + strings.Join(c.in, ",") + `]}`
-		if got := orderOf(t, joinToolRuns([]byte(body))); !slices.Equal(got, c.want) {
+		if got := orderOf(t, wire.JoinToolRuns([]byte(body))); !slices.Equal(got, c.want) {
 			t.Errorf("%s:\n got %v\nwant %v", c.name, got, c.want)
 		}
 	}
 	// the notes' order is kept: 1, 2, 3
 	body := `{"model":"m","input":[` + strings.Join([]string{call("a"), call("b"), call("c"), res("a"), note("developer", "n1"), res("b"), note("developer", "n2"), res("c"), note("user", "n3")}, ",") + `]}`
-	got := string(joinToolRuns([]byte(body)))
+	got := string(wire.JoinToolRuns([]byte(body)))
 	if i, j, k := strings.Index(got, "n1"), strings.Index(got, "n2"), strings.Index(got, "n3"); !(i < j && j < k) || strings.Index(got, `"call_id":"c","output"`) > i {
 		t.Fatalf("notes out of order or before the last result: %s", got)
 	}
@@ -280,7 +281,7 @@ func TestJoinToolRunsOnlyMovesWhatBreaksARun(t *testing.T) {
 	for _, keep := range []string{
 		`{"model":"m","input":[` + res("a") + `,` + call("a") + `,` + note("user", "next turn") + `,` + call("b") + `,` + res("b") + `]}`,
 	} {
-		if got := joinToolRuns([]byte(keep)); string(got) != keep {
+		if got := wire.JoinToolRuns([]byte(keep)); string(got) != keep {
 			t.Fatalf("rewritten:\n%s\nto\n%s", keep, got)
 		}
 	}
@@ -288,7 +289,7 @@ func TestJoinToolRunsOnlyMovesWhatBreaksARun(t *testing.T) {
 
 // The same run translated for a Chat upstream: each call is answered by
 // the result the client sent, not by the synthetic "unavailable" one
-// pairToolMessages gives a call whose exchange an item closed.
+// wire.PairToolMessages gives a call whose exchange an item closed.
 func TestTranslatedToolRunKeepsItsRealResults(t *testing.T) {
 	f := &fake{t: t, reply: sse(
 		`data: {"id":"c1","choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}`,

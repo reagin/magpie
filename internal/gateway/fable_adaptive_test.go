@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -60,7 +61,7 @@ func (v *alwaysAdaptiveVendor) last() map[string]any {
 // output_config, and agents told how to ask a model are told so.
 func TestFableAndMythosNeverGetABudget(t *testing.T) {
 	for _, model := range []string{"claude-fable-5-2", "global.anthropic.claude-fable-5-2", "claude-fable-5-1", "claude-fable-5", "claude-mythos-5-1", "claude-mythos-5", "anthropic.claude-fable-5-1"} {
-		if !adaptiveOnly(model) {
+		if !wire.AdaptiveOnly(model) {
 			t.Errorf("adaptiveOnly(%q) = false", model)
 		}
 	}

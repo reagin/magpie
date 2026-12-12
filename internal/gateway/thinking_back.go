@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -41,11 +42,11 @@ func reasoningBackRefused(body []byte) bool {
 func thinkingBackNeeded(model string) string { return "thinking back\x00" + model }
 
 // withThinkingBack is body with each tool turn's thinking filled in
-// (withThinkingOnToolTurns, withReasoningOnToolTurns), for a provider's
+// (wire.WithThinkingOnToolTurns, wire.WithReasoningOnToolTurns), for a provider's
 // model that asked for it before though neither its host nor its name
 // says DeepSeek: a relay, or a model the user named otherwise. Those
-// two are filled when the body is built (anthropicReplaysThinking,
-// chatReplaysReasoning), so this is the learned rest of the class.
+// two are filled when the body is built (wire.AnthropicReplaysThinking,
+// wire.ChatReplaysReasoning), so this is the learned rest of the class.
 func (s *Server) withThinkingBack(p provider.Provider, to provider.Protocol, body []byte) []byte {
 	if to != provider.Anthropic && to != provider.Chat || s.fits(p.ID, thinkingBackNeeded(modelOf(body)), to) {
 		return body
@@ -55,9 +56,9 @@ func (s *Server) withThinkingBack(p provider.Provider, to provider.Protocol, bod
 
 func fillThinkingBack(to provider.Protocol, body []byte) []byte {
 	if to == provider.Anthropic {
-		return withThinkingOnToolTurns(body)
+		return wire.WithThinkingOnToolTurns(body)
 	}
-	return withReasoningOnToolTurns(body)
+	return wire.WithReasoningOnToolTurns(body)
 }
 
 // refuseThinkingBack reads a 400 from a Messages or Chat upstream: when

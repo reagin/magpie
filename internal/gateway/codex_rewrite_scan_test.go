@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -602,12 +603,12 @@ func wasPlainItemIDs(body []byte) []byte {
 		var it map[string]json.RawMessage
 		var typ, id string
 		if json.Unmarshal(raw, &it) != nil || json.Unmarshal(it["id"], &id) != nil || id == "" ||
-			len(id) <= codex.ItemIDCap && safeIDChars.MatchString(id) {
+			len(id) <= codex.ItemIDCap && wire.SafeIDChars.MatchString(id) {
 			kept = append(kept, raw)
 			continue
 		}
 		changed = true
-		if json.Unmarshal(it["type"], &typ) == nil && typ == "reasoning" && !safeIDChars.MatchString(id) {
+		if json.Unmarshal(it["type"], &typ) == nil && typ == "reasoning" && !wire.SafeIDChars.MatchString(id) {
 			continue
 		}
 		switch {

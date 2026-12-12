@@ -16,6 +16,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -859,7 +860,7 @@ func (x *ixWriter) part(p gjson.Result) {
 		fc := p.Get("functionCall")
 		id := fc.Get("id").String()
 		if id == "" {
-			id = "call_" + newID()
+			id = "call_" + wire.NewID()
 		}
 		args := fc.Get("args").Raw
 		if args == "" || !gjson.Valid(args) {
@@ -896,7 +897,7 @@ func (x *ixWriter) part(p gjson.Result) {
 			x.output()
 			x.delta(map[string]any{"type": "image", "uri": d.Get("fileUri").String(), "mime_type": d.Get("mimeType").String()})
 		} else if p.Get("executableCode").Exists() || p.Get("codeExecutionResult").Exists() {
-			var g gPart
+			var g wire.GeminiPart
 			if json.Unmarshal([]byte(p.Raw), &g) == nil {
 				if t := ranCode(g); t != "" {
 					x.output()

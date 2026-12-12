@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -133,12 +134,12 @@ func TestCodeAssistDecodesRanCode(t *testing.T) {
 
 // A search in a stream reaches a Gemini client as groundingMetadata.
 func TestGeminiStreamGrounding(t *testing.T) {
-	g := grounding([]ir.Part{{Kind: ir.Text, Text: "x"}, {Kind: ir.Search, Text: "a; b", Hits: []ir.Hit{{URL: "https://a.example/", Title: "A"}, {URL: "https://a.example/"}, {URL: "https://b.example/"}}}})
+	g := wire.Grounding([]ir.Part{{Kind: ir.Text, Text: "x"}, {Kind: ir.Search, Text: "a; b", Hits: []ir.Hit{{URL: "https://a.example/", Title: "A"}, {URL: "https://a.example/"}, {URL: "https://b.example/"}}}})
 	b, _ := json.Marshal(g)
 	if string(b) != `{"groundingChunks":[{"web":{"title":"A","uri":"https://a.example/"}},{"web":{"title":"https://b.example/","uri":"https://b.example/"}}],"webSearchQueries":["a","b"]}` {
 		t.Errorf("grounding %s", b)
 	}
-	if grounding([]ir.Part{{Kind: ir.Text, Text: "x"}}) != nil {
+	if wire.Grounding([]ir.Part{{Kind: ir.Text, Text: "x"}}) != nil {
 		t.Error("grounding without a search")
 	}
 }

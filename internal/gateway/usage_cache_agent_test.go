@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -178,7 +179,7 @@ func TestOpenAIUsageLeavesOpenAIsAlone(t *testing.T) {
 }
 
 // A usage told only in OpenAI's names is never read again: every OpenAI
-// reply carries one, and mayMendUsage keeps the decode to the replies
+// reply carries one, and wire.MayMendUsage keeps the decode to the replies
 // that may need it. Moonshot's top-level cached_tokens beside a 0 of
 // prompt_tokens_details' is told in OpenAI's too.
 func TestMayMendUsageOnlyOtherNames(t *testing.T) {
@@ -191,7 +192,7 @@ func TestMayMendUsageOnlyOtherNames(t *testing.T) {
 		`{"usage":{"prompt_tokens":352,"prompt_tokens_details":{"cached_tokens":0},"cached_tokens":300}}`: true,
 		`{"choices":[],"prompt_cache_hit_tokens":300}`:                                                    false,
 	} {
-		if got := mayMendUsage([]byte(b)); got != want {
+		if got := wire.MayMendUsage([]byte(b)); got != want {
 			t.Errorf("mayMendUsage(%s) = %v, want %v", b, got, want)
 		}
 	}

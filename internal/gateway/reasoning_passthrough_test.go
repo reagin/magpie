@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -156,8 +157,8 @@ func TestDeepSeekReasoningPassedThrough(t *testing.T) {
 	if code, b := ask(`{"type":"reasoning","id":"rs_2","summary":[],"content":null,"encrypted_content":null}`); code != 200 {
 		t.Fatalf("a reasoning item with nothing in it: %d %s", code, b)
 	}
-	if got := reasoningText(up.last()); got != noReasoning {
-		t.Fatalf("an empty item's reasoning_text sent = %q, want %q", got, noReasoning)
+	if got := reasoningText(up.last()); got != wire.NoReasoning {
+		t.Fatalf("an empty item's reasoning_text sent = %q, want %q", got, wire.NoReasoning)
 	}
 	// the turn's own reasoning, which DeepSeek gave, goes back as it was
 	if code, b := ask(`{"type":"reasoning","id":"rs_3","summary":[],"content":[{"type":"reasoning_text","text":"I should list the files first."}],"encrypted_content":null}`); code != 200 {
@@ -231,8 +232,8 @@ func TestTranslatedDeepSeekCallWithoutReasoning(t *testing.T) {
 	}
 	var q struct {
 		Input []struct {
-			Type    string  `json:"type"`
-			Content []rText `json:"content"`
+			Type    string               `json:"type"`
+			Content []wire.ResponsesText `json:"content"`
 		} `json:"input"`
 	}
 	json.Unmarshal(buildResponses(r, "deepseek-flash", "api.deepseek.com", false), &q)

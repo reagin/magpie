@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -282,7 +283,7 @@ func TestReasonedIDWithoutItsReasoning(t *testing.T) {
 	if own, items := unreasonedID(id[:len(id)-1]); own != id[:len(id)-1] || items != nil {
 		t.Fatalf("cut short: %q %v", own, items)
 	}
-	os.RemoveAll(sigDir())
+	os.RemoveAll(wire.SigDir())
 	if own, items := unreasonedID(id); own != "call_1" || items != nil {
 		t.Fatalf("forgotten: %q %v", own, items)
 	}

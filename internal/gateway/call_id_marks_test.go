@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -163,7 +164,7 @@ func TestOwnCallIDsOutTakesOffMarksAlone(t *testing.T) {
 	rk := "toolu_01ABCDEFGHIJKLMNOPQRSTUVWX" + reasonTail + key
 	kept := "call_7" + sigKeptTail + key
 	both := "call_8" + sigKeptTail + key + reasonTail + key
-	inline := signedID("call_9", "c2lnbmF0dXJl") // a signature written into the id
+	inline := wire.SignedID("call_9", "c2lnbmF0dXJl") // a signature written into the id
 	if inline == "call_9" || ownCallID(inline) != "call_9" {
 		t.Fatalf("an inline signature's id %q comes off as %q", inline, ownCallID(inline))
 	}

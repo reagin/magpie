@@ -10,6 +10,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -255,7 +256,7 @@ func withoutForeignThinking(p provider.Provider, body []byte) []byte {
 		return body
 	}
 	model := modelOf(body)
-	if anthropicReplaysThinking(p.VendorHost(), model) || p.VendorHost() != "api.anthropic.com" && !anthropicModel.MatchString(model) {
+	if wire.AnthropicReplaysThinking(p.VendorHost(), model) || p.VendorHost() != "api.anthropic.com" && !wire.AnthropicModel.MatchString(model) {
 		return body
 	}
 	return withoutThinkingBlocks(body, func(_, _ int, b gjson.Result) bool {

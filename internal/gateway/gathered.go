@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -139,7 +140,7 @@ func (g *gathered) finish(w http.ResponseWriter, p provider.Provider, sse bool, 
 		return writeError(w, provider.Responses, 502, msg), msg
 	}
 	if len(items) == 0 && text.Len() > 0 {
-		msg, _ := json.Marshal(map[string]any{"type": "message", "id": "msg_" + newID(), "role": "assistant", "status": "completed",
+		msg, _ := json.Marshal(map[string]any{"type": "message", "id": "msg_" + wire.NewID(), "role": "assistant", "status": "completed",
 			"content": []any{map[string]any{"type": "output_text", "text": text.String(), "annotations": []any{}}}})
 		items[0] = msg
 	}

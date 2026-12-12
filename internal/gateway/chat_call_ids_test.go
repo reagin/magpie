@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -208,13 +209,13 @@ func TestEmptyCallIDTranslatedWithOne(t *testing.T) {
 func TestChatCallIDsLeavesWhatHasIDs(t *testing.T) {
 	body := []byte(strings.ReplaceAll(fmt.Sprintf(emptyCallIDTurns, "m"), `"id":""`, `"id":"call_x"`))
 	body = []byte(strings.Replace(string(body), `"tool_call_id":""`, `"tool_call_id":"call_x"`, 1))
-	if got := chatCallIDs(body); string(got) != string(body) {
+	if got := wire.ChatCallIDs(body); string(got) != string(body) {
 		t.Fatalf("changed:\n%s", got)
 	}
 	// two calls with none, answered without ids in their order; a third
 	// result with none has no call left to take
 	two := []byte(`{"messages":[{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"a","arguments":"{}"}},{"id":null,"type":"function","function":{"name":"b","arguments":"{}"}}]},{"role":"tool","content":"1"},{"role":"tool","tool_call_id":"","content":"2"},{"role":"tool","tool_call_id":"","content":"3"}]}`)
-	ids := sentCallIDs(t, chatCallIDs(two))
+	ids := sentCallIDs(t, wire.ChatCallIDs(two))
 	if len(ids) != 5 || ids[0] == ids[1] || ids[2] != "tool:"+strings.TrimPrefix(ids[0], "call:") || ids[3] != "tool:"+strings.TrimPrefix(ids[1], "call:") || ids[4] != "tool:" {
 		t.Fatalf("ids %v", ids)
 	}

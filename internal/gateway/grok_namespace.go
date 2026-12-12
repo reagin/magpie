@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -36,8 +37,8 @@ func namespacedIn(body []byte) map[string]ir.NamespacedTool {
 		return nil
 	}
 	var q struct {
-		Tools []rTool         `json:"tools"`
-		Input json.RawMessage `json:"input"` // a list, or the text alone
+		Tools []wire.ResponsesTool `json:"tools"`
+		Input json.RawMessage      `json:"input"` // a list, or the text alone
 	}
 	if json.Unmarshal(body, &q) != nil {
 		return nil
@@ -50,7 +51,7 @@ func namespacedIn(body []byte) map[string]ir.NamespacedTool {
 	named := map[string]ir.NamespacedTool{}
 	add := func(space, name string) {
 		if space != "" && space != liteNamespace && name != "" {
-			named[flatName(space, name)] = ir.NamespacedTool{Namespace: space, Name: name}
+			named[wire.FlatName(space, name)] = ir.NamespacedTool{Namespace: space, Name: name}
 		}
 	}
 	for _, t := range q.Tools {

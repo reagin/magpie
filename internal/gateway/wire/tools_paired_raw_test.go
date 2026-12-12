@@ -1,4 +1,4 @@
-package gateway
+package wire
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
-// decodedToolsPaired is the answer toolPairsOut's decoding path gives:
+// decodedToolsPaired is the answer ToolPairsOut's decoding path gives:
 // ok false where it returns the body for a shape it can't read.
 func decodedToolsPaired(body []byte) (paired, ok bool) {
 	var q map[string]json.RawMessage

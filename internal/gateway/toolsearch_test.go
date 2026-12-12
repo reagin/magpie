@@ -9,6 +9,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -176,7 +177,7 @@ func TestToolSearchRelayed(t *testing.T) {
 		}
 	}
 	var q struct {
-		Tools []rTool `json:"tools"`
+		Tools []wire.ResponsesTool `json:"tools"`
 		Input []struct {
 			Type      string `json:"type"`
 			CallID    string `json:"call_id"`
@@ -236,7 +237,7 @@ func TestSearchAsFunctionMerges(t *testing.T) {
 		t.Fatal("not changed")
 	}
 	var q struct {
-		Tools []rTool `json:"tools"`
+		Tools []wire.ResponsesTool `json:"tools"`
 	}
 	json.Unmarshal(out, &q)
 	if len(q.Tools) != 3 || len(q.Tools[2].Tools) != 2 || q.Tools[2].Tools[0].Name != "create_event" || q.Tools[2].Tools[1].Name != "list_events" {
@@ -304,17 +305,17 @@ func TestToolSearchSummaryIncludesCustomTools(t *testing.T) {
 	}
 
 	// Mixed namespace: both function and custom tools must appear.
-	mixed := []rTool{{
+	mixed := []wire.ResponsesTool{{
 		Type: "namespace", Name: "mcp__edit",
-		Tools: []rTool{
+		Tools: []wire.ResponsesTool{
 			{Type: "function", Name: "lookup"},
 			{Type: "custom", Name: "edit_text"},
 		},
 	}}
-	if got := searchFound(mixed); got != "These tools are now available to call: mcp__edit__lookup, mcp__edit__edit_text" {
+	if got := wire.SearchFound(mixed); got != "These tools are now available to call: mcp__edit__lookup, mcp__edit__edit_text" {
 		t.Fatalf("mixed namespace summary = %q", got)
 	}
-	if got := searchFound(nil); got != "No tools matched the search." {
+	if got := wire.SearchFound(nil); got != "No tools matched the search." {
 		t.Fatalf("empty summary = %q", got)
 	}
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -36,20 +37,20 @@ func TestAIStudioThinking(t *testing.T) {
 		req               Request
 		want              want
 	}{
-		{"high", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "high"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
-		{"xhigh", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
-		{"max", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "max"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
-		{"gemini 4 xhigh", aiStudioHost, "gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"gemini 4 hydrogen xhigh", aiStudioHost, "gemini-4-hydrogen", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"gemini 4 prefixed xhigh", aiStudioHost, "google/gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"gemini 4 max", aiStudioHost, "gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "max"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
-		{"low", aiStudioHost, "gemini-3.1-pro", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "low"}}, want{"", `{"include_thoughts":true,"thinking_level":"low"}`}},
-		{"2.5 budget", aiStudioHost, "gemini-2.5-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "medium"}}, want{"", `{"include_thoughts":true,"thinking_budget":8192}`}},
-		{"2.5 xhigh budget", aiStudioHost, "gemini-2.5-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_budget":24576}`}},
-		{"no effort", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true}}, want{"", `{"include_thoughts":true}`}},
-		{"off", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, ThinkOff: true}}, want{"minimal", ""}},
-		{"off at its lowest", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, ThinkOff: true, OffLevel: "low"}}, want{"low", ""}},
-		{"effort unasked to show", aiStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Effort: "medium"}}, want{"medium", ""}},
+		{"high", wire.AIStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "high"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
+		{"xhigh", wire.AIStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
+		{"max", wire.AIStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "max"}}, want{"", `{"include_thoughts":true,"thinking_level":"high"}`}},
+		{"gemini 4 xhigh", wire.AIStudioHost, "gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"gemini 4 hydrogen xhigh", wire.AIStudioHost, "gemini-4-hydrogen", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"gemini 4 prefixed xhigh", wire.AIStudioHost, "google/gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"gemini 4 max", wire.AIStudioHost, "gemini-4-neon", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "max"}}, want{"", `{"include_thoughts":true,"thinking_level":"xhigh"}`}},
+		{"low", wire.AIStudioHost, "gemini-3.1-pro", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "low"}}, want{"", `{"include_thoughts":true,"thinking_level":"low"}`}},
+		{"2.5 budget", wire.AIStudioHost, "gemini-2.5-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "medium"}}, want{"", `{"include_thoughts":true,"thinking_budget":8192}`}},
+		{"2.5 xhigh budget", wire.AIStudioHost, "gemini-2.5-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true, Effort: "xhigh"}}, want{"", `{"include_thoughts":true,"thinking_budget":24576}`}},
+		{"no effort", wire.AIStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Thinking: true}}, want{"", `{"include_thoughts":true}`}},
+		{"off", wire.AIStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, ThinkOff: true}}, want{"minimal", ""}},
+		{"off at its lowest", wire.AIStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, ThinkOff: true, OffLevel: "low"}}, want{"low", ""}},
+		{"effort unasked to show", wire.AIStudioHost, "gemini-3.8-flash", Request{Request: ir.Request{GeminiCompat: true, Effort: "medium"}}, want{"medium", ""}},
 		{"other host", "api.deepseek.com", "deepseek-chat", Request{Request: ir.Request{Thinking: true, Effort: "high"}}, want{"high", ""}},
 		{"other host off", "api.deepseek.com", "deepseek-chat", Request{Request: ir.Request{ThinkOff: true}}, want{"", ""}},
 	} {
@@ -173,8 +174,8 @@ func TestGeminiCompat(t *testing.T) {
 		host, model string
 		want        bool
 	}{
-		{aiStudioHost, "gemini-3.8-flash", true},
-		{aiStudioHost, "gemma-4", true},
+		{wire.AIStudioHost, "gemini-3.8-flash", true},
+		{wire.AIStudioHost, "gemma-4", true},
 		{"127.0.0.1:8045", "gemini-3.8-flash", true},
 		{"localhost:3000", "models/Gemini-3.1-Pro", true},
 		{"192.168.1.20:8080", "gemini-2.5-flash", true},
@@ -184,7 +185,7 @@ func TestGeminiCompat(t *testing.T) {
 		{"openrouter.ai", "google/gemini-3.8-flash", false},
 		{"aihubmix.com", "gemini-3.8-flash", false},
 	} {
-		if got := geminiCompat(c.host, c.model); got != c.want {
+		if got := wire.GeminiCompat(c.host, c.model); got != c.want {
 			t.Errorf("geminiCompat(%q, %q) = %v, want %v", c.host, c.model, got, c.want)
 		}
 	}
@@ -308,7 +309,7 @@ func TestGeminiRefusedLevel(t *testing.T) {
 		{`{"error":{"message":"Command Code: Invalid option: expected one of \"low\"|\"medium\"|\"high\"|\"xhigh\"|\"max\""}}`, ""},
 		{`{"error":{"message":"Unsupported value: 'high' is not supported with this model.","param":"text.verbosity","code":"unsupported_value"}}`, ""},
 	} {
-		if got := geminiRefusedLevel([]byte(c.body)); got != c.want {
+		if got := wire.GeminiRefusedLevel([]byte(c.body)); got != c.want {
 			t.Errorf("geminiRefusedLevel(%s) = %q, want %q", c.body, got, c.want)
 		}
 	}

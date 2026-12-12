@@ -14,6 +14,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -275,7 +276,7 @@ func readBoundedRequestBody(w http.ResponseWriter, r *http.Request, limits reque
 	defer rd.Close()
 	// Limit decoded bytes as well.
 	var body []byte
-	if b, ok := original.(socketPostBody); ok && declared >= 0 {
+	if b, ok := original.(wire.SocketPostBody); ok && declared >= 0 {
 		body = b.Next(b.Len())
 	} else {
 		body, err = readSized(io.LimitReader(rd, limits.body+1), declared)

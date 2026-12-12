@@ -8,6 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -40,7 +41,7 @@ const clientSearchRefused = "tool_search_call"
 // deepseek-flash. The ChatGPT backend does too, and is told apart by its
 // account where this is asked.
 func searchesAsSent(p provider.Provider, model string) bool {
-	if provider.HostOf(p.Base(provider.Responses)) != deepseekHost {
+	if provider.HostOf(p.Base(provider.Responses)) != wire.DeepSeekHost {
 		return false
 	}
 	base := strings.ToLower(model[strings.LastIndexByte(model, '/')+1:])
@@ -49,7 +50,7 @@ func searchesAsSent(p provider.Provider, model string) bool {
 
 // searchRefusal is an upstream's 400 or 422 that names the tool search.
 func searchRefusal(status int, errBody []byte) bool {
-	return badRequest(status) && fastjson.BodyHas(errBody, toolSearch)
+	return badRequest(status) && fastjson.BodyHas(errBody, wire.ToolSearch)
 }
 
 // searchAsFunction is a Responses request with Codex's tool search as a
@@ -84,8 +85,8 @@ func searchAsFunctionIn(body []byte, inPlace bool) ([]byte, bool) {
 	tools, _ := m["tools"].([]any)
 	search := false
 	for i, t := range tools {
-		if tm, _ := t.(map[string]any); tm["type"] == toolSearch && tm["execution"] == "client" {
-			tools[i] = map[string]any{"type": "function", "name": toolSearch, "description": tm["description"], "parameters": tm["parameters"]}
+		if tm, _ := t.(map[string]any); tm["type"] == wire.ToolSearch && tm["execution"] == "client" {
+			tools[i] = map[string]any{"type": "function", "name": wire.ToolSearch, "description": tm["description"], "parameters": tm["parameters"]}
 			search = true
 		}
 	}
@@ -116,24 +117,24 @@ func searchAsFunctionIn(body []byte, inPlace bool) ([]byte, bool) {
 			case "tool_search_call":
 				history = true
 				args, _ := json.Marshal(im["arguments"])
-				it = map[string]any{"type": "function_call", "call_id": im["call_id"], "name": toolSearch, "arguments": string(args)}
+				it = map[string]any{"type": "function_call", "call_id": im["call_id"], "name": wire.ToolSearch, "arguments": string(args)}
 			case "tool_search_output":
 				history = true
 				found, _ := im["tools"].([]any)
-				var named []rTool
+				var named []wire.ResponsesTool
 				for _, t := range found {
 					tm, _ := t.(map[string]any)
 					if tm == nil {
 						continue
 					}
 					undefer(tm)
-					var rt rTool
+					var rt wire.ResponsesTool
 					if b, err := json.Marshal(tm); err == nil && json.Unmarshal(b, &rt) == nil {
 						named = append(named, rt)
 					}
 					add(tm)
 				}
-				it = map[string]any{"type": "function_call_output", "call_id": im["call_id"], "output": searchFound(named)}
+				it = map[string]any{"type": "function_call_output", "call_id": im["call_id"], "output": wire.SearchFound(named)}
 			}
 			out = append(out, it)
 			if len(loaded) > 0 {
@@ -352,7 +353,7 @@ func searchLine(line []byte) []byte {
 // searchCall makes a function_call to tool_search the tool_search_call it
 // stands for, and reports whether it was one.
 func searchCall(it map[string]any) bool {
-	if it == nil || it["type"] != "function_call" || it["name"] != toolSearch || it["namespace"] != nil {
+	if it == nil || it["type"] != "function_call" || it["name"] != wire.ToolSearch || it["namespace"] != nil {
 		return false
 	}
 	args, _ := it["arguments"].(string)

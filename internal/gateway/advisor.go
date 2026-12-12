@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -42,7 +43,7 @@ func advisorTools(r *http.Request, body []byte, p provider.Provider, upstream st
 	if json.Unmarshal(body, &top) != nil || json.Unmarshal([]byte(tools.Raw), &list) != nil {
 		return body
 	}
-	claude := anthropicModel.MatchString(upstream)
+	claude := wire.AnthropicModel.MatchString(upstream)
 	changed := false
 	gone := map[string]bool{}
 	kept := list[:0]
@@ -176,12 +177,12 @@ func advisorModel(p provider.Provider, model string, wires map[string]string) (s
 			return "", false
 		}
 		name := provider.UpstreamNameIn(wires, p.ID, m)
-		return name, anthropicModel.MatchString(name)
+		return name, wire.AnthropicModel.MatchString(name)
 	}
 	if strings.Contains(model, "/") {
 		return "", false
 	}
-	return model, anthropicModel.MatchString(model)
+	return model, wire.AnthropicModel.MatchString(model)
 }
 
 // advisorNote opens the instructions Claude Code puts in the conversation
@@ -266,7 +267,7 @@ func withoutAdvisor(raw json.RawMessage, gone map[string]bool) (json.RawMessage,
 		for _, b := range blocks {
 			var typ string
 			json.Unmarshal(b["type"], &typ)
-			if deferredBlock(typ) && gone[advisorRefName(b)] {
+			if wire.DeferredBlock(typ) && gone[advisorRefName(b)] {
 				moved = true
 				continue
 			}

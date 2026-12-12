@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -41,7 +42,7 @@ func TestEstimatedUsageToldNotBooked(t *testing.T) {
 	if a := anthropicUsage(res.Usage); a.InputTokens != 1100 {
 		t.Fatalf("told Claude Code %+v", a)
 	}
-	if ch := chatUsage(res.Usage); ch["prompt_tokens"] != 1100 {
+	if ch := wire.ChatUsage(res.Usage); ch["prompt_tokens"] != 1100 {
 		t.Fatalf("told %v", ch)
 	}
 }

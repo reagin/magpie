@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -43,7 +44,7 @@ func openAIFormat(raw json.RawMessage) *ir.Format {
 		if js := f.JSONSchema; js != nil {
 			f.Name, f.Description, f.Schema, f.Strict = js.Name, js.Description, js.Schema, js.Strict
 		}
-		if len(sentRaw(f.Schema)) == 0 {
+		if len(wire.SentRaw(f.Schema)) == 0 {
 			// a schema of no shape is any JSON object
 			return &ir.Format{Type: "json_object"}
 		}

@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // wantInterrupted is the synthetic result the other paths make for a call
-// whose turn was interrupted (pairToolMessages, pairToolItems).
+// whose turn was interrupted (wire.PairToolMessages, wire.PairToolItems).
 const wantInterrupted = "[The result of this tool call is unavailable: the turn was interrupted.]"
 
 // aBlockProbe is one content block of a request built for a Messages
@@ -145,7 +146,7 @@ func validateExchange(body []byte) (int, string) {
 
 // An interrupted turn leaves its call without a result: the synthetic one
 // goes into the user message that follows, before what the user said, as
-// pairToolMessages and pairToolItems make for the Chat and Responses paths
+// wire.PairToolMessages and wire.PairToolItems make for the Chat and Responses paths
 // (#554, #1341). Anthropic refuses the call as it was — "messages.2:
 // `tool_use` ids were found without `tool_result` blocks immediately
 // after" — and a relay serving Claude over Messages passes it on.
@@ -284,7 +285,7 @@ func TestMessagesCleanExchangeUntouched(t *testing.T) {
 }
 
 // Another vendor's call id ("Bash:0#…", 6c099edd) still goes out through
-// anthropicOutID when the exchange is mended, and the call and its
+// wire.AnthropicOutID when the exchange is mended, and the call and its
 // synthetic result keep matching.
 func TestMessagesMendedExchangeKeepsForeignIDsEncoded(t *testing.T) {
 	r := &Request{
@@ -297,7 +298,7 @@ func TestMessagesMendedExchangeKeepsForeignIDsEncoded(t *testing.T) {
 		},
 	}
 	_, msgs := messagesTrace(t, r)
-	id := anthropicOutID("Bash:0#a65b6a5e")
+	id := wire.AnthropicOutID("Bash:0#a65b6a5e")
 	if msgs[1].Content[0].ID != id {
 		t.Fatalf("the call's id is not encoded as the Messages path does: %+v", msgs[1].Content[0])
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -181,8 +182,8 @@ func TestCustomInputStreams(t *testing.T) {
 			if got.String() != c.want {
 				t.Errorf("%s in pieces of %d: %q, want %q", c.args, size, got.String(), c.want)
 			}
-			if c.want != "" && customInput(c.args) != c.want {
-				t.Errorf("%s: customInput %q", c.args, customInput(c.args))
+			if c.want != "" && wire.CustomInput(c.args) != c.want {
+				t.Errorf("%s: customInput %q", c.args, wire.CustomInput(c.args))
 			}
 		}
 	}

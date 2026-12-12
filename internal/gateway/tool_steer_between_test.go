@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -157,7 +158,7 @@ func TestSystemMessageBetweenCallAndResult(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("sent %d requests, want 1", len(got))
 			}
-			if strings.Contains(got[0], interruptedTool) {
+			if strings.Contains(got[0], wire.InterruptedTool) {
 				t.Fatalf("the call got a made-up result, though its own came:\n%s", got[0])
 			}
 			if !strings.Contains(got[0], `"tool_use_id":"`+steerCallID+`","content":"a.go"`) {
@@ -212,7 +213,7 @@ func TestChatSystemMessageBetweenCallAndResult(t *testing.T) {
 		{"role": "tool", "tool_call_id": steerCallID, "content": "a.go"},
 		{"role": "user", "content": "go on"},
 	}
-	out := pairToolMessages(msgs)
+	out := wire.PairToolMessages(msgs)
 	var roles []string
 	for _, m := range out {
 		roles = append(roles, fmt.Sprint(m["role"]))
@@ -227,7 +228,7 @@ func TestChatSystemMessageBetweenCallAndResult(t *testing.T) {
 	var q struct {
 		Messages []map[string]any `json:"messages"`
 	}
-	if err := json.Unmarshal(toolPairsOut([]byte(body)), &q); err != nil {
+	if err := json.Unmarshal(wire.ToolPairsOut([]byte(body)), &q); err != nil {
 		t.Fatal(err)
 	}
 	roles = nil
@@ -336,7 +337,7 @@ func TestSystemMessageBetweenCallAndResultOnResponses(t *testing.T) {
 			if words < out {
 				t.Fatalf("a message stands inside the run: %v\n%s", order, got[0])
 			}
-			if strings.Contains(got[0], interruptedTool) {
+			if strings.Contains(got[0], wire.InterruptedTool) {
 				t.Fatalf("the call got a made-up result, though its own came:\n%s", got[0])
 			}
 			if !strings.Contains(got[0], `"call_id":"call_a","output":"ok"`) {

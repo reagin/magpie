@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -52,7 +53,7 @@ func TestSearchHistoryWithoutTheSearch(t *testing.T) {
 				t.Fatalf("%d %s", code, body)
 			}
 			var q struct {
-				Tools []rTool `json:"tools"`
+				Tools []wire.ResponsesTool `json:"tools"`
 				Input []struct {
 					Type      string `json:"type"`
 					CallID    string `json:"call_id"`

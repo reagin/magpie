@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -125,7 +126,7 @@ func TestGeminiReplyKeepsSignatures(t *testing.T) {
 		if len(calls) != 2 || calls[0]["thoughtSignature"] != gSigCall || calls[1]["thoughtSignature"] != nil {
 			t.Fatalf("whole=%v: calls %v", whole, calls)
 		}
-		if id, _ := calls[0]["functionCall"].(map[string]any)["id"].(string); strings.Contains(id, sigMark) {
+		if id, _ := calls[0]["functionCall"].(map[string]any)["id"].(string); strings.Contains(id, wire.SigMark) {
 			t.Fatalf("whole=%v: the signature left in the call's id %q", whole, id)
 		}
 		signed := false
@@ -143,7 +144,7 @@ func TestGeminiReplyKeepsSignatures(t *testing.T) {
 // Another API's client on a Google account is given the call's signature
 // in its id, as on chat (#687), and it goes back to Google on the next
 // turn. The text's goes to no Messages or Responses client, and to a Chat
-// client only as magpie's reference in reasoning_details (textSigDetail),
+// client only as magpie's reference in reasoning_details (wire.TextSigDetail),
 // never the signature itself.
 func TestGeminiCallSignatureRidesInTheID(t *testing.T) {
 	fresh(t)
@@ -151,7 +152,7 @@ func TestGeminiCallSignatureRidesInTheID(t *testing.T) {
 	msg := out["choices"].([]any)[0].(map[string]any)["message"].(map[string]any)
 	calls := msg["tool_calls"].([]any)
 	id := calls[0].(map[string]any)["id"].(string)
-	if _, sig := unsignedID(id); sig != gSigCall {
+	if _, sig := wire.UnsignedID(id); sig != gSigCall {
 		t.Fatalf("call id %q carries %q", id, sig)
 	}
 	next := `{"model":"gemini-3-pro-preview","messages":[{"role":"user","content":"go"},
@@ -162,7 +163,7 @@ func TestGeminiCallSignatureRidesInTheID(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := buildCodeAssist(req, "gemini-3-pro-preview", "gemini")
-	if !bytes.Contains(sent, []byte(`"thoughtSignature":"`+gSigCall+`"`)) || bytes.Contains(sent, []byte(sigMark)) {
+	if !bytes.Contains(sent, []byte(`"thoughtSignature":"`+gSigCall+`"`)) || bytes.Contains(sent, []byte(wire.SigMark)) {
 		t.Fatalf("sent %s", sent)
 	}
 	for _, from := range []provider.Protocol{provider.Anthropic, provider.Responses, provider.Chat} {
@@ -174,7 +175,7 @@ func TestGeminiCallSignatureRidesInTheID(t *testing.T) {
 		if !bytes.Contains(b, []byte("AA100 is on time.")) {
 			t.Fatalf("%s client lost the text: %s", from, b)
 		}
-		if carries := bytes.Contains(b, []byte(sigMark)) || bytes.Contains(s, []byte(sigMark)); carries != (from == provider.Chat) {
+		if carries := bytes.Contains(b, []byte(wire.SigMark)) || bytes.Contains(s, []byte(wire.SigMark)); carries != (from == provider.Chat) {
 			t.Fatalf("%s client given a reference to the text's signature: %v\n%s\n%s", from, carries, b, s)
 		}
 	}
@@ -261,11 +262,11 @@ func TestGeminiTextSignatureThroughChat(t *testing.T) {
 		data, _ := d["data"].(string)
 		// the shape pi-ai's isOpenAIReasoningDetail keeps, and magpie's
 		// reference in place of the signature's own bytes
-		if d["type"] != "reasoning.encrypted" || d["format"] != textSigFormat || d["index"] != float64(0) ||
-			!strings.HasPrefix(data, sigMark+sigKept) || strings.Contains(data, gSigText) {
+		if d["type"] != "reasoning.encrypted" || d["format"] != wire.TextSigFormat || d["index"] != float64(0) ||
+			!strings.HasPrefix(data, wire.SigMark+wire.SigKept) || strings.Contains(data, gSigText) {
 			t.Fatalf("whole=%v: entry %v", whole, d)
 		}
-		if got := carriedSignature(data); got != gSigText {
+		if got := wire.CarriedSignature(data); got != gSigText {
 			t.Fatalf("whole=%v: the entry refers to %q", whole, got)
 		}
 		raw, _ := json.Marshal(details)
@@ -302,7 +303,7 @@ func TestGeminiTextSignatureThroughChat(t *testing.T) {
 // Google's OpenAI-compatible API included; another vendor's are kept.
 func TestGeminiTextSignatureOnlyItsOwn(t *testing.T) {
 	fresh(t)
-	entry := textSigDetail(gSigText, 0)
+	entry := wire.TextSigDetail(gSigText, 0)
 	raw, _ := json.Marshal([]any{entry})
 	noteSigner(gSigText, "google-vertex")
 	req, err := parse(provider.Chat, []byte(chatTurnWith("AA100 is on time.", string(raw))))
@@ -324,8 +325,8 @@ func TestGeminiTextSignatureOnlyItsOwn(t *testing.T) {
 	openRouter := `{"type":"reasoning.encrypted","data":"` + gSigText + `","format":"google-gemini-v1","index":0}`
 	for name, details := range map[string]string{
 		"OpenRouter's": `[` + openRouter + `]`,
-		"stale":        `[{"type":"reasoning.encrypted","data":"` + sigMark + sigKept + `16` + sigEnd + `AAAAAAAAAAAAAAAA","format":"google-gemini-v1","index":0}]`,
-		"as text":      `[{"type":"reasoning.text","text":"` + sigMark + sigKept + `16` + sigEnd + `x"}]`,
+		"stale":        `[{"type":"reasoning.encrypted","data":"` + wire.SigMark + wire.SigKept + `16` + wire.SigEnd + `AAAAAAAAAAAAAAAA","format":"google-gemini-v1","index":0}]`,
+		"as text":      `[{"type":"reasoning.text","text":"` + wire.SigMark + wire.SigKept + `16` + wire.SigEnd + `x"}]`,
 	} {
 		req, err := parse(provider.Chat, []byte(chatTurnWith("AA100 is on time.", details)))
 		if err != nil {
@@ -340,11 +341,11 @@ func TestGeminiTextSignatureOnlyItsOwn(t *testing.T) {
 	only := []byte(chatTurnWith("AA100 is on time.", string(raw)))
 	for _, gemini := range []bool{true, false} {
 		got := chatCallSignatures(both, gemini, "google", true)
-		if bytes.Contains(got, []byte(sigMark)) || !bytes.Contains(got, []byte(`"data":"`+gSigText+`"`)) {
+		if bytes.Contains(got, []byte(wire.SigMark)) || !bytes.Contains(got, []byte(`"data":"`+gSigText+`"`)) {
 			t.Errorf("gemini=%v: relayed as %s", gemini, got)
 		}
 		got = chatCallSignatures(only, gemini, "google", true)
-		if bytes.Contains(got, []byte(sigMark)) || bytes.Contains(got, []byte("reasoning_details")) {
+		if bytes.Contains(got, []byte(wire.SigMark)) || bytes.Contains(got, []byte("reasoning_details")) {
 			t.Errorf("gemini=%v: relayed as %s", gemini, got)
 		}
 	}

@@ -3,13 +3,12 @@ package gateway
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/tidwall/gjson"
-	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -43,8 +42,6 @@ import (
 // is for magpie's models, for the client to fall back to compacting on
 // /responses.
 
-type unaryCompactKey struct{}
-
 // responsesCompact serves POST /v1/responses/compact.
 func (s *Server) responsesCompact(w http.ResponseWriter, r *http.Request) {
 	body, ok := s.requestBody(w, r, provider.Responses)
@@ -56,65 +53,16 @@ func (s *Server) responsesCompact(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Responses, 400, err.Error())
 		return
 	}
-	r = r.WithContext(context.WithValue(r.Context(), unaryCompactKey{}, true))
+	r = r.WithContext(context.WithValue(r.Context(), wire.UnaryCompactKey{}, true))
 	s.serveAgent(w, r, provider.Responses, body)
-}
-
-// unaryCompact is whether r is a /responses/compact request.
-func unaryCompact(r *http.Request) bool {
-	v, _ := r.Context().Value(unaryCompactKey{}).(bool)
-	return v
 }
 
 // compactsUnary is whether model at p can be asked /responses/compact:
 // one whose wire carries Codex's compaction and asks model on Responses —
 // a key's provider, on its own route, or a ChatGPT or Copilot account,
-// through the trigger (compactsByTrigger).
+// through the trigger (wire.CompactsByTrigger).
 func (s *Server) compactsUnary(p provider.Provider, model string) bool {
 	return s.carriesCompaction(p, model)
-}
-
-// compactsByTrigger is whether a /responses/compact to p is asked on
-// /responses with Codex's compaction_trigger rather than relayed to
-// /responses/compact: an account's, whose backend has no such route.
-func compactsByTrigger(p provider.Provider) bool {
-	return p.Account != nil
-}
-
-// compactInput is a Responses body's input as items: a string input is
-// one user message, as the API reads it.
-func compactInput(body []byte) []json.RawMessage {
-	in := fastjson.GetIn(body, "input")
-	if in.Type == gjson.String {
-		b, _ := json.Marshal(map[string]any{"type": "message", "role": "user",
-			"content": []any{map[string]any{"type": "input_text", "text": in.Str}}})
-		return []json.RawMessage{b}
-	}
-	var out []json.RawMessage
-	for _, it := range in.Array() {
-		out = append(out, json.RawMessage(it.Raw))
-	}
-	return out
-}
-
-// withCompactionTrigger is a /responses/compact body made the /responses
-// request Codex compacts with: its input, then {"type":"compaction_trigger"}.
-func withCompactionTrigger(body []byte) []byte {
-	items := append(compactInput(body), json.RawMessage(`{"type":"compaction_trigger"}`))
-	return fastjson.WithFields(body, map[string]any{"input": items})
-}
-
-// compactKept is what of a /responses/compact input the reply keeps ahead
-// of the compaction, as OpenAI's route does: the user messages.
-func compactKept(body []byte) []json.RawMessage {
-	var out []json.RawMessage
-	for _, it := range compactInput(body) {
-		r := gjson.ParseBytes(it)
-		if r.Get("role").Str == "user" && (r.Get("type").Str == "message" || !r.Get("type").Exists()) {
-			out = append(out, it)
-		}
-	}
-	return out
 }
 
 // compactionReply is the response.compaction for resp, the response a
@@ -134,7 +82,7 @@ func compactionReply(resp json.RawMessage, kept []json.RawMessage) ([]byte, bool
 	}
 	id := r.Get("id").Str
 	if id == "" {
-		id = "cmp_" + newID()
+		id = "cmp_" + wire.NewID()
 	}
 	m := map[string]any{"id": id, "object": "response.compaction", "output": out}
 	if c := r.Get("created_at"); c.Exists() {
@@ -152,10 +100,4 @@ func compactionReply(resp json.RawMessage, kept []json.RawMessage) ([]byte, bool
 // unaryCompactCarriers keeps of cands those compactsUnary.
 func (s *Server) unaryCompactCarriers(cands []candidate, pl planned) ([]candidate, planned, bool) {
 	return keepCandidates(cands, pl, func(c candidate) bool { return s.compactsUnary(c.p, c.model) })
-}
-
-// unaryCompactError is what a /responses/compact for model is told when
-// nothing that serves it has the route.
-func unaryCompactError(model string) string {
-	return fmt.Sprintf("/responses/compact is not supported for %s: it is relayed only to a provider whose own API is Responses (an API key's provider asking the model on Responses) or a ChatGPT or Copilot account asking it there, and none of those serves %s; compact on /responses instead", model, model)
 }

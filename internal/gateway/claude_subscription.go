@@ -62,6 +62,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider"
@@ -3295,7 +3296,7 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 			default:
 				text(held)
 			}
-			r.emit(ir.Event{Kind: ir.KStop, Stop: stopFromAnthropic(why)})
+			r.emit(ir.Event{Kind: ir.KStop, Stop: wire.StopFromAnthropic(why)})
 		}
 	}
 	settle := func() { // pmu held
@@ -3503,13 +3504,13 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 		refused, cut = false, false
 		r.emit(ir.Event{Kind: ir.KUsage, StopDetails: refusedDetails})
 		refusedDetails = nil
-		r.emit(ir.Event{Kind: ir.KStop, Stop: stopFromAnthropic("refusal")})
+		r.emit(ir.Event{Kind: ir.KStop, Stop: wire.StopFromAnthropic("refusal")})
 		r.endSegment()
 	}
 	// heldIfRefused is a message's stop_details as told the client: a
 	// refusal's are held until it stands, the reply not ending on it
 	heldIfRefused := func(why string, raw json.RawMessage) json.RawMessage {
-		d := stopDetails(raw)
+		d := wire.StopDetails(raw)
 		if why != "refusal" || theirs || r.schema {
 			return d
 		}
@@ -3782,7 +3783,7 @@ func (r *subscriptionRun) readOutput(rd io.Reader) {
 			case goingOn:
 				held, _ := calls.End()
 				text(held)
-				r.emit(ir.Event{Kind: ir.KStop, Stop: stopFromAnthropic("end_turn")})
+				r.emit(ir.Event{Kind: ir.KStop, Stop: wire.StopFromAnthropic("end_turn")})
 				r.endSegment()
 			case silent && r.waitingOnReply():
 				r.emit(ir.Event{Kind: ir.KError, Text: claude.NoAnswer(said, envelope.Result), Status: http.StatusBadGateway, RequestID: reqID})
@@ -4066,15 +4067,15 @@ func samePrompt(a, b cliUsage) bool {
 }
 
 type cliUsage struct {
-	Input         int             `json:"input_tokens"`
-	Output        int             `json:"output_tokens"`
-	CacheRead     int             `json:"cache_read_input_tokens"`
-	CacheWrite    int             `json:"cache_creation_input_tokens"`
-	CacheCreation *aCacheCreation `json:"cache_creation"`
+	Input         int                          `json:"input_tokens"`
+	Output        int                          `json:"output_tokens"`
+	CacheRead     int                          `json:"cache_read_input_tokens"`
+	CacheWrite    int                          `json:"cache_creation_input_tokens"`
+	CacheCreation *wire.AnthropicCacheCreation `json:"cache_creation"`
 	OutputDetails struct {
 		Thinking int `json:"thinking_tokens"`
 	} `json:"output_tokens_details"`
-	ServerToolUse *aServerToolUse `json:"server_tool_use"`
+	ServerToolUse *wire.AnthropicServerToolUse `json:"server_tool_use"`
 }
 
 func (u cliUsage) gateway() ir.Usage {
@@ -6491,7 +6492,7 @@ func relayFailing(w http.ResponseWriter, r *http.Request, from provider.Protocol
 // never seen, and was written to it whole, its tools and system prompt
 // too (bbfatx on X: a title or a summary asked with tool_choice none, of
 // a long conversation). The turn may call none of them (allowedTools).
-// Each schema is folded to an object root (objectSchema), as a Messages
+// Each schema is folded to an object root (wire.ObjectSchema), as a Messages
 // request magpie builds is: Claude Code leaves out an MCP tool whose
 // inputSchema has a oneOf, anyOf or allOf at its root, which Anthropic's
 // API refuses, so Codex desktop's browser tool mcp__cua_repl__js, a oneOf
@@ -6506,7 +6507,7 @@ func bridgeTools(req *Request) []backend.Tool {
 		if len(schema) == 0 {
 			schema = json.RawMessage(`{"type":"object","properties":{}}`)
 		}
-		schema = objectSchema(schema)
+		schema = wire.ObjectSchema(schema)
 		tools = append(tools, backend.Tool{Name: claude.BridgeToolName(t.Name), Description: t.Description, InputSchema: schema})
 	}
 	return tools

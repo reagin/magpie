@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -61,7 +62,7 @@ func TestWordsAfterACallGoBeforeIt(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("sent %d requests, want 1", len(got))
 			}
-			if strings.Contains(got[0], interruptedTool) {
+			if strings.Contains(got[0], wire.InterruptedTool) {
 				t.Fatalf("the call got a made-up result, though its own came:\n%s", got[0])
 			}
 			for _, words := range []string{"Now the server.", "And the other.", "Next, the server."} {
@@ -98,9 +99,9 @@ func TestCallsLast(t *testing.T) {
 		t.Fatalf("a paired body changed:\n%s", out)
 	}
 	// the translated route: a built message's words after its call
-	built := pairToolBlocks([]aMessage{
-		{Role: "assistant", Content: []aBlock{{Type: "tool_use", ID: "x", Name: "W"}, {Type: "text", Text: " "}, {Type: "text", Text: "after"}}},
-		{Role: "user", Content: []aBlock{{Type: "tool_result", ToolUseID: "x"}}},
+	built := wire.PairToolBlocks([]wire.AnthropicMessage{
+		{Role: "assistant", Content: []wire.AnthropicBlock{{Type: "tool_use", ID: "x", Name: "W"}, {Type: "text", Text: " "}, {Type: "text", Text: "after"}}},
+		{Role: "user", Content: []wire.AnthropicBlock{{Type: "tool_result", ToolUseID: "x"}}},
 	})
 	var types []string
 	for _, b := range built[0].Content {

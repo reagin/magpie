@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -237,16 +238,16 @@ func TestAGYResponsesSearchHistoryIsNotALiveResult(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				wire, err := buildFor(p, provider.Anthropic, req, "neon")
+				built, err := buildFor(p, provider.Anthropic, req, "neon")
 				if err != nil {
 					t.Fatal(err)
 				}
 				var msg struct {
 					Messages []struct {
-						Content []aBlock `json:"content"`
+						Content []wire.AnthropicBlock `json:"content"`
 					} `json:"messages"`
 				}
-				if err := json.Unmarshal(wire, &msg); err != nil {
+				if err := json.Unmarshal(built, &msg); err != nil {
 					t.Fatal(err)
 				}
 				var calls, results []string
@@ -264,8 +265,8 @@ func TestAGYResponsesSearchHistoryIsNotALiveResult(t *testing.T) {
 				if p.PluginProvider() != "agy-cli" {
 					want = append([]string{searchID}, want...)
 				}
-				if !slices.Equal(calls, want) || !slices.Equal(results, want) || !strings.Contains(string(wire), "EqA-before-search") {
-					t.Fatalf("%s: wanted call and result IDs %q with signed thinking: %s", p.PluginProvider(), want, wire)
+				if !slices.Equal(calls, want) || !slices.Equal(results, want) || !strings.Contains(string(built), "EqA-before-search") {
+					t.Fatalf("%s: wanted call and result IDs %q with signed thinking: %s", p.PluginProvider(), want, built)
 				}
 			}
 		})

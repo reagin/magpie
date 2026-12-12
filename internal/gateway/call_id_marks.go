@@ -5,12 +5,13 @@ import (
 	"strconv"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
 // magpie writes two marks onto the tool call ids a client is given: the
 // key of a Responses upstream's sealed reasoning (reasonedID, __rk16__)
-// and Gemini's thought signature (signedID, __tsk16__ for a kept one).
+// and Gemini's thought signature (wire.SignedID, __tsk16__ for a kept one).
 // A translation takes them off as it reads the request (afterParse). A
 // client's own body relayed as it came had them still on, so an upstream
 // that never made them was sent ids longer than the ones it gave: Claude
@@ -29,8 +30,8 @@ import (
 // it came: whether it is bound is the upstream's to say (codex.BoundCallIDs).
 
 // sigKeptTail is what an id carrying a kept signature ends with before its
-// key (signedID).
-var sigKeptTail = sigMark + sigKept + strconv.Itoa(reasonKeyLen) + sigEnd
+// key (wire.SignedID).
+var sigKeptTail = wire.SigMark + wire.SigKept + strconv.Itoa(reasonKeyLen) + wire.SigEnd
 
 // reasonlessID is id without the key reasonedID put on it, whether or not
 // magpie still has the items it names; any other id comes back as it is.
@@ -48,7 +49,7 @@ func reasonlessID(id string) string {
 // as it is.
 func ownCallID(id string) string {
 	id = reasonlessID(id)
-	if own, sig := unsignedID(id); sig != "" {
+	if own, sig := wire.UnsignedID(id); sig != "" {
 		return own
 	}
 	if at := len(id) - reasonKeyLen - len(sigKeptTail); at >= 1 && id[at:at+len(sigKeptTail)] == sigKeptTail {
@@ -80,7 +81,7 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 	}
 	switch proto {
 	case provider.Anthropic:
-		return editMessages(body, []string{"content"}, func(m map[string]json.RawMessage) bool {
+		return wire.EditMessages(body, []string{"content"}, func(m map[string]json.RawMessage) bool {
 			var blocks []map[string]json.RawMessage
 			if fastjson.Decode(m["content"], &blocks) != nil {
 				return false // a content of text alone
@@ -102,7 +103,7 @@ func ownCallIDsOut(p provider.Provider, proto provider.Protocol, body []byte) []
 			return changed
 		})
 	case provider.Chat:
-		return editMessages(body, []string{"tool_calls", "tool_call_id"}, func(m map[string]json.RawMessage) bool {
+		return wire.EditMessages(body, []string{"tool_calls", "tool_call_id"}, func(m map[string]json.RawMessage) bool {
 			changed := own(m, "tool_call_id")
 			var calls []map[string]json.RawMessage
 			if fastjson.Decode(m["tool_calls"], &calls) != nil {
@@ -164,13 +165,13 @@ func markedBody(body []byte) bool {
 		return true
 	}
 	for at := 0; ; {
-		i := fastjson.BodyIndex(body[at:], sigMark)
+		i := fastjson.BodyIndex(body[at:], wire.SigMark)
 		if i < 0 {
 			return false
 		}
-		at += i + len(sigMark)
+		at += i + len(wire.SigMark)
 		rest := body[at:]
-		if len(rest) > 0 && string(rest[0]) == sigRaw {
+		if len(rest) > 0 && string(rest[0]) == wire.SigRaw {
 			rest = rest[1:]
 		}
 		if len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {

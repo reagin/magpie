@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // Claude 4.5 and later stop with model_context_window_exceeded when the
@@ -27,7 +28,7 @@ func TestContextWindowStopIsTruncation(t *testing.T) {
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 	}
-	json.Unmarshal(renderChat(res, "m"), &chat)
+	json.Unmarshal(wire.RenderChat(res, "m"), &chat)
 	if got := chat.Choices[0].FinishReason; got != "length" {
 		t.Errorf("chat finish_reason = %q, want length", got)
 	}

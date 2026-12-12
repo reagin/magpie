@@ -30,6 +30,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
@@ -935,7 +936,7 @@ func requestEffort(proto provider.Protocol, body []byte) string {
 	if e := ir.EffortOf(v.OutputConfig.Effort); e != "" {
 		return e
 	}
-	if e := turnEffort(body); e != "" {
+	if e := wire.TurnEffort(body); e != "" {
 		return e
 	}
 	return ir.EffortOfBudget(v.Thinking.Budget)
@@ -1033,8 +1034,8 @@ func levelBeside(body []byte, oc map[string]any, level string) map[string]any {
 	if ir.EffortOfBudget(ir.BudgetOf(level)) == level {
 		return nil
 	}
-	if model := fastjson.TopGet(body, "model").String(); !adaptiveOnly(model) {
-		if _, _, claude := claudeVersionOf(model); claude {
+	if model := fastjson.TopGet(body, "model").String(); !wire.AdaptiveOnly(model) {
+		if _, _, claude := wire.ClaudeVersionOf(model); claude {
 			return nil
 		}
 	}

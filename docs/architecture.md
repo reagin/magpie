@@ -12,7 +12,7 @@
 | 领域 | `provider/`（及它导入的 `provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok`、`provider/devin`、`provider/workbuddy`、`provider/catalog`、`provider/qoder`）、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
-| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude`、`gateway/mcpserver`；计划中：`gateway/wire/*` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
+| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude`、`gateway/mcpserver`、`gateway/wire` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
 
 测试专用的 `gateway/gwtest` 不在分层里：只有测试导入它，它可以导入任何下层的包。
@@ -68,7 +68,7 @@
 | 2 | `gateway/ir`：统一中间表示，`Request` 拆成 `ir.Request` 和内嵌它的 gateway `Request`；`gateway/sseio`：SSE 读写 | 已完成 |
 | 3 | `gateway/media`：各家自己接口的适配器，经 `Transport` 发请求；视频、图片、语音、向量各成子包（`videogen`、`imagegen`、`speech`、`embedding`），请求类型拆成纯数据（语音的 JSON、转写的 `speech.Hearing`）和留在网关的状态 | 已完成 |
 | 4 | `gateway/websearch`：搜索接口的答案与错误、密钥休息、搜索范围、引用；`gateway/toolschema`：各家工具 JSON Schema 的改写；`gateway/picture`：请求里的图片；`fastjson` 收下按位置改写 JSON 的函数。`gateway/mcpserver`：MCP 的消息、hub 与自有服务器的工具，处理请求的 `Server` 方法留在网关里同名的 `mcp_*.go`、`hub_*.go`、`*_mcp.go` | 已完成 |
-| 5 | `gateway/wire`：anthropic、chat、responses、gemini 协议转换 | 待做 |
+| 5 | `gateway/wire`：Anthropic Messages、Chat Completions、Responses、Gemini 四种协议的请求与回复形状、互转用的部件和各家怪癖的改写；发请求、要用 `Server` 的部分留在网关里同名的 `anthropic*.go`、`chat*.go`、`responses*.go`、`gemini*.go`。网关里原有的 `wire` 类型改名为 `archiveWire`，免得遮住包名 | 已完成 |
 | 6 | `gateway/backend`：订阅后端共用的工具形状与令牌；`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude` 已拆出（Server 上的方法留在 gateway 的 `cursor_serve.go`、`codex_*.go`、`claude_*.go`，与子包里的文件同名对应） | 已完成 |
 | 7 | `provider`：`provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok`、`provider/devin`、`provider/workbuddy` 已拆出（留在 provider 的 `codex_*.go`、`claude_*.go`、`agy_*.go`、`copilot_*.go`、`opencode_*.go`、`cursor*.go`、`grok*.go`、`devin*.go`、`workbuddy*.go` 管账号列表与额度汇总，与子包里的文件同名对应）；各家云 API 的请求签名收进 `platform/cloudsign`；各厂商共用的签到记录从 WorkBuddy 的文件移到 `checkin.go`。其余厂商（mistral、kiro、zcode、chatgpt、stepfun 等）和按职责成组的文件（`*_checkin.go`、`*_usage.go`、`*_plan.go`）只有约一半声明不依赖 `Provider`、`Login` 和额度类型，留在 provider，以文件名前缀成组 | 已完成 |
 | 8 | `usage/sessions`、`usage`、`plugin`：`usage/sessions` 的约 120 个文件互相依赖成一个整体，各 agent 的读取器（`<agent>.go`、`calls_<agent>.go`、`transcript_<agent>.go` 等）都构造包里的 `Session`、`Call` 并用包里的缓存，每组只有约一半声明可移。按 agent 拆成子包要先把这些核心类型移到一个基础包，让各 agent 子包和 `sessions` 都导入它，这是设计上的改动，单独决定 | 待定 |

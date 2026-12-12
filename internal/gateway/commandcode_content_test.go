@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -86,7 +87,7 @@ func TestCommandCodeContentRefusalAtToolSearchGoesAsText(t *testing.T) {
 		t.Fatalf("status %d: %s", code, out)
 	}
 	sent := up.all()
-	if len(sent) != 2 || !hasResultRefs(sentJSON(t, sent[0])) {
+	if len(sent) != 2 || !wire.HasResultRefs(sentJSON(t, sent[0])) {
 		t.Fatalf("Command Code asked %d times, want the reference once and then text", len(sent))
 	}
 	if got := toolSearchAnswer(t, sent[1], 2); got != `[{"content":[{"text":"Tool TaskStop is loaded and can be called now.","type":"text"}],"tool_use_id":"call_1","type":"tool_result"}]` {
@@ -98,7 +99,7 @@ func TestCommandCodeContentRefusalAtToolSearchGoesAsText(t *testing.T) {
 	if code, out := post(commandCodeRefsRepro); code != 200 {
 		t.Fatalf("status %d: %s", code, out)
 	}
-	if sent = up.all(); len(sent) != n+1 || hasResultRefs(sentJSON(t, sent[n])) {
+	if sent = up.all(); len(sent) != n+1 || wire.HasResultRefs(sentJSON(t, sent[n])) {
 		t.Fatalf("Command Code asked %d more times, want once, as text", len(sent)-n)
 	}
 }
@@ -223,7 +224,7 @@ func TestContentRefusalWithoutAReferencePassedOn(t *testing.T) {
 	if code, out := post("stop the background task"); code != 200 {
 		t.Fatalf("status %d: %s", code, out)
 	}
-	if b := asked(); !hasResultRefs([]byte(b[len(b)-1])) {
+	if b := asked(); !wire.HasResultRefs([]byte(b[len(b)-1])) {
 		t.Errorf("the reference went as text, though nothing refused it: %s", b[len(b)-1])
 	}
 }

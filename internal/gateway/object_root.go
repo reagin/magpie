@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/grok"
@@ -26,7 +27,7 @@ import (
 // start; any other upstream that refuses one is asked once more with them
 // folded, and so from then on for that model. An Anthropic Messages body is
 // folded from the start for every upstream, as one translated to Messages
-// is (objectSchema): a client that speaks Messages itself (ZCode, Claude
+// is (wire.ObjectSchema): a client that speaks Messages itself (ZCode, Claude
 // Code) had its tools sent as they came, and Claude behind Zed's
 // subscription refused every request whose tools had a oneOf at a root.
 
@@ -107,7 +108,7 @@ func foldTools(proto provider.Protocol, tools []any) bool {
 func objectRootsReq(req *Request) (*Request, bool) {
 	var tools []ir.Tool
 	for i, t := range req.Tools {
-		s := objectSchema(t.Schema)
+		s := wire.ObjectSchema(t.Schema)
 		if bytes.Equal(s, t.Schema) {
 			continue
 		}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // OpenAI takes a reasoning item sent back to it only with its content
@@ -35,7 +36,7 @@ func reasoningWithText(item map[string]any) bool {
 // Responses upstream wrote with its text in it, nil of one that carries no
 // content, which goes as it came. Its text (else its summaries) becomes
 // one summary of magpie's; its content and its seal go, the text kept, so
-// an upstream that wants its reasoning back is sent it (withReasoningText).
+// an upstream that wants its reasoning back is sent it (wire.WithReasoningText).
 // Its own id is kept, the events of a stream naming the item by it.
 func magpieMadeReasoning(item map[string]any) map[string]any {
 	if !reasoningWithText(item) {
@@ -67,7 +68,7 @@ func magpieMadeReasoning(item map[string]any) map[string]any {
 	}
 	id, _ := item["id"].(string)
 	if id == "" {
-		id = "rs_" + newID()
+		id = "rs_" + wire.NewID()
 	}
 	return map[string]any{"id": id, "type": "reasoning", "status": "completed",
 		"summary": []map[string]any{{"type": "summary_text", "text": said}}}

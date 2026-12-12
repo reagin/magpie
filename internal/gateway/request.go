@@ -180,7 +180,7 @@ type Request struct {
 	systemRaw []json.RawMessage
 
 	// googleRefused is a Gemini-looking Chat route (geminiCompat) whose
-	// backend said it takes no google field (googleFieldsRefused: Poe
+	// backend said it takes no google field (wire.GoogleFieldsRefused: Poe
 	// behind OmniRoute, #7821): its tool calls go without
 	// extra_content.google (#7935).
 	googleRefused bool

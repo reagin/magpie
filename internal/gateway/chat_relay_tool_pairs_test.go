@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -161,7 +162,7 @@ func TestChatRelayPairedToolsUntouched(t *testing.T) {
 		`{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello","n":1.50},{"role":"user","content":"go"}]}`,
 		`{"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"f","parameters":{}}}]}`,
 	} {
-		if got := toolPairsOut([]byte(body)); string(got) != body {
+		if got := wire.ToolPairsOut([]byte(body)); string(got) != body {
 			t.Errorf("a paired body was rewritten:\n%s\n%s", body, got)
 		}
 	}

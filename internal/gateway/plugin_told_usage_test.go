@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -121,8 +122,8 @@ func TestEstimatedCacheComesOff(t *testing.T) {
 	}
 	// Estimated is never told; Deferred is told apart as magpie_deferred
 	// without altering the context-size fields (#9584).
-	a := anthropicUsage(aUsage{CacheReadInputTokens: 7, Estimated: &aCounts{CacheReadInputTokens: 7}, Deferred: &aCounts{InputTokens: 3}}.usage())
-	if a.Estimated != nil || a.Deferred == nil || *a.Deferred != (aCounts{InputTokens: 3}) || a.CacheReadInputTokens != 7 {
+	a := anthropicUsage(aUsage{CacheReadInputTokens: 7, Estimated: &wire.AnthropicCounts{CacheReadInputTokens: 7}, Deferred: &wire.AnthropicCounts{InputTokens: 3}}.usage())
+	if a.Estimated != nil || a.Deferred == nil || *a.Deferred != (wire.AnthropicCounts{InputTokens: 3}) || a.CacheReadInputTokens != 7 {
 		t.Fatalf("told %+v", a)
 	}
 }

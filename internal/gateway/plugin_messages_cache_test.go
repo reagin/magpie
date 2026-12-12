@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -210,7 +211,7 @@ func TestPluginWholeAskedServesBadMarksAsBefore(t *testing.T) {
 // thought signature, from a turn a Gemini model answered, goes to the
 // Anthropic upstream as the call's own id, its result answering it.
 func TestTranslatedWithMarksTakesSignaturesOffCallIDs(t *testing.T) {
-	id := signedID("toolu_1", "c2lnbmF0dXJl")
+	id := wire.SignedID("toolu_1", "c2lnbmF0dXJl")
 	if id == "toolu_1" {
 		t.Fatal("signedID left the id unsigned")
 	}

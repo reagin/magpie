@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -23,11 +24,11 @@ import (
 // (the AI SDK's OpenAI chat provider) keeps an assistant message's text
 // and tool calls and nothing else; "reasoning_content" is in none of its
 // code. DeepSeek's thinking mode turns such a request away, so magpie
-// gives each such call a space (noReasoning), which DeepSeek takes; but
+// gives each such call a space (wire.NoReasoning), which DeepSeek takes; but
 // the model is then continued without the thinking that led to its own
 // calls, and on a tool loop it reasons from nothing at every step.
 //
-// So the reasoning a DeepSeek-like Chat upstream (chatReplaysReasoning)
+// So the reasoning a DeepSeek-like Chat upstream (wire.ChatReplaysReasoning)
 // gave with a reply that made calls is remembered, keyed by the calls'
 // ids, and a later request whose assistant message carries those calls
 // and no reasoning of its own is given it back, before it goes to such
@@ -180,14 +181,14 @@ func recallScopeOf(ctx context.Context) string {
 // recallsReasoning is whether p's Chat upstream, for model (magpie's
 // name) and the body's own, is one whose reasoning is remembered and
 // given back: one that wants it back or replays it
-// (chatReplaysReasoning), or one that asked for it before
+// (wire.ChatReplaysReasoning), or one that asked for it before
 // (thinkingBackNeeded), or Mistral's, whose reasoning models think
 // again on a tool turn only when the turn before has its thinking: a
 // request from the time of uk.jent's report (Discord) was answered with 0
 // reasoning tokens 3 times of 3 without it, and with reasoning 3 of 3
 // with it put back. Mistral turns reasoning_content away (#494), so its
 // thinking goes back as the typed thinking part it returns it in
-// (recalledReasoning, mistralThinking).
+// (recalledReasoning, wire.MistralThinking).
 func (s *Server) recallsReasoning(p provider.Provider, to provider.Protocol, model string, body []byte) bool {
 	if to != provider.Chat {
 		return false
@@ -195,17 +196,17 @@ func (s *Server) recallsReasoning(p provider.Provider, to provider.Protocol, mod
 	if recallMistral(p) {
 		return true
 	}
-	host := buildHost(p)
-	if chatReplaysReasoning(host, model) {
+	host := wire.BuildHost(p)
+	if wire.ChatReplaysReasoning(host, model) {
 		return true
 	}
-	wire := fastjson.TopGet(body, "model").String()
-	return chatReplaysReasoning(host, wire) || !s.fits(p.ID, thinkingBackNeeded(wire), to)
+	upModel := fastjson.TopGet(body, "model").String()
+	return wire.ChatReplaysReasoning(host, upModel) || !s.fits(p.ID, thinkingBackNeeded(upModel), to)
 }
 
 // recalledReasoning is body with the reasoning remembered for its tool
 // calls (reasoningRecall) put back on each assistant message that has
-// none of its own: none at all, or the space noReasoning filled in.
+// none of its own: none at all, or the space wire.NoReasoning filled in.
 // Reasoning a client sent, in any field, is left as it is; and a body
 // nothing is remembered for comes back byte for byte.
 func (s *Server) recalledReasoning(ctx context.Context, p provider.Provider, to provider.Protocol, model string, body []byte) []byte {
@@ -217,14 +218,14 @@ func (s *Server) recalledReasoning(ctx context.Context, p provider.Provider, to 
 		return body
 	}
 	if recallMistral(p) {
-		// the body has been through mistralThinking already, on the
+		// the body has been through wire.MistralThinking already, on the
 		// relayed route and the translated one: what is put back goes
 		// the same way, as the thinking part Mistral takes
 		out := recallInto(&s.recall, scope, body)
 		if sameBytes(out, body) {
 			return body
 		}
-		return mistralThinking(out)
+		return wire.MistralThinking(out)
 	}
 	return recallInto(&s.recall, scope, body)
 }
@@ -235,14 +236,14 @@ func recallMistral(p provider.Provider) bool {
 	return p.VendorPreset() == "mistral" || p.VendorHost() == "api.mistral.ai"
 }
 
-// sameBytes is whether a and b are the one slice: editMessages gives the
+// sameBytes is whether a and b are the one slice: wire.EditMessages gives the
 // body back as it came when it changed nothing.
 func sameBytes(a, b []byte) bool {
 	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 func recallInto(rr *reasoningRecall, scope string, body []byte) []byte {
-	return editMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
+	return wire.EditMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
 		var role string
 		fastjson.Decode(m["role"], &role)
 		if role != "assistant" {
@@ -257,12 +258,12 @@ func recallInto(rr *reasoningRecall, scope string, body []byte) []byte {
 		if fastjson.Decode(m["tool_calls"], &calls) != nil || len(calls) == 0 {
 			return false
 		}
-		if t := reasoningText(m); t != "" && t != noReasoning {
+		if t := wire.ReasoningText(m); t != "" && t != wire.NoReasoning {
 			return false
 		}
 		// thinking the client kept, as a typed part (Mistral's own, or
-		// what mistralThinking made of its reasoning_content)
-		if _, think, ok := partsText(m["content"]); ok && strings.TrimSpace(think) != "" {
+		// what wire.MistralThinking made of its reasoning_content)
+		if _, think, ok := wire.PartsText(m["content"]); ok && strings.TrimSpace(think) != "" {
 			return false
 		}
 		var got []*recallEntry
@@ -282,7 +283,7 @@ func recallInto(rr *reasoningRecall, scope string, body []byte) []byte {
 			}
 			b.WriteString(e.think)
 		}
-		asReasoningContent(m, b.String())
+		wire.AsReasoningContent(m, b.String())
 		return true
 	})
 }
@@ -425,7 +426,7 @@ func (t *recallTap) add(m recallMessage) {
 	case m.Reasoning != nil:
 		t.think.WriteString(*m.Reasoning)
 	}
-	if _, think, ok := partsText(m.Content); ok {
+	if _, think, ok := wire.PartsText(m.Content); ok {
 		t.think.WriteString(think)
 	}
 	if t.think.Len() > recallOne {

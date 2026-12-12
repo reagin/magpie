@@ -8,6 +8,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -102,7 +103,7 @@ func AutoModeReviewed(p provider.Provider, model string) bool {
 	if p.Account != nil {
 		return p.Account.Agent == "claude"
 	}
-	return anthropicModel.MatchString(model)
+	return wire.AnthropicModel.MatchString(model)
 }
 
 // AutoModeReviewable reports whether Claude Code, asking for model at p
@@ -189,7 +190,7 @@ func hasReply(msgs []ir.Message) bool {
 // a new-api relay's gpt6.1-sol). One that turns none away is asked at
 // low, and one that takes no effort at all without it (forwardTranslated).
 func fitAutoModeClassifier(p provider.Provider, model string, req *Request) {
-	if anthropicModel.MatchString(model) || !autoModeClassifier(req) {
+	if wire.AnthropicModel.MatchString(model) || !autoModeClassifier(req) {
 		return
 	}
 	if req.MaxTokens > 0 && req.MaxTokens < classifierRoom {
@@ -239,7 +240,7 @@ func ownEffortRefused(status int, body []byte, sent string) (refused, value bool
 // an Anthropic endpoint as it was sent: a model that isn't Claude gets the
 // room to reason in. The rest of the body is left alone.
 func autoModeClassifierBody(model string, body []byte) []byte {
-	if anthropicModel.MatchString(model) || !autoModeClassifierAsk(body) {
+	if wire.AnthropicModel.MatchString(model) || !autoModeClassifierAsk(body) {
 		return body
 	}
 	asked := fastjson.TopGet(body, "max_tokens").Int()

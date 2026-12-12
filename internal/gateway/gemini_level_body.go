@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -30,14 +31,14 @@ import (
 // Either way the level is fitted to the model's (geminiLevelFor), and a
 // reasoning_effort or output_config effort above what it has comes down
 // to its highest. Any other model's body is returned as it came, and so is
-// one for Gemini's own OpenAI-compatible API (geminiCompat), which takes
+// one for Gemini's own OpenAI-compatible API (wire.GeminiCompat), which takes
 // a budget and whose levels the Chat path fits, and asks again when one
-// is turned away (geminiRefusedLevel).
+// is turned away (wire.GeminiRefusedLevel).
 func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string, body []byte) []byte {
 	if proto != provider.Anthropic && proto != provider.Chat {
 		return body
 	}
-	if proto == provider.Chat && geminiCompat(p.VendorHost(), model) {
+	if proto == provider.Chat && wire.GeminiCompat(p.VendorHost(), model) {
 		return body
 	}
 	m := strings.ToLower(model)
@@ -148,78 +149,7 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 	if len(fields) == 0 {
 		return body
 	}
-	return withTopMembers(body, fields)
-}
-
-// withTopMembers is fastjson.WithFields(body, fields) for body, a valid JSON
-// object: each field's member is given its value where body has it and
-// is added first where it hasn't, every other byte as it came, where
-// fastjson.WithFields decodes and encodes the whole of it.
-func withTopMembers(body []byte, fields map[string]any) []byte {
-	raw := fastjson.Trim(body)
-	set := make(map[string][]byte, len(fields))
-	grow := 0
-	for k, v := range fields {
-		var b bytes.Buffer
-		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(false) // as fastjson.WithFields writes them
-		if enc.Encode(v) != nil {
-			return body
-		}
-		set[k] = bytes.TrimSuffix(b.Bytes(), []byte("\n"))
-		grow += len(k) + b.Len() + 4
-	}
-	// where body has each member: found first, so the body is copied once
-	type span struct {
-		v0, v1 int
-		val    []byte
-	}
-	var at []span
-	found := make(map[string]bool, len(set))
-	ok := true
-	fastjson.EachMemberAt(raw, func(k0, k1, v0, v1 int) bool {
-		name, named := fastjson.Unquote(raw[k0:k1])
-		if !named {
-			ok = false
-			return false
-		}
-		if v, has := set[name]; has {
-			at = append(at, span{v0, v1, v})
-			found[name] = true
-		}
-		return true
-	})
-	if !ok {
-		return fastjson.WithFields(body, fields)
-	}
-	var missing []string
-	for k := range set {
-		if !found[k] {
-			missing = append(missing, k)
-		}
-	}
-	slices.Sort(missing)
-	out := make([]byte, 0, len(raw)+grow)
-	last := 0
-	if len(missing) > 0 {
-		out = append(out, '{')
-		for i, k := range missing {
-			if i > 0 {
-				out = append(out, ',')
-			}
-			q, _ := json.Marshal(k)
-			out = append(append(append(out, q...), ':'), set[k]...)
-		}
-		if raw[fastjson.SkipSpace(raw, 1)] != '}' {
-			out = append(out, ',') // before the members body had
-		}
-		last = 1
-	}
-	for _, s := range at {
-		out = append(append(out, raw[last:s.v0]...), s.val...)
-		last = s.v1
-	}
-	return append(out, raw[last:]...)
+	return wire.WithTopMembers(body, fields)
 }
 
 // geminiLevelFor is effort as a Gemini 3 or later model takes it: the
@@ -228,7 +158,7 @@ func withTopMembers(body []byte, fields map[string]any) []byte {
 // 4, high to a Gemini 3 Pro, which took low and high only), and nothing
 // above high. Minimal is kept for a Gemini that may have it; one that
 // hasn't turns it away by name and is asked again at its lowest
-// (geminiRefusedLevel).
+// (wire.GeminiRefusedLevel).
 func geminiLevelFor(model, effort string) string {
 	return geminiLevelForEfforts(model, effort, nil)
 }

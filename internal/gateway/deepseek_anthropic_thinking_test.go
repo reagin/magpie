@@ -8,6 +8,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -257,7 +258,7 @@ func TestTranslatedDeepSeekAnthropicToolTurn(t *testing.T) {
 	for _, raw := range sentAnthropicMessages(t, f.got) {
 		var m struct {
 			Role    string `json:"role"`
-			Content []aBlock
+			Content []wire.AnthropicBlock
 		}
 		json.Unmarshal(raw, &m)
 		for _, b := range m.Content {
@@ -279,7 +280,7 @@ func TestTranslatedDeepSeekAnthropicToolTurn(t *testing.T) {
 	}
 }
 
-// withThinkingOnToolTurns leaves a body with nothing to change byte for
+// wire.WithThinkingOnToolTurns leaves a body with nothing to change byte for
 // byte.
 func TestWithThinkingOnToolTurnsUnchanged(t *testing.T) {
 	for _, b := range []string{
@@ -287,14 +288,14 @@ func TestWithThinkingOnToolTurnsUnchanged(t *testing.T) {
 		`{"model":"deepseek-flash",  "messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"x"},{"type":"tool_use","id":"t","name":"n","input":{}}]}]}`,
 		`{"messages":[{"role":"assistant","content":"plain"}]}`,
 	} {
-		if got := string(withThinkingOnToolTurns([]byte(b))); got != b {
+		if got := string(wire.WithThinkingOnToolTurns([]byte(b))); got != b {
 			t.Errorf("%s\nbecame %s", b, got)
 		}
 	}
-	if anthropicReplaysThinking("api.anthropic.com", "deepseek-flash") || anthropicReplaysThinking("api.deepseek.com", "claude-sonnet-4-6") || anthropicReplaysThinking("api.moonshot.ai", "kimi-k2") {
+	if wire.AnthropicReplaysThinking("api.anthropic.com", "deepseek-flash") || wire.AnthropicReplaysThinking("api.deepseek.com", "claude-sonnet-4-6") || wire.AnthropicReplaysThinking("api.moonshot.ai", "kimi-k2") {
 		t.Error("replays thinking outside DeepSeek")
 	}
-	if !anthropicReplaysThinking("api.deepseek.com", "deepseek-flash") || !anthropicReplaysThinking("relay.example", "DeepSeek-V4-Pro") {
+	if !wire.AnthropicReplaysThinking("api.deepseek.com", "deepseek-flash") || !wire.AnthropicReplaysThinking("relay.example", "DeepSeek-V4-Pro") {
 		t.Error("DeepSeek not replayed")
 	}
 }
@@ -302,7 +303,7 @@ func TestWithThinkingOnToolTurnsUnchanged(t *testing.T) {
 // OpenRouter's Anthropic endpoint takes a turn's effort, the output_config
 // Claude Code 2.1.302 puts on a {role: "system"} message, as a reasoning
 // configuration_update, and turns it away on DeepSeek and GLM with the
-// 400 #3696 quotes. magpie asks again without it (withoutTurnEffort), and
+// 400 #3696 quotes. magpie asks again without it (wire.WithoutTurnEffort), and
 // from then on sends OpenRouter none; the request's own effort and the
 // system message's text stay. On DeepSeek the tool turn's thinking says
 // its signature too (#2883), or the second try is refused for that.

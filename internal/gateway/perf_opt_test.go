@@ -15,6 +15,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/picture"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -78,9 +79,9 @@ func TestHeldBodyRewritePreservesSpans(t *testing.T) {
 	if want := fastjson.WithModel(orig, "claude-much-longer-upstream-model"); !bytes.Equal(rewritten, want) {
 		t.Fatalf("rewriteModelHeld mismatch")
 	}
-	noThink, release2 := thinkingOffUnlessAskedHeld(rewritten)
+	noThink, release2 := wire.ThinkingOffUnlessAskedHeld(rewritten)
 	defer release2()
-	if want := thinkingOffUnlessAsked(rewritten); !bytes.Equal(noThink, want) {
+	if want := wire.ThinkingOffUnlessAsked(rewritten); !bytes.Equal(noThink, want) {
 		t.Fatalf("thinkingOffUnlessAskedHeld mismatch")
 	}
 
@@ -557,9 +558,9 @@ func TestShortModelAndThinkingOffAsInTurn(t *testing.T) {
 	}
 	for _, b := range bodies {
 		for _, model := range []string{"same", "deepseek-v4-much-longer", `a"b<c>`} {
-			want := thinkingOffUnlessAsked(fastjson.WithModel([]byte(b), model))
+			want := wire.ThinkingOffUnlessAsked(fastjson.WithModel([]byte(b), model))
 			got, release := rewriteModelAndThinkingOffHeld([]byte(b), model)
-			got = thinkingOffUnlessAsked(got) // as passthrough does after it
+			got = wire.ThinkingOffUnlessAsked(got) // as passthrough does after it
 			if release != nil {
 				release()
 			}
@@ -580,7 +581,7 @@ func TestShortModelAndThinkingOffAsInTurn(t *testing.T) {
 		runtime.ReadMemStats(&b)
 		return (b.TotalAlloc - a.TotalAlloc) / 20
 	}
-	inTurn := perRun(func() { thinkingOffUnlessAsked(fastjson.WithModel(body, "deepseek-v4")) })
+	inTurn := perRun(func() { wire.ThinkingOffUnlessAsked(fastjson.WithModel(body, "deepseek-v4")) })
 	once := perRun(func() {
 		if out, _ := rewriteModelAndThinkingOffShort(body, "deepseek-v4"); out == nil {
 			t.Fatal("not rewritten")

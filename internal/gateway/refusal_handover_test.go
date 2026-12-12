@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -280,13 +281,13 @@ func TestSensitiveContentRefusals(t *testing.T) {
 			t.Errorf("a refusal: %s", raw)
 		}
 	}
-	if stopFromChat("sensitive") != "filter" {
+	if wire.StopFromChat("sensitive") != "filter" {
 		t.Error("Zhipu's sensitive is not the filter's stop")
 	}
-	if stopFromChat("content-filter") != "filter" {
+	if wire.StopFromChat("content-filter") != "filter" {
 		t.Error("xiaomi's hyphenated content-filter is not the filter's stop")
 	}
-	if stopFromAnthropic("content-filter") != "filter" {
+	if wire.StopFromAnthropic("content-filter") != "filter" {
 		t.Error("an Anthropic-shaped relay's hyphenated content-filter is not the filter's stop")
 	}
 }

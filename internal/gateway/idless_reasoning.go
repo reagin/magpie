@@ -14,7 +14,7 @@ import (
 // 'tool_result'" (yyhhyyyyyy on X), pydantic's words for a tagged union
 // whose tag it has no member for. It takes a reasoning item with an id
 // (one it gave, which Codex sends back), and refuses one without: the
-// " " a step leads with when it has none (noReasoningItem, reasonFirst),
+// " " a step leads with when it has none (wire.NoReasoningItem, reasonFirst),
 // or a translated turn's reasoning text (buildResponses), neither of which
 // has an id.
 var idlessReasoningRefusal = lazyre.New(`(?i)input tag \\?['"]?reasoning\\?['"]? found using \\?['"]?type\\?['"]? does not match any of the expected tags`)

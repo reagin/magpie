@@ -5,6 +5,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // Pi with supportsMidConvoToolAdditions on gives a tool it adds during a
@@ -21,7 +22,7 @@ import (
 // liftMessageTools is a Chat request with the tools its messages carry
 // moved into its own tools, each once by name: a tool the request already
 // has, or an earlier message gave, keeps that first definition, as a
-// tool_addition's does (withoutDeferredTools). A system or developer
+// tool_addition's does (wire.WithoutDeferredTools). A system or developer
 // message that carried only tools is left out, rather than sent on as an
 // empty system message; one with content keeps its place without its
 // tools. A request with no message tools, or one that doesn't parse, is
@@ -69,7 +70,7 @@ func liftMessageTools(body []byte) []byte {
 			}
 		}
 		role := m.Get("role").String()
-		if (role == "system" || role == "developer") && emptyContent(m.Get("content")) {
+		if (role == "system" || role == "developer") && wire.EmptyContent(m.Get("content")) {
 			continue
 		}
 		var mm map[string]json.RawMessage

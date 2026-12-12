@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -138,7 +139,7 @@ func TestMessageReasoningRefused(t *testing.T) {
 // The Responses route through the same provider, with a model whose name
 // says DeepSeek served at Mistral (#4906): the Chat build replays the
 // turn's reasoning in reasoning_content wherever the model is served
-// (chatReplaysReasoning keys on the name), and Mistral turns that field
+// (wire.ChatReplaysReasoning keys on the name), and Mistral turns that field
 // away — 422 extra_forbidden on every follow-up of a tool loop, where the
 // direct Chat route converts it (above). The translated body is converted
 // the same way.
@@ -221,7 +222,7 @@ func TestTranslatedToolTurnWithoutReasoningForMistral(t *testing.T) {
 			continue
 		}
 		calls++
-		for _, k := range messageReasoning {
+		for _, k := range wire.MessageReasoning {
 			if _, ok := msg[k]; ok {
 				t.Fatalf("the call carries %s: %s", k, m)
 			}

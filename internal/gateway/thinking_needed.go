@@ -3,6 +3,7 @@ package gateway
 import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -10,7 +11,7 @@ import (
 // thinkingNeededRefusal is an upstream turning away a Messages request
 // whose thinking isn't "enabled": thinking left out, or turned off as
 // magpie does for a vendor's model asked without it
-// (thinkingOffUnlessAsked). A relay in front of such a model answered
+// (wire.ThinkingOffUnlessAsked). A relay in front of such a model answered
 // Claude Desktop's connection check ({"max_tokens":1,"messages":[…"."]},
 // no thinking) with `thinking.type must be "enabled"` (cybercaius on
 // Discord, v0.1.1862, his own 天翼云 provider). Read off the reply, not
@@ -82,16 +83,16 @@ func adaptiveNeeded(model string) string { return "adaptive needed\x00" + model 
 
 // thinkingAsTaken is a Messages body's thinking as forwardOnce sends it to
 // p: "enabled" made adaptive for a model that thinks adaptively alone
-// (adaptiveThinking), unless its upstream said it takes "enabled" alone
+// (wire.WithAdaptiveThinking), unless its upstream said it takes "enabled" alone
 // (thinkingNeeded); whatever its name, for one its upstream turned
 // "enabled" away for (adaptiveNeeded), which is the later word.
 func (s *Server) thinkingAsTaken(p provider.Provider, body []byte) []byte {
 	m := modelOf(body)
 	switch {
 	case m != "" && !s.fits(p.ID, adaptiveNeeded(m), provider.Anthropic):
-		return asAdaptive(body)
+		return wire.AsAdaptive(body)
 	case m == "" || s.fits(p.ID, thinkingNeeded(m), provider.Anthropic):
-		return adaptiveThinking(body)
+		return wire.WithAdaptiveThinking(body)
 	}
 	return body
 }

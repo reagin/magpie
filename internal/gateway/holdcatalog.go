@@ -3,6 +3,7 @@ package gateway
 import (
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -20,7 +21,7 @@ func holdCatalog(h http.Handler) http.Handler {
 		// a WebSocket lasts a session: each of its turns holds it
 		// instead, as each look at the list does for another magpie's
 		// wait for its change (modelsOnceChanged)
-		if wantsSocket(r) || waitsForList(r) {
+		if wire.WantsSocket(r) || waitsForList(r) {
 			h.ServeHTTP(w, r)
 			return
 		}

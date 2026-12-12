@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // copilotTemperatureRefusal is the reporter's error, word for word
@@ -151,7 +153,7 @@ func TestCopilotAutoTemperatureRefused(t *testing.T) {
 }
 
 // The same refusal to a request relayed on Claude's API is asked once more
-// without the sampling parameters (samplingDeprecated), as Claude's own
+// without the sampling parameters (wire.SamplingDeprecated), as Claude's own
 // "is deprecated for this model" is.
 func TestSamplingNotSupportedWithThisModel(t *testing.T) {
 	for _, msg := range []string{
@@ -159,7 +161,7 @@ func TestSamplingNotSupportedWithThisModel(t *testing.T) {
 		"`temperature` is deprecated for this model.",
 		"`top_p` is not supported for this model.",
 	} {
-		if !samplingDeprecated.MatchString(msg) {
+		if !wire.SamplingDeprecated.MatchString(msg) {
 			t.Errorf("%q not read as a sampling refusal", msg)
 		}
 	}
@@ -167,7 +169,7 @@ func TestSamplingNotSupportedWithThisModel(t *testing.T) {
 		"Unsupported value: 'temperature' does not support 0.2 with this model.",
 		"The model 'temperature-1' is not supported.",
 	} {
-		if samplingDeprecated.MatchString(msg) {
+		if wire.SamplingDeprecated.MatchString(msg) {
 			t.Errorf("%q read as a sampling refusal", msg)
 		}
 	}

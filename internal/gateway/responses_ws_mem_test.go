@@ -14,6 +14,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -44,12 +45,12 @@ func TestSocketTurnBodiesFreed(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var bodies []weak.Pointer[byte]
-	socketTurnBody = func(body []byte) {
+	wire.SocketTurnBody = func(body []byte) {
 		mu.Lock()
 		bodies = append(bodies, weak.Make(&body[0]))
 		mu.Unlock()
 	}
-	t.Cleanup(func() { socketTurnBody = nil })
+	t.Cleanup(func() { wire.SocketTurnBody = nil })
 
 	s, ts := sockServer(t)
 	c, _, err := dialSock(t, ts, "/v1/responses", nil)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // decodeResponsesLines runs a Responses stream's data lines through one
@@ -48,7 +49,7 @@ func callsOf(events []ir.Event) (calls []string, end string) {
 const respCompleted = `{"type":"response.completed","response":{"id":"r","status":"completed","output":[],"usage":{"input_tokens":3,"output_tokens":3}}}`
 
 // Every output item kind a Responses upstream can answer with has a fate
-// in responsesItemFate: given the client, left out because the upstream
+// in wire.ResponsesItemFate: given the client, left out because the upstream
 // ran it, or a call the client had to run that magpie can't give, which
 // ends the reply with an error rather than as a reply with nothing more
 // to do. The kinds are the ones magpie meets elsewhere, as OpenAI's SDK
@@ -65,12 +66,12 @@ func TestEveryResponsesItemKindHasAFate(t *testing.T) {
 		}
 	}
 	for k := range kinds {
-		if responsesItemFate[k] == 0 {
+		if wire.ResponsesItemFate[k] == 0 {
 			t.Errorf("output item %q has no fate in responsesItemFate", k)
 		}
 	}
-	for k, fate := range responsesItemFate {
-		if fate == itemGiven && (k == "message" || k == "reasoning") {
+	for k, fate := range wire.ResponsesItemFate {
+		if fate == wire.ItemGiven && (k == "message" || k == "reasoning") {
 			continue // text and thinking have tests of their own
 		}
 		item := map[string]any{"type": k, "id": "it_1", "call_id": "call_1", "name": "apply_patch", "status": "completed"}
@@ -94,18 +95,18 @@ func TestEveryResponsesItemKindHasAFate(t *testing.T) {
 			searched = searched || ev.Kind == ir.KSearch
 		}
 		switch fate {
-		case itemGiven:
+		case wire.ItemGiven:
 			if len(calls) != 1 && !searched {
 				t.Errorf("%s: given nothing: %v", k, events)
 			}
 			if end == "error" {
 				t.Errorf("%s: ended with an error", k)
 			}
-		case itemServer:
+		case wire.ItemServer:
 			if len(calls) != 0 || end != "stop:stop" {
 				t.Errorf("%s: calls %v, end %q; want none and a stop", k, calls, end)
 			}
-		case itemClientOnly:
+		case wire.ItemClientOnly:
 			if end != "error" {
 				t.Errorf("%s: a call left out ended as %q, not an error", k, end)
 			}
@@ -142,7 +143,7 @@ func TestUnknownItemAloneIsAnError(t *testing.T) {
 func TestCustomCallsDecoded(t *testing.T) {
 	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
 	p1, p2 := "*** Begin Patch\n*** Add File: a.go\n+package a\n*** End Patch\n", "*** Begin Patch\n*** Delete File: b.go\n*** End Patch\n"
-	args := func(p string) string { return customArgs(p) }
+	args := func(p string) string { return wire.CustomArgs(p) }
 	for _, c := range []struct {
 		name  string
 		lines []string
@@ -176,12 +177,12 @@ func TestCustomCallsDecoded(t *testing.T) {
 			`{"type":"response.output_item.added","output_index":0,"item":{"type":"custom_tool_call","id":"x1","call_id":"c1","namespace":"mcp__fs","name":"write","input":""}}`,
 			`{"type":"response.output_item.done","output_index":0,"item":{"type":"custom_tool_call","id":"x1","call_id":"c1","namespace":"mcp__fs","name":"write","input":"hello"}}`,
 			respCompleted,
-		}, []string{flatName("mcp__fs", "write") + "(" + args("hello") + ")"}},
+		}, []string{wire.FlatName("mcp__fs", "write") + "(" + args("hello") + ")"}},
 		{"Codex's tool search", []string{
 			`{"type":"response.output_item.added","output_index":0,"item":{"type":"tool_search_call","id":"tsc_1","call_id":"c1","execution":"client","status":"in_progress"}}`,
 			`{"type":"response.output_item.done","output_index":0,"item":{"type":"tool_search_call","id":"tsc_1","call_id":"c1","execution":"client","status":"completed","arguments":{"query":"calendar"}}}`,
 			respCompleted,
-		}, []string{toolSearch + `({"query":"calendar"})`}},
+		}, []string{wire.ToolSearch + `({"query":"calendar"})`}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			events := decodeResponsesLines(t, c.lines...)

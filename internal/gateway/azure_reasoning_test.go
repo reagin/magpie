@@ -48,7 +48,7 @@ func (a *azureStoreless) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Codex on an Azure OpenAI deployment of a GPT model, as in the issue:
 // earlier turns went out translated (Codex offers web search on every
 // turn), and their replies gave Codex reasoning items magpie made, an id
-// (rs_ and newID) with a summary and nothing sealed. Codex hands them back
+// (rs_ and wire.NewID) with a summary and nothing sealed. Codex hands them back
 // on every turn, and its compaction, which offers no tools, is relayed as
 // it is: Azure, keeping nothing, answered "Item with id 'rs_…' not found"
 // and Codex reconnected 5 times and gave up. They don't go to Azure, nor to

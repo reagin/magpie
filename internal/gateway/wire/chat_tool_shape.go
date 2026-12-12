@@ -1,4 +1,4 @@
-package gateway
+package wire
 
 import (
 	"encoding/json"
@@ -16,11 +16,11 @@ import (
 // invalid, should be set", "function cannot be empty"), and parseChat read
 // no name from them, so a translated request offered a tool with none.
 
-// shapeChatTools is a Chat request with each such tool in the Chat shape.
+// ShapeChatTools is a Chat request with each such tool in the Chat shape.
 // A tool that already has its function object, a hosted tool (any other
 // type), one with no name, and a request that doesn't parse are as they
 // came; a tool's other fields stay beside its function.
-func shapeChatTools(body []byte) []byte {
+func ShapeChatTools(body []byte) []byte {
 	if !fastjson.BodyHas(body, `"tools"`) {
 		return body
 	}

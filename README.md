@@ -32,6 +32,7 @@ internal/
     sseio/                SSE 流的读写
     toolschema/           各家读工具 JSON Schema 的方式：请求里改写，回复里的参数改回客户端声明的样子，一家一个文件
     websearch/            内置网页搜索：各搜索接口的答案与错误、密钥休息、搜索范围、引用，以及各订阅自带搜索的请求与读取（每家一个文件）
+    wire/                 协议转换：Anthropic Messages、Chat Completions、Responses、Gemini 各自的请求与回复形状、互转用的部件、各家怪癖的改写、跨协议的 id 与思考签名、Responses WebSocket 的消息（与网关的 anthropic*.go、chat*.go、responses*.go、gemini*.go 同名对应）
     gwtest/               网关及其子包共用的测试数据（只被测试导入）
     gwmw/ gwbudget/       中间件与密钥限额的扩展点
     routes/               路由策略

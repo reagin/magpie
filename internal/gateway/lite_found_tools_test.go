@@ -13,6 +13,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -80,7 +81,7 @@ func TestLiteFoundToolsMergeWithoutReplacingCurrentTools(t *testing.T) {
 		{"type":"tool_search_output","tools":[{"type":"namespace","name":"mcp__probe","tools":[{"type":"function","name":"write"}]}]}]}`)
 	out := fromLite(body)
 	var q struct {
-		Tools []rTool `json:"tools"`
+		Tools []wire.ResponsesTool `json:"tools"`
 	}
 	if err := json.Unmarshal(out, &q); err != nil {
 		t.Fatal(err)

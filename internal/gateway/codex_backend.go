@@ -26,6 +26,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	providercodex "github.com/yetone/magpie/internal/provider/codex"
@@ -37,7 +38,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 	// Responses over a WebSocket, Codex's own way to its provider: each
 	// turn is served as its POST is (responses_ws.go), and Codex sends
 	// only a turn's new input after the reply it follows (#4058)
-	if wantsSocket(r) {
+	if wire.WantsSocket(r) {
 		if strings.TrimPrefix(r.URL.Path, codex.Path) == "/responses" && s.serveResponsesSocket(w, r) {
 			return
 		}
@@ -2570,14 +2571,14 @@ func plainItemIDs(body []byte) []byte {
 		var it map[string]json.RawMessage
 		var typ, id string
 		if json.Unmarshal(raw, &it) != nil || json.Unmarshal(it["id"], &id) != nil || id == "" ||
-			len(id) <= codex.ItemIDCap && safeIDChars.MatchString(id) {
+			len(id) <= codex.ItemIDCap && wire.SafeIDChars.MatchString(id) {
 			kept = append(kept, raw)
 			continue
 		}
 		changed = true
 		// another vendor's reasoning goes; the vendor's own, only too
 		// long, stays with its seal
-		if json.Unmarshal(it["type"], &typ) == nil && typ == "reasoning" && !safeIDChars.MatchString(id) {
+		if json.Unmarshal(it["type"], &typ) == nil && typ == "reasoning" && !wire.SafeIDChars.MatchString(id) {
 			continue
 		}
 		switch {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -188,13 +189,13 @@ func TestGrokBuildGetsItsReasoningBack(t *testing.T) {
 			if code != 200 {
 				t.Fatalf("stream %t, %s: %d %s", stream, key, code, reply)
 			}
-			if got := reasoningSent(t, up.last()); got != noReasoning {
+			if got := reasoningSent(t, up.last()); got != wire.NoReasoning {
 				t.Errorf("stream %t: another client was given %q", stream, got)
 			}
 		}
 		// a call of another name under the id isn't the one remembered
 		grokBuildAsks(t, srv, grok, calledBack(stream, id, "write_file", ""))
-		if got := reasoningSent(t, up.last()); got != noReasoning {
+		if got := reasoningSent(t, up.last()); got != wire.NoReasoning {
 			t.Errorf("stream %t: a call of another name was given %q", stream, got)
 		}
 	}

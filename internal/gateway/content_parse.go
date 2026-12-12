@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // stringOrText reads a JSON value that is either a string or an array of
@@ -36,7 +37,7 @@ func stringOrText(raw json.RawMessage) string {
 				if b.Len() > 0 {
 					b.WriteString("\n")
 				}
-				b.WriteString(toolLoadedText(x.ToolName))
+				b.WriteString(wire.ToolLoadedText(x.ToolName))
 			}
 		}
 		return b.String()
@@ -93,7 +94,7 @@ func toolOutput(raw json.RawMessage) (string, []ir.Part, []ir.Part) {
 				u, detail = o.URL, o.Detail
 			}
 			if u != "" {
-				im := imagePart(u)
+				im := wire.ImagePart(u)
 				im.Detail = detail
 				images = append(images, im)
 			}
@@ -102,7 +103,7 @@ func toolOutput(raw json.RawMessage) (string, []ir.Part, []ir.Part) {
 			// (chatParts): left out before, so Gemini answered without
 			// it (Parlevent_ on X)
 			if b.InputAudio.Data != "" {
-				audio = append(audio, ir.Part{Kind: ir.File, MediaType: audioType(b.InputAudio.Format), Data: b.InputAudio.Data})
+				audio = append(audio, ir.Part{Kind: ir.File, MediaType: wire.AudioType(b.InputAudio.Format), Data: b.InputAudio.Data})
 			}
 		}
 	}

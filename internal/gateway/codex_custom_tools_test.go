@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -97,7 +98,7 @@ func TestCodexCustomToolsTranslated(t *testing.T) {
 	var called, answered bool
 	for _, m := range up.Messages {
 		for _, c := range m.ToolCalls {
-			if c.ID == "c1" && c.Function.Name == "exec" && customInput(c.Function.Arguments) == "const r = await tools.exec_command({cmd: \"ls\"});\ntext(r);" {
+			if c.ID == "c1" && c.Function.Name == "exec" && wire.CustomInput(c.Function.Arguments) == "const r = await tools.exec_command({cmd: \"ls\"});\ntext(r);" {
 				called = true
 			}
 		}

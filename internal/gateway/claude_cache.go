@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -83,7 +84,7 @@ func cacheReportReady(w http.ResponseWriter, req *Request) {
 // writing an hour's cache for a Mac set to 5m). bare: the five minutes
 // come only from marks that name no ttl, which are a pick only as Claude
 // Code writes one (bareMarksNoPick, #8260).
-func askedCacheTTL(a *aRequest) (ttl string, bare bool) {
+func askedCacheTTL(a *wire.AnthropicRequest) (ttl string, bare bool) {
 	named := ""
 	take := func(raw json.RawMessage) {
 		if len(raw) == 0 || ttl == "1h" {
@@ -150,7 +151,7 @@ func bareMarksNoPick(r *http.Request, req *Request) bool {
 	return req.bareTTL && req.clientCache == nil && !claudeCodeAsks(r) && callerOf(r).agent != "claude"
 }
 
-func renderedCacheBlock(b aBlock) bool {
+func renderedCacheBlock(b wire.AnthropicBlock) bool {
 	switch b.Type {
 	case "text":
 		return b.Text != ""
@@ -166,7 +167,7 @@ func renderedCacheBlock(b aBlock) bool {
 
 // readClientCache validates the request in Anthropic's tools, system,
 // messages order before the bridge starts or claims any process.
-func readClientCache(a aRequest) (*claude.ClientCache, error) {
+func readClientCache(a wire.AnthropicRequest) (*claude.ClientCache, error) {
 	c := &claude.ClientCache{}
 	floor := ""
 	mark := func(raw json.RawMessage, path string) (string, error) {

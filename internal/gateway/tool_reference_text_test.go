@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -32,7 +33,7 @@ func (v *textOnlyResults) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v.bodies = append(v.bodies, string(b))
 	v.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	if hasResultRefs(b) {
+	if wire.HasResultRefs(b) {
 		w.WriteHeader(400)
 		io.WriteString(w, v.said)
 		return
@@ -97,7 +98,7 @@ func TestToolReferenceRefusedGoesAsText(t *testing.T) {
 	}
 	asText := func(t *testing.T, got string) {
 		t.Helper()
-		if hasResultRefs([]byte(got)) {
+		if wire.HasResultRefs([]byte(got)) {
 			t.Fatalf("a tool_reference was sent again: %s", got)
 		}
 		var m struct {
@@ -135,7 +136,7 @@ func TestToolReferenceRefusedGoesAsText(t *testing.T) {
 
 	post("/v1/messages", toolSearchTurn("relay/deepseek-v4.1"))
 	sent := ds.sent()
-	if len(sent) != 2 || !hasResultRefs([]byte(sent[0])) {
+	if len(sent) != 2 || !wire.HasResultRefs([]byte(sent[0])) {
 		t.Fatalf("the relay was asked %d times, want the references once and then text: %q", len(sent), sent)
 	}
 	asText(t, sent[1])
@@ -150,7 +151,7 @@ func TestToolReferenceRefusedGoesAsText(t *testing.T) {
 	asText(t, sent[3])
 
 	post("/v1/messages", toolSearchTurn("other/deepseek-v4.1"))
-	if got := takes.sent(); len(got) != 1 || !hasResultRefs([]byte(got[0])) || strings.Contains(got[0], "is loaded and can be called") {
+	if got := takes.sent(); len(got) != 1 || !wire.HasResultRefs([]byte(got[0])) || strings.Contains(got[0], "is loaded and can be called") {
 		t.Fatalf("a provider that takes the references was sent %q", got)
 	}
 }
@@ -165,7 +166,7 @@ func TestToolReferenceNamedOtherwiseLearnsNothing(t *testing.T) {
 		`{"detail":[{"msg":"Extra inputs are not permitted","input":{"type":"tool_reference","tool_name":"WebFetch"}}]}`,
 		`{"error":{"message":"max_tokens: invalid value"}}`,
 	} {
-		if refsRefused([]byte(said)) {
+		if wire.RefsRefused([]byte(said)) {
 			t.Errorf("read as a refusal of tool_reference: %s", said)
 		}
 	}
@@ -174,7 +175,7 @@ func TestToolReferenceNamedOtherwiseLearnsNothing(t *testing.T) {
 		"{\"error\":{\"message\":\"messages[2].content[0].content[1]: unknown variant `tool_reference`, expected `text` or `image`\"}}",
 		`{"error":{"message":"content type tool_reference is not supported"}}`,
 	} {
-		if !refsRefused([]byte(said)) {
+		if !wire.RefsRefused([]byte(said)) {
 			t.Errorf("not read as a refusal of tool_reference: %s", said)
 		}
 	}
@@ -189,12 +190,12 @@ func TestToolReferenceNamedOtherwiseLearnsNothing(t *testing.T) {
 	s := New()
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(toolSearchTurn("relay/deepseek-v4.1"))))
-	if rec.Code != 400 || len(ds.sent()) != 1 || !s.fits("relay", shapeRefs, provider.Anthropic) {
-		t.Fatalf("status %d after %d asks, refs fit %v: %s", rec.Code, len(ds.sent()), s.fits("relay", shapeRefs, provider.Anthropic), rec.Body)
+	if rec.Code != 400 || len(ds.sent()) != 1 || !s.fits("relay", wire.ShapeRefs, provider.Anthropic) {
+		t.Fatalf("status %d after %d asks, refs fit %v: %s", rec.Code, len(ds.sent()), s.fits("relay", wire.ShapeRefs, provider.Anthropic), rec.Body)
 	}
 }
 
-// withRefsAsText leaves a body without references as it was, and drops a
+// wire.WithRefsAsText leaves a body without references as it was, and drops a
 // reference that names no tool.
 func TestRefsAsTextLeavesOthers(t *testing.T) {
 	for _, body := range []string{
@@ -202,7 +203,7 @@ func TestRefsAsTextLeavesOthers(t *testing.T) {
 		`{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"text","text":"x"}]}]}]}`,
 		`{"messages":[{"role":"user","content":"hi"}]}`,
 	} {
-		if got := string(withRefsAsText([]byte(body))); got != body {
+		if got := string(wire.WithRefsAsText([]byte(body))); got != body {
 			t.Errorf("%s\nwent as %s", body, got)
 		}
 	}
@@ -210,7 +211,7 @@ func TestRefsAsTextLeavesOthers(t *testing.T) {
 		`{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"tool_reference","tool_name":""},{"type":"tool_reference","tool_name":"Read"}]}]}]}`: 1,
 		`{"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"tool_reference"}]}]}]}`:                                                             0,
 	} {
-		if got := string(withRefsAsText([]byte(body))); strings.Contains(got, "tool_reference") || strings.Count(got, "is loaded") != loaded {
+		if got := string(wire.WithRefsAsText([]byte(body))); strings.Contains(got, "tool_reference") || strings.Count(got, "is loaded") != loaded {
 			t.Errorf("%s\nwent as %s", body, got)
 		}
 	}

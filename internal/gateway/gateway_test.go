@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -1677,13 +1678,13 @@ func TestHangUpAfterTheLastEvent(t *testing.T) {
 // and wrote to it; OpenAI's and Gemini's count both.
 func TestUsagePromptCountsCacheWrites(t *testing.T) {
 	u := ir.Usage{Input: 2, Output: 30, CacheRead: 6176, CacheWrite: 20563}
-	if r := responsesUsage(u); r["input_tokens"] != 26741 || r["total_tokens"] != 26771 {
+	if r := wire.ResponsesUsage(u); r["input_tokens"] != 26741 || r["total_tokens"] != 26771 {
 		t.Errorf("responses: %v", r)
 	}
-	if c := chatUsage(u); c["prompt_tokens"] != 26741 {
+	if c := wire.ChatUsage(u); c["prompt_tokens"] != 26741 {
 		t.Errorf("chat: %v", c)
 	}
-	if g := geminiUsage(u); g["promptTokenCount"] != 26741 || g["totalTokenCount"] != 26771 {
+	if g := wire.GeminiUsage(u); g["promptTokenCount"] != 26741 || g["totalTokenCount"] != 26771 {
 		t.Errorf("gemini: %v", g)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // Claude Code keeps every tool_use id of a session in one Set, and drops a
@@ -30,16 +31,16 @@ import (
 // a session make it alike: the mark and the base64url of the id, a NUL and
 // the salt, which unsaltCallID turns back into the id alone.
 func saltCallID(id, salt string) string {
-	return anthropicIDMark + base64.RawURLEncoding.EncodeToString([]byte(id+"\x00"+salt))
+	return wire.AnthropicIDMark + base64.RawURLEncoding.EncodeToString([]byte(id+"\x00"+salt))
 }
 
 // unsaltCallID is the id saltCallID was given, and whether it was one. An
 // id that wasn't — a client's own, or one another mark holds — is none.
 func unsaltCallID(id string) (string, bool) {
-	if !strings.HasPrefix(id, anthropicIDMark) || !safeIDChars.MatchString(id) {
+	if !strings.HasPrefix(id, wire.AnthropicIDMark) || !wire.SafeIDChars.MatchString(id) {
 		return "", false
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(id[len(anthropicIDMark):])
+	raw, err := base64.RawURLEncoding.DecodeString(id[len(wire.AnthropicIDMark):])
 	if err != nil || !utf8.Valid(raw) {
 		return "", false
 	}
@@ -138,7 +139,7 @@ func clientToolUseIDs(body []byte) map[string]bool {
 // tool_result blocks immediately after" on every later request of the
 // conversation.
 func saltedCallIDsBack(body []byte) []byte {
-	if !fastjson.BodyHas(body, `"`+anthropicIDMark) {
+	if !fastjson.BodyHas(body, `"`+wire.AnthropicIDMark) {
 		return body
 	}
 	var reply map[string]json.RawMessage
@@ -293,7 +294,7 @@ func (t *toolUseIDs) event(ev []byte) []byte {
 		t.seen[id] = true
 		return ev
 	}
-	salted := saltCallID(id, newID())
+	salted := saltCallID(id, wire.NewID())
 	var m map[string]any
 	if fastjson.DecodeNumbers(data, &m) != nil {
 		return ev
@@ -345,7 +346,7 @@ func (t *toolUseIDs) whole(b []byte) []byte {
 			t.seen[id] = true
 			continue
 		}
-		cb["id"], _ = fastjson.MarshalPlain(saltCallID(id, newID()))
+		cb["id"], _ = fastjson.MarshalPlain(saltCallID(id, wire.NewID()))
 		changed = true
 	}
 	if !changed {

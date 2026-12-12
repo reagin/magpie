@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -81,7 +82,7 @@ func TestRemoteMagpieKeepsTurnEffortOverBudget(t *testing.T) {
 
 func TestAdaptiveThinkingLeavesTurnEffortTheLevel(t *testing.T) {
 	body := []byte(`{"model":"claude-opus-5-5","thinking":{"type":"enabled","budget_tokens":31999},"messages":[{"role":"user","content":"x"},{"role":"system","content":[],"output_config":{"effort":"high"}}]}`)
-	out := adaptiveThinking(body)
+	out := wire.WithAdaptiveThinking(body)
 	if e := gjson.GetBytes(out, "output_config.effort").String(); e != "" {
 		t.Errorf("top-level effort = %q, want none", e)
 	}

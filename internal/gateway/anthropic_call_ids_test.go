@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -165,8 +166,8 @@ func TestAnthropicCallIDsSafeBothWays(t *testing.T) {
 // prompt caching and every upstream that works today see no change;
 // Devin's "dv_…" ids are not encoded a second time.
 func TestAnthropicSafeCallIDsUnchanged(t *testing.T) {
-	for _, id := range []string{"toolu_01A09q90qw90lq917835lq9", "call_abc-123", "dv_QmFzaDowI2E2NWI2YTVl", safeCallID("dv_", devinRawID)} {
-		if got := anthropicOutID(id); got != id {
+	for _, id := range []string{"toolu_01A09q90qw90lq917835lq9", "call_abc-123", "dv_QmFzaDowI2E2NWI2YTVl", wire.SafeCallID("dv_", devinRawID)} {
+		if got := wire.AnthropicOutID(id); got != id {
 			t.Errorf("anthropicOutID(%q) = %q, want it as it came", id, got)
 		}
 		if got := anthropicInID(id); got != id {
@@ -175,12 +176,12 @@ func TestAnthropicSafeCallIDsUnchanged(t *testing.T) {
 	}
 	// a client's own id that looks like one of magpie's goes back as it came
 	for _, id := range []string{"mp_", "mp_!!", "mp_abc"} {
-		if anthropicInID(id) != id && anthropicOutID(anthropicInID(id)) != id {
+		if anthropicInID(id) != id && wire.AnthropicOutID(anthropicInID(id)) != id {
 			t.Errorf("anthropicInID(%q) = %q, which doesn't go back to it", id, anthropicInID(id))
 		}
 	}
 	// an upstream's safe id that begins "mp_" still comes back as it was
-	if out := anthropicOutID("mp_abc"); anthropicInID(out) != "mp_abc" || !anthropicSafeID.MatchString(out) {
+	if out := wire.AnthropicOutID("mp_abc"); anthropicInID(out) != "mp_abc" || !anthropicSafeID.MatchString(out) {
 		t.Errorf(`"mp_abc" went out as %q and came back as %q`, out, anthropicInID(out))
 	}
 

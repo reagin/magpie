@@ -2,9 +2,11 @@ package gateway
 
 import (
 	"encoding/json"
-	"github.com/yetone/magpie/internal/provider"
 	"reflect"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/wire"
+	"github.com/yetone/magpie/internal/provider"
 
 	"github.com/tidwall/gjson"
 )
@@ -98,12 +100,12 @@ func TestPlainSchemaUnionKeepsOwnShape(t *testing.T) {
 }
 
 // The other converter that takes a union off a tool's root,
-// provider.ObjectRoot (Anthropic's objectSchema, and the fold for xAI and
+// provider.ObjectRoot (Anthropic's wire.ObjectSchema, and the fold for xAI and
 // the upstreams that refuse a root union), keeps the same tool an object
 // with both its fields: its constraint-only branches are passed over.
 func TestObjectSchemaRootOneOfKeepsObject(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	ps := gjson.ParseBytes(objectSchema(json.RawMessage(rgSchema)))
+	ps := gjson.ParseBytes(wire.ObjectSchema(json.RawMessage(rgSchema)))
 	if ps.Get("type").String() != "object" || !ps.Get("properties.pattern").Exists() || !ps.Get("properties.cursor").Exists() || ps.Get("oneOf").Exists() || ps.Get("required").Exists() {
 		t.Fatalf("got %s", ps.Raw)
 	}

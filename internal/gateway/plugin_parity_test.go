@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -195,14 +196,14 @@ func TestPluginToolFailureSaid(t *testing.T) {
 
 // A moved Command Code account's chat is built for its plugin, not for the
 // built-in's API host it shows, so a Go conversation keeps its reasoning
-// (chatReplaysReasoning) as one added on the plugin does.
+// (wire.ChatReplaysReasoning) as one added on the plugin does.
 func TestMovedBuildHostIsPlugin(t *testing.T) {
 	movedFake(t, provider.CommandCodePlanID, http.NotFoundHandler())
 	p, err := provider.Find(provider.CommandCodePlanID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := buildHost(*p); got != provider.CommandCodePlanID {
+	if got := wire.BuildHost(*p); got != provider.CommandCodePlanID {
 		t.Fatalf("buildHost = %q, Host = %q", got, p.Host())
 	}
 }

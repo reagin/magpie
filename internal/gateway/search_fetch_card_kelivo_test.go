@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/websearch"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // kelivoCardHistory is a turn of Kelivo 1.3.9 through a relay
@@ -45,11 +46,11 @@ var (
 )
 
 // Only the ids magpie mints for its cards are its own: Anthropic's are
-// base62, and an id one character off newID's shape is someone else's.
+// base62, and an id one character off wire.NewID's shape is someone else's.
 func TestOwnCardIDs(t *testing.T) {
 	for id, want := range map[string]bool{
 		"srvtoolu_magpiefetch_18a0b1c2d3e4f5a600000001": true,
-		"srvtoolu_" + newID():                           true,
+		"srvtoolu_" + wire.NewID():                      true,
 		"srvtoolu_18a0b1c2d3e4f5a600000003":             true,
 		"srvtoolu_01WYG3ziw53XMcoyKL4XcZmE":             false,
 		"srvtoolu_18a0b1c2d3e4f5a60000000":              false,
@@ -150,7 +151,7 @@ func TestClaudeKelivoCardsKeepTheRun(t *testing.T) {
 		t.Fatalf("no card: %s", whole)
 	}
 	cut, _ := json.Marshal(string(reply.Content[1])[:min(len(reply.Content[1]), 4000)])
-	search := "srvtoolu_" + newID()
+	search := "srvtoolu_" + wire.NewID()
 	next := `{"model":"claude/claude-sonnet-5","max_tokens":100,"stream":false,"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[` +
 		`{"role":"user","content":"fetch-page"},` +
 		`{"role":"assistant","content":[` + string(reply.Content[2]) +

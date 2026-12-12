@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -206,7 +207,7 @@ func TestSelfHostedDeepSeekGetsReasoningOnce(t *testing.T) {
 	// with no tool calls, the body goes as it was sent, reasoning and all
 	f.refuse, f.calls = nil, 0
 	plain := `{"model":"deepseek-v4","stream":false,"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello!","reasoning":"Greet back."},{"role":"user","content":"bye"}]}`
-	if got := withReasoningOnToolTurns([]byte(plain)); string(got) != plain {
+	if got := wire.WithReasoningOnToolTurns([]byte(plain)); string(got) != plain {
 		t.Errorf("a body with no tool calls changed:\n%s", got)
 	}
 }
@@ -244,7 +245,7 @@ func TestOfficialKimiHostReplaysReasoning(t *testing.T) {
 		return out
 	}
 	for _, host := range []string{"api.moonshot.cn", "api.moonshot.ai:443", "api.kimi.com", "api.kimi.ai", "api.kimi.com:443", "API.MOONSHOT.CN"} {
-		if got := reasoning(host, "kimi-k2.6"); !jsonEqual(got, []any{"first", noReasoning}) {
+		if got := reasoning(host, "kimi-k2.6"); !jsonEqual(got, []any{"first", wire.NoReasoning}) {
 			t.Errorf("%s: reasoning_content %v, want the turn's and a space", host, got)
 		}
 	}
@@ -360,5 +361,5 @@ func TestOfficialKimiHostToolTurnsRelayedAndTranslated(t *testing.T) {
 // is not also sent the message's reasoning with the same text.
 func TestKimiReasoningDetailsWithReasoningGoOnce(t *testing.T) {
 	m := `{"messages":[{"role":"assistant","content":"91 = 7 x 13.","reasoning":"7*13=91.","reasoning_details":[{"type":"reasoning.text","text":"7*13=91.","index":0}]}]}`
-	sameJSON(t, sentMessages(t, reasoningDetailsAsContent([]byte(m)))[0], `{"role":"assistant","content":"91 = 7 x 13.","reasoning_content":"7*13=91."}`)
+	sameJSON(t, sentMessages(t, wire.ReasoningDetailsAsContent([]byte(m)))[0], `{"role":"assistant","content":"91 = 7 x 13.","reasoning_content":"7*13=91."}`)
 }

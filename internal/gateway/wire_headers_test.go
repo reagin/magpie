@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -91,19 +92,19 @@ func TestRecentCallHeadersEachTry(t *testing.T) {
 }
 
 // A request handed to a plugin is kept as handed, under the plugin's name;
-// past headerTriesMost, only counted; and a call whose context keeps no
+// past wire.HeaderTriesMost, only counted; and a call whose context keeps no
 // log (magpie's own) keeps nothing.
 func TestPluginHandOffHeaders(t *testing.T) {
 	l := &headerLog{in: http.Header{"Cookie": {"a=b"}}}
 	ctx := t.Context()
-	req := httptest.NewRequest("POST", "https://plugin.invalid/v1/messages", nil).WithContext(context.WithValue(ctx, headerLogKey{}, l))
+	req := httptest.NewRequest("POST", "https://plugin.invalid/v1/messages", nil).WithContext(context.WithValue(ctx, wire.HeaderLogKey{}, l))
 	req.Header.Set("X-Api-Key", "plugin-key-secret-123")
 	req.Header.Set("Anthropic-Version", "2023-06-01")
-	for range headerTriesMost + 3 {
+	for range wire.HeaderTriesMost + 3 {
 		provider.SendsThroughPlugin("cursor", req)(&http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}}, nil)
 	}
 	h := l.masked()
-	if len(h.Upstream) != headerTriesMost || h.More != 3 {
+	if len(h.Upstream) != wire.HeaderTriesMost || h.More != 3 {
 		t.Fatalf("%d kept, %d more", len(h.Upstream), h.More)
 	}
 	u := h.Upstream[0]

@@ -9,9 +9,10 @@ import (
 	"unsafe"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
-// mergeTurnsAppended is mergeTurns as it was: each joined message's parts
+// mergeTurnsAppended is wire.MergeTurns as it was: each joined message's parts
 // appended onto the run's first message's.
 func mergeTurnsAppended(msgs []ir.Message) []ir.Message {
 	var out []ir.Message
@@ -19,7 +20,7 @@ func mergeTurnsAppended(msgs []ir.Message) []ir.Message {
 		if n := len(out); n > 0 && out[n-1].Role == m.Role && (m.Role == "user" || m.Role == "assistant") {
 			at := len(out[n-1].Parts)
 			out[n-1].Parts = append(out[n-1].Parts, m.Parts...)
-			if m.Role == "user" && len(m.Parts) > 0 && !slices.ContainsFunc(m.Parts, isResult) && slices.ContainsFunc(out[n-1].Parts[:at], isResult) {
+			if m.Role == "user" && len(m.Parts) > 0 && !slices.ContainsFunc(m.Parts, wire.IsResult) && slices.ContainsFunc(out[n-1].Parts[:at], wire.IsResult) {
 				out[n-1].Parts[at].Opens = true
 			}
 			continue
@@ -45,7 +46,7 @@ func cloneMessages(msgs []ir.Message) []ir.Message {
 	return out
 }
 
-// mergeTurns joins messages as appending them did: the same messages,
+// wire.MergeTurns joins messages as appending them did: the same messages,
 // parts and opens marks, for runs of every role, parts nil, empty or
 // many, tool results before a user's text or among it, and messages a
 // caller left room to append into. And it writes nothing into msgs.
@@ -82,7 +83,7 @@ func TestMergeTurnsAsAppended(t *testing.T) {
 	for _, msgs := range cases {
 		want := mergeTurnsAppended(cloneMessages(msgs))
 		in := cloneMessages(msgs)
-		got := mergeTurns(in)
+		got := wire.MergeTurns(in)
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%+v\nmerged %+v\nappended %+v", msgs, got, want)
 		}
@@ -98,10 +99,10 @@ func TestMergeTurnsAsAppended(t *testing.T) {
 func TestMergeTurnsCopiesOnce(t *testing.T) {
 	msgs := splitTurns(1_000)
 	want := uintptr(0)
-	for _, m := range mergeTurns(msgs) {
+	for _, m := range wire.MergeTurns(msgs) {
 		want += unsafe.Sizeof(ir.Message{}) + uintptr(len(m.Parts))*unsafe.Sizeof(ir.Part{})
 	}
-	if n := allocatedEach(func() { mergeTurns(msgs) }); n > uint64(want)*5/4+4<<10 {
+	if n := allocatedEach(func() { wire.MergeTurns(msgs) }); n > uint64(want)*5/4+4<<10 {
 		t.Fatalf("%d bytes to join turns that hold %d", n, want)
 	}
 }
@@ -129,6 +130,6 @@ func BenchmarkMergeTurns(b *testing.B) {
 	msgs := splitTurns(1_000)
 	b.ReportAllocs()
 	for b.Loop() {
-		mergeTurns(msgs)
+		wire.MergeTurns(msgs)
 	}
 }

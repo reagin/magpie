@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -146,7 +147,7 @@ func (rs *realtimeSessions) wait(ctx context.Context) {
 
 // realtime serves GET /v1/realtime.
 func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
-	if !wantsSocket(r) {
+	if !wire.WantsSocket(r) {
 		w.Header().Set("Upgrade", "websocket")
 		writeError(w, provider.Chat, http.StatusUpgradeRequired, "the Realtime API is a WebSocket: open GET /v1/realtime?model=<provider>/<model> with Upgrade: websocket")
 		return
@@ -332,7 +333,7 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 // realtimeUpgrade: r opens a realtime session, a GET that spends as a
 // chat does, so a key's limits and slots hold it (keyLimited, keySlots).
 func realtimeUpgrade(r *http.Request) bool {
-	return r.Method == http.MethodGet && (r.URL.Path == "/v1/realtime" || r.URL.Path == "/realtime") && wantsSocket(r)
+	return r.Method == http.MethodGet && (r.URL.Path == "/v1/realtime" || r.URL.Path == "/realtime") && wire.WantsSocket(r)
 }
 
 // sameOriginSocket: the upgrade has no Origin (a program's client), or

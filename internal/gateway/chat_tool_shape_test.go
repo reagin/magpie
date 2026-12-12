@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -92,11 +93,11 @@ func TestShapeChatToolsLeavesChatShape(t *testing.T) {
 		`{"model":"m","messages":[],"tools":[{"description":"no name"}]}`,
 		`{"model":"m","messages":[{"role":"user","content":"tools"}]}`,
 	} {
-		if got := string(shapeChatTools([]byte(body))); got != body {
+		if got := string(wire.ShapeChatTools([]byte(body))); got != body {
 			t.Errorf("%s\nbecame %s", body, got)
 		}
 	}
-	got := shapeChatTools([]byte(`{"model":"m","tools":[{"type":"function","function":{"name":"a"}},{"name":"b","input_schema":{"type":"object"},"strict":true,"cache_control":{"type":"ephemeral"}}]}`))
+	got := wire.ShapeChatTools([]byte(`{"model":"m","tools":[{"type":"function","function":{"name":"a"}},{"name":"b","input_schema":{"type":"object"},"strict":true,"cache_control":{"type":"ephemeral"}}]}`))
 	if a := gjson.GetBytes(got, "tools.0").Raw; a != `{"type":"function","function":{"name":"a"}}` {
 		t.Errorf("a Chat tool changed: %s", a)
 	}

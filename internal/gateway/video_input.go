@@ -10,6 +10,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -59,7 +60,7 @@ func videoPart(src, mediaType, name string) (ir.Part, bool) {
 		return ir.Part{}, false
 	}
 	if strings.HasPrefix(src, "data:") {
-		p := imagePart(src)
+		p := wire.ImagePart(src)
 		if p.Data == "" {
 			return ir.Part{}, false
 		}
@@ -145,13 +146,13 @@ func unportableVideo(to provider.Protocol, r *Request) string {
 // chatVideo is a video as Chat's video_url part, the shape the Chat APIs
 // that take video read (DashScope's Qwen, Kimi, Zhipu, OpenRouter, vLLM).
 func chatVideo(p ir.Part) map[string]any {
-	return map[string]any{"type": "video_url", "video_url": map[string]any{"url": dataURL(p)}}
+	return map[string]any{"type": "video_url", "video_url": map[string]any{"url": wire.DataURL(p)}}
 }
 
 // videoBlock is a video as a Messages video block, the image block's shape
 // under another type: MiniMax's Anthropic endpoint reads it.
-func videoBlock(p ir.Part) aBlock {
-	b := imageBlock(p)
+func videoBlock(p ir.Part) wire.AnthropicBlock {
+	b := wire.ImageBlock(p)
 	b.Type = "video"
 	return b
 }

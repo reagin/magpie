@@ -36,6 +36,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/websearch"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -187,7 +188,7 @@ const commandCodeHost = "api.commandcode.ai"
 // says it ended, so a stream that stops short of that is a reply cut
 // short: Anthropic's message_stop, Responses' response.completed, a
 // Gemini candidate's finishReason (#1643, #1644), and a finish_reason from
-// Gemini's OpenAI-compatible API (geminiCompat). That one sends a whole
+// Gemini's OpenAI-compatible API (wire.GeminiCompat). That one sends a whole
 // function call in one chunk and its finish_reason in the next; an
 // upstream that hung up between the two ended the reply with no end, and
 // a strict client (Pi: "Stream ended without finish_reason") threw the
@@ -204,7 +205,7 @@ func saysItsEnd(p provider.Provider, proto provider.Protocol, model string) bool
 	case proto == provider.Anthropic, proto == provider.Responses, geminiKin(proto):
 		return true
 	case proto == provider.Chat:
-		return geminiCompat(p.VendorHost(), model) || p.VendorHost() == commandCodeHost
+		return wire.GeminiCompat(p.VendorHost(), model) || p.VendorHost() == commandCodeHost
 	}
 	return false
 }
@@ -343,7 +344,7 @@ func prefillHow(p provider.Provider, to provider.Protocol, model string) string 
 // ("partial": true). Partial is a field of the message itself and prefix
 // a path the relay forwards, so a relay on this machine or the LAN
 // serving one of their models is taken to front the vendor, as
-// geminiCompat takes one to front Gemini. "" elsewhere.
+// wire.GeminiCompat takes one to front Gemini. "" elsewhere.
 func chatPrefill(host, model string) string {
 	h := strings.ToLower(host)
 	switch {

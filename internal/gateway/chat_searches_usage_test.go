@@ -13,6 +13,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/websearch"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -212,11 +213,11 @@ func TestPassthroughChatRepliesTellSearches(t *testing.T) {
 // usage's count is told as websearch.Tally reads it.
 func TestChatUsageTellsSearches(t *testing.T) {
 	u := ir.Usage{Input: 10, Output: 3, Searches: 3, Deferred: &ir.Usage{Input: 7, Output: 1}}
-	m := chatUsage(u)
+	m := wire.ChatUsage(u)
 	if m["magpie_searches"] != 3 || m["prompt_tokens"] != 10 || m["magpie_deferred"] == nil {
 		t.Fatalf("Usage.chat() = %v", m)
 	}
-	if _, ok := chatUsage((ir.Usage{Input: 10}))["magpie_searches"]; ok {
+	if _, ok := wire.ChatUsage((ir.Usage{Input: 10}))["magpie_searches"]; ok {
 		t.Fatal("Usage.chat() told magpie_searches with no search")
 	}
 	for raw, want := range map[string]string{

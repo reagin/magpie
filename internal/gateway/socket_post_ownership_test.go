@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 func TestSocketPostBodyOwnershipAtRetentionLimit(t *testing.T) {
-	rs := responsesSocket{o: &socketOrigin{req: httptest.NewRequest(http.MethodGet, "/v1/responses", nil)}}
+	rs := responsesSocket{o: &wire.SocketOrigin{Req: httptest.NewRequest(http.MethodGet, "/v1/responses", nil)}}
 	for _, size := range []int{64, promptBodyMax, promptBodyMax + 1} {
 		body := bytes.Repeat([]byte(" "), size)
 		copy(body, `{"input":[]}`)
@@ -27,7 +29,7 @@ func TestSocketPostBodyOwnershipAtRetentionLimit(t *testing.T) {
 func TestSocketPostBodyLimitDoesNotTrustDeclaredLength(t *testing.T) {
 	body := bytes.Repeat([]byte(" "), promptBodyMax+1)
 	copy(body, `{"input":[]}`)
-	rs := responsesSocket{o: &socketOrigin{req: httptest.NewRequest(http.MethodGet, "/v1/responses", nil)}}
+	rs := responsesSocket{o: &wire.SocketOrigin{Req: httptest.NewRequest(http.MethodGet, "/v1/responses", nil)}}
 	req := rs.request(context.Background(), body)
 	req.ContentLength = 1
 	if _, status, err := readBoundedRequestBody(httptest.NewRecorder(), req, requestLimits{body: 1024}); status != http.StatusRequestEntityTooLarge || err == nil {

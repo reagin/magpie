@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -211,7 +212,7 @@ func TestChatRelayLeavesOutEmptyAssistant(t *testing.T) {
 // prefill to go on from, a refusal, and a turn of text.
 func TestChatRelaySilentAssistantsOnly(t *testing.T) {
 	clean := []byte(`{"model":"m","messages":[{"role":"user","content":"a <b> & c"},{"role":"assistant","content":"x","n":1.50},{"role":"user","content":"go"}]}`)
-	if got := silentAssistantsOut(clean); !bytes.Equal(got, clean) {
+	if got := wire.SilentAssistantsOut(clean); !bytes.Equal(got, clean) {
 		t.Fatalf("a clean body was rewritten: %s", got)
 	}
 	body := []byte(`{"model":"m","temperature":0.70,"messages":[
@@ -223,7 +224,7 @@ func TestChatRelaySilentAssistantsOnly(t *testing.T) {
 		{"role":"assistant","content":"","reasoning_content":"cut"},
 		{"role":"user","content":"go"},
 		{"role":"assistant","content":"","prefix":true}]}`)
-	got := silentAssistantsOut(body)
+	got := wire.SilentAssistantsOut(body)
 	var q struct {
 		Temperature json.RawMessage   `json:"temperature"`
 		Messages    []json.RawMessage `json:"messages"`
@@ -250,7 +251,7 @@ func TestChatRelaySilentAssistantsOnly(t *testing.T) {
 	}
 }
 
-// silentAssistantsOut runs on every attempt of a relayed Chat request, and
+// wire.SilentAssistantsOut runs on every attempt of a relayed Chat request, and
 // a long conversation with nothing to leave out costs it a look at the
 // assistant turns, not a decode of every message: it decoded all of a
 // 1.5 MB conversation into maps on each attempt, ~4 MB allocated a request
@@ -266,14 +267,14 @@ func TestSilentAssistantsOutDecodesOnlyAssistants(t *testing.T) {
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
 	fastjson.Hold(ctx, body) // as readRequestBody holds a request's
-	if got := silentAssistantsOut(body); !bytes.Equal(got, body) {
+	if got := wire.SilentAssistantsOut(body); !bytes.Equal(got, body) {
 		t.Fatal("a clean body was rewritten")
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	const n = 5
 	for range n {
-		silentAssistantsOut(body)
+		wire.SilentAssistantsOut(body)
 	}
 	runtime.ReadMemStats(&after)
 	if per := (after.TotalAlloc - before.TotalAlloc) / n; per > uint64(len(body))/8 {
@@ -292,7 +293,7 @@ func TestSilentAssistantsOutDecodesOnlyAssistants(t *testing.T) {
 		var q struct {
 			Messages []json.RawMessage `json:"messages"`
 		}
-		if err := json.Unmarshal(silentAssistantsOut(b), &q); err != nil || len(q.Messages) != len(turns)+1 {
+		if err := json.Unmarshal(wire.SilentAssistantsOut(b), &q); err != nil || len(q.Messages) != len(turns)+1 {
 			t.Fatalf("%s: %d messages sent, want %d (%v)", last, len(q.Messages), len(turns)+1, err)
 		}
 	}
@@ -312,14 +313,14 @@ func TestSilentAssistantsOutSkipsCallTurns(t *testing.T) {
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
 	fastjson.Hold(ctx, body)
-	if got := silentAssistantsOut(body); !bytes.Equal(got, body) {
+	if got := wire.SilentAssistantsOut(body); !bytes.Equal(got, body) {
 		t.Fatal("a body with no silent turn was rewritten")
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	const n = 5
 	for range n {
-		silentAssistantsOut(body)
+		wire.SilentAssistantsOut(body)
 	}
 	runtime.ReadMemStats(&after)
 	if per := (after.TotalAlloc - before.TotalAlloc) / n; per > uint64(len(body))/8 {
@@ -336,7 +337,7 @@ func TestSilentAssistantsOutSkipsCallTurns(t *testing.T) {
 		var q struct {
 			Messages []json.RawMessage `json:"messages"`
 		}
-		if err := json.Unmarshal(silentAssistantsOut(b), &q); err != nil || len(q.Messages) != len(turns)+1 {
+		if err := json.Unmarshal(wire.SilentAssistantsOut(b), &q); err != nil || len(q.Messages) != len(turns)+1 {
 			t.Fatalf("%s: %d messages sent, want %d (%v)", last, len(q.Messages), len(turns)+1, err)
 		}
 	}
@@ -346,7 +347,7 @@ func TestSilentAssistantsOutSkipsCallTurns(t *testing.T) {
 		`{"role":"assistant","content":null,"tool_calls":{}}`,
 	} {
 		b := []byte(`{"model":"m","messages":[{"role":"user","content":"go"},` + kept + `,{"role":"user","content":"go"}]}`)
-		if got := silentAssistantsOut(b); !bytes.Equal(got, b) {
+		if got := wire.SilentAssistantsOut(b); !bytes.Equal(got, b) {
 			t.Fatalf("%s was left out: %s", kept, got)
 		}
 	}

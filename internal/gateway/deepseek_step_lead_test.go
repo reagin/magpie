@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -101,7 +102,7 @@ func TestDeepSeekStepSaysBeforeItsCall(t *testing.T) {
 	}
 }
 
-// withReasoningText leaves a body whose steps all lead with reasoning text
+// wire.WithReasoningText leaves a body whose steps all lead with reasoning text
 // byte for byte, and a reply to the user (no call, no tool output before
 // it) without reasoning, as DeepSeek takes it.
 func TestWithReasoningTextLedStepsUnchanged(t *testing.T) {
@@ -109,7 +110,7 @@ func TestWithReasoningTextLedStepsUnchanged(t *testing.T) {
 		`{"model":"deepseek-flash","input":[{"type":"message","role":"user","content":"hi"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello!"}]},{"type":"message","role":"user","content":"ls"}]}`,
 		`{"model":"deepseek-flash",  "input":[{"type":"message","role":"user","content":"ls"},{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"x"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking."}]},{"type":"function_call","call_id":"c1","name":"sh","arguments":"{}"},{"type":"function_call_output","call_id":"c1","output":"ok"},{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"y"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done."}]}]}`,
 	} {
-		if got := string(withReasoningText([]byte(b))); got != b {
+		if got := string(wire.WithReasoningText([]byte(b))); got != b {
 			t.Errorf("%s\nbecame %s", b, got)
 		}
 	}
@@ -189,10 +190,10 @@ func TestAnthropicReplyAfterToolGetsThinking(t *testing.T) {
 		{"role":"assistant","content":[{"type":"text","text":"You're welcome."}]}]}`
 	if code, msg := deepseekRefuseAnthropic([]byte(b)); code == 0 {
 		t.Fatal("the fake took a reply to tool results with no thinking")
-	} else if code, msg = deepseekRefuseAnthropic(withThinkingOnToolTurns([]byte(b))); code != 0 {
+	} else if code, msg = deepseekRefuseAnthropic(wire.WithThinkingOnToolTurns([]byte(b))); code != 0 {
 		t.Fatalf("%d %s", code, msg)
 	}
-	ms := sentAnthropicMessages(t, withThinkingOnToolTurns([]byte(b)))
+	ms := sentAnthropicMessages(t, wire.WithThinkingOnToolTurns([]byte(b)))
 	sameJSON(t, ms[3], `{"role":"assistant","content":[{"type":"thinking","thinking":" ","signature":""},{"type":"text","text":"Done."}]}`)
 	sameJSON(t, ms[5], `{"role":"assistant","content":[{"type":"text","text":"You're welcome."}]}`)
 }

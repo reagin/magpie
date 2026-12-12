@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -441,7 +442,7 @@ func TestVertexToolCallsRoundTrip(t *testing.T) {
 						ids = append(ids, id)
 					}
 				}
-				if want := []string{signedID("call_463646", vertexCallSig), "call_463649"}; !slices.Equal(ids, want) {
+				if want := []string{wire.SignedID("call_463646", vertexCallSig), "call_463649"}; !slices.Equal(ids, want) {
 					t.Fatalf("the client was given the calls %v, want %v:\n%s", ids, want, out)
 				}
 
@@ -514,7 +515,7 @@ func TestVertexCallsItDidNotSign(t *testing.T) {
 	}
 	waved(0)
 
-	ask(signedID("call_1", "c2lnbmF0dXJlLW9uZQ=="), "call_2")
+	ask(wire.SignedID("call_1", "c2lnbmF0dXJlLW9uZQ=="), "call_2")
 	if v.count() != 3 {
 		t.Fatalf("%d requests, want the one turned away and the one after it", v.count()-1)
 	}
@@ -791,7 +792,7 @@ func TestVertexOnlyForVertex(t *testing.T) {
 		}
 		return out
 	}
-	if got := ids(decoder(provider.Gemini)); !slices.Equal(got, []string{signedID("call_463646", vertexCallSig), "call_463649"}) {
+	if got := ids(decoder(provider.Gemini)); !slices.Equal(got, []string{wire.SignedID("call_463646", vertexCallSig), "call_463649"}) {
 		t.Errorf("Vertex AI's calls came out as %v", got)
 	}
 }
@@ -901,8 +902,8 @@ func TestVertexRetriesOnlyForVertex(t *testing.T) {
 	for _, c := range []struct{ name, refusal, path, body string }{
 		{"signature", vertexBadSig, "/v1/messages", `{"model":"relay/m1","max_tokens":100,"messages":[
 			{"role":"user","content":"weather?"},
-			{"role":"assistant","content":[{"type":"tool_use","id":"` + signedID("call_1", vertexCallSig) + `","name":"get_weather","input":{}}]},
-			{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + signedID("call_1", vertexCallSig) + `","content":"sunny"}]}],
+			{"role":"assistant","content":[{"type":"tool_use","id":"` + wire.SignedID("call_1", vertexCallSig) + `","name":"get_weather","input":{}}]},
+			{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + wire.SignedID("call_1", vertexCallSig) + `","content":"sunny"}]}],
 			"tools":[{"name":"get_weather","input_schema":{"type":"object"}}]}`},
 	} {
 		mu.Lock()

@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -200,7 +201,7 @@ func (s *prevStore) kept(scope string, prior *prevTurn, fresh []json.RawMessage)
 			fresh = fresh[n:]
 		}
 	}
-	t.add(ownItems(fresh))
+	t.add(wire.OwnItems(fresh))
 	return t
 }
 
@@ -531,7 +532,7 @@ func previousResponse(w http.ResponseWriter, r *http.Request, from provider.Prot
 // prevInput is a Responses input as items: a string is one user message.
 // fresh is nil for an input that is neither. The items share the body's
 // bytes, which nothing writes once read; what is kept past the request
-// copies them (ownItems).
+// copies them (wire.OwnItems).
 func prevInput(raw json.RawMessage) (all, fresh []json.RawMessage) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 {

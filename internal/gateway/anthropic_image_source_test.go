@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -25,7 +26,7 @@ func TestAnthropicImageSourceFields(t *testing.T) {
 		{"url", ir.Part{Kind: ir.Image, URL: "https://example.test/screenshot.png"}, map[string]string{"type": "url", "url": "https://example.test/screenshot.png"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			body, err := json.Marshal(imageBlock(tc.part))
+			body, err := json.Marshal(wire.ImageBlock(tc.part))
 			if err != nil {
 				t.Fatal(err)
 			}

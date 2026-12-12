@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -83,7 +84,7 @@ func TestChatDecoderKeepsDeferredUsage(t *testing.T) {
 		t.Fatalf("usage %+v deferred %+v", u, u.Deferred)
 	}
 	// a client of another API is told the request's own, as before
-	if c := chatUsage(u); c["prompt_tokens"] != 185670 {
+	if c := wire.ChatUsage(u); c["prompt_tokens"] != 185670 {
 		t.Fatalf("told %v", c)
 	}
 }

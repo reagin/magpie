@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -106,12 +107,12 @@ func TestRelaySignatureNotToAnother(t *testing.T) {
 	fresh(t)
 	const sig = "c2lnbmVkLWJ5LXBldGE="
 	noteSigner(sig, "peta-gemini")
-	id := signedID("call_a", sig)
+	id := wire.SignedID("call_a", sig)
 	body := []byte(`{"messages":[{"role":"assistant","tool_calls":[{"id":"` + id + `","type":"function","function":{"name":"a","arguments":"{}"}}]},{"role":"tool","tool_call_id":"` + id + `","content":"x"}]}`)
-	if out := string(chatCallSignatures(body, false, "peta-gemini", true)); !strings.Contains(out, sig) || strings.Contains(out, sigMark) {
+	if out := string(chatCallSignatures(body, false, "peta-gemini", true)); !strings.Contains(out, sig) || strings.Contains(out, wire.SigMark) {
 		t.Errorf("its signer was sent %s", out)
 	}
-	if out := string(chatCallSignatures(body, false, "other-relay", true)); strings.Contains(out, "extra_content") || strings.Contains(out, sigMark) {
+	if out := string(chatCallSignatures(body, false, "other-relay", true)); strings.Contains(out, "extra_content") || strings.Contains(out, wire.SigMark) {
 		t.Errorf("another relay was sent %s", out)
 	}
 	r := &Request{

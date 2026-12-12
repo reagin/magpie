@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -267,7 +268,7 @@ func TestGeminiLevelBodyKeepsTheRest(t *testing.T) {
 	}
 
 	// an empty object takes the member alone, with no comma
-	if got := withTopMembers([]byte(` { } `), map[string]any{"a": 1}); string(got) != `{"a":1 }` {
+	if got := wire.WithTopMembers([]byte(` { } `), map[string]any{"a": 1}); string(got) != `{"a":1 }` {
 		t.Fatalf("empty object: %s", got)
 	}
 }

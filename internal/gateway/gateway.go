@@ -39,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/gateway/websearch"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/netproxy"
@@ -592,7 +593,7 @@ type Call struct {
 	// Archive: "<date>/<id>", where the request archive keeps the call,
 	// when it was on (archive.go); wire what it keeps besides
 	Archive string `json:"archive,omitempty"`
-	wire    *wire
+	wire    *archiveWire
 	// headers: its headers both ways, as they went (wire_headers.go),
 	// read masked by Headers
 	headers *headerLog
@@ -1135,11 +1136,11 @@ func (s *Server) Handler() http.Handler {
 	mux := s.routes()
 	// the goroutine dump first, ahead of every lock the rest can be stuck
 	// on (dumpFirst)
-	// a socket's turns go through all of it again (socketEntry); the
+	// a socket's turns go through all of it again (wire.SocketEntry); the
 	// agent's Retry-After is bounded on the way out (retryCapped); a
 	// caller the gateway is shared with isn't told how it was routed
 	// (routingUntold)
-	return socketEntry(s.dumpFirst(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(routingUntold(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(remoteHeld(agentHeld(s.keySessions(mux, s.keySlots(mux, mux))))))))))))))))))
+	return wire.SocketEntry(s.dumpFirst(retryCapped(s.counted(headerLogged(holdCatalog(corsGuard(callerGuard(routingUntold(readOnlyGuard(mux, keySurfaceGuard(mux, withCaller(keptBodyRequests(keyLimited(remoteHeld(agentHeld(s.keySessions(mux, s.keySlots(mux, mux))))))))))))))))))
 }
 
 // routes are the client APIs, each by its pattern: readOnlyGuard reads
@@ -1287,7 +1288,7 @@ func (s *Server) routes() *routeMux {
 // is Responses over a WebSocket (#1005, #4058), each turn served as its
 // POST is (responses_ws.go). A plain GET is told to POST.
 func (s *Server) responsesOverHTTP(w http.ResponseWriter, r *http.Request) {
-	if wantsSocket(r) && s.serveResponsesSocket(w, r) {
+	if wire.WantsSocket(r) && s.serveResponsesSocket(w, r) {
 		return
 	}
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
@@ -2775,16 +2776,16 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 			body = keyTiered(r, body, model)
 		}
 		if from == provider.Chat {
-			body = thinkingEffort(body)
+			body = wire.ThinkingEffort(body)
 			// OpenCode 1's promptCacheKey (#5468)
-			body = cacheKeyCamel(body)
+			body = wire.CacheKeyCamel(body)
 			// a tool Pi adds during a conversation, in a message of its
 			// own: in the request's tools for every route, the relay's
 			// and every check that reads them (#2322)
 			body = liftMessageTools(body)
 			// a tool in MCP's, Anthropic's or Responses' shape, which
 			// no Chat API takes, in the Chat shape for every route (#2622)
-			body = shapeChatTools(body)
+			body = wire.ShapeChatTools(body)
 		}
 		// Claude Code's headers, for a test asked as Claude Code to ask
 		// with (provider.TestAs), whatever serves this model: a
@@ -2864,7 +2865,7 @@ func (s *Server) gemini(w http.ResponseWriter, r *http.Request) {
 	}
 	// one spelling, for what reads the body after — the images a model
 	// that can't see is shown in words of (picture/picture.go) too (#934)
-	body = geminiCamel(body)
+	body = wire.GeminiCamel(body)
 	var err error
 	if err := decodeRequest(body, &struct{}{}); err != nil {
 		writeError(w, provider.Gemini, 400, err.Error())
@@ -2921,7 +2922,7 @@ func (s *Server) geminiModels(w http.ResponseWriter, r *http.Request) {
 	for _, e := range catalogFor(r) {
 		// its description what its name doesn't say (#8645), not the
 		// name again
-		models = append(models, geminiModel(e.ID, e.Name, provider.ViaNote(e, e.Name)))
+		models = append(models, wire.GeminiModel(e.ID, e.Name, provider.ViaNote(e, e.Name)))
 	}
 	writeJSON(w, 200, map[string]any{"models": models})
 }
@@ -3044,7 +3045,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// the only place it is counted, and as a plain turn it read as no
 	// compaction at all (shangyuan0818 on Discord), the OTel export left
 	// it to that transcript, and its reply ended the agent's turn
-	if call.Kind == "" && (factsOf(from, plain).compact || unaryCompact(r)) {
+	if call.Kind == "" && (factsOf(from, plain).compact || wire.UnaryCompact(r)) {
 		call.Kind = KindCompact
 	}
 	// Claude Code's auto mode classifier and AgentSummary name themselves
@@ -3799,11 +3800,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// /responses/compact goes only where it is the provider's own
 		// route, or to a ChatGPT or Copilot account as Codex's trigger
 		// (responses_compact.go, #7281, #7285)
-		if unaryCompact(r) {
+		if wire.UnaryCompact(r) {
 			var left bool
 			if cands, pl, left = s.unaryCompactCarriers(cands, pl); !left {
 				call.Status, call.Error = 400, "unary compaction not served"
-				writeError(w, from, 400, unaryCompactError(call.Model))
+				writeError(w, from, 400, wire.UnaryCompactError(call.Model))
 				turnedAway()
 				return
 			}
@@ -4189,7 +4190,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	sent := ""       // the reasoning the last try's model was asked for
 	wentAt := ""     // and the level that went, once translated (wireEffort, #1636)
 	wentTier := ""   // the service tier the last try went out at (noteWireTier, #1784)
-	wentAs := ""     // the model id the last try went out under, when another than its model (wireName)
+	wentAs := ""     // the model id the last try went out under, when another than its model (wire.SentName)
 	where := ""      // the last try's provider.Where, for the usage
 	again := 0       // times the last one left has been tried again
 	planAgain := 0   // times a group's member was asked again in place for the Qwen Token Plan's concurrency 429 (qwenPlanBusy)
@@ -4300,7 +4301,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	// (#1099)
 	var sealedBy *candidate
 	wantWhole := codex.WantsWhole(r.Context())
-	if from == provider.Responses && (compactionTriggerIn(body) || unaryCompact(r)) {
+	if from == provider.Responses && (compactionTriggerIn(body) || wire.UnaryCompact(r)) {
 		watch := &compactionWatch{w: w}
 		w = watch
 		defer func() {
@@ -5167,7 +5168,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		heldOver := false       // held as overloaded (overloadHeld)
 		var queued int64        // ms it waited for a slot of its key's or account's
 		var laneErr error       // turned away by its key's or account's queue
-		at := &wireAt{}         // the level a translated request was built at
+		at := &wire.SentAt{}    // the level a translated request was built at
 		// the models Copilot's Auto picked for it, where from, and which
 		// were refused (#256)
 		autoPicked := func() []copilot.AutoPick { return nil }
@@ -5253,7 +5254,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		} else {
 			// a stream that fails before anything is said is let go at
 			// once (hw.stop), not read on until the vendor hangs up
-			ctx, stop := context.WithCancel(withWireAt(r.Context(), at))
+			ctx, stop := context.WithCancel(wire.WithSentAt(r.Context(), at))
 			if isGroup {
 				ctx = groupTry(ctx)
 			}
@@ -5279,7 +5280,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// another magpie asked: its log is told the tier this
 				// one sent (stampTier)
 				p := c.p
-				hw.tierStamp = func(h http.Header) { stampTier(h, p, at.tier) }
+				hw.tierStamp = func(h http.Header) { stampTier(h, p, at.Tier) }
 			}
 			if sentBy(c.p) == "claude" {
 				// the entry point its Claude Code run takes, for the
@@ -5547,10 +5548,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// stream's error; logged apart from the vendor's own errors
 			call.Status, call.Error, call.Usage.ErrType = hw.status, c.p.Name+": "+hw.looped, loopErrType
 		}
-		if wentAt = sent; at.set {
-			wentAt = at.effort
+		if wentAt = sent; at.Set {
+			wentAt = at.Effort
 		}
-		wentTier = at.tier
+		wentTier = at.Tier
 		if t, ok := hw.sentThere(); ok && c.p.IsRemoteMagpie() {
 			// the tier the remote magpie sent its vendor (stampTier)
 			wentTier = t
@@ -5564,7 +5565,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			try.Reset, resetFirst = resetFirst, nil
 		}
 		asName := provider.SentNameOnIn(wiresOf(r.Context()), c.p.ID, accountAgent(c.p), c.model, sent)
-		wentAs = wireName(c.model, at.model, asName)
+		wentAs = wire.SentName(c.model, at.Model, asName)
 		try.Wire = wentAs
 		try.Entry, try.EntryWhy = entryOf()
 		try.Swapped, try.Routed = swapped(asName, call.Usage.Served) && !usage.ListedAs(c.p.ID, c.model, call.Usage.Served), usage.GroupRouted(asName, call.Usage.Served)
@@ -7201,7 +7202,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	}
 	// Native ChatGPT accounts accept standalone tool outputs themselves.
 	if from == provider.Responses && (p.Account == nil || p.Account.Agent != "codex") {
-		body = joinToolRuns(body)
+		body = wire.JoinToolRuns(body)
 		body = orphanedToolOutputs(body)
 	}
 	// but not a call with no result after it: the ChatGPT backend refuses
@@ -7210,13 +7211,13 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// model). Codex sends every call answered, so its own request goes
 	// byte for byte.
 	if from == provider.Responses {
-		body = pairToolItems(body)
+		body = wire.PairToolItems(body)
 	}
 	if from == provider.Chat {
 		// a call kept with an empty id, which a strict upstream turns
 		// the whole request away for (#2611); before the relay, the
 		// translation and a plugin's fetch alike
-		body = chatCallIDs(body)
+		body = wire.ChatCallIDs(body)
 		// a call naming no function, and its answer, by the ids just
 		// given (nameless_calls.go, #7565)
 		body = namelessChatCallsOut(body)
@@ -7330,7 +7331,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// subagent's turn came back "Encrypted function output content could
 	// not be decrypted or decoded" (2026-10-17, a real account). Translated,
 	// the marks are left out and the call goes back to Codex unsealed.
-	if relay && from == provider.Responses && p.Account != nil && p.Account.Agent == "copilot" && asksSealing(body) {
+	if relay && from == provider.Responses && p.Account != nil && p.Account.Agent == "copilot" && wire.AsksSealing(body) {
 		relay, ownAPI = false, true
 	}
 	// Zen's free models, and Go's own, are asked as OpenCode asks them
@@ -7372,7 +7373,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	// /responses/compact goes as it came to a provider that has the
 	// route, or as Codex's trigger to an account that carries it
 	// (responses_compact.go)
-	compact := from == provider.Responses && unaryCompact(r)
+	compact := from == provider.Responses && wire.UnaryCompact(r)
 	if compact {
 		keep, relayable = true, s.compactsUnary(p, model)
 		relay = relayable
@@ -7437,11 +7438,11 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		call.To = from
 		// a web search magpie ran for the model, replayed to a provider
 		// that runs none: left out, as a translation leaves it, since the
-		// provider's own chat form answers it with nothing (withoutSearchCalls).
+		// provider's own chat form answers it with nothing (wire.WithoutSearchCalls).
 		// A relay Codex's turns go to as sent, and a native compaction,
 		// keep what Codex sent.
 		if from == provider.Responses && !keep && !searchesModel(p, from, model) && !codexAsSent(p, r.Header) {
-			body = withoutSearchCalls(body)
+			body = wire.WithoutSearchCalls(body)
 		}
 		status, msg, done := s.passthrough(w, r, p, from, model, body, &call.Usage)
 		if done {
@@ -7461,7 +7462,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 	if keep {
 		msg := fmt.Sprintf("%s doesn't serve %s on the Responses API, so Codex's native compaction can't be asked of it", p.Name, model)
 		if compact {
-			msg = unaryCompactError(model)
+			msg = wire.UnaryCompactError(model)
 		}
 		return writeError(w, from, 400, msg), msg
 	}
@@ -7567,7 +7568,7 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 	defer func() {
 		if err == nil {
 			heardReply(ctx, p, res)
-			noteWireModel(ctx, p, res)
+			wire.NoteSentModel(ctx, p, res)
 			notePluginShape(p, res)
 			s.network.heardNet() // the network is up (offline.go)
 			// a Remote magpie on a LAN answered (lan_reach.go)
@@ -7800,9 +7801,9 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 			// not after a refusal taught it. OpenCode's
 			// DeepSeek route hides the refusal behind a 422 "Endpoint
 			// is unavailable."; other OpenCode models keep their blocks.
-			body = withoutDeferredTools(body)
+			body = wire.WithoutDeferredTools(body)
 		}
-		if declaresDeferred(p, to) {
+		if wire.DeclaresDeferred(p, to) {
 			// a plugin's provider, unless its config hook says its
 			// upstream loads them in place (#7350): Devin's plugin writes
 			// the tools into its vendor's prompt, where the placeholder
@@ -7855,7 +7856,7 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// the tier it goes at, the user's own fields in it (#1784), and a
 		// Gemini's thinking level as it goes (#7400)
 		noteWireTier(ctx, to, body)
-		noteWireLevel(ctx, p, to, body)
+		wire.NoteSentLevel(ctx, p, to, body)
 	}
 	whole := false
 	if p.AsksWhole() && !countsTokens(path) {
@@ -8377,8 +8378,8 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// (effort_variants.go); any other model as magpie knows it
 	upstream := provider.UpstreamNameAsIn(wiresOf(r.Context()), p.ID, model, p.SentIDAt(model, sentEffortIf(p, model, proto, body)))
 	var relModel func()
-	if proto == provider.Anthropic && !anthropicModel.MatchString(model) && !provider.Reasonless(p.ID, model) &&
-		!anthropicReplaysThinking(p.VendorHost(), model) && !anthropicReplaysThinking(p.VendorHost(), upstream) {
+	if proto == provider.Anthropic && !wire.AnthropicModel.MatchString(model) && !provider.Reasonless(p.ID, model) &&
+		!wire.AnthropicReplaysThinking(p.VendorHost(), model) && !wire.AnthropicReplaysThinking(p.VendorHost(), upstream) {
 		body, relModel = rewriteModelAndThinkingOffHeld(body, upstream)
 	} else {
 		body, relModel = rewriteModelHeld(body, upstream)
@@ -8419,12 +8420,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// a /responses/compact to an account is asked on /responses with
 	// Codex's compaction_trigger, streamed, and gathered into the
 	// response.compaction (responses_compact.go, #7285)
-	byTrigger := proto == provider.Responses && unaryCompact(r) && compactsByTrigger(p)
+	byTrigger := proto == provider.Responses && wire.UnaryCompact(r) && wire.CompactsByTrigger(p)
 	if gathers(p, proto, body) || byTrigger {
 		gather = &gathered{h: http.Header{}, status: http.StatusOK, capped: int(fastjson.TopGet(body, "max_output_tokens").Int())}
 		if byTrigger {
-			gather.compact, gather.kept = true, compactKept(body)
-			body = withCompactionTrigger(body)
+			gather.compact, gather.kept = true, wire.CompactKept(body)
+			body = wire.WithCompactionTrigger(body)
 		}
 		body = fastjson.WithFields(body, map[string]any{"stream": true})
 	}
@@ -8440,7 +8441,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	var toolSeen map[string]bool // the call ids the client holds (tool_use_ids.go)
 	advisor := ""                // magpie's id of the advisor model asked for
 	// a model that wants its reasoning text back (#388, #1104)
-	replay := proto == provider.Responses && (replaysReasoning(model, p.VendorHost()) || replaysReasoning(upstream, p.VendorHost()))
+	replay := proto == provider.Responses && (wire.ReplaysReasoning(model, p.VendorHost()) || wire.ReplaysReasoning(upstream, p.VendorHost()))
 	switch proto {
 	case provider.Responses:
 		if codexAsSent(p, r.Header) {
@@ -8469,7 +8470,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		switch {
 		case p.Account != nil && p.Account.Agent == "codex":
 		case searchesAsSent(p, upstream) && s.fits(p.ID, clientSearchRefused, proto):
-			searchAsSent = fastjson.BodyHas(body, `"`+toolSearch)
+			searchAsSent = fastjson.BodyHas(body, `"`+wire.ToolSearch)
 		default:
 			searchInPlace = loadsInPlace(p) && s.fits(p.ID, additionalToolsItem, proto)
 			body, searchFn = searchAsFunctionIn(body, searchInPlace)
@@ -8481,7 +8482,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if replay {
 			// its reasoning goes back as text, never left out: DeepSeek
 			// refuses a request without it (#1104)
-			body = withReasoningText(body)
+			body = wire.WithReasoningText(body)
 		} else {
 			if strings.HasSuffix(p.VendorHost(), "openai.com") || p.IsAzure() || !s.fits(p.ID, codex.BareReasoningRefused(model), proto) {
 				// reasoning magpie gave Codex, an id with nothing sealed in
@@ -8548,22 +8549,22 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		body = developerAsSystem(body)
 		// a content of text parts, which a vendor's server that takes a
 		// string alone turns the whole request away for (Atria on Discord)
-		body = textPartsAsString(body)
+		body = wire.TextPartsAsString(body)
 		// images that a tool put in its result, which some backends take
 		// there only as text and turn the request away for (#8457)
-		body = toolImagesFollowToolMessages(body)
+		body = wire.ToolImagesFollowToolMessages(body)
 		// a turn the client cut off before it said anything, which
 		// DeepSeek and Kimi turn every later request away for (#2599)
-		body = silentAssistantsOut(body)
+		body = wire.SilentAssistantsOut(body)
 		// a call no tool message answers, or an answer to no call, which
 		// Kimi and OpenAI turn the whole request away for: what a fork
 		// at an earlier turn or a stopped reply leaves (Paidaixinbao on X)
-		body = toolPairsOut(body)
-		if mistral := p.VendorPreset() == "mistral" || p.VendorHost() == "api.mistral.ai"; !mistral && (chatWantsReasoning(buildHost(p), model) || chatWantsReasoning(buildHost(p), upstream)) {
+		body = wire.ToolPairsOut(body)
+		if mistral := p.VendorPreset() == "mistral" || p.VendorHost() == "api.mistral.ai"; !mistral && (wire.ChatWantsReasoning(wire.BuildHost(p), model) || wire.ChatWantsReasoning(wire.BuildHost(p), upstream)) {
 			// a tool call the client kept no thinking for, which DeepSeek
 			// turns the whole request away for (#1462), and which an
 			// official Moonshot or Kimi host asks back the same way
-			body = withReasoningOnToolTurns(body)
+			body = wire.WithReasoningOnToolTurns(body)
 		}
 		// a client that took the gateway for an Ollama server (its
 		// /api/tags and /api/show are answered in Ollama's shape) sends
@@ -8577,7 +8578,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		// there, as the Ollama route's own body builder judges
 		// (ollamaChatBody), so no upstream is sent them
 		body = withoutOllamaOptions(body)
-		compat := geminiCompat(p.VendorHost(), model) && s.fits(p.ID, googleFieldsRefused(model), proto)
+		compat := wire.GeminiCompat(p.VendorHost(), model) && s.fits(p.ID, wire.GoogleFieldsRefused(model), proto)
 		// Gemini's thought signatures, which came to the client in its
 		// calls' ids, go back where Gemini wants them; another upstream
 		// gets the calls' own ids (#687), and so does a Gemini-looking
@@ -8589,14 +8590,14 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if p.VendorPreset() == "mistral" || p.VendorHost() == "api.mistral.ai" {
 			// an earlier turn's reasoning_content, which Mistral turns
 			// away, as the thinking part it takes (#494)
-			body = mistralThinking(body)
+			body = wire.MistralThinking(body)
 			body = picture.MistralLimit(body)
 		}
 		if toolschema.IsKimi(p, proto) {
 			// another vendor's reasoning_details (MiMo's, with a stream's
 			// index in each entry), which Kimi turns away in any shape:
 			// its thinking as the reasoning_content Kimi takes (#1765)
-			body = reasoningDetailsAsContent(body)
+			body = wire.ReasoningDetailsAsContent(body)
 		}
 		if strings.HasSuffix(p.VendorHost(), "openai.com") || p.IsAzure() {
 			// Qwen's switch and Kimi Code's (thinking: {type: …}), which
@@ -8666,15 +8667,15 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// byte (#1600, billing_line.go)
 			body = withoutBillingLine(body)
 		}
-		if anthropicReplaysThinking(p.VendorHost(), model) || anthropicReplaysThinking(p.VendorHost(), upstream) {
+		if wire.AnthropicReplaysThinking(p.VendorHost(), model) || wire.AnthropicReplaysThinking(p.VendorHost(), upstream) {
 			// a tool_use turn with no thinking, or Claude's redacted
 			// thinking (a routing group's Claude turn), which DeepSeek
 			// turns the whole request away for (#1611)
-			body = withThinkingOnToolTurns(body)
+			body = wire.WithThinkingOnToolTurns(body)
 		}
-		if !anthropicModel.MatchString(model) && !provider.Reasonless(p.ID, model) {
+		if !wire.AnthropicModel.MatchString(model) && !provider.Reasonless(p.ID, model) {
 			var relThink func()
-			body, relThink = thinkingOffUnlessAskedHeld(body)
+			body, relThink = wire.ThinkingOffUnlessAskedHeld(body)
 			if relThink != nil {
 				defer relThink()
 			}
@@ -8683,10 +8684,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// goes as it was sent, safeguards and all
 			body = autoModeClassifierBody(model, body)
 		}
-		if outputEffortAt(p.VendorHost(), model) {
+		if wire.OutputEffortAt(p.VendorHost(), model) {
 			levels := p.Efforts(model)
-			if len(levels) == 0 && p.VendorHost() == deepseekHost {
-				levels = deepseekEfforts
+			if len(levels) == 0 && p.VendorHost() == wire.DeepSeekHost {
+				levels = wire.DeepseekEfforts
 			}
 			body = withOutputEffort(body, levels)
 		}
@@ -8694,7 +8695,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// a model that refused thinking turned off before (below):
 			// left to the model from the start, not refused again on
 			// every request (auto mode's classifier asks on every action)
-			if nb, ok := withoutThinkingOff(body); ok {
+			if nb, ok := wire.WithoutThinkingOff(body); ok {
 				body = nb
 			}
 		}
@@ -8719,12 +8720,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		body = withBodyEffort(proto, body, effort)
 		// A learned refusal refitted this relayed try too: log the level
 		// that leaves, as a translated retry does (noteWireEffort).
-		if at, _ := r.Context().Value(wireAtKey{}).(*wireAt); at != nil {
-			at.effort, at.set = effort, true
+		if at, _ := r.Context().Value(wire.SentAtKey{}).(*wire.SentAt); at != nil {
+			at.Effort, at.Set = effort, true
 		}
 	}
 	path := upstreamPath(p, proto, model, upstream)
-	if proto == provider.Responses && unaryCompact(r) && !byTrigger {
+	if proto == provider.Responses && wire.UnaryCompact(r) && !byTrigger {
 		path += "/compact" // responses_compact.go
 	}
 	if proto == provider.Gemini && p.IsVertex() && geminiWhole {
@@ -8797,7 +8798,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	}
 	// a Gemini 3 or later on an Anthropic or Chat relay is asked a
 	// thinking level, never a budget (gemini_level_body.go), and the log
-	// says the level that went (noteWireLevel, #7400)
+	// says the level that went (wire.NoteSentLevel, #7400)
 	body = geminiLevelBody(p, proto, model, body)
 	noteRelayedGemini(r.Context(), proto, model)
 	// a Grok subscription is given Codex's namespaced functions flat
@@ -8841,25 +8842,25 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if err != nil {
 		return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 	}
-	if res.StatusCode == http.StatusBadRequest && (proto == provider.Chat || proto == provider.Gemini) && (signaturesReach(p, proto, upstream) || proto == provider.Chat && fastjson.BodyHasBytes(body, thoughtSignatureField)) {
-		// a signature Google won't take (signatureRefused), one given
+	if res.StatusCode == http.StatusBadRequest && (proto == provider.Chat || proto == provider.Gemini) && (wire.SignaturesReach(p, proto, upstream) || proto == provider.Chat && fastjson.BodyHasBytes(body, wire.ThoughtSignatureField)) {
+		// a signature Google won't take (wire.SignatureRefused), one given
 		// before magpie noted whose it was: asked again once without
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(b))
-		google := proto == provider.Chat && geminiCompat(p.VendorHost(), model) && refusesGoogleFields(res.StatusCode, b)
+		google := proto == provider.Chat && wire.GeminiCompat(p.VendorHost(), model) && refusesGoogleFields(res.StatusCode, b)
 		if google {
 			// the calls' extra_content.google, which magpie put there,
 			// turned away by a backend that takes no google field
 			// (#7935): asked again without, and so from then on
-			s.markUnfit(p.ID, googleFieldsRefused(model), proto)
+			s.markUnfit(p.ID, wire.GoogleFieldsRefused(model), proto)
 		}
-		if signatureRefused.Match(b) || google {
+		if wire.SignatureRefused.Match(b) || google {
 			bare := geminiBodySignatures(body, p.ID, false)
 			if google {
-				bare = withoutGoogleExtra(body)
+				bare = wire.WithoutGoogleExtra(body)
 			} else if proto == provider.Chat {
-				bare = chatCallSignatures(body, geminiCompat(p.VendorHost(), upstream), p.ID, false)
+				bare = chatCallSignatures(body, wire.GeminiCompat(p.VendorHost(), upstream), p.ID, false)
 			}
 			if !bytes.Equal(bare, body) {
 				body = bare
@@ -9242,7 +9243,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		for _, f := range ms {
 			refused = append(refused, messageField(f))
 		}
-		body = withoutMessageReasoning(body, ms)
+		body = wire.WithoutMessageReasoning(body, ms)
 		if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
 			return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 		}
@@ -9260,7 +9261,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(b))
-		if gemini := geminiRefusedLevel(b) != ""; (e == "none" || e == "minimal") && (effortLevelsNamed.Match(b) || gemini) {
+		if gemini := wire.GeminiRefusedLevel(b) != ""; (e == "none" || e == "minimal") && (effortLevelsNamed.Match(b) || gemini) {
 			refused := offRefused(model)
 			if gemini || otherOffNamed[e].Match(b) {
 				// the level turned away, not reasoning off: AI Studio
@@ -9292,8 +9293,8 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		if to, ok := s.effortClamp(p, model, e, res.StatusCode, b); ok {
 			if nb := withBodyEffort(proto, body, to); !bytes.Equal(nb, body) {
 				body = nb
-				if at, _ := r.Context().Value(wireAtKey{}).(*wireAt); at != nil {
-					at.effort, at.set = to, true
+				if at, _ := r.Context().Value(wire.SentAtKey{}).(*wire.SentAt); at != nil {
+					at.Effort, at.Set = to, true
 				}
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
 					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
@@ -9355,11 +9356,11 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		res.Body = io.NopCloser(bytes.NewReader(b))
 		// Sonnet 5.5 by a name thinkingOffAsTaken doesn't know asks for
 		// between_tools in place of disabled (#1454)
-		if nb, ok := withBetweenTools(body); ok && asksBetweenTools.Match(b) {
+		if nb, ok := withBetweenTools(body); ok && wire.AsksBetweenTools.Match(b) {
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
 				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
-		} else if nb, ok := withoutThinkingOff(body); ok && refusesThinkingOff(b) {
+		} else if nb, ok := wire.WithoutThinkingOff(body); ok && refusesThinkingOff(b) {
 			s.markUnfit(p.ID, offRefused(model), proto)
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
 				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
@@ -9373,7 +9374,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
 				return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 			}
-		} else if nb, ok := withoutSampling(body); ok && samplingDeprecated.Match(b) {
+		} else if nb, ok := withoutSampling(body); ok && wire.SamplingDeprecated.Match(b) {
 			// a Claude by a name samplingAsTaken doesn't know refusing
 			// temperature, top_p or top_k (#1454)
 			if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(nb), r.Header); err != nil {
@@ -9498,7 +9499,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		whole = &chatWhole{names: chatToolNames(body)}
 	}
 	var sigs *sigTidy
-	if proto == provider.Chat && (sse || whole != nil || geminiCompat(p.VendorHost(), model)) {
+	if proto == provider.Chat && (sse || whole != nil || wire.GeminiCompat(p.VendorHost(), model)) {
 		// a call a Chat upstream signed, Gemini's API or a relay serving
 		// Gemini under any host (Mamba_asr on X): its id carries the
 		// signature, which goes back to that upstream (chatCallSignatures).
@@ -10145,7 +10146,7 @@ func streamFailureAt(proto provider.Protocol, msg string, tail respTail) []byte 
 		v = map[string]any{"error": map[string]any{"message": msg, "type": "api_error"}}
 	case provider.Responses:
 		name = "response.failed"
-		id := cmp.Or(tail.id, "resp_"+newID())
+		id := cmp.Or(tail.id, "resp_"+wire.NewID())
 		created := tail.created
 		if created <= 0 {
 			created = time.Now().Unix()
@@ -10343,7 +10344,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 	// request with it, to go back to when it wasn't; tried once
 	var withImage *Request
 	imageTried := false
-	// Gemini's thinking levels turned away this time (geminiRefusedLevel)
+	// Gemini's thinking levels turned away this time (wire.GeminiRefusedLevel)
 	var levelsRefused []string
 	// the request before #176 asked it without reasoning, and the tools
 	// refusal that made it ask (toolsWithoutEffort): none turned away too,
@@ -10453,11 +10454,11 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			r := *req
 			r.Metadata, req = nil, &r
 		}
-		if want := to == provider.Chat && geminiCompat(p.VendorHost(), model) && s.fits(p.ID, thinkingConfigRefused(model), to); want != req.GeminiCompat {
+		if want := to == provider.Chat && wire.GeminiCompat(p.VendorHost(), model) && s.fits(p.ID, wire.ThinkingConfigRefused(model), to); want != req.GeminiCompat {
 			r := *req
 			r.GeminiCompat, req = want, &r
 		}
-		if refused := to == provider.Chat && geminiCompat(p.VendorHost(), model) && !s.fits(p.ID, googleFieldsRefused(model), to); refused != req.googleRefused {
+		if refused := to == provider.Chat && wire.GeminiCompat(p.VendorHost(), model) && !s.fits(p.ID, wire.GoogleFieldsRefused(model), to); refused != req.googleRefused {
 			// a backend that said it takes no google field: its tool
 			// calls go without Gemini's signatures (#7935)
 			r := *req
@@ -10474,7 +10475,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 					r := *req
 					r.OffLevel, req = l, &r
 				}
-			} else if e := ir.FitEffort(req.Effort, levels); (slices.Contains(gemini4Levels, req.Effort) || req.Effort == "max") && e != req.Effort {
+			} else if e := ir.FitEffort(req.Effort, levels); (slices.Contains(wire.Gemini4Levels, req.Effort) || req.Effort == "max") && e != req.Effort {
 				r := *req
 				r.Effort, req = e, &r
 			}
@@ -10567,9 +10568,9 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		}
 		// a relay's effort family goes as the id of the effort the
 		// request was built at (effort_variants.go)
-		wire := provider.UpstreamNameAsIn(wires, p.ID, model, p.SentIDAt(model, req.Effort))
+		upModel := provider.UpstreamNameAsIn(wires, p.ID, model, p.SentIDAt(model, req.Effort))
 		sent := req
-		if dropsBillingLine(p, to, model, wire) && claude.BillingHeader.MatchString(req.System) {
+		if dropsBillingLine(p, to, model, upModel) && claude.BillingHeader.MatchString(req.System) {
 			// Claude Code's billing line, which changes every turn, as the
 			// first words of another API's prompt or a vendor's model's:
 			// its prompt cache missed from the first byte (#1600,
@@ -10596,12 +10597,12 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		if to == provider.Chat && (p.VendorPreset() == "mistral" || p.VendorHost() == "api.mistral.ai") {
 			// an earlier turn's reasoning, which the build replays in
 			// reasoning_content for a model whose name says DeepSeek
-			// wherever it is served (chatReplaysReasoning), and Mistral
+			// wherever it is served (wire.ChatReplaysReasoning), and Mistral
 			// turns that field away (#494): the thinking part it takes,
 			// as the relayed route converts it. The Chat route alone had
 			// it; every follow-up of a Codex tool loop was refused, 422
 			// extra_forbidden (#4906)
-			body = mistralThinking(body)
+			body = wire.MistralThinking(body)
 			body = picture.MistralLimit(body)
 		}
 		if to == provider.Responses && !keepsLoneNone(p) {
@@ -10651,8 +10652,8 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		// (search_deepseek.go), sharing the passthrough rule after thinking
 		// adjustments; skip if the client scoped web_search by domain
 		deepseekSwapped := false
-		if !sent.WebSearchScoped && !deepseekRetried && s.fits(p.ID, websearch.DeepSeekRefused(model), to) && (wire == model || s.fits(p.ID, websearch.DeepSeekRefused(wire), to)) {
-			body, deepseekSwapped = withDeepSeekWebTools(ctx, p, to, wire, body)
+		if !sent.WebSearchScoped && !deepseekRetried && s.fits(p.ID, websearch.DeepSeekRefused(model), to) && (upModel == model || s.fits(p.ID, websearch.DeepSeekRefused(upModel), to)) {
+			body, deepseekSwapped = withDeepSeekWebTools(ctx, p, to, upModel, body)
 		}
 		// a Gemini 3 or later on an Anthropic or Chat relay is asked a
 		// thinking level, never a budget (gemini_level_body.go)
@@ -10663,14 +10664,14 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			// not the model magpie knows. It is built from what goes
 			// (sent), the billing line left out as for buildFor
 			body = codeAssistBody(p, sent, model, wires)
-		} else if wire != model {
+		} else if upModel != model {
 			// the vendor's own name for the model goes in the model field
 			// and nowhere else: everything above shaped the request from
 			// the model magpie knows, which is what those decisions are
 			// about
-			body = fastjson.WithModel(body, wire)
+			body = fastjson.WithModel(body, upModel)
 		}
-		path := upstreamPath(p, to, model, wire)
+		path := upstreamPath(p, to, model, upModel)
 		if req.Resume && to == provider.Chat && chatPrefill(p.VendorHost(), model) == "prefix" {
 			// DeepSeek serves its prefix mode under /beta, beside the /v1
 			// the base carries
@@ -10686,7 +10687,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		}
 		// the name it goes out as, for ${modelProvider} and ${modelName}
 		// in the user's headers (modelparts.go)
-		fctx = provider.WithSentName(fctx, p.ID, wire)
+		fctx = provider.WithSentName(fctx, p.ID, upModel)
 		res, err := s.forward(fctx, p, to, model, path, p.Prepare(body), in)
 		if err != nil || res.StatusCode < 400 {
 			if dropped && err == nil {
@@ -10700,8 +10701,8 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			if deepseekRetried && err == nil {
 				// DeepSeek turned away the swapped web tools: stay on web_search_20250305
 				s.markUnfit(p.ID, websearch.DeepSeekRefused(model), to)
-				if wire != model {
-					s.markUnfit(p.ID, websearch.DeepSeekRefused(wire), to)
+				if upModel != model {
+					s.markUnfit(p.ID, websearch.DeepSeekRefused(upModel), to)
 				}
 			}
 			return res, to, err
@@ -10763,7 +10764,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			continue
 		}
 		if to == provider.Anthropic && res.StatusCode == http.StatusBadRequest &&
-			samplingDeprecated.Match(b) && (req.Temp != nil || req.TopP != nil) {
+			wire.SamplingDeprecated.Match(b) && (req.Temp != nil || req.TopP != nil) {
 			// a Claude by a name samplingAsTaken can't read refuses the
 			// sampling a Chat or Responses client sent (#1454): asked once
 			// more without it, as a relayed request is
@@ -10796,12 +10797,12 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 				// takes the model only with (Claude Desktop's check, a
 				// title): asked again thinking at its least, and so from
 				// then on
-				s.markThinkingNeeded(p, to, model, wire)
+				s.markThinkingNeeded(p, to, model, upModel)
 				continue
 			}
 		}
 		if req.GeminiCompat && res.StatusCode == http.StatusBadRequest {
-			if l := geminiRefusedLevel(b); l != "" {
+			if l := wire.GeminiRefusedLevel(b); l != "" {
 				// a thinking level the model hasn't, turned away: Gemini's
 				// fields were taken (not refusesThinkingConfig), and the
 				// model is asked again at the nearest level it has left,
@@ -10832,19 +10833,19 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			// doesn't take google, or Google changing them): asked as
 			// before, with reasoning_effort, and not sent them again for
 			// this model
-			s.markUnfit(p.ID, thinkingConfigRefused(model), to)
+			s.markUnfit(p.ID, wire.ThinkingConfigRefused(model), to)
 			if refusesGoogleFields(res.StatusCode, b) {
 				// no google field at all, the signatures in tool calls
 				// neither (#7935): asked again without them too
-				s.markUnfit(p.ID, googleFieldsRefused(model), to)
+				s.markUnfit(p.ID, wire.GoogleFieldsRefused(model), to)
 			}
 			continue
 		}
-		if to == provider.Chat && !req.googleRefused && geminiCompat(p.VendorHost(), model) && fastjson.BodyHas(body, `"extra_content"`) && refusesGoogleFields(res.StatusCode, b) {
+		if to == provider.Chat && !req.googleRefused && wire.GeminiCompat(p.VendorHost(), model) && fastjson.BodyHas(body, `"extra_content"`) && refusesGoogleFields(res.StatusCode, b) {
 			// the tool calls' extra_content.google turned away on a turn
 			// that sent no thinking_config to learn it from (#7935):
 			// asked again without, and not sent it again for this model
-			s.markUnfit(p.ID, googleFieldsRefused(model), to)
+			s.markUnfit(p.ID, wire.GoogleFieldsRefused(model), to)
 			continue
 		}
 		if badRequest(res.StatusCode) && s.fits(p.ID, historyToolsRefused, to) {
@@ -10913,7 +10914,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 				continue
 			}
 		}
-		if offEffort(req.Effort) && res.StatusCode == http.StatusBadRequest && (effortLevelsNamed.Match(b) || p.IsVertex() && geminiRefusedLevel(b) != "") {
+		if offEffort(req.Effort) && res.StatusCode == http.StatusBadRequest && (effortLevelsNamed.Match(b) || p.IsVertex() && wire.GeminiRefusedLevel(b) != "") {
 			// reasoning turned off, which the model refuses naming the
 			// levels it takes (Command Code's `expected one of "low"|…`
 			// for Claude Code's auto mode classifier, #394), or Vertex AI
@@ -10968,7 +10969,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 				continue
 			}
 		}
-		if res.StatusCode == http.StatusBadRequest && (signaturesReach(p, to, model) || to == provider.Chat && signsOwn(req, p.ID)) && signatureRefused.Match(b) {
+		if res.StatusCode == http.StatusBadRequest && (wire.SignaturesReach(p, to, model) || to == provider.Chat && signsOwn(req, p.ID)) && wire.SignatureRefused.Match(b) {
 			// a signature Google won't take (a client changed it, or
 			// another provider gave it before magpie noted whose it was):
 			// the calls waved through instead, for this request
@@ -11083,11 +11084,11 @@ var effortRequired = lazyre.New(`(?i)reasoning[ _.]?effort\W+(?:is\s+)?(?:requir
 
 // needsReasoning is b turning effort away as effortRequired does, or,
 // for reasoning asked off (none, minimal), in the words of a model that
-// always thinks (alwaysThinks), which name no levels: Kimi Code's K3.1
+// always thinks (wire.AlwaysThinks), which name no levels: Kimi Code's K3.1
 // Pro answers a Chat request's none "K3.1 Pro does not support disabled
 // thinking mode" as its Messages endpoint does (#3739).
 func needsReasoning(effort string, b []byte) bool {
-	return effortRequired.Match(b) || offEffort(effort) && alwaysThinks.Match(wordsOf(b))
+	return effortRequired.Match(b) || offEffort(effort) && wire.AlwaysThinks.Match(wordsOf(b))
 }
 
 // OpenRouter rejects an explicit reasoning-off request for some endpoints.
@@ -11574,19 +11575,19 @@ func (s *Server) withoutRefused(providerID string, proto provider.Protocol, body
 		return body
 	}
 	var ms []string
-	for _, f := range messageReasoning {
+	for _, f := range wire.MessageReasoning {
 		if !s.fits(providerID, messageField(f), proto) {
 			ms = append(ms, f)
 		}
 	}
-	return withoutMessageReasoning(body, ms)
+	return wire.WithoutMessageReasoning(body, ms)
 }
 
 // messageField is the name a field of a request's messages is remembered
 // under in unfit once a provider has refused it.
 func messageField(f string) string { return "messages[]." + f }
 
-// refusedInMessages lists the thinking fields (messageReasoning) an
+// refusedInMessages lists the thinking fields (wire.MessageReasoning) an
 // upstream turned a Chat request away for where its messages carry them:
 // extra_forbidden located in the messages, as Mistral's loc ["body",
 // "messages",2,"assistant","reasoning_content"] (#494), or one named at a
@@ -11620,7 +11621,7 @@ func refusedInMessages(status int, msg, body []byte) []string {
 					loc = loc[1:]
 				}
 				f, _ := loc[len(loc)-1].(string)
-				if loc[0] == "messages" && slices.Contains(messageReasoning, f) && !slices.Contains(out, f) &&
+				if loc[0] == "messages" && slices.Contains(wire.MessageReasoning, f) && !slices.Contains(out, f) &&
 					fastjson.BodyHas(body, `"`+f+`"`) {
 					out = append(out, f)
 				}
@@ -11723,11 +11724,11 @@ var cacheControlField = []byte("cache_control")
 func parseTranslated(p provider.Provider, from, to provider.Protocol, body []byte, advised bool) (*Request, error) {
 	if from == provider.Responses && oneCallARound(p) {
 		// the searches magpie ran for agy-cli's model are left out: put
-		// back as a call and its result (searchRoundsBack), a result
+		// back as a call and its result (wire.SearchRoundsBack), a result
 		// last in the history was read as the answer to a call agy-cli
 		// holds live, and no call of its has a ws_… id, so the next turn
 		// was refused 409 (#7264)
-		body = withoutSearchCalls(body)
+		body = wire.WithoutSearchCalls(body)
 	}
 	if from == provider.Anthropic && to == provider.Anthropic && fastjson.BodyHasBytes(body, cacheControlField) {
 		if req, err := readAdvised(body, true, false, advised); err == nil {
@@ -12306,7 +12307,7 @@ func buildFor(p provider.Provider, proto provider.Protocol, r *Request, model st
 		c.signer = p.ID
 		r = &c
 	}
-	out, err := build(proto, r, model, buildHost(p), p.RejectsTemperature(model))
+	out, err := build(proto, r, model, wire.BuildHost(p), p.RejectsTemperature(model))
 	if err == nil && proto == provider.Responses {
 		// Mistral's takes only the values its schema has room for
 		// (mistral_responses.go)
@@ -12324,12 +12325,12 @@ func build(proto provider.Protocol, r *Request, model, host string, rejectTemp b
 	case provider.Gemini:
 		return buildGemini(r, model)
 	}
-	replay := anthropicReplaysThinking(host, model)
+	replay := wire.AnthropicReplaysThinking(host, model)
 	out := anthropicBody(r, model, host, replay)
 	if replay {
 		// a tool call with no thinking before it, which DeepSeek turns
 		// the whole request away for (#1611)
-		out = withThinkingOnToolTurns(out)
+		out = wire.WithThinkingOnToolTurns(out)
 	}
 	if r.Fast && host == "api.anthropic.com" && provider.ClaudeFast(model) {
 		// Claude's fast mode, on the models that have it (its beta header
@@ -12560,14 +12561,14 @@ func render(proto provider.Protocol, res ir.Result, r *Request) []byte {
 	res = unfencedResult(res, r)
 	switch proto {
 	case provider.Chat:
-		return renderChat(res, model)
+		return wire.RenderChat(res, model)
 	case provider.Responses:
 		return renderResponses(res, model, r.Namespaced)
 	case provider.Gemini:
 		if r.hideThoughts {
 			res.Parts = slices.DeleteFunc(slices.Clone(res.Parts), func(p ir.Part) bool { return p.Kind == ir.Thinking })
 		}
-		return renderGemini(res, model)
+		return wire.RenderGemini(res, model)
 	}
 	return renderAnthropic(res, model)
 }
@@ -12668,7 +12669,7 @@ func rewriteModelHeld(body []byte, model string) ([]byte, func()) {
 	return out, fastjson.HoldScoped(out, pre)
 }
 
-// rewriteModelAndThinkingOffHeld applies fastjson.WithModel and thinkingOffUnlessAsked
+// rewriteModelAndThinkingOffHeld applies fastjson.WithModel and wire.ThinkingOffUnlessAsked
 // in a single allocation when body is a held long JSON object that needs both.
 func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) {
 	if len(body) < fastjson.MemoMin {
@@ -12695,14 +12696,14 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 				val := raw[m.V0:m.V1]
 				if len(val) >= 2 && val[0] == '"' {
 					if s, ok := fastjson.StringBytes(val); ok && string(s) == model {
-						return thinkingOffUnlessAskedHeld(body)
+						return wire.ThinkingOffUnlessAskedHeld(body)
 					}
 					b := bytes.TrimRight(body, " \t\r\n")
 					if len(b) >= 2 && b[len(b)-1] == '}' {
 						name, _ := json.Marshal(model)
 						idx := lead + m.V0
 						needComma := len(members) > 0
-						extra := len(thinkingOffSuffix)
+						extra := len(wire.ThinkingOffSuffix)
 						if needComma {
 							extra++
 						}
@@ -12714,7 +12715,7 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 							out = append(out, ',')
 						}
 						kStart := len(out)
-						out = append(out, thinkingOffSuffix...)
+						out = append(out, wire.ThinkingOffSuffix...)
 						shifted := fastjson.ShiftSpans(members, m.V0, len(val), len(name))
 						ks := kStart - lead
 						ke := ks + len(`"thinking"`)
@@ -12752,12 +12753,12 @@ func rewriteModelAndThinkingOffShort(body []byte, model string) ([]byte, bool) {
 	}
 	name, _ := json.Marshal(model)
 	// the model's member is there, so the object is never empty: a comma
-	out := make([]byte, 0, len(b)-len(v.Raw)+len(name)+len(thinkingOffSuffix))
+	out := make([]byte, 0, len(b)-len(v.Raw)+len(name)+len(wire.ThinkingOffSuffix))
 	out = append(out, b[:v.Index]...)
 	out = append(out, name...)
 	out = append(out, b[end:len(b)-1]...)
 	out = append(out, ',')
-	return append(out, thinkingOffSuffix...), true
+	return append(out, wire.ThinkingOffSuffix...), true
 }
 
 // developerAsSystem turns "developer" messages into "system" ones. Agents
@@ -13369,9 +13370,9 @@ func (s *Server) geminiLevels(p provider.Provider, model string, to provider.Pro
 		return levels
 	}
 	if geminiGeneration(strings.ToLower(model)) >= 4 {
-		return left(gemini4Levels)
+		return left(wire.Gemini4Levels)
 	}
-	return left(gemini3Levels)
+	return left(wire.Gemini3Levels)
 }
 
 // offRefused is how unfit remembers a provider refusing reasoning turned
@@ -13489,7 +13490,7 @@ func bodyEffort(proto provider.Protocol, body []byte) string {
 	case proto == provider.Anthropic && v.OutputConfig != nil:
 		return v.OutputConfig.Effort
 	case proto == provider.Gemini:
-		return geminiBodyEffort(body)
+		return wire.GeminiBodyEffort(body)
 	}
 	return ""
 }

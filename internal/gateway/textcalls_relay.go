@@ -8,6 +8,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // responsesTextCalls does what textCallTidy does in a Responses reply
@@ -353,7 +354,7 @@ func (t *responsesTextCalls) completed(ev, data []byte) []byte {
 	t.pending, t.held, t.holding = "", "", false
 	t.textDone, t.partDone, t.itemDone = nil, nil, nil
 	for _, c := range calls {
-		id, callID := "fc_"+newID(), "call_"+newID()
+		id, callID := "fc_"+wire.NewID(), "call_"+wire.NewID()
 		item := map[string]any{"type": "function_call", "id": id, "call_id": callID,
 			"name": c.Name, "arguments": string(c.Args), "status": "completed"}
 		out = append(out, t.send("response.output_item.added", map[string]any{"output_index": next,
@@ -476,8 +477,8 @@ func (t *responsesTextCalls) whole(b []byte) []byte {
 		}
 		part["text"] = s[:at] + rest
 		for _, c := range calls {
-			out = append(out, map[string]any{"type": "function_call", "id": "fc_" + newID(),
-				"call_id": "call_" + newID(), "name": c.Name, "arguments": string(c.Args), "status": "completed"})
+			out = append(out, map[string]any{"type": "function_call", "id": "fc_" + wire.NewID(),
+				"call_id": "call_" + wire.NewID(), "name": c.Name, "arguments": string(c.Args), "status": "completed"})
 		}
 	}
 	reply["output"] = out

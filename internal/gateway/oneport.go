@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // Front is what the gateway's own listener serves: Handler behind
@@ -17,9 +18,9 @@ import (
 func (s *Server) Front() http.Handler {
 	// the goroutine dump ahead of lanGuard too, whose allow list reads
 	// settings.json under its lock (dumpFirst)
-	// (socketEntry: a socket's turns go through all of it again)
+	// (wire.SocketEntry: a socket's turns go through all of it again)
 	s.frontOnce.Do(func() {
-		gw := socketEntry(s.dumpFirst(lanGuard(s.Handler())))
+		gw := wire.SocketEntry(s.dumpFirst(lanGuard(s.Handler())))
 		if s.mounted == nil {
 			s.front = gw
 			return

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -114,7 +115,7 @@ func TestToolImagesFollowToolMessagesNoFollowingUser(t *testing.T) {
 		{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read","arguments":"{}"}}]},
 		{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"read"},{"type":"image_url","image_url":{"url":"x"}}]}
 	]}`)
-	got := sentMessages(t, toolImagesFollowToolMessages(body))
+	got := sentMessages(t, wire.ToolImagesFollowToolMessages(body))
 	want := []string{
 		`{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read","arguments":"{}"}}]}`,
 		`{"role":"tool","tool_call_id":"call_1","content":"read\n\n[The tool returned an image; it follows in the next message.]"}`,
@@ -129,7 +130,7 @@ func TestToolImagesFollowToolMessagesNoFollowingUser(t *testing.T) {
 
 	kept := []byte(`{"model":"m","messages":[{"role":"tool","tool_call_id":"call_1","content":[
 		{"type":"image_url","image_url":{"url":"x"},"cache_control":{"type":"ephemeral"}}]}]}`)
-	if out := toolImagesFollowToolMessages(kept); !bytes.Equal(out, kept) {
+	if out := wire.ToolImagesFollowToolMessages(kept); !bytes.Equal(out, kept) {
 		t.Fatalf("a marked image part was rewritten: %s", out)
 	}
 }
@@ -143,7 +144,7 @@ func TestToolImagesMergeIntoUserArray(t *testing.T) {
 		{"role":"user","content":[
 			{"type":"text","text":"compare"},{"type":"image_url","image_url":{"url":"y"}}]}
 	]}`)
-	got := sentMessages(t, toolImagesFollowToolMessages(body))
+	got := sentMessages(t, wire.ToolImagesFollowToolMessages(body))
 	want := []string{
 		`{"role":"tool","tool_call_id":"call_1","content":"[The tool returned an image; it follows in the next message.]"}`,
 		`{"role":"user","content":[
@@ -153,7 +154,7 @@ func TestToolImagesMergeIntoUserArray(t *testing.T) {
 			{"type":"image_url","image_url":{"url":"y"}}]}`,
 	}
 	if len(got) != len(want) {
-		t.Fatalf("sent %s", toolImagesFollowToolMessages(body))
+		t.Fatalf("sent %s", wire.ToolImagesFollowToolMessages(body))
 	}
 	for i, w := range want {
 		sameJSON(t, got[i], w)
@@ -163,7 +164,7 @@ func TestToolImagesMergeIntoUserArray(t *testing.T) {
 func TestToolImagesWithMultilineContent(t *testing.T) {
 	body := []byte(`{"messages":[{"role":"tool","tool_call_id":"shot","content" :
 		[{"type":"image_url","image_url":{"url":"image.png"}}]}]}`)
-	got := sentMessages(t, toolImagesFollowToolMessages(body))
+	got := sentMessages(t, wire.ToolImagesFollowToolMessages(body))
 	if len(got) != 2 {
 		t.Fatalf("want tool followed by user, got %s", got)
 	}
@@ -176,7 +177,7 @@ func TestToolImagesWithMultilineContent(t *testing.T) {
 // byte as the client sent it.
 func TestToolImagesLeaveTheRestAlone(t *testing.T) {
 	two := []byte(`{"messages":[{"role":"tool","tool_call_id":"c","content":[{"type":"image_url","image_url":{"url":"a"}},{"type":"image_url","image_url":{"url":"b"}}]}]}`)
-	got := sentMessages(t, toolImagesFollowToolMessages(two))
+	got := sentMessages(t, wire.ToolImagesFollowToolMessages(two))
 	if len(got) != 2 {
 		t.Fatalf("sent %s", got)
 	}
@@ -186,7 +187,7 @@ func TestToolImagesLeaveTheRestAlone(t *testing.T) {
 		`{"model":"m", "messages":[{"role":"assistant","content":null,"tool_calls":[{"id":"c","type":"function","function":{"name":"read","arguments":"{}"}}]},
 			{"role":"tool","tool_call_id":"c","content":"text \"image_url\" only"},{"role":"user","content":[{"type":"image_url","image_url":{"url":"x"}}]}]}`,
 	} {
-		if out := toolImagesFollowToolMessages([]byte(body)); string(out) != body {
+		if out := wire.ToolImagesFollowToolMessages([]byte(body)); string(out) != body {
 			t.Errorf("rewritten:\n%s\nto\n%s", body, out)
 		}
 	}
@@ -234,7 +235,7 @@ func TestChatRelayTextPartsAsString(t *testing.T) {
 // around the lists joined stays as sent.
 func TestTextPartsAsStringOnlyPlainText(t *testing.T) {
 	clean := []byte(`{"model":"m","messages":[{"role":"user","content":"a <b> & c"},{"role":"assistant","content":"x","n":1.50}]}`)
-	if got := textPartsAsString(clean); !bytes.Equal(got, clean) {
+	if got := wire.TextPartsAsString(clean); !bytes.Equal(got, clean) {
 		t.Fatalf("a clean body was rewritten: %s", got)
 	}
 	for _, kept := range []string{
@@ -247,13 +248,13 @@ func TestTextPartsAsStringOnlyPlainText(t *testing.T) {
 		`[]`,
 	} {
 		body := []byte(`{"model":"m","messages":[{"role":"user","content":` + kept + `}]}`)
-		if got := textPartsAsString(body); !bytes.Equal(got, body) {
+		if got := wire.TextPartsAsString(body); !bytes.Equal(got, body) {
 			t.Errorf("%s was rewritten: %s", kept, got)
 		}
 	}
 	body := []byte(`{"model":"m","temperature":0.70,"messages":[{"role":"user","content": [{"type":"text","text":"a <b>"}]},{"role":"user","content":[{"type":"image_url","image_url":{"url":"x"}}]},{"role":"user","content":[{"type":"text","text":"b"},{"type":"text","text":"c"}],"name":"u"}],"stream":true}`)
 	want := `{"model":"m","temperature":0.70,"messages":[{"role":"user","content": "a <b>"},{"role":"user","content":[{"type":"image_url","image_url":{"url":"x"}}]},{"role":"user","content":"b\nc","name":"u"}],"stream":true}`
-	if got := textPartsAsString(body); string(got) != want {
+	if got := wire.TextPartsAsString(body); string(got) != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }
@@ -278,7 +279,7 @@ func TestChatRewritesLeaveToolOutputsUnread(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		f    func([]byte) []byte
-	}{{"textPartsAsString", textPartsAsString}, {"toolImagesFollowToolMessages", toolImagesFollowToolMessages}} {
+	}{{"textPartsAsString", wire.TextPartsAsString}, {"toolImagesFollowToolMessages", wire.ToolImagesFollowToolMessages}} {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)

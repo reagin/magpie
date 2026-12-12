@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -101,12 +102,12 @@ func TestDevinReasoningWithoutPlaceholder(t *testing.T) {
 	}
 	for host, want := range map[string][]any{
 		"devin":                    {"first", nil},
-		"api.deepseek.com":         {"first", noReasoning},
-		provider.CommandCodePlanID: {"first", noReasoning},
-		"qoder":                    {"first", noReasoning},
-		"qoder-cn":                 {"first", noReasoning},
-		"api.moonshot.cn":          {"first", noReasoning},
-		"api.kimi.com":             {"first", noReasoning},
+		"api.deepseek.com":         {"first", wire.NoReasoning},
+		provider.CommandCodePlanID: {"first", wire.NoReasoning},
+		"qoder":                    {"first", wire.NoReasoning},
+		"qoder-cn":                 {"first", wire.NoReasoning},
+		"api.moonshot.cn":          {"first", wire.NoReasoning},
+		"api.kimi.com":             {"first", wire.NoReasoning},
 		"api.openai.com":           {nil, nil},
 		"cursor":                   {nil, nil},
 	} {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/websearch"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // A page magpie's web_fetch read for the model in a Claude subscription's
@@ -27,7 +28,7 @@ import (
 // real web_fetch of Anthropic's in the same history goes on as it came.
 
 // fetchCardID is a new web_fetch card's id.
-func fetchCardID() string { return websearch.FetchCardMark + newID() }
+func fetchCardID() string { return websearch.FetchCardMark + wire.NewID() }
 
 // fetchCardEvent is the card of the web_fetch a asked, which answered got
 // or failed with err.

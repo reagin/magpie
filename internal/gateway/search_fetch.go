@@ -22,6 +22,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/budget"
@@ -99,8 +100,8 @@ func clientOffersFetch(req *Request, from provider.Protocol, body []byte) bool {
 			return true
 		}
 	}
-	if from == provider.Anthropic && hasDeferredTools(body) {
-		for _, t := range gjson.GetBytes(withoutDeferredTools(body), "tools").Array() {
+	if from == provider.Anthropic && wire.HasDeferredTools(body) {
+		for _, t := range gjson.GetBytes(wire.WithoutDeferredTools(body), "tools").Array() {
 			typ := t.Get("type").String()
 			if typ != "" && typ != "custom" && !t.Get("input_schema").Exists() {
 				continue

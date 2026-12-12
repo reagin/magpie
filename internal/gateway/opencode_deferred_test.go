@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -88,7 +89,7 @@ func TestDeferredInlineDefinitionPreserved(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := `{"model":"m"` + tc.tools + `,"messages":[{"role":"user","content":[` + inlineFeedback + `]},` + ccSearchResult + `,{"role":"user","content":[` + inlineFeedback + `,{"type":"text","text":"continue"}]}]}`
-			got := string(withoutDeferredTools([]byte(body)))
+			got := string(wire.WithoutDeferredTools([]byte(body)))
 			if tools := gjson.Get(got, "tools").Array(); len(tools) != 1 || !reflect.DeepEqual(tools[0].Value(), gjson.Parse(tc.want).Value()) {
 				t.Fatalf("tools lost or duplicated: %s", got)
 			}

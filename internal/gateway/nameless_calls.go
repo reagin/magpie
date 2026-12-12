@@ -6,6 +6,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // A tool call that names no function runs nowhere, so it is no call. An
@@ -173,13 +174,13 @@ func namelessResult(res ir.Result) ir.Result {
 }
 
 // callSignature is the Gemini thought signature a call's id carries
-// (signedID), or "" for an id that carries none, as every other vendor's
+// (wire.SignedID), or "" for an id that carries none, as every other vendor's
 // does.
 func callSignature(id string) string {
-	if !strings.Contains(id, sigMark) {
+	if !strings.Contains(id, wire.SigMark) {
 		return ""
 	}
-	_, sig := unsignedID(id)
+	_, sig := wire.UnsignedID(id)
 	return sig
 }
 
@@ -191,17 +192,17 @@ func handedSignature(id, sig string) string {
 	if sig == "" || callSignature(id) != "" {
 		return id
 	}
-	return signedID(id, sig)
+	return wire.SignedID(id, sig)
 }
 
 // signatureTail is the end of a call's id that carries its Gemini
-// signature (signedID's mark and what follows), to go on another call's
+// signature (wire.SignedID's mark and what follows), to go on another call's
 // id as it is; "" for an id that carries none.
 func signatureTail(id string) string {
-	if !strings.Contains(id, sigMark) {
+	if !strings.Contains(id, wire.SigMark) {
 		return ""
 	}
-	own, sig := unsignedID(id)
+	own, sig := wire.UnsignedID(id)
 	if sig == "" {
 		return ""
 	}
@@ -466,13 +467,13 @@ func namelessChatCallsOut(body []byte) []byte {
 			}
 			if namesNothing(cl.Function.Name) {
 				if tail == "" && extra == nil {
-					if tail = signatureTail(cl.ID); tail == "" && googleSignature(cl.Extra) != "" {
+					if tail = signatureTail(cl.ID); tail == "" && wire.GoogleSignature(cl.Extra) != "" {
 						extra = cl.Extra
 					}
 				}
 				continue
 			}
-			if (tail != "" || extra != nil) && callSignature(cl.ID) == "" && googleSignature(cl.Extra) == "" {
+			if (tail != "" || extra != nil) && callSignature(cl.ID) == "" && wire.GoogleSignature(cl.Extra) == "" {
 				switch {
 				case tail != "" && cl.ID != "":
 					renamed[cl.ID] = cl.ID + tail

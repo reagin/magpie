@@ -7,7 +7,7 @@ package gateway
 // protocol and headers that came back. Recent calls and the Routing page
 // open them beside the bodies, and the request archive keeps them.
 //
-// They cost a request one map copy each way, at most headerTriesMost of
+// They cost a request one map copy each way, at most wire.HeaderTriesMost of
 // them: nothing is masked, sorted or written as it goes. The secrets are
 // taken out only when they are read (CallHeaders), by what each header is
 // (redact.ScrubHeader): Authorization, x-api-key, cookies, any *-Token,
@@ -23,37 +23,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// headerTriesMost is how many upstream requests a call keeps the headers
-// of: the first ones, then a count of the rest.
-const headerTriesMost = 8
 
 // headerLog is one call's headers, as they went: the client's, and each
 // upstream request's.
 type headerLog struct {
 	mu    sync.Mutex
 	in    http.Header
-	tries []headerTry
+	tries []wire.HeaderTry
 	more  int
 }
-
-type headerTry struct {
-	method string
-	url    *url.URL
-	sent   http.Header
-	plugin string // the plugin the request was handed to, "" for a vendor's address
-	start  time.Time
-	took   time.Duration
-	status int
-	proto  string
-	got    http.Header
-	err    string
-}
-
-type headerLogKey struct{}
 
 // headerLogged gives each request a client makes of the gateway a log of
 // its headers, the client's taken now, before a guard takes a key off
@@ -64,18 +46,18 @@ func headerLogged(h http.Handler) http.Handler {
 			h.ServeHTTP(w, r)
 			return
 		}
-		if _, ok := r.Context().Value(headerLogKey{}).(*headerLog); ok {
+		if _, ok := r.Context().Value(wire.HeaderLogKey{}).(*headerLog); ok {
 			h.ServeHTTP(w, r) // a socket's turn, or one handed on inside
 			return
 		}
 		l := &headerLog{in: r.Header.Clone()}
-		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), headerLogKey{}, l)))
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), wire.HeaderLogKey{}, l)))
 	})
 }
 
 // headerLogOf is the log of the call ctx is for, nil when it keeps none.
 func headerLogOf(ctx context.Context) *headerLog {
-	l, _ := ctx.Value(headerLogKey{}).(*headerLog)
+	l, _ := ctx.Value(wire.HeaderLogKey{}).(*headerLog)
 	return l
 }
 
@@ -88,23 +70,23 @@ func upstreamBegins(req *http.Request, plugin string) func(*http.Response, error
 	if l == nil {
 		return func(*http.Response, error) {}
 	}
-	t := headerTry{method: req.Method, url: req.URL, sent: req.Header.Clone(), plugin: plugin, start: time.Now()}
-	if t.sent == nil {
-		t.sent = http.Header{}
+	t := wire.HeaderTry{Method: req.Method, URL: req.URL, Sent: req.Header.Clone(), Plugin: plugin, Start: time.Now()}
+	if t.Sent == nil {
+		t.Sent = http.Header{}
 	}
 	if req.Host != "" && req.URL != nil && req.Host != req.URL.Host {
-		t.sent.Set("Host", req.Host)
+		t.Sent.Set("Host", req.Host)
 	}
 	return func(res *http.Response, err error) {
-		t.took = time.Since(t.start)
+		t.Took = time.Since(t.Start)
 		if err != nil {
-			t.err = err.Error()
+			t.Err = err.Error()
 		} else if res != nil {
-			t.status, t.proto, t.got = res.StatusCode, res.Proto, res.Header.Clone()
+			t.Status, t.Proto, t.Got = res.StatusCode, res.Proto, res.Header.Clone()
 		}
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		if len(l.tries) >= headerTriesMost {
+		if len(l.tries) >= wire.HeaderTriesMost {
 			l.more++
 			return
 		}
@@ -120,54 +102,28 @@ func init() {
 	}
 }
 
-// CallHeaders is a call's headers both ways, every secret taken out.
-type CallHeaders struct {
-	// Request: the client's, as it reached magpie
-	Request map[string][]string `json:"request"`
-	// Upstream: each request magpie sent for it, in order
-	Upstream []UpstreamHeaders `json:"upstream"`
-	// More: the upstream requests past the first headerTriesMost, not kept
-	More int `json:"more,omitempty"`
-}
-
-// UpstreamHeaders is one request magpie sent upstream, and its answer's
-// head.
-type UpstreamHeaders struct {
-	Method string `json:"method"`
-	URL    string `json:"url"`
-	// Plugin: the plugin it was handed to, which sends it on to its
-	// vendor itself, with headers of its own magpie doesn't see
-	Plugin   string              `json:"plugin,omitempty"`
-	Request  map[string][]string `json:"request"`
-	Millis   int64               `json:"ms"`
-	Status   int                 `json:"status,omitempty"`
-	Proto    string              `json:"proto,omitempty"`
-	Response map[string][]string `json:"response,omitempty"`
-	Error    string              `json:"error,omitempty"`
-}
-
 // Headers is c's headers both ways, masked, nil when none were kept (a
 // call from before this, or one magpie made for itself).
-func (c Call) Headers() *CallHeaders {
+func (c Call) Headers() *wire.CallHeaders {
 	return c.headers.masked()
 }
 
-func (l *headerLog) masked() *CallHeaders {
+func (l *headerLog) masked() *wire.CallHeaders {
 	if l == nil {
 		return nil
 	}
 	l.mu.Lock()
-	tries := append([]headerTry(nil), l.tries...)
+	tries := append([]wire.HeaderTry(nil), l.tries...)
 	more := l.more
 	l.mu.Unlock()
 	// kept as each was answered: shown as each went
-	slices.SortStableFunc(tries, func(a, b headerTry) int { return a.start.Compare(b.start) })
-	out := &CallHeaders{Request: scrubHeaders(l.in), Upstream: make([]UpstreamHeaders, 0, len(tries)), More: more}
+	slices.SortStableFunc(tries, func(a, b wire.HeaderTry) int { return a.Start.Compare(b.Start) })
+	out := &wire.CallHeaders{Request: scrubHeaders(l.in), Upstream: make([]wire.UpstreamHeaders, 0, len(tries)), More: more}
 	for _, t := range tries {
-		u := UpstreamHeaders{Method: t.method, URL: scrubURL(t.url), Plugin: t.plugin, Request: scrubHeaders(t.sent),
-			Millis: t.took.Milliseconds(), Status: t.status, Proto: t.proto, Error: redact.Scrub(t.err)}
-		if t.got != nil {
-			u.Response = scrubHeaders(t.got)
+		u := wire.UpstreamHeaders{Method: t.Method, URL: scrubURL(t.URL), Plugin: t.Plugin, Request: scrubHeaders(t.Sent),
+			Millis: t.Took.Milliseconds(), Status: t.Status, Proto: t.Proto, Error: redact.Scrub(t.Err)}
+		if t.Got != nil {
+			u.Response = scrubHeaders(t.Got)
 		}
 		out.Upstream = append(out.Upstream, u)
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -486,7 +487,7 @@ func TestDeferredToldFromSearchRoundsAllFormats(t *testing.T) {
 
 	// Lossless round-trip of Responses magpie_deferred through rUsage.
 	u := ir.Usage{Input: 12, CacheRead: 240, CacheWrite: 6, Output: 25, Deferred: &ir.Usage{Input: 8, CacheRead: 200, CacheWrite: 15, Output: 4}}
-	rb, err := json.Marshal(responsesUsage(u))
+	rb, err := json.Marshal(wire.ResponsesUsage(u))
 	if err != nil {
 		t.Fatal(err)
 	}

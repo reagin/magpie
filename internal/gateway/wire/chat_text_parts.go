@@ -1,4 +1,4 @@
-package gateway
+package wire
 
 import (
 	"encoding/json"
@@ -9,7 +9,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 )
 
-// textPartsAsString turns a Chat request's message content that is a list
+// TextPartsAsString turns a Chat request's message content that is a list
 // of plain text parts ([{"type":"text","text":"…"}]) into the string the
 // parts say, for a request relayed as the client sent it. OpenAI's Chat
 // API takes either for the same text, but a vendor's own OpenAI-compatible
@@ -26,8 +26,8 @@ import (
 // (OpenRouter's Claude cache points) keeps the whole list as it is. Every
 // other byte of the body stays as sent, and a body with no such list
 // comes back as it was.
-func textPartsAsString(body []byte) []byte {
-	if !fastjson.BodyHasBytes(body, contentParts) && !fastjson.BodyHasBytes(body, contentPartsSpace) {
+func TextPartsAsString(body []byte) []byte {
+	if !fastjson.BodyHasBytes(body, ContentParts) && !fastjson.BodyHasBytes(body, ContentPartsSpace) {
 		return body
 	}
 	msgs := fastjson.TopView(body, "messages") // every value kept is copied
@@ -71,7 +71,7 @@ func textPartsAsString(body []byte) []byte {
 	return append(out, body[last:]...)
 }
 
-// toolImagesFollowToolMessages moves image_url parts out of a relayed Chat
+// ToolImagesFollowToolMessages moves image_url parts out of a relayed Chat
 // tool message into a user message after its tool results, as buildChat
 // sends a translated request's (seeLater). OpenAI's Chat API takes text
 // alone in a tool message, and a backend behind OpenCode Go's endpoint
@@ -86,7 +86,7 @@ func textPartsAsString(body []byte) []byte {
 // there. A list with any other part, or a part with any other field (a
 // cache_control mark), stays as it is. A body with no image_url, or none
 // in a tool message, comes back as it was.
-func toolImagesFollowToolMessages(body []byte) []byte {
+func ToolImagesFollowToolMessages(body []byte) []byte {
 	if !fastjson.BodyHas(body, `"image_url"`) {
 		return body
 	}
@@ -309,8 +309,8 @@ func stringAt(v gjson.Result, key string) string {
 
 // isList says whether member key of object m is a list, without reading
 // the member: m.Get(key) unescapes a string whole, so every tool output of
-// a relayed Chat request was copied twice (by toolImagesFollowToolMessages
-// and textPartsAsString) only to be passed by as a string, ~35 MB of a 10 MB
+// a relayed Chat request was copied twice (by ToolImagesFollowToolMessages
+// and TextPartsAsString) only to be passed by as a string, ~35 MB of a 10 MB
 // agent turn (precis1onz on X, in a 512 MiB container). A path through
 // a string ends there unread, and "#" is a list's length.
 func isList(m gjson.Result, key string) bool {

@@ -7,6 +7,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -38,11 +39,11 @@ import (
 // billingLine is a system block that is the billing line and nothing else.
 var billingLine = lazyre.New(`^x-anthropic-billing-header:(\s*[A-Za-z_]+=[^;\s]*;)*\s*$`)
 
-// keepsBillingLine says whether a request for model (wire, the vendor's name
-// for it) asked on to keeps Claude Code's billing line: a Claude model on
-// Anthropic's Messages API.
-func keepsBillingLine(to provider.Protocol, model, wire string) bool {
-	return to == provider.Anthropic && (anthropicModel.MatchString(model) || anthropicModel.MatchString(wire))
+// keepsBillingLine says whether a request for model (upModel, the
+// vendor's name for it) asked on to keeps Claude Code's billing line: a
+// Claude model on Anthropic's Messages API.
+func keepsBillingLine(to provider.Protocol, model, upModel string) bool {
+	return to == provider.Anthropic && (wire.AnthropicModel.MatchString(model) || wire.AnthropicModel.MatchString(upModel))
 }
 
 // dropsBillingLine says whether p's request for model asked on to goes

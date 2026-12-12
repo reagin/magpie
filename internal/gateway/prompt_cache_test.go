@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -177,9 +178,9 @@ func TestAnthropicPromptCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out struct {
-		System []aBlock `json:"system"`
+		System []wire.AnthropicBlock `json:"system"`
 		Tools  []map[string]any
-		Msgs   []struct{ Content []aBlock } `json:"messages"`
+		Msgs   []struct{ Content []wire.AnthropicBlock } `json:"messages"`
 	}
 	b := buildAnthropic(r, "claude-sonnet-5")
 	json.Unmarshal(b, &out)

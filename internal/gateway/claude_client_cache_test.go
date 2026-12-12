@@ -17,6 +17,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -534,7 +535,7 @@ done
 `)
 				up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					body, _ := io.ReadAll(r.Body)
-					var req aRequest
+					var req wire.AnthropicRequest
 					if err := json.Unmarshal(body, &req); err != nil || len(req.Tools) != 1 || !strings.Contains(string(req.Tools[0].CacheControl), `"ephemeral"`) {
 						t.Errorf("API-key member lost the tool mark: %s", body)
 					}

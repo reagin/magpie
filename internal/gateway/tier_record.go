@@ -17,6 +17,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -62,11 +63,11 @@ func tierWord(t string) string {
 }
 
 // noteWireTier leaves, where the request's context has a place for it
-// (wireAt), the tier body goes out to the vendor at: the last request a
+// (wire.SentAt), the tier body goes out to the vendor at: the last request a
 // try sent is the one that answered or failed.
 func noteWireTier(ctx context.Context, to provider.Protocol, body []byte) {
-	if w, _ := ctx.Value(wireAtKey{}).(*wireAt); w != nil {
-		w.tier = bodyTier(to, body)
+	if w, _ := ctx.Value(wire.SentAtKey{}).(*wire.SentAt); w != nil {
+		w.Tier = bodyTier(to, body)
 	}
 }
 

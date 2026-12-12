@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // anthropicTextCalls does what textCallTidy does in a Messages reply
@@ -63,14 +64,8 @@ func (t *anthropicTextCalls) flush() []byte {
 	return append(out, t.release()...)
 }
 
-// messagesEvent is a Messages stream event of v.
-func messagesEvent(typ string, v any) []byte {
-	b, _ := fastjson.MarshalPlain(v)
-	return []byte("event: " + typ + "\ndata: " + string(b) + "\n\n")
-}
-
 func (t *anthropicTextCalls) textDelta(s string) []byte {
-	return messagesEvent("content_block_delta", map[string]any{"type": "content_block_delta", "index": t.idx,
+	return wire.MessagesEvent("content_block_delta", map[string]any{"type": "content_block_delta", "index": t.idx,
 		"delta": map[string]any{"type": "text_delta", "text": s}})
 }
 
@@ -150,7 +145,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 		return append(out, ev...)
 	case "message_delta":
 		var pre []byte
-		if t.holding && !t.native && !hasReview(m["delta"]) {
+		if t.holding && !t.native && !wire.HasReview(m["delta"]) {
 			if calls, rest, ok := parseTextCalls(t.held, t.names); ok {
 				t.held, t.holding = "", false
 				rest = t.pending + rest
@@ -166,7 +161,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 					next, t.startHeld, t.stopHeld = t.idx, nil, nil
 				} else {
 					if t.stopHeld == nil {
-						t.stopHeld = messagesEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": t.idx})
+						t.stopHeld = wire.MessagesEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": t.idx})
 					}
 					pre = append(pre, t.stopHeld...)
 					t.stopHeld = nil
@@ -174,11 +169,11 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 				t.text = false
 				for i, c := range calls {
 					at := next + i
-					pre = append(pre, messagesEvent("content_block_start", map[string]any{"type": "content_block_start", "index": at,
-						"content_block": map[string]any{"type": "tool_use", "id": anthropicOutID(textCallID()), "name": c.Name, "input": map[string]any{}}})...)
-					pre = append(pre, messagesEvent("content_block_delta", map[string]any{"type": "content_block_delta", "index": at,
+					pre = append(pre, wire.MessagesEvent("content_block_start", map[string]any{"type": "content_block_start", "index": at,
+						"content_block": map[string]any{"type": "tool_use", "id": wire.AnthropicOutID(textCallID()), "name": c.Name, "input": map[string]any{}}})...)
+					pre = append(pre, wire.MessagesEvent("content_block_delta", map[string]any{"type": "content_block_delta", "index": at,
 						"delta": map[string]any{"type": "input_json_delta", "partial_json": string(c.Args)}})...)
-					pre = append(pre, messagesEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": at})...)
+					pre = append(pre, wire.MessagesEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": at})...)
 				}
 				t.top = next + len(calls)
 				if len(calls) > 0 {
@@ -186,7 +181,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 					if fastjson.Decode(m["delta"], &delta) == nil && delta != nil {
 						delta["stop_reason"] = json.RawMessage(`"tool_use"`)
 						m["delta"], _ = fastjson.MarshalPlain(delta)
-						return append(append(pre, t.release()...), messagesEvent(typ, m)...)
+						return append(append(pre, t.release()...), wire.MessagesEvent(typ, m)...)
 					}
 				}
 			}
@@ -266,8 +261,8 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 	}
 	for _, c := range calls {
 		content = append(content, map[string]json.RawMessage{
-			"type": json.RawMessage(`"tool_use"`), "id": mustPlain(anthropicOutID(textCallID())),
-			"name": mustPlain(c.Name), "input": c.Args,
+			"type": json.RawMessage(`"tool_use"`), "id": wire.MustPlain(wire.AnthropicOutID(textCallID())),
+			"name": wire.MustPlain(c.Name), "input": c.Args,
 		})
 	}
 	reply["content"], _ = fastjson.MarshalPlain(content)
@@ -279,20 +274,4 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 		return b
 	}
 	return nb
-}
-
-// hasReview reports whether a stream's message_delta delta carries auto
-// mode's review results.
-func hasReview(delta json.RawMessage) bool {
-	var d map[string]json.RawMessage
-	if fastjson.Decode(delta, &d) != nil {
-		return false
-	}
-	_, ok := d["safeguard_results"]
-	return ok
-}
-
-func mustPlain(v any) json.RawMessage {
-	b, _ := fastjson.MarshalPlain(v)
-	return b
 }

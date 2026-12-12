@@ -11,6 +11,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 func TestInterruptedSocketOnlyKeepsDeliveredCalls(t *testing.T) {
@@ -29,11 +30,11 @@ func TestInterruptedSocketOnlyKeepsDeliveredCalls(t *testing.T) {
 		json.RawMessage(`{"type":"reasoning","id":"rs_2"}`),
 		json.RawMessage(`{"type":"message","role":"assistant"}`),
 	}
-	calls := interruptedCalls(items)
+	calls := wire.InterruptedCalls(items)
 	if len(calls) != 2 || string(calls[0]) != string(items[1]) || string(calls[1]) != string(items[3]) {
 		t.Fatalf("interrupted history, want rs_1 and the call: %s", calls)
 	}
-	if got := interruptedCalls(items[4:]); len(got) != 0 {
+	if got := wire.InterruptedCalls(items[4:]); len(got) != 0 {
 		t.Fatalf("reasoning and a message with no call kept: %s", got)
 	}
 }

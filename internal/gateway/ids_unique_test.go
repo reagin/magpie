@@ -5,14 +5,15 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
-// stillClock holds newID's clock on one instant for the test, as Windows'
+// stillClock holds wire.NewID's clock on one instant for the test, as Windows'
 // clock does for up to 15.6ms.
 func stillClock(t *testing.T) {
 	at := time.Unix(1790000000, 0)
-	idClock = func() time.Time { return at }
-	t.Cleanup(func() { idClock = time.Now })
+	wire.IDClock = func() time.Time { return at }
+	t.Cleanup(func() { wire.IDClock = time.Now })
 }
 
 // Gemini (Code Assist) names no id for its function calls, so the gateway
@@ -49,7 +50,7 @@ func TestNewIDUnique(t *testing.T) {
 	stillClock(t)
 	seen := map[string]bool{}
 	for i := 0; i < 1000; i++ {
-		id := newID()
+		id := wire.NewID()
 		if seen[id] {
 			t.Fatalf("newID repeated %q after %d calls", id, i)
 		}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -108,7 +109,7 @@ func TestClaudeInternalMessagesKeepCacheWrites(t *testing.T) {
 			if b := client.Billed(); b.CacheWrite != 50 || b.CacheWrite1h != tc.hour {
 				t.Fatalf("billed writes %d/%d, want 50/%d", b.CacheWrite, b.CacheWrite1h, tc.hour)
 			}
-			wantUsageSplit(t, client, &aCacheCreation{Ephemeral5m: tc.told})
+			wantUsageSplit(t, client, &wire.AnthropicCacheCreation{Ephemeral5m: tc.told})
 		})
 	}
 }

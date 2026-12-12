@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -98,7 +99,7 @@ func TestThinkingBackLearnedBehindAnotherName(t *testing.T) {
 				t.Fatalf("%d after %d calls to My Claude, want 200 on the second: %s", code, mine.calls, body)
 			}
 			turn := gjson.GetBytes(mine.got, `messages.#(role=="assistant")`)
-			if th := turn.Get(`content.#(type=="thinking")`); th.Get("thinking").String() != noReasoning || turn.Get("content.0.type").String() != "thinking" {
+			if th := turn.Get(`content.#(type=="thinking")`); th.Get("thinking").String() != wire.NoReasoning || turn.Get("content.0.type").String() != "thinking" {
 				t.Errorf("the tool turn went as %s, want a thinking block first", turn.Raw)
 			}
 
@@ -137,7 +138,7 @@ func TestReasoningBackLearnedBehindAnotherName(t *testing.T) {
 	if code != 200 || f.calls != 2 {
 		t.Fatalf("%d after %d calls, want 200 on the second: %s", code, f.calls, body)
 	}
-	if rc := gjson.GetBytes(f.got, `messages.#(role=="assistant").reasoning_content`); !rc.Exists() || rc.String() != noReasoning {
+	if rc := gjson.GetBytes(f.got, `messages.#(role=="assistant").reasoning_content`); !rc.Exists() || rc.String() != wire.NoReasoning {
 		t.Errorf("the tool turn's reasoning_content = %s, want a space: %s", rc.Raw, f.got)
 	}
 	f.calls = 0

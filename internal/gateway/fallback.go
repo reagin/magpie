@@ -41,6 +41,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -2311,7 +2312,7 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 // 'messages[1].reasoning_content'", EDwinpzy) is one too: the client's
 // request is whole, and a group of Beam then another model stopped at
 // Beam before.
-// Google's word for a thought signature it didn't give (signatureRefused:
+// Google's word for a thought signature it didn't give (wire.SignatureRefused:
 // "Corrupted thought signature.", one Vertex AI gave replayed to AI Studio,
 // mimi001234) is one: the member that gave it may take it.
 // One that also says the account is out of quota or credit (quotaWords,
@@ -2319,7 +2320,7 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 func shapeRefused(status int, body []byte) bool {
 	// the words are matched decoded, too (#1669)
 	body = wordsOf(body)
-	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) || codex.UpstreamFailedWords.Match(body) || reasoningBackRefused(body) || signatureRefused.Match(body)) &&
+	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) || codex.UpstreamFailedWords.Match(body) || reasoningBackRefused(body) || wire.SignatureRefused.Match(body)) &&
 		!quotaWords.Match(body) && !creditWords.Match(body) && !unservedWords.Match(body) && !refusedWords.Match(body)
 }
 

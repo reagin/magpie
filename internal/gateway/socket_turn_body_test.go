@@ -12,9 +12,10 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
-// oldTurnBody is what a socket's turn wrote before turnBody.
+// oldTurnBody is what a socket's turn wrote before wire.TurnBody.
 func oldTurnBody(q map[string]json.RawMessage, input []json.RawMessage) ([]byte, error) {
 	in, err := json.Marshal(input)
 	if err != nil {
@@ -57,18 +58,18 @@ func TestTurnBodyIsJSONMarshal(t *testing.T) {
 			t.Fatal(err)
 		}
 		q, input = longSocketTurn(items)
-		got, err := turnBody(q, input)
+		got, err := wire.TurnBody(q, input)
 		if err != nil || !bytes.Equal(got, want) {
 			t.Errorf("%d items: %v\n got %.300s\nwant %.300s", items, err, got, want)
 		}
 	}
 	q, _ := longSocketTurn(0)
-	if got, err := turnBody(q, nil); err != nil || !bytes.Contains(got, []byte(`"input":null`)) {
+	if got, err := wire.TurnBody(q, nil); err != nil || !bytes.Contains(got, []byte(`"input":null`)) {
 		t.Errorf("nil input: %s %v", got, err)
 	}
 	q, input := longSocketTurn(2)
 	input[1] = json.RawMessage(`{"bad"`)
-	if _, err := turnBody(q, input); err == nil {
+	if _, err := wire.TurnBody(q, input); err == nil {
 		t.Error("a broken item went upstream")
 	}
 }
@@ -77,9 +78,9 @@ func TestTurnBodyIsJSONMarshal(t *testing.T) {
 // of the list and then of the body around it allocated ~5 copies.
 func TestTurnBodyWrittenOnce(t *testing.T) {
 	q, input := longSocketTurn(2000)
-	body, _ := turnBody(q, input)
+	body, _ := wire.TurnBody(q, input)
 	size := uint64(len(body))
-	got := allocatedEach(func() { turnBody(q, input) })
+	got := allocatedEach(func() { wire.TurnBody(q, input) })
 	if got > size*5/4 {
 		t.Errorf("a %d-byte turn allocated %d bytes (%.1f×)", size, got, float64(got)/float64(size))
 	}
@@ -90,7 +91,7 @@ func TestTurnBodyWrittenOnce(t *testing.T) {
 // leave Body consumed and keep GetBody available for an independent retry.
 func TestSocketPostReusesTurnBody(t *testing.T) {
 	body := []byte(`{"input":"` + strings.Repeat("x", promptBodyMax) + `"}`)
-	rs := responsesSocket{o: &socketOrigin{req: httptest.NewRequest(http.MethodGet, "/v1/responses", nil)}}
+	rs := responsesSocket{o: &wire.SocketOrigin{Req: httptest.NewRequest(http.MethodGet, "/v1/responses", nil)}}
 	req := rs.request(context.Background(), body)
 	w, req, unwatch := (&Server{}).watchUnrouted(httptest.NewRecorder(), req, &inflight{})
 	defer unwatch()

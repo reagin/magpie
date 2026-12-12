@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/websearch"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -1361,7 +1362,7 @@ func (s *Server) searchWith(ctx context.Context, p provider.Provider, model, que
 // asked to search with. A level of reasoning is asked as Claude Code asks
 // it, a thinking budget with output_config.effort beside it, which the
 // gateway fits to the vendor the model is on: adaptive thinking for a
-// Claude that takes only that (adaptiveThinking), reasoning_effort, a
+// Claude that takes only that (wire.WithAdaptiveThinking), reasoning_effort, a
 // Gemini thinking level. A Claude before adaptive thinking is sent the
 // budget alone, as output_config.effort isn't its; "none" turns thinking
 // off.
@@ -1385,7 +1386,7 @@ func searchBody(p provider.Provider, model, query, effort string) map[string]any
 		if _, m, ok := provider.Resolve(p.ID + "/" + model); ok {
 			vendor = m
 		}
-		if _, _, claude := claudeVersionOf(vendor); !claude || adaptiveOnly(vendor) {
+		if _, _, claude := wire.ClaudeVersionOf(vendor); !claude || wire.AdaptiveOnly(vendor) {
 			q["output_config"] = map[string]any{"effort": effort}
 		}
 	}

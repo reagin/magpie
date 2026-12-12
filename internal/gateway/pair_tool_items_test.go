@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,12 +25,12 @@ func inputOf(t *testing.T, body []byte) []map[string]any {
 // answers with 400 "An assistant message with 'tool_calls' must be followed
 // by tool messages responding to each 'tool_call_id'" — the same request
 // with the result went through (the reporter's own experiment). The Chat
-// path has mended this since #1275 (pairToolMessages); the Responses relay
+// path has mended this since #1275 (wire.PairToolMessages); the Responses relay
 // didn't. Thanks to ggbdpq for the first version of this mend.
 func TestPairToolItemsAnswersALoneCall(t *testing.T) {
 	const interrupted = "[The result of this tool call is unavailable: the turn was interrupted.]"
 	// a lone call gets a synthetic result right after itself
-	in := inputOf(t, pairToolItems([]byte(`{"model":"m","input":[`+
+	in := inputOf(t, wire.PairToolItems([]byte(`{"model":"m","input":[`+
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]},`+
 		`{"type":"function_call","call_id":"call_lone","name":"echo","arguments":"{}"},`+
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"again"}]}]}`)))
@@ -38,14 +39,14 @@ func TestPairToolItemsAnswersALoneCall(t *testing.T) {
 	}
 
 	// a lone custom call gets the custom kind of result
-	in = inputOf(t, pairToolItems([]byte(`{"model":"m","input":[{"type":"custom_tool_call","call_id":"call_c","name":"apply_patch","input":"x"}]}`)))
+	in = inputOf(t, wire.PairToolItems([]byte(`{"model":"m","input":[{"type":"custom_tool_call","call_id":"call_c","name":"apply_patch","input":"x"}]}`)))
 	if len(in) != 2 || in[1]["type"] != "custom_tool_call_output" || in[1]["call_id"] != "call_c" {
 		t.Fatalf("no synthetic custom result: %v", in)
 	}
 
 	// parallel calls, the first unanswered: its result goes after the
 	// run's results, so no result sits between two calls of one turn
-	in = inputOf(t, pairToolItems([]byte(`{"model":"m","input":[`+
+	in = inputOf(t, wire.PairToolItems([]byte(`{"model":"m","input":[`+
 		`{"type":"function_call","call_id":"c1","name":"echo","arguments":"{}"},`+
 		`{"type":"function_call","call_id":"c2","name":"echo","arguments":"{}"},`+
 		`{"type":"function_call_output","call_id":"c2","output":"second"},`+
@@ -75,7 +76,7 @@ func TestPairToolItemsAnswersALoneCall(t *testing.T) {
 		`{"model":"m","previous_response_id":"resp_1","input":[{"type":"function_call_output","call_id":"call_gone","output":"late result"}]}`,
 		`not json`, `{}`, `{"input":"hello"}`,
 	} {
-		if got := pairToolItems([]byte(keep)); string(got) != keep {
+		if got := wire.PairToolItems([]byte(keep)); string(got) != keep {
 			t.Fatalf("rewritten:\n%s\nto\n%s", keep, got)
 		}
 	}
@@ -83,7 +84,7 @@ func TestPairToolItemsAnswersALoneCall(t *testing.T) {
 	// the caller's buffer is untouched
 	original := []byte(`{"model":"m","input":[{"type":"function_call","call_id":"call_lone","name":"echo","arguments":"{}"}]}`)
 	before := string(original)
-	pairToolItems(original)
+	wire.PairToolItems(original)
 	if string(original) != before {
 		t.Fatal("changed the caller's request buffer")
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
@@ -179,7 +180,7 @@ func TestGeminiCompatLevelLoggedAsSent(t *testing.T) {
 	loggedAt(t, s, "xhigh to Gemini's compatible API", "high")
 }
 
-// geminiWireLevel reads the level where each API's body puts it, and no
+// wire.GeminiSentLevel reads the level where each API's body puts it, and no
 // level from a body that names a budget, thinking off, or a word that is
 // not one.
 func TestGeminiWireLevel(t *testing.T) {
@@ -206,7 +207,7 @@ func TestGeminiWireLevel(t *testing.T) {
 		{provider.Anthropic, `{"output_config":{"effort":"ludicrous"}}`, ""},
 		{provider.Responses, `{"reasoning":{"effort":"high"}}`, ""},
 	} {
-		got, ok := geminiWireLevel(c.to, []byte(c.body))
+		got, ok := wire.GeminiSentLevel(c.to, []byte(c.body))
 		if (c.want == "") == ok || got != c.want && ok {
 			t.Errorf("%s %s: %q %v, want %q", c.to, c.body, got, ok, c.want)
 		}

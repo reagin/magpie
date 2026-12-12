@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/privacy/masking"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -736,7 +737,7 @@ func (s *Server) watchUnrouted(w http.ResponseWriter, r *http.Request, f *inflig
 	held := new(atomic.Pointer[unroutedHold])
 	held.Store(u)
 	r = r.WithContext(context.WithValue(ctx, unroutedKey{}, held))
-	if b, ok := r.Body.(socketPostBody); ok {
+	if b, ok := r.Body.(wire.SocketPostBody); ok {
 		// The whole socket frame arrived before this POST was assembled.
 		u.bodyRead.Store(int64(b.Len()))
 		u.bodyLast.Store(time.Now().UnixNano())

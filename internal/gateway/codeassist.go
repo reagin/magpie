@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -865,7 +866,7 @@ func googleToolsFor(r *Request, sent string) []json.RawMessage {
 
 // dropSecondAnswers leaves out a tool result whose call an earlier result
 // already answered, with the images it carried: the first answer stands, as
-// pairToolMessages and pairToolBlocks keep it for a Chat or Messages
+// wire.PairToolMessages and wire.PairToolBlocks keep it for a Chat or Messages
 // upstream. Google turns a call turn away when its functionResponse count
 // differs from its functionCall count, so a client that answers one call
 // twice (#2262) had every later turn refused. A call made again under the
@@ -914,7 +915,7 @@ func dropSecondAnswers(msgs []ir.Message) []ir.Message {
 }
 
 // interruptedToolNote is the result a call left unanswered is answered
-// with, the words the chat build gives such a call (pairToolMessages).
+// with, the words the chat build gives such a call (wire.PairToolMessages).
 const interruptedToolNote = "[The result of this tool call is unavailable: the turn was interrupted.]"
 
 // pairFunctionTurns answers a model turn's function calls in the turn
@@ -924,7 +925,7 @@ const interruptedToolNote = "[The result of this tool call is unavailable: the t
 // answers nowhere — an interrupted turn leaves its call pending, and
 // Google turns every later turn of the conversation away with 400 over
 // the one — is answered with the synthetic result the chat build gives
-// such a call (pairToolMessages, #1275). The answer goes in the turn that
+// such a call (wire.PairToolMessages, #1275). The answer goes in the turn that
 // follows the calls when that turn already holds answers, and otherwise
 // in a turn of its own before it: a user turn mixing a functionResponse
 // with text is turned away too (#1533). A Claude model on Antigravity
@@ -1703,7 +1704,7 @@ func (d *codeAssistDecoder) decode(data string, emit func(ir.Event)) error {
 				d.flush(emit)
 				id := p.FunctionCall.ID
 				if id == "" {
-					id = "call_" + newID()
+					id = "call_" + wire.NewID()
 				}
 				args := p.FunctionCall.Args
 				if len(args) == 0 || string(args) == "null" {
@@ -1711,8 +1712,8 @@ func (d *codeAssistDecoder) decode(data string, emit func(ir.Event)) error {
 				}
 				d.tools = true
 				// its signature rides in the id, and comes back off it
-				// (signedID, unsignCalls), as on chat (#687, #1445)
-				emit(ir.Event{Kind: ir.KToolStart, ID: signedID(id, p.Signature), Name: toolOfCall(p.FunctionCall.Name)})
+				// (wire.SignedID, unsignCalls), as on chat (#687, #1445)
+				emit(ir.Event{Kind: ir.KToolStart, ID: wire.SignedID(id, p.Signature), Name: toolOfCall(p.FunctionCall.Name)})
 				emit(ir.Event{Kind: ir.KToolArgs, Text: string(args)})
 			case p.Thought:
 				d.flush(emit)
@@ -1768,7 +1769,7 @@ func (d *codeAssistDecoder) decode(data string, emit func(ir.Event)) error {
 				if i := strings.Index(cand.FinishMessage, callMarker); i >= 0 {
 					if name, args, n := textCall(cand.FinishMessage[i:]); n > 0 {
 						d.tools = true
-						emit(ir.Event{Kind: ir.KToolStart, ID: "call_" + newID(), Name: toolOfCall(name)})
+						emit(ir.Event{Kind: ir.KToolStart, ID: "call_" + wire.NewID(), Name: toolOfCall(name)})
 						emit(ir.Event{Kind: ir.KToolArgs, Text: string(args)})
 					}
 				}
@@ -1791,7 +1792,7 @@ func (d *codeAssistDecoder) decode(data string, emit func(ir.Event)) error {
 // ranCode is a part of Google's codeExecution as text: the code in a
 // fence named for its language, what it printed in a plain one, and an
 // outcome other than OUTCOME_OK said beside it.
-func ranCode(p gPart) string {
+func ranCode(p wire.GeminiPart) string {
 	if c := p.ExecutableCode; c != nil {
 		return "\n```" + strings.ToLower(c.Language) + "\n" + strings.TrimRight(c.Code, "\n") + "\n```\n"
 	}
@@ -1881,7 +1882,7 @@ func (d *codeAssistDecoder) text(s string, emit func(ir.Event)) {
 			s = s[len(callMarker):]
 		default:
 			d.tools = true
-			emit(ir.Event{Kind: ir.KToolStart, ID: "call_" + newID(), Name: name})
+			emit(ir.Event{Kind: ir.KToolStart, ID: "call_" + wire.NewID(), Name: name})
 			emit(ir.Event{Kind: ir.KToolArgs, Text: string(args)})
 			s = s[n:]
 		}
@@ -2051,7 +2052,7 @@ func nextKey(s string) int {
 type geminiChunk struct {
 	Candidates []struct {
 		Content struct {
-			Parts []gPart `json:"parts"`
+			Parts []wire.GeminiPart `json:"parts"`
 		} `json:"content"`
 		FinishReason      string `json:"finishReason"`
 		FinishMessage     string `json:"finishMessage"`

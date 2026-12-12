@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -44,7 +45,7 @@ func (u *studioUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	refused := false
 	for _, m := range req.Messages {
 		for _, c := range m.ToolCalls {
-			sig := googleSignature(c.Extra)
+			sig := wire.GoogleSignature(c.Extra)
 			sigs = append(sigs, sig)
 			if sig != "" && sig != skipSignature && sig != studioSig {
 				refused = true
@@ -152,7 +153,7 @@ func TestSignatureGoesOnlyToItsSigner(t *testing.T) {
 		t.Fatalf("turn 1: %d %s", code, out)
 	}
 	ids := vertexCallIDs.FindAllString(out, -1)
-	if len(ids) < 2 || !strings.Contains(ids[0], sigMark) {
+	if len(ids) < 2 || !strings.Contains(ids[0], wire.SigMark) {
 		t.Fatalf("turn 1: Vertex AI's calls came back as %v", ids)
 	}
 	ids = []string{ids[0], ids[len(ids)-1]}
@@ -223,7 +224,7 @@ func TestCorruptedSignatureTriedWithout(t *testing.T) {
 	u := &studioUp{}
 	studioServe(t, u)
 	s := New()
-	ids := []string{signedID("call_1", "c2lnbmF0dXJlLW9uZQ=="), "call_2"}
+	ids := []string{wire.SignedID("call_1", "c2lnbmF0dXJlLW9uZQ=="), "call_2"}
 	body := strings.Replace(piTurn(ids), "group/g", "google-aistudio-paid/gemini-3.8-flash", 1)
 	if code, out := postAs(t, s, "", body); code != http.StatusOK {
 		t.Fatalf("%d %s", code, out)
@@ -275,7 +276,7 @@ func TestSignatureGoesOnlyToItsSignerTranslated(t *testing.T) {
 	const tools = `"tools":[{"name":"get_weather","input_schema":{"type":"object","properties":{"city":{"type":"string"}}}}]`
 	out := vertexAsk(t, s, "/v1/messages", `{"model":"group/g","max_tokens":4000,`+tools+`,"messages":[{"role":"user","content":"Weather in Paris and in Tokyo?"}]}`)
 	ids := vertexCallIDs.FindAllString(out, -1)
-	if len(ids) < 2 || !strings.Contains(ids[0], sigMark) {
+	if len(ids) < 2 || !strings.Contains(ids[0], wire.SigMark) {
 		t.Fatalf("Vertex AI's calls came back as %v", ids)
 	}
 	ids = []string{ids[0], ids[len(ids)-1]}

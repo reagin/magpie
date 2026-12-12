@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -128,8 +129,8 @@ func withoutReasoningFields(proto provider.Protocol, body []byte, all bool) []by
 		// camelCase on its way in (geminiCamel).
 		if gc, ok := m["generationConfig"].(map[string]any); ok {
 			if raw, err := json.Marshal(gc["thinkingConfig"]); err == nil {
-				var tc gThinking
-				if _, has := gc["thinkingConfig"]; has && all || json.Unmarshal(raw, &tc) == nil && tc.effort() != "" {
+				var tc wire.GeminiThinking
+				if _, has := gc["thinkingConfig"]; has && all || json.Unmarshal(raw, &tc) == nil && tc.Effort() != "" {
 					delete(gc, "thinkingConfig")
 					changed = true
 					if len(gc) == 0 {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
@@ -137,7 +138,7 @@ func (s *Server) codexCommit(w http.ResponseWriter, r *http.Request, body []byte
 // short. "" when the answer holds no text.
 func commitJSON(said string, shape codex.TitleShape) string {
 	t := strings.TrimSpace(said)
-	t = afterThought(t)
+	t = wire.AfterThought(t)
 	if strings.HasPrefix(t, "```") {
 		t = strings.TrimPrefix(t, "```")
 		if i := strings.IndexByte(t, '\n'); i >= 0 && !strings.Contains(t[:i], "{") {
@@ -522,7 +523,7 @@ func (s *Server) codexPrediction(w http.ResponseWriter, r *http.Request, body []
 	check := func(reply string) string {
 		if res, err := codex.CompactReply([]byte(reply)); err == nil {
 			if !object {
-				if strings.TrimSpace(afterThought(strings.TrimSpace(codex.MessageText(res)))) == "" {
+				if strings.TrimSpace(wire.AfterThought(strings.TrimSpace(codex.MessageText(res)))) == "" {
 					return codex.NoPrediction("")
 				}
 			} else if _, ok := predictionJSON(codex.MessageText(res)); !ok {
@@ -570,7 +571,7 @@ func (s *Server) codexPrediction(w http.ResponseWriter, r *http.Request, body []
 // text, or NO_PREDICTION alone (in quotes, a code span or with a full
 // stop, as models write it, which Orca matches only bare).
 func predictionText(said string) string {
-	t := strings.TrimSpace(afterThought(strings.TrimSpace(said)))
+	t := strings.TrimSpace(wire.AfterThought(strings.TrimSpace(said)))
 	if strings.EqualFold(strings.Trim(t, "\"'`*.。 \n"), codex.NoPredictionWord) {
 		return ""
 	}
@@ -586,7 +587,7 @@ func predictionText(said string) string {
 // or unusable answer is no prediction.
 func predictionJSON(said string) (string, bool) {
 	t := strings.TrimSpace(said)
-	t = afterThought(t)
+	t = wire.AfterThought(t)
 	if strings.HasPrefix(t, "```") {
 		t = strings.TrimPrefix(t, "```")
 		if i := strings.IndexByte(t, '\n'); i >= 0 && !strings.Contains(t[:i], "{") {
@@ -619,7 +620,7 @@ func predictionJSON(said string) (string, bool) {
 // else the summary, cut to the schema's length. "" when it gave none.
 func summaryJSON(said string, shape codex.TitleShape) string {
 	t := strings.TrimSpace(said)
-	t = afterThought(t)
+	t = wire.AfterThought(t)
 	if strings.HasPrefix(t, "```") {
 		t = strings.TrimPrefix(t, "```")
 		if i := strings.IndexByte(t, '\n'); i >= 0 && !strings.Contains(t[:i], "{") {
@@ -671,7 +672,7 @@ func summaryJSON(said string, shape codex.TitleShape) string {
 // object Codex asks for. An unusable answer returns an empty string.
 func descriptionJSON(said string) string {
 	t := strings.TrimSpace(said)
-	t = afterThought(t)
+	t = wire.AfterThought(t)
 	if strings.HasPrefix(t, "```") {
 		t = strings.TrimPrefix(t, "```")
 		if i := strings.IndexByte(t, '\n'); i >= 0 && !strings.Contains(t[:i], "{") {
@@ -699,7 +700,7 @@ func descriptionJSON(said string) string {
 // titleCallItems is a title reply's calls of the title hook's tool
 // (codex.TitleTool) as Responses function_call items: call_id, name and
 // arguments as the model made them, the item id minted as a normal turn's
-// is (itemPrefix). The wrapper rebuilds the reply by hand and dropped
+// is (wire.ItemPrefix). The wrapper rebuilds the reply by hand and dropped
 // them, so a hook never saw its tool called (#4942). A call of any other
 // tool is no title, and is not handed to Codex on its title thread.
 func titleCallItems(out []codex.CompactOutput) []any {
@@ -710,11 +711,11 @@ func titleCallItems(out []codex.CompactOutput) []any {
 		}
 		callID := o.CallID
 		if callID == "" {
-			callID = "call_" + newID()
+			callID = "call_" + wire.NewID()
 		}
 		item := map[string]any{"type": "function_call", "status": "completed",
 			"call_id": callID, "name": o.Name, "arguments": o.Arguments}
-		item["id"] = itemPrefix(item) + newID()
+		item["id"] = wire.ItemPrefix(item) + wire.NewID()
 		items = append(items, item)
 	}
 	return items
@@ -775,7 +776,7 @@ func (s *Server) answeredHere(r *http.Request, from provider.Protocol, body []by
 func titleJSON(said string, shape codex.TitleShape) string {
 	t := strings.TrimSpace(said)
 	// a reasoning model's thoughts, where its API leaves them in the text
-	t = afterThought(t)
+	t = wire.AfterThought(t)
 	if strings.HasPrefix(t, "```") {
 		t = strings.TrimPrefix(t, "```")
 		if i := strings.IndexByte(t, '\n'); i >= 0 && !strings.Contains(t[:i], "{") {

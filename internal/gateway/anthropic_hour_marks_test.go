@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -24,10 +25,10 @@ func hourTurn(extra string) []byte {
 func markTTLs(t *testing.T, b []byte) []string {
 	t.Helper()
 	var out struct {
-		System []aBlock         `json:"system"`
-		Tools  []map[string]any `json:"tools"`
+		System []wire.AnthropicBlock `json:"system"`
+		Tools  []map[string]any      `json:"tools"`
 		Msgs   []struct {
-			Content []aBlock `json:"content"`
+			Content []wire.AnthropicBlock `json:"content"`
 		} `json:"messages"`
 	}
 	if err := json.Unmarshal(b, &out); err != nil {

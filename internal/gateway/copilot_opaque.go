@@ -16,6 +16,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -196,7 +197,7 @@ func withCopilotOpaque(p provider.Provider, to provider.Protocol, body []byte) [
 		return body
 	}
 	user, model := p.Account.User, modelOf(body)
-	return editMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
+	return wire.EditMessages(body, []string{"tool_calls"}, func(m map[string]json.RawMessage) bool {
 		var role string
 		fastjson.Decode(m["role"], &role)
 		if role != "assistant" {

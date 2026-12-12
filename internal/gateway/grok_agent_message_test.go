@@ -24,7 +24,7 @@ const agentMessageTurn = `"input":[
 // checkAgentMessageSent fails unless Grok was given the subagent's reply
 // as the user's message, after the run it broke, its sender and recipient
 // first. The reply sat between the call and its output on the way in;
-// joinToolRuns puts it after the output, so the exchange Grok reads is
+// wire.JoinToolRuns puts it after the output, so the exchange Grok reads is
 // whole. Its text, its role, and its conversion are as they were.
 func checkAgentMessageSent(t *testing.T, q map[string]any) {
 	t.Helper()

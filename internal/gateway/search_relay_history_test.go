@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -107,11 +108,11 @@ func TestSearchedThreadKeepsItsSearchesWhereTheProviderSearches(t *testing.T) {
 
 func TestWithoutSearchCalls(t *testing.T) {
 	for _, b := range []string{`{"input":"hi"}`, `{"input":[{"type":"message","role":"user","content":"hi"}]}`, `not json "web_search_call"`} {
-		if got := string(withoutSearchCalls([]byte(b))); got != b {
+		if got := string(wire.WithoutSearchCalls([]byte(b))); got != b {
 			t.Errorf("%s became %s", b, got)
 		}
 	}
-	got := string(withoutSearchCalls([]byte(`{"model":"m","input":[` + searchedHistory + `]}`)))
+	got := string(wire.WithoutSearchCalls([]byte(`{"model":"m","input":[` + searchedHistory + `]}`)))
 	if strings.Contains(got, "web_search_call") || !strings.Contains(got, "Go 1.27.2") || !strings.Contains(got, "go.dev for the latest") {
 		t.Fatalf("%s", got)
 	}

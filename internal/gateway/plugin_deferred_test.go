@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // #7350 (jjaychen1e): a plugin's Anthropic route was sent Claude Code's
@@ -111,7 +112,7 @@ func TestPluginSentDeferredToolsDeclared(t *testing.T) {
 				if !res.Exists() {
 					t.Fatalf("the tool_result for %s is gone: %s", id, gjson.GetBytes(sent, "messages"))
 				}
-				if !strings.Contains(res.Get("content").Raw, toolLoadedText(tool)) {
+				if !strings.Contains(res.Get("content").Raw, wire.ToolLoadedText(tool)) {
 					t.Errorf("the tool_result for %s doesn't say %s is loaded: %s", id, tool, res.Raw)
 				}
 			}

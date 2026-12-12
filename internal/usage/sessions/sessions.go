@@ -43,6 +43,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
+	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
@@ -655,7 +656,7 @@ func Dirs() []string {
 		out = append(out, d.dir)
 	}
 	// Devin CLI's, where either of its stores is
-	for _, d := range DevinCLIDirs() {
+	for _, d := range devin.CLIDirs() {
 		if opencodestore.FileExists(filepath.Join(d, "sessions.db")) || dirOK(filepath.Join(d, "sessions")) {
 			out = append(out, d)
 		}

@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/yetone/magpie/internal/provider/devin"
+	providerdevin "github.com/yetone/magpie/internal/provider/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -33,36 +33,6 @@ import (
 
 // devinFiles are Devin's sessions as the Sessions page lists them.
 func devinFiles() []store.File { return devinCallFiles() }
-
-// devinChat is a chat_message, what a session's read needs.
-type devinChat struct {
-	ID      string          `json:"message_id"`
-	Role    string          `json:"role"`
-	Content json.RawMessage `json:"content"`
-	Tools   []struct {
-		Name string          `json:"name"`
-		Args json.RawMessage `json:"arguments"`
-	} `json:"tool_calls"`
-	Metadata struct {
-		UserInput bool   `json:"is_user_input"`
-		CreatedAt string `json:"created_at"`
-		Model     string `json:"generation_model"`
-	} `json:"metadata"`
-}
-
-// text is what the message says: content when it is words.
-func (m devinChat) text() string {
-	var s string
-	if json.Unmarshal(m.Content, &s) != nil {
-		return ""
-	}
-	return s
-}
-
-func (m devinChat) at() time.Time {
-	t, _ := time.Parse(time.RFC3339Nano, m.Metadata.CreatedAt)
-	return t
-}
 
 // devinSession is a session's folder, its title and its messages, each
 // once, in the order written; ok is false when they couldn't be read.
@@ -106,27 +76,6 @@ func devinSession(path string) (cwd, named string, msgs [][]byte, ok bool) {
 	return cwd, named, msgs, true
 }
 
-// devinEach calls fn with each message of msgs once, by its message_id,
-// in their order.
-func devinEach(msgs [][]byte, fn func(m devinChat, raw []byte) bool) {
-	seen := map[string]bool{}
-	for _, b := range msgs {
-		var m devinChat
-		if json.Unmarshal(b, &m) != nil {
-			continue
-		}
-		if m.ID != "" {
-			if seen[m.ID] {
-				continue
-			}
-			seen[m.ID] = true
-		}
-		if !fn(m, b) {
-			return
-		}
-	}
-}
-
 // parseDevin reads a session whole: a database's rows are no file to read
 // on from, and Devin's log is read whole for its calls too.
 func parseDevin(f store.File) *store.State {
@@ -138,12 +87,12 @@ func parseDevin(f store.File) *store.State {
 	s.Cwd, s.Own().Named = cwd, store.Title(named)
 	st := &callFile{Agent: "devin", Session: s.ID}
 	counted := map[string]bool{} // the request_ids whose tokens are in
-	devinEach(msgs, func(m devinChat, raw []byte) bool {
-		at := m.at()
+	devin.Each(msgs, func(m devin.Chat, raw []byte) bool {
+		at := m.At()
 		s.Saw(at, f.Main)
 		switch m.Role {
 		case "user":
-			text := m.text()
+			text := m.Text()
 			if !m.Metadata.UserInput || strings.TrimSpace(text) == "" {
 				return true
 			}
@@ -156,7 +105,7 @@ func parseDevin(f store.File) *store.State {
 			for _, c := range m.Tools {
 				s.Tool(at, c.Name, "")
 			}
-			var dm devinMessage
+			var dm devin.Message
 			if json.Unmarshal(raw, &dm) != nil {
 				return true
 			}
@@ -179,8 +128,8 @@ func devinTranscript(path string, add func(bool, store.Part) bool) error {
 	if !ok {
 		return errors.New("devin: the session couldn't be read")
 	}
-	devinEach(msgs, func(m devinChat, _ []byte) bool {
-		text := m.text()
+	devin.Each(msgs, func(m devin.Chat, _ []byte) bool {
+		text := m.Text()
 		switch m.Role {
 		case "user":
 			if strings.TrimSpace(text) == "" {
@@ -192,7 +141,7 @@ func devinTranscript(path string, add func(bool, store.Part) bool) error {
 			}
 			return add(true, p)
 		case "assistant":
-			model, _ := devin.ModelEffort(m.Metadata.Model)
+			model, _ := providerdevin.ModelEffort(m.Metadata.Model)
 			if strings.TrimSpace(text) != "" {
 				p := textPart("assistant", text)
 				p.Model = model

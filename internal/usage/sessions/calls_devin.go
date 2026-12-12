@@ -11,14 +11,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/provider/devin"
+	providerdevin "github.com/yetone/magpie/internal/provider/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Devin CLI's calls (aohan0905 on X: Usage counted none of them). Devin's
@@ -44,31 +42,6 @@ import (
 // talks to its own backend, never through magpie's gateway, so there is no
 // gateway record to pair a call with.
 
-// DevinCLIDirs are the folders Devin's CLI may keep sessions in.
-func DevinCLIDirs() []string {
-	var out []string
-	if d := appdir.Getenv("DEVIN_SESSIONS_DIR"); d != "" {
-		out = append(out, filepath.Join(d, "cli"))
-	}
-	d := filepath.Join(filepath.Dir(devin.CredentialsPath()), "cli")
-	if len(out) == 0 || out[0] != d {
-		out = append(out, d)
-	}
-	return out
-}
-
-// devinCallList is the last listing of each sessions.db, kept while the
-// database and its WAL are as they were.
-var devinCallList struct {
-	sync.Mutex
-	m map[string]devinListing
-}
-
-type devinListing struct {
-	stamp string
-	files []store.File
-}
-
 // devinCallFiles are Devin's sessions as call sources: a folder store's
 // log.jsonl, or a database's session as db#id. A session in both stores is
 // listed once, from the one written to last.
@@ -88,7 +61,7 @@ func devinCallFiles() []store.File {
 		at[id] = len(out)
 		out = append(out, f)
 	}
-	for _, dir := range DevinCLIDirs() {
+	for _, dir := range devin.CLIDirs() {
 		ents, _ := os.ReadDir(filepath.Join(dir, "sessions"))
 		for _, e := range ents {
 			if !e.IsDir() {
@@ -101,69 +74,11 @@ func devinCallFiles() []store.File {
 			}
 			put(e.Name(), store.File{Agent: "devin", Key: "devin:" + e.Name(), Path: p, Main: true, Size: fi.Size(), Mod: store.ModOf(fi.ModTime())})
 		}
-		for _, f := range devinDBFiles(filepath.Join(dir, "sessions.db")) {
+		for _, f := range devin.DBFiles(filepath.Join(dir, "sessions.db")) {
 			put(strings.TrimPrefix(f.Key, "devin:"), f)
 		}
 	}
 	return out
-}
-
-// devinDBFiles are a sessions.db's sessions, as db#id.
-func devinDBFiles(path string) []store.File {
-	if !opencodestore.FileExists(path) {
-		return nil
-	}
-	stamp := opencode.Stamp(path)
-	devinCallList.Lock()
-	defer devinCallList.Unlock()
-	if l, ok := devinCallList.m[path]; ok && stamp != "" && l.stamp == stamp {
-		return append([]store.File(nil), l.files...)
-	}
-	var out []store.File
-	ok := opencode.WithCallDB(path, func(db *sql.DB) {
-		rows, err := db.Query(`SELECT s.id, s.last_activity_at, COUNT(m.row_id), COALESCE(MAX(m.row_id), 0)
-			FROM sessions s LEFT JOIN message_nodes m ON m.session_id = s.id GROUP BY s.id`)
-		if err != nil {
-			return
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			var last, n, top int64
-			if rows.Scan(&id, &last, &n, &top) != nil {
-				continue
-			}
-			// a message added or taken away changes the size, as a line
-			// added to a file does
-			out = append(out, store.File{Agent: "devin", Key: "devin:" + id, Path: path + "#" + id, Main: true, Size: n<<32 | top, Mod: store.ModOf(time.Unix(last, 0))})
-		}
-	})
-	if !ok {
-		return nil
-	}
-	if devinCallList.m == nil {
-		devinCallList.m = map[string]devinListing{}
-	}
-	devinCallList.m[path] = devinListing{stamp, out}
-	return append([]store.File(nil), out...)
-}
-
-// devinMessage is a chat_message as Devin writes it, the fields a call needs.
-type devinMessage struct {
-	Role     string `json:"role"`
-	Metadata struct {
-		RequestID string `json:"request_id"`
-		Model     string `json:"generation_model"`
-		CreatedAt string `json:"created_at"`
-		Metrics   *struct {
-			TTFT       *int64 `json:"ttft_ms"`
-			Total      *int64 `json:"total_time_ms"`
-			Input      *int   `json:"input_tokens"`
-			Output     *int   `json:"output_tokens"`
-			CacheRead  *int   `json:"cache_read_tokens"`
-			CacheWrite *int   `json:"cache_creation_tokens"`
-		} `json:"metrics"`
-	} `json:"metadata"`
 }
 
 // readDevinCalls reads a session's calls whole, from its log.jsonl or its
@@ -197,7 +112,7 @@ func readDevinCalls(f store.File) (*callFile, bool) {
 		}
 	} else {
 		var ok bool
-		if msgs, ok = devinLogMessages(f.Path, devinRequest); !ok {
+		if msgs, ok = devinLogMessages(f.Path, devin.Request); !ok {
 			return st, false
 		}
 		var meta struct {
@@ -212,7 +127,7 @@ func readDevinCalls(f store.File) (*callFile, bool) {
 	}
 	seen := map[string]bool{}
 	for _, b := range msgs {
-		var m devinMessage
+		var m devin.Message
 		if json.Unmarshal(b, &m) != nil {
 			continue
 		}
@@ -227,8 +142,6 @@ func readDevinCalls(f store.File) (*callFile, bool) {
 	sort.SliceStable(st.Calls, func(i, j int) bool { return st.Calls[i].Time.Before(st.Calls[j].Time) })
 	return st, true
 }
-
-var devinRequest = []byte(`"request_id"`)
 
 // devinLogMessages are the messages of a folder store's log.jsonl nodes:
 // of the lines that hold need, or every line for none.
@@ -266,7 +179,7 @@ func devinLogMessages(path string, need []byte) ([][]byte, bool) {
 
 // devinCall is an assistant message as a call; one with no metrics (a
 // message Devin made itself) is none.
-func devinCall(st *callFile, m devinMessage) (store.Call, bool) {
+func devinCall(st *callFile, m devin.Message) (store.Call, bool) {
 	md := m.Metadata
 	if m.Role != "assistant" || md.RequestID == "" || md.Metrics == nil || md.Metrics.Input == nil || md.Metrics.Output == nil {
 		return store.Call{}, false
@@ -275,7 +188,7 @@ func devinCall(st *callFile, m devinMessage) (store.Call, bool) {
 	if err != nil {
 		return store.Call{}, false
 	}
-	model, effort := devin.ModelEffort(md.Model)
+	model, effort := providerdevin.ModelEffort(md.Model)
 	c := store.Call{Agent: "devin", Time: t, Session: st.Session, Model: st.str(model), Effort: st.str(effort),
 		Tokens: store.Tokens{Input: *md.Metrics.Input, Output: *md.Metrics.Output}}
 	if p := md.Metrics.CacheRead; p != nil {

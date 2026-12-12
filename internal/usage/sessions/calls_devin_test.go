@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -20,7 +21,7 @@ import (
 func devinSetup(t *testing.T) (cli string) {
 	t.Helper()
 	setup(t)
-	cli = DevinCLIDirs()[0]
+	cli = devin.CLIDirs()[0]
 	copyTree(t, "testdata/devin/cli/sessions", filepath.Join(cli, "sessions"))
 	q, err := os.ReadFile("testdata/devin/cli/sessions.sql")
 	if err != nil {

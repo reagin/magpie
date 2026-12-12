@@ -8,10 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tidwall/jsonc"
-	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // Pi's and omp's calls (#1951, Elenoxe: Pi in WSL on its own provider
@@ -69,33 +67,25 @@ func piCallFiles() []store.File {
 	return append(out, wslFiles("pi", "raft", "omp", "stepcode")...)
 }
 
-// piGateway is whether a provider is magpie's own entry, in agent's files.
-func piGateway(agent, provider string) bool {
-	if provider == "magpie" || provider == "dial" {
-		return true
-	}
-	return agent == "cindy" && cindyGatewayProvider(provider)
-}
-
-// piGatewayCall is piGateway for a call of the read st is in, and also
+// piGatewayCall is pi.Gateway for a call of the read st is in, and also
 // whether its provider, or its model with a base URL of its own, is at
 // the gateway's address in the agent's models.json. That file is read
-// once a read (piCarry.gateway).
+// once a read (pi.Carry.gateway).
 func piGatewayCall(st *callFile, agent, provider, model string) bool {
-	if piGateway(agent, provider) {
+	if pi.Gateway(agent, provider) {
 		return true
 	}
 	p := st.Pi
 	if p == nil {
 		return false
 	}
-	if p.gateway == nil {
-		p.gateway = piModelsGateway(piModelsDir(st))
+	if p.Gateway == nil {
+		p.Gateway = pi.ModelsGateway(piModelsDir(st))
 	}
-	if at, ok := p.gateway.models[provider+"\x00"+model]; ok {
+	if at, ok := p.Gateway.Models[provider+"\x00"+model]; ok {
 		return at
 	}
-	return p.gateway.providers[provider]
+	return p.Gateway.Providers[provider]
 }
 
 // piModelsDir is the folder of the models.json st's agent reads: Pi's for
@@ -108,10 +98,10 @@ func piModelsDir(st *callFile) string {
 	}
 	switch st.Agent {
 	case "pi":
-		return PiDir()
+		return pi.Dir()
 	case "raft":
 		if filepath.Base(filepath.Dir(st.Path)) == ".pi-sessions" {
-			return PiDir()
+			return pi.Dir()
 		}
 	case "stepcode":
 		return StepCodeDir()
@@ -119,120 +109,10 @@ func piModelsDir(st *callFile) string {
 	return ""
 }
 
-// piGateways is which of a models.json's providers, and of its models
-// that have a base URL of their own (by provider and model), are at the
-// gateway's address.
-type piGateways struct{ providers, models map[string]bool }
-
-// piModelsGateway reads the models.json in dir through filememo, which
-// reads a file written just now again (#8273). None when dir is "" or the
-// file is not there or can't be read.
-func piModelsGateway(dir string) *piGateways {
-	out := &piGateways{map[string]bool{}, map[string]bool{}}
-	if dir == "" {
-		return out
-	}
-	bases, err := filememo.Read("sessions pi models", filepath.Join(dir, "models.json"), func(b []byte) (map[string]string, error) {
-		var m struct {
-			Providers map[string]struct {
-				BaseURL string `json:"baseUrl"`
-				Models  []struct {
-					ID      string `json:"id"`
-					BaseURL string `json:"baseUrl"`
-				} `json:"models"`
-			} `json:"providers"`
-		}
-		if err := json.Unmarshal(jsonc.ToJSON(b), &m); err != nil {
-			return nil, err
-		}
-		// a provider's base URL under its id, a model's own under
-		// provider NUL model
-		bases := map[string]string{}
-		for id, p := range m.Providers {
-			bases[id] = p.BaseURL
-			for _, e := range p.Models {
-				if e.BaseURL != "" {
-					bases[id+"\x00"+e.ID] = e.BaseURL
-				}
-			}
-		}
-		return bases, nil
-	})
-	if err != nil {
-		return out
-	}
-	for k, base := range bases {
-		if strings.Contains(k, "\x00") {
-			out.models[k] = zcode.GatewayBase(base)
-		} else {
-			out.providers[k] = zcode.GatewayBase(base)
-		}
-	}
-	return out
-}
-
-// cindyGatewayProvider is whether a provider id is the one Cindy gives
-// magpie's import link: "magpie-" and eight lowercase hex digits. A
-// provider the user adds in Cindy by hand under the name Magpie is
-// "magpie", or "magpie-2" beside another (its slug), never this shape.
-func cindyGatewayProvider(id string) bool {
-	rest, ok := strings.CutPrefix(id, "magpie-")
-	if !ok || len(rest) != 8 {
-		return false
-	}
-	for _, r := range rest {
-		if !('0' <= r && r <= '9' || 'a' <= r && r <= 'f') {
-			return false
-		}
-	}
-	return true
-}
-
-type piCallLine struct {
-	Type      string   `json:"type"`
-	ID        string   `json:"id"`
-	Timestamp string   `json:"timestamp"`
-	Cwd       string   `json:"cwd"` // session
-	Parent    string   `json:"parentSession"`
-	Provider  string   `json:"provider"` // model_change, usage, model_usage
-	ModelID   string   `json:"modelId"`  // model_change
-	Model     string   `json:"model"`    // usage, model_usage; omp's model_change, as provider/model
-	Usage     *piUsage `json:"usage"`
-	Message   *struct {
-		Role       string        `json:"role"`
-		Provider   string        `json:"provider"`
-		Model      string        `json:"model"`
-		Usage      *piUsage      `json:"usage"`
-		DurationMs float64       `json:"durationMs"` // Pi's
-		Duration   float64       `json:"duration"`   // omp's, in milliseconds
-		TTFT       float64       `json:"ttft"`       // omp's
-		Details    *piSubResults `json:"details"`    // toolResult
-	} `json:"message"`
-}
-
-// piCarry is what a Pi or omp session file's lines have said so far that a
-// later line's call is read with: the header's cwd and, for a fork, when it
-// began (what was written before is its parent's), and the provider and
-// model in use. Pi and omp only append to the file, a line an entry, so a
-// file that grew is read on from where the last read left off with it
-// (lineCallReaders).
-type piCarry struct {
-	Header          bool
-	Cwd             string
-	Since           time.Time
-	Provider, Model string
-	// StepTimes: a Step Code file read since its calls take their time
-	// from step.usage_provenance (stepcodeTimed)
-	StepTimes bool
-	// gateway: the base URLs one read of the file takes from models.json
-	// (piGatewayCall). Not kept on disk, and a clone starts without it.
-	gateway *piGateways
-}
-
 // piCallsBegin starts a session file read from its start.
 func piCallsBegin(st *callFile, f store.File) {
 	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
-	st.Pi = &piCarry{StepTimes: f.Agent == "stepcode"}
+	st.Pi = &pi.Carry{StepTimes: f.Agent == "stepcode"}
 }
 
 // piCallsKept is whether st holds what reading on needs: a disk shard
@@ -246,10 +126,10 @@ func readPiCallLine(st *callFile, b []byte) {
 		stepcodeTimed(st, b)
 		return
 	}
-	if len(b) == 0 || len(b) > maxLine || !(bytes.Contains(b, piUsed) || bytes.Contains(b, piHeader) || bytes.Contains(b, piModel)) {
+	if len(b) == 0 || len(b) > maxLine || !(bytes.Contains(b, pi.Used) || bytes.Contains(b, pi.Header) || bytes.Contains(b, pi.Model)) {
 		return
 	}
-	var l piCallLine
+	var l pi.CallLine
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
@@ -283,8 +163,8 @@ func readPiCallLine(st *callFile, b []byte) {
 
 // piCall is an entry as a call, on the provider and model in use for the
 // usage that names none.
-func piCall(st *callFile, agent string, l piCallLine, provider, model string) (store.Call, bool) {
-	var u *piUsage
+func piCall(st *callFile, agent string, l pi.CallLine, provider, model string) (store.Call, bool) {
+	var u *pi.Usage
 	var millis, ttft int64
 	switch l.Type {
 	case "message":
@@ -294,7 +174,7 @@ func piCall(st *callFile, agent string, l piCallLine, provider, model string) (s
 		}
 		u = m.Usage
 		// a pi-subagents result's: its subagents' own files hold the calls
-		if m.Role != "assistant" && piSubagentsRead(agent, st.Session, m.Details) {
+		if m.Role != "assistant" && pi.SubagentsRead(agent, st.Session, m.Details) {
 			return store.Call{}, false
 		}
 		if m.Role == "assistant" {
@@ -326,7 +206,7 @@ func piCall(st *callFile, agent string, l piCallLine, provider, model string) (s
 		Session:  st.Session,
 		Model:    st.str(model),
 		Upstream: st.str(provider),
-		Tokens:   u.tokens(),
+		Tokens:   u.Tokens(),
 		Millis:   max(millis, 0),
 		TTFT:     max(ttft, 0),
 	}

@@ -46,6 +46,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -119,7 +120,7 @@ var agentThere = func(agent string) bool {
 	case "grok":
 		dir = GrokDir()
 	case "pi":
-		dir = PiDir()
+		dir = pi.Dir()
 	case "omp":
 		dir = OmpDir()
 	default:

@@ -24,6 +24,7 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
@@ -63,7 +64,7 @@ const callCacheVersion = "calls-v15"
 // not named here is at 0, as every shard written before this was.
 //
 // cindy 1: a call through magpie's link (provider "magpie-<8 hex>") is
-// the gateway's, and left out (cindyGatewayProvider).
+// the gateway's, and left out (pi.CindyGatewayProvider).
 // codex 1, zcode 1: a fork's copies of its parent's calls are the
 // parent's (store/codex_fork.go, zcode.DBStore.copied).
 // codex 2, zcode 2: only the copies are; a fork's own calls are its own
@@ -78,7 +79,7 @@ const callCacheVersion = "calls-v15"
 // step (agyStepModels).
 // pi 1, raft 1, cindy 2: a pi-subagents subagent's calls are its own
 // file's, on the model and provider it ran, not its tool result's on the
-// lead's (piSubagentsRead).
+// lead's (pi.SubagentsRead).
 // agy 2, antigravity 2: a call carries its time to the first token and
 // how long it took, from its step's row (agy.StepTimesOf).
 // antigravity 3: a call the vendor's response id names counts once by it,
@@ -619,7 +620,7 @@ type callDiskState struct {
 	LastUser, LastAsst time.Time
 	// dsh's carry (store.DshCarry), as JSON: nil when there is none
 	Dsh []byte
-	// Pi's and omp's carry (piCarry), flat: PiOn when there is one
+	// Pi's and omp's carry (pi.Carry), flat: PiOn when there is one
 	PiOn, PiHeader      bool
 	PiCwd               string
 	PiSince             time.Time
@@ -665,7 +666,7 @@ func (s callDiskState) restore() *callFile {
 		}
 	}
 	if s.PiOn {
-		st.Pi = &piCarry{Header: s.PiHeader, Cwd: s.PiCwd, Since: s.PiSince, Provider: s.PiProvider, Model: s.PiModel, StepTimes: s.PiStepTimes}
+		st.Pi = &pi.Carry{Header: s.PiHeader, Cwd: s.PiCwd, Since: s.PiSince, Provider: s.PiProvider, Model: s.PiModel, StepTimes: s.PiStepTimes}
 	}
 	if s.GrokOn {
 		st.Grok = &grok.CallCarry{Since: s.GrokSince, Model: s.GrokModel, Asked: s.GrokAsked}

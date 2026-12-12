@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // SameDir says whether a and b are one folder, however spelled: a Codex
@@ -34,4 +35,13 @@ func SQLiteURL(path, q string) string {
 		u.Path = "/" + u.Path
 	}
 	return u.String()
+}
+
+// ExpandHome is p with a leading ~ as the user's home folder.
+func ExpandHome(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		home, _ := os.UserHomeDir()
+		return filepath.Join(home, p[1:])
+	}
+	return p
 }

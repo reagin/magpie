@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Factory's Droid keeps a session under its sessions folder
@@ -39,7 +40,7 @@ func FactoryDir() string {
 	if home == "" {
 		home, _ = os.UserHomeDir()
 	} else {
-		home = expandHome(home)
+		home = pistore.ExpandHome(home)
 	}
 	return filepath.Join(home, ".factory")
 }

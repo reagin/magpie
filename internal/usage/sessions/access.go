@@ -12,6 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
@@ -280,7 +281,7 @@ func Found() []string {
 	}
 	add("codex", codex...)
 	add("opencode", opencode.Dir())
-	add("pi", PiDir())
+	add("pi", pi.Dir())
 	add("raft", filepath.Join(SlockDir(), "agents"))
 	cindy := cindySessionDirs()
 	for _, d := range cindySessionDirs() {

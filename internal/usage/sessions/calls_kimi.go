@@ -12,6 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kimi Code's calls (#1607, infinitr0us: its direct calls to api.kimi.com
@@ -54,7 +55,7 @@ import (
 // cannot import). The old Python kimi-cli's ~/.kimi has no usage records.
 func KimiCodeDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("KIMI_CODE_HOME")); d != "" {
-		return expandHome(d)
+		return pistore.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".kimi-code")

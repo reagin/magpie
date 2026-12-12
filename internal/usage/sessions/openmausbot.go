@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // OpenMausBot (milind-soni/OpenMausBot, a chat app whose bots run on agent
@@ -54,7 +55,7 @@ import (
 // OpenMausBotDir is OpenMausBot's data folder.
 func OpenMausBotDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("OMB_DATA_DIR")); d != "" {
-		return expandHome(d)
+		return pistore.ExpandHome(d)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

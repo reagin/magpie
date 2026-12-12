@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 )
 
 // piDesktopSchema is the sessions table as PI-Desktop's host-core makes it
@@ -37,9 +39,9 @@ const piDesktopSchema = `CREATE TABLE sessions (
 func TestPIDesktopTitlesNameGatewaySessions(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PI_DESKTOP_DATA_DIR", dir)
-	held := piDesktopTitlesHeld
-	piDesktopTitlesHeld = 0
-	t.Cleanup(func() { piDesktopTitlesHeld = held; piDesktopTitles.names, piDesktopTitles.stamp = nil, "" })
+	held := pi.DesktopTitlesHeld
+	pi.DesktopTitlesHeld = 0
+	t.Cleanup(func() { pi.DesktopTitlesHeld = held; pi.DesktopTitles.Names, pi.DesktopTitles.Stamp = nil, "" })
 
 	path := filepath.Join(dir, "pi.sqlite")
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path))
@@ -142,48 +144,48 @@ func TestPIDesktopDataFolder(t *testing.T) {
 		"windows": filepath.Join(home, "Roaming"),
 		"linux":   filepath.Join(home, ".config"),
 	} {
-		if got := PIDesktopAppData(goos, home); got != want {
+		if got := pi.DesktopAppData(goos, home); got != want {
 			t.Errorf("%s: userData's folder %q, want %q", goos, got, want)
 		}
 	}
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
-	if got := PIDesktopAppData("linux", home); got != filepath.Join(home, "xdg") {
+	if got := pi.DesktopAppData("linux", home); got != filepath.Join(home, "xdg") {
 		t.Errorf("linux with XDG_CONFIG_HOME: %q", got)
 	}
 
 	appData := filepath.Join(home, "ad")
 	def := filepath.Join(home, ".pi-desktop")
-	if d, err := PIDesktopDataIn("darwin", home, appData); err != nil || d != def {
+	if d, err := pi.DesktopDataIn("darwin", home, appData); err != nil || d != def {
 		t.Fatalf("no storage-location.json: %q %v", d, err)
 	}
 	loc := filepath.Join(appData, "PI-Desktop", "storage-location.json")
 	os.MkdirAll(filepath.Dir(loc), 0o755)
 	moved := filepath.Join(home, "Moved", "PI data")
 	os.WriteFile(loc, []byte(`{"version":1,"roots":{"data":`+strconv.Quote(moved)+`,"browser":"/b"},"backups":[]}`), 0o644)
-	if d, err := PIDesktopDataIn(runtime.GOOS, home, appData); err != nil || d != moved {
+	if d, err := pi.DesktopDataIn(runtime.GOOS, home, appData); err != nil || d != moved {
 		t.Fatalf("moved in Settings › Storage: %q %v", d, err)
 	}
-	if d, err := PIDesktopDataIn("windows", home, appData); err == nil && runtime.GOOS != "windows" {
+	if d, err := pi.DesktopDataIn("windows", home, appData); err == nil && runtime.GOOS != "windows" {
 		t.Fatalf("a Unix path read as Windows': %q", d)
 	}
 	os.WriteFile(loc, []byte(`{"version":1,"roots":{"data":"D:\\PI\\data","browser":"D:\\PI\\b"}}`), 0o644)
-	if d, err := PIDesktopDataIn("windows", home, appData); err != nil || d != `D:\PI\data` {
+	if d, err := pi.DesktopDataIn("windows", home, appData); err != nil || d != `D:\PI\data` {
 		t.Fatalf("on Windows: %q %v", d, err)
 	}
 	for _, bad := range []string{`{"version":1,"roots":{"data":"rel/dir"}}`, `{"version":2,"roots":{"data":"/x"}}`, `{"version":1}`, `{"version":1,"roots":`, ``} {
 		os.WriteFile(loc, []byte(bad), 0o644)
-		if d, err := PIDesktopDataIn("darwin", home, appData); err == nil {
+		if d, err := pi.DesktopDataIn("darwin", home, appData); err == nil {
 			t.Errorf("%q: read as %q, want unknown", bad, d)
 		}
 	}
 	os.WriteFile(loc, []byte(`{"version":1,"roots":{"data":"/x","browser":"/b"}}`), 0o644)
 	env := filepath.Join(home, "env data")
 	t.Setenv("PI_DESKTOP_DATA_DIR", "  "+env+" ")
-	if d, err := PIDesktopDataIn("darwin", home, appData); err != nil || d != env {
+	if d, err := pi.DesktopDataIn("darwin", home, appData); err != nil || d != env {
 		t.Fatalf("$PI_DESKTOP_DATA_DIR over storage-location.json: %q %v", d, err)
 	}
 	t.Setenv("PI_DESKTOP_DATA_DIR", "rel/data")
-	if d, err := PIDesktopDataIn("darwin", home, appData); err == nil {
+	if d, err := pi.DesktopDataIn("darwin", home, appData); err == nil {
 		t.Fatalf("a relative $PI_DESKTOP_DATA_DIR read as %q, want unknown", d)
 	}
 }
@@ -194,9 +196,9 @@ func TestPIDesktopDataFolder(t *testing.T) {
 // answer kept for another place).
 func TestPIDesktopTitlesAreTheirFoldersOwn(t *testing.T) {
 	setup(t)
-	held := piDesktopTitlesHeld
-	t.Cleanup(func() { piDesktopTitlesHeld = held; forgetPIDesktopTitles() })
-	forgetPIDesktopTitles()
+	held := pi.DesktopTitlesHeld
+	t.Cleanup(func() { pi.DesktopTitlesHeld = held; pi.ForgetDesktopTitles() })
+	pi.ForgetDesktopTitles()
 	at := time.Now().Add(-time.Hour)
 	made := func(title string) string {
 		dir := t.TempDir()
@@ -225,7 +227,7 @@ func TestPIDesktopTitlesAreTheirFoldersOwn(t *testing.T) {
 		t.Fatalf("the two databases differ in size or time (%d, %d): the case tests nothing", a.Size(), b.Size())
 	}
 
-	piDesktopTitlesHeld = 0
+	pi.DesktopTitlesHeld = 0
 	t.Setenv("PI_DESKTOP_DATA_DIR", one)
 	if got := PIDesktopTitles([]string{"chat-0001"})["chat-0001"]; got != "Plan A" {
 		t.Fatalf("titled %q, want Plan A", got)
@@ -235,7 +237,7 @@ func TestPIDesktopTitlesAreTheirFoldersOwn(t *testing.T) {
 		t.Errorf("another folder's database of the same size and time: titled %q, want Plan B", got)
 	}
 
-	piDesktopTitlesHeld = time.Hour
+	pi.DesktopTitlesHeld = time.Hour
 	t.Setenv("PI_DESKTOP_DATA_DIR", t.TempDir())
 	Reset()
 	if got := PIDesktopTitles([]string{"chat-0001"}); len(got) != 0 {

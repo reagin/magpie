@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -112,7 +113,7 @@ func cindyFilesIn(dirs []string) []store.File {
 		runs, _ := filepath.Glob(filepath.Join(cindyRunsDir(d), "*", "*", "sessions", "*.jsonl"))
 		paths = append(paths, runs...)
 	}
-	return piNamed("cindy", paths)
+	return pi.Named("cindy", paths)
 }
 
 // cindyRunsDir is the folder of the subagent runs of the Pi whose

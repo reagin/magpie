@@ -33,7 +33,6 @@ package sessions
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -42,64 +41,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/tidwall/jsonc"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-)
-
-// Pi's words for a summary it gives its model (Pi 1.7 core/messages.js).
-const (
-	piCompactionPrefix = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n"
-	piCompactionSuffix = "\n</summary>"
-	piBranchPrefix     = "The following is a summary of a branch that this conversation came back from:\n\n<summary>\n"
-	piBranchSuffix     = "</summary>"
 )
 
 // ---- reading Pi and omp
 
-type piCarryEntry struct {
-	Type      string          `json:"type"`
-	ID        string          `json:"id"`
-	ParentID  string          `json:"parentId"`
-	Timestamp string          `json:"timestamp"`
-	Summary   string          `json:"summary"`          // compaction, branch_summary
-	FirstKept string          `json:"firstKeptEntryId"` // compaction
-	TargetID  string          `json:"targetId"`         // context_edit
-	Replace   json.RawMessage `json:"replacement"`      // context_edit
-	Message   *piCarryMessage `json:"message"`
-}
-
-type piCarryMessage struct {
-	Role       string          `json:"role"`
-	Content    json.RawMessage `json:"content"`
-	ToolCallID string          `json:"toolCallId"`
-	IsError    bool            `json:"isError"`
-	// a bashExecution's: the user's `!command`
-	Command            string `json:"command"`
-	Output             string `json:"output"`
-	ExitCode           *int   `json:"exitCode"`
-	Cancelled          bool   `json:"cancelled"`
-	Truncated          bool   `json:"truncated"`
-	ExcludeFromContext bool   `json:"excludeFromContext"`
-}
-
-type piCarryBlock struct {
-	Type      string          `json:"type"`
-	Text      string          `json:"text"`
-	Data      string          `json:"data"`
-	MimeType  string          `json:"mimeType"`
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
-}
-
 // piCarryItems reads the branch a Pi or omp session is on.
 func piCarryItems(path string) ([]carryItem, error) {
-	byID := map[string]*piCarryEntry{}
+	byID := map[string]*pi.CarryEntry{}
 	leaf := ""
 	err := store.EachLine(path, func(b []byte) {
-		var e piCarryEntry
+		var e pi.CarryEntry
 		if json.Unmarshal(b, &e) != nil || e.ID == "" || e.Type == "session" || e.Type == "title" {
 			return
 		}
@@ -108,7 +63,7 @@ func piCarryItems(path string) ([]carryItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	var branch []*piCarryEntry
+	var branch []*pi.CarryEntry
 	for id, n := leaf, 0; id != "" && n <= len(byID); n++ {
 		e, ok := byID[id]
 		if !ok {
@@ -129,7 +84,7 @@ func piCarryItems(path string) ([]carryItem, error) {
 	}
 	if last >= 0 {
 		c := branch[last]
-		context = []*piCarryEntry{c}
+		context = []*pi.CarryEntry{c}
 		kept := false
 		for _, e := range branch[:last] {
 			if e.ID == c.FirstKept {
@@ -154,11 +109,11 @@ func piCarryItems(path string) ([]carryItem, error) {
 		case "compaction":
 			// an older one kept among the entries is not said again
 			if i == 0 && e.Summary != "" {
-				items = append(items, carryItem{Kind: "user", Text: piCompactionPrefix + e.Summary + piCompactionSuffix, Time: at})
+				items = append(items, carryItem{Kind: "user", Text: pi.CompactionPrefix + e.Summary + pi.CompactionSuffix, Time: at})
 			}
 		case "branch_summary":
 			if e.Summary != "" {
-				items = append(items, carryItem{Kind: "user", Text: piBranchPrefix + e.Summary + piBranchSuffix, Time: at})
+				items = append(items, carryItem{Kind: "user", Text: pi.BranchPrefix + e.Summary + pi.BranchSuffix, Time: at})
 			}
 		case "message":
 			if e.Message == nil {
@@ -183,7 +138,7 @@ func piCarryItems(path string) ([]carryItem, error) {
 }
 
 // piMessageItems are what a message said.
-func piMessageItems(m piCarryMessage, at time.Time) []carryItem {
+func piMessageItems(m pi.CarryMessage, at time.Time) []carryItem {
 	switch m.Role {
 	case "user":
 		var s string
@@ -193,7 +148,7 @@ func piMessageItems(m piCarryMessage, at time.Time) []carryItem {
 			}
 			return []carryItem{{Kind: "user", Text: s, Time: at}}
 		}
-		var blocks []piCarryBlock
+		var blocks []pi.CarryBlock
 		json.Unmarshal(m.Content, &blocks)
 		it := carryItem{Kind: "user", Time: at}
 		var texts []string
@@ -220,7 +175,7 @@ func piMessageItems(m piCarryMessage, at time.Time) []carryItem {
 			}
 			return []carryItem{{Kind: "assistant", Text: s, Time: at}}
 		}
-		var blocks []piCarryBlock
+		var blocks []pi.CarryBlock
 		json.Unmarshal(m.Content, &blocks)
 		var out []carryItem
 		for _, b := range blocks {
@@ -365,45 +320,6 @@ func piFileName(now time.Time, id string) string {
 	return strings.NewReplacer(":", "-", ".", "-").Replace(carryStamp(now, now)) + "_" + id + ".jsonl"
 }
 
-// piFolderName is Pi's folder of a working directory's sessions
-// (getDefaultSessionDirPath): --<the path, its leading / gone, / \ and :
-// as ->--.
-func piFolderName(cwd string) string {
-	p := cwd
-	if strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) {
-		p = p[1:]
-	}
-	return "--" + strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(p) + "--"
-}
-
-// piModelChoice is the model Pi's settings go on with: the folder's
-// .pi/settings.json's, else Pi's own; "" for none.
-func piModelChoice(cwd string) (provider, model string) {
-	for _, p := range []string{filepath.Join(cwd, ".pi", "settings.json"), filepath.Join(PiDir(), "settings.json")} {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			continue
-		}
-		var s struct {
-			Provider string `json:"defaultProvider"`
-			Model    string `json:"defaultModel"`
-		}
-		if json.Unmarshal(jsonc.ToJSON(b), &s) != nil {
-			continue
-		}
-		if provider == "" {
-			provider = s.Provider
-		}
-		if model == "" {
-			model = s.Model
-		}
-		if provider != "" && model != "" {
-			return provider, model
-		}
-	}
-	return "", ""
-}
-
 // writePiCarry writes items as a new Pi session of the folder cwd.
 func writePiCarry(cwd string, items []carryItem, now time.Time) (CarryResult, error) {
 	u, err := uuid.NewV7()
@@ -411,16 +327,16 @@ func writePiCarry(cwd string, items []carryItem, now time.Time) (CarryResult, er
 		return CarryResult{}, err
 	}
 	sid := u.String()
-	dir := piSessionDir()
+	dir := pi.SessionDir()
 	if dir == "" {
-		dir = filepath.Join(PiDir(), "sessions", piFolderName(cwd))
+		dir = filepath.Join(pi.Dir(), "sessions", pi.FolderName(cwd))
 	}
 	path := filepath.Join(dir, piFileName(now, sid))
 	id := piEntryIDs()
 	lines := [][]byte{jsonLine(o("type", "session", "version", 3, "id", sid, "timestamp", carryStamp(now, now), "cwd", cwd))}
 	more, last := piLines(cwd, "", items, now, id)
 	lines = append(lines, more...)
-	if provider, model := piModelChoice(cwd); provider != "" && model != "" {
+	if provider, model := pi.ModelChoice(cwd); provider != "" && model != "" {
 		lines = append(lines, jsonLine(o("type", "model_change", "id", id(), "parentId", nilIfEmpty(last),
 			"timestamp", carryStamp(now, now), "provider", provider, "modelId", model)))
 	}
@@ -459,42 +375,6 @@ func ompSessionsRoot() string {
 	return filepath.Join(OmpDir(), "sessions")
 }
 
-// ompFolderName is omp's folder of a working directory's sessions
-// (getDefaultSessionDirName in omp's session-paths.ts): in the temp folder
-// -tmp-<the rest>, in the home folder -<the rest>, else Pi's name; / \ and
-// : as -, symbolic links followed.
-func ompFolderName(cwd string) string {
-	real := func(p string) string {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return r
-		}
-		return p
-	}
-	c := real(cwd)
-	under := func(root string) (string, bool) {
-		rel, err := filepath.Rel(real(root), c)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-			return "", false
-		}
-		if rel == "." {
-			rel = ""
-		}
-		return strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(rel), true
-	}
-	if rel, ok := under(os.TempDir()); ok {
-		if rel == "" {
-			return "-tmp"
-		}
-		return "-tmp-" + rel
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		if rel, ok := under(home); ok {
-			return "-" + rel
-		}
-	}
-	return piFolderName(cwd)
-}
-
 // writeOmpCarry writes items as a new omp session of the folder cwd.
 func writeOmpCarry(cwd, title string, items []carryItem, now time.Time) (CarryResult, error) {
 	u, err := uuid.NewV7()
@@ -502,7 +382,7 @@ func writeOmpCarry(cwd, title string, items []carryItem, now time.Time) (CarryRe
 		return CarryResult{}, err
 	}
 	sid := u.String()
-	path := filepath.Join(ompSessionsRoot(), ompFolderName(cwd), piFileName(now, sid))
+	path := filepath.Join(ompSessionsRoot(), pi.OmpFolderName(cwd), piFileName(now, sid))
 	stamp := carryStamp(now, now)
 	slot, err := ompTitleSlot(title, stamp)
 	if err != nil {

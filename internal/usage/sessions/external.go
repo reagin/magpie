@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -145,22 +146,22 @@ func externalSession(e ExternalSession, names map[string]string) store.Session {
 // (PIDesktopTitles, #1967). They come before the gateway's recorded first
 // prompt.
 func desktopExternalTitles(external []ExternalSession) map[string]string {
-	var ids, pi []string
+	var ids, piFiles []string
 	for _, e := range external {
 		if e.Agent == "claude-desktop" {
 			ids = append(ids, e.ID)
-		} else if isPIDesktop(e.Agent) {
-			pi = append(pi, e.ID)
+		} else if pi.IsDesktop(e.Agent) {
+			piFiles = append(piFiles, e.ID)
 		}
 	}
 	out := map[string]string{}
 	for id, name := range DesktopTitles(ids) {
 		out["claude-desktop|"+id] = name
 	}
-	if len(pi) > 0 {
-		names := PIDesktopTitles(pi)
+	if len(piFiles) > 0 {
+		names := PIDesktopTitles(piFiles)
 		for _, e := range external {
-			if name := names[e.ID]; name != "" && isPIDesktop(e.Agent) {
+			if name := names[e.ID]; name != "" && pi.IsDesktop(e.Agent) {
 				out[e.Agent+"|"+e.ID] = name
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -23,7 +24,7 @@ func TestTraceSessionHeaderReadinessWithoutHistoryReplay(t *testing.T) {
 	t.Setenv("PI_CODING_AGENT_SESSION_DIR", "")
 	old := time.Now().Add(-24 * time.Hour)
 	codex := filepath.Join(CodexDir(), "sessions", "2026", "10", "03", "rollout-2026-10-03T00-00-00-codex-session.jsonl")
-	pi := filepath.Join(PiDir(), "sessions", "work", "2026-10-03T00-00-00_pi-session.jsonl")
+	pi := filepath.Join(pi.Dir(), "sessions", "work", "2026-10-03T00-00-00_pi-session.jsonl")
 	for path, header := range map[string]string{codex: `{"type":"session_meta","payload":{"id":"codex-session","base_instructions":"` + strings.Repeat("x", 24<<10) + `"}}`, pi: `{"type":"session","id":"pi-session"}`} {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			t.Fatal(err)
@@ -77,7 +78,7 @@ func TestTraceSessionVisibilityRespectsReaderWindow(t *testing.T) {
 	t.Setenv("OPENCODE_DB", "")
 	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
 	t.Setenv("PI_CODING_AGENT_SESSION_DIR", "")
-	dir := filepath.Join(PiDir(), "sessions", "work")
+	dir := filepath.Join(pi.Dir(), "sessions", "work")
 	os.MkdirAll(dir, 0700)
 	for i := 0; i <= Limit; i++ {
 		id := fmt.Sprintf("session-%d", i)

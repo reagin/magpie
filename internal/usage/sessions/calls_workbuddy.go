@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // WorkBuddy's calls, read from the same lines its session summary is
@@ -51,7 +52,7 @@ func codebuddyCallFiles() []store.File {
 // ~/.codebuddy, as internal/agent's codebuddy.go finds it.
 func CodeBuddyDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("CODEBUDDY_CONFIG_DIR")); d != "" {
-		return expandHome(d)
+		return pistore.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".codebuddy")

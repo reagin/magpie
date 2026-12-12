@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Grok Build keeps a session in a folder of its own under its sessions
@@ -50,7 +51,7 @@ import (
 // GrokDir is Grok Build's folder: $GROK_HOME, else ~/.grok.
 func GrokDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("GROK_HOME")); d != "" {
-		return expandHome(d)
+		return pistore.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".grok")

@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	claudestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -63,7 +64,7 @@ type callFile struct {
 	// Codex
 	CX *cxRun
 	// Pi and omp
-	Pi *piCarry
+	Pi *pi.Carry
 	// dsh
 	Dsh *store.DshCarry
 	// Grok Build
@@ -444,7 +445,7 @@ func (st *callFile) cloneState() *callFile {
 	}
 	if st.Pi != nil {
 		p := *st.Pi
-		p.gateway = nil // read again for the next read (piCarry)
+		p.Gateway = nil // read again for the next read (pi.Carry)
 		c.Pi = &p
 	}
 	if st.Dsh != nil {

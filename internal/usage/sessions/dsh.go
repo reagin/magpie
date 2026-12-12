@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // DeepSeek Harness (dsh) keeps a session in a folder of its own, under
@@ -47,7 +48,7 @@ import (
 // DshDir is dsh's folder: $DSH_HOME, else ~/.dsh.
 func DshDir() string {
 	if d := appdir.Getenv("DSH_HOME"); d != "" {
-		return expandHome(d)
+		return pistore.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".dsh")

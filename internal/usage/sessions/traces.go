@@ -19,6 +19,7 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -642,7 +643,7 @@ func (c *traceCursor) pi(line []byte, bodies bool) []store.TraceSpan {
 			Timestamp                                                                          int64
 			IsError                                                                            bool
 			Content                                                                            json.RawMessage
-			Usage                                                                              piUsage
+			Usage                                                                              pi.Usage
 		}
 		Data struct{ EndAt, TotalMS int64 }
 	}
@@ -679,7 +680,7 @@ func (c *traceCursor) pi(line []byte, bodies bool) []store.TraceSpan {
 			if c.agent == "omp" && o.Type == "model_usage" {
 				var usage struct {
 					Model, Provider, Purpose string
-					Usage                    piUsage
+					Usage                    pi.Usage
 				}
 				if json.Unmarshal(line, &usage) == nil {
 					s := c.span(id, o.ID, "model "+usage.Model+" ("+usage.Purpose+")", "generation", o.Timestamp, o.Timestamp)

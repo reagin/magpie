@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -189,11 +190,11 @@ func TestCindyGatewayCallsCountedOnce(t *testing.T) {
 		t.Fatalf("the call on the user's own magpie-relay counted %d times, want 1", own)
 	}
 	// Pi's own files name providers the user chose: the shape is Cindy's alone
-	if piGateway("pi", "magpie-beedee1a") || !piGateway("pi", "magpie") || !piGateway("cindy", "magpie-beedee1a") {
+	if pi.Gateway("pi", "magpie-beedee1a") || !pi.Gateway("pi", "magpie") || !pi.Gateway("cindy", "magpie-beedee1a") {
 		t.Fatal("piGateway's scope")
 	}
 	for _, s := range []string{"magpie-2", "magpie-BEEDEE1A", "magpie-beedee1", "magpie-beedee1a0", "magpie-beedee1g"} {
-		if cindyGatewayProvider(s) {
+		if pi.CindyGatewayProvider(s) {
 			t.Errorf("%q taken for magpie's link", s)
 		}
 	}

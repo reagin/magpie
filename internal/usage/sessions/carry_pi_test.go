@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -29,13 +30,13 @@ const (
 // carrySetup made, and says its file.
 func piSetup(t *testing.T) string {
 	t.Helper()
-	return putFixture(t, "testdata/carry/pi-tools.jsonl", filepath.Join(PiDir(), "sessions", piFolderName(carryPiWd), "2026-12-01T19-47-39-151Z_"+carryPi+".jsonl"))
+	return putFixture(t, "testdata/carry/pi-tools.jsonl", filepath.Join(pi.Dir(), "sessions", pi.FolderName(carryPiWd), "2026-12-01T19-47-39-151Z_"+carryPi+".jsonl"))
 }
 
 // ompSetup puts the omp fixture where omp keeps it.
 func ompSetup(t *testing.T) string {
 	t.Helper()
-	return putFixture(t, "testdata/carry/omp-tools.jsonl", filepath.Join(OmpDir(), "sessions", piFolderName(carryPiWd), "2026-12-01T19-48-51-676Z_"+carryOmp+".jsonl"))
+	return putFixture(t, "testdata/carry/omp-tools.jsonl", filepath.Join(OmpDir(), "sessions", pi.FolderName(carryPiWd), "2026-12-01T19-48-51-676Z_"+carryOmp+".jsonl"))
 }
 
 func putFixture(t *testing.T, src, to string) string {
@@ -90,7 +91,7 @@ func TestCarryPiRead(t *testing.T) {
 	if got := itemKinds(items); got != "user,call,assistant,user,assistant" {
 		t.Fatalf("kinds %s: %+v", got, items)
 	}
-	if !strings.HasPrefix(items[0].Text, piCompactionPrefix+"Fake title\n\n---\n\n**Turn Context (split turn):**") || !strings.HasSuffix(items[0].Text, "</read-files>\n</summary>") {
+	if !strings.HasPrefix(items[0].Text, pi.CompactionPrefix+"Fake title\n\n---\n\n**Turn Context (split turn):**") || !strings.HasSuffix(items[0].Text, "</read-files>\n</summary>") {
 		t.Fatalf("summary %q", items[0].Text)
 	}
 	if c := items[1]; c.Shell != "echo hello-from-tool" || c.Result != "hello-from-tool\n" || !c.Done || c.Name != "bash" {
@@ -153,7 +154,7 @@ func TestCarryPiBranchAndEdits(t *testing.T) {
 	for _, it := range items {
 		got = append(got, it.Kind+":"+it.Text)
 	}
-	want := "user:first|user:" + piBranchPrefix + "tried b" + piBranchSuffix + "|assistant:new words|user:last"
+	want := "user:first|user:" + pi.BranchPrefix + "tried b" + pi.BranchSuffix + "|assistant:new words|user:last"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("got %q", got)
 	}
@@ -202,8 +203,8 @@ func TestCarryPiCutAndEmpty(t *testing.T) {
 func TestCarryClaudeToPi(t *testing.T) {
 	src, _ := carrySetup(t)
 	before := sum(t, src)
-	os.MkdirAll(PiDir(), 0o755)
-	os.WriteFile(filepath.Join(PiDir(), "settings.json"), []byte(`{
+	os.MkdirAll(pi.Dir(), 0o755)
+	os.WriteFile(filepath.Join(pi.Dir(), "settings.json"), []byte(`{
   // Pi's own
   "defaultProvider": "magpie",
   "defaultModel": "auto/x",
@@ -216,7 +217,7 @@ func TestCarryClaudeToPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Agent != "pi" || filepath.Dir(r.Path) != filepath.Join(PiDir(), "sessions", piFolderName(carryCwd)) ||
+	if r.Agent != "pi" || filepath.Dir(r.Path) != filepath.Join(pi.Dir(), "sessions", pi.FolderName(carryCwd)) ||
 		!regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_`+regexp.QuoteMeta(r.ID)+`\.jsonl$`).MatchString(filepath.Base(r.Path)) ||
 		!strings.Contains(r.Command, "pi --session "+r.ID) {
 		t.Fatalf("result %+v", r)
@@ -313,11 +314,11 @@ func TestPiCarryModel(t *testing.T) {
 	if strings.Contains(sum(t, r.Path), "model_change") {
 		t.Fatal("a model written with none set")
 	}
-	os.MkdirAll(PiDir(), 0o755)
-	os.WriteFile(filepath.Join(PiDir(), "settings.json"), []byte(`{"defaultProvider":"a","defaultModel":"a1"}`), 0o644)
+	os.MkdirAll(pi.Dir(), 0o755)
+	os.WriteFile(filepath.Join(pi.Dir(), "settings.json"), []byte(`{"defaultProvider":"a","defaultModel":"a1"}`), 0o644)
 	os.MkdirAll(filepath.Join(wd, ".pi"), 0o755)
 	os.WriteFile(filepath.Join(wd, ".pi", "settings.json"), []byte(`{"defaultModel":"b1"}`), 0o644)
-	if p, m := piModelChoice(wd); p != "a" || m != "b1" {
+	if p, m := pi.ModelChoice(wd); p != "a" || m != "b1" {
 		t.Fatalf("model %s/%s", p, m)
 	}
 	// Pi told to keep its sessions in one folder
@@ -374,7 +375,7 @@ func TestCarryCodexToOmp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Agent != "omp" || filepath.Dir(r.Path) != filepath.Join(OmpDir(), "sessions", ompFolderName(carryCwd)) || !strings.Contains(r.Command, "omp --resume "+r.ID) {
+	if r.Agent != "omp" || filepath.Dir(r.Path) != filepath.Join(OmpDir(), "sessions", pi.OmpFolderName(carryCwd)) || !strings.Contains(r.Command, "omp --resume "+r.ID) {
 		t.Fatalf("result %+v", r)
 	}
 	if sum(t, src) != before {
@@ -519,20 +520,20 @@ func TestOmpFolderName(t *testing.T) {
 	home := filepath.Join(string(filepath.Separator), "no-such-home")
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	if got := ompFolderName(filepath.Join(home, "a", "b")); got != "-a-b" {
+	if got := pi.OmpFolderName(filepath.Join(home, "a", "b")); got != "-a-b" {
 		t.Fatalf("home: %s", got)
 	}
-	if got := ompFolderName(home); got != "-" {
+	if got := pi.OmpFolderName(home); got != "-" {
 		t.Fatalf("home itself: %s", got)
 	}
 	tmp, _ := filepath.EvalSymlinks(os.TempDir())
-	if got := ompFolderName(filepath.Join(tmp, "x", "y")); got != "-tmp-x-y" {
+	if got := pi.OmpFolderName(filepath.Join(tmp, "x", "y")); got != "-tmp-x-y" {
 		t.Fatalf("temp: %s", got)
 	}
-	if got := ompFolderName(tmp); got != "-tmp" {
+	if got := pi.OmpFolderName(tmp); got != "-tmp" {
 		t.Fatalf("temp itself: %s", got)
 	}
-	if got := ompFolderName("/srv/p:q"); got != "--srv-p-q--" {
+	if got := pi.OmpFolderName("/srv/p:q"); got != "--srv-p-q--" {
 		t.Fatalf("elsewhere: %s", got)
 	}
 }

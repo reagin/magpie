@@ -11,7 +11,9 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Step Code (StepFun's agent, `step`, a fork of Pi) writes Pi's session
@@ -36,10 +38,10 @@ import (
 // StepCodeDir is Step Code's agent folder.
 func StepCodeDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("STEP_CODING_AGENT_DIR")); d != "" {
-		if abs, err := filepath.Abs(expandHome(d)); err == nil {
+		if abs, err := filepath.Abs(pistore.ExpandHome(d)); err == nil {
 			return abs
 		}
-		return expandHome(d)
+		return pistore.ExpandHome(d)
 	}
 	name := strings.TrimSpace(appdir.Getenv("STEPCODE_CONFIG_DIR"))
 	if name == "" {
@@ -53,7 +55,7 @@ func StepCodeDir() string {
 // in instead, "" for none. Step reads a relative one against the cwd it
 // runs in, which isn't known here.
 func stepcodeSessionDir() string {
-	d := expandHome(strings.TrimSpace(appdir.Getenv("STEP_CODING_AGENT_SESSION_DIR")))
+	d := pistore.ExpandHome(strings.TrimSpace(appdir.Getenv("STEP_CODING_AGENT_SESSION_DIR")))
 	if !filepath.IsAbs(d) {
 		return ""
 	}
@@ -74,9 +76,9 @@ func stepcodeFilesIn(dir, sessionDir string) []store.File {
 		more, _ := filepath.Glob(filepath.Join(sessionDir, "*.jsonl"))
 		paths = append(paths, more...)
 	}
-	out := piNamed("stepcode", paths)
+	out := pi.Named("stepcode", paths)
 	for i, f := range out {
-		if !stepcodeChildID(piFileID(f.Path)) {
+		if !stepcodeChildID(pi.FileID(f.Path)) {
 			continue
 		}
 		if lead := stepcodeLeadOf(f.Path); lead != "" {

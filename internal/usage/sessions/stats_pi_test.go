@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 )
 
 // Pi's sessions tell their prompts, replies, tool calls and skills (#384):
@@ -96,9 +98,9 @@ func TestPiSkillRead(t *testing.T) {
 		"/home/me/.pi/agent/skills/pdf/SKILL.md": "pdf", `C:\Users\me\.pi\agent\skills\pdf\SKILL.md`: "pdf",
 		"skill://pdf": "pdf", "skill://pdf/SKILL.md": "pdf", "skill://pdf/reference.md": "", "SKILL.md": "", "/work/README.md": "",
 	} {
-		p := piPart{Type: "toolCall", Name: "read"}
+		p := pi.Part{Type: "toolCall", Name: "read"}
 		p.Arguments.Path = path
-		if got := piSkillRead(p); got != want {
+		if got := pi.SkillRead(p); got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
 	}

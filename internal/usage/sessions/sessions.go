@@ -43,6 +43,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
@@ -605,7 +606,7 @@ func Dirs() []string {
 	var named []os.FileInfo
 	dirs := []struct{ dir, sessions string }{
 		{opencode.Dir(), opencode.Dir()},
-		{PiDir(), PiDir()},
+		{pi.Dir(), pi.Dir()},
 		{SlockDir(), filepath.Join(SlockDir(), "agents")},
 		{zcode.Dir(), zcode.DB()},
 		{DshDir(), filepath.Join(DshDir(), "sessions")},
@@ -1003,7 +1004,7 @@ func readsVersion(v int) bool { return v == cacheVersion || v == cacheBeforePeak
 // model's read of a SKILL.md calls up (agy.AskedSkills, agyTools); the
 // app's tool calls, from its transcript.
 // pi 1, raft 1, cindy 1: a pi-subagents tool result's model work is its
-// subagents', counted from their own files (piSubagentsRead).
+// subagents', counted from their own files (pi.SubagentsRead).
 // workbuddy 1, workbuddy-ai 1, codebuddy 1: a session's first prompt is
 // its <user_query> when WorkBuddy wrote it in one block with its context
 // (wbTyped).
@@ -1560,7 +1561,7 @@ func Reset() {
 	forgetHermesPrints()
 	agy.ForgetSummaries()
 	forgetThere()
-	forgetPIDesktopTitles()
+	pi.ForgetDesktopTitles()
 	gatewayIdentityTitles.Clear()
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
@@ -2670,7 +2671,7 @@ func Titles(keys []string) map[string]string {
 		// PI-Desktop names its chats in pi.sqlite, which none of their files
 		// holds (#1967); a request it sent without a User-Agent of its own
 		// was counted as Pi's, so both of its names are looked up
-		if agent, id, ok := strings.Cut(k, ":"); ok && isPIDesktop(agent) {
+		if agent, id, ok := strings.Cut(k, ":"); ok && pi.IsDesktop(agent) {
 			piDesktopIDs = append(piDesktopIDs, id)
 		}
 	}
@@ -2680,7 +2681,7 @@ func Titles(keys []string) map[string]string {
 	if len(piDesktopIDs) > 0 {
 		names := PIDesktopTitles(piDesktopIDs)
 		for _, k := range keys {
-			if agent, id, ok := strings.Cut(k, ":"); ok && isPIDesktop(agent) {
+			if agent, id, ok := strings.Cut(k, ":"); ok && pi.IsDesktop(agent) {
 				if name := names[id]; name != "" {
 					out[k] = name
 				}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -254,12 +255,12 @@ func TestPiHandAddedGatewayProvider(t *testing.T) {
 		agent, dir, folder string
 		want               []string // with models.json there
 	}{
-		{"pi", PiDir(), filepath.Join(PiDir(), "sessions", "--work-own--"), []string{"ollama/qwen3"}},
+		{"pi", pi.Dir(), filepath.Join(pi.Dir(), "sessions", "--work-own--"), []string{"ollama/qwen3"}},
 		{"stepcode", StepCodeDir(), filepath.Join(StepCodeDir(), "sessions", "--work-own--"), []string{"ollama/qwen3"}},
 		// Raft's agents on Pi read the user's Pi folder; its built-in
 		// runtime has an agent folder of its own
-		{"raft", PiDir(), filepath.Join(raft, ".pi-sessions"), []string{"ollama/qwen3"}},
-		{"raft", PiDir(), filepath.Join(raft, ".builtin-sessions"), all},
+		{"raft", pi.Dir(), filepath.Join(raft, ".pi-sessions"), []string{"ollama/qwen3"}},
+		{"raft", pi.Dir(), filepath.Join(raft, ".builtin-sessions"), all},
 	} {
 		agent, dir, folder := k.agent, k.dir, k.folder
 		if err := os.MkdirAll(folder, 0o755); err != nil {

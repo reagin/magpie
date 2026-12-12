@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // MiniMax Code's calls (#1605, LukeZ1988: MiniMax Code was missing from
@@ -35,7 +37,7 @@ import (
 
 // MiniMaxDir is MiniMax Code's data folder: MINIMAX_DATA_DIR, the folder
 // its desktop app moved it to, or ~/.minimax (appdir.MiniMaxDir).
-func MiniMaxDir() string { return expandHome(appdir.MiniMaxDir()) }
+func MiniMaxDir() string { return pistore.ExpandHome(appdir.MiniMaxDir()) }
 
 func minimaxSessions() string { return filepath.Join(MiniMaxDir(), "v2", "sessions") }
 
@@ -86,11 +88,11 @@ func minimaxSessionID(dir string) string {
 type mcodeLine struct {
 	MessageID string `json:"message_id"`
 	Message   *struct {
-		Role      string   `json:"role"`
-		Provider  string   `json:"provider"`
-		Model     string   `json:"model"`
-		Usage     *piUsage `json:"usage"`
-		Timestamp int64    `json:"timestamp"`
+		Role      string    `json:"role"`
+		Provider  string    `json:"provider"`
+		Model     string    `json:"model"`
+		Usage     *pi.Usage `json:"usage"`
+		Timestamp int64     `json:"timestamp"`
 	} `json:"message"`
 }
 
@@ -112,7 +114,7 @@ func readMiniMaxCalls(f store.File) (*callFile, bool) {
 			break
 		}
 		b = bytes.TrimSpace(b)
-		if len(b) > 0 && len(b) <= maxLine && bytes.Contains(b, mcodeAsst) && bytes.Contains(b, piUsed) {
+		if len(b) > 0 && len(b) <= maxLine && bytes.Contains(b, mcodeAsst) && bytes.Contains(b, pi.Used) {
 			var l mcodeLine
 			if json.Unmarshal(b, &l) == nil {
 				if c, ok := minimaxCall(st, l); ok {
@@ -143,7 +145,7 @@ func minimaxCall(st *callFile, l mcodeLine) (store.Call, bool) {
 		Session:  st.Session,
 		Model:    st.str(m.Model),
 		Upstream: st.str(m.Provider),
-		Tokens:   m.Usage.tokens(),
+		Tokens:   m.Usage.Tokens(),
 	}
 	if l.MessageID != "" {
 		c.Msg = st.str("minimax-code:" + l.MessageID)

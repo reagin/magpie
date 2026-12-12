@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Raft (the slock app, raft-computer) runs its agents each in a workspace
@@ -23,10 +25,10 @@ import (
 // (%USERPROFILE%\.slock on Windows).
 func SlockDir() string {
 	if d := appdir.Getenv("SLOCK_HOME"); d != "" {
-		if abs, err := filepath.Abs(expandHome(d)); err == nil {
+		if abs, err := filepath.Abs(pistore.ExpandHome(d)); err == nil {
 			return abs
 		}
-		return expandHome(d)
+		return pistore.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".slock")
@@ -44,7 +46,7 @@ func raftFilesIn(dir string) []store.File {
 		more, _ := filepath.Glob(filepath.Join(dir, "agents", "*", sub, "*.jsonl"))
 		paths = append(paths, more...)
 	}
-	return piNamed("raft", paths)
+	return pi.Named("raft", paths)
 }
 
 // GatewayKeys are the "agent|id" keys a session's gateway record can

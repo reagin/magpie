@@ -43,6 +43,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
@@ -1561,7 +1562,7 @@ func Reset() {
 	droidCallers.reset()
 	grokKinds.reset()
 	wslReset()
-	forgetHermesPrints()
+	hermes.ForgetPrints()
 	agy.ForgetSummaries()
 	forgetThere()
 	pi.ForgetDesktopTitles()
@@ -1878,7 +1879,7 @@ type sessionParser struct {
 func parserFor(agent string) sessionParser {
 	switch agent {
 	case "hermes":
-		return sessionParser{whole: parseHermes}
+		return sessionParser{whole: hermes.Parse}
 	case "alma":
 		return sessionParser{whole: parseAlma}
 	case "openmausbot":

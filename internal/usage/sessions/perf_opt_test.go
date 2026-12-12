@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
@@ -287,7 +288,7 @@ func BenchmarkHermesFiles(b *testing.B) {
 	b.Setenv("HOME", home)
 	b.Setenv("USERPROFILE", home)
 	b.Setenv("HERMES_HOME", filepath.Join(home, ".hermes"))
-	dir := HermesDir()
+	dir := hermes.Dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		b.Fatal(err)
 	}

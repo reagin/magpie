@@ -15,6 +15,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -157,7 +158,7 @@ func catpawFiles() []store.File {
 	if db == nil {
 		return nil
 	}
-	cc, mc := hermesColumns(db, "t_conversations"), hermesColumns(db, "t_ui_messages")
+	cc, mc := hermes.Columns(db, "t_conversations"), hermes.Columns(db, "t_ui_messages")
 	if !cc["conversation_id"] || !cc["parent_conversation_id"] || !cc["title"] || !cc["workspace_id"] ||
 		!mc["conversation_id"] || !mc["message_type"] || !mc["content"] || !mc["create_time"] {
 		return nil

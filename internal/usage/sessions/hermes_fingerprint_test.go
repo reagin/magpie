@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -57,7 +58,7 @@ func TestHermesWriteParsesOnlyItsSession(t *testing.T) {
 	if _, err := db.Exec(`UPDATE messages SET content = 'rewritten first words' WHERE session_id = 'idle2'`); err != nil {
 		t.Fatal(err)
 	}
-	if got := hermesSessionByID(t, hermesID(path, "idle2")).Title; got != "rewritten first words" {
+	if got := hermesSessionByID(t, hermes.ID(path, "idle2")).Title; got != "rewritten first words" {
 		t.Errorf("in-place rewrite not read: title %q", got)
 	}
 	if n := parsed.Load(); n != 1 {
@@ -74,14 +75,14 @@ func TestHermesUnreadFingerprintsParseAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := newHermesDB(db)
-	h.Revision = hermesRevision(path)
-	if p := hermesPrintsFor(path, h); p["s"] == "" {
+	h := hermes.NewDB(db)
+	h.Revision = hermes.Revision(path)
+	if p := hermes.PrintsFor(path, h); p["s"] == "" {
 		t.Fatalf("fingerprints of a readable store: %v", p)
 	}
 	db.Close()
 	h.Revision = "moved"
-	if p := hermesPrintsFor(path, h); p != nil {
+	if p := hermes.PrintsFor(path, h); p != nil {
 		t.Fatalf("a closed store's fingerprints read as %v", p)
 	}
 	// the same size and time as what was parsed: only the fingerprint can
@@ -121,8 +122,8 @@ func TestHermesStoreResolvedOncePerListing(t *testing.T) {
 		}
 	}
 	var n atomic.Int32
-	canonicalHook = func() { n.Add(1) }
-	t.Cleanup(func() { canonicalHook = nil })
+	hermes.CanonicalHook = func() { n.Add(1) }
+	t.Cleanup(func() { hermes.CanonicalHook = nil })
 	store.Mu.Lock()
 	files := hermesFiles()
 	opencodestore.CloseDBs()
@@ -133,7 +134,7 @@ func TestHermesStoreResolvedOncePerListing(t *testing.T) {
 	if got := int(n.Load()); got >= len(files) {
 		t.Fatalf("the store's path was resolved %d times for %d sessions", got, len(files))
 	}
-	if want := "hermes:" + hermesID(path, files[0].M().SID); files[0].Key != want {
+	if want := "hermes:" + hermes.ID(path, files[0].M().SID); files[0].Key != want {
 		t.Fatalf("key %q, want %q", files[0].Key, want)
 	}
 }

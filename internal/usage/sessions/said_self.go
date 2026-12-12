@@ -63,7 +63,7 @@ func CallersOf(getenv func(string) string) []Caller {
 }
 
 // is: s is the caller's session, by its exact id. Hermes's ids begin
-// with their store's (hermesID), which its own id doesn't.
+// with their store's (hermes.ID), which its own id doesn't.
 func (c Caller) is(s store.Session) bool {
 	if s.Agent != c.Agent {
 		return false

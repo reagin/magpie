@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -46,7 +47,7 @@ func TestHermesCompactionLogicalMessages(t *testing.T) {
 	}
 	var texts []string
 	var ids []int64
-	if err := newHermesDB(db).EachMessage(db, "compaction", func(m store.HermesMessage) {
+	if err := hermes.NewDB(db).EachMessage(db, "compaction", func(m store.HermesMessage) {
 		texts = append(texts, m.Content)
 		ids = append(ids, m.ID)
 	}); err != nil {
@@ -59,7 +60,7 @@ func TestHermesCompactionLogicalMessages(t *testing.T) {
 	if wantIDs := []int64{1, 11, 16, 4, 12, 6, 7, 8, 14}; !reflect.DeepEqual(ids, wantIDs) {
 		t.Fatalf("active/newest representatives in first-row order = %v, want %v", ids, wantIDs)
 	}
-	s := hermesSessionByID(t, hermesID(path, "compaction"))
+	s := hermesSessionByID(t, hermes.ID(path, "compaction"))
 	assertHermesMessageStats(t, s.ID, 4, 2, 1)
 }
 
@@ -81,7 +82,7 @@ func TestHermesModelOnlyMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	var texts []string
-	if err := newHermesDB(db).EachMessage(db, "model-only", func(m store.HermesMessage) {
+	if err := hermes.NewDB(db).EachMessage(db, "model-only", func(m store.HermesMessage) {
 		texts = append(texts, m.Content)
 	}); err != nil {
 		t.Fatal(err)
@@ -89,7 +90,7 @@ func TestHermesModelOnlyMessages(t *testing.T) {
 	if len(texts) != 2 {
 		t.Fatalf("model-only rows entered transcript: %q", texts)
 	}
-	s := hermesSessionByID(t, hermesID(path, "model-only"))
+	s := hermesSessionByID(t, hermes.ID(path, "model-only"))
 	assertHermesMessageStats(t, s.ID, 0, 1, 0)
 }
 
@@ -134,7 +135,7 @@ func TestHermesCompactionUserHandoffIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []int64
-	if err := newHermesDB(db).EachMessage(db, "handoff", func(m store.HermesMessage) {
+	if err := hermes.NewDB(db).EachMessage(db, "handoff", func(m store.HermesMessage) {
 		ids = append(ids, m.ID)
 	}); err != nil {
 		t.Fatal(err)
@@ -168,7 +169,7 @@ func TestHermesCompactionEncodedHandoffIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []int64
-	if err := newHermesDB(db).EachMessage(db, "encoded-handoff", func(m store.HermesMessage) {
+	if err := hermes.NewDB(db).EachMessage(db, "encoded-handoff", func(m store.HermesMessage) {
 		ids = append(ids, m.ID)
 	}); err != nil {
 		t.Fatal(err)

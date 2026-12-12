@@ -17,6 +17,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
@@ -182,7 +183,7 @@ func openmausbotFiles() []store.File {
 	if db == nil {
 		return nil
 	}
-	cols := hermesColumns(db, "messages")
+	cols := hermes.Columns(db, "messages")
 	if !cols["thread_id"] || !cols["at"] || !cols["role"] || !cols["kind"] || !cols["json"] {
 		return nil
 	}

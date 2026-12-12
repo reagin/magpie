@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -87,11 +88,11 @@ func almaFiles() []store.File {
 	}
 	st := &store.AlmaStore{
 		DB:         db,
-		Threads:    hermesColumns(db, "chat_threads"),
-		Messages:   hermesColumns(db, "chat_messages"),
-		Workspaces: hermesColumns(db, "workspaces"),
-		Usage:      hermesColumns(db, "usage_records"),
-		Aux:        hermesColumns(db, "aux_usage_records"),
+		Threads:    hermes.Columns(db, "chat_threads"),
+		Messages:   hermes.Columns(db, "chat_messages"),
+		Workspaces: hermes.Columns(db, "workspaces"),
+		Usage:      hermes.Columns(db, "usage_records"),
+		Aux:        hermes.Columns(db, "aux_usage_records"),
 	}
 	if !st.Threads["id"] || !st.Messages["thread_id"] || !st.Messages["message"] {
 		return nil

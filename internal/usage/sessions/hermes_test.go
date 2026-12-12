@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
@@ -163,7 +164,7 @@ func TestHermesUsageFallbackAndLiveRefresh(t *testing.T) {
 	t.Setenv("HERMES_HOME", root)
 	path := hermesFixture(t, root, "", "fallback", false)
 
-	first := hermesSessionByID(t, hermesID(path, "fallback"))
+	first := hermesSessionByID(t, hermes.ID(path, "fallback"))
 	if got := model(first, "fallback-model").Tokens; got != (store.Tokens{Input: 90, Output: 30, CacheRead: 40, CacheWrite: 10, CacheWrite1h: 0}) {
 		t.Fatalf("session aggregate fallback = %+v", got)
 	}
@@ -190,7 +191,7 @@ func TestHermesUsageFallbackAndLiveRefresh(t *testing.T) {
 	if err := os.Chtimes(path, oldInfo.ModTime(), oldInfo.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	updated := hermesSessionByID(t, hermesID(path, "fallback"))
+	updated := hermesSessionByID(t, hermes.ID(path, "fallback"))
 	if updated.Title != "Updated title" {
 		t.Errorf("title not refreshed: %q", updated.Title)
 	}
@@ -209,7 +210,7 @@ func TestHermesUsageFallbackAndLiveRefresh(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	updated = hermesSessionByID(t, hermesID(path, "fallback"))
+	updated = hermesSessionByID(t, hermes.ID(path, "fallback"))
 	if updated.Title != "Changed again" || model(updated, "new-model").Tokens != (store.Tokens{Input: 13, Output: 9, CacheRead: 4, CacheWrite: 3, CacheWrite1h: 0}) {
 		t.Errorf("same-mtime usage/title refresh: %+v", updated)
 	}
@@ -244,7 +245,7 @@ func TestHermesOlderSchemaAndNullFields(t *testing.T) {
 	for _, f := range hermesFiles() {
 		if f.M().SID == "old" {
 			found = true
-			st := parseHermes(f)
+			st := hermes.Parse(f)
 			if st == nil || st.Title != "hello" || !st.Start.IsZero() {
 				t.Errorf("old schema parse: %+v", st)
 			}

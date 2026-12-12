@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -37,7 +38,7 @@ func hermesTranscript(s store.Session, add func(bool, store.Part) bool) error {
 		return err
 	}
 	defer db.Close()
-	h := newHermesDB(db)
+	h := hermes.NewDB(db)
 	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
@@ -67,14 +68,14 @@ func hermesParts(m store.HermesMessage) []store.Part {
 			out = append(out, store.Part{Role: "assistant", Kind: "thinking", Text: m.Reasoning})
 		}
 		out = append(out, hermesSaid("assistant", m.Content)...)
-		for _, t := range hermesTools(m.Tools) {
+		for _, t := range hermes.Tools(m.Tools) {
 			if t.Function.Name != "" {
 				out = append(out, store.Part{Role: "assistant", Kind: "tool_use", Name: t.Function.Name, Text: hermesArguments(t.Function.Arguments)})
 			}
 		}
 		return out
 	case "tool":
-		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: hermesText(m.Content)}}
+		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: hermes.Text(m.Content)}}
 	}
 	return nil
 }

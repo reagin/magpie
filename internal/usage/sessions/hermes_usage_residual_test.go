@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -53,7 +54,7 @@ func hermesTaskUsageFixture(t *testing.T, sid string, main *store.Tokens) string
 func TestHermesUsageAddsMainResidualWhenOnlyAuxiliaryRowsExist(t *testing.T) {
 	setup(t)
 	path := hermesTaskUsageFixture(t, "aux-only", nil)
-	s := hermesSessionByID(t, hermesID(path, "aux-only"))
+	s := hermesSessionByID(t, hermes.ID(path, "aux-only"))
 	if got := model(s, "fallback-model").Tokens; got != (store.Tokens{Input: 90, Output: 30, CacheRead: 40, CacheWrite: 10, CacheWrite1h: 0}) {
 		t.Fatalf("main-loop residual = %+v, want sessions aggregate", got)
 	}
@@ -104,7 +105,7 @@ func TestHermesUsageResidualDoesNotDuplicateCoveredOrOvercoveredMainRows(t *test
 				t.Fatal(err)
 			}
 
-			s := hermesSessionByID(t, hermesID(path, "covered"))
+			s := hermesSessionByID(t, hermes.ID(path, "covered"))
 			if got := model(s, "fallback-model").Tokens; !got.Zero() {
 				t.Fatalf("unexpected duplicate main residual: %+v", got)
 			}
@@ -115,7 +116,7 @@ func TestHermesUsageResidualDoesNotDuplicateCoveredOrOvercoveredMainRows(t *test
 func TestHermesUsageResidualSubtractsMainAttributionOnly(t *testing.T) {
 	setup(t)
 	path := hermesTaskUsageFixture(t, "mixed", &store.Tokens{Input: 60, Output: 20, CacheRead: 10, CacheWrite: 5})
-	s := hermesSessionByID(t, hermesID(path, "mixed"))
+	s := hermesSessionByID(t, hermes.ID(path, "mixed"))
 	if got := model(s, "main-model").Tokens; got != (store.Tokens{Input: 60, Output: 20, CacheRead: 10, CacheWrite: 5, CacheWrite1h: 0}) {
 		t.Fatalf("main attribution = %+v", got)
 	}

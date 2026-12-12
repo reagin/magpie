@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -68,7 +69,7 @@ func TestCallersOf(t *testing.T) {
 	if !reflect.DeepEqual(callers, want) {
 		t.Fatalf("callers %+v", callers)
 	}
-	hermes := hermesID("/home/u/.hermes/state.db", "20261203_101010_abc123")
+	hermes := hermes.ID("/home/u/.hermes/state.db", "20261203_101010_abc123")
 	for _, c := range []struct {
 		s    store.Session
 		want bool

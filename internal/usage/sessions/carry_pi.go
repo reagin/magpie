@@ -31,14 +31,9 @@ package sessions
 // the words the agent said.
 
 import (
-	"encoding/json"
-	"errors"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -48,181 +43,6 @@ import (
 )
 
 // ---- reading Pi and omp
-
-// piCarryItems reads the branch a Pi or omp session is on.
-func piCarryItems(path string) ([]store.CarryItem, error) {
-	byID := map[string]*pi.CarryEntry{}
-	leaf := ""
-	err := store.EachLine(path, func(b []byte) {
-		var e pi.CarryEntry
-		if json.Unmarshal(b, &e) != nil || e.ID == "" || e.Type == "session" || e.Type == "title" {
-			return
-		}
-		byID[e.ID], leaf = &e, e.ID
-	})
-	if err != nil {
-		return nil, err
-	}
-	var branch []*pi.CarryEntry
-	for id, n := leaf, 0; id != "" && n <= len(byID); n++ {
-		e, ok := byID[id]
-		if !ok {
-			break
-		}
-		branch = append(branch, e)
-		id = e.ParentID
-	}
-	for i, j := 0, len(branch)-1; i < j; i, j = i+1, j-1 {
-		branch[i], branch[j] = branch[j], branch[i]
-	}
-	context := branch
-	last := -1
-	for i, e := range branch {
-		if e.Type == "compaction" {
-			last = i
-		}
-	}
-	if last >= 0 {
-		c := branch[last]
-		context = []*pi.CarryEntry{c}
-		kept := false
-		for _, e := range branch[:last] {
-			if e.ID == c.FirstKept {
-				kept = true
-			}
-			if kept && !(e.Message != nil && e.Type == "message" && e.Message.Role == "system") {
-				context = append(context, e)
-			}
-		}
-		context = append(context, branch[last+1:]...)
-	}
-	edits := map[string]json.RawMessage{}
-	for _, e := range context {
-		if e.Type == "context_edit" && e.TargetID != "" {
-			edits[e.TargetID] = e.Replace
-		}
-	}
-	var items []store.CarryItem
-	for i, e := range context {
-		at, _ := time.Parse(time.RFC3339Nano, e.Timestamp)
-		switch e.Type {
-		case "compaction":
-			// an older one kept among the entries is not said again
-			if i == 0 && e.Summary != "" {
-				items = append(items, store.CarryItem{Kind: "user", Text: pi.CompactionPrefix + e.Summary + pi.CompactionSuffix, Time: at})
-			}
-		case "branch_summary":
-			if e.Summary != "" {
-				items = append(items, store.CarryItem{Kind: "user", Text: pi.BranchPrefix + e.Summary + pi.BranchSuffix, Time: at})
-			}
-		case "message":
-			if e.Message == nil {
-				continue
-			}
-			m := *e.Message
-			if r, ok := edits[e.ID]; ok {
-				if len(r) == 0 || string(r) == "null" {
-					continue
-				}
-				var rep struct {
-					Content json.RawMessage `json:"content"`
-				}
-				if json.Unmarshal(r, &rep) == nil && len(rep.Content) > 0 {
-					m.Content = rep.Content
-				}
-			}
-			items = append(items, piMessageItems(m, at)...)
-		}
-	}
-	return items, nil
-}
-
-// piMessageItems are what a message said.
-func piMessageItems(m pi.CarryMessage, at time.Time) []store.CarryItem {
-	switch m.Role {
-	case "user":
-		var s string
-		if json.Unmarshal(m.Content, &s) == nil {
-			if strings.TrimSpace(s) == "" {
-				return nil
-			}
-			return []store.CarryItem{{Kind: "user", Text: s, Time: at}}
-		}
-		var blocks []pi.CarryBlock
-		json.Unmarshal(m.Content, &blocks)
-		it := store.CarryItem{Kind: "user", Time: at}
-		var texts []string
-		for _, b := range blocks {
-			switch b.Type {
-			case "text":
-				texts = append(texts, b.Text)
-			case "image":
-				if b.Data != "" && b.MimeType != "" {
-					it.Images = append(it.Images, "data:"+b.MimeType+";base64,"+b.Data)
-				}
-			}
-		}
-		it.Text = strings.Join(texts, "\n")
-		if strings.TrimSpace(it.Text) == "" && len(it.Images) == 0 {
-			return nil
-		}
-		return []store.CarryItem{it}
-	case "assistant":
-		var s string
-		if json.Unmarshal(m.Content, &s) == nil {
-			if strings.TrimSpace(s) == "" {
-				return nil
-			}
-			return []store.CarryItem{{Kind: "assistant", Text: s, Time: at}}
-		}
-		var blocks []pi.CarryBlock
-		json.Unmarshal(m.Content, &blocks)
-		var out []store.CarryItem
-		for _, b := range blocks {
-			switch b.Type {
-			case "text":
-				if strings.TrimSpace(b.Text) != "" {
-					out = append(out, store.CarryItem{Kind: "assistant", Text: b.Text, Time: at})
-				}
-			case "toolCall":
-				it := store.CarryItem{Kind: "call", Name: b.Name, ID: b.ID, Input: store.Pretty(b.Arguments), Time: at}
-				if b.Name == "bash" {
-					var a struct {
-						Command string `json:"command"`
-					}
-					if json.Unmarshal(b.Arguments, &a) == nil {
-						it.Shell = a.Command
-					}
-				}
-				out = append(out, it)
-			}
-		}
-		return out
-	case "toolResult":
-		return []store.CarryItem{{Kind: "result", ID: m.ToolCallID, Text: store.ResultText(m.Content), IsError: m.IsError, Time: at}}
-	case "bashExecution":
-		if m.ExcludeFromContext {
-			return nil
-		}
-		// as Pi's bashExecutionToText tells the model
-		text := "Ran `" + m.Command + "`\n"
-		if m.Output != "" {
-			text += "```\n" + m.Output + "\n```"
-		} else {
-			text += "(no output)"
-		}
-		if m.Cancelled {
-			text += "\n\n(command cancelled)"
-		} else if m.ExitCode != nil && *m.ExitCode != 0 {
-			text += "\n\nCommand exited with code " + strconv.Itoa(*m.ExitCode)
-		}
-		if m.Truncated {
-			text += "\n\n[Output truncated]"
-		}
-		return []store.CarryItem{{Kind: "user", Text: text, Time: at}}
-	}
-	return nil
-}
 
 // ---- writing Pi and omp
 
@@ -300,26 +120,6 @@ func piLines(cwd, parent string, items []store.CarryItem, now time.Time, id func
 	return lines, parent
 }
 
-// piEntryIDs mints entry ids as Pi and omp do: 8 hex digits, none twice.
-func piEntryIDs() func() string {
-	seen := map[string]bool{}
-	return func() string {
-		for {
-			e := store.RandHex(4)
-			if !seen[e] {
-				seen[e] = true
-				return e
-			}
-		}
-	}
-}
-
-// piFileName is a session file's name, <time>_<id>.jsonl, the time as Pi
-// writes it (an ISO time, : and . as -).
-func piFileName(now time.Time, id string) string {
-	return strings.NewReplacer(":", "-", ".", "-").Replace(store.CarryStamp(now, now)) + "_" + id + ".jsonl"
-}
-
 // writePiCarry writes items as a new Pi session of the folder cwd.
 func writePiCarry(cwd string, items []store.CarryItem, now time.Time) (store.CarryResult, error) {
 	u, err := uuid.NewV7()
@@ -331,8 +131,8 @@ func writePiCarry(cwd string, items []store.CarryItem, now time.Time) (store.Car
 	if dir == "" {
 		dir = filepath.Join(pi.Dir(), "sessions", pi.FolderName(cwd))
 	}
-	path := filepath.Join(dir, piFileName(now, sid))
-	id := piEntryIDs()
+	path := filepath.Join(dir, pi.FileName(now, sid))
+	id := pi.EntryIDs()
 	lines := [][]byte{store.JSONLine(store.Obj("type", "session", "version", 3, "id", sid, "timestamp", store.CarryStamp(now, now), "cwd", cwd))}
 	more, last := piLines(cwd, "", items, now, id)
 	lines = append(lines, more...)
@@ -344,25 +144,6 @@ func writePiCarry(cwd string, items []store.CarryItem, now time.Time) (store.Car
 		return store.CarryResult{}, err
 	}
 	return store.CarryResult{Agent: "pi", ID: sid, Path: path}, nil
-}
-
-// ompTitleSlot is omp's first line: the title in a line of 256 bytes
-// (newline included), padded with spaces, so omp can rewrite it in place
-// (session-title-slot.ts).
-func ompTitleSlot(title, updatedAt string) ([]byte, error) {
-	const slot = 256
-	line := func(t, pad string) []byte {
-		return store.JSONLine(store.Obj("type", "title", "v", 1, "title", t, "source", "auto", "updatedAt", updatedAt, "pad", pad))
-	}
-	for len(line(title, ""))+1 > slot && title != "" {
-		_, n := utf8.DecodeLastRuneInString(title)
-		title = title[:len(title)-n]
-	}
-	b := line(title, "")
-	if len(b)+1 > slot {
-		return nil, errors.New("omp's title line doesn't fit")
-	}
-	return line(title, strings.Repeat(" ", slot-1-len(b))), nil
 }
 
 // ompSessionsRoot is the folder omp keeps a new session of the default
@@ -382,9 +163,9 @@ func writeOmpCarry(cwd, title string, items []store.CarryItem, now time.Time) (s
 		return store.CarryResult{}, err
 	}
 	sid := u.String()
-	path := filepath.Join(ompSessionsRoot(), pi.OmpFolderName(cwd), piFileName(now, sid))
+	path := filepath.Join(ompSessionsRoot(), pi.OmpFolderName(cwd), pi.FileName(now, sid))
 	stamp := store.CarryStamp(now, now)
-	slot, err := ompTitleSlot(title, stamp)
+	slot, err := pi.OmpTitleSlot(title, stamp)
 	if err != nil {
 		return store.CarryResult{}, err
 	}
@@ -393,7 +174,7 @@ func writeOmpCarry(cwd, title string, items []store.CarryItem, now time.Time) (s
 		header = append(header, store.Obj("title", title, "titleSource", "auto")...)
 	}
 	lines := [][]byte{slot, store.JSONLine(header)}
-	more, _ := piLines(cwd, "", items, now, piEntryIDs())
+	more, _ := piLines(cwd, "", items, now, pi.EntryIDs())
 	lines = append(lines, more...)
 	if err := writeNew(path, lines); err != nil {
 		return store.CarryResult{}, err

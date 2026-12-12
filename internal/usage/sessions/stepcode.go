@@ -183,7 +183,7 @@ func stepcodeTimed(st *store.CallFile, b []byte) {
 	}
 }
 
-// stepcodeCallsKept is piCallsKept for Step Code's files, and holds only
+// stepcodeCallsKept is pi.CallsKept for Step Code's files, and holds only
 // a read made since calls take their time from Step's provenance lines: a
 // shard written before has its calls untimed, and its file is read whole
 // again once it changes. The parse version is not raised for it, which

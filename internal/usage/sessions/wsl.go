@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -107,7 +108,7 @@ func wslScan(h WSLHome) []store.File {
 		case "codex":
 			out = append(out, codexFilesIn(dir)...)
 		case "pi":
-			out = append(out, piFilesIn(dir, "")...)
+			out = append(out, pi.FilesIn(dir, "")...)
 		case "raft":
 			out = append(out, raftFilesIn(dir)...)
 		case "omp":

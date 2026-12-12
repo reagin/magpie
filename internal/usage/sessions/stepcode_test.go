@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -291,13 +292,13 @@ func TestStepCodeUntimedShardReadAgain(t *testing.T) {
 	t.Cleanup(func() { lineCallReaders["stepcode"] = real })
 	// the reader as it was: no StepTimes, provenance lines not read
 	lineCallReaders["stepcode"] = lineCallReader{
-		func(st *store.CallFile, f store.File) { piCallsBegin(st, f); st.Pi.StepTimes = false },
+		func(st *store.CallFile, f store.File) { pi.CallsBegin(st, f); st.Pi.StepTimes = false },
 		func(st *store.CallFile, b []byte) {
 			if !bytes.Contains(b, stepProvenance) {
 				readPiCallLine(st, b)
 			}
 		},
-		piCallsKept,
+		pi.CallsKept,
 	}
 	stepcodeSetup(t, dir, false)
 	if got := stepcodeTimes(t); len(got) != 5 || got[31] != 0 {

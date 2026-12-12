@@ -104,3 +104,14 @@ type CallLine struct {
 		Details    *subResults `json:"details"`    // toolResult
 	} `json:"message"`
 }
+
+// CallsBegin starts a session file read from its start.
+func CallsBegin(st *store.CallFile, f store.File) {
+	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
+	st.Pi = &store.PiCarry{StepTimes: f.Agent == "stepcode"}
+}
+
+// CallsKept is whether st holds what reading on needs: a disk shard
+// written before the carry was kept there does not, and its file is read
+// whole again once it changes.
+func CallsKept(st *store.CallFile) bool { return st.Pi != nil }

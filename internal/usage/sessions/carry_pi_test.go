@@ -82,7 +82,7 @@ func TestCarryPiRead(t *testing.T) {
 	if got := carryNames(s.Carry); got != "omp(native),claude,codex,opencode,grok" {
 		t.Fatalf("carry %s", got)
 	}
-	items, err := piCarryItems(s.Path)
+	items, err := pi.CarryItems(s.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestCarryPiRead(t *testing.T) {
 	b := []byte(sum(t, path))
 	cut := strings.Index(string(b), `{"type":"compaction"`)
 	os.WriteFile(path, b[:cut], 0o644)
-	items, err = piCarryItems(path)
+	items, err = pi.CarryItems(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestCarryPiBranchAndEdits(t *testing.T) {
 {"type":"custom_message","id":"h","parentId":"g","timestamp":"2026-12-01T00:00:08.000Z","customType":"x","content":"an extension's","display":true}
 {"type":"message","id":"i","parentId":"h","timestamp":"2026-12-01T00:00:09.000Z","message":{"role":"user","content":[{"type":"text","text":"last"}]}}
 `), 0o644)
-	items, err := piCarryItems(p)
+	items, err := pi.CarryItems(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestCarryPiCutAndEmpty(t *testing.T) {
 	// the first prompt and half the call after it
 	cut := strings.Index(string(b), `{"type":"toolCall"`)
 	os.WriteFile(path, b[:cut], 0o644)
-	items, err := piCarryItems(path)
+	items, err := pi.CarryItems(path)
 	if err != nil || itemKinds(items) != "user" || items[0].Text != "Run a command please" {
 		t.Fatalf("cut %s %v", itemKinds(items), err)
 	}
@@ -274,7 +274,7 @@ func TestCarryClaudeToPi(t *testing.T) {
 		t.Fatal("thinking written")
 	}
 	// read back as Pi's, the same conversation
-	back, err := piCarryItems(r.Path)
+	back, err := pi.CarryItems(r.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestCarryOmpRead(t *testing.T) {
 	if got := carryNames(s.Carry); got != "claude,codex,opencode,grok,pi" {
 		t.Fatalf("carry %s", got)
 	}
-	items, err := piCarryItems(s.Path)
+	items, err := pi.CarryItems(s.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +397,7 @@ func TestCarryCodexToOmp(t *testing.T) {
 	if strings.Contains(raw, "model_change") {
 		t.Fatal("a model written for omp")
 	}
-	back, err := piCarryItems(r.Path)
+	back, err := pi.CarryItems(r.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,8 +428,8 @@ func TestCarryPiOmpRound(t *testing.T) {
 	b := []byte(sum(t, path))
 	os.WriteFile(path, b[:strings.Index(string(b), `{"type":"compaction"`)], 0o644)
 	Reset()
-	pi, _ := Find("pi", carryPi)
-	want, _ := piCarryItems(pi.Path)
+	piEntry, _ := Find("pi", carryPi)
+	want, _ := pi.CarryItems(piEntry.Path)
 	want = pairCarry(want)
 	// OpenCode imports what it's handed (its own tests read it back)
 	var export string
@@ -444,7 +444,7 @@ func TestCarryPiOmpRound(t *testing.T) {
 		json.Unmarshal(b, &e)
 		return e.Info.ID, err
 	}
-	if _, err := CarryOver(pi, "opencode"); err != nil {
+	if _, err := CarryOver(piEntry, "opencode"); err != nil {
 		t.Fatalf("pi to opencode: %v", err)
 	}
 	for _, w := range []string{"NOTOOL what colour is this", "echo hello-from-tool", "from-user-bang", strings.TrimPrefix(carryRed, "data:image/png;base64,")} {
@@ -453,7 +453,7 @@ func TestCarryPiOmpRound(t *testing.T) {
 		}
 	}
 	for _, to := range []string{"claude", "codex", "grok"} {
-		r, err := CarryOver(pi, to)
+		r, err := CarryOver(piEntry, to)
 		if err != nil {
 			t.Fatalf("pi to %s: %v", to, err)
 		}
@@ -476,7 +476,7 @@ func TestCarryPiOmpRound(t *testing.T) {
 		if err != nil {
 			t.Fatalf("omp to pi: %v", err)
 		}
-		got, _ := piCarryItems(p.Path)
+		got, _ := pi.CarryItems(p.Path)
 		got = pairCarry(got)
 		var wu, gu []string
 		for _, it := range want {
@@ -504,7 +504,7 @@ func TestCarryPiOmpRound(t *testing.T) {
 // omp's title line is 256 bytes whatever the title, cut at a character.
 func TestOmpTitleSlot(t *testing.T) {
 	for _, title := range []string{"", "short", strings.Repeat("é", 300), strings.Repeat(`"\`, 200), "a b"} {
-		b, err := ompTitleSlot(title, "2026-12-01T00:00:00.000Z")
+		b, err := pi.OmpTitleSlot(title, "2026-12-01T00:00:00.000Z")
 		if err != nil || len(b)+1 != 256 {
 			t.Fatalf("%q: %d bytes, %v", title, len(b)+1, err)
 		}

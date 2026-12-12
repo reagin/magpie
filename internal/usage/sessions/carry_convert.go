@@ -194,7 +194,7 @@ func CarryOver(s store.Session, to string) (store.CarryResult, error) {
 	case "grok":
 		items, err = grokCarryItems(s.Path)
 	case "pi", "omp", "raft", "cindy":
-		items, err = piCarryItems(s.Path)
+		items, err = pi.CarryItems(s.Path)
 	}
 	if err != nil {
 		return store.CarryResult{}, err

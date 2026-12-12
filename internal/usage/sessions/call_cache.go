@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
@@ -315,12 +316,12 @@ type lineCallReader struct {
 // lineCallReaders are the agents in callSources, beside callFiles' own,
 // whose calls are each one line of a file only appended to.
 var lineCallReaders = map[string]lineCallReader{
-	"kimi":         {kimiCallsBegin, kimiCallLine, nil},         // #1607
-	"pi":           {piCallsBegin, readPiCallLine, piCallsKept}, // #1951
-	"raft":         {piCallsBegin, readPiCallLine, piCallsKept},
-	"cindy":        {piCallsBegin, readPiCallLine, piCallsKept},
-	"stepcode":     {piCallsBegin, readPiCallLine, stepcodeCallsKept},
-	"omp":          {piCallsBegin, readPiCallLine, piCallsKept},
+	"kimi":         {kimiCallsBegin, kimiCallLine, nil},           // #1607
+	"pi":           {pi.CallsBegin, readPiCallLine, pi.CallsKept}, // #1951
+	"raft":         {pi.CallsBegin, readPiCallLine, pi.CallsKept},
+	"cindy":        {pi.CallsBegin, readPiCallLine, pi.CallsKept},
+	"stepcode":     {pi.CallsBegin, readPiCallLine, stepcodeCallsKept},
+	"omp":          {pi.CallsBegin, readPiCallLine, pi.CallsKept},
 	"grok":         {grokCallsBegin, grokCallLine, grokCallsKept}, // #4423
 	"workbuddy":    {buddyCallsBegin, buddyCallLine, buddyCallsKept},
 	"workbuddy-ai": {buddyCallsBegin, buddyCallLine, buddyCallsKept},

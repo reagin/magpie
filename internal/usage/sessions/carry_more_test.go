@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -41,7 +42,7 @@ func TestCarryFromRaftCindyQoder(t *testing.T) {
 		case "codex":
 			items, err = codexCarryItems(r.Path)
 		case "pi", "omp":
-			items, err = piCarryItems(r.Path)
+			items, err = pi.CarryItems(r.Path)
 		}
 		if err != nil {
 			t.Fatal(err)

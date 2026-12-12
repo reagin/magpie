@@ -14,7 +14,7 @@ import (
 
 // Pi's and omp's calls (#1951, Elenoxe: Pi in WSL on its own provider
 // never reached Usage). Read from the session files Sessions reads
-// (pi.go, omp.go), as Pi 1.1.0 and omp 18.9.1 wrote them in a sandbox
+// (pi/pi.go, omp.go), as Pi 1.1.0 and omp 18.9.1 wrote them in a sandbox
 // against a relay of their own: each model response is an assistant
 // message, written as it ended, naming the provider and model that
 // answered and its usage (input without the cache, output with the
@@ -34,7 +34,7 @@ import (
 // with no usage, and is none.
 //
 // A call made through magpie's own entry (provider "magpie", which
-// internal/agent's pi.go and omp.go write, "dial" before the rename) is the
+// internal/agent's pi/pi.go and omp.go write, "dial" before the rename) is the
 // gateway's to count: it logged the call itself, with the provider and
 // account that answered. Cindy's Pi names it otherwise: Cindy gives a
 // custom provider it imports the link's id and eight hex digits of a new
@@ -60,7 +60,7 @@ import (
 
 // piCallFiles are Pi's and omp's session files, here and in WSL.
 func piCallFiles() []store.File {
-	out := append(piFiles(), raftFiles()...)
+	out := append(pi.Files(), raftFiles()...)
 	out = append(out, cindyFiles()...)
 	out = append(out, stepcodeFiles()...)
 	out = append(out, ompFiles()...)
@@ -108,17 +108,6 @@ func piModelsDir(st *store.CallFile) string {
 	}
 	return ""
 }
-
-// piCallsBegin starts a session file read from its start.
-func piCallsBegin(st *store.CallFile, f store.File) {
-	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
-	st.Pi = &store.PiCarry{StepTimes: f.Agent == "stepcode"}
-}
-
-// piCallsKept is whether st holds what reading on needs: a disk shard
-// written before the carry was kept there does not, and its file is read
-// whole again once it changes.
-func piCallsKept(st *store.CallFile) bool { return st.Pi != nil }
 
 // readPiCallLine reads one line of a Pi or omp session file.
 func readPiCallLine(st *store.CallFile, b []byte) {

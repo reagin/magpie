@@ -475,7 +475,7 @@ func allFilesWith(kept *filesKept, zcode func() []store.File) []store.File {
 	}
 	fullPasses.Add(1)
 	lists := callFileLists(codexFiles())
-	lists = append(lists, openCodeFiles(), piFiles(), raftFiles(), cindyFiles(), stepcodeFiles(), agyFold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy")), zcode())
+	lists = append(lists, openCodeFiles(), pi.Files(), raftFiles(), cindyFiles(), stepcodeFiles(), agyFold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy")), zcode())
 	lists = append(lists, dshFiles(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
 		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), agyFiles(),
 		antigravityFiles(), // #2190
@@ -1866,7 +1866,7 @@ func parserFor(agent string) sessionParser {
 	case "codex":
 		return sessionParser{line: codexBody}
 	case "pi", "raft", "cindy", "stepcode", "omp":
-		return sessionParser{line: piParse}
+		return sessionParser{line: pi.Parse}
 	case "workbuddy", "workbuddy-ai", "codebuddy":
 		return sessionParser{line: workbuddyLine}
 	default:

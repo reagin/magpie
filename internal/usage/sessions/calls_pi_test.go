@@ -62,7 +62,7 @@ func TestPiCalls(t *testing.T) {
 	}
 	// the fork's file alone holds its own call, whichever file Calls reads
 	// first
-	for _, f := range piFiles() {
+	for _, f := range pi.Files() {
 		if f.Key == "pi:"+fork {
 			if st := readCalls(f); len(st.Calls) != 1 {
 				t.Errorf("the fork's own calls: %+v", st.Calls)

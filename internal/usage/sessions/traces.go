@@ -83,7 +83,7 @@ func TraceAgent(agent string) bool {
 func traceLineFiles() []store.File {
 	// a slice of its own: traceRecentFiles sorts it, and Codex's listing
 	// is shared (heldFiles)
-	files := slices.Concat(codexFiles(), piFiles())
+	files := slices.Concat(codexFiles(), pi.Files())
 	claude := func(agent, dir string) { files = append(files, ccFiles(agent, dir)...) }
 	for _, d := range ClaudeDirs() {
 		claude("claude", d)

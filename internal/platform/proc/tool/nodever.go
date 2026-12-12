@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"os"
@@ -10,7 +10,7 @@ import (
 
 // Node version managers' folders read the same on every system: the
 // version folders a manager keeps, highest first, and fnm's Windows layout
-// (fnmWin*), which magpie's own PATH and FindTool use on Windows and the
+// (fnmWin*), which magpie's own PATH and Find use on Windows and the
 // tests take on any system.
 
 // nodeVersions are the names of the version folders under root that have

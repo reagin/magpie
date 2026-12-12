@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"os"
@@ -74,22 +74,22 @@ func TestLookPathSeesAnInstallAndARemoval(t *testing.T) {
 	if p, err := LookPath("magpie-fake-agent"); err == nil {
 		t.Fatalf("found %q before it was installed", p)
 	}
-	if p := FindTool("magpie-fake-agent"); p != "" {
-		t.Fatalf("FindTool found %q before it was installed", p)
+	if p := Find("magpie-fake-agent"); p != "" {
+		t.Fatalf("Find found %q before it was installed", p)
 	}
 	want := installTool(t, dir, "magpie-fake-agent")
 	if p, err := LookPath("magpie-fake-agent"); err != nil || p != want {
 		t.Fatalf("after installing: %q, %v; want %q", p, err, want)
 	}
-	if p := FindTool("magpie-fake-agent"); p != want {
-		t.Fatalf("FindTool after installing: %q, want %q", p, want)
+	if p := Find("magpie-fake-agent"); p != want {
+		t.Fatalf("Find after installing: %q, want %q", p, want)
 	}
 	os.Remove(want)
 	if p, err := LookPath("magpie-fake-agent"); err == nil {
 		t.Fatalf("after removing it, still found %q", p)
 	}
-	if p := FindTool("magpie-fake-agent"); p != "" {
-		t.Fatalf("FindTool after removing it, still found %q", p)
+	if p := Find("magpie-fake-agent"); p != "" {
+		t.Fatalf("Find after removing it, still found %q", p)
 	}
 }
 
@@ -122,8 +122,8 @@ func TestLookPathSeesAnInstallInTheSameTick(t *testing.T) {
 	if p, err := LookPath("magpie-fake-agent"); err != nil || p != want {
 		t.Fatalf("installed in the same tick: %q, %v; want %q", p, err, want)
 	}
-	if p := FindTool("magpie-fake-agent"); p != want {
-		t.Fatalf("FindTool, installed in the same tick: %q, want %q", p, want)
+	if p := Find("magpie-fake-agent"); p != want {
+		t.Fatalf("Find, installed in the same tick: %q, want %q", p, want)
 	}
 
 	// once the folder has settled its answers are kept again
@@ -197,7 +197,7 @@ func TestLookPathConcurrent(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				FindTool("magpie-no-such-tool")
+				Find("magpie-no-such-tool")
 			}
 		}(i)
 	}
@@ -213,7 +213,7 @@ func TestLookPathConcurrent(t *testing.T) {
 func TestSteadyTakesTheStampOnce(t *testing.T) {
 	dir, home := t.TempDir(), t.TempDir()
 	t.Setenv("PATH", dir)
-	// the user tool folders FindTool looks in, none changed lately: a
+	// the user tool folders Find looks in, none changed lately: a
 	// stamp naming one changed within lookSettle is taken at every look
 	t.Setenv("HOME", home)
 	for _, k := range []string{"BUN_INSTALL", "NVM_DIR", "FNM_DIR"} {

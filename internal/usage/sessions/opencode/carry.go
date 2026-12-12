@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -300,7 +301,7 @@ func V1CarryItems(oc store.OcStore, sid string) []store.CarryItem {
 // the folder cwd, and says the id of the session it made. A var so tests
 // can say.
 var Import = func(cwd, file string) (string, error) {
-	bin := proc.FindTool("opencode")
+	bin := tool.Find("opencode")
 	if bin == "" {
 		return "", errors.New("OpenCode isn't installed")
 	}

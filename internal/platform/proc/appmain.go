@@ -27,7 +27,7 @@ var errAppMain = errors.New("not run: it is an app's own program, which opens th
 // codex is CodexCLI.app's main executable. When Info.plist can't be read
 // (a binary one, as Kiro CLI.app's is), the program named as its bundle
 // is taken for the main one.
-func appMain(path string) bool {
+func AppMain(path string) bool {
 	if path == "" {
 		return false
 	}

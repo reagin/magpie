@@ -9,7 +9,7 @@ import (
 
 	"github.com/tidwall/jsonc"
 	"github.com/yetone/magpie/internal/platform/edit"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 )
 
 // Antigravity's CLI, agy, on a Gemini API key of the user's own: with
@@ -24,12 +24,12 @@ import (
 // offers it as the Google Gemini provider, which serves those models.
 //
 // The variables are agy's environment: magpie's own, else the login
-// shell's (proc.GeminiKeyVars), as a terminal's agy has them. They are
+// shell's (tool.GeminiKeyVars), as a terminal's agy has them. They are
 // only read.
 
 // agyLoginEnv is what a terminal opened now has for a variable (a var for
 // tests).
-var agyLoginEnv = proc.LoginEnv
+var agyLoginEnv = tool.LoginEnv
 
 func agySettingsPath() string {
 	home, _ := os.UserHomeDir()

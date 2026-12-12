@@ -40,7 +40,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
@@ -137,10 +137,10 @@ func forgetThere() {
 // finds an agent's (agent's binAt): on magpie's PATH, else in a folder a
 // user's tools are installed in (nvm, fnm, mise, bun, pnpm, Volta, npm's
 // prefix), else, on Windows, on the PATH the registry has now
-// (proc.FindTool). magpie's own PATH alone misses a Pi installed under a
+// (tool.Find). magpie's own PATH alone misses a Pi installed under a
 // Node manager its PATH doesn't reach, and its sessions lost Resume while
 // the Agents page listed Pi (eachgo on Discord).
-func lookOK(name string) bool { return proc.FindTool(name) != "" }
+func lookOK(name string) bool { return tool.Find(name) != "" }
 
 // carried keeps the session made from a file's bytes for a target.
 var (

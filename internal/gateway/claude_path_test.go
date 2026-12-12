@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -28,7 +29,7 @@ const (
 // runs into extra bridge runs (#8274).
 func TestClaudeSandboxIgnoresMachineClaude(t *testing.T) {
 	if os.Getenv(claudeSandboxChild) == "1" {
-		proc.Forget()
+		tool.Forget()
 		binary, err := claude.Binary()
 		if err != nil {
 			t.Fatal(err)
@@ -43,7 +44,7 @@ func TestClaudeSandboxIgnoresMachineClaude(t *testing.T) {
 		if b, err := os.ReadFile(os.Getenv(claudeMachineRan)); err == nil && len(b) > 0 {
 			t.Fatalf("the test ran the machine's Claude Code")
 		}
-		sibling, err := proc.LookPath("r6-8274-sibling")
+		sibling, err := tool.LookPath("r6-8274-sibling")
 		if err != nil {
 			t.Fatalf("the machine Claude Code's sibling disappeared from PATH: %v", err)
 		}
@@ -70,7 +71,7 @@ func TestClaudeSandboxIgnoresMachineClaude(t *testing.T) {
 	machineRan := filepath.Join(t.TempDir(), "machine-ran")
 	writeMachineClaude(t, machine, machineRan)
 	sibling := writeClaudeSibling(t, machine)
-	if got := proc.ToolIn("claude", []string{machine}); got == "" {
+	if got := tool.In("claude", []string{machine}); got == "" {
 		t.Fatal("the machine's Claude Code fixture is not on its PATH folder")
 	}
 

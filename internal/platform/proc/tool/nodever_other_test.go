@@ -1,6 +1,6 @@
 //go:build !windows
 
-package proc
+package tool
 
 import (
 	"os"
@@ -118,7 +118,7 @@ func TestUserPathNvmDefault(t *testing.T) {
 func TestFindToolNvmDefaultFirst(t *testing.T) {
 	_, nvm := nvmHome(t, []string{"v9.11.2", "v20.18.0", "v22.3.0", "v22.12.0"}, with(lts, "default", "lts/iron"))
 	bin := func(v string) string { return filepath.Join(nvm, "versions", "node", v, "bin") }
-	if got, want := FindTool("codex"), filepath.Join(bin("v20.18.0"), "codex"); got != want {
+	if got, want := Find("codex"), filepath.Join(bin("v20.18.0"), "codex"); got != want {
 		t.Fatalf("found %q, want the default's %q", got, want)
 	}
 	var got []string

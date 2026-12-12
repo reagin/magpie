@@ -1,6 +1,6 @@
 //go:build !windows
 
-package proc
+package tool
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/agentenv"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // UserPath gives the desktop app the PATH a terminal of the user's has. One
@@ -437,7 +438,7 @@ func askShellAs(sh, flags string) (string, map[string]string) {
 func askShellRaw(sh, flags, probe string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), shellAsk)
 	defer cancel()
-	cmd := ProbeContext(ctx, sh, flags, probe)
+	cmd := proc.ProbeContext(ctx, sh, flags, probe)
 	cmd.Stdin = nil
 	cmd.Env = append(os.Environ(), "MAGPIE_SHELL_PROBE=1")
 	out, _ := cmd.Output()

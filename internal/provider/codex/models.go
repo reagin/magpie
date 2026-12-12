@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -96,18 +96,18 @@ func askPublished() string {
 
 // CLIVersion is what the codex CLI at exe says its version is; a var
 // so tests can fake it.
-var CLIVersion = proc.Version
+var CLIVersion = tool.Version
 
 // Executable finds the codex CLI; a var so tests can fake it. Beyond
 // PATH it looks where npm, nvm, bun, volta, pnpm, mise and the standalone
 // installer put it, which a desktop app's PATH lacks.
 var Executable = func() string {
-	if p, err := proc.LookPath("codex"); err == nil {
+	if p, err := tool.LookPath("codex"); err == nil {
 		return p
 	}
 	// on Windows npm's codex.cmd, never the sh shim npm leaves alone when
 	// an install fails partway, which Windows can't run (CLJY on Discord)
-	return proc.ToolIn("codex", proc.UserBinDirs())
+	return tool.In("codex", tool.UserBinDirs())
 }
 
 // ParseModels reads the backend's list, the listed ones in its order.

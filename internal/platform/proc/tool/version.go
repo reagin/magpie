@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // Version is what the CLI at bin says its version is: the version in the
@@ -21,7 +23,7 @@ import (
 // every few minutes put one up every time magpie's window opened. An npm
 // CLI isn't run at all: its package says the version its --version would.
 func Version(bin string) string {
-	real, err := RealPath(bin)
+	real, err := proc.RealPath(bin)
 	if err != nil {
 		real = bin
 	}
@@ -66,7 +68,7 @@ var versionsFailed = struct {
 var runVersion = func(bin string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := ProbeContext(ctx, bin, "--version")
+	cmd := proc.ProbeContext(ctx, bin, "--version")
 	cmd.Stdin = nil // /dev/null: one that would ask something gets nothing
 	// Cline checks for an update on every start, --version too, and at exit
 	// spawns a detached npm install -g cline@latest the user never asked
@@ -147,7 +149,7 @@ func shimVersion(real string) string {
 // file of, or that the npm shim at bin starts, read from its package.json
 // without running anything; "" when bin is in no package.
 func PackageVersion(bin string) string {
-	real, err := RealPath(bin)
+	real, err := proc.RealPath(bin)
 	if err != nil {
 		real = bin
 	}

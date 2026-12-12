@@ -1,6 +1,6 @@
 //go:build !windows
 
-package proc
+package tool
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -47,7 +48,7 @@ func probeVersion(t *testing.T, bin string) (string, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := ProbeContext(ctx, bin, "--version").Output()
+	out, err := proc.ProbeContext(ctx, bin, "--version").Output()
 	return strings.TrimSpace(string(out)), err
 }
 
@@ -153,11 +154,11 @@ func TestAppMainOnlyBundles(t *testing.T) {
 		filepath.Join(dir, "X.app", "Contents", "MacOS", "x-cli"),
 		filepath.Join(dir, "A.app", "Contents", "Frameworks", "X.app", "Contents", "MacOS", "X"),
 	} {
-		if appMain(p) {
+		if proc.AppMain(p) {
 			t.Errorf("%s taken for an app's own program", p)
 		}
 	}
-	if !appMain(filepath.Join(dir, "X.app", "Contents", "MacOS", "X")) {
+	if !proc.AppMain(filepath.Join(dir, "X.app", "Contents", "MacOS", "X")) {
 		t.Error("a bundle with no Info.plist: the program named as it was taken for a CLI")
 	}
 }

@@ -19,14 +19,14 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ompThere says whether oh-my-pi is installed: its command, or its folder.
 // A var so tests can say.
 var ompThere = func() bool {
-	if _, err := proc.Look("omp"); err == nil {
+	if _, err := tool.Look("omp"); err == nil {
 		return true
 	}
 	_, err := os.Stat(OmpDir())

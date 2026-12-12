@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"os"
@@ -14,7 +14,7 @@ import (
 // folder: on Windows 47 folders × PATHEXT's 11 extensions took 111ms for
 // one that isn't there, and the pages asked once per known agent (59) and
 // once per Pi session (297) on every request, so every page's first load
-// took seconds and Sessions half a minute (#1771). LookPath and FindTool
+// took seconds and Sessions half a minute (#1771). LookPath and Find
 // keep their answers while the folders they look in are unchanged: a tool
 // installed or removed changes its folder's modification time, a changed
 // PATH is another key, and Forget (the Agents page's refresh) looks again
@@ -81,7 +81,7 @@ func Look(name string) (string, error) {
 	return a.path, a.err
 }
 
-// Forget drops every answer kept by LookPath and FindTool, so the next
+// Forget drops every answer kept by LookPath and Find, so the next
 // asks again: the reader asked to look for agents again.
 func Forget() {
 	looks.Lock()
@@ -202,7 +202,7 @@ func lookStamp() (string, bool) {
 	return b.String(), settled
 }
 
-// findDirs are the folders FindTool looks in after PATH.
+// findDirs are the folders Find looks in after PATH.
 func findDirs() []string {
 	dirs := UserBinDirs()
 	if runtime.GOOS == "windows" {

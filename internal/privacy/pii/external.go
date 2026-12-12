@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/privacy/redact"
 )
 
@@ -89,7 +90,7 @@ func (l externalLaunch) executable() (string, error) {
 	if filepath.IsAbs(l.Command) {
 		return exec.LookPath(l.Command)
 	}
-	exe, err := proc.Look(l.Command)
+	exe, err := tool.Look(l.Command)
 	if err != nil {
 		return "", err
 	}

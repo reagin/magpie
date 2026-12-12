@@ -101,7 +101,7 @@ func usable(name, v string) bool {
 // one, so no file of magpie's or an agent's is written under the working
 // folder. The environment is left as it is: the programs magpie starts get
 // the variable as the user set it. The variables a login shell lends the
-// desktop app (proc.UserPath) are read through here too. On Windows an
+// desktop app (tool.UserPath) are read through here too. On Windows an
 // agent's variable is the registry's now, not the one magpie started with
 // (follow.go).
 func LookupEnv(name string) (string, bool) {

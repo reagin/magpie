@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -46,8 +46,8 @@ const oldClaude = "#!/bin/sh\n[ \"$1\" = --version ] && { echo '2.1.38 (Claude C
 func claudeOnPath(t *testing.T, bins ...string) {
 	t.Helper()
 	t.Setenv("PATH", strings.Join(append(bins, "/usr/bin", "/bin"), string(os.PathListSeparator)))
-	proc.Forget()
-	t.Cleanup(proc.Forget)
+	tool.Forget()
+	t.Cleanup(tool.Forget)
 	old := claudeExecutable
 	claudeExecutable = claudecode.Find
 	t.Cleanup(func() { claudeExecutable = old })

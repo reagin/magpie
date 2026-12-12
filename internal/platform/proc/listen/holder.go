@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 )
 
 // Who holds a port, for a message that names it (pluoki on X: Tailscale's
@@ -91,7 +92,7 @@ func TailscaleServes(ctx context.Context, port int) bool {
 // tailscaleCLI is the tailscale command: on PATH, or where the Mac app and
 // the Windows installer put it.
 func tailscaleCLI() string {
-	if p, err := proc.Look("tailscale"); err == nil {
+	if p, err := tool.Look("tailscale"); err == nil {
 		return p
 	}
 	var cand []string

@@ -1,6 +1,6 @@
 //go:build !windows
 
-package proc
+package tool
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -95,8 +96,8 @@ func (f wrapperFixture) asks(t *testing.T) string {
 // Claude Code, rather than as itself, which runs itself for ever.
 func TestFindToolUnwrapsMiseWrapper(t *testing.T) {
 	f := newWrapperFixture(t, miseWrapperScript, fakeMise)
-	if got := FindTool("claude"); got != f.real {
-		t.Fatalf("FindTool(claude) = %q, want mise's %q", got, f.real)
+	if got := Find("claude"); got != f.real {
+		t.Fatalf("Find(claude) = %q, want mise's %q", got, f.real)
 	}
 	if got, err := LookPath("claude"); err != nil || got != f.real {
 		t.Fatalf("LookPath(claude) = %q, %v, want %q", got, err, f.real)
@@ -110,8 +111,8 @@ func TestFindToolUnwrapsMiseWrapper(t *testing.T) {
 // Without mise to ask, the wrapper is what it was before.
 func TestFindToolKeepsWrapperWithoutMise(t *testing.T) {
 	f := newWrapperFixture(t, miseWrapperScript, "")
-	if got := FindTool("claude"); got != f.wrapper {
-		t.Fatalf("FindTool(claude) = %q, want the wrapper %q", got, f.wrapper)
+	if got := Find("claude"); got != f.wrapper {
+		t.Fatalf("Find(claude) = %q, want the wrapper %q", got, f.wrapper)
 	}
 }
 
@@ -125,8 +126,8 @@ func TestFindToolKeepsWrapperWhenMiseDoesntSay(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newWrapperFixture(t, miseWrapperScript, mise)
-			if got := FindTool("claude"); got != f.wrapper {
-				t.Fatalf("FindTool(claude) = %q, want the wrapper %q", got, f.wrapper)
+			if got := Find("claude"); got != f.wrapper {
+				t.Fatalf("Find(claude) = %q, want the wrapper %q", got, f.wrapper)
 			}
 			if f.asks(t) == "" {
 				t.Fatal("mise wasn't asked")
@@ -159,12 +160,12 @@ func TestFindToolKeepsWrapperWhenMiseDoesntSay(t *testing.T) {
 			}()
 			return ctx, cancel
 		}
-		if got := FindTool("claude"); got != f.wrapper {
-			t.Fatalf("FindTool(claude) = %q, want the wrapper %q", got, f.wrapper)
+		if got := Find("claude"); got != f.wrapper {
+			t.Fatalf("Find(claude) = %q, want the wrapper %q", got, f.wrapper)
 		}
-		// given up on, FindTool doesn't wait out the fake's 60s sleep
+		// given up on, Find doesn't wait out the fake's 60s sleep
 		if d := time.Since(<-gaveUp); d > 30*time.Second {
-			t.Fatalf("FindTool returned %s after mise was given up on", d)
+			t.Fatalf("Find returned %s after mise was given up on", d)
 		}
 		pid := strings.TrimSpace(f.asks(t))
 		if pid == "" {
@@ -190,7 +191,7 @@ func alive(pid string) bool {
 		return false
 	}
 	// no /proc (macOS): ps says
-	out, _ := Command("ps", "-o", "stat=", "-p", pid).Output()
+	out, _ := proc.Command("ps", "-o", "stat=", "-p", pid).Output()
 	s := strings.TrimSpace(string(out))
 	return s != "" && !strings.HasPrefix(s, "Z")
 }
@@ -212,8 +213,8 @@ func TestFindToolLeavesOtherScripts(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newWrapperFixture(t, script, fakeMise)
-			if got := FindTool("claude"); got != f.wrapper {
-				t.Fatalf("FindTool(claude) = %q, want it as it is, %q", got, f.wrapper)
+			if got := Find("claude"); got != f.wrapper {
+				t.Fatalf("Find(claude) = %q, want it as it is, %q", got, f.wrapper)
 			}
 			if a := f.asks(t); a != "" {
 				t.Fatalf("mise was asked %q", a)
@@ -250,8 +251,8 @@ func TestParseMiseWrapper(t *testing.T) {
 func TestFindToolAsksWithWrappersTool(t *testing.T) {
 	f := newWrapperFixture(t, "#!/bin/sh\nexec mise x claude@2.1.0 -- claude \"$@\"\n",
 		"#!/bin/sh\necho \"$*\" >> '{asked}'\n[ \"$*\" = \"which --tool claude@2.1.0 claude\" ] || exit 1\necho '{real}'\n")
-	if got := FindTool("claude"); got != f.real {
-		t.Fatalf("FindTool(claude) = %q, want %q", got, f.real)
+	if got := Find("claude"); got != f.real {
+		t.Fatalf("Find(claude) = %q, want %q", got, f.real)
 	}
 	if a := f.asks(t); a != "which claude\nwhich --tool claude@2.1.0 claude\n" {
 		t.Fatalf("mise was asked %q", a)

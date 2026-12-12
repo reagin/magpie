@@ -3,6 +3,10 @@
 // here rather than with os/exec, so that on Windows none of them opens a
 // window.
 //
+// Finding a program as the user's shell would (tool) and the process on a
+// port (listen) are subpackages that build on proc; whether wsl.exe may
+// run at all is wsl's, which every command made here asks.
+//
 // The desktop app on Windows is linked as a GUI program and has no console.
 // A console program it starts (devin, claude, codex, cursor-agent, grok, the
 // probes behind them) is given a new console by Windows, and with it a

@@ -760,7 +760,7 @@ func writeClaudeCredential(loc claudeCredentialLocation, c claudeCredentials) er
 	return writePrivate(loc.path, append(b, '\n'))
 }
 
-// claudeExecutable finds the claude CLI (proc.FindTool: claude.exe in
+// claudeExecutable finds the claude CLI (tool.Find: claude.exe in
 // ~/.local/bin on Windows too, #839), else the one magpie downloaded
 // (claudecode.Find); a var so tests can fake it.
 var claudeExecutable = claudecode.Find

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 )
 
 // DaemonRestart is the command that restarts Codex's app-server, for
@@ -276,15 +277,15 @@ func DaemonCommand(ctx context.Context, home, verb string) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// daemonProxyVars are the proxy variables Codex reads, as proc.ProxyVars
+// daemonProxyVars are the proxy variables Codex reads, as tool.ProxyVars
 // names them for the login shell.
 var daemonProxyVars = []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"}
 
 // DaemonLoginEnv and DaemonLoginPath are the login shell's variables and
 // PATH ("" for none); vars so tests can say.
 var (
-	DaemonLoginEnv  = proc.LoginEnv
-	DaemonLoginPath = func() string { return strings.Join(proc.LoginPath(), string(os.PathListSeparator)) }
+	DaemonLoginEnv  = tool.LoginEnv
+	DaemonLoginPath = func() string { return strings.Join(tool.LoginPath(), string(os.PathListSeparator)) }
 )
 
 // DaemonEnv is env with the PATH and proxy variables a terminal opened

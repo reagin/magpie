@@ -10,19 +10,20 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 )
 
 // own is what Own reads of the machine; tests stand in for it.
 var own = struct {
-	first   func() string       // the one a terminal runs (proc.FindTool)
-	all     func() []string     // every one (proc.FindTools)
+	first   func() string       // the one a terminal runs (tool.Find)
+	all     func() []string     // every one (tool.FindAll)
 	read    func(string) string // the version where it is installed, run nothing
-	version func(string) string // what --version says (proc.Version)
+	version func(string) string // what --version says (tool.Version)
 }{
-	first:   func() string { return proc.FindTool("claude") },
-	all:     func() []string { return proc.FindTools("claude") },
+	first:   func() string { return tool.Find("claude") },
+	all:     func() []string { return tool.FindAll("claude") },
 	read:    installedVersion,
-	version: proc.Version,
+	version: tool.Version,
 }
 
 // Own is this machine's own Claude Code, the newest of them when it has
@@ -100,11 +101,11 @@ func semverOf(s string) string {
 
 // installedVersion is the version of the Claude Code at path as where it
 // is installed says, running nothing: an npm install's package.json
-// (proc.PackageVersion), the native installer's
+// (tool.PackageVersion), the native installer's
 // ~/.local/share/claude/versions/<version>, or Homebrew's
 // Caskroom/claude-code/<version>/. "" when it says none.
 func installedVersion(path string) string {
-	if v := proc.PackageVersion(path); v != "" {
+	if v := tool.PackageVersion(path); v != "" {
 		return v
 	}
 	real, err := proc.RealPath(path)
@@ -126,7 +127,7 @@ func installedVersion(path string) string {
 }
 
 // VersionOf is the version of the Claude Code at path, as `claude
-// --version` says it (proc.Version, which reads an npm install's
+// --version` says it (tool.Version, which reads an npm install's
 // package.json rather than run it), "" when it can't be read. Own asks it
 // only of one whose version isn't read where it is installed. It is kept
 // while the binary is the same file, so asking again costs a stat; one

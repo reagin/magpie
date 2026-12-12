@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"fmt"
@@ -43,7 +43,7 @@ func TestMissingCommandsReadEachFolderOnce(t *testing.T) {
 		} else if !isNotFound(err) {
 			t.Fatalf("%s: %v, want exec.ErrNotFound", name, err)
 		}
-		if p := FindTool(name); p != "" {
+		if p := Find(name); p != "" {
 			t.Fatalf("FindTool %s = %s", name, p)
 		}
 	}

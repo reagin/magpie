@@ -51,7 +51,7 @@ func TestConfigNeverRelative(t *testing.T) {
 
 // A relative folder variable reads as unset inside magpie and stays in the
 // environment for the programs magpie starts; one a login shell lends later
-// (proc.UserPath sets it with os.Setenv) is read the same way.
+// (tool.UserPath sets it with os.Setenv) is read the same way.
 func TestRelativeFolderVariablesIgnoredNotUnset(t *testing.T) {
 	t.Setenv(homeVar(), t.TempDir())
 	abs := t.TempDir()

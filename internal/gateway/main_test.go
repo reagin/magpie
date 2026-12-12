@@ -17,7 +17,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/mcp/coderun"
 	"github.com/yetone/magpie/internal/platform/agentenv"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin/middleware"
 	"github.com/yetone/magpie/internal/privacy/masking"
@@ -80,7 +80,7 @@ func isolatedTests(m *testing.M) (int, error) {
 	// The package isolates itself rather than through testenv.Run, so it
 	// says so as testenv does: what reads the marker (a CLI identity kept
 	// on disk, provider.keepsIdentities; the machine's own folders,
-	// proc.SystemDirs) then acts as in any isolated test binary. Without it
+	// tool.SystemDirs) then acts as in any isolated test binary. Without it
 	// an ask still going when its test ended wrote cli-identity.json into
 	// the next test's folder as that was removed (#1524, again after
 	// 9c377231 dropped this package's own switch).
@@ -134,7 +134,7 @@ func isolatedTests(m *testing.M) (int, error) {
 		return 1, err
 	}
 	findClaude := func() string {
-		if p, err := proc.LookPath("claude"); err == nil {
+		if p, err := tool.LookPath("claude"); err == nil {
 			return p
 		}
 		p, _ := claudecode.Downloaded()
@@ -143,7 +143,7 @@ func isolatedTests(m *testing.M) (int, error) {
 	claude.Find = findClaude
 	restoreClaude := provider.ClaudeExecutableForTest(findClaude)
 	defer restoreClaude()
-	proc.Forget()
+	tool.Forget()
 	// no route is written to disk behind a test's back; the history's own
 	// tests call saveRoute themselves
 	keepRoutes = false

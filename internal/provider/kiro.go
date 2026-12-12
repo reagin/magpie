@@ -41,6 +41,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -48,11 +49,11 @@ import (
 // tests can fake it. The installer puts it in ~/.local/bin, and on macOS
 // inside Kiro CLI.app as well.
 var KiroExecutable = func() string {
-	if p, err := proc.LookPath("kiro-cli"); err == nil {
+	if p, err := tool.LookPath("kiro-cli"); err == nil {
 		return p
 	}
 	home, _ := os.UserHomeDir()
-	for _, p := range append([]string{filepath.Join(home, ".local", "bin", "kiro-cli")}, proc.SystemDirs(
+	for _, p := range append([]string{filepath.Join(home, ".local", "bin", "kiro-cli")}, tool.SystemDirs(
 		"/Applications/Kiro CLI.app/Contents/MacOS/kiro-cli", "/usr/local/bin/kiro-cli", "/opt/homebrew/bin/kiro-cli")...) {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p

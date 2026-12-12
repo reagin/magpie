@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"os"
@@ -63,13 +63,13 @@ func TestClaudeDesktopPassedOver(t *testing.T) {
 	if got, err := LookPath("claude"); err != nil || got != want {
 		t.Errorf("LookPath(claude) = %q, %v, want Claude Code's %q", got, err, want)
 	}
-	if got := FindTool("claude"); got != want {
+	if got := Find("claude"); got != want {
 		t.Errorf("FindTool(claude) = %q, want %q", got, want)
 	}
-	if got := FindTools("claude"); !slices.Equal(got, []string{want}) {
+	if got := FindAll("claude"); !slices.Equal(got, []string{want}) {
 		t.Errorf("FindTools(claude) = %q, want only %q", got, want)
 	}
-	if got := ToolIn("claude", []string{app, stub, code}); got != want {
+	if got := In("claude", []string{app, stub, code}); got != want {
 		t.Errorf("ToolIn(claude) = %q, want %q", got, want)
 	}
 	// a PATH folder that doesn't answer: the others are looked in one by one

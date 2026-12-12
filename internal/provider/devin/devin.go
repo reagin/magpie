@@ -14,18 +14,18 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/provider/cursor"
 )
 
 // Executable finds the devin CLI; a var so tests can fake it.
 var Executable = func() string {
-	if p, err := proc.LookPath("devin"); err == nil {
+	if p, err := tool.LookPath("devin"); err == nil {
 		return p
 	}
 	home, _ := os.UserHomeDir()
-	for _, p := range append([]string{filepath.Join(home, ".local", "bin", "devin")}, proc.SystemDirs("/usr/local/bin/devin", "/opt/homebrew/bin/devin")...) {
+	for _, p := range append([]string{filepath.Join(home, ".local", "bin", "devin")}, tool.SystemDirs("/usr/local/bin/devin", "/opt/homebrew/bin/devin")...) {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
 		}

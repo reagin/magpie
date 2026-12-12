@@ -13,7 +13,7 @@ import (
 // goes through here (Wakkana on Discord: with CODEX_HOME set, a model picked
 // in magpie went to ~/.codex/config.toml, which Codex never read).
 // CODEX_HOME is read through LookupEnv, so the value a login shell lends the
-// desktop app (proc.UserPath) counts, and a relative one, which Codex would
+// desktop app (tool.UserPath) counts, and a relative one, which Codex would
 // take from whatever folder it runs in, reads as unset.
 func CodexHome() string {
 	home, _ := os.UserHomeDir()

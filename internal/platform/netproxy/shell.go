@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 )
 
 // A proxy exported in the shell profile (`export https_proxy=…` in
@@ -22,8 +22,8 @@ import (
 // app's port for good doesn't cut magpie off while the app is closed.
 
 // shellVar is what the login shell last said of a proxy variable
-// (proc.ProxyVars), "" for none; it never waits on the shell.
-var shellVar = proc.LoginEnvSaid
+// (tool.ProxyVars), "" for none; it never waits on the shell.
+var shellVar = tool.LoginEnvSaid
 
 func shellOf(keys ...string) string {
 	for _, k := range keys {

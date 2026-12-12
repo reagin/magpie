@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
@@ -96,8 +96,8 @@ func TestCLIFoundOffPath(t *testing.T) {
 		t.Setenv(v, "")
 	}
 	t.Setenv("PATH", t.TempDir())
-	proc.Forget()
-	t.Cleanup(proc.Forget)
+	tool.Forget()
+	t.Cleanup(tool.Forget)
 	old := cliGone
 	cliGone = cliMissing
 	t.Cleanup(func() { cliGone = old })
@@ -119,7 +119,7 @@ func TestCLIFoundOffPath(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	proc.Forget()
+	tool.Forget()
 	if cliMissing("pi") {
 		t.Fatal("pi in ~/.bun/bin, off PATH, taken for uninstalled")
 	}

@@ -1,4 +1,4 @@
-package proc
+package tool
 
 // A tool's command can be a script of the user's that runs it through a
 // version manager: `exec mise x "claude" -- "claude" "$@"` in
@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
 // Unwrap is the program path stands for when it is a small script that
@@ -188,7 +190,7 @@ func miseWhich(w miseWrapper, name, wrapper string) string {
 	home, _ := os.UserHomeDir()
 	for _, args := range asks {
 		ctx, cancel := miseAsk()
-		cmd := ProbeContext(ctx, mise, args...)
+		cmd := proc.ProbeContext(ctx, mise, args...)
 		cmd.Dir = home
 		out, err := cmd.Output()
 		cancel()

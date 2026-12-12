@@ -15,7 +15,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/netproxy"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/platform/source"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -46,7 +46,7 @@ type RegistryInUse struct {
 var registryVars = []string{"BUN_CONFIG_REGISTRY", "NPM_CONFIG_REGISTRY", "npm_config_registry"}
 
 // loginEnv is what the login shell said of a variable (a var for tests).
-var loginEnv = proc.LoginEnvKnown
+var loginEnv = tool.LoginEnvKnown
 
 // Registry is the npm registry in use: the one set in magpie, then one the
 // user's own setup names (magpie's environment, the login shell's, a

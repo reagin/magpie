@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"os"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/platform/testenv"
 )
 
@@ -39,7 +40,7 @@ func TestToolIn(t *testing.T) {
 }
 
 // Windows follows PATHEXT when a command has several shims. A PowerShell shim
-// may therefore be the command FindTool returns, and proc.Command starts
+// may therefore be the command Find returns, and proc.Command starts
 // that same path through the .cmd beside it, as a terminal runs it (#9190).
 func TestFindToolWithPowerShellShimFirst(t *testing.T) {
 	if runtime.GOOS != "windows" {
@@ -59,15 +60,15 @@ func TestFindToolWithPowerShellShimFirst(t *testing.T) {
 	Forget()
 	t.Cleanup(Forget)
 
-	for _, got := range []string{mustLook(t, "claude"), FindTool("claude")} {
+	for _, got := range []string{mustLook(t, "claude"), Find("claude")} {
 		if !strings.EqualFold(got, ps) {
 			t.Errorf("found %q, want %q", got, ps)
 		}
 	}
-	if got := FindTools("claude"); !slices.EqualFunc(got, []string{ps}, strings.EqualFold) {
+	if got := FindAll("claude"); !slices.EqualFunc(got, []string{ps}, strings.EqualFold) {
 		t.Fatalf("FindTools = %q, want %q", got, ps)
 	}
-	if out, err := Command(FindTool("claude")).Output(); err != nil || strings.TrimSpace(string(out)) != "cmd shim" {
+	if out, err := proc.Command(Find("claude")).Output(); err != nil || strings.TrimSpace(string(out)) != "cmd shim" {
 		t.Fatalf("run selected shim: %v %q", err, out)
 	}
 }
@@ -92,7 +93,7 @@ func TestSystemDirsLieInTheTestsHome(t *testing.T) {
 	home := os.Getenv(testenv.Marker)
 	t.Setenv("PATH", t.TempDir())
 	for _, n := range []string{"claude", "codex", "gemini", "npm", "node", "opencode", "kiro-cli", "devin", "cursor-agent"} {
-		if p := FindTool(n); p != "" {
+		if p := Find(n); p != "" {
 			t.Errorf("with an empty PATH, FindTool(%q) = %q", n, p)
 		}
 	}
@@ -107,7 +108,7 @@ func TestSystemDirsLieInTheTestsHome(t *testing.T) {
 	want := filepath.Join(brew, "claude")
 	os.WriteFile(want, nil, 0o755)
 	if runtime.GOOS != "windows" {
-		if got := FindTool("claude"); got != want {
+		if got := Find("claude"); got != want {
 			t.Errorf("Homebrew's claude in the test's home: FindTool = %q, want %q", got, want)
 		}
 	}
@@ -173,7 +174,7 @@ func TestToolInNPMShShimAlone(t *testing.T) {
 }
 
 // Every claude on the machine is found, first on PATH first, one program
-// linked from two folders once, and FindTool's is the first of them: an
+// linked from two folders once, and Find's is the first of them: an
 // old npm install first on PATH and a newer one after it (zi_xiang5806
 // on X) are both there to choose from.
 func TestFindTools(t *testing.T) {
@@ -194,20 +195,20 @@ func TestFindTools(t *testing.T) {
 	Forget()
 	t.Cleanup(Forget)
 	want := []string{filepath.Join(a, "claude"), filepath.Join(c, "claude")}
-	if got := FindTools("claude"); !slices.Equal(got, want) {
+	if got := FindAll("claude"); !slices.Equal(got, want) {
 		t.Errorf("FindTools = %q, want %q", got, want)
 	}
-	if got := FindTool("claude"); got != want[0] {
+	if got := Find("claude"); got != want[0] {
 		t.Errorf("FindTool = %q, want %q", got, want[0])
 	}
 	// a link in a later folder to the first is the same program
 	os.Remove(filepath.Join(c, "claude"))
 	os.Symlink(filepath.Join(a, "claude"), filepath.Join(c, "claude"))
 	Forget()
-	if got := FindTools("claude"); !slices.Equal(got, want[:1]) {
+	if got := FindAll("claude"); !slices.Equal(got, want[:1]) {
 		t.Errorf("a link to the same program: FindTools = %q", got)
 	}
-	if got := FindTools("nope"); got != nil {
+	if got := FindAll("nope"); got != nil {
 		t.Errorf("FindTools(nope) = %q", got)
 	}
 }

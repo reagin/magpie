@@ -14,7 +14,7 @@ import (
 // sign-in read $CLAUDE_CONFIG_DIR, so a Claude Code kept there wasn't
 // listed and a model picked for it went to a file it never read (#1482).
 // It is read through LookupEnv, so the value a login shell lends the
-// desktop app (proc.UserPath) counts, and a relative one reads as unset.
+// desktop app (tool.UserPath) counts, and a relative one reads as unset.
 func ClaudeDir() string {
 	home, _ := os.UserHomeDir()
 	return ClaudeDirIn(home)

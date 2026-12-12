@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 )
 
 // What the router speaks to a server: JSON-RPC over a command's stdin and
@@ -453,19 +454,19 @@ func (t *tail) last() string {
 // stdioProgram is the program checkStdio starts for a server's command,
 // and the folder it was found in when magpie's PATH lacks it. A bare name
 // PATH doesn't have is looked for as a terminal would find it
-// (proc.FindTool: the folders a user's tools are installed in, fnm's Nodes
+// (tool.Find: the folders a user's tools are installed in, fnm's Nodes
 // among them, #2685), and that folder goes on the child's PATH, as it is
 // on a terminal's: npx's package runs the node beside it by name. A path
 // is taken as it is. Claude Desktop's claude.exe on PATH isn't Claude
-// Code's claude (proc.ClaudeDesktop): Claude Code is looked for past it.
+// Code's claude (tool.ClaudeDesktop): Claude Code is looked for past it.
 func stdioProgram(name string) (prog, found string) {
 	if name == "" || strings.ContainsAny(name, `/\`) {
 		return name, ""
 	}
-	if p, err := exec.LookPath(name); err == nil && !proc.ClaudeDesktop(p) {
+	if p, err := exec.LookPath(name); err == nil && !tool.ClaudeDesktop(p) {
 		return name, ""
 	}
-	if p := proc.FindTool(name); p != "" {
+	if p := tool.Find(name); p != "" {
 		return p, filepath.Dir(p)
 	}
 	return name, ""

@@ -1,4 +1,4 @@
-package proc
+package tool
 
 import (
 	"os"
@@ -8,9 +8,10 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/platform/proc"
 )
 
-// FindTool is the command-line tool name as a terminal would run it: on
+// Find is the command-line tool name as a terminal would run it: on
 // PATH, else in one of the folders a user's tools are installed in
 // (UserBinDirs), else, on Windows, on the PATH the registry has now, which
 // a magpie started before the tool was installed doesn't have (#839: the
@@ -20,7 +21,7 @@ import (
 // (Unwrap). "" when none. Where it is on PATH is kept while those folders
 // are unchanged (LookPath); Unwrap keeps its own answer by the script's
 // size and time.
-func FindTool(name string) string {
+func Find(name string) string {
 	return Unwrap(name, looked("find\x00"+name, func() lookAnswer {
 		if p, err := lookPath(name); err == nil {
 			return lookAnswer{path: p}
@@ -64,9 +65,9 @@ func SystemDirs(paths ...string) []string {
 	return out
 }
 
-// ToolIn is name's program in the first of dirs that has one, as toolIn
+// In is name's program in the first of dirs that has one, as toolIn
 // finds it on this system.
-func ToolIn(name string, dirs []string) string { return toolIn(name, runtime.GOOS, dirs) }
+func In(name string, dirs []string) string { return toolIn(name, runtime.GOOS, dirs) }
 
 // toolIn is name's program in the first of dirs that has one: on Windows
 // name.exe or name.cmd, as an installer's binary or npm's shim, else the
@@ -142,15 +143,15 @@ func bunBin() string {
 	return ""
 }
 
-// FindTools is every program for the command-line tool name this machine
-// has, in the order FindTool ranks them: each of PATH's folders, then the
+// FindAll is every program for the command-line tool name this machine
+// has, in the order Find ranks them: each of PATH's folders, then the
 // folders a user's tools are installed in. One program found twice (a
 // link to it in two folders) is given once, where it comes first; a
 // version manager's wrapper script is given as the program it runs
 // (Unwrap). A machine can have two: a Claude Code installed with npm in
 // two Node versions, the first on PATH an old one `claude update` no
-// longer reaches (zi_xiang5806 on X). Kept as FindTool's answer is.
-func FindTools(name string) []string {
+// longer reaches (zi_xiang5806 on X). Kept as Find's answer is.
+func FindAll(name string) []string {
 	a := looked("findall\x00"+name, func() lookAnswer {
 		dirs := pathDirs()
 		if hung := hungDirs(dirs); hung != nil {
@@ -163,7 +164,7 @@ func FindTools(name string) []string {
 				return
 			}
 			key := p
-			if r, err := RealPath(p); err == nil {
+			if r, err := proc.RealPath(p); err == nil {
 				key = r
 			}
 			if !seen[key] {

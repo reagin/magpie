@@ -16,22 +16,22 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/tool"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
 // Executable finds the cursor-agent CLI: the one magpie downloaded
 // (install.go), else the machine's own, on PATH or where installers
-// put it (proc.FindTool), as Claude Code is found; a var so tests can fake
+// put it (tool.Find), as Claude Code is found; a var so tests can fake
 // it.
 var Executable = func() string {
 	if p, _ := Downloaded(); p != "" {
 		return p
 	}
-	if p := proc.FindTool("cursor-agent"); p != "" {
+	if p := tool.Find("cursor-agent"); p != "" {
 		return p
 	}
-	if p := proc.FindTool("agent"); p != "" && isAgent(p) {
+	if p := tool.Find("agent"); p != "" && isAgent(p) {
 		return p
 	}
 	return ""

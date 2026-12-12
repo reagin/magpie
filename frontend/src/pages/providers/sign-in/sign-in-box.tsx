@@ -1,26 +1,11 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, Copy, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { finishSignIn } from "@/api/providers.api";
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 import type { BeginOptions, Signing } from "./use-sign-in";
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      onClick={() => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1200); })}
-    >
-      {done ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
-    </Button>
-  );
-}
 
 // a way in other than the one under way, beside Cancel in the title row
 function Way({ children, title, onClick }: { children: ReactNode; title?: string; onClick: () => void }) {

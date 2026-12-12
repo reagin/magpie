@@ -1,6 +1,7 @@
-import { useCallback, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useLayoutEffect, useState, type ReactNode, type Ref } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useDialogMotion } from "@/components/dialog-motion";
 import { ProviderIcon } from "@/components/provider-icon";
 import { cn } from "cn";
 import { EdInput, TextButton } from "./parts";
@@ -42,16 +43,22 @@ export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirt
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [top, setTop] = useState<number | null>(null);
   const edge = window.innerWidth < 640 ? 12 : 46;
+  const motion = useDialogMotion();
   // measured once its portal has put it in the page
   const box = useCallback((el: HTMLDivElement | null) => {
+    motion?.attach(el);
     if (el) setTop((t) => t ?? Math.max(edge, Math.round((window.innerHeight - el.offsetHeight) / 2)));
-  }, [edge]);
+  }, [edge, motion]);
+  // placed: it grows out of what opened it, where it will rest
+  useLayoutEffect(() => {
+    if (top !== null) motion?.ready();
+  }, [top, motion]);
   const leave = (then: () => void) => (dirty ? setLeaving(() => then) : then());
 
   return (
     <>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay backdrop-blur-[8px] backdrop-saturate-[1.1] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Overlay ref={motion?.overlay} className="fixed inset-0 z-50 bg-overlay backdrop-blur-[8px] backdrop-saturate-[1.1]" />
         <DialogPrimitive.Content
           ref={box}
           aria-describedby={undefined}
@@ -63,7 +70,7 @@ export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirt
             if (!(e.currentTarget as HTMLElement).querySelector("[autofocus]")) e.preventDefault();
           }}
           className={cn(
-            "fixed left-1/2 z-50 flex -translate-x-1/2 flex-col overflow-hidden rounded-[14px] bg-card text-foreground shadow-modal outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[.98] max-sm:w-[calc(100vw-24px)]",
+            "fixed left-1/2 z-50 flex -translate-x-1/2 flex-col overflow-hidden rounded-[14px] bg-card text-foreground shadow-modal outline-none max-sm:w-[calc(100vw-24px)]",
             narrow ? "w-[min(600px,calc(100vw-48px))]" : "w-[min(max(600px,56vw),880px,calc(100vw-48px))]",
           )}
         >

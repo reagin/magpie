@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Dialog as DialogPrimitive } from "radix-ui";
 import { toast } from "sonner";
 import { post } from "@/api/client";
 import { providersKey, type Preset, type ProvidersState } from "@/api/providers.api";
+import { MotionRoot } from "@/components/dialog-motion";
 import { Segmented } from "@/components/segmented";
 import { cn } from "cn";
 import { EditorShell, KeyInput } from "./editor-shell";
@@ -208,8 +208,8 @@ export function PresetAdder({ preset, pair, onPreset, onClose, onAdded }: { pres
     onClose();
   };
   return (
-    <DialogPrimitive.Root open={!!preset} onOpenChange={(o) => !o && close()}>
+    <MotionRoot open={!!preset} onOpenChange={(o) => !o && close()}>
       {preset && <Adder key={pair ? pair[0].id : preset.id} preset={preset} pair={pair} keyText={keyText} setKeyText={setKeyText} onPreset={onPreset} onClose={close} onAdded={onAdded} />}
-    </DialogPrimitive.Root>
+    </MotionRoot>
   );
 }

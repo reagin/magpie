@@ -4,6 +4,7 @@ import { post } from "@/api/client";
 import { providersKey, type Provider } from "@/api/providers.api";
 import { Segmented } from "@/components/segmented";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { copyText } from "@/utils/copy-text";
 import { formatAgo } from "@/utils/format";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
@@ -146,7 +147,7 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
       <ContextMenu key={key}>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onSelect={() => navigator.clipboard.writeText(id).then(() => toast.success(`已复制 ${id}`))}>复制 ID</ContextMenuItem>
+          <ContextMenuItem onSelect={() => copyText(id).then(() => toast.success(`已复制 ${id}`), (e: Error) => toast.error("复制 ID 失败", { description: e.message }))}>复制 ID</ContextMenuItem>
           {!copy && <ContextMenuItem onSelect={() => void test([id])}>测试这个模型</ContextMenuItem>}
           {p.marksKinds && <KindMenu p={p} draft={draft} set={set} id={id} />}
         </ContextMenuContent>

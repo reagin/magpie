@@ -1,8 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, Copy, KeyRound, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { KeyRound, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 import { changeGatewayKey, type GatewayKey } from "@/api/caller-keys.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CopyButton } from "@/components/copy-button";
 import { List, ListRow, SectionLabel } from "@/components/list";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
@@ -26,15 +26,6 @@ function value(k: GatewayKey, key: SortKey): string | number {
     case "month": return -(k.spend?.month.cost ?? 0);
     default: return 0;
   }
-}
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={() => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1200); })}>
-      {done ? <Check className="text-success" /> : <Copy />}
-    </Button>
-  );
 }
 
 // the gateway's own card: that it runs, and where agents reach it
@@ -64,6 +55,12 @@ function GatewayCard() {
 
 function NameDialog({ open, title, initial, onClose, onSubmit }: { open: boolean; title: string; initial: string; onClose: () => void; onSubmit: (name: string) => void }) {
   const [name, setName] = useState(initial);
+  // each opening starts from the name it is given; kept mounted, it folds away
+  const [was, setWas] = useState(open);
+  if (open !== was) {
+    setWas(open);
+    if (open) setName(initial);
+  }
   const submit = (e: FormEvent) => { e.preventDefault(); onSubmit(name.trim()); };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -97,12 +94,6 @@ export function GatewayPage() {
   const ids = useMemo(() => keys.map((k) => k.id), [keys]);
   const sorted = useMemo(() => (sort === "order" ? null : [...keys].sort((a, b) => { const x = value(a, sort), y = value(b, sort); return x < y ? -1 : x > y ? 1 : 0; })), [keys, sort]);
 
-  const copy = (k: GatewayKey) =>
-    changeGatewayKey("copy-key", { key: k.id }).then(
-      (st) => st.secret && navigator.clipboard.writeText(st.secret).then(() => toast.success(`已复制 ${k.name} 的密钥`)),
-      (e: Error) => toast.error("复制密钥失败", { description: e.message }),
-    );
-
   const row = (k: GatewayKey, handle?: Handle) => {
     const icon = <span className="flex size-[18px] items-center justify-center text-muted-foreground"><KeyRound className="size-4" /></span>;
     return (
@@ -116,7 +107,7 @@ export function GatewayPage() {
         }
         end={
           <>
-            <Button variant="ghost" onClick={() => copy(k)}><Copy />复制</Button>
+            <CopyButton label="复制密钥" text={() => changeGatewayKey("copy-key", { key: k.id }).then((st) => st.secret)}>复制</CopyButton>
             <Switch checked={!k.off} aria-label={`启用 ${k.name}`} onCheckedChange={(on) => change.mutate({ action: on ? "on-key" : "off-key", key: k.id })} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -170,19 +161,17 @@ export function GatewayPage() {
       )}
       <div><Button variant="ghost" onClick={() => setNaming({})}><Plus />添加网关密钥</Button></div>
       <SecretDialog secret={secret?.value ?? null} title={secret?.title ?? ""} onClose={() => setSecret(null)} />
-      {naming && (
-        <NameDialog
-          open
-          title={naming.key ? "重命名网关密钥" : "添加网关密钥"}
-          initial={naming.key?.name ?? ""}
-          onClose={() => setNaming(null)}
-          onSubmit={(name) => {
-            const k = naming.key;
-            if (k) change.mutate({ action: "rename-key", key: k.id, name }, { onSuccess: () => setNaming(null) });
-            else change.mutate({ action: "add-key", name }, { onSuccess: (st) => { setNaming(null); if (st.secret) setSecret({ title: `已添加 ${name || "网关密钥"}`, value: st.secret }); } });
-          }}
-        />
-      )}
+      <NameDialog
+        open={!!naming}
+        title={naming?.key ? "重命名网关密钥" : "添加网关密钥"}
+        initial={naming?.key?.name ?? ""}
+        onClose={() => setNaming(null)}
+        onSubmit={(name) => {
+          const k = naming?.key;
+          if (k) change.mutate({ action: "rename-key", key: k.id, name }, { onSuccess: () => setNaming(null) });
+          else change.mutate({ action: "add-key", name }, { onSuccess: (st) => { setNaming(null); if (st.secret) setSecret({ title: `已添加 ${name || "网关密钥"}`, value: st.secret }); } });
+        }}
+      />
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}

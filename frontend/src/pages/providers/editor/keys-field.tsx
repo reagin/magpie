@@ -1,8 +1,9 @@
 import { useState, type KeyboardEvent } from "react";
-import { Check, Copy, Pencil, Plus } from "lucide-react";
+import { Check, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { post } from "@/api/client";
 import type { Provider, ProvidersState } from "@/api/providers.api";
+import { CopyButton } from "@/components/copy-button";
 import { cn } from "cn";
 import { useProviderChange } from "../use-providers";
 import { EdInput, TextButton } from "./parts";
@@ -63,19 +64,7 @@ export function KeysField({ p }: { p: Provider }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
   const several = p.keyList.filter((k) => k.on).length > 1;
-
-  const copy = async (k: Key) => {
-    try {
-      const r = await post<{ key: string }>("provider/key", { id: p.id, account: k.id });
-      await navigator.clipboard.writeText(r.key);
-      setCopied(k.id);
-      setTimeout(() => setCopied((c) => (c === k.id ? null : c)), 1200);
-    } catch (e) {
-      toast.error("复制密钥失败", { description: e instanceof Error ? e.message : String(e) });
-    }
-  };
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
@@ -101,9 +90,7 @@ export function KeysField({ p }: { p: Provider }) {
                 {keyShown(k)}
               </button>
               {k.name && <span className="rounded-[5px] bg-pill px-1.5 py-px font-mono text-[11px] whitespace-nowrap text-muted-foreground">{k.masked}</span>}
-              <button type="button" title="复制" aria-label="复制" className={iconBtn} onClick={() => copy(k)}>
-                {copied === k.id ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
-              </button>
+              <CopyButton label="复制密钥" text={() => post<{ key: string }>("provider/key", { id: p.id, account: k.id }).then((r) => r.key)} className="size-[22px] rounded-md [&_svg]:size-3" />
               <button type="button" title="为这个密钥粘贴新的值，名称、顺序和设置保持不变" aria-label="更换密钥" className={iconBtn} onClick={() => setReplacing(k.id)}>
                 <Pencil className="size-3" />
               </button>

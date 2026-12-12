@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { Check, Copy, Plug, Plus } from "lucide-react";
+import { Plug, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { arrangeMCP, changeMCP, saveMCP, type MCPServer } from "@/api/mcp.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CopyButton } from "@/components/copy-button";
 import { List, RowEditor } from "@/components/list";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { SortableList, type Handle } from "@/components/sortable-list";
@@ -16,7 +17,6 @@ import { useMCP, useMCPChange } from "./use-mcp";
 function RouterCard({ path }: { path: string }) {
   const s = useSettings();
   const url = s.data ? `${s.data.gateway}${path}` : "";
-  const [done, setDone] = useState(false);
   return (
     <List>
       <div className="flex min-h-14 items-center gap-3 py-2.5 pr-3 pl-3.5">
@@ -30,9 +30,7 @@ function RouterCard({ path }: { path: string }) {
         <span className="w-12 shrink-0 text-xs text-muted-foreground">地址</span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs select-text">{url || "—"}</span>
         {url && (
-          <Button variant="ghost" size="icon-sm" aria-label="复制地址" title="复制地址" onClick={() => navigator.clipboard.writeText(url).then(() => { setDone(true); setTimeout(() => setDone(false), 1200); })}>
-            {done ? <Check className="text-success" /> : <Copy />}
-          </Button>
+          <CopyButton text={url} label="复制地址" />
         )}
       </div>
     </List>

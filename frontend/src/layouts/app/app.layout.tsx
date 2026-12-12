@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PanelLeft, RotateCw } from "lucide-react";
@@ -20,6 +20,15 @@ export function AppLayout() {
   const [shut, setShut] = useState(() => localStorage.getItem("magpie.sidebar") === "shut");
   useEffect(() => localStorage.setItem("magpie.sidebar", shut ? "shut" : "open"), [shut]);
   const path = crumbs(pathname);
+  // each page comes in with a short rise (a fade where motion is reduced)
+  const main = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    main.current?.animate(
+      calm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }],
+      { duration: calm ? 160 : 240, easing: "cubic-bezier(.2, .8, .2, 1)" },
+    );
+  }, [pathname]);
   const toggle = (onClick: () => void, label: string) => (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -68,7 +77,7 @@ export function AppLayout() {
           </Tooltip>
           <AccountMenu />
         </header>
-        <main className="flex min-h-0 flex-1 flex-col">
+        <main ref={main} className="flex min-h-0 flex-1 flex-col">
           <Outlet />
         </main>
       </div>

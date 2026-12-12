@@ -4,11 +4,23 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { MotionRoot, useDialogMotion } from "@/components/dialog-motion"
 
+// Dialog grows out of what opened it and folds back into it (dialog-motion)
 function Dialog({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  open,
+  onOpenChange,
+  children,
+}: {
+  open: boolean
+  onOpenChange?: (open: boolean) => void
+  children?: React.ReactNode
+}) {
+  return (
+    <MotionRoot open={open} onOpenChange={onOpenChange}>
+      {children}
+    </MotionRoot>
+  )
 }
 
 function DialogTrigger({
@@ -29,15 +41,29 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
+// both: one element to a ref of its own and to the one it was handed
+function both<T>(own: ((el: T | null) => void) | undefined, given: React.Ref<T> | undefined) {
+  return (el: T | null) => {
+    own?.(el)
+    if (typeof given === "function") given(el)
+    else if (given) given.current = el
+  }
+}
+
 function DialogOverlay({
   className,
+  ref,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+  const motion = useDialogMotion()
+  // the portal hands it a ref of its own, kept beside the motion's
+  const veil = React.useMemo(() => both(motion?.overlay, ref), [motion, ref])
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
+      ref={veil}
       className={cn(
-        "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "fixed inset-0 z-50 bg-overlay backdrop-blur-[8px] backdrop-saturate-[1.1]",
         className
       )}
       {...props}
@@ -49,17 +75,29 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  ref,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  const motion = useDialogMotion()
+  // centred as soon as it is in the page, so it grows there at once
+  const box = React.useMemo(
+    () =>
+      both<HTMLDivElement>((el) => {
+        motion?.attach(el)
+        if (el) motion?.ready()
+      }, ref),
+    [motion, ref]
+  )
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        ref={box}
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border bg-card p-6 shadow-dialog duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border bg-card p-6 shadow-dialog outline-none sm:max-w-lg",
           className
         )}
         {...props}

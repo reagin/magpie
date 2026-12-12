@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { copyText } from "@/utils/copy-text";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { kindOf, type Draft, type EditorProvider } from "./draft";
@@ -52,7 +53,7 @@ function MediaChips({ p, draft, set, ids, hidden, names, kinds }: { p: EditorPro
             <ContextMenu key={id}>
               <ContextMenuTrigger asChild>{button}</ContextMenuTrigger>
               <ContextMenuContent>
-                <ContextMenuItem onSelect={() => navigator.clipboard.writeText(id).then(() => toast.success(`已复制 ${id}`))}>复制 ID</ContextMenuItem>
+                <ContextMenuItem onSelect={() => copyText(id).then(() => toast.success(`已复制 ${id}`), (e: Error) => toast.error("复制 ID 失败", { description: e.message }))}>复制 ID</ContextMenuItem>
                 {kinds && p.marksKinds && <KindMenu p={p} draft={draft} set={set} id={id} />}
               </ContextMenuContent>
             </ContextMenu>

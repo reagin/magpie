@@ -233,3 +233,41 @@
     }
   }
 }
+
+/* Motion (DESIGN.md §5). A menu or picker comes out of its button and
+   sinks back toward it. Its curve is the appear token, written out:
+   @theme inline emits no variable to read it by. */
+@keyframes pop-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    transform: translateY(var(--pop-dy)) scale(0.94);
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--pop-dy) * 0.6)) scale(0.96);
+  }
+}
+
+@layer components {
+  .pop {
+    --pop-dy: -6px;
+  }
+  .pop[data-side="top"] {
+    --pop-dy: 6px;
+  }
+  .pop[data-state="open"] {
+    animation:
+      pop-fade 0.14s ease-out,
+      pop-in 0.24s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .pop[data-state="closed"] {
+    pointer-events: none;
+    animation: pop-out 0.15s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  }
+}

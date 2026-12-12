@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Dialog as DialogPrimitive } from "radix-ui";
 import { toast } from "sonner";
 import { post } from "@/api/client";
 import { providersKey, setProviderOn, type Provider, type ProvidersState } from "@/api/providers.api";
+import { MotionRoot } from "@/components/dialog-motion";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
 import { useProviderChange } from "../use-providers";
@@ -240,8 +240,8 @@ function EndpointsRow({ p }: { p: EditorProvider }) {
 // of the Add provider sheet; editing names the provider and the mode
 export function ProviderEditor({ editing, all, ...rest }: { editing: { p: EditorProvider; mode?: Props["mode"] } | null; all: Provider[] } & Omit<Props, "p" | "mode" | "all">) {
   return (
-    <DialogPrimitive.Root open={!!editing} onOpenChange={(o) => !o && rest.onClose()}>
+    <MotionRoot open={!!editing} onOpenChange={(o) => !o && rest.onClose()}>
       {editing && <Editor key={`${editing.p.id}:${editing.mode ?? "edit"}`} p={editing.p} mode={editing.mode} all={all} {...rest} />}
-    </DialogPrimitive.Root>
+    </MotionRoot>
   );
 }

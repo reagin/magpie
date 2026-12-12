@@ -12,9 +12,9 @@ export function List({ children, className }: { children: ReactNode; className?:
 // turned down while open.
 export function ListRow({ icon, name, nameAside, sub, end, open, onOpen, className }: { icon?: ReactNode; name: ReactNode; nameAside?: ReactNode; sub?: ReactNode; end?: ReactNode; open?: boolean; onOpen?: () => void; className?: string }) {
   return (
-    <div className={cn("flex min-h-12 items-center gap-3 py-[7px] pr-3 pl-3.5", onOpen && "cursor-pointer hover:bg-surface-2", className)} onClick={onOpen}>
+    <div className={cn("flex min-h-12 items-center gap-3 py-[7px] pr-3 pl-3.5", onOpen && "cursor-pointer hover:bg-surface-2", className)} onClick={onOpen} data-morph-row={onOpen ? "" : undefined}>
       {icon && <span className="flex shrink-0" onClick={(e) => e.stopPropagation()}>{icon}</span>}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" data-morph-who>
         <div className="flex min-w-0 items-center gap-2">
           {onOpen ? (
             <button type="button" className="min-w-0 cursor-pointer truncate text-left text-sm font-medium tracking-[-.005em] outline-none focus-visible:underline" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onOpen(); }}>

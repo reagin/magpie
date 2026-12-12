@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/dirent"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -93,8 +94,8 @@ func findOne(agent, id string) (store.Session, bool) {
 		if !ok {
 			listed(&s)
 		}
-		setSessionCodexIdentity(&s, codexIdentitySnapshot(files))
-		setSessionCodexTaskTitle(&s, codexSubagentTaskTitles(files))
+		codex.SetSessionIdentity(&s, codex.IdentitySnapshot(files))
+		codex.SetSessionTaskTitle(&s, codex.SubagentTaskTitles(files))
 		return s, s.ID == id
 	}
 	return store.Session{}, false

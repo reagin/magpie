@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -38,9 +39,9 @@ func TestIdleParsesLetGoAndComeBackFromDisk(t *testing.T) {
 	}
 
 	memos := func() (identities, rollouts int) {
-		codexIdentityMemo.Lock()
-		identities = len(codexIdentityMemo.kept)
-		codexIdentityMemo.Unlock()
+		codex.IdentityMemo.Lock()
+		identities = len(codex.IdentityMemo.Kept)
+		codex.IdentityMemo.Unlock()
 		rolloutsSeen.Range(func(any, any) bool { rollouts++; return true })
 		return
 	}

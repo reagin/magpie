@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -26,7 +27,7 @@ type traceTurn struct {
 	input, output, model string
 	failed, completed    bool
 	finishAfter          time.Time
-	codex                codexTranscript
+	codex                codex.Transcript
 }
 
 // Allow a timing extension to append its final event across reader polls.
@@ -463,7 +464,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []store.TraceSpan {
 		switch p.Type {
 		case "message":
 			if bodies && (p.Role == "user" || p.Role == "developer" || p.Role == "system" || p.Role == "assistant") {
-				t.codex.message(p.Role, p.Content)
+				t.codex.Message(p.Role, p.Content)
 			}
 		case "custom_tool_call", "function_call":
 			if p.CallID == "" || len(c.tools) >= 256 {
@@ -480,12 +481,12 @@ func (c *traceCursor) codex(line []byte, bodies bool) []store.TraceSpan {
 				if len(arguments) == 0 {
 					arguments = p.Input
 				}
-				t.codex.call(p.CallID, p.Name, arguments)
+				t.codex.Call(p.CallID, p.Name, arguments)
 			}
 			c.tools[p.CallID] = s
 		case "custom_tool_call_output", "function_call_output":
 			if bodies && p.CallID != "" {
-				t.codex.result(p.CallID, p.Output)
+				t.codex.Result(p.CallID, p.Output)
 			}
 			s, ok := c.tools[p.CallID]
 			if !ok {
@@ -556,7 +557,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []store.TraceSpan {
 				if s.Output == "" && p.Item.Type != "Extension" {
 					s.Output = string(p.Item.Result)
 				}
-				codexNativeBodies(&s, p.Item.Type, p.Item.Path, p.Item.Changes, p.Item.Stdout, p.Item.Stderr, p.Item.Query, p.Item.Action, p.Item.RevisedPrompt, p.Item.Results, p.Item.SavedPath, p.Item.Failure)
+				codex.NativeBodies(&s, p.Item.Type, p.Item.Path, p.Item.Changes, p.Item.Stdout, p.Item.Stderr, p.Item.Query, p.Item.Action, p.Item.RevisedPrompt, p.Item.Results, p.Item.SavedPath, p.Item.Failure)
 			}
 			// exec may run commands which also have recorded completion events.
 			// Keep those operations beneath the enclosing exec, rather than
@@ -598,7 +599,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []store.TraceSpan {
 			// Only what this response produced; t.output is the turn's last
 			// reply, which a later tool-call-only response didn't write.
 			var ok bool
-			if s.Input, s.Output, ok = t.codex.response(c.codexBase); !ok {
+			if s.Input, s.Output, ok = t.codex.Response(c.codexBase); !ok {
 				s.Input = t.input
 			}
 		}

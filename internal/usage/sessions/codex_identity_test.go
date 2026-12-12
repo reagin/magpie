@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -73,19 +74,19 @@ func TestCodexIdentityParentChainsAndSummaryCache(t *testing.T) {
 
 	identities := CodexIdentities()
 	wants := map[string]store.CodexIdentity{
-		"main-a":                {ID: "main-a", Role: codexRoleMain, RootSession: "main-a"},
-		"child-b":               {ID: "child-b", Role: codexRoleSubagent, ParentSession: "main-a", RootSession: "main-a"},
-		"nested-c":              {ID: "nested-c", Role: codexRoleSubagent, ParentSession: "child-b", RootSession: "main-a"},
-		"child-d":               {ID: "child-d", Role: codexRoleSubagent, ParentSession: "main-a", RootSession: "main-a"},
-		"fork-f":                {ID: "fork-f", Role: codexRoleMain, RootSession: "fork-f"},
-		"missing-parent":        {ID: "missing-parent", Role: codexRoleSubagent, ParentSession: "absent-parent"},
-		"missing-source-parent": {ID: "missing-source-parent", Role: codexRoleSubagent},
-		"top-parent":            {ID: "top-parent", Role: codexRoleSubagent, ParentSession: "main-a", RootSession: "main-a"},
-		"conflicting-parent":    {ID: "conflicting-parent", Role: codexRoleUnknown},
-		"cycle-x":               {ID: "cycle-x", Role: codexRoleSubagent, ParentSession: "cycle-y"},
-		"cycle-y":               {ID: "cycle-y", Role: codexRoleSubagent, ParentSession: "cycle-x"},
-		"missing-meta":          {ID: "missing-meta", Role: codexRoleUnknown},
-		"unknown-source":        {ID: "unknown-source", Role: codexRoleUnknown},
+		"main-a":                {ID: "main-a", Role: codex.RoleMain, RootSession: "main-a"},
+		"child-b":               {ID: "child-b", Role: codex.RoleSubagent, ParentSession: "main-a", RootSession: "main-a"},
+		"nested-c":              {ID: "nested-c", Role: codex.RoleSubagent, ParentSession: "child-b", RootSession: "main-a"},
+		"child-d":               {ID: "child-d", Role: codex.RoleSubagent, ParentSession: "main-a", RootSession: "main-a"},
+		"fork-f":                {ID: "fork-f", Role: codex.RoleMain, RootSession: "fork-f"},
+		"missing-parent":        {ID: "missing-parent", Role: codex.RoleSubagent, ParentSession: "absent-parent"},
+		"missing-source-parent": {ID: "missing-source-parent", Role: codex.RoleSubagent},
+		"top-parent":            {ID: "top-parent", Role: codex.RoleSubagent, ParentSession: "main-a", RootSession: "main-a"},
+		"conflicting-parent":    {ID: "conflicting-parent", Role: codex.RoleUnknown},
+		"cycle-x":               {ID: "cycle-x", Role: codex.RoleSubagent, ParentSession: "cycle-y"},
+		"cycle-y":               {ID: "cycle-y", Role: codex.RoleSubagent, ParentSession: "cycle-x"},
+		"missing-meta":          {ID: "missing-meta", Role: codex.RoleUnknown},
+		"unknown-source":        {ID: "unknown-source", Role: codex.RoleUnknown},
 	}
 	for id, want := range wants {
 		if got := identities[id]; got != want {
@@ -102,27 +103,27 @@ func TestCodexIdentityParentChainsAndSummaryCache(t *testing.T) {
 			listed[s.ID] = s
 		}
 	}
-	if got := listed["nested-c"]; got.ID != "nested-c" || got.Role != codexRoleSubagent || got.ParentSession != "child-b" || got.RootSession != "main-a" {
+	if got := listed["nested-c"]; got.ID != "nested-c" || got.Role != codex.RoleSubagent || got.ParentSession != "child-b" || got.RootSession != "main-a" {
 		t.Fatalf("listed nested thread: %+v", got)
 	}
-	if got := listed["fork-f"]; got.Role != codexRoleMain || got.RootSession != "fork-f" {
+	if got := listed["fork-f"]; got.Role != codex.RoleMain || got.RootSession != "fork-f" {
 		t.Fatalf("fork was bound to its source: %+v", got)
 	}
-	if got, ok := Get("codex:nested-c"); !ok || got.Role != codexRoleSubagent || got.ParentSession != "child-b" || got.RootSession != "main-a" {
+	if got, ok := Get("codex:nested-c"); !ok || got.Role != codex.RoleSubagent || got.ParentSession != "child-b" || got.RootSession != "main-a" {
 		t.Fatalf("Get nested thread: %+v, %t", got, ok)
 	}
 	managed := map[string]Managed{}
 	for _, s := range ListAgent("codex") {
 		managed[s.ID] = s
 	}
-	if got := managed["nested-c"]; got.Role != codexRoleSubagent || got.ParentSession != "child-b" || got.RootSession != "main-a" {
+	if got := managed["nested-c"]; got.Role != codex.RoleSubagent || got.ParentSession != "child-b" || got.RootSession != "main-a" {
 		t.Fatalf("managed nested thread: %+v", got)
 	}
 
 	stats := StatsAt(0, callT0.Add(24*time.Hour))
 	for _, s := range stats.Sessions {
 		if s.Agent == "codex" && s.ID == "nested-c" {
-			if s.Role != codexRoleSubagent || s.ParentSession != "child-b" || s.RootSession != "main-a" {
+			if s.Role != codex.RoleSubagent || s.ParentSession != "child-b" || s.RootSession != "main-a" {
 				t.Fatalf("stats summary identity: %+v", s)
 			}
 			goto cache
@@ -203,10 +204,10 @@ func TestCodexIdentityParentMergeAcrossRolloutFiles(t *testing.T) {
 	codexIdentityRollout(t, d.codex, "main-other", codexIdentityMeta(t, "main-other", "shared-other", `"exec"`, "", ""))
 
 	identities := CodexIdentities()
-	if got := identities["child-upgrade"]; got.Role != codexRoleSubagent || got.ParentSession != "main-root" || got.RootSession != "main-root" {
+	if got := identities["child-upgrade"]; got.Role != codex.RoleSubagent || got.ParentSession != "main-root" || got.RootSession != "main-root" {
 		t.Errorf("later parent did not upgrade the missing parent: %+v", got)
 	}
-	if got := identities["child-conflict"]; got.Role != codexRoleUnknown || got.ParentSession != "" || got.RootSession != "" {
+	if got := identities["child-conflict"]; got.Role != codex.RoleUnknown || got.ParentSession != "" || got.RootSession != "" {
 		t.Errorf("conflicting parents across rollout files were guessed: %+v", got)
 	}
 }
@@ -254,16 +255,16 @@ func TestCodexSourceNativeVariants(t *testing.T) {
 		role   string
 		parent string
 	}{
-		{`"cli"`, codexRoleMain, ""},
-		{`"vscode"`, codexRoleMain, ""},
-		{`"exec"`, codexRoleMain, ""},
-		{`"mcp"`, codexRoleMain, ""},
-		{`{"custom":"codex"}`, codexRoleMain, ""},
-		{`{"subagent":{"thread_spawn":{"parent_thread_id":"parent"}}}`, codexRoleSubagent, "parent"},
-		{`{"subagent":{"other":"review"}}`, codexRoleSubagent, ""},
-		{`"other"`, codexRoleUnknown, ""},
+		{`"cli"`, codex.RoleMain, ""},
+		{`"vscode"`, codex.RoleMain, ""},
+		{`"exec"`, codex.RoleMain, ""},
+		{`"mcp"`, codex.RoleMain, ""},
+		{`{"custom":"codex"}`, codex.RoleMain, ""},
+		{`{"subagent":{"thread_spawn":{"parent_thread_id":"parent"}}}`, codex.RoleSubagent, "parent"},
+		{`{"subagent":{"other":"review"}}`, codex.RoleSubagent, ""},
+		{`"other"`, codex.RoleUnknown, ""},
 	} {
-		role, parent := codexSource(json.RawMessage(tc.source))
+		role, parent := codex.Source(json.RawMessage(tc.source))
 		if role != tc.role || parent != tc.parent {
 			t.Errorf("codexSource(%s) = %s/%s, want %s/%s", tc.source, role, parent, tc.role, tc.parent)
 		}
@@ -285,7 +286,7 @@ func TestCodexIdentityInvalidatesOldSummaryCache(t *testing.T) {
 		}},
 	}, path: CachePath()})
 	Reset()
-	if got := CodexIdentities()["old-cache-thread"]; got.Role != codexRoleMain || got.RootSession != "old-cache-thread" {
+	if got := CodexIdentities()["old-cache-thread"]; got.Role != codex.RoleMain || got.RootSession != "old-cache-thread" {
 		t.Fatalf("old summary cache hid current identity: %+v", got)
 	}
 }
@@ -301,13 +302,13 @@ func TestCodexIdentitiesKeptWhileNoRolloutChanges(t *testing.T) {
 	built := func() map[string]store.CodexIdentity {
 		store.Mu.Lock()
 		defer store.Mu.Unlock()
-		return codexIdentitiesBuilt(append(codexFiles(), wslFiles("codex")...))
+		return codex.IdentitiesBuilt(append(codexFiles(), wslFiles("codex")...))
 	}
 	same := func(a, b map[string]store.CodexIdentity) bool {
 		return reflect.ValueOf(a).UnsafePointer() == reflect.ValueOf(b).UnsafePointer()
 	}
 	first := CodexIdentities()
-	if got := first["child-k"]; got.Role != codexRoleMain {
+	if got := first["child-k"]; got.Role != codex.RoleMain {
 		t.Fatalf("child-k before it is a subagent: %+v", got)
 	}
 	if again := CodexIdentities(); !same(first, again) {
@@ -322,7 +323,7 @@ func TestCodexIdentitiesKeptWhileNoRolloutChanges(t *testing.T) {
 	if same(first, after) {
 		t.Fatal("a rollout changed and the identities kept from before were handed out")
 	}
-	if got := after["child-k"]; got.Role != codexRoleSubagent || got.RootSession != "main-k" {
+	if got := after["child-k"]; got.Role != codex.RoleSubagent || got.RootSession != "main-k" {
 		t.Fatalf("child-k after its rollout changed: %+v", got)
 	}
 	if !reflect.DeepEqual(after, built()) {

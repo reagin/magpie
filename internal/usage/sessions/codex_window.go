@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -22,11 +22,6 @@ import (
 // window of a rollout being written is kept on disk with where the read
 // that made it stopped: the summary's beside sessions.json, written with
 // it, and the calls' beside the file's shard (writeCallRevisions).
-
-// codexWindowVersion is the shape of a kept window: raised whenever
-// store.CodexUsageState or cxRun changes what its fields mean, so a window an
-// older magpie kept is read again from the source rather than taken in.
-const codexWindowVersion = 1
 
 // codexWindowHead says which read a kept summary window is of. It is
 // written ahead of the window, so readsWhole reads it alone.
@@ -112,7 +107,7 @@ func codexWindowHeadOf(path string) (codexWindowHead, *codexWindowReader, func()
 }
 
 func (h codexWindowHead) of(s *store.State) bool {
-	return s != nil && h.Version == codexWindowVersion && h.Parser == parseVersions["codex"] && s.ContentHash != (store.Digest{}) && h.Size == s.Size && h.Off == s.Off && store.ParseDigest(h.ContentHash) == s.ContentHash
+	return s != nil && h.Version == codex.WindowVersion && h.Parser == parseVersions["codex"] && s.ContentHash != (store.Digest{}) && h.Size == s.Size && h.Off == s.Off && store.ParseDigest(h.ContentHash) == s.ContentHash
 }
 
 // codexWindowKept says whether a window of old's read is kept for f.
@@ -145,20 +140,12 @@ func codexWindowed(f store.File, old *store.State) *store.State {
 	return &c
 }
 
-// codexWindowsWritten are the summaries whose windows are on disk: a
-// parse is never changed once in the cache, so one written is not
-// written again.
-var codexWindowsWritten struct {
-	sync.Mutex
-	files map[string]*store.State
-}
-
 // writeCodexWindows keeps the windows of files' rollouts on disk, and
 // takes away those of rollouts that have none now. The windows in the
 // cache are already only those trimSummaryRevisions keeps.
 func writeCodexWindows(files map[string]*store.State) {
-	codexWindowsWritten.Lock()
-	defer codexWindowsWritten.Unlock()
+	codex.WindowsWritten.Lock()
+	defer codex.WindowsWritten.Unlock()
 	dir := codexWindowDir()
 	keep := map[string]bool{}
 	written := map[string]*store.State{}
@@ -167,12 +154,12 @@ func writeCodexWindows(files map[string]*store.State) {
 			continue
 		}
 		name := filepath.Base(codexWindowPath(path))
-		if codexWindowsWritten.files[path] == s {
+		if codex.WindowsWritten.Files[path] == s {
 			keep[name], written[path] = true, s
 			continue
 		}
 		bp := getBinBuf()
-		encoded, ok := appendCodexWindowBin(*bp, codexWindowHead{Version: codexWindowVersion, Parser: parseVersions["codex"], Size: s.Size, Off: s.Off, ContentHash: s.ContentHash.String()}, s.Codex)
+		encoded, ok := appendCodexWindowBin(*bp, codexWindowHead{Version: codex.WindowVersion, Parser: parseVersions["codex"], Size: s.Size, Off: s.Off, ContentHash: s.ContentHash.String()}, s.Codex)
 		if !ok {
 			putBinBuf(bp)
 			continue
@@ -201,7 +188,7 @@ func writeCodexWindows(files map[string]*store.State) {
 		}
 		keep[name], written[path] = true, s
 	}
-	codexWindowsWritten.files = written
+	codex.WindowsWritten.Files = written
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if !keep[e.Name()] && (strings.HasSuffix(e.Name(), ".gob") || strings.HasSuffix(e.Name(), ".tmp")) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -29,8 +30,8 @@ func CodexThreadCwd(id string) string {
 	if path == "" {
 		return ""
 	}
-	var l cxLine
-	if json.Unmarshal(firstLine(path), &l) != nil || l.Type != "session_meta" {
+	var l codex.Line
+	if json.Unmarshal(codex.FirstLine(path), &l) != nil || l.Type != "session_meta" {
 		return ""
 	}
 	return l.Payload.Cwd

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -90,7 +91,7 @@ func TestMovePackedCodexThreads(t *testing.T) {
 		if id != plain {
 			f += store.ZstSuffix
 		}
-		if got := codexMetaProvider(f); got != prov {
+		if got := codex.MetaProvider(f); got != prov {
 			t.Errorf("file %s on %q, want %q", filepath.Base(f), got, prov)
 		}
 		if fi, _ := os.Stat(f); !fi.ModTime().Equal(week) {
@@ -195,7 +196,7 @@ func TestMoveRecentCodexThreads(t *testing.T) {
 		if id == packed {
 			f += store.ZstSuffix
 		}
-		if got := codexMetaProvider(f); got != prov {
+		if got := codex.MetaProvider(f); got != prov {
 			t.Errorf("file %s on %q, want %q", filepath.Base(f), got, prov)
 		}
 	}

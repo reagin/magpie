@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -102,9 +103,9 @@ func dropCache(idle time.Duration) bool {
 	// what is made again from the parses or the folders on the next read:
 	// Codex's thread identities (~3.5 MB), and each Codex day folder's
 	// rollouts and every folder's listing as last read (~5.5 MB)
-	codexIdentityMemo.Lock()
-	codexIdentityMemo.kept = nil
-	codexIdentityMemo.Unlock()
+	codex.IdentityMemo.Lock()
+	codex.IdentityMemo.Kept = nil
+	codex.IdentityMemo.Unlock()
 	rolloutsSeen.Clear()
 	forgetListsKept() // each lister's last list (~5 MB)
 	ccListed.Clear()  // every Claude Code file's path and key (~2 MB)

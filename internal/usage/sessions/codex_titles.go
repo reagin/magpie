@@ -9,116 +9,12 @@ import (
 	"hash"
 	"os"
 	"path/filepath"
-	"strings"
-	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
-// TitleApplication is an actual name write, not just a chat's current name.
-// Keeping old writes lets an association survive a later manual rename.
-type TitleApplication struct {
-	Digest  string
-	Updated time.Time
-}
-type titleRecipient struct {
-	ID      string
-	Updated time.Time
-}
-
-var codexTitles struct {
-	sync.Mutex
-	path         string
-	size, offset int64
-	modified     time.Time
-	file         os.FileInfo
-	names        map[string]string
-	last         map[string]TitleApplication
-	recipients   map[string][]titleRecipient
-	writes       int
-	overflow     bool
-}
-
-const titleApplicationLimit = 100000
-
 func codexTitleIndexPath() string { return filepath.Join(CodexDir(), "session_index.jsonl") }
-func collapseTitleSpaces(s string) string {
-	n := len(s)
-	if n == 0 {
-		return ""
-	}
-	if s[0] > ' ' && s[n-1] > ' ' {
-		clean := true
-		prevSpace := false
-		for i := range n {
-			c := s[i]
-			if c >= 0x80 || c < ' ' {
-				clean = false
-				break
-			}
-			if c == ' ' {
-				if prevSpace {
-					clean = false
-					break
-				}
-				prevSpace = true
-			} else {
-				prevSpace = false
-			}
-		}
-		if clean {
-			return s
-		}
-	}
-	return strings.Join(strings.Fields(s), " ")
-}
-
-func parseFastRFC3339(b []byte) (time.Time, bool) {
-	if len(b) < 20 || b[4] != '-' || b[7] != '-' || b[10] != 'T' || b[13] != ':' || b[16] != ':' || b[len(b)-1] != 'Z' {
-		return time.Time{}, false
-	}
-	d2 := func(i int) (int, bool) {
-		a, c := b[i]-'0', b[i+1]-'0'
-		if a > 9 || c > 9 {
-			return 0, false
-		}
-		return int(a)*10 + int(c), true
-	}
-	y1, ok1 := d2(0)
-	y2, ok2 := d2(2)
-	mon, ok3 := d2(5)
-	day, ok4 := d2(8)
-	hr, ok5 := d2(11)
-	mn, ok6 := d2(14)
-	sc, ok7 := d2(17)
-	if !(ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && ok7) {
-		return time.Time{}, false
-	}
-	if mon < 1 || mon > 12 || day < 1 || day > 31 || hr > 23 || mn > 59 || sc > 59 {
-		return time.Time{}, false
-	}
-	var nsec int
-	if len(b) > 20 {
-		if b[19] != '.' || len(b) == 21 || len(b) > 30 {
-			return time.Time{}, false
-		}
-		scale := 100_000_000
-		for i := 20; i < len(b)-1; i++ {
-			c := b[i] - '0'
-			if c > 9 {
-				return time.Time{}, false
-			}
-			nsec += int(c) * scale
-			scale /= 10
-		}
-	}
-	year := y1*100 + y2
-	t := time.Date(year, time.Month(mon), day, hr, mn, sc, nsec, time.UTC)
-	if t.Year() != year || int(t.Month()) != mon || t.Day() != day {
-		return time.Time{}, false
-	}
-	return t, true
-}
-
 func parseCodexTitleRow(b []byte) (id, name string, updated time.Time, ok bool) {
 	i := skipCCSpace(b, 0)
 	if i >= len(b) || b[i] != '{' {
@@ -195,7 +91,7 @@ func parseCodexTitleRow(b []byte) (id, name string, updated time.Time, ok bool) 
 	}
 	if hasUpdated {
 		if updatedRaw != nil {
-			if t, tok := parseFastRFC3339(updatedRaw); tok {
+			if t, tok := codex.ParseFastRFC3339(updatedRaw); tok {
 				return id, name, t, true
 			}
 			updatedStr = string(updatedRaw)
@@ -209,14 +105,6 @@ func parseCodexTitleRow(b []byte) (id, name string, updated time.Time, ok bool) 
 	return id, name, updated, true
 }
 
-func CodexTitleDigest(name string) string {
-	name = collapseTitleSpaces(name)
-	if name == "" {
-		return ""
-	}
-	return codexFingerprint("title", name)
-}
-
 // codexTitleOf is CodexTitles of one id at a time, for a pass that
 // assembles every session (pricer): the index is looked at on the first
 // ask only. A stat of it for each Codex session was ~60ms of a start's
@@ -225,17 +113,17 @@ func codexTitleOf() func(id string) string {
 	var path string
 	var asked, loaded bool
 	return func(id string) string {
-		codexTitles.Lock()
-		defer codexTitles.Unlock()
+		codex.Titles.Lock()
+		defer codex.Titles.Unlock()
 		// again only when another index was read since, in between
-		if !asked || loaded && codexTitles.path != path {
+		if !asked || loaded && codex.Titles.Path != path {
 			asked, path = true, codexTitleIndexPath()
 			loaded = loadCodexTitles(path)
 		}
 		if !loaded {
 			return ""
 		}
-		return codexTitles.names[id]
+		return codex.Titles.Names[id]
 	}
 }
 
@@ -252,13 +140,13 @@ func codexTitlesAt(path string, ids []string) map[string]string {
 	if len(ids) == 0 {
 		return out
 	}
-	codexTitles.Lock()
-	defer codexTitles.Unlock()
+	codex.Titles.Lock()
+	defer codex.Titles.Unlock()
 	if !loadCodexTitles(path) {
 		return out
 	}
 	for _, id := range ids {
-		if name := codexTitles.names[id]; name != "" {
+		if name := codex.Titles.Names[id]; name != "" {
 			out[id] = name
 		}
 	}
@@ -267,32 +155,32 @@ func codexTitlesAt(path string, ids []string) map[string]string {
 
 // CodexTitleRecipients includes chats whose requests never crossed Magpie.
 // They still count as conflicting recipients of a generated title.
-func CodexTitleRecipients(digests []string) map[string][]TitleApplication {
-	out := map[string][]TitleApplication{}
+func CodexTitleRecipients(digests []string) map[string][]codex.TitleApplication {
+	out := map[string][]codex.TitleApplication{}
 	if len(digests) == 0 || !Reads("codex") {
 		return out
 	}
-	codexTitles.Lock()
-	defer codexTitles.Unlock()
-	if !loadCodexTitles(codexTitleIndexPath()) || codexTitles.overflow {
+	codex.Titles.Lock()
+	defer codex.Titles.Unlock()
+	if !loadCodexTitles(codexTitleIndexPath()) || codex.Titles.Overflow {
 		return out
 	}
 	for _, digest := range digests {
-		for _, recipient := range codexTitles.recipients[digest] {
-			out[recipient.ID] = append(out[recipient.ID], TitleApplication{digest, recipient.Updated})
+		for _, recipient := range codex.Titles.Recipients[digest] {
+			out[recipient.ID] = append(out[recipient.ID], codex.TitleApplication{Digest: digest, Updated: recipient.Updated})
 		}
 	}
 	return out
 }
 
-// Caller holds codexTitles. Truncation, replacement or same-size rewriting
+// Caller holds codex.Titles. Truncation, replacement or same-size rewriting
 // rebuilds the cache; an incomplete last line waits for the next append.
 func loadCodexTitles(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	if codexTitles.path == path && codexTitles.size == info.Size() && codexTitles.modified.Equal(info.ModTime()) {
+	if codex.Titles.Path == path && codex.Titles.Size == info.Size() && codex.Titles.Modified.Equal(info.ModTime()) {
 		return true
 	}
 	file, err := os.Open(path)
@@ -300,24 +188,24 @@ func loadCodexTitles(path string) bool {
 		return false
 	}
 	defer file.Close()
-	appendOnly := codexTitles.path == path && codexTitles.file != nil && os.SameFile(codexTitles.file, info) && info.Size() > codexTitles.size
+	appendOnly := codex.Titles.Path == path && codex.Titles.File != nil && os.SameFile(codex.Titles.File, info) && info.Size() > codex.Titles.Size
 	if !appendOnly {
-		hint := min(max(int(info.Size()/120), 16), titleApplicationLimit)
-		codexTitles.offset = 0
-		codexTitles.names = make(map[string]string, hint)
+		hint := min(max(int(info.Size()/120), 16), codex.TitleApplicationLimit)
+		codex.Titles.Offset = 0
+		codex.Titles.Names = make(map[string]string, hint)
 		// only renames from the last 31 days go in these two, often a
 		// fifth of the chats or less: sized for every chat they held
 		// ~5 MB of empty room for 16k chats
-		codexTitles.last = make(map[string]TitleApplication)
-		codexTitles.recipients = make(map[string][]titleRecipient)
-		codexTitles.writes, codexTitles.overflow = 0, false
+		codex.Titles.Last = make(map[string]codex.TitleApplication)
+		codex.Titles.Recipients = make(map[string][]codex.TitleRecipient)
+		codex.Titles.Writes, codex.Titles.Overflow = 0, false
 	}
-	if _, err := file.Seek(codexTitles.offset, 0); err != nil {
+	if _, err := file.Seek(codex.Titles.Offset, 0); err != nil {
 		return false
 	}
 	scan := bufio.NewScanner(file)
 	scan.Buffer(make([]byte, 4096), 1<<20)
-	offset := codexTitles.offset
+	offset := codex.Titles.Offset
 	scan.Split(func(data []byte, atEOF bool) (int, []byte, error) {
 		if i := bytes.IndexByte(data, '\n'); i >= 0 {
 			offset += int64(i + 1)
@@ -345,7 +233,7 @@ func loadCodexTitles(path string) bool {
 		if id == "" {
 			continue
 		}
-		name := collapseTitleSpaces(rawName)
+		name := codex.CollapseTitleSpaces(rawName)
 		if name == "" {
 			continue
 		}
@@ -356,35 +244,35 @@ func loadCodexTitles(path string) bool {
 				short = string(chars[:200])
 			}
 		}
-		codexTitles.names[id] = short
-		if updated.Before(cutoff) || codexTitles.overflow {
+		codex.Titles.Names[id] = short
+		if updated.Before(cutoff) || codex.Titles.Overflow {
 			continue
 		}
 		if !fpChecked {
 			fpChecked = true
-			if key := codexTitleKey(); len(key) > 0 {
+			if key := codex.TitleKey(); len(key) > 0 {
 				fpHash = hmac.New(sha256.New, key)
 			}
 		}
-		a := TitleApplication{codexFingerprintWithHash(fpHash, "title", name), updated}
-		prev, seen := codexTitles.last[id]
+		a := codex.TitleApplication{Digest: codex.FingerprintWithHash(fpHash, "title", name), Updated: updated}
+		prev, seen := codex.Titles.Last[id]
 		if seen && prev == a {
 			continue
 		}
-		if codexTitles.writes >= titleApplicationLimit {
-			codexTitles.overflow = true
-			codexTitles.last = nil
-			codexTitles.recipients = nil
+		if codex.Titles.Writes >= codex.TitleApplicationLimit {
+			codex.Titles.Overflow = true
+			codex.Titles.Last = nil
+			codex.Titles.Recipients = nil
 			continue
 		}
-		codexTitles.last[id] = a
-		codexTitles.recipients[a.Digest] = append(codexTitles.recipients[a.Digest], titleRecipient{id, a.Updated})
-		codexTitles.writes++
+		codex.Titles.Last[id] = a
+		codex.Titles.Recipients[a.Digest] = append(codex.Titles.Recipients[a.Digest], codex.TitleRecipient{ID: id, Updated: a.Updated})
+		codex.Titles.Writes++
 	}
 	if scan.Err() != nil {
-		codexTitles.path = ""
+		codex.Titles.Path = ""
 		return false
 	}
-	codexTitles.path, codexTitles.size, codexTitles.modified, codexTitles.file, codexTitles.offset = path, info.Size(), info.ModTime(), info, offset
+	codex.Titles.Path, codex.Titles.Size, codex.Titles.Modified, codex.Titles.File, codex.Titles.Offset = path, info.Size(), info.ModTime(), info, offset
 	return true
 }

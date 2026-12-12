@@ -1,4 +1,4 @@
-package sessions
+package codex
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-// distinctCodexFiles runs on every Sessions poll over every rollout; its
+// DistinctFiles runs on every Sessions poll over every rollout; its
 // set of names is kept from call to call, not made again for each (#2278).
 func TestDistinctCodexFilesKeepsItsSet(t *testing.T) {
 	files := make([]store.File, 4000)
@@ -17,7 +17,7 @@ func TestDistinctCodexFilesKeepsItsSet(t *testing.T) {
 	work := make([]store.File, len(files))
 	run := func() {
 		copy(work, files)
-		if got := distinctCodexFiles(work); len(got) != len(files) {
+		if got := DistinctFiles(work); len(got) != len(files) {
 			t.Fatalf("kept %d of %d distinct rollouts", len(got), len(files))
 		}
 	}

@@ -1,4 +1,4 @@
-package sessions
+package codex
 
 import (
 	"fmt"
@@ -11,12 +11,12 @@ import (
 	"time"
 )
 
-// walkedRollouts is what a pass found before rolloutsChangedSince: WalkDir and an
+// walkedRollouts is what a pass found before RolloutsChangedSince: WalkDir and an
 // lstat of each file.
 func walkedRollouts(root string, since time.Time) []string {
 	var got []string
 	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || codexThreadOf(d.Name()) == "" {
+		if err != nil || d.IsDir() || ThreadOf(d.Name()) == "" {
 			return nil
 		}
 		if fi, err := d.Info(); err == nil && fi.Mode().IsRegular() && !fi.ModTime().Before(since) {
@@ -31,7 +31,7 @@ func walkedRollouts(root string, since time.Time) []string {
 func bulkRollouts(t testing.TB, root string, since time.Time) ([]string, bool) {
 	t.Helper()
 	var got []string
-	ok := rolloutsChangedSince(root, since, func(p string) { got = append(got, p) })
+	ok := RolloutsChangedSince(root, since, func(p string) { got = append(got, p) })
 	slices.Sort(got)
 	return got, ok
 }

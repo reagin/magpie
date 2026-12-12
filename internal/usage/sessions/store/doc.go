@@ -1,7 +1,7 @@
 // Package store is what the sessions package reads the agents' session
 // files into and keeps between reads: each file found (File, FileMore);
 // its parse (State), with what each agent's own reading keeps there —
-// Codex's and Claude Code's usage accounting (codex_usage.go,
+// Codex's and Claude Code's usage accounting (usage/sessions/codex/usage.go,
 // claude_usage.go), the databases a store-backed agent's files are read
 // from (opencode.go, hermes.go, …); the parses held by path (Cache, under
 // Mu, with ChangeMu keeping reads apart from changes to the files) and

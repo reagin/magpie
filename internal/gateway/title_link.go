@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionscodex "github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 // TitleLink contains only fingerprints. Native request IDs and account affinity
@@ -38,7 +39,7 @@ type titlePrompts struct {
 const titlePromptLimit = 4096
 
 func promptDigest(s string) string {
-	return sessions.CodexPromptDigest(strings.TrimSpace(s))
+	return sessionscodex.PromptDigest(strings.TrimSpace(s))
 }
 
 // Codex's image message puts the user's question before separate image parts.
@@ -710,7 +711,7 @@ func titleReplyDigest(body []byte, shape *codex.TitleShape) string {
 	if title.Type != gjson.String {
 		return ""
 	}
-	return sessions.CodexTitleDigest(title.String())
+	return sessionscodex.TitleDigest(title.String())
 }
 
 // ResolveTitleParents checks completed title replies against actual Codex name
@@ -744,7 +745,7 @@ func (s *Server) ResolveTitleParents(rows []Route) []Route {
 	return resolveTitleParents(rows, first, sessions.CodexTitleRecipients)
 }
 
-func resolveTitleParents(rows []Route, first []titlePrompt, applications func([]string) map[string][]sessions.TitleApplication) []Route {
+func resolveTitleParents(rows []Route, first []titlePrompt, applications func([]string) map[string][]sessionscodex.TitleApplication) []Route {
 	out := clearInferredParents(rows)
 	byPrompt := map[string]map[string]time.Time{}
 	add := func(p titlePrompt) {

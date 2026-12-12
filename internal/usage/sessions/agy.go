@@ -17,6 +17,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -528,7 +529,7 @@ func agyCount(s *store.State, c *store.AgyCarry, b []byte, model func(int) strin
 // skill's SKILL.md by its path and tells the model to read it, which it
 // does with read_file ({"Path":…}) or run_command ({"CommandLine":…}). A
 // skill is named by its SKILL.md's folder, as Codex's and Grok Build's
-// are (skillReadsIn); a write_file or edit_file of a SKILL.md calls none
+// are (codex.SkillReadsIn); a write_file or edit_file of a SKILL.md calls none
 // up.
 func agyTools(s *store.State, at time.Time, l agyLine) {
 	for _, tc := range l.ToolCalls {
@@ -541,7 +542,7 @@ func agyTools(s *store.State, at time.Time, l agyLine) {
 			text = gjson.GetBytes(tc.Args, "CommandLine").String()
 		}
 		if strings.Contains(text, "SKILL.md") {
-			for _, k := range skillReadsIn(text) {
+			for _, k := range codex.SkillReadsIn(text) {
 				s.Tool(at, "", k)
 			}
 		}

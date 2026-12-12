@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 // pagedPackedSetup is @xMopf7RF's case (X, 11-14): a packed, paginated
@@ -97,7 +98,7 @@ func TestMoveCodexProviderPagedByRow(t *testing.T) {
 func TestMoveCodexProviderPagedNoRow(t *testing.T) {
 	path, b, _ := pagedPackedSetup(t, false)
 	_, err := MoveCodexProvider(mgCX, "magpie")
-	var stuck *StuckError
+	var stuck *codex.StuckError
 	if !errors.As(err, &stuck) || stuck.From != "zai" || stuck.To != "magpie" {
 		t.Fatalf("err %v", err)
 	}

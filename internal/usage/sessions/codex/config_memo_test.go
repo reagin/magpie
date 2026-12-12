@@ -1,4 +1,4 @@
-package sessions
+package codex
 
 import (
 	"os"
@@ -19,15 +19,15 @@ func TestCodexConfigParsedOncePerChange(t *testing.T) {
 		os.Chtimes(p, old, old)
 	}
 	write("model_provider = \"aaaa\"\n")
-	if got := CodexProviderIn(d); got != "aaaa" {
+	if got := ProviderIn(d); got != "aaaa" {
 		t.Fatal(got)
 	}
 	write("model_provider = \"bbbb\"\n")
-	if got := CodexProviderIn(d); got != "aaaa" {
+	if got := ProviderIn(d); got != "aaaa" {
 		t.Fatalf("parsed again with the file unchanged by size and time: %q", got)
 	}
 	os.WriteFile(p, []byte("model_provider = \"cc\"\n"), 0o600)
-	if got := CodexProviderIn(d); got != "cc" {
+	if got := ProviderIn(d); got != "cc" {
 		t.Fatalf("after a change: %q", got)
 	}
 }

@@ -1,6 +1,10 @@
 package sessions
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
+)
 
 // Deleting a thread in Codex leaves its subagent rollouts behind: a review
 // thread whose parent thread is gone was a row of its own, titled by the
@@ -29,11 +33,11 @@ func TestCodexSubagentWhoseParentIsGoneIsNoRow(t *testing.T) {
 		t.Error("the subagent thread of a deleted parent is listed as a session of its own")
 	}
 	main, ok := got["main"]
-	if !ok || main.Role != codexRoleMain {
+	if !ok || main.Role != codex.RoleMain {
 		t.Fatalf("the parent thread is not listed: %+v", main)
 	}
 	child, ok := got["child"]
-	if !ok || child.Role != codexRoleSubagent || child.ParentSession != "main" {
+	if !ok || child.Role != codex.RoleSubagent || child.ParentSession != "main" {
 		t.Fatalf("the subagent thread under a listed parent is not listed: %+v", child)
 	}
 }

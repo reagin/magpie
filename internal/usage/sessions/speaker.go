@@ -1,6 +1,10 @@
 package sessions
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
+)
 
 // What wrote a user turn, when the agent's own file says a program did and
 // not a person (#9006): an orchestrator's prompt, a scheduled task's, a
@@ -64,7 +68,7 @@ func cxBy(source json.RawMessage, originator string) string {
 		case "exec", "mcp":
 			return name
 		}
-	} else if role, _ := codexSource(source); role == codexRoleSubagent {
+	} else if role, _ := codex.Source(source); role == codex.RoleSubagent {
 		return "subagent"
 	}
 	if originator == "codex_exec" {

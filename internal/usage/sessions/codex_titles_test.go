@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 func TestCodexTitlesRenameAndIsolation(t *testing.T) {
@@ -54,18 +56,18 @@ func TestCodexTitlesIncrementalApplications(t *testing.T) {
 	if err := os.WriteFile(path, []byte(line("Generated")), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := CodexTitleRecipients([]string{CodexTitleDigest("Generated"), CodexTitleDigest("Renamed")})["main"]; len(got) != 1 || got[0].Digest != CodexTitleDigest("Generated") {
+	if got := CodexTitleRecipients([]string{codex.TitleDigest("Generated"), codex.TitleDigest("Renamed")})["main"]; len(got) != 1 || got[0].Digest != codex.TitleDigest("Generated") {
 		t.Fatalf("applications: %v", got)
 	}
 	// Prove that the append path doesn't reread earlier bytes. Names have no
 	// timestamp dependency, and adding a partial line must not publish it.
-	firstOffset := codexTitles.offset
+	firstOffset := codex.Titles.Offset
 	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	partial := strings.TrimSuffix(line("Renamed"), "\n")
 	f.WriteString(partial)
 	f.Close()
-	if got := CodexTitles([]string{"main"})["main"]; got != "Generated" || codexTitles.offset != firstOffset {
-		t.Fatalf("partial row published: %s offset %d", got, codexTitles.offset)
+	if got := CodexTitles([]string{"main"})["main"]; got != "Generated" || codex.Titles.Offset != firstOffset {
+		t.Fatalf("partial row published: %s offset %d", got, codex.Titles.Offset)
 	}
 	f, _ = os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	f.WriteString("\n")
@@ -73,23 +75,23 @@ func TestCodexTitlesIncrementalApplications(t *testing.T) {
 	if got := CodexTitles([]string{"main"})["main"]; got != "Renamed" {
 		t.Fatalf("completed row: %s", got)
 	}
-	apps := CodexTitleRecipients([]string{CodexTitleDigest("Generated"), CodexTitleDigest("Renamed")})["main"]
-	if len(apps) != 2 || apps[0].Digest != CodexTitleDigest("Generated") {
+	apps := CodexTitleRecipients([]string{codex.TitleDigest("Generated"), codex.TitleDigest("Renamed")})["main"]
+	if len(apps) != 2 || apps[0].Digest != codex.TitleDigest("Generated") {
 		t.Fatal("rename discarded original application")
 	}
 	apps[0].Digest = "mutated"
-	if CodexTitleRecipients([]string{CodexTitleDigest("Generated"), CodexTitleDigest("Renamed")})["main"][0].Digest == "mutated" {
+	if CodexTitleRecipients([]string{codex.TitleDigest("Generated"), codex.TitleDigest("Renamed")})["main"][0].Digest == "mutated" {
 		t.Fatal("exposed cache slice")
 	}
 	// Atomic replacement and truncation invalidate old name/application data.
 	replacement := path + ".new"
 	os.WriteFile(replacement, []byte(line("Replaced")), 0600)
 	os.Rename(replacement, path)
-	if got := CodexTitles([]string{"main"})["main"]; got != "Replaced" || len(CodexTitleRecipients([]string{CodexTitleDigest("Replaced")})["main"]) != 1 {
+	if got := CodexTitles([]string{"main"})["main"]; got != "Replaced" || len(CodexTitleRecipients([]string{codex.TitleDigest("Replaced")})["main"]) != 1 {
 		t.Fatal("replacement kept stale evidence")
 	}
 	os.WriteFile(path, []byte("{\"id\":\"main\",\"thread_name\":\"Short\"}\n"), 0600)
-	if got := CodexTitles([]string{"main"})["main"]; got != "Short" || len(CodexTitleRecipients([]string{CodexTitleDigest("Generated"), CodexTitleDigest("Renamed")})) != 0 {
+	if got := CodexTitles([]string{"main"})["main"]; got != "Short" || len(CodexTitleRecipients([]string{codex.TitleDigest("Generated"), codex.TitleDigest("Renamed")})) != 0 {
 		t.Fatal("truncation kept stale evidence")
 	}
 }
@@ -109,7 +111,7 @@ func BenchmarkCodexTitleIndex(b *testing.B) {
 	b.Run("Cold10k", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			codexTitles.path = ""
+			codex.Titles.Path = ""
 			codexTitlesAt(path, ids)
 		}
 	})
@@ -135,13 +137,13 @@ func TestCodexTitleEvidenceBound(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	var data strings.Builder
 	at := time.Now().UTC().Add(-time.Second)
-	for i := 0; i <= titleApplicationLimit; i++ {
+	for i := 0; i <= codex.TitleApplicationLimit; i++ {
 		fmt.Fprintf(&data, "{\"id\":\"main\",\"thread_name\":\"Title\",\"updated_at\":%q}\n", at.Add(time.Duration(i)).Format(time.RFC3339Nano))
 	}
 	if err := os.WriteFile(codexTitleIndexPath(), []byte(data.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := CodexTitleRecipients([]string{CodexTitleDigest("Title")}); len(got) != 0 {
+	if got := CodexTitleRecipients([]string{codex.TitleDigest("Title")}); len(got) != 0 {
 		t.Fatal("inference retained partial evidence after hitting its bound")
 	}
 	if got := CodexTitles([]string{"main"})["main"]; got != "Title" {

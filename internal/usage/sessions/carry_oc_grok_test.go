@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -31,7 +32,7 @@ const (
 // sandbox home carrySetup made, and says its folder.
 func grokSetup(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(GrokDir(), "sessions", grokFolder(carryGrokWd), carryGrok)
+	dir := filepath.Join(GrokDir(), "sessions", grok.Folder(carryGrokWd), carryGrok)
 	os.MkdirAll(dir, 0o755)
 	for _, n := range []string{"chat_history.jsonl", "updates.jsonl", "summary.json"} {
 		b, err := os.ReadFile(filepath.Join("testdata/carry/grok-tools", n))
@@ -201,7 +202,7 @@ func TestCarryClaudeToGrok(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folder := filepath.Join(GrokDir(), "sessions", grokFolder(carryCwd), r.ID)
+	folder := filepath.Join(GrokDir(), "sessions", grok.Folder(carryCwd), r.ID)
 	if r.Agent != "grok" || r.Path != filepath.Join(folder, "updates.jsonl") || !strings.Contains(r.Command, "grok") || !strings.Contains(r.Command, r.ID) {
 		t.Fatalf("result %+v", r)
 	}
@@ -276,11 +277,11 @@ func TestCarryClaudeToGrok(t *testing.T) {
 // went on with, else its configured default, else its own default.
 func TestGrokCarryModel(t *testing.T) {
 	dir := t.TempDir()
-	if m := grokModel(dir); m != "default" {
+	if m := grok.Model(dir); m != "default" {
 		t.Fatalf("no config: %s", m)
 	}
 	os.WriteFile(filepath.Join(dir, "config.toml"), []byte("[models]\ndefault = \"fake/fake-model\"\n\n[model.\"fake/fake-model\"]\nmodel = \"fake-model\"\n"), 0o644)
-	if m := grokModel(dir); m != "fake/fake-model" {
+	if m := grok.Model(dir); m != "fake/fake-model" {
 		t.Fatalf("config: %s", m)
 	}
 	for i, m := range []string{"grok-4.3-older", "grok-build"} {
@@ -290,10 +291,10 @@ func TestGrokCarryModel(t *testing.T) {
 		at := time.Now().Add(time.Duration(i-2) * time.Hour)
 		os.Chtimes(p, at, at)
 	}
-	if m := grokModel(dir); m != "grok-build" {
+	if m := grok.Model(dir); m != "grok-build" {
 		t.Fatalf("sessions: %s", m)
 	}
-	if f := grokFolder("/Volumes/x y/a:b@c+d~e(f)&g=h,i'j#k%l!m"); f != "%2FVolumes%2Fx%20y%2Fa%3Ab%40c%2Bd~e%28f%29%26g%3Dh%2Ci%27j%23k%25l%21m" {
+	if f := grok.Folder("/Volumes/x y/a:b@c+d~e(f)&g=h,i'j#k%l!m"); f != "%2FVolumes%2Fx%20y%2Fa%3Ab%40c%2Bd~e%28f%29%26g%3Dh%2Ci%27j%23k%25l%21m" {
 		t.Fatalf("folder %s", f)
 	}
 }

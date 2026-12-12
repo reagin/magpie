@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -107,24 +108,24 @@ func TestCodexArchivedDiscoveryCacheAndAppend(t *testing.T) {
 	writeLines(t, live, lines...)
 	writeLines(t, archived, lines...)
 	packedLive := pack(t, live, false)
-	info, err := codexDiscoveryStat(packedLive)
+	info, err := codex.DiscoveryStat(packedLive)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if codexChangeTime(info).IsZero() {
+	if codex.ChangeTime(info).IsZero() {
 		t.Skip("filesystem exposes no change-time stamp; safe fallback reads content")
 	}
 	// The copies were written a moment ago; a minute on, their stamps have
 	// settled and the comparison is cached.
-	now := codexDiscoveryNow
-	codexDiscoveryNow = func() time.Time { return time.Now().Add(time.Minute) }
-	t.Cleanup(func() { codexDiscoveryNow = now })
-	reads, compare := 0, compareCodexCopies
-	compareCodexCopies = func(a, b string) (int, error) {
+	now := codex.DiscoveryNow
+	codex.DiscoveryNow = func() time.Time { return time.Now().Add(time.Minute) }
+	t.Cleanup(func() { codex.DiscoveryNow = now })
+	reads, compare := 0, codex.CompareCopies
+	codex.CompareCopies = func(a, b string) (int, error) {
 		reads++
 		return compare(a, b)
 	}
-	t.Cleanup(func() { compareCodexCopies = compare })
+	t.Cleanup(func() { codex.CompareCopies = compare })
 	for range 3 {
 		if len(codexFiles()) != 1 || len(Calls(time.Time{})) != 1 {
 			t.Fatal("identical archive was not deduplicated")
@@ -174,16 +175,16 @@ func TestCodexSameTickRewriteIsNotCached(t *testing.T) {
 	name := "rollout-2026-09-20T10-00-00-0190aaaa-1111-7222-8333-444455556666.jsonl"
 	live, archived := filepath.Join(d.codex, "sessions", name), filepath.Join(d.codex, "archived_sessions", name)
 	tick := time.Now().Truncate(time.Second)
-	stat, now := codexDiscoveryStat, codexDiscoveryNow
-	codexDiscoveryStat = func(path string) (os.FileInfo, error) {
+	stat, now := codex.DiscoveryStat, codex.DiscoveryNow
+	codex.DiscoveryStat = func(path string) (os.FileInfo, error) {
 		info, err := os.Stat(path)
 		if err != nil {
 			return nil, err
 		}
-		return codexDiscoveryInfo{info, tick}, nil
+		return codex.DiscoveryInfo{FileInfo: info, ChangeTime: tick}, nil
 	}
-	codexDiscoveryNow = func() time.Time { return tick.Add(10 * time.Millisecond) }
-	t.Cleanup(func() { codexDiscoveryStat, codexDiscoveryNow = stat, now })
+	codex.DiscoveryNow = func() time.Time { return tick.Add(10 * time.Millisecond) }
+	t.Cleanup(func() { codex.DiscoveryStat, codex.DiscoveryNow = stat, now })
 	writeLines(t, live, `{"x":1}`)
 	writeLines(t, archived, `{"x":1}`)
 	info, err := os.Stat(archived)
@@ -201,13 +202,13 @@ func TestCodexSameTickRewriteIsNotCached(t *testing.T) {
 		t.Fatalf("a rewrite in the tick of the comparison reused its stale relation: %+v", fs)
 	}
 	// Once the tick is long past, the same stamps are cached.
-	codexDiscoveryNow = func() time.Time { return tick.Add(time.Hour) }
-	reads, compare := 0, compareCodexCopies
-	compareCodexCopies = func(a, b string) (int, error) {
+	codex.DiscoveryNow = func() time.Time { return tick.Add(time.Hour) }
+	reads, compare := 0, codex.CompareCopies
+	codex.CompareCopies = func(a, b string) (int, error) {
 		reads++
 		return compare(a, b)
 	}
-	t.Cleanup(func() { compareCodexCopies = compare })
+	t.Cleanup(func() { codex.CompareCopies = compare })
 	for range 3 {
 		if len(codexFiles()) != 2 {
 			t.Fatal("settled divergent copies were deduplicated")
@@ -234,12 +235,12 @@ func TestCodexArchivedReadErrorIsNotCached(t *testing.T) {
 	if err := os.WriteFile(compressed, b[:len(b)-1], 0600); err != nil {
 		t.Fatal(err)
 	}
-	reads, compare := 0, compareCodexCopies
-	compareCodexCopies = func(a, b string) (int, error) {
+	reads, compare := 0, codex.CompareCopies
+	codex.CompareCopies = func(a, b string) (int, error) {
 		reads++
 		return compare(a, b)
 	}
-	t.Cleanup(func() { compareCodexCopies = compare })
+	t.Cleanup(func() { codex.CompareCopies = compare })
 	for range 2 {
 		if len(codexFiles()) != 2 {
 			t.Fatal("incomplete compressed data was accepted as a proven copy")

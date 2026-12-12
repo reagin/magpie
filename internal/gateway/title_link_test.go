@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionscodex "github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 func titleTestKey(t testing.TB) {
@@ -144,7 +145,7 @@ func TestTitleReplyEvidence(t *testing.T) {
 		b, _ := json.Marshal(map[string]any{"output": []any{map[string]any{"type": "message", "content": []any{map[string]string{"type": "output_text", "text": text}}}}})
 		return b
 	}
-	want := sessions.CodexTitleDigest("完成标题关联测试")
+	want := sessionscodex.TitleDigest("完成标题关联测试")
 	if got := titleReplyDigest(response(`{"title":"完成标题关联测试"}`), nil); got != want {
 		t.Fatalf("JSON reply: %s", got)
 	}
@@ -172,46 +173,46 @@ func TestResolveTitleParents(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	titleTestKey(t)
 	at := time.Now().UTC().Truncate(time.Second)
-	link := TitleLink{Scope: "local", Prompt: promptDigest("unique prompt"), Reply: sessions.CodexTitleDigest("Applied title")}
+	link := TitleLink{Scope: "local", Prompt: promptDigest("unique prompt"), Reply: sessionscodex.TitleDigest("Applied title")}
 	main := Route{Agent: "codex", Session: "main", Time: at, TitleLink: &TitleLink{Scope: link.Scope, Prompt: link.Prompt}}
 	title := Route{Agent: "codex", Session: "hidden-title", Kind: "thread_title", Time: at, Millis: 1000, Done: true, Status: 200, TitleLink: &link}
-	app := sessions.TitleApplication{Digest: link.Reply, Updated: at.Add(time.Second)}
+	app := sessionscodex.TitleApplication{Digest: link.Reply, Updated: at.Add(time.Second)}
 	for _, tc := range []struct {
 		name   string
-		change func(*Route, *Route, map[string][]sessions.TitleApplication)
+		change func(*Route, *Route, map[string][]sessionscodex.TitleApplication)
 		extra  bool
 		want   string
 	}{
 		{name: "all evidence", want: "main"},
 		{name: "title first", want: "main"},
-		{name: "pending name write", change: func(_, _ *Route, a map[string][]sessions.TitleApplication) { delete(a, "main") }},
-		{name: "wrong title", change: func(_, _ *Route, a map[string][]sessions.TitleApplication) {
-			a["main"] = []sessions.TitleApplication{{Digest: "other", Updated: app.Updated}}
+		{name: "pending name write", change: func(_, _ *Route, a map[string][]sessionscodex.TitleApplication) { delete(a, "main") }},
+		{name: "wrong title", change: func(_, _ *Route, a map[string][]sessionscodex.TitleApplication) {
+			a["main"] = []sessionscodex.TitleApplication{{Digest: "other", Updated: app.Updated}}
 		}},
-		{name: "old name", change: func(_, _ *Route, a map[string][]sessions.TitleApplication) {
-			a["main"] = []sessions.TitleApplication{{Digest: link.Reply, Updated: at.Add(-time.Second)}}
+		{name: "old name", change: func(_, _ *Route, a map[string][]sessionscodex.TitleApplication) {
+			a["main"] = []sessionscodex.TitleApplication{{Digest: link.Reply, Updated: at.Add(-time.Second)}}
 		}},
-		{name: "late rename", change: func(_, _ *Route, a map[string][]sessions.TitleApplication) {
-			a["main"] = []sessions.TitleApplication{{Digest: link.Reply, Updated: at.Add(3 * time.Minute)}}
+		{name: "late rename", change: func(_, _ *Route, a map[string][]sessionscodex.TitleApplication) {
+			a["main"] = []sessionscodex.TitleApplication{{Digest: link.Reply, Updated: at.Add(3 * time.Minute)}}
 		}},
-		{name: "other installation", change: func(m, _ *Route, _ map[string][]sessions.TitleApplication) {
+		{name: "other installation", change: func(m, _ *Route, _ map[string][]sessionscodex.TitleApplication) {
 			m.TitleLink = &TitleLink{Scope: "other", Prompt: link.Prompt}
 		}},
-		{name: "other prompt", change: func(m, _ *Route, _ map[string][]sessions.TitleApplication) {
+		{name: "other prompt", change: func(m, _ *Route, _ map[string][]sessionscodex.TitleApplication) {
 			m.TitleLink = &TitleLink{Scope: link.Scope, Prompt: "other"}
 		}},
-		{name: "unfinished", change: func(_, r *Route, _ map[string][]sessions.TitleApplication) { r.Done = false }},
-		{name: "failure", change: func(_, r *Route, _ map[string][]sessions.TitleApplication) { r.Error = "failed" }},
-		{name: "explicit parent", change: func(_, r *Route, _ map[string][]sessions.TitleApplication) { r.ParentSession = "explicit" }, want: "explicit"},
+		{name: "unfinished", change: func(_, r *Route, _ map[string][]sessionscodex.TitleApplication) { r.Done = false }},
+		{name: "failure", change: func(_, r *Route, _ map[string][]sessionscodex.TitleApplication) { r.Error = "failed" }},
+		{name: "explicit parent", change: func(_, r *Route, _ map[string][]sessionscodex.TitleApplication) { r.ParentSession = "explicit" }, want: "explicit"},
 		{name: "ambiguous simultaneous twins", extra: true},
-		{name: "unobserved chat with same title", change: func(_, _ *Route, a map[string][]sessions.TitleApplication) {
-			a["unobserved"] = []sessions.TitleApplication{app}
+		{name: "unobserved chat with same title", change: func(_, _ *Route, a map[string][]sessionscodex.TitleApplication) {
+			a["unobserved"] = []sessionscodex.TitleApplication{app}
 		}},
-		{name: "memory not title", change: func(_, r *Route, _ map[string][]sessions.TitleApplication) { r.Kind = "memory_consolidation" }},
+		{name: "memory not title", change: func(_, r *Route, _ map[string][]sessionscodex.TitleApplication) { r.Kind = "memory_consolidation" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, r := main, title
-			a := map[string][]sessions.TitleApplication{"main": {app}}
+			a := map[string][]sessionscodex.TitleApplication{"main": {app}}
 			if tc.change != nil {
 				tc.change(&m, &r, a)
 			}
@@ -220,9 +221,9 @@ func TestResolveTitleParents(t *testing.T) {
 				other := m
 				other.Session = "twin"
 				rows = append(rows, other)
-				a[other.Session] = []sessions.TitleApplication{app}
+				a[other.Session] = []sessionscodex.TitleApplication{app}
 			}
-			got := resolveTitleParents(rows, nil, func([]string) map[string][]sessions.TitleApplication { return a })
+			got := resolveTitleParents(rows, nil, func([]string) map[string][]sessionscodex.TitleApplication { return a })
 			if got[0].ParentSession != tc.want {
 				t.Fatalf("parent=%q want=%q", got[0].ParentSession, tc.want)
 			}
@@ -240,8 +241,8 @@ func TestResolveTitleParents(t *testing.T) {
 	inferred.ParentMatched = true
 	twin := main
 	twin.Session = "twin"
-	got := resolveTitleParents([]Route{inferred, main, twin}, nil, func([]string) map[string][]sessions.TitleApplication {
-		return map[string][]sessions.TitleApplication{"main": {app}, "twin": {app}}
+	got := resolveTitleParents([]Route{inferred, main, twin}, nil, func([]string) map[string][]sessionscodex.TitleApplication {
+		return map[string][]sessionscodex.TitleApplication{"main": {app}, "twin": {app}}
 	})
 	if got[0].ParentSession != "" || got[0].ParentMatched {
 		t.Fatal("late conflict did not revoke association")
@@ -329,7 +330,7 @@ func TestTitleParentSurvivesTraceEvictionAndHistory(t *testing.T) {
 		s.trace.begin(Route{Done: true})
 	}
 	link := *first
-	link.Reply = sessions.CodexTitleDigest("Applied")
+	link.Reply = sessionscodex.TitleDigest("Applied")
 	title := Route{Agent: "codex", Session: "hidden", Kind: "thread_title", Time: at, Done: true, Status: 200, TitleLink: &link}
 	// This represents Codex applying the generated title, then a manual rename.
 	index := fmt.Sprintf("{\"id\":\"main\",\"thread_name\":\"Applied\",\"updated_at\":%q}\n{\"id\":\"main\",\"thread_name\":\"Manual rename\",\"updated_at\":%q}\n", at.Add(time.Second).Format(time.RFC3339Nano), at.Add(time.Hour).Format(time.RFC3339Nano))
@@ -460,7 +461,7 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 				if w.Code != 200 {
 					t.Fatalf("request %s: %d %s", kind, w.Code, w.Body)
 				}
-				if kind == "thread_title" && titleReplyDigest(w.Body.Bytes(), nil) != sessions.CodexTitleDigest(appliedTitle) {
+				if kind == "thread_title" && titleReplyDigest(w.Body.Bytes(), nil) != sessionscodex.TitleDigest(appliedTitle) {
 					t.Fatal("caller received a different title from the recorded association evidence")
 				}
 			}
@@ -509,7 +510,7 @@ func BenchmarkTitleParentResolution(b *testing.B) {
 		req.Header.Set("Session-Id", fmt.Sprint(i))
 		s.titlePrompts.observe(req, linkBody(fmt.Sprint("prompt-", i)), m, "", at)
 	}
-	link := TitleLink{Scope: promptDigest(m.Installation), Prompt: promptDigest("prompt-0"), Reply: sessions.CodexTitleDigest("Title")}
+	link := TitleLink{Scope: promptDigest(m.Installation), Prompt: promptDigest("prompt-0"), Reply: sessionscodex.TitleDigest("Title")}
 	// Include the file stat and application lookup, not only map operations.
 	b.Setenv("CODEX_HOME", b.TempDir())
 	os.WriteFile(filepath.Join(sessions.CodexDir(), "session_index.jsonl"), []byte(fmt.Sprintf("{\"id\":\"0\",\"thread_name\":\"Title\",\"updated_at\":%q}\n", at.Add(time.Second).UTC().Format(time.RFC3339Nano))), 0600)

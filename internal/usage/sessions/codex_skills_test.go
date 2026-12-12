@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 // Codex has no tool for skills: the model calls one up by reading its
@@ -62,7 +64,7 @@ func TestCxSkillReads(t *testing.T) {
 		{`{"payload":{"type":"function_call","name":"shell_command","arguments":"{\"command\":\"Get-Content C:\\\\Users\\\\u\\\\.codex\\\\skills\\\\pptx\\\\SKILL.md\"}"}}`, "shell_command", []string{"pptx"}},
 		{`{"payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"cat SKILL.md /a/*/SKILL.md /a/x/SKILL.md.bak | tee /a/y/SKILL.md\"}"}}`, "exec_command", nil},
 	} {
-		if got := cxSkillReads([]byte(c.line), c.name); !slices.Equal(got, c.want) {
+		if got := codex.SkillReads([]byte(c.line), c.name); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.line, got, c.want)
 		}
 	}

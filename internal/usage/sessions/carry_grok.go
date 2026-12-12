@@ -28,44 +28,24 @@ package sessions
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
-	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ---- reading Grok Build
-
-type grokChatLine struct {
-	Type            string          `json:"type"`
-	Content         json.RawMessage `json:"content"`
-	PromptIndex     *int            `json:"prompt_index"`
-	SyntheticReason string          `json:"synthetic_reason"`
-	ToolCalls       []struct {
-		ID        string `json:"id"`
-		Name      string `json:"name"`
-		Arguments string `json:"arguments"`
-	} `json:"tool_calls"`
-	ToolCallID string `json:"tool_call_id"`
-}
-
-type grokChatPart struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-	URL  string `json:"url"`
-}
 
 // grokCarryItems reads the chat history beside a Grok Build session's
 // updates.jsonl.
 func grokCarryItems(path string) ([]carryItem, error) {
 	var items []carryItem
 	err := store.EachLine(filepath.Join(filepath.Dir(path), "chat_history.jsonl"), func(b []byte) {
-		var l grokChatLine
+		var l grok.ChatLine
 		if json.Unmarshal(b, &l) != nil || l.SyntheticReason != "" {
 			return
 		}
@@ -75,7 +55,7 @@ func grokCarryItems(path string) ([]carryItem, error) {
 				items = append(items, it)
 			}
 		case "assistant":
-			if text := grokText(l.Content); strings.TrimSpace(text) != "" {
+			if text := grok.Text(l.Content); strings.TrimSpace(text) != "" {
 				items = append(items, carryItem{Kind: "assistant", Text: text})
 			}
 			for _, c := range l.ToolCalls {
@@ -91,50 +71,33 @@ func grokCarryItems(path string) ([]carryItem, error) {
 				items = append(items, it)
 			}
 		case "tool_result":
-			items = append(items, carryItem{Kind: "result", ID: l.ToolCallID, Text: grokText(l.Content)})
+			items = append(items, carryItem{Kind: "result", ID: l.ToolCallID, Text: grok.Text(l.Content)})
 		}
 		// system and reasoning stay behind: see the top
 	})
 	return items, err
 }
 
-// grokText is a line's content: a string, or its text parts.
-func grokText(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var parts []grokChatPart
-	json.Unmarshal(raw, &parts)
-	var words []string
-	for _, p := range parts {
-		if p.Type == "text" {
-			words = append(words, p.Text)
-		}
-	}
-	return strings.Join(words, "\n")
-}
-
 // grokUserItem is a user line's prompt: what its <user_query> holds, and
 // its images.
-func grokUserItem(l grokChatLine) (carryItem, bool) {
+func grokUserItem(l grok.ChatLine) (carryItem, bool) {
 	if l.PromptIndex == nil {
 		return carryItem{}, false
 	}
 	it := carryItem{Kind: "user"}
-	var parts []grokChatPart
+	var parts []grok.ChatPart
 	if json.Unmarshal(l.Content, &parts) != nil {
 		var s string
 		if json.Unmarshal(l.Content, &s) != nil {
 			return carryItem{}, false
 		}
-		parts = []grokChatPart{{Type: "text", Text: s}}
+		parts = []grok.ChatPart{{Type: "text", Text: s}}
 	}
 	var words []string
 	for _, p := range parts {
 		switch p.Type {
 		case "text":
-			if q, ok := grokQuery(p.Text); ok {
+			if q, ok := grok.Query(p.Text); ok {
 				words = append(words, q)
 			}
 		case "image":
@@ -147,67 +110,7 @@ func grokUserItem(l grokChatLine) (carryItem, bool) {
 	return it, strings.TrimSpace(it.Text) != "" || len(it.Images) > 0
 }
 
-// grokQuery is what a prompt's <user_query> holds; text with none is the
-// user's as it is, unless it is one of Grok Build's own tags.
-func grokQuery(text string) (string, bool) {
-	_, rest, ok := strings.Cut(text, "<user_query>")
-	if !ok {
-		t := strings.TrimSpace(text)
-		return text, t != "" && !strings.HasPrefix(t, "<")
-	}
-	q, _, _ := strings.Cut(rest, "</user_query>")
-	q = strings.TrimSuffix(strings.TrimPrefix(q, "\n"), "\n")
-	return q, true
-}
-
 // ---- writing Grok Build
-
-// grokFolder is a working directory as Grok Build names its sessions'
-// folder: every byte but A-Z a-z 0-9 - . _ ~ %-escaped.
-func grokFolder(cwd string) string {
-	var b strings.Builder
-	for i := 0; i < len(cwd); i++ {
-		c := cwd[i]
-		if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || strings.IndexByte("-._~", c) >= 0 {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
-}
-
-// grokModel is the model a carried session names: the one Grok Build last
-// went on with, else its configured default, else "default".
-func grokModel(dir string) string {
-	paths, _ := filepath.Glob(filepath.Join(dir, "sessions", "*", "*", "summary.json"))
-	var newest time.Time
-	model := ""
-	for _, p := range paths {
-		st, err := os.Stat(p)
-		if err != nil || !st.ModTime().After(newest) {
-			continue
-		}
-		var s struct {
-			Model string `json:"current_model_id"`
-		}
-		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &s) == nil && s.Model != "" {
-			newest, model = st.ModTime(), s.Model
-		}
-	}
-	if model != "" {
-		return model
-	}
-	var cfg struct {
-		Models struct {
-			Default string `toml:"default"`
-		} `toml:"models"`
-	}
-	if b, err := os.ReadFile(filepath.Join(dir, "config.toml")); err == nil && edit.UnmarshalTOML(b, &cfg) == nil && cfg.Models.Default != "" {
-		return cfg.Models.Default
-	}
-	return "default"
-}
 
 // writeGrokCarry writes items as a new Grok Build session of the folder
 // cwd under dir.
@@ -217,7 +120,7 @@ func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (C
 		return CarryResult{}, err
 	}
 	id := u.String()
-	folder := filepath.Join(dir, "sessions", grokFolder(cwd), id)
+	folder := filepath.Join(dir, "sessions", grok.Folder(cwd), id)
 	if strings.TrimSpace(title) == "" {
 		title = "Carried over"
 	}
@@ -267,7 +170,7 @@ func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (C
 				command = "cd " + shellQuote(it.Workdir) + " && " + command
 			}
 			callID := "call_" + randHex(12)
-			args := o("command", command, "description", grokDescription(command))
+			args := o("command", command, "description", grok.Description(command))
 			chat = append(chat, jsonLine(o("type", "assistant", "content", "", "tool_calls", []any{
 				o("id", callID, "name", "run_terminal_command", "arguments", string(jsonLine(args)))})))
 			update(it.Time, o("sessionUpdate", "tool_call", "toolCallId", callID, "title", "run_terminal_command", "rawInput", args,
@@ -289,7 +192,7 @@ func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (C
 	summary := o("info", o("id", id, "cwd", cwd), "session_summary", title,
 		"created_at", stamp(first), "updated_at", stamp(now), "last_active_at", stamp(now),
 		"num_messages", len(updates), "num_chat_messages", len(chat),
-		"current_model_id", grokModel(dir), "chat_format_version", 1, "generated_title", title)
+		"current_model_id", grok.Model(dir), "chat_format_version", 1, "generated_title", title)
 	// updates.jsonl last: magpie lists a session by it, so it is listed
 	// once the rest is there
 	for _, f := range []struct {
@@ -301,14 +204,4 @@ func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (C
 		}
 	}
 	return CarryResult{Agent: "grok", ID: id, Path: filepath.Join(folder, "updates.jsonl")}, nil
-}
-
-// grokDescription is the description a run_terminal_command call needs:
-// the command's first line, cut short.
-func grokDescription(command string) string {
-	d, _, _ := strings.Cut(strings.TrimSpace(command), "\n")
-	if r := []rune(d); len(r) > 60 {
-		d = string(r[:60]) + "…"
-	}
-	return "Run " + d
 }

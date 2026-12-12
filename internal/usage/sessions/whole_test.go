@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -95,7 +96,7 @@ func TestCodexConversationIsSummedWhole(t *testing.T) {
 				t.Fatalf("%s: %s is not listed: %+v", name, id, list)
 			}
 		}
-		if by[kidB].ParentSession != lead || by[grand].ParentSession != kidB || by[grand].Role != codexRoleSubagent {
+		if by[kidB].ParentSession != lead || by[grand].ParentSession != kidB || by[grand].Role != codex.RoleSubagent {
 			t.Fatalf("%s: the threads aren't linked: %+v / %+v", name, by[kidB], by[grand])
 		}
 		own := func(id string) store.Tokens { return by[id].Tokens }
@@ -268,7 +269,7 @@ func TestCodexSubagentsCountOnce(t *testing.T) {
 		if i >= 40 {
 			parent = fmt.Sprintf("k%d", 6+i%30)
 		}
-		list = append(list, store.Session{Agent: "codex", ID: fmt.Sprintf("k%d", i), Role: codexRoleSubagent, ParentSession: parent})
+		list = append(list, store.Session{Agent: "codex", ID: fmt.Sprintf("k%d", i), Role: codex.RoleSubagent, ParentSession: parent})
 	}
 	list = append(list, store.Session{Agent: "codex", ID: "other"})
 	at := func(i int) *store.Session { return &list[i] }
@@ -289,15 +290,15 @@ func TestCodexSubagentsCountOnce(t *testing.T) {
 // another agent's id each count as a conversation of its own.
 func TestConversationsOddParents(t *testing.T) {
 	list := []store.Session{
-		{Agent: "codex", ID: "a", Role: codexRoleSubagent, ParentSession: "c"},
-		{Agent: "codex", ID: "b", Role: codexRoleSubagent, ParentSession: "a"},
-		{Agent: "codex", ID: "c", Role: codexRoleSubagent, ParentSession: "b"},
-		{Agent: "codex", ID: "self", Role: codexRoleSubagent, ParentSession: "self"},
+		{Agent: "codex", ID: "a", Role: codex.RoleSubagent, ParentSession: "c"},
+		{Agent: "codex", ID: "b", Role: codex.RoleSubagent, ParentSession: "a"},
+		{Agent: "codex", ID: "c", Role: codex.RoleSubagent, ParentSession: "b"},
+		{Agent: "codex", ID: "self", Role: codex.RoleSubagent, ParentSession: "self"},
 		{Agent: "claude", ID: "fork", Role: "branch", ParentSession: "root"},
 		{Agent: "claude", ID: "root"},
 		{Agent: "codex", ID: "root"},
-		{Agent: "grok", ID: "g", Role: codexRoleSubagent, ParentSession: "root"},
-		{Agent: "codex", ID: "wsl", WSL: "Ubuntu", Role: codexRoleSubagent, ParentSession: "root"},
+		{Agent: "grok", ID: "g", Role: codex.RoleSubagent, ParentSession: "root"},
+		{Agent: "codex", ID: "wsl", WSL: "Ubuntu", Role: codex.RoleSubagent, ParentSession: "root"},
 	}
 	if n := CountConversations(len(list), func(i int) *store.Session { return &list[i] }); n != len(list) {
 		t.Fatalf("%d counted, want every one of %d", n, len(list))
@@ -314,7 +315,7 @@ func TestOverviewFoldsSubagents(t *testing.T) {
 	lead := &Summary{Agent: "codex", ID: "lead", Tokens: store.Tokens{Input: 10, Output: 1}, Cost: 1, Priced: true, Active: 60,
 		Models: []string{"gpt-5.4"}, Days: []int{2}, Prompts: 1, Replies: 2, ToolCalls: 3,
 		tools: counts{{name: "exec", n: 3}}, perDay: []summaryDay{{day: 2, messages: 3, output: 1, tools: counts{{name: "exec", n: 3}}}}}
-	kid := &Summary{Agent: "codex", ID: "kid", Role: codexRoleSubagent, ParentSession: "lead", Tokens: store.Tokens{Input: 20, Output: 2}, Cost: 2, Priced: false, Active: 30,
+	kid := &Summary{Agent: "codex", ID: "kid", Role: codex.RoleSubagent, ParentSession: "lead", Tokens: store.Tokens{Input: 20, Output: 2}, Cost: 2, Priced: false, Active: 30,
 		Models: []string{"gpt-5.4-mini"}, Days: []int{1, 2}, Prompts: 1, Replies: 1, ToolCalls: 4,
 		tools: counts{{name: "apply_patch", n: 1}, {name: "exec", n: 3}}, skills: counts{{name: "review", n: 1, last: "2026-11-30"}},
 		perDay: []summaryDay{{day: 1, messages: 1, output: 1}, {day: 2, messages: 1, output: 1, tools: counts{{name: "exec", n: 3}}}}}
@@ -347,16 +348,16 @@ func TestOverviewFoldsSubagents(t *testing.T) {
 // A chain of parents that loops back counts each thread once, and stops.
 func TestWholeParentsThatLoop(t *testing.T) {
 	list := []store.Session{
-		{Agent: "codex", ID: "a", Role: codexRoleSubagent, ParentSession: "c", Tokens: store.Tokens{Input: 1}},
-		{Agent: "codex", ID: "b", Role: codexRoleSubagent, ParentSession: "a", Tokens: store.Tokens{Input: 10}},
-		{Agent: "codex", ID: "c", Role: codexRoleSubagent, ParentSession: "b", Tokens: store.Tokens{Input: 100}},
-		{Agent: "codex", ID: "self", Role: codexRoleSubagent, ParentSession: "self", Tokens: store.Tokens{Input: 5}},
+		{Agent: "codex", ID: "a", Role: codex.RoleSubagent, ParentSession: "c", Tokens: store.Tokens{Input: 1}},
+		{Agent: "codex", ID: "b", Role: codex.RoleSubagent, ParentSession: "a", Tokens: store.Tokens{Input: 10}},
+		{Agent: "codex", ID: "c", Role: codex.RoleSubagent, ParentSession: "b", Tokens: store.Tokens{Input: 100}},
+		{Agent: "codex", ID: "self", Role: codex.RoleSubagent, ParentSession: "self", Tokens: store.Tokens{Input: 5}},
 		// a Claude branch is a conversation of its own
 		{Agent: "claude", ID: "fork", Role: "branch", ParentSession: "root", Tokens: store.Tokens{Input: 7}},
 		{Agent: "claude", ID: "root", Tokens: store.Tokens{Input: 3}},
 		// the same id under another agent is another session
 		{Agent: "codex", ID: "root", Tokens: store.Tokens{Input: 9}},
-		{Agent: "grok", ID: "g", Role: codexRoleSubagent, ParentSession: "root", Tokens: store.Tokens{Input: 4}},
+		{Agent: "grok", ID: "g", Role: codex.RoleSubagent, ParentSession: "root", Tokens: store.Tokens{Input: 4}},
 	}
 	rollUpSessions(list)
 	for _, s := range list[:3] {

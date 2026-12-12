@@ -1,33 +1,25 @@
 package sessions
 
 import (
-	"bufio"
-	"bytes"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/klauspost/compress/zstd"
-	"github.com/tidwall/gjson"
-
 	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/platform/capre"
-	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/filelock"
-	"github.com/yetone/magpie/internal/platform/filememo"
-	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex lists, in its history and its resume picker, only the sessions made
@@ -40,105 +32,11 @@ import (
 // they were. A copy of each file as it was is kept in magpie's trash folder
 // first, and moving it back to the provider it had is the undo.
 
-// codexProviderRe is what a provider id may be: a key of config.toml's
-// [model_providers], or a built-in one.
-var codexProviderRe = capre.MustCompile(`^[0-9A-Za-z_.-]+$`, 64)
-
-// CodexMove is one session moved to another provider.
-type CodexMove struct {
-	ID     string   `json:"id"`
-	From   string   `json:"from"`
-	To     string   `json:"to"`
-	Files  []string `json:"files"`
-	Backup string   `json:"backup"` // its files as they were
-	DB     []string `json:"db,omitempty"`
-}
-
-// codexMetaProvider is the model_provider the first session_meta of a
-// rollout names, "openai" (Codex's default) when it names none, and "" when
-// the file has no session_meta in its first lines.
-func codexMetaProvider(path string) string {
-	p, ok := codexMetaNames(path)
-	if !ok {
-		return ""
-	}
-	if p == "" {
-		return "openai"
-	}
-	return p
-}
-
-// codexMetaNames is the model_provider the first session_meta of a
-// rollout names, "" when it names none (no key, null or empty: a Codex
-// before 0.4x wrote none), and ok false when the file has no session_meta
-// in its first lines. Codex takes a rollout that names none as on the
-// provider it uses now (codex-rs thread-store, read_thread_from_rollout_path),
-// and its row in the state database as on the one backfill found then.
-func codexMetaNames(path string) (provider string, ok bool) {
-	r, err := store.OpenLines(path)
-	if err != nil {
-		return "", false
-	}
-	defer r.Close()
-	br := bufio.NewReaderSize(r, 64<<10)
-	for i := 0; i < 8; i++ {
-		line, err := br.ReadBytes('\n')
-		if gjson.GetBytes(line, "type").String() == "session_meta" {
-			return gjson.GetBytes(line, "payload.model_provider").String(), true
-		}
-		if err != nil {
-			break
-		}
-	}
-	return "", false
-}
-
-// codexConfig is what of a Codex folder's config.toml says where sessions
-// go: the provider in use (a profile's when one is chosen), and where its
-// databases are.
-type codexConfig struct {
-	Provider   string `toml:"model_provider"`
-	Profile    string `toml:"profile"`
-	SQLiteHome string `toml:"sqlite_home"`
-	Profiles   map[string]struct {
-		Provider string `toml:"model_provider"`
-	} `toml:"profiles"`
-	// the ids of its [model_providers] tables
-	Providers map[string]any `toml:"model_providers"`
-}
-
-// readCodexConfig is the folder's codexConfig, parsed again only when
-// config.toml changes: a config.toml holding a table for each of ten
-// thousand projects took ~0.15s of CPU to parse, on each visit to Sessions
-// (#1665). What it gives is shared and must not be changed.
-func readCodexConfig(home string) codexConfig {
-	c, _ := filememo.Read("sessions codex config", filepath.Join(home, "config.toml"), func(b []byte) (codexConfig, error) {
-		var c codexConfig
-		edit.UnmarshalTOML(edit.TOMLWithout(b, "projects"), &c)
-		return c, nil
-	})
-	return c
-}
-
-// CodexProviderIn is the provider the Codex of a folder uses now, whose
-// sessions its history lists: config.toml's model_provider, its profile's
-// when it chooses one, else "openai".
-func CodexProviderIn(home string) string {
-	c := readCodexConfig(home)
-	if p, ok := c.Profiles[c.Profile]; ok && c.Profile != "" && p.Provider != "" {
-		return p.Provider
-	}
-	if c.Provider != "" {
-		return c.Provider
-	}
-	return "openai"
-}
-
 // codexStateDBs are the state databases of a Codex folder: state_<n>.sqlite,
 // in sqlite_home when config.toml (or CODEX_SQLITE_HOME) names one.
 func codexStateDBs(home string) []string {
 	dir := home
-	if c := readCodexConfig(home); c.SQLiteHome != "" && home == CodexDir() {
+	if c := codex.ReadConfig(home); c.SQLiteHome != "" && home == CodexDir() {
 		dir = c.SQLiteHome
 	}
 	if d := appdir.Getenv("CODEX_SQLITE_HOME"); d != "" && home == CodexDir() {
@@ -171,17 +69,17 @@ func codexProviders(out []Managed, groups map[string][]store.File) {
 		}
 		st := store.Cache[main.Path]
 		if st != nil && st.Provider == "" {
-			st.Provider = codexMetaProvider(main.Path)
+			st.Provider = codex.MetaProvider(main.Path)
 			filled = filled || st.Provider != ""
 		}
 		if st != nil {
 			m.Provider = st.Provider
 		} else {
-			m.Provider = codexMetaProvider(main.Path)
+			m.Provider = codex.MetaProvider(main.Path)
 		}
 		home := store.CodexHomeOf(main.Path)
 		if _, ok := homes[home]; !ok {
-			homes[home] = CodexProviderIn(home)
+			homes[home] = codex.ProviderIn(home)
 			paged[home] = codexPagedProviders(home)
 		}
 		// a paginated thread is on the provider its row names, which
@@ -196,19 +94,6 @@ func codexProviders(out []Managed, groups map[string][]store.File) {
 	}
 }
 
-// pagedMemo keeps each state database's paginated threads' providers
-// while the database and its write-ahead log are as they were: Sessions
-// asks on every poll, and a history is thousands of rows.
-var pagedMemo = struct {
-	sync.Mutex
-	m map[string]pagedRead
-}{m: map[string]pagedRead{}}
-
-type pagedRead struct {
-	stamp string
-	ids   map[string]string
-}
-
 // codexPagedProviders are the providers a Codex folder's state databases
 // keep for its paginated threads, by id. A database without history_mode
 // (an older Codex), or one that can't be read, says nothing.
@@ -221,53 +106,20 @@ func codexPagedProviders(home string) map[string]string {
 				stamp += fmt.Sprintf("%d.%d;", fi.ModTime().UnixNano(), fi.Size())
 			}
 		}
-		pagedMemo.Lock()
-		r, ok := pagedMemo.m[p]
-		pagedMemo.Unlock()
-		if !ok || r.stamp != stamp {
-			r = pagedRead{stamp: stamp, ids: readPagedProviders(p)}
-			pagedMemo.Lock()
-			pagedMemo.m[p] = r
-			pagedMemo.Unlock()
+		codex.PagedMemo.Lock()
+		r, ok := codex.PagedMemo.M[p]
+		codex.PagedMemo.Unlock()
+		if !ok || r.Stamp != stamp {
+			r = codex.PagedRead{Stamp: stamp, Ids: codex.ReadPagedProviders(p)}
+			codex.PagedMemo.Lock()
+			codex.PagedMemo.M[p] = r
+			codex.PagedMemo.Unlock()
 		}
-		for id, prov := range r.ids {
+		for id, prov := range r.Ids {
 			out[id] = prov
 		}
 	}
 	return out
-}
-
-// forgetPaged drops what codexPagedProviders read: magpie wrote a row
-func forgetPaged() {
-	pagedMemo.Lock()
-	clear(pagedMemo.m)
-	pagedMemo.Unlock()
-}
-
-func readPagedProviders(path string) map[string]string {
-	ids := map[string]string{}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=ro&_pragma=busy_timeout(2000)"}
-	if len(u.Path) >= 2 && u.Path[1] == ':' {
-		u.Path = "/" + u.Path
-	}
-	db, err := sql.Open("sqlite", u.String())
-	if err != nil {
-		return ids
-	}
-	defer db.Close()
-	rows, err := db.Query(`SELECT id, model_provider FROM threads WHERE history_mode = 'paginated'`)
-	if err != nil {
-		return ids
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		var prov sql.NullString
-		if rows.Scan(&id, &prov) == nil && codexProviderRe.MatchString(prov.String) {
-			ids[id] = prov.String
-		}
-	}
-	return ids
 }
 
 // MoveCodexProvider moves a Codex session to the provider to: the
@@ -277,12 +129,12 @@ func readPagedProviders(path string) map[string]string {
 // has open (holdCodexThread). Each file is copied to
 // <magpie dir>/trash/codex-provider/ before it is changed, and rewritten
 // whole into a file beside it that then takes its place, keeping its time.
-func MoveCodexProvider(id, to string) (CodexMove, error) {
+func MoveCodexProvider(id, to string) (codex.Move, error) {
 	if !safeID.MatchString(id) {
-		return CodexMove{}, errors.New("no such session")
+		return codex.Move{}, errors.New("no such session")
 	}
-	if !codexProviderRe.MatchString(to) {
-		return CodexMove{}, fmt.Errorf("%q isn't a provider id", to)
+	if !codex.ProviderRe.MatchString(to) {
+		return codex.Move{}, fmt.Errorf("%q isn't a provider id", to)
 	}
 	store.ChangeMu.Lock()
 	defer store.ChangeMu.Unlock()
@@ -310,13 +162,13 @@ func MoveCodexProvider(id, to string) (CodexMove, error) {
 	var paths []string
 	for _, f := range fs {
 		for _, p := range []string{f.Path, rolloutTwin(f.Path)} {
-			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && !contains(paths, p) {
+			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && !slices.Contains(paths, p) {
 				paths = append(paths, p)
 			}
 		}
 	}
 	if len(paths) == 0 {
-		return CodexMove{}, errors.New("no such session")
+		return codex.Move{}, errors.New("no such session")
 	}
 	return moveCodexPaths(id, to, paths, time.Now(), false)
 }
@@ -324,16 +176,16 @@ func MoveCodexProvider(id, to string) (CodexMove, error) {
 // moveCodexPaths moves one Codex thread, whose files are paths, to the
 // provider to, as MoveCodexProvider says; store.ChangeMu and mu are held. auto
 // is a move no one asked for by hand (a budgeted one of a whole
-// history), whose copy pruneProviderTrash takes away in time.
-func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (CodexMove, error) {
+// history), whose copy codex.PruneProviderTrash takes away in time.
+func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (codex.Move, error) {
 	for _, p := range paths {
 		if recent(p, now) {
-			return CodexMove{}, ErrActive
+			return codex.Move{}, ErrActive
 		}
 	}
 	var homes []string
 	for _, p := range paths {
-		if h := store.CodexHomeOf(p); !contains(homes, h) {
+		if h := store.CodexHomeOf(p); !slices.Contains(homes, h) {
 			homes = append(homes, h)
 		}
 	}
@@ -342,13 +194,13 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	for _, home := range homes {
 		letGo, err := holdCodexThread(home, id)
 		if err != nil {
-			return CodexMove{}, err
+			return codex.Move{}, err
 		}
 		defer letGo()
 	}
-	mv := CodexMove{ID: id, To: to}
+	mv := codex.Move{ID: id, To: to}
 	for _, p := range paths {
-		if mv.From = codexMetaProvider(p); mv.From != "" {
+		if mv.From = codex.MetaProvider(p); mv.From != "" {
 			break
 		}
 	}
@@ -356,7 +208,7 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	name := now.UTC().Format("20060102T150405.000000000") + "-" + id
 	dir := filepath.Join(settings.Dir(), "trash", "codex-provider", name)
 	if err := os.MkdirAll(filepath.Join(dir, "files"), 0o700); err != nil {
-		return CodexMove{}, err
+		return codex.Move{}, err
 	}
 	type item struct {
 		From string `json:"from"`
@@ -365,9 +217,9 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	var items []item
 	for i, p := range paths {
 		it := item{From: p, Name: strconv.Itoa(i) + "-" + filepath.Base(p)}
-		if err := keptCopy(p, filepath.Join(dir, "files", it.Name)); err != nil {
+		if err := codex.KeptCopy(p, filepath.Join(dir, "files", it.Name)); err != nil {
 			os.RemoveAll(dir)
-			return CodexMove{}, err
+			return codex.Move{}, err
 		}
 		items = append(items, it)
 	}
@@ -381,14 +233,14 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	}{id, mv.From, to, now, items, auto}, "", "  ")
 	if err := os.WriteFile(filepath.Join(dir, "move.json"), note, 0o600); err != nil {
 		os.RemoveAll(dir)
-		return CodexMove{}, err
+		return codex.Move{}, err
 	}
 	mv.Backup = dir
 	// the files changed so far go back as they were
 	putBack := func() {
 		for _, it := range items {
-			if contains(mv.Files, it.From) {
-				keptCopy(filepath.Join(dir, "files", it.Name), it.From)
+			if slices.Contains(mv.Files, it.From) {
+				codex.KeptCopy(filepath.Join(dir, "files", it.Name), it.From)
 			}
 		}
 		for _, p := range paths {
@@ -398,10 +250,10 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	}
 	byRow := ""
 	for _, p := range paths {
-		changed, kept, err := rewriteCodexProvider(p, to)
+		changed, kept, err := codex.RewriteProvider(p, to)
 		if err != nil {
 			putBack()
-			return CodexMove{}, err
+			return codex.Move{}, err
 		}
 		if changed {
 			mv.Files = append(mv.Files, p)
@@ -416,7 +268,7 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	saveCache()
 	for _, home := range homes {
 		for _, db := range codexStateDBs(home) {
-			if ok, err := moveCodexThread(db, id, to); err != nil {
+			if ok, err := codex.MoveThread(db, id, to); err != nil {
 				return mv, fmt.Errorf("the files moved, but Codex's %s didn't: %w", filepath.Base(db), err)
 			} else if ok {
 				mv.DB = append(mv.DB, db)
@@ -429,22 +281,9 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	if byRow != "" && len(mv.DB) == 0 {
 		putBack()
 		os.RemoveAll(dir)
-		return CodexMove{}, &StuckError{File: filepath.Base(byRow), From: mv.From, To: to}
+		return codex.Move{}, &codex.StuckError{File: filepath.Base(byRow), From: mv.From, To: to}
 	}
 	return mv, nil
-}
-
-// StuckError is a Codex session that can't be moved to another provider:
-// its rollout keeps its history by byte (paginated), the new id is longer
-// than the one its session_meta names, so it can't be written in place,
-// and Codex's state database has no row for it to move it by instead.
-// Its files are left as they were.
-type StuckError struct {
-	File, From, To string
-}
-
-func (e *StuckError) Error() string {
-	return fmt.Sprintf("%s can't move to %s: Codex keeps its history by byte, so %q can't be written in place of %q, and Codex's database has no row for it to move it by instead. It stays on %s, as it was: Codex lists it when it uses %s again, and Delete moves it to magpie's trash, where it can be restored", e.File, e.To, e.To, e.From, e.From, e.From)
 }
 
 // errThreadOpen is a thread a Codex has open: it holds the thread's writer
@@ -528,7 +367,7 @@ func CodexThreadProviders(home string) []string {
 		if err == nil {
 			for rows.Next() {
 				var s sql.NullString
-				if rows.Scan(&s) == nil && codexProviderRe.MatchString(s.String) && !contains(out, s.String) {
+				if rows.Scan(&s) == nil && codex.ProviderRe.MatchString(s.String) && !slices.Contains(out, s.String) {
 					out = append(out, s.String)
 				}
 			}
@@ -557,7 +396,7 @@ func codexThreadsOn(home, p string) []string {
 		if err == nil {
 			for rows.Next() {
 				var id string
-				if rows.Scan(&id) == nil && safeID.MatchString(id) && !contains(out, id) {
+				if rows.Scan(&id) == nil && safeID.MatchString(id) && !slices.Contains(out, id) {
 					out = append(out, id)
 				}
 			}
@@ -574,8 +413,8 @@ func codexThreadsOn(home, p string) []string {
 // for the CLI's) and its model. ok is false when a database couldn't be
 // read, or keeps no originator (an older Codex): who started a
 // thread is unknown then.
-func CodexThreadsBy(home, p string) (threads map[string]CodexThreadBy, ok bool) {
-	threads = map[string]CodexThreadBy{}
+func CodexThreadsBy(home, p string) (threads map[string]codex.ThreadBy, ok bool) {
+	threads = map[string]codex.ThreadBy{}
 	ok = true
 	for _, path := range codexStateDBs(home) {
 		u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=ro&_pragma=busy_timeout(2000)"}
@@ -595,7 +434,7 @@ func CodexThreadsBy(home, p string) (threads map[string]CodexThreadBy, ok bool) 
 		}
 		for rows.Next() {
 			var id string
-			var t CodexThreadBy
+			var t codex.ThreadBy
 			if rows.Scan(&id, &t.Originator, &t.Model) == nil && safeID.MatchString(id) {
 				threads[id] = t
 			}
@@ -607,12 +446,6 @@ func CodexThreadsBy(home, p string) (threads map[string]CodexThreadBy, ok bool) 
 		db.Close()
 	}
 	return threads, ok
-}
-
-// CodexThreadBy is who started a Codex thread, and on what model.
-type CodexThreadBy struct {
-	Originator string
-	Model      string
 }
 
 // CodexThreadsBusyOn says whether a thread a Codex folder's state
@@ -731,8 +564,8 @@ func codexLockedIDs(home string) map[string]bool {
 // A thread written to in the last minute, or one a Codex has open, is left
 // for the next call, and so is one whose files can't be found; it says
 // what it moved and the first error it met, having gone on past it.
-func MoveCodexThreads(home, from, to string) ([]CodexMove, error) {
-	if !codexProviderRe.MatchString(from) || !codexProviderRe.MatchString(to) || from == to {
+func MoveCodexThreads(home, from, to string) ([]codex.Move, error) {
+	if !codex.ProviderRe.MatchString(from) || !codex.ProviderRe.MatchString(to) || from == to {
 		return nil, fmt.Errorf("can't move Codex's threads from %q to %q", from, to)
 	}
 	moved, _, err := moveCodexThreadIDs(home, from, to, codexThreadsOn(home, from), 0)
@@ -743,14 +576,14 @@ func MoveCodexThreads(home, from, to string) ([]CodexMove, error) {
 // state database still keeps on the provider from to the provider to, as
 // MoveCodexThreads moves them: to undo a move of those threads alone,
 // where moving every thread of from would take others with them.
-func MoveCodexThreadIDs(home, from, to string, ids []string) ([]CodexMove, error) {
-	if !codexProviderRe.MatchString(from) || !codexProviderRe.MatchString(to) || from == to {
+func MoveCodexThreadIDs(home, from, to string, ids []string) ([]codex.Move, error) {
+	if !codex.ProviderRe.MatchString(from) || !codex.ProviderRe.MatchString(to) || from == to {
 		return nil, fmt.Errorf("can't move Codex's threads from %q to %q", from, to)
 	}
 	on := codexThreadsOn(home, from)
 	var still []string
 	for _, id := range ids {
-		if contains(on, id) {
+		if slices.Contains(on, id) {
 			still = append(still, id)
 		}
 	}
@@ -763,7 +596,7 @@ func MoveCodexThreadIDs(home, from, to string, ids []string) ([]CodexMove, error
 // order given. With a budget over 0 it stops once the files it has moved
 // come to that many bytes, a copy of each kept, and says more when it
 // stopped there with a thread still to move.
-func moveCodexThreadIDs(home, from, to string, ids []string, budget int64) (moved []CodexMove, more bool, first error) {
+func moveCodexThreadIDs(home, from, to string, ids []string, budget int64) (moved []codex.Move, more bool, first error) {
 	if len(ids) == 0 {
 		return nil, false, nil
 	}
@@ -773,7 +606,7 @@ func moveCodexThreadIDs(home, from, to string, ids []string, budget int64) (move
 	defer store.Mu.Unlock()
 	loadCache()
 	if budget > 0 {
-		pruneProviderTrash(time.Now())
+		codex.PruneProviderTrash(time.Now())
 	}
 	// each thread's files: its rollout, its segments (<id>_<child>) and
 	// their compressed twins, in sessions/ or archived_sessions/
@@ -820,39 +653,6 @@ func moveCodexThreadIDs(home, from, to string, ids []string, budget int64) (move
 	return moved, more, first
 }
 
-// providerTrashKeep is how long the copy a budgeted move kept of a
-// thread's files stays in magpie's trash: long enough to see a move went
-// wrong, and no longer, as every such move of a whole history keeps one
-// of every thread again.
-const providerTrashKeep = 30 * 24 * time.Hour
-
-// pruneProviderTrash takes the copies budgeted moves kept (move.json's
-// auto) out of magpie's trash once they are providerTrashKeep old, by the
-// time their folder is named for. A copy of a move by hand stays, and so
-// does a folder whose name or move.json can't be read.
-func pruneProviderTrash(now time.Time) {
-	root := filepath.Join(settings.Dir(), "trash", "codex-provider")
-	ents, err := os.ReadDir(root)
-	if err != nil {
-		return
-	}
-	for _, e := range ents {
-		stamp, _, ok := strings.Cut(e.Name(), "-")
-		if !ok || !e.IsDir() {
-			continue
-		}
-		at, err := time.Parse("20060102T150405.000000000", stamp)
-		if err != nil || now.Sub(at) < providerTrashKeep {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(root, e.Name(), "move.json"))
-		if err != nil || !gjson.GetBytes(b, "auto").Bool() {
-			continue
-		}
-		os.RemoveAll(filepath.Join(root, e.Name()))
-	}
-}
-
 // MovePackedCodexThreads moves the threads of a Codex folder that
 // RelabelCodexThreads leaves, those Codex has packed (.zst, a week after
 // their last turn), from the provider from to the provider to, as
@@ -865,14 +665,14 @@ func pruneProviderTrash(now time.Time) {
 // the recent ones. The rest wait for the next call, and more says there
 // are some: nothing else may call again for hours, and the Codex app
 // refuses each one left (Lice9735 on X, a chat from 25 days before). The
-// copies a budgeted move keeps go after providerTrashKeep
-// (pruneProviderTrash), so a history moved back and forth isn't kept
+// copies a budgeted move keeps go after codex.ProviderTrashKeep
+// (codex.PruneProviderTrash), so a history moved back and forth isn't kept
 // again each time. A database whose threads have no updated_at (an
 // older Codex) moves none. Codex 0.166 resumes a thread only on the
 // provider it is on now ("This chat uses openai, but your current
 // provider is magpie"), so a packed thread left on OpenAI couldn't be
 // reopened while magpie was Codex's provider.
-func MovePackedCodexThreads(home, from, to string, since time.Time, budget int64) (moved []CodexMove, more bool, err error) {
+func MovePackedCodexThreads(home, from, to string, since time.Time, budget int64) (moved []codex.Move, more bool, err error) {
 	return moveRecentCodexThreads(home, from, to, since, budget, true)
 }
 
@@ -883,12 +683,12 @@ func MovePackedCodexThreads(home, from, to string, since time.Time, budget int64
 // the user's own provider (a relay's, "myrelay") was listed by the Codex
 // app once magpie was its provider, and refused: "This chat uses myrelay,
 // but your current provider is magpie" (hxy920830 on X).
-func MoveRecentCodexThreads(home, from, to string, since time.Time, budget int64) (moved []CodexMove, more bool, err error) {
+func MoveRecentCodexThreads(home, from, to string, since time.Time, budget int64) (moved []codex.Move, more bool, err error) {
 	return moveRecentCodexThreads(home, from, to, since, budget, false)
 }
 
-func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64, packedOnly bool) ([]CodexMove, bool, error) {
-	if !codexProviderRe.MatchString(from) || !codexProviderRe.MatchString(to) || from == to || budget <= 0 {
+func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64, packedOnly bool) ([]codex.Move, bool, error) {
+	if !codex.ProviderRe.MatchString(from) || !codex.ProviderRe.MatchString(to) || from == to || budget <= 0 {
 		return nil, false, fmt.Errorf("can't move Codex's threads from %q to %q", from, to)
 	}
 	var ids []string
@@ -905,11 +705,11 @@ func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64
 		if err == nil {
 			for rs.Next() {
 				var id, path string
-				if rs.Scan(&id, &path) != nil || !safeID.MatchString(id) || contains(ids, id) {
+				if rs.Scan(&id, &path) != nil || !safeID.MatchString(id) || slices.Contains(ids, id) {
 					continue
 				}
 				path = filepath.Clean(path)
-				if !filepath.IsAbs(path) || !strings.Contains(filepath.Base(path), id) || !sameDir(store.CodexHomeOf(path), home) {
+				if !filepath.IsAbs(path) || !strings.Contains(filepath.Base(path), id) || !codexstore.SameDir(store.CodexHomeOf(path), home) {
 					continue
 				}
 				// packed: the plain file gone, the .zst there and on
@@ -918,10 +718,10 @@ func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64
 				// one its row names: its row is its move
 				plain, _ := strings.CutSuffix(path, store.ZstSuffix)
 				if fi, err := os.Lstat(plain); err == nil {
-					if packedOnly || !fi.Mode().IsRegular() || !metaOn(plain, from) {
+					if packedOnly || !fi.Mode().IsRegular() || !codex.MetaOn(plain, from) {
 						continue
 					}
-				} else if fi, err := os.Lstat(plain + store.ZstSuffix); err != nil || !fi.Mode().IsRegular() || !metaOn(plain+store.ZstSuffix, from) {
+				} else if fi, err := os.Lstat(plain + store.ZstSuffix); err != nil || !fi.Mode().IsRegular() || !codex.MetaOn(plain+store.ZstSuffix, from) {
 					continue
 				}
 				ids = append(ids, id)
@@ -931,183 +731,6 @@ func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64
 		db.Close()
 	}
 	return moveCodexThreadIDs(home, from, to, ids, budget)
-}
-
-// metaOn says whether a rollout's session_meta names the provider from,
-// or names none, so that its row's provider is the one it is on.
-func metaOn(path, from string) bool {
-	p, ok := codexMetaNames(path)
-	return ok && (p == from || p == "")
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
-// keptCopy copies a file, keeping its mode and time.
-func keptCopy(from, to string) error {
-	fi, err := os.Stat(from)
-	if err != nil {
-		return err
-	}
-	in, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fi.Mode().Perm()|0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	return os.Chtimes(to, fi.ModTime(), fi.ModTime())
-}
-
-// setMetaProvider is a line with its session_meta's model_provider set to
-// to, every other byte as it was; any other line as it is. A session_meta
-// that names no provider (a subagent's segment, an old Codex's) is left as
-// it is too, so moving back gives the file it was.
-func setMetaProvider(line []byte, to string) ([]byte, bool) {
-	if !bytes.Contains(line[:min(len(line), 1024)], store.CxMeta) || gjson.GetBytes(line, "type").String() != "session_meta" {
-		return line, false
-	}
-	r := gjson.GetBytes(line, "payload.model_provider")
-	if r.Type != gjson.String || r.Index <= 0 || r.Str == to {
-		return line, false
-	}
-	val, _ := json.Marshal(to)
-	out := append([]byte{}, line[:r.Index]...)
-	out = append(out, val...)
-	return append(out, line[r.Index+len(r.Raw):]...), true
-}
-
-// rewriteCodexProvider sets the provider of every session_meta in a rollout,
-// compressed or not, and says whether anything changed. The file is written
-// beside it and renamed over it, with the time it had. A session_meta of a
-// paginated rollout that to is longer than the id it names is left as it
-// is, and said (kept): Codex keeps places in such a rollout by byte, and
-// reads its thread's provider from its row in the state database, never
-// from the file (RetagPagedCodexThreads), so the row is its move.
-func rewriteCodexProvider(path, to string) (changed, kept bool, err error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return false, false, err
-	}
-	in, err := store.OpenLines(path)
-	if err != nil {
-		return false, false, err
-	}
-	defer in.Close()
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".magpie-"+filepath.Base(path)+"-*")
-	if err != nil {
-		return false, false, err
-	}
-	done := false
-	defer func() {
-		if !done {
-			tmp.Close()
-			os.Remove(tmp.Name())
-		}
-	}()
-	var w io.Writer = tmp
-	var z *zstd.Encoder
-	if store.Packed(path) {
-		if z, err = zstd.NewWriter(tmp); err != nil {
-			return false, false, err
-		}
-		w = z
-	}
-	bw := bufio.NewWriterSize(w, 64<<10)
-	br := bufio.NewReaderSize(in, 64<<10)
-	for {
-		line, err := br.ReadBytes('\n')
-		if len(line) > 0 {
-			out, ok := setMetaProvider(line, to)
-			if ok {
-				// a session_meta names its own history_mode: Codex keeps
-				// places in a paginated rollout by byte (fitLine)
-				if out, ok = fitLine(line, out, paginated(line)); !ok {
-					kept = true
-				}
-			}
-			changed = changed || ok
-			if _, werr := bw.Write(out); werr != nil {
-				return false, false, werr
-			}
-		}
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return false, false, err
-		}
-	}
-	if !changed {
-		return false, kept, nil
-	}
-	if err := bw.Flush(); err != nil {
-		return false, false, err
-	}
-	if z != nil {
-		if err := z.Close(); err != nil {
-			return false, false, err
-		}
-	}
-	if err := tmp.Chmod(fi.Mode().Perm()); err != nil {
-		return false, false, err
-	}
-	// the user's session on the disk before it is renamed over the old
-	// one: a machine that goes down between can leave it all zero (#1505)
-	if err := steady.Sync(tmp); err != nil {
-		return false, false, err
-	}
-	if err := tmp.Close(); err != nil {
-		return false, false, err
-	}
-	in.Close()
-	os.Chtimes(tmp.Name(), fi.ModTime(), fi.ModTime())
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return false, false, err
-	}
-	done = true
-	return true, kept, nil
-}
-
-// moveCodexThread sets a thread's model_provider in a Codex state
-// database, and says whether it had a row there. A database without the
-// threads table (another version of Codex) is left alone.
-func moveCodexThread(path, id, to string) (bool, error) {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "_pragma=busy_timeout(5000)"}
-	if len(u.Path) >= 2 && u.Path[1] == ':' {
-		u.Path = "/" + u.Path
-	}
-	db, err := sql.Open("sqlite", u.String())
-	if err != nil {
-		return false, err
-	}
-	defer db.Close()
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('threads') WHERE name IN ('id','model_provider')`).Scan(&n); err != nil || n != 2 {
-		return false, nil
-	}
-	defer forgetPaged()
-	res, err := db.Exec(`UPDATE threads SET model_provider = ? WHERE id = ?`, to, id)
-	if err != nil {
-		return false, err
-	}
-	rows, _ := res.RowsAffected()
-	return rows > 0, nil
 }
 
 // RelabelCodexThreads moves the threads of a Codex folder its state
@@ -1127,7 +750,7 @@ func moveCodexThread(path, id, to string) (bool, error) {
 // sessions. It says the ids it moved and the first error it met,
 // having gone on past it.
 func RelabelCodexThreads(home, from, to string) ([]string, error) {
-	if !codexProviderRe.MatchString(from) || !codexProviderRe.MatchString(to) || from == to || len(from) != len(to) {
+	if !codex.ProviderRe.MatchString(from) || !codex.ProviderRe.MatchString(to) || from == to || len(from) != len(to) {
 		return nil, fmt.Errorf("can't relabel Codex's threads from %q to %q", from, to)
 	}
 	type row struct{ db, id, path string }
@@ -1171,7 +794,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 	now := time.Now()
 	for _, r := range rows {
 		path := filepath.Clean(r.path)
-		if !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !sameDir(store.CodexHomeOf(path), home) {
+		if !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !codexstore.SameDir(store.CodexHomeOf(path), home) {
 			continue
 		}
 		fi, err := os.Lstat(path)
@@ -1182,7 +805,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 		if _, err := os.Lstat(path + store.ZstSuffix); err == nil {
 			continue
 		}
-		ok, err := relabelHead(path, from, to, fi.ModTime())
+		ok, err := codex.RelabelHead(path, from, to, fi.ModTime())
 		if err != nil {
 			fail(fmt.Errorf("thread %s: %w", r.id, err))
 			continue
@@ -1191,7 +814,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 			continue
 		}
 		delete(store.Cache, path)
-		if _, err := moveCodexThread(r.db, r.id, to); err != nil {
+		if _, err := codex.MoveThread(r.db, r.id, to); err != nil {
 			fail(fmt.Errorf("thread %s: the file moved, but Codex's %s didn't: %w", r.id, filepath.Base(r.db), err))
 			continue
 		}
@@ -1201,89 +824,6 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 		saveCache()
 	}
 	return moved, first
-}
-
-// relabelHead writes to over from as the model_provider of a rollout's
-// first line, its session_meta, in place, and puts the file's time back.
-// It says whether the thread's row may follow: the file names to now, or
-// it names no provider at all (no key, null or "", as Codex before 0.4x
-// wrote it), which Codex reads as the provider it is on, so its row is
-// all there is to move. False, with no error, for a file whose first line
-// isn't a session_meta naming from, to or nothing.
-func relabelHead(path, from, to string, mod time.Time) (bool, error) {
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		return false, err
-	}
-	// the whole first line, up to relabelLine: a session_meta carries the
-	// base instructions, tens of KB, and a user's own instructions can
-	// take it past a megabyte
-	line, err := bufio.NewReaderSize(io.LimitReader(f, relabelLine), 64<<10).ReadBytes('\n')
-	if err != nil {
-		f.Close()
-		if errors.Is(err, io.EOF) {
-			return false, nil
-		}
-		return false, err
-	}
-	end := len(line) - 1
-	line = line[:end]
-	if gjson.GetBytes(line, "type").String() != "session_meta" {
-		f.Close()
-		return false, nil
-	}
-	r := gjson.GetBytes(line, "payload.model_provider")
-	if !gjson.GetBytes(line, "payload").IsObject() {
-		f.Close()
-		return false, nil
-	}
-	if !r.Exists() || r.Type == gjson.Null || r.Type == gjson.String && r.Str == "" {
-		f.Close()
-		return true, nil
-	}
-	if r.Type != gjson.String || r.Index <= 0 || r.Index+len(r.Raw) > end {
-		f.Close()
-		return false, nil
-	}
-	if r.Str == to {
-		f.Close()
-		return true, nil
-	}
-	want, _ := json.Marshal(from)
-	if r.Str != from || r.Raw != string(want) {
-		f.Close()
-		return false, nil
-	}
-	val, _ := json.Marshal(to)
-	if _, err := f.WriteAt(val, int64(r.Index)); err != nil {
-		f.Close()
-		return false, err
-	}
-	if err := f.Close(); err != nil {
-		return false, err
-	}
-	return true, os.Chtimes(path, mod, mod)
-}
-
-// relabelLine is the longest first line relabelHead reads: past it the
-// thread stays where it is.
-const relabelLine = 64 << 20
-
-// sameDir says whether a and b are one folder, however spelled: a Codex
-// home reached through a link, or in another case on Windows.
-func sameDir(a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	if filepath.Clean(a) == filepath.Clean(b) {
-		return true
-	}
-	fa, err := os.Stat(a)
-	if err != nil {
-		return false
-	}
-	fb, err := os.Stat(b)
-	return err == nil && os.SameFile(fa, fb)
 }
 
 // RetagPagedCodexThreads moves the paginated threads of a Codex folder
@@ -1320,7 +860,7 @@ func RetagPagedCodexThreadIDs(home, from, to string, ids []string) ([]string, er
 }
 
 func retagPagedCodexThreads(home, from, to string, only []string) ([]string, error) {
-	if !codexProviderRe.MatchString(from) || !codexProviderRe.MatchString(to) || from == to {
+	if !codex.ProviderRe.MatchString(from) || !codex.ProviderRe.MatchString(to) || from == to {
 		return nil, fmt.Errorf("can't move Codex's threads from %q to %q", from, to)
 	}
 	var moved []string
@@ -1365,7 +905,7 @@ func retagPaged(home, path, from, to string, only []string) ([]string, error) {
 	}
 	for rs.Next() {
 		var r row
-		if rs.Scan(&r.id, &r.path) == nil && safeID.MatchString(r.id) && (only == nil || contains(only, r.id)) {
+		if rs.Scan(&r.id, &r.path) == nil && safeID.MatchString(r.id) && (only == nil || slices.Contains(only, r.id)) {
 			rows = append(rows, r)
 		}
 	}
@@ -1395,8 +935,8 @@ func retagPaged(home, path, from, to string, only []string) ([]string, error) {
 			letGos = append(letGos, letGo)
 			held = append(held, r.id)
 		}
-		done, err := retagRows(db, held, from, to)
-		forgetPaged()
+		done, err := codex.RetagRows(db, held, from, to)
+		codex.ForgetPaged()
 		for _, letGo := range letGos {
 			letGo()
 		}
@@ -1406,40 +946,6 @@ func retagPaged(home, path, from, to string, only []string) ([]string, error) {
 		}
 	}
 	return moved, first
-}
-
-// retagRows sets the rows ids still on from, and paginated, to to, in one
-// transaction, and says which ones it set.
-func retagRows(db *sql.DB, ids []string, from, to string) ([]string, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return nil, err
-	}
-	stmt, err := tx.Prepare(`UPDATE threads SET model_provider = ? WHERE id = ? AND model_provider = ? AND history_mode = 'paginated'`)
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-	var done []string
-	for _, id := range ids {
-		res, err := stmt.Exec(to, id, from)
-		if err != nil {
-			stmt.Close()
-			tx.Rollback()
-			return nil, err
-		}
-		if n, _ := res.RowsAffected(); n > 0 {
-			done = append(done, id)
-		}
-	}
-	stmt.Close()
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return done, nil
 }
 
 // RetagLoadedCodexThreads moves the threads a Codex has open (their writer
@@ -1466,7 +972,7 @@ func RetagLoadedCodexThreads(home, from, to string) ([]string, error) {
 // threads keep says where they are: another client's on from, which it
 // resumes there (T3 Code's on magpie).
 func RetagLoadedCodexThreadsBut(home, from, to string, keep func(id string) bool) ([]string, error) {
-	if !codexProviderRe.MatchString(from) || !codexProviderRe.MatchString(to) || from == to {
+	if !codex.ProviderRe.MatchString(from) || !codex.ProviderRe.MatchString(to) || from == to {
 		return nil, fmt.Errorf("can't move Codex's threads from %q to %q", from, to)
 	}
 	locked := codexLockedIDs(home)
@@ -1523,14 +1029,14 @@ func RetagLoadedCodexThreadsBut(home, from, to string, keep func(id string) bool
 				continue
 			}
 			path := filepath.Clean(r.path)
-			if len(from) != len(to) || !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !sameDir(store.CodexHomeOf(path), home) {
+			if len(from) != len(to) || !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !codexstore.SameDir(store.CodexHomeOf(path), home) {
 				continue
 			}
 			fi, err := os.Lstat(path)
 			if err != nil || !fi.Mode().IsRegular() {
 				continue
 			}
-			ok, err := relabelHead(path, from, to, fi.ModTime())
+			ok, err := codex.RelabelHead(path, from, to, fi.ModTime())
 			if err != nil {
 				fail(fmt.Errorf("thread %s: %w", r.id, err))
 				continue
@@ -1568,6 +1074,6 @@ func RetagLoadedCodexThreadsBut(home, from, to string, keep func(id string) bool
 		}
 		db.Close()
 	}
-	forgetPaged()
+	codex.ForgetPaged()
 	return moved, first
 }

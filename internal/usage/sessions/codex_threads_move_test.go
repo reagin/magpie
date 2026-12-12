@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 // cxRollout writes a Codex rollout of the thread id on the provider p, as
@@ -88,7 +90,7 @@ func TestMoveCodexThreads(t *testing.T) {
 	}
 	want := map[string]string{oldPath: "openai", arPath: "openai", hotPath: "magpie", theirPath: "custom"}
 	for p, prov := range want {
-		if got := codexMetaProvider(p); got != prov {
+		if got := codex.MetaProvider(p); got != prov {
 			t.Errorf("%s: file on %q, want %q", filepath.Base(p), got, prov)
 		}
 		if fi, _ := os.Stat(p); p != hotPath && !fi.ModTime().Equal(day) {
@@ -125,7 +127,7 @@ func TestMoveCodexThreadsNone(t *testing.T) {
 	if moved, err := MoveCodexThreads(home, "magpie", "openai"); err != nil || len(moved) != 0 {
 		t.Fatalf("no database: %+v %v", moved, err)
 	}
-	if got := codexMetaProvider(p); got != "magpie" {
+	if got := codex.MetaProvider(p); got != "magpie" {
 		t.Fatalf("file on %q", got)
 	}
 	if _, err := MoveCodexThreads(home, "magpie", "magpie"); err == nil {
@@ -170,7 +172,7 @@ func TestMoveCodexThreadsLeavesAnOpenThread(t *testing.T) {
 	if moved, err = MoveCodexThreads(home, "magpie", "openai"); err != nil || len(moved) != 1 || moved[0].ID != open {
 		t.Fatalf("after its Codex let go: %+v %v", moved, err)
 	}
-	if got := codexMetaProvider(openPath); got != "openai" {
+	if got := codex.MetaProvider(openPath); got != "openai" {
 		t.Errorf("file on %q", got)
 	}
 	if got, _, _ := threadProvider(t, db, open); got != "openai" {
@@ -183,7 +185,7 @@ func TestMoveCodexThreadsLeavesAnOpenThread(t *testing.T) {
 	if moved, err := MoveCodexThreads(old, "magpie", "openai"); err != nil || len(moved) != 1 {
 		t.Fatalf("a home without writer locks: %+v %v", moved, err)
 	}
-	if got := codexMetaProvider(p); got != "openai" {
+	if got := codex.MetaProvider(p); got != "openai" {
 		t.Errorf("file on %q in a home without writer locks", got)
 	}
 	if _, err := os.Stat(filepath.Join(old, "thread-writer-locks")); !errors.Is(err, fs.ErrNotExist) {

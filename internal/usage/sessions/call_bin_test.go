@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -193,7 +194,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 	// callRevisions round-trip (both Claude window and Codex cxRun).
 	uv := store.ClaudeUsageVersion{At: tUTC, Model: "claude-opus-4", Tokens: store.Tokens{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, CacheWrite1h: 5}}
 	rev := callRevisions{
-		Off: 2048, ContentHash: "deadbeef", CompactMs: 77, CXVersion: codexWindowVersion,
+		Off: 2048, ContentHash: "deadbeef", CompactMs: 77, CXVersion: codex.WindowVersion,
 		Window: []store.ClaudeWindowEntry{
 			{Key: "k1", M: &store.ClaudeContribution{
 				Request: "req1", Usage: &uv, Updated: tTZ, Previous: []store.ClaudeUsageVersion{uv},
@@ -248,7 +249,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(winPath), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	head := codexWindowHead{Version: codexWindowVersion, Parser: parseVersions["codex"], Size: 500, Off: 400, ContentHash: "0123456789abcdef"}
+	head := codexWindowHead{Version: codex.WindowVersion, Parser: parseVersions["codex"], Size: 500, Off: 400, ContentHash: "0123456789abcdef"}
 	ws := sampleCodexUsageState()
 	rawWin, ok := appendCodexWindowBin(nil, head, ws)
 	if !ok {

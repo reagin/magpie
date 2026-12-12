@@ -1,4 +1,4 @@
-package sessions
+package codex
 
 import (
 	"bytes"
@@ -15,24 +15,24 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 )
 
-type pooledCodexHMAC struct {
+type pooledHMAC struct {
 	h   hash.Hash
 	key []byte
 }
 
-var codexHMACPool sync.Pool
+var hmacPool sync.Pool
 
-var codexFingerprintKey struct {
+var fingerprintKey struct {
 	sync.Mutex
 	path string
 	key  []byte
 }
 
-// CodexPromptDigest keeps prompt evidence comparable across restarts without
+// PromptDigest keeps prompt evidence comparable across restarts without
 // publishing a guessable hash. The key stays in Magpie's local config directory.
-func CodexPromptDigest(prompt string) string { return codexFingerprint("prompt", prompt) }
+func PromptDigest(prompt string) string { return codexFingerprint("prompt", prompt) }
 
-func codexFingerprintWithHash(h hash.Hash, kind, text string) string {
+func FingerprintWithHash(h hash.Hash, kind, text string) string {
 	if text == "" || h == nil {
 		return ""
 	}
@@ -56,25 +56,25 @@ func codexFingerprint(kind, text string) string {
 	if text == "" {
 		return ""
 	}
-	key := codexTitleKey()
+	key := TitleKey()
 	if len(key) == 0 {
 		return "" // unavailable private key: never fall back to an unkeyed hash
 	}
-	ph, _ := codexHMACPool.Get().(*pooledCodexHMAC)
+	ph, _ := hmacPool.Get().(*pooledHMAC)
 	if ph == nil || !bytes.Equal(ph.key, key) {
-		ph = &pooledCodexHMAC{h: hmac.New(sha256.New, key), key: bytes.Clone(key)}
+		ph = &pooledHMAC{h: hmac.New(sha256.New, key), key: bytes.Clone(key)}
 	}
-	out := codexFingerprintWithHash(ph.h, kind, text)
-	codexHMACPool.Put(ph)
+	out := FingerprintWithHash(ph.h, kind, text)
+	hmacPool.Put(ph)
 	return out
 }
 
-func codexTitleKey() []byte {
+func TitleKey() []byte {
 	path := filepath.Join(appdir.Config(), "codex-title-key")
-	codexFingerprintKey.Lock()
-	defer codexFingerprintKey.Unlock()
-	if codexFingerprintKey.path == path && len(codexFingerprintKey.key) == 32 {
-		return codexFingerprintKey.key
+	fingerprintKey.Lock()
+	defer fingerprintKey.Unlock()
+	if fingerprintKey.path == path && len(fingerprintKey.key) == 32 {
+		return fingerprintKey.key
 	}
 	key, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
@@ -104,6 +104,6 @@ func codexTitleKey() []byte {
 	if len(key) != 32 {
 		return nil
 	}
-	codexFingerprintKey.path, codexFingerprintKey.key = path, key
+	fingerprintKey.path, fingerprintKey.key = path, key
 	return key
 }

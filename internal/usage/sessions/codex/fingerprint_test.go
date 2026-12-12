@@ -1,4 +1,4 @@
-package sessions
+package codex
 
 import (
 	"crypto/sha256"
@@ -15,9 +15,9 @@ import (
 func TestCodexFingerprintsPrivateAndPersistent(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	const prompt = "hello"
-	first := CodexPromptDigest(prompt)
+	first := PromptDigest(prompt)
 	sum := sha256.Sum256([]byte(prompt))
-	if first == "" || first == hex.EncodeToString(sum[:]) || first == CodexTitleDigest(prompt) {
+	if first == "" || first == hex.EncodeToString(sum[:]) || first == TitleDigest(prompt) {
 		t.Fatal("fingerprint was unkeyed or not separated from title evidence")
 	}
 	path := filepath.Join(appdir.Config(), "codex-title-key")
@@ -29,14 +29,14 @@ func TestCodexFingerprintsPrivateAndPersistent(t *testing.T) {
 		t.Fatalf("private key permissions: %o", info.Mode().Perm())
 	}
 	// Simulate restart, then a second installation with the same short prompt.
-	codexFingerprintKey.Lock()
-	codexFingerprintKey.key = nil
-	codexFingerprintKey.Unlock()
-	if CodexPromptDigest(prompt) != first {
+	fingerprintKey.Lock()
+	fingerprintKey.key = nil
+	fingerprintKey.Unlock()
+	if PromptDigest(prompt) != first {
 		t.Fatal("restart changed evidence")
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if second := CodexPromptDigest(prompt); second == "" || second == first {
+	if second := PromptDigest(prompt); second == "" || second == first {
 		t.Fatal("different installations shared prompt fingerprints")
 	}
 }
@@ -46,7 +46,7 @@ func TestCodexFingerprintsConcurrentFirstUse(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make([]string, 32)
 	for i := range results {
-		wg.Go(func() { results[i] = CodexPromptDigest("first request") })
+		wg.Go(func() { results[i] = PromptDigest("first request") })
 	}
 	wg.Wait()
 	for _, result := range results {
@@ -65,7 +65,7 @@ func TestCodexFingerprintsFailClosed(t *testing.T) {
 	if err := os.WriteFile(path, []byte("invalid key"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if CodexPromptDigest("hello") != "" || CodexTitleDigest("hello") != "" {
+	if PromptDigest("hello") != "" || TitleDigest("hello") != "" {
 		t.Fatal("invalid private key produced public evidence")
 	}
 	if err := os.Remove(path); err != nil {
@@ -74,7 +74,7 @@ func TestCodexFingerprintsFailClosed(t *testing.T) {
 	if err := os.Mkdir(path, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if CodexPromptDigest("hello") != "" {
+	if PromptDigest("hello") != "" {
 		t.Fatal("unreadable key produced evidence")
 	}
 }

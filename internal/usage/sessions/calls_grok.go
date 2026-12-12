@@ -14,13 +14,14 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Grok Build's own calls (#4423, liubing0806: its direct calls to x.ai
 // never reached Usage) — read from the same updates.jsonl the Sessions
 // page reads (parseGrok), each turn_completed's usage a call per model in
-// modelUsage, on that model's own counts (grokUsage.tokens: input without
+// modelUsage, on that model's own counts (grok.Usage.tokens: input without
 // what the cache held). An empty modelUsage is the session's model
 // (current_model_id, else "grok"). The turn's time is the line's. A
 // subagent's turns are in its own folder, a call of its own session. A
@@ -50,23 +51,13 @@ import (
 // summary.json.
 func grokCallFiles() []store.File { return grokFiles() }
 
-// grokCallCarry is what a read of a session's updates carries on with:
-// what of its summary the turns are counted under.
-type grokCallCarry struct {
-	Since time.Time `json:"since,omitzero"`
-	Model string    `json:"model,omitempty"`
-	// Asked is the model the session's last prompt was asked on (its
-	// user_message_chunk's _meta.modelId), "" before one is read
-	Asked string `json:"asked,omitempty"`
-}
-
 // grokCallsBegin starts a session's updates read from its start, with its
 // summary: the model an empty modelUsage falls back to, and, for a fork,
 // the time its source's lines were copied before.
 func grokCallsBegin(st *callFile, f store.File) {
 	st.Session = filepath.Base(filepath.Dir(f.Path))
-	c := &grokCallCarry{}
-	if m, ok := readGrokSummary(f.M().Manifest); ok {
+	c := &grok.CallCarry{}
+	if m, ok := grok.ReadSummary(f.M().Manifest); ok {
 		c.Model = m.CurrentModel
 		if m.Parent != "" {
 			// what it copied from its source is older than it
@@ -90,7 +81,7 @@ func grokCallLine(st *callFile, b []byte) {
 	if len(b) == 0 || len(b) > maxLine {
 		return
 	}
-	if bytes.Contains(b, grokUser) {
+	if bytes.Contains(b, grok.User) {
 		// the model the turn is asked on, for grokGateway
 		if c := st.Grok; c != nil {
 			if id := gjson.GetBytes(b, "params.update._meta.modelId").String(); id != "" {
@@ -99,7 +90,7 @@ func grokCallLine(st *callFile, b []byte) {
 		}
 		return
 	}
-	if !bytes.Contains(b, grokTurn) {
+	if !bytes.Contains(b, grok.Turn) {
 		return
 	}
 	at := numTS(b)
@@ -109,7 +100,7 @@ func grokCallLine(st *callFile, b []byte) {
 	if c := st.Grok; c != nil && !c.Since.IsZero() && at.Before(c.Since) {
 		return
 	}
-	var l grokLine
+	var l grok.Line
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
@@ -120,8 +111,8 @@ func grokCallLine(st *callFile, b []byte) {
 	if c := st.Grok; c != nil && grokGateway(cmp.Or(c.Asked, c.Model)) {
 		return
 	}
-	add := func(model string, u grokUsage) {
-		t := u.tokens()
+	add := func(model string, u grok.Usage) {
+		t := u.Tokens()
 		if t.Zero() {
 			return
 		}
@@ -138,7 +129,7 @@ func grokCallLine(st *callFile, b []byte) {
 		if c := st.Grok; c != nil {
 			model = c.Model
 		}
-		add(cmp.Or(model, "grok"), u.Usage.grokUsage)
+		add(cmp.Or(model, "grok"), u.Usage.Usage)
 		return
 	}
 	for _, name := range slices.Sorted(maps.Keys(u.Usage.ModelUsage)) {
@@ -157,13 +148,11 @@ func grokGateway(model string) bool {
 	if model == "" {
 		return false
 	}
-	if strings.HasPrefix(model, grokGatewayPrefix) {
+	if strings.HasPrefix(model, grok.GatewayPrefix) {
 		return true
 	}
 	return grokGatewayModels()[model]
 }
-
-const grokGatewayPrefix = "magpie/"
 
 // grokGatewayModels are the models of magpie's tables in Grok Build's
 // config.toml, read again only when it changes. What it gives is shared
@@ -178,7 +167,7 @@ func grokGatewayModels() map[string]bool {
 		}
 		out := map[string]bool{}
 		for name, t := range c.Model {
-			id, ok := strings.CutPrefix(name, grokGatewayPrefix)
+			id, ok := strings.CutPrefix(name, grok.GatewayPrefix)
 			if !ok {
 				continue
 			}

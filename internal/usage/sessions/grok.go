@@ -14,7 +14,8 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -54,40 +55,10 @@ func GrokDir() string {
 	return filepath.Join(home, ".grok")
 }
 
-type grokSummary struct {
-	Info struct {
-		ID  string `json:"id"`
-		Cwd string `json:"cwd"`
-	} `json:"info"`
-	CreatedAt      string `json:"created_at"`
-	GeneratedTitle string `json:"generated_title"`
-	SessionSummary string `json:"session_summary"`
-	CurrentModel   string `json:"current_model_id"`
-	Parent         string `json:"parent_session_id"`
-	Kind           string `json:"session_kind"`
-}
-
-// grokSummaryHook, when a test sets it, is told each time a summary.json
-// is read.
-var grokSummaryHook func(path string)
-
-func readGrokSummary(path string) (grokSummary, bool) {
-	if grokSummaryHook != nil {
-		grokSummaryHook(path)
-	}
-	var s grokSummary
-	b, err := os.ReadFile(path)
-	return s, err == nil && json.Unmarshal(b, &s) == nil
-}
-
-// grokKind is what a listing needs of a session's summary.json: whether it
-// is a subagent's, and whose.
-type grokKind struct{ Kind, Parent string }
-
 // grokKinds keeps each summary's kind as the listing last read it: a
 // listing runs on every poll, and reading and decoding every session's
 // summary each time cost more than the rest of the listing together.
-var grokKinds listMemo[grokKind]
+var grokKinds listMemo[grok.Kind]
 
 func grokFiles() []store.File {
 	if !Reads("grok") {
@@ -120,9 +91,9 @@ func grokFiles() []store.File {
 			if m.Mod.After(f.Mod) {
 				f.Mod = m.Mod
 			}
-			s, ok := kinds.get(m.Path, m.Size, m.Mod.Time(), func() (grokKind, bool) {
-				s, ok := readGrokSummary(m.Path)
-				return grokKind{s.Kind, s.Parent}, ok
+			s, ok := kinds.get(m.Path, m.Size, m.Mod.Time(), func() (grok.Kind, bool) {
+				s, ok := grok.ReadSummary(m.Path)
+				return grok.Kind{Kind: s.Kind, Parent: s.Parent}, ok
 			})
 			if ok && strings.HasPrefix(s.Kind, "subagent") {
 				parent := s.Parent
@@ -139,44 +110,6 @@ func grokFiles() []store.File {
 	return out
 }
 
-type grokUsage struct {
-	Input      int `json:"inputTokens"`
-	Output     int `json:"outputTokens"`
-	CacheRead  int `json:"cachedReadTokens"`
-	CacheWrite int `json:"cacheCreationTokens"`
-}
-
-// tokens are Grok's counts as magpie keeps them: input without the cache.
-func (u grokUsage) tokens() store.Tokens {
-	return store.Tokens{Input: max(0, u.Input-u.CacheRead-u.CacheWrite), Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
-}
-
-type grokLine struct {
-	Params struct {
-		Update struct {
-			SessionUpdate string `json:"sessionUpdate"`
-			Content       struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			} `json:"content"`
-			Meta struct {
-				HostTurn bool `json:"hostTurn"`
-			} `json:"_meta"`
-			Usage *struct {
-				grokUsage
-				ModelUsage map[string]grokUsage `json:"modelUsage"`
-			} `json:"usage"`
-		} `json:"update"`
-	} `json:"params"`
-}
-
-var (
-	grokTurn = []byte(`"turn_completed"`)
-	grokUser = []byte(`"user_message_chunk"`)
-	grokCall = []byte(`"sessionUpdate":"tool_call"`)
-	grokHook = []byte(`"sessionUpdate":"hook_execution"`)
-)
-
 // parseGrok reads a session's updates, with its summary. Grok Build only
 // appends to updates.jsonl, so a session read before is read on from where
 // that read left off; its summary, rewritten as it goes on, is read again
@@ -185,10 +118,10 @@ var (
 // whole again.
 func parseGrok(f store.File, old *store.State) *store.State {
 	var c store.GrokCarry
-	var m grokSummary
+	var m grok.Summary
 	hasM := false
 	if f.M().Manifest != "" {
-		if m, hasM = readGrokSummary(f.M().Manifest); hasM {
+		if m, hasM = grok.ReadSummary(f.M().Manifest); hasM {
 			c.Model = m.CurrentModel
 			c.Created, _ = time.Parse(time.RFC3339Nano, m.CreatedAt)
 			if m.Parent != "" {
@@ -196,7 +129,7 @@ func parseGrok(f store.File, old *store.State) *store.State {
 				c.Since = c.Created.Truncate(time.Second)
 			}
 		} else {
-			m = grokSummary{}
+			m = grok.Summary{}
 		}
 	}
 	var s *store.State
@@ -240,26 +173,26 @@ func grokUpdate(s *store.State, c *store.GrokCarry, b []byte, main bool) {
 	if !c.Since.IsZero() && at.Before(c.Since) {
 		return
 	}
-	if bytes.Contains(b, grokHook) {
+	if bytes.Contains(b, grok.Hook) {
 		// its hooks run as it starts and ends too: a session left open
 		// overnight isn't at work till it is closed
 		return
 	}
 	s.Saw(at, main)
-	prompt := main && bytes.Contains(b, grokUser)
+	prompt := main && bytes.Contains(b, grok.User)
 	user := prompt && c.Title == ""
 	if !user && c.InPrompt {
 		// the first prompt's chunks are over
 		c.Title, c.Prompt, c.InPrompt = store.Title(c.Prompt), "", false
 	}
-	if bytes.Contains(b, grokCall) {
+	if bytes.Contains(b, grok.Call) {
 		grokTool(s, at, b)
 		return
 	}
-	if !prompt && !bytes.Contains(b, grokTurn) {
+	if !prompt && !bytes.Contains(b, grok.Turn) {
 		return
 	}
-	var l grokLine
+	var l grok.Line
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
@@ -281,11 +214,11 @@ func grokUpdate(s *store.State, c *store.GrokCarry, b []byte, main bool) {
 			return
 		}
 		if len(u.Usage.ModelUsage) == 0 {
-			s.UseAt(at, cmp.Or(c.Model, "grok"), u.Usage.tokens())
+			s.UseAt(at, cmp.Or(c.Model, "grok"), u.Usage.Tokens())
 			return
 		}
 		for name, mu := range u.Usage.ModelUsage {
-			s.UseAt(at, name, mu.tokens())
+			s.UseAt(at, name, mu.Tokens())
 		}
 	}
 }
@@ -310,14 +243,11 @@ func grokTool(s *store.State, at time.Time, b []byte) {
 	}
 	s.Tool(at, name, "")
 	if strings.Contains(text, "SKILL.md") {
-		for _, k := range skillReadsIn(text) {
+		for _, k := range codex.SkillReadsIn(text) {
 			s.Tool(at, "", k)
 		}
 	}
 }
-
-// grokSkillName is a name a /<name> prompt can call a skill up by.
-var grokSkillName = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
 // grokSlashSkill is the skill a prompt typed as /<name> calls up, "" when
 // it calls up none: no skill or command of that name is in a folder Grok
@@ -331,7 +261,7 @@ func grokSlashSkill(cwd, text string) string {
 	if i := strings.IndexFunc(rest, unicode.IsSpace); i >= 0 {
 		name = rest[:i]
 	}
-	if !grokSkillName.MatchString(name) || strings.Contains(name, "..") {
+	if !grok.SkillName.MatchString(name) || strings.Contains(name, "..") {
 		return ""
 	}
 	var bases []string
@@ -362,16 +292,14 @@ func grokSlashSkill(cwd, text string) string {
 	return ""
 }
 
-var tsKey = []byte(`"timestamp":`)
-
 // numTS reads the time of a line from its first "timestamp" key when it is
 // a number: seconds, or milliseconds when it is that large.
 func numTS(b []byte) time.Time {
-	i := bytes.Index(b, tsKey)
+	i := bytes.Index(b, grok.TsKey)
 	if i < 0 {
 		return time.Time{}
 	}
-	rest := bytes.TrimLeft(b[i+len(tsKey):], " ")
+	rest := bytes.TrimLeft(b[i+len(grok.TsKey):], " ")
 	j := 0
 	for j < len(rest) && j < 20 && rest[j] >= '0' && rest[j] <= '9' {
 		j++

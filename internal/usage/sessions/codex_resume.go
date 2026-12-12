@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -21,10 +22,6 @@ import (
 // through CC Switch's "custom" couldn't be opened from Sessions once Codex
 // was on magpie (mrten_95615 on Discord). Codex 0.165 and before resumed it
 // on its own provider without asking.
-
-// codexBuiltinProviders are the providers Codex knows without a table of
-// config.toml (model-provider-info built_in_model_providers).
-var codexBuiltinProviders = []string{"openai", "amazon-bedrock", "amazon-bedrock-runtime", "gcp", "ollama", "lmstudio"}
 
 // codexSavedProvider is the provider Codex resumes a thread of a Codex
 // folder on: its row's in the state databases, else its rollout's
@@ -47,17 +44,7 @@ func codexSavedProvider(home, id, path string) string {
 			return s.String
 		}
 	}
-	return codexMetaProvider(path)
-}
-
-// codexProviderKnown says whether the Codex of a folder can run on the
-// provider p: a table of config.toml's [model_providers], or a built-in.
-func codexProviderKnown(home, p string) bool {
-	if contains(codexBuiltinProviders, p) {
-		return true
-	}
-	_, ok := readCodexConfig(home).Providers[p]
-	return ok
+	return codex.MetaProvider(path)
 }
 
 // ResumeNow is the line that resumes a session as its agent takes it now,
@@ -77,12 +64,12 @@ func ResumeNow(s store.Session) string {
 	if home == "" {
 		return s.Resume
 	}
-	now := CodexProviderIn(home)
+	now := codex.ProviderIn(home)
 	was := codexSavedProvider(home, s.ID, s.Path)
-	if was == "" || was == now || !codexProviderRe.MatchString(was) {
+	if was == "" || was == now || !codex.ProviderRe.MatchString(was) {
 		return s.Resume
 	}
-	if codexProviderKnown(home, was) {
+	if codex.ProviderKnown(home, was) {
 		run := "codex resume " + s.ID
 		if i := strings.LastIndex(s.Resume, run); i >= 0 {
 			return s.Resume[:i] + "codex resume -c model_provider=" + was + " " + s.ID + s.Resume[i+len(run):]

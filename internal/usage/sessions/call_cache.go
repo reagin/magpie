@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -622,7 +623,7 @@ type callDiskState struct {
 	PiSince             time.Time
 	PiProvider, PiModel string
 	PiStepTimes         bool
-	// Grok Build's carry (grokCallCarry), flat: GrokOn when there is one
+	// Grok Build's carry (grok.CallCarry), flat: GrokOn when there is one
 	GrokOn    bool
 	GrokSince time.Time
 	GrokModel string
@@ -665,7 +666,7 @@ func (s callDiskState) restore() *callFile {
 		st.Pi = &piCarry{Header: s.PiHeader, Cwd: s.PiCwd, Since: s.PiSince, Provider: s.PiProvider, Model: s.PiModel, StepTimes: s.PiStepTimes}
 	}
 	if s.GrokOn {
-		st.Grok = &grokCallCarry{Since: s.GrokSince, Model: s.GrokModel, Asked: s.GrokAsked}
+		st.Grok = &grok.CallCarry{Since: s.GrokSince, Model: s.GrokModel, Asked: s.GrokAsked}
 	}
 	if s.BuddyOn {
 		st.Buddy = &buddyCallCarry{Last: s.BuddyLast, ModelsStamp: s.BuddyModelsStamp}

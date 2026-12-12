@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -348,7 +349,7 @@ func TestCodexUsageUnpairedCountKeepsLegacyDelta(t *testing.T) {
 	lines := append(cxTurnLines(0, "t1", "gpt-6-astra", "high"), cxRecordLine(1, "a", u, u), tokenCountLine(2, u, u), tokenCountLine(3, tripled, "null"))
 	codexUsageLog(t, lines)
 	cs := Calls(time.Time{})
-	if len(cs) != 2 || cs[0].Tokens != spent(mustCXUsage(t, twice).Raw()) {
+	if len(cs) != 2 || cs[0].Tokens != codex.Spent(mustCXUsage(t, twice).Raw()) {
 		t.Fatal(cs)
 	}
 }

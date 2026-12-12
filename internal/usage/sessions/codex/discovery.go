@@ -1,4 +1,4 @@
-package sessions
+package codex
 
 import (
 	"bytes"
@@ -15,28 +15,31 @@ import (
 )
 
 const (
-	codexCopiesDiffer = iota
-	codexCopiesEqual
-	codexFirstPrefix
-	codexSecondPrefix
-	maxCodexCopyPairs = 4096
+	copiesDiffer = iota
+	copiesEqual
+	firstPrefix
+	secondPrefix
+	maxCopyPairs = 4096
 )
 
-type codexCopyPair struct{ First, Second string }
-type codexCopyResult struct {
+type copyPair struct{ First, Second string }
+
+type copyResult struct {
 	First, Second os.FileInfo
 	Relation      int
 }
 
-var codexCopyCache = struct {
+var copyCache = struct {
 	sync.Mutex
-	Pairs map[codexCopyPair]codexCopyResult
-}{Pairs: map[codexCopyPair]codexCopyResult{}}
+	Pairs map[copyPair]copyResult
+}{Pairs: map[copyPair]copyResult{}}
 
 // Windows replaces this with a same-handle stat carrying ChangeTime.
-var codexDiscoveryStat = os.Stat
-var compareCodexCopies = readCodexCopies
-var codexDiscoveryNow = time.Now
+var DiscoveryStat = os.Stat
+
+var CompareCopies = readCopies
+
+var DiscoveryNow = time.Now
 
 // A file system stamps change times from the clock tick, not the precise
 // clock: NTFS from Windows' system time (0.5 ms to 15.6 ms), Linux from the
@@ -44,17 +47,17 @@ var codexDiscoveryNow = time.Now
 // so a comparison is cached only for files whose change time is older than
 // this when it starts. A later rewrite is then in a later tick and changes
 // the stamp; a file changed more recently is compared again.
-const codexStampSettle = time.Second
+const stampSettle = time.Second
 
-type codexDiscoveryInfo struct {
+type DiscoveryInfo struct {
 	os.FileInfo
 	ChangeTime time.Time
 }
 
-// codexChangeTime is the file's change time, zero when the file system
+// ChangeTime is the file's change time, zero when the file system
 // doesn't expose one.
-func codexChangeTime(info os.FileInfo) time.Time {
-	if wrapped, ok := info.(codexDiscoveryInfo); ok {
+func ChangeTime(info os.FileInfo) time.Time {
+	if wrapped, ok := info.(DiscoveryInfo); ok {
 		return wrapped.ChangeTime
 	}
 	// Darwin and Linux expose nanosecond ctime under different field names.
@@ -79,21 +82,21 @@ func codexChangeTime(info os.FileInfo) time.Time {
 	return time.Time{}
 }
 
-// settledCodexStamp reports whether a comparison of this file, started at
+// settledStamp reports whether a comparison of this file, started at
 // start, can be cached: it has a change time from before the current tick.
-func settledCodexStamp(info os.FileInfo, start time.Time) bool {
-	c := codexChangeTime(info)
-	return !c.IsZero() && c.Before(start.Add(-codexStampSettle))
+func settledStamp(info os.FileInfo, start time.Time) bool {
+	c := ChangeTime(info)
+	return !c.IsZero() && c.Before(start.Add(-stampSettle))
 }
 
-func sameCodexSnapshot(a, b os.FileInfo) bool {
-	if a == nil || b == nil || a.Size() != b.Size() || !a.ModTime().Equal(b.ModTime()) || !codexChangeTime(a).Equal(codexChangeTime(b)) {
+func sameSnapshot(a, b os.FileInfo) bool {
+	if a == nil || b == nil || a.Size() != b.Size() || !a.ModTime().Equal(b.ModTime()) || !ChangeTime(a).Equal(ChangeTime(b)) {
 		return false
 	}
-	if wrapped, ok := a.(codexDiscoveryInfo); ok {
+	if wrapped, ok := a.(DiscoveryInfo); ok {
 		a = wrapped.FileInfo
 	}
-	if wrapped, ok := b.(codexDiscoveryInfo); ok {
+	if wrapped, ok := b.(DiscoveryInfo); ok {
 		b = wrapped.FileInfo
 	}
 	return os.SameFile(a, b)
@@ -101,7 +104,7 @@ func sameCodexSnapshot(a, b os.FileInfo) bool {
 
 // Only a proven decoded prefix is a redundant copy. A shared thread/name
 // alone cannot establish ownership of divergent logs or distinct segments.
-func distinctCodexFiles(files []store.File) []store.File {
+func DistinctFiles(files []store.File) []store.File {
 	// a name's first file, and the rest of its files, which few names
 	// have: a slice made for every name was ~45 MB of a minute of the
 	// page's polls (#2278)
@@ -121,10 +124,10 @@ func distinctCodexFiles(files []store.File) []store.File {
 			if !keep[j] {
 				continue
 			}
-			switch codexCopyRelation(files[j].Path, f.Path) {
-			case codexCopiesEqual, codexSecondPrefix:
+			switch copyRelation(files[j].Path, f.Path) {
+			case copiesEqual, secondPrefix:
 				keep[i] = false
-			case codexFirstPrefix:
+			case firstPrefix:
 				keep[j] = false
 			}
 			if !keep[i] {
@@ -150,7 +153,7 @@ func distinctCodexFiles(files []store.File) []store.File {
 	return out
 }
 
-// nameFirstSets are distinctCodexFiles' sets of names, kept on a shelf from
+// nameFirstSets are DistinctFiles' sets of names, kept on a shelf from
 // poll to poll as pathSets are: made new for ~13k rollouts, each was ~0.4
 // MB of every Sessions poll (#2278).
 var nameFirstSets store.Shelf[map[string]int]
@@ -167,48 +170,48 @@ func putNameFirsts(m map[string]int) {
 	nameFirstSets.Give(m, nil)
 }
 
-func codexCopyRelation(first, second string) int {
-	start := codexDiscoveryNow()
-	a, errA := codexDiscoveryStat(first)
-	b, errB := codexDiscoveryStat(second)
+func copyRelation(first, second string) int {
+	start := DiscoveryNow()
+	a, errA := DiscoveryStat(first)
+	b, errB := DiscoveryStat(second)
 	if errA != nil || errB != nil {
-		return codexCopiesDiffer
+		return copiesDiffer
 	}
-	key := codexCopyPair{first, second}
-	cacheable := settledCodexStamp(a, start) && settledCodexStamp(b, start)
-	codexCopyCache.Lock()
-	saved, found := codexCopyCache.Pairs[key]
-	codexCopyCache.Unlock()
-	if cacheable && found && sameCodexSnapshot(a, saved.First) && sameCodexSnapshot(b, saved.Second) {
+	key := copyPair{first, second}
+	cacheable := settledStamp(a, start) && settledStamp(b, start)
+	copyCache.Lock()
+	saved, found := copyCache.Pairs[key]
+	copyCache.Unlock()
+	if cacheable && found && sameSnapshot(a, saved.First) && sameSnapshot(b, saved.Second) {
 		return saved.Relation
 	}
-	relation, err := compareCodexCopies(first, second)
+	relation, err := CompareCopies(first, second)
 	if err != nil {
-		return codexCopiesDiffer
+		return copiesDiffer
 	}
 	// A comparison spanning an append/replacement is not a stable proof.
-	afterA, errA := codexDiscoveryStat(first)
-	afterB, errB := codexDiscoveryStat(second)
-	if errA != nil || errB != nil || !sameCodexSnapshot(a, afterA) || !sameCodexSnapshot(b, afterB) {
-		return codexCopiesDiffer
+	afterA, errA := DiscoveryStat(first)
+	afterB, errB := DiscoveryStat(second)
+	if errA != nil || errB != nil || !sameSnapshot(a, afterA) || !sameSnapshot(b, afterB) {
+		return copiesDiffer
 	}
 	if cacheable {
-		codexCopyCache.Lock()
-		if len(codexCopyCache.Pairs) >= maxCodexCopyPairs {
-			for old := range codexCopyCache.Pairs {
-				delete(codexCopyCache.Pairs, old)
+		copyCache.Lock()
+		if len(copyCache.Pairs) >= maxCopyPairs {
+			for old := range copyCache.Pairs {
+				delete(copyCache.Pairs, old)
 				break
 			}
 		}
-		codexCopyCache.Pairs[key] = codexCopyResult{a, b, relation}
-		codexCopyCache.Unlock()
+		copyCache.Pairs[key] = copyResult{a, b, relation}
+		copyCache.Unlock()
 	}
 	return relation
 }
 
 // Stream comparisons use constant memory. When one stream ends, consume the
 // other to validate its compression trailer before selecting the longer copy.
-func readCodexCopies(first, second string) (int, error) {
+func readCopies(first, second string) (int, error) {
 	a, err := store.OpenLines(first)
 	if err != nil {
 		return 0, err
@@ -221,8 +224,8 @@ func readCodexCopies(first, second string) (int, error) {
 	defer b.Close()
 	x, y := make([]byte, 32<<10), make([]byte, 32<<10)
 	for {
-		nx, endA, ex := readCodexChunk(a, x)
-		ny, endB, ey := readCodexChunk(b, y)
+		nx, endA, ex := readChunk(a, x)
+		ny, endB, ey := readChunk(b, y)
 		if ex != nil {
 			return 0, ex
 		}
@@ -230,25 +233,25 @@ func readCodexCopies(first, second string) (int, error) {
 			return 0, ey
 		}
 		if !bytes.Equal(x[:min(nx, ny)], y[:min(nx, ny)]) {
-			return codexCopiesDiffer, nil
+			return copiesDiffer, nil
 		}
 		if nx < ny {
 			_, err = io.Copy(io.Discard, b)
-			return codexFirstPrefix, err
+			return firstPrefix, err
 		}
 		if ny < nx {
 			_, err = io.Copy(io.Discard, a)
-			return codexSecondPrefix, err
+			return secondPrefix, err
 		}
 		if endA && endB {
-			return codexCopiesEqual, nil
+			return copiesEqual, nil
 		}
 	}
 }
 
 // io.ReadFull turns a clean short EOF into ErrUnexpectedEOF, making it
 // indistinguishable from a truncated zstd frame. Preserve that distinction.
-func readCodexChunk(r io.Reader, b []byte) (n int, end bool, err error) {
+func readChunk(r io.Reader, b []byte) (n int, end bool, err error) {
 	for n < len(b) {
 		read, err := r.Read(b[n:])
 		n += read

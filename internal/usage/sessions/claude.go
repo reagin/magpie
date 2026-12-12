@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Claude Code writes one line per event: the prompts as "user" lines, each
@@ -571,7 +572,7 @@ func ccReply(s *store.State, at time.Time, msg, b []byte, main bool) {
 }
 
 func ccReplyReq(s *store.State, at time.Time, msg, b []byte, request string, main bool) {
-	model, id := typeAfter(msg, ccModel), typeAfter(msg, ccID)
+	model, id := codexstore.TypeAfter(msg, ccModel), codexstore.TypeAfter(msg, ccID)
 	m := ccUsageState(&s.Claude).Message(id, request)
 	defer s.Claude.Finish(m)
 

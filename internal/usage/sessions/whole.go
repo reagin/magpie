@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -31,7 +32,7 @@ func rollUp(n int, at func(int) *store.Session) {
 	var kids map[int][]int
 	for i := range n {
 		s := at(i)
-		if s.Role != codexRoleSubagent || s.ParentSession == "" || s.ParentSession == s.ID {
+		if s.Role != codex.RoleSubagent || s.ParentSession == "" || s.ParentSession == s.ID {
 			continue
 		}
 		p, ok := byID[key{s.Agent, s.WSL, s.ParentSession}]
@@ -153,7 +154,7 @@ func tops(n int, of func(int) (key, parent string)) []int {
 func sessionKey(s *store.Session) string { return s.Agent + "\x00" + s.WSL + "\x00" + s.ID }
 
 func sessionParent(s *store.Session) string {
-	if s.Role != codexRoleSubagent || s.ParentSession == "" {
+	if s.Role != codex.RoleSubagent || s.ParentSession == "" {
 		return ""
 	}
 	return s.Agent + "\x00" + s.WSL + "\x00" + s.ParentSession

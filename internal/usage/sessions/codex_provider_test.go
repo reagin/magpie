@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/filelock"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -178,11 +179,11 @@ func TestMoveCodexProviderPacked(t *testing.T) {
 // Codex's provider is its profile's when config.toml chooses one.
 func TestCodexProviderIn(t *testing.T) {
 	d := t.TempDir()
-	if p := CodexProviderIn(d); p != "openai" {
+	if p := codex.ProviderIn(d); p != "openai" {
 		t.Fatalf("no config: %q", p)
 	}
 	os.WriteFile(filepath.Join(d, "config.toml"), []byte("model_provider = \"custom\"\nprofile = \"m\"\n[profiles.m]\nmodel_provider = \"magpie\"\n"), 0o644)
-	if p := CodexProviderIn(d); p != "magpie" {
+	if p := codex.ProviderIn(d); p != "magpie" {
 		t.Fatalf("profile: %q", p)
 	}
 }
@@ -269,15 +270,15 @@ func providerTrash(t *testing.T) []string {
 // it in Codex); once the Codex lets go it moves, and the lock file left
 // behind goes, as Codex's own guard removes it.
 func TestMoveCodexProviderLeavesAnOpenThread(t *testing.T) {
-	_, codex := manageSetup(t)
-	main := filepath.Join(codex, "sessions", "2026", "09", "20", "rollout-2026-09-20T15-48-28-"+mgCX+".jsonl")
+	_, cx := manageSetup(t)
+	main := filepath.Join(cx, "sessions", "2026", "09", "20", "rollout-2026-09-20T15-48-28-"+mgCX+".jsonl")
 	b, _ := os.ReadFile(main)
 	orig := bytes.Replace(b, []byte(`"model_provider":"openai"`), []byte(`"model_provider":"custom"`), 1)
 	old := time.Now().Add(-24 * time.Hour).Truncate(time.Second)
 	os.WriteFile(main, orig, 0o644)
 	os.Chtimes(main, old, old)
-	db := codexStateDB(t, codex, mgCX, "custom")
-	lock, letGo := holdThread(t, codex, mgCX)
+	db := codexStateDB(t, cx, mgCX, "custom")
+	lock, letGo := holdThread(t, cx, mgCX)
 
 	if _, err := MoveCodexProvider(mgCX, "magpie"); !errors.Is(err, ErrActive) {
 		t.Fatalf("err %v, want ErrActive", err)
@@ -303,7 +304,7 @@ func TestMoveCodexProviderLeavesAnOpenThread(t *testing.T) {
 	if err != nil || len(mv.Files) != 1 || len(mv.DB) != 1 {
 		t.Fatalf("after the Codex let go: %+v %v", mv, err)
 	}
-	if got := codexMetaProvider(main); got != "magpie" {
+	if got := codex.MetaProvider(main); got != "magpie" {
 		t.Fatalf("file on %q", got)
 	}
 	if p, _, _ := threadProvider(t, db, mgCX); p != "magpie" {
@@ -352,14 +353,14 @@ func probeRowMove(t *testing.T, db string, probe func()) {
 // writer"), never handed a file about to be put out of its place, and the
 // files and the row move together. Looked at from inside the row's write.
 func TestMoveCodexProviderHoldsTheThread(t *testing.T) {
-	_, codex := manageSetup(t)
-	main := filepath.Join(codex, "sessions", "2026", "09", "20", "rollout-2026-09-20T15-48-28-"+mgCX+".jsonl")
+	_, cx := manageSetup(t)
+	main := filepath.Join(cx, "sessions", "2026", "09", "20", "rollout-2026-09-20T15-48-28-"+mgCX+".jsonl")
 	b, _ := os.ReadFile(main)
 	old := time.Now().Add(-24 * time.Hour)
 	os.WriteFile(main, bytes.Replace(b, []byte(`"model_provider":"openai"`), []byte(`"model_provider":"custom"`), 1), 0o644)
 	os.Chtimes(main, old, old)
-	db := codexStateDB(t, codex, mgCX, "custom")
-	lock := filepath.Join(codex, "thread-writer-locks", mgCX+".lock")
+	db := codexStateDB(t, cx, mgCX, "custom")
+	lock := filepath.Join(cx, "thread-writer-locks", mgCX+".lock")
 	if err := os.MkdirAll(filepath.Dir(lock), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +378,7 @@ func TestMoveCodexProviderHoldsTheThread(t *testing.T) {
 		} else {
 			seen = append(seen, "held")
 		}
-		seen = append(seen, "file on "+codexMetaProvider(main))
+		seen = append(seen, "file on "+codex.MetaProvider(main))
 	})
 
 	if _, err := MoveCodexProvider(mgCX, "magpie"); err != nil {

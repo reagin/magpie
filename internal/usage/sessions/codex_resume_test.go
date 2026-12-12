@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -19,8 +20,8 @@ import (
 // moves the thread to the provider Codex is on when config.toml has it no
 // longer, which nothing else gets Codex to resume.
 func TestCodexResumeOnItsProvider(t *testing.T) {
-	_, codex := manageSetup(t)
-	main := filepath.Join(codex, "sessions", "2026", "09", "20", "rollout-2026-09-20T15-48-28-"+mgCX+".jsonl")
+	_, cx := manageSetup(t)
+	main := filepath.Join(cx, "sessions", "2026", "09", "20", "rollout-2026-09-20T15-48-28-"+mgCX+".jsonl")
 	b, err := os.ReadFile(main)
 	if err != nil {
 		t.Fatal(err)
@@ -29,8 +30,8 @@ func TestCodexResumeOnItsProvider(t *testing.T) {
 	old := time.Now().Add(-24 * time.Hour).Truncate(time.Second)
 	os.WriteFile(main, orig, 0o644)
 	os.Chtimes(main, old, old)
-	db := codexStateDB(t, codex, mgCX, "custom")
-	cfg := filepath.Join(codex, "config.toml")
+	db := codexStateDB(t, cx, mgCX, "custom")
+	cfg := filepath.Join(cx, "config.toml")
 	magpie := "model = \"gpt-5.5\"\nmodel_provider = \"magpie\"\n\n[model_providers.magpie]\nname = \"magpie\"\nbase_url = \"http://127.0.0.1:1/v1\"\n"
 	custom := "\n[model_providers.custom]\nname = \"custom\"\nbase_url = \"http://127.0.0.1:2/v1\"\n"
 
@@ -72,7 +73,7 @@ func TestCodexResumeOnItsProvider(t *testing.T) {
 	// the row is what Codex reads first: a row on custom over a file
 	// naming magpie still takes the override
 	os.WriteFile(cfg, []byte(magpie+custom), 0o644)
-	if _, err := moveCodexThread(db, mgCX, "custom"); err != nil {
+	if _, err := codex.MoveThread(db, mgCX, "custom"); err != nil {
 		t.Fatal(err)
 	}
 	if got := ResumeNow(s); !strings.Contains(got, "-c model_provider=custom ") {
@@ -80,7 +81,7 @@ func TestCodexResumeOnItsProvider(t *testing.T) {
 	}
 
 	// a built-in Codex knows without a table
-	moveCodexThread(db, mgCX, "openai")
+	codex.MoveThread(db, mgCX, "openai")
 	if got := ResumeNow(s); !strings.Contains(got, "-c model_provider=openai ") {
 		t.Fatalf("row on openai: resume %q", got)
 	}

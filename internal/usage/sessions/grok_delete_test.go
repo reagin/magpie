@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const (
@@ -31,7 +34,7 @@ func grokSearchMake(t *testing.T, path string, docs [][2]string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", sqliteURL(path, "_pragma=journal_mode(WAL)"))
+	db, err := sql.Open("sqlite", store.SQLiteURL(path, "_pragma=journal_mode(WAL)"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +81,7 @@ func grokSearchMake(t *testing.T, path string, docs [][2]string) {
 // session_docs, and how many rows its own FTS index finds for word.
 func grokSearchCount(t *testing.T, path, id, word string) (rows, found int) {
 	t.Helper()
-	db, err := sql.Open("sqlite", sqliteURL(path, "mode=ro&_pragma=busy_timeout(2000)"))
+	db, err := sql.Open("sqlite", store.SQLiteURL(path, "mode=ro&_pragma=busy_timeout(2000)"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +330,7 @@ func TestGrokSearchRowsComeBackWhole(t *testing.T) {
 	t.Setenv("GROK_HOME", filepath.Join(home, ".grok"))
 	index := grokSearchDB()
 	grokSearchMake(t, index, [][2]string{{grokMain, grokWordMain}, {grokFork, grokWordFork}})
-	db, err := sql.Open("sqlite", sqliteURL(index, "_pragma=busy_timeout(2000)"))
+	db, err := sql.Open("sqlite", store.SQLiteURL(index, "_pragma=busy_timeout(2000)"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,10 +343,10 @@ func TestGrokSearchRowsComeBackWhole(t *testing.T) {
 		t.Fatalf("dropped %v, %v", rows, err)
 	}
 	dir := t.TempDir()
-	if err := grokSearchKeep(dir, rows); err != nil {
+	if err := grok.SearchKeep(dir, rows); err != nil {
 		t.Fatal(err)
 	}
-	if err := grokSearchPut(grokSearchKept(dir)); err != nil {
+	if err := grokSearchPut(grok.SearchKept(dir)); err != nil {
 		t.Fatal(err)
 	}
 	var off int
@@ -358,7 +361,7 @@ func TestGrokSearchRowsComeBackWhole(t *testing.T) {
 	if _, err := db.Exec(`UPDATE session_docs SET content_hash = 'newer' WHERE session_id = ?`, grokMain); err != nil {
 		t.Fatal(err)
 	}
-	if err := grokSearchPut(grokSearchKept(dir)); err != nil {
+	if err := grokSearchPut(grok.SearchKept(dir)); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(`SELECT content_hash FROM session_docs WHERE session_id = ?`, grokMain).Scan(&hash); err != nil || hash != "newer" {

@@ -44,6 +44,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -942,7 +943,7 @@ func writeCodexCarry(home, cwd string, items []carryItem, now time.Time) (CarryR
 	stamp := carryStamp(now, now)
 	lines := [][]byte{jsonLine(o("timestamp", stamp, "type", "session_meta", "payload", o(
 		"session_id", id, "id", id, "timestamp", stamp, "cwd", cwd, "originator", "codex_cli_rs",
-		"cli_version", version, "source", "cli", "model_provider", CodexProviderIn(home))))}
+		"cli_version", version, "source", "cli", "model_provider", codex.ProviderIn(home))))}
 	add := func(at time.Time, typ string, payload ord) {
 		lines = append(lines, jsonLine(o("timestamp", carryStamp(at, now), "type", typ, "payload", payload)))
 	}

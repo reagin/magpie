@@ -47,6 +47,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // SaidHit is one session a search found, and the words round where.
@@ -229,7 +230,7 @@ func (x *saidIndex) open() (*sql.DB, error) {
 			}
 		}
 	}
-	db, err := sql.Open("sqlite", sqliteURL(file, "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"))
+	db, err := sql.Open("sqlite", codexstore.SQLiteURL(file, "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"))
 	if err != nil {
 		return nil, err
 	}

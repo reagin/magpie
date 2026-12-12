@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -142,7 +143,7 @@ func TestRelabelCodexThreadsLongFirstLine(t *testing.T) {
 // A packed thread past 30 days was left on OpenAI by the move of the
 // packed ones, and the Codex app refused it. Every one moves now, a
 // budget a call; the copy a budgeted move keeps goes from the trash after
-// providerTrashKeep, and a move by hand keeps its copy.
+// codex.ProviderTrashKeep, and a move by hand keeps its copy.
 func TestMovePackedCodexThreadsOfAnyAge(t *testing.T) {
 	_, home := manageSetup(t)
 	const id = "019a0000-0000-7000-8000-0000000000b8"
@@ -168,7 +169,7 @@ func TestMovePackedCodexThreadsOfAnyAge(t *testing.T) {
 	if p, _, _ := threadProvider(t, db, id); p != "magpie" {
 		t.Fatalf("row on %q", p)
 	}
-	if p := codexMetaProvider(path + store.ZstSuffix); p != "magpie" {
+	if p := codex.MetaProvider(path + store.ZstSuffix); p != "magpie" {
 		t.Fatalf("file on %q", p)
 	}
 
@@ -180,13 +181,13 @@ func TestMovePackedCodexThreadsOfAnyAge(t *testing.T) {
 	if err != nil || len(byHand) != 1 {
 		t.Fatalf("by hand: %+v %v", byHand, err)
 	}
-	pruneProviderTrash(time.Now().Add(providerTrashKeep - time.Hour))
+	codex.PruneProviderTrash(time.Now().Add(codex.ProviderTrashKeep - time.Hour))
 	for _, dir := range []string{auto, byHand[0].Backup} {
 		if _, err := os.Stat(dir); err != nil {
 			t.Fatalf("%s gone before its time: %v", filepath.Base(dir), err)
 		}
 	}
-	pruneProviderTrash(time.Now().Add(providerTrashKeep + time.Hour))
+	codex.PruneProviderTrash(time.Now().Add(codex.ProviderTrashKeep + time.Hour))
 	if _, err := os.Stat(auto); !os.IsNotExist(err) {
 		t.Fatalf("a budgeted move's copy kept past its time: %v", err)
 	}

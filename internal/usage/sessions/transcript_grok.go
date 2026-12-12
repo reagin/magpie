@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -19,34 +20,6 @@ import (
 // its conversation, so they are read in the order Grok keeps them
 // (#6228)
 
-type grokTranscriptUpdate struct {
-	SessionUpdate string          `json:"sessionUpdate"`
-	Status        string          `json:"status"`
-	ToolCallID    string          `json:"toolCallId"`
-	Title         string          `json:"title"`
-	Kind          string          `json:"kind"`
-	Content       json.RawMessage `json:"content"`
-	RawInput      json.RawMessage `json:"rawInput"`
-	RawOutput     json.RawMessage `json:"rawOutput"`
-	Summary       string          `json:"summary_preview"`
-	Meta          struct {
-		HostTurn    bool `json:"hostTurn"`
-		Hidden      bool `json:"hidden"`
-		Synthetic   bool `json:"synthetic"`
-		IsSynthetic bool `json:"isSynthetic"`
-		IsMeta      bool `json:"isMeta"`
-		Tool        struct {
-			Name string `json:"name"`
-		} `json:"x.ai/tool"`
-	} `json:"_meta"`
-}
-
-type grokTranscriptLine struct {
-	Params struct {
-		Update grokTranscriptUpdate `json:"update"`
-	} `json:"params"`
-}
-
 // grokTranscript is readTranscriptOf's Grok Build reader
 func grokTranscript(path string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	r := grokTranscriptReader{add: add, more: true, names: map[string]string{}}
@@ -54,7 +27,7 @@ func grokTranscript(path string, keep func([]byte) bool, add func(bool, store.Pa
 		if len(bytes.TrimSpace(b)) == 0 || keep != nil && !keep(b) {
 			return true
 		}
-		var l grokTranscriptLine
+		var l grok.TranscriptLine
 		if json.Unmarshal(b, &l) != nil {
 			return true
 		}
@@ -85,7 +58,7 @@ type grokTranscriptReader struct {
 	pending strings.Builder
 }
 
-func (r *grokTranscriptReader) line(u grokTranscriptUpdate) {
+func (r *grokTranscriptReader) line(u grok.TranscriptUpdate) {
 	if u.Meta.Hidden {
 		return
 	}
@@ -109,7 +82,7 @@ func (r *grokTranscriptReader) line(u grokTranscriptUpdate) {
 		}
 		r.emit(store.Part{Role: "assistant", Kind: "tool_use", Name: name, Text: in})
 	case "tool_call_update":
-		if !grokToolFinished(u.Status) {
+		if !grok.ToolFinished(u.Status) {
 			return
 		}
 		r.flush()
@@ -199,16 +172,8 @@ func grokTranscriptArguments(raw json.RawMessage) string {
 	return pretty(raw)
 }
 
-func grokToolFinished(status string) bool {
-	switch status {
-	case "completed", "failed", "error", "cancelled", "canceled":
-		return true
-	}
-	return false
-}
-
 func grokToolTranscriptOutput(content, rawOutput json.RawMessage) string {
-	if out := grokToolContentText(gjson.ParseBytes(content)); out != "" {
+	if out := grok.ToolContentText(gjson.ParseBytes(content)); out != "" {
 		return out
 	}
 	raw := gjson.ParseBytes(rawOutput)
@@ -221,29 +186,4 @@ func grokToolTranscriptOutput(content, rawOutput json.RawMessage) string {
 		return pretty(rawOutput)
 	}
 	return ""
-}
-
-func grokToolContentText(r gjson.Result) string {
-	if r.Type == gjson.String {
-		return r.String()
-	}
-	if r.IsObject() {
-		switch r.Get("type").String() {
-		case "text", "input_text", "output_text":
-			return r.Get("text").String()
-		case "content":
-			return grokToolContentText(r.Get("content"))
-		case "image", "input_image":
-			return "[image]"
-		}
-		return ""
-	}
-	var out []string
-	r.ForEach(func(_, block gjson.Result) bool {
-		if text := grokToolContentText(block); text != "" {
-			out = append(out, text)
-		}
-		return true
-	})
-	return strings.Join(out, "\n")
 }

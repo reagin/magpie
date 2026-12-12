@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // oldTextPrompt is what a prompt's title was read as before: its whole
-// text decoded, then cxPrompt.
+// text decoded, then codex.Prompt.
 func oldTextPrompt(q []byte) string {
-	return cxPrompt(strAt(append([]byte(`,"text":`), q...), store.CxText))
+	return codex.Prompt(strAt(append([]byte(`,"text":`), q...), store.CxText))
 }
 
 // TestCxTextPromptAsTheWholeText holds the head-only read of a prompt
@@ -89,8 +90,8 @@ func TestCxTextPromptAsTheWholeText(t *testing.T) {
 			q = make1()
 		}
 		// as the caller has it: up to its first closing quote
-		q = q[:1+strEnd(q[1:])]
-		want, got := oldTextPrompt(q), cxTextPrompt(q)
+		q = q[:1+codex.StrEnd(q[1:])]
+		want, got := oldTextPrompt(q), codex.TextPrompt(q)
 		if got != want {
 			t.Fatalf("case %d (%d bytes): got %q, want %q", i, len(q), got, want)
 		}
@@ -108,7 +109,7 @@ func TestCxTextPromptAsTheWholeText(t *testing.T) {
 // short one with nothing to unescape is read where it is.
 func TestCxTextPromptDecodesItsHead(t *testing.T) {
 	q, _ := json.Marshal("Fix the build: " + strings.Repeat("log line \"x\" é\n", 280000))
-	if got, want := cxTextPrompt(q), oldTextPrompt(q); got != want || !strings.HasSuffix(got, "…") {
+	if got, want := codex.TextPrompt(q), oldTextPrompt(q); got != want || !strings.HasSuffix(got, "…") {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 	var ms runtime.MemStats
@@ -116,7 +117,7 @@ func TestCxTextPromptDecodesItsHead(t *testing.T) {
 	runtime.ReadMemStats(&ms)
 	before := ms.TotalAlloc
 	for range 10 {
-		cxTextPrompt(q)
+		codex.TextPrompt(q)
 	}
 	runtime.ReadMemStats(&ms)
 	per := (ms.TotalAlloc - before) / 10
@@ -127,7 +128,7 @@ func TestCxTextPromptDecodesItsHead(t *testing.T) {
 	short := []byte(`"` + strings.Repeat("plain words é ", 100) + `"`)
 	words := string(short[1 : len(short)-1])
 	own := testing.AllocsPerRun(20, func() { store.Title(words) })
-	if n := testing.AllocsPerRun(20, func() { cxTextPrompt(short) }); n > own {
+	if n := testing.AllocsPerRun(20, func() { codex.TextPrompt(short) }); n > own {
 		t.Fatalf("a plain prompt's title made %v allocations, want %v, its title's own", n, own)
 	}
 }

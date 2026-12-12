@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -287,8 +288,8 @@ func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) 
 	}
 	price, titles = keptPrice(price), keptTitle(titles)
 	files = antigravityUsage(files)
-	identities := codexIdentitySnapshot(files)
-	taskTitles := codexSubagentTaskTitles(files)
+	identities := codex.IdentitySnapshot(files)
+	taskTitles := codex.SubagentTaskTitles(files)
 	// each session as listed, by key: what native is made of, and what a
 	// range's sessions are summed up from
 	var listed map[string]store.Session
@@ -359,7 +360,7 @@ func appsOf(files []store.File) map[string]string {
 // locks it holds. listed is every session as listed, by key, or nil to
 // assemble the range's own.
 func statsOfRange(days int, today time.Time, files []store.File, copies map[string]string, copied map[string]*store.State,
-	folder map[string]string, listed map[string]store.Session, identities map[string]store.CodexIdentity, taskTitles map[codexTaskTitle]string,
+	folder map[string]string, listed map[string]store.Session, identities map[string]store.CodexIdentity, taskTitles map[codex.TaskTitle]string,
 	price func(string) *catalog.Price, titles func(string) string) Stats {
 	var since time.Time
 	from := ""
@@ -601,8 +602,8 @@ func statsOfRange(days int, today time.Time, files []store.File, copies map[stri
 		if !ok {
 			continue
 		}
-		setSessionCodexIdentity(&s, identities)
-		setSessionCodexTaskTitle(&s, taskTitles)
+		codex.SetSessionIdentity(&s, identities)
+		codex.SetSessionTaskTitle(&s, taskTitles)
 		sum := Summary{Key: key, Agent: cmp.Or(s.App, s.Agent), ID: s.ID, Cwd: cmp.Or(folder[key], s.Cwd), Title: clip(s.Title, titleKept),
 			Nickname: s.Nickname,
 			Last:     s.Last, Role: s.Role, ParentSession: s.ParentSession, RootSession: s.RootSession, Priced: true, Active: sh.active / 1000, Models: []string{}, Days: []int{},
@@ -832,7 +833,7 @@ func conversationsOf(in []*Summary) []*Summary {
 	key := func(agent, id string) string { return agent + "\x00" + id }
 	t := tops(len(in), func(i int) (string, string) {
 		s := in[i]
-		if s.Role != codexRoleSubagent || s.ParentSession == "" {
+		if s.Role != codex.RoleSubagent || s.ParentSession == "" {
 			return key(s.Agent, s.ID), ""
 		}
 		return key(s.Agent, s.ID), key(s.Agent, s.ParentSession)

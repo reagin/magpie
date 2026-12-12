@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 // cxOther is a thread whose rollout is still there: its catalog row stays.
@@ -145,15 +147,15 @@ func TestDeleteForgetsCodexAppCatalog(t *testing.T) {
 // of the app's list when the Sessions page is next read, and Restore
 // still brings it back. The app's non-prod build's codex-dev.db counts.
 func TestTidyCodexCatalogForgetsEarlierDeletes(t *testing.T) {
-	_, codex := manageSetup(t)
-	cxMakeState(t, codex)
+	_, cx := manageSetup(t)
+	cxMakeState(t, cx)
 	tr, err := Delete("codex", mgCX) // no catalog yet: as an older magpie did
 	if err != nil {
 		t.Fatal(err)
 	}
-	db := cxMakeCatalog(t, codex, "codex-dev.db")
-	tidyOnce = sync.Once{}
-	t.Cleanup(func() { tidyOnce = sync.Once{} })
+	db := cxMakeCatalog(t, cx, "codex-dev.db")
+	codex.TidyOnce = sync.Once{}
+	t.Cleanup(func() { codex.TidyOnce = sync.Once{} })
 	TidyCodexCatalog()
 	if _, _, ok := cxRow(t, db, "local", mgCX); ok {
 		t.Fatal("the earlier delete is still in the Codex app's list")

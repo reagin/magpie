@@ -16,6 +16,8 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -142,20 +144,20 @@ func agentCounts(all []store.File) []AgentCount {
 	copies := ccCopies(all)
 	// a Codex subagent thread whose parent is gone is no row
 	// (keptSubagents), from the parses kept
-	var codex []store.File
+	var cx []store.File
 	for _, f := range all {
 		if f.Agent == "codex" {
-			codex = append(codex, f)
+			cx = append(cx, f)
 		}
 	}
 	var orphans, nested map[string]bool
-	if len(codex) > 0 {
-		identities := codexIdentitySnapshot(codex)
+	if len(cx) > 0 {
+		identities := codex.IdentitySnapshot(cx)
 		parents := map[string]string{}
-		for _, f := range codex {
+		for _, f := range cx {
 			id := strings.TrimPrefix(f.Key, "codex:")
 			parents[id] = ""
-			if i, ok := identities[id]; ok && i.Role == codexRoleSubagent {
+			if i, ok := identities[id]; ok && i.Role == codex.RoleSubagent {
 				parents[id] = i.ParentSession
 			}
 		}
@@ -395,10 +397,10 @@ func listAgentWith(agent string, all []store.File, quick bool) []Managed {
 	}
 	groups := byKey(mine, nil)
 	identities := map[string]store.CodexIdentity(nil)
-	taskTitles := map[codexTaskTitle]string(nil)
+	taskTitles := map[codex.TaskTitle]string(nil)
 	if agent == "codex" {
-		identities = codexIdentitySnapshot(mine)
-		taskTitles = codexSubagentTaskTitles(mine)
+		identities = codex.IdentitySnapshot(mine)
+		taskTitles = codex.SubagentTaskTitles(mine)
 	}
 	copies, branches := ccFamily(mine)
 	copyIDs := copiesByKeeper(copies, groups)
@@ -411,8 +413,8 @@ func listAgentWith(agent string, all []store.File, quick bool) []Managed {
 		s, _ := assemble(fs, price, titles)
 		s.Copies = copyIDs[k]
 		setBranch(&s, branches[k], groups)
-		setSessionCodexIdentity(&s, identities)
-		setSessionCodexTaskTitle(&s, taskTitles)
+		codex.SetSessionIdentity(&s, identities)
+		codex.SetSessionTaskTitle(&s, taskTitles)
 		listed(&s)
 		// a WSL distro's too (TJHHHH): moved out over \\wsl.localhost
 		m := Managed{Session: s, Files: len(fs)}
@@ -453,7 +455,7 @@ func keptSubagents(out []Managed) []Managed {
 	parents := make(map[string]string, len(out))
 	for _, m := range out {
 		parents[m.ID] = ""
-		if m.Role == codexRoleSubagent {
+		if m.Role == codex.RoleSubagent {
 			parents[m.ID] = m.ParentSession
 		}
 	}
@@ -523,7 +525,7 @@ type Trashed struct {
 	Forgot bool `json:"forgot,omitempty"`
 	// CodexCatalog: a Codex thread's rows in the Codex app's catalog,
 	// taken out with it and put back on Restore (codex_catalog.go)
-	CodexCatalog []codexCatalogRow `json:"codex_catalog,omitempty"`
+	CodexCatalog []codex.CatalogRow `json:"codex_catalog,omitempty"`
 	// KeptCalls: the month files its calls' numbers were kept in
 	// (kept_calls.go), "<agent>/<YYYY-MM>", taken out of on Restore
 	KeptCalls []string `json:"kept_calls,omitempty"`
@@ -634,7 +636,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	// going, a subagent's under its own id: those rows go before a file
 	// does, so a delete that can't take them out moves nothing and the
 	// session is whole rather than gone from the list and found by search
-	var grokRows []grokSearchRow
+	var grokRows []grok.SearchRow
 	if agent == "grok" {
 		var err error
 		if grokRows, err = grokSearchRowsDrop(append([]string{id}, subIDs(fs, id)...)); err != nil {
@@ -666,7 +668,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 		undone()
 		return Trashed{}, err
 	}
-	if err := grokSearchKeep(dir, grokRows); err != nil {
+	if err := grok.SearchKeep(dir, grokRows); err != nil {
 		os.RemoveAll(dir)
 		undone()
 		return Trashed{}, err
@@ -785,7 +787,7 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 		// one), so each moves whole as well. What the cwd's folder holds
 		// for every session there (prompt_history.jsonl) stays.
 		for _, f := range fs {
-			if d := filepath.Dir(f.Path); !contains(out, d) {
+			if d := filepath.Dir(f.Path); !slices.Contains(out, d) {
 				add(d)
 			}
 		}
@@ -1104,11 +1106,11 @@ func Restore(key string) (Trashed, error) {
 	// the Codex app lists it again: it wouldn't take in a thread that old
 	// by itself
 	if t.Agent == "codex" && len(t.CodexCatalog) > 0 {
-		restoreCodexCatalog(t.CodexCatalog)
+		codex.RestoreCatalog(t.CodexCatalog)
 	}
 	// Grok Build's search finds it again
 	if t.Agent == "grok" {
-		grokSearchPut(grokSearchKept(dir))
+		grokSearchPut(grok.SearchKept(dir))
 	}
 	// its files count its calls again
 	if err := unkeepTrash(t.Key, t.KeptCalls); err != nil {

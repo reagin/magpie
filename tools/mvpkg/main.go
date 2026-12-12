@@ -35,6 +35,7 @@ import (
 	"go/types"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -201,7 +202,8 @@ func main() {
 		fail("the package doesn't type-check")
 	}
 	fset, info := pkg.Fset, pkg.TypesInfo
-	newPath := pkg.PkgPath + "/" + *to
+	// to may name a sibling (../store): the path is cleaned
+	newPath := path.Clean(pkg.PkgPath + "/" + *to)
 	fileOf := func(pos token.Pos) string { return fset.Position(pos).Filename }
 	isTest := func(f string) bool { return strings.HasSuffix(f, "_test.go") }
 	scope := pkg.Types.Scope()

@@ -39,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -728,8 +729,8 @@ func listCodexFiles() []store.File {
 	// Cindy is copied from its Codex home into Cindy's, under the same
 	// name (Cindy's copyExternalRolloutAtomically), and a copy that holds
 	// no more than the user's own is the user's own; one Cindy went on
-	// with holds the copied calls and is kept for them (distinctCodexFiles)
-	return distinctCodexFiles(distinctPaths(concatKept("codex", append(lists, cindy...)...)))
+	// with holds the copied calls and is kept for them (codex.DistinctFiles)
+	return codex.DistinctFiles(distinctPaths(concatKept("codex", append(lists, cindy...)...)))
 }
 
 // CodexDirs are every Codex folder of the user's, CodexDir first.
@@ -812,7 +813,7 @@ func codexFilesIn(dir string) []store.File {
 	if slices.ContainsFunc(out, twin) {
 		out = slices.DeleteFunc(slices.Clone(out), twin)
 	}
-	return distinctCodexFiles(out)
+	return codex.DistinctFiles(out)
 }
 
 // rolloutsListed is how many rollouts each root's last listing found.
@@ -1646,8 +1647,8 @@ func listing(limit, made int) ([]store.Session, int, bool) {
 	// the keys are not truncated yet: assemble below drops an empty
 	// session, and a nonempty one must take its place rather than the
 	// page going short - an empty file is not a session (#1320)
-	identities := codexIdentitySnapshot(files)
-	taskTitles := codexSubagentTaskTitles(files)
+	identities := codex.IdentitySnapshot(files)
+	taskTitles := codex.SubagentTaskTitles(files)
 
 	copies, branches := ccFamily(files)
 	copyIDs := copiesByKeeper(copies, groups)
@@ -1661,8 +1662,8 @@ func listing(limit, made int) ([]store.Session, int, bool) {
 		if s, ok := assemble(groups[k], price, titles); ok {
 			s.Copies = copyIDs[k]
 			setBranch(&s, branches[k], groups)
-			setSessionCodexIdentity(&s, identities)
-			setSessionCodexTaskTitle(&s, taskTitles)
+			codex.SetSessionIdentity(&s, identities)
+			codex.SetSessionTaskTitle(&s, taskTitles)
 			out = append(out, s)
 			if len(out) == limit {
 				break
@@ -2725,18 +2726,18 @@ func Titles(keys []string) map[string]string {
 		return out
 	}
 	refresh(fs, files)
-	parents := codexTaskParentFiles(fs, files)
+	parents := codex.TaskParentFiles(fs, files)
 	if len(parents) > 0 {
 		refresh(parents, files)
 	}
 	titleFiles := append(append([]store.File(nil), fs...), parents...)
-	taskTitles := codexSubagentTaskTitles(titleFiles)
-	identities := codexIdentitySnapshot(fs)
+	taskTitles := codex.SubagentTaskTitles(titleFiles)
+	identities := codex.IdentitySnapshot(fs)
 	price, titles := pricer(), codexTitleOf()
 	for k, g := range groups {
 		if s, ok := assembleListed(g, price, titles); ok {
-			setSessionCodexIdentity(&s, identities)
-			setSessionCodexTaskTitle(&s, taskTitles)
+			codex.SetSessionIdentity(&s, identities)
+			codex.SetSessionTaskTitle(&s, taskTitles)
 			if s.Title == "" {
 				continue
 			}
@@ -2798,7 +2799,7 @@ func get(key string) (s store.Session, ok, found bool) {
 		return store.Session{}, false, false
 	}
 	var identities map[string]store.CodexIdentity
-	var taskTitles map[codexTaskTitle]string
+	var taskTitles map[codex.TaskTitle]string
 	if strings.HasPrefix(key, "codex:") {
 		var codexFiles []store.File
 		for _, f := range files {
@@ -2807,8 +2808,8 @@ func get(key string) (s store.Session, ok, found bool) {
 			}
 		}
 		refresh(codexFiles, files)
-		identities = codexIdentitySnapshot(codexFiles)
-		taskTitles = codexSubagentTaskTitles(codexFiles)
+		identities = codex.IdentitySnapshot(codexFiles)
+		taskTitles = codex.SubagentTaskTitles(codexFiles)
 	} else if fs[0].Agent == "antigravity" {
 		var databases []store.File
 		for _, f := range files {
@@ -2822,8 +2823,8 @@ func get(key string) (s store.Session, ok, found bool) {
 		refresh(fs, files)
 	}
 	s, ok = assemble(fs, pricer(), codexTitleOf())
-	setSessionCodexIdentity(&s, identities)
-	setSessionCodexTaskTitle(&s, taskTitles)
+	codex.SetSessionIdentity(&s, identities)
+	codex.SetSessionTaskTitle(&s, taskTitles)
 	if parserFor(fs[0].Agent).claude {
 		// judged with the files of its agent cache has read, as the
 		// listing judges them

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -29,7 +30,7 @@ type callRevisions struct {
 	CompactMs   int64
 	Window      []store.ClaudeWindowEntry
 	CX          *cxRun
-	CXVersion   int // codexWindowVersion
+	CXVersion   int // codex.WindowVersion
 }
 
 func callRevisionsPath(path string) string {
@@ -45,7 +46,7 @@ func writeCallRevisions(st *callFile) {
 	case st.Claude != nil:
 		r.Window = st.Claude.Window()
 	case codexCallsKept(st):
-		r.CX, r.CXVersion = st.CX, codexWindowVersion
+		r.CX, r.CXVersion = st.CX, codex.WindowVersion
 	default:
 		_ = os.Remove(path)
 		return
@@ -77,8 +78,8 @@ func withCallRevisions(old *callFile) *callFile {
 	if old == nil || old.ContentHash == (store.Digest{}) {
 		return old
 	}
-	codex := old.Agent == "codex" && (old.CX == nil || old.CX.Usage == nil)
-	if !codex && (old.Claude != nil || !ccCallAgent(old.Agent)) {
+	cx := old.Agent == "codex" && (old.CX == nil || old.CX.Usage == nil)
+	if !cx && (old.Claude != nil || !ccCallAgent(old.Agent)) {
 		return old
 	}
 	data, err := os.ReadFile(callRevisionsPath(old.Path))
@@ -97,8 +98,8 @@ func withCallRevisions(old *callFile) *callFile {
 		return old
 	}
 	c := *old
-	if codex {
-		if r.CX == nil || r.CX.Usage == nil || r.CXVersion != codexWindowVersion {
+	if cx {
+		if r.CX == nil || r.CX.Usage == nil || r.CXVersion != codex.WindowVersion {
 			return old
 		}
 		c.CX = r.CX

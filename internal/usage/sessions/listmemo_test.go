@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -122,8 +123,8 @@ func TestGrokListingReadsOnlyChangedSummaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &readCounter{n: map[string]int{}}
-	grokSummaryHook = c.saw
-	t.Cleanup(func() { grokSummaryHook = nil })
+	grok.SummaryHook = c.saw
+	t.Cleanup(func() { grok.SummaryHook = nil })
 
 	fs := grokFiles()
 	if n := c.take(); n[summary] != 1 || len(n) < 2 {

@@ -18,6 +18,8 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/platform/desktopdir"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -63,7 +65,7 @@ type callFile struct {
 	// dsh
 	Dsh *store.DshCarry
 	// Grok Build
-	Grok *grokCallCarry
+	Grok *grok.CallCarry
 	// WorkBuddy, WorkBuddy AI and CodeBuddy Code
 	Buddy *buddyCallCarry
 }
@@ -1272,7 +1274,7 @@ func codexCallLine(st *callFile, b []byte) {
 	// what the model is given: the prompt, a tool's output
 	compacted := string(store.TypeAfterBytes(b[:min(len(b), 1024)], store.CxType)) == "compacted"
 	if compacted {
-		st.codexChanged(r.Usage.Compacted(tsAt(b, false), r.Model, cxCompactionIn(b)))
+		st.codexChanged(r.Usage.Compacted(tsAt(b, false), r.Model, codex.CompactionIn(b)))
 		return
 	}
 	m := cxMarksOf(b)
@@ -1403,7 +1405,7 @@ func (st *callFile) codexChanged(change *store.CodexChange) {
 	if threadID == "" && !v.ThreadIDConflict {
 		threadID = r.ThreadID
 	}
-	c := store.Call{Time: v.At, Agent: "codex", Session: r.Session, ThreadID: threadID, Model: v.Model, Tokens: spent(v.Usage.Raw()), ResponseID: v.ResponseID,
+	c := store.Call{Time: v.At, Agent: "codex", Session: r.Session, ThreadID: threadID, Model: v.Model, Tokens: codex.Spent(v.Usage.Raw()), ResponseID: v.ResponseID,
 		Upstream: context.Upstream, AccountID: r.AccountID, UserID: r.UserID, Reasoning: v.Usage.Reasoning, Effort: context.Effort, Compaction: v.Compaction, Cwd: context.Cwd, File: st.Path, From: r.LastEnd, To: st.End}
 	if c.Session == "" {
 		c.Session = r.Session

@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
 	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -189,12 +190,12 @@ func TestPortCodexRolloutsOnlyReadsWhatHasNothingToChange(t *testing.T) {
 			lines := []string{all[0], all[1], long, all[5], all[6]}
 			home, path := portHome(t, lines, zst)
 			before, _ := os.ReadFile(path)
-			was := rolloutWrites.Load()
+			was := codex.RolloutWrites.Load()
 			res, err := PortCodexRollouts(context.Background(), home)
 			if err != nil || !res.Done || len(res.Rewritten) != 0 {
 				t.Fatalf("pass: %+v, %v", res, err)
 			}
-			if n := rolloutWrites.Load() - was; n != 0 {
+			if n := codex.RolloutWrites.Load() - was; n != 0 {
 				t.Errorf("%d rollouts written out for nothing", n)
 			}
 			if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
@@ -233,14 +234,14 @@ func TestPortCodexRolloutsLeavesAnOpenThread(t *testing.T) {
 	}
 	// nor written out to be thrown away, pass after pass, while a Codex
 	// has it open for hours (plugins#1747)
-	was := rolloutWrites.Load()
+	was := codex.RolloutWrites.Load()
 	for pass := range 2 {
 		res, err := PortCodexRollouts(context.Background(), home)
 		if err != nil || len(res.Held) != 1 || len(res.Rewritten) != 0 {
 			t.Fatalf("pass %d with the thread open: %+v, %v", pass, res, err)
 		}
 	}
-	if n := rolloutWrites.Load() - was; n != 0 {
+	if n := codex.RolloutWrites.Load() - was; n != 0 {
 		t.Fatalf("%d rollouts written out while a Codex had the thread open", n)
 	}
 	if b, _ := os.ReadFile(path); !bytes.Equal(b, orig) {
@@ -277,12 +278,12 @@ func TestPortLineLeavesOthers(t *testing.T) {
 		`{"type":"response_item","payload":{"type":"reasoning","encrypted_content":"magpie1:xyz"}}` + "\n",
 		`not json magpie1:` + "\n",
 	} {
-		if got, ok := portLine([]byte(l)); ok || string(got) != l {
+		if got, ok := codex.PortLine([]byte(l)); ok || string(got) != l {
 			t.Errorf("%q became %q", l, got)
 		}
 	}
 	l := `{"type":"response_item","payload":{"type":"compaction_summary","encrypted_content":"` + codexsummary.Encrypted("x") + `"}}` + "\r\n"
-	got, ok := portLine([]byte(l))
+	got, ok := codex.PortLine([]byte(l))
 	if !ok || !bytes.HasSuffix(got, []byte("}\r\n")) || bytes.Contains(got, []byte("magpie1:")) {
 		t.Errorf("compaction_summary: %q", got)
 	}
@@ -298,7 +299,7 @@ func TestPortLineDropsClaudeBlocks(t *testing.T) {
 		`{"type":"response_item","payload":{"type":"reasoning","summary":[],"encrypted_content":"gAAAAopenai"}}` + "\n",
 		`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"` + sealed + `"}]}}` + "\n",
 	} {
-		if got, ok := portLine([]byte(l)); ok || string(got) != l {
+		if got, ok := codex.PortLine([]byte(l)); ok || string(got) != l {
 			t.Errorf("%q became %q", l, got)
 		}
 	}
@@ -306,7 +307,7 @@ func TestPortLineDropsClaudeBlocks(t *testing.T) {
 		`{"type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"hm"}],"encrypted_content":"` + sealed + `"}}` + "\n",
 		`{"type":"compacted","payload":{"message":"","replacement_history":[{"type":"reasoning","summary":[],"encrypted_content":"` + sealed + `"}]}}` + "\n",
 	} {
-		got, ok := portLine([]byte(l))
+		got, ok := codex.PortLine([]byte(l))
 		if !ok || bytes.Contains(got, []byte(claudeseal.Mark)) || bytes.Contains(got, []byte("encrypted_content")) || !bytes.Contains(got, []byte(`"reasoning"`)) {
 			t.Errorf("%q became %q", l, got)
 		}
@@ -399,7 +400,7 @@ func TestPortCodexRolloutsKeepsBytePlaces(t *testing.T) {
 func TestPortCodexRolloutsLongerLine(t *testing.T) {
 	for _, c := range []struct{ name, summary, want string }{
 		{"short", "short", "short"},
-		{"cut", "keep this" + strings.Repeat(`"`, 3000) + "the end", shortHeading + "\nkeep this"},
+		{"cut", "keep this" + strings.Repeat(`"`, 3000) + "the end", codex.ShortHeading + "\nkeep this"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lines := portRolloutLines(c.summary)
@@ -442,12 +443,12 @@ func TestPortCodexRolloutsLongerLine(t *testing.T) {
 // it: it is retired as a type Codex never sends, never left to be sent.
 func TestFitShorterRetires(t *testing.T) {
 	line := []byte(`{"timestamp":"2026-10-20T07:40:02.551Z","type":"response_item","payload":{"type":"compaction","encrypted_content":"` + codexsummary.Encrypted("ok") + `"}}` + "\n")
-	out, ok := fitShorter(line, false)
+	out, ok := codex.FitShorter(line, false)
 	if !ok || len(out) != len(line) {
 		t.Fatalf("got %q, %v", out, ok)
 	}
-	if got := gjson.GetBytes(out, "payload.type").String(); got != retiredItem {
-		t.Errorf("type %q, want %q: %s", got, retiredItem, out)
+	if got := gjson.GetBytes(out, "payload.type").String(); got != codex.RetiredItem {
+		t.Errorf("type %q, want %q: %s", got, codex.RetiredItem, out)
 	}
 	if gjson.GetBytes(out, "timestamp").String() != "2026-10-20T07:40:02.551Z" {
 		t.Errorf("the line's head changed: %s", out)
@@ -500,12 +501,12 @@ func TestPortCodexRolloutsRefitsOnce(t *testing.T) {
 	lines := portRolloutLines("short")
 	lines[0] = strings.Replace(lines[0], `"model_provider":"openai"`, `"model_provider":"openai","history_mode":"paginated"`, 1)
 	home, path := portHome(t, lines, false)
-	st := codexPortState{Homes: map[string]codexPortHome{filepath.Clean(home): {Since: time.Now(), Lineage: true}}}
+	st := codex.PortState{Homes: map[string]codex.PortHome{filepath.Clean(home): {Since: time.Now(), Lineage: true}}}
 	b, _ := json.Marshal(st)
-	if err := os.MkdirAll(filepath.Dir(codexPortPath()), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(codex.PortPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(codexPortPath(), b, 0o600); err != nil {
+	if err := os.WriteFile(codex.PortPath(), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	res, err := PortCodexRollouts(context.Background(), home)

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // DeepSeek Harness's calls, read as its session summaries are (dsh.go): an
@@ -129,7 +128,7 @@ func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
 	if u == nil {
 		return store.Call{}, false
 	}
-	at := opencodestore.UnixMilli(e.Time)
+	at := store.UnixMilli(e.Time)
 	if at.IsZero() {
 		return store.Call{}, false
 	}

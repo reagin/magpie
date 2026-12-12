@@ -9,7 +9,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The Codex app (ChatGPT.app's Codex, 26.x) lists conversations from a
@@ -47,7 +46,7 @@ func codexGoneThreads(home string) map[string]bool {
 		roots = append(roots, filepath.Join(h, "sessions"), filepath.Join(h, "archived_sessions"))
 	}
 	for _, p := range codexStateDBs(home) {
-		db, err := sql.Open("sqlite", codexstore.SQLiteURL(p, "mode=ro&_pragma=busy_timeout(2000)"))
+		db, err := sql.Open("sqlite", store.SQLiteURL(p, "mode=ro&_pragma=busy_timeout(2000)"))
 		if err != nil {
 			continue
 		}

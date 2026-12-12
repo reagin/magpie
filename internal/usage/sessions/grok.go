@@ -17,8 +17,6 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Grok Build keeps a session in a folder of its own under its sessions
@@ -51,7 +49,7 @@ import (
 // GrokDir is Grok Build's folder: $GROK_HOME, else ~/.grok.
 func GrokDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("GROK_HOME")); d != "" {
-		return pistore.ExpandHome(d)
+		return store.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".grok")
@@ -287,7 +285,7 @@ func grokSlashSkill(cwd, text string) string {
 	}
 	bases = append(bases, GrokDir(), filepath.Join(GrokDir(), "bundled"))
 	for _, b := range bases {
-		if opencodestore.FileExists(filepath.Join(b, "skills", name, "SKILL.md")) || opencodestore.FileExists(filepath.Join(b, "commands", name+".md")) {
+		if store.FileExists(filepath.Join(b, "skills", name, "SKILL.md")) || store.FileExists(filepath.Join(b, "commands", name+".md")) {
 			return name
 		}
 	}
@@ -311,7 +309,7 @@ func numTS(b []byte) time.Time {
 		return time.Time{}
 	}
 	if n > 1e11 {
-		return opencodestore.UnixMilli(n)
+		return store.UnixMilli(n)
 	}
 	return time.Unix(n, 0)
 }

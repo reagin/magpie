@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/droid"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
@@ -309,7 +310,7 @@ func Found() []string {
 	add("workbuddy-ai", filepath.Join(workbuddy.AIDir(), "projects"))
 	add("codebuddy", filepath.Join(workbuddy.CodeBuddyDir(), "projects"))
 	add("omp", filepath.Join(OmpDir(), "sessions"))
-	add("droid", filepath.Join(FactoryDir(), "sessions"))
+	add("droid", filepath.Join(droid.FactoryDir(), "sessions"))
 	add("cursor", filepath.Join(cursor.Dir(), "chats"), filepath.Join(cursor.DataDir(), "projects"), cursor.EditorDB())
 	add("hermes", HermesDirs()...)
 	add("alma", almaDB())

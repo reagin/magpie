@@ -8,7 +8,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -37,7 +36,7 @@ func zcodeCallFiles() []store.File {
 		return nil
 	}
 	path := zcode.DB()
-	if !opencodestore.FileExists(path) {
+	if !store.FileExists(path) {
 		return nil
 	}
 	stamp := opencode.Stamp(path)

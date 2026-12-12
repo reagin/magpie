@@ -9,7 +9,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A write to one Hermes session moves the whole store's revision. Only that
@@ -126,7 +125,7 @@ func TestHermesStoreResolvedOncePerListing(t *testing.T) {
 	t.Cleanup(func() { hermes.CanonicalHook = nil })
 	store.Mu.Lock()
 	files := hermesFiles()
-	opencodestore.CloseDBs()
+	store.CloseDBs()
 	store.Mu.Unlock()
 	if len(files) != 10 {
 		t.Fatalf("%d files, want 10", len(files))

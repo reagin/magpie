@@ -15,7 +15,6 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -211,7 +210,7 @@ func BenchmarkZCodeTitleStamps(b *testing.B) {
 			tx.Exec(`INSERT INTO message VALUES(?, ?, ?, '{}')`, fmt.Sprintf("m_%d_%d", i, j), sid, int64(1700000000000+j*1000))
 		}
 		key := "zcode:" + sid
-		files[i] = store.File{Agent: "zcode", Key: key, Path: p + "#" + sid, Mod: store.ModOf(opencodestore.UnixMilli(1700000000000)), More: &store.FileMore{SID: sid, Oc: zcode.DBStore{DBStore: opencode.DBStore{DB: db}}}}
+		files[i] = store.File{Agent: "zcode", Key: key, Path: p + "#" + sid, Mod: store.ModOf(store.UnixMilli(1700000000000)), More: &store.FileMore{SID: sid, Oc: zcode.DBStore{DBStore: opencode.DBStore{DB: db}}}}
 		want[key] = true
 	}
 	tx.Commit()
@@ -317,7 +316,7 @@ func BenchmarkHermesFiles(b *testing.B) {
 	}
 	tx.Commit()
 	db.Close()
-	b.Cleanup(func() { opencodestore.CloseDBs() })
+	b.Cleanup(func() { store.CloseDBs() })
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {

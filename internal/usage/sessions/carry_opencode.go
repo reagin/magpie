@@ -39,7 +39,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ---- reading OpenCode
@@ -50,7 +49,7 @@ func openCodeCarryItems(s store.Session) ([]carryItem, error) {
 	store.ChangeMu.RLock()
 	defer store.ChangeMu.RUnlock()
 	store.Mu.Lock()
-	release := opencodestore.UseDBs()
+	release := store.UseDBs()
 	files := openCodeFiles()
 	store.Mu.Unlock()
 	defer func() {
@@ -141,7 +140,7 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 		if json.Unmarshal(raw, &m) != nil {
 			continue
 		}
-		at := opencodestore.UnixMilli(m.Time.Created)
+		at := store.UnixMilli(m.Time.Created)
 		switch typ {
 		case "user":
 			it := carryItem{Kind: "user", Text: m.Text, Time: at}
@@ -215,7 +214,7 @@ func ocV1CarryItems(oc store.OcStore, sid string) []carryItem {
 	var items []carryItem
 	n := 0
 	for _, m := range messages {
-		at := opencodestore.UnixMilli(m.Time.Created)
+		at := store.UnixMilli(m.Time.Created)
 		user := carryItem{Kind: "user", Time: at}
 		var words []string
 		var said []carryItem

@@ -23,7 +23,6 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	claudestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
@@ -800,46 +799,46 @@ func ccReplyHead(b []byte) bool {
 // read of a 21 GB history made 82 MB of those lines and 27 MB of copies
 // of their content, which nothing kept (#2278).
 func scanClaudeCall(b []byte, l *ccCall) bool {
-	i := claudestore.SkipJSONSpace(b, 0)
+	i := store.SkipJSONSpace(b, 0)
 	if i >= len(b) || b[i] != '{' {
 		return false
 	}
-	i = claudestore.SkipJSONSpace(b, i+1)
+	i = store.SkipJSONSpace(b, i+1)
 	if i < len(b) && b[i] == '}' {
-		return claudestore.SkipJSONSpace(b, i+1) == len(b)
+		return store.SkipJSONSpace(b, i+1) == len(b)
 	}
 	seenMsg := false
 	for {
-		key, next, ok := claudestore.ScanPlainJSONKey(b, i)
+		key, next, ok := store.ScanPlainJSONKey(b, i)
 		if !ok {
 			return false
 		}
-		i = claudestore.SkipJSONSpace(b, next)
+		i = store.SkipJSONSpace(b, next)
 		if i >= len(b) || b[i] != ':' {
 			return false
 		}
-		i = claudestore.SkipJSONSpace(b, i+1)
+		i = store.SkipJSONSpace(b, i+1)
 		switch string(key) {
 		case "uuid":
-			i, ok = claudestore.ParseStrictJSONString(b, i, false, &l.UUID)
+			i, ok = store.ParseStrictJSONString(b, i, false, &l.UUID)
 		case "type":
-			i, ok = claudestore.ParseStrictJSONString(b, i, false, &l.Type)
+			i, ok = store.ParseStrictJSONString(b, i, false, &l.Type)
 		case "timestamp":
-			i, ok = claudestore.ParseStrictJSONString(b, i, false, &l.Time)
+			i, ok = store.ParseStrictJSONString(b, i, false, &l.Time)
 		case "sessionId":
-			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.SessionID))
+			i, ok = store.ParseStrictJSONString(b, i, true, (*string)(&l.SessionID))
 		case "requestId":
-			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.RequestID))
+			i, ok = store.ParseStrictJSONString(b, i, true, (*string)(&l.RequestID))
 		case "cwd":
-			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Cwd))
+			i, ok = store.ParseStrictJSONString(b, i, true, (*string)(&l.Cwd))
 		case "entrypoint":
-			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Entrypoint))
+			i, ok = store.ParseStrictJSONString(b, i, true, (*string)(&l.Entrypoint))
 		case "error":
-			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Error))
+			i, ok = store.ParseStrictJSONString(b, i, true, (*string)(&l.Error))
 		case "effort":
-			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.Effort))
+			i, ok = store.ParseStrictJSONString(b, i, true, (*string)(&l.Effort))
 		case "perTurnEffort":
-			i, ok = claudestore.ParseStrictJSONString(b, i, true, (*string)(&l.PerTurn))
+			i, ok = store.ParseStrictJSONString(b, i, true, (*string)(&l.PerTurn))
 		case "isApiErrorMessage":
 			switch {
 			case i+4 <= len(b) && string(b[i:i+4]) == "true":
@@ -868,29 +867,29 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 			if b[i] != '{' {
 				return false
 			}
-			i = claudestore.SkipJSONSpace(b, i+1)
+			i = store.SkipJSONSpace(b, i+1)
 			if i < len(b) && b[i] == '}' {
 				i++
 				break
 			}
 			seenUsage := false
 			for {
-				mk, mn, mok := claudestore.ScanPlainJSONKey(b, i)
+				mk, mn, mok := store.ScanPlainJSONKey(b, i)
 				if !mok {
 					return false
 				}
-				i = claudestore.SkipJSONSpace(b, mn)
+				i = store.SkipJSONSpace(b, mn)
 				if i >= len(b) || b[i] != ':' {
 					return false
 				}
-				i = claudestore.SkipJSONSpace(b, i+1)
+				i = store.SkipJSONSpace(b, i+1)
 				switch string(mk) {
 				case "id":
-					i, mok = claudestore.ParseStrictJSONString(b, i, false, &l.Message.ID)
+					i, mok = store.ParseStrictJSONString(b, i, false, &l.Message.ID)
 				case "model":
-					i, mok = claudestore.ParseStrictJSONString(b, i, false, &l.Message.Model)
+					i, mok = store.ParseStrictJSONString(b, i, false, &l.Message.Model)
 				case "content":
-					i, mok = claudestore.SkipJSONValue(b, i)
+					i, mok = store.SkipJSONValue(b, i)
 				case "usage":
 					if seenUsage || i >= len(b) {
 						return false
@@ -907,7 +906,7 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 					if b[i] != '{' {
 						return false
 					}
-					uEnd, uok := claudestore.SkipJSONValue(b, i)
+					uEnd, uok := store.SkipJSONValue(b, i)
 					if !uok {
 						return false
 					}
@@ -932,20 +931,20 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 					}
 					i = uEnd
 				default:
-					if claudestore.EqFoldASCIIStr(mk, "id") || claudestore.EqFoldASCIIStr(mk, "model") || claudestore.EqFoldASCIIStr(mk, "usage") || claudestore.EqFoldASCIIStr(mk, "content") {
+					if store.EqFoldASCIIStr(mk, "id") || store.EqFoldASCIIStr(mk, "model") || store.EqFoldASCIIStr(mk, "usage") || store.EqFoldASCIIStr(mk, "content") {
 						return false
 					}
-					i, mok = claudestore.SkipStrictJSONVal(b, i, 2)
+					i, mok = store.SkipStrictJSONVal(b, i, 2)
 				}
 				if !mok {
 					return false
 				}
-				i = claudestore.SkipJSONSpace(b, i)
+				i = store.SkipJSONSpace(b, i)
 				if i >= len(b) {
 					return false
 				}
 				if b[i] == ',' {
-					i = claudestore.SkipJSONSpace(b, i+1)
+					i = store.SkipJSONSpace(b, i+1)
 					continue
 				}
 				if b[i] == '}' {
@@ -955,27 +954,27 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 				return false
 			}
 		default:
-			if claudestore.EqFoldASCIIStr(key, "uuid") || claudestore.EqFoldASCIIStr(key, "type") || claudestore.EqFoldASCIIStr(key, "timestamp") ||
-				claudestore.EqFoldASCIIStr(key, "sessionId") || claudestore.EqFoldASCIIStr(key, "requestId") || claudestore.EqFoldASCIIStr(key, "cwd") ||
-				claudestore.EqFoldASCIIStr(key, "entrypoint") || claudestore.EqFoldASCIIStr(key, "isApiErrorMessage") || claudestore.EqFoldASCIIStr(key, "error") ||
-				claudestore.EqFoldASCIIStr(key, "effort") || claudestore.EqFoldASCIIStr(key, "perTurnEffort") || claudestore.EqFoldASCIIStr(key, "message") {
+			if store.EqFoldASCIIStr(key, "uuid") || store.EqFoldASCIIStr(key, "type") || store.EqFoldASCIIStr(key, "timestamp") ||
+				store.EqFoldASCIIStr(key, "sessionId") || store.EqFoldASCIIStr(key, "requestId") || store.EqFoldASCIIStr(key, "cwd") ||
+				store.EqFoldASCIIStr(key, "entrypoint") || store.EqFoldASCIIStr(key, "isApiErrorMessage") || store.EqFoldASCIIStr(key, "error") ||
+				store.EqFoldASCIIStr(key, "effort") || store.EqFoldASCIIStr(key, "perTurnEffort") || store.EqFoldASCIIStr(key, "message") {
 				return false
 			}
-			i, ok = claudestore.SkipStrictJSONVal(b, i, 1)
+			i, ok = store.SkipStrictJSONVal(b, i, 1)
 		}
 		if !ok {
 			return false
 		}
-		i = claudestore.SkipJSONSpace(b, i)
+		i = store.SkipJSONSpace(b, i)
 		if i >= len(b) {
 			return false
 		}
 		if b[i] == ',' {
-			i = claudestore.SkipJSONSpace(b, i+1)
+			i = store.SkipJSONSpace(b, i+1)
 			continue
 		}
 		if b[i] == '}' {
-			return claudestore.SkipJSONSpace(b, i+1) == len(b)
+			return store.SkipJSONSpace(b, i+1) == len(b)
 		}
 		return false
 	}

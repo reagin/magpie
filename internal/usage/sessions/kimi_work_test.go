@@ -11,7 +11,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	kimistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The config.toml Daimon writes for its Kimi Code runtime, as Kimi 3.2.27's
@@ -127,7 +126,7 @@ func TestLoopbackURL(t *testing.T) {
 		"https://api.kimi.com/coding/v1": false,
 		"":                               false,
 	} {
-		if kimistore.LoopbackURL(s) != want {
+		if store.LoopbackURL(s) != want {
 			t.Errorf("loopbackURL(%q) = %v", s, !want)
 		}
 	}

@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/droid"
 )
 
 // Factory Droid's skills (MaxMooreMy on X: "droid 也能帮忙修复下吗",
@@ -73,7 +75,7 @@ func TestDroidSlashSkills(t *testing.T) {
 		// a name cut short
 		{"selected the following skill for immediate execution\n<skill filePath=\"/x\">\n<name>half", nil},
 	} {
-		got := droidSlashSkills(c.text)
+		got := droid.SlashSkills(c.text)
 		if len(got) != len(c.want) || len(got) > 0 && got[0] != c.want[0] {
 			t.Errorf("%q: %v, want %v", c.text, got, c.want)
 		}

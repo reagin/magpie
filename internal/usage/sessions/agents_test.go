@@ -9,7 +9,6 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const (
@@ -152,8 +151,8 @@ func TestZCode(t *testing.T) {
 	if c := find(t, ss, "zcode", "ses_zcC"); c.Title != "" {
 		t.Fatalf("default title kept: %q", c.Title)
 	}
-	if len(opencodestore.DBs) != 0 {
-		t.Fatalf("databases left open: %v", opencodestore.DBs)
+	if len(store.DBs) != 0 {
+		t.Fatalf("databases left open: %v", store.DBs)
 	}
 }
 

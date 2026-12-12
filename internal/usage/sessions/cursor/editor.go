@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ComposersQuery lists the editor's chats by a range on the key's
@@ -40,7 +39,7 @@ func EditorMessages(db *sql.DB, id string, add func(string, string, time.Time) b
 	}
 	const chunkSz = 200
 	prefix := "bubbleId:" + id + ":"
-	fallbackAt := opencodestore.UnixMilli(max(meta.Created, meta.Updated))
+	fallbackAt := store.UnixMilli(max(meta.Created, meta.Updated))
 	for start := 0; start < len(meta.Headers); start += chunkSz {
 		chunk := meta.Headers[start:min(start+chunkSz, len(meta.Headers))]
 		args := make([]any, 0, len(chunk))

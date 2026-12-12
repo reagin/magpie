@@ -11,7 +11,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Cline's CLI (3, on the Cline SDK) keeps a session in a folder of its own
@@ -171,7 +170,7 @@ func parseCline(f store.File, old *store.State) *store.State {
 				c.Prompt, named = text, true
 			}
 		}
-		at := opencodestore.UnixMilli(m.TS)
+		at := store.UnixMilli(m.TS)
 		if !since.IsZero() && at.Before(since) {
 			continue // the copy of the session it was forked from
 		}

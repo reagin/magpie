@@ -9,13 +9,12 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Dir is WorkBuddy's folder: $WORKBUDDY_CONFIG_DIR, else ~/.workbuddy.
 func Dir() string {
 	if d := strings.TrimSpace(appdir.Getenv("WORKBUDDY_CONFIG_DIR")); d != "" {
-		return pistore.ExpandHome(d)
+		return store.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".workbuddy")

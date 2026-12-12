@@ -12,7 +12,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -52,7 +51,7 @@ func openCodeFiles() []store.File {
 	if !Reads("opencode") {
 		return nil
 	}
-	if db := opencode.DB(); opencodestore.FileExists(db) {
+	if db := opencode.DB(); store.FileExists(db) {
 		return openCodeDBFiles("opencode", db)
 	}
 	return openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
@@ -65,7 +64,7 @@ func openCodeDBFiles(agent, path string) []store.File {
 	if !Reads(agent) {
 		return nil
 	}
-	db := opencodestore.OpenDB(path)
+	db := store.OpenDB(path)
 	if db == nil {
 		return nil
 	}
@@ -118,7 +117,7 @@ func ocDBRows(db *sql.DB, query, agent, path string, src store.OcStore, parent m
 				updated = max(updated, t.Updated)
 			}
 		}
-		out = append(out, store.File{Agent: agent, Path: path + "#" + id, Size: n, Mod: store.ModOf(opencodestore.UnixMilli(max(updated, last))), More: &store.FileMore{SID: id, Oc: src}})
+		out = append(out, store.File{Agent: agent, Path: path + "#" + id, Size: n, Mod: store.ModOf(store.UnixMilli(max(updated, last))), More: &store.FileMore{SID: id, Oc: src}})
 	}
 	return out
 }
@@ -269,12 +268,12 @@ func parseOpenCode(f store.File) *store.State {
 		}
 		return msgs[i].ID < msgs[j].ID
 	})
-	s.Saw(opencodestore.UnixMilli(info.Time.Created), f.Main)
+	s.Saw(store.UnixMilli(info.Time.Created), f.Main)
 	for _, m := range msgs {
-		at := opencodestore.UnixMilli(m.Time.Created)
+		at := store.UnixMilli(m.Time.Created)
 		s.Saw(at, f.Main)
 		for _, c := range m.Calls {
-			s.Tool(cmp.Or(opencodestore.UnixMilli(c.At), at), c.Name, c.Skill)
+			s.Tool(cmp.Or(store.UnixMilli(c.At), at), c.Name, c.Skill)
 		}
 		switch m.Role {
 		case "user":
@@ -282,7 +281,7 @@ func parseOpenCode(f store.File) *store.State {
 				ocTitle(s, f.M().Oc.Parts(m.ID))
 			}
 		case "assistant":
-			if done := opencodestore.UnixMilli(m.Time.Completed); !done.IsZero() {
+			if done := store.UnixMilli(m.Time.Completed); !done.IsZero() {
 				s.Saw(done, f.Main)
 				at = done
 			}

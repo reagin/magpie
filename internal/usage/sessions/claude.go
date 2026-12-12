@@ -11,7 +11,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Claude Code writes one line per event: the prompts as "user" lines, each
@@ -266,7 +265,7 @@ func ccReply(s *store.State, at time.Time, msg, b []byte, main bool) {
 }
 
 func ccReplyReq(s *store.State, at time.Time, msg, b []byte, request string, main bool) {
-	model, id := codexstore.TypeAfter(msg, claude.Model), codexstore.TypeAfter(msg, claude.ID)
+	model, id := store.TypeAfter(msg, claude.Model), store.TypeAfter(msg, claude.ID)
 	m := claude.UsageState(&s.Claude).Message(id, request)
 	defer s.Claude.Finish(m)
 

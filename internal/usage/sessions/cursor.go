@@ -9,8 +9,6 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	cursorstore "github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Cursor's CLI (cursor-agent) keeps a chat in a folder of its own under its
@@ -125,7 +123,7 @@ func OpenUntouched(path string) (db *sql.DB, closeDB func(), err error) {
 // SQLITE_BUSY, every time, after its busy_timeout (the Antigravity app
 // connected to WSL, @guyng35955 on X; tried on Windows 11). done closes it.
 func openAppStore(path string) (db *sql.DB, done func(), err error) {
-	if cursorstore.OnWSLShare(path) {
+	if store.OnWSLShare(path) {
 		return OpenUntouched(path)
 	}
 	db, err = provider.OpenReadOnly(path)
@@ -183,8 +181,8 @@ func parseCursor(f store.File) *store.State {
 		if f.Main {
 			s.Own().Named = cursor.Title(m.Title)
 		}
-		s.Saw(opencodestore.UnixMilli(m.Created), f.Main)
-		if u := opencodestore.UnixMilli(m.Updated); !u.IsZero() {
+		s.Saw(store.UnixMilli(m.Created), f.Main)
+		if u := store.UnixMilli(m.Updated); !u.IsZero() {
 			last = store.ModOf(u)
 		}
 	}
@@ -203,7 +201,7 @@ func parseCursor(f store.File) *store.State {
 	if s.More().Named == "" && f.Main {
 		s.Own().Named = cursor.Title(meta.Name)
 	}
-	s.Saw(opencodestore.UnixMilli(meta.CreatedAt), f.Main)
+	s.Saw(store.UnixMilli(meta.CreatedAt), f.Main)
 	s.Saw(cursor.Started(db, meta.Root), f.Main)
 	s.Saw(last.Time(), f.Main)
 	// the messages carry no time of their own: they count on the day the

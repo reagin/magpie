@@ -9,7 +9,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // OpenCode's own calls (#680): each assistant message is one, with its
@@ -30,7 +29,7 @@ func openCodeCallFiles() []store.File {
 		return nil
 	}
 	path := opencode.DB()
-	if !opencodestore.FileExists(path) {
+	if !store.FileExists(path) {
 		return openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
 	}
 	stamp := opencode.Stamp(path)
@@ -58,7 +57,7 @@ func readOpenCodeCalls(f store.File) (*callFile, bool) {
 	st := &callFile{Agent: f.Agent, Path: f.Path, Session: strings.TrimPrefix(f.Key, f.Agent+":")}
 	var info store.OcInfo
 	var msgs [][]byte
-	if strings.HasSuffix(f.Path, ".json") && opencodestore.FileExists(f.Path) {
+	if strings.HasSuffix(f.Path, ".json") && store.FileExists(f.Path) {
 		// storage/session/<project>/<id>.json
 		src := opencode.Files{Root: filepath.Dir(filepath.Dir(filepath.Dir(f.Path)))}
 		sid := strings.TrimSuffix(filepath.Base(f.Path), ".json")
@@ -109,7 +108,7 @@ func readOpenCodeCalls(f store.File) (*callFile, bool) {
 // the output with the reasoning in it; one that ended in an error with no
 // tokens is a failed call, unless it was only stopped.
 func ocCall(st *callFile, m opencode.Message, dir string) (store.Call, bool) {
-	created, done := opencodestore.UnixMilli(m.Time.Created), opencodestore.UnixMilli(m.Time.Completed)
+	created, done := store.UnixMilli(m.Time.Created), store.UnixMilli(m.Time.Completed)
 	at := done
 	if at.IsZero() {
 		at = created

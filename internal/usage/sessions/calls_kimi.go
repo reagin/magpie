@@ -9,7 +9,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kimi Code's calls (#1607, infinitr0us: its direct calls to api.kimi.com
@@ -87,7 +86,7 @@ func kimiCall(st *callFile, agentDir string, rec kimi.Record) (store.Call, bool)
 	if u.InputOther < 0 || u.Output < 0 || u.InputCacheRead < 0 || u.InputCacheCreation < 0 {
 		return store.Call{}, false
 	}
-	at := opencodestore.UnixMilli(rec.Time)
+	at := store.UnixMilli(rec.Time)
 	if at.IsZero() {
 		return store.Call{}, false
 	}

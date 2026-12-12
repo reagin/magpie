@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestCodexTraceNativeCallsAndMCPResult(t *testing.T) {
@@ -154,7 +153,7 @@ func TestOpenCodeTraceLargeSessionProgressAndIncrementalUpdate(t *testing.T) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	r := NewTraceReader(opencodestore.UnixMilli(now).Add(-time.Second))
+	r := NewTraceReader(store.UnixMilli(now).Add(-time.Second))
 	models := 0
 	for i := 0; i < 12; i++ {
 		budget := int64(8 << 20)

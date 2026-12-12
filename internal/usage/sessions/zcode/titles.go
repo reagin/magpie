@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TitleStamps gives the ZCode sessions a name poll asks for the size
@@ -81,7 +80,7 @@ func TitleStamps(files []store.File, want map[string]bool) []store.File {
 			for _, t := range chunk {
 				st := stats[t.sid]
 				f := &files[t.idx]
-				size, mod := st.n, store.ModOf(opencodestore.UnixMilli(max(f.Mod.UnixMilli(), st.last)))
+				size, mod := st.n, store.ModOf(store.UnixMilli(max(f.Mod.UnixMilli(), st.last)))
 				if size == f.Size && mod == f.Mod {
 					continue
 				}

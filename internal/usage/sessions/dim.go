@@ -22,7 +22,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Dim alpha (arcships/dim, the `dima` command of npm's dimcode-alpha;
@@ -175,13 +174,13 @@ func dimFilesAt(path string) []store.File {
 	if !Reads("dim") {
 		return nil
 	}
-	if path == "" || !opencodestore.FileExists(path) {
+	if path == "" || !store.FileExists(path) {
 		dimLast.Lock()
 		dimLast.path, dimLast.files = "", nil
 		dimLast.Unlock()
 		return nil
 	}
-	db := opencodestore.OpenDB(path)
+	db := store.OpenDB(path)
 	if db == nil {
 		return dimKept(path)
 	}

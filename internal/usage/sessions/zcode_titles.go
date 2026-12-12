@@ -3,7 +3,6 @@ package sessions
 import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -18,10 +17,10 @@ func zcodeTitleFiles() []store.File {
 		return nil
 	}
 	path := zcode.DB()
-	if !opencodestore.FileExists(path) {
+	if !store.FileExists(path) {
 		return nil
 	}
-	db := opencodestore.OpenDB(path)
+	db := store.OpenDB(path)
 	if db == nil {
 		return nil
 	}
@@ -42,7 +41,7 @@ func zcodeTitleFiles() []store.File {
 		if t, ok := zcode.TaskOf(id); ok { // a rename in the app is no change to the CLI's rows
 			updated = max(updated, t.Updated)
 		}
-		out = append(out, store.File{Agent: "zcode", Path: path + "#" + id, Mod: store.ModOf(opencodestore.UnixMilli(updated)),
+		out = append(out, store.File{Agent: "zcode", Path: path + "#" + id, Mod: store.ModOf(store.UnixMilli(updated)),
 			More: &store.FileMore{SID: id, Oc: zcode.DBStore{DBStore: opencode.DBStore{DB: db}}}})
 	}
 	return opencode.Roots(out, parent)

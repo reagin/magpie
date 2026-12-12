@@ -783,7 +783,7 @@ func main() {
 			movedNames[declKey(fset, o.Pos())] = movedName{n, false}
 		}
 	}
-	importerEdits, importerAliases := importers(pkg, short, movedNames)
+	importerEdits, importerAliases := importers(pkg, short, newPath, movedNames)
 	newDir := filepath.Join(abs, *to)
 	os.MkdirAll(newDir, 0o755)
 	// every file moves before any is written: a move that fails leaves

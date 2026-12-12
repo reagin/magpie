@@ -1,13 +1,13 @@
 package kimi
 
 import (
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CodeDir is Kimi Code's folder: $KIMI_CODE_HOME, else ~/.kimi-code, as
@@ -15,7 +15,7 @@ import (
 // cannot import). The old Python kimi-cli's ~/.kimi has no usage records.
 func CodeDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("KIMI_CODE_HOME")); d != "" {
-		return pistore.ExpandHome(d)
+		return store.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".kimi-code")

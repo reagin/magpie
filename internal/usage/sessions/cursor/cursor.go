@@ -16,7 +16,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Dir is Cursor's CLI config folder: $CURSOR_CONFIG_DIR, else cursor
@@ -247,7 +246,7 @@ func Started(db *sql.DB, root string) time.Time {
 		return time.Time{}
 	}
 	_, at := pbFields(data, -1, 26)
-	return opencodestore.UnixMilli(int64(at))
+	return store.UnixMilli(int64(at))
 }
 
 var (

@@ -12,7 +12,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Alma (the desktop AI chat app) keeps its chats in one SQLite database,
@@ -79,10 +78,10 @@ func almaFiles() []store.File {
 		return nil
 	}
 	path := almaDB()
-	if path == "" || !opencodestore.FileExists(path) {
+	if path == "" || !store.FileExists(path) {
 		return nil
 	}
-	db := opencodestore.OpenDB(path)
+	db := store.OpenDB(path)
 	if db == nil {
 		return nil
 	}

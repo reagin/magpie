@@ -11,7 +11,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -205,8 +204,8 @@ func TestOpenCodeDB(t *testing.T) {
 	if oc := find(t, List(0), "opencode", ocMain); filepath.Ext(oc.Path) != ".json" {
 		t.Fatalf("read a database $OPENCODE_DB doesn't name: %s", oc.Path)
 	}
-	if len(opencodestore.DBs) != 0 {
-		t.Fatalf("databases left open: %v", opencodestore.DBs)
+	if len(store.DBs) != 0 {
+		t.Fatalf("databases left open: %v", store.DBs)
 	}
 }
 
@@ -389,7 +388,7 @@ func TestOpenCodeV2(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("a copied session read %d times", n)
 	}
-	if len(opencodestore.DBs) != 0 {
-		t.Fatalf("databases left open: %v", opencodestore.DBs)
+	if len(store.DBs) != 0 {
+		t.Fatalf("databases left open: %v", store.DBs)
 	}
 }

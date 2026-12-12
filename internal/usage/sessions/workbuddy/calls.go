@@ -10,14 +10,13 @@ import (
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CodeBuddyDir is CodeBuddy Code's folder: $CODEBUDDY_CONFIG_DIR, else
 // ~/.codebuddy, as internal/agent's codebuddy.go finds it.
 func CodeBuddyDir() string {
 	if d := strings.TrimSpace(appdir.Getenv("CODEBUDDY_CONFIG_DIR")); d != "" {
-		return pistore.ExpandHome(d)
+		return store.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".codebuddy")

@@ -20,7 +20,6 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Managing sessions: every session of one agent, to look through and pick
@@ -135,7 +134,7 @@ func Agents() []AgentCount {
 	defer store.ChangeMu.RUnlock()
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	return agentCounts(allFiles())
 }
 
@@ -259,7 +258,7 @@ func ListAgent(agent string) []Managed {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	out := listAgent(agent, allFiles())
 	aliasManaged(out, alias)
 	rollUpManaged(out)
@@ -277,7 +276,7 @@ func NativeIDs(agents map[string]bool) map[string]map[string]bool {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	return nativeIDs(agents, allFiles())
 }
 
@@ -304,7 +303,7 @@ func Manage(native map[string]bool, pick func([]AgentCount, map[string]map[strin
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	all := allFiles()
 	v := ManageView{Agents: forgottenOffCounts(agentCounts(all), all), Native: nativeIDsWith(native, all, true)}
 	v.Agent = pick(v.Agents, v.Native)
@@ -571,7 +570,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	all := allFiles()
 	groups := byKey(all, func(f *store.File) bool { return f.Agent == agent })
 	var mine []store.File

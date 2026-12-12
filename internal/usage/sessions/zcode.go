@@ -3,7 +3,6 @@ package sessions
 import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -21,7 +20,7 @@ func zcodeFiles() []store.File {
 	if !Reads("zcode") {
 		return nil
 	}
-	if db := zcode.DB(); opencodestore.FileExists(db) {
+	if db := zcode.DB(); store.FileExists(db) {
 		return openCodeDBFiles("zcode", db)
 	}
 	return nil
@@ -41,10 +40,10 @@ func zcodeFileOf(s store.Session) (store.File, bool) {
 		return store.File{}, false
 	}
 	path := zcode.DB()
-	if s.Path != path+"#"+s.ID || !opencodestore.FileExists(path) {
+	if s.Path != path+"#"+s.ID || !store.FileExists(path) {
 		return store.File{}, false
 	}
-	db := opencodestore.OpenDB(path)
+	db := store.OpenDB(path)
 	if db == nil {
 		return store.File{}, false
 	}

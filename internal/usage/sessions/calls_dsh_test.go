@@ -12,7 +12,6 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // dshCalls are the DeepSeek Harness calls Calls gives.
@@ -100,7 +99,7 @@ func TestDshCalls(t *testing.T) {
 	// answered with the very model asked for: not a swap, and the two agree
 	if a[2].Model != "deepseek-v4-pro" || a[2].Requested != "deepseek-v4-pro" ||
 		a[2].Upstream != "deepseek" || a[2].Tokens != (store.Tokens{Input: 100, Output: 20, CacheRead: 1000, CacheWrite: 0, CacheWrite1h: 0}) ||
-		!a[2].Time.Equal(opencodestore.UnixMilli(1790503205000)) {
+		!a[2].Time.Equal(store.UnixMilli(1790503205000)) {
 		t.Fatalf("dsh-a's first call: %+v", a[2])
 	}
 	if c := by["dsh-c"][0]; c.Tokens != (store.Tokens{Input: 50, Output: 10, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) {

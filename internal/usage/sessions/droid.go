@@ -2,19 +2,13 @@ package sessions
 
 import (
 	"encoding/json"
-	"html"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/jsonc"
-
-	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/droid"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Factory's Droid keeps a session under its sessions folder
@@ -33,32 +27,9 @@ import (
 // isn't split by turn, so it counts on the day of the last message.
 // `droid --resume <id>` picks one up again.
 
-// FactoryDir is Droid's folder: $FACTORY_HOME_OVERRIDE/.factory, else
-// ~/.factory.
-func FactoryDir() string {
-	home := strings.TrimSpace(appdir.Getenv("FACTORY_HOME_OVERRIDE"))
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	} else {
-		home = pistore.ExpandHome(home)
-	}
-	return filepath.Join(home, ".factory")
-}
-
-type droidStart struct {
-	Type    string `json:"type"`
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Cwd     string `json:"cwd"`
-	LastCwd string `json:"lastCwd"`
-	Parent  string `json:"parent"`
-	Calling string `json:"callingSessionId"`
-	Forked  string `json:"forkedAtMessageId"`
-}
-
 // readDroidStart is a transcript's session_start line.
-func readDroidStart(path string) (droidStart, bool) {
-	var s droidStart
+func readDroidStart(path string) (droid.Start, bool) {
+	var s droid.Start
 	ok := false
 	scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		ok = json.Unmarshal(b, &s) == nil && s.Type == "session_start"
@@ -77,7 +48,7 @@ func droidFiles() []store.File {
 	if !Reads("droid") {
 		return nil
 	}
-	root := filepath.Join(FactoryDir(), "sessions")
+	root := filepath.Join(droid.FactoryDir(), "sessions")
 	a, _ := filepath.Glob(filepath.Join(root, "*.jsonl"))
 	b, _ := filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
 	callers := droidCallers.round()
@@ -113,48 +84,6 @@ func droidFiles() []store.File {
 	return out
 }
 
-type droidUsage struct {
-	Input      int `json:"inputTokens"`
-	Output     int `json:"outputTokens"`
-	CacheWrite int `json:"cacheCreationTokens"`
-	CacheRead  int `json:"cacheReadTokens"`
-}
-
-type droidSettings struct {
-	Model string      `json:"model"`
-	Usage *droidUsage `json:"tokenUsage"`
-}
-
-type droidLine struct {
-	Type    string `json:"type"`
-	ID      string `json:"id"`
-	Message struct {
-		Role    string          `json:"role"`
-		Content json.RawMessage `json:"content"`
-	} `json:"message"`
-}
-
-// droidText is a message's text: its content as a string, or its text
-// blocks.
-func droidText(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var blocks []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	json.Unmarshal(raw, &blocks)
-	var parts []string
-	for _, b := range blocks {
-		if b.Type == "text" && strings.TrimSpace(b.Text) != "" {
-			parts = append(parts, b.Text)
-		}
-	}
-	return strings.Join(parts, "\n")
-}
-
 // droidTools are a message's tool calls: each tool's name, and the skill
 // a call of Droid's Skill tool calls up ({"skill":"<name>"}).
 func droidTools(raw json.RawMessage) [][2]string {
@@ -184,44 +113,6 @@ func droidTools(raw json.RawMessage) [][2]string {
 	return out
 }
 
-// droidPicked is what droid says, in the <system-notification> it puts
-// after a prompt, of each skill the user called up by typing /<name> (or
-// a builtin one droid ran for them); <skill filePath="…"> and
-// <name>…</name> follow it, the name HTML-escaped.
-const droidPicked = "selected the following skill for immediate execution"
-
-// droidSlashSkills are the skills a prompt calls up by /<name>: one for
-// each notification droid added. A /<name> no skill has gets none, and
-// is sent as typed.
-func droidSlashSkills(text string) []string {
-	var out []string
-	for rest := text; ; {
-		i := strings.Index(rest, droidPicked)
-		if i < 0 {
-			return out
-		}
-		rest = rest[i+len(droidPicked):]
-		j := strings.Index(rest, "<skill filePath=\"")
-		if j < 0 {
-			return out
-		}
-		rest = rest[j:]
-		k := strings.Index(rest, "\">\n<name>")
-		if k < 0 || strings.ContainsRune(rest[:k], '\n') {
-			continue
-		}
-		rest = rest[k+len("\">\n<name>"):]
-		name, after, ok := strings.Cut(rest, "</name>")
-		if !ok || strings.ContainsRune(name, '\n') {
-			continue
-		}
-		rest = after
-		if name = strings.TrimSpace(html.UnescapeString(name)); name != "" {
-			out = append(out, name)
-		}
-	}
-}
-
 // parseDroid reads a session's transcript, with its settings. Droid only
 // appends to a transcript, so one read before is read on from where that
 // read left off, and its settings' running total, counted on the day of
@@ -248,14 +139,14 @@ func parseDroid(f store.File, old *store.State) *store.State {
 	}
 	c.Date, c.Model, c.Tokens = "", "", store.Tokens{}
 	if f.M().Manifest != "" {
-		var st droidSettings
+		var st droid.Settings
 		if b, err := os.ReadFile(f.M().Manifest); err == nil && json.Unmarshal(b, &st) == nil && st.Usage != nil {
 			when := s.Last
 			if when.IsZero() {
 				when = time.Unix(0, s.Mod)
 			}
 			u := st.Usage
-			c.Date, c.Model = store.DateOf(when), droidModelName(st.Model)
+			c.Date, c.Model = store.DateOf(when), droid.ModelName(st.Model)
 			c.Tokens = store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
 			s.Use(c.Date, c.Model, c.Tokens)
 		}
@@ -266,13 +157,13 @@ func parseDroid(f store.File, old *store.State) *store.State {
 
 // droidLineOf counts one line of a transcript.
 func droidLineOf(s *store.State, c *store.DroidCarry, b []byte, main bool) {
-	var l droidLine
+	var l droid.Line
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
 	if !c.Started {
 		c.Started = true
-		var st droidStart
+		var st droid.Start
 		if l.Type == "session_start" && json.Unmarshal(b, &st) == nil {
 			s.ID, s.Cwd, s.Own().Named = st.ID, st.Cwd, store.Title(st.Title)
 			if s.More().Named == "New Session" {
@@ -299,8 +190,8 @@ func droidLineOf(s *store.State, c *store.DroidCarry, b []byte, main bool) {
 	s.Saw(at, main)
 	switch l.Message.Role {
 	case "user":
-		text := droidText(l.Message.Content)
-		for _, k := range droidSlashSkills(text) {
+		text := droid.Text(l.Message.Content)
+		for _, k := range droid.SlashSkills(text) {
 			s.Tool(at, "", k)
 		}
 		if strings.TrimSpace(text) == "" || !main {
@@ -324,35 +215,4 @@ func droidLineOf(s *store.State, c *store.DroidCarry, b []byte, main bool) {
 			s.Tool(at, c[0], c[1])
 		}
 	}
-}
-
-// droidSlot is the tail droid gives a custom model's id made of its name
-// ("custom:Kimi-K2-[Groq]-0").
-var droidSlot = lazyre.New(`(-\[[^\]]*\])?-\d+$`)
-
-// droidModelName is a session's model as it is priced: a custom one
-// ("custom:<id>") is the model its entry in droid's settings asks for —
-// magpie's own are "<provider>/<model>" — else its id without droid's
-// additions; Factory's own are as they are.
-func droidModelName(m string) string {
-	if m == "" {
-		return "droid"
-	}
-	if !strings.HasPrefix(m, "custom:") {
-		return m
-	}
-	if raw, err := os.ReadFile(filepath.Join(FactoryDir(), "settings.json")); err == nil {
-		of := ""
-		gjson.GetBytes(jsonc.ToJSONInPlace(raw), "customModels").ForEach(func(_, v gjson.Result) bool {
-			if v.Get("id").String() == m {
-				of = v.Get("model").String()
-				return false
-			}
-			return true
-		})
-		if of != "" {
-			return of
-		}
-	}
-	return droidSlot.ReplaceAllString(strings.TrimPrefix(m, "custom:"), "")
 }

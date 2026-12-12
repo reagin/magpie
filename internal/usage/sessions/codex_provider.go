@@ -19,8 +19,6 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex lists, in its history and its resume picker, only the sessions made
@@ -142,7 +140,7 @@ func MoveCodexProvider(id, to string) (codex.Move, error) {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	all := allFiles()
 	groups := byKey(all, func(f *store.File) bool { return f.Agent == "codex" })
 	var mine []store.File
@@ -710,7 +708,7 @@ func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64
 					continue
 				}
 				path = filepath.Clean(path)
-				if !filepath.IsAbs(path) || !strings.Contains(filepath.Base(path), id) || !codexstore.SameDir(store.CodexHomeOf(path), home) {
+				if !filepath.IsAbs(path) || !strings.Contains(filepath.Base(path), id) || !store.SameDir(store.CodexHomeOf(path), home) {
 					continue
 				}
 				// packed: the plain file gone, the .zst there and on
@@ -795,7 +793,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 	now := time.Now()
 	for _, r := range rows {
 		path := filepath.Clean(r.path)
-		if !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !codexstore.SameDir(store.CodexHomeOf(path), home) {
+		if !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !store.SameDir(store.CodexHomeOf(path), home) {
 			continue
 		}
 		fi, err := os.Lstat(path)
@@ -1030,7 +1028,7 @@ func RetagLoadedCodexThreadsBut(home, from, to string, keep func(id string) bool
 				continue
 			}
 			path := filepath.Clean(r.path)
-			if len(from) != len(to) || !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !codexstore.SameDir(store.CodexHomeOf(path), home) {
+			if len(from) != len(to) || !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !store.SameDir(store.CodexHomeOf(path), home) {
 				continue
 			}
 			fi, err := os.Lstat(path)

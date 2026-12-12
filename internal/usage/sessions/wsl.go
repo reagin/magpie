@@ -15,7 +15,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/lastgood"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Sessions in WSL. On Windows an agent installed in a WSL distro keeps its
@@ -121,14 +120,14 @@ func wslScan(h WSLHome) []store.File {
 			// the rows name the distro's own folders (file:///home/…)
 			conv := filepath.Join(dir, "conversations")
 			if filepath.Base(a.dir) == "antigravity-insiders" {
-				if !codexstore.SameDir(dir, agy.InsidersDir()) {
+				if !store.SameDir(dir, agy.InsidersDir()) {
 					out = append(out, antigravityInsiders(conv, "linux")...)
 				}
-			} else if !codexstore.SameDir(dir, agy.AppDir()) {
+			} else if !store.SameDir(dir, agy.AppDir()) {
 				out = append(out, antigravityFilesIn(conv, "linux")...)
 			}
 		case "agy":
-			if !codexstore.SameDir(dir, agy.Dir()) {
+			if !store.SameDir(dir, agy.Dir()) {
 				out = append(out, agyFilesIn(dir, "linux")...)
 			}
 		}
@@ -151,7 +150,7 @@ func wslT3Agy(h WSLHome) []store.File {
 	own := agy.T3Dirs()
 	var out []store.File
 	for _, d := range agy.T3DirsIn(base) {
-		if slices.ContainsFunc(own, func(o string) bool { return codexstore.SameDir(d, o) }) {
+		if slices.ContainsFunc(own, func(o string) bool { return store.SameDir(d, o) }) {
 			continue // a link to this computer's own, read as this computer's
 		}
 		out = append(out, agyTranscripts(d)...)

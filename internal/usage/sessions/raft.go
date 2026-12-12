@@ -7,7 +7,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Raft (the slock app, raft-computer) runs its agents each in a workspace
@@ -25,10 +24,10 @@ import (
 // (%USERPROFILE%\.slock on Windows).
 func SlockDir() string {
 	if d := appdir.Getenv("SLOCK_HOME"); d != "" {
-		if abs, err := filepath.Abs(pistore.ExpandHome(d)); err == nil {
+		if abs, err := filepath.Abs(store.ExpandHome(d)); err == nil {
 			return abs
 		}
-		return pistore.ExpandHome(d)
+		return store.ExpandHome(d)
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".slock")

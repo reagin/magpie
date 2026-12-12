@@ -8,7 +8,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/dirent"
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // HermesDirs includes the default store and live named profiles. A selected
@@ -28,7 +27,7 @@ func HermesDirs() []string {
 	seen := map[string]bool{}
 	for _, dir := range dirs {
 		path := hermes.CanonicalPath(filepath.Join(dir, "state.db"))
-		if opencodestore.FileExists(path) && !seen[path] {
+		if store.FileExists(path) && !seen[path] {
 			seen[path] = true
 			out = append(out, filepath.Dir(path))
 		}
@@ -43,7 +42,7 @@ func hermesFiles() []store.File {
 	var out []store.File
 	for _, dir := range HermesDirs() {
 		path := filepath.Join(dir, "state.db")
-		db := opencodestore.OpenDB(path)
+		db := store.OpenDB(path)
 		if db == nil {
 			continue
 		}

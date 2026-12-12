@@ -6,7 +6,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -27,7 +26,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 	// the store handles are shared with the reads that hold mu: they are
 	// opened and given back under it, and read from without it
 	store.Mu.Lock()
-	release := opencodestore.UseDBs()
+	release := store.UseDBs()
 	var files []store.File
 	if agent == "zcode" {
 		// the listing's join counts every message of every session, and

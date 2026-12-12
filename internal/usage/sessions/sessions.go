@@ -44,12 +44,12 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/droid"
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
@@ -624,7 +624,7 @@ func Dirs() []string {
 		{workbuddy.CodeBuddyDir(), filepath.Join(workbuddy.CodeBuddyDir(), "projects")},
 		{OmpDir(), filepath.Join(OmpDir(), "sessions")},
 		{StepCodeDir(), filepath.Join(StepCodeDir(), "sessions")},
-		{FactoryDir(), filepath.Join(FactoryDir(), "sessions")},
+		{droid.FactoryDir(), filepath.Join(droid.FactoryDir(), "sessions")},
 		{cursor.Dir(), filepath.Join(cursor.Dir(), "chats")},
 		{cursor.DataDir(), filepath.Join(cursor.DataDir(), "projects")},
 		{filepath.Dir(cursor.EditorDB()), cursor.EditorDB()},
@@ -657,7 +657,7 @@ func Dirs() []string {
 	}
 	// Devin CLI's, where either of its stores is
 	for _, d := range devin.CLIDirs() {
-		if opencodestore.FileExists(filepath.Join(d, "sessions.db")) || dirOK(filepath.Join(d, "sessions")) {
+		if store.FileExists(filepath.Join(d, "sessions.db")) || dirOK(filepath.Join(d, "sessions")) {
 			out = append(out, d)
 		}
 	}
@@ -1623,7 +1623,7 @@ func listing(limit, made int) ([]store.Session, int, bool) {
 	defer store.Mu.Unlock()
 	loadCache()
 
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	files := allFiles()
 	// every changed file, not just the latest sessions': the first read
 	// indexes them all in one run the page can show, and the stats read
@@ -2696,7 +2696,7 @@ func Titles(keys []string) map[string]string {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	files := allFilesForTitles()
 	// ZCode files a subagent as sess_subagent_agent_<id> and a fork as
 	// sess_<id> with the parent's id in parent_id; ocRoots files both under
@@ -2798,7 +2798,7 @@ func get(key string) (s store.Session, ok, found bool) {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer opencodestore.UseDBs()()
+	defer store.UseDBs()()
 	files := allFiles()
 	var fs []store.File
 	for _, f := range files {

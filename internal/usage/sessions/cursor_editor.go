@@ -10,13 +10,12 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Share one read-only snapshot across all editor chats in a listing. Opening
 // the WAL-backed global database separately for every chat copies it N times.
 func openCursorEditorDB(path string) *sql.DB {
-	if db := opencodestore.DBs[path]; db != nil {
+	if db := store.DBs[path]; db != nil {
 		return db
 	}
 	db, done, err := openCursorEditorStore(path)
@@ -24,7 +23,7 @@ func openCursorEditorDB(path string) *sql.DB {
 		return nil
 	}
 	db.SetMaxOpenConns(4)
-	opencodestore.DBs[path], opencodestore.DBCleanup[path] = db, done
+	store.DBs[path], store.DBCleanup[path] = db, done
 	return db
 }
 
@@ -68,7 +67,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 	p := cursor.EditorDB()
 	// read: the editor's chats are known, so a transcript none of them is
 	// is Cursor's no longer (a store that can't be read knows nothing)
-	read := !opencodestore.FileExists(p)
+	read := !store.FileExists(p)
 	if !read {
 		if db := openCursorEditorDB(p); db != nil {
 			rows, err := db.Query(cursor.ComposersQuery)
@@ -113,7 +112,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 			continue
 		}
 		b, _ := json.Marshal(m)
-		out = append(out, store.File{Agent: "cursor", Key: "cursor:" + id, Path: p + "#" + id, Main: true, ReadOnly: true, Size: int64(len(b)), Mod: store.ModOf(opencodestore.UnixMilli(max(m.Created, m.Updated))), More: &store.FileMore{SID: id, Editor: m, Rev: m.Revision}})
+		out = append(out, store.File{Agent: "cursor", Key: "cursor:" + id, Path: p + "#" + id, Main: true, ReadOnly: true, Size: int64(len(b)), Mod: store.ModOf(store.UnixMilli(max(m.Created, m.Updated))), More: &store.FileMore{SID: id, Editor: m, Rev: m.Revision}})
 	}
 	return out
 }
@@ -137,8 +136,8 @@ func parseCursorEditor(f store.File) *store.State {
 	if m := f.M().Editor; m != nil {
 		s.Own().Named = cursor.Title(m.Name)
 		s.Cwd = m.Workspace.URI.Path
-		s.Saw(opencodestore.UnixMilli(m.Created), false)
-		s.Saw(opencodestore.UnixMilli(m.Updated), false)
+		s.Saw(store.UnixMilli(m.Created), false)
+		s.Saw(store.UnixMilli(m.Updated), false)
 	}
 	// Project transcripts have no timestamps: their existing modification
 	// time is the only activity date available, never the time of this scan.

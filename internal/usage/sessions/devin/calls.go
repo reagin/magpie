@@ -10,7 +10,6 @@ import (
 	providerdevin "github.com/yetone/magpie/internal/provider/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CLIDirs are the folders Devin's CLI may keep sessions in.
@@ -40,7 +39,7 @@ type devinListing struct {
 
 // DBFiles are a sessions.db's sessions, as db#id.
 func DBFiles(path string) []store.File {
-	if !opencodestore.FileExists(path) {
+	if !store.FileExists(path) {
 		return nil
 	}
 	stamp := opencode.Stamp(path)

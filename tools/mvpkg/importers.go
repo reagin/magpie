@@ -5,7 +5,6 @@ import (
 	"go/token"
 	"go/types"
 	"strconv"
-	"strings"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -27,7 +26,7 @@ func declKey(fset *token.FileSet, pos token.Pos) string {
 // that uses what moves: old.Name becomes sub.New, a renamed member its new
 // name. In a file that imports another package named sub, the new one is
 // imported as <old><sub> (providercodex), whose name aliases says.
-func importers(src *packages.Package, sub string, moved map[string]movedName) (map[string][]edit, map[string]string) {
+func importers(src *packages.Package, sub, newPath string, moved map[string]movedName) (map[string][]edit, map[string]string) {
 	all, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedImports, Dir: src.Module.Dir, Tests: true}, "./...")
 	if err != nil {
 		fail("%v", err)
@@ -76,7 +75,7 @@ func importers(src *packages.Package, sub string, moved map[string]movedName) (m
 						if m, ok := moved[declKey(q.Fset, originOf(o).Pos())]; ok && m.pkgLevel {
 							qual := sub
 							if inner := q.Types.Scope().Innermost(id.Pos()); inner != nil {
-								if _, hide := inner.LookupParent(sub, id.Pos()); hide != nil && !isImportOf(hide, src.PkgPath+"/") {
+								if _, hide := inner.LookupParent(sub, id.Pos()); hide != nil && !isImportOf(hide, newPath) {
 									if _, other := hide.(*types.PkgName); !other {
 										fail("%s: %s hides the package %s is qualified with", q.Fset.Position(hide.Pos()), sub, m.name)
 									}
@@ -121,8 +120,9 @@ func originOf(o types.Object) types.Object {
 	return o
 }
 
-// isImportOf is whether o is an import of a package whose path has prefix.
-func isImportOf(o types.Object, prefix string) bool {
+// isImportOf says whether o is the import of path: a file that imports
+// the package moved into already is qualified with that import's name.
+func isImportOf(o types.Object, path string) bool {
 	pn, ok := o.(*types.PkgName)
-	return ok && strings.HasPrefix(pn.Imported().Path(), prefix)
+	return ok && pn.Imported().Path() == path
 }

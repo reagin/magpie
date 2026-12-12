@@ -14,8 +14,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // MiniMax Code's calls (#1605, LukeZ1988: MiniMax Code was missing from
@@ -37,7 +35,7 @@ import (
 
 // MiniMaxDir is MiniMax Code's data folder: MINIMAX_DATA_DIR, the folder
 // its desktop app moved it to, or ~/.minimax (appdir.MiniMaxDir).
-func MiniMaxDir() string { return pistore.ExpandHome(appdir.MiniMaxDir()) }
+func MiniMaxDir() string { return store.ExpandHome(appdir.MiniMaxDir()) }
 
 func minimaxSessions() string { return filepath.Join(MiniMaxDir(), "v2", "sessions") }
 
@@ -135,7 +133,7 @@ func minimaxCall(st *callFile, l mcodeLine) (store.Call, bool) {
 	if m == nil || m.Role != "assistant" || m.Usage == nil || m.Provider == mcodeGateway {
 		return store.Call{}, false
 	}
-	at := opencodestore.UnixMilli(m.Timestamp)
+	at := store.UnixMilli(m.Timestamp)
 	if at.IsZero() {
 		return store.Call{}, false
 	}

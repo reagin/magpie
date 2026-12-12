@@ -10,7 +10,6 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // traceOpenCodeWindow keeps the latest main sessions, newest first.
@@ -37,7 +36,7 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan
 	// Unchanged SQLite/WAL files need no queries. Opening a new connection for
 	// data_version would reset its baseline, so use both files' stat identities.
 	dbPath := opencode.DB()
-	if opencodestore.FileExists(dbPath) {
+	if store.FileExists(dbPath) {
 		if info, err := os.Stat(dbPath); err == nil {
 			if r.ocInfo != nil && !os.SameFile(r.ocInfo, info) {
 				for key := range r.snapshots {
@@ -156,7 +155,7 @@ func traceOpenCode(sid string, messages []opencode.TraceMessage, bodies bool) []
 			continue
 		}
 		if m.Role == "user" {
-			current = &traceTurn{id: m.ID, start: opencodestore.UnixMilli(m.Time.Created), last: opencodestore.UnixMilli(m.Time.Created)}
+			current = &traceTurn{id: m.ID, start: store.UnixMilli(m.Time.Created), last: store.UnixMilli(m.Time.Created)}
 			if bodies {
 				current.input = m.Text
 				for _, p := range m.Content {
@@ -181,10 +180,10 @@ func traceOpenCode(sid string, messages []opencode.TraceMessage, bodies bool) []
 		if t == nil {
 			continue
 		}
-		end := opencodestore.UnixMilli(m.Time.Completed)
+		end := store.UnixMilli(m.Time.Completed)
 		failed := len(m.Error) > 0 && string(m.Error) != "null"
 		if !end.IsZero() {
-			s := c.span(t.id, m.ID, "model "+m.ModelID, "generation", opencodestore.UnixMilli(m.Time.Created), end)
+			s := c.span(t.id, m.ID, "model "+m.ModelID, "generation", store.UnixMilli(m.Time.Created), end)
 			s.Model, s.Provider, s.Error = m.ModelID, m.ProviderID, failed
 			if u := m.Tokens; u != nil {
 				s.Tokens = store.Tokens{Input: u.Input, Output: u.Output + u.Reasoning, CacheRead: u.Cache.Read, CacheWrite: u.Cache.Write}
@@ -209,15 +208,15 @@ func traceOpenCode(sid string, messages []opencode.TraceMessage, bodies bool) []
 			if p.State.Status != "completed" && p.State.Status != "error" {
 				continue
 			}
-			start, done := opencodestore.UnixMilli(p.Time.Ran), opencodestore.UnixMilli(p.Time.Completed)
+			start, done := store.UnixMilli(p.Time.Ran), store.UnixMilli(p.Time.Completed)
 			if start.IsZero() {
-				start = opencodestore.UnixMilli(p.Time.Created)
+				start = store.UnixMilli(p.Time.Created)
 			}
 			if start.IsZero() {
-				start = opencodestore.UnixMilli(p.State.Time.Start)
+				start = store.UnixMilli(p.State.Time.Start)
 			}
 			if done.IsZero() {
-				done = opencodestore.UnixMilli(p.State.Time.End)
+				done = store.UnixMilli(p.State.Time.End)
 			}
 			name := p.Name
 			if name == "" {

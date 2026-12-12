@@ -17,7 +17,6 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CatPaw (Meituan's CatPaw IDE, "CatPawAI", a VS Code fork whose agent is
@@ -151,10 +150,10 @@ func catpawFiles() []store.File {
 		return nil
 	}
 	path := catpawDB()
-	if path == "" || !opencodestore.FileExists(path) {
+	if path == "" || !store.FileExists(path) {
 		return nil
 	}
-	db := opencodestore.OpenDB(path)
+	db := store.OpenDB(path)
 	if db == nil {
 		return nil
 	}

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // State is what state.json says of a session.
@@ -63,7 +62,7 @@ func (st State) Names() (custom, named string) {
 func Time(raw json.RawMessage) time.Time {
 	var n int64
 	if json.Unmarshal(raw, &n) == nil {
-		return opencodestore.UnixMilli(n)
+		return store.UnixMilli(n)
 	}
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
@@ -113,7 +112,7 @@ func Count(s *store.State, b []byte, since time.Time, main bool) {
 			Time int64 `json:"time"`
 		}
 		if json.Unmarshal(b, &t) == nil {
-			if at := opencodestore.UnixMilli(t.Time); !at.IsZero() && !at.Before(since) {
+			if at := store.UnixMilli(t.Time); !at.IsZero() && !at.Before(since) {
 				s.Saw(at, main)
 			}
 		}
@@ -122,7 +121,7 @@ func Count(s *store.State, b []byte, since time.Time, main bool) {
 	if json.Unmarshal(b, &r) != nil {
 		return
 	}
-	at := opencodestore.UnixMilli(r.Time)
+	at := store.UnixMilli(r.Time)
 	if at.IsZero() || at.Before(since) {
 		return
 	}

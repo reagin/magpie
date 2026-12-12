@@ -3,19 +3,13 @@ package sessions
 import (
 	"cmp"
 	"encoding/json"
-	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/jsonc"
-
-	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/droid"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	kimistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Factory Droid's own calls (_meouwu on X: Droid's sessions were listed but
@@ -42,16 +36,6 @@ import (
 // replies name one, as its total can't be split by model. A session is
 // judged when it is read, which is again once it or its settings change.
 
-// droidGateway is how the id of a model magpie wrote into droid's
-// settings begins.
-const droidGateway = "custom:magpie/"
-
-// droidCallSettings are a session's settings as its calls are read.
-type droidCallSettings struct {
-	Model string      `json:"model"`
-	Usage *droidUsage `json:"tokenUsage"`
-}
-
 // readDroidCalls reads a session's transcript and its settings beside it
 // whole: the settings are rewritten as the total moves on, so there is no
 // reading on from where the last read left off.
@@ -64,15 +48,15 @@ func readDroidCalls(f store.File) (*callFile, bool) {
 	if err != nil {
 		return st, false
 	}
-	var set droidCallSettings
+	var set droid.CallSettings
 	if json.Unmarshal(b, &set) != nil {
 		return st, false // half-written, as droid rewrites it: read it next time
 	}
 	var c store.DroidCarry
-	var start droidStart
+	var start droid.Start
 	var last time.Time
-	customs := droidCustomBases()
-	gateway := droidViaGateway(set.Model, customs)
+	customs := droid.CustomBases()
+	gateway := droid.ViaGateway(set.Model, customs)
 	_, err = scanAt(f.Path, 0, nil, func(b []byte, _, _ int64) bool {
 		var l struct {
 			Type    string `json:"type"`
@@ -100,7 +84,7 @@ func readDroidCalls(f store.File) (*callFile, bool) {
 			}
 			return true
 		}
-		if l.Message.Model != "" && droidViaGateway(l.Message.Model, customs) {
+		if l.Message.Model != "" && droid.ViaGateway(l.Message.Model, customs) {
 			gateway = true
 		}
 		if at := tsAt(b, false); at.After(last) {
@@ -124,53 +108,9 @@ func readDroidCalls(f store.File) (*callFile, bool) {
 		last = f.Mod.Time()
 	}
 	st.Calls = []store.Call{{
-		Time: last, Agent: "droid", Session: session, Model: droidModelName(set.Model), Msg: "droid:" + id,
+		Time: last, Agent: "droid", Session: session, Model: droid.ModelName(set.Model), Msg: "droid:" + id,
 		Tokens: store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite},
 		Cwd:    cmp.Or(start.LastCwd, start.Cwd),
 	}}
 	return st, true
-}
-
-// droidCustomBases are the baseUrl of each custom model in droid's
-// settings, by its id ("custom:<id>").
-func droidCustomBases() map[string]string {
-	out := map[string]string{}
-	raw, err := os.ReadFile(filepath.Join(FactoryDir(), "settings.json"))
-	if err != nil {
-		return out
-	}
-	gjson.GetBytes(jsonc.ToJSONInPlace(raw), "customModels").ForEach(func(_, v gjson.Result) bool {
-		if id := v.Get("id").String(); id != "" {
-			out[id] = v.Get("baseUrl").String()
-		}
-		return true
-	})
-	return out
-}
-
-// droidViaGateway is whether droid sent a model's calls through magpie's
-// gateway: one of magpie's own entries, or a custom model whose baseUrl
-// is the gateway's port on this computer.
-func droidViaGateway(model string, customs map[string]string) bool {
-	if strings.HasPrefix(model, droidGateway) {
-		return true
-	}
-	base, ok := customs[model]
-	if !ok || !kimistore.LoopbackURL(base) {
-		return false
-	}
-	u, err := url.Parse(strings.TrimSpace(base))
-	if err != nil {
-		return false
-	}
-	port := u.Port()
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
-	}
-	for _, a := range []string{settings.GatewayAddr(), settings.SavedAddr()} {
-		if _, p, err := net.SplitHostPort(a); err == nil && p == port {
-			return true
-		}
-	}
-	return false
 }

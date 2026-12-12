@@ -7,6 +7,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // openCodeTranscript reads the conversation in message order from the same
@@ -50,7 +51,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 			continue
 		}
 		if agent == "zcode" {
-			if z, ok := f.M().Oc.(zcDB); ok {
+			if z, ok := f.M().Oc.(zcode.DBStore); ok {
 				return zcodeTranscriptRows(z, s.ID, add)
 			}
 			return ErrNoTranscript

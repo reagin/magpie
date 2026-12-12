@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // zcTranscriptDB makes a ZCode database with one session whose messages
@@ -27,7 +28,7 @@ func zcTranscriptDB(t *testing.T) string {
 	t.Cleanup(func() { db.Close() })
 	// ZCode orders a conversation by sequence; OpenCode's tables, which
 	// the other tests build, have no such column, so add it here and let
-	// zcodeOrderBy choose it: the reader's rowid fallback must not be
+	// zcode.OrderBy choose it: the reader's rowid fallback must not be
 	// what these tests measure.
 	for _, q := range []string{
 		"ALTER TABLE message ADD COLUMN sequence integer",
@@ -217,10 +218,10 @@ func TestZCodeTranscriptSkipsBadRows(t *testing.T) {
 func TestZCodeTranscriptSkipsOversizedPart(t *testing.T) {
 	inZone(t, 0)
 	home := zcTranscriptDB(t)
-	// a tool output past zcodeMaxPart is read as nothing rather than
+	// a tool output past zcode.MaxPart is read as nothing rather than
 	// allocated whole: the 400,000 character budget is spent after
 	// decoding, so the row is checked first
-	big := strings.Repeat("x", zcodeMaxPart+1)
+	big := strings.Repeat("x", zcode.MaxPart+1)
 	zcWriteRows(t, filepath.Join(home, ".zcode", "cli", "db", "db.sqlite"),
 		`INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) VALUES ('prt_big', 'msg_b', 'ses_zcT', 0, 0, '{"type":"text","text":"`+big+`"}')`,
 	)
@@ -229,7 +230,7 @@ func TestZCodeTranscriptSkipsOversizedPart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("an oversized part closed the conversation: %v", err)
 	}
-	if got := len(partsText(tr)); got > 2*zcodeMaxPart {
+	if got := len(partsText(tr)); got > 2*zcode.MaxPart {
 		t.Fatalf("transcript is %d bytes, oversized part was kept", got)
 	}
 }
@@ -247,7 +248,7 @@ func TestZCodeFileOfDoesNotJoin(t *testing.T) {
 	store.Mu.Lock()
 	opencodestore.CloseDBs()
 	store.Mu.Unlock()
-	zcWriteRows(t, zcodeDB(), `ALTER TABLE message RENAME TO message_moved`)
+	zcWriteRows(t, zcode.DB(), `ALTER TABLE message RENAME TO message_moved`)
 	store.Mu.Lock()
 	f, ok := zcodeFileOf(s)
 	store.Mu.Unlock()
@@ -258,7 +259,7 @@ func TestZCodeFileOfDoesNotJoin(t *testing.T) {
 	if f.M().SID != s.ID {
 		t.Fatalf("zcodeFileOf sid %q, want %q", f.M().SID, s.ID)
 	}
-	if _, ok := f.M().Oc.(zcDB); !ok {
+	if _, ok := f.M().Oc.(zcode.DBStore); !ok {
 		t.Fatalf("zcodeFileOf store is %T, want zcDB", f.M().Oc)
 	}
 }
@@ -298,7 +299,7 @@ func TestZCodeFileOfOnlyItsDB(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "other.sqlite")
 	zcWriteRows(t, other, `CREATE TABLE session (id text)`, `INSERT INTO session VALUES ('ses_zcT')`)
 	gone := s
-	gone.ID, gone.Path = "ses_gone", zcodeDB()+"#ses_gone"
+	gone.ID, gone.Path = "ses_gone", zcode.DB()+"#ses_gone"
 	elsewhere := s
 	elsewhere.Path = other + "#" + s.ID
 	t.Cleanup(opencodestore.CloseDBs)

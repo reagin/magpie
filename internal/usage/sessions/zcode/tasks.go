@@ -1,4 +1,4 @@
-package sessions
+package zcode
 
 import (
 	"os"
@@ -20,8 +20,8 @@ import (
 // read as its first prompt here (Flandern1211 on X).
 
 type zcodeTask struct {
-	title   string
-	updated int64
+	Title   string
+	Updated int64
 }
 
 var zcodeTasks struct {
@@ -31,7 +31,7 @@ var zcodeTasks struct {
 	byID  map[string]zcodeTask
 }
 
-func zcodeTasksPath() string {
+func tasksPath() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
@@ -39,11 +39,11 @@ func zcodeTasksPath() string {
 	return filepath.Join(appdir.ZCodeDataIn(appdir.ZCodeHome(home)), ".zcode", "v2", "tasks-index.sqlite")
 }
 
-// zcodeTaskOf is the app's task for a session id, read again only when the
+// TaskOf is the app's task for a session id, read again only when the
 // index or its write-ahead log changed. An index that can't be read names
 // nothing: the last good read stays.
-func zcodeTaskOf(sid string) (zcodeTask, bool) {
-	path := zcodeTasksPath()
+func TaskOf(sid string) (zcodeTask, bool) {
+	path := tasksPath()
 	if path == "" {
 		return zcodeTask{}, false
 	}
@@ -56,7 +56,7 @@ func zcodeTaskOf(sid string) (zcodeTask, bool) {
 	zcodeTasks.Lock()
 	defer zcodeTasks.Unlock()
 	if zcodeTasks.path != path || zcodeTasks.stamp != stamp {
-		if m, ok := readZCodeTasks(path); ok {
+		if m, ok := readTasks(path); ok {
 			zcodeTasks.byID = m
 		} else if zcodeTasks.path != path {
 			zcodeTasks.byID = nil
@@ -67,7 +67,7 @@ func zcodeTaskOf(sid string) (zcodeTask, bool) {
 	return t, ok
 }
 
-func readZCodeTasks(path string) (map[string]zcodeTask, bool) {
+func readTasks(path string) (map[string]zcodeTask, bool) {
 	if !store.FileExists(path) {
 		return nil, false
 	}

@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
-	"sync"
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // ZCode's calls: the same OpenCode tables its reader uses (zcode.go), one
@@ -31,30 +31,20 @@ import (
 // A provider the user added by hand at the gateway's address is the gateway
 // too, by its address (zcodeGateway, calls_zcode_gateway.go).
 
-// zcCallList is the last listing of ZCode's database, kept while the
-// database and its WAL are as they were. Its lock is the one opencode.CallList
-// uses: callSources runs on more than one read at a time, and two of them
-// finding the stamp changed would write this at once.
-var zcCallList struct {
-	sync.Mutex
-	stamp string
-	files []store.File
-}
-
 // zcodeCallFiles are ZCode's sessions as call sources.
 func zcodeCallFiles() []store.File {
 	if !Reads("zcode") {
 		return nil
 	}
-	path := zcodeDB()
+	path := zcode.DB()
 	if !opencodestore.FileExists(path) {
 		return nil
 	}
 	stamp := opencode.Stamp(path)
-	zcCallList.Lock()
-	defer zcCallList.Unlock()
-	if stamp != "" && stamp == zcCallList.stamp {
-		return append([]store.File(nil), zcCallList.files...)
+	zcode.CallList.Lock()
+	defer zcode.CallList.Unlock()
+	if stamp != "" && stamp == zcode.CallList.Stamp {
+		return append([]store.File(nil), zcode.CallList.Files...)
 	}
 	var out []store.File
 	opencode.WithCallDB(path, func(db *sql.DB) {
@@ -63,13 +53,13 @@ func zcodeCallFiles() []store.File {
 	for i := range out {
 		out[i].W().Oc = nil // the handle is not kept; a read opens it again
 	}
-	zcCallList.stamp, zcCallList.files = stamp, out
+	zcode.CallList.Stamp, zcode.CallList.Files = stamp, out
 	return append([]store.File(nil), out...)
 }
 
 // readZCodeCalls reads a session's calls whole, as readOpenCodeCalls does.
 // ZCode is OpenCode's tables with a title source of its own, so its store is
-// zcDB: the model id is modelId or the older modelID, and its tokens the AI
+// zcode.DBStore: the model id is modelId or the older modelID, and its tokens the AI
 // SDK's.
 func readZCodeCalls(f store.File) (*callFile, bool) {
 	st := &callFile{Agent: "zcode", Path: f.Path, Session: strings.TrimPrefix(f.Key, "zcode:")}
@@ -82,7 +72,7 @@ func readZCodeCalls(f store.File) (*callFile, bool) {
 	var msgs [][]byte
 	var copies []bool
 	if !opencode.WithCallDB(path, func(db *sql.DB) {
-		var store store.OcStore = zcDB{opencode.DBStore{DB: db}}
+		var store store.OcStore = zcode.DBStore{DBStore: opencode.DBStore{DB: db}}
 		if opencode.HasTable(db, "session_v2") {
 			var n int
 			if db.QueryRow(`SELECT COUNT(*) FROM session_v2 WHERE id = ?`, sid).Scan(&n) == nil && n > 0 {
@@ -91,17 +81,17 @@ func readZCodeCalls(f store.File) (*callFile, bool) {
 		}
 		info, _ = store.Info(sid)
 		msgs = store.Messages(sid)
-		// a copy of a message still in the database (zcDB.copied): the
+		// a copy of a message still in the database (zcode.DBStore.copied): the
 		// original's session counts its call. Marked by row, not by id: a
 		// row's id is in its own column and not in its data, so every
 		// message here reads with an empty ID, and one copy marked by id
 		// left out the whole session, a fork's own replies too (Sky,
 		// skyhuang1994: a fork's 11,409 calls of its own, 3.49B tokens).
 		copies = make([]bool, len(msgs))
-		if z, ok := store.(zcDB); ok {
+		if z, ok := store.(zcode.DBStore); ok {
 			for i, b := range msgs {
 				var m opencode.Message
-				if json.Unmarshal(b, &m) == nil && m.Role == "assistant" && z.copied(m) {
+				if json.Unmarshal(b, &m) == nil && m.Role == "assistant" && z.Copied(m) {
 					copies[i] = true
 				}
 			}
@@ -117,7 +107,7 @@ func readZCodeCalls(f store.File) (*callFile, bool) {
 	gateway := zcodeGatewayIDs()
 	for i, b := range msgs {
 		var m opencode.Message
-		if json.Unmarshal(b, &m) != nil || m.Role != "assistant" || zcodeGatewayIn(gateway, m.ProviderID) || copies[i] {
+		if json.Unmarshal(b, &m) != nil || m.Role != "assistant" || zcode.GatewayIn(gateway, m.ProviderID) || copies[i] {
 			continue
 		}
 		if c, ok := ocCall(st, m, info.Directory); ok {

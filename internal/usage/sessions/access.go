@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // Which agents' session files magpie may read (RustCats on X: a new
@@ -293,7 +294,7 @@ func Found() []string {
 	}
 	add("cindy", cindy...)
 	add("stepcode", filepath.Join(StepCodeDir(), "sessions"), stepcodeSessionDir())
-	add("zcode", zcodeDB())
+	add("zcode", zcode.DB())
 	add("dsh", filepath.Join(DshDir(), "sessions"))
 	add("cline", ClineSessionDir())
 	add("qoder", filepath.Join(QoderDir("qoder"), "projects"))

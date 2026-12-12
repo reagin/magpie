@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 func enableGatewayRecording(b *testing.B) {
@@ -208,14 +209,14 @@ func BenchmarkZCodeTitleStamps(b *testing.B) {
 			tx.Exec(`INSERT INTO message VALUES(?, ?, ?, '{}')`, fmt.Sprintf("m_%d_%d", i, j), sid, int64(1700000000000+j*1000))
 		}
 		key := "zcode:" + sid
-		files[i] = store.File{Agent: "zcode", Key: key, Path: p + "#" + sid, Mod: store.ModOf(opencodestore.UnixMilli(1700000000000)), More: &store.FileMore{SID: sid, Oc: zcDB{opencode.DBStore{DB: db}}}}
+		files[i] = store.File{Agent: "zcode", Key: key, Path: p + "#" + sid, Mod: store.ModOf(opencodestore.UnixMilli(1700000000000)), More: &store.FileMore{SID: sid, Oc: zcode.DBStore{DBStore: opencode.DBStore{DB: db}}}}
 		want[key] = true
 	}
 	tx.Commit()
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		out := zcodeTitleStamps(files, want)
+		out := zcode.TitleStamps(files, want)
 		if len(out) != n || out[0].Size != 4 {
 			b.Fatalf("unexpected out: len=%d size=%d", len(out), out[0].Size)
 		}
@@ -242,7 +243,7 @@ func BenchmarkZCodeTranscriptRows(b *testing.B) {
 		tx.Exec(`INSERT INTO part VALUES(?, ?, 2, ?)`, "p2_"+mid, mid, fmt.Sprintf(`{"type":"text","text":"message %d second part"}`, i))
 	}
 	tx.Commit()
-	zc := zcDB{opencode.DBStore{DB: db}}
+	zc := zcode.DBStore{DBStore: opencode.DBStore{DB: db}}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {

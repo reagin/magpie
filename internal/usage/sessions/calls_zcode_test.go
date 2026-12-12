@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // zcodeCalls are the ZCode calls Calls gives, by message id.
@@ -135,7 +136,7 @@ func TestGatewayBase(t *testing.T) {
 		"":                          false,
 		"127.0.0.1:3499":            false,
 	} {
-		if got := gatewayBase(base); got != want {
+		if got := zcode.GatewayBase(base); got != want {
 			t.Errorf("gatewayBase(%q) = %v, want %v", base, got, want)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // OpenCode keeps a session as rows, not a file of lines: since 1.2 in its
@@ -76,7 +77,7 @@ func openCodeDBFiles(agent, path string) []store.File {
 func openCodeDBFilesIn(agent, path string, db *sql.DB, size string) []store.File {
 	var src store.OcStore = opencode.DBStore{DB: db}
 	if agent == "zcode" {
-		src = zcDB{opencode.DBStore{DB: db}}
+		src = zcode.DBStore{DBStore: opencode.DBStore{DB: db}}
 	}
 	q := `SELECT s.id, COALESCE(s.parent_id, ''), s.time_updated, ` + size + `, COALESCE(MAX(m.time_updated), 0)
 		FROM %s s LEFT JOIN %s m ON m.session_id = s.id %s GROUP BY s.id`
@@ -113,8 +114,8 @@ func ocDBRows(db *sql.DB, query, agent, path string, src store.OcStore, parent m
 		}
 		parent[id] = par
 		if agent == "zcode" { // a rename in the app is no change to the CLI's rows
-			if t, ok := zcodeTaskOf(id); ok {
-				updated = max(updated, t.updated)
+			if t, ok := zcode.TaskOf(id); ok {
+				updated = max(updated, t.Updated)
 			}
 		}
 		out = append(out, store.File{Agent: agent, Path: path + "#" + id, Size: n, Mod: store.ModOf(opencodestore.UnixMilli(max(updated, last))), More: &store.FileMore{SID: id, Oc: src}})
@@ -288,7 +289,7 @@ func parseOpenCode(f store.File) *store.State {
 			if s.Cwd == "" && m.Path != nil {
 				s.Cwd = m.Path.Cwd
 			}
-			if z, ok := f.M().Oc.(zcDB); ok && z.copied(m) {
+			if z, ok := f.M().Oc.(zcode.DBStore); ok && z.Copied(m) {
 				continue // the original's session counts it
 			}
 			if t := m.Tokens; t != nil && m.ModelID != "" {

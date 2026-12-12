@@ -25,6 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // v3 persists Codex cumulative counters explicitly; v2 shards can contain
@@ -64,7 +65,7 @@ const callCacheVersion = "calls-v15"
 // cindy 1: a call through magpie's link (provider "magpie-<8 hex>") is
 // the gateway's, and left out (cindyGatewayProvider).
 // codex 1, zcode 1: a fork's copies of its parent's calls are the
-// parent's (store/codex_fork.go, zcDB.copied).
+// parent's (store/codex_fork.go, zcode.DBStore.copied).
 // codex 2, zcode 2: only the copies are; a fork's own calls are its own
 // (zcode 1 left out every call of a session holding one copy).
 // antigravity 1: a Gemini deployment's name with any one letter after it
@@ -138,9 +139,9 @@ func resetCalls() {
 	// so the stale stamp alone would miss; clearing it makes a new HOME read
 	// its own. WorkBuddy's gateway ids are kept by models.json's path
 	// (filememo), which a new HOME changes.
-	zcCallList.Lock()
-	zcCallList.stamp, zcCallList.files = "", nil
-	zcCallList.Unlock()
+	zcode.CallList.Lock()
+	zcode.CallList.Stamp, zcode.CallList.Files = "", nil
+	zcode.CallList.Unlock()
 }
 
 func pruneCalls(files []store.File) {

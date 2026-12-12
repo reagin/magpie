@@ -10,21 +10,13 @@ package sessions
 // ZCode's.
 
 import (
-	"database/sql"
 	"encoding/json"
 	"strings"
 
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
-
-// zcodeMaxPart is the largest part's row decoded: a tool output or an
-// inline image can be tens of megabytes, and the transcript's 400,000
-// character budget is spent after decoding, so a row past this is read as
-// nothing rather than allocated whole. OpenCode's file reader skips a line
-// past maxLine for the same reason; a row this size never holds words a
-// conversation needs.
-const zcodeMaxPart = 8 << 20
 
 // zcodeTranscriptRows reads one session's messages and parts from ZCode's
 // rows, in the order the conversation was had. A message's id is its
@@ -32,8 +24,8 @@ const zcodeMaxPart = 8 << 20
 // fork keeps the original's time) back in the wrong place, and a fork
 // copies rows after its own, so rowid is not the order either: sequence
 // is.
-func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) error {
-	order := zcodeOrderBy(zc.DB, "message")
+func zcodeTranscriptRows(zc zcode.DBStore, sid string, add func(bool, store.Part) bool) error {
+	order := zcode.OrderBy(zc.DB, "message")
 	rows, err := zc.DB.Query(`SELECT id, data FROM message WHERE session_id = ? ORDER BY `+order, sid)
 	if err != nil {
 		return err
@@ -70,12 +62,12 @@ func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) e
 	}
 	rows.Close()
 
-	parts := zcodeOrderBy(zc.DB, "part")
+	parts := zcode.OrderBy(zc.DB, "part")
 	const chunkSz = 128
 	for start := 0; start < len(messages); start += chunkSz {
 		chunk := messages[start:min(start+chunkSz, len(messages))]
 		args := make([]any, 1, 1+len(chunk))
-		args[0] = zcodeMaxPart
+		args[0] = zcode.MaxPart
 		seen := make(map[string]struct{}, len(chunk))
 		for _, m := range chunk {
 			if _, dup := seen[m.id]; !dup {
@@ -97,7 +89,7 @@ func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) e
 				// skipped as a message row is: the rest still reads
 				continue
 			}
-			if len(raw) == 0 || len(raw) > zcodeMaxPart {
+			if len(raw) == 0 || len(raw) > zcode.MaxPart {
 				continue
 			}
 			byMsg[mid] = append(byMsg[mid], append([]byte(nil), raw...))
@@ -124,37 +116,6 @@ func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) e
 		}
 	}
 	return nil
-}
-
-// zcodeOrderBy is the column ZCode orders a table by: sequence, the order
-// the conversation was had, then rowid as a tie-break (a fork can copy two
-// rows with one sequence). It is sequence where the table has the column:
-// ZCode's own tables do, and transcript_zcode_test.go adds it to the
-// OpenCode-shaped fixture to test that path. The fixture zcMakeDB builds
-// has no such column, and reads by rowid: that fallback is what an older
-// database without sequence gets, and TestZCodeTranscriptWithoutSequence
-// covers it. The table name is one of the two literals above, never
-// anything a caller passes, so it is not a place a query can be built from.
-func zcodeOrderBy(db *sql.DB, table string) string {
-	var n int
-	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
-	if err != nil {
-		return "rowid"
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var cid int
-		var name, typ string
-		var notnull, pk int
-		var dflt any
-		if rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk) == nil && name == "sequence" {
-			n++
-		}
-	}
-	if n > 0 {
-		return "sequence, rowid"
-	}
-	return "rowid"
 }
 
 // A message's said is whether it was typed by the user, as opposed to one

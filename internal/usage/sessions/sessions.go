@@ -45,6 +45,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // ccCacheCreation is Claude Code's cache writes split by how long they are
@@ -606,7 +607,7 @@ func Dirs() []string {
 		{opencode.Dir(), opencode.Dir()},
 		{PiDir(), PiDir()},
 		{SlockDir(), filepath.Join(SlockDir(), "agents")},
-		{ZCodeDir(), zcodeDB()},
+		{zcode.Dir(), zcode.DB()},
 		{DshDir(), filepath.Join(DshDir(), "sessions")},
 		{ClineSessionDir(), ClineSessionDir()},
 		{QoderDir("qoder"), filepath.Join(QoderDir("qoder"), "projects")},
@@ -978,7 +979,7 @@ func readsVersion(v int) bool { return v == cacheVersion || v == cacheBeforePeak
 // again, and the rest stand.
 //
 // codex 1, zcode 1: a fork's copies of its parent's usage are the
-// parent's (store/codex_fork.go, zcDB.copied).
+// parent's (store/codex_fork.go, zcode.DBStore.copied).
 //
 // codex 2: only a fork's copies are; its own calls after them are its own,
 // whatever their numbers.
@@ -2644,8 +2645,8 @@ func Titles(keys []string) map[string]string {
 				continue
 			}
 			if agent, id, ok := strings.Cut(k, ":"); ok && agent == "zcode" {
-				if t, ok := zcodeTaskOf("sess_" + zcodeBareID(id)); ok && store.Title(t.title) != "" && !opencode.DefaultTitle(store.Title(t.title)) {
-					out[k] = t.title
+				if t, ok := zcode.TaskOf("sess_" + zcodeBareID(id)); ok && store.Title(t.Title) != "" && !opencode.DefaultTitle(store.Title(t.Title)) {
+					out[k] = t.Title
 				}
 			}
 		}
@@ -2718,7 +2719,7 @@ func Titles(keys []string) map[string]string {
 			subAsked[k] = f.Path
 		}
 	}
-	files = zcodeTitleStamps(files, want)
+	files = zcode.TitleStamps(files, want)
 	groups := byKey(files, func(f *store.File) bool { return want[f.Key] })
 	var fs []store.File
 	for _, f := range files {

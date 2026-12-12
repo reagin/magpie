@@ -11,6 +11,7 @@ import (
 	"github.com/tidwall/jsonc"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
 // Pi's and omp's calls (#1951, Elenoxe: Pi in WSL on its own provider
@@ -162,9 +163,9 @@ func piModelsGateway(dir string) *piGateways {
 	}
 	for k, base := range bases {
 		if strings.Contains(k, "\x00") {
-			out.models[k] = gatewayBase(base)
+			out.models[k] = zcode.GatewayBase(base)
 		} else {
-			out.providers[k] = gatewayBase(base)
+			out.providers[k] = zcode.GatewayBase(base)
 		}
 	}
 	return out

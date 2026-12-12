@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -223,9 +224,9 @@ func TestKimiCodeSessionCounts(t *testing.T) {
 		{`{"title":"a","titleKind":"custom","isCustomTitle":false}`, "", "a"},
 		{`{"customTitle":"b"}`, "b", ""},
 	} {
-		var st kimiState
+		var st kimi.State
 		json.Unmarshal([]byte(c.st), &st)
-		if cu, na := st.names(); cu != c.custom || na != c.name {
+		if cu, na := st.Names(); cu != c.custom || na != c.name {
 			t.Errorf("%s: custom %q named %q", c.st, cu, na)
 		}
 	}
@@ -266,7 +267,7 @@ func TestKimiCodeSessionFork(t *testing.T) {
 		return string(out)
 	}
 	var u struct {
-		Usage kimiUsage `json:"usage"`
+		Usage kimi.Usage `json:"usage"`
 	}
 	json.Unmarshal([]byte(call), &u)
 	own := store.Tokens{Input: u.Usage.InputOther, Output: u.Usage.Output, CacheRead: u.Usage.InputCacheRead, CacheWrite: u.Usage.InputCacheCreation}

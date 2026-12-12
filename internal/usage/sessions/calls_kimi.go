@@ -4,15 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
-	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
-	pistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kimi Code's calls (#1607, infinitr0us: its direct calls to api.kimi.com
@@ -47,49 +44,16 @@ import (
 //
 // kimi fork copies the parent's records into the new session unchanged,
 // times included, so a call is keyed by its agent, time, model and usage
-// (kimiCallKey), and Calls counts each key once. Among the reporter's
+// (kimi.CallKey), and Calls counts each key once. Among the reporter's
 // 5,190 records no two calls share one.
-
-// KimiCodeDir is Kimi Code's folder: $KIMI_CODE_HOME, else ~/.kimi-code, as
-// internal/agent's KimiDir finds the new Kimi Code's (which this package
-// cannot import). The old Python kimi-cli's ~/.kimi has no usage records.
-func KimiCodeDir() string {
-	if d := strings.TrimSpace(appdir.Getenv("KIMI_CODE_HOME")); d != "" {
-		return pistore.ExpandHome(d)
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".kimi-code")
-}
-
-func kimiSessions() string { return filepath.Join(KimiCodeDir(), "sessions") }
-
-// kimiGateway is how the model of a call to magpie's entry begins.
-const kimiGateway = "magpie/"
 
 // kimiCallFiles are every agent's wire.jsonl of every session. A session
 // migrated from the Python kimi-cli (a ses_* folder) is read too: one Kimi
 // Code opened again writes its own records there. The Kimi desktop app's
 // Work sessions are Kimi Code's too (kimi_work.go).
 func kimiCallFiles() []store.File {
-	return append(kimiFilesIn(kimiSessions()), kimiWorkCallFiles()...)
+	return append(kimiFilesIn(kimi.Sessions()), kimiWorkCallFiles()...)
 }
-
-type kimiUsage struct {
-	InputOther         int `json:"inputOther"`
-	Output             int `json:"output"`
-	InputCacheRead     int `json:"inputCacheRead"`
-	InputCacheCreation int `json:"inputCacheCreation"`
-}
-
-type kimiRecord struct {
-	Type    string     `json:"type"`
-	AgentID string     `json:"agentId"`
-	Model   string     `json:"model"`
-	Usage   *kimiUsage `json:"usage"`
-	Time    int64      `json:"time"`
-}
-
-var kimiUsageRecord = []byte(`"usage.record"`)
 
 // kimiCallsBegin starts an agent's wire file read from its start. Kimi Code
 // only appends to it, each record a line of its own, so readCalls reads one
@@ -102,10 +66,10 @@ func kimiCallsBegin(st *callFile, f store.File) {
 // call.
 func kimiCallLine(st *callFile, b []byte) {
 	b = bytes.TrimSpace(b)
-	if len(b) == 0 || len(b) > maxLine || !bytes.Contains(b, kimiUsageRecord) {
+	if len(b) == 0 || len(b) > maxLine || !bytes.Contains(b, kimi.UsageRecord) {
 		return
 	}
-	var rec kimiRecord
+	var rec kimi.Record
 	if json.Unmarshal(b, &rec) != nil {
 		return
 	}
@@ -115,9 +79,9 @@ func kimiCallLine(st *callFile, b []byte) {
 }
 
 // kimiCall is a usage.record as a call.
-func kimiCall(st *callFile, agentDir string, rec kimiRecord) (store.Call, bool) {
+func kimiCall(st *callFile, agentDir string, rec kimi.Record) (store.Call, bool) {
 	u := rec.Usage
-	if rec.Type != "usage.record" || u == nil || strings.HasPrefix(rec.Model, kimiGateway) {
+	if rec.Type != "usage.record" || u == nil || strings.HasPrefix(rec.Model, kimi.Gateway) {
 		return store.Call{}, false
 	}
 	if u.InputOther < 0 || u.Output < 0 || u.InputCacheRead < 0 || u.InputCacheCreation < 0 {
@@ -128,12 +92,12 @@ func kimiCall(st *callFile, agentDir string, rec kimiRecord) (store.Call, bool) 
 		return store.Call{}, false
 	}
 	model := rec.Model
-	if root := kimiWorkRoot(st.Path); root != "" {
-		if m, ok := kimiWorkModels(root)[model]; ok {
-			if m.gateway {
+	if root := kimi.WorkRoot(st.Path); root != "" {
+		if m, ok := kimi.WorkModels(root)[model]; ok {
+			if m.Gateway {
 				return store.Call{}, false
 			}
-			model = cmp.Or(m.model, model)
+			model = cmp.Or(m.Model, model)
 		}
 	}
 	c := store.Call{
@@ -147,14 +111,6 @@ func kimiCall(st *callFile, agentDir string, rec kimiRecord) (store.Call, bool) 
 		return store.Call{}, false
 	}
 	agent := cmp.Or(rec.AgentID, agentDir)
-	c.Msg = st.str(kimiCallKey(agent, rec.Time, rec.Model, *u))
+	c.Msg = st.str(kimi.CallKey(agent, rec.Time, rec.Model, *u))
 	return c, true
-}
-
-// kimiCallKey is what tells one call from another across sessions: a fork
-// repeats its parent's records byte for byte.
-func kimiCallKey(agent string, t int64, model string, u kimiUsage) string {
-	return "kimi:" + agent + ":" + strconv.FormatInt(t, 10) + ":" + model + ":" +
-		strconv.Itoa(u.InputOther) + "/" + strconv.Itoa(u.Output) + "/" +
-		strconv.Itoa(u.InputCacheRead) + "/" + strconv.Itoa(u.InputCacheCreation)
 }

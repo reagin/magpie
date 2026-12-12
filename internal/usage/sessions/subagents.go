@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -288,7 +289,7 @@ func kimiWireOf(p string) kimiWireSubs {
 				w.Spawned[r.SubagentID] = r.kimiSpawn
 			}
 		case !main && w.Prompt == "" && bytes.Contains(b, kimiPromptRec):
-			var r kimiWire
+			var r kimi.Wire
 			if json.Unmarshal(b, &r) == nil && r.Type == "turn.prompt" {
 				var text []string
 				for _, p := range r.Input {

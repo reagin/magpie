@@ -42,6 +42,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -630,7 +631,7 @@ func Dirs() []string {
 		{DimDir(), dimDB()},
 		{LiveAgentDir(), liveagentSessions()},
 		{MiniMaxDir(), minimaxSessions()},
-		{KimiCodeDir(), kimiSessions()},
+		{kimi.CodeDir(), kimi.Sessions()},
 		{agy.AppDir(), agy.Conversations()},
 		{agy.InsidersDir(), filepath.Join(agy.InsidersDir(), "conversations")},
 	}

@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
-	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kimi Code's sessions (#1913, infinitr0us; the reader follows ggbdpq's
@@ -89,38 +87,7 @@ func kimiFilesIn(sessions string) []store.File {
 }
 
 // kimiFiles are Kimi Code's sessions on this computer.
-func kimiFiles() []store.File { return kimiFilesIn(kimiSessions()) }
-
-// kimiState is what state.json says of a session.
-type kimiState struct {
-	Title         string          `json:"title"`
-	TitleKind     string          `json:"titleKind"`
-	IsCustomTitle *bool           `json:"isCustomTitle"`
-	CustomTitle   string          `json:"customTitle"`
-	Cwd           string          `json:"cwd"`
-	WorkDir       string          `json:"workDir"`
-	CreatedAt     json.RawMessage `json:"createdAt"`
-	ForkedFrom    string          `json:"forkedFrom"`
-}
-
-// kimiStateOf reads the state.json of the session a main wire file is in.
-func kimiStateOf(wire string) (kimiState, bool) {
-	var st kimiState
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(wire))), "state.json"))
-	return st, err == nil && json.Unmarshal(b, &st) == nil
-}
-
-// kimiIndex is Kimi Code's session_index.jsonl, read again only when it
-// changes. Kimi documents it (docs/en/configuration/data-locations.md): a
-// line a session, {"sessionId","sessionDir","workDir"}, at the root of its
-// home beside sessions/.
-var kimiIndex struct {
-	sync.Mutex
-	path     string
-	size     int64
-	modified time.Time
-	workDirs map[string]string
-}
+func kimiFiles() []store.File { return kimiFilesIn(kimi.Sessions()) }
 
 // kimiIndexedWorkDir is the folder session_index.jsonl gives the session a
 // main wire file is in, for a state.json that names none (#2103,
@@ -132,9 +99,9 @@ func kimiIndexedWorkDir(wire string) string {
 	if err != nil {
 		return ""
 	}
-	kimiIndex.Lock()
-	defer kimiIndex.Unlock()
-	if kimiIndex.path != path || kimiIndex.size != fi.Size() || !kimiIndex.modified.Equal(fi.ModTime()) {
+	kimi.Index.Lock()
+	defer kimi.Index.Unlock()
+	if kimi.Index.Path != path || kimi.Index.Size != fi.Size() || !kimi.Index.Modified.Equal(fi.ModTime()) {
 		workDirs := map[string]string{}
 		scan(path, 0, func(b []byte) {
 			var l struct {
@@ -145,62 +112,10 @@ func kimiIndexedWorkDir(wire string) string {
 				workDirs[l.SessionID] = l.WorkDir
 			}
 		})
-		kimiIndex.path, kimiIndex.size, kimiIndex.modified, kimiIndex.workDirs = path, fi.Size(), fi.ModTime(), workDirs
+		kimi.Index.Path, kimi.Index.Size, kimi.Index.Modified, kimi.Index.WorkDirs = path, fi.Size(), fi.ModTime(), workDirs
 	}
-	return kimiIndex.workDirs[filepath.Base(dir)]
+	return kimi.Index.WorkDirs[filepath.Base(dir)]
 }
-
-// names are the user's name for the session and Kimi's own, as Kimi's
-// normalizeSessionTitle tells them apart.
-func (st kimiState) names() (custom, named string) {
-	switch {
-	case st.Title != "" && st.IsCustomTitle != nil && *st.IsCustomTitle:
-		return st.Title, ""
-	case st.Title != "" && st.TitleKind == "custom" && st.IsCustomTitle == nil:
-		return st.Title, ""
-	case st.Title != "":
-		return "", st.Title
-	}
-	return st.CustomTitle, ""
-}
-
-// kimiTime is a state.json date: epoch ms, or an RFC 3339 string.
-func kimiTime(raw json.RawMessage) time.Time {
-	var n int64
-	if json.Unmarshal(raw, &n) == nil {
-		return opencodestore.UnixMilli(n)
-	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		t, _ := time.Parse(time.RFC3339Nano, s)
-		return t
-	}
-	return time.Time{}
-}
-
-type kimiWire struct {
-	Type  string     `json:"type"`
-	Time  int64      `json:"time"`
-	Model string     `json:"model"`
-	Usage *kimiUsage `json:"usage"`
-	Input []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"input"`
-	Origin struct {
-		Kind string `json:"kind"`
-	} `json:"origin"`
-	Event struct {
-		Type         string `json:"type"`
-		Name         string `json:"name"`
-		FinishReason string `json:"finishReason"`
-	} `json:"event"`
-}
-
-var (
-	kimiForked = []byte(`"type":"forked"`)
-	kimiCounts = [][]byte{kimiUsageRecord, []byte(`"turn.prompt"`), []byte(`"step.end"`), []byte(`"tool.call"`)}
-)
 
 // parseKimi reads one agent's wire file of a session, with the session's
 // state.json for its own. Kimi only appends to a wire file, so one read
@@ -210,10 +125,10 @@ var (
 // read whole again.
 func parseKimi(f store.File, old *store.State) *store.State {
 	var c store.KimiCarry
-	var st kimiState
+	var st kimi.State
 	hasSt := false
-	if st, hasSt = kimiStateOf(f.Path); hasSt {
-		c.Created = kimiTime(st.CreatedAt)
+	if st, hasSt = kimi.StateOf(f.Path); hasSt {
+		c.Created = kimi.Time(st.CreatedAt)
 		c.Forked = st.ForkedFrom != ""
 		if c.Forked {
 			c.Since = c.Created
@@ -234,8 +149,8 @@ func parseKimi(f store.File, old *store.State) *store.State {
 		s = fresh()
 	}
 	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
-		if c.Forked && bytes.Contains(b, kimiForked) {
-			var r kimiWire
+		if c.Forked && bytes.Contains(b, kimi.Forked) {
+			var r kimi.Wire
 			if json.Unmarshal(b, &r) == nil && r.Type == "forked" {
 				// a fork's copy of its source ends at its last marker:
 				// what was counted before it is its source's
@@ -243,7 +158,7 @@ func parseKimi(f store.File, old *store.State) *store.State {
 				return true
 			}
 		}
-		kimiCount(s, b, c.Since, f.Main)
+		kimi.Count(s, b, c.Since, f.Main)
 		return true
 	})
 	c.Tail = nil
@@ -253,71 +168,9 @@ func parseKimi(f store.File, old *store.State) *store.State {
 	s.Size, s.Mod = f.Size, f.Mod.UnixNano()
 	if hasSt && f.Main {
 		s.Cwd = cmp.Or(st.Cwd, st.WorkDir, kimiIndexedWorkDir(f.Path))
-		s.Own().Custom, s.Own().Named = st.names()
+		s.Own().Custom, s.Own().Named = st.Names()
 		s.Own().Custom, s.Own().Named = store.Title(s.More().Custom), store.Title(s.More().Named)
 	}
 	s.Own().Kimi = &c
 	return s
-}
-
-// kimiCount counts one record of a wire file, none before since.
-func kimiCount(s *store.State, b []byte, since time.Time, main bool) {
-	count := false
-	for _, k := range kimiCounts {
-		if bytes.Contains(b, k) {
-			count = true
-			break
-		}
-	}
-	var r kimiWire
-	if !count {
-		// only its time: a light read of the rest
-		var t struct {
-			Time int64 `json:"time"`
-		}
-		if json.Unmarshal(b, &t) == nil {
-			if at := opencodestore.UnixMilli(t.Time); !at.IsZero() && !at.Before(since) {
-				s.Saw(at, main)
-			}
-		}
-		return
-	}
-	if json.Unmarshal(b, &r) != nil {
-		return
-	}
-	at := opencodestore.UnixMilli(r.Time)
-	if at.IsZero() || at.Before(since) {
-		return
-	}
-	s.Saw(at, main)
-	switch r.Type {
-	case "usage.record":
-		if u := r.Usage; u != nil && u.InputOther >= 0 && u.Output >= 0 && u.InputCacheRead >= 0 && u.InputCacheCreation >= 0 {
-			model := cmp.Or(strings.TrimPrefix(r.Model, kimiGateway), "kimi")
-			s.UseAt(at, model, store.Tokens{Input: u.InputOther, Output: u.Output, CacheRead: u.InputCacheRead, CacheWrite: u.InputCacheCreation})
-		}
-	case "turn.prompt":
-		if !main || r.Origin.Kind != "user" {
-			return
-		}
-		s.Day(store.DateOf(at)).Prompts++
-		if s.Title == "" {
-			var text []string
-			for _, p := range r.Input {
-				if p.Type == "text" {
-					text = append(text, p.Text)
-				}
-			}
-			s.Title = store.Title(strings.Join(text, " "))
-		}
-	case "context.append_loop_event":
-		switch r.Event.Type {
-		case "step.end":
-			if main && r.Event.FinishReason == "end_turn" {
-				s.Day(store.DateOf(at)).Replies++
-			}
-		case "tool.call":
-			s.Tool(at, r.Event.Name, "")
-		}
-	}
 }

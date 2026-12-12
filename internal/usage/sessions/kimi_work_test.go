@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	kimistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The config.toml Daimon writes for its Kimi Code runtime, as Kimi 3.2.27's
@@ -40,7 +42,7 @@ max_context_size = 262144
 
 func writeKimiWork(t *testing.T, share string, lines ...string) {
 	t.Helper()
-	root := kimiWorkRuntime(share)
+	root := kimi.WorkRuntime(share)
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,7 @@ func TestKimiWorkCalls(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			claude, _ := setup(t)
 			home := filepath.Join(filepath.Dir(claude), "home")
-			ud := kimiDesktopUserData(home, runtime.GOOS)
+			ud := kimi.DesktopUserData(home, runtime.GOOS)
 			share := filepath.Join(ud, "daimon-share")
 			if moved {
 				share = filepath.Join(filepath.Dir(claude), "Kimi Share")
@@ -110,7 +112,7 @@ func TestKimiWorkShares(t *testing.T) {
 		"windows": filepath.Join(roaming, "kimi-desktop", "daimon-share"),
 		"linux":   filepath.Join(home, ".config", "kimi-desktop", "daimon-share"),
 	} {
-		got := kimiWorkSharesIn(home, goos)
+		got := kimi.WorkSharesIn(home, goos)
 		if !slices.Equal(got, []string{want, filepath.Join(home, ".kimi")}) {
 			t.Errorf("%s: %v, want %s then ~/.kimi", goos, got, want)
 		}
@@ -125,7 +127,7 @@ func TestLoopbackURL(t *testing.T) {
 		"https://api.kimi.com/coding/v1": false,
 		"":                               false,
 	} {
-		if loopbackURL(s) != want {
+		if kimistore.LoopbackURL(s) != want {
 			t.Errorf("loopbackURL(%q) = %v", s, !want)
 		}
 	}

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"path/filepath"
 
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -33,60 +33,13 @@ import (
 // A fork's file starts with its source's records, copied up to its forked
 // marker; they are read too, as the conversation the fork goes on from.
 
-type kimiLine struct {
-	Type  string `json:"type"`
-	Time  int64  `json:"time"`
-	Input []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"input"`
-	Origin struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
-	} `json:"origin"`
-	Event struct {
-		Type       string          `json:"type"`
-		Name       string          `json:"name"`
-		ToolCallID string          `json:"toolCallId"`
-		Args       json.RawMessage `json:"args"`
-		Part       struct {
-			Type  string `json:"type"`
-			Text  string `json:"text"`
-			Think string `json:"think"`
-		} `json:"part"`
-		Result struct {
-			Output json.RawMessage `json:"output"`
-		} `json:"result"`
-	} `json:"event"`
-	Message struct {
-		Role    string `json:"role"`
-		Content []struct {
-			Type  string `json:"type"`
-			Text  string `json:"text"`
-			Think string `json:"think"`
-		} `json:"content"`
-		ToolCalls []struct {
-			ID        string          `json:"id"`
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-			Function  struct {
-				Name      string          `json:"name"`
-				Arguments json.RawMessage `json:"arguments"`
-			} `json:"function"`
-		} `json:"toolCalls"`
-		ToolCallID string `json:"toolCallId"`
-	} `json:"message"`
-}
-
-var kimiSaid = [][]byte{[]byte(`"turn.prompt"`), []byte(`"turn.steer"`), []byte(`"content.part"`), []byte(`"tool.call"`), []byte(`"tool.result"`), []byte(`"context.append_message"`)}
-
 // kimiTranscript tells add what a Kimi Code session said, in the order of
 // its main wire file, decoding only the lines keep says yes to.
 func kimiTranscript(path string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	names := map[string]string{} // a tool call's name, by its id
 	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		said := false
-		for _, k := range kimiSaid {
+		for _, k := range kimi.Said {
 			if bytes.Contains(b, k) {
 				said = true
 				break
@@ -95,11 +48,11 @@ func kimiTranscript(path string, keep func([]byte) bool, add func(bool, store.Pa
 		if !said || (keep != nil && !keep(b)) {
 			return true
 		}
-		var l kimiLine
+		var l kimi.Line
 		if json.Unmarshal(b, &l) != nil {
 			return true
 		}
-		if kimiTask(path, l) {
+		if kimi.Task(path, l) {
 			l.Origin.Kind = "user"
 		}
 		for _, p := range kimiParts(l, names) {
@@ -112,17 +65,8 @@ func kimiTranscript(path string, keep func([]byte) bool, add func(bool, store.Pa
 	return err
 }
 
-// kimiTask is whether a line is the task a subagent was given: in its own
-// wire file (agents/agent-<n>), a turn.prompt from Kimi Code's system_trigger
-// named subagent (#2290), its first message, as a Claude Code or OpenCode
-// subagent's is.
-func kimiTask(path string, l kimiLine) bool {
-	return l.Type == "turn.prompt" && l.Origin.Kind == "system_trigger" && l.Origin.Name == "subagent" &&
-		filepath.Base(filepath.Dir(path)) != "main"
-}
-
 // kimiParts are what one line of a wire file said.
-func kimiParts(l kimiLine, names map[string]string) []store.Part {
+func kimiParts(l kimi.Line, names map[string]string) []store.Part {
 	switch l.Type {
 	case "turn.prompt", "turn.steer":
 		var parts []store.Part
@@ -164,7 +108,7 @@ func kimiParts(l kimiLine, names map[string]string) []store.Part {
 }
 
 // kimiMessageParts are what a message imported from kimi-cli said.
-func kimiMessageParts(l kimiLine, names map[string]string) []store.Part {
+func kimiMessageParts(l kimi.Line, names map[string]string) []store.Part {
 	m := l.Message
 	var parts []store.Part
 	switch m.Role {

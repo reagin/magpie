@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -315,11 +316,11 @@ func Found() []string {
 	add("dim", dimDB())
 	add("liveagent", liveagentSessions())
 	add("minimax-code", minimaxSessions())
-	kimi := []string{kimiSessions()}
-	for _, sh := range kimiWorkShares() {
-		kimi = append(kimi, filepath.Join(kimiWorkRuntime(sh), "home", "sessions"))
+	kimiDirs := []string{kimi.Sessions()}
+	for _, sh := range kimi.WorkShares() {
+		kimiDirs = append(kimiDirs, filepath.Join(kimi.WorkRuntime(sh), "home", "sessions"))
 	}
-	add("kimi", kimi...)
+	add("kimi", kimiDirs...)
 	var agyDirs []string
 	for _, d := range agyDataDirs() {
 		agyDirs = append(agyDirs, filepath.Join(d, "brain"))

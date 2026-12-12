@@ -15,6 +15,7 @@ import (
 
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	kimistore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Factory Droid's own calls (_meouwu on X: Droid's sessions were listed but
@@ -155,7 +156,7 @@ func droidViaGateway(model string, customs map[string]string) bool {
 		return true
 	}
 	base, ok := customs[model]
-	if !ok || !loopbackURL(base) {
+	if !ok || !kimistore.LoopbackURL(base) {
 		return false
 	}
 	u, err := url.Parse(strings.TrimSpace(base))

@@ -11,6 +11,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/platform/jsonstd"
 )
 
 // kept are the keys whose strings are left alone: ids, names and kinds the
@@ -1186,7 +1188,7 @@ func jsonEscapedLen(s string) int {
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && size == 1 {
-			n += 5 // \ufffd for 1 byte
+			n += len(jsonstd.BadByte) - 1
 		} else if r == '\u2028' || r == '\u2029' {
 			n += 6 - size
 		}
@@ -1525,7 +1527,7 @@ func writeJSONEscaped(b *bytes.Buffer, s string) {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && size == 1 {
 			b.WriteString(s[start:i])
-			b.WriteString(`\ufffd`)
+			b.WriteString(jsonstd.BadByte)
 			i++
 			start = i
 			continue

@@ -57,7 +57,7 @@ internal/
   mcp/                  MCP router（mcpauth OAuth 登录、coderun 代码模式）
   bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 及其终端驱动）
   settings/             settings.json：功能设置（脱敏、路由、搜索等）
-  platform/             通用基础库：配置目录、进程、文件读写、网络代理与下载保护、云厂商 API 的请求签名（cloudsign：AWS SigV4、阿里云 ACS3、腾讯云 TC3、火山引擎）、测试环境等
+  platform/             通用基础库：配置目录、进程、文件读写、网络代理与下载保护、云厂商 API 的请求签名（cloudsign：AWS SigV4、阿里云 ACS3、腾讯云 TC3、火山引擎）、自写 JSON 与所用 encoding/json 实现保持逐字节一致的约定（jsonstd）、测试环境等
 frontend/               管理页前端（Vite + React），构建到 dist/ 后由 embed.go 嵌入二进制
   public/icons/           供应商图标
 third_party/            go.mod 替换的第三方库

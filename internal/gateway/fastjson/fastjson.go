@@ -20,6 +20,8 @@ import (
 	"unsafe"
 
 	"github.com/tidwall/gjson"
+
+	"github.com/yetone/magpie/internal/platform/jsonstd"
 )
 
 // Decode is json.Unmarshal(data, dst), made for a request body: one
@@ -1902,20 +1904,22 @@ func AppendRaw(dst []byte, raw json.RawMessage, escapeHTML bool) ([]byte, bool) 
 	return appendCompactJSON(dst, raw, escapeHTML), true
 }
 
-// appendCompactJSON is encoding/json's appendCompact of src, a valid JSON
-// value: without the space between its tokens, and with <, >, & and
-// U+2028, U+2029 escaped when escapeHTML, as json.Marshal writes them.
-// Those are only ever in a string, where a valid value's space is too, so
-// strings are copied whole, or looked through for those alone.
+// appendCompactJSON is src, a valid JSON value, as encoding/json writes
+// it for a json.RawMessage: without the space between its tokens, with
+// <, > and & escaped when escapeHTML, and U+2028, U+2029 escaped then or
+// whenever jsonstd.RawSepsEscaped. Those are only ever in a string,
+// where a valid value's space is too, so strings are copied whole, or
+// looked through for those alone.
 func appendCompactJSON(dst, src []byte, escapeHTML bool) []byte {
+	look := escapeHTML || jsonstd.RawSepsEscaped
 	start := 0
 	for i := 0; i < len(src); {
 		switch c := src[i]; {
 		case c == '"':
 			j := SkipString(src, i)
-			if escapeHTML {
+			if look {
 				dst = append(dst, src[start:i]...)
-				dst = appendHTMLEscaped(dst, src[i:j])
+				dst = appendEscaped(dst, src[i:j], escapeHTML)
 				start = j
 			}
 			i = j
@@ -1930,13 +1934,14 @@ func appendCompactJSON(dst, src []byte, escapeHTML bool) []byte {
 	return append(dst, src[start:]...)
 }
 
-// appendHTMLEscaped is s with <, >, & and U+2028, U+2029 as \u escapes.
-func appendHTMLEscaped(dst, s []byte) []byte {
+// appendEscaped is s with U+2028, U+2029 as \u escapes, and <, > and &
+// too when html.
+func appendEscaped(dst, s []byte, html bool) []byte {
 	const hex = "0123456789abcdef"
 	start := 0
 	for i := 0; i < len(s); i++ {
 		switch c := s[i]; {
-		case c == '<' || c == '>' || c == '&':
+		case html && (c == '<' || c == '>' || c == '&'):
 			dst = append(dst, s[start:i]...)
 			dst = append(dst, '\\', 'u', '0', '0', hex[c>>4], hex[c&0xF])
 			start = i + 1
@@ -2366,9 +2371,12 @@ func jsonStringSize(s string) int {
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && size == 1 || r == '\u2028' || r == '\u2029' {
+		switch {
+		case r == utf8.RuneError && size == 1:
+			n += len(jsonstd.BadByte)
+		case r == '\u2028' || r == '\u2029':
 			n += 6
-		} else {
+		default:
 			n += size
 		}
 		i += size
@@ -2377,8 +2385,8 @@ func jsonStringSize(s string) int {
 }
 
 // appendJSONString appends s as encoding/json writes a string, its HTML
-// characters escaped: invalid UTF-8 as \ufffd, and U+2028 and U+2029
-// escaped.
+// characters escaped: each byte that isn't UTF-8 as jsonstd.BadByte, and
+// U+2028 and U+2029 escaped.
 func appendJSONString(dst []byte, s string) []byte {
 	const hex = "0123456789abcdef"
 	dst = append(dst, '"')
@@ -2414,7 +2422,7 @@ func appendJSONString(dst []byte, s string) []byte {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && size == 1 {
 			dst = append(dst, s[start:i]...)
-			dst = append(dst, `\ufffd`...)
+			dst = append(dst, jsonstd.BadByte...)
 			i += size
 			start = i
 			continue

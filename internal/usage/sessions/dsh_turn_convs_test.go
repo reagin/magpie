@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 )
 
 func dshUserTurn(seq int, text string) string {
@@ -18,7 +20,7 @@ func dshTurnStart(seq, turn int) string {
 // dshTurnID is the id a session keeps of a message of its turn: the one
 // spelling the gateway writes a request's message in (dshLastConvs).
 func dshTurnID(text string) string {
-	return dshConvs(json.RawMessage(`[{"type":"text","text":"` + text + `"}]`))[0]
+	return dsh.Convs(json.RawMessage(`[{"type":"text","text":"` + text + `"}]`))[0]
 }
 
 // A session's TurnConvs are the ids of its newest turn's user messages: a
@@ -66,7 +68,7 @@ func TestDshTurnConvsKeepTheNewestFew(t *testing.T) {
 		want = append(want, dshTurnID(text))
 	}
 	s := dshSessionFile(t, lines)
-	if want = want[len(want)-dshTurnKept:]; !slices.Equal(s.More().TurnConvs, want) {
-		t.Fatalf("turn messages %v, want the newest %d %v", s.More().TurnConvs, dshTurnKept, want)
+	if want = want[len(want)-dsh.TurnKept:]; !slices.Equal(s.More().TurnConvs, want) {
+		t.Fatalf("turn messages %v, want the newest %d %v", s.More().TurnConvs, dsh.TurnKept, want)
 	}
 }

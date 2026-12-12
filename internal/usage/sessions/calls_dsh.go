@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -21,7 +22,7 @@ import (
 // A call through magpie's gateway is logged by the gateway as well, and dsh
 // sends it no session header, so the two records cannot be paired up
 // afterwards: it is left out here as OpenCode's and ZCode's are
-// (dshGatewayProvider), or it would be counted twice — once by the gateway
+// (dsh.GatewayProvider), or it would be counted twice — once by the gateway
 // with the provider and account that really answered, and once here as a
 // nameless local session. The provider a session's record names is kept as
 // history (Upstream), never as proof of the route.
@@ -76,7 +77,7 @@ func readDshCalls(f store.File, old *callFile) (st *callFile, kept int, ok bool)
 		if !bytes.Contains(b, []byte(`"assistant/message"`)) && !bytes.Contains(b, []byte(`"session/end-seed"`)) {
 			return true
 		}
-		var e dshEvent
+		var e dsh.Event
 		if json.Unmarshal(b, &e) != nil {
 			return true
 		}
@@ -123,7 +124,7 @@ func readDshCalls(f store.File, old *callFile) (st *callFile, kept int, ok bool)
 
 // dshCall is an assistant/message as a call: its model, its tokens and the
 // time it was written.
-func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
+func dshCall(st *callFile, e dsh.Event) (store.Call, bool) {
 	u := e.Data.Usage
 	if u == nil {
 		return store.Call{}, false
@@ -134,8 +135,8 @@ func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
 	}
 	src := e.Data.Message.Source
 	// a call dsh sent through magpie's own gateway is the gateway's record
-	// to keep, not this one's: see dshGatewayProvider
-	if dshGatewayProvider(src) {
+	// to keep, not this one's: see dsh.GatewayProvider
+	if dsh.GatewayProvider(src) {
 		return store.Call{}, false
 	}
 	// dsh names the model it was told to use, and its reply's replay state
@@ -144,7 +145,7 @@ func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
 	// vendor's own name for it, which is what the served column reads) and
 	// Requested what was asked for. The ledger turns the two into a row's
 	// requested, sent and served models (#the usage report).
-	answered := dshServed(src)
+	answered := dsh.Served(src)
 	if answered == "" {
 		answered = src.Model
 	}
@@ -154,7 +155,7 @@ func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
 		Session:   st.Session,
 		Model:     answered,
 		Requested: src.Model,
-		Upstream:  dshUpstream(src),
+		Upstream:  dsh.Upstream(src),
 		Tokens: store.Tokens{
 			Input:      u.Input,
 			Output:     u.Output,
@@ -166,60 +167,4 @@ func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
 		return store.Call{}, false
 	}
 	return c, true
-}
-
-// dshServed is the model the vendor's own reply named, "" when the file does
-// not say or says the one that was asked for (nothing was swapped).
-func dshServed(src dshSource) string {
-	answered := src.ReplayState.Response.ResponseModel
-	if answered == "" {
-		answered = src.ReplayState.Response.Model
-	}
-	if answered == src.Model {
-		return ""
-	}
-	return answered
-}
-
-// dshUpstream is the provider dsh was told to use, "" when it names none.
-// It is what the file recorded, not proof the request went there: the
-// ledger keeps it as the session's own record (SessionProvider), as Codex's
-// is kept, and never lets it stand in for the route a row took.
-func dshUpstream(src dshSource) string {
-	if p := src.Provider; p != "" {
-		return p
-	}
-	return src.ReplayState.Response.Provider
-}
-
-// dshGatewayProvider is whether a dsh provider is magpie's own gateway, by the
-// names magpie writes it under ("magpie", "magpie-responses",
-// "magpie-anthropic" and "magpie-gemini", one route per protocol —
-// agent.dshKinds — or magpie-by-<provider>, one per provider and protocol,
-// and "dial"
-// from before). A call
-// through it is logged by the gateway itself, and dsh sends the gateway no
-// session header (unlike Codex and OpenCode), so the two records cannot be
-// paired afterwards: the token counts differ call to call and there is no id
-// to match on. Such a call is therefore left out here, as OpenCode's and
-// ZCode's are (opencode.GatewayProvider), or it would be counted twice — once by the
-// gateway, with the provider and account that really answered, and once
-// here as a nameless local session.
-//
-// It is the name alone: dsh's file records no baseURL, so a provider the user
-// added under one of those names, pointing at a vendor of their own, is taken
-// for the gateway too and its calls are read as neither source's. Adding the
-// URL to the read would tell the two apart.
-func dshGatewayProvider(src dshSource) bool {
-	p := dshUpstream(src)
-	if p == "" {
-		return false
-	}
-	switch p {
-	case "magpie", "magpie-responses", "magpie-anthropic", "magpie-gemini", "dial":
-		return true
-	}
-	// a route per provider, written with Provider before model names
-	// (agent.dshByPrefix)
-	return strings.HasPrefix(p, "magpie-by-") && len(p) > len("magpie-by-")
 }

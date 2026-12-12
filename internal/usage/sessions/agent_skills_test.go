@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 )
 
@@ -132,7 +133,7 @@ func TestClineToolsAndSkills(t *testing.T) {
 func TestDshToolsAndSkills(t *testing.T) {
 	inZone(t, 0)
 	setupAgents(t)
-	copyTree(t, "testdata/dsh-skills/sessions", filepath.Join(DshDir(), "sessions"))
+	copyTree(t, "testdata/dsh-skills/sessions", filepath.Join(dsh.Dir(), "sessions"))
 	Reset()
 
 	by, s := agentSessions(t, "dsh")
@@ -163,7 +164,7 @@ func TestDshSkill(t *testing.T) {
 		{"skill", `{"name":"greet`, ""},
 		{"skill", ``, ""},
 	} {
-		if got := dshSkill(c.tool, c.args); got != c.want {
+		if got := dsh.Skill(c.tool, c.args); got != c.want {
 			t.Errorf("%s %q: %q, want %q", c.tool, c.args, got, c.want)
 		}
 	}

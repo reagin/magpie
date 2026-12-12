@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -799,12 +800,12 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 		// the row dsh caches of it for its listing; none at all when one
 		// isn't in a folder of its own, rather than half the session
 		for _, f := range fs {
-			if dshSessionDir(f) == "" {
+			if dsh.SessionDir(f) == "" {
 				return nil
 			}
 		}
 		for _, f := range fs {
-			add(dshSessionDir(f))
+			add(dsh.SessionDir(f))
 			add(dshCacheRecord(f.M().SID))
 		}
 		return out

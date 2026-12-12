@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -202,7 +203,7 @@ func TestDshForkWithoutAParentKeepsItsSeedOpenings(t *testing.T) {
 		`{"type":"session/end-seed","seq":2,"time":1000,"data":{"inherited":true}}`,
 		dshReplyWithID(3, "own"),
 	})
-	want := dshConvs(json.RawMessage(`[{"type":"text","text":"same first prompt"}]`))
+	want := dsh.Convs(json.RawMessage(`[{"type":"text","text":"same first prompt"}]`))
 	if len(want) == 0 {
 		t.Fatal("the fixture opens no conversation")
 	}

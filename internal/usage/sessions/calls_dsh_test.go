@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -134,7 +135,7 @@ func TestDshGatewayProviderTakesEveryRouteOfMagpies(t *testing.T) {
 		"magpie-by-deepseek": true, "magpie-by-openai--responses": true,
 		"magpie-mine": false, "magpie-by-": false, "jieyue": false, "": false,
 	} {
-		if got := dshGatewayProvider(dshSource{Provider: p}); got != want {
+		if got := dsh.GatewayProvider(dsh.Source{Provider: p}); got != want {
 			t.Errorf("%q: %v, want %v", p, got, want)
 		}
 	}

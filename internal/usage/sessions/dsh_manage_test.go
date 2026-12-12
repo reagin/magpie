@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 )
 
 // dsh 0.2's own layout (dsh-session-persistence-jsonl, dsh-base's
@@ -181,7 +182,7 @@ func TestDshSegment(t *testing.T) {
 		"😀":     "~D83D~DE00",
 		"a b_c": "a~0020b_c",
 	} {
-		if got := dshSegment(in); got != want {
+		if got := dsh.Segment(in); got != want {
 			t.Errorf("dshSegment(%q) = %q, want %q", in, got, want)
 		}
 	}

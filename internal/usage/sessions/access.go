@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/droid"
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
@@ -301,7 +302,7 @@ func Found() []string {
 	add("cindy", cindy...)
 	add("stepcode", filepath.Join(StepCodeDir(), "sessions"), stepcodeSessionDir())
 	add("zcode", zcode.DB())
-	add("dsh", filepath.Join(DshDir(), "sessions"))
+	add("dsh", filepath.Join(dsh.Dir(), "sessions"))
 	add("cline", ClineSessionDir())
 	add("qoder", filepath.Join(QoderDir("qoder"), "projects"))
 	add("qoder-cn", filepath.Join(QoderDir("qoder-cn"), "projects"))

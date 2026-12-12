@@ -45,6 +45,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/droid"
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
@@ -614,7 +615,7 @@ func Dirs() []string {
 		{pi.Dir(), pi.Dir()},
 		{SlockDir(), filepath.Join(SlockDir(), "agents")},
 		{zcode.Dir(), zcode.DB()},
-		{DshDir(), filepath.Join(DshDir(), "sessions")},
+		{dsh.Dir(), filepath.Join(dsh.Dir(), "sessions")},
 		{ClineSessionDir(), ClineSessionDir()},
 		{QoderDir("qoder"), filepath.Join(QoderDir("qoder"), "projects")},
 		{QoderDir("qoder-cn"), filepath.Join(QoderDir("qoder-cn"), "projects")},

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Claude appends one record per content block, repeating message-level usage.
@@ -11,12 +13,12 @@ import (
 // count it once, using the last usage record. Transcript timestamps don't
 // record request or tool start, so those intervals are explicitly inferred.
 type claudeTraceMessage struct {
-	span    TraceSpan
+	span    store.TraceSpan
 	content []json.RawMessage
 	stop    string
 }
 
-func (c *traceCursor) flushClaude() []TraceSpan {
+func (c *traceCursor) flushClaude() []store.TraceSpan {
 	m := c.claudeMessage
 	if m == nil {
 		return nil
@@ -26,10 +28,10 @@ func (c *traceCursor) flushClaude() []TraceSpan {
 		b, _ := json.Marshal(m.content)
 		m.span.Output = string(b)
 	}
-	return []TraceSpan{m.span}
+	return []store.TraceSpan{m.span}
 }
 
-func (c *traceCursor) finishClaude(force bool) []TraceSpan {
+func (c *traceCursor) finishClaude(force bool) []store.TraceSpan {
 	m := c.claudeMessage
 	if m == nil || !force && (len(c.tools) != 0 || m.stop == "tool_use") {
 		return nil
@@ -45,7 +47,7 @@ func (c *traceCursor) finishClaude(force bool) []TraceSpan {
 	return out
 }
 
-func (c *traceCursor) claude(line []byte, bodies bool) []TraceSpan {
+func (c *traceCursor) claude(line []byte, bodies bool) []store.TraceSpan {
 	var o struct {
 		Type, Subtype, UUID, SessionID, Entrypoint string
 		Timestamp                                  time.Time
@@ -87,7 +89,7 @@ func (c *traceCursor) claude(line []byte, bodies bool) []TraceSpan {
 			parts = append(parts, p)
 		}
 	}
-	var out []TraceSpan
+	var out []store.TraceSpan
 	if o.Type == "user" {
 		result := false
 		for _, p := range parts {
@@ -189,7 +191,7 @@ func (c *traceCursor) claude(line []byte, bodies bool) []TraceSpan {
 	}
 	m := c.claudeMessage
 	m.span.End = o.Timestamp
-	m.span.Tokens = Tokens{Input: o.Message.Usage.Input, Output: o.Message.Usage.Output, CacheRead: o.Message.Usage.CacheRead, CacheWrite: o.Message.Usage.CacheWrite}
+	m.span.Tokens = store.Tokens{Input: o.Message.Usage.Input, Output: o.Message.Usage.Output, CacheRead: o.Message.Usage.CacheRead, CacheWrite: o.Message.Usage.CacheWrite}
 	m.span.Error = o.IsApiErrorMessage
 	m.stop = o.Message.StopReason
 	if bodies {

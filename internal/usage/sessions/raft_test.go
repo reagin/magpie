@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Raft's agents keep their Pi sessions in their own folders under
@@ -80,7 +82,7 @@ func TestRaftSessions(t *testing.T) {
 		t.Fatalf("raft: %+v", p)
 	}
 	// a fork as Pi's: titled as its parent, its own call alone counted
-	if f := find(t, ss, "raft", raftFork); f.Title != "ping" || f.Tokens != (Tokens{Input: 203, Output: 30, CacheRead: 1000}) {
+	if f := find(t, ss, "raft", raftFork); f.Title != "ping" || f.Tokens != (store.Tokens{Input: 203, Output: 30, CacheRead: 1000}) {
 		t.Fatalf("the fork: %+v", f)
 	}
 	// one on Raft's built-in runtime

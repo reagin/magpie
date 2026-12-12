@@ -5,6 +5,8 @@ import (
 	"maps"
 	"runtime"
 	"sync"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The Sessions page answers before the files it has never read are read
@@ -34,10 +36,10 @@ var quickBytes int64 = 32 << 20
 var (
 	// glances are the files glanced at, by path, while their whole read
 	// is under way; each stands for the size and time it was read at
-	glances = map[string]*state{}
+	glances = map[string]*store.State{}
 	// overlaid are the glances put into the cache for one pass of
 	// Manage, never saved with it
-	overlaid = map[string]*state{}
+	overlaid = map[string]*store.State{}
 	// behind are the paths a read behind an answer has taken, and
 	// behindRuns the reads, waited for by Reset
 	behind     = map[string]bool{}
@@ -48,35 +50,35 @@ var (
 // from its start: no parse of it is kept, or the one kept can't be read on.
 // Only the agents read line by line can be glanced at; the others are read
 // as before.
-func readsWhole(f file, old *state) bool {
-	p := parserFor(f.agent)
+func readsWhole(f store.File, old *store.State) bool {
+	p := parserFor(f.Agent)
 	if p.line == nil {
 		return false
 	}
-	if old == nil || f.size < old.Size || old.Off > f.size {
+	if old == nil || f.Size < old.Size || old.Off > f.Size {
 		return true
 	}
-	if f.agent == "codex" && old.Codex == nil {
+	if f.Agent == "codex" && old.Codex == nil {
 		return !codexWindowKept(f, old)
 	}
 	return p.claude && old.Claude == nil
 }
 
-func current(f file, s *state) bool {
-	return s != nil && s.Size == f.size && s.Mod == f.mod.UnixNano()
+func current(f store.File, s *store.State) bool {
+	return s != nil && s.Size == f.Size && s.Mod == f.Mod.UnixNano()
 }
 
 // quickRead is refresh for the Sessions page, under mu: what is cheap is
 // read now, and what would be read whole is read behind. pending are the
 // paths not read yet, and done takes the glances back out of the cache;
 // nothing may let mu go between the two.
-func quickRead(want, all []file) (pending map[string]bool, done func()) {
-	var now, later []file
+func quickRead(want, all []store.File) (pending map[string]bool, done func()) {
+	var now, later []store.File
 	for _, f := range want {
-		if f.cold {
+		if f.Cold {
 			continue
 		}
-		if old := cache[f.path]; !current(f, old) && readsWhole(f, old) {
+		if old := store.Cache[f.Path]; !current(f, old) && readsWhole(f, old) {
 			later = append(later, f)
 			continue
 		}
@@ -84,24 +86,24 @@ func quickRead(want, all []file) (pending map[string]bool, done func()) {
 	}
 	var whole int64
 	for _, f := range later {
-		whole += f.size
+		whole += f.Size
 	}
 	if whole <= quickBytes {
 		now, later = append(now, later...), nil
 	}
 	refresh(now, all)
 	pending = map[string]bool{}
-	var start, look []file
+	var start, look []store.File
 	for _, f := range later {
-		old := cache[f.path]
+		old := store.Cache[f.Path]
 		if current(f, old) {
 			continue // read meanwhile
 		}
-		pending[f.path] = true
-		if !behind[f.path] {
+		pending[f.Path] = true
+		if !behind[f.Path] {
 			start = append(start, f)
 		}
-		if old == nil && f.main && !current(f, glances[f.path]) {
+		if old == nil && f.Main && !current(f, glances[f.Path]) {
 			look = append(look, f)
 		}
 	}
@@ -109,28 +111,28 @@ func quickRead(want, all []file) (pending map[string]bool, done func()) {
 		readBehind(start)
 	}
 	if len(look) > 0 {
-		mu.Unlock()
+		store.Mu.Unlock()
 		seen := glanceAll(look)
-		mu.Lock()
+		store.Mu.Lock()
 		for i, f := range look {
 			if seen[i] != nil {
-				glances[f.path] = seen[i]
+				glances[f.Path] = seen[i]
 			}
 		}
 	}
-	put := map[string]*state{}
+	put := map[string]*store.State{}
 	for p := range pending {
-		if cache[p] == nil && glances[p] != nil {
+		if store.Cache[p] == nil && glances[p] != nil {
 			put[p] = glances[p]
 		}
 	}
 	for p, g := range put {
-		cache[p], overlaid[p] = g, g
+		store.Cache[p], overlaid[p] = g, g
 	}
 	return pending, func() {
 		for p, g := range put {
-			if cache[p] == g {
-				delete(cache, p)
+			if store.Cache[p] == g {
+				delete(store.Cache, p)
 			}
 			delete(overlaid, p)
 		}
@@ -139,29 +141,29 @@ func quickRead(want, all []file) (pending map[string]bool, done func()) {
 
 // readBehind reads fs whole after the answer, as refresh does, and lets
 // their glances go once read.
-func readBehind(fs []file) {
+func readBehind(fs []store.File) {
 	for _, f := range fs {
-		behind[f.path] = true
+		behind[f.Path] = true
 	}
 	behindRuns.Add(1)
 	go func() {
 		defer behindRuns.Done()
-		storeMu.RLock()
-		defer storeMu.RUnlock()
-		mu.Lock()
-		defer mu.Unlock()
+		store.ChangeMu.RLock()
+		defer store.ChangeMu.RUnlock()
+		store.Mu.Lock()
+		defer store.Mu.Unlock()
 		loadCache()
 		refresh(fs, nil)
 		for _, f := range fs {
-			delete(behind, f.path)
-			delete(glances, f.path)
+			delete(behind, f.Path)
+			delete(glances, f.Path)
 		}
 	}()
 }
 
 // glanceAll glances at each of fs, a few at a time.
-func glanceAll(fs []file) []*state {
-	out := make([]*state, len(fs))
+func glanceAll(fs []store.File) []*store.State {
+	out := make([]*store.State, len(fs))
 	ch := make(chan int)
 	var wg sync.WaitGroup
 	for range min(max(runtime.NumCPU()/2, 1), len(fs)) {
@@ -185,21 +187,21 @@ func glanceAll(fs []file) []*state {
 // title and start, read with its agent's own parser, and none of what it
 // spent, which only a whole read can count. Its last activity is the
 // file's time.
-func glance(f file) *state {
-	p := parserFor(f.agent)
-	s := &state{}
+func glance(f store.File) *store.State {
+	p := parserFor(f.Agent)
+	s := &store.State{}
 	var head func([]byte) bool
 	var thin func([]byte) (thinner, bool)
 	switch {
 	case p.claude:
 		thin = thinClaude
-	case f.agent == "codex":
-		head = func(b []byte) bool { return codexHead(s, b, f.main) }
+	case f.Agent == "codex":
+		head = func(b []byte) bool { return codexHead(s, b, f.Main) }
 		thin = thinCodex
 	}
-	idIn := idInFile(f.agent)
-	_, err := scanThin(f.path, 0, head, thin, func(b []byte, _, end int64) bool {
-		p.line(s, b, f.main)
+	idIn := idInFile(f.Agent)
+	_, err := scanThin(f.Path, 0, head, thin, func(b []byte, _, end int64) bool {
+		p.line(s, b, f.Main)
 		if s.Cwd != "" && s.Title != "" && (!idIn || s.ID != "") {
 			return false
 		}
@@ -208,16 +210,16 @@ func glance(f file) *state {
 	if err != nil {
 		return nil
 	}
-	if p.claude && f.main {
+	if p.claude && f.Main {
 		claudeTail(s, f)
 	}
-	if isBuddy(f.agent) && s.Cwd == "" {
-		workbuddyMeta(s, f.path)
+	if isBuddy(f.Agent) && s.Cwd == "" {
+		workbuddyMeta(s, f.Path)
 	}
-	g := &state{Size: f.size, Mod: f.mod.UnixNano(), ID: s.ID, Cwd: s.Cwd, Title: s.Title,
-		Start: s.Start, Last: f.mod.Time(), CodexIdentity: s.CodexIdentity, Provider: s.Provider,
-		StateMore: moreOf(StateMore{Named: s.more().Named, Custom: s.more().Custom, First: s.more().First,
-			CodexNickname: s.more().CodexNickname})}
+	g := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), ID: s.ID, Cwd: s.Cwd, Title: s.Title,
+		Start: s.Start, Last: f.Mod.Time(), CodexIdentity: s.CodexIdentity, Provider: s.Provider,
+		StateMore: moreOf(store.StateMore{Named: s.More().Named, Custom: s.More().Custom, First: s.More().First,
+			CodexNickname: s.More().CodexNickname})}
 	if g.Start.IsZero() || g.Start.After(g.Last) {
 		g.Start = g.Last
 	}
@@ -226,8 +228,8 @@ func glance(f file) *state {
 
 // parsed is the parse kept of path: none for a glance put in the cache,
 // which a refresh reads whole as though nothing were kept.
-func parsed(path string) *state {
-	s := cache[path]
+func parsed(path string) *store.State {
+	s := store.Cache[path]
 	if s != nil && overlaid[path] == s {
 		return nil
 	}
@@ -242,10 +244,10 @@ const tailBytes = 64 << 10
 // one Claude Code gives a session, and one the user gave it, are lines it
 // adds as the session goes on, the last of each the one that stands. So is
 // /cd's relocated line, naming the folder the session was moved to.
-func claudeTail(s *state, f file) {
-	from := max(f.size-tailBytes, 0)
-	p := parserFor(f.agent)
-	scanThin(f.path, from, nil, nil, func(b []byte, start, _ int64) bool {
+func claudeTail(s *store.State, f store.File) {
+	from := max(f.Size-tailBytes, 0)
+	p := parserFor(f.Agent)
+	scanThin(f.Path, from, nil, nil, func(b []byte, start, _ int64) bool {
 		if start == from && from > 0 {
 			return true // the end of a line begun before
 		}
@@ -257,8 +259,8 @@ func claudeTail(s *state, f file) {
 }
 
 // savable is the cache as it is saved: without the glances put in it.
-func savable() map[string]*state {
-	c := maps.Clone(cache)
+func savable() map[string]*store.State {
+	c := maps.Clone(store.Cache)
 	for p, g := range overlaid {
 		if c[p] == g {
 			delete(c, p)
@@ -271,7 +273,7 @@ func savable() map[string]*state {
 // (Reset).
 func forgetBehind() {
 	behindRuns.Wait()
-	mu.Lock()
-	glances, overlaid, behind = map[string]*state{}, map[string]*state{}, map[string]bool{}
-	mu.Unlock()
+	store.Mu.Lock()
+	glances, overlaid, behind = map[string]*store.State{}, map[string]*store.State{}, map[string]bool{}
+	store.Mu.Unlock()
 }

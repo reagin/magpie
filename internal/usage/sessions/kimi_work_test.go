@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The config.toml Daimon writes for its Kimi Code runtime, as Kimi 3.2.27's
@@ -73,7 +75,7 @@ func TestKimiWorkCalls(t *testing.T) {
 			bridged := strings.Replace(kimiRecordLine, `"kimi-code/k3"`, `"bridged"`, 1)
 			bridged = strings.Replace(bridged, `1791696952640`, `1791696960000`, 1)
 			writeKimiWork(t, share, own, bridged, "")
-			var got []Call
+			var got []store.Call
 			for _, c := range kimiCalls() {
 				if c.Session == "session_work" {
 					got = append(got, c)
@@ -83,7 +85,7 @@ func TestKimiWorkCalls(t *testing.T) {
 				t.Fatalf("want the one call on Kimi's own endpoint, got %+v", got)
 			}
 			c := got[0]
-			if c.Model != "k2p6-agent" || c.Tokens != (Tokens{Input: 20257, Output: 230}) || !c.Time.Equal(time.UnixMilli(1791696952640)) {
+			if c.Model != "k2p6-agent" || c.Tokens != (store.Tokens{Input: 20257, Output: 230}) || !c.Time.Equal(time.UnixMilli(1791696952640)) {
 				t.Errorf("call %+v", c)
 			}
 			if f := Found(); !slices.Contains(f, "kimi") {

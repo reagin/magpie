@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // readBytesLines is how TraceReader.Poll read a file before nextTraceLine:
@@ -169,7 +170,7 @@ func TestTracePollOfLongLinesIsUnchanged(t *testing.T) {
 	for _, bodies := range []bool{false, true} {
 		os.WriteFile(p, nil, 0o600)
 		r := NewTraceReader(since)
-		var got []TraceSpan
+		var got []store.TraceSpan
 		// written in three parts, the first two ending inside a long line
 		for _, cut := range []int{len(body) / 4, len(body) * 3 / 4, len(body)} {
 			f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o600)
@@ -178,8 +179,8 @@ func TestTracePollOfLongLinesIsUnchanged(t *testing.T) {
 			f.Close()
 			got = append(got, r.Poll(bodies)...)
 		}
-		c := newTraceCursor(file{path: p, agent: "codex"})
-		var want []TraceSpan
+		c := newTraceCursor(store.File{Path: p, Agent: "codex"})
+		var want []store.TraceSpan
 		lines, _ := readBytesLines(t, p, 0)
 		for _, line := range lines {
 			for _, s := range c.line([]byte(line), bodies) {

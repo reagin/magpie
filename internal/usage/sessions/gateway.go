@@ -22,6 +22,7 @@ import (
 
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const gatewayTurnMax = 1 << 20
@@ -78,14 +79,14 @@ var gatewayGeneration uint64 = 1
 // GatewayTurn is one captured client-facing exchange. Input may include replayed
 // history; Output is only this request's reply. It is not a native session.
 type GatewayTurn struct {
-	Agent   string    `json:"agent"`
-	Session string    `json:"session"`
-	Time    time.Time `json:"time"`
-	Model   string    `json:"model"`
-	Status  int       `json:"status"`
-	Input   []Part    `json:"input"`
-	Output  []Part    `json:"output"`
-	Cut     bool      `json:"cut,omitempty"`
+	Agent   string       `json:"agent"`
+	Session string       `json:"session"`
+	Time    time.Time    `json:"time"`
+	Model   string       `json:"model"`
+	Status  int          `json:"status"`
+	Input   []store.Part `json:"input"`
+	Output  []store.Part `json:"output"`
+	Cut     bool         `json:"cut,omitempty"`
 }
 
 func gatewayDir() string { return filepath.Join(settings.Dir(), "gateway-conversations") }
@@ -128,9 +129,9 @@ func saveGatewayTurn(turn GatewayTurn, generation uint64) error {
 	if cutoff := gatewayCutoff(settings.Shared(), time.Now()); turn.Time.Before(cutoff) {
 		return nil
 	}
-	bound := func(parts []Part) []Part {
+	bound := func(parts []store.Part) []store.Part {
 		left := 64 << 10 // Each direction gets its own budget; history cannot crowd out the reply.
-		out := []Part{}
+		out := []store.Part{}
 		for _, p := range parts {
 			if left <= 0 {
 				turn.Cut = true
@@ -362,7 +363,7 @@ func PruneGatewayConversations(now time.Time) error {
 // GatewayTranscript reads recent captured exchanges. Only a full matching
 // previous history prefix is removed, never equal text found elsewhere in a chat.
 func GatewayTranscript(agent, id string) (Transcript, error) {
-	out := Transcript{Parts: []Part{}, Source: "gateway"}
+	out := Transcript{Parts: []store.Part{}, Source: "gateway"}
 	if agent == "" || id == "" {
 		return out, errors.New("no such session")
 	}
@@ -458,13 +459,13 @@ func GatewayTranscript(agent, id string) (Transcript, error) {
 		turns = turns[len(turns)-gatewayReadMax:]
 		out.Cut = true
 	}
-	var previous, system []Part
+	var previous, system []store.Part
 	for _, turn := range turns {
 		out.Captured++
 		out.Cut = out.Cut || turn.Cut
 		// Context is kept independently because it is repeated before every
 		// request's conversation, rather than being a new conversational turn.
-		var context, input []Part
+		var context, input []store.Part
 		for _, p := range turn.Input {
 			if p.Role == "system" {
 				context = append(context, p)
@@ -487,7 +488,7 @@ func GatewayTranscript(agent, id string) (Transcript, error) {
 		for _, p := range fresh {
 			// a turn WorkBuddy (or Cursor) sends as its context and the
 			// user's words in one block, as in its own files (wbTyped)
-			parts := []Part{p}
+			parts := []store.Part{p}
 			if p.Role == "user" && p.Kind == "text" && strings.HasPrefix(strings.TrimSpace(p.Text), "<") {
 				if split, ok := wbSplit(p.Text); ok {
 					parts = split

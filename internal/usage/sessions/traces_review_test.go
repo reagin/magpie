@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestCodexTraceNativeCallsAndMCPResult(t *testing.T) {
@@ -72,7 +74,7 @@ func TestSanitizedRealTraceSessions(t *testing.T) {
 				t.Fatal(err)
 			}
 			c := traceTestCursor(agent)
-			var spans []TraceSpan
+			var spans []store.TraceSpan
 			s := bufio.NewScanner(f)
 			for s.Scan() {
 				spans = append(spans, c.line(s.Bytes(), bodies)...)
@@ -156,15 +158,15 @@ func TestOpenCodeTraceLargeSessionProgressAndIncrementalUpdate(t *testing.T) {
 	for i := 0; i < 12; i++ {
 		budget := int64(8 << 20)
 		// Trace reading must not acquire the Sessions listing mutex.
-		storeMu.Lock()
-		done := make(chan []TraceSpan, 1)
+		store.ChangeMu.Lock()
+		done := make(chan []store.TraceSpan, 1)
 		go func() { done <- r.pollOpenCode(false, &budget) }()
-		var spans []TraceSpan
+		var spans []store.TraceSpan
 		select {
 		case spans = <-done:
-			storeMu.Unlock()
+			store.ChangeMu.Unlock()
 		case <-time.After(10 * time.Second):
-			storeMu.Unlock()
+			store.ChangeMu.Unlock()
 			<-done
 			t.Fatal("trace reading blocked on the listing mutex")
 		}

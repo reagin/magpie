@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // keptList is the listing listSessions last made, and what it was made
@@ -17,7 +18,7 @@ var keptList struct {
 	gen   uint64
 	limit int
 	at    time.Time
-	out   []Session
+	out   []store.Session
 	// the answers the listing got from the prices, Codex's names and
 	// Claude Desktop's, asked again before it is given out
 	prices  map[string]*catalog.Price
@@ -40,9 +41,9 @@ var listKeptFor = time.Minute
 // now, at limit, with the prices and names it got still the same. It is
 // the kept slice itself: a caller copies it before writing rows of it
 // (List puts the aliases in).
-func keptListing(files []file, limit int, price func(string) *catalog.Price, titles func(string) string) ([]Session, bool) {
+func keptListing(files []store.File, limit int, price func(string) *catalog.Price, titles func(string) string) ([]store.Session, bool) {
 	k := &keptList
-	if k.out == nil || k.gen != cacheGeneration || k.limit != limit || time.Since(k.at) >= listKeptFor ||
+	if k.out == nil || k.gen != store.CacheGeneration || k.limit != limit || time.Since(k.at) >= listKeptFor ||
 		!keptStill(k.files, files, k.prices, &k.titles, k.desktop, price, titles) || k.agy && agyStart() != k.agyStart {
 		forgetKeptList()
 		return nil, false
@@ -52,10 +53,10 @@ func keptListing(files []file, limit int, price func(string) *catalog.Price, tit
 
 // keepListing starts what keepList keeps: price and titles answer as they
 // did, and note the answers.
-func keepListing(files []file, limit int, price func(string) *catalog.Price, titles func(string) string) (func(string) *catalog.Price, func(string) string) {
+func keepListing(files []store.File, limit int, price func(string) *catalog.Price, titles func(string) string) (func(string) *catalog.Price, func(string) string) {
 	k := &keptList
 	k.made++
-	k.files, k.gen, k.limit, k.at = make([]keptFile, len(files)), cacheGeneration, limit, time.Now()
+	k.files, k.gen, k.limit, k.at = make([]keptFile, len(files)), store.CacheGeneration, limit, time.Now()
 	for i, f := range files {
 		k.files[i] = keptFileOf(f)
 	}
@@ -73,7 +74,7 @@ func keepListing(files []file, limit int, price func(string) *catalog.Price, tit
 
 // keepList keeps out, the listing keepListing was started for, with the
 // Claude Desktop names its sessions got.
-func keepList(out []Session) {
+func keepList(out []store.Session) {
 	var ids []string
 	for _, s := range out {
 		if s.Agent == "claude-desktop" && s.WSL == "" {
@@ -87,7 +88,7 @@ func keepList(out []Session) {
 		}
 	}
 	keptList.agy, keptList.agyStart = false, ""
-	if i := slices.IndexFunc(out, func(s Session) bool { return s.Agent == "agy" && s.WSL == "" }); i >= 0 {
+	if i := slices.IndexFunc(out, func(s store.Session) bool { return s.Agent == "agy" && s.WSL == "" }); i >= 0 {
 		keptList.agy, keptList.agyStart = true, agyStart()
 	}
 	keptList.titles.settle()

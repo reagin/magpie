@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // cryingLiu on X (Windows 11, Codex, the sessions MCP server): five ways
@@ -24,7 +26,7 @@ func crlfFile(t *testing.T, dir, agent, id string, last time.Time, lines ...stri
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\r\n")+"\r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return saidOf(t, Session{Agent: agent, ID: id, Path: path, Last: last})
+	return saidOf(t, store.Session{Agent: agent, ID: id, Path: path, Last: last})
 }
 
 func sfCall(name, args string) string {
@@ -134,8 +136,8 @@ func TestSaidIndexTakesTheOldOneAway(t *testing.T) {
 }
 
 var readHow = TextHow{
-	From:  func(_ Session, n int) string { return fmt.Sprintf("from=%d", n) },
-	Whole: func(_ Session, n int) string { return fmt.Sprintf("from=%d full", n) },
+	From:  func(_ store.Session, n int) string { return fmt.Sprintf("from=%d", n) },
+	Whole: func(_ store.Session, n int) string { return fmt.Sprintf("from=%d full", n) },
 }
 
 // 3. A read with find shows the words even when the messages before
@@ -255,7 +257,7 @@ func TestSaidTextAtTheMost(t *testing.T) {
 	how := TextHow{More: "ask for a higher limit (up to 50)", Most: 50, Narrow: "an agent, days, or more words"}
 	hits := make([]SaidHit, 50)
 	for i := range hits {
-		hits[i] = SaidHit{Session: Session{Agent: "codex", ID: fmt.Sprint(i)}, Hit: Hit{Match: "x"}}
+		hits[i] = SaidHit{Session: store.Session{Agent: "codex", ID: fmt.Sprint(i)}, Hit: Hit{Match: "x"}}
 	}
 	text := SaidText(SaidFound{Hits: hits, Cut: true}, "x", how)
 	if strings.Contains(text, "higher limit") || !strings.Contains(text, "50 is the most one search gives. Narrow it: an agent, days, or more words.") {

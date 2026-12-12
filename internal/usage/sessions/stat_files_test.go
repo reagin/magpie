@@ -44,9 +44,9 @@ func TestCodexFilesStatInOrder(t *testing.T) {
 	}
 	for i, f := range got {
 		var n int
-		fmt.Sscanf(filepath.Base(f.path), "rollout-2026-09-30T10-00-00-t%04d.jsonl", &n)
-		if f.path != want[i] || f.size != int64(n) || f.mod.IsZero() || f.key != fmt.Sprintf("codex:t%04d", n) {
-			t.Fatalf("rollout %d: %s size %d key %s, want %s size %d", i, f.path, f.size, f.key, want[i], n)
+		fmt.Sscanf(filepath.Base(f.Path), "rollout-2026-09-30T10-00-00-t%04d.jsonl", &n)
+		if f.Path != want[i] || f.Size != int64(n) || f.Mod.IsZero() || f.Key != fmt.Sprintf("codex:t%04d", n) {
+			t.Fatalf("rollout %d: %s size %d key %s, want %s size %d", i, f.Path, f.Size, f.Key, want[i], n)
 		}
 	}
 }

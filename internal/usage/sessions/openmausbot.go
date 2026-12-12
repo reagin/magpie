@@ -17,6 +17,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // OpenMausBot (milind-soni/OpenMausBot, a chat app whose bots run on agent
@@ -74,31 +75,6 @@ func ombDB() string {
 // other app keeps their turns, so their tokens are counted here.
 var ombAPIDrivers = []string{"cerebras", "greenference", "modelgo", "grok", "groq", "meta", "minimax", "mistral", "openai-compat"}
 
-// ombTask is what magpie reads of a conversation in bots.json.
-type ombTask struct {
-	Title string
-	Cwd   string
-}
-
-// ombUse is one of usage/*.jsonl's rows.
-type ombUse struct {
-	At         string `json:"at"`
-	ThreadID   string `json:"threadId"`
-	DriverKind string `json:"driverKind"`
-	Model      string `json:"model"`
-	Input      int    `json:"input"`
-	Output     int    `json:"output"`
-	Cached     int    `json:"cachedInput"`
-	Written    int    `json:"cacheWrite"`
-}
-
-// ombStore is OpenMausBot's data while a listing reads it.
-type ombStore struct {
-	db    *sql.DB
-	tasks map[string]ombTask
-	usage map[string][]ombUse
-}
-
 // ombRead is a file read once and kept until it changes: bots.json and
 // the usage files are read on every Sessions poll otherwise.
 type ombRead[T any] struct {
@@ -109,8 +85,8 @@ type ombRead[T any] struct {
 
 var (
 	ombMu        sync.Mutex
-	ombTasksRead = map[string]ombRead[map[string]ombTask]{}
-	ombUsageRead = map[string]ombRead[map[string][]ombUse]{}
+	ombTasksRead = map[string]ombRead[map[string]store.OmbTask]{}
+	ombUsageRead = map[string]ombRead[map[string][]store.OmbUse]{}
 )
 
 // ombCached is read(path), or what it gave last while the file's size and
@@ -137,7 +113,7 @@ func ombCached[T any](cache map[string]ombRead[T], path string, read func([]byte
 // ombTasks are bots.json's conversations by thread id. A file that can't
 // be parsed (OpenMausBot writes it whole) gives none, and the sessions
 // keep their first prompts as titles.
-func ombTasks(b []byte) map[string]ombTask {
+func ombTasks(b []byte) map[string]store.OmbTask {
 	var bots []struct {
 		Cwd   *string `json:"cwd"`
 		Tasks []struct {
@@ -149,13 +125,13 @@ func ombTasks(b []byte) map[string]ombTask {
 	if json.Unmarshal(b, &bots) != nil {
 		return nil
 	}
-	out := map[string]ombTask{}
+	out := map[string]store.OmbTask{}
 	for _, bot := range bots {
 		for _, t := range bot.Tasks {
 			if t.ThreadID == "" {
 				continue
 			}
-			task := ombTask{Title: t.Title}
+			task := store.OmbTask{Title: t.Title}
 			if t.Cwd != nil {
 				task.Cwd = *t.Cwd
 			}
@@ -167,10 +143,10 @@ func ombTasks(b []byte) map[string]ombTask {
 
 // ombUsage are a usage file's rows by thread id; a line that doesn't
 // parse (one being written) is skipped.
-func ombUsage(b []byte) map[string][]ombUse {
-	out := map[string][]ombUse{}
+func ombUsage(b []byte) map[string][]store.OmbUse {
+	out := map[string][]store.OmbUse{}
 	for line := range bytes.Lines(b) {
-		var u ombUse
+		var u store.OmbUse
 		if json.Unmarshal(line, &u) != nil || u.ThreadID == "" {
 			continue
 		}
@@ -192,7 +168,7 @@ func ombTime(ms int64) time.Time {
 // tells it changed — the database's files change with every write to any
 // conversation. A conversation with no prompt and no usage (a bot's
 // greeting alone) is left out.
-func openmausbotFiles() []file {
+func openmausbotFiles() []store.File {
 	if !Reads("openmausbot") {
 		return nil
 	}
@@ -209,9 +185,9 @@ func openmausbotFiles() []file {
 		return nil
 	}
 	dir := filepath.Dir(path)
-	st := &ombStore{db: db, usage: map[string][]ombUse{}}
+	st := &store.OmbStore{Db: db, Usage: map[string][]store.OmbUse{}}
 	ombMu.Lock()
-	st.tasks, _ = ombCached(ombTasksRead, filepath.Join(dir, "bots.json"), ombTasks)
+	st.Tasks, _ = ombCached(ombTasksRead, filepath.Join(dir, "bots.json"), ombTasks)
 	months, _ := filepath.Glob(filepath.Join(dir, "usage", "*.jsonl"))
 	slices.Sort(months)
 	for m := range ombUsageRead {
@@ -222,7 +198,7 @@ func openmausbotFiles() []file {
 	for _, m := range months {
 		rows, _ := ombCached(ombUsageRead, m, ombUsage)
 		for id, r := range rows {
-			st.usage[id] = append(st.usage[id], r...)
+			st.Usage[id] = append(st.Usage[id], r...)
 		}
 	}
 	ombMu.Unlock()
@@ -233,14 +209,14 @@ func openmausbotFiles() []file {
 		return nil
 	}
 	defer rows.Close()
-	var out []file
+	var out []store.File
 	for rows.Next() {
 		var id string
 		var n, last, size, prompts int64
 		if rows.Scan(&id, &n, &last, &size, &prompts) != nil || id == "" {
 			continue
 		}
-		use := st.usage[id]
+		use := st.Usage[id]
 		if prompts == 0 && len(use) == 0 {
 			continue
 		}
@@ -254,19 +230,19 @@ func openmausbotFiles() []file {
 		if t := almaTime(usageLast); t.After(mod) {
 			mod = t
 		}
-		task := st.tasks[id]
-		out = append(out, file{
-			agent:    "openmausbot",
-			key:      "openmausbot:" + id,
-			path:     path + "#" + url.QueryEscape(id),
-			main:     true,
-			size:     size,
-			mod:      modOf(mod),
-			readOnly: true,
-			more: &fileMore{
-				sid: id,
-				omb: st,
-				rev: strings.Join([]string{strconv.FormatInt(n, 10), strconv.FormatInt(last, 10), strconv.FormatInt(size, 10),
+		task := st.Tasks[id]
+		out = append(out, store.File{
+			Agent:    "openmausbot",
+			Key:      "openmausbot:" + id,
+			Path:     path + "#" + url.QueryEscape(id),
+			Main:     true,
+			Size:     size,
+			Mod:      store.ModOf(mod),
+			ReadOnly: true,
+			More: &store.FileMore{
+				SID: id,
+				Omb: st,
+				Rev: strings.Join([]string{strconv.FormatInt(n, 10), strconv.FormatInt(last, 10), strconv.FormatInt(size, 10),
 					strconv.Itoa(len(use)), usageLast, task.Title, task.Cwd}, "|"),
 			},
 		})
@@ -276,21 +252,21 @@ func openmausbotFiles() []file {
 
 // parseOpenMausBot reads one conversation in a read transaction, a
 // snapshot while OpenMausBot writes on.
-func parseOpenMausBot(f file) *state {
-	s := &state{Size: f.size, Mod: f.mod.UnixNano(), StateMore: moreOf(StateMore{DBRevision: f.m().rev})}
-	st := f.m().omb
+func parseOpenMausBot(f store.File) *store.State {
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	st := f.M().Omb
 	if st == nil {
 		return s
 	}
-	sid := f.m().sid
-	tx, err := st.db.BeginTx(context.Background(), nil)
+	sid := f.M().SID
+	tx, err := st.Db.BeginTx(context.Background(), nil)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	defer tx.Rollback()
 	rows, err := tx.Query("SELECT at, role, kind, COALESCE(text, ''), json FROM messages WHERE thread_id = ? ORDER BY at, rowid", sid)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	first := ""
 	turns := map[string]bool{}
@@ -301,12 +277,12 @@ func parseOpenMausBot(f file) *state {
 			continue
 		}
 		t := ombTime(at)
-		s.saw(t, true)
+		s.Saw(t, true)
 		switch {
 		case role == "user" && kind == "text":
-			s.day(dateOf(t)).Prompts++
+			s.Day(store.DateOf(t)).Prompts++
 			if first == "" && strings.TrimSpace(text) != "" {
-				first = title(text)
+				first = store.Title(text)
 			}
 		case role == "bot" && kind == "text":
 			// a turn may say something before a tool and again after it:
@@ -324,7 +300,7 @@ func parseOpenMausBot(f file) *state {
 			} else if first == "" {
 				continue
 			}
-			s.day(dateOf(t)).Replies++
+			s.Day(store.DateOf(t)).Replies++
 		case role == "bot" && kind == "activity":
 			var m struct {
 				Tool struct {
@@ -332,24 +308,24 @@ func parseOpenMausBot(f file) *state {
 				} `json:"tool"`
 			}
 			if json.Unmarshal([]byte(raw), &m) == nil && m.Tool.Name != "" {
-				s.tool(t, m.Tool.Name, "")
+				s.Tool(t, m.Tool.Name, "")
 			}
 		}
 	}
 	rows.Close()
 	if rows.Err() != nil {
-		return &state{}
+		return &store.State{}
 	}
-	task := st.tasks[sid]
-	if named := title(task.Title); named != "" && named != "New thread" {
+	task := st.Tasks[sid]
+	if named := store.Title(task.Title); named != "" && named != "New thread" {
 		s.Title = named
 	} else {
 		s.Title = first
 	}
 	s.Cwd = task.Cwd
-	s.own().First = first
+	s.Own().First = first
 
-	for _, u := range st.usage[sid] {
+	for _, u := range st.Usage[sid] {
 		t := almaTime(u.At)
 		if t.IsZero() {
 			t = s.Last
@@ -361,7 +337,7 @@ func parseOpenMausBot(f file) *state {
 			continue // counted in the agent CLI's own session
 		}
 		cached, written := max(0, u.Cached), max(0, u.Written)
-		s.useAt(t, strings.TrimSpace(u.Model), Tokens{Input: max(0, u.Input-cached-written), Output: max(0, u.Output), CacheRead: cached, CacheWrite: written})
+		s.UseAt(t, strings.TrimSpace(u.Model), store.Tokens{Input: max(0, u.Input-cached-written), Output: max(0, u.Output), CacheRead: cached, CacheWrite: written})
 	}
 	return s
 }
@@ -372,7 +348,7 @@ func parseOpenMausBot(f file) *state {
 // with what it was given and what it answered. A line OpenMausBot itself
 // adds (a notice, a queue or engine move) is an activity with no item of
 // a turn and isn't said; nor is a turn's digest, which repeats the reply.
-func ombTranscript(s Session, add func(bool, Part) bool) error {
+func ombTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 || s.ID == "" {
 		return ErrNoTranscript
@@ -402,7 +378,7 @@ func ombTranscript(s Session, add func(bool, Part) bool) error {
 		case role == "user" && kind == "text":
 			more = add(true, textPart("user", text))
 		case role == "bot" && (kind == "text" || kind == "options"):
-			more = add(false, Part{Role: "assistant", Kind: "text", Text: text})
+			more = add(false, store.Part{Role: "assistant", Kind: "text", Text: text})
 		case role == "bot" && kind == "activity":
 			var m struct {
 				Tool struct {
@@ -421,9 +397,9 @@ func ombTranscript(s Session, add func(bool, Part) bool) error {
 				// OpenMausBot kept no arguments: its one-line summary, else the name
 				in = cmp.Or(m.Tool.Summary, m.Tool.Name)
 			}
-			more = add(false, Part{Role: "assistant", Kind: "tool_use", Name: m.Tool.Name, Text: in})
+			more = add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: m.Tool.Name, Text: in})
 			if more && len(m.Tool.Output) > 0 && string(m.Tool.Output) != "null" {
-				more = add(true, Part{Role: "tool", Kind: "tool_result", Name: m.Tool.Name, Text: resultText(m.Tool.Output)})
+				more = add(true, store.Part{Role: "tool", Kind: "tool_result", Name: m.Tool.Name, Text: resultText(m.Tool.Output)})
 			}
 		}
 		if !more {

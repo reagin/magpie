@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A Codex model response's bodies come from the rollout's response items, the
@@ -129,7 +131,7 @@ func (x *codexTranscript) response(base string) (input, output string, ok bool) 
 // output: a file change's diff, the image viewed, an extension's query and
 // results. An image generation's result is the image itself (megabytes of
 // base64), so only where it was saved is kept.
-func codexNativeBodies(s *TraceSpan, typ, path string, changes json.RawMessage, stdout, stderr string, query, action json.RawMessage, prompt string, results json.RawMessage, saved string, failure json.RawMessage) {
+func codexNativeBodies(s *store.TraceSpan, typ, path string, changes json.RawMessage, stdout, stderr string, query, action json.RawMessage, prompt string, results json.RawMessage, saved string, failure json.RawMessage) {
 	switch typ {
 	case "FileChange":
 		if len(changes) > 0 {

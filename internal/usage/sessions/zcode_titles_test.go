@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A ZCode request carries its session's id without the prefix its database
@@ -193,22 +195,22 @@ func TestZCodeTitlesKeepTheListingsStamp(t *testing.T) {
 	if got := Titles([]string{"zcode:ses_zcA"}); got["zcode:ses_zcA"] == "" {
 		t.Fatalf("no title for ses_zcA")
 	}
-	mu.Lock()
-	defer mu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	release := useDBs()
 	defer release()
 	var checked bool
 	for _, f := range zcodeFiles() {
-		if f.m().sid != "ses_zcA" {
+		if f.M().SID != "ses_zcA" {
 			continue
 		}
 		checked = true
-		st := cache[f.path]
+		st := store.Cache[f.Path]
 		if st == nil {
-			t.Fatalf("%s not kept", f.path)
+			t.Fatalf("%s not kept", f.Path)
 		}
-		if st.Size != f.size || st.Mod != f.mod.UnixNano() {
-			t.Fatalf("kept size %d mod %d, listing has size %d mod %d", st.Size, st.Mod, f.size, f.mod.UnixNano())
+		if st.Size != f.Size || st.Mod != f.Mod.UnixNano() {
+			t.Fatalf("kept size %d mod %d, listing has size %d mod %d", st.Size, st.Mod, f.Size, f.Mod.UnixNano())
 		}
 	}
 	if !checked {
@@ -290,12 +292,12 @@ func TestZCodeTitleStampsLeaveKeptListAlone(t *testing.T) {
 		t.Fatalf("title %v", got)
 	}
 	kept := allKept[1].last()
-	i := slices.IndexFunc(kept, func(f file) bool { return f.agent == "zcode" && f.m().sid == id })
+	i := slices.IndexFunc(kept, func(f store.File) bool { return f.Agent == "zcode" && f.M().SID == id })
 	if i < 0 {
 		t.Fatalf("no kept ZCode file for %s in %d files", id, len(kept))
 	}
-	if f := kept[i]; f.size != 0 || f.mod.UnixMilli() != 1790496000000 {
-		t.Fatalf("the kept list was stamped in place: size %d, mod %d", f.size, f.mod.UnixMilli())
+	if f := kept[i]; f.Size != 0 || f.Mod.UnixMilli() != 1790496000000 {
+		t.Fatalf("the kept list was stamped in place: size %d, mod %d", f.Size, f.Mod.UnixMilli())
 	}
 }
 

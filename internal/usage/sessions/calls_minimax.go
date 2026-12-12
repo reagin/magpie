@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // MiniMax Code's calls (#1605, LukeZ1988: MiniMax Code was missing from
@@ -44,11 +45,11 @@ const mcodeGateway = "custom_provider:magpie"
 // any other generation of it the session's history-catalog.json keeps
 // beside it (messages*.jsonl). A reply copied into another generation keeps
 // its message_id, and Calls counts an id once.
-func minimaxCallFiles() []file {
+func minimaxCallFiles() []store.File {
 	if !Reads("minimax-code") {
 		return nil
 	}
-	var out []file
+	var out []store.File
 	walkLinked(minimaxSessions(), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -57,8 +58,8 @@ func minimaxCallFiles() []file {
 		if !strings.HasPrefix(name, "messages") || !strings.HasSuffix(name, ".jsonl") {
 			return nil
 		}
-		f := file{agent: "minimax-code", key: "minimax-code:" + minimaxSessionID(filepath.Base(filepath.Dir(p))), path: p, main: true}
-		if stat(&f) {
+		f := store.File{Agent: "minimax-code", Key: "minimax-code:" + minimaxSessionID(filepath.Base(filepath.Dir(p))), Path: p, Main: true}
+		if store.Stat(&f) {
 			out = append(out, f)
 		}
 		return nil
@@ -96,13 +97,13 @@ var mcodeAsst = []byte(`"role":"assistant"`)
 
 // readMiniMaxCalls reads a session's messages whole: a file another
 // generation of the history replaced is read again from its start.
-func readMiniMaxCalls(f file) (*callFile, bool) {
-	r, err := os.Open(f.path)
+func readMiniMaxCalls(f store.File) (*callFile, bool) {
+	r, err := os.Open(f.Path)
 	if err != nil {
-		return &callFile{Path: f.path, Agent: "minimax-code"}, false
+		return &callFile{Path: f.Path, Agent: "minimax-code"}, false
 	}
 	defer r.Close()
-	st := &callFile{Agent: "minimax-code", Path: f.path, Session: strings.TrimPrefix(f.key, "minimax-code:")}
+	st := &callFile{Agent: "minimax-code", Path: f.Path, Session: strings.TrimPrefix(f.Key, "minimax-code:")}
 	br := bufio.NewReaderSize(r, scanBuffer(r, 0))
 	for {
 		b, err := br.ReadBytes('\n')
@@ -126,16 +127,16 @@ func readMiniMaxCalls(f file) (*callFile, bool) {
 }
 
 // minimaxCall is an assistant message as a call.
-func minimaxCall(st *callFile, l mcodeLine) (Call, bool) {
+func minimaxCall(st *callFile, l mcodeLine) (store.Call, bool) {
 	m := l.Message
 	if m == nil || m.Role != "assistant" || m.Usage == nil || m.Provider == mcodeGateway {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	at := ms(m.Timestamp)
 	if at.IsZero() {
-		return Call{}, false
+		return store.Call{}, false
 	}
-	c := Call{
+	c := store.Call{
 		Agent:    "minimax-code",
 		Time:     at,
 		Session:  st.Session,
@@ -146,8 +147,8 @@ func minimaxCall(st *callFile, l mcodeLine) (Call, bool) {
 	if l.MessageID != "" {
 		c.Msg = st.str("minimax-code:" + l.MessageID)
 	}
-	if c.Tokens.zero() {
-		return Call{}, false
+	if c.Tokens.Zero() {
+		return store.Call{}, false
 	}
 	return c, true
 }

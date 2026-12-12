@@ -13,6 +13,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zcodeMaxPart is the largest part's row decoded: a tool output or an
@@ -29,7 +31,7 @@ const zcodeMaxPart = 8 << 20
 // fork keeps the original's time) back in the wrong place, and a fork
 // copies rows after its own, so rowid is not the order either: sequence
 // is.
-func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, Part) bool) error {
+func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) error {
 	order := zcodeOrderBy(zc.db, "message")
 	rows, err := zc.db.Query(`SELECT id, data FROM message WHERE session_id = ? ORDER BY `+order, sid)
 	if err != nil {
@@ -106,7 +108,7 @@ func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, Part) bool) error {
 		}
 		for _, m := range chunk {
 			for _, raw := range byMsg[m.id] {
-				if !openCodeTranscriptPart(m.role, m.model, raw, func(input bool, part Part) bool {
+				if !openCodeTranscriptPart(m.role, m.model, raw, func(input bool, part store.Part) bool {
 					// a user row the agent filled itself, not the user: its
 					// words are context, which search skips and memdistill
 					// leaves out, and the sheet still shows them folded

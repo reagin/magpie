@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/jsonc"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Factory Droid's own calls (_meouwu on X: Droid's sessions were listed but
@@ -53,9 +54,9 @@ type droidCallSettings struct {
 // readDroidCalls reads a session's transcript and its settings beside it
 // whole: the settings are rewritten as the total moves on, so there is no
 // reading on from where the last read left off.
-func readDroidCalls(f file) (*callFile, bool) {
-	st := &callFile{Path: f.path, Agent: f.agent}
-	b, err := os.ReadFile(strings.TrimSuffix(f.path, ".jsonl") + ".settings.json")
+func readDroidCalls(f store.File) (*callFile, bool) {
+	st := &callFile{Path: f.Path, Agent: f.Agent}
+	b, err := os.ReadFile(strings.TrimSuffix(f.Path, ".jsonl") + ".settings.json")
 	if os.IsNotExist(err) {
 		return st, true // an older session with no settings: nothing said
 	}
@@ -66,12 +67,12 @@ func readDroidCalls(f file) (*callFile, bool) {
 	if json.Unmarshal(b, &set) != nil {
 		return st, false // half-written, as droid rewrites it: read it next time
 	}
-	var c droidCarry
+	var c store.DroidCarry
 	var start droidStart
 	var last time.Time
 	customs := droidCustomBases()
 	gateway := droidViaGateway(set.Model, customs)
-	_, err = scanAt(f.path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err = scanAt(f.Path, 0, nil, func(b []byte, _, _ int64) bool {
 		var l struct {
 			Type    string `json:"type"`
 			ID      string `json:"id"`
@@ -113,17 +114,17 @@ func readDroidCalls(f file) (*callFile, bool) {
 	if u == nil || gateway || u.Input+u.Output+u.CacheRead+u.CacheWrite == 0 {
 		return st, true
 	}
-	id := strings.TrimSuffix(filepath.Base(f.path), ".jsonl")
+	id := strings.TrimSuffix(filepath.Base(f.Path), ".jsonl")
 	session := id
 	if start.Calling != "" && start.Calling != id && safeID.MatchString(start.Calling) {
 		session = start.Calling
 	}
 	if last.IsZero() {
-		last = f.mod.Time()
+		last = f.Mod.Time()
 	}
-	st.Calls = []Call{{
+	st.Calls = []store.Call{{
 		Time: last, Agent: "droid", Session: session, Model: droidModelName(set.Model), Msg: "droid:" + id,
-		Tokens: Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite},
+		Tokens: store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite},
 		Cwd:    cmp.Or(start.LastCwd, start.Cwd),
 	}}
 	return st, true

@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A session's cost is its models' costs summed in one order, so it reads
@@ -16,17 +17,17 @@ import (
 // came out 15225.3933882 one read and 15225.393388199998 the next, and the
 // Sessions tab was sent its row again on every poll for it.
 func TestSessionCostSummedInOneOrder(t *testing.T) {
-	f := file{agent: "claude", key: "claude:s", path: "/s.jsonl", main: true, mod: modOf(time.Unix(1790000000, 0))}
-	var s state
+	f := store.File{Agent: "claude", Key: "claude:s", Path: "/s.jsonl", Main: true, Mod: store.ModOf(time.Unix(1790000000, 0))}
+	var s store.State
 	for i, name := range []string{"a", "b", "c", "d", "e", "f", "g"} {
-		*s.Models.at(name) = Tokens{Input: 100000 + 33333*i}
+		*s.Models.At(name) = store.Tokens{Input: 100000 + 33333*i}
 	}
-	cache = map[string]*state{f.path: &s}
-	t.Cleanup(func() { cache = nil })
+	store.Cache = map[string]*store.State{f.Path: &s}
+	t.Cleanup(func() { store.Cache = nil })
 	price := func(string) *catalog.Price { return &catalog.Price{Input: 0.1} }
 	costs := map[uint64]bool{}
 	for range 200 {
-		got, ok := assembleListed([]file{f}, price, func(string) string { return "" })
+		got, ok := assembleListed([]store.File{f}, price, func(string) string { return "" })
 		if !ok {
 			t.Fatal("the session isn't listed")
 		}

@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // mgCXRollout is the path of mgCX's own rollout under codex.
@@ -132,7 +134,7 @@ func TestGoneInWSLKeepsNothing(t *testing.T) {
 	}
 	sourcesSpent("codex")
 	for _, f := range callSources() {
-		if f.path == gone {
+		if f.Path == gone {
 			t.Fatal("still listed")
 		}
 	}
@@ -188,13 +190,13 @@ func TestGoneUnknownKeepsNothing(t *testing.T) {
 func TestRelistedAlikeCountsTheSame(t *testing.T) {
 	manageSetup(t)
 	at := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
-	c := Call{Time: at, Agent: "codex", Session: "s", Model: "m", Tokens: Tokens{Input: 10, Output: 1}}
-	if _, err := keepCallNumbers([]Call{c, c}, ""); err != nil {
+	c := store.Call{Time: at, Agent: "codex", Session: "s", Model: "m", Tokens: store.Tokens{Input: 10, Output: 1}}
+	if _, err := keepCallNumbers([]store.Call{c, c}, ""); err != nil {
 		t.Fatal(err)
 	}
-	first := len(withKept([]Call{c}, time.Time{}, "codex"))
+	first := len(withKept([]store.Call{c}, time.Time{}, "codex"))
 	for i := range 3 {
-		if n := len(withKept([]Call{c}, time.Time{}, "codex")); n != first {
+		if n := len(withKept([]store.Call{c}, time.Time{}, "codex")); n != first {
 			t.Fatalf("read %d: %d calls, first %d", i+2, n, first)
 		}
 	}
@@ -258,14 +260,14 @@ func TestPackedUsageSurvivesFailedKeep(t *testing.T) {
 	Reset()
 	t.Cleanup(Reset)
 	path := filepath.Join(claude, "projects", "-work-app", mgCC+".jsonl")
-	var src file
+	var src store.File
 	for _, f := range callSources() {
-		if f.path == path {
+		if f.Path == path {
 			src = f
 			break
 		}
 	}
-	if src.path == "" {
+	if src.Path == "" {
 		t.Fatal("fixture was not listed")
 	}
 	ride := callsAlong(src, nil)

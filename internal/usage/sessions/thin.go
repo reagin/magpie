@@ -1,6 +1,10 @@
 package sessions
 
-import "bytes"
+import (
+	"bytes"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+)
 
 // A Claude Code tool result holds what the tool gave back twice, in its
 // message and in toolUseResult: a screenshot is a line of megabytes, and a
@@ -160,7 +164,7 @@ func ccResultHead(c []byte) bool {
 	c = bytes.TrimLeft(c, " \t\r\n")
 	h := c[:min(len(c), 1024)]
 	if bytes.HasPrefix(h, ccTop) {
-		switch string(typeAfterBytes(h, ccTop)) {
+		switch string(store.TypeAfterBytes(h, ccTop)) {
 		case "user", "assistant":
 		case "ai-title", "custom-title", "summary":
 			return false
@@ -173,5 +177,5 @@ func ccResultHead(c []byte) bool {
 		return false
 	}
 	msg := h[m+len(ccMessage):]
-	return bytes.HasPrefix(msg, ccRole) && string(typeAfterBytes(msg, ccRole)) == "user" && ccToolResult(msg)
+	return bytes.HasPrefix(msg, ccRole) && string(store.TypeAfterBytes(msg, ccRole)) == "user" && ccToolResult(msg)
 }

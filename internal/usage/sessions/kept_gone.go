@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The calls of a session file that went on its own: Claude Code's cleanup
@@ -95,11 +97,11 @@ func keepGone(root string, on map[string]struct{}, shards map[string]bool) (hold
 	if len(all) == 0 {
 		return nil
 	}
-	var calls []Call
+	var calls []store.Call
 	for _, g := range all {
 		// written by an older parser of its agent too: a raise since it
 		// was read can't read the file again (loadGoneCalls)
-		if st := loadGoneCalls(file{path: g.path, agent: g.agent}); st != nil {
+		if st := loadGoneCalls(store.File{Path: g.path, Agent: g.agent}); st != nil {
 			calls = append(calls, st.Calls...)
 		}
 	}
@@ -209,32 +211,32 @@ func frameHead(in io.Reader) (path, agent string) {
 // moved or put back, read under its new name. Only the files of a session
 // some kept call is of are read, and each only until it has been matched
 // against the kept calls as they are (relistedSeen).
-func dropRelisted(fs []file) {
+func dropRelisted(fs []store.File) {
 	months := keptMonthFiles()
 	idx := keptSessionsIn(months)
 	if len(idx) == 0 {
 		return
 	}
 	stamp := keptStamp(months)
-	var live []Call
-	var read []file
+	var live []store.Call
+	var read []store.File
 	for _, f := range fs {
-		ss, sid := idx[f.agent], strings.TrimPrefix(f.key, f.agent+":")
-		if ss == nil || f.cold || sid == "" || sid == f.key || !ss[sid] || relistedSeen.has(f, stamp) {
+		ss, sid := idx[f.Agent], strings.TrimPrefix(f.Key, f.Agent+":")
+		if ss == nil || f.Cold || sid == "" || sid == f.Key || !ss[sid] || relistedSeen.has(f, stamp) {
 			continue
 		}
 		callsMu.Lock()
-		_, cached := callCache[f.path]
+		_, cached := callCache[f.Path]
 		callsMu.Unlock()
 		st := readRelisted(f, !cached)
 		live = append(live, st.Calls...)
-		if st.Size == f.size && st.Mod == f.mod.UnixNano() {
+		if st.Size == f.Size && st.Mod == f.Mod.UnixNano() {
 			read = append(read, f)
 		}
 		if !cached {
 			// read for this match only: the Requests page keeps its own
 			// copy of them (ReadCallSource lets go of its read too)
-			letGoCalls(f.path, st)
+			letGoCalls(f.Path, st)
 		}
 	}
 	if len(read) == 0 && len(live) == 0 {
@@ -264,21 +266,21 @@ type relisted struct {
 	files map[string][2]int64
 }
 
-func (r *relisted) has(f file, stamp uint64) bool {
+func (r *relisted) has(f store.File, stamp uint64) bool {
 	r.Lock()
 	defer r.Unlock()
-	at, ok := r.files[f.path]
-	return ok && r.stamp == stamp && at == [2]int64{f.size, f.mod.UnixNano()}
+	at, ok := r.files[f.Path]
+	return ok && r.stamp == stamp && at == [2]int64{f.Size, f.Mod.UnixNano()}
 }
 
-func (r *relisted) mark(fs []file, stamp uint64) {
+func (r *relisted) mark(fs []store.File, stamp uint64) {
 	r.Lock()
 	defer r.Unlock()
 	if r.stamp != stamp || r.files == nil || fs == nil {
 		r.stamp, r.files = stamp, map[string][2]int64{}
 	}
 	for _, f := range fs {
-		r.files[f.path] = [2]int64{f.size, f.mod.UnixNano()}
+		r.files[f.Path] = [2]int64{f.Size, f.Mod.UnixNano()}
 	}
 }
 

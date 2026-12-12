@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -80,7 +81,7 @@ func hermesFixture(t *testing.T, root, profile, sid string, withUsage bool) stri
 	return path
 }
 
-func hermesSessionByID(t *testing.T, sid string) Session {
+func hermesSessionByID(t *testing.T, sid string) store.Session {
 	t.Helper()
 	for _, s := range List(0) {
 		if s.Agent == "hermes" && s.ID == sid {
@@ -88,7 +89,7 @@ func hermesSessionByID(t *testing.T, sid string) Session {
 		}
 	}
 	t.Fatalf("Hermes session %q not found in %+v", sid, List(0))
-	return Session{}
+	return store.Session{}
 }
 
 func TestHermesListStatsCallsAndContent(t *testing.T) {
@@ -101,7 +102,7 @@ func TestHermesListStatsCallsAndContent(t *testing.T) {
 	_ = profilePath
 
 	listed := List(0)
-	var hs []Session
+	var hs []store.Session
 	for _, s := range listed {
 		if s.Agent == "hermes" {
 			hs = append(hs, s)
@@ -117,7 +118,7 @@ func TestHermesListStatsCallsAndContent(t *testing.T) {
 		if !s.ReadOnly || s.Resume != "" || s.Title != "A Hermes task" || s.Cwd != "/work/hermes" {
 			t.Errorf("metadata/read-only state: %+v", s)
 		}
-		if m := model(s, "actual-model"); m.Tokens != (Tokens{100, 50, 25, 15, 0}) {
+		if m := model(s, "actual-model"); m.Tokens != (store.Tokens{Input: 100, Output: 50, CacheRead: 25, CacheWrite: 15, CacheWrite1h: 0}) {
 			t.Errorf("usage aggregate: %+v", m)
 		}
 		if model(s, "fallback-model").Model != "" {
@@ -133,15 +134,15 @@ func TestHermesListStatsCallsAndContent(t *testing.T) {
 	// Each DB has the same session id and usage; both are included exactly once.
 	day := time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)
 	stats := StatsAt(0, day)
-	var total Tokens
+	var total store.Tokens
 	for _, d := range stats.Days {
 		for _, u := range d.Usage {
 			if u.Agent == "hermes" {
-				total.add(u.Tokens)
+				total.Add(u.Tokens)
 			}
 		}
 	}
-	if total != (Tokens{200, 100, 50, 30, 0}) {
+	if total != (store.Tokens{Input: 200, Output: 100, CacheRead: 50, CacheWrite: 30, CacheWrite1h: 0}) {
 		t.Errorf("Hermes stats total = %+v", total)
 	}
 
@@ -162,7 +163,7 @@ func TestHermesUsageFallbackAndLiveRefresh(t *testing.T) {
 	path := hermesFixture(t, root, "", "fallback", false)
 
 	first := hermesSessionByID(t, hermesID(path, "fallback"))
-	if got := model(first, "fallback-model").Tokens; got != (Tokens{90, 30, 40, 10, 0}) {
+	if got := model(first, "fallback-model").Tokens; got != (store.Tokens{Input: 90, Output: 30, CacheRead: 40, CacheWrite: 10, CacheWrite1h: 0}) {
 		t.Fatalf("session aggregate fallback = %+v", got)
 	}
 
@@ -192,7 +193,7 @@ func TestHermesUsageFallbackAndLiveRefresh(t *testing.T) {
 	if updated.Title != "Updated title" {
 		t.Errorf("title not refreshed: %q", updated.Title)
 	}
-	if got := model(updated, "new-model").Tokens; got != (Tokens{11, 7, 3, 2, 0}) {
+	if got := model(updated, "new-model").Tokens; got != (store.Tokens{Input: 11, Output: 7, CacheRead: 3, CacheWrite: 2, CacheWrite1h: 0}) {
 		t.Errorf("WAL usage not refreshed: %+v", got)
 	}
 	// The bucket timestamp intentionally stays fixed. Newly observed usage
@@ -208,7 +209,7 @@ func TestHermesUsageFallbackAndLiveRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	updated = hermesSessionByID(t, hermesID(path, "fallback"))
-	if updated.Title != "Changed again" || model(updated, "new-model").Tokens != (Tokens{13, 9, 4, 3, 0}) {
+	if updated.Title != "Changed again" || model(updated, "new-model").Tokens != (store.Tokens{Input: 13, Output: 9, CacheRead: 4, CacheWrite: 3, CacheWrite1h: 0}) {
 		t.Errorf("same-mtime usage/title refresh: %+v", updated)
 	}
 }
@@ -240,7 +241,7 @@ func TestHermesOlderSchemaAndNullFields(t *testing.T) {
 	defer closeDBs()
 	found := false
 	for _, f := range hermesFiles() {
-		if f.m().sid == "old" {
+		if f.M().SID == "old" {
 			found = true
 			st := parseHermes(f)
 			if st == nil || st.Title != "hello" || !st.Start.IsZero() {
@@ -345,7 +346,7 @@ func TestHermesIDStoredAsTextAndBlobIsOneSession(t *testing.T) {
 	}
 	db.Close()
 
-	var hs []Session
+	var hs []store.Session
 	for _, s := range List(0) {
 		if s.Agent == "hermes" {
 			hs = append(hs, s)
@@ -357,15 +358,15 @@ func TestHermesIDStoredAsTextAndBlobIsOneSession(t *testing.T) {
 	if hs[0].Title != "A Hermes task" {
 		t.Errorf("the session read is %q, want the one its messages belong to", hs[0].Title)
 	}
-	var total Tokens
+	var total store.Tokens
 	for _, d := range StatsAt(0, time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)).Days {
 		for _, u := range d.Usage {
 			if u.Agent == "hermes" {
-				total.add(u.Tokens)
+				total.Add(u.Tokens)
 			}
 		}
 	}
-	if total != (Tokens{100, 50, 25, 15, 0}) {
+	if total != (store.Tokens{Input: 100, Output: 50, CacheRead: 25, CacheWrite: 15, CacheWrite1h: 0}) {
 		t.Errorf("Hermes usage %+v, want the session's once", total)
 	}
 	if n := len(ListAgent("hermes")); n != 1 {

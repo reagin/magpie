@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestHermesLiteralJSONText(t *testing.T) {
@@ -36,7 +38,7 @@ func TestHermesMessageVisibility(t *testing.T) {
 	}
 	h := newHermesDB(db)
 	var texts []string
-	err = h.eachMessage(db, "visibility", func(m hermesMessage) { texts = append(texts, hermesText(m.content)) })
+	err = h.EachMessage(db, "visibility", func(m store.HermesMessage) { texts = append(texts, hermesText(m.Content)) })
 	if err != nil {
 		t.Fatal(err)
 	}

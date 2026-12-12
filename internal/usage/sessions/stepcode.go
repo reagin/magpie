@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Step Code (StepFun's agent, `step`, a fork of Pi) writes Pi's session
@@ -59,12 +60,12 @@ func stepcodeSessionDir() string {
 	return filepath.Clean(d)
 }
 
-func stepcodeFiles() []file { return stepcodeFilesIn(StepCodeDir(), stepcodeSessionDir()) }
+func stepcodeFiles() []store.File { return stepcodeFilesIn(StepCodeDir(), stepcodeSessionDir()) }
 
 // stepcodeFilesIn are the sessions in a Step Code agent folder, and in the
 // folder it was told to keep them in ("" for none), each child agent's in
 // its lead's.
-func stepcodeFilesIn(dir, sessionDir string) []file {
+func stepcodeFilesIn(dir, sessionDir string) []store.File {
 	if !Reads("stepcode") {
 		return nil
 	}
@@ -75,11 +76,11 @@ func stepcodeFilesIn(dir, sessionDir string) []file {
 	}
 	out := piNamed("stepcode", paths)
 	for i, f := range out {
-		if !stepcodeChildID(piFileID(f.path)) {
+		if !stepcodeChildID(piFileID(f.Path)) {
 			continue
 		}
-		if lead := stepcodeLeadOf(f.path); lead != "" {
-			out[i].key, out[i].main = "stepcode:"+lead, false
+		if lead := stepcodeLeadOf(f.Path); lead != "" {
+			out[i].Key, out[i].Main = "stepcode:"+lead, false
 		}
 	}
 	return out

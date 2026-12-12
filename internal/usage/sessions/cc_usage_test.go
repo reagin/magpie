@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestCCUsageDecodedAsJSONUnmarshal holds the in-place usage decoder to
@@ -78,14 +80,14 @@ func TestClaudePromptContentNotCopied(t *testing.T) {
 	big := strings.Repeat("pasted words ", 80000)
 	line := fmt.Sprintf(`{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":%q},"uuid":"u1","timestamp":"2026-09-20T12:00:00Z","cwd":"/w","sessionId":"s1"}`, "fix this: "+big)
 	b := []byte(line)
-	s := &state{}
+	s := &store.State{}
 	claudeLine(s, b, true)
 	if !strings.HasPrefix(s.Title, "fix this: pasted words") || s.Cwd != "/w" || s.ID != "s1" {
 		t.Fatalf("title %q cwd %q id %q", s.Title, s.Cwd, s.ID)
 	}
 	prompts := 0
 	for _, e := range s.Days {
-		prompts += e.v.Prompts
+		prompts += e.V.Prompts
 	}
 	if prompts != 1 {
 		t.Fatalf("%d prompts", prompts)
@@ -101,7 +103,7 @@ func TestClaudePromptContentNotCopied(t *testing.T) {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	before := ms.TotalAlloc
-	claudeFull(&state{}, b, true)
+	claudeFull(&store.State{}, b, true)
 	runtime.ReadMemStats(&ms)
 	// the prompt's text once, not the line again
 	made := ms.TotalAlloc - before

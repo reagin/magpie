@@ -2,7 +2,6 @@ package sessions
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/url"
 	"os"
@@ -10,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Alma (the desktop AI chat app) keeps its chats in one SQLite database,
@@ -58,14 +59,6 @@ func almaDB() string {
 	return filepath.Join(d, "chat_threads.db")
 }
 
-// almaStore is Alma's database while a listing reads it, and the columns
-// its version has.
-type almaStore struct {
-	db                            *sql.DB
-	threads, messages, workspaces map[string]bool
-	usage, aux                    map[string]bool
-}
-
 func almaTime(s string) time.Time {
 	t, _ := time.Parse(time.RFC3339Nano, strings.TrimSpace(s))
 	return t
@@ -79,7 +72,7 @@ const almaCronTitle = "⏰ Cron:"
 // change seen, and rev all that tells a chat changed — the database's
 // files change with every write to any chat, so a chat is read again only
 // when its own rows did.
-func almaFiles() []file {
+func almaFiles() []store.File {
 	if !Reads("alma") {
 		return nil
 	}
@@ -91,20 +84,20 @@ func almaFiles() []file {
 	if db == nil {
 		return nil
 	}
-	st := &almaStore{
-		db:         db,
-		threads:    hermesColumns(db, "chat_threads"),
-		messages:   hermesColumns(db, "chat_messages"),
-		workspaces: hermesColumns(db, "workspaces"),
-		usage:      hermesColumns(db, "usage_records"),
-		aux:        hermesColumns(db, "aux_usage_records"),
+	st := &store.AlmaStore{
+		Db:         db,
+		Threads:    hermesColumns(db, "chat_threads"),
+		Messages:   hermesColumns(db, "chat_messages"),
+		Workspaces: hermesColumns(db, "workspaces"),
+		Usage:      hermesColumns(db, "usage_records"),
+		Aux:        hermesColumns(db, "aux_usage_records"),
 	}
-	if !st.threads["id"] || !st.messages["thread_id"] || !st.messages["message"] {
+	if !st.Threads["id"] || !st.Messages["thread_id"] || !st.Messages["message"] {
 		return nil
 	}
 	usage := "0, ''"
 	usageJoin := ""
-	if st.usage["thread_id"] {
+	if st.Usage["thread_id"] {
 		usage = "COALESCE(u.n, 0), COALESCE(u.last, '')"
 		usageJoin = " LEFT JOIN (SELECT thread_id, COUNT(*) n, MAX(timestamp) last FROM usage_records GROUP BY thread_id) u ON u.thread_id = t.id"
 	}
@@ -113,13 +106,13 @@ func almaFiles() []file {
 	// session — told the way Alma tells them: metadata.isCron, or a title
 	// starting "⏰ Cron:" (the title is set before the flag)
 	var conds []string
-	if st.threads["is_incognito"] {
+	if st.Threads["is_incognito"] {
 		conds = append(conds, "COALESCE(t.is_incognito, 0) = 0")
 	}
-	if st.threads["metadata"] {
+	if st.Threads["metadata"] {
 		conds = append(conds, "COALESCE(json_extract(CASE WHEN json_valid(t.metadata) THEN t.metadata END, '$.isCron'), 0) = 0")
 	}
-	if st.threads["title"] {
+	if st.Threads["title"] {
 		conds = append(conds, "instr(COALESCE(t.title, ''), '"+almaCronTitle+"') <> 1")
 	}
 	where := ""
@@ -128,16 +121,16 @@ func almaFiles() []file {
 	}
 	// created_at and the thread id are in an index of Alma's; the bytes are
 	// read from each row's header, not its text
-	q := "SELECT t.id, " + almaExpr(st.threads, "t", "updated_at", "''") +
+	q := "SELECT t.id, " + almaExpr(st.Threads, "t", "updated_at", "''") +
 		", COALESCE(m.n, 0), COALESCE(m.last, ''), COALESCE(m.bytes, 0), " + usage +
-		" FROM chat_threads t LEFT JOIN (SELECT thread_id, COUNT(*) n, MAX(" + almaColumn(st.messages, "created_at", "timestamp") +
+		" FROM chat_threads t LEFT JOIN (SELECT thread_id, COUNT(*) n, MAX(" + almaColumn(st.Messages, "created_at", "timestamp") +
 		") last, SUM(octet_length(message)) bytes FROM chat_messages GROUP BY thread_id) m ON m.thread_id = t.id" + usageJoin + where
 	rows, err := db.Query(q)
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
-	var out []file
+	var out []store.File
 	for rows.Next() {
 		var id, updated, last, usageLast string
 		var n, bytes, usageN int64
@@ -153,18 +146,18 @@ func almaFiles() []file {
 				mod = at
 			}
 		}
-		out = append(out, file{
-			agent:    "alma",
-			key:      "alma:" + id,
-			path:     path + "#" + url.QueryEscape(id),
-			main:     true,
-			size:     bytes,
-			mod:      modOf(mod),
-			readOnly: true,
-			more: &fileMore{
-				sid:  id,
-				alma: st,
-				rev:  strings.Join([]string{updated, strconv.FormatInt(n, 10), last, strconv.FormatInt(bytes, 10), strconv.FormatInt(usageN, 10), usageLast}, "|"),
+		out = append(out, store.File{
+			Agent:    "alma",
+			Key:      "alma:" + id,
+			Path:     path + "#" + url.QueryEscape(id),
+			Main:     true,
+			Size:     bytes,
+			Mod:      store.ModOf(mod),
+			ReadOnly: true,
+			More: &store.FileMore{
+				SID:  id,
+				Alma: st,
+				Rev:  strings.Join([]string{updated, strconv.FormatInt(n, 10), last, strconv.FormatInt(bytes, 10), strconv.FormatInt(usageN, 10), usageLast}, "|"),
 			},
 		})
 	}
@@ -232,42 +225,42 @@ func almaModel(model, providerID string) string {
 
 // parseAlma reads one chat in a read transaction, a snapshot while Alma
 // writes on.
-func parseAlma(f file) *state {
-	s := &state{Size: f.size, Mod: f.mod.UnixNano(), StateMore: moreOf(StateMore{DBRevision: f.m().rev})}
-	st := f.m().alma
+func parseAlma(f store.File) *store.State {
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	st := f.M().Alma
 	if st == nil {
 		return s
 	}
-	tx, err := st.db.BeginTx(context.Background(), nil)
+	tx, err := st.Db.BeginTx(context.Background(), nil)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	defer tx.Rollback()
 
 	cwd := "''"
 	join := ""
-	if st.threads["workspace_id"] && st.workspaces["id"] && st.workspaces["path"] {
+	if st.Threads["workspace_id"] && st.Workspaces["id"] && st.Workspaces["path"] {
 		cwd, join = "COALESCE(w.path, '')", " LEFT JOIN workspaces w ON w.id = t.workspace_id"
 	}
 	var named, created string
-	if err := tx.QueryRow("SELECT "+almaExpr(st.threads, "t", "title", "''")+", "+almaExpr(st.threads, "t", "created_at", "''")+", "+cwd+
-		" FROM chat_threads t"+join+" WHERE t.id = ?", f.m().sid).Scan(&named, &created, &s.Cwd); err != nil {
-		return &state{}
+	if err := tx.QueryRow("SELECT "+almaExpr(st.Threads, "t", "title", "''")+", "+almaExpr(st.Threads, "t", "created_at", "''")+", "+cwd+
+		" FROM chat_threads t"+join+" WHERE t.id = ?", f.M().SID).Scan(&named, &created, &s.Cwd); err != nil {
+		return &store.State{}
 	}
-	if named = title(named); named != "New Chat" {
+	if named = store.Title(named); named != "New Chat" {
 		s.Title = named
 	}
-	s.saw(almaTime(created), false)
+	s.Saw(almaTime(created), false)
 
 	sub := "''"
-	if st.messages["parent_tool_call_id"] {
+	if st.Messages["parent_tool_call_id"] {
 		sub = "COALESCE(parent_tool_call_id, '')"
 	}
-	order := almaColumn(st.messages, "timestamp", "created_at")
-	rows, err := tx.Query("SELECT message, "+hermesExpr(st.messages, "timestamp", "''")+", "+hermesExpr(st.messages, "metadata", "'{}'")+", "+sub+
-		" FROM chat_messages WHERE thread_id = ? ORDER BY "+order+", rowid", f.m().sid)
+	order := almaColumn(st.Messages, "timestamp", "created_at")
+	rows, err := tx.Query("SELECT message, "+store.HermesExpr(st.Messages, "timestamp", "''")+", "+store.HermesExpr(st.Messages, "metadata", "'{}'")+", "+sub+
+		" FROM chat_messages WHERE thread_id = ? ORDER BY "+order+", rowid", f.M().SID)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	first := ""
 	for rows.Next() {
@@ -283,11 +276,11 @@ func parseAlma(f file) *state {
 		_ = json.Unmarshal([]byte(meta), &md)
 		t := almaTime(at)
 		main := parent == ""
-		s.saw(t, main)
+		s.Saw(t, main)
 		if md.Indicator {
 			continue // the note a compaction leaves, not something said
 		}
-		d := s.day(dateOf(t))
+		d := s.Day(store.DateOf(t))
 		switch m.Role {
 		case "user":
 			if !main {
@@ -297,7 +290,7 @@ func parseAlma(f file) *state {
 			if first == "" {
 				for _, p := range m.Parts {
 					if p.Type == "text" && strings.TrimSpace(p.Text) != "" {
-						first = title(p.Text)
+						first = store.Title(p.Text)
 						break
 					}
 				}
@@ -333,32 +326,32 @@ func parseAlma(f file) *state {
 						skill = routedSkill(in.FilePath + in.Path)
 					}
 				}
-				s.tool(t, name, skill)
+				s.Tool(t, name, skill)
 			}
 		}
 	}
 	rows.Close()
 	if rows.Err() != nil {
-		return &state{}
+		return &store.State{}
 	}
 	if s.Title == "" {
 		s.Title = first
 	}
-	s.own().First = first
+	s.Own().First = first
 
 	for _, table := range []struct {
 		name string
 		cols map[string]bool
-	}{{"usage_records", st.usage}, {"aux_usage_records", st.aux}} {
+	}{{"usage_records", st.Usage}, {"aux_usage_records", st.Aux}} {
 		if !table.cols["thread_id"] {
 			continue
 		}
-		q := "SELECT " + hermesSelect(table.cols, []string{"model", "provider_id", "timestamp"}, "''") + ", " +
-			hermesSelect(table.cols, []string{"input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens"}, "0") +
+		q := "SELECT " + store.HermesSelect(table.cols, []string{"model", "provider_id", "timestamp"}, "''") + ", " +
+			store.HermesSelect(table.cols, []string{"input_tokens", "cached_input_tokens", "cache_write_input_tokens", "output_tokens"}, "0") +
 			" FROM " + table.name + " WHERE thread_id = ?"
-		rows, err := tx.Query(q, f.m().sid)
+		rows, err := tx.Query(q, f.M().SID)
 		if err != nil {
-			return &state{}
+			return &store.State{}
 		}
 		for rows.Next() {
 			var model, provider, at string
@@ -373,11 +366,11 @@ func parseAlma(f file) *state {
 			if t.After(s.Last) {
 				s.Last = t
 			}
-			s.useAt(t, almaModel(model, provider), Tokens{Input: max(0, in-cached-written), Output: out, CacheRead: cached, CacheWrite: written})
+			s.UseAt(t, almaModel(model, provider), store.Tokens{Input: max(0, in-cached-written), Output: out, CacheRead: cached, CacheWrite: written})
 		}
 		rows.Close()
 		if rows.Err() != nil {
-			return &state{}
+			return &store.State{}
 		}
 	}
 	return s

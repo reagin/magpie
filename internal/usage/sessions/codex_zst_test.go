@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The Codex app's "compress local chat history" packs older rollouts into
@@ -64,9 +65,9 @@ func rollouts(t *testing.T, codex string) []string {
 	return out
 }
 
-func codexOf(t *testing.T, ss []Session) Session {
+func codexOf(t *testing.T, ss []store.Session) store.Session {
 	t.Helper()
-	var found []Session
+	var found []store.Session
 	for _, s := range ss {
 		if s.Agent == "codex" {
 			found = append(found, s)
@@ -79,7 +80,7 @@ func codexOf(t *testing.T, ss []Session) Session {
 }
 
 // same is a session as read, but for the file it was read from.
-func same(s Session) Session {
+func same(s store.Session) store.Session {
 	s.Path = strings.TrimSuffix(s.Path, ".zst")
 	return s
 }
@@ -241,12 +242,12 @@ func TestCodexPackedDeleteForgetsMissedDirectoryEvents(t *testing.T) {
 	root := filepath.Join(codex, "sessions")
 	day := filepath.Dir(files[0])
 	key := "rollouts\x00" + root
-	stale := []file{{agent: "codex", key: "codex:" + mgCX, path: files[0], main: true}}
+	stale := []store.File{{Agent: "codex", Key: "codex:" + mgCX, Path: files[0], Main: true}}
 	listsKept.Store(key, stale)
 	rolloutsSeen.Store(day, stale)
 	// another day's listing has nothing moved in it, and stays
 	other := filepath.Join(root, "2026", "01", "01")
-	rolloutsSeen.Store(other, []file{})
+	rolloutsSeen.Store(other, []store.File{})
 	t.Cleanup(func() {
 		forgetListsKept()
 		rolloutsSeen.Clear()

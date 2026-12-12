@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #1947 (XcodeFish): ZCode keeps the AI SDK's counts, input with the cache
@@ -38,7 +40,7 @@ func TestZCodeCallInputLeavesOutCache(t *testing.T) {
 	cs := zcodeCalls(t)
 	for i, r := range rows {
 		c, ok := cs[fmt.Sprintf("msg_zh%d", i)]
-		want := Tokens{Input: r.input - r.read - r.write, Output: r.output, CacheRead: r.read, CacheWrite: r.write}
+		want := store.Tokens{Input: r.input - r.read - r.write, Output: r.output, CacheRead: r.read, CacheWrite: r.write}
 		if !ok || c.Tokens != want || c.Reasoning != r.reasoning {
 			t.Errorf("row %d: %+v, want %+v", i, c.Tokens, want)
 		}

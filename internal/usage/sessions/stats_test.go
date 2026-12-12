@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // inZone runs the test with the local time zone at a fixed offset. The
@@ -42,8 +43,8 @@ func ccMsg(id, at string, in, out int) string {
 func itoa(n int) string { return strconv.Itoa(n) }
 
 // usageOn sums what a day of the stats spent, of one folder.
-func usageOn(s Stats, date, cwd string) (Tokens, int64) {
-	var t Tokens
+func usageOn(s Stats, date, cwd string) (store.Tokens, int64) {
+	var t store.Tokens
 	var sec int64
 	for _, d := range s.Days {
 		if d.Date != date {
@@ -51,7 +52,7 @@ func usageOn(s Stats, date, cwd string) (Tokens, int64) {
 		}
 		for _, u := range d.Usage {
 			if u.Cwd == cwd {
-				t.add(u.Tokens)
+				t.Add(u.Tokens)
 			}
 		}
 		for _, a := range d.Active {
@@ -75,24 +76,24 @@ func TestStatsByDay(t *testing.T) {
 	// Claude Code on the 20th: the session and its subagent, in its folder;
 	// Codex on the 20th and, picked up again, on the 23rd. The session's own
 	// file was at work 10:00:00–10:05:00, every pause under five minutes.
-	if got, sec := usageOn(s, "2026-09-20", "/work/app"); got != (Tokens{1110, 170, 5200, 1000, 0}) || sec != 300 {
+	if got, sec := usageOn(s, "2026-09-20", "/work/app"); got != (store.Tokens{Input: 1110, Output: 170, CacheRead: 5200, CacheWrite: 1000, CacheWrite1h: 0}) || sec != 300 {
 		t.Fatalf("claude on the 20th: %+v, %ds active", got, sec)
 	}
-	if got, _ := usageOn(s, "2026-09-20", "/work/it's"); got != (Tokens{8000, 500, 14000, 0, 0}) {
+	if got, _ := usageOn(s, "2026-09-20", "/work/it's"); got != (store.Tokens{Input: 8000, Output: 500, CacheRead: 14000, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("codex on the 20th: %+v", got)
 	}
-	if got, _ := usageOn(s, "2026-09-23", "/work/it's"); got != (Tokens{2000, 100, 6000, 0, 0}) {
+	if got, _ := usageOn(s, "2026-09-23", "/work/it's"); got != (store.Tokens{Input: 2000, Output: 100, CacheRead: 6000, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("codex on the 23rd: %+v", got)
 	}
 	// the days add up to the sessions' totals
-	var days, listed Tokens
+	var days, listed store.Tokens
 	for _, d := range s.Days {
 		for _, u := range d.Usage {
-			days.add(u.Tokens)
+			days.Add(u.Tokens)
 		}
 	}
 	for _, x := range List(0) {
-		listed.add(x.Tokens)
+		listed.Add(x.Tokens)
 	}
 	if days != listed {
 		t.Fatalf("days %+v, sessions %+v", days, listed)
@@ -123,7 +124,7 @@ func TestStatsMidnight(t *testing.T) {
 		ccMsg("m4", "2026-09-20T18:00:00.000Z", 800, 80) // 02:00, after a long pause
 	os.WriteFile(path, []byte(first), 0o644)
 
-	check := func(when string, d20, d21 Tokens, a20, a21 int64) {
+	check := func(when string, d20, d21 store.Tokens, a20, a21 int64) {
 		t.Helper()
 		s := statsAt(0, statsNow)
 		if got, sec := usageOn(s, "2026-09-20", "/work/night"); got != d20 || sec != a20 {
@@ -133,18 +134,18 @@ func TestStatsMidnight(t *testing.T) {
 			t.Fatalf("%s, the 21st: %+v %ds, want %+v %ds", when, got, sec, d21, a21)
 		}
 	}
-	check("before midnight", Tokens{300, 30, 20, 0, 0}, Tokens{}, 180, 0)
+	check("before midnight", store.Tokens{Input: 300, Output: 30, CacheRead: 20, CacheWrite: 0, CacheWrite1h: 0}, store.Tokens{}, 180, 0)
 
 	// read on from where it was left: m2 moves to the 21st, counted once
 	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 	f.WriteString(rest)
 	f.Close()
-	after20, after21 := Tokens{100, 10, 10, 0, 0}, Tokens{1400, 145, 30, 0, 0}
+	after20, after21 := store.Tokens{Input: 100, Output: 10, CacheRead: 10, CacheWrite: 0, CacheWrite1h: 0}, store.Tokens{Input: 1400, Output: 145, CacheRead: 30, CacheWrite: 0, CacheWrite1h: 0}
 	check("read on", after20, after21, 180, 240)
 
 	// the same from the start, and from the parse kept on disk
-	full := parse(file{agent: "claude", path: path, main: true, size: int64(len(first + rest)), mod: modOf(time.Now())}, nil)
-	if got := full.Days.of("2026-09-21").Models.of("claude-opus-5-5"); got != after21 {
+	full := parse(store.File{Agent: "claude", Path: path, Main: true, Size: int64(len(first + rest)), Mod: store.ModOf(time.Now())}, nil)
+	if got := full.Days.Of("2026-09-21").Models.Of("claude-opus-5-5"); got != after21 {
 		t.Fatalf("read whole: %+v", got)
 	}
 	Reset()
@@ -164,7 +165,7 @@ func TestSum(t *testing.T) {
 		t.Fatalf("days %+v", r.Days)
 	}
 	// only Codex's pick-up on the 23rd is in the last 7 days
-	if r.Tokens != (Tokens{2000, 100, 6000, 0, 0}) || r.DaysUsed != 1 || r.Days[1].Spent() != 2100 {
+	if r.Tokens != (store.Tokens{Input: 2000, Output: 100, CacheRead: 6000, CacheWrite: 0, CacheWrite1h: 0}) || r.DaysUsed != 1 || r.Days[1].Spent() != 2100 {
 		t.Fatalf("%+v", r)
 	}
 	if len(r.Models) != 1 || r.Models[0].Name != "gpt-6-astra" || len(r.Folders) != 1 || r.Folders[0].Name != "/work/it's" {
@@ -173,7 +174,7 @@ func TestSum(t *testing.T) {
 
 	all := statsAt(0, statsNow)
 	app := all.Sum("", "/work/app")
-	if app.Tokens != (Tokens{1110, 170, 5200, 1000, 0}) || app.Active != 300 || len(app.Folders) != 2 {
+	if app.Tokens != (store.Tokens{Input: 1110, Output: 170, CacheRead: 5200, CacheWrite: 1000, CacheWrite1h: 0}) || app.Active != 300 || len(app.Folders) != 2 {
 		t.Fatalf("app: %+v", app)
 	}
 	opus := all.Sum("claude-opus-5-5", "")
@@ -235,7 +236,7 @@ func TestStatsHoursAndSessions(t *testing.T) {
 	}
 	x := find(s)
 	if x == nil || x.Agent != "claude" || x.Cwd != "/work/night" || x.Active != 420 ||
-		x.Tokens != (Tokens{700, 70, 30, 0, 0}) || !x.Priced || x.Cost <= 0 ||
+		x.Tokens != (store.Tokens{Input: 700, Output: 70, CacheRead: 30, CacheWrite: 0, CacheWrite1h: 0}) || !x.Priced || x.Cost <= 0 ||
 		len(x.Models) != 1 || len(x.Days) != 2 || x.Days[0] != 0 || x.Days[1] != 1 {
 		t.Fatalf("summary %+v", x)
 	}
@@ -248,7 +249,7 @@ func TestStatsHoursAndSessions(t *testing.T) {
 	}
 	// a range counts only its own days
 	day := statsAt(1, time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC))
-	if x := find(day); x == nil || x.Tokens != (Tokens{400, 40, 10, 0, 0}) || x.Active != 240 || len(x.Days) != 1 || x.Days[0] != 0 {
+	if x := find(day); x == nil || x.Tokens != (store.Tokens{Input: 400, Output: 40, CacheRead: 10, CacheWrite: 0, CacheWrite1h: 0}) || x.Active != 240 || len(x.Days) != 1 || x.Days[0] != 0 {
 		t.Fatalf("the 21st alone: %+v", x)
 	}
 	if len(day.Sessions) != 1 {
@@ -277,7 +278,7 @@ func TestStatsHoursAndSessions(t *testing.T) {
 	}
 
 	// Get reads a session by its key, as Find does past the listed ones
-	if g, ok := Get(key); !ok || g.Cwd != "/work/night" || g.Tokens != (Tokens{700, 70, 30, 0, 0}) {
+	if g, ok := Get(key); !ok || g.Cwd != "/work/night" || g.Tokens != (store.Tokens{Input: 700, Output: 70, CacheRead: 30, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("get %+v %v", g, ok)
 	}
 	if _, ok := Get("claude:nope"); ok {
@@ -307,7 +308,7 @@ func TestStatsHoursAndSessions(t *testing.T) {
 // The overview's title of a long first prompt is the session's own string:
 // cut again to 160, it was a new copy of every title in each range kept.
 func TestStatsTitleIsTheSessionsOwn(t *testing.T) {
-	long := title(strings.Repeat("写一个很长的提示词", 40))
+	long := store.Title(strings.Repeat("写一个很长的提示词", 40))
 	got := clip(long, titleKept)
 	if got != long || unsafe.StringData(got) != unsafe.StringData(long) {
 		t.Fatalf("clipped again: %q", got)

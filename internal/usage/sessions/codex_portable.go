@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A Codex conversation magpie compacted keeps magpie's compaction item in
@@ -417,7 +418,7 @@ func editRollout(ctx context.Context, home, path string, edits func() func(line 
 		}
 	}()
 	var w io.Writer = tmp
-	if packed(path) {
+	if store.Packed(path) {
 		if z, err = zstd.NewWriter(tmp); err != nil {
 			return false, err
 		}
@@ -504,7 +505,7 @@ var rolloutWrites atomic.Int64
 // line as edit gives it to w (when there is one), and says whether edit
 // changed a line.
 func eachEditedLine(ctx context.Context, path string, edit func(line []byte, paged bool) ([]byte, bool), w io.Writer) (bool, error) {
-	in, err := openLines(path)
+	in, err := store.OpenLines(path)
 	if err != nil {
 		return false, err
 	}
@@ -569,7 +570,7 @@ func readLongLine(br *bufio.Reader, start []byte) ([]byte, error) {
 
 // isMetaLine says whether a rollout line is a session_meta.
 func isMetaLine(line []byte) bool {
-	return bytes.Contains(line[:min(len(line), 1024)], cxMeta) && gjson.GetBytes(line, "type").String() == "session_meta"
+	return bytes.Contains(line[:min(len(line), 1024)], store.CxMeta) && gjson.GetBytes(line, "type").String() == "session_meta"
 }
 
 // paginated says whether a session_meta line's rollout keeps its history
@@ -679,14 +680,14 @@ func codexRolloutID(name string) string {
 		return ""
 	}
 	if i := strings.IndexByte(name, '_'); i > 0 {
-		return strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(name[i+1:], zstSuffix), ".jsonl"))
+		return strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(name[i+1:], store.ZstSuffix), ".jsonl"))
 	}
 	return strings.ToLower(m[1])
 }
 
 // firstLine is a rollout's first line, "" when it can't be read.
 func firstLine(path string) []byte {
-	r, err := openLines(path)
+	r, err := store.OpenLines(path)
 	if err != nil {
 		return nil
 	}
@@ -700,7 +701,7 @@ func firstLine(path string) []byte {
 // (after which there is no telling).
 func ordinalEnds(path string) map[int64]int64 {
 	ends := map[int64]int64{}
-	r, err := openLines(path)
+	r, err := store.OpenLines(path)
 	if err != nil {
 		return ends
 	}

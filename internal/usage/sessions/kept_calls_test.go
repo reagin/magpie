@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // spentBy is what one agent's calls since the start come to, as Usage reads
@@ -250,7 +252,7 @@ func TestKeptCallsLastGood(t *testing.T) {
 // file is one, and reads as the calls kept.
 func TestKeptCallsAreASource(t *testing.T) {
 	agySetup(t)
-	var before []Call
+	var before []store.Call
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "claude" && c.Session == mgCC {
 			before = append(before, c)
@@ -259,7 +261,7 @@ func TestKeptCallsAreASource(t *testing.T) {
 	if _, err := Delete("claude", mgCC); err != nil {
 		t.Fatal(err)
 	}
-	var got []Call
+	var got []store.Call
 	n := 0
 	for _, s := range CallSources() {
 		if !strings.HasPrefix(s.Key, "kept:") {
@@ -274,7 +276,7 @@ func TestKeptCallsAreASource(t *testing.T) {
 	if n == 0 || len(got) != len(before) {
 		t.Fatalf("%d sources, %d calls, want %d", n, len(got), len(before))
 	}
-	msgs := func(cs []Call) []string {
+	msgs := func(cs []store.Call) []string {
 		var out []string
 		for _, c := range cs {
 			out = append(out, c.Msg)
@@ -292,9 +294,9 @@ func TestKeptCallsAreASource(t *testing.T) {
 func TestKeptCallsAlikeBothCount(t *testing.T) {
 	manageSetup(t)
 	at := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
-	c := Call{Time: at, Agent: "codex", Session: "s", Model: "m", Tokens: Tokens{Input: 10, Output: 1}}
+	c := store.Call{Time: at, Agent: "codex", Session: "s", Model: "m", Tokens: store.Tokens{Input: 10, Output: 1}}
 	for range 2 {
-		if _, err := keepCallNumbers([]Call{c, c}, ""); err != nil {
+		if _, err := keepCallNumbers([]store.Call{c, c}, ""); err != nil {
 			t.Fatal(err)
 		}
 		if n := len(keptCallsOf(time.Time{}, "codex")); n != 2 {

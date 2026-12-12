@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // v3 persists Codex cumulative counters explicitly; v2 shards can contain
@@ -60,7 +62,7 @@ const callCacheVersion = "calls-v15"
 // cindy 1: a call through magpie's link (provider "magpie-<8 hex>") is
 // the gateway's, and left out (cindyGatewayProvider).
 // codex 1, zcode 1: a fork's copies of its parent's calls are the
-// parent's (codex_fork.go, zcDB.copied).
+// parent's (store/codex_fork.go, zcDB.copied).
 // codex 2, zcode 2: only the copies are; a fork's own calls are its own
 // (zcode 1 left out every call of a session holding one copy).
 // antigravity 1: a Gemini deployment's name with any one letter after it
@@ -139,7 +141,7 @@ func resetCalls() {
 	zcCallList.Unlock()
 }
 
-func pruneCalls(files []file) {
+func pruneCalls(files []store.File) {
 	root := callCacheDir()
 	callsMu.Lock()
 	moved := callRoot != root
@@ -151,7 +153,7 @@ func pruneCalls(files []file) {
 	on := pathSet()
 	defer putPathSet(on)
 	for _, f := range files {
-		on[f.path] = struct{}{}
+		on[f.Path] = struct{}{}
 	}
 	order := callOrder[:0]
 	for _, path := range callOrder {
@@ -201,7 +203,7 @@ func pruneCalls(files []file) {
 	// IO never holds the metadata lock. A grace period protects live writers.
 	shards := make(map[string]bool, len(files))
 	for _, f := range files {
-		shards[hashHead(f.path)+".gob"] = true
+		shards[hashHead(f.Path)+".gob"] = true
 	}
 	// what a file gone on its own held stays in Usage (kept_gone.go)
 	hold := keepGone(root, on, shards)
@@ -272,7 +274,7 @@ func keepCalls(path string, st *callFile) {
 // be read on from the middle of one. Every agent in callSources that is not
 // in callFiles needs an entry here, in lineCallReaders or in
 // resumeCallReaders, or its calls are never read.
-var wholeCallReaders = map[string]func(file) (*callFile, bool){
+var wholeCallReaders = map[string]func(store.File) (*callFile, bool){
 	"opencode": readOpenCodeCalls,
 	"zcode":    readZCodeCalls,
 	// #1605
@@ -290,7 +292,7 @@ var wholeCallReaders = map[string]func(file) (*callFile, bool){
 // calls it hands back were in old, kept as they were (0 when it read
 // whole, or what it had counted no longer stands), so only the rest are
 // appended to the disk shard.
-var resumeCallReaders = map[string]func(f file, old *callFile) (st *callFile, kept int, ok bool){
+var resumeCallReaders = map[string]func(f store.File, old *callFile) (st *callFile, kept int, ok bool){
 	"dsh": readDshCalls,
 }
 
@@ -303,7 +305,7 @@ var resumeCallReaders = map[string]func(f file, old *callFile) (st *callFile, ke
 // it: a read kept on disk before it was carried there does not, and is
 // read whole again.
 type lineCallReader struct {
-	begin func(st *callFile, f file)
+	begin func(st *callFile, f store.File)
 	line  func(st *callFile, b []byte)
 	kept  func(st *callFile) bool
 }
@@ -331,23 +333,23 @@ func callLock(path string) *sync.Mutex {
 	return &callIO[h.Sum32()%uint32(len(callIO))]
 }
 
-func readCalls(f file) *callFile { return readCallsFor(f, false) }
+func readCalls(f store.File) *callFile { return readCallsFor(f, false) }
 
 // readCallsFor is readCalls for a caller that keeps the result in the row
 // cache (source false) or, as ReadCallSource does, only as a continuation.
-func readCallsFor(f file, source bool) *callFile {
-	lock := callLock(f.path)
+func readCallsFor(f store.File, source bool) *callFile {
+	lock := callLock(f.Path)
 	lock.Lock()
 	defer lock.Unlock()
 	callsMu.Lock()
-	old, generation := callCache[f.path], callGeneration
+	old, generation := callCache[f.Path], callGeneration
 	callsMu.Unlock()
 	owned := false
 	if old == nil {
 		old = loadKept(f)
 		owned = true
 	}
-	if old != nil && old.Size == f.size && old.Mod == f.mod.UnixNano() {
+	if old != nil && old.Size == f.Size && old.Mod == f.Mod.UnixNano() {
 		if owned && windowMayStay(old, source) {
 			// a Claude session's calls a parse read along (callsRide) left
 			// their window on disk, not here
@@ -355,17 +357,17 @@ func readCallsFor(f file, source bool) *callFile {
 		}
 		callsMu.Lock()
 		if generation == callGeneration {
-			keepCalls(f.path, old)
+			keepCalls(f.Path, old)
 		}
 		callsMu.Unlock()
 		return old
 	}
-	if f.cold || wslCold(f.path) {
+	if f.Cold || wslCold(f.Path) {
 		// in a stopped WSL distro: opening it would start it
 		if old != nil {
 			return old
 		}
-		return &callFile{Path: f.path, Agent: f.agent}
+		return &callFile{Path: f.Path, Agent: f.Agent}
 	}
 	// a file to read: few at once while only the warm-up asks (quiet.go)
 	defer readSlot()()
@@ -374,39 +376,39 @@ func readCallsFor(f file, source bool) *callFile {
 	// that changed is read again, and one that did not is kept. OpenCode's
 	// and ZCode's are rows of a database or JSON documents; dsh's file is
 	// packed in frames, so it cannot be read on from the middle of one.
-	if read, ok := resumeCallReaders[f.agent]; ok {
+	if read, ok := resumeCallReaders[f.Agent]; ok {
 		st, kept, readOK := read(f, old)
 		if !readOK && old != nil {
 			return old
 		}
 		if readOK {
-			st.Size, st.Mod = f.size, f.mod.UnixNano()
+			st.Size, st.Mod = f.Size, f.Mod.UnixNano()
 			writeCalls(st, kept, kept > 0)
 		}
 		callsMu.Lock()
 		if readOK && generation == callGeneration {
-			keepCalls(f.path, st)
+			keepCalls(f.Path, st)
 		}
 		callsMu.Unlock()
 		return st
 	}
-	if read, ok := wholeCallReaders[f.agent]; ok {
+	if read, ok := wholeCallReaders[f.Agent]; ok {
 		st, readOK := read(f)
 		if !readOK && old != nil {
 			return old // not readable now: what was read before
 		}
 		if readOK {
-			st.Size, st.Mod = f.size, f.mod.UnixNano()
+			st.Size, st.Mod = f.Size, f.Mod.UnixNano()
 			writeCalls(st, 0, false)
 		}
 		callsMu.Lock()
 		if readOK && generation == callGeneration {
-			keepCalls(f.path, st)
+			keepCalls(f.Path, st)
 		}
 		callsMu.Unlock()
 		return st
 	}
-	if r, ok := lineCallReaders[f.agent]; ok && r.kept != nil && old != nil && !r.kept(old) {
+	if r, ok := lineCallReaders[f.Agent]; ok && r.kept != nil && old != nil && !r.kept(old) {
 		old = nil
 	}
 	st := prepareCalls(f, withCallRevisions(old), owned)
@@ -416,40 +418,40 @@ func readCallsFor(f file, source bool) *callFile {
 		start = len(old.Calls)
 	}
 	line, thin := claudeCallLine, thinClaude
-	if f.agent == "codex" {
+	if f.Agent == "codex" {
 		line, thin = codexCallLine, nil
-	} else if r, ok := lineCallReaders[f.agent]; ok {
+	} else if r, ok := lineCallReaders[f.Agent]; ok {
 		if st.Off == 0 {
 			r.begin(st, f)
 		}
 		line, thin = r.line, nil
 	}
-	off, err := scanThin(f.path, st.Off, func(b []byte) bool { return callHead(st, b) }, thin, func(b []byte, start, end int64) bool {
+	off, err := scanThin(f.Path, st.Off, func(b []byte) bool { return callHead(st, b) }, thin, func(b []byte, start, end int64) bool {
 		st.At, st.End = start, end
 		line(st, b)
 		return true
 	})
 	if err == nil {
-		st.Off, st.Size, st.Mod = off, f.size, f.mod.UnixNano()
+		st.Off, st.Size, st.Mod = off, f.Size, f.Mod.UnixNano()
 		// the bytes read, not the listed size: a listing may fold another
 		// file's size into this one's (Kimi's state.json), and hashing past
 		// the end would leave no hash to read on from
-		st.ContentHash = prefixHash(f.path, off)
+		st.ContentHash = store.PrefixHash(f.Path, off)
 		writeCalls(st, start, continued)
 	}
 	// Do not turn a one-time historical scan into an indefinitely retained
 	// window. Previously retained windows may survive idle time in spare slots.
-	if st.Claude != nil && (old == nil || old.Claude == nil) && !workingRevision(f.mod.UnixNano(), time.Now()) {
+	if st.Claude != nil && (old == nil || old.Claude == nil) && !workingRevision(f.Mod.UnixNano(), time.Now()) {
 		st = st.withoutRevisions()
 	}
-	if err == nil && (ccCallAgent(f.agent) || f.agent == "codex") {
+	if err == nil && (ccCallAgent(f.Agent) || f.Agent == "codex") {
 		writeCallRevisions(st)
 	}
 
 	st.dirty = nil
 	callsMu.Lock()
 	if generation == callGeneration {
-		keepCalls(f.path, st)
+		keepCalls(f.Path, st)
 	}
 	callsMu.Unlock()
 	return st
@@ -464,7 +466,7 @@ func readCallsFor(f file, source bool) *callFile {
 // session read from its start rides too: a first start scanned each again
 // for its calls, ~20 s of its CPU on 13 GB of them (#2278).
 type callsRide struct {
-	f          file
+	f          store.File
 	st         *callFile
 	generation uint64
 	lock       *sync.Mutex
@@ -481,20 +483,20 @@ type callsRide struct {
 // Codex window is read on, so its calls are left to readCalls unlooked.
 // It holds the file's calls lock until release, so a readCalls of the
 // file meanwhile waits for what the ride reads rather than read it again.
-func callsAlong(f file, sum *state) *callsRide {
-	claude := f.agent == "claude" || f.agent == "claude-desktop"
-	onward := !packed(f.path) && sum != nil && sum.Codex != nil
-	if f.agent != "codex" && !claude || f.agent == "codex" && onward || f.cold || wslCold(f.path) {
+func callsAlong(f store.File, sum *store.State) *callsRide {
+	claude := f.Agent == "claude" || f.Agent == "claude-desktop"
+	onward := !store.Packed(f.Path) && sum != nil && sum.Codex != nil
+	if f.Agent != "codex" && !claude || f.Agent == "codex" && onward || f.Cold || wslCold(f.Path) {
 		return nil
 	}
-	lock := callLock(f.path)
+	lock := callLock(f.Path)
 	lock.Lock()
 	callsMu.Lock()
-	old, generation := callCache[f.path], callGeneration
+	old, generation := callCache[f.Path], callGeneration
 	callsMu.Unlock()
 	if claude {
 		// calls read before are read on, or again, by readCalls as they were
-		if _, err := os.Stat(callCachePath(f.path)); old != nil || !errors.Is(err, fs.ErrNotExist) || callsPacked(f.path) {
+		if _, err := os.Stat(callCachePath(f.Path)); old != nil || !errors.Is(err, fs.ErrNotExist) || callsPacked(f.Path) {
 			lock.Unlock()
 			return nil
 		}
@@ -505,7 +507,7 @@ func callsAlong(f file, sum *state) *callsRide {
 		old = loadKept(f)
 		owned = true
 	}
-	if old != nil && old.Size == f.size && old.Mod == f.mod.UnixNano() {
+	if old != nil && old.Size == f.Size && old.Mod == f.Mod.UnixNano() {
 		lock.Unlock()
 		return nil
 	}
@@ -546,9 +548,9 @@ func (r *callsRide) finish(off int64, err error) {
 		return
 	}
 	st, f := r.st, r.f
-	st.Off, st.Size, st.Mod = off, f.size, f.mod.UnixNano()
-	st.ContentHash = prefixHash(f.path, off)
-	if r.claude && !workingRevision(f.mod.UnixNano(), time.Now()) {
+	st.Off, st.Size, st.Mod = off, f.Size, f.Mod.UnixNano()
+	st.ContentHash = store.PrefixHash(f.Path, off)
+	if r.claude && !workingRevision(f.Mod.UnixNano(), time.Now()) {
 		// idle: in the pass's pack, with no window, not a shard of its
 		// own (call_pack.go); a session being written keeps its shard,
 		// which the lines it gains are appended to
@@ -566,7 +568,7 @@ func (r *callsRide) finish(off int64, err error) {
 	}
 	callsMu.Lock()
 	if r.generation == callGeneration {
-		keepCalls(f.path, st)
+		keepCalls(f.Path, st)
 	}
 	callsMu.Unlock()
 }
@@ -574,7 +576,7 @@ func (r *callsRide) finish(off int64, err error) {
 // Common strings are stored once per append frame; File is implied by State.
 type callPatch struct {
 	Index int
-	Call  Call
+	Call  store.Call
 	Text  [13]uint32
 	Began time.Time
 }
@@ -612,7 +614,7 @@ type callDiskState struct {
 	At, End, AsstEnd   int64
 	Session, Requested string
 	LastUser, LastAsst time.Time
-	// dsh's carry (dshCarry), as JSON: nil when there is none
+	// dsh's carry (store.DshCarry), as JSON: nil when there is none
 	Dsh []byte
 	// Pi's and omp's carry (piCarry), flat: PiOn when there is one
 	PiOn, PiHeader      bool
@@ -650,11 +652,11 @@ func diskCallState(s *callFile) callDiskState {
 	return d
 }
 func (s callDiskState) restore() *callFile {
-	st := &callFile{ContentHash: parseDigest(s.ContentHash), Size: s.Size, Mod: s.Mod, Off: s.Off,
-		Head: parseDigest(s.Head), HeadSize: s.HeadSize, Path: s.Path, Agent: s.Agent, At: s.At, End: s.End,
+	st := &callFile{ContentHash: store.ParseDigest(s.ContentHash), Size: s.Size, Mod: s.Mod, Off: s.Off,
+		Head: store.ParseDigest(s.Head), HeadSize: s.HeadSize, Path: s.Path, Agent: s.Agent, At: s.At, End: s.End,
 		AsstEnd: s.AsstEnd, Session: s.Session, Requested: s.Requested, LastUser: s.LastUser, LastAsst: s.LastAsst}
 	if len(s.Dsh) > 0 {
-		var c dshCarry
+		var c store.DshCarry
 		if json.Unmarshal(s.Dsh, &c) == nil {
 			st.Dsh = &c
 		}
@@ -671,7 +673,7 @@ func (s callDiskState) restore() *callFile {
 	return st
 }
 
-func callText(c *Call) [13]*string {
+func callText(c *store.Call) [13]*string {
 	return [13]*string{&c.Agent, &c.Session, &c.ThreadID, &c.Model, &c.Requested, &c.Effort, &c.Cwd, &c.Upstream, &c.AccountID, &c.UserID, &c.Error, &c.ErrorText, &c.File}
 }
 
@@ -699,23 +701,23 @@ func (k *frameBuffer) frame() *callFrame {
 	return &k.f
 }
 
-func loadCalls(f file) *callFile { return readCallFrames(f, false) }
+func loadCalls(f store.File) *callFile { return readCallFrames(f, false) }
 
 // loadGoneCalls is what magpie last read of a session file that is gone,
 // by whichever parser read it: nothing reads the file again, so a shard an
 // older callParseVersions wrote is the only record of what it spent, and
 // its numbers beat none (keepGone).
-func loadGoneCalls(f file) *callFile { return readCallFrames(f, true) }
+func loadGoneCalls(f store.File) *callFile { return readCallFrames(f, true) }
 
 // readCallFrames reads f's cached calls; anyParser takes frames an older
 // parser of f's agent wrote too.
-func readCallFrames(f file, anyParser bool) *callFile {
+func readCallFrames(f store.File, anyParser bool) *callFile {
 	var in io.Reader
 	shard := false
-	if sf, err := os.Open(callCachePath(f.path)); err == nil {
+	if sf, err := os.Open(callCachePath(f.Path)); err == nil {
 		defer sf.Close()
 		in, shard = sf, true
-	} else if b, ok := packedCalls(f.path); ok {
+	} else if b, ok := packedCalls(f.Path); ok {
 		in = bytes.NewReader(b)
 	} else {
 		return nil
@@ -727,7 +729,7 @@ func readCallFrames(f file, anyParser bool) *callFile {
 		frameBuffers.Put(k)
 	}()
 	var st *callFile
-	var calls []Call
+	var calls []store.Call
 	var old, more bool
 	msgs := map[string]int{}
 	began := map[string]time.Time{}
@@ -754,7 +756,7 @@ func readCallFrames(f file, anyParser bool) *callFile {
 			return nil
 		}
 		frame := k.frame()
-		if decodeFrame(data, frame) != nil || frame.State.Path != f.path || frame.State.Agent != f.agent || !anyParser && frame.State.Parser != callParseVersions[f.agent] {
+		if decodeFrame(data, frame) != nil || frame.State.Path != f.Path || frame.State.Agent != f.Agent || !anyParser && frame.State.Parser != callParseVersions[f.Agent] {
 			return nil
 		}
 		if st != nil && frame.State.Off < st.Off {
@@ -778,7 +780,7 @@ func readCallFrames(f file, anyParser bool) *callFile {
 				}
 				*field = frame.Strings[p.Text[i]]
 			}
-			p.Call.File = f.path
+			p.Call.File = f.Path
 			if p.Index == len(calls) {
 				calls = append(calls, p.Call)
 			} else {
@@ -808,7 +810,7 @@ func readCallFrames(f file, anyParser bool) *callFile {
 // most were still gob: decoding the same frames from binary takes about
 // half the time, 27% less memory and 42% fewer allocations, and the
 // shard is 14% smaller.
-func loadKept(f file) *callFile {
+func loadKept(f store.File) *callFile {
 	read := loadCalls(f)
 	if read != nil && read.oldFrames {
 		read.oldFrames = false

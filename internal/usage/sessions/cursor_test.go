@@ -16,6 +16,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const (
@@ -208,13 +210,13 @@ func cursorSetup(t *testing.T) (dir string) {
 	return dir
 }
 
-func findSession(ss []Session, agent, id string) (Session, bool) {
+func findSession(ss []store.Session, agent, id string) (store.Session, bool) {
 	for _, s := range ss {
 		if s.Agent == agent && s.ID == id {
 			return s, true
 		}
 	}
-	return Session{}, false
+	return store.Session{}, false
 }
 
 func TestCursor(t *testing.T) {
@@ -243,7 +245,7 @@ func TestCursor(t *testing.T) {
 	if !s.Start.Equal(time.UnixMilli(curT0)) || !s.Last.Equal(time.UnixMilli(curT1)) {
 		t.Fatalf("start %v last %v", s.Start, s.Last)
 	}
-	if !s.Tokens.zero() || len(s.Models) != 0 {
+	if !s.Tokens.Zero() || len(s.Models) != 0 {
 		t.Fatalf("Cursor's chats say nothing of tokens: %+v", s)
 	}
 	want := "cursor-agent --resume " + curMain
@@ -279,14 +281,14 @@ func TestCursor(t *testing.T) {
 	}
 
 	// the tools called, the subagent's with them, on the day each was last at work
-	date := dateOf(time.UnixMilli(curT1))
+	date := store.DateOf(time.UnixMilli(curT1))
 	tools := map[string]int{}
 	for _, f := range cursorFiles() {
-		if st := cache[f.path]; st != nil && f.key == "cursor:"+curMain {
-			if st.Days.of(date) == nil {
-				t.Fatalf("%s counts no day %s: %v", f.path, date, st.Days)
+		if st := store.Cache[f.Path]; st != nil && f.Key == "cursor:"+curMain {
+			if st.Days.Of(date) == nil {
+				t.Fatalf("%s counts no day %s: %v", f.Path, date, st.Days)
 			}
-			for name, n := range st.Days.of(date).Tools.all() {
+			for name, n := range st.Days.Of(date).Tools.All() {
 				tools[name] += n
 			}
 		}

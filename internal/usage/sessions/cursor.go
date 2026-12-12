@@ -17,6 +17,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Cursor's CLI (cursor-agent) keeps a chat in a folder of its own under its
@@ -146,18 +147,18 @@ type cursorParent struct {
 // cursorParentOf is the chat a subagent's chat ran under, "" for one of the
 // user's own. A meta.json that says it isn't a subagent's is taken at its
 // word; otherwise store.db is asked.
-func cursorParentOf(f file) string {
-	dir := filepath.Dir(f.path)
+func cursorParentOf(f store.File) string {
+	dir := filepath.Dir(f.Path)
 	if m, ok := readCursorMetaFile(dir); ok && !m.Subagent {
 		return ""
 	}
 	cursorParents.Lock()
 	defer cursorParents.Unlock()
-	if p, ok := cursorParents.m[f.path]; ok && p.size == f.size && p.mod.Equal(f.mod.Time()) {
+	if p, ok := cursorParents.m[f.Path]; ok && p.size == f.Size && p.mod.Equal(f.Mod.Time()) {
 		return p.of
 	}
 	of := ""
-	if db, done, err := openCursorStore(f.path); err == nil {
+	if db, done, err := openCursorStore(f.Path); err == nil {
 		if m, ok := readCursorMeta(db); ok && m.Subagent != nil {
 			of = m.Subagent.RootParent
 			if of == "" {
@@ -169,7 +170,7 @@ func cursorParentOf(f file) string {
 	if cursorParents.m == nil {
 		cursorParents.m = map[string]cursorParent{}
 	}
-	cursorParents.m[f.path] = cursorParent{f.size, f.mod.Time(), of}
+	cursorParents.m[f.Path] = cursorParent{f.Size, f.Mod.Time(), of}
 	return of
 }
 
@@ -269,35 +270,35 @@ func copyFile(from, to string) error {
 	return out.Close()
 }
 
-func cursorFiles() []file {
+func cursorFiles() []store.File {
 	if !Reads("cursor") {
 		return nil
 	}
 	paths, _ := filepath.Glob(filepath.Join(CursorDir(), "chats", "*", "*", "store.db"))
-	var out []file
+	var out []store.File
 	for _, p := range paths {
 		dir := filepath.Dir(p)
 		id := filepath.Base(dir)
 		if !safeID.MatchString(id) {
 			continue
 		}
-		f := file{agent: "cursor", key: "cursor:" + id, path: p, main: true}
-		if !stat(&f) {
+		f := store.File{Agent: "cursor", Key: "cursor:" + id, Path: p, Main: true}
+		if !store.Stat(&f) {
 			continue
 		}
 		// what isn't in store.db yet is in its write-ahead log; the title
 		// and the cwd are in meta.json
 		for _, side := range []string{p + "-wal", filepath.Join(dir, "meta.json")} {
-			m := file{path: side}
-			if stat(&m) {
-				f.size += m.size
-				if m.mod.After(f.mod) {
-					f.mod = m.mod
+			m := store.File{Path: side}
+			if store.Stat(&m) {
+				f.Size += m.Size
+				if m.Mod.After(f.Mod) {
+					f.Mod = m.Mod
 				}
 			}
 		}
 		if parent := cursorParentOf(f); parent != "" && parent != id && safeID.MatchString(parent) {
-			f.key, f.main = "cursor:"+parent, false
+			f.Key, f.Main = "cursor:"+parent, false
 		}
 		out = append(out, f)
 	}
@@ -456,68 +457,68 @@ func cursorTyped(parts []cursorPart) (typed, other string) {
 }
 
 // parseCursor reads a chat's store whole.
-func parseCursor(f file) *state {
-	if f.readOnly {
+func parseCursor(f store.File) *store.State {
+	if f.ReadOnly {
 		return parseCursorEditor(f)
 	}
-	s := &state{Size: f.size, Mod: f.mod.UnixNano()}
-	dir := filepath.Dir(f.path)
-	last := f.mod
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano()}
+	dir := filepath.Dir(f.Path)
+	last := f.Mod
 	if m, ok := readCursorMetaFile(dir); ok {
 		s.Cwd = m.Cwd
-		if f.main {
-			s.own().Named = cursorTitle(m.Title)
+		if f.Main {
+			s.Own().Named = cursorTitle(m.Title)
 		}
-		s.saw(ms(m.Created), f.main)
+		s.Saw(ms(m.Created), f.Main)
 		if u := ms(m.Updated); !u.IsZero() {
-			last = modOf(u)
+			last = store.ModOf(u)
 		}
 	}
-	db, done, err := openCursorStore(f.path)
+	db, done, err := openCursorStore(f.Path)
 	if err != nil {
-		s.saw(last.Time(), f.main)
+		s.Saw(last.Time(), f.Main)
 		return s
 	}
 	defer done()
 	meta, ok := readCursorMeta(db)
 	if !ok {
-		s.saw(last.Time(), f.main)
+		s.Saw(last.Time(), f.Main)
 		return s
 	}
 	s.ID = filepath.Base(dir)
-	if s.more().Named == "" && f.main {
-		s.own().Named = cursorTitle(meta.Name)
+	if s.More().Named == "" && f.Main {
+		s.Own().Named = cursorTitle(meta.Name)
 	}
-	s.saw(ms(meta.CreatedAt), f.main)
-	s.saw(cursorStarted(db, meta.Root), f.main)
-	s.saw(last.Time(), f.main)
+	s.Saw(ms(meta.CreatedAt), f.Main)
+	s.Saw(cursorStarted(db, meta.Root), f.Main)
+	s.Saw(last.Time(), f.Main)
 	// the messages carry no time of their own: they count on the day the
 	// chat was last at work
-	date := dateOf(s.Last)
+	date := store.DateOf(s.Last)
 	for _, m := range cursorMessages(db, meta.Root) {
 		parts := cursorParts(m.Content)
 		switch m.Role {
 		case "user":
 			typed, other := cursorTyped(parts)
 			if typed == "" {
-				if f.main && s.Title == "" && s.more().First == "" && other != "" {
-					s.own().First = untagged(other)
+				if f.Main && s.Title == "" && s.More().First == "" && other != "" {
+					s.Own().First = untagged(other)
 				}
 				continue
 			}
-			if f.main {
-				s.day(date).Prompts++
+			if f.Main {
+				s.Day(date).Prompts++
 				if s.Title == "" {
-					s.Title = title(typed)
+					s.Title = store.Title(typed)
 				}
 			}
 		case "assistant":
-			if f.main {
-				s.day(date).Replies++
+			if f.Main {
+				s.Day(date).Replies++
 			}
 			for _, p := range parts {
 				if p.Type == "tool-call" {
-					s.tool(s.Last, p.ToolName, "")
+					s.Tool(s.Last, p.ToolName, "")
 				}
 			}
 		}
@@ -528,7 +529,7 @@ func parseCursor(f file) *state {
 // cursorTitle is Cursor's title for a chat, none while it has the one it
 // starts with.
 func cursorTitle(t string) string {
-	if t = title(t); t == "New Agent" {
+	if t = store.Title(t); t == "New Agent" {
 		return ""
 	}
 	return t

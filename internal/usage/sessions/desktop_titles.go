@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // desktopTitle is what a Desktop session record (local_<id>.json) says of
@@ -94,7 +95,7 @@ func scanDesktopTitles() {
 				d, err := filememo.Read("session desktop title", path, func(b []byte) (desktopTitle, error) {
 					var d desktopTitle
 					err := json.Unmarshal(b, &d)
-					d.Title = title(d.Title)
+					d.Title = store.Title(d.Title)
 					return d, err
 				})
 				if err != nil {

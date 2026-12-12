@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestReadCallSourceKeepsAppendContinuation(t *testing.T) {
@@ -20,7 +22,7 @@ func TestReadCallSourceKeepsAppendContinuation(t *testing.T) {
 				writeLines(t, path, append(cxTurnLines(0, "t1", "gpt-6-astra", "high"), tokenCountLine(1, cxUse(100, 40, 0, 10, 2), cxUse(100, 40, 0, 10, 2)))...)
 				extra = tokenCountLine(2, cxUse(200, 80, 0, 20, 4), cxUse(100, 40, 0, 10, 2))
 			}
-			read := func() []Call {
+			read := func() []store.Call {
 				t.Helper()
 				for _, source := range CallSources() {
 					if source.Path == path {

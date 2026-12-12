@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // kindsOf counts a transcript's parts by role and kind.
@@ -95,7 +97,7 @@ func TestKimiCodeTranscriptOrder(t *testing.T) {
 	if err := os.WriteFile(wire, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := Session{Agent: "kimi", ID: "ses_x", Path: wire}
+	s := store.Session{Agent: "kimi", ID: "ses_x", Path: wire}
 	tr, err := TranscriptOf(s)
 	if err != nil {
 		t.Fatal(err)

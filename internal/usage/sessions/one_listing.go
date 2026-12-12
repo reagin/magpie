@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // held is the session folders' listings kept while a request that reads
@@ -29,7 +30,7 @@ var held struct {
 
 type heldList struct {
 	gen   uint64 // held.gen when it was taken
-	files []file
+	files []store.File
 	// closed once files is in: a read that comes while the folder is
 	// being listed waits for that listing rather than taking its own
 	ready chan struct{}
@@ -93,7 +94,7 @@ var heldWaiting func()
 // the latest hold began. The folders are listed outside the lock, once
 // for the reads that ask meanwhile. The listing is theirs together: a
 // reader never writes to it, and sorts or filters a copy of its own.
-func heldFiles(key string, list func() []file) []file {
+func heldFiles(key string, list func() []store.File) []store.File {
 	held.Lock()
 	if held.n == 0 {
 		held.Unlock()

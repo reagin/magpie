@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const (
@@ -99,7 +101,7 @@ func sameCodexSnapshot(a, b os.FileInfo) bool {
 
 // Only a proven decoded prefix is a redundant copy. A shared thread/name
 // alone cannot establish ownership of divergent logs or distinct segments.
-func distinctCodexFiles(files []file) []file {
+func distinctCodexFiles(files []store.File) []store.File {
 	// a name's first file, and the rest of its files, which few names
 	// have: a slice made for every name was ~45 MB of a minute of the
 	// page's polls (#2278)
@@ -109,7 +111,7 @@ func distinctCodexFiles(files []file) []file {
 	keep := make([]bool, len(files))
 	for i, f := range files {
 		keep[i] = true
-		name := strings.TrimSuffix(filepath.Base(f.path), zstSuffix)
+		name := strings.TrimSuffix(filepath.Base(f.Path), store.ZstSuffix)
 		j0, seen := first[name]
 		if !seen {
 			first[name] = i
@@ -119,7 +121,7 @@ func distinctCodexFiles(files []file) []file {
 			if !keep[j] {
 				continue
 			}
-			switch codexCopyRelation(files[j].path, f.path) {
+			switch codexCopyRelation(files[j].Path, f.Path) {
 			case codexCopiesEqual, codexSecondPrefix:
 				keep[i] = false
 			case codexFirstPrefix:
@@ -139,7 +141,7 @@ func distinctCodexFiles(files []file) []file {
 	if !slices.Contains(keep, false) {
 		return files
 	}
-	out := make([]file, 0, len(files)-1)
+	out := make([]store.File, 0, len(files)-1)
 	for i, f := range files {
 		if keep[i] {
 			out = append(out, f)
@@ -151,10 +153,10 @@ func distinctCodexFiles(files []file) []file {
 // nameFirstSets are distinctCodexFiles' sets of names, kept on a shelf from
 // poll to poll as pathSets are: made new for ~13k rollouts, each was ~0.4
 // MB of every Sessions poll (#2278).
-var nameFirstSets shelf[map[string]int]
+var nameFirstSets store.Shelf[map[string]int]
 
 func nameFirsts() map[string]int {
-	if m, ok := nameFirstSets.take(nil); ok {
+	if m, ok := nameFirstSets.Take(nil); ok {
 		return m
 	}
 	return map[string]int{}
@@ -162,7 +164,7 @@ func nameFirsts() map[string]int {
 
 func putNameFirsts(m map[string]int) {
 	clear(m)
-	nameFirstSets.give(m, nil)
+	nameFirstSets.Give(m, nil)
 }
 
 func codexCopyRelation(first, second string) int {
@@ -207,12 +209,12 @@ func codexCopyRelation(first, second string) int {
 // Stream comparisons use constant memory. When one stream ends, consume the
 // other to validate its compression trailer before selecting the longer copy.
 func readCodexCopies(first, second string) (int, error) {
-	a, err := openLines(first)
+	a, err := store.OpenLines(first)
 	if err != nil {
 		return 0, err
 	}
 	defer a.Close()
-	b, err := openLines(second)
+	b, err := store.OpenLines(second)
 	if err != nil {
 		return 0, err
 	}

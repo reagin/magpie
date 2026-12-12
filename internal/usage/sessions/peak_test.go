@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // peakCatalog is models.dev's DeepSeek entry, deepseek-v4.1-flash at its
@@ -117,7 +118,7 @@ func TestSessionsDeepSeekCallAtPeak(t *testing.T) {
 // Command Code and OpenCode Go but not for DeepSeek. A model no vendor
 // bills by the hour keeps no share, whatever its price says.
 func TestSessionCostByItsPricesPeak(t *testing.T) {
-	m := Tokens{Input: 1_000_000}
+	m := store.Tokens{Input: 1_000_000}
 	for _, c := range []struct {
 		name  string
 		model string
@@ -134,25 +135,25 @@ func TestSessionCostByItsPricesPeak(t *testing.T) {
 		{"not billed by the hour", "gpt-6-astra", catalog.PeakDeepSeek, time.Date(2026, 11, 26, 3, 0, 0, 0, time.UTC), 1},
 	} {
 		for _, z := range []*time.Location{time.UTC, time.FixedZone("+14", 14*3600)} {
-			var s state
-			s.useAt(c.at.In(z), c.model, m)
-			f := file{agent: "claude", key: "claude:p", path: "/p.jsonl", main: true, mod: modOf(c.at)}
-			cache = map[string]*state{f.path: &s}
+			var s store.State
+			s.UseAt(c.at.In(z), c.model, m)
+			f := store.File{Agent: "claude", Key: "claude:p", Path: "/p.jsonl", Main: true, Mod: store.ModOf(c.at)}
+			store.Cache = map[string]*store.State{f.Path: &s}
 			price := func(string) *catalog.Price { return &catalog.Price{Input: 1, Peak: c.peak} }
-			got, _ := assembleListed([]file{f}, price, func(string) string { return "" })
+			got, _ := assembleListed([]store.File{f}, price, func(string) string { return "" })
 			if !near(got.Cost, c.want) {
 				t.Errorf("%s in %v: %v, want %v", c.name, z, got.Cost, c.want)
 			}
 			// and taken back whole
-			s.unuseAt(c.at.In(z), c.model, m)
-			for date, d := range s.Days.all() {
+			s.UnuseAt(c.at.In(z), c.model, m)
+			for date, d := range s.Days.All() {
 				if d.Peaks != nil {
 					t.Errorf("%s: %s keeps %v after its call was taken back", c.name, date, d.Peaks)
 				}
 			}
 		}
 	}
-	cache = nil
+	store.Cache = nil
 }
 
 // The update reads again only the sessions that hold a DeepSeek model:
@@ -191,7 +192,7 @@ func TestBeforePeaksCacheReadsDeepSeekSessionsAlone(t *testing.T) {
 	c := savedIndex(t)
 	c.Version = cacheBeforePeaks
 	for _, st := range c.Files {
-		for _, d := range st.Days.all() {
+		for _, d := range st.Days.All() {
 			if d != nil {
 				d.Peaks = nil
 			}

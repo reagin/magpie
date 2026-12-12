@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A ZCode request names its session by the id its database gives it with a
@@ -36,7 +38,7 @@ func TestZCodeGatewayRowIsTheSessionItself(t *testing.T) {
 			`{"id":"`+s.id+`_m","role":"assistant","modelId":"glm-5.3","tokens":{"input":10,"output":2,"cache":{"read":0,"write":0}},"time":{"created":1791000000000,"completed":1791000010000}}`)
 	}
 	list, _, _ := ListUnless(All, -1)
-	var main Session
+	var main store.Session
 	for _, s := range list {
 		if s.Agent == "zcode" && s.ID == "sess_main" {
 			main = s

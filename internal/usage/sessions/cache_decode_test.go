@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // unraised holds parseVersions at none raised for a test of the kept
@@ -25,7 +27,7 @@ func unraised(t *testing.T) {
 // it was, and is refused where that was.
 func TestDecodeCacheIsUnmarshal(t *testing.T) {
 	unraised(t)
-	unmarshal := func(b []byte, zone string) (map[string]*state, bool) {
+	unmarshal := func(b []byte, zone string) (map[string]*store.State, bool) {
 		var c cacheFile
 		if json.Unmarshal(b, &c) != nil || !readsVersion(c.Version) || c.Zone != zone || c.Files == nil {
 			return nil, false
@@ -117,26 +119,26 @@ func TestDecodeCacheSharesOneDaysModels(t *testing.T) {
 	if !ok || len(files) != 3 {
 		t.Fatalf("decoded %d files, %v", len(files), ok)
 	}
-	same := func(a, b named[Tokens]) bool {
+	same := func(a, b store.Named[store.Tokens]) bool {
 		return unsafe.SliceData(a) == unsafe.SliceData(b)
 	}
 	one, other, two := files["/one"], files["/other"], files["/two"]
-	if !same(one.Models, one.Days.of("2026-10-24").Models) {
+	if !same(one.Models, one.Days.Of("2026-10-24").Models) {
 		t.Errorf("a file of one day holds its models twice")
 	}
-	if same(other.Models, other.Days.of("2026-10-24").Models) || same(two.Models, two.Days.of("2026-10-23").Models) {
+	if same(other.Models, other.Days.Of("2026-10-24").Models) || same(two.Models, two.Days.Of("2026-10-23").Models) {
 		t.Errorf("models held once that aren't the same, or of a file of two days")
 	}
-	c := one.clone()
-	c.use("2026-10-24", "gpt-5.5", Tokens{Input: 1})
-	if c.Models.of("gpt-5.5").Input != 11 || c.Days.of("2026-10-24").Models.of("gpt-5.5").Input != 11 {
-		t.Fatalf("a parse counted %d and %d, want 11 in each", c.Models.of("gpt-5.5").Input, c.Days.of("2026-10-24").Models.of("gpt-5.5").Input)
+	c := one.Clone()
+	c.Use("2026-10-24", "gpt-5.5", store.Tokens{Input: 1})
+	if c.Models.Of("gpt-5.5").Input != 11 || c.Days.Of("2026-10-24").Models.Of("gpt-5.5").Input != 11 {
+		t.Fatalf("a parse counted %d and %d, want 11 in each", c.Models.Of("gpt-5.5").Input, c.Days.Of("2026-10-24").Models.Of("gpt-5.5").Input)
 	}
-	c.dropUse("2026-10-24", "gpt-5.5", Tokens{Input: 11, Output: 2})
-	if len(c.Models) != 0 || c.Days.of("2026-10-24") == nil || len(c.Days.of("2026-10-24").Models) != 0 {
-		t.Fatalf("a parse took back to %v and %+v", c.Models, c.Days.of("2026-10-24"))
+	c.DropUse("2026-10-24", "gpt-5.5", store.Tokens{Input: 11, Output: 2})
+	if len(c.Models) != 0 || c.Days.Of("2026-10-24") == nil || len(c.Days.Of("2026-10-24").Models) != 0 {
+		t.Fatalf("a parse took back to %v and %+v", c.Models, c.Days.Of("2026-10-24"))
 	}
-	if one.Models.of("gpt-5.5").Input != 10 || one.Days.of("2026-10-24").Models.of("gpt-5.5").Input != 10 {
+	if one.Models.Of("gpt-5.5").Input != 10 || one.Days.Of("2026-10-24").Models.Of("gpt-5.5").Input != 10 {
 		t.Fatalf("the kept state was written: %v", one.Models)
 	}
 }
@@ -166,7 +168,7 @@ func TestParseVersionsReadOneAgentAgain(t *testing.T) {
 		}
 		return slices.Sorted(maps.Keys(files))
 	}
-	files := map[string]*state{"/codex": {Agent: "codex", Size: 1}, "/claude": {Agent: "claude", Size: 2}, "/old": {Size: 3}}
+	files := map[string]*store.State{"/codex": {Agent: "codex", Size: 1}, "/claude": {Agent: "claude", Size: 2}, "/old": {Size: 3}}
 	c := cacheFile{Version: cacheVersion, Zone: "z", Files: files}
 	if got := kept(c, map[string]int{}); !slices.Equal(got, []string{"/claude", "/codex", "/old"}) {
 		t.Errorf("nothing raised: kept %v", got)

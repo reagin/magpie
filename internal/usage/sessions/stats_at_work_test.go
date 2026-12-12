@@ -75,7 +75,7 @@ func TestStatsCountsCursorChats(t *testing.T) {
 	// and a session's Tokens stay empty: being counted for showing it does
 	// not invent spend the file does not tell
 	for _, s := range all.Sessions {
-		if s.Agent == "cursor" && !s.Tokens.zero() {
+		if s.Agent == "cursor" && !s.Tokens.Zero() {
 			t.Fatalf("cursor %s invented tokens: %+v", s.ID, s.Tokens)
 		}
 	}

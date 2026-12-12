@@ -7,13 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-// A Claude Code session's revision window (claudeUsageState) lived in memory
+// A Claude Code session's revision window (store.ClaudeUsageState) lived in memory
 // alone, so once magpie started again, or let a ninth live session's window
 // go, every Claude file that had grown was read again from its first line: a
 // live 2 GB session took seconds of the first Requests page after every
-// update (#3493). The window is bounded (claudeRevisionEntries), so it is
+// update (#3493). The window is bounded (store.ClaudeRevisionEntries), so it is
 // kept beside the file's shard, with where the read that made it stopped.
 
 // A Codex rollout's (cxRun) is kept the same way while the rollout is
@@ -25,7 +27,7 @@ type callRevisions struct {
 	Off         int64
 	ContentHash string
 	CompactMs   int64
-	Window      []claudeWindowEntry
+	Window      []store.ClaudeWindowEntry
 	CX          *cxRun
 	CXVersion   int // codexWindowVersion
 }
@@ -41,7 +43,7 @@ func writeCallRevisions(st *callFile) {
 	r := callRevisions{Off: st.Off, ContentHash: st.ContentHash.String(), CompactMs: st.CompactMs}
 	switch {
 	case st.Claude != nil:
-		r.Window = st.Claude.window()
+		r.Window = st.Claude.Window()
 	case codexCallsKept(st):
 		r.CX, r.CXVersion = st.CX, codexWindowVersion
 	default:
@@ -72,7 +74,7 @@ func writeCallRevisions(st *callFile) {
 // withCallRevisions is old with the window kept for it, when old is a
 // Claude file's read without one and the window kept is of that same read.
 func withCallRevisions(old *callFile) *callFile {
-	if old == nil || old.ContentHash == (digest{}) {
+	if old == nil || old.ContentHash == (store.Digest{}) {
 		return old
 	}
 	codex := old.Agent == "codex" && (old.CX == nil || old.CX.Usage == nil)
@@ -91,7 +93,7 @@ func withCallRevisions(old *callFile) *callFile {
 	} else if gob.NewDecoder(bytes.NewReader(data)).Decode(&r) != nil {
 		return old
 	}
-	if r.Off != old.Off || parseDigest(r.ContentHash) != old.ContentHash {
+	if r.Off != old.Off || store.ParseDigest(r.ContentHash) != old.ContentHash {
 		return old
 	}
 	c := *old

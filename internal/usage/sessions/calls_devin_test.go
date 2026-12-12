@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // devinSetup puts testdata/devin's sessions where Devin's CLI keeps them,
@@ -36,9 +38,9 @@ func devinSetup(t *testing.T) (cli string) {
 }
 
 // devinCalls are the Devin calls Calls gives, by request.
-func devinCalls(t *testing.T) map[string]Call {
+func devinCalls(t *testing.T) map[string]store.Call {
 	t.Helper()
-	out := map[string]Call{}
+	out := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "devin" {
 			if _, dup := out[c.Msg]; dup {
@@ -61,15 +63,15 @@ func TestDevinCalls(t *testing.T) {
 	}
 	for _, w := range []struct {
 		req, session, model, effort string
-		tokens                      Tokens
+		tokens                      store.Tokens
 	}{
-		{"d07541eb-60f2-46b4-97b4-eb53c04f19a8", "plucky-switch", "swe-2", "high", Tokens{Input: 2143, Output: 44, CacheRead: 10112}},
-		{"29bc2ea6-ee76-4e5d-95c1-ce2be7d94327", "poised-trust", "swe-2", "high", Tokens{Input: 10914, Output: 68, CacheRead: 1344}},
-		{"cda0f093-57c7-4c4a-b73e-8f55035b52b7", "poised-trust", "swe-2", "high", Tokens{Input: 2261, Output: 42, CacheRead: 10112}},
-		{"7f0d1818-1993-4c66-9fec-d5c5f292062a", "chrome-radish", "claude-haiku-5-5", "low", Tokens{Input: 467, Output: 85, CacheRead: 12633, CacheWrite: 6163}},
-		{"03288c50-2fbc-412f-8930-e8e6f0ebcc0e", "chrome-radish", "claude-haiku-5-5", "low", Tokens{Input: 2, Output: 19, CacheRead: 18796, CacheWrite: 635}},
-		{"282cedf0-804b-4df6-8d1c-74ce51d981ff", "cyan-skipjack", "claude-haiku-5-5", "low", Tokens{Input: 468, Output: 85, CacheRead: 18796}},
-		{"3becd065-65e5-4345-bfa7-d5ccd738876b", "cyan-skipjack", "claude-haiku-5-5", "low", Tokens{Input: 2, Output: 19, CacheRead: 18796, CacheWrite: 636}},
+		{"d07541eb-60f2-46b4-97b4-eb53c04f19a8", "plucky-switch", "swe-2", "high", store.Tokens{Input: 2143, Output: 44, CacheRead: 10112}},
+		{"29bc2ea6-ee76-4e5d-95c1-ce2be7d94327", "poised-trust", "swe-2", "high", store.Tokens{Input: 10914, Output: 68, CacheRead: 1344}},
+		{"cda0f093-57c7-4c4a-b73e-8f55035b52b7", "poised-trust", "swe-2", "high", store.Tokens{Input: 2261, Output: 42, CacheRead: 10112}},
+		{"7f0d1818-1993-4c66-9fec-d5c5f292062a", "chrome-radish", "claude-haiku-5-5", "low", store.Tokens{Input: 467, Output: 85, CacheRead: 12633, CacheWrite: 6163}},
+		{"03288c50-2fbc-412f-8930-e8e6f0ebcc0e", "chrome-radish", "claude-haiku-5-5", "low", store.Tokens{Input: 2, Output: 19, CacheRead: 18796, CacheWrite: 635}},
+		{"282cedf0-804b-4df6-8d1c-74ce51d981ff", "cyan-skipjack", "claude-haiku-5-5", "low", store.Tokens{Input: 468, Output: 85, CacheRead: 18796}},
+		{"3becd065-65e5-4345-bfa7-d5ccd738876b", "cyan-skipjack", "claude-haiku-5-5", "low", store.Tokens{Input: 2, Output: 19, CacheRead: 18796, CacheWrite: 636}},
 	} {
 		c, ok := cs["devin:"+w.req]
 		if !ok {
@@ -97,17 +99,17 @@ func TestDevinSessionListedOnce(t *testing.T) {
 	got := map[string]int{}
 	n := 0
 	for _, f := range devinCallFiles() {
-		got[f.key]++
+		got[f.Key]++
 		// a source on its own counts each request once: Devin writes a
 		// reply as two messages with one request_id
 		st, ok := readDevinCalls(f)
 		if !ok {
-			t.Fatalf("%s not read", f.path)
+			t.Fatalf("%s not read", f.Path)
 		}
 		seen := map[string]bool{}
 		for _, c := range st.Calls {
 			if seen[c.Msg] {
-				t.Fatalf("%s: request %s counted twice", f.path, c.Msg)
+				t.Fatalf("%s: request %s counted twice", f.Path, c.Msg)
 			}
 			seen[c.Msg] = true
 		}
@@ -146,7 +148,7 @@ func TestDevinDBReadAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := devinCalls(t)
-	if c, ok := cs["devin:r-new"]; !ok || c.Tokens != (Tokens{Input: 5, Output: 1}) {
+	if c, ok := cs["devin:r-new"]; !ok || c.Tokens != (store.Tokens{Input: 5, Output: 1}) {
 		t.Fatalf("the new call: %+v (of %d)", c, len(cs))
 	}
 }

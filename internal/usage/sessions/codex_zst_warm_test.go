@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestPackedRolloutReadOnceForSessionsAndCalls: the start's warm-up parses
@@ -34,7 +36,7 @@ func TestPackedRolloutReadOnceForSessionsAndCalls(t *testing.T) {
 	var mu sync.Mutex
 	scans := map[string]int{}
 	scanHook = func(p string, off int64) {
-		if strings.HasSuffix(p, zstSuffix) {
+		if strings.HasSuffix(p, store.ZstSuffix) {
 			mu.Lock()
 			scans[p]++
 			mu.Unlock()
@@ -48,8 +50,8 @@ func TestPackedRolloutReadOnceForSessionsAndCalls(t *testing.T) {
 		scans = map[string]int{}
 		return out
 	}
-	readCallsAll := func() map[string][]Call {
-		out := map[string][]Call{}
+	readCallsAll := func() map[string][]store.Call {
+		out := map[string][]store.Call{}
 		for _, s := range CallSources() {
 			if s.Agent == "codex" {
 				out[s.Path] = ReadCallSource(s)

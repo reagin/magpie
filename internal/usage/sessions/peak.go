@@ -1,10 +1,9 @@
 package sessions
 
 import (
-	"time"
-
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A vendor that bills by the hour (DeepSeek's API: 01:00 to 04:00 and
@@ -27,84 +26,37 @@ import (
 // same as Usage, where a call of no known time is not in peak hours
 // (Peak.At of a zero time).
 
-// peakKey is the name day.Peaks keeps model's share in k's hours under.
-func peakKey(k catalog.Peak, model string) string { return string(k) + ":" + model }
-
-// useAt is use of tokens spent at at, with the share in each Peak's hours
-// kept for a model billed by the hour.
-func (s *state) useAt(at time.Time, model string, t Tokens) {
-	if t.zero() {
-		return
-	}
-	date := dateOf(at)
-	s.use(date, model, t)
-	if !provider.HourBilled(model) {
-		return
-	}
-	for _, k := range catalog.Peaks {
-		if k.At(at) {
-			d := s.day(date)
-			d.Peaks.at(peakKey(k, model)).add(t)
-		}
-	}
-}
-
-// unuseAt takes back what useAt counted.
-func (s *state) unuseAt(at time.Time, model string, t Tokens) {
-	date := dateOf(at)
-	s.unuse(date, model, t)
-	if !provider.HourBilled(model) {
-		return
-	}
-	d := s.Days.of(date)
-	if d == nil {
-		return
-	}
-	for _, k := range catalog.Peaks {
-		if !k.At(at) {
-			continue
-		}
-		key := peakKey(k, model)
-		if i, ok := d.Peaks.find(key); ok {
-			d.Peaks[i].v.sub(t)
-			if d.Peaks[i].v.zero() {
-				d.Peaks.del(key)
-			}
-		}
-	}
-}
-
-// peaksOf adds the shares in peak hours d keeps to into, by peakKey.
-func peaksOf(into map[string]Tokens, d *day) map[string]Tokens {
-	for k, t := range d.Peaks.all() {
+// peaksOf adds the shares in peak hours d keeps to into, by store.PeakKey.
+func peaksOf(into map[string]store.Tokens, d *store.Day) map[string]store.Tokens {
+	for k, t := range d.Peaks.All() {
 		if into == nil {
-			into = map[string]Tokens{}
+			into = map[string]store.Tokens{}
 		}
 		u := into[k]
-		u.add(t)
+		u.Add(t)
 		into[k] = u
 	}
 	return into
 }
 
 // costIn is what t, a sum of model's calls, costs at p's base price, with
-// the share of them made in p's peak hours (peaks, by peakKey) at the
+// the share of them made in p's peak hours (peaks, by store.PeakKey) at the
 // price those hours bill: what Usage's per-call prices of the same calls
 // come to.
-func costIn(p catalog.Price, model string, t Tokens, peaks map[string]Tokens) float64 {
+func costIn(p catalog.Price, model string, t store.Tokens, peaks map[string]store.Tokens) float64 {
 	base := p.At(0)
-	hot := Tokens{}
+	hot := store.Tokens{}
 	if base.Peak != "" {
-		hot = peaks[peakKey(base.Peak, model)]
+		hot = peaks[store.PeakKey(base.Peak, model)]
 	}
-	if hot.zero() {
+	if hot.Zero() {
 		return base.CostSplit(t.Input, t.Output, t.CacheRead, t.CacheWrite, t.CacheWrite1h)
 	}
 	// never more than the sum: a share is counted with its tokens
-	hot = Tokens{Input: min(hot.Input, t.Input), Output: min(hot.Output, t.Output), CacheRead: min(hot.CacheRead, t.CacheRead),
+	hot = store.Tokens{Input: min(hot.Input, t.Input), Output: min(hot.Output, t.Output), CacheRead: min(hot.CacheRead, t.CacheRead),
 		CacheWrite: min(hot.CacheWrite, t.CacheWrite), CacheWrite1h: min(hot.CacheWrite1h, t.CacheWrite1h)}
 	cold := t
-	cold.sub(hot)
+	cold.Sub(hot)
 	peak := base.AtPeak()
 	return base.CostSplit(cold.Input, cold.Output, cold.CacheRead, cold.CacheWrite, cold.CacheWrite1h) +
 		peak.CostSplit(hot.Input, hot.Output, hot.CacheRead, hot.CacheWrite, hot.CacheWrite1h)
@@ -113,17 +65,17 @@ func costIn(p catalog.Price, model string, t Tokens, peaks map[string]Tokens) fl
 // hourBilledIn is whether st holds tokens of a model billed by the hour:
 // a parse kept before shares in peak hours were (cacheBeforePeaks) kept
 // none of them, so it is read again.
-func hourBilledIn(st *state) bool {
-	for m := range st.Models.all() {
+func hourBilledIn(st *store.State) bool {
+	for m := range st.Models.All() {
 		if provider.HourBilled(m) {
 			return true
 		}
 	}
-	for _, d := range st.Days.all() {
+	for _, d := range st.Days.All() {
 		if d == nil {
 			continue
 		}
-		for m := range d.Models.all() {
+		for m := range d.Models.All() {
 			if provider.HourBilled(m) {
 				return true
 			}

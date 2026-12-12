@@ -12,32 +12,15 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-)
 
-// Part is one thing said in a call.
-type Part struct {
-	Role string `json:"role"`           // user, assistant or tool
-	Kind string `json:"kind"`           // text, thinking, tool_use, tool_result, context or image
-	Name string `json:"name,omitempty"` // the tool's, of its call
-	Text string `json:"text"`
-	Cut  int    `json:"cut,omitempty"` // the characters left off its end
-	// Model is the model an assistant part's own line names (#2253):
-	// Claude Code's message.model, the model the reply came back from,
-	// and Codex's turn_context.model, the one its turn was sent to. ""
-	// where the file names none; never one guessed from elsewhere.
-	Model string `json:"model,omitempty"`
-	// By is what wrote a user part when the agent's file says a program
-	// did, not a person, in the file's own word (speaker.go): "sdk-cli",
-	// "scheduled", "peer", "exec"... "" is a person, or a file that
-	// doesn't say (#9006)
-	By string `json:"by,omitempty"`
-}
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+)
 
 // Content is what a call was given and what it said, in the order of the file.
 type Content struct {
-	Input  []Part `json:"input"`
-	Output []Part `json:"output"`
-	Cut    bool   `json:"cut,omitempty"` // there was more than is kept here
+	Input  []store.Part `json:"input"`
+	Output []store.Part `json:"output"`
+	Cut    bool         `json:"cut,omitempty"` // there was more than is kept here
 }
 
 const (
@@ -49,7 +32,7 @@ var errNoPlace = errors.New("the call has no place in a file")
 
 // add keeps a part, cut to what one may be, unless the content is full; it
 // says whether there is room for more.
-func (c *Content) add(input bool, p Part) bool {
+func (c *Content) add(input bool, p store.Part) bool {
 	size := 0
 	for _, x := range c.Input {
 		size += len(x.Text)
@@ -76,7 +59,7 @@ func (c *Content) add(input bool, p Part) bool {
 // keepAs is keep, or with whole the part trimmed and never cut: a read
 // that asks for each message as it was said (magpie sessions show
 // --full).
-func keepAs(p Part, whole bool) (Part, bool) {
+func keepAs(p store.Part, whole bool) (store.Part, bool) {
 	if !whole {
 		return keep(p)
 	}
@@ -85,7 +68,7 @@ func keepAs(p Part, whole bool) (Part, bool) {
 }
 
 // keep is a part trimmed and cut to what one may be, unless it says nothing.
-func keep(p Part) (Part, bool) {
+func keep(p store.Part) (store.Part, bool) {
 	p.Text = strings.TrimSpace(p.Text)
 	if p.Text == "" {
 		return p, false
@@ -98,11 +81,11 @@ func keep(p Part) (Part, bool) {
 }
 
 // ContentOf reads what was said in a call from its file.
-func ContentOf(c Call) (Content, error) {
+func ContentOf(c store.Call) (Content, error) {
 	if !Reads(c.Agent) {
-		return Content{Input: []Part{}, Output: []Part{}}, ErrNotRead
+		return Content{Input: []store.Part{}, Output: []store.Part{}}, ErrNotRead
 	}
-	out := Content{Input: []Part{}, Output: []Part{}}
+	out := Content{Input: []store.Part{}, Output: []store.Part{}}
 	if !CallHasContent(c) {
 		return out, errNoPlace
 	}
@@ -125,11 +108,11 @@ func ContentOf(c Call) (Content, error) {
 // nearest at (a call's Time is its last line's), if the session files have
 // one. A gateway request's window can hold the next calls of a quick tool
 // loop too; the newest of them would be another request's.
-func FindCall(session string, from, to, at time.Time) (Call, bool) {
+func FindCall(session string, from, to, at time.Time) (store.Call, bool) {
 	if session == "" {
-		return Call{}, false
+		return store.Call{}, false
 	}
-	var best Call
+	var best store.Call
 	found := false
 	dist := func(t time.Time) time.Duration { return max(t.Sub(at), at.Sub(t)) }
 	for _, c := range callsFor(from.Add(-time.Minute), session, "") {
@@ -155,13 +138,13 @@ type ccBlock struct {
 // the user lines — a prompt, a tool's result — are what it was given, and the
 // lines of its own message what it said. add is told each part, and says
 // whether to read on.
-func claudeContent(c Call, add func(input bool, p Part) bool) error {
+func claudeContent(c store.Call, add func(input bool, p store.Part) bool) error {
 	return claudeContentOf(c, nil, add)
 }
 
 // claudeContentOf is claudeContent reading only the lines keep (when given)
 // says yes to: a search's cheap test of a line's bytes before it is decoded.
-func claudeContentOf(c Call, keep func([]byte) bool, add func(input bool, p Part) bool) error {
+func claudeContentOf(c store.Call, keep func([]byte) bool, add func(input bool, p store.Part) bool) error {
 	_, err := scanAt(c.File, c.From, nil, func(b []byte, start, end int64) bool {
 		if start >= c.To {
 			return false
@@ -220,28 +203,28 @@ func claudeContentOf(c Call, keep func([]byte) bool, add func(input bool, p Part
 }
 
 // claudeParts are the parts of a message's content, which is words, or blocks.
-func claudeParts(raw json.RawMessage, role string) []Part {
+func claudeParts(raw json.RawMessage, role string) []store.Part {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
-		return []Part{textPart(role, text)}
+		return []store.Part{textPart(role, text)}
 	}
 	var blocks []ccBlock
 	if json.Unmarshal(raw, &blocks) != nil {
 		return nil
 	}
-	var parts []Part
+	var parts []store.Part
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
 			parts = append(parts, textPart(role, b.Text))
 		case "thinking":
-			parts = append(parts, Part{Role: role, Kind: "thinking", Text: b.Thinking})
+			parts = append(parts, store.Part{Role: role, Kind: "thinking", Text: b.Thinking})
 		case "tool_use":
-			parts = append(parts, Part{Role: role, Kind: "tool_use", Name: b.Name, Text: pretty(b.Input)})
+			parts = append(parts, store.Part{Role: role, Kind: "tool_use", Name: b.Name, Text: pretty(b.Input)})
 		case "tool_result":
-			parts = append(parts, Part{Role: "tool", Kind: "tool_result", Text: resultText(b.Content)})
+			parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Text: resultText(b.Content)})
 		case "image":
-			parts = append(parts, Part{Role: role, Kind: "image", Text: "[image]"})
+			parts = append(parts, store.Part{Role: role, Kind: "image", Text: "[image]"})
 		}
 	}
 	return parts
@@ -249,12 +232,12 @@ func claudeParts(raw json.RawMessage, role string) []Part {
 
 // textPart is words said, or, of what the agent put in itself (a reminder, a
 // command's note), its context.
-func textPart(role, text string) Part {
+func textPart(role, text string) store.Part {
 	t := strings.TrimSpace(text)
 	if strings.HasPrefix(t, "<") || strings.HasPrefix(t, "# AGENTS.md") {
-		return Part{Role: role, Kind: "context", Text: text}
+		return store.Part{Role: role, Kind: "context", Text: text}
 	}
-	return Part{Role: role, Kind: "text", Text: text}
+	return store.Part{Role: role, Kind: "text", Text: text}
 }
 
 // resultText is what a tool answered: words, or blocks of them.
@@ -303,13 +286,13 @@ var cxItem = []byte(`"type":"response_item"`)
 // reasoning, a call of a tool). A rollout the Codex app has compressed (or
 // unpacked) since the call was read is read in its new form: its lines and
 // their places are the same. add is as claudeContent's.
-func codexContent(c Call, add func(input bool, p Part) bool) error {
+func codexContent(c store.Call, add func(input bool, p store.Part) bool) error {
 	return codexContentOf(c, nil, add)
 }
 
 // codexContentOf is codexContent reading only the lines keep (when given)
 // says yes to, as claudeContentOf.
-func codexContentOf(c Call, keep func([]byte) bool, add func(input bool, p Part) bool) error {
+func codexContentOf(c store.Call, keep func([]byte) bool, add func(input bool, p store.Part) bool) error {
 	path := c.File
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if _, err := os.Stat(rolloutTwin(path)); err == nil {
@@ -321,7 +304,7 @@ func codexContentOf(c Call, keep func([]byte) bool, add func(input bool, p Part)
 	// and what wrote the user's turns, as its session_meta line says
 	// (cxBy)
 	model, by, say := "", "", add
-	add = func(input bool, p Part) bool {
+	add = func(input bool, p store.Part) bool {
 		switch p.Role {
 		case "assistant":
 			p.Model = model
@@ -335,7 +318,7 @@ func codexContentOf(c Call, keep func([]byte) bool, add func(input bool, p Part)
 			return false
 		}
 		if !bytes.Contains(b, cxItem) {
-			if bytes.Contains(b, cxMeta) {
+			if bytes.Contains(b, store.CxMeta) {
 				var l struct {
 					Type    string `json:"type"`
 					Payload struct {
@@ -346,7 +329,7 @@ func codexContentOf(c Call, keep func([]byte) bool, add func(input bool, p Part)
 				if json.Unmarshal(b, &l) == nil && l.Type == "session_meta" {
 					by = cxBy(l.Payload.Source, l.Payload.Originator)
 				}
-			} else if bytes.Contains(b, cxTurn) {
+			} else if bytes.Contains(b, store.CxTurn) {
 				var l struct {
 					Type    string `json:"type"`
 					Payload struct {
@@ -405,15 +388,15 @@ func codexContentOf(c Call, keep func([]byte) bool, add func(input bool, p Part)
 			for _, x := range p.Summary {
 				s = append(s, x.Text)
 			}
-			return add(false, Part{Role: "assistant", Kind: "thinking", Text: strings.Join(s, "\n\n")})
+			return add(false, store.Part{Role: "assistant", Kind: "thinking", Text: strings.Join(s, "\n\n")})
 		case "function_call":
-			return add(false, Part{Role: "assistant", Kind: "tool_use", Name: p.Name, Text: pretty(json.RawMessage(p.Arguments))})
+			return add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: p.Name, Text: pretty(json.RawMessage(p.Arguments))})
 		case "custom_tool_call":
-			return add(false, Part{Role: "assistant", Kind: "tool_use", Name: p.Name, Text: p.Input})
+			return add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: p.Name, Text: p.Input})
 		case "local_shell_call":
-			return add(false, Part{Role: "assistant", Kind: "tool_use", Name: "shell", Text: strings.Join(p.Action.Command, " ")})
+			return add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: "shell", Text: strings.Join(p.Action.Command, " ")})
 		case "function_call_output", "custom_tool_call_output":
-			return add(true, Part{Role: "tool", Kind: "tool_result", Text: codexOutput(p.Output)})
+			return add(true, store.Part{Role: "tool", Kind: "tool_result", Text: codexOutput(p.Output)})
 		}
 		return true
 	})

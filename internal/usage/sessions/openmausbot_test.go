@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -34,7 +35,7 @@ func ombFixture(t *testing.T, dir string) {
 	copyTree(t, "testdata/openmausbot", dir)
 }
 
-func ombSession(t *testing.T, list []Session, id string) Session {
+func ombSession(t *testing.T, list []store.Session, id string) store.Session {
 	t.Helper()
 	for _, s := range list {
 		if s.Agent == "openmausbot" && s.ID == id {
@@ -42,7 +43,7 @@ func ombSession(t *testing.T, list []Session, id string) Session {
 		}
 	}
 	t.Fatalf("OpenMausBot conversation %q not listed: %+v", id, list)
-	return Session{}
+	return store.Session{}
 }
 
 func ombManaged(t *testing.T, id string) Managed {
@@ -76,7 +77,7 @@ func TestOpenMausBotSessions(t *testing.T) {
 		t.Errorf("fruits: %+v", a)
 	}
 	// input is OpenMausBot's whole prompt; no cache was read or written
-	if got := model(a, "fake-model-1").Tokens; got != (Tokens{Input: 1202 + 1203, Output: 42 + 43}) {
+	if got := model(a, "fake-model-1").Tokens; got != (store.Tokens{Input: 1202 + 1203, Output: 42 + 43}) {
 		t.Errorf("fruits tokens = %+v", got)
 	}
 	if !a.Start.Equal(time.UnixMilli(1794638499985)) || !a.Last.Equal(time.UnixMilli(1794638502422)) {
@@ -86,7 +87,7 @@ func TestOpenMausBotSessions(t *testing.T) {
 	if b.Title != "TOOL: who is on the team?" {
 		t.Errorf("team: %+v", b)
 	}
-	if got := model(b, "fake-model-1").Tokens; got != (Tokens{Input: 2403, Output: 83}) {
+	if got := model(b, "fake-model-1").Tokens; got != (store.Tokens{Input: 2403, Output: 83}) {
 		t.Errorf("team tokens = %+v", got)
 	}
 	for _, s := range list {
@@ -179,10 +180,10 @@ func TestOpenMausBotCountsCLITurnsOnce(t *testing.T) {
 	}
 
 	a := ombSession(t, List(0), ombFruits)
-	if got := model(a, "claude-opus-5-5").Tokens; !got.zero() {
+	if got := model(a, "claude-opus-5-5").Tokens; !got.Zero() {
 		t.Errorf("a Claude Code turn's tokens counted again: %+v", got)
 	}
-	if got := model(a, "fake-model-1").Tokens; got != (Tokens{Input: 103, Output: 43, CacheRead: 1000, CacheWrite: 100}) {
+	if got := model(a, "fake-model-1").Tokens; got != (store.Tokens{Input: 103, Output: 43, CacheRead: 1000, CacheWrite: 100}) {
 		t.Errorf("an API turn's tokens = %+v", got)
 	}
 	if a.Cwd != "/work/fruits" {
@@ -243,7 +244,7 @@ func TestOpenMausBotReadAgainWhenItChanges(t *testing.T) {
 
 // ombParts is a transcript's parts as role/kind/name: text, for a
 // comparison that reads as the conversation does.
-func ombParts(t *testing.T, s Session) []string {
+func ombParts(t *testing.T, s store.Session) []string {
 	t.Helper()
 	tr, err := TranscriptOf(s)
 	if err != nil {

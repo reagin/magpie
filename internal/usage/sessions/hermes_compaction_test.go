@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestHermesCompactionLogicalMessages(t *testing.T) {
@@ -44,9 +46,9 @@ func TestHermesCompactionLogicalMessages(t *testing.T) {
 	}
 	var texts []string
 	var ids []int64
-	if err := newHermesDB(db).eachMessage(db, "compaction", func(m hermesMessage) {
-		texts = append(texts, m.content)
-		ids = append(ids, m.id)
+	if err := newHermesDB(db).EachMessage(db, "compaction", func(m store.HermesMessage) {
+		texts = append(texts, m.Content)
+		ids = append(ids, m.ID)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -79,8 +81,8 @@ func TestHermesModelOnlyMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	var texts []string
-	if err := newHermesDB(db).eachMessage(db, "model-only", func(m hermesMessage) {
-		texts = append(texts, m.content)
+	if err := newHermesDB(db).EachMessage(db, "model-only", func(m store.HermesMessage) {
+		texts = append(texts, m.Content)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -132,8 +134,8 @@ func TestHermesCompactionUserHandoffIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []int64
-	if err := newHermesDB(db).eachMessage(db, "handoff", func(m hermesMessage) {
-		ids = append(ids, m.id)
+	if err := newHermesDB(db).EachMessage(db, "handoff", func(m store.HermesMessage) {
+		ids = append(ids, m.ID)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -166,8 +168,8 @@ func TestHermesCompactionEncodedHandoffIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []int64
-	if err := newHermesDB(db).eachMessage(db, "encoded-handoff", func(m hermesMessage) {
-		ids = append(ids, m.id)
+	if err := newHermesDB(db).EachMessage(db, "encoded-handoff", func(m store.HermesMessage) {
+		ids = append(ids, m.ID)
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // How long and how much recorded gateway conversations are kept is the
@@ -27,7 +28,7 @@ func gatewayKeep(t *testing.T, days, mb int) {
 func gatewaySay(t *testing.T, session string, at time.Time, text string) {
 	t.Helper()
 	turn := GatewayTurn{Agent: "pi", Session: session, Time: at,
-		Input: []Part{{Role: "user", Kind: "text", Text: text}}}
+		Input: []store.Part{{Role: "user", Kind: "text", Text: text}}}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +194,7 @@ func TestGatewayKeepLimitsOneSession(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "turns.jsonl"), []byte(line+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	turn := GatewayTurn{Agent: "pi", Session: "s", Time: now, Input: []Part{{Role: "user", Kind: "text", Text: "one more"}}}
+	turn := GatewayTurn{Agent: "pi", Session: "s", Time: now, Input: []store.Part{{Role: "user", Kind: "text", Text: "one more"}}}
 	if err := SaveGatewayTurn(turn); err == nil {
 		t.Error("a session's day written past a 1 MiB limit")
 	}

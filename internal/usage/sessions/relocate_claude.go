@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ClaudeRelocation moves an entire project within one Claude Code config
@@ -43,10 +45,10 @@ func RelocateClaudeProject(in ClaudeRelocation) (ClaudeRelocationResult, error) 
 	if ownOff() {
 		return ClaudeRelocationResult{}, ErrNotRead
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.Lock()
+	defer store.ChangeMu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	root, target, err := claudeRelocationRoot(in)
 	if err != nil {
 		return ClaudeRelocationResult{}, err
@@ -54,8 +56,8 @@ func RelocateClaudeProject(in ClaudeRelocation) (ClaudeRelocationResult, error) 
 	out, err := relocateClaudeProject(root, target, in)
 	if err == nil && out.Backup != "" {
 		// Discard both parses and directory listings after their paths change.
-		cache, loaded = nil, false
-		cacheGeneration++
+		store.Cache, store.Loaded = nil, false
+		store.CacheGeneration++
 		directoryCache.Lock()
 		directoryCache.entries = map[string]directoryEntry{}
 		directoryCache.Unlock()

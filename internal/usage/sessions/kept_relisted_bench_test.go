@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // BenchmarkRelistedListing is the Requests page listing its sources again
@@ -25,8 +27,8 @@ func BenchmarkRelistedListing(b *testing.B) {
 	}
 	old := time.Now().Add(-24 * time.Hour)
 	_ = os.Chtimes(path, old, old)
-	other := Call{Time: time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC), Agent: "codex", Session: sid, Model: "m", Tokens: Tokens{Input: 7, Output: 1}}
-	if _, err := keepCallNumbers([]Call{other}, ""); err != nil {
+	other := store.Call{Time: time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC), Agent: "codex", Session: sid, Model: "m", Tokens: store.Tokens{Input: 7, Output: 1}}
+	if _, err := keepCallNumbers([]store.Call{other}, ""); err != nil {
 		b.Fatal(err)
 	}
 	heap := func() uint64 {

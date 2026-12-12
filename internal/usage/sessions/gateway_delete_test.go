@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A deleted gateway session's text waits in magpie's trash no longer than
@@ -19,7 +21,7 @@ func TestGatewayDeleteTrashExpires(t *testing.T) {
 	}
 	now := time.Now()
 	recent := now.Add(-time.Hour)
-	if err := SaveGatewayTurn(GatewayTurn{Agent: "claude", Session: "s1", Time: recent, Output: []Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
+	if err := SaveGatewayTurn(GatewayTurn{Agent: "claude", Session: "s1", Time: recent, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
 		t.Fatal(err)
 	}
 	// a bucket from before the retention, as one recorded then would be
@@ -68,7 +70,7 @@ func TestGatewayPurgeKeepsItHidden(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := time.Now().Add(-time.Hour)
-	if err := SaveGatewayTurn(GatewayTurn{Agent: "claude", Session: "s2", Time: last, Output: []Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
+	if err := SaveGatewayTurn(GatewayTurn{Agent: "claude", Session: "s2", Time: last, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := DeleteGateway("claude", "s2", "s2", last)

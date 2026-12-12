@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A live file's calls read back from its shard are read on from as they
@@ -38,7 +40,7 @@ func TestCallsFromTheShardAreNotCopied(t *testing.T) {
 			}
 			appendText(t, path, extra+"\n")
 			s := source()
-			f := file{path: s.Path, key: s.Key, agent: s.Agent, size: s.Size, mod: modOf(s.Modified)}
+			f := store.File{Path: s.Path, Key: s.Key, Agent: s.Agent, Size: s.Size, Mod: store.ModOf(s.Modified)}
 			kept := loadKept(f)
 			if kept == nil || len(kept.Calls) != 1 {
 				t.Fatalf("the shard holds %v", kept)

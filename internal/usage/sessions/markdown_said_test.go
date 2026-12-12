@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // An export that keeps only what was said (usrname1833 on Discord) has the
@@ -23,7 +25,7 @@ func TestMarkdownKeepSaid(t *testing.T) {
 		claudeBlocks("m2", 12, `{"type":"text","text":"Fixed: the check was inverted."}`),
 		claudeUser(20, `"Thanks"`),
 	)
-	s := Session{Agent: "claude", ID: "said", Path: file, Title: "Fix the login bug"}
+	s := store.Session{Agent: "claude", ID: "said", Path: file, Title: "Fix the login bug"}
 	var whole, said bytes.Buffer
 	if err := WriteMarkdownKept(&whole, s, "Claude Code", KeepAll); err != nil {
 		t.Fatal(err)
@@ -58,7 +60,7 @@ func TestMarkdownKeepSaid(t *testing.T) {
 
 // What a gateway recorded is kept the same way.
 func TestGatewayMarkdownKeepSaid(t *testing.T) {
-	tr := Transcript{Parts: []Part{
+	tr := Transcript{Parts: []store.Part{
 		{Role: "user", Kind: "text", Text: "rename foo"},
 		{Role: "user", Kind: "context", Text: "SYSTEM-REMINDER"},
 		{Role: "assistant", Kind: "thinking", Text: "SECRET-THOUGHT"},
@@ -67,7 +69,7 @@ func TestGatewayMarkdownKeepSaid(t *testing.T) {
 		{Role: "assistant", Kind: "text", Text: "Renamed."},
 	}}
 	var b bytes.Buffer
-	if err := WriteGatewayMarkdownKept(&b, Session{Agent: "pi", ID: "g"}, "Pi", tr, KeepSaid); err != nil {
+	if err := WriteGatewayMarkdownKept(&b, store.Session{Agent: "pi", ID: "g"}, "Pi", tr, KeepSaid); err != nil {
 		t.Fatal(err)
 	}
 	md := b.String()

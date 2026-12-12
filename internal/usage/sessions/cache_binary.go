@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unique"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // cacheMagic starts a kept file written in binary. The JSON one it
@@ -23,19 +25,6 @@ import (
 // files again, as it would any file of another version.
 const cacheMagic = "MGPSC\x01"
 
-// what a kept state has, past its fixed fields (encodeState)
-const (
-	stHead = 1 << iota
-	stContentHash
-	stCdRead
-	stTotal
-	stClaude
-	stCodexIdentity
-	stMore
-	// each day kept has its shares in peak hours (day.Peaks) after its skills
-	stPeaks
-)
-
 // encodeCache writes c in the binary form, a file's parse at a time:
 // a header (the magic, version, zone and parsers), the number of files,
 // and each file's name and its state, the state's length first so the
@@ -44,10 +33,10 @@ func encodeCache(w io.Writer, c cacheFile) error {
 	b := make([]byte, 0, 256<<10)
 	b = append(b, cacheMagic...)
 	b = binary.AppendUvarint(b, uint64(c.Version))
-	b = appendStr(b, c.Zone)
+	b = store.AppendStr(b, c.Zone)
 	b = binary.AppendUvarint(b, uint64(len(c.Parsers)))
 	for _, k := range slices.Sorted(maps.Keys(c.Parsers)) {
-		b = appendStr(b, k)
+		b = store.AppendStr(b, k)
 		b = binary.AppendVarint(b, int64(c.Parsers[k]))
 	}
 	if c.Files == nil {
@@ -59,13 +48,13 @@ func encodeCache(w io.Writer, c cacheFile) error {
 	b = binary.AppendUvarint(b, uint64(len(c.Files)))
 	var rec []byte
 	for _, k := range slices.Sorted(maps.Keys(c.Files)) {
-		b = appendStr(b, k)
+		b = store.AppendStr(b, k)
 		st := c.Files[k]
 		if st == nil {
 			b = append(b, 0)
 		} else {
 			var err error
-			if rec, err = st.appendBinary(rec[:0]); err != nil {
+			if rec, err = st.AppendBinary(rec[:0]); err != nil {
 				return err
 			}
 			b = binary.AppendUvarint(b, uint64(len(rec))+1)
@@ -80,167 +69,6 @@ func encodeCache(w io.Writer, c cacheFile) error {
 	}
 	_, err := w.Write(b)
 	return err
-}
-
-func appendStr(b []byte, s string) []byte {
-	b = binary.AppendUvarint(b, uint64(len(s)))
-	return append(b, s...)
-}
-
-func appendTokens(b []byte, t Tokens) []byte {
-	b = binary.AppendVarint(b, int64(t.Input))
-	b = binary.AppendVarint(b, int64(t.Output))
-	b = binary.AppendVarint(b, int64(t.CacheRead))
-	b = binary.AppendVarint(b, int64(t.CacheWrite))
-	return binary.AppendVarint(b, int64(t.CacheWrite1h))
-}
-
-// appendTime is t, as time's own binary form (its instant and offset),
-// or a 0 for the zero time.
-func appendTime(b []byte, t time.Time) ([]byte, error) {
-	if t == (time.Time{}) {
-		return append(b, 0), nil
-	}
-	n := len(b)
-	b = append(b, 0)
-	b, err := t.AppendBinary(b)
-	if err != nil {
-		return nil, err
-	}
-	b[n] = byte(len(b) - n - 1)
-	return b, nil
-}
-
-func appendNamedTokens(b []byte, n named[Tokens]) []byte {
-	b = binary.AppendUvarint(b, uint64(len(n)))
-	for _, e := range n {
-		b = appendStr(b, e.name)
-		b = appendTokens(b, e.v)
-	}
-	return b
-}
-
-func appendNamedInt(b []byte, n named[int]) []byte {
-	b = binary.AppendUvarint(b, uint64(len(n)))
-	for _, e := range n {
-		b = appendStr(b, e.name)
-		b = binary.AppendVarint(b, int64(e.v))
-	}
-	return b
-}
-
-// appendJSON is v as JSON, its length first: what few states have
-// (Claude Code's revision window, a Codex identity, StateMore) is kept as
-// json.Marshal has it, and read back by json.Unmarshal.
-func appendJSON(b []byte, v any) ([]byte, error) {
-	j, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	b = binary.AppendUvarint(b, uint64(len(j)))
-	return append(b, j...), nil
-}
-
-// appendBinary is st in the binary form. Every field the JSON form kept is
-// here (TestCacheBinaryKnowsEveryField).
-func (st *state) appendBinary(b []byte) ([]byte, error) {
-	var flags uint64
-	if st.Head != (digest{}) {
-		flags |= stHead
-	}
-	if st.ContentHash != (digest{}) {
-		flags |= stContentHash
-	}
-	if st.CdRead {
-		flags |= stCdRead
-	}
-	if st.Total != nil {
-		flags |= stTotal
-	}
-	if st.Claude != nil {
-		flags |= stClaude
-	}
-	if st.CodexIdentity != nil {
-		flags |= stCodexIdentity
-	}
-	if st.StateMore != nil {
-		flags |= stMore
-	}
-	if slices.ContainsFunc(st.Days, func(e entry[*day]) bool { return e.v != nil && e.v.Peaks != nil }) {
-		flags |= stPeaks
-	}
-	b = binary.AppendUvarint(b, flags)
-	b = appendStr(b, st.Agent)
-	if flags&stHead != 0 {
-		b = append(b, st.Head[:]...)
-	}
-	b = binary.AppendVarint(b, int64(st.HeadSize))
-	if flags&stContentHash != 0 {
-		b = append(b, st.ContentHash[:]...)
-	}
-	b = binary.AppendVarint(b, st.Size)
-	b = binary.AppendVarint(b, st.Mod)
-	b = binary.AppendVarint(b, st.Off)
-	b = appendStr(b, st.ID)
-	b = appendStr(b, st.Cwd)
-	b = appendStr(b, st.Title)
-	var err error
-	if b, err = appendTime(b, st.Start); err != nil {
-		return nil, err
-	}
-	if b, err = appendTime(b, st.Last); err != nil {
-		return nil, err
-	}
-	b = appendNamedTokens(b, st.Models)
-	b = binary.AppendUvarint(b, uint64(len(st.Days)))
-	for _, e := range st.Days {
-		b = appendStr(b, e.name)
-		d := e.v
-		if d == nil {
-			b = append(b, 0)
-			continue
-		}
-		b = append(b, 1)
-		b = appendNamedTokens(b, d.Models)
-		b = binary.AppendVarint(b, d.Active)
-		b = binary.AppendUvarint(b, uint64(len(d.Hours)))
-		for _, h := range d.Hours {
-			b = binary.AppendUvarint(b, h)
-		}
-		b = binary.AppendVarint(b, int64(d.Prompts))
-		b = binary.AppendVarint(b, int64(d.Replies))
-		b = appendNamedInt(b, d.Tools)
-		b = appendNamedInt(b, d.Skills)
-		if flags&stPeaks != 0 {
-			b = appendNamedTokens(b, d.Peaks)
-		}
-	}
-	b = appendStr(b, st.Entry)
-	b = appendStr(b, st.Msg)
-	b = appendStr(b, st.MsgModel)
-	b = appendTokens(b, st.MsgUse)
-	b = appendStr(b, st.MsgDay)
-	b = appendStr(b, st.Model)
-	if st.Total != nil {
-		b = appendTokens(b, *st.Total)
-	}
-	b = appendStr(b, st.Provider)
-	if st.Claude != nil {
-		if b, err = appendJSON(b, st.Claude); err != nil {
-			return nil, err
-		}
-	}
-	if st.CodexIdentity != nil {
-		if b, err = appendJSON(b, st.CodexIdentity); err != nil {
-			return nil, err
-		}
-	}
-	if st.StateMore != nil {
-		if b, err = appendJSON(b, st.StateMore); err != nil {
-			return nil, err
-		}
-	}
-	return b, nil
 }
 
 // reader reads the binary form; a read past its end, or of a number that
@@ -314,8 +142,8 @@ func (r *reader) count() int {
 	return int(n)
 }
 
-func (r *reader) tokens() Tokens {
-	return Tokens{Input: r.int(), Output: r.int(), CacheRead: r.int(), CacheWrite: r.int(), CacheWrite1h: r.int()}
+func (r *reader) tokens() store.Tokens {
+	return store.Tokens{Input: r.int(), Output: r.int(), CacheRead: r.int(), CacheWrite: r.int(), CacheWrite1h: r.int()}
 }
 
 func (r *reader) time() time.Time {
@@ -332,22 +160,22 @@ func (r *reader) time() time.Time {
 
 // sorted is whether name comes after the last entry's: a named is kept in
 // its names' order, which find's binary search needs.
-func sorted[V any](n named[V], name string) bool {
-	return len(n) == 0 || n[len(n)-1].name < name
+func sorted[V any](n store.Named[V], name string) bool {
+	return len(n) == 0 || n[len(n)-1].Name < name
 }
 
-func (r *reader) namedTokens() named[Tokens] {
+func (r *reader) namedTokens() store.Named[store.Tokens] {
 	k := r.count()
 	if k == 0 {
 		return nil
 	}
-	n := make(named[Tokens], 0, k)
+	n := make(store.Named[store.Tokens], 0, k)
 	for range k {
 		name := r.name()
 		if !sorted(n, name) {
 			r.fail()
 		}
-		n = append(n, entry[Tokens]{name, r.tokens()})
+		n = append(n, store.Entry[store.Tokens]{Name: name, V: r.tokens()})
 		if r.bad {
 			return nil
 		}
@@ -355,18 +183,18 @@ func (r *reader) namedTokens() named[Tokens] {
 	return n
 }
 
-func (r *reader) namedInt() named[int] {
+func (r *reader) namedInt() store.Named[int] {
 	k := r.count()
 	if k == 0 {
 		return nil
 	}
-	n := make(named[int], 0, k)
+	n := make(store.Named[int], 0, k)
 	for range k {
 		name := r.name()
 		if !sorted(n, name) {
 			r.fail()
 		}
-		n = append(n, entry[int]{name, r.int()})
+		n = append(n, store.Entry[int]{Name: name, V: r.int()})
 		if r.bad {
 			return nil
 		}
@@ -383,16 +211,16 @@ func (r *reader) json(v any) {
 }
 
 // state reads what appendBinary wrote, and fails on anything left over.
-func (r *reader) state() *state {
-	st := &state{}
+func (r *reader) state() *store.State {
+	st := &store.State{}
 	flags := r.uvarint()
 	st.Agent = r.name()
-	if flags&stHead != 0 {
+	if flags&store.StHead != 0 {
 		copy(st.Head[:], r.take(uint64(len(st.Head))))
 	}
 	st.HeadSize = int32(r.varint())
-	st.CdRead = flags&stCdRead != 0
-	if flags&stContentHash != 0 {
+	st.CdRead = flags&store.StCdRead != 0
+	if flags&store.StContentHash != 0 {
 		copy(st.ContentHash[:], r.take(uint64(len(st.ContentHash))))
 	}
 	st.Size, st.Mod, st.Off = r.varint(), r.varint(), r.varint()
@@ -402,31 +230,31 @@ func (r *reader) state() *state {
 	st.Start, st.Last = r.time(), r.time()
 	st.Models = r.namedTokens()
 	if k := r.count(); k > 0 {
-		st.Days = make(named[*day], 0, k)
+		st.Days = make(store.Named[*store.Day], 0, k)
 		for range k {
 			name := r.name()
 			if !sorted(st.Days, name) {
 				r.fail()
 			}
-			var d *day
+			var d *store.Day
 			if r.byte() == 1 {
-				d = &day{Models: r.namedTokens(), Active: r.varint()}
+				d = &store.Day{Models: r.namedTokens(), Active: r.varint()}
 				if h := r.count(); h > 0 {
-					d.Hours = make(hours, h)
+					d.Hours = make(store.Hours, h)
 					for i := range d.Hours {
 						d.Hours[i] = r.uvarint()
 					}
 				}
 				d.Prompts, d.Replies = r.int(), r.int()
 				d.Tools, d.Skills = r.namedInt(), r.namedInt()
-				if flags&stPeaks != 0 {
+				if flags&store.StPeaks != 0 {
 					d.Peaks = r.namedTokens()
 				}
 			}
 			if r.bad {
 				return nil
 			}
-			st.Days = append(st.Days, entry[*day]{name, d})
+			st.Days = append(st.Days, store.Entry[*store.Day]{Name: name, V: d})
 		}
 	}
 	st.Entry = r.name()
@@ -435,32 +263,32 @@ func (r *reader) state() *state {
 	st.MsgUse = r.tokens()
 	st.MsgDay = r.name()
 	st.Model = r.name()
-	if flags&stTotal != 0 {
+	if flags&store.StTotal != 0 {
 		t := r.tokens()
 		st.Total = &t
 	}
 	st.Provider = r.name()
-	if flags&stClaude != 0 {
+	if flags&store.StClaude != 0 {
 		r.json(&st.Claude)
 	}
-	if flags&stCodexIdentity != 0 {
+	if flags&store.StCodexIdentity != 0 {
 		r.json(&st.CodexIdentity)
 	}
-	if flags&stMore != 0 {
+	if flags&store.StMore != 0 {
 		r.json(&st.StateMore)
 	}
-	if flags >= stPeaks<<1 || len(r.b) > 0 {
+	if flags >= store.StPeaks<<1 || len(r.b) > 0 {
 		r.fail()
 	}
 	if r.bad {
 		return nil
 	}
-	st.share()
+	st.Share()
 	return st
 }
 
 // decodeCacheBinary is decodeCache of a file in the binary form.
-func decodeCacheBinary(b []byte, zone string) (map[string]*state, bool) {
+func decodeCacheBinary(b []byte, zone string) (map[string]*store.State, bool) {
 	c, ok := readCacheBinary(b)
 	if !ok || !readsVersion(c.Version) || c.Zone != zone || c.Files == nil {
 		return nil, false
@@ -505,7 +333,7 @@ func readCacheBinary(b []byte) (cacheFile, bool) {
 	if r.bad || len(r.b) > 0 {
 		return c, false
 	}
-	parsed := make([]*state, len(recs))
+	parsed := make([]*store.State, len(recs))
 	var bad atomic.Bool
 	one := func(i int) {
 		if recs[i] == nil {
@@ -541,7 +369,7 @@ func readCacheBinary(b []byte) (cacheFile, bool) {
 	if bad.Load() {
 		return c, false
 	}
-	c.Files = make(map[string]*state, len(keys))
+	c.Files = make(map[string]*store.State, len(keys))
 	for i, k := range keys {
 		c.Files[k] = parsed[i]
 	}

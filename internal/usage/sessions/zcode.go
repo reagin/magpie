@@ -3,6 +3,8 @@ package sessions
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ZCode's CLI, OpenCode made over, keeps its sessions in OpenCode's tables
@@ -27,7 +29,7 @@ func ZCodeDir() string {
 
 func zcodeDB() string { return filepath.Join(ZCodeDir(), "cli", "db", "db.sqlite") }
 
-func zcodeFiles() []file {
+func zcodeFiles() []store.File {
 	if !Reads("zcode") {
 		return nil
 	}
@@ -46,31 +48,31 @@ func zcodeFiles() []file {
 // session whose path names anything else is no ZCode session, and one
 // gone from the database has no transcript. mu is held by the caller, as
 // openDB's handles expect.
-func zcodeFileOf(s Session) (file, bool) {
+func zcodeFileOf(s store.Session) (store.File, bool) {
 	if !Reads("zcode") || s.ID == "" {
-		return file{}, false
+		return store.File{}, false
 	}
 	path := zcodeDB()
 	if s.Path != path+"#"+s.ID || !fileExists(path) {
-		return file{}, false
+		return store.File{}, false
 	}
 	db := openDB(path)
 	if db == nil {
-		return file{}, false
+		return store.File{}, false
 	}
 	var n int
 	if db.QueryRow(`SELECT COUNT(*) FROM session WHERE id = ?`, s.ID).Scan(&n) != nil || n == 0 {
-		return file{}, false
+		return store.File{}, false
 	}
-	return file{agent: "zcode", path: s.Path, more: &fileMore{sid: s.ID, oc: zcDB{ocDB{db}}}}, true
+	return store.File{Agent: "zcode", Path: s.Path, More: &store.FileMore{SID: s.ID, Oc: zcDB{ocDB{db}}}}, true
 }
 
 // zcDB is ZCode's database: OpenCode's, with a session's title its own only
 // when it was not the default one.
 type zcDB struct{ ocDB }
 
-func (s zcDB) info(sid string) (ocInfo, bool) {
-	var i ocInfo
+func (s zcDB) Info(sid string) (store.OcInfo, bool) {
+	var i store.OcInfo
 	var source string
 	err := s.db.QueryRow(`SELECT id, COALESCE(parent_id, ''), directory, title, COALESCE(title_source, ''), time_created, time_updated FROM session WHERE id = ?`, sid).
 		Scan(&i.ID, &i.ParentID, &i.Directory, &i.Title, &source, &i.Time.Created, &i.Time.Updated)
@@ -78,7 +80,7 @@ func (s zcDB) info(sid string) (ocInfo, bool) {
 		i.Title = ""
 	}
 	// the name the app shows, when it has one
-	if t, ok := zcodeTaskOf(sid); ok && title(t.title) != "" && !ocDefaultTitle(title(t.title)) {
+	if t, ok := zcodeTaskOf(sid); ok && store.Title(t.title) != "" && !ocDefaultTitle(store.Title(t.title)) {
 		i.Title = t.title
 	}
 	return i, err == nil

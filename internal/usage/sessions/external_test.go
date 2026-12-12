@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestGatewayStatsRebaseNativeCalendar(t *testing.T) {
@@ -26,13 +28,13 @@ func TestGatewayStatsRebaseNativeCalendar(t *testing.T) {
 func TestGatewayStatsMergedBesideNative(t *testing.T) {
 	at := func(s int64) time.Time { return time.Unix(1_790_000_000+s, 0) }
 	native := Stats{From: "2026-10-06", To: "2026-10-08", Sessions: []Summary{
-		{Key: "claude:a", Agent: "claude", ID: "a", Last: at(30), Tokens: Tokens{Output: 5}, Days: []int{0, 2}, ToolCalls: 2, tools: counts{{name: "Read", n: 2}},
+		{Key: "claude:a", Agent: "claude", ID: "a", Last: at(30), Tokens: store.Tokens{Output: 5}, Days: []int{0, 2}, ToolCalls: 2, tools: counts{{name: "Read", n: 2}},
 			perDay: []summaryDay{{day: 0, output: 2, tools: counts{{name: "Read", n: 1}}}, {day: 2, output: 3, tools: counts{{name: "Read", n: 1}}}}},
-		{Key: "claude:b", Agent: "claude", ID: "b", Last: at(10), Tokens: Tokens{Output: 5}, Days: []int{1}, perDay: []summaryDay{{day: 1, output: 5}}},
+		{Key: "claude:b", Agent: "claude", ID: "b", Last: at(10), Tokens: store.Tokens{Output: 5}, Days: []int{1}, perDay: []summaryDay{{day: 1, output: 5}}},
 	}}
-	merged := MergeExternalStats(native, []ExternalDayUsage{{Date: "2026-10-04", Agent: "opencode", Tokens: Tokens{Output: 5}}}, []ExternalSession{
-		{Agent: "opencode", ID: "g1", Last: at(10), Tokens: Tokens{Output: 5}, Daily: []ExternalDayUsage{{Date: "2026-10-04", Tokens: Tokens{Output: 5}}}},
-		{Agent: "opencode", ID: "g2", Last: at(40), Tokens: Tokens{Output: 5}, Daily: []ExternalDayUsage{{Date: "2026-10-08", Tokens: Tokens{Output: 5}}}},
+	merged := MergeExternalStats(native, []ExternalDayUsage{{Date: "2026-10-04", Agent: "opencode", Tokens: store.Tokens{Output: 5}}}, []ExternalSession{
+		{Agent: "opencode", ID: "g1", Last: at(10), Tokens: store.Tokens{Output: 5}, Daily: []ExternalDayUsage{{Date: "2026-10-04", Tokens: store.Tokens{Output: 5}}}},
+		{Agent: "opencode", ID: "g2", Last: at(40), Tokens: store.Tokens{Output: 5}, Daily: []ExternalDayUsage{{Date: "2026-10-08", Tokens: store.Tokens{Output: 5}}}},
 	})
 	if &merged.Sessions[0] != &native.Sessions[0] {
 		t.Fatal("the native sessions were copied to merge the gateway's")
@@ -68,8 +70,8 @@ func TestGatewayStatsNameTheGatewaySessions(t *testing.T) {
 		{Key: "claude:a", Agent: "claude", ID: "a", Last: at(30), Days: []int{0}, perDay: []summaryDay{{day: 0, output: 2}}},
 	}}
 	merged := MergeExternalStats(native, nil, []ExternalSession{
-		{Agent: "claude", ID: "g1", Last: at(10), Daily: []ExternalDayUsage{{Date: "2026-10-07", Tokens: Tokens{Output: 5}}}},
-		{Agent: "pi", ID: "g2", Last: at(40), Daily: []ExternalDayUsage{{Date: "2026-10-08", Tokens: Tokens{Output: 5}}}},
+		{Agent: "claude", ID: "g1", Last: at(10), Daily: []ExternalDayUsage{{Date: "2026-10-07", Tokens: store.Tokens{Output: 5}}}},
+		{Agent: "pi", ID: "g2", Last: at(40), Daily: []ExternalDayUsage{{Date: "2026-10-08", Tokens: store.Tokens{Output: 5}}}},
 	})
 	if want := []string{"pi:g2", "claude:a", "claude:g1"}; !slices.Equal(merged.Keys, want) {
 		t.Fatalf("keys %v, want %v", merged.Keys, want)

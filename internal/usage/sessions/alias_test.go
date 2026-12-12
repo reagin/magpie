@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // aliasMsg is a line of a Claude Code reply by model.
@@ -28,7 +29,7 @@ func TestSessionsCountAliasedModelsAsOne(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "44444444-2222-3333-4444-555555555555.jsonl"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	find := func() Session {
+	find := func() store.Session {
 		t.Helper()
 		for _, s := range List(0) {
 			if s.Cwd == "/work/alias" {
@@ -36,7 +37,7 @@ func TestSessionsCountAliasedModelsAsOne(t *testing.T) {
 			}
 		}
 		t.Fatal("session not listed")
-		return Session{}
+		return store.Session{}
 	}
 	day := func(st Stats) []Usage {
 		var out []Usage
@@ -110,13 +111,13 @@ func TestAliasOwnedLeavesSharedSlicesAlone(t *testing.T) {
 	alias := provider.UsageAliasIn(map[string]string{"b-model": "a-model"})
 	in := Stats{
 		Days: []Day{{Date: "2026-09-25", Usage: []Usage{
-			{Agent: "x", Cwd: "/w", Model: "a-model", Tokens: Tokens{Input: 1}, Cost: 1, Priced: true},
-			{Agent: "x", Cwd: "/w", Model: "b-model", Tokens: Tokens{Input: 2}, Cost: 2, Priced: false},
-			{Agent: "x", Cwd: "/v", Model: "b-model", Tokens: Tokens{Input: 4}, Cost: 4, Priced: true},
+			{Agent: "x", Cwd: "/w", Model: "a-model", Tokens: store.Tokens{Input: 1}, Cost: 1, Priced: true},
+			{Agent: "x", Cwd: "/w", Model: "b-model", Tokens: store.Tokens{Input: 2}, Cost: 2, Priced: false},
+			{Agent: "x", Cwd: "/v", Model: "b-model", Tokens: store.Tokens{Input: 4}, Cost: 4, Priced: true},
 		}}},
-		Sessions: []Summary{{Key: "x:1", Models: []string{"b-model", "c-model", "a-model"}, ModelEffort: []ModelEffort{
-			{Model: "a-model", Effort: "high", Tokens: Tokens{Input: 1}, Reasoning: 1, Cost: 1, Priced: true},
-			{Model: "b-model", Effort: "high", Tokens: Tokens{Input: 2}, Reasoning: 2, Cost: 2, Priced: true},
+		Sessions: []Summary{{Key: "x:1", Models: []string{"b-model", "c-model", "a-model"}, ModelEffort: []store.ModelEffort{
+			{Model: "a-model", Effort: "high", Tokens: store.Tokens{Input: 1}, Reasoning: 1, Cost: 1, Priced: true},
+			{Model: "b-model", Effort: "high", Tokens: store.Tokens{Input: 2}, Reasoning: 2, Cost: 2, Priced: true},
 		}}},
 	}
 	memo := Stats{Days: []Day{in.Days[0]}, Sessions: []Summary{in.Sessions[0]}}

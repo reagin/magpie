@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A fork's rollout starts with every line of its parent's, token_count
@@ -28,27 +30,27 @@ func TestCodexForkCountsOnlyItsOwnCalls(t *testing.T) {
 	place("codex-fork-parent.jsonl", "23", "10-00-00", parent)
 	place("codex-fork-child.jsonl", "24", "17-30-00", fork)
 
-	call := func(in, cached, out, reasoning int) Tokens {
-		return Tokens{Input: in - cached, CacheRead: cached, Output: out}
+	call := func(in, cached, out, reasoning int) store.Tokens {
+		return store.Tokens{Input: in - cached, CacheRead: cached, Output: out}
 	}
-	own := map[string][]Tokens{
+	own := map[string][]store.Tokens{
 		parent: {call(41200, 3072, 812, 256), call(43680, 41088, 688, 144), call(46192, 44672, 900, 112), call(46928, 46080, 600, 88)},
 		fork:   {call(47328, 44672, 550, 48)},
 	}
-	var want Tokens
+	var want store.Tokens
 	for _, ts := range own {
 		for _, v := range ts {
-			want.add(v)
+			want.Add(v)
 		}
 	}
 	got := map[string]int{}
-	var total Tokens
-	var onFork Tokens
+	var total store.Tokens
+	var onFork store.Tokens
 	for _, c := range Calls(time.Time{}) {
 		got[c.File]++
-		total.add(c.Tokens)
+		total.Add(c.Tokens)
 		if strings.Contains(c.File, fork) {
-			onFork.add(c.Tokens)
+			onFork.Add(c.Tokens)
 		}
 	}
 	if total != want {
@@ -57,9 +59,9 @@ func TestCodexForkCountsOnlyItsOwnCalls(t *testing.T) {
 	if onFork != own[fork][0] {
 		t.Fatalf("the fork's calls are %+v, want its own one call %+v", onFork, own[fork][0])
 	}
-	var listed Tokens
+	var listed store.Tokens
 	for _, s := range List(0) {
-		listed.add(s.Tokens)
+		listed.Add(s.Tokens)
 	}
 	if listed != want {
 		t.Fatalf("sessions booked %+v, want %+v", listed, want)
@@ -81,11 +83,11 @@ func TestCodexForkWithoutItsParentCountsTheCopies(t *testing.T) {
 }
 
 func TestUUIDV7Time(t *testing.T) {
-	at, ok := uuidV7Time("019d186b-a100-7aaa-8bbb-cccdddeeefff")
+	at, ok := store.UUIDV7Time("019d186b-a100-7aaa-8bbb-cccdddeeefff")
 	if !ok || !at.Equal(time.Date(2026, 3, 23, 2, 0, 0, 0, time.UTC)) {
 		t.Fatalf("%v %v", at, ok)
 	}
-	if _, ok := uuidV7Time("4f2c1a7e-0000-4000-8000-000000000000"); ok {
+	if _, ok := store.UUIDV7Time("4f2c1a7e-0000-4000-8000-000000000000"); ok {
 		t.Fatal("a v4 id has no time")
 	}
 }
@@ -125,30 +127,32 @@ func TestCodexForkThatWentOnWorkingKeepsItsOwnCalls(t *testing.T) {
 	writeLines(t, filepath.Join(d.codex, "sessions", "2026", "03", "23", "rollout-2026-03-23T10-00-00-"+parent+".jsonl"), strings.Join(p, "\n"))
 	writeLines(t, filepath.Join(d.codex, "sessions", "2026", "03", "24", "rollout-2026-03-24T17-30-00-"+fork+".jsonl"), strings.Join(c, "\n"))
 
-	call := func(in, cached, out int) Tokens { return Tokens{Input: in - cached, CacheRead: cached, Output: out} }
+	call := func(in, cached, out int) store.Tokens {
+		return store.Tokens{Input: in - cached, CacheRead: cached, Output: out}
+	}
 	wantFork := call(46928, 46080, 600)
-	wantFork.add(call(50000, 40000, 400))
-	var onFork, all, want Tokens
+	wantFork.Add(call(50000, 40000, 400))
+	var onFork, all, want store.Tokens
 	n := 0
 	for _, x := range Calls(time.Time{}) {
-		all.add(x.Tokens)
+		all.Add(x.Tokens)
 		if strings.Contains(x.File, fork) {
-			onFork.add(x.Tokens)
+			onFork.Add(x.Tokens)
 			n++
 		}
 	}
 	if n != 2 || onFork != wantFork {
 		t.Fatalf("the fork's calls: %d %+v, want its 2 own %+v", n, onFork, wantFork)
 	}
-	for _, v := range []Tokens{call(41200, 3072, 812), call(43680, 41088, 688), call(46192, 44672, 900), call(46928, 46080, 600), wantFork} {
-		want.add(v)
+	for _, v := range []store.Tokens{call(41200, 3072, 812), call(43680, 41088, 688), call(46192, 44672, 900), call(46928, 46080, 600), wantFork} {
+		want.Add(v)
 	}
 	if all != want {
 		t.Fatalf("calls booked %+v, want %+v", all, want)
 	}
-	var listed Tokens
+	var listed store.Tokens
 	for _, s := range List(0) {
-		listed.add(s.Tokens)
+		listed.Add(s.Tokens)
 	}
 	if listed != want {
 		t.Fatalf("sessions booked %+v, want %+v", listed, want)

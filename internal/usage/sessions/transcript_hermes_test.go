@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // hermesRealSchema is the three tables magpie reads as Hermes Agent's
@@ -126,7 +128,7 @@ func TestHermesTranscript(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "hermes")
 	t.Setenv("HERMES_HOME", root)
 	at := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
-	summary := hermesCurrentSummary + "\nThe user asked how they like Go tests run.\n" + hermesHandoffEnd
+	summary := store.HermesCurrentSummary + "\nThe user asked how they like Go tests run.\n" + store.HermesHandoffEnd
 	hermesStore(t, root, "", "20261126_101500_ab12cd", at, []hermesRow{
 		{role: "user", content: "[System: the session resumed]", kind: "hidden", active: 1},
 		{role: "user", content: "\x00json:" + `[{"type": "text", "text": "How do I like Go tests run?"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]`, compacted: 1},
@@ -142,7 +144,7 @@ func TestHermesTranscript(t *testing.T) {
 		{role: "assistant", content: "Got it.", active: 1},
 	})
 
-	var main, work Session
+	var main, work store.Session
 	for _, s := range List(0) {
 		if s.Agent != "hermes" {
 			continue
@@ -164,7 +166,7 @@ func TestHermesTranscript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Part{
+	want := []store.Part{
 		{Role: "user", Kind: "text", Text: "How do I like Go tests run?"},
 		{Role: "user", Kind: "image", Text: "[image]"},
 		{Role: "assistant", Kind: "thinking", Text: "Check the Makefile first."},
@@ -183,7 +185,7 @@ func TestHermesTranscript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = []Part{
+	want = []store.Part{
 		{Role: "user", Kind: "text", Text: "Use pnpm, never npm."},
 		{Role: "assistant", Kind: "text", Text: "Got it."},
 	}

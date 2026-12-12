@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func snapshotMeta() string {
@@ -42,11 +44,11 @@ func TestCodexUsagePaginatedSnapshotBoundary(t *testing.T) {
 				if len(cs) != 5 {
 					t.Fatalf("calls=%+v", cs)
 				}
-				var total Tokens
+				var total store.Tokens
 				for _, c := range cs {
-					total.add(c.Tokens)
+					total.Add(c.Tokens)
 				}
-				if total != (Tokens{340, 52, 190, 0, 0}) {
+				if total != (store.Tokens{Input: 340, Output: 52, CacheRead: 190, CacheWrite: 0, CacheWrite1h: 0}) {
 					t.Fatalf("tokens=%+v", total)
 				}
 				if ss := List(0); len(ss) != 1 || ss[0].Tokens != total {

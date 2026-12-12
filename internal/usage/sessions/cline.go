@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Cline's CLI (3, on the Cline SDK) keeps a session in a folder of its own
@@ -42,26 +43,26 @@ func ClineSessionDir() string {
 	return filepath.Join(data, "sessions")
 }
 
-func clineFiles() []file {
+func clineFiles() []store.File {
 	if !Reads("cline") {
 		return nil
 	}
 	paths, _ := filepath.Glob(filepath.Join(ClineSessionDir(), "*", "*.messages.json"))
-	var out []file
+	var out []store.File
 	for _, p := range paths {
 		id := filepath.Base(filepath.Dir(p))
-		f := file{agent: "cline", key: "cline:" + id, path: p, main: filepath.Base(p) == id+".messages.json"}
-		if !stat(&f) {
+		f := store.File{Agent: "cline", Key: "cline:" + id, Path: p, Main: filepath.Base(p) == id+".messages.json"}
+		if !store.Stat(&f) {
 			continue
 		}
-		if f.main {
+		if f.Main {
 			// its title and its fork are in the manifest, beside it
-			m := file{path: filepath.Join(filepath.Dir(p), id+".json")}
-			if stat(&m) {
-				f.w().manifest = m.path
-				f.size += m.size
-				if m.mod.After(f.mod) {
-					f.mod = m.mod
+			m := store.File{Path: filepath.Join(filepath.Dir(p), id+".json")}
+			if store.Stat(&m) {
+				f.W().Manifest = m.Path
+				f.Size += m.Size
+				if m.Mod.After(f.Mod) {
+					f.Mod = m.Mod
 				}
 			}
 		}
@@ -98,29 +99,17 @@ type clineMessage struct {
 	} `json:"metrics"`
 }
 
-// clineCarry is what a read of a session's messages.json keeps, to know
-// whether it can stand for the next: the file as it was read, and what of
-// the manifest its counts were made under. Prompt is the first prompt in
-// it that names the session, for when the manifest's doesn't.
-type clineCarry struct {
-	Size   int64     `json:"size"`
-	Mod    int64     `json:"mod"`
-	Since  time.Time `json:"since,omitzero"`
-	Start  time.Time `json:"start,omitzero"`
-	Prompt string    `json:"prompt,omitempty"`
-}
-
 // parseCline reads a session's messages whole, as they are written, with
 // its manifest. Cline rewrites the manifest on its own (a title given, the
 // session touched), so when only that changed and it still says the same
 // start and fork, what the messages were counted as stands and only the
 // manifest is read again.
-func parseCline(f file, old *state) *state {
+func parseCline(f store.File, old *store.State) *store.State {
 	var since, start time.Time
 	var m clineManifest
 	hasM := false
-	if f.m().manifest != "" {
-		if b, err := os.ReadFile(f.m().manifest); err == nil && json.Unmarshal(b, &m) == nil {
+	if f.M().Manifest != "" {
+		if b, err := os.ReadFile(f.M().Manifest); err == nil && json.Unmarshal(b, &m) == nil {
 			hasM = true
 			if m.Metadata.Fork != nil {
 				since, _ = time.Parse(time.RFC3339Nano, m.Metadata.Fork.ForkedAt)
@@ -131,35 +120,35 @@ func parseCline(f file, old *state) *state {
 			}
 		}
 	}
-	name := func(s *state, prompt string) *state {
-		s.Size, s.Mod = f.size, f.mod.UnixNano()
-		s.ID, s.Cwd, s.own().Named, s.Title, s.own().First = "", "", "", "", ""
+	name := func(s *store.State, prompt string) *store.State {
+		s.Size, s.Mod = f.Size, f.Mod.UnixNano()
+		s.ID, s.Cwd, s.Own().Named, s.Title, s.Own().First = "", "", "", "", ""
 		if hasM {
 			s.ID, s.Cwd = m.SessionID, m.Cwd
-			s.own().Named = title(m.Metadata.Title)
+			s.Own().Named = store.Title(m.Metadata.Title)
 			clineTitle(s, m.Prompt)
 		}
-		if f.main {
+		if f.Main {
 			clineTitle(s, prompt)
 		}
 		return s
 	}
-	fi, err := os.Stat(f.path)
+	fi, err := os.Stat(f.Path)
 	if err != nil {
-		return name(&state{}, "")
+		return name(&store.State{}, "")
 	}
-	if o := old; o != nil && o.more().Cline != nil && o.more().Cline.Size == fi.Size() && o.more().Cline.Mod == fi.ModTime().UnixNano() && o.more().Cline.Since.Equal(since) && o.more().Cline.Start.Equal(start) {
-		s := o.clone()
-		return name(s, o.more().Cline.Prompt) // the title its messages gave, when the manifest gives none
+	if o := old; o != nil && o.More().Cline != nil && o.More().Cline.Size == fi.Size() && o.More().Cline.Mod == fi.ModTime().UnixNano() && o.More().Cline.Since.Equal(since) && o.More().Cline.Start.Equal(start) {
+		s := o.Clone()
+		return name(s, o.More().Cline.Prompt) // the title its messages gave, when the manifest gives none
 
 	}
-	s := &state{}
-	s.saw(start, f.main)
-	c := &clineCarry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Since: since, Start: start}
+	s := &store.State{}
+	s.Saw(start, f.Main)
+	c := &store.ClineCarry{Size: fi.Size(), Mod: fi.ModTime().UnixNano(), Since: since, Start: start}
 	if clineHook != nil {
-		clineHook(f.path)
+		clineHook(f.Path)
 	}
-	b, err := os.ReadFile(f.path)
+	b, err := os.ReadFile(f.Path)
 	if err != nil {
 		return name(s, "")
 	}
@@ -174,9 +163,9 @@ func parseCline(f file, old *state) *state {
 	for _, m := range doc.Messages {
 		if !named && m.Role == "user" {
 			// the first prompt that names the session by itself
-			var t state
+			var t store.State
 			text := ccText(m.Content)
-			if clineTitle(&t, text); t.Title != "" || t.more().First != "" {
+			if clineTitle(&t, text); t.Title != "" || t.More().First != "" {
 				c.Prompt, named = text, true
 			}
 		}
@@ -184,17 +173,17 @@ func parseCline(f file, old *state) *state {
 		if !since.IsZero() && at.Before(since) {
 			continue // the copy of the session it was forked from
 		}
-		s.saw(at, f.main)
+		s.Saw(at, f.Main)
 		if m.Role == "assistant" {
 			for _, c := range clineTools(m.Content) {
-				s.tool(at, c[0], c[1])
+				s.Tool(at, c[0], c[1])
 			}
 		}
 		if u := m.Metrics; m.Role == "assistant" && u != nil && m.ModelInfo != nil && m.ModelInfo.ID != "" {
-			s.useAt(at, m.ModelInfo.ID, Tokens{Input: max(0, u.Input-u.CacheRead-u.CacheWrite), Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite})
+			s.UseAt(at, m.ModelInfo.ID, store.Tokens{Input: max(0, u.Input-u.CacheRead-u.CacheWrite), Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite})
 		}
 	}
-	s.own().Cline = c
+	s.Own().Cline = c
 	return name(s, c.Prompt)
 }
 
@@ -240,14 +229,14 @@ var (
 
 // clineTitle takes a session's title from a prompt: the words typed, out of
 // the tags Cline wraps them in (<user_input mode="act">) and its notices.
-func clineTitle(s *state, prompt string) {
-	if s.Title != "" || s.more().First != "" {
+func clineTitle(s *store.State, prompt string) {
+	if s.Title != "" || s.More().First != "" {
 		return
 	}
 	t := strings.TrimSpace(clineInput.ReplaceAllString(clineNotice.ReplaceAllString(prompt, " "), " "))
 	if strings.HasPrefix(t, "<") {
-		s.own().First = untagged(t)
+		s.Own().First = untagged(t)
 	} else {
-		s.Title = title(t)
+		s.Title = store.Title(t)
 	}
 }

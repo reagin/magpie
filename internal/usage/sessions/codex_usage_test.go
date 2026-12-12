@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestCodexUsageCompactionCounterDomains(t *testing.T) {
@@ -26,14 +28,14 @@ func TestCodexUsageCompactionCounterDomains(t *testing.T) {
 			}
 			codexUsageLog(t, lines)
 			cs := Calls(time.Time{})
-			var total Tokens
+			var total store.Tokens
 			for _, c := range cs {
 				if c.ResponseID == "" {
 					t.Fatalf("extra legacy call: %+v", c)
 				}
-				total.add(c.Tokens)
+				total.Add(c.Tokens)
 			}
-			if len(cs) != 4 || total != (Tokens{11157, 6856, 496640, 0, 0}) {
+			if len(cs) != 4 || total != (store.Tokens{Input: 11157, Output: 6856, CacheRead: 496640, CacheWrite: 0, CacheWrite1h: 0}) {
 				t.Fatalf("calls=%d tokens=%+v", len(cs), total)
 			}
 			if ss := List(0); len(ss) != 1 || ss[0].Tokens != total {
@@ -90,7 +92,7 @@ func TestCodexUsageCounterDomainOffsetChangesAndReload(t *testing.T) {
 				if epoch := callCache[path].CX.Usage.Epoch; epoch != 0 {
 					t.Fatalf("cross-domain reset: %d", epoch)
 				}
-				if ss := List(0); len(ss) != 1 || ss[0].Tokens != (Tokens{1080, 180, 720, 0, 0}) {
+				if ss := List(0); len(ss) != 1 || ss[0].Tokens != (store.Tokens{Input: 1080, Output: 180, CacheRead: 720, CacheWrite: 0, CacheWrite1h: 0}) {
 					t.Fatalf("summary: %+v", ss)
 				}
 				resetCalls()
@@ -152,7 +154,7 @@ func TestCodexUsageResumeCounterDomainsAndReload(t *testing.T) {
 				if len(cs) != 9 {
 					t.Fatalf("reset doubled/lost calls: %+v", cs)
 				}
-				if ss := List(0); len(ss) != 1 || ss[0].Tokens != (Tokens{600, 100, 400, 0, 0}) {
+				if ss := List(0); len(ss) != 1 || ss[0].Tokens != (store.Tokens{Input: 600, Output: 100, CacheRead: 400, CacheWrite: 0, CacheWrite1h: 0}) {
 					t.Fatalf("summary: %+v", ss)
 				}
 				Reset()
@@ -199,7 +201,7 @@ func TestCodexUsageEmbeddedCompactionBeforeTopLevelRecord(t *testing.T) {
 	if cs := Calls(time.Time{}); len(cs) != 2 {
 		t.Fatalf("compaction replay duplicated usage: %+v", cs)
 	}
-	if ss := List(0); len(ss) != 1 || ss[0].Tokens != (Tokens{120, 20, 80, 0, 0}) {
+	if ss := List(0); len(ss) != 1 || ss[0].Tokens != (store.Tokens{Input: 120, Output: 20, CacheRead: 80, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("summary: %+v", ss)
 	}
 }
@@ -258,14 +260,14 @@ func TestCodexUsageRealCheckpointPairs(t *testing.T) {
 			if len(cs) != 2 {
 				t.Fatalf("calls: %+v", cs)
 			}
-			var total Tokens
+			var total store.Tokens
 			for _, c := range cs {
-				total.add(c.Tokens)
+				total.Add(c.Tokens)
 				if c.ResponseID == "" || c.RequestID != "" {
 					t.Fatalf("identity: %+v", c)
 				}
 			}
-			if total != (Tokens{4515, 1084, 299776, 0, 0}) {
+			if total != (store.Tokens{Input: 4515, Output: 1084, CacheRead: 299776, CacheWrite: 0, CacheWrite1h: 0}) {
 				t.Fatal(total)
 			}
 			if cs[0].Time.Format(time.RFC3339Nano) != "2026-10-03T08:49:56.408Z" || cs[1].Time.Format(time.RFC3339Nano) != "2026-10-03T08:49:31.433Z" {
@@ -317,7 +319,7 @@ func TestCodexUsageNamedZeroAndEqualUsageRemainDistinct(t *testing.T) {
 	lines := append(cxTurnLines(0, "t1", "gpt-6-astra", "high"), cxRecordLine(1, "a", u, u), cxRecordLine(2, "b", twice, u), cxRecordLine(3, "z", twice, zero), cxRecordLine(1, "a", u, u))
 	codexUsageLog(t, lines)
 	got := Calls(time.Time{})
-	if len(got) != 3 || got[0].ResponseID != "z" || !got[0].Tokens.zero() {
+	if len(got) != 3 || got[0].ResponseID != "z" || !got[0].Tokens.Zero() {
 		t.Fatal(got)
 	}
 }
@@ -346,14 +348,14 @@ func TestCodexUsageUnpairedCountKeepsLegacyDelta(t *testing.T) {
 	lines := append(cxTurnLines(0, "t1", "gpt-6-astra", "high"), cxRecordLine(1, "a", u, u), tokenCountLine(2, u, u), tokenCountLine(3, tripled, "null"))
 	codexUsageLog(t, lines)
 	cs := Calls(time.Time{})
-	if len(cs) != 2 || cs[0].Tokens != spent(mustCXUsage(t, twice).raw()) {
+	if len(cs) != 2 || cs[0].Tokens != spent(mustCXUsage(t, twice).Raw()) {
 		t.Fatal(cs)
 	}
 }
 
-func mustCXUsage(t *testing.T, text string) cxUsage {
+func mustCXUsage(t *testing.T, text string) store.CxUsage {
 	t.Helper()
-	var usage cxUsage
+	var usage store.CxUsage
 	if err := json.Unmarshal([]byte(text), &usage); err != nil {
 		t.Fatal(err)
 	}
@@ -388,11 +390,11 @@ func TestCodexUsageNoLastBaselineAndLegacyReset(t *testing.T) {
 
 func TestCodexUsageSummaryCloneAndJSON(t *testing.T) {
 	u := cxUse(100, 40, 0, 10, 2)
-	s := &state{}
+	s := &store.State{}
 	for _, l := range append(cxTurnLines(0, "t1", "gpt-6-astra", "high"), cxRecordLine(1, "a", u, u)) {
 		codexLine(s, []byte(l), true)
 	}
-	c := s.clone()
+	c := s.Clone()
 	codexLine(c, []byte(cxRecordLine(2, "b", cxUse(200, 80, 0, 20, 4), u)), true)
 	if len(s.Codex.Entries) != 1 || len(c.Codex.Entries) != 2 {
 		t.Fatal("clone shared contributions")
@@ -401,7 +403,7 @@ func TestCodexUsageSummaryCloneAndJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var restored state
+	var restored store.State
 	if err = json.Unmarshal(b, &restored); err != nil {
 		t.Fatal(err)
 	}
@@ -535,10 +537,10 @@ func TestCodexUsageForkReplayCountsOnlyLast(t *testing.T) {
 		t.Fatal(err)
 	}
 	codexUsageLog(t, strings.Split(strings.TrimSpace(string(b)), "\n"))
-	want := Tokens{Input: 75721 - 72448, Output: 1201, CacheRead: 72448}
-	var total Tokens
+	want := store.Tokens{Input: 75721 - 72448, Output: 1201, CacheRead: 72448}
+	var total store.Tokens
 	for _, c := range Calls(time.Time{}) {
-		total.add(c.Tokens)
+		total.Add(c.Tokens)
 	}
 	if total != want {
 		t.Fatalf("calls booked %+v, want %+v", total, want)

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestCallsReuseSavedIndexAndContinue(t *testing.T) {
@@ -70,7 +72,7 @@ func TestCallsDoNotInflateSessionIndex(t *testing.T) {
 	path := filepath.Join(d.claude, "projects", "-p", "sess1.jsonl")
 	writeLines(t, path, claudeMsg("m1", "claude-sonnet-5", 1, 2, 3, 4, 1))
 	List(0)
-	kept := cache[path]
+	kept := store.Cache[path]
 	if len(callCache) != 0 {
 		t.Fatal("session list loaded request details")
 	}
@@ -79,7 +81,7 @@ func TestCallsDoNotInflateSessionIndex(t *testing.T) {
 	Calls(time.Time{})
 	Saved()
 	after, _ := os.ReadFile(CachePath())
-	if cache[path] != kept || !reflect.DeepEqual(before, after) {
+	if store.Cache[path] != kept || !reflect.DeepEqual(before, after) {
 		t.Fatal("request scan rewrote the summary index")
 	}
 	Reset()

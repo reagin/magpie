@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func zoneSet(t *testing.T, name string) {
@@ -36,15 +37,15 @@ func TestSessionDaysFollowTheTimeZoneSetting(t *testing.T) {
 	}
 	theirs := at.In(loc).Format(time.DateOnly)
 	t.Cleanup(func() { zoneSet(t, "") })
-	replies := func(s *state, date string) int {
-		if d := s.Days.of(date); d != nil {
+	replies := func(s *store.State, date string) int {
+		if d := s.Days.Of(date); d != nil {
 			return d.Replies
 		}
 		return 0
 	}
-	parse := func() *state {
-		s := &state{}
-		claudeLine(s, claudeUsageLine(at, "a", "req-a", "m", Tokens{10, 2, 0, 0, 0}, "", false), true)
+	parse := func() *store.State {
+		s := &store.State{}
+		claudeLine(s, claudeUsageLine(at, "a", "req-a", "m", store.Tokens{Input: 10, Output: 2, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}, "", false), true)
 		return s
 	}
 	zoneSet(t, "")
@@ -60,11 +61,11 @@ func TestSessionDaysFollowTheTimeZoneSetting(t *testing.T) {
 	if replies(s, theirs) != 1 || replies(s, mine) != 0 {
 		t.Errorf("set to %s: the reply is not %s's", name, theirs)
 	}
-	if d := dateOf(at); d != theirs {
+	if d := store.DateOf(at); d != theirs {
 		t.Errorf("dateOf = %s, want %s", d, theirs)
 	}
 	zoneSet(t, "")
-	if d := dateOf(at); d != mine || zone() != before {
+	if d := store.DateOf(at); d != mine || zone() != before {
 		t.Errorf("unset again: dateOf = %s, zone %s; want the computer's", d, zone())
 	}
 }

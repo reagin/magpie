@@ -6,42 +6,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
-
-// Whole is a conversation summed whole: the session and every subagent
-// under it that is a session of its own, at any depth. Codex runs each
-// subagent (spawn_agent, Ultra's) as a thread of its own, a rollout whose
-// session_meta names the thread that started it (source.subagent.
-// thread_spawn.parent_thread_id, Session.ParentSession). Its row showed
-// the lead thread's spend alone, a few billion cache reads short of the
-// conversation with 86 subagents (shangyuan0818 on X). Subagents kept in
-// the session's own files (Claude Code's, Qoder's, OpenCode's, Kimi
-// Code's, agy's, Grok's, Droid's, dsh's, Pi's, WorkBuddy's) are counted
-// in the session already, and a Claude branch (role "branch") is a
-// conversation of its own, not one the session started: neither is
-// summed here.
-//
-// It is what a list shows for the session; the session's own Tokens,
-// Cost and Models stay its own, and nothing that counts a day, a folder
-// or the overview reads it: each subagent's calls are counted there once,
-// as its own session's.
-type Whole struct {
-	Tokens
-	Cost     float64 `json:"cost"`
-	Unpriced int     `json:"unpriced"`
-	Models   []Model `json:"models"`
-	// Subagents is how many sessions were summed in beside its own
-	Subagents int `json:"subagents"`
-}
-
-// Conversation is what a list shows the session spent: Whole when it has
-// subagents that are sessions of their own, else its own.
-func (s Session) Conversation() Whole {
-	if s.Whole != nil {
-		return *s.Whole
-	}
-	return Whole{Tokens: s.Tokens, Cost: s.Cost, Unpriced: s.Unpriced, Models: s.Models}
-}
 
 // wholeDepth is how deep a chain of subagents is followed: Codex's own
 // limit (agents.max_depth) is far under it, and a longer chain is a loop
@@ -53,7 +20,7 @@ const wholeDepth = 64
 // id, on the same agent and computer), and takes it off every other. A
 // subagent's own subagents are summed into it and into the session over
 // it. A session is counted once in a Whole however its parents loop.
-func rollUp(n int, at func(int) *Session) {
+func rollUp(n int, at func(int) *store.Session) {
 	type key struct{ agent, wsl, id string }
 	byID := make(map[key]int, n)
 	for i := range n {
@@ -97,24 +64,24 @@ func rollUp(n int, at func(int) *Session) {
 			continue
 		}
 		s := at(p)
-		w := &Whole{Subagents: len(under)}
-		models := map[string]*Model{}
+		w := &store.Whole{Subagents: len(under)}
+		models := map[string]*store.Model{}
 		for _, i := range append([]int{p}, under...) {
 			o := at(i)
-			w.add(o.Tokens)
+			w.Add(o.Tokens)
 			w.Cost += o.Cost
 			for _, m := range o.Models {
 				t := models[m.Model]
 				if t == nil {
-					t = &Model{Model: m.Model}
+					t = &store.Model{Model: m.Model}
 					models[m.Model] = t
 				}
-				t.add(m.Tokens)
+				t.Add(m.Tokens)
 				t.Cost += m.Cost
 				t.Priced = t.Priced || m.Priced
 			}
 		}
-		w.Models = make([]Model, 0, len(models))
+		w.Models = make([]store.Model, 0, len(models))
 		for _, name := range slices.Sorted(maps.Keys(models)) {
 			w.Models = append(w.Models, *models[name])
 			if !models[name].Priced {
@@ -130,13 +97,13 @@ func rollUp(n int, at func(int) *Session) {
 }
 
 // rollUpSessions is rollUp over a list.
-func rollUpSessions(out []Session) {
-	rollUp(len(out), func(i int) *Session { return &out[i] })
+func rollUpSessions(out []store.Session) {
+	rollUp(len(out), func(i int) *store.Session { return &out[i] })
 }
 
 // rollUpManaged is rollUp over the management page's list.
 func rollUpManaged(out []Managed) {
-	rollUp(len(out), func(i int) *Session { return &out[i].Session })
+	rollUp(len(out), func(i int) *store.Session { return &out[i].Session })
 }
 
 // tops gives each of n sessions the one whose conversation it is part of:
@@ -183,9 +150,9 @@ func tops(n int, of func(int) (key, parent string)) []int {
 // sessionKey and sessionParent are a listed session's, for tops: the
 // parent only for a subagent that is a session of its own, linked as
 // rollUp links it, by agent, WSL distro and id.
-func sessionKey(s *Session) string { return s.Agent + "\x00" + s.WSL + "\x00" + s.ID }
+func sessionKey(s *store.Session) string { return s.Agent + "\x00" + s.WSL + "\x00" + s.ID }
 
-func sessionParent(s *Session) string {
+func sessionParent(s *store.Session) string {
 	if s.Role != codexRoleSubagent || s.ParentSession == "" {
 		return ""
 	}
@@ -198,7 +165,7 @@ func sessionParent(s *Session) string {
 // subagent is part of its session (shangyuan0818 on X: the Sessions page's
 // agent and folder counts said a Codex conversation with 86 subagents was
 // 87 sessions).
-func CountConversations(n int, at func(int) *Session) int {
+func CountConversations(n int, at func(int) *store.Session) int {
 	c := 0
 	for i, top := range tops(n, func(i int) (string, string) { s := at(i); return sessionKey(s), sessionParent(s) }) {
 		if top == i {
@@ -213,7 +180,7 @@ func CountConversations(n int, at func(int) *Session) int {
 // the conversation over it when that one is in list, where its row shows
 // it summed in (Whole). One whose conversation isn't in list (a search
 // found it alone) stays.
-func Conversations(list []Session) []Session {
+func Conversations(list []store.Session) []store.Session {
 	t := tops(len(list), func(i int) (string, string) { return sessionKey(&list[i]), sessionParent(&list[i]) })
 	n := 0
 	for i, top := range t {
@@ -224,7 +191,7 @@ func Conversations(list []Session) []Session {
 	if n == len(list) {
 		return list
 	}
-	out := make([]Session, 0, n)
+	out := make([]store.Session, 0, n)
 	for i, top := range t {
 		if top == i {
 			out = append(out, list[i])
@@ -235,11 +202,11 @@ func Conversations(list []Session) []Session {
 
 // SumModelEffort adds the rows of several threads up by model and effort,
 // in that order; a sum is priced when each row in it is.
-func SumModelEffort(rows ...[]ModelEffort) []ModelEffort {
-	var out []ModelEffort
+func SumModelEffort(rows ...[]store.ModelEffort) []store.ModelEffort {
+	var out []store.ModelEffort
 	for _, rs := range rows {
 		for _, r := range rs {
-			i, ok := slices.BinarySearchFunc(out, r, func(a, b ModelEffort) int {
+			i, ok := slices.BinarySearchFunc(out, r, func(a, b store.ModelEffort) int {
 				return cmp.Or(strings.Compare(a.Model, b.Model), strings.Compare(a.Effort, b.Effort))
 			})
 			if !ok {
@@ -247,7 +214,7 @@ func SumModelEffort(rows ...[]ModelEffort) []ModelEffort {
 				continue
 			}
 			o := &out[i]
-			o.Tokens.add(r.Tokens)
+			o.Tokens.Add(r.Tokens)
 			o.Reasoning += r.Reasoning
 			o.Cost += r.Cost
 			o.Priced = o.Priced && r.Priced

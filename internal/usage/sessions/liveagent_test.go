@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // putLiveAgent writes a K-brain session.jsonl under root's sessions, at
@@ -93,7 +95,7 @@ func TestLiveAgentSessions(t *testing.T) {
 	if !a.Start.Equal(at("2026-11-01T10:00:00Z")) || !a.Last.Equal(at("2026-11-02T12:00:00Z")) {
 		t.Errorf("the issue's session ran %v to %v", a.Start, a.Last)
 	}
-	if got := model(a, "glm-5.1").Tokens; got != (Tokens{Input: 12786068 - 12455808, Output: 103572, CacheRead: 12455808}) {
+	if got := model(a, "glm-5.1").Tokens; got != (store.Tokens{Input: 12786068 - 12455808, Output: 103572, CacheRead: 12455808}) {
 		t.Errorf("the issue's tokens = %+v", got)
 	}
 	if !a.Transcript {
@@ -109,7 +111,7 @@ func TestLiveAgentSessions(t *testing.T) {
 	}
 	// replies 200+800 in, 100+100 out, 1000 read; the compaction's call
 	// 1000/100 and the subagent's 500/50 on top
-	if got := model(b, "glm-5.1").Tokens; got != (Tokens{Input: 2500, Output: 350, CacheRead: 1000}) {
+	if got := model(b, "glm-5.1").Tokens; got != (store.Tokens{Input: 2500, Output: 350, CacheRead: 1000}) {
 		t.Errorf("abc123 tokens = %+v", got)
 	}
 
@@ -117,7 +119,7 @@ func TestLiveAgentSessions(t *testing.T) {
 	if f.Title != "Parser fix (fork)" || !f.Start.Equal(at("2026-11-03T10:00:00Z")) {
 		t.Errorf("fork1: %+v", f)
 	}
-	if got := model(f, "glm-5.1").Tokens; got != (Tokens{Input: 400, Output: 40}) {
+	if got := model(f, "glm-5.1").Tokens; got != (store.Tokens{Input: 400, Output: 40}) {
 		t.Errorf("fork1 tokens = %+v, want only its own reply's", got)
 	}
 
@@ -149,12 +151,12 @@ func TestLiveAgentSessions(t *testing.T) {
 	if len(sum.Days) != 2 {
 		t.Errorf("abc123 days %v, want 11-01 and 11-02", sum.Days)
 	}
-	if sum.Tokens != (Tokens{Input: 2500, Output: 350, CacheRead: 1000}) {
+	if sum.Tokens != (store.Tokens{Input: 2500, Output: 350, CacheRead: 1000}) {
 		t.Errorf("abc123 stats tokens %+v", sum.Tokens)
 	}
 	day1 := statsAt(1, time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC))
 	for _, x := range day1.Sessions {
-		if x.Agent == "liveagent" && x.ID == "abc123" && x.Tokens != (Tokens{Input: 200, Output: 100, CacheRead: 1000}) {
+		if x.Agent == "liveagent" && x.ID == "abc123" && x.Tokens != (store.Tokens{Input: 200, Output: 100, CacheRead: 1000}) {
 			t.Errorf("abc123 on 11-01: %+v, want its first reply's", x.Tokens)
 		}
 	}

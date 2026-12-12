@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // WorkBuddy's calls, read from the same lines its session summary is
@@ -33,7 +34,7 @@ import (
 // Nothing in this path reads a file's main — that is the Sessions page's own
 // mark for a session's file rather than a subagent's — so it is left as
 // workbuddyFiles set it.
-func workbuddyCallFiles() []file {
+func workbuddyCallFiles() []store.File {
 	return workbuddyFiles()
 }
 
@@ -42,7 +43,7 @@ func workbuddyCallFiles() []file {
 // files, the same providerData.usage on a reply's function_call and assistant
 // message lines, and the same models.json, so its calls are read as
 // WorkBuddy's are, from its own folder.
-func codebuddyCallFiles() []file {
+func codebuddyCallFiles() []store.File {
 	return codebuddyFiles()
 }
 
@@ -191,9 +192,9 @@ type buddyCallCarry struct {
 	gateway           map[string]bool
 }
 
-func buddyCallsBegin(st *callFile, f file) {
-	st.Session = strings.TrimPrefix(f.key, f.agent+":")
-	sum, ids := buddyGatewayIDs(buddyDir(f.agent))
+func buddyCallsBegin(st *callFile, f store.File) {
+	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
+	sum, ids := buddyGatewayIDs(buddyDir(f.Agent))
 	st.Buddy = &buddyCallCarry{ModelsStamp: sum, gateway: ids}
 }
 
@@ -247,36 +248,36 @@ func buddyCallLine(st *callFile, b []byte) {
 // workbuddyCall is a line's providerData.usage as a call: the reply's model,
 // its tokens (input with the cache read and written taken out of it, as its
 // summary counts them) and the time it was written.
-func workbuddyCall(st *callFile, l wbLine, b []byte) (Call, bool) {
+func workbuddyCall(st *callFile, l wbLine, b []byte) (store.Call, bool) {
 	// a call made to magpie's gateway is the gateway's record to keep, not
 	// this one's: see workbuddyGateway
 	if buddyGatewayCall(st, l.ProviderData.RequestModel) {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	u := l.ProviderData.Usage
 	if u == nil {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	t := numTS(b)
 	if t.IsZero() {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	in, out := cmp.Or(u.Input, u.OldInput), cmp.Or(u.Output, u.OldOutput)
 	read := u.InputDetails.sum("cached_tokens") + u.OldDetails.sum("cached_tokens")
 	write := cmp.Or(u.CacheWrite, u.OldCacheWrite)
-	c := Call{
+	c := store.Call{
 		Agent:   st.Agent,
 		Time:    t,
 		Session: st.Session,
 		Model:   st.str(cmp.Or(l.ProviderData.Model, l.ProviderData.RequestModel)),
 		Msg:     st.str(l.ProviderData.MessageID),
-		Tokens:  Tokens{Input: max(0, in-read-write), Output: out, CacheRead: read, CacheWrite: write},
+		Tokens:  store.Tokens{Input: max(0, in-read-write), Output: out, CacheRead: read, CacheWrite: write},
 	}
 	if c.Session == "" {
 		c.Session = st.str(l.SessionID)
 	}
-	if c.Tokens.zero() {
-		return Call{}, false
+	if c.Tokens.Zero() {
+		return store.Call{}, false
 	}
 	return c, true
 }

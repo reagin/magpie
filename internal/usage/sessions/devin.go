@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Devin CLI's sessions on the Sessions page, in its search and in the
@@ -30,7 +31,7 @@ import (
 // (what a tool answered, a compaction's summary), so none is guessed at.
 
 // devinFiles are Devin's sessions as the Sessions page lists them.
-func devinFiles() []file { return devinCallFiles() }
+func devinFiles() []store.File { return devinCallFiles() }
 
 // devinChat is a chat_message, what a session's read needs.
 type devinChat struct {
@@ -127,32 +128,32 @@ func devinEach(msgs [][]byte, fn func(m devinChat, raw []byte) bool) {
 
 // parseDevin reads a session whole: a database's rows are no file to read
 // on from, and Devin's log is read whole for its calls too.
-func parseDevin(f file) *state {
-	s := &state{Size: f.size, Mod: f.mod.UnixNano(), ID: strings.TrimPrefix(f.key, "devin:")}
-	cwd, named, msgs, ok := devinSession(f.path)
+func parseDevin(f store.File) *store.State {
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), ID: strings.TrimPrefix(f.Key, "devin:")}
+	cwd, named, msgs, ok := devinSession(f.Path)
 	if !ok {
 		return s
 	}
-	s.Cwd, s.own().Named = cwd, title(named)
+	s.Cwd, s.Own().Named = cwd, store.Title(named)
 	st := &callFile{Agent: "devin", Session: s.ID}
 	counted := map[string]bool{} // the request_ids whose tokens are in
 	devinEach(msgs, func(m devinChat, raw []byte) bool {
 		at := m.at()
-		s.saw(at, f.main)
+		s.Saw(at, f.Main)
 		switch m.Role {
 		case "user":
 			text := m.text()
 			if !m.Metadata.UserInput || strings.TrimSpace(text) == "" {
 				return true
 			}
-			s.day(dateOf(at)).Prompts++
+			s.Day(store.DateOf(at)).Prompts++
 			if s.Title == "" {
-				s.Title = title(text)
+				s.Title = store.Title(text)
 			}
 		case "assistant":
-			s.day(dateOf(at)).Replies++
+			s.Day(store.DateOf(at)).Replies++
 			for _, c := range m.Tools {
-				s.tool(at, c.Name, "")
+				s.Tool(at, c.Name, "")
 			}
 			var dm devinMessage
 			if json.Unmarshal(raw, &dm) != nil {
@@ -161,7 +162,7 @@ func parseDevin(f file) *state {
 			// a request's tokens once, whichever of its messages says them
 			if c, ok := devinCall(st, dm); ok && !counted[c.Msg] {
 				counted[c.Msg] = true
-				s.useAt(c.Time, c.Model, c.Tokens)
+				s.UseAt(c.Time, c.Model, c.Tokens)
 			}
 		}
 		return true
@@ -172,7 +173,7 @@ func parseDevin(f file) *state {
 // devinTranscript is a session's conversation: what the user typed, and
 // the agent's words and tool calls. A user message Devin wrote itself is
 // context.
-func devinTranscript(path string, add func(bool, Part) bool) error {
+func devinTranscript(path string, add func(bool, store.Part) bool) error {
 	_, _, msgs, ok := devinSession(path)
 	if !ok {
 		return errors.New("devin: the session couldn't be read")
@@ -199,7 +200,7 @@ func devinTranscript(path string, add func(bool, Part) bool) error {
 				}
 			}
 			for _, c := range m.Tools {
-				if !add(false, Part{Role: "assistant", Kind: "tool_use", Name: c.Name, Text: pretty(c.Args), Model: model}) {
+				if !add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: c.Name, Text: pretty(c.Args), Model: model}) {
 					return false
 				}
 			}

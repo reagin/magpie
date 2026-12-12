@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex lists, in its history and its resume picker, only the sessions made
@@ -74,7 +75,7 @@ func codexMetaProvider(path string) string {
 // provider it uses now (codex-rs thread-store, read_thread_from_rollout_path),
 // and its row in the state database as on the one backfill found then.
 func codexMetaNames(path string) (provider string, ok bool) {
-	r, err := openLines(path)
+	r, err := store.OpenLines(path)
 	if err != nil {
 		return "", false
 	}
@@ -90,21 +91,6 @@ func codexMetaNames(path string) (provider string, ok bool) {
 		}
 	}
 	return "", false
-}
-
-// codexHomeOf is the Codex folder a rollout is kept in: the one holding its
-// sessions or archived_sessions folder.
-func codexHomeOf(path string) string {
-	for d := filepath.Dir(path); ; {
-		up := filepath.Dir(d)
-		if up == d {
-			return ""
-		}
-		if b := filepath.Base(d); b == "sessions" || b == "archived_sessions" {
-			return up
-		}
-		d = up
-	}
 }
 
 // codexConfig is what of a Codex folder's config.toml says where sessions
@@ -164,7 +150,7 @@ func codexStateDBs(home string) []string {
 
 // codexProviders fills in each Codex session's provider, and the one its
 // Codex uses now: read from the file once, then kept in the cache.
-func codexProviders(out []Managed, groups map[string][]file) {
+func codexProviders(out []Managed, groups map[string][]store.File) {
 	homes := map[string]string{}
 	paged := map[string]map[string]string{}
 	filled := false
@@ -174,26 +160,26 @@ func codexProviders(out []Managed, groups map[string][]file) {
 			continue
 		}
 		fs := groups["codex:"+m.ID]
-		var main *file
+		var main *store.File
 		for j := range fs {
-			if fs[j].main && (main == nil || fs[j].path == m.Path) {
+			if fs[j].Main && (main == nil || fs[j].Path == m.Path) {
 				main = &fs[j]
 			}
 		}
 		if main == nil {
 			continue
 		}
-		st := cache[main.path]
+		st := store.Cache[main.Path]
 		if st != nil && st.Provider == "" {
-			st.Provider = codexMetaProvider(main.path)
+			st.Provider = codexMetaProvider(main.Path)
 			filled = filled || st.Provider != ""
 		}
 		if st != nil {
 			m.Provider = st.Provider
 		} else {
-			m.Provider = codexMetaProvider(main.path)
+			m.Provider = codexMetaProvider(main.Path)
 		}
-		home := codexHomeOf(main.path)
+		home := store.CodexHomeOf(main.Path)
 		if _, ok := homes[home]; !ok {
 			homes[home] = CodexProviderIn(home)
 			paged[home] = codexPagedProviders(home)
@@ -298,22 +284,22 @@ func MoveCodexProvider(id, to string) (CodexMove, error) {
 	if !codexProviderRe.MatchString(to) {
 		return CodexMove{}, fmt.Errorf("%q isn't a provider id", to)
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.Lock()
+	defer store.ChangeMu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	all := allFiles()
-	groups := byKey(all, func(f *file) bool { return f.agent == "codex" })
-	var mine []file
+	groups := byKey(all, func(f *store.File) bool { return f.Agent == "codex" })
+	var mine []store.File
 	for _, f := range all {
-		if f.agent == "codex" {
+		if f.Agent == "codex" {
 			mine = append(mine, f)
 		}
 	}
 	refresh(mine, all)
-	var fs []file
+	var fs []store.File
 	price, titles := pricer(), codexTitleOf()
 	for _, g := range groups {
 		if one, _ := assembleListed(g, price, titles); one.ID == id && !one.ReadOnly {
@@ -323,7 +309,7 @@ func MoveCodexProvider(id, to string) (CodexMove, error) {
 	}
 	var paths []string
 	for _, f := range fs {
-		for _, p := range []string{f.path, rolloutTwin(f.path)} {
+		for _, p := range []string{f.Path, rolloutTwin(f.Path)} {
 			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && !contains(paths, p) {
 				paths = append(paths, p)
 			}
@@ -336,7 +322,7 @@ func MoveCodexProvider(id, to string) (CodexMove, error) {
 }
 
 // moveCodexPaths moves one Codex thread, whose files are paths, to the
-// provider to, as MoveCodexProvider says; storeMu and mu are held. auto
+// provider to, as MoveCodexProvider says; store.ChangeMu and mu are held. auto
 // is a move no one asked for by hand (a budgeted one of a whole
 // history), whose copy pruneProviderTrash takes away in time.
 func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (CodexMove, error) {
@@ -347,7 +333,7 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 	}
 	var homes []string
 	for _, p := range paths {
-		if h := codexHomeOf(p); !contains(homes, h) {
+		if h := store.CodexHomeOf(p); !contains(homes, h) {
 			homes = append(homes, h)
 		}
 	}
@@ -406,7 +392,7 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 			}
 		}
 		for _, p := range paths {
-			delete(cache, p)
+			delete(store.Cache, p)
 		}
 		saveCache()
 	}
@@ -425,7 +411,7 @@ func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (Co
 		}
 	}
 	for _, p := range paths {
-		delete(cache, p)
+		delete(store.Cache, p)
 	}
 	saveCache()
 	for _, home := range homes {
@@ -781,10 +767,10 @@ func moveCodexThreadIDs(home, from, to string, ids []string, budget int64) (move
 	if len(ids) == 0 {
 		return nil, false, nil
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.Lock()
+	defer store.ChangeMu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	if budget > 0 {
 		pruneProviderTrash(time.Now())
@@ -923,19 +909,19 @@ func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64
 					continue
 				}
 				path = filepath.Clean(path)
-				if !filepath.IsAbs(path) || !strings.Contains(filepath.Base(path), id) || !sameDir(codexHomeOf(path), home) {
+				if !filepath.IsAbs(path) || !strings.Contains(filepath.Base(path), id) || !sameDir(store.CodexHomeOf(path), home) {
 					continue
 				}
 				// packed: the plain file gone, the .zst there and on
 				// from; or, packedOnly not, the plain file on from. A
 				// file that names no provider (an old Codex's) is on the
 				// one its row names: its row is its move
-				plain, _ := strings.CutSuffix(path, zstSuffix)
+				plain, _ := strings.CutSuffix(path, store.ZstSuffix)
 				if fi, err := os.Lstat(plain); err == nil {
 					if packedOnly || !fi.Mode().IsRegular() || !metaOn(plain, from) {
 						continue
 					}
-				} else if fi, err := os.Lstat(plain + zstSuffix); err != nil || !fi.Mode().IsRegular() || !metaOn(plain+zstSuffix, from) {
+				} else if fi, err := os.Lstat(plain + store.ZstSuffix); err != nil || !fi.Mode().IsRegular() || !metaOn(plain+store.ZstSuffix, from) {
 					continue
 				}
 				ids = append(ids, id)
@@ -993,7 +979,7 @@ func keptCopy(from, to string) error {
 // that names no provider (a subagent's segment, an old Codex's) is left as
 // it is too, so moving back gives the file it was.
 func setMetaProvider(line []byte, to string) ([]byte, bool) {
-	if !bytes.Contains(line[:min(len(line), 1024)], cxMeta) || gjson.GetBytes(line, "type").String() != "session_meta" {
+	if !bytes.Contains(line[:min(len(line), 1024)], store.CxMeta) || gjson.GetBytes(line, "type").String() != "session_meta" {
 		return line, false
 	}
 	r := gjson.GetBytes(line, "payload.model_provider")
@@ -1018,7 +1004,7 @@ func rewriteCodexProvider(path, to string) (changed, kept bool, err error) {
 	if err != nil {
 		return false, false, err
 	}
-	in, err := openLines(path)
+	in, err := store.OpenLines(path)
 	if err != nil {
 		return false, false, err
 	}
@@ -1036,7 +1022,7 @@ func rewriteCodexProvider(path, to string) (changed, kept bool, err error) {
 	}()
 	var w io.Writer = tmp
 	var z *zstd.Encoder
-	if packed(path) {
+	if store.Packed(path) {
 		if z, err = zstd.NewWriter(tmp); err != nil {
 			return false, false, err
 		}
@@ -1170,10 +1156,10 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.Lock()
+	defer store.ChangeMu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	var moved []string
 	var first error
@@ -1185,7 +1171,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 	now := time.Now()
 	for _, r := range rows {
 		path := filepath.Clean(r.path)
-		if !filepath.IsAbs(path) || packed(path) || !strings.Contains(filepath.Base(path), r.id) || !sameDir(codexHomeOf(path), home) {
+		if !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !sameDir(store.CodexHomeOf(path), home) {
 			continue
 		}
 		fi, err := os.Lstat(path)
@@ -1193,7 +1179,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 			continue
 		}
 		// a packed twin beside it: Codex is packing it now
-		if _, err := os.Lstat(path + zstSuffix); err == nil {
+		if _, err := os.Lstat(path + store.ZstSuffix); err == nil {
 			continue
 		}
 		ok, err := relabelHead(path, from, to, fi.ModTime())
@@ -1204,7 +1190,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 		if !ok {
 			continue
 		}
-		delete(cache, path)
+		delete(store.Cache, path)
 		if _, err := moveCodexThread(r.db, r.id, to); err != nil {
 			fail(fmt.Errorf("thread %s: the file moved, but Codex's %s didn't: %w", r.id, filepath.Base(r.db), err))
 			continue
@@ -1537,7 +1523,7 @@ func RetagLoadedCodexThreadsBut(home, from, to string, keep func(id string) bool
 				continue
 			}
 			path := filepath.Clean(r.path)
-			if len(from) != len(to) || !filepath.IsAbs(path) || packed(path) || !strings.Contains(filepath.Base(path), r.id) || !sameDir(codexHomeOf(path), home) {
+			if len(from) != len(to) || !filepath.IsAbs(path) || store.Packed(path) || !strings.Contains(filepath.Base(path), r.id) || !sameDir(store.CodexHomeOf(path), home) {
 				continue
 			}
 			fi, err := os.Lstat(path)

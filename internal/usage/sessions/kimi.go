@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kimi Code's sessions (#1913, infinitr0us; the reader follows ggbdpq's
@@ -58,25 +60,25 @@ import (
 // session migrated from the Python kimi-cli (a ses_* folder) is read too.
 // state.json is part of the main file, so a title changed there reads the
 // session again.
-func kimiFilesIn(sessions string) []file {
+func kimiFilesIn(sessions string) []store.File {
 	if !Reads("kimi") {
 		return nil
 	}
 	paths, _ := SessionGlob(filepath.Join(sessions, "*", "*", "agents", "*", "wire.jsonl"))
-	var out []file
+	var out []store.File
 	for _, p := range paths {
 		agentDir := filepath.Dir(p)
 		dir := filepath.Dir(filepath.Dir(agentDir))
-		f := file{agent: "kimi", key: "kimi:" + filepath.Base(dir), path: p, main: filepath.Base(agentDir) == "main"}
-		if !stat(&f) {
+		f := store.File{Agent: "kimi", Key: "kimi:" + filepath.Base(dir), Path: p, Main: filepath.Base(agentDir) == "main"}
+		if !store.Stat(&f) {
 			continue
 		}
-		if f.main {
-			m := file{path: filepath.Join(dir, "state.json")}
-			if stat(&m) {
-				f.size += m.size
-				if m.mod.After(f.mod) {
-					f.mod = m.mod
+		if f.Main {
+			m := store.File{Path: filepath.Join(dir, "state.json")}
+			if store.Stat(&m) {
+				f.Size += m.Size
+				if m.Mod.After(f.Mod) {
+					f.Mod = m.Mod
 				}
 			}
 		}
@@ -86,7 +88,7 @@ func kimiFilesIn(sessions string) []file {
 }
 
 // kimiFiles are Kimi Code's sessions on this computer.
-func kimiFiles() []file { return kimiFilesIn(kimiSessions()) }
+func kimiFiles() []store.File { return kimiFilesIn(kimiSessions()) }
 
 // kimiState is what state.json says of a session.
 type kimiState struct {
@@ -199,48 +201,38 @@ var (
 	kimiCounts = [][]byte{kimiUsageRecord, []byte(`"turn.prompt"`), []byte(`"step.end"`), []byte(`"tool.call"`)}
 )
 
-// kimiCarry is what a read of a Kimi Code wire file carries on with:
-// where it read to, what of state.json its records were counted under,
-// and the time before which a fork's records are its source's.
-type kimiCarry struct {
-	Tail    *tail     `json:"tail,omitempty"`
-	Created time.Time `json:"created,omitzero"`
-	Forked  bool      `json:"forked,omitempty"`
-	Since   time.Time `json:"since,omitzero"`
-}
-
 // parseKimi reads one agent's wire file of a session, with the session's
 // state.json for its own. Kimi only appends to a wire file, so one read
 // before is read on from where that read left off; state.json, rewritten
 // as the session goes on, is read again each time. A file cut short or
 // replaced, or a state.json that now says another creation or fork, is
 // read whole again.
-func parseKimi(f file, old *state) *state {
-	var c kimiCarry
+func parseKimi(f store.File, old *store.State) *store.State {
+	var c store.KimiCarry
 	var st kimiState
 	hasSt := false
-	if st, hasSt = kimiStateOf(f.path); hasSt {
+	if st, hasSt = kimiStateOf(f.Path); hasSt {
 		c.Created = kimiTime(st.CreatedAt)
 		c.Forked = st.ForkedFrom != ""
 		if c.Forked {
 			c.Since = c.Created
 		}
 	}
-	fresh := func() *state {
-		s := &state{}
-		if hasSt && f.main {
-			s.saw(c.Created, true)
+	fresh := func() *store.State {
+		s := &store.State{}
+		if hasSt && f.Main {
+			s.Saw(c.Created, true)
 		}
 		return s
 	}
-	var s *state
+	var s *store.State
 	var off int64
-	if o := old; o != nil && o.more().Kimi != nil && o.more().Kimi.Created.Equal(c.Created) && o.more().Kimi.Forked == c.Forked && o.more().Kimi.Tail.holds(f.path) {
-		s, c, off = o.clone(), *o.more().Kimi, o.more().Kimi.Tail.Off
+	if o := old; o != nil && o.More().Kimi != nil && o.More().Kimi.Created.Equal(c.Created) && o.More().Kimi.Forked == c.Forked && o.More().Kimi.Tail.Holds(f.Path) {
+		s, c, off = o.Clone(), *o.More().Kimi, o.More().Kimi.Tail.Off
 	} else {
 		s = fresh()
 	}
-	end, err := scanAt(f.path, off, nil, func(b []byte, _, _ int64) bool {
+	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
 		if c.Forked && bytes.Contains(b, kimiForked) {
 			var r kimiWire
 			if json.Unmarshal(b, &r) == nil && r.Type == "forked" {
@@ -250,25 +242,25 @@ func parseKimi(f file, old *state) *state {
 				return true
 			}
 		}
-		kimiCount(s, b, c.Since, f.main)
+		kimiCount(s, b, c.Since, f.Main)
 		return true
 	})
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.path, end, 0, end)
+		c.Tail = markTail(f.Path, end, 0, end)
 	}
-	s.Size, s.Mod = f.size, f.mod.UnixNano()
-	if hasSt && f.main {
-		s.Cwd = cmp.Or(st.Cwd, st.WorkDir, kimiIndexedWorkDir(f.path))
-		s.own().Custom, s.own().Named = st.names()
-		s.own().Custom, s.own().Named = title(s.more().Custom), title(s.more().Named)
+	s.Size, s.Mod = f.Size, f.Mod.UnixNano()
+	if hasSt && f.Main {
+		s.Cwd = cmp.Or(st.Cwd, st.WorkDir, kimiIndexedWorkDir(f.Path))
+		s.Own().Custom, s.Own().Named = st.names()
+		s.Own().Custom, s.Own().Named = store.Title(s.More().Custom), store.Title(s.More().Named)
 	}
-	s.own().Kimi = &c
+	s.Own().Kimi = &c
 	return s
 }
 
 // kimiCount counts one record of a wire file, none before since.
-func kimiCount(s *state, b []byte, since time.Time, main bool) {
+func kimiCount(s *store.State, b []byte, since time.Time, main bool) {
 	count := false
 	for _, k := range kimiCounts {
 		if bytes.Contains(b, k) {
@@ -284,7 +276,7 @@ func kimiCount(s *state, b []byte, since time.Time, main bool) {
 		}
 		if json.Unmarshal(b, &t) == nil {
 			if at := ms(t.Time); !at.IsZero() && !at.Before(since) {
-				s.saw(at, main)
+				s.Saw(at, main)
 			}
 		}
 		return
@@ -296,18 +288,18 @@ func kimiCount(s *state, b []byte, since time.Time, main bool) {
 	if at.IsZero() || at.Before(since) {
 		return
 	}
-	s.saw(at, main)
+	s.Saw(at, main)
 	switch r.Type {
 	case "usage.record":
 		if u := r.Usage; u != nil && u.InputOther >= 0 && u.Output >= 0 && u.InputCacheRead >= 0 && u.InputCacheCreation >= 0 {
 			model := cmp.Or(strings.TrimPrefix(r.Model, kimiGateway), "kimi")
-			s.useAt(at, model, Tokens{Input: u.InputOther, Output: u.Output, CacheRead: u.InputCacheRead, CacheWrite: u.InputCacheCreation})
+			s.UseAt(at, model, store.Tokens{Input: u.InputOther, Output: u.Output, CacheRead: u.InputCacheRead, CacheWrite: u.InputCacheCreation})
 		}
 	case "turn.prompt":
 		if !main || r.Origin.Kind != "user" {
 			return
 		}
-		s.day(dateOf(at)).Prompts++
+		s.Day(store.DateOf(at)).Prompts++
 		if s.Title == "" {
 			var text []string
 			for _, p := range r.Input {
@@ -315,16 +307,16 @@ func kimiCount(s *state, b []byte, since time.Time, main bool) {
 					text = append(text, p.Text)
 				}
 			}
-			s.Title = title(strings.Join(text, " "))
+			s.Title = store.Title(strings.Join(text, " "))
 		}
 	case "context.append_loop_event":
 		switch r.Event.Type {
 		case "step.end":
 			if main && r.Event.FinishReason == "end_turn" {
-				s.day(dateOf(at)).Replies++
+				s.Day(store.DateOf(at)).Replies++
 			}
 		case "tool.call":
-			s.tool(at, r.Event.Name, "")
+			s.Tool(at, r.Event.Name, "")
 		}
 	}
 }

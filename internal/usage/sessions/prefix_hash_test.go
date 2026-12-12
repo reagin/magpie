@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-// oldPrefixHash is prefixHash as it was, through io.CopyN and written in
+// oldPrefixHash is store.PrefixHash as it was, through io.CopyN and written in
 // full: a stored hash must still match after the change, or every cache
 // is read again.
 func oldPrefixHash(path string, n int64) string {
@@ -46,13 +48,13 @@ func TestPrefixHashUnchangedAndUnbuffered(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range []int64{0, 1, 4095, 4096, 65535, 65536, 65537, 1 << 20, 3 << 20} {
-		if got, want := prefixHash(path, n), parseDigest(oldPrefixHash(path, n)); got != want || got == (digest{}) {
+		if got, want := store.PrefixHash(path, n), store.ParseDigest(oldPrefixHash(path, n)); got != want || got == (store.Digest{}) {
 			t.Fatalf("n=%d: %q, was %q", n, got, want)
 		}
 	}
 	// Past the file's end is unknown, as it was.
 	for _, n := range []int64{3<<20 + 1, 4 << 20} {
-		if got := prefixHash(path, n); got != (digest{}) {
+		if got := store.PrefixHash(path, n); got != (store.Digest{}) {
 			t.Fatalf("n=%d past the end: %q", n, got)
 		}
 		if old := oldPrefixHash(path, n); old != "" {
@@ -60,13 +62,13 @@ func TestPrefixHashUnchangedAndUnbuffered(t *testing.T) {
 		}
 	}
 
-	prefixHash(path, 1<<20)
+	store.PrefixHash(path, 1<<20)
 	var a, z runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&a)
 	const runs = 50
 	for i := 0; i < runs; i++ {
-		prefixHash(path, 1<<20)
+		store.PrefixHash(path, 1<<20)
 	}
 	runtime.ReadMemStats(&z)
 	// io.CopyN's buffers came to 65 KB a call. Under -race the pool drops

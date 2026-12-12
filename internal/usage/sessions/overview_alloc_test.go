@@ -5,6 +5,8 @@ import (
 	"runtime"
 	"testing"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The overview points to the sessions it sums up and copies only the few
@@ -13,7 +15,7 @@ import (
 func TestOverviewCopiesOnlyItsTop(t *testing.T) {
 	st := Stats{From: "2026-10-01", To: "2026-10-28"}
 	for i := range 5000 {
-		st.Sessions = append(st.Sessions, Summary{Key: fmt.Sprint("claude:", i), Agent: "claude", ID: fmt.Sprint(i), Tokens: Tokens{Input: i, Output: 1}, Cost: float64(i), Active: int64(i), Days: []int{i % 28}})
+		st.Sessions = append(st.Sessions, Summary{Key: fmt.Sprint("claude:", i), Agent: "claude", ID: fmt.Sprint(i), Tokens: store.Tokens{Input: i, Output: 1}, Cost: float64(i), Active: int64(i), Days: []int{i % 28}})
 	}
 	st.Overview("", "", "", 8) // the maps' first growth
 	var before, after runtime.MemStats

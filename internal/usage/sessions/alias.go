@@ -3,6 +3,8 @@ package sessions
 import (
 	"slices"
 	"sort"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A session's models are counted under the names the user gave them
@@ -13,11 +15,11 @@ import (
 
 // aliasModels is ms with the models alias names alike made one, the most
 // used first as assembleListed sorts them.
-func aliasModels(ms []Model, alias func(string) string) []Model {
-	if !slices.ContainsFunc(ms, func(m Model) bool { return alias(m.Model) != m.Model }) {
+func aliasModels(ms []store.Model, alias func(string) string) []store.Model {
+	if !slices.ContainsFunc(ms, func(m store.Model) bool { return alias(m.Model) != m.Model }) {
 		return ms
 	}
-	out := make([]Model, 0, len(ms))
+	out := make([]store.Model, 0, len(ms))
 	at := make(map[string]int, len(ms))
 	for _, m := range ms {
 		name := alias(m.Model)
@@ -29,7 +31,7 @@ func aliasModels(ms []Model, alias func(string) string) []Model {
 			continue
 		}
 		o := &out[i]
-		o.Tokens.add(m.Tokens)
+		o.Tokens.Add(m.Tokens)
 		o.Cost += m.Cost
 		o.Priced = o.Priced && m.Priced
 	}
@@ -45,7 +47,7 @@ func aliasModels(ms []Model, alias func(string) string) []Model {
 
 // aliasSession counts s's models under their aliases. When rows merged,
 // Unpriced is the merged rows without a price, as it counted them before.
-func aliasSession(s *Session, alias func(string) string) {
+func aliasSession(s *store.Session, alias func(string) string) {
 	if len(s.Models) == 0 {
 		return
 	}
@@ -107,7 +109,7 @@ func aliasUsage(us []Usage, alias func(string) string) []Usage {
 			continue
 		}
 		o := &out[i]
-		o.Tokens.add(u.Tokens)
+		o.Tokens.Add(u.Tokens)
 		o.Cost += u.Cost
 		o.Priced = o.Priced && u.Priced
 	}
@@ -134,12 +136,12 @@ func aliasNames(names []string, alias func(string) string) []string {
 
 // aliasEffort is a session's model and effort rows with those of one
 // aliased model and effort made one, in the order they first came.
-func aliasEffort(es []ModelEffort, alias func(string) string) []ModelEffort {
-	if !slices.ContainsFunc(es, func(e ModelEffort) bool { return alias(e.Model) != e.Model }) {
+func aliasEffort(es []store.ModelEffort, alias func(string) string) []store.ModelEffort {
+	if !slices.ContainsFunc(es, func(e store.ModelEffort) bool { return alias(e.Model) != e.Model }) {
 		return es
 	}
 	type key struct{ model, effort string }
-	out := make([]ModelEffort, 0, len(es))
+	out := make([]store.ModelEffort, 0, len(es))
 	at := make(map[key]int, len(es))
 	for _, e := range es {
 		e.Model = alias(e.Model)
@@ -151,7 +153,7 @@ func aliasEffort(es []ModelEffort, alias func(string) string) []ModelEffort {
 			continue
 		}
 		o := &out[i]
-		o.Tokens.add(e.Tokens)
+		o.Tokens.Add(e.Tokens)
 		o.Reasoning += e.Reasoning
 		o.Cost += e.Cost
 		o.Priced = o.Priced && e.Priced

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Grok Build's updates.jsonl is a transcript of its session. User, agent
@@ -47,7 +48,7 @@ type grokTranscriptLine struct {
 }
 
 // grokTranscript is readTranscriptOf's Grok Build reader
-func grokTranscript(path string, keep func([]byte) bool, add func(bool, Part) bool) error {
+func grokTranscript(path string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	r := grokTranscriptReader{add: add, more: true, names: map[string]string{}}
 	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		if len(bytes.TrimSpace(b)) == 0 || keep != nil && !keep(b) {
@@ -73,7 +74,7 @@ func grokTranscript(path string, keep func([]byte) bool, add func(bool, Part) bo
 }
 
 type grokTranscriptReader struct {
-	add     func(bool, Part) bool
+	add     func(bool, store.Part) bool
 	more    bool
 	said    bool
 	names   map[string]string
@@ -106,7 +107,7 @@ func (r *grokTranscriptReader) line(u grokTranscriptUpdate) {
 		if in == "" || in == "null" {
 			in = name
 		}
-		r.emit(Part{Role: "assistant", Kind: "tool_use", Name: name, Text: in})
+		r.emit(store.Part{Role: "assistant", Kind: "tool_use", Name: name, Text: in})
 	case "tool_call_update":
 		if !grokToolFinished(u.Status) {
 			return
@@ -114,12 +115,12 @@ func (r *grokTranscriptReader) line(u grokTranscriptUpdate) {
 		r.flush()
 		name := cmp.Or(r.names[u.ToolCallID], u.Meta.Tool.Name, u.Title, u.Kind, "tool")
 		if out := grokToolTranscriptOutput(u.Content, u.RawOutput); out != "" {
-			r.emit(Part{Role: "tool", Kind: "tool_result", Name: name, Text: out})
+			r.emit(store.Part{Role: "tool", Kind: "tool_result", Name: name, Text: out})
 		}
 	case "compaction_checkpoint", "auto_compact_completed":
 		r.flush()
 		if text := strings.TrimSpace(u.Summary); text != "" {
-			r.emit(Part{Role: "user", Kind: "context", Text: "Compaction summary\n\n" + text})
+			r.emit(store.Part{Role: "user", Kind: "context", Text: "Compaction summary\n\n" + text})
 		}
 	case "turn_completed":
 		r.flush()
@@ -143,7 +144,7 @@ func (r *grokTranscriptReader) content(role, kind, name string, context bool, ra
 		switch typ {
 		case "image", "image_url", "input_image":
 			r.flush()
-			r.emit(Part{Role: role, Kind: "image", Name: name, Text: "[image]"})
+			r.emit(store.Part{Role: role, Kind: "image", Name: name, Text: "[image]"})
 		case "", "text", "input_text", "output_text":
 			r.chunk(role, kind, name, context, gjson.GetBytes(block, "text").String())
 		case "content":
@@ -169,7 +170,7 @@ func (r *grokTranscriptReader) flush() {
 	}
 	text := r.pending.String()
 	r.pending.Reset()
-	p := Part{Role: r.role, Kind: r.kind, Name: r.name, Text: text}
+	p := store.Part{Role: r.role, Kind: r.kind, Name: r.name, Text: text}
 	if r.kind == "text" && !r.context {
 		p = textPart(r.role, text)
 	} else if r.context {
@@ -179,7 +180,7 @@ func (r *grokTranscriptReader) flush() {
 	r.role, r.kind, r.name, r.context = "", "", "", false
 }
 
-func (r *grokTranscriptReader) emit(p Part) {
+func (r *grokTranscriptReader) emit(p store.Part) {
 	if !r.more || strings.TrimSpace(p.Text) == "" {
 		return
 	}

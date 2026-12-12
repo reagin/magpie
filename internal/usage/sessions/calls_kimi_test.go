@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #1607 (infinitr0us): Kimi Code's own calls reach the usage ledger. The
@@ -38,8 +40,8 @@ var kimiWant = map[string]kimiTotal{
 	"session_fc16731e-2bfe-4873-a6cb-4b9e73280360": {10, 20888, 317440, 0, 2176},
 }
 
-func kimiCalls() []Call {
-	var out []Call
+func kimiCalls() []store.Call {
+	var out []store.Call
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "kimi" {
 			out = append(out, c)
@@ -48,7 +50,7 @@ func kimiCalls() []Call {
 	return out
 }
 
-func kimiTotals(cs []Call) map[string]kimiTotal {
+func kimiTotals(cs []store.Call) map[string]kimiTotal {
 	out := map[string]kimiTotal{}
 	for _, c := range cs {
 		t := out[c.Session]
@@ -88,7 +90,7 @@ func TestKimiCodeCalls(t *testing.T) {
 			if tot := kimiTotals(got); !equalTotals(tot, kimiWant) {
 				t.Fatalf("totals by session\n got %+v\nwant %+v", tot, kimiWant)
 			}
-			var first *Call
+			var first *store.Call
 			for i, c := range got {
 				if c.Msg == "" {
 					t.Errorf("call %+v has no key to count it once by", c)
@@ -101,7 +103,7 @@ func TestKimiCodeCalls(t *testing.T) {
 				t.Fatal("the June subagent's first call is missing")
 			}
 			if first.Model != "kimi-code/kimi-for-coding" || first.Session != "session_a0a7c8d3-2a5a-480d-9d42-740257598abd" ||
-				first.Tokens != (Tokens{Input: 2823, Output: 253, CacheRead: 6400}) {
+				first.Tokens != (store.Tokens{Input: 2823, Output: 253, CacheRead: 6400}) {
 				t.Errorf("first call %+v", *first)
 			}
 		})
@@ -144,7 +146,7 @@ func TestKimiCodeSkipsCallsThroughMagpie(t *testing.T) {
 	viaMagpie := strings.Replace(kimiRecordLine, `"kimi-code/k3"`, `"magpie/mistral/zai-glm-5-3"`, 1)
 	viaMagpie = strings.Replace(viaMagpie, `1791696952640`, `1791696960000`, 1)
 	writeKimiWire(t, home, "session_through-magpie", "main", kimiRecordLine, viaMagpie, "")
-	var got []Call
+	var got []store.Call
 	for _, c := range kimiCalls() {
 		if c.Session == "session_through-magpie" {
 			got = append(got, c)
@@ -153,7 +155,7 @@ func TestKimiCodeSkipsCallsThroughMagpie(t *testing.T) {
 	if len(got) != 1 || got[0].Model != "kimi-code/k3" {
 		t.Fatalf("want only the call on Kimi's own sign-in, got %+v", got)
 	}
-	if want := (Tokens{Input: 20257, Output: 230}); got[0].Tokens != want || !got[0].Time.Equal(time.UnixMilli(1791696952640)) {
+	if want := (store.Tokens{Input: 20257, Output: 230}); got[0].Tokens != want || !got[0].Time.Equal(time.UnixMilli(1791696952640)) {
 		t.Errorf("call %+v", got[0])
 	}
 }
@@ -267,7 +269,7 @@ func TestKimiCodeCallsReadOnlyWhatWasAppended(t *testing.T) {
 		mu.Lock()
 		starts = nil
 		mu.Unlock()
-		var calls []Call
+		var calls []store.Call
 		for _, s := range CallSources() {
 			if s.Path == path {
 				calls = ReadCallSource(s)

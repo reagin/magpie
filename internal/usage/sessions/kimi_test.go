@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #1913 (infinitr0us): Kimi Code's sessions are listed. The sessions in
@@ -81,7 +83,7 @@ func TestKimiCodeSessions(t *testing.T) {
 	if j.Title != "Port the parser" || j.Cwd != "" {
 		t.Fatalf("june: %+v", j)
 	}
-	if j.Tokens != (Tokens{200820, 12283, 2641152, 0, 0}) {
+	if j.Tokens != (store.Tokens{Input: 200820, Output: 12283, CacheRead: 2641152, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("june tokens %+v", j.Tokens)
 	}
 	if m := model(j, "kimi-code/kimi-for-coding"); m.Tokens != j.Tokens {
@@ -100,13 +102,13 @@ func TestKimiCodeSessions(t *testing.T) {
 
 	// 1.4's workDir
 	c := find(t, ss, "kimi", kimiCancel)
-	if c.Cwd != "/work/kimi-old" || c.Tokens != (Tokens{15726, 2009, 132096, 0, 0}) {
+	if c.Cwd != "/work/kimi-old" || c.Tokens != (store.Tokens{Input: 15726, Output: 2009, CacheRead: 132096, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("cancel: %+v", c)
 	}
 
 	// 1.5's cwd, createdAt in ms
 	e := find(t, ss, "kimi", kimiEarly)
-	if e.Cwd != "/work/kimi" || e.Title != "Review the diff" || e.Tokens != (Tokens{20888, 2176, 317440, 0, 0}) {
+	if e.Cwd != "/work/kimi" || e.Title != "Review the diff" || e.Tokens != (store.Tokens{Input: 20888, Output: 2176, CacheRead: 317440, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("early: %+v", e)
 	}
 	if !e.Start.Equal(time.UnixMilli(1786134177385)) || !e.Last.Equal(at("2026-08-07T20:25:57.753Z")) {
@@ -122,7 +124,7 @@ func TestKimiCodeSessions(t *testing.T) {
 
 	// no time in its records: dated by state.json
 	o := find(t, ss, "kimi", kimiOld)
-	if o.Title != "Old chat" || !o.Start.Equal(at("2026-02-28T04:18:28.186Z")) || !o.Tokens.zero() {
+	if o.Title != "Old chat" || !o.Start.Equal(at("2026-02-28T04:18:28.186Z")) || !o.Tokens.Zero() {
 		t.Fatalf("migrated: %+v", o)
 	}
 }
@@ -181,22 +183,22 @@ func TestKimiCodeSessionCounts(t *testing.T) {
 	claude, _ := setup(t)
 	dir := filepath.Join(filepath.Dir(claude), "home", ".kimi-code")
 	kimiSessionsIn(t, dir)
-	byKey := map[string][]file{}
+	byKey := map[string][]store.File{}
 	for _, f := range kimiFiles() {
-		byKey[f.key] = append(byKey[f.key], f)
+		byKey[f.Key] = append(byKey[f.Key], f)
 	}
 	sum := func(id string) (prompts, replies, tools int, custom, named string) {
 		for _, f := range byKey["kimi:"+id] {
 			s := parseKimi(f, nil)
-			for _, d := range s.Days.all() {
+			for _, d := range s.Days.All() {
 				prompts += d.Prompts
 				replies += d.Replies
-				for _, n := range d.Tools.all() {
+				for _, n := range d.Tools.All() {
 					tools += n
 				}
 			}
-			if f.main {
-				custom, named = s.more().Custom, s.more().Named
+			if f.Main {
+				custom, named = s.More().Custom, s.More().Named
 			}
 		}
 		return
@@ -267,7 +269,7 @@ func TestKimiCodeSessionFork(t *testing.T) {
 		Usage kimiUsage `json:"usage"`
 	}
 	json.Unmarshal([]byte(call), &u)
-	own := Tokens{Input: u.Usage.InputOther, Output: u.Usage.Output, CacheRead: u.Usage.InputCacheRead, CacheWrite: u.Usage.InputCacheCreation}
+	own := store.Tokens{Input: u.Usage.InputOther, Output: u.Usage.Output, CacheRead: u.Usage.InputCacheRead, CacheWrite: u.Usage.InputCacheCreation}
 
 	fork := func(id string, marker bool, created int64) {
 		w := filepath.Join(dir, "sessions", slug, id, "agents", "main", "wire.jsonl")
@@ -292,7 +294,7 @@ func TestKimiCodeSessionFork(t *testing.T) {
 	fork("session_f0000000-0000-4000-8000-000000000003", true, at("2026-07-01T00:00:00Z").UnixMilli())
 
 	ss := List(0)
-	if s := find(t, ss, "kimi", kimiCancel); s.Tokens != (Tokens{15726, 2009, 132096, 0, 0}) {
+	if s := find(t, ss, "kimi", kimiCancel); s.Tokens != (store.Tokens{Input: 15726, Output: 2009, CacheRead: 132096, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("the source changed: %+v", s.Tokens)
 	}
 	for _, id := range []string{"session_f0000000-0000-4000-8000-000000000001", "session_f0000000-0000-4000-8000-000000000002", "session_f0000000-0000-4000-8000-000000000003"} {
@@ -317,13 +319,13 @@ func TestWSLKimiCode(t *testing.T) {
 	home, _ := wslDistro(t)
 	kimiSessionsIn(t, filepath.Join(home, ".kimi-code"))
 	Reset()
-	var e *Session
+	var e *store.Session
 	for _, s := range List(0) {
 		if s.Agent == "kimi" && s.ID == kimiEarly {
 			e = &s
 		}
 	}
-	if e == nil || e.WSL != "Ubuntu" || e.Tokens != (Tokens{20888, 2176, 317440, 0, 0}) {
+	if e == nil || e.WSL != "Ubuntu" || e.Tokens != (store.Tokens{Input: 20888, Output: 2176, CacheRead: 317440, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("the distro's Kimi session: %+v", e)
 	}
 	want := `wsl.exe -d 'Ubuntu' --cd '/work/kimi' -e sh -lc 'exec ${SHELL:-sh} -lic ''kimi --session ` + kimiEarly + `'''`

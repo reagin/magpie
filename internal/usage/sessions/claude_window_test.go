@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestLargeClaudeFileKeepsAppendContinuation(t *testing.T) {
@@ -17,10 +19,10 @@ func TestLargeClaudeFileKeepsAppendContinuation(t *testing.T) {
 	lines := make([]string, count)
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	for i := range lines {
-		lines[i] = string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "", "m", Tokens{Input: 1, Output: 2}, "", true))
+		lines[i] = string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "", "m", store.Tokens{Input: 1, Output: 2}, "", true))
 	}
 	writeLines(t, path, lines...)
-	read := func() []Call {
+	read := func() []store.Call {
 		t.Helper()
 		for _, source := range CallSources() {
 			if source.Path == path {
@@ -38,17 +40,17 @@ func TestLargeClaudeFileKeepsAppendContinuation(t *testing.T) {
 			t.Fatalf("summary after append: %+v", ss)
 		}
 		cs := read()
-		var total Tokens
+		var total store.Tokens
 		for _, c := range cs {
-			total.add(c.Tokens)
+			total.Add(c.Tokens)
 		}
 		if len(cs) != n || total.Input != n || total.Output != 2*n {
 			t.Fatalf("calls=%d tokens=%+v", len(cs), total)
 		}
-		if live && (cache[path].Claude == nil || callContinuations[path].state.Claude == nil) {
+		if live && (store.Cache[path].Claude == nil || callContinuations[path].state.Claude == nil) {
 			t.Fatal("large active file lost continuation")
 		}
-		if cache[path].Claude.weight() > claudeRevisionEntries || callContinuations[path].state.Claude.weight() > claudeRevisionEntries {
+		if store.Cache[path].Claude.Weight() > store.ClaudeRevisionEntries || callContinuations[path].state.Claude.Weight() > store.ClaudeRevisionEntries {
 			t.Fatal("recent window exceeded budget")
 		}
 	}
@@ -59,13 +61,13 @@ func TestLargeClaudeFileKeepsAppendContinuation(t *testing.T) {
 	}
 	// A cold reparse cannot preserve this in-memory marker. This proves List
 	// clones its old summary and resumes at Off instead of replaying the prefix.
-	cache[path].own().Named = "append continuation marker"
-	old := cache[path].Claude.clone()
+	store.Cache[path].Own().Named = "append continuation marker"
+	old := store.Cache[path].Claude.Clone()
 	for i := 0; i < 3; i++ {
-		line := string(claudeUsageLine(at.Add(time.Duration(count+i)*time.Second), fmt.Sprint(count+i), "", "m", Tokens{Input: 1, Output: 2}, "", true))
+		line := string(claudeUsageLine(at.Add(time.Duration(count+i)*time.Second), fmt.Sprint(count+i), "", "m", store.Tokens{Input: 1, Output: 2}, "", true))
 		appendText(t, path, line+"\n")
 		check(count + i + 1)
-		if cache[path].more().Named != "append continuation marker" {
+		if store.Cache[path].More().Named != "append continuation marker" {
 			t.Fatal("summary reparsed the prefix")
 		}
 		after, err := os.Stat(callCachePath(path))
@@ -89,21 +91,21 @@ func TestLargeClaudeFileKeepsAppendContinuation(t *testing.T) {
 }
 
 func TestClaudeWindowBoundsOneLongMessage(t *testing.T) {
-	s := &state{}
+	s := &store.State{}
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	for i := 0; i < claudeRevisionEntries*2; i++ {
+	for i := 0; i < store.ClaudeRevisionEntries*2; i++ {
 		content := fmt.Sprintf(`[{"type":"tool_use","id":%q,"name":"Read","input":{}}]`, fmt.Sprint(i))
-		claudeLine(s, claudeUsageLine(at.Add(time.Duration(i)*time.Second), "a", "r", "m", Tokens{Output: i + 1}, content, true), true)
-		if s.Claude.weight() > claudeRevisionEntries {
+		claudeLine(s, claudeUsageLine(at.Add(time.Duration(i)*time.Second), "a", "r", "m", store.Tokens{Output: i + 1}, content, true), true)
+		if s.Claude.Weight() > store.ClaudeRevisionEntries {
 			t.Fatal("single message grew beyond window")
 		}
 	}
-	want := Tokens{Output: claudeRevisionEntries * 2}
-	if s.Models.of("m") != want || claudeUsageReplies(s) != 1 {
+	want := store.Tokens{Output: store.ClaudeRevisionEntries * 2}
+	if s.Models.Of("m") != want || claudeUsageReplies(s) != 1 {
 		t.Fatal("window reset lost the current contribution")
 	}
-	copy := s.clone()
-	claudeLine(copy, claudeUsageLine(at.Add(time.Hour), "b", "r-b", "m", Tokens{Output: 1}, "", true), true)
+	copy := s.Clone()
+	claudeLine(copy, claudeUsageLine(at.Add(time.Hour), "b", "r-b", "m", store.Tokens{Output: 1}, "", true), true)
 	if reflect.DeepEqual(s.Models, copy.Models) || len(s.Claude.Messages) != 1 {
 		t.Fatal("clone shares mutable state")
 	}
@@ -112,13 +114,13 @@ func TestClaudeWindowBoundsOneLongMessage(t *testing.T) {
 func TestClaudeCallsReuseRowsBeyondWindow(t *testing.T) {
 	st := &callFile{Agent: "claude"}
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	for i := 0; i < claudeRevisionEntries; i++ {
-		claudeCallLine(st, claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "req", "m", Tokens{Output: 1}, "", true))
+	for i := 0; i < store.ClaudeRevisionEntries; i++ {
+		claudeCallLine(st, claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "req", "m", store.Tokens{Output: 1}, "", true))
 	}
 	// The old message is outside the window, but its materialized row is still
 	// available. A missing request ID must not duplicate it or erase its ID.
-	claudeCallLine(st, claudeUsageLine(at.Add(time.Hour), "0", "", "m", Tokens{Output: 3}, "", true))
-	if len(st.Calls) != claudeRevisionEntries || st.Calls[0].Output != 3 || st.Calls[0].RequestID != "req" {
+	claudeCallLine(st, claudeUsageLine(at.Add(time.Hour), "0", "", "m", store.Tokens{Output: 3}, "", true))
+	if len(st.Calls) != store.ClaudeRevisionEntries || st.Calls[0].Output != 3 || st.Calls[0].RequestID != "req" {
 		t.Fatal("old row was duplicated or lost identity")
 	}
 }
@@ -139,16 +141,16 @@ func BenchmarkClaudeLargeActive(b *testing.B) {
 			at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 			content := `[{"type":"text","text":"` + strings.Repeat("x", padding) + `"}]`
 			for i := 0; i < 24000; i++ {
-				nativeLine := claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "", "m", Tokens{Output: 1}, content, true)
+				nativeLine := claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "", "m", store.Tokens{Output: 1}, content, true)
 				fmt.Fprintf(f, "{\"uuid\":\"block\",%s\n", nativeLine[1:])
 			}
 			f.Close()
-			source := func() file {
+			source := func() store.File {
 				info, e := os.Stat(path)
 				if e != nil {
 					b.Fatal(e)
 				}
-				return file{path: path, key: "fixture", agent: "claude", main: true, size: info.Size(), mod: modOf(info.ModTime())}
+				return store.File{Path: path, Key: "fixture", Agent: "claude", Main: true, Size: info.Size(), Mod: store.ModOf(info.ModTime())}
 			}
 			b.Run("cold", func(b *testing.B) {
 				for i := 0; i < b.N; i++ {
@@ -171,7 +173,7 @@ func BenchmarkClaudeLargeActive(b *testing.B) {
 					if e != nil {
 						b.Fatal(e)
 					}
-					nativeLine := claudeUsageLine(at.Add(time.Duration(48000+i)*time.Second), fmt.Sprint("call-", i), "", "m", Tokens{Output: 1}, "", true)
+					nativeLine := claudeUsageLine(at.Add(time.Duration(48000+i)*time.Second), fmt.Sprint("call-", i), "", "m", store.Tokens{Output: 1}, "", true)
 					fmt.Fprintf(f, "{\"uuid\":\"block\",%s\n", nativeLine[1:])
 					f.Close()
 					next := source()
@@ -188,7 +190,7 @@ func BenchmarkClaudeLargeActive(b *testing.B) {
 					if e != nil {
 						b.Fatal(e)
 					}
-					nativeLine := claudeUsageLine(at.Add(time.Duration(24000+i)*time.Second), fmt.Sprint(24000+i), "", "m", Tokens{Output: 1}, "", true)
+					nativeLine := claudeUsageLine(at.Add(time.Duration(24000+i)*time.Second), fmt.Sprint(24000+i), "", "m", store.Tokens{Output: 1}, "", true)
 					fmt.Fprintf(f, "{\"uuid\":\"block\",%s\n", nativeLine[1:])
 					f.Close()
 					next := source()
@@ -210,14 +212,14 @@ func TestClaudeFileReadOnAfterRestart(t *testing.T) {
 	const count = 3000
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	line := func(i int, id string, out int) string {
-		return string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), id, "req-"+id, "m", Tokens{Input: 1, Output: out}, "", true))
+		return string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), id, "req-"+id, "m", store.Tokens{Input: 1, Output: out}, "", true))
 	}
 	lines := make([]string, count)
 	for i := range lines {
 		lines[i] = line(i, fmt.Sprint(i), 2)
 	}
 	writeLines(t, path, lines...)
-	read := func() []Call {
+	read := func() []store.Call {
 		t.Helper()
 		for _, source := range CallSources() {
 			if source.Path == path {
@@ -267,7 +269,7 @@ func TestClaudeSummaryReadOnAfterRestart(t *testing.T) {
 	const count = 3000
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	line := func(i int, id string, out int) string {
-		return string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), id, "req-"+id, "m", Tokens{Input: 1, Output: out}, "", true))
+		return string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), id, "req-"+id, "m", store.Tokens{Input: 1, Output: out}, "", true))
 	}
 	lines := make([]string, count)
 	for i := range lines {
@@ -277,18 +279,18 @@ func TestClaudeSummaryReadOnAfterRestart(t *testing.T) {
 	List(0)
 	// a reparse from the start cannot know this marker: it proves the read
 	// after the restart went on from the kept parse
-	mu.Lock()
-	marked := *cache[path]
-	marked.own().Named = "read on marker"
-	cache[path] = &marked
+	store.Mu.Lock()
+	marked := *store.Cache[path]
+	marked.Own().Named = "read on marker"
+	store.Cache[path] = &marked
 	saveCache()
-	mu.Unlock()
+	store.Mu.Unlock()
 	Reset()
 	appendText(t, path, line(count, "2990", 9)+"\n"+lines[count-1]+"\n"+line(count+1, "new", 2)+"\n")
 	got := List(0)
-	mu.Lock()
-	named := cache[path].more().Named
-	mu.Unlock()
+	store.Mu.Lock()
+	named := store.Cache[path].More().Named
+	store.Mu.Unlock()
 	if named != "read on marker" {
 		t.Fatal("the grown file was parsed again from its start")
 	}

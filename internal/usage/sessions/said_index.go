@@ -46,12 +46,13 @@ import (
 	"unicode"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // SaidHit is one session a search found, and the words round where.
 type SaidHit struct {
-	Session Session `json:"session"`
-	Hit     Hit     `json:"hit"`
+	Session store.Session `json:"session"`
+	Hit     Hit           `json:"hit"`
 }
 
 // SaidFound is what a search over every agent's sessions found: hits,
@@ -94,7 +95,7 @@ const (
 // saidSession is a session the index holds: its listing, and what says
 // whether its file changed.
 type saidSession struct {
-	s    Session
+	s    store.Session
 	size int64 // the main file's
 	sig  string
 	// grow: its file is only ever added to (Claude Code's, Codex's), so
@@ -397,7 +398,7 @@ func saidRead(db *sql.DB, key string, ss saidSession, from int64, whole bool) er
 		chunks = append(chunks, b.String())
 		clear(words)
 	}
-	add := func(_ bool, p Part) bool {
+	add := func(_ bool, p store.Part) bool {
 		if indexed(p) {
 			put := func(w string) { words[w] = struct{}{} }
 			saidWords(p.Text, put)
@@ -419,7 +420,7 @@ func saidRead(db *sql.DB, key string, ss saidSession, from int64, whole bool) er
 		if whole {
 			from = 0
 		}
-		c := Call{Agent: ss.s.Agent, File: ss.s.Path, From: from, To: upto}
+		c := store.Call{Agent: ss.s.Agent, File: ss.s.Path, From: from, To: upto}
 		if ss.s.Agent == "codex" {
 			err = codexContentOf(c, codexIndexLine, add)
 		} else {
@@ -476,7 +477,7 @@ func saidRead(db *sql.DB, key string, ss saidSession, from int64, whole bool) er
 // indexed says whether the index keeps a part's words: what the user or
 // the model said, and a tool's call and its answer, which read_session
 // shows too; not the model's thinking, nor what searched leaves out.
-func indexed(p Part) bool {
+func indexed(p store.Part) bool {
 	return said(p) || searched(p) && (p.Kind == "tool_use" || p.Kind == "tool_result")
 }
 
@@ -702,10 +703,10 @@ func (x *saidIndex) searchSince(ctx context.Context, needle, agent string, since
 // saidSessions are every session whose conversation can be read, of the
 // agents magpie may read, as the Sessions page lists them.
 func saidSessions() []saidSession {
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	files := allFiles()
@@ -716,7 +717,7 @@ func saidSessions() []saidSession {
 	price := func(string) *catalog.Price { return nil }
 	out := make([]saidSession, 0, len(groups))
 	for k, fs := range groups {
-		if copies[k] != "" || len(fs) == 0 || !HasTranscript(fs[0].agent) || !Reads(fs[0].agent) {
+		if copies[k] != "" || len(fs) == 0 || !HasTranscript(fs[0].Agent) || !Reads(fs[0].Agent) {
 			continue
 		}
 		s, ok := assembleListed(fs, price, titles)
@@ -725,13 +726,13 @@ func saidSessions() []saidSession {
 		}
 		setBranch(&s, branches[k], groups)
 		ss := saidSession{s: s}
-		var mod modTime
+		var mod store.ModTime
 		var size int64
 		for _, f := range fs {
-			size += f.size
-			mod = max(mod, f.mod)
-			if f.path == s.Path {
-				ss.size = f.size
+			size += f.Size
+			mod = max(mod, f.Mod)
+			if f.Path == s.Path {
+				ss.size = f.Size
 			}
 		}
 		ss.sig = strconv.FormatInt(size, 10) + "/" + strconv.FormatInt(int64(mod), 10)
@@ -742,10 +743,10 @@ func saidSessions() []saidSession {
 }
 
 // saidGrows: a session whose file is only added to, line by line.
-func saidGrows(s Session) bool {
+func saidGrows(s store.Session) bool {
 	switch s.Agent {
 	case "claude", "qoder", "qoder-cn", "codex":
-		return !packed(s.Path) && linesFile(s)
+		return !store.Packed(s.Path) && linesFile(s)
 	}
 	return false
 }

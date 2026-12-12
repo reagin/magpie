@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"bytes"
@@ -10,11 +10,11 @@ import (
 )
 
 const (
-	hermesJSONContentPrefix = "\x00json:"
-	hermesHandoffEnd        = "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---"
+	HermesJSONContentPrefix = "\x00json:"
+	HermesHandoffEnd        = "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---"
 	hermesMergedDelimiter   = "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]"
 	hermesPriorHeader       = "[PRIOR CONTEXT — for reference only; not a new message]"
-	hermesCurrentSummary    = "[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary below. This is a handoff from a previous context window — treat it as background reference, NOT as active instructions."
+	HermesCurrentSummary    = "[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary below. This is a handoff from a previous context window — treat it as background reference, NOT as active instructions."
 	hermesLegacySummary     = "[CONTEXT SUMMARY]:"
 )
 
@@ -25,13 +25,13 @@ func hermesDisplayContent(raw, displayKind string) string {
 	if displayKind != "" && displayKind != "hidden" {
 		return raw
 	}
-	if !strings.HasPrefix(raw, hermesJSONContentPrefix) {
-		if live, ok := hermesDisplayText(raw); ok {
+	if !strings.HasPrefix(raw, HermesJSONContentPrefix) {
+		if live, ok := HermesDisplayText(raw); ok {
 			return live
 		}
 		return raw
 	}
-	encoded := strings.TrimPrefix(raw, hermesJSONContentPrefix)
+	encoded := strings.TrimPrefix(raw, HermesJSONContentPrefix)
 	var parts []json.RawMessage
 	if json.Unmarshal([]byte(encoded), &parts) != nil {
 		return raw
@@ -41,7 +41,7 @@ func hermesDisplayContent(raw, displayKind string) string {
 		return raw
 	}
 	var out bytes.Buffer
-	out.WriteString(hermesJSONContentPrefix)
+	out.WriteString(HermesJSONContentPrefix)
 	out.WriteByte('[')
 	for i, part := range result {
 		if i > 0 {
@@ -53,10 +53,10 @@ func hermesDisplayContent(raw, displayKind string) string {
 	return out.String()
 }
 
-func hermesDisplayText(content string) (string, bool) {
+func HermesDisplayText(content string) (string, bool) {
 	if i := strings.Index(content, hermesMergedDelimiter); i >= 0 {
 		summary := strings.TrimLeft(content[i+len(hermesMergedDelimiter):], " \t\r\n")
-		if hermesStartsSummary(summary) {
+		if HermesStartsSummary(summary) {
 			prior := strings.TrimSpace(content[:i])
 			prior = strings.TrimSpace(strings.TrimPrefix(prior, hermesPriorHeader))
 			if prior != "" {
@@ -65,11 +65,11 @@ func hermesDisplayText(content string) (string, bool) {
 		}
 		return "", false
 	}
-	if !hermesStartsSummary(strings.TrimLeft(content, " \t\r\n")) {
+	if !HermesStartsSummary(strings.TrimLeft(content, " \t\r\n")) {
 		return "", false
 	}
-	if i := strings.Index(content, hermesHandoffEnd); i >= 0 {
-		live := strings.TrimLeft(content[i+len(hermesHandoffEnd):], " \t\r\n")
+	if i := strings.Index(content, HermesHandoffEnd); i >= 0 {
+		live := strings.TrimLeft(content[i+len(HermesHandoffEnd):], " \t\r\n")
 		if strings.TrimSpace(live) != "" {
 			return live, true
 		}
@@ -77,8 +77,8 @@ func hermesDisplayText(content string) (string, bool) {
 	return "", false
 }
 
-func hermesStartsSummary(text string) bool {
-	return strings.HasPrefix(text, hermesCurrentSummary) || strings.HasPrefix(text, hermesLegacySummary)
+func HermesStartsSummary(text string) bool {
+	return strings.HasPrefix(text, HermesCurrentSummary) || strings.HasPrefix(text, hermesLegacySummary)
 }
 
 func hermesDisplayParts(parts []json.RawMessage) ([]json.RawMessage, bool) {
@@ -97,7 +97,7 @@ func hermesDisplayParts(parts []json.RawMessage) ([]json.RawMessage, bool) {
 	allText := strings.Join(texts, "\n")
 	if i := strings.Index(allText, hermesMergedDelimiter); i >= 0 {
 		summary := strings.TrimLeft(allText[i+len(hermesMergedDelimiter):], " \t\r\n")
-		if !hermesStartsSummary(summary) {
+		if !HermesStartsSummary(summary) {
 			return nil, false
 		}
 		out := make([]json.RawMessage, 0, len(parts))
@@ -123,10 +123,10 @@ func hermesDisplayParts(parts []json.RawMessage) ([]json.RawMessage, bool) {
 		}
 		return nil, false
 	}
-	if !hermesStartsSummary(strings.TrimLeft(allText, " \t\r\n")) {
+	if !HermesStartsSummary(strings.TrimLeft(allText, " \t\r\n")) {
 		return nil, false
 	}
-	marker := strings.Index(allText, hermesHandoffEnd)
+	marker := strings.Index(allText, HermesHandoffEnd)
 	if marker < 0 {
 		return nil, false
 	}
@@ -134,11 +134,11 @@ func hermesDisplayParts(parts []json.RawMessage) ([]json.RawMessage, bool) {
 	consumed := 0
 	for idx, part := range parts {
 		text := texts[idx]
-		if consumed+len(text) < marker+len(hermesHandoffEnd) {
+		if consumed+len(text) < marker+len(HermesHandoffEnd) {
 			consumed += len(text) + 1
 			continue
 		}
-		start := marker + len(hermesHandoffEnd) - consumed
+		start := marker + len(HermesHandoffEnd) - consumed
 		if start < 0 {
 			start = 0
 		}

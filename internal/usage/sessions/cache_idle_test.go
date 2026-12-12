@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Once nothing has read the parses for cacheIdle they are let go, and the
@@ -23,7 +25,7 @@ func TestIdleParsesLetGoAndComeBackFromDisk(t *testing.T) {
 	saving.failed = true
 	saving.Unlock()
 	idle()
-	if dropIdleCache() || !loaded {
+	if dropIdleCache() || !store.Loaded {
 		t.Fatal("the parses were let go while the last save had failed")
 	}
 	saving.Lock()
@@ -31,7 +33,7 @@ func TestIdleParsesLetGoAndComeBackFromDisk(t *testing.T) {
 	saving.Unlock()
 
 	cacheKept.last.Store(time.Now().UnixNano())
-	if dropIdleCache() || !loaded {
+	if dropIdleCache() || !store.Loaded {
 		t.Fatal("the parses were let go though read just now")
 	}
 
@@ -53,8 +55,8 @@ func TestIdleParsesLetGoAndComeBackFromDisk(t *testing.T) {
 
 	idle()
 	drops := cacheDrops.Load()
-	if !dropIdleCache() || loaded || len(cache) != 0 || cacheDrops.Load() != drops+1 {
-		t.Fatalf("idle parses kept: loaded %v, %d in memory", loaded, len(cache))
+	if !dropIdleCache() || store.Loaded || len(store.Cache) != 0 || cacheDrops.Load() != drops+1 {
+		t.Fatalf("idle parses kept: loaded %v, %d in memory", store.Loaded, len(store.Cache))
 	}
 	if i, r := memos(); i != 0 || r != 0 || ccDirs() != 0 {
 		t.Fatalf("idle: %d Codex identity lists, %d folders' rollouts and %d Claude Code listings kept", i, r, ccDirs())
@@ -92,15 +94,15 @@ func TestForgetParsesLetsGoAtOnce(t *testing.T) {
 	saving.Lock()
 	saving.failed = true
 	saving.Unlock()
-	if ForgetParses() || !loaded {
+	if ForgetParses() || !store.Loaded {
 		t.Fatal("the parses were let go while the last save had failed")
 	}
 	saving.Lock()
 	saving.failed = false
 	saving.Unlock()
 
-	if !ForgetParses() || loaded || len(cache) != 0 {
-		t.Fatalf("parses read just now kept: loaded %v, %d in memory", loaded, len(cache))
+	if !ForgetParses() || store.Loaded || len(store.Cache) != 0 {
+		t.Fatalf("parses read just now kept: loaded %v, %d in memory", store.Loaded, len(store.Cache))
 	}
 	if ForgetParses() {
 		t.Fatal("ForgetParses said it let go with nothing loaded")

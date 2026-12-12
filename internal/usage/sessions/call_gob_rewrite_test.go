@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // gobShard is st's calls as a magpie before 0.1.5938 wrote them: frames
@@ -66,7 +68,7 @@ func gobFixture(path string, n int) *callFile {
 	st := &callFile{Path: path, Agent: "claude", Off: 77, Began: map[string]time.Time{}}
 	for i := range n {
 		msg := fmt.Sprint("msg", i)
-		st.Calls = append(st.Calls, Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: fmt.Sprint("m", i%3), Msg: msg, Tokens: Tokens{Input: i, Output: 1}})
+		st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: fmt.Sprint("m", i%3), Msg: msg, Tokens: store.Tokens{Input: i, Output: 1}})
 		st.Began[msg] = time.Unix(int64(i)-1, 0)
 	}
 	return st
@@ -88,7 +90,7 @@ func TestGobShardWrittenAgainInBinary(t *testing.T) {
 	}
 	check := func(what string) {
 		t.Helper()
-		got := loadKept(file{path: path, agent: "claude"})
+		got := loadKept(store.File{Path: path, Agent: "claude"})
 		if got == nil || len(got.Calls) != n || got.Off != 77 {
 			t.Fatalf("%s: not read back", what)
 		}
@@ -136,7 +138,7 @@ func TestGobShardWrittenAgainInBinary(t *testing.T) {
 	callPacks.pending = append(callPacks.pending, r)
 	callPacks.Unlock()
 	flushCallPack()
-	if got := loadKept(file{path: packed, agent: "claude"}); got == nil || len(got.Calls) != 50 || got.Calls[49].Input != 49 {
+	if got := loadKept(store.File{Path: packed, Agent: "claude"}); got == nil || len(got.Calls) != 50 || got.Calls[49].Input != 49 {
 		t.Fatal("the packed calls not read back")
 	}
 	if _, err := os.Stat(callCachePath(packed)); err == nil {

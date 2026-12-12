@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A packed session file is decompressed through a decoder kept between
@@ -298,7 +299,7 @@ func TestUnchangedPackedNotReadAgain(t *testing.T) {
 	}
 	c := &readCounter{n: map[string]int{}}
 	scanHook = func(p string, _ int64) {
-		if packed(p) {
+		if store.Packed(p) {
 			c.saw(p)
 		}
 	}

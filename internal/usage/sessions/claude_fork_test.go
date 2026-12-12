@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A fork subagent's file opens with a fork-context-ref line, then a copy of
@@ -26,7 +28,7 @@ func TestClaudeForkSubagentCountsParentReplyOnce(t *testing.T) {
 			`{"parentUuid":"u2","isSidechain":true,"agentId":"f1","type":"user","message":{"role":"user","content":"port it"},"timestamp":"2026-09-21T10:00:01.000Z","cwd":"/work/night","sessionId":"`+id+`"}`+"\n"+
 			sidechain(ccMsg("f2", "2026-09-21T10:00:05.000Z", 50, 5)))
 
-	want := Tokens{Input: 150, Output: 15, CacheRead: 20}
+	want := store.Tokens{Input: 150, Output: 15, CacheRead: 20}
 	if s := find(t, List(0), "claude", id); s.Tokens != want {
 		t.Fatalf("session: %+v, want %+v", s.Tokens, want)
 	}
@@ -35,11 +37,11 @@ func TestClaudeForkSubagentCountsParentReplyOnce(t *testing.T) {
 	}
 	// Per-call aggregation already deduplicates message ids across files
 	// independently of the session-summary reader
-	var tokens Tokens
+	var tokens store.Tokens
 	count := 0
 	for _, c := range AgentCalls(time.Time{}, "claude") {
 		if c.Session == id {
-			tokens.add(c.Tokens)
+			tokens.Add(c.Tokens)
 			count++
 		}
 	}

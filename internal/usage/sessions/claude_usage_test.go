@@ -6,10 +6,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // These fixtures contain only invented identities, usage and tool names.
-func claudeUsageLine(at time.Time, id, request, model string, tokens Tokens, content string, fast bool) []byte {
+func claudeUsageLine(at time.Time, id, request, model string, tokens store.Tokens, content string, fast bool) []byte {
 	if content == "" {
 		content = `[]`
 	}
@@ -21,9 +23,9 @@ func claudeUsageLine(at time.Time, id, request, model string, tokens Tokens, con
 		at.Format(time.RFC3339Nano), request, message, content, tokens.Input, tokens.Output, tokens.CacheRead, tokens.CacheWrite))
 }
 
-func claudeUsageReplies(s *state) int {
+func claudeUsageReplies(s *store.State) int {
 	n := 0
-	for _, d := range s.Days.all() {
+	for _, d := range s.Days.All() {
 		n += d.Replies
 	}
 	return n
@@ -32,18 +34,18 @@ func claudeUsageReplies(s *state) int {
 func TestClaudeUsageNonAdjacentReplay(t *testing.T) {
 	for _, fast := range []bool{false, true} {
 		t.Run(fmt.Sprint("fast=", fast), func(t *testing.T) {
-			s := &state{}
+			s := &store.State{}
 			at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-			a, b := Tokens{10, 2, 30, 4, 0}, Tokens{20, 4, 60, 8, 0}
+			a, b := store.Tokens{Input: 10, Output: 2, CacheRead: 30, CacheWrite: 4, CacheWrite1h: 0}, store.Tokens{Input: 20, Output: 4, CacheRead: 60, CacheWrite: 8, CacheWrite1h: 0}
 			claudeLine(s, claudeUsageLine(at, "a", "req-a", "m", a, "", fast), true)
 			claudeLine(s, claudeUsageLine(at.Add(time.Second), "b", "req-b", "m", b, "", fast), true)
 			claudeLine(s, claudeUsageLine(at.Add(48*time.Hour), "a", "req-a", "m", a, "", fast), true)
 			want := a
-			want.add(b)
-			if s.Models.of("m") != want || claudeUsageReplies(s) != 2 {
+			want.Add(b)
+			if s.Models.Of("m") != want || claudeUsageReplies(s) != 2 {
 				t.Fatalf("tokens=%+v replies=%d, want %+v / 2", s.Models, claudeUsageReplies(s), want)
 			}
-			if s.Days.of(dateOf(at)).Models.of("m") != want {
+			if s.Days.Of(store.DateOf(at)).Models.Of("m") != want {
 				t.Fatal("replay moved the original contribution to its observation date")
 			}
 		})
@@ -53,36 +55,36 @@ func TestClaudeUsageNonAdjacentReplay(t *testing.T) {
 func TestClaudeUsageRevisionAndTools(t *testing.T) {
 	for _, fast := range []bool{false, true} {
 		t.Run(fmt.Sprint("fast=", fast), func(t *testing.T) {
-			s := &state{}
+			s := &store.State{}
 			at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-			old, updated := Tokens{10, 1, 30, 4, 0}, Tokens{10, 7, 30, 4, 0}
+			old, updated := store.Tokens{Input: 10, Output: 1, CacheRead: 30, CacheWrite: 4, CacheWrite1h: 0}, store.Tokens{Input: 10, Output: 7, CacheRead: 30, CacheWrite: 4, CacheWrite1h: 0}
 			tool := `[{"type":"tool_use","id":"tool-1","name":"Read","input":{"requestId":"not-the-response"}}]`
 			newTool := `[{"type":"tool_use","id":"tool-2","name":"Skill","input":{"skill":"review"}}]`
-			line := func(d time.Duration, model string, tok Tokens, tools string) []byte {
+			line := func(d time.Duration, model string, tok store.Tokens, tools string) []byte {
 				return claudeUsageLine(at.Add(d), "a", "req-a", model, tok, tools, fast)
 			}
 			claudeLine(s, line(0, "m", old, tool), true)
 			claudeLine(s, line(time.Second, "m", updated, newTool), true)
 			claudeLine(s, line(2*time.Second, "m", old, tool), true)
-			claudeLine(s, line(time.Millisecond, "m", Tokens{10, 99, 30, 4, 0}, tool), true)
-			if s.Models.of("m") != updated || claudeUsageReplies(s) != 1 {
+			claudeLine(s, line(time.Millisecond, "m", store.Tokens{Input: 10, Output: 99, CacheRead: 30, CacheWrite: 4, CacheWrite1h: 0}, tool), true)
+			if s.Models.Of("m") != updated || claudeUsageReplies(s) != 1 {
 				t.Fatalf("old replay undid newer usage: %+v", s)
 			}
-			d := s.Days.of(dateOf(at))
-			if d.Tools.of("Read") != 1 || d.Tools.of("Skill") != 1 || d.Skills.of("review") != 1 {
+			d := s.Days.Of(store.DateOf(at))
+			if d.Tools.Of("Read") != 1 || d.Tools.Of("Skill") != 1 || d.Skills.Of("review") != 1 {
 				t.Fatalf("tools=%v skills=%v", d.Tools, d.Skills)
 			}
 			// A genuinely newer correction can reduce tokens and change model.
-			correction := Tokens{8, 5, 20, 0, 0}
+			correction := store.Tokens{Input: 8, Output: 5, CacheRead: 20, CacheWrite: 0, CacheWrite1h: 0}
 			claudeLine(s, line(48*time.Hour, "m2", correction, ""), true)
-			if !s.Models.of("m").zero() || s.Models.of("m2") != correction || d.Replies != 1 {
+			if !s.Models.Of("m").Zero() || s.Models.Of("m2") != correction || d.Replies != 1 {
 				t.Fatalf("correction failed: %+v", s)
 			}
-			if !d.Models.of("m").zero() || s.Days.of(dateOf(at.Add(48*time.Hour))).Models.of("m2") != correction {
+			if !d.Models.Of("m").Zero() || s.Days.Of(store.DateOf(at.Add(48*time.Hour))).Models.Of("m2") != correction {
 				t.Fatal("correction did not replace both date/model buckets")
 			}
 			claudeLine(s, line(49*time.Hour, "m", updated, newTool), true)
-			if s.Models.of("m2") != correction || !s.Models.of("m").zero() {
+			if s.Models.Of("m2") != correction || !s.Models.Of("m").Zero() {
 				t.Fatal("known old snapshot with new observation time replaced correction")
 			}
 		})
@@ -91,7 +93,7 @@ func TestClaudeUsageRevisionAndTools(t *testing.T) {
 
 func TestClaudeUsageIdentity(t *testing.T) {
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	tok := Tokens{3, 4, 5, 6, 0}
+	tok := store.Tokens{Input: 3, Output: 4, CacheRead: 5, CacheWrite: 6, CacheWrite1h: 0}
 	cases := []struct {
 		name       string
 		identities [][2]string
@@ -106,18 +108,18 @@ func TestClaudeUsageIdentity(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &state{}
+			s := &store.State{}
 			st := &callFile{Agent: "claude"}
 			for i, identity := range tc.identities {
 				b := claudeUsageLine(at.Add(time.Duration(i)*time.Second), identity[0], identity[1], "m", tok, "", true)
 				claudeLine(s, b, true)
 				claudeCallLine(st, b)
 			}
-			want := Tokens{}
+			want := store.Tokens{}
 			for range tc.calls {
-				want.add(tok)
+				want.Add(tok)
 			}
-			if s.Models.of("m") != want || claudeUsageReplies(s) != tc.calls || len(st.Calls) != tc.calls {
+			if s.Models.Of("m") != want || claudeUsageReplies(s) != tc.calls || len(st.Calls) != tc.calls {
 				t.Fatalf("tokens=%+v replies=%d calls=%d, want %+v / %d", s.Models, claudeUsageReplies(s), len(st.Calls), want, tc.calls)
 			}
 			if tc.name == "missing request upgrade" && st.Calls[0].RequestID != "r1" {
@@ -128,27 +130,27 @@ func TestClaudeUsageIdentity(t *testing.T) {
 }
 
 func TestClaudeUsageMissingToolIdentityAndSubagent(t *testing.T) {
-	s := &state{}
+	s := &store.State{}
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	tok := Tokens{3, 4, 5, 6, 0}
+	tok := store.Tokens{Input: 3, Output: 4, CacheRead: 5, CacheWrite: 6, CacheWrite1h: 0}
 	content := `[{"type":"tool_use","name":"Read","input":{}}]`
 	for i := range 2 {
 		claudeLine(s, claudeUsageLine(at.Add(time.Duration(i)*time.Second), "a", "r", "m", tok, content, true), false)
 	}
-	if s.Models.of("m") != tok || claudeUsageReplies(s) != 0 || s.Days.of(dateOf(at)).Tools.of("Read") != 2 {
+	if s.Models.Of("m") != tok || claudeUsageReplies(s) != 0 || s.Days.Of(store.DateOf(at)).Tools.Of("Read") != 2 {
 		t.Fatalf("subagent/missing tool ID behavior changed: %+v", s)
 	}
 }
 
 func TestClaudeToolRevisionRejectsReplayedName(t *testing.T) {
-	s := &state{}
+	s := &store.State{}
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	for i, name := range []string{"Read", "Write", "Read"} {
 		content := fmt.Sprintf(`[{"type":"tool_use","id":"tool-1","name":%q,"input":{}}]`, name)
-		claudeLine(s, claudeUsageLine(at.Add(time.Duration(i)*time.Second), "a", "r", "m", Tokens{Input: 3}, content, true), true)
+		claudeLine(s, claudeUsageLine(at.Add(time.Duration(i)*time.Second), "a", "r", "m", store.Tokens{Input: 3}, content, true), true)
 	}
-	d := s.Days.of(dateOf(at))
-	if d.Tools.of("Read") != 0 || d.Tools.of("Write") != 1 {
+	d := s.Days.Of(store.DateOf(at))
+	if d.Tools.Of("Read") != 0 || d.Tools.Of("Write") != 1 {
 		t.Fatalf("old tool snapshot undid newer name: %v", d.Tools)
 	}
 }
@@ -156,7 +158,7 @@ func TestClaudeToolRevisionRejectsReplayedName(t *testing.T) {
 func TestClaudeCallReplayKeepsCompletionWithoutUUID(t *testing.T) {
 	st := &callFile{Agent: "claude"}
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	tok := Tokens{3, 4, 5, 6, 0}
+	tok := store.Tokens{Input: 3, Output: 4, CacheRead: 5, CacheWrite: 6, CacheWrite1h: 0}
 	content := `[{"type":"text","text":"original block"}]`
 	claudeCallLine(st, claudeUsageLine(at, "a", "ra", "m", tok, content, true))
 	claudeCallLine(st, claudeUsageLine(at.Add(time.Second), "b", "rb", "m", tok, "", true))
@@ -169,17 +171,17 @@ func TestClaudeCallReplayKeepsCompletionWithoutUUID(t *testing.T) {
 func TestClaudeRepeatedBlockRejectsZeroedHistoricalSnapshot(t *testing.T) {
 	for _, fast := range []bool{false, true} {
 		t.Run(fmt.Sprint("fast=", fast), func(t *testing.T) {
-			s, calls := &state{}, &callFile{Agent: "claude"}
+			s, calls := &store.State{}, &callFile{Agent: "claude"}
 			at := time.Date(2026, 9, 25, 3, 0, 0, 0, time.UTC)
-			tokens := Tokens{69, 31852, 185103, 998, 0}
+			tokens := store.Tokens{Input: 69, Output: 31852, CacheRead: 185103, CacheWrite: 998, CacheWrite1h: 0}
 			// Two blocks report the same whole-message usage. Historical
 			// copies later retain both original timestamps but zero usage.
-			for i, usage := range []Tokens{tokens, tokens, {}, {}} {
+			for i, usage := range []store.Tokens{tokens, tokens, {}, {}} {
 				b := claudeUsageLine(at.Add(time.Duration(i%2)*time.Second), "a", "r", "m", usage, "", fast)
 				claudeLine(s, b, true)
 				claudeCallLine(calls, b)
 			}
-			if s.Models.of("m") != tokens || len(calls.Calls) != 1 || calls.Calls[0].Tokens != tokens {
+			if s.Models.Of("m") != tokens || len(calls.Calls) != 1 || calls.Calls[0].Tokens != tokens {
 				t.Fatalf("zeroed historical blocks removed original usage: summary=%v calls=%+v", s.Models, calls.Calls)
 			}
 		})
@@ -188,7 +190,7 @@ func TestClaudeRepeatedBlockRejectsZeroedHistoricalSnapshot(t *testing.T) {
 
 func TestClaudeUsageResumeEquivalence(t *testing.T) {
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	old, updated := Tokens{10, 1, 30, 4, 0}, Tokens{10, 7, 30, 4, 0}
+	old, updated := store.Tokens{Input: 10, Output: 1, CacheRead: 30, CacheWrite: 4, CacheWrite1h: 0}, store.Tokens{Input: 10, Output: 7, CacheRead: 30, CacheWrite: 4, CacheWrite1h: 0}
 	tool := `[{"type":"tool_use","id":"tool-1","name":"Read","input":{}}]`
 	lines := [][]byte{
 		claudeUsageLine(at, "a", "", "m", old, tool, true),
@@ -197,11 +199,11 @@ func TestClaudeUsageResumeEquivalence(t *testing.T) {
 		claudeUsageLine(at.Add(48*time.Hour), "a", "ra", "m", old, tool, false),
 		claudeUsageLine(at.Add(49*time.Hour), "a", "ra-other", "m", old, tool, true),
 	}
-	parse := func(split int) (*state, *callFile) {
-		s, st := &state{}, &callFile{Agent: "claude"}
+	parse := func(split int) (*store.State, *callFile) {
+		s, st := &store.State{}, &callFile{Agent: "claude"}
 		for i, b := range lines {
 			if i == split {
-				s = s.clone()
+				s = s.Clone()
 				st = st.clone()
 			}
 			claudeLine(s, b, true)
@@ -217,10 +219,10 @@ func TestClaudeUsageResumeEquivalence(t *testing.T) {
 		}
 	}
 	// Cloning must not mutate identities, revisions or tool maps of the source.
-	s := &state{}
+	s := &store.State{}
 	claudeLine(s, lines[0], true)
-	before := s.clone()
-	c := s.clone()
+	before := s.Clone()
+	c := s.Clone()
 	for _, b := range lines[1:] {
 		claudeLine(c, b, true)
 	}
@@ -233,8 +235,8 @@ func TestClaudeFastRequestIdentityMatchesFullReader(t *testing.T) {
 	for _, raw := range []string{`"outer"`, `null`, `123`, `{}`, `true`} {
 		var expected string
 		for _, fast := range []bool{false, true} {
-			s := &state{}
-			line := claudeUsageLine(time.Now(), "msg", "placeholder", "m", Tokens{Input: 10}, `[{"type":"tool_use","id":"t","name":"Read","input":{"requestId":"nested"}}]`, fast)
+			s := &store.State{}
+			line := claudeUsageLine(time.Now(), "msg", "placeholder", "m", store.Tokens{Input: 10}, `[{"type":"tool_use","id":"t","name":"Read","input":{"requestId":"nested"}}]`, fast)
 			line = []byte(strings.Replace(string(line), `"requestId":"placeholder"`, `"requestId":`+raw, 1))
 			claudeLine(s, line, true)
 			for _, branches := range s.Claude.Messages {

@@ -8,6 +8,7 @@ import (
 	"weak"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // filesKept is the last list of every agent's session files a pass made,
@@ -20,14 +21,14 @@ import (
 // the page shut keeps none of it.
 type filesKept struct {
 	sync.Mutex
-	first weak.Pointer[file]
+	first weak.Pointer[store.File]
 	n     int
 }
 
 // allKept are allFiles' and allFilesForTitles' last lists.
 var allKept [2]filesKept
 
-func (k *filesKept) last() []file {
+func (k *filesKept) last() []store.File {
 	k.Lock()
 	defer k.Unlock()
 	if k.n == 0 {
@@ -42,7 +43,7 @@ func (k *filesKept) last() []file {
 
 func (k *filesKept) forget() {
 	k.Lock()
-	k.first, k.n = weak.Pointer[file]{}, 0
+	k.first, k.n = weak.Pointer[store.File]{}, 0
 	k.Unlock()
 }
 
@@ -50,18 +51,18 @@ func (k *filesKept) forget() {
 // it is the same, file for file. Its readers only read it (heldFiles
 // gives one list to every reader under a hold already), and it is
 // clipped, so an append to it is made elsewhere.
-func (k *filesKept) distinct(lists ...[]file) []file {
+func (k *filesKept) distinct(lists ...[]store.File) []store.File {
 	last := k.last()
 	seen := pathSet()
 	defer putPathSet(seen)
-	var out []file // nil while each file is last's at its place
+	var out []store.File // nil while each file is last's at its place
 	i := 0
 	for _, fs := range lists {
 		for _, f := range fs {
-			if _, ok := seen[f.path]; ok {
+			if _, ok := seen[f.Path]; ok {
 				continue
 			}
-			seen[f.path] = struct{}{}
+			seen[f.Path] = struct{}{}
 			if out == nil {
 				if i < len(last) && last[i] == f {
 					i++
@@ -71,7 +72,7 @@ func (k *filesKept) distinct(lists ...[]file) []file {
 				for _, fs := range lists {
 					n += len(fs)
 				}
-				out = append(make([]file, 0, n), last[:i]...)
+				out = append(make([]store.File, 0, n), last[:i]...)
 			}
 			out = append(out, f)
 		}
@@ -82,11 +83,11 @@ func (k *filesKept) distinct(lists ...[]file) []file {
 		}
 		// files gone from its end; never nil, which callers read as "not
 		// listed" and keep every parse of files that are gone for
-		out = append(make([]file, 0, i), last[:i]...)
+		out = append(make([]store.File, 0, i), last[:i]...)
 	}
 	out = out[:len(out):len(out)]
 	k.Lock()
-	k.first, k.n = weak.Pointer[file]{}, len(out)
+	k.first, k.n = weak.Pointer[store.File]{}, len(out)
 	if len(out) > 0 {
 		k.first = weak.Make(&out[0])
 	}
@@ -102,20 +103,20 @@ func (k *filesKept) distinct(lists ...[]file) []file {
 // collections (#2278). Its lists are only read (heldFiles' contract), and
 // clipped, so an append to one is made elsewhere.
 type sameFiles struct {
-	last, out []file
+	last, out []store.File
 	i         int
 	made      bool
 	hint      int // the least room out is made with
 }
 
-func (s *sameFiles) add(f file) {
+func (s *sameFiles) add(f store.File) {
 	if !s.made {
 		if s.i < len(s.last) && s.last[s.i] == f {
 			s.i++
 			return
 		}
 		s.made = true
-		s.out = append(make([]file, 0, max(len(s.last)+len(s.last)/16, s.hint)), s.last[:s.i]...)
+		s.out = append(make([]store.File, 0, max(len(s.last)+len(s.last)/16, s.hint)), s.last[:s.i]...)
 	}
 	s.out = append(s.out, f)
 }
@@ -130,7 +131,7 @@ func (s *sameFiles) n() int {
 
 // list is the files added, the last list itself when they are all of it,
 // and whether it is another list than the last.
-func (s *sameFiles) list() ([]file, bool) {
+func (s *sameFiles) list() ([]store.File, bool) {
 	switch {
 	case s.made:
 		return slices.Clip(s.out), true
@@ -138,7 +139,7 @@ func (s *sameFiles) list() ([]file, bool) {
 		return s.last, false
 	}
 	// files gone from its end
-	return append(make([]file, 0, s.i), s.last[:s.i]...), true
+	return append(make([]store.File, 0, s.i), s.last[:s.i]...), true
 }
 
 // listsKept are the listers' last lists, by lister and folder. Unlike
@@ -147,14 +148,14 @@ func (s *sameFiles) list() ([]file, bool) {
 // does.
 var listsKept sync.Map // key → []file
 
-func keptFiles(key string) []file {
+func keptFiles(key string) []store.File {
 	l, _ := listsKept.Load(key)
-	fs, _ := l.([]file)
+	fs, _ := l.([]store.File)
 	return fs
 }
 
 // sameAsKept is s's list, kept under key for the next pass when it is new.
-func sameAsKept(key string, s *sameFiles) []file {
+func sameAsKept(key string, s *sameFiles) []store.File {
 	l, changed := s.list()
 	if changed {
 		listsKept.Store(key, l)
@@ -164,8 +165,8 @@ func sameAsKept(key string, s *sameFiles) []file {
 
 // concatKept is lists one after another: the one list itself when the
 // others are empty, else the last such list when it is the same.
-func concatKept(key string, lists ...[]file) []file {
-	var one []file
+func concatKept(key string, lists ...[]store.File) []store.File {
+	var one []store.File
 	n := 0
 	for _, l := range lists {
 		if len(l) > 0 {

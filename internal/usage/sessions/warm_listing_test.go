@@ -3,6 +3,8 @@ package sessions
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The warm-up's reads list the rollouts once between them (#3493), and only
@@ -25,7 +27,7 @@ func TestWarmUpListsRolloutsOnce(t *testing.T) {
 		}
 		// the kept listing is shared, not copied for each read (#2278), and
 		// clipped: an append to one read's is made elsewhere
-		_ = append(fs, file{})
+		_ = append(fs, store.File{})
 		if again := codexFiles(); len(again) != 1 || &again[0] != &fs[0] || cap(again) != 1 {
 			t.Fatalf("the kept listing was copied, or an append reached it: %+v", again)
 		}

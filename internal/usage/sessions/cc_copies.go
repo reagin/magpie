@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Claude Code copies a conversation into a new session file when it forks
@@ -28,7 +29,7 @@ import (
 // ccCopies is, for each session (by key) that is a copy, the key of the
 // session it is a copy of, which no other holds. Only the files cache has
 // read are judged: what has not been read is no one's copy.
-func ccCopies(files []file) map[string]string {
+func ccCopies(files []store.File) map[string]string {
 	copies, _ := ccFamily(files)
 	return copies
 }
@@ -49,7 +50,7 @@ func ccCopies(files []file) map[string]string {
 // first message as they don't hold its (it was compacted after they
 // started; they start from its summary), else the one a branch names in
 // forkedFrom (/branch), else the earliest, then the lowest key.
-func ccFamily(files []file) (copies, branches map[string]string) {
+func ccFamily(files []store.File) (copies, branches map[string]string) {
 	// files start alike when they start with the same message, or one
 	// starts with a compaction's summary the other holds: a copy made
 	// after /compact holds only what follows the summary
@@ -69,18 +70,18 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 	at := map[string]int{} // a message a file starts with or holds a summary as
 	for k := range files {
 		f := &files[k]
-		if !f.main || !parserFor(f.agent).claude {
+		if !f.Main || !parserFor(f.Agent).claude {
 			continue
 		}
-		st := cache[f.path]
-		if st == nil || st.more().Root == "" || st.more().Leaf == "" {
+		st := store.Cache[f.Path]
+		if st == nil || st.More().Root == "" || st.More().Leaf == "" {
 			continue
 		}
 		i := len(all)
 		all = append(all, ccOne{f, st})
 		up = append(up, i)
-		in := f.agent + "\x00" + f.m().wsl + "\x00"
-		for _, u := range append([]string{st.more().Root}, st.more().Compacts...) {
+		in := f.Agent + "\x00" + f.M().Wsl + "\x00"
+		for _, u := range append([]string{st.More().Root}, st.More().Compacts...) {
 			if j, ok := at[in+u]; ok {
 				up[find(i)] = find(j)
 			} else {
@@ -115,7 +116,7 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 			// not on every file of it read whole again (a long session
 			// resumed into copies, each ~100 MB, took seconds a change)
 			for _, o := range g {
-				used[o.f.path] = true
+				used[o.f.Path] = true
 			}
 			if len(kept.Copies) > 0 {
 				if out == nil {
@@ -133,8 +134,8 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 		}
 		var gc, gb map[string]string // what this group comes to
 		holds := func(b ccOne, uuid string) bool {
-			used[b.f.path] = true
-			return b.st.more().Leaf == uuid || ccUUIDsOf(*b.f).has(uuid)
+			used[b.f.Path] = true
+			return b.st.More().Leaf == uuid || ccUUIDsOf(*b.f).has(uuid)
 		}
 		// before reports whether b is kept over a: the one that holds
 		// the other's first message too (a copy made after a compaction
@@ -142,13 +143,13 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 		// before), then the newer file, then the later key, so of two
 		// files that hold each other one stays
 		before := func(b, a ccOne) bool {
-			if ab, ba := holds(a, b.st.more().Root), holds(b, a.st.more().Root); ab != ba {
+			if ab, ba := holds(a, b.st.More().Root), holds(b, a.st.More().Root); ab != ba {
 				return ba
 			}
-			if c := b.f.mod.Compare(a.f.mod); c != 0 {
+			if c := b.f.Mod.Compare(a.f.Mod); c != 0 {
 				return c > 0
 			}
-			return cmp.Compare(b.f.key, a.f.key) > 0
+			return cmp.Compare(b.f.Key, a.f.Key) > 0
 		}
 		hidden := make([]bool, len(g))
 		for i, a := range g {
@@ -156,10 +157,10 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 				// a file that holds what came before the other's start (a
 				// compaction the fork started after) is not that one's
 				// copy: the conversation's file a fork went on from
-				if i == j || a.f.key == b.f.key || !holds(b, a.st.more().Leaf) || !holds(b, a.st.more().Root) {
+				if i == j || a.f.Key == b.f.Key || !holds(b, a.st.More().Leaf) || !holds(b, a.st.More().Root) {
 					continue
 				}
-				if !holds(a, b.st.more().Leaf) || before(b, a) {
+				if !holds(a, b.st.More().Leaf) || before(b, a) {
 					hidden[i] = true
 					break
 				}
@@ -172,11 +173,11 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 			// the file it is kept in: one that is not a copy itself and
 			// holds its last message, as the longest of them does
 			for j, b := range g {
-				if !hidden[j] && i != j && holds(b, a.st.more().Leaf) {
+				if !hidden[j] && i != j && holds(b, a.st.More().Leaf) {
 					if gc == nil {
 						gc = map[string]string{}
 					}
-					gc[a.f.key] = b.f.key
+					gc[a.f.Key] = b.f.Key
 					break
 				}
 			}
@@ -193,13 +194,13 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 			}
 		}
 		for i, a := range g {
-			if hidden[i] || i == head || a.f.key == g[head].f.key {
+			if hidden[i] || i == head || a.f.Key == g[head].f.Key {
 				continue
 			}
 			if gb == nil {
 				gb = map[string]string{}
 			}
-			gb[a.f.key] = g[head].f.key
+			gb[a.f.Key] = g[head].f.Key
 		}
 		ccFamilyKeepOut(sig, gc, gb)
 		if len(gc) > 0 {
@@ -221,8 +222,8 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 	// a file judged here that no longer starts like another lets its
 	// uuids go; another caller's files are left as they are
 	for _, o := range all {
-		if !used[o.f.path] {
-			delete(ccUUIDMemo, o.f.path)
+		if !used[o.f.Path] {
+			delete(ccUUIDMemo, o.f.Path)
 		}
 	}
 	return out, branches
@@ -230,24 +231,24 @@ func ccFamily(files []file) (copies, branches map[string]string) {
 
 // ccOne is a Claude-format main file and its parse, as ccFamily judges it.
 type ccOne struct {
-	f  *file // in the files ccFamily was given
-	st *state
+	f  *store.File // in the files ccFamily was given
+	st *store.State
 }
 
 // headFirst reports whether a, not b, is the conversation two files that
 // went on apart are of (ccFamily).
 func headFirst(a, b ccOne, holds func(ccOne, string) bool) bool {
-	if ab, ba := holds(a, b.st.more().Root), holds(b, a.st.more().Root); ab != ba {
+	if ab, ba := holds(a, b.st.More().Root), holds(b, a.st.More().Root); ab != ba {
 		return ab
 	}
-	ida, idb := strings.TrimPrefix(a.f.key, a.f.agent+":"), strings.TrimPrefix(b.f.key, b.f.agent+":")
+	ida, idb := strings.TrimPrefix(a.f.Key, a.f.Agent+":"), strings.TrimPrefix(b.f.Key, b.f.Agent+":")
 	if fa, fb := ccForkedFrom(*a.f), ccForkedFrom(*b.f); (fb == ida) != (fa == idb) {
 		return fb == ida
 	}
 	if !a.st.Start.Equal(b.st.Start) && !a.st.Start.IsZero() && !b.st.Start.IsZero() {
 		return a.st.Start.Before(b.st.Start)
 	}
-	return a.f.key < b.f.key
+	return a.f.Key < b.f.Key
 }
 
 // ccUUIDMemo is each file's message uuids as ccUUIDsOf read them, kept
@@ -257,7 +258,7 @@ var ccUUIDMemo = map[string]*ccUUIDs{}
 type ccUUIDs struct {
 	size, mod, off int64
 	set            uuidSet
-	hash           digest // prefixHash of the file up to off
+	hash           store.Digest // store.PrefixHash of the file up to off
 	// forked is the session its messages say they were copied from
 	// (forkedFrom, which /branch writes on each), "" for none
 	forked string
@@ -265,9 +266,9 @@ type ccUUIDs struct {
 
 // ccForkedFrom is the session /branch copied f's conversation from, as
 // its messages name it; "" when they name none (--fork-session doesn't).
-func ccForkedFrom(f file) string {
+func ccForkedFrom(f store.File) string {
 	ccUUIDsOf(f)
-	if m := ccUUIDMemo[f.path]; m != nil {
+	if m := ccUUIDMemo[f.Path]; m != nil {
 		return m.forked
 	}
 	return ""
@@ -277,22 +278,22 @@ var ccForked = []byte(`"forkedFrom":{`)
 
 // ccUUIDsOf is the uuids of the messages in f, read on from where the last
 // read stopped while the file only grew.
-func ccUUIDsOf(f file) uuidSet {
-	m := ccUUIDMemo[f.path]
+func ccUUIDsOf(f store.File) uuidSet {
+	m := ccUUIDMemo[f.Path]
 	if m == nil {
 		// what an earlier start read of it, read on from there
 		if m = ccUUIDKept(f); m != nil {
-			ccUUIDMemo[f.path] = m
+			ccUUIDMemo[f.Path] = m
 		}
 	}
-	if m == nil || f.size < m.size || f.size == m.size && f.mod.UnixNano() != m.mod {
+	if m == nil || f.Size < m.size || f.Size == m.size && f.Mod.UnixNano() != m.mod {
 		m = &ccUUIDs{set: uuidSet{}}
-		ccUUIDMemo[f.path] = m
+		ccUUIDMemo[f.Path] = m
 	}
-	if m.size == f.size && m.mod == f.mod.UnixNano() {
+	if m.size == f.Size && m.mod == f.Mod.UnixNano() {
 		return m.set
 	}
-	off, err := scanThin(f.path, m.off, nil, thinClaude, func(b []byte, _, _ int64) bool {
+	off, err := scanThin(f.Path, m.off, nil, thinClaude, func(b []byte, _, _ int64) bool {
 		if !bytes.Contains(b, ccUser) && !bytes.Contains(b, ccAssistant) {
 			return true
 		}
@@ -307,10 +308,10 @@ func ccUUIDsOf(f file) uuidSet {
 	})
 	if err == nil {
 		m.off = off
-		m.hash = prefixHash(f.path, off)
-		ccUUIDDirty[f.path] = true
+		m.hash = store.PrefixHash(f.Path, off)
+		ccUUIDDirty[f.Path] = true
 	}
-	m.size, m.mod = f.size, f.mod.UnixNano()
+	m.size, m.mod = f.Size, f.Mod.UnixNano()
 	return m.set
 }
 
@@ -327,7 +328,7 @@ func ccJoin(copies, branches map[string]string) map[string]string {
 }
 
 // copiesByKeeper is the ids of the copies kept in each session, by its key.
-func copiesByKeeper(copies map[string]string, groups map[string][]file) map[string][]string {
+func copiesByKeeper(copies map[string]string, groups map[string][]store.File) map[string][]string {
 	if len(copies) == 0 {
 		return nil
 	}
@@ -351,7 +352,7 @@ type ccRestOf struct {
 	size, mod   int64
 	keeper      string
 	ksize, kmod int64
-	st          *state
+	st          *store.State
 	// ids is the uuids of the messages st was read from (uuidKey), nil
 	// when not known: while the copy stays as it is and the keeper only
 	// grows, st stands as long as the keeper holds none of them. Kept on
@@ -365,10 +366,10 @@ type ccRestOf struct {
 // left on another branch and a subagent's messages written in the file
 // are in no other file, and were spent all the same. Copies that are
 // copies through and through come out empty.
-func ccRest(copyFile, keeper file) *state {
-	m := ccRestMemo[copyFile.path]
-	if m != nil && m.size == copyFile.size && m.mod == copyFile.mod.UnixNano() &&
-		m.keeper == keeper.path && m.ksize == keeper.size && m.kmod == keeper.mod.UnixNano() {
+func ccRest(copyFile, keeper store.File) *store.State {
+	m := ccRestMemo[copyFile.Path]
+	if m != nil && m.size == copyFile.Size && m.mod == copyFile.Mod.UnixNano() &&
+		m.keeper == keeper.Path && m.ksize == keeper.Size && m.kmod == keeper.Mod.UnixNano() {
 		return m.st
 	}
 	held := ccUUIDsOf(keeper)
@@ -376,17 +377,17 @@ func ccRest(copyFile, keeper file) *state {
 	// it added is new messages, so the copy's rest is what it was unless
 	// the keeper now holds one of them, and the copy, as large as the
 	// session, is not read again on each turn
-	if m != nil && m.ids != nil && m.size == copyFile.size && m.mod == copyFile.mod.UnixNano() &&
-		m.keeper == keeper.path && keeper.size > m.ksize &&
+	if m != nil && m.ids != nil && m.size == copyFile.Size && m.mod == copyFile.Mod.UnixNano() &&
+		m.keeper == keeper.Path && keeper.Size > m.ksize &&
 		!slices.ContainsFunc(m.ids, func(k [16]byte) bool { _, ok := held[k]; return ok }) {
-		m.ksize, m.kmod = keeper.size, keeper.mod.UnixNano()
+		m.ksize, m.kmod = keeper.Size, keeper.Mod.UnixNano()
 		ccRestKept.dirty = true
 		return m.st
 	}
-	line := parserFor(copyFile.agent).line
-	s := &state{}
+	line := parserFor(copyFile.Agent).line
+	s := &store.State{}
 	ids := [][16]byte{}
-	_, err := scanThin(copyFile.path, 0, nil, thinClaude, func(b []byte, _, _ int64) bool {
+	_, err := scanThin(copyFile.Path, 0, nil, thinClaude, func(b []byte, _, _ int64) bool {
 		if !bytes.Contains(b, ccUser) && !bytes.Contains(b, ccAssistant) {
 			return true
 		}
@@ -395,15 +396,15 @@ func ccRest(copyFile, keeper file) *state {
 			return true
 		}
 		ids = append(ids, uuidKey(r[1].Str))
-		line(s, b, copyFile.main)
+		line(s, b, copyFile.Main)
 		return true
 	})
 	if err != nil {
 		// unread is not empty: the copy is counted whole, as before it was
 		// known to be one, until it reads
-		return cache[copyFile.path]
+		return store.Cache[copyFile.Path]
 	}
-	ccRestMemo[copyFile.path] = &ccRestOf{copyFile.size, copyFile.mod.UnixNano(), keeper.path, keeper.size, keeper.mod.UnixNano(), s, ids}
+	ccRestMemo[copyFile.Path] = &ccRestOf{copyFile.Size, copyFile.Mod.UnixNano(), keeper.Path, keeper.Size, keeper.Mod.UnixNano(), s, ids}
 	ccRestKept.dirty = true
 	return s
 }
@@ -412,7 +413,7 @@ func ccRest(copyFile, keeper file) *state {
 // in: a subagent's file whole, as Claude Code leaves it in the folder of
 // the session it ran in and copies none of it, and the copy's own file for
 // what the keeper doesn't hold (ccRest). By the file's path.
-func ccCopyStates(files []file, copies map[string]string) map[string]*state {
+func ccCopyStates(files []store.File, copies map[string]string) map[string]*store.State {
 	ccRestLoad()
 	defer ccRestSave()
 	if len(copies) == 0 {
@@ -422,21 +423,21 @@ func ccCopyStates(files []file, copies map[string]string) map[string]*state {
 		}
 		return nil
 	}
-	mains := map[string]file{}
+	mains := map[string]store.File{}
 	for _, f := range files {
-		if f.main {
-			mains[f.key] = f
+		if f.Main {
+			mains[f.Key] = f
 		}
 	}
-	out := map[string]*state{}
+	out := map[string]*store.State{}
 	for _, f := range files {
-		keeper := copies[f.key]
+		keeper := copies[f.Key]
 		if keeper == "" {
 			continue
 		}
-		if !f.main {
-			if st := cache[f.path]; st != nil {
-				out[f.path] = st
+		if !f.Main {
+			if st := store.Cache[f.Path]; st != nil {
+				out[f.Path] = st
 			}
 			continue
 		}
@@ -445,7 +446,7 @@ func ccCopyStates(files []file, copies map[string]string) map[string]*state {
 			continue
 		}
 		if st := ccRest(f, k); st != nil {
-			out[f.path] = st
+			out[f.Path] = st
 		}
 	}
 	for p := range ccRestMemo {

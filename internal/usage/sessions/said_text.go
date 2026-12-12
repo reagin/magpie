@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A search over every agent's sessions, and a session read, as text an
@@ -31,10 +33,10 @@ type TextHow struct {
 	// Read: how to read a hit's session, a sentence
 	Read string
 	// From: how to read s on from message n
-	From func(s Session, n int) string
+	From func(s store.Session, n int) string
 	// Whole: how to read s from message n with each message whole, said
 	// under a message cut to its first partMax characters
-	Whole func(s Session, n int) string
+	Whole func(s store.Session, n int) string
 }
 
 const (
@@ -50,7 +52,7 @@ const (
 )
 
 // SessionRef is how a session is named in these texts: agent:id.
-func SessionRef(s Session) string { return s.Agent + ":" + s.ID }
+func SessionRef(s store.Session) string { return s.Agent + ":" + s.ID }
 
 // SaidText is what a search found, as text: each session (agent:id,
 // title, folder, when) and the words round where it said needle.
@@ -126,7 +128,7 @@ var ErrNotSaid = errors.New("not in the session")
 // the part itself, whole, and the needle.
 type readHit struct {
 	n      int
-	part   Part
+	part   store.Part
 	needle string
 }
 
@@ -134,15 +136,15 @@ type readHit struct {
 // at: From when asked, else a few before the first part that holds Find,
 // which hit is. A Find no part holds is ErrNotSaid: such a read gave the
 // session's start as if it were where the words were (cryingLiu on X).
-func readAsked(s Session, ask ReadAsk) (Transcript, int, *readHit, error) {
+func readAsked(s store.Session, ask ReadAsk) (Transcript, int, *readHit, error) {
 	from := max(ask.From, 0)
 	if needle := NeedleOf(ask.Find); needle != "" && !ask.FromSet && from == 0 {
 		h, ok, err := findPart(s, needle)
 		if err != nil {
-			return Transcript{Parts: []Part{}}, 0, nil, err
+			return Transcript{Parts: []store.Part{}}, 0, nil, err
 		}
 		if !ok {
-			return Transcript{Parts: []Part{}}, 0, nil, ErrNotSaid
+			return Transcript{Parts: []store.Part{}}, 0, nil, ErrNotSaid
 		}
 		start := max(0, h.n-textLead)
 		tr, err := transcriptAfter(s, start, ask.Whole)
@@ -172,7 +174,7 @@ func readAsked(s Session, ask ReadAsk) (Transcript, int, *readHit, error) {
 // it: numbered as transcriptAfter numbers the parts, and whole, never
 // cut, so that words past a long message's first partMax characters, or
 // in a tool's answer, are found too.
-func findPart(s Session, needle string) (readHit, bool, error) {
+func findPart(s store.Session, needle string) (readHit, bool, error) {
 	if !Reads(s.Agent) {
 		return readHit{}, false, ErrNotRead
 	}
@@ -181,7 +183,7 @@ func findPart(s Session, needle string) (readHit, bool, error) {
 	}
 	var first, saidAt readHit
 	found, saidFound, n := false, false, 0
-	err := readTranscript(s, func(_ bool, p Part) bool {
+	err := readTranscript(s, func(_ bool, p store.Part) bool {
 		p, ok := keepAs(p, true)
 		if !ok {
 			return true
@@ -211,7 +213,7 @@ func findPart(s Session, needle string) (readHit, bool, error) {
 
 // partRound is the found part as a read keeps it: cut to partMax runes
 // round the words, not to its first partMax, unless whole.
-func partRound(p Part, needle string, whole bool) Part {
+func partRound(p store.Part, needle string, whole bool) store.Part {
 	n := utf8.RuneCountInString(p.Text)
 	if whole || n <= partMax {
 		return p
@@ -238,7 +240,7 @@ func textChars(most int) int {
 // starting where SessionText's text would, and is Cut when more follow;
 // Next says where they start. Without it, it holds what one read does,
 // transcriptMax.
-func ReadTranscript(s Session, ask ReadAsk) (Transcript, error) {
+func ReadTranscript(s store.Session, ask ReadAsk) (Transcript, error) {
 	tr, from, hit, err := readAsked(s, ask)
 	if err != nil || ask.MaxChars <= 0 {
 		return tr, err
@@ -285,7 +287,7 @@ func ReadTranscript(s Session, ask ReadAsk) (Transcript, error) {
 // part that holds the words is shown first of all, cut round them when
 // it is more than the read gives: a read with max_chars cut it off
 // after the messages before it (cryingLiu on X).
-func SessionText(s Session, ask ReadAsk, how TextHow) (string, error) {
+func SessionText(s store.Session, ask ReadAsk, how TextHow) (string, error) {
 	tr, from, hit, err := readAsked(s, ask)
 	if errors.Is(err, ErrNotSaid) {
 		return "", fmt.Errorf("%w: no message or tool call in %s holds every word of %q. Read it from the start: %s", ErrNotSaid, SessionRef(s), strings.TrimSpace(ask.Find), how.From(s, 0))
@@ -305,7 +307,7 @@ func SessionText(s Session, ask ReadAsk, how TextHow) (string, error) {
 		b.WriteString(s.Cwd + " · ")
 	}
 	fmt.Fprintf(&b, "%s to %s\n", s.Start.Local().Format("2006-01-02 15:04"), s.Last.Local().Format("2006-01-02 15:04"))
-	line := func(n int, p Part) string {
+	line := func(n int, p store.Part) string {
 		l := partText(n, p, ask.Whole)
 		if p.Cut > 0 && !ask.Whole && how.Whole != nil && l != "" && (p.Kind == "text" || p.Kind == "context") {
 			l += fmt.Sprintf("(cut: %d more characters of this message; %s)\n", p.Cut, how.Whole(s, n))
@@ -347,7 +349,7 @@ func SessionText(s Session, ask ReadAsk, how TextHow) (string, error) {
 // hitText writes a read with find after its head (b): the found part,
 // cut round its words to fit most; then as many of the textLead
 // messages before it as fit, and the messages after it while they fit.
-func hitText(b *strings.Builder, s Session, tr Transcript, hit *readHit, ask ReadAsk, how TextHow, most int, line func(int, Part) string) string {
+func hitText(b *strings.Builder, s store.Session, tr Transcript, hit *readHit, ask ReadAsk, how TextHow, most int, line func(int, store.Part) string) string {
 	i := hit.n - tr.From
 	// room for the notes round it: what was left out, and more
 	room := max(most-b.Len()-160, 200)
@@ -395,7 +397,7 @@ func hitText(b *strings.Builder, s Session, tr Transcript, hit *readHit, ask Rea
 // and the words are in what is shown of it; else cut round the words,
 // to room bytes and, for a tool's call or answer, textToolChars, with
 // what was left out said.
-func hitLine(s Session, hit *readHit, whole bool, room int, how TextHow, line func(int, Part) string) string {
+func hitLine(s store.Session, hit *readHit, whole bool, room int, how TextHow, line func(int, store.Part) string) string {
 	p, n := hit.part, hit.n
 	text := strings.Join(strings.Fields(p.Text), " ")
 	tool := p.Kind == "tool_use" || p.Kind == "tool_result"
@@ -479,7 +481,7 @@ func hitWindow(text, needle string, most, bytes int) (string, int) {
 
 // partText is one part as SessionText shows it: a tool's call or answer
 // on one line, shortened, unless whole.
-func partText(n int, p Part, whole bool) string {
+func partText(n int, p store.Part, whole bool) string {
 	text := strings.TrimSpace(p.Text)
 	if whole && text != "" {
 		switch p.Kind {

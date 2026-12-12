@@ -14,10 +14,10 @@ func TestListLimitSkipsNewerEmptySession(t *testing.T) {
 	now := time.Now()
 	for _, f := range allFiles() {
 		mod := now.Add(-time.Hour)
-		if strings.HasPrefix(f.key, "claude:22222222-") {
+		if strings.HasPrefix(f.Key, "claude:22222222-") {
 			mod = now
 		}
-		if err := os.Chtimes(f.path, mod, mod); err != nil {
+		if err := os.Chtimes(f.Path, mod, mod); err != nil {
 			t.Fatal(err)
 		}
 	}

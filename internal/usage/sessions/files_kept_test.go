@@ -4,9 +4,11 @@ import (
 	"slices"
 	"testing"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-func sameArray(a, b []file) bool {
+func sameArray(a, b []store.File) bool {
 	return len(a) > 0 && len(b) > 0 && unsafe.SliceData(a) == unsafe.SliceData(b)
 }
 
@@ -15,10 +17,10 @@ func sameArray(a, b []file) bool {
 // list, and each path is still listed once.
 func TestFilesKeptWhileTheSame(t *testing.T) {
 	var k filesKept
-	a := []file{{agent: "claude", key: "claude:1", path: "/a"}, {agent: "claude", key: "claude:2", path: "/b"}}
-	b := []file{{agent: "codex", key: "codex:3", path: "/c"}, {agent: "claude", key: "claude:1", path: "/a"}}
+	a := []store.File{{Agent: "claude", Key: "claude:1", Path: "/a"}, {Agent: "claude", Key: "claude:2", Path: "/b"}}
+	b := []store.File{{Agent: "codex", Key: "codex:3", Path: "/c"}, {Agent: "claude", Key: "claude:1", Path: "/a"}}
 	first := k.distinct(a, b)
-	if want := []file{a[0], a[1], b[0]}; !slices.Equal(first, want) {
+	if want := []store.File{a[0], a[1], b[0]}; !slices.Equal(first, want) {
 		t.Fatalf("first = %v, want %v", first, want)
 	}
 	again := k.distinct(a, b)
@@ -30,9 +32,9 @@ func TestFilesKeptWhileTheSame(t *testing.T) {
 	}
 
 	grown := slices.Clone(b)
-	grown[0].size = 10
+	grown[0].Size = 10
 	changed := k.distinct(a, grown)
-	if sameArray(changed, first) || changed[2].size != 10 || !slices.Equal(first, []file{a[0], a[1], b[0]}) {
+	if sameArray(changed, first) || changed[2].Size != 10 || !slices.Equal(first, []store.File{a[0], a[1], b[0]}) {
 		t.Fatalf("a grown file: %v (last list now %v)", changed, first)
 	}
 	gone := k.distinct(a)

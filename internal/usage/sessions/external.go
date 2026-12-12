@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ExternalModel and ExternalSession are read-only session projections from a
@@ -14,7 +16,7 @@ import (
 // resume capability.
 type ExternalModel struct {
 	Model string
-	Tokens
+	store.Tokens
 	Cost   float64
 	Priced bool
 }
@@ -24,7 +26,7 @@ type ExternalSession struct {
 	Start, Last time.Time
 	Models      []ExternalModel
 	Daily       []ExternalDayUsage
-	Tokens
+	store.Tokens
 	Cost     float64
 	Unpriced int
 }
@@ -33,9 +35,9 @@ type ExternalSession struct {
 // sessions win on the exact Agent+ID identity and external entries are kept
 // read-only (no file of the agent's to resume or open) with a gateway transcript
 // reader; magpie's own record of one is deleted by DeleteGateway.
-func MergeExternal(native []Session, external []ExternalSession) []Session {
+func MergeExternal(native []store.Session, external []ExternalSession) []store.Session {
 	added := externalAdded(native, external)
-	out := make([]Session, len(native), len(native)+len(added))
+	out := make([]store.Session, len(native), len(native)+len(added))
 	copy(out, native)
 	out = append(out, added...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Last.After(out[j].Last) })
@@ -49,8 +51,8 @@ func MergeExternal(native []Session, external []ExternalSession) []Session {
 // gives them for native's GatewayKeys: the set of native's keys made again
 // to look was ~2 MB a poll. native is written by neither; when it isn't
 // newest first, as List gives it, it is sorted in a copy first.
-func EachMerged(native []Session, external []ExternalSession, each func(*Session) bool) {
-	newest := func(a, b Session) int { return b.Last.Compare(a.Last) }
+func EachMerged(native []store.Session, external []ExternalSession, each func(*store.Session) bool) {
+	newest := func(a, b store.Session) int { return b.Last.Compare(a.Last) }
 	if !slices.IsSortedFunc(native, newest) {
 		native = slices.Clone(native)
 		slices.SortStableFunc(native, newest)
@@ -72,7 +74,7 @@ func EachMerged(native []Session, external []ExternalSession, each func(*Session
 	// native then added gives
 	i, j := 0, 0
 	for i < len(native) || j < len(added) {
-		var s *Session
+		var s *store.Session
 		if j < len(added) && (i == len(native) || external[added[j]].Last.After(native[i].Last)) {
 			row := externalSession(external[added[j]], names)
 			s, j = &row, j+1
@@ -87,7 +89,7 @@ func EachMerged(native []Session, external []ExternalSession, each func(*Session
 
 // externalAdded are the external sessions MergeExternal adds to native, in
 // external's order.
-func externalAdded(native []Session, external []ExternalSession) []Session {
+func externalAdded(native []store.Session, external []ExternalSession) []store.Session {
 	// keyed by the pair: the set grown an append at a time was ~200 MB in
 	// 80s of polls (#2278)
 	type agentID struct{ agent, id string }
@@ -110,9 +112,9 @@ func externalAdded(native []Session, external []ExternalSession) []Session {
 
 // externalSessions are external's sessions as a list shows them, those
 // with an agent and an id, in external's order.
-func externalSessions(external []ExternalSession) []Session {
+func externalSessions(external []ExternalSession) []store.Session {
 	names := desktopExternalTitles(external)
-	var out []Session
+	var out []store.Session
 	for _, e := range external {
 		if e.Agent == "" || e.ID == "" {
 			continue
@@ -124,15 +126,15 @@ func externalSessions(external []ExternalSession) []Session {
 
 // externalSession is e as a list shows it; names are
 // desktopExternalTitles'.
-func externalSession(e ExternalSession, names map[string]string) Session {
+func externalSession(e ExternalSession, names map[string]string) store.Session {
 	name := ""
 	if len(names) > 0 {
 		name = names[e.Agent+"|"+e.ID]
 	}
-	s := Session{ReadOnly: true, Gateway: true, Transcript: true, Agent: e.Agent, ID: e.ID, Title: cmp.Or(name, e.Title, e.ID), Start: e.Start, Last: e.Last, Models: []Model{}, Unpriced: e.Unpriced}
+	s := store.Session{ReadOnly: true, Gateway: true, Transcript: true, Agent: e.Agent, ID: e.ID, Title: cmp.Or(name, e.Title, e.ID), Start: e.Start, Last: e.Last, Models: []store.Model{}, Unpriced: e.Unpriced}
 	for _, m := range e.Models {
-		s.Models = append(s.Models, Model{Model: m.Model, Tokens: m.Tokens, Cost: m.Cost, Priced: m.Priced})
-		s.Tokens.add(m.Tokens)
+		s.Models = append(s.Models, store.Model{Model: m.Model, Tokens: m.Tokens, Cost: m.Cost, Priced: m.Priced})
+		s.Tokens.Add(m.Tokens)
 	}
 	s.Cost = e.Cost
 	return s
@@ -171,7 +173,7 @@ func desktopExternalTitles(external []ExternalSession) map[string]string {
 // source and pricing policy.
 type ExternalDayUsage struct {
 	Date, Agent, Cwd, Model string
-	Tokens
+	store.Tokens
 	Cost   float64
 	Priced bool
 }
@@ -179,13 +181,13 @@ type ExternalDayUsage struct {
 // st itself is not written: its Days and Sessions may be kept for the next
 // read (keptStats), so what is changed is copied first.
 func MergeExternalStats(st Stats, days []ExternalDayUsage, external []ExternalSession) Stats {
-	oldFirst, _ := time.ParseInLocation(time.DateOnly, st.From, Local())
+	oldFirst, _ := time.ParseInLocation(time.DateOnly, st.From, store.Local())
 	for _, d := range days {
 		if d.Date <= st.To && (st.From == "" || d.Date < st.From) {
 			st.From = d.Date
 		}
 	}
-	first, _ := time.ParseInLocation(time.DateOnly, st.From, Local())
+	first, _ := time.ParseInLocation(time.DateOnly, st.From, store.Local())
 	if !oldFirst.IsZero() && !first.Equal(oldFirst) {
 		// noted, not written into a copy of every session
 		st.shift += int(math.Round(oldFirst.Sub(first).Hours() / 24))
@@ -213,7 +215,7 @@ func MergeExternalStats(st Stats, days []ExternalDayUsage, external []ExternalSe
 		found := false
 		for i := range d.Usage {
 			if d.Usage[i].Agent == u.Agent && d.Usage[i].Cwd == u.Cwd && d.Usage[i].Model == u.Model {
-				d.Usage[i].Tokens.add(u.Tokens)
+				d.Usage[i].Tokens.Add(u.Tokens)
 				d.Usage[i].Cost += u.Cost
 				d.Usage[i].Priced = d.Usage[i].Priced && u.Priced
 				found = true
@@ -234,7 +236,7 @@ func MergeExternalStats(st Stats, days []ExternalDayUsage, external []ExternalSe
 		s := Summary{Key: e.Agent + ":" + e.ID, Agent: e.Agent, ID: e.ID, Title: cmp.Or(names[e.Agent+"|"+e.ID], e.Title), Gateway: true, Last: e.Last, Tokens: e.Tokens, Cost: e.Cost, Priced: true, Models: []string{}, Days: []int{}}
 		perDay := map[int]*summaryDay{}
 		for _, u := range e.Daily {
-			day, err := time.ParseInLocation(time.DateOnly, u.Date, Local())
+			day, err := time.ParseInLocation(time.DateOnly, u.Date, store.Local())
 			if err != nil {
 				continue
 			}

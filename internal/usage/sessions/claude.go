@@ -11,6 +11,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Claude Code writes one line per event: the prompts as "user" lines, each
@@ -70,11 +71,11 @@ var (
 // claudeLine reads a line, telling from its first bytes what it is: most of
 // a long session is tool results and attachments, read for their time
 // alone, and a reply's usage is decoded without its content.
-func claudeLine(s *state, b []byte, main bool) {
+func claudeLine(s *store.State, b []byte, main bool) {
 	h := b[:min(len(b), 1024)]
 	if bytes.HasPrefix(h, ccTop) {
 		// a line of Claude Code's own: a title, a summary, a mode…
-		switch string(typeAfterBytes(h, ccTop)) {
+		switch string(store.TypeAfterBytes(h, ccTop)) {
 		case "user", "assistant":
 			// a message laid out type first
 		case "ai-title", "custom-title", "summary":
@@ -86,17 +87,17 @@ func claudeLine(s *state, b []byte, main bool) {
 		case "fork-context-ref":
 			// a fork subagent's file: the reply before its first prompt
 			// is its parent's, copied
-			s.own().ForkHead = true
-			s.saw(tsAt(b, true), main)
+			s.Own().ForkHead = true
+			s.Saw(tsAt(b, true), main)
 			return
 		default:
-			s.saw(tsAt(b, true), main)
+			s.Saw(tsAt(b, true), main)
 			return
 		}
 	}
 	m, a := bytes.Index(h, ccMessage), bytes.Index(h, ccAttach)
 	if a >= 0 && (m < 0 || a < m) {
-		s.saw(tsAt(b, true), main)
+		s.Saw(tsAt(b, true), main)
 		ccWhere(s, b)
 		return
 	}
@@ -108,14 +109,14 @@ func claudeLine(s *state, b []byte, main bool) {
 	// prompt with its role; a message written another way is read whole
 	msg := h[m+len(ccMessage):]
 	switch {
-	case bytes.HasPrefix(msg, ccModel) && string(typeAfterBytes(msg, ccRole)) == "assistant":
+	case bytes.HasPrefix(msg, ccModel) && string(store.TypeAfterBytes(msg, ccRole)) == "assistant":
 		wantLink := main && !bytes.Contains(h, ccSidechain)
-		if o, ok := scanClaudeOuter(b, s.Cwd == "", s.ID == "", wantLink, !s.more().ForkHead); ok {
+		if o, ok := scanClaudeOuter(b, s.Cwd == "", s.ID == "", wantLink, !s.More().ForkHead); ok {
 			at := o.ts
 			if !o.hasTS {
 				at = tsAt(b, true)
 			}
-			s.saw(at, main)
+			s.Saw(at, main)
 			if s.Cwd == "" && o.cwd != "" {
 				s.Cwd = o.cwd
 				s.Entry = o.entry
@@ -124,25 +125,25 @@ func claudeLine(s *state, b []byte, main bool) {
 				s.ID = o.sessionID
 			}
 			if wantLink && o.uuid != "" {
-				s.link(o.uuid)
+				s.Link(o.uuid)
 			}
-			if !s.more().ForkHead {
+			if !s.More().ForkHead {
 				ccReplyReq(s, at, msg, b, o.reqID, main)
 			}
 		} else {
 			at := tsAt(b, true)
-			s.saw(at, main)
+			s.Saw(at, main)
 			ccWhere(s, b)
 			ccLink(s, h, b, main)
-			if !s.more().ForkHead {
+			if !s.More().ForkHead {
 				ccReply(s, at, msg, b, main)
 			}
 		}
-	case bytes.HasPrefix(msg, ccRole) && string(typeAfterBytes(msg, ccRole)) == "user":
-		if s.more().ForkHead {
-			s.own().ForkHead = false
+	case bytes.HasPrefix(msg, ccRole) && string(store.TypeAfterBytes(msg, ccRole)) == "user":
+		if s.More().ForkHead {
+			s.Own().ForkHead = false
 		}
-		if (main || !s.more().TaskRead) && !ccToolResult(msg) {
+		if (main || !s.More().TaskRead) && !ccToolResult(msg) {
 			// a prompt, or something Claude Code put in: read whole
 			claudeFull(s, b, main)
 			return
@@ -153,7 +154,7 @@ func claudeLine(s *state, b []byte, main bool) {
 			if !o.hasTS {
 				at = tsAt(b, true)
 			}
-			s.saw(at, main)
+			s.Saw(at, main)
 			if s.Cwd == "" && o.cwd != "" {
 				s.Cwd = o.cwd
 				s.Entry = o.entry
@@ -162,10 +163,10 @@ func claudeLine(s *state, b []byte, main bool) {
 				s.ID = o.sessionID
 			}
 			if wantLink && o.uuid != "" {
-				s.link(o.uuid)
+				s.Link(o.uuid)
 			}
 		} else {
-			s.saw(tsAt(b, true), main)
+			s.Saw(tsAt(b, true), main)
 			ccWhere(s, b)
 			ccLink(s, h, b, main)
 		}
@@ -182,55 +183,20 @@ var ccSidechain = []byte(`"isSidechain":true`)
 // /branch) or moves it to a background session, so a file whose Leaf
 // another file holds is a copy of that one's conversation (ccCopies). The
 // uuid is the line's own: a tool's input or result can hold one too.
-func ccLink(s *state, h, b []byte, main bool) {
+func ccLink(s *store.State, h, b []byte, main bool) {
 	if !main || bytes.Contains(h, ccSidechain) {
 		return
 	}
 	if u := gjson.GetBytes(b, "uuid"); u.Type == gjson.String {
-		s.link(u.String())
+		s.Link(u.String())
 	}
-}
-
-// link notes uuid as the file's latest message. Only a uuid as Claude
-// Code makes them, random, tells a copy: a file whose writer numbers its
-// messages, or names them "u" as tests do, shares them with every other.
-func (s *state) link(uuid string) {
-	if !ccRandomUUID(uuid) {
-		return
-	}
-	if s.more().Root == "" {
-		s.own().Root = uuid
-	}
-	s.own().Leaf = uuid
-}
-
-// ccRandomUUID reports whether u is a version 4 uuid, as Claude Code's
-// message uuids are.
-func ccRandomUUID(u string) bool {
-	if len(u) != 36 || u[14] != '4' {
-		return false
-	}
-	for i := 0; i < 36; i++ {
-		c := u[i]
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F') {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // ccWhere takes the session's folder and id from the end of a line, while
 // they are not known, and the entrypoint from the line the folder was
 // found in: each line names both, and a file of an older Claude Code that
 // names no entrypoint isn't searched for one on every line.
-func ccWhere(s *state, b []byte) {
+func ccWhere(s *store.State, b []byte) {
 	if s.Cwd == "" {
 		s.Cwd = strAt(b, ccCwd)
 		if s.Cwd != "" {
@@ -248,8 +214,8 @@ var ccRelocatedCwd = []byte(`"relocatedCwd":"`)
 // to another folder: it moves the file into that folder's project and
 // writes {"type":"relocated","relocatedCwd":…}, while the lines before keep
 // the old cwd. The session is then the new folder's, the last move's.
-func ccRelocated(s *state, b []byte, main bool) {
-	s.saw(tsAt(b, true), main)
+func ccRelocated(s *store.State, b []byte, main bool) {
+	s.Saw(tsAt(b, true), main)
 	if !main {
 		return
 	}
@@ -263,16 +229,16 @@ func ccRelocated(s *state, b []byte, main bool) {
 // not the project the file is in: the session was moved with /cd, and its
 // parse names the folder it left. Read again once, the parse is current.
 // The same for a subagent's parse made before its task was kept.
-func ccStale(f file, s *state) bool {
-	if f.agent == "claude" && !f.main && s != nil && !s.more().TaskRead && SubagentOf(f.path) != "" {
+func ccStale(f store.File, s *store.State) bool {
+	if f.Agent == "claude" && !f.Main && s != nil && !s.More().TaskRead && SubagentOf(f.Path) != "" {
 		// a subagent's parse from before its task and meta were kept with
 		// it: read again once, so a start no longer opens each of them
 		return true
 	}
-	if f.agent != "claude" || !f.main || s == nil || s.CdRead || s.Cwd == "" {
+	if f.Agent != "claude" || !f.Main || s == nil || s.CdRead || s.Cwd == "" {
 		return false
 	}
-	return !ccInProject(filepath.Base(filepath.Dir(f.path)), s.Cwd)
+	return !ccInProject(filepath.Base(filepath.Dir(f.Path)), s.Cwd)
 }
 
 // ccInProject reports whether dir is the name Claude Code gives cwd's
@@ -328,7 +294,7 @@ func ccToolResult(msg []byte) bool {
 // ccTools finds Claude Code's tool blocks (type first) and decodes their
 // identity without retaining their arguments. Advancing over the whole block
 // also prevents a nested tool-shaped object in its input from being counted.
-func ccTools(s *state, m *claudeContribution, at time.Time, b []byte) {
+func ccTools(s *store.State, m *store.ClaudeContribution, at time.Time, b []byte) {
 	for rest := b; ; {
 		i := bytes.Index(rest, ccToolUse)
 		if i < 0 {
@@ -581,7 +547,7 @@ func scanClaudeOuter(b []byte, wantCwd, wantID, wantUUID, wantReqID bool) (ccOut
 		o.sessionID = decodeCCString(idRaw)
 	}
 	if len(uuidRaw) == 38 && uuidRaw[15] == '4' && bytes.IndexByte(uuidRaw[1:37], '\\') < 0 {
-		if ccRandomUUID(string(uuidRaw[1:37])) {
+		if store.CCRandomUUID(string(uuidRaw[1:37])) {
 			o.uuid = string(uuidRaw[1:37])
 		}
 	} else if len(uuidRaw) > 2 && bytes.IndexByte(uuidRaw[1:len(uuidRaw)-1], '\\') >= 0 {
@@ -593,7 +559,7 @@ func scanClaudeOuter(b []byte, wantCwd, wantID, wantUUID, wantReqID bool) (ccOut
 	return o, true
 }
 
-func ccReply(s *state, at time.Time, msg, b []byte, main bool) {
+func ccReply(s *store.State, at time.Time, msg, b []byte, main bool) {
 	// Decode just the outer identity: a tool's input may itself contain a
 	// requestId, which must never become the identity of this response.
 	identity := gjson.GetBytes(b, "requestId")
@@ -604,10 +570,10 @@ func ccReply(s *state, at time.Time, msg, b []byte, main bool) {
 	ccReplyReq(s, at, msg, b, request, main)
 }
 
-func ccReplyReq(s *state, at time.Time, msg, b []byte, request string, main bool) {
+func ccReplyReq(s *store.State, at time.Time, msg, b []byte, request string, main bool) {
 	model, id := typeAfter(msg, ccModel), typeAfter(msg, ccID)
-	m := ccUsageState(&s.Claude).message(id, request)
-	defer s.Claude.finish(m)
+	m := ccUsageState(&s.Claude).Message(id, request)
+	defer s.Claude.Finish(m)
 
 	i := lastIndex(b, ccUsage)
 	if i < 0 {
@@ -626,12 +592,12 @@ func ccReplyReq(s *state, at time.Time, msg, b []byte, request string, main bool
 }
 
 // claudeFull reads a line whole.
-func claudeFull(s *state, b []byte, main bool) {
+func claudeFull(s *store.State, b []byte, main bool) {
 	at := tsAt(b, true)
-	s.saw(at, main)
-	want := s.more().ForkHead || bytes.Contains(b, ccAssistant) ||
+	s.Saw(at, main)
+	want := s.More().ForkHead || bytes.Contains(b, ccAssistant) ||
 		main && bytes.Contains(b, ccUser) ||
-		!main && !s.more().TaskRead && bytes.Contains(b, ccUser) ||
+		!main && !s.More().TaskRead && bytes.Contains(b, ccUser) ||
 		main && (bytes.Contains(b, ccTitle) || bytes.Contains(b, ccCustom) || bytes.Contains(b, ccSummary)) ||
 		s.Cwd == "" && bytes.Contains(b, ccCwd) || bytes.Contains(b, ccFork)
 	if !want {
@@ -654,53 +620,53 @@ func claudeFull(s *state, b []byte, main bool) {
 		s.ID = l.SessionID
 	}
 	if main && !l.IsSidechain && (l.Type == "user" || l.Type == "assistant") {
-		s.link(l.UUID)
-		if l.IsCompactSummary && l.Type == "user" && ccRandomUUID(l.UUID) && !slices.Contains(s.more().Compacts, l.UUID) {
-			s.own().Compacts = append(s.more().Compacts, l.UUID)
+		s.Link(l.UUID)
+		if l.IsCompactSummary && l.Type == "user" && store.CCRandomUUID(l.UUID) && !slices.Contains(s.More().Compacts, l.UUID) {
+			s.Own().Compacts = append(s.More().Compacts, l.UUID)
 		}
 	}
 	switch l.Type {
 	case "fork-context-ref":
-		s.own().ForkHead = true
+		s.Own().ForkHead = true
 	case "ai-title":
 		if l.AITitle != "" {
-			s.own().Named = title(l.AITitle)
+			s.Own().Named = store.Title(l.AITitle)
 		}
 	case "custom-title":
 		// named by the user (/rename): before the one Claude Code made
 		if main && l.CustomTitle != "" {
-			s.own().Custom = title(l.CustomTitle)
+			s.Own().Custom = store.Title(l.CustomTitle)
 		}
 	case "summary":
-		if l.Summary != "" && s.more().Named == "" {
-			s.own().Named = title(l.Summary)
+		if l.Summary != "" && s.More().Named == "" {
+			s.Own().Named = store.Title(l.Summary)
 		}
 	case "user":
-		if s.more().ForkHead {
-			s.own().ForkHead = false
+		if s.More().ForkHead {
+			s.Own().ForkHead = false
 		}
-		if !main && !l.IsMeta && !s.more().TaskRead {
+		if !main && !l.IsMeta && !s.More().TaskRead {
 			// the subagent's task, as ccTask reads it
-			s.own().Task, s.own().TaskRead = untagged(ccText(l.Message.Content)), true
+			s.Own().Task, s.Own().TaskRead = untagged(ccText(l.Message.Content)), true
 		}
 		if main && !l.IsMeta && !l.IsSidechain {
 			p := ccPrompt(l.Message.Content)
 			if p != "" {
-				s.day(dateOf(at)).Prompts++
+				s.Day(store.DateOf(at)).Prompts++
 			}
 			if s.Title == "" {
 				s.Title = p
-				if s.Title == "" && s.more().First == "" {
-					s.own().First = untagged(ccText(l.Message.Content))
+				if s.Title == "" && s.More().First == "" {
+					s.Own().First = untagged(ccText(l.Message.Content))
 				}
 			}
 		}
 	case "assistant":
-		if s.more().ForkHead {
+		if s.More().ForkHead {
 			return
 		}
-		m := ccUsageState(&s.Claude).message(l.Message.ID, string(l.RequestID))
-		defer s.Claude.finish(m)
+		m := ccUsageState(&s.Claude).Message(l.Message.ID, string(l.RequestID))
+		defer s.Claude.Finish(m)
 		var blocks []struct {
 			Type, ID, Name string
 			Input          struct {
@@ -767,10 +733,10 @@ func ccPrompt(content json.RawMessage) string {
 		if a := ccArgs.FindStringSubmatch(text); a != nil && a[1] != "" {
 			cmd += " " + a[1]
 		}
-		return title(cmd)
+		return store.Title(cmd)
 	}
 	if text == "" || strings.HasPrefix(text, "<") || strings.HasPrefix(text, "[Request interrupted") || strings.HasPrefix(text, "Caveat:") {
 		return ""
 	}
-	return title(text)
+	return store.Title(text)
 }

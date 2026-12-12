@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -109,14 +110,14 @@ func putAgyModelDB(t *testing.T, dir string) {
 	}
 }
 
-func agyCallsNow() []Call {
-	var got []Call
+func agyCallsNow() []store.Call {
+	var got []store.Call
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "agy" {
 			got = append(got, c)
 		}
 	}
-	slices.SortFunc(got, func(a, b Call) int { return a.Time.Compare(b.Time) })
+	slices.SortFunc(got, func(a, b store.Call) int { return a.Time.Compare(b.Time) })
 	return got
 }
 
@@ -129,10 +130,10 @@ func TestAgyCallsNameTheirModel(t *testing.T) {
 	got := agyCallsNow()
 	want := []struct {
 		model  string
-		tokens Tokens
+		tokens store.Tokens
 	}{
-		{"gemini-4-argon", Tokens{Input: 11519, Output: 781}},
-		{"gemini-3.8-flash", Tokens{Input: 900, CacheRead: 100, Output: 40}},
+		{"gemini-4-argon", store.Tokens{Input: 11519, Output: 781}},
+		{"gemini-3.8-flash", store.Tokens{Input: 900, CacheRead: 100, Output: 40}},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("want %d calls, got %d: %+v", len(want), len(got), got)
@@ -156,7 +157,7 @@ func TestAgyModelWrittenLater(t *testing.T) {
 		}
 	}
 	s := find(t, List(0), "agy", agyModelConv)
-	if m := model(s, "agy"); m.Tokens != (Tokens{Input: 12419, CacheRead: 100, Output: 821}) {
+	if m := model(s, "agy"); m.Tokens != (store.Tokens{Input: 12419, CacheRead: 100, Output: 821}) {
 		t.Fatalf("before the database: %+v", s.Models)
 	}
 
@@ -166,13 +167,13 @@ func TestAgyModelWrittenLater(t *testing.T) {
 		t.Fatalf("after the database: %+v", got)
 	}
 	s = find(t, List(0), "agy", agyModelConv)
-	if m := model(s, "gemini-4-argon"); m.Tokens != (Tokens{Input: 11519, Output: 781}) {
+	if m := model(s, "gemini-4-argon"); m.Tokens != (store.Tokens{Input: 11519, Output: 781}) {
 		t.Fatalf("gemini-4-argon: %+v", s.Models)
 	}
-	if m := model(s, "gemini-3.8-flash"); m.Tokens != (Tokens{Input: 900, CacheRead: 100, Output: 40}) {
+	if m := model(s, "gemini-3.8-flash"); m.Tokens != (store.Tokens{Input: 900, CacheRead: 100, Output: 40}) {
 		t.Fatalf("gemini-3.8-flash: %+v", s.Models)
 	}
-	if m := model(s, "agy"); m.Tokens != (Tokens{}) {
+	if m := model(s, "agy"); m.Tokens != (store.Tokens{}) {
 		t.Fatalf("still counted under agy: %+v", s.Models)
 	}
 }

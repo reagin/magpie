@@ -3,6 +3,8 @@ package sessions
 import (
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A listed file of a session some kept call is of is read once to match
@@ -14,14 +16,14 @@ func TestRelistedReadOnce(t *testing.T) {
 	_, codex := manageSetup(t)
 	Reset()
 	path := mgCXRollout(codex)
-	other := Call{Time: time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC), Agent: "codex", Session: mgCX, Model: "m", Tokens: Tokens{Input: 7, Output: 1}}
-	if _, err := keepCallNumbers([]Call{other}, ""); err != nil {
+	other := store.Call{Time: time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC), Agent: "codex", Session: mgCX, Model: "m", Tokens: store.Tokens{Input: 7, Output: 1}}
+	if _, err := keepCallNumbers([]store.Call{other}, ""); err != nil {
 		t.Fatal(err)
 	}
 	reads := 0
 	was := readRelisted
-	readRelisted = func(f file, source bool) *callFile {
-		if f.path == path {
+	readRelisted = func(f store.File, source bool) *callFile {
+		if f.Path == path {
 			reads++
 		}
 		return was(f, source)

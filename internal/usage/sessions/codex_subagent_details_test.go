@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func codexDetailsLine(t *testing.T, typ string, payload any) string {
@@ -112,7 +114,7 @@ func codexDetailsUsage(t *testing.T, id string, at int) string {
 	return string(b)
 }
 
-func codexDetailsSession(t *testing.T, id string) Session {
+func codexDetailsSession(t *testing.T, id string) store.Session {
 	t.Helper()
 	for _, got := range List(All) {
 		if got.Agent == "codex" && got.ID == id {
@@ -120,7 +122,7 @@ func codexDetailsSession(t *testing.T, id string) Session {
 		}
 	}
 	t.Fatalf("Codex session %q is missing", id)
-	return Session{}
+	return store.Session{}
 }
 
 func TestCodexSubagentTaskTitleAndNickname(t *testing.T) {
@@ -227,8 +229,8 @@ func TestCodexSubagentNicknameInvalidatesOldParseCache(t *testing.T) {
 		codexDetailsMeta(t, "child", "shared-session", "main-a", "Fresh nickname"),
 		codexDetailsUsage(t, "child", 1),
 	)
-	writeCache(&save{cacheFile: cacheFile{Version: cacheBeforePeaks - 1, Zone: zone(), Files: map[string]*state{path: {
-		ID: "child", StateMore: &StateMore{CodexNickname: "stale nickname"}, Size: 1, Mod: 1,
+	writeCache(&save{cacheFile: cacheFile{Version: cacheBeforePeaks - 1, Zone: zone(), Files: map[string]*store.State{path: {
+		ID: "child", StateMore: &store.StateMore{CodexNickname: "stale nickname"}, Size: 1, Mod: 1,
 	}}}, path: CachePath()})
 	Reset()
 	if got := codexDetailsSession(t, "child"); got.Nickname != "Fresh nickname" {

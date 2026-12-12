@@ -9,9 +9,10 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-func traceLine(t *testing.T, c *traceCursor, at time.Time, typ string, payload any, bodies bool) []TraceSpan {
+func traceLine(t *testing.T, c *traceCursor, at time.Time, typ string, payload any, bodies bool) []store.TraceSpan {
 	t.Helper()
 	line, err := json.Marshal(map[string]any{"timestamp": at, "type": typ, "payload": payload})
 	if err != nil {
@@ -20,7 +21,7 @@ func traceLine(t *testing.T, c *traceCursor, at time.Time, typ string, payload a
 	return c.line(line, bodies)
 }
 func traceTestCursor(agent string) *traceCursor {
-	return &traceCursor{agent: agent, turns: map[string]*traceTurn{}, tools: map[string]TraceSpan{}, parents: map[string]string{}}
+	return &traceCursor{agent: agent, turns: map[string]*traceTurn{}, tools: map[string]store.TraceSpan{}, parents: map[string]string{}}
 }
 
 func TestCodexTraceRootWaitsForCompleteImageFirstTurn(t *testing.T) {
@@ -140,7 +141,7 @@ func TestPiAndOMPTraceStartRootIsPending(t *testing.T) {
 func TestPiTracePairsToolsAndUsesFinalTiming(t *testing.T) {
 	c := traceTestCursor("pi")
 	base := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
-	feed := func(at time.Time, o map[string]any) []TraceSpan {
+	feed := func(at time.Time, o map[string]any) []store.TraceSpan {
 		o["timestamp"] = at
 		b, _ := json.Marshal(o)
 		return c.line(b, true)
@@ -171,7 +172,7 @@ func TestPiCompletedRootWithoutTimingExportsOnce(t *testing.T) {
 			c := traceTestCursor(agent)
 			c.session = "session"
 			at := time.Now().UTC()
-			feed := func(o map[string]any) []TraceSpan {
+			feed := func(o map[string]any) []store.TraceSpan {
 				o["timestamp"] = at
 				b, _ := json.Marshal(o)
 				return c.line(b, true)
@@ -351,7 +352,7 @@ func TestTraceReaderNewEventsWithCoarseFileMtime(t *testing.T) {
 func TestPiTraceInterruptedInteractionClosesPendingTool(t *testing.T) {
 	c := traceTestCursor("pi")
 	base := time.Now().UTC()
-	feed := func(at time.Time, o map[string]any) []TraceSpan {
+	feed := func(at time.Time, o map[string]any) []store.TraceSpan {
 		o["timestamp"] = at
 		b, _ := json.Marshal(o)
 		return c.line(b, false)

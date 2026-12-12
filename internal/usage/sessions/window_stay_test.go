@@ -9,6 +9,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // windowMayStay asks retainedRevisions with the least weight; that holds
@@ -22,13 +24,13 @@ func TestRetainedRevisionsKeepLighterFirst(t *testing.T) {
 			c := revisionCandidate{path: fmt.Sprint("p", j), size: int64(r.Intn(8)), bounded: r.Intn(4) > 0}
 			c.mod = now.Add(-time.Duration(r.Intn(3)) * revisionIdle).UnixNano()
 			if c.bounded {
-				c.weight = 1 + r.Intn(claudeRevisionEntries)
+				c.weight = 1 + r.Intn(store.ClaudeRevisionEntries)
 			} else {
-				c.weight = r.Intn(2 * revisionEntries)
+				c.weight = r.Intn(2 * store.RevisionEntries)
 			}
 			pool = append(pool, c)
 		}
-		me := revisionCandidate{path: "me", size: int64(r.Intn(8)), bounded: true, weight: 1 + r.Intn(claudeRevisionEntries)}
+		me := revisionCandidate{path: "me", size: int64(r.Intn(8)), bounded: true, weight: 1 + r.Intn(store.ClaudeRevisionEntries)}
 		me.mod = now.Add(-time.Duration(r.Intn(3)) * revisionIdle).UnixNano()
 		light := me
 		light.weight = 1
@@ -47,11 +49,11 @@ func TestRebuildKeepsTheSameWindows(t *testing.T) {
 			d := setupCalls(t)
 			at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 			var paths []string
-			for i := 0; i < revisionFiles+4; i++ {
+			for i := 0; i < store.RevisionFiles+4; i++ {
 				p := filepath.Join(d.claude, "projects", "fixture", fmt.Sprintf("s%02d.jsonl", i))
 				lines := make([]string, 4+i*3)
 				for j := range lines {
-					lines[j] = string(claudeUsageLine(at.Add(time.Duration(j)*time.Second), fmt.Sprint(i, "-", j), "", "m", Tokens{Input: 1, Output: 2}, "", true))
+					lines[j] = string(claudeUsageLine(at.Add(time.Duration(j)*time.Second), fmt.Sprint(i, "-", j), "", "m", store.Tokens{Input: 1, Output: 2}, "", true))
 				}
 				writeLines(t, p, lines...)
 				paths = append(paths, p)
@@ -110,9 +112,9 @@ func TestRebuildKeepsTheSameWindows(t *testing.T) {
 			}
 			// a skipped window is read when its file grows
 			p := paths[0]
-			appendText(t, p, string(claudeUsageLine(at.Add(time.Hour), "late", "", "m", Tokens{Input: 1, Output: 2}, "", true))+"\n")
+			appendText(t, p, string(claudeUsageLine(at.Add(time.Hour), "late", "", "m", store.Tokens{Input: 1, Output: 2}, "", true))+"\n")
 			List(0)
-			var calls []Call
+			var calls []store.Call
 			for _, s := range CallSources() {
 				if s.Path == p {
 					calls = ReadCallSource(s)

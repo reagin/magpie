@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-func codexFixtureSpans(t *testing.T, name string, bodies bool) []TraceSpan {
+func codexFixtureSpans(t *testing.T, name string, bodies bool) []store.TraceSpan {
 	t.Helper()
 	f, err := os.Open(filepath.Join("testdata", "traces", name))
 	if err != nil {
@@ -18,7 +20,7 @@ func codexFixtureSpans(t *testing.T, name string, bodies bool) []TraceSpan {
 	}
 	defer f.Close()
 	c := traceTestCursor("codex")
-	var spans []TraceSpan
+	var spans []store.TraceSpan
 	s := bufio.NewScanner(f)
 	s.Buffer(nil, 1<<20)
 	for s.Scan() {

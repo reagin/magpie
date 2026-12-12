@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A session exported as Markdown (#1276) is its whole conversation: who
@@ -29,8 +31,8 @@ func TestMarkdownClaude(t *testing.T) {
 	)
 	before, _ := os.ReadFile(file)
 	start := time.Date(2026, 10, 8, 9, 0, 0, 0, time.Local)
-	s := Session{Agent: "claude", ID: "sess1", Path: file, Cwd: "/work/app", Title: "Fix the login bug",
-		Start: start, Last: start.Add(time.Hour), Models: []Model{{Model: "claude-opus-5-5"}}}
+	s := store.Session{Agent: "claude", ID: "sess1", Path: file, Cwd: "/work/app", Title: "Fix the login bug",
+		Start: start, Last: start.Add(time.Hour), Models: []store.Model{{Model: "claude-opus-5-5"}}}
 	var b bytes.Buffer
 	if err := WriteMarkdown(&b, s, "Claude Code"); err != nil {
 		t.Fatal(err)
@@ -97,11 +99,11 @@ func TestMarkdownCodexAndPi(t *testing.T) {
 		`{"type":"message","id":"e6","parentId":"e5","message":{"role":"assistant","content":[{"type":"text","text":"Renamed."}]}}`,
 	)
 	for _, c := range []struct {
-		s    Session
+		s    store.Session
 		want []string
 	}{
-		{Session{Agent: "codex", ID: "x", Path: codex}, []string{"## User\n\nList the files\n", "## Assistant\n", "**Tool call: shell**", "<summary>Tool result</summary>\n\n```\na.go\nb.go\n```", "Two files.\n"}},
-		{Session{Agent: "pi", ID: "s", Path: pi}, []string{"## User\n\nRename foo\n", "## Assistant\n", "**Tool call: bash**", "<summary>Tool result: bash</summary>", "Renamed.\n"}},
+		{store.Session{Agent: "codex", ID: "x", Path: codex}, []string{"## User\n\nList the files\n", "## Assistant\n", "**Tool call: shell**", "<summary>Tool result</summary>\n\n```\na.go\nb.go\n```", "Two files.\n"}},
+		{store.Session{Agent: "pi", ID: "s", Path: pi}, []string{"## User\n\nRename foo\n", "## Assistant\n", "**Tool call: bash**", "<summary>Tool result: bash</summary>", "Renamed.\n"}},
 	} {
 		var b bytes.Buffer
 		if err := WriteMarkdown(&b, c.s, c.s.Agent); err != nil {
@@ -124,7 +126,7 @@ func TestMarkdownCodexAndPi(t *testing.T) {
 // An agent whose conversation magpie can't read has nothing to export.
 func TestMarkdownUnsupported(t *testing.T) {
 	var b bytes.Buffer
-	if err := WriteMarkdown(&b, Session{Agent: "opencode", ID: "x", Path: "/x"}, "OpenCode"); err != ErrNoTranscript {
+	if err := WriteMarkdown(&b, store.Session{Agent: "opencode", ID: "x", Path: "/x"}, "OpenCode"); err != ErrNoTranscript {
 		t.Fatalf("opencode: %v", err)
 	}
 	if b.Len() != 0 {

@@ -10,15 +10,16 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func listingsMade() int {
-	mu.Lock()
-	defer mu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	return keptList.made
 }
 
-func keptRow(t *testing.T, list []Session, key string) Session {
+func keptRow(t *testing.T, list []store.Session, key string) store.Session {
 	t.Helper()
 	for _, s := range list {
 		if s.Agent+":"+s.ID == key {
@@ -26,7 +27,7 @@ func keptRow(t *testing.T, list []Session, key string) Session {
 		}
 	}
 	t.Fatalf("%s not listed in %d sessions", key, len(list))
-	return Session{}
+	return store.Session{}
 }
 
 // TestListKeptBetweenPolls: a listing over files that haven't changed gives

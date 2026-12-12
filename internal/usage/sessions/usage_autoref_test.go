@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestSessionsFoundGroupNames(t *testing.T) {
@@ -35,7 +36,7 @@ func TestSessionsFoundGroupNames(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	check := func(s Session) {
+	check := func(s store.Session) {
 		t.Helper()
 		if len(s.Models) != 1 || s.Models[0].Model != "auto/deepseek-flash" || s.Input != 2000000 || s.Models[0].Input != 2000000 || !near(s.Cost, 7) || !near(s.Models[0].Cost, 7) {
 			t.Fatalf("split group or changed price: %+v", s)

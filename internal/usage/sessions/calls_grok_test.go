@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #4423 (liubing0806): Grok Build's own calls reach Usage, read from the
@@ -22,7 +24,7 @@ import (
 //   - d: no turn completed, no calls
 type grokTotal struct{ n, input, cacheRead, cacheWrite, output int }
 
-func grokCallsBy(f func(Call) string) map[string]grokTotal {
+func grokCallsBy(f func(store.Call) string) map[string]grokTotal {
 	out := map[string]grokTotal{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent != "grok" {
@@ -54,7 +56,7 @@ func TestGrokCalls(t *testing.T) {
 				"0190aaaa-0000-7000-8000-00000000000b": {1, 200, 100, 0, 20},
 				"0190aaaa-0000-7000-8000-00000000000c": {1, 100, 300, 0, 30},
 			}
-			got := grokCallsBy(func(c Call) string { return c.Session })
+			got := grokCallsBy(func(c store.Call) string { return c.Session })
 			if len(got) != len(want) {
 				t.Fatalf("sessions with calls %v, want %v", got, want)
 			}
@@ -64,7 +66,7 @@ func TestGrokCalls(t *testing.T) {
 				}
 			}
 			// the Usage ledger lists them by model
-			byModel := grokCallsBy(func(c Call) string { return c.Model })
+			byModel := grokCallsBy(func(c store.Call) string { return c.Model })
 			wantModels := map[string]grokTotal{
 				"grok-4.7-build": {3, 800, 3100, 0, 130},
 				"grok-4.7-mini":  {2, 300, 100, 0, 30},
@@ -140,7 +142,7 @@ func TestGrokCallsLeaveTheGatewaysTurnsOut(t *testing.T) {
 	write(filepath.Join(sessions, g, "updates.jsonl"), strings.ReplaceAll(turn, "ID", g))
 	write(filepath.Join(sessions, h, "summary.json"), `{"info":{"id":"`+h+`","cwd":"/work/grok"},"created_at":"2026-10-03T19:32:41Z","current_model_id":"grok-4.7"}`)
 	write(filepath.Join(sessions, h, "updates.jsonl"), `{"timestamp":1791056007,"method":"session/update","params":{"sessionId":"`+h+`","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"hi"},"_meta":{"modelId":"magpie/deepseek/pro","promptIndex":0}}}}`+"\n"+strings.ReplaceAll(turn, "ID", h))
-	got := grokCallsBy(func(c Call) string { return c.Session })
+	got := grokCallsBy(func(c store.Call) string { return c.Session })
 	for _, s := range []string{e, g, h} {
 		if _, ok := got[s]; ok {
 			t.Fatalf("%s: a turn asked through magpie's gateway is a Local session call too: %+v", s, got[s])

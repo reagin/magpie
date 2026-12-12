@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"math/rand"
@@ -35,7 +35,7 @@ func TestTitleAsBefore(t *testing.T) {
 		cases = append(cases, b.String())
 	}
 	for _, c := range cases {
-		if got, want := title(c), oldTitle(c); got != want {
+		if got, want := Title(c), oldTitle(c); got != want {
 			t.Fatalf("title(%q) = %q, was %q", c, got, want)
 		}
 	}
@@ -44,14 +44,14 @@ func TestTitleAsBefore(t *testing.T) {
 // A pasted file as the prompt is read only as far as its title.
 func TestTitleOfALongPromptAllocatesItsTitle(t *testing.T) {
 	long := strings.Repeat("word  \n", 1<<17) // ~900 KB
-	if allocs := testing.AllocsPerRun(20, func() { title(long) }); allocs > 8 {
+	if allocs := testing.AllocsPerRun(20, func() { Title(long) }); allocs > 8 {
 		t.Fatalf("%v allocations", allocs)
 	}
 	var sink string
 	n := testing.Benchmark(func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			sink = title(long)
+			sink = Title(long)
 		}
 	})
 	_ = sink

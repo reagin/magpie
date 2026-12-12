@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The Codex app (ChatGPT.app's Codex, 26.x) lists conversations from a
@@ -415,8 +417,8 @@ func TidyCodexCatalog() {
 		return
 	}
 	tidyOnce.Do(func() {
-		mu.Lock()
-		defer mu.Unlock()
+		store.Mu.Lock()
+		defer store.Mu.Unlock()
 		tidyCodexCatalog(CodexDirs())
 	})
 }

@@ -6,11 +6,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // models are a transcript's parts as role/kind=model, so a test reads which
 // model each one is said with.
-func models(ps []Part) []string {
+func models(ps []store.Part) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {
 		out[i] = p.Role + "/" + p.Kind + "=" + p.Model
@@ -40,7 +42,7 @@ func TestTranscriptModelClaude(t *testing.T) {
 		claudeUser(6, `"Again"`),
 		strings.Replace(claudeBlocks("m3", 7, `{"type":"text","text":"API Error: 529"}`), `"claude-opus-5-5"`, `"<synthetic>"`, 1),
 	)
-	tr, err := TranscriptOf(Session{Agent: "claude", ID: "sess1", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "claude", ID: "sess1", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +73,7 @@ func TestTranscriptModelCodex(t *testing.T) {
 		`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Thanks"}]}}`,
 		`{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Welcome."}]}}`,
 	)
-	tr, err := TranscriptOf(Session{Agent: "codex", ID: "x", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "codex", ID: "x", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +97,7 @@ func TestTranscriptModelPi(t *testing.T) {
 		`{"type":"message","id":"e3","parentId":"e2","message":{"role":"toolResult","toolCallId":"t1","toolName":"bash","content":[{"type":"text","text":"ok"}]}}`,
 		`{"type":"message","id":"e4","parentId":"e3","message":{"role":"assistant","provider":"anthropic","model":"claude-opus-5-5","content":[{"type":"text","text":"Renamed."}]}}`,
 	)
-	tr, err := TranscriptOf(Session{Agent: "pi", ID: "s", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "pi", ID: "s", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,8 @@ import (
 	"math"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Binary codecs for the on-disk session caches (callFrame, callRevisions,
@@ -105,7 +107,7 @@ func (w *binWriter) tm(t time.Time) bool {
 	return true
 }
 
-func (w *binWriter) tokens(t Tokens) {
+func (w *binWriter) tokens(t store.Tokens) {
 	w.svar(int64(t.Input))
 	w.svar(int64(t.Output))
 	w.svar(int64(t.CacheRead))
@@ -113,7 +115,7 @@ func (w *binWriter) tokens(t Tokens) {
 	w.svar(int64(t.CacheWrite1h))
 }
 
-func (w *binWriter) cxUsage(u cxUsage) {
+func (w *binWriter) cxUsage(u store.CxUsage) {
 	w.u8(u.Known)
 	w.svar(int64(u.Input))
 	w.svar(int64(u.Cached))
@@ -122,7 +124,7 @@ func (w *binWriter) cxUsage(u cxUsage) {
 	w.svar(int64(u.Reasoning))
 }
 
-func (w *binWriter) cxUsagePtr(u *cxUsage) {
+func (w *binWriter) cxUsagePtr(u *store.CxUsage) {
 	if u == nil {
 		w.u8(0)
 		return
@@ -131,7 +133,7 @@ func (w *binWriter) cxUsagePtr(u *cxUsage) {
 	w.cxUsage(*u)
 }
 
-func (w *binWriter) codexContribution(c codexContribution) bool {
+func (w *binWriter) codexContribution(c store.CodexContribution) bool {
 	var flags uint8
 	if c.ThreadIDConflict {
 		flags |= 1 << 0
@@ -172,7 +174,7 @@ func (w *binWriter) codexContribution(c codexContribution) bool {
 	return true
 }
 
-func (w *binWriter) codexUsageState(s *codexUsageState) bool {
+func (w *binWriter) codexUsageState(s *store.CodexUsageState) bool {
 	w.svar(int64(s.Pending))
 	w.sliceLen(len(s.Entries), s.Entries == nil)
 	for i := range s.Entries {
@@ -267,7 +269,7 @@ func (w *binWriter) codexUsageState(s *codexUsageState) bool {
 	return true
 }
 
-func (w *binWriter) claudeUsageVersion(v claudeUsageVersion) bool {
+func (w *binWriter) claudeUsageVersion(v store.ClaudeUsageVersion) bool {
 	if !w.tm(v.At) {
 		return false
 	}
@@ -583,7 +585,7 @@ func appendCallRevisionsBin(dst []byte, r *callRevisions) ([]byte, bool) {
 	return w.b, true
 }
 
-func appendCodexWindowBin(dst []byte, h codexWindowHead, s *codexUsageState) ([]byte, bool) {
+func appendCodexWindowBin(dst []byte, h codexWindowHead, s *store.CodexUsageState) ([]byte, bool) {
 	if s == nil {
 		return nil, false
 	}
@@ -787,8 +789,8 @@ func (r *binReader) tm() time.Time {
 	}
 }
 
-func (r *binReader) tokens() Tokens {
-	return Tokens{
+func (r *binReader) tokens() store.Tokens {
+	return store.Tokens{
 		Input:        r.intVal(),
 		Output:       r.intVal(),
 		CacheRead:    r.intVal(),
@@ -797,8 +799,8 @@ func (r *binReader) tokens() Tokens {
 	}
 }
 
-func (r *binReader) cxUsage() cxUsage {
-	return cxUsage{
+func (r *binReader) cxUsage() store.CxUsage {
+	return store.CxUsage{
 		Known:      r.u8(),
 		Input:      r.intVal(),
 		Cached:     r.intVal(),
@@ -808,7 +810,7 @@ func (r *binReader) cxUsage() cxUsage {
 	}
 }
 
-func (r *binReader) cxUsagePtr() *cxUsage {
+func (r *binReader) cxUsagePtr() *store.CxUsage {
 	if !r.boolVal() {
 		return nil
 	}
@@ -816,9 +818,9 @@ func (r *binReader) cxUsagePtr() *cxUsage {
 	return &u
 }
 
-func (r *binReader) codexContribution() codexContribution {
+func (r *binReader) codexContribution() store.CodexContribution {
 	flags := r.u8()
-	var c codexContribution
+	var c store.CodexContribution
 	c.ThreadIDConflict = flags&(1<<0) != 0
 	c.Compaction = flags&(1<<1) != 0
 	c.ResponseID = r.str()
@@ -846,11 +848,11 @@ func (r *binReader) codexContribution() codexContribution {
 	return c
 }
 
-func (r *binReader) codexUsageState() codexUsageState {
-	var s codexUsageState
+func (r *binReader) codexUsageState() store.CodexUsageState {
+	var s store.CodexUsageState
 	s.Pending = r.intVal()
 	if n, isNil := r.sliceLen(12); !isNil {
-		s.Entries = make([]codexContribution, n)
+		s.Entries = make([]store.CodexContribution, n)
 		for i := range n {
 			s.Entries[i] = r.codexContribution()
 			if !r.ok {
@@ -859,9 +861,9 @@ func (r *binReader) codexUsageState() codexUsageState {
 		}
 	}
 	if n, isNil := r.sliceLen(8); !isNil {
-		s.Intervals = make(map[codexInterval][]int, n)
+		s.Intervals = make(map[store.CodexInterval][]int, n)
 		for range n {
-			var k codexInterval
+			var k store.CodexInterval
 			k.Valid = r.boolVal()
 			k.Session = r.str()
 			k.Epoch = r.intVal()
@@ -911,7 +913,7 @@ func (r *binReader) codexUsageState() codexUsageState {
 	}
 	s.Conflicts = r.intVal()
 	if n, isNil := r.sliceLen(13); !isNil {
-		s.Compactions = make(map[string]codexContribution, n)
+		s.Compactions = make(map[string]store.CodexContribution, n)
 		for range n {
 			k := r.str()
 			v := r.codexContribution()
@@ -922,9 +924,9 @@ func (r *binReader) codexUsageState() codexUsageState {
 		}
 	}
 	if n, isNil := r.sliceLen(15); !isNil {
-		s.CounterBases = make([]codexCounterBase, n)
+		s.CounterBases = make([]store.CodexCounterBase, n)
 		for i := range n {
-			s.CounterBases[i] = codexCounterBase{
+			s.CounterBases[i] = store.CodexCounterBase{
 				Confirmed:  r.boolVal(),
 				Session:    r.str(),
 				Epoch:      r.intVal(),
@@ -943,9 +945,9 @@ func (r *binReader) codexUsageState() codexUsageState {
 	s.SnapshotTotal = r.cxUsagePtr()
 	s.SnapshotOffset = r.cxUsagePtr()
 	if n, isNil := r.sliceLen(13); !isNil {
-		s.Copied = make(map[cxCheckpoint]bool, n)
+		s.Copied = make(map[store.CxCheckpoint]bool, n)
 		for range n {
-			k := cxCheckpoint{Total: r.cxUsage(), Last: r.cxUsage()}
+			k := store.CxCheckpoint{Total: r.cxUsage(), Last: r.cxUsage()}
 			v := r.boolVal()
 			if !r.ok {
 				return s
@@ -967,8 +969,8 @@ func (r *binReader) codexUsageState() codexUsageState {
 	return s
 }
 
-func (r *binReader) claudeUsageVersion() claudeUsageVersion {
-	return claudeUsageVersion{
+func (r *binReader) claudeUsageVersion() store.ClaudeUsageVersion {
+	return store.ClaudeUsageVersion{
 		At:     r.tm(),
 		Model:  r.str(),
 		Tokens: r.tokens(),
@@ -1125,7 +1127,7 @@ func decodeCallRevisionsBin(data []byte, out *callRevisions) error {
 	out.CompactMs = r.svar()
 	out.CXVersion = r.intVal()
 	if n, isNil := r.sliceLen(2); !isNil {
-		out.Window = make([]claudeWindowEntry, n)
+		out.Window = make([]store.ClaudeWindowEntry, n)
 		for i := range n {
 			out.Window[i].Key = r.str()
 			mf := r.u8()
@@ -1135,7 +1137,7 @@ func decodeCallRevisionsBin(data []byte, out *callRevisions) error {
 			if mf&1 == 0 {
 				return errShardFrame
 			}
-			m := &claudeContribution{Replied: mf&(1<<2) != 0}
+			m := &store.ClaudeContribution{Replied: mf&(1<<2) != 0}
 			m.Request = r.str()
 			if mf&(1<<1) != 0 {
 				u := r.claudeUsageVersion()
@@ -1143,26 +1145,26 @@ func decodeCallRevisionsBin(data []byte, out *callRevisions) error {
 			}
 			m.Updated = r.tm()
 			if pn, pNil := r.sliceLen(7); !pNil {
-				m.Previous = make([]claudeUsageVersion, pn)
+				m.Previous = make([]store.ClaudeUsageVersion, pn)
 				for j := range pn {
 					m.Previous[j] = r.claudeUsageVersion()
 				}
 			}
 			m.ReplyDay = r.str()
 			if tn, tNil := r.sliceLen(6); !tNil {
-				m.Tools = make(map[string]claudeToolUsage, tn)
+				m.Tools = make(map[string]store.ClaudeToolUsage, tn)
 				for range tn {
 					tk := r.str()
-					tu := claudeToolUsage{
+					tu := store.ClaudeToolUsage{
 						At:      r.tm(),
 						Updated: r.tm(),
 						Name:    r.str(),
 						Skill:   r.str(),
 					}
 					if vn, vNil := r.sliceLen(2); !vNil {
-						tu.Previous = make([]claudeToolVersion, vn)
+						tu.Previous = make([]store.ClaudeToolVersion, vn)
 						for j := range vn {
-							tu.Previous[j] = claudeToolVersion{Name: r.str(), Skill: r.str()}
+							tu.Previous[j] = store.ClaudeToolVersion{Name: r.str(), Skill: r.str()}
 						}
 					}
 					if !r.ok {
@@ -1283,7 +1285,7 @@ func decodeCodexWindowHeadBin(headBytes []byte) (codexWindowHead, bool) {
 	return h, r.ok && len(r.b) == 0
 }
 
-func decodeCodexUsageStateBin(body []byte) (codexUsageState, bool) {
+func decodeCodexUsageStateBin(body []byte) (store.CodexUsageState, bool) {
 	r := newBinReader(body)
 	s := r.codexUsageState()
 	return s, r.ok && len(r.b) == 0

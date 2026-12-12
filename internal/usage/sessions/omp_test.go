@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const (
@@ -31,12 +33,12 @@ func TestOmp(t *testing.T) {
 	// the task tool's summed usage not counted again
 	for _, c := range []struct {
 		model string
-		want  Tokens
+		want  store.Tokens
 	}{
-		{"claude-opus-5-5", Tokens{110, 55, 1500, 200, 0}},
-		{"claude-haiku-5", Tokens{20, 5, 0, 0, 0}},      // a model_usage entry
-		{"claude-sonnet-5", Tokens{340, 34, 100, 0, 0}}, // the subagent and its own
-		{"gpt-6-astra", Tokens{50, 10, 0, 0, 0}},        // the advisor
+		{"claude-opus-5-5", store.Tokens{Input: 110, Output: 55, CacheRead: 1500, CacheWrite: 200, CacheWrite1h: 0}},
+		{"claude-haiku-5", store.Tokens{Input: 20, Output: 5, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}},      // a model_usage entry
+		{"claude-sonnet-5", store.Tokens{Input: 340, Output: 34, CacheRead: 100, CacheWrite: 0, CacheWrite1h: 0}}, // the subagent and its own
+		{"gpt-6-astra", store.Tokens{Input: 50, Output: 10, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}},        // the advisor
 	} {
 		if got := model(m, c.model); got.Tokens != c.want {
 			t.Fatalf("%s: %+v, want %+v", c.model, got, c.want)
@@ -58,7 +60,7 @@ func TestOmp(t *testing.T) {
 
 	// the fork: what it copied counted in the session it came from
 	f := find(t, ss, "omp", ompFork)
-	if f.Tokens != (Tokens{7, 3, 0, 0, 0}) || f.Title != "Port the parser" {
+	if f.Tokens != (store.Tokens{Input: 7, Output: 3, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) || f.Title != "Port the parser" {
 		t.Fatalf("fork: %+v", f)
 	}
 	if !f.Start.Equal(at("2026-09-29T09:00:00Z")) || !f.Last.Equal(at("2026-09-29T09:00:20Z")) {

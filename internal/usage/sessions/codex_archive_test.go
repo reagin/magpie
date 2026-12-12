@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Archiving changes where a rollout lives, not its usage. A temporary
@@ -82,13 +84,13 @@ func TestCodexArchivedPrefixCopies(t *testing.T) {
 					if longerArchive {
 						wantPath = archived
 					}
-					if fs := codexFiles(); len(fs) != 1 || fs[0].path != wantPath {
+					if fs := codexFiles(); len(fs) != 1 || fs[0].Path != wantPath {
 						t.Fatalf("did not select complete decoded prefix extension: %+v", fs)
 					}
 					if calls := Calls(time.Time{}); len(calls) != 2 {
 						t.Fatalf("prefix copies produced %d calls, want 2", len(calls))
 					}
-					if got := codexOf(t, List(0)); got.Tokens != (Tokens{Input: 2000, Output: 100}) {
+					if got := codexOf(t, List(0)); got.Tokens != (store.Tokens{Input: 2000, Output: 100}) {
 						t.Fatalf("prefix copied tokens were counted twice: %+v", got.Tokens)
 					}
 				})
@@ -133,7 +135,7 @@ func TestCodexArchivedDiscoveryCacheAndAppend(t *testing.T) {
 		t.Fatalf("unchanged archive was decoded %d times, want 1", reads)
 	}
 	appendText(t, archived, tokenCountLine(4, cxUse(2000, 0, 0, 100, 0), cxUse(1000, 0, 0, 50, 0))+"\n")
-	if fs := codexFiles(); len(fs) != 1 || fs[0].path != archived {
+	if fs := codexFiles(); len(fs) != 1 || fs[0].Path != archived {
 		t.Fatalf("appended archive did not replace shorter live file: %+v", fs)
 	}
 	if reads != 2 || len(Calls(time.Time{})) != 2 {
@@ -260,10 +262,10 @@ func TestCodexPlainTwinProtectsIncompleteCompression(t *testing.T) {
 	live := filepath.Join(d.codex, "sessions", name)
 	lines := append(cxTurnLines(1, "t1", "gpt-6-astra", "low"), tokenCountLine(3, cxUse(1000, 0, 0, 50, 0), cxUse(1000, 0, 0, 50, 0)))
 	writeLines(t, live, lines...)
-	if err := os.WriteFile(live+zstSuffix, []byte("incomplete compression"), 0600); err != nil {
+	if err := os.WriteFile(live+store.ZstSuffix, []byte("incomplete compression"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if fs := codexFiles(); len(fs) != 1 || fs[0].path != live {
+	if fs := codexFiles(); len(fs) != 1 || fs[0].Path != live {
 		t.Fatalf("incomplete same-directory twin bypassed plain copy: %+v", fs)
 	}
 	if calls := Calls(time.Time{}); len(calls) != 1 {

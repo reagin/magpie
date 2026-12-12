@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // consentHome is setupCalls with settings of its own, and the gate as a
@@ -93,10 +94,10 @@ func TestFreshInstallReadsNoAgentUntilAllowed(t *testing.T) {
 		if st := StatsAt(0, callT0.Add(time.Hour)); len(st.Keys) != 0 {
 			t.Errorf("%s: stats count %v", when, st.Keys)
 		}
-		if _, err := TranscriptOf(Session{Agent: "claude", ID: "sess1", Path: claudeFile}); !errors.Is(err, ErrNotRead) {
+		if _, err := TranscriptOf(store.Session{Agent: "claude", ID: "sess1", Path: claudeFile}); !errors.Is(err, ErrNotRead) {
 			t.Errorf("%s: TranscriptOf a session listed before read it: %v", when, err)
 		}
-		if _, _, err := SearchSession(t.Context(), Session{Agent: "claude", ID: "sess1", Path: claudeFile}, "secret"); !errors.Is(err, ErrNotRead) {
+		if _, _, err := SearchSession(t.Context(), store.Session{Agent: "claude", ID: "sess1", Path: claudeFile}, "secret"); !errors.Is(err, ErrNotRead) {
 			t.Errorf("%s: SearchSession read it: %v", when, err)
 		}
 	}
@@ -106,13 +107,13 @@ func TestFreshInstallReadsNoAgentUntilAllowed(t *testing.T) {
 	if err := SetReads(new(bool), map[string]bool{"claude": true, "codex": false}); err != nil {
 		t.Fatal(err)
 	}
-	if got := agentsOf(List(0), func(s Session) string { return s.Agent }); got["claude"] != 1 || got["codex"] != 0 {
+	if got := agentsOf(List(0), func(s store.Session) string { return s.Agent }); got["claude"] != 1 || got["codex"] != 0 {
 		t.Errorf("claude allowed: List agents = %v", got)
 	}
-	if got := agentsOf(Calls(time.Time{}), func(c Call) string { return c.Agent }); got["claude"] == 0 || got["codex"] != 0 {
+	if got := agentsOf(Calls(time.Time{}), func(c store.Call) string { return c.Agent }); got["claude"] == 0 || got["codex"] != 0 {
 		t.Errorf("claude allowed: Calls agents = %v", got)
 	}
-	if _, err := TranscriptOf(Session{Agent: "claude", ID: "sess1", Path: claudeFile}); errors.Is(err, ErrNotRead) {
+	if _, err := TranscriptOf(store.Session{Agent: "claude", ID: "sess1", Path: claudeFile}); errors.Is(err, ErrNotRead) {
 		t.Errorf("claude allowed: TranscriptOf still refused")
 	}
 
@@ -127,7 +128,7 @@ func TestFreshInstallReadsNoAgentUntilAllowed(t *testing.T) {
 	if err := SetReads(&on, map[string]bool{"claude": true, "codex": true}); err != nil {
 		t.Fatal(err)
 	}
-	if got := agentsOf(List(0), func(s Session) string { return s.Agent }); got["claude"] != 1 || got["codex"] != 1 {
+	if got := agentsOf(List(0), func(s store.Session) string { return s.Agent }); got["claude"] != 1 || got["codex"] != 1 {
 		t.Errorf("all allowed: List agents = %v", got)
 	}
 	if !Reads("gemini") {

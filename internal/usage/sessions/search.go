@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Hit is where a session said what was searched for: a few words either
@@ -194,7 +195,7 @@ func urlUnescaped(text string) (string, bool) {
 // hitIn finds needle (from NeedleOf) in a part's text, every term of it
 // (needleTerms) somewhere in the part, its spaces taken as one, and cuts
 // the snippet round the match (matchText).
-func hitIn(p Part, needle string) (Hit, bool) {
+func hitIn(p store.Part, needle string) (Hit, bool) {
 	if needle == "" || p.Text == "" {
 		return Hit{}, false
 	}
@@ -215,13 +216,13 @@ func hitIn(p Part, needle string) (Hit, bool) {
 
 // said says whether a part is something the user or the model said, a
 // match there worth more than one in a tool's output or the model's thoughts.
-func said(p Part) bool {
+func said(p store.Part) bool {
 	return p.Kind == "text" && (p.Role == "user" || p.Role == "assistant")
 }
 
 // searched says whether a part is read at all: not the context an agent
 // sends before every request, nor an image.
-func searched(p Part) bool {
+func searched(p store.Part) bool {
 	return p.Role != "system" && p.Kind != "context" && p.Kind != "image"
 }
 
@@ -234,7 +235,7 @@ type matcher struct {
 }
 
 // add takes a part; false once the hit can't be bettered.
-func (m *matcher) add(p Part) bool {
+func (m *matcher) add(p store.Part) bool {
 	if !searched(p) {
 		return true
 	}
@@ -304,7 +305,7 @@ func rawNeedle(needle string) string {
 // mayHold says whether a file can hold needle at all, read as bytes in
 // lowered chunks; a packed file or one not read says yes.
 func mayHold(ctx context.Context, path, needle string) bool {
-	if needle == "" || packed(path) {
+	if needle == "" || store.Packed(path) {
 		return true
 	}
 	f, err := os.Open(path)
@@ -385,7 +386,7 @@ func equalFoldASCII(a, lower []byte) bool {
 // SearchSession finds needle (from NeedleOf) in what a session said, read
 // from its agent's own file; ErrNoTranscript for an agent whose
 // conversations aren't read.
-func SearchSession(ctx context.Context, s Session, needle string) (Hit, bool, error) {
+func SearchSession(ctx context.Context, s store.Session, needle string) (Hit, bool, error) {
 	if !Reads(s.Agent) {
 		return Hit{}, false, ErrNotRead
 	}
@@ -414,7 +415,7 @@ func SearchSession(ctx context.Context, s Session, needle string) (Hit, bool, er
 		}
 	}
 	m := matcher{needle: needle}
-	err := readTranscriptOf(s, keep, func(_ bool, p Part) bool {
+	err := readTranscriptOf(s, keep, func(_ bool, p store.Part) bool {
 		return ctx.Err() == nil && m.add(p)
 	})
 	if err == nil {
@@ -429,7 +430,7 @@ func SearchSession(ctx context.Context, s Session, needle string) (Hit, bool, er
 // and a Cursor chat's a database too, whose newest pages are in its -wal.
 // An Antigravity app conversation's is its database, the transcript beside
 // it, and a Devin session's may be its database's rows (db#id).
-func linesFile(s Session) bool {
+func linesFile(s store.Session) bool {
 	switch s.Agent {
 	case "opencode", "zcode", "antigravity", "devin":
 		return false
@@ -648,7 +649,7 @@ func gatewayFileTitle(path, agent, id string) (title string, whole bool) {
 
 // firstAsked is the first thing the user wrote in a request: not a tag an
 // agent wraps its context in, nor an image.
-func firstAsked(parts []Part) string {
+func firstAsked(parts []store.Part) string {
 	for _, p := range parts {
 		if p.Role != "user" || p.Kind != "text" {
 			continue

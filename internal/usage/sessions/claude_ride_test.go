@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestClaudeSessionReadOnceForSessionsAndCalls: a first start parsed every
@@ -49,8 +51,8 @@ func TestClaudeSessionReadOnceForSessionsAndCalls(t *testing.T) {
 		scans = map[string][]int64{}
 		return out
 	}
-	readCallsAll := func() map[string][]Call {
-		out := map[string][]Call{}
+	readCallsAll := func() map[string][]store.Call {
+		out := map[string][]store.Call{}
 		for _, s := range CallSources() {
 			if s.Agent == "claude" {
 				out[s.Path] = ReadCallSource(s)
@@ -59,7 +61,7 @@ func TestClaudeSessionReadOnceForSessionsAndCalls(t *testing.T) {
 		return out
 	}
 	day := time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
-	reference := func() (map[string][]Call, []Session, Stats) {
+	reference := func() (map[string][]store.Call, []store.Session, Stats) {
 		forget()
 		calls := readCallsAll()
 		list, stats := List(0), StatsAt(0, day)

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestSaidWords(t *testing.T) {
@@ -74,10 +76,10 @@ func saidFile(t *testing.T, dir, agent, id string, last time.Time, lines ...stri
 	t.Helper()
 	path := filepath.Join(dir, id+".jsonl")
 	writeLines(t, path, lines...)
-	return saidOf(t, Session{Agent: agent, ID: id, Path: path, Last: last})
+	return saidOf(t, store.Session{Agent: agent, ID: id, Path: path, Last: last})
 }
 
-func saidOf(t *testing.T, s Session) saidSession {
+func saidOf(t *testing.T, s store.Session) saidSession {
 	t.Helper()
 	fi, err := os.Stat(s.Path)
 	if err != nil {

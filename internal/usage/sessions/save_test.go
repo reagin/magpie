@@ -4,6 +4,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Writing the whole index to disk takes a second or more for a long
@@ -19,14 +21,14 @@ func TestSaveBehindTheRead(t *testing.T) {
 	saveHook = func() { writing <- struct{}{}; <-release }
 	t.Cleanup(func() { let(); saveHook = nil })
 
-	done := make(chan []Session)
+	done := make(chan []store.Session)
 	go func() { done <- List(0) }()
 	select {
 	case <-writing:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no save started")
 	}
-	var list []Session
+	var list []store.Session
 	select {
 	case list = <-done:
 	case <-time.After(5 * time.Second):

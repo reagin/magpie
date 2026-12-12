@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const (
@@ -100,14 +102,14 @@ func TestAgySubagentFolded(t *testing.T) {
 		t.Fatalf("the parent changed: %+v, was %+v", two, before)
 	}
 	want := before.Tokens
-	want.add(read.Tokens)
+	want.Add(read.Tokens)
 	if two.Tokens != want {
 		t.Fatalf("the parent's tokens %+v, want its own and its subagent's %+v", two.Tokens, want)
 	}
 	if len(two.Subagents) != 2 {
 		t.Fatalf("subagents %+v", two.Subagents)
 	}
-	byID := map[string]Subagent{}
+	byID := map[string]store.Subagent{}
 	for _, sa := range two.Subagents {
 		byID[sa.ID] = sa
 	}
@@ -119,7 +121,7 @@ func TestAgySubagentFolded(t *testing.T) {
 	}
 
 	child := filepath.Join(dir, "brain", agyChild, ".system_generated", "logs", "transcript_full.jsonl")
-	if d := cache[child].Days.of("2026-10-25"); d == nil || d.Prompts != 0 {
+	if d := store.Cache[child].Days.Of("2026-10-25"); d == nil || d.Prompts != 0 {
 		t.Fatalf("the subagent's day, read before as its own: %+v", d)
 	}
 
@@ -139,15 +141,15 @@ func TestAgySubagentFolded(t *testing.T) {
 func TestAgySubagentCounts(t *testing.T) {
 	inZone(t, 0)
 	dir := putAgy(t)
-	f := file{agent: "agy", path: filepath.Join(dir, "brain", agyRead, ".system_generated", "logs", "transcript_full.jsonl"), main: true}
-	if !stat(&f) {
+	f := store.File{Agent: "agy", Path: filepath.Join(dir, "brain", agyRead, ".system_generated", "logs", "transcript_full.jsonl"), Main: true}
+	if !store.Stat(&f) {
 		t.Fatal("no transcript")
 	}
 	own := parseAgy(f, nil)
-	f.main = false
-	for name, s := range map[string]*state{"afresh": parseAgy(f, nil), "after a read as its own": parseAgy(f, own)} {
-		d := s.Days.of("2026-10-25")
-		if d == nil || d.Prompts != 0 || d.Replies != 0 || d.Active != 0 || d.Tools.of("read_file") != 1 {
+	f.Main = false
+	for name, s := range map[string]*store.State{"afresh": parseAgy(f, nil), "after a read as its own": parseAgy(f, own)} {
+		d := s.Days.Of("2026-10-25")
+		if d == nil || d.Prompts != 0 || d.Replies != 0 || d.Active != 0 || d.Tools.Of("read_file") != 1 {
 			t.Fatalf("%s: day %+v", name, d)
 		}
 		if s.Title != own.Title || !reflect.DeepEqual(s.Models, own.Models) {
@@ -202,14 +204,14 @@ func TestAgyDeleteTakesSubagents(t *testing.T) {
 // Rows that name each other as parents (no agy writes them, but a
 // database is the user's) fold nothing: both stay listed.
 func TestAgyFoldCycle(t *testing.T) {
-	row := func(id, parent string) file {
-		f := file{agent: "agy", key: "agy:" + id, main: true}
-		f.w().agy = &agySummary{Parent: parent}
+	row := func(id, parent string) store.File {
+		f := store.File{Agent: "agy", Key: "agy:" + id, Main: true}
+		f.W().Agy = &store.AgySummary{Parent: parent}
 		return f
 	}
-	fs := agyFold([]file{row(agyChild, agyGrandchild), row(agyGrandchild, agyChild), row(agyOrphan, agyOrphan)})
+	fs := agyFold([]store.File{row(agyChild, agyGrandchild), row(agyGrandchild, agyChild), row(agyOrphan, agyOrphan)})
 	for _, f := range fs {
-		if !f.main || f.key == "" || f.m().sid != "" {
+		if !f.Main || f.Key == "" || f.M().SID != "" {
 			t.Fatalf("folded %+v", f)
 		}
 	}

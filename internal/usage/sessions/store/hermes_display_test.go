@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"encoding/json"

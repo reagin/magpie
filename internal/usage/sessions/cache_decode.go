@@ -3,14 +3,13 @@ package sessions
 import (
 	"encoding/json"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"unique"
 	"unsafe"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // decodeCache is the kept file b, in the binary form (cache_binary.go) or
@@ -18,7 +17,7 @@ import (
 // decoded on a few goroutines: one Unmarshal of a long history's 40MB took
 // 320 to 440ms of every start (#3493). False when b isn't valid JSON, is of
 // another version or zone, or a file's parse doesn't decode.
-func decodeCache(b []byte, zone string) (map[string]*state, bool) {
+func decodeCache(b []byte, zone string) (map[string]*store.State, bool) {
 	if isBinaryCache(b) {
 		return decodeCacheBinary(b, zone)
 	}
@@ -42,13 +41,13 @@ func decodeCache(b []byte, zone string) (map[string]*state, bool) {
 		raws = append(raws, v.Raw)
 		return true
 	})
-	parsed := make([]*state, len(raws))
+	parsed := make([]*store.State, len(raws))
 	var bad atomic.Bool
 	one := func(i int) {
 		if json.Unmarshal(unsafe.Slice(unsafe.StringData(raws[i]), len(raws[i])), &parsed[i]) != nil {
 			bad.Store(true)
 		} else if parsed[i] != nil {
-			parsed[i].share()
+			parsed[i].Share()
 		}
 	}
 	if workers := min(runtime.GOMAXPROCS(0), 8, len(raws)/256); workers < 2 {
@@ -76,7 +75,7 @@ func decodeCache(b []byte, zone string) (map[string]*state, bool) {
 	if bad.Load() {
 		return nil, false
 	}
-	files := make(map[string]*state, len(keys))
+	files := make(map[string]*store.State, len(keys))
 	for i, k := range keys {
 		files[k] = parsed[i] // a key given twice is its last, as Unmarshal has it
 	}
@@ -88,7 +87,7 @@ func decodeCache(b []byte, zone string) (map[string]*state, bool) {
 // parseVersions as files were kept, and version cacheVersion as they
 // were. A file kept at cacheBeforePeaks is read again only when it holds
 // a model billed by the hour.
-func keepCurrent(files map[string]*state, was map[string]int, version int) map[string]*state {
+func keepCurrent(files map[string]*store.State, was map[string]int, version int) map[string]*store.State {
 	// a parse of no named agent stands only when no agent's version moved
 	unnamed := true
 	for a, v := range was {
@@ -104,41 +103,4 @@ func keepCurrent(files map[string]*state, was map[string]int, version int) map[s
 		}
 	}
 	return files
-}
-
-// share has st's strings that many files repeat held once: an agent run
-// by a script gives each of its sessions the same prompt, and a long
-// history's 23.7k copies of one ~420-byte title, with its cwds and model
-// names, were 11 of the 54 MB its kept parses held.
-func (st *state) share() {
-	if st.StateMore.zero() {
-		st.StateMore = nil // an old cache's, or one Unmarshal made for an empty value
-	}
-	for _, s := range []*string{&st.Title, &st.Cwd, &st.Model, &st.Provider, &st.MsgModel, &st.MsgDay} {
-		if *s != "" {
-			*s = unique.Make(*s).Value()
-		}
-	}
-	if m := st.StateMore; m != nil {
-		for _, s := range []*string{&m.First, &m.Named, &m.CodexNickname} {
-			if *s != "" {
-				*s = unique.Make(*s).Value()
-			}
-		}
-	}
-	if id := st.CodexIdentity; id != nil {
-		for _, s := range []*string{&id.Role, &id.ParentSession, &id.RootSession} {
-			if *s != "" {
-				*s = unique.Make(*s).Value()
-			}
-		}
-	}
-	// a file of one day (15,345 of a long history's 15,624) has that day's
-	// models as its own: held once, they were ~10 of the 28MB kept. A kept
-	// state is never written: a parse writes a clone, which holds them apart.
-	if len(st.Days) == 1 {
-		if d := st.Days[0].v; d != nil && slices.Equal(d.Models, st.Models) {
-			d.Models = st.Models
-		}
-	}
 }

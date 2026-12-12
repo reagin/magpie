@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-func hermesTaskUsageFixture(t *testing.T, sid string, main *Tokens) string {
+func hermesTaskUsageFixture(t *testing.T, sid string, main *store.Tokens) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "hermes")
 	t.Setenv("HERMES_HOME", root)
@@ -52,10 +54,10 @@ func TestHermesUsageAddsMainResidualWhenOnlyAuxiliaryRowsExist(t *testing.T) {
 	setup(t)
 	path := hermesTaskUsageFixture(t, "aux-only", nil)
 	s := hermesSessionByID(t, hermesID(path, "aux-only"))
-	if got := model(s, "fallback-model").Tokens; got != (Tokens{90, 30, 40, 10, 0}) {
+	if got := model(s, "fallback-model").Tokens; got != (store.Tokens{Input: 90, Output: 30, CacheRead: 40, CacheWrite: 10, CacheWrite1h: 0}) {
 		t.Fatalf("main-loop residual = %+v, want sessions aggregate", got)
 	}
-	if got := model(s, "actual-model").Tokens; got != (Tokens{100, 50, 25, 15, 0}) {
+	if got := model(s, "actual-model").Tokens; got != (store.Tokens{Input: 100, Output: 50, CacheRead: 25, CacheWrite: 15, CacheWrite1h: 0}) {
 		t.Fatalf("auxiliary usage = %+v", got)
 	}
 	// Hermes does not emit Calls; verify no leakage.
@@ -69,15 +71,15 @@ func TestHermesUsageAddsMainResidualWhenOnlyAuxiliaryRowsExist(t *testing.T) {
 func TestHermesUsageResidualDoesNotDuplicateCoveredOrOvercoveredMainRows(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		rows []Tokens
+		rows []store.Tokens
 	}{
 		{
 			name: "multiple main routes cover session total",
-			rows: []Tokens{{Input: 50, Output: 10, CacheRead: 20, CacheWrite: 5}, {Input: 40, Output: 20, CacheRead: 20, CacheWrite: 5}},
+			rows: []store.Tokens{{Input: 50, Output: 10, CacheRead: 20, CacheWrite: 5}, {Input: 40, Output: 20, CacheRead: 20, CacheWrite: 5}},
 		},
 		{
 			name: "main routes exceed session total",
-			rows: []Tokens{{Input: 70, Output: 20, CacheRead: 30, CacheWrite: 8}, {Input: 40, Output: 20, CacheRead: 20, CacheWrite: 5}},
+			rows: []store.Tokens{{Input: 70, Output: 20, CacheRead: 30, CacheWrite: 8}, {Input: 40, Output: 20, CacheRead: 20, CacheWrite: 5}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -103,7 +105,7 @@ func TestHermesUsageResidualDoesNotDuplicateCoveredOrOvercoveredMainRows(t *test
 			}
 
 			s := hermesSessionByID(t, hermesID(path, "covered"))
-			if got := model(s, "fallback-model").Tokens; !got.zero() {
+			if got := model(s, "fallback-model").Tokens; !got.Zero() {
 				t.Fatalf("unexpected duplicate main residual: %+v", got)
 			}
 		})
@@ -112,15 +114,15 @@ func TestHermesUsageResidualDoesNotDuplicateCoveredOrOvercoveredMainRows(t *test
 
 func TestHermesUsageResidualSubtractsMainAttributionOnly(t *testing.T) {
 	setup(t)
-	path := hermesTaskUsageFixture(t, "mixed", &Tokens{Input: 60, Output: 20, CacheRead: 10, CacheWrite: 5})
+	path := hermesTaskUsageFixture(t, "mixed", &store.Tokens{Input: 60, Output: 20, CacheRead: 10, CacheWrite: 5})
 	s := hermesSessionByID(t, hermesID(path, "mixed"))
-	if got := model(s, "main-model").Tokens; got != (Tokens{60, 20, 10, 5, 0}) {
+	if got := model(s, "main-model").Tokens; got != (store.Tokens{Input: 60, Output: 20, CacheRead: 10, CacheWrite: 5, CacheWrite1h: 0}) {
 		t.Fatalf("main attribution = %+v", got)
 	}
-	if got := model(s, "fallback-model").Tokens; got != (Tokens{30, 10, 30, 5, 0}) {
+	if got := model(s, "fallback-model").Tokens; got != (store.Tokens{Input: 30, Output: 10, CacheRead: 30, CacheWrite: 5, CacheWrite1h: 0}) {
 		t.Fatalf("main residual = %+v, want remaining sessions aggregate", got)
 	}
-	if got := model(s, "actual-model").Tokens; got != (Tokens{100, 50, 25, 15, 0}) {
+	if got := model(s, "actual-model").Tokens; got != (store.Tokens{Input: 100, Output: 50, CacheRead: 25, CacheWrite: 15, CacheWrite1h: 0}) {
 		t.Fatalf("auxiliary usage changed = %+v", got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // LiveAgent's engine, K-brain, keeps a session in a folder of its own
@@ -90,12 +91,12 @@ type liveagentUsage struct {
 
 // tokens are K-brain's counts as magpie keeps them: input without what
 // was read from or written to the cache (ai.Usage's Cached, CacheWrite).
-func (u liveagentUsage) tokens() Tokens {
+func (u liveagentUsage) tokens() store.Tokens {
 	read := u.CacheHit
 	if u.Details != nil && u.Details.Cached > 0 {
 		read = u.Details.Cached
 	}
-	return Tokens{Input: max(0, u.Prompt-read-u.CacheWrite), Output: u.Completion, CacheRead: read, CacheWrite: u.CacheWrite}
+	return store.Tokens{Input: max(0, u.Prompt-read-u.CacheWrite), Output: u.Completion, CacheRead: read, CacheWrite: u.CacheWrite}
 }
 
 type liveagentMeta struct {
@@ -163,7 +164,7 @@ func readLiveAgentMeta(path string) (liveagentMeta, bool) {
 // said when the listing last read it.
 var liveagentParents listMemo[string]
 
-func liveagentFiles() []file {
+func liveagentFiles() []store.File {
 	if !Reads("liveagent") {
 		return nil
 	}
@@ -172,7 +173,7 @@ func liveagentFiles() []file {
 	b, _ := filepath.Glob(filepath.Join(root, "*", "session.jsonl"))
 	parents := liveagentParents.round()
 	defer parents.done()
-	var out []file
+	var out []store.File
 	for _, p := range append(a, b...) {
 		dir := filepath.Dir(p)
 		id := filepath.Base(dir)
@@ -180,12 +181,12 @@ func liveagentFiles() []file {
 		if err != nil || strings.HasPrefix(rel, ".") || !safeID.MatchString(id) {
 			continue // .runs, .deleted-history
 		}
-		f := file{agent: "liveagent", key: "liveagent:" + id, path: p, main: true}
-		if !stat(&f) {
+		f := store.File{Agent: "liveagent", Key: "liveagent:" + id, Path: p, Main: true}
+		if !store.Stat(&f) {
 			continue
 		}
 		if strings.HasPrefix(id, "task-") {
-			parent, _ := parents.get(p, f.size, f.mod.Time(), func() (string, bool) {
+			parent, _ := parents.get(p, f.Size, f.Mod.Time(), func() (string, bool) {
 				m, ok := readLiveAgentMeta(p)
 				if m.TaskID == "" {
 					return "", ok
@@ -193,7 +194,7 @@ func liveagentFiles() []file {
 				return m.ForkedFrom, ok
 			})
 			if parent != "" && parent != id && safeID.MatchString(parent) {
-				f.key, f.main = "liveagent:"+parent, false
+				f.Key, f.Main = "liveagent:"+parent, false
 			}
 		}
 		out = append(out, f)
@@ -210,14 +211,14 @@ func liveagentModel(label string) string {
 }
 
 // parseLiveAgent reads a session's file whole: K-brain writes it whole.
-func parseLiveAgent(f file) *state {
-	s := &state{Size: f.size, Mod: f.mod.UnixNano()}
+func parseLiveAgent(f store.File) *store.State {
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano()}
 	var m liveagentMeta
 	started := false
-	var said time.Time             // the last message's time
-	counted := map[string]Tokens{} // what replies counted, by key
-	copied := map[string]Tokens{}  // what a fork's copies spent, by key
-	scanAt(f.path, 0, nil, func(b []byte, _, _ int64) bool {
+	var said time.Time                   // the last message's time
+	counted := map[string]store.Tokens{} // what replies counted, by key
+	copied := map[string]store.Tokens{}  // what a fork's copies spent, by key
+	scanAt(f.Path, 0, nil, func(b []byte, _, _ int64) bool {
 		var l liveagentLine
 		if json.Unmarshal(b, &l) != nil {
 			return true
@@ -228,10 +229,10 @@ func parseLiveAgent(f file) *state {
 				return false
 			}
 			m = l.Payload.liveagentMeta
-			if f.main {
-				s.ID, s.Cwd, s.own().Named = m.ID, m.Cwd, title(m.Title)
+			if f.Main {
+				s.ID, s.Cwd, s.Own().Named = m.ID, m.Cwd, store.Title(m.Title)
 			}
-			s.saw(m.Created, f.main)
+			s.Saw(m.Created, f.Main)
 			return true
 		}
 		if l.Type != "message" {
@@ -250,48 +251,48 @@ func parseLiveAgent(f file) *state {
 			// a copy of the source's: counted there
 			if msg.Usage != nil {
 				t := copied[label]
-				t.add(msg.Usage.tokens())
+				t.Add(msg.Usage.tokens())
 				copied[label] = t
 			}
 			return true
 		}
-		s.saw(at, f.main)
+		s.Saw(at, f.Main)
 		if at.After(said) {
 			said = at
 		}
-		date := dateOf(at)
+		date := store.DateOf(at)
 		switch msg.Role {
 		case "user":
 			text := liveagentText(msg.Content)
-			if !f.main || !msg.Authored || msg.Origin == "background" || strings.TrimSpace(text) == "" {
+			if !f.Main || !msg.Authored || msg.Origin == "background" || strings.TrimSpace(text) == "" {
 				return true
 			}
-			s.day(date).Prompts++
+			s.Day(date).Prompts++
 			if s.Title == "" {
-				s.Title = title(text)
+				s.Title = store.Title(text)
 			}
 		case "assistant":
-			if f.main {
-				s.day(date).Replies++
+			if f.Main {
+				s.Day(date).Replies++
 			}
 			for _, c := range msg.ToolCalls {
-				s.tool(at, c.Function.Name, liveagentSkill(c.Function.Name, c.Function.Arguments))
+				s.Tool(at, c.Function.Name, liveagentSkill(c.Function.Name, c.Function.Arguments))
 			}
-			if msg.Usage != nil && f.main && date != "" {
+			if msg.Usage != nil && f.Main && date != "" {
 				t := msg.Usage.tokens()
-				s.useAt(at, liveagentModel(label), t)
+				s.UseAt(at, liveagentModel(label), t)
 				c := counted[label]
-				c.add(t)
+				c.Add(t)
 				counted[label] = c
 			}
 		}
 		return true
 	})
-	if !started || !f.main {
+	if !started || !f.Main {
 		return s
 	}
 	// what the totals hold beyond the replies counted: on the last day
-	totals := map[string]Tokens{}
+	totals := map[string]store.Tokens{}
 	for k, u := range m.Models {
 		totals[k] = u.tokens()
 	}
@@ -301,17 +302,17 @@ func parseLiveAgent(f file) *state {
 	}
 	for k := range totals {
 		t := totals[k]
-		t.sub(copied[k])
-		t.sub(counted[k])
+		t.Sub(copied[k])
+		t.Sub(counted[k])
 		totals[k] = t
 	}
 	for k, u := range m.Subs {
 		t := totals[k]
-		t.add(u.tokens())
+		t.Add(u.tokens())
 		totals[k] = t
 	}
 	if said.IsZero() {
-		s.saw(m.Updated, true)
+		s.Saw(m.Updated, true)
 	}
 	when := said
 	if when.IsZero() {
@@ -321,8 +322,8 @@ func parseLiveAgent(f file) *state {
 		when = time.Unix(0, s.Mod)
 	}
 	for k, t := range totals {
-		t = Tokens{Input: max(0, t.Input), Output: max(0, t.Output), CacheRead: max(0, t.CacheRead), CacheWrite: max(0, t.CacheWrite)}
-		s.use(dateOf(when), liveagentModel(k), t)
+		t = store.Tokens{Input: max(0, t.Input), Output: max(0, t.Output), CacheRead: max(0, t.CacheRead), CacheWrite: max(0, t.CacheWrite)}
+		s.Use(store.DateOf(when), liveagentModel(k), t)
 	}
 	return s
 }
@@ -381,7 +382,7 @@ var liveagentSaid = []byte(`{"type":"message"`)
 // liveagentTranscript tells add what a LiveAgent session said, by its
 // message lines; a fork's copies of its source's are read too, as the
 // conversation it goes on from.
-func liveagentTranscript(path string, add func(bool, Part) bool) error {
+func liveagentTranscript(path string, add func(bool, store.Part) bool) error {
 	names := map[string]string{} // a tool call's name, by its id
 	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		if !bytes.HasPrefix(b, liveagentSaid) {
@@ -402,23 +403,23 @@ func liveagentTranscript(path string, add func(bool, Part) bool) error {
 }
 
 // liveagentParts are what one message said.
-func liveagentParts(m liveagentMessage, names map[string]string) []Part {
+func liveagentParts(m liveagentMessage, names map[string]string) []store.Part {
 	text := liveagentText(m.Content)
-	var parts []Part
+	var parts []store.Part
 	switch m.Role {
 	case "user":
 		if strings.TrimSpace(text) == "" {
 			return nil
 		}
 		if m.Authored && m.Origin != "background" {
-			return []Part{textPart("user", text)}
+			return []store.Part{textPart("user", text)}
 		}
 		// what LiveAgent put in itself: a notice, a task's report
-		return []Part{{Role: "user", Kind: "context", Text: text}}
+		return []store.Part{{Role: "user", Kind: "context", Text: text}}
 	case "assistant":
 		model := liveagentModel(m.Model)
 		if strings.TrimSpace(m.Reasoning) != "" {
-			parts = append(parts, Part{Role: "assistant", Kind: "thinking", Text: m.Reasoning, Model: model})
+			parts = append(parts, store.Part{Role: "assistant", Kind: "thinking", Text: m.Reasoning, Model: model})
 		}
 		if strings.TrimSpace(text) != "" {
 			p := textPart("assistant", text)
@@ -427,10 +428,10 @@ func liveagentParts(m liveagentMessage, names map[string]string) []Part {
 		}
 		for _, c := range m.ToolCalls {
 			names[c.ID] = c.Function.Name
-			parts = append(parts, Part{Role: "assistant", Kind: "tool_use", Name: c.Function.Name, Text: pretty(json.RawMessage(c.Function.Arguments)), Model: model})
+			parts = append(parts, store.Part{Role: "assistant", Kind: "tool_use", Name: c.Function.Name, Text: pretty(json.RawMessage(c.Function.Arguments)), Model: model})
 		}
 	case "tool":
-		parts = append(parts, Part{Role: "tool", Kind: "tool_result", Name: cmp.Or(names[m.ToolCallID], m.Name), Text: text})
+		parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Name: cmp.Or(names[m.ToolCallID], m.Name), Text: text})
 	}
 	return parts
 }

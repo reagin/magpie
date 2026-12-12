@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Taytay_19891213 on X: a call of an Antigravity subagent's sits in the
@@ -61,23 +63,23 @@ func TestAntigravityAppSubagentCallOnce(t *testing.T) {
 	}
 
 	calls := map[string]int{}
-	tokensBySession := map[string]Tokens{}
-	var tokens Tokens
+	tokensBySession := map[string]store.Tokens{}
+	var tokens store.Tokens
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent != "antigravity" {
 			continue
 		}
 		calls[c.Session]++
-		tokens.add(c.Tokens)
+		tokens.Add(c.Tokens)
 		total := tokensBySession[c.Session]
-		total.add(c.Tokens)
+		total.Add(c.Tokens)
 		tokensBySession[c.Session] = total
 	}
 	if n := calls[parent] + calls[sub]; n != 5 {
 		t.Errorf("Calls counted %d (by session %v), want 5: the parent's 4 and the subagent's own, the shared one once", n, calls)
 	}
 	// #2190's four, and the subagent's own (step 3's tokens again)
-	want := Tokens{Input: 13317 + 14184 + 15531 + 4254 + 14184, Output: 621 + 164 + 194 + 276 + 164, CacheRead: 18561}
+	want := store.Tokens{Input: 13317 + 14184 + 15531 + 4254 + 14184, Output: 621 + 164 + 194 + 276 + 164, CacheRead: 18561}
 	if tokens != want {
 		t.Errorf("Calls' tokens %+v, want %+v", tokens, want)
 	}
@@ -115,11 +117,11 @@ func TestAntigravityAppSubagentCallOnce(t *testing.T) {
 	}
 
 	stats := StatsFor(0)
-	var sessionTokens, dailyTokens Tokens
+	var sessionTokens, dailyTokens store.Tokens
 	var sessionCount int
 	for _, s := range stats.Sessions {
 		if s.Agent == "antigravity" {
-			sessionTokens.add(s.Tokens)
+			sessionTokens.Add(s.Tokens)
 			sessionCount++
 			if s.Tokens != tokensBySession[s.ID] {
 				t.Errorf("summary %s tokens %+v, want Calls tokens %+v", s.ID, s.Tokens, tokensBySession[s.ID])
@@ -135,7 +137,7 @@ func TestAntigravityAppSubagentCallOnce(t *testing.T) {
 	for _, day := range stats.Days {
 		for _, usage := range day.Usage {
 			if usage.Agent == "antigravity" {
-				dailyTokens.add(usage.Tokens)
+				dailyTokens.Add(usage.Tokens)
 			}
 		}
 	}

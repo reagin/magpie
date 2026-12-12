@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The uuids read of each file of a group that starts alike (ccUUIDsOf),
@@ -23,7 +25,7 @@ import (
 // on X) that was gigabytes and many seconds on each start after a turn.
 // Kept, a file that grew is read on from where it was read to, as it is
 // while magpie runs, as long as what was read is still the file's start
-// (prefixHash).
+// (store.PrefixHash).
 
 // ccUUIDDir holds one file for each file whose uuids are kept, named by a
 // hash of its path, so a turn writes the uuids of the file it grew only.
@@ -160,14 +162,14 @@ func decodeUUIDs(b []byte) (string, *ccUUIDs, error) {
 // ccUUIDKept is f's uuids as kept on disk, when what they were read from
 // is still f's start; nil otherwise, and f is read from its start. Under
 // mu.
-func ccUUIDKept(f file) *ccUUIDs {
-	b, err := os.ReadFile(ccUUIDFile(ccUUIDDir(), f.path))
+func ccUUIDKept(f store.File) *ccUUIDs {
+	b, err := os.ReadFile(ccUUIDFile(ccUUIDDir(), f.Path))
 	if err != nil {
 		return nil
 	}
 	path, m, err := decodeUUIDs(b)
-	if err != nil || path != f.path || f.size < m.size || f.size == m.size && f.mod.UnixNano() != m.mod ||
-		m.off > f.size || m.hash == (digest{}) || prefixHash(f.path, m.off) != m.hash {
+	if err != nil || path != f.Path || f.Size < m.size || f.Size == m.size && f.Mod.UnixNano() != m.mod ||
+		m.off > f.Size || m.hash == (store.Digest{}) || store.PrefixHash(f.Path, m.off) != m.hash {
 		return nil
 	}
 	return m
@@ -182,7 +184,7 @@ func ccUUIDSave() {
 	dir := ccUUIDDir()
 	for p := range ccUUIDDirty {
 		m := ccUUIDMemo[p]
-		if m == nil || m.hash == (digest{}) {
+		if m == nil || m.hash == (store.Digest{}) {
 			continue
 		}
 		fp := ccUUIDFile(dir, p)

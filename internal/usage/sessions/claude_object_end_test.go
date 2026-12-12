@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestObjectEnd(t *testing.T) {
@@ -36,17 +38,17 @@ func TestClaudeReplyDecodesWithoutCopyingTheLine(t *testing.T) {
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	big := strings.Repeat("x", 1<<20)
 	content := `[{"type":"tool_use","id":"tool-1","name":"Write","input":{"content":"` + big + `"}},{"type":"tool_use","id":"tool-2","name":"Skill","input":{"skill":"review"}}]`
-	line := claudeUsageLine(at, "a", "req-a", "m", Tokens{Input: 10, Output: 2}, content, true)
-	s := &state{}
+	line := claudeUsageLine(at, "a", "req-a", "m", store.Tokens{Input: 10, Output: 2}, content, true)
+	s := &store.State{}
 	claudeLine(s, line, true)
-	if s.Models.of("m") != (Tokens{Input: 10, Output: 2}) {
-		t.Fatalf("tokens %+v", s.Models.of("m"))
+	if s.Models.Of("m") != (store.Tokens{Input: 10, Output: 2}) {
+		t.Fatalf("tokens %+v", s.Models.Of("m"))
 	}
 	const n = 20
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	for range n {
-		claudeLine(&state{}, line, true)
+		claudeLine(&store.State{}, line, true)
 	}
 	runtime.ReadMemStats(&after)
 	// the old decoders copied ~1 MiB a block: 2+ MiB a line

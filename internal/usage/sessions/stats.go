@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Stats is what every session spent, day by day: all of them, not only the
@@ -83,23 +84,23 @@ func (st Stats) shifted(s Summary) Summary {
 
 // Summary is one session's share of a range.
 type Summary struct {
-	Key           string        `json:"key"` // agent:id as its files are grouped, for Get
-	Agent         string        `json:"agent"`
-	ID            string        `json:"id"`
-	Cwd           string        `json:"cwd"`
-	Title         string        `json:"title"`
-	Nickname      string        `json:"nickname,omitempty"`
-	Last          time.Time     `json:"last"`
-	Role          string        `json:"role,omitempty"`
-	ParentSession string        `json:"parent_session,omitempty"`
-	RootSession   string        `json:"root_session,omitempty"`
-	ModelEffort   []ModelEffort `json:"model_effort,omitempty"`
+	Key           string              `json:"key"` // agent:id as its files are grouped, for Get
+	Agent         string              `json:"agent"`
+	ID            string              `json:"id"`
+	Cwd           string              `json:"cwd"`
+	Title         string              `json:"title"`
+	Nickname      string              `json:"nickname,omitempty"`
+	Last          time.Time           `json:"last"`
+	Role          string              `json:"role,omitempty"`
+	ParentSession string              `json:"parent_session,omitempty"`
+	RootSession   string              `json:"root_session,omitempty"`
+	ModelEffort   []store.ModelEffort `json:"model_effort,omitempty"`
 	// Gateway: magpie knows the session only from the gateway's records
 	// (MergeExternalStats). The agent left no file magpie reads, so it has
 	// no folder, and no prompt unless gateway conversations were recorded
 	// (#2285: a Pi subagent's DeepSeek turns read as "(no prompt)").
 	Gateway bool `json:"gateway,omitempty"`
-	Tokens
+	store.Tokens
 	Cost   float64  `json:"cost"`
 	Priced bool     `json:"priced"` // every model it used has a price
 	Active int64    `json:"active"` // seconds
@@ -180,7 +181,7 @@ type Usage struct {
 	Agent string `json:"agent"`
 	Cwd   string `json:"cwd"`
 	Model string `json:"model"`
-	Tokens
+	store.Tokens
 	Cost   float64 `json:"cost"` // USD at the effective price, when priced
 	Priced bool    `json:"priced"`
 }
@@ -194,7 +195,7 @@ type Active struct {
 	// Hours is Seconds again by the local hour of the day (24 in JSON, or
 	// none), only the hours with time held: each range statsFor keeps has
 	// one for every day, agent and folder, ~4.5 MB of mostly zeros at 24
-	Hours hours `json:"hours,omitempty"`
+	Hours store.Hours `json:"hours,omitempty"`
 }
 
 // StatsFor reads the usage of the last days days up to today, today
@@ -254,13 +255,13 @@ func statsReadAll(ranges []int, now time.Time, native map[string]bool, alias fun
 // native is asked for. The ranges' Stats, aliased, and the map are kept for
 // the next read (keptStats), so neither is written.
 func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) string, names string) ([]Stats, map[string]bool) {
-	now = now.In(Local())
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, Local())
+	now = now.In(store.Local())
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, store.Local())
 
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	files := allFiles()
@@ -290,10 +291,10 @@ func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) 
 	taskTitles := codexSubagentTaskTitles(files)
 	// each session as listed, by key: what native is made of, and what a
 	// range's sessions are summed up from
-	var listed map[string]Session
+	var listed map[string]store.Session
 	if wantNative {
 		groups := byKey(files, nil)
-		listed = make(map[string]Session, len(groups))
+		listed = make(map[string]store.Session, len(groups))
 		native := make(map[string]bool, len(groups))
 		for key, fs := range groups {
 			// as List: a session nothing was said in is not listed
@@ -317,8 +318,8 @@ func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) 
 	// a subagent's file counts in the folder of its session's own file
 	folder := map[string]string{}
 	for _, f := range files {
-		if st := cache[f.path]; f.main && st != nil && st.Cwd != "" && folder[f.key] == "" {
-			folder[f.key] = st.Cwd
+		if st := store.Cache[f.Path]; f.Main && st != nil && st.Cwd != "" && folder[f.Key] == "" {
+			folder[f.Key] = st.Cwd
 		}
 	}
 	for _, i := range todo {
@@ -339,16 +340,16 @@ func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) 
 // Code tab ran is Desktop's, as its calls are (claudeCallLine), though its
 // transcript is in Claude Code's own folder; and one Cindy ran in Codex or
 // agy is Cindy's (cindyRan).
-func appsOf(files []file) map[string]string {
+func appsOf(files []store.File) map[string]string {
 	out := map[string]string{}
 	cindy := cindyRoots()
 	for _, f := range files {
-		if st := cache[f.path]; f.main && f.agent == "claude" && st != nil && desktopEntrypoint(st.Entry) {
-			out[f.key] = "claude-desktop"
+		if st := store.Cache[f.Path]; f.Main && f.Agent == "claude" && st != nil && desktopEntrypoint(st.Entry) {
+			out[f.Key] = "claude-desktop"
 		}
 		// and a Codex rollout or agy conversation Cindy ran is Cindy's
-		if f.main && cindyRan(cindy, f.agent, f.path) {
-			out[f.key] = "cindy"
+		if f.Main && cindyRan(cindy, f.Agent, f.Path) {
+			out[f.Key] = "cindy"
 		}
 	}
 	return out
@@ -357,8 +358,8 @@ func appsOf(files []file) map[string]string {
 // statsOfRange is one range's Stats from what statsReadAll read, with the
 // locks it holds. listed is every session as listed, by key, or nil to
 // assemble the range's own.
-func statsOfRange(days int, today time.Time, files []file, copies map[string]string, copied map[string]*state,
-	folder map[string]string, listed map[string]Session, identities map[string]CodexIdentity, taskTitles map[codexTaskTitle]string,
+func statsOfRange(days int, today time.Time, files []store.File, copies map[string]string, copied map[string]*store.State,
+	folder map[string]string, listed map[string]store.Session, identities map[string]store.CodexIdentity, taskTitles map[codexTaskTitle]string,
 	price func(string) *catalog.Price, titles func(string) string) Stats {
 	var since time.Time
 	from := ""
@@ -372,12 +373,12 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 	type ak struct{ date, agent, cwd string }
 	type act0 struct {
 		ms    int64
-		hours hours
+		hours store.Hours
 	}
-	use := map[uk]Tokens{}
+	use := map[uk]store.Tokens{}
 	act := map[ak]*act0{}
 	// each day's shares in peak hours, by peakKey: most days have none
-	hot := map[ak]map[string]Tokens{}
+	hot := map[ak]map[string]store.Tokens{}
 	dates := map[string]bool{}
 	// each session's share: its files' models and dates in range. A
 	// session has few of either, so they are slices, not maps: each poll
@@ -390,7 +391,7 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 	}
 	type modelShare struct {
 		model string
-		t     Tokens
+		t     store.Tokens
 	}
 	type share struct {
 		models           []modelShare
@@ -399,40 +400,40 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 		tools, skills    map[string]int
 		skillLast        map[string]string
 		perDate          []dayShare
-		peaks            map[string]Tokens
+		peaks            map[string]store.Tokens
 	}
 	shares := map[string]*share{}
 	apps := appsOf(files)
 	for _, f := range files {
-		if f.mod.Before(modOf(since)) || (copies[f.key] != "" && copied[f.path] == nil) {
+		if f.Mod.Before(store.ModOf(since)) || (copies[f.Key] != "" && copied[f.Path] == nil) {
 			continue
 		}
-		st := cmp.Or(f.m().antigravityUsage, cache[f.path])
-		if keeper := copies[f.key]; keeper != "" {
-			st, f.key = copied[f.path], keeper
-		} else if own := copied[f.path]; own != nil {
+		st := cmp.Or(f.M().AntigravityUsage, store.Cache[f.Path])
+		if keeper := copies[f.Key]; keeper != "" {
+			st, f.Key = copied[f.Path], keeper
+		} else if own := copied[f.Path]; own != nil {
 			// a branch's file: what it said on its own
 			st = own
 		}
 		if st == nil {
 			continue
 		}
-		cwd := folder[f.key]
+		cwd := folder[f.Key]
 		if cwd == "" {
 			cwd = st.Cwd
 		}
-		agent := cmp.Or(apps[f.key], f.agent)
-		for date, d := range st.Days.all() {
+		agent := cmp.Or(apps[f.Key], f.Agent)
+		for date, d := range st.Days.All() {
 			if date == "" || date < from || date > out.To {
 				continue
 			}
-			for model, t := range d.Models.all() {
-				if t.zero() {
+			for model, t := range d.Models.All() {
+				if t.Zero() {
 					continue
 				}
 				k := uk{date, agent, cwd, model}
 				u := use[k]
-				u.add(t)
+				u.Add(t)
 				use[k] = u
 				dates[date] = true
 			}
@@ -450,17 +451,17 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 				a.ms += d.Active
 				if d.Hours != nil {
 					for _, e := range d.Hours {
-						a.hours.add(hourOf(e), msOf(e))
+						a.hours.Add(store.HourOf(e), store.MsOf(e))
 					}
 				}
 				dates[date] = true
 			}
-			sh := shares[f.key]
+			sh := shares[f.Key]
 			if sh == nil {
 				// tools and skills are made once a day has some: most
 				// sessions' days have none
 				sh = &share{}
-				shares[f.key] = sh
+				shares[f.Key] = sh
 			}
 			// a session's files mostly come in date order: look from the end
 			pi := len(sh.perDate) - 1
@@ -472,14 +473,14 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 				pi = len(sh.perDate) - 1
 			}
 			pd := &sh.perDate[pi]
-			for model, t := range d.Models.all() {
-				if !t.zero() {
+			for model, t := range d.Models.All() {
+				if !t.Zero() {
 					mi := slices.IndexFunc(sh.models, func(m modelShare) bool { return m.model == model })
 					if mi < 0 {
 						sh.models = append(sh.models, modelShare{model: model})
 						mi = len(sh.models) - 1
 					}
-					sh.models[mi].t.add(t)
+					sh.models[mi].t.Add(t)
 					pd.counted = true
 					pd.output += t.Output
 				}
@@ -494,7 +495,7 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 				dates[date] = true
 			}
 			pd.messages += d.Prompts + d.Replies
-			for name, n := range d.Tools.all() {
+			for name, n := range d.Tools.All() {
 				if sh.tools == nil {
 					sh.tools = map[string]int{}
 				}
@@ -504,7 +505,7 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 				sh.tools[name] += n
 				pd.tools[ToolCategory(name)] += n
 			}
-			for name, n := range d.Skills.all() {
+			for name, n := range d.Skills.All() {
 				if sh.skills == nil {
 					sh.skills, sh.skillLast = map[string]int{}, map[string]string{}
 				}
@@ -543,9 +544,9 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 	for k, a := range act {
 		v := Active{Agent: k.agent, Cwd: k.cwd, Seconds: a.ms / 1000}
 		if a.hours != nil {
-			v.Hours = make(hours, len(a.hours))
+			v.Hours = make(store.Hours, len(a.hours))
 			for i, e := range a.hours {
-				v.Hours[i] = hourEntry(hourOf(e), msOf(e)/1000)
+				v.Hours[i] = store.HourEntry(store.HourOf(e), store.MsOf(e)/1000)
 			}
 		}
 		byDate[k.date].Active = append(byDate[k.date].Active, v)
@@ -578,11 +579,11 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 		}
 	}
 
-	var groups map[string][]file
+	var groups map[string][]store.File
 	if listed == nil {
-		groups = byKey(files, func(f *file) bool { return shares[f.key] != nil })
+		groups = byKey(files, func(f *store.File) bool { return shares[f.Key] != nil })
 	}
-	first, _ := time.ParseInLocation(time.DateOnly, out.From, Local())
+	first, _ := time.ParseInLocation(time.DateOnly, out.From, store.Local())
 	// made to size: grown by append, 34k sessions' list held a quarter
 	// more than its rows, and every copy it was grown through (#2278)
 	out.Sessions = make([]Summary, 0, len(shares))
@@ -590,7 +591,7 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 		if !slices.ContainsFunc(sh.perDate, func(pd dayShare) bool { return pd.counted }) {
 			continue
 		}
-		var s Session
+		var s store.Session
 		var ok bool
 		if listed != nil {
 			s, ok = listed[key]
@@ -611,7 +612,7 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 		}
 		sum.perDay = make([]summaryDay, 0, len(sh.perDate))
 		for _, pd := range sh.perDate {
-			t, err := time.ParseInLocation(time.DateOnly, pd.date, Local())
+			t, err := time.ParseInLocation(time.DateOnly, pd.date, store.Local())
 			if err != nil {
 				continue
 			}
@@ -626,7 +627,7 @@ func statsOfRange(days int, today time.Time, files []file, copies map[string]str
 		// in the models' order, as assembleListed sums a session's cost
 		slices.SortFunc(sh.models, func(a, b modelShare) int { return cmp.Compare(a.model, b.model) })
 		for _, m := range sh.models {
-			sum.Tokens.add(m.t)
+			sum.Tokens.Add(m.t)
 			if p := price(m.model); p != nil {
 				sum.Cost += costIn(*p, m.model, m.t, sh.peaks)
 			} else {
@@ -754,8 +755,8 @@ type Skill struct {
 // ("" for any), with the n that spent the most each way.
 func (st Stats) Overview(agent, model, cwd string, n int) Overview {
 	out := Overview{Days: []int{}, Top: map[string][]Summary{}}
-	first, err1 := time.ParseInLocation(time.DateOnly, st.From, Local())
-	last, err2 := time.ParseInLocation(time.DateOnly, st.To, Local())
+	first, err1 := time.ParseInLocation(time.DateOnly, st.From, store.Local())
+	last, err2 := time.ParseInLocation(time.DateOnly, st.To, store.Local())
 	if err1 == nil && err2 == nil && !last.Before(first) {
 		out.Days = make([]int, int(math.Round(last.Sub(first).Hours()/24))+1)
 	}
@@ -872,7 +873,7 @@ func conversationsOf(in []*Summary) []*Summary {
 
 // fold adds o's share of the range into s, whose slices are its own.
 func (s *Summary) fold(o *Summary) {
-	s.Tokens.add(o.Tokens)
+	s.Tokens.Add(o.Tokens)
 	s.Cost += o.Cost
 	if o.Last.After(s.Last) {
 		s.Last = o.Last

@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/jsonc"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Pi writes a file per session, <time>_<session id>.jsonl, in a folder per
@@ -70,12 +71,12 @@ func expandHome(p string) string {
 	return p
 }
 
-func piFiles() []file { return piFilesIn(PiDir(), piSessionDir()) }
+func piFiles() []store.File { return piFilesIn(PiDir(), piSessionDir()) }
 
 // piFilesIn are the sessions in a Pi folder, and in the folder it was told
 // to keep them in ("" for none), with their subagents' (piNamed,
 // piSubagentFiles).
-func piFilesIn(dir, sessionDir string) []file {
+func piFilesIn(dir, sessionDir string) []store.File {
 	if !Reads("pi") {
 		return nil
 	}
@@ -102,8 +103,8 @@ func piFilesIn(dir, sessionDir string) []file {
 // subagents deeper in the same way. They count in the session they ran
 // for, as omp's do (nzvzbmz78932 on X: a Pi subagent's DeepSeek calls on
 // Pi's own provider were on no page).
-func piNamed(agent string, paths []string) []file {
-	var out []file
+func piNamed(agent string, paths []string) []store.File {
+	var out []store.File
 	seen := map[string]bool{}
 	for _, p := range paths {
 		if seen[p] {
@@ -115,8 +116,8 @@ func piNamed(agent string, paths []string) []file {
 			continue
 		}
 		key := agent + ":" + id
-		f := file{agent: agent, key: key, path: p, main: true}
-		if !stat(&f) {
+		f := store.File{Agent: agent, Key: key, Path: p, Main: true}
+		if !store.Stat(&f) {
 			continue
 		}
 		out = append(out, f)
@@ -125,8 +126,8 @@ func piNamed(agent string, paths []string) []file {
 				continue
 			}
 			seen[q] = true
-			sub := file{agent: agent, key: key, path: q}
-			if stat(&sub) {
+			sub := store.File{Agent: agent, Key: key, Path: q}
+			if store.Stat(&sub) {
 				out = append(out, sub)
 			}
 		}
@@ -186,17 +187,17 @@ func piSubagentSessionDir(dir string) string {
 // not among out yet (<run id>/run-<n>/session.jsonl there): each in the
 // session its header's parentSession names (that one's, for a subagent's
 // subagent), else a session of its own.
-func piSubagentFiles(out []file, dir string) []file {
+func piSubagentFiles(out []store.File, dir string) []store.File {
 	seen := map[string]bool{}
 	for _, f := range out {
-		seen[f.path] = true
+		seen[f.Path] = true
 	}
 	for _, p := range piSessionsUnder(dir) {
 		if seen[p] {
 			continue
 		}
-		f := file{agent: "pi", path: p}
-		if !stat(&f) {
+		f := store.File{Agent: "pi", Path: p}
+		if !store.Stat(&f) {
 			continue
 		}
 		parent, id := piHeadOf(p)
@@ -205,9 +206,9 @@ func piSubagentFiles(out []file, dir string) []file {
 		}
 		switch {
 		case piFileID(parent) != "":
-			f.key = "pi:" + piFileID(parent)
+			f.Key = "pi:" + piFileID(parent)
 		case id != "":
-			f.key, f.main = "pi:"+id, true
+			f.Key, f.Main = "pi:"+id, true
 		default:
 			continue
 		}
@@ -310,11 +311,11 @@ type piUsage struct {
 	CacheWrite int `json:"cacheWrite"`
 }
 
-func (u *piUsage) tokens() Tokens {
+func (u *piUsage) tokens() store.Tokens {
 	if u == nil {
-		return Tokens{}
+		return store.Tokens{}
 	}
-	return Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
+	return store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
 }
 
 type piLine struct {
@@ -362,13 +363,13 @@ var (
 	piNested  = []byte(`"nestedCalls":{`)
 )
 
-func piParse(s *state, b []byte, main bool) {
+func piParse(s *store.State, b []byte, main bool) {
 	at := tsAt(b, false)
 	header := s.ID == "" && bytes.Contains(b, piHeader)
 	// a forked session's copy of the entries it was forked from
-	copied := !s.more().Since.IsZero() && !at.IsZero() && at.Before(s.more().Since)
+	copied := !s.More().Since.IsZero() && !at.IsZero() && at.Before(s.More().Since)
 	if !copied {
-		s.saw(at, main)
+		s.Saw(at, main)
 	}
 	want := header || bytes.Contains(b, piInfo) || bytes.Contains(b, piModel) || bytes.Contains(b, piRetitle) ||
 		!copied && (bytes.Contains(b, piUsed) || bytes.Contains(b, piAsst) || bytes.Contains(b, piNested)) ||
@@ -385,18 +386,18 @@ func piParse(s *state, b []byte, main bool) {
 		if s.ID == "" {
 			s.ID, s.Cwd = l.ID, l.Cwd
 			if l.ParentSession != "" {
-				s.own().Since = at
+				s.Own().Since = at
 			}
 			if l.Title != "" {
-				s.own().Named = title(l.Title)
+				s.Own().Named = store.Title(l.Title)
 			}
 		}
 	case "session_info":
-		s.own().Named = title(l.Name)
+		s.Own().Named = store.Title(l.Name)
 	case "title_change":
 		// omp's, one with each new title
 		if l.Title != "" {
-			s.own().Named = title(l.Title)
+			s.Own().Named = store.Title(l.Title)
 		}
 	case "model_change":
 		if l.ModelID != "" {
@@ -406,11 +407,11 @@ func piParse(s *state, b []byte, main bool) {
 		}
 	case "usage", "model_usage":
 		if !copied && l.Model != "" {
-			s.useAt(at, l.Model, l.Usage.tokens())
+			s.UseAt(at, l.Model, l.Usage.tokens())
 		}
 	case "compaction", "branch_summary":
 		if !copied && s.Model != "" {
-			s.useAt(at, s.Model, l.Usage.tokens())
+			s.UseAt(at, s.Model, l.Usage.tokens())
 		}
 	case "message":
 		m := l.Message
@@ -423,13 +424,13 @@ func piParse(s *state, b []byte, main bool) {
 			skill := piSkillBlock(text)
 			if main && !copied {
 				if piPrompt(text) != "" || skill != "" {
-					s.day(dateOf(at)).Prompts++
+					s.Day(store.DateOf(at)).Prompts++
 				}
-				s.tool(at, "", skill)
+				s.Tool(at, "", skill)
 			}
 			if main && s.Title == "" {
-				if s.Title = piPrompt(text); s.Title == "" && s.more().First == "" {
-					s.own().First = untagged(text)
+				if s.Title = piPrompt(text); s.Title == "" && s.More().First == "" {
+					s.Own().First = untagged(text)
 				}
 			}
 		case "assistant":
@@ -440,28 +441,28 @@ func piParse(s *state, b []byte, main bool) {
 				return
 			}
 			if main {
-				s.day(dateOf(at)).Replies++
+				s.Day(store.DateOf(at)).Replies++
 			}
 			var parts []piPart
 			if json.Unmarshal(m.Content, &parts) == nil {
 				for _, p := range parts {
 					if p.Type == "toolCall" {
-						s.tool(at, p.Name, piSkillRead(p))
+						s.Tool(at, p.Name, piSkillRead(p))
 					}
 				}
 			}
 			if m.Model != "" {
-				s.useAt(at, m.Model, m.Usage.tokens())
+				s.UseAt(at, m.Model, m.Usage.tokens())
 			}
 		default:
 			if !copied && m.NestedCalls != nil {
 				for _, c := range m.NestedCalls.Calls {
-					s.tool(at, c.Name, "")
+					s.Tool(at, c.Name, "")
 				}
 			}
 			// a tool that did model work of its own, on the model in use
-			if !copied && m.Usage != nil && s.Model != "" && !piSubagentsRead(s.Agent, piLeadID(s.parsePath), m.Details) {
-				s.useAt(at, s.Model, m.Usage.tokens())
+			if !copied && m.Usage != nil && s.Model != "" && !piSubagentsRead(s.Agent, piLeadID(s.ParsePath), m.Details) {
+				s.UseAt(at, s.Model, m.Usage.tokens())
 			}
 		}
 	}
@@ -510,5 +511,5 @@ func piPrompt(text string) string {
 	if t == "" || strings.HasPrefix(t, "<") {
 		return ""
 	}
-	return title(t)
+	return store.Title(t)
 }

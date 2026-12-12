@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudeseal"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
 	"github.com/yetone/magpie/internal/platform/filelock"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 const portThread = "01a15820-ff81-7840-bb3f-e18771c53aa8"
@@ -76,7 +77,7 @@ func portHome(t *testing.T, lines []string, zst bool) (home, path string) {
 
 func readRollout(t *testing.T, path string) []string {
 	t.Helper()
-	in, err := openLines(path)
+	in, err := store.OpenLines(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +318,7 @@ func TestPortLineDropsClaudeBlocks(t *testing.T) {
 // database's turn and projection offsets).
 func lineEnds(t *testing.T, path string) []int {
 	t.Helper()
-	in, err := openLines(path)
+	in, err := store.OpenLines(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -43,14 +43,14 @@ func TestWSLAntigravityApp(t *testing.T) {
 
 	ss := List(0)
 	s := find(t, ss, "antigravity", id)
-	if s.WSL != "Ubuntu" || s.Title != "Login redirect fix" || s.Cwd != "/home/me/site" || !s.ReadOnly || s.Resume != "" || s.Tokens.zero() {
+	if s.WSL != "Ubuntu" || s.Title != "Login redirect fix" || s.Cwd != "/home/me/site" || !s.ReadOnly || s.Resume != "" || s.Tokens.Zero() {
 		t.Fatalf("the distro's Antigravity conversation: %+v", s)
 	}
 	if n := count(ss, "agy"); n != 3 {
 		t.Fatalf("want agy's 3 conversations in the distro, got %d", n)
 	}
 	two := find(t, ss, "agy", agyTwoTurns)
-	if two.WSL != "Ubuntu" || two.Title != "Hello from the fake." || two.Cwd != "/work/proj" || two.Tokens.zero() {
+	if two.WSL != "Ubuntu" || two.Title != "Hello from the fake." || two.Cwd != "/work/proj" || two.Tokens.Zero() {
 		t.Fatalf("the distro's agy conversation: %+v", two)
 	}
 	if want := `wsl.exe -d 'Ubuntu' --cd '/work/proj' -e sh -lc 'exec ${SHELL:-sh} -lic ''agy --conversation ` + agyTwoTurns + `'''`; two.Resume != want {

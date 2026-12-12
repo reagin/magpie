@@ -15,6 +15,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CatPaw (Meituan's CatPaw IDE, "CatPawAI", a VS Code fork whose agent is
@@ -67,13 +68,6 @@ func catpawDB() string {
 	return filepath.Join(d, "globalCache.sqlite")
 }
 
-// catpawConv is what t_conversations says of a conversation listed.
-type catpawConv struct {
-	db        *sql.DB
-	title     string
-	workspace string
-}
-
 // catpawMsg is what magpie reads of a message's content.
 type catpawMsg struct {
 	Content    string          `json:"content"`
@@ -117,11 +111,11 @@ type catpawUsage struct {
 // tokens are the usage in magpie's terms. A cache read named on its own
 // is apart from prompt_tokens (Anthropic's way, and CatPaw's total adds
 // the two); one read from prompt_tokens_details is inside it (OpenAI's).
-func (u *catpawUsage) tokens() Tokens {
+func (u *catpawUsage) tokens() store.Tokens {
 	if u == nil {
-		return Tokens{}
+		return store.Tokens{}
 	}
-	t := Tokens{Input: max(0, u.Prompt), Output: max(0, u.Completion)}
+	t := store.Tokens{Input: max(0, u.Prompt), Output: max(0, u.Completion)}
 	switch {
 	case u.CacheRead != nil:
 		t.CacheRead = max(0, *u.CacheRead)
@@ -137,8 +131,6 @@ func (u *catpawUsage) tokens() Tokens {
 	return t
 }
 
-func (t Tokens) sum() int { return t.Input + t.Output + t.CacheRead + t.CacheWrite }
-
 func catpawTime(ms int64) time.Time {
 	if ms <= 0 {
 		return time.Time{}
@@ -152,7 +144,7 @@ func catpawTime(ms int64) time.Time {
 // that tells it changed. A subagent's conversation is not one of its
 // own, and a conversation with no prompt (one opened and left) is left
 // out, as CatPaw's own history leaves them.
-func catpawFiles() []file {
+func catpawFiles() []store.File {
 	if !Reads("catpaw") {
 		return nil
 	}
@@ -185,25 +177,25 @@ func catpawFiles() []file {
 		return nil
 	}
 	defer rows.Close()
-	var out []file
+	var out []store.File
 	for rows.Next() {
 		var id, name, ws string
 		var n, last, size, updated int64
 		if rows.Scan(&id, &n, &last, &size, &name, &ws, &updated) != nil || id == "" {
 			continue
 		}
-		out = append(out, file{
-			agent:    "catpaw",
-			key:      "catpaw:" + id,
-			path:     path + "#" + url.QueryEscape(id),
-			main:     true,
-			size:     size,
-			mod:      modOf(catpawTime(last)),
-			readOnly: true,
-			more: &fileMore{
-				sid:    id,
-				catpaw: &catpawConv{db: db, title: name, workspace: ws},
-				rev: strings.Join([]string{strconv.FormatInt(n, 10), strconv.FormatInt(last, 10), strconv.FormatInt(size, 10),
+		out = append(out, store.File{
+			Agent:    "catpaw",
+			Key:      "catpaw:" + id,
+			Path:     path + "#" + url.QueryEscape(id),
+			Main:     true,
+			Size:     size,
+			Mod:      store.ModOf(catpawTime(last)),
+			ReadOnly: true,
+			More: &store.FileMore{
+				SID:    id,
+				Catpaw: &store.CatpawConv{Db: db, Title: name, Workspace: ws},
+				Rev: strings.Join([]string{strconv.FormatInt(n, 10), strconv.FormatInt(last, 10), strconv.FormatInt(size, 10),
 					strconv.FormatInt(updated, 10), name, ws}, "|"),
 			},
 		})
@@ -220,7 +212,7 @@ func catpawTitle(t string) string {
 		(len(utf16.Encode([]rune(t))) == 50 && strings.HasSuffix(t, "...")) {
 		return ""
 	}
-	return title(t)
+	return store.Title(t)
 }
 
 // catpawCwd is the folder of a conversation's workspace_id: the folder
@@ -256,28 +248,28 @@ func catpawTool(m catpawMsg) string {
 
 // parseCatPaw reads one conversation and its subagents' in a read
 // transaction, a snapshot while CatPaw writes on.
-func parseCatPaw(f file) *state {
-	s := &state{Size: f.size, Mod: f.mod.UnixNano(), StateMore: moreOf(StateMore{DBRevision: f.m().rev})}
-	cv := f.m().catpaw
+func parseCatPaw(f store.File) *store.State {
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	cv := f.M().Catpaw
 	if cv == nil {
 		return s
 	}
-	sid := f.m().sid
-	tx, err := cv.db.BeginTx(context.Background(), nil)
+	sid := f.M().SID
+	tx, err := cv.Db.BeginTx(context.Background(), nil)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	defer tx.Rollback()
 	rows, err := tx.Query(`SELECT conversation_id, message_type, COALESCE(create_time, 0), COALESCE(content, '') FROM t_ui_messages
 		WHERE conversation_id = ? OR conversation_id IN (SELECT conversation_id FROM t_conversations WHERE parent_conversation_id = ?)
 		ORDER BY create_time, id`, sid, sid)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	type response struct {
 		at    time.Time
 		model string
-		t     Tokens
+		t     store.Tokens
 	}
 	var order []string
 	responses := map[string]*response{}
@@ -295,7 +287,7 @@ func parseCatPaw(f file) *state {
 		}
 		t := catpawTime(at)
 		own := conv == sid
-		s.saw(t, own)
+		s.Saw(t, own)
 		switch typ {
 		case "user_prompt":
 			if !own {
@@ -305,9 +297,9 @@ func parseCatPaw(f file) *state {
 			if strings.TrimSpace(text) == "" {
 				continue
 			}
-			s.day(dateOf(t)).Prompts++
+			s.Day(store.DateOf(t)).Prompts++
 			if first == "" {
-				first = title(text)
+				first = store.Title(text)
 			}
 			if m.Editor != nil && m.Editor.Model != "" {
 				picked = m.Editor.Model
@@ -315,16 +307,16 @@ func parseCatPaw(f file) *state {
 			replied = false
 		case "text":
 			if own && !replied && strings.TrimSpace(m.Content) != "" {
-				s.day(dateOf(t)).Replies++
+				s.Day(store.DateOf(t)).Replies++
 				replied = true
 			}
 		case "tool":
-			s.tool(t, catpawTool(m), "")
+			s.Tool(t, catpawTool(m), "")
 		}
 		// a response's thinking, text and tools carry its usage each:
 		// once a response, the largest it was seen at (a stream's last)
 		u := m.Usage.tokens()
-		if u.zero() {
+		if u.Zero() {
 			continue
 		}
 		key := m.ResponseID
@@ -337,22 +329,22 @@ func parseCatPaw(f file) *state {
 			responses[key] = r
 			order = append(order, key)
 		}
-		if u.sum() > r.t.sum() {
+		if u.Sum() > r.t.Sum() {
 			r.t = u
 		}
 		r.model = cmp.Or(strings.TrimSpace(m.Model), r.model, picked)
 	}
 	rows.Close()
 	if rows.Err() != nil {
-		return &state{}
+		return &store.State{}
 	}
 	for _, k := range order {
 		r := responses[k]
-		s.useAt(r.at, r.model, r.t)
+		s.UseAt(r.at, r.model, r.t)
 	}
-	s.Title = cmp.Or(catpawTitle(cv.title), first)
-	s.Cwd = catpawCwd(cv.workspace)
-	s.own().First = first
+	s.Title = cmp.Or(catpawTitle(cv.Title), first)
+	s.Cwd = catpawCwd(cv.Workspace)
+	s.Own().First = first
 	return s
 }
 
@@ -361,7 +353,7 @@ func parseCatPaw(f file) *state {
 // what it was given and what it answered. A subagent's own conversation,
 // CatPaw's notices (errors, a cancel, a summary's boundary) and the
 // context it attaches are not said.
-func catpawTranscript(s Session, add func(bool, Part) bool) error {
+func catpawTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 || s.ID == "" {
 		return ErrNoTranscript
@@ -398,11 +390,11 @@ func catpawTranscript(s Session, add func(bool, Part) bool) error {
 			}
 		case "text":
 			if strings.TrimSpace(m.Content) != "" {
-				more = add(false, Part{Role: "assistant", Kind: "text", Text: m.Content})
+				more = add(false, store.Part{Role: "assistant", Kind: "text", Text: m.Content})
 			}
 		case "thinking":
 			if m.Thinking != nil && strings.TrimSpace(m.Thinking.Content) != "" {
-				more = add(false, Part{Role: "assistant", Kind: "thinking", Text: m.Thinking.Content})
+				more = add(false, store.Part{Role: "assistant", Kind: "thinking", Text: m.Thinking.Content})
 			}
 		case "tool":
 			name := catpawTool(m)
@@ -416,7 +408,7 @@ func catpawTranscript(s Session, add func(bool, Part) bool) error {
 			if strings.TrimSpace(in) == "" || in == "null" {
 				in = name
 			}
-			more = add(false, Part{Role: "assistant", Kind: "tool_use", Name: name, Text: in})
+			more = add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: name, Text: in})
 			out := ""
 			switch {
 			case len(m.Result) > 0 && string(m.Result) != "null":
@@ -427,7 +419,7 @@ func catpawTranscript(s Session, add func(bool, Part) bool) error {
 				out = m.Expand
 			}
 			if more && strings.TrimSpace(out) != "" {
-				more = add(true, Part{Role: "tool", Kind: "tool_result", Name: name, Text: out})
+				more = add(true, store.Part{Role: "tool", Kind: "tool_result", Name: name, Text: out})
 			}
 		}
 		if !more {

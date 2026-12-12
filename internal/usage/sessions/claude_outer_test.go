@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestScanClaudeOuter(t *testing.T) {
@@ -46,15 +48,15 @@ func TestDateOfCacheMatchesFormat(t *testing.T) {
 	orig := time.Local
 	defer func() {
 		time.Local = orig
-		local.Store(nil)
-		lastDate.Store(nil)
+		store.LocalZone.Store(nil)
+		store.LastDate.Store(nil)
 	}()
-	if got := dateOf(time.Time{}); got != "" {
+	if got := store.DateOf(time.Time{}); got != "" {
 		t.Fatalf("dateOf(zero) = %q, want empty", got)
 	}
 	for _, loc := range []*time.Location{time.UTC, ny, time.FixedZone("UTC+8", 8*3600)} {
 		time.Local = loc
-		local.Store(nil)
+		store.LocalZone.Store(nil)
 		samples := []time.Time{
 			time.Date(2026, 3, 8, 1, 30, 0, 0, loc), // US DST spring-forward
 			time.Date(2026, 3, 8, 6, 45, 0, 0, loc),
@@ -67,7 +69,7 @@ func TestDateOfCacheMatchesFormat(t *testing.T) {
 		}
 		for _, ts := range samples {
 			want := ts.In(loc).Format(time.DateOnly)
-			if got := dateOf(ts); got != want {
+			if got := store.DateOf(ts); got != want {
 				t.Errorf("loc=%v ts=%v: got %q, want %q", loc, ts, got, want)
 			}
 		}
@@ -75,10 +77,10 @@ func TestDateOfCacheMatchesFormat(t *testing.T) {
 	// Warm hit allocates nothing.
 	ts := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	time.Local = time.UTC
-	local.Store(nil)
-	_ = dateOf(ts)
+	store.LocalZone.Store(nil)
+	_ = store.DateOf(ts)
 	if allocs := testing.AllocsPerRun(50, func() {
-		if dateOf(ts) != "2026-12-07" {
+		if store.DateOf(ts) != "2026-12-07" {
 			t.Fatal("mismatch")
 		}
 	}); allocs != 0 {

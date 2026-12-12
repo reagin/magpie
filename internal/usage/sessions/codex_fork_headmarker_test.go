@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A copied head can hold a turn of codex-rs's own naming, "rollout-<n>",
@@ -26,15 +28,15 @@ func TestCodexForkHeadMarkerDoesNotEndTheCopies(t *testing.T) {
 	place("codex-fork-parent.jsonl", "23", "10-00-00", parent)
 	place("codex-fork-child-headmarker.jsonl", "24", "17-30-00", fork)
 
-	var onFork Tokens
+	var onFork store.Tokens
 	var forkCalls int
 	for _, c := range Calls(time.Time{}) {
 		if strings.Contains(c.File, fork) {
-			onFork.add(c.Tokens)
+			onFork.Add(c.Tokens)
 			forkCalls++
 		}
 	}
-	want := Tokens{Input: 47328 - 44672, CacheRead: 44672, Output: 550}
+	want := store.Tokens{Input: 47328 - 44672, CacheRead: 44672, Output: 550}
 	if forkCalls != 1 || onFork != want {
 		t.Fatalf("the fork booked %d calls %+v, want its own one call %+v (the marker must not end the copies)", forkCalls, onFork, want)
 	}

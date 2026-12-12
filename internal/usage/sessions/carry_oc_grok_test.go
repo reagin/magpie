@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The fixtures are real sessions of one folder, made in a sandbox home
@@ -261,7 +263,7 @@ func TestCarryClaudeToGrok(t *testing.T) {
 	// magpie lists it as Grok Build's
 	Reset()
 	g, ok := Find("grok", r.ID)
-	if !ok || g.Cwd != carryCwd || len(g.Models) != 0 || g.Tokens != (Tokens{}) {
+	if !ok || g.Cwd != carryCwd || len(g.Models) != 0 || g.Tokens != (store.Tokens{}) {
 		t.Fatalf("listed %+v (found %v)", g, ok)
 	}
 	again, err := CarryOver(s, "grok")

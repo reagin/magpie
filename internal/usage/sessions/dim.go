@@ -21,6 +21,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Dim alpha (arcships/dim, the `dima` command of npm's dimcode-alpha;
@@ -106,25 +107,16 @@ func dimDBIn(dir string) string {
 	return filepath.Join(dir, "rust", "dimcode.sqlite")
 }
 
-// dimSession is what the listing says of a session.
-type dimSession struct {
-	db      *sql.DB
-	title   string
-	cwd     string
-	preview string
-	model   string
-}
-
 // dimLast is the last listing read whole, for a read that fails.
 var dimLast struct {
 	sync.Mutex
 	path  string
-	files []file
+	files []store.File
 }
 
 // dimKept is the last listing of path, cold: its parses stand, and
 // nothing opens the database for them.
-func dimKept(path string) []file {
+func dimKept(path string) []store.File {
 	dimLast.Lock()
 	defer dimLast.Unlock()
 	if dimLast.path != path {
@@ -132,7 +124,7 @@ func dimKept(path string) []file {
 	}
 	out := slices.Clone(dimLast.files)
 	for i := range out {
-		out[i].cold = true
+		out[i].Cold = true
 	}
 	return out
 }
@@ -172,13 +164,13 @@ var dimNeeds = map[string][]string{
 // read every row's through json_extract, so SQLite refuses one that isn't.
 const dimPrompt = `(e.kind = 'input/message' AND (json_extract(e.body, '$.record.event.data.user') IS NOT NULL OR json_extract(e.body, '$.record.event.data.text') IS NOT NULL))`
 
-func dimFiles() []file { return dimFilesAt(dimDB()) }
+func dimFiles() []store.File { return dimFilesAt(dimDB()) }
 
 // dimFilesAt are the sessions in Dim's database at path, one file each:
 // its path the database's and #<session id>, its size the bytes of its
 // events (its members' with them), its time its last activity, and rev
 // all that tells it changed.
-func dimFilesAt(path string) []file {
+func dimFilesAt(path string) []store.File {
 	if !Reads("dim") {
 		return nil
 	}
@@ -213,7 +205,7 @@ func dimFilesAt(path string) []file {
 	return slices.Clone(out)
 }
 
-func dimList(db *sql.DB, path string) ([]file, error) {
+func dimList(db *sql.DB, path string) ([]store.File, error) {
 	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, err
@@ -237,7 +229,7 @@ func dimList(db *sql.DB, path string) ([]file, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []file{}
+	out := []store.File{}
 	for rows.Next() {
 		var id, name, cwd, preview, model string
 		var n, seq, size, up, created int64
@@ -247,18 +239,18 @@ func dimList(db *sql.DB, path string) ([]file, error) {
 		if id == "" {
 			continue
 		}
-		out = append(out, file{
-			agent:    "dim",
-			key:      "dim:" + id,
-			path:     path + "#" + url.QueryEscape(id),
-			main:     true,
-			size:     size,
-			mod:      modOf(catpawTime(max(up, created))),
-			readOnly: true,
-			more: &fileMore{
-				sid: id,
-				dim: &dimSession{db: db, title: name, cwd: cwd, preview: preview, model: model},
-				rev: strings.Join([]string{strconv.FormatInt(n, 10), strconv.FormatInt(seq, 10), strconv.FormatInt(size, 10),
+		out = append(out, store.File{
+			Agent:    "dim",
+			Key:      "dim:" + id,
+			Path:     path + "#" + url.QueryEscape(id),
+			Main:     true,
+			Size:     size,
+			Mod:      store.ModOf(catpawTime(max(up, created))),
+			ReadOnly: true,
+			More: &store.FileMore{
+				SID: id,
+				Dim: &store.DimSession{Db: db, Title: name, Cwd: cwd, Preview: preview, Model: model},
+				Rev: strings.Join([]string{strconv.FormatInt(n, 10), strconv.FormatInt(seq, 10), strconv.FormatInt(size, 10),
 					strconv.FormatInt(up, 10), name, cwd}, "|"),
 			},
 		})
@@ -378,9 +370,9 @@ func dimPromptOf(ev gjson.Result) (string, bool) {
 }
 
 // dimTokens is a model/usage's usage in magpie's terms.
-func dimTokens(u gjson.Result) Tokens {
+func dimTokens(u gjson.Result) store.Tokens {
 	read, write := max(0, int(u.Get("cacheReadTokens").Int())), max(0, int(u.Get("cacheWriteTokens").Int()))
-	return Tokens{
+	return store.Tokens{
 		Input:      max(0, int(u.Get("promptTokens").Int())-read-write),
 		Output:     max(0, int(u.Get("completionTokens").Int())),
 		CacheRead:  read,
@@ -409,19 +401,19 @@ func dimRows(tx *sql.Tx, sid, kinds string, members bool) (*sql.Rows, error) {
 
 // parseDim reads one session and its members' in a read transaction, a
 // snapshot while Dim writes on. A read that fails keeps the last parse.
-func parseDim(f file, old *state) *state {
-	failed := func() *state {
+func parseDim(f store.File, old *store.State) *store.State {
+	failed := func() *store.State {
 		if old != nil {
 			return old
 		}
-		return &state{}
+		return &store.State{}
 	}
-	ds := f.m().dim
+	ds := f.M().Dim
 	if ds == nil {
 		return failed()
 	}
-	sid := f.m().sid
-	tx, err := ds.db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	sid := f.M().SID
+	tx, err := ds.Db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return failed()
 	}
@@ -431,11 +423,11 @@ func parseDim(f file, old *state) *state {
 		return failed()
 	}
 	defer rows.Close()
-	s := &state{Size: f.size, Mod: f.mod.UnixNano(), StateMore: moreOf(StateMore{DBRevision: f.m().rev})}
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
 	type call struct {
 		at    time.Time
 		model string
-		t     Tokens
+		t     store.Tokens
 	}
 	var order []string
 	calls := map[string]*call{}
@@ -451,7 +443,7 @@ func parseDim(f file, old *state) *state {
 		dimEach(body, func(ev gjson.Result) {
 			t := catpawTime(ev.Get("create_at").Int())
 			data := ev.Get("data")
-			s.saw(t, own)
+			s.Saw(t, own)
 			// a call's own events (a nested run's) are no words between
 			// the user and the session's model; their tools and tokens are
 			nested := ev.Get("parent_call_id").Exists()
@@ -461,9 +453,9 @@ func parseDim(f file, old *state) *state {
 				if !own || nested || !ok || strings.TrimSpace(text) == "" {
 					return
 				}
-				s.day(dateOf(t)).Prompts++
+				s.Day(store.DateOf(t)).Prompts++
 				if first == "" {
-					first = title(text)
+					first = store.Title(text)
 				}
 				if key == "" {
 					key = DimConv(dimFirstText(data))
@@ -471,12 +463,12 @@ func parseDim(f file, old *state) *state {
 				replied = false
 			case "step/text":
 				if own && !nested && !replied && strings.TrimSpace(data.Get("delta").String()) != "" {
-					s.day(dateOf(t)).Replies++
+					s.Day(store.DateOf(t)).Replies++
 					replied = true
 				}
 			case "step/tool-call":
 				data.Get("calls").ForEach(func(_, c gjson.Result) bool {
-					s.tool(t, c.Get("name").String(), "")
+					s.Tool(t, c.Get("name").String(), "")
 					return true
 				})
 			case "model/call":
@@ -485,7 +477,7 @@ func parseDim(f file, old *state) *state {
 				}
 			case "model/usage":
 				u := dimTokens(data.Get("usage"))
-				if u.zero() {
+				if u.Zero() {
 					return
 				}
 				key := conv + "\x00" + data.Get("request_id").String()
@@ -499,7 +491,7 @@ func parseDim(f file, old *state) *state {
 					order = append(order, key)
 				}
 				// one usage a request; were it said twice, the larger
-				if u.sum() > c.t.sum() {
+				if u.Sum() > c.t.Sum() {
 					c.t = u
 				}
 				c.model = cmp.Or(models[key], c.model)
@@ -511,13 +503,13 @@ func parseDim(f file, old *state) *state {
 	}
 	for _, k := range order {
 		c := calls[k]
-		s.useAt(c.at, cmp.Or(c.model, ds.model), c.t)
+		s.UseAt(c.at, cmp.Or(c.model, ds.Model), c.t)
 	}
-	s.Title = cmp.Or(title(ds.title), title(ds.preview), first)
-	s.Cwd = ds.cwd
-	s.own().First = cmp.Or(first, title(ds.preview))
+	s.Title = cmp.Or(store.Title(ds.Title), store.Title(ds.Preview), first)
+	s.Cwd = ds.Cwd
+	s.Own().First = cmp.Or(first, store.Title(ds.Preview))
 	if key != "" {
-		s.own().Convs = []string{key}
+		s.Own().Convs = []string{key}
 	}
 	return s
 }
@@ -526,7 +518,7 @@ func parseDim(f file, old *state) *state {
 // transaction: the prompts, the replies, the thinking, and each tool with
 // what it was given and what it answered. A member's own session and the
 // other lines are not said.
-func dimTranscript(s Session, add func(bool, Part) bool) error {
+func dimTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 || s.ID == "" {
 		return ErrNoTranscript
@@ -553,7 +545,7 @@ func dimTranscript(s Session, add func(bool, Part) bool) error {
 	more := true
 	flush := func() {
 		if said.Len() > 0 && more && strings.TrimSpace(said.String()) != "" {
-			more = add(false, Part{Role: "assistant", Kind: sayKind, Text: said.String()})
+			more = add(false, store.Part{Role: "assistant", Kind: sayKind, Text: said.String()})
 		}
 		said.Reset()
 		sayKind, sayReq = "", ""
@@ -570,7 +562,7 @@ func dimTranscript(s Session, add func(bool, Part) bool) error {
 			out = r.String()
 		}
 		if strings.TrimSpace(out) != "" {
-			more = add(true, Part{Role: "tool", Kind: "tool_result", Name: names[id], Text: out})
+			more = add(true, store.Part{Role: "tool", Kind: "tool_result", Name: names[id], Text: out})
 		}
 	}
 	for rows.Next() && more {
@@ -610,7 +602,7 @@ func dimTranscript(s Session, add func(bool, Part) bool) error {
 					if strings.TrimSpace(in) == "" || in == "{}" {
 						in = name
 					}
-					more = add(false, Part{Role: "assistant", Kind: "tool_use", Name: name, Text: in})
+					more = add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: name, Text: in})
 					return more
 				})
 			case "step/tool-completed":

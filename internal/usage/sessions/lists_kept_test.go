@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A listing the same as the last one is the last one, and allocates no
@@ -18,7 +20,7 @@ import (
 func TestUnchangedListingsAreTheLast(t *testing.T) {
 	t.Cleanup(forgetListsKept)
 	t.Cleanup(func() { ccListed.Clear(); rolloutsSeen.Clear() })
-	sameArray := func(a, b []file) bool { return len(a) > 0 && unsafe.SliceData(a) == unsafe.SliceData(b) }
+	sameArray := func(a, b []store.File) bool { return len(a) > 0 && unsafe.SliceData(a) == unsafe.SliceData(b) }
 
 	t.Run("claude code", func(t *testing.T) {
 		dir := t.TempDir()
@@ -47,14 +49,14 @@ func TestUnchangedListingsAreTheLast(t *testing.T) {
 		if sameArray(grown, first) {
 			t.Fatal("a grown file's listing is the last one")
 		}
-		if i := slices.IndexFunc(grown, func(f file) bool { return f.path == path(7) }); i < 0 || grown[i].size != 6 {
+		if i := slices.IndexFunc(grown, func(f store.File) bool { return f.Path == path(7) }); i < 0 || grown[i].Size != 6 {
 			t.Fatal("a grown file isn't listed at its size")
 		}
-		if first[slices.IndexFunc(first, func(f file) bool { return f.path == path(7) })].size != 3 {
+		if first[slices.IndexFunc(first, func(f store.File) bool { return f.Path == path(7) })].Size != 3 {
 			t.Fatal("the last listing was written over")
 		}
 		os.Remove(path(8))
-		if gone := listCCFiles("claude", dir); len(gone) != n-1 || slices.ContainsFunc(gone, func(f file) bool { return f.path == path(8) }) {
+		if gone := listCCFiles("claude", dir); len(gone) != n-1 || slices.ContainsFunc(gone, func(f store.File) bool { return f.Path == path(8) }) {
 			t.Fatalf("a gone file: %d listed", len(gone))
 		}
 	})
@@ -84,16 +86,16 @@ func TestUnchangedListingsAreTheLast(t *testing.T) {
 		}
 		// a day folder's rollouts are the list's own, not a copy
 		seen, _ := rolloutsSeen.Load(day)
-		if l, _ := seen.([]file); !sameArray(l, first) || cap(l) != len(l) {
+		if l, _ := seen.([]store.File); !sameArray(l, first) || cap(l) != len(l) {
 			t.Fatal("a day folder's rollouts are a copy, or open to an append")
 		}
 		os.WriteFile(name(3), []byte("{}\n{}\n"), 0o600)
 		os.WriteFile(name(50), []byte("{}\n"), 0o600)
 		changed, _ := listedRollouts(root)
-		if sameArray(changed, first) || len(changed) != 41 || changed[3].size != 6 || changed[40].path != name(50) {
+		if sameArray(changed, first) || len(changed) != 41 || changed[3].Size != 6 || changed[40].Path != name(50) {
 			t.Fatalf("a grown and a new rollout: %d listed", len(changed))
 		}
-		if first[3].size != 3 {
+		if first[3].Size != 3 {
 			t.Fatal("the last listing was written over")
 		}
 	})
@@ -103,8 +105,8 @@ func TestUnchangedListingsAreTheLast(t *testing.T) {
 // made from them never writes into them.
 func TestListsKeptAreNotWritten(t *testing.T) {
 	t.Cleanup(forgetListsKept)
-	a := []file{{path: "/a"}, {path: "/b"}}
-	b := []file{{path: "/b"}, {path: "/c"}}
+	a := []store.File{{Path: "/a"}, {Path: "/b"}}
+	b := []store.File{{Path: "/b"}, {Path: "/c"}}
 	one := concatKept("test", a, nil)
 	if unsafe.SliceData(one) != unsafe.SliceData(a) {
 		t.Error("one list among empty ones was copied")
@@ -121,7 +123,7 @@ func TestListsKeptAreNotWritten(t *testing.T) {
 	if d := distinctPaths(a); unsafe.SliceData(d) != unsafe.SliceData(a) {
 		t.Error("a list with every path once was copied")
 	}
-	if l := concatKept("test", a, b[:1]); len(l) != 3 || l[2].path != "/b" {
+	if l := concatKept("test", a, b[:1]); len(l) != 3 || l[2].Path != "/b" {
 		t.Errorf("a list gone short: %v", l)
 	}
 }

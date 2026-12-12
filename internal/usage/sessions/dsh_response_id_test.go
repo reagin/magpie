@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // dshReply is an assistant/message line holding a reply's replay state, as
@@ -17,7 +19,7 @@ func dshReplyWithID(seq int, id string) string {
 }
 
 // dshSessionFile writes a session file with the lines given and parses it.
-func dshSessionFile(t *testing.T, lines []string) *state {
+func dshSessionFile(t *testing.T, lines []string) *store.State {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "session.jsonl")
 	b := ""
@@ -31,7 +33,7 @@ func dshSessionFile(t *testing.T, lines []string) *state {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return parseDsh(file{agent: "dsh", path: p, main: true, size: st.Size(), mod: modOf(st.ModTime())}, nil)
+	return parseDsh(store.File{Agent: "dsh", Path: p, Main: true, Size: st.Size(), Mod: store.ModOf(st.ModTime())}, nil)
 }
 
 func TestDshResponseIDsSkipTheSeed(t *testing.T) {
@@ -44,8 +46,8 @@ func TestDshResponseIDsSkipTheSeed(t *testing.T) {
 		dshReplyWithID(4, "own-1"),
 		dshReplyWithID(5, "own-2"),
 	})
-	if want := []string{"own-1", "own-2"}; !slices.Equal(s.more().ResponseIDs, want) {
-		t.Fatalf("fork's own replies: %v, want %v", s.more().ResponseIDs, want)
+	if want := []string{"own-1", "own-2"}; !slices.Equal(s.More().ResponseIDs, want) {
+		t.Fatalf("fork's own replies: %v, want %v", s.More().ResponseIDs, want)
 	}
 }
 
@@ -59,8 +61,8 @@ func TestDshResponseIDsSkipTheSeedLength(t *testing.T) {
 		dshReplyWithID(1, "inherited-2"),
 		dshReplyWithID(2, "own"),
 	})
-	if want := []string{"own"}; !slices.Equal(s.more().ResponseIDs, want) {
-		t.Fatalf("fork's own replies: %v, want %v", s.more().ResponseIDs, want)
+	if want := []string{"own"}; !slices.Equal(s.More().ResponseIDs, want) {
+		t.Fatalf("fork's own replies: %v, want %v", s.More().ResponseIDs, want)
 	}
 }
 
@@ -72,8 +74,8 @@ func TestDshResponseIDsOfASession(t *testing.T) {
 		dshReplyWithID(1, "a"),
 		dshReplyWithID(2, "b"),
 	})
-	if want := []string{"a", "b"}; !slices.Equal(s.more().ResponseIDs, want) {
-		t.Fatalf("replies: %v, want %v", s.more().ResponseIDs, want)
+	if want := []string{"a", "b"}; !slices.Equal(s.More().ResponseIDs, want) {
+		t.Fatalf("replies: %v, want %v", s.More().ResponseIDs, want)
 	}
 }
 
@@ -86,8 +88,8 @@ func TestDshResponseIDsOnlyFromTheGateway(t *testing.T) {
 		`{"type":"assistant/message","seq":1,"time":1000,"data":{"message":{"source":{"provider":"deepseek","model":"deepseek-v4","replayState":{"response":{"provider":"deepseek","responseId":"vendor-1"}}}}}}`,
 		dshReplyWithID(2, "gw-1"),
 	})
-	if want := []string{"gw-1"}; !slices.Equal(s.more().ResponseIDs, want) {
-		t.Fatalf("replies: %v, want %v", s.more().ResponseIDs, want)
+	if want := []string{"gw-1"}; !slices.Equal(s.More().ResponseIDs, want) {
+		t.Fatalf("replies: %v, want %v", s.More().ResponseIDs, want)
 	}
 }
 
@@ -110,22 +112,22 @@ func TestDshResponseIDsEndSeedAcrossReads(t *testing.T) {
 			}
 		}
 	}
-	f := func() file {
+	f := func() store.File {
 		st, err := os.Stat(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return file{agent: "dsh", path: p, main: true, size: st.Size(), mod: modOf(st.ModTime())}
+		return store.File{Agent: "dsh", Path: p, Main: true, Size: st.Size(), Mod: store.ModOf(st.ModTime())}
 	}
 	write(head, dshReplyWithID(1, "inherited"))
 	first := parseDsh(f(), nil)
-	if len(first.more().ResponseIDs) != 1 {
-		t.Fatalf("before the marker: %v", first.more().ResponseIDs)
+	if len(first.More().ResponseIDs) != 1 {
+		t.Fatalf("before the marker: %v", first.More().ResponseIDs)
 	}
 	write(`{"type":"session/end-seed","seq":2,"time":1000,"data":{"inherited":true}}`, dshReplyWithID(3, "own"))
 	next := parseDsh(f(), first)
-	if want := []string{"own"}; !slices.Equal(next.more().ResponseIDs, want) {
-		t.Fatalf("after the marker: %v, want %v", next.more().ResponseIDs, want)
+	if want := []string{"own"}; !slices.Equal(next.More().ResponseIDs, want) {
+		t.Fatalf("after the marker: %v, want %v", next.More().ResponseIDs, want)
 	}
 }
 
@@ -171,7 +173,7 @@ func TestDshForkOfARealSessionListsItsOwnReplies(t *testing.T) {
 	t.Setenv("DSH_HOME", home)
 	ageDsh(home)
 	Reset()
-	byID := map[string]Session{}
+	byID := map[string]store.Session{}
 	for _, s := range List(0) {
 		if s.Agent == "dsh" {
 			byID[s.ID] = s
@@ -204,13 +206,13 @@ func TestDshForkWithoutAParentKeepsItsSeedOpenings(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("the fixture opens no conversation")
 	}
-	if !slices.Equal(s.more().SeedConvs, want) {
-		t.Fatalf("seed openings %v, want %v", s.more().SeedConvs, want)
+	if !slices.Equal(s.More().SeedConvs, want) {
+		t.Fatalf("seed openings %v, want %v", s.More().SeedConvs, want)
 	}
-	if len(s.more().Convs) != 0 {
-		t.Fatalf("the fork keeps its source's opening as its own: %v", s.more().Convs)
+	if len(s.More().Convs) != 0 {
+		t.Fatalf("the fork keeps its source's opening as its own: %v", s.More().Convs)
 	}
-	if !slices.Equal(s.more().ResponseIDs, []string{"own"}) {
-		t.Fatalf("replies %v, want [own]", s.more().ResponseIDs)
+	if !slices.Equal(s.More().ResponseIDs, []string{"own"}) {
+		t.Fatalf("replies %v, want [own]", s.More().ResponseIDs)
 	}
 }

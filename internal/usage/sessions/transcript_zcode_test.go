@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zcTranscriptDB makes a ZCode database with one session whose messages
@@ -92,14 +94,14 @@ func zcSyntheticPart(t *testing.T, db *sql.DB, mid, pid string, created, seq int
 	}
 }
 
-func zcTranscriptSession(t *testing.T) Session {
+func zcTranscriptSession(t *testing.T) store.Session {
 	t.Helper()
 	zcTranscriptDB(t)
 	return find(t, List(All), "zcode", "ses_zcT")
 }
 
 // zcTranscriptOrder is the conversation's text, in order, one part a line.
-func zcTranscriptOrder(t *testing.T, s Session) []string {
+func zcTranscriptOrder(t *testing.T, s store.Session) []string {
 	t.Helper()
 	tr, err := TranscriptOf(s)
 	if err != nil {
@@ -241,22 +243,22 @@ func TestZCodeFileOfDoesNotJoin(t *testing.T) {
 	if s.Path == "" || !strings.Contains(s.Path, "#") {
 		t.Fatalf("ZCode session path %q does not name its store", s.Path)
 	}
-	mu.Lock()
+	store.Mu.Lock()
 	closeDBs()
-	mu.Unlock()
+	store.Mu.Unlock()
 	zcWriteRows(t, zcodeDB(), `ALTER TABLE message RENAME TO message_moved`)
-	mu.Lock()
+	store.Mu.Lock()
 	f, ok := zcodeFileOf(s)
-	mu.Unlock()
+	store.Mu.Unlock()
 	if !ok {
 		t.Fatal("zcodeFileOf found no store for a listed session")
 	}
 	t.Cleanup(closeDBs) // the handle openDB kept, back before the temp dir goes
-	if f.m().sid != s.ID {
-		t.Fatalf("zcodeFileOf sid %q, want %q", f.m().sid, s.ID)
+	if f.M().SID != s.ID {
+		t.Fatalf("zcodeFileOf sid %q, want %q", f.M().SID, s.ID)
 	}
-	if _, ok := f.m().oc.(zcDB); !ok {
-		t.Fatalf("zcodeFileOf store is %T, want zcDB", f.m().oc)
+	if _, ok := f.M().Oc.(zcDB); !ok {
+		t.Fatalf("zcodeFileOf store is %T, want zcDB", f.M().Oc)
 	}
 }
 
@@ -299,10 +301,10 @@ func TestZCodeFileOfOnlyItsDB(t *testing.T) {
 	elsewhere := s
 	elsewhere.Path = other + "#" + s.ID
 	t.Cleanup(closeDBs)
-	for name, c := range map[string]Session{"elsewhere": elsewhere, "gone": gone} {
-		mu.Lock()
+	for name, c := range map[string]store.Session{"elsewhere": elsewhere, "gone": gone} {
+		store.Mu.Lock()
 		_, ok := zcodeFileOf(c)
-		mu.Unlock()
+		store.Mu.Unlock()
 		if ok {
 			t.Fatalf("zcodeFileOf opened the %s session %q", name, c.Path)
 		}

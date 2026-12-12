@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A scan of a small session file takes a buffer the size of the file, not
@@ -91,8 +92,8 @@ func TestReadersOfASmallFileTakeASmallBuffer(t *testing.T) {
 		name string
 		read func()
 	}{
-		{"minimax", func() { readMiniMaxCalls(file{path: plain, key: "minimax-code:s"}) }},
-		{"agy", func() { readAgyCalls(file{path: plain, key: "agy:s"}) }},
+		{"minimax", func() { readMiniMaxCalls(store.File{Path: plain, Key: "minimax-code:s"}) }},
+		{"agy", func() { readAgyCalls(store.File{Path: plain, Key: "agy:s"}) }},
 		{"frames", func() { scanFrames(framed, 0, 0, func([]byte) bool { return true }) }},
 		{"search", func() { mayHold(context.Background(), plain, "absent") }},
 	} {

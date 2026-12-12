@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"runtime"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestCCListingKeepsItsNames: each Sessions poll made every Claude Code
@@ -36,11 +38,11 @@ func TestCCListingKeepsItsNames(t *testing.T) {
 	write("-Users-someone-work-a-project-p1/00000500-aaaa/subagents/workflows/run-1/note.jsonl")
 	ccListed.Clear()
 	t.Cleanup(func() { ccListed.Clear() })
-	fresh := func() []file {
+	fresh := func() []store.File {
 		ccListed.Clear()
 		return listCCFiles("claude", dir)
 	}
-	same := func(what string, got []file) {
+	same := func(what string, got []store.File) {
 		t.Helper()
 		want := fresh()
 		if !reflect.DeepEqual(got, want) {
@@ -59,11 +61,11 @@ func TestCCListingKeepsItsNames(t *testing.T) {
 	// here from what was read before.
 	stated := map[string]os.FileInfo{}
 	for _, f := range first {
-		fi, err := os.Stat(f.path)
+		fi, err := os.Stat(f.Path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		stated[f.path] = fi
+		stated[f.Path] = fi
 	}
 	was := statOne
 	t.Cleanup(func() { statOne = was })
@@ -102,8 +104,8 @@ func TestCCListingKeepsItsNames(t *testing.T) {
 	// the same names under another agent's key
 	got := listCCFiles("qoder", dir)
 	for _, f := range got {
-		if f.key[:6] != "qoder:" {
-			t.Fatalf("key %q under qoder", f.key)
+		if f.Key[:6] != "qoder:" {
+			t.Fatalf("key %q under qoder", f.Key)
 		}
 	}
 }

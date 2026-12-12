@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The fixtures are real sessions of one folder, made in a sandbox home
@@ -50,7 +52,7 @@ func putFixture(t *testing.T, src, to string) string {
 	return to
 }
 
-func carryNames(cs []Carry) string {
+func carryNames(cs []store.Carry) string {
 	var out []string
 	for _, c := range cs {
 		n := c.Agent
@@ -288,7 +290,7 @@ func TestCarryClaudeToPi(t *testing.T) {
 	// magpie lists it as Pi's, nothing spent
 	Reset()
 	p, ok := Find("pi", r.ID)
-	if !ok || p.Cwd != carryCwd || len(p.Models) != 0 || p.Tokens != (Tokens{}) {
+	if !ok || p.Cwd != carryCwd || len(p.Models) != 0 || p.Tokens != (store.Tokens{}) {
 		t.Fatalf("listed %+v (found %v)", p, ok)
 	}
 	again, err := CarryOver(s, "pi")
@@ -410,7 +412,7 @@ func TestCarryCodexToOmp(t *testing.T) {
 	}
 	Reset()
 	o, ok := Find("omp", r.ID)
-	if !ok || o.Cwd != carryCwd || len(o.Models) != 0 || o.Tokens != (Tokens{}) {
+	if !ok || o.Cwd != carryCwd || len(o.Models) != 0 || o.Tokens != (store.Tokens{}) {
 		t.Fatalf("listed %+v (found %v)", o, ok)
 	}
 }

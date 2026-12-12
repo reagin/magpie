@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"slices"
 	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zcodeTitleFiles are ZCode's sessions as a title lookup needs them: the
@@ -12,7 +14,7 @@ import (
 // join over a large database took ~20s.
 //
 // mu is held by Titles, as openDB's handles expect.
-func zcodeTitleFiles() []file {
+func zcodeTitleFiles() []store.File {
 	if !Reads("zcode") {
 		return nil
 	}
@@ -30,7 +32,7 @@ func zcodeTitleFiles() []file {
 	}
 	defer rows.Close()
 	parent := map[string]string{}
-	var out []file
+	var out []store.File
 	for rows.Next() {
 		var id, par string
 		var updated int64
@@ -41,8 +43,8 @@ func zcodeTitleFiles() []file {
 		if t, ok := zcodeTaskOf(id); ok { // a rename in the app is no change to the CLI's rows
 			updated = max(updated, t.updated)
 		}
-		out = append(out, file{agent: "zcode", path: path + "#" + id, mod: modOf(ms(updated)),
-			more: &fileMore{sid: id, oc: zcDB{ocDB{db}}}})
+		out = append(out, store.File{Agent: "zcode", Path: path + "#" + id, Mod: store.ModOf(ms(updated)),
+			More: &store.FileMore{SID: id, Oc: zcDB{ocDB{db}}}})
 	}
 	return ocRoots(out, parent)
 }
@@ -56,7 +58,7 @@ func zcodeTitleFiles() []file {
 // be read keeps its row's stamp. files is shared (allFilesForTitles keeps
 // it from poll to poll, and other polls read it meanwhile), so the stamps
 // go in a copy, made at the first one: the answer is files or that copy.
-func zcodeTitleStamps(files []file, want map[string]bool) []file {
+func zcodeTitleStamps(files []store.File, want map[string]bool) []store.File {
 	type target struct {
 		idx int
 		sid string
@@ -65,10 +67,10 @@ func zcodeTitleStamps(files []file, want map[string]bool) []file {
 	var dbOrder []*sql.DB
 	for i := range files {
 		f := &files[i]
-		if f.agent != "zcode" || !want[f.key] {
+		if f.Agent != "zcode" || !want[f.Key] {
 			continue
 		}
-		zc, ok := f.m().oc.(zcDB)
+		zc, ok := f.M().Oc.(zcDB)
 		if !ok {
 			continue
 		}
@@ -78,7 +80,7 @@ func zcodeTitleStamps(files []file, want map[string]bool) []file {
 		if _, seen := byDB[zc.db]; !seen {
 			dbOrder = append(dbOrder, zc.db)
 		}
-		byDB[zc.db] = append(byDB[zc.db], target{idx: i, sid: f.m().sid})
+		byDB[zc.db] = append(byDB[zc.db], target{idx: i, sid: f.M().SID})
 	}
 	if len(byDB) == 0 {
 		return files
@@ -119,14 +121,14 @@ func zcodeTitleStamps(files []file, want map[string]bool) []file {
 			for _, t := range chunk {
 				st := stats[t.sid]
 				f := &files[t.idx]
-				size, mod := st.n, modOf(ms(max(f.mod.UnixMilli(), st.last)))
-				if size == f.size && mod == f.mod {
+				size, mod := st.n, store.ModOf(ms(max(f.Mod.UnixMilli(), st.last)))
+				if size == f.Size && mod == f.Mod {
 					continue
 				}
 				if !own {
 					files, own = slices.Clone(files), true
 				}
-				files[t.idx].size, files[t.idx].mod = size, mod
+				files[t.idx].Size, files[t.idx].Mod = size, mod
 			}
 		}
 	}

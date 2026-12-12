@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -191,7 +192,7 @@ func catpawFixture(t *testing.T) (string, *sql.DB) {
 	return path, db
 }
 
-func cpSession(t *testing.T, list []Session, id string) Session {
+func cpSession(t *testing.T, list []store.Session, id string) store.Session {
 	t.Helper()
 	for _, s := range list {
 		if s.Agent == "catpaw" && s.ID == id {
@@ -199,7 +200,7 @@ func cpSession(t *testing.T, list []Session, id string) Session {
 		}
 	}
 	t.Fatalf("CatPaw conversation %q not listed: %+v", id, list)
-	return Session{}
+	return store.Session{}
 }
 
 // catpawBytes is a database's file and its WAL, read as they are.
@@ -237,10 +238,10 @@ func TestCatPawSessions(t *testing.T) {
 	}
 	// resp-1 once, at its last usage; resp-2's cache read out of its
 	// prompt_tokens; resp-4's cache write
-	if got, want := model(a, "LongCat-Flash-Chat").Tokens, (Tokens{Input: 1200 + 500 + 300 + 400, Output: 60 + 40 + 20 + 25, CacheRead: 800 + 1000, CacheWrite: 100}); got != want {
+	if got, want := model(a, "LongCat-Flash-Chat").Tokens, (store.Tokens{Input: 1200 + 500 + 300 + 400, Output: 60 + 40 + 20 + 25, CacheRead: 800 + 1000, CacheWrite: 100}); got != want {
 		t.Errorf("shop tokens = %+v, want %+v", got, want)
 	}
-	if got := model(a, "LongCat-Flash-Thinking").Tokens; got != (Tokens{Input: 1100, Output: 25}) {
+	if got := model(a, "LongCat-Flash-Thinking").Tokens; got != (store.Tokens{Input: 1100, Output: 25}) {
 		t.Errorf("shop's subagent tokens = %+v", got)
 	}
 	if !a.Start.Equal(time.UnixMilli(cpBase+1000)) || !a.Last.Equal(time.UnixMilli(cpBase+91_000)) {
@@ -251,7 +252,7 @@ func TestCatPawSessions(t *testing.T) {
 		t.Errorf("multi: %+v", m)
 	}
 	// no model named: the one picked for the prompt
-	if got := model(m, "LongCat-Flash-Chat").Tokens; got != (Tokens{Input: 90, Output: 5}) {
+	if got := model(m, "LongCat-Flash-Chat").Tokens; got != (store.Tokens{Input: 90, Output: 5}) {
 		t.Errorf("multi tokens = %+v (%+v)", got, m.Models)
 	}
 	for _, s := range list {

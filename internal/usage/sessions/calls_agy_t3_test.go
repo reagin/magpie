@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zzzkl on X: agy's calls made in T3 Code weren't on Usage → Requests,
@@ -37,7 +39,7 @@ func TestAgyCallsInT3Code(t *testing.T) {
 			}
 			copyTree(t, "testdata/agy-t3", filepath.Join(c.at(home, dir), "userdata", "providers", "antigravity", profile, "antigravity-acp"))
 
-			var got []Call
+			var got []store.Call
 			for _, call := range Calls(time.Time{}) {
 				if call.Agent == "agy" {
 					got = append(got, call)
@@ -47,7 +49,7 @@ func TestAgyCallsInT3Code(t *testing.T) {
 				t.Fatalf("want the one model step of T3 Code's agy conversation, got %d calls: %+v", len(got), got)
 			}
 			at, _ := time.Parse(time.RFC3339, "2026-11-19T01:06:24Z")
-			want := Tokens{Input: 1034, CacheRead: 200, Output: 56}
+			want := store.Tokens{Input: 1034, CacheRead: 200, Output: 56}
 			if g := got[0]; !g.Time.Equal(at) || g.Session != "f8dd5efd-4ce8-499e-8359-ac13b3b2dd03" || g.Tokens != want {
 				t.Errorf("call %v %s %+v, want %v f8dd5efd-… %+v", g.Time, g.Session, g.Tokens, at, want)
 			}

@@ -20,17 +20,8 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
-
-// Carry is another agent a session can be carried on in, and the shell
-// line that does it in the session's folder. A Convert one has no line
-// yet: the session is converted into a new one of that agent's when the
-// user asks (CarryOver, carry_convert.go), and the line opens that.
-type Carry struct {
-	Agent   string `json:"agent"`
-	Command string `json:"command,omitempty"`
-	Convert bool   `json:"convert,omitempty"`
-}
 
 // ompThere says whether oh-my-pi is installed: its command, or its folder.
 // A var so tests can say.
@@ -43,18 +34,18 @@ var ompThere = func() bool {
 }
 
 // carries are the other agents a session can be carried on in.
-func carries(s Session) []Carry {
+func carries(s store.Session) []store.Carry {
 	if s.ReadOnly || s.WSL != "" || s.Path == "" || s.Cwd == "" {
 		return nil
 	}
-	var out []Carry
+	var out []store.Carry
 	// Raft's and Cindy's agents keep Pi's own files
 	if (s.Agent == "pi" || s.Agent == "raft" || s.Agent == "cindy") && ompThere() {
-		out = append(out, Carry{Agent: "omp", Command: inFolder(s.Cwd, "omp --fork "+argQuote(s.Path))})
+		out = append(out, store.Carry{Agent: "omp", Command: inFolder(s.Cwd, "omp --fork "+argQuote(s.Path))})
 	}
 	for _, to := range convertsTo[s.Agent] {
 		if agentThere(to) {
-			out = append(out, Carry{Agent: to, Convert: true})
+			out = append(out, store.Carry{Agent: to, Convert: true})
 		}
 	}
 	return out

@@ -3,11 +3,13 @@ package sessions
 import (
 	"encoding/json"
 	"sort"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // openCodeTranscript reads the conversation in message order from the same
 // store the listing chose, including while a v1 to v2 migration is underway.
-func openCodeTranscript(s Session, add func(bool, Part) bool) error {
+func openCodeTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	return openCodeTranscriptOf("opencode", s, add)
 }
 
@@ -16,42 +18,42 @@ func openCodeTranscript(s Session, add func(bool, Part) bool) error {
 // The two share the store walk and the part decoder; only where the store
 // comes from differs, and ZCode's messages are read from its own rows
 // (transcript_zcode.go).
-func openCodeTranscriptOf(agent string, s Session, add func(bool, Part) bool) error {
-	storeMu.RLock()
-	defer storeMu.RUnlock()
+func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Part) bool) error {
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
 	// the store handles are shared with the reads that hold mu: they are
 	// opened and given back under it, and read from without it
-	mu.Lock()
+	store.Mu.Lock()
 	release := useDBs()
-	var files []file
+	var files []store.File
 	if agent == "zcode" {
 		// the listing's join counts every message of every session, and
 		// took ~20s on a large database (zcode_titles.go): a transcript
 		// needs the one session's rows
 		f, ok := zcodeFileOf(s)
 		if ok {
-			files = []file{f}
+			files = []store.File{f}
 		}
 	} else {
 		files = openCodeFiles()
 	}
-	mu.Unlock()
+	store.Mu.Unlock()
 	defer func() {
-		mu.Lock()
+		store.Mu.Lock()
 		release()
-		mu.Unlock()
+		store.Mu.Unlock()
 	}()
 	for _, f := range files {
-		if f.m().sid != s.ID {
+		if f.M().SID != s.ID {
 			continue
 		}
 		if agent == "zcode" {
-			if z, ok := f.m().oc.(zcDB); ok {
+			if z, ok := f.M().Oc.(zcDB); ok {
 				return zcodeTranscriptRows(z, s.ID, add)
 			}
 			return ErrNoTranscript
 		}
-		if v, ok := f.m().oc.(ocV2DB); ok {
+		if v, ok := f.M().Oc.(ocV2DB); ok {
 			rows, err := v.db.Query("SELECT type,data FROM session_message WHERE session_id=? AND type IN ('user','assistant') ORDER BY seq", s.ID)
 			if err != nil {
 				return err
@@ -88,7 +90,7 @@ func openCodeTranscriptOf(agent string, s Session, add func(bool, Part) bool) er
 			return rows.Err()
 		}
 		var messages []ocMessage
-		for _, b := range f.m().oc.messages(f.m().sid) {
+		for _, b := range f.M().Oc.Messages(f.M().SID) {
 			var m ocMessage
 			if json.Unmarshal(b, &m) == nil {
 				messages = append(messages, m)
@@ -101,7 +103,7 @@ func openCodeTranscriptOf(agent string, s Session, add func(bool, Part) bool) er
 			return messages[i].ID < messages[j].ID
 		})
 		for _, m := range messages {
-			for _, p := range f.m().oc.parts(m.ID) {
+			for _, p := range f.M().Oc.Parts(m.ID) {
 				if !openCodeTranscriptPart(m.Role, m.ModelID, p, add) {
 					return nil
 				}
@@ -115,9 +117,9 @@ func openCodeTranscriptOf(agent string, s Session, add func(bool, Part) bool) er
 // openCodeTranscriptPart tells add one part of a message; model is the
 // message's own (an assistant's modelID, or model.id in OpenCode 2), said
 // with each of its assistant parts (#2253).
-func openCodeTranscriptPart(role, model string, raw []byte, add func(bool, Part) bool) bool {
+func openCodeTranscriptPart(role, model string, raw []byte, add func(bool, store.Part) bool) bool {
 	say := add
-	add = func(input bool, q Part) bool {
+	add = func(input bool, q store.Part) bool {
 		if q.Role == "assistant" {
 			q.Model = model
 		}
@@ -146,20 +148,20 @@ func openCodeTranscriptPart(role, model string, raw []byte, add func(bool, Part)
 	case "text":
 		return add(role == "user", textPart(role, p.Text))
 	case "reasoning":
-		return add(false, Part{Role: role, Kind: "thinking", Text: p.Text})
+		return add(false, store.Part{Role: role, Kind: "thinking", Text: p.Text})
 	case "tool":
 		name := p.Name
 		if name == "" {
 			name = p.Tool
 		}
-		if !add(false, Part{Role: role, Kind: "tool_use", Name: name, Text: string(p.State.Input)}) {
+		if !add(false, store.Part{Role: role, Kind: "tool_use", Name: name, Text: string(p.State.Input)}) {
 			return false
 		}
-		if p.State.Output != "" && !add(false, Part{Role: "tool", Kind: "tool_result", Name: name, Text: p.State.Output}) {
+		if p.State.Output != "" && !add(false, store.Part{Role: "tool", Kind: "tool_result", Name: name, Text: p.State.Output}) {
 			return false
 		}
 		for _, r := range p.State.Content {
-			if r.Type == "text" && !add(false, Part{Role: "tool", Kind: "tool_result", Name: name, Text: r.Text}) {
+			if r.Type == "text" && !add(false, store.Part{Role: "tool", Kind: "tool_result", Name: name, Text: r.Text}) {
 				return false
 			}
 		}

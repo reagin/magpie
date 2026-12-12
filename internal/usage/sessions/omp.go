@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // omp (oh-my-pi, a fork of Pi) keeps its sessions as Pi does, a file per
@@ -46,11 +47,11 @@ func ompRootsIn(dir string) []string {
 	return append(roots, profiles...)
 }
 
-func ompFiles() []file {
+func ompFiles() []store.File {
 	if !Reads("omp") {
 		return nil
 	}
-	var out []file
+	var out []store.File
 	seen := map[string]bool{}
 	for _, root := range ompSessionRoots() {
 		out = ompFilesUnder(out, seen, root)
@@ -61,11 +62,11 @@ func ompFiles() []file {
 // ompFilesIn are the sessions in a distro's omp folder (~/.omp/agent) and
 // its profiles': the variables that move them (PI_CODING_AGENT_DIR,
 // $XDG_DATA_HOME) are the distro's and aren't read from Windows.
-func ompFilesIn(dir string) []file {
+func ompFilesIn(dir string) []store.File {
 	if !Reads("omp") {
 		return nil
 	}
-	var out []file
+	var out []store.File
 	seen := map[string]bool{}
 	for _, root := range ompRootsIn(dir) {
 		out = ompFilesUnder(out, seen, root)
@@ -92,7 +93,7 @@ func ompProfile(path string) string {
 
 // ompFilesUnder adds the sessions under one sessions folder: each
 // <time>_<id>.jsonl, and its subagents' and advisor's beside it.
-func ompFilesUnder(out []file, seen map[string]bool, root string) []file {
+func ompFilesUnder(out []store.File, seen map[string]bool, root string) []store.File {
 	paths, _ := filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
 	for _, p := range paths {
 		if seen[p] {
@@ -105,8 +106,8 @@ func ompFilesUnder(out []file, seen map[string]bool, root string) []file {
 			continue
 		}
 		key := "omp:" + id
-		f := file{agent: "omp", key: key, path: p, main: true}
-		if !stat(&f) {
+		f := store.File{Agent: "omp", Key: key, Path: p, Main: true}
+		if !store.Stat(&f) {
 			continue
 		}
 		out = append(out, f)
@@ -125,8 +126,8 @@ func ompFilesUnder(out []file, seen map[string]bool, root string) []file {
 			if !strings.HasSuffix(q, ".jsonl") {
 				return nil
 			}
-			sub := file{agent: "omp", key: key, path: q}
-			if stat(&sub) {
+			sub := store.File{Agent: "omp", Key: key, Path: q}
+			if store.Stat(&sub) {
 				out = append(out, sub)
 			}
 			return nil

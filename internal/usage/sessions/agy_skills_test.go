@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // testdata/agy-skills is two conversations agy 1.5.13/1.5.14 had in a
@@ -30,24 +32,24 @@ func TestAgySkills(t *testing.T) {
 	dir := putAgy(t)
 	copyTree(t, "testdata/agy-skills", dir)
 	Reset()
-	transcript := func(id string) file {
-		f := file{agent: "agy", path: filepath.Join(dir, "brain", id, ".system_generated", "logs", "transcript_full.jsonl"), main: true}
-		if !stat(&f) {
+	transcript := func(id string) store.File {
+		f := store.File{Agent: "agy", Path: filepath.Join(dir, "brain", id, ".system_generated", "logs", "transcript_full.jsonl"), Main: true}
+		if !store.Stat(&f) {
 			t.Fatalf("no transcript for %s", id)
 		}
 		return f
 	}
 
-	d := parseAgy(transcript(agySkillRead), nil).Days.of("2026-11-22")
-	if d == nil || d.Tools.of("read_file") != 1 || d.Tools.of("run_command") != 1 {
+	d := parseAgy(transcript(agySkillRead), nil).Days.Of("2026-11-22")
+	if d == nil || d.Tools.Of("read_file") != 1 || d.Tools.Of("run_command") != 1 {
 		t.Fatalf("read: tools %+v", d)
 	}
-	if d.Skills.of("pdf-tools") != 1 || d.Skills.of("antigravity_guide") != 1 || len(d.Skills) != 2 {
+	if d.Skills.Of("pdf-tools") != 1 || d.Skills.Of("antigravity_guide") != 1 || len(d.Skills) != 2 {
 		t.Fatalf("read: skills %v", d.Skills)
 	}
 
-	d = parseAgy(transcript(agySkillSlash), nil).Days.of("2026-11-22")
-	if d == nil || d.Prompts != 1 || d.Skills.of("pdf-tools") != 1 || len(d.Skills) != 1 {
+	d = parseAgy(transcript(agySkillSlash), nil).Days.Of("2026-11-22")
+	if d == nil || d.Prompts != 1 || d.Skills.Of("pdf-tools") != 1 || len(d.Skills) != 1 {
 		t.Fatalf("slash: %+v", d)
 	}
 
@@ -89,11 +91,11 @@ func TestAntigravityAppSkills(t *testing.T) {
 	dir := filepath.Join(home, ".gemini", "antigravity")
 	copyTree(t, "testdata/antigravity-2.30-tools", dir)
 	Reset()
-	f := file{agent: "antigravity", path: filepath.Join(dir, "conversations", agAppTools+".db"), main: true}
-	if !stat(&f) {
+	f := store.File{Agent: "antigravity", Path: filepath.Join(dir, "conversations", agAppTools+".db"), Main: true}
+	if !store.Stat(&f) {
 		t.Fatal("no database")
 	}
-	if d := parseAntigravity(f).Days.of("2026-11-18"); d == nil || d.Tools.of("read_file") != 1 || len(d.Skills) != 0 {
+	if d := parseAntigravity(f).Days.Of("2026-11-18"); d == nil || d.Tools.Of("read_file") != 1 || len(d.Skills) != 0 {
 		t.Fatalf("tools: %+v", d)
 	}
 
@@ -109,14 +111,14 @@ func TestAntigravityAppSkills(t *testing.T) {
 		if err := os.WriteFile(logs, b, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		stat(&f)
-		d := parseAntigravity(f).Days.of("2026-11-22")
+		store.Stat(&f)
+		d := parseAntigravity(f).Days.Of("2026-11-22")
 		if d == nil || len(d.Skills) != len(want) {
 			t.Fatalf("%s: %+v", id, d)
 		}
 		for k, n := range want {
-			if d.Skills.of(k) != n {
-				t.Errorf("%s: skill %s %d, want %d", id, k, d.Skills.of(k), n)
+			if d.Skills.Of(k) != n {
+				t.Errorf("%s: skill %s %d, want %d", id, k, d.Skills.Of(k), n)
 			}
 		}
 	}

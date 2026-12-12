@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // WorkBuddy AI, the international build, keeps its sessions as the China
@@ -32,7 +34,7 @@ func TestWorkBuddyAI(t *testing.T) {
 	if w.Cwd != "/work/wb" || w.Title != "Launch notes draft" || w.Resume != "" {
 		t.Fatalf("workbuddy-ai: %+v", w)
 	}
-	if m := model(w, "hy3"); m.Tokens != (Tokens{2422, 968, 8777, 0, 0}) {
+	if m := model(w, "hy3"); m.Tokens != (store.Tokens{Input: 2422, Output: 968, CacheRead: 8777, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("hy3: %+v", m)
 	}
 	// brought over from its older history: the cwd from its meta file
@@ -50,13 +52,13 @@ func TestWorkBuddyAI(t *testing.T) {
 	// as magpie's gateway left to the gateway, as WorkBuddy's are (its own
 	// calls alone: the fixture's message ids are WorkBuddy's, which the
 	// ledger counts once over every agent)
-	cs := map[string]Call{}
+	cs := map[string]store.Call{}
 	for _, c := range AgentCalls(time.Time{}, "workbuddy-ai") {
 		if c.Agent == "workbuddy-ai" && c.Msg != "" {
 			cs[c.Msg] = c
 		}
 	}
-	if m := cs["m1"]; m.Model != "hy3" || m.Tokens != (Tokens{200, 80, 1000, 0, 0}) {
+	if m := cs["m1"]; m.Model != "hy3" || m.Tokens != (store.Tokens{Input: 200, Output: 80, CacheRead: 1000, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("WorkBuddy AI's reply: %+v (%v)", m, cs)
 	}
 	if _, dup := cs["wm1"]; dup {

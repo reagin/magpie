@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // nzvzbmz78932 on X: a Pi subagent's DeepSeek calls were on no page. The
@@ -26,16 +28,16 @@ func TestPiSubagentCalls(t *testing.T) {
 	leadFile := filepath.Join("sessions", "--work-sub--", "2026-11-13T10-42-06-815Z_"+lead+".jsonl")
 	type call struct {
 		at     string
-		tokens Tokens
+		tokens store.Tokens
 	}
 	scout := []call{
-		{"2026-11-13T10:42:13.418Z", Tokens{Input: 2592, Output: 515}},
-		{"2026-11-13T10:42:15.393Z", Tokens{Input: 261, Output: 320, CacheRead: 2944}},
+		{"2026-11-13T10:42:13.418Z", store.Tokens{Input: 2592, Output: 515}},
+		{"2026-11-13T10:42:15.393Z", store.Tokens{Input: 261, Output: 320, CacheRead: 2944}},
 	}
 	leads := []call{
-		{"2026-11-13T10:42:09.509Z", Tokens{Input: 6574, Output: 92}},
-		{"2026-11-13T10:42:16.967Z", Tokens{Input: 405, Output: 201, CacheRead: 6528}},
-		{"2026-11-13T10:42:18.859Z", Tokens{Input: 215, Output: 184, CacheRead: 7040}},
+		{"2026-11-13T10:42:09.509Z", store.Tokens{Input: 6574, Output: 92}},
+		{"2026-11-13T10:42:16.967Z", store.Tokens{Input: 405, Output: 201, CacheRead: 6528}},
+		{"2026-11-13T10:42:18.859Z", store.Tokens{Input: 215, Output: 184, CacheRead: 7040}},
 	}
 	for _, own := range []bool{false, true} {
 		for _, gateway := range []bool{false, true} {
@@ -90,7 +92,7 @@ func TestPiSubagentCalls(t *testing.T) {
 					want = append(want, leads...)
 				}
 				sort.Slice(want, func(i, j int) bool { return want[i].at < want[j].at })
-				var got []Call
+				var got []store.Call
 				for _, c := range Calls(time.Time{}) {
 					if c.Agent == "pi" {
 						got = append(got, c)
@@ -108,9 +110,9 @@ func TestPiSubagentCalls(t *testing.T) {
 						t.Errorf("call %d: %+v, want %s %+v", i, c, w.at, w.tokens)
 					}
 				}
-				var deepseek Tokens
+				var deepseek store.Tokens
 				for _, c := range want {
-					deepseek.add(c.tokens)
+					deepseek.Add(c.tokens)
 				}
 				var n int
 				for _, s := range List(0) {

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestCodexSessionReadOnAfterRestart: a live Codex rollout that grew after
@@ -32,9 +34,9 @@ func TestCodexSessionReadOnAfterRestart(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { scanHook = nil })
-	read := func() ([]Call, []Session) {
+	read := func() ([]store.Call, []store.Session) {
 		t.Helper()
-		var calls []Call
+		var calls []store.Call
 		for _, s := range CallSources() {
 			if s.Path == path {
 				calls = ReadCallSource(s)
@@ -82,7 +84,7 @@ func TestCodexSessionReadOnAfterRestart(t *testing.T) {
 	if len(got) != turns+1 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("read on: %d calls, from the start: %d", len(got), len(want))
 	}
-	if g, w := gotList[0], wantList[0]; !reflect.DeepEqual(g.Tokens, w.Tokens) || !reflect.DeepEqual(g.Models, w.Models) || g.Cost != w.Cost || g.Tokens == (Tokens{}) {
+	if g, w := gotList[0], wantList[0]; !reflect.DeepEqual(g.Tokens, w.Tokens) || !reflect.DeepEqual(g.Models, w.Models) || g.Cost != w.Cost || g.Tokens == (store.Tokens{}) {
 		t.Fatalf("read on: %+v\nfrom the start: %+v", g, w)
 	}
 }
@@ -91,20 +93,20 @@ func TestCodexSessionReadOnAfterRestart(t *testing.T) {
 // is the windows the cache keeps (trimSummaryRevisions).
 func TestCodexWindowLeavesWithItsSession(t *testing.T) {
 	setupCalls(t)
-	s := &state{Agent: "codex", Size: 10, Off: 10, ContentHash: digest{1}, Codex: &codexUsageState{Session: "s"}}
-	writeCodexWindows(map[string]*state{"/a.jsonl": s})
+	s := &store.State{Agent: "codex", Size: 10, Off: 10, ContentHash: store.Digest{1}, Codex: &store.CodexUsageState{Session: "s"}}
+	writeCodexWindows(map[string]*store.State{"/a.jsonl": s})
 	if _, err := os.Stat(codexWindowPath("/a.jsonl")); err != nil {
 		t.Fatal(err)
 	}
-	if got := codexWindowed(file{agent: "codex", path: "/a.jsonl"}, s.withoutRevisions()); got.Codex == nil || got.Codex.Session != "s" {
+	if got := codexWindowed(store.File{Agent: "codex", Path: "/a.jsonl"}, s.WithoutRevisions()); got.Codex == nil || got.Codex.Session != "s" {
 		t.Fatalf("the window kept wasn't read back: %+v", got.Codex)
 	}
 	other := *s
 	other.Off = 9
-	if got := codexWindowed(file{agent: "codex", path: "/a.jsonl"}, other.withoutRevisions()); got.Codex != nil {
+	if got := codexWindowed(store.File{Agent: "codex", Path: "/a.jsonl"}, other.WithoutRevisions()); got.Codex != nil {
 		t.Fatal("a window of another read was taken")
 	}
-	writeCodexWindows(map[string]*state{"/a.jsonl": s.withoutRevisions()})
+	writeCodexWindows(map[string]*store.State{"/a.jsonl": s.WithoutRevisions()})
 	if _, err := os.Stat(codexWindowPath("/a.jsonl")); !os.IsNotExist(err) {
 		t.Fatalf("a window without its session stayed: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -73,7 +74,7 @@ func TestAgyCallsCarryTheirTimes(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("want 1 call, got %d: %+v", len(got), got)
 	}
-	if c := got[0]; c.TTFT != 2014 || c.Millis != 4032 || c.Tokens != (Tokens{Input: 1200, Output: 30}) {
+	if c := got[0]; c.TTFT != 2014 || c.Millis != 4032 || c.Tokens != (store.Tokens{Input: 1200, Output: 30}) {
 		t.Errorf("ttft %dms, %dms, %+v; want 2014ms, 4032ms, 1200 in 30 out", c.TTFT, c.Millis, c.Tokens)
 	}
 }

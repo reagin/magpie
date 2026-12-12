@@ -14,6 +14,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Grok Build's own calls (#4423, liubing0806: its direct calls to x.ai
@@ -47,7 +48,7 @@ import (
 // grokCallFiles are the session files Sessions lists for Grok Build
 // (grokFiles): one updates.jsonl per session folder, beside its
 // summary.json.
-func grokCallFiles() []file { return grokFiles() }
+func grokCallFiles() []store.File { return grokFiles() }
 
 // grokCallCarry is what a read of a session's updates carries on with:
 // what of its summary the turns are counted under.
@@ -62,10 +63,10 @@ type grokCallCarry struct {
 // grokCallsBegin starts a session's updates read from its start, with its
 // summary: the model an empty modelUsage falls back to, and, for a fork,
 // the time its source's lines were copied before.
-func grokCallsBegin(st *callFile, f file) {
-	st.Session = filepath.Base(filepath.Dir(f.path))
+func grokCallsBegin(st *callFile, f store.File) {
+	st.Session = filepath.Base(filepath.Dir(f.Path))
 	c := &grokCallCarry{}
-	if m, ok := readGrokSummary(f.m().manifest); ok {
+	if m, ok := readGrokSummary(f.M().Manifest); ok {
 		c.Model = m.CurrentModel
 		if m.Parent != "" {
 			// what it copied from its source is older than it
@@ -121,10 +122,10 @@ func grokCallLine(st *callFile, b []byte) {
 	}
 	add := func(model string, u grokUsage) {
 		t := u.tokens()
-		if t.zero() {
+		if t.Zero() {
 			return
 		}
-		st.Calls = append(st.Calls, Call{
+		st.Calls = append(st.Calls, store.Call{
 			Agent:   "grok",
 			Time:    at,
 			Session: st.Session,

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestCodexSessionReadOnAfterAPause: a Codex session its user came back to
@@ -32,9 +34,9 @@ func TestCodexSessionReadOnAfterAPause(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { scanHook = nil })
-	read := func() []Call {
+	read := func() []store.Call {
 		t.Helper()
-		var calls []Call
+		var calls []store.Call
 		for _, s := range CallSources() {
 			if s.Path == path {
 				calls = ReadCallSource(s)

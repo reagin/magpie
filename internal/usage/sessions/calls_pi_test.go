@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #1951 (Elenoxe): Pi's and omp's calls on a provider of their own reach
@@ -27,7 +29,7 @@ func TestPiCalls(t *testing.T) {
 	copyTree(t, "testdata/pi-calls", filepath.Join(dir, "pi"))
 	copyTree(t, "testdata/omp-calls/agent", filepath.Join(dir, "home", ".omp", "agent"))
 	const parent, fork = "01a1343b-2288-73d4-b1b4-6fb13abf0069", "01a1343b-9a0f-7603-b371-4124126b8b05"
-	by := map[string][]Call{}
+	by := map[string][]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		by[c.Agent] = append(by[c.Agent], c)
 		if c.Upstream == "magpie" || c.Upstream == "dead" {
@@ -53,14 +55,14 @@ func TestPiCalls(t *testing.T) {
 		c := got[i]
 		at, _ := time.Parse(time.RFC3339Nano, w.at)
 		if c.Session != w.session || !c.Time.Equal(at) || c.Model != "deepseek-v4" || c.Upstream != "relay" || c.Cwd != "/work/relay" ||
-			c.Tokens != (Tokens{Input: w.input, Output: 30, CacheRead: 1000}) || c.Millis != w.millis || c.Msg == "" {
+			c.Tokens != (store.Tokens{Input: w.input, Output: 30, CacheRead: 1000}) || c.Millis != w.millis || c.Msg == "" {
 			t.Errorf("pi call %d: %+v", i, c)
 		}
 	}
 	// the fork's file alone holds its own call, whichever file Calls reads
 	// first
 	for _, f := range piFiles() {
-		if f.key == "pi:"+fork {
+		if f.Key == "pi:"+fork {
 			if st := readCalls(f); len(st.Calls) != 1 {
 				t.Errorf("the fork's own calls: %+v", st.Calls)
 			}
@@ -68,15 +70,15 @@ func TestPiCalls(t *testing.T) {
 	}
 	o := by["omp"]
 	if len(o) != 1 || o[0].Session != "01a1343c-ec54-759d-9aba-563bba5be0cf" || o[0].Upstream != "relay" ||
-		o[0].Tokens != (Tokens{Input: 204, Output: 30, CacheRead: 1000}) || o[0].Millis != 21 || o[0].TTFT != 20 {
+		o[0].Tokens != (store.Tokens{Input: 204, Output: 30, CacheRead: 1000}) || o[0].Millis != 21 || o[0].TTFT != 20 {
 		t.Fatalf("omp: %+v", o)
 	}
 	// and a call holds what the session's summary holds for it: the
 	// Sessions page and the Usage page tell the same tokens
-	sum := map[string]Tokens{}
+	sum := map[string]store.Tokens{}
 	for _, c := range got {
 		s := sum[c.Session]
-		s.add(c.Tokens)
+		s.Add(c.Tokens)
 		sum[c.Session] = s
 	}
 	for _, s := range List(0) {
@@ -92,13 +94,13 @@ func TestPiCalls(t *testing.T) {
 // gateway's (testdata/pi).
 func TestPiCallsBesideReplies(t *testing.T) {
 	_, _ = setupMore(t)
-	got := map[string]Tokens{}
+	got := map[string]store.Tokens{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "pi" && c.Session == "0199aaaa-1111-7222-8333-444455556666" {
 			got[c.Msg[:len("pi:e0000005")]] = c.Tokens
 		}
 	}
-	want := map[string]Tokens{
+	want := map[string]store.Tokens{
 		"pi:e0000005": {Input: 100, Output: 50, CacheRead: 1000, CacheWrite: 200},
 		"pi:e0000006": {Input: 10, Output: 5},
 		"pi:e0000008": {CacheRead: 300},
@@ -160,7 +162,7 @@ func TestPiCallsReadOnlyWhatWasAppended(t *testing.T) {
 		mu.Lock()
 		starts = nil
 		mu.Unlock()
-		var calls []Call
+		var calls []store.Call
 		for _, s := range CallSources() {
 			if s.Path == path {
 				calls = ReadCallSource(s)

@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // holdsEnd ends, when the test does, every hold it left: one that fails
@@ -24,9 +26,9 @@ func holdsEnd(t *testing.T) {
 func TestOneListing(t *testing.T) {
 	holdsEnd(t)
 	n := 0
-	list := func() []file { n++; return []file{{path: "a"}} }
+	list := func() []store.File { n++; return []store.File{{Path: "a"}} }
 	read := func() {
-		if fs := heldFiles("k", list); len(fs) != 1 || fs[0].path != "a" {
+		if fs := heldFiles("k", list); len(fs) != 1 || fs[0].Path != "a" {
 			t.Fatalf("heldFiles = %v", fs)
 		}
 	}
@@ -71,18 +73,18 @@ func TestShareListing(t *testing.T) {
 	holdsEnd(t)
 	var n atomic.Int32
 	listing, release := make(chan struct{}), make(chan struct{})
-	slow := func() []file {
+	slow := func() []store.File {
 		if n.Add(1) == 1 {
 			close(listing)
 			<-release
 		}
-		return []file{{path: "a"}}
+		return []store.File{{Path: "a"}}
 	}
 	waiting := make(chan struct{}, 1)
 	heldWaiting = func() { waiting <- struct{}{} }
 	t.Cleanup(func() { heldWaiting = nil })
 	done := OneListing()
-	got := make(chan []file, 2)
+	got := make(chan []store.File, 2)
 	go func() { got <- heldFiles("k", slow) }()
 	select {
 	case <-listing:
@@ -98,7 +100,7 @@ func TestShareListing(t *testing.T) {
 	}
 	close(release)
 	for range 2 {
-		if fs := <-got; len(fs) != 1 || fs[0].path != "a" {
+		if fs := <-got; len(fs) != 1 || fs[0].Path != "a" {
 			t.Fatalf("heldFiles = %v", fs)
 		}
 	}
@@ -126,15 +128,17 @@ func TestShareListing(t *testing.T) {
 // as it was.
 func TestHeldListingShared(t *testing.T) {
 	holdsEnd(t)
-	list := func() []file { return append(make([]file, 0, 8), file{path: "a"}, file{path: "b"}) }
+	list := func() []store.File {
+		return append(make([]store.File, 0, 8), store.File{Path: "a"}, store.File{Path: "b"})
+	}
 	done := OneListing()
 	defer done()
 	one, two := heldFiles("k", list), heldFiles("k", list)
 	if &one[0] != &two[0] {
 		t.Fatal("each read under the hold got a copy of the listing")
 	}
-	_ = append(one, file{path: "c"})
-	if three := heldFiles("k", list); len(three) != 2 || three[:cap(three)][len(three)-1].path != "b" {
+	_ = append(one, store.File{Path: "c"})
+	if three := heldFiles("k", list); len(three) != 2 || three[:cap(three)][len(three)-1].Path != "b" {
 		t.Fatalf("an append to one read's listing reached another's: %v", three[:cap(three)])
 	}
 }
@@ -142,14 +146,14 @@ func TestHeldListingShared(t *testing.T) {
 // A listing set or buffer given back holds nothing of the pass before.
 func TestListingPoolsGiveBackEmpty(t *testing.T) {
 	for range 3 {
-		got := distinctOf([]file{{path: "a"}, {path: "b"}}, []file{{path: "a"}, {path: "c"}})
-		if len(got) != 3 || got[0].path != "a" || got[1].path != "b" || got[2].path != "c" {
+		got := distinctOf([]store.File{{Path: "a"}, {Path: "b"}}, []store.File{{Path: "a"}, {Path: "c"}})
+		if len(got) != 3 || got[0].Path != "a" || got[1].Path != "b" || got[2].Path != "c" {
 			t.Fatalf("distinctOf = %v", got)
 		}
 	}
-	fs := append(listingBuf(), file{path: "x", agent: "codex"})
+	fs := append(listingBuf(), store.File{Path: "x", Agent: "codex"})
 	putListingBuf(fs)
-	if b := listingBuf(); len(b) != 0 || (cap(b) > 0 && b[:1][0].path != "") {
+	if b := listingBuf(); len(b) != 0 || (cap(b) > 0 && b[:1][0].Path != "") {
 		t.Fatalf("a listing given back kept its files: %v", b[:cap(b)])
 	}
 }
@@ -158,11 +162,11 @@ func TestListingPoolsGiveBackEmpty(t *testing.T) {
 // poll collects about twice a second, and the sync.Pools they were in,
 // emptied by each, had none for most reads (#2278).
 func TestListingPoolsKeptAcrossCollections(t *testing.T) {
-	for ok := true; ok; _, ok = listingBufs.take(nil) {
+	for ok := true; ok; _, ok = listingBufs.Take(nil) {
 	}
-	for ok := true; ok; _, ok = pathSets.take(nil) {
+	for ok := true; ok; _, ok = pathSets.Take(nil) {
 	}
-	fs := append(listingBuf(), make([]file, 64)...)
+	fs := append(listingBuf(), make([]store.File, 64)...)
 	room := unsafe.SliceData(fs)
 	putListingBuf(fs)
 	m := pathSet()

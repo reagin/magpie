@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestTraceSessionHeaderReadinessWithoutHistoryReplay(t *testing.T) {
@@ -133,22 +134,22 @@ func TestTraceSessionIndexSharesMissesAndDoesNotQueueRequests(t *testing.T) {
 
 func TestTraceClaudeChildrenCannotEvictMainStores(t *testing.T) {
 	now := time.Now()
-	files := []file{{agent: "codex", path: "codex", main: true, mod: modOf(now.Add(-time.Hour))}, {agent: "pi", path: "pi", main: true, mod: modOf(now.Add(-time.Hour))}}
+	files := []store.File{{Agent: "codex", Path: "codex", Main: true, Mod: store.ModOf(now.Add(-time.Hour))}, {Agent: "pi", Path: "pi", Main: true, Mod: store.ModOf(now.Add(-time.Hour))}}
 	for i := 0; i < Limit+30; i++ {
-		files = append(files, file{agent: "claude", path: fmt.Sprint(i), mod: modOf(now.Add(time.Duration(i) * time.Second))})
+		files = append(files, store.File{Agent: "claude", Path: fmt.Sprint(i), Mod: store.ModOf(now.Add(time.Duration(i) * time.Second))})
 	}
 	recent := traceRecentFiles(files)
 	if len(recent) != Limit+2 {
 		t.Fatalf("quota: %d", len(recent))
 	}
-	if recent[len(recent)-2].agent != "codex" && recent[len(recent)-1].agent != "codex" {
+	if recent[len(recent)-2].Agent != "codex" && recent[len(recent)-1].Agent != "codex" {
 		t.Fatal("Claude children evicted Codex")
 	}
-	if recent[len(recent)-2].agent != "pi" && recent[len(recent)-1].agent != "pi" {
+	if recent[len(recent)-2].Agent != "pi" && recent[len(recent)-1].Agent != "pi" {
 		t.Fatal("Claude children evicted Pi")
 	}
 	for i := 1; i < len(recent); i++ {
-		if recent[i].mod.After(recent[i-1].mod) {
+		if recent[i].Mod.After(recent[i-1].Mod) {
 			t.Fatal("recency order lost")
 		}
 	}

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func cindyAgyAccount(t *testing.T, cindy, owner, plugin, account string) string {
@@ -53,7 +55,7 @@ func TestCindyIsolatedAgySessions(t *testing.T) {
 		t.Fatalf("want 5 nonempty agy sessions in Cindy's isolated accounts, got %d: %+v", n, ss)
 	}
 	const decoyID = "f8dd5efd-4ce8-499e-8359-ac13b3b2dd03"
-	if slices.ContainsFunc(ss, func(s Session) bool { return s.Agent == "agy" && agyConversationIDIs(s.ID, decoyID) }) {
+	if slices.ContainsFunc(ss, func(s store.Session) bool { return s.Agent == "agy" && agyConversationIDIs(s.ID, decoyID) }) {
 		t.Fatal("read agy-shaped files from another Cindy plugin")
 	}
 	for _, id := range []string{
@@ -66,7 +68,7 @@ func TestCindyIsolatedAgySessions(t *testing.T) {
 		findAgyConversation(t, ss, id)
 	}
 
-	for _, s := range []Session{
+	for _, s := range []store.Session{
 		findAgyConversation(t, ss, agyRead),
 		findAgyConversation(t, ss, "8ac63d53-9162-4a29-af29-bda3428931ae"),
 	} {
@@ -106,19 +108,19 @@ func TestCindyIsolatedAgySessions(t *testing.T) {
 		}
 	}
 	has := func(id string) bool {
-		return slices.ContainsFunc(calls, func(c Call) bool { return c.Agent == "cindy" && agyConversationIDIs(c.Session, id) })
+		return slices.ContainsFunc(calls, func(c store.Call) bool { return c.Agent == "cindy" && agyConversationIDIs(c.Session, id) })
 	}
 	if !has(agyTwoTurns) || !has(agyRead) || !has("2b0e6c1a-1d3e-4f6a-9a51-0f1c2d3e4f5a") {
 		t.Fatalf("Cindy's isolated agy calls were not read: %v", seen)
 	}
-	if slices.ContainsFunc(calls, func(c Call) bool { return agyConversationIDIs(c.Session, decoyID) }) {
+	if slices.ContainsFunc(calls, func(c store.Call) bool { return agyConversationIDIs(c.Session, decoyID) }) {
 		t.Fatal("read calls from another Cindy plugin")
 	}
 	if found := Found(); !slices.Contains(found, "agy") || !slices.Contains(found, "cindy") {
 		t.Fatalf("Found() = %v, want agy and cindy for Cindy's isolated accounts", found)
 	}
 	// what was said in one, as the Requests page reads it
-	i := slices.IndexFunc(calls, func(c Call) bool { return c.Agent == "cindy" && agyConversationIDIs(c.Session, agyRead) })
+	i := slices.IndexFunc(calls, func(c store.Call) bool { return c.Agent == "cindy" && agyConversationIDIs(c.Session, agyRead) })
 	if got, err := ContentOf(calls[i]); err != nil || len(got.Input)+len(got.Output) == 0 || !CallHasContent(calls[i]) {
 		t.Fatalf("Cindy's agy call's content: %+v, %v", got, err)
 	}
@@ -148,22 +150,22 @@ func writeCindyAgyConversation(t *testing.T, dir, id, words string) string {
 	return path
 }
 
-func sessionAtPath(ss []Session, path string) (Session, bool) {
+func sessionAtPath(ss []store.Session, path string) (store.Session, bool) {
 	for _, s := range ss {
 		if s.Agent == "agy" && filepath.Clean(s.Path) == filepath.Clean(path) {
 			return s, true
 		}
 	}
-	return Session{}, false
+	return store.Session{}, false
 }
 
 func agyConversationIDIs(got, id string) bool {
 	return got == id || strings.HasSuffix(got, "-"+id)
 }
 
-func findAgyConversation(t *testing.T, ss []Session, id string) Session {
+func findAgyConversation(t *testing.T, ss []store.Session, id string) store.Session {
 	t.Helper()
-	var found []Session
+	var found []store.Session
 	for _, s := range ss {
 		if s.Agent == "agy" && agyConversationIDIs(s.ID, id) {
 			found = append(found, s)
@@ -261,7 +263,7 @@ func TestCindyIsolatedAgyAccountsKeepParentsAndIDsApart(t *testing.T) {
 		childPath:      "child in the first account",
 		grandchildPath: "grandchild in the first account",
 	}
-	byFile := map[string]Call{}
+	byFile := map[string]store.Call{}
 	msgs := map[string]bool{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent != "agy" && c.Agent != "cindy" {

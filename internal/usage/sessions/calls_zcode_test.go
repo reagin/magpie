@@ -7,12 +7,14 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zcodeCalls are the ZCode calls Calls gives, by message id.
-func zcodeCalls(t *testing.T) map[string]Call {
+func zcodeCalls(t *testing.T) map[string]store.Call {
 	t.Helper()
-	out := map[string]Call{}
+	out := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "zcode" {
 			if _, dup := out[c.Msg]; dup {
@@ -39,10 +41,10 @@ func TestZCodeCalls(t *testing.T) {
 	if _, dup := cs["msg_z3"]; dup {
 		t.Fatalf("a call made to magpie's gateway was read from the database too: %+v", cs["msg_z3"])
 	}
-	if b := cs["msg_z4"]; b.Model != "glm-5.1-air" || b.Tokens != (Tokens{50, 5, 0, 0, 0}) {
+	if b := cs["msg_z4"]; b.Model != "glm-5.1-air" || b.Tokens != (store.Tokens{Input: 50, Output: 5, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("the subagent's reply: %+v", b)
 	}
-	if c := cs["msg_z5"]; c.Tokens != (Tokens{10, 1, 0, 0, 0}) {
+	if c := cs["msg_z5"]; c.Tokens != (store.Tokens{Input: 10, Output: 1, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("ses_zcC's reply: %+v", c)
 	}
 }

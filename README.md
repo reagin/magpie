@@ -53,7 +53,9 @@ internal/
     middleware/           插件声明的 JS 网关中间件
   access/               网关 API 密钥：命名密钥、权限、限额定义
     oidc/                 用 OIDC 令牌换取短期密钥
-  usage/                用量记录与统计（budget 限额、usageapi 查询、otlp 上报、sessions 会话归属）
+  usage/                用量记录与统计（budget 限额、usageapi 查询、otlp 上报）
+    sessions/             各 agent 本地的会话：列出、用量与花费、对话记录、恢复命令、会话归属
+      store/                会话文件的解析结果与缓存（含各 agent 解析时留下的状态）、会话与调用的记录类型、读行与日期工具
   privacy/              脱敏（masking 网关中间件、redact 规则、pii 本地模型、maskrec 记录）
   mcp/                  MCP router（mcpauth OAuth 登录、coderun 代码模式）
   bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 及其终端驱动）

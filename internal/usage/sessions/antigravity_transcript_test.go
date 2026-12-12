@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // testdata/antigravity-2.30-tools is the Antigravity app's data folder
@@ -17,7 +19,7 @@ import (
 const agAppTools = "a9b3e500-3594-49ed-b821-3418225e1990"
 
 // agAppToolsParts are what that conversation said.
-var agAppToolsParts = []Part{
+var agAppToolsParts = []store.Part{
 	{Role: "user", Kind: "text", Text: "read a.txt"},
 	{Role: "assistant", Kind: "text", Text: "Let me read it."},
 	{Role: "assistant", Kind: "tool_use", Name: "read_file", Text: `{"Path":"C:\\Users\\yeton\\agyss\\e2e4\\home\\proj\\a.txt"}`},
@@ -25,7 +27,7 @@ var agAppToolsParts = []Part{
 	{Role: "assistant", Kind: "text", Text: "a.txt says hi."},
 }
 
-func wantAgAppTools(t *testing.T, s Session) {
+func wantAgAppTools(t *testing.T, s store.Session) {
 	t.Helper()
 	if !s.Transcript {
 		t.Fatalf("the session isn't marked readable: %+v", s)

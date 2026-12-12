@@ -11,17 +11,18 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/testenv"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-func clientTraceFeed(t *testing.T, c *traceCursor, bodies bool, lines ...string) []TraceSpan {
+func clientTraceFeed(t *testing.T, c *traceCursor, bodies bool, lines ...string) []store.TraceSpan {
 	t.Helper()
-	var out []TraceSpan
+	var out []store.TraceSpan
 	for _, line := range lines {
 		out = append(out, c.line([]byte(line), bodies)...)
 	}
 	return out
 }
-func spanKinds(spans []TraceSpan) (roots, models, tools []TraceSpan) {
+func spanKinds(spans []store.TraceSpan) (roots, models, tools []store.TraceSpan) {
 	for _, s := range spans {
 		switch s.Kind {
 		case "generation":
@@ -226,8 +227,8 @@ func TestGeminiReaderHistoryPartialAndSettledTokens(t *testing.T) {
 	initial := `{"sessionId":"s"}` + "\n" + msg("old", "user", old) + msg("old-a", "gemini", old.Add(time.Second)) + msg("new", "user", now)
 	full := msg("new-a", "gemini", now.Add(time.Second))
 	os.WriteFile(path, []byte(initial+full[:len(full)/2]), 0600)
-	f := file{agent: "gemini", path: path}
-	stat(&f)
+	f := store.File{Agent: "gemini", Path: path}
+	store.Stat(&f)
 	r := NewTraceReader(now.Add(-time.Second))
 	r.files[path] = traceTestCursor("gemini")
 	budget := int64(8 << 20)
@@ -240,7 +241,7 @@ func TestGeminiReaderHistoryPartialAndSettledTokens(t *testing.T) {
 	h, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	h.WriteString(full[len(full)/2:])
 	h.Close()
-	stat(&f)
+	store.Stat(&f)
 	spans := r.readGemini(f, false, &budget)
 	_, models, _ := spanKinds(spans)
 	if len(models) != 0 {
@@ -363,13 +364,13 @@ func TestTraceDiscoveryIncludesClaudeChildren(t *testing.T) {
 		t.Fatalf("discovery %+v", got)
 	}
 	for _, f := range got {
-		if f.agent == "claude" && !f.main {
-			if sessionOfPath(f.path) != "s" {
+		if f.Agent == "claude" && !f.Main {
+			if sessionOfPath(f.Path) != "s" {
 				t.Fatalf("child identity %+v", f)
 			}
 			continue
 		}
-		if f.path != files[f.agent] {
+		if f.Path != files[f.Agent] {
 			t.Fatalf("unexpected child discovered %+v", f)
 		}
 	}
@@ -728,7 +729,7 @@ func TestOpenCodeChildrenDoNotEvictParentTrace(t *testing.T) {
 	})
 }
 
-func spanSession(spans []TraceSpan, id string) bool {
+func spanSession(spans []store.TraceSpan, id string) bool {
 	for _, s := range spans {
 		if s.Session == id {
 			return true

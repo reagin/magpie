@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -255,7 +256,7 @@ func dimFixture(t *testing.T, journal string) (string, *dimWriter) {
 	return path, w
 }
 
-func dimListed(t *testing.T, list []Session, id string) Session {
+func dimListed(t *testing.T, list []store.Session, id string) store.Session {
 	t.Helper()
 	for _, s := range list {
 		if s.Agent == "dim" && s.ID == id {
@@ -263,7 +264,7 @@ func dimListed(t *testing.T, list []Session, id string) Session {
 		}
 	}
 	t.Fatalf("Dim session %q not listed: %+v", id, list)
-	return Session{}
+	return store.Session{}
 }
 
 func TestDimSessions(t *testing.T) {
@@ -282,11 +283,11 @@ func TestDimSessions(t *testing.T) {
 		t.Errorf("shop: %+v", a)
 	}
 	// promptTokens holds the cache: 1500-800-100, 2000-1500, 100, 400 once
-	if got, want := model(a, "claude-opus-5-5").Tokens, (Tokens{Input: 600 + 500 + 100 + 400, Output: 60 + 40 + 10 + 25, CacheRead: 800 + 1500, CacheWrite: 100}); got != want {
+	if got, want := model(a, "claude-opus-5-5").Tokens, (store.Tokens{Input: 600 + 500 + 100 + 400, Output: 60 + 40 + 10 + 25, CacheRead: 800 + 1500, CacheWrite: 100}); got != want {
 		t.Errorf("shop tokens = %+v, want %+v", got, want)
 	}
 	// the member's, under its leader, by its own model
-	if got := model(a, "claude-haiku-5").Tokens; got != (Tokens{Input: 300, Output: 20}) {
+	if got := model(a, "claude-haiku-5").Tokens; got != (store.Tokens{Input: 300, Output: 20}) {
 		t.Errorf("shop's member tokens = %+v (%+v)", got, a.Models)
 	}
 	if !a.Start.Equal(time.UnixMilli(dimBase+1000)) || !a.Last.Equal(time.UnixMilli(dimBase+90_310)) {
@@ -297,7 +298,7 @@ func TestDimSessions(t *testing.T) {
 		t.Errorf("fork: %+v", f)
 	}
 	// only the fork's own turn: the copied first turn is the shop's
-	if len(f.Models) != 1 || model(f, "claude-opus-5-5").Tokens != (Tokens{Input: 50, Output: 5}) {
+	if len(f.Models) != 1 || model(f, "claude-opus-5-5").Tokens != (store.Tokens{Input: 50, Output: 5}) {
 		t.Errorf("fork tokens: %+v", f.Models)
 	}
 	for _, s := range list {
@@ -424,16 +425,16 @@ func TestDimBusyKeepsLastRead(t *testing.T) {
 	setup(t)
 	_, w := dimFixture(t, "delete")
 	closeReaders := func() {
-		mu.Lock()
+		store.Mu.Lock()
 		closeDBs()
-		mu.Unlock()
+		store.Mu.Unlock()
 	}
 	t.Cleanup(closeReaders)
 	first := List(0)
 	a := dimListed(t, first, dimShop)
-	var shop file
+	var shop store.File
 	for _, f := range dimFiles() {
-		if f.m().sid == dimShop {
+		if f.M().SID == dimShop {
 			shop = f
 		}
 	}
@@ -459,7 +460,7 @@ func TestDimBusyKeepsLastRead(t *testing.T) {
 		t.Fatalf("a busy database read as %d sessions", len(fs))
 	}
 	for _, f := range fs {
-		if !f.cold {
+		if !f.Cold {
 			t.Errorf("a session listed from a busy database is not cold: %+v", f)
 		}
 	}
@@ -476,7 +477,7 @@ func TestDimBusyKeepsLastRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range dimFiles() {
-		if f.cold {
+		if f.Cold {
 			t.Errorf("still cold once Dim let go: %+v", f)
 		}
 	}

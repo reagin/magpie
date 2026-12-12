@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The Antigravity app's (the desktop IDE's, agent "antigravity") own
@@ -97,17 +98,17 @@ func antigravityConversations() string {
 // antigravityFiles are stable and Insiders' conversations. Insiders' ids
 // have their own prefix so a UUID present in both stores is two sessions
 // with separate summaries and call ids. Stable's existing ids stay the same.
-func antigravityFiles() []file {
+func antigravityFiles() []store.File {
 	return append(antigravityFilesIn(antigravityConversations(), runtime.GOOS),
 		antigravityInsiders(filepath.Join(AntigravityInsidersDir(), "conversations"), runtime.GOOS)...)
 }
 
 // antigravityInsiders are the Insiders app's conversation databases in dir,
 // keyed apart from stable's.
-func antigravityInsiders(dir, goos string) []file {
+func antigravityInsiders(dir, goos string) []store.File {
 	out := antigravityFilesIn(dir, goos)
 	for i := range out {
-		out[i].key = "antigravity:insiders-" + strings.TrimPrefix(out[i].key, "antigravity:")
+		out[i].Key = "antigravity:insiders-" + strings.TrimPrefix(out[i].Key, "antigravity:")
 	}
 	return out
 }
@@ -117,7 +118,7 @@ func antigravityInsiders(dir, goos string) []file {
 // write that is in the log alone still reads the conversation again; rev
 // is its summary row, so a title the app gives it later does too. The
 // row's folders are read as goos names them ("linux" in a WSL distro).
-func antigravityFilesIn(dir, goos string) []file {
+func antigravityFilesIn(dir, goos string) []store.File {
 	if !Reads("antigravity") {
 		return nil
 	}
@@ -126,27 +127,27 @@ func antigravityFilesIn(dir, goos string) []file {
 		return nil
 	}
 	rows := agySummariesOn(filepath.Dir(dir), goos)
-	var out []file
+	var out []store.File
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), ".db")
 		if !ok || !safeID.MatchString(id) || dirent.IsFolder(dir, e) {
 			continue
 		}
-		f := file{agent: "antigravity", key: "antigravity:" + id, path: filepath.Join(dir, e.Name()), main: true, readOnly: true}
-		if !stat(&f) {
+		f := store.File{Agent: "antigravity", Key: "antigravity:" + id, Path: filepath.Join(dir, e.Name()), Main: true, ReadOnly: true}
+		if !store.Stat(&f) {
 			continue
 		}
-		for _, p := range []string{f.path + "-wal", antigravityTranscript(f.path)} {
+		for _, p := range []string{f.Path + "-wal", antigravityTranscript(f.Path)} {
 			if fi, err := os.Stat(p); err == nil {
-				f.size += fi.Size()
-				if fi.ModTime().After(f.mod.Time()) {
-					f.mod = modOf(fi.ModTime())
+				f.Size += fi.Size()
+				if fi.ModTime().After(f.Mod.Time()) {
+					f.Mod = store.ModOf(fi.ModTime())
 				}
 			}
 		}
 		if r, ok := rows[id]; ok {
-			m := f.w()
-			m.agy, m.rev = &r, agyRev(r)
+			m := f.W()
+			m.Agy, m.Rev = &r, agyRev(r)
 		}
 		out = append(out, f)
 	}
@@ -165,7 +166,7 @@ func antigravityTranscript(db string) string {
 
 // antigravityTranscriptOf reads the conversation whose database is db from
 // its transcript, as agy's; ErrNoTranscript when the app wrote none.
-func antigravityTranscriptOf(db string, keep func([]byte) bool, add func(bool, Part) bool) error {
+func antigravityTranscriptOf(db string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	p := antigravityTranscript(db)
 	if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
 		return ErrNoTranscript
@@ -174,14 +175,14 @@ func antigravityTranscriptOf(db string, keep func([]byte) bool, add func(bool, P
 }
 
 // antigravityCallFiles are the same databases as call sources.
-func antigravityCallFiles() []file { return antigravityFiles() }
+func antigravityCallFiles() []store.File { return antigravityFiles() }
 
 // agAppCall is one model call of a conversation.
 type agAppCall struct {
 	step     int64
 	at       time.Time
 	model    string
-	tokens   Tokens
+	tokens   store.Tokens
 	response string
 	// began, first and ended: the step's start, first content and end
 	// (stepTimesOf); a response's later step keeps its first step's
@@ -338,7 +339,7 @@ func agAppStep(b []byte) (c agAppCall, gen int64, ok bool) {
 		} else if num == 11 {
 			c.response = string(d)
 		}
-	}) != nil || c.tokens.zero() {
+	}) != nil || c.tokens.Zero() {
 		return c, 0, false
 	}
 	return c, gen, true
@@ -461,48 +462,41 @@ func pbWalk(b []byte, field func(num int, v uint64, d []byte)) error {
 
 // parseAntigravity reads a conversation for the Sessions page: its time and
 // each model's tokens. A database that can't be read is no session yet.
-func parseAntigravity(f file) *state {
-	calls, err := antigravityRead(f.path)
+func parseAntigravity(f store.File) *store.State {
+	calls, err := antigravityRead(f.Path)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
-	s := &state{Size: f.size, Mod: f.mod.UnixNano(), StateMore: moreOf(StateMore{DBRevision: f.m().rev})}
-	if r := f.m().agy; r != nil {
-		s.own().Named, s.Title, s.Cwd = title(r.Title), title(r.Preview), r.Cwd
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	if r := f.M().Agy; r != nil {
+		s.Own().Named, s.Title, s.Cwd = store.Title(r.Title), store.Title(r.Preview), r.Cwd
 	}
 	for _, c := range calls {
 		model := agAppModelOr(c.model)
-		s.saw(c.at, true)
-		s.useAt(c.at, model, c.tokens)
-		s.day(dateOf(c.at)).Replies++
+		s.Saw(c.at, true)
+		s.UseAt(c.at, model, c.tokens)
+		s.Day(store.DateOf(c.at)).Replies++
 		if c.response != "" {
-			id := antigravityCallID(strings.TrimPrefix(f.key, "antigravity:"), c)
-			more := s.own()
-			more.AntigravityCalls = append(more.AntigravityCalls, agAppUsage{
+			id := antigravityCallID(strings.TrimPrefix(f.Key, "antigravity:"), c)
+			more := s.Own()
+			more.AntigravityCalls = append(more.AntigravityCalls, store.AgAppUsage{
 				ID: id, Time: c.at, Model: model, Tokens: c.tokens,
 			})
 		}
 	}
-	agyToolUse(s, antigravityTranscript(f.path))
+	agyToolUse(s, antigravityTranscript(f.Path))
 	return s
-}
-
-type agAppUsage struct {
-	ID     string    `json:"id"`
-	Time   time.Time `json:"time"`
-	Model  string    `json:"model"`
-	Tokens Tokens    `json:"tokens"`
 }
 
 // antigravityUsage gives a listing adjusted copies of the parses that hold a
 // shared call. As in callsFor, the earliest file by modification time, then
 // path, counts the response. Keep each original parse so a vanished copy can
 // give ownership back to the remaining file without a reparse.
-func antigravityUsage(files []file) []file {
+func antigravityUsage(files []store.File) []store.File {
 	var indices []int
 	for i, f := range files {
-		if f.agent == "antigravity" {
-			if st := cache[f.path]; st != nil && len(st.more().AntigravityCalls) != 0 {
+		if f.Agent == "antigravity" {
+			if st := store.Cache[f.Path]; st != nil && len(st.More().AntigravityCalls) != 0 {
 				indices = append(indices, i)
 			}
 		}
@@ -512,34 +506,34 @@ func antigravityUsage(files []file) []file {
 	}
 	slices.SortFunc(indices, func(i, j int) int {
 		a, b := files[i], files[j]
-		return cmp.Or(a.mod.Compare(b.mod), strings.Compare(a.path, b.path))
+		return cmp.Or(a.Mod.Compare(b.Mod), strings.Compare(a.Path, b.Path))
 	})
 	seen := map[string]bool{}
-	var out []file
+	var out []store.File
 	for _, i := range indices {
-		st := cache[files[i].path]
-		var adjusted *state
-		for _, call := range st.more().AntigravityCalls {
+		st := store.Cache[files[i].Path]
+		var adjusted *store.State
+		for _, call := range st.More().AntigravityCalls {
 			if !seen[call.ID] {
 				seen[call.ID] = true
 				continue
 			}
-			if call.Tokens.zero() {
+			if call.Tokens.Zero() {
 				continue
 			}
 			if adjusted == nil {
-				adjusted = st.clone()
+				adjusted = st.Clone()
 			}
-			adjusted.unuseAt(call.Time, call.Model, call.Tokens)
-			if adjusted.Models.of(call.Model).zero() {
-				adjusted.Models.del(call.Model)
+			adjusted.UnuseAt(call.Time, call.Model, call.Tokens)
+			if adjusted.Models.Of(call.Model).Zero() {
+				adjusted.Models.Del(call.Model)
 			}
 		}
 		if adjusted != nil {
 			if out == nil {
 				out = slices.Clone(files)
 			}
-			out[i].w().antigravityUsage = adjusted
+			out[i].W().AntigravityUsage = adjusted
 		}
 	}
 	if out == nil {
@@ -553,7 +547,7 @@ func antigravityUsage(files []file) []file {
 // model step's tool calls and the skills they read (agyTools), and the
 // skills a prompt calls up (agyAskedSkills). A step written again counts
 // once. No transcript (an app before 2.30) counts none.
-func agyToolUse(s *state, path string) {
+func agyToolUse(s *store.State, path string) {
 	seen := map[int]bool{}
 	scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		var l agyLine
@@ -568,7 +562,7 @@ func agyToolUse(s *state, path string) {
 		switch {
 		case l.Source == "USER_EXPLICIT" && l.Type == "USER_INPUT":
 			for _, k := range agyAskedSkills(l.Content) {
-				s.tool(at, "", k)
+				s.Tool(at, "", k)
 			}
 		case l.Source == "MODEL" && l.Type == "PLANNER_RESPONSE":
 			agyTools(s, at, l)
@@ -588,15 +582,15 @@ func agAppModelOr(m string) string {
 
 // readAntigravityCalls reads a conversation's calls whole: the app writes
 // its steps' rows over again as they finish.
-func readAntigravityCalls(f file) (*callFile, bool) {
-	st := &callFile{Agent: "antigravity", Path: f.path, Session: strings.TrimPrefix(f.key, "antigravity:")}
-	calls, err := antigravityRead(f.path)
+func readAntigravityCalls(f store.File) (*callFile, bool) {
+	st := &callFile{Agent: "antigravity", Path: f.Path, Session: strings.TrimPrefix(f.Key, "antigravity:")}
+	calls, err := antigravityRead(f.Path)
 	if err != nil {
 		return st, false
 	}
 	for _, c := range calls {
 		t := timesFrom(c.began, c.first, c.ended)
-		st.Calls = append(st.Calls, Call{
+		st.Calls = append(st.Calls, store.Call{
 			Agent: "antigravity", Time: c.at, Session: st.Session, Model: c.model, Tokens: c.tokens,
 			TTFT: t.ttft, Millis: t.millis,
 			Msg: st.str(antigravityCallID(st.Session, c)),

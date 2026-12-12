@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/jsonc"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Pi's and omp's calls (#1951, Elenoxe: Pi in WSL on its own provider
@@ -59,7 +60,7 @@ import (
 // its entry's id and time, so Calls counts one twice in no case.
 
 // piCallFiles are Pi's and omp's session files, here and in WSL.
-func piCallFiles() []file {
+func piCallFiles() []store.File {
 	out := append(piFiles(), raftFiles()...)
 	out = append(out, cindyFiles()...)
 	out = append(out, stepcodeFiles()...)
@@ -228,9 +229,9 @@ type piCarry struct {
 }
 
 // piCallsBegin starts a session file read from its start.
-func piCallsBegin(st *callFile, f file) {
-	st.Session = strings.TrimPrefix(f.key, f.agent+":")
-	st.Pi = &piCarry{StepTimes: f.agent == "stepcode"}
+func piCallsBegin(st *callFile, f store.File) {
+	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
+	st.Pi = &piCarry{StepTimes: f.Agent == "stepcode"}
 }
 
 // piCallsKept is whether st holds what reading on needs: a disk shard
@@ -281,19 +282,19 @@ func readPiCallLine(st *callFile, b []byte) {
 
 // piCall is an entry as a call, on the provider and model in use for the
 // usage that names none.
-func piCall(st *callFile, agent string, l piCallLine, provider, model string) (Call, bool) {
+func piCall(st *callFile, agent string, l piCallLine, provider, model string) (store.Call, bool) {
 	var u *piUsage
 	var millis, ttft int64
 	switch l.Type {
 	case "message":
 		m := l.Message
 		if m == nil {
-			return Call{}, false
+			return store.Call{}, false
 		}
 		u = m.Usage
 		// a pi-subagents result's: its subagents' own files hold the calls
 		if m.Role != "assistant" && piSubagentsRead(agent, st.Session, m.Details) {
-			return Call{}, false
+			return store.Call{}, false
 		}
 		if m.Role == "assistant" {
 			provider, model = m.Provider, m.Model
@@ -305,20 +306,20 @@ func piCall(st *callFile, agent string, l piCallLine, provider, model string) (C
 	case "compaction", "branch_summary":
 		u = l.Usage
 	default:
-		return Call{}, false
+		return store.Call{}, false
 	}
 	if u == nil || model == "" || piGatewayCall(st, agent, provider, model) {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	if u.Input < 0 || u.Output < 0 || u.CacheRead < 0 || u.CacheWrite < 0 {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	// the entry's time: when the call ended, as a call's Time is
 	at, _ := time.Parse(time.RFC3339Nano, l.Timestamp)
 	if at.IsZero() {
-		return Call{}, false
+		return store.Call{}, false
 	}
-	c := Call{
+	c := store.Call{
 		Agent:    agent,
 		Time:     at,
 		Session:  st.Session,
@@ -328,8 +329,8 @@ func piCall(st *callFile, agent string, l piCallLine, provider, model string) (C
 		Millis:   max(millis, 0),
 		TTFT:     max(ttft, 0),
 	}
-	if c.Tokens.zero() {
-		return Call{}, false
+	if c.Tokens.Zero() {
+		return store.Call{}, false
 	}
 	if l.ID != "" {
 		c.Msg = st.str(agent + ":" + l.ID + ":" + l.Timestamp)

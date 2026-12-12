@@ -8,18 +8,19 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // These connections belong to the trace reader, not the Sessions listing cache.
 // Updates are read in timestamp/ID order in bounded batches; large histories
-// neither hold storeMu nor force the entire conversation to be re-exported.
+// neither hold store.ChangeMu nor force the entire conversation to be re-exported.
 type ocTraceState struct {
 	messages      map[string]ocTraceMessage
 	order         []string
 	bytes         int
 	sizes         map[string]int
 	message, part ocTracePosition
-	turns         map[string]TraceSpan
+	turns         map[string]store.TraceSpan
 	v2            bool
 }
 type ocTracePosition struct {
@@ -27,7 +28,7 @@ type ocTracePosition struct {
 	id string
 }
 
-func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([]TraceSpan, bool) {
+func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([]store.TraceSpan, bool) {
 	db, err := provider.OpenReadOnly(path)
 	if err != nil {
 		return nil, true
@@ -36,7 +37,7 @@ func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([
 	db.SetMaxOpenConns(1)
 	parent := map[string]string{}
 	const q = `SELECT id, COALESCE(parent_id, ''), time_updated, 0, 0 FROM %s %s`
-	var files []file
+	var files []store.File
 	if ocHasTable(db, "session_v2") {
 		files = ocDBRows(db, fmt.Sprintf(q, "session_v2", ""), "opencode", path, ocV2DB{db}, parent)
 	}
@@ -48,7 +49,7 @@ func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([
 		files = append(files, ocDBRows(db, fmt.Sprintf(q, "session", where), "opencode", path, ocDB{db}, parent)...)
 	}
 	files = traceOpenCodeWindow(ocRoots(files, parent))
-	var out []TraceSpan
+	var out []store.TraceSpan
 	pending := false
 	seen := map[string]bool{}
 	resumeSaved := false
@@ -60,9 +61,9 @@ func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([
 	for n := 0; n < len(files); n++ {
 		i := (start + n) % len(files)
 		f := files[i]
-		key := "opencode:" + f.path
+		key := "opencode:" + f.Path
 		seen[key] = true
-		if !f.main {
+		if !f.Main {
 			continue
 		}
 		if *budget <= 0 {
@@ -75,12 +76,12 @@ func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([
 		}
 		snap := r.snapshot(key)
 		v2 := false
-		if _, ok := f.m().oc.(ocV2DB); ok {
+		if _, ok := f.M().Oc.(ocV2DB); ok {
 			v2 = true
 		}
 		if snap.oc == nil || snap.oc.v2 != v2 {
 			// Older prompts are fetched on demand as ancestry, never exported.
-			snap.oc = &ocTraceState{v2: v2, messages: map[string]ocTraceMessage{}, turns: map[string]TraceSpan{}, message: ocTracePosition{at: r.Since.UnixMilli() - 1}, part: ocTracePosition{at: r.Since.UnixMilli() - 1}}
+			snap.oc = &ocTraceState{v2: v2, messages: map[string]ocTraceMessage{}, turns: map[string]store.TraceSpan{}, message: ocTracePosition{at: r.Since.UnixMilli() - 1}, part: ocTracePosition{at: r.Since.UnixMilli() - 1}}
 		}
 		state := snap.oc
 		changed := map[string]bool{}
@@ -90,10 +91,10 @@ func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([
 		}
 		// A row too large for the retained body window is read as metadata;
 		// body export is bounded independently from traversal progress.
-		more, ok := state.readRows(db, table, kind, f.m().sid, false, bodies, budget, changed)
+		more, ok := state.readRows(db, table, kind, f.M().SID, false, bodies, budget, changed)
 		pending = pending || more || !ok
 		if !v2 && *budget > 0 {
-			more, ok = state.readRows(db, "part", "''", f.m().sid, true, bodies, budget, changed)
+			more, ok = state.readRows(db, "part", "''", f.M().SID, true, bodies, budget, changed)
 			pending = pending || more || !ok
 		}
 		// Part-only updates may refer to messages evicted from the body window.
@@ -108,7 +109,7 @@ func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([
 		for start := 0; start < len(missing); start += hydrateChunk {
 			chunk := missing[start:min(start+hydrateChunk, len(missing))]
 			args := make([]any, 1, 1+len(chunk))
-			args[0] = f.m().sid
+			args[0] = f.M().SID
 			for _, mid := range chunk {
 				args = append(args, mid)
 			}
@@ -146,12 +147,12 @@ func (r *TraceReader) pollOpenCodeDB(path string, bodies bool, budget *int64) ([
 			if !ok || m.Role != "assistant" {
 				continue
 			}
-			user := state.user(db, table, f.m().sid, m, bodies, budget)
+			user := state.user(db, table, f.M().SID, m, bodies, budget)
 			if user.ID == "" {
 				continue
 			}
 			m.ParentID = user.ID
-			spans := traceOpenCode(f.m().sid, []ocTraceMessage{user, m}, bodies)
+			spans := traceOpenCode(f.M().SID, []ocTraceMessage{user, m}, bodies)
 			for i, span := range spans {
 				if span.Parent != "" {
 					continue
@@ -392,6 +393,6 @@ func (s *ocTraceState) user(db *sql.DB, table, sid string, m ocTraceMessage, bod
 	return user
 }
 
-func sortTraceOCFiles(files []file) {
-	sort.Slice(files, func(i, j int) bool { return files[i].mod.After(files[j].mod) })
+func sortTraceOCFiles(files []store.File) {
+	sort.Slice(files, func(i, j int) bool { return files[i].Mod.After(files[j].Mod) })
 }

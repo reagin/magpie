@@ -11,6 +11,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A cached file's calls are read into a slice made for them, not grown
@@ -23,12 +25,12 @@ func TestLoadedCallsAreSizedOnce(t *testing.T) {
 	add := func(n int) {
 		for range n {
 			i := len(st.Calls)
-			st.Calls = append(st.Calls, Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "claude-opus-5-5", Msg: fmt.Sprint("msg", i)})
+			st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "claude-opus-5-5", Msg: fmt.Sprint("msg", i)})
 		}
 	}
 	add(3000)
 	writeCalls(st, 0, false)
-	got := loadCalls(file{path: path, agent: "claude"})
+	got := loadCalls(store.File{Path: path, Agent: "claude"})
 	if got == nil || len(got.Calls) != 3000 || got.Calls[2999].Msg != "msg2999" || got.Calls[2999].File != path || got.Msgs["msg2999"] != 2999 {
 		t.Fatal("cached calls not read back")
 	}
@@ -40,7 +42,7 @@ func TestLoadedCallsAreSizedOnce(t *testing.T) {
 	// a later frame appended to the file is read after the first, in order
 	add(500)
 	writeCalls(st, 3000, true)
-	got = loadCalls(file{path: path, agent: "claude"})
+	got = loadCalls(store.File{Path: path, Agent: "claude"})
 	if got == nil || len(got.Calls) != 3500 || got.Calls[3499].Msg != "msg3499" || got.Calls[2999].Msg != "msg2999" {
 		t.Fatal("appended calls not read back")
 	}
@@ -51,25 +53,25 @@ func TestLoadedCallsAreSizedOnce(t *testing.T) {
 // there has none, not the last shard's.
 func TestLoadedCallsKeepNothingOfTheLastShard(t *testing.T) {
 	d := setupCalls(t)
-	write := func(name string, c Call, began time.Time) string {
+	write := func(name string, c store.Call, began time.Time) string {
 		path := filepath.Join(d.claude, "projects", "p", name+".jsonl")
 		c.Msg = "msg-" + name
-		st := &callFile{Path: path, Agent: "claude", Calls: []Call{c}, Began: map[string]time.Time{}}
+		st := &callFile{Path: path, Agent: "claude", Calls: []store.Call{c}, Began: map[string]time.Time{}}
 		if !began.IsZero() {
 			st.Began[c.Msg] = began
 		}
 		writeCalls(st, 0, false)
 		return path
 	}
-	full := write("full", Call{Time: time.Unix(100, 0), Agent: "claude", Session: "s1", Model: "claude-opus-5-5",
-		Tokens: Tokens{Input: 50, Output: 7, CacheRead: 9}, Compaction: true}, time.Unix(90, 0))
-	bareCall := Call{Time: time.Unix(200, 0), Agent: "claude"}
+	full := write("full", store.Call{Time: time.Unix(100, 0), Agent: "claude", Session: "s1", Model: "claude-opus-5-5",
+		Tokens: store.Tokens{Input: 50, Output: 7, CacheRead: 9}, Compaction: true}, time.Unix(90, 0))
+	bareCall := store.Call{Time: time.Unix(200, 0), Agent: "claude"}
 	empty := write("empty", bareCall, time.Time{})
 	for range 3 {
-		if got := loadCalls(file{path: full, agent: "claude"}); got == nil || got.Calls[0].Input != 50 || !got.Calls[0].Compaction {
+		if got := loadCalls(store.File{Path: full, Agent: "claude"}); got == nil || got.Calls[0].Input != 50 || !got.Calls[0].Compaction {
 			t.Fatal("the full shard not read back")
 		}
-		got := loadCalls(file{path: empty, agent: "claude"})
+		got := loadCalls(store.File{Path: empty, Agent: "claude"})
 		if got == nil || len(got.Calls) != 1 {
 			t.Fatal("the bare shard not read back")
 		}
@@ -95,7 +97,7 @@ func TestCallsWrittenInFrames(t *testing.T) {
 	n := 2*framePatches + 100
 	for i := range n {
 		msg := fmt.Sprint("msg", i)
-		st.Calls = append(st.Calls, Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: fmt.Sprint("m", i%3), Msg: msg})
+		st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: fmt.Sprint("m", i%3), Msg: msg})
 		st.Began[msg] = time.Unix(int64(i)-1, 0)
 	}
 	frames := func() (sizes []int) {
@@ -116,7 +118,7 @@ func TestCallsWrittenInFrames(t *testing.T) {
 	}
 	check := func(what string) {
 		t.Helper()
-		got := loadKept(file{path: path, agent: "claude"})
+		got := loadKept(store.File{Path: path, Agent: "claude"})
 		if got == nil || len(got.Calls) != n || got.Off != 77 {
 			t.Fatalf("%s: not read back", what)
 		}
@@ -144,7 +146,7 @@ func TestCallsWrittenInFrames(t *testing.T) {
 	if err := os.WriteFile(callCachePath(path), b[:first], 0600); err != nil {
 		t.Fatal(err)
 	}
-	if loadCalls(file{path: path, agent: "claude"}) != nil {
+	if loadCalls(store.File{Path: path, Agent: "claude"}) != nil {
 		t.Fatal("a file cut off mid-write read as whole")
 	}
 

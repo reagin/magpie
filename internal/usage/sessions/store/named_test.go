@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"encoding/json"
@@ -11,48 +11,48 @@ import (
 // int fails the read as it failed into a map.
 func TestNamedIsAMapInJSON(t *testing.T) {
 	m := map[string]Tokens{"z<&>": {Input: 1, CacheWrite1h: 2}, "a": {Output: -3}, "mé": {}}
-	var n named[Tokens]
+	var n Named[Tokens]
 	for k, v := range m {
-		*n.at(k) = v
+		*n.At(k) = v
 	}
 	want, _ := json.Marshal(m)
 	got, err := json.Marshal(n)
 	if err != nil || string(got) != string(want) {
 		t.Fatalf("named wrote %s, %v; a map writes %s", got, err, want)
 	}
-	var back named[Tokens]
+	var back Named[Tokens]
 	if err := json.Unmarshal(got, &back); err != nil || len(back) != len(m) {
 		t.Fatalf("read back %v, %v", back, err)
 	}
 	for k, v := range m {
-		if back.of(k) != v {
-			t.Errorf("%q read back %+v, want %+v", k, back.of(k), v)
+		if back.Of(k) != v {
+			t.Errorf("%q read back %+v, want %+v", k, back.Of(k), v)
 		}
 	}
 
 	var d struct {
-		T named[int]    `json:"t,omitempty"`
-		M named[Tokens] `json:"m,omitempty"`
+		T Named[int]    `json:"t,omitempty"`
+		M Named[Tokens] `json:"m,omitempty"`
 	}
 	if err := json.Unmarshal([]byte(`{"t":{"b":1,"a":2,"b":3},"m":{"x":{"input":5,"extra":1}}}`), &d); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.T) != 2 || d.T.of("a") != 2 || d.T.of("b") != 3 || d.T[0].name != "a" {
+	if len(d.T) != 2 || d.T.Of("a") != 2 || d.T.Of("b") != 3 || d.T[0].Name != "a" {
 		t.Errorf("tools read as %v, want a=2 b=3 in order", d.T)
 	}
-	if d.M.of("x") != (Tokens{Input: 5}) {
-		t.Errorf("a field Tokens doesn't have read as %+v", d.M.of("x"))
+	if d.M.Of("x") != (Tokens{Input: 5}) {
+		t.Errorf("a field Tokens doesn't have read as %+v", d.M.Of("x"))
 	}
 	if b, _ := json.Marshal(struct {
-		T named[int] `json:"t,omitempty"`
+		T Named[int] `json:"t,omitempty"`
 	}{}); string(b) != `{}` {
 		t.Errorf("none written as %s, want it left out", b)
 	}
 
 	for _, bad := range []string{`{"t":{"a":1.5}}`, `{"t":{"a":"1"}}`, `{"t":[1]}`, `{"m":{"x":{"input":1e3}}}`, `{"m":{"x":{"input":99999999999999999999}}}`} {
 		var into struct {
-			T named[int]    `json:"t"`
-			M named[Tokens] `json:"m"`
+			T Named[int]    `json:"t"`
+			M Named[Tokens] `json:"m"`
 		}
 		var asMap struct {
 			T map[string]int    `json:"t"`

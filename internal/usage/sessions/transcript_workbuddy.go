@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // wbTranscript tells add what a WorkBuddy, WorkBuddy AI or CodeBuddy Code
@@ -14,7 +15,7 @@ import (
 // (workbuddyLine): message lines (a user's input_text, a reply's
 // output_text), a function_call with its arguments, and its
 // function_call_result.
-func wbTranscript(path string, add func(bool, Part) bool) error {
+func wbTranscript(path string, add func(bool, store.Part) bool) error {
 	names := map[string]string{} // a call's tool name, by its callId
 	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		if !bytes.Contains(b, []byte(`"type":"message"`)) &&
@@ -41,7 +42,7 @@ func wbTranscript(path string, add func(bool, Part) bool) error {
 	return err
 }
 
-func wbParts(typ, role string, content json.RawMessage, name, callID string, args, output json.RawMessage, model string, names map[string]string) []Part {
+func wbParts(typ, role string, content json.RawMessage, name, callID string, args, output json.RawMessage, model string, names map[string]string) []store.Part {
 	switch typ {
 	case "message":
 		if role != "user" && role != "assistant" {
@@ -49,7 +50,7 @@ func wbParts(typ, role string, content json.RawMessage, name, callID string, arg
 		}
 		// one part to a block: a user message holds WorkBuddy's own
 		// <system-reminder> and @scene: blocks beside what was typed
-		var parts []Part
+		var parts []store.Part
 		for _, text := range wbTexts(content) {
 			if role == "user" && wbScene.MatchString(strings.TrimSpace(text)) {
 				continue
@@ -77,14 +78,14 @@ func wbParts(typ, role string, content json.RawMessage, name, callID string, arg
 		if json.Valid(args) {
 			text = pretty(args)
 		}
-		return []Part{{Role: "assistant", Kind: "tool_use", Name: name, Text: text, Model: model}}
+		return []store.Part{{Role: "assistant", Kind: "tool_use", Name: name, Text: text, Model: model}}
 	case "function_call_result":
 		var o struct{ Text string }
 		text := resultText(output)
 		if json.Unmarshal(output, &o) == nil && o.Text != "" {
 			text = o.Text
 		}
-		return []Part{{Role: "tool", Kind: "tool_result", Name: cmp.Or(names[callID], name), Text: text}}
+		return []store.Part{{Role: "tool", Kind: "tool_result", Name: cmp.Or(names[callID], name), Text: text}}
 	}
 	return nil
 }
@@ -143,17 +144,17 @@ func wbTyped(text string) (typed, rest string, ok bool) {
 
 // wbSplit is a user block as parts when it names a user_query: the rest
 // as context, then what was typed as text.
-func wbSplit(text string) ([]Part, bool) {
+func wbSplit(text string) ([]store.Part, bool) {
 	typed, rest, ok := wbTyped(text)
 	if !ok {
 		return nil, false
 	}
-	var parts []Part
+	var parts []store.Part
 	if rest != "" {
-		parts = append(parts, Part{Role: "user", Kind: "context", Text: rest})
+		parts = append(parts, store.Part{Role: "user", Kind: "context", Text: rest})
 	}
 	if typed != "" {
-		parts = append(parts, Part{Role: "user", Kind: "text", Text: typed})
+		parts = append(parts, store.Part{Role: "user", Kind: "text", Text: typed})
 	}
 	return parts, true
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestEachMergedListsWhatMergeExternalDid: the Sessions page makes its rows
@@ -16,7 +18,7 @@ import (
 // native doesn't hold (GatewaySessions), so a native's id isn't among them.
 func TestEachMergedListsWhatMergeExternalDid(t *testing.T) {
 	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-	native := []Session{
+	native := []store.Session{
 		{Agent: "claude", ID: "c1", Last: at.Add(5 * time.Minute), Copies: []string{"c1-copy"}},
 		{Agent: "codex", ID: "x1", Last: at.Add(3 * time.Minute)},
 		{Agent: "claude", ID: "c2", Last: at.Add(3 * time.Minute)},
@@ -29,12 +31,12 @@ func TestEachMergedListsWhatMergeExternalDid(t *testing.T) {
 		{Agent: "", ID: "nobody", Last: at},
 		{Agent: "opencode", ID: "g-tie2", Last: at.Add(3 * time.Minute)},
 	}
-	unsorted := []Session{native[2], native[0], native[3], native[1]}
-	for _, in := range [][]Session{native, unsorted, nil} {
+	unsorted := []store.Session{native[2], native[0], native[3], native[1]}
+	for _, in := range [][]store.Session{native, unsorted, nil} {
 		for _, ext := range [][]ExternalSession{external, nil} {
 			want := MergeExternal(in, ext)
-			var got []Session
-			EachMerged(in, ext, func(s *Session) bool { got = append(got, *s); return true })
+			var got []store.Session
+			EachMerged(in, ext, func(s *store.Session) bool { got = append(got, *s); return true })
 			if !reflect.DeepEqual(mergedIDs(got), mergedIDs(want)) || len(got) != len(want) {
 				t.Fatalf("merged\n got %v\nwant %v", mergedIDs(got), mergedIDs(want))
 			}
@@ -45,7 +47,7 @@ func TestEachMergedListsWhatMergeExternalDid(t *testing.T) {
 			}
 			if len(want) > 2 {
 				n := 0
-				EachMerged(in, ext, func(*Session) bool { n++; return n < 2 })
+				EachMerged(in, ext, func(*store.Session) bool { n++; return n < 2 })
 				if n != 2 {
 					t.Fatalf("went on after false: %d calls", n)
 				}
@@ -59,17 +61,17 @@ func TestEachMergedListsWhatMergeExternalDid(t *testing.T) {
 
 // TestEachMergedCopiesNoList: a poll's merge was a copy of every session.
 func TestEachMergedCopiesNoList(t *testing.T) {
-	native := make([]Session, 5000)
+	native := make([]store.Session, 5000)
 	at := time.Now()
 	for i := range native {
-		native[i] = Session{Agent: "claude", ID: fmt.Sprint("s", i), Last: at.Add(-time.Duration(i) * time.Second)}
+		native[i] = store.Session{Agent: "claude", ID: fmt.Sprint("s", i), Last: at.Add(-time.Duration(i) * time.Second)}
 	}
 	ext := []ExternalSession{{Agent: "opencode", ID: "g", Last: at.Add(-time.Hour)}}
-	list := uint64(len(native)) * uint64(unsafe.Sizeof(Session{}))
+	list := uint64(len(native)) * uint64(unsafe.Sizeof(store.Session{}))
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	n := 0
-	EachMerged(native, ext, func(*Session) bool { n++; return true })
+	EachMerged(native, ext, func(*store.Session) bool { n++; return true })
 	runtime.ReadMemStats(&after)
 	if n != len(native)+1 {
 		t.Fatalf("%d sessions, want %d", n, len(native)+1)
@@ -79,7 +81,7 @@ func TestEachMergedCopiesNoList(t *testing.T) {
 	}
 }
 
-func mergedIDs(list []Session) []string {
+func mergedIDs(list []store.Session) []string {
 	var out []string
 	for _, s := range list {
 		out = append(out, s.Agent+":"+s.ID)
@@ -98,16 +100,16 @@ func TestEachMergedMakesOnlyTheRowsItReaches(t *testing.T) {
 		ext[i] = ExternalSession{Agent: "opencode", ID: fmt.Sprint("g", i), Last: at.Add(time.Duration(i-len(ext)) * time.Second),
 			Models: []ExternalModel{{Model: "m"}}}
 	}
-	native := []Session{{Agent: "claude", ID: "c", Last: at.Add(-10 * time.Second)}}
+	native := []store.Session{{Agent: "claude", ID: "c", Last: at.Add(-10 * time.Second)}}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	var got []Session
-	EachMerged(native, ext, func(s *Session) bool { got = append(got, *s); return len(got) < 20 })
+	var got []store.Session
+	EachMerged(native, ext, func(s *store.Session) bool { got = append(got, *s); return len(got) < 20 })
 	runtime.ReadMemStats(&after)
 	if want := MergeExternal(native, ext)[:20]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("rows\n got %v\nwant %v", mergedIDs(got), mergedIDs(want))
 	}
-	rows := uint64(len(ext)) * uint64(unsafe.Sizeof(Session{}))
+	rows := uint64(len(ext)) * uint64(unsafe.Sizeof(store.Session{}))
 	if a := after.TotalAlloc - before.TotalAlloc; a > rows/10 {
 		t.Fatalf("20 rows of %d gateway sessions allocated %d bytes; every row is %d", len(ext), a, rows)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // hermesTranscript reads a Hermes Agent session's conversation from its
@@ -22,7 +23,7 @@ import (
 // Before this, Hermes's sessions had no transcript, so Show conversation,
 // search and "Learn from conversations" passed every one over (CFK on
 // Discord).
-func hermesTranscript(s Session, add func(bool, Part) bool) error {
+func hermesTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 {
 		return ErrNoTranscript
@@ -43,8 +44,8 @@ func hermesTranscript(s Session, add func(bool, Part) bool) error {
 	}
 	defer tx.Rollback()
 	more := true
-	return h.eachMessageOf(tx, sid, true, func(m hermesMessage) {
-		if !more || m.displayKind == "hidden" {
+	return h.EachMessageOf(tx, sid, true, func(m store.HermesMessage) {
+		if !more || m.DisplayKind == "hidden" {
 			return
 		}
 		for _, p := range hermesParts(m) {
@@ -56,24 +57,24 @@ func hermesTranscript(s Session, add func(bool, Part) bool) error {
 }
 
 // hermesParts are what one of Hermes's rows said.
-func hermesParts(m hermesMessage) []Part {
-	switch m.role {
+func hermesParts(m store.HermesMessage) []store.Part {
+	switch m.Role {
 	case "user":
-		return hermesSaid("user", m.content)
+		return hermesSaid("user", m.Content)
 	case "assistant":
-		var out []Part
-		if strings.TrimSpace(m.reasoning) != "" {
-			out = append(out, Part{Role: "assistant", Kind: "thinking", Text: m.reasoning})
+		var out []store.Part
+		if strings.TrimSpace(m.Reasoning) != "" {
+			out = append(out, store.Part{Role: "assistant", Kind: "thinking", Text: m.Reasoning})
 		}
-		out = append(out, hermesSaid("assistant", m.content)...)
-		for _, t := range hermesTools(m.tools) {
+		out = append(out, hermesSaid("assistant", m.Content)...)
+		for _, t := range hermesTools(m.Tools) {
 			if t.Function.Name != "" {
-				out = append(out, Part{Role: "assistant", Kind: "tool_use", Name: t.Function.Name, Text: hermesArguments(t.Function.Arguments)})
+				out = append(out, store.Part{Role: "assistant", Kind: "tool_use", Name: t.Function.Name, Text: hermesArguments(t.Function.Arguments)})
 			}
 		}
 		return out
 	case "tool":
-		return []Part{{Role: "tool", Kind: "tool_result", Name: m.toolName, Text: hermesText(m.content)}}
+		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: hermesText(m.Content)}}
 	}
 	return nil
 }
@@ -82,13 +83,13 @@ func hermesParts(m hermesMessage) []Part {
 // part as one. A compaction's handoff (Hermes's summary of the turns
 // before, in a user row or, to keep turns alternating, an assistant one)
 // is context, the turn it carries said.
-func hermesSaid(role, raw string) []Part {
-	var out []Part
+func hermesSaid(role, raw string) []store.Part {
+	var out []store.Part
 	text := raw
-	if encoded, ok := strings.CutPrefix(raw, hermesJSONContentPrefix); ok {
+	if encoded, ok := strings.CutPrefix(raw, store.HermesJSONContentPrefix); ok {
 		parts := gjson.Parse(encoded)
 		if !parts.IsArray() {
-			return []Part{textPart(role, encoded)}
+			return []store.Part{textPart(role, encoded)}
 		}
 		var words []string
 		for _, p := range parts.Array() {
@@ -98,22 +99,22 @@ func hermesSaid(role, raw string) []Part {
 			case t == "text" || t == "input_text" || t == "output_text":
 				words = append(words, p.Get("text").String())
 			case t == "image_url" || t == "image" || t == "input_image":
-				out = append(out, Part{Role: role, Kind: "image", Text: "[image]"})
+				out = append(out, store.Part{Role: role, Kind: "image", Text: "[image]"})
 			}
 		}
 		text = strings.Join(words, "\n")
 	}
-	if live, ok := hermesDisplayText(text); ok {
+	if live, ok := store.HermesDisplayText(text); ok {
 		summary := strings.Replace(text, live, "", 1)
-		return append([]Part{{Role: role, Kind: "context", Text: summary}, textPart(role, live)}, out...)
+		return append([]store.Part{{Role: role, Kind: "context", Text: summary}, textPart(role, live)}, out...)
 	}
-	if hermesStartsSummary(strings.TrimLeft(text, " \t\r\n")) {
-		return append([]Part{{Role: role, Kind: "context", Text: text}}, out...)
+	if store.HermesStartsSummary(strings.TrimLeft(text, " \t\r\n")) {
+		return append([]store.Part{{Role: role, Kind: "context", Text: text}}, out...)
 	}
 	if role == "assistant" {
-		return append([]Part{{Role: role, Kind: "text", Text: text}}, out...)
+		return append([]store.Part{{Role: role, Kind: "text", Text: text}}, out...)
 	}
-	return append([]Part{textPart(role, text)}, out...)
+	return append([]store.Part{textPart(role, text)}, out...)
 }
 
 // hermesArguments is a tool call's arguments: OpenAI's JSON text in a

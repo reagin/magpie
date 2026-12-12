@@ -3,14 +3,16 @@ package sessions
 import (
 	"path/filepath"
 	"slices"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // agySubIDs are the conversations agyFold filed under a session's files.
-func agySubIDs(fs []file) []string {
+func agySubIDs(fs []store.File) []string {
 	var out []string
 	for _, f := range fs {
-		if !f.main && safeID.MatchString(f.m().sid) && !slices.Contains(out, f.m().sid) {
-			out = append(out, f.m().sid)
+		if !f.Main && safeID.MatchString(f.M().SID) && !slices.Contains(out, f.M().SID) {
+			out = append(out, f.M().SID)
 		}
 	}
 	return out
@@ -19,16 +21,16 @@ func agySubIDs(fs []file) []string {
 // agyDataDir is the agy data folder a conversation's files are in: a
 // transcript is brain/<id>/.system_generated/logs/transcript_full.jsonl in
 // it, a conversation listed from its row alone conversations/<id>.db.
-func agyDataDir(fs []file) string {
+func agyDataDir(fs []store.File) string {
 	for _, f := range fs {
-		if !f.main {
+		if !f.Main {
 			continue
 		}
 		up := 5
-		if agyRowOnly(f.path) {
+		if agyRowOnly(f.Path) {
 			up = 2
 		}
-		d := f.path
+		d := f.Path
 		for range up {
 			d = filepath.Dir(d)
 		}

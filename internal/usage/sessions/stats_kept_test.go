@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func statsOutput(st Stats) (n int, cost float64) {
@@ -118,9 +119,9 @@ func TestStatsKeptRangesBounded(t *testing.T) {
 	for d := 1; d <= 40; d++ {
 		statsReadAll([]int{0, d}, now, nil, nil, "")
 	}
-	mu.Lock()
+	store.Mu.Lock()
 	n, all := len(keptStats.ranges), keptStats.ranges[0].To != ""
-	mu.Unlock()
+	store.Mu.Unlock()
 	if n > keptRanges || !all {
 		t.Fatalf("%d ranges kept, every day's among them: %v", n, all)
 	}
@@ -130,12 +131,12 @@ func TestStatsKeptRangesBounded(t *testing.T) {
 // into a copy, as the Stats merged into are kept for the next poll.
 func TestMergeExternalStatsWritesNoInput(t *testing.T) {
 	usage := make([]Usage, 1, 4)
-	usage[0] = Usage{Agent: "claude", Model: "m", Tokens: Tokens{Output: 1}}
+	usage[0] = Usage{Agent: "claude", Model: "m", Tokens: store.Tokens{Output: 1}}
 	sums := make([]Summary, 1, 4)
 	sums[0] = Summary{Key: "claude:a", Agent: "claude", ID: "a", Last: time.Unix(10, 0)}
 	st := Stats{From: "2026-10-01", To: "2026-10-02", Days: []Day{{Date: "2026-10-02", Usage: usage}}, Sessions: sums}
 	keep := Stats{From: st.From, To: st.To, Days: []Day{{Date: "2026-10-02", Usage: slices1(usage)}}, Sessions: slices1(sums)}
-	merged := MergeExternalStats(st, []ExternalDayUsage{{Date: "2026-10-02", Agent: "claude", Model: "m", Tokens: Tokens{Output: 5}}, {Date: "2026-10-02", Agent: "opencode", Model: "x"}},
+	merged := MergeExternalStats(st, []ExternalDayUsage{{Date: "2026-10-02", Agent: "claude", Model: "m", Tokens: store.Tokens{Output: 5}}, {Date: "2026-10-02", Agent: "opencode", Model: "x"}},
 		[]ExternalSession{{Agent: "opencode", ID: "g", Last: time.Unix(20, 0)}})
 	if all := merged.AllSessions(); len(all) != 2 || all[0].ID != "g" || merged.Days[0].Usage[0].Tokens.Output != 6 || len(merged.Days[0].Usage) != 2 {
 		t.Fatalf("merged %+v", merged)

@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A write of a file's calls makes no list of patches of its own for each
@@ -20,7 +22,7 @@ func TestCallsWriteKeepsNoPatchListPerFrame(t *testing.T) {
 		st := &callFile{Path: filepath.Join(d.claude, "projects", "p", name), Agent: "claude", Began: map[string]time.Time{}}
 		for i := range n {
 			msg := fmt.Sprint(name, i)
-			st.Calls = append(st.Calls, Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "m", Msg: msg})
+			st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "m", Msg: msg})
 		}
 		return st
 	}
@@ -41,7 +43,7 @@ func TestCallsWriteKeepsNoPatchListPerFrame(t *testing.T) {
 	}
 	writeCalls(b, 0, false)
 	for _, st := range []*callFile{a, b} {
-		got := loadKept(file{path: st.Path, agent: "claude"})
+		got := loadKept(store.File{Path: st.Path, Agent: "claude"})
 		if got == nil || len(got.Calls) != len(st.Calls) || got.Calls[len(st.Calls)-1].Msg != st.Calls[len(st.Calls)-1].Msg {
 			t.Fatalf("%s not read back", st.Path)
 		}
@@ -60,7 +62,7 @@ func TestCallsWriteAfterACollection(t *testing.T) {
 	d := setupCalls(t)
 	st := &callFile{Path: filepath.Join(d.claude, "projects", "p", "a.jsonl"), Agent: "claude", Began: map[string]time.Time{}}
 	for i := range 5 * framePatches {
-		st.Calls = append(st.Calls, Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "m", Msg: fmt.Sprint("msg_", i), RequestID: fmt.Sprint("req_", i), Tokens: Tokens{Output: i}})
+		st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "m", Msg: fmt.Sprint("msg_", i), RequestID: fmt.Sprint("req_", i), Tokens: store.Tokens{Output: i}})
 	}
 	writeCalls(st, 0, false)
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
@@ -79,7 +81,7 @@ func TestCallsWriteAfterACollection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := loadKept(file{path: st.Path, agent: "claude"})
+	got := loadKept(store.File{Path: st.Path, Agent: "claude"})
 	if got == nil || len(got.Calls) != len(st.Calls) {
 		t.Fatal("not read back")
 	}

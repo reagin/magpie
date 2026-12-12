@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"bytes"
@@ -34,13 +34,13 @@ import (
 // checkpoint alone: its running total, which a fork's own call moves past
 // the parent's, keeps a later call of either from matching.
 
-// cxCheckpoint is a token_count event's two counters, as written.
-type cxCheckpoint struct{ Total, Last cxUsage }
+// CxCheckpoint is a token_count event's two counters, as written.
+type CxCheckpoint struct{ Total, Last CxUsage }
 
-// forkedFrom notes, from the first session_meta of the rollout at path,
+// ForkedFrom notes, from the first session_meta of the rollout at path,
 // the parent the rollout was forked from, and reads that parent's
 // checkpoints.
-func (s *codexUsageState) forkedFrom(path, parent string) {
+func (s *CodexUsageState) ForkedFrom(path, parent string) {
 	if parent == "" || path == "" {
 		return
 	}
@@ -56,7 +56,7 @@ func (s *codexUsageState) forkedFrom(path, parent string) {
 // uuids. A fork's copied head can hold such a marker the parent's file
 // doesn't, and ending the copies there booked every copied checkpoint after
 // it as the fork's call (#5090).
-func (s *codexUsageState) ownTurn(turn string) {
+func (s *CodexUsageState) ownTurn(turn string) {
 	if strings.HasPrefix(turn, "rollout-") {
 		return
 	}
@@ -66,11 +66,11 @@ func (s *codexUsageState) ownTurn(turn string) {
 }
 
 // copied says whether a checkpoint is one of the parent's, copied in.
-func (s *codexUsageState) copied(total, last *cxUsage) bool {
+func (s *CodexUsageState) copied(total, last *CxUsage) bool {
 	if len(s.Copied) == 0 || total == nil || last == nil {
 		return false
 	}
-	return s.Copied[cxCheckpoint{*total, *last}]
+	return s.Copied[CxCheckpoint{*total, *last}]
 }
 
 // codexForks keeps the checkpoints of the parents last read, by path,
@@ -85,7 +85,7 @@ type codexForkParent struct {
 	path  string
 	size  int64
 	mod   time.Time
-	marks map[cxCheckpoint]bool
+	marks map[CxCheckpoint]bool
 	turns map[string]bool
 }
 
@@ -94,7 +94,7 @@ const codexForksKept = 8
 // codexCheckpointsOf are the token_count checkpoints of the rollout at
 // path, and its turn ids (nil when it names none); nil when it can't be
 // read whole.
-func codexCheckpointsOf(path string) (map[cxCheckpoint]bool, map[string]bool) {
+func codexCheckpointsOf(path string) (map[CxCheckpoint]bool, map[string]bool) {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return nil, nil
@@ -107,11 +107,11 @@ func codexCheckpointsOf(path string) (map[cxCheckpoint]bool, map[string]bool) {
 		}
 	}
 	codexForks.Unlock()
-	marks := map[cxCheckpoint]bool{}
+	marks := map[CxCheckpoint]bool{}
 	var turns map[string]bool
-	err = eachLine(path, func(b []byte) {
+	err = EachLine(path, func(b []byte) {
 		h := b[:min(len(b), 1024)]
-		top, payload := typeAfterBytes(h, cxType), typeAfterBytes(h, cxPayload)
+		top, payload := TypeAfterBytes(h, CxType), TypeAfterBytes(h, CxPayload)
 		if string(top) == "turn_context" || string(top) == "event_msg" && string(payload) == "task_started" {
 			var l struct {
 				Payload struct {
@@ -126,15 +126,15 @@ func codexCheckpointsOf(path string) (map[cxCheckpoint]bool, map[string]bool) {
 			}
 			return
 		}
-		if string(top) != "event_msg" || string(payload) != "token_count" || bytes.Contains(h, cxInfo) {
+		if string(top) != "event_msg" || string(payload) != "token_count" || bytes.Contains(h, CxInfo) {
 			return
 		}
-		total, ok := cxUsageIn(b, cxTotal)
+		total, ok := CxUsageIn(b, CxTotal)
 		if !ok {
 			return
 		}
-		if last, ok := cxUsageIn(b, cxLast); ok {
-			marks[cxCheckpoint{*total, *last}] = true
+		if last, ok := CxUsageIn(b, CxLast); ok {
+			marks[CxCheckpoint{*total, *last}] = true
 		}
 	})
 	if err != nil {
@@ -155,7 +155,7 @@ func codexCheckpointsOf(path string) (map[cxCheckpoint]bool, map[string]bool) {
 // UUIDv7, which carries that time: the days around it are looked in
 // first, then every day, then archived_sessions.
 func codexRolloutOf(path, id string) string {
-	home := codexHomeOf(path)
+	home := CodexHomeOf(path)
 	if home == "" || strings.ContainsAny(id, `/\*?[`) {
 		return ""
 	}
@@ -163,14 +163,14 @@ func codexRolloutOf(path, id string) string {
 	match := func(pattern string) string {
 		found, _ := filepath.Glob(pattern)
 		for _, p := range found {
-			if m := rolloutName.FindStringSubmatch(filepath.Base(p)); m != nil && m[1] == id && p != path {
+			if m := RolloutName.FindStringSubmatch(filepath.Base(p)); m != nil && m[1] == id && p != path {
 				return p
 			}
 		}
 		return ""
 	}
 	sessions := filepath.Join(home, "sessions")
-	if at, ok := uuidV7Time(id); ok {
+	if at, ok := UUIDV7Time(id); ok {
 		for _, d := range []int{0, -1, 1} {
 			day := at.AddDate(0, 0, d).Local()
 			if p := match(filepath.Join(sessions, day.Format("2006"), day.Format("01"), day.Format("02"), name)); p != "" {
@@ -184,8 +184,8 @@ func codexRolloutOf(path, id string) string {
 	return match(filepath.Join(home, "archived_sessions", name))
 }
 
-// uuidV7Time is the time a UUIDv7 was made, its first 48 bits.
-func uuidV7Time(id string) (time.Time, bool) {
+// UUIDV7Time is the time a UUIDv7 was made, its first 48 bits.
+func UUIDV7Time(id string) (time.Time, bool) {
 	h := strings.ReplaceAll(id, "-", "")
 	if len(h) != 32 || h[12] != '7' {
 		return time.Time{}, false

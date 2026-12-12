@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // a Claude Code tool result laid out as Claude Code writes it: the image
@@ -107,8 +109,8 @@ func TestThinToolResultReadsTheSame(t *testing.T) {
 	}
 
 	for _, main := range []bool{true, false} {
-		read := func(thin func([]byte) (thinner, bool)) (*state, int64) {
-			s := &state{}
+		read := func(thin func([]byte) (thinner, bool)) (*store.State, int64) {
+			s := &store.State{}
 			off, err := scanThin(path, 0, nil, thin, func(b []byte, _, _ int64) bool {
 				claudeLine(s, b, main)
 				return true
@@ -192,8 +194,8 @@ func TestThinCodexKeepsPromptText(t *testing.T) {
 	}
 
 	for _, main := range []bool{true, false} {
-		read := func(thin func([]byte) (thinner, bool)) *state {
-			s := &state{}
+		read := func(thin func([]byte) (thinner, bool)) *store.State {
+			s := &store.State{}
 			if _, err := scanThin(path, 0, func(b []byte) bool { return codexHead(s, b, main) }, thin, func(b []byte, _, _ int64) bool {
 				codexBody(s, b, main)
 				return true

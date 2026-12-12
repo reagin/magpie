@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A write to one Hermes session moves the whole store's revision. Only that
@@ -72,27 +74,27 @@ func TestHermesUnreadFingerprintsParseAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newHermesDB(db)
-	h.revision = hermesRevision(path)
+	h.Revision = hermesRevision(path)
 	if p := hermesPrintsFor(path, h); p["s"] == "" {
 		t.Fatalf("fingerprints of a readable store: %v", p)
 	}
 	db.Close()
-	h.revision = "moved"
+	h.Revision = "moved"
 	if p := hermesPrintsFor(path, h); p != nil {
 		t.Fatalf("a closed store's fingerprints read as %v", p)
 	}
 	// the same size and time as what was parsed: only the fingerprint can
 	// tell it changed, and it is unknown
-	f := file{agent: "hermes", path: path + "#s", more: &fileMore{hermes: h}, mod: modOf(time.Unix(1790000000, 0))}
-	s := state{Mod: f.mod.UnixNano()}
-	cache = map[string]*state{f.path: &s}
-	t.Cleanup(func() { cache = nil })
+	f := store.File{Agent: "hermes", Path: path + "#s", More: &store.FileMore{Hermes: h}, Mod: store.ModOf(time.Unix(1790000000, 0))}
+	s := store.State{Mod: f.Mod.UnixNano()}
+	store.Cache = map[string]*store.State{f.Path: &s}
+	t.Cleanup(func() { store.Cache = nil })
 	parsed := 0
 	parseHook = func() { parsed++ }
 	t.Cleanup(func() { parseHook = nil })
-	mu.Lock()
-	refresh([]file{f}, nil)
-	mu.Unlock()
+	store.Mu.Lock()
+	refresh([]store.File{f}, nil)
+	store.Mu.Unlock()
 	if parsed != 1 {
 		t.Fatalf("an unknown fingerprint reused a parse (%d parsed)", parsed)
 	}
@@ -120,17 +122,17 @@ func TestHermesStoreResolvedOncePerListing(t *testing.T) {
 	var n atomic.Int32
 	canonicalHook = func() { n.Add(1) }
 	t.Cleanup(func() { canonicalHook = nil })
-	mu.Lock()
+	store.Mu.Lock()
 	files := hermesFiles()
 	closeDBs()
-	mu.Unlock()
+	store.Mu.Unlock()
 	if len(files) != 10 {
 		t.Fatalf("%d files, want 10", len(files))
 	}
 	if got := int(n.Load()); got >= len(files) {
 		t.Fatalf("the store's path was resolved %d times for %d sessions", got, len(files))
 	}
-	if want := "hermes:" + hermesID(path, files[0].m().sid); files[0].key != want {
-		t.Fatalf("key %q, want %q", files[0].key, want)
+	if want := "hermes:" + hermesID(path, files[0].M().SID); files[0].Key != want {
+		t.Fatalf("key %q, want %q", files[0].Key, want)
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Managing sessions: every session of one agent, to look through and pick
@@ -56,7 +57,7 @@ import (
 // how big its files are, how many messages it has, and whether it can be
 // deleted.
 type Managed struct {
-	Session
+	store.Session
 	Size      int64 `json:"size"`
 	Messages  int   `json:"messages"`
 	Files     int   `json:"files"`
@@ -99,7 +100,7 @@ func Deletable(agent string) bool {
 // trash, and, for one that can't of an agent whose sessions can, why. A
 // read-only session can't, except a Cursor editor transcript whose chat
 // the editor keeps no longer (fileMore.loose): it is files of its own.
-func rowDeletable(agent string, s Session, fs []file) (bool, string) {
+func rowDeletable(agent string, s store.Session, fs []store.File) (bool, string) {
 	if !Deletable(agent) {
 		return false, ""
 	}
@@ -110,7 +111,7 @@ func rowDeletable(agent string, s Session, fs []file) (bool, string) {
 		return false, "read-only"
 	}
 	for _, f := range fs {
-		if f.readOnly && !f.m().loose {
+		if f.ReadOnly && !f.M().Loose {
 			return false, "cursor-editor"
 		}
 	}
@@ -126,24 +127,24 @@ var ErrActive = errors.New("the session was written to in the last minute; it ma
 
 // Agents are the agents with sessions on this computer, by how many.
 func Agents() []AgentCount {
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	defer useDBs()()
 	return agentCounts(allFiles())
 }
 
-func agentCounts(all []file) []AgentCount {
+func agentCounts(all []store.File) []AgentCount {
 	n := map[string]map[string]bool{}
 	// as listAgent lists them, from the parses kept: a copy of a
 	// conversation is not a session of its own (ccCopies)
 	copies := ccCopies(all)
 	// a Codex subagent thread whose parent is gone is no row
 	// (keptSubagents), from the parses kept
-	var codex []file
+	var codex []store.File
 	for _, f := range all {
-		if f.agent == "codex" {
+		if f.Agent == "codex" {
 			codex = append(codex, f)
 		}
 	}
@@ -152,7 +153,7 @@ func agentCounts(all []file) []AgentCount {
 		identities := codexIdentitySnapshot(codex)
 		parents := map[string]string{}
 		for _, f := range codex {
-			id := strings.TrimPrefix(f.key, "codex:")
+			id := strings.TrimPrefix(f.Key, "codex:")
 			parents[id] = ""
 			if i, ok := identities[id]; ok && i.Role == codexRoleSubagent {
 				parents[id] = i.ParentSession
@@ -178,16 +179,16 @@ func agentCounts(all []file) []AgentCount {
 		}
 	}
 	for _, f := range all {
-		if copies[f.key] != "" {
+		if copies[f.Key] != "" {
 			continue
 		}
-		if f.agent == "codex" && (orphans[strings.TrimPrefix(f.key, "codex:")] || nested[strings.TrimPrefix(f.key, "codex:")]) {
+		if f.Agent == "codex" && (orphans[strings.TrimPrefix(f.Key, "codex:")] || nested[strings.TrimPrefix(f.Key, "codex:")]) {
 			continue
 		}
-		if n[f.agent] == nil {
-			n[f.agent] = map[string]bool{}
+		if n[f.Agent] == nil {
+			n[f.Agent] = map[string]bool{}
 		}
-		n[f.agent][f.key] = true
+		n[f.Agent][f.Key] = true
 	}
 	out := []AgentCount{}
 	for a, keys := range n {
@@ -210,7 +211,7 @@ func agentCounts(all []file) []AgentCount {
 // tab said 2 after both were deleted, 0 once clicked, 2 again on another
 // tab). An agent left with none has no tab, as a deletable agent's last
 // delete leaves it. Only an agent with a hidden session is read.
-func forgottenOffCounts(counts []AgentCount, all []file) []AgentCount {
+func forgottenOffCounts(counts []AgentCount, all []store.File) []AgentCount {
 	hiddenMu.Lock()
 	list := readHidden()
 	hiddenMu.Unlock()
@@ -229,7 +230,7 @@ func forgottenOffCounts(counts []AgentCount, all []file) []AgentCount {
 			rows := listAgentWith(c.Agent, all, true)
 			rows = slices.DeleteFunc(rows, func(m Managed) bool { return hidden(m.Agent, m.ID, m.Last) })
 			rollUpManaged(rows)
-			c.Count = CountConversations(len(rows), func(i int) *Session { return &rows[i].Session })
+			c.Count = CountConversations(len(rows), func(i int) *store.Session { return &rows[i].Session })
 			if c.Count == 0 {
 				continue
 			}
@@ -249,10 +250,10 @@ func forgottenOffCounts(counts []AgentCount, all []file) []AgentCount {
 // with no limit; one nothing was said in is listed too, to be cleared away.
 func ListAgent(agent string) []Managed {
 	alias := provider.UsageAlias()
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	out := listAgent(agent, allFiles())
@@ -267,10 +268,10 @@ func ListAgent(agent string) []Managed {
 // agents' files are looked at, and of those only the ones whose session id
 // is inside the file are read when they changed.
 func NativeIDs(agents map[string]bool) map[string]map[string]bool {
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	return nativeIDs(agents, allFiles())
@@ -294,10 +295,10 @@ type ManageView struct {
 // agent's sessions waits for a page that shows it (#2776).
 func Manage(native map[string]bool, pick func([]AgentCount, map[string]map[string]bool) string) ManageView {
 	alias := provider.UsageAlias()
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	all := allFiles()
@@ -313,7 +314,7 @@ func Manage(native map[string]bool, pick func([]AgentCount, map[string]map[strin
 
 // readFor brings want's parses up to date: all of them, or, quick, as
 // quickRead does, with pending the paths still being read.
-func readFor(want, all []file, quick bool) (pending map[string]bool, done func()) {
+func readFor(want, all []store.File, quick bool) (pending map[string]bool, done func()) {
 	if !quick {
 		refresh(want, all)
 		return nil, func() {}
@@ -334,20 +335,20 @@ func idInFile(agent string) bool {
 	return false
 }
 
-func nativeIDs(agents map[string]bool, all []file) map[string]map[string]bool {
+func nativeIDs(agents map[string]bool, all []store.File) map[string]map[string]bool {
 	return nativeIDsWith(agents, all, false)
 }
 
-func nativeIDsWith(agents map[string]bool, all []file, quick bool) map[string]map[string]bool {
+func nativeIDsWith(agents map[string]bool, all []store.File, quick bool) map[string]map[string]bool {
 	// Raft's Pi sessions are Pi's to the gateway (GatewayKeys)
 	asked := func(agent string) bool { return agents[agent] || agent == "raft" && agents["pi"] }
-	groups := byKey(all, func(f *file) bool { return asked(f.agent) })
-	var want []file
+	groups := byKey(all, func(f *store.File) bool { return asked(f.Agent) })
+	var want []store.File
 	for _, f := range all {
-		if !asked(f.agent) {
+		if !asked(f.Agent) {
 			continue
 		}
-		if idInFile(f.agent) {
+		if idInFile(f.Agent) {
 			want = append(want, f)
 		}
 	}
@@ -359,7 +360,7 @@ func nativeIDsWith(agents map[string]bool, all []file, quick bool) map[string]ma
 	}
 	for _, fs := range groups {
 		id := sessionID(fs)
-		if a := fs[0].agent; agents[a] {
+		if a := fs[0].Agent; agents[a] {
 			// by every id a request can name it (requestIDs, as
 			// GatewayKeys), its subagents' too: their calls are counted in
 			// it (subIDs)
@@ -369,21 +370,21 @@ func nativeIDsWith(agents map[string]bool, all []file, quick bool) map[string]ma
 				}
 			}
 		}
-		if fs[0].agent == "raft" && agents["pi"] {
+		if fs[0].Agent == "raft" && agents["pi"] {
 			out["pi"][id] = true
 		}
 	}
 	return out
 }
 
-func listAgent(agent string, all []file) []Managed {
+func listAgent(agent string, all []store.File) []Managed {
 	return listAgentWith(agent, all, false)
 }
 
-func listAgentWith(agent string, all []file, quick bool) []Managed {
-	var mine []file
+func listAgentWith(agent string, all []store.File, quick bool) []Managed {
+	var mine []store.File
 	for _, f := range all {
-		if f.agent == agent {
+		if f.Agent == agent {
 			mine = append(mine, f)
 		}
 	}
@@ -393,7 +394,7 @@ func listAgentWith(agent string, all []file, quick bool) []Managed {
 		mine = antigravityUsage(mine)
 	}
 	groups := byKey(mine, nil)
-	identities := map[string]CodexIdentity(nil)
+	identities := map[string]store.CodexIdentity(nil)
 	taskTitles := map[codexTaskTitle]string(nil)
 	if agent == "codex" {
 		identities = codexIdentitySnapshot(mine)
@@ -419,10 +420,10 @@ func listAgentWith(agent string, all []file, quick bool) []Managed {
 		m.Forget = !Deletable(agent) && Forgettable(agent)
 		m.Deletable = m.Deletable || m.Forget
 		for _, f := range fs {
-			m.Size += f.size
-			m.Pending = m.Pending || pending[f.path]
-			if st := cache[f.path]; st != nil && f.main {
-				for _, d := range st.Days.all() {
+			m.Size += f.Size
+			m.Pending = m.Pending || pending[f.Path]
+			if st := store.Cache[f.Path]; st != nil && f.Main {
+				for _, d := range st.Days.All() {
 					m.Messages += d.Prompts + d.Replies
 				}
 			}
@@ -490,7 +491,7 @@ func orphanSubagents(parents map[string]string) map[string]bool {
 // listed fills in what assemble leaves out of a session nothing was said
 // in, as ListAgent lists it and Find finds it: how to resume it, and
 // whether its conversation can be read.
-func listed(s *Session) {
+func listed(s *store.Session) {
 	if s.Resume == "" && !s.ReadOnly {
 		s.Resume = resumeFor(s.WSL, s.Agent, s.ID, s.Cwd, s.Path)
 	}
@@ -561,24 +562,24 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	if !safeID.MatchString(id) {
 		return Trashed{}, errors.New("no such session")
 	}
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	mu.Lock()
-	defer mu.Unlock()
+	store.ChangeMu.Lock()
+	defer store.ChangeMu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	all := allFiles()
-	groups := byKey(all, func(f *file) bool { return f.agent == agent })
-	var mine []file
+	groups := byKey(all, func(f *store.File) bool { return f.Agent == agent })
+	var mine []store.File
 	for _, f := range all {
-		if f.agent == agent {
+		if f.Agent == agent {
 			mine = append(mine, f)
 		}
 	}
 	refresh(mine, all)
 	// the session as the page lists it: by the id assemble gives it
-	var fs []file
-	var s Session
+	var fs []store.File
+	var s store.Session
 	key := ""
 	price, titles := pricer(), codexTitleOf()
 	for k, g := range groups {
@@ -601,7 +602,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	// this session, and one would come back as its row after (ccCopies)
 	if len(paths) > 0 {
 		for k, keeper := range ccCopies(mine) {
-			if c := groups[k]; keeper == key && len(c) > 0 && !c[0].readOnly {
+			if c := groups[k]; keeper == key && len(c) > 0 && !c[0].ReadOnly {
 				paths = append(paths, sessionPaths(agent, sessionID(c), c)...)
 				fs = append(fs[:len(fs):len(fs)], c...)
 				s.Copies = append(s.Copies, sessionID(c))
@@ -705,8 +706,8 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 		return Trashed{}, err
 	}
 	for _, f := range fs {
-		delete(cache, f.path)
-		ccUUIDDrop(f.path)
+		delete(store.Cache, f.Path)
+		ccUUIDDrop(f.Path)
 	}
 	saveCache()
 	forgetSessionListings(paths)
@@ -715,7 +716,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 		// the Codex app's list of it, which it keeps apart from the files
 		var homes []string
 		for _, p := range paths {
-			homes = append(homes, codexHomeOf(p))
+			homes = append(homes, store.CodexHomeOf(p))
 		}
 		tidyCodexCatalog(homes)
 		if b, err := os.ReadFile(filepath.Join(dir, manifest)); err == nil {
@@ -728,7 +729,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 
 // sessionPaths are the files and folders a session's delete moves, none
 // inside another.
-func sessionPaths(agent, id string, fs []file) []string {
+func sessionPaths(agent, id string, fs []store.File) []string {
 	var out []string
 	add := func(p string) {
 		if _, err := os.Lstat(p); err == nil {
@@ -740,15 +741,15 @@ func sessionPaths(agent, id string, fs []file) []string {
 		// transcripts Cursor wrote of it
 		cwd := ""
 		for _, f := range fs {
-			if f.readOnly {
+			if f.ReadOnly {
 				// an editor transcript, never the folder it is in
 				for _, p := range cursorEditorPaths(f, id) {
 					add(p)
 				}
 				continue
 			}
-			add(filepath.Dir(f.path))
-			if st := cache[f.path]; st != nil && f.main {
+			add(filepath.Dir(f.Path))
+			if st := store.Cache[f.Path]; st != nil && f.Main {
 				cwd = st.Cwd
 			}
 		}
@@ -784,7 +785,7 @@ func sessionPaths(agent, id string, fs []file) []string {
 		// one), so each moves whole as well. What the cwd's folder holds
 		// for every session there (prompt_history.jsonl) stays.
 		for _, f := range fs {
-			if d := filepath.Dir(f.path); !contains(out, d) {
+			if d := filepath.Dir(f.Path); !contains(out, d) {
 				add(d)
 			}
 		}
@@ -801,21 +802,21 @@ func sessionPaths(agent, id string, fs []file) []string {
 		}
 		for _, f := range fs {
 			add(dshSessionDir(f))
-			add(dshCacheRecord(f.m().sid))
+			add(dshCacheRecord(f.M().SID))
 		}
 		return out
 	}
 	for _, f := range fs {
-		if f.main {
-			add(f.path)
+		if f.Main {
+			add(f.Path)
 			// the compressed form a rollout is read past while both are there
 			if agent == "codex" {
-				add(rolloutTwin(f.path))
+				add(rolloutTwin(f.Path))
 			}
 			// the folder beside it: a Claude Code session's subagents and
 			// tool results, an omp session's artifacts
 			if agent != "codex" && agent != "pi" && agent != "raft" && agent != "cindy" && agent != "stepcode" {
-				if d := strings.TrimSuffix(f.path, ".jsonl"); d != f.path {
+				if d := strings.TrimSuffix(f.Path, ".jsonl"); d != f.Path {
 					if fi, err := os.Stat(d); err == nil && fi.IsDir() {
 						add(d)
 					}
@@ -824,23 +825,23 @@ func sessionPaths(agent, id string, fs []file) []string {
 		}
 	}
 	for _, f := range fs {
-		if !f.main && !inside(f.path, out) {
-			add(f.path)
+		if !f.Main && !inside(f.Path, out) {
+			add(f.Path)
 		}
 	}
 	if agent == "droid" {
 		// each transcript's settings beside it: what it spent, its model
 		for _, f := range fs {
-			if f.m().manifest != "" && !inside(f.m().manifest, out) {
-				add(f.m().manifest)
+			if f.M().Manifest != "" && !inside(f.M().Manifest, out) {
+				add(f.M().Manifest)
 			}
 		}
 	}
 	if agent == "claude" {
-		dir := claudeDirOf(fs[0].path)
-		if fs[0].m().wsl != "" {
+		dir := claudeDirOf(fs[0].Path)
+		if fs[0].M().Wsl != "" {
 			// the distro's own ~/.claude
-			if dir = wslHomeOf(fs[0].m().wsl); dir == "" {
+			if dir = wslHomeOf(fs[0].M().Wsl); dir == "" {
 				return out
 			}
 			dir = filepath.Join(dir, ".claude")
@@ -858,9 +859,9 @@ func sessionPaths(agent, id string, fs []file) []string {
 // keepCallsIn keeps the numbers of the calls in the call sources that are
 // paths or in them, tagged with trash, and gives the month files written.
 func keepCallsIn(paths []string, trash string) ([]string, error) {
-	var calls []Call
+	var calls []store.Call
 	for _, f := range callSources() {
-		p := f.path
+		p := f.Path
 		if i := strings.LastIndex(p, "#"); i > 0 && !slices.Contains(paths, p) && !inside(p, paths) {
 			p = p[:i] // a session's rows in a file of many (cursor_editor.go)
 		}
@@ -1035,8 +1036,8 @@ func Purge(key string) error {
 	if !isGatewayKey(key) && ownOff() {
 		return ErrNotRead
 	}
-	mu.Lock()
-	defer mu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	for _, p := range []string{filepath.Dir(dir), dir} {
 		if fi, err := os.Lstat(p); err != nil || !fi.IsDir() {
 			return errors.New("no such deleted session")
@@ -1064,8 +1065,8 @@ func Restore(key string) (Trashed, error) {
 	if !isGatewayKey(key) && ownOff() {
 		return Trashed{}, ErrNotRead
 	}
-	mu.Lock()
-	defer mu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	if isGatewayKey(key) {
 		// its items can only be this session's text folders in the store
 		for _, m := range t.Items {

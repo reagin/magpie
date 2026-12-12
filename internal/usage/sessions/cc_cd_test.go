@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // testdata/claude-cd is Claude Code 2.1.316's own file of a session moved
@@ -124,43 +126,43 @@ func TestClaudeCdKeptParseReadAgain(t *testing.T) {
 	if rows := ccCdRows(t); len(rows) != 1 || rows[0].Cwd != "/w/projB" {
 		t.Fatalf("rows: %+v", rows)
 	}
-	mu.Lock()
-	s := cache[p]
+	store.Mu.Lock()
+	s := store.Cache[p]
 	if s == nil {
-		mu.Unlock()
+		store.Mu.Unlock()
 		t.Fatal("not in the cache")
 	}
-	stale := s.clone()
+	stale := s.Clone()
 	stale.Cwd, stale.CdRead = "/w/projA", false
-	cache[p] = stale
+	store.Cache[p] = stale
 	forgetKeptList()
-	mu.Unlock()
+	store.Mu.Unlock()
 	if rows := ccCdRows(t); len(rows) != 1 || rows[0].Cwd != "/w/projB" {
 		t.Fatalf("kept parse from before: %+v", rows)
 	}
 
 	// one from before in the folder it names is kept, and marked so its
 	// folder isn't worked out on every refresh
-	mu.Lock()
-	kept := cache[p].clone()
+	store.Mu.Lock()
+	kept := store.Cache[p].Clone()
 	kept.CdRead, kept.Title = false, "kept title"
-	cache[p] = kept
-	mu.Unlock()
+	store.Cache[p] = kept
+	store.Mu.Unlock()
 	if rows := ccCdRows(t); len(rows) != 1 || rows[0].Title != "kept title" {
 		t.Fatalf("an unmoved kept parse was read again: %+v", rows)
 	}
-	mu.Lock()
-	marked := cache[p].CdRead
-	mu.Unlock()
+	store.Mu.Lock()
+	marked := store.Cache[p].CdRead
+	store.Mu.Unlock()
 	if !marked {
 		t.Error("the kept parse isn't marked as checked")
 	}
 
 	// one this magpie made is kept: a session in a folder that isn't its
 	// cwd's for another reason (a project folder named by hand) is read once
-	mu.Lock()
-	cache[p].Cwd = "/w/elsewhere"
-	mu.Unlock()
+	store.Mu.Lock()
+	store.Cache[p].Cwd = "/w/elsewhere"
+	store.Mu.Unlock()
 	if rows := ccCdRows(t); len(rows) != 1 || rows[0].Cwd != "/w/elsewhere" {
 		t.Fatalf("a parse this magpie made was read again: %+v", rows)
 	}
@@ -213,7 +215,7 @@ func TestClaudeCdGlance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := glance(file{agent: "claude", key: "claude:" + ccMoved, path: p, size: st.Size(), mod: modOf(st.ModTime()), main: true})
+	g := glance(store.File{Agent: "claude", Key: "claude:" + ccMoved, Path: p, Size: st.Size(), Mod: store.ModOf(st.ModTime()), Main: true})
 	if g == nil || g.Cwd != "/w/projB" {
 		t.Fatalf("glance: %+v", g)
 	}

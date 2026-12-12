@@ -40,32 +40,33 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ---- reading OpenCode
 
 // openCodeCarryItems reads an OpenCode session from the store the listing
 // chose, as openCodeTranscript does.
-func openCodeCarryItems(s Session) ([]carryItem, error) {
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
+func openCodeCarryItems(s store.Session) ([]carryItem, error) {
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
 	release := useDBs()
 	files := openCodeFiles()
-	mu.Unlock()
+	store.Mu.Unlock()
 	defer func() {
-		mu.Lock()
+		store.Mu.Lock()
 		release()
-		mu.Unlock()
+		store.Mu.Unlock()
 	}()
 	for _, f := range files {
-		if f.m().sid != s.ID {
+		if f.M().SID != s.ID {
 			continue
 		}
-		if v, ok := f.m().oc.(ocV2DB); ok {
+		if v, ok := f.M().Oc.(ocV2DB); ok {
 			return ocV2CarryItems(v.db, s.ID)
 		}
-		return ocV1CarryItems(f.m().oc, s.ID), nil
+		return ocV1CarryItems(f.M().Oc, s.ID), nil
 	}
 	return nil, ErrNoTranscript
 }
@@ -241,7 +242,7 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 // ocV1CarryItems reads an OpenCode 1 session's messages, each with its
 // parts. A summary message is a compaction's, and stands for what came
 // before it.
-func ocV1CarryItems(oc ocStore, sid string) []carryItem {
+func ocV1CarryItems(oc store.OcStore, sid string) []carryItem {
 	type msg struct {
 		ID      string `json:"id"`
 		Role    string `json:"role"`
@@ -251,7 +252,7 @@ func ocV1CarryItems(oc ocStore, sid string) []carryItem {
 		} `json:"time"`
 	}
 	var messages []msg
-	for _, b := range oc.messages(sid) {
+	for _, b := range oc.Messages(sid) {
 		var m msg
 		if json.Unmarshal(b, &m) == nil && m.ID != "" {
 			messages = append(messages, m)
@@ -270,7 +271,7 @@ func ocV1CarryItems(oc ocStore, sid string) []carryItem {
 		user := carryItem{Kind: "user", Time: at}
 		var words []string
 		var said []carryItem
-		for _, b := range oc.parts(m.ID) {
+		for _, b := range oc.Parts(m.ID) {
 			var p ocCarryTool
 			if json.Unmarshal(b, &p) != nil || p.Synthetic || p.Ignored {
 				continue

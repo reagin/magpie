@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Cindy starts Pi with --session-dir <userData>/pi-agent-home/sessions
@@ -70,7 +72,7 @@ func TestCindyPiSessions(t *testing.T) {
 	if p.Cwd != "/work/relay" || p.Title != "ping" {
 		t.Fatalf("cindy: %+v", p)
 	}
-	if f := find(t, ss, "cindy", raftFork); f.Title != "ping" || f.Tokens != (Tokens{Input: 203, Output: 30, CacheRead: 1000}) {
+	if f := find(t, ss, "cindy", raftFork); f.Title != "ping" || f.Tokens != (store.Tokens{Input: 203, Output: 30, CacheRead: 1000}) {
 		t.Fatalf("the fork: %+v", f)
 	}
 	if c := find(t, ss, "cindy", piFirst); c.Title != "Parser refactor" {
@@ -179,7 +181,7 @@ func TestCindyGatewayCallsCountedOnce(t *testing.T) {
 		if c.Upstream == "magpie-beedee1a" {
 			t.Errorf("a call through magpie's link in Cindy counted as Cindy's own: %+v", c)
 		}
-		if c.Upstream == "magpie-relay" && c.Agent == "cindy" && c.Tokens == (Tokens{Input: 40, Output: 5}) {
+		if c.Upstream == "magpie-relay" && c.Agent == "cindy" && c.Tokens == (store.Tokens{Input: 40, Output: 5}) {
 			own++
 		}
 	}

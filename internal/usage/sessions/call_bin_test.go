@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestCallBinStructFieldCounts guards against adding an exported field to any
@@ -25,29 +27,29 @@ func TestCallBinStructFieldCounts(t *testing.T) {
 		return n
 	}
 	want := map[reflect.Type]int{
-		reflect.TypeFor[callFrame]():          5,
-		reflect.TypeFor[callDiskState]():      31,
-		reflect.TypeFor[callPatch]():          4,
-		reflect.TypeFor[Call]():               26,
-		reflect.TypeFor[Tokens]():             5,
-		reflect.TypeFor[callRevisions]():      6,
-		reflect.TypeFor[claudeWindowEntry]():  2,
-		reflect.TypeFor[claudeContribution](): 10,
-		reflect.TypeFor[claudeUsageVersion](): 3,
-		reflect.TypeFor[claudeToolUsage]():    5,
-		reflect.TypeFor[claudeToolVersion]():  2,
-		reflect.TypeFor[cxRun]():              22,
-		reflect.TypeFor[cxContext]():          5,
-		reflect.TypeFor[cxOpen]():             5,
-		reflect.TypeFor[cxCallTiming]():       3,
-		reflect.TypeFor[codexUsageState]():    19,
-		reflect.TypeFor[codexContribution]():  15,
-		reflect.TypeFor[codexInterval]():      7,
-		reflect.TypeFor[codexCounterBase]():   7,
-		reflect.TypeFor[cxUsage]():            6,
-		reflect.TypeFor[cxCheckpoint]():       2,
-		reflect.TypeFor[codexWindowHead]():    5,
-		reflect.TypeFor[packEntry]():          3,
+		reflect.TypeFor[callFrame]():                5,
+		reflect.TypeFor[callDiskState]():            31,
+		reflect.TypeFor[callPatch]():                4,
+		reflect.TypeFor[store.Call]():               26,
+		reflect.TypeFor[store.Tokens]():             5,
+		reflect.TypeFor[callRevisions]():            6,
+		reflect.TypeFor[store.ClaudeWindowEntry]():  2,
+		reflect.TypeFor[store.ClaudeContribution](): 10,
+		reflect.TypeFor[store.ClaudeUsageVersion](): 3,
+		reflect.TypeFor[store.ClaudeToolUsage]():    5,
+		reflect.TypeFor[store.ClaudeToolVersion]():  2,
+		reflect.TypeFor[cxRun]():                    22,
+		reflect.TypeFor[cxContext]():                5,
+		reflect.TypeFor[cxOpen]():                   5,
+		reflect.TypeFor[cxCallTiming]():             3,
+		reflect.TypeFor[store.CodexUsageState]():    19,
+		reflect.TypeFor[store.CodexContribution]():  15,
+		reflect.TypeFor[store.CodexInterval]():      7,
+		reflect.TypeFor[store.CodexCounterBase]():   7,
+		reflect.TypeFor[store.CxUsage]():            6,
+		reflect.TypeFor[store.CxCheckpoint]():       2,
+		reflect.TypeFor[codexWindowHead]():          5,
+		reflect.TypeFor[packEntry]():                3,
 	}
 	for typ, exp := range want {
 		if got := exported(typ); got != exp {
@@ -56,23 +58,23 @@ func TestCallBinStructFieldCounts(t *testing.T) {
 	}
 }
 
-func sampleCodexUsageState() *codexUsageState {
+func sampleCodexUsageState() *store.CodexUsageState {
 	tz := time.FixedZone("", 5*3600+1800) // +05:30; compare against gob round-trip below
 	t1 := time.Date(2026, 6, 1, 12, 30, 45, 123456789, time.UTC)
 	t2 := time.Date(2026, 6, 1, 20, 31, 0, 999, tz)
-	u1 := cxUsage{Input: 100, Cached: 40, CacheWrite: 10, Output: 50, Reasoning: 20, Known: 31}
-	u2 := cxUsage{Input: 200, Cached: 80, CacheWrite: 15, Output: 90, Reasoning: 30, Known: 15}
-	u3 := cxUsage{Input: 5, Output: 7, Known: 3}
-	u4 := cxUsage{Input: 300, Output: 120, Known: 31}
-	c1 := codexContribution{
+	u1 := store.CxUsage{Input: 100, Cached: 40, CacheWrite: 10, Output: 50, Reasoning: 20, Known: 31}
+	u2 := store.CxUsage{Input: 200, Cached: 80, CacheWrite: 15, Output: 90, Reasoning: 30, Known: 15}
+	u3 := store.CxUsage{Input: 5, Output: 7, Known: 3}
+	u4 := store.CxUsage{Input: 300, Output: 120, Known: 31}
+	c1 := store.CodexContribution{
 		ResponseID: "resp-1", Session: "s1", ThreadID: "th1", Turn: "turn1", Model: "gpt-5",
 		ThreadIDConflict: true, Epoch: 2, At: t1, Updated: t2,
 		Usage: u1, Total: &u2, CountTotal: &u3, CountEpoch: 3, ExpectedCount: &u4, Compaction: true,
 	}
-	return &codexUsageState{
+	return &store.CodexUsageState{
 		Pending: 2,
-		Entries: []codexContribution{c1, {Session: "s1", At: t1}},
-		Intervals: map[codexInterval][]int{
+		Entries: []store.CodexContribution{c1, {Session: "s1", At: t1}},
+		Intervals: map[store.CodexInterval][]int{
 			{Session: "s1", Epoch: 2, TotalInput: 200, TotalOutput: 90, Input: 100, Output: 50, Valid: true}: {0, 1},
 		},
 		Responses:   map[string]int{"resp-1": 0},
@@ -83,15 +85,15 @@ func sampleCodexUsageState() *codexUsageState {
 		Turn:        "turn1",
 		Models:      map[string]string{"turn1": "gpt-5"},
 		Conflicts:   1,
-		Compactions: map[string]codexContribution{"resp-1": c1},
-		CounterBases: []codexCounterBase{
+		Compactions: map[string]store.CodexContribution{"resp-1": c1},
+		CounterBases: []store.CodexCounterBase{
 			{Session: "s1", Epoch: 1, At: t1, PreviousAt: t2, Base: u1, Start: u3, Confirmed: true},
 		},
 		SnapshotAt:     t2,
 		SnapshotThread: "th-snap",
 		SnapshotTotal:  &u4,
 		SnapshotOffset: &u3,
-		Copied:         map[cxCheckpoint]bool{{Total: u2, Last: u1}: true},
+		Copied:         map[store.CxCheckpoint]bool{{Total: u2, Last: u1}: true},
 		CopiedTurns:    map[string]bool{"turn0": true, "turnX": false},
 	}
 }
@@ -116,9 +118,9 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 		Patches: []callPatch{
 			{
 				Index: 0,
-				Call: Call{
+				Call: store.Call{
 					Time:       tUTC,
-					Tokens:     Tokens{Input: 10, Output: 20, CacheRead: 5, CacheWrite: 3, CacheWrite1h: 2},
+					Tokens:     store.Tokens{Input: 10, Output: 20, CacheRead: 5, CacheWrite: 3, CacheWrite1h: 2},
 					Reasoning:  7,
 					Credits:    &credits,
 					TTFT:       120,
@@ -133,7 +135,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 			},
 			{
 				Index: 1,
-				Call: Call{
+				Call: store.Call{
 					ResponseID: "r2", Time: tTZ, Agent: "claude", Session: "s2", ThreadID: "t2",
 					Model: "m2", Requested: "req2", Effort: "low", RequestID: "rid",
 					Upstream: "up", AccountID: "acc", UserID: "usr",
@@ -152,7 +154,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 	var gotFrame callFrame
 	// Seed non-empty stale slices to verify reuse resets fields cleanly.
 	gotFrame.Strings = make([]string, 8)
-	gotFrame.Patches = []callPatch{{Index: 99, Call: Call{Error: "stale"}}}
+	gotFrame.Patches = []callPatch{{Index: 99, Call: store.Call{Error: "stale"}}}
 	if err := decodeFrame(rawFrame, &gotFrame); err != nil {
 		t.Fatalf("decodeFrame(bin): %v", err)
 	}
@@ -189,15 +191,15 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 	}
 
 	// callRevisions round-trip (both Claude window and Codex cxRun).
-	uv := claudeUsageVersion{At: tUTC, Model: "claude-opus-4", Tokens: Tokens{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, CacheWrite1h: 5}}
+	uv := store.ClaudeUsageVersion{At: tUTC, Model: "claude-opus-4", Tokens: store.Tokens{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, CacheWrite1h: 5}}
 	rev := callRevisions{
 		Off: 2048, ContentHash: "deadbeef", CompactMs: 77, CXVersion: codexWindowVersion,
-		Window: []claudeWindowEntry{
-			{Key: "k1", M: &claudeContribution{
-				Request: "req1", Usage: &uv, Updated: tTZ, Previous: []claudeUsageVersion{uv},
+		Window: []store.ClaudeWindowEntry{
+			{Key: "k1", M: &store.ClaudeContribution{
+				Request: "req1", Usage: &uv, Updated: tTZ, Previous: []store.ClaudeUsageVersion{uv},
 				ReplyDay: "2026-05-02", Replied: true,
-				Tools: map[string]claudeToolUsage{
-					"t1": {At: tUTC, Updated: tTZ, Name: "bash", Skill: "s", Previous: []claudeToolVersion{{Name: "old", Skill: "os"}}},
+				Tools: map[string]store.ClaudeToolUsage{
+					"t1": {At: tUTC, Updated: tTZ, Name: "bash", Skill: "s", Previous: []store.ClaudeToolVersion{{Name: "old", Skill: "os"}}},
 				},
 				Call: 3, Began: tUTC, Blocks: map[string]bool{"b1": true, "b2": false},
 			}},
@@ -259,7 +261,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 	if !ok {
 		t.Fatal("codexWindowHeadOf(bin) failed")
 	}
-	var gws codexUsageState
+	var gws store.CodexUsageState
 	if !rd.decodeBody(&gws) {
 		done()
 		t.Fatal("decodeBody(bin) failed")
@@ -284,7 +286,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 	if !ok {
 		t.Fatal("codexWindowHeadOf(gob) failed")
 	}
-	var gws2 codexUsageState
+	var gws2 store.CodexUsageState
 	if !rd2.decodeBody(&gws2) {
 		done2()
 		t.Fatal("decodeBody(gob) failed")

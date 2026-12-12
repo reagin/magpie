@@ -5,14 +5,16 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // keyOf is the key a listing gives the file at path.
-func keyOf(t *testing.T, fs []file, path string) string {
+func keyOf(t *testing.T, fs []store.File, path string) string {
 	t.Helper()
 	for _, f := range fs {
-		if f.path == path {
-			return f.key
+		if f.Path == path {
+			return f.Key
 		}
 	}
 	t.Fatalf("%s not listed", path)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -30,7 +31,7 @@ func setupMore(t *testing.T) (data, pi string) {
 	return
 }
 
-func find(t *testing.T, ss []Session, agent, id string) Session {
+func find(t *testing.T, ss []store.Session, agent, id string) store.Session {
 	t.Helper()
 	for _, s := range ss {
 		if s.Agent == agent && s.ID == id {
@@ -38,7 +39,7 @@ func find(t *testing.T, ss []Session, agent, id string) Session {
 		}
 	}
 	t.Fatalf("no %s session %s in %+v", agent, id, ss)
-	return Session{}
+	return store.Session{}
 }
 
 func at(s string) time.Time {
@@ -49,7 +50,7 @@ func at(s string) time.Time {
 // checkOpenCode checks the OpenCode fixtures' one session with anything in
 // it: its subagent's usage in, the reasoning in the output, the typed words
 // of its first prompt its title.
-func checkOpenCode(t *testing.T, ss []Session) {
+func checkOpenCode(t *testing.T, ss []store.Session) {
 	t.Helper()
 	n := 0
 	for _, s := range ss {
@@ -64,13 +65,13 @@ func checkOpenCode(t *testing.T, ss []Session) {
 	if oc.Cwd != "/work/oc" || oc.Title != "Flaky test hunt" {
 		t.Fatalf("opencode: %+v", oc)
 	}
-	if a := model(oc, "gpt-6-astra"); a.Tokens != (Tokens{1000, 120, 5000, 0, 0}) || !a.Priced {
+	if a := model(oc, "gpt-6-astra"); a.Tokens != (store.Tokens{Input: 1000, Output: 120, CacheRead: 5000, CacheWrite: 0, CacheWrite1h: 0}) || !a.Priced {
 		t.Fatalf("astra: %+v", a)
 	}
-	if l := model(oc, "codex/gpt-6-luna"); l.Tokens != (Tokens{300, 60, 2000, 0, 0}) || l.Priced {
+	if l := model(oc, "codex/gpt-6-luna"); l.Tokens != (store.Tokens{Input: 300, Output: 60, CacheRead: 2000, CacheWrite: 0, CacheWrite1h: 0}) || l.Priced {
 		t.Fatalf("luna: %+v", l)
 	}
-	if o := model(oc, "claude-opus-5-5"); o.Tokens != (Tokens{40, 60, 700, 300, 0}) {
+	if o := model(oc, "claude-opus-5-5"); o.Tokens != (store.Tokens{Input: 40, Output: 60, CacheRead: 700, CacheWrite: 300, CacheWrite1h: 0}) {
 		t.Fatalf("the subagent's opus: %+v", o)
 	}
 	if !oc.Start.Equal(at("2026-09-26T10:00:00Z")) || !oc.Last.Equal(at("2026-09-26T10:03:00Z")) {
@@ -92,7 +93,7 @@ func TestOpenCodeFiles(t *testing.T) {
 
 	// the work of the main session only, 10:00:00–10:03:00, every pause short
 	s := statsAt(0, statsNow)
-	if got, sec := usageOn(s, "2026-09-26", "/work/oc"); got != (Tokens{1340, 240, 7700, 300, 0}) || sec != 180 {
+	if got, sec := usageOn(s, "2026-09-26", "/work/oc"); got != (store.Tokens{Input: 1340, Output: 240, CacheRead: 7700, CacheWrite: 300, CacheWrite1h: 0}) || sec != 180 {
 		t.Fatalf("opencode on the 26th: %+v, %ds active", got, sec)
 	}
 }
@@ -105,7 +106,7 @@ func ocMakeDB(t *testing.T, path string) *sql.DB {
 	root := "testdata/opencode/storage"
 	infos, _ := filepath.Glob(filepath.Join(root, "session", "*", "*.json"))
 	for _, p := range infos {
-		var i ocInfo
+		var i store.OcInfo
 		b, _ := os.ReadFile(p)
 		if err := json.Unmarshal(b, &i); err != nil {
 			t.Fatal(err)
@@ -181,7 +182,7 @@ func TestOpenCodeDB(t *testing.T) {
 		t.Fatalf("path %s", oc.Path)
 	}
 	s := statsAt(0, statsNow)
-	if got, sec := usageOn(s, "2026-09-26", "/work/oc"); got != (Tokens{1340, 240, 7700, 300, 0}) || sec != 180 {
+	if got, sec := usageOn(s, "2026-09-26", "/work/oc"); got != (store.Tokens{Input: 1340, Output: 240, CacheRead: 7700, CacheWrite: 300, CacheWrite1h: 0}) || sec != 180 {
 		t.Fatalf("opencode on the 26th: %+v, %ds active", got, sec)
 	}
 
@@ -189,7 +190,7 @@ func TestOpenCodeDB(t *testing.T) {
 	ocInsert(t, db, ocChild, "msg_0005", 1790416990000, 1790417000000,
 		`{"id":"msg_0005","role":"assistant","modelID":"claude-opus-5-5","tokens":{"input":1,"output":2,"reasoning":0,"cache":{"read":3,"write":4}},"time":{"created":1790416990000,"completed":1790417000000}}`)
 	oc = find(t, List(0), "opencode", ocMain)
-	if o := model(oc, "claude-opus-5-5"); o.Tokens != (Tokens{41, 62, 703, 304, 0}) {
+	if o := model(oc, "claude-opus-5-5"); o.Tokens != (store.Tokens{Input: 41, Output: 62, CacheRead: 703, CacheWrite: 304, CacheWrite1h: 0}) {
 		t.Fatalf("after a new reply: %+v", o)
 	}
 	if !oc.Last.Equal(at("2026-09-26T10:03:20Z")) {
@@ -217,10 +218,10 @@ func TestPi(t *testing.T) {
 	}
 	// a tool's model work and a compaction on the model in use, a usage
 	// entry on its own
-	if o := model(p, "claude-opus-5-5"); o.Tokens != (Tokens{110, 55, 1300, 200, 0}) || !o.Priced {
+	if o := model(p, "claude-opus-5-5"); o.Tokens != (store.Tokens{Input: 110, Output: 55, CacheRead: 1300, CacheWrite: 200, CacheWrite1h: 0}) || !o.Priced {
 		t.Fatalf("opus: %+v", o)
 	}
-	if o := model(p, "claude/claude-opus-5-5"); o.Tokens != (Tokens{60, 40, 500, 0, 0}) {
+	if o := model(p, "claude/claude-opus-5-5"); o.Tokens != (store.Tokens{Input: 60, Output: 40, CacheRead: 500, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("magpie's opus: %+v", o)
 	}
 	if !p.Start.Equal(at("2026-09-24T08:00:00Z")) || !p.Last.Equal(at("2026-09-24T08:04:00Z")) {
@@ -236,7 +237,7 @@ func TestPi(t *testing.T) {
 
 	// the fork: what it copied counted in the session it came from
 	f := find(t, ss, "pi", piFork)
-	if f.Tokens != (Tokens{7, 3, 0, 0, 0}) || f.Title != "Refactor the parser" {
+	if f.Tokens != (store.Tokens{Input: 7, Output: 3, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) || f.Title != "Refactor the parser" {
 		t.Fatalf("fork: %+v", f)
 	}
 	if !f.Start.Equal(at("2026-09-25T09:00:00Z")) || !f.Last.Equal(at("2026-09-25T09:00:20Z")) {
@@ -244,10 +245,10 @@ func TestPi(t *testing.T) {
 	}
 
 	s := statsAt(0, statsNow)
-	if got, sec := usageOn(s, "2026-09-24", "/work/pi"); got != (Tokens{170, 95, 1800, 200, 0}) || sec != 240 {
+	if got, sec := usageOn(s, "2026-09-24", "/work/pi"); got != (store.Tokens{Input: 170, Output: 95, CacheRead: 1800, CacheWrite: 200, CacheWrite1h: 0}) || sec != 240 {
 		t.Fatalf("pi on the 24th: %+v, %ds active", got, sec)
 	}
-	if got, sec := usageOn(s, "2026-09-25", "/work/pi"); got != (Tokens{7, 3, 0, 0, 0}) || sec != 20 {
+	if got, sec := usageOn(s, "2026-09-25", "/work/pi"); got != (store.Tokens{Input: 7, Output: 3, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) || sec != 20 {
 		t.Fatalf("pi on the 25th: %+v, %ds active", got, sec)
 	}
 }
@@ -354,7 +355,7 @@ func TestOpenCodeV2(t *testing.T) {
 		t.Fatalf("v2 session: %+v", oc)
 	}
 	s := statsAt(0, statsNow)
-	if got, sec := usageOn(s, "2026-09-26", "/work/oc"); got != (Tokens{1340, 240, 7700, 300, 0}) || sec != 180 {
+	if got, sec := usageOn(s, "2026-09-26", "/work/oc"); got != (store.Tokens{Input: 1340, Output: 240, CacheRead: 7700, CacheWrite: 300, CacheWrite1h: 0}) || sec != 180 {
 		t.Fatalf("opencode 2 on the 26th: %+v, %ds active", got, sec)
 	}
 
@@ -364,7 +365,7 @@ func TestOpenCodeV2(t *testing.T) {
 		t.Fatal(err)
 	}
 	oc = find(t, List(0), "opencode", ocMain)
-	if l := model(oc, "codex/gpt-6-luna"); l.Tokens != (Tokens{305, 61, 2000, 0, 0}) {
+	if l := model(oc, "codex/gpt-6-luna"); l.Tokens != (store.Tokens{Input: 305, Output: 61, CacheRead: 2000, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("luna after a compaction: %+v", l)
 	}
 

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Real Claude Code subagent lines (agent-<id>.jsonl), their words and ids
@@ -195,9 +197,9 @@ func TestSubagentParseWithoutItsTaskIsReadOnce(t *testing.T) {
 	sub := filepath.Join(claude, "projects", "-work-app", sid, "subagents", "agent-a1.jsonl")
 	writeFile(t, sub, ccHookLine(0))
 	List(0)
-	f := file{agent: "claude", path: sub}
+	f := store.File{Agent: "claude", Path: sub}
 	st := parsed(sub)
-	if st == nil || !st.more().TaskRead || ccStale(f, st) {
+	if st == nil || !st.More().TaskRead || ccStale(f, st) {
 		t.Fatalf("a parse of a subagent with no task is read again at each start: %+v", st)
 	}
 	old := *st

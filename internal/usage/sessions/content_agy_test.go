@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func agyStepAt(s string) time.Time {
@@ -33,7 +35,7 @@ func TestContentOfAgy(t *testing.T) {
 		t.Fatal(err)
 	}
 	Reset()
-	byMsg := map[string]Call{}
+	byMsg := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "agy" {
 			byMsg[c.Msg] = c
@@ -64,10 +66,10 @@ func TestContentOfAgy(t *testing.T) {
 		}
 	}
 	// a step the transcript has no more of says nothing of another's
-	if _, err := ContentOf(Call{Agent: "agy", Session: agyTwoTurns, Msg: "agy:" + agyTwoTurns + ":9"}); err == nil {
+	if _, err := ContentOf(store.Call{Agent: "agy", Session: agyTwoTurns, Msg: "agy:" + agyTwoTurns + ":9"}); err == nil {
 		t.Error("a step that isn't there")
 	}
-	if _, err := ContentOf(Call{Agent: "agy", Session: "gone", Msg: "agy:gone:1"}); err == nil {
+	if _, err := ContentOf(store.Call{Agent: "agy", Session: "gone", Msg: "agy:gone:1"}); err == nil {
 		t.Error("a conversation that isn't there")
 	}
 }
@@ -76,7 +78,7 @@ func TestContentOfAgy(t *testing.T) {
 // it, on what it said.
 func TestContentOfAgyModel(t *testing.T) {
 	putAgy(t)
-	c, err := ContentOf(Call{Agent: "agy", Session: agyTwoTurns, Msg: "agy:" + agyTwoTurns + ":1", Model: "gemini-4-argon"})
+	c, err := ContentOf(store.Call{Agent: "agy", Session: agyTwoTurns, Msg: "agy:" + agyTwoTurns + ":1", Model: "gemini-4-argon"})
 	if err != nil || len(c.Output) != 1 || c.Output[0].Model != "gemini-4-argon" || c.Input[0].Model != "" {
 		t.Fatalf("%+v %v", c, err)
 	}
@@ -88,22 +90,22 @@ func TestContentOfAgyModel(t *testing.T) {
 func TestFindAgyStep(t *testing.T) {
 	putAgy(t)
 	first := agyStepAt("2026-10-25T09:46:59Z") // agyTwoTurns' step 1; its step 4, the same counts, began 09:48:56
-	hi := Tokens{Input: 702, Output: 9, CacheRead: 300}
+	hi := store.Tokens{Input: 702, Output: 9, CacheRead: 300}
 	for _, w := range []struct {
 		name   string
 		end    time.Time
-		tokens Tokens
+		tokens store.Tokens
 		msg    string
 	}{
 		{"its step", first.Add(20 * time.Second), hi, "agy:" + agyTwoTurns + ":1"},
-		{"its step, the read counted in the step's input", first.Add(20 * time.Second), Tokens{Input: 402, Output: 9, CacheRead: 300}, "agy:" + agyTwoTurns + ":1"},
-		{"a cache write is input too", first.Add(20 * time.Second), Tokens{Input: 700, Output: 9, CacheRead: 300, CacheWrite: 2}, "agy:" + agyTwoTurns + ":1"},
+		{"its step, the read counted in the step's input", first.Add(20 * time.Second), store.Tokens{Input: 402, Output: 9, CacheRead: 300}, "agy:" + agyTwoTurns + ":1"},
+		{"a cache write is input too", first.Add(20 * time.Second), store.Tokens{Input: 700, Output: 9, CacheRead: 300, CacheWrite: 2}, "agy:" + agyTwoTurns + ":1"},
 		{"two steps of the same counts", first.Add(3 * time.Minute), hi, ""},
 		{"ended before the step began", first.Add(-3 * time.Second), hi, ""},
 		{"ended past the longest a step takes", agyStepAt("2026-10-25T09:48:56Z").Add(AgyStepLongest + time.Second), hi, ""},
-		{"other counts", first.Add(20 * time.Second), Tokens{Input: 702, Output: 10, CacheRead: 300}, ""},
-		{"two steps of one second", agyStepAt("2026-10-25T09:49:15Z").Add(5 * time.Second), Tokens{Input: 1500, Output: 50, CacheRead: 500}, ""},
-		{"none", first, Tokens{}, ""},
+		{"other counts", first.Add(20 * time.Second), store.Tokens{Input: 702, Output: 10, CacheRead: 300}, ""},
+		{"two steps of one second", agyStepAt("2026-10-25T09:49:15Z").Add(5 * time.Second), store.Tokens{Input: 1500, Output: 50, CacheRead: 500}, ""},
+		{"none", first, store.Tokens{}, ""},
 	} {
 		c, ok := FindAgyStep(w.end, w.tokens)
 		if ok != (w.msg != "") || c.Msg != w.msg {
@@ -117,7 +119,7 @@ func TestFindAgyStep(t *testing.T) {
 func TestContentOfQoder(t *testing.T) {
 	home := setupAgents(t)
 	copyTree(t, "testdata/qoder-1.1.89/qoder", filepath.Join(home, ".qoder"))
-	byMsg := map[string]Call{}
+	byMsg := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "qoder" {
 			byMsg[c.Msg] = c
@@ -146,7 +148,7 @@ func TestContentAgents(t *testing.T) {
 		}
 	}
 	setupCalls(t)
-	if _, err := ContentOf(Call{Agent: "kimi", File: "/nowhere.jsonl", To: 10}); err == nil {
+	if _, err := ContentOf(store.Call{Agent: "kimi", File: "/nowhere.jsonl", To: 10}); err == nil {
 		t.Error("kimi's call read as Claude Code's")
 	}
 }

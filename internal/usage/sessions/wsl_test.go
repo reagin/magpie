@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // wslSettle waits for the listing of the WSL distros under way, if any.
@@ -49,7 +51,7 @@ func wslDistro(t *testing.T) (home string, running *bool) {
 func TestWSLSessionsListed(t *testing.T) {
 	home, _ := wslDistro(t)
 	ss := List(0)
-	got := map[string]Session{}
+	got := map[string]store.Session{}
 	for _, s := range ss {
 		if s.WSL != "Ubuntu" || !strings.HasPrefix(s.Path, home) {
 			t.Fatalf("a session not from the distro: %+v", s)
@@ -62,7 +64,7 @@ func TestWSLSessionsListed(t *testing.T) {
 		}
 	}
 	cc := got["claude"]
-	if cc.ID != "11111111-2222-3333-4444-555555555555" || cc.Cwd != "/work/app" || cc.Tokens.zero() {
+	if cc.ID != "11111111-2222-3333-4444-555555555555" || cc.Cwd != "/work/app" || cc.Tokens.Zero() {
 		t.Fatalf("claude: %+v", cc)
 	}
 	want := `wsl.exe -d 'Ubuntu' --cd '/work/app' -e sh -lc 'exec ${SHELL:-sh} -lic ''claude --resume 11111111-2222-3333-4444-555555555555'''`
@@ -73,7 +75,7 @@ func TestWSLSessionsListed(t *testing.T) {
 		t.Fatalf("codex resume %q", r)
 	}
 	omp := got["omp"]
-	if omp.ID != "019a0000-0000-7000-8000-00000000000a" || omp.Cwd != "/work/omp" || omp.Title != "Port the parser to omp" || omp.Tokens.zero() {
+	if omp.ID != "019a0000-0000-7000-8000-00000000000a" || omp.Cwd != "/work/omp" || omp.Title != "Port the parser to omp" || omp.Tokens.Zero() {
 		t.Fatalf("omp: %+v", omp)
 	}
 	wantOmp := `wsl.exe -d 'Ubuntu' --cd '/work/omp' -e sh -lc 'exec ${SHELL:-sh} -lic ''omp --resume 019a0000-0000-7000-8000-00000000000a'''`
@@ -104,7 +106,7 @@ func TestWSLSessionsListed(t *testing.T) {
 	st := StatsFor(0)
 	var inStats, inDays bool
 	for _, s := range st.Sessions {
-		inStats = inStats || (s.Key == "omp:"+omp.ID && !s.Tokens.zero())
+		inStats = inStats || (s.Key == "omp:"+omp.ID && !s.Tokens.Zero())
 	}
 	for _, d := range st.Days {
 		for _, u := range d.Usage {
@@ -251,7 +253,7 @@ func TestWSLOmpProfiles(t *testing.T) {
 				}
 			}
 			st := StatsFor(0)
-			var usage Tokens
+			var usage store.Tokens
 			for _, s := range st.Sessions {
 				if s.Key == "omp:"+ompMain {
 					usage = s.Tokens
@@ -302,7 +304,7 @@ func TestWSLStoppedDistroKept(t *testing.T) {
 			t.Fatalf("pass %d: want the 7 sessions as last read, got %+v", i, ss)
 		}
 		for _, s := range ss {
-			if s.WSL != "Ubuntu" || s.Tokens.zero() || s.Resume == "" {
+			if s.WSL != "Ubuntu" || s.Tokens.Zero() || s.Resume == "" {
 				t.Fatalf("pass %d: %+v", i, s)
 			}
 		}
@@ -325,7 +327,7 @@ func TestWSLStoppedSinceNotOpened(t *testing.T) {
 	}
 	wslSettle()
 	project := filepath.Join(home, ".claude", "projects", "-work-app")
-	var before Session
+	var before store.Session
 	for _, s := range List(0) {
 		if s.Agent == "claude" && s.ID == "11111111-2222-3333-4444-555555555555" {
 			before = s

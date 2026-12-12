@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ZCode's calls: the same OpenCode tables its reader uses (zcode.go), one
@@ -34,11 +36,11 @@ import (
 var zcCallList struct {
 	sync.Mutex
 	stamp string
-	files []file
+	files []store.File
 }
 
 // zcodeCallFiles are ZCode's sessions as call sources.
-func zcodeCallFiles() []file {
+func zcodeCallFiles() []store.File {
 	if !Reads("zcode") {
 		return nil
 	}
@@ -50,43 +52,43 @@ func zcodeCallFiles() []file {
 	zcCallList.Lock()
 	defer zcCallList.Unlock()
 	if stamp != "" && stamp == zcCallList.stamp {
-		return append([]file(nil), zcCallList.files...)
+		return append([]store.File(nil), zcCallList.files...)
 	}
-	var out []file
+	var out []store.File
 	withOCCallDB(path, func(db *sql.DB) {
 		out = openCodeDBFilesIn("zcode", path, db, "COUNT(m.id) + COALESCE(SUM(m.time_updated), 0)")
 	})
 	for i := range out {
-		out[i].w().oc = nil // the handle is not kept; a read opens it again
+		out[i].W().Oc = nil // the handle is not kept; a read opens it again
 	}
 	zcCallList.stamp, zcCallList.files = stamp, out
-	return append([]file(nil), out...)
+	return append([]store.File(nil), out...)
 }
 
 // readZCodeCalls reads a session's calls whole, as readOpenCodeCalls does.
 // ZCode is OpenCode's tables with a title source of its own, so its store is
 // zcDB: the model id is modelId or the older modelID, and its tokens the AI
 // SDK's.
-func readZCodeCalls(f file) (*callFile, bool) {
-	st := &callFile{Agent: "zcode", Path: f.path, Session: strings.TrimPrefix(f.key, "zcode:")}
-	i := strings.LastIndex(f.path, "#")
+func readZCodeCalls(f store.File) (*callFile, bool) {
+	st := &callFile{Agent: "zcode", Path: f.Path, Session: strings.TrimPrefix(f.Key, "zcode:")}
+	i := strings.LastIndex(f.Path, "#")
 	if i < 0 {
 		return st, false
 	}
-	path, sid := f.path[:i], f.path[i+1:]
-	var info ocInfo
+	path, sid := f.Path[:i], f.Path[i+1:]
+	var info store.OcInfo
 	var msgs [][]byte
 	var copies []bool
 	if !withOCCallDB(path, func(db *sql.DB) {
-		var store ocStore = zcDB{ocDB{db}}
+		var store store.OcStore = zcDB{ocDB{db}}
 		if ocHasTable(db, "session_v2") {
 			var n int
 			if db.QueryRow(`SELECT COUNT(*) FROM session_v2 WHERE id = ?`, sid).Scan(&n) == nil && n > 0 {
 				store = ocV2DB{db}
 			}
 		}
-		info, _ = store.info(sid)
-		msgs = store.messages(sid)
+		info, _ = store.Info(sid)
+		msgs = store.Messages(sid)
 		// a copy of a message still in the database (zcDB.copied): the
 		// original's session counts its call. Marked by row, not by id: a
 		// row's id is in its own column and not in its data, so every

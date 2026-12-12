@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Antigravity CLI's (agy's) calls (#2097, parkavenue9639: a call agy made
@@ -120,17 +121,17 @@ func agyDataDirs() []string { return append(agySessionDirs(), agyCallOnlyDirs().
 // folder agy keeps them in (agyDataDirs). A file's size and time take in
 // its conversation's database and write-ahead log, so a model agy writes
 // there after the step is read still reads the calls again.
-func agyCallFiles() []file {
+func agyCallFiles() []store.File {
 	if !Reads("agy") {
 		return nil
 	}
-	var out []file
+	var out []store.File
 	for i, d := range agySessionDirs() {
 		fs := agyTranscripts(d)
 		if i > 0 {
 			prefix := cindyAgyPrefix(d)
 			for j := range fs {
-				fs[j].key = "agy:" + prefix + strings.TrimPrefix(fs[j].key, "agy:")
+				fs[j].Key = "agy:" + prefix + strings.TrimPrefix(fs[j].Key, "agy:")
 			}
 		}
 		out = append(out, fs...)
@@ -146,12 +147,12 @@ func agyCallFiles() []file {
 
 // agyCallStat adds the transcript f's conversation database and its
 // write-ahead log to f's size and time, as a call source.
-func agyCallStat(f *file) {
-	for _, p := range agyDBFiles(f.path) {
+func agyCallStat(f *store.File) {
+	for _, p := range agyDBFiles(f.Path) {
 		if fi, err := os.Stat(p); err == nil {
-			f.size += fi.Size()
-			if fi.ModTime().After(f.mod.Time()) {
-				f.mod = modOf(fi.ModTime())
+			f.Size += fi.Size()
+			if fi.ModTime().After(f.Mod.Time()) {
+				f.Mod = store.ModOf(fi.ModTime())
 			}
 		}
 	}
@@ -299,13 +300,13 @@ var agyTokens = []byte(`"output_tokens"`)
 
 // readAgyCalls reads a transcript whole: agy may write a step's line again
 // as it finishes, and a step is counted once by its index.
-func readAgyCalls(f file) (*callFile, bool) {
-	r, err := os.Open(f.path)
+func readAgyCalls(f store.File) (*callFile, bool) {
+	r, err := os.Open(f.Path)
 	if err != nil {
-		return &callFile{Path: f.path, Agent: "agy"}, false
+		return &callFile{Path: f.Path, Agent: "agy"}, false
 	}
 	defer r.Close()
-	st := &callFile{Agent: "agy", Path: f.path, Session: strings.TrimPrefix(f.key, "agy:")}
+	st := &callFile{Agent: "agy", Path: f.Path, Session: strings.TrimPrefix(f.Key, "agy:")}
 	at := map[int]int{} // a step's index → its call in st.Calls
 	br := bufio.NewReaderSize(r, scanBuffer(r, 0))
 	for {
@@ -332,7 +333,7 @@ func readAgyCalls(f file) (*callFile, bool) {
 		}
 	}
 	if len(at) > 0 {
-		models, times := agyStepsOf(agyConversationDB(f.path))
+		models, times := agyStepsOf(agyConversationDB(f.Path))
 		for step, i := range at {
 			if models != nil {
 				st.Calls[i].Model = models[step]
@@ -345,20 +346,20 @@ func readAgyCalls(f file) (*callFile, bool) {
 }
 
 // agyCall is a model's step as a call.
-func agyCall(st *callFile, s agyStep) (Call, bool) {
+func agyCall(st *callFile, s agyStep) (store.Call, bool) {
 	if s.Source != "MODEL" || s.Step == nil || s.Input == nil || s.Output == nil {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	t, err := time.Parse(time.RFC3339, s.CreatedAt)
 	if err != nil {
-		return Call{}, false
+		return store.Call{}, false
 	}
-	c := Call{Agent: "agy", Time: t, Session: st.Session, File: st.Path, Tokens: Tokens{Input: *s.Input, Output: *s.Output}}
+	c := store.Call{Agent: "agy", Time: t, Session: st.Session, File: st.Path, Tokens: store.Tokens{Input: *s.Input, Output: *s.Output}}
 	if s.CacheRead != nil {
 		c.CacheRead = *s.CacheRead
 	}
-	if c.Tokens.zero() {
-		return Call{}, false
+	if c.Tokens.Zero() {
+		return store.Call{}, false
 	}
 	c.Msg = st.str("agy:" + st.Session + ":" + strconv.Itoa(*s.Step))
 	return c, true

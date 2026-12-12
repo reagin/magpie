@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TestCallParseVersionRaiseReadsThatAgentAlone: raising callCacheVersion
@@ -38,8 +40,8 @@ func TestCallParseVersionRaiseReadsThatAgentAlone(t *testing.T) {
 		scans = map[string]int{}
 		return out
 	}
-	read := func() map[string][]Call {
-		out := map[string][]Call{}
+	read := func() map[string][]store.Call {
+		out := map[string][]store.Call{}
 		for _, s := range CallSources() {
 			out[s.Path] = ReadCallSource(s)
 		}

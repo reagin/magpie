@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func enableGatewayRecording(b *testing.B) {
@@ -33,7 +35,7 @@ func BenchmarkGatewayTitlerWarm(b *testing.B) {
 			Agent:   "pi",
 			Session: id,
 			Time:    now.Add(-time.Duration(i) * time.Second),
-			Input:   []Part{{Role: "user", Kind: "text", Text: fmt.Sprintf("Refactor module %d parser", i)}},
+			Input:   []store.Part{{Role: "user", Kind: "text", Text: fmt.Sprintf("Refactor module %d parser", i)}},
 		}); err != nil {
 			b.Fatal(err)
 		}
@@ -66,8 +68,8 @@ func BenchmarkSearchGatewayMiss(b *testing.B) {
 			Agent:   "pi",
 			Session: "ses_big",
 			Time:    now.Add(time.Duration(i) * time.Second),
-			Input:   []Part{{Role: "user", Kind: "text", Text: fmt.Sprintf("turn %d: %s", i, body)}},
-			Output:  []Part{{Role: "assistant", Kind: "text", Text: fmt.Sprintf("reply %d: %s", i, body)}},
+			Input:   []store.Part{{Role: "user", Kind: "text", Text: fmt.Sprintf("turn %d: %s", i, body)}},
+			Output:  []store.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprintf("reply %d: %s", i, body)}},
 		}); err != nil {
 			b.Fatal(err)
 		}
@@ -144,9 +146,9 @@ func BenchmarkAlmaFilesWithUsage(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		mu.Lock()
+		store.Mu.Lock()
 		got := almaFiles()
-		mu.Unlock()
+		store.Mu.Unlock()
 		if len(got) != threads {
 			b.Fatalf("got %d, want %d", len(got), threads)
 		}
@@ -195,7 +197,7 @@ func BenchmarkZCodeTitleStamps(b *testing.B) {
 	`)
 	tx, _ := db.Begin()
 	const n = 250
-	files := make([]file, n)
+	files := make([]store.File, n)
 	want := make(map[string]bool, n)
 	for i := range n {
 		sid := fmt.Sprintf("s_%04d", i)
@@ -204,7 +206,7 @@ func BenchmarkZCodeTitleStamps(b *testing.B) {
 			tx.Exec(`INSERT INTO message VALUES(?, ?, ?, '{}')`, fmt.Sprintf("m_%d_%d", i, j), sid, int64(1700000000000+j*1000))
 		}
 		key := "zcode:" + sid
-		files[i] = file{agent: "zcode", key: key, path: p + "#" + sid, mod: modOf(ms(1700000000000)), more: &fileMore{sid: sid, oc: zcDB{ocDB{db}}}}
+		files[i] = store.File{Agent: "zcode", Key: key, Path: p + "#" + sid, Mod: store.ModOf(ms(1700000000000)), More: &store.FileMore{SID: sid, Oc: zcDB{ocDB{db}}}}
 		want[key] = true
 	}
 	tx.Commit()
@@ -212,8 +214,8 @@ func BenchmarkZCodeTitleStamps(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		out := zcodeTitleStamps(files, want)
-		if len(out) != n || out[0].size != 4 {
-			b.Fatalf("unexpected out: len=%d size=%d", len(out), out[0].size)
+		if len(out) != n || out[0].Size != 4 {
+			b.Fatalf("unexpected out: len=%d size=%d", len(out), out[0].Size)
 		}
 	}
 }
@@ -243,7 +245,7 @@ func BenchmarkZCodeTranscriptRows(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		cnt := 0
-		if err := zcodeTranscriptRows(zc, "s1", func(bool, Part) bool { cnt++; return true }); err != nil || cnt != msgs*2 {
+		if err := zcodeTranscriptRows(zc, "s1", func(bool, store.Part) bool { cnt++; return true }); err != nil || cnt != msgs*2 {
 			b.Fatalf("cnt=%d err=%v", cnt, err)
 		}
 	}
@@ -324,14 +326,14 @@ func BenchmarkHermesFiles(b *testing.B) {
 func BenchmarkCallFrameCodec(b *testing.B) {
 	st := &callFile{Path: "/tmp/codex.jsonl", Agent: "codex", Size: 1 << 20, Mod: 1700000000, Off: 1 << 20, Session: "s1", Began: map[string]time.Time{}}
 	for i := range 2000 {
-		st.Calls = append(st.Calls, Call{
+		st.Calls = append(st.Calls, store.Call{
 			ResponseID: fmt.Sprintf("resp_%d", i),
 			Time:       time.Unix(1700000000+int64(i), 0).UTC(),
 			Agent:      "codex",
 			Session:    "s1",
 			ThreadID:   "th1",
 			Model:      "gpt-5.4",
-			Tokens:     Tokens{Input: 1000 + i, Output: 100, CacheRead: 500, CacheWrite: 50},
+			Tokens:     store.Tokens{Input: 1000 + i, Output: 100, CacheRead: 500, CacheWrite: 50},
 			Reasoning:  20,
 			Effort:     "high",
 			Upstream:   "openai",

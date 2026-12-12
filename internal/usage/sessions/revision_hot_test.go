@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The session being written keeps its window beside larger ones idle for a
@@ -17,16 +19,16 @@ import (
 func TestWrittenWindowOutranksLargerIdle(t *testing.T) {
 	now := time.Now()
 	var pool []revisionCandidate
-	for i := 0; i < revisionFiles; i++ {
-		pool = append(pool, revisionCandidate{path: fmt.Sprint("idle-", i), mod: now.Add(-23 * time.Minute).UnixNano(), size: 700 << 20, weight: claudeRevisionEntries, bounded: true})
+	for i := 0; i < store.RevisionFiles; i++ {
+		pool = append(pool, revisionCandidate{path: fmt.Sprint("idle-", i), mod: now.Add(-23 * time.Minute).UnixNano(), size: 700 << 20, weight: store.ClaudeRevisionEntries, bounded: true})
 	}
-	pool = append(pool, revisionCandidate{path: "written", mod: now.Add(-2 * time.Second).UnixNano(), size: 109 << 20, weight: claudeRevisionEntries, bounded: true})
-	if keep := retainedRevisions(pool, now); !keep["written"] || len(keep) != revisionFiles {
+	pool = append(pool, revisionCandidate{path: "written", mod: now.Add(-2 * time.Second).UnixNano(), size: 109 << 20, weight: store.ClaudeRevisionEntries, bounded: true})
+	if keep := retainedRevisions(pool, now); !keep["written"] || len(keep) != store.RevisionFiles {
 		t.Fatal("larger idle sessions displaced the one being written", keep)
 	}
 }
 
-// idleBeside writes revisionFiles Claude sessions of idleLines lines each,
+// idleBeside writes store.RevisionFiles Claude sessions of idleLines lines each,
 // last changed 40 minutes ago, and one of activeLines lines changed now,
 // whose path it returns.
 func idleBeside(t testing.TB, d callDirs, idleLines, activeLines int) string {
@@ -38,7 +40,7 @@ func idleBeside(t testing.TB, d callDirs, idleLines, activeLines int) string {
 		}
 		var b strings.Builder
 		for i := 0; i < n; i++ {
-			b.Write(claudeUsageLine(at.Add(time.Duration(i)*time.Millisecond), fmt.Sprint(prefix, i), "", "m", Tokens{Input: 1, Output: 2}, text, true))
+			b.Write(claudeUsageLine(at.Add(time.Duration(i)*time.Millisecond), fmt.Sprint(prefix, i), "", "m", store.Tokens{Input: 1, Output: 2}, text, true))
 			b.WriteByte('\n')
 		}
 		if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
@@ -46,7 +48,7 @@ func idleBeside(t testing.TB, d callDirs, idleLines, activeLines int) string {
 		}
 	}
 	idle := time.Now().Add(-40 * time.Minute)
-	for i := 0; i < revisionFiles; i++ {
+	for i := 0; i < store.RevisionFiles; i++ {
 		p := filepath.Join(d.claude, "projects", "fixture", fmt.Sprintf("idle-%d.jsonl", i))
 		write(p, fmt.Sprint("idle", i, "-"), idleLines)
 		if err := os.Chtimes(p, idle, idle); err != nil {
@@ -85,7 +87,7 @@ func TestWrittenSessionResumesBesideLargerIdle(t *testing.T) {
 			}
 			t.Cleanup(func() { scanHook = nil })
 			for i := 0; i < 3; i++ {
-				appendText(t, active, string(claudeUsageLine(time.Now().UTC(), fmt.Sprint("new-", i), "", "m", Tokens{Input: 1, Output: 2}, "", true))+"\n")
+				appendText(t, active, string(claudeUsageLine(time.Now().UTC(), fmt.Sprint("new-", i), "", "m", store.Tokens{Input: 1, Output: 2}, "", true))+"\n")
 				read()
 			}
 			mu.Lock()
@@ -98,7 +100,7 @@ func TestWrittenSessionResumesBesideLargerIdle(t *testing.T) {
 					t.Fatal("the written session was read again from its first line", from)
 				}
 			}
-			if got := cache[active].Models.of("m"); got != (Tokens{Input: 19, Output: 38}) {
+			if got := store.Cache[active].Models.Of("m"); got != (store.Tokens{Input: 19, Output: 38}) {
 				t.Fatal(got)
 			}
 		})
@@ -129,7 +131,7 @@ func BenchmarkWrittenSessionAmongIdle(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		f.Write(append(claudeUsageLine(time.Now().UTC(), fmt.Sprint("new-", i), "", "m", Tokens{Input: 1, Output: 2}, "", true), '\n'))
+		f.Write(append(claudeUsageLine(time.Now().UTC(), fmt.Sprint("new-", i), "", "m", store.Tokens{Input: 1, Output: 2}, "", true), '\n'))
 		f.Close()
 		List(0)
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Devin CLI's calls (aohan0905 on X: Usage counted none of them). Devin's
@@ -63,21 +64,21 @@ var devinCallList struct {
 
 type devinListing struct {
 	stamp string
-	files []file
+	files []store.File
 }
 
 // devinCallFiles are Devin's sessions as call sources: a folder store's
 // log.jsonl, or a database's session as db#id. A session in both stores is
 // listed once, from the one written to last.
-func devinCallFiles() []file {
+func devinCallFiles() []store.File {
 	if !Reads("devin") {
 		return nil
 	}
-	var out []file
+	var out []store.File
 	at := map[string]int{} // a session's id → its file in out
-	put := func(id string, f file) {
+	put := func(id string, f store.File) {
 		if i, ok := at[id]; ok {
-			if f.mod > out[i].mod {
+			if f.Mod > out[i].Mod {
 				out[i] = f
 			}
 			return
@@ -96,17 +97,17 @@ func devinCallFiles() []file {
 			if err != nil || fi.IsDir() {
 				continue
 			}
-			put(e.Name(), file{agent: "devin", key: "devin:" + e.Name(), path: p, main: true, size: fi.Size(), mod: modOf(fi.ModTime())})
+			put(e.Name(), store.File{Agent: "devin", Key: "devin:" + e.Name(), Path: p, Main: true, Size: fi.Size(), Mod: store.ModOf(fi.ModTime())})
 		}
 		for _, f := range devinDBFiles(filepath.Join(dir, "sessions.db")) {
-			put(strings.TrimPrefix(f.key, "devin:"), f)
+			put(strings.TrimPrefix(f.Key, "devin:"), f)
 		}
 	}
 	return out
 }
 
 // devinDBFiles are a sessions.db's sessions, as db#id.
-func devinDBFiles(path string) []file {
+func devinDBFiles(path string) []store.File {
 	if !fileExists(path) {
 		return nil
 	}
@@ -114,9 +115,9 @@ func devinDBFiles(path string) []file {
 	devinCallList.Lock()
 	defer devinCallList.Unlock()
 	if l, ok := devinCallList.m[path]; ok && stamp != "" && l.stamp == stamp {
-		return append([]file(nil), l.files...)
+		return append([]store.File(nil), l.files...)
 	}
-	var out []file
+	var out []store.File
 	ok := withOCCallDB(path, func(db *sql.DB) {
 		rows, err := db.Query(`SELECT s.id, s.last_activity_at, COUNT(m.row_id), COALESCE(MAX(m.row_id), 0)
 			FROM sessions s LEFT JOIN message_nodes m ON m.session_id = s.id GROUP BY s.id`)
@@ -132,7 +133,7 @@ func devinDBFiles(path string) []file {
 			}
 			// a message added or taken away changes the size, as a line
 			// added to a file does
-			out = append(out, file{agent: "devin", key: "devin:" + id, path: path + "#" + id, main: true, size: n<<32 | top, mod: modOf(time.Unix(last, 0))})
+			out = append(out, store.File{Agent: "devin", Key: "devin:" + id, Path: path + "#" + id, Main: true, Size: n<<32 | top, Mod: store.ModOf(time.Unix(last, 0))})
 		}
 	})
 	if !ok {
@@ -142,7 +143,7 @@ func devinDBFiles(path string) []file {
 		devinCallList.m = map[string]devinListing{}
 	}
 	devinCallList.m[path] = devinListing{stamp, out}
-	return append([]file(nil), out...)
+	return append([]store.File(nil), out...)
 }
 
 // devinMessage is a chat_message as Devin writes it, the fields a call needs.
@@ -165,12 +166,12 @@ type devinMessage struct {
 
 // readDevinCalls reads a session's calls whole, from its log.jsonl or its
 // rows of sessions.db.
-func readDevinCalls(f file) (*callFile, bool) {
-	st := &callFile{Agent: "devin", Path: f.path, Session: strings.TrimPrefix(f.key, "devin:")}
+func readDevinCalls(f store.File) (*callFile, bool) {
+	st := &callFile{Agent: "devin", Path: f.Path, Session: strings.TrimPrefix(f.Key, "devin:")}
 	var cwd string
 	var msgs [][]byte
-	if i := strings.LastIndex(f.path, "#"); i >= 0 && !strings.HasSuffix(f.path, ".jsonl") {
-		path, sid := f.path[:i], f.path[i+1:]
+	if i := strings.LastIndex(f.Path, "#"); i >= 0 && !strings.HasSuffix(f.Path, ".jsonl") {
+		path, sid := f.Path[:i], f.Path[i+1:]
 		if st.Session == "" {
 			st.Session = sid
 		}
@@ -194,17 +195,17 @@ func readDevinCalls(f file) (*callFile, bool) {
 		}
 	} else {
 		var ok bool
-		if msgs, ok = devinLogMessages(f.path, devinRequest); !ok {
+		if msgs, ok = devinLogMessages(f.Path, devinRequest); !ok {
 			return st, false
 		}
 		var meta struct {
 			Cwd string `json:"working_directory"`
 		}
-		if b, err := os.ReadFile(filepath.Join(filepath.Dir(f.path), "meta.json")); err == nil && json.Unmarshal(b, &meta) == nil {
+		if b, err := os.ReadFile(filepath.Join(filepath.Dir(f.Path), "meta.json")); err == nil && json.Unmarshal(b, &meta) == nil {
 			cwd = meta.Cwd
 		}
 		if st.Session == "" {
-			st.Session = filepath.Base(filepath.Dir(f.path))
+			st.Session = filepath.Base(filepath.Dir(f.Path))
 		}
 	}
 	seen := map[string]bool{}
@@ -263,26 +264,26 @@ func devinLogMessages(path string, need []byte) ([][]byte, bool) {
 
 // devinCall is an assistant message as a call; one with no metrics (a
 // message Devin made itself) is none.
-func devinCall(st *callFile, m devinMessage) (Call, bool) {
+func devinCall(st *callFile, m devinMessage) (store.Call, bool) {
 	md := m.Metadata
 	if m.Role != "assistant" || md.RequestID == "" || md.Metrics == nil || md.Metrics.Input == nil || md.Metrics.Output == nil {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	t, err := time.Parse(time.RFC3339Nano, md.CreatedAt)
 	if err != nil {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	model, effort := devin.ModelEffort(md.Model)
-	c := Call{Agent: "devin", Time: t, Session: st.Session, Model: st.str(model), Effort: st.str(effort),
-		Tokens: Tokens{Input: *md.Metrics.Input, Output: *md.Metrics.Output}}
+	c := store.Call{Agent: "devin", Time: t, Session: st.Session, Model: st.str(model), Effort: st.str(effort),
+		Tokens: store.Tokens{Input: *md.Metrics.Input, Output: *md.Metrics.Output}}
 	if p := md.Metrics.CacheRead; p != nil {
 		c.CacheRead = *p
 	}
 	if p := md.Metrics.CacheWrite; p != nil {
 		c.CacheWrite = *p
 	}
-	if c.Tokens.zero() {
-		return Call{}, false
+	if c.Tokens.Zero() {
+		return store.Call{}, false
 	}
 	if p := md.Metrics.TTFT; p != nil {
 		c.TTFT = *p

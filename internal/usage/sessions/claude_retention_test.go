@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestQoderUsageAfterWindowLoss(t *testing.T) {
@@ -17,7 +19,7 @@ func TestQoderUsageAfterWindowLoss(t *testing.T) {
 				setupCalls(t)
 				path := filepath.Join(QoderDir(agent), "projects", "fixture", "session.jsonl")
 				at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-				writeLines(t, path, string(claudeUsageLine(at, "a", "r", "m", Tokens{Input: 100, Output: 1}, "", true)))
+				writeLines(t, path, string(claudeUsageLine(at, "a", "r", "m", store.Tokens{Input: 100, Output: 1}, "", true)))
 				List(0)
 				if restart {
 					// A sessions.json from before the window was kept (#3493).
@@ -42,18 +44,18 @@ func TestQoderUsageAfterWindowLoss(t *testing.T) {
 					Reset()
 					List(0)
 				} else {
-					for i := 0; i < revisionFiles; i++ {
+					for i := 0; i < store.RevisionFiles; i++ {
 						p := filepath.Join(filepath.Dir(path), fmt.Sprintf("other-%d.jsonl", i))
-						writeLines(t, p, string(claudeUsageLine(at, "other", "", "m", Tokens{Output: 1}, `[{"type":"text","text":"`+strings.Repeat("x", 512)+`"}]`, true)))
+						writeLines(t, p, string(claudeUsageLine(at, "other", "", "m", store.Tokens{Output: 1}, `[{"type":"text","text":"`+strings.Repeat("x", 512)+`"}]`, true)))
 					}
 					List(0)
 				}
-				if cache[path].Claude != nil {
+				if store.Cache[path].Claude != nil {
 					t.Fatal("test did not lose its revision window")
 				}
-				appendText(t, path, string(claudeUsageLine(at.Add(time.Second), "a", "r", "m", Tokens{Input: 100, Output: 50}, "", true))+"\n")
+				appendText(t, path, string(claudeUsageLine(at.Add(time.Second), "a", "r", "m", store.Tokens{Input: 100, Output: 50}, "", true))+"\n")
 				List(0)
-				if got := cache[path].Models.of("m"); got != (Tokens{Input: 100, Output: 50}) {
+				if got := store.Cache[path].Models.Of("m"); got != (store.Tokens{Input: 100, Output: 50}) {
 					t.Fatalf("after window loss: %+v, want input=100 output=50", got)
 				}
 			})
@@ -69,7 +71,7 @@ func TestClaudeLargeWindowSurvivesIdleAndSmallFiles(t *testing.T) {
 			at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 			lines := make([]string, 4000)
 			for i := range lines {
-				lines[i] = string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "", "m", Tokens{Input: 1, Output: 2}, "", true))
+				lines[i] = string(claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "", "m", store.Tokens{Input: 1, Output: 2}, "", true))
 			}
 			writeLines(t, path, lines...)
 			read := func() {
@@ -87,18 +89,18 @@ func TestClaudeLargeWindowSurvivesIdleAndSmallFiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snapshot := cache[path]
-			snapshot.own().Named = "must resume this summary"
+			snapshot := store.Cache[path]
+			snapshot.Own().Named = "must resume this summary"
 			// Cross the old hard cutoff without sleeping. The cutoff used source
 			// mtime, so advancing only the eviction clock reproduces idle expiry.
 			later := time.Now().Add(2 * revisionIdle)
-			mu.Lock()
+			store.Mu.Lock()
 			trimSummaryRevisions(later)
-			mu.Unlock()
+			store.Mu.Unlock()
 			callsMu.Lock()
 			trimCallRevisions(later)
 			callsMu.Unlock()
-			if cache[path].Claude == nil {
+			if store.Cache[path].Claude == nil {
 				t.Fatal("idle cutoff discarded the large window")
 			}
 			if sourceReader {
@@ -109,20 +111,20 @@ func TestClaudeLargeWindowSurvivesIdleAndSmallFiles(t *testing.T) {
 				t.Fatal("idle cutoff discarded calls window")
 			}
 			// Eight newer, cheaper files must not evict the expensive source.
-			for i := 0; i < revisionFiles; i++ {
+			for i := 0; i < store.RevisionFiles; i++ {
 				p := filepath.Join(filepath.Dir(path), fmt.Sprintf("small-%d.jsonl", i))
-				writeLines(t, p, string(claudeUsageLine(at, "small-"+fmt.Sprint(i), "", "m", Tokens{Output: 1}, "", true)))
+				writeLines(t, p, string(claudeUsageLine(at, "small-"+fmt.Sprint(i), "", "m", store.Tokens{Output: 1}, "", true)))
 			}
 			read()
-			if cache[path].Claude == nil {
+			if store.Cache[path].Claude == nil {
 				t.Fatal("eight newer small files evicted the large summary")
 			}
-			appendText(t, path, string(claudeUsageLine(at.Add(time.Hour), "new", "", "m", Tokens{Input: 1, Output: 2}, "", true))+"\n")
+			appendText(t, path, string(claudeUsageLine(at.Add(time.Hour), "new", "", "m", store.Tokens{Input: 1, Output: 2}, "", true))+"\n")
 			read()
-			if cache[path].more().Named != "must resume this summary" {
+			if store.Cache[path].More().Named != "must resume this summary" {
 				t.Fatal("summary reparsed the large prefix")
 			}
-			if got := cache[path].Models.of("m"); got != (Tokens{Input: 4001, Output: 8002}) {
+			if got := store.Cache[path].Models.Of("m"); got != (store.Tokens{Input: 4001, Output: 8002}) {
 				t.Fatal(got)
 			}
 			after, err := os.Stat(callCachePath(path))
@@ -136,30 +138,30 @@ func TestClaudeLargeWindowSurvivesIdleAndSmallFiles(t *testing.T) {
 				t.Fatal("eviction changed a published snapshot")
 			}
 			n, weight := 0, 0
-			for _, s := range cache {
+			for _, s := range store.Cache {
 				if s.Claude != nil {
 					n++
-					weight += s.Claude.weight()
+					weight += s.Claude.Weight()
 				}
 			}
-			if n > revisionFiles || weight > revisionEntries {
+			if n > store.RevisionFiles || weight > store.RevisionEntries {
 				t.Fatalf("summary windows: files=%d weight=%d", n, weight)
 			}
 			n, weight = 0, 0
 			for _, s := range callCache {
 				if s.Claude != nil {
 					n++
-					weight += s.Claude.weight()
+					weight += s.Claude.Weight()
 				}
 			}
-			if n > revisionFiles || weight > revisionEntries {
+			if n > store.RevisionFiles || weight > store.RevisionEntries {
 				t.Fatalf("call windows: files=%d weight=%d", n, weight)
 			}
 			weight = 0
 			for _, c := range callContinuations {
 				weight += c.state.revisionWeight()
 			}
-			if len(callContinuations) > revisionFiles || weight > revisionEntries {
+			if len(callContinuations) > store.RevisionFiles || weight > store.RevisionEntries {
 				t.Fatalf("continuation windows: files=%d weight=%d", len(callContinuations), weight)
 			}
 
@@ -171,17 +173,17 @@ func TestClaudeWindowReservationsAndRemoval(t *testing.T) {
 	d := setupCalls(t)
 	path := filepath.Join(d.claude, "projects", "fixture", "small.jsonl")
 	now := time.Now()
-	writeLines(t, path, string(claudeUsageLine(now, "a", "r", "m", Tokens{Output: 1}, "", true)))
+	writeLines(t, path, string(claudeUsageLine(now, "a", "r", "m", store.Tokens{Output: 1}, "", true)))
 	List(0)
 	// Unchanged large summaries loaded from disk have no window to retain.
 	// They must not reserve slots that stop a smaller active file continuing.
-	for i := 0; i < revisionFiles; i++ {
-		cache[fmt.Sprint("disk-only-", i)] = &state{Size: 1 << 30}
+	for i := 0; i < store.RevisionFiles; i++ {
+		store.Cache[fmt.Sprint("disk-only-", i)] = &store.State{Size: 1 << 30}
 	}
-	cache[path] = cache[path].withoutRevisions()
+	store.Cache[path] = store.Cache[path].WithoutRevisions()
 	// An additional Claude-compatible source uses the same default dispatch;
 	// retention must not carry a second hard-coded list of agent names.
-	windows := summaryRevisionWindows([]file{{path: path, agent: "claude-compatible", size: 1024, mod: modOf(now)}}, now)
+	windows := summaryRevisionWindows([]store.File{{Path: path, Agent: "claude-compatible", Size: 1024, Mod: store.ModOf(now)}}, now)
 	if !windows[path] || len(windows) != 1 {
 		t.Fatal("disk-only summaries reserved phantom slots", windows)
 	}

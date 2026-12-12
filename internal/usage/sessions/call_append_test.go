@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestCallFramesAppendPatchAndRecover(t *testing.T) {
@@ -93,10 +95,10 @@ func TestAbandonedCallTempsAndLRU(t *testing.T) {
 	callsMu.Lock()
 	defer callsMu.Unlock()
 	for i := 0; i < maxKeptFiles; i++ {
-		keepCalls(fmt.Sprint(i), &callFile{Calls: []Call{{}}})
+		keepCalls(fmt.Sprint(i), &callFile{Calls: []store.Call{{}}})
 	}
 	keepCalls("0", callCache["0"])
-	keepCalls("next", &callFile{Calls: []Call{{}}})
+	keepCalls("next", &callFile{Calls: []store.Call{{}}})
 	if callCache["0"] == nil || callCache["1"] != nil {
 		t.Fatal("cache evicts recent entry instead of least recent")
 	}
@@ -152,7 +154,7 @@ func TestCodexAppendAfterShardReload(t *testing.T) {
 	writeLines(t, path, `{"type":"session_meta","payload":{"id":"s"}}`,
 		`{"type":"turn_context","payload":{"model":"gpt-6-astra"}}`,
 		tokenCountLine(1, cxUse(100, 20, 0, 10, 2), cxUse(100, 20, 0, 10, 2)))
-	read := func() []Call {
+	read := func() []store.Call {
 		fs := CallSources()
 		if len(fs) != 1 {
 			t.Fatal(len(fs))
@@ -164,7 +166,7 @@ func TestCodexAppendAfterShardReload(t *testing.T) {
 	}
 	appendText(t, path, tokenCountLine(2, cxUse(150, 30, 0, 15, 3), cxUse(50, 10, 0, 5, 1))+"\n")
 	got := read()
-	if len(got) != 2 || got[1].Tokens != (Tokens{Input: 40, CacheRead: 10, Output: 5}) || got[1].Reasoning != 1 {
+	if len(got) != 2 || got[1].Tokens != (store.Tokens{Input: 40, CacheRead: 10, Output: 5}) || got[1].Reasoning != 1 {
 		t.Fatalf("lost previous cumulative counters: %+v", got)
 	}
 	// Repeated totals after yet another reload must not create a phantom call.

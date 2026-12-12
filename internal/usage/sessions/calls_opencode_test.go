@@ -5,12 +5,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ocCalls are the OpenCode calls Calls gives, by message id.
-func ocCalls(t *testing.T) map[string]Call {
+func ocCalls(t *testing.T) map[string]store.Call {
 	t.Helper()
-	out := map[string]Call{}
+	out := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "opencode" {
 			if _, dup := out[c.Msg]; dup {
@@ -25,7 +27,7 @@ func ocCalls(t *testing.T) map[string]Call {
 // checkOCCalls checks the fixtures' replies as calls: the one through
 // magpie's gateway (msg_0003, provider "magpie") left to the gateway's log,
 // the subagent's in the session it ran under, the reasoning in the output.
-func checkOCCalls(t *testing.T, cs map[string]Call) {
+func checkOCCalls(t *testing.T, cs map[string]store.Call) {
 	t.Helper()
 	if _, ok := cs["msg_0003"]; ok {
 		t.Fatalf("a reply through magpie's gateway counted again: %+v", cs["msg_0003"])
@@ -35,7 +37,7 @@ func checkOCCalls(t *testing.T, cs map[string]Call) {
 		t.Fatalf("no call for OpenCode's own reply: %+v", cs)
 	}
 	if a.Model != "gpt-6-astra" || a.Upstream != "openai" || a.Session != ocMain || a.Cwd != "/work/oc" ||
-		a.Tokens != (Tokens{1000, 120, 5000, 0, 0}) || a.Reasoning != 20 || a.Millis != 24000 ||
+		a.Tokens != (store.Tokens{Input: 1000, Output: 120, CacheRead: 5000, CacheWrite: 0, CacheWrite1h: 0}) || a.Reasoning != 20 || a.Millis != 24000 ||
 		!a.Time.Equal(at("2026-09-26T10:00:30Z")) {
 		t.Fatalf("astra: %+v", a)
 	}
@@ -45,7 +47,7 @@ func checkOCCalls(t *testing.T, cs map[string]Call) {
 	}
 	o, ok := cs["msg_0004"]
 	if !ok || o.Model != "claude-opus-5-5" || o.Upstream != "anthropic" || o.Session != ocMain ||
-		o.Tokens != (Tokens{40, 60, 700, 300, 0}) || o.Millis != 30000 || o.Effort != "" {
+		o.Tokens != (store.Tokens{Input: 40, Output: 60, CacheRead: 700, CacheWrite: 300, CacheWrite1h: 0}) || o.Millis != 30000 || o.Effort != "" {
 		t.Fatalf("the subagent's opus: %+v", o)
 	}
 	if len(cs) != 2 {
@@ -119,11 +121,11 @@ func TestOpenCodeCallsV2(t *testing.T) {
 	if _, ok := cs["msg_0005"]; ok {
 		t.Fatalf("a compaction through magpie counted: %+v", cs["msg_0005"])
 	}
-	if c := cs["msg_0007"]; c.Model != "big-pickle" || c.Upstream != "opencode" || c.Tokens != (Tokens{7, 3, 0, 0, 0}) || c.Effort != "xhigh" {
+	if c := cs["msg_0007"]; c.Model != "big-pickle" || c.Upstream != "opencode" || c.Tokens != (store.Tokens{Input: 7, Output: 3, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) || c.Effort != "xhigh" {
 		t.Fatalf("an OpenCode Zen reply: %+v", c)
 	}
 	// a compaction is made with the model and effort last replied with
-	if c := cs["msg_0008"]; c.Model != "big-pickle" || c.Upstream != "opencode" || c.Tokens != (Tokens{11, 2, 0, 0, 0}) || c.Effort != "xhigh" {
+	if c := cs["msg_0008"]; c.Model != "big-pickle" || c.Upstream != "opencode" || c.Tokens != (store.Tokens{Input: 11, Output: 2, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) || c.Effort != "xhigh" {
 		t.Fatalf("its compaction: %+v", c)
 	}
 }
@@ -138,9 +140,9 @@ func TestOpenCodeIDStoredAsTextAndBlobIsListedOnce(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO session (id, project_id, parent_id, slug, directory, title, version, time_created, time_updated) VALUES (?, '0f3a', NULL, 's', '/work/oc', 'stray', '1.1.53', 1790416000000, 1790416000000)", []byte(ocMain)); err != nil {
 		t.Fatal(err)
 	}
-	listed := func(fs []file) (n int) {
+	listed := func(fs []store.File) (n int) {
 		for _, f := range fs {
-			if strings.HasSuffix(f.path, "#"+ocMain) {
+			if strings.HasSuffix(f.Path, "#"+ocMain) {
 				n++
 			}
 		}
@@ -148,15 +150,15 @@ func TestOpenCodeIDStoredAsTextAndBlobIsListedOnce(t *testing.T) {
 	}
 	// listed as List lists them, with mu held and the databases closed
 	// after: one left open can't be removed on Windows
-	mu.Lock()
+	store.Mu.Lock()
 	release := useDBs()
 	own, all := openCodeFiles(), allFiles()
 	release()
-	mu.Unlock()
+	store.Mu.Unlock()
 	if n := listed(own); n != 2 {
 		t.Fatalf("OpenCode's own list has the session %d times, want the TEXT and the BLOB row", n)
 	}
-	for name, fs := range map[string][]file{"allFiles": all, "callSources": callSources()} {
+	for name, fs := range map[string][]store.File{"allFiles": all, "callSources": callSources()} {
 		if n := listed(fs); n != 1 {
 			t.Errorf("%s lists the session %d times", name, n)
 		}

@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // traceOpenCodeWindow keeps the latest main sessions, newest first.
@@ -14,11 +16,11 @@ import (
 // Limit newer children would fill the window and the parent would not
 // be read. Claude's children are exported, which is why traceRecentFiles
 // gives them a quota of their own.
-func traceOpenCodeWindow(files []file) []file {
+func traceOpenCodeWindow(files []store.File) []store.File {
 	sortTraceOCFiles(files)
-	out := make([]file, 0, min(len(files), Limit))
+	out := make([]store.File, 0, min(len(files), Limit))
 	for _, f := range files {
-		if !f.main {
+		if !f.Main {
 			continue
 		}
 		out = append(out, f)
@@ -29,9 +31,9 @@ func traceOpenCodeWindow(files []file) []file {
 	return out
 }
 
-func traceOCMessages(f file, budget *int64) [][]byte {
+func traceOCMessages(f store.File, budget *int64) [][]byte {
 	var out [][]byte
-	for _, b := range f.m().oc.messages(f.m().sid) {
+	for _, b := range f.M().Oc.Messages(f.M().SID) {
 		if *budget <= 0 {
 			break
 		}
@@ -40,9 +42,9 @@ func traceOCMessages(f file, budget *int64) [][]byte {
 	}
 	return out
 }
-func traceOCParts(f file, mid string, budget *int64) [][]byte {
+func traceOCParts(f store.File, mid string, budget *int64) [][]byte {
 	var out [][]byte
-	for _, b := range f.m().oc.parts(mid) {
+	for _, b := range f.M().Oc.Parts(mid) {
 		if *budget <= 0 {
 			break
 		}
@@ -52,7 +54,7 @@ func traceOCParts(f file, mid string, budget *int64) [][]byte {
 	return out
 }
 
-func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []TraceSpan {
+func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan {
 	// Unchanged SQLite/WAL files need no queries. Opening a new connection for
 	// data_version would reset its baseline, so use both files' stat identities.
 	dbPath := openCodeDB()
@@ -83,14 +85,14 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []TraceSpan {
 	}
 	files := openCodeJSONFiles(filepath.Join(OpenCodeDir(), "storage"))
 	for i, f := range files {
-		if store, ok := f.m().oc.(ocFiles); ok {
-			for _, message := range readDirectory(filepath.Join(store.root, "message", f.m().sid)) {
+		if src, ok := f.M().Oc.(ocFiles); ok {
+			for _, message := range readDirectory(filepath.Join(src.root, "message", f.M().SID)) {
 				mid := strings.TrimSuffix(message.Name(), ".json")
-				for _, part := range readDirectory(filepath.Join(store.root, "part", mid)) {
+				for _, part := range readDirectory(filepath.Join(src.root, "part", mid)) {
 					if info, err := part.Info(); err == nil && info.Mode().IsRegular() {
-						files[i].size += info.Size()
-						if info.ModTime().After(files[i].mod.Time()) {
-							files[i].mod = modOf(info.ModTime())
+						files[i].Size += info.Size()
+						if info.ModTime().After(files[i].Mod.Time()) {
+							files[i].Mod = store.ModOf(info.ModTime())
 						}
 					}
 				}
@@ -99,15 +101,15 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []TraceSpan {
 	}
 	files = traceOpenCodeWindow(files)
 	seen := map[string]bool{}
-	var out []TraceSpan
+	var out []store.TraceSpan
 	for _, f := range files {
-		path := "opencode:" + f.path
+		path := "opencode:" + f.Path
 		seen[path] = true
-		if !f.main || f.mod.Before(modOf(r.Since.Add(-2*time.Second))) || *budget <= 0 {
+		if !f.Main || f.Mod.Before(store.ModOf(r.Since.Add(-2*time.Second))) || *budget <= 0 {
 			continue
 		}
 		s := r.snapshot(path)
-		if s.size == f.size && s.mod.Equal(f.mod.Time()) {
+		if s.size == f.Size && s.mod.Equal(f.Mod.Time()) {
 			continue
 		}
 		localBudget := int64(32 << 20)
@@ -116,7 +118,7 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []TraceSpan {
 		// resumable row batches instead of this snapshot path.
 		if localBudget <= 0 {
 			*budget -= 32 << 20
-			s.size, s.mod = f.size, f.mod.Time()
+			s.size, s.mod = f.Size, f.Mod.Time()
 			continue
 		}
 		messages := make([]ocTraceMessage, 0, len(docs))
@@ -132,7 +134,7 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []TraceSpan {
 				m.ModelID = m.Model.ID
 				m.ProviderID = m.Model.ProviderID
 			}
-			if _, ok := f.m().oc.(ocV2DB); !ok {
+			if _, ok := f.M().Oc.(ocV2DB); !ok {
 				for _, p := range traceOCParts(f, m.ID, &localBudget) {
 					var part ocTracePart
 					if json.Unmarshal(p, &part) == nil {
@@ -144,12 +146,12 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []TraceSpan {
 		}
 		if localBudget <= 0 {
 			*budget -= 32 << 20
-			s.size, s.mod = f.size, f.mod.Time()
+			s.size, s.mod = f.Size, f.Mod.Time()
 			continue
 		}
 		*budget -= (32 << 20) - localBudget
-		out = append(out, r.observations(s, traceOpenCode(f.m().sid, messages, bodies))...)
-		s.size, s.mod = f.size, f.mod.Time()
+		out = append(out, r.observations(s, traceOpenCode(f.M().SID, messages, bodies))...)
+		s.size, s.mod = f.Size, f.Mod.Time()
 	}
 	for path := range r.snapshots {
 		if strings.HasPrefix(path, "opencode:") && !seen[path] {
@@ -181,7 +183,7 @@ type ocTraceMessage struct {
 	Content []ocTracePart
 }
 
-func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []TraceSpan {
+func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []store.TraceSpan {
 	sort.SliceStable(messages, func(i, j int) bool {
 		if messages[i].Time.Created == messages[j].Time.Created {
 			return messages[i].ID < messages[j].ID
@@ -189,7 +191,7 @@ func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []TraceSp
 		return messages[i].Time.Created < messages[j].Time.Created
 	})
 	c := &traceCursor{agent: "opencode", session: sid, turns: map[string]*traceTurn{}}
-	var out []TraceSpan
+	var out []store.TraceSpan
 	var current *traceTurn
 	roots := map[string]*traceTurn{}
 	for _, m := range messages {
@@ -228,7 +230,7 @@ func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []TraceSp
 			s := c.span(t.id, m.ID, "model "+m.ModelID, "generation", ms(m.Time.Created), end)
 			s.Model, s.Provider, s.Error = m.ModelID, m.ProviderID, failed
 			if u := m.Tokens; u != nil {
-				s.Tokens = Tokens{Input: u.Input, Output: u.Output + u.Reasoning, CacheRead: u.Cache.Read, CacheWrite: u.Cache.Write}
+				s.Tokens = store.Tokens{Input: u.Input, Output: u.Output + u.Reasoning, CacheRead: u.Cache.Read, CacheWrite: u.Cache.Write}
 				s.Reasoning = u.Reasoning
 			}
 			if bodies {

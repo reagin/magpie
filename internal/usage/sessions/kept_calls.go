@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The calls of session files that are no longer there. A call an agent made
@@ -60,7 +61,7 @@ type keptDoc struct {
 // (Delete), so Restore takes it out again.
 type keptCall struct {
 	Trash string `json:"trash,omitempty"`
-	Call
+	store.Call
 }
 
 // keptValid is a month file that parses.
@@ -68,7 +69,7 @@ func keptValid(b []byte) bool { return lastgood.JSON(b) && lastgood.Into[keptDoc
 
 // numbersOnly is c without what isn't a number or an id: an error's
 // message, the folder, and where in its file it was.
-func numbersOnly(c Call) Call {
+func numbersOnly(c store.Call) store.Call {
 	c.ErrorText, c.Cwd, c.File, c.From, c.To = "", "", "", 0, 0
 	return c
 }
@@ -77,7 +78,7 @@ func numbersOnly(c Call) Call {
 // moved elsewhere being the same: a Claude message id with its request id
 // (two requests can share a message id, #9382), else the response id,
 // else its session, time, model and tokens.
-func keptKey(c *Call) string {
+func keptKey(c *store.Call) string {
 	switch {
 	case c.Msg != "":
 		return c.Agent + "\x00m\x00" + c.Msg + "\x00" + c.RequestID
@@ -89,7 +90,7 @@ func keptKey(c *Call) string {
 }
 
 // keptMonthOf is the month file c goes in.
-func keptMonthOf(c *Call) string { return c.Time.UTC().Format("2006-01") }
+func keptMonthOf(c *store.Call) string { return c.Time.UTC().Format("2006-01") }
 
 // keptPath is the month file of agent's calls of month.
 func keptPath(agent, month string) string {
@@ -276,8 +277,8 @@ func keptLock() func() {
 // keepCallNumbers keeps calls' numbers, each tagged with trash (the trash entry
 // that holds their files, "" for none). A call kept already stays as it
 // is. It gives the month files written, as "<agent>/<month>".
-func keepCallNumbers(calls []Call, trash string) ([]string, error) {
-	by := map[string][]Call{}
+func keepCallNumbers(calls []store.Call, trash string) ([]string, error) {
+	by := map[string][]store.Call{}
 	for _, c := range calls {
 		if !keptAgent.MatchString(c.Agent) {
 			continue
@@ -345,8 +346,8 @@ func unkeepTrash(trash string, months []string) error {
 
 // keptCallsOf are the kept calls of agent ("" for every agent's) since,
 // of the agents whose files are read.
-func keptCallsOf(since time.Time, agent string) []Call {
-	var out []Call
+func keptCallsOf(since time.Time, agent string) []store.Call {
+	var out []store.Call
 	for _, f := range keptMonthFiles() {
 		if agent != "" && f.agent != agent || !since.IsZero() && !f.end.After(since) {
 			continue
@@ -363,7 +364,7 @@ func keptCallsOf(since time.Time, agent string) []Call {
 // withKept adds to live, the calls read from the agents' files since, the
 // kept ones of agent ("" for all) since that none of them is: one with the
 // same message id or keptKey. live is sorted again as callsFor sorts it.
-func withKept(live []Call, since time.Time, agent string) []Call {
+func withKept(live []store.Call, since time.Time, agent string) []store.Call {
 	kept := keptCallsOf(since, agent)
 	if len(kept) == 0 {
 		return live
@@ -387,7 +388,7 @@ func withKept(live []Call, since time.Time, agent string) []Call {
 		}
 	}
 	n := len(live)
-	var again []Call // kept, and read from a live file too
+	var again []store.Call // kept, and read from a live file too
 	kmsgs := msgCalls{}
 	for i := range kept {
 		c := &kept[i]
@@ -432,7 +433,7 @@ func keptSessionsIn(months []keptListed) map[string]map[string]bool {
 // read from a live file again. A month file none of them is in is left
 // unread and unwritten. It says whether every month file was looked at and
 // none had one of calls to take out.
-func keptDrop(calls []Call) (none bool) {
+func keptDrop(calls []store.Call) (none bool) {
 	by := map[string]map[string]bool{}
 	for i := range calls {
 		c := &calls[i]
@@ -486,9 +487,9 @@ func keptSources() []CallSource {
 }
 
 // readKeptSource is the calls of a month file listed by keptSources.
-func readKeptSource(s CallSource) []Call {
+func readKeptSource(s CallSource) []store.Call {
 	cs := keptLoad(s.Path)
-	out := make([]Call, 0, len(cs))
+	out := make([]store.Call, 0, len(cs))
 	for _, c := range cs {
 		if c.Agent == s.Agent {
 			out = append(out, c.Call)
@@ -505,7 +506,7 @@ func forgetKeptReads() {
 }
 
 // sortCalls sorts cs newest first, as callsFor gives them.
-func sortCalls(out []Call) {
+func sortCalls(out []store.Call) {
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].Time.Equal(out[j].Time) {
 			return out[i].Time.After(out[j].Time)

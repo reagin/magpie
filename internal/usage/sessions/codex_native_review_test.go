@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // These usage-only fixtures were extracted from real rollouts. In particular,
@@ -16,10 +18,10 @@ func TestCodexNativeReadersAgree(t *testing.T) {
 	cases := []struct {
 		name   string
 		calls  int
-		tokens Tokens
+		tokens store.Tokens
 	}{
-		{"codex-native-paginated.jsonl", 3, Tokens{128290, 293, 254720, 0, 0}},
-		{"codex-native-compaction.jsonl", 4, Tokens{22857, 8001, 520320, 0, 0}},
+		{"codex-native-paginated.jsonl", 3, store.Tokens{Input: 128290, Output: 293, CacheRead: 254720, CacheWrite: 0, CacheWrite1h: 0}},
+		{"codex-native-compaction.jsonl", 4, store.Tokens{Input: 22857, Output: 8001, CacheRead: 520320, CacheWrite: 0, CacheWrite1h: 0}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -30,18 +32,18 @@ func TestCodexNativeReadersAgree(t *testing.T) {
 						t.Fatal(err)
 					}
 					path := codexUsageLog(t, strings.Split(strings.TrimSpace(string(data)), "\n"))
-					check := func(cs []Call) {
+					check := func(cs []store.Call) {
 						t.Helper()
-						var total Tokens
+						var total store.Tokens
 						for _, c := range cs {
-							total.add(c.Tokens)
+							total.Add(c.Tokens)
 						}
 						if len(cs) != tc.calls || total != tc.tokens {
 							t.Fatalf("calls=%d tokens=%+v; want %d %+v", len(cs), total, tc.calls, tc.tokens)
 						}
 					}
-					var first []Call
-					source := func() []Call {
+					var first []store.Call
+					source := func() []store.Call {
 						t.Helper()
 						for _, s := range CallSources() {
 							if s.Path == path {
@@ -66,8 +68,8 @@ func TestCodexNativeReadersAgree(t *testing.T) {
 					check(source())
 					check(Calls(time.Time{}))
 					// Summary JSON has no duplicated per-response index.
-					var stateCopy state
-					b, err := json.Marshal(cache[path])
+					var stateCopy store.State
+					b, err := json.Marshal(store.Cache[path])
 					if err != nil {
 						t.Fatal(err)
 					}

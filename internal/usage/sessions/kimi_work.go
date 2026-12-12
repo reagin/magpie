@@ -12,6 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kimi's desktop app's Work (CNSA0422 on X: its calls never reached
@@ -100,8 +101,8 @@ func kimiWorkRuntime(share string) string {
 }
 
 // kimiWorkCallFiles are the wire files of every Work session.
-func kimiWorkCallFiles() []file {
-	var out []file
+func kimiWorkCallFiles() []store.File {
+	var out []store.File
 	for _, s := range kimiWorkShares() {
 		out = append(out, kimiFilesIn(filepath.Join(kimiWorkRuntime(s), "home", "sessions"))...)
 	}

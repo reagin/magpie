@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // codexDay is the folder of testdata/codex's first rollout, as Codex's
@@ -96,7 +98,7 @@ func TestCindyCodexSessions(t *testing.T) {
 		t.Errorf("the user's own Codex session taken for Cindy's: %+v", s)
 	}
 
-	byFile := map[string][]Call{}
+	byFile := map[string][]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.File == homeRollout || c.File == accountRollout || c.File == copied {
 			byFile[c.File] = append(byFile[c.File], c)
@@ -202,7 +204,7 @@ func TestCindySubagentRuns(t *testing.T) {
 		if c.Session != id {
 			continue
 		}
-		if c.Agent != "cindy" || c.Tokens != (Tokens{Input: 135, Output: 37}) {
+		if c.Agent != "cindy" || c.Tokens != (store.Tokens{Input: 135, Output: 37}) {
 			t.Errorf("the subagent's call: %+v", c)
 		}
 		// Cindy's Pi keeps no content the Requests page reads, though its

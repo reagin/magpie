@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ func TestHoursKeepTheCacheShape(t *testing.T) {
 		`{"h":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}`,
 		`{"a":3}`,
 	} {
-		var d day
+		var d Day
 		if err := json.Unmarshal([]byte(src), &d); err != nil {
 			t.Fatal(err)
 		}
@@ -31,22 +31,22 @@ func TestHoursKeepTheCacheShape(t *testing.T) {
 // TestHoursAddInOrder: a day's hours add up per hour, in hour order,
 // as the 24 numbers did.
 func TestHoursAddInOrder(t *testing.T) {
-	var hs hours
+	var hs Hours
 	var want [24]int64
 	for i, h := range []int{9, 3, 23, 9, 0, 3, 12} {
 		ms := int64(i*1000 + 7)
-		hs.add(h, ms)
+		hs.Add(h, ms)
 		want[h] += ms
 	}
-	hs.add(5, 0)
+	hs.Add(5, 0)
 	var got [24]int64
 	last := -1
 	for _, e := range hs {
-		if hourOf(e) <= last {
+		if HourOf(e) <= last {
 			t.Fatalf("hours out of order: %v", hs)
 		}
-		last = hourOf(e)
-		got[hourOf(e)] = msOf(e)
+		last = HourOf(e)
+		got[HourOf(e)] = MsOf(e)
 	}
 	if got != want || len(hs) != 6 {
 		t.Fatalf("got %v (%d entries), want %v", got, len(hs), want)

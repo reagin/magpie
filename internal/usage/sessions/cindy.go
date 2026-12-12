@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Cindy (a desktop app that runs Claude Code, Codex and Pi) starts Pi with
@@ -87,7 +88,7 @@ func cindyAgyPrefix(dir string) string {
 	return "cindy-" + hex.EncodeToString(sum[:8]) + "-"
 }
 
-func cindyFiles() []file { return cindyFilesIn(cindySessionDirs()) }
+func cindyFiles() []store.File { return cindyFilesIn(cindySessionDirs()) }
 
 // cindyFilesIn are the Pi sessions in Cindy's session folders, and those
 // of the Pi subagents Cindy's Pi dispatched. Cindy runs each subagent as
@@ -100,7 +101,7 @@ func cindyFiles() []file { return cindyFilesIn(cindySessionDirs()) }
 // is counted once, in the child's file. The parent's file names no
 // session id Cindy files them by, so a child is listed as a session of
 // its own.
-func cindyFilesIn(dirs []string) []file {
+func cindyFilesIn(dirs []string) []store.File {
 	if !Reads("cindy") {
 		return nil
 	}
@@ -144,11 +145,11 @@ func cindyCodexDirs() []string {
 // Cindy keeps each thread's state with its rollout and recovers a moved
 // one, so magpie neither deletes nor resumes them. With Cindy's sessions
 // not to be read, none is listed.
-func cindyCodexFiles() [][]file {
+func cindyCodexFiles() [][]store.File {
 	if !Reads("cindy") {
 		return nil
 	}
-	var out [][]file
+	var out [][]store.File
 	for _, dir := range cindyCodexDirs() {
 		if !dirOK(filepath.Join(dir, "sessions")) && !dirOK(filepath.Join(dir, "archived_sessions")) {
 			continue
@@ -157,7 +158,7 @@ func cindyCodexFiles() [][]file {
 		key := "cindy-codex\x00" + dir
 		s := sameFiles{last: keptFiles(key)}
 		for _, f := range fs {
-			f.readOnly = true
+			f.ReadOnly = true
 			s.add(f)
 		}
 		out = append(out, sameAsKept(key, &s))
@@ -203,7 +204,7 @@ func cindyRan(roots []string, agent, path string) bool {
 // cindyCalls are calls, read from a file of agent at path, as Cindy's
 // when Cindy ran them (cindyRan): calls itself otherwise, and a copy
 // when they change, since a file's calls are shared.
-func cindyCalls(roots []string, agent, path string, calls []Call) []Call {
+func cindyCalls(roots []string, agent, path string, calls []store.Call) []store.Call {
 	if !cindyRan(roots, agent, path) {
 		return calls
 	}
@@ -217,14 +218,14 @@ func cindyCalls(roots []string, agent, path string, calls []Call) []Call {
 // contentFormat is the agent whose files' shape holds what was said in
 // c: Cindy's calls are of its Codex rollouts and agy transcripts too
 // (cindyCalls), read as theirs are.
-func contentFormat(c Call) string {
+func contentFormat(c store.Call) string {
 	if c.Agent != "cindy" {
 		return c.Agent
 	}
 	switch {
 	case strings.HasPrefix(c.Msg, "agy:"):
 		return "agy"
-	case c.File != "" && rolloutName.MatchString(filepath.Base(c.File)):
+	case c.File != "" && store.RolloutName.MatchString(filepath.Base(c.File)):
 		return "codex"
 	}
 	return c.Agent

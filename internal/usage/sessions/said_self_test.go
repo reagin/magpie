@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // mtul0729 (plugins#1878): an agent searching from inside a session got
@@ -68,16 +70,16 @@ func TestCallersOf(t *testing.T) {
 	}
 	hermes := hermesID("/home/u/.hermes/state.db", "20261203_101010_abc123")
 	for _, c := range []struct {
-		s    Session
+		s    store.Session
 		want bool
 	}{
-		{Session{Agent: "claude", ID: "11111111-2222-3333-4444-555555555555"}, true},
-		{Session{Agent: "qoder", ID: "11111111-2222-3333-4444-555555555555"}, false},
-		{Session{Agent: "omp", ID: "019a-pi"}, true},
-		{Session{Agent: "pi", ID: "019a"}, false},
-		{Session{Agent: "hermes", ID: hermes}, true},
-		{Session{Agent: "hermes", ID: hermes + "x"}, false},
-		{Session{Agent: "hermes", ID: "20261203_101010_abc123"}, false},
+		{store.Session{Agent: "claude", ID: "11111111-2222-3333-4444-555555555555"}, true},
+		{store.Session{Agent: "qoder", ID: "11111111-2222-3333-4444-555555555555"}, false},
+		{store.Session{Agent: "omp", ID: "019a-pi"}, true},
+		{store.Session{Agent: "pi", ID: "019a"}, false},
+		{store.Session{Agent: "hermes", ID: hermes}, true},
+		{store.Session{Agent: "hermes", ID: hermes + "x"}, false},
+		{store.Session{Agent: "hermes", ID: "20261203_101010_abc123"}, false},
 	} {
 		if got := calledFrom(c.s, callers); got != c.want {
 			t.Errorf("%s:%s called from: %v, want %v", c.s.Agent, c.s.ID, got, c.want)

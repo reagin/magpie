@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func codexIdentityRollout(t *testing.T, codex, filenameID string, lines ...string) string {
@@ -70,7 +72,7 @@ func TestCodexIdentityParentChainsAndSummaryCache(t *testing.T) {
 	codexIdentityRollout(t, d.codex, "missing-meta", codexIdentityUsage(20, "response-missing-meta", "shared-a", ""))
 
 	identities := CodexIdentities()
-	wants := map[string]CodexIdentity{
+	wants := map[string]store.CodexIdentity{
 		"main-a":                {ID: "main-a", Role: codexRoleMain, RootSession: "main-a"},
 		"child-b":               {ID: "child-b", Role: codexRoleSubagent, ParentSession: "main-a", RootSession: "main-a"},
 		"nested-c":              {ID: "nested-c", Role: codexRoleSubagent, ParentSession: "child-b", RootSession: "main-a"},
@@ -94,7 +96,7 @@ func TestCodexIdentityParentChainsAndSummaryCache(t *testing.T) {
 		t.Fatalf("one walk for both differs: %d sources, %d identities", len(sources), len(ids))
 	}
 
-	listed := map[string]Session{}
+	listed := map[string]store.Session{}
 	for _, s := range List(All) {
 		if s.Agent == "codex" {
 			listed[s.ID] = s
@@ -157,7 +159,7 @@ func TestCodexCallThreadIDPriorityAndCache(t *testing.T) {
 	}
 	check := func() {
 		t.Helper()
-		got := map[string]Call{}
+		got := map[string]store.Call{}
 		for _, c := range Calls(time.Time{}) {
 			got[c.ResponseID] = c
 		}
@@ -173,7 +175,7 @@ func TestCodexCallThreadIDPriorityAndCache(t *testing.T) {
 	}
 	check()
 	Reset()
-	disk := loadCalls(file{path: path, agent: "codex"})
+	disk := loadCalls(store.File{Path: path, Agent: "codex"})
 	if disk == nil || len(disk.Calls) != len(want) {
 		t.Fatalf("call cache did not reload from disk: %+v", disk)
 	}
@@ -210,7 +212,7 @@ func TestCodexIdentityParentMergeAcrossRolloutFiles(t *testing.T) {
 }
 
 func TestCodexIdentityFieldsOmitOtherAgents(t *testing.T) {
-	cl := Session{Agent: "claude", ID: "claude-session"}
+	cl := store.Session{Agent: "claude", ID: "claude-session"}
 	encoded, err := json.Marshal(cl)
 	if err != nil {
 		t.Fatal(err)
@@ -232,14 +234,14 @@ func TestCodexIdentityFieldsOmitOtherAgents(t *testing.T) {
 }
 
 func TestCodexCompactionPromotesThreadID(t *testing.T) {
-	usage := cxUsage{Input: 100, Output: 10, Cached: 20, Reasoning: 3, Known: 31}
-	state := &codexUsageState{}
-	if change := state.record(codexContribution{ResponseID: "response", Session: "shared", Model: "gpt-6-astra", At: callT0, Usage: usage}); change == nil {
+	usage := store.CxUsage{Input: 100, Output: 10, Cached: 20, Reasoning: 3, Known: 31}
+	state := &store.CodexUsageState{}
+	if change := state.Record(store.CodexContribution{ResponseID: "response", Session: "shared", Model: "gpt-6-astra", At: callT0, Usage: usage}); change == nil {
 		t.Fatal("initial response was not recorded")
 	}
-	change := state.compacted(callT0, "gpt-6-astra", cxCompaction{
+	change := state.Compacted(callT0, "gpt-6-astra", store.CxCompaction{
 		ResponseID: "response",
-		Record:     &cxRecordedUsage{ThreadID: "payload-thread", SessionID: "shared", ResponseID: "response", Usage: &usage},
+		Record:     &store.CxRecordedUsage{ThreadID: "payload-thread", SessionID: "shared", ResponseID: "response", Usage: &usage},
 	})
 	if change == nil || change.Value.ThreadID != "payload-thread" || len(state.Entries) != 1 || state.Entries[0].Usage != usage {
 		t.Fatalf("compaction did not promote thread identity without duplicating usage: change=%+v entries=%+v", change, state.Entries)
@@ -276,7 +278,7 @@ func TestCodexIdentityInvalidatesOldSummaryCache(t *testing.T) {
 	writeCache(&save{cacheFile: cacheFile{
 		Version: cacheBeforePeaks - 1,
 		Zone:    zone(),
-		Files: map[string]*state{path: {
+		Files: map[string]*store.State{path: {
 			ID:   "old-cache-thread",
 			Size: 1,
 			Mod:  1,
@@ -296,12 +298,12 @@ func TestCodexIdentitiesKeptWhileNoRolloutChanges(t *testing.T) {
 	spawn := `{"subagent":{"thread_spawn":{"parent_thread_id":"main-k","depth":1}}}`
 	codexIdentityRollout(t, d.codex, "main-k", codexIdentityMeta(t, "main-k", "s-k", `"vscode"`, "", ""), codexIdentityUsage(1, "r-main", "s-k", ""))
 	child := codexIdentityRollout(t, d.codex, "child-k", codexIdentityMeta(t, "child-k", "s-k", `"vscode"`, "", ""), codexIdentityUsage(2, "r-child", "s-k", ""))
-	built := func() map[string]CodexIdentity {
-		mu.Lock()
-		defer mu.Unlock()
+	built := func() map[string]store.CodexIdentity {
+		store.Mu.Lock()
+		defer store.Mu.Unlock()
 		return codexIdentitiesBuilt(append(codexFiles(), wslFiles("codex")...))
 	}
-	same := func(a, b map[string]CodexIdentity) bool {
+	same := func(a, b map[string]store.CodexIdentity) bool {
 		return reflect.ValueOf(a).UnsafePointer() == reflect.ValueOf(b).UnsafePointer()
 	}
 	first := CodexIdentities()

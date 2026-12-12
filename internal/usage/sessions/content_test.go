@@ -6,11 +6,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // kinds are the parts as "role/kind[/name]: first 24 characters", one line each, to read
 // what was said at a glance.
-func kinds(ps []Part) []string {
+func kinds(ps []store.Part) []string {
 	var out []string
 	for _, p := range ps {
 		s := p.Role + "/" + p.Kind
@@ -54,7 +56,7 @@ func TestContentOfClaude(t *testing.T) {
 		`{"type":"user","isMeta":true,"timestamp":"`+stamp(9)+`","message":{"role":"user","content":"meta, left out"}}`,
 		claudeBlocks("m2", 12, `{"type":"text","text":"Fixed: the check was inverted."}`),
 	)
-	byMsg := map[string]Call{}
+	byMsg := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		byMsg[c.Msg] = c
 	}
@@ -187,7 +189,7 @@ func TestContentCut(t *testing.T) {
 			t.Fatalf("the whole is cut: %d parts, cut %v", len(c.Output), c.Cut)
 		}
 	}
-	if _, err := ContentOf(Call{Agent: "claude"}); err == nil {
+	if _, err := ContentOf(store.Call{Agent: "claude"}); err == nil {
 		t.Fatal("a call with no file has no content")
 	}
 }

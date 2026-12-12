@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #2097 (parkavenue9639): Antigravity CLI's own calls reach the usage
@@ -17,23 +19,23 @@ func TestAgyCalls(t *testing.T) {
 	claude, _ := setup(t)
 	copyTree(t, "testdata/agy", filepath.Join(filepath.Dir(claude), "home", ".gemini", "antigravity-cli"))
 
-	var got []Call
+	var got []store.Call
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "agy" {
 			got = append(got, c)
 		}
 	}
-	slices.SortFunc(got, func(a, b Call) int { return a.Time.Compare(b.Time) })
+	slices.SortFunc(got, func(a, b store.Call) int { return a.Time.Compare(b.Time) })
 	want := []struct {
 		at      string
 		session string
-		tokens  Tokens
+		tokens  store.Tokens
 	}{
-		{"2026-10-14T03:03:17Z", "2b0e6c1a-1d3e-4f6a-9a51-0f1c2d3e4f5a", Tokens{Input: 14559, Output: 2116}},
-		{"2026-10-14T03:04:02Z", "2b0e6c1a-1d3e-4f6a-9a51-0f1c2d3e4f5a", Tokens{Input: 3013, CacheRead: 14973, Output: 1518}},
-		{"2026-10-14T06:12:41Z", "8ac63d53-9162-4a29-af29-bda3428931ae", Tokens{Input: 702, CacheRead: 300, Output: 9}},
-		{"2026-10-14T06:15:01Z", "8ac63d53-9162-4a29-af29-bda3428931ae", Tokens{Input: 701, CacheRead: 300, Output: 8}},
-		{"2026-10-14T06:16:06Z", "8ac63d53-9162-4a29-af29-bda3428931ae", Tokens{Input: 701, CacheRead: 300, Output: 48}},
+		{"2026-10-14T03:03:17Z", "2b0e6c1a-1d3e-4f6a-9a51-0f1c2d3e4f5a", store.Tokens{Input: 14559, Output: 2116}},
+		{"2026-10-14T03:04:02Z", "2b0e6c1a-1d3e-4f6a-9a51-0f1c2d3e4f5a", store.Tokens{Input: 3013, CacheRead: 14973, Output: 1518}},
+		{"2026-10-14T06:12:41Z", "8ac63d53-9162-4a29-af29-bda3428931ae", store.Tokens{Input: 702, CacheRead: 300, Output: 9}},
+		{"2026-10-14T06:15:01Z", "8ac63d53-9162-4a29-af29-bda3428931ae", store.Tokens{Input: 701, CacheRead: 300, Output: 8}},
+		{"2026-10-14T06:16:06Z", "8ac63d53-9162-4a29-af29-bda3428931ae", store.Tokens{Input: 701, CacheRead: 300, Output: 48}},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("want %d agy calls (none from the transcript without token fields), got %d: %+v", len(want), len(got), got)

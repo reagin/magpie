@@ -7,17 +7,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // claudeFile writes a Claude Code session of the given lines and returns it
 // as a session to read.
-func claudeFile(t *testing.T, lines ...string) Session {
+func claudeFile(t *testing.T, lines ...string) store.Session {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "11111111-2222-3333-4444-555555555555.jsonl")
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return Session{Agent: "claude", ID: "11111111-2222-3333-4444-555555555555", Path: path}
+	return store.Session{Agent: "claude", ID: "11111111-2222-3333-4444-555555555555", Path: path}
 }
 
 const (
@@ -69,7 +71,7 @@ func TestSearchSessionCutsALongPart(t *testing.T) {
 }
 
 func TestSearchSessionWithoutATranscript(t *testing.T) {
-	if _, _, err := SearchSession(context.Background(), Session{Agent: "gemini", Path: "x"}, "a"); err != ErrNoTranscript {
+	if _, _, err := SearchSession(context.Background(), store.Session{Agent: "gemini", Path: "x"}, "a"); err != ErrNoTranscript {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -137,18 +139,18 @@ func TestGatewayTitleAndSearch(t *testing.T) {
 	}
 	at := time.Now().UTC()
 	turn := GatewayTurn{Agent: "pi", Session: "ses_1", Time: at,
-		Input: []Part{
+		Input: []store.Part{
 			{Role: "system", Kind: "context", Text: "You are a helpful assistant. Deploy carefully."},
 			{Role: "user", Kind: "text", Text: "<system-reminder>today is Monday</system-reminder>"},
 			{Role: "user", Kind: "text", Text: "  Deploy the   staging\nserver tonight  "},
 		},
-		Output: []Part{{Role: "assistant", Kind: "text", Text: "Deploying staging now."}},
+		Output: []store.Part{{Role: "assistant", Kind: "text", Text: "Deploying staging now."}},
 	}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	later := GatewayTurn{Agent: "pi", Session: "ses_1", Time: at.Add(time.Second),
-		Input: []Part{{Role: "user", Kind: "text", Text: "and what about prod?"}}}
+		Input: []store.Part{{Role: "user", Kind: "text", Text: "and what about prod?"}}}
 	if err := SaveGatewayTurn(later); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +212,7 @@ func TestSearchSessionReadsOnlyLinesWithTheWords(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := Session{Agent: "codex", ID: "0190aaaa-1111-7222-8333-444455556666", Path: path}
+	s := store.Session{Agent: "codex", ID: "0190aaaa-1111-7222-8333-444455556666", Path: path}
 	h, ok, err := SearchSession(context.Background(), s, NeedleOf("zebra"))
 	if err != nil || !ok || h.Role != "assistant" || h.Match != "ZEBRA" || h.Before != "The " {
 		t.Fatalf("codex hit: %+v %v %v", h, ok, err)
@@ -220,7 +222,7 @@ func TestSearchSessionReadsOnlyLinesWithTheWords(t *testing.T) {
 	// part of the line holding the words
 	count := func(keep func([]byte) bool) int {
 		n := 0
-		if err := readTranscriptOf(s, keep, func(bool, Part) bool { n++; return true }); err != nil {
+		if err := readTranscriptOf(s, keep, func(bool, store.Part) bool { n++; return true }); err != nil {
 			t.Fatal(err)
 		}
 		return n

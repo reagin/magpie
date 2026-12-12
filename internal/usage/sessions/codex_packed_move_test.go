@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // 毅 on Discord: Codex 0.166's app refused to reopen a chat from before
@@ -87,7 +88,7 @@ func TestMovePackedCodexThreads(t *testing.T) {
 		}
 		f := paths[id]
 		if id != plain {
-			f += zstSuffix
+			f += store.ZstSuffix
 		}
 		if got := codexMetaProvider(f); got != prov {
 			t.Errorf("file %s on %q, want %q", filepath.Base(f), got, prov)
@@ -97,7 +98,7 @@ func TestMovePackedCodexThreads(t *testing.T) {
 		}
 	}
 	// the messages are there, and the file is one Codex reads (zstd)
-	b, _ := os.ReadFile(paths[newest] + zstSuffix)
+	b, _ := os.ReadFile(paths[newest] + store.ZstSuffix)
 	z, _ := zstd.NewReader(nil)
 	defer z.Close()
 	out, err := z.DecodeAll(b, nil)
@@ -192,7 +193,7 @@ func TestMoveRecentCodexThreads(t *testing.T) {
 		}
 		f := paths[id]
 		if id == packed {
-			f += zstSuffix
+			f += store.ZstSuffix
 		}
 		if got := codexMetaProvider(f); got != prov {
 			t.Errorf("file %s on %q, want %q", filepath.Base(f), got, prov)

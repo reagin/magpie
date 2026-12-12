@@ -11,12 +11,13 @@ import (
 	"math"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Transcript is what was said in a session, in the order it was said.
 type Transcript struct {
-	Parts []Part `json:"parts"`
-	Cut   bool   `json:"cut,omitempty"` // there was more than is kept here
+	Parts []store.Part `json:"parts"`
+	Cut   bool         `json:"cut,omitempty"` // there was more than is kept here
 	// From is the parts before the first one kept, left out so that the
 	// part a search found is shown (TranscriptAt)
 	From     int    `json:"from,omitempty"`
@@ -61,11 +62,11 @@ func HasTranscript(agent string) bool {
 // readable says whether a session's conversation can be read: its agent's
 // can, and its file is the one they are read from (an agy conversation
 // listed from its row alone has none).
-func readable(s Session) bool {
+func readable(s store.Session) bool {
 	return HasTranscript(s.Agent) && !(s.Agent == "agy" && agyRowOnly(s.Path))
 }
 
-func (t *Transcript) add(_ bool, p Part) bool {
+func (t *Transcript) add(_ bool, p store.Part) bool {
 	if t.size >= transcriptMax {
 		t.Cut = true
 		return false
@@ -78,14 +79,14 @@ func (t *Transcript) add(_ bool, p Part) bool {
 }
 
 // TranscriptOf reads a session's conversation from its (main) file.
-func TranscriptOf(s Session) (Transcript, error) { return transcriptOf(s, false) }
+func TranscriptOf(s store.Session) (Transcript, error) { return transcriptOf(s, false) }
 
 // transcriptOf is TranscriptOf, each part whole with whole.
-func transcriptOf(s Session, whole bool) (Transcript, error) {
+func transcriptOf(s store.Session, whole bool) (Transcript, error) {
 	if !Reads(s.Agent) {
-		return Transcript{Parts: []Part{}}, ErrNotRead
+		return Transcript{Parts: []store.Part{}}, ErrNotRead
 	}
-	out := Transcript{Parts: []Part{}, whole: whole}
+	out := Transcript{Parts: []store.Part{}, whole: whole}
 	if !HasTranscript(s.Agent) || s.Path == "" {
 		return out, ErrNoTranscript
 	}
@@ -101,25 +102,25 @@ const transcriptLead = 6
 // as SearchSession's hit: when TranscriptOf would be cut before that
 // part, the parts before it are left out (but a few) and From says how
 // many were.
-func TranscriptAt(s Session, needle string) (Transcript, error) {
+func TranscriptAt(s store.Session, needle string) (Transcript, error) {
 	return transcriptAt(s, needle, false)
 }
 
 // transcriptAt is TranscriptAt, each part whole with whole.
-func transcriptAt(s Session, needle string, whole bool) (Transcript, error) {
+func transcriptAt(s store.Session, needle string, whole bool) (Transcript, error) {
 	if needle == "" {
 		return transcriptOf(s, whole)
 	}
 	if !Reads(s.Agent) {
-		return Transcript{Parts: []Part{}}, ErrNotRead
+		return Transcript{Parts: []store.Part{}}, ErrNotRead
 	}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return Transcript{Parts: []Part{}}, ErrNoTranscript
+		return Transcript{Parts: []store.Part{}}, ErrNoTranscript
 	}
 	// the parts TranscriptOf keeps are counted as it keeps them, and the
 	// found one's place among them noted, and the characters before it
 	at, saidAt, n, size, sizeAt, saidSize := -1, -1, 0, 0, 0, 0
-	if err := readTranscript(s, func(_ bool, p Part) bool {
+	if err := readTranscript(s, func(_ bool, p store.Part) bool {
 		p, ok := keepAs(p, whole)
 		if !ok {
 			return true
@@ -138,7 +139,7 @@ func transcriptAt(s Session, needle string, whole bool) (Transcript, error) {
 		size += len(p.Text)
 		return saidAt < 0
 	}); err != nil {
-		return Transcript{Parts: []Part{}}, err
+		return Transcript{Parts: []store.Part{}}, err
 	}
 	if saidAt >= 0 {
 		at, sizeAt = saidAt, saidSize
@@ -154,26 +155,26 @@ func transcriptAt(s Session, needle string, whole bool) (Transcript, error) {
 // when the reader asks for it, so that a long session is never shown
 // only up to its first transcriptMax characters (usrname1833 on Discord:
 // a long session's sheet stopped before its last turns).
-func TranscriptAfter(s Session, n int) (Transcript, error) {
+func TranscriptAfter(s store.Session, n int) (Transcript, error) {
 	return transcriptAfter(s, n, false)
 }
 
 // transcriptAfter is TranscriptAfter, each part whole with whole: the
 // parts are numbered as TranscriptAfter numbers them, since a part is
 // left out only when it says nothing, whole or not.
-func transcriptAfter(s Session, n int, whole bool) (Transcript, error) {
+func transcriptAfter(s store.Session, n int, whole bool) (Transcript, error) {
 	if n <= 0 {
 		return transcriptOf(s, whole)
 	}
 	if !Reads(s.Agent) {
-		return Transcript{Parts: []Part{}}, ErrNotRead
+		return Transcript{Parts: []store.Part{}}, ErrNotRead
 	}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return Transcript{Parts: []Part{}}, ErrNoTranscript
+		return Transcript{Parts: []store.Part{}}, ErrNoTranscript
 	}
-	out := Transcript{Parts: []Part{}, From: n, whole: whole}
+	out := Transcript{Parts: []store.Part{}, From: n, whole: whole}
 	i := 0
-	err := readTranscript(s, func(in bool, p Part) bool {
+	err := readTranscript(s, func(in bool, p store.Part) bool {
 		if _, ok := keep(p); !ok {
 			return true
 		}
@@ -188,7 +189,7 @@ func transcriptAfter(s Session, n int, whole bool) (Transcript, error) {
 
 // turn says whether a kept part starts a turn as a sheet counts them: a
 // message the user wrote (a [data-turn] in the GUI's drawTalk).
-func turn(p Part) bool {
+func turn(p store.Part) bool {
 	return p.Role == "user" && (p.Kind == "" || p.Kind == "text")
 }
 
@@ -196,7 +197,7 @@ func turn(p Part) bool {
 // among the first before parts it keeps: a long session's sheet is read
 // a part at a time, and still says how many turns the session has
 // (usrname1833 on Discord: "turn i / N" counted only what was read).
-func TurnsOf(s Session, before int) (all, inBefore int, err error) {
+func TurnsOf(s store.Session, before int) (all, inBefore int, err error) {
 	if !Reads(s.Agent) {
 		return 0, 0, ErrNotRead
 	}
@@ -204,7 +205,7 @@ func TurnsOf(s Session, before int) (all, inBefore int, err error) {
 		return 0, 0, ErrNoTranscript
 	}
 	i := 0 // the parts kept so far, as keep keeps them
-	err = readTranscript(s, func(_ bool, p Part) bool {
+	err = readTranscript(s, func(_ bool, p store.Part) bool {
 		p, ok := keep(p)
 		if !ok {
 			return true
@@ -224,7 +225,7 @@ func TurnsOf(s Session, before int) (all, inBefore int, err error) {
 // Counted is t with Turns and TurnsBefore filled in, when t holds only
 // part of the session (it was cut, or starts past From); a whole one's
 // turns are its own.
-func Counted(s Session, t Transcript) (Transcript, error) {
+func Counted(s store.Session, t Transcript) (Transcript, error) {
 	if !t.Cut && t.From <= 0 {
 		return t, nil
 	}
@@ -238,15 +239,15 @@ func Counted(s Session, t Transcript) (Transcript, error) {
 
 // readTranscript tells add each part of a session's conversation, in order,
 // as its agent's file has it.
-func readTranscript(s Session, add func(bool, Part) bool) error {
+func readTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	return readTranscriptOf(s, nil, add)
 }
 
 // readTranscriptOf is readTranscript decoding only the lines keep says yes
 // to, where a line stands alone (Claude's, Codex's, Kimi's); Pi's lines are a tree,
 // read whole.
-func readTranscriptOf(s Session, keep func([]byte) bool, add func(bool, Part) bool) error {
-	whole := Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}
+func readTranscriptOf(s store.Session, keep func([]byte) bool, add func(bool, store.Part) bool) error {
+	whole := store.Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}
 	switch s.Agent {
 	case "opencode":
 		return openCodeTranscript(s, add)
@@ -297,7 +298,7 @@ func readTranscriptOf(s Session, keep func([]byte) bool, add func(bool, Part) bo
 // that summary and one turn (Neo, #feedback). A search reads the branch's
 // own file only, so a hit in the shared part is the head's, not each
 // branch's again.
-func branchTranscript(s Session, add func(bool, Part) bool) error {
+func branchTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	ends := map[string]int64{}
 	if _, err := scanThin(s.BranchOf, 0, nil, thinClaude, func(b []byte, _, end int64) bool {
 		if u := ccMessageUUID(b); u != "" {
@@ -306,7 +307,7 @@ func branchTranscript(s Session, add func(bool, Part) bool) error {
 		return true
 	}); err != nil {
 		// the head unread: the branch alone, as before it was known to be one
-		return claudeContentOf(Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}, nil, add)
+		return claudeContentOf(store.Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}, nil, add)
 	}
 	fork := int64(-1)
 	if _, err := scanThin(s.Path, 0, nil, thinClaude, func(b []byte, _, _ int64) bool {
@@ -318,16 +319,16 @@ func branchTranscript(s Session, add func(bool, Part) bool) error {
 		return err
 	}
 	if fork < 0 {
-		return claudeContentOf(Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}, nil, add)
+		return claudeContentOf(store.Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}, nil, add)
 	}
 	more := true
-	if err := claudeContentOf(Call{Agent: s.Agent, File: s.BranchOf, To: fork}, nil, func(in bool, p Part) bool {
+	if err := claudeContentOf(store.Call{Agent: s.Agent, File: s.BranchOf, To: fork}, nil, func(in bool, p store.Part) bool {
 		more = add(in, p) && more
 		return more
 	}); err != nil || !more {
 		return err
 	}
-	return claudeContentOf(Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}, func(b []byte) bool {
+	return claudeContentOf(store.Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}, func(b []byte) bool {
 		_, shared := ends[ccMessageUUID(b)]
 		return !shared
 	}, add)
@@ -365,7 +366,7 @@ var piMessage = []byte(`"type":"message"`)
 // piTranscript reads the branch the session is on: a Pi session is a tree,
 // each entry naming its parent, and the last entry written is where it
 // stands (an earlier branch, left by /tree or a retry, isn't said again).
-func piTranscript(path string, add func(bool, Part) bool) error {
+func piTranscript(path string, add func(bool, store.Part) bool) error {
 	byID := map[string]piEntry{}
 	last := ""
 	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
@@ -406,10 +407,10 @@ func piTranscript(path string, add func(bool, Part) bool) error {
 }
 
 // piParts are what an entry said.
-func piParts(e piEntry) []Part {
+func piParts(e piEntry) []store.Part {
 	switch e.Type {
 	case "compaction", "branch_summary":
-		return []Part{{Role: "user", Kind: "context", Text: e.Summary}}
+		return []store.Part{{Role: "user", Kind: "context", Text: e.Summary}}
 	case "message":
 	default:
 		return nil
@@ -425,13 +426,13 @@ func piParts(e piEntry) []Part {
 	case "assistant":
 		role = "assistant"
 	case "toolResult":
-		return []Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: resultText(m.Content)}}
+		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: resultText(m.Content)}}
 	default:
 		return nil
 	}
 	var s string
 	if json.Unmarshal(m.Content, &s) == nil {
-		return []Part{textPart(role, s)}
+		return []store.Part{textPart(role, s)}
 	}
 	var blocks []struct {
 		Type      string          `json:"type"`
@@ -443,17 +444,17 @@ func piParts(e piEntry) []Part {
 	if json.Unmarshal(m.Content, &blocks) != nil {
 		return nil
 	}
-	var parts []Part
+	var parts []store.Part
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
 			parts = append(parts, textPart(role, b.Text))
 		case "thinking":
-			parts = append(parts, Part{Role: role, Kind: "thinking", Text: b.Thinking})
+			parts = append(parts, store.Part{Role: role, Kind: "thinking", Text: b.Thinking})
 		case "toolCall":
-			parts = append(parts, Part{Role: role, Kind: "tool_use", Name: b.Name, Text: pretty(b.Arguments)})
+			parts = append(parts, store.Part{Role: role, Kind: "tool_use", Name: b.Name, Text: pretty(b.Arguments)})
 		case "image":
-			parts = append(parts, Part{Role: role, Kind: "image", Text: "[image]"})
+			parts = append(parts, store.Part{Role: role, Kind: "image", Text: "[image]"})
 		}
 	}
 	return parts

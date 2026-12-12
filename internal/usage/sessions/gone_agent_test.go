@@ -4,6 +4,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // An agent uninstalled with its folders deleted leaves nothing in the
@@ -23,9 +25,9 @@ func TestGoneAgentLeavesNoSession(t *testing.T) {
 	for _, s := range List(All) {
 		t.Errorf("still listed after its files were deleted: %s:%s", s.Agent, s.ID)
 	}
-	mu.Lock()
-	n := len(cache)
-	mu.Unlock()
+	store.Mu.Lock()
+	n := len(store.Cache)
+	store.Mu.Unlock()
 	if n != 0 {
 		t.Errorf("%d parses kept of files that are gone", n)
 	}

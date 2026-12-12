@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ManTouMT, #9382: two requests can share a Claude message id. Within a
@@ -51,13 +53,13 @@ func TestKeptCallsSharedMessage(t *testing.T) {
 	if len(live) != 1 || live[0].RequestID != "req_m1" {
 		t.Fatalf("live: %+v", live)
 	}
-	other := func(req string, in int) Call {
+	other := func(req string, in int) store.Call {
 		c := live[0]
 		c.RequestID, c.Input = req, in
 		c.Time = c.Time.Add(time.Second)
 		return c
 	}
-	if _, err := keepCallNumbers([]Call{live[0], other("req_x", 5), other("req_y", 7)}, ""); err != nil {
+	if _, err := keepCallNumbers([]store.Call{live[0], other("req_x", 5), other("req_y", 7)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(keptCallsOf(time.Time{}, "claude")); n != 3 {

@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // contentAgents are the agents whose session files say what was said in
@@ -27,7 +29,7 @@ func ContentAgents() []string { return slices.Clone(contentAgents) }
 func HasContent(agent string) bool { return slices.Contains(contentAgents, agent) || agent == "cindy" }
 
 // CallHasContent says whether ContentOf reads what was said in c.
-func CallHasContent(c Call) bool { return slices.Contains(contentAgents, contentFormat(c)) }
+func CallHasContent(c store.Call) bool { return slices.Contains(contentAgents, contentFormat(c)) }
 
 // AgyStepLongest is how long after an agy step began its gateway call may
 // have ended, as usage's matcher pairs them (agyStepLongest there): a
@@ -39,7 +41,7 @@ const AgyStepLongest = 30 * time.Minute
 // it (the user's words, the tools' results), and the step's own thinking,
 // words and tool calls. A step agy wrote again is read as it was written
 // last, as the Sessions page reads it (agyTranscript).
-func agyContent(c Call, add func(input bool, p Part) bool) error {
+func agyContent(c store.Call, add func(input bool, p store.Part) bool) error {
 	step, err := strconv.Atoi(strings.TrimPrefix(c.Msg, "agy:"+c.Session+":"))
 	if err != nil || c.Session == "" || !strings.HasPrefix(c.Msg, "agy:"+c.Session+":") {
 		return errNoPlace
@@ -94,8 +96,8 @@ func agyCallStep(l agyLine) bool {
 // there is none.
 func agyTranscriptOf(id string) string {
 	for _, f := range allowed(distinctOf(agyCallFiles(), wslCallFiles("agy"))) {
-		if f.key == "agy:"+id && !agyRowOnly(f.path) {
-			return f.path
+		if f.Key == "agy:"+id && !agyRowOnly(f.Path) {
+			return f.Path
 		}
 	}
 	return ""
@@ -108,18 +110,18 @@ func agyTranscriptOf(id string) string {
 // (agyStepLongest). Its input counts the prompt less the cache read and the
 // cache write, as the gateway's do; one that counts the read in its input is
 // matched with that taken out (usage's localMatchTokens).
-func FindAgyStep(end time.Time, tokens Tokens) (Call, bool) {
+func FindAgyStep(end time.Time, tokens store.Tokens) (store.Call, bool) {
 	if tokens.Input+tokens.Output+tokens.CacheRead+tokens.CacheWrite == 0 {
-		return Call{}, false
+		return store.Call{}, false
 	}
-	var found Call
+	var found store.Call
 	n := 0
 	for _, c := range callsFor(end.Add(-AgyStepLongest-time.Minute), "", "agy") {
 		if c.Agent != "agy" || end.Before(c.Time.Add(-2*time.Second)) || end.After(c.Time.Add(AgyStepLongest)) || !agyTokensMatch(c.Tokens, tokens) {
 			continue
 		}
 		if found, n = c, n+1; n > 1 {
-			return Call{}, false
+			return store.Call{}, false
 		}
 	}
 	return found, n == 1
@@ -127,7 +129,7 @@ func FindAgyStep(end time.Time, tokens Tokens) (Call, bool) {
 
 // agyTokensMatch says a step's counts are a gateway record's, as usage's
 // matchTokens and localMatchTokens pair them.
-func agyTokensMatch(local, gateway Tokens) bool {
+func agyTokensMatch(local, gateway store.Tokens) bool {
 	if local.Output != gateway.Output || local.CacheRead != gateway.CacheRead {
 		return false
 	}

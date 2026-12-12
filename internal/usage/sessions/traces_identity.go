@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TraceSession names a readable local transcript, independently of whether it
@@ -79,7 +81,7 @@ func (x *TraceSessionIndex) VisibleFresh(agent, id string) bool {
 	return snapshot.sessions[TraceSession{agent, id}]
 }
 
-func (x *TraceSessionIndex) poll(files []file) []TraceSession {
+func (x *TraceSessionIndex) poll(files []store.File) []TraceSession {
 	x.refresh.Lock()
 	snapshot := x.update(files)
 	x.refresh.Unlock()
@@ -92,20 +94,20 @@ func (x *TraceSessionIndex) poll(files []file) []TraceSession {
 
 // Called under refresh. Cache complete headers by path/size/mtime and prune
 // entries outside the same bounded window used by the transcript reader.
-func (x *TraceSessionIndex) update(files []file) *traceIdentitySnapshot {
+func (x *TraceSessionIndex) update(files []store.File) *traceIdentitySnapshot {
 	snapshot := &traceIdentitySnapshot{at: time.Now(), sessions: map[TraceSession]bool{}}
 	headers := make(map[string]traceHeaderCache, len(files))
 	for _, f := range files {
-		if f.agent != "codex" && f.agent != "pi" {
+		if f.Agent != "codex" && f.Agent != "pi" {
 			continue
 		}
-		cached, exists := x.headers[f.path]
-		if !exists || cached.size != f.size || !cached.mod.Equal(f.mod.Time()) {
+		cached, exists := x.headers[f.Path]
+		if !exists || cached.size != f.Size || !cached.mod.Equal(f.Mod.Time()) {
 			identity, ok := traceSessionHeader(f)
-			cached = traceHeaderCache{f.size, f.mod.Time(), identity, ok}
+			cached = traceHeaderCache{f.Size, f.Mod.Time(), identity, ok}
 		}
-		headers[f.path] = cached
-		if cached.ok && f.key == cached.session.Agent+":"+cached.session.ID {
+		headers[f.Path] = cached
+		if cached.ok && f.Key == cached.session.Agent+":"+cached.session.ID {
 			snapshot.sessions[cached.session] = true
 		}
 	}
@@ -117,11 +119,11 @@ func (x *TraceSessionIndex) update(files []file) *traceIdentitySnapshot {
 // Share request-side discovery with this reader's regular polling.
 func (r *TraceReader) SetSessionIndex(index *TraceSessionIndex) { r.identities = index }
 
-func traceSessionHeader(f file) (TraceSession, bool) {
-	if f.agent != "codex" && f.agent != "pi" || !f.main || strings.HasSuffix(f.path, zstSuffix) {
+func traceSessionHeader(f store.File) (TraceSession, bool) {
+	if f.Agent != "codex" && f.Agent != "pi" || !f.Main || strings.HasSuffix(f.Path, store.ZstSuffix) {
 		return TraceSession{}, false
 	}
-	h, err := os.Open(f.path)
+	h, err := os.Open(f.Path)
 	if err != nil {
 		return TraceSession{}, false
 	}
@@ -141,13 +143,13 @@ func traceSessionHeader(f file) (TraceSession, bool) {
 		return TraceSession{}, false
 	}
 	id := ""
-	if f.agent == "codex" && header.Type == "session_meta" {
+	if f.Agent == "codex" && header.Type == "session_meta" {
 		id = header.Payload.ID
 	}
-	if f.agent == "pi" && header.Type == "session" {
+	if f.Agent == "pi" && header.Type == "session" {
 		id = header.ID
 	}
-	return TraceSession{f.agent, id}, id != ""
+	return TraceSession{f.Agent, id}, id != ""
 }
 
 // VisibleSessions is refreshed on Poll; old transcripts only contribute their
@@ -157,12 +159,12 @@ func (r *TraceReader) VisibleSessions() []TraceSession { return r.visible }
 // Main stores and Claude children each have a bounded quota, so a burst of
 // children cannot evict Codex/Pi readiness. Preserve recency order for the
 // unchanged shared 8 MiB polling budget.
-func traceRecentFiles(files []file) []file {
-	sort.Slice(files, func(i, j int) bool { return files[i].mod.After(files[j].mod) })
-	recent := make([]file, 0, min(len(files), 2*Limit))
+func traceRecentFiles(files []store.File) []store.File {
+	sort.Slice(files, func(i, j int) bool { return files[i].Mod.After(files[j].Mod) })
+	recent := make([]store.File, 0, min(len(files), 2*Limit))
 	main, children := 0, 0
 	for _, f := range files {
-		child := !f.main && (f.agent == "claude" || f.agent == "claude-desktop")
+		child := !f.Main && (f.Agent == "claude" || f.Agent == "claude-desktop")
 		if child {
 			if children >= Limit {
 				continue

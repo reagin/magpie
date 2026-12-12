@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestSettledCodexRevisionsReleasedAndRebuilt(t *testing.T) {
@@ -18,7 +20,7 @@ func TestSettledCodexRevisionsReleasedAndRebuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	List(0)
-	if cache[path] == nil || cache[path].Codex != nil {
+	if store.Cache[path] == nil || store.Cache[path].Codex != nil {
 		t.Fatal("settled summary retained its response index")
 	}
 	if cs := Calls(time.Time{}); len(cs) != 1 {
@@ -48,42 +50,42 @@ func TestSettledCodexRevisionsReleasedAndRebuilt(t *testing.T) {
 func TestRevisionCachesBoundActiveFilesAndExpire(t *testing.T) {
 	d := setupCalls(t)
 	u := cxUse(100, 40, 0, 10, 2)
-	for i := 0; i < revisionFiles+5; i++ {
+	for i := 0; i < store.RevisionFiles+5; i++ {
 		path := filepath.Join(d.codex, "sessions", fmt.Sprintf("rollout-2026-09-20T10-00-00-%08d-1111-7222-8333-444455556666.jsonl", i))
 		writeLines(t, path, append(cxTurnLines(0, "t1", "m", "high"), cxRecordLine(1, fmt.Sprint(i), u, u), tokenCountLine(2, u, u))...)
 	}
 	List(0)
 	Calls(time.Time{})
 	n := 0
-	for _, s := range cache {
+	for _, s := range store.Cache {
 		if s.Codex != nil {
 			n++
 		}
 	}
-	if n != revisionFiles {
+	if n != store.RevisionFiles {
 		t.Fatalf("summary retained %d indexes", n)
 	}
 	for _, source := range CallSources() {
 		ReadCallSource(source)
 	}
-	if len(callContinuations) > revisionFiles {
+	if len(callContinuations) > store.RevisionFiles {
 		t.Fatal(len(callContinuations))
 	}
 	// Published snapshots may still be in use by a concurrent parser.
-	var snapshot *state
-	for _, s := range cache {
+	var snapshot *store.State
+	for _, s := range store.Cache {
 		if s.Codex != nil {
 			snapshot = s
 			break
 		}
 	}
-	mu.Lock()
+	store.Mu.Lock()
 	trimSummaryRevisions(time.Now().Add(revisionIdle + time.Second))
-	mu.Unlock()
+	store.Mu.Unlock()
 	if snapshot.Codex == nil {
 		t.Fatal("mutated a published snapshot")
 	}
-	for _, s := range cache {
+	for _, s := range store.Cache {
 		if s.Codex != nil {
 			t.Fatal("idle summary retained index")
 		}
@@ -103,7 +105,7 @@ func TestRevisionCachesBoundActiveFilesAndExpire(t *testing.T) {
 
 func TestRevisionEntryBudget(t *testing.T) {
 	now := time.Now()
-	candidates := []revisionCandidate{{path: "large", mod: now.UnixNano(), weight: revisionEntries + 1}, {path: "one", mod: now.UnixNano(), weight: revisionEntries / 2}, {path: "two", mod: now.UnixNano(), weight: revisionEntries / 2}, {path: "three", mod: now.UnixNano(), weight: revisionEntries / 2}}
+	candidates := []revisionCandidate{{path: "large", mod: now.UnixNano(), weight: store.RevisionEntries + 1}, {path: "one", mod: now.UnixNano(), weight: store.RevisionEntries / 2}, {path: "two", mod: now.UnixNano(), weight: store.RevisionEntries / 2}, {path: "three", mod: now.UnixNano(), weight: store.RevisionEntries / 2}}
 	keep := retainedRevisions(candidates, now)
 	// an active Codex session past the shared budget keeps its own window
 	// (yetone/magpie-releases#24); the rest still share the budget
@@ -111,7 +113,7 @@ func TestRevisionEntryBudget(t *testing.T) {
 		t.Fatal(keep)
 	}
 	// at most revisionActiveFiles of them, each up to revisionActiveEntries
-	candidates = []revisionCandidate{{path: "a", mod: now.UnixNano(), weight: revisionEntries + 3}, {path: "b", mod: now.UnixNano(), weight: revisionEntries + 2}, {path: "c", mod: now.UnixNano(), weight: revisionEntries + 1}, {path: "huge", mod: now.UnixNano(), weight: revisionActiveEntries + 1}, {path: "idle", mod: now.Add(-revisionIdle - time.Minute).UnixNano(), weight: revisionEntries + 4}}
+	candidates = []revisionCandidate{{path: "a", mod: now.UnixNano(), weight: store.RevisionEntries + 3}, {path: "b", mod: now.UnixNano(), weight: store.RevisionEntries + 2}, {path: "c", mod: now.UnixNano(), weight: store.RevisionEntries + 1}, {path: "huge", mod: now.UnixNano(), weight: revisionActiveEntries + 1}, {path: "idle", mod: now.Add(-revisionIdle - time.Minute).UnixNano(), weight: store.RevisionEntries + 4}}
 	keep = retainedRevisions(candidates, now)
 	if !keep["a"] || !keep["b"] || len(keep) != revisionActiveFiles {
 		t.Fatal(keep)

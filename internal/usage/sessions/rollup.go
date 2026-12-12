@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Rollup is Stats summed under a model and a folder ("" for every one),
@@ -13,7 +15,7 @@ type Rollup struct {
 	To     string `json:"to"`
 	Model  string `json:"model,omitempty"`
 	Folder string `json:"folder,omitempty"`
-	Tokens
+	store.Tokens
 	Cost     float64  `json:"cost"`     // USD at the effective price, of the priced models
 	Unpriced []string `json:"unpriced"` // models that spent tokens and have no known price
 	// Active is the seconds the sessions were at work; -1 under a model,
@@ -28,7 +30,7 @@ type Rollup struct {
 // DayTotal is one date's usage under a Rollup's filters.
 type DayTotal struct {
 	Date string `json:"date"`
-	Tokens
+	store.Tokens
 	Cost   float64 `json:"cost"`
 	Active int64   `json:"active"` // seconds; -1 under a model
 }
@@ -36,7 +38,7 @@ type DayTotal struct {
 // Share is one model's or folder's part of a Rollup.
 type Share struct {
 	Name string `json:"name"`
-	Tokens
+	store.Tokens
 	Cost float64 `json:"cost"`
 }
 
@@ -57,15 +59,12 @@ func Duration(sec int64) string {
 	return fmt.Sprintf("%dh %dm", m/60, m%60)
 }
 
-// Spent is the tokens a Rollup counts: input and output, as the app does.
-func (t Tokens) Spent() int { return t.Input + t.Output }
-
 // Sum rolls the stats up under a model and a folder, "" for every one.
 func (s Stats) Sum(model, folder string) Rollup {
 	r := Rollup{From: s.From, To: s.To, Model: model, Folder: folder, Unpriced: []string{}, Days: []DayTotal{}, Models: []Share{}, Folders: []Share{}}
 	at := map[string]int{}
-	if first, err := time.ParseInLocation(time.DateOnly, s.From, Local()); err == nil {
-		last, _ := time.ParseInLocation(time.DateOnly, s.To, Local())
+	if first, err := time.ParseInLocation(time.DateOnly, s.From, store.Local()); err == nil {
+		last, _ := time.ParseInLocation(time.DateOnly, s.To, store.Local())
 		for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
 			at[d.Format(time.DateOnly)] = len(r.Days)
 			r.Days = append(r.Days, DayTotal{Date: d.Format(time.DateOnly)})
@@ -76,7 +75,7 @@ func (s Stats) Sum(model, folder string) Rollup {
 		if m[name] == nil {
 			m[name] = &Share{Name: name}
 		}
-		m[name].add(u.Tokens)
+		m[name].Add(u.Tokens)
 		m[name].Cost += u.Cost
 	}
 	unpriced := map[string]bool{}
@@ -97,9 +96,9 @@ func (s Stats) Sum(model, folder string) Rollup {
 				continue
 			}
 			used = true
-			r.add(u.Tokens)
+			r.Add(u.Tokens)
 			r.Cost += u.Cost
-			r.Days[i].add(u.Tokens)
+			r.Days[i].Add(u.Tokens)
 			r.Days[i].Cost += u.Cost
 			if !u.Priced {
 				unpriced[u.Model] = true

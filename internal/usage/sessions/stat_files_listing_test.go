@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // statFiles gives each file what os.Stat (follow) or os.Lstat gives it, and
@@ -57,9 +59,9 @@ func TestStatFilesAsStat(t *testing.T) {
 	}
 	t.Cleanup(func() { statOne = was })
 	for _, follow := range []bool{true, false} {
-		var files []file
+		var files []store.File
 		for _, n := range names {
-			files = append(files, file{agent: "claude", key: "claude:" + n, path: filepath.Join(dir, n)})
+			files = append(files, store.File{Agent: "claude", Key: "claude:" + n, Path: filepath.Join(dir, n)})
 		}
 		alone.Store(0)
 		got := statFiles(files, follow)
@@ -74,17 +76,17 @@ func TestStatFilesAsStat(t *testing.T) {
 				continue
 			}
 			want = append(want, n)
-			i := slices.IndexFunc(got, func(f file) bool { return filepath.Base(f.path) == n })
+			i := slices.IndexFunc(got, func(f store.File) bool { return filepath.Base(f.Path) == n })
 			if i < 0 {
 				continue
 			}
-			if got[i].size != fi.Size() || !got[i].mod.Equal(modOf(fi.ModTime())) {
-				t.Errorf("follow %v, %s: %d %v, want %d %v", follow, n, got[i].size, got[i].mod, fi.Size(), fi.ModTime())
+			if got[i].Size != fi.Size() || !got[i].Mod.Equal(store.ModOf(fi.ModTime())) {
+				t.Errorf("follow %v, %s: %d %v, want %d %v", follow, n, got[i].Size, got[i].Mod, fi.Size(), fi.ModTime())
 			}
 		}
 		var gotNames []string
 		for _, f := range got {
-			gotNames = append(gotNames, filepath.Base(f.path))
+			gotNames = append(gotNames, filepath.Base(f.Path))
 		}
 		if !slices.Equal(gotNames, want) {
 			t.Errorf("follow %v: kept %v, want %v", follow, gotNames, want)
@@ -148,11 +150,11 @@ func TestListedRolloutsAsWalked(t *testing.T) {
 		roots = append(roots, linked)
 	}
 	for _, root := range roots {
-		var walked []file
+		var walked []store.File
 		walkLinked(root, func(p string, d os.DirEntry, err error) error {
 			if err == nil && !d.IsDir() {
-				if m := rolloutName.FindStringSubmatch(d.Name()); m != nil {
-					walked = append(walked, file{agent: "codex", key: "codex:" + m[1], path: p, main: true})
+				if m := store.RolloutName.FindStringSubmatch(d.Name()); m != nil {
+					walked = append(walked, store.File{Agent: "codex", Key: "codex:" + m[1], Path: p, Main: true})
 				}
 			}
 			return nil
@@ -170,7 +172,7 @@ func TestListedRolloutsAsWalked(t *testing.T) {
 		}
 		for i := range walked {
 			w, l := walked[i], listed[i]
-			if w.path != l.path || w.key != l.key || w.size != l.size || !w.mod.Equal(l.mod) || w.main != l.main {
+			if w.Path != l.Path || w.Key != l.Key || w.Size != l.Size || !w.Mod.Equal(l.Mod) || w.Main != l.Main {
 				t.Errorf("%s: rollout %d listed %+v, walked %+v", root, i, l, w)
 			}
 		}
@@ -218,17 +220,17 @@ func TestListedRolloutsKeepTheirNames(t *testing.T) {
 		t.Fatalf("second listing: %d rollouts, ok %t", len(again), ok)
 	}
 	for i, want := range []string{name(0), name(2), name(5)} {
-		if again[i].path != want || again[i].key != "codex:"+strings.TrimSuffix(filepath.Base(want)[28:], ".jsonl") {
-			t.Errorf("rollout %d: %s %s, want %s", i, again[i].path, again[i].key, want)
+		if again[i].Path != want || again[i].Key != "codex:"+strings.TrimSuffix(filepath.Base(want)[28:], ".jsonl") {
+			t.Errorf("rollout %d: %s %s, want %s", i, again[i].Path, again[i].Key, want)
 		}
 	}
-	if again[0].size != 6 {
-		t.Errorf("a grown rollout's size: %d, want 6", again[0].size)
+	if again[0].Size != 6 {
+		t.Errorf("a grown rollout's size: %d, want 6", again[0].Size)
 	}
-	if unsafe.StringData(again[0].path) != unsafe.StringData(first[0].path) || unsafe.StringData(again[1].key) != unsafe.StringData(first[2].key) {
+	if unsafe.StringData(again[0].Path) != unsafe.StringData(first[0].Path) || unsafe.StringData(again[1].Key) != unsafe.StringData(first[2].Key) {
 		t.Error("a rollout listed before had its path and key made again")
 	}
-	if unsafe.StringData(again[2].path) == unsafe.StringData(first[2].path) {
+	if unsafe.StringData(again[2].Path) == unsafe.StringData(first[2].Path) {
 		t.Error("a new rollout took another's path")
 	}
 }
@@ -249,11 +251,11 @@ func TestStatFilesKeepsAFileWhoseStatFailed(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	one := func() []file {
-		return statFiles([]file{{agent: "claude", key: "claude:link", path: link}}, true)
+	one := func() []store.File {
+		return statFiles([]store.File{{Agent: "claude", Key: "claude:link", Path: link}}, true)
 	}
 	first := one()
-	if len(first) != 1 || first[0].size != int64(len("some session")) {
+	if len(first) != 1 || first[0].Size != int64(len("some session")) {
 		t.Fatalf("a good stat gave %v", first)
 	}
 	was := statOne

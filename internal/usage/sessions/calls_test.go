@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/agentenv"
 	"github.com/yetone/magpie/internal/platform/desktopdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 var callT0 = time.Date(2026, 9, 20, 10, 0, 0, 0, time.UTC)
@@ -110,13 +111,13 @@ func TestCallsClaude(t *testing.T) {
 		swap(claudeMsg("s1", "claude-haiku-4-5-20251001", 11, 12, 13, 14, 11), `"isSidechain":false`, `"isSidechain":true`))
 
 	cs := Calls(time.Time{})
-	want := []Call{
-		{Time: callT0.Add(11 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-haiku-4-5-20251001", Tokens: Tokens{11, 12, 13, 14, 0}, RequestID: "req_s1", Cwd: "/work/app"},
-		{Time: callT0.Add(10 * time.Second), Agent: "claude-desktop", Session: "sess-d", Model: "claude-sonnet-5-5", Tokens: Tokens{1, 2, 3, 4, 0}, RequestID: "req_m4", Cwd: "/work/app", Millis: 1000},
+	want := []store.Call{
+		{Time: callT0.Add(11 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-haiku-4-5-20251001", Tokens: store.Tokens{Input: 11, Output: 12, CacheRead: 13, CacheWrite: 14, CacheWrite1h: 0}, RequestID: "req_s1", Cwd: "/work/app"},
+		{Time: callT0.Add(10 * time.Second), Agent: "claude-desktop", Session: "sess-d", Model: "claude-sonnet-5-5", Tokens: store.Tokens{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, CacheWrite1h: 0}, RequestID: "req_m4", Cwd: "/work/app", Millis: 1000},
 		{Time: callT0.Add(9 * time.Second), Agent: "claude", Session: "sess1", Error: "unknown", ErrorText: "API Error: " + strings.Repeat("é", 389), Cwd: "/work/app"},
 		{Time: callT0.Add(8 * time.Second), Agent: "claude", Session: "sess1", Error: "rate_limit", ErrorText: "You've hit your session limit · resets 3:40am", RequestID: "req_err", Cwd: "/work/app"},
-		{Time: callT0.Add(5 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-opus-5-5", Tokens: Tokens{100, 55, 5000, 1000, 0}, RequestID: "req_m1", Cwd: "/work/app", Millis: 5000},
-		{Time: callT0.Add(4 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-haiku-4-5-20251001", Tokens: Tokens{7, 8, 0, 0, 0}, RequestID: "req_m2", Cwd: "/work/app", Millis: 1000},
+		{Time: callT0.Add(5 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-opus-5-5", Tokens: store.Tokens{Input: 100, Output: 55, CacheRead: 5000, CacheWrite: 1000, CacheWrite1h: 0}, RequestID: "req_m1", Cwd: "/work/app", Millis: 5000},
+		{Time: callT0.Add(4 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-haiku-4-5-20251001", Tokens: store.Tokens{Input: 7, Output: 8, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}, RequestID: "req_m2", Cwd: "/work/app", Millis: 1000},
 	}
 	if len(cs) != len(want) {
 		t.Fatalf("want %d calls, got %d: %+v", len(want), len(cs), cs)
@@ -144,7 +145,7 @@ func TestCallsCowork(t *testing.T) {
 		t.Fatalf("want 3 calls, got %d: %+v", len(cs), cs)
 	}
 	if cs[0].Agent != "claude-desktop" || cs[0].Model != "claude-haiku-4-5-20251001" || cs[0].Session != "cw1" ||
-		cs[1].Agent != "claude-desktop" || cs[1].Tokens != (Tokens{5, 6, 7, 8, 0}) ||
+		cs[1].Agent != "claude-desktop" || cs[1].Tokens != (store.Tokens{Input: 5, Output: 6, CacheRead: 7, CacheWrite: 8, CacheWrite1h: 0}) ||
 		cs[2].Agent != "claude" {
 		t.Fatalf("calls: %+v", cs)
 	}
@@ -214,14 +215,14 @@ func TestCallsCodex(t *testing.T) {
 		tokenCountLine(200, cxUse(10, 4, 0, 3, 0), cxUse(10, 4, 0, 3, 0)))
 
 	cs := Calls(time.Time{})
-	want := []Call{
-		{Time: callT0.Add(200 * time.Second), Agent: "codex", Session: "0190cccc-1111-7222-8333-444455556666", ThreadID: "0190cccc-1111-7222-8333-444455556666", Tokens: Tokens{6, 3, 4, 0, 0}},
-		{Time: callT0.Add(103 * time.Second), Agent: "codex", Session: "thread-2", ThreadID: "thread-2", Model: "gpt-6-astra", Tokens: Tokens{500, 20, 0, 0, 0}, Reasoning: 5, Effort: "medium", Cwd: "/work/it", Millis: 1000},
-		{Time: callT0.Add(102 * time.Second), Agent: "codex", Session: "thread-2", ThreadID: "thread-2", Model: "gpt-6-astra", Tokens: Tokens{100, 100, 3900, 0, 0}, Reasoning: 30, Effort: "medium", Cwd: "/work/it", Millis: 1000},
+	want := []store.Call{
+		{Time: callT0.Add(200 * time.Second), Agent: "codex", Session: "0190cccc-1111-7222-8333-444455556666", ThreadID: "0190cccc-1111-7222-8333-444455556666", Tokens: store.Tokens{Input: 6, Output: 3, CacheRead: 4, CacheWrite: 0, CacheWrite1h: 0}},
+		{Time: callT0.Add(103 * time.Second), Agent: "codex", Session: "thread-2", ThreadID: "thread-2", Model: "gpt-6-astra", Tokens: store.Tokens{Input: 500, Output: 20, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}, Reasoning: 5, Effort: "medium", Cwd: "/work/it", Millis: 1000},
+		{Time: callT0.Add(102 * time.Second), Agent: "codex", Session: "thread-2", ThreadID: "thread-2", Model: "gpt-6-astra", Tokens: store.Tokens{Input: 100, Output: 100, CacheRead: 3900, CacheWrite: 0, CacheWrite1h: 0}, Reasoning: 30, Effort: "medium", Cwd: "/work/it", Millis: 1000},
 		// input_tokens holds the cache write as well as the read (#589): 2500 - 2000 - 300
-		{Time: callT0.Add(12 * time.Second), Agent: "codex", Session: "sess-x", ThreadID: "thread-id", Model: "gpt-6-luna", Tokens: Tokens{200, 150, 2000, 300, 0}, Reasoning: 40, Effort: "low", Cwd: "/work/it", Millis: 1000},
-		{Time: callT0.Add(11 * time.Second), Agent: "codex", Session: "sess-x", ThreadID: "thread-id", Model: "gpt-6-luna", Tokens: Tokens{1000, 100, 1000, 0, 0}, Reasoning: 40, Effort: "low", Cwd: "/work/it", Millis: 1000},
-		{Time: callT0.Add(2 * time.Second), Agent: "codex", Session: "sess-x", ThreadID: "thread-id", Model: "gpt-6-astra", Tokens: Tokens{400, 50, 600, 0, 0}, Reasoning: 20, Effort: "high", Cwd: "/work/it", TTFT: 700, Millis: 5000},
+		{Time: callT0.Add(12 * time.Second), Agent: "codex", Session: "sess-x", ThreadID: "thread-id", Model: "gpt-6-luna", Tokens: store.Tokens{Input: 200, Output: 150, CacheRead: 2000, CacheWrite: 300, CacheWrite1h: 0}, Reasoning: 40, Effort: "low", Cwd: "/work/it", Millis: 1000},
+		{Time: callT0.Add(11 * time.Second), Agent: "codex", Session: "sess-x", ThreadID: "thread-id", Model: "gpt-6-luna", Tokens: store.Tokens{Input: 1000, Output: 100, CacheRead: 1000, CacheWrite: 0, CacheWrite1h: 0}, Reasoning: 40, Effort: "low", Cwd: "/work/it", Millis: 1000},
+		{Time: callT0.Add(2 * time.Second), Agent: "codex", Session: "sess-x", ThreadID: "thread-id", Model: "gpt-6-astra", Tokens: store.Tokens{Input: 400, Output: 50, CacheRead: 600, CacheWrite: 0, CacheWrite1h: 0}, Reasoning: 20, Effort: "high", Cwd: "/work/it", TTFT: 700, Millis: 5000},
 	}
 	if len(cs) != len(want) {
 		t.Fatalf("want %d calls, got %d: %+v", len(want), len(cs), cs)
@@ -303,7 +304,7 @@ func TestCallsIncremental(t *testing.T) {
 	if callCache[cc] == st {
 		t.Fatal("a file that grew did not publish a new snapshot")
 	}
-	var claude, codex []Call
+	var claude, codex []store.Call
 	for _, c := range cs {
 		if c.Agent == "codex" {
 			codex = append(codex, c)
@@ -311,10 +312,10 @@ func TestCallsIncremental(t *testing.T) {
 			claude = append(claude, c)
 		}
 	}
-	if len(claude) != 3 || claude[0].Tokens.Input != 3 || claude[1].Tokens != (Tokens{Input: 2, Output: 9}) || claude[2].Tokens.Input != 1 {
+	if len(claude) != 3 || claude[0].Tokens.Input != 3 || claude[1].Tokens != (store.Tokens{Input: 2, Output: 9}) || claude[2].Tokens.Input != 1 {
 		t.Fatalf("claude: %+v", claude)
 	}
-	if len(codex) != 2 || codex[0].Tokens != (Tokens{100, 30, 100, 0, 0}) || codex[1].Tokens != (Tokens{50, 10, 50, 0, 0}) {
+	if len(codex) != 2 || codex[0].Tokens != (store.Tokens{Input: 100, Output: 30, CacheRead: 100, CacheWrite: 0, CacheWrite1h: 0}) || codex[1].Tokens != (store.Tokens{Input: 50, Output: 10, CacheRead: 50, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("codex: %+v", codex)
 	}
 
@@ -351,8 +352,8 @@ func TestCallsIncremental(t *testing.T) {
 	}
 }
 
-func callsOf(cs []Call, agent string) []Call {
-	var out []Call
+func callsOf(cs []store.Call, agent string) []store.Call {
+	var out []store.Call
 	for _, c := range cs {
 		if c.Agent == agent {
 			out = append(out, c)
@@ -666,7 +667,7 @@ func TestCallsCodexLateCompactionMarkerPatchesZeroDuration(t *testing.T) {
 	u := cxUse(100, 40, 0, 10, 2)
 	lines := append(cxTurnLines(0, "t1", "gpt-6-astra", "high"), cxRecordLine(0, "resp-zero", u, u))
 	path := codexUsageLog(t, lines)
-	find := func(want bool) Call {
+	find := func(want bool) store.Call {
 		t.Helper()
 		for _, call := range Calls(time.Time{}) {
 			if call.ResponseID == "resp-zero" {
@@ -677,7 +678,7 @@ func TestCallsCodexLateCompactionMarkerPatchesZeroDuration(t *testing.T) {
 			}
 		}
 		t.Fatalf("compaction response missing: %+v", Calls(time.Time{}))
-		return Call{}
+		return store.Call{}
 	}
 	if call := find(false); call.Compact != 0 || call.Millis != 0 {
 		t.Fatalf("initial call has unexpected timing: %+v", call)
@@ -699,7 +700,7 @@ func TestCallsCodexOldCacheWithoutCompactionMarkerIsIgnored(t *testing.T) {
 	if calls := Calls(time.Time{}); len(calls) != 1 || !calls[0].Compaction {
 		t.Fatalf("native compaction: %+v", calls)
 	}
-	st := loadCalls(file{path: path, agent: "codex"})
+	st := loadCalls(store.File{Path: path, Agent: "codex"})
 	if st == nil || len(st.Calls) != 1 {
 		t.Fatal("could not load the cached call")
 	}
@@ -724,7 +725,7 @@ func TestCallsCodexOldCacheWithoutCompactionMarkerIsIgnored(t *testing.T) {
 
 // bare is a call without where it is in its file, which a test of what the
 // calls are has no want of.
-func bare(c Call) Call {
+func bare(c store.Call) store.Call {
 	c.File, c.From, c.To, c.Msg = "", 0, 0, ""
 	return c
 }
@@ -744,9 +745,9 @@ func TestCallsWorkflowAgents(t *testing.T) {
 	writeLines(t, filepath.Join(run, "journal.jsonl"), claudeMsg("j1", "claude-sonnet-5-5", 100, 100, 0, 0, 3))
 
 	cs := Calls(time.Time{})
-	want := []Call{
-		{Time: callT0.Add(2 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-sonnet-5-5", Tokens: Tokens{5, 6, 7, 8, 0}, RequestID: "req_w1", Cwd: "/work/app"},
-		{Time: callT0.Add(1 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-opus-5-5", Tokens: Tokens{1, 2, 3, 4, 0}, RequestID: "req_m1", Cwd: "/work/app"},
+	want := []store.Call{
+		{Time: callT0.Add(2 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-sonnet-5-5", Tokens: store.Tokens{Input: 5, Output: 6, CacheRead: 7, CacheWrite: 8, CacheWrite1h: 0}, RequestID: "req_w1", Cwd: "/work/app"},
+		{Time: callT0.Add(1 * time.Second), Agent: "claude", Session: "sess1", Model: "claude-opus-5-5", Tokens: store.Tokens{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, CacheWrite1h: 0}, RequestID: "req_m1", Cwd: "/work/app"},
 	}
 	if len(cs) != len(want) {
 		t.Fatalf("want %d calls, got %d: %+v", len(want), len(cs), cs)
@@ -787,7 +788,7 @@ func TestCallsCoworkMSIX(t *testing.T) {
 	writeLines(t, filepath.Join(d.claude, "projects", "-p", "sess1.jsonl"), claudeMsg("m1", "claude-opus-5-5", 1, 2, 3, 4, 1))
 	Reset()
 	cs := Calls(time.Time{})
-	if len(cs) != 2 || cs[0].Agent != "claude-desktop" || cs[0].Tokens != (Tokens{5, 6, 7, 8, 0}) || cs[1].Agent != "claude" {
+	if len(cs) != 2 || cs[0].Agent != "claude-desktop" || cs[0].Tokens != (store.Tokens{Input: 5, Output: 6, CacheRead: 7, CacheWrite: 8, CacheWrite1h: 0}) || cs[1].Agent != "claude" {
 		t.Fatalf("calls: %+v", cs)
 	}
 }

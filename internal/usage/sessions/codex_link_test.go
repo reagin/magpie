@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // linkFolder makes path a link to the folder target: on Windows a junction,
@@ -56,11 +58,11 @@ func TestCodexRolloutsBehindALink(t *testing.T) {
 	after := codexFiles()
 	want := map[string]int64{}
 	for _, f := range before {
-		want[f.key] = f.size
+		want[f.Key] = f.Size
 	}
 	got := map[string]int64{}
 	for _, f := range after {
-		got[f.key] = f.size
+		got[f.Key] = f.Size
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("rollouts behind a link: %v, want %v", got, want)
@@ -68,7 +70,7 @@ func TestCodexRolloutsBehindALink(t *testing.T) {
 	if got := len(ListAgent("codex")); got != len(listed) {
 		t.Fatalf("Codex sessions behind a link: %d, want %d", got, len(listed))
 	}
-	if home := codexHomeOf(after[0].path); home != codex {
+	if home := store.CodexHomeOf(after[0].Path); home != codex {
 		t.Fatalf("a rollout behind a link reads as %s, want %s", home, codex)
 	}
 	for _, m := range ListAgent("codex") {
@@ -98,8 +100,8 @@ func TestBuddyProjectsBehindALink(t *testing.T) {
 		t.Fatalf("WorkBuddy sessions behind a link: %d, want %d", len(after), len(before))
 	}
 	for _, f := range after {
-		if !strings.HasPrefix(f.path, live+string(filepath.Separator)) {
-			t.Fatalf("a WorkBuddy session behind a link is named %s, want it under %s", f.path, live)
+		if !strings.HasPrefix(f.Path, live+string(filepath.Separator)) {
+			t.Fatalf("a WorkBuddy session behind a link is named %s, want it under %s", f.Path, live)
 		}
 	}
 }

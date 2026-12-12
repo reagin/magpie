@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // PAMI on Discord: Claude Code's transcript says which cache writes were
@@ -13,7 +15,7 @@ import (
 func TestClaudeCacheWriteSplit(t *testing.T) {
 	for _, fast := range []bool{false, true} {
 		t.Run(fmt.Sprint("fast=", fast), func(t *testing.T) {
-			s := &state{}
+			s := &store.State{}
 			at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 			id := `"id":"a","model":"m"`
 			if fast {
@@ -21,9 +23,9 @@ func TestClaudeCacheWriteSplit(t *testing.T) {
 			}
 			claudeLine(s, []byte(fmt.Sprintf(`{"type":"assistant","timestamp":%q,"requestId":"req-a","message":{%s,"role":"assistant","content":[],"usage":{"input_tokens":10,"output_tokens":2,"cache_read_input_tokens":30,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000}}}}`,
 				at.Format(time.RFC3339Nano), id)), true)
-			claudeLine(s, claudeUsageLine(at.Add(time.Second), "b", "req-b", "m", Tokens{Input: 1, CacheWrite: 500}, "", fast), true)
-			if want := (Tokens{Input: 11, Output: 2, CacheRead: 30, CacheWrite: 3500, CacheWrite1h: 2000}); s.Models.of("m") != want {
-				t.Fatalf("tokens = %+v, want %+v", s.Models.of("m"), want)
+			claudeLine(s, claudeUsageLine(at.Add(time.Second), "b", "req-b", "m", store.Tokens{Input: 1, CacheWrite: 500}, "", fast), true)
+			if want := (store.Tokens{Input: 11, Output: 2, CacheRead: 30, CacheWrite: 3500, CacheWrite1h: 2000}); s.Models.Of("m") != want {
+				t.Fatalf("tokens = %+v, want %+v", s.Models.Of("m"), want)
 			}
 		})
 	}

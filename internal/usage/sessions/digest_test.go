@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A cache a magpie before digest wrote holds the whole hashes in hex. Read
@@ -26,12 +28,12 @@ func TestDigestReadsTheHashesWrittenBefore(t *testing.T) {
 		t.Fatalf("old forms %q %q", oldHead, oldHash)
 	}
 
-	var st state
+	var st store.State
 	old := fmt.Sprintf(`{"head":%q,"head_size":%d,"content_hash":%q,"size":%d}`, oldHead, len(head), oldHash, size)
 	if err := json.Unmarshal([]byte(old), &st); err != nil {
 		t.Fatal(err)
 	}
-	if !sameHead(head, st.Head, int(st.HeadSize)) || st.ContentHash != prefixHash(path, size) || st.ContentHash == (digest{}) {
+	if !store.SameHead(head, st.Head, int(st.HeadSize)) || st.ContentHash != store.PrefixHash(path, size) || st.ContentHash == (store.Digest{}) {
 		t.Fatalf("an old state reads as another file: %x %x", st.Head, st.ContentHash)
 	}
 	// A shard keeps its hashes as strings: one written before restores the same.
@@ -47,7 +49,7 @@ func TestDigestReadsTheHashesWrittenBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var again state
+	var again store.State
 	if err := json.Unmarshal(b, &again); err != nil || again.Head != st.Head || again.ContentHash != st.ContentHash {
 		t.Fatalf("written now, read again: %s", b)
 	}
@@ -56,12 +58,12 @@ func TestDigestReadsTheHashesWrittenBefore(t *testing.T) {
 	}
 
 	// None stays none, and isn't written.
-	b, _ = json.Marshal(&state{})
+	b, _ = json.Marshal(&store.State{})
 	if strings.Contains(string(b), "head") || strings.Contains(string(b), "content_hash") {
 		t.Fatalf("no hash written as one: %s", b)
 	}
 	for _, s := range []string{"", "sample-v1:", "zz" + oldHead[2:], oldHead[:40]} {
-		if parseDigest(s) != (digest{}) {
+		if store.ParseDigest(s) != (store.Digest{}) {
 			t.Fatalf("%q read as a digest", s)
 		}
 	}

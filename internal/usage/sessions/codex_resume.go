@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex 0.166 resumes a thread only on the provider it was started on:
@@ -67,11 +69,11 @@ func codexProviderKnown(home, p string) bool {
 // (MoveCodexProvider, its files kept in magpie's trash first) and resumed
 // there, the only way Codex resumes it at all. Any other session, and a
 // Codex one in a WSL distro, is its Resume as listed.
-func ResumeNow(s Session) string {
+func ResumeNow(s store.Session) string {
 	if s.Agent != "codex" || s.Resume == "" || s.WSL != "" || s.Path == "" || !safeID.MatchString(s.ID) {
 		return s.Resume
 	}
-	home := codexHomeOf(s.Path)
+	home := store.CodexHomeOf(s.Path)
 	if home == "" {
 		return s.Resume
 	}

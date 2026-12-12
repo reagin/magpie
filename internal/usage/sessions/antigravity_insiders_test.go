@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Insiders keeps the app's SQLite format in ~/.gemini/antigravity-insiders.
@@ -50,11 +52,11 @@ func TestAntigravityInsidersSessions(t *testing.T) {
 		if s.Path != filepath.Join(insiders, "conversations", id+".db") {
 			t.Errorf("Insiders path = %q", s.Path)
 		}
-		want := Tokens{Input: 43032, Output: 979}
+		want := store.Tokens{Input: 43032, Output: 979}
 		if got := model(s, "gemini-3.8-flash").Tokens; got != want {
 			t.Errorf("Insiders model tokens = %+v, want %+v", got, want)
 		}
-		if got := model(s, "antigravity").Tokens; got != (Tokens{Input: 4254, Output: 276, CacheRead: 18561}) {
+		if got := model(s, "antigravity").Tokens; got != (store.Tokens{Input: 4254, Output: 276, CacheRead: 18561}) {
 			t.Errorf("Insiders call without a model = %+v", got)
 		}
 		if stableHere {
@@ -65,14 +67,14 @@ func TestAntigravityInsidersSessions(t *testing.T) {
 		}
 		counts := map[string]int{}
 		msgs := map[string]bool{}
-		var tokens Tokens
+		var tokens store.Tokens
 		for _, c := range Calls(time.Time{}) {
 			if c.Agent != "antigravity" {
 				continue
 			}
 			counts[c.Session]++
 			if c.Session == insiderID {
-				tokens.add(c.Tokens)
+				tokens.Add(c.Tokens)
 			}
 			if c.Msg == "" || msgs[c.Msg] {
 				t.Errorf("stable and Insiders share call id %q", c.Msg)
@@ -82,7 +84,7 @@ func TestAntigravityInsidersSessions(t *testing.T) {
 		if counts[insiderID] != 4 || (stableHere && counts[id] != 4) || (!stableHere && counts[id] != 0) {
 			t.Errorf("calls by session = %v", counts)
 		}
-		if tokens != (Tokens{Input: 47286, Output: 1255, CacheRead: 18561}) {
+		if tokens != (store.Tokens{Input: 47286, Output: 1255, CacheRead: 18561}) {
 			t.Errorf("Insiders Usage tokens = %+v", tokens)
 		}
 	}

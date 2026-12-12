@@ -17,6 +17,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Antigravity CLI's (agy's) conversations, on the Sessions page (RickyWei on
@@ -54,18 +55,6 @@ import (
 // agy on magpie's gateway, "" when agy isn't set to use magpie.
 var AgyStart func() string
 
-// agySummary is what conversation_summaries.db says of a conversation.
-type agySummary struct {
-	Title, Preview, Cwd string
-	// Last is last_modified_time: the time of a conversation that has
-	// no transcript to read it from
-	Last time.Time
-	// Parent is the conversation that started this one as its subagent
-	// (agyFold), "" for one the user started; Kind is its agent_name
-	Parent string `json:",omitempty"`
-	Kind   string `json:",omitempty"`
-}
-
 // agySummaries is each conversation_summaries.db's rows by its path (agy's
 // and the Antigravity app's), read again only when the database (or its
 // write-ahead log) changed. A read that fails keeps the rows read before.
@@ -76,15 +65,15 @@ var agySummaries struct {
 
 type agySummaryRead struct {
 	rev  string
-	rows map[string]agySummary
+	rows map[string]store.AgySummary
 }
 
 // agySummariesOf are the rows of the conversation_summaries.db in dir.
-func agySummariesOf(dir string) map[string]agySummary { return agySummariesOn(dir, runtime.GOOS) }
+func agySummariesOf(dir string) map[string]store.AgySummary { return agySummariesOn(dir, runtime.GOOS) }
 
 // agySummariesOn is agySummariesOf with the folders the rows name read as
 // goos names them: "linux" for a WSL distro's, read from Windows.
-func agySummariesOn(dir, goos string) map[string]agySummary {
+func agySummariesOn(dir, goos string) map[string]store.AgySummary {
 	path := filepath.Join(dir, "conversation_summaries.db")
 	rev := ""
 	for _, p := range []string{path, path + "-wal"} {
@@ -113,7 +102,7 @@ func agySummariesOn(dir, goos string) map[string]agySummary {
 
 // readAgySummaries opens the database for the one read and closes it: it
 // is read again only when it changed.
-func readAgySummaries(path, goos string) (map[string]agySummary, bool) {
+func readAgySummaries(path, goos string) (map[string]store.AgySummary, bool) {
 	db, done, err := openAppStore(path)
 	if err != nil {
 		return nil, false
@@ -124,10 +113,10 @@ func readAgySummaries(path, goos string) (map[string]agySummary, bool) {
 
 // agyRows reads the rows; a database made before preview, or before
 // parent_conversation_id and agent_name, were columns is read without them.
-func agyRows(db *sql.DB) (map[string]agySummary, bool) { return agyRowsOn(db, runtime.GOOS) }
+func agyRows(db *sql.DB) (map[string]store.AgySummary, bool) { return agyRowsOn(db, runtime.GOOS) }
 
 // agyRowsOn is agyRows with the folders read as goos names them.
-func agyRowsOn(db *sql.DB, goos string) (map[string]agySummary, bool) {
+func agyRowsOn(db *sql.DB, goos string) (map[string]store.AgySummary, bool) {
 	var rows *sql.Rows
 	var err error
 	for _, cols := range []string{
@@ -143,7 +132,7 @@ func agyRowsOn(db *sql.DB, goos string) (map[string]agySummary, bool) {
 		return nil, false
 	}
 	defer rows.Close()
-	out := map[string]agySummary{}
+	out := map[string]store.AgySummary{}
 	for rows.Next() {
 		var id string
 		var t, p, ws, parent, kind sql.NullString
@@ -153,7 +142,7 @@ func agyRowsOn(db *sql.DB, goos string) (map[string]agySummary, bool) {
 		}
 		var uris []string
 		json.Unmarshal([]byte(ws.String), &uris)
-		s := agySummary{Title: t.String, Preview: p.String, Last: agyTime(last), Parent: parent.String, Kind: kind.String}
+		s := store.AgySummary{Title: t.String, Preview: p.String, Last: agyTime(last), Parent: parent.String, Kind: kind.String}
 		for _, u := range uris {
 			if s.Cwd = agyFolder(u, goos); s.Cwd != "" {
 				break
@@ -208,20 +197,20 @@ func agyFolder(uri, goos string) string {
 
 // agyTranscripts are each conversation's transcript_full.jsonl in an agy
 // data folder, keyed agy:<conversation id>.
-func agyTranscripts(dir string) []file {
+func agyTranscripts(dir string) []store.File {
 	if !Reads("agy") {
 		return nil
 	}
 	brain := filepath.Join(dir, "brain")
 	dirs, _ := os.ReadDir(brain)
-	var out []file
+	var out []store.File
 	for _, d := range dirs {
 		if !dirent.IsFolder(brain, d) {
 			continue
 		}
 		p := filepath.Join(brain, d.Name(), ".system_generated", "logs", "transcript_full.jsonl")
-		f := file{agent: "agy", key: "agy:" + d.Name(), path: p, main: true}
-		if stat(&f) {
+		f := store.File{Agent: "agy", Key: "agy:" + d.Name(), Path: p, Main: true}
+		if store.Stat(&f) {
 			out = append(out, f)
 		}
 	}
@@ -233,8 +222,8 @@ func agyTranscripts(dir string) []file {
 // the transcript reads the conversation again, and only that one. Cindy's
 // isolated accounts (agySessionDirs) are listed read only: agy's usual
 // --conversation would open its own account, not the one Cindy kept.
-func agyFiles() []file {
-	var out []file
+func agyFiles() []store.File {
+	var out []store.File
 	// Parent ids are only meaningful inside one agy data folder. Cindy may
 	// have the same conversation id in several isolated accounts, and one
 	// account's child may name a parent id that exists only in another.
@@ -243,7 +232,7 @@ func agyFiles() []file {
 		if i > 0 {
 			prefix := cindyAgyPrefix(dir)
 			for j := range fs {
-				fs[j].readOnly = true
+				fs[j].ReadOnly = true
 				scopeCindyAgyFile(&fs[j], prefix)
 			}
 		}
@@ -254,14 +243,14 @@ func agyFiles() []file {
 
 // scopeCindyAgyFile gives one isolated account's conversation and its
 // parent a prefix, while the id in agy's summaries stays bare.
-func scopeCindyAgyFile(f *file, prefix string) {
-	f.key = "agy:" + prefix + strings.TrimPrefix(f.key, "agy:")
-	m := f.w()
-	if m.sid != "" {
-		m.sid = prefix + m.sid
+func scopeCindyAgyFile(f *store.File, prefix string) {
+	f.Key = "agy:" + prefix + strings.TrimPrefix(f.Key, "agy:")
+	m := f.W()
+	if m.SID != "" {
+		m.SID = prefix + m.SID
 	}
-	if m.parent != "" {
-		m.parent = prefix + m.parent
+	if m.Parent != "" {
+		m.Parent = prefix + m.Parent
 	}
 }
 
@@ -280,30 +269,30 @@ func scopeCindyAgyFile(f *file, prefix string) {
 // as one of its own is read again as a subagent's, which counts no
 // prompts (parseAgy). Each WSL distro's are its own. The call sources
 // keep each conversation's own id (agyCallFiles).
-func agyFold(fs []file) []file {
+func agyFold(fs []store.File) []store.File {
 	parents := map[string]map[string]string{} // distro → listed id → its parent
 	for _, f := range fs {
-		if f.agent != "agy" {
+		if f.Agent != "agy" {
 			continue
 		}
-		in := parents[f.m().wsl]
+		in := parents[f.M().Wsl]
 		if in == nil {
 			in = map[string]string{}
-			parents[f.m().wsl] = in
+			parents[f.M().Wsl] = in
 		}
 		p := ""
-		if a := f.m().agy; a != nil && safeID.MatchString(a.Parent) {
+		if a := f.M().Agy; a != nil && safeID.MatchString(a.Parent) {
 			p = a.Parent
 		}
-		in[strings.TrimPrefix(f.key, "agy:")] = p
+		in[strings.TrimPrefix(f.Key, "agy:")] = p
 	}
 	for i := range fs {
 		f := &fs[i]
-		if f.agent != "agy" {
+		if f.Agent != "agy" {
 			continue
 		}
-		in := parents[f.m().wsl]
-		id := strings.TrimPrefix(f.key, "agy:")
+		in := parents[f.M().Wsl]
+		id := strings.TrimPrefix(f.Key, "agy:")
 		// up to the first whose parent isn't listed; a chain that comes
 		// round (or runs past any agy nests) folds nothing
 		root, n := id, 0
@@ -321,9 +310,9 @@ func agyFold(fs []file) []file {
 		if root == id || n == 64 {
 			continue
 		}
-		f.key, f.main = "agy:"+root, false
-		m := f.w()
-		m.sid, m.parent, m.rev = id, in[id], m.rev+"\x00sub"
+		f.Key, f.Main = "agy:"+root, false
+		m := f.W()
+		m.SID, m.Parent, m.Rev = id, in[id], m.Rev+"\x00sub"
 	}
 	return fs
 }
@@ -333,7 +322,7 @@ func agyFold(fs []file) []file {
 // row and no transcript (#1718: agy keeps each one's
 // steps in conversations/<id>.db too, protobuf this doesn't read) is
 // listed from its row alone: its title, folder and time, and no tokens.
-func agyFilesIn(dir, goos string) []file {
+func agyFilesIn(dir, goos string) []store.File {
 	if !Reads("agy") {
 		return nil
 	}
@@ -344,39 +333,39 @@ func agyFilesIn(dir, goos string) []file {
 	}
 	has := make(map[string]bool, len(out))
 	for i := range out {
-		id := strings.TrimPrefix(out[i].key, "agy:")
+		id := strings.TrimPrefix(out[i].Key, "agy:")
 		has[id] = true
 		rev := ""
 		if r, ok := rows[id]; ok {
-			out[i].w().agy = &r
+			out[i].W().Agy = &r
 			rev = agyRev(r)
 		}
 		// the conversation's database names its steps' models, and may
 		// be written after the transcript
-		for _, p := range agyDBFiles(out[i].path) {
+		for _, p := range agyDBFiles(out[i].Path) {
 			if fi, err := os.Stat(p); err == nil {
 				rev += "\x00" + strconv.FormatInt(fi.ModTime().UnixNano(), 10) + ":" + strconv.FormatInt(fi.Size(), 10)
 			}
 		}
 		if rev != "" {
-			out[i].w().rev = rev
+			out[i].W().Rev = rev
 		}
 	}
 	for id, r := range rows {
 		if has[id] || !safeID.MatchString(id) {
 			continue
 		}
-		f := file{agent: "agy", key: "agy:" + id, path: filepath.Join(dir, "conversations", id+".db"), main: true}
-		if stat(&f) {
-			m := f.w()
-			m.agy, m.rev = &r, agyRev(r)
+		f := store.File{Agent: "agy", Key: "agy:" + id, Path: filepath.Join(dir, "conversations", id+".db"), Main: true}
+		if store.Stat(&f) {
+			m := f.W()
+			m.Agy, m.Rev = &r, agyRev(r)
 			out = append(out, f)
 		}
 	}
 	return out
 }
 
-func agyRev(r agySummary) string {
+func agyRev(r store.AgySummary) string {
 	return r.Title + "\x00" + r.Preview + "\x00" + r.Cwd + "\x00" + r.Last.UTC().Format(time.RFC3339Nano)
 }
 
@@ -401,26 +390,6 @@ type agyLine struct {
 	} `json:"tool_calls"`
 }
 
-// agyCarry is what a read of a transcript carries on with: where it read
-// to, the highest step counted, and the model steps' tokens by their index,
-// so a step written again (as the call reader allows) counts once. Sub is
-// a read of a subagent's conversation (agyFold): its prompts are its
-// parent's asking, and its time runs beside its parent's.
-type agyCarry struct {
-	Tail  *tail              `json:"tail,omitempty"`
-	Last  int                `json:"last"`
-	Steps map[int]agyCounted `json:"steps,omitempty"`
-	Sub   bool               `json:"sub,omitempty"`
-}
-
-type agyCounted struct {
-	Date   string `json:"d"`
-	Tokens Tokens `json:"t"`
-	// Model is the model the step's tokens are counted under, "" for
-	// agyModel
-	Model string `json:"m,omitempty"`
-}
-
 // agyModel is the name a step's tokens are counted under when its
 // conversation's database names no model for it.
 const agyModel = "agy"
@@ -435,43 +404,43 @@ func agyModelOr(m string) string {
 
 // parseAgy reads a transcript, on from where the read before left off when
 // the file has only grown (agy appends a step at a time).
-func parseAgy(f file, old *state) *state {
-	if agyRowOnly(f.path) {
-		s := &state{Size: f.size, Mod: f.mod.UnixNano(), StateMore: moreOf(StateMore{DBRevision: f.m().rev})}
-		if f.m().agy != nil {
-			s.own().Named, s.Cwd = title(f.m().agy.Title), f.m().agy.Cwd
+func parseAgy(f store.File, old *store.State) *store.State {
+	if agyRowOnly(f.Path) {
+		s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+		if f.M().Agy != nil {
+			s.Own().Named, s.Cwd = store.Title(f.M().Agy.Title), f.M().Agy.Cwd
 			// no transcript to read the prompt from: what the row lists
 			// it as until it has a title
-			s.Title = title(f.m().agy.Preview)
-			if !f.m().agy.Last.IsZero() {
-				s.saw(f.m().agy.Last, f.main)
+			s.Title = store.Title(f.M().Agy.Preview)
+			if !f.M().Agy.Last.IsZero() {
+				s.Saw(f.M().Agy.Last, f.Main)
 			}
 		}
 		return s
 	}
-	var s *state
-	c := agyCarry{Last: -1, Sub: !f.main}
+	var s *store.State
+	c := store.AgyCarry{Last: -1, Sub: !f.Main}
 	var off int64
-	if old != nil && old.more().Agy != nil && old.more().Agy.Tail.holds(f.path) && old.more().Agy.Sub == !f.main {
-		s, c, off = old.clone(), *old.more().Agy, old.more().Agy.Tail.Off
-		steps := make(map[int]agyCounted, len(c.Steps))
+	if old != nil && old.More().Agy != nil && old.More().Agy.Tail.Holds(f.Path) && old.More().Agy.Sub == !f.Main {
+		s, c, off = old.Clone(), *old.More().Agy, old.More().Agy.Tail.Off
+		steps := make(map[int]store.AgyCounted, len(c.Steps))
 		for k, v := range c.Steps {
 			steps[k] = v
 		}
 		c.Steps = steps
 	} else {
-		s = &state{}
+		s = &store.State{}
 	}
 	// the database is read once a read has a model's step to count
 	var models map[int]string
 	read := false
 	model := func(step int) string {
 		if !read {
-			models, read = agyStepModels(agyConversationDB(f.path)), true
+			models, read = agyStepModels(agyConversationDB(f.Path)), true
 		}
 		return models[step]
 	}
-	end, err := scanAt(f.path, off, nil, func(b []byte, _, _ int64) bool {
+	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
 		agyCount(s, &c, b, model)
 		return true
 	})
@@ -479,28 +448,28 @@ func parseAgy(f file, old *state) *state {
 	// before this one counted under agyModel) moves the step's tokens
 	for i, was := range c.Steps {
 		if m := model(i); m != "" && m != was.Model {
-			s.dropUse(was.Date, agyModelOr(was.Model), was.Tokens)
-			s.use(was.Date, m, was.Tokens)
+			s.DropUse(was.Date, agyModelOr(was.Model), was.Tokens)
+			s.Use(was.Date, m, was.Tokens)
 			was.Model = m
 			c.Steps[i] = was
 		}
 	}
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.path, end, 0, end)
+		c.Tail = markTail(f.Path, end, 0, end)
 	}
-	s.Size, s.Mod, s.own().DBRevision = f.size, f.mod.UnixNano(), f.m().rev
-	s.own().Named, s.Cwd = "", ""
-	if f.m().agy != nil {
-		s.own().Named, s.Cwd = title(f.m().agy.Title), f.m().agy.Cwd
+	s.Size, s.Mod, s.Own().DBRevision = f.Size, f.Mod.UnixNano(), f.M().Rev
+	s.Own().Named, s.Cwd = "", ""
+	if f.M().Agy != nil {
+		s.Own().Named, s.Cwd = store.Title(f.M().Agy.Title), f.M().Agy.Cwd
 	}
-	s.own().Agy = &c
+	s.Own().Agy = &c
 	return s
 }
 
 // agyCount counts one step of a transcript, under the model model names
 // for its index.
-func agyCount(s *state, c *agyCarry, b []byte, model func(int) string) {
+func agyCount(s *store.State, c *store.AgyCarry, b []byte, model func(int) string) {
 	var l agyLine
 	if json.Unmarshal(b, &l) != nil || l.Step == nil {
 		return
@@ -511,20 +480,20 @@ func agyCount(s *state, c *agyCarry, b []byte, model func(int) string) {
 	}
 	i := *l.Step
 	if l.Source == "MODEL" && l.Type == "PLANNER_RESPONSE" && l.Input != nil && l.Output != nil {
-		t := Tokens{Input: *l.Input, Output: *l.Output}
+		t := store.Tokens{Input: *l.Input, Output: *l.Output}
 		if l.CacheRead != nil {
 			t.CacheRead = *l.CacheRead
 		}
 		if was, ok := c.Steps[i]; ok {
-			s.dropUse(was.Date, agyModelOr(was.Model), was.Tokens)
+			s.DropUse(was.Date, agyModelOr(was.Model), was.Tokens)
 		}
-		if !t.zero() {
+		if !t.Zero() {
 			if c.Steps == nil {
-				c.Steps = map[int]agyCounted{}
+				c.Steps = map[int]store.AgyCounted{}
 			}
 			m := model(i)
-			c.Steps[i] = agyCounted{dateOf(at), t, m}
-			s.use(dateOf(at), agyModelOr(m), t)
+			c.Steps[i] = store.AgyCounted{Date: store.DateOf(at), Tokens: t, Model: m}
+			s.Use(store.DateOf(at), agyModelOr(m), t)
 		} else {
 			delete(c.Steps, i)
 		}
@@ -533,22 +502,22 @@ func agyCount(s *state, c *agyCarry, b []byte, model func(int) string) {
 		return // written again: counted when it was first
 	}
 	c.Last = i
-	s.saw(at, !c.Sub)
+	s.Saw(at, !c.Sub)
 	switch {
 	case l.Source == "USER_EXPLICIT" && l.Type == "USER_INPUT":
 		if !c.Sub {
-			s.day(dateOf(at)).Prompts++
+			s.Day(store.DateOf(at)).Prompts++
 		}
 		if s.Title == "" {
-			s.Title = title(agyRequest(l.Content))
+			s.Title = store.Title(agyRequest(l.Content))
 		}
 		for _, k := range agyAskedSkills(l.Content) {
-			s.tool(at, "", k)
+			s.Tool(at, "", k)
 		}
 	case l.Source == "MODEL" && l.Type == "PLANNER_RESPONSE":
 		agyTools(s, at, l)
 		if len(l.ToolCalls) == 0 && l.Content != "" && !c.Sub {
-			s.day(dateOf(at)).Replies++
+			s.Day(store.DateOf(at)).Replies++
 		}
 	}
 }
@@ -561,9 +530,9 @@ func agyCount(s *state, c *agyCarry, b []byte, model func(int) string) {
 // skill is named by its SKILL.md's folder, as Codex's and Grok Build's
 // are (skillReadsIn); a write_file or edit_file of a SKILL.md calls none
 // up.
-func agyTools(s *state, at time.Time, l agyLine) {
+func agyTools(s *store.State, at time.Time, l agyLine) {
 	for _, tc := range l.ToolCalls {
-		s.tool(at, tc.Name, "")
+		s.Tool(at, tc.Name, "")
 		var text string
 		switch tc.Name {
 		case "read_file":
@@ -573,7 +542,7 @@ func agyTools(s *state, at time.Time, l agyLine) {
 		}
 		if strings.Contains(text, "SKILL.md") {
 			for _, k := range skillReadsIn(text) {
-				s.tool(at, "", k)
+				s.Tool(at, "", k)
 			}
 		}
 	}
@@ -634,7 +603,7 @@ var agySaid = [][]byte{[]byte(`"USER_INPUT"`), []byte(`"MODEL"`)}
 // agyTranscript reads a conversation as it was said: what the user typed,
 // the model's thinking, text and tool calls, and the tools' results. A step
 // written again is said as it was written last, where it was first.
-func agyTranscript(path string, keep func([]byte) bool, add func(bool, Part) bool) error {
+func agyTranscript(path string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	if agyRowOnly(path) {
 		return nil
 	}
@@ -681,22 +650,22 @@ func agyStepsIn(path string, keep func([]byte) bool) (order []int, steps map[int
 	return order, steps, err
 }
 
-func agyParts(l agyLine) []Part {
-	var out []Part
+func agyParts(l agyLine) []store.Part {
+	var out []store.Part
 	switch {
 	case l.Source == "USER_EXPLICIT" && l.Type == "USER_INPUT":
 		if t := agyRequest(l.Content); t != "" {
-			out = append(out, Part{Role: "user", Kind: "text", Text: t})
+			out = append(out, store.Part{Role: "user", Kind: "text", Text: t})
 		}
 	case l.Source == "MODEL" && l.Type == "PLANNER_RESPONSE":
 		if l.Thinking != "" {
-			out = append(out, Part{Role: "assistant", Kind: "thinking", Text: l.Thinking})
+			out = append(out, store.Part{Role: "assistant", Kind: "thinking", Text: l.Thinking})
 		}
 		if l.Content != "" {
-			out = append(out, Part{Role: "assistant", Kind: "text", Text: l.Content})
+			out = append(out, store.Part{Role: "assistant", Kind: "text", Text: l.Content})
 		}
 		for _, tc := range l.ToolCalls {
-			out = append(out, Part{Role: "assistant", Kind: "tool_use", Name: tc.Name, Text: string(tc.Args)})
+			out = append(out, store.Part{Role: "assistant", Kind: "tool_use", Name: tc.Name, Text: string(tc.Args)})
 		}
 	case l.Source == "MODEL" && l.Content != "":
 		// a tool's result, after the times agy heads it with
@@ -707,7 +676,7 @@ func agyParts(l agyLine) []Part {
 			}
 		}
 		if text = strings.TrimSpace(text); text != "" {
-			out = append(out, Part{Role: "tool", Kind: "tool_result", Text: text})
+			out = append(out, store.Part{Role: "tool", Kind: "tool_result", Text: text})
 		}
 	}
 	return out

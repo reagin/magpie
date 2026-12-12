@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func gatewayHome(t *testing.T) {
@@ -28,7 +29,7 @@ func TestGatewayConversationManyTurnsShareFile(t *testing.T) {
 	}
 	at := time.Now().UTC().Truncate(time.Hour)
 	for i := range 4200 {
-		turn := GatewayTurn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}
+		turn := GatewayTurn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []store.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}
 		if err := SaveGatewayTurn(turn); err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +75,7 @@ func TestGatewayConversationLegacyAndNewTurns(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	old := GatewayTurn{Agent: "pi", Session: "s", Time: at, Output: []Part{{Role: "assistant", Kind: "text", Text: "old"}}}
+	old := GatewayTurn{Agent: "pi", Session: "s", Time: at, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "old"}}}
 	b, _ := json.Marshal(old)
 	if err := os.WriteFile(filepath.Join(dir, "old.json"), b, 0o600); err != nil {
 		t.Fatal(err)
@@ -111,9 +112,9 @@ func TestGatewayConversationSaveDoesNotScanOtherSessions(t *testing.T) {
 func TestGatewayConversationConsentAndIsolation(t *testing.T) {
 	gatewayHome(t)
 	now := time.Now()
-	u := Part{Role: "user", Kind: "text", Text: "hello"}
-	a := Part{Role: "assistant", Kind: "text", Text: "world"}
-	turn := GatewayTurn{Agent: "claude", Session: "../../outside", Time: now, Input: []Part{u}, Output: []Part{a}}
+	u := store.Part{Role: "user", Kind: "text", Text: "hello"}
+	a := store.Part{Role: "assistant", Kind: "text", Text: "world"}
+	turn := GatewayTurn{Agent: "claude", Session: "../../outside", Time: now, Input: []store.Part{u}, Output: []store.Part{a}}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}
@@ -127,8 +128,8 @@ func TestGatewayConversationConsentAndIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn.Time = now.Add(time.Millisecond)
-	turn.Input = []Part{u, a, {Role: "user", Kind: "text", Text: "hello again"}}
-	turn.Output = []Part{{Role: "assistant", Kind: "text", Text: "second reply"}}
+	turn.Input = []store.Part{u, a, {Role: "user", Kind: "text", Text: "hello again"}}
+	turn.Output = []store.Part{{Role: "assistant", Kind: "text", Text: "second reply"}}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +168,7 @@ func TestGatewayConversationLimitsAndExpiry(t *testing.T) {
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	turn := GatewayTurn{Agent: "pi", Session: "s", Time: time.Now(), Input: []Part{{Role: "user", Kind: "text", Text: strings.Repeat("a", 100_000)}}}
+	turn := GatewayTurn{Agent: "pi", Session: "s", Time: time.Now(), Input: []store.Part{{Role: "user", Kind: "text", Text: strings.Repeat("a", 100_000)}}}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}
@@ -203,10 +204,10 @@ func TestGatewayConversationKeepsRepeatedNewTurns(t *testing.T) {
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	u := Part{Role: "user", Kind: "text", Text: "again"}
-	a := Part{Role: "assistant", Kind: "text", Text: "done"}
+	u := store.Part{Role: "user", Kind: "text", Text: "again"}
+	a := store.Part{Role: "assistant", Kind: "text", Text: "done"}
 	for i := range 2 {
-		if err := SaveGatewayTurn(GatewayTurn{Agent: "codex", Session: "s", Time: time.Now().Add(time.Duration(i) * time.Millisecond), Input: []Part{u}, Output: []Part{a}}); err != nil {
+		if err := SaveGatewayTurn(GatewayTurn{Agent: "codex", Session: "s", Time: time.Now().Add(time.Duration(i) * time.Millisecond), Input: []store.Part{u}, Output: []store.Part{a}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -222,7 +223,7 @@ func TestGatewayConversationInterruptedAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Now()
-	turn := GatewayTurn{Agent: "pi", Session: "s", Time: at, Output: []Part{{Role: "assistant", Kind: "text", Text: "first"}}}
+	turn := GatewayTurn{Agent: "pi", Session: "s", Time: at, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "first"}}}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +262,7 @@ func TestGatewayConversationConcurrentSaveAndPrune(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
-			if err := SaveGatewayTurn(GatewayTurn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}); err != nil {
+			if err := SaveGatewayTurn(GatewayTurn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []store.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -295,7 +296,7 @@ func BenchmarkGatewayConversationSaveWithHistory(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			turn := GatewayTurn{Agent: "pi", Session: "benchmark", Time: time.Now(), Output: []Part{{Role: "assistant", Kind: "text", Text: "reply"}}}
+			turn := GatewayTurn{Agent: "pi", Session: "benchmark", Time: time.Now(), Output: []store.Part{{Role: "assistant", Kind: "text", Text: "reply"}}}
 			b.ResetTimer()
 			for b.Loop() {
 				if err := SaveGatewayTurn(turn); err != nil {

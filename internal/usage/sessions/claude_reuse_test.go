@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // reuseLine is reply i of a history: its own message, block and two tools.
 func reuseLine(i int, at time.Time) []byte {
 	content := fmt.Sprintf(`[{"type":"tool_use","id":"t%da","name":"Read","input":{}},{"type":"tool_use","id":"t%db","name":"Skill","input":{"skill":"s%d"}}]`, i, i, i)
-	b := claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), fmt.Sprint("r", i), "m", Tokens{Input: 1, Output: i + 1}, content, true)
+	b := claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), fmt.Sprint("r", i), "m", store.Tokens{Input: 1, Output: i + 1}, content, true)
 	return bytes.Replace(b, []byte(`{`), []byte(fmt.Sprintf(`{"uuid":"u%d",`, i)), 1)
 }
 
@@ -23,24 +25,24 @@ func reuseLine(i int, at time.Time) []byte {
 // and in the calls' read alike.
 func TestClaudeEvictedContributionsLeaveNothing(t *testing.T) {
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	n := 3 * claudeRevisionEntries
-	s, st := &state{}, &callFile{Agent: "claude"}
+	n := 3 * store.ClaudeRevisionEntries
+	s, st := &store.State{}, &callFile{Agent: "claude"}
 	for i := range n {
 		b := reuseLine(i, at)
 		claudeLine(s, b, true)
 		claudeCallLine(st, b)
 	}
-	if len(s.Claude.free) == 0 || len(st.Claude.free) == 0 {
+	if len(s.Claude.Free) == 0 || len(st.Claude.Free) == 0 {
 		t.Fatal("nothing evicted was kept to use again")
 	}
-	for j, r := range []*claudeUsageState{s.Claude, st.Claude} {
+	for j, r := range []*store.ClaudeUsageState{s.Claude, st.Claude} {
 		// the Sessions read keeps a message's tools, the calls' read its blocks
 		tools, blocks := 2*(1-j), j
 		for key, branches := range r.Messages {
 			id := strings.TrimPrefix(key, "message:")
 			for request, m := range branches {
-				if request != "r"+id || m.Request != request || m.key != key {
-					t.Fatalf("%s: a branch %q holds %q of %q", key, request, m.Request, m.key)
+				if request != "r"+id || m.Request != request || m.Key() != key {
+					t.Fatalf("%s: a branch %q holds %q of %q", key, request, m.Request, m.Key())
 				}
 				for tool := range m.Tools {
 					if !strings.HasPrefix(tool, "t"+id) || len(tool) != len(id)+2 {
@@ -67,7 +69,7 @@ func TestClaudeEvictedContributionsLeaveNothing(t *testing.T) {
 	if got := claudeUsageReplies(s); got != n {
 		t.Fatalf("%d replies counted of %d", got, n)
 	}
-	if got := s.Models.of("m").Output; got != n*(n+1)/2 {
+	if got := s.Models.Of("m").Output; got != n*(n+1)/2 {
 		t.Fatalf("output %d, want %d", got, n*(n+1)/2)
 	}
 	// the last reply read again is the same call, not a new one
@@ -89,12 +91,12 @@ func atoi(s string) int {
 // a history's read makes no contribution, branch list or maps of its own.
 func TestClaudeHistoryReadAllocations(t *testing.T) {
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	n := 2 * claudeRevisionEntries
+	n := 2 * store.ClaudeRevisionEntries
 	lines := make([][]byte, 2*n)
 	for i := range lines {
 		lines[i] = reuseLine(i, at)
 	}
-	s, st := &state{}, &callFile{Agent: "claude"}
+	s, st := &store.State{}, &callFile{Agent: "claude"}
 	for _, b := range lines[:n] {
 		claudeLine(s, b, true)
 		claudeCallLine(st, b)
@@ -122,25 +124,25 @@ func TestClaudeHistoryReadAllocations(t *testing.T) {
 // it without making its key again, and a new branch of it takes the key
 // its first one made.
 func TestClaudeMessageLookupAllocations(t *testing.T) {
-	r := &claudeUsageState{}
+	r := &store.ClaudeUsageState{}
 	id := "msg_01ABCDEFGHIJKLMNOPQRSTUVWX"
-	m := r.message(id, "req_1")
-	r.finish(m)
-	if n := testing.AllocsPerRun(100, func() { r.message(id, "req_1") }); n != 0 {
+	m := r.Message(id, "req_1")
+	r.Finish(m)
+	if n := testing.AllocsPerRun(100, func() { r.Message(id, "req_1") }); n != 0 {
 		t.Fatalf("a message's later line made %v allocations, want 0", n)
 	}
-	if got := r.message(id, "req_1"); got != m || m.key != "message:"+id {
-		t.Fatalf("found %p (%q), want %p", got, got.key, m)
+	if got := r.Message(id, "req_1"); got != m || m.Key() != "message:"+id {
+		t.Fatalf("found %p (%q), want %p", got, got.Key(), m)
 	}
-	other := r.message(id, "req_2")
-	if other == m || other.key != m.key || unsafe.StringData(other.key) != unsafe.StringData(m.key) {
-		t.Fatalf("a second branch: %q, its own key made again", other.key)
+	other := r.Message(id, "req_2")
+	if other == m || other.Key() != m.Key() || unsafe.StringData(other.Key()) != unsafe.StringData(m.Key()) {
+		t.Fatalf("a second branch: %q, its own key made again", other.Key())
 	}
 	if len(r.Messages["message:"+id]) != 2 {
 		t.Fatalf("branches %v", r.Messages)
 	}
-	if q := r.message("", "req_9"); q.key != "request:req_9" || r.Messages["request:req_9"]["req_9"] != q {
-		t.Fatalf("a message with only its request: %q", q.key)
+	if q := r.Message("", "req_9"); q.Key() != "request:req_9" || r.Messages["request:req_9"]["req_9"] != q {
+		t.Fatalf("a message with only its request: %q", q.Key())
 	}
 }
 

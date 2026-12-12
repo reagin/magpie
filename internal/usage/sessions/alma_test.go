@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -109,7 +110,7 @@ func almaFixture(t *testing.T) string {
 	return path
 }
 
-func almaSession(t *testing.T, list []Session, id string) Session {
+func almaSession(t *testing.T, list []store.Session, id string) store.Session {
 	t.Helper()
 	for _, s := range list {
 		if s.Agent == "alma" && s.ID == id {
@@ -117,7 +118,7 @@ func almaSession(t *testing.T, list []Session, id string) Session {
 		}
 	}
 	t.Fatalf("Alma chat %q not listed: %+v", id, list)
-	return Session{}
+	return store.Session{}
 }
 
 func TestAlmaSessions(t *testing.T) {
@@ -133,10 +134,10 @@ func TestAlmaSessions(t *testing.T) {
 	if !a.ReadOnly || a.Resume != "" || a.Title != "Fix the build" || a.Cwd != "/work/alma" {
 		t.Errorf("chat A: %+v", a)
 	}
-	if got := model(a, "gpt-6-astra").Tokens; got != (Tokens{Input: 400, Output: 50, CacheRead: 600}) {
+	if got := model(a, "gpt-6-astra").Tokens; got != (store.Tokens{Input: 400, Output: 50, CacheRead: 600}) {
 		t.Errorf("gpt-6-astra = %+v, want Alma's input less its cache reads", got)
 	}
-	if got := model(a, "claude-opus-5-5").Tokens; got != (Tokens{Input: 100, Output: 20, CacheRead: 100, CacheWrite: 300}) {
+	if got := model(a, "claude-opus-5-5").Tokens; got != (store.Tokens{Input: 100, Output: 20, CacheRead: 100, CacheWrite: 300}) {
 		t.Errorf("claude-opus-5-5 = %+v, want Alma's input less its cache reads and writes", got)
 	}
 	if a.Cost == 0 || a.Unpriced != 0 {
@@ -149,7 +150,7 @@ func TestAlmaSessions(t *testing.T) {
 	if b.Title != "What is WAL?" || b.Cwd != "" {
 		t.Errorf("an unnamed chat is titled by its first prompt: %+v", b)
 	}
-	if got := model(b, "gemini-3.1-flash-lite-preview").Tokens; got != (Tokens{Input: 30, Output: 5}) {
+	if got := model(b, "gemini-3.1-flash-lite-preview").Tokens; got != (store.Tokens{Input: 30, Output: 5}) {
 		t.Errorf("side work's usage = %+v", got)
 	}
 	for _, s := range list {
@@ -256,7 +257,7 @@ func TestAlmaChatReadAgainWhenItChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := almaSession(t, List(0), "thB")
-	if b.Title != "Explaining WAL" || model(b, "gemini-3.1-pro-preview").Tokens != (Tokens{Input: 70, Output: 9}) {
+	if b.Title != "Explaining WAL" || model(b, "gemini-3.1-pro-preview").Tokens != (store.Tokens{Input: 70, Output: 9}) {
 		t.Errorf("chat B not read again: %+v", b)
 	}
 }

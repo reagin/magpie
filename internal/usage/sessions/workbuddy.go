@@ -12,6 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // WorkBuddy (Tencent's desktop agent) keeps its sessions much as Claude
@@ -40,7 +41,7 @@ func WorkBuddyDir() string {
 
 // workbuddyFiles are the sessions under WorkBuddy's projects/, however deep:
 // a session's own <id>.jsonl, and a subagent's under <id>/subagents/.
-func workbuddyFiles() []file { return buddyFiles("workbuddy", WorkBuddyDir()) }
+func workbuddyFiles() []store.File { return buddyFiles("workbuddy", WorkBuddyDir()) }
 
 // WorkBuddyAIDir is WorkBuddy AI's folder, the international build's
 // (www.workbuddy.ai): ~/.workbuddy-ai, its cli/product.json's
@@ -56,7 +57,7 @@ func WorkBuddyAIDir() string {
 // (maxleebeta on Discord: the international build was missing from the
 // Sessions page's agents). None when its folder is WorkBuddy's (a link),
 // which workbuddyFiles reads already.
-func workbuddyAIFiles() []file {
+func workbuddyAIFiles() []store.File {
 	if sameFolder(WorkBuddyAIDir(), WorkBuddyDir()) {
 		return nil
 	}
@@ -66,7 +67,7 @@ func workbuddyAIFiles() []file {
 // codebuddyFiles are the same under CodeBuddy Code's projects/: the CLI keeps
 // them as its desktop sibling does, one agent's folder apart (#1779). None
 // when its folder is WorkBuddy's, which workbuddyFiles reads already.
-func codebuddyFiles() []file {
+func codebuddyFiles() []store.File {
 	if codebuddyInWorkBuddy() {
 		return nil
 	}
@@ -99,20 +100,20 @@ func isBuddy(agent string) bool {
 
 // buddyFiles are the sessions under projects/ in dir, as agent's: WorkBuddy's,
 // or CodeBuddy Code's, which keeps them the same way.
-func buddyFiles(agent, dir string) []file {
+func buddyFiles(agent, dir string) []store.File {
 	if !Reads(agent) {
 		return nil
 	}
-	var out []file
+	var out []store.File
 	walkLinked(filepath.Join(dir, "projects"), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
-		f := file{agent: agent, key: agent + ":" + strings.TrimSuffix(d.Name(), ".jsonl"), path: p, main: true}
+		f := store.File{Agent: agent, Key: agent + ":" + strings.TrimSuffix(d.Name(), ".jsonl"), Path: p, Main: true}
 		if dir := filepath.Dir(p); filepath.Base(dir) == "subagents" {
-			f.key, f.main = agent+":"+filepath.Base(filepath.Dir(dir)), false
+			f.Key, f.Main = agent+":"+filepath.Base(filepath.Dir(dir)), false
 		}
-		if stat(&f) {
+		if store.Stat(&f) {
 			out = append(out, f)
 		}
 		return nil
@@ -179,11 +180,11 @@ var (
 	wbScene = lazyre.New(`^@[\w-]+:\S*$`)
 )
 
-func workbuddyLine(s *state, b []byte, main bool) {
+func workbuddyLine(s *store.State, b []byte, main bool) {
 	at := numTS(b)
-	s.saw(at, main)
+	s.Saw(at, main)
 	want := bytes.Contains(b, wbUsage) ||
-		main && (bytes.Contains(b, wbTitle) || s.more().First == "" && bytes.Contains(b, wbUser)) ||
+		main && (bytes.Contains(b, wbTitle) || s.More().First == "" && bytes.Contains(b, wbUser)) ||
 		s.Cwd == "" && bytes.Contains(b, wbCwd)
 	if !want {
 		return
@@ -206,15 +207,15 @@ func workbuddyLine(s *state, b []byte, main bool) {
 	case "custom-title":
 		// named by the user: before the one WorkBuddy made
 		if main && l.CustomTitle != "" {
-			s.own().Custom = title(l.CustomTitle)
+			s.Own().Custom = store.Title(l.CustomTitle)
 		}
 	case "ai-title":
 		if main && l.AITitle != "" {
-			s.own().Named = title(l.AITitle)
+			s.Own().Named = store.Title(l.AITitle)
 		}
 	case "message":
-		if main && l.Role == "user" && s.more().First == "" {
-			s.own().First = wbPrompt(l.Content)
+		if main && l.Role == "user" && s.More().First == "" {
+			s.Own().First = wbPrompt(l.Content)
 		}
 	}
 	u := p.Usage
@@ -224,26 +225,26 @@ func workbuddyLine(s *state, b []byte, main bool) {
 	in, out := cmp.Or(u.Input, u.OldInput), cmp.Or(u.Output, u.OldOutput)
 	read := u.InputDetails.sum("cached_tokens") + u.OldDetails.sum("cached_tokens")
 	write := cmp.Or(u.CacheWrite, u.OldCacheWrite)
-	t := Tokens{Input: max(0, in-read-write), Output: out, CacheRead: read, CacheWrite: write}
+	t := store.Tokens{Input: max(0, in-read-write), Output: out, CacheRead: read, CacheWrite: write}
 	model := cmp.Or(p.Model, p.RequestModel, s.Model, "auto")
 	id := p.MessageID
 	if id != "" && id == s.Msg {
 		// another line of the reply counted: its usage stands for the whole
-		if was := s.more().MsgAt; !was.IsZero() {
-			s.unuseAt(was, s.MsgModel, s.MsgUse)
+		if was := s.More().MsgAt; !was.IsZero() {
+			s.UnuseAt(was, s.MsgModel, s.MsgUse)
 		} else {
-			s.unuse(s.MsgDay, s.MsgModel, s.MsgUse)
+			s.Unuse(s.MsgDay, s.MsgModel, s.MsgUse)
 		}
 	}
-	s.Msg, s.MsgModel, s.MsgUse, s.MsgDay = id, model, t, dateOf(at)
+	s.Msg, s.MsgModel, s.MsgUse, s.MsgDay = id, model, t, store.DateOf(at)
 	// kept for a model billed by the hour alone, whose share in peak hours
 	// it takes back
 	if provider.HourBilled(model) {
-		s.own().MsgAt = at
+		s.Own().MsgAt = at
 	} else if s.StateMore != nil {
 		s.StateMore.MsgAt = time.Time{}
 	}
-	s.useAt(at, model, t)
+	s.UseAt(at, model, t)
 }
 
 // wbPrompt is the words typed in a user message: its input_text blocks,
@@ -253,12 +254,12 @@ func wbPrompt(content json.RawMessage) string {
 	var text string
 	if json.Unmarshal(content, &text) == nil {
 		if typed, _, ok := wbTyped(text); ok {
-			return title(typed)
+			return store.Title(typed)
 		}
 		if strings.HasPrefix(strings.TrimSpace(text), "<") {
 			return ""
 		}
-		return title(text)
+		return store.Title(text)
 	}
 	var blocks []struct{ Type, Text string }
 	if json.Unmarshal(content, &blocks) != nil {
@@ -279,12 +280,12 @@ func wbPrompt(content json.RawMessage) string {
 			parts = append(parts, t)
 		}
 	}
-	return title(strings.Join(parts, " "))
+	return store.Title(strings.Join(parts, " "))
 }
 
 // workbuddyMeta fills in a session's cwd from its meta file, for the lines
 // that name none.
-func workbuddyMeta(s *state, path string) {
+func workbuddyMeta(s *store.State, path string) {
 	b, err := os.ReadFile(strings.TrimSuffix(path, ".jsonl") + ".meta.json")
 	if err != nil {
 		return

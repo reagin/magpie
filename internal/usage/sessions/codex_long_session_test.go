@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // longRollout is calls [from, to) of a Codex session: each a turn with the
@@ -56,9 +58,9 @@ func TestLongCodexSessionAppendReadsOnlyTheAppend(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { scanHook = nil })
-	read := func() ([]Call, Session) {
+	read := func() ([]store.Call, store.Session) {
 		t.Helper()
-		var calls []Call
+		var calls []store.Call
 		for _, s := range CallSources() {
 			if s.Path == path {
 				calls = ReadCallSource(s)
@@ -73,12 +75,12 @@ func TestLongCodexSessionAppendReadsOnlyTheAppend(t *testing.T) {
 	if cs, _ := read(); len(cs) != longSessionCalls {
 		t.Fatalf("%d calls", len(cs))
 	}
-	if c, ok := callContinuations[path]; ok && c.state.revisionWeight() <= revisionEntries {
+	if c, ok := callContinuations[path]; ok && c.state.revisionWeight() <= store.RevisionEntries {
 		w := c.state.revisionWeight()
 		t.Fatalf("index weight %d is inside the shared budget; the fixture is not long enough", w)
 	}
-	var calls []Call
-	var summary Session
+	var calls []store.Call
+	var summary store.Session
 	for k := 0; k < 3; k++ {
 		st, err := os.Stat(path)
 		if err != nil {

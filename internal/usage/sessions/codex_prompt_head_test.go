@@ -6,12 +6,14 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // oldTextPrompt is what a prompt's title was read as before: its whole
 // text decoded, then cxPrompt.
 func oldTextPrompt(q []byte) string {
-	return cxPrompt(strAt(append([]byte(`,"text":`), q...), cxText))
+	return cxPrompt(strAt(append([]byte(`,"text":`), q...), store.CxText))
 }
 
 // TestCxTextPromptAsTheWholeText holds the head-only read of a prompt
@@ -124,7 +126,7 @@ func TestCxTextPromptDecodesItsHead(t *testing.T) {
 	}
 	short := []byte(`"` + strings.Repeat("plain words é ", 100) + `"`)
 	words := string(short[1 : len(short)-1])
-	own := testing.AllocsPerRun(20, func() { title(words) })
+	own := testing.AllocsPerRun(20, func() { store.Title(words) })
 	if n := testing.AllocsPerRun(20, func() { cxTextPrompt(short) }); n > own {
 		t.Fatalf("a plain prompt's title made %v allocations, want %v, its title's own", n, own)
 	}

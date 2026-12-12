@@ -3,6 +3,8 @@ package sessions
 import (
 	"sort"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Each cache retains at most eight files and 8192 index entries.
@@ -15,12 +17,10 @@ import (
 // Claude one does. At five minutes, the turn after any longer pause read
 // the whole rollout again from its first line, for the summary and the
 // calls alike (#4369: a 21 MB real rollout read whole for one line). The
-// windows held are bounded as before (revisionFiles, revisionEntries,
+// windows held are bounded as before (store.RevisionFiles, store.RevisionEntries,
 // revisionActiveFiles): only how long an idle one is held grew, so the
 // most held is what one working session held already.
 const revisionIdle = time.Hour
-const revisionFiles = 8
-const revisionEntries = 8192
 
 // A Codex session being written keeps its window even past the shared
 // budget. Its index holds every call (about six entries each), so a session
@@ -31,7 +31,7 @@ const revisionEntries = 8192
 // revisionActiveFiles such windows, each up to revisionActiveEntries, and
 // only while the file changed in the last revisionIdle.
 const revisionActiveFiles = 2
-const revisionActiveEntries = 16 * revisionEntries
+const revisionActiveEntries = 16 * store.RevisionEntries
 
 // A pause longer than five minutes must not demote a large working session
 // behind tiny subagent logs. After an hour, recent work takes priority; idle
@@ -65,53 +65,11 @@ func recentRevision(mod int64, weight int, now time.Time) bool {
 	return weight > 0 && weight <= revisionActiveEntries && mod >= now.Add(-revisionIdle).UnixNano()
 }
 
-func (s *codexUsageState) weight() int {
-	if s == nil {
-		return 0
-	}
-	return len(s.Entries) + len(s.Intervals) + len(s.Responses) + len(s.Models) + len(s.Compactions) + len(s.CounterBases)
-}
-func (s *claudeUsageState) weight() int {
-	if s == nil {
-		return 0
-	}
-	if w := s.weighed.Load(); w > 0 {
-		return int(w - 1)
-	}
-	n := s.countWeight()
-	s.weighed.Store(int64(n) + 1)
-	return n
-}
-
-func (s *claudeUsageState) countWeight() int {
-	n := len(s.Messages)
-	for _, branches := range s.Messages {
-		for _, m := range branches {
-			n += 1 + len(m.Previous) + len(m.Tools) + len(m.Blocks)
-			for _, tool := range m.Tools {
-				n += len(tool.Previous)
-			}
-			if n > revisionEntries {
-				return n
-			}
-		}
-	}
-	return n
-}
-func (s *state) revisionWeight() int { return s.Codex.weight() + s.Claude.weight() }
-func (s *state) withoutRevisions() *state {
-	if s.Codex == nil && s.Claude == nil {
-		return s
-	}
-	c := *s
-	c.Codex, c.Claude = nil, nil
-	return &c
-}
 func (s *callFile) revisionWeight() int {
 	if s.CX == nil {
-		return s.Claude.weight()
+		return s.Claude.Weight()
 	}
-	return s.Claude.weight() + s.CX.Usage.weight() + len(s.CX.Contexts) + len(s.CX.Turns) + len(s.CX.Timings)
+	return s.Claude.Weight() + s.CX.Usage.Weight() + len(s.CX.Contexts) + len(s.CX.Turns) + len(s.CX.Timings)
 }
 func (s *callFile) withoutRevisions() *callFile {
 	if s.CX == nil && s.Claude == nil {
@@ -132,24 +90,24 @@ type revisionCandidate struct {
 
 func (c revisionCandidate) eligible(now time.Time) bool {
 	if c.bounded {
-		return c.weight > 0 && c.weight <= claudeRevisionEntries
+		return c.weight > 0 && c.weight <= store.ClaudeRevisionEntries
 	}
 	return recentRevision(c.mod, c.weight, now)
 }
 
 // Called with mu held. Reserve only windows already in memory or about to be
 // parsed; an unchanged disk-only summary must not take a phantom cache slot.
-func summaryRevisionWindows(todo []file, now time.Time) map[string]bool {
+func summaryRevisionWindows(todo []store.File, now time.Time) map[string]bool {
 	candidates := make(map[string]revisionCandidate)
-	for path, s := range cache {
+	for path, s := range store.Cache {
 		if s.Claude != nil {
-			candidates[path] = revisionCandidate{path: path, mod: s.Mod, weight: claudeRevisionEntries, size: s.Size, bounded: true}
+			candidates[path] = revisionCandidate{path: path, mod: s.Mod, weight: store.ClaudeRevisionEntries, size: s.Size, bounded: true}
 		}
 	}
 	for _, f := range todo {
-		_, retained := candidates[f.path]
-		if parserFor(f.agent).claude && (retained || workingRevision(f.mod.UnixNano(), now)) {
-			candidates[f.path] = revisionCandidate{path: f.path, mod: f.mod.UnixNano(), weight: claudeRevisionEntries, size: f.size, bounded: true}
+		_, retained := candidates[f.Path]
+		if parserFor(f.Agent).claude && (retained || workingRevision(f.Mod.UnixNano(), now)) {
+			candidates[f.Path] = revisionCandidate{path: f.Path, mod: f.Mod.UnixNano(), weight: store.ClaudeRevisionEntries, size: f.Size, bounded: true}
 		}
 	}
 	ranked := make([]revisionCandidate, 0, len(candidates))
@@ -176,10 +134,10 @@ func retainedRevisions(candidates []revisionCandidate, now time.Time) map[string
 	keep := map[string]bool{}
 	used, active := 0, 0
 	for _, c := range candidates {
-		if !c.eligible(now) || len(keep) == revisionFiles {
+		if !c.eligible(now) || len(keep) == store.RevisionFiles {
 			continue
 		}
-		if !c.bounded && c.weight > revisionEntries {
+		if !c.bounded && c.weight > store.RevisionEntries {
 			// an active Codex session past the shared budget: outside it
 			if active < revisionActiveFiles {
 				keep[c.path] = true
@@ -187,7 +145,7 @@ func retainedRevisions(candidates []revisionCandidate, now time.Time) map[string
 			}
 			continue
 		}
-		if used+c.weight > revisionEntries {
+		if used+c.weight > store.RevisionEntries {
 			continue
 		}
 		keep[c.path] = true
@@ -200,15 +158,15 @@ func retainedRevisions(candidates []revisionCandidate, now time.Time) map[string
 // may still be reading the previous snapshot outside the metadata lock.
 func trimSummaryRevisions(now time.Time) {
 	var candidates []revisionCandidate
-	for path, s := range cache {
-		if n := s.revisionWeight(); n > 0 {
+	for path, s := range store.Cache {
+		if n := s.RevisionWeight(); n > 0 {
 			candidates = append(candidates, revisionCandidate{path: path, mod: s.Mod, weight: n, size: s.Size, bounded: s.Claude != nil})
 		}
 	}
 	keep := retainedRevisions(candidates, now)
 	for _, c := range candidates {
 		if !keep[c.path] {
-			cache[c.path] = cache[c.path].withoutRevisions()
+			store.Cache[c.path] = store.Cache[c.path].WithoutRevisions()
 		}
 	}
 }

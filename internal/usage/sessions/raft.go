@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Raft (the slock app, raft-computer) runs its agents each in a workspace
@@ -31,10 +32,10 @@ func SlockDir() string {
 	return filepath.Join(home, ".slock")
 }
 
-func raftFiles() []file { return raftFilesIn(SlockDir()) }
+func raftFiles() []store.File { return raftFilesIn(SlockDir()) }
 
 // raftFilesIn are the Pi sessions of the agents in a Raft folder.
-func raftFilesIn(dir string) []file {
+func raftFilesIn(dir string) []store.File {
 	if !Reads("raft") {
 		return nil
 	}
@@ -57,7 +58,7 @@ func raftFilesIn(dir string) []file {
 // prefix — sess_…, a subagent's sess_subagent_agent_… (zcodeBareID) — so the
 // bare id is a key too: without it the same session was a row under its
 // folder and again a gateway-only row.
-func GatewayKeys(s Session) []string {
+func GatewayKeys(s store.Session) []string {
 	k := []string{s.Agent + "|" + s.ID}
 	if s.Agent == "raft" {
 		k = append(k, "pi|"+s.ID)

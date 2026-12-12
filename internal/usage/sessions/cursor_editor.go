@@ -7,31 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-)
 
-// Cursor's editor stores older chats in cursorDiskKV, and newer chats as
-// project transcripts. These are read only: cursor-agent cannot resume them.
-// A chat the editor keeps can't be deleted from outside it: Cursor's own
-// delete clears the chat from several stores in state.vscdb and from the
-// list of chats it holds in memory and writes back while it runs. A
-// transcript whose chat the editor no longer keeps (loose) is files of its
-// own, and is deleted as a CLI chat's transcripts are (cursorEditorPaths).
-type cursorEditorMeta struct {
-	db       *sql.DB
-	revision string
-	ID       string `json:"composerId"`
-	Name     string `json:"name"`
-	Created  int64  `json:"createdAt"`
-	Updated  int64  `json:"lastUpdatedAt"`
-	Headers  []struct {
-		ID string `json:"bubbleId"`
-	} `json:"fullConversationHeadersOnly"`
-	Workspace struct {
-		URI struct {
-			Path string `json:"fsPath"`
-		} `json:"uri"`
-	} `json:"workspaceIdentifier"`
-}
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+)
 
 // Share one read-only snapshot across all editor chats in a listing. Opening
 // the WAL-backed global database separately for every chat copies it N times.
@@ -91,17 +69,17 @@ func cursorEditorDB() string {
 	return filepath.Join(dir, "Cursor", "User", "globalStorage", "state.vscdb")
 }
 
-func cursorEditorFiles(cli []file) []file {
+func cursorEditorFiles(cli []store.File) []store.File {
 	if !Reads("cursor") {
 		return nil
 	}
 	seen := map[string]bool{}
 	for _, f := range cli {
-		seen[strings.TrimPrefix(f.key, "cursor:")] = true
-		seen[filepath.Base(filepath.Dir(f.path))] = true
+		seen[strings.TrimPrefix(f.Key, "cursor:")] = true
+		seen[filepath.Base(filepath.Dir(f.Path))] = true
 	}
-	metas := map[string]*cursorEditorMeta{}
-	var out []file
+	metas := map[string]*store.CursorEditorMeta{}
+	var out []store.File
 	p := cursorEditorDB()
 	// read: the editor's chats are known, so a transcript none of them is
 	// is Cursor's no longer (a store that can't be read knows nothing)
@@ -113,11 +91,11 @@ func cursorEditorFiles(cli []file) []file {
 				read = true
 				for rows.Next() {
 					var b []byte
-					var m cursorEditorMeta
+					var m store.CursorEditorMeta
 					if rows.Scan(&b) != nil || json.Unmarshal(b, &m) != nil || !safeID.MatchString(m.ID) {
 						continue
 					}
-					m.db, m.revision = db, hashHead(string(b))
+					m.Db, m.Revision = db, hashHead(string(b))
 					metas[m.ID] = &m
 				}
 				read = rows.Err() == nil
@@ -134,12 +112,12 @@ func cursorEditorFiles(cli []file) []file {
 			if !safeID.MatchString(id) || seen[id] {
 				continue
 			}
-			f := file{agent: "cursor", key: "cursor:" + id, path: path, main: true, readOnly: true, more: &fileMore{sid: id, editor: metas[id], loose: read && metas[id] == nil}}
-			if !stat(&f) || !cursorEditorHasMessages(path) {
+			f := store.File{Agent: "cursor", Key: "cursor:" + id, Path: path, Main: true, ReadOnly: true, More: &store.FileMore{SID: id, Editor: metas[id], Loose: read && metas[id] == nil}}
+			if !store.Stat(&f) || !cursorEditorHasMessages(path) {
 				continue
 			}
-			if f.m().editor != nil {
-				f.w().rev = f.m().editor.revision
+			if f.M().Editor != nil {
+				f.W().Rev = f.M().Editor.Revision
 			}
 			out = append(out, f)
 			seen[id] = true
@@ -150,7 +128,7 @@ func cursorEditorFiles(cli []file) []file {
 			continue
 		}
 		b, _ := json.Marshal(m)
-		out = append(out, file{agent: "cursor", key: "cursor:" + id, path: p + "#" + id, main: true, readOnly: true, size: int64(len(b)), mod: modOf(ms(max(m.Created, m.Updated))), more: &fileMore{sid: id, editor: m, rev: m.revision}})
+		out = append(out, store.File{Agent: "cursor", Key: "cursor:" + id, Path: p + "#" + id, Main: true, ReadOnly: true, Size: int64(len(b)), Mod: store.ModOf(ms(max(m.Created, m.Updated))), More: &store.FileMore{SID: id, Editor: m, Rev: m.Revision}})
 	}
 	return out
 }
@@ -169,44 +147,44 @@ func cursorEditorHasMessages(path string) bool {
 	return found
 }
 
-func parseCursorEditor(f file) *state {
-	s := &state{ID: f.m().sid, Size: f.size, Mod: f.mod.UnixNano(), StateMore: moreOf(StateMore{DBRevision: f.m().rev})}
-	if m := f.m().editor; m != nil {
-		s.own().Named = cursorTitle(m.Name)
+func parseCursorEditor(f store.File) *store.State {
+	s := &store.State{ID: f.M().SID, Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	if m := f.M().Editor; m != nil {
+		s.Own().Named = cursorTitle(m.Name)
 		s.Cwd = m.Workspace.URI.Path
-		s.saw(ms(m.Created), false)
-		s.saw(ms(m.Updated), false)
+		s.Saw(ms(m.Created), false)
+		s.Saw(ms(m.Updated), false)
 	}
 	// Project transcripts have no timestamps: their existing modification
 	// time is the only activity date available, never the time of this scan.
-	s.saw(f.mod.Time(), false)
+	s.Saw(f.Mod.Time(), false)
 	message := func(role, text string, at time.Time) bool {
 		if at.IsZero() {
-			at = f.mod.Time()
+			at = f.Mod.Time()
 		}
-		s.saw(at, false)
+		s.Saw(at, false)
 		if role == "user" {
 			typed, _ := cursorTyped([]cursorPart{{Type: "text", Text: text}})
 			if typed != "" {
-				s.day(dateOf(at)).Prompts++
+				s.Day(store.DateOf(at)).Prompts++
 				if s.Title == "" {
-					s.Title = title(typed)
+					s.Title = store.Title(typed)
 				}
 			}
 		} else if role == "assistant" && strings.TrimSpace(text) != "" {
-			s.day(dateOf(at)).Replies++
+			s.Day(store.DateOf(at)).Replies++
 		}
 		return true
 	}
-	if _, _, ok := cursorEditorDatabasePath(f.path); ok && f.m().editor != nil && f.m().editor.db != nil {
-		_ = editorMessages(f.m().editor.db, f.m().sid, message)
+	if _, _, ok := cursorEditorDatabasePath(f.Path); ok && f.M().Editor != nil && f.M().Editor.Db != nil {
+		_ = editorMessages(f.M().Editor.Db, f.M().SID, message)
 	} else {
-		_ = readCursorEditor(f.path, message)
+		_ = readCursorEditor(f.Path, message)
 	}
 	if len(s.Days) == 0 {
 		// A failed transcript export may contain only an error record,
 		// while the editor metadata still has a name for the empty chat.
-		s.own().Named = ""
+		s.Own().Named = ""
 	}
 	return s
 }
@@ -216,7 +194,7 @@ func editorMessages(db *sql.DB, id string, add func(string, string, time.Time) b
 	if err := db.QueryRow("SELECT value FROM cursorDiskKV WHERE key = ?", "composerData:"+id).Scan(&raw); err != nil {
 		return err
 	}
-	var meta cursorEditorMeta
+	var meta store.CursorEditorMeta
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		return err
 	}
@@ -323,7 +301,7 @@ func cursorEditorDatabasePath(path string) (string, string, bool) {
 	return path[:i], path[i+1:], true
 }
 
-func cursorTranscript(path string, add func(bool, Part) bool) error {
+func cursorTranscript(path string, add func(bool, store.Part) bool) error {
 	emit := func(role, text string, _ time.Time) bool {
 		if role == "user" {
 			text, _ = cursorTyped([]cursorPart{{Type: "text", Text: text}})
@@ -367,10 +345,10 @@ func cursorTranscript(path string, add func(bool, Part) bool) error {
 	return nil
 }
 
-func cursorTranscriptParts(m cursorMessage) []Part {
+func cursorTranscriptParts(m cursorMessage) []store.Part {
 	var text string
 	if json.Unmarshal(m.Content, &text) == nil {
-		return []Part{textPart(m.Role, text)}
+		return []store.Part{textPart(m.Role, text)}
 	}
 	var blocks []struct {
 		Type     string          `json:"type"`
@@ -384,25 +362,25 @@ func cursorTranscriptParts(m cursorMessage) []Part {
 	if json.Unmarshal(m.Content, &blocks) != nil {
 		return nil
 	}
-	var parts []Part
+	var parts []store.Part
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
 			parts = append(parts, textPart(m.Role, b.Text))
 		case "reasoning":
-			parts = append(parts, Part{Role: m.Role, Kind: "thinking", Text: b.Text})
+			parts = append(parts, store.Part{Role: m.Role, Kind: "thinking", Text: b.Text})
 		case "tool-call":
 			args := b.Input
 			if len(args) == 0 {
 				args = b.Args
 			}
-			parts = append(parts, Part{Role: m.Role, Kind: "tool_use", Name: b.ToolName, Text: pretty(args)})
+			parts = append(parts, store.Part{Role: m.Role, Kind: "tool_use", Name: b.ToolName, Text: pretty(args)})
 		case "tool-result":
 			result := b.Result
 			if len(result) == 0 {
 				result = b.Output
 			}
-			parts = append(parts, Part{Role: "tool", Kind: "tool_result", Name: b.ToolName, Text: resultText(result)})
+			parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Name: b.ToolName, Text: resultText(result)})
 		}
 	}
 	return parts
@@ -412,11 +390,11 @@ func cursorTranscriptParts(m cursorMessage) []Part {
 // the transcripts Cursor wrote of the chat in its agent-transcripts folder,
 // <id>/ (its own and its subagents') and <id>.jsonl and <id>.txt. A chat
 // the editor keeps, or a file that isn't such a transcript, has none.
-func cursorEditorPaths(f file, id string) []string {
-	if !f.m().loose || !safeID.MatchString(id) || !strings.HasSuffix(f.path, ".jsonl") {
+func cursorEditorPaths(f store.File, id string) []string {
+	if !f.M().Loose || !safeID.MatchString(id) || !strings.HasSuffix(f.Path, ".jsonl") {
 		return nil
 	}
-	dir := filepath.Dir(f.path)
+	dir := filepath.Dir(f.Path)
 	if filepath.Base(dir) == id {
 		dir = filepath.Dir(dir)
 	}

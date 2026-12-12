@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func TestClaudeNativeReplayAcrossReadersAndRestart(t *testing.T) {
@@ -17,7 +19,7 @@ func TestClaudeNativeReplayAcrossReadersAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	want := Tokens{10338, 37363, 281066, 63398, 0}
+	want := store.Tokens{Input: 10338, Output: 37363, CacheRead: 281066, CacheWrite: 63398, CacheWrite1h: 0}
 	for split := 0; split <= len(lines); split++ {
 		t.Run(string(rune('0'+split)), func(t *testing.T) {
 			d := setupCalls(t)
@@ -29,11 +31,11 @@ func TestClaudeNativeReplayAcrossReadersAndRestart(t *testing.T) {
 			if split < len(lines) {
 				appendText(t, path, strings.Join(lines[split:], "\n")+"\n")
 			}
-			check := func(cs []Call) {
+			check := func(cs []store.Call) {
 				t.Helper()
-				var total Tokens
+				var total store.Tokens
 				for _, c := range cs {
-					total.add(c.Tokens)
+					total.Add(c.Tokens)
 				}
 				if len(cs) != 2 || total != want {
 					t.Fatalf("calls=%d tokens=%+v, want 2 %+v", len(cs), total, want)
@@ -50,19 +52,19 @@ func TestClaudeNativeReplayAcrossReadersAndRestart(t *testing.T) {
 				t.Fatalf("summary differs: %+v", list)
 			}
 			// The summary keeps its window on disk (#3493), bounded as in memory.
-			b, err := json.Marshal(cache[path])
+			b, err := json.Marshal(store.Cache[path])
 			if err != nil {
 				t.Fatal(err)
 			}
-			var kept state
-			if err := json.Unmarshal(b, &kept); err != nil || kept.Claude.weight() > claudeRevisionEntries {
-				t.Fatalf("summary window kept: %v weight=%d", err, kept.Claude.weight())
+			var kept store.State
+			if err := json.Unmarshal(b, &kept); err != nil || kept.Claude.Weight() > store.ClaudeRevisionEntries {
+				t.Fatalf("summary window kept: %v weight=%d", err, kept.Claude.Weight())
 			}
 			info, err := os.Stat(path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			shard := loadCalls(file{path: path, agent: "claude", size: info.Size(), mod: modOf(info.ModTime())})
+			shard := loadCalls(store.File{Path: path, Agent: "claude", Size: info.Size(), Mod: store.ModOf(info.ModTime())})
 			if shard == nil || shard.Claude != nil {
 				t.Fatal("call shard persisted block/tool maps")
 			}
@@ -99,14 +101,14 @@ func TestEvictedClaudeRevisionsReleasedAndRebuilt(t *testing.T) {
 	}
 	// Eight larger sources displace this window even when it is idle. Size,
 	// not an idle timer, determines which bounded windows are worth keeping.
-	for i := 0; i < revisionFiles; i++ {
+	for i := 0; i < store.RevisionFiles; i++ {
 		p := filepath.Join(filepath.Dir(path), fmt.Sprintf("larger-%d.jsonl", i))
-		writeLines(t, p, string(claudeUsageLine(time.Now(), fmt.Sprint(i), "", "m", Tokens{Output: 1}, `[{"type":"text","text":"`+strings.Repeat("x", 8192)+`"}]`, true)))
+		writeLines(t, p, string(claudeUsageLine(time.Now(), fmt.Sprint(i), "", "m", store.Tokens{Output: 1}, `[{"type":"text","text":"`+strings.Repeat("x", 8192)+`"}]`, true)))
 	}
 
 	List(0)
 	Calls(time.Time{})
-	if cache[path].Claude != nil || callCache[path].Claude != nil {
+	if store.Cache[path].Claude != nil || callCache[path].Claude != nil {
 		t.Fatal("evicted Claude retained message indexes")
 	}
 	for _, source := range CallSources() {
@@ -116,11 +118,11 @@ func TestEvictedClaudeRevisionsReleasedAndRebuilt(t *testing.T) {
 		t.Fatal("evicted Claude retained continuation")
 	}
 	appendText(t, path, lines[2]+"\n")
-	want := Tokens{10338, 37363, 281066, 63398, 0}
+	want := store.Tokens{Input: 10338, Output: 37363, CacheRead: 281066, CacheWrite: 63398, CacheWrite1h: 0}
 	List(0)
-	var got Tokens
-	for _, v := range cache[path].Models.all() {
-		got.add(v)
+	var got store.Tokens
+	for _, v := range store.Cache[path].Models.All() {
+		got.Add(v)
 	}
 	if got != want {
 		t.Fatal("reopened summary counted replay", got)
@@ -134,13 +136,13 @@ func TestEvictedClaudeRevisionsReleasedAndRebuilt(t *testing.T) {
 	if n != 2 {
 		t.Fatal("reopened calls counted replay", n)
 	}
-	mu.Lock()
+	store.Mu.Lock()
 	trimSummaryRevisions(time.Now().Add(revisionIdle + time.Second))
-	mu.Unlock()
+	store.Mu.Unlock()
 	callsMu.Lock()
 	trimCallRevisions(time.Now().Add(revisionIdle + time.Second))
 	callsMu.Unlock()
-	if cache[path].Claude != nil || callCache[path].Claude != nil {
+	if store.Cache[path].Claude != nil || callCache[path].Claude != nil {
 		t.Fatal("cheaper source displaced larger windows")
 	}
 }

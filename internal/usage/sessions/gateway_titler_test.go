@@ -4,6 +4,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A listing's titler asks once whether magpie recorded anything: with
@@ -23,7 +25,7 @@ func TestGatewayTitlerAsksOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn := GatewayTurn{Agent: "pi", Session: "ses_1", Time: time.Now().UTC(),
-		Input: []Part{{Role: "user", Kind: "text", Text: "Deploy the staging server"}}}
+		Input: []store.Part{{Role: "user", Kind: "text", Text: "Deploy the staging server"}}}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}

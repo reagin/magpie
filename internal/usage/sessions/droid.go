@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Factory's Droid keeps a session under its sessions folder
@@ -71,7 +72,7 @@ func readDroidStart(path string) (droidStart, bool) {
 // than the rest of the listing together.
 var droidCallers listMemo[string]
 
-func droidFiles() []file {
+func droidFiles() []store.File {
 	if !Reads("droid") {
 		return nil
 	}
@@ -80,31 +81,31 @@ func droidFiles() []file {
 	b, _ := filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
 	callers := droidCallers.round()
 	defer callers.done()
-	var out []file
+	var out []store.File
 	for _, p := range append(a, b...) {
 		id := strings.TrimSuffix(filepath.Base(p), ".jsonl")
 		if !safeID.MatchString(id) {
 			continue
 		}
-		f := file{agent: "droid", key: "droid:" + id, path: p, main: true}
-		if !stat(&f) {
+		f := store.File{Agent: "droid", Key: "droid:" + id, Path: p, Main: true}
+		if !store.Stat(&f) {
 			continue
 		}
-		calling, _ := callers.get(p, f.size, f.mod.Time(), func() (string, bool) {
+		calling, _ := callers.get(p, f.Size, f.Mod.Time(), func() (string, bool) {
 			s, ok := readDroidStart(p)
 			return s.Calling, ok
 		})
 		// what it spent and on which model are in its settings
-		m := file{path: strings.TrimSuffix(p, ".jsonl") + ".settings.json"}
-		if stat(&m) {
-			f.w().manifest = m.path
-			f.size += m.size
-			if m.mod.After(f.mod) {
-				f.mod = m.mod
+		m := store.File{Path: strings.TrimSuffix(p, ".jsonl") + ".settings.json"}
+		if store.Stat(&m) {
+			f.W().Manifest = m.Path
+			f.Size += m.Size
+			if m.Mod.After(f.Mod) {
+				f.Mod = m.Mod
 			}
 		}
 		if calling != "" && calling != id && safeID.MatchString(calling) {
-			f.key, f.main = "droid:"+calling, false
+			f.Key, f.Main = "droid:"+calling, false
 		}
 		out = append(out, f)
 	}
@@ -220,65 +221,50 @@ func droidSlashSkills(text string) []string {
 	}
 }
 
-// droidCarry is what a read of a Droid transcript carries on with: where
-// it read to, whether it has passed the session_start line and a fork's
-// copied lines, and what its settings' total was counted as, to be taken
-// back when the total moves on.
-type droidCarry struct {
-	Tail    *tail  `json:"tail,omitempty"`
-	Started bool   `json:"started,omitempty"`
-	Upto    string `json:"upto,omitempty"`
-	Copied  bool   `json:"copied,omitempty"`
-	// the settings' total, as counted
-	Date   string `json:"date,omitempty"`
-	Model  string `json:"model,omitempty"`
-	Tokens Tokens `json:"tokens,omitzero"`
-}
-
 // parseDroid reads a session's transcript, with its settings. Droid only
 // appends to a transcript, so one read before is read on from where that
 // read left off, and its settings' running total, counted on the day of
 // the last message, is taken back and counted again as it is now. A
 // transcript cut short or replaced is read whole again.
-func parseDroid(f file, old *state) *state {
-	var s *state
-	var c droidCarry
+func parseDroid(f store.File, old *store.State) *store.State {
+	var s *store.State
+	var c store.DroidCarry
 	var off int64
-	if old != nil && old.more().Droid != nil && old.more().Droid.Tail.holds(f.path) {
-		s, c, off = old.clone(), *old.more().Droid, old.more().Droid.Tail.Off
-		s.dropUse(c.Date, c.Model, c.Tokens)
+	if old != nil && old.More().Droid != nil && old.More().Droid.Tail.Holds(f.Path) {
+		s, c, off = old.Clone(), *old.More().Droid, old.More().Droid.Tail.Off
+		s.DropUse(c.Date, c.Model, c.Tokens)
 	} else {
-		s = &state{}
+		s = &store.State{}
 	}
-	s.Size, s.Mod = f.size, f.mod.UnixNano()
-	end, err := scanAt(f.path, off, nil, func(b []byte, _, _ int64) bool {
-		droidLineOf(s, &c, b, f.main)
+	s.Size, s.Mod = f.Size, f.Mod.UnixNano()
+	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
+		droidLineOf(s, &c, b, f.Main)
 		return true
 	})
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.path, end, 0, end)
+		c.Tail = markTail(f.Path, end, 0, end)
 	}
-	c.Date, c.Model, c.Tokens = "", "", Tokens{}
-	if f.m().manifest != "" {
+	c.Date, c.Model, c.Tokens = "", "", store.Tokens{}
+	if f.M().Manifest != "" {
 		var st droidSettings
-		if b, err := os.ReadFile(f.m().manifest); err == nil && json.Unmarshal(b, &st) == nil && st.Usage != nil {
+		if b, err := os.ReadFile(f.M().Manifest); err == nil && json.Unmarshal(b, &st) == nil && st.Usage != nil {
 			when := s.Last
 			if when.IsZero() {
 				when = time.Unix(0, s.Mod)
 			}
 			u := st.Usage
-			c.Date, c.Model = dateOf(when), droidModelName(st.Model)
-			c.Tokens = Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
-			s.use(c.Date, c.Model, c.Tokens)
+			c.Date, c.Model = store.DateOf(when), droidModelName(st.Model)
+			c.Tokens = store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
+			s.Use(c.Date, c.Model, c.Tokens)
 		}
 	}
-	s.own().Droid = &c
+	s.Own().Droid = &c
 	return s
 }
 
 // droidLineOf counts one line of a transcript.
-func droidLineOf(s *state, c *droidCarry, b []byte, main bool) {
+func droidLineOf(s *store.State, c *store.DroidCarry, b []byte, main bool) {
 	var l droidLine
 	if json.Unmarshal(b, &l) != nil {
 		return
@@ -287,9 +273,9 @@ func droidLineOf(s *state, c *droidCarry, b []byte, main bool) {
 		c.Started = true
 		var st droidStart
 		if l.Type == "session_start" && json.Unmarshal(b, &st) == nil {
-			s.ID, s.Cwd, s.own().Named = st.ID, st.Cwd, title(st.Title)
-			if s.more().Named == "New Session" {
-				s.own().Named = "" // Droid's until it names one
+			s.ID, s.Cwd, s.Own().Named = st.ID, st.Cwd, store.Title(st.Title)
+			if s.More().Named == "New Session" {
+				s.Own().Named = "" // Droid's until it names one
 			}
 			if st.LastCwd != "" {
 				s.Cwd = st.LastCwd
@@ -309,32 +295,32 @@ func droidLineOf(s *state, c *droidCarry, b []byte, main bool) {
 		return
 	}
 	at := tsAt(b, false)
-	s.saw(at, main)
+	s.Saw(at, main)
 	switch l.Message.Role {
 	case "user":
 		text := droidText(l.Message.Content)
 		for _, k := range droidSlashSkills(text) {
-			s.tool(at, "", k)
+			s.Tool(at, "", k)
 		}
 		if strings.TrimSpace(text) == "" || !main {
 			return
 		}
 		if strings.HasPrefix(strings.TrimSpace(text), "<") {
-			if s.more().First == "" {
-				s.own().First = untagged(text)
+			if s.More().First == "" {
+				s.Own().First = untagged(text)
 			}
 			return
 		}
-		s.day(dateOf(at)).Prompts++
+		s.Day(store.DateOf(at)).Prompts++
 		if s.Title == "" {
-			s.Title = title(text)
+			s.Title = store.Title(text)
 		}
 	case "assistant":
 		if main {
-			s.day(dateOf(at)).Replies++
+			s.Day(store.DateOf(at)).Replies++
 		}
 		for _, c := range droidTools(l.Message.Content) {
-			s.tool(at, c[0], c[1])
+			s.Tool(at, c[0], c[1])
 		}
 	}
 }

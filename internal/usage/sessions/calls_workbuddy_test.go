@@ -6,13 +6,15 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // workbuddyCalls are the WorkBuddy calls Calls gives, by message id. Calls
 // with no id (WorkBuddy's older history) are keyed by their time.
-func workbuddyCalls(t *testing.T) map[string]Call {
+func workbuddyCalls(t *testing.T) map[string]store.Call {
 	t.Helper()
-	out := map[string]Call{}
+	out := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent != "workbuddy" {
 			continue
@@ -32,8 +34,8 @@ func workbuddyCalls(t *testing.T) map[string]Call {
 // workbuddyOld are the older history's calls, which name no messageId: each
 // reply is a call of its own, as the Sessions page counts them (workbuddyLine
 // replaces the call before it only when the id is the same non-empty one).
-func workbuddyOld(cs map[string]Call) []Call {
-	var out []Call
+func workbuddyOld(cs map[string]store.Call) []store.Call {
+	var out []store.Call
 	for _, c := range cs {
 		if c.Model == "auto" && c.Msg == "" {
 			out = append(out, c)
@@ -61,11 +63,11 @@ func TestWorkBuddyCalls(t *testing.T) {
 	}
 	// input with the cache read taken out of it, as its summary counts it:
 	// 1200 - 1000
-	if m.Model != "hy3" || m.Tokens != (Tokens{200, 80, 1000, 0, 0}) || !m.Time.Equal(ms(1790503205000)) {
+	if m.Model != "hy3" || m.Tokens != (store.Tokens{Input: 200, Output: 80, CacheRead: 1000, CacheWrite: 0, CacheWrite1h: 0}) || !m.Time.Equal(ms(1790503205000)) {
 		t.Fatalf("the reply: %+v", m)
 	}
 	// the second reply's own total is its last line's: 9999 − 7777 cached
-	if n := cs["m2"]; n.Tokens != (Tokens{2222, 888, 7777, 0, 0}) {
+	if n := cs["m2"]; n.Tokens != (store.Tokens{Input: 2222, Output: 888, CacheRead: 7777, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("the second reply: %+v", n)
 	}
 	// three brought over from its older history: input_tokens, no cache, and
@@ -103,7 +105,7 @@ func TestWorkBuddyCallsSkipsMagpiesGateway(t *testing.T) {
 	if !ok {
 		t.Fatalf("no call for the user's own custom provider: %+v", cs)
 	}
-	if m.Model != "glm-5" || m.Tokens != (Tokens{1200, 80, 0, 0, 0}) {
+	if m.Model != "glm-5" || m.Tokens != (store.Tokens{Input: 1200, Output: 80, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("the user's own: %+v", m)
 	}
 }
@@ -182,7 +184,7 @@ func TestWorkBuddyCallsReplyStartingAtZero(t *testing.T) {
 	line := func(msg string, in, out int) string {
 		return `{"id":"a9","timestamp":1790503210000,"type":"message","role":"assistant","providerData":{"messageId":"` + msg + `","model":"hy3","requestModelId":"hy3","usage":{"inputTokens":` + strconv.Itoa(in) + `,"outputTokens":` + strconv.Itoa(out) + `}},"sessionId":"44444444-aaaa-4bbb-8ccc-000000000009","cwd":"/work/zero"}` + "\n"
 	}
-	read := func() []Call {
+	read := func() []store.Call {
 		resetCalls()
 		for _, s := range CallSources() {
 			if s.Path == p {
@@ -195,7 +197,7 @@ func TestWorkBuddyCallsReplyStartingAtZero(t *testing.T) {
 	if err := os.WriteFile(p, []byte(line("m9", 0, 0)+line("m9", 300, 20)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(); len(got) != 1 || got[0].Tokens != (Tokens{Input: 300, Output: 20}) {
+	if got := read(); len(got) != 1 || got[0].Tokens != (store.Tokens{Input: 300, Output: 20}) {
 		t.Fatalf("calls %+v, want the reply's one", got)
 	}
 	// after another reply's call: that call is not this reply's to replace
@@ -203,7 +205,7 @@ func TestWorkBuddyCallsReplyStartingAtZero(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := read()
-	if len(got) != 2 || got[0].Msg != "m8" || got[0].Tokens != (Tokens{Input: 50, Output: 5}) || got[1].Msg != "m9" || got[1].Tokens != (Tokens{Input: 300, Output: 20}) {
+	if len(got) != 2 || got[0].Msg != "m8" || got[0].Tokens != (store.Tokens{Input: 50, Output: 5}) || got[1].Msg != "m9" || got[1].Tokens != (store.Tokens{Input: 300, Output: 20}) {
 		t.Fatalf("calls %+v, want m8's and m9's", got)
 	}
 }

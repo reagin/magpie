@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CodeBuddy Code's direct calls reach the usage ledger (#1779). The two
@@ -16,7 +18,7 @@ import (
 // logs itself and are not read here as well.
 func TestCodeBuddyCalls(t *testing.T) {
 	setupAgents(t)
-	var got []Call
+	var got []store.Call
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "codebuddy" {
 			got = append(got, c)
@@ -26,7 +28,7 @@ func TestCodeBuddyCalls(t *testing.T) {
 		t.Fatalf("want CodeBuddy Code's 2 direct calls, got %d: %+v", len(got), got)
 	}
 	// each reply: 27017 in, of them 26496 read from the cache; 115 out
-	want := Tokens{Input: 27017 - 26496, Output: 115, CacheRead: 26496}
+	want := store.Tokens{Input: 27017 - 26496, Output: 115, CacheRead: 26496}
 	// newest first: the text reply, then the tool call before it
 	for i, w := range []struct {
 		msg string

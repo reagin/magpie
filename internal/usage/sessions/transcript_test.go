@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A session's conversation is read whole from its file, in order: a
@@ -25,7 +27,7 @@ func TestTranscriptClaude(t *testing.T) {
 		claudeUser(20, `"Thanks"`),
 	)
 	before, _ := os.ReadFile(file)
-	tr, err := TranscriptOf(Session{Agent: "claude", ID: "sess1", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "claude", ID: "sess1", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +60,7 @@ func TestTranscriptCodex(t *testing.T) {
 		`{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Two files."}]}}`,
 		`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Thanks"}]}}`,
 	)
-	tr, err := TranscriptOf(Session{Agent: "codex", ID: "x", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "codex", ID: "x", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,7 @@ func TestTranscriptPiBranch(t *testing.T) {
 		`{"type":"message","id":"e6","parentId":"e5","message":{"role":"assistant","content":[{"type":"text","text":"Renamed."}]}}`,
 		`{"type":"message","id":"e7","parentId":"e6","message":{"role":"user","content":"Good"}}`,
 	)
-	tr, err := TranscriptOf(Session{Agent: "pi", ID: "s", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "pi", ID: "s", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +133,7 @@ func TestTranscriptOmp(t *testing.T) {
 
 // An agent whose sessions aren't lines of a file says so.
 func TestTranscriptUnsupported(t *testing.T) {
-	if _, err := TranscriptOf(Session{Agent: "opencode", ID: "x", Path: "/x"}); err != ErrNoTranscript {
+	if _, err := TranscriptOf(store.Session{Agent: "opencode", ID: "x", Path: "/x"}); err != ErrNoTranscript {
 		t.Fatalf("opencode: %v", err)
 	}
 }
@@ -145,7 +147,7 @@ func TestTranscriptCut(t *testing.T) {
 		lines = append(lines, line)
 	}
 	writeLines(t, file, lines...)
-	tr, err := TranscriptOf(Session{Agent: "claude", ID: "l", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "claude", ID: "l", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +169,7 @@ func TestCarryPiToOmp(t *testing.T) {
 	agentThere = func(string) bool { return false }
 	t.Cleanup(func() { agentThere = oldThere })
 	p := find(t, List(0), "pi", piFirst)
-	want := []Carry{{Agent: "omp", Command: "cd '/work/pi' && omp --fork " + shellQuote(p.Path)}}
+	want := []store.Carry{{Agent: "omp", Command: "cd '/work/pi' && omp --fork " + shellQuote(p.Path)}}
 	if runtime.GOOS == "windows" {
 		want[0].Command = "Set-Location -LiteralPath '/work/pi'; omp --fork '" + p.Path + "'"
 	}
@@ -177,10 +179,10 @@ func TestCarryPiToOmp(t *testing.T) {
 	if m, ok := findManaged(ListAgent("pi"), piFirst); !ok || !reflect.DeepEqual(m.Carry, want) {
 		t.Fatalf("managed pi carry %+v", m.Carry)
 	}
-	if c := carries(Session{Agent: "omp", ID: "o", Cwd: "/w", Path: "/w/o.jsonl"}); c != nil {
+	if c := carries(store.Session{Agent: "omp", ID: "o", Cwd: "/w", Path: "/w/o.jsonl"}); c != nil {
 		t.Fatalf("omp carried with no agent: %+v", c)
 	}
-	if c := carries(Session{Agent: "claude", ID: "c", Cwd: "/w", Path: "/w/c.jsonl"}); c != nil {
+	if c := carries(store.Session{Agent: "claude", ID: "c", Cwd: "/w", Path: "/w/c.jsonl"}); c != nil {
 		t.Fatalf("claude carried with no agent: %+v", c)
 	}
 	there = false

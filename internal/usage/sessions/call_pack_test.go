@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // packFixture writes n Claude Code sessions, the first `working` of them
@@ -80,8 +82,8 @@ func TestColdSessionsReadWritesOnePack(t *testing.T) {
 func TestPackedCallsServeRequests(t *testing.T) {
 	claude, _ := setup(t)
 	paths := packFixture(t, claude, 20, 3)
-	readAll := func() map[string][]Call {
-		out := map[string][]Call{}
+	readAll := func() map[string][]store.Call {
+		out := map[string][]store.Call{}
 		for _, s := range CallSources() {
 			if s.Agent == "claude" && strings.Contains(s.Path, "-work-pack") {
 				out[s.Path] = ReadCallSource(s)
@@ -185,7 +187,7 @@ func TestPackedSessionGrows(t *testing.T) {
 	}
 	f.WriteString(ccMsg("msg_grown", "2026-09-21T11:00:00Z", 500, 50))
 	f.Close()
-	var calls []Call
+	var calls []store.Call
 	for _, s := range CallSources() {
 		if s.Path == path {
 			calls = ReadCallSource(s)

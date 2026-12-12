@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // cryingLiu on X: Devin CLI's calls were counted, but its sessions weren't
@@ -19,10 +21,10 @@ func TestDevinSessions(t *testing.T) {
 		t.Fatalf("want 4 Devin sessions, got %d", n)
 	}
 	// what the calls of each session spent, as Usage counts them
-	spent := map[string]Tokens{}
+	spent := map[string]store.Tokens{}
 	for _, c := range devinCalls(t) {
 		tk := spent[c.Session]
-		tk.add(c.Tokens)
+		tk.Add(c.Tokens)
 		spent[c.Session] = tk
 	}
 	for _, w := range []struct{ id, title, model string }{
@@ -38,7 +40,7 @@ func TestDevinSessions(t *testing.T) {
 		if s.Start.IsZero() || s.Last.Before(s.Start) {
 			t.Errorf("%s ran %v to %v", w.id, s.Start, s.Last)
 		}
-		if got := model(s, w.model).Tokens; got != spent[w.id] || got.zero() {
+		if got := model(s, w.model).Tokens; got != spent[w.id] || got.Zero() {
 			t.Errorf("%s spent %+v on %s, its calls %+v", w.id, got, w.model, spent[w.id])
 		}
 	}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zcForkDB adds to the ZCode database setupAgents made a session on
@@ -77,24 +79,24 @@ func TestZCodeCopiesCountedOnce(t *testing.T) {
 			t.Errorf("the copy %s was counted as a call: %+v", id, c)
 		}
 	}
-	if c := cs["msg_m1"]; c.Session != "main" || c.Tokens != (Tokens{400, 100, 600, 0, 0}) {
+	if c := cs["msg_m1"]; c.Session != "main" || c.Tokens != (store.Tokens{Input: 400, Output: 100, CacheRead: 600, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Errorf("the original: %+v", c)
 	}
-	if c := cs["msg_c2"]; c.Session != "side" || c.Tokens != (Tokens{20, 2, 0, 0, 0}) {
+	if c := cs["msg_c2"]; c.Session != "side" || c.Tokens != (store.Tokens{Input: 20, Output: 2, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Errorf("the side chat's own reply: %+v", c)
 	}
-	if c := cs["msg_o1"]; c.Session != "orphan" || c.Tokens != (Tokens{300, 30, 0, 0, 0}) {
+	if c := cs["msg_o1"]; c.Session != "orphan" || c.Tokens != (store.Tokens{Input: 300, Output: 30, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Errorf("a copy whose original is gone: %+v", c)
 	}
 
 	s := statsAt(0, time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC))
 	for _, d := range []struct {
 		date string
-		want Tokens
+		want store.Tokens
 	}{
-		{"2026-10-31", Tokens{400, 100, 600, 0, 0}},
-		{"2026-11-02", Tokens{20, 2, 0, 0, 0}},
-		{"2026-10-30", Tokens{300, 30, 0, 0, 0}},
+		{"2026-10-31", store.Tokens{Input: 400, Output: 100, CacheRead: 600, CacheWrite: 0, CacheWrite1h: 0}},
+		{"2026-11-02", store.Tokens{Input: 20, Output: 2, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}},
+		{"2026-10-30", store.Tokens{Input: 300, Output: 30, CacheRead: 0, CacheWrite: 0, CacheWrite1h: 0}},
 	} {
 		if got, _ := usageOn(s, d.date, "/work/zcf"); got != d.want {
 			t.Errorf("the Sessions page's %s: %+v, want %+v", d.date, got, d.want)
@@ -152,35 +154,35 @@ func TestZCodeForkThatWentOnWorkingKeepsItsOwnCalls(t *testing.T) {
 		ocInsert(t, db, "ses_msc", fmt.Sprintf("msg_w%02d", i), c, c+30000, reply(c, 500, 50, 200, ""))
 	}
 
-	bySession := map[string]Tokens{}
+	bySession := map[string]store.Tokens{}
 	n := map[string]int{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "zcode" {
 			v := bySession[c.Session]
-			v.add(c.Tokens)
+			v.Add(c.Tokens)
 			bySession[c.Session] = v
 			n[c.Session]++
 		}
 	}
-	var wantOwn Tokens
+	var wantOwn store.Tokens
 	for range own {
-		wantOwn.add(Tokens{300, 50, 200, 0, 0})
+		wantOwn.Add(store.Tokens{Input: 300, Output: 50, CacheRead: 200, CacheWrite: 0, CacheWrite1h: 0})
 	}
 	if n["ses_msc"] != own || bySession["ses_msc"] != wantOwn {
 		t.Errorf("the fork's calls: %d %+v, want its %d own %+v", n["ses_msc"], bySession["ses_msc"], own, wantOwn)
 	}
-	if n["ses_aug"] != 2 || bySession["ses_aug"] != (Tokens{800, 200, 1200, 0, 0}) {
+	if n["ses_aug"] != 2 || bySession["ses_aug"] != (store.Tokens{Input: 800, Output: 200, CacheRead: 1200, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Errorf("the parent's calls: %d %+v", n["ses_aug"], bySession["ses_aug"])
 	}
 
 	s := statsAt(0, time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC))
-	if got, _ := usageOn(s, "2026-08-30", "/work/msc"); got != (Tokens{800, 200, 1200, 0, 0}) {
+	if got, _ := usageOn(s, "2026-08-30", "/work/msc"); got != (store.Tokens{Input: 800, Output: 200, CacheRead: 1200, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Errorf("the Sessions page's 08-30: %+v, want the parent's alone", got)
 	}
-	var sept Tokens
+	var sept store.Tokens
 	for d := 2; d <= 21; d++ {
 		got, _ := usageOn(s, fmt.Sprintf("2026-09-%02d", d), "/work/msc")
-		sept.add(got)
+		sept.Add(got)
 	}
 	if sept != wantOwn {
 		t.Errorf("the Sessions page's September: %+v, want %+v", sept, wantOwn)

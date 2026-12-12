@@ -57,6 +57,8 @@ func movableDecls(dir string, files []string) {
 	type unit struct {
 		names []string // the -relocate names
 		files []string // the file of each name
+		every []string // every -relocate name, in files or not
+		where []string // the file of each of every
 		uses  map[string]bool
 		inAll bool // every declaration of it is in files
 		some  bool // some declaration of it is in files
@@ -128,6 +130,10 @@ func movableDecls(dir string, files []string) {
 					}
 				}
 			}
+			u.every = append(u.every, reloc...)
+			for range reloc {
+				u.where = append(u.where, filepath.Base(name))
+			}
 			if in[name] {
 				u.some = true
 				u.names = append(u.names, reloc...)
@@ -168,6 +174,63 @@ func movableDecls(dir string, files []string) {
 		}
 	}
 	firstName := func(u *unit) string { return names[u] }
+	if seeds := os.Getenv("MVPKG_CLOSURE"); seeds != "" {
+		// what the seeds use, and what that uses, all through: what has to
+		// go with them to another package. A name in MVPKG_STOP is left
+		// out and not followed (it stays behind and is reached back).
+		stop := map[*unit]bool{}
+		for _, n := range strings.Split(os.Getenv("MVPKG_STOP"), ",") {
+			if u := units[n]; u != nil {
+				stop[u] = true
+			}
+		}
+		via := map[*unit]*unit{}
+		var queue []*unit
+		for _, n := range strings.Split(seeds, ",") {
+			if u := units[n]; u != nil && via[u] == nil && !stop[u] {
+				via[u] = u
+				queue = append(queue, u)
+			} else if u == nil {
+				fmt.Fprintf(os.Stderr, "no %s\n", n)
+			}
+		}
+		for len(queue) > 0 {
+			u := queue[0]
+			queue = queue[1:]
+			for n := range u.uses {
+				if v := units[n]; v != nil && via[v] == nil && !stop[v] {
+					via[v] = u
+					queue = append(queue, v)
+				}
+			}
+		}
+		byFile := map[string][]string{}
+		for u := range via {
+			for i, n := range u.every {
+				byFile[u.where[i]] = append(byFile[u.where[i]], n)
+			}
+		}
+		var fs []string
+		for f := range byFile {
+			fs = append(fs, f)
+		}
+		sort.Strings(fs)
+		for _, f := range fs {
+			sort.Strings(byFile[f])
+			fmt.Printf("%s %s\n", f, strings.Join(byFile[f], ","))
+		}
+		if os.Getenv("MVPKG_VIA") != "" {
+			var us []string
+			for u, p := range via {
+				if p != u {
+					us = append(us, firstName(u)+" <- "+firstName(p))
+				}
+			}
+			sort.Strings(us)
+			fmt.Fprintln(os.Stderr, strings.Join(us, "\n"))
+		}
+		return
+	}
 	ok := map[*unit]bool{}
 	for _, u := range units {
 		if u.some && u.inAll {

@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Qoder's and Qoder CN's own calls reach the usage ledger (eating_dream on
@@ -20,7 +22,7 @@ func TestQoderCalls(t *testing.T) {
 	copyTree(t, "testdata/qoder-1.1.89/qoder", filepath.Join(home, ".qoder"))
 	copyTree(t, "testdata/qoder-1.1.89/qoder-cn", filepath.Join(home, ".qoder-cn"))
 	const qoderAuto, qoderCNAuto = "5f0c9a3e-2b7d-4c1a-9e8f-3a6b1d2c4e51", "7a2e4c6b-8d1f-4a3e-b5c7-9e0d2f4a6b83"
-	got := map[string][]Call{}
+	got := map[string][]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "qoder" || c.Agent == "qoder-cn" {
 			got[c.Agent+" "+c.Session] = append(got[c.Agent+" "+c.Session], c)
@@ -45,14 +47,14 @@ func TestQoderCalls(t *testing.T) {
 			t.Fatalf("%s: want %d calls, got %d: %+v", w.key, len(w.msgs), len(cs), cs)
 		}
 		for i, c := range cs {
-			if c.Msg != w.msgs[i] || !c.Time.Equal(at(w.times[i])) || c.Model != "auto" || c.Tokens != (Tokens{}) || c.Credits == nil || *c.Credits != w.credits[i] {
+			if c.Msg != w.msgs[i] || !c.Time.Equal(at(w.times[i])) || c.Model != "auto" || c.Tokens != (store.Tokens{}) || c.Credits == nil || *c.Credits != w.credits[i] {
 				t.Fatalf("%s call %d: %+v (credits %v)", w.key, i, c, c.Credits)
 			}
 		}
 	}
 	// a model of the user's own, its counts written: Qoder's subagent's
 	// reply is a call too
-	var tokens Tokens
+	var tokens store.Tokens
 	for _, c := range got["qoder "+qoderID] {
 		tokens.Input += c.Input
 		tokens.Output += c.Output

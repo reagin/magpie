@@ -8,6 +8,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The tests below move a folder a reader goes into elsewhere and leave a
@@ -17,10 +19,10 @@ import (
 
 // ccFilePaths is every session file ccFiles found, by path: one that stops
 // being listed, or is listed from somewhere else, stands out.
-func ccFilePaths(fs []file) []string {
+func ccFilePaths(fs []store.File) []string {
 	out := make([]string, 0, len(fs))
 	for _, f := range fs {
-		out = append(out, f.path)
+		out = append(out, f.Path)
 	}
 	sort.Strings(out)
 	return out

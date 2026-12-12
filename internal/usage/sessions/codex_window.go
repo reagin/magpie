@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A Codex rollout's summary window (state.Codex) lived in memory alone, as
@@ -22,7 +24,7 @@ import (
 // it, and the calls' beside the file's shard (writeCallRevisions).
 
 // codexWindowVersion is the shape of a kept window: raised whenever
-// codexUsageState or cxRun changes what its fields mean, so a window an
+// store.CodexUsageState or cxRun changes what its fields mean, so a window an
 // older magpie kept is read again from the source rather than taken in.
 const codexWindowVersion = 1
 
@@ -46,7 +48,7 @@ type codexWindowReader struct {
 	dec *gob.Decoder // non-nil for legacy gob files
 }
 
-func (r *codexWindowReader) decodeBody(w *codexUsageState) bool {
+func (r *codexWindowReader) decodeBody(w *store.CodexUsageState) bool {
 	if r.dec != nil {
 		return r.dec.Decode(w) == nil
 	}
@@ -109,13 +111,13 @@ func codexWindowHeadOf(path string) (codexWindowHead, *codexWindowReader, func()
 	return h, &codexWindowReader{dec: dec}, func() { in.Close() }, true
 }
 
-func (h codexWindowHead) of(s *state) bool {
-	return s != nil && h.Version == codexWindowVersion && h.Parser == parseVersions["codex"] && s.ContentHash != (digest{}) && h.Size == s.Size && h.Off == s.Off && parseDigest(h.ContentHash) == s.ContentHash
+func (h codexWindowHead) of(s *store.State) bool {
+	return s != nil && h.Version == codexWindowVersion && h.Parser == parseVersions["codex"] && s.ContentHash != (store.Digest{}) && h.Size == s.Size && h.Off == s.Off && store.ParseDigest(h.ContentHash) == s.ContentHash
 }
 
 // codexWindowKept says whether a window of old's read is kept for f.
-func codexWindowKept(f file, old *state) bool {
-	h, _, done, ok := codexWindowHeadOf(f.path)
+func codexWindowKept(f store.File, old *store.State) bool {
+	h, _, done, ok := codexWindowHeadOf(f.Path)
 	if ok {
 		done()
 	}
@@ -125,16 +127,16 @@ func codexWindowKept(f file, old *state) bool {
 // codexWindowed is old with the window kept for its read, when old is a
 // rollout's summary without one; old as it is otherwise. A window kept
 // for another read, or none, leaves old as it is, read again whole.
-func codexWindowed(f file, old *state) *state {
-	if f.agent != "codex" || old == nil || old.Codex != nil {
+func codexWindowed(f store.File, old *store.State) *store.State {
+	if f.Agent != "codex" || old == nil || old.Codex != nil {
 		return old
 	}
-	h, rd, done, ok := codexWindowHeadOf(f.path)
+	h, rd, done, ok := codexWindowHeadOf(f.Path)
 	if !ok {
 		return old
 	}
 	defer done()
-	var w codexUsageState
+	var w store.CodexUsageState
 	if !h.of(old) || !rd.decodeBody(&w) {
 		return old
 	}
@@ -148,20 +150,20 @@ func codexWindowed(f file, old *state) *state {
 // written again.
 var codexWindowsWritten struct {
 	sync.Mutex
-	files map[string]*state
+	files map[string]*store.State
 }
 
 // writeCodexWindows keeps the windows of files' rollouts on disk, and
 // takes away those of rollouts that have none now. The windows in the
 // cache are already only those trimSummaryRevisions keeps.
-func writeCodexWindows(files map[string]*state) {
+func writeCodexWindows(files map[string]*store.State) {
 	codexWindowsWritten.Lock()
 	defer codexWindowsWritten.Unlock()
 	dir := codexWindowDir()
 	keep := map[string]bool{}
-	written := map[string]*state{}
+	written := map[string]*store.State{}
 	for path, s := range files {
-		if s == nil || s.Agent != "codex" || s.Codex == nil || s.ContentHash == (digest{}) {
+		if s == nil || s.Agent != "codex" || s.Codex == nil || s.ContentHash == (store.Digest{}) {
 			continue
 		}
 		name := filepath.Base(codexWindowPath(path))

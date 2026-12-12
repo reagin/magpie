@@ -6,9 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -20,60 +18,14 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/platform/desktopdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
-
-// Call is one model call as an agent's own session file records it.
-type Call struct {
-	ResponseID string    `json:"response_id,omitempty"`
-	Time       time.Time `json:"t"`
-	Agent      string    `json:"agent"`   // claude (Claude Code's CLI), claude-desktop (Desktop's Code tab and Cowork), codex
-	Session    string    `json:"session"` // the id the agent sends the gateway as its session header
-	ThreadID   string    `json:"thread_id,omitempty"`
-	Model      string    `json:"model"` // the model the file names: for Claude, the one the vendor answered
-	// Requested: the model Claude Code was running as (its identity note) when it made
-	// the call, as it was asked for: claude-opus-5[1m] for claude-opus-5 with the long context
-	Requested string `json:"requested,omitempty"`
-	Tokens
-	Reasoning int    `json:"reasoning,omitempty"`  // Codex: inside Output already
-	Effort    string `json:"effort,omitempty"`     // the thinking effort: Codex's, of the turn; Claude's, of the line
-	RequestID string `json:"request_id,omitempty"` // Claude's
-	// Codex's session metadata identifies its configured provider and creator.
-	// These identify the historical session, not whichever account is signed in now.
-	Upstream  string `json:"upstream,omitempty"`
-	AccountID string `json:"account_id,omitempty"`
-	UserID    string `json:"user_id,omitempty"`
-	// Credits: what the call cost in its plan's own credits, as the file
-	// says (Qoder's, which writes no tokens of its own models)
-	Credits   *float64 `json:"credits,omitempty"`
-	Error     string   `json:"error,omitempty"`      // Claude: the API error's kind (rate_limit, server_error …); such a call has no tokens
-	ErrorText string   `json:"error_text,omitempty"` // its message, the first 400 characters
-	// Codex: the turn's own figures, set only when the turn made just this call
-	TTFT int64 `json:"ttft_ms,omitempty"`
-	// Compaction is Codex's explicit marker that this response compacted the context.
-	Compaction bool `json:"compaction,omitempty"`
-	// Millis: how long the call took. Codex's, of a turn that made this call alone, is what
-	// it says; the rest are told from the file's times, the call's last line less the line
-	// that asked for it (a prompt, a tool's result), and so a little more or less than it was
-	Millis int64 `json:"ms,omitempty"`
-	// Compact: how long a compaction of the context kept the agent waiting, in ms.
-	// Codex's is on the compaction's own call (its Millis); Claude Code's is the
-	// durationMs its compact_boundary line says, on the first call after it
-	Compact int64  `json:"compact_ms,omitempty"`
-	Cwd     string `json:"cwd,omitempty"`
-	// Where the call is in its file, for reading what was said in it (ContentOf): the file,
-	// from where what it was asked began — after the reply before it — to where it ended,
-	// and for Claude Code the id of its message
-	File string `json:"file,omitempty"`
-	From int64  `json:"from,omitempty"`
-	To   int64  `json:"to,omitempty"`
-	Msg  string `json:"msg,omitempty"`
-}
 
 // callFile is what one file's read has come to: the calls found in it, and
 // what it takes to read on from off.
 type callFile struct {
-	Claude      *claudeUsageState
-	ContentHash digest
+	Claude      *store.ClaudeUsageState
+	ContentHash store.Digest
 	dirty       map[int]bool
 	// readSize is the size of the file being read (prepareCalls), for
 	// growCalls
@@ -82,12 +34,12 @@ type callFile struct {
 	// framePatches or in gob, from a shard of its own (loadCalls)
 	oldFrames bool
 	Size      int64
-	Mod       int64  // unix nanoseconds
-	Off       int64  // after the last whole line read
-	Head      digest // of the prefix, to tell one replaced from one grown
+	Mod       int64        // unix nanoseconds
+	Off       int64        // after the last whole line read
+	Head      store.Digest // of the prefix, to tell one replaced from one grown
 	HeadSize  int
 	Path      string
-	Calls     []Call
+	Calls     []store.Call
 	Agent     string
 	// where the line being handled begins and ends, and where the last reply's did
 	At, End, AsstEnd int64
@@ -109,7 +61,7 @@ type callFile struct {
 	// Pi and omp
 	Pi *piCarry
 	// dsh
-	Dsh *dshCarry
+	Dsh *store.DshCarry
 	// Grok Build
 	Grok *grokCallCarry
 	// WorkBuddy, WorkBuddy AI and CodeBuddy Code
@@ -121,7 +73,7 @@ type cxRun struct {
 	Meta                                        bool // session_meta seen
 	Session, ThreadID, Cwd, Model, Effort, Turn string
 	Upstream, AccountID, UserID                 string
-	Usage                                       *codexUsageState
+	Usage                                       *store.CodexUsageState
 	Contexts                                    map[string]cxContext
 	Turns                                       map[string]cxOpen
 	LastIn, LastCall                            time.Time // the last thing the model was given, and the last call's end
@@ -155,7 +107,7 @@ type cxContext struct {
 	LastIn                       time.Time
 }
 
-type cxCallUsage = cxUsage
+type cxCallUsage = store.CxUsage
 
 // callDesktopDirs are Claude Desktop's data folders. Tests swap it.
 var callDesktopDirs = desktopDataDirs
@@ -182,11 +134,11 @@ func desktopReadDirs() []string {
 // one read of every file runs at a time: the Sessions page's requests
 // arriving together each held a whole read's calls, and the app grew to
 // 85 GB.
-func Calls(since time.Time) []Call { return sharedCalls(since, "") }
+func Calls(since time.Time) []store.Call { return sharedCalls(since, "") }
 
 // AgentCalls is Calls of one agent's session files only: Codex's model and
 // effort per thread need Codex's calls, not a read of every agent's.
-func AgentCalls(since time.Time, agent string) []Call { return sharedCalls(since, agent) }
+func AgentCalls(since time.Time, agent string) []store.Call { return sharedCalls(since, agent) }
 
 type callsKey struct {
 	since int64
@@ -196,7 +148,7 @@ type callsKey struct {
 
 type callsFlight struct {
 	done    chan struct{}
-	calls   []Call
+	calls   []store.Call
 	waiters int
 }
 
@@ -211,7 +163,7 @@ var (
 	readingCalls func()
 )
 
-func sharedCalls(since time.Time, agent string) []Call {
+func sharedCalls(since time.Time, agent string) []store.Call {
 	key := callsKey{since.UnixNano(), since.IsZero(), agent}
 	callsFlights.Lock()
 	if fl := callsFlights.on[key]; fl != nil {
@@ -255,40 +207,40 @@ func sharedCalls(since time.Time, agent string) []Call {
 	return fl.calls
 }
 
-func callsFor(since time.Time, session, agent string) []Call {
+func callsFor(since time.Time, session, agent string) []store.Call {
 	all := callSources()
 	pruneCalls(all)
 	files := all
 	if agent != "" {
-		files = slices.DeleteFunc(slices.Clone(all), func(f file) bool { return f.agent != agent })
+		files = slices.DeleteFunc(slices.Clone(all), func(f store.File) bool { return f.Agent != agent })
 	}
 	// Earlier files own messages copied into a resumed Claude session.
 	sort.Slice(files, func(i, j int) bool {
-		if !files[i].mod.Equal(files[j].mod) {
-			return files[i].mod.Before(files[j].mod)
+		if !files[i].Mod.Equal(files[j].Mod) {
+			return files[i].Mod.Before(files[j].Mod)
 		}
-		return files[i].path < files[j].path
+		return files[i].Path < files[j].Path
 	})
 	seen := msgCalls{}
 	capacity := 0
 	callsMu.Lock()
 	for _, f := range files {
-		if since.IsZero() || !f.mod.Before(modOf(since)) {
-			capacity += callCounts[f.path]
+		if since.IsZero() || !f.Mod.Before(store.ModOf(since)) {
+			capacity += callCounts[f.Path]
 		}
 	}
 	callsMu.Unlock()
 	if session != "" {
 		capacity = 0
 	}
-	out := make([]Call, 0, capacity)
+	out := make([]store.Call, 0, capacity)
 	cindy := cindyRoots()
 	for _, f := range files {
-		if !since.IsZero() && f.mod.Before(modOf(since)) {
+		if !since.IsZero() && f.Mod.Before(store.ModOf(since)) {
 			continue
 		}
 		st := readCalls(f)
-		ran := cindyRan(cindy, f.agent, f.path)
+		ran := cindyRan(cindy, f.Agent, f.Path)
 		for _, c := range st.Calls {
 			if ran {
 				c.Agent = "cindy"
@@ -314,7 +266,7 @@ func callsFor(since time.Time, session, agent string) []Call {
 // id, or of none when the message had only that.
 type msgCalls map[string][]string
 
-func (s msgCalls) has(c *Call) bool {
+func (s msgCalls) has(c *store.Call) bool {
 	reqs, ok := s[c.Msg]
 	switch {
 	case !ok:
@@ -328,7 +280,7 @@ func (s msgCalls) has(c *Call) bool {
 // seen says whether c is one of s, and adds it when it is not. A copy
 // without a request id that is followed by one with takes its id, as
 // claudeCall's does.
-func (s msgCalls) seen(c *Call) bool {
+func (s msgCalls) seen(c *store.Call) bool {
 	if !s.has(c) {
 		s[c.Msg] = append(s[c.Msg], c.RequestID)
 		return false
@@ -341,16 +293,16 @@ func (s msgCalls) seen(c *Call) bool {
 
 // callFiles are the session files that hold calls: Claude Code's, Cowork's
 // and Desktop's own, and Codex's.
-func callFiles() []file { return callFilesWith(codexFiles()) }
+func callFiles() []store.File { return callFilesWith(codexFiles()) }
 
 // callFilesWith is callFiles with codex the rollouts codexFiles found.
-func callFilesWith(codex []file) []file { return distinctOf(callFileLists(codex)...) }
+func callFilesWith(codex []store.File) []store.File { return distinctOf(callFileLists(codex)...) }
 
 // callFileLists are callFilesWith's lists, each path not yet kept once:
 // the callers that list more add theirs and keep each path once, over
 // all of them (distinctOf), instead of copying callFilesWith's again.
-func callFileLists(codex []file) [][]file {
-	lists := [][]file{claudeFiles()}
+func callFileLists(codex []store.File) [][]store.File {
+	lists := [][]store.File{claudeFiles()}
 	for _, d := range desktopReadDirs() {
 		// Cowork keeps a Claude Code folder of its own for each session
 		homes, _ := SessionGlob(filepath.Join(d, "local-agent-mode-sessions", "*", "*", "local_*", ".claude"))
@@ -374,13 +326,13 @@ func callFileLists(codex []file) [][]file {
 // entry in wholeCallReaders, lineCallReaders or resumeCallReaders, but
 // Qoder's and Qoder CN's (qoder.go), whose files are Claude Code's and read
 // as Claude Code's are (ccCallAgent).
-func callSources() []file { return callSourcesWith(codexFiles()) }
+func callSources() []store.File { return callSourcesWith(codexFiles()) }
 
 // callSourcesWith is callSources with codex the rollouts codexFiles found.
-func callSourcesWith(codex []file) []file { return callSourcesInto(nil, codex) }
+func callSourcesWith(codex []store.File) []store.File { return callSourcesInto(nil, codex) }
 
 // callSourcesInto is callSourcesWith appended to out.
-func callSourcesInto(out []file, codex []file) []file {
+func callSourcesInto(out []store.File, codex []store.File) []store.File {
 	lists := append(callFileLists(codex), openCodeCallFiles(), zcodeCallFiles(), dshCallFiles(),
 		minimaxCallFiles(), kimiCallFiles(), wslFiles("kimi"), piCallFiles(), codebuddyCallFiles(), workbuddyAIFiles(),
 		agyCallFiles(),                               // #2097
@@ -403,59 +355,44 @@ func callSourcesInto(out []file, codex []file) []file {
 // magpie writes and Claude-3p, as desktopdir finds them.
 func desktopDataDirs() []string { return desktopdir.Everywhere() }
 
-// headLen is how much of a file's start is kept to know it again.
-const headLen = 256
-
-// headOf is the start of a file.
-func headOf(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	b := make([]byte, headLen)
-	n, _ := io.ReadFull(f, b)
-	return string(b[:n])
-}
-
 // prepareCalls clones the continuation so a published index is never changed.
 // owned: old was read from disk for this read alone (loadKept), so its
 // calls are taken as they are rather than copied for st.
-func prepareCalls(f file, old *callFile, owned bool) *callFile {
+func prepareCalls(f store.File, old *callFile, owned bool) *callFile {
 	// The disk shard stores final calls, not a second copy of every usage
 	// observation. Rebuild continuation only when a cold source grows.
-	if f.agent == "codex" && old != nil && (old.CX == nil || old.CX.Usage == nil) {
+	if f.Agent == "codex" && old != nil && (old.CX == nil || old.CX.Usage == nil) {
 		old = nil
 	}
 	// Disk shards keep final calls, not message block/tool maps. A changed
 	// Claude source reconstructs its transient revision index after restart.
-	if ccCallAgent(f.agent) && old != nil && old.Claude == nil {
+	if ccCallAgent(f.Agent) && old != nil && old.Claude == nil {
 		old = nil
 	}
 
-	head := headOf(f.path)
+	head := store.HeadOf(f.Path)
 	var st *callFile
-	if old != nil && !packed(f.path) && f.size >= old.Size && old.Off <= f.size && sameHead(head, old.Head, old.HeadSize) && old.ContentHash != (digest{}) && prefixHash(f.path, old.Off) == old.ContentHash {
+	if old != nil && !store.Packed(f.Path) && f.Size >= old.Size && old.Off <= f.Size && store.SameHead(head, old.Head, old.HeadSize) && old.ContentHash != (store.Digest{}) && store.PrefixHash(f.Path, old.Off) == old.ContentHash {
 		if owned {
 			st = old.cloneState()
 		} else {
 			st = old.clone()
 		}
 	} else {
-		st = &callFile{Agent: f.agent}
-		if f.agent == "codex" {
+		st = &callFile{Agent: f.Agent}
+		if f.Agent == "codex" {
 			st.CX = &cxRun{}
-			if m := rolloutName.FindStringSubmatch(filepath.Base(f.path)); m != nil {
+			if m := store.RolloutName.FindStringSubmatch(filepath.Base(f.Path)); m != nil {
 				st.CX.Session, st.CX.ThreadID = m[1], m[1]
 			}
 		} else {
-			st.Session = sessionOfPath(f.path)
+			st.Session = sessionOfPath(f.Path)
 			st.Msgs = map[string]int{}
 		}
 	}
 	st.dirty = map[int]bool{}
-	st.Head, st.HeadSize, st.Path = headDigest(head), len(head), f.path
-	st.readSize = f.size
+	st.Head, st.HeadSize, st.Path = store.HeadDigest(head), len(head), f.Path
+	st.readSize = f.Size
 	return st
 }
 
@@ -479,7 +416,7 @@ func growCalls(st *callFile) {
 
 func (st *callFile) clone() *callFile {
 	c := st.cloneState()
-	c.Calls = append([]Call(nil), st.Calls...)
+	c.Calls = append([]store.Call(nil), st.Calls...)
 	c.Msgs, c.Began, c.Strs = maps.Clone(st.Msgs), maps.Clone(st.Began), maps.Clone(st.Strs)
 	return c
 }
@@ -492,11 +429,11 @@ func (st *callFile) clone() *callFile {
 // real history.
 func (st *callFile) cloneState() *callFile {
 	c := *st
-	c.Claude = st.Claude.clone()
+	c.Claude = st.Claude.Clone()
 	if st.CX != nil {
 		r := *st.CX
 		r.Turns = maps.Clone(r.Turns)
-		r.Usage = r.Usage.clone()
+		r.Usage = r.Usage.Clone()
 		r.Contexts = maps.Clone(r.Contexts)
 		r.Timings = append([]cxCallTiming(nil), r.Timings...)
 		c.CX = &r
@@ -530,16 +467,16 @@ func (st *callFile) cloneState() *callFile {
 // begun to answer. Its head is enough.
 func cxAnswerItem(b []byte) bool {
 	h := b[:min(len(b), 1024)]
-	if string(typeAfterBytes(h, cxType)) != "response_item" {
+	if string(store.TypeAfterBytes(h, store.CxType)) != "response_item" {
 		return false
 	}
-	switch string(typeAfterBytes(h, cxPayload)) {
+	switch string(store.TypeAfterBytes(h, store.CxPayload)) {
 	// magpie_reasoning: a reasoning item of magpie's, written so as Codex let
 	// magpie go (PortCodexRolloutsLeft)
 	case "reasoning", "magpie_reasoning", "function_call", "custom_tool_call", "web_search_call", "local_shell_call", "tool_search_call", "image_generation_call":
 		return true
 	case "message":
-		return string(typeAfterBytes(h, cxRole)) == "assistant"
+		return string(store.TypeAfterBytes(h, store.CxRole)) == "assistant"
 	}
 	return false
 }
@@ -554,7 +491,7 @@ func callHead(st *callFile, b []byte) bool {
 		codexCallLine(st, b)
 		return false
 	}
-	compacted := string(typeAfterBytes(b[:min(len(b), 1024)], cxType)) == "compacted"
+	compacted := string(store.TypeAfterBytes(b[:min(len(b), 1024)], store.CxType)) == "compacted"
 	m := cxMarksOf(b)
 	if !compacted && m&cxInput != 0 {
 		codexCallLine(st, b)
@@ -1122,21 +1059,21 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 	if at.IsZero() || model == "<synthetic>" && !l.APIError {
 		return
 	}
-	c := Call{Time: at, Agent: st.Agent, Session: st.str(string(l.SessionID)), Cwd: st.str(string(l.Cwd)), RequestID: string(l.RequestID)}
+	c := store.Call{Time: at, Agent: st.Agent, Session: st.str(string(l.SessionID)), Cwd: st.str(string(l.Cwd)), RequestID: string(l.RequestID)}
 	c.Requested = st.Requested
-	m := ccUsageState(&st.Claude).message(l.Message.ID, string(l.RequestID))
-	defer st.Claude.finish(m)
+	m := ccUsageState(&st.Claude).Message(l.Message.ID, string(l.RequestID))
+	defer st.Claude.Finish(m)
 	// Materialized rows already carry the last known usage beyond the recent
 	// replay window. Reuse the original row lookup when that history expires.
-	if m.Call < 0 && l.Message.ID != "" && len(st.Claude.Messages[m.key]) == 1 {
+	if m.Call < 0 && l.Message.ID != "" && len(st.Claude.Messages[m.Key()]) == 1 {
 		if i, ok := st.Msgs[l.Message.ID]; ok {
 			old := st.Calls[i]
 			if m.Request == "" || old.RequestID == "" || m.Request == old.RequestID {
 				if m.Request == "" && old.RequestID != "" {
-					m = st.Claude.message(l.Message.ID, old.RequestID)
+					m = st.Claude.Message(l.Message.ID, old.RequestID)
 				}
 				m.Call, m.Began = i, st.Began[l.Message.ID]
-				m.Usage = &claudeUsageVersion{At: old.Time, Model: old.Model, Tokens: old.Tokens}
+				m.Usage = &store.ClaudeUsageVersion{At: old.Time, Model: old.Model, Tokens: old.Tokens}
 				m.Updated = old.Time
 			}
 		}
@@ -1212,14 +1149,14 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 			v := u.Credits.V
 			c.Credits = &v
 		}
-		if c.Tokens.zero() && m.Usage == nil && c.Credits == nil {
+		if c.Tokens.Zero() && m.Usage == nil && c.Credits == nil {
 			return
 		}
 		if !asked.IsZero() && at.After(asked) {
 			c.Millis = at.Sub(asked).Milliseconds()
 		}
 	}
-	if _, changed := m.accept(at, c.Model, c.Tokens); !changed {
+	if _, changed := m.Accept(at, c.Model, c.Tokens); !changed {
 		// A missing request ID can become known without changing usage.
 		if i := m.Call; i >= 0 {
 			previous := &st.Calls[i]
@@ -1232,7 +1169,7 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 			// A new block can finish a reply with unchanged usage. Retain
 			// its duration/content boundary without moving usage across days.
 			if newBlock && m.Usage.Model == c.Model && m.Usage.Tokens == c.Tokens &&
-				at.After(previous.Time) && dateOf(at) == dateOf(previous.Time) {
+				at.After(previous.Time) && store.DateOf(at) == store.DateOf(previous.Time) {
 				previous.Time, previous.Millis, previous.To = at, c.Millis, c.To
 				changed = true
 			}
@@ -1286,25 +1223,25 @@ var (
 type cxCall struct {
 	Type    string `json:"type"`
 	Payload struct {
-		cxCompaction
-		cxHistorySnapshot
-		Type        string   `json:"type"`
-		ID          string   `json:"id"`
-		SessionID   string   `json:"session_id"`
-		ThreadID    string   `json:"thread_id"`
-		ForkedFrom  string   `json:"forked_from_id"`
-		Upstream    string   `json:"model_provider"`
-		AccountID   string   `json:"creator_account_id"`
-		UserID      string   `json:"creator_user_id"`
-		Cwd         string   `json:"cwd"`
-		Model       string   `json:"model"`
-		Effort      ccStr    `json:"effort"`
-		TurnID      string   `json:"turn_id"`
-		ResponseID  string   `json:"response_id"`
-		Usage       *cxUsage `json:"usage"`
-		ThreadUsage *cxUsage `json:"thread_token_usage"`
-		Duration    int64    `json:"duration_ms"`
-		FirstToken  int64    `json:"time_to_first_token_ms"`
+		store.CxCompaction
+		store.CxHistorySnapshot
+		Type        string         `json:"type"`
+		ID          string         `json:"id"`
+		SessionID   string         `json:"session_id"`
+		ThreadID    string         `json:"thread_id"`
+		ForkedFrom  string         `json:"forked_from_id"`
+		Upstream    string         `json:"model_provider"`
+		AccountID   string         `json:"creator_account_id"`
+		UserID      string         `json:"creator_user_id"`
+		Cwd         string         `json:"cwd"`
+		Model       string         `json:"model"`
+		Effort      ccStr          `json:"effort"`
+		TurnID      string         `json:"turn_id"`
+		ResponseID  string         `json:"response_id"`
+		Usage       *store.CxUsage `json:"usage"`
+		ThreadUsage *store.CxUsage `json:"thread_token_usage"`
+		Duration    int64          `json:"duration_ms"`
+		FirstToken  int64          `json:"time_to_first_token_ms"`
 		Settings    struct {
 			Model    string `json:"model"`
 			Upstream string `json:"model_provider"`
@@ -1321,7 +1258,7 @@ type cxCall struct {
 func codexCallLine(st *callFile, b []byte) {
 	r := st.CX
 	if r.Usage == nil {
-		r.Usage = &codexUsageState{}
+		r.Usage = &store.CodexUsageState{}
 	}
 	if cxAnswerItem(b) {
 		if !r.Answering {
@@ -1333,9 +1270,9 @@ func codexCallLine(st *callFile, b []byte) {
 		return
 	}
 	// what the model is given: the prompt, a tool's output
-	compacted := string(typeAfterBytes(b[:min(len(b), 1024)], cxType)) == "compacted"
+	compacted := string(store.TypeAfterBytes(b[:min(len(b), 1024)], store.CxType)) == "compacted"
 	if compacted {
-		st.codexChanged(r.Usage.compacted(tsAt(b, false), r.Model, cxCompactionIn(b)))
+		st.codexChanged(r.Usage.Compacted(tsAt(b, false), r.Model, cxCompactionIn(b)))
 		return
 	}
 	m := cxMarksOf(b)
@@ -1376,9 +1313,9 @@ func codexCallLine(st *callFile, b []byte) {
 		}
 		r.Session, r.Cwd = st.str(r.Session), st.str(p.Cwd)
 		r.Upstream, r.AccountID, r.UserID = st.str(p.Upstream), st.str(p.AccountID), st.str(p.UserID)
-		r.Usage.context(r.Session, "", "")
-		r.Usage.beginSnapshot(tsAt(b, false), p.ID, p.cxHistorySnapshot)
-		r.Usage.forkedFrom(st.Path, p.ForkedFrom)
+		r.Usage.Context(r.Session, "", "")
+		r.Usage.BeginSnapshot(tsAt(b, false), p.ID, p.CxHistorySnapshot)
+		r.Usage.ForkedFrom(st.Path, p.ForkedFrom)
 	case l.Type == "turn_context":
 		if p.Upstream != "" {
 			r.Upstream = st.str(p.Upstream)
@@ -1426,14 +1363,14 @@ func codexCallLine(st *callFile, b []byte) {
 		}
 	case l.Type == "compacted":
 		r.Answering = false
-		st.codexChanged(r.Usage.compacted(tsAt(b, false), r.Model, p.cxCompaction))
+		st.codexChanged(r.Usage.Compacted(tsAt(b, false), r.Model, p.CxCompaction))
 	case l.Type == "token_usage_record":
 		if p.Usage != nil {
-			st.codexChanged(r.Usage.record(codexContribution{ResponseID: p.ResponseID, Session: p.SessionID, ThreadID: p.ThreadID, Turn: p.TurnID, Model: r.Model, At: tsAt(b, false), Usage: *p.Usage, Total: p.ThreadUsage}))
+			st.codexChanged(r.Usage.Record(store.CodexContribution{ResponseID: p.ResponseID, Session: p.SessionID, ThreadID: p.ThreadID, Turn: p.TurnID, Model: r.Model, At: tsAt(b, false), Usage: *p.Usage, Total: p.ThreadUsage}))
 		}
 	case l.Type == "event_msg" && p.Type == "token_count":
 		if p.Info != nil {
-			st.codexChanged(r.Usage.count(tsAt(b, false), r.Model, p.Info.Total, p.Info.Last))
+			st.codexChanged(r.Usage.Count(tsAt(b, false), r.Model, p.Info.Total, p.Info.Last))
 		}
 	}
 
@@ -1444,7 +1381,7 @@ func (r *cxRun) saveContext() {
 		r.Contexts = map[string]cxContext{}
 	}
 	r.Contexts[r.Turn] = cxContext{r.Model, r.Effort, r.Cwd, r.Upstream, r.LastIn}
-	r.Usage.context(r.Session, r.Turn, r.Model)
+	r.Usage.Context(r.Session, r.Turn, r.Model)
 }
 
 func (st *callFile) markCall(i int) {
@@ -1453,7 +1390,7 @@ func (st *callFile) markCall(i int) {
 	}
 }
 
-func (st *callFile) codexChanged(change *codexChange) {
+func (st *callFile) codexChanged(change *store.CodexChange) {
 	if change == nil {
 		return
 	}
@@ -1466,7 +1403,7 @@ func (st *callFile) codexChanged(change *codexChange) {
 	if threadID == "" && !v.ThreadIDConflict {
 		threadID = r.ThreadID
 	}
-	c := Call{Time: v.At, Agent: "codex", Session: r.Session, ThreadID: threadID, Model: v.Model, Tokens: spent(v.Usage.raw()), ResponseID: v.ResponseID,
+	c := store.Call{Time: v.At, Agent: "codex", Session: r.Session, ThreadID: threadID, Model: v.Model, Tokens: spent(v.Usage.Raw()), ResponseID: v.ResponseID,
 		Upstream: context.Upstream, AccountID: r.AccountID, UserID: r.UserID, Reasoning: v.Usage.Reasoning, Effort: context.Effort, Compaction: v.Compaction, Cwd: context.Cwd, File: st.Path, From: r.LastEnd, To: st.End}
 	if c.Session == "" {
 		c.Session = r.Session
@@ -1566,45 +1503,6 @@ func (st *callFile) codexCompact(i int) {
 }
 
 func hashHead(head string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(head))) }
-func sameHead(head string, hash digest, size int) bool {
-	return size >= 0 && len(head) >= size && headDigest(head[:size]) == hash
-}
-
-// prefixHash checks distributed windows of the indexed prefix. Small files
-// are checked in full.
-// Rewrites outside the sampled windows can go undetected; appends cost at most
-// 64 KiB of reads per fingerprint regardless of the session's length.
-func prefixHash(path string, n int64) digest {
-	f, err := os.Open(path)
-	if err != nil {
-		return digest{}
-	}
-	defer f.Close()
-	h := sha256.New()
-	const window, samples = int64(4096), int64(16)
-	// io.CopyN made a 32 KB buffer each call, and each of the 16 samples
-	// of a long file: 0.8 GB of a cold start's first 2 minutes.
-	buf := hashBufs.Get().(*[window * samples]byte)
-	defer hashBufs.Put(buf)
-	if n <= window*samples {
-		if _, err = io.ReadFull(f, buf[:n]); err != nil {
-			return digest{}
-		}
-		h.Write(buf[:n])
-	} else {
-		for i := int64(0); i < samples; i++ {
-			off := (n - window) * i / (samples - 1)
-			// A full window may come back with io.EOF at the file's end.
-			if k, _ := f.ReadAt(buf[:window], off); int64(k) < window {
-				return digest{}
-			}
-			h.Write(buf[:window])
-		}
-	}
-	return digest(h.Sum(nil)[:16])
-}
-
-var hashBufs = sync.Pool{New: func() any { return new([64 << 10]byte) }}
 
 // CallSource identifies a raw local request log without reading its contents.
 type CallSource struct {
@@ -1621,7 +1519,7 @@ func CallSources() []CallSource { return callSourcesOf(callSources()) }
 // walk of the Codex folders. The Requests page asks for both on every
 // rebuild, and the walk lstat()s each rollout: twice over 12k rollouts was
 // ~150ms of each rebuild.
-func CallSourcesAndCodexIdentities() ([]CallSource, map[string]CodexIdentity) {
+func CallSourcesAndCodexIdentities() ([]CallSource, map[string]store.CodexIdentity) {
 	codex := codexFiles()
 	// the listing is let go once its sources are taken: made new on each
 	// Requests and effort ask, it was ~100 MB of a minute of polls (#2278)
@@ -1634,41 +1532,41 @@ func CallSourcesAndCodexIdentities() ([]CallSource, map[string]CodexIdentity) {
 // listingBufs are listings a read takes and lets go of before it ends,
 // kept on a shelf: a sync.Pool, emptied by the collections a poll makes
 // about twice a second, had none for most reads (#2278).
-var listingBufs shelf[[]file]
+var listingBufs store.Shelf[[]store.File]
 
-func listingBuf() []file {
-	if b, ok := listingBufs.take(nil); ok {
+func listingBuf() []store.File {
+	if b, ok := listingBufs.Take(nil); ok {
 		return b[:0]
 	}
 	return nil
 }
 
-func putListingBuf(fs []file) {
+func putListingBuf(fs []store.File) {
 	clear(fs[:cap(fs)]) // its files' strings go with the listing
-	listingBufs.give(fs[:0], func(h, fs []file) bool { return cap(h) < cap(fs) })
+	listingBufs.Give(fs[:0], func(h, fs []store.File) bool { return cap(h) < cap(fs) })
 }
 
-func callSourcesOf(fs []file) []CallSource {
+func callSourcesOf(fs []store.File) []CallSource {
 	pruneCalls(fs)
 	dropRelisted(fs)      // a kept call read from a live file again counts there only
 	kept := keptSources() // the calls of files no longer there (kept_calls.go)
 	out := make([]CallSource, 0, len(fs)+len(kept))
 	for _, f := range fs {
-		out = append(out, CallSource{f.path, f.key, f.agent, f.size, f.mod.Time(), f.m().wsl})
+		out = append(out, CallSource{f.Path, f.Key, f.Agent, f.Size, f.Mod.Time(), f.M().Wsl})
 	}
 	return append(out, kept...)
 }
 
 // ReadCallSource returns immutable calls for one source. Independent files can
 // be read concurrently; disk IO never holds callsMu.
-func ReadCallSource(s CallSource) []Call {
+func ReadCallSource(s CallSource) []store.Call {
 	if !Reads(s.Agent) {
 		return nil
 	}
 	if isKeptPath(s.Path) {
 		return readKeptSource(s)
 	}
-	st := readCallsFor(file{path: s.Path, key: s.Key, agent: s.Agent, size: s.Size, mod: modOf(s.Modified)}, true)
+	st := readCallsFor(store.File{Path: s.Path, Key: s.Key, Agent: s.Agent, Size: s.Size, Mod: store.ModOf(s.Modified)}, true)
 	// Requests retains its own compact snapshot. Keeping the expanded parser's
 	// calls as well doubles residency, especially for long active sessions. The
 	// append-frame shard still carries the continuation for the next read.

@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #1605 (LukeZ1988): MiniMax Code's calls reach the usage ledger. The
@@ -26,7 +28,7 @@ func TestMiniMaxCodeCalls(t *testing.T) {
 				t.Setenv("MINIMAX_DATA_DIR", dir)
 			}
 			copyTree(t, "testdata/minimax", dir)
-			var got []Call
+			var got []store.Call
 			for _, c := range Calls(time.Time{}) {
 				if c.Agent == "minimax-code" {
 					got = append(got, c)
@@ -42,7 +44,7 @@ func TestMiniMaxCodeCalls(t *testing.T) {
 			if c.Session != "mvs_82c610ef258f4350b76250bda12cacb5" {
 				t.Errorf("session %q", c.Session)
 			}
-			if want := (Tokens{Input: 123, Output: 7, CacheRead: 50, CacheWrite: 20}); c.Tokens != want {
+			if want := (store.Tokens{Input: 123, Output: 7, CacheRead: 50, CacheWrite: 20}); c.Tokens != want {
 				t.Errorf("tokens %+v, want %+v", c.Tokens, want)
 			}
 			if !c.Time.Equal(time.UnixMilli(1791717506102)) {

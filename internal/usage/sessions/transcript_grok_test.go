@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #6228: Grok Build's updates.jsonl is its session transcript. The real
@@ -69,7 +71,7 @@ func TestGrokBuildTranscript(t *testing.T) {
 // as unsupported rather than shown as an empty conversation
 func TestGrokBuildTranscriptCommandsAndIncompleteFiles(t *testing.T) {
 	root := "testdata/grok-tools/sessions/%2Fwork%2Fgrok-tools"
-	compact := Session{
+	compact := store.Session{
 		Agent: "grok",
 		ID:    "01a1826c-7ff2-7f92-8ba4-feb3b83bad3a",
 		Path:  filepath.Join(root, "01a1826c-7ff2-7f92-8ba4-feb3b83bad3a", "updates.jsonl"),
@@ -79,7 +81,7 @@ func TestGrokBuildTranscriptCommandsAndIncompleteFiles(t *testing.T) {
 		t.Fatalf("compact: %+v %v", tr, err)
 	}
 
-	hooks := Session{
+	hooks := store.Session{
 		Agent: "grok",
 		ID:    "no-conversation",
 		Path:  filepath.Join(t.TempDir(), "updates.jsonl"),
@@ -97,7 +99,7 @@ func TestGrokBuildTranscriptCommandsAndIncompleteFiles(t *testing.T) {
 // message, since no single updates line holds every word
 func TestGrokBuildTranscriptSearchChunkedWords(t *testing.T) {
 	setup(t)
-	s := Session{
+	s := store.Session{
 		Agent: "grok",
 		ID:    "0190aaaa-0000-7000-8000-00000000000a",
 		Path:  filepath.Join("testdata/grok/sessions/%2Fwork%2Fgrok", "0190aaaa-0000-7000-8000-00000000000a", "updates.jsonl"),

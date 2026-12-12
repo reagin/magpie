@@ -12,6 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/agentenv"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // copyTree copies the fixtures somewhere the test may change them.
@@ -73,13 +74,13 @@ func setup(t *testing.T) (claude, codex string) {
 	return
 }
 
-func model(s Session, name string) Model {
+func model(s store.Session, name string) store.Model {
 	for _, m := range s.Models {
 		if m.Model == name {
 			return m
 		}
 	}
-	return Model{}
+	return store.Model{}
 }
 
 func near(a, b float64) bool { return a-b < 1e-9 && b-a < 1e-9 }
@@ -99,10 +100,10 @@ func TestList(t *testing.T) {
 	if cc.ID != "11111111-2222-3333-4444-555555555555" || cc.Cwd != "/work/app" || cc.Title != "Fix login bug" {
 		t.Fatalf("claude: %+v", cc)
 	}
-	if o := model(cc, "claude-opus-5-5"); o.Tokens != (Tokens{100, 50, 5000, 1000, 0}) || !o.Priced {
+	if o := model(cc, "claude-opus-5-5"); o.Tokens != (store.Tokens{Input: 100, Output: 50, CacheRead: 5000, CacheWrite: 1000, CacheWrite1h: 0}) || !o.Priced {
 		t.Fatalf("opus: %+v", o)
 	}
-	if h := model(cc, "claude-haiku-4-5-20251001"); h.Tokens != (Tokens{1010, 120, 200, 0, 0}) || h.Priced {
+	if h := model(cc, "claude-haiku-4-5-20251001"); h.Tokens != (store.Tokens{Input: 1010, Output: 120, CacheRead: 200, CacheWrite: 0, CacheWrite1h: 0}) || h.Priced {
 		t.Fatalf("haiku: %+v", h)
 	}
 	if want := (100*4 + 50*20 + 5000*0.2 + 1000*5) / 1e6; !near(cc.Cost, want) || cc.Unpriced != 1 {
@@ -117,10 +118,10 @@ func TestList(t *testing.T) {
 	if cx.ID != "01a0bdc9-b5fd-7e63-9658-68bc8dce5ecd" || cx.Cwd != "/work/it's" || cx.Title != "Add a README" {
 		t.Fatalf("codex: %+v", cx)
 	}
-	if a := model(cx, "gpt-6-astra"); a.Tokens != (Tokens{8000, 400, 10000, 0, 0}) {
+	if a := model(cx, "gpt-6-astra"); a.Tokens != (store.Tokens{Input: 8000, Output: 400, CacheRead: 10000, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("astra: %+v", a)
 	}
-	if l := model(cx, "gpt-6-luna"); l.Tokens != (Tokens{2000, 200, 10000, 0, 0}) {
+	if l := model(cx, "gpt-6-luna"); l.Tokens != (store.Tokens{Input: 2000, Output: 200, CacheRead: 10000, CacheWrite: 0, CacheWrite1h: 0}) {
 		t.Fatalf("luna: %+v", l)
 	}
 	if cx.Input != 10000 || cx.Output != 600 || cx.CacheRead != 20000 || cx.Unpriced != 1 {
@@ -167,7 +168,7 @@ func TestIncremental(t *testing.T) {
 	if got := model(List(0)[1], "claude-opus-5-5"); got.Tokens != before.Tokens {
 		t.Fatalf("a partial line was counted: %+v", got)
 	}
-	off := cache[path].Off
+	off := store.Cache[path].Off
 	appendTo(line[40:] + "\n")
 	s := List(0)[1]
 	if got := model(s, "claude-opus-5-5"); got.Input != before.Input+7 || got.Output != before.Output+3 {
@@ -176,8 +177,8 @@ func TestIncremental(t *testing.T) {
 	if !s.Last.Equal(time.Date(2026, 9, 20, 11, 0, 0, 0, time.UTC)) {
 		t.Fatalf("last %s", s.Last)
 	}
-	if cache[path].Off <= off {
-		t.Fatalf("offset did not move on: %d → %d", off, cache[path].Off)
+	if store.Cache[path].Off <= off {
+		t.Fatalf("offset did not move on: %d → %d", off, store.Cache[path].Off)
 	}
 
 	// kept on disk: a new process reads the parse back, not the file (here
@@ -219,7 +220,7 @@ func TestPrompt(t *testing.T) {
 		}
 	}
 	long := strings.Repeat("字", 300)
-	if got := []rune(title(long)); len(got) != 161 || got[160] != '…' {
+	if got := []rune(store.Title(long)); len(got) != 161 || got[160] != '…' {
 		t.Errorf("title not cut: %d", len(got))
 	}
 }
@@ -241,7 +242,7 @@ func TestRolloutName(t *testing.T) {
 		"rollout-2026-09-20T15-48-28-01a0bdc9-b5fd-7e63-9658-68bc8dce5ecd.jsonl":                                      "01a0bdc9-b5fd-7e63-9658-68bc8dce5ecd",
 		"rollout-2026-09-23T00-27-05-01a0bdc9-b5fd-7e63-9658-68bc8dce5ecd_01a0c9f1-3d6f-7f33-b3bd-25c1dd14251b.jsonl": "01a0bdc9-b5fd-7e63-9658-68bc8dce5ecd",
 	} {
-		if m := rolloutName.FindStringSubmatch(name); m == nil || m[1] != id {
+		if m := store.RolloutName.FindStringSubmatch(name); m == nil || m[1] != id {
 			t.Errorf("%s: %v", name, m)
 		}
 	}

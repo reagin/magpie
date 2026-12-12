@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // #8355: an ACP server started without a data-folder override keeps its
@@ -17,7 +19,7 @@ func TestAgyCallsInDefaultFolders(t *testing.T) {
 			home := filepath.Join(filepath.Dir(claude), "home")
 			copyTree(t, "testdata/agy-t3", filepath.Join(home, ".gemini", folder))
 
-			var got []Call
+			var got []store.Call
 			for _, call := range Calls(time.Time{}) {
 				if call.Agent == "agy" {
 					got = append(got, call)
@@ -26,7 +28,7 @@ func TestAgyCallsInDefaultFolders(t *testing.T) {
 			if len(got) != 1 {
 				t.Errorf("want one model call from %s, got %d: %+v", folder, len(got), got)
 			} else {
-				want := Tokens{Input: 1034, CacheRead: 200, Output: 56}
+				want := store.Tokens{Input: 1034, CacheRead: 200, Output: 56}
 				if g := got[0]; g.Session != "f8dd5efd-4ce8-499e-8359-ac13b3b2dd03" || g.Tokens != want {
 					t.Errorf("call %s %+v, want f8dd5efd-… %+v", g.Session, g.Tokens, want)
 				}

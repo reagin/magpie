@@ -45,6 +45,7 @@ import (
 	"github.com/tidwall/jsonc"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Pi's words for a summary it gives its model (Pi 1.7 core/messages.js).
@@ -97,7 +98,7 @@ type piCarryBlock struct {
 func piCarryItems(path string) ([]carryItem, error) {
 	byID := map[string]*piCarryEntry{}
 	leaf := ""
-	err := eachLine(path, func(b []byte) {
+	err := store.EachLine(path, func(b []byte) {
 		var e piCarryEntry
 		if json.Unmarshal(b, &e) != nil || e.ID == "" || e.Type == "session" || e.Type == "title" {
 			return

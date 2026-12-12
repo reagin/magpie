@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A group of Claude Code files that start alike is judged (ccFamily) by
@@ -79,9 +81,9 @@ func ccFamiliesLoad() {
 func ccGroupSig(g []ccOne) string {
 	lines := make([]string, len(g))
 	for i, o := range g {
-		m := o.st.more()
-		lines[i] = o.f.key + "\x00" + o.f.path + "\x00" + strconv.FormatInt(o.f.size, 10) + "\x00" +
-			strconv.FormatInt(o.f.mod.UnixNano(), 10) + "\x00" + m.Root + "\x00" + m.Leaf + "\x00" +
+		m := o.st.More()
+		lines[i] = o.f.Key + "\x00" + o.f.Path + "\x00" + strconv.FormatInt(o.f.Size, 10) + "\x00" +
+			strconv.FormatInt(o.f.Mod.UnixNano(), 10) + "\x00" + m.Root + "\x00" + m.Leaf + "\x00" +
 			strconv.FormatInt(o.st.Start.UnixNano(), 10)
 	}
 	slices.Sort(lines)
@@ -263,7 +265,7 @@ func ccRestSave() {
 		return
 	}
 	ccRestKept.dirty = false
-	files := make(map[string]*state, len(ccRestMemo))
+	files := make(map[string]*store.State, len(ccRestMemo))
 	ids := map[string][][16]byte{}
 	for p, m := range ccRestMemo {
 		k := ccRestKey(p, m)

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // DeepSeek Harness's calls, read as its session summaries are (dsh.go): an
@@ -30,7 +32,7 @@ import (
 // WorkBuddy's subagents' are: nothing in this path reads a file's main (the
 // Sessions page's mark for a session's own file), so it is left as dshFiles
 // set it.
-func dshCallFiles() []file {
+func dshCallFiles() []store.File {
 	return dshFiles()
 }
 
@@ -41,15 +43,15 @@ func dshCallFiles() []file {
 // short or replaced is read whole again, and a line or frame not yet
 // written whole waits for the next read. kept is how many of st's calls
 // were old's.
-func readDshCalls(f file, old *callFile) (st *callFile, kept int, ok bool) {
-	var c dshCarry
+func readDshCalls(f store.File, old *callFile) (st *callFile, kept int, ok bool) {
+	var c store.DshCarry
 	var off, skip int64
-	if old != nil && old.Dsh != nil && old.Dsh.Tail.holds(f.path) {
+	if old != nil && old.Dsh != nil && old.Dsh.Tail.Holds(f.Path) {
 		st = old.clone()
 		c, off, skip = *st.Dsh, st.Dsh.Tail.Off, st.Dsh.Tail.Skip
 		kept = len(st.Calls)
 	} else {
-		st = &callFile{Agent: "dsh", Path: f.path, Session: strings.TrimPrefix(f.key, "dsh:")}
+		st = &callFile{Agent: "dsh", Path: f.Path, Session: strings.TrimPrefix(f.Key, "dsh:")}
 	}
 	headed := c.Head.Type == "session"
 	ok = true
@@ -102,18 +104,18 @@ func readDshCalls(f file, old *callFile) (st *callFile, kept int, ok bool) {
 	}
 	var next, nextSkip, end int64
 	var err error
-	if packed(f.path) {
-		next, nextSkip, end, err = scanFrames(f.path, off, skip, each)
+	if store.Packed(f.Path) {
+		next, nextSkip, end, err = scanFrames(f.Path, off, skip, each)
 	} else {
-		next, err = scanAt(f.path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
+		next, err = scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
 		end = next
 	}
 	if !ok || err != nil && !headed {
-		return &callFile{Path: f.path, Agent: "dsh"}, 0, false
+		return &callFile{Path: f.Path, Agent: "dsh"}, 0, false
 	}
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.path, next, nextSkip, end)
+		c.Tail = markTail(f.Path, next, nextSkip, end)
 	}
 	st.Dsh = &c
 	return st, kept, true
@@ -121,20 +123,20 @@ func readDshCalls(f file, old *callFile) (st *callFile, kept int, ok bool) {
 
 // dshCall is an assistant/message as a call: its model, its tokens and the
 // time it was written.
-func dshCall(st *callFile, e dshEvent) (Call, bool) {
+func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
 	u := e.Data.Usage
 	if u == nil {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	at := ms(e.Time)
 	if at.IsZero() {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	src := e.Data.Message.Source
 	// a call dsh sent through magpie's own gateway is the gateway's record
 	// to keep, not this one's: see dshGatewayProvider
 	if dshGatewayProvider(src) {
-		return Call{}, false
+		return store.Call{}, false
 	}
 	// dsh names the model it was told to use, and its reply's replay state
 	// names the one the vendor answered with when the two differ. Call
@@ -146,22 +148,22 @@ func dshCall(st *callFile, e dshEvent) (Call, bool) {
 	if answered == "" {
 		answered = src.Model
 	}
-	c := Call{
+	c := store.Call{
 		Agent:     "dsh",
 		Time:      at,
 		Session:   st.Session,
 		Model:     answered,
 		Requested: src.Model,
 		Upstream:  dshUpstream(src),
-		Tokens: Tokens{
+		Tokens: store.Tokens{
 			Input:      u.Input,
 			Output:     u.Output,
 			CacheRead:  u.CacheRead,
 			CacheWrite: u.CacheWrite,
 		},
 	}
-	if c.Tokens.zero() {
-		return Call{}, false
+	if c.Tokens.Zero() {
+		return store.Call{}, false
 	}
 	return c, true
 }

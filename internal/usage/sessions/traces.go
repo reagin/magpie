@@ -16,19 +16,9 @@ import (
 	"slices"
 	"strings"
 	"time"
-)
 
-// TraceSpan is a recorded agent operation, model response, or tool execution.
-type TraceSpan struct {
-	Agent, Session, Turn, ID, Parent, Name, Kind, Model, Provider, Served string
-	Start, End                                                            time.Time
-	Input, Output                                                         string
-	Tokens                                                                Tokens
-	Reasoning                                                             int
-	Error, Inferred                                                       bool
-	Update                                                                bool
-	Pending                                                               bool // ancestry only; export the root when the interaction finishes
-}
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+)
 
 type traceTurn struct {
 	id                   string
@@ -52,7 +42,7 @@ type traceCursor struct {
 	scope                    string
 	turns                    map[string]*traceTurn
 	current                  string
-	tools                    map[string]TraceSpan
+	tools                    map[string]store.TraceSpan
 	parents                  map[string]string
 	claudeMessage            *claudeTraceMessage
 	codexBase                string // Codex base instructions, kept only with bodies
@@ -87,7 +77,7 @@ func TraceAgent(agent string) bool {
 }
 
 // Claude child transcripts are discovered alongside their parent stores.
-func traceLineFiles() []file {
+func traceLineFiles() []store.File {
 	// a slice of its own: traceRecentFiles sorts it, and Codex's listing
 	// is shared (heldFiles)
 	files := slices.Concat(codexFiles(), piFiles())
@@ -113,8 +103,8 @@ func traceLineFiles() []file {
 				continue
 			}
 			seen[path] = true
-			f := file{agent: "omp", path: path, main: true}
-			if stat(&f) {
+			f := store.File{Agent: "omp", Path: path, Main: true}
+			if store.Stat(&f) {
 				files = append(files, f)
 			}
 		}
@@ -142,10 +132,10 @@ func traceTime(raw json.RawMessage, millis bool) time.Time {
 	}
 	return time.Time{}
 }
-func (c *traceCursor) span(turn, id, name, kind string, start, end time.Time) TraceSpan {
-	return TraceSpan{Agent: c.agent, Session: c.session, Turn: turn, ID: traceSpanID(c.agent, c.session, turn, id), Parent: traceSpanID(c.agent, c.session, turn, "root"), Name: name, Kind: kind, Start: start, End: end}
+func (c *traceCursor) span(turn, id, name, kind string, start, end time.Time) store.TraceSpan {
+	return store.TraceSpan{Agent: c.agent, Session: c.session, Turn: turn, ID: traceSpanID(c.agent, c.session, turn, id), Parent: traceSpanID(c.agent, c.session, turn, "root"), Name: name, Kind: kind, Start: start, End: end}
 }
-func (c *traceCursor) root(t *traceTurn, end time.Time, failed bool) TraceSpan {
+func (c *traceCursor) root(t *traceTurn, end time.Time, failed bool) store.TraceSpan {
 	s := c.span(t.id, "root", c.agent+" interaction", "span", t.start, end)
 	s.Parent = ""
 	s.Input = t.input
@@ -174,35 +164,35 @@ func (c *traceCursor) turn(id string, at time.Time) *traceTurn {
 
 // Poll reads appended complete lines only. It limits watched files to the most
 // recent sessions; a partial last line remains for the following poll.
-func (r *TraceReader) Poll(bodies bool) []TraceSpan {
+func (r *TraceReader) Poll(bodies bool) []store.TraceSpan {
 	files := traceRecentFiles(traceLineFiles())
 	r.visible = r.identities.poll(files)
-	var result []TraceSpan
+	var result []store.TraceSpan
 	budget := int64(8 << 20)
 	seen := map[string]bool{}
 	var long []byte // nextTraceLine's buffer for a line longer than its reader's
 	for _, f := range files {
-		seen[f.path] = true
+		seen[f.Path] = true
 		// Filesystem timestamps can be coarse or lag the write (Linux VFS).
 		// Use mtime only to prune clearly old stores; event timestamps below
 		// still enforce the exact activation boundary and prevent history replay.
-		if budget <= 0 || strings.HasSuffix(f.path, zstSuffix) || f.mod.Before(modOf(r.Since.Add(-2*time.Second))) {
+		if budget <= 0 || strings.HasSuffix(f.Path, store.ZstSuffix) || f.Mod.Before(store.ModOf(r.Since.Add(-2*time.Second))) {
 			continue
 		}
-		c := r.files[f.path]
-		if c == nil || f.size < c.offset {
+		c := r.files[f.Path]
+		if c == nil || f.Size < c.offset {
 			c = newTraceCursor(f)
-			r.files[f.path] = c
+			r.files[f.Path] = c
 		}
-		if c.size == f.size && c.mod.Equal(f.mod.Time()) {
+		if c.size == f.Size && c.mod.Equal(f.Mod.Time()) {
 			for _, s := range c.finishPi(time.Now()) {
 				if !s.End.Before(r.Since) {
 					result = append(result, s)
 				}
 			}
-			if f.mod.Before(modOf(time.Now().Add(-2 * time.Second))) {
-				if f.agent == "gemini" {
-					snap := r.snapshot(f.path)
+			if f.Mod.Before(store.ModOf(time.Now().Add(-2 * time.Second))) {
+				if f.Agent == "gemini" {
+					snap := r.snapshot(f.Path)
 					if snap.gemini != nil && !snap.settled {
 						result = append(result, r.observations(snap, snap.gemini.spans(bodies, true))...)
 						snap.settled = true
@@ -216,11 +206,11 @@ func (r *TraceReader) Poll(bodies bool) []TraceSpan {
 			}
 			continue
 		}
-		if f.agent == "gemini" {
+		if f.Agent == "gemini" {
 			result = append(result, r.readGemini(f, bodies, &budget)...)
 			continue
 		}
-		h, err := os.Open(f.path)
+		h, err := os.Open(f.Path)
 		if err != nil {
 			continue
 		}
@@ -231,7 +221,7 @@ func (r *TraceReader) Poll(bodies bool) []TraceSpan {
 		}
 		if c.info != nil && !os.SameFile(c.info, info) {
 			c = newTraceCursor(f)
-			r.files[f.path] = c
+			r.files[f.Path] = c
 		}
 		c.info = info
 		if _, err = h.Seek(c.offset, io.SeekStart); err != nil {
@@ -259,7 +249,7 @@ func (r *TraceReader) Poll(bodies bool) []TraceSpan {
 		release()
 		h.Close()
 		budget -= read
-		if c.offset == f.size {
+		if c.offset == f.Size {
 			// Prefer timing-final, allowing a bounded wait across polls when
 			// the extension has not appended it yet.
 			for _, s := range c.finishPi(time.Now()) {
@@ -267,7 +257,7 @@ func (r *TraceReader) Poll(bodies bool) []TraceSpan {
 					result = append(result, s)
 				}
 			}
-			c.size, c.mod = f.size, f.mod.Time()
+			c.size, c.mod = f.Size, f.Mod.Time()
 		}
 	}
 	for path := range r.files {
@@ -321,18 +311,18 @@ func nextTraceLine(b *bufio.Reader, f *os.File, off int64, long []byte) (line, k
 	}
 }
 
-func newTraceCursor(f file) *traceCursor {
-	c := &traceCursor{agent: f.agent, turns: map[string]*traceTurn{}, tools: map[string]TraceSpan{}, parents: map[string]string{}}
-	if f.agent == "claude" || f.agent == "claude-desktop" {
-		c.session = sessionOfPath(f.path)
-		if !f.main {
-			c.scope = strings.TrimSuffix(filepath.Base(f.path), ".jsonl")
+func newTraceCursor(f store.File) *traceCursor {
+	c := &traceCursor{agent: f.Agent, turns: map[string]*traceTurn{}, tools: map[string]store.TraceSpan{}, parents: map[string]string{}}
+	if f.Agent == "claude" || f.Agent == "claude-desktop" {
+		c.session = sessionOfPath(f.Path)
+		if !f.Main {
+			c.scope = strings.TrimSuffix(filepath.Base(f.Path), ".jsonl")
 		}
 	}
 	return c
 }
 
-func (c *traceCursor) line(line []byte, bodies bool) []TraceSpan {
+func (c *traceCursor) line(line []byte, bodies bool) []store.TraceSpan {
 	if c.agent == "pi" || c.agent == "omp" {
 		return c.pi(line, bodies)
 	}
@@ -345,7 +335,7 @@ func (c *traceCursor) line(line []byte, bodies bool) []TraceSpan {
 // A new turn is evidence that the previous one stopped, even if Codex was
 // killed before recording task_complete or turn_aborted. Do not infer this
 // from inactivity: a model or tool can legitimately take a long time.
-func (c *traceCursor) interruptCodexTurn(next string, at time.Time) []TraceSpan {
+func (c *traceCursor) interruptCodexTurn(next string, at time.Time) []store.TraceSpan {
 	t := c.turns[c.current]
 	if t == nil || c.current == next {
 		return nil
@@ -356,7 +346,7 @@ func (c *traceCursor) interruptCodexTurn(next string, at time.Time) []TraceSpan 
 	}
 	root := c.root(t, end, true)
 	root.Inferred = true
-	spans := []TraceSpan{root}
+	spans := []store.TraceSpan{root}
 	for key, call := range c.tools {
 		if call.Turn == t.id {
 			call.End, call.Error = end, true
@@ -377,7 +367,7 @@ func (c *traceCursor) endCodexTurn(id string) {
 	}
 }
 
-func (c *traceCursor) codex(line []byte, bodies bool) []TraceSpan {
+func (c *traceCursor) codex(line []byte, bodies bool) []store.TraceSpan {
 	var o struct {
 		Type      string
 		Timestamp time.Time
@@ -509,7 +499,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []TraceSpan {
 			if s.End.After(t.last) {
 				t.last = s.End
 			}
-			return []TraceSpan{s}
+			return []store.TraceSpan{s}
 		}
 	case o.Type == "event_msg" && p.Type == "task_started":
 		interrupted := c.interruptCodexTurn(id, o.Timestamp)
@@ -589,7 +579,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []TraceSpan {
 			if end.After(t.last) {
 				t.last = end
 			}
-			return []TraceSpan{s}
+			return []store.TraceSpan{s}
 		}
 	case o.Type == "token_usage_record":
 		if p.ResponseID == "" {
@@ -602,7 +592,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []TraceSpan {
 			s.Provider = "openai"
 		}
 		s.Inferred = true
-		s.Tokens = Tokens{Input: max(0, p.Usage.Input-p.Usage.Cached-p.Usage.CacheWrite), CacheRead: p.Usage.Cached, CacheWrite: p.Usage.CacheWrite, Output: p.Usage.Output}
+		s.Tokens = store.Tokens{Input: max(0, p.Usage.Input-p.Usage.Cached-p.Usage.CacheWrite), CacheRead: p.Usage.Cached, CacheWrite: p.Usage.CacheWrite, Output: p.Usage.Output}
 		s.Reasoning = p.Usage.Reasoning
 		if bodies {
 			// Only what this response produced; t.output is the turn's last
@@ -613,7 +603,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []TraceSpan {
 			}
 		}
 		t.last = o.Timestamp
-		return []TraceSpan{s}
+		return []store.TraceSpan{s}
 	case o.Type == "event_msg" && (p.Type == "task_complete" || p.Type == "turn_aborted"):
 		end := o.Timestamp
 		if end.IsZero() {
@@ -628,7 +618,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []TraceSpan {
 		s := c.root(t, end, p.Type == "turn_aborted")
 		delete(c.turns, id)
 		c.endCodexTurn(id)
-		var unfinished []TraceSpan
+		var unfinished []store.TraceSpan
 		for key, call := range c.tools {
 			if call.Turn == id {
 				call.End, call.Error = end, true
@@ -641,7 +631,7 @@ func (c *traceCursor) codex(line []byte, bodies bool) []TraceSpan {
 	return nil
 }
 
-func (c *traceCursor) pi(line []byte, bodies bool) []TraceSpan {
+func (c *traceCursor) pi(line []byte, bodies bool) []store.TraceSpan {
 	var o struct {
 		Type, ID, ParentID, CustomType string
 		Timestamp                      time.Time
@@ -677,7 +667,7 @@ func (c *traceCursor) pi(line []byte, bodies bool) []TraceSpan {
 			}
 			s := c.root(t, end, t.failed)
 			delete(c.turns, id)
-			return []TraceSpan{s}
+			return []store.TraceSpan{s}
 		}
 		return nil
 	}
@@ -692,15 +682,15 @@ func (c *traceCursor) pi(line []byte, bodies bool) []TraceSpan {
 				if json.Unmarshal(line, &usage) == nil {
 					s := c.span(id, o.ID, "model "+usage.Model+" ("+usage.Purpose+")", "generation", o.Timestamp, o.Timestamp)
 					s.Model, s.Provider, s.Inferred = usage.Model, usage.Provider, true
-					s.Tokens = Tokens{Input: usage.Usage.Input, Output: usage.Usage.Output, CacheRead: usage.Usage.CacheRead, CacheWrite: usage.Usage.CacheWrite}
-					return []TraceSpan{s}
+					s.Tokens = store.Tokens{Input: usage.Usage.Input, Output: usage.Usage.Output, CacheRead: usage.Usage.CacheRead, CacheWrite: usage.Usage.CacheWrite}
+					return []store.TraceSpan{s}
 				}
 			}
 		}
 		return nil
 	}
 	if m.Role == "user" {
-		var interrupted []TraceSpan
+		var interrupted []store.TraceSpan
 		if previous := c.turns[c.current]; previous != nil {
 			if !previous.completed && c.current != o.ID {
 				root := c.root(previous, o.Timestamp, true)
@@ -754,7 +744,7 @@ func (c *traceCursor) pi(line []byte, bodies bool) []TraceSpan {
 			s.Output = string(m.Content)
 		}
 		t.last = o.Timestamp
-		return []TraceSpan{s}
+		return []store.TraceSpan{s}
 	}
 	if m.Role != "assistant" {
 		return nil
@@ -772,7 +762,7 @@ func (c *traceCursor) pi(line []byte, bodies bool) []TraceSpan {
 	s.Model = m.Model
 	s.Provider = m.Provider
 	s.Served = m.ResponseModel
-	s.Tokens = Tokens{Input: m.Usage.Input, Output: m.Usage.Output, CacheRead: m.Usage.CacheRead, CacheWrite: m.Usage.CacheWrite}
+	s.Tokens = store.Tokens{Input: m.Usage.Input, Output: m.Usage.Output, CacheRead: m.Usage.CacheRead, CacheWrite: m.Usage.CacheWrite}
 	s.Error = m.StopReason == "error" || m.StopReason == "aborted"
 	t.failed = s.Error
 	var content []struct {
@@ -800,7 +790,7 @@ func (c *traceCursor) pi(line []byte, bodies bool) []TraceSpan {
 		s.Input = t.input
 	}
 	t.last = o.Timestamp
-	spans := []TraceSpan{s}
+	spans := []store.TraceSpan{s}
 	if toolCalls == 0 && m.StopReason != "toolUse" {
 		t.completed = true
 		t.finishAfter = time.Now().Add(piTimingGrace)
@@ -811,11 +801,11 @@ func (c *traceCursor) pi(line []byte, bodies bool) []TraceSpan {
 	return spans
 }
 
-func (c *traceCursor) finishPi(now time.Time) []TraceSpan {
+func (c *traceCursor) finishPi(now time.Time) []store.TraceSpan {
 	if c.agent != "pi" && c.agent != "omp" {
 		return nil
 	}
-	var spans []TraceSpan
+	var spans []store.TraceSpan
 	for id, t := range c.turns {
 		if t.completed && !now.Before(t.finishAfter) {
 			spans = append(spans, c.root(t, t.last, t.failed))

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Desktop keeps its own name outside the CLI transcript. The session header
@@ -59,7 +61,7 @@ func TestDesktopSessionTitles(t *testing.T) {
 	if !ok || native.Title != "Archived Cowork title" || native.Path == "" {
 		t.Fatalf("native Desktop session: %+v, found %v", native, ok)
 	}
-	if got := MergeExternal([]Session{native}, []ExternalSession{{Agent: "claude-desktop", ID: cowork}}); len(got) != 1 || got[0].Gateway || got[0].Path != native.Path {
+	if got := MergeExternal([]store.Session{native}, []ExternalSession{{Agent: "claude-desktop", ID: cowork}}); len(got) != 1 || got[0].Gateway || got[0].Path != native.Path {
 		t.Fatalf("native Desktop session did not win: %+v", got)
 	}
 	// Renaming needs no new model call, and an old CLI ID follows the rename.

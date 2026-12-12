@@ -35,7 +35,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +44,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // carryItem is one thing said in a conversation, in neither agent's form.
@@ -183,7 +183,7 @@ type carryKey struct {
 
 // CarryOver converts a session for the agent to (one carries offers it
 // with Convert), and says how to open the new one.
-func CarryOver(s Session, to string) (CarryResult, error) {
+func CarryOver(s store.Session, to string) (CarryResult, error) {
 	if !Reads(s.Agent) {
 		return CarryResult{}, ErrNotRead
 	}
@@ -374,7 +374,7 @@ func claudeCarryItems(path string) ([]carryItem, error) {
 	}
 	nodes := map[string]node{}
 	leaf := ""
-	err := eachLine(path, func(b []byte) {
+	err := store.EachLine(path, func(b []byte) {
 		var l ccCarryLine
 		if json.Unmarshal(b, &l) != nil || l.UUID == "" {
 			return
@@ -507,7 +507,7 @@ func codexCarryItems(path string) ([]carryItem, error) {
 		}
 	}
 	var items []carryItem
-	err := eachLine(path, func(b []byte) {
+	err := store.EachLine(path, func(b []byte) {
 		var l struct {
 			Type      string          `json:"type"`
 			Timestamp string          `json:"timestamp"`
@@ -680,28 +680,6 @@ func shellLine(argv []string) string {
 	return strings.Join(q, " ")
 }
 
-// eachLine tells fn each line of a session file, a packed one unpacked.
-func eachLine(path string, fn func([]byte)) error {
-	f, err := openLines(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	r := bufio.NewReaderSize(f, 1<<16)
-	for {
-		b, err := r.ReadBytes('\n')
-		if len(b) > 0 {
-			fn(b)
-		}
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-	}
-}
-
 // ---- writing
 
 func carryStamp(at, now time.Time) string {
@@ -777,7 +755,7 @@ func agentVersion(agent string) string {
 		}
 		v := ""
 		n := 0
-		eachLine(s.Path, func(b []byte) {
+		store.EachLine(s.Path, func(b []byte) {
 			if v != "" || n > 40 {
 				return
 			}

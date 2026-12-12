@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Sessions in WSL. On Windows an agent installed in a WSL distro keeps its
@@ -92,8 +93,8 @@ var wslAgents = []struct{ agent, dir string }{
 }
 
 // wslScan lists the session files under a distro's home.
-func wslScan(h WSLHome) []file {
-	var out []file
+func wslScan(h WSLHome) []store.File {
+	var out []store.File
 	for _, a := range wslAgents {
 		dir := filepath.Join(h.Home, a.dir)
 		if h.Open != nil {
@@ -140,13 +141,13 @@ func wslScan(h WSLHome) []file {
 // Usage, a plain agy there was). They are call sources alone, as this
 // computer's are: a conversation of T3 Code's isn't resumed with agy.
 // T3CODE_HOME set in the distro can't be read from Windows.
-func wslT3Agy(h WSLHome) []file {
+func wslT3Agy(h WSLHome) []store.File {
 	base := filepath.Join(h.Home, ".t3")
 	if h.Open != nil {
 		base = h.Open(base)
 	}
 	own := t3AgyDirs()
-	var out []file
+	var out []store.File
 	for _, d := range t3AgyDirsIn(base) {
 		if slices.ContainsFunc(own, func(o string) bool { return sameDir(d, o) }) {
 			continue // a link to this computer's own, read as this computer's
@@ -169,8 +170,8 @@ type wslEntry struct {
 	ReadOnly bool `json:"readOnly,omitempty"`
 	// Agy and Rev: an agy or Antigravity conversation's summary row and
 	// what tells it changed (file.more's agy and rev)
-	Agy *agySummary `json:"agy,omitempty"`
-	Rev string      `json:"rev,omitempty"`
+	Agy *store.AgySummary `json:"agy,omitempty"`
+	Rev string            `json:"rev,omitempty"`
 	// Calls is an agy transcript's size and time as a call source, its
 	// conversation's database taken in (agyCallStat); nil for a file that
 	// isn't one (a conversation listed from its row alone)
@@ -186,12 +187,12 @@ type wslStat struct {
 }
 
 // wslEntryOf is f as a listing keeps it.
-func wslEntryOf(f file) wslEntry {
-	e := wslEntry{Agent: f.agent, Key: f.key, Path: f.path, Main: f.main, Size: f.size, Mod: f.mod.Time(), ReadOnly: f.readOnly, Agy: f.m().agy, Rev: f.m().rev}
-	if f.agent == "agy" && !agyRowOnly(f.path) {
-		c := file{path: f.path, size: f.size, mod: f.mod}
+func wslEntryOf(f store.File) wslEntry {
+	e := wslEntry{Agent: f.Agent, Key: f.Key, Path: f.Path, Main: f.Main, Size: f.Size, Mod: f.Mod.Time(), ReadOnly: f.ReadOnly, Agy: f.M().Agy, Rev: f.M().Rev}
+	if f.Agent == "agy" && !agyRowOnly(f.Path) {
+		c := store.File{Path: f.Path, Size: f.Size, Mod: f.Mod}
 		agyCallStat(&c)
-		e.Calls = &wslStat{Size: c.size, Mod: c.mod.Time()}
+		e.Calls = &wslStat{Size: c.Size, Mod: c.Mod.Time()}
 	}
 	return e
 }
@@ -230,14 +231,14 @@ func wslListPath() string { return filepath.Join(filepath.Dir(CachePath()), "ses
 // wslFiles are the session files of the given agents in the WSL distros,
 // as last listed; a listing is started behind when the last is older than
 // wslRelist.
-func wslFiles(agents ...string) []file { return wslFilesAs(false, agents...) }
+func wslFiles(agents ...string) []store.File { return wslFilesAs(false, agents...) }
 
 // wslCallFiles are wslFiles as call sources: an agy transcript with its
 // conversation's database taken into its size and time, as agyCallFiles
 // has it, and none of agy's conversations listed from their row alone.
-func wslCallFiles(agents ...string) []file { return wslFilesAs(true, agents...) }
+func wslCallFiles(agents ...string) []store.File { return wslFilesAs(true, agents...) }
 
-func wslFilesAs(calls bool, agents ...string) []file {
+func wslFilesAs(calls bool, agents ...string) []store.File {
 	agents = slices.DeleteFunc(slices.Clone(agents), func(a string) bool { return !Reads(a) })
 	if len(agents) == 0 || !wslLooking() {
 		return nil
@@ -298,25 +299,25 @@ func wslFilesAs(calls bool, agents ...string) []file {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	var out []file
+	var out []store.File
 	for _, n := range names {
 		l := wslSess.lists[n]
 		cold := !l.Running || !up[n]
-		in := &fileMore{wsl: n} // the distro's files share it
+		in := &store.FileMore{Wsl: n} // the distro's files share it
 		for _, e := range l.Files {
 			if !want[e.Agent] || e.CallsOnly && !calls {
 				continue
 			}
-			f := file{agent: e.Agent, key: e.Key, path: e.Path, main: e.Main, size: e.Size, mod: modOf(e.Mod), more: in, cold: cold, readOnly: e.ReadOnly}
+			f := store.File{Agent: e.Agent, Key: e.Key, Path: e.Path, Main: e.Main, Size: e.Size, Mod: store.ModOf(e.Mod), More: in, Cold: cold, ReadOnly: e.ReadOnly}
 			if calls && e.Agent == "agy" {
 				if e.Calls == nil {
 					continue
 				}
-				f.size, f.mod = e.Calls.Size, modOf(e.Calls.Mod)
+				f.Size, f.Mod = e.Calls.Size, store.ModOf(e.Calls.Mod)
 			}
 			if e.Agy != nil || e.Rev != "" {
-				m := f.w()
-				m.agy, m.rev = e.Agy, e.Rev
+				m := f.W()
+				m.Agy, m.Rev = e.Agy, e.Rev
 			}
 			out = append(out, f)
 		}
@@ -463,11 +464,11 @@ func wslHomeOf(distro string) string {
 
 // wslForget drops a deleted session's files from their distro's listing,
 // and has the next read list the distros again (which keeps that on disk).
-func wslForget(fs []file) {
+func wslForget(fs []store.File) {
 	gone := map[string]bool{}
 	for _, f := range fs {
-		if f.m().wsl != "" {
-			gone[f.path] = true
+		if f.M().Wsl != "" {
+			gone[f.Path] = true
 		}
 	}
 	if len(gone) == 0 {

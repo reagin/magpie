@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // PI-Desktop (vastsa/PI-Desktop) keeps its chats as its own jsonl, not
@@ -178,7 +179,7 @@ func scanPIDesktopTitles() {
 	for rows.Next() {
 		var id, name string
 		if rows.Scan(&id, &name) == nil && id != "" {
-			names[id] = title(name)
+			names[id] = store.Title(name)
 		}
 	}
 	if rows.Err() != nil {

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -98,23 +99,23 @@ func TestAntigravityAppCalls(t *testing.T) {
 	const id = "37c3c786-9a11-44be-97df-b8fc1ccebc78"
 	antigravityFixture(t, home, id)
 
-	var got []Call
+	var got []store.Call
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "antigravity" {
 			got = append(got, c)
 		}
 	}
-	slices.SortFunc(got, func(a, b Call) int { return a.Time.Compare(b.Time) })
+	slices.SortFunc(got, func(a, b store.Call) int { return a.Time.Compare(b.Time) })
 	want := []struct {
 		sec    int64
 		nanos  int64
 		model  string
-		tokens Tokens
+		tokens store.Tokens
 	}{
-		{1791860318, 193779000, "gemini-3.8-flash", Tokens{Input: 13317, Output: 621}},
-		{1791860328, 770822000, "gemini-3.8-flash", Tokens{Input: 14184, Output: 164}},
-		{1791860333, 626675000, "gemini-3.8-flash", Tokens{Input: 15531, Output: 194}},
-		{1791860353, 992204000, "", Tokens{Input: 4254, Output: 276, CacheRead: 18561}},
+		{1791860318, 193779000, "gemini-3.8-flash", store.Tokens{Input: 13317, Output: 621}},
+		{1791860328, 770822000, "gemini-3.8-flash", store.Tokens{Input: 14184, Output: 164}},
+		{1791860333, 626675000, "gemini-3.8-flash", store.Tokens{Input: 15531, Output: 194}},
+		{1791860353, 992204000, "", store.Tokens{Input: 4254, Output: 276, CacheRead: 18561}},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("want %d calls (none from a step without a model call), got %d: %+v", len(want), len(got), got)
@@ -133,7 +134,7 @@ func TestAntigravityAppCalls(t *testing.T) {
 	}
 
 	list := List(0)
-	i := slices.IndexFunc(list, func(s Session) bool { return s.Agent == "antigravity" })
+	i := slices.IndexFunc(list, func(s store.Session) bool { return s.Agent == "antigravity" })
 	if i < 0 {
 		t.Fatalf("no Antigravity session in %+v", list)
 	}
@@ -141,11 +142,11 @@ func TestAntigravityAppCalls(t *testing.T) {
 	if s.ID != id || !s.ReadOnly {
 		t.Errorf("session %s read only %v, want %s read only", s.ID, s.ReadOnly, id)
 	}
-	var sum Tokens
+	var sum store.Tokens
 	for _, m := range s.Models {
-		sum.add(m.Tokens)
+		sum.Add(m.Tokens)
 	}
-	if want := (Tokens{Input: 13317 + 14184 + 15531 + 4254, Output: 621 + 164 + 194 + 276, CacheRead: 18561}); sum != want {
+	if want := (store.Tokens{Input: 13317 + 14184 + 15531 + 4254, Output: 621 + 164 + 194 + 276, CacheRead: 18561}); sum != want {
 		t.Errorf("session tokens %+v, want %+v (models %+v)", sum, want, s.Models)
 	}
 }
@@ -303,7 +304,7 @@ func TestAntigravityAppFolder(t *testing.T) {
 // no folder under the same row, so the cache doesn't keep it.
 func TestAntigravityAppParseBeforeFolderReadAgain(t *testing.T) {
 	var b bytes.Buffer
-	c := cacheFile{Version: cacheVersion, Zone: "z", Parsers: map[string]int{"antigravity": 1}, Files: map[string]*state{"/a.db": {Agent: "antigravity", Size: 1}}}
+	c := cacheFile{Version: cacheVersion, Zone: "z", Parsers: map[string]int{"antigravity": 1}, Files: map[string]*store.State{"/a.db": {Agent: "antigravity", Size: 1}}}
 	if err := encodeCache(&b, c); err != nil {
 		t.Fatal(err)
 	}

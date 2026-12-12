@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"crypto/sha256"
@@ -29,14 +29,14 @@ func TestSampledPrefixFingerprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := int64(len(data))
-	want := prefixHash(path, n)
+	want := PrefixHash(path, n)
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND, 0600)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.WriteString("new call\n")
 	f.Close()
-	if got := prefixHash(path, n); got != want {
+	if got := PrefixHash(path, n); got != want {
 		t.Fatal("append changed previous-prefix fingerprint")
 	}
 	for _, at := range []int64{0, (n - 4096) * 7 / 15, n - 1} {
@@ -46,12 +46,12 @@ func TestSampledPrefixFingerprint(t *testing.T) {
 		}
 		f.WriteAt([]byte("X"), at)
 		f.Close()
-		if prefixHash(path, n) == want {
+		if PrefixHash(path, n) == want {
 			t.Fatalf("rewrite at sample %d was not detected", at)
 		}
 		os.WriteFile(path, data, 0600)
 	}
-	if prefixHash(path, n+1) != (digest{}) {
+	if PrefixHash(path, n+1) != (Digest{}) {
 		t.Fatal("short read accepted")
 	}
 }
@@ -64,7 +64,7 @@ func BenchmarkPrefixFingerprint(b *testing.B) {
 	for _, impl := range []struct {
 		name string
 		f    func(string, int64) string
-	}{{"sampled", func(p string, n int64) string { return prefixHash(p, n).String() }}, {"without_sampling", fullPrefixHash}} {
+	}{{"sampled", func(p string, n int64) string { return PrefixHash(p, n).String() }}, {"without_sampling", fullPrefixHash}} {
 		b.Run(impl.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {

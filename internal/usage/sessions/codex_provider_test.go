@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/filelock"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // codexState makes a Codex state database with a thread's row, as Codex
@@ -146,10 +147,10 @@ func TestMoveCodexProviderPacked(t *testing.T) {
 	b, _ := os.ReadFile(main)
 	b = bytes.Replace(b, []byte(`"model_provider":"openai"`), []byte(`"model_provider":"custom"`), 1)
 	enc, _ := zstd.NewWriter(nil)
-	os.WriteFile(main+zstSuffix, enc.EncodeAll(b, nil), 0o644)
+	os.WriteFile(main+store.ZstSuffix, enc.EncodeAll(b, nil), 0o644)
 	os.Remove(main)
 	old := time.Now().Add(-24 * time.Hour)
-	os.Chtimes(main+zstSuffix, old, old)
+	os.Chtimes(main+store.ZstSuffix, old, old)
 
 	if m, _ := findManaged(ListAgent("codex"), mgCX); m.Provider != "custom" || m.UsesProvider != "openai" {
 		t.Fatalf("listed %q, uses %q", m.Provider, m.UsesProvider)
@@ -158,7 +159,7 @@ func TestMoveCodexProviderPacked(t *testing.T) {
 	if err != nil || len(mv.Files) != 1 {
 		t.Fatalf("%+v %v", mv, err)
 	}
-	f, err := os.Open(main + zstSuffix)
+	f, err := os.Open(main + store.ZstSuffix)
 	if err != nil {
 		t.Fatal(err)
 	}

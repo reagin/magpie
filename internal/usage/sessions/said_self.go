@@ -1,6 +1,10 @@
 package sessions
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+)
 
 // A search an agent runs from inside a session finds that session too:
 // what it was just told is in it, so `magpie sessions search` gave the
@@ -60,7 +64,7 @@ func CallersOf(getenv func(string) string) []Caller {
 
 // is: s is the caller's session, by its exact id. Hermes's ids begin
 // with their store's (hermesID), which its own id doesn't.
-func (c Caller) is(s Session) bool {
+func (c Caller) is(s store.Session) bool {
 	if s.Agent != c.Agent {
 		return false
 	}
@@ -71,7 +75,7 @@ func (c Caller) is(s Session) bool {
 	return s.ID == c.ID
 }
 
-func calledFrom(s Session, by []Caller) bool {
+func calledFrom(s store.Session, by []Caller) bool {
 	for _, c := range by {
 		if c.is(s) {
 			return true

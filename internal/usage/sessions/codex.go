@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex writes a rollout file per session (a session picked up again later
@@ -24,8 +25,8 @@ import (
 type cxLine struct {
 	Type    string `json:"type"`
 	Payload struct {
-		cxCompaction
-		cxHistorySnapshot
+		store.CxCompaction
+		store.CxHistorySnapshot
 		Type           string          `json:"type"`
 		SessionID      string          `json:"session_id"`
 		ThreadID       string          `json:"thread_id"`
@@ -34,8 +35,8 @@ type cxLine struct {
 		Source         json.RawMessage `json:"source"`
 		TurnID         string          `json:"turn_id"`
 		ResponseID     string          `json:"response_id"`
-		Usage          *cxUsage        `json:"usage"`
-		ThreadUsage    *cxUsage        `json:"thread_token_usage"`
+		Usage          *store.CxUsage  `json:"usage"`
+		ThreadUsage    *store.CxUsage  `json:"thread_token_usage"`
 		ID             string          `json:"id"`
 		Cwd            string          `json:"cwd"`
 		Model          string          `json:"model"`
@@ -66,31 +67,17 @@ type cxLine struct {
 			Cwd   string `json:"cwd"`
 		} `json:"thread_settings"`
 		Info *struct {
-			Total *cxUsage `json:"total_token_usage"`
-			Last  *cxUsage `json:"last_token_usage"`
+			Total *store.CxUsage `json:"total_token_usage"`
+			Last  *store.CxUsage `json:"last_token_usage"`
 		} `json:"info"`
 	} `json:"payload"`
-}
-
-type cxUsage struct {
-	Input      int   `json:"input_tokens"`
-	Cached     int   `json:"cached_input_tokens"`
-	CacheWrite int   `json:"cache_write_input_tokens"`
-	Output     int   `json:"output_tokens"`
-	Reasoning  int   `json:"reasoning_output_tokens"`
-	Known      uint8 `json:"known,omitempty"`
-}
-
-// raw is the usage in Codex's own terms, input with the cache in it.
-func (u cxUsage) raw() Tokens {
-	return Tokens{Input: u.Input, Output: u.Output, CacheRead: u.Cached, CacheWrite: u.CacheWrite}
 }
 
 // spent is raw usage with the cache taken out of the input: Codex's
 // input_tokens is the whole prompt, what was read from the cache and what
 // was written to it (cache_write_input_tokens, which a newer Codex keeps)
 // among it, so neither is counted twice (#589).
-func spent(t Tokens) Tokens {
+func spent(t store.Tokens) store.Tokens {
 	t.Input -= t.CacheRead + t.CacheWrite
 	if t.Input < 0 {
 		t.Input = 0
@@ -98,26 +85,7 @@ func spent(t Tokens) Tokens {
 	return t
 }
 
-var (
-	cxMeta             = []byte(`"type":"session_meta"`)
-	cxTurn             = []byte(`"type":"turn_context"`)
-	cxRecord           = []byte(`"type":"token_usage_record"`)
-	cxCompacted        = []byte(`"type":"compacted"`)
-	cxCount            = []byte(`"type":"token_count"`)
-	cxSettings         = []byte(`"type":"thread_settings_applied"`)
-	cxUserMsg          = []byte(`"type":"user_message"`)
-	cxUserRole         = []byte(`"role":"user"`)
-	cxRole             = []byte(`"role":"`)
-	cxType             = []byte(`"type":"`)
-	cxPayload          = []byte(`"payload":{"type":"`)
-	cxText             = []byte(`,"text":"`)
-	cxSpawnAgent       = []byte(`"name":"spawn_agent"`)
-	cxSubAgentActivity = []byte(`"type":"SubAgentActivity"`)
-	cxSubAgentEvent    = []byte(`"type":"sub_agent_activity"`)
-	cxStartedKind      = []byte(`"kind":"started"`)
-)
-
-func codexLine(s *state, b []byte, main bool) {
+func codexLine(s *store.State, b []byte, main bool) {
 	if codexHead(s, b, main) {
 		codexBody(s, b, main)
 	}
@@ -127,25 +95,25 @@ func codexLine(s *state, b []byte, main bool) {
 // rest of it is worth reading: from its type and its payload's, which a
 // rollout writes first, so irrelevant tool output is never searched.
 // Compactions carry usage metadata. A line laid out otherwise is read.
-func codexHead(s *state, b []byte, main bool) bool {
+func codexHead(s *store.State, b []byte, main bool) bool {
 	at := tsAt(b[:min(len(b), 256)], false)
 	if at.IsZero() {
 		at = tsAt(b, false)
 	}
-	s.saw(at, main)
+	s.Saw(at, main)
 	h := b[:min(len(b), 1024)]
-	top := typeAfterBytes(h, cxType)
+	top := store.TypeAfterBytes(h, store.CxType)
 	var payload []byte
 	payloadRead := false
 	getPayload := func() []byte {
 		if !payloadRead {
-			payload = typeAfterBytes(h, cxPayload)
+			payload = store.TypeAfterBytes(h, store.CxPayload)
 			payloadRead = true
 		}
 		return payload
 	}
 	if s.Codex != nil && string(top) == "response_item" {
-		if string(getPayload()) == "message" && bytes.Contains(h, cxUserRole) {
+		if string(getPayload()) == "message" && bytes.Contains(h, store.CxUserRole) {
 			s.Codex.Pending = 0
 		}
 	}
@@ -174,12 +142,12 @@ func codexHead(s *state, b []byte, main bool) bool {
 		case "user_message":
 			return s.Title == ""
 		case "sub_agent_activity":
-			return bytes.Contains(h, cxStartedKind)
+			return bytes.Contains(h, store.CxStartedKind)
 		}
-		return bytes.Contains(h, cxSubAgentActivity) && bytes.Contains(h, cxStartedKind)
+		return bytes.Contains(h, store.CxSubAgentActivity) && bytes.Contains(h, store.CxStartedKind)
 	case cxCalls[string(p)]:
 		// a tool call, named in its head
-		nameB := typeAfterBytes(h, cxName)
+		nameB := store.TypeAfterBytes(h, cxName)
 		var name string
 		if (string(p) != "function_call" && string(p) != "custom_tool_call") || len(nameB) == 0 {
 			name = string(p)
@@ -187,18 +155,18 @@ func codexHead(s *state, b []byte, main bool) bool {
 			name = string(nameB)
 		}
 		skills := cxSkillReads(b, name)
-		s.tool(at, name, "")
+		s.Tool(at, name, "")
 		for _, k := range skills {
-			s.tool(at, "", k)
+			s.Tool(at, "", k)
 		}
 		return string(top) == "response_item" && string(p) == "function_call" && name == "spawn_agent"
-	case string(p) == "message" && string(typeAfterBytes(h, cxRole)) == "assistant":
+	case string(p) == "message" && string(store.TypeAfterBytes(h, store.CxRole)) == "assistant":
 		if main {
-			s.day(dateOf(at)).Replies++
+			s.Day(store.DateOf(at)).Replies++
 		}
 		return false
 	default:
-		return string(p) == "message" && (main || s.Title == "") && (!bytes.Contains(h, cxRole) || bytes.Contains(h, cxUserRole))
+		return string(p) == "message" && (main || s.Title == "") && (!bytes.Contains(h, store.CxRole) || bytes.Contains(h, store.CxUserRole))
 	}
 }
 
@@ -278,8 +246,8 @@ const (
 	codexRoleUnknown  = "unknown"
 )
 
-func codexIdentityFromMeta(id string, source json.RawMessage, topParent string) (CodexIdentity, bool) {
-	identity := CodexIdentity{ID: id, Role: codexRoleUnknown}
+func codexIdentityFromMeta(id string, source json.RawMessage, topParent string) (store.CodexIdentity, bool) {
+	identity := store.CodexIdentity{ID: id, Role: codexRoleUnknown}
 	role, sourceParent := codexSource(source)
 	if sourceParent != "" && topParent != "" && sourceParent != topParent || role == codexRoleMain && topParent != "" {
 		return identity, true
@@ -336,10 +304,10 @@ func codexSource(source json.RawMessage) (string, string) {
 	return codexRoleSubagent, thread.Parent
 }
 
-func mergeCodexIdentity(old, next CodexIdentity) (CodexIdentity, bool) {
+func mergeCodexIdentity(old, next store.CodexIdentity) (store.CodexIdentity, bool) {
 	if old.ID != next.ID || old.Role != codexRoleUnknown && next.Role != codexRoleUnknown && old.Role != next.Role ||
 		old.ParentSession != "" && next.ParentSession != "" && old.ParentSession != next.ParentSession {
-		return CodexIdentity{ID: old.ID, Role: codexRoleUnknown}, true
+		return store.CodexIdentity{ID: old.ID, Role: codexRoleUnknown}, true
 	}
 	if old.Role == codexRoleUnknown {
 		old.Role = next.Role
@@ -350,20 +318,20 @@ func mergeCodexIdentity(old, next CodexIdentity) (CodexIdentity, bool) {
 	return old, false
 }
 
-func noteCodexIdentity(s *state, identity CodexIdentity, conflict bool) {
+func noteCodexIdentity(s *store.State, identity store.CodexIdentity, conflict bool) {
 	if s.CodexIdentity == nil {
 		copy := identity
-		s.CodexIdentity, s.own().CodexIdentityConflict = &copy, conflict
+		s.CodexIdentity, s.Own().CodexIdentityConflict = &copy, conflict
 		return
 	}
-	if s.more().CodexIdentityConflict {
+	if s.More().CodexIdentityConflict {
 		return
 	}
 	old := *s.CodexIdentity
 	merged, conflictFound := mergeCodexIdentity(old, identity)
 	if conflict || conflictFound {
-		s.CodexIdentity = &CodexIdentity{ID: old.ID, Role: codexRoleUnknown}
-		s.own().CodexIdentityConflict = true
+		s.CodexIdentity = &store.CodexIdentity{ID: old.ID, Role: codexRoleUnknown}
+		s.Own().CodexIdentityConflict = true
 		return
 	}
 	s.CodexIdentity = &merged
@@ -371,15 +339,15 @@ func noteCodexIdentity(s *state, identity CodexIdentity, conflict bool) {
 
 // CodexIdentities returns a snapshot of the native thread identities. It is
 // shared with every caller asking while no rollout changed: only read it.
-func CodexIdentities() map[string]CodexIdentity { return codexIdentitiesOf(codexFiles()) }
+func CodexIdentities() map[string]store.CodexIdentity { return codexIdentitiesOf(codexFiles()) }
 
 // codexIdentitiesOf is CodexIdentities with codex the rollouts codexFiles
 // found.
-func codexIdentitiesOf(codex []file) map[string]CodexIdentity {
-	storeMu.RLock()
-	defer storeMu.RUnlock()
-	mu.Lock()
-	defer mu.Unlock()
+func codexIdentitiesOf(codex []store.File) map[string]store.CodexIdentity {
+	store.ChangeMu.RLock()
+	defer store.ChangeMu.RUnlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	loadCache()
 	defer useDBs()()
 	want := append(slices.Clip(codex), wslFiles("codex")...)
@@ -387,7 +355,7 @@ func codexIdentitiesOf(codex []file) map[string]CodexIdentity {
 	return codexIdentitySnapshot(want)
 }
 
-func setSessionCodexIdentity(s *Session, identities map[string]CodexIdentity) {
+func setSessionCodexIdentity(s *store.Session, identities map[string]store.CodexIdentity) {
 	if s.Agent != "codex" {
 		return
 	}
@@ -404,7 +372,7 @@ type codexTaskTitle struct {
 	parent string
 }
 
-func codexSubagentTaskTitles(files []file) map[codexTaskTitle]string {
+func codexSubagentTaskTitles(files []store.File) map[codexTaskTitle]string {
 	type parentCalls struct {
 		names       map[string]string
 		children    map[string]string
@@ -413,33 +381,33 @@ func codexSubagentTaskTitles(files []file) map[codexTaskTitle]string {
 	}
 	parents := map[string]*parentCalls{}
 	for _, f := range files {
-		if f.agent != "codex" || cache[f.path] == nil {
+		if f.Agent != "codex" || store.Cache[f.Path] == nil {
 			continue
 		}
-		st := cache[f.path]
+		st := store.Cache[f.Path]
 		// most threads spawn no agent: four maps for each of them on every
 		// poll were ~140 MB in 80s of polls over ~34k sessions (#2278)
-		if len(st.more().CodexSpawnConflicts) == 0 && len(st.more().CodexAgentConflicts) == 0 && len(st.more().CodexSpawnNames) == 0 && len(st.more().CodexAgentIDs) == 0 {
+		if len(st.More().CodexSpawnConflicts) == 0 && len(st.More().CodexAgentConflicts) == 0 && len(st.More().CodexSpawnNames) == 0 && len(st.More().CodexAgentIDs) == 0 {
 			continue
 		}
-		calls := parents[f.key]
+		calls := parents[f.Key]
 		if calls == nil {
 			calls = &parentCalls{names: map[string]string{}, children: map[string]string{}, badNames: map[string]bool{}, badChildren: map[string]bool{}}
-			parents[f.key] = calls
+			parents[f.Key] = calls
 		}
-		for id := range st.more().CodexSpawnConflicts {
+		for id := range st.More().CodexSpawnConflicts {
 			calls.badNames[id] = true
 		}
-		for id := range st.more().CodexAgentConflicts {
+		for id := range st.More().CodexAgentConflicts {
 			calls.badChildren[id] = true
 		}
-		for id, name := range st.more().CodexSpawnNames {
+		for id, name := range st.More().CodexSpawnNames {
 			if old := calls.names[id]; old != "" && old != name {
 				calls.badNames[id] = true
 			}
 			calls.names[id] = name
 		}
-		for id, child := range st.more().CodexAgentIDs {
+		for id, child := range st.More().CodexAgentIDs {
 			if old := calls.children[id]; old != "" && old != child {
 				calls.badChildren[id] = true
 			}
@@ -468,45 +436,27 @@ func codexSubagentTaskTitles(files []file) map[codexTaskTitle]string {
 	return out
 }
 
-func codexTaskParentFiles(children, all []file) []file {
+func codexTaskParentFiles(children, all []store.File) []store.File {
 	parents := map[string]bool{}
 	for _, f := range children {
-		if f.agent != "codex" {
+		if f.Agent != "codex" {
 			continue
 		}
-		st := cache[f.path]
-		if st != nil && !st.more().CodexIdentityConflict && st.CodexIdentity != nil && st.CodexIdentity.Role == codexRoleSubagent && st.CodexIdentity.ParentSession != "" {
+		st := store.Cache[f.Path]
+		if st != nil && !st.More().CodexIdentityConflict && st.CodexIdentity != nil && st.CodexIdentity.Role == codexRoleSubagent && st.CodexIdentity.ParentSession != "" {
 			parents[st.CodexIdentity.ParentSession] = true
 		}
 	}
-	var out []file
+	var out []store.File
 	for _, f := range all {
-		if f.agent == "codex" && parents[strings.TrimPrefix(f.key, "codex:")] {
+		if f.Agent == "codex" && parents[strings.TrimPrefix(f.Key, "codex:")] {
 			out = append(out, f)
 		}
 	}
 	return out
 }
 
-// codexAgentStarted notes that the spawn call id started the child thread.
-func (s *state) codexAgentStarted(id, thread string) {
-	if id == "" || thread == "" {
-		return
-	}
-	if s.more().CodexAgentIDs == nil {
-		s.own().CodexAgentIDs = map[string]string{}
-	}
-	if old, ok := s.more().CodexAgentIDs[id]; ok && old != thread {
-		if s.more().CodexAgentConflicts == nil {
-			s.own().CodexAgentConflicts = map[string]bool{}
-		}
-		s.own().CodexAgentConflicts[id] = true
-	} else {
-		s.own().CodexAgentIDs[id] = thread
-	}
-}
-
-func setSessionCodexTaskTitle(s *Session, titles map[codexTaskTitle]string) {
+func setSessionCodexTaskTitle(s *store.Session, titles map[codexTaskTitle]string) {
 	if s.Agent != "codex" || s.Title != "" || s.Role != codexRoleSubagent || s.ParentSession == "" {
 		return
 	}
@@ -532,30 +482,30 @@ const codexIdentityMemoSize = 4
 
 type keptIdentities struct {
 	from       []codexIdentityFrom
-	identities map[string]CodexIdentity
+	identities map[string]store.CodexIdentity
 }
 
 // codexIdentityFrom is what one Codex rollout gives the identities from.
 type codexIdentityFrom struct {
 	key      string
-	identity CodexIdentity
+	identity store.CodexIdentity
 	known    bool
 	conflict bool
 }
 
-func codexIdentityFromOf(f file) codexIdentityFrom {
-	from := codexIdentityFrom{key: f.key}
-	if s := cache[f.path]; s != nil && s.CodexIdentity != nil {
-		from.identity, from.known, from.conflict = *s.CodexIdentity, true, s.more().CodexIdentityConflict
+func codexIdentityFromOf(f store.File) codexIdentityFrom {
+	from := codexIdentityFrom{key: f.Key}
+	if s := store.Cache[f.Path]; s != nil && s.CodexIdentity != nil {
+		from.identity, from.known, from.conflict = *s.CodexIdentity, true, s.More().CodexIdentityConflict
 	}
 	return from
 }
 
 // madeFrom reports whether files' Codex rollouts give what k was built from.
-func (k *keptIdentities) madeFrom(files []file) bool {
+func (k *keptIdentities) madeFrom(files []store.File) bool {
 	n := 0
 	for _, f := range files {
-		if f.agent != "codex" {
+		if f.Agent != "codex" {
 			continue
 		}
 		if n == len(k.from) || codexIdentityFromOf(f) != k.from[n] {
@@ -568,7 +518,7 @@ func (k *keptIdentities) madeFrom(files []file) bool {
 
 // codexIdentitySnapshot is the native thread identities of files' Codex
 // rollouts, kept while none of them changes.
-func codexIdentitySnapshot(files []file) map[string]CodexIdentity {
+func codexIdentitySnapshot(files []store.File) map[string]store.CodexIdentity {
 	m := &codexIdentityMemo
 	m.Lock()
 	defer m.Unlock()
@@ -582,7 +532,7 @@ func codexIdentitySnapshot(files []file) map[string]CodexIdentity {
 	}
 	k := keptIdentities{identities: codexIdentitiesBuilt(files)}
 	for _, f := range files {
-		if f.agent == "codex" {
+		if f.Agent == "codex" {
 			k.from = append(k.from, codexIdentityFromOf(f))
 		}
 	}
@@ -594,19 +544,19 @@ func codexIdentitySnapshot(files []file) map[string]CodexIdentity {
 	return k.identities
 }
 
-func codexIdentitiesBuilt(files []file) map[string]CodexIdentity {
-	identities := map[string]CodexIdentity{}
+func codexIdentitiesBuilt(files []store.File) map[string]store.CodexIdentity {
+	identities := map[string]store.CodexIdentity{}
 	conflicts := map[string]bool{}
 	for _, f := range files {
-		if f.agent != "codex" {
+		if f.Agent != "codex" {
 			continue
 		}
-		id := strings.TrimPrefix(f.key, "codex:")
-		identity := CodexIdentity{ID: id, Role: codexRoleUnknown}
+		id := strings.TrimPrefix(f.Key, "codex:")
+		identity := store.CodexIdentity{ID: id, Role: codexRoleUnknown}
 		conflict := false
-		if s := cache[f.path]; s != nil && s.CodexIdentity != nil {
+		if s := store.Cache[f.Path]; s != nil && s.CodexIdentity != nil {
 			identity = *s.CodexIdentity
-			conflict = s.more().CodexIdentityConflict
+			conflict = s.More().CodexIdentityConflict
 			if identity.ID == "" {
 				identity.ID = id
 			}
@@ -633,7 +583,7 @@ func codexIdentitiesBuilt(files []file) map[string]CodexIdentity {
 		}
 	}
 	for id := range conflicts {
-		identities[id] = CodexIdentity{ID: id, Role: codexRoleUnknown}
+		identities[id] = store.CodexIdentity{ID: id, Role: codexRoleUnknown}
 	}
 	for id, identity := range identities {
 		if identity.Role == codexRoleMain {
@@ -651,7 +601,7 @@ func codexIdentitiesBuilt(files []file) map[string]CodexIdentity {
 	return identities
 }
 
-func codexRoot(identity CodexIdentity, identities map[string]CodexIdentity) string {
+func codexRoot(identity store.CodexIdentity, identities map[string]store.CodexIdentity) string {
 	seen := map[string]bool{identity.ID: true}
 	parent := identity.ParentSession
 	for parent != "" {
@@ -675,29 +625,15 @@ func codexRoot(identity CodexIdentity, identities map[string]CodexIdentity) stri
 	return ""
 }
 
-// typeAfter is the word in quotes after the first key in b, or "".
-func typeAfterBytes(b, key []byte) []byte {
-	i := bytes.Index(b, key)
-	if i < 0 {
-		return nil
-	}
-	rest := b[i+len(key):]
-	j := bytes.IndexByte(rest, '"')
-	if j < 0 {
-		return nil
-	}
-	return rest[:j]
-}
-
 func typeAfter(b, key []byte) string {
-	return string(typeAfterBytes(b, key))
+	return string(store.TypeAfterBytes(b, key))
 }
 
 // Read compaction identity/usage without decoding its potentially multi-MB
 // replacement history. The parser needs none of that conversation content.
-func cxCompactionIn(b []byte) cxCompaction {
+func cxCompactionIn(b []byte) store.CxCompaction {
 	fields := gjson.GetManyBytes(b, "payload.compaction_response_id", "payload.latest_token_usage_record")
-	p := cxCompaction{ResponseID: fields[0].String()}
+	p := store.CxCompaction{ResponseID: fields[0].String()}
 	if fields[1].Exists() {
 		_ = json.Unmarshal([]byte(fields[1].Raw), &p.Record)
 	}
@@ -705,23 +641,23 @@ func cxCompactionIn(b []byte) cxCompaction {
 }
 
 // codexBody reads a line codexHead let through.
-func codexBody(s *state, b []byte, main bool) {
+func codexBody(s *store.State, b []byte, main bool) {
 	at := tsAt(b[:min(len(b), 256)], false)
 	if at.IsZero() {
 		at = tsAt(b, false)
 	}
-	if string(typeAfterBytes(b[:min(len(b), 1024)], cxType)) == "compacted" {
-		codexApply(s, codexState(s).compacted(at, s.Model, cxCompactionIn(b)))
+	if string(store.TypeAfterBytes(b[:min(len(b), 1024)], store.CxType)) == "compacted" {
+		codexApply(s, codexState(s).Compacted(at, s.Model, cxCompactionIn(b)))
 		return
 	}
 	// the two kinds of line most read, each told from its head
 	if cxFastCount(s, at, b) || cxFastPrompt(s, at, b, main) {
 		return
 	}
-	want := s.ID == "" && bytes.Contains(b, cxMeta) ||
-		bytes.Contains(b, cxTurn) || bytes.Contains(b, cxCount) || bytes.Contains(b, cxRecord) || bytes.Contains(b, cxCompacted) || bytes.Contains(b, cxStarted) || bytes.Contains(b, cxSettings) ||
-		s.Title == "" && bytes.Contains(b, cxUserMsg) || (main || s.Title == "") && bytes.Contains(b, cxUserRole) ||
-		bytes.Contains(b, cxSpawnAgent) || (bytes.Contains(b, cxSubAgentActivity) || bytes.Contains(b, cxSubAgentEvent)) && bytes.Contains(b, cxStartedKind)
+	want := s.ID == "" && bytes.Contains(b, store.CxMeta) ||
+		bytes.Contains(b, store.CxTurn) || bytes.Contains(b, store.CxCount) || bytes.Contains(b, store.CxRecord) || bytes.Contains(b, store.CxCompacted) || bytes.Contains(b, cxStarted) || bytes.Contains(b, store.CxSettings) ||
+		s.Title == "" && bytes.Contains(b, store.CxUserMsg) || (main || s.Title == "") && bytes.Contains(b, store.CxUserRole) ||
+		bytes.Contains(b, store.CxSpawnAgent) || (bytes.Contains(b, store.CxSubAgentActivity) || bytes.Contains(b, store.CxSubAgentEvent)) && bytes.Contains(b, store.CxStartedKind)
 	if !want {
 		return
 	}
@@ -732,10 +668,10 @@ func codexBody(s *state, b []byte, main bool) {
 	p := &l.Payload
 	switch {
 	case l.Type == "compacted":
-		codexApply(s, codexState(s).compacted(at, s.Model, p.cxCompaction))
+		codexApply(s, codexState(s).Compacted(at, s.Model, p.CxCompaction))
 	case l.Type == "token_usage_record":
 		if p.Usage != nil {
-			codexApply(s, codexState(s).record(codexContribution{ResponseID: p.ResponseID, Session: p.SessionID, ThreadID: p.ThreadID, Turn: p.TurnID, Model: s.Model, At: at, Usage: *p.Usage, Total: p.ThreadUsage}))
+			codexApply(s, codexState(s).Record(store.CodexContribution{ResponseID: p.ResponseID, Session: p.SessionID, ThreadID: p.ThreadID, Turn: p.TurnID, Model: s.Model, At: at, Usage: *p.Usage, Total: p.ThreadUsage}))
 		}
 	case l.Type == "session_meta":
 		identity, conflict := codexIdentityFromMeta(p.ID, p.Source, p.ParentThreadID)
@@ -746,10 +682,10 @@ func codexBody(s *state, b []byte, main bool) {
 		if session == "" {
 			session = p.ID
 		}
-		codexState(s).context(session, "", "")
-		codexState(s).beginSnapshot(at, p.ID, p.cxHistorySnapshot)
+		codexState(s).Context(session, "", "")
+		codexState(s).BeginSnapshot(at, p.ID, p.CxHistorySnapshot)
 		if s.ID == "" {
-			codexState(s).forkedFrom(s.parsePath, p.ForkedFrom)
+			codexState(s).ForkedFrom(s.ParsePath, p.ForkedFrom)
 			s.ID = p.ID
 			if s.Provider = p.ModelProvider; s.Provider == "" {
 				s.Provider = "openai"
@@ -759,32 +695,32 @@ func codexBody(s *state, b []byte, main bool) {
 			s.Cwd = p.Cwd
 		}
 		if p.AgentNickname != "" {
-			s.own().CodexNickname = p.AgentNickname
+			s.Own().CodexNickname = p.AgentNickname
 		}
 	case l.Type == "response_item" && p.Type == "function_call" && p.Name == "spawn_agent":
 		if p.CallID != "" {
-			if name := title(gjson.Get(p.Arguments, "task_name").String()); name != "" {
-				if s.more().CodexSpawnNames == nil {
-					s.own().CodexSpawnNames = map[string]string{}
+			if name := store.Title(gjson.Get(p.Arguments, "task_name").String()); name != "" {
+				if s.More().CodexSpawnNames == nil {
+					s.Own().CodexSpawnNames = map[string]string{}
 				}
-				if old, ok := s.more().CodexSpawnNames[p.CallID]; ok && old != name {
-					if s.more().CodexSpawnConflicts == nil {
-						s.own().CodexSpawnConflicts = map[string]bool{}
+				if old, ok := s.More().CodexSpawnNames[p.CallID]; ok && old != name {
+					if s.More().CodexSpawnConflicts == nil {
+						s.Own().CodexSpawnConflicts = map[string]bool{}
 					}
-					s.own().CodexSpawnConflicts[p.CallID] = true
+					s.Own().CodexSpawnConflicts[p.CallID] = true
 				} else {
-					s.own().CodexSpawnNames[p.CallID] = name
+					s.Own().CodexSpawnNames[p.CallID] = name
 				}
 			}
 		}
 	case l.Type == "event_msg" && p.Type == "item_completed" && p.Item.Type == "SubAgentActivity" && p.Item.Kind == "started":
-		s.codexAgentStarted(p.Item.ID, p.Item.AgentThreadID)
+		s.CodexAgentStarted(p.Item.ID, p.Item.AgentThreadID)
 	case l.Type == "event_msg" && p.Type == "sub_agent_activity" && p.Kind == "started":
 		// a legacy rollout (Codex's default history before paginated) keeps
 		// the started activity as this event, its id the spawn call's
-		s.codexAgentStarted(p.EventID, p.AgentThreadID)
+		s.CodexAgentStarted(p.EventID, p.AgentThreadID)
 	case l.Type == "turn_context":
-		codexState(s).context("", p.TurnID, p.Model)
+		codexState(s).Context("", p.TurnID, p.Model)
 		if p.Model != "" {
 			s.Model = p.Model
 		}
@@ -792,19 +728,19 @@ func codexBody(s *state, b []byte, main bool) {
 			s.Cwd = p.Cwd
 		}
 	case l.Type == "event_msg" && p.Type == "task_started":
-		codexState(s).context("", p.TurnID, "")
+		codexState(s).Context("", p.TurnID, "")
 		codexState(s).Pending = 0
 	case l.Type == "event_msg" && p.Type == "thread_settings_applied":
 		if p.Settings.Model != "" {
 			s.Model = p.Settings.Model
-			codexState(s).context("", "", p.Settings.Model)
+			codexState(s).Context("", "", p.Settings.Model)
 		}
 	case l.Type == "event_msg" && p.Type == "user_message":
 		if s.Title == "" {
 			s.Title = cxPrompt(p.Message)
 		}
-		if s.Title == "" && s.more().First == "" {
-			s.own().First = untagged(p.Message)
+		if s.Title == "" && s.More().First == "" {
+			s.Own().First = untagged(p.Message)
 		}
 	case l.Type == "response_item" && p.Type == "message" && p.Role == "user":
 		typed := false
@@ -818,11 +754,11 @@ func codexBody(s *state, b []byte, main bool) {
 			}
 		}
 		if typed && main {
-			s.day(dateOf(at)).Prompts++
+			s.Day(store.DateOf(at)).Prompts++
 		}
 	case l.Type == "response_item" && p.Type == "message" && p.Role == "assistant":
 		if main {
-			s.day(dateOf(at)).Replies++
+			s.Day(store.DateOf(at)).Replies++
 		}
 	case l.Type == "event_msg" && p.Type == "token_count":
 		if p.Info != nil {
@@ -835,22 +771,22 @@ func codexBody(s *state, b []byte, main bool) {
 // the images it may carry: a content part's type and text are written in
 // that order, and the key can't be in a string, where its quotes would be
 // escaped. A message laid out otherwise is left to be read whole.
-func cxFastPrompt(s *state, at time.Time, b []byte, main bool) bool {
+func cxFastPrompt(s *store.State, at time.Time, b []byte, main bool) bool {
 	h := b[:min(len(b), 1024)]
-	if string(typeAfterBytes(h, cxType)) != "response_item" || string(typeAfterBytes(h, cxPayload)) != "message" || string(typeAfterBytes(h, cxRole)) != "user" {
+	if string(store.TypeAfterBytes(h, store.CxType)) != "response_item" || string(store.TypeAfterBytes(h, store.CxPayload)) != "message" || string(store.TypeAfterBytes(h, store.CxRole)) != "user" {
 		return false
 	}
 	found, typed := false, false
 	for rest := b; ; {
-		i := bytes.Index(rest, cxType)
+		i := bytes.Index(rest, store.CxType)
 		if i < 0 {
 			if typed && main {
-				s.day(dateOf(at)).Prompts++
+				s.Day(store.DateOf(at)).Prompts++
 			}
 			// no text at all (an image alone) is read as such too
-			return found || !bytes.Contains(b, cxText[1:])
+			return found || !bytes.Contains(b, store.CxText[1:])
 		}
-		rest = rest[i+len(cxType):]
+		rest = rest[i+len(store.CxType):]
 		t := ""
 		if j := bytes.IndexByte(rest, '"'); j >= 0 {
 			t, rest = string(rest[:j]), rest[j+1:]
@@ -858,11 +794,11 @@ func cxFastPrompt(s *state, at time.Time, b []byte, main bool) bool {
 		if t != "input_text" && t != "text" {
 			continue
 		}
-		if !bytes.HasPrefix(rest, cxText) {
+		if !bytes.HasPrefix(rest, store.CxText) {
 			return false
 		}
 		found = true
-		p := cxTextPrompt(rest[len(cxText)-1 : len(cxText)+strEnd(rest[len(cxText):])])
+		p := cxTextPrompt(rest[len(store.CxText)-1 : len(store.CxText)+strEnd(rest[len(store.CxText):])])
 		typed = typed || p != ""
 		if s.Title == "" {
 			s.Title = p
@@ -884,49 +820,24 @@ func strEnd(b []byte) int {
 }
 
 // cxCounted uses the same interval reconciliation as the per-call reader.
-func cxCounted(s *state, at time.Time, tot, last *cxUsage) {
-	codexApply(s, codexState(s).count(at, s.Model, tot, last))
-}
-
-var (
-	cxTotal = []byte(`"total_token_usage":{`)
-	cxLast  = []byte(`"last_token_usage":{`)
-	cxInfo  = []byte(`"info":null`)
-)
-
-// cxUsageIn reads the usage object after key in b, which holds no other
-// object, without decoding the rest of the line.
-func cxUsageIn(b, key []byte) (*cxUsage, bool) {
-	i := bytes.Index(b, key)
-	if i < 0 {
-		return nil, false
-	}
-	obj := b[i+len(key)-1:]
-	j := bytes.IndexByte(obj, '}')
-	if j < 0 {
-		return nil, false
-	}
-	var u cxUsage
-	if json.Unmarshal(obj[:j+1], &u) != nil {
-		return nil, false
-	}
-	return &u, true
+func cxCounted(s *store.State, at time.Time, tot, last *store.CxUsage) {
+	codexApply(s, codexState(s).Count(at, s.Model, tot, last))
 }
 
 // cxFastCount counts a token_count line from its usage objects alone; false
 // when the line is laid out otherwise and wants decoding.
-func cxFastCount(s *state, at time.Time, b []byte) bool {
-	if h := b[:min(len(b), 1024)]; string(typeAfterBytes(h, cxType)) != "event_msg" || string(typeAfterBytes(h, cxPayload)) != "token_count" {
+func cxFastCount(s *store.State, at time.Time, b []byte) bool {
+	if h := b[:min(len(b), 1024)]; string(store.TypeAfterBytes(h, store.CxType)) != "event_msg" || string(store.TypeAfterBytes(h, store.CxPayload)) != "token_count" {
 		return false
 	}
-	if bytes.Contains(b[:min(len(b), 1024)], cxInfo) {
+	if bytes.Contains(b[:min(len(b), 1024)], store.CxInfo) {
 		return true
 	}
-	tot, ok := cxUsageIn(b, cxTotal)
+	tot, ok := store.CxUsageIn(b, store.CxTotal)
 	if !ok {
 		return false
 	}
-	last, _ := cxUsageIn(b, cxLast)
+	last, _ := store.CxUsageIn(b, store.CxLast)
 	cxCounted(s, at, tot, last)
 	return true
 }
@@ -965,7 +876,7 @@ func cxTextPrompt(q []byte) string {
 		return whole()
 	}
 	t := strings.TrimLeftFunc(v, unicode.IsSpace)
-	p, cut := titleCut(t)
+	p, cut := store.TitleCut(t)
 	if !cut {
 		return whole() // the head doesn't hold the whole title
 	}
@@ -1068,5 +979,5 @@ func cxPrompt(text string) string {
 	if t == "" || strings.HasPrefix(t, "<") || strings.HasPrefix(t, "# AGENTS.md") {
 		return ""
 	}
-	return title(t)
+	return store.Title(t)
 }

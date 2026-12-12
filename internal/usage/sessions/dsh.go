@@ -18,6 +18,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // DeepSeek Harness (dsh) keeps a session in a folder of its own, under
@@ -53,31 +54,18 @@ func DshDir() string {
 // session.jsonl, session.v3.jsonl.zstd, …
 var dshName = lazyre.New(`^session(?:\.v(\d+))?\.jsonl(\.zstd)?$`)
 
-// dshHead is a session file's first line.
-type dshHead struct {
-	Type            string `json:"type"`
-	Version         int    `json:"version"`
-	ID              string `json:"id"`
-	Cwd             string `json:"cwd"`
-	CreatedAt       int64  `json:"createdAt"`
-	ParentSession   string `json:"parentSession"`
-	DelegationDepth int    `json:"delegationDepth"`
-	SeedLength      int64  `json:"seedLength"`
-	IsSeeded        bool   `json:"isSeeded"`
-}
-
 // dshHeads keeps the headers read, by path: a file's never changes.
 var (
 	dshMu    sync.Mutex
-	dshHeads = map[string]dshHead{}
+	dshHeads = map[string]store.DshHead{}
 )
 
-func dshFiles() []file {
+func dshFiles() []store.File {
 	if !Reads("dsh") {
 		return nil
 	}
 	dirs, _ := filepath.Glob(filepath.Join(DshDir(), "sessions", "*", "*"))
-	var out []file
+	var out []store.File
 	parent := map[string]string{}
 	seen := map[string]bool{}
 	dshMu.Lock()
@@ -88,7 +76,7 @@ func dshFiles() []file {
 			continue
 		}
 		// the latest format's file, the one written last of its two kinds
-		var f file
+		var f store.File
 		gen := -1
 		for _, e := range es {
 			m := dshName.FindStringSubmatch(e.Name())
@@ -96,8 +84,8 @@ func dshFiles() []file {
 				continue
 			}
 			n, _ := strconv.Atoi(m[1])
-			c := file{agent: "dsh", path: filepath.Join(d, e.Name()), main: true}
-			if !stat(&c) || n < gen || n == gen && !c.mod.After(f.mod) {
+			c := store.File{Agent: "dsh", Path: filepath.Join(d, e.Name()), Main: true}
+			if !store.Stat(&c) || n < gen || n == gen && !c.Mod.After(f.Mod) {
 				continue
 			}
 			f, gen = c, n
@@ -105,15 +93,15 @@ func dshFiles() []file {
 		if gen < 0 {
 			continue
 		}
-		h, ok := dshHeads[f.path]
+		h, ok := dshHeads[f.Path]
 		if !ok {
-			if h, ok = dshReadHead(f.path); !ok {
+			if h, ok = dshReadHead(f.Path); !ok {
 				continue
 			}
-			dshHeads[f.path] = h
+			dshHeads[f.Path] = h
 		}
-		seen[f.path] = true
-		f.w().sid = h.ID
+		seen[f.Path] = true
+		f.W().SID = h.ID
 		if h.DelegationDepth > 0 {
 			parent[h.ID] = h.ParentSession
 		}
@@ -125,12 +113,12 @@ func dshFiles() []file {
 		}
 	}
 	for i := range out {
-		root := out[i].m().sid
+		root := out[i].M().SID
 		for n := 0; parent[root] != "" && n < 64; n++ {
 			root = parent[root]
 		}
-		out[i].key = "dsh:" + root
-		out[i].main = parent[out[i].m().sid] == ""
+		out[i].Key = "dsh:" + root
+		out[i].Main = parent[out[i].M().SID] == ""
 	}
 	return out
 }
@@ -139,12 +127,12 @@ func dshFiles() []file {
 // of it that session's own: <sessions>/<project>/<the id, escaped>/, with
 // the session's generations and its session.lock. "" when the file isn't
 // in the folder its id names, so a delete never takes another's.
-func dshSessionDir(f file) string {
-	if f.agent != "dsh" || f.m().sid == "" {
+func dshSessionDir(f store.File) string {
+	if f.Agent != "dsh" || f.M().SID == "" {
 		return ""
 	}
-	d := filepath.Dir(f.path)
-	if filepath.Base(d) != dshSegment(f.m().sid) || filepath.Dir(filepath.Dir(d)) != filepath.Join(DshDir(), "sessions") {
+	d := filepath.Dir(f.Path)
+	if filepath.Base(d) != dshSegment(f.M().SID) || filepath.Dir(filepath.Dir(d)) != filepath.Join(DshDir(), "sessions") {
 		return ""
 	}
 	return d
@@ -183,10 +171,10 @@ func dshCacheRecord(id string) string {
 }
 
 // dshOpen reads a session file's lines, decompressed.
-func dshOpen(path string) (io.ReadCloser, error) { return openLines(path) }
+func dshOpen(path string) (io.ReadCloser, error) { return store.OpenLines(path) }
 
-func dshReadHead(path string) (dshHead, bool) {
-	var h dshHead
+func dshReadHead(path string) (store.DshHead, bool) {
+	var h store.DshHead
 	r, err := dshOpen(path)
 	if err != nil {
 		return h, false
@@ -270,29 +258,22 @@ const dshTurnKept = 4
 
 var dshWanted = [][]byte{[]byte(`"user/message"`), []byte(`"session/title"`), []byte(`"session/title-llm-request"`), []byte(`"assistant/message"`), []byte(`"session/end-seed"`), []byte(`"tool/call"`), []byte(`"turn/start"`)}
 
-// dshCarry is what a read of a dsh session file carries on with: where it
-// read to and the header it read first.
-type dshCarry struct {
-	Tail *tail   `json:"tail,omitempty"`
-	Head dshHead `json:"head"`
-}
-
 // parseDsh reads a session file. dsh only appends to one, a line at a time
 // or, packed, a frame of lines at a time, so a file read before is read on
 // from where that read left off: a packed one from the frame it left off
 // in. A file cut short or replaced is read whole again, and a line or frame
 // not yet written whole waits for the next read.
-func parseDsh(f file, old *state) *state {
-	var s *state
-	var c dshCarry
+func parseDsh(f store.File, old *store.State) *store.State {
+	var s *store.State
+	var c store.DshCarry
 	var off, skip int64
-	if old != nil && old.more().Dsh != nil && old.more().Dsh.Tail.holds(f.path) {
-		s, c = old.clone(), *old.more().Dsh
+	if old != nil && old.More().Dsh != nil && old.More().Dsh.Tail.Holds(f.Path) {
+		s, c = old.Clone(), *old.More().Dsh
 		off, skip = c.Tail.Off, c.Tail.Skip
 	} else {
-		s = &state{}
+		s = &store.State{}
 	}
-	s.Size, s.Mod = f.size, f.mod.UnixNano()
+	s.Size, s.Mod = f.Size, f.Mod.UnixNano()
 	headed := c.Tail != nil
 	ok := true
 	each := func(b []byte) bool {
@@ -307,34 +288,34 @@ func parseDsh(f file, old *state) *state {
 				return false
 			}
 			s.ID, s.Cwd = c.Head.ID, c.Head.Cwd
-			s.saw(ms(c.Head.CreatedAt), f.main)
+			s.Saw(ms(c.Head.CreatedAt), f.Main)
 			return true
 		}
-		dshCount(s, &c.Head, b, f.main)
+		dshCount(s, &c.Head, b, f.Main)
 		return true
 	}
 	var next, nextSkip, end int64
 	var err error
-	if packed(f.path) {
-		next, nextSkip, end, err = scanFrames(f.path, off, skip, each)
+	if store.Packed(f.Path) {
+		next, nextSkip, end, err = scanFrames(f.Path, off, skip, each)
 	} else {
-		next, err = scanAt(f.path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
+		next, err = scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
 		end = next
 	}
 	if !ok {
 		// not a session's file: only its size and time
-		return &state{Size: f.size, Mod: f.mod.UnixNano()}
+		return &store.State{Size: f.Size, Mod: f.Mod.UnixNano()}
 	}
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.path, next, nextSkip, end)
+		c.Tail = markTail(f.Path, next, nextSkip, end)
 	}
-	s.own().Dsh = &c
+	s.Own().Dsh = &c
 	return s
 }
 
 // dshCount counts one event of a session file after its header.
-func dshCount(s *state, h *dshHead, b []byte, main bool) {
+func dshCount(s *store.State, h *store.DshHead, b []byte, main bool) {
 	var e dshEvent
 	if dshWant(b) {
 		if json.Unmarshal(b, &e) != nil || e.Type == "" {
@@ -351,12 +332,12 @@ func dshCount(s *state, h *dshHead, b []byte, main bool) {
 	}
 	switch e.Type {
 	case "user/message":
-		if main && s.Title == "" && s.more().First == "" && e.Data.Source.Kind == "user" {
-			s.own().Convs = append(s.more().Convs, dshConvs(e.Data.Content)...)
+		if main && s.Title == "" && s.More().First == "" && e.Data.Source.Kind == "user" {
+			s.Own().Convs = append(s.More().Convs, dshConvs(e.Data.Content)...)
 			if t := ccText(e.Data.Content); strings.HasPrefix(t, "<") {
-				s.own().First = untagged(t)
+				s.Own().First = untagged(t)
 			} else {
-				s.Title = title(t)
+				s.Title = store.Title(t)
 			}
 		}
 		if main {
@@ -367,25 +348,25 @@ func dshCount(s *state, h *dshHead, b []byte, main bool) {
 			// way (dshLastConvs); a file with no turn/start keeps its
 			// newest few
 			if c := dshConvs(e.Data.Content); len(c) > 0 {
-				s.own().TurnConvs = append(s.more().TurnConvs, c[0])
-				if n := len(s.more().TurnConvs); n > dshTurnKept {
-					s.own().TurnConvs = slices.Clone(s.more().TurnConvs[n-dshTurnKept:])
+				s.Own().TurnConvs = append(s.More().TurnConvs, c[0])
+				if n := len(s.More().TurnConvs); n > dshTurnKept {
+					s.Own().TurnConvs = slices.Clone(s.More().TurnConvs[n-dshTurnKept:])
 				}
 			}
 		}
 	case "turn/start":
 		if main {
-			s.own().TurnConvs = nil
+			s.Own().TurnConvs = nil
 		}
 	case "session/title":
-		if t := title(e.Data.Title); t != "" {
-			s.own().Named = t
+		if t := store.Title(e.Data.Title); t != "" {
+			s.Own().Named = t
 		}
 	case "session/title-llm-request":
 		if main {
 			for _, m := range e.Data.Messages {
 				if m.Role == "user" {
-					s.own().Convs = append(s.more().Convs, dshConvs(m.Content)...)
+					s.Own().Convs = append(s.More().Convs, dshConvs(m.Content)...)
 					break
 				}
 			}
@@ -397,10 +378,10 @@ func dshCount(s *state, h *dshHead, b []byte, main bool) {
 			// kept: dsh writes no parentSession for a fork, so the
 			// openings its seed carried are all that says the fork
 			// came from them (SeedConvs)
-			n := &state{ID: s.ID, Cwd: s.Cwd, Title: s.Title, Size: s.Size, Mod: s.Mod,
-				StateMore: moreOf(StateMore{First: s.more().First, Named: s.more().Named,
-					SeedConvs: append(append([]string(nil), s.more().SeedConvs...), s.more().Convs...)})}
-			n.saw(ms(h.CreatedAt), main)
+			n := &store.State{ID: s.ID, Cwd: s.Cwd, Title: s.Title, Size: s.Size, Mod: s.Mod,
+				StateMore: moreOf(store.StateMore{First: s.More().First, Named: s.More().Named,
+					SeedConvs: append(append([]string(nil), s.More().SeedConvs...), s.More().Convs...)})}
+			n.Saw(ms(h.CreatedAt), main)
 			*s = *n
 			return
 		}
@@ -411,21 +392,21 @@ func dshCount(s *state, h *dshHead, b []byte, main bool) {
 	if e.Type == "assistant/message" && main {
 		if src := e.Data.Message.Source; dshGatewayProvider(src) {
 			if id := src.ReplayState.Response.ResponseID; id != "" {
-				s.own().ResponseIDs = append(s.more().ResponseIDs, id)
+				s.Own().ResponseIDs = append(s.More().ResponseIDs, id)
 			}
 		}
 	}
 	at := ms(e.Time)
-	s.saw(at, main)
+	s.Saw(at, main)
 	switch {
 	case e.Type == "tool/call":
-		s.tool(at, e.Data.Name, dshSkill(e.Data.Name, e.Data.Arguments))
+		s.Tool(at, e.Data.Name, dshSkill(e.Data.Name, e.Data.Arguments))
 	case e.Type == "user/message" && e.Data.Source.Kind == "skill-invocation":
 		// a /<skill> typed: dsh puts the skill's text in after the prompt
-		s.tool(at, "", e.Data.Source.Name)
+		s.Tool(at, "", e.Data.Source.Name)
 	}
 	if u := e.Data.Usage; e.Type == "assistant/message" && u != nil && e.Data.Message.Source.Model != "" {
-		s.useAt(at, e.Data.Message.Source.Model, Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite})
+		s.UseAt(at, e.Data.Message.Source.Model, store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite})
 	}
 }
 

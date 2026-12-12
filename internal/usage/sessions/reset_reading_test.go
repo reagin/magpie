@@ -3,6 +3,8 @@ package sessions
 import (
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A Reset that comes while a listing runs waits for it: what Reset
@@ -10,7 +12,7 @@ import (
 // a listing that had begun, and the Sessions page then showed none of this
 // computer's sessions right after gateway mode was turned off (#7064).
 func TestResetWaitsForAReading(t *testing.T) {
-	storeMu.RLock() // a listing running
+	store.ChangeMu.RLock() // a listing running
 	done := make(chan struct{})
 	go func() {
 		Reset()
@@ -21,10 +23,10 @@ func TestResetWaitsForAReading(t *testing.T) {
 	// broken Reset pass, never fails a right one
 	select {
 	case <-done:
-		storeMu.RUnlock()
+		store.ChangeMu.RUnlock()
 		t.Fatal("Reset forgot what a running listing reads, while it ran")
 	case <-time.After(200 * time.Millisecond):
 	}
-	storeMu.RUnlock()
+	store.ChangeMu.RUnlock()
 	<-done
 }

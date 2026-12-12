@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // xiaoguoba962464 on X: with the Codex app on magpie, part of the older
@@ -166,7 +168,7 @@ func TestMovePackedCodexThreadsOfAnyAge(t *testing.T) {
 	if p, _, _ := threadProvider(t, db, id); p != "magpie" {
 		t.Fatalf("row on %q", p)
 	}
-	if p := codexMetaProvider(path + zstSuffix); p != "magpie" {
+	if p := codexMetaProvider(path + store.ZstSuffix); p != "magpie" {
 		t.Fatalf("file on %q", p)
 	}
 

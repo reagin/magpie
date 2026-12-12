@@ -9,13 +9,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // listedAgents are the agent ids a Session's Agent names, from its doc
 // comment: the agents whose sessions the Sessions page can list.
 func listedAgents(t *testing.T) []string {
 	t.Helper()
-	src, err := os.ReadFile("sessions.go")
+	src, err := os.ReadFile(filepath.Join("store", "sessions.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +119,7 @@ func TestWorkBuddyOneBlockTurnsAreSaid(t *testing.T) {
 	claude, _ := setup(t)
 	home := filepath.Join(filepath.Dir(claude), "home")
 	copyTree(t, "testdata/workbuddy-one-block", filepath.Join(home, ".workbuddy"))
-	var s Session
+	var s store.Session
 	for _, x := range List(100) {
 		if x.Agent == "workbuddy" {
 			s = x
@@ -173,8 +175,8 @@ func TestGatewayOneBlockTurnSaid(t *testing.T) {
 	t.Cleanup(func() { SetGatewayRecording(false, true) })
 	block := "<system-reminder data-role=\"user-context\">\n<user_info>\nOS Version: darwin\n</user_info>\n</system-reminder>\n<user_query>你是啥模型</user_query>"
 	turn := GatewayTurn{Agent: "workbuddy", Session: "wb", Time: time.Now().Add(-time.Hour), Status: 200,
-		Input:  []Part{{Role: "system", Kind: "context", Text: "You are WorkBuddy."}, {Role: "user", Kind: "text", Text: block}},
-		Output: []Part{{Role: "assistant", Kind: "text", Text: "我是 WorkBuddy 里的 AI 助手。"}}}
+		Input:  []store.Part{{Role: "system", Kind: "context", Text: "You are WorkBuddy."}, {Role: "user", Kind: "text", Text: block}},
+		Output: []store.Part{{Role: "assistant", Kind: "text", Text: "我是 WorkBuddy 里的 AI 助手。"}}}
 	if err := SaveGatewayTurn(turn); err != nil {
 		t.Fatal(err)
 	}

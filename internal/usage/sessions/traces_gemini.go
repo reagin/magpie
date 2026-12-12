@@ -9,22 +9,23 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Gemini moved from rewritten JSON snapshots to append-only JSONL metadata,
 // messages, $set/$patch and $rewindTo records. Both stores use the same message
 // schema. Message/tool timestamps are event boundaries, not measured latency.
-func geminiTraceFiles() []file {
+func geminiTraceFiles() []store.File {
 	if !Reads("gemini") {
 		return nil
 	}
 	root := geminiTmpDir()
-	var out []file
+	var out []store.File
 	for _, pattern := range []string{"*/chats/session-*.json", "*/chats/session-*.jsonl"} {
 		paths, _ := SessionGlob(filepath.Join(root, pattern))
 		for _, path := range paths {
-			f := file{agent: "gemini", path: path, main: true}
-			if stat(&f) {
+			f := store.File{Agent: "gemini", Path: path, Main: true}
+			if store.Stat(&f) {
 				out = append(out, f)
 			}
 		}
@@ -209,13 +210,13 @@ func (s *geminiTraceState) line(b []byte, bodies bool) {
 	}
 }
 
-func (r *TraceReader) readGemini(f file, bodies bool, budget *int64) []TraceSpan {
-	snap := r.snapshot(f.path)
-	cursor := r.files[f.path]
+func (r *TraceReader) readGemini(f store.File, bodies bool, budget *int64) []store.TraceSpan {
+	snap := r.snapshot(f.Path)
+	cursor := r.files[f.Path]
 	if snap.gemini == nil {
 		snap.gemini = &geminiTraceState{messages: map[string]*geminiTraceMessage{}}
 	}
-	h, err := os.Open(f.path)
+	h, err := os.Open(f.Path)
 	if err != nil {
 		return nil
 	}
@@ -224,24 +225,24 @@ func (r *TraceReader) readGemini(f file, bodies bool, budget *int64) []TraceSpan
 	if err != nil {
 		return nil
 	}
-	if cursor.info != nil && (!os.SameFile(cursor.info, info) || f.size < cursor.offset) {
+	if cursor.info != nil && (!os.SameFile(cursor.info, info) || f.Size < cursor.offset) {
 		cursor.offset = 0
 		snap.gemini = &geminiTraceState{messages: map[string]*geminiTraceMessage{}}
 	}
 	cursor.info = info
-	if strings.HasSuffix(f.path, ".json") {
+	if strings.HasSuffix(f.Path, ".json") {
 		// Legacy files are atomically replaced; only parse complete snapshots.
-		if f.size > 32<<20 || *budget <= 0 {
+		if f.Size > 32<<20 || *budget <= 0 {
 			return nil
 		}
-		b, err := os.ReadFile(f.path)
+		b, err := os.ReadFile(f.Path)
 		if err != nil || !json.Valid(b) {
 			return nil
 		}
 		*budget -= int64(len(b))
 		snap.gemini = &geminiTraceState{messages: map[string]*geminiTraceMessage{}}
 		snap.gemini.line(b, bodies)
-		cursor.offset = f.size
+		cursor.offset = f.Size
 	} else {
 		if _, err = h.Seek(cursor.offset, 0); err != nil {
 			return nil
@@ -257,20 +258,20 @@ func (r *TraceReader) readGemini(f file, bodies bool, budget *int64) []TraceSpan
 			snap.gemini.line(b, bodies)
 		}
 	}
-	if cursor.offset == f.size {
-		cursor.size, cursor.mod = f.size, f.mod.Time()
+	if cursor.offset == f.Size {
+		cursor.size, cursor.mod = f.Size, f.Mod.Time()
 	}
 	// Wait for the current file batch to settle: text, tokens and toolCalls can
 	// be appended separately. Tool completions and earlier responses export now.
-	settled := f.mod.Before(modOf(time.Now().Add(-2 * time.Second)))
+	settled := f.Mod.Before(store.ModOf(time.Now().Add(-2 * time.Second)))
 	snap.settled = settled
 	return r.observations(snap, snap.gemini.spans(bodies, settled))
 }
 
-func (s *geminiTraceState) spans(bodies, settled bool) []TraceSpan {
+func (s *geminiTraceState) spans(bodies, settled bool) []store.TraceSpan {
 	c := &traceCursor{agent: "gemini", session: s.session}
 	var t *traceTurn
-	var out []TraceSpan
+	var out []store.TraceSpan
 	finish := func() {
 		if t != nil {
 			root := c.root(t, t.last, t.failed)
@@ -307,7 +308,7 @@ func (s *geminiTraceState) spans(bodies, settled bool) []TraceSpan {
 			span := c.span(t.id, m.ID, "model "+m.Model, "generation", t.last, m.Timestamp)
 			span.Model, span.Provider, span.Inferred = m.Model, "google", true
 			if u := m.Tokens; u != nil {
-				span.Tokens = Tokens{Input: max(0, u.Input-u.Cached), Output: u.Output + u.Thoughts, CacheRead: u.Cached}
+				span.Tokens = store.Tokens{Input: max(0, u.Input-u.Cached), Output: u.Output + u.Thoughts, CacheRead: u.Cached}
 				span.Reasoning = u.Thoughts
 			}
 			if bodies {

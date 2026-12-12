@@ -5,13 +5,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // searchesEveryPart has SearchSession find each word of each text part of
 // s's transcript: a session whose conversation isn't in the file its Path
 // names (a database, OpenCode's session info) is searched all the same.
 // The agent's own system prompt isn't part of it.
-func searchesEveryPart(t *testing.T, s Session) {
+func searchesEveryPart(t *testing.T, s store.Session) {
 	t.Helper()
 	tr, err := TranscriptOf(s)
 	if err != nil || len(tr.Parts) == 0 {

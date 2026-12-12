@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Each Buddy app appends reply updates to its JSONL file. Reading an append
@@ -42,8 +44,8 @@ func TestBuddyCallsAppendAndResume(t *testing.T) {
 			t.Cleanup(func() { scanHook = nil })
 			read := func() *callFile {
 				t.Helper()
-				f := file{agent: agent, path: path, key: agent + ":44444444-aaaa-4bbb-8ccc-000000000009", main: true}
-				if !stat(&f) {
+				f := store.File{Agent: agent, Path: path, Key: agent + ":44444444-aaaa-4bbb-8ccc-000000000009", Main: true}
+				if !store.Stat(&f) {
 					t.Fatal("session not listed")
 				}
 				mu.Lock()
@@ -122,15 +124,15 @@ func TestBuddyCallsWaitForWholeLine(t *testing.T) {
 	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f := file{agent: "workbuddy", path: path, key: "workbuddy:44444444-aaaa-4bbb-8ccc-000000000009", main: true}
-	if !stat(&f) {
+	f := store.File{Agent: "workbuddy", Path: path, Key: "workbuddy:44444444-aaaa-4bbb-8ccc-000000000009", Main: true}
+	if !store.Stat(&f) {
 		t.Fatal("session not listed")
 	}
 	if got := readCalls(f).Calls; len(got) != 0 {
 		t.Fatalf("counted a reply before its line was complete: %+v", got)
 	}
 	appendText(t, path, "\n")
-	if !stat(&f) {
+	if !store.Stat(&f) {
 		t.Fatal("session not listed after newline")
 	}
 	if got := readCalls(f).Calls; len(got) != 1 || got[0].Input != 100 || got[0].Output != 2 {
@@ -174,10 +176,10 @@ func TestBuddyCallsRecheckGatewayOnAppend(t *testing.T) {
 				if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				read := func() []Call {
+				read := func() []store.Call {
 					t.Helper()
-					f := file{agent: agent, path: path, key: agent + ":44444444-aaaa-4bbb-8ccc-000000000009", main: true}
-					if !stat(&f) {
+					f := store.File{Agent: agent, Path: path, Key: agent + ":44444444-aaaa-4bbb-8ccc-000000000009", Main: true}
+					if !store.Stat(&f) {
 						t.Fatal("session not listed")
 					}
 					return readCalls(f).Calls
@@ -232,8 +234,8 @@ func TestBuddyCallsModelsChangedMidRead(t *testing.T) {
 	if err := os.WriteFile(path, []byte(line("a", 100)+line("b", 200)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f := file{agent: "workbuddy", path: path, key: "workbuddy:44444444-aaaa-4bbb-8ccc-000000000009", main: true}
-	if !stat(&f) {
+	f := store.File{Agent: "workbuddy", Path: path, Key: "workbuddy:44444444-aaaa-4bbb-8ccc-000000000009", Main: true}
+	if !store.Stat(&f) {
 		t.Fatal("session not listed")
 	}
 	scanHook = func(p string, off int64) {
@@ -246,7 +248,7 @@ func TestBuddyCallsModelsChangedMidRead(t *testing.T) {
 	readCalls(f)
 	scanHook = nil
 	appendText(t, path, "{}\n")
-	if !stat(&f) {
+	if !store.Stat(&f) {
 		t.Fatal("session not listed")
 	}
 	var got []int
@@ -291,8 +293,8 @@ func TestBuddyCallsReadModelsOncePerRead(t *testing.T) {
 	read := func(want int) {
 		t.Helper()
 		reads.Store(0)
-		f := file{agent: "workbuddy", path: path, key: "workbuddy:44444444-aaaa-4bbb-8ccc-000000000009", main: true}
-		if !stat(&f) {
+		f := store.File{Agent: "workbuddy", Path: path, Key: "workbuddy:44444444-aaaa-4bbb-8ccc-000000000009", Main: true}
+		if !store.Stat(&f) {
 			t.Fatal("session not listed")
 		}
 		if got := len(readCalls(f).Calls); got != want {
@@ -322,8 +324,8 @@ func TestBuddyCallsOldWholeShardReadAgainOnce(t *testing.T) {
 			if err := os.WriteFile(path, []byte(line("a", 100)), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			f := file{agent: agent, path: path, key: agent + ":44444444-aaaa-4bbb-8ccc-000000000009", main: true}
-			if !stat(&f) {
+			f := store.File{Agent: agent, Path: path, Key: agent + ":44444444-aaaa-4bbb-8ccc-000000000009", Main: true}
+			if !store.Stat(&f) {
 				t.Fatal("session not listed")
 			}
 			st := readCalls(f)
@@ -354,7 +356,7 @@ func TestBuddyCallsOldWholeShardReadAgainOnce(t *testing.T) {
 			}
 			fh.WriteString(line("a", 150) + line("b", 200))
 			fh.Close()
-			if !stat(&f) {
+			if !store.Stat(&f) {
 				t.Fatal("session not listed")
 			}
 			resetCalls()

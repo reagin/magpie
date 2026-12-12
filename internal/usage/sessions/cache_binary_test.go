@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // richCache is a kept index with every field of a state, a day and Tokens
@@ -17,32 +19,32 @@ import (
 // identity, StateMore) on some files.
 func richCache(t *testing.T) cacheFile {
 	t.Helper()
-	var claude *claudeUsageState
+	var claude *store.ClaudeUsageState
 	if err := json.Unmarshal([]byte(`[{"key":"message:1","m":{"request":"r1","usage":{"at":"2026-10-24T01:02:03Z","model":"m","input":3},"call":2}}]`), &claude); err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 10, 24, 1, 2, 3, 4, time.UTC)
 	east := time.Date(2026, 10, 24, 9, 0, 0, 0, time.FixedZone("", 8*3600))
-	tok := Tokens{Input: 1, Output: -2, CacheRead: 3, CacheWrite: 1 << 40, CacheWrite1h: 5}
-	full := &state{
-		Agent: "claude", Claude: claude, Head: digest{1, 2, 3}, HeadSize: 4096, CdRead: true, ContentHash: digest{9: 7},
-		Size: 1 << 33, Mod: -5, Off: 77, ID: "id-1", CodexIdentity: &CodexIdentity{ID: "c", Role: "subagent", ParentSession: "p", RootSession: "r"},
+	tok := store.Tokens{Input: 1, Output: -2, CacheRead: 3, CacheWrite: 1 << 40, CacheWrite1h: 5}
+	full := &store.State{
+		Agent: "claude", Claude: claude, Head: store.Digest{1, 2, 3}, HeadSize: 4096, CdRead: true, ContentHash: store.Digest{9: 7},
+		Size: 1 << 33, Mod: -5, Off: 77, ID: "id-1", CodexIdentity: &store.CodexIdentity{ID: "c", Role: "subagent", ParentSession: "p", RootSession: "r"},
 		Cwd: "/w/é", Title: "a <b> & \"c\" \x00", Start: at, Last: east,
-		Models: named[Tokens]{{"a", tok}, {"b", Tokens{}}},
-		Days: named[*day]{
-			{"2026-10-23", nil},
-			{"2026-10-24", &day{Models: named[Tokens]{{"a", tok}}, Active: 99, Hours: hours{hourEntry(3, 5), hourEntry(23, 1)}, Prompts: 2, Replies: 3,
-				Tools: named[int]{{"Bash", 4}, {"Read", 1}}, Skills: named[int]{{"pdf", 1}}, Peaks: named[Tokens]{{"deepseek:a", tok}, {"ollama:a", Tokens{Output: 1}}}}},
-			{"2026-10-25", &day{}},
+		Models: store.Named[store.Tokens]{{Name: "a", V: tok}, {Name: "b", V: store.Tokens{}}},
+		Days: store.Named[*store.Day]{
+			{Name: "2026-10-23", V: nil},
+			{Name: "2026-10-24", V: &store.Day{Models: store.Named[store.Tokens]{{Name: "a", V: tok}}, Active: 99, Hours: store.Hours{store.HourEntry(3, 5), store.HourEntry(23, 1)}, Prompts: 2, Replies: 3,
+				Tools: store.Named[int]{{Name: "Bash", V: 4}, {Name: "Read", V: 1}}, Skills: store.Named[int]{{Name: "pdf", V: 1}}, Peaks: store.Named[store.Tokens]{{Name: "deepseek:a", V: tok}, {Name: "ollama:a", V: store.Tokens{Output: 1}}}}},
+			{Name: "2026-10-25", V: &store.Day{}},
 		},
-		Entry: "claude-desktop", Msg: "msg_1", MsgModel: "m", MsgUse: tok, MsgDay: "2026-10-24", Model: "gpt-5.5", Total: &Tokens{Input: 8},
+		Entry: "claude-desktop", Msg: "msg_1", MsgModel: "m", MsgUse: tok, MsgDay: "2026-10-24", Model: "gpt-5.5", Total: &store.Tokens{Input: 8},
 		Provider:  "openai",
-		StateMore: &StateMore{DBRevision: "rev", Named: "n", Convs: []string{"c1"}, Since: at, CodexSpawnNames: map[string]string{"a": "b"}, MsgAt: east},
+		StateMore: &store.StateMore{DBRevision: "rev", Named: "n", Convs: []string{"c1"}, Since: at, CodexSpawnNames: map[string]string{"a": "b"}, MsgAt: east},
 	}
-	files := map[string]*state{"/full": full, "/nil": nil, "/empty": {}, "/k\x00e\"y": {Agent: "codex", Size: 1}}
+	files := map[string]*store.State{"/full": full, "/nil": nil, "/empty": {}, "/k\x00e\"y": {Agent: "codex", Size: 1}}
 	for i := range 3000 {
-		files[fmt.Sprintf("/s/%04d.jsonl", i)] = &state{Size: int64(i), Cwd: strings.Repeat("d", i%300), Title: "t", Start: at, Last: at.Add(time.Duration(i) * time.Second),
-			Models: named[Tokens]{{"m", Tokens{Input: i}}}, Days: named[*day]{{"2026-10-24", &day{Models: named[Tokens]{{"m", Tokens{Input: i}}}}}}}
+		files[fmt.Sprintf("/s/%04d.jsonl", i)] = &store.State{Size: int64(i), Cwd: strings.Repeat("d", i%300), Title: "t", Start: at, Last: at.Add(time.Duration(i) * time.Second),
+			Models: store.Named[store.Tokens]{{Name: "m", V: store.Tokens{Input: i}}}, Days: store.Named[*store.Day]{{Name: "2026-10-24", V: &store.Day{Models: store.Named[store.Tokens]{{Name: "m", V: store.Tokens{Input: i}}}}}}}
 	}
 	return cacheFile{Version: cacheVersion, Zone: "z", Parsers: map[string]int{}, Files: files}
 }
@@ -53,7 +55,7 @@ func TestCacheBinaryIsJSON(t *testing.T) {
 	unraised(t)
 	for _, c := range []cacheFile{
 		richCache(t),
-		{Version: cacheVersion, Zone: "z", Files: map[string]*state{}},
+		{Version: cacheVersion, Zone: "z", Files: map[string]*store.State{}},
 		{Version: cacheVersion, Zone: "z"},
 	} {
 		j, err := json.Marshal(c)
@@ -84,7 +86,7 @@ func TestCacheBinaryIsJSON(t *testing.T) {
 // is refused, never half read and never a panic.
 func TestCacheBinaryRefusesBadFiles(t *testing.T) {
 	unraised(t)
-	small := cacheFile{Version: cacheVersion, Zone: "z", Files: map[string]*state{}}
+	small := cacheFile{Version: cacheVersion, Zone: "z", Files: map[string]*store.State{}}
 	for k, v := range richCache(t).Files {
 		if !strings.HasPrefix(k, "/s/") {
 			small.Files[k] = v
@@ -138,9 +140,9 @@ func TestCacheBinaryKnowsEveryField(t *testing.T) {
 		v    any
 		want []string
 	}{
-		{state{}, []string{"Agent", "Codex", "parsePath", "Claude", "Head", "HeadSize", "CdRead", "ContentHash", "Size", "Mod", "Off", "ID", "CodexIdentity", "Cwd", "Title", "Start", "Last", "Models", "Days", "Entry", "Msg", "MsgModel", "MsgUse", "MsgDay", "Model", "Total", "Provider", "StateMore"}},
-		{day{}, []string{"Models", "Active", "Hours", "Prompts", "Replies", "Tools", "Skills", "Peaks"}},
-		{Tokens{}, []string{"Input", "Output", "CacheRead", "CacheWrite", "CacheWrite1h"}},
+		{store.State{}, []string{"Agent", "Codex", "ParsePath", "Claude", "Head", "HeadSize", "CdRead", "ContentHash", "Size", "Mod", "Off", "ID", "CodexIdentity", "Cwd", "Title", "Start", "Last", "Models", "Days", "Entry", "Msg", "MsgModel", "MsgUse", "MsgDay", "Model", "Total", "Provider", "StateMore"}},
+		{store.Day{}, []string{"Models", "Active", "Hours", "Prompts", "Replies", "Tools", "Skills", "Peaks"}},
+		{store.Tokens{}, []string{"Input", "Output", "CacheRead", "CacheWrite", "CacheWrite1h"}},
 	} {
 		if got := fields(c.v); !slices.Equal(got, c.want) {
 			t.Errorf("%T has fields %v; the binary cache (cache_binary.go) carries %v: add the new one there and here", c.v, got, c.want)

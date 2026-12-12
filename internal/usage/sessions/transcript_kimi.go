@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"encoding/json"
 	"path/filepath"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kimi Code's conversation, read from a session's main wire.jsonl (#2056,
@@ -80,7 +82,7 @@ var kimiSaid = [][]byte{[]byte(`"turn.prompt"`), []byte(`"turn.steer"`), []byte(
 
 // kimiTranscript tells add what a Kimi Code session said, in the order of
 // its main wire file, decoding only the lines keep says yes to.
-func kimiTranscript(path string, keep func([]byte) bool, add func(bool, Part) bool) error {
+func kimiTranscript(path string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	names := map[string]string{} // a tool call's name, by its id
 	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		said := false
@@ -120,10 +122,10 @@ func kimiTask(path string, l kimiLine) bool {
 }
 
 // kimiParts are what one line of a wire file said.
-func kimiParts(l kimiLine, names map[string]string) []Part {
+func kimiParts(l kimiLine, names map[string]string) []store.Part {
 	switch l.Type {
 	case "turn.prompt", "turn.steer":
-		var parts []Part
+		var parts []store.Part
 		for _, p := range l.Input {
 			if p.Type != "text" {
 				continue
@@ -132,7 +134,7 @@ func kimiParts(l kimiLine, names map[string]string) []Part {
 				parts = append(parts, textPart("user", p.Text))
 			} else {
 				// a skill's activation, a background task's news: folded
-				parts = append(parts, Part{Role: "user", Kind: "context", Text: p.Text})
+				parts = append(parts, store.Part{Role: "user", Kind: "context", Text: p.Text})
 			}
 		}
 		return parts
@@ -142,15 +144,15 @@ func kimiParts(l kimiLine, names map[string]string) []Part {
 		case "content.part":
 			switch e.Part.Type {
 			case "text":
-				return []Part{textPart("assistant", e.Part.Text)}
+				return []store.Part{textPart("assistant", e.Part.Text)}
 			case "think":
-				return []Part{{Role: "assistant", Kind: "thinking", Text: e.Part.Think}}
+				return []store.Part{{Role: "assistant", Kind: "thinking", Text: e.Part.Think}}
 			}
 		case "tool.call":
 			names[e.ToolCallID] = e.Name
-			return []Part{{Role: "assistant", Kind: "tool_use", Name: e.Name, Text: pretty(e.Args)}}
+			return []store.Part{{Role: "assistant", Kind: "tool_use", Name: e.Name, Text: pretty(e.Args)}}
 		case "tool.result":
-			return []Part{{Role: "tool", Kind: "tool_result", Name: names[e.ToolCallID], Text: resultText(e.Result.Output)}}
+			return []store.Part{{Role: "tool", Kind: "tool_result", Name: names[e.ToolCallID], Text: resultText(e.Result.Output)}}
 		}
 	case "context.append_message":
 		if l.Time != 0 {
@@ -162,9 +164,9 @@ func kimiParts(l kimiLine, names map[string]string) []Part {
 }
 
 // kimiMessageParts are what a message imported from kimi-cli said.
-func kimiMessageParts(l kimiLine, names map[string]string) []Part {
+func kimiMessageParts(l kimiLine, names map[string]string) []store.Part {
 	m := l.Message
-	var parts []Part
+	var parts []store.Part
 	switch m.Role {
 	case "user", "assistant":
 		for _, c := range m.Content {
@@ -172,7 +174,7 @@ func kimiMessageParts(l kimiLine, names map[string]string) []Part {
 			case "text":
 				parts = append(parts, textPart(m.Role, c.Text))
 			case "think":
-				parts = append(parts, Part{Role: m.Role, Kind: "thinking", Text: c.Think})
+				parts = append(parts, store.Part{Role: m.Role, Kind: "thinking", Text: c.Think})
 			}
 		}
 		for _, c := range m.ToolCalls {
@@ -182,7 +184,7 @@ func kimiMessageParts(l kimiLine, names map[string]string) []Part {
 			if len(args) == 0 {
 				args = c.Function.Arguments
 			}
-			parts = append(parts, Part{Role: "assistant", Kind: "tool_use", Name: name, Text: kimiArgs(args)})
+			parts = append(parts, store.Part{Role: "assistant", Kind: "tool_use", Name: name, Text: kimiArgs(args)})
 		}
 	case "tool":
 		var text []byte
@@ -194,7 +196,7 @@ func kimiMessageParts(l kimiLine, names map[string]string) []Part {
 				text = append(text, c.Text...)
 			}
 		}
-		parts = append(parts, Part{Role: "tool", Kind: "tool_result", Name: names[m.ToolCallID], Text: string(text)})
+		parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Name: names[m.ToolCallID], Text: string(text)})
 	}
 	return parts
 }

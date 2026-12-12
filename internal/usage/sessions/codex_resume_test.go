@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex 0.166 resumes a thread only on the provider it was saved with:
@@ -84,7 +86,7 @@ func TestCodexResumeOnItsProvider(t *testing.T) {
 	}
 
 	// another agent's line is as listed
-	if cc := (Session{Agent: "claude", ID: "x", Resume: "claude --resume x", Path: main}); ResumeNow(cc) != cc.Resume {
+	if cc := (store.Session{Agent: "claude", ID: "x", Resume: "claude --resume x", Path: main}); ResumeNow(cc) != cc.Resume {
 		t.Fatal("a Claude session's line changed")
 	}
 }

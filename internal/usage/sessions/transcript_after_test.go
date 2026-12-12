@@ -5,11 +5,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // longSession is a Claude session longer than one transcript holds, each
 // turn numbered, and its last turn says LAST-WORDS.
-func longSession(t *testing.T) (Session, int) {
+func longSession(t *testing.T) (store.Session, int) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "long.jsonl")
 	n := transcriptMax/7000 + 40
@@ -22,7 +24,7 @@ func longSession(t *testing.T) (Session, int) {
 		lines = append(lines, claudeUser(i+1, fmt.Sprintf("%q", text)))
 	}
 	writeLines(t, file, lines...)
-	return Session{Agent: "claude", ID: "long", Path: file}, n
+	return store.Session{Agent: "claude", ID: "long", Path: file}, n
 }
 
 // A long session's sheet reads its first transcriptMax characters, then
@@ -78,7 +80,7 @@ func TestTranscriptAfterReadsTheRest(t *testing.T) {
 // the end, for magpie sessions show and the sessions tool alike.
 func TestSessionTextReadsPastTheCut(t *testing.T) {
 	s, n := longSession(t)
-	how := TextHow{From: func(_ Session, i int) string { return fmt.Sprintf("from %d", i) }}
+	how := TextHow{From: func(_ store.Session, i int) string { return fmt.Sprintf("from %d", i) }}
 	text, err := SessionText(s, ReadAsk{From: n - 2, MaxChars: TextReadMost}, how)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +113,7 @@ func TestCountedCountsTheWholeFile(t *testing.T) {
 		)
 	}
 	writeLines(t, file, lines...)
-	s := Session{Agent: "claude", ID: "turns", Path: file}
+	s := store.Session{Agent: "claude", ID: "turns", Path: file}
 
 	first, err := TranscriptOf(s)
 	if err != nil {
@@ -153,7 +155,7 @@ func TestCountedCountsTheWholeFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := 0
-	for _, p := range append(append([]Part{}, first.Parts...), rest.Parts...)[:n] {
+	for _, p := range append(append([]store.Part{}, first.Parts...), rest.Parts...)[:n] {
 		if turn(p) {
 			before++
 		}

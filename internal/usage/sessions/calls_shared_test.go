@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The Sessions page's requests arriving together each read every session
@@ -25,7 +27,7 @@ func TestConcurrentCallsShareOneRead(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { readingCalls = nil })
-	results := make([][]Call, callers)
+	results := make([][]store.Call, callers)
 	var wg sync.WaitGroup
 	for i := range callers {
 		wg.Add(1)
@@ -79,7 +81,7 @@ func TestAgentCallsReadsOneAgent(t *testing.T) {
 	writeLines(t, filepath.Join(d.codex, "sessions", "2026", "09", "20", name), lines...)
 
 	codex := AgentCalls(time.Time{}, "codex")
-	var want []Call
+	var want []store.Call
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "codex" {
 			want = append(want, c)

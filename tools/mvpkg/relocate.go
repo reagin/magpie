@@ -58,6 +58,13 @@ func relocate(dir, namesFlag, into string) {
 					if s, ok := t.(*ast.StarExpr); ok {
 						t = s.X
 					}
+					// a generic type's receiver names its parameters
+					switch g := t.(type) {
+					case *ast.IndexExpr:
+						t = g.X
+					case *ast.IndexListExpr:
+						t = g.X
+					}
 					if id, ok := t.(*ast.Ident); ok {
 						name = id.Name + "." + name
 					}

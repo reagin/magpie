@@ -4,6 +4,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The Sessions page answers before a first read of its files (hey_boyce on
@@ -69,18 +71,18 @@ func TestManageAnswersBeforeFirstReads(t *testing.T) {
 		t.Fatalf("codex ids from the glance: %v", v.Native["codex"])
 	}
 	// no glance stays in the cache, nor goes into a save
-	mu.Lock()
+	store.Mu.Lock()
 	for _, m := range v.Sessions {
-		if s := cache[m.Path]; s != nil {
-			mu.Unlock()
+		if s := store.Cache[m.Path]; s != nil {
+			store.Mu.Unlock()
 			t.Fatalf("%s: a glance left in the cache", m.Path)
 		}
 	}
 	if len(savable()) != 0 {
-		mu.Unlock()
+		store.Mu.Unlock()
 		t.Fatal("a glance would be saved")
 	}
-	mu.Unlock()
+	store.Mu.Unlock()
 
 	// asked again while the read is under way: still answered, still pending
 	go func() { got <- Manage(map[string]bool{"codex": true}, claude) }()

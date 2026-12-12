@@ -5,12 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // droidCalls are the Droid calls Calls gives, by transcript.
-func droidCalls(t *testing.T) map[string]Call {
+func droidCalls(t *testing.T) map[string]store.Call {
 	t.Helper()
-	out := map[string]Call{}
+	out := map[string]store.Call{}
 	for _, c := range Calls(time.Time{}) {
 		if c.Agent == "droid" {
 			if _, dup := out[c.Msg]; dup {
@@ -50,12 +52,12 @@ func TestDroidCalls(t *testing.T) {
 	}
 	for _, w := range []struct {
 		id, last string
-		tokens   Tokens
+		tokens   store.Tokens
 	}{
-		{"86f11060-c188-4609-942b-8c3fc53638dc", "2026-10-30T03:02:08.518Z", Tokens{Input: 30750, Output: 113}},
-		{"99bfae77-1ca3-4cc9-9c35-445f1fe4dfcd", "2026-10-30T03:02:28.602Z", Tokens{Input: 15435, Output: 330}},
-		{"aea4c8cc-92da-4695-889d-5ad6c5b6cec3", "2026-10-30T03:02:38.879Z", Tokens{Input: 15539, Output: 76}},
-		{"cb1d8bed-aa2c-4ba2-a23f-681dc5da403f", "2026-10-30T03:02:17.660Z", Tokens{Input: 15329, Output: 66}},
+		{"86f11060-c188-4609-942b-8c3fc53638dc", "2026-10-30T03:02:08.518Z", store.Tokens{Input: 30750, Output: 113}},
+		{"99bfae77-1ca3-4cc9-9c35-445f1fe4dfcd", "2026-10-30T03:02:28.602Z", store.Tokens{Input: 15435, Output: 330}},
+		{"aea4c8cc-92da-4695-889d-5ad6c5b6cec3", "2026-10-30T03:02:38.879Z", store.Tokens{Input: 15539, Output: 76}},
+		{"cb1d8bed-aa2c-4ba2-a23f-681dc5da403f", "2026-10-30T03:02:17.660Z", store.Tokens{Input: 15329, Output: 66}},
 	} {
 		c, ok := cs["droid:"+w.id]
 		if !ok {
@@ -102,11 +104,11 @@ func TestDroidCallsOfSessions(t *testing.T) {
 	if len(cs) != 2 {
 		t.Fatalf("want the subagent's and the fork's, got %d: %+v", len(cs), cs)
 	}
-	if c := cs["droid:"+droidSub]; c.Session != droidMain || c.Model != "claude-haiku-4-5" || c.Tokens != (Tokens{Input: 5, Output: 2}) || c.Cwd != "/work/droid" ||
+	if c := cs["droid:"+droidSub]; c.Session != droidMain || c.Model != "claude-haiku-4-5" || c.Tokens != (store.Tokens{Input: 5, Output: 2}) || c.Cwd != "/work/droid" ||
 		!c.Time.Equal(at("2026-09-27T08:01:10Z")) {
 		t.Errorf("subagent: %+v", c)
 	}
-	if c := cs["droid:"+droidFork]; c.Session != droidFork || c.Model != "Kimi-K2" || c.Tokens != (Tokens{Input: 7, Output: 3}) ||
+	if c := cs["droid:"+droidFork]; c.Session != droidFork || c.Model != "Kimi-K2" || c.Tokens != (store.Tokens{Input: 7, Output: 3}) ||
 		!c.Time.Equal(at("2026-09-27T09:00:30Z")) {
 		t.Errorf("fork: %+v", c)
 	}
@@ -118,7 +120,7 @@ func TestDroidCallsOfSessions(t *testing.T) {
 	}
 	Reset()
 	c, ok := droidCalls(t)["droid:"+droidMain]
-	if !ok || c.Model != "claude-sonnet-4-5-20250929" || c.Tokens != (Tokens{Input: 100, Output: 50, CacheRead: 1000, CacheWrite: 10}) ||
+	if !ok || c.Model != "claude-sonnet-4-5-20250929" || c.Tokens != (store.Tokens{Input: 100, Output: 50, CacheRead: 1000, CacheWrite: 10}) ||
 		!c.Time.Equal(at("2026-09-27T08:02:00Z")) {
 		t.Errorf("on Factory's own model: %+v (%v)", c, ok)
 	}

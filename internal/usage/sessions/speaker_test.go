@@ -5,10 +5,12 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // speakers are a transcript's user text parts as by:text, "" by a person.
-func speakers(ps []Part) []string {
+func speakers(ps []store.Part) []string {
 	var out []string
 	for _, p := range ps {
 		if p.Role == "user" && p.Kind == "text" {
@@ -40,7 +42,7 @@ func TestClaudeTurnsSayWhoWroteThem(t *testing.T) {
 		line("old headless line", `"entrypoint":"sdk-cli"`),
 		line("an origin not an object", `"origin":"x","entrypoint":"cli"`),
 	)
-	tr, err := TranscriptOf(Session{Agent: "claude", ID: "sess1", Path: file})
+	tr, err := TranscriptOf(store.Session{Agent: "claude", ID: "sess1", Path: file})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +83,7 @@ func TestCodexTurnsSayWhoWroteThem(t *testing.T) {
 			`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Review the change"}]}}`,
 			`{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done."}]}}`,
 		)
-		tr, err := TranscriptOf(Session{Agent: "codex", ID: "x", Path: file})
+		tr, err := TranscriptOf(store.Session{Agent: "codex", ID: "x", Path: file})
 		if err != nil {
 			t.Fatal(err)
 		}

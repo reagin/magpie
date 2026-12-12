@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The overview's stats and the sessions that tell its gateway sessions
@@ -53,9 +55,9 @@ func TestStatsAllRangesOnePass(t *testing.T) {
 	}
 	for i, days := range ranges {
 		// read again, not the ranges kept
-		mu.Lock()
+		store.Mu.Lock()
 		forgetKeptStats()
-		mu.Unlock()
+		store.Mu.Unlock()
 		if one := statsRead(days, now, nil); !reflect.DeepEqual(all[i], one) {
 			t.Fatalf("days=%d: one pass %+v\nalone %+v", days, all[i], one)
 		}

@@ -5,12 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // wholeSession is a Claude session whose third message is longer than
 // partMax: "turn 0", "turn 1", then 20,000 characters ending in
 // TAIL-WORDS, then "turn 3".
-func wholeSession(t *testing.T) (Session, string) {
+func wholeSession(t *testing.T) (store.Session, string) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "whole.jsonl")
 	long := "LONG-START " + strings.Repeat("y", 20_000-len("LONG-START  TAIL-WORDS")) + " TAIL-WORDS"
@@ -20,7 +22,7 @@ func wholeSession(t *testing.T) (Session, string) {
 		claudeUser(3, fmt.Sprintf("%q", long)),
 		claudeUser(4, `"turn 3"`),
 	)
-	return Session{Agent: "claude", ID: "whole", Path: file}, long
+	return store.Session{Agent: "claude", ID: "whole", Path: file}, long
 }
 
 // A read with Whole gives each message as it was said, where a read
@@ -64,8 +66,8 @@ func TestReadTranscriptWhole(t *testing.T) {
 func TestSessionTextWhole(t *testing.T) {
 	s, long := wholeSession(t)
 	how := TextHow{
-		From:  func(_ Session, n int) string { return fmt.Sprintf("from %d", n) },
-		Whole: func(_ Session, n int) string { return fmt.Sprintf("whole from %d", n) },
+		From:  func(_ store.Session, n int) string { return fmt.Sprintf("from %d", n) },
+		Whole: func(_ store.Session, n int) string { return fmt.Sprintf("whole from %d", n) },
 	}
 	text, err := SessionText(s, ReadAsk{}, how)
 	if err != nil {
@@ -94,7 +96,7 @@ func TestSessionTextWhole(t *testing.T) {
 // says where the next one starts: --json now reads on as the text does.
 func TestReadTranscriptPages(t *testing.T) {
 	s, n := longSession(t)
-	var all []Part
+	var all []store.Part
 	for from, reads := 0, 0; ; reads++ {
 		if reads > n {
 			t.Fatal("the pages never end")

@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // testdata/agy-sessions is agy's data folder after three conversations
@@ -57,7 +59,7 @@ func TestAgySessions(t *testing.T) {
 	if !two.Start.Equal(at("2026-10-25T09:46:59Z")) || !two.Last.Equal(at("2026-10-25T09:48:56Z")) {
 		t.Fatalf("two turns: %s to %s", two.Start, two.Last)
 	}
-	if m := model(two, "agy"); m.Tokens != (Tokens{Input: 1404, Output: 18, CacheRead: 600}) {
+	if m := model(two, "agy"); m.Tokens != (store.Tokens{Input: 1404, Output: 18, CacheRead: 600}) {
 		t.Fatalf("two turns' tokens: %+v", two.Models)
 	}
 	if want := agyResume("/work/proj", "agy --conversation "+agyTwoTurns); two.Resume != want {
@@ -89,13 +91,13 @@ func TestAgySessions(t *testing.T) {
 func TestAgyCounts(t *testing.T) {
 	inZone(t, 0)
 	dir := putAgy(t)
-	f := file{agent: "agy", path: filepath.Join(dir, "brain", agyRead, ".system_generated", "logs", "transcript_full.jsonl"), main: true}
-	if !stat(&f) {
+	f := store.File{Agent: "agy", Path: filepath.Join(dir, "brain", agyRead, ".system_generated", "logs", "transcript_full.jsonl"), Main: true}
+	if !store.Stat(&f) {
 		t.Fatal("no transcript")
 	}
 	s := parseAgy(f, nil)
-	d := s.Days.of("2026-10-25")
-	if d == nil || d.Prompts != 1 || d.Replies != 1 || d.Tools.of("read_file") != 1 {
+	d := s.Days.Of("2026-10-25")
+	if d == nil || d.Prompts != 1 || d.Replies != 1 || d.Tools.Of("read_file") != 1 {
 		t.Fatalf("day: %+v", d)
 	}
 	if s.Title != "read a.txt" {
@@ -128,8 +130,8 @@ func TestAgyTitleLater(t *testing.T) {
 func TestAgyGrows(t *testing.T) {
 	dir := putAgy(t)
 	path := filepath.Join(dir, "brain", agyRead, ".system_generated", "logs", "transcript_full.jsonl")
-	f := file{agent: "agy", path: path, main: true}
-	stat(&f)
+	f := store.File{Agent: "agy", Path: path, Main: true}
+	store.Stat(&f)
 	first := parseAgy(f, nil)
 	more := `{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-10-25T09:49:47Z","input_tokens":1500,"cache_read_tokens":500,"output_tokens":60,"content":"The folder has a.txt."}` + "\n" +
 		`{"step_index":4,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-10-25T10:00:00Z","content":"<USER_REQUEST>\nthanks\n</USER_REQUEST>"}` + "\n" +
@@ -140,22 +142,22 @@ func TestAgyGrows(t *testing.T) {
 	}
 	w.WriteString(more)
 	w.Close()
-	stat(&f)
+	store.Stat(&f)
 	on := parseAgy(f, first)
 	whole := parseAgy(f, nil)
-	want := Tokens{Input: 3010, CacheRead: 1000, Output: 112}
-	for name, s := range map[string]*state{"read on": on, "read whole": whole} {
-		if got := s.Models.of("agy"); got != want {
+	want := store.Tokens{Input: 3010, CacheRead: 1000, Output: 112}
+	for name, s := range map[string]*store.State{"read on": on, "read whole": whole} {
+		if got := s.Models.Of("agy"); got != want {
 			t.Errorf("%s: %+v, want %+v", name, got, want)
 		}
-		if d := s.Days.of("2026-10-25"); d == nil || d.Prompts != 2 || d.Replies != 2 {
+		if d := s.Days.Of("2026-10-25"); d == nil || d.Prompts != 2 || d.Replies != 2 {
 			t.Errorf("%s: day %+v", name, d)
 		}
 		if !s.Last.Equal(at("2026-10-25T10:00:01Z")) {
 			t.Errorf("%s: last %s", name, s.Last)
 		}
 	}
-	if first.Models.of("agy") != (Tokens{Input: 3000, CacheRead: 1000, Output: 100}) {
+	if first.Models.Of("agy") != (store.Tokens{Input: 3000, CacheRead: 1000, Output: 100}) {
 		t.Errorf("the read before was changed: %+v", first.Models)
 	}
 }
@@ -166,7 +168,7 @@ func TestAgyTranscript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Part{
+	want := []store.Part{
 		{Role: "user", Kind: "text", Text: "read a.txt"},
 		{Role: "assistant", Kind: "thinking", Text: "I should list it."},
 		{Role: "assistant", Kind: "tool_use", Name: "read_file", Text: `{"Path":"/work/proj2/a.txt"}`},
@@ -233,7 +235,7 @@ func TestAgyRowOnly(t *testing.T) {
 		t.Fatalf("want 4 agy sessions, got %d", n)
 	}
 	s := find(t, ss, "agy", id)
-	if s.Title != "Older talk" || s.Cwd != "/work/old" || !s.Last.Equal(at("2026-10-12T04:41:53.5Z")) || !s.Tokens.zero() {
+	if s.Title != "Older talk" || s.Cwd != "/work/old" || !s.Last.Equal(at("2026-10-12T04:41:53.5Z")) || !s.Tokens.Zero() {
 		t.Fatalf("row only: %+v", s)
 	}
 	if want := agyResume("/work/old", "agy --conversation "+id); s.Resume != want {

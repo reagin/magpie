@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Snapshot stores metadata only for emitted observations. Later patches update
@@ -30,8 +32,8 @@ func (r *TraceReader) snapshot(path string) *traceSnapshot {
 	return s
 }
 
-func (r *TraceReader) observations(s *traceSnapshot, spans []TraceSpan) []TraceSpan {
-	var out []TraceSpan
+func (r *TraceReader) observations(s *traceSnapshot, spans []store.TraceSpan) []store.TraceSpan {
+	var out []store.TraceSpan
 	for _, span := range spans {
 		if span.Session == "" || span.Turn == "" || span.Start.IsZero() || span.End.Before(span.Start) || span.End.Before(r.Since) {
 			continue

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // cacheIdle is how long the parses of every session file stay in memory
@@ -70,9 +71,9 @@ func dropIdleCache() bool { return dropCache(cacheIdle) }
 // parse (~40 MB live for a real history) otherwise stayed three minutes
 // after it closed. It says whether they went, or there were none.
 func ForgetParses() bool {
-	mu.Lock()
-	had := loaded
-	mu.Unlock()
+	store.Mu.Lock()
+	had := store.Loaded
+	store.Mu.Unlock()
 	return had && dropCache(0)
 }
 
@@ -80,9 +81,9 @@ func ForgetParses() bool {
 // parses for: idle, or none at all.
 func dropCache(idle time.Duration) bool {
 	saved() // what the next read loads is what is in memory now
-	mu.Lock()
-	defer mu.Unlock()
-	if !loaded {
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
+	if !store.Loaded {
 		return true
 	}
 	if idle > 0 && time.Since(time.Unix(0, cacheKept.last.Load())) < idle {
@@ -91,11 +92,11 @@ func dropCache(idle time.Duration) bool {
 	saving.Lock()
 	pending := saving.running || saving.next != nil || saving.failed
 	saving.Unlock()
-	if pending || len(parsing) > 0 || len(overlaid) > 0 || len(behind) > 0 {
+	if pending || len(store.Parsing) > 0 || len(overlaid) > 0 || len(behind) > 0 {
 		return false
 	}
-	cache, loaded = map[string]*state{}, false
-	cacheGeneration++ // a refresh still holding the old generation drops its parses
+	store.Cache, store.Loaded = map[string]*store.State{}, false
+	store.CacheGeneration++ // a refresh still holding the old generation drops its parses
 	forgetKeptStats()
 	forgetKeptList()
 	// what is made again from the parses or the folders on the next read:

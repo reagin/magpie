@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // An agent that was uninstalled leaves its sessions behind: OpenCode's are
@@ -79,9 +81,9 @@ func forgetSession(agent, id, title string, last time.Time) (Trashed, error) {
 // ForgottenOut leaves out of a listing the rows of an agent that is gone
 // (Forgettable) that Forget took off the list, up to their last request.
 // The list is returned as it is when nothing is left out.
-func ForgottenOut(list []Session) []Session {
+func ForgottenOut(list []store.Session) []store.Session {
 	gone := map[string]bool{}
-	out := func(hidden func(agent, id string, last time.Time) bool, s Session) bool {
+	out := func(hidden func(agent, id string, last time.Time) bool, s store.Session) bool {
 		g, ok := gone[s.Agent]
 		if !ok {
 			g = Forgettable(s.Agent)
@@ -90,10 +92,10 @@ func ForgottenOut(list []Session) []Session {
 		return g && hidden(s.Agent, s.ID, s.Last)
 	}
 	hidden := GatewayHidden()
-	if !slices.ContainsFunc(list, func(s Session) bool { return out(hidden, s) }) {
+	if !slices.ContainsFunc(list, func(s store.Session) bool { return out(hidden, s) }) {
 		return list
 	}
-	return slices.DeleteFunc(slices.Clone(list), func(s Session) bool { return out(hidden, s) })
+	return slices.DeleteFunc(slices.Clone(list), func(s store.Session) bool { return out(hidden, s) })
 }
 
 // HiddenStamp changes whenever the hidden list is written, for a poll's tag.

@@ -11,6 +11,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Kept is what of a conversation a Markdown file keeps.
@@ -27,7 +29,7 @@ const (
 )
 
 // keeps says whether a file that keeps k has p in it.
-func (k Kept) keeps(p Part) bool {
+func (k Kept) keeps(p store.Part) bool {
 	if k != KeepSaid {
 		return true
 	}
@@ -39,17 +41,17 @@ func (k Kept) keeps(p Part) bool {
 // said it. Thinking, a tool's result and what the agent put in itself are
 // folded (<details>); a tool's call is its name and arguments. name is the
 // agent as the reader knows it. The file is only read.
-func WriteMarkdown(w io.Writer, s Session, name string) error {
+func WriteMarkdown(w io.Writer, s store.Session, name string) error {
 	return WriteMarkdownKept(w, s, name, KeepAll)
 }
 
 // WriteMarkdownKept is WriteMarkdown keeping only what keep keeps.
-func WriteMarkdownKept(w io.Writer, s Session, name string, keep Kept) error {
+func WriteMarkdownKept(w io.Writer, s store.Session, name string, keep Kept) error {
 	if !HasTranscript(s.Agent) || s.Path == "" {
 		return ErrNoTranscript
 	}
-	return writeMarkdown(w, s, name, "File", s.Path, false, keep, func(each func(Part) bool) error {
-		return readTranscript(s, func(_ bool, p Part) bool { return each(p) })
+	return writeMarkdown(w, s, name, "File", s.Path, false, keep, func(each func(store.Part) bool) error {
+		return readTranscript(s, func(_ bool, p store.Part) bool { return each(p) })
 	})
 }
 
@@ -59,14 +61,14 @@ func WriteMarkdownKept(w io.Writer, s Session, name string, keep Kept) error {
 // reaches this magpie through a remote magpie does (akic404 on Discord),
 // there is no file here, only what the gateway kept. It says so, and says
 // when older turns or the end of a long part weren't kept.
-func WriteGatewayMarkdown(w io.Writer, s Session, name string, t Transcript) error {
+func WriteGatewayMarkdown(w io.Writer, s store.Session, name string, t Transcript) error {
 	return WriteGatewayMarkdownKept(w, s, name, t, KeepAll)
 }
 
 // WriteGatewayMarkdownKept is WriteGatewayMarkdown keeping only what keep
 // keeps.
-func WriteGatewayMarkdownKept(w io.Writer, s Session, name string, t Transcript, keep Kept) error {
-	return writeMarkdown(w, s, name, "Recorded by", "magpie's gateway", t.Cut, keep, func(each func(Part) bool) error {
+func WriteGatewayMarkdownKept(w io.Writer, s store.Session, name string, t Transcript, keep Kept) error {
+	return writeMarkdown(w, s, name, "Recorded by", "magpie's gateway", t.Cut, keep, func(each func(store.Part) bool) error {
 		for _, p := range t.Parts {
 			if !each(p) {
 				break
@@ -76,7 +78,7 @@ func WriteGatewayMarkdownKept(w io.Writer, s Session, name string, t Transcript,
 	})
 }
 
-func writeMarkdown(w io.Writer, s Session, name, fromKey, from string, cut bool, keep Kept, parts func(func(Part) bool) error) error {
+func writeMarkdown(w io.Writer, s store.Session, name, fromKey, from string, cut bool, keep Kept, parts func(func(store.Part) bool) error) error {
 	b := bufio.NewWriter(w)
 	title := strings.TrimSpace(s.Title)
 	if title == "" {
@@ -108,7 +110,7 @@ func writeMarkdown(w io.Writer, s Session, name, fromKey, from string, cut bool,
 	b.WriteString("\n---\n")
 	who := ""
 	said := false
-	err := parts(func(p Part) bool {
+	err := parts(func(p store.Part) bool {
 		p.Text = strings.TrimSpace(p.Text)
 		if p.Text == "" || !keep.keeps(p) {
 			return true

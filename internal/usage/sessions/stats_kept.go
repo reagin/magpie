@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // keptStats are the ranges statsReadAll last read, and what they were read
@@ -81,24 +82,24 @@ type keptFile struct {
 	size                  int64
 	mod                   int64
 	main, readOnly        bool
-	st                    *state
+	st                    *store.State
 }
 
-func keptFileOf(f file) keptFile {
-	return keptFile{path: f.path, key: f.key, agent: f.agent, wsl: f.m().wsl, size: f.size, mod: f.mod.UnixNano(),
-		main: f.main, readOnly: f.readOnly, st: cache[f.path]}
+func keptFileOf(f store.File) keptFile {
+	return keptFile{path: f.Path, key: f.Key, agent: f.Agent, wsl: f.M().Wsl, size: f.Size, mod: f.Mod.UnixNano(),
+		main: f.Main, readOnly: f.ReadOnly, st: store.Cache[f.Path]}
 }
 
 // keptFor reports whether the kept ranges were read from files as they
 // are now, today, with the prices and names they got still the same. When
 // they weren't, what was kept is let go.
-func keptFor(files []file, today time.Time, names string, price func(string) *catalog.Price, titles func(string) string) bool {
+func keptFor(files []store.File, today time.Time, names string, price func(string) *catalog.Price, titles func(string) string) bool {
 	k := &keptStats
-	same := k.ranges != nil && k.gen == cacheGeneration && k.today.Equal(today) && k.names == names &&
+	same := k.ranges != nil && k.gen == store.CacheGeneration && k.today.Equal(today) && k.names == names &&
 		keptStill(k.files, files, k.prices, &k.titles, k.desktop, price, titles)
 	if !same {
 		forgetKeptStats()
-		k.files, k.today, k.gen, k.names = make([]keptFile, len(files)), today, cacheGeneration, names
+		k.files, k.today, k.gen, k.names = make([]keptFile, len(files)), today, store.CacheGeneration, names
 		for i, f := range files {
 			k.files[i] = keptFileOf(f)
 		}
@@ -110,7 +111,7 @@ func keptFor(files []file, today time.Time, names string, price func(string) *ca
 // keptStill reports whether kept was taken of files as they are now, and
 // prices, titles and desktop, the answers what was made from them got, are
 // still what price, titles and Claude Desktop's names answer.
-func keptStill(kept []keptFile, files []file, prices map[string]*catalog.Price, names *titleAnswers, desktop map[string]string,
+func keptStill(kept []keptFile, files []store.File, prices map[string]*catalog.Price, names *titleAnswers, desktop map[string]string,
 	price func(string) *catalog.Price, titles func(string) string) bool {
 	if len(kept) != len(files) {
 		return false
@@ -213,7 +214,7 @@ func forgetKeptStats() {
 // The parsed files stay: a page that asks again sums them up again
 // (~0.1 s for a long history) and reads no file.
 func ForgetKeptRanges() {
-	mu.Lock()
-	defer mu.Unlock()
+	store.Mu.Lock()
+	defer store.Mu.Unlock()
 	forgetKeptStats()
 }

@@ -6,17 +6,16 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Hermes stores canonical, non-overlapping input/cache buckets. Reasoning is
@@ -80,12 +79,6 @@ func hermesStoreID(path string) string {
 	return "h" + hex.EncodeToString(h[:8])
 }
 
-type hermesDB struct {
-	db                        *sql.DB
-	sessions, messages, usage map[string]bool
-	revision                  string
-}
-
 // WAL writes do not touch the main database file. Include both files in the
 // cache identity, including WAL removal or truncation after a checkpoint.
 func hermesRevision(path string) string {
@@ -119,15 +112,15 @@ type hermesPrintSet struct {
 // hermesPrintsFor is the fingerprint of each session in the store at path,
 // read again only when the store's revision moved. nil when they could not
 // be read: then no session's parse is reused.
-func hermesPrintsFor(path string, h *hermesDB) map[string]string {
+func hermesPrintsFor(path string, h *store.HermesDB) map[string]string {
 	hermesPrinted.Lock()
 	defer hermesPrinted.Unlock()
-	if set, ok := hermesPrinted.stores[path]; ok && h.revision != "" && set.revision == h.revision {
+	if set, ok := hermesPrinted.stores[path]; ok && h.Revision != "" && set.revision == h.Revision {
 		return set.prints
 	}
-	prints := h.fingerprints()
-	if prints != nil && h.revision != "" {
-		hermesPrinted.stores[path] = hermesPrintSet{h.revision, prints}
+	prints := h.Fingerprints()
+	if prints != nil && h.Revision != "" {
+		hermesPrinted.stores[path] = hermesPrintSet{h.Revision, prints}
 	} else {
 		delete(hermesPrinted.stores, path)
 	}
@@ -138,110 +131,6 @@ func forgetHermesPrints() {
 	hermesPrinted.Lock()
 	hermesPrinted.stores = map[string]hermesPrintSet{}
 	hermesPrinted.Unlock()
-}
-
-// fingerprints is, for each session, what parseHermes reads of it in a few
-// values: its sessions row, and over its messages and usage rows a count,
-// the ids, and the sums of every read column's values or byte lengths. A
-// row added, removed or rewritten in place (active and compacted flipped
-// by a rewind or a compaction, a tool call's content filled in later)
-// moves it. Any write moves the whole store's revision, and parsing every
-// session again on each one read, de-duplicated and decoded every message
-// Hermes ever kept, again and again while it ran (#2776); this reads only
-// the tables' pages, in SQLite. A rewrite to text of the very same length,
-// with no other column moving, is the one change it can miss. nil when any
-// of it could not be read.
-func (h *hermesDB) fingerprints() map[string]string {
-	if !h.sessions["id"] {
-		return nil
-	}
-	tx, err := h.db.BeginTx(context.Background(), nil)
-	if err != nil {
-		return nil
-	}
-	defer tx.Rollback()
-	parts := map[string][]string{}
-	read := func(table, query string) bool {
-		rows, err := tx.Query(query)
-		if err != nil {
-			return false
-		}
-		defer rows.Close()
-		cols, err := rows.Columns()
-		if err != nil {
-			return false
-		}
-		vals := make([]sql.NullString, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		for rows.Next() {
-			if rows.Scan(ptrs...) != nil {
-				return false
-			}
-			var b strings.Builder
-			b.WriteString(table)
-			b.WriteByte(':')
-			for _, v := range vals[1:] {
-				if v.Valid {
-					b.WriteString(strconv.Quote(v.String))
-				} else {
-					b.WriteString("~")
-				}
-				b.WriteByte(',')
-			}
-			parts[vals[0].String] = append(parts[vals[0].String], b.String())
-		}
-		return rows.Err() == nil
-	}
-	// metadata()'s columns, as it reads them
-	if !read("s", "SELECT id, "+hermesSelect(h.sessions, []string{"title", "cwd", "model", "billing_provider"}, "''")+", "+
-		hermesSelect(h.sessions, []string{"started_at", "ended_at", "last_activity_at", "input_tokens", "output_tokens",
-			"cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "api_call_count"}, "0")+" FROM sessions") {
-		return nil
-	}
-	column := func(cols map[string]bool, name string) string {
-		if cols[name] {
-			return name
-		}
-		return "NULL"
-	}
-	if h.messages["session_id"] {
-		q := []string{"session_id", "count(*)", "max(" + hermesExpr(h.messages, "id", "rowid") + ")", "total(" + hermesExpr(h.messages, "id", "rowid") + ")"}
-		for _, c := range []string{"timestamp", "active", "compacted"} {
-			q = append(q, "total("+column(h.messages, c)+")")
-		}
-		for _, c := range []string{"role", "content", "tool_calls", "tool_call_id", "tool_name", "display_kind", "display_metadata"} {
-			q = append(q, "total(octet_length("+column(h.messages, c)+"))")
-		}
-		if !read("m", "SELECT "+strings.Join(q, ", ")+" FROM messages GROUP BY session_id") {
-			return nil
-		}
-	}
-	if h.usage["session_id"] {
-		q := []string{"session_id", "count(*)"}
-		for _, c := range []string{"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "api_call_count", "last_seen"} {
-			q = append(q, "total("+column(h.usage, c)+")")
-		}
-		for _, c := range []string{"model", "billing_provider", "task"} {
-			q = append(q, "total(octet_length("+column(h.usage, c)+"))", "max("+column(h.usage, c)+")", "min("+column(h.usage, c)+")")
-		}
-		if !read("u", "SELECT "+strings.Join(q, ", ")+" FROM session_model_usage GROUP BY session_id") {
-			return nil
-		}
-	}
-	out := make(map[string]string, len(parts))
-	for sid, p := range parts {
-		sum := sha256.Sum256([]byte(strings.Join(p, "|")))
-		out[sid] = "fp1:" + hex.EncodeToString(sum[:16])
-	}
-	return out
-}
-
-type hermesQuery interface {
-	Query(string, ...any) (*sql.Rows, error)
-	QueryRow(string, ...any) *sql.Row
 }
 
 // Only fixed table and column names below are interpolated. Values use bind
@@ -264,59 +153,44 @@ func hermesColumns(db *sql.DB, table string) map[string]bool {
 	return cols
 }
 
-func newHermesDB(db *sql.DB) *hermesDB {
-	return &hermesDB{
-		db:       db,
-		sessions: hermesColumns(db, "sessions"),
-		messages: hermesColumns(db, "messages"),
-		usage:    hermesColumns(db, "session_model_usage"),
+func newHermesDB(db *sql.DB) *store.HermesDB {
+	return &store.HermesDB{
+		Db:       db,
+		Sessions: hermesColumns(db, "sessions"),
+		Messages: hermesColumns(db, "messages"),
+		Usage:    hermesColumns(db, "session_model_usage"),
 	}
 }
 
-func hermesExpr(cols map[string]bool, name, fallback string) string {
-	if cols[name] {
-		return "COALESCE(" + name + ", " + fallback + ")"
-	}
-	return fallback
-}
-
-func hermesSelect(cols map[string]bool, names []string, fallback string) string {
-	parts := make([]string, len(names))
-	for i, name := range names {
-		parts[i] = hermesExpr(cols, name, fallback)
-	}
-	return strings.Join(parts, ", ")
-}
-
-func hermesFiles() []file {
+func hermesFiles() []store.File {
 	if !Reads("hermes") {
 		return nil
 	}
-	var out []file
+	var out []store.File
 	for _, dir := range HermesDirs() {
 		path := filepath.Join(dir, "state.db")
 		db := openDB(path)
 		if db == nil {
 			continue
 		}
-		store := newHermesDB(db)
-		store.revision = hermesRevision(path)
-		if !store.sessions["id"] {
+		hdb := newHermesDB(db)
+		hdb.Revision = hermesRevision(path)
+		if !hdb.Sessions["id"] {
 			continue
 		}
-		prints := hermesPrintsFor(path, store)
+		prints := hermesPrintsFor(path, hdb)
 		storeID := hermesStoreID(path)
 		messageLast, usageLast, joins := "0", "0", ""
-		if store.messages["session_id"] && store.messages["timestamp"] {
+		if hdb.Messages["session_id"] && hdb.Messages["timestamp"] {
 			messageLast = "COALESCE(m.last, 0)"
 			joins += " LEFT JOIN (SELECT session_id, MAX(timestamp) AS last FROM messages GROUP BY session_id) m ON m.session_id = sessions.id"
 		}
-		if store.usage["session_id"] && store.usage["last_seen"] {
+		if hdb.Usage["session_id"] && hdb.Usage["last_seen"] {
 			usageLast = "COALESCE(u.last, 0)"
 			joins += " LEFT JOIN (SELECT session_id, MAX(last_seen) AS last FROM session_model_usage GROUP BY session_id) u ON u.session_id = sessions.id"
 		}
-		query := "SELECT sessions.id, " + hermesSelect(
-			store.sessions,
+		query := "SELECT sessions.id, " + store.HermesSelect(
+			hdb.Sessions,
 			[]string{"started_at", "ended_at", "last_activity_at"},
 			"0",
 		) + ", " + messageLast + ", " + usageLast + " FROM sessions" + joins
@@ -334,26 +208,26 @@ func hermesFiles() []file {
 			if rows.Scan(&sid, &start, &end, &last, &messageAt, &usageAt) != nil || sid == "" {
 				continue
 			}
-			mod := hermesTime(max(start, end, last, messageAt, usageAt))
+			mod := store.HermesTime(max(start, end, last, messageAt, usageAt))
 			if i, ok := at[sid]; ok {
-				if mod.After(out[i].mod.Time()) {
-					out[i].mod = modOf(mod)
+				if mod.After(out[i].Mod.Time()) {
+					out[i].Mod = store.ModOf(mod)
 				}
 				continue
 			}
 			at[sid] = len(out)
 			id := storeID + "-" + sid
-			out = append(out, file{
-				agent:    "hermes",
-				key:      "hermes:" + id,
-				path:     path + "#" + url.QueryEscape(sid),
-				main:     true,
-				mod:      modOf(mod),
-				readOnly: true,
-				more: &fileMore{
-					sid:    sid,
-					hermes: store,
-					rev:    prints[sid], // "" when unknown: parsed again
+			out = append(out, store.File{
+				Agent:    "hermes",
+				Key:      "hermes:" + id,
+				Path:     path + "#" + url.QueryEscape(sid),
+				Main:     true,
+				Mod:      store.ModOf(mod),
+				ReadOnly: true,
+				More: &store.FileMore{
+					SID:    sid,
+					Hermes: hdb,
+					Rev:    prints[sid], // "" when unknown: parsed again
 				},
 			})
 		}
@@ -365,296 +239,66 @@ func hermesFiles() []file {
 	return out
 }
 
-func hermesTime(seconds float64) time.Time {
-	if seconds <= 0 || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
-		return time.Time{}
-	}
-	whole, fraction := math.Modf(seconds)
-	return time.Unix(int64(whole), int64(fraction*1e9))
-}
-
-type hermesUsage struct {
-	model, upstream, task string
-	Tokens
-	reasoning, calls int
-	last             float64
-}
-
-func (h *hermesDB) usages(q hermesQuery, sid string, fallback hermesUsage) ([]hermesUsage, error) {
-	if !h.usage["session_id"] || !h.usage["model"] {
-		return []hermesUsage{fallback}, nil
-	}
-	query := "SELECT " + hermesSelect(
-		h.usage,
-		[]string{"model", "billing_provider", "task"},
-		"''",
-	) + ", " + hermesSelect(
-		h.usage,
-		[]string{
-			"input_tokens",
-			"output_tokens",
-			"cache_read_tokens",
-			"cache_write_tokens",
-			"reasoning_tokens",
-			"api_call_count",
-			"last_seen",
-		},
-		"0",
-	) + " FROM session_model_usage WHERE session_id = ?"
-	rows, err := q.Query(query, sid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []hermesUsage
-	for rows.Next() {
-		var u hermesUsage
-		if err := rows.Scan(
-			&u.model,
-			&u.upstream,
-			&u.task,
-			&u.Input,
-			&u.Output,
-			&u.CacheRead,
-			&u.CacheWrite,
-			&u.reasoning,
-			&u.calls,
-			&u.last,
-		); err != nil {
-			return nil, err
-		}
-		out = append(out, u)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if len(out) == 0 {
-		out = append(out, fallback)
-	} else if h.usage["task"] {
-		// Auxiliary rows (task != '') are not included in Hermes's sessions
-		// counters. Reconcile only against main-loop rows so an aux-only set
-		// cannot hide the main total, while already attributed main usage is
-		// subtracted exactly once.
-		var main hermesUsage
-		for _, u := range out {
-			if u.task == "" {
-				main.Tokens.add(u.Tokens)
-				main.reasoning += u.reasoning
-				main.calls += u.calls
-			}
-		}
-		residual := fallback
-		residual.Input = max(0, fallback.Input-main.Input)
-		residual.Output = max(0, fallback.Output-main.Output)
-		residual.CacheRead = max(0, fallback.CacheRead-main.CacheRead)
-		residual.CacheWrite = max(0, fallback.CacheWrite-main.CacheWrite)
-		residual.reasoning = max(0, fallback.reasoning-main.reasoning)
-		residual.calls = max(0, fallback.calls-main.calls)
-		if !residual.Tokens.zero() || residual.reasoning != 0 || residual.calls != 0 {
-			out = append(out, residual)
-		}
-	}
-	return out, nil
-}
-
-func (h *hermesDB) metadata(q hermesQuery, sid string, s *state) (hermesUsage, error) {
-	var u hermesUsage
-	var start, end, last float64
-	query := "SELECT " + hermesSelect(
-		h.sessions,
-		[]string{"title", "cwd", "model", "billing_provider"},
-		"''",
-	) + ", " + hermesSelect(
-		h.sessions,
-		[]string{
-			"started_at",
-			"ended_at",
-			"last_activity_at",
-			"input_tokens",
-			"output_tokens",
-			"cache_read_tokens",
-			"cache_write_tokens",
-			"reasoning_tokens",
-			"api_call_count",
-		},
-		"0",
-	) + " FROM sessions WHERE id = ?"
-	err := q.QueryRow(query, sid).Scan(&s.Title, &s.Cwd, &u.model, &u.upstream, &start, &end, &last, &u.Input, &u.Output, &u.CacheRead, &u.CacheWrite, &u.reasoning, &u.calls)
-	s.Title = title(s.Title)
-	s.Start, s.Last = hermesTime(start), hermesTime(max(start, end, last))
-	u.last = max(start, end, last)
-	return u, err
-}
-
-type hermesMessage struct {
-	role, content, tools string
-	at                   float64
-	id                   int64
-	// toolName and displayKind are the row's; reasoning is read only for
-	// a transcript (eachMessageOf with words)
-	toolName, displayKind, reasoning string
-}
-
-func (h *hermesDB) eachMessage(q hermesQuery, sid string, fn func(hermesMessage)) error {
-	return h.eachMessageOf(q, sid, false, fn)
-}
-
-// eachMessageOf is eachMessage reading each assistant row's reasoning too
-// when words is set, for a transcript.
-func (h *hermesDB) eachMessageOf(q hermesQuery, sid string, words bool, fn func(hermesMessage)) error {
-	if !h.messages["session_id"] || !h.messages["role"] {
-		return nil
-	}
-	// Match Hermes's display identity, including NULL versus empty tool fields.
-	// Content alone would collapse legitimate repeated turns and tool results.
-	type identity struct {
-		role, content, tools, toolID, toolName sql.NullString
-		at                                     float64
-	}
-	column := func(name string) string {
-		if h.messages[name] {
-			return name
-		}
-		return "NULL"
-	}
-	reasoning := "NULL"
-	if words {
-		// Hermes keeps an assistant's reasoning in reasoning, or in
-		// reasoning_content where the provider named it so
-		switch {
-		case h.messages["reasoning"] && h.messages["reasoning_content"]:
-			reasoning = "COALESCE(NULLIF(reasoning, ''), reasoning_content)"
-		case h.messages["reasoning"]:
-			reasoning = "reasoning"
-		case h.messages["reasoning_content"]:
-			reasoning = "reasoning_content"
-		}
-	}
-	query := "SELECT " + strings.Join([]string{
-		column("role"), column("content"), column("tool_calls"),
-		column("tool_call_id"), column("tool_name"), column("display_kind"),
-	}, ", ") + ", " + reasoning + ", " + hermesExpr(h.messages, "timestamp", "0") +
-		", " + hermesExpr(h.messages, "active", "1") +
-		", " + hermesExpr(h.messages, "id", "rowid") +
-		" FROM messages WHERE session_id = ?"
-	if h.messages["active"] {
-		query += " AND (COALESCE(active, 1) != 0"
-		if h.messages["compacted"] {
-			query += " OR COALESCE(compacted, 0) != 0"
-		}
-		query += ")"
-	}
-	if h.messages["display_metadata"] {
-		// Native display projections omit model-only scaffolding. Old schemas
-		// have no metadata column, and malformed legacy JSON remains visible.
-		query += " AND COALESCE(json_extract(CASE WHEN json_valid(display_metadata) THEN display_metadata ELSE '{}' END, '$.model_only'), 0) = 0"
-	}
-	query += " ORDER BY " + hermesExpr(h.messages, "id", "rowid")
-	rows, err := q.Query(query, sid)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	type representative struct {
-		message hermesMessage
-		active  int
-	}
-	seen := map[identity]int{}
-	var messages []representative
-	for rows.Next() {
-		var key identity
-		var m hermesMessage
-		var displayKind, thought sql.NullString
-		var active int
-		if err := rows.Scan(&key.role, &key.content, &key.tools, &key.toolID, &key.toolName, &displayKind, &thought, &key.at, &active, &m.id); err != nil {
-			return err
-		}
-		m.role, m.content, m.tools, m.at = key.role.String, key.content.String, key.tools.String, key.at
-		m.toolName, m.displayKind, m.reasoning = key.toolName.String, displayKind.String, thought.String
-		if m.role == "user" && key.content.Valid {
-			key.content.String = hermesDisplayContent(m.content, displayKind.String)
-		}
-		if i, ok := seen[key]; ok {
-			current := messages[i]
-			if active > current.active || active == current.active && m.id > current.message.id {
-				messages[i] = representative{m, active}
-			}
-		} else {
-			seen[key] = len(messages)
-			messages = append(messages, representative{m, active})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	// A copied tail retains its first row's place, even if its selected live
-	// representative was inserted after later turns in another generation.
-	for _, r := range messages {
-		fn(r.message)
-	}
-	return nil
-}
-
 // parseHermes uses a read transaction for a consistent snapshot while the
 // writer runs in WAL mode. The connection opens in mode=ro, which does not
 // modify state.db itself; SQLite may create an empty state.db-wal and a
 // state.db-shm when the store was cleanly closed. Cache identity includes
 // the WAL: usage and titles can change without a DB-file mtime change.
-func parseHermes(f file) *state {
-	s := &state{Size: f.size, Mod: f.mod.UnixNano()}
-	if f.m().hermes == nil {
+func parseHermes(f store.File) *store.State {
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano()}
+	if f.M().Hermes == nil {
 		return s
 	}
 	// The connection enforces mode=ro; the transaction needs only a snapshot.
-	tx, err := f.m().hermes.db.BeginTx(context.Background(), nil)
+	tx, err := f.M().Hermes.Db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return s
 	}
 	defer tx.Rollback()
-	u, err := f.m().hermes.metadata(tx, f.m().sid, s)
+	u, err := f.M().Hermes.Metadata(tx, f.M().SID, s)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	// Activity comes from message gaps, not the entire duration of the session.
 	last := s.Last
 	s.Last = s.Start
-	if err := f.m().hermes.eachMessage(tx, f.m().sid, func(m hermesMessage) {
-		at := hermesTime(m.at)
-		s.saw(at, true)
-		d := s.day(dateOf(at))
-		switch m.role {
+	if err := f.M().Hermes.EachMessage(tx, f.M().SID, func(m store.HermesMessage) {
+		at := store.HermesTime(m.At)
+		s.Saw(at, true)
+		d := s.Day(store.DateOf(at))
+		switch m.Role {
 		case "user":
 			d.Prompts++
 			if s.Title == "" {
-				s.Title = title(hermesText(m.content))
+				s.Title = store.Title(hermesText(m.Content))
 			}
 		case "assistant":
 			d.Replies++
-			for _, tool := range hermesTools(m.tools) {
-				s.tool(at, tool.Function.Name, "")
+			for _, tool := range hermesTools(m.Tools) {
+				s.Tool(at, tool.Function.Name, "")
 			}
 		}
 	}); err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	if last.After(s.Last) {
 		s.Last = last
 	}
-	usage, err := f.m().hermes.usages(tx, f.m().sid, u)
+	usage, err := f.M().Hermes.Usages(tx, f.M().SID, u)
 	if err != nil {
-		return &state{}
+		return &store.State{}
 	}
 	for _, u := range usage {
-		at := hermesTime(u.last)
+		at := store.HermesTime(u.Last)
 		if at.IsZero() {
 			at = s.Last
 		}
-		s.useAt(at, u.model, u.Tokens)
+		s.UseAt(at, u.Model, u.Tokens)
 		if at.After(s.Last) {
 			s.Last = at
 		}
 	}
-	s.own().DBRevision = f.m().rev
+	s.Own().DBRevision = f.M().Rev
 	return s
 }
 

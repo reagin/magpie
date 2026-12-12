@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // testdata/claude-forks is Claude Code 2.1.312's own files, from a sandbox
@@ -181,11 +183,11 @@ func TestClaudeForkThatWentOnIsItsOwnRow(t *testing.T) {
 // branch reads head's conversation up to where it went its own way.
 func ccWantBranches(t *testing.T, head string, branches ...string) {
 	t.Helper()
-	byID := map[string]Session{}
+	byID := map[string]store.Session{}
 	for _, s := range List(0) {
 		byID[s.ID] = s
 	}
-	managed := map[string]Session{}
+	managed := map[string]store.Session{}
 	for _, m := range ListAgent("claude") {
 		managed[m.ID] = m.Session
 	}
@@ -195,7 +197,7 @@ func ccWantBranches(t *testing.T, head string, branches ...string) {
 			want, role = "", ""
 		}
 		found, _ := Find("claude", id)
-		for name, s := range map[string]Session{"List": byID[id], "Find": found, "ListAgent": managed[id]} {
+		for name, s := range map[string]store.Session{"List": byID[id], "Find": found, "ListAgent": managed[id]} {
 			if s.ID != id {
 				t.Errorf("%s: %s not listed", name, id)
 				continue
@@ -234,14 +236,14 @@ func TestClaudeCopyAfterCompactIsOneRow(t *testing.T) {
 	if !slices.Equal(copies, want) {
 		t.Errorf("copies = %v, want %v", copies, want)
 	}
-	mu.Lock()
+	store.Mu.Lock()
 	var compacts []string
-	for p, st := range cache {
+	for p, st := range store.Cache {
 		if strings.HasSuffix(p, ccCompacted+".jsonl") {
-			compacts = st.more().Compacts
+			compacts = st.More().Compacts
 		}
 	}
-	mu.Unlock()
+	store.Mu.Unlock()
 	if !slices.Equal(compacts, []string{"970fe039-320a-4dfd-a458-e7461c071a30", "777236a8-c3ff-4729-a182-170a8705bf5e"}) {
 		t.Errorf("the session's compactions = %v, want /compact's summary and /rewind's", compacts)
 	}
@@ -398,7 +400,7 @@ func agentCount(agent string) int {
 // The gateway may know a copy's id from its requests: that is the listed
 // session's, not a gateway-only session of its own.
 func TestMergeExternalKnowsCopies(t *testing.T) {
-	native := []Session{{Agent: "claude", ID: ccForkOn, Copies: []string{ccOriginal}}}
+	native := []store.Session{{Agent: "claude", ID: ccForkOn, Copies: []string{ccOriginal}}}
 	out := MergeExternal(native, []ExternalSession{{Agent: "claude", ID: ccOriginal, Title: "x"}})
 	if len(out) != 1 {
 		t.Errorf("rows = %d, want 1: the copy came back from the gateway", len(out))
@@ -407,7 +409,7 @@ func TestMergeExternalKnowsCopies(t *testing.T) {
 
 // ccStatTokens is what the stats of every day give the fixture's project:
 // the days' usage, as the overview's total sums it, and the sessions'.
-func ccStatTokens(t *testing.T) (days, sessions Tokens) {
+func ccStatTokens(t *testing.T) (days, sessions store.Tokens) {
 	t.Helper()
 	st := StatsFor(0)
 	for _, d := range st.Days {
@@ -460,7 +462,7 @@ func TestClaudeForkedSessionsSubagentIsCounted(t *testing.T) {
 		t.Fatalf("rows = %v, want the fork, which holds the first session, %s", got, ccSubagentFork)
 	}
 	days, sessions := ccStatTokens(t)
-	want := Tokens{Input: 5000, Output: 500}
+	want := store.Tokens{Input: 5000, Output: 500}
 	if days.Input != want.Input || days.Output != want.Output {
 		t.Errorf("days' tokens = %d in, %d out; want %d in, %d out", days.Input, days.Output, want.Input, want.Output)
 	}
@@ -501,15 +503,15 @@ func TestClaudeBranchRestKeptAcrossStarts(t *testing.T) {
 	}
 	for start := range 2 {
 		Reset()
-		mu.Lock()
+		store.Mu.Lock()
 		clear(ccUUIDMemo)
-		mu.Unlock()
+		store.Mu.Unlock()
 		if days, sessions := ccStatTokens(t); days.Input != 80 || sessions.Input != 80 {
 			t.Errorf("start %d: tokens in = %d (days), %d (sessions); want 80", start, days.Input, sessions.Input)
 		}
-		mu.Lock()
+		store.Mu.Lock()
 		read := len(ccUUIDMemo)
-		mu.Unlock()
+		store.Mu.Unlock()
 		if read != 0 {
 			t.Errorf("start %d read the uuids of %d files", start, read)
 		}
@@ -601,15 +603,15 @@ func TestClaudeFamilyKeptAcrossStarts(t *testing.T) {
 		t.Fatalf("rows = %v, want the fork only", got)
 	}
 	Reset()
-	mu.Lock()
+	store.Mu.Lock()
 	clear(ccUUIDMemo)
-	mu.Unlock()
+	store.Mu.Unlock()
 	if got := ccRows("claude"); !slices.Equal(got, []string{ccForkOn}) {
 		t.Fatalf("after a start, rows = %v, want the fork only", got)
 	}
-	mu.Lock()
+	store.Mu.Lock()
 	read := len(ccUUIDMemo)
-	mu.Unlock()
+	store.Mu.Unlock()
 	if read != 0 {
 		t.Errorf("a start read the uuids of %d files of a group judged before", read)
 	}
@@ -832,10 +834,10 @@ func TestClaudeKeptUUIDsOfAFileWrittenOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := file{path: p, size: fi.Size(), mod: modOf(fi.ModTime())}
-	mu.Lock()
+	f := store.File{Path: p, Size: fi.Size(), Mod: store.ModOf(fi.ModTime())}
+	store.Mu.Lock()
 	kept := ccUUIDKept(f)
-	mu.Unlock()
+	store.Mu.Unlock()
 	if kept == nil || len(kept.set) == 0 {
 		t.Fatal("no uuids kept of the fork after a start")
 	}
@@ -853,10 +855,10 @@ func TestClaudeKeptUUIDsOfAFileWrittenOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f = file{path: p, size: fi.Size(), mod: modOf(fi.ModTime())}
-	mu.Lock()
+	f = store.File{Path: p, Size: fi.Size(), Mod: store.ModOf(fi.ModTime())}
+	store.Mu.Lock()
 	kept = ccUUIDKept(f)
-	mu.Unlock()
+	store.Mu.Unlock()
 	if kept != nil {
 		t.Error("the uuids kept of a file written over still stand")
 	}
@@ -910,7 +912,7 @@ func TestClaudeKeeperTurnTheBranchHeldAfterAStart(t *testing.T) {
 
 // The kept uuids and rest ids read back as they were written.
 func TestClaudeKeptUUIDsRoundTrip(t *testing.T) {
-	m := &ccUUIDs{size: 1 << 33, mod: -5, off: 77, forked: "s", set: uuidSet{}, hash: digest{1, 2}}
+	m := &ccUUIDs{size: 1 << 33, mod: -5, off: 77, forked: "s", set: uuidSet{}, hash: store.Digest{1, 2}}
 	m.set.add("0c0c0c0c-0000-4000-8000-000000000001")
 	m.set.add("not-a-uuid")
 	path, got, err := decodeUUIDs(encodeUUIDs(`C:\x\y.jsonl`, m))

@@ -36,6 +36,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ---- reading Grok Build
@@ -63,7 +64,7 @@ type grokChatPart struct {
 // updates.jsonl.
 func grokCarryItems(path string) ([]carryItem, error) {
 	var items []carryItem
-	err := eachLine(filepath.Join(filepath.Dir(path), "chat_history.jsonl"), func(b []byte) {
+	err := store.EachLine(filepath.Join(filepath.Dir(path), "chat_history.jsonl"), func(b []byte) {
 		var l grokChatLine
 		if json.Unmarshal(b, &l) != nil || l.SyntheticReason != "" {
 			return

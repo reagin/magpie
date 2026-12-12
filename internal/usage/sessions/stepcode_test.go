@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // testdata/stepcode holds Step Code 0.1.8's own files (`step -p` in a
@@ -77,7 +79,7 @@ func TestStepCodeSessions(t *testing.T) {
 	if p.Cwd != "/work/step" || p.Title != "say ping" || p.Resume == "" || !strings.Contains(p.Resume, "step --session "+stepPing) {
 		t.Fatalf("stepcode: %+v", p)
 	}
-	if p.Tokens != (Tokens{Input: 403, Output: 63, CacheRead: 2000}) {
+	if p.Tokens != (store.Tokens{Input: 403, Output: 63, CacheRead: 2000}) {
 		t.Fatalf("its tokens: %+v", p.Tokens)
 	}
 	if l := find(t, ss, "stepcode", stepLead); l.Title != "delegate this to a subagent" {
@@ -105,7 +107,7 @@ func TestStepCodeSessions(t *testing.T) {
 	// session it ran for, and the one through magpie the gateway's
 	type key struct {
 		session string
-		tokens  Tokens
+		tokens  store.Tokens
 	}
 	got := map[key]int{}
 	for _, c := range Calls(time.Time{}) {
@@ -121,11 +123,11 @@ func TestStepCodeSessions(t *testing.T) {
 		got[key{c.Session, c.Tokens}]++
 	}
 	want := map[key]int{
-		{stepPing, Tokens{Input: 201, Output: 31, CacheRead: 1000}}: 1,
-		{stepPing, Tokens{Input: 202, Output: 32, CacheRead: 1000}}: 1,
-		{stepLead, Tokens{Input: 301, Output: 41, CacheRead: 1000}}: 1,
-		{stepLead, Tokens{Input: 302, Output: 42, CacheRead: 1000}}: 1, // the subagent's
-		{stepLead, Tokens{Input: 303, Output: 43, CacheRead: 1000}}: 1,
+		{stepPing, store.Tokens{Input: 201, Output: 31, CacheRead: 1000}}: 1,
+		{stepPing, store.Tokens{Input: 202, Output: 32, CacheRead: 1000}}: 1,
+		{stepLead, store.Tokens{Input: 301, Output: 41, CacheRead: 1000}}: 1,
+		{stepLead, store.Tokens{Input: 302, Output: 42, CacheRead: 1000}}: 1, // the subagent's
+		{stepLead, store.Tokens{Input: 303, Output: 43, CacheRead: 1000}}: 1,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("Step Code's calls %v, want %v", got, want)
@@ -289,7 +291,7 @@ func TestStepCodeUntimedShardReadAgain(t *testing.T) {
 	t.Cleanup(func() { lineCallReaders["stepcode"] = real })
 	// the reader as it was: no StepTimes, provenance lines not read
 	lineCallReaders["stepcode"] = lineCallReader{
-		func(st *callFile, f file) { piCallsBegin(st, f); st.Pi.StepTimes = false },
+		func(st *callFile, f store.File) { piCallsBegin(st, f); st.Pi.StepTimes = false },
 		func(st *callFile, b []byte) {
 			if !bytes.Contains(b, stepProvenance) {
 				readPiCallLine(st, b)

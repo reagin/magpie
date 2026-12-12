@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The fixtures are real sessions of the same project, made in a sandbox
@@ -255,7 +257,7 @@ func TestCarryCodexToClaude(t *testing.T) {
 // for an agent that isn't installed; and only what carries offers is made.
 func TestCarryConvertOffered(t *testing.T) {
 	carrySetup(t)
-	base := Session{Agent: "claude", ID: "c", Cwd: "/w", Path: "/w/c.jsonl"}
+	base := store.Session{Agent: "claude", ID: "c", Cwd: "/w", Path: "/w/c.jsonl"}
 	if c := carries(base); carryNames(c) != "codex,opencode,grok,pi,omp" {
 		t.Fatalf("carries %+v", c)
 	}
@@ -264,14 +266,14 @@ func TestCarryConvertOffered(t *testing.T) {
 	t.Cleanup(func() { ompThere = old })
 	for agent, want := range map[string]string{"codex": "claude,opencode,grok,pi,omp", "opencode": "claude,codex,grok,pi,omp", "grok": "claude,codex,opencode,pi,omp", "pi": "claude,codex,opencode,grok", "omp": "claude,codex,opencode,grok,pi"} {
 		var got []string
-		for _, c := range carries(Session{Agent: agent, ID: "x", Cwd: "/w", Path: "/w/x"}) {
+		for _, c := range carries(store.Session{Agent: agent, ID: "x", Cwd: "/w", Path: "/w/x"}) {
 			got = append(got, c.Agent)
 		}
 		if strings.Join(got, ",") != want {
 			t.Fatalf("%s carries to %v", agent, got)
 		}
 	}
-	for _, s := range []Session{
+	for _, s := range []store.Session{
 		{Agent: "claude", ID: "c", Cwd: "/w", Path: "/w/c.jsonl", ReadOnly: true},
 		{Agent: "claude", ID: "c", Cwd: "/w", Path: "/w/c.jsonl", WSL: "Ubuntu"},
 		{Agent: "claude", ID: "c", Path: "/w/c.jsonl"},
@@ -292,7 +294,7 @@ func TestCarryConvertOffered(t *testing.T) {
 	if _, err := CarryOver(base, "codex"); err == nil {
 		t.Fatal("converted what wasn't offered")
 	}
-	if _, err := CarryOver(Session{Agent: "codex", ID: "x", Cwd: "/w", Path: "/w/x.jsonl"}, "cursor"); err == nil {
+	if _, err := CarryOver(store.Session{Agent: "codex", ID: "x", Cwd: "/w", Path: "/w/x.jsonl"}, "cursor"); err == nil {
 		t.Fatal("converted for an agent with no writer")
 	}
 }

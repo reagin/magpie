@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { MagpieLogo } from "@/components/magpie-logo";
 import { useSettings } from "@/hooks/use-settings";
 import { cn } from "cn";
+import { vt } from "./nav-morph";
 import { groups, isCurrent, settingsSection, type Page, type Section } from "./sections";
 
 const item =
@@ -21,6 +22,7 @@ function SubPages({ pages, path, onPick }: { pages: Page[]; path: string; onPick
             to={p.to}
             end={p.end}
             onClick={onPick}
+            {...vt(`sub-${p.to.slice(1).replace(/\//g, "-")}`)}
             className={cn("flex h-[26px] items-center gap-1.5 rounded-sm px-2.5 text-ctl whitespace-nowrap text-ctl outline-none hover:bg-pill hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-10", on && "bg-pill text-foreground")}
           >
             <p.icon className={cn("-ml-0.5 size-3.5 text-muted-foreground", on && "text-current")} aria-hidden />
@@ -40,13 +42,23 @@ function SectionLink({ s, path, onPick, foot }: { s: Section; path: string; onPi
   return (
     <>
       {foot && subs}
-      <NavLink to={s.to} onClick={onPick} className={cn(item, here && (!s.pages || foot) && current, here && s.pages && !foot && "bg-pill font-medium text-foreground")}>
+      <NavLink to={s.to} onClick={onPick} {...vt(`nav-${s.to.slice(1)}`)} className={cn(item, here && (!s.pages || foot) && current, here && s.pages && !foot && "bg-pill font-medium text-foreground")}>
         <s.icon className={cn("size-4 shrink-0 text-muted-foreground", here && "text-mark")} aria-hidden />
         <span className="min-w-0 flex-1 truncate">{s.label}</span>
         {s.pages && <ChevronRight className={cn("size-3 text-muted-foreground transition-transform duration-200", here && (foot ? "-rotate-90" : "rotate-90"))} aria-hidden />}
       </NavLink>
       {!foot && subs}
     </>
+  );
+}
+
+// Brand is magpie's mark and name, at the top of the sidebar or of the bar
+export function Brand() {
+  return (
+    <a href={import.meta.env.BASE_URL} {...vt("brand")} className="flex shrink-0 items-center gap-1.5 text-crumb font-semibold text-foreground">
+      <MagpieLogo className="size-[18px]" />
+      magpie
+    </a>
   );
 }
 
@@ -71,10 +83,7 @@ export function Sidebar({ onPick, toggle }: { onPick?: () => void; toggle?: Reac
     <nav aria-label="页面" className="flex h-full flex-col">
       <div className="flex h-[46px] shrink-0 items-center gap-2 pr-[18px] pl-2.5">
         {toggle}
-        <a href={import.meta.env.BASE_URL} className="flex items-center gap-1.5 text-crumb font-semibold text-foreground">
-          <MagpieLogo className="size-[18px]" />
-          magpie
-        </a>
+        <Brand />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5 [scrollbar-width:none]">
         {groups.map((g, i) => (

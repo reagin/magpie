@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
 
 // List is one card of rows divided by hairlines (DESIGN.md).
-export function List({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("divide-y divide-hairline overflow-hidden rounded-card border bg-card", className)}>{children}</div>;
+export function List({ className, ...props }: ComponentProps<"div">) {
+  return <div className={cn("divide-y divide-hairline overflow-hidden rounded-card border bg-card", className)} {...props} />;
 }
 
 // ListRow is magpie's row: a logo, a name over a line of small text, and

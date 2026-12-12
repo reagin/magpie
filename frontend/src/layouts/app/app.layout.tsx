@@ -1,17 +1,32 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { PanelLeft, RotateCw } from "lucide-react";
+import { PanelLeft, RotateCw, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "cn";
 import { AccountMenu } from "./account-menu";
-import { crumbs } from "./sections";
-import { Sidebar } from "./sidebar";
+import { navMorph, vt } from "./nav-morph";
+import { crumbs, sectionOf, settingsSection } from "./sections";
+import { Brand, Sidebar } from "./sidebar";
+import { SubTabs, TopNav } from "./top-nav";
+
+// Tip is an icon action named by its tooltip.
+function Tip({ label, children }: { label: string; children: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 // AppLayout is magpie's window: the sidebar at the left, and beside it the
-// page under a top bar that names it by its crumbs (DESIGN.md). Below
-// 768px the sidebar is a drawer its toggle opens.
+// page under a top bar that names it by its crumbs (DESIGN.md). Put away
+// on a wide window, the sidebar's pages move into the top bar as tabs and
+// a page's own pages into a row under it; below 768px the sidebar is a
+// drawer its toggle opens.
 export function AppLayout() {
   const { pathname } = useLocation();
   const qc = useQueryClient();
@@ -20,6 +35,8 @@ export function AppLayout() {
   const [shut, setShut] = useState(() => localStorage.getItem("magpie.sidebar") === "shut");
   useEffect(() => localStorage.setItem("magpie.sidebar", shut ? "shut" : "open"), [shut]);
   const path = crumbs(pathname);
+  const subs = sectionOf(pathname)?.pages;
+  const onSettings = sectionOf(pathname) === settingsSection;
   // each page comes in with a short rise (a fade where motion is reduced)
   const main = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -30,18 +47,15 @@ export function AppLayout() {
     );
   }, [pathname]);
   const toggle = (onClick: () => void, label: string) => (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}><PanelLeft /></Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <Tip label={label}>
+      <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}><PanelLeft /></Button>
+    </Tip>
   );
   return (
     <div className="flex h-full">
       {!shut && (
-        <aside className="hidden w-[184px] shrink-0 border-r-[.5px] border-border bg-background md:block min-[860px]:w-[212px]">
-          <Sidebar toggle={toggle(() => setShut(true), "隐藏侧边栏")} />
+        <aside {...vt("side")} className="hidden w-[184px] shrink-0 border-r-[.5px] border-border bg-background md:block min-[860px]:w-[212px]">
+          <Sidebar toggle={<span {...vt("side-toggle")} className="flex">{toggle(() => navMorph(() => setShut(true)), "隐藏侧边栏")}</span>} />
         </aside>
       )}
       <Sheet open={drawer} onOpenChange={setDrawer}>
@@ -52,10 +66,17 @@ export function AppLayout() {
         </SheetContent>
       </Sheet>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[46px] shrink-0 items-center gap-2 pr-2.5 pl-3 md:pl-5">
+        <header className={cn("relative flex h-[46px] shrink-0 items-center gap-2 pr-2.5 pl-3", shut ? "md:pl-2.5" : "md:pl-5")}>
           <span className="md:hidden">{toggle(() => setDrawer(true), "显示侧边栏")}</span>
-          {shut && <span className="max-md:hidden">{toggle(() => setShut(false), "显示侧边栏")}</span>}
-          <h1 className="flex min-w-0 flex-1 items-baseline gap-[7px] overflow-hidden text-crumb whitespace-nowrap">
+          {shut && (
+            <span className="flex items-center gap-2 max-md:hidden">
+              <span {...vt("side-toggle")} className="flex">{toggle(() => navMorph(() => setShut(false)), "显示侧边栏")}</span>
+              <Brand />
+            </span>
+          )}
+          {/* the page's name; with the pages across the bar, for assistive
+              technology only */}
+          <h1 className={cn("flex min-w-0 flex-1 items-baseline gap-[7px] overflow-hidden text-crumb whitespace-nowrap", shut && "md:sr-only")}>
             {path.map((c, i) =>
               i < path.length - 1 ? (
                 <span key={c} className="flex items-baseline gap-[7px] text-muted-foreground">
@@ -67,17 +88,34 @@ export function AppLayout() {
               ),
             )}
           </h1>
-          <Tooltip>
-            <TooltipTrigger asChild>
+          {shut && (
+            <>
+              <span className="flex-1 max-md:hidden" />
+              <TopNav className="absolute left-1/2 -translate-x-1/2 max-md:hidden" />
+            </>
+          )}
+          <div {...vt("actions")} className="flex shrink-0 items-center gap-1">
+            <Tip label="刷新">
               <Button variant="ghost" size="icon" aria-label="刷新" onClick={() => qc.invalidateQueries()}>
                 <RotateCw />
               </Button>
-            </TooltipTrigger>
-            <TooltipContent>刷新</TooltipContent>
-          </Tooltip>
-          <AccountMenu />
+            </Tip>
+            {shut && (
+              <Tip label="设置">
+                <Button asChild variant="ghost" size="icon" className={cn("max-md:hidden", onSettings && "bg-mark-fill text-foreground shadow-thumb hover:bg-mark-fill")}>
+                  <NavLink to={settingsSection.to} aria-label="设置" {...vt("nav-settings")}><Settings /></NavLink>
+                </Button>
+              </Tip>
+            )}
+            <AccountMenu />
+          </div>
         </header>
-        <main ref={main} className="flex min-h-0 flex-1 flex-col">
+        {shut && subs && (
+          <div className="max-md:hidden">
+            <SubTabs pages={subs} />
+          </div>
+        )}
+        <main ref={main} {...vt("page")} className="flex min-h-0 flex-1 flex-col">
           <Outlet />
         </main>
       </div>

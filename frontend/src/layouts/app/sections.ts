@@ -58,11 +58,16 @@ const under = (path: string, to: string) => path === to || path.startsWith(`${to
 // crumbs is where path is, as the top bar names it: the group, the page
 // and, under a page with pages of its own, the one shown
 export function crumbs(path: string): string[] {
-  const s = all.find((x) => under(path, x.to));
+  const s = sectionOf(path);
   if (!s) return ["magpie"];
   const page = s.pages?.find((p) => (p.end ? path === p.to : under(path, p.to))) ?? s.views?.find((p) => under(path, p.to));
   if (s === settingsSection) return ["设置", page?.label ?? "常规"];
   return page ? [s.group, s.label, page.label] : [s.group, s.label];
+}
+
+// sectionOf is the page path is on, or under
+export function sectionOf(path: string): Section | undefined {
+  return all.find((x) => under(path, x.to));
 }
 
 export function isCurrent(path: string, p: Page) {

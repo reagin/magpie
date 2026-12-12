@@ -3,11 +3,12 @@ import { Plus, Waypoints } from "lucide-react";
 import { toast } from "sonner";
 import { arrangeGroups, deleteGroup, saveGroup, setGroupDefaults, setGroupsFound, type Group, type GroupDefaults, type GroupDraft } from "@/api/groups.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { List } from "@/components/list";
-import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
+import { List, ListSkeleton } from "@/components/list";
+import { RegionEmpty, RegionError } from "@/components/region-state";
 import { ChoiceField, SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
 import { SortableList } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
+import { useArrive } from "@/hooks/use-arrive";
 import { GroupDialog } from "./group-dialog";
 import { GroupRow } from "./group-row";
 import { useGroupChange, useGroups } from "./use-groups";
@@ -32,6 +33,7 @@ export function GroupsPage() {
   const groups = useMemo(() => (q.data?.groups ?? []).filter((g) => !g.hidden), [q.data]);
   const byID = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const ids = useMemo(() => groups.map((g) => g.id), [groups]);
+  const arrive = useArrive(q.isSuccess ? ids : null);
   const def = q.data?.defaults;
   const on = groups.filter((g) => !g.disabled).length;
 
@@ -48,7 +50,7 @@ export function GroupsPage() {
         <Button onClick={() => setAdding(true)}><Plus />新建组</Button>
       </div>
       {q.isPending ? (
-        <RegionLoading />
+        <ListSkeleton rows={3} />
       ) : q.isError ? (
         <RegionError title="读取路由组失败" error={q.error} />
       ) : (
@@ -59,6 +61,7 @@ export function GroupsPage() {
             <SortableList
               className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
               ids={ids}
+              arrive={arrive}
               itemLabel={(id) => byID.get(id)?.name ?? id}
               onReorder={(order) => arrange.mutate(order)}
               renderItem={(id, handle) => {

@@ -4,10 +4,11 @@ import { toast } from "sonner";
 import { arrangeMCP, changeMCP, saveMCP, type MCPServer } from "@/api/mcp.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
-import { List, RowEditor } from "@/components/list";
-import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
+import { List, ListSkeleton, RowEditor } from "@/components/list";
+import { RegionEmpty, RegionError } from "@/components/region-state";
 import { SortableList, type Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
+import { useArrive } from "@/hooks/use-arrive";
 import { useSettings } from "@/hooks/use-settings";
 import { MCPEditor } from "./mcp-editor";
 import { MCPRow } from "./mcp-row";
@@ -49,6 +50,7 @@ export function MCPPage() {
   const servers = q.data?.servers ?? [];
   const byName = useMemo(() => new Map(servers.map((s) => [s.name, s])), [servers]);
   const names = useMemo(() => servers.map((s) => s.name), [servers]);
+  const arrive = useArrive(q.isSuccess ? names : null);
 
   const row = (s: MCPServer, handle?: Handle) => (
     <MCPRow
@@ -66,7 +68,7 @@ export function MCPPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-1 pb-4">
       {q.isPending ? (
-        <RegionLoading />
+        <ListSkeleton rows={3} />
       ) : q.isError ? (
         <RegionError title="读取 MCP 服务器失败" error={q.error} />
       ) : (
@@ -80,6 +82,7 @@ export function MCPPage() {
               <SortableList
                 className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
                 ids={names}
+                arrive={arrive}
                 itemLabel={(n) => n}
                 onReorder={(order) => arrange.mutate(order)}
                 renderItem={(n, handle) => {

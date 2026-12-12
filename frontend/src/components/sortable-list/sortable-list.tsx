@@ -15,18 +15,19 @@ import {
 import { restrictToVerticalAxis, restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useArrive, type Arrive } from "@/hooks/use-arrive";
 import { cn } from "cn";
 
 // Handle wraps what picks the row up: magpie's rows are dragged by their
 // logo (DESIGN.md).
 export type Handle = (child: ReactNode) => ReactNode;
 
-type SortableItemProps = { id: string; children: (handle: Handle, dragging: boolean) => ReactNode; label: string };
+type SortableItemProps = { id: string; children: (handle: Handle, dragging: boolean) => ReactNode; label: string; arrive: (el: HTMLElement | null) => void };
 
 // SortableItem is a row in its place: while it is dragged it stays there
 // faint, moving to where it would land, and its copy follows the pointer
 // above the page (SortableList's overlay).
-function SortableItem({ id, children, label }: SortableItemProps) {
+function SortableItem({ id, children, label, arrive }: SortableItemProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
@@ -47,7 +48,14 @@ function SortableItem({ id, children, label }: SortableItemProps) {
     </button>
   );
   return (
-    <div ref={setNodeRef} style={style} className={cn(isDragging && "opacity-40")}>
+    <div
+      ref={(el) => {
+        setNodeRef(el);
+        arrive(el);
+      }}
+      style={style}
+      className={cn(isDragging && "opacity-40")}
+    >
       {children(handle, isDragging)}
     </div>
   );
@@ -69,10 +77,15 @@ const settle: DropAnimation | null = window.matchMedia("(prefers-reduced-motion:
 // clip it; a scroll region under it scrolls on near its edges. The new
 // order shows at once and goes to onReorder, with the row moved and its new
 // place; it follows ids again when they change, from the server's answer.
-export function SortableList({ ids, onReorder, renderItem, itemLabel, className }: { ids: string[]; onReorder: (ids: string[], moved: { id: string; index: number }) => void; renderItem: (id: string, handle: Handle, dragging: boolean) => ReactNode; itemLabel: (id: string) => string; className?: string }) {
+// A row added after the list was first read eases in (useArrive).
+export function SortableList({ ids, onReorder, renderItem, itemLabel, arrive, className }: { ids: string[]; onReorder: (ids: string[], moved: { id: string; index: number }) => void; renderItem: (id: string, handle: Handle, dragging: boolean) => ReactNode; itemLabel: (id: string) => string; arrive?: Arrive; className?: string }) {
   const [order, setOrder] = useState(ids);
   const [held, setHeld] = useState<string | null>(null);
   useEffect(() => setOrder(ids), [ids]);
+  // a page whose list gives way to an empty state when it has no rows
+  // gives its own, read with the page; else the ids it is drawn with
+  const own = useArrive(ids);
+  const arriving = arrive ?? own;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -96,7 +109,7 @@ export function SortableList({ ids, onReorder, renderItem, itemLabel, className 
       <SortableContext items={order} strategy={verticalListSortingStrategy}>
         <div className={className}>
           {order.map((id) => (
-            <SortableItem key={id} id={id} label={itemLabel(id)}>
+            <SortableItem key={id} id={id} label={itemLabel(id)} arrive={arriving(id)}>
               {(handle, dragging) => renderItem(id, handle, dragging)}
             </SortableItem>
           ))}

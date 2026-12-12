@@ -229,14 +229,33 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      /* one run only: an endless one at .01ms restarts every few
+         microseconds, so each frame catches it somewhere else and it flickers */
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
 }
 
 /* Motion (DESIGN.md §5). A menu or picker comes out of its button and
-   sinks back toward it. Its curve is the appear token, written out:
-   @theme inline emits no variable to read it by. */
+   sinks back toward it; what is loading shimmers; a row just added
+   eases in. Curves are the tokens,
+   written out: @theme inline emits no variable to read them by. */
+@keyframes skeleton-shift {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+    background-color: var(--pill-hover);
+  }
+}
 @keyframes pop-fade {
   from {
     opacity: 0;
@@ -266,8 +285,70 @@
       pop-fade 0.14s ease-out,
       pop-in 0.24s cubic-bezier(0.23, 1, 0.32, 1);
   }
+  /* what is still loading, in the shape of what will be there */
+  .skeleton {
+    display: block;
+    border-radius: 5px;
+    background: linear-gradient(90deg, var(--pill) 25%, var(--pill-hover) 45%, var(--pill) 65%);
+    background-size: 240% 100%;
+    animation: skeleton-shift 1.4s ease-in-out infinite;
+  }
+  /* a row just added eases in under the rows already there (use-arrive.ts) */
+  .row-in {
+    animation: row-in 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+  }
   .pop[data-state="closed"] {
     pointer-events: none;
     animation: pop-out 0.15s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  }
+}
+
+/* The sidebar and the top bar trade places as one motion (nav-morph.ts):
+   each page's entry flies from one to the other, the sidebar's panel
+   slides out under them, and the page slides as one; two copies of it
+   fading over each other would print every line twice. */
+.nav-morph [data-vt] {
+  view-transition-name: var(--vt);
+}
+::view-transition-group(*) {
+  z-index: 1;
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  inline-size: auto;
+  block-size: auto;
+}
+::view-transition-group(root),
+::view-transition-group(side) {
+  z-index: 0;
+}
+::view-transition-old(page) {
+  display: none;
+}
+::view-transition-new(page) {
+  animation: none;
+}
+/* the bar's icons stay against its end */
+::view-transition-old(actions),
+::view-transition-new(actions) {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+::view-transition-old(side):only-child {
+  animation: side-out 0.32s cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+::view-transition-new(side):only-child {
+  animation: side-in 0.32s cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+@keyframes side-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes side-out {
+  to {
+    transform: translateX(-100%);
   }
 }

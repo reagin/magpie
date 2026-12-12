@@ -5,12 +5,13 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { arrangeProviders, deleteProvider, deleteProviders, setProviderOn, type Provider } from "@/api/providers.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { List } from "@/components/list";
-import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
+import { List, ListSkeleton } from "@/components/list";
+import { RegionEmpty, RegionError } from "@/components/region-state";
 import { SortableList, type Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useArrive } from "@/hooks/use-arrive";
 import { AddPanel } from "./add-panel";
 import { ProviderEditor, blankProvider, type EditorProvider } from "./editor";
 import { PickBar, PickRow } from "./pick-bar";
@@ -43,6 +44,7 @@ export function ProvidersPage() {
   const providers = q.data?.providers ?? [];
   const byID = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
   const ids = useMemo(() => providers.map((p) => p.id), [providers]);
+  const arrive = useArrive(q.isSuccess ? ids : null);
   const needle = query.trim().toLowerCase();
   const filtered = needle ? providers.filter((p) => `${p.name} ${p.id} ${p.host}`.toLowerCase().includes(needle)) : null;
 
@@ -133,7 +135,7 @@ export function ProvidersPage() {
           its rows scrolling inside it; the catalog scrolls the region */}
       <div className={cn("flex min-h-0 flex-1 flex-col px-4 pb-4", (adding || !q.isSuccess) && "gap-2 overflow-y-auto overscroll-contain")}>
         {q.isPending ? (
-          <RegionLoading />
+          <ListSkeleton className={fill} />
         ) : q.isError ? (
           <RegionError title="读取供应商失败" error={q.error} />
         ) : adding ? (
@@ -148,6 +150,7 @@ export function ProvidersPage() {
           <SortableList
             className={cn("divide-y divide-hairline rounded-card border bg-card", fill)}
             ids={ids}
+            arrive={arrive}
             itemLabel={(id) => byID.get(id)?.name ?? id}
             onReorder={(order) => arrange.mutate(order)}
             renderItem={(id, handle) => {

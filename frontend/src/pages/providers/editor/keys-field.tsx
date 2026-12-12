@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { post } from "@/api/client";
 import type { Provider, ProvidersState } from "@/api/providers.api";
 import { CopyButton } from "@/components/copy-button";
+import { useArrive } from "@/hooks/use-arrive";
 import { cn } from "cn";
 import { useProviderChange } from "../use-providers";
 import { EdInput, TextButton } from "./parts";
@@ -65,11 +66,12 @@ export function KeysField({ p }: { p: Provider }) {
   const [replacing, setReplacing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const several = p.keyList.filter((k) => k.on).length > 1;
+  const arrive = useArrive(p.keyList.map((k) => k.id));
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
       {p.keyList.map((k) => (
-        <div key={k.id} className={row} onDoubleClick={(e) => !(e.target as HTMLElement).closest("button, input") && setReplacing(k.id)}>
+        <div key={k.id} ref={arrive(k.id)} className={row} onDoubleClick={(e) => !(e.target as HTMLElement).closest("button, input") && setReplacing(k.id)}>
           <button
             type="button"
             title={k.on ? "停用这个密钥" : "同时启用这个密钥"}

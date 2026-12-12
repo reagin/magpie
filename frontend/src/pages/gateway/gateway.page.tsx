@@ -3,8 +3,8 @@ import { KeyRound, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2 } fro
 import { changeGatewayKey, type GatewayKey } from "@/api/caller-keys.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
-import { List, ListRow, SectionLabel } from "@/components/list";
-import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
+import { List, ListRow, ListSkeleton, SectionLabel } from "@/components/list";
+import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { SortableList, type Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { useArrive } from "@/hooks/use-arrive";
 import { useSettings } from "@/hooks/use-settings";
 import { formatInt, formatMoney, formatTokens } from "@/utils/format";
 import { SecretDialog } from "./secret-dialog";
@@ -92,6 +93,7 @@ export function GatewayPage() {
   const keys = q.data?.keys ?? [];
   const byID = useMemo(() => new Map(keys.map((k) => [k.id, k])), [keys]);
   const ids = useMemo(() => keys.map((k) => k.id), [keys]);
+  const arrive = useArrive(q.isSuccess ? ids : null);
   const sorted = useMemo(() => (sort === "order" ? null : [...keys].sort((a, b) => { const x = value(a, sort), y = value(b, sort); return x < y ? -1 : x > y ? 1 : 0; })), [keys, sort]);
 
   const row = (k: GatewayKey, handle?: Handle) => {
@@ -140,7 +142,7 @@ export function GatewayPage() {
         网关密钥
       </SectionLabel>
       {q.isPending ? (
-        <RegionLoading />
+        <ListSkeleton rows={2} />
       ) : q.isError ? (
         <RegionError title="读取网关密钥失败" error={q.error} />
       ) : keys.length === 0 ? (
@@ -151,6 +153,7 @@ export function GatewayPage() {
         <SortableList
           className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
           ids={ids}
+          arrive={arrive}
           itemLabel={(id) => byID.get(id)?.name ?? id}
           onReorder={(_, m) => change.mutate({ action: "move-key", key: m.id, index: m.index })}
           renderItem={(id, handle) => {

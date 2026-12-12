@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Activity } from "lucide-react";
-import { List } from "@/components/list";
-import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
+import { List, ListSkeleton } from "@/components/list";
+import { RegionEmpty, RegionError } from "@/components/region-state";
 import { formatInt } from "@/utils/format";
 import { RouteRow } from "./route-row";
 import { useTrace } from "./use-trace";
@@ -22,7 +22,7 @@ export function RoutingPage() {
         )}
       </div>
       {loading ? (
-        <RegionLoading />
+        <ListSkeleton />
       ) : error && routes.length === 0 ? (
         <RegionError title="读取路由失败" error={error} />
       ) : routes.length === 0 ? (

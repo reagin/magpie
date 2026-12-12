@@ -29,7 +29,7 @@ func agyContent(c store.Call, add func(input bool, p store.Part) bool) error {
 			return errNoPlace
 		}
 	}
-	order, steps, err := agyStepsIn(path, nil)
+	order, steps, err := agy.StepsIn(path, nil)
 	if err != nil {
 		return err
 	}

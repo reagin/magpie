@@ -4,7 +4,7 @@ import (
 	"log"
 
 	"github.com/yetone/magpie/internal/provider/antigravity"
-	"github.com/yetone/magpie/internal/usage/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 )
 
 // A call agy or the Antigravity app made on its own (with "Only switch
@@ -57,7 +57,7 @@ func (a agySignIns) onOwn(agent, session string) bool {
 	k := agent + "\x00" + session
 	on, ok := a.own[k]
 	if !ok {
-		on = sessions.OnAgyOwnSignIn(agent, session)
+		on = agy.OnOwnSignIn(agent, session)
 		a.own[k] = on
 	}
 	return on

@@ -468,7 +468,7 @@ func FullPasses() int64 { return fullPasses.Load() }
 // allFilesForTitles is allFiles with ZCode's sessions listed from their own
 // rows alone: a name poll needs titles, not every message counted
 // (zcodeFiles joins them for a session's size and last activity).
-func allFilesForTitles() []store.File { return allFilesWith(&allKept[1], zcodeTitleFiles) }
+func allFilesForTitles() []store.File { return allFilesWith(&allKept[1], zcode.TitleFiles) }
 
 func allFilesWith(kept *filesKept, zcode func() []store.File) []store.File {
 	if filesHook != nil {
@@ -476,7 +476,7 @@ func allFilesWith(kept *filesKept, zcode func() []store.File) []store.File {
 	}
 	fullPasses.Add(1)
 	lists := callFileLists(codexFiles())
-	lists = append(lists, openCodeFiles(), pi.Files(), raftFiles(), cindyFiles(), stepcodeFiles(), agyFold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy")), zcode())
+	lists = append(lists, openCodeFiles(), pi.Files(), raftFiles(), cindyFiles(), stepcodeFiles(), agy.Fold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy")), zcode())
 	lists = append(lists, dsh.Files(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
 		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermes.Files(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), agyFiles(),
 		antigravityFiles(), // #2190

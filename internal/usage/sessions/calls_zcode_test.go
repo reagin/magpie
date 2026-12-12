@@ -112,11 +112,11 @@ func TestZCodeGatewayProviderFileRewrittenInOneTick(t *testing.T) {
 		}
 	}
 	write("3499")
-	if !zcodeGateway("mine") {
+	if !zcode.Gateway("mine") {
 		t.Fatal("a provider at the gateway's address was not the gateway's")
 	}
 	write("3498")
-	if zcodeGateway("mine") {
+	if zcode.Gateway("mine") {
 		t.Fatal("a provider moved off the gateway was still read as the gateway's")
 	}
 }

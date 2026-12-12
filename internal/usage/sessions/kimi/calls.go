@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/yetone/magpie/internal/platform/appdir"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CodeDir is Kimi Code's folder: $KIMI_CODE_HOME, else ~/.kimi-code, as

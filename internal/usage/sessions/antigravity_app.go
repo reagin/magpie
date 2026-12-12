@@ -23,7 +23,7 @@ import (
 // mode while it runs. Its messages are encrypted at rest; the figures read
 // here are not. What was said is also written in plain text beside it,
 // brain/<conversation id>/.system_generated/logs/transcript_full.jsonl
-// (agy.Transcript): the steps as agy CLI writes them, user turns,
+// (agy.TranscriptPath): the steps as agy CLI writes them, user turns,
 // replies, tool calls and their results, which the session viewer reads
 // (@yansheng1003 on X: it showed only the title and preview). As Antigravity 2.23.0 on macOS writes them (yygutn's real
 // rows on #2190; the app isn't installed on any machine magpie is tried on):
@@ -115,7 +115,7 @@ func antigravityFilesIn(dir, goos string) []store.File {
 		if !store.Stat(&f) {
 			continue
 		}
-		for _, p := range []string{f.Path + "-wal", agy.Transcript(f.Path)} {
+		for _, p := range []string{f.Path + "-wal", agy.TranscriptPath(f.Path)} {
 			if fi, err := os.Stat(p); err == nil {
 				f.Size += fi.Size()
 				if fi.ModTime().After(f.Mod.Time()) {
@@ -220,7 +220,7 @@ func parseAntigravity(f store.File) *store.State {
 			})
 		}
 	}
-	agyToolUse(s, agy.Transcript(f.Path))
+	agy.ToolUse(s, agy.TranscriptPath(f.Path))
 	return s
 }
 

@@ -154,7 +154,7 @@ func wslT3Agy(h WSLHome) []store.File {
 		if slices.ContainsFunc(own, func(o string) bool { return store.SameDir(d, o) }) {
 			continue // a link to this computer's own, read as this computer's
 		}
-		out = append(out, agyTranscripts(d)...)
+		out = append(out, agy.Transcripts(d)...)
 	}
 	return out
 }

@@ -103,7 +103,7 @@ func readZCodeCalls(f store.File) (*store.CallFile, bool) {
 	}
 	// one reading of ZCode's provider files for the whole session, not one
 	// a message: just after one was written each look reads it whole
-	gateway := zcodeGatewayIDs()
+	gateway := zcode.GatewayIDs()
 	for i, b := range msgs {
 		var m opencode.Message
 		if json.Unmarshal(b, &m) != nil || m.Role != "assistant" || zcode.GatewayIn(gateway, m.ProviderID) || copies[i] {

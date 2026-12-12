@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/yetone/magpie/internal/settings"
-	"time"
 )
 
 var creds = Credentials{User: "admin", Password: "correct horse battery"}

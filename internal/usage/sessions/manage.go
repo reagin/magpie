@@ -620,7 +620,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	// for longer than a minute too
 	if agent == "agy" {
 		// and its subagents' conversations theirs (agyFold)
-		for _, c := range append([]string{id}, agySubIDs(fs)...) {
+		for _, c := range append([]string{id}, agy.SubIDs(fs)...) {
 			if agyHeld(filepath.Join(agy.DataDir(fs), "presence", c+".lock")) {
 				return Trashed{}, store.ErrActive
 			}
@@ -763,7 +763,7 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 		if dir == "" {
 			return nil
 		}
-		for _, c := range append([]string{id}, agySubIDs(fs)...) {
+		for _, c := range append([]string{id}, agy.SubIDs(fs)...) {
 			add(filepath.Join(dir, "brain", c))
 			db := filepath.Join(dir, "conversations", c+".db")
 			for _, p := range []string{db, db + "-wal", db + "-shm", db + "-journal"} {

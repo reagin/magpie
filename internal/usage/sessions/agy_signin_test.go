@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 )
 
 // The calls magpie's record of agy's switches may name (Q_in_Atl on X)
@@ -38,7 +40,7 @@ func TestOnAgyOwnSignIn(t *testing.T) {
 		}
 		kinds[kind]++
 		own := kind == "agy" || kind == "antigravity"
-		if got := OnAgyOwnSignIn(c.Agent, c.Session); got != own {
+		if got := agy.OnOwnSignIn(c.Agent, c.Session); got != own {
 			t.Errorf("%s call of %s (%s): on agy's own sign-in %v, want %v", c.Agent, c.Session, kind, got, own)
 		}
 	}
@@ -49,12 +51,12 @@ func TestOnAgyOwnSignIn(t *testing.T) {
 	}
 	for _, id := range []string{"", ".", "..", "../antigravity-cli", "brain/x", `a\b`} {
 		for _, agent := range []string{"agy", "antigravity"} {
-			if OnAgyOwnSignIn(agent, id) {
+			if agy.OnOwnSignIn(agent, id) {
 				t.Errorf("%s session %q is on agy's own sign-in", agent, id)
 			}
 		}
 	}
-	if OnAgyOwnSignIn("claude", "2b0e6c1a-1d3e-4f6a-9a51-0f1c2d3e4f5a") {
+	if agy.OnOwnSignIn("claude", "2b0e6c1a-1d3e-4f6a-9a51-0f1c2d3e4f5a") {
 		t.Error("another agent's call with an agy conversation's id is on agy's sign-in")
 	}
 }

@@ -264,9 +264,9 @@ func readTranscriptOf(s store.Session, keep func([]byte) bool, add func(bool, st
 	case "kimi":
 		return kimi.Transcript(s.Path, keep, add)
 	case "agy":
-		return agyTranscript(s.Path, keep, add)
+		return agy.Transcript(s.Path, keep, add)
 	case "antigravity":
-		return antigravityTranscriptOf(s.Path, keep, add)
+		return agy.AppTranscript(s.Path, keep, add)
 	case "openmausbot":
 		return ombTranscript(s, add)
 	case "hermes":

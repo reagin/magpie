@@ -77,7 +77,7 @@ func agyCallFiles() []store.File {
 	}
 	var out []store.File
 	for i, d := range agySessionDirs() {
-		fs := agyTranscripts(d)
+		fs := agy.Transcripts(d)
 		if i > 0 {
 			prefix := cindyAgyPrefix(d)
 			for j := range fs {
@@ -87,7 +87,7 @@ func agyCallFiles() []store.File {
 		out = append(out, fs...)
 	}
 	for _, d := range agy.CallOnlyDirs() {
-		out = append(out, agyTranscripts(d)...)
+		out = append(out, agy.Transcripts(d)...)
 	}
 	for i := range out {
 		agy.CallStat(&out[i])
@@ -197,7 +197,7 @@ func readAgyCalls(f store.File) (*store.CallFile, bool) {
 		if len(b) > 0 && len(b) <= store.MaxLine && bytes.Contains(b, agy.Tokens) {
 			var s agy.Step
 			if json.Unmarshal(b, &s) == nil {
-				if c, ok := agyCall(st, s); ok {
+				if c, ok := agy.Call(st, s); ok {
 					if i, seen := at[*s.Step]; seen {
 						st.Calls[i] = c
 					} else {

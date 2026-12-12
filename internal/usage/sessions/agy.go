@@ -96,7 +96,7 @@ func agyFiles() []store.File {
 	// have the same conversation id in several isolated accounts, and one
 	// account's child may name a parent id that exists only in another.
 	for i, dir := range agySessionDirs() {
-		fs := agyFold(agyFilesIn(dir, runtime.GOOS))
+		fs := agy.Fold(agyFilesIn(dir, runtime.GOOS))
 		if i > 0 {
 			prefix := cindyAgyPrefix(dir)
 			for j := range fs {
@@ -118,7 +118,7 @@ func agyFilesIn(dir, goos string) []store.File {
 	if !store.Reads("agy") {
 		return nil
 	}
-	out := agyTranscripts(dir)
+	out := agy.Transcripts(dir)
 	rows := agySummariesOn(dir, goos)
 	if len(out) == 0 && len(rows) == 0 {
 		return nil

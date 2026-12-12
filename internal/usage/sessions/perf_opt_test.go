@@ -250,7 +250,7 @@ func BenchmarkZCodeTranscriptRows(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		cnt := 0
-		if err := zcodeTranscriptRows(zc, "s1", func(bool, store.Part) bool { cnt++; return true }); err != nil || cnt != msgs*2 {
+		if err := zcode.TranscriptRows(zc, "s1", func(bool, store.Part) bool { cnt++; return true }); err != nil || cnt != msgs*2 {
 			b.Fatalf("cnt=%d err=%v", cnt, err)
 		}
 	}

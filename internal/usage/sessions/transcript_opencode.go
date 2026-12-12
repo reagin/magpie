@@ -32,7 +32,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 		// the listing's join counts every message of every session, and
 		// took ~20s on a large database (zcode/titles.go): a transcript
 		// needs the one session's rows
-		f, ok := zcodeFileOf(s)
+		f, ok := zcode.FileOf(s)
 		if ok {
 			files = []store.File{f}
 		}
@@ -51,7 +51,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 		}
 		if agent == "zcode" {
 			if z, ok := f.M().Oc.(zcode.DBStore); ok {
-				return zcodeTranscriptRows(z, s.ID, add)
+				return zcode.TranscriptRows(z, s.ID, add)
 			}
 			return store.ErrNoTranscript
 		}

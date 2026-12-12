@@ -234,7 +234,7 @@ func TestZCodeTranscriptSkipsOversizedPart(t *testing.T) {
 	}
 }
 
-// TestZCodeFileOfDoesNotJoin guards the reason zcodeFileOf exists: the
+// TestZCodeFileOfDoesNotJoin guards the reason zcode.FileOf exists: the
 // listing's join counts every message of every session, and took ~20s on a
 // large database (zcode/titles.go). A transcript must not pay it, so with
 // the message table out of the join's reach the store is still found.
@@ -249,7 +249,7 @@ func TestZCodeFileOfDoesNotJoin(t *testing.T) {
 	store.Mu.Unlock()
 	zcWriteRows(t, zcode.DB(), `ALTER TABLE message RENAME TO message_moved`)
 	store.Mu.Lock()
-	f, ok := zcodeFileOf(s)
+	f, ok := zcode.FileOf(s)
 	store.Mu.Unlock()
 	if !ok {
 		t.Fatal("zcodeFileOf found no store for a listed session")
@@ -289,7 +289,7 @@ func zcWriteRows(t *testing.T, path string, qs ...string) {
 	}
 }
 
-// TestZCodeFileOfOnlyItsDB holds zcodeFileOf to ZCode's own database: a
+// TestZCodeFileOfOnlyItsDB holds zcode.FileOf to ZCode's own database: a
 // session whose path names another file is not opened, and one gone from
 // the database has no transcript.
 func TestZCodeFileOfOnlyItsDB(t *testing.T) {
@@ -304,7 +304,7 @@ func TestZCodeFileOfOnlyItsDB(t *testing.T) {
 	t.Cleanup(store.CloseDBs)
 	for name, c := range map[string]store.Session{"elsewhere": elsewhere, "gone": gone} {
 		store.Mu.Lock()
-		_, ok := zcodeFileOf(c)
+		_, ok := zcode.FileOf(c)
 		store.Mu.Unlock()
 		if ok {
 			t.Fatalf("zcodeFileOf opened the %s session %q", name, c.Path)

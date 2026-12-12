@@ -1,8 +1,9 @@
 package dsh
 
 import (
-	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"strings"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Served is the model the vendor's own reply named, "" when the file does

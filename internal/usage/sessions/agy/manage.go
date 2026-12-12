@@ -2,6 +2,7 @@ package agy
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -25,4 +26,15 @@ func DataDir(fs []store.File) string {
 		return d
 	}
 	return ""
+}
+
+// SubIDs are the conversations agyFold filed under a session's files.
+func SubIDs(fs []store.File) []string {
+	var out []string
+	for _, f := range fs {
+		if !f.Main && store.SafeID.MatchString(f.M().SID) && !slices.Contains(out, f.M().SID) {
+			out = append(out, f.M().SID)
+		}
+	}
+	return out
 }

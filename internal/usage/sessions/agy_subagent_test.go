@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -209,7 +210,7 @@ func TestAgyFoldCycle(t *testing.T) {
 		f.W().Agy = &store.AgySummary{Parent: parent}
 		return f
 	}
-	fs := agyFold([]store.File{row(agyChild, agyGrandchild), row(agyGrandchild, agyChild), row(agyOrphan, agyOrphan)})
+	fs := agy.Fold([]store.File{row(agyChild, agyGrandchild), row(agyGrandchild, agyChild), row(agyOrphan, agyOrphan)})
 	for _, f := range fs {
 		if !f.Main || f.Key == "" || f.M().SID != "" {
 			t.Fatalf("folded %+v", f)

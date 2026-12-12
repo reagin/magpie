@@ -3,6 +3,7 @@ package agy
 import (
 	"cmp"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -31,12 +32,12 @@ func Conversations() string {
 	return filepath.Join(AppDir(), "conversations")
 }
 
-// Transcript is the plain-text transcript of the conversation
+// TranscriptPath is the plain-text transcript of the conversation
 // whose database is db: brain/<id>/.system_generated/logs/transcript_full.jsonl
 // in the same data folder (stable's, Insiders' or a WSL distro's), as
 // Antigravity 2.30 writes it. Its size and time are the session file's
 // too (antigravityFilesIn), so a step it adds reads the session again.
-func Transcript(db string) string {
+func TranscriptPath(db string) string {
 	id := strings.TrimSuffix(filepath.Base(db), ".db")
 	return filepath.Join(filepath.Dir(filepath.Dir(db)), "brain", id, ".system_generated", "logs", "transcript_full.jsonl")
 }
@@ -346,4 +347,43 @@ func CallID(session string, c AppCall) string {
 		store = "insiders-"
 	}
 	return "antigravity:" + store + "response:" + c.Response
+}
+
+// AppTranscript reads the conversation whose database is db from
+// its transcript, as agy's; ErrNoTranscript when the app wrote none.
+func AppTranscript(db string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
+	p := TranscriptPath(db)
+	if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
+		return store.ErrNoTranscript
+	}
+	return Transcript(p, keep, add)
+}
+
+// ToolUse counts the tools and skills of the transcript at path (the
+// app's own, as agy writes it: its language server is agy's) on s: each
+// model step's tool calls and the skills they read (agy.Tools), and the
+// skills a prompt calls up (agy.AskedSkills). A step written again counts
+// once. No transcript (an app before 2.30) counts none.
+func ToolUse(s *store.State, path string) {
+	seen := map[int]bool{}
+	store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+		var l Line
+		if json.Unmarshal(b, &l) != nil || l.Step == nil || seen[*l.Step] {
+			return true
+		}
+		at, err := time.Parse(time.RFC3339Nano, l.CreatedAt)
+		if err != nil {
+			return true
+		}
+		seen[*l.Step] = true
+		switch {
+		case l.Source == "USER_EXPLICIT" && l.Type == "USER_INPUT":
+			for _, k := range AskedSkills(l.Content) {
+				s.Tool(at, "", k)
+			}
+		case l.Source == "MODEL" && l.Type == "PLANNER_RESPONSE":
+			Tools(s, at, l)
+		}
+		return true
+	})
 }

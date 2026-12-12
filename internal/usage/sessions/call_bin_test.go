@@ -39,10 +39,10 @@ func TestCallBinStructFieldCounts(t *testing.T) {
 		reflect.TypeFor[store.ClaudeUsageVersion](): 3,
 		reflect.TypeFor[store.ClaudeToolUsage]():    5,
 		reflect.TypeFor[store.ClaudeToolVersion]():  2,
-		reflect.TypeFor[cxRun]():                    22,
-		reflect.TypeFor[cxContext]():                5,
-		reflect.TypeFor[cxOpen]():                   5,
-		reflect.TypeFor[cxCallTiming]():             3,
+		reflect.TypeFor[store.CodexRun]():           22,
+		reflect.TypeFor[store.CodexContext]():       5,
+		reflect.TypeFor[store.CodexOpen]():          5,
+		reflect.TypeFor[store.CodexCallTiming]():    3,
 		reflect.TypeFor[store.CodexUsageState]():    19,
 		reflect.TypeFor[store.CodexContribution]():  15,
 		reflect.TypeFor[store.CodexInterval]():      7,
@@ -191,7 +191,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 		t.Fatal("forged callFrame decoded")
 	}
 
-	// callRevisions round-trip (both Claude window and Codex cxRun).
+	// callRevisions round-trip (both Claude window and Codex store.CodexRun).
 	uv := store.ClaudeUsageVersion{At: tUTC, Model: "claude-opus-4", Tokens: store.Tokens{Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, CacheWrite1h: 5}}
 	rev := callRevisions{
 		Off: 2048, ContentHash: "deadbeef", CompactMs: 77, CXVersion: codex.WindowVersion,
@@ -206,15 +206,15 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 			}},
 			{Key: "k-nil", M: nil},
 		},
-		CX: &cxRun{
+		CX: &store.CodexRun{
 			Meta: true, Session: "s1", ThreadID: "th1", Cwd: "/c", Model: "gpt-5", Effort: "high",
 			Turn: "t1", Upstream: "u", AccountID: "a", UserID: "usr",
 			Usage:    sampleCodexUsageState(),
-			Contexts: map[string]cxContext{"ctx": {Model: "m", Effort: "e", Cwd: "/d", Upstream: "up", LastIn: tUTC}},
-			Turns:    map[string]cxOpen{"t1": {N: 2, First: 1, Duration: 300, FirstToken: 40, Complete: true}},
+			Contexts: map[string]store.CodexContext{"ctx": {Model: "m", Effort: "e", Cwd: "/d", Upstream: "up", LastIn: tUTC}},
+			Turns:    map[string]store.CodexOpen{"t1": {N: 2, First: 1, Duration: 300, FirstToken: 40, Complete: true}},
 			LastIn:   tUTC, LastCall: tTZ, Answering: true, AskedAt: tUTC, Answered: tTZ,
 			AskedTurn: "t1", LastEnd: 4096,
-			Timings:   []cxCallTiming{{Input: tUTC, Previous: -1, End: tTZ}},
+			Timings:   []store.CodexCallTiming{{Input: tUTC, Previous: -1, End: tTZ}},
 			LastIndex: 9,
 		},
 	}

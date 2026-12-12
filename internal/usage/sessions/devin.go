@@ -85,7 +85,7 @@ func parseDevin(f store.File) *store.State {
 		return s
 	}
 	s.Cwd, s.Own().Named = cwd, store.Title(named)
-	st := &callFile{Agent: "devin", Session: s.ID}
+	st := &store.CallFile{Agent: "devin", Session: s.ID}
 	counted := map[string]bool{} // the request_ids whose tokens are in
 	devin.Each(msgs, func(m devin.Chat, raw []byte) bool {
 		at := m.At()
@@ -135,7 +135,7 @@ func devinTranscript(path string, add func(bool, store.Part) bool) error {
 			if strings.TrimSpace(text) == "" {
 				return true
 			}
-			p := textPart("user", text)
+			p := store.TextPart("user", text)
 			if !m.Metadata.UserInput {
 				p.Kind = "context"
 			}
@@ -143,14 +143,14 @@ func devinTranscript(path string, add func(bool, store.Part) bool) error {
 		case "assistant":
 			model, _ := providerdevin.ModelEffort(m.Metadata.Model)
 			if strings.TrimSpace(text) != "" {
-				p := textPart("assistant", text)
+				p := store.TextPart("assistant", text)
 				p.Model = model
 				if !add(false, p) {
 					return false
 				}
 			}
 			for _, c := range m.Tools {
-				if !add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: c.Name, Text: pretty(c.Args), Model: model}) {
+				if !add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: c.Name, Text: store.Pretty(c.Args), Model: model}) {
 					return false
 				}
 			}

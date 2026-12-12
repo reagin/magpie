@@ -67,18 +67,6 @@ type Line struct {
 	} `json:"payload"`
 }
 
-// Spent is raw usage with the cache taken out of the input: Codex's
-// input_tokens is the whole prompt, what was read from the cache and what
-// was written to it (cache_write_input_tokens, which a newer Codex keeps)
-// among it, so neither is counted twice (#589).
-func Spent(t store.Tokens) store.Tokens {
-	t.Input -= t.CacheRead + t.CacheWrite
-	if t.Input < 0 {
-		t.Input = 0
-	}
-	return t
-}
-
 // SkillReads are the skills a tool call calls up. Codex has no tool for
 // skills: its instructions list each skill's SKILL.md, and the model calls
 // one up by reading that file, through a shell command (exec_command,

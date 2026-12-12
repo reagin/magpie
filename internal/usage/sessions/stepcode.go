@@ -67,7 +67,7 @@ func stepcodeFiles() []store.File { return stepcodeFilesIn(StepCodeDir(), stepco
 // folder it was told to keep them in ("" for none), each child agent's in
 // its lead's.
 func stepcodeFilesIn(dir, sessionDir string) []store.File {
-	if !Reads("stepcode") {
+	if !store.Reads("stepcode") {
 		return nil
 	}
 	paths, _ := filepath.Glob(filepath.Join(dir, "sessions", "*", "*.jsonl"))
@@ -157,7 +157,7 @@ var stepProvenance = []byte(`"customType":"step.usage_provenance"`)
 // stepcodeTimed gives the call a step.usage_provenance line names the
 // time it took. The line follows its reply's, so the call is one of the
 // last read; one not found (a fork's copied reply, left out) gets none.
-func stepcodeTimed(st *callFile, b []byte) {
+func stepcodeTimed(st *store.CallFile, b []byte) {
 	var l struct {
 		Data struct {
 			UsageEntryID string  `json:"usageEntryId"`
@@ -175,8 +175,8 @@ func stepcodeTimed(st *callFile, b []byte) {
 		}
 		if st.Calls[i].Millis != ms {
 			st.Calls[i].Millis = ms
-			if st.dirty != nil {
-				st.dirty[i] = true
+			if st.Dirty != nil {
+				st.Dirty[i] = true
 			}
 		}
 		return
@@ -189,4 +189,4 @@ func stepcodeTimed(st *callFile, b []byte) {
 // again once it changes. The parse version is not raised for it, which
 // would re-key Usage's requests-v1.bin and have every user read every
 // call shard again for one agent's new field.
-func stepcodeCallsKept(st *callFile) bool { return st.Pi != nil && st.Pi.StepTimes }
+func stepcodeCallsKept(st *store.CallFile) bool { return st.Pi != nil && st.Pi.StepTimes }

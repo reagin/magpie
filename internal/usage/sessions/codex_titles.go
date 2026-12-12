@@ -131,7 +131,7 @@ func codexTitleOf() func(id string) string {
 // CodexTitles reads only the append-only name index. It caches unchanged
 // files and reads newly appended complete lines from the previous offset.
 func CodexTitles(ids []string) map[string]string {
-	if !Reads("codex") {
+	if !store.Reads("codex") {
 		return map[string]string{}
 	}
 	return codexTitlesAt(codexTitleIndexPath(), ids)
@@ -158,7 +158,7 @@ func codexTitlesAt(path string, ids []string) map[string]string {
 // They still count as conflicting recipients of a generated title.
 func CodexTitleRecipients(digests []string) map[string][]codex.TitleApplication {
 	out := map[string][]codex.TitleApplication{}
-	if len(digests) == 0 || !Reads("codex") {
+	if len(digests) == 0 || !store.Reads("codex") {
 		return out
 	}
 	codex.Titles.Lock()

@@ -34,11 +34,11 @@ type ccLine struct {
 		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 		Usage   *struct {
-			Input      int              `json:"input_tokens"`
-			Output     int              `json:"output_tokens"`
-			CacheRead  int              `json:"cache_read_input_tokens"`
-			CacheWrite int              `json:"cache_creation_input_tokens"`
-			Creation   *ccCacheCreation `json:"cache_creation"`
+			Input      int                    `json:"input_tokens"`
+			Output     int                    `json:"output_tokens"`
+			CacheRead  int                    `json:"cache_read_input_tokens"`
+			CacheWrite int                    `json:"cache_creation_input_tokens"`
+			Creation   *store.CCCacheCreation `json:"cache_creation"`
 		} `json:"usage"`
 	} `json:"message"`
 	// a compaction's summary, the first message of what follows it
@@ -65,16 +65,16 @@ func claudeLine(s *store.State, b []byte, main bool) {
 			// a fork subagent's file: the reply before its first prompt
 			// is its parent's, copied
 			s.Own().ForkHead = true
-			s.Saw(tsAt(b, true), main)
+			s.Saw(store.TSAt(b, true), main)
 			return
 		default:
-			s.Saw(tsAt(b, true), main)
+			s.Saw(store.TSAt(b, true), main)
 			return
 		}
 	}
 	m, a := bytes.Index(h, claude.Message), bytes.Index(h, claude.Attach)
 	if a >= 0 && (m < 0 || a < m) {
-		s.Saw(tsAt(b, true), main)
+		s.Saw(store.TSAt(b, true), main)
 		ccWhere(s, b)
 		return
 	}
@@ -91,7 +91,7 @@ func claudeLine(s *store.State, b []byte, main bool) {
 		if o, ok := claude.ScanOuter(b, s.Cwd == "", s.ID == "", wantLink, !s.More().ForkHead); ok {
 			at := o.Ts
 			if !o.HasTS {
-				at = tsAt(b, true)
+				at = store.TSAt(b, true)
 			}
 			s.Saw(at, main)
 			if s.Cwd == "" && o.Cwd != "" {
@@ -108,7 +108,7 @@ func claudeLine(s *store.State, b []byte, main bool) {
 				ccReplyReq(s, at, msg, b, o.ReqID, main)
 			}
 		} else {
-			at := tsAt(b, true)
+			at := store.TSAt(b, true)
 			s.Saw(at, main)
 			ccWhere(s, b)
 			claude.Link(s, h, b, main)
@@ -129,7 +129,7 @@ func claudeLine(s *store.State, b []byte, main bool) {
 		if o, ok := claude.ScanOuter(b, s.Cwd == "", s.ID == "", wantLink, false); ok {
 			at := o.Ts
 			if !o.HasTS {
-				at = tsAt(b, true)
+				at = store.TSAt(b, true)
 			}
 			s.Saw(at, main)
 			if s.Cwd == "" && o.Cwd != "" {
@@ -143,7 +143,7 @@ func claudeLine(s *store.State, b []byte, main bool) {
 				s.Link(o.UUID)
 			}
 		} else {
-			s.Saw(tsAt(b, true), main)
+			s.Saw(store.TSAt(b, true), main)
 			ccWhere(s, b)
 			claude.Link(s, h, b, main)
 		}
@@ -173,7 +173,7 @@ func ccWhere(s *store.State, b []byte) {
 // writes {"type":"relocated","relocatedCwd":…}, while the lines before keep
 // the old cwd. The session is then the new folder's, the last move's.
 func ccRelocated(s *store.State, b []byte, main bool) {
-	s.Saw(tsAt(b, true), main)
+	s.Saw(store.TSAt(b, true), main)
 	if !main {
 		return
 	}
@@ -201,7 +201,7 @@ func ccStale(f store.File, s *store.State) bool {
 
 // strAt is the string after the last key in b.
 func strAt(b, key []byte) string {
-	i := lastIndex(b, key)
+	i := store.LastIndex(b, key)
 	if i < 0 {
 		return ""
 	}
@@ -247,7 +247,7 @@ func ccTools(s *store.State, m *store.ClaudeContribution, at time.Time, b []byte
 			skill = ""
 		}
 		if tool.Name == "Read" {
-			skill = routedSkill(tool.Input.FilePath)
+			skill = store.RoutedSkill(tool.Input.FilePath)
 		}
 		claude.Tool(s, m, at, tool.ID, tool.Name, skill)
 	}
@@ -269,7 +269,7 @@ func ccReplyReq(s *store.State, at time.Time, msg, b []byte, request string, mai
 	m := claude.UsageState(&s.Claude).Message(id, request)
 	defer s.Claude.Finish(m)
 
-	i := lastIndex(b, claude.Usage)
+	i := store.LastIndex(b, claude.Usage)
 	if i < 0 {
 		i = len(b)
 	}
@@ -287,7 +287,7 @@ func ccReplyReq(s *store.State, at time.Time, msg, b []byte, request string, mai
 
 // claudeFull reads a line whole.
 func claudeFull(s *store.State, b []byte, main bool) {
-	at := tsAt(b, true)
+	at := store.TSAt(b, true)
 	s.Saw(at, main)
 	want := s.More().ForkHead || bytes.Contains(b, claude.Assistant) ||
 		main && bytes.Contains(b, claude.User) ||
@@ -341,7 +341,7 @@ func claudeFull(s *store.State, b []byte, main bool) {
 		}
 		if !main && !l.IsMeta && !s.More().TaskRead {
 			// the subagent's task, as ccTask reads it
-			s.Own().Task, s.Own().TaskRead = untagged(claude.Text(l.Message.Content)), true
+			s.Own().Task, s.Own().TaskRead = store.Untagged(claude.Text(l.Message.Content)), true
 		}
 		if main && !l.IsMeta && !l.IsSidechain {
 			p := claude.Prompt(l.Message.Content)
@@ -351,7 +351,7 @@ func claudeFull(s *store.State, b []byte, main bool) {
 			if s.Title == "" {
 				s.Title = p
 				if s.Title == "" && s.More().First == "" {
-					s.Own().First = untagged(claude.Text(l.Message.Content))
+					s.Own().First = store.Untagged(claude.Text(l.Message.Content))
 				}
 			}
 		}
@@ -376,7 +376,7 @@ func claudeFull(s *store.State, b []byte, main bool) {
 						skill = ""
 					}
 					if c.Name == "Read" {
-						skill = routedSkill(c.Input.FilePath)
+						skill = store.RoutedSkill(c.Input.FilePath)
 					}
 					claude.Tool(s, m, at, c.ID, c.Name, skill)
 				}

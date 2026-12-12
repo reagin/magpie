@@ -656,3 +656,15 @@ func (s *CodexUsageState) Count(at time.Time, model string, total, last *CxUsage
 	s.Pending = i + 1
 	return &CodexChange{Index: i, Value: v}
 }
+
+// CodexSpent is raw usage with the cache taken out of the input: Codex's
+// input_tokens is the whole prompt, what was read from the cache and what
+// was written to it (cache_write_input_tokens, which a newer Codex keeps)
+// among it, so neither is counted twice (#589).
+func CodexSpent(t Tokens) Tokens {
+	t.Input -= t.CacheRead + t.CacheWrite
+	if t.Input < 0 {
+		t.Input = 0
+	}
+	return t
+}

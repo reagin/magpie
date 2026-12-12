@@ -90,7 +90,7 @@ func TestGrokBuildTranscriptCommandsAndIncompleteFiles(t *testing.T) {
 		`{"timestamp":1790496000,"method":"_x.ai/session/update","params":{"update":{"sessionUpdate":"hook_execution","event_name":"session_start","runs":[]}}}`,
 		`{"timestamp":1790496010,"method":"_x.ai/session/update","params":{"update":{"sessionUpdate":"turn_completed"}}}`,
 	)
-	if _, err := TranscriptOf(hooks); !errors.Is(err, ErrNoTranscript) {
+	if _, err := TranscriptOf(hooks); !errors.Is(err, store.ErrNoTranscript) {
 		t.Fatalf("incomplete format error = %v, want ErrNoTranscript", err)
 	}
 }

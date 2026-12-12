@@ -144,7 +144,7 @@ func TestGrokDeleteRestore(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(cwd, grokMain, "updates.jsonl.lock"), now, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Delete("grok", grokMain); !errors.Is(err, ErrActive) {
+	if _, err := Delete("grok", grokMain); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("a session just written: %v", err)
 	}
 	if rows, found := grokSearchCount(t, index, grokMain, grokWordMain); rows != 1 || found != 1 {
@@ -238,7 +238,7 @@ func TestGrokDeleteRestore(t *testing.T) {
 	if err := Purge(keys[0]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(TrashDir(), keys[0])); err == nil {
+	if _, err := os.Lstat(filepath.Join(store.TrashDir(), keys[0])); err == nil {
 		t.Fatalf("the trash entry %s is still there", keys[0])
 	}
 	Reset()

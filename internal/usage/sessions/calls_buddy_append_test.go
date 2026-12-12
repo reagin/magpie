@@ -35,15 +35,15 @@ func TestBuddyCallsAppendAndResume(t *testing.T) {
 			write(initial)
 			var mu sync.Mutex
 			var starts []int64
-			scanHook = func(p string, off int64) {
+			store.ScanHook = func(p string, off int64) {
 				if p == path {
 					mu.Lock()
 					starts = append(starts, off)
 					mu.Unlock()
 				}
 			}
-			t.Cleanup(func() { scanHook = nil })
-			read := func() *callFile {
+			t.Cleanup(func() { store.ScanHook = nil })
+			read := func() *store.CallFile {
 				t.Helper()
 				f := store.File{Agent: agent, Path: path, Key: agent + ":44444444-aaaa-4bbb-8ccc-000000000009", Main: true}
 				if !store.Stat(&f) {
@@ -54,7 +54,7 @@ func TestBuddyCallsAppendAndResume(t *testing.T) {
 				mu.Unlock()
 				return readCalls(f)
 			}
-			check := func(st *callFile, want ...int) {
+			check := func(st *store.CallFile, want ...int) {
 				t.Helper()
 				var got []int
 				for _, c := range st.Calls {
@@ -239,15 +239,15 @@ func TestBuddyCallsModelsChangedMidRead(t *testing.T) {
 	if !store.Stat(&f) {
 		t.Fatal("session not listed")
 	}
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if p == path {
 			os.WriteFile(models, []byte(`[{"id":"relay/hy3","vendor":"openai"}]`), 0o600)
 			os.Chtimes(models, pin, pin)
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	readCalls(f)
-	scanHook = nil
+	store.ScanHook = nil
 	appendText(t, path, "{}\n")
 	if !store.Stat(&f) {
 		t.Fatal("session not listed")
@@ -332,7 +332,7 @@ func TestBuddyCallsOldWholeShardReadAgainOnce(t *testing.T) {
 			st := readCalls(f)
 			// what the whole-file reader saved: its calls, the file's size
 			// and time, and nothing to read on from
-			old := &callFile{Agent: st.Agent, Path: st.Path, Session: st.Session, Calls: slices.Clone(st.Calls), Size: st.Size, Mod: st.Mod}
+			old := &store.CallFile{Agent: st.Agent, Path: st.Path, Session: st.Session, Calls: slices.Clone(st.Calls), Size: st.Size, Mod: st.Mod}
 			writeCalls(old, 0, false)
 			resetCalls()
 			if current := callParseVersions[agent]; current != 0 {
@@ -340,14 +340,14 @@ func TestBuddyCallsOldWholeShardReadAgainOnce(t *testing.T) {
 			}
 			var mu sync.Mutex
 			var scans []int64
-			scanHook = func(p string, off int64) {
+			store.ScanHook = func(p string, off int64) {
 				if p == path {
 					mu.Lock()
 					scans = append(scans, off)
 					mu.Unlock()
 				}
 			}
-			t.Cleanup(func() { scanHook = nil })
+			t.Cleanup(func() { store.ScanHook = nil })
 			if got := readCalls(f).Calls; len(got) != 1 || got[0].Input != 100 {
 				t.Fatalf("old shard, file unchanged: %+v", got)
 			}

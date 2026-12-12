@@ -47,7 +47,7 @@ func nextTraceLines(t *testing.T, p string, off int64) ([]string, int64) {
 	}
 	defer f.Close()
 	f.Seek(off, io.SeekStart)
-	b, release := lineReader(f, scanBuffer(f, off))
+	b, release := store.LineReader(f, store.ScanBuffer(f, off))
 	defer release()
 	var out []string
 	var long []byte

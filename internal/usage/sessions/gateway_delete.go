@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/gateway"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Deleting a gateway session (lc on Discord: a Claude Code session seen only
@@ -30,8 +31,8 @@ func DeleteGateway(agent, id string, title string, last time.Time) (Trashed, err
 		return Trashed{}, errors.New("no such session")
 	}
 	now := time.Now()
-	if now.Sub(last) < ActiveWindow {
-		return Trashed{}, ErrActive
+	if now.Sub(last) < store.ActiveWindow {
+		return Trashed{}, store.ErrActive
 	}
 	gateway.Mu.Lock()
 	defer gateway.Mu.Unlock()
@@ -39,7 +40,7 @@ func DeleteGateway(agent, id string, title string, last time.Time) (Trashed, err
 	buckets, _ := filepath.Glob(filepath.Join(gateway.Dir(), "*", hash))
 	t := Trashed{Agent: agent, ID: id, Title: title, Last: last, Deleted: now, Gateway: true, Items: []moved{}}
 	name := now.UTC().Format("20060102T150405.000000000") + "-" + hash[:16]
-	dir := filepath.Join(TrashDir(), gateway.Trash, name)
+	dir := filepath.Join(store.TrashDir(), gateway.Trash, name)
 	t.Key = gateway.Trash + "/" + name
 	if err := os.MkdirAll(filepath.Join(dir, "files"), 0o700); err != nil {
 		return Trashed{}, err
@@ -119,7 +120,7 @@ func restoreGateway(dir string, t Trashed) error {
 // gatewayTrashFiles are the trashed gateway text folders, each with the
 // date it was recorded on ("" when its name isn't one).
 func gatewayTrashFiles() (paths, dates []string) {
-	paths, _ = filepath.Glob(filepath.Join(TrashDir(), gateway.Trash, "*", "files", "*"))
+	paths, _ = filepath.Glob(filepath.Join(store.TrashDir(), gateway.Trash, "*", "files", "*"))
 	for _, p := range paths {
 		d := filepath.Base(p)
 		if _, err := time.Parse(time.DateOnly, d); err != nil {

@@ -1,6 +1,10 @@
 package sessions
 
-import "time"
+import (
+	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+)
 
 // A request page releases expanded Calls after packing them. Retain only a
 // bounded set of transient parser continuations, so the next append can reuse
@@ -10,13 +14,13 @@ var callContinuations = map[string]callContinuation{}
 var callContinuationOrder []string
 
 type callContinuation struct {
-	state callFile
+	state store.CallFile
 	count int
 }
 
 // keepCallContinuation is called with callsMu held. Published continuations
 // are immutable; prepareCalls clones them before applying another append.
-func keepCallContinuation(st *callFile) {
+func keepCallContinuation(st *store.CallFile) {
 	if st.Agent != "codex" && !ccCallAgent(st.Agent) {
 		return
 	}
@@ -32,7 +36,7 @@ func keepCallContinuation(st *callFile) {
 		}
 	}
 	callContinuationOrder = order
-	if !(revisionCandidate{mod: st.Mod, weight: st.revisionWeight(), bounded: st.Claude != nil}).eligible(time.Now()) {
+	if !(revisionCandidate{mod: st.Mod, weight: st.RevisionWeight(), bounded: st.Claude != nil}).eligible(time.Now()) {
 		return
 	}
 	n := len(st.Calls)
@@ -50,13 +54,13 @@ func keepCallContinuation(st *callFile) {
 	}
 	state := *st
 	state.Calls, state.Msgs, state.Began, state.Strs = nil, nil, nil, nil
-	state.dirty = nil
+	state.Dirty = nil
 	callContinuations[st.Path] = callContinuation{state, len(st.Calls)}
 	callContinuationOrder = append(callContinuationOrder, st.Path)
 	trimCallRevisions(time.Now())
 }
 
-func restoreCallContinuation(st *callFile) *callFile {
+func restoreCallContinuation(st *store.CallFile) *store.CallFile {
 	if st == nil {
 		return nil
 	}

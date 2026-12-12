@@ -27,7 +27,7 @@ func TestScanOfASmallFileTakesASmallBuffer(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 	for range scans {
-		if _, err := scanAt(p, 0, nil, func(b []byte, _, _ int64) bool { lines++; return true }); err != nil {
+		if _, err := store.ScanAt(p, 0, nil, func(b []byte, _, _ int64) bool { lines++; return true }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,14 +52,14 @@ func TestScanReadsALineLongerThanItsBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	size := scanBuffer(f, 0)
+	size := store.ScanBuffer(f, 0)
 	f.Close()
 	long := `{"text":"` + strings.Repeat("x", 3*size) + `"}`
 	if err := os.WriteFile(p, []byte(long+"\n{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var got []int
-	if _, err := scanAt(p, 0, nil, func(b []byte, _, _ int64) bool { got = append(got, len(b)); return true }); err != nil {
+	if _, err := store.ScanAt(p, 0, nil, func(b []byte, _, _ int64) bool { got = append(got, len(b)); return true }); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || got[0] != len(long) || got[1] != 2 {
@@ -67,7 +67,7 @@ func TestScanReadsALineLongerThanItsBuffer(t *testing.T) {
 	}
 }
 
-// Every other reader of a session file sizes its buffer as scanAt does:
+// Every other reader of a session file sizes its buffer as store.ScanAt does:
 // the calls readers of MiniMax Code and agy, dsh's packed
 // frames and a search's first look each took 1 MiB per file read (#2776).
 func TestReadersOfASmallFileTakeASmallBuffer(t *testing.T) {
@@ -122,7 +122,7 @@ func scanAllocated(t *testing.T, p string) (uint64, []int) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if _, err := scanAt(p, 0, nil, func(b []byte, _, _ int64) bool { got = append(got, len(b)); return true }); err != nil {
+	if _, err := store.ScanAt(p, 0, nil, func(b []byte, _, _ int64) bool { got = append(got, len(b)); return true }); err != nil {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
@@ -150,10 +150,10 @@ func TestScanGathersALongLineOnce(t *testing.T) {
 	}
 }
 
-// A line past maxLine is stepped over without being gathered first.
+// A line past store.MaxLine is stepped over without being gathered first.
 func TestScanStepsOverATooLongLineUngathered(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "s.jsonl")
-	long := `{"type":"user","data":"` + strings.Repeat("x", maxLine+(4<<20)) + `"}`
+	long := `{"type":"user","data":"` + strings.Repeat("x", store.MaxLine+(4<<20)) + `"}`
 	if err := os.WriteFile(p, []byte(long+"\n{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestScansShareTheirBuffers(t *testing.T) {
 	const scans = 50
 	lines := 0
 	scan := func() {
-		if _, err := scanAt(p, 0, nil, func([]byte, int64, int64) bool { lines++; return true }); err != nil {
+		if _, err := store.ScanAt(p, 0, nil, func([]byte, int64, int64) bool { lines++; return true }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -204,7 +204,7 @@ func TestScansShareTheirBuffers(t *testing.T) {
 // The tests run with a buffer given back filled with garbage: what makes
 // a line kept past its scan fail in them.
 func TestALineKeptPastItsScanIsGarbageInTests(t *testing.T) {
-	r, release := lineReader(bytes.NewReader([]byte("{\"a\":1}\n")), 16<<10)
+	r, release := store.LineReader(bytes.NewReader([]byte("{\"a\":1}\n")), 16<<10)
 	b, err := r.ReadSlice('\n')
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +241,7 @@ func TestScanGathersAPackedLongLineOnce(t *testing.T) {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
-		if _, err := scanAt(p, 0, head, func(b []byte, _, _ int64) bool {
+		if _, err := store.ScanAt(p, 0, head, func(b []byte, _, _ int64) bool {
 			if len(b) > 2 && !bytes.Equal(b, []byte(wanted)) {
 				t.Fatalf("a %d-byte line handed over is not the one written", len(b))
 			}
@@ -270,15 +270,15 @@ func TestScanGathersAPackedLongLineOnce(t *testing.T) {
 
 // Blocks give back what they were given in order, across a block's end.
 func TestBlocksKeepALineInOrder(t *testing.T) {
-	var g blocks
-	defer g.release()
+	var g store.Blocks
+	defer g.Release()
 	var want []byte
 	for i, n := range []int{700 << 10, 900 << 10, 1, 1 << 20, 3} {
 		p := bytes.Repeat([]byte{byte('a' + i)}, n)
-		g.add(p)
+		g.Add(p)
 		want = append(want, p...)
 	}
-	if got := g.appendTo([]byte("x")); !bytes.Equal(got, append([]byte("x"), want...)) || g.n != len(want) {
-		t.Fatalf("blocks gave back %d bytes (n %d), not the %d given", len(got)-1, g.n, len(want))
+	if got := g.AppendTo([]byte("x")); !bytes.Equal(got, append([]byte("x"), want...)) || g.N != len(want) {
+		t.Fatalf("blocks gave back %d bytes (n %d), not the %d given", len(got)-1, g.N, len(want))
 	}
 }

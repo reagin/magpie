@@ -14,8 +14,8 @@ func Apply(s *store.State, change *store.CodexChange) {
 		return
 	}
 	if old := change.Old; old != nil {
-		s.UnuseAt(old.At, old.Model, Spent(old.Usage.Raw()))
+		s.UnuseAt(old.At, old.Model, store.CodexSpent(old.Usage.Raw()))
 	}
 	v := change.Value
-	s.UseAt(v.At, v.Model, Spent(v.Usage.Raw()))
+	s.UseAt(v.At, v.Model, store.CodexSpent(v.Usage.Raw()))
 }

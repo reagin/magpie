@@ -74,7 +74,7 @@ const almaCronTitle = "⏰ Cron:"
 // files change with every write to any chat, so a chat is read again only
 // when its own rows did.
 func almaFiles() []store.File {
-	if !Reads("alma") {
+	if !store.Reads("alma") {
 		return nil
 	}
 	path := almaDB()
@@ -227,7 +227,7 @@ func almaModel(model, providerID string) string {
 // parseAlma reads one chat in a read transaction, a snapshot while Alma
 // writes on.
 func parseAlma(f store.File) *store.State {
-	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: store.MoreOf(store.StateMore{DBRevision: f.M().Rev})}
 	st := f.M().Alma
 	if st == nil {
 		return s
@@ -324,7 +324,7 @@ func parseAlma(f store.File) *store.State {
 						Path     string `json:"path"`
 					}
 					if json.Unmarshal(p.Input, &in) == nil {
-						skill = routedSkill(in.FilePath + in.Path)
+						skill = store.RoutedSkill(in.FilePath + in.Path)
 					}
 				}
 				s.Tool(t, name, skill)

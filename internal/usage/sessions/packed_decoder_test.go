@@ -128,7 +128,7 @@ func allocated(n int, fn func()) uint64 {
 
 func scanPacked(t testing.TB, p string) int {
 	lines := 0
-	if _, err := scanAt(p, 0, nil, func(b []byte, _, _ int64) bool { lines++; return true }); err != nil {
+	if _, err := store.ScanAt(p, 0, nil, func(b []byte, _, _ int64) bool { lines++; return true }); err != nil {
 		t.Fatal(err)
 	}
 	return lines
@@ -206,7 +206,7 @@ func TestPackedScanSameThroughAKeptDecoder(t *testing.T) {
 	}
 	read := func(p string, off int64) ([]string, int64) {
 		var out []string
-		end, err := scanAt(p, off, nil, func(b []byte, _, _ int64) bool { out = append(out, string(b)); return true })
+		end, err := store.ScanAt(p, off, nil, func(b []byte, _, _ int64) bool { out = append(out, string(b)); return true })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -229,7 +229,7 @@ func TestPackedScanSameThroughAKeptDecoder(t *testing.T) {
 	// read on from a line's end, its places those of the lines decompressed
 	all, end := read(big, 0)
 	first, at := []string(nil), int64(0)
-	scanAt(big, 0, nil, func(b []byte, _, e int64) bool { first, at = append(first, string(b)), e; return len(first) < 10 })
+	store.ScanAt(big, 0, nil, func(b []byte, _, e int64) bool { first, at = append(first, string(b)), e; return len(first) < 10 })
 	rest, end2 := read(big, at)
 	if end2 != end || len(first)+len(rest) != len(all) || rest[0] != all[10] {
 		t.Fatalf("read on from %d: %d+%d lines to %d, want %d to %d", at, len(first), len(rest), end2, len(all), end)
@@ -243,7 +243,7 @@ func TestPackedScanSameThroughAKeptDecoder(t *testing.T) {
 			defer wg.Done()
 			for _, p := range []string{big, small, big} {
 				n := 0
-				scanAt(p, 0, nil, func([]byte, int64, int64) bool { n++; return true })
+				store.ScanAt(p, 0, nil, func([]byte, int64, int64) bool { n++; return true })
 				if want := len(whole(p)); n != want {
 					errs <- fmt.Sprintf("reader %d: %s: %d lines, want %d", g, filepath.Base(p), n, want)
 				}
@@ -298,12 +298,12 @@ func TestUnchangedPackedNotReadAgain(t *testing.T) {
 		zs = append(zs, pack(t, p, false))
 	}
 	c := &readCounter{n: map[string]int{}}
-	scanHook = func(p string, _ int64) {
+	store.ScanHook = func(p string, _ int64) {
 		if store.Packed(p) {
 			c.saw(p)
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	round := func() (int, int) {
 		ss := List(0)
 		srcs := CallSources()

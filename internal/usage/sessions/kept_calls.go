@@ -119,7 +119,7 @@ func keptMonthFiles() []keptListed {
 	}
 	var out []keptListed
 	for _, a := range agents {
-		if !a.IsDir() || !keptAgent.MatchString(a.Name()) || !Reads(a.Name()) {
+		if !a.IsDir() || !keptAgent.MatchString(a.Name()) || !store.Reads(a.Name()) {
 			continue
 		}
 		months, _ := os.ReadDir(filepath.Join(root, a.Name()))

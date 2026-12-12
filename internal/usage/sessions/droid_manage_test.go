@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func ageTree(root string) {
@@ -52,7 +54,7 @@ func TestDroidDeleteRestore(t *testing.T) {
 	// one being written to is left alone
 	now := time.Now()
 	os.Chtimes(mine[3], now, now)
-	if _, err := Delete("droid", droidMain); !errors.Is(err, ErrActive) {
+	if _, err := Delete("droid", droidMain); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("a session just written: %v", err)
 	}
 	ageTree(home)

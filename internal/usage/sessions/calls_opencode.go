@@ -25,7 +25,7 @@ import (
 
 // openCodeCallFiles are OpenCode's sessions as call sources.
 func openCodeCallFiles() []store.File {
-	if !Reads("opencode") {
+	if !store.Reads("opencode") {
 		return nil
 	}
 	path := opencode.DB()
@@ -53,8 +53,8 @@ func openCodeCallFiles() []store.File {
 
 // readOpenCodeCalls reads a session's calls whole: a message's tokens are
 // written in place as its reply goes on, so there is no reading on.
-func readOpenCodeCalls(f store.File) (*callFile, bool) {
-	st := &callFile{Agent: f.Agent, Path: f.Path, Session: strings.TrimPrefix(f.Key, f.Agent+":")}
+func readOpenCodeCalls(f store.File) (*store.CallFile, bool) {
+	st := &store.CallFile{Agent: f.Agent, Path: f.Path, Session: strings.TrimPrefix(f.Key, f.Agent+":")}
 	var info store.OcInfo
 	var msgs [][]byte
 	if strings.HasSuffix(f.Path, ".json") && store.FileExists(f.Path) {
@@ -107,7 +107,7 @@ func readOpenCodeCalls(f store.File) (*callFile, bool) {
 // ocCall is an assistant message as a call: its tokens as Codex's are told,
 // the output with the reasoning in it; one that ended in an error with no
 // tokens is a failed call, unless it was only stopped.
-func ocCall(st *callFile, m opencode.Message, dir string) (store.Call, bool) {
+func ocCall(st *store.CallFile, m opencode.Message, dir string) (store.Call, bool) {
 	created, done := store.UnixMilli(m.Time.Created), store.UnixMilli(m.Time.Completed)
 	at := done
 	if at.IsZero() {
@@ -116,15 +116,15 @@ func ocCall(st *callFile, m opencode.Message, dir string) (store.Call, bool) {
 	if at.IsZero() {
 		return store.Call{}, false
 	}
-	c := store.Call{Time: at, Agent: "opencode", Session: st.Session, Model: st.str(m.ModelID), Upstream: st.str(m.ProviderID),
-		Cwd: st.str(dir), File: st.Path, Msg: m.ID}
+	c := store.Call{Time: at, Agent: "opencode", Session: st.Session, Model: st.Str(m.ModelID), Upstream: st.Str(m.ProviderID),
+		Cwd: st.Str(dir), File: st.Path, Msg: m.ID}
 	if m.Path != nil && m.Path.Cwd != "" {
-		c.Cwd = st.str(m.Path.Cwd)
+		c.Cwd = st.Str(m.Path.Cwd)
 	}
 	// the effort picked for the prompt in OpenCode's model menu, which each
 	// of its replies carries; "default" is none picked (#680)
 	if m.Variant != "" && m.Variant != "default" {
-		c.Effort = st.str(m.Variant)
+		c.Effort = st.Str(m.Variant)
 	}
 	if !done.IsZero() && !created.IsZero() && done.After(created) {
 		c.Millis = done.Sub(created).Milliseconds()
@@ -148,6 +148,6 @@ func ocCall(st *callFile, m opencode.Message, dir string) (store.Call, bool) {
 	if kind == "" || kind == "MessageAbortedError" || kind == "aborted" {
 		return store.Call{}, false
 	}
-	c.Error, c.ErrorText = st.str(kind), firstChars(text, 400)
+	c.Error, c.ErrorText = st.Str(kind), firstChars(text, 400)
 	return c, true
 }

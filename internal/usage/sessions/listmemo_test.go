@@ -60,8 +60,8 @@ func TestDroidListingReadsOnlyChangedTranscripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &readCounter{n: map[string]int{}}
-	scanHook = func(p string, _ int64) { c.saw(p) }
-	t.Cleanup(func() { scanHook = nil })
+	store.ScanHook = func(p string, _ int64) { c.saw(p) }
+	t.Cleanup(func() { store.ScanHook = nil })
 
 	fs := droidFiles()
 	if n := c.take(); n[sub] != 1 || n[half] != 1 || len(n) < 3 {

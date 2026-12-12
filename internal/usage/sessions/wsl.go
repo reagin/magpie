@@ -227,7 +227,7 @@ var (
 	wslFirstWait = 3 * time.Second
 )
 
-func wslListPath() string { return filepath.Join(filepath.Dir(CachePath()), "sessions-wsl.json") }
+func wslListPath() string { return filepath.Join(filepath.Dir(store.CachePath()), "sessions-wsl.json") }
 
 // wslFiles are the session files of the given agents in the WSL distros,
 // as last listed; a listing is started behind when the last is older than
@@ -240,7 +240,7 @@ func wslFiles(agents ...string) []store.File { return wslFilesAs(false, agents..
 func wslCallFiles(agents ...string) []store.File { return wslFilesAs(true, agents...) }
 
 func wslFilesAs(calls bool, agents ...string) []store.File {
-	agents = slices.DeleteFunc(slices.Clone(agents), func(a string) bool { return !Reads(a) })
+	agents = slices.DeleteFunc(slices.Clone(agents), func(a string) bool { return !store.Reads(a) })
 	if len(agents) == 0 || !wslLooking() {
 		return nil
 	}

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A trashed session is erased for good only when asked (#487): its folder
@@ -21,7 +23,7 @@ func TestPurgeOne(t *testing.T) {
 	if err := Purge(cc.Key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(TrashDir(), cc.Key)); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(store.TrashDir(), cc.Key)); !os.IsNotExist(err) {
 		t.Fatalf("the trashed folder is still there: %v", err)
 	}
 	if tr := Trash(); len(tr) != 1 || tr[0].Key != cx.Key {
@@ -65,7 +67,7 @@ func TestPurgeAll(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(claude, "projects", "-work-app", "22222222-2222-3333-4444-555555555555.jsonl")); err != nil {
 		t.Fatal("a session not in the trash was erased")
 	}
-	if _, err := os.Stat(TrashDir()); err != nil {
+	if _, err := os.Stat(store.TrashDir()); err != nil {
 		t.Fatal("the trash folder itself was removed")
 	}
 }
@@ -78,10 +80,10 @@ func TestPurgeRefusesOutOfTrash(t *testing.T) {
 	keep := filepath.Join(outside, "keep", "x")
 	os.MkdirAll(keep, 0o755)
 	os.WriteFile(filepath.Join(keep, manifest), []byte("{}"), 0o644)
-	os.MkdirAll(filepath.Join(TrashDir(), "claude"), 0o755)
-	os.Symlink(filepath.Join(outside, "keep"), filepath.Join(TrashDir(), "codex"))
-	os.Symlink(keep, filepath.Join(TrashDir(), "claude", "linked"))
-	os.MkdirAll(filepath.Join(TrashDir(), "claude", "nonote"), 0o755)
+	os.MkdirAll(filepath.Join(store.TrashDir(), "claude"), 0o755)
+	os.Symlink(filepath.Join(outside, "keep"), filepath.Join(store.TrashDir(), "codex"))
+	os.Symlink(keep, filepath.Join(store.TrashDir(), "claude", "linked"))
+	os.MkdirAll(filepath.Join(store.TrashDir(), "claude", "nonote"), 0o755)
 	for _, key := range []string{
 		"", "claude", "claude/", "claude/..", "claude/.", "claude/../../x", "../claude/x", "claude/a/b", `claude/a\b`,
 		"opencode/x", "/etc/passwd", "claude/nope",
@@ -96,7 +98,7 @@ func TestPurgeRefusesOutOfTrash(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(keep, manifest)); err != nil {
 		t.Fatal("erased a folder out of the trash")
 	}
-	if _, err := os.Stat(filepath.Join(TrashDir(), "claude", "nonote")); err != nil {
+	if _, err := os.Stat(filepath.Join(store.TrashDir(), "claude", "nonote")); err != nil {
 		t.Fatal("erased a folder with no note")
 	}
 }

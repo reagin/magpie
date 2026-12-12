@@ -173,7 +173,7 @@ func TestCacheJSONReadThenBinary(t *testing.T) {
 // savedIndex is the index on disk as it was saved, every file in it.
 func savedIndex(t *testing.T) cacheFile {
 	t.Helper()
-	b, err := os.ReadFile(CachePath())
+	b, err := os.ReadFile(store.CachePath())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestCacheJSONRewrittenOnStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(CachePath(), b, 0o644); err != nil {
+	if err := os.WriteFile(store.CachePath(), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	Reset()

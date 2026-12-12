@@ -45,7 +45,7 @@ func ClineSessionDir() string {
 }
 
 func clineFiles() []store.File {
-	if !Reads("cline") {
+	if !store.Reads("cline") {
 		return nil
 	}
 	paths, _ := filepath.Glob(filepath.Join(ClineSessionDir(), "*", "*.messages.json"))
@@ -236,7 +236,7 @@ func clineTitle(s *store.State, prompt string) {
 	}
 	t := strings.TrimSpace(clineInput.ReplaceAllString(clineNotice.ReplaceAllString(prompt, " "), " "))
 	if strings.HasPrefix(t, "<") {
-		s.Own().First = untagged(t)
+		s.Own().First = store.Untagged(t)
 	} else {
 		s.Title = store.Title(t)
 	}

@@ -77,10 +77,10 @@ func TestCallsDoNotInflateSessionIndex(t *testing.T) {
 		t.Fatal("session list loaded request details")
 	}
 	Saved()
-	before, _ := os.ReadFile(CachePath())
+	before, _ := os.ReadFile(store.CachePath())
 	Calls(time.Time{})
 	Saved()
-	after, _ := os.ReadFile(CachePath())
+	after, _ := os.ReadFile(store.CachePath())
 	if store.Cache[path] != kept || !reflect.DeepEqual(before, after) {
 		t.Fatal("request scan rewrote the summary index")
 	}

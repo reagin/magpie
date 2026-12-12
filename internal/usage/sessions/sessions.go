@@ -13,14 +13,11 @@ package sessions
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"errors"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
-	pathpkg "path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -55,15 +52,8 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
-// ccCacheCreation is Claude Code's cache writes split by how long they are
-// kept.
-type ccCacheCreation struct {
-	Ephemeral5m int `json:"ephemeral_5m_input_tokens"`
-	Ephemeral1h int `json:"ephemeral_1h_input_tokens"`
-}
-
 // ccTokens is a Claude Code message's usage, its 1-hour cache writes apart.
-func ccTokens(in, out, read, write int, c *ccCacheCreation) store.Tokens {
+func ccTokens(in, out, read, write int, c *store.CCCacheCreation) store.Tokens {
 	t := store.Tokens{Input: in, Output: out, CacheRead: read, CacheWrite: write}
 	if c != nil {
 		t.CacheWrite = max(t.CacheWrite, c.Ephemeral5m+c.Ephemeral1h)
@@ -89,33 +79,6 @@ const Limit = 200
 // a computer has. Limit stays what it is because traceRecentFiles sizes
 // gateway attribution by it.
 const All = 5000
-
-// moreOf is m to embed in a state: nil when it holds nothing.
-func moreOf(m store.StateMore) *store.StateMore {
-	if m.Zero() {
-		return nil
-	}
-	return &m
-}
-
-// routedSkill is the skill a read of path calls up through magpie's
-// skill router (library's skill_router.go): an agent given magpie-skills
-// (or the name the user gave it) reads a skill's SKILL.md under
-// magpie-skills/.skills/<name>/ with its file tool, not its Skill tool.
-// "" for any other path.
-func routedSkill(path string) string {
-	p := strings.ReplaceAll(path, `\`, "/")
-	rest, ok := strings.CutSuffix(p, "/SKILL.md")
-	if !ok {
-		return ""
-	}
-	dir, name := pathpkg.Split(rest)
-	entry, ok := strings.CutSuffix(dir, "/.skills/")
-	if name == "" || !ok || !store.IsRouterSkill(pathpkg.Base(entry)) {
-		return ""
-	}
-	return name
-}
 
 // byKey groups the files keep takes by session, each group in the files'
 // order. The groups are cut from one copy of the kept files rather than
@@ -330,7 +293,7 @@ func parallel(n, per int, one func(i int)) {
 // its workflows (ultracode) in <id>/subagents/workflows/<run>/agent-*.jsonl
 // — beside each run's journal.jsonl, which isn't a transcript.
 func ccFiles(agent, dir string) []store.File {
-	if !Reads(agent) {
+	if !store.Reads(agent) {
 		return nil
 	}
 	return heldFiles("cc\x00"+agent+"\x00"+dir, func() []store.File { return listCCFiles(agent, dir) })
@@ -434,12 +397,12 @@ func listCCFiles(agent, dir string) []store.File {
 			ccListed.Store(dir, names.names())
 		}
 	}()
-	for _, project := range readDirectory(projects) {
+	for _, project := range store.ReadDirectory(projects) {
 		if !dirent.IsFolder(projects, project) {
 			continue
 		}
 		root := filepath.Join(projects, project.Name())
-		for _, e := range readDirectory(root) {
+		for _, e := range store.ReadDirectory(root) {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
 				if bridged(agent, strings.TrimSuffix(e.Name(), ".jsonl")) {
 					continue
@@ -450,7 +413,7 @@ func listCCFiles(agent, dir string) []store.File {
 			} else if dirent.IsFolder(root, e) && !bridged(agent, e.Name()) {
 				path := filepath.Join(root, e.Name())
 				subs := filepath.Join(path, "subagents")
-				for _, sub := range readDirectory(subs) {
+				for _, sub := range store.ReadDirectory(subs) {
 					if sub.IsDir() || !strings.HasSuffix(sub.Name(), ".jsonl") {
 						continue
 					}
@@ -458,12 +421,12 @@ func listCCFiles(agent, dir string) []store.File {
 					f := store.File{Agent: agent, Key: key, Path: path}
 					out = append(out, f)
 				}
-				for _, run := range readDirectory(filepath.Join(subs, "workflows")) {
+				for _, run := range store.ReadDirectory(filepath.Join(subs, "workflows")) {
 					if !dirent.IsFolder(filepath.Join(subs, "workflows"), run) {
 						continue
 					}
 					dir := filepath.Join(subs, "workflows", run.Name())
-					for _, sub := range readDirectory(dir) {
+					for _, sub := range store.ReadDirectory(dir) {
 						if sub.IsDir() || !strings.HasPrefix(sub.Name(), "agent-") || !strings.HasSuffix(sub.Name(), ".jsonl") {
 							continue
 						}
@@ -604,7 +567,7 @@ func distinctPaths(fs []store.File) []store.File {
 // Codex's, and the other agents' where they keep sessions on this computer.
 func Dirs() []string {
 	// gateway mode reads no folder here (OwnOff)
-	if ownOff() {
+	if store.IsOwnOff() {
 		return nil
 	}
 	out := ClaudeDirs()
@@ -658,7 +621,7 @@ func Dirs() []string {
 	}
 	// Devin CLI's, where either of its stores is
 	for _, d := range devin.CLIDirs() {
-		if store.FileExists(filepath.Join(d, "sessions.db")) || dirOK(filepath.Join(d, "sessions")) {
+		if store.FileExists(filepath.Join(d, "sessions.db")) || store.DirOK(filepath.Join(d, "sessions")) {
 			out = append(out, d)
 		}
 	}
@@ -673,7 +636,7 @@ func Dirs() []string {
 	}
 	// and the Codex homes it runs Codex in
 	for _, d := range cindyCodexDirs() {
-		if dirOK(filepath.Join(d, "sessions")) || dirOK(filepath.Join(d, "archived_sessions")) {
+		if store.DirOK(filepath.Join(d, "sessions")) || store.DirOK(filepath.Join(d, "archived_sessions")) {
 			out = append(out, d)
 		}
 	}
@@ -688,7 +651,7 @@ func Dirs() []string {
 // reading CodexDir alone left out every other account's sessions and
 // calls (phantom3792 on X).
 func codexFiles() []store.File {
-	if !Reads("codex") {
+	if !store.Reads("codex") {
 		return nil
 	}
 	if !quiet() {
@@ -777,7 +740,7 @@ func walkLinked(root string, fn fs.WalkDirFunc) error {
 
 // codexFilesIn are the rollouts in a Codex folder.
 func codexFilesIn(dir string) []store.File {
-	if !Reads("codex") {
+	if !store.Reads("codex") {
 		return nil
 	}
 	// its unchanged day folders aren't read again; a change in dir itself
@@ -924,18 +887,6 @@ func listedRollouts(root string) ([]store.File, bool) {
 	return l, true
 }
 
-// rolloutTwin is a Codex rollout's file in its other form: the compressed
-// one of a plain one, the plain one of a compressed one.
-func rolloutTwin(p string) string {
-	if q, ok := strings.CutSuffix(p, store.ZstSuffix); ok {
-		return q
-	}
-	return p + store.ZstSuffix
-}
-
-// CachePath is where the parses are kept between runs.
-func CachePath() string { return filepath.Join(filepath.Dir(catalog.CachePath()), "sessions.json") }
-
 // cacheVersion changes when a parse would come out differently, so the
 // parses kept by an older magpie are read again.
 // 2: each file's usage by day, and its active time
@@ -1049,7 +1000,7 @@ func loadCache() {
 	store.CacheGeneration++
 	store.Cache = map[string]*store.State{}
 	saved() // the kept file as the last save left it
-	if b, done, err := readCacheFile(CachePath()); err == nil {
+	if b, done, err := readCacheFile(store.CachePath()); err == nil {
 		files, ok := decodeCache(b, z)
 		old := !isBinaryCache(b)
 		done()
@@ -1075,7 +1026,7 @@ func saveCache() { saveCacheWithin(saveGap) }
 // saveCacheWithin is saveCache written gap after the last save at the
 // soonest; saves folded into one wait the shortest gap any of them asked.
 func saveCacheWithin(gap time.Duration) {
-	snap := save{cacheFile{Version: cacheVersion, Zone: zone(), Parsers: parseVersions, Files: savable()}, CachePath()}
+	snap := save{cacheFile{Version: cacheVersion, Zone: zone(), Parsers: parseVersions, Files: savable()}, store.CachePath()}
 	saving.Lock()
 	defer saving.Unlock()
 	if saving.next == nil || gap < saving.gap {
@@ -1555,9 +1506,9 @@ func Reset() {
 	desktopTitles.Lock()
 	desktopTitles.names, desktopTitles.last = nil, nil
 	desktopTitles.Unlock()
-	directoryCache.Lock()
-	directoryCache.entries = map[string]directoryEntry{}
-	directoryCache.Unlock()
+	store.DirectoryCache.Lock()
+	store.DirectoryCache.Entries = map[string]store.DirectoryEntry{}
+	store.DirectoryCache.Unlock()
 	resetCalls()
 	forgetKeptReads()
 	forgetGoneSeen()
@@ -1991,14 +1942,14 @@ func parseRead(f store.File, old *store.State, calls *callsRide) *store.State {
 	if calls != nil {
 		head, line = calls.ride(head, line)
 	}
-	var thin func([]byte) (thinner, bool)
+	var thin func([]byte) (store.Thinner, bool)
 	switch {
 	case parser.claude:
 		thin = thinClaude
 	case f.Agent == "codex":
 		thin = thinCodex
 	}
-	off, err := scanThin(f.Path, s.Off, head, thin, line)
+	off, err := store.ScanThin(f.Path, s.Off, head, thin, line)
 	if err == nil {
 		s.Off = off
 	}
@@ -2020,396 +1971,15 @@ func parseRead(f store.File, old *store.State, calls *callsRide) *store.State {
 	return s
 }
 
-// maxLine is the longest line looked at; a longer one (an image pasted
-// inline) is stepped over.
-const maxLine = 32 << 20
-
 // scan calls fn on each whole line of the file from off, and returns the
 // offset after the last one. A line still being written is left for later.
 func scan(path string, off int64, fn func([]byte)) (int64, error) {
 	return scanHead(path, off, nil, fn)
 }
 
-// scanHead is scan with a look at each line's start first: head is given
-// the line, or its first megabyte when it is longer, and a line it says no
-// to is stepped over without being gathered (most of a Codex rollout's
-// bytes are lines no one reads: compactions, tool output). A nil head
-// wants every line.
-// scanHook, when a test sets it, is told where each scan of a file starts.
-var scanHook func(path string, off int64)
-
 func scanHead(path string, off int64, head func([]byte) bool, fn func([]byte)) (int64, error) {
-	return scanAt(path, off, head, func(b []byte, _, _ int64) bool { fn(b); return true })
+	return store.ScanAt(path, off, head, func(b []byte, _, _ int64) bool { fn(b); return true })
 }
-
-// scanAt is scanHead telling fn where each line starts and ends in the file,
-// and stopping when fn says so; what it returns is where the last line it
-// handled ended.
-// A compressed file's places are those of its lines decompressed; it is read
-// from its start, what comes before off passed over.
-func scanAt(path string, off int64, head func([]byte) bool, fn func(b []byte, start, end int64) bool) (int64, error) {
-	return scanThin(path, off, head, nil, fn)
-}
-
-// scanThin is scanAt handing fn a long line thin says yes to, from its
-// first chunk, with its strings cut to thinKeep bytes (thinner):
-// what the line holds besides long strings is kept as it was, and the
-// line is never gathered whole. A nil thin thins nothing.
-func scanThin(path string, off int64, head func([]byte) bool, thin func([]byte) (thinner, bool), fn func(b []byte, start, end int64) bool) (int64, error) {
-	if scanHook != nil {
-		scanHook(path, off)
-	}
-	f, err := store.OpenLines(path)
-	if err != nil {
-		return off, err
-	}
-	defer f.Close()
-	if s, ok := f.(io.Seeker); ok {
-		if _, err := s.Seek(off, io.SeekStart); err != nil {
-			return off, err
-		}
-	}
-	r, release := lineReader(f, scanBuffer(f, off))
-	defer release()
-	if _, ok := f.(io.Seeker); !ok && off > 0 {
-		// passed over through the reader the lines are read with, not a
-		// copy's buffer of its own
-		if _, err := r.Discard(int(off)); err != nil {
-			if errors.Is(err, io.EOF) {
-				return off, nil
-			}
-			return off, err
-		}
-	}
-	pf, plain := f.(*os.File)
-	var long []byte
-	var kept *[]byte // long's buffer, from longLines
-	defer func() { giveLong(kept, long) }()
-	var parts blocks // a packed file's long line so far
-	defer parts.release()
-	var n int64 // bytes of the line so far
-	skip, seen := false, false
-	var th thinner // the line's state while it is thinned
-	thinning := false
-	for {
-		chunk, err := r.ReadSlice('\n')
-		first := n == 0
-		n += int64(len(chunk))
-		if errors.Is(err, bufio.ErrBufferFull) {
-			if !seen && head != nil {
-				seen = true
-				skip = skip || !head(chunk)
-			}
-			if first && !skip && thin != nil {
-				th, thinning = thin(chunk)
-			}
-			if thinning {
-				if n > maxLine {
-					skip, thinning, long = true, false, long[:0]
-				} else if !skip {
-					long = th.add(long, chunk)
-				}
-				continue
-			}
-			if plain && !skip && len(long) == 0 {
-				// gathered in one buffer of the line's own size, not grown a
-				// chunk at a time (~5 times the line allocated, #2515)
-				if l := lineLen(pf, off, maxLine+r.Size()); l > maxLine+r.Size() {
-					skip = true
-				} else if l > cap(long) {
-					kept, long = takeLong(l)
-				}
-			}
-			switch {
-			case skip || len(long)+parts.n+len(chunk) > maxLine:
-				skip, long = true, long[:0]
-				parts.release()
-			case plain:
-				long = append(long, chunk...)
-			default:
-				// a packed file's line has no length to read ahead: it is
-				// kept in pooled blocks until its end, then gathered once
-				// at its own size. Grown by append it allocated ~3.8 times
-				// the line, most of what a cold read of packed rollouts
-				// with pasted images allocated.
-				parts.add(chunk)
-			}
-			continue
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return off, nil
-			}
-			return off, err
-		}
-		if parts.n > 0 {
-			if l := parts.n + len(chunk); l > cap(long) {
-				kept, long = takeLong(l)
-			}
-			long = parts.appendTo(long[:0])
-			parts.release()
-		}
-		b := chunk
-		if thinning {
-			long = th.add(long, chunk)
-			b = long
-		} else if len(long) > 0 {
-			long = append(long, chunk...)
-			b = long
-		}
-		if !skip {
-			if b = bytes.TrimSpace(b); len(b) > 0 && (seen || head == nil || head(b)) {
-				if !fn(b, off, off+n) {
-					return off + n, nil
-				}
-			}
-		}
-		off += n
-		n, skip, seen, thinning, long = 0, false, false, false, long[:0]
-	}
-}
-
-// longLines keep the buffers scanAt gathers long lines in between scans:
-// a line handed out from one is only good until the scan ends, as one
-// from its read buffer is.
-var longLines sync.Pool
-
-// takeLong is an empty buffer of at least l bytes, from the pool when it
-// has one that large (the one a scan had, too small, is let go).
-func takeLong(l int) (*[]byte, []byte) {
-	if p, ok := longShelf.Take(func(p *[]byte) bool { return cap(*p) >= l }); ok {
-		return p, (*p)[:0]
-	}
-	if p, _ := longLines.Get().(*[]byte); p != nil {
-		if cap(*p) >= l {
-			return p, (*p)[:0]
-		}
-		longLines.Put(p)
-	}
-	b := make([]byte, 0, l)
-	return &b, b
-}
-
-// giveLong gives the buffer long was gathered in back to the pool.
-func giveLong(p *[]byte, long []byte) {
-	if p == nil {
-		return
-	}
-	*p = long[:cap(long)]
-	if poisonReleased {
-		for i := range *p {
-			(*p)[i] = 0xFF
-		}
-	}
-	*p = (*p)[:0]
-	if cap(*p) <= longShelved {
-		// kept in place of a smaller one when the shelf is full
-		out, kept, swapped := longShelf.Give(p, func(h, p *[]byte) bool { return cap(*h) < cap(*p) })
-		if !kept {
-			longLines.Put(p)
-		} else if swapped {
-			longLines.Put(out)
-		}
-		return
-	}
-	longLines.Put(p)
-}
-
-// longShelf keeps long-line buffers up to longShelved bytes across garbage
-// collections; a longer one, rare, is left to longLines.
-var longShelf store.Shelf[*[]byte]
-
-const longShelved = 4 << 20
-
-// blocks hold a long line read from a packed file until its end is found:
-// copied into 1 MiB blocks kept between scans, so the line is allocated
-// only once, at its own length.
-type blocks struct {
-	b []*[]byte
-	n int // bytes held
-}
-
-var gatherBlocks = sync.Pool{New: func() any { b := make([]byte, 0, 1<<20); return &b }}
-
-func (g *blocks) add(p []byte) {
-	g.n += len(p)
-	for len(p) > 0 {
-		if len(g.b) == 0 || len(*g.b[len(g.b)-1]) == cap(*g.b[len(g.b)-1]) {
-			g.b = append(g.b, gatherBlocks.Get().(*[]byte))
-		}
-		last := g.b[len(g.b)-1]
-		k := min(len(p), cap(*last)-len(*last))
-		*last = append(*last, p[:k]...)
-		p = p[k:]
-	}
-}
-
-func (g *blocks) appendTo(dst []byte) []byte {
-	for _, b := range g.b {
-		dst = append(dst, *b...)
-	}
-	return dst
-}
-
-func (g *blocks) release() {
-	for _, b := range g.b {
-		*b = (*b)[:0]
-		gatherBlocks.Put(b)
-	}
-	g.b, g.n = g.b[:0], 0
-}
-
-// lineLen is the length, its newline included, of the line at off in f,
-// read ahead without moving f: 0 when it has no end yet, and past most
-// (but no further) for a longer one.
-func lineLen(f *os.File, off int64, most int) int {
-	buf := make([]byte, 64<<10)
-	n := 0
-	for n <= most {
-		k, err := f.ReadAt(buf, off+int64(n))
-		if i := bytes.IndexByte(buf[:k], '\n'); i >= 0 {
-			return n + i + 1
-		}
-		n += k
-		if err != nil {
-			return 0
-		}
-	}
-	return n
-}
-
-// scanBuffer is the read buffer a reader of f needs for what is left of it
-// from off: 1 MiB at most, and no more than that rest of a plain file.
-// Every line reader of a session file sizes its buffer by it. Every scan
-// took 1 MiB, and a start's read of ~4,600 mostly small session files
-// (each read again from where it was left) allocated ~9 GB of them, which
-// the GC's heap target followed up (#2776). A line longer than the buffer
-// (a file grown since) is still read whole, through scanAt's long line.
-func scanBuffer(f io.Reader, off int64) int {
-	const most, least = 1 << 20, 16 << 10
-	if pf, ok := f.(*os.File); ok {
-		if info, err := pf.Stat(); err == nil {
-			return int(min(most, max(least, info.Size()-off+1)))
-		}
-	}
-	return most
-}
-
-// lineReaders keep scanAt's read buffers between scans, one pool per
-// power-of-two size from scanBuffer's 16 KiB to its 1 MiB. Every scan
-// allocated its own: a live magpie's start read ~3,200 Claude Code subagent
-// files for their first lines (ccTask), most over 1 MiB, and with the
-// session and call reads scanAt allocated 6.3 GB in 48 minutes, 3.8 GB of
-// it these buffers, while ~157 MB was live. A pool keeps about one buffer
-// per reader running at once, and lets idle ones go at the next GCs.
-var lineReaders [7]sync.Pool
-
-// lineShelves keep a few of each first, across garbage collections.
-var lineShelves [7]store.Shelf[*bufio.Reader]
-
-// poisonReleased, set by the tests, fills a buffer given back with 0xFF, so
-// a reader that kept a line past its scan reads garbage and fails.
-var poisonReleased = false
-
-// lineReader is a reader of f with a buffer of at least size bytes (at
-// most 1 MiB); release gives the buffer back. A line handed out from it is
-// only good until release: one kept longer is copied.
-func lineReader(f io.Reader, size int) (*bufio.Reader, func()) {
-	class := 0
-	for class < len(lineReaders)-1 && 16<<10<<class < size {
-		class++
-	}
-	r, _ := lineShelves[class].Take(nil)
-	if r == nil {
-		r, _ = lineReaders[class].Get().(*bufio.Reader)
-	}
-	if r == nil {
-		r = bufio.NewReaderSize(nil, 16<<10<<class)
-	}
-	r.Reset(f)
-	return r, func() {
-		if poisonReleased {
-			r.Reset(poison{})
-			r.Peek(r.Size())
-		}
-		r.Reset(nil)
-		if _, kept, _ := lineShelves[class].Give(r, nil); !kept {
-			lineReaders[class].Put(r)
-		}
-	}
-}
-
-type poison struct{}
-
-func (poison) Read(b []byte) (int, error) {
-	for i := range b {
-		b[i] = 0xFF
-	}
-	return len(b), nil
-}
-
-// lastIndex is bytes.LastIndex(b, key), found going forward. LastIndex
-// goes back a byte at a time (Rabin-Karp), and over Claude Code's lines,
-// one holding a tool's whole output, it was ~8 s of a first start's CPU
-// on a 14 GB history (#2278); Index skips ahead with the CPU's vector
-// instructions. The line's tail is looked at first, where Claude Code
-// writes the timestamp.
-func lastIndex(b, key []byte) int {
-	const tail = 1 << 10
-	if len(key) == 0 {
-		return len(b)
-	}
-	if len(b) > tail {
-		if i := forwardLast(b[len(b)-tail:], key); i >= 0 {
-			return len(b) - tail + i
-		}
-	}
-	return forwardLast(b, key)
-}
-
-// forwardLast is the last key in b, found by Index from each one before;
-// even a 1 KB tail took LastIndex ~1 µs.
-func forwardLast(b, key []byte) int {
-	last := -1
-	for off := 0; off < len(b); {
-		i := bytes.Index(b[off:], key)
-		if i < 0 {
-			break
-		}
-		last = off + i
-		off = last + 1
-	}
-	return last
-}
-
-// tsAt reads the time of a line from its first (or last) "timestamp" key,
-// without decoding the rest of it.
-func tsAt(b []byte, last bool) time.Time {
-	key := []byte(`"timestamp":"`)
-	// the first is looked for only when it is the one asked: found before
-	// each last one too, it was ~2 s of a first start's CPU (#2278)
-	var i int
-	if last {
-		i = lastIndex(b, key)
-	} else {
-		i = bytes.Index(b, key)
-	}
-	if i < 0 {
-		return time.Time{}
-	}
-	rest := b[i+len(key):]
-	j := bytes.IndexByte(rest, '"')
-	if j < 0 || j > 40 {
-		return time.Time{}
-	}
-	t, _ := time.Parse(time.RFC3339Nano, string(rest[:j]))
-	return t
-}
-
-var tag = lazyre.New(`</?[A-Za-z][\w-]*[^<>]*>`)
-
-// untagged is a message the agent or a harness wrapped in tags, as words.
-func untagged(s string) string { return store.Title(tag.ReplaceAllString(s, " ")) }
 
 // ---- pricing ----------------------------------------------------------------
 
@@ -2512,7 +2082,6 @@ func makers(id string) []string {
 
 // ---- resuming ---------------------------------------------------------------
 
-var safeID = lazyre.New(`^[0-9A-Za-z_-]+$`)
 var safeOmpProfile = lazyre.New(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 // ResumeCommand is the shell line that picks a session up again in its
@@ -2532,7 +2101,7 @@ func resumeFor(distro, agent, id, cwd, path string) string {
 }
 
 func resumeCommand(distro, agent, id, cwd, path string) string {
-	if !safeID.MatchString(id) {
+	if !store.SafeID.MatchString(id) {
 		return ""
 	}
 	var run string

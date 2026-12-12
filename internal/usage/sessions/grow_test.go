@@ -41,14 +41,14 @@ func (g *grower) read() int64 {
 	g.t.Helper()
 	f := g.file()
 	g.start = -1
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if p == g.path && g.start < 0 {
 			g.start = off
 		}
 	}
-	defer func() { scanHook = nil }()
+	defer func() { store.ScanHook = nil }()
 	s := parse(f, g.old)
-	scanHook = nil
+	store.ScanHook = nil
 	whole := parse(f, nil)
 	got, _ := json.Marshal(s)
 	want, _ := json.Marshal(whole)

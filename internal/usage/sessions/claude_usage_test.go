@@ -109,7 +109,7 @@ func TestClaudeUsageIdentity(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &store.State{}
-			st := &callFile{Agent: "claude"}
+			st := &store.CallFile{Agent: "claude"}
 			for i, identity := range tc.identities {
 				b := claudeUsageLine(at.Add(time.Duration(i)*time.Second), identity[0], identity[1], "m", tok, "", true)
 				claudeLine(s, b, true)
@@ -156,7 +156,7 @@ func TestClaudeToolRevisionRejectsReplayedName(t *testing.T) {
 }
 
 func TestClaudeCallReplayKeepsCompletionWithoutUUID(t *testing.T) {
-	st := &callFile{Agent: "claude"}
+	st := &store.CallFile{Agent: "claude"}
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	tok := store.Tokens{Input: 3, Output: 4, CacheRead: 5, CacheWrite: 6, CacheWrite1h: 0}
 	content := `[{"type":"text","text":"original block"}]`
@@ -171,7 +171,7 @@ func TestClaudeCallReplayKeepsCompletionWithoutUUID(t *testing.T) {
 func TestClaudeRepeatedBlockRejectsZeroedHistoricalSnapshot(t *testing.T) {
 	for _, fast := range []bool{false, true} {
 		t.Run(fmt.Sprint("fast=", fast), func(t *testing.T) {
-			s, calls := &store.State{}, &callFile{Agent: "claude"}
+			s, calls := &store.State{}, &store.CallFile{Agent: "claude"}
 			at := time.Date(2026, 9, 25, 3, 0, 0, 0, time.UTC)
 			tokens := store.Tokens{Input: 69, Output: 31852, CacheRead: 185103, CacheWrite: 998, CacheWrite1h: 0}
 			// Two blocks report the same whole-message usage. Historical
@@ -199,12 +199,12 @@ func TestClaudeUsageResumeEquivalence(t *testing.T) {
 		claudeUsageLine(at.Add(48*time.Hour), "a", "ra", "m", old, tool, false),
 		claudeUsageLine(at.Add(49*time.Hour), "a", "ra-other", "m", old, tool, true),
 	}
-	parse := func(split int) (*store.State, *callFile) {
-		s, st := &store.State{}, &callFile{Agent: "claude"}
+	parse := func(split int) (*store.State, *store.CallFile) {
+		s, st := &store.State{}, &store.CallFile{Agent: "claude"}
 		for i, b := range lines {
 			if i == split {
 				s = s.Clone()
-				st = st.clone()
+				st = st.Clone()
 			}
 			claudeLine(s, b, true)
 			claudeCallLine(st, b)

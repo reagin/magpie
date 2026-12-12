@@ -21,7 +21,7 @@ import (
 func TestLoadedCallsAreSizedOnce(t *testing.T) {
 	d := setupCalls(t)
 	path := filepath.Join(d.claude, "projects", "p", "s.jsonl")
-	st := &callFile{Path: path, Agent: "claude", Began: map[string]time.Time{}}
+	st := &store.CallFile{Path: path, Agent: "claude", Began: map[string]time.Time{}}
 	add := func(n int) {
 		for range n {
 			i := len(st.Calls)
@@ -56,7 +56,7 @@ func TestLoadedCallsKeepNothingOfTheLastShard(t *testing.T) {
 	write := func(name string, c store.Call, began time.Time) string {
 		path := filepath.Join(d.claude, "projects", "p", name+".jsonl")
 		c.Msg = "msg-" + name
-		st := &callFile{Path: path, Agent: "claude", Calls: []store.Call{c}, Began: map[string]time.Time{}}
+		st := &store.CallFile{Path: path, Agent: "claude", Calls: []store.Call{c}, Began: map[string]time.Time{}}
 		if !began.IsZero() {
 			st.Began[c.Msg] = began
 		}
@@ -93,7 +93,7 @@ func TestLoadedCallsKeepNothingOfTheLastShard(t *testing.T) {
 func TestCallsWrittenInFrames(t *testing.T) {
 	d := setupCalls(t)
 	path := filepath.Join(d.claude, "projects", "p", "s.jsonl")
-	st := &callFile{Path: path, Agent: "claude", Off: 77, Began: map[string]time.Time{}}
+	st := &store.CallFile{Path: path, Agent: "claude", Off: 77, Began: map[string]time.Time{}}
 	n := 2*framePatches + 100
 	for i := range n {
 		msg := fmt.Sprint("msg", i)

@@ -95,10 +95,10 @@ func TestAbandonedCallTempsAndLRU(t *testing.T) {
 	callsMu.Lock()
 	defer callsMu.Unlock()
 	for i := 0; i < maxKeptFiles; i++ {
-		keepCalls(fmt.Sprint(i), &callFile{Calls: []store.Call{{}}})
+		keepCalls(fmt.Sprint(i), &store.CallFile{Calls: []store.Call{{}}})
 	}
 	keepCalls("0", callCache["0"])
-	keepCalls("next", &callFile{Calls: []store.Call{{}}})
+	keepCalls("next", &store.CallFile{Calls: []store.Call{{}}})
 	if callCache["0"] == nil || callCache["1"] != nil {
 		t.Fatal("cache evicts recent entry instead of least recent")
 	}

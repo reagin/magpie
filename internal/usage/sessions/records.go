@@ -23,6 +23,10 @@ type (
 // Local is the zone the sessions date their days in.
 func Local() *time.Location { return store.Local() }
 
+// CachePath is store.CachePath, kept here for usage's files that keep their
+// shards beside it, some of them among usage's rowSource.
+func CachePath() string { return store.CachePath() }
+
 // GeminiDeployment is agy.GeminiDeployment, kept here for usage's
 // served.go: that file is one of those the call cache is keyed by
 // (usage's rowSource), so a change to it reads every user's call shards

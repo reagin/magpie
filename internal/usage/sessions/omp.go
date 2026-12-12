@@ -48,7 +48,7 @@ func ompRootsIn(dir string) []string {
 }
 
 func ompFiles() []store.File {
-	if !Reads("omp") {
+	if !store.Reads("omp") {
 		return nil
 	}
 	var out []store.File
@@ -63,7 +63,7 @@ func ompFiles() []store.File {
 // its profiles': the variables that move them (PI_CODING_AGENT_DIR,
 // $XDG_DATA_HOME) are the distro's and aren't read from Windows.
 func ompFilesIn(dir string) []store.File {
-	if !Reads("omp") {
+	if !store.Reads("omp") {
 		return nil
 	}
 	var out []store.File

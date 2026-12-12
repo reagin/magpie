@@ -170,7 +170,7 @@ func ombTime(ms int64) time.Time {
 // conversation. A conversation with no prompt and no usage (a bot's
 // greeting alone) is left out.
 func openmausbotFiles() []store.File {
-	if !Reads("openmausbot") {
+	if !store.Reads("openmausbot") {
 		return nil
 	}
 	path := ombDB()
@@ -254,7 +254,7 @@ func openmausbotFiles() []store.File {
 // parseOpenMausBot reads one conversation in a read transaction, a
 // snapshot while OpenMausBot writes on.
 func parseOpenMausBot(f store.File) *store.State {
-	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: store.MoreOf(store.StateMore{DBRevision: f.M().Rev})}
 	st := f.M().Omb
 	if st == nil {
 		return s
@@ -352,7 +352,7 @@ func parseOpenMausBot(f store.File) *store.State {
 func ombTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 || s.ID == "" {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	db, err := provider.OpenReadOnly(s.Path[:i])
 	if err != nil {
@@ -377,7 +377,7 @@ func ombTranscript(s store.Session, add func(bool, store.Part) bool) error {
 		more := true
 		switch {
 		case role == "user" && kind == "text":
-			more = add(true, textPart("user", text))
+			more = add(true, store.TextPart("user", text))
 		case role == "bot" && (kind == "text" || kind == "options"):
 			more = add(false, store.Part{Role: "assistant", Kind: "text", Text: text})
 		case role == "bot" && kind == "activity":
@@ -393,14 +393,14 @@ func ombTranscript(s store.Session, add func(bool, store.Part) bool) error {
 			if json.Unmarshal([]byte(raw), &m) != nil || m.Tool.Name == "" || m.Tool.ItemID == "" {
 				continue
 			}
-			in := pretty(m.Tool.Input)
+			in := store.Pretty(m.Tool.Input)
 			if strings.TrimSpace(in) == "" || in == "null" {
 				// OpenMausBot kept no arguments: its one-line summary, else the name
 				in = cmp.Or(m.Tool.Summary, m.Tool.Name)
 			}
 			more = add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: m.Tool.Name, Text: in})
 			if more && len(m.Tool.Output) > 0 && string(m.Tool.Output) != "null" {
-				more = add(true, store.Part{Role: "tool", Kind: "tool_result", Name: m.Tool.Name, Text: resultText(m.Tool.Output)})
+				more = add(true, store.Part{Role: "tool", Kind: "tool_result", Name: m.Tool.Name, Text: store.ResultText(m.Tool.Output)})
 			}
 		}
 		if !more {

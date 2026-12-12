@@ -50,14 +50,14 @@ func TestLongCodexSessionAppendReadsOnlyTheAppend(t *testing.T) {
 	writeLines(t, path, longRollout(0, longSessionCalls)...)
 	var mu sync.Mutex
 	var starts []int64
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if p == path {
 			mu.Lock()
 			starts = append(starts, off)
 			mu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	read := func() ([]store.Call, store.Session) {
 		t.Helper()
 		var calls []store.Call
@@ -75,8 +75,8 @@ func TestLongCodexSessionAppendReadsOnlyTheAppend(t *testing.T) {
 	if cs, _ := read(); len(cs) != longSessionCalls {
 		t.Fatalf("%d calls", len(cs))
 	}
-	if c, ok := callContinuations[path]; ok && c.state.revisionWeight() <= store.RevisionEntries {
-		w := c.state.revisionWeight()
+	if c, ok := callContinuations[path]; ok && c.state.RevisionWeight() <= store.RevisionEntries {
+		w := c.state.RevisionWeight()
 		t.Fatalf("index weight %d is inside the shared budget; the fixture is not long enough", w)
 	}
 	var calls []store.Call
@@ -108,9 +108,9 @@ func TestLongCodexSessionAppendReadsOnlyTheAppend(t *testing.T) {
 	}
 
 	// What was read on is what a fresh read of the whole file gives.
-	scanHook = nil
+	store.ScanHook = nil
 	Reset()
-	if err := os.RemoveAll(filepath.Dir(CachePath())); err != nil {
+	if err := os.RemoveAll(filepath.Dir(store.CachePath())); err != nil {
 		t.Fatal(err)
 	}
 	fresh, freshSummary := read()

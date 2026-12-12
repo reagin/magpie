@@ -41,7 +41,7 @@ import (
 // (its own and its subagents'), and <id>.jsonl and <id>.txt of older builds.
 func cursorTranscripts(cwd, id string) []string {
 	slug := strings.Trim(cursor.SlugBad.ReplaceAllString(cwd, "-"), "-")
-	if slug == "" || !safeID.MatchString(id) {
+	if slug == "" || !store.SafeID.MatchString(id) {
 		return nil
 	}
 	dir := filepath.Join(cursor.DataDir(), "projects", slug, "agent-transcripts")
@@ -134,7 +134,7 @@ func openAppStore(path string) (db *sql.DB, done func(), err error) {
 }
 
 func cursorFiles() []store.File {
-	if !Reads("cursor") {
+	if !store.Reads("cursor") {
 		return nil
 	}
 	paths, _ := filepath.Glob(filepath.Join(cursor.Dir(), "chats", "*", "*", "store.db"))
@@ -142,7 +142,7 @@ func cursorFiles() []store.File {
 	for _, p := range paths {
 		dir := filepath.Dir(p)
 		id := filepath.Base(dir)
-		if !safeID.MatchString(id) {
+		if !store.SafeID.MatchString(id) {
 			continue
 		}
 		f := store.File{Agent: "cursor", Key: "cursor:" + id, Path: p, Main: true}
@@ -160,7 +160,7 @@ func cursorFiles() []store.File {
 				}
 			}
 		}
-		if parent := cursorParentOf(f); parent != "" && parent != id && safeID.MatchString(parent) {
+		if parent := cursorParentOf(f); parent != "" && parent != id && store.SafeID.MatchString(parent) {
 			f.Key, f.Main = "cursor:"+parent, false
 		}
 		out = append(out, f)
@@ -214,7 +214,7 @@ func parseCursor(f store.File) *store.State {
 			typed, other := cursor.Typed(parts)
 			if typed == "" {
 				if f.Main && s.Title == "" && s.More().First == "" && other != "" {
-					s.Own().First = untagged(other)
+					s.Own().First = store.Untagged(other)
 				}
 				continue
 			}

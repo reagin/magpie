@@ -127,7 +127,7 @@ func keepGone(root string, on map[string]struct{}, shards map[string]bool) (hold
 // surelyGone says whether the session file at path, of agent, is surely
 // not there any more: see the top of this file.
 func surelyGone(path, agent string) bool {
-	if agent == "" || !Reads(agent) || inWSL(path) {
+	if agent == "" || !store.Reads(agent) || inWSL(path) {
 		return false
 	}
 	if i := strings.LastIndex(path, "#"); i > 0 {

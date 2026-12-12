@@ -7,7 +7,6 @@ package sessions
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"math"
 
 	"github.com/tidwall/gjson"
@@ -47,10 +46,6 @@ func (t Transcript) Next() int {
 // transcriptMax is the characters of all of a transcript's parts.
 const transcriptMax = 400_000
 
-// ErrNoTranscript is a session whose conversation magpie can't read: an
-// agent that keeps it in a database, or in a form not read here.
-var ErrNoTranscript = errors.New("this agent's conversations can't be shown")
-
 // HasTranscript says whether an agent's sessions can be read as a
 // transcript.
 func HasTranscript(agent string) bool {
@@ -85,12 +80,12 @@ func TranscriptOf(s store.Session) (Transcript, error) { return transcriptOf(s, 
 
 // transcriptOf is TranscriptOf, each part whole with whole.
 func transcriptOf(s store.Session, whole bool) (Transcript, error) {
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return Transcript{Parts: []store.Part{}}, ErrNotRead
 	}
 	out := Transcript{Parts: []store.Part{}, whole: whole}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return out, ErrNoTranscript
+		return out, store.ErrNoTranscript
 	}
 	return out, readTranscript(s, out.add)
 }
@@ -113,11 +108,11 @@ func transcriptAt(s store.Session, needle string, whole bool) (Transcript, error
 	if needle == "" {
 		return transcriptOf(s, whole)
 	}
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return Transcript{Parts: []store.Part{}}, ErrNotRead
 	}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return Transcript{Parts: []store.Part{}}, ErrNoTranscript
+		return Transcript{Parts: []store.Part{}}, store.ErrNoTranscript
 	}
 	// the parts TranscriptOf keeps are counted as it keeps them, and the
 	// found one's place among them noted, and the characters before it
@@ -168,11 +163,11 @@ func transcriptAfter(s store.Session, n int, whole bool) (Transcript, error) {
 	if n <= 0 {
 		return transcriptOf(s, whole)
 	}
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return Transcript{Parts: []store.Part{}}, ErrNotRead
 	}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return Transcript{Parts: []store.Part{}}, ErrNoTranscript
+		return Transcript{Parts: []store.Part{}}, store.ErrNoTranscript
 	}
 	out := Transcript{Parts: []store.Part{}, From: n, whole: whole}
 	i := 0
@@ -200,11 +195,11 @@ func turn(p store.Part) bool {
 // a part at a time, and still says how many turns the session has
 // (usrname1833 on Discord: "turn i / N" counted only what was read).
 func TurnsOf(s store.Session, before int) (all, inBefore int, err error) {
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return 0, 0, ErrNotRead
 	}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return 0, 0, ErrNoTranscript
+		return 0, 0, store.ErrNoTranscript
 	}
 	i := 0 // the parts kept so far, as keep keeps them
 	err = readTranscript(s, func(_ bool, p store.Part) bool {
@@ -302,7 +297,7 @@ func readTranscriptOf(s store.Session, keep func([]byte) bool, add func(bool, st
 // branch's again.
 func branchTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	ends := map[string]int64{}
-	if _, err := scanThin(s.BranchOf, 0, nil, thinClaude, func(b []byte, _, end int64) bool {
+	if _, err := store.ScanThin(s.BranchOf, 0, nil, thinClaude, func(b []byte, _, end int64) bool {
 		if u := ccMessageUUID(b); u != "" {
 			ends[u] = end
 		}
@@ -312,7 +307,7 @@ func branchTranscript(s store.Session, add func(bool, store.Part) bool) error {
 		return claudeContentOf(store.Call{Agent: s.Agent, File: s.Path, To: math.MaxInt64}, nil, add)
 	}
 	fork := int64(-1)
-	if _, err := scanThin(s.Path, 0, nil, thinClaude, func(b []byte, _, _ int64) bool {
+	if _, err := store.ScanThin(s.Path, 0, nil, thinClaude, func(b []byte, _, _ int64) bool {
 		if e, ok := ends[ccMessageUUID(b)]; ok && e > fork {
 			fork = e
 		}
@@ -371,7 +366,7 @@ var piMessage = []byte(`"type":"message"`)
 func piTranscript(path string, add func(bool, store.Part) bool) error {
 	byID := map[string]piEntry{}
 	last := ""
-	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err := store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		var e piEntry
 		if json.Unmarshal(b, &e) != nil || e.ID == "" || e.Type == "session" || e.Type == "title" {
 			return true
@@ -428,13 +423,13 @@ func piParts(e piEntry) []store.Part {
 	case "assistant":
 		role = "assistant"
 	case "toolResult":
-		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: resultText(m.Content)}}
+		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: store.ResultText(m.Content)}}
 	default:
 		return nil
 	}
 	var s string
 	if json.Unmarshal(m.Content, &s) == nil {
-		return []store.Part{textPart(role, s)}
+		return []store.Part{store.TextPart(role, s)}
 	}
 	var blocks []struct {
 		Type      string          `json:"type"`
@@ -450,11 +445,11 @@ func piParts(e piEntry) []store.Part {
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
-			parts = append(parts, textPart(role, b.Text))
+			parts = append(parts, store.TextPart(role, b.Text))
 		case "thinking":
 			parts = append(parts, store.Part{Role: role, Kind: "thinking", Text: b.Thinking})
 		case "toolCall":
-			parts = append(parts, store.Part{Role: role, Kind: "tool_use", Name: b.Name, Text: pretty(b.Arguments)})
+			parts = append(parts, store.Part{Role: role, Kind: "tool_use", Name: b.Name, Text: store.Pretty(b.Arguments)})
 		case "image":
 			parts = append(parts, store.Part{Role: role, Kind: "image", Text: "[image]"})
 		}

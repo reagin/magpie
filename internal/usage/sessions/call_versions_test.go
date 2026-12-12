@@ -27,12 +27,12 @@ func TestCallParseVersionRaiseReadsThatAgentAlone(t *testing.T) {
 
 	var mu sync.Mutex
 	scans := map[string]int{}
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		mu.Lock()
 		scans[p]++
 		mu.Unlock()
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	counted := func() map[string]int {
 		mu.Lock()
 		defer mu.Unlock()

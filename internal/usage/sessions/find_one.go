@@ -36,7 +36,7 @@ func FindOne(agent, id string) (store.Session, bool) {
 }
 
 func findOne(agent, id string) (store.Session, bool) {
-	if id == "" || !Reads(agent) {
+	if id == "" || !store.Reads(agent) {
 		return store.Session{}, false
 	}
 	key := agent + ":" + id
@@ -111,12 +111,12 @@ func claudeOwnFiles(id string) (mains, own []store.File) {
 	for _, dir := range ClaudeDirs() {
 		projects := filepath.Join(dir, "projects")
 		var here, mine []store.File
-		for _, project := range readDirectory(projects) {
+		for _, project := range store.ReadDirectory(projects) {
 			if !dirent.IsFolder(projects, project) {
 				continue
 			}
 			root := filepath.Join(projects, project.Name())
-			for _, e := range readDirectory(root) {
+			for _, e := range store.ReadDirectory(root) {
 				name := e.Name()
 				if e.IsDir() || !strings.HasSuffix(name, ".jsonl") {
 					continue
@@ -159,19 +159,19 @@ func ccSubagentFiles(root, id string) []store.File {
 	key := "claude:" + id
 	subs := filepath.Join(root, id, "subagents")
 	var out []store.File
-	for _, sub := range readDirectory(subs) {
+	for _, sub := range store.ReadDirectory(subs) {
 		if sub.IsDir() || !strings.HasSuffix(sub.Name(), ".jsonl") {
 			continue
 		}
 		out = append(out, store.File{Agent: "claude", Key: key, Path: filepath.Join(subs, sub.Name())})
 	}
 	flows := filepath.Join(subs, "workflows")
-	for _, run := range readDirectory(flows) {
+	for _, run := range store.ReadDirectory(flows) {
 		if !dirent.IsFolder(flows, run) {
 			continue
 		}
 		dir := filepath.Join(flows, run.Name())
-		for _, sub := range readDirectory(dir) {
+		for _, sub := range store.ReadDirectory(dir) {
 			if sub.IsDir() || !strings.HasPrefix(sub.Name(), "agent-") || !strings.HasSuffix(sub.Name(), ".jsonl") {
 				continue
 			}

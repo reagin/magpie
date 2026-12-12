@@ -24,7 +24,7 @@ func TestQoderUsageAfterWindowLoss(t *testing.T) {
 				if restart {
 					// A sessions.json from before the window was kept (#3493).
 					Saved()
-					b, err := os.ReadFile(CachePath())
+					b, err := os.ReadFile(store.CachePath())
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -38,7 +38,7 @@ func TestQoderUsageAfterWindowLoss(t *testing.T) {
 						t.Fatal(err)
 					}
 					b = w.Bytes()
-					if err := os.WriteFile(CachePath(), b, 0o644); err != nil {
+					if err := os.WriteFile(store.CachePath(), b, 0o644); err != nil {
 						t.Fatal(err)
 					}
 					Reset()
@@ -159,7 +159,7 @@ func TestClaudeLargeWindowSurvivesIdleAndSmallFiles(t *testing.T) {
 			}
 			weight = 0
 			for _, c := range callContinuations {
-				weight += c.state.revisionWeight()
+				weight += c.state.RevisionWeight()
 			}
 			if len(callContinuations) > store.RevisionFiles || weight > store.RevisionEntries {
 				t.Fatalf("continuation windows: files=%d weight=%d", len(callContinuations), weight)

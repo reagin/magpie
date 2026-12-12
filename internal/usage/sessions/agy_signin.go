@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // OnAgyOwnSignIn is whether agent's conversation session, read from this
@@ -17,7 +18,7 @@ import (
 // or another computer's isn't on this keyring either, so none of those
 // is; nor is one a look at its folder fails for.
 func OnAgyOwnSignIn(agent, session string) bool {
-	if !safeID.MatchString(session) {
+	if !store.SafeID.MatchString(session) {
 		return false
 	}
 	switch agent {

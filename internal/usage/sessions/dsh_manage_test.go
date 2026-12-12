@@ -10,6 +10,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/yetone/magpie/internal/usage/sessions/dsh"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // dsh 0.2's own layout (dsh-session-persistence-jsonl, dsh-base's
@@ -104,7 +105,7 @@ func TestDshDeleteRestore(t *testing.T) {
 	// one being written to is left alone
 	now := time.Now()
 	os.Chtimes(filepath.Join(cDir, "session.v4.jsonl.zstd"), now, now)
-	if _, err := Delete("dsh", dshP); !errors.Is(err, ErrActive) {
+	if _, err := Delete("dsh", dshP); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("a session just written: %v", err)
 	}
 	ageDsh(home)

@@ -49,3 +49,19 @@ func (s *State) WithoutRevisions() *State {
 	c.Codex, c.Claude = nil, nil
 	return &c
 }
+
+func (s *CallFile) RevisionWeight() int {
+	if s.CX == nil {
+		return s.Claude.Weight()
+	}
+	return s.Claude.Weight() + s.CX.Usage.Weight() + len(s.CX.Contexts) + len(s.CX.Turns) + len(s.CX.Timings)
+}
+
+func (s *CallFile) WithoutRevisions() *CallFile {
+	if s.CX == nil && s.Claude == nil {
+		return s
+	}
+	c := *s
+	c.CX, c.Claude = nil, nil
+	return &c
+}

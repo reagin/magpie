@@ -49,7 +49,7 @@ func carrySetup(t *testing.T) (claudeSrc, codexSrc string) {
 	t.Cleanup(func() {
 		agentThere = old
 		carriedMu.Lock()
-		carried = map[carryKey]CarryResult{}
+		carried = map[carryKey]store.CarryResult{}
 		carriedMu.Unlock()
 	})
 	Reset()

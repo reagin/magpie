@@ -59,7 +59,7 @@ func codebuddyFiles() []store.File {
 // buddyFiles are the sessions under projects/ in dir, as agent's: WorkBuddy's,
 // or CodeBuddy Code's, which keeps them the same way.
 func buddyFiles(agent, dir string) []store.File {
-	if !Reads(agent) {
+	if !store.Reads(agent) {
 		return nil
 	}
 	var out []store.File

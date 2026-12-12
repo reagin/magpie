@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // manageSetup is setup with magpie's own folder in the temp dir too, and
@@ -112,8 +114,8 @@ func TestDeleteRestoreClaude(t *testing.T) {
 	if len(trash) != 1 || trash[0].Key != tr.Key || trash[0].ID != mgCC || trash[0].Size == 0 {
 		t.Fatalf("trash %+v", trash)
 	}
-	if !strings.HasPrefix(filepath.Join(TrashDir(), tr.Key), os.Getenv("XDG_CONFIG_HOME")) {
-		t.Fatalf("trash in %s", TrashDir())
+	if !strings.HasPrefix(filepath.Join(store.TrashDir(), tr.Key), os.Getenv("XDG_CONFIG_HOME")) {
+		t.Fatalf("trash in %s", store.TrashDir())
 	}
 	if _, err := Restore(tr.Key); err != nil {
 		t.Fatal(err)
@@ -170,7 +172,7 @@ func TestDeleteActiveRefused(t *testing.T) {
 	sub := filepath.Join(claude, "projects", "-work-app", mgCC, "subagents", "agent-a1.jsonl")
 	now := time.Now()
 	os.Chtimes(sub, now, now)
-	if _, err := Delete("claude", mgCC); !errors.Is(err, ErrActive) {
+	if _, err := Delete("claude", mgCC); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("err %v, want ErrActive", err)
 	}
 	if _, err := os.Stat(filepath.Join(claude, "projects", "-work-app", mgCC+".jsonl")); err != nil {

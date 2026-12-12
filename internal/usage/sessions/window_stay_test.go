@@ -106,7 +106,7 @@ func TestRebuildKeepsTheSameWindows(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if windowMayStay(&callFile{Path: p, Agent: "claude", Size: fi.Size(), Mod: fi.ModTime().UnixNano()}, source) {
+				if windowMayStay(&store.CallFile{Path: p, Agent: "claude", Size: fi.Size(), Mod: fi.ModTime().UnixNano()}, source) {
 					t.Errorf("%s: its window would be read, and not stay", filepath.Base(p))
 				}
 			}

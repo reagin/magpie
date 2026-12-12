@@ -175,12 +175,12 @@ func TestSearchSaidReadsOnlyTheSessionsWithTheWords(t *testing.T) {
 	}
 	var mu sync.Mutex
 	read := map[string]int{}
-	scanHook = func(p string, _ int64) {
+	store.ScanHook = func(p string, _ int64) {
 		mu.Lock()
 		read[filepath.Base(p)]++
 		mu.Unlock()
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	f, err := x.search(context.Background(), NeedleOf("salt"), "", 10)
 	if err != nil || len(f.Hits) != 1 {
 		t.Fatalf("salt: %v %v", saidAgents(f), err)
@@ -217,14 +217,14 @@ func TestSearchSaidReadsAGrownFileFromWhereItEnded(t *testing.T) {
 		x.stale()
 	}
 	var from []int64
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if p == ss.s.Path {
 			mu.Lock()
 			from = append(from, off)
 			mu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 
 	// half a line: not read yet
 	line := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Zanzibar holds the keys."}]},"uuid":"a3"}`
@@ -302,8 +302,8 @@ func TestSearchSaidLeavesOutAgentsNotRead(t *testing.T) {
 		t.Fatal("salt not found")
 	}
 	off := func() bool { return true }
-	OwnOff.Store(&off)
-	t.Cleanup(func() { OwnOff.Store(nil) })
+	store.OwnOff.Store(&off)
+	t.Cleanup(func() { store.OwnOff.Store(nil) })
 	if f, _ := x.search(ctx, NeedleOf("salt"), "", 10); len(f.Hits) != 0 {
 		t.Fatalf("found in an agent not read: %v", saidAgents(f))
 	}

@@ -112,7 +112,7 @@ func TestClaudeWindowBoundsOneLongMessage(t *testing.T) {
 }
 
 func TestClaudeCallsReuseRowsBeyondWindow(t *testing.T) {
-	st := &callFile{Agent: "claude"}
+	st := &store.CallFile{Agent: "claude"}
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < store.ClaudeRevisionEntries; i++ {
 		claudeCallLine(st, claudeUsageLine(at.Add(time.Duration(i)*time.Second), fmt.Sprint(i), "req", "m", store.Tokens{Output: 1}, "", true))
@@ -295,7 +295,7 @@ func TestClaudeSummaryReadOnAfterRestart(t *testing.T) {
 		t.Fatal("the grown file was parsed again from its start")
 	}
 	Reset()
-	os.Remove(CachePath())
+	os.Remove(store.CachePath())
 	want := List(0)
 	if len(got) != 1 || len(want) != 1 || got[0].Input != want[0].Input || got[0].Output != want[0].Output || got[0].Input != count+1 || got[0].Output != 2*(count+1)+7 {
 		t.Fatalf("read on: %+v, from the start: %+v", got, want)

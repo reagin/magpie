@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A Codex conversation magpie compacted keeps magpie's compaction item in
@@ -124,7 +125,7 @@ func portCodexRollouts(ctx context.Context, home string, left bool) (codex.Port,
 		}
 	}
 	for _, p := range was.Pending {
-		for _, q := range []string{p, rolloutTwin(p)} { // Codex may have compressed it since
+		for _, q := range []string{p, store.RolloutTwin(p)} { // Codex may have compressed it since
 			if fi, err := os.Stat(q); err == nil && fi.Mode().IsRegular() {
 				add(q)
 			}

@@ -27,9 +27,9 @@ func codexLine(s *store.State, b []byte, main bool) {
 // rollout writes first, so irrelevant tool output is never searched.
 // Compactions carry usage metadata. A line laid out otherwise is read.
 func codexHead(s *store.State, b []byte, main bool) bool {
-	at := tsAt(b[:min(len(b), 256)], false)
+	at := store.TSAt(b[:min(len(b), 256)], false)
 	if at.IsZero() {
-		at = tsAt(b, false)
+		at = store.TSAt(b, false)
 	}
 	s.Saw(at, main)
 	h := b[:min(len(b), 1024)]
@@ -121,9 +121,9 @@ func codexIdentitiesOf(cx []store.File) map[string]store.CodexIdentity {
 
 // codexBody reads a line codexHead let through.
 func codexBody(s *store.State, b []byte, main bool) {
-	at := tsAt(b[:min(len(b), 256)], false)
+	at := store.TSAt(b[:min(len(b), 256)], false)
 	if at.IsZero() {
-		at = tsAt(b, false)
+		at = store.TSAt(b, false)
 	}
 	if string(store.TypeAfterBytes(b[:min(len(b), 1024)], store.CxType)) == "compacted" {
 		codex.Apply(s, codex.State(s).Compacted(at, s.Model, codex.CompactionIn(b)))
@@ -219,7 +219,7 @@ func codexBody(s *store.State, b []byte, main bool) {
 			s.Title = codex.Prompt(p.Message)
 		}
 		if s.Title == "" && s.More().First == "" {
-			s.Own().First = untagged(p.Message)
+			s.Own().First = store.Untagged(p.Message)
 		}
 	case l.Type == "response_item" && p.Type == "message" && p.Role == "user":
 		typed := false

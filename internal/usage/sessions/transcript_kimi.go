@@ -37,7 +37,7 @@ import (
 // its main wire file, decoding only the lines keep says yes to.
 func kimiTranscript(path string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	names := map[string]string{} // a tool call's name, by its id
-	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err := store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		said := false
 		for _, k := range kimi.Said {
 			if bytes.Contains(b, k) {
@@ -75,7 +75,7 @@ func kimiParts(l kimi.Line, names map[string]string) []store.Part {
 				continue
 			}
 			if l.Origin.Kind == "user" {
-				parts = append(parts, textPart("user", p.Text))
+				parts = append(parts, store.TextPart("user", p.Text))
 			} else {
 				// a skill's activation, a background task's news: folded
 				parts = append(parts, store.Part{Role: "user", Kind: "context", Text: p.Text})
@@ -88,15 +88,15 @@ func kimiParts(l kimi.Line, names map[string]string) []store.Part {
 		case "content.part":
 			switch e.Part.Type {
 			case "text":
-				return []store.Part{textPart("assistant", e.Part.Text)}
+				return []store.Part{store.TextPart("assistant", e.Part.Text)}
 			case "think":
 				return []store.Part{{Role: "assistant", Kind: "thinking", Text: e.Part.Think}}
 			}
 		case "tool.call":
 			names[e.ToolCallID] = e.Name
-			return []store.Part{{Role: "assistant", Kind: "tool_use", Name: e.Name, Text: pretty(e.Args)}}
+			return []store.Part{{Role: "assistant", Kind: "tool_use", Name: e.Name, Text: store.Pretty(e.Args)}}
 		case "tool.result":
-			return []store.Part{{Role: "tool", Kind: "tool_result", Name: names[e.ToolCallID], Text: resultText(e.Result.Output)}}
+			return []store.Part{{Role: "tool", Kind: "tool_result", Name: names[e.ToolCallID], Text: store.ResultText(e.Result.Output)}}
 		}
 	case "context.append_message":
 		if l.Time != 0 {
@@ -116,7 +116,7 @@ func kimiMessageParts(l kimi.Line, names map[string]string) []store.Part {
 		for _, c := range m.Content {
 			switch c.Type {
 			case "text":
-				parts = append(parts, textPart(m.Role, c.Text))
+				parts = append(parts, store.TextPart(m.Role, c.Text))
 			case "think":
 				parts = append(parts, store.Part{Role: m.Role, Kind: "thinking", Text: c.Think})
 			}
@@ -150,7 +150,7 @@ func kimiMessageParts(l kimi.Line, names map[string]string) []store.Part {
 func kimiArgs(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return pretty(json.RawMessage(s))
+		return store.Pretty(json.RawMessage(s))
 	}
-	return pretty(raw)
+	return store.Pretty(raw)
 }

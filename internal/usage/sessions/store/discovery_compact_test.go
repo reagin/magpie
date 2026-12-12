@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"os"
@@ -30,7 +30,7 @@ func TestKeptListingIsCompact(t *testing.T) {
 	if err := os.Chtimes(dir, old, old); err != nil {
 		t.Fatal(err)
 	}
-	got, want := readDirectory(dir), mustReadDir(t, dir)
+	got, want := ReadDirectory(dir), mustReadDir(t, dir)
 	if len(got) != len(want) {
 		t.Fatalf("%d entries, want %d", len(got), len(want))
 	}
@@ -55,7 +55,7 @@ func TestKeptListingIsCompact(t *testing.T) {
 			t.Fatalf("entry %d has an allocation of its own", i)
 		}
 	}
-	if again := readDirectory(dir); &again[0] != &got[0] {
+	if again := ReadDirectory(dir); &again[0] != &got[0] {
 		t.Error("an unchanged folder was listed again")
 	}
 }

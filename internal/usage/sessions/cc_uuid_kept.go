@@ -26,7 +26,7 @@ import (
 
 // ccUUIDDir holds one file for each file whose uuids are kept, named by a
 // hash of its path, so a turn writes the uuids of the file it grew only.
-func ccUUIDDir() string { return filepath.Join(filepath.Dir(CachePath()), "cc-uuids") }
+func ccUUIDDir() string { return filepath.Join(filepath.Dir(store.CachePath()), "cc-uuids") }
 
 func encodeUUIDs(path string, m *ccUUIDs) []byte {
 	var b bytes.Buffer
@@ -103,7 +103,7 @@ func decodeUUIDs(b []byte) (string, *ccUUIDs, error) {
 	if bad || count*16 != uint64(len(b)) {
 		return "", nil, claude.ErrUUIDFile
 	}
-	m.set = make(uuidSet, count)
+	m.set = make(store.UUIDSet, count)
 	for i := uint64(0); i < count; i++ {
 		var k [16]byte
 		copy(k[:], b[i*16:])
@@ -194,4 +194,4 @@ func ccUUIDPrune() {
 // rests (cc-rest.json), by the same key: without them, a keeper that grew
 // after a start had every copy of it read whole again.
 
-func ccRestIDsPath() string { return filepath.Join(filepath.Dir(CachePath()), "cc-rest-ids.bin") }
+func ccRestIDsPath() string { return filepath.Join(filepath.Dir(store.CachePath()), "cc-rest-ids.bin") }

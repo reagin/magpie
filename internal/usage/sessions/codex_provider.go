@@ -129,7 +129,7 @@ func codexPagedProviders(home string) map[string]string {
 // <magpie dir>/trash/codex-provider/ before it is changed, and rewritten
 // whole into a file beside it that then takes its place, keeping its time.
 func MoveCodexProvider(id, to string) (codex.Move, error) {
-	if !safeID.MatchString(id) {
+	if !store.SafeID.MatchString(id) {
 		return codex.Move{}, errors.New("no such session")
 	}
 	if !codex.ProviderRe.MatchString(to) {
@@ -160,7 +160,7 @@ func MoveCodexProvider(id, to string) (codex.Move, error) {
 	}
 	var paths []string
 	for _, f := range fs {
-		for _, p := range []string{f.Path, rolloutTwin(f.Path)} {
+		for _, p := range []string{f.Path, store.RolloutTwin(f.Path)} {
 			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && !slices.Contains(paths, p) {
 				paths = append(paths, p)
 			}
@@ -179,7 +179,7 @@ func MoveCodexProvider(id, to string) (codex.Move, error) {
 func moveCodexPaths(id, to string, paths []string, now time.Time, auto bool) (codex.Move, error) {
 	for _, p := range paths {
 		if recent(p, now) {
-			return codex.Move{}, ErrActive
+			return codex.Move{}, store.ErrActive
 		}
 	}
 	var homes []string
@@ -294,7 +294,7 @@ var errThreadOpen error = threadOpen{}
 type threadOpen struct{}
 
 func (threadOpen) Error() string        { return "a Codex has the session open" }
-func (threadOpen) Is(target error) bool { return target == ErrActive }
+func (threadOpen) Is(target error) bool { return target == store.ErrActive }
 
 // holdCodexThread holds the thread id of the Codex home home as Codex
 // holds one it writes to, archives or deletes
@@ -395,7 +395,7 @@ func codexThreadsOn(home, p string) []string {
 		if err == nil {
 			for rows.Next() {
 				var id string
-				if rows.Scan(&id) == nil && safeID.MatchString(id) && !slices.Contains(out, id) {
+				if rows.Scan(&id) == nil && store.SafeID.MatchString(id) && !slices.Contains(out, id) {
 					out = append(out, id)
 				}
 			}
@@ -434,7 +434,7 @@ func CodexThreadsBy(home, p string) (threads map[string]codex.ThreadBy, ok bool)
 		for rows.Next() {
 			var id string
 			var t codex.ThreadBy
-			if rows.Scan(&id, &t.Originator, &t.Model) == nil && safeID.MatchString(id) {
+			if rows.Scan(&id, &t.Originator, &t.Model) == nil && store.SafeID.MatchString(id) {
 				threads[id] = t
 			}
 		}
@@ -495,7 +495,7 @@ func CodexThreadsBusyOnBut(home, p string, skip func(id string) bool) bool {
 		}
 		db.Close()
 		for _, r := range paths {
-			if fi, err := os.Stat(filepath.Clean(r)); err == nil && now.Sub(fi.ModTime()) < ActiveWindow {
+			if fi, err := os.Stat(filepath.Clean(r)); err == nil && now.Sub(fi.ModTime()) < store.ActiveWindow {
 				return true
 			}
 		}
@@ -524,7 +524,7 @@ func codexLockedIDs(home string) map[string]bool {
 	}
 	var ids []string
 	for _, e := range ents {
-		if id, ok := strings.CutSuffix(e.Name(), ".lock"); ok && !e.IsDir() && safeID.MatchString(id) {
+		if id, ok := strings.CutSuffix(e.Name(), ".lock"); ok && !e.IsDir() && store.SafeID.MatchString(id) {
 			ids = append(ids, id)
 		}
 	}
@@ -641,7 +641,7 @@ func moveCodexThreadIDs(home, from, to string, ids []string, budget int64) (move
 		}
 		mv, err := moveCodexPaths(id, to, files[id], now, budget > 0)
 		if err != nil {
-			if !errors.Is(err, ErrActive) && first == nil {
+			if !errors.Is(err, store.ErrActive) && first == nil {
 				first = fmt.Errorf("thread %s: %w", id, err)
 			}
 			continue
@@ -704,7 +704,7 @@ func moveRecentCodexThreads(home, from, to string, since time.Time, budget int64
 		if err == nil {
 			for rs.Next() {
 				var id, path string
-				if rs.Scan(&id, &path) != nil || !safeID.MatchString(id) || slices.Contains(ids, id) {
+				if rs.Scan(&id, &path) != nil || !store.SafeID.MatchString(id) || slices.Contains(ids, id) {
 					continue
 				}
 				path = filepath.Clean(path)
@@ -767,7 +767,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 		if err == nil {
 			for rs.Next() {
 				var id, path string
-				if rs.Scan(&id, &path) == nil && safeID.MatchString(id) {
+				if rs.Scan(&id, &path) == nil && store.SafeID.MatchString(id) {
 					rows = append(rows, row{p, id, path})
 				}
 			}
@@ -797,7 +797,7 @@ func RelabelCodexThreads(home, from, to string) ([]string, error) {
 			continue
 		}
 		fi, err := os.Lstat(path)
-		if err != nil || !fi.Mode().IsRegular() || now.Sub(fi.ModTime()) < ActiveWindow {
+		if err != nil || !fi.Mode().IsRegular() || now.Sub(fi.ModTime()) < store.ActiveWindow {
 			continue
 		}
 		// a packed twin beside it: Codex is packing it now
@@ -904,7 +904,7 @@ func retagPaged(home, path, from, to string, only []string) ([]string, error) {
 	}
 	for rs.Next() {
 		var r row
-		if rs.Scan(&r.id, &r.path) == nil && safeID.MatchString(r.id) && (only == nil || slices.Contains(only, r.id)) {
+		if rs.Scan(&r.id, &r.path) == nil && store.SafeID.MatchString(r.id) && (only == nil || slices.Contains(only, r.id)) {
 			rows = append(rows, r)
 		}
 	}
@@ -920,13 +920,13 @@ func retagPaged(home, path, from, to string, only []string) ([]string, error) {
 		var letGos []func()
 		for _, r := range part {
 			if r.path != "" {
-				if fi, err := os.Stat(filepath.Clean(r.path)); err == nil && now.Sub(fi.ModTime()) < ActiveWindow {
+				if fi, err := os.Stat(filepath.Clean(r.path)); err == nil && now.Sub(fi.ModTime()) < store.ActiveWindow {
 					continue
 				}
 			}
 			letGo, err := holdCodexThread(home, r.id)
 			if err != nil {
-				if !errors.Is(err, ErrActive) && first == nil {
+				if !errors.Is(err, store.ErrActive) && first == nil {
 					first = fmt.Errorf("thread %s: %w", r.id, err)
 				}
 				continue
@@ -1016,7 +1016,7 @@ func RetagLoadedCodexThreadsBut(home, from, to string, keep func(id string) bool
 		}
 		for rs.Next() {
 			var r row
-			if rs.Scan(&r.id, &r.path, &r.mode) == nil && safeID.MatchString(r.id) && locked[strings.ToLower(r.id)] && (keep == nil || !keep(r.id)) {
+			if rs.Scan(&r.id, &r.path, &r.mode) == nil && store.SafeID.MatchString(r.id) && locked[strings.ToLower(r.id)] && (keep == nil || !keep(r.id)) {
 				rows = append(rows, r)
 			}
 		}

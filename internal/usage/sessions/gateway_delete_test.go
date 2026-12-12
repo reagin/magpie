@@ -44,7 +44,7 @@ func TestGatewayDeleteTrashExpires(t *testing.T) {
 	if err := PruneGatewayConversations(now); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(TrashDir(), "gateway", filepath.Base(tr.Key))
+	dir := filepath.Join(store.TrashDir(), "gateway", filepath.Base(tr.Key))
 	if _, err := os.Stat(filepath.Join(dir, "files", old)); !os.IsNotExist(err) {
 		t.Fatalf("expired text kept in the trash: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestGatewayDeleteNothingRecorded(t *testing.T) {
 func TestGatewayRestoreRefusesForeignItems(t *testing.T) {
 	gatewayHome(t)
 	elsewhere := filepath.Join(t.TempDir(), "x")
-	dir := filepath.Join(TrashDir(), "gateway", "n")
+	dir := filepath.Join(store.TrashDir(), "gateway", "n")
 	os.MkdirAll(filepath.Join(dir, "files", "2026-10-10"), 0o700)
 	writeManifest(dir, Trashed{Agent: "claude", ID: "s", Gateway: true, Items: []moved{{From: elsewhere, Name: "2026-10-10"}}})
 	if _, err := Restore("gateway/n"); err == nil {

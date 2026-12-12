@@ -32,7 +32,7 @@ type codexWindowHead struct {
 	ContentHash string
 }
 
-func codexWindowDir() string { return filepath.Join(filepath.Dir(CachePath()), "codex-windows") }
+func codexWindowDir() string { return filepath.Join(filepath.Dir(store.CachePath()), "codex-windows") }
 
 func codexWindowPath(path string) string {
 	return filepath.Join(codexWindowDir(), hashHead(path)+".gob")

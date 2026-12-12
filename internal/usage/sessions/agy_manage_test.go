@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // agyConversation writes the files agy keeps of conversation id beside its
@@ -67,7 +69,7 @@ func TestAgyDeleteRestore(t *testing.T) {
 	// one being written to is left alone
 	now := time.Now()
 	os.Chtimes(conv+"-wal", now, now)
-	if _, err := Delete("agy", agyTwoTurns); !errors.Is(err, ErrActive) {
+	if _, err := Delete("agy", agyTwoTurns); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("a conversation just written: %v", err)
 	}
 	ageTree(dir)
@@ -83,7 +85,7 @@ func TestAgyDeleteRestore(t *testing.T) {
 		}
 		_, err = Delete("agy", agyTwoTurns)
 		lock.Close()
-		if !errors.Is(err, ErrActive) {
+		if !errors.Is(err, store.ErrActive) {
 			t.Fatalf("a conversation agy has open: %v", err)
 		}
 	}

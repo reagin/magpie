@@ -93,14 +93,14 @@ func TestPackedCallsServeRequests(t *testing.T) {
 	}
 	var mu sync.Mutex
 	scanned := map[string]int{}
-	scanHook = func(p string, _ int64) {
+	store.ScanHook = func(p string, _ int64) {
 		if strings.Contains(p, "-work-pack") {
 			mu.Lock()
 			scanned[p]++
 			mu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	scans := func() int {
 		mu.Lock()
 		defer mu.Unlock()
@@ -124,7 +124,7 @@ func TestPackedCallsServeRequests(t *testing.T) {
 		}
 	}
 	Reset()
-	os.Remove(CachePath())
+	os.Remove(store.CachePath())
 	os.RemoveAll(callCacheDir())
 
 	List(0) // packs the calls it reads along
@@ -146,7 +146,7 @@ func TestPackedCallsServeRequests(t *testing.T) {
 
 	// cut off: read again, and right
 	Reset()
-	os.Remove(CachePath())
+	os.Remove(store.CachePath())
 	for p := range want {
 		os.Remove(callCachePath(p))
 		os.Remove(callRevisionsPath(p))

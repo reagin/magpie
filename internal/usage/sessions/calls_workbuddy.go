@@ -41,13 +41,13 @@ func codebuddyCallFiles() []store.File {
 	return codebuddyFiles()
 }
 
-func buddyCallsBegin(st *callFile, f store.File) {
+func buddyCallsBegin(st *store.CallFile, f store.File) {
 	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
 	sum, ids := workbuddy.BuddyGatewayIDs(workbuddy.BuddyDir(f.Agent))
 	st.Buddy = &store.BuddyCallCarry{ModelsStamp: sum, Gateway: ids}
 }
 
-func buddyCallsKept(st *callFile) bool {
+func buddyCallsKept(st *store.CallFile) bool {
 	if st.Buddy == nil {
 		return false
 	}
@@ -56,7 +56,7 @@ func buddyCallsKept(st *callFile) bool {
 }
 
 // buddyGatewayCall is buddyGateway for a usage line of the read st is in.
-func buddyGatewayCall(st *callFile, id string) bool {
+func buddyGatewayCall(st *store.CallFile, id string) bool {
 	if st.Buddy.Gateway == nil {
 		_, st.Buddy.Gateway = workbuddy.BuddyGatewayIDs(workbuddy.BuddyDir(st.Agent))
 	}
@@ -69,9 +69,9 @@ func buddyGatewayCall(st *callFile, id string) bool {
 // names no messageId at all, and each of those is a call of its own, as the
 // summary reader counts them (workbuddyLine replaces the call before it only
 // when the id is the same non-empty one).
-func buddyCallLine(st *callFile, b []byte) {
+func buddyCallLine(st *store.CallFile, b []byte) {
 	b = bytes.TrimSpace(b)
-	if len(b) == 0 || len(b) > maxLine || !bytes.Contains(b, workbuddy.Usage) {
+	if len(b) == 0 || len(b) > store.MaxLine || !bytes.Contains(b, workbuddy.Usage) {
 		return
 	}
 	var l workbuddy.Line
@@ -80,12 +80,12 @@ func buddyCallLine(st *callFile, b []byte) {
 	}
 	// A zero-token usage line still ends the previous reply's run, as the
 	// summary reader counts it, even though it adds no call of its own
-	id := st.str(l.ProviderData.MessageID)
+	id := st.Str(l.ProviderData.MessageID)
 	if c, ok := workbuddyCall(st, l, b); ok {
 		if n := len(st.Calls); c.Msg != "" && c.Msg == st.Buddy.Last && n > 0 && st.Calls[n-1].Msg == c.Msg {
 			st.Calls[n-1] = c
-			if st.dirty != nil {
-				st.dirty[n-1] = true
+			if st.Dirty != nil {
+				st.Dirty[n-1] = true
 			}
 		} else {
 			st.Calls = append(st.Calls, c)
@@ -97,7 +97,7 @@ func buddyCallLine(st *callFile, b []byte) {
 // workbuddyCall is a line's providerData.usage as a call: the reply's model,
 // its tokens (input with the cache read and written taken out of it, as its
 // summary counts them) and the time it was written.
-func workbuddyCall(st *callFile, l workbuddy.Line, b []byte) (store.Call, bool) {
+func workbuddyCall(st *store.CallFile, l workbuddy.Line, b []byte) (store.Call, bool) {
 	// a call made to magpie's gateway is the gateway's record to keep, not
 	// this one's: see workbuddy.Gateway
 	if buddyGatewayCall(st, l.ProviderData.RequestModel) {
@@ -118,12 +118,12 @@ func workbuddyCall(st *callFile, l workbuddy.Line, b []byte) (store.Call, bool) 
 		Agent:   st.Agent,
 		Time:    t,
 		Session: st.Session,
-		Model:   st.str(cmp.Or(l.ProviderData.Model, l.ProviderData.RequestModel)),
-		Msg:     st.str(l.ProviderData.MessageID),
+		Model:   st.Str(cmp.Or(l.ProviderData.Model, l.ProviderData.RequestModel)),
+		Msg:     st.Str(l.ProviderData.MessageID),
 		Tokens:  store.Tokens{Input: max(0, in-read-write), Output: out, CacheRead: read, CacheWrite: write},
 	}
 	if c.Session == "" {
-		c.Session = st.str(l.SessionID)
+		c.Session = st.Str(l.SessionID)
 	}
 	if c.Tokens.Zero() {
 		return store.Call{}, false

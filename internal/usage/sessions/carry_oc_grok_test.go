@@ -82,7 +82,7 @@ func ocSetup(t *testing.T) {
 	Reset()
 }
 
-func itemKinds(items []carryItem) string {
+func itemKinds(items []store.CarryItem) string {
 	var k []string
 	for _, it := range items {
 		k = append(k, it.Kind)
@@ -171,7 +171,7 @@ func TestCarryGrokToCodexAndClaude(t *testing.T) {
 		t.Fatal(err)
 	}
 	cl = pairCarry(cl)
-	var bash *carryItem
+	var bash *store.CarryItem
 	var img bool
 	for i, it := range cl {
 		if it.Kind == "call" && it.Name == "Bash" {
@@ -459,7 +459,7 @@ func TestCarryToOpenCode(t *testing.T) {
 	// OpenCode's own ids for their time: its session ses_dcdcc590effe…
 	// and message msg_23233a74b001… were minted at …575601 and …575691
 	// (the count after the time is how many were minted in that ms)
-	a, _ := openCodeExport("grok", "/w", "", []carryItem{{Kind: "user", Text: "a", Time: time.UnixMilli(1796138575691)}}, time.UnixMilli(1796138575601))
+	a, _ := openCodeExport("grok", "/w", "", []store.CarryItem{{Kind: "user", Text: "a", Time: time.UnixMilli(1796138575691)}}, time.UnixMilli(1796138575601))
 	var ea struct {
 		Info     struct{ ID string }
 		Messages []struct{ ID string }
@@ -475,7 +475,7 @@ func TestCarryToOpenCode(t *testing.T) {
 		t.Fatalf("session id %s isn't OpenCode's for its time", eb.Info.ID)
 	}
 	// a failed shell call is OpenCode's tool error
-	x, _ := openCodeExport("claude", "/w", "", []carryItem{{Kind: "call", Shell: "false", Done: true, IsError: true, Result: "exit 1"}}, time.Now())
+	x, _ := openCodeExport("claude", "/w", "", []store.CarryItem{{Kind: "call", Shell: "false", Done: true, IsError: true, Result: "exit 1"}}, time.Now())
 	if !strings.Contains(string(x), `"state":{"status":"error","input":{"command":"false","workdir":"/w"},"error":{"type":"tool.execution","message":"exit 1"}}`) {
 		t.Fatalf("error %s", x)
 	}
@@ -513,7 +513,7 @@ func TestCarryGrokCutAndEmpty(t *testing.T) {
 		t.Fatalf("cut: %v", err)
 	}
 	carriedMu.Lock()
-	carried = map[carryKey]CarryResult{}
+	carried = map[carryKey]store.CarryResult{}
 	carriedMu.Unlock()
 	os.WriteFile(chat, nil, 0o644)
 	if _, err := CarryOver(s, "codex"); err == nil {

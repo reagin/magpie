@@ -317,7 +317,7 @@ func mayHold(ctx context.Context, path, needle string) bool {
 	defer f.Close()
 	nb := []byte(needle)
 	keep := len(nb) - 1
-	buf := make([]byte, scanBuffer(f, 0)+keep)
+	buf := make([]byte, store.ScanBuffer(f, 0)+keep)
 	have := 0
 	for {
 		if ctx.Err() != nil {
@@ -389,11 +389,11 @@ func equalFoldASCII(a, lower []byte) bool {
 // from its agent's own file; ErrNoTranscript for an agent whose
 // conversations aren't read.
 func SearchSession(ctx context.Context, s store.Session, needle string) (Hit, bool, error) {
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return Hit{}, false, ErrNotRead
 	}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return Hit{}, false, ErrNoTranscript
+		return Hit{}, false, store.ErrNoTranscript
 	}
 	raw := rawNeedle(needle)
 	if linesFile(s) && !mayHold(ctx, s.Path, raw) {
@@ -664,7 +664,7 @@ func firstAsked(parts []store.Part) string {
 		if s == "" || strings.HasPrefix(s, "<") || strings.HasPrefix(s, "# AGENTS.md") || s == "[image]" {
 			continue
 		}
-		if t := untagged(s); t != "" {
+		if t := store.Untagged(s); t != "" {
 			return t
 		}
 	}

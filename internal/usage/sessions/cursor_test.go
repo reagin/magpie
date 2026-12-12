@@ -307,7 +307,7 @@ func TestCursorDelete(t *testing.T) {
 	os.MkdirAll(transcripts, 0o755)
 	os.WriteFile(filepath.Join(transcripts, curMain+".jsonl"), []byte(`{"role":"user","message":{"content":[]}}`+"\n"), 0o644)
 	// a chat being written to is left alone
-	if _, err := Delete("cursor", curMain); !errors.Is(err, ErrActive) {
+	if _, err := Delete("cursor", curMain); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("a chat just written: %v", err)
 	}
 	ageCursor(dir, filepath.Join(home, ".cursor"))

@@ -10,7 +10,7 @@ import (
 func agySubIDs(fs []store.File) []string {
 	var out []string
 	for _, f := range fs {
-		if !f.Main && safeID.MatchString(f.M().SID) && !slices.Contains(out, f.M().SID) {
+		if !f.Main && store.SafeID.MatchString(f.M().SID) && !slices.Contains(out, f.M().SID) {
 			out = append(out, f.M().SID)
 		}
 	}

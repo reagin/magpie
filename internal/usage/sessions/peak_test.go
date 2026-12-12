@@ -169,12 +169,12 @@ func TestBeforePeaksCacheReadsDeepSeekSessionsAlone(t *testing.T) {
 	ds := peakSession(t, claude)
 	var mu sync.Mutex
 	read := map[string]int{}
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		mu.Lock()
 		read[p]++
 		mu.Unlock()
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	reads := func() map[string]int {
 		mu.Lock()
 		defer mu.Unlock()
@@ -202,7 +202,7 @@ func TestBeforePeaksCacheReadsDeepSeekSessionsAlone(t *testing.T) {
 	if err := encodeCache(&b, c); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(CachePath(), b.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(store.CachePath(), b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	Reset()

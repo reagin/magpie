@@ -104,7 +104,7 @@ func TestAntigravityAppNoTranscript(t *testing.T) {
 	const id = "37c3c786-9a11-44be-97df-b8fc1ccebc78"
 	antigravityFixture(t, home, id)
 	Reset()
-	if _, err := TranscriptOf(find(t, List(0), "antigravity", id)); !errors.Is(err, ErrNoTranscript) {
+	if _, err := TranscriptOf(find(t, List(0), "antigravity", id)); !errors.Is(err, store.ErrNoTranscript) {
 		t.Fatalf("err %v, want ErrNoTranscript", err)
 	}
 }

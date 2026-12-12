@@ -71,7 +71,7 @@ func piCallFiles() []store.File {
 // whether its provider, or its model with a base URL of its own, is at
 // the gateway's address in the agent's models.json. That file is read
 // once a read (pi.PiCarry.gateway).
-func piGatewayCall(st *callFile, agent, provider, model string) bool {
+func piGatewayCall(st *store.CallFile, agent, provider, model string) bool {
 	if pi.Gateway(agent, provider) {
 		return true
 	}
@@ -92,7 +92,7 @@ func piGatewayCall(st *callFile, agent, provider, model string) bool {
 // Pi and for Raft's agents on Pi (.pi-sessions), Step Code's for Step
 // Code, "" for any other (Raft's built-in runtime has an agent folder of
 // its own) and for a file in WSL, whose agent reads one in its distro.
-func piModelsDir(st *callFile) string {
+func piModelsDir(st *store.CallFile) string {
 	if inWSL(st.Path) {
 		return ""
 	}
@@ -110,7 +110,7 @@ func piModelsDir(st *callFile) string {
 }
 
 // piCallsBegin starts a session file read from its start.
-func piCallsBegin(st *callFile, f store.File) {
+func piCallsBegin(st *store.CallFile, f store.File) {
 	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
 	st.Pi = &store.PiCarry{StepTimes: f.Agent == "stepcode"}
 }
@@ -118,15 +118,15 @@ func piCallsBegin(st *callFile, f store.File) {
 // piCallsKept is whether st holds what reading on needs: a disk shard
 // written before the carry was kept there does not, and its file is read
 // whole again once it changes.
-func piCallsKept(st *callFile) bool { return st.Pi != nil }
+func piCallsKept(st *store.CallFile) bool { return st.Pi != nil }
 
 // readPiCallLine reads one line of a Pi or omp session file.
-func readPiCallLine(st *callFile, b []byte) {
-	if st.Agent == "stepcode" && len(b) <= maxLine && bytes.Contains(b, stepProvenance) {
+func readPiCallLine(st *store.CallFile, b []byte) {
+	if st.Agent == "stepcode" && len(b) <= store.MaxLine && bytes.Contains(b, stepProvenance) {
 		stepcodeTimed(st, b)
 		return
 	}
-	if len(b) == 0 || len(b) > maxLine || !(bytes.Contains(b, pi.Used) || bytes.Contains(b, pi.Header) || bytes.Contains(b, pi.Model)) {
+	if len(b) == 0 || len(b) > store.MaxLine || !(bytes.Contains(b, pi.Used) || bytes.Contains(b, pi.Header) || bytes.Contains(b, pi.Model)) {
 		return
 	}
 	var l pi.CallLine
@@ -156,14 +156,14 @@ func readPiCallLine(st *callFile, b []byte) {
 		}
 	}
 	if c, ok := piCall(st, st.Agent, l, p.Provider, p.Model); ok && !c.Time.Before(p.Since) {
-		c.Cwd = st.str(p.Cwd)
+		c.Cwd = st.Str(p.Cwd)
 		st.Calls = append(st.Calls, c)
 	}
 }
 
 // piCall is an entry as a call, on the provider and model in use for the
 // usage that names none.
-func piCall(st *callFile, agent string, l pi.CallLine, provider, model string) (store.Call, bool) {
+func piCall(st *store.CallFile, agent string, l pi.CallLine, provider, model string) (store.Call, bool) {
 	var u *pi.Usage
 	var millis, ttft int64
 	switch l.Type {
@@ -204,8 +204,8 @@ func piCall(st *callFile, agent string, l pi.CallLine, provider, model string) (
 		Agent:    agent,
 		Time:     at,
 		Session:  st.Session,
-		Model:    st.str(model),
-		Upstream: st.str(provider),
+		Model:    st.Str(model),
+		Upstream: st.Str(provider),
 		Tokens:   u.Tokens(),
 		Millis:   max(millis, 0),
 		TTFT:     max(ttft, 0),
@@ -214,7 +214,7 @@ func piCall(st *callFile, agent string, l pi.CallLine, provider, model string) (
 		return store.Call{}, false
 	}
 	if l.ID != "" {
-		c.Msg = st.str(agent + ":" + l.ID + ":" + l.Timestamp)
+		c.Msg = st.Str(agent + ":" + l.ID + ":" + l.Timestamp)
 	}
 	return c, true
 }

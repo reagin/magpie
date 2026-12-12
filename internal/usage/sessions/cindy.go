@@ -103,7 +103,7 @@ func cindyFiles() []store.File { return cindyFilesIn(cindySessionDirs()) }
 // session id Cindy files them by, so a child is listed as a session of
 // its own.
 func cindyFilesIn(dirs []string) []store.File {
-	if !Reads("cindy") {
+	if !store.Reads("cindy") {
 		return nil
 	}
 	var paths []string
@@ -134,7 +134,7 @@ func cindyCodexDirs() []string {
 		out = append(out, filepath.Join(d, "codex-home"))
 		accounts, _ := filepath.Glob(filepath.Join(d, "codex-accounts", "*", "*"))
 		for _, a := range accounts {
-			if dirOK(a) {
+			if store.DirOK(a) {
 				out = append(out, a)
 			}
 		}
@@ -147,12 +147,12 @@ func cindyCodexDirs() []string {
 // one, so magpie neither deletes nor resumes them. With Cindy's sessions
 // not to be read, none is listed.
 func cindyCodexFiles() [][]store.File {
-	if !Reads("cindy") {
+	if !store.Reads("cindy") {
 		return nil
 	}
 	var out [][]store.File
 	for _, dir := range cindyCodexDirs() {
-		if !dirOK(filepath.Join(dir, "sessions")) && !dirOK(filepath.Join(dir, "archived_sessions")) {
+		if !store.DirOK(filepath.Join(dir, "sessions")) && !store.DirOK(filepath.Join(dir, "archived_sessions")) {
 			continue
 		}
 		fs := codexFilesIn(dir)

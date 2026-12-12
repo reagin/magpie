@@ -19,7 +19,7 @@ func TestRoutedSkill(t *testing.T) {
 		"/Users/a/other/.skills/pdf/SKILL.md":                              "",
 		"":                                                                 "",
 	} {
-		if got := routedSkill(p); got != want {
+		if got := store.RoutedSkill(p); got != want {
 			t.Errorf("%s: %q, want %q", p, got, want)
 		}
 	}
@@ -58,7 +58,7 @@ func TestRoutedSkillRenamed(t *testing.T) {
 		"/Users/a/.claude/skills/other-hub/.skills/pdf/SKILL.md":     "",
 		"/Users/a/.claude/skills/skills-hub/SKILL.md":                "",
 	} {
-		if got := routedSkill(p); got != want {
+		if got := store.RoutedSkill(p); got != want {
 			t.Errorf("%s: %q, want %q", p, got, want)
 		}
 	}

@@ -284,7 +284,7 @@ func TestCodexIdentityInvalidatesOldSummaryCache(t *testing.T) {
 			Size: 1,
 			Mod:  1,
 		}},
-	}, path: CachePath()})
+	}, path: store.CachePath()})
 	Reset()
 	if got := CodexIdentities()["old-cache-thread"]; got.Role != codex.RoleMain || got.RootSession != "old-cache-thread" {
 		t.Fatalf("old summary cache hid current identity: %+v", got)

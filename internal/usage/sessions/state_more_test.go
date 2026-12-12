@@ -40,7 +40,7 @@ func TestStateMoreZeroKnowsEveryField(t *testing.T) {
 		default:
 			t.Fatalf("%s: kind %s not set by this test", typ.Field(i).Name, f.Kind())
 		}
-		if m.Zero() || moreOf(m) == nil {
+		if m.Zero() || store.MoreOf(m) == nil {
 			t.Errorf("%s set, and zero() says the StateMore is empty", typ.Field(i).Name)
 		}
 	}

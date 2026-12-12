@@ -29,7 +29,7 @@ func TestClaudeCacheWriteSplit(t *testing.T) {
 			}
 		})
 	}
-	if got := ccTokens(1, 2, 3, 0, &ccCacheCreation{Ephemeral1h: 40}); got.CacheWrite != 40 || got.CacheWrite1h != 40 {
+	if got := ccTokens(1, 2, 3, 0, &store.CCCacheCreation{Ephemeral1h: 40}); got.CacheWrite != 40 || got.CacheWrite1h != 40 {
 		t.Errorf("a split with no total = %+v", got)
 	}
 }

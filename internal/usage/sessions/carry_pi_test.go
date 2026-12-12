@@ -182,7 +182,7 @@ func TestCarryPiCutAndEmpty(t *testing.T) {
 	}
 	for _, body := range []string{"", `{"type":"session","version":3,"id":"` + carryPi + `","timestamp":"2026-12-01T19:47:39.151Z","cwd":"` + carryPiWd + `"}` + "\n"} {
 		carriedMu.Lock()
-		carried = map[carryKey]CarryResult{}
+		carried = map[carryKey]store.CarryResult{}
 		carriedMu.Unlock()
 		os.WriteFile(path, []byte(body), 0o644)
 		if _, err := CarryOver(s, "codex"); err == nil {
@@ -306,7 +306,7 @@ func TestCarryClaudeToPi(t *testing.T) {
 func TestPiCarryModel(t *testing.T) {
 	carrySetup(t)
 	wd := t.TempDir()
-	items := []carryItem{{Kind: "user", Text: "hi"}, {Kind: "assistant", Text: "hello"}}
+	items := []store.CarryItem{{Kind: "user", Text: "hi"}, {Kind: "assistant", Text: "hello"}}
 	r, err := writePiCarry(wd, items, time.Now())
 	if err != nil {
 		t.Fatal(err)

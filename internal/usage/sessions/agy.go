@@ -91,7 +91,7 @@ func readAgySummaries(path, goos string) (map[string]store.AgySummary, bool) {
 // agyTranscripts are each conversation's transcript_full.jsonl in an agy
 // data folder, keyed agy:<conversation id>.
 func agyTranscripts(dir string) []store.File {
-	if !Reads("agy") {
+	if !store.Reads("agy") {
 		return nil
 	}
 	brain := filepath.Join(dir, "brain")
@@ -161,7 +161,7 @@ func agyFold(fs []store.File) []store.File {
 			parents[f.M().Wsl] = in
 		}
 		p := ""
-		if a := f.M().Agy; a != nil && safeID.MatchString(a.Parent) {
+		if a := f.M().Agy; a != nil && store.SafeID.MatchString(a.Parent) {
 			p = a.Parent
 		}
 		in[strings.TrimPrefix(f.Key, "agy:")] = p
@@ -203,7 +203,7 @@ func agyFold(fs []store.File) []store.File {
 // steps in conversations/<id>.db too, protobuf this doesn't read) is
 // listed from its row alone: its title, folder and time, and no tokens.
 func agyFilesIn(dir, goos string) []store.File {
-	if !Reads("agy") {
+	if !store.Reads("agy") {
 		return nil
 	}
 	out := agyTranscripts(dir)
@@ -232,7 +232,7 @@ func agyFilesIn(dir, goos string) []store.File {
 		}
 	}
 	for id, r := range rows {
-		if has[id] || !safeID.MatchString(id) {
+		if has[id] || !store.SafeID.MatchString(id) {
 			continue
 		}
 		f := store.File{Agent: "agy", Key: "agy:" + id, Path: filepath.Join(dir, "conversations", id+".db"), Main: true}
@@ -249,7 +249,7 @@ func agyFilesIn(dir, goos string) []store.File {
 // the file has only grown (agy appends a step at a time).
 func parseAgy(f store.File, old *store.State) *store.State {
 	if agy.RowOnly(f.Path) {
-		s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+		s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: store.MoreOf(store.StateMore{DBRevision: f.M().Rev})}
 		if f.M().Agy != nil {
 			s.Own().Named, s.Cwd = store.Title(f.M().Agy.Title), f.M().Agy.Cwd
 			// no transcript to read the prompt from: what the row lists
@@ -283,7 +283,7 @@ func parseAgy(f store.File, old *store.State) *store.State {
 		}
 		return models[step]
 	}
-	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
+	end, err := store.ScanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
 		agy.Count(s, &c, b, model)
 		return true
 	})
@@ -299,7 +299,7 @@ func parseAgy(f store.File, old *store.State) *store.State {
 	}
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.Path, end, 0, end)
+		c.Tail = store.MarkTail(f.Path, end, 0, end)
 	}
 	s.Size, s.Mod, s.Own().DBRevision = f.Size, f.Mod.UnixNano(), f.M().Rev
 	s.Own().Named, s.Cwd = "", ""
@@ -336,7 +336,7 @@ func agyTranscript(path string, keep func([]byte) bool, add func(bool, store.Par
 // again is kept as it was written last.
 func agyStepsIn(path string, keep func([]byte) bool) (order []int, steps map[int]agy.Line, err error) {
 	steps = map[int]agy.Line{}
-	_, err = scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err = store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		said := false
 		for _, k := range agy.Said {
 			if bytes.Contains(b, k) {

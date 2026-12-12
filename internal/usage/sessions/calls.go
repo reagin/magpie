@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -23,92 +22,6 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-// callFile is what one file's read has come to: the calls found in it, and
-// what it takes to read on from off.
-type callFile struct {
-	Claude      *store.ClaudeUsageState
-	ContentHash store.Digest
-	dirty       map[int]bool
-	// readSize is the size of the file being read (prepareCalls), for
-	// growCalls
-	readSize int64
-	// oldFrames: read from a frame an older magpie wrote, of more than
-	// framePatches or in gob, from a shard of its own (loadCalls)
-	oldFrames bool
-	Size      int64
-	Mod       int64        // unix nanoseconds
-	Off       int64        // after the last whole line read
-	Head      store.Digest // of the prefix, to tell one replaced from one grown
-	HeadSize  int
-	Path      string
-	Calls     []store.Call
-	Agent     string
-	// where the line being handled begins and ends, and where the last reply's did
-	At, End, AsstEnd int64
-	Strs             map[string]string
-	// Claude Code: the session by the file's name, and each message's place in
-	// calls, as its blocks are lines of their own repeating its usage
-	Session string
-	Msgs    map[string]int
-	// and the model it runs as, when the last user line and the last reply
-	// line were, and where each message's asking began: a call took from there
-	// to its last line
-	Requested          string
-	LastUser, LastAsst time.Time
-	Began              map[string]time.Time
-	// how long a compaction its file told of took, for the call after it
-	CompactMs int64
-	// Codex
-	CX *cxRun
-	// Pi and omp
-	Pi *store.PiCarry
-	// dsh
-	Dsh *store.DshCarry
-	// Grok Build
-	Grok *store.GrokCallCarry
-	// WorkBuddy, WorkBuddy AI and CodeBuddy Code
-	Buddy *store.BuddyCallCarry
-}
-
-// cxRun is where a rollout's read stands: what its lines have said so far.
-type cxRun struct {
-	Meta                                        bool // session_meta seen
-	Session, ThreadID, Cwd, Model, Effort, Turn string
-	Upstream, AccountID, UserID                 string
-	Usage                                       *store.CodexUsageState
-	Contexts                                    map[string]cxContext
-	Turns                                       map[string]cxOpen
-	LastIn, LastCall                            time.Time // the last thing the model was given, and the last call's end
-	// Answering is set from a call's first output item until its usage line:
-	// AskedAt is what the model had last been given when the call began to
-	// answer, Answered its last output item. An older rollout writes a call's
-	// usage after its own tool's output, so LastIn alone would start the call
-	// at that output, and the usage line's time would end it after the tool ran.
-	Answering         bool
-	AskedAt, Answered time.Time
-	AskedTurn         string
-	LastEnd           int64 // where the last call's line ended
-	Timings           []cxCallTiming
-	LastIndex         int
-}
-
-// cxOpen is a turn still open: how many calls it has made, and where the first is.
-type cxOpen struct {
-	N, First             int
-	Duration, FirstToken int64
-	Complete             bool
-}
-type cxCallTiming struct {
-	Input    time.Time
-	Previous int
-	End      time.Time // the call's last output item when its tool's output came before its usage line; else zero, and the line's time ends it
-}
-
-type cxContext struct {
-	Model, Effort, Cwd, Upstream string
-	LastIn                       time.Time
-}
-
 type cxCallUsage = store.CxUsage
 
 // callDesktopDirs are Claude Desktop's data folders. Tests swap it.
@@ -121,7 +34,7 @@ func DesktopDataDirs() []string { return desktopReadDirs() }
 // sessions are not to be read (Reads): its local_*.json and Cowork's
 // folders are its session history.
 func desktopReadDirs() []string {
-	if !Reads("claude-desktop") {
+	if !store.Reads("claude-desktop") {
 		return nil
 	}
 	return callDesktopDirs()
@@ -360,7 +273,7 @@ func desktopDataDirs() []string { return desktopdir.Everywhere() }
 // prepareCalls clones the continuation so a published index is never changed.
 // owned: old was read from disk for this read alone (loadKept), so its
 // calls are taken as they are rather than copied for st.
-func prepareCalls(f store.File, old *callFile, owned bool) *callFile {
+func prepareCalls(f store.File, old *store.CallFile, owned bool) *store.CallFile {
 	// The disk shard stores final calls, not a second copy of every usage
 	// observation. Rebuild continuation only when a cold source grows.
 	if f.Agent == "codex" && old != nil && (old.CX == nil || old.CX.Usage == nil) {
@@ -373,17 +286,17 @@ func prepareCalls(f store.File, old *callFile, owned bool) *callFile {
 	}
 
 	head := store.HeadOf(f.Path)
-	var st *callFile
+	var st *store.CallFile
 	if old != nil && !store.Packed(f.Path) && f.Size >= old.Size && old.Off <= f.Size && store.SameHead(head, old.Head, old.HeadSize) && old.ContentHash != (store.Digest{}) && store.PrefixHash(f.Path, old.Off) == old.ContentHash {
 		if owned {
-			st = old.cloneState()
+			st = old.CloneState()
 		} else {
-			st = old.clone()
+			st = old.Clone()
 		}
 	} else {
-		st = &callFile{Agent: f.Agent}
+		st = &store.CallFile{Agent: f.Agent}
 		if f.Agent == "codex" {
-			st.CX = &cxRun{}
+			st.CX = &store.CodexRun{}
 			if m := store.RolloutName.FindStringSubmatch(filepath.Base(f.Path)); m != nil {
 				st.CX.Session, st.CX.ThreadID = m[1], m[1]
 			}
@@ -392,9 +305,9 @@ func prepareCalls(f store.File, old *callFile, owned bool) *callFile {
 			st.Msgs = map[string]int{}
 		}
 	}
-	st.dirty = map[int]bool{}
+	st.Dirty = map[int]bool{}
 	st.Head, st.HeadSize, st.Path = store.HeadDigest(head), len(head), f.Path
-	st.readSize = f.Size
+	st.ReadSize = f.Size
 	return st
 }
 
@@ -404,65 +317,16 @@ func prepareCalls(f store.File, old *callFile, owned bool) *callFile {
 // into ~5 lists their size on the way (616 MB of a cold start's reading
 // on mote, ~13% of all it allocated). The room is at most twice the
 // calls so far, as append's own doubling of a short list.
-func growCalls(st *callFile) {
+func growCalls(st *store.CallFile) {
 	n := len(st.Calls)
-	if n < cap(st.Calls) || n < 256 || st.End <= 0 || st.readSize <= st.End {
+	if n < cap(st.Calls) || n < 256 || st.End <= 0 || st.ReadSize <= st.End {
 		return
 	}
 	// what the rest is likely to hold, and an eighth more
-	want := min(int(int64(n)*st.readSize/st.End)*9/8, 2*n)
+	want := min(int(int64(n)*st.ReadSize/st.End)*9/8, 2*n)
 	if want > n+n/4+1 {
 		st.Calls = slices.Grow(st.Calls, want-n)
 	}
-}
-
-func (st *callFile) clone() *callFile {
-	c := st.cloneState()
-	c.Calls = append([]store.Call(nil), st.Calls...)
-	c.Msgs, c.Began, c.Strs = maps.Clone(st.Msgs), maps.Clone(st.Began), maps.Clone(st.Strs)
-	return c
-}
-
-// cloneState is a copy of st's reading state that shares its calls, and
-// their Msgs, Began and Strs. The state may be a kept continuation's
-// (restoreCallContinuation), so it is copied; the calls of a file just
-// read from disk have no other reader, and copying them on every change
-// of a live session was 160 MB of eight Requests polls (of 3.9 GB) on
-// real history.
-func (st *callFile) cloneState() *callFile {
-	c := *st
-	c.Claude = st.Claude.Clone()
-	if st.CX != nil {
-		r := *st.CX
-		r.Turns = maps.Clone(r.Turns)
-		r.Usage = r.Usage.Clone()
-		r.Contexts = maps.Clone(r.Contexts)
-		r.Timings = append([]cxCallTiming(nil), r.Timings...)
-		c.CX = &r
-	}
-	if st.Pi != nil {
-		p := *st.Pi
-		p.Gateway = nil // read again for the next read (pi.PiCarry)
-		c.Pi = &p
-	}
-	if st.Dsh != nil {
-		d := *st.Dsh
-		if d.Tail != nil {
-			t := *d.Tail
-			d.Tail = &t
-		}
-		c.Dsh = &d
-	}
-	if st.Grok != nil {
-		g := *st.Grok
-		c.Grok = &g
-	}
-	if st.Buddy != nil {
-		b := *st.Buddy
-		b.Gateway = nil // read again for the next read (workbuddy.BuddyCallCarry)
-		c.Buddy = &b
-	}
-	return &c
 }
 
 // cxAnswerItem is a rollout line that is the model's own output: a call has
@@ -485,7 +349,7 @@ func cxAnswerItem(b []byte) bool {
 
 // Codex tool results need only their timestamp. Compaction metadata must reach
 // the usage reader even when its replacement history contains user messages.
-func callHead(st *callFile, b []byte) bool {
+func callHead(st *store.CallFile, b []byte) bool {
 	if st.Agent != "codex" {
 		return true
 	}
@@ -623,21 +487,6 @@ func SubagentParent(p string) string {
 	return ccMeta(p).ParentAgentID
 }
 
-// str is s kept once per file, as the calls of a file repeat a few.
-func (st *callFile) str(s string) string {
-	if s == "" {
-		return ""
-	}
-	if v, ok := st.Strs[s]; ok {
-		return v
-	}
-	if st.Strs == nil {
-		st.Strs = map[string]string{}
-	}
-	st.Strs[s] = s
-	return s
-}
-
 // ccStr is a string field that reads as "" when a file holds something else there.
 type ccStr string
 
@@ -677,12 +526,12 @@ type ccCall struct {
 		ID    string `json:"id"`
 		Model string `json:"model"`
 		Usage *struct {
-			Input      int              `json:"input_tokens"`
-			Output     int              `json:"output_tokens"`
-			CacheRead  int              `json:"cache_read_input_tokens"`
-			CacheWrite int              `json:"cache_creation_input_tokens"`
-			Creation   *ccCacheCreation `json:"cache_creation"`
-			Credits    ccNum            `json:"credits"`
+			Input      int                    `json:"input_tokens"`
+			Output     int                    `json:"output_tokens"`
+			CacheRead  int                    `json:"cache_read_input_tokens"`
+			CacheWrite int                    `json:"cache_creation_input_tokens"`
+			Creation   *store.CCCacheCreation `json:"cache_creation"`
+			Credits    ccNum                  `json:"credits"`
 		} `json:"usage"`
 	} `json:"message"`
 }
@@ -716,7 +565,7 @@ func ccCallAgent(agent string) bool {
 // claudeCallLine notes the call an assistant line is (a block of) in the
 // file: the latest of a message's lines stands for it, as it has the final
 // usage. A synthetic line is a call only as an API error.
-func claudeCallLine(st *callFile, b []byte) {
+func claudeCallLine(st *store.CallFile, b []byte) {
 	top, reply := ccLineType(b), false
 	switch {
 	case bytes.Equal(top, ccUserWord):
@@ -912,12 +761,12 @@ func scanClaudeCall(b []byte, l *ccCall) bool {
 						return false
 					}
 					l.Message.Usage = &struct {
-						Input      int              `json:"input_tokens"`
-						Output     int              `json:"output_tokens"`
-						CacheRead  int              `json:"cache_read_input_tokens"`
-						CacheWrite int              `json:"cache_creation_input_tokens"`
-						Creation   *ccCacheCreation `json:"cache_creation"`
-						Credits    ccNum            `json:"credits"`
+						Input      int                    `json:"input_tokens"`
+						Output     int                    `json:"output_tokens"`
+						CacheRead  int                    `json:"cache_read_input_tokens"`
+						CacheWrite int                    `json:"cache_creation_input_tokens"`
+						Creation   *store.CCCacheCreation `json:"cache_creation"`
+						Credits    ccNum                  `json:"credits"`
 					}{
 						Input:      uf.Input,
 						Output:     uf.Output,
@@ -1017,7 +866,7 @@ var ccLines = sync.Pool{New: func() any { return new([]byte) }}
 const ccLineKept = 64 << 10
 
 // ccOtherCallLine reads a line of Claude Code's that is not a reply.
-func ccOtherCallLine(st *callFile, b []byte) {
+func ccOtherCallLine(st *store.CallFile, b []byte) {
 	switch {
 	case bytes.Contains(b, ccIdentity):
 		// a note of the model it runs as, on the first turn and when it is changed
@@ -1029,7 +878,7 @@ func ccOtherCallLine(st *callFile, b []byte) {
 			} `json:"attachment"`
 		}
 		if json.Unmarshal(b, &n) == nil && n.Attachment.Identity.ModelID != "" {
-			st.Requested = st.str(n.Attachment.Identity.ModelID)
+			st.Requested = st.Str(n.Attachment.Identity.ModelID)
 		}
 	case bytes.Contains(b, ccCompact):
 		// {"type":"system","subtype":"compact_boundary","compactMetadata":{"durationMs":48913,…}}
@@ -1048,20 +897,20 @@ func ccOtherCallLine(st *callFile, b []byte) {
 
 // ccUserCallLine notes what a reply is asked by: a prompt, or a tool's
 // result.
-func ccUserCallLine(st *callFile, b []byte) {
-	if at := tsAt(b, true); !at.IsZero() {
+func ccUserCallLine(st *store.CallFile, b []byte) {
+	if at := store.TSAt(b, true); !at.IsZero() {
 		st.LastUser = at
 	}
 }
 
 // claudeCall is claudeCallLine of a reply's line b, l.
-func claudeCall(st *callFile, b []byte, l *ccCall) {
+func claudeCall(st *store.CallFile, b []byte, l *ccCall) {
 	at, _ := time.Parse(time.RFC3339Nano, l.Time)
 	model := l.Message.Model
 	if at.IsZero() || model == "<synthetic>" && !l.APIError {
 		return
 	}
-	c := store.Call{Time: at, Agent: st.Agent, Session: st.str(string(l.SessionID)), Cwd: st.str(string(l.Cwd)), RequestID: string(l.RequestID)}
+	c := store.Call{Time: at, Agent: st.Agent, Session: st.Str(string(l.SessionID)), Cwd: st.Str(string(l.Cwd)), RequestID: string(l.RequestID)}
 	c.Requested = st.Requested
 	m := claude.UsageState(&st.Claude).Message(l.Message.ID, string(l.RequestID))
 	defer st.Claude.Finish(m)
@@ -1116,7 +965,7 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 		st.AsstEnd = st.End
 	}()
 	if e := cmp.Or(string(l.PerTurn), string(l.Effort)); e != "" {
-		c.Effort = st.str(e)
+		c.Effort = st.Str(e)
 	}
 	if c.Session == "" {
 		c.Session = st.Session
@@ -1125,7 +974,7 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 		c.Agent = "claude-desktop"
 	}
 	if l.APIError {
-		c.Error = st.str(string(l.Error))
+		c.Error = st.Str(string(l.Error))
 		if c.Error == "" {
 			c.Error = "unknown"
 		}
@@ -1141,7 +990,7 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 		if u == nil {
 			return
 		}
-		c.Model = st.str(model)
+		c.Model = st.Str(model)
 		c.Tokens = ccTokens(u.Input, u.Output, u.CacheRead, u.CacheWrite, u.Creation)
 		if u.Credits.Set && (st.Agent == "qoder" || st.Agent == "qoder-cn") {
 			// Qoder writes its own models' replies with every count 0
@@ -1175,8 +1024,8 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 				previous.Time, previous.Millis, previous.To = at, c.Millis, c.To
 				changed = true
 			}
-			if changed && st.dirty != nil {
-				st.dirty[i] = true
+			if changed && st.Dirty != nil {
+				st.Dirty[i] = true
 			}
 		}
 		return
@@ -1184,8 +1033,8 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 	if i := m.Call; i >= 0 {
 		c.From = st.Calls[i].From // its asking began with its first line
 		st.Calls[i] = c
-		if st.dirty != nil {
-			st.dirty[i] = true
+		if st.Dirty != nil {
+			st.Dirty[i] = true
 		}
 		return
 	}
@@ -1257,7 +1106,7 @@ type cxCall struct {
 
 // codexCallLine follows a rollout: the model, effort and turn in force, and
 // a call wherever the running total grew.
-func codexCallLine(st *callFile, b []byte) {
+func codexCallLine(st *store.CallFile, b []byte) {
 	r := st.CX
 	if r.Usage == nil {
 		r.Usage = &store.CodexUsageState{}
@@ -1266,7 +1115,7 @@ func codexCallLine(st *callFile, b []byte) {
 		if !r.Answering {
 			r.Answering, r.AskedAt, r.AskedTurn = true, r.LastIn, r.Turn
 		}
-		if at := tsAt(b, false); !at.IsZero() {
+		if at := store.TSAt(b, false); !at.IsZero() {
 			r.Answered = at
 		}
 		return
@@ -1274,17 +1123,17 @@ func codexCallLine(st *callFile, b []byte) {
 	// what the model is given: the prompt, a tool's output
 	compacted := string(store.TypeAfterBytes(b[:min(len(b), 1024)], store.CxType)) == "compacted"
 	if compacted {
-		st.codexChanged(r.Usage.Compacted(tsAt(b, false), r.Model, codex.CompactionIn(b)))
+		st.CodexChanged(r.Usage.Compacted(store.TSAt(b, false), r.Model, codex.CompactionIn(b)))
 		return
 	}
 	m := cxMarksOf(b)
 	if m&cxInput != 0 {
-		if at := tsAt(b, false); !at.IsZero() {
+		if at := store.TSAt(b, false); !at.IsZero() {
 			r.LastIn = at
 			if m&(cxMarkUserMsg|cxMarkUserRole) != 0 {
 				r.Usage.Pending = 0
 			}
-			r.saveContext()
+			r.SaveContext()
 		}
 		return
 	}
@@ -1306,202 +1155,76 @@ func codexCallLine(st *callFile, b []byte) {
 		}
 		r.Meta = true
 		if p.ID != "" {
-			r.ThreadID = st.str(p.ID)
+			r.ThreadID = st.Str(p.ID)
 		}
 		if p.SessionID != "" {
 			r.Session = p.SessionID
 		} else if p.ID != "" {
 			r.Session = p.ID
 		}
-		r.Session, r.Cwd = st.str(r.Session), st.str(p.Cwd)
-		r.Upstream, r.AccountID, r.UserID = st.str(p.Upstream), st.str(p.AccountID), st.str(p.UserID)
+		r.Session, r.Cwd = st.Str(r.Session), st.Str(p.Cwd)
+		r.Upstream, r.AccountID, r.UserID = st.Str(p.Upstream), st.Str(p.AccountID), st.Str(p.UserID)
 		r.Usage.Context(r.Session, "", "")
-		r.Usage.BeginSnapshot(tsAt(b, false), p.ID, p.CxHistorySnapshot)
+		r.Usage.BeginSnapshot(store.TSAt(b, false), p.ID, p.CxHistorySnapshot)
 		r.Usage.ForkedFrom(st.Path, p.ForkedFrom)
 	case l.Type == "turn_context":
 		if p.Upstream != "" {
-			r.Upstream = st.str(p.Upstream)
+			r.Upstream = st.Str(p.Upstream)
 		}
 		if p.Model != "" {
-			r.Model = st.str(p.Model)
+			r.Model = st.Str(p.Model)
 		}
-		r.Effort = st.str(string(p.Effort))
+		r.Effort = st.Str(string(p.Effort))
 		if p.Cwd != "" {
-			r.Cwd = st.str(p.Cwd)
+			r.Cwd = st.Str(p.Cwd)
 		}
 		if p.TurnID != "" {
 			r.Turn = p.TurnID
 		}
-		r.saveContext()
+		r.SaveContext()
 	case l.Type == "event_msg" && p.Type == "task_started":
 		if p.TurnID != "" {
 			r.Turn = p.TurnID
 		}
 		// a turn's first call was asked for as it began, whatever else was seen
-		if at := tsAt(b, false); !at.IsZero() {
+		if at := store.TSAt(b, false); !at.IsZero() {
 			r.LastIn = at
 		}
 		r.Answering = false
-		r.saveContext()
+		r.SaveContext()
 	case l.Type == "event_msg" && p.Type == "thread_settings_applied":
 		if p.Settings.Upstream != "" {
-			r.Upstream = st.str(p.Settings.Upstream)
+			r.Upstream = st.Str(p.Settings.Upstream)
 		}
 		if p.Settings.Model != "" {
-			r.Model = st.str(p.Settings.Model)
+			r.Model = st.Str(p.Settings.Model)
 		}
-		r.saveContext()
+		r.SaveContext()
 	case l.Type == "event_msg" && p.Type == "task_complete":
 		if r.Turns == nil {
-			r.Turns = map[string]cxOpen{}
+			r.Turns = map[string]store.CodexOpen{}
 		}
 		turn := r.Turns[p.TurnID]
 		turn.Complete, turn.Duration, turn.FirstToken = true, p.Duration, p.FirstToken
 		r.Turns[p.TurnID] = turn
 		if turn.N == 1 {
 			st.Calls[turn.First].TTFT, st.Calls[turn.First].Millis = p.FirstToken, p.Duration
-			st.codexCompact(turn.First)
-			st.markCall(turn.First)
+			st.CodexCompact(turn.First)
+			st.MarkCall(turn.First)
 		}
 	case l.Type == "compacted":
 		r.Answering = false
-		st.codexChanged(r.Usage.Compacted(tsAt(b, false), r.Model, p.CxCompaction))
+		st.CodexChanged(r.Usage.Compacted(store.TSAt(b, false), r.Model, p.CxCompaction))
 	case l.Type == "token_usage_record":
 		if p.Usage != nil {
-			st.codexChanged(r.Usage.Record(store.CodexContribution{ResponseID: p.ResponseID, Session: p.SessionID, ThreadID: p.ThreadID, Turn: p.TurnID, Model: r.Model, At: tsAt(b, false), Usage: *p.Usage, Total: p.ThreadUsage}))
+			st.CodexChanged(r.Usage.Record(store.CodexContribution{ResponseID: p.ResponseID, Session: p.SessionID, ThreadID: p.ThreadID, Turn: p.TurnID, Model: r.Model, At: store.TSAt(b, false), Usage: *p.Usage, Total: p.ThreadUsage}))
 		}
 	case l.Type == "event_msg" && p.Type == "token_count":
 		if p.Info != nil {
-			st.codexChanged(r.Usage.Count(tsAt(b, false), r.Model, p.Info.Total, p.Info.Last))
+			st.CodexChanged(r.Usage.Count(store.TSAt(b, false), r.Model, p.Info.Total, p.Info.Last))
 		}
 	}
 
-}
-
-func (r *cxRun) saveContext() {
-	if r.Contexts == nil {
-		r.Contexts = map[string]cxContext{}
-	}
-	r.Contexts[r.Turn] = cxContext{r.Model, r.Effort, r.Cwd, r.Upstream, r.LastIn}
-	r.Usage.Context(r.Session, r.Turn, r.Model)
-}
-
-func (st *callFile) markCall(i int) {
-	if st.dirty != nil {
-		st.dirty[i] = true
-	}
-}
-
-func (st *callFile) codexChanged(change *store.CodexChange) {
-	if change == nil {
-		return
-	}
-	r, v, i := st.CX, change.Value, change.Index
-	context, ok := r.Contexts[v.Turn]
-	if !ok {
-		context = cxContext{r.Model, r.Effort, r.Cwd, r.Upstream, r.LastIn}
-	}
-	threadID := v.ThreadID
-	if threadID == "" && !v.ThreadIDConflict {
-		threadID = r.ThreadID
-	}
-	c := store.Call{Time: v.At, Agent: "codex", Session: r.Session, ThreadID: threadID, Model: v.Model, Tokens: codex.Spent(v.Usage.Raw()), ResponseID: v.ResponseID,
-		Upstream: context.Upstream, AccountID: r.AccountID, UserID: r.UserID, Reasoning: v.Usage.Reasoning, Effort: context.Effort, Compaction: v.Compaction, Cwd: context.Cwd, File: st.Path, From: r.LastEnd, To: st.End}
-	if c.Session == "" {
-		c.Session = r.Session
-	}
-
-	if change.Old != nil {
-		// The response may arrive after the next call's content. Upgrading its
-		// identity/time must not expand its physical content range into that call.
-		c.From, c.To = st.Calls[i].From, min(st.Calls[i].To, st.End)
-		st.Calls[i] = c
-	} else {
-		prev := -1
-		if i > 0 && !r.LastCall.After(v.At) {
-			prev = r.LastIndex
-		} else {
-			for j, old := range st.Calls {
-				if old.Time.Before(v.At) && (prev < 0 || old.Time.After(st.Calls[prev].Time)) {
-					prev = j
-				}
-			}
-		}
-		input, end := context.LastIn, time.Time{}
-		if r.Answering && r.AskedTurn == v.Turn && !r.AskedAt.IsZero() {
-			input = r.AskedAt
-			// its own tool's output came between its answer and this line
-			if r.LastIn.After(r.Answered) && !r.Answered.After(v.At) {
-				end = r.Answered
-			}
-		}
-		if input.After(v.At) {
-			input = time.Time{}
-		}
-		r.Answering = false
-		r.Timings = append(r.Timings, cxCallTiming{input, prev, end})
-		st.Calls = append(st.Calls, c)
-		if r.Turns == nil {
-			r.Turns = map[string]cxOpen{}
-		}
-		turn := r.Turns[v.Turn]
-		if turn.N == 0 {
-			turn.First = i
-		}
-		turn.N++
-		r.Turns[v.Turn] = turn
-		if turn.N == 2 {
-			st.codexTiming(turn.First)
-		}
-		if st.End > r.LastEnd {
-			r.LastEnd = st.End
-		}
-	}
-	if i == r.LastIndex || v.At.After(r.LastCall) {
-		r.LastCall, r.LastIndex = v.At, i
-	}
-	st.codexTiming(i)
-	if change.Old != nil && !change.Old.At.Equal(v.At) {
-		for j, timing := range r.Timings {
-			if timing.Previous == i {
-				st.codexTiming(j)
-			}
-		}
-	}
-}
-
-func (st *callFile) codexTiming(i int) {
-	r := st.CX
-	c, timing := &st.Calls[i], r.Timings[i]
-	asked := timing.Input
-	if timing.Previous >= 0 && st.Calls[timing.Previous].Time.After(asked) {
-		asked = st.Calls[timing.Previous].Time
-	}
-	end := c.Time
-	if !timing.End.IsZero() {
-		end = timing.End
-	}
-	c.Millis, c.TTFT = 0, 0
-	if !asked.IsZero() && end.After(asked) && end.Sub(asked) < 2*time.Hour {
-		c.Millis = end.Sub(asked).Milliseconds()
-	}
-	turn := r.Turns[r.Usage.Entries[i].Turn]
-	if turn.N == 1 && turn.Complete {
-		c.Millis, c.TTFT = turn.Duration, turn.FirstToken
-	}
-	st.codexCompact(i)
-	st.markCall(i)
-
-}
-
-// codexCompact notes a compaction's call's time as the wait it made: Codex
-// compacts by a call of its own to the model.
-func (st *callFile) codexCompact(i int) {
-	c := &st.Calls[i]
-	c.Compact = 0
-	if e := st.CX.Usage.Entries; i < len(e) && e[i].Compaction {
-		c.Compact = c.Millis
-	}
 }
 
 func hashHead(head string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(head))) }
@@ -1562,7 +1285,7 @@ func callSourcesOf(fs []store.File) []CallSource {
 // ReadCallSource returns immutable calls for one source. Independent files can
 // be read concurrently; disk IO never holds callsMu.
 func ReadCallSource(s CallSource) []store.Call {
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return nil
 	}
 	if isKeptPath(s.Path) {
@@ -1578,7 +1301,7 @@ func ReadCallSource(s CallSource) []store.Call {
 
 // letGoCalls takes a file's calls, as st read them, out of the row cache,
 // keeping only the continuation the next read goes on from.
-func letGoCalls(path string, st *callFile) {
+func letGoCalls(path string, st *store.CallFile) {
 	callsMu.Lock()
 	defer callsMu.Unlock()
 	keepCallContinuation(st)

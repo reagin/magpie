@@ -31,14 +31,14 @@ func TestThinnerKeepsJSON(t *testing.T) {
 	}
 	rng := rand.New(rand.NewSource(1))
 	for round := 0; round < 200; round++ {
-		var th thinner
+		var th store.Thinner
 		var out []byte
 		for rest := []byte(line); len(rest) > 0; {
 			n := min(len(rest), 1+rng.Intn(9000))
 			if round%2 == 0 {
 				n = min(len(rest), 1+rng.Intn(7))
 			}
-			out = th.add(out, rest[:n])
+			out = th.Add(out, rest[:n])
 			rest = rest[n:]
 		}
 		if !utf8.Valid(out) {
@@ -56,7 +56,7 @@ func TestThinnerKeepsJSON(t *testing.T) {
 }
 
 // prefixes checks that got is want with each string cut to a prefix of
-// itself, at most thinKeep bytes of the line long
+// itself, at most store.ThinKeep bytes of the line long
 func prefixes(t *testing.T, want, got any) {
 	t.Helper()
 	switch w := want.(type) {
@@ -80,7 +80,7 @@ func prefixes(t *testing.T, want, got any) {
 		g := got.(string)
 		// a surrogate pair cut in two decodes as U+FFFD
 		g = strings.TrimSuffix(g, "�")
-		if !strings.HasPrefix(w, g) || len(w) > thinKeep && len(g) < thinKeep/4 {
+		if !strings.HasPrefix(w, g) || len(w) > store.ThinKeep && len(g) < store.ThinKeep/4 {
 			t.Fatalf("string %.40q… is not cut from %.40q…", g, w)
 		}
 	default:
@@ -109,9 +109,9 @@ func TestThinToolResultReadsTheSame(t *testing.T) {
 	}
 
 	for _, main := range []bool{true, false} {
-		read := func(thin func([]byte) (thinner, bool)) (*store.State, int64) {
+		read := func(thin func([]byte) (store.Thinner, bool)) (*store.State, int64) {
 			s := &store.State{}
-			off, err := scanThin(path, 0, nil, thin, func(b []byte, _, _ int64) bool {
+			off, err := store.ScanThin(path, 0, nil, thin, func(b []byte, _, _ int64) bool {
 				claudeLine(s, b, main)
 				return true
 			})
@@ -133,9 +133,9 @@ func TestThinToolResultReadsTheSame(t *testing.T) {
 		}
 	}
 
-	calls := func(thin func([]byte) (thinner, bool)) *callFile {
-		st := &callFile{Path: path, Agent: "claude"}
-		if _, err := scanThin(path, 0, nil, thin, func(b []byte, start, end int64) bool {
+	calls := func(thin func([]byte) (store.Thinner, bool)) *store.CallFile {
+		st := &store.CallFile{Path: path, Agent: "claude"}
+		if _, err := store.ScanThin(path, 0, nil, thin, func(b []byte, start, end int64) bool {
 			st.At, st.End = start, end
 			claudeCallLine(st, b)
 			return true
@@ -175,9 +175,9 @@ func TestThinCodexKeepsPromptText(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var th thinner
-	th.urls = true
-	out := th.add(nil, []byte(big))
+	var th store.Thinner
+	th.Urls = true
+	out := th.Add(nil, []byte(big))
 	var m struct {
 		Payload struct {
 			Content []struct {
@@ -189,14 +189,14 @@ func TestThinCodexKeepsPromptText(t *testing.T) {
 	if err := json.Unmarshal(out, &m); err != nil {
 		t.Fatal(err)
 	}
-	if c := m.Payload.Content; len(c) != 3 || c[0].Text != prompt || c[2].Text != prompt || len(c[1].Image) > thinKeep || !strings.HasPrefix(c[1].Image, "data:image/png;base64,") {
+	if c := m.Payload.Content; len(c) != 3 || c[0].Text != prompt || c[2].Text != prompt || len(c[1].Image) > store.ThinKeep || !strings.HasPrefix(c[1].Image, "data:image/png;base64,") {
 		t.Fatalf("thinned to %d bytes: %.80q", len(out), out)
 	}
 
 	for _, main := range []bool{true, false} {
-		read := func(thin func([]byte) (thinner, bool)) *store.State {
+		read := func(thin func([]byte) (store.Thinner, bool)) *store.State {
 			s := &store.State{}
-			if _, err := scanThin(path, 0, func(b []byte) bool { return codexHead(s, b, main) }, thin, func(b []byte, _, _ int64) bool {
+			if _, err := store.ScanThin(path, 0, func(b []byte) bool { return codexHead(s, b, main) }, thin, func(b []byte, _, _ int64) bool {
 				codexBody(s, b, main)
 				return true
 			}); err != nil {

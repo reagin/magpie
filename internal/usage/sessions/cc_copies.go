@@ -136,7 +136,7 @@ func ccFamily(files []store.File) (copies, branches map[string]string) {
 		var gc, gb map[string]string // what this group comes to
 		holds := func(b claude.One, uuid string) bool {
 			used[b.F.Path] = true
-			return b.St.More().Leaf == uuid || ccUUIDsOf(*b.F).has(uuid)
+			return b.St.More().Leaf == uuid || ccUUIDsOf(*b.F).Has(uuid)
 		}
 		// before reports whether b is kept over a: the one that holds
 		// the other's first message too (a copy made after a compaction
@@ -252,7 +252,7 @@ var ccUUIDMemo = map[string]*ccUUIDs{}
 
 type ccUUIDs struct {
 	size, mod, off int64
-	set            uuidSet
+	set            store.UUIDSet
 	hash           store.Digest // store.PrefixHash of the file up to off
 	// forked is the session its messages say they were copied from
 	// (forkedFrom, which /branch writes on each), "" for none
@@ -271,7 +271,7 @@ func ccForkedFrom(f store.File) string {
 
 // ccUUIDsOf is the uuids of the messages in f, read on from where the last
 // read stopped while the file only grew.
-func ccUUIDsOf(f store.File) uuidSet {
+func ccUUIDsOf(f store.File) store.UUIDSet {
 	m := ccUUIDMemo[f.Path]
 	if m == nil {
 		// what an earlier start read of it, read on from there
@@ -280,19 +280,19 @@ func ccUUIDsOf(f store.File) uuidSet {
 		}
 	}
 	if m == nil || f.Size < m.size || f.Size == m.size && f.Mod.UnixNano() != m.mod {
-		m = &ccUUIDs{set: uuidSet{}}
+		m = &ccUUIDs{set: store.UUIDSet{}}
 		ccUUIDMemo[f.Path] = m
 	}
 	if m.size == f.Size && m.mod == f.Mod.UnixNano() {
 		return m.set
 	}
-	off, err := scanThin(f.Path, m.off, nil, thinClaude, func(b []byte, _, _ int64) bool {
+	off, err := store.ScanThin(f.Path, m.off, nil, thinClaude, func(b []byte, _, _ int64) bool {
 		if !bytes.Contains(b, claude.User) && !bytes.Contains(b, claude.Assistant) {
 			return true
 		}
 		r := gjson.GetManyBytes(b, "type", "uuid")
 		if t := r[0].String(); (t == "user" || t == "assistant") && r[1].Type == gjson.String {
-			m.set.add(r[1].Str)
+			m.set.Add(r[1].Str)
 			if m.forked == "" && bytes.Contains(b, claude.Forked) {
 				m.forked = gjson.GetBytes(b, "forkedFrom.sessionId").String()
 			}
@@ -352,15 +352,15 @@ func ccRest(copyFile, keeper store.File) *store.State {
 	line := parserFor(copyFile.Agent).line
 	s := &store.State{}
 	ids := [][16]byte{}
-	_, err := scanThin(copyFile.Path, 0, nil, thinClaude, func(b []byte, _, _ int64) bool {
+	_, err := store.ScanThin(copyFile.Path, 0, nil, thinClaude, func(b []byte, _, _ int64) bool {
 		if !bytes.Contains(b, claude.User) && !bytes.Contains(b, claude.Assistant) {
 			return true
 		}
 		r := gjson.GetManyBytes(b, "type", "uuid")
-		if t := r[0].String(); t != "user" && t != "assistant" || r[1].Type != gjson.String || held.has(r[1].Str) {
+		if t := r[0].String(); t != "user" && t != "assistant" || r[1].Type != gjson.String || held.Has(r[1].Str) {
 			return true
 		}
-		ids = append(ids, uuidKey(r[1].Str))
+		ids = append(ids, store.UUIDKey(r[1].Str))
 		line(s, b, copyFile.Main)
 		return true
 	})

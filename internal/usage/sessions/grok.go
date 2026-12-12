@@ -61,7 +61,7 @@ func GrokDir() string {
 var grokKinds listMemo[grok.Kind]
 
 func grokFiles() []store.File {
-	if !Reads("grok") {
+	if !store.Reads("grok") {
 		return nil
 	}
 	kinds := grokKinds.round()
@@ -100,7 +100,7 @@ func grokFiles() []store.File {
 				if parent == "" {
 					parent = parentOf[id]
 				}
-				if parent != "" && parent != id && safeID.MatchString(parent) {
+				if parent != "" && parent != id && store.SafeID.MatchString(parent) {
 					f.Key, f.Main = "grok:"+parent, false
 				}
 			}
@@ -147,13 +147,13 @@ func parseGrok(f store.File, old *store.State) *store.State {
 	if s.More().Named == "" {
 		s.Own().Named = store.Title(m.SessionSummary)
 	}
-	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
+	end, err := store.ScanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
 		grokUpdate(s, &c, b, f.Main)
 		return true
 	})
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.Path, end, 0, end)
+		c.Tail = store.MarkTail(f.Path, end, 0, end)
 	}
 	t := c.Title
 	if c.InPrompt {
@@ -161,7 +161,7 @@ func parseGrok(f store.File, old *store.State) *store.State {
 	}
 	s.Title, s.Own().First = t, ""
 	if strings.HasPrefix(t, "<") {
-		s.Title, s.Own().First = "", untagged(t)
+		s.Title, s.Own().First = "", store.Untagged(t)
 	}
 	s.Own().Grok = &c
 	return s

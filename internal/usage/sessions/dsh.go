@@ -36,7 +36,7 @@ import (
 // that picks up a session by its id.
 
 func dshFiles() []store.File {
-	if !Reads("dsh") {
+	if !store.Reads("dsh") {
 		return nil
 	}
 	dirs, _ := filepath.Glob(filepath.Join(dsh.Dir(), "sessions", "*", "*"))
@@ -103,7 +103,7 @@ func dshFiles() []store.File {
 // <dsh>/storages/session_projcache/sessions/<id>.json. "" for an id that
 // layout can't hold.
 func dshCacheRecord(id string) string {
-	if !safeID.MatchString(id) {
+	if !store.SafeID.MatchString(id) {
 		return ""
 	}
 	return filepath.Join(dsh.Dir(), "storages", "session_projcache", "sessions", id+".json")
@@ -129,7 +129,7 @@ func parseDsh(f store.File, old *store.State) *store.State {
 	ok := true
 	each := func(b []byte) bool {
 		b = bytes.TrimSpace(b)
-		if len(b) == 0 || len(b) > maxLine {
+		if len(b) == 0 || len(b) > store.MaxLine {
 			return true
 		}
 		if !headed {
@@ -150,7 +150,7 @@ func parseDsh(f store.File, old *store.State) *store.State {
 	if store.Packed(f.Path) {
 		next, nextSkip, end, err = scanFrames(f.Path, off, skip, each)
 	} else {
-		next, err = scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
+		next, err = store.ScanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
 		end = next
 	}
 	if !ok {
@@ -159,7 +159,7 @@ func parseDsh(f store.File, old *store.State) *store.State {
 	}
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.Path, next, nextSkip, end)
+		c.Tail = store.MarkTail(f.Path, next, nextSkip, end)
 	}
 	s.Own().Dsh = &c
 	return s
@@ -186,7 +186,7 @@ func dshCount(s *store.State, h *store.DshHead, b []byte, main bool) {
 		if main && s.Title == "" && s.More().First == "" && e.Data.Source.Kind == "user" {
 			s.Own().Convs = append(s.More().Convs, dsh.Convs(e.Data.Content)...)
 			if t := claude.Text(e.Data.Content); strings.HasPrefix(t, "<") {
-				s.Own().First = untagged(t)
+				s.Own().First = store.Untagged(t)
 			} else {
 				s.Title = store.Title(t)
 			}
@@ -230,7 +230,7 @@ func dshCount(s *store.State, h *store.DshHead, b []byte, main bool) {
 			// openings its seed carried are all that says the fork
 			// came from them (SeedConvs)
 			n := &store.State{ID: s.ID, Cwd: s.Cwd, Title: s.Title, Size: s.Size, Mod: s.Mod,
-				StateMore: moreOf(store.StateMore{First: s.More().First, Named: s.More().Named,
+				StateMore: store.MoreOf(store.StateMore{First: s.More().First, Named: s.More().Named,
 					SeedConvs: append(append([]string(nil), s.More().SeedConvs...), s.More().Convs...)})}
 			n.Saw(store.UnixMilli(h.CreatedAt), main)
 			*s = *n

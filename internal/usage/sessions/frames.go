@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Reading on through a file of zstd frames, as dsh writes its sessions: a
@@ -188,8 +189,8 @@ func frameSize(f io.ReaderAt, off int64) int {
 // go on from (the frame the first line not yet whole starts in, and how far
 // into it) and where the last whole frame read ends.
 func scanFrames(path string, off, skip int64, fn func([]byte) bool) (next, nextSkip, end int64, err error) {
-	if scanHook != nil {
-		scanHook(path, off)
+	if store.ScanHook != nil {
+		store.ScanHook(path, off)
 	}
 	next, nextSkip, end = off, skip, off
 	f, err := os.Open(path)
@@ -202,7 +203,7 @@ func scanFrames(path string, off, skip int64, fn func([]byte) bool) (next, nextS
 	}
 	dec := frameDecoders.Get().(*zstd.Decoder)
 	defer frameDecoders.Put(dec)
-	r, release := lineReader(f, scanBuffer(f, off))
+	r, release := store.LineReader(f, store.ScanBuffer(f, off))
 	defer release()
 	var frame, out, pending []byte
 	at := off

@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"errors"
@@ -36,14 +36,14 @@ func TestDirStatAsOSStat(t *testing.T) {
 	if _, _, _, err := appdir.DirStat(filepath.Join(dir, "gone")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a folder gone: %v", err)
 	}
-	if got := readDirectory(dir); len(got) != 1 {
+	if got := ReadDirectory(dir); len(got) != 1 {
 		t.Fatalf("listed %d", len(got))
 	}
 	if runtime.GOOS == "windows" {
 		return // os.Stat there
 	}
 	// the path's C string is all an unchanged folder's look allocates
-	if n := testing.AllocsPerRun(50, func() { readDirectory(dir) }); n > 1 {
+	if n := testing.AllocsPerRun(50, func() { ReadDirectory(dir) }); n > 1 {
 		t.Fatalf("an unchanged folder's look allocated %.0f times", n)
 	}
 }

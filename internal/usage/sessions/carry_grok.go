@@ -42,8 +42,8 @@ import (
 
 // grokCarryItems reads the chat history beside a Grok Build session's
 // updates.jsonl.
-func grokCarryItems(path string) ([]carryItem, error) {
-	var items []carryItem
+func grokCarryItems(path string) ([]store.CarryItem, error) {
+	var items []store.CarryItem
 	err := store.EachLine(filepath.Join(filepath.Dir(path), "chat_history.jsonl"), func(b []byte) {
 		var l grok.ChatLine
 		if json.Unmarshal(b, &l) != nil || l.SyntheticReason != "" {
@@ -56,10 +56,10 @@ func grokCarryItems(path string) ([]carryItem, error) {
 			}
 		case "assistant":
 			if text := grok.Text(l.Content); strings.TrimSpace(text) != "" {
-				items = append(items, carryItem{Kind: "assistant", Text: text})
+				items = append(items, store.CarryItem{Kind: "assistant", Text: text})
 			}
 			for _, c := range l.ToolCalls {
-				it := carryItem{Kind: "call", Name: c.Name, ID: c.ID, Input: pretty(json.RawMessage(c.Arguments))}
+				it := store.CarryItem{Kind: "call", Name: c.Name, ID: c.ID, Input: store.Pretty(json.RawMessage(c.Arguments))}
 				if c.Name == "run_terminal_command" {
 					var a struct {
 						Command string `json:"command"`
@@ -71,7 +71,7 @@ func grokCarryItems(path string) ([]carryItem, error) {
 				items = append(items, it)
 			}
 		case "tool_result":
-			items = append(items, carryItem{Kind: "result", ID: l.ToolCallID, Text: grok.Text(l.Content)})
+			items = append(items, store.CarryItem{Kind: "result", ID: l.ToolCallID, Text: grok.Text(l.Content)})
 		}
 		// system and reasoning stay behind: see the top
 	})
@@ -80,16 +80,16 @@ func grokCarryItems(path string) ([]carryItem, error) {
 
 // grokUserItem is a user line's prompt: what its <user_query> holds, and
 // its images.
-func grokUserItem(l grok.ChatLine) (carryItem, bool) {
+func grokUserItem(l grok.ChatLine) (store.CarryItem, bool) {
 	if l.PromptIndex == nil {
-		return carryItem{}, false
+		return store.CarryItem{}, false
 	}
-	it := carryItem{Kind: "user"}
+	it := store.CarryItem{Kind: "user"}
 	var parts []grok.ChatPart
 	if json.Unmarshal(l.Content, &parts) != nil {
 		var s string
 		if json.Unmarshal(l.Content, &s) != nil {
-			return carryItem{}, false
+			return store.CarryItem{}, false
 		}
 		parts = []grok.ChatPart{{Type: "text", Text: s}}
 	}
@@ -114,10 +114,10 @@ func grokUserItem(l grok.ChatLine) (carryItem, bool) {
 
 // writeGrokCarry writes items as a new Grok Build session of the folder
 // cwd under dir.
-func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (CarryResult, error) {
+func writeGrokCarry(dir, cwd, title string, items []store.CarryItem, now time.Time) (store.CarryResult, error) {
 	u, err := uuid.NewV7()
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	id := u.String()
 	folder := filepath.Join(dir, "sessions", grok.Folder(cwd), id)
@@ -126,17 +126,17 @@ func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (C
 	}
 	var chat, updates [][]byte
 	event := 0
-	update := func(at time.Time, upd ord) {
+	update := func(at time.Time, upd store.Ordered) {
 		if at.IsZero() {
 			at = now
 		}
 		event++
-		updates = append(updates, jsonLine(o("timestamp", at.Unix(), "method", "session/update", "params", o(
-			"sessionId", id, "update", upd, "_meta", o("eventId", fmt.Sprintf("%s-%d", id, event), "agentTimestampMs", at.UnixMilli())))))
+		updates = append(updates, store.JSONLine(store.Obj("timestamp", at.Unix(), "method", "session/update", "params", store.Obj(
+			"sessionId", id, "update", upd, "_meta", store.Obj("eventId", fmt.Sprintf("%s-%d", id, event), "agentTimestampMs", at.UnixMilli())))))
 	}
 	say := func(at time.Time, text string) {
-		chat = append(chat, jsonLine(o("type", "assistant", "content", text)))
-		update(at, o("sessionUpdate", "agent_message_chunk", "content", o("type", "text", "text", text)))
+		chat = append(chat, store.JSONLine(store.Obj("type", "assistant", "content", text)))
+		update(at, store.Obj("sessionUpdate", "agent_message_chunk", "content", store.Obj("type", "text", "text", text)))
 	}
 	prompt := 0
 	first := now
@@ -146,50 +146,50 @@ func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (C
 		}
 		switch it.Kind {
 		case "user":
-			content := []any{o("type", "text", "text", "<user_query>\n"+it.Text+"\n</user_query>")}
-			update(it.Time, o("sessionUpdate", "user_message_chunk", "content", o("type", "text", "text", it.Text), "_meta", o("promptIndex", prompt)))
+			content := []any{store.Obj("type", "text", "text", "<user_query>\n"+it.Text+"\n</user_query>")}
+			update(it.Time, store.Obj("sessionUpdate", "user_message_chunk", "content", store.Obj("type", "text", "text", it.Text), "_meta", store.Obj("promptIndex", prompt)))
 			for _, img := range it.Images {
-				mt, data, ok := splitDataURL(img)
+				mt, data, ok := store.SplitDataURL(img)
 				if !ok {
 					continue
 				}
-				content = append(content, o("type", "image", "url", img))
-				update(it.Time, o("sessionUpdate", "user_message_chunk", "content", o("type", "image", "data", data, "mimeType", mt), "_meta", o("promptIndex", prompt)))
+				content = append(content, store.Obj("type", "image", "url", img))
+				update(it.Time, store.Obj("sessionUpdate", "user_message_chunk", "content", store.Obj("type", "image", "data", data, "mimeType", mt), "_meta", store.Obj("promptIndex", prompt)))
 			}
-			chat = append(chat, jsonLine(o("type", "user", "content", content, "prompt_index", prompt)))
+			chat = append(chat, store.JSONLine(store.Obj("type", "user", "content", content, "prompt_index", prompt)))
 			prompt++
 		case "assistant":
 			say(it.Time, it.Text)
 		case "call":
 			if it.Shell == "" {
-				say(it.Time, it.note())
+				say(it.Time, it.Note())
 				continue
 			}
 			command := it.Shell
 			if it.Workdir != "" && it.Workdir != cwd {
 				command = "cd " + shellQuote(it.Workdir) + " && " + command
 			}
-			callID := "call_" + randHex(12)
-			args := o("command", command, "description", grok.Description(command))
-			chat = append(chat, jsonLine(o("type", "assistant", "content", "", "tool_calls", []any{
-				o("id", callID, "name", "run_terminal_command", "arguments", string(jsonLine(args)))})))
-			update(it.Time, o("sessionUpdate", "tool_call", "toolCallId", callID, "title", "run_terminal_command", "rawInput", args,
-				"_meta", o("x.ai/tool", o("version", 1, "name", "run_terminal_command", "kind", "execute", "namespace", "grok_build", "label", "Run Command", "read_only", false))))
+			callID := "call_" + store.RandHex(12)
+			args := store.Obj("command", command, "description", grok.Description(command))
+			chat = append(chat, store.JSONLine(store.Obj("type", "assistant", "content", "", "tool_calls", []any{
+				store.Obj("id", callID, "name", "run_terminal_command", "arguments", string(store.JSONLine(args)))})))
+			update(it.Time, store.Obj("sessionUpdate", "tool_call", "toolCallId", callID, "title", "run_terminal_command", "rawInput", args,
+				"_meta", store.Obj("x.ai/tool", store.Obj("version", 1, "name", "run_terminal_command", "kind", "execute", "namespace", "grok_build", "label", "Run Command", "read_only", false))))
 			out := it.Result
 			if !it.Done {
 				out = "[no output was recorded]"
 			}
-			chat = append(chat, jsonLine(o("type", "tool_result", "tool_call_id", callID, "content", out)))
+			chat = append(chat, store.JSONLine(store.Obj("type", "tool_result", "tool_call_id", callID, "content", out)))
 			status := "completed"
 			if it.IsError {
 				status = "failed"
 			}
-			update(it.Time, o("sessionUpdate", "tool_call_update", "toolCallId", callID, "status", status,
-				"content", []any{o("type", "content", "content", o("type", "text", "text", out))}))
+			update(it.Time, store.Obj("sessionUpdate", "tool_call_update", "toolCallId", callID, "status", status,
+				"content", []any{store.Obj("type", "content", "content", store.Obj("type", "text", "text", out))}))
 		}
 	}
 	stamp := func(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000Z") }
-	summary := o("info", o("id", id, "cwd", cwd), "session_summary", title,
+	summary := store.Obj("info", store.Obj("id", id, "cwd", cwd), "session_summary", title,
 		"created_at", stamp(first), "updated_at", stamp(now), "last_active_at", stamp(now),
 		"num_messages", len(updates), "num_chat_messages", len(chat),
 		"current_model_id", grok.Model(dir), "chat_format_version", 1, "generated_title", title)
@@ -198,10 +198,10 @@ func writeGrokCarry(dir, cwd, title string, items []carryItem, now time.Time) (C
 	for _, f := range []struct {
 		name  string
 		lines [][]byte
-	}{{"chat_history.jsonl", chat}, {"summary.json", [][]byte{jsonLine(summary)}}, {"updates.jsonl", updates}} {
+	}{{"chat_history.jsonl", chat}, {"summary.json", [][]byte{store.JSONLine(summary)}}, {"updates.jsonl", updates}} {
 		if err := writeNew(filepath.Join(folder, f.name), f.lines); err != nil {
-			return CarryResult{}, err
+			return store.CarryResult{}, err
 		}
 	}
-	return CarryResult{Agent: "grok", ID: id, Path: filepath.Join(folder, "updates.jsonl")}, nil
+	return store.CarryResult{Agent: "grok", ID: id, Path: filepath.Join(folder, "updates.jsonl")}, nil
 }

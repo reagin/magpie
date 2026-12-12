@@ -47,7 +47,7 @@ const mcodeGateway = "custom_provider:magpie"
 // beside it (messages*.jsonl). A reply copied into another generation keeps
 // its message_id, and Calls counts an id once.
 func minimaxCallFiles() []store.File {
-	if !Reads("minimax-code") {
+	if !store.Reads("minimax-code") {
 		return nil
 	}
 	var out []store.File
@@ -98,21 +98,21 @@ var mcodeAsst = []byte(`"role":"assistant"`)
 
 // readMiniMaxCalls reads a session's messages whole: a file another
 // generation of the history replaced is read again from its start.
-func readMiniMaxCalls(f store.File) (*callFile, bool) {
+func readMiniMaxCalls(f store.File) (*store.CallFile, bool) {
 	r, err := os.Open(f.Path)
 	if err != nil {
-		return &callFile{Path: f.Path, Agent: "minimax-code"}, false
+		return &store.CallFile{Path: f.Path, Agent: "minimax-code"}, false
 	}
 	defer r.Close()
-	st := &callFile{Agent: "minimax-code", Path: f.Path, Session: strings.TrimPrefix(f.Key, "minimax-code:")}
-	br := bufio.NewReaderSize(r, scanBuffer(r, 0))
+	st := &store.CallFile{Agent: "minimax-code", Path: f.Path, Session: strings.TrimPrefix(f.Key, "minimax-code:")}
+	br := bufio.NewReaderSize(r, store.ScanBuffer(r, 0))
 	for {
 		b, err := br.ReadBytes('\n')
 		if err != nil && (!errors.Is(err, io.EOF) || len(bytes.TrimSpace(b)) == 0) {
 			break
 		}
 		b = bytes.TrimSpace(b)
-		if len(b) > 0 && len(b) <= maxLine && bytes.Contains(b, mcodeAsst) && bytes.Contains(b, pi.Used) {
+		if len(b) > 0 && len(b) <= store.MaxLine && bytes.Contains(b, mcodeAsst) && bytes.Contains(b, pi.Used) {
 			var l mcodeLine
 			if json.Unmarshal(b, &l) == nil {
 				if c, ok := minimaxCall(st, l); ok {
@@ -128,7 +128,7 @@ func readMiniMaxCalls(f store.File) (*callFile, bool) {
 }
 
 // minimaxCall is an assistant message as a call.
-func minimaxCall(st *callFile, l mcodeLine) (store.Call, bool) {
+func minimaxCall(st *store.CallFile, l mcodeLine) (store.Call, bool) {
 	m := l.Message
 	if m == nil || m.Role != "assistant" || m.Usage == nil || m.Provider == mcodeGateway {
 		return store.Call{}, false
@@ -141,12 +141,12 @@ func minimaxCall(st *callFile, l mcodeLine) (store.Call, bool) {
 		Agent:    "minimax-code",
 		Time:     at,
 		Session:  st.Session,
-		Model:    st.str(m.Model),
-		Upstream: st.str(m.Provider),
+		Model:    st.Str(m.Model),
+		Upstream: st.Str(m.Provider),
 		Tokens:   m.Usage.Tokens(),
 	}
 	if l.MessageID != "" {
-		c.Msg = st.str("minimax-code:" + l.MessageID)
+		c.Msg = st.Str("minimax-code:" + l.MessageID)
 	}
 	if c.Tokens.Zero() {
 		return store.Call{}, false

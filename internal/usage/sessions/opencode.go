@@ -48,7 +48,7 @@ import (
 // messages and its time that of the latest change to one; from the files
 // its own file's path, the sum of its messages' sizes and the latest time.
 func openCodeFiles() []store.File {
-	if !Reads("opencode") {
+	if !store.Reads("opencode") {
 		return nil
 	}
 	if db := opencode.DB(); store.FileExists(db) {
@@ -61,7 +61,7 @@ func openCodeFiles() []store.File {
 
 // openCodeDBFiles are the sessions in OpenCode's database, or ZCode's.
 func openCodeDBFiles(agent, path string) []store.File {
-	if !Reads(agent) {
+	if !store.Reads(agent) {
 		return nil
 	}
 	db := store.OpenDB(path)
@@ -203,7 +203,7 @@ func (s ocV2DB) Parts(mid string) [][]byte {
 // storage/
 
 func openCodeJSONFiles(root string) []store.File {
-	if !Reads("opencode") {
+	if !store.Reads("opencode") {
 		return nil
 	}
 	infos, _ := filepath.Glob(filepath.Join(root, "session", "*", "*.json"))
@@ -320,11 +320,11 @@ func ocTitle(s *store.State, parts [][]byte) {
 		}
 	}
 	if t := strings.Join(typed, " "); strings.HasPrefix(strings.TrimSpace(t), "<") {
-		s.Own().First = untagged(t)
+		s.Own().First = store.Untagged(t)
 	} else {
 		s.Title = store.Title(t)
 	}
 	if s.Title == "" && s.More().First == "" {
-		s.Own().First = untagged(strings.Join(other, " "))
+		s.Own().First = store.Untagged(strings.Join(other, " "))
 	}
 }

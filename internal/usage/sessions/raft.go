@@ -37,7 +37,7 @@ func raftFiles() []store.File { return raftFilesIn(SlockDir()) }
 
 // raftFilesIn are the Pi sessions of the agents in a Raft folder.
 func raftFilesIn(dir string) []store.File {
-	if !Reads("raft") {
+	if !store.Reads("raft") {
 		return nil
 	}
 	var paths []string

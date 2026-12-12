@@ -57,15 +57,15 @@ func kimiCallFiles() []store.File {
 // kimiCallsBegin starts an agent's wire file read from its start. Kimi Code
 // only appends to it, each record a line of its own, so readCalls reads one
 // that grew on from where it left off (lineCallReaders).
-func kimiCallsBegin(st *callFile, f store.File) {
+func kimiCallsBegin(st *store.CallFile, f store.File) {
 	st.Session = strings.TrimPrefix(f.Key, "kimi:")
 }
 
 // kimiCallLine reads one line of an agent's wire file: a usage.record is a
 // call.
-func kimiCallLine(st *callFile, b []byte) {
+func kimiCallLine(st *store.CallFile, b []byte) {
 	b = bytes.TrimSpace(b)
-	if len(b) == 0 || len(b) > maxLine || !bytes.Contains(b, kimi.UsageRecord) {
+	if len(b) == 0 || len(b) > store.MaxLine || !bytes.Contains(b, kimi.UsageRecord) {
 		return
 	}
 	var rec kimi.Record
@@ -78,7 +78,7 @@ func kimiCallLine(st *callFile, b []byte) {
 }
 
 // kimiCall is a usage.record as a call.
-func kimiCall(st *callFile, agentDir string, rec kimi.Record) (store.Call, bool) {
+func kimiCall(st *store.CallFile, agentDir string, rec kimi.Record) (store.Call, bool) {
 	u := rec.Usage
 	if rec.Type != "usage.record" || u == nil || strings.HasPrefix(rec.Model, kimi.Gateway) {
 		return store.Call{}, false
@@ -103,13 +103,13 @@ func kimiCall(st *callFile, agentDir string, rec kimi.Record) (store.Call, bool)
 		Agent:   "kimi",
 		Time:    at,
 		Session: st.Session,
-		Model:   st.str(model),
+		Model:   st.Str(model),
 		Tokens:  store.Tokens{Input: u.InputOther, Output: u.Output, CacheRead: u.InputCacheRead, CacheWrite: u.InputCacheCreation},
 	}
 	if c.Tokens.Zero() {
 		return store.Call{}, false
 	}
 	agent := cmp.Or(rec.AgentID, agentDir)
-	c.Msg = st.str(kimi.CallKey(agent, rec.Time, rec.Model, *u))
+	c.Msg = st.Str(kimi.CallKey(agent, rec.Time, rec.Model, *u))
 	return c, true
 }

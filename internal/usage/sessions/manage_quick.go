@@ -193,7 +193,7 @@ func glance(f store.File) *store.State {
 	p := parserFor(f.Agent)
 	s := &store.State{}
 	var head func([]byte) bool
-	var thin func([]byte) (thinner, bool)
+	var thin func([]byte) (store.Thinner, bool)
 	switch {
 	case p.claude:
 		thin = thinClaude
@@ -202,7 +202,7 @@ func glance(f store.File) *store.State {
 		thin = thinCodex
 	}
 	idIn := idInFile(f.Agent)
-	_, err := scanThin(f.Path, 0, head, thin, func(b []byte, _, end int64) bool {
+	_, err := store.ScanThin(f.Path, 0, head, thin, func(b []byte, _, end int64) bool {
 		p.line(s, b, f.Main)
 		if s.Cwd != "" && s.Title != "" && (!idIn || s.ID != "") {
 			return false
@@ -220,7 +220,7 @@ func glance(f store.File) *store.State {
 	}
 	g := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), ID: s.ID, Cwd: s.Cwd, Title: s.Title,
 		Start: s.Start, Last: f.Mod.Time(), CodexIdentity: s.CodexIdentity, Provider: s.Provider,
-		StateMore: moreOf(store.StateMore{Named: s.More().Named, Custom: s.More().Custom, First: s.More().First,
+		StateMore: store.MoreOf(store.StateMore{Named: s.More().Named, Custom: s.More().Custom, First: s.More().First,
 			CodexNickname: s.More().CodexNickname})}
 	if g.Start.IsZero() || g.Start.After(g.Last) {
 		g.Start = g.Last
@@ -249,7 +249,7 @@ const tailBytes = 64 << 10
 func claudeTail(s *store.State, f store.File) {
 	from := max(f.Size-tailBytes, 0)
 	p := parserFor(f.Agent)
-	scanThin(f.Path, from, nil, nil, func(b []byte, start, _ int64) bool {
+	store.ScanThin(f.Path, from, nil, nil, func(b []byte, start, _ int64) bool {
 		if start == from && from > 0 {
 			return true // the end of a line begun before
 		}

@@ -192,7 +192,7 @@ func TestRaftDeleteRestore(t *testing.T) {
 
 	now := time.Now()
 	os.Chtimes(file, now, now)
-	if _, err := Delete("raft", raftParent); !errors.Is(err, ErrActive) {
+	if _, err := Delete("raft", raftParent); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("a session just written: %v", err)
 	}
 	old := now.Add(-24 * time.Hour)

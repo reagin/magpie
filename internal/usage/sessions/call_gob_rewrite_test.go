@@ -16,7 +16,7 @@ import (
 
 // gobShard is st's calls as a magpie before 0.1.5938 wrote them: frames
 // of gob, each frame's header in front.
-func gobShard(t *testing.T, st *callFile, frames int) []byte {
+func gobShard(t *testing.T, st *store.CallFile, frames int) []byte {
 	t.Helper()
 	var out []byte
 	per := (len(st.Calls) + frames - 1) / frames
@@ -64,8 +64,8 @@ func shardFrames(t *testing.T, b []byte) (gobs, bins int) {
 	return gobs, bins
 }
 
-func gobFixture(path string, n int) *callFile {
-	st := &callFile{Path: path, Agent: "claude", Off: 77, Began: map[string]time.Time{}}
+func gobFixture(path string, n int) *store.CallFile {
+	st := &store.CallFile{Path: path, Agent: "claude", Off: 77, Began: map[string]time.Time{}}
 	for i := range n {
 		msg := fmt.Sprint("msg", i)
 		st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: fmt.Sprint("m", i%3), Msg: msg, Tokens: store.Tokens{Input: i, Output: 1}})

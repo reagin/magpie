@@ -16,7 +16,7 @@ import (
 // messages, $set/$patch and $rewindTo records. Both stores use the same message
 // schema. Message/tool timestamps are event boundaries, not measured latency.
 func geminiTraceFiles() []store.File {
-	if !Reads("gemini") {
+	if !store.Reads("gemini") {
 		return nil
 	}
 	root := geminiTmpDir()

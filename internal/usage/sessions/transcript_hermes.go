@@ -27,11 +27,11 @@ import (
 func hermesTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	sid, err := url.QueryUnescape(s.Path[i+1:])
 	if err != nil || sid == "" {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	db, err := provider.OpenReadOnly(s.Path[:i])
 	if err != nil {
@@ -90,7 +90,7 @@ func hermesSaid(role, raw string) []store.Part {
 	if encoded, ok := strings.CutPrefix(raw, store.HermesJSONContentPrefix); ok {
 		parts := gjson.Parse(encoded)
 		if !parts.IsArray() {
-			return []store.Part{textPart(role, encoded)}
+			return []store.Part{store.TextPart(role, encoded)}
 		}
 		var words []string
 		for _, p := range parts.Array() {
@@ -107,7 +107,7 @@ func hermesSaid(role, raw string) []store.Part {
 	}
 	if live, ok := store.HermesDisplayText(text); ok {
 		summary := strings.Replace(text, live, "", 1)
-		return append([]store.Part{{Role: role, Kind: "context", Text: summary}, textPart(role, live)}, out...)
+		return append([]store.Part{{Role: role, Kind: "context", Text: summary}, store.TextPart(role, live)}, out...)
 	}
 	if store.HermesStartsSummary(strings.TrimLeft(text, " \t\r\n")) {
 		return append([]store.Part{{Role: role, Kind: "context", Text: text}}, out...)
@@ -115,7 +115,7 @@ func hermesSaid(role, raw string) []store.Part {
 	if role == "assistant" {
 		return append([]store.Part{{Role: role, Kind: "text", Text: text}}, out...)
 	}
-	return append([]store.Part{textPart(role, text)}, out...)
+	return append([]store.Part{store.TextPart(role, text)}, out...)
 }
 
 // hermesArguments is a tool call's arguments: OpenAI's JSON text in a
@@ -124,9 +124,9 @@ func hermesArguments(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		if json.Valid([]byte(s)) {
-			return pretty(json.RawMessage(s))
+			return store.Pretty(json.RawMessage(s))
 		}
 		return s
 	}
-	return pretty(raw)
+	return store.Pretty(raw)
 }

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The index an older magpie kept names no agent: its parses stand on the
@@ -18,12 +20,12 @@ func TestParseVersionRaiseReadsThatAgentAlone(t *testing.T) {
 	unraised(t)
 	var mu sync.Mutex
 	read := map[string]int{}
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		mu.Lock()
 		read[p]++
 		mu.Unlock()
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	agents := func() map[string]int {
 		mu.Lock()
 		defer mu.Unlock()
@@ -56,7 +58,7 @@ func TestParseVersionRaiseReadsThatAgentAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(CachePath(), b, 0o644); err != nil {
+	if err := os.WriteFile(store.CachePath(), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	Reset()

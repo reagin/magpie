@@ -26,14 +26,14 @@ func TestCodexSessionReadOnAfterRestart(t *testing.T) {
 	writeLines(t, path, lines...)
 	var mu sync.Mutex
 	var starts []int64
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if p == path {
 			mu.Lock()
 			starts = append(starts, off)
 			mu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	read := func() ([]store.Call, []store.Session) {
 		t.Helper()
 		var calls []store.Call
@@ -77,7 +77,7 @@ func TestCodexSessionReadOnAfterRestart(t *testing.T) {
 	}
 	mu.Unlock()
 	Reset()
-	for _, p := range []string{CachePath(), callCachePath(path), callRevisionsPath(path), codexWindowPath(path)} {
+	for _, p := range []string{store.CachePath(), callCachePath(path), callRevisionsPath(path), codexWindowPath(path)} {
 		os.Remove(p)
 	}
 	want, wantList := read()

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A cold read of a Claude Code history wrote each session's calls to a
@@ -125,7 +127,7 @@ func readPackIndex(name string) []packEntry {
 
 // packCalls holds st's calls, with no revisions window, for the pass's
 // pack.
-func packCalls(st *callFile) {
+func packCalls(st *store.CallFile) {
 	var b bytes.Buffer
 	if !encodeCalls(&b, st, 0) {
 		return

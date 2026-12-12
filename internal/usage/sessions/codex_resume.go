@@ -57,7 +57,7 @@ func codexSavedProvider(home, id, path string) string {
 // there, the only way Codex resumes it at all. Any other session, and a
 // Codex one in a WSL distro, is its Resume as listed.
 func ResumeNow(s store.Session) string {
-	if s.Agent != "codex" || s.Resume == "" || s.WSL != "" || s.Path == "" || !safeID.MatchString(s.ID) {
+	if s.Agent != "codex" || s.Resume == "" || s.WSL != "" || s.Path == "" || !store.SafeID.MatchString(s.ID) {
 		return s.Resume
 	}
 	home := store.CodexHomeOf(s.Path)

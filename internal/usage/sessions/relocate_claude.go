@@ -21,7 +21,7 @@ import (
 // Clients must be closed: the in-process lock cannot exclude Claude itself.
 func RelocateClaudeProject(in claude.Relocation) (claude.RelocationResult, error) {
 	// gateway mode touches no agent's files here (OwnOff)
-	if ownOff() {
+	if store.IsOwnOff() {
 		return claude.RelocationResult{}, ErrNotRead
 	}
 	store.ChangeMu.Lock()
@@ -37,9 +37,9 @@ func RelocateClaudeProject(in claude.Relocation) (claude.RelocationResult, error
 		// Discard both parses and directory listings after their paths change.
 		store.Cache, store.Loaded = nil, false
 		store.CacheGeneration++
-		directoryCache.Lock()
-		directoryCache.entries = map[string]directoryEntry{}
-		directoryCache.Unlock()
+		store.DirectoryCache.Lock()
+		store.DirectoryCache.Entries = map[string]store.DirectoryEntry{}
+		store.DirectoryCache.Unlock()
 		resetCalls()
 		wslReset()
 	}
@@ -134,8 +134,8 @@ func relocateClaudeProject(root, target string, in claude.Relocation) (claude.Re
 		if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() && !fi.Mode().IsRegular() {
 			return errors.New("project storage contains a symbolic link or special file")
 		}
-		if time.Since(fi.ModTime()) < ActiveWindow {
-			return ErrActive
+		if time.Since(fi.ModTime()) < store.ActiveWindow {
+			return store.ErrActive
 		}
 		rel, err := filepath.Rel(source, p)
 		if err != nil {

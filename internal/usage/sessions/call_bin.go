@@ -1197,7 +1197,7 @@ func decodeCallRevisionsBin(data []byte, out *callRevisions) error {
 		if cf&1 == 0 {
 			return errShardFrame
 		}
-		cx := &cxRun{
+		cx := &store.CodexRun{
 			Meta:      cf&(1<<1) != 0,
 			Answering: cf&(1<<2) != 0,
 			Session:   r.str(),
@@ -1215,10 +1215,10 @@ func decodeCallRevisionsBin(data []byte, out *callRevisions) error {
 			cx.Usage = &u
 		}
 		if cn, cNil := r.sliceLen(6); !cNil {
-			cx.Contexts = make(map[string]cxContext, cn)
+			cx.Contexts = make(map[string]store.CodexContext, cn)
 			for range cn {
 				ck := r.str()
-				cv := cxContext{
+				cv := store.CodexContext{
 					Model:    r.str(),
 					Effort:   r.str(),
 					Cwd:      r.str(),
@@ -1232,10 +1232,10 @@ func decodeCallRevisionsBin(data []byte, out *callRevisions) error {
 			}
 		}
 		if tn, tNil := r.sliceLen(6); !tNil {
-			cx.Turns = make(map[string]cxOpen, tn)
+			cx.Turns = make(map[string]store.CodexOpen, tn)
 			for range tn {
 				tk := r.str()
-				tv := cxOpen{
+				tv := store.CodexOpen{
 					Complete:   r.boolVal(),
 					N:          r.intVal(),
 					First:      r.intVal(),
@@ -1255,9 +1255,9 @@ func decodeCallRevisionsBin(data []byte, out *callRevisions) error {
 		cx.AskedTurn = r.str()
 		cx.LastEnd = r.svar()
 		if mn, mNil := r.sliceLen(3); !mNil {
-			cx.Timings = make([]cxCallTiming, mn)
+			cx.Timings = make([]store.CodexCallTiming, mn)
 			for j := range mn {
-				cx.Timings[j] = cxCallTiming{
+				cx.Timings[j] = store.CodexCallTiming{
 					Input:    r.tm(),
 					Previous: r.intVal(),
 					End:      r.tm(),

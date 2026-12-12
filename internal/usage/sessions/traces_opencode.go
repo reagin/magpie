@@ -64,9 +64,9 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan
 	files := openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
 	for i, f := range files {
 		if src, ok := f.M().Oc.(opencode.Files); ok {
-			for _, message := range readDirectory(filepath.Join(src.Root, "message", f.M().SID)) {
+			for _, message := range store.ReadDirectory(filepath.Join(src.Root, "message", f.M().SID)) {
 				mid := strings.TrimSuffix(message.Name(), ".json")
-				for _, part := range readDirectory(filepath.Join(src.Root, "part", mid)) {
+				for _, part := range store.ReadDirectory(filepath.Join(src.Root, "part", mid)) {
 					if info, err := part.Info(); err == nil && info.Mode().IsRegular() {
 						files[i].Size += info.Size()
 						if info.ModTime().After(files[i].Mod.Time()) {

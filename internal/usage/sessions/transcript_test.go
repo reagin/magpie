@@ -133,7 +133,7 @@ func TestTranscriptOmp(t *testing.T) {
 
 // An agent whose sessions aren't lines of a file says so.
 func TestTranscriptUnsupported(t *testing.T) {
-	if _, err := TranscriptOf(store.Session{Agent: "opencode", ID: "x", Path: "/x"}); err != ErrNoTranscript {
+	if _, err := TranscriptOf(store.Session{Agent: "opencode", ID: "x", Path: "/x"}); err != store.ErrNoTranscript {
 		t.Fatalf("opencode: %v", err)
 	}
 }

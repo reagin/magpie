@@ -126,7 +126,7 @@ func TestMarkdownCodexAndPi(t *testing.T) {
 // An agent whose conversation magpie can't read has nothing to export.
 func TestMarkdownUnsupported(t *testing.T) {
 	var b bytes.Buffer
-	if err := WriteMarkdown(&b, store.Session{Agent: "opencode", ID: "x", Path: "/x"}, "OpenCode"); err != ErrNoTranscript {
+	if err := WriteMarkdown(&b, store.Session{Agent: "opencode", ID: "x", Path: "/x"}, "OpenCode"); err != store.ErrNoTranscript {
 		t.Fatalf("opencode: %v", err)
 	}
 	if b.Len() != 0 {

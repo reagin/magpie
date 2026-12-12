@@ -291,8 +291,8 @@ func TestStepCodeUntimedShardReadAgain(t *testing.T) {
 	t.Cleanup(func() { lineCallReaders["stepcode"] = real })
 	// the reader as it was: no StepTimes, provenance lines not read
 	lineCallReaders["stepcode"] = lineCallReader{
-		func(st *callFile, f store.File) { piCallsBegin(st, f); st.Pi.StepTimes = false },
-		func(st *callFile, b []byte) {
+		func(st *store.CallFile, f store.File) { piCallsBegin(st, f); st.Pi.StepTimes = false },
+		func(st *store.CallFile, b []byte) {
 			if !bytes.Contains(b, stepProvenance) {
 				readPiCallLine(st, b)
 			}

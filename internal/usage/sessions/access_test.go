@@ -18,9 +18,9 @@ func consentHome(t *testing.T) callDirs {
 	t.Helper()
 	d := setupCalls(t)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(filepath.Dir(d.claude), "config"))
-	readsAllInTests = false
+	store.ReadsAllInTests = false
 	forgetSettled()
-	t.Cleanup(func() { readsAllInTests = true; forgetSettled(); Reset() })
+	t.Cleanup(func() { store.ReadsAllInTests = true; forgetSettled(); Reset() })
 	return d
 }
 
@@ -56,7 +56,7 @@ func TestFreshInstallReadsNoAgentUntilAllowed(t *testing.T) {
 	d := consentHome(t)
 	claudeFile := writeTwoAgents(t, d)
 
-	r := SettleReads()
+	r := store.SettleReads()
 	if r.Asked || r.All || len(r.Agents) > 0 {
 		t.Fatalf("a fresh install settled to %+v, want nothing allowed", r)
 	}
@@ -131,7 +131,7 @@ func TestFreshInstallReadsNoAgentUntilAllowed(t *testing.T) {
 	if got := agentsOf(List(0), func(s store.Session) string { return s.Agent }); got["claude"] != 1 || got["codex"] != 1 {
 		t.Errorf("all allowed: List agents = %v", got)
 	}
-	if !Reads("gemini") {
+	if !store.Reads("gemini") {
 		t.Error("allow all leaves out an agent not named (one found later)")
 	}
 }
@@ -142,47 +142,47 @@ func TestFreshInstallReadsNoAgentUntilAllowed(t *testing.T) {
 func TestSettleReadsKeepsWhatWasThere(t *testing.T) {
 	t.Run("existing", func(t *testing.T) {
 		consentHome(t)
-		if err := os.MkdirAll(filepath.Dir(CachePath()), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(store.CachePath()), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(CachePath(), []byte("{}"), 0o644); err != nil {
+		if err := os.WriteFile(store.CachePath(), []byte("{}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if r := SettleReads(); !r.Asked || !r.All {
+		if r := store.SettleReads(); !r.Asked || !r.All {
 			t.Errorf("an install with a sessions cache settled to %+v, want all read", r)
 		}
 	})
 	t.Run("existing call cache", func(t *testing.T) {
 		consentHome(t)
-		if err := os.MkdirAll(filepath.Join(filepath.Dir(CachePath()), "calls-v14"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(filepath.Dir(store.CachePath()), "calls-v14"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if r := SettleReads(); !r.Asked || !r.All {
+		if r := store.SettleReads(); !r.Asked || !r.All {
 			t.Errorf("an install with a call cache settled to %+v, want all read", r)
 		}
 	})
 	t.Run("fresh, then a cache", func(t *testing.T) {
 		consentHome(t)
-		if r := SettleReads(); r.Asked {
+		if r := store.SettleReads(); r.Asked {
 			t.Fatalf("fresh settled to %+v", r)
 		}
-		if err := os.MkdirAll(filepath.Dir(CachePath()), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(store.CachePath()), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(CachePath(), []byte("{}"), 0o644); err != nil {
+		if err := os.WriteFile(store.CachePath(), []byte("{}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		forgetSettled() // a new run
-		if r := SettleReads(); r.Asked || Reads("claude") {
+		if r := store.SettleReads(); r.Asked || store.Reads("claude") {
 			t.Errorf("a fresh install became %+v once a cache was written", r)
 		}
 	})
 	t.Run("user's choice", func(t *testing.T) {
 		consentHome(t)
-		if err := os.MkdirAll(filepath.Dir(CachePath()), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(store.CachePath()), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(CachePath(), []byte("{}"), 0o644); err != nil {
+		if err := os.WriteFile(store.CachePath(), []byte("{}"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		old := settings.Load() // a snapshot from before the choice
@@ -190,7 +190,7 @@ func TestSettleReadsKeepsWhatWasThere(t *testing.T) {
 			t.Fatal(err)
 		}
 		forgetSettled()
-		if r := SettleReads(); r.All || !r.Reads("codex") || r.Reads("claude") {
+		if r := store.SettleReads(); r.All || !r.Reads("codex") || r.Reads("claude") {
 			t.Errorf("the user's choice became %+v", r)
 		}
 		// a save from the old snapshot (another page, sync) keeps it

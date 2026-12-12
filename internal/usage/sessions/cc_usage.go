@@ -10,11 +10,11 @@ import (
 // ccUsageFields is a Claude Code message's usage object, as json.Unmarshal
 // reads it.
 type ccUsageFields struct {
-	Input      int              `json:"input_tokens"`
-	Output     int              `json:"output_tokens"`
-	CacheRead  int              `json:"cache_read_input_tokens"`
-	CacheWrite int              `json:"cache_creation_input_tokens"`
-	Creation   *ccCacheCreation `json:"cache_creation"`
+	Input      int                    `json:"input_tokens"`
+	Output     int                    `json:"output_tokens"`
+	CacheRead  int                    `json:"cache_read_input_tokens"`
+	CacheWrite int                    `json:"cache_creation_input_tokens"`
+	Creation   *store.CCCacheCreation `json:"cache_creation"`
 }
 
 // ccDecodeUsage is json.Unmarshal(b, u) for a reply's usage object, read
@@ -47,7 +47,7 @@ func ccUsageParse(b []byte, allowCredits bool) (ccUsageFields, ccNum, bool) {
 		return u, credits, store.SkipJSONSpace(b, i+1) == len(b)
 	}
 	creations := 0
-	var creation ccCacheCreation
+	var creation store.CCCacheCreation
 	for {
 		key, next, ok := store.ScanPlainJSONKey(b, i)
 		if !ok {

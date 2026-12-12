@@ -54,7 +54,7 @@ func grokCallFiles() []store.File { return grokFiles() }
 // grokCallsBegin starts a session's updates read from its start, with its
 // summary: the model an empty modelUsage falls back to, and, for a fork,
 // the time its source's lines were copied before.
-func grokCallsBegin(st *callFile, f store.File) {
+func grokCallsBegin(st *store.CallFile, f store.File) {
 	st.Session = filepath.Base(filepath.Dir(f.Path))
 	c := &store.GrokCallCarry{}
 	if m, ok := grok.ReadSummary(f.M().Manifest); ok {
@@ -72,13 +72,13 @@ func grokCallsBegin(st *callFile, f store.File) {
 // grokCallsKept is whether st holds what reading on needs: a disk shard
 // written before the carry was kept there does not, and its file is read
 // whole again once it changes.
-func grokCallsKept(st *callFile) bool { return st.Grok != nil }
+func grokCallsKept(st *store.CallFile) bool { return st.Grok != nil }
 
 // grokCallLine reads one line of a session's updates: a turn_completed
 // with usage is a call per model.
-func grokCallLine(st *callFile, b []byte) {
+func grokCallLine(st *store.CallFile, b []byte) {
 	b = bytes.TrimSpace(b)
-	if len(b) == 0 || len(b) > maxLine {
+	if len(b) == 0 || len(b) > store.MaxLine {
 		return
 	}
 	if bytes.Contains(b, grok.User) {
@@ -120,7 +120,7 @@ func grokCallLine(st *callFile, b []byte) {
 			Agent:   "grok",
 			Time:    at,
 			Session: st.Session,
-			Model:   st.str(model),
+			Model:   st.Str(model),
 			Tokens:  t,
 		})
 	}

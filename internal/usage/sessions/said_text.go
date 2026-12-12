@@ -175,11 +175,11 @@ func readAsked(s store.Session, ask ReadAsk) (Transcript, int, *readHit, error) 
 // cut, so that words past a long message's first partMax characters, or
 // in a tool's answer, are found too.
 func findPart(s store.Session, needle string) (readHit, bool, error) {
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return readHit{}, false, ErrNotRead
 	}
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return readHit{}, false, ErrNoTranscript
+		return readHit{}, false, store.ErrNoTranscript
 	}
 	var first, saidAt readHit
 	found, saidFound, n := false, false, 0

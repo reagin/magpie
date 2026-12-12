@@ -20,7 +20,9 @@ import (
 // kept, on disk, by those, and a group none of whose files changed is not
 // read again.
 
-func ccFamiliesPath() string { return filepath.Join(filepath.Dir(CachePath()), "cc-families.json") }
+func ccFamiliesPath() string {
+	return filepath.Join(filepath.Dir(store.CachePath()), "cc-families.json")
+}
 
 // ccFamiliesLoad reads what was kept, once for each place it is kept in.
 // A file that can't be read or parsed is nothing kept: the groups are
@@ -63,7 +65,7 @@ func ccFamiliesForget() {
 // are (encodeCache), so one made in another time zone or by another
 // version of the parser is read again.
 
-func ccRestPath() string { return filepath.Join(filepath.Dir(CachePath()), "cc-rest.json") }
+func ccRestPath() string { return filepath.Join(filepath.Dir(store.CachePath()), "cc-rest.json") }
 
 // ccRestLoad reads the kept rests into claude.RestMemo, once for each place
 // they are kept in. Under mu.

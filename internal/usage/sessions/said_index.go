@@ -129,7 +129,7 @@ var saidIdx = &saidIndex{where: SaidPath, list: saidSessions}
 // are taken away when it is opened. v3 holds the words of text with URL
 // escapes undone too (lucgry on Discord: api.example.com didn't find
 // %2Fapi.example.com), which v2 never read, so it is made anew again.
-func SaidPath() string { return filepath.Join(filepath.Dir(CachePath()), "said-v3.db") }
+func SaidPath() string { return filepath.Join(filepath.Dir(store.CachePath()), "said-v3.db") }
 
 // saidOld are the files of the indexes before SaidPath's.
 var saidOld = []string{"said-v1.db", "said-v2.db"}
@@ -331,7 +331,7 @@ func (x *saidIndex) refresh(db *sql.DB) {
 		if had && saidSame(ss, r) {
 			continue
 		}
-		if !Reads(ss.s.Agent) {
+		if !store.Reads(ss.s.Agent) {
 			continue
 		}
 		var err error
@@ -656,7 +656,7 @@ func (x *saidIndex) searchSince(ctx context.Context, needle, agent string, since
 	x.mu.Lock()
 	var found, self []saidSession
 	for k := range keys {
-		if ss, ok := x.sessions[k]; ok && (agent == "" || ss.s.Agent == agent) && !ss.s.Last.Before(since) && Reads(ss.s.Agent) {
+		if ss, ok := x.sessions[k]; ok && (agent == "" || ss.s.Agent == agent) && !ss.s.Last.Before(since) && store.Reads(ss.s.Agent) {
 			// left out before the reads, so that limit counts other
 			// sessions only
 			if calledFrom(ss.s, not) {
@@ -717,7 +717,7 @@ func saidSessions() []saidSession {
 	price := func(string) *catalog.Price { return nil }
 	out := make([]saidSession, 0, len(groups))
 	for k, fs := range groups {
-		if copies[k] != "" || len(fs) == 0 || !HasTranscript(fs[0].Agent) || !Reads(fs[0].Agent) {
+		if copies[k] != "" || len(fs) == 0 || !HasTranscript(fs[0].Agent) || !store.Reads(fs[0].Agent) {
 			continue
 		}
 		s, ok := assembleListed(fs, price, titles)

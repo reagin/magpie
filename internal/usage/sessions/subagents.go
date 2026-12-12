@@ -162,7 +162,7 @@ func ccTask(p string) string {
 		}
 	}
 	task, n := "", 0
-	_, err = scanAt(p, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err = store.ScanAt(p, 0, nil, func(b []byte, _, _ int64) bool {
 		if n++; n > 16 {
 			return false
 		}
@@ -177,7 +177,7 @@ func ccTask(p string) string {
 			} `json:"message"`
 		}
 		if json.Unmarshal(b, &l) == nil && l.Type == "user" && !l.IsMeta {
-			task = untagged(claude.Text(l.Message.Content))
+			task = store.Untagged(claude.Text(l.Message.Content))
 		}
 		return task == ""
 	})
@@ -316,7 +316,7 @@ func SubagentTranscript(s store.Session, sub string) (Transcript, error) {
 // SubagentTranscriptAfter is SubagentTranscript from the part after the
 // first n (TranscriptAfter).
 func SubagentTranscriptAfter(s store.Session, sub string, n int) (Transcript, error) {
-	if !Reads(s.Agent) {
+	if !store.Reads(s.Agent) {
 		return Transcript{Parts: []store.Part{}}, ErrNotRead
 	}
 	c, ok := subagentSession(s, sub)

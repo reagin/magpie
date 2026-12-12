@@ -78,14 +78,14 @@ func TestWrittenSessionResumesBesideLargerIdle(t *testing.T) {
 			read()
 			var mu sync.Mutex
 			var from []int64
-			scanHook = func(p string, off int64) {
+			store.ScanHook = func(p string, off int64) {
 				if p == active {
 					mu.Lock()
 					from = append(from, off)
 					mu.Unlock()
 				}
 			}
-			t.Cleanup(func() { scanHook = nil })
+			t.Cleanup(func() { store.ScanHook = nil })
 			for i := 0; i < 3; i++ {
 				appendText(t, active, string(claudeUsageLine(time.Now().UTC(), fmt.Sprint("new-", i), "", "m", store.Tokens{Input: 1, Output: 2}, "", true))+"\n")
 				read()
@@ -116,14 +116,14 @@ func BenchmarkWrittenSessionAmongIdle(b *testing.B) {
 	List(0)
 	Calls(time.Time{})
 	var scanned atomic.Int64
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if p == active {
 			if st, err := os.Stat(p); err == nil {
 				scanned.Add(st.Size() - off)
 			}
 		}
 	}
-	b.Cleanup(func() { scanHook = nil })
+	b.Cleanup(func() { store.ScanHook = nil })
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

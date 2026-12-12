@@ -309,7 +309,7 @@ func TestZCodeFileOfOnlyItsDB(t *testing.T) {
 		if ok {
 			t.Fatalf("zcodeFileOf opened the %s session %q", name, c.Path)
 		}
-		if _, err := TranscriptOf(c); err != ErrNoTranscript {
+		if _, err := TranscriptOf(c); err != store.ErrNoTranscript {
 			t.Fatalf("the %s session's transcript: %v, want ErrNoTranscript", name, err)
 		}
 	}

@@ -706,7 +706,7 @@ func TestCallsCodexOldCacheWithoutCompactionMarkerIsIgnored(t *testing.T) {
 	}
 	st.Calls[0].Compaction = false // an older cache has no marker field
 	writeCalls(st, 0, false)
-	old := filepath.Join(filepath.Dir(CachePath()), "calls-v14", hashHead(path)+".gob")
+	old := filepath.Join(filepath.Dir(store.CachePath()), "calls-v14", hashHead(path)+".gob")
 	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
 		t.Fatal(err)
 	}

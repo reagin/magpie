@@ -23,7 +23,7 @@ import (
 // grokTranscript is readTranscriptOf's Grok Build reader
 func grokTranscript(path string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	r := grokTranscriptReader{add: add, more: true, names: map[string]string{}}
-	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err := store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		if len(bytes.TrimSpace(b)) == 0 || keep != nil && !keep(b) {
 			return true
 		}
@@ -41,7 +41,7 @@ func grokTranscript(path string, keep func([]byte) bool, add func(bool, store.Pa
 		return err
 	}
 	if !r.said {
-		return fmt.Errorf("%w: unsupported or incomplete Grok Build updates format", ErrNoTranscript)
+		return fmt.Errorf("%w: unsupported or incomplete Grok Build updates format", store.ErrNoTranscript)
 	}
 	return nil
 }
@@ -145,7 +145,7 @@ func (r *grokTranscriptReader) flush() {
 	r.pending.Reset()
 	p := store.Part{Role: r.role, Kind: r.kind, Name: r.name, Text: text}
 	if r.kind == "text" && !r.context {
-		p = textPart(r.role, text)
+		p = store.TextPart(r.role, text)
 	} else if r.context {
 		p.Kind = "context"
 	}
@@ -167,9 +167,9 @@ func grokTranscriptArguments(raw json.RawMessage) string {
 	}
 	var s string
 	if json.Unmarshal(raw, &s) == nil && json.Valid([]byte(s)) {
-		return pretty(json.RawMessage(s))
+		return store.Pretty(json.RawMessage(s))
 	}
-	return pretty(raw)
+	return store.Pretty(raw)
 }
 
 func grokToolTranscriptOutput(content, rawOutput json.RawMessage) string {
@@ -183,7 +183,7 @@ func grokToolTranscriptOutput(content, rawOutput json.RawMessage) string {
 		}
 	}
 	if raw.IsObject() || raw.IsArray() {
-		return pretty(rawOutput)
+		return store.Pretty(rawOutput)
 	}
 	return ""
 }

@@ -1,5 +1,11 @@
 package store
 
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
+
 // Part is one thing said in a call.
 type Part struct {
 	Role string `json:"role"`           // user, assistant or tool
@@ -17,4 +23,51 @@ type Part struct {
 	// "scheduled", "peer", "exec"... "" is a person, or a file that
 	// doesn't say (#9006)
 	By string `json:"by,omitempty"`
+}
+
+// TextPart is words said, or, of what the agent put in itself (a reminder, a
+// command's note), its context.
+func TextPart(role, text string) Part {
+	t := strings.TrimSpace(text)
+	if strings.HasPrefix(t, "<") || strings.HasPrefix(t, "# AGENTS.md") {
+		return Part{Role: role, Kind: "context", Text: text}
+	}
+	return Part{Role: role, Kind: "text", Text: text}
+}
+
+// ResultText is what a tool answered: words, or blocks of them.
+func ResultText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) != nil {
+		return string(raw)
+	}
+	var out []string
+	for _, b := range blocks {
+		switch b.Type {
+		case "text":
+			out = append(out, b.Text)
+		case "image":
+			out = append(out, "[image]")
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// Pretty is JSON laid out for reading, when it is short.
+func Pretty(raw json.RawMessage) string {
+	if len(raw) == 0 || len(raw) > 4000 {
+		return string(raw)
+	}
+	var b bytes.Buffer
+	if json.Indent(&b, raw, "", "  ") != nil {
+		return string(raw)
+	}
+	return b.String()
 }

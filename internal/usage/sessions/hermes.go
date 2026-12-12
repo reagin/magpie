@@ -18,7 +18,7 @@ func HermesDirs() []string {
 		root = filepath.Dir(filepath.Dir(root))
 	}
 	dirs := []string{root}
-	for _, e := range readDirectory(filepath.Join(root, "profiles")) {
+	for _, e := range store.ReadDirectory(filepath.Join(root, "profiles")) {
 		if !strings.HasPrefix(e.Name(), ".") && dirent.IsFolder(filepath.Join(root, "profiles"), e) {
 			dirs = append(dirs, filepath.Join(root, "profiles", e.Name()))
 		}
@@ -36,7 +36,7 @@ func HermesDirs() []string {
 }
 
 func hermesFiles() []store.File {
-	if !Reads("hermes") {
+	if !store.Reads("hermes") {
 		return nil
 	}
 	var out []store.File

@@ -39,8 +39,8 @@ import (
 // readDroidCalls reads a session's transcript and its settings beside it
 // whole: the settings are rewritten as the total moves on, so there is no
 // reading on from where the last read left off.
-func readDroidCalls(f store.File) (*callFile, bool) {
-	st := &callFile{Path: f.Path, Agent: f.Agent}
+func readDroidCalls(f store.File) (*store.CallFile, bool) {
+	st := &store.CallFile{Path: f.Path, Agent: f.Agent}
 	b, err := os.ReadFile(strings.TrimSuffix(f.Path, ".jsonl") + ".settings.json")
 	if os.IsNotExist(err) {
 		return st, true // an older session with no settings: nothing said
@@ -57,7 +57,7 @@ func readDroidCalls(f store.File) (*callFile, bool) {
 	var last time.Time
 	customs := droid.CustomBases()
 	gateway := droid.ViaGateway(set.Model, customs)
-	_, err = scanAt(f.Path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err = store.ScanAt(f.Path, 0, nil, func(b []byte, _, _ int64) bool {
 		var l struct {
 			Type    string `json:"type"`
 			ID      string `json:"id"`
@@ -87,7 +87,7 @@ func readDroidCalls(f store.File) (*callFile, bool) {
 		if l.Message.Model != "" && droid.ViaGateway(l.Message.Model, customs) {
 			gateway = true
 		}
-		if at := tsAt(b, false); at.After(last) {
+		if at := store.TSAt(b, false); at.After(last) {
 			last = at
 		}
 		return true
@@ -101,7 +101,7 @@ func readDroidCalls(f store.File) (*callFile, bool) {
 	}
 	id := strings.TrimSuffix(filepath.Base(f.Path), ".jsonl")
 	session := id
-	if start.Calling != "" && start.Calling != id && safeID.MatchString(start.Calling) {
+	if start.Calling != "" && start.Calling != id && store.SafeID.MatchString(start.Calling) {
 		session = start.Calling
 	}
 	if last.IsZero() {

@@ -26,7 +26,7 @@ func reuseLine(i int, at time.Time) []byte {
 func TestClaudeEvictedContributionsLeaveNothing(t *testing.T) {
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	n := 3 * store.ClaudeRevisionEntries
-	s, st := &store.State{}, &callFile{Agent: "claude"}
+	s, st := &store.State{}, &store.CallFile{Agent: "claude"}
 	for i := range n {
 		b := reuseLine(i, at)
 		claudeLine(s, b, true)
@@ -96,7 +96,7 @@ func TestClaudeHistoryReadAllocations(t *testing.T) {
 	for i := range lines {
 		lines[i] = reuseLine(i, at)
 	}
-	s, st := &store.State{}, &callFile{Agent: "claude"}
+	s, st := &store.State{}, &store.CallFile{Agent: "claude"}
 	for _, b := range lines[:n] {
 		claudeLine(s, b, true)
 		claudeCallLine(st, b)
@@ -153,7 +153,7 @@ func TestClaudeMessageLookupAllocations(t *testing.T) {
 // whose second half holds fewer calls ends at no more than twice them.
 func TestClaudeCallsListGrownToTheFile(t *testing.T) {
 	at := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
-	read := func(n int, sparse func(i int) int) (made int, st *callFile) {
+	read := func(n int, sparse func(i int) int) (made int, st *store.CallFile) {
 		// made: the calls the lists past 256 had room for
 		var lines [][]byte
 		size := int64(0)
@@ -162,7 +162,7 @@ func TestClaudeCallsListGrownToTheFile(t *testing.T) {
 			lines = append(lines, b)
 			size += int64(len(b)) + 1
 		}
-		st = &callFile{Agent: "claude", readSize: size, Msgs: map[string]int{}, dirty: map[int]bool{}}
+		st = &store.CallFile{Agent: "claude", ReadSize: size, Msgs: map[string]int{}, Dirty: map[int]bool{}}
 		end, last := int64(0), -1
 		for _, b := range lines {
 			st.At, end = end, end+int64(len(b))+1

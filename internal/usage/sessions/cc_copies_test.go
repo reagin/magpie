@@ -674,14 +674,14 @@ func TestClaudeKeeperTurnReadsNoCopy(t *testing.T) {
 	}
 	var hmu sync.Mutex
 	var whole []string // files read from their start
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if off == 0 && strings.HasPrefix(p, proj) {
 			hmu.Lock()
 			whole = append(whole, filepath.Base(p))
 			hmu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	for n := 1; n <= 2; n++ {
 		turn(n)
 		hmu.Lock()
@@ -767,14 +767,14 @@ func TestClaudeKeeperTurnAfterAStartReadsNoCopy(t *testing.T) {
 	keeper := filepath.Join(proj, ccForkOn+".jsonl")
 	var hmu sync.Mutex
 	var whole []string // files read from their start
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if off == 0 && strings.HasPrefix(p, proj) {
 			hmu.Lock()
 			whole = append(whole, filepath.Base(p))
 			hmu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	for n := 1; n <= 2; n++ {
 		ccKeeperTurn(t, keeper, ccForkOn, n)
 		Reset() // a start: nothing read is in memory
@@ -913,15 +913,15 @@ func TestClaudeKeeperTurnTheBranchHeldAfterAStart(t *testing.T) {
 
 // The kept uuids and rest ids read back as they were written.
 func TestClaudeKeptUUIDsRoundTrip(t *testing.T) {
-	m := &ccUUIDs{size: 1 << 33, mod: -5, off: 77, forked: "s", set: uuidSet{}, hash: store.Digest{1, 2}}
-	m.set.add("0c0c0c0c-0000-4000-8000-000000000001")
-	m.set.add("not-a-uuid")
+	m := &ccUUIDs{size: 1 << 33, mod: -5, off: 77, forked: "s", set: store.UUIDSet{}, hash: store.Digest{1, 2}}
+	m.set.Add("0c0c0c0c-0000-4000-8000-000000000001")
+	m.set.Add("not-a-uuid")
 	path, got, err := decodeUUIDs(encodeUUIDs(`C:\x\y.jsonl`, m))
 	if err != nil || path != `C:\x\y.jsonl` || got.size != m.size || got.mod != m.mod || got.off != m.off ||
 		got.forked != m.forked || got.hash != m.hash || !maps.Equal(got.set, m.set) {
 		t.Fatalf("decoded %q %+v, %v; want %+v", path, got, err, m)
 	}
-	ids := map[string][][16]byte{"a\x00b": {uuidKey("x"), uuidKey("y")}, "c": {}}
+	ids := map[string][][16]byte{"a\x00b": {store.UUIDKey("x"), store.UUIDKey("y")}, "c": {}}
 	back := claude.DecodeRestIDs(claude.EncodeRestIDs(ids))
 	if len(back) != 2 || len(back["c"]) != 0 || back["c"] == nil || !slices.Equal(back["a\x00b"], ids["a\x00b"]) {
 		t.Fatalf("rest ids = %v, want %v", back, ids)

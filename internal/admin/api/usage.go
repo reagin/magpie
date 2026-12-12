@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
@@ -78,7 +79,7 @@ func requestContent(agent, session string, from, to, at time.Time, tokens sessio
 		out.Why = "session"
 	case !agyStep && !sessions.HasContent(agent):
 		out.Why, out.Readers, out.Sessions = "agent", contentReaders(), sessions.HasTranscript(agent)
-	case !agyStep && !sessions.Reads(agent):
+	case !agyStep && !store.Reads(agent):
 		out.Why = "off"
 	default:
 		var c sessions.Call

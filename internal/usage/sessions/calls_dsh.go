@@ -44,21 +44,21 @@ func dshCallFiles() []store.File {
 // short or replaced is read whole again, and a line or frame not yet
 // written whole waits for the next read. kept is how many of st's calls
 // were old's.
-func readDshCalls(f store.File, old *callFile) (st *callFile, kept int, ok bool) {
+func readDshCalls(f store.File, old *store.CallFile) (st *store.CallFile, kept int, ok bool) {
 	var c store.DshCarry
 	var off, skip int64
 	if old != nil && old.Dsh != nil && old.Dsh.Tail.Holds(f.Path) {
-		st = old.clone()
+		st = old.Clone()
 		c, off, skip = *st.Dsh, st.Dsh.Tail.Off, st.Dsh.Tail.Skip
 		kept = len(st.Calls)
 	} else {
-		st = &callFile{Agent: "dsh", Path: f.Path, Session: strings.TrimPrefix(f.Key, "dsh:")}
+		st = &store.CallFile{Agent: "dsh", Path: f.Path, Session: strings.TrimPrefix(f.Key, "dsh:")}
 	}
 	headed := c.Head.Type == "session"
 	ok = true
 	each := func(b []byte) bool {
 		b = bytes.TrimSpace(b)
-		if len(b) == 0 || len(b) > maxLine {
+		if len(b) == 0 || len(b) > store.MaxLine {
 			return true
 		}
 		if !headed {
@@ -108,15 +108,15 @@ func readDshCalls(f store.File, old *callFile) (st *callFile, kept int, ok bool)
 	if store.Packed(f.Path) {
 		next, nextSkip, end, err = scanFrames(f.Path, off, skip, each)
 	} else {
-		next, err = scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
+		next, err = store.ScanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool { return each(b) })
 		end = next
 	}
 	if !ok || err != nil && !headed {
-		return &callFile{Path: f.Path, Agent: "dsh"}, 0, false
+		return &store.CallFile{Path: f.Path, Agent: "dsh"}, 0, false
 	}
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.Path, next, nextSkip, end)
+		c.Tail = store.MarkTail(f.Path, next, nextSkip, end)
 	}
 	st.Dsh = &c
 	return st, kept, true
@@ -124,7 +124,7 @@ func readDshCalls(f store.File, old *callFile) (st *callFile, kept int, ok bool)
 
 // dshCall is an assistant/message as a call: its model, its tokens and the
 // time it was written.
-func dshCall(st *callFile, e dsh.Event) (store.Call, bool) {
+func dshCall(st *store.CallFile, e dsh.Event) (store.Call, bool) {
 	u := e.Data.Usage
 	if u == nil {
 		return store.Call{}, false

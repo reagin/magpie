@@ -171,7 +171,7 @@ func dimFiles() []store.File { return dimFilesAt(dimDB()) }
 // events (its members' with them), its time its last activity, and rev
 // all that tells it changed.
 func dimFilesAt(path string) []store.File {
-	if !Reads("dim") {
+	if !store.Reads("dim") {
 		return nil
 	}
 	if path == "" || !store.FileExists(path) {
@@ -423,7 +423,7 @@ func parseDim(f store.File, old *store.State) *store.State {
 		return failed()
 	}
 	defer rows.Close()
-	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: store.MoreOf(store.StateMore{DBRevision: f.M().Rev})}
 	type call struct {
 		at    time.Time
 		model string
@@ -521,7 +521,7 @@ func parseDim(f store.File, old *store.State) *store.State {
 func dimTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 || s.ID == "" {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	db, err := provider.OpenReadOnly(s.Path[:i])
 	if err != nil {
@@ -557,7 +557,7 @@ func dimTranscript(s store.Session, add func(bool, store.Part) bool) error {
 			return
 		}
 		answered[id] = true
-		out := resultText(json.RawMessage(r.Get("content").Raw))
+		out := store.ResultText(json.RawMessage(r.Get("content").Raw))
 		if !r.Get("content").Exists() {
 			out = r.String()
 		}
@@ -592,13 +592,13 @@ func dimTranscript(s store.Session, add func(bool, store.Part) bool) error {
 			switch kind {
 			case "input/message":
 				if text, ok := dimPromptOf(ev); ok && strings.TrimSpace(text) != "" {
-					more = add(true, textPart("user", text))
+					more = add(true, store.TextPart("user", text))
 				}
 			case "step/tool-call":
 				data.Get("calls").ForEach(func(_, c gjson.Result) bool {
 					name := c.Get("name").String()
 					names[c.Get("id").String()] = name
-					in := pretty(json.RawMessage(c.Get("input").Raw))
+					in := store.Pretty(json.RawMessage(c.Get("input").Raw))
 					if strings.TrimSpace(in) == "" || in == "{}" {
 						in = name
 					}

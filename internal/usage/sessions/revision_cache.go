@@ -65,21 +65,6 @@ func recentRevision(mod int64, weight int, now time.Time) bool {
 	return weight > 0 && weight <= revisionActiveEntries && mod >= now.Add(-revisionIdle).UnixNano()
 }
 
-func (s *callFile) revisionWeight() int {
-	if s.CX == nil {
-		return s.Claude.Weight()
-	}
-	return s.Claude.Weight() + s.CX.Usage.Weight() + len(s.CX.Contexts) + len(s.CX.Turns) + len(s.CX.Timings)
-}
-func (s *callFile) withoutRevisions() *callFile {
-	if s.CX == nil && s.Claude == nil {
-		return s
-	}
-	c := *s
-	c.CX, c.Claude = nil, nil
-	return &c
-}
-
 type revisionCandidate struct {
 	path    string
 	mod     int64
@@ -180,7 +165,7 @@ func trimSummaryRevisions(now time.Time) {
 // cache read and decoded every Claude session's kept window (~0.9 GB of
 // its ~3.4 GB allocated) to keep eight. A window left on disk is read when
 // its file changes (readCalls' prepareCalls).
-func windowMayStay(st *callFile, source bool) bool {
+func windowMayStay(st *store.CallFile, source bool) bool {
 	if st == nil || st.Claude != nil || !ccCallAgent(st.Agent) {
 		return true
 	}
@@ -189,12 +174,12 @@ func windowMayStay(st *callFile, source bool) bool {
 	if source {
 		for path, entry := range callContinuations {
 			if path != st.Path {
-				pool = append(pool, revisionCandidate{path: path, mod: entry.state.Mod, weight: entry.state.revisionWeight(), size: entry.state.Size, bounded: entry.state.Claude != nil})
+				pool = append(pool, revisionCandidate{path: path, mod: entry.state.Mod, weight: entry.state.RevisionWeight(), size: entry.state.Size, bounded: entry.state.Claude != nil})
 			}
 		}
 	} else {
 		for path, s := range callCache {
-			if n := s.revisionWeight(); n > 0 && path != st.Path {
+			if n := s.RevisionWeight(); n > 0 && path != st.Path {
 				pool = append(pool, revisionCandidate{path: path, mod: s.Mod, weight: n, size: s.Size, bounded: s.Claude != nil})
 			}
 		}
@@ -208,19 +193,19 @@ func windowMayStay(st *callFile, source bool) bool {
 func trimCallRevisions(now time.Time) {
 	var candidates []revisionCandidate
 	for path, s := range callCache {
-		if n := s.revisionWeight(); n > 0 {
+		if n := s.RevisionWeight(); n > 0 {
 			candidates = append(candidates, revisionCandidate{path: path, mod: s.Mod, weight: n, size: s.Size, bounded: s.Claude != nil})
 		}
 	}
 	keep := retainedRevisions(candidates, now)
 	for _, c := range candidates {
 		if !keep[c.path] {
-			callCache[c.path] = callCache[c.path].withoutRevisions()
+			callCache[c.path] = callCache[c.path].WithoutRevisions()
 		}
 	}
 	candidates = candidates[:0]
 	for path, entry := range callContinuations {
-		candidates = append(candidates, revisionCandidate{path: path, mod: entry.state.Mod, weight: entry.state.revisionWeight(), size: entry.state.Size, bounded: entry.state.Claude != nil})
+		candidates = append(candidates, revisionCandidate{path: path, mod: entry.state.Mod, weight: entry.state.RevisionWeight(), size: entry.state.Size, bounded: entry.state.Claude != nil})
 	}
 	keep = retainedRevisions(candidates, now)
 	order := callContinuationOrder[:0]

@@ -100,7 +100,7 @@ func antigravityInsiders(dir, goos string) []store.File {
 // is its summary row, so a title the app gives it later does too. The
 // row's folders are read as goos names them ("linux" in a WSL distro).
 func antigravityFilesIn(dir, goos string) []store.File {
-	if !Reads("antigravity") {
+	if !store.Reads("antigravity") {
 		return nil
 	}
 	entries, _ := os.ReadDir(dir)
@@ -111,7 +111,7 @@ func antigravityFilesIn(dir, goos string) []store.File {
 	var out []store.File
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), ".db")
-		if !ok || !safeID.MatchString(id) || dirent.IsFolder(dir, e) {
+		if !ok || !store.SafeID.MatchString(id) || dirent.IsFolder(dir, e) {
 			continue
 		}
 		f := store.File{Agent: "antigravity", Key: "antigravity:" + id, Path: filepath.Join(dir, e.Name()), Main: true, ReadOnly: true}
@@ -140,7 +140,7 @@ func antigravityFilesIn(dir, goos string) []store.File {
 func antigravityTranscriptOf(db string, keep func([]byte) bool, add func(bool, store.Part) bool) error {
 	p := agy.Transcript(db)
 	if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	return agyTranscript(p, keep, add)
 }
@@ -216,7 +216,7 @@ func parseAntigravity(f store.File) *store.State {
 	if err != nil {
 		return &store.State{}
 	}
-	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: store.MoreOf(store.StateMore{DBRevision: f.M().Rev})}
 	if r := f.M().Agy; r != nil {
 		s.Own().Named, s.Title, s.Cwd = store.Title(r.Title), store.Title(r.Preview), r.Cwd
 	}
@@ -244,7 +244,7 @@ func parseAntigravity(f store.File) *store.State {
 // once. No transcript (an app before 2.30) counts none.
 func agyToolUse(s *store.State, path string) {
 	seen := map[int]bool{}
-	scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		var l agy.Line
 		if json.Unmarshal(b, &l) != nil || l.Step == nil || seen[*l.Step] {
 			return true
@@ -268,8 +268,8 @@ func agyToolUse(s *store.State, path string) {
 
 // readAntigravityCalls reads a conversation's calls whole: the app writes
 // its steps' rows over again as they finish.
-func readAntigravityCalls(f store.File) (*callFile, bool) {
-	st := &callFile{Agent: "antigravity", Path: f.Path, Session: strings.TrimPrefix(f.Key, "antigravity:")}
+func readAntigravityCalls(f store.File) (*store.CallFile, bool) {
+	st := &store.CallFile{Agent: "antigravity", Path: f.Path, Session: strings.TrimPrefix(f.Key, "antigravity:")}
 	calls, err := antigravityRead(f.Path)
 	if err != nil {
 		return st, false
@@ -279,7 +279,7 @@ func readAntigravityCalls(f store.File) (*callFile, bool) {
 		st.Calls = append(st.Calls, store.Call{
 			Agent: "antigravity", Time: c.At, Session: st.Session, Model: c.Model, Tokens: c.Tokens,
 			TTFT: t.Ttft, Millis: t.Millis,
-			Msg: st.str(agy.CallID(st.Session, c)),
+			Msg: st.Str(agy.CallID(st.Session, c)),
 		})
 	}
 	return st, true

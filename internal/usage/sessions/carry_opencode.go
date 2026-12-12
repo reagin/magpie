@@ -45,7 +45,7 @@ import (
 
 // openCodeCarryItems reads an OpenCode session from the store the listing
 // chose, as openCodeTranscript does.
-func openCodeCarryItems(s store.Session) ([]carryItem, error) {
+func openCodeCarryItems(s store.Session) ([]store.CarryItem, error) {
 	store.ChangeMu.RLock()
 	defer store.ChangeMu.RUnlock()
 	store.Mu.Lock()
@@ -66,11 +66,11 @@ func openCodeCarryItems(s store.Session) ([]carryItem, error) {
 		}
 		return ocV1CarryItems(f.M().Oc, s.ID), nil
 	}
-	return nil, ErrNoTranscript
+	return nil, store.ErrNoTranscript
 }
 
 // ocCarryCall is a tool part as a call and, once it ran, its result.
-func ocCarryCall(p opencode.CarryTool, n int, at time.Time) []carryItem {
+func ocCarryCall(p opencode.CarryTool, n int, at time.Time) []store.CarryItem {
 	name, id := p.Name, p.ID
 	if name == "" {
 		name = p.Tool
@@ -81,7 +81,7 @@ func ocCarryCall(p opencode.CarryTool, n int, at time.Time) []carryItem {
 	if id == "" {
 		id = fmt.Sprintf("oc-call-%d", n)
 	}
-	call := carryItem{Kind: "call", Name: name, ID: id, Input: pretty(p.State.Input), Time: at}
+	call := store.CarryItem{Kind: "call", Name: name, ID: id, Input: store.Pretty(p.State.Input), Time: at}
 	if name == "shell" || name == "bash" {
 		var in struct {
 			Command string `json:"command"`
@@ -91,28 +91,28 @@ func ocCarryCall(p opencode.CarryTool, n int, at time.Time) []carryItem {
 			call.Shell, call.Workdir = in.Command, in.Workdir
 		}
 	}
-	out := []carryItem{call}
+	out := []store.CarryItem{call}
 	switch p.State.Status {
 	case "completed":
-		out = append(out, carryItem{Kind: "result", ID: id, Text: opencode.ToolOutput(p), Time: at})
+		out = append(out, store.CarryItem{Kind: "result", ID: id, Text: opencode.ToolOutput(p), Time: at})
 	case "error":
 		text := opencode.ErrorText(p.State.Error)
 		if o := opencode.ToolOutput(p); o != "" {
 			text = strings.TrimSpace(o + "\n" + text)
 		}
-		out = append(out, carryItem{Kind: "result", ID: id, Text: text, IsError: true, Time: at})
+		out = append(out, store.CarryItem{Kind: "result", ID: id, Text: text, IsError: true, Time: at})
 	}
 	return out
 }
 
 // ocV2CarryItems reads an OpenCode 2 session's rows in order.
-func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
+func ocV2CarryItems(db *sql.DB, sid string) ([]store.CarryItem, error) {
 	rows, err := db.Query(`SELECT type, data FROM session_message WHERE session_id = ? ORDER BY seq`, sid)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []carryItem
+	var items []store.CarryItem
 	n := 0
 	for rows.Next() {
 		var typ string
@@ -143,7 +143,7 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 		at := store.UnixMilli(m.Time.Created)
 		switch typ {
 		case "user":
-			it := carryItem{Kind: "user", Text: m.Text, Time: at}
+			it := store.CarryItem{Kind: "user", Text: m.Text, Time: at}
 			for _, f := range m.Files {
 				if strings.HasPrefix(f.Mime, "image/") && f.Data != "" {
 					it.Images = append(it.Images, "data:"+f.Mime+";base64,"+f.Data)
@@ -161,7 +161,7 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 				switch p.Type {
 				case "text":
 					if strings.TrimSpace(p.Text) != "" {
-						items = append(items, carryItem{Kind: "assistant", Text: p.Text, Time: at})
+						items = append(items, store.CarryItem{Kind: "assistant", Text: p.Text, Time: at})
 					}
 				case "tool":
 					n++
@@ -175,11 +175,11 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 			}
 			n++
 			id := fmt.Sprintf("oc-shell-%d", n)
-			items = append(items, carryItem{Kind: "call", Name: "shell", ID: id, Input: m.Command, Shell: m.Command, Time: at},
-				carryItem{Kind: "result", ID: id, Text: m.Output.Output, Time: at})
+			items = append(items, store.CarryItem{Kind: "call", Name: "shell", ID: id, Input: m.Command, Shell: m.Command, Time: at},
+				store.CarryItem{Kind: "result", ID: id, Text: m.Output.Output, Time: at})
 		case "compaction":
 			if m.Status == "completed" && strings.TrimSpace(m.Summary) != "" {
-				items = []carryItem{{Kind: "user", Text: m.Summary, Time: at}}
+				items = []store.CarryItem{{Kind: "user", Text: m.Summary, Time: at}}
 			}
 		}
 	}
@@ -189,7 +189,7 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 // ocV1CarryItems reads an OpenCode 1 session's messages, each with its
 // parts. A summary message is a compaction's, and stands for what came
 // before it.
-func ocV1CarryItems(oc store.OcStore, sid string) []carryItem {
+func ocV1CarryItems(oc store.OcStore, sid string) []store.CarryItem {
 	type msg struct {
 		ID      string `json:"id"`
 		Role    string `json:"role"`
@@ -211,13 +211,13 @@ func ocV1CarryItems(oc store.OcStore, sid string) []carryItem {
 		}
 		return messages[i].ID < messages[j].ID
 	})
-	var items []carryItem
+	var items []store.CarryItem
 	n := 0
 	for _, m := range messages {
 		at := store.UnixMilli(m.Time.Created)
-		user := carryItem{Kind: "user", Time: at}
+		user := store.CarryItem{Kind: "user", Time: at}
 		var words []string
-		var said []carryItem
+		var said []store.CarryItem
 		for _, b := range oc.Parts(m.ID) {
 			var p opencode.CarryTool
 			if json.Unmarshal(b, &p) != nil || p.Synthetic || p.Ignored {
@@ -231,7 +231,7 @@ func ocV1CarryItems(oc store.OcStore, sid string) []carryItem {
 				if m.Role == "user" || m.Summary {
 					words = append(words, p.Text)
 				} else {
-					said = append(said, carryItem{Kind: "assistant", Text: p.Text, Time: at})
+					said = append(said, store.CarryItem{Kind: "assistant", Text: p.Text, Time: at})
 				}
 			case "file":
 				if m.Role == "user" && strings.HasPrefix(p.Mime, "image/") && strings.HasPrefix(p.URL, "data:") {
@@ -246,7 +246,7 @@ func ocV1CarryItems(oc store.OcStore, sid string) []carryItem {
 		switch {
 		case m.Summary:
 			if user.Text != "" {
-				items = []carryItem{user}
+				items = []store.CarryItem{user}
 			}
 		case m.Role == "user":
 			if user.Text != "" || len(user.Images) > 0 {
@@ -272,7 +272,7 @@ var importOpenCode = func(cwd, file string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := proc.CommandContext(ctx, bin, "session", "import", "--standalone", "--directory", cwd, file)
-	if dirOK(cwd) {
+	if store.DirOK(cwd) {
 		cmd.Dir = cwd
 	}
 	out, err := cmd.CombinedOutput()
@@ -291,11 +291,11 @@ var importOpenCode = func(cwd, file string) (string, error) {
 
 // writeOpenCodeCarry makes items a new OpenCode session of the folder cwd,
 // through OpenCode's importer.
-func writeOpenCodeCarry(from, cwd, title string, items []carryItem, now time.Time) (CarryResult, error) {
+func writeOpenCodeCarry(from, cwd, title string, items []store.CarryItem, now time.Time) (store.CarryResult, error) {
 	export, id := openCodeExport(from, cwd, title, items, now)
 	f, err := os.CreateTemp("", "magpie-carry-*.json")
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	defer os.Remove(f.Name())
 	_, err = f.Write(export)
@@ -303,20 +303,20 @@ func writeOpenCodeCarry(from, cwd, title string, items []carryItem, now time.Tim
 		err = cerr
 	}
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	got, err := importOpenCode(cwd, f.Name())
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	if got != id {
-		return CarryResult{}, fmt.Errorf("OpenCode made session %s, not %s", got, id)
+		return store.CarryResult{}, fmt.Errorf("OpenCode made session %s, not %s", got, id)
 	}
-	return CarryResult{Agent: "opencode", ID: id, Path: opencode.DB() + "#" + id}, nil
+	return store.CarryResult{Agent: "opencode", ID: id, Path: opencode.DB() + "#" + id}, nil
 }
 
 // openCodeExport is items as an OpenCode 2 session export, and its id.
-func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) ([]byte, string) {
+func openCodeExport(from, cwd, title string, items []store.CarryItem, now time.Time) ([]byte, string) {
 	var ids opencode.IDs
 	stamp := func(at time.Time) time.Time {
 		if at.IsZero() {
@@ -344,9 +344,9 @@ func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) (
 		prev = t
 		return t
 	}
-	model := o("id", "carried", "providerID", from)
-	answer := func(t int64, content []any, finish string) ord {
-		return o("id", ids.Next("msg", time.UnixMilli(t), false), "time", o("created", t, "completed", t),
+	model := store.Obj("id", "carried", "providerID", from)
+	answer := func(t int64, content []any, finish string) store.Ordered {
+		return store.Obj("id", ids.Next("msg", time.UnixMilli(t), false), "time", store.Obj("created", t, "completed", t),
 			"type", "assistant", "agent", "build", "model", model, "content", content, "finish", finish)
 	}
 	messages := []any{}
@@ -354,10 +354,10 @@ func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) (
 		t := msAt(it.Time)
 		switch it.Kind {
 		case "user":
-			m := o("id", ids.Next("msg", time.UnixMilli(t), false), "time", o("created", t), "type", "user", "text", it.Text)
+			m := store.Obj("id", ids.Next("msg", time.UnixMilli(t), false), "time", store.Obj("created", t), "type", "user", "text", it.Text)
 			var files []any
 			for i, img := range it.Images {
-				mt, data, ok := splitDataURL(img)
+				mt, data, ok := store.SplitDataURL(img)
 				if !ok {
 					continue
 				}
@@ -365,40 +365,40 @@ func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) (
 					data += strings.Repeat("=", 4-r)
 				}
 				name := fmt.Sprintf("image-%d.%s", i+1, strings.TrimPrefix(strings.SplitN(mt, "+", 2)[0], "image/"))
-				files = append(files, o("data", data, "mime", mt, "source", o("type", "inline"), "name", name))
+				files = append(files, store.Obj("data", data, "mime", mt, "source", store.Obj("type", "inline"), "name", name))
 			}
 			if len(files) > 0 {
-				m = append(m, o("files", files)...)
+				m = append(m, store.Obj("files", files)...)
 			}
 			messages = append(messages, m)
 		case "assistant":
-			messages = append(messages, answer(t, []any{o("type", "text", "text", it.Text)}, "stop"))
+			messages = append(messages, answer(t, []any{store.Obj("type", "text", "text", it.Text)}, "stop"))
 		case "call":
 			if it.Shell == "" {
-				messages = append(messages, answer(t, []any{o("type", "text", "text", it.note())}, "stop"))
+				messages = append(messages, answer(t, []any{store.Obj("type", "text", "text", it.Note())}, "stop"))
 				continue
 			}
 			workdir := it.Workdir
 			if workdir == "" {
 				workdir = cwd
 			}
-			input := o("command", it.Shell, "workdir", workdir)
+			input := store.Obj("command", it.Shell, "workdir", workdir)
 			out := it.Result
 			if !it.Done {
 				out = "[no output was recorded]"
 			}
-			state := o("status", "completed", "input", input, "content", []any{o("type", "text", "text", out)})
+			state := store.Obj("status", "completed", "input", input, "content", []any{store.Obj("type", "text", "text", out)})
 			if it.IsError {
-				state = o("status", "error", "input", input, "error", o("type", "tool.execution", "message", out))
+				state = store.Obj("status", "error", "input", input, "error", store.Obj("type", "tool.execution", "message", out))
 			}
-			tool := o("type", "tool", "id", "call_"+randHex(12), "name", "shell", "state", state, "time", o("created", t, "completed", t))
+			tool := store.Obj("type", "tool", "id", "call_"+store.RandHex(12), "name", "shell", "state", state, "time", store.Obj("created", t, "completed", t))
 			messages = append(messages, answer(t, []any{tool}, "tool-calls"))
 		}
 	}
 	created, updated := first.UnixMilli(), max(prev, first.UnixMilli())
-	info := o("id", sid, "projectID", "global", "cost", 0,
-		"tokens", o("input", 0, "output", 0, "reasoning", 0, "cache", o("read", 0, "write", 0)),
-		"time", o("created", created, "updated", updated), "title", title, "location", o("directory", cwd))
-	b, _ := marshalPlain(o("info", info, "messages", messages))
+	info := store.Obj("id", sid, "projectID", "global", "cost", 0,
+		"tokens", store.Obj("input", 0, "output", 0, "reasoning", 0, "cache", store.Obj("read", 0, "write", 0)),
+		"time", store.Obj("created", created, "updated", updated), "title", title, "location", store.Obj("directory", cwd))
+	b, _ := store.MarshalPlain(store.Obj("info", info, "messages", messages))
 	return b, sid
 }

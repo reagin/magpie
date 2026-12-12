@@ -46,7 +46,7 @@ import (
 // log.jsonl, or a database's session as db#id. A session in both stores is
 // listed once, from the one written to last.
 func devinCallFiles() []store.File {
-	if !Reads("devin") {
+	if !store.Reads("devin") {
 		return nil
 	}
 	var out []store.File
@@ -83,8 +83,8 @@ func devinCallFiles() []store.File {
 
 // readDevinCalls reads a session's calls whole, from its log.jsonl or its
 // rows of sessions.db.
-func readDevinCalls(f store.File) (*callFile, bool) {
-	st := &callFile{Agent: "devin", Path: f.Path, Session: strings.TrimPrefix(f.Key, "devin:")}
+func readDevinCalls(f store.File) (*store.CallFile, bool) {
+	st := &store.CallFile{Agent: "devin", Path: f.Path, Session: strings.TrimPrefix(f.Key, "devin:")}
 	var cwd string
 	var msgs [][]byte
 	if i := strings.LastIndex(f.Path, "#"); i >= 0 && !strings.HasSuffix(f.Path, ".jsonl") {
@@ -136,7 +136,7 @@ func readDevinCalls(f store.File) (*callFile, bool) {
 			continue
 		}
 		seen[c.Msg] = true
-		c.Cwd = st.str(cwd)
+		c.Cwd = st.Str(cwd)
 		st.Calls = append(st.Calls, c)
 	}
 	sort.SliceStable(st.Calls, func(i, j int) bool { return st.Calls[i].Time.Before(st.Calls[j].Time) })
@@ -152,14 +152,14 @@ func devinLogMessages(path string, need []byte) ([][]byte, bool) {
 	}
 	defer r.Close()
 	var out [][]byte
-	br := bufio.NewReaderSize(r, scanBuffer(r, 0))
+	br := bufio.NewReaderSize(r, store.ScanBuffer(r, 0))
 	for {
 		b, err := br.ReadBytes('\n')
 		if err != nil && (!errors.Is(err, io.EOF) || len(bytes.TrimSpace(b)) == 0) {
 			break
 		}
 		b = bytes.TrimSpace(b)
-		if len(b) > 0 && len(b) <= maxLine && (need == nil || bytes.Contains(b, need)) {
+		if len(b) > 0 && len(b) <= store.MaxLine && (need == nil || bytes.Contains(b, need)) {
 			var line struct {
 				Kind string `json:"kind"`
 				Node struct {
@@ -179,7 +179,7 @@ func devinLogMessages(path string, need []byte) ([][]byte, bool) {
 
 // devinCall is an assistant message as a call; one with no metrics (a
 // message Devin made itself) is none.
-func devinCall(st *callFile, m devin.Message) (store.Call, bool) {
+func devinCall(st *store.CallFile, m devin.Message) (store.Call, bool) {
 	md := m.Metadata
 	if m.Role != "assistant" || md.RequestID == "" || md.Metrics == nil || md.Metrics.Input == nil || md.Metrics.Output == nil {
 		return store.Call{}, false
@@ -189,7 +189,7 @@ func devinCall(st *callFile, m devin.Message) (store.Call, bool) {
 		return store.Call{}, false
 	}
 	model, effort := providerdevin.ModelEffort(md.Model)
-	c := store.Call{Agent: "devin", Time: t, Session: st.Session, Model: st.str(model), Effort: st.str(effort),
+	c := store.Call{Agent: "devin", Time: t, Session: st.Session, Model: st.Str(model), Effort: st.Str(effort),
 		Tokens: store.Tokens{Input: *md.Metrics.Input, Output: *md.Metrics.Output}}
 	if p := md.Metrics.CacheRead; p != nil {
 		c.CacheRead = *p

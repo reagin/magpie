@@ -59,7 +59,7 @@ import (
 // to Cindy, and only while Cindy's sessions are read too: what is in them
 // is Cindy's (cindyRan).
 func agySessionDirs() []string {
-	if !Reads("cindy") {
+	if !store.Reads("cindy") {
 		return []string{agy.Dir()}
 	}
 	return append([]string{agy.Dir()}, cindyAgyDirs()...)
@@ -74,7 +74,7 @@ func agyDataDirs() []string { return append(agySessionDirs(), agy.CallOnlyDirs()
 // its conversation's database and write-ahead log, so a model agy writes
 // there after the step is read still reads the calls again.
 func agyCallFiles() []store.File {
-	if !Reads("agy") {
+	if !store.Reads("agy") {
 		return nil
 	}
 	var out []store.File
@@ -181,22 +181,22 @@ func agyStepsOf(path string) (map[int]string, map[int]agy.StepTimes) {
 
 // readAgyCalls reads a transcript whole: agy may write a step's line again
 // as it finishes, and a step is counted once by its index.
-func readAgyCalls(f store.File) (*callFile, bool) {
+func readAgyCalls(f store.File) (*store.CallFile, bool) {
 	r, err := os.Open(f.Path)
 	if err != nil {
-		return &callFile{Path: f.Path, Agent: "agy"}, false
+		return &store.CallFile{Path: f.Path, Agent: "agy"}, false
 	}
 	defer r.Close()
-	st := &callFile{Agent: "agy", Path: f.Path, Session: strings.TrimPrefix(f.Key, "agy:")}
+	st := &store.CallFile{Agent: "agy", Path: f.Path, Session: strings.TrimPrefix(f.Key, "agy:")}
 	at := map[int]int{} // a step's index → its call in st.Calls
-	br := bufio.NewReaderSize(r, scanBuffer(r, 0))
+	br := bufio.NewReaderSize(r, store.ScanBuffer(r, 0))
 	for {
 		b, err := br.ReadBytes('\n')
 		if err != nil && (!errors.Is(err, io.EOF) || len(bytes.TrimSpace(b)) == 0) {
 			break
 		}
 		b = bytes.TrimSpace(b)
-		if len(b) > 0 && len(b) <= maxLine && bytes.Contains(b, agy.Tokens) {
+		if len(b) > 0 && len(b) <= store.MaxLine && bytes.Contains(b, agy.Tokens) {
 			var s agy.Step
 			if json.Unmarshal(b, &s) == nil {
 				if c, ok := agyCall(st, s); ok {
@@ -227,7 +227,7 @@ func readAgyCalls(f store.File) (*callFile, bool) {
 }
 
 // agyCall is a model's step as a call.
-func agyCall(st *callFile, s agy.Step) (store.Call, bool) {
+func agyCall(st *store.CallFile, s agy.Step) (store.Call, bool) {
 	if s.Source != "MODEL" || s.Step == nil || s.Input == nil || s.Output == nil {
 		return store.Call{}, false
 	}
@@ -242,6 +242,6 @@ func agyCall(st *callFile, s agy.Step) (store.Call, bool) {
 	if c.Tokens.Zero() {
 		return store.Call{}, false
 	}
-	c.Msg = st.str("agy:" + st.Session + ":" + strconv.Itoa(*s.Step))
+	c.Msg = st.Str("agy:" + st.Session + ":" + strconv.Itoa(*s.Step))
 	return c, true
 }

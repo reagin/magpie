@@ -55,3 +55,17 @@ func (s *State) DropUse(date, model string, t Tokens) {
 		}
 	}
 }
+
+// MarkTail is the tail of a file read up to off, its first size bytes the
+// ones read and to be found again.
+func MarkTail(path string, off, skip, size int64) *Tail {
+	head := HeadOf(path)
+	if int64(len(head)) > size {
+		head = head[:size]
+	}
+	h := PrefixHash(path, size)
+	if h == (Digest{}) && size > 0 {
+		return nil
+	}
+	return &Tail{Off: off, Skip: skip, Size: size, Head: HeadDigest(head), HeadSize: len(head), Hash: h}
+}

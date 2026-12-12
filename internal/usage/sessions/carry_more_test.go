@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Raft's and Cindy's agents (Pi's own files) and Qoder's CLI (Claude Code's
@@ -17,10 +19,10 @@ func TestCarryFromRaftCindyQoder(t *testing.T) {
 	t.Cleanup(func() {
 		agentThere, ompThere = oldThere, oldOmp
 		carriedMu.Lock()
-		carried = map[carryKey]CarryResult{}
+		carried = map[carryKey]store.CarryResult{}
 		carriedMu.Unlock()
 	})
-	users := func(items []carryItem) string {
+	users := func(items []store.CarryItem) string {
 		var out []string
 		for _, it := range items {
 			if it.Kind == "user" {
@@ -29,9 +31,9 @@ func TestCarryFromRaftCindyQoder(t *testing.T) {
 		}
 		return strings.Join(out, "|")
 	}
-	read := func(r CarryResult) []carryItem {
+	read := func(r store.CarryResult) []store.CarryItem {
 		t.Helper()
-		var items []carryItem
+		var items []store.CarryItem
 		var err error
 		switch r.Agent {
 		case "claude":

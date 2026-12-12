@@ -17,7 +17,7 @@ import (
 // function_call_result.
 func wbTranscript(path string, add func(bool, store.Part) bool) error {
 	names := map[string]string{} // a call's tool name, by its callId
-	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err := store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		if !bytes.Contains(b, []byte(`"type":"message"`)) &&
 			!bytes.Contains(b, []byte(`"type":"function_call`)) {
 			return true
@@ -61,7 +61,7 @@ func wbParts(typ, role string, content json.RawMessage, name, callID string, arg
 					continue
 				}
 			}
-			p := textPart(role, text)
+			p := store.TextPart(role, text)
 			if role == "assistant" {
 				p.Model = model
 			}
@@ -76,12 +76,12 @@ func wbParts(typ, role string, content json.RawMessage, name, callID string, arg
 		}
 		text := string(args)
 		if json.Valid(args) {
-			text = pretty(args)
+			text = store.Pretty(args)
 		}
 		return []store.Part{{Role: "assistant", Kind: "tool_use", Name: name, Text: text, Model: model}}
 	case "function_call_result":
 		var o struct{ Text string }
-		text := resultText(output)
+		text := store.ResultText(output)
 		if json.Unmarshal(output, &o) == nil && o.Text != "" {
 			text = o.Text
 		}

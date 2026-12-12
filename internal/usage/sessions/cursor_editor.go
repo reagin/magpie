@@ -54,7 +54,7 @@ func openCursorEditorStore(path string) (*sql.DB, func(), error) {
 }
 
 func cursorEditorFiles(cli []store.File) []store.File {
-	if !Reads("cursor") {
+	if !store.Reads("cursor") {
 		return nil
 	}
 	seen := map[string]bool{}
@@ -76,7 +76,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 				for rows.Next() {
 					var b []byte
 					var m store.CursorEditorMeta
-					if rows.Scan(&b) != nil || json.Unmarshal(b, &m) != nil || !safeID.MatchString(m.ID) {
+					if rows.Scan(&b) != nil || json.Unmarshal(b, &m) != nil || !store.SafeID.MatchString(m.ID) {
 						continue
 					}
 					m.DB, m.Revision = db, hashHead(string(b))
@@ -93,7 +93,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 		paths, _ := filepath.Glob(filepath.Join(root, pattern))
 		for _, path := range paths {
 			id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
-			if !safeID.MatchString(id) || seen[id] {
+			if !store.SafeID.MatchString(id) || seen[id] {
 				continue
 			}
 			f := store.File{Agent: "cursor", Key: "cursor:" + id, Path: path, Main: true, ReadOnly: true, More: &store.FileMore{SID: id, Editor: metas[id], Loose: read && metas[id] == nil}}
@@ -132,7 +132,7 @@ func cursorEditorHasMessages(path string) bool {
 }
 
 func parseCursorEditor(f store.File) *store.State {
-	s := &store.State{ID: f.M().SID, Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	s := &store.State{ID: f.M().SID, Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: store.MoreOf(store.StateMore{DBRevision: f.M().Rev})}
 	if m := f.M().Editor; m != nil {
 		s.Own().Named = cursor.Title(m.Name)
 		s.Cwd = m.Workspace.URI.Path
@@ -182,7 +182,7 @@ func readCursorEditor(path string, add func(string, string, time.Time) bool) err
 		defer done()
 		return cursor.EditorMessages(db, id, add)
 	}
-	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err := store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		var m struct {
 			Role    string `json:"role"`
 			Message struct {
@@ -205,7 +205,7 @@ func readCursorEditor(path string, add func(string, string, time.Time) bool) err
 
 func cursorEditorDatabasePath(path string) (string, string, bool) {
 	i := strings.LastIndex(path, "#")
-	if i < 0 || !strings.HasSuffix(path[:i], ".vscdb") || !safeID.MatchString(path[i+1:]) {
+	if i < 0 || !strings.HasSuffix(path[:i], ".vscdb") || !store.SafeID.MatchString(path[i+1:]) {
 		return "", "", false
 	}
 	return path[:i], path[i+1:], true
@@ -219,7 +219,7 @@ func cursorTranscript(path string, add func(bool, store.Part) bool) error {
 		if role != "user" && role != "assistant" {
 			return true
 		}
-		return add(role == "user", textPart(role, text))
+		return add(role == "user", store.TextPart(role, text))
 	}
 	_, _, editorDB := cursorEditorDatabasePath(path)
 	if strings.HasSuffix(path, ".jsonl") || editorDB {
@@ -232,7 +232,7 @@ func cursorTranscript(path string, add func(bool, store.Part) bool) error {
 	defer done()
 	meta, ok := cursor.ReadMeta(db)
 	if !ok {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	for _, m := range cursor.Messages(db, meta.Root) {
 		if m.Role == "system" {
@@ -258,7 +258,7 @@ func cursorTranscript(path string, add func(bool, store.Part) bool) error {
 func cursorTranscriptParts(m cursor.Message) []store.Part {
 	var text string
 	if json.Unmarshal(m.Content, &text) == nil {
-		return []store.Part{textPart(m.Role, text)}
+		return []store.Part{store.TextPart(m.Role, text)}
 	}
 	var blocks []struct {
 		Type     string          `json:"type"`
@@ -276,7 +276,7 @@ func cursorTranscriptParts(m cursor.Message) []store.Part {
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
-			parts = append(parts, textPart(m.Role, b.Text))
+			parts = append(parts, store.TextPart(m.Role, b.Text))
 		case "reasoning":
 			parts = append(parts, store.Part{Role: m.Role, Kind: "thinking", Text: b.Text})
 		case "tool-call":
@@ -284,13 +284,13 @@ func cursorTranscriptParts(m cursor.Message) []store.Part {
 			if len(args) == 0 {
 				args = b.Args
 			}
-			parts = append(parts, store.Part{Role: m.Role, Kind: "tool_use", Name: b.ToolName, Text: pretty(args)})
+			parts = append(parts, store.Part{Role: m.Role, Kind: "tool_use", Name: b.ToolName, Text: store.Pretty(args)})
 		case "tool-result":
 			result := b.Result
 			if len(result) == 0 {
 				result = b.Output
 			}
-			parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Name: b.ToolName, Text: resultText(result)})
+			parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Name: b.ToolName, Text: store.ResultText(result)})
 		}
 	}
 	return parts
@@ -301,7 +301,7 @@ func cursorTranscriptParts(m cursor.Message) []store.Part {
 // <id>/ (its own and its subagents') and <id>.jsonl and <id>.txt. A chat
 // the editor keeps, or a file that isn't such a transcript, has none.
 func cursorEditorPaths(f store.File, id string) []string {
-	if !f.M().Loose || !safeID.MatchString(id) || !strings.HasSuffix(f.Path, ".jsonl") {
+	if !f.M().Loose || !store.SafeID.MatchString(id) || !strings.HasSuffix(f.Path, ".jsonl") {
 		return nil
 	}
 	dir := filepath.Dir(f.Path)

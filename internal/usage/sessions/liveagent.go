@@ -153,7 +153,7 @@ type liveagentLine struct {
 func readLiveAgentMeta(path string) (liveagentMeta, bool) {
 	var l liveagentLine
 	ok := false
-	scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		ok = json.Unmarshal(b, &l) == nil && l.Type == "session_meta"
 		return false
 	})
@@ -165,7 +165,7 @@ func readLiveAgentMeta(path string) (liveagentMeta, bool) {
 var liveagentParents listMemo[string]
 
 func liveagentFiles() []store.File {
-	if !Reads("liveagent") {
+	if !store.Reads("liveagent") {
 		return nil
 	}
 	root := liveagentSessions()
@@ -178,7 +178,7 @@ func liveagentFiles() []store.File {
 		dir := filepath.Dir(p)
 		id := filepath.Base(dir)
 		rel, err := filepath.Rel(root, dir)
-		if err != nil || strings.HasPrefix(rel, ".") || !safeID.MatchString(id) {
+		if err != nil || strings.HasPrefix(rel, ".") || !store.SafeID.MatchString(id) {
 			continue // .runs, .deleted-history
 		}
 		f := store.File{Agent: "liveagent", Key: "liveagent:" + id, Path: p, Main: true}
@@ -193,7 +193,7 @@ func liveagentFiles() []store.File {
 				}
 				return m.ForkedFrom, ok
 			})
-			if parent != "" && parent != id && safeID.MatchString(parent) {
+			if parent != "" && parent != id && store.SafeID.MatchString(parent) {
 				f.Key, f.Main = "liveagent:"+parent, false
 			}
 		}
@@ -218,7 +218,7 @@ func parseLiveAgent(f store.File) *store.State {
 	var said time.Time                   // the last message's time
 	counted := map[string]store.Tokens{} // what replies counted, by key
 	copied := map[string]store.Tokens{}  // what a fork's copies spent, by key
-	scanAt(f.Path, 0, nil, func(b []byte, _, _ int64) bool {
+	store.ScanAt(f.Path, 0, nil, func(b []byte, _, _ int64) bool {
 		var l liveagentLine
 		if json.Unmarshal(b, &l) != nil {
 			return true
@@ -365,7 +365,7 @@ func liveagentSkill(name, args string) string {
 	case name == "SkillsManager" && a.Action == "read":
 	case name == "Read" && strings.HasPrefix(a.Path, "skill:"):
 	case name == "Read":
-		return routedSkill(a.Path)
+		return store.RoutedSkill(a.Path)
 	default:
 		return ""
 	}
@@ -384,7 +384,7 @@ var liveagentSaid = []byte(`{"type":"message"`)
 // conversation it goes on from.
 func liveagentTranscript(path string, add func(bool, store.Part) bool) error {
 	names := map[string]string{} // a tool call's name, by its id
-	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	_, err := store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		if !bytes.HasPrefix(b, liveagentSaid) {
 			return true
 		}
@@ -412,7 +412,7 @@ func liveagentParts(m liveagentMessage, names map[string]string) []store.Part {
 			return nil
 		}
 		if m.Authored && m.Origin != "background" {
-			return []store.Part{textPart("user", text)}
+			return []store.Part{store.TextPart("user", text)}
 		}
 		// what LiveAgent put in itself: a notice, a task's report
 		return []store.Part{{Role: "user", Kind: "context", Text: text}}
@@ -422,13 +422,13 @@ func liveagentParts(m liveagentMessage, names map[string]string) []store.Part {
 			parts = append(parts, store.Part{Role: "assistant", Kind: "thinking", Text: m.Reasoning, Model: model})
 		}
 		if strings.TrimSpace(text) != "" {
-			p := textPart("assistant", text)
+			p := store.TextPart("assistant", text)
 			p.Model = model
 			parts = append(parts, p)
 		}
 		for _, c := range m.ToolCalls {
 			names[c.ID] = c.Function.Name
-			parts = append(parts, store.Part{Role: "assistant", Kind: "tool_use", Name: c.Function.Name, Text: pretty(json.RawMessage(c.Function.Arguments)), Model: model})
+			parts = append(parts, store.Part{Role: "assistant", Kind: "tool_use", Name: c.Function.Name, Text: store.Pretty(json.RawMessage(c.Function.Arguments)), Model: model})
 		}
 	case "tool":
 		parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Name: cmp.Or(names[m.ToolCallID], m.Name), Text: text})

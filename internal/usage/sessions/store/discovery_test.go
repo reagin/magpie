@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"os"
@@ -17,23 +17,23 @@ func TestRacyDirectoryListedAgain(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "a"), nil, 0o644)
 	st, _ := os.Stat(dir)
 	seed := func(at time.Time) {
-		directoryCache.Lock()
-		directoryCache.entries[dir] = directoryEntry{st.ModTime(), st.Size(), at, nil}
-		directoryCache.Unlock()
+		DirectoryCache.Lock()
+		DirectoryCache.Entries[dir] = DirectoryEntry{st.ModTime(), st.Size(), at, nil}
+		DirectoryCache.Unlock()
 	}
 	t.Cleanup(func() {
-		directoryCache.Lock()
-		delete(directoryCache.entries, dir)
-		directoryCache.Unlock()
+		DirectoryCache.Lock()
+		delete(DirectoryCache.Entries, dir)
+		DirectoryCache.Unlock()
 	})
 	// listed in the tick of its change: not trusted
 	seed(st.ModTime())
-	if n := len(readDirectory(dir)); n != 1 {
+	if n := len(ReadDirectory(dir)); n != 1 {
 		t.Fatalf("a racy listing was served: %d entries", n)
 	}
 	// listed well after it: served as cached
 	seed(st.ModTime().Add(time.Minute))
-	if n := len(readDirectory(dir)); n != 0 {
+	if n := len(ReadDirectory(dir)); n != 0 {
 		t.Fatalf("a settled listing was read again: %d entries", n)
 	}
 }
@@ -53,11 +53,11 @@ func TestUnreadableDirectoryKeepsItsLastListing(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		os.Chmod(dir, 0o755)
-		directoryCache.Lock()
-		delete(directoryCache.entries, dir)
-		directoryCache.Unlock()
+		DirectoryCache.Lock()
+		delete(DirectoryCache.Entries, dir)
+		DirectoryCache.Unlock()
 	})
-	if n := len(readDirectory(dir)); n != 2 {
+	if n := len(ReadDirectory(dir)); n != 2 {
 		t.Fatalf("listed %d entries, want 2", n)
 	}
 	// the folder changes (a new mtime: the kept listing is not taken as
@@ -66,15 +66,15 @@ func TestUnreadableDirectoryKeepsItsLastListing(t *testing.T) {
 	future := time.Now().Add(time.Minute)
 	os.Chtimes(dir, future, future)
 	os.Chmod(dir, 0)
-	if n := len(readDirectory(dir)); n != 2 {
+	if n := len(ReadDirectory(dir)); n != 2 {
 		t.Fatalf("a folder refused for a moment listed %d entries, want its last 2", n)
 	}
 	os.Chmod(dir, 0o755)
-	if n := len(readDirectory(dir)); n != 3 {
+	if n := len(ReadDirectory(dir)); n != 3 {
 		t.Fatalf("read again it listed %d entries, want 3", n)
 	}
 	os.RemoveAll(dir)
-	if n := len(readDirectory(dir)); n != 0 {
+	if n := len(ReadDirectory(dir)); n != 0 {
 		t.Fatalf("a folder that is gone listed %d entries", n)
 	}
 }

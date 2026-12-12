@@ -1,4 +1,4 @@
-package sessions
+package store
 
 import (
 	"strings"
@@ -14,10 +14,10 @@ func TestTsAtLastIsTheLines(t *testing.T) {
 	for _, pad := range []int{0, 2000} {
 		b := []byte(inner + `"pad":"` + strings.Repeat("a", pad) + `","timestamp":"2026-10-31T08:00:00.123Z"}`)
 		want := time.Date(2026, 10, 31, 8, 0, 0, 123e6, time.UTC)
-		if got := tsAt(b, true); !got.Equal(want) {
+		if got := TSAt(b, true); !got.Equal(want) {
 			t.Fatalf("pad %d: last = %v, want %v", pad, got, want)
 		}
-		if got := tsAt(b, false); !got.Equal(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		if got := TSAt(b, false); !got.Equal(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)) {
 			t.Fatalf("pad %d: first = %v", pad, got)
 		}
 	}

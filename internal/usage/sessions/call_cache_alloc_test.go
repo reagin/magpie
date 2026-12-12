@@ -18,8 +18,8 @@ import (
 // whole after a write of another file.
 func TestCallsWriteKeepsNoPatchListPerFrame(t *testing.T) {
 	d := setupCalls(t)
-	mk := func(name string, n int) *callFile {
-		st := &callFile{Path: filepath.Join(d.claude, "projects", "p", name), Agent: "claude", Began: map[string]time.Time{}}
+	mk := func(name string, n int) *store.CallFile {
+		st := &store.CallFile{Path: filepath.Join(d.claude, "projects", "p", name), Agent: "claude", Began: map[string]time.Time{}}
 		for i := range n {
 			msg := fmt.Sprint(name, i)
 			st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "m", Msg: msg})
@@ -42,7 +42,7 @@ func TestCallsWriteKeepsNoPatchListPerFrame(t *testing.T) {
 		least = min(least, ms.TotalAlloc-before)
 	}
 	writeCalls(b, 0, false)
-	for _, st := range []*callFile{a, b} {
+	for _, st := range []*store.CallFile{a, b} {
 		got := loadKept(store.File{Path: st.Path, Agent: "claude"})
 		if got == nil || len(got.Calls) != len(st.Calls) || got.Calls[len(st.Calls)-1].Msg != st.Calls[len(st.Calls)-1].Msg {
 			t.Fatalf("%s not read back", st.Path)
@@ -60,7 +60,7 @@ func TestCallsWriteKeepsNoPatchListPerFrame(t *testing.T) {
 // of a first start's ~550 MB of writes. What it writes reads back whole.
 func TestCallsWriteAfterACollection(t *testing.T) {
 	d := setupCalls(t)
-	st := &callFile{Path: filepath.Join(d.claude, "projects", "p", "a.jsonl"), Agent: "claude", Began: map[string]time.Time{}}
+	st := &store.CallFile{Path: filepath.Join(d.claude, "projects", "p", "a.jsonl"), Agent: "claude", Began: map[string]time.Time{}}
 	for i := range 5 * framePatches {
 		st.Calls = append(st.Calls, store.Call{Time: time.Unix(int64(i), 0), Agent: "claude", Session: "s", Model: "m", Msg: fmt.Sprint("msg_", i), RequestID: fmt.Sprint("req_", i), Tokens: store.Tokens{Output: i}})
 	}

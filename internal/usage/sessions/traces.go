@@ -96,7 +96,7 @@ func traceLineFiles() []store.File {
 	}
 	seen := map[string]bool{}
 	var ompRoots []string
-	if Reads("omp") {
+	if store.Reads("omp") {
 		ompRoots = ompSessionRoots()
 	}
 	for _, root := range ompRoots {
@@ -231,7 +231,7 @@ func (r *TraceReader) Poll(bodies bool) []store.TraceSpan {
 			h.Close()
 			continue
 		}
-		b, release := lineReader(h, scanBuffer(h, c.offset))
+		b, release := store.LineReader(h, store.ScanBuffer(h, c.offset))
 		// A large file is processed in bounded slices so one session cannot monopolize polling.
 		read := int64(0)
 		for read < budget {
@@ -291,7 +291,7 @@ func nextTraceLine(b *bufio.Reader, f *os.File, off int64, long []byte) (line, k
 		chunk, err := b.ReadSlice('\n')
 		if errors.Is(err, bufio.ErrBufferFull) {
 			if len(long) == 0 {
-				l := lineLen(f, off, math.MaxInt)
+				l := store.LineLen(f, off, math.MaxInt)
 				if l == 0 {
 					return nil, long, io.ErrUnexpectedEOF // no end yet
 				}

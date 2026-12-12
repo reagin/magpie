@@ -60,7 +60,7 @@ import (
 // state.json is part of the main file, so a title changed there reads the
 // session again.
 func kimiFilesIn(sessions string) []store.File {
-	if !Reads("kimi") {
+	if !store.Reads("kimi") {
 		return nil
 	}
 	paths, _ := SessionGlob(filepath.Join(sessions, "*", "*", "agents", "*", "wire.jsonl"))
@@ -148,7 +148,7 @@ func parseKimi(f store.File, old *store.State) *store.State {
 	} else {
 		s = fresh()
 	}
-	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
+	end, err := store.ScanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
 		if c.Forked && bytes.Contains(b, kimi.Forked) {
 			var r kimi.Wire
 			if json.Unmarshal(b, &r) == nil && r.Type == "forked" {
@@ -163,7 +163,7 @@ func parseKimi(f store.File, old *store.State) *store.State {
 	})
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.Path, end, 0, end)
+		c.Tail = store.MarkTail(f.Path, end, 0, end)
 	}
 	s.Size, s.Mod = f.Size, f.Mod.UnixNano()
 	if hasSt && f.Main {

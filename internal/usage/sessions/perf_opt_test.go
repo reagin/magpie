@@ -329,7 +329,7 @@ func BenchmarkHermesFiles(b *testing.B) {
 }
 
 func BenchmarkCallFrameCodec(b *testing.B) {
-	st := &callFile{Path: "/tmp/codex.jsonl", Agent: "codex", Size: 1 << 20, Mod: 1700000000, Off: 1 << 20, Session: "s1", Began: map[string]time.Time{}}
+	st := &store.CallFile{Path: "/tmp/codex.jsonl", Agent: "codex", Size: 1 << 20, Mod: 1700000000, Off: 1 << 20, Session: "s1", Began: map[string]time.Time{}}
 	for i := range 2000 {
 		st.Calls = append(st.Calls, store.Call{
 			ResponseID: fmt.Sprintf("resp_%d", i),

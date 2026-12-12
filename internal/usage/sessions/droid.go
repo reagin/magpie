@@ -31,7 +31,7 @@ import (
 func readDroidStart(path string) (droid.Start, bool) {
 	var s droid.Start
 	ok := false
-	scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+	store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		ok = json.Unmarshal(b, &s) == nil && s.Type == "session_start"
 		return false
 	})
@@ -45,7 +45,7 @@ func readDroidStart(path string) (droid.Start, bool) {
 var droidCallers listMemo[string]
 
 func droidFiles() []store.File {
-	if !Reads("droid") {
+	if !store.Reads("droid") {
 		return nil
 	}
 	root := filepath.Join(droid.FactoryDir(), "sessions")
@@ -56,7 +56,7 @@ func droidFiles() []store.File {
 	var out []store.File
 	for _, p := range append(a, b...) {
 		id := strings.TrimSuffix(filepath.Base(p), ".jsonl")
-		if !safeID.MatchString(id) {
+		if !store.SafeID.MatchString(id) {
 			continue
 		}
 		f := store.File{Agent: "droid", Key: "droid:" + id, Path: p, Main: true}
@@ -76,7 +76,7 @@ func droidFiles() []store.File {
 				f.Mod = m.Mod
 			}
 		}
-		if calling != "" && calling != id && safeID.MatchString(calling) {
+		if calling != "" && calling != id && store.SafeID.MatchString(calling) {
 			f.Key, f.Main = "droid:"+calling, false
 		}
 		out = append(out, f)
@@ -105,7 +105,7 @@ func droidTools(raw json.RawMessage) [][2]string {
 				skill = ""
 			}
 			if strings.EqualFold(b.Name, "Read") {
-				skill = routedSkill(b.Input.FilePath + b.Input.Path)
+				skill = store.RoutedSkill(b.Input.FilePath + b.Input.Path)
 			}
 			out = append(out, [2]string{b.Name, strings.TrimSpace(skill)})
 		}
@@ -129,13 +129,13 @@ func parseDroid(f store.File, old *store.State) *store.State {
 		s = &store.State{}
 	}
 	s.Size, s.Mod = f.Size, f.Mod.UnixNano()
-	end, err := scanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
+	end, err := store.ScanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
 		droidLineOf(s, &c, b, f.Main)
 		return true
 	})
 	c.Tail = nil
 	if err == nil {
-		c.Tail = markTail(f.Path, end, 0, end)
+		c.Tail = store.MarkTail(f.Path, end, 0, end)
 	}
 	c.Date, c.Model, c.Tokens = "", "", store.Tokens{}
 	if f.M().Manifest != "" {
@@ -186,7 +186,7 @@ func droidLineOf(s *store.State, c *store.DroidCarry, b []byte, main bool) {
 		}
 		return
 	}
-	at := tsAt(b, false)
+	at := store.TSAt(b, false)
 	s.Saw(at, main)
 	switch l.Message.Role {
 	case "user":
@@ -199,7 +199,7 @@ func droidLineOf(s *store.State, c *store.DroidCarry, b []byte, main bool) {
 		}
 		if strings.HasPrefix(strings.TrimSpace(text), "<") {
 			if s.More().First == "" {
-				s.Own().First = untagged(text)
+				s.Own().First = store.Untagged(text)
 			}
 			return
 		}

@@ -22,7 +22,7 @@ func TestRelistedReadOnce(t *testing.T) {
 	}
 	reads := 0
 	was := readRelisted
-	readRelisted = func(f store.File, source bool) *callFile {
+	readRelisted = func(f store.File, source bool) *store.CallFile {
 		if f.Path == path {
 			reads++
 		}

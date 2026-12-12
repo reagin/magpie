@@ -53,7 +53,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 			if z, ok := f.M().Oc.(zcode.DBStore); ok {
 				return zcodeTranscriptRows(z, s.ID, add)
 			}
-			return ErrNoTranscript
+			return store.ErrNoTranscript
 		}
 		if v, ok := f.M().Oc.(ocV2DB); ok {
 			rows, err := v.db.Query("SELECT type,data FROM session_message WHERE session_id=? AND type IN ('user','assistant') ORDER BY seq", s.ID)
@@ -78,7 +78,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 					return err
 				}
 				if role == "user" {
-					if !add(true, textPart(role, m.Text)) {
+					if !add(true, store.TextPart(role, m.Text)) {
 						return nil
 					}
 					continue
@@ -113,7 +113,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 		}
 		return nil
 	}
-	return ErrNoTranscript
+	return store.ErrNoTranscript
 }
 
 // openCodeTranscriptPart tells add one part of a message; model is the
@@ -148,7 +148,7 @@ func openCodeTranscriptPart(role, model string, raw []byte, add func(bool, store
 	}
 	switch p.Type {
 	case "text":
-		return add(role == "user", textPart(role, p.Text))
+		return add(role == "user", store.TextPart(role, p.Text))
 	case "reasoning":
 		return add(false, store.Part{Role: role, Kind: "thinking", Text: p.Text})
 	case "tool":

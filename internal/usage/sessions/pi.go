@@ -35,7 +35,7 @@ func piFiles() []store.File { return piFilesIn(pi.Dir(), pi.SessionDir()) }
 // to keep them in ("" for none), with their subagents' (pi.Named,
 // pi.SubagentFiles).
 func piFilesIn(dir, sessionDir string) []store.File {
-	if !Reads("pi") {
+	if !store.Reads("pi") {
 		return nil
 	}
 	paths, _ := filepath.Glob(filepath.Join(dir, "sessions", "*", "*.jsonl"))
@@ -53,7 +53,7 @@ func piFilesIn(dir, sessionDir string) []store.File {
 // path → [2]string{parentSession, id}
 
 func piParse(s *store.State, b []byte, main bool) {
-	at := tsAt(b, false)
+	at := store.TSAt(b, false)
 	header := s.ID == "" && bytes.Contains(b, pi.Header)
 	// a forked session's copy of the entries it was forked from
 	copied := !s.More().Since.IsZero() && !at.IsZero() && at.Before(s.More().Since)
@@ -119,7 +119,7 @@ func piParse(s *store.State, b []byte, main bool) {
 			}
 			if main && s.Title == "" {
 				if s.Title = pi.Prompt(text); s.Title == "" && s.More().First == "" {
-					s.Own().First = untagged(text)
+					s.Own().First = store.Untagged(text)
 				}
 			}
 		case "assistant":

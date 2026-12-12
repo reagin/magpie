@@ -231,7 +231,7 @@ func TestCodexSubagentNicknameInvalidatesOldParseCache(t *testing.T) {
 	)
 	writeCache(&save{cacheFile: cacheFile{Version: cacheBeforePeaks - 1, Zone: zone(), Files: map[string]*store.State{path: {
 		ID: "child", StateMore: &store.StateMore{CodexNickname: "stale nickname"}, Size: 1, Mod: 1,
-	}}}, path: CachePath()})
+	}}}, path: store.CachePath()})
 	Reset()
 	if got := codexDetailsSession(t, "child"); got.Nickname != "Fresh nickname" {
 		t.Fatalf("older parse cache hid the native nickname: %q", got.Nickname)

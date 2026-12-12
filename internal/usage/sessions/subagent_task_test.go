@@ -27,14 +27,14 @@ func scansOf(t *testing.T, path string) func() int {
 	t.Helper()
 	var mu sync.Mutex
 	n := 0
-	scanHook = func(p string, _ int64) {
+	store.ScanHook = func(p string, _ int64) {
 		if p == path {
 			mu.Lock()
 			n++
 			mu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	return func() int {
 		mu.Lock()
 		defer mu.Unlock()
@@ -101,7 +101,7 @@ func TestSubagentTaskReadOnlyWhenTheFileChanges(t *testing.T) {
 	writeFile(t, p, ccHookLine(5))
 	scansOf(t, p) // count afresh
 	once := sync.Once{}
-	scanHook = func(q string, _ int64) {
+	store.ScanHook = func(q string, _ int64) {
 		if q == p {
 			once.Do(func() { appendTo(t, p, ccTaskLine("written meanwhile")) })
 		}

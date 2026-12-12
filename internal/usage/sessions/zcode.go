@@ -17,7 +17,7 @@ import (
 // OpenCode. ZCode is a desktop app: no command picks a session up again.
 
 func zcodeFiles() []store.File {
-	if !Reads("zcode") {
+	if !store.Reads("zcode") {
 		return nil
 	}
 	if db := zcode.DB(); store.FileExists(db) {
@@ -36,7 +36,7 @@ func zcodeFiles() []store.File {
 // gone from the database has no transcript. mu is held by the caller, as
 // opencode.OpenDB's handles expect.
 func zcodeFileOf(s store.Session) (store.File, bool) {
-	if !Reads("zcode") || s.ID == "" {
+	if !store.Reads("zcode") || s.ID == "" {
 		return store.File{}, false
 	}
 	path := zcode.DB()

@@ -32,7 +32,7 @@ import (
 
 // zcodeCallFiles are ZCode's sessions as call sources.
 func zcodeCallFiles() []store.File {
-	if !Reads("zcode") {
+	if !store.Reads("zcode") {
 		return nil
 	}
 	path := zcode.DB()
@@ -60,8 +60,8 @@ func zcodeCallFiles() []store.File {
 // ZCode is OpenCode's tables with a title source of its own, so its store is
 // zcode.DBStore: the model id is modelId or the older modelID, and its tokens the AI
 // SDK's.
-func readZCodeCalls(f store.File) (*callFile, bool) {
-	st := &callFile{Agent: "zcode", Path: f.Path, Session: strings.TrimPrefix(f.Key, "zcode:")}
+func readZCodeCalls(f store.File) (*store.CallFile, bool) {
+	st := &store.CallFile{Agent: "zcode", Path: f.Path, Session: strings.TrimPrefix(f.Key, "zcode:")}
 	i := strings.LastIndex(f.Path, "#")
 	if i < 0 {
 		return st, false

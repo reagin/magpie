@@ -129,7 +129,7 @@ func TestMoveCodexProvider(t *testing.T) {
 	// one being written is left alone
 	hot := time.Now()
 	os.Chtimes(main, hot, hot)
-	if _, err := MoveCodexProvider(mgCX, "magpie"); !errors.Is(err, ErrActive) {
+	if _, err := MoveCodexProvider(mgCX, "magpie"); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("err %v, want ErrActive", err)
 	}
 	if b, _ := os.ReadFile(main); !bytes.Equal(b, orig) {
@@ -280,7 +280,7 @@ func TestMoveCodexProviderLeavesAnOpenThread(t *testing.T) {
 	db := codexStateDB(t, cx, mgCX, "custom")
 	lock, letGo := holdThread(t, cx, mgCX)
 
-	if _, err := MoveCodexProvider(mgCX, "magpie"); !errors.Is(err, ErrActive) {
+	if _, err := MoveCodexProvider(mgCX, "magpie"); !errors.Is(err, store.ErrActive) {
 		t.Fatalf("err %v, want ErrActive", err)
 	}
 	if b, _ := os.ReadFile(main); !bytes.Equal(b, orig) {

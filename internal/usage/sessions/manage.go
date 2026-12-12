@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/dsh"
@@ -122,13 +121,6 @@ func rowDeletable(agent string, s store.Session, fs []store.File) (bool, string)
 	}
 	return true, ""
 }
-
-// ActiveWindow is how recently a session's file may have been written for
-// it to count as in use, and not be deleted.
-const ActiveWindow = time.Minute
-
-// ErrActive is a session still being written: its agent may be running it.
-var ErrActive = errors.New("the session was written to in the last minute; it may still be running")
 
 // Agents are the agents with sessions on this computer, by how many.
 func Agents() []AgentCount {
@@ -506,9 +498,6 @@ func listed(s *store.Session) {
 	s.Transcript = readable(*s)
 }
 
-// TrashDir is where deleted sessions are kept: <magpie dir>/trash/sessions.
-func TrashDir() string { return filepath.Join(settings.Dir(), "trash", "sessions") }
-
 // Trashed is a deleted session in magpie's trash.
 type Trashed struct {
 	Key     string    `json:"key"` // its folder in the trash, <agent>/<name>
@@ -564,7 +553,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	if !Deletable(agent) {
 		return Trashed{}, fmt.Errorf("magpie can't delete %s sessions", agent)
 	}
-	if !safeID.MatchString(id) {
+	if !store.SafeID.MatchString(id) {
 		return Trashed{}, errors.New("no such session")
 	}
 	store.ChangeMu.Lock()
@@ -622,7 +611,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	now := time.Now()
 	for _, p := range paths {
 		if recent(p, now) {
-			return Trashed{}, ErrActive
+			return Trashed{}, store.ErrActive
 		}
 	}
 	// agy holds a conversation's presence lock while it has it open, idle
@@ -631,7 +620,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 		// and its subagents' conversations theirs (agyFold)
 		for _, c := range append([]string{id}, agySubIDs(fs)...) {
 			if agyHeld(filepath.Join(agy.DataDir(fs), "presence", c+".lock")) {
-				return Trashed{}, ErrActive
+				return Trashed{}, store.ErrActive
 			}
 		}
 	}
@@ -650,7 +639,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	undone := func() { grokSearchPut(grokRows) }
 	t := Trashed{Agent: agent, ID: id, Title: s.Title, Cwd: s.Cwd, Last: s.Last, Deleted: now}
 	name := now.UTC().Format("20060102T150405.000000000") + "-" + id
-	dir := filepath.Join(TrashDir(), agent, name)
+	dir := filepath.Join(store.TrashDir(), agent, name)
 	t.Key = agent + "/" + name
 	// what its calls spent stays in Usage once its files are gone: their
 	// numbers are kept before a file moves, and a delete that can't keep
@@ -816,7 +805,7 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 			add(f.Path)
 			// the compressed form a rollout is read past while both are there
 			if agent == "codex" {
-				add(rolloutTwin(f.Path))
+				add(store.RolloutTwin(f.Path))
 			}
 			// the folder beside it: a Claude Code session's subagents and
 			// tool results, an omp session's artifacts
@@ -894,7 +883,7 @@ func recent(p string, now time.Time) bool {
 		if err != nil {
 			return nil
 		}
-		if fi, err := d.Info(); err == nil && now.Sub(fi.ModTime()) < ActiveWindow {
+		if fi, err := d.Info(); err == nil && now.Sub(fi.ModTime()) < store.ActiveWindow {
 			hot = true
 			return filepath.SkipAll
 		}
@@ -996,7 +985,7 @@ func copyAll(from, to string) error {
 // Trash is what is in magpie's session trash, the latest deleted first.
 func Trash() []Trashed {
 	out := []Trashed{}
-	notes, _ := filepath.Glob(filepath.Join(TrashDir(), "*", "*", manifest))
+	notes, _ := filepath.Glob(filepath.Join(store.TrashDir(), "*", "*", manifest))
 	for _, p := range notes {
 		var t Trashed
 		b, err := os.ReadFile(p)
@@ -1005,7 +994,7 @@ func Trash() []Trashed {
 		}
 		// gateway mode lists what the gateway kept, not this computer's
 		// agents' sessions (OwnOff)
-		if !t.Gateway && ownOff() {
+		if !t.Gateway && store.IsOwnOff() {
 			continue
 		}
 		dir := filepath.Dir(p)
@@ -1026,7 +1015,7 @@ func trashFolder(key string) string {
 	if !ok || (!Deletable(agent) && agent != gateway.Trash) || name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return ""
 	}
-	return filepath.Join(TrashDir(), agent, name)
+	return filepath.Join(store.TrashDir(), agent, name)
 }
 
 // Purge erases a trashed session for good: its folder in magpie's trash,
@@ -1038,7 +1027,7 @@ func Purge(key string) error {
 	if dir == "" {
 		return errors.New("no such deleted session")
 	}
-	if !gateway.IsKey(key) && ownOff() {
+	if !gateway.IsKey(key) && store.IsOwnOff() {
 		return ErrNotRead
 	}
 	store.Mu.Lock()
@@ -1067,7 +1056,7 @@ func Restore(key string) (Trashed, error) {
 		return Trashed{}, errors.New("no such deleted session")
 	}
 	t.Key = key
-	if !gateway.IsKey(key) && ownOff() {
+	if !gateway.IsKey(key) && store.IsOwnOff() {
 		return Trashed{}, ErrNotRead
 	}
 	store.Mu.Lock()

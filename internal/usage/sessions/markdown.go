@@ -48,7 +48,7 @@ func WriteMarkdown(w io.Writer, s store.Session, name string) error {
 // WriteMarkdownKept is WriteMarkdown keeping only what keep keeps.
 func WriteMarkdownKept(w io.Writer, s store.Session, name string, keep Kept) error {
 	if !HasTranscript(s.Agent) || s.Path == "" {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	return writeMarkdown(w, s, name, "File", s.Path, false, keep, func(each func(store.Part) bool) error {
 		return readTranscript(s, func(_ bool, p store.Part) bool { return each(p) })

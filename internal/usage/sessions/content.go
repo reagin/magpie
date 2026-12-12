@@ -84,7 +84,7 @@ func keep(p store.Part) (store.Part, bool) {
 
 // ContentOf reads what was said in a call from its file.
 func ContentOf(c store.Call) (Content, error) {
-	if !Reads(c.Agent) {
+	if !store.Reads(c.Agent) {
 		return Content{Input: []store.Part{}, Output: []store.Part{}}, ErrNotRead
 	}
 	out := Content{Input: []store.Part{}, Output: []store.Part{}}
@@ -147,7 +147,7 @@ func claudeContent(c store.Call, add func(input bool, p store.Part) bool) error 
 // claudeContentOf is claudeContent reading only the lines keep (when given)
 // says yes to: a search's cheap test of a line's bytes before it is decoded.
 func claudeContentOf(c store.Call, keep func([]byte) bool, add func(input bool, p store.Part) bool) error {
-	_, err := scanAt(c.File, c.From, nil, func(b []byte, start, end int64) bool {
+	_, err := store.ScanAt(c.File, c.From, nil, func(b []byte, start, end int64) bool {
 		if start >= c.To {
 			return false
 		}
@@ -208,7 +208,7 @@ func claudeContentOf(c store.Call, keep func([]byte) bool, add func(input bool, 
 func claudeParts(raw json.RawMessage, role string) []store.Part {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {
-		return []store.Part{textPart(role, text)}
+		return []store.Part{store.TextPart(role, text)}
 	}
 	var blocks []ccBlock
 	if json.Unmarshal(raw, &blocks) != nil {
@@ -218,65 +218,18 @@ func claudeParts(raw json.RawMessage, role string) []store.Part {
 	for _, b := range blocks {
 		switch b.Type {
 		case "text":
-			parts = append(parts, textPart(role, b.Text))
+			parts = append(parts, store.TextPart(role, b.Text))
 		case "thinking":
 			parts = append(parts, store.Part{Role: role, Kind: "thinking", Text: b.Thinking})
 		case "tool_use":
-			parts = append(parts, store.Part{Role: role, Kind: "tool_use", Name: b.Name, Text: pretty(b.Input)})
+			parts = append(parts, store.Part{Role: role, Kind: "tool_use", Name: b.Name, Text: store.Pretty(b.Input)})
 		case "tool_result":
-			parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Text: resultText(b.Content)})
+			parts = append(parts, store.Part{Role: "tool", Kind: "tool_result", Text: store.ResultText(b.Content)})
 		case "image":
 			parts = append(parts, store.Part{Role: role, Kind: "image", Text: "[image]"})
 		}
 	}
 	return parts
-}
-
-// textPart is words said, or, of what the agent put in itself (a reminder, a
-// command's note), its context.
-func textPart(role, text string) store.Part {
-	t := strings.TrimSpace(text)
-	if strings.HasPrefix(t, "<") || strings.HasPrefix(t, "# AGENTS.md") {
-		return store.Part{Role: role, Kind: "context", Text: text}
-	}
-	return store.Part{Role: role, Kind: "text", Text: text}
-}
-
-// resultText is what a tool answered: words, or blocks of them.
-func resultText(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var blocks []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &blocks) != nil {
-		return string(raw)
-	}
-	var out []string
-	for _, b := range blocks {
-		switch b.Type {
-		case "text":
-			out = append(out, b.Text)
-		case "image":
-			out = append(out, "[image]")
-		}
-	}
-	return strings.Join(out, "\n")
-}
-
-// pretty is JSON laid out for reading, when it is short.
-func pretty(raw json.RawMessage) string {
-	if len(raw) == 0 || len(raw) > 4000 {
-		return string(raw)
-	}
-	var b bytes.Buffer
-	if json.Indent(&b, raw, "", "  ") != nil {
-		return string(raw)
-	}
-	return b.String()
 }
 
 // ---- Codex
@@ -297,8 +250,8 @@ func codexContent(c store.Call, add func(input bool, p store.Part) bool) error {
 func codexContentOf(c store.Call, keep func([]byte) bool, add func(input bool, p store.Part) bool) error {
 	path := c.File
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if _, err := os.Stat(rolloutTwin(path)); err == nil {
-			path = rolloutTwin(path)
+		if _, err := os.Stat(store.RolloutTwin(path)); err == nil {
+			path = store.RolloutTwin(path)
 		}
 	}
 	// the model the turn was sent to, as its turn_context line names it
@@ -315,7 +268,7 @@ func codexContentOf(c store.Call, keep func([]byte) bool, add func(input bool, p
 		}
 		return say(input, p)
 	}
-	_, err := scanAt(path, c.From, nil, func(b []byte, start, end int64) bool {
+	_, err := store.ScanAt(path, c.From, nil, func(b []byte, start, end int64) bool {
 		if start >= c.To {
 			return false
 		}
@@ -381,9 +334,9 @@ func codexContentOf(c store.Call, keep func([]byte) bool, add func(input bool, p
 		case "message":
 			switch p.Role {
 			case "user":
-				return add(true, textPart("user", words()))
+				return add(true, store.TextPart("user", words()))
 			case "assistant":
-				return add(false, textPart("assistant", words()))
+				return add(false, store.TextPart("assistant", words()))
 			}
 		case "reasoning", "magpie_reasoning": // magpie_reasoning: PortCodexRolloutsLeft
 			var s []string
@@ -392,7 +345,7 @@ func codexContentOf(c store.Call, keep func([]byte) bool, add func(input bool, p
 			}
 			return add(false, store.Part{Role: "assistant", Kind: "thinking", Text: strings.Join(s, "\n\n")})
 		case "function_call":
-			return add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: p.Name, Text: pretty(json.RawMessage(p.Arguments))})
+			return add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: p.Name, Text: store.Pretty(json.RawMessage(p.Arguments))})
 		case "custom_tool_call":
 			return add(false, store.Part{Role: "assistant", Kind: "tool_use", Name: p.Name, Text: p.Input})
 		case "local_shell_call":

@@ -20,7 +20,7 @@ import (
 // update (#3493). The window is bounded (store.ClaudeRevisionEntries), so it is
 // kept beside the file's shard, with where the read that made it stopped.
 
-// A Codex rollout's (cxRun) is kept the same way while the rollout is
+// A Codex rollout's (store.CodexRun) is kept the same way while the rollout is
 // being written (codex_window.go).
 
 // callRevisions is a shard's Claude window, or its Codex rollout's read
@@ -30,7 +30,7 @@ type callRevisions struct {
 	ContentHash string
 	CompactMs   int64
 	Window      []store.ClaudeWindowEntry
-	CX          *cxRun
+	CX          *store.CodexRun
 	CXVersion   int // codex.WindowVersion
 }
 
@@ -40,7 +40,7 @@ func callRevisionsPath(path string) string {
 
 // writeCallRevisions keeps st's window beside its shard, or takes away a
 // window kept before when st has none.
-func writeCallRevisions(st *callFile) {
+func writeCallRevisions(st *store.CallFile) {
 	path := callRevisionsPath(st.Path)
 	r := callRevisions{Off: st.Off, ContentHash: st.ContentHash.String(), CompactMs: st.CompactMs}
 	switch {
@@ -75,7 +75,7 @@ func writeCallRevisions(st *callFile) {
 
 // withCallRevisions is old with the window kept for it, when old is a
 // Claude file's read without one and the window kept is of that same read.
-func withCallRevisions(old *callFile) *callFile {
+func withCallRevisions(old *store.CallFile) *store.CallFile {
 	if old == nil || old.ContentHash == (store.Digest{}) {
 		return old
 	}
@@ -113,6 +113,6 @@ func withCallRevisions(old *callFile) *callFile {
 // codexCallsKept says whether st is a rollout's calls whose read state is
 // kept on disk: one being written, its window no larger than the cache
 // keeps for a working session (revisionActiveEntries).
-func codexCallsKept(st *callFile) bool {
-	return st.Agent == "codex" && st.CX != nil && st.CX.Usage != nil && workingRevision(st.Mod, time.Now()) && st.revisionWeight() <= revisionActiveEntries
+func codexCallsKept(st *store.CallFile) bool {
+	return st.Agent == "codex" && st.CX != nil && st.CX.Usage != nil && workingRevision(st.Mod, time.Now()) && st.RevisionWeight() <= revisionActiveEntries
 }

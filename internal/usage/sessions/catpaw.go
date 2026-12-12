@@ -146,7 +146,7 @@ func catpawTime(ms int64) time.Time {
 // own, and a conversation with no prompt (one opened and left) is left
 // out, as CatPaw's own history leaves them.
 func catpawFiles() []store.File {
-	if !Reads("catpaw") {
+	if !store.Reads("catpaw") {
 		return nil
 	}
 	path := catpawDB()
@@ -250,7 +250,7 @@ func catpawTool(m catpawMsg) string {
 // parseCatPaw reads one conversation and its subagents' in a read
 // transaction, a snapshot while CatPaw writes on.
 func parseCatPaw(f store.File) *store.State {
-	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
+	s := &store.State{Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: store.MoreOf(store.StateMore{DBRevision: f.M().Rev})}
 	cv := f.M().Catpaw
 	if cv == nil {
 		return s
@@ -357,7 +357,7 @@ func parseCatPaw(f store.File) *store.State {
 func catpawTranscript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 || s.ID == "" {
-		return ErrNoTranscript
+		return store.ErrNoTranscript
 	}
 	db, err := provider.OpenReadOnly(s.Path[:i])
 	if err != nil {
@@ -387,7 +387,7 @@ func catpawTranscript(s store.Session, add func(bool, store.Part) bool) error {
 		switch typ {
 		case "user_prompt":
 			if text := catpawPrompt(m); strings.TrimSpace(text) != "" {
-				more = add(true, textPart("user", text))
+				more = add(true, store.TextPart("user", text))
 			}
 		case "text":
 			if strings.TrimSpace(m.Content) != "" {
@@ -404,7 +404,7 @@ func catpawTranscript(s store.Session, add func(bool, store.Part) bool) error {
 			}
 			in := ""
 			if m.Block != nil {
-				in = pretty(m.Block.Params)
+				in = store.Pretty(m.Block.Params)
 			}
 			if strings.TrimSpace(in) == "" || in == "null" {
 				in = name
@@ -413,9 +413,9 @@ func catpawTranscript(s store.Session, add func(bool, store.Part) bool) error {
 			out := ""
 			switch {
 			case len(m.Result) > 0 && string(m.Result) != "null":
-				out = resultText(m.Result)
+				out = store.ResultText(m.Result)
 			case len(m.Pretty) > 0 && string(m.Pretty) != "null":
-				out = resultText(m.Pretty)
+				out = store.ResultText(m.Pretty)
 			default:
 				out = m.Expand
 			}

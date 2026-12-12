@@ -72,7 +72,7 @@ func TestSearchSessionCutsALongPart(t *testing.T) {
 }
 
 func TestSearchSessionWithoutATranscript(t *testing.T) {
-	if _, _, err := SearchSession(context.Background(), store.Session{Agent: "gemini", Path: "x"}, "a"); err != ErrNoTranscript {
+	if _, _, err := SearchSession(context.Background(), store.Session{Agent: "gemini", Path: "x"}, "a"); err != store.ErrNoTranscript {
 		t.Fatalf("err = %v", err)
 	}
 }

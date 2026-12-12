@@ -13,7 +13,7 @@ import (
 //
 // mu is held by Titles, as opencode.OpenDB's handles expect.
 func zcodeTitleFiles() []store.File {
-	if !Reads("zcode") {
+	if !store.Reads("zcode") {
 		return nil
 	}
 	path := zcode.DB()

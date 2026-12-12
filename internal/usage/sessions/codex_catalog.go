@@ -57,14 +57,14 @@ func codexGoneThreads(home string) map[string]bool {
 		}
 		for rs.Next() {
 			var id, path string
-			if rs.Scan(&id, &path) != nil || !safeID.MatchString(id) || !filepath.IsAbs(path) {
+			if rs.Scan(&id, &path) != nil || !store.SafeID.MatchString(id) || !filepath.IsAbs(path) {
 				continue
 			}
 			path = filepath.Clean(path)
 			if !inside(path, roots) || !strings.Contains(filepath.Base(path), id) {
 				continue
 			}
-			if codex.Missing(path) && codex.Missing(rolloutTwin(path)) {
+			if codex.Missing(path) && codex.Missing(store.RolloutTwin(path)) {
 				gone[id] = true
 			}
 		}
@@ -119,7 +119,7 @@ func tidyCodexCatalog(homes []string) error {
 	if len(took) == 0 {
 		return first
 	}
-	notes, _ := filepath.Glob(filepath.Join(TrashDir(), "codex", "*", manifest))
+	notes, _ := filepath.Glob(filepath.Join(store.TrashDir(), "codex", "*", manifest))
 	for _, p := range notes {
 		var t Trashed
 		b, err := os.ReadFile(p)
@@ -138,7 +138,7 @@ func tidyCodexCatalog(homes []string) error {
 // rollout is gone out of it, once a run of magpie: those magpie deleted
 // before it did so itself.
 func TidyCodexCatalog() {
-	if !Reads("codex") {
+	if !store.Reads("codex") {
 		return
 	}
 	codex.TidyOnce.Do(func() {

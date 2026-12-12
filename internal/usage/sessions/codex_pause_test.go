@@ -26,14 +26,14 @@ func TestCodexSessionReadOnAfterAPause(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var starts []int64
-	scanHook = func(p string, off int64) {
+	store.ScanHook = func(p string, off int64) {
 		if p == path {
 			mu.Lock()
 			starts = append(starts, off)
 			mu.Unlock()
 		}
 	}
-	t.Cleanup(func() { scanHook = nil })
+	t.Cleanup(func() { store.ScanHook = nil })
 	read := func() []store.Call {
 		t.Helper()
 		var calls []store.Call

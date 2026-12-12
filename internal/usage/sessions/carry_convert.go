@@ -29,9 +29,6 @@ package sessions
 
 import (
 	"bufio"
-	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,37 +47,9 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-// carryItem is one thing said in a conversation, in neither agent's form.
-type carryItem struct {
-	Kind   string   // user | assistant | call | result
-	Text   string   // what was said; a result's output
-	Images []string // a user's images, as data: URLs
-	// a call's: its tool and input, the shell line when it ran one, and
-	// the folder it ran in
-	Name    string
-	Input   string
-	Shell   string
-	Workdir string
-	ID      string // a call's, and its result's
-	IsError bool
-	// a call's result, once paired
-	Result string
-	Done   bool
-	Time   time.Time
-}
-
 // carryResultMax is the most of one tool's output carried over: the rest is
 // cut, as a model's context would have cut it.
 const carryResultMax = 64 << 10
-
-// CarryResult is a session carried over: the new one, and the line that
-// opens it in its folder.
-type CarryResult struct {
-	Agent   string `json:"agent"`
-	ID      string `json:"id"`
-	Path    string `json:"path"`
-	Command string `json:"command"`
-}
 
 // convertsTo are the agents a session of an agent can be converted for,
 // in the order they are offered.
@@ -132,7 +101,7 @@ var agentThere = func(agent string) bool {
 	if t, ok := thereAt[agent]; ok && t.where == where && time.Since(t.at) < thereFor {
 		return t.ok
 	}
-	ok := lookOK(agent) || dir != "" && dirOK(dir)
+	ok := lookOK(agent) || dir != "" && store.DirOK(dir)
 	thereAt[agent] = there{ok, time.Now(), where}
 	return ok
 }
@@ -170,12 +139,11 @@ func forgetThere() {
 // Node manager its PATH doesn't reach, and its sessions lost Resume while
 // the Agents page listed Pi (eachgo on Discord).
 func lookOK(name string) bool { return proc.FindTool(name) != "" }
-func dirOK(dir string) bool   { st, err := os.Stat(dir); return err == nil && st.IsDir() }
 
 // carried keeps the session made from a file's bytes for a target.
 var (
 	carriedMu sync.Mutex
-	carried   = map[carryKey]CarryResult{}
+	carried   = map[carryKey]store.CarryResult{}
 )
 
 type carryKey struct {
@@ -186,9 +154,9 @@ type carryKey struct {
 
 // CarryOver converts a session for the agent to (one carries offers it
 // with Convert), and says how to open the new one.
-func CarryOver(s store.Session, to string) (CarryResult, error) {
-	if !Reads(s.Agent) {
-		return CarryResult{}, ErrNotRead
+func CarryOver(s store.Session, to string) (store.CarryResult, error) {
+	if !store.Reads(s.Agent) {
+		return store.CarryResult{}, ErrNotRead
 	}
 	ok := false
 	for _, c := range carries(s) {
@@ -197,7 +165,7 @@ func CarryOver(s store.Session, to string) (CarryResult, error) {
 		}
 	}
 	if !ok {
-		return CarryResult{}, fmt.Errorf("a %s session can't be carried over to %s", s.Agent, to)
+		return store.CarryResult{}, fmt.Errorf("a %s session can't be carried over to %s", s.Agent, to)
 	}
 	// an OpenCode session's path is its database's and #<id>: the session's
 	// own time stands for its file's
@@ -205,7 +173,7 @@ func CarryOver(s store.Session, to string) (CarryResult, error) {
 	if st, err := os.Stat(s.Path); err == nil {
 		key.size, key.mod = st.Size(), st.ModTime()
 	} else if s.Agent != "opencode" {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	carriedMu.Lock()
 	defer carriedMu.Unlock()
@@ -214,7 +182,7 @@ func CarryOver(s store.Session, to string) (CarryResult, error) {
 			return r, nil
 		}
 	}
-	var items []carryItem
+	var items []store.CarryItem
 	var err error
 	switch s.Agent {
 	case "claude", "qoder", "qoder-cn":
@@ -229,13 +197,13 @@ func CarryOver(s store.Session, to string) (CarryResult, error) {
 		items, err = piCarryItems(s.Path)
 	}
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	items = pairCarry(items)
 	if !saysSomething(items) {
-		return CarryResult{}, errors.New("nothing was said in the session")
+		return store.CarryResult{}, errors.New("nothing was said in the session")
 	}
-	var r CarryResult
+	var r store.CarryResult
 	switch to {
 	case "claude":
 		r, err = writeClaudeCarry(s.Cwd, items, time.Now())
@@ -251,7 +219,7 @@ func CarryOver(s store.Session, to string) (CarryResult, error) {
 		r, err = writeOmpCarry(s.Cwd, s.Title, items, time.Now())
 	}
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	r.Command = resumeCommand("", to, r.ID, s.Cwd, r.Path)
 	carried[key] = r
@@ -267,7 +235,7 @@ func storePath(p string) string {
 	return p
 }
 
-func saysSomething(items []carryItem) bool {
+func saysSomething(items []store.CarryItem) bool {
 	for _, it := range items {
 		if it.Kind == "user" {
 			return true
@@ -277,7 +245,7 @@ func saysSomething(items []carryItem) bool {
 }
 
 // pairCarry puts each result on its call, in the call's place.
-func pairCarry(items []carryItem) []carryItem {
+func pairCarry(items []store.CarryItem) []store.CarryItem {
 	at := map[string]int{}
 	out := items[:0:0]
 	for _, it := range items {
@@ -307,33 +275,6 @@ func cutResult(s string) string {
 		cut--
 	}
 	return s[:cut] + "\n[…]"
-}
-
-// note is a call the target has no tool for, as words the agent said.
-func (it carryItem) note() string {
-	var b strings.Builder
-	b.WriteString("[" + it.Name + "]\n")
-	if strings.TrimSpace(it.Input) != "" {
-		b.WriteString(fence(it.Input))
-	}
-	if it.Done {
-		if it.IsError {
-			b.WriteString("\n[error]\n")
-		} else {
-			b.WriteString("\n[result]\n")
-		}
-		b.WriteString(fence(it.Result))
-	}
-	return b.String()
-}
-
-// fence is text in a code block no line of it closes.
-func fence(s string) string {
-	f := "```"
-	for strings.Contains(s, f) {
-		f += "`"
-	}
-	return f + "\n" + strings.TrimRight(s, "\n") + "\n" + f + "\n"
 }
 
 // ---- reading Claude Code
@@ -370,7 +311,7 @@ type ccCarryBlock struct {
 // names its parent, and the last thing said is where it stands. A
 // compaction's boundary has no parent, so what came before it is left to
 // the summary after it, as Claude Code does.
-func claudeCarryItems(path string) ([]carryItem, error) {
+func claudeCarryItems(path string) ([]store.CarryItem, error) {
 	type node struct {
 		parent string
 		line   []byte // a user's or the assistant's, else nil
@@ -400,7 +341,7 @@ func claudeCarryItems(path string) ([]carryItem, error) {
 			chain = append(chain, n.line)
 		}
 	}
-	var items []carryItem
+	var items []store.CarryItem
 	for i := len(chain) - 1; i >= 0; i-- {
 		var l ccCarryLine
 		if json.Unmarshal(chain[i], &l) != nil || l.IsMeta {
@@ -412,20 +353,20 @@ func claudeCarryItems(path string) ([]carryItem, error) {
 	return items, nil
 }
 
-func claudeLineItems(l ccCarryLine, at time.Time) []carryItem {
+func claudeLineItems(l ccCarryLine, at time.Time) []store.CarryItem {
 	var text string
 	if json.Unmarshal(l.Message.Content, &text) == nil {
 		if l.Type == "user" && claudeOwnWords(text) {
 			return nil
 		}
-		return []carryItem{{Kind: l.Type, Text: text, Time: at}}
+		return []store.CarryItem{{Kind: l.Type, Text: text, Time: at}}
 	}
 	var blocks []ccCarryBlock
 	if json.Unmarshal(l.Message.Content, &blocks) != nil {
 		return nil
 	}
-	var items []carryItem
-	user := carryItem{Kind: "user", Time: at}
+	var items []store.CarryItem
+	user := store.CarryItem{Kind: "user", Time: at}
 	var words []string
 	for _, b := range blocks {
 		switch b.Type {
@@ -435,14 +376,14 @@ func claudeLineItems(l ccCarryLine, at time.Time) []carryItem {
 					words = append(words, b.Text)
 				}
 			} else if strings.TrimSpace(b.Text) != "" {
-				items = append(items, carryItem{Kind: "assistant", Text: b.Text, Time: at})
+				items = append(items, store.CarryItem{Kind: "assistant", Text: b.Text, Time: at})
 			}
 		case "image":
 			if l.Type == "user" && b.Source.Type == "base64" && b.Source.Data != "" {
 				user.Images = append(user.Images, "data:"+b.Source.MediaType+";base64,"+b.Source.Data)
 			}
 		case "tool_use":
-			it := carryItem{Kind: "call", Name: b.Name, ID: b.ID, Input: pretty(b.Input), Time: at}
+			it := store.CarryItem{Kind: "call", Name: b.Name, ID: b.ID, Input: store.Pretty(b.Input), Time: at}
 			if b.Name == "Bash" {
 				var in struct {
 					Command string `json:"command"`
@@ -453,13 +394,13 @@ func claudeLineItems(l ccCarryLine, at time.Time) []carryItem {
 			}
 			items = append(items, it)
 		case "tool_result":
-			items = append(items, carryItem{Kind: "result", ID: b.ToolUseID, Text: resultText(b.Content), IsError: b.IsError, Time: at})
+			items = append(items, store.CarryItem{Kind: "result", ID: b.ToolUseID, Text: store.ResultText(b.Content), IsError: b.IsError, Time: at})
 		}
 		// thinking and redacted_thinking stay behind: see the top
 	}
 	if l.Type == "user" && (len(words) > 0 || len(user.Images) > 0) {
 		user.Text = strings.Join(words, "\n\n")
-		items = append([]carryItem{user}, items...)
+		items = append([]store.CarryItem{user}, items...)
 	}
 	return items
 }
@@ -503,13 +444,13 @@ type cxCarryPayload struct {
 // codexCarryItems reads a Codex rollout's items in order. A compaction
 // stands for what came before it: the history it kept, or the user's
 // words before it and its summary, as Codex rebuilds it.
-func codexCarryItems(path string) ([]carryItem, error) {
+func codexCarryItems(path string) ([]store.CarryItem, error) {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if _, err := os.Stat(rolloutTwin(path)); err == nil {
-			path = rolloutTwin(path)
+		if _, err := os.Stat(store.RolloutTwin(path)); err == nil {
+			path = store.RolloutTwin(path)
 		}
 	}
-	var items []carryItem
+	var items []store.CarryItem
 	err := store.EachLine(path, func(b []byte) {
 		var l struct {
 			Type      string          `json:"type"`
@@ -540,20 +481,20 @@ func codexCarryItems(path string) ([]carryItem, error) {
 					}
 				}
 			} else if p.Message != "" {
-				var kept []carryItem
+				var kept []store.CarryItem
 				for _, it := range items {
 					if it.Kind == "user" {
 						kept = append(kept, it)
 					}
 				}
-				items = append(kept, carryItem{Kind: "user", Text: codexsummary.Prefix + "\n" + p.Message, Time: at})
+				items = append(kept, store.CarryItem{Kind: "user", Text: codexsummary.Prefix + "\n" + p.Message, Time: at})
 			}
 		}
 	})
 	return items, err
 }
 
-func codexItem(p cxCarryPayload, at time.Time) []carryItem {
+func codexItem(p cxCarryPayload, at time.Time) []store.CarryItem {
 	switch p.Type {
 	case "message":
 		var words, images []string
@@ -578,15 +519,15 @@ func codexItem(p cxCarryPayload, at time.Time) []carryItem {
 			if codexOwnWords(text) {
 				text = ""
 			}
-			return []carryItem{{Kind: "user", Text: text, Images: images, Time: at}}
+			return []store.CarryItem{{Kind: "user", Text: text, Images: images, Time: at}}
 		case "assistant":
 			if strings.TrimSpace(text) == "" {
 				return nil
 			}
-			return []carryItem{{Kind: "assistant", Text: text, Time: at}}
+			return []store.CarryItem{{Kind: "assistant", Text: text, Time: at}}
 		}
 	case "function_call":
-		it := carryItem{Kind: "call", Name: p.Name, ID: p.CallID, Input: pretty(json.RawMessage(p.Arguments)), Time: at}
+		it := store.CarryItem{Kind: "call", Name: p.Name, ID: p.CallID, Input: store.Pretty(json.RawMessage(p.Arguments)), Time: at}
 		var a struct {
 			Cmd     string          `json:"cmd"`
 			Command json.RawMessage `json:"command"`
@@ -606,21 +547,21 @@ func codexItem(p cxCarryPayload, at time.Time) []carryItem {
 			}
 			it.Workdir = a.Workdir
 		}
-		return []carryItem{it}
+		return []store.CarryItem{it}
 	case "custom_tool_call":
-		return []carryItem{{Kind: "call", Name: p.Name, ID: p.CallID, Input: p.Input, Time: at}}
+		return []store.CarryItem{{Kind: "call", Name: p.Name, ID: p.CallID, Input: p.Input, Time: at}}
 	case "local_shell_call":
-		return []carryItem{{Kind: "call", Name: "shell", ID: p.CallID, Input: strings.Join(p.Action.Command, " "),
+		return []store.CarryItem{{Kind: "call", Name: "shell", ID: p.CallID, Input: strings.Join(p.Action.Command, " "),
 			Shell: shellLine(p.Action.Command), Workdir: p.Action.WorkingDirectory, Time: at}}
 	case "function_call_output", "custom_tool_call_output":
-		return []carryItem{{Kind: "result", ID: p.CallID, Text: codexOutput(p.Output), Time: at}}
+		return []store.CarryItem{{Kind: "result", ID: p.CallID, Text: codexOutput(p.Output), Time: at}}
 	case "compaction", "compaction_summary":
 		// magpie's own summary is read; OpenAI's is encrypted for OpenAI only
 		if msg, ours := codexsummary.Message(p.EncryptedContent); ours && msg != nil {
 			c, _ := msg["content"].([]map[string]any)
 			if len(c) > 0 {
 				if t, _ := c[0]["text"].(string); t != "" {
-					return []carryItem{{Kind: "user", Text: t, Time: at}}
+					return []store.CarryItem{{Kind: "user", Text: t, Time: at}}
 				}
 			}
 		}
@@ -685,13 +626,6 @@ func shellLine(argv []string) string {
 
 // ---- writing
 
-func carryStamp(at, now time.Time) string {
-	if at.IsZero() {
-		at = now
-	}
-	return at.UTC().Format("2006-01-02T15:04:05.000Z")
-}
-
 // writeNew writes a new file through a temp file renamed into place.
 func writeNew(path string, lines [][]byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -724,29 +658,6 @@ func writeNew(path string, lines [][]byte) error {
 		os.Remove(tmp)
 	}
 	return err
-}
-
-// jsonLine is v as one line of JSON, <, > and & as they are, as the
-// agents write them.
-func jsonLine(v any) []byte {
-	b, _ := marshalPlain(v)
-	return b
-}
-
-func marshalPlain(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	e := json.NewEncoder(&buf)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(buf.Bytes(), "\n"), nil
-}
-
-func randHex(n int) string {
-	b := make([]byte, n)
-	rand.Read(b)
-	return hex.EncodeToString(b)
 }
 
 // agentVersion is the version the agent wrote its newest listed session
@@ -787,10 +698,10 @@ func agentVersion(agent string) string {
 // cwd: <claude dir>/projects/<cwd as Claude names it>/<uuid>.jsonl, each
 // line naming the one before it as its parent, its fields in Claude Code's
 // order.
-func writeClaudeCarry(cwd string, items []carryItem, now time.Time) (CarryResult, error) {
+func writeClaudeCarry(cwd string, items []store.CarryItem, now time.Time) (store.CarryResult, error) {
 	name, err := claude.ProjectName(cwd)
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	id := uuid.NewString()
 	path := filepath.Join(ClaudeDir(), "projects", name, id+".jsonl")
@@ -801,23 +712,23 @@ func writeClaudeCarry(cwd string, items []carryItem, now time.Time) (CarryResult
 	var lines [][]byte
 	parent := ""
 	msgID := "" // the assistant message lines are part of, while it goes on
-	line := func(typ string, message ord, at time.Time, extra ...any) string {
+	line := func(typ string, message store.Ordered, at time.Time, extra ...any) string {
 		u := uuid.NewString()
-		l := o("parentUuid", nilIfEmpty(parent), "isSidechain", false, "type", typ, "message", message)
-		l = append(l, o(extra...)...)
-		l = append(l, o("uuid", u, "timestamp", carryStamp(at, now), "userType", "external",
+		l := store.Obj("parentUuid", nilIfEmpty(parent), "isSidechain", false, "type", typ, "message", message)
+		l = append(l, store.Obj(extra...)...)
+		l = append(l, store.Obj("uuid", u, "timestamp", store.CarryStamp(at, now), "userType", "external",
 			"entrypoint", "cli", "cwd", cwd, "sessionId", id, "version", version)...)
-		lines = append(lines, jsonLine(l))
+		lines = append(lines, store.JSONLine(l))
 		parent = u
 		return u
 	}
-	assistant := func(block ord, stop string, at time.Time) string {
+	assistant := func(block store.Ordered, stop string, at time.Time) string {
 		if msgID == "" {
-			msgID = "msg_" + randHex(12)
+			msgID = "msg_" + store.RandHex(12)
 		}
-		return line("assistant", o("id", msgID, "type", "message", "role", "assistant", "model", "<synthetic>",
+		return line("assistant", store.Obj("id", msgID, "type", "message", "role", "assistant", "model", "<synthetic>",
 			"content", []any{block}, "stop_reason", stop, "stop_sequence", nil,
-			"usage", o("input_tokens", 0, "cache_creation_input_tokens", 0, "cache_read_input_tokens", 0, "output_tokens", 0)), at)
+			"usage", store.Obj("input_tokens", 0, "cache_creation_input_tokens", 0, "cache_read_input_tokens", 0, "output_tokens", 0)), at)
 	}
 	for _, it := range items {
 		switch it.Kind {
@@ -827,78 +738,43 @@ func writeClaudeCarry(cwd string, items []carryItem, now time.Time) (CarryResult
 			if len(it.Images) > 0 {
 				var blocks []any
 				if it.Text != "" {
-					blocks = append(blocks, o("type", "text", "text", it.Text))
+					blocks = append(blocks, store.Obj("type", "text", "text", it.Text))
 				}
 				for _, img := range it.Images {
-					if mt, data, ok := splitDataURL(img); ok {
-						blocks = append(blocks, o("type", "image", "source", o("type", "base64", "media_type", mt, "data", data)))
+					if mt, data, ok := store.SplitDataURL(img); ok {
+						blocks = append(blocks, store.Obj("type", "image", "source", store.Obj("type", "base64", "media_type", mt, "data", data)))
 					}
 				}
 				content = blocks
 			}
-			line("user", o("role", "user", "content", content), it.Time)
+			line("user", store.Obj("role", "user", "content", content), it.Time)
 		case "assistant":
-			assistant(o("type", "text", "text", it.Text), "end_turn", it.Time)
+			assistant(store.Obj("type", "text", "text", it.Text), "end_turn", it.Time)
 		case "call":
 			if it.Shell == "" {
-				assistant(o("type", "text", "text", it.note()), "end_turn", it.Time)
+				assistant(store.Obj("type", "text", "text", it.Note()), "end_turn", it.Time)
 				continue
 			}
 			command := it.Shell
 			if it.Workdir != "" && it.Workdir != cwd {
 				command = "cd " + shellQuote(it.Workdir) + " && " + command
 			}
-			callID := "toolu_" + randHex(12)
-			by := assistant(o("type", "tool_use", "id", callID, "name", "Bash", "input", o("command", command)), "tool_use", it.Time)
+			callID := "toolu_" + store.RandHex(12)
+			by := assistant(store.Obj("type", "tool_use", "id", callID, "name", "Bash", "input", store.Obj("command", command)), "tool_use", it.Time)
 			msgID = ""
 			out := it.Result
 			if !it.Done {
 				out = "[no output was recorded]"
 			}
-			line("user", o("role", "user", "content", []any{o("tool_use_id", callID, "type", "tool_result", "content", out, "is_error", it.IsError)}), it.Time,
-				"toolUseResult", o("stdout", out, "stderr", "", "interrupted", false, "isImage", false),
+			line("user", store.Obj("role", "user", "content", []any{store.Obj("tool_use_id", callID, "type", "tool_result", "content", out, "is_error", it.IsError)}), it.Time,
+				"toolUseResult", store.Obj("stdout", out, "stderr", "", "interrupted", false, "isImage", false),
 				"sourceToolAssistantUUID", by)
 		}
 	}
 	if err := writeNew(path, lines); err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
-	return CarryResult{Agent: "claude", ID: id, Path: path}, nil
-}
-
-// ord is a JSON object whose fields are written in the order given, as the
-// agent's own files have them (some readers look for a line's type near
-// its start).
-type ord []kv
-
-type kv struct {
-	k string
-	v any
-}
-
-// o is an ord of key, value pairs.
-func o(pairs ...any) ord {
-	out := make(ord, 0, len(pairs)/2)
-	for i := 0; i+1 < len(pairs); i += 2 {
-		out = append(out, kv{pairs[i].(string), pairs[i+1]})
-	}
-	return out
-}
-
-func (m ord) MarshalJSON() ([]byte, error) {
-	b := []byte{'{'}
-	for i, f := range m {
-		if i > 0 {
-			b = append(b, ',')
-		}
-		k, _ := marshalPlain(f.k)
-		v, err := marshalPlain(f.v)
-		if err != nil {
-			return nil, err
-		}
-		b = append(append(append(b, k...), ':'), v...)
-	}
-	return append(b, '}'), nil
+	return store.CarryResult{Agent: "claude", ID: id, Path: path}, nil
 }
 
 func nilIfEmpty(s string) any {
@@ -908,20 +784,6 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
-// splitDataURL is a data: URL's media type and base64 data.
-func splitDataURL(u string) (string, string, bool) {
-	rest, ok := strings.CutPrefix(u, "data:")
-	if !ok {
-		return "", "", false
-	}
-	head, data, ok := strings.Cut(rest, ",")
-	mt, b64 := strings.CutSuffix(head, ";base64")
-	if !ok || !b64 || mt == "" {
-		return "", "", false
-	}
-	return mt, data, true
-}
-
 // writeCodexCarry writes items as a new Codex session of the folder cwd:
 // <codex home>/sessions/YYYY/MM/DD/rollout-<local time>-<uuid v7>.jsonl.
 // Its session_meta says what a rollout's must (the provider is the one
@@ -929,10 +791,10 @@ func splitDataURL(u string) (string, string, bool) {
 // gives its own. Each user message and answer is written as Codex's own
 // event too, which its TUI shows a resumed session's history from. Codex
 // adds the thread to its state database itself when it opens it.
-func writeCodexCarry(home, cwd string, items []carryItem, now time.Time) (CarryResult, error) {
+func writeCodexCarry(home, cwd string, items []store.CarryItem, now time.Time) (store.CarryResult, error) {
 	u, err := uuid.NewV7()
 	if err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
 	id := u.String()
 	local := now.Local()
@@ -942,58 +804,58 @@ func writeCodexCarry(home, cwd string, items []carryItem, now time.Time) (CarryR
 	if version == "" {
 		version = "0.0.0"
 	}
-	stamp := carryStamp(now, now)
-	lines := [][]byte{jsonLine(o("timestamp", stamp, "type", "session_meta", "payload", o(
+	stamp := store.CarryStamp(now, now)
+	lines := [][]byte{store.JSONLine(store.Obj("timestamp", stamp, "type", "session_meta", "payload", store.Obj(
 		"session_id", id, "id", id, "timestamp", stamp, "cwd", cwd, "originator", "codex_cli_rs",
 		"cli_version", version, "source", "cli", "model_provider", codex.ProviderIn(home))))}
-	add := func(at time.Time, typ string, payload ord) {
-		lines = append(lines, jsonLine(o("timestamp", carryStamp(at, now), "type", typ, "payload", payload)))
+	add := func(at time.Time, typ string, payload store.Ordered) {
+		lines = append(lines, store.JSONLine(store.Obj("timestamp", store.CarryStamp(at, now), "type", typ, "payload", payload)))
 	}
 	say := func(at time.Time, text string) {
-		add(at, "response_item", o("type", "message", "role", "assistant",
-			"content", []any{o("type", "output_text", "text", text)}))
-		add(at, "event_msg", o("type", "agent_message", "message", text))
+		add(at, "response_item", store.Obj("type", "message", "role", "assistant",
+			"content", []any{store.Obj("type", "output_text", "text", text)}))
+		add(at, "event_msg", store.Obj("type", "agent_message", "message", text))
 	}
 	for _, it := range items {
 		switch it.Kind {
 		case "user":
 			content := []any{}
 			if it.Text != "" {
-				content = append(content, o("type", "input_text", "text", it.Text))
+				content = append(content, store.Obj("type", "input_text", "text", it.Text))
 			}
 			images := []string{}
 			for _, img := range it.Images {
-				if _, _, ok := splitDataURL(img); ok {
-					content = append(content, o("type", "input_image", "image_url", img))
+				if _, _, ok := store.SplitDataURL(img); ok {
+					content = append(content, store.Obj("type", "input_image", "image_url", img))
 					images = append(images, img)
 				}
 			}
-			add(it.Time, "response_item", o("type", "message", "role", "user", "content", content))
-			add(it.Time, "event_msg", o("type", "user_message", "message", it.Text,
+			add(it.Time, "response_item", store.Obj("type", "message", "role", "user", "content", content))
+			add(it.Time, "event_msg", store.Obj("type", "user_message", "message", it.Text,
 				"images", images, "local_images", []any{}, "text_elements", []any{}))
 		case "assistant":
 			say(it.Time, it.Text)
 		case "call":
 			if it.Shell == "" {
-				say(it.Time, it.note())
+				say(it.Time, it.Note())
 				continue
 			}
-			callID := "call_" + randHex(12)
+			callID := "call_" + store.RandHex(12)
 			workdir := it.Workdir
 			if workdir == "" {
 				workdir = cwd
 			}
-			add(it.Time, "response_item", o("type", "function_call", "name", "exec_command",
-				"arguments", string(jsonLine(o("cmd", it.Shell, "workdir", workdir))), "call_id", callID))
+			add(it.Time, "response_item", store.Obj("type", "function_call", "name", "exec_command",
+				"arguments", string(store.JSONLine(store.Obj("cmd", it.Shell, "workdir", workdir))), "call_id", callID))
 			out := it.Result
 			if !it.Done {
 				out = "[no output was recorded]"
 			}
-			add(it.Time, "response_item", o("type", "function_call_output", "call_id", callID, "output", out))
+			add(it.Time, "response_item", store.Obj("type", "function_call_output", "call_id", callID, "output", out))
 		}
 	}
 	if err := writeNew(path, lines); err != nil {
-		return CarryResult{}, err
+		return store.CarryResult{}, err
 	}
-	return CarryResult{Agent: "codex", ID: id, Path: path}, nil
+	return store.CarryResult{Agent: "codex", ID: id, Path: path}, nil
 }

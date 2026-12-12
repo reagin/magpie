@@ -56,6 +56,21 @@ internal/
   usage/                用量记录与统计（budget 限额、usageapi 查询、otlp 上报）
     sessions/             各 agent 本地的会话：列出、用量与花费、对话记录、恢复命令、会话归属
       store/                会话文件的解析结果与缓存（含各 agent 解析时留下的状态）、会话与调用的记录类型、读行与日期工具
+      agy/                  Antigravity：对话的摘要、步骤与对话记录，桌面应用的数据库，调用与登录
+      claude/               Claude Code：会话文件、用量核算、复制与搬迁、追踪
+      codex/                Codex：rollout 文件、用量与窗口、标题、目录与恢复、移植
+      cursor/               Cursor：CLI 的聊天库及其快照、编辑器的会话
+      devin/                Devin CLI：会话库、调用与对话记录
+      droid/                Factory Droid：会话文件、设置与调用
+      dsh/                  DeepSeek Harness：对话与调用
+      gateway/              网关自己记录的对话：逐轮保存、隐藏与删除
+      grok/                 Grok Build：会话、调用、搜索记录与对话记录
+      hermes/               Hermes Agent：状态库里的会话与对话记录
+      kimi/                 Kimi Code 与 Kimi Work：会话、调用与对话记录
+      opencode/             OpenCode：会话库与 JSON 文件、调用、追踪与对话记录
+      pi/                   Pi（以及 omp、Cindy、raft、stepcode 的同款文件）：会话、调用与搬运，PI-Desktop 的标题
+      workbuddy/            WorkBuddy、WorkBuddy AI 与 CodeBuddy Code：会话、调用与对话记录
+      zcode/                ZCode：会话库、任务与标题、调用与对话记录
   privacy/              脱敏（masking 网关中间件、redact 规则、pii 本地模型、maskrec 记录）
   mcp/                  MCP router（mcpauth OAuth 登录、coderun 代码模式）
   bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 及其终端驱动）

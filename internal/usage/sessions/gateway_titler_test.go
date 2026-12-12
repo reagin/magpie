@@ -22,7 +22,7 @@ func TestGatewayTitlerAsksOnce(t *testing.T) {
 	if n := testing.AllocsPerRun(100, func() { _ = title("pi", "ses_1") }); n != 0 {
 		t.Fatalf("a session's title with nothing recorded made %v allocations", n)
 	}
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	turn := gateway.Turn{Agent: "pi", Session: "ses_1", Time: time.Now().UTC(),

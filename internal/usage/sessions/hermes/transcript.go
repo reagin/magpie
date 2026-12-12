@@ -1,4 +1,4 @@
-package sessions
+package hermes
 
 import (
 	"context"
@@ -9,11 +9,10 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/provider"
-	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
-// hermesTranscript reads a Hermes Agent session's conversation from its
+// Transcript reads a Hermes Agent session's conversation from its
 // rows in the profile's state.db (the session's Path is the database and
 // "#" its id), as Hermes itself shows it: the rows eachMessage reads for
 // the session's counts (a rewind's dropped rows and model-only scaffolding
@@ -24,7 +23,7 @@ import (
 // Before this, Hermes's sessions had no transcript, so Show conversation,
 // search and "Learn from conversations" passed every one over (CFK on
 // Discord).
-func hermesTranscript(s store.Session, add func(bool, store.Part) bool) error {
+func Transcript(s store.Session, add func(bool, store.Part) bool) error {
 	i := strings.LastIndex(s.Path, "#")
 	if i < 0 {
 		return store.ErrNoTranscript
@@ -38,7 +37,7 @@ func hermesTranscript(s store.Session, add func(bool, store.Part) bool) error {
 		return err
 	}
 	defer db.Close()
-	h := hermes.NewDB(db)
+	h := NewDB(db)
 	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
@@ -68,14 +67,14 @@ func hermesParts(m store.HermesMessage) []store.Part {
 			out = append(out, store.Part{Role: "assistant", Kind: "thinking", Text: m.Reasoning})
 		}
 		out = append(out, hermesSaid("assistant", m.Content)...)
-		for _, t := range hermes.Tools(m.Tools) {
+		for _, t := range Tools(m.Tools) {
 			if t.Function.Name != "" {
 				out = append(out, store.Part{Role: "assistant", Kind: "tool_use", Name: t.Function.Name, Text: hermesArguments(t.Function.Arguments)})
 			}
 		}
 		return out
 	case "tool":
-		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: hermes.Text(m.Content)}}
+		return []store.Part{{Role: "tool", Kind: "tool_result", Name: m.ToolName, Text: Text(m.Content)}}
 	}
 	return nil
 }

@@ -291,3 +291,87 @@ func Prompt(content json.RawMessage) string {
 	}
 	return store.Title(text)
 }
+
+// Where takes the session's folder and id from the end of a line, while
+// they are not known, and the entrypoint from the line the folder was
+// found in: each line names both, and a file of an older Claude Code that
+// names no entrypoint isn't searched for one on every line.
+func Where(s *store.State, b []byte) {
+	if s.Cwd == "" {
+		s.Cwd = strAt(b, Cwd)
+		if s.Cwd != "" {
+			s.Entry = strAt(b, Entry)
+		}
+	}
+	if s.ID == "" {
+		s.ID = strAt(b, Session)
+	}
+}
+
+// Relocated reads the line Claude Code's /cd adds when it moves a session
+// to another folder: it moves the file into that folder's project and
+// writes {"type":"relocated","relocatedCwd":…}, while the lines before keep
+// the old cwd. The session is then the new folder's, the last move's.
+func Relocated(s *store.State, b []byte, main bool) {
+	s.Saw(store.TSAt(b, true), main)
+	if !main {
+		return
+	}
+	if c := strAt(b, RelocatedCwd); c != "" {
+		s.Cwd = c
+	}
+}
+
+// strAt is the string after the last key in b.
+func strAt(b, key []byte) string {
+	i := store.LastIndex(b, key)
+	if i < 0 {
+		return ""
+	}
+	rest := b[i+len(key)-1:]
+	for j := 1; j < len(rest); j++ {
+		switch rest[j] {
+		case '\\':
+			j++
+		case '"':
+			var v string
+			if json.Unmarshal(rest[:j+1], &v) != nil {
+				return ""
+			}
+			return v
+		}
+	}
+	return ""
+}
+
+// Tools finds Claude Code's tool blocks (type first) and decodes their
+// identity without retaining their arguments. Advancing over the whole block
+// also prevents a nested tool-shaped object in its input from being counted.
+func Tools(s *store.State, m *store.ClaudeContribution, at time.Time, b []byte) {
+	for rest := b; ; {
+		i := bytes.Index(rest, ToolUse)
+		if i < 0 {
+			return
+		}
+		var tool struct {
+			ID, Name string
+			Input    struct {
+				Skill    any
+				FilePath string `json:"file_path"`
+			}
+		}
+		end := ObjectEnd(rest[i:])
+		if end < 0 || json.Unmarshal(rest[i:i+end], &tool) != nil {
+			return
+		}
+		rest = rest[i+end:]
+		skill, _ := tool.Input.Skill.(string)
+		if tool.Name != "Skill" {
+			skill = ""
+		}
+		if tool.Name == "Read" {
+			skill = store.RoutedSkill(tool.Input.FilePath)
+		}
+		Tool(s, m, at, tool.ID, tool.Name, skill)
+	}
+}

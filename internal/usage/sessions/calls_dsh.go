@@ -27,16 +27,6 @@ import (
 // nameless local session. The provider a session's record names is kept as
 // history (Upstream), never as proof of the route.
 
-// dshCallFiles are dsh's sessions as call sources. It is dshFiles with the
-// size and time its summary reader already keeps, so a session that has not
-// changed is not read again. A subagent's file is a source of its own, as
-// WorkBuddy's subagents' are: nothing in this path reads a file's main (the
-// Sessions page's mark for a session's own file), so it is left as dshFiles
-// set it.
-func dshCallFiles() []store.File {
-	return dshFiles()
-}
-
 // readDshCalls reads a dsh session's calls. dsh only appends to a session
 // file, a line at a time or, packed, a frame of lines at a time, so a file
 // read before is read on from where that read left off, a packed one from
@@ -97,7 +87,7 @@ func readDshCalls(f store.File, old *store.CallFile) (st *store.CallFile, kept i
 			if c.Head.Version < 2 && e.Seq != nil && *e.Seq < c.Head.SeedLength {
 				return true
 			}
-			if call, ok := dshCall(st, e); ok {
+			if call, ok := dsh.Call(st, e); ok {
 				st.Calls = append(st.Calls, call)
 			}
 		}
@@ -120,51 +110,4 @@ func readDshCalls(f store.File, old *store.CallFile) (st *store.CallFile, kept i
 	}
 	st.Dsh = &c
 	return st, kept, true
-}
-
-// dshCall is an assistant/message as a call: its model, its tokens and the
-// time it was written.
-func dshCall(st *store.CallFile, e dsh.Event) (store.Call, bool) {
-	u := e.Data.Usage
-	if u == nil {
-		return store.Call{}, false
-	}
-	at := store.UnixMilli(e.Time)
-	if at.IsZero() {
-		return store.Call{}, false
-	}
-	src := e.Data.Message.Source
-	// a call dsh sent through magpie's own gateway is the gateway's record
-	// to keep, not this one's: see dsh.GatewayProvider
-	if dsh.GatewayProvider(src) {
-		return store.Call{}, false
-	}
-	// dsh names the model it was told to use, and its reply's replay state
-	// names the one the vendor answered with when the two differ. Call
-	// keeps them as Claude Code's file does: Model is what answered (the
-	// vendor's own name for it, which is what the served column reads) and
-	// Requested what was asked for. The ledger turns the two into a row's
-	// requested, sent and served models (#the usage report).
-	answered := dsh.Served(src)
-	if answered == "" {
-		answered = src.Model
-	}
-	c := store.Call{
-		Agent:     "dsh",
-		Time:      at,
-		Session:   st.Session,
-		Model:     answered,
-		Requested: src.Model,
-		Upstream:  dsh.Upstream(src),
-		Tokens: store.Tokens{
-			Input:      u.Input,
-			Output:     u.Output,
-			CacheRead:  u.CacheRead,
-			CacheWrite: u.CacheWrite,
-		},
-	}
-	if c.Tokens.Zero() {
-		return store.Call{}, false
-	}
-	return c, true
 }

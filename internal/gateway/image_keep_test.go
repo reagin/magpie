@@ -13,6 +13,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionsgateway "github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 // dsBigPNG is a picture's base64 of about n bytes, unlike any other of
@@ -34,7 +35,7 @@ func TestFileIDConversationStillShows(t *testing.T) {
 	for _, api := range []string{"chat", "responses", "anthropic"} {
 		t.Run(api, func(t *testing.T) {
 			s, u := dsSetup(t)
-			if err := sessions.SetGatewayRecording(true, false); err != nil {
+			if err := sessionsgateway.SetRecording(true, false); err != nil {
 				t.Fatal(err)
 			}
 			// three pictures, the body over promptBodyMax: within what

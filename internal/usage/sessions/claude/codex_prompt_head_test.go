@@ -1,4 +1,4 @@
-package sessions
+package claude
 
 import (
 	"encoding/json"

@@ -16,6 +16,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionsgateway "github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 func TestGatewayConversationCapture(t *testing.T) {
@@ -38,7 +39,7 @@ func TestGatewayConversationCapture(t *testing.T) {
 	if err != nil || tr.Captured != 0 {
 		t.Fatalf("default must be off: %+v %v", tr, err)
 	}
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
+	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	post("s")
@@ -58,7 +59,7 @@ func TestGatewayConversationCodexDirectRelay(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"direct answer"}]}],"usage":{"input_tokens":9,"output_tokens":2}}}`))
 	})
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
+	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	r := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"direct question"}`))
@@ -100,7 +101,7 @@ func TestGatewayConversationNeedsTheClientsSession(t *testing.T) {
 		}
 		return w
 	}
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
+	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := post("", "").Header().Get(SessionHeader); got != "" {
@@ -131,7 +132,7 @@ func TestGatewayConversationNeedsTheClientsSession(t *testing.T) {
 func TestGatewayConversationClientRequestPrefixedSession(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
+	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	const id = "request-7f3a"

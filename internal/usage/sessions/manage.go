@@ -16,7 +16,9 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
@@ -39,7 +41,7 @@ import (
 // and annotations/<id>.pbtxt, what agy's own delete removes; ysm119 on
 // Discord) and Grok Build's (a session's folder whole, and its subagents'
 // folders beside it, whose text Grok Build also copied into
-// session_search.sqlite: that index's rows go first, grokSearchRowsDrop,
+// session_search.sqlite: that index's rows go first, grok.SearchRowsDrop,
 // and a session whose row can't be taken out stays where it is; #3003).
 // agy's conversation_summaries.db and jetbox_summaries_proto.pb,
 // which it keeps open, keep the row, and agy lists no conversation whose
@@ -631,12 +633,12 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	var grokRows []grok.SearchRow
 	if agent == "grok" {
 		var err error
-		if grokRows, err = grokSearchRowsDrop(append([]string{id}, subIDs(fs, id)...)); err != nil {
+		if grokRows, err = grok.SearchRowsDrop(append([]string{id}, subIDs(fs, id)...)); err != nil {
 			return Trashed{}, err
 		}
 	}
 	// a delete that stops after that puts the rows back
-	undone := func() { grokSearchPut(grokRows) }
+	undone := func() { grok.SearchPut(grokRows) }
 	t := Trashed{Agent: agent, ID: id, Title: s.Title, Cwd: s.Cwd, Last: s.Last, Deleted: now}
 	name := now.UTC().Format("20060102T150405.000000000") + "-" + id
 	dir := filepath.Join(store.TrashDir(), agent, name)
@@ -701,7 +703,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	}
 	for _, f := range fs {
 		delete(store.Cache, f.Path)
-		ccUUIDDrop(f.Path)
+		claude.UUIDDrop(f.Path)
 	}
 	saveCache()
 	forgetSessionListings(paths)
@@ -737,7 +739,7 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 		for _, f := range fs {
 			if f.ReadOnly {
 				// an editor transcript, never the folder it is in
-				for _, p := range cursorEditorPaths(f, id) {
+				for _, p := range cursor.EditorPaths(f, id) {
 					add(p)
 				}
 				continue
@@ -747,7 +749,7 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 				cwd = st.Cwd
 			}
 		}
-		for _, p := range cursorTranscripts(cwd, id) {
+		for _, p := range cursor.Transcripts(cwd, id) {
 			add(p)
 		}
 		return out
@@ -796,7 +798,7 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 		}
 		for _, f := range fs {
 			add(dsh.SessionDir(f))
-			add(dshCacheRecord(f.M().SID))
+			add(dsh.CacheRecord(f.M().SID))
 		}
 		return out
 	}
@@ -1102,7 +1104,7 @@ func Restore(key string) (Trashed, error) {
 	}
 	// Grok Build's search finds it again
 	if t.Agent == "grok" {
-		grokSearchPut(grok.SearchKept(dir))
+		grok.SearchPut(grok.SearchKept(dir))
 	}
 	// its files count its calls again
 	if err := unkeepTrash(t.Key, t.KeptCalls); err != nil {

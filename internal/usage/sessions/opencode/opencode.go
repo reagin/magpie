@@ -253,3 +253,39 @@ func (s Files) Parts(mid string) [][]byte { return s.docs(filepath.Join("part", 
 func DefaultTitle(t string) bool {
 	return strings.HasPrefix(t, "New session - ") || strings.HasPrefix(t, "Child session - ")
 }
+
+func JSONFiles(root string) []store.File {
+	if !store.Reads("opencode") {
+		return nil
+	}
+	infos, _ := filepath.Glob(filepath.Join(root, "session", "*", "*.json"))
+	src := Files{Root: root}
+	var out []store.File
+	parent := map[string]string{}
+	for _, p := range infos {
+		b, err := os.ReadFile(p)
+		var i store.OcInfo
+		if err != nil || json.Unmarshal(b, &i) != nil || i.ID == "" {
+			continue
+		}
+		f := store.File{Agent: "opencode", Path: p, More: &store.FileMore{SID: i.ID, Oc: src}}
+		if !store.Stat(&f) {
+			continue
+		}
+		// a message's file is written again as its reply goes on
+		f.Size = 0
+		if es, err := os.ReadDir(filepath.Join(root, "message", i.ID)); err == nil {
+			for _, e := range es {
+				if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() {
+					f.Size += fi.Size()
+					if fi.ModTime().After(f.Mod.Time()) {
+						f.Mod = store.ModOf(fi.ModTime())
+					}
+				}
+			}
+		}
+		parent[i.ID] = i.ParentID
+		out = append(out, f)
+	}
+	return Roots(out, parent)
+}

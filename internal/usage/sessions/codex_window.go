@@ -32,10 +32,8 @@ type codexWindowHead struct {
 	ContentHash string
 }
 
-func codexWindowDir() string { return filepath.Join(filepath.Dir(store.CachePath()), "codex-windows") }
-
 func codexWindowPath(path string) string {
-	return filepath.Join(codexWindowDir(), hashHead(path)+".gob")
+	return filepath.Join(codex.WindowDir(), hashHead(path)+".gob")
 }
 
 type codexWindowReader struct {
@@ -146,7 +144,7 @@ func codexWindowed(f store.File, old *store.State) *store.State {
 func writeCodexWindows(files map[string]*store.State) {
 	codex.WindowsWritten.Lock()
 	defer codex.WindowsWritten.Unlock()
-	dir := codexWindowDir()
+	dir := codex.WindowDir()
 	keep := map[string]bool{}
 	written := map[string]*store.State{}
 	for path, s := range files {

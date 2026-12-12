@@ -729,3 +729,82 @@ func Prompt(text string) string {
 	}
 	return store.Title(t)
 }
+
+// Head notes the time of a line, from its start, and says whether the
+// rest of it is worth reading: from its type and its payload's, which a
+// rollout writes first, so irrelevant tool output is never searched.
+// Compactions carry usage metadata. A line laid out otherwise is read.
+func Head(s *store.State, b []byte, main bool) bool {
+	at := store.TSAt(b[:min(len(b), 256)], false)
+	if at.IsZero() {
+		at = store.TSAt(b, false)
+	}
+	s.Saw(at, main)
+	h := b[:min(len(b), 1024)]
+	top := store.TypeAfterBytes(h, store.CxType)
+	var payload []byte
+	payloadRead := false
+	getPayload := func() []byte {
+		if !payloadRead {
+			payload = store.TypeAfterBytes(h, store.CxPayload)
+			payloadRead = true
+		}
+		return payload
+	}
+	if s.Codex != nil && string(top) == "response_item" {
+		if string(getPayload()) == "message" && bytes.Contains(h, store.CxUserRole) {
+			s.Codex.Pending = 0
+		}
+	}
+	if s.Codex != nil && string(top) == "event_msg" && string(getPayload()) == "user_message" {
+		s.Codex.Pending = 0
+	}
+	switch string(top) {
+	case "":
+		return true
+	case "session_meta":
+		return s.ID == ""
+	case "turn_context", "token_usage_record", "compacted":
+		return true
+	case "event_msg", "response_item":
+	default:
+		return false
+	}
+	p := getPayload()
+	switch {
+	case len(p) == 0:
+		return true
+	case string(top) == "event_msg":
+		switch string(p) {
+		case "token_count", "task_started", "thread_settings_applied":
+			return true
+		case "user_message":
+			return s.Title == ""
+		case "sub_agent_activity":
+			return bytes.Contains(h, store.CxStartedKind)
+		}
+		return bytes.Contains(h, store.CxSubAgentActivity) && bytes.Contains(h, store.CxStartedKind)
+	case Calls[string(p)]:
+		// a tool call, named in its head
+		nameB := store.TypeAfterBytes(h, Name)
+		var name string
+		if (string(p) != "function_call" && string(p) != "custom_tool_call") || len(nameB) == 0 {
+			name = string(p)
+		} else {
+			name = string(nameB)
+		}
+		skills := SkillReads(b, name)
+		s.Tool(at, name, "")
+		for _, k := range skills {
+			s.Tool(at, "", k)
+		}
+		return string(top) == "response_item" && string(p) == "function_call" && name == "spawn_agent"
+	case string(p) == "message" && string(store.TypeAfterBytes(h, store.CxRole)) == "assistant":
+		if main {
+			s.Day(store.DateOf(at)).Replies++
+		}
+		return false
+	default:
+		return string(p) == "message" && (main || s.Title == "") && (!bytes.Contains(h, store.CxRole) || bytes.Contains(h, store.CxUserRole))
+	}
+}

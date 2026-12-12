@@ -124,7 +124,7 @@ func grokCwd(dir string) string { return filepath.Join(dir, "sessions", "%2Fwork
 func TestGrokDeleteRestore(t *testing.T) {
 	_, dir := putGrok(t)
 	cwd := grokCwd(dir)
-	index := grokSearchDB()
+	index := grok.SearchDB()
 	grokSearchMake(t, index, [][2]string{
 		{grokMain, grokWordMain}, {grokSub, grokWordSub}, {grokFork, grokWordFork},
 	})
@@ -253,7 +253,7 @@ func TestGrokDeleteLeavesTheSessionWhenItsIndexRowCantGo(t *testing.T) {
 	_, dir := putGrok(t)
 	cwd := grokCwd(dir)
 	// not a database at all: its row can't be taken out
-	if err := os.WriteFile(grokSearchDB(), []byte("not a database"), 0o644); err != nil {
+	if err := os.WriteFile(grok.SearchDB(), []byte("not a database"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	ageTree(dir)
@@ -274,7 +274,7 @@ func TestGrokDeleteLeavesTheSessionWhenItsIndexRowCantGo(t *testing.T) {
 	}
 }
 
-// grokSearchRowsDrop takes a session's row out of the index, its FTS entry
+// grok.SearchRowsDrop takes a session's row out of the index, its FTS entry
 // with it, and does nothing at all to a Grok Build that keeps no index.
 func TestGrokSearchRowsDrop(t *testing.T) {
 	home := t.TempDir()
@@ -284,13 +284,13 @@ func TestGrokSearchRowsDrop(t *testing.T) {
 	}
 
 	// no index: a Grok Build that never searched deletes as before
-	if _, err := grokSearchRowsDrop([]string{grokMain}); err != nil {
+	if _, err := grok.SearchRowsDrop([]string{grokMain}); err != nil {
 		t.Fatalf("no index: %v", err)
 	}
 
-	index := grokSearchDB()
+	index := grok.SearchDB()
 	grokSearchMake(t, index, [][2]string{{grokMain, grokWordMain}, {grokFork, grokWordFork}})
-	if _, err := grokSearchRowsDrop([]string{grokMain}); err != nil {
+	if _, err := grok.SearchRowsDrop([]string{grokMain}); err != nil {
 		t.Fatal(err)
 	}
 	if rows, found := grokSearchCount(t, index, grokMain, grokWordMain); rows != 0 || found != 0 {
@@ -300,7 +300,7 @@ func TestGrokSearchRowsDrop(t *testing.T) {
 		t.Fatalf("the other session: %d rows, %d found", rows, found)
 	}
 	// nothing of it left to take out is not an error
-	if _, err := grokSearchRowsDrop([]string{grokMain}); err != nil {
+	if _, err := grok.SearchRowsDrop([]string{grokMain}); err != nil {
 		t.Fatalf("already gone: %v", err)
 	}
 
@@ -317,7 +317,7 @@ func TestGrokSearchRowsDrop(t *testing.T) {
 	if err := os.Rename(bare, index); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := grokSearchRowsDrop([]string{grokMain}); err != nil {
+	if _, err := grok.SearchRowsDrop([]string{grokMain}); err != nil {
 		t.Fatalf("no tables: %v", err)
 	}
 }
@@ -328,7 +328,7 @@ func TestGrokSearchRowsDrop(t *testing.T) {
 func TestGrokSearchRowsComeBackWhole(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("GROK_HOME", filepath.Join(home, ".grok"))
-	index := grokSearchDB()
+	index := grok.SearchDB()
 	grokSearchMake(t, index, [][2]string{{grokMain, grokWordMain}, {grokFork, grokWordFork}})
 	db, err := sql.Open("sqlite", store.SQLiteURL(index, "_pragma=busy_timeout(2000)"))
 	if err != nil {
@@ -338,7 +338,7 @@ func TestGrokSearchRowsComeBackWhole(t *testing.T) {
 	if _, err := db.Exec(`UPDATE session_docs SET last_indexed_offset = 4242, content_hash = 'h1' WHERE session_id = ?`, grokMain); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := grokSearchRowsDrop([]string{grokMain})
+	rows, err := grok.SearchRowsDrop([]string{grokMain})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("dropped %v, %v", rows, err)
 	}
@@ -346,7 +346,7 @@ func TestGrokSearchRowsComeBackWhole(t *testing.T) {
 	if err := grok.SearchKeep(dir, rows); err != nil {
 		t.Fatal(err)
 	}
-	if err := grokSearchPut(grok.SearchKept(dir)); err != nil {
+	if err := grok.SearchPut(grok.SearchKept(dir)); err != nil {
 		t.Fatal(err)
 	}
 	var off int
@@ -361,7 +361,7 @@ func TestGrokSearchRowsComeBackWhole(t *testing.T) {
 	if _, err := db.Exec(`UPDATE session_docs SET content_hash = 'newer' WHERE session_id = ?`, grokMain); err != nil {
 		t.Fatal(err)
 	}
-	if err := grokSearchPut(grok.SearchKept(dir)); err != nil {
+	if err := grok.SearchPut(grok.SearchKept(dir)); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(`SELECT content_hash FROM session_docs WHERE session_id = ?`, grokMain).Scan(&hash); err != nil || hash != "newer" {

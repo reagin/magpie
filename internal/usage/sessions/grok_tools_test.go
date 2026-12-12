@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 )
 
 // Grok Build's tool calls and skills (MaxMooreMy on X: "grok build 的工具
@@ -84,7 +86,7 @@ func TestGrokSlashSkill(t *testing.T) {
 		"/frontend/x":           "",
 		"/nonexistentzz say ok": "",
 	} {
-		if got := grokSlashSkill(cwd, text); got != want {
+		if got := grok.SlashSkill(cwd, text); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}

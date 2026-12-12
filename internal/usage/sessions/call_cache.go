@@ -22,9 +22,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/droid"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -284,8 +289,8 @@ var wholeCallReaders = map[string]func(store.File) (*store.CallFile, bool){
 	"minimax-code": readMiniMaxCalls,
 	"agy":          readAgyCalls,         // #2097
 	"antigravity":  readAntigravityCalls, // #2190
-	"devin":        readDevinCalls,       // aohan0905 on X
-	"droid":        readDroidCalls,       // _meouwu on X
+	"devin":        devin.ReadCalls,      // aohan0905 on X
+	"droid":        droid.ReadCalls,      // _meouwu on X
 }
 
 // resumeCallReaders read an agent's calls from a file only appended to that
@@ -316,16 +321,16 @@ type lineCallReader struct {
 // lineCallReaders are the agents in callSources, beside callFiles' own,
 // whose calls are each one line of a file only appended to.
 var lineCallReaders = map[string]lineCallReader{
-	"kimi":         {kimiCallsBegin, kimiCallLine, nil},           // #1607
+	"kimi":         {kimi.CallsBegin, kimi.CallLine, nil},         // #1607
 	"pi":           {pi.CallsBegin, readPiCallLine, pi.CallsKept}, // #1951
 	"raft":         {pi.CallsBegin, readPiCallLine, pi.CallsKept},
 	"cindy":        {pi.CallsBegin, readPiCallLine, pi.CallsKept},
 	"stepcode":     {pi.CallsBegin, readPiCallLine, stepcodeCallsKept},
 	"omp":          {pi.CallsBegin, readPiCallLine, pi.CallsKept},
-	"grok":         {grokCallsBegin, grokCallLine, grokCallsKept}, // #4423
-	"workbuddy":    {buddyCallsBegin, buddyCallLine, buddyCallsKept},
-	"workbuddy-ai": {buddyCallsBegin, buddyCallLine, buddyCallsKept},
-	"codebuddy":    {buddyCallsBegin, buddyCallLine, buddyCallsKept},
+	"grok":         {grok.CallsBegin, grok.CallLine, grok.CallsKept}, // #4423
+	"workbuddy":    {workbuddy.BuddyCallsBegin, buddyCallLine, workbuddy.BuddyCallsKept},
+	"workbuddy-ai": {workbuddy.BuddyCallsBegin, buddyCallLine, workbuddy.BuddyCallsKept},
+	"codebuddy":    {workbuddy.BuddyCallsBegin, buddyCallLine, workbuddy.BuddyCallsKept},
 }
 
 // callLock is the lock a file's calls are read under, so that two readers

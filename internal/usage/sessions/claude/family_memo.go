@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"os"
 	"path/filepath"
 	"slices"
@@ -158,3 +159,44 @@ func RestKey(copyPath string, m *RestOf) string {
 	return copyPath + "\x00" + m.Keeper + "\x00" + strconv.FormatInt(m.Size, 10) + "\x00" +
 		strconv.FormatInt(m.Mod, 10) + "\x00" + strconv.FormatInt(m.Ksize, 10) + "\x00" + strconv.FormatInt(m.Kmod, 10)
 }
+
+func ccFamiliesPath() string {
+	return filepath.Join(filepath.Dir(store.CachePath()), "cc-families.json")
+}
+
+// FamiliesLoad reads what was kept, once for each place it is kept in.
+// A file that can't be read or parsed is nothing kept: the groups are
+// judged by reading their files, as they were before.
+func FamiliesLoad() {
+	p := ccFamiliesPath()
+	if Families.Path == p && Families.Groups != nil {
+		return
+	}
+	Families.Path, Families.Groups, Families.Dirty = p, map[string]*FamilyOut{}, false
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var f FamilyFile
+	if json.Unmarshal(b, &f) != nil || f.Version != FamilyVersion || f.Groups == nil {
+		return
+	}
+	Families.Groups = f.Groups
+}
+
+// FamiliesForget lets what was read of the kept groups and rests go,
+// as a new start has none of it; what is on disk stays. Under mu.
+func FamiliesForget() {
+	FamilyWrites.Wait()
+	RestWrites.Wait()
+	Families.Path, Families.Groups, Families.Dirty = "", nil, false
+	RestKept.Path, RestKept.Dirty = "", false
+	clear(RestMemo)
+	UUIDWait()
+	RestIDWrites.Wait()
+	clear(UUIDMemo)
+	clear(UUIDDirty)
+	UUIDPruned = ""
+}
+
+func RestPath() string { return filepath.Join(filepath.Dir(store.CachePath()), "cc-rest.json") }

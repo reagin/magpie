@@ -68,7 +68,7 @@ func gone(path string) bool {
 // session's text in the trash. Its title and transcript read back.
 func TestGatewayKeptForEverNeverPruned(t *testing.T) {
 	gatewayHome(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	gatewayKeep(t, -1, -1)
@@ -84,7 +84,7 @@ func TestGatewayKeptForEverNeverPruned(t *testing.T) {
 		gatewayFile(t, now.Add(-2*time.Hour), "big1", gateway.SessionMax/2+1),
 		gatewayFile(t, now.Add(-time.Hour), "big2", gateway.SessionMax/2+1),
 	}
-	if err := PruneGatewayConversations(now); err != nil {
+	if err := gateway.PruneConversations(now); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range big {
@@ -99,7 +99,7 @@ func TestGatewayKeptForEverNeverPruned(t *testing.T) {
 	if got := GatewayTitle("pi", "old"); got != "Plan the migration" {
 		t.Errorf("kept for ever, the title read is %q", got)
 	}
-	if paths, _ := gatewayTrashFiles(); len(paths) == 0 {
+	if paths, _ := gateway.TrashFiles(); len(paths) == 0 {
 		t.Error("kept for ever, a deleted session's text expired in the trash")
 	}
 }
@@ -108,13 +108,13 @@ func TestGatewayKeptForEverNeverPruned(t *testing.T) {
 // kept by the pruning, as it wasn't at 7.
 func TestGatewayKeepRaisedKeepsOlder(t *testing.T) {
 	gatewayHome(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	gatewayKeep(t, 30, 0)
 	now := time.Now()
 	gatewaySay(t, "s", now.Add(-20*24*time.Hour), "Twenty days ago")
-	if err := PruneGatewayConversations(now); err != nil {
+	if err := gateway.PruneConversations(now); err != nil {
 		t.Fatal(err)
 	}
 	if tr, err := GatewayTranscript("pi", "s"); err != nil || tr.Captured != 1 {
@@ -124,7 +124,7 @@ func TestGatewayKeepRaisedKeepsOlder(t *testing.T) {
 		t.Errorf("kept 30 days, the title read is %q", got)
 	}
 	// and 40 days on, it is gone
-	if err := PruneGatewayConversations(now.Add(20 * 24 * time.Hour)); err != nil {
+	if err := gateway.PruneConversations(now.Add(20 * 24 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if paths, _ := filepath.Glob(filepath.Join(gateway.Dir(), "*", gateway.Identity("pi", "s"))); len(paths) != 0 {
@@ -137,7 +137,7 @@ func TestGatewayKeepRaisedKeepsOlder(t *testing.T) {
 // newer one. What is still in the limits reads back.
 func TestGatewayKeepLoweredPrunes(t *testing.T) {
 	gatewayHome(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -149,7 +149,7 @@ func TestGatewayKeepLoweredPrunes(t *testing.T) {
 		gatewayFile(t, now.Add(-time.Hour), "c", 300<<10),
 	}
 	// under the defaults all of it stays
-	if err := PruneGatewayConversations(now); err != nil {
+	if err := gateway.PruneConversations(now); err != nil {
 		t.Fatal(err)
 	}
 	if tr, _ := GatewayTranscript("pi", "s"); tr.Captured != 2 {
@@ -160,7 +160,7 @@ func TestGatewayKeepLoweredPrunes(t *testing.T) {
 	if tr, _ := GatewayTranscript("pi", "s"); tr.Captured != 1 {
 		t.Fatalf("lowered to a day, %d turns read before pruning", tr.Captured)
 	}
-	if err := PruneGatewayConversations(now); err != nil {
+	if err := gateway.PruneConversations(now); err != nil {
 		t.Fatal(err)
 	}
 	if paths, _ := filepath.Glob(filepath.Join(gateway.Dir(), now.Add(-3*24*time.Hour).UTC().Format(time.DateOnly), "*")); len(paths) != 0 {
@@ -181,7 +181,7 @@ func TestGatewayKeepLoweredPrunes(t *testing.T) {
 // it either: the hourly pruning would remove the whole of it.
 func TestGatewayKeepLimitsOneSession(t *testing.T) {
 	gatewayHome(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	gatewayKeep(t, 0, 1)

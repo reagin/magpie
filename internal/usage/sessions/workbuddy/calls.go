@@ -131,3 +131,25 @@ func parseBuddyModels(b []byte) map[string]bool {
 	}
 	return ids
 }
+
+func BuddyCallsBegin(st *store.CallFile, f store.File) {
+	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
+	sum, ids := BuddyGatewayIDs(BuddyDir(f.Agent))
+	st.Buddy = &store.BuddyCallCarry{ModelsStamp: sum, Gateway: ids}
+}
+
+func BuddyCallsKept(st *store.CallFile) bool {
+	if st.Buddy == nil {
+		return false
+	}
+	sum, _ := BuddyGatewayIDs(BuddyDir(st.Agent))
+	return st.Buddy.ModelsStamp == sum
+}
+
+// BuddyGatewayCall is buddyGateway for a usage line of the read st is in.
+func BuddyGatewayCall(st *store.CallFile, id string) bool {
+	if st.Buddy.Gateway == nil {
+		_, st.Buddy.Gateway = BuddyGatewayIDs(BuddyDir(st.Agent))
+	}
+	return BuddyGatewayIn(st.Buddy.Gateway, id)
+}

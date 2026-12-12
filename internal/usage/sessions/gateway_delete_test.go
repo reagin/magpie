@@ -17,7 +17,7 @@ import (
 // and leaves the note, so Restore still lists the session again.
 func TestGatewayDeleteTrashExpires(t *testing.T) {
 	gatewayHome(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -41,7 +41,7 @@ func TestGatewayDeleteTrashExpires(t *testing.T) {
 	if !gateway.Hidden()("claude", "s1", recent) || gateway.Hidden()("claude", "s1", now) {
 		t.Fatal("hidden up to its last request, and not after")
 	}
-	if err := PruneGatewayConversations(now); err != nil {
+	if err := gateway.PruneConversations(now); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(store.TrashDir(), "gateway", filepath.Base(tr.Key))
@@ -67,7 +67,7 @@ func TestGatewayDeleteTrashExpires(t *testing.T) {
 // up to its last request.
 func TestGatewayPurgeKeepsItHidden(t *testing.T) {
 	gatewayHome(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	last := time.Now().Add(-time.Hour)
@@ -81,7 +81,7 @@ func TestGatewayPurgeKeepsItHidden(t *testing.T) {
 	if err := Purge(tr.Key); err != nil {
 		t.Fatal(err)
 	}
-	if files, _ := gatewayTrashFiles(); len(files) != 0 || HasGatewayConversations() {
+	if files, _ := gateway.TrashFiles(); len(files) != 0 || gateway.HasConversations() {
 		t.Fatal("purged text still kept")
 	}
 	if !gateway.Hidden()("claude", "s2", last) {

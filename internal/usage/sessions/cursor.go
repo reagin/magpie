@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
@@ -35,18 +34,6 @@ import (
 // requests go to Cursor's servers only, which keep what they cost, so a
 // chat here says nothing of tokens. `cursor-agent --resume <id>` picks one
 // up again, in its folder: the chats are looked up by it.
-
-// cursorTranscripts are the transcripts Cursor writes of a chat, from its
-// store, under projects/<the cwd made a slug>/agent-transcripts/: <id>/
-// (its own and its subagents'), and <id>.jsonl and <id>.txt of older builds.
-func cursorTranscripts(cwd, id string) []string {
-	slug := strings.Trim(cursor.SlugBad.ReplaceAllString(cwd, "-"), "-")
-	if slug == "" || !store.SafeID.MatchString(id) {
-		return nil
-	}
-	dir := filepath.Join(cursor.DataDir(), "projects", slug, "agent-transcripts")
-	return []string{filepath.Join(dir, id), filepath.Join(dir, id+".jsonl"), filepath.Join(dir, id+".txt")}
-}
 
 // cursorParentOf is the chat a subagent's chat ran under, "" for one of the
 // user's own. A meta.json that says it isn't a subagent's is taken at its

@@ -112,7 +112,7 @@ func TestPortCodexRollouts(t *testing.T) {
 			home, path := portHome(t, lines, zst)
 			before, _ := os.Stat(path)
 
-			res, err := PortCodexRollouts(context.Background(), home)
+			res, err := codex.PortRollouts(context.Background(), home)
 			if err != nil || !res.Done || len(res.Rewritten) != 1 || len(res.Held) != 0 {
 				t.Fatalf("pass: %+v, %v", res, err)
 			}
@@ -171,7 +171,7 @@ func TestPortCodexRollouts(t *testing.T) {
 				}
 			}
 			// a second pass has nothing to do
-			if res, err := PortCodexRollouts(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
+			if res, err := codex.PortRollouts(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
 				t.Errorf("second pass: %+v, %v", res, err)
 			}
 		})
@@ -191,7 +191,7 @@ func TestPortCodexRolloutsOnlyReadsWhatHasNothingToChange(t *testing.T) {
 			home, path := portHome(t, lines, zst)
 			before, _ := os.ReadFile(path)
 			was := codex.RolloutWrites.Load()
-			res, err := PortCodexRollouts(context.Background(), home)
+			res, err := codex.PortRollouts(context.Background(), home)
 			if err != nil || !res.Done || len(res.Rewritten) != 0 {
 				t.Fatalf("pass: %+v, %v", res, err)
 			}
@@ -204,7 +204,7 @@ func TestPortCodexRolloutsOnlyReadsWhatHasNothingToChange(t *testing.T) {
 
 			lines = []string{all[0], all[1], long, all[2], all[6]}
 			home, path = portHome(t, lines, zst)
-			res, err = PortCodexRollouts(context.Background(), home)
+			res, err = codex.PortRollouts(context.Background(), home)
 			if err != nil || len(res.Rewritten) != 1 {
 				t.Fatalf("pass: %+v, %v", res, err)
 			}
@@ -236,7 +236,7 @@ func TestPortCodexRolloutsLeavesAnOpenThread(t *testing.T) {
 	// has it open for hours (plugins#1747)
 	was := codex.RolloutWrites.Load()
 	for pass := range 2 {
-		res, err := PortCodexRollouts(context.Background(), home)
+		res, err := codex.PortRollouts(context.Background(), home)
 		if err != nil || len(res.Held) != 1 || len(res.Rewritten) != 0 {
 			t.Fatalf("pass %d with the thread open: %+v, %v", pass, res, err)
 		}
@@ -252,7 +252,7 @@ func TestPortCodexRolloutsLeavesAnOpenThread(t *testing.T) {
 	}
 	filelock.Unlock(lf)
 	// the pass after looks again at what it left, though its time is old
-	res, err := PortCodexRollouts(context.Background(), home)
+	res, err := codex.PortRollouts(context.Background(), home)
 	if err != nil || len(res.Rewritten) != 1 {
 		t.Fatalf("pass after: %+v, %v", res, err)
 	}
@@ -260,7 +260,7 @@ func TestPortCodexRolloutsLeavesAnOpenThread(t *testing.T) {
 	home2, path2 := portHome(t, lines, false)
 	os.Remove(filepath.Join(home2, "thread-writer-locks"))
 	orig2, _ := os.ReadFile(path2)
-	if res, err := PortCodexRollouts(context.Background(), home2); err != nil || len(res.Rewritten) != 0 {
+	if res, err := codex.PortRollouts(context.Background(), home2); err != nil || len(res.Rewritten) != 0 {
 		t.Fatalf("no writer locks: %+v, %v", res, err)
 	}
 	if b, _ := os.ReadFile(path2); !bytes.Equal(b, orig2) {
@@ -363,7 +363,7 @@ func TestPortCodexRolloutsKeepsBytePlaces(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			res, err := PortCodexRollouts(context.Background(), home)
+			res, err := codex.PortRollouts(context.Background(), home)
 			if err != nil || len(res.Rewritten) != 1 || res.Rewritten[0] != path {
 				t.Fatalf("pass: %+v, %v", res, err)
 			}
@@ -407,7 +407,7 @@ func TestPortCodexRolloutsLongerLine(t *testing.T) {
 			lines[0] = strings.Replace(lines[0], `"model_provider":"openai"`, `"model_provider":"openai","history_mode":"paginated"`, 1)
 			home, path := portHome(t, lines, false)
 			before := lineEnds(t, path)
-			if _, err := PortCodexRollouts(context.Background(), home); err != nil {
+			if _, err := codex.PortRollouts(context.Background(), home); err != nil {
 				t.Fatal(err)
 			}
 			if after := lineEnds(t, path); !reflect.DeepEqual(after, before) {
@@ -470,7 +470,7 @@ func TestPortCodexRolloutsDropsRetiredFromHistory(t *testing.T) {
 	}
 	home, path := portHome(t, lines, false)
 	ends := lineEnds(t, path)
-	if _, err := PortCodexRollouts(context.Background(), home); err != nil {
+	if _, err := codex.PortRollouts(context.Background(), home); err != nil {
 		t.Fatal(err)
 	}
 	got := readRollout(t, path)
@@ -509,7 +509,7 @@ func TestPortCodexRolloutsRefitsOnce(t *testing.T) {
 	if err := os.WriteFile(codex.PortPath(), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := PortCodexRollouts(context.Background(), home)
+	res, err := codex.PortRollouts(context.Background(), home)
 	if err != nil || len(res.Rewritten) != 1 {
 		t.Fatalf("pass: %+v, %v", res, err)
 	}
@@ -522,7 +522,7 @@ func TestPortCodexRolloutsRefitsOnce(t *testing.T) {
 	os.WriteFile(path, b2, 0o640)
 	old := time.Now().Add(-time.Hour)
 	os.Chtimes(path, old, old)
-	if res, err := PortCodexRollouts(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
+	if res, err := codex.PortRollouts(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
 		t.Errorf("second pass: %+v, %v", res, err)
 	}
 }
@@ -556,7 +556,7 @@ func TestPortCodexRolloutsRepairsForks(t *testing.T) {
 	was, _ := os.ReadFile(broken)
 	rightWas, _ := os.ReadFile(right)
 
-	res, err := PortCodexRollouts(context.Background(), home)
+	res, err := codex.PortRollouts(context.Background(), home)
 	if err != nil || len(res.Repaired) != 1 || res.Repaired[0] != broken {
 		t.Fatalf("pass: %+v, %v", res, err)
 	}
@@ -573,7 +573,7 @@ func TestPortCodexRolloutsRepairsForks(t *testing.T) {
 	}
 	// looked at once
 	os.WriteFile(broken, was, 0o600)
-	if res, err := PortCodexRollouts(context.Background(), home); err != nil || len(res.Repaired) != 0 {
+	if res, err := codex.PortRollouts(context.Background(), home); err != nil || len(res.Repaired) != 0 {
 		t.Fatalf("second pass: %+v, %v", res, err)
 	}
 }
@@ -620,7 +620,7 @@ func TestPortCodexRolloutsLeftRetiresUnsealedReasoning(t *testing.T) {
 
 			// through magpie: magpie's unsealed reasoning stays; Claude's
 			// block goes as before
-			if _, err := PortCodexRollouts(context.Background(), home); err != nil {
+			if _, err := codex.PortRollouts(context.Background(), home); err != nil {
 				t.Fatal(err)
 			}
 			got := readRollout(t, path)
@@ -628,7 +628,7 @@ func TestPortCodexRolloutsLeftRetiresUnsealedReasoning(t *testing.T) {
 				t.Fatalf("written while Codex goes through magpie:\n%s\n%s", got[2], got[4])
 			}
 
-			res, err := PortCodexRolloutsLeft(context.Background(), home)
+			res, err := codex.PortRolloutsLeft(context.Background(), home)
 			if err != nil || !res.Done || len(res.Rewritten) != 1 {
 				t.Fatalf("left pass: %+v, %v", res, err)
 			}
@@ -671,7 +671,7 @@ func TestPortCodexRolloutsLeftRetiresUnsealedReasoning(t *testing.T) {
 			if !cxAnswerItem([]byte(got[2])) {
 				t.Error("cxAnswerItem doesn't take magpie_reasoning")
 			}
-			if res, err := PortCodexRolloutsLeft(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
+			if res, err := codex.PortRolloutsLeft(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
 				t.Errorf("second left pass: %+v, %v", res, err)
 			}
 		})
@@ -680,7 +680,7 @@ func TestPortCodexRolloutsLeftRetiresUnsealedReasoning(t *testing.T) {
 		own := append([]string{strings.Replace(lines[0], `"model_provider":"openai"`, `"model_provider":"openrouter"`, 1)}, lines[1:7]...)
 		home, path := portHome(t, own, false)
 		orig, _ := os.ReadFile(path)
-		if res, err := PortCodexRolloutsLeft(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
+		if res, err := codex.PortRolloutsLeft(context.Background(), home); err != nil || len(res.Rewritten) != 0 {
 			t.Fatalf("left pass: %+v, %v", res, err)
 		}
 		if b, _ := os.ReadFile(path); !bytes.Equal(b, orig) {
@@ -695,11 +695,11 @@ func TestPortCodexRolloutsLeftKeepsItsOwnState(t *testing.T) {
 	line := `{"timestamp":"2026-10-30T07:05:40.551Z","type":"response_item","payload":{"type":"reasoning","id":"rs_18b3f2a9c1d2e3f40000002a","summary":[],"encrypted_content":null}}`
 	home, path := portHome(t, []string{line}, false)
 	for i := 0; i < 2; i++ {
-		if _, err := PortCodexRollouts(context.Background(), home); err != nil {
+		if _, err := codex.PortRollouts(context.Background(), home); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if res, err := PortCodexRolloutsLeft(context.Background(), home); err != nil || len(res.Rewritten) != 1 {
+	if res, err := codex.PortRolloutsLeft(context.Background(), home); err != nil || len(res.Rewritten) != 1 {
 		t.Fatalf("left pass after two others: %+v, %v", res, err)
 	}
 	if got := readRollout(t, path); !strings.Contains(got[0], `"magpie_reasoning"`) {

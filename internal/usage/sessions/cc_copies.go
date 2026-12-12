@@ -105,7 +105,7 @@ func ccFamily(files []store.File) (copies, branches map[string]string) {
 	}
 	var out map[string]string
 	used := map[string]bool{}
-	ccFamiliesLoad()
+	claude.FamiliesLoad()
 	for _, g := range groups {
 		if len(g) < 2 {
 			continue
@@ -218,13 +218,13 @@ func ccFamily(files []store.File) (copies, branches map[string]string) {
 		}
 	}
 	claude.FamiliesSave()
-	ccUUIDSave()
-	ccUUIDPrune()
+	claude.UUIDSave()
+	claude.UUIDPrune()
 	// a file judged here that no longer starts like another lets its
 	// uuids go; another caller's files are left as they are
 	for _, o := range all {
 		if !used[o.F.Path] {
-			delete(ccUUIDMemo, o.F.Path)
+			delete(claude.UUIDMemo, o.F.Path)
 		}
 	}
 	return out, branches
@@ -246,25 +246,12 @@ func headFirst(a, b claude.One, holds func(claude.One, string) bool) bool {
 	return a.F.Key < b.F.Key
 }
 
-// ccUUIDMemo is each file's message uuids as ccUUIDsOf read them, kept
-// while the file is one of a pair that start alike. Under mu.
-var ccUUIDMemo = map[string]*ccUUIDs{}
-
-type ccUUIDs struct {
-	size, mod, off int64
-	set            store.UUIDSet
-	hash           store.Digest // store.PrefixHash of the file up to off
-	// forked is the session its messages say they were copied from
-	// (forkedFrom, which /branch writes on each), "" for none
-	forked string
-}
-
 // ccForkedFrom is the session /branch copied f's conversation from, as
 // its messages name it; "" when they name none (--fork-session doesn't).
 func ccForkedFrom(f store.File) string {
 	ccUUIDsOf(f)
-	if m := ccUUIDMemo[f.Path]; m != nil {
-		return m.forked
+	if m := claude.UUIDMemo[f.Path]; m != nil {
+		return m.Forked
 	}
 	return ""
 }
@@ -272,40 +259,40 @@ func ccForkedFrom(f store.File) string {
 // ccUUIDsOf is the uuids of the messages in f, read on from where the last
 // read stopped while the file only grew.
 func ccUUIDsOf(f store.File) store.UUIDSet {
-	m := ccUUIDMemo[f.Path]
+	m := claude.UUIDMemo[f.Path]
 	if m == nil {
 		// what an earlier start read of it, read on from there
-		if m = ccUUIDKept(f); m != nil {
-			ccUUIDMemo[f.Path] = m
+		if m = claude.UUIDKept(f); m != nil {
+			claude.UUIDMemo[f.Path] = m
 		}
 	}
-	if m == nil || f.Size < m.size || f.Size == m.size && f.Mod.UnixNano() != m.mod {
-		m = &ccUUIDs{set: store.UUIDSet{}}
-		ccUUIDMemo[f.Path] = m
+	if m == nil || f.Size < m.Size || f.Size == m.Size && f.Mod.UnixNano() != m.Mod {
+		m = &claude.UUIDs{Set: store.UUIDSet{}}
+		claude.UUIDMemo[f.Path] = m
 	}
-	if m.size == f.Size && m.mod == f.Mod.UnixNano() {
-		return m.set
+	if m.Size == f.Size && m.Mod == f.Mod.UnixNano() {
+		return m.Set
 	}
-	off, err := store.ScanThin(f.Path, m.off, nil, thinClaude, func(b []byte, _, _ int64) bool {
+	off, err := store.ScanThin(f.Path, m.Off, nil, thinClaude, func(b []byte, _, _ int64) bool {
 		if !bytes.Contains(b, claude.User) && !bytes.Contains(b, claude.Assistant) {
 			return true
 		}
 		r := gjson.GetManyBytes(b, "type", "uuid")
 		if t := r[0].String(); (t == "user" || t == "assistant") && r[1].Type == gjson.String {
-			m.set.Add(r[1].Str)
-			if m.forked == "" && bytes.Contains(b, claude.Forked) {
-				m.forked = gjson.GetBytes(b, "forkedFrom.sessionId").String()
+			m.Set.Add(r[1].Str)
+			if m.Forked == "" && bytes.Contains(b, claude.Forked) {
+				m.Forked = gjson.GetBytes(b, "forkedFrom.sessionId").String()
 			}
 		}
 		return true
 	})
 	if err == nil {
-		m.off = off
-		m.hash = store.PrefixHash(f.Path, off)
+		m.Off = off
+		m.Hash = store.PrefixHash(f.Path, off)
 		claude.UUIDDirty[f.Path] = true
 	}
-	m.size, m.mod = f.Size, f.Mod.UnixNano()
-	return m.set
+	m.Size, m.Mod = f.Size, f.Mod.UnixNano()
+	return m.Set
 }
 
 // copiesByKeeper is the ids of the copies kept in each session, by its key.

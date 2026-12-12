@@ -216,7 +216,7 @@ func BuildHost(p provider.Provider) string {
 }
 
 // FailedAsText are the plugins whose vendor has no failed mark on a tool
-// result: the built-in said it in the text, "Error: " first (devin.go,
+// result: the built-in said it in the text, "Error: " first (usage/sessions/devin/devin.go,
 // qoder.go), and so the chat request to the plugin says it there too.
 var FailedAsText = map[string]bool{"devin": true, "qoder": true, "qoder-cn": true}
 

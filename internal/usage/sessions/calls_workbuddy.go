@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"strings"
 
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
@@ -24,7 +24,7 @@ import (
 
 // workbuddyCallFiles are WorkBuddy's sessions as call sources. The subagent
 // files under a session's subagents/ are its own calls to keep, as dsh's are
-// (dshCallFiles): a call carries its id whatever file it was written in.
+// (dsh.CallFiles): a call carries its id whatever file it was written in.
 // Nothing in this path reads a file's main — that is the Sessions page's own
 // mark for a session's file rather than a subagent's — so it is left as
 // workbuddyFiles set it.
@@ -39,28 +39,6 @@ func workbuddyCallFiles() []store.File {
 // WorkBuddy's are, from its own folder.
 func codebuddyCallFiles() []store.File {
 	return codebuddyFiles()
-}
-
-func buddyCallsBegin(st *store.CallFile, f store.File) {
-	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
-	sum, ids := workbuddy.BuddyGatewayIDs(workbuddy.BuddyDir(f.Agent))
-	st.Buddy = &store.BuddyCallCarry{ModelsStamp: sum, Gateway: ids}
-}
-
-func buddyCallsKept(st *store.CallFile) bool {
-	if st.Buddy == nil {
-		return false
-	}
-	sum, _ := workbuddy.BuddyGatewayIDs(workbuddy.BuddyDir(st.Agent))
-	return st.Buddy.ModelsStamp == sum
-}
-
-// buddyGatewayCall is buddyGateway for a usage line of the read st is in.
-func buddyGatewayCall(st *store.CallFile, id string) bool {
-	if st.Buddy.Gateway == nil {
-		_, st.Buddy.Gateway = workbuddy.BuddyGatewayIDs(workbuddy.BuddyDir(st.Agent))
-	}
-	return workbuddy.BuddyGatewayIn(st.Buddy.Gateway, id)
 }
 
 // buddyCallLine reads WorkBuddy's or CodeBuddy Code's usage lines, which repeat
@@ -100,14 +78,14 @@ func buddyCallLine(st *store.CallFile, b []byte) {
 func workbuddyCall(st *store.CallFile, l workbuddy.Line, b []byte) (store.Call, bool) {
 	// a call made to magpie's gateway is the gateway's record to keep, not
 	// this one's: see workbuddy.Gateway
-	if buddyGatewayCall(st, l.ProviderData.RequestModel) {
+	if workbuddy.BuddyGatewayCall(st, l.ProviderData.RequestModel) {
 		return store.Call{}, false
 	}
 	u := l.ProviderData.Usage
 	if u == nil {
 		return store.Call{}, false
 	}
-	t := numTS(b)
+	t := grok.NumTS(b)
 	if t.IsZero() {
 		return store.Call{}, false
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionsgateway "github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 // WorkBuddy 5.8.2's bundled ModelProvider sends the session as
@@ -84,7 +85,7 @@ func TestWorkBuddySessionThroughGateway(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
+	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	s := New()

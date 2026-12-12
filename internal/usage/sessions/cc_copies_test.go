@@ -505,13 +505,13 @@ func TestClaudeBranchRestKeptAcrossStarts(t *testing.T) {
 	for start := range 2 {
 		Reset()
 		store.Mu.Lock()
-		clear(ccUUIDMemo)
+		clear(claude.UUIDMemo)
 		store.Mu.Unlock()
 		if days, sessions := ccStatTokens(t); days.Input != 80 || sessions.Input != 80 {
 			t.Errorf("start %d: tokens in = %d (days), %d (sessions); want 80", start, days.Input, sessions.Input)
 		}
 		store.Mu.Lock()
-		read := len(ccUUIDMemo)
+		read := len(claude.UUIDMemo)
 		store.Mu.Unlock()
 		if read != 0 {
 			t.Errorf("start %d read the uuids of %d files", start, read)
@@ -595,8 +595,8 @@ func TestClaudeBranchNamesItsSession(t *testing.T) {
 // start after one that judged it reads none of their uuids again, and a
 // file of it that changed has it judged again (#2278).
 func TestClaudeFamilyKeptAcrossStarts(t *testing.T) {
-	claude, _ := setup(t)
-	ccForkFixture(t, claude,
+	ccFile, _ := setup(t)
+	ccForkFixture(t, ccFile,
 		[2]string{"original.jsonl", ccOriginal},
 		[2]string{"original.jsonl", ccCopyIDs[0]},
 		[2]string{"fork-on.jsonl", ccForkOn})
@@ -605,13 +605,13 @@ func TestClaudeFamilyKeptAcrossStarts(t *testing.T) {
 	}
 	Reset()
 	store.Mu.Lock()
-	clear(ccUUIDMemo)
+	clear(claude.UUIDMemo)
 	store.Mu.Unlock()
 	if got := ccRows("claude"); !slices.Equal(got, []string{ccForkOn}) {
 		t.Fatalf("after a start, rows = %v, want the fork only", got)
 	}
 	store.Mu.Lock()
-	read := len(ccUUIDMemo)
+	read := len(claude.UUIDMemo)
 	store.Mu.Unlock()
 	if read != 0 {
 		t.Errorf("a start read the uuids of %d files of a group judged before", read)
@@ -621,7 +621,7 @@ func TestClaudeFamilyKeptAcrossStarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := filepath.Join(claude, "projects", "-w-proj", ccCopyIDs[0]+".jsonl")
+	p := filepath.Join(ccFile, "projects", "-w-proj", ccCopyIDs[0]+".jsonl")
 	if err := os.WriteFile(p, []byte(strings.ReplaceAll(string(b), ccForkOther, ccCopyIDs[0])), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -823,23 +823,23 @@ func ccKeeperTurn(t *testing.T, p, session string, n int) {
 // still its start: a file written over, longer than before, is read
 // again from its start.
 func TestClaudeKeptUUIDsOfAFileWrittenOver(t *testing.T) {
-	claude, _ := setup(t)
-	ccForkFixture(t, claude,
+	ccFile, _ := setup(t)
+	ccForkFixture(t, ccFile,
 		[2]string{"original.jsonl", ccOriginal},
 		[2]string{"original.jsonl", ccCopyIDs[0]},
 		[2]string{"fork-on.jsonl", ccForkOn})
 	ccRows("claude")
 	Reset()
-	p := filepath.Join(claude, "projects", "-w-proj", ccForkOn+".jsonl")
+	p := filepath.Join(ccFile, "projects", "-w-proj", ccForkOn+".jsonl")
 	fi, err := os.Stat(p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := store.File{Path: p, Size: fi.Size(), Mod: store.ModOf(fi.ModTime())}
 	store.Mu.Lock()
-	kept := ccUUIDKept(f)
+	kept := claude.UUIDKept(f)
 	store.Mu.Unlock()
-	if kept == nil || len(kept.set) == 0 {
+	if kept == nil || len(kept.Set) == 0 {
 		t.Fatal("no uuids kept of the fork after a start")
 	}
 	b, err := os.ReadFile(p)
@@ -858,7 +858,7 @@ func TestClaudeKeptUUIDsOfAFileWrittenOver(t *testing.T) {
 	}
 	f = store.File{Path: p, Size: fi.Size(), Mod: store.ModOf(fi.ModTime())}
 	store.Mu.Lock()
-	kept = ccUUIDKept(f)
+	kept = claude.UUIDKept(f)
 	store.Mu.Unlock()
 	if kept != nil {
 		t.Error("the uuids kept of a file written over still stand")
@@ -913,12 +913,12 @@ func TestClaudeKeeperTurnTheBranchHeldAfterAStart(t *testing.T) {
 
 // The kept uuids and rest ids read back as they were written.
 func TestClaudeKeptUUIDsRoundTrip(t *testing.T) {
-	m := &ccUUIDs{size: 1 << 33, mod: -5, off: 77, forked: "s", set: store.UUIDSet{}, hash: store.Digest{1, 2}}
-	m.set.Add("0c0c0c0c-0000-4000-8000-000000000001")
-	m.set.Add("not-a-uuid")
-	path, got, err := decodeUUIDs(encodeUUIDs(`C:\x\y.jsonl`, m))
-	if err != nil || path != `C:\x\y.jsonl` || got.size != m.size || got.mod != m.mod || got.off != m.off ||
-		got.forked != m.forked || got.hash != m.hash || !maps.Equal(got.set, m.set) {
+	m := &claude.UUIDs{Size: 1 << 33, Mod: -5, Off: 77, Forked: "s", Set: store.UUIDSet{}, Hash: store.Digest{1, 2}}
+	m.Set.Add("0c0c0c0c-0000-4000-8000-000000000001")
+	m.Set.Add("not-a-uuid")
+	path, got, err := claude.DecodeUUIDs(claude.EncodeUUIDs(`C:\x\y.jsonl`, m))
+	if err != nil || path != `C:\x\y.jsonl` || got.Size != m.Size || got.Mod != m.Mod || got.Off != m.Off ||
+		got.Forked != m.Forked || got.Hash != m.Hash || !maps.Equal(got.Set, m.Set) {
 		t.Fatalf("decoded %q %+v, %v; want %+v", path, got, err, m)
 	}
 	ids := map[string][][16]byte{"a\x00b": {store.UUIDKey("x"), store.UUIDKey("y")}, "c": {}}

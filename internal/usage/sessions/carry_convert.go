@@ -43,6 +43,8 @@ import (
 	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -86,7 +88,7 @@ var agentThere = func(agent string) bool {
 	case "opencode":
 		// a session is made by OpenCode's own importer: no folder
 	case "grok":
-		dir = GrokDir()
+		dir = grok.Dir()
 	case "pi":
 		dir = pi.Dir()
 	case "omp":
@@ -192,7 +194,7 @@ func CarryOver(s store.Session, to string) (store.CarryResult, error) {
 	case "opencode":
 		items, err = openCodeCarryItems(s)
 	case "grok":
-		items, err = grokCarryItems(s.Path)
+		items, err = grok.CarryItems(s.Path)
 	case "pi", "omp", "raft", "cindy":
 		items, err = pi.CarryItems(s.Path)
 	}
@@ -210,9 +212,9 @@ func CarryOver(s store.Session, to string) (store.CarryResult, error) {
 	case "codex":
 		r, err = writeCodexCarry(CodexDir(), s.Cwd, items, time.Now())
 	case "opencode":
-		r, err = writeOpenCodeCarry(s.Agent, s.Cwd, s.Title, items, time.Now())
+		r, err = opencode.WriteCarry(s.Agent, s.Cwd, s.Title, items, time.Now())
 	case "grok":
-		r, err = writeGrokCarry(GrokDir(), s.Cwd, s.Title, items, time.Now())
+		r, err = writeGrokCarry(grok.Dir(), s.Cwd, s.Title, items, time.Now())
 	case "pi":
 		r, err = writePiCarry(s.Cwd, items, time.Now())
 	case "omp":

@@ -130,7 +130,7 @@ func TestDirectQoderCallsByCredits(t *testing.T) {
 }
 
 // Droid's own sessions are under Direct by Droid (_meouwu on X), a
-// session's total as one call (sessions' calls_droid.go), priced by its
+// session's total as one call (sessions' usage/sessions/droid/calls.go), priced by its
 // model.
 func TestDirectDroidSessionTotals(t *testing.T) {
 	home := t.TempDir()

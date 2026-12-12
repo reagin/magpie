@@ -124,7 +124,7 @@ func TestHermesStoreResolvedOncePerListing(t *testing.T) {
 	hermes.CanonicalHook = func() { n.Add(1) }
 	t.Cleanup(func() { hermes.CanonicalHook = nil })
 	store.Mu.Lock()
-	files := hermesFiles()
+	files := hermes.Files()
 	store.CloseDBs()
 	store.Mu.Unlock()
 	if len(files) != 10 {

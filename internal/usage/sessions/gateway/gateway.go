@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -229,4 +230,128 @@ func CompleteSize(f *os.File, size int64) (int64, error) {
 		return 0, nil
 	}
 	return 0, errors.New("unreadable gateway conversation")
+}
+
+// SetRecording changes only this machine's consent. Clear disables first.
+func SetRecording(on, clear bool) error {
+	Mu.Lock()
+	defer Mu.Unlock()
+	if clear || !on {
+		Generation++
+	}
+	if err := settings.SetGatewayConversations(on && !clear); err != nil {
+		return err
+	}
+	if clear {
+		// deleted sessions' text in magpie's trash is recorded text too
+		return errors.Join(os.RemoveAll(Dir()), clearTrash(nil))
+	}
+	return nil
+}
+
+// HasConversations says whether any gateway conversation text is kept,
+// so the Sessions page offers to delete it only when there is something to
+// delete. A folder that can't be read counts as holding some: the reader can
+// still ask to clear it.
+func HasConversations() bool {
+	if paths, _ := TrashFiles(); len(paths) > 0 {
+		return true
+	}
+	errFound := errors.New("found")
+	err := filepath.WalkDir(Dir(), func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			return errFound
+		}
+		return nil
+	})
+	return err != nil && !errors.Is(err, os.ErrNotExist)
+}
+
+// PruneConversations removes expired date buckets even while recording is
+// off, and the oldest files while the store takes more than its limit, both
+// as the user set them (settings.GatewayKeepDays, GatewayKeepMB): kept for
+// ever, nothing expires, and with no limit nothing is removed for its size.
+// Reads enforce the exact cutoff too, between periodic cleanup passes.
+func PruneConversations(now time.Time) error {
+	s := settings.Shared()
+	cutoff := Cutoff(s, now)
+	limit, limited := s.GatewayKeepBytes()
+	Mu.Lock()
+	root, generation := Dir(), Generation
+	// a deleted session's text in magpie's trash expires as it would have
+	trashErr := clearTrash(func(d string) bool { return DayGone(d, cutoff) })
+	Mu.Unlock()
+	if trashErr != nil {
+		return trashErr
+	}
+	type saved struct {
+		path    string
+		info    os.FileInfo
+		expired bool
+	}
+	var files []saved
+	var total int64
+	// Walking and sorting never hold the lock needed by a response's save.
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		info, err := d.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		expired := DayGone(strings.Split(rel, string(filepath.Separator))[0], cutoff)
+		files = append(files, saved{path, info, expired})
+		total += info.Size()
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].expired != files[j].expired {
+			return files[i].expired
+		}
+		return files[i].info.ModTime().Before(files[j].info.ModTime())
+	})
+	for _, f := range files {
+		if !f.expired && (!limited || total <= limit) {
+			continue
+		}
+		Mu.Lock()
+		if generation != Generation || root != Dir() {
+			Mu.Unlock()
+			return nil
+		}
+		current, err := os.Stat(f.path)
+		if err == nil && os.SameFile(current, f.info) && current.Size() == f.info.Size() && current.ModTime().Equal(f.info.ModTime()) {
+			err = os.Remove(f.path)
+			if err == nil {
+				total -= f.info.Size()
+				_ = os.Remove(filepath.Dir(f.path))
+				_ = os.Remove(filepath.Dir(filepath.Dir(f.path)))
+			}
+		}
+		Mu.Unlock()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }

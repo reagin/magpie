@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -54,7 +53,7 @@ func openCodeFiles() []store.File {
 	if db := opencode.DB(); store.FileExists(db) {
 		return openCodeDBFiles("opencode", db)
 	}
-	return openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
+	return opencode.JSONFiles(filepath.Join(opencode.Dir(), "storage"))
 }
 
 // ---- the database -------------------------------------------------------------
@@ -96,30 +95,6 @@ func openCodeDBFilesIn(agent, path string, db *sql.DB, size string) []store.File
 		out = append(out, ocDBRows(db, old, agent, path, src, parent)...)
 	}
 	return opencode.Roots(out, parent)
-}
-
-func ocDBRows(db *sql.DB, query, agent, path string, src store.OcStore, parent map[string]string) []store.File {
-	rows, err := db.Query(query)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []store.File
-	for rows.Next() {
-		var id, par string
-		var updated, n, last int64
-		if rows.Scan(&id, &par, &updated, &n, &last) != nil {
-			continue
-		}
-		parent[id] = par
-		if agent == "zcode" { // a rename in the app is no change to the CLI's rows
-			if t, ok := zcode.TaskOf(id); ok {
-				updated = max(updated, t.Updated)
-			}
-		}
-		out = append(out, store.File{Agent: agent, Path: path + "#" + id, Size: n, Mod: store.ModOf(store.UnixMilli(max(updated, last))), More: &store.FileMore{SID: id, Oc: src}})
-	}
-	return out
 }
 
 // ---- OpenCode 2's tables ------------------------------------------------------
@@ -202,43 +177,31 @@ func (s ocV2DB) Parts(mid string) [][]byte {
 
 // storage/
 
-func openCodeJSONFiles(root string) []store.File {
-	if !store.Reads("opencode") {
+// ---- reading a session --------------------------------------------------------
+
+func ocDBRows(db *sql.DB, query, agent, path string, src store.OcStore, parent map[string]string) []store.File {
+	rows, err := db.Query(query)
+	if err != nil {
 		return nil
 	}
-	infos, _ := filepath.Glob(filepath.Join(root, "session", "*", "*.json"))
-	src := opencode.Files{Root: root}
+	defer rows.Close()
 	var out []store.File
-	parent := map[string]string{}
-	for _, p := range infos {
-		b, err := os.ReadFile(p)
-		var i store.OcInfo
-		if err != nil || json.Unmarshal(b, &i) != nil || i.ID == "" {
+	for rows.Next() {
+		var id, par string
+		var updated, n, last int64
+		if rows.Scan(&id, &par, &updated, &n, &last) != nil {
 			continue
 		}
-		f := store.File{Agent: "opencode", Path: p, More: &store.FileMore{SID: i.ID, Oc: src}}
-		if !store.Stat(&f) {
-			continue
-		}
-		// a message's file is written again as its reply goes on
-		f.Size = 0
-		if es, err := os.ReadDir(filepath.Join(root, "message", i.ID)); err == nil {
-			for _, e := range es {
-				if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() {
-					f.Size += fi.Size()
-					if fi.ModTime().After(f.Mod.Time()) {
-						f.Mod = store.ModOf(fi.ModTime())
-					}
-				}
+		parent[id] = par
+		if agent == "zcode" { // a rename in the app is no change to the CLI's rows
+			if t, ok := zcode.TaskOf(id); ok {
+				updated = max(updated, t.Updated)
 			}
 		}
-		parent[i.ID] = i.ParentID
-		out = append(out, f)
+		out = append(out, store.File{Agent: agent, Path: path + "#" + id, Size: n, Mod: store.ModOf(store.UnixMilli(max(updated, last))), More: &store.FileMore{SID: id, Oc: src}})
 	}
-	return opencode.Roots(out, parent)
+	return out
 }
-
-// ---- reading a session --------------------------------------------------------
 
 // parseOpenCode reads a session whole: a message's usage is written in
 // place as its reply goes on, so there is no reading on from before.

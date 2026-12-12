@@ -298,3 +298,15 @@ func Title(t string) string {
 	}
 	return t
 }
+
+// Transcripts are the transcripts Cursor writes of a chat, from its
+// store, under projects/<the cwd made a slug>/agent-transcripts/: <id>/
+// (its own and its subagents'), and <id>.jsonl and <id>.txt of older builds.
+func Transcripts(cwd, id string) []string {
+	slug := strings.Trim(SlugBad.ReplaceAllString(cwd, "-"), "-")
+	if slug == "" || !store.SafeID.MatchString(id) {
+		return nil
+	}
+	dir := filepath.Join(DataDir(), "projects", slug, "agent-transcripts")
+	return []string{filepath.Join(dir, id), filepath.Join(dir, id+".jsonl"), filepath.Join(dir, id+".txt")}
+}

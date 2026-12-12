@@ -25,7 +25,7 @@ func enableGatewayRecording(b *testing.B) {
 	b.Setenv("XDG_CACHE_HOME", b.TempDir())
 	Reset()
 	b.Cleanup(Reset)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		b.Fatal(err)
 	}
 }
@@ -321,7 +321,7 @@ func BenchmarkHermesFiles(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		got := hermesFiles()
+		got := hermes.Files()
 		if len(got) != nSessions {
 			b.Fatalf("got %d sessions, want %d", len(got), nSessions)
 		}

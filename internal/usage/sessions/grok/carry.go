@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+
 	"github.com/yetone/magpie/internal/platform/edit"
 )
 
@@ -115,4 +117,74 @@ func Description(command string) string {
 		d = string(r[:60]) + "…"
 	}
 	return "Run " + d
+}
+
+// CarryItems reads the chat history beside a Grok Build session's
+// updates.jsonl.
+func CarryItems(path string) ([]store.CarryItem, error) {
+	var items []store.CarryItem
+	err := store.EachLine(filepath.Join(filepath.Dir(path), "chat_history.jsonl"), func(b []byte) {
+		var l ChatLine
+		if json.Unmarshal(b, &l) != nil || l.SyntheticReason != "" {
+			return
+		}
+		switch l.Type {
+		case "user":
+			if it, ok := userItem(l); ok {
+				items = append(items, it)
+			}
+		case "assistant":
+			if text := Text(l.Content); strings.TrimSpace(text) != "" {
+				items = append(items, store.CarryItem{Kind: "assistant", Text: text})
+			}
+			for _, c := range l.ToolCalls {
+				it := store.CarryItem{Kind: "call", Name: c.Name, ID: c.ID, Input: store.Pretty(json.RawMessage(c.Arguments))}
+				if c.Name == "run_terminal_command" {
+					var a struct {
+						Command string `json:"command"`
+					}
+					if json.Unmarshal([]byte(c.Arguments), &a) == nil {
+						it.Shell = a.Command
+					}
+				}
+				items = append(items, it)
+			}
+		case "tool_result":
+			items = append(items, store.CarryItem{Kind: "result", ID: l.ToolCallID, Text: Text(l.Content)})
+		}
+		// system and reasoning stay behind: see the top
+	})
+	return items, err
+}
+
+// userItem is a user line's prompt: what its <user_query> holds, and
+// its images.
+func userItem(l ChatLine) (store.CarryItem, bool) {
+	if l.PromptIndex == nil {
+		return store.CarryItem{}, false
+	}
+	it := store.CarryItem{Kind: "user"}
+	var parts []ChatPart
+	if json.Unmarshal(l.Content, &parts) != nil {
+		var s string
+		if json.Unmarshal(l.Content, &s) != nil {
+			return store.CarryItem{}, false
+		}
+		parts = []ChatPart{{Type: "text", Text: s}}
+	}
+	var words []string
+	for _, p := range parts {
+		switch p.Type {
+		case "text":
+			if q, ok := Query(p.Text); ok {
+				words = append(words, q)
+			}
+		case "image":
+			if strings.HasPrefix(p.URL, "data:") {
+				it.Images = append(it.Images, p.URL)
+			}
+		}
+	}
+	it.Text = strings.Join(words, "\n\n")
+	return it, strings.TrimSpace(it.Text) != "" || len(it.Images) > 0
 }

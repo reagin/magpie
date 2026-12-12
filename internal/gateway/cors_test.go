@@ -12,7 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionsgateway "github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 // A web page the user listed in Settings (#1051, SkyAerope: a preflight
@@ -143,7 +143,7 @@ func TestCORSKeyThroughTheServer(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
+	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	srv := lanGuard(New().Handler())

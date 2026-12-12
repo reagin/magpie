@@ -37,7 +37,7 @@ func init() {
 		tick := time.NewTicker(time.Hour)
 		defer tick.Stop()
 		for {
-			if err := sessions.PruneGatewayConversations(time.Now()); err != nil {
+			if err := sessionsgateway.PruneConversations(time.Now()); err != nil {
 				log.Printf("gateway conversation cleanup failed: %v", err)
 			}
 			select {

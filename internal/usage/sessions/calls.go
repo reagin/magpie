@@ -19,6 +19,8 @@ import (
 	"github.com/yetone/magpie/internal/platform/desktopdir"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -233,7 +235,7 @@ func callFileLists(codex []store.File) [][]store.File {
 // calls are rows of their database or their JSON files; and WorkBuddy's, whose usage lines repeat a reply's id as it
 // goes on, as CodeBuddy Code's do (#1779); and MiniMax Code's, whose messages
 // file a later generation of its history may replace (#1605); and Droid's, whose spend is
-// only a running total in each session's settings (calls_droid.go). Kimi Code's
+// only a running total in each session's settings (droid/calls.go). Kimi Code's
 // (#1607), Pi's and omp's (#1951) and Grok Build's (#4423) are lines of a
 // file only appended to, read on as callFiles' are; DeepSeek Harness's, a
 // file only appended to that may be packed in zstd frames, is read on
@@ -248,13 +250,13 @@ func callSourcesWith(codex []store.File) []store.File { return callSourcesInto(n
 
 // callSourcesInto is callSourcesWith appended to out.
 func callSourcesInto(out []store.File, codex []store.File) []store.File {
-	lists := append(callFileLists(codex), openCodeCallFiles(), zcodeCallFiles(), dshCallFiles(),
+	lists := append(callFileLists(codex), openCodeCallFiles(), zcodeCallFiles(), dsh.CallFiles(),
 		minimaxCallFiles(), kimiCallFiles(), wslFiles("kimi"), piCallFiles(), codebuddyCallFiles(), workbuddyAIFiles(),
 		agyCallFiles(),                               // #2097
 		antigravityCallFiles(),                       // #2190
 		wslFiles("antigravity"), wslCallFiles("agy"), // @guyng35955 on X
-		devinCallFiles(),                      // aohan0905 on X
-		droidFiles(),                          // _meouwu on X: its settings' totals (calls_droid.go)
+		devin.CallFiles(),                     // aohan0905 on X
+		droidFiles(),                          // _meouwu on X: its settings' totals (droid/calls.go)
 		workbuddyCallFiles(), grokCallFiles(), // #4423
 		// Claude Code's lines, read by claudeCallLine (eating_dream on X)
 		ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")))

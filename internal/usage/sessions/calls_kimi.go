@@ -1,12 +1,6 @@
 package sessions
 
 import (
-	"bytes"
-	"cmp"
-	"encoding/json"
-	"path/filepath"
-	"strings"
-
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -52,64 +46,4 @@ import (
 // Work sessions are Kimi Code's too (kimi_work.go).
 func kimiCallFiles() []store.File {
 	return append(kimiFilesIn(kimi.Sessions()), kimiWorkCallFiles()...)
-}
-
-// kimiCallsBegin starts an agent's wire file read from its start. Kimi Code
-// only appends to it, each record a line of its own, so readCalls reads one
-// that grew on from where it left off (lineCallReaders).
-func kimiCallsBegin(st *store.CallFile, f store.File) {
-	st.Session = strings.TrimPrefix(f.Key, "kimi:")
-}
-
-// kimiCallLine reads one line of an agent's wire file: a usage.record is a
-// call.
-func kimiCallLine(st *store.CallFile, b []byte) {
-	b = bytes.TrimSpace(b)
-	if len(b) == 0 || len(b) > store.MaxLine || !bytes.Contains(b, kimi.UsageRecord) {
-		return
-	}
-	var rec kimi.Record
-	if json.Unmarshal(b, &rec) != nil {
-		return
-	}
-	if c, ok := kimiCall(st, filepath.Base(filepath.Dir(st.Path)), rec); ok {
-		st.Calls = append(st.Calls, c)
-	}
-}
-
-// kimiCall is a usage.record as a call.
-func kimiCall(st *store.CallFile, agentDir string, rec kimi.Record) (store.Call, bool) {
-	u := rec.Usage
-	if rec.Type != "usage.record" || u == nil || strings.HasPrefix(rec.Model, kimi.Gateway) {
-		return store.Call{}, false
-	}
-	if u.InputOther < 0 || u.Output < 0 || u.InputCacheRead < 0 || u.InputCacheCreation < 0 {
-		return store.Call{}, false
-	}
-	at := store.UnixMilli(rec.Time)
-	if at.IsZero() {
-		return store.Call{}, false
-	}
-	model := rec.Model
-	if root := kimi.WorkRoot(st.Path); root != "" {
-		if m, ok := kimi.WorkModels(root)[model]; ok {
-			if m.Gateway {
-				return store.Call{}, false
-			}
-			model = cmp.Or(m.Model, model)
-		}
-	}
-	c := store.Call{
-		Agent:   "kimi",
-		Time:    at,
-		Session: st.Session,
-		Model:   st.Str(model),
-		Tokens:  store.Tokens{Input: u.InputOther, Output: u.Output, CacheRead: u.InputCacheRead, CacheWrite: u.InputCacheCreation},
-	}
-	if c.Tokens.Zero() {
-		return store.Call{}, false
-	}
-	agent := cmp.Or(rec.AgentID, agentDir)
-	c.Msg = st.Str(kimi.CallKey(agent, rec.Time, rec.Model, *u))
-	return c, true
 }

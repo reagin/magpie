@@ -6,7 +6,7 @@ package sessions
 // user message says where it came from (semantics.origin): a reminder the
 // agent put in its own turn is a user row too, but not something the user
 // said. This reader is the transcript half of what calls_zcode.go does for
-// calls: the part decoder is openCodeTranscriptPart's, the rows here are
+// calls: the part decoder is opencode.TranscriptPart's, the rows here are
 // ZCode's.
 
 import (
@@ -101,7 +101,7 @@ func zcodeTranscriptRows(zc zcode.DBStore, sid string, add func(bool, store.Part
 		}
 		for _, m := range chunk {
 			for _, raw := range byMsg[m.id] {
-				if !openCodeTranscriptPart(m.role, m.model, raw, func(input bool, part store.Part) bool {
+				if !opencode.TranscriptPart(m.role, m.model, raw, func(input bool, part store.Part) bool {
 					// a user row the agent filled itself, not the user: its
 					// words are context, which search skips and memdistill
 					// leaves out, and the sheet still shows them folded

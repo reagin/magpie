@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 
@@ -147,4 +148,148 @@ func ModelName(m string) string {
 		}
 	}
 	return droidSlot.ReplaceAllString(strings.TrimPrefix(m, "custom:"), "")
+}
+
+// ReadStart is a transcript's session_start line.
+func ReadStart(path string) (Start, bool) {
+	var s Start
+	ok := false
+	store.ScanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
+		ok = json.Unmarshal(b, &s) == nil && s.Type == "session_start"
+		return false
+	})
+	return s, ok
+}
+
+// droidTools are a message's tool calls: each tool's name, and the skill
+// a call of Droid's Skill tool calls up ({"skill":"<name>"}).
+func droidTools(raw json.RawMessage) [][2]string {
+	var blocks []struct {
+		Type  string `json:"type"`
+		Name  string `json:"name"`
+		Input struct {
+			Skill    any    `json:"skill"`
+			FilePath string `json:"file_path"`
+			Path     string `json:"path"`
+		} `json:"input"`
+	}
+	json.Unmarshal(raw, &blocks)
+	var out [][2]string
+	for _, b := range blocks {
+		if b.Type == "tool_use" && b.Name != "" {
+			skill, _ := b.Input.Skill.(string)
+			if b.Name != "Skill" {
+				skill = ""
+			}
+			if strings.EqualFold(b.Name, "Read") {
+				skill = store.RoutedSkill(b.Input.FilePath + b.Input.Path)
+			}
+			out = append(out, [2]string{b.Name, strings.TrimSpace(skill)})
+		}
+	}
+	return out
+}
+
+// Parse reads a session's transcript, with its settings. Droid only
+// appends to a transcript, so one read before is read on from where that
+// read left off, and its settings' running total, counted on the day of
+// the last message, is taken back and counted again as it is now. A
+// transcript cut short or replaced is read whole again.
+func Parse(f store.File, old *store.State) *store.State {
+	var s *store.State
+	var c store.DroidCarry
+	var off int64
+	if old != nil && old.More().Droid != nil && old.More().Droid.Tail.Holds(f.Path) {
+		s, c, off = old.Clone(), *old.More().Droid, old.More().Droid.Tail.Off
+		s.DropUse(c.Date, c.Model, c.Tokens)
+	} else {
+		s = &store.State{}
+	}
+	s.Size, s.Mod = f.Size, f.Mod.UnixNano()
+	end, err := store.ScanAt(f.Path, off, nil, func(b []byte, _, _ int64) bool {
+		lineOf(s, &c, b, f.Main)
+		return true
+	})
+	c.Tail = nil
+	if err == nil {
+		c.Tail = store.MarkTail(f.Path, end, 0, end)
+	}
+	c.Date, c.Model, c.Tokens = "", "", store.Tokens{}
+	if f.M().Manifest != "" {
+		var st Settings
+		if b, err := os.ReadFile(f.M().Manifest); err == nil && json.Unmarshal(b, &st) == nil && st.Usage != nil {
+			when := s.Last
+			if when.IsZero() {
+				when = time.Unix(0, s.Mod)
+			}
+			u := st.Usage
+			c.Date, c.Model = store.DateOf(when), ModelName(st.Model)
+			c.Tokens = store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}
+			s.Use(c.Date, c.Model, c.Tokens)
+		}
+	}
+	s.Own().Droid = &c
+	return s
+}
+
+// lineOf counts one line of a transcript.
+func lineOf(s *store.State, c *store.DroidCarry, b []byte, main bool) {
+	var l Line
+	if json.Unmarshal(b, &l) != nil {
+		return
+	}
+	if !c.Started {
+		c.Started = true
+		var st Start
+		if l.Type == "session_start" && json.Unmarshal(b, &st) == nil {
+			s.ID, s.Cwd, s.Own().Named = st.ID, st.Cwd, store.Title(st.Title)
+			if s.More().Named == "New Session" {
+				s.Own().Named = "" // Droid's until it names one
+			}
+			if st.LastCwd != "" {
+				s.Cwd = st.LastCwd
+			}
+			// a fork's lines up to Upto are copies of its source's
+			c.Upto, c.Copied = st.Forked, st.Forked != ""
+		}
+		return
+	}
+	if l.Type != "message" {
+		return
+	}
+	if c.Copied {
+		if l.ID == c.Upto {
+			c.Copied = false
+		}
+		return
+	}
+	at := store.TSAt(b, false)
+	s.Saw(at, main)
+	switch l.Message.Role {
+	case "user":
+		text := Text(l.Message.Content)
+		for _, k := range SlashSkills(text) {
+			s.Tool(at, "", k)
+		}
+		if strings.TrimSpace(text) == "" || !main {
+			return
+		}
+		if strings.HasPrefix(strings.TrimSpace(text), "<") {
+			if s.More().First == "" {
+				s.Own().First = store.Untagged(text)
+			}
+			return
+		}
+		s.Day(store.DateOf(at)).Prompts++
+		if s.Title == "" {
+			s.Title = store.Title(text)
+		}
+	case "assistant":
+		if main {
+			s.Day(store.DateOf(at)).Replies++
+		}
+		for _, c := range droidTools(l.Message.Content) {
+			s.Tool(at, c[0], c[1])
+		}
+	}
 }

@@ -132,7 +132,7 @@ func TestSearchSessionStopsWhenCancelled(t *testing.T) {
 
 func TestGatewayTitleAndSearch(t *testing.T) {
 	gatewayHome(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := GatewayTitle("pi", "ses_1"); got != "" {

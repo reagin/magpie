@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -433,9 +434,9 @@ func TestCarryPiOmpRound(t *testing.T) {
 	want = pairCarry(want)
 	// OpenCode imports what it's handed (its own tests read it back)
 	var export string
-	old := importOpenCode
-	t.Cleanup(func() { importOpenCode = old })
-	importOpenCode = func(cwd, file string) (string, error) {
+	old := opencode.Import
+	t.Cleanup(func() { opencode.Import = old })
+	opencode.Import = func(cwd, file string) (string, error) {
 		b, err := os.ReadFile(file)
 		export = string(b)
 		var e struct {

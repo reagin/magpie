@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
@@ -198,7 +199,7 @@ func glance(f store.File) *store.State {
 	case p.claude:
 		thin = thinClaude
 	case f.Agent == "codex":
-		head = func(b []byte) bool { return codexHead(s, b, f.Main) }
+		head = func(b []byte) bool { return codex.Head(s, b, f.Main) }
 		thin = thinCodex
 	}
 	idIn := idInFile(f.Agent)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
@@ -80,7 +81,7 @@ func buddyFiles(agent, dir string) []store.File {
 }
 
 func workbuddyLine(s *store.State, b []byte, main bool) {
-	at := numTS(b)
+	at := grok.NumTS(b)
 	s.Saw(at, main)
 	want := bytes.Contains(b, workbuddy.Usage) ||
 		main && (bytes.Contains(b, workbuddy.Title) || s.More().First == "" && bytes.Contains(b, workbuddy.User)) ||

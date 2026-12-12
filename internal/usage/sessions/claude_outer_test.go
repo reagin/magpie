@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -103,7 +104,7 @@ func TestCCUsageInPlaceAndScanClaudeCall(t *testing.T) {
 		[]byte(`{"input_tokens":`),
 	}
 	for _, raw := range usageCases {
-		var got, want ccUsageFields
+		var got, want claude.UsageFields
 		gerr := ccDecodeUsage(raw, &got)
 		werr := json.Unmarshal(raw, &want)
 		if (gerr == nil) != (werr == nil) {
@@ -151,7 +152,7 @@ func TestCodexTitleFastParser(t *testing.T) {
 			Updated time.Time `json:"updated_at"`
 		}
 		werr := json.Unmarshal(line, &want)
-		id, name, upd, ok := parseCodexTitleRow(line)
+		id, name, upd, ok := codex.ParseTitleRow(line)
 		if werr != nil {
 			if ok {
 				t.Errorf("expected ok=false for %s", line)

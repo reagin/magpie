@@ -1,4 +1,4 @@
-package sessions
+package codex
 
 import (
 	"fmt"
@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/yetone/magpie/internal/usage/sessions/codex"
 )
 
 // heldTitleIndex is a session_index.jsonl shaped like a long-time Codex
@@ -47,20 +45,20 @@ func titlesHeap() uint64 {
 func TestCodexTitleEvidenceSizedForTheMonth(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := heldTitleIndex(t, 16_000, 3_000)
-	codex.Titles.Lock()
-	defer codex.Titles.Unlock()
+	Titles.Lock()
+	defer Titles.Unlock()
 	t.Cleanup(func() {
-		codex.Titles.Path, codex.Titles.File = "", nil
-		codex.Titles.Names, codex.Titles.Last, codex.Titles.Recipients = nil, nil, nil
+		Titles.Path, Titles.File = "", nil
+		Titles.Names, Titles.Last, Titles.Recipients = nil, nil, nil
 	})
-	codex.Titles.Path, codex.Titles.Names, codex.Titles.Last, codex.Titles.Recipients = "", nil, nil, nil
+	Titles.Path, Titles.Names, Titles.Last, Titles.Recipients = "", nil, nil, nil
 	base := titlesHeap()
-	if !loadCodexTitles(path) {
+	if !LoadTitles(path) {
 		t.Fatal("index not read")
 	}
 	held := titlesHeap() - base
-	if len(codex.Titles.Last) != 3_000 || len(codex.Titles.Names) != 16_000 {
-		t.Fatalf("read %d names, %d renames", len(codex.Titles.Names), len(codex.Titles.Last))
+	if len(Titles.Last) != 3_000 || len(Titles.Names) != 16_000 {
+		t.Fatalf("read %d names, %d renames", len(Titles.Names), len(Titles.Last))
 	}
 	if held > 5<<20 {
 		t.Fatalf("16,000 names and a month's 3,000 renames hold %d bytes", held)
@@ -72,9 +70,9 @@ func BenchmarkCodexTitlesMonth(b *testing.B) {
 	path := heldTitleIndex(b, 16_000, 3_000)
 	b.ReportAllocs()
 	for b.Loop() {
-		codex.Titles.Lock()
-		codex.Titles.Path = ""
-		loadCodexTitles(path)
-		codex.Titles.Unlock()
+		Titles.Lock()
+		Titles.Path = ""
+		LoadTitles(path)
+		Titles.Unlock()
 	}
 }

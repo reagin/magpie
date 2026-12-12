@@ -1,6 +1,9 @@
 package dsh
 
-import "strings"
+import (
+	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"strings"
+)
 
 // Served is the model the vendor's own reply named, "" when the file does
 // not say or says the one that was asked for (nothing was swapped).
@@ -56,4 +59,61 @@ func GatewayProvider(src Source) bool {
 	// a route per provider, written with Provider before model names
 	// (agent.dshByPrefix)
 	return strings.HasPrefix(p, "magpie-by-") && len(p) > len("magpie-by-")
+}
+
+// CallFiles are dsh's sessions as call sources. It is Files with the
+// size and time its summary reader already keeps, so a session that has not
+// changed is not read again. A subagent's file is a source of its own, as
+// WorkBuddy's subagents' are: nothing in this path reads a file's main (the
+// Sessions page's mark for a session's own file), so it is left as Files
+// set it.
+func CallFiles() []store.File {
+	return Files()
+}
+
+// Call is an assistant/message as a call: its model, its tokens and the
+// time it was written.
+func Call(st *store.CallFile, e Event) (store.Call, bool) {
+	u := e.Data.Usage
+	if u == nil {
+		return store.Call{}, false
+	}
+	at := store.UnixMilli(e.Time)
+	if at.IsZero() {
+		return store.Call{}, false
+	}
+	src := e.Data.Message.Source
+	// a call dsh sent through magpie's own gateway is the gateway's record
+	// to keep, not this one's: see dsh.GatewayProvider
+	if GatewayProvider(src) {
+		return store.Call{}, false
+	}
+	// dsh names the model it was told to use, and its reply's replay state
+	// names the one the vendor answered with when the two differ. Call
+	// keeps them as Claude Code's file does: Model is what answered (the
+	// vendor's own name for it, which is what the served column reads) and
+	// Requested what was asked for. The ledger turns the two into a row's
+	// requested, sent and served models (#the usage report).
+	answered := Served(src)
+	if answered == "" {
+		answered = src.Model
+	}
+	c := store.Call{
+		Agent:     "dsh",
+		Time:      at,
+		Session:   st.Session,
+		Model:     answered,
+		Requested: src.Model,
+		Upstream:  Upstream(src),
+		Tokens: store.Tokens{
+			Input:      u.Input,
+			Output:     u.Output,
+			CacheRead:  u.CacheRead,
+			CacheWrite: u.CacheWrite,
+		},
+	}
+	if c.Tokens.Zero() {
+		return store.Call{}, false
+	}
+	return c, true
 }

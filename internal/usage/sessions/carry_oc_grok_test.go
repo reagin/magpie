@@ -33,7 +33,7 @@ const (
 // sandbox home carrySetup made, and says its folder.
 func grokSetup(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(GrokDir(), "sessions", grok.Folder(carryGrokWd), carryGrok)
+	dir := filepath.Join(grok.Dir(), "sessions", grok.Folder(carryGrokWd), carryGrok)
 	os.MkdirAll(dir, 0o755)
 	for _, n := range []string{"chat_history.jsonl", "updates.jsonl", "summary.json"} {
 		b, err := os.ReadFile(filepath.Join("testdata/carry/grok-tools", n))
@@ -104,7 +104,7 @@ func TestCarryGrokRead(t *testing.T) {
 	if carryNames(s.Carry) != "claude,codex,opencode,pi,omp" {
 		t.Fatalf("carry %+v", s.Carry)
 	}
-	items, err := grokCarryItems(s.Path)
+	items, err := grok.CarryItems(s.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestCarryClaudeToGrok(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folder := filepath.Join(GrokDir(), "sessions", grok.Folder(carryCwd), r.ID)
+	folder := filepath.Join(grok.Dir(), "sessions", grok.Folder(carryCwd), r.ID)
 	if r.Agent != "grok" || r.Path != filepath.Join(folder, "updates.jsonl") || !strings.Contains(r.Command, "grok") || !strings.Contains(r.Command, r.ID) {
 		t.Fatalf("result %+v", r)
 	}
@@ -247,7 +247,7 @@ func TestCarryClaudeToGrok(t *testing.T) {
 		t.Fatal("a turn or thinking written")
 	}
 	// read back as Grok Build's, the same conversation
-	back, err := grokCarryItems(r.Path)
+	back, err := grok.CarryItems(r.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +346,7 @@ func TestCarryOpenCodeOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	back, err := grokCarryItems(g.Path)
+	back, err := grok.CarryItems(g.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,9 +379,9 @@ func TestCarryToOpenCode(t *testing.T) {
 	grokSetup(t)
 	var export []byte
 	var folder string
-	old := importOpenCode
-	t.Cleanup(func() { importOpenCode = old })
-	importOpenCode = func(cwd, file string) (string, error) {
+	old := opencode.Import
+	t.Cleanup(func() { opencode.Import = old })
+	opencode.Import = func(cwd, file string) (string, error) {
 		folder = cwd
 		b, err := os.ReadFile(file)
 		export = b
@@ -459,7 +459,7 @@ func TestCarryToOpenCode(t *testing.T) {
 	// OpenCode's own ids for their time: its session ses_dcdcc590effe…
 	// and message msg_23233a74b001… were minted at …575601 and …575691
 	// (the count after the time is how many were minted in that ms)
-	a, _ := openCodeExport("grok", "/w", "", []store.CarryItem{{Kind: "user", Text: "a", Time: time.UnixMilli(1796138575691)}}, time.UnixMilli(1796138575601))
+	a, _ := opencode.Export("grok", "/w", "", []store.CarryItem{{Kind: "user", Text: "a", Time: time.UnixMilli(1796138575691)}}, time.UnixMilli(1796138575601))
 	var ea struct {
 		Info     struct{ ID string }
 		Messages []struct{ ID string }
@@ -468,14 +468,14 @@ func TestCarryToOpenCode(t *testing.T) {
 	if len(ea.Messages) != 1 || !strings.HasPrefix(ea.Messages[0].ID, "msg_23233a74b") {
 		t.Fatalf("message id %+v isn't OpenCode's for its time", ea.Messages)
 	}
-	b, _ := openCodeExport("grok", "/w", "", nil, time.UnixMilli(1796138575601))
+	b, _ := opencode.Export("grok", "/w", "", nil, time.UnixMilli(1796138575601))
 	var eb struct{ Info struct{ ID string } }
 	json.Unmarshal(b, &eb)
 	if !strings.HasPrefix(eb.Info.ID, "ses_dcdcc590effe") {
 		t.Fatalf("session id %s isn't OpenCode's for its time", eb.Info.ID)
 	}
 	// a failed shell call is OpenCode's tool error
-	x, _ := openCodeExport("claude", "/w", "", []store.CarryItem{{Kind: "call", Shell: "false", Done: true, IsError: true, Result: "exit 1"}}, time.Now())
+	x, _ := opencode.Export("claude", "/w", "", []store.CarryItem{{Kind: "call", Shell: "false", Done: true, IsError: true, Result: "exit 1"}}, time.Now())
 	if !strings.Contains(string(x), `"state":{"status":"error","input":{"command":"false","workdir":"/w"},"error":{"type":"tool.execution","message":"exit 1"}}`) {
 		t.Fatalf("error %s", x)
 	}
@@ -504,7 +504,7 @@ func TestCarryGrokCutAndEmpty(t *testing.T) {
 	// the first prompt and half the call after it
 	cut := strings.Index(string(b), `"name":"run_terminal_command"`)
 	os.WriteFile(chat, b[:cut], 0o644)
-	items, err := grokCarryItems(filepath.Join(dir, "updates.jsonl"))
+	items, err := grok.CarryItems(filepath.Join(dir, "updates.jsonl"))
 	if err != nil || itemKinds(items) != "user" || items[0].Text != "Please run a command" {
 		t.Fatalf("cut %s %v", itemKinds(items), err)
 	}

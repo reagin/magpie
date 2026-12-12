@@ -30,7 +30,7 @@ func openCodeCallFiles() []store.File {
 	}
 	path := opencode.DB()
 	if !store.FileExists(path) {
-		return openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
+		return opencode.JSONFiles(filepath.Join(opencode.Dir(), "storage"))
 	}
 	stamp := opencode.Stamp(path)
 	opencode.CallList.Lock()

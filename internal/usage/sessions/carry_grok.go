@@ -26,7 +26,6 @@ package sessions
 // default, else "default", which Grok Build takes as its own default.
 
 import (
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -39,76 +38,6 @@ import (
 )
 
 // ---- reading Grok Build
-
-// grokCarryItems reads the chat history beside a Grok Build session's
-// updates.jsonl.
-func grokCarryItems(path string) ([]store.CarryItem, error) {
-	var items []store.CarryItem
-	err := store.EachLine(filepath.Join(filepath.Dir(path), "chat_history.jsonl"), func(b []byte) {
-		var l grok.ChatLine
-		if json.Unmarshal(b, &l) != nil || l.SyntheticReason != "" {
-			return
-		}
-		switch l.Type {
-		case "user":
-			if it, ok := grokUserItem(l); ok {
-				items = append(items, it)
-			}
-		case "assistant":
-			if text := grok.Text(l.Content); strings.TrimSpace(text) != "" {
-				items = append(items, store.CarryItem{Kind: "assistant", Text: text})
-			}
-			for _, c := range l.ToolCalls {
-				it := store.CarryItem{Kind: "call", Name: c.Name, ID: c.ID, Input: store.Pretty(json.RawMessage(c.Arguments))}
-				if c.Name == "run_terminal_command" {
-					var a struct {
-						Command string `json:"command"`
-					}
-					if json.Unmarshal([]byte(c.Arguments), &a) == nil {
-						it.Shell = a.Command
-					}
-				}
-				items = append(items, it)
-			}
-		case "tool_result":
-			items = append(items, store.CarryItem{Kind: "result", ID: l.ToolCallID, Text: grok.Text(l.Content)})
-		}
-		// system and reasoning stay behind: see the top
-	})
-	return items, err
-}
-
-// grokUserItem is a user line's prompt: what its <user_query> holds, and
-// its images.
-func grokUserItem(l grok.ChatLine) (store.CarryItem, bool) {
-	if l.PromptIndex == nil {
-		return store.CarryItem{}, false
-	}
-	it := store.CarryItem{Kind: "user"}
-	var parts []grok.ChatPart
-	if json.Unmarshal(l.Content, &parts) != nil {
-		var s string
-		if json.Unmarshal(l.Content, &s) != nil {
-			return store.CarryItem{}, false
-		}
-		parts = []grok.ChatPart{{Type: "text", Text: s}}
-	}
-	var words []string
-	for _, p := range parts {
-		switch p.Type {
-		case "text":
-			if q, ok := grok.Query(p.Text); ok {
-				words = append(words, q)
-			}
-		case "image":
-			if strings.HasPrefix(p.URL, "data:") {
-				it.Images = append(it.Images, p.URL)
-			}
-		}
-	}
-	it.Text = strings.Join(words, "\n\n")
-	return it, strings.TrimSpace(it.Text) != "" || len(it.Images) > 0
-}
 
 // ---- writing Grok Build
 

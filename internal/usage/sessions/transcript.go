@@ -12,7 +12,12 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
+	"github.com/yetone/magpie/internal/usage/sessions/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
+	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
 
 // Transcript is what was said in a session, in the order it was said.
@@ -257,7 +262,7 @@ func readTranscriptOf(s store.Session, keep func([]byte) bool, add func(bool, st
 	case "pi", "raft", "cindy", "stepcode", "omp":
 		return piTranscript(s.Path, add)
 	case "kimi":
-		return kimiTranscript(s.Path, keep, add)
+		return kimi.Transcript(s.Path, keep, add)
 	case "agy":
 		return agyTranscript(s.Path, keep, add)
 	case "antigravity":
@@ -265,7 +270,7 @@ func readTranscriptOf(s store.Session, keep func([]byte) bool, add func(bool, st
 	case "openmausbot":
 		return ombTranscript(s, add)
 	case "hermes":
-		return hermesTranscript(s, add)
+		return hermes.Transcript(s, add)
 	case "catpaw":
 		return catpawTranscript(s, add)
 	case "dim":
@@ -273,13 +278,13 @@ func readTranscriptOf(s store.Session, keep func([]byte) bool, add func(bool, st
 	case "liveagent":
 		return liveagentTranscript(s.Path, add)
 	case "devin":
-		return devinTranscript(s.Path, add)
+		return devin.Transcript(s.Path, add)
 	case "workbuddy", "workbuddy-ai", "codebuddy":
-		return wbTranscript(s.Path, add)
+		return workbuddy.Transcript(s.Path, add)
 	case "grok":
 		// Grok Build streams a message in chunks, so the words searched for
 		// can be spread over more than one updates line
-		return grokTranscript(s.Path, nil, add)
+		return grok.Transcript(s.Path, nil, add)
 	default:
 		if s.BranchOf != "" && keep == nil {
 			return branchTranscript(s, add)

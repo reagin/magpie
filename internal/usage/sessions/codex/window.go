@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"path/filepath"
 	"sync"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -18,3 +19,5 @@ var WindowsWritten struct {
 	sync.Mutex
 	Files map[string]*store.State
 }
+
+func WindowDir() string { return filepath.Join(filepath.Dir(store.CachePath()), "codex-windows") }

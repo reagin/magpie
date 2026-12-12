@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yetone/magpie/internal/usage/sessions/dsh"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -299,7 +300,7 @@ func TestDshReadsOnlyWhatWasAppended(t *testing.T) {
 	inZone(t, 0)
 	home := setupAgents(t)
 	p := filepath.Join(home, ".dsh", "sessions", "work-dsh-3f2a", "dsh-a", "session.v3.jsonl")
-	checkGrows(t, &grower{t: t, files: dshFiles, path: p}, dshReply)
+	checkGrows(t, &grower{t: t, files: dsh.Files, path: p}, dshReply)
 }
 
 // Packed, dsh appends a frame of lines at a time: a frame appended is read
@@ -321,7 +322,7 @@ func TestDshPackedReadsOnlyWhatWasAppended(t *testing.T) {
 	half := bytes.IndexByte(b[len(b)/2:], '\n') + len(b)/2 + 1
 	orig := append(frame(string(b[:half])), frame(string(b[half:]))...)
 	os.WriteFile(p, orig, 0o644)
-	g := &grower{t: t, files: dshFiles, path: p}
+	g := &grower{t: t, files: dsh.Files, path: p}
 	if at := g.read(); at != 0 {
 		t.Fatalf("first read started at %d", at)
 	}
@@ -392,7 +393,7 @@ func TestDshEndSeedAcrossReads(t *testing.T) {
 	cut := bytes.Index(b, []byte(`{"type":"session/end-seed"`))
 	rest := bytes.IndexByte(b[cut:], '\n') + cut + 1
 	os.WriteFile(p, b[:cut], 0o644)
-	g := &grower{t: t, files: dshFiles, path: p}
+	g := &grower{t: t, files: dsh.Files, path: p}
 	g.read()
 	g.append(string(b[cut:rest]))
 	g.read()

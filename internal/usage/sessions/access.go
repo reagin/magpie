@@ -12,6 +12,8 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/droid"
 	"github.com/yetone/magpie/internal/usage/sessions/dsh"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
@@ -202,14 +204,14 @@ func Found() []string {
 	add("cline", ClineSessionDir())
 	add("qoder", filepath.Join(QoderDir("qoder"), "projects"))
 	add("qoder-cn", filepath.Join(QoderDir("qoder-cn"), "projects"))
-	add("grok", filepath.Join(GrokDir(), "sessions"))
+	add("grok", filepath.Join(grok.Dir(), "sessions"))
 	add("workbuddy", filepath.Join(workbuddy.Dir(), "projects"))
 	add("workbuddy-ai", filepath.Join(workbuddy.AIDir(), "projects"))
 	add("codebuddy", filepath.Join(workbuddy.CodeBuddyDir(), "projects"))
 	add("omp", filepath.Join(OmpDir(), "sessions"))
 	add("droid", filepath.Join(droid.FactoryDir(), "sessions"))
 	add("cursor", filepath.Join(cursor.Dir(), "chats"), filepath.Join(cursor.DataDir(), "projects"), cursor.EditorDB())
-	add("hermes", HermesDirs()...)
+	add("hermes", hermes.Dirs()...)
 	add("alma", almaDB())
 	add("openmausbot", ombDB())
 	add("catpaw", catpawDB())

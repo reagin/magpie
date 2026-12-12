@@ -3,6 +3,6 @@
 // stepcode write too (Named); the calls and what they spent (calls.go);
 // carrying a session to another agent (carry.go); and PI-Desktop's
 // titles (desktop_titles.go). What needs the sessions package's listing
-// and caches stays there, in the files of the same names (pi.go,
-// calls_pi.go, …).
+// and caches stays there, in calls_pi.go,
+// carry_pi.go and pidesktop_titles.go.
 package pi

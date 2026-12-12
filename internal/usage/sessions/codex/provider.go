@@ -8,12 +8,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/filelock"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/tidwall/gjson"
@@ -483,4 +487,180 @@ func RetagRows(db *sql.DB, ids []string, from, to string) ([]string, error) {
 		return nil, err
 	}
 	return done, nil
+}
+
+// errThreadOpen is a thread a Codex has open: it holds the thread's writer
+// lock, and writes on to the file it opened whatever takes its place. It
+// is ErrActive too, so it is left, and said, as one written to in the
+// last minute is.
+var errThreadOpen error = threadOpen{}
+
+type threadOpen struct{}
+
+func (threadOpen) Error() string { return "a Codex has the session open" }
+
+func (threadOpen) Is(target error) bool { return target == store.ErrActive }
+
+// HoldThread holds the thread id of the Codex home home as Codex
+// holds one it writes to, archives or deletes
+// (codex-rs/rollout/src/writer_lock.rs, acquire): its lock file in
+// thread-writer-locks, made and locked under the home's coordination
+// lock. A Codex that resumes the thread meanwhile is turned away ("already
+// has an active writer"). It is errThreadOpen when a Codex holds it.
+// letGo lets it go and takes the lock file away under the coordination
+// lock, as Codex's guard does. A home without thread-writer-locks (a Codex
+// from before them) has none to hold, and is given none: the port
+// (PortRollouts) takes one there for a Codex that holds its threads.
+func HoldThread(home, id string) (letGo func(), err error) {
+	if home == "" {
+		return func() {}, nil
+	}
+	locks := filepath.Join(home, "thread-writer-locks")
+	if fi, err := os.Stat(locks); errors.Is(err, fs.ErrNotExist) || err == nil && !fi.IsDir() {
+		return func() {}, nil
+	} else if err != nil {
+		return nil, err
+	}
+	coord := filepath.Join(locks, ".coordination.lock")
+	unlock, held := filelock.Lock(coord, filelock.Wait)
+	if !held {
+		return nil, errThreadOpen
+	}
+	defer unlock()
+	path := filepath.Join(locks, strings.ToLower(id)+".lock")
+	lf, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if got, err := filelock.TryLock(lf); !got {
+		lf.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, errThreadOpen
+	}
+	return func() {
+		unlock, held := filelock.Lock(coord, filelock.Wait)
+		filelock.Unlock(lf)
+		lf.Close()
+		if held {
+			os.Remove(path)
+			unlock()
+		}
+	}, nil
+}
+
+// LockedIDs are the threads of a Codex home a Codex holds open now:
+// those whose lock file in thread-writer-locks is locked, as
+// HoldThread finds them, by lower-case id. Each lock is tried under
+// the home's coordination lock and let go at once, so a Codex taking one
+// meanwhile waits on the coordination lock rather than being turned away;
+// no lock file is made or taken away. A home without thread-writer-locks,
+// or with none held, has none.
+func LockedIDs(home string) map[string]bool {
+	if home == "" {
+		return nil
+	}
+	locks := filepath.Join(home, "thread-writer-locks")
+	ents, err := os.ReadDir(locks)
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, e := range ents {
+		if id, ok := strings.CutSuffix(e.Name(), ".lock"); ok && !e.IsDir() && store.SafeID.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	unlock, ok := filelock.Lock(filepath.Join(locks, ".coordination.lock"), filelock.Wait)
+	if !ok {
+		return nil
+	}
+	defer unlock()
+	out := map[string]bool{}
+	for _, id := range ids {
+		f, err := os.OpenFile(filepath.Join(locks, id+".lock"), os.O_RDWR, 0)
+		if err != nil {
+			continue
+		}
+		got, err := filelock.TryLock(f)
+		if got {
+			filelock.Unlock(f)
+		} else if err == nil {
+			out[strings.ToLower(id)] = true
+		}
+		f.Close()
+	}
+	return out
+}
+
+// RetagPaged is RetagPagedCodexThreads for one state database, a chunk of
+// threads held and written in one transaction at a time; with only, those
+// of its ids alone.
+func RetagPaged(home, path, from, to string, only []string) ([]string, error) {
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "_pragma=busy_timeout(5000)"}
+	if len(u.Path) >= 2 && u.Path[1] == ':' {
+		u.Path = "/" + u.Path
+	}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('threads') WHERE name IN ('id','model_provider','history_mode','rollout_path')`).Scan(&n); err != nil || n != 4 {
+		return nil, nil
+	}
+	type row struct{ id, path string }
+	var rows []row
+	rs, err := db.Query(`SELECT id, rollout_path FROM threads WHERE model_provider = ? AND history_mode = 'paginated'`, from)
+	if err != nil {
+		return nil, err
+	}
+	for rs.Next() {
+		var r row
+		if rs.Scan(&r.id, &r.path) == nil && store.SafeID.MatchString(r.id) && (only == nil || slices.Contains(only, r.id)) {
+			rows = append(rows, r)
+		}
+	}
+	rs.Close()
+	var moved []string
+	var first error
+	now := time.Now()
+	const chunk = 200
+	for len(rows) > 0 {
+		part := rows[:min(chunk, len(rows))]
+		rows = rows[len(part):]
+		var held []string
+		var letGos []func()
+		for _, r := range part {
+			if r.path != "" {
+				if fi, err := os.Stat(filepath.Clean(r.path)); err == nil && now.Sub(fi.ModTime()) < store.ActiveWindow {
+					continue
+				}
+			}
+			letGo, err := HoldThread(home, r.id)
+			if err != nil {
+				if !errors.Is(err, store.ErrActive) && first == nil {
+					first = fmt.Errorf("thread %s: %w", r.id, err)
+				}
+				continue
+			}
+			letGos = append(letGos, letGo)
+			held = append(held, r.id)
+		}
+		done, err := RetagRows(db, held, from, to)
+		ForgetPaged()
+		for _, letGo := range letGos {
+			letGo()
+		}
+		moved = append(moved, done...)
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	return moved, first
 }

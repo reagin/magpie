@@ -99,11 +99,11 @@ func TestDevinSessionListedOnce(t *testing.T) {
 	devinSetup(t)
 	got := map[string]int{}
 	n := 0
-	for _, f := range devinCallFiles() {
+	for _, f := range devin.CallFiles() {
 		got[f.Key]++
 		// a source on its own counts each request once: Devin writes a
 		// reply as two messages with one request_id
-		st, ok := readDevinCalls(f)
+		st, ok := devin.ReadCalls(f)
 		if !ok {
 			t.Fatalf("%s not read", f.Path)
 		}

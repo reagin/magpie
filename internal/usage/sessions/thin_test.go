@@ -11,6 +11,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -196,7 +197,7 @@ func TestThinCodexKeepsPromptText(t *testing.T) {
 	for _, main := range []bool{true, false} {
 		read := func(thin func([]byte) (store.Thinner, bool)) *store.State {
 			s := &store.State{}
-			if _, err := store.ScanThin(path, 0, func(b []byte) bool { return codexHead(s, b, main) }, thin, func(b []byte, _, _ int64) bool {
+			if _, err := store.ScanThin(path, 0, func(b []byte) bool { return codex.Head(s, b, main) }, thin, func(b []byte, _, _ int64) bool {
 				codexBody(s, b, main)
 				return true
 			}); err != nil {

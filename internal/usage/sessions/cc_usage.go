@@ -4,18 +4,9 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
-
-// ccUsageFields is a Claude Code message's usage object, as json.Unmarshal
-// reads it.
-type ccUsageFields struct {
-	Input      int                    `json:"input_tokens"`
-	Output     int                    `json:"output_tokens"`
-	CacheRead  int                    `json:"cache_read_input_tokens"`
-	CacheWrite int                    `json:"cache_creation_input_tokens"`
-	Creation   *store.CCCacheCreation `json:"cache_creation"`
-}
 
 // ccDecodeUsage is json.Unmarshal(b, u) for a reply's usage object, read
 // in place: json.Unmarshal made a decoder of its own for each reply's
@@ -23,7 +14,7 @@ type ccUsageFields struct {
 // it can't be sure of reading as json.Unmarshal does (a key spelt in
 // another case, a number that isn't a plain integer, a value of another
 // type, a repeated cache_creation) is left to json.Unmarshal.
-func ccDecodeUsage(b []byte, u *ccUsageFields) error {
+func ccDecodeUsage(b []byte, u *claude.UsageFields) error {
 	if v, ok := ccUsageInPlace(b); ok {
 		*u = v
 		return nil
@@ -31,13 +22,13 @@ func ccDecodeUsage(b []byte, u *ccUsageFields) error {
 	return json.Unmarshal(b, u)
 }
 
-func ccUsageInPlace(b []byte) (ccUsageFields, bool) {
+func ccUsageInPlace(b []byte) (claude.UsageFields, bool) {
 	u, _, ok := ccUsageParse(b, false)
 	return u, ok
 }
 
-func ccUsageParse(b []byte, allowCredits bool) (ccUsageFields, ccNum, bool) {
-	var u ccUsageFields
+func ccUsageParse(b []byte, allowCredits bool) (claude.UsageFields, ccNum, bool) {
+	var u claude.UsageFields
 	var credits ccNum
 	if len(b) == 0 || b[0] != '{' {
 		return u, credits, false

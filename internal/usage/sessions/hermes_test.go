@@ -241,7 +241,7 @@ func TestHermesOlderSchemaAndNullFields(t *testing.T) {
 	// coalesce safely while the available message content remains readable.
 	defer store.CloseDBs()
 	found := false
-	for _, f := range hermesFiles() {
+	for _, f := range hermes.Files() {
 		if f.M().SID == "old" {
 			found = true
 			st := hermes.Parse(f)

@@ -41,3 +41,16 @@ type RestOf struct {
 	// disk with st (cc-rest-ids.bin).
 	Ids [][16]byte
 }
+
+// UUIDMemo is each file's message uuids as ccUUIDsOf read them, kept
+// while the file is one of a pair that start alike. Under mu.
+var UUIDMemo = map[string]*UUIDs{}
+
+type UUIDs struct {
+	Size, Mod, Off int64
+	Set            store.UUIDSet
+	Hash           store.Digest // store.PrefixHash of the file up to off
+	// forked is the session its messages say they were copied from
+	// (forkedFrom, which /branch writes on each), "" for none
+	Forked string
+}

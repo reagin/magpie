@@ -43,6 +43,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/devin"
 	"github.com/yetone/magpie/internal/usage/sessions/droid"
 	"github.com/yetone/magpie/internal/usage/sessions/dsh"
+	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
@@ -476,10 +477,10 @@ func allFilesWith(kept *filesKept, zcode func() []store.File) []store.File {
 	fullPasses.Add(1)
 	lists := callFileLists(codexFiles())
 	lists = append(lists, openCodeFiles(), pi.Files(), raftFiles(), cindyFiles(), stepcodeFiles(), agyFold(wslFiles("pi", "raft", "omp", "stepcode", "kimi", "antigravity", "agy")), zcode())
-	lists = append(lists, dshFiles(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
-		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), agyFiles(),
+	lists = append(lists, dsh.Files(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
+		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermes.Files(), almaFiles(), openmausbotFiles(), catpawFiles(), dimFiles(), liveagentFiles(), kimiFiles(), agyFiles(),
 		antigravityFiles(), // #2190
-		devinFiles())       // cryingLiu on X
+		devin.Files())      // cryingLiu on X
 	// each lister asked Reads already; a file listed under another
 	// agent's name is held to that agent too
 	return allowed(kept.distinct(lists...))
@@ -582,7 +583,7 @@ func Dirs() []string {
 		{ClineSessionDir(), ClineSessionDir()},
 		{QoderDir("qoder"), filepath.Join(QoderDir("qoder"), "projects")},
 		{QoderDir("qoder-cn"), filepath.Join(QoderDir("qoder-cn"), "projects")},
-		{GrokDir(), filepath.Join(GrokDir(), "sessions")},
+		{grok.Dir(), filepath.Join(grok.Dir(), "sessions")},
 		{workbuddy.Dir(), filepath.Join(workbuddy.Dir(), "projects")},
 		{workbuddy.AIDir(), filepath.Join(workbuddy.AIDir(), "projects")},
 		{workbuddy.CodeBuddyDir(), filepath.Join(workbuddy.CodeBuddyDir(), "projects")},
@@ -640,7 +641,7 @@ func Dirs() []string {
 			out = append(out, d)
 		}
 	}
-	out = append(out, HermesDirs()...)
+	out = append(out, hermes.Dirs()...)
 	out = append(out, wslDirs()...)
 	return out
 }
@@ -1523,7 +1524,7 @@ func Reset() {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	saved()
-	ccFamiliesForget()
+	claude.FamiliesForget()
 	store.Cache, store.Loaded = nil, false
 	store.CacheGeneration++
 	forgetKeptStats()
@@ -1844,7 +1845,7 @@ func parserFor(agent string) sessionParser {
 	case "liveagent":
 		return sessionParser{whole: parseLiveAgent}
 	case "devin":
-		return sessionParser{whole: parseDevin}
+		return sessionParser{whole: devin.Parse}
 	case "opencode", "zcode":
 		return sessionParser{whole: parseOpenCode}
 	case "dsh":
@@ -1852,11 +1853,11 @@ func parserFor(agent string) sessionParser {
 	case "cline":
 		return sessionParser{grow: parseCline}
 	case "grok":
-		return sessionParser{grow: parseGrok}
+		return sessionParser{grow: grok.Parse}
 	case "kimi":
 		return sessionParser{grow: parseKimi}
 	case "droid":
-		return sessionParser{grow: parseDroid}
+		return sessionParser{grow: droid.Parse}
 	case "agy":
 		return sessionParser{grow: parseAgy}
 	case "antigravity":
@@ -1929,7 +1930,7 @@ func parseRead(f store.File, old *store.State, calls *callsRide) *store.State {
 	var head func([]byte) bool
 	s.Agent, s.ParsePath = f.Agent, f.Path
 	if f.Agent == "codex" {
-		head = func(b []byte) bool { return codexHead(s, b, f.Main) }
+		head = func(b []byte) bool { return codex.Head(s, b, f.Main) }
 	}
 	line := func(b []byte, _, _ int64) bool {
 		parser.line(s, b, f.Main)

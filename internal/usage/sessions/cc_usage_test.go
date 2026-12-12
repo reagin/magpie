@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -39,7 +40,7 @@ func TestCCUsageDecodedAsJSONUnmarshal(t *testing.T) {
 		cases = append(cases, "{"+strings.Join(parts, ",")+"}")
 	}
 	for _, c := range cases {
-		var want, got ccUsageFields
+		var want, got claude.UsageFields
 		werr := json.Unmarshal([]byte(c), &want)
 		gerr := ccDecodeUsage([]byte(c), &got)
 		if (werr == nil) != (gerr == nil) {
@@ -60,7 +61,7 @@ func TestCCUsageDecodedAsJSONUnmarshal(t *testing.T) {
 // read without an allocation.
 func TestCCUsageReadInPlace(t *testing.T) {
 	b := []byte(`{"input_tokens":3,"cache_creation_input_tokens":1200,"cache_read_input_tokens":45000,"cache_creation":{"ephemeral_5m_input_tokens":200,"ephemeral_1h_input_tokens":1000},"output_tokens":512,"service_tier":"standard"}`)
-	var u ccUsageFields
+	var u claude.UsageFields
 	if _, ok := ccUsageInPlace(b); !ok {
 		t.Fatal("Claude Code's usage was left to json.Unmarshal")
 	}

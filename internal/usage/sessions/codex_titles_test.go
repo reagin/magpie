@@ -18,28 +18,28 @@ func TestCodexTitlesRenameAndIsolation(t *testing.T) {
 	if err := os.WriteFile(path, old, 0600); err != nil {
 		t.Fatal(err)
 	}
-	got := codexTitlesAt(path, []string{"main", "missing"})
+	got := codex.TitlesAt(path, []string{"main", "missing"})
 	if got["main"] != "查询长沙天气" || len(got) != 1 {
 		t.Fatalf("names: %#v", got)
 	}
 	if err := os.WriteFile(path, append(old, []byte("{\"id\":\"main\",\"thread_name\":\"  长沙天气更新  \\n \"}\n{broken")...), 0600); err != nil {
 		t.Fatal(err)
 	}
-	got = codexTitlesAt(path, []string{"main"})
+	got = codex.TitlesAt(path, []string{"main"})
 	if got["main"] != "长沙天气更新" {
 		t.Fatalf("rename: %#v", got)
 	}
 	got["main"] = "caller mutation"
-	if codexTitlesAt(path, []string{"main"})["main"] != "长沙天气更新" {
+	if codex.TitlesAt(path, []string{"main"})["main"] != "长沙天气更新" {
 		t.Fatal("returned internal cache")
 	}
-	if got := codexTitlesAt(filepath.Join(t.TempDir(), "missing"), []string{"main"}); len(got) != 0 {
+	if got := codex.TitlesAt(filepath.Join(t.TempDir(), "missing"), []string{"main"}); len(got) != 0 {
 		t.Fatalf("cross installation name leak: %#v", got)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if got := codexTitlesAt(path, []string{"main"}); len(got) != 0 {
+	if got := codex.TitlesAt(path, []string{"main"}); len(got) != 0 {
 		t.Fatalf("deleted index used stale names: %#v", got)
 	}
 }
@@ -107,18 +107,18 @@ func BenchmarkCodexTitleIndex(b *testing.B) {
 	}
 	os.WriteFile(path, []byte(data.String()), 0600)
 	ids := []string{"chat-1", "chat-500", "chat-9999"}
-	codexTitlesAt(path, ids)
+	codex.TitlesAt(path, ids)
 	b.Run("Cold10k", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			codex.Titles.Path = ""
-			codexTitlesAt(path, ids)
+			codex.TitlesAt(path, ids)
 		}
 	})
 	b.Run("Cached10k", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			codexTitlesAt(path, ids)
+			codex.TitlesAt(path, ids)
 		}
 	})
 	b.Run("Append10k", func(b *testing.B) {
@@ -127,7 +127,7 @@ func BenchmarkCodexTitleIndex(b *testing.B) {
 			f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 			f.WriteString("{\"id\":\"chat-1\",\"thread_name\":\"Update\"}\n")
 			f.Close()
-			codexTitlesAt(path, ids)
+			codex.TitlesAt(path, ids)
 		}
 	})
 }

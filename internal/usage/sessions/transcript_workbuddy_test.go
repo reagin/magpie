@@ -171,10 +171,10 @@ func TestWorkBuddyOneBlockTurnsAreSaid(t *testing.T) {
 // words are what was said, and the session's title.
 func TestGatewayOneBlockTurnSaid(t *testing.T) {
 	setup(t)
-	if err := SetGatewayRecording(true, false); err != nil {
+	if err := gateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { SetGatewayRecording(false, true) })
+	t.Cleanup(func() { gateway.SetRecording(false, true) })
 	block := "<system-reminder data-role=\"user-context\">\n<user_info>\nOS Version: darwin\n</user_info>\n</system-reminder>\n<user_query>你是啥模型</user_query>"
 	turn := gateway.Turn{Agent: "workbuddy", Session: "wb", Time: time.Now().Add(-time.Hour), Status: 200,
 		Input:  []store.Part{{Role: "system", Kind: "context", Text: "You are WorkBuddy."}, {Role: "user", Kind: "text", Text: block}},

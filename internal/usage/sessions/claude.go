@@ -59,7 +59,7 @@ func claudeLine(s *store.State, b []byte, main bool) {
 			claudeFull(s, b, main)
 			return
 		case "relocated":
-			ccRelocated(s, b, main)
+			claude.Relocated(s, b, main)
 			return
 		case "fork-context-ref":
 			// a fork subagent's file: the reply before its first prompt
@@ -75,7 +75,7 @@ func claudeLine(s *store.State, b []byte, main bool) {
 	m, a := bytes.Index(h, claude.Message), bytes.Index(h, claude.Attach)
 	if a >= 0 && (m < 0 || a < m) {
 		s.Saw(store.TSAt(b, true), main)
-		ccWhere(s, b)
+		claude.Where(s, b)
 		return
 	}
 	if m < 0 {
@@ -110,7 +110,7 @@ func claudeLine(s *store.State, b []byte, main bool) {
 		} else {
 			at := store.TSAt(b, true)
 			s.Saw(at, main)
-			ccWhere(s, b)
+			claude.Where(s, b)
 			claude.Link(s, h, b, main)
 			if !s.More().ForkHead {
 				ccReply(s, at, msg, b, main)
@@ -144,41 +144,11 @@ func claudeLine(s *store.State, b []byte, main bool) {
 			}
 		} else {
 			s.Saw(store.TSAt(b, true), main)
-			ccWhere(s, b)
+			claude.Where(s, b)
 			claude.Link(s, h, b, main)
 		}
 	default:
 		claudeFull(s, b, main)
-	}
-}
-
-// ccWhere takes the session's folder and id from the end of a line, while
-// they are not known, and the entrypoint from the line the folder was
-// found in: each line names both, and a file of an older Claude Code that
-// names no entrypoint isn't searched for one on every line.
-func ccWhere(s *store.State, b []byte) {
-	if s.Cwd == "" {
-		s.Cwd = strAt(b, claude.Cwd)
-		if s.Cwd != "" {
-			s.Entry = strAt(b, claude.Entry)
-		}
-	}
-	if s.ID == "" {
-		s.ID = strAt(b, claude.Session)
-	}
-}
-
-// ccRelocated reads the line Claude Code's /cd adds when it moves a session
-// to another folder: it moves the file into that folder's project and
-// writes {"type":"relocated","relocatedCwd":…}, while the lines before keep
-// the old cwd. The session is then the new folder's, the last move's.
-func ccRelocated(s *store.State, b []byte, main bool) {
-	s.Saw(store.TSAt(b, true), main)
-	if !main {
-		return
-	}
-	if c := strAt(b, claude.RelocatedCwd); c != "" {
-		s.Cwd = c
 	}
 }
 
@@ -197,60 +167,6 @@ func ccStale(f store.File, s *store.State) bool {
 		return false
 	}
 	return !claude.InProject(filepath.Base(filepath.Dir(f.Path)), s.Cwd)
-}
-
-// strAt is the string after the last key in b.
-func strAt(b, key []byte) string {
-	i := store.LastIndex(b, key)
-	if i < 0 {
-		return ""
-	}
-	rest := b[i+len(key)-1:]
-	for j := 1; j < len(rest); j++ {
-		switch rest[j] {
-		case '\\':
-			j++
-		case '"':
-			var v string
-			if json.Unmarshal(rest[:j+1], &v) != nil {
-				return ""
-			}
-			return v
-		}
-	}
-	return ""
-}
-
-// ccTools finds Claude Code's tool blocks (type first) and decodes their
-// identity without retaining their arguments. Advancing over the whole block
-// also prevents a nested tool-shaped object in its input from being counted.
-func ccTools(s *store.State, m *store.ClaudeContribution, at time.Time, b []byte) {
-	for rest := b; ; {
-		i := bytes.Index(rest, claude.ToolUse)
-		if i < 0 {
-			return
-		}
-		var tool struct {
-			ID, Name string
-			Input    struct {
-				Skill    any
-				FilePath string `json:"file_path"`
-			}
-		}
-		end := claude.ObjectEnd(rest[i:])
-		if end < 0 || json.Unmarshal(rest[i:i+end], &tool) != nil {
-			return
-		}
-		rest = rest[i+end:]
-		skill, _ := tool.Input.Skill.(string)
-		if tool.Name != "Skill" {
-			skill = ""
-		}
-		if tool.Name == "Read" {
-			skill = store.RoutedSkill(tool.Input.FilePath)
-		}
-		claude.Tool(s, m, at, tool.ID, tool.Name, skill)
-	}
 }
 
 func ccReply(s *store.State, at time.Time, msg, b []byte, main bool) {
@@ -273,11 +189,11 @@ func ccReplyReq(s *store.State, at time.Time, msg, b []byte, request string, mai
 	if i < 0 {
 		i = len(b)
 	}
-	ccTools(s, m, at, b[:i])
+	claude.Tools(s, m, at, b[:i])
 	if i == len(b) || model == "<synthetic>" {
 		return
 	}
-	var u ccUsageFields
+	var u claude.UsageFields
 	usage := b[i+len(claude.Usage)-1:]
 	if end := claude.ObjectEnd(usage); end < 0 || ccDecodeUsage(usage[:end], &u) != nil {
 		return

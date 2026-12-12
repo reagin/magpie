@@ -2,9 +2,7 @@ package sessions
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -20,57 +18,16 @@ import (
 // kept, on disk, by those, and a group none of whose files changed is not
 // read again.
 
-func ccFamiliesPath() string {
-	return filepath.Join(filepath.Dir(store.CachePath()), "cc-families.json")
-}
-
-// ccFamiliesLoad reads what was kept, once for each place it is kept in.
-// A file that can't be read or parsed is nothing kept: the groups are
-// judged by reading their files, as they were before.
-func ccFamiliesLoad() {
-	p := ccFamiliesPath()
-	if claude.Families.Path == p && claude.Families.Groups != nil {
-		return
-	}
-	claude.Families.Path, claude.Families.Groups, claude.Families.Dirty = p, map[string]*claude.FamilyOut{}, false
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return
-	}
-	var f claude.FamilyFile
-	if json.Unmarshal(b, &f) != nil || f.Version != claude.FamilyVersion || f.Groups == nil {
-		return
-	}
-	claude.Families.Groups = f.Groups
-}
-
-// ccFamiliesForget lets what was read of the kept groups and rests go,
-// as a new start has none of it; what is on disk stays. Under mu.
-func ccFamiliesForget() {
-	claude.FamilyWrites.Wait()
-	claude.RestWrites.Wait()
-	claude.Families.Path, claude.Families.Groups, claude.Families.Dirty = "", nil, false
-	claude.RestKept.Path, claude.RestKept.Dirty = "", false
-	clear(claude.RestMemo)
-	claude.UUIDWait()
-	claude.RestIDWrites.Wait()
-	clear(ccUUIDMemo)
-	clear(claude.UUIDDirty)
-	claude.UUIDPruned = ""
-}
-
 // What a copy or branch holds that the file it is kept in doesn't (ccRest)
 // is kept on disk as well: reading it needs the keeper's uuids, and each
 // start read them again (~0.25 s of CPU, #2278). It is kept as the parses
 // are (encodeCache), so one made in another time zone or by another
 // version of the parser is read again.
 
-func ccRestPath() string { return filepath.Join(filepath.Dir(store.CachePath()), "cc-rest.json") }
-
 // ccRestLoad reads the kept rests into claude.RestMemo, once for each place
 // they are kept in. Under mu.
 func ccRestLoad() {
-	p := ccRestPath()
+	p := claude.RestPath()
 	if claude.RestKept.Path == p {
 		return
 	}
@@ -84,7 +41,7 @@ func ccRestLoad() {
 		return
 	}
 	ids := map[string][][16]byte{}
-	if b, err := os.ReadFile(ccRestIDsPath()); err == nil {
+	if b, err := os.ReadFile(claude.RestIDsPath()); err == nil {
 		ids = claude.DecodeRestIDs(b)
 	}
 	for k, st := range files {
@@ -111,7 +68,7 @@ func ccRestLoad() {
 // ccRestSave writes the rests when they changed. Encoded under mu, written
 // behind it.
 func ccRestSave() {
-	ccUUIDSave()
+	claude.UUIDSave()
 	if !claude.RestKept.Dirty || claude.RestKept.Path == "" {
 		return
 	}
@@ -125,7 +82,7 @@ func ccRestSave() {
 			ids[k] = m.Ids
 		}
 	}
-	claude.RestIDWrites.Write(ccRestIDsPath(), claude.EncodeRestIDs(ids))
+	claude.RestIDWrites.Write(claude.RestIDsPath(), claude.EncodeRestIDs(ids))
 	var b bytes.Buffer
 	if encodeCache(&b, cacheFile{Version: cacheVersion, Zone: zone(), Parsers: parseVersions, Files: files}) != nil {
 		return

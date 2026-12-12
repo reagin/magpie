@@ -116,34 +116,3 @@ func restoreGateway(dir string, t Trashed) error {
 	}
 	return gateway.WriteHidden(kept)
 }
-
-// gatewayTrashFiles are the trashed gateway text folders, each with the
-// date it was recorded on ("" when its name isn't one).
-func gatewayTrashFiles() (paths, dates []string) {
-	paths, _ = filepath.Glob(filepath.Join(store.TrashDir(), gateway.Trash, "*", "files", "*"))
-	for _, p := range paths {
-		d := filepath.Base(p)
-		if _, err := time.Parse(time.DateOnly, d); err != nil {
-			d = ""
-		}
-		dates = append(dates, d)
-	}
-	return paths, dates
-}
-
-// clearGatewayTrash erases the text of deleted gateway sessions, all of it,
-// or (expired) what is past the recording's retention. Called under
-// gateway.Mu. The trash notes are kept, so Restore still lists the session
-// again.
-func clearGatewayTrash(expired func(date string) bool) error {
-	paths, dates := gatewayTrashFiles()
-	var errs []error
-	for i, p := range paths {
-		if expired == nil || (dates[i] != "" && expired(dates[i])) {
-			if err := os.RemoveAll(p); err != nil {
-				errs = append(errs, err)
-			}
-		}
-	}
-	return errors.Join(errs...)
-}

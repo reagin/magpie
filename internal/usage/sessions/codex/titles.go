@@ -1,10 +1,18 @@
 package codex
 
 import (
+	"bufio"
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/json"
+	"hash"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // TitleApplication is an actual name write, not just a chat's current name.
@@ -118,4 +126,216 @@ func TitleDigest(name string) string {
 		return ""
 	}
 	return codexFingerprint("title", name)
+}
+
+func ParseTitleRow(b []byte) (id, name string, updated time.Time, ok bool) {
+	i := store.SkipJSONSpace(b, 0)
+	if i >= len(b) || b[i] != '{' {
+		return "", "", time.Time{}, false
+	}
+	i = store.SkipJSONSpace(b, i+1)
+	if i < len(b) && b[i] == '}' {
+		return "", "", time.Time{}, store.SkipJSONSpace(b, i+1) == len(b)
+	}
+	var updatedRaw []byte
+	var updatedStr string
+	hasUpdated := false
+	for {
+		key, next, kok := store.ScanPlainJSONKey(b, i)
+		if !kok {
+			return "", "", time.Time{}, false
+		}
+		i = store.SkipJSONSpace(b, next)
+		if i >= len(b) || b[i] != ':' {
+			return "", "", time.Time{}, false
+		}
+		i = store.SkipJSONSpace(b, i+1)
+		switch string(key) {
+		case "id":
+			i, kok = store.ParseStrictJSONString(b, i, false, &id)
+		case "thread_name":
+			i, kok = store.ParseStrictJSONString(b, i, false, &name)
+		case "updated_at":
+			if i+4 <= len(b) && string(b[i:i+4]) == "null" {
+				i += 4
+				hasUpdated = false
+				updatedRaw = nil
+				updatedStr = ""
+				kok = true
+			} else if i < len(b) && b[i] == '"' {
+				if end := bytes.IndexByte(b[i+1:], '"'); end >= 0 && bytes.IndexByte(b[i+1:i+1+end], '\\') < 0 {
+					updatedRaw = b[i+1 : i+1+end]
+					updatedStr = ""
+					hasUpdated = true
+					i += end + 2
+					kok = true
+				} else {
+					updatedRaw = nil
+					i, kok = store.ParseStrictJSONString(b, i, false, &updatedStr)
+					hasUpdated = true
+				}
+			} else {
+				kok = false
+			}
+		default:
+			if store.EqFoldASCIIStr(key, "id") || store.EqFoldASCIIStr(key, "thread_name") || store.EqFoldASCIIStr(key, "updated_at") {
+				return "", "", time.Time{}, false
+			}
+			i, kok = store.SkipStrictJSONVal(b, i, 1)
+		}
+		if !kok {
+			return "", "", time.Time{}, false
+		}
+		i = store.SkipJSONSpace(b, i)
+		if i >= len(b) {
+			return "", "", time.Time{}, false
+		}
+		if b[i] == ',' {
+			i = store.SkipJSONSpace(b, i+1)
+			continue
+		}
+		if b[i] == '}' {
+			if store.SkipJSONSpace(b, i+1) != len(b) {
+				return "", "", time.Time{}, false
+			}
+			break
+		}
+		return "", "", time.Time{}, false
+	}
+	if hasUpdated {
+		if updatedRaw != nil {
+			if t, tok := ParseFastRFC3339(updatedRaw); tok {
+				return id, name, t, true
+			}
+			updatedStr = string(updatedRaw)
+		}
+		t, err := time.Parse(time.RFC3339, updatedStr)
+		if err != nil {
+			return "", "", time.Time{}, false
+		}
+		updated = t
+	}
+	return id, name, updated, true
+}
+
+func TitlesAt(path string, ids []string) map[string]string {
+	out := make(map[string]string)
+	if len(ids) == 0 {
+		return out
+	}
+	Titles.Lock()
+	defer Titles.Unlock()
+	if !LoadTitles(path) {
+		return out
+	}
+	for _, id := range ids {
+		if name := Titles.Names[id]; name != "" {
+			out[id] = name
+		}
+	}
+	return out
+}
+
+// Caller holds codex.Titles. Truncation, replacement or same-size rewriting
+// rebuilds the cache; an incomplete last line waits for the next append.
+func LoadTitles(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if Titles.Path == path && Titles.Size == info.Size() && Titles.Modified.Equal(info.ModTime()) {
+		return true
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	appendOnly := Titles.Path == path && Titles.File != nil && os.SameFile(Titles.File, info) && info.Size() > Titles.Size
+	if !appendOnly {
+		hint := min(max(int(info.Size()/120), 16), TitleApplicationLimit)
+		Titles.Offset = 0
+		Titles.Names = make(map[string]string, hint)
+		// only renames from the last 31 days go in these two, often a
+		// fifth of the chats or less: sized for every chat they held
+		// ~5 MB of empty room for 16k chats
+		Titles.Last = make(map[string]TitleApplication)
+		Titles.Recipients = make(map[string][]TitleRecipient)
+		Titles.Writes, Titles.Overflow = 0, false
+	}
+	if _, err := file.Seek(Titles.Offset, 0); err != nil {
+		return false
+	}
+	scan := bufio.NewScanner(file)
+	scan.Buffer(make([]byte, 4096), 1<<20)
+	offset := Titles.Offset
+	scan.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			offset += int64(i + 1)
+			return i + 1, data[:i], nil
+		}
+		return 0, nil, nil // never commit an unterminated row
+	})
+	cutoff := time.Now().AddDate(0, 0, -31)
+	var fpHash hash.Hash
+	fpChecked := false
+	for scan.Scan() {
+		line := scan.Bytes()
+		id, rawName, updated, ok := ParseTitleRow(line)
+		if !ok {
+			var row struct {
+				ID      string    `json:"id"`
+				Name    string    `json:"thread_name"`
+				Updated time.Time `json:"updated_at"`
+			}
+			if json.Unmarshal(line, &row) != nil {
+				continue
+			}
+			id, rawName, updated = row.ID, row.Name, row.Updated
+		}
+		if id == "" {
+			continue
+		}
+		name := CollapseTitleSpaces(rawName)
+		if name == "" {
+			continue
+		}
+		short := name
+		if len(name) > 200 {
+			chars := []rune(name)
+			if len(chars) > 200 {
+				short = string(chars[:200])
+			}
+		}
+		Titles.Names[id] = short
+		if updated.Before(cutoff) || Titles.Overflow {
+			continue
+		}
+		if !fpChecked {
+			fpChecked = true
+			if key := TitleKey(); len(key) > 0 {
+				fpHash = hmac.New(sha256.New, key)
+			}
+		}
+		a := TitleApplication{Digest: FingerprintWithHash(fpHash, "title", name), Updated: updated}
+		prev, seen := Titles.Last[id]
+		if seen && prev == a {
+			continue
+		}
+		if Titles.Writes >= TitleApplicationLimit {
+			Titles.Overflow = true
+			Titles.Last = nil
+			Titles.Recipients = nil
+			continue
+		}
+		Titles.Last[id] = a
+		Titles.Recipients[a.Digest] = append(Titles.Recipients[a.Digest], TitleRecipient{ID: id, Updated: a.Updated})
+		Titles.Writes++
+	}
+	if scan.Err() != nil {
+		Titles.Path = ""
+		return false
+	}
+	Titles.Path, Titles.Size, Titles.Modified, Titles.File, Titles.Offset = path, info.Size(), info.ModTime(), info, offset
+	return true
 }

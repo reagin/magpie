@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -269,4 +271,174 @@ func jsString(s string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+func Files() []store.File {
+	if !store.Reads("dsh") {
+		return nil
+	}
+	dirs, _ := filepath.Glob(filepath.Join(Dir(), "sessions", "*", "*"))
+	var out []store.File
+	parent := map[string]string{}
+	seen := map[string]bool{}
+	Mu.Lock()
+	defer Mu.Unlock()
+	for _, d := range dirs {
+		es, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		// the latest format's file, the one written last of its two kinds
+		var f store.File
+		gen := -1
+		for _, e := range es {
+			m := Name.FindStringSubmatch(e.Name())
+			if m == nil {
+				continue
+			}
+			n, _ := strconv.Atoi(m[1])
+			c := store.File{Agent: "dsh", Path: filepath.Join(d, e.Name()), Main: true}
+			if !store.Stat(&c) || n < gen || n == gen && !c.Mod.After(f.Mod) {
+				continue
+			}
+			f, gen = c, n
+		}
+		if gen < 0 {
+			continue
+		}
+		h, ok := Heads[f.Path]
+		if !ok {
+			if h, ok = ReadHead(f.Path); !ok {
+				continue
+			}
+			Heads[f.Path] = h
+		}
+		seen[f.Path] = true
+		f.W().SID = h.ID
+		if h.DelegationDepth > 0 {
+			parent[h.ID] = h.ParentSession
+		}
+		out = append(out, f)
+	}
+	for p := range Heads {
+		if !seen[p] {
+			delete(Heads, p)
+		}
+	}
+	for i := range out {
+		root := out[i].M().SID
+		for n := 0; parent[root] != "" && n < 64; n++ {
+			root = parent[root]
+		}
+		out[i].Key = "dsh:" + root
+		out[i].Main = parent[out[i].M().SID] == ""
+	}
+	return out
+}
+
+// CacheRecord is the row dsh's session listing caches of a session
+// (dsh-session-projection-cache, on dsh-storage-json's per-record layout):
+// <dsh>/storages/session_projcache/sessions/<id>.json. "" for an id that
+// layout can't hold.
+func CacheRecord(id string) string {
+	if !store.SafeID.MatchString(id) {
+		return ""
+	}
+	return filepath.Join(Dir(), "storages", "session_projcache", "sessions", id+".json")
+}
+
+// Count counts one event of a session file after its header.
+func Count(s *store.State, h *store.DshHead, b []byte, main bool) {
+	var e Event
+	if Want(b) {
+		if json.Unmarshal(b, &e) != nil || e.Type == "" {
+			return
+		}
+	} else if t := Num(b, "time"); t > 0 {
+		// only its time and place looked at
+		e.Time = t
+		if n := Num(b, "seq"); n >= 0 {
+			e.Seq = &n
+		}
+	} else {
+		return
+	}
+	switch e.Type {
+	case "user/message":
+		if main && s.Title == "" && s.More().First == "" && e.Data.Source.Kind == "user" {
+			s.Own().Convs = append(s.More().Convs, Convs(e.Data.Content)...)
+			if t := claude.Text(e.Data.Content); strings.HasPrefix(t, "<") {
+				s.Own().First = store.Untagged(t)
+			} else {
+				s.Title = store.Title(t)
+			}
+		}
+		if main {
+			// the messages of the turn under way, as its file has them
+			// before the request goes out: the newest of them are what a
+			// request still answering carried (TurnConvs, ownerLast). One
+			// spelling is enough, the gateway writes the request's that
+			// way (dshLastConvs); a file with no turn/start keeps its
+			// newest few
+			if c := Convs(e.Data.Content); len(c) > 0 {
+				s.Own().TurnConvs = append(s.More().TurnConvs, c[0])
+				if n := len(s.More().TurnConvs); n > TurnKept {
+					s.Own().TurnConvs = slices.Clone(s.More().TurnConvs[n-TurnKept:])
+				}
+			}
+		}
+	case "turn/start":
+		if main {
+			s.Own().TurnConvs = nil
+		}
+	case "session/title":
+		if t := store.Title(e.Data.Title); t != "" {
+			s.Own().Named = t
+		}
+	case "session/title-llm-request":
+		if main {
+			for _, m := range e.Data.Messages {
+				if m.Role == "user" {
+					s.Own().Convs = append(s.More().Convs, Convs(m.Content)...)
+					break
+				}
+			}
+		}
+	case "session/end-seed":
+		if h.Version >= 2 && h.IsSeeded && e.Data.Inherited {
+			// the events a fork was seeded with end here: what was
+			// counted of them is its source's. What they opened is
+			// kept: dsh writes no parentSession for a fork, so the
+			// openings its seed carried are all that says the fork
+			// came from them (SeedConvs)
+			n := &store.State{ID: s.ID, Cwd: s.Cwd, Title: s.Title, Size: s.Size, Mod: s.Mod,
+				StateMore: store.MoreOf(store.StateMore{First: s.More().First, Named: s.More().Named,
+					SeedConvs: append(append([]string(nil), s.More().SeedConvs...), s.More().Convs...)})}
+			n.Saw(store.UnixMilli(h.CreatedAt), main)
+			*s = *n
+			return
+		}
+	}
+	if h.Version < 2 && e.Seq != nil && *e.Seq < h.SeedLength {
+		return
+	}
+	if e.Type == "assistant/message" && main {
+		if src := e.Data.Message.Source; GatewayProvider(src) {
+			if id := src.ReplayState.Response.ResponseID; id != "" {
+				s.Own().ResponseIDs = append(s.More().ResponseIDs, id)
+			}
+		}
+	}
+	at := store.UnixMilli(e.Time)
+	s.Saw(at, main)
+	switch {
+	case e.Type == "tool/call":
+		s.Tool(at, e.Data.Name, Skill(e.Data.Name, e.Data.Arguments))
+	case e.Type == "user/message" && e.Data.Source.Kind == "skill-invocation":
+		// a /<skill> typed: dsh puts the skill's text in after the prompt
+		s.Tool(at, "", e.Data.Source.Name)
+	}
+	if u := e.Data.Usage; e.Type == "assistant/message" && u != nil && e.Data.Message.Source.Model != "" {
+		s.UseAt(at, e.Data.Message.Source.Model, store.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite})
+	}
 }

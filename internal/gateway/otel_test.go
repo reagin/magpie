@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/otlp"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionsgateway "github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 // fastOTel has the exporter read the agents' transcripts and send what it
@@ -140,7 +141,7 @@ func TestOTelSessionDedupOnlyUnkeyedLoopback(t *testing.T) {
 	if !otelX.SessionAgent("pi") {
 		t.Fatal("local Pi reader unavailable")
 	}
-	if err := sessions.SetGatewayRecording(true, false); err != nil {
+	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {

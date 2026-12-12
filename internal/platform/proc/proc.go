@@ -18,12 +18,14 @@ import (
 	"context"
 	"os/exec"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/proc/wsl"
 )
 
 // Command is exec.Command, with no window of its own on Windows.
 func Command(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...)
-	wslOff(cmd, name)
+	wsl.Refuse(cmd, name)
 	batch(cmd)
 	hide(cmd)
 	return cmd
@@ -33,7 +35,7 @@ func Command(name string, args ...string) *exec.Cmd {
 // Windows.
 func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
-	wslOff(cmd, name)
+	wsl.Refuse(cmd, name)
 	// the context ending kills the command, but not what it started: a CLI
 	// that is a script running node leaves node holding the output, and
 	// Output waited for it however long it took (#123) — its pipes are

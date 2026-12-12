@@ -1,4 +1,4 @@
-package proc
+package wsl
 
 import (
 	"bytes"
@@ -17,23 +17,23 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// ErrWSLOff is what a wsl.exe start ends with, unrun, while Settings'
+// ErrOff is what a wsl.exe start ends with, unrun, while Settings'
 // Detect agents in WSL is off.
-var ErrWSLOff = errors.New("not run: Detect agents in WSL is off in Settings")
+var ErrOff = errors.New("not run: Detect agents in WSL is off in Settings")
 
-// ErrNoWSLDistro is what a wsl.exe start ends with, unrun, while Windows
+// ErrNoDistro is what a wsl.exe start ends with, unrun, while Windows
 // has no WSL distro registered for this user: there is nothing it could
 // list or run, and on a computer without WSL's package Windows' own
 // wsl.exe answers each run with a console window of its own asking to
 // install it (TraderX219 on X: one every 20 to 30 seconds).
-var ErrNoWSLDistro = errors.New("not run: WSL has no distribution installed")
+var ErrNoDistro = errors.New("not run: WSL has no distribution installed")
 
-// ErrWSLNeedsUpdate is what a wsl.exe start ends with, unrun, for a while
-// after wsl.exe said WSL must be installed or updated (WSLSaid): each run
+// ErrNeedsUpdate is what a wsl.exe start ends with, unrun, for a while
+// after wsl.exe said WSL must be installed or updated (Said): each run
 // would put the same window up again.
-var ErrWSLNeedsUpdate = errors.New("not run: wsl.exe said lately that WSL must be updated (wsl.exe --update)")
+var ErrNeedsUpdate = errors.New("not run: wsl.exe said lately that WSL must be updated (wsl.exe --update)")
 
-// wslOff refuses cmd when it is wsl.exe and Settings' Detect agents in WSL
+// Refuse refuses cmd when it is wsl.exe and Settings' Detect agents in WSL
 // is off (#1264). Every command magpie starts is made here, so this is the
 // one place that holds for all of them: a request's Claude Code stand-in
 // and classifier asked wsl.exe which distros run past the gates in agent
@@ -43,22 +43,22 @@ var ErrWSLNeedsUpdate = errors.New("not run: wsl.exe said lately that WSL must b
 //
 // For the same window it is refused with detection on too: while the
 // registry says no distro is registered (wslRegistered), and for
-// wslUpdateAge after wsl.exe said WSL must be updated (WSLSaid).
-func wslOff(cmd *exec.Cmd, name string) {
+// UpdateAge after wsl.exe said WSL must be updated (Said).
+func Refuse(cmd *exec.Cmd, name string) {
 	if !isWSL(name) {
 		return
 	}
 	if settings.Shared().NoWSLAgents {
-		cmd.Err = ErrWSLOff
+		cmd.Err = ErrOff
 		return
 	}
 	names, ok := wslRegistered()
 	if ok && len(names) == 0 {
-		cmd.Err = ErrNoWSLDistro
+		cmd.Err = ErrNoDistro
 		return
 	}
 	if wslUpdateLately(names, ok) {
-		cmd.Err = ErrWSLNeedsUpdate
+		cmd.Err = ErrNeedsUpdate
 	}
 }
 
@@ -82,25 +82,25 @@ var wslRegistered = registeredDistros
 // for tests.
 var wslPackage = wslPackageVersion
 
-// wslUpdateAge is how long wsl.exe isn't run again after it said WSL must
-// be updated, unless WSL changes meanwhile (wslSig).
-const wslUpdateAge = 6 * time.Hour
+// UpdateAge is how long wsl.exe isn't run again after it said WSL must
+// be updated, unless WSL changes meanwhile (Sig).
+const UpdateAge = 6 * time.Hour
 
-// wslUpdatePath, while recent, says wsl.exe answered that WSL must be
+// UpdatePath, while recent, says wsl.exe answered that WSL must be
 // installed or updated: every magpie process (the app, a CLI, the Claude
 // Code helper) reads it.
-func wslUpdatePath() string { return filepath.Join(settings.Dir(), "wsl-update") }
+func UpdatePath() string { return filepath.Join(settings.Dir(), "wsl-update") }
 
-type wslUpdateMark struct {
+type UpdateMark struct {
 	At  time.Time `json:"at"`
 	Sig string    `json:"sig"`
 }
 
-// wslSig is what the update mark holds of WSL, so that a change to it (the
+// Sig is what the update mark holds of WSL, so that a change to it (the
 // package updated or installed, a distro added or removed) has wsl.exe
-// asked again at once rather than wslUpdateAge on. "" when the distros
+// asked again at once rather than UpdateAge on. "" when the distros
 // can't be read: such a mark stands its whole age.
-func wslSig(names []string, ok bool) string {
+func Sig(names []string, ok bool) string {
 	if !ok {
 		return ""
 	}
@@ -110,33 +110,33 @@ func wslSig(names []string, ok bool) string {
 }
 
 func wslUpdateLately(names []string, ok bool) bool {
-	b, err := os.ReadFile(wslUpdatePath())
+	b, err := os.ReadFile(UpdatePath())
 	if err != nil {
 		return false
 	}
-	var m wslUpdateMark
+	var m UpdateMark
 	// a mark that doesn't parse isn't one: wsl.exe is asked, and says again
 	if json.Unmarshal(b, &m) != nil || m.At.IsZero() {
 		return false
 	}
-	if age := time.Since(m.At); age < 0 || age >= wslUpdateAge {
+	if age := time.Since(m.At); age < 0 || age >= UpdateAge {
 		return false
 	}
-	return m.Sig == "" || !ok || m.Sig == wslSig(names, ok)
+	return m.Sig == "" || !ok || m.Sig == Sig(names, ok)
 }
 
-// WSLSaid is told what a wsl.exe run printed and how it ended. When that
+// Said is told what a wsl.exe run printed and how it ended. When that
 // says WSL must be installed or updated, wsl.exe isn't run again for
-// wslUpdateAge (wslOff), by any magpie process, unless WSL changes. Every
+// UpdateAge (Refuse), by any magpie process, unless WSL changes. Every
 // runner of magpie's that reads wsl.exe's output tells it.
-func WSLSaid(out []byte, err error) {
+func Said(out []byte, err error) {
 	if !wslWantsUpdate(out, err) {
 		return
 	}
 	names, ok := wslRegistered()
-	b, _ := json.Marshal(wslUpdateMark{At: time.Now().UTC(), Sig: wslSig(names, ok)})
-	if edit.WriteAtomic(wslUpdatePath(), b) == nil {
-		log.Printf("wsl.exe says WSL must be updated or installed (%s): not run again for %s, or until WSL changes", firstLine(wslText(out, err)), wslUpdateAge)
+	b, _ := json.Marshal(UpdateMark{At: time.Now().UTC(), Sig: Sig(names, ok)})
+	if edit.WriteAtomic(UpdatePath(), b) == nil {
+		log.Printf("wsl.exe says WSL must be updated or installed (%s): not run again for %s, or until WSL changes", firstLine(wslText(out, err)), UpdateAge)
 	}
 }
 
@@ -158,7 +158,7 @@ var wslUpdateSays = []string{
 // installed or updated. One that succeeded is never taken so, whatever it
 // printed: a distro's own output may name those commands.
 func wslWantsUpdate(out []byte, err error) bool {
-	if err == nil || errors.Is(err, ErrWSLOff) || errors.Is(err, ErrNoWSLDistro) || errors.Is(err, ErrWSLNeedsUpdate) {
+	if err == nil || errors.Is(err, ErrOff) || errors.Is(err, ErrNoDistro) || errors.Is(err, ErrNeedsUpdate) {
 		return false
 	}
 	s := strings.ToLower(wslText(out, err))

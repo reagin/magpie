@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/yetone/magpie/internal/platform/proc/wsl"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -20,7 +21,7 @@ import (
 func TestWSLOffStartsNoWSL(t *testing.T) {
 	t.Cleanup(func() { settings.Save(settings.Settings{}) })
 	// a distro registered: only the setting refuses it
-	defer FakeWSLRegistry([]string{"Ubuntu"}, true, "")()
+	defer wsl.FakeRegistry([]string{"Ubuntu"}, true, "")()
 	names := []string{"wsl.exe", "WSL.EXE", "wsl", `C:\Windows\System32\wsl.exe`, "/mnt/c/Windows/System32/wsl.exe"}
 	// each is only started while it is refused: on, wsl.exe isn't run
 	makers := map[string]func(name string) *exec.Cmd{
@@ -43,17 +44,17 @@ func TestWSLOffStartsNoWSL(t *testing.T) {
 	for how, mk := range makers {
 		for _, n := range names {
 			c := mk(n)
-			if !errors.Is(c.Err, ErrWSLOff) {
+			if !errors.Is(c.Err, wsl.ErrOff) {
 				t.Errorf("detection off, %s(%q) wasn't refused: %v", how, n, c.Err)
 				continue
 			}
-			if _, err := c.Output(); !errors.Is(err, ErrWSLOff) || c.Process != nil {
+			if _, err := c.Output(); !errors.Is(err, wsl.ErrOff) || c.Process != nil {
 				t.Errorf("detection off, %s(%q) started: %v", how, n, err)
 			}
 		}
 		// only wsl.exe itself
 		for _, n := range []string{"wslconfig.exe", "notwsl.exe", `C:\wsl\git.exe`} {
-			if c := mk(n); errors.Is(c.Err, ErrWSLOff) {
+			if c := mk(n); errors.Is(c.Err, wsl.ErrOff) {
 				t.Errorf("%s(%q) refused as wsl.exe", how, n)
 			}
 		}
@@ -63,7 +64,7 @@ func TestWSLOffStartsNoWSL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for how, mk := range makers {
-		if c := mk("wsl.exe"); errors.Is(c.Err, ErrWSLOff) {
+		if c := mk("wsl.exe"); errors.Is(c.Err, wsl.ErrOff) {
 			t.Errorf("detection on, %s(wsl.exe) refused", how)
 		}
 	}
@@ -75,17 +76,17 @@ func TestWSLOffStartsNoWSL(t *testing.T) {
 // that can't be read, or that has a distro, starts it as before, and a
 // distro registered later is run at once.
 func TestNoWSLDistroStartsNoWSL(t *testing.T) {
-	defer FakeWSLRegistry(nil, true, "")()
+	defer wsl.FakeRegistry(nil, true, "")()
 	for _, n := range []string{"wsl.exe", "WSL.EXE", `C:\Windows\System32\wsl.exe`} {
 		c := Command(n, "-l", "--running", "-q")
-		if !errors.Is(c.Err, ErrNoWSLDistro) {
+		if !errors.Is(c.Err, wsl.ErrNoDistro) {
 			t.Fatalf("no distro, %q wasn't refused: %v", n, c.Err)
 		}
-		if _, err := c.Output(); !errors.Is(err, ErrNoWSLDistro) || c.Process != nil {
+		if _, err := c.Output(); !errors.Is(err, wsl.ErrNoDistro) || c.Process != nil {
 			t.Fatalf("no distro, %q started: %v", n, err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		if c := ProbeContext(ctx, n, "-l", "-q"); !errors.Is(c.Err, ErrNoWSLDistro) {
+		if c := ProbeContext(ctx, n, "-l", "-q"); !errors.Is(c.Err, wsl.ErrNoDistro) {
 			t.Fatalf("no distro, probe of %q wasn't refused: %v", n, c.Err)
 		}
 		cancel()
@@ -94,11 +95,11 @@ func TestNoWSLDistroStartsNoWSL(t *testing.T) {
 		t.Fatalf("git refused: %v", c.Err)
 	}
 
-	defer FakeWSLRegistry(nil, false, "")()
+	defer wsl.FakeRegistry(nil, false, "")()
 	if c := Command("wsl.exe", "-l", "-q"); c.Err != nil {
 		t.Fatalf("registry unread, wsl.exe refused: %v", c.Err)
 	}
-	defer FakeWSLRegistry([]string{"Ubuntu"}, true, "")()
+	defer wsl.FakeRegistry([]string{"Ubuntu"}, true, "")()
 	if c := Command("wsl.exe", "-l", "-q"); c.Err != nil {
 		t.Fatalf("a distro registered, wsl.exe refused: %v", c.Err)
 	}
@@ -116,17 +117,17 @@ func utf16le(s string) []byte {
 // any route, unless WSL's package or distros change; a failure that says
 // something else, or a run that succeeded, holds nothing back.
 func TestWSLUpdateBacksOff(t *testing.T) {
-	t.Cleanup(func() { os.Remove(wslUpdatePath()) })
-	defer FakeWSLRegistry([]string{"Ubuntu"}, true, "2.6.1.0")()
+	t.Cleanup(func() { os.Remove(wsl.UpdatePath()) })
+	defer wsl.FakeRegistry([]string{"Ubuntu"}, true, "2.6.1.0")()
 	refused := func() bool {
-		return errors.Is(Command("wsl.exe", "-l", "--running", "-q").Err, ErrWSLNeedsUpdate)
+		return errors.Is(Command("wsl.exe", "-l", "--running", "-q").Err, wsl.ErrNeedsUpdate)
 	}
 	fail := errors.New("exit status 1")
 
 	// what doesn't ask for an update
-	WSLSaid([]byte("run wsl.exe --update yourself\n"), nil)
-	WSLSaid(utf16le("There is no distribution with the supplied name.\r\nError code: Wsl/Service/WSL_E_DISTRO_NOT_FOUND\r\n"), fail)
-	WSLSaid(nil, ErrNoWSLDistro)
+	wsl.Said([]byte("run wsl.exe --update yourself\n"), nil)
+	wsl.Said(utf16le("There is no distribution with the supplied name.\r\nError code: Wsl/Service/WSL_E_DISTRO_NOT_FOUND\r\n"), fail)
+	wsl.Said(nil, wsl.ErrNoDistro)
 	if refused() {
 		t.Fatal("refused after runs that didn't ask for an update")
 	}
@@ -139,29 +140,29 @@ func TestWSLUpdateBacksOff(t *testing.T) {
 		"stderr":  nil,
 	}
 	for name, out := range says {
-		os.Remove(wslUpdatePath())
+		os.Remove(wsl.UpdatePath())
 		err := fail
 		if out == nil {
 			err = &exec.ExitError{Stderr: []byte("This application requires the Windows Subsystem for Linux Optional Component.\nInstall it by running: wsl.exe --install --no-distribution\n")}
 		}
-		WSLSaid(out, err)
+		wsl.Said(out, err)
 		if !refused() {
 			t.Fatalf("%s: wsl.exe run again after it asked for an update", name)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		if c := CommandContext(ctx, "wsl.exe", "-d", "Ubuntu", "-e", "true"); !errors.Is(c.Err, ErrWSLNeedsUpdate) {
+		if c := CommandContext(ctx, "wsl.exe", "-d", "Ubuntu", "-e", "true"); !errors.Is(c.Err, wsl.ErrNeedsUpdate) {
 			t.Fatalf("%s: a run in a distro wasn't refused: %v", name, c.Err)
 		}
 		cancel()
 	}
 
 	// the package updated, or a distro added: asked again at once
-	restore := FakeWSLRegistry([]string{"Ubuntu"}, true, "2.6.2.0")
+	restore := wsl.FakeRegistry([]string{"Ubuntu"}, true, "2.6.2.0")
 	if refused() {
 		t.Fatal("refused after WSL's package changed")
 	}
 	restore()
-	restore = FakeWSLRegistry([]string{"Ubuntu", "Debian"}, true, "2.6.1.0")
+	restore = wsl.FakeRegistry([]string{"Ubuntu", "Debian"}, true, "2.6.1.0")
 	if refused() {
 		t.Fatal("refused after a distro was added")
 	}
@@ -170,22 +171,22 @@ func TestWSLUpdateBacksOff(t *testing.T) {
 		t.Fatal("not refused for WSL as it was")
 	}
 	// the registry unread: the mark stands
-	restore = FakeWSLRegistry(nil, false, "")
+	restore = wsl.FakeRegistry(nil, false, "")
 	if !refused() {
 		t.Fatal("registry unread, the mark didn't stand")
 	}
 	restore()
 
 	// its age runs out
-	b, _ := json.Marshal(wslUpdateMark{At: time.Now().Add(-wslUpdateAge - time.Minute), Sig: wslSig([]string{"Ubuntu"}, true)})
-	if err := os.WriteFile(wslUpdatePath(), b, 0o600); err != nil {
+	b, _ := json.Marshal(wsl.UpdateMark{At: time.Now().Add(-wsl.UpdateAge - time.Minute), Sig: wsl.Sig([]string{"Ubuntu"}, true)})
+	if err := os.WriteFile(wsl.UpdatePath(), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if refused() {
 		t.Fatal("refused past wslUpdateAge")
 	}
 	// a mark that doesn't parse isn't one
-	if err := os.WriteFile(wslUpdatePath(), []byte("{"), 0o600); err != nil {
+	if err := os.WriteFile(wsl.UpdatePath(), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if refused() {

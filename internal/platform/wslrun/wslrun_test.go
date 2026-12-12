@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/wsl"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -357,14 +357,14 @@ func TestRunRefusedWhenOff(t *testing.T) {
 	if err := settings.Save(settings.Settings{NoWSLAgents: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Run(5*time.Second, "-l", "--running", "-q"); !errors.Is(err, proc.ErrWSLOff) {
+	if _, err := Run(5*time.Second, "-l", "--running", "-q"); !errors.Is(err, wsl.ErrOff) {
 		t.Fatalf("detection off, Run ran wsl.exe: %v", err)
 	}
 	tool := Tool{Distro: "Ubuntu", Path: "/home/me/.local/bin/claude", Mount: "/mnt/"}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, c := range []*exec.Cmd{tool.Command(ctx, "-v"), tool.Probe(ctx, "-v")} {
-		if !errors.Is(c.Err, proc.ErrWSLOff) {
+		if !errors.Is(c.Err, wsl.ErrOff) {
 			t.Fatalf("detection off, %q not refused: %v", c.Args, c.Err)
 		}
 	}

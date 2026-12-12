@@ -27,6 +27,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/platform/proc/wsl"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -52,7 +53,7 @@ var Run = func(timeout time.Duration, args ...string) ([]byte, error) {
 	cmd.Env = append(os.Environ(), "WSL_UTF8=1")
 	out, err := cmd.Output()
 	// one that says WSL must be updated isn't run again for hours
-	proc.WSLSaid(out, err)
+	wsl.Said(out, err)
 	return out, err
 }
 
@@ -208,7 +209,7 @@ func running() (names []string, ok bool) {
 	if up.at.IsZero() || time.Since(up.at) > age {
 		b, err := Run(10*time.Second, "-l", "--running", "-q")
 		// no distro registered at all is an answer: none runs
-		up.names, up.ok, up.at = Distros(b), err == nil || errors.Is(err, proc.ErrNoWSLDistro), time.Now()
+		up.names, up.ok, up.at = Distros(b), err == nil || errors.Is(err, wsl.ErrNoDistro), time.Now()
 		if err != nil {
 			up.names = nil
 		}

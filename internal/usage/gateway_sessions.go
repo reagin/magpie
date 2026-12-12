@@ -11,6 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionsgateway "github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 // GatewaySessionWindow returns gateway sessions and their daily usage for a
@@ -144,7 +145,7 @@ func (s GatewaySession) External() sessions.ExternalSession {
 // spent nothing (SpentNothing), and no more than n. The Sessions page and
 // memory's reading of conversations both list them so.
 func ListedGateway(nativeKeys map[string]bool, n int) []sessions.ExternalSession {
-	hidden := sessions.GatewayHidden()
+	hidden := sessionsgateway.Hidden()
 	title := sessions.GatewayTitler()
 	var ext []sessions.ExternalSession
 	EachGatewaySession(nativeKeys, func(g GatewaySession) bool {

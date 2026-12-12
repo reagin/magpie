@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	sessionsgateway "github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 const conversationBodyMax = 8 << 20
@@ -64,7 +65,7 @@ func (w *conversationWriter) WriteHeader(status int) {
 // translation, so retries never become duplicate assistant replies.
 func recordConversation(w http.ResponseWriter, r *http.Request, proto provider.Protocol, body []byte) (http.ResponseWriter, func()) {
 	id := sessionOf(r.Header)
-	generation := sessions.GatewayRecordingGeneration()
+	generation := sessionsgateway.RecordingGeneration()
 	if !settings.Shared().GatewayConversations || id == "" {
 		return w, func() {}
 	}
@@ -91,7 +92,7 @@ func recordConversation(w http.ResponseWriter, r *http.Request, proto provider.P
 			turn.Status = http.StatusOK
 		}
 		turn.Cut = turn.Cut || cut
-		if err := sessions.SaveGatewayTurnGeneration(turn, generation); err != nil {
+		if err := sessionsgateway.SaveTurnGeneration(turn, generation); err != nil {
 			log.Printf("gateway conversation save failed: %v", err)
 		}
 	}
@@ -126,8 +127,8 @@ func conversationParts(role string, parts []ir.Part) []sessions.Part {
 	return out
 }
 
-func conversationTurn(proto provider.Protocol, input, output []byte) sessions.GatewayTurn {
-	t := sessions.GatewayTurn{Input: []sessions.Part{}, Output: []sessions.Part{}}
+func conversationTurn(proto provider.Protocol, input, output []byte) sessionsgateway.Turn {
+	t := sessionsgateway.Turn{Input: []sessions.Part{}, Output: []sessions.Part{}}
 	input, output = redact.ScrubJSON(input), redact.ScrubJSON(output)
 	q, err := parse(proto, input)
 	if err != nil {

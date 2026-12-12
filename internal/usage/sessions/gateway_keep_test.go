@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -27,9 +28,9 @@ func gatewayKeep(t *testing.T, days, mb int) {
 
 func gatewaySay(t *testing.T, session string, at time.Time, text string) {
 	t.Helper()
-	turn := GatewayTurn{Agent: "pi", Session: session, Time: at,
+	turn := gateway.Turn{Agent: "pi", Session: session, Time: at,
 		Input: []store.Part{{Role: "user", Kind: "text", Text: text}}}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -37,7 +38,7 @@ func gatewaySay(t *testing.T, session string, at time.Time, text string) {
 // a sparse file of n bytes in a session's folder of day at, last written at
 func gatewayFile(t *testing.T, at time.Time, name string, n int64) string {
 	t.Helper()
-	dir := filepath.Join(gatewayDir(), at.UTC().Format(time.DateOnly), name)
+	dir := filepath.Join(gateway.Dir(), at.UTC().Format(time.DateOnly), name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -80,8 +81,8 @@ func TestGatewayKeptForEverNeverPruned(t *testing.T) {
 		t.Fatal(err)
 	}
 	big := []string{
-		gatewayFile(t, now.Add(-2*time.Hour), "big1", gatewaySessionMax/2+1),
-		gatewayFile(t, now.Add(-time.Hour), "big2", gatewaySessionMax/2+1),
+		gatewayFile(t, now.Add(-2*time.Hour), "big1", gateway.SessionMax/2+1),
+		gatewayFile(t, now.Add(-time.Hour), "big2", gateway.SessionMax/2+1),
 	}
 	if err := PruneGatewayConversations(now); err != nil {
 		t.Fatal(err)
@@ -126,7 +127,7 @@ func TestGatewayKeepRaisedKeepsOlder(t *testing.T) {
 	if err := PruneGatewayConversations(now.Add(20 * 24 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if paths, _ := filepath.Glob(filepath.Join(gatewayDir(), "*", gatewayIdentity("pi", "s"))); len(paths) != 0 {
+	if paths, _ := filepath.Glob(filepath.Join(gateway.Dir(), "*", gateway.Identity("pi", "s"))); len(paths) != 0 {
 		t.Errorf("past its 30 days, kept: %v", paths)
 	}
 }
@@ -162,7 +163,7 @@ func TestGatewayKeepLoweredPrunes(t *testing.T) {
 	if err := PruneGatewayConversations(now); err != nil {
 		t.Fatal(err)
 	}
-	if paths, _ := filepath.Glob(filepath.Join(gatewayDir(), now.Add(-3*24*time.Hour).UTC().Format(time.DateOnly), "*")); len(paths) != 0 {
+	if paths, _ := filepath.Glob(filepath.Join(gateway.Dir(), now.Add(-3*24*time.Hour).UTC().Format(time.DateOnly), "*")); len(paths) != 0 {
 		t.Errorf("lowered to a day, a 3-day-old day kept: %v", paths)
 	}
 	if !gone(files[0]) {
@@ -185,7 +186,7 @@ func TestGatewayKeepLimitsOneSession(t *testing.T) {
 	}
 	gatewayKeep(t, 0, 1)
 	now := time.Now()
-	dir := filepath.Join(gatewayDir(), now.UTC().Format(time.DateOnly), gatewayIdentity("pi", "s"))
+	dir := filepath.Join(gateway.Dir(), now.UTC().Format(time.DateOnly), gateway.Identity("pi", "s"))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -194,12 +195,12 @@ func TestGatewayKeepLimitsOneSession(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "turns.jsonl"), []byte(line+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	turn := GatewayTurn{Agent: "pi", Session: "s", Time: now, Input: []store.Part{{Role: "user", Kind: "text", Text: "one more"}}}
-	if err := SaveGatewayTurn(turn); err == nil {
+	turn := gateway.Turn{Agent: "pi", Session: "s", Time: now, Input: []store.Part{{Role: "user", Kind: "text", Text: "one more"}}}
+	if err := gateway.SaveTurn(turn); err == nil {
 		t.Error("a session's day written past a 1 MiB limit")
 	}
 	gatewayKeep(t, 0, -1)
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Errorf("no limit, the turn after 1 MiB refused: %v", err)
 	}
 }

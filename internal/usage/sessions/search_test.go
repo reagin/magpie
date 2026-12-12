@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -138,7 +139,7 @@ func TestGatewayTitleAndSearch(t *testing.T) {
 		t.Fatalf("a session never recorded has title %q", got)
 	}
 	at := time.Now().UTC()
-	turn := GatewayTurn{Agent: "pi", Session: "ses_1", Time: at,
+	turn := gateway.Turn{Agent: "pi", Session: "ses_1", Time: at,
 		Input: []store.Part{
 			{Role: "system", Kind: "context", Text: "You are a helpful assistant. Deploy carefully."},
 			{Role: "user", Kind: "text", Text: "<system-reminder>today is Monday</system-reminder>"},
@@ -146,12 +147,12 @@ func TestGatewayTitleAndSearch(t *testing.T) {
 		},
 		Output: []store.Part{{Role: "assistant", Kind: "text", Text: "Deploying staging now."}},
 	}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
-	later := GatewayTurn{Agent: "pi", Session: "ses_1", Time: at.Add(time.Second),
+	later := gateway.Turn{Agent: "pi", Session: "ses_1", Time: at.Add(time.Second),
 		Input: []store.Part{{Role: "user", Kind: "text", Text: "and what about prod?"}}}
-	if err := SaveGatewayTurn(later); err != nil {
+	if err := gateway.SaveTurn(later); err != nil {
 		t.Fatal(err)
 	}
 	if got := GatewayTitle("pi", "ses_1"); got != "Deploy the staging server tonight" {

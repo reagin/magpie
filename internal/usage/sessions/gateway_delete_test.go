@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -21,12 +22,12 @@ func TestGatewayDeleteTrashExpires(t *testing.T) {
 	}
 	now := time.Now()
 	recent := now.Add(-time.Hour)
-	if err := SaveGatewayTurn(GatewayTurn{Agent: "claude", Session: "s1", Time: recent, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
+	if err := gateway.SaveTurn(gateway.Turn{Agent: "claude", Session: "s1", Time: recent, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
 		t.Fatal(err)
 	}
 	// a bucket from before the retention, as one recorded then would be
 	old := now.Add(-9 * 24 * time.Hour).UTC().Format(time.DateOnly)
-	oldDir := filepath.Join(gatewayDir(), old, gatewayIdentity("claude", "s1"))
+	oldDir := filepath.Join(gateway.Dir(), old, gateway.Identity("claude", "s1"))
 	os.MkdirAll(oldDir, 0o700)
 	os.WriteFile(filepath.Join(oldDir, "turns.jsonl"), []byte("{}\n"), 0o600)
 
@@ -37,7 +38,7 @@ func TestGatewayDeleteTrashExpires(t *testing.T) {
 	if len(tr.Items) != 2 {
 		t.Fatalf("items %+v", tr.Items)
 	}
-	if !GatewayHidden()("claude", "s1", recent) || GatewayHidden()("claude", "s1", now) {
+	if !gateway.Hidden()("claude", "s1", recent) || gateway.Hidden()("claude", "s1", now) {
 		t.Fatal("hidden up to its last request, and not after")
 	}
 	if err := PruneGatewayConversations(now); err != nil {
@@ -54,7 +55,7 @@ func TestGatewayDeleteTrashExpires(t *testing.T) {
 	if _, err := Restore(tr.Key); err != nil {
 		t.Fatal(err)
 	}
-	if GatewayHidden()("claude", "s1", recent) {
+	if gateway.Hidden()("claude", "s1", recent) {
 		t.Fatal("restored, still hidden")
 	}
 	if got, _ := GatewayTranscript("claude", "s1"); len(got.Parts) == 0 {
@@ -70,7 +71,7 @@ func TestGatewayPurgeKeepsItHidden(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := time.Now().Add(-time.Hour)
-	if err := SaveGatewayTurn(GatewayTurn{Agent: "claude", Session: "s2", Time: last, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
+	if err := gateway.SaveTurn(gateway.Turn{Agent: "claude", Session: "s2", Time: last, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "hi"}}}); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := DeleteGateway("claude", "s2", "s2", last)
@@ -83,7 +84,7 @@ func TestGatewayPurgeKeepsItHidden(t *testing.T) {
 	if files, _ := gatewayTrashFiles(); len(files) != 0 || HasGatewayConversations() {
 		t.Fatal("purged text still kept")
 	}
-	if !GatewayHidden()("claude", "s2", last) {
+	if !gateway.Hidden()("claude", "s2", last) {
 		t.Fatal("purged, listed again")
 	}
 }

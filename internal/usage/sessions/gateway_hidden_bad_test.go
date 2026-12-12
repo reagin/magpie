@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 // A gateway-sessions-hidden.json that doesn't parse holds deletions magpie
@@ -18,7 +20,7 @@ func TestUnreadHiddenKeptAside(t *testing.T) {
 	if _, err := DeleteGateway("claude", "gone", "gone", last); err != nil {
 		t.Fatal(err)
 	}
-	p := gatewayHiddenPath()
+	p := gateway.HiddenPath()
 	was, err := os.ReadFile(p)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +53,7 @@ func TestUnreadHiddenKeptAside(t *testing.T) {
 // leave) is no more read than half a write, so it is kept aside too.
 func TestUnreadHiddenObjectKeptAside(t *testing.T) {
 	gatewayHome(t)
-	p := gatewayHiddenPath()
+	p := gateway.HiddenPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}

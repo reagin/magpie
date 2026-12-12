@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/cursor"
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/hermes"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -35,7 +36,7 @@ func BenchmarkGatewayTitlerWarm(b *testing.B) {
 	const n = 200
 	for i := range n {
 		id := fmt.Sprintf("ses_%04d", i)
-		if err := SaveGatewayTurn(GatewayTurn{
+		if err := gateway.SaveTurn(gateway.Turn{
 			Agent:   "pi",
 			Session: id,
 			Time:    now.Add(-time.Duration(i) * time.Second),
@@ -68,7 +69,7 @@ func BenchmarkSearchGatewayMiss(b *testing.B) {
 	now := time.Now()
 	body := strings.Repeat("The quick brown fox jumps over the lazy dog in parser.go. ", 40)
 	for i := range 120 {
-		if err := SaveGatewayTurn(GatewayTurn{
+		if err := gateway.SaveTurn(gateway.Turn{
 			Agent:   "pi",
 			Session: "ses_big",
 			Time:    now.Add(time.Duration(i) * time.Second),

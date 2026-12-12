@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
@@ -475,15 +476,15 @@ func SearchGateway(ctx context.Context, agent, id, needle string) (Hit, bool, er
 }
 
 func gatewaySessionPaths(agent, id string) ([]string, error) {
-	cutoff := gatewayCutoff(settings.Shared(), time.Now())
-	root := gatewayDir()
-	gatewayMu.Lock()
-	defer gatewayMu.Unlock()
-	days, err := gatewayDays(root, cutoff)
+	cutoff := gateway.Cutoff(settings.Shared(), time.Now())
+	root := gateway.Dir()
+	gateway.Mu.Lock()
+	defer gateway.Mu.Unlock()
+	days, err := gateway.Days(root, cutoff)
 	if err != nil {
 		return nil, err
 	}
-	ident := gatewayIdentity(agent, id)
+	ident := gateway.Identity(agent, id)
 	var paths []string
 	for _, day := range days {
 		dir := filepath.Join(root, day, ident)
@@ -510,7 +511,7 @@ func gatewaySessionPaths(agent, id string) ([]string, error) {
 var gatewayTitles sync.Map // path -> string
 
 // gatewayIdentityTitles keeps a resolved non-empty title by root, oldest
-// active day, and identity so repeated listings skip gatewayMu and ReadDir.
+// active day, and identity so repeated listings skip gateway.Mu and ReadDir.
 var gatewayIdentityTitles sync.Map // "root\x00firstDay\x00ident" -> string
 
 const gatewayTitleLines = 8
@@ -525,7 +526,7 @@ func GatewayTitle(agent, id string) string { return GatewayTitler()(agent, id) }
 // Stat and the folder's name for each of ~5000 gateway sessions on each
 // poll were ~80 MB of 90 s of polls (#2278).
 func GatewayTitler() func(agent, id string) string {
-	root := gatewayDir()
+	root := gateway.Dir()
 	if _, err := os.Stat(root); err != nil {
 		// nothing recorded at all, as for most
 		return func(string, string) string { return "" }
@@ -533,7 +534,7 @@ func GatewayTitler() func(agent, id string) string {
 	// which days each session was recorded on, read once a listing, when
 	// its first title is asked: kept for ever (wangdepan on X), there may be
 	// years of day folders, more than each session can look in
-	cutoff := gatewayCutoff(settings.Shared(), time.Now())
+	cutoff := gateway.Cutoff(settings.Shared(), time.Now())
 	var once sync.Once
 	var where map[string][]string
 	return func(agent, id string) string {
@@ -541,7 +542,7 @@ func GatewayTitler() func(agent, id string) string {
 			return ""
 		}
 		once.Do(func() { where = gatewayWhere(root, cutoff) })
-		return gatewayTitleIn(root, where[gatewayIdentity(agent, id)], agent, id)
+		return gatewayTitleIn(root, where[gateway.Identity(agent, id)], agent, id)
 	}
 }
 
@@ -549,7 +550,7 @@ func GatewayTitler() func(agent, id string) string {
 // identity, oldest first.
 func gatewayWhere(root string, cutoff time.Time) map[string][]string {
 	where := map[string][]string{}
-	days, _ := gatewayDays(root, cutoff)
+	days, _ := gateway.Days(root, cutoff)
 	for i := len(days) - 1; i >= 0; i-- {
 		entries, _ := os.ReadDir(filepath.Join(root, days[i]))
 		for _, e := range entries {
@@ -566,13 +567,13 @@ func gatewayTitleIn(root string, days []string, agent, id string) string {
 	if len(days) == 0 {
 		return ""
 	}
-	ident := gatewayIdentity(agent, id)
+	ident := gateway.Identity(agent, id)
 	idKey := root + "\x00" + days[0] + "\x00" + ident
 	if t, ok := gatewayIdentityTitles.Load(idKey); ok {
 		return t.(string)
 	}
-	gatewayMu.Lock()
-	defer gatewayMu.Unlock()
+	gateway.Mu.Lock()
+	defer gateway.Mu.Unlock()
 	for _, day := range days {
 		dir := filepath.Join(root, day, ident)
 		entries, err := os.ReadDir(dir)
@@ -626,16 +627,16 @@ func gatewayFileTitle(path, agent, id string) (title string, whole bool) {
 	if err != nil {
 		return "", false
 	}
-	end, err := gatewayCompleteSize(f, info.Size())
+	end, err := gateway.CompleteSize(f, info.Size())
 	if err != nil {
 		return "", false
 	}
 	scan := bufio.NewScanner(io.LimitReader(f, end))
-	scan.Buffer(make([]byte, 64<<10), gatewayTurnMax+1)
+	scan.Buffer(make([]byte, 64<<10), gateway.TurnMax+1)
 	lines := 0
 	for scan.Scan() {
 		lines++
-		var turn GatewayTurn
+		var turn gateway.Turn
 		if json.Unmarshal(scan.Bytes(), &turn) == nil && turn.Agent == agent && turn.Session == id {
 			if t := firstAsked(turn.Input); t != "" {
 				return t, true

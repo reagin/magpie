@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -91,7 +92,7 @@ func ForgottenOut(list []store.Session) []store.Session {
 		}
 		return g && hidden(s.Agent, s.ID, s.Last)
 	}
-	hidden := GatewayHidden()
+	hidden := gateway.Hidden()
 	if !slices.ContainsFunc(list, func(s store.Session) bool { return out(hidden, s) }) {
 		return list
 	}
@@ -100,7 +101,7 @@ func ForgottenOut(list []store.Session) []store.Session {
 
 // HiddenStamp changes whenever the hidden list is written, for a poll's tag.
 func HiddenStamp() string {
-	fi, err := os.Stat(gatewayHiddenPath())
+	fi, err := os.Stat(gateway.HiddenPath())
 	if err != nil {
 		return ""
 	}

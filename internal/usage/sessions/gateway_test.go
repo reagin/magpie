@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -29,18 +30,18 @@ func TestGatewayConversationManyTurnsShareFile(t *testing.T) {
 	}
 	at := time.Now().UTC().Truncate(time.Hour)
 	for i := range 4200 {
-		turn := GatewayTurn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []store.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}
-		if err := SaveGatewayTurn(turn); err != nil {
+		turn := gateway.Turn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []store.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}
+		if err := gateway.SaveTurn(turn); err != nil {
 			t.Fatal(err)
 		}
 	}
-	dir := filepath.Join(gatewayDir(), at.UTC().Format(time.DateOnly), gatewayIdentity("pi", "s"))
+	dir := filepath.Join(gateway.Dir(), at.UTC().Format(time.DateOnly), gateway.Identity("pi", "s"))
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("one session should use one file: %d %v", len(entries), err)
 	}
 	tr, err := GatewayTranscript("pi", "s")
-	if err != nil || tr.Captured != gatewayReadMax || !tr.Cut || tr.Parts[len(tr.Parts)-1].Text != "4199" {
+	if err != nil || tr.Captured != gateway.ReadMax || !tr.Cut || tr.Parts[len(tr.Parts)-1].Text != "4199" {
 		t.Fatalf("recent turns missing: %+v %v", tr, err)
 	}
 }
@@ -50,17 +51,17 @@ func TestGatewayConversationClearAndReenableRejectsOldRequest(t *testing.T) {
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	generation := GatewayRecordingGeneration()
+	generation := gateway.RecordingGeneration()
 	if err := SetGatewayRecording(false, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveGatewayTurnGeneration(GatewayTurn{Agent: "pi", Session: "s", Time: time.Now()}, generation); err != nil {
+	if err := gateway.SaveTurnGeneration(gateway.Turn{Agent: "pi", Session: "s", Time: time.Now()}, generation); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(gatewayDir()); !os.IsNotExist(err) {
+	if _, err := os.Stat(gateway.Dir()); !os.IsNotExist(err) {
 		t.Fatal("old request resurrected cleared content")
 	}
 }
@@ -71,18 +72,18 @@ func TestGatewayConversationLegacyAndNewTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Now()
-	dir := filepath.Join(gatewayDir(), at.UTC().Format(time.DateOnly), gatewayIdentity("pi", "s"))
+	dir := filepath.Join(gateway.Dir(), at.UTC().Format(time.DateOnly), gateway.Identity("pi", "s"))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	old := GatewayTurn{Agent: "pi", Session: "s", Time: at, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "old"}}}
+	old := gateway.Turn{Agent: "pi", Session: "s", Time: at, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "old"}}}
 	b, _ := json.Marshal(old)
 	if err := os.WriteFile(filepath.Join(dir, "old.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old.Time = at.Add(time.Second)
 	old.Output[0].Text = "new"
-	if err := SaveGatewayTurn(old); err != nil {
+	if err := gateway.SaveTurn(old); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := GatewayTranscript("pi", "s")
@@ -96,7 +97,7 @@ func TestGatewayConversationSaveDoesNotScanOtherSessions(t *testing.T) {
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	other := filepath.Join(gatewayDir(), "unreadable")
+	other := filepath.Join(gateway.Dir(), "unreadable")
 	if err := os.MkdirAll(other, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +105,7 @@ func TestGatewayConversationSaveDoesNotScanOtherSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(other, 0o700)
-	if err := SaveGatewayTurn(GatewayTurn{Agent: "pi", Session: "s", Time: time.Now()}); err != nil {
+	if err := gateway.SaveTurn(gateway.Turn{Agent: "pi", Session: "s", Time: time.Now()}); err != nil {
 		t.Fatalf("save scanned unrelated storage: %v", err)
 	}
 }
@@ -114,23 +115,23 @@ func TestGatewayConversationConsentAndIsolation(t *testing.T) {
 	now := time.Now()
 	u := store.Part{Role: "user", Kind: "text", Text: "hello"}
 	a := store.Part{Role: "assistant", Kind: "text", Text: "world"}
-	turn := GatewayTurn{Agent: "claude", Session: "../../outside", Time: now, Input: []store.Part{u}, Output: []store.Part{a}}
-	if err := SaveGatewayTurn(turn); err != nil {
+	turn := gateway.Turn{Agent: "claude", Session: "../../outside", Time: now, Input: []store.Part{u}, Output: []store.Part{a}}
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(gatewayDir()); !os.IsNotExist(err) {
+	if _, err := os.Stat(gateway.Dir()); !os.IsNotExist(err) {
 		t.Fatal("recorded without consent")
 	}
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	turn.Time = now.Add(time.Millisecond)
 	turn.Input = []store.Part{u, a, {Role: "user", Kind: "text", Text: "hello again"}}
 	turn.Output = []store.Part{{Role: "assistant", Kind: "text", Text: "second reply"}}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := GatewayTranscript("claude", "../../outside")
@@ -144,7 +145,7 @@ func TestGatewayConversationConsentAndIsolation(t *testing.T) {
 	if err := SetGatewayRecording(false, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	tr, _ = GatewayTranscript("claude", "../../outside")
@@ -154,7 +155,7 @@ func TestGatewayConversationConsentAndIsolation(t *testing.T) {
 	if err := SetGatewayRecording(false, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	tr, _ = GatewayTranscript("claude", "../../outside")
@@ -168,15 +169,15 @@ func TestGatewayConversationLimitsAndExpiry(t *testing.T) {
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	turn := GatewayTurn{Agent: "pi", Session: "s", Time: time.Now(), Input: []store.Part{{Role: "user", Kind: "text", Text: strings.Repeat("a", 100_000)}}}
-	if err := SaveGatewayTurn(turn); err != nil {
+	turn := gateway.Turn{Agent: "pi", Session: "s", Time: time.Now(), Input: []store.Part{{Role: "user", Kind: "text", Text: strings.Repeat("a", 100_000)}}}
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := GatewayTranscript("pi", "s")
 	if err != nil || !tr.Cut || len(tr.Parts) != 1 || tr.Parts[0].Cut != 92_000 {
 		t.Fatalf("limit: %+v %v", tr, err)
 	}
-	old := filepath.Join(gatewayDir(), time.Now().Add(-9*24*time.Hour).UTC().Format(time.DateOnly))
+	old := filepath.Join(gateway.Dir(), time.Now().Add(-9*24*time.Hour).UTC().Format(time.DateOnly))
 	if err := os.MkdirAll(old, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +191,7 @@ func TestGatewayConversationLimitsAndExpiry(t *testing.T) {
 		t.Fatal("expired content retained")
 	}
 	turn.Time = time.Now().Add(-8 * 24 * time.Hour)
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	tr, _ = GatewayTranscript("pi", "s")
@@ -207,7 +208,7 @@ func TestGatewayConversationKeepsRepeatedNewTurns(t *testing.T) {
 	u := store.Part{Role: "user", Kind: "text", Text: "again"}
 	a := store.Part{Role: "assistant", Kind: "text", Text: "done"}
 	for i := range 2 {
-		if err := SaveGatewayTurn(GatewayTurn{Agent: "codex", Session: "s", Time: time.Now().Add(time.Duration(i) * time.Millisecond), Input: []store.Part{u}, Output: []store.Part{a}}); err != nil {
+		if err := gateway.SaveTurn(gateway.Turn{Agent: "codex", Session: "s", Time: time.Now().Add(time.Duration(i) * time.Millisecond), Input: []store.Part{u}, Output: []store.Part{a}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -223,11 +224,11 @@ func TestGatewayConversationInterruptedAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Now()
-	turn := GatewayTurn{Agent: "pi", Session: "s", Time: at, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "first"}}}
-	if err := SaveGatewayTurn(turn); err != nil {
+	turn := gateway.Turn{Agent: "pi", Session: "s", Time: at, Output: []store.Part{{Role: "assistant", Kind: "text", Text: "first"}}}
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(gatewayDir(), at.UTC().Format(time.DateOnly), gatewayIdentity("pi", "s"), "turns.jsonl")
+	path := filepath.Join(gateway.Dir(), at.UTC().Format(time.DateOnly), gateway.Identity("pi", "s"), "turns.jsonl")
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +245,7 @@ func TestGatewayConversationInterruptedAppend(t *testing.T) {
 	}
 	turn.Time = at.Add(time.Second)
 	turn.Output[0].Text = "second"
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	tr, err = GatewayTranscript("pi", "s")
@@ -262,7 +263,7 @@ func TestGatewayConversationConcurrentSaveAndPrune(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
-			if err := SaveGatewayTurn(GatewayTurn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []store.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}); err != nil {
+			if err := gateway.SaveTurn(gateway.Turn{Agent: "pi", Session: "s", Time: at.Add(time.Duration(i) * time.Millisecond), Output: []store.Part{{Role: "assistant", Kind: "text", Text: fmt.Sprint(i)}}}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -286,7 +287,7 @@ func BenchmarkGatewayConversationSaveWithHistory(b *testing.B) {
 			if err := SetGatewayRecording(true, false); err != nil {
 				b.Fatal(err)
 			}
-			dir := filepath.Join(gatewayDir(), "history")
+			dir := filepath.Join(gateway.Dir(), "history")
 			if err := os.MkdirAll(dir, 0700); err != nil {
 				b.Fatal(err)
 			}
@@ -296,10 +297,10 @@ func BenchmarkGatewayConversationSaveWithHistory(b *testing.B) {
 					b.Fatal(err)
 				}
 			}
-			turn := GatewayTurn{Agent: "pi", Session: "benchmark", Time: time.Now(), Output: []store.Part{{Role: "assistant", Kind: "text", Text: "reply"}}}
+			turn := gateway.Turn{Agent: "pi", Session: "benchmark", Time: time.Now(), Output: []store.Part{{Role: "assistant", Kind: "text", Text: "reply"}}}
 			b.ResetTimer()
 			for b.Loop() {
-				if err := SaveGatewayTurn(turn); err != nil {
+				if err := gateway.SaveTurn(turn); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -312,11 +313,11 @@ func TestGatewayConversationOversizedLine(t *testing.T) {
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(gatewayDir(), time.Now().UTC().Format(time.DateOnly), gatewayIdentity("pi", "s"))
+	dir := filepath.Join(gateway.Dir(), time.Now().UTC().Format(time.DateOnly), gateway.Identity("pi", "s"))
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "turns.jsonl"), []byte(strings.Repeat(" ", gatewayTurnMax+1)+"\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "turns.jsonl"), []byte(strings.Repeat(" ", gateway.TurnMax+1)+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := GatewayTranscript("pi", "s"); err == nil {
@@ -332,7 +333,7 @@ func TestGatewayConversationQuotaRunsInBackground(t *testing.T) {
 	at := time.Now()
 	paths := []string{}
 	for i := range 2 {
-		dir := filepath.Join(gatewayDir(), at.UTC().Format(time.DateOnly), fmt.Sprint(i))
+		dir := filepath.Join(gateway.Dir(), at.UTC().Format(time.DateOnly), fmt.Sprint(i))
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -341,7 +342,7 @@ func TestGatewayConversationQuotaRunsInBackground(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = f.Truncate(gatewaySessionMax/2 + 1)
+		err = f.Truncate(gateway.SessionMax/2 + 1)
 		f.Close()
 		if err != nil {
 			t.Fatal(err)
@@ -352,7 +353,7 @@ func TestGatewayConversationQuotaRunsInBackground(t *testing.T) {
 		}
 		paths = append(paths, path)
 	}
-	if err := SaveGatewayTurn(GatewayTurn{Agent: "pi", Session: "s", Time: at}); err != nil {
+	if err := gateway.SaveTurn(gateway.Turn{Agent: "pi", Session: "s", Time: at}); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range paths {

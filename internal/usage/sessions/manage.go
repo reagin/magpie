@@ -19,6 +19,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/dsh"
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -216,9 +217,9 @@ func agentCounts(all []store.File) []AgentCount {
 // tab). An agent left with none has no tab, as a deletable agent's last
 // delete leaves it. Only an agent with a hidden session is read.
 func forgottenOffCounts(counts []AgentCount, all []store.File) []AgentCount {
-	hiddenMu.Lock()
-	list := readHidden()
-	hiddenMu.Unlock()
+	gateway.HiddenMu.Lock()
+	list := gateway.ReadHidden()
+	gateway.HiddenMu.Unlock()
 	some := map[string]bool{}
 	for _, h := range list {
 		some[h.Agent] = true
@@ -226,7 +227,7 @@ func forgottenOffCounts(counts []AgentCount, all []store.File) []AgentCount {
 	if !slices.ContainsFunc(counts, func(c AgentCount) bool { return some[c.Agent] && !Deletable(c.Agent) }) {
 		return counts
 	}
-	hidden := hiddenIn(list)
+	hidden := gateway.HiddenIn(list)
 	out := make([]AgentCount, 0, len(counts))
 	for _, c := range counts {
 		if some[c.Agent] && !Deletable(c.Agent) {
@@ -532,8 +533,8 @@ type Trashed struct {
 	// (kept_calls.go), "<agent>/<YYYY-MM>", taken out of on Restore
 	KeptCalls []string `json:"kept_calls,omitempty"`
 	// Hid: the gateway's records of a native session that Delete hid
-	// (hideGateway), shown again on Restore
-	Hid []hiddenGateway `json:"hid,omitempty"`
+	// (gateway.Hide), shown again on Restore
+	Hid []gateway.HiddenGateway `json:"hid,omitempty"`
 }
 
 // moved is one file or folder of a session moved to the trash: where it
@@ -557,7 +558,7 @@ const manifest = "session.json"
 func Delete(agent, id string) (Trashed, error) { return DeleteSeen(agent, id, nil) }
 
 // DeleteSeen is Delete, hiding of the gateway's records of the session
-// (hideGateway) those seen names ("<agent>|<id>"), every one for a nil
+// (gateway.Hide) those seen names ("<agent>|<id>"), every one for a nil
 // seen: a record the gateway doesn't have would only grow the hidden list.
 func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	if !Deletable(agent) {
@@ -701,7 +702,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	if seen != nil {
 		keys = slices.DeleteFunc(keys, func(k string) bool { return !seen(k) })
 	}
-	if hid, err := hideGateway(keys, now); err != nil {
+	if hid, err := gateway.Hide(keys, now); err != nil {
 		log.Printf("sessions: deleting %s: its gateway record stays listed: %v", t.Key, err)
 	} else {
 		t.Hid = hid
@@ -1022,7 +1023,7 @@ func Trash() []Trashed {
 // trashFolder is a trash key's folder, or "" for a key that isn't one.
 func trashFolder(key string) string {
 	agent, name, ok := strings.Cut(key, "/")
-	if !ok || (!Deletable(agent) && agent != gatewayTrash) || name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+	if !ok || (!Deletable(agent) && agent != gateway.Trash) || name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return ""
 	}
 	return filepath.Join(TrashDir(), agent, name)
@@ -1037,7 +1038,7 @@ func Purge(key string) error {
 	if dir == "" {
 		return errors.New("no such deleted session")
 	}
-	if !isGatewayKey(key) && ownOff() {
+	if !gateway.IsKey(key) && ownOff() {
 		return ErrNotRead
 	}
 	store.Mu.Lock()
@@ -1066,16 +1067,16 @@ func Restore(key string) (Trashed, error) {
 		return Trashed{}, errors.New("no such deleted session")
 	}
 	t.Key = key
-	if !isGatewayKey(key) && ownOff() {
+	if !gateway.IsKey(key) && ownOff() {
 		return Trashed{}, ErrNotRead
 	}
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
-	if isGatewayKey(key) {
+	if gateway.IsKey(key) {
 		// its items can only be this session's text folders in the store
 		for _, m := range t.Items {
-			if !t.Gateway || m.Name != filepath.Base(m.Name) || m.Name == "" || filepath.Base(m.From) != gatewayIdentity(t.Agent, t.ID) ||
-				filepath.Dir(filepath.Dir(m.From)) != gatewayDir() {
+			if !t.Gateway || m.Name != filepath.Base(m.Name) || m.Name == "" || filepath.Base(m.From) != gateway.Identity(t.Agent, t.ID) ||
+				filepath.Dir(filepath.Dir(m.From)) != gateway.Dir() {
 				return Trashed{}, errors.New("the trash note is damaged")
 			}
 		}
@@ -1119,7 +1120,7 @@ func Restore(key string) (Trashed, error) {
 		log.Printf("sessions: restoring %s: its kept calls stay: %v", key, err)
 	}
 	// its gateway records are its rows' again
-	if err := unhideGateway(t.Hid); err != nil {
+	if err := gateway.Unhide(t.Hid); err != nil {
 		log.Printf("sessions: restoring %s: its gateway record stays hidden: %v", key, err)
 	}
 	os.RemoveAll(dir)

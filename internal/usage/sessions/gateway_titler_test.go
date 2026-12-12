@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -14,7 +15,7 @@ import (
 // finds the title as GatewayTitle does.
 func TestGatewayTitlerAsksOnce(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if _, err := os.Stat(gatewayDir()); err == nil {
+	if _, err := os.Stat(gateway.Dir()); err == nil {
 		t.Fatal("a fresh config folder has recordings")
 	}
 	title := GatewayTitler()
@@ -24,9 +25,9 @@ func TestGatewayTitlerAsksOnce(t *testing.T) {
 	if err := SetGatewayRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	turn := GatewayTurn{Agent: "pi", Session: "ses_1", Time: time.Now().UTC(),
+	turn := gateway.Turn{Agent: "pi", Session: "ses_1", Time: time.Now().UTC(),
 		Input: []store.Part{{Role: "user", Kind: "text", Text: "Deploy the staging server"}}}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	title = GatewayTitler()

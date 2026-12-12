@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 )
 
 // _SekiBetu_ on X: OpenCode uninstalled, its sessions stayed listed with a
@@ -48,7 +49,7 @@ func TestUninstalledAgentSessionsAreForgotten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !tr.Forgot || !GatewayHidden()("opencode", ocMain, m.Last) {
+	if !tr.Forgot || !gateway.Hidden()("opencode", ocMain, m.Last) {
 		t.Fatalf("not hidden after Forget: %+v", tr)
 	}
 	if got := Trash(); len(got) != 1 || !got[0].Forgot {
@@ -70,7 +71,7 @@ func TestUninstalledAgentSessionsAreForgotten(t *testing.T) {
 	if _, err := Restore(tr.Key); err != nil {
 		t.Fatal(err)
 	}
-	if GatewayHidden()("opencode", ocMain, m.Last) {
+	if gateway.Hidden()("opencode", ocMain, m.Last) {
 		t.Fatal("still hidden after Restore")
 	}
 	if !has() {

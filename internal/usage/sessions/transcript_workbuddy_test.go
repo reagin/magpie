@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/gateway"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 )
@@ -175,10 +176,10 @@ func TestGatewayOneBlockTurnSaid(t *testing.T) {
 	}
 	t.Cleanup(func() { SetGatewayRecording(false, true) })
 	block := "<system-reminder data-role=\"user-context\">\n<user_info>\nOS Version: darwin\n</user_info>\n</system-reminder>\n<user_query>你是啥模型</user_query>"
-	turn := GatewayTurn{Agent: "workbuddy", Session: "wb", Time: time.Now().Add(-time.Hour), Status: 200,
+	turn := gateway.Turn{Agent: "workbuddy", Session: "wb", Time: time.Now().Add(-time.Hour), Status: 200,
 		Input:  []store.Part{{Role: "system", Kind: "context", Text: "You are WorkBuddy."}, {Role: "user", Kind: "text", Text: block}},
 		Output: []store.Part{{Role: "assistant", Kind: "text", Text: "我是 WorkBuddy 里的 AI 助手。"}}}
-	if err := SaveGatewayTurn(turn); err != nil {
+	if err := gateway.SaveTurn(turn); err != nil {
 		t.Fatal(err)
 	}
 	tr, err := GatewayTranscript("workbuddy", "wb")

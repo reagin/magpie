@@ -16,7 +16,9 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Devin CLI's calls (aohan0905 on X: Usage counted none of them). Devin's
@@ -108,17 +110,17 @@ func devinCallFiles() []store.File {
 
 // devinDBFiles are a sessions.db's sessions, as db#id.
 func devinDBFiles(path string) []store.File {
-	if !fileExists(path) {
+	if !opencodestore.FileExists(path) {
 		return nil
 	}
-	stamp := ocStamp(path)
+	stamp := opencode.Stamp(path)
 	devinCallList.Lock()
 	defer devinCallList.Unlock()
 	if l, ok := devinCallList.m[path]; ok && stamp != "" && l.stamp == stamp {
 		return append([]store.File(nil), l.files...)
 	}
 	var out []store.File
-	ok := withOCCallDB(path, func(db *sql.DB) {
+	ok := opencode.WithCallDB(path, func(db *sql.DB) {
 		rows, err := db.Query(`SELECT s.id, s.last_activity_at, COUNT(m.row_id), COALESCE(MAX(m.row_id), 0)
 			FROM sessions s LEFT JOIN message_nodes m ON m.session_id = s.id GROUP BY s.id`)
 		if err != nil {
@@ -175,7 +177,7 @@ func readDevinCalls(f store.File) (*callFile, bool) {
 		if st.Session == "" {
 			st.Session = sid
 		}
-		ok := withOCCallDB(path, func(db *sql.DB) {
+		ok := opencode.WithCallDB(path, func(db *sql.DB) {
 			_ = db.QueryRow(`SELECT COALESCE(working_directory, '') FROM sessions WHERE id = ?`, sid).Scan(&cwd)
 			rows, err := db.Query(`SELECT chat_message FROM message_nodes
 				WHERE session_id = ? AND json_extract(chat_message, '$.role') = 'assistant' ORDER BY row_id`, sid)

@@ -47,6 +47,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // carryItem is one thing said in a conversation, in neither agent's form.
@@ -260,7 +261,7 @@ func CarryOver(s store.Session, to string) (CarryResult, error) {
 // storePath is the file a session's path is in: an OpenCode session's is
 // its database's.
 func storePath(p string) string {
-	if db, _, ok := strings.Cut(p, "#"); ok && fileExists(db) {
+	if db, _, ok := strings.Cut(p, "#"); ok && opencodestore.FileExists(db) {
 		return db
 	}
 	return p

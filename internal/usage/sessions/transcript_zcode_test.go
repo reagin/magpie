@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zcTranscriptDB makes a ZCode database with one session whose messages
@@ -244,7 +245,7 @@ func TestZCodeFileOfDoesNotJoin(t *testing.T) {
 		t.Fatalf("ZCode session path %q does not name its store", s.Path)
 	}
 	store.Mu.Lock()
-	closeDBs()
+	opencodestore.CloseDBs()
 	store.Mu.Unlock()
 	zcWriteRows(t, zcodeDB(), `ALTER TABLE message RENAME TO message_moved`)
 	store.Mu.Lock()
@@ -253,7 +254,7 @@ func TestZCodeFileOfDoesNotJoin(t *testing.T) {
 	if !ok {
 		t.Fatal("zcodeFileOf found no store for a listed session")
 	}
-	t.Cleanup(closeDBs) // the handle openDB kept, back before the temp dir goes
+	t.Cleanup(opencodestore.CloseDBs) // the handle opencode.OpenDB kept, back before the temp dir goes
 	if f.M().SID != s.ID {
 		t.Fatalf("zcodeFileOf sid %q, want %q", f.M().SID, s.ID)
 	}
@@ -300,7 +301,7 @@ func TestZCodeFileOfOnlyItsDB(t *testing.T) {
 	gone.ID, gone.Path = "ses_gone", zcodeDB()+"#ses_gone"
 	elsewhere := s
 	elsewhere.Path = other + "#" + s.ID
-	t.Cleanup(closeDBs)
+	t.Cleanup(opencodestore.CloseDBs)
 	for name, c := range map[string]store.Session{"elsewhere": elsewhere, "gone": gone} {
 		store.Mu.Lock()
 		_, ok := zcodeFileOf(c)

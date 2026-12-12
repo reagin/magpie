@@ -9,6 +9,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -238,7 +239,7 @@ func TestHermesOlderSchemaAndNullFields(t *testing.T) {
 	db.Close()
 	// Older schemas can omit usage columns. Nullable metadata and times must
 	// coalesce safely while the available message content remains readable.
-	defer closeDBs()
+	defer opencodestore.CloseDBs()
 	found := false
 	for _, f := range hermesFiles() {
 		if f.M().SID == "old" {

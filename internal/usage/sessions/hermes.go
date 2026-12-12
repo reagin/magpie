@@ -16,6 +16,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/dirent"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Hermes stores canonical, non-overlapping input/cache buckets. Reasoning is
@@ -43,7 +44,7 @@ func HermesDirs() []string {
 	seen := map[string]bool{}
 	for _, dir := range dirs {
 		path := canonicalHermesPath(filepath.Join(dir, "state.db"))
-		if fileExists(path) && !seen[path] {
+		if opencodestore.FileExists(path) && !seen[path] {
 			seen[path] = true
 			out = append(out, filepath.Dir(path))
 		}
@@ -155,7 +156,7 @@ func hermesColumns(db *sql.DB, table string) map[string]bool {
 
 func newHermesDB(db *sql.DB) *store.HermesDB {
 	return &store.HermesDB{
-		Db:       db,
+		DB:       db,
 		Sessions: hermesColumns(db, "sessions"),
 		Messages: hermesColumns(db, "messages"),
 		Usage:    hermesColumns(db, "session_model_usage"),
@@ -169,7 +170,7 @@ func hermesFiles() []store.File {
 	var out []store.File
 	for _, dir := range HermesDirs() {
 		path := filepath.Join(dir, "state.db")
-		db := openDB(path)
+		db := opencodestore.OpenDB(path)
 		if db == nil {
 			continue
 		}
@@ -250,7 +251,7 @@ func parseHermes(f store.File) *store.State {
 		return s
 	}
 	// The connection enforces mode=ro; the transaction needs only a snapshot.
-	tx, err := f.M().Hermes.Db.BeginTx(context.Background(), nil)
+	tx, err := f.M().Hermes.DB.BeginTx(context.Background(), nil)
 	if err != nil {
 		return s
 	}

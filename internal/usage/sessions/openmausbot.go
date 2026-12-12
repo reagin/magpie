@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // OpenMausBot (milind-soni/OpenMausBot, a chat app whose bots run on agent
@@ -173,10 +174,10 @@ func openmausbotFiles() []store.File {
 		return nil
 	}
 	path := ombDB()
-	if path == "" || !fileExists(path) {
+	if path == "" || !opencodestore.FileExists(path) {
 		return nil
 	}
-	db := openDB(path)
+	db := opencodestore.OpenDB(path)
 	if db == nil {
 		return nil
 	}
@@ -185,7 +186,7 @@ func openmausbotFiles() []store.File {
 		return nil
 	}
 	dir := filepath.Dir(path)
-	st := &store.OmbStore{Db: db, Usage: map[string][]store.OmbUse{}}
+	st := &store.OmbStore{DB: db, Usage: map[string][]store.OmbUse{}}
 	ombMu.Lock()
 	st.Tasks, _ = ombCached(ombTasksRead, filepath.Join(dir, "bots.json"), ombTasks)
 	months, _ := filepath.Glob(filepath.Join(dir, "usage", "*.jsonl"))
@@ -259,7 +260,7 @@ func parseOpenMausBot(f store.File) *store.State {
 		return s
 	}
 	sid := f.M().SID
-	tx, err := st.Db.BeginTx(context.Background(), nil)
+	tx, err := st.DB.BeginTx(context.Background(), nil)
 	if err != nil {
 		return &store.State{}
 	}

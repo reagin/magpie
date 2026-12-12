@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -131,7 +132,7 @@ func resetCalls() {
 	callSwept = time.Time{}
 	callGeneration++
 	relistedSeen.mark(nil, 0)
-	resetOCCalls()
+	opencode.ResetCalls()
 	// ZCode's listing names another HOME's files: a read after a Reset()
 	// would otherwise hand back sources that are not here. It is stamped,
 	// so the stale stamp alone would miss; clearing it makes a new HOME read

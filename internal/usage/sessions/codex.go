@@ -8,6 +8,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex writes a rollout file per session (a session picked up again later
@@ -113,7 +114,7 @@ func codexIdentitiesOf(cx []store.File) map[string]store.CodexIdentity {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	want := append(slices.Clip(cx), wslFiles("codex")...)
 	refresh(want, nil)
 	return codex.IdentitySnapshot(want)

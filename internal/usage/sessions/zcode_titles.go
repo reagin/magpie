@@ -5,7 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // zcodeTitleFiles are ZCode's sessions as a title lookup needs them: the
@@ -13,16 +15,16 @@ import (
 // session's size and last activity. Titles asks again every 15s, and that
 // join over a large database took ~20s.
 //
-// mu is held by Titles, as openDB's handles expect.
+// mu is held by Titles, as opencode.OpenDB's handles expect.
 func zcodeTitleFiles() []store.File {
 	if !Reads("zcode") {
 		return nil
 	}
 	path := zcodeDB()
-	if !fileExists(path) {
+	if !opencodestore.FileExists(path) {
 		return nil
 	}
-	db := openDB(path)
+	db := opencodestore.OpenDB(path)
 	if db == nil {
 		return nil
 	}
@@ -43,10 +45,10 @@ func zcodeTitleFiles() []store.File {
 		if t, ok := zcodeTaskOf(id); ok { // a rename in the app is no change to the CLI's rows
 			updated = max(updated, t.updated)
 		}
-		out = append(out, store.File{Agent: "zcode", Path: path + "#" + id, Mod: store.ModOf(ms(updated)),
-			More: &store.FileMore{SID: id, Oc: zcDB{ocDB{db}}}})
+		out = append(out, store.File{Agent: "zcode", Path: path + "#" + id, Mod: store.ModOf(opencodestore.UnixMilli(updated)),
+			More: &store.FileMore{SID: id, Oc: zcDB{opencode.DBStore{DB: db}}}})
 	}
-	return ocRoots(out, parent)
+	return opencode.Roots(out, parent)
 }
 
 // zcodeTitleStamps gives the ZCode sessions a name poll asks for the size
@@ -77,10 +79,10 @@ func zcodeTitleStamps(files []store.File, want map[string]bool) []store.File {
 		if byDB == nil {
 			byDB = map[*sql.DB][]target{}
 		}
-		if _, seen := byDB[zc.db]; !seen {
-			dbOrder = append(dbOrder, zc.db)
+		if _, seen := byDB[zc.DB]; !seen {
+			dbOrder = append(dbOrder, zc.DB)
 		}
-		byDB[zc.db] = append(byDB[zc.db], target{idx: i, sid: f.M().SID})
+		byDB[zc.DB] = append(byDB[zc.DB], target{idx: i, sid: f.M().SID})
 	}
 	if len(byDB) == 0 {
 		return files
@@ -121,7 +123,7 @@ func zcodeTitleStamps(files []store.File, want map[string]bool) []store.File {
 			for _, t := range chunk {
 				st := stats[t.sid]
 				f := &files[t.idx]
-				size, mod := st.n, store.ModOf(ms(max(f.Mod.UnixMilli(), st.last)))
+				size, mod := st.n, store.ModOf(opencodestore.UnixMilli(max(f.Mod.UnixMilli(), st.last)))
 				if size == f.Size && mod == f.Mod {
 					continue
 				}

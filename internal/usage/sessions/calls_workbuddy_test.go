@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // workbuddyCalls are the WorkBuddy calls Calls gives, by message id. Calls
@@ -63,7 +64,7 @@ func TestWorkBuddyCalls(t *testing.T) {
 	}
 	// input with the cache read taken out of it, as its summary counts it:
 	// 1200 - 1000
-	if m.Model != "hy3" || m.Tokens != (store.Tokens{Input: 200, Output: 80, CacheRead: 1000, CacheWrite: 0, CacheWrite1h: 0}) || !m.Time.Equal(ms(1790503205000)) {
+	if m.Model != "hy3" || m.Tokens != (store.Tokens{Input: 200, Output: 80, CacheRead: 1000, CacheWrite: 0, CacheWrite1h: 0}) || !m.Time.Equal(opencodestore.UnixMilli(1790503205000)) {
 		t.Fatalf("the reply: %+v", m)
 	}
 	// the second reply's own total is its last line's: 9999 − 7777 cached

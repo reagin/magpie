@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 )
 
 // The sessions under testdata/opencode-skills, cline-skills and dsh-skills
@@ -39,14 +41,14 @@ func agentSessions(t *testing.T, agent string) (map[string]Summary, Stats) {
 func TestOpenCodeToolsAndSkills(t *testing.T) {
 	inZone(t, 0)
 	setupAgents(t)
-	if err := os.MkdirAll(OpenCodeDir(), 0o755); err != nil {
+	if err := os.MkdirAll(opencode.Dir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	dump, err := os.ReadFile("testdata/opencode-skills/opencode.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", filepath.Join(OpenCodeDir(), "opencode.db"))
+	db, err := sql.Open("sqlite", filepath.Join(opencode.Dir(), "opencode.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

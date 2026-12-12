@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // growSessions adds a line to each of moreSessions' files, so each has to
@@ -158,10 +159,10 @@ func TestStoresLiveAsLongAsTheirLastUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.Mu.Lock()
-	first := useDBs()
-	db := openDB(path)
-	second := useDBs()
-	if openDB(path) != db {
+	first := opencodestore.UseDBs()
+	db := opencodestore.OpenDB(path)
+	second := opencodestore.UseDBs()
+	if opencodestore.OpenDB(path) != db {
 		store.Mu.Unlock()
 		t.Fatal("a second read opened its own handle")
 	}
@@ -175,7 +176,7 @@ func TestStoresLiveAsLongAsTheirLastUser(t *testing.T) {
 	}
 	store.Mu.Lock()
 	first()
-	open := dbs[path] != nil
+	open := opencodestore.DBs[path] != nil
 	store.Mu.Unlock()
 	if open || db.Ping() == nil {
 		t.Fatal("left open after the last read")
@@ -196,7 +197,7 @@ func TestRefreshReadsAPathListedTwiceOnce(t *testing.T) {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	files := allFiles()
 	if len(files) < 3 {
 		t.Fatalf("listed %d files", len(files))

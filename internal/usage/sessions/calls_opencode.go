@@ -3,16 +3,13 @@ package sessions
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
-	"time"
 
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // OpenCode's own calls (#680): each assistant message is one, with its
@@ -27,129 +24,32 @@ import (
 // was once called) the gateway has logged already: it is left out, not
 // matched afterwards.
 
-// ocGatewayProvider is whether an OpenCode provider id is magpie's gateway.
-func ocGatewayProvider(id string) bool { return id == "magpie" || id == "dial" }
-
-// ocCallList is the last listing of OpenCode's database, kept while the
-// database and its WAL are as they were.
-var ocCallList struct {
-	sync.Mutex
-	stamp string
-	files []store.File
-}
-
 // openCodeCallFiles are OpenCode's sessions as call sources.
 func openCodeCallFiles() []store.File {
 	if !Reads("opencode") {
 		return nil
 	}
-	path := openCodeDB()
-	if !fileExists(path) {
-		return openCodeJSONFiles(filepath.Join(OpenCodeDir(), "storage"))
+	path := opencode.DB()
+	if !opencodestore.FileExists(path) {
+		return openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
 	}
-	stamp := ocStamp(path)
-	ocCallList.Lock()
-	defer ocCallList.Unlock()
-	if stamp != "" && stamp == ocCallList.stamp {
-		return append([]store.File(nil), ocCallList.files...)
+	stamp := opencode.Stamp(path)
+	opencode.CallList.Lock()
+	defer opencode.CallList.Unlock()
+	if stamp != "" && stamp == opencode.CallList.Stamp {
+		return append([]store.File(nil), opencode.CallList.Files...)
 	}
 	var out []store.File
 	// the size is the sum of the messages' times as well as their count, so
 	// an older message written again tells too, not only the latest
-	withOCCallDB(path, func(db *sql.DB) {
+	opencode.WithCallDB(path, func(db *sql.DB) {
 		out = openCodeDBFilesIn("opencode", path, db, "COUNT(m.id) + COALESCE(SUM(m.time_updated), 0)")
 	})
 	for i := range out {
 		out[i].W().Oc = nil // the handle is not kept; a read opens it again
 	}
-	ocCallList.stamp, ocCallList.files = stamp, out
+	opencode.CallList.Stamp, opencode.CallList.Files = stamp, out
 	return append([]store.File(nil), out...)
-}
-
-// ocStamp is what tells OpenCode's database changed: it and its WAL's sizes
-// and times.
-func ocStamp(path string) string {
-	var b strings.Builder
-	for _, p := range []string{path, path + "-wal"} {
-		if fi, err := os.Stat(p); err == nil {
-			fmt.Fprintf(&b, "%d:%d;", fi.Size(), fi.ModTime().UnixNano())
-		} else {
-			b.WriteString("-;")
-		}
-	}
-	return path + "|" + b.String()
-}
-
-// ocCallDBs are the databases open for reading calls: a source is read on
-// its own (ReadCallSource), and many at once, so a handle is shared and
-// closed once nothing has used it for a while.
-var ocCallDBs = struct {
-	sync.Mutex
-	m map[string]*ocCallHandle
-}{m: map[string]*ocCallHandle{}}
-
-type ocCallHandle struct {
-	db    *sql.DB
-	users int
-	idle  *time.Timer
-}
-
-const ocCallIdle = 10 * time.Second
-
-func withOCCallDB(path string, fn func(*sql.DB)) bool {
-	ocCallDBs.Lock()
-	h := ocCallDBs.m[path]
-	if h == nil {
-		db, err := provider.OpenReadOnly(path)
-		if err != nil {
-			ocCallDBs.Unlock()
-			return false
-		}
-		db.SetMaxOpenConns(4)
-		h = &ocCallHandle{db: db}
-		ocCallDBs.m[path] = h
-	}
-	if h.idle != nil {
-		h.idle.Stop()
-		h.idle = nil
-	}
-	h.users++
-	ocCallDBs.Unlock()
-	defer func() {
-		ocCallDBs.Lock()
-		defer ocCallDBs.Unlock()
-		if h.users--; h.users > 0 {
-			return
-		}
-		h.idle = time.AfterFunc(ocCallIdle, func() {
-			ocCallDBs.Lock()
-			defer ocCallDBs.Unlock()
-			if h.users == 0 && ocCallDBs.m[path] == h {
-				h.db.Close()
-				delete(ocCallDBs.m, path)
-			}
-		})
-	}()
-	fn(h.db)
-	return true
-}
-
-// resetOCCalls forgets the listing and closes the handles nothing is using.
-func resetOCCalls() {
-	ocCallList.Lock()
-	ocCallList.stamp, ocCallList.files = "", nil
-	ocCallList.Unlock()
-	ocCallDBs.Lock()
-	defer ocCallDBs.Unlock()
-	for p, h := range ocCallDBs.m {
-		if h.users == 0 {
-			if h.idle != nil {
-				h.idle.Stop()
-			}
-			h.db.Close()
-			delete(ocCallDBs.m, p)
-		}
-	}
 }
 
 // readOpenCodeCalls reads a session's calls whole: a message's tokens are
@@ -158,9 +58,9 @@ func readOpenCodeCalls(f store.File) (*callFile, bool) {
 	st := &callFile{Agent: f.Agent, Path: f.Path, Session: strings.TrimPrefix(f.Key, f.Agent+":")}
 	var info store.OcInfo
 	var msgs [][]byte
-	if strings.HasSuffix(f.Path, ".json") && fileExists(f.Path) {
+	if strings.HasSuffix(f.Path, ".json") && opencodestore.FileExists(f.Path) {
 		// storage/session/<project>/<id>.json
-		src := ocFiles{filepath.Dir(filepath.Dir(filepath.Dir(f.Path)))}
+		src := opencode.Files{Root: filepath.Dir(filepath.Dir(filepath.Dir(f.Path)))}
 		sid := strings.TrimSuffix(filepath.Base(f.Path), ".json")
 		info, _ = src.Info(sid)
 		msgs = src.Messages(sid)
@@ -170,9 +70,9 @@ func readOpenCodeCalls(f store.File) (*callFile, bool) {
 			return st, false
 		}
 		path, sid := f.Path[:i], f.Path[i+1:]
-		if !withOCCallDB(path, func(db *sql.DB) {
-			var src store.OcStore = ocDB{db}
-			if ocHasTable(db, "session_v2") {
+		if !opencode.WithCallDB(path, func(db *sql.DB) {
+			var src store.OcStore = opencode.DBStore{DB: db}
+			if opencode.HasTable(db, "session_v2") {
 				var n int
 				if db.QueryRow(`SELECT COUNT(*) FROM session_v2 WHERE id = ?`, sid).Scan(&n) == nil && n > 0 {
 					src = ocV2DB{db}
@@ -188,8 +88,8 @@ func readOpenCodeCalls(f store.File) (*callFile, bool) {
 		st.Session = info.ID
 	}
 	for _, b := range msgs {
-		var m ocMessage
-		if json.Unmarshal(b, &m) != nil || m.Role != "assistant" || ocGatewayProvider(m.ProviderID) {
+		var m opencode.Message
+		if json.Unmarshal(b, &m) != nil || m.Role != "assistant" || opencode.GatewayProvider(m.ProviderID) {
 			continue
 		}
 		if c, ok := ocCall(st, m, info.Directory); ok {
@@ -208,8 +108,8 @@ func readOpenCodeCalls(f store.File) (*callFile, bool) {
 // ocCall is an assistant message as a call: its tokens as Codex's are told,
 // the output with the reasoning in it; one that ended in an error with no
 // tokens is a failed call, unless it was only stopped.
-func ocCall(st *callFile, m ocMessage, dir string) (store.Call, bool) {
-	created, done := ms(m.Time.Created), ms(m.Time.Completed)
+func ocCall(st *callFile, m opencode.Message, dir string) (store.Call, bool) {
+	created, done := opencodestore.UnixMilli(m.Time.Created), opencodestore.UnixMilli(m.Time.Completed)
 	at := done
 	if at.IsZero() {
 		at = created
@@ -245,41 +145,10 @@ func ocCall(st *callFile, m ocMessage, dir string) (store.Call, bool) {
 	if !c.Tokens.Zero() {
 		return c, c.Model != ""
 	}
-	kind, text := ocError(m.Error)
+	kind, text := opencode.ErrorOf(m.Error)
 	if kind == "" || kind == "MessageAbortedError" || kind == "aborted" {
 		return store.Call{}, false
 	}
 	c.Error, c.ErrorText = st.str(kind), firstChars(text, 400)
 	return c, true
-}
-
-// ocError is the kind and message of a reply's error: OpenCode's
-// {name, data: {message}}, or OpenCode 2's {type, message}.
-func ocError(raw json.RawMessage) (kind, text string) {
-	if len(raw) == 0 || string(raw) == "null" {
-		return "", ""
-	}
-	var e struct {
-		Name    string `json:"name"`
-		Type    string `json:"type"`
-		Message string `json:"message"`
-		Data    struct {
-			Message string `json:"message"`
-		} `json:"data"`
-	}
-	if json.Unmarshal(raw, &e) != nil {
-		return "unknown", ""
-	}
-	kind = e.Name
-	if kind == "" {
-		kind = e.Type
-	}
-	if kind == "" {
-		kind = "unknown"
-	}
-	text = e.Data.Message
-	if text == "" {
-		text = e.Message
-	}
-	return kind, text
 }

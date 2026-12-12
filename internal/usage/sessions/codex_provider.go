@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Codex lists, in its history and its resume picker, only the sessions made
@@ -141,7 +142,7 @@ func MoveCodexProvider(id, to string) (codex.Move, error) {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	all := allFiles()
 	groups := byKey(all, func(f *store.File) bool { return f.Agent == "codex" })
 	var mine []store.File

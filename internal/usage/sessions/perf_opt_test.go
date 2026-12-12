@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func enableGatewayRecording(b *testing.B) {
@@ -206,7 +208,7 @@ func BenchmarkZCodeTitleStamps(b *testing.B) {
 			tx.Exec(`INSERT INTO message VALUES(?, ?, ?, '{}')`, fmt.Sprintf("m_%d_%d", i, j), sid, int64(1700000000000+j*1000))
 		}
 		key := "zcode:" + sid
-		files[i] = store.File{Agent: "zcode", Key: key, Path: p + "#" + sid, Mod: store.ModOf(ms(1700000000000)), More: &store.FileMore{SID: sid, Oc: zcDB{ocDB{db}}}}
+		files[i] = store.File{Agent: "zcode", Key: key, Path: p + "#" + sid, Mod: store.ModOf(opencodestore.UnixMilli(1700000000000)), More: &store.FileMore{SID: sid, Oc: zcDB{opencode.DBStore{DB: db}}}}
 		want[key] = true
 	}
 	tx.Commit()
@@ -240,7 +242,7 @@ func BenchmarkZCodeTranscriptRows(b *testing.B) {
 		tx.Exec(`INSERT INTO part VALUES(?, ?, 2, ?)`, "p2_"+mid, mid, fmt.Sprintf(`{"type":"text","text":"message %d second part"}`, i))
 	}
 	tx.Commit()
-	zc := zcDB{ocDB{db}}
+	zc := zcDB{opencode.DBStore{DB: db}}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
@@ -312,7 +314,7 @@ func BenchmarkHermesFiles(b *testing.B) {
 	}
 	tx.Commit()
 	db.Close()
-	b.Cleanup(func() { closeDBs() })
+	b.Cleanup(func() { opencodestore.CloseDBs() })
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {

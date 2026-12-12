@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -51,8 +52,8 @@ func grokSetup(t *testing.T) string {
 // OpenCode keeps it.
 func ocSetup(t *testing.T) {
 	t.Helper()
-	os.MkdirAll(filepath.Dir(openCodeDB()), 0o755)
-	db := ocMakeV2(t, openCodeDB())
+	os.MkdirAll(filepath.Dir(opencode.DB()), 0o755)
+	db := ocMakeV2(t, opencode.DB())
 	if _, err := db.Exec(`INSERT INTO session_v2 (id, project_id, slug, directory, title, version, model, time_created, time_updated) VALUES (?, '51843a99342b6a2af51f02f6cbd903232b809f12', 'shiny-squid', ?, 'Fake title', '2.3.2', '{"id":"fake-model","providerID":"fake"}', 1796138575678, 1796138600120)`, carryOC, carryGrokWd); err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +396,7 @@ func TestCarryToOpenCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if folder != carryGrokWd || r.Agent != "opencode" || r.Path != openCodeDB()+"#"+r.ID || !strings.Contains(r.Command, r.ID) {
+	if folder != carryGrokWd || r.Agent != "opencode" || r.Path != opencode.DB()+"#"+r.ID || !strings.Contains(r.Command, r.ID) {
 		t.Fatalf("result %+v in %s", r, folder)
 	}
 	var e struct {
@@ -486,7 +487,7 @@ func TestOpenCodeImportedID(t *testing.T) {
 		"Imported session: ses_dcdcaa99bffejE6ARrYBkiEiY6\n",
 		"\x1b[0mImported session: \x1b[1mses_dcdcaa99bffejE6ARrYBkiEiY6\x1b[0m\n",
 	} {
-		m := ocImported.FindSubmatch([]byte(out))
+		m := opencode.Imported.FindSubmatch([]byte(out))
 		if m == nil || string(m[1]) != "ses_dcdcaa99bffejE6ARrYBkiEiY6" {
 			t.Fatalf("%q: %q", out, m)
 		}

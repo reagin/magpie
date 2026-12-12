@@ -27,7 +27,6 @@ package sessions
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -35,12 +34,12 @@ import (
 	"os"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/platform/proc"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ---- reading OpenCode
@@ -51,7 +50,7 @@ func openCodeCarryItems(s store.Session) ([]carryItem, error) {
 	store.ChangeMu.RLock()
 	defer store.ChangeMu.RUnlock()
 	store.Mu.Lock()
-	release := useDBs()
+	release := opencodestore.UseDBs()
 	files := openCodeFiles()
 	store.Mu.Unlock()
 	defer func() {
@@ -71,32 +70,8 @@ func openCodeCarryItems(s store.Session) ([]carryItem, error) {
 	return nil, ErrNoTranscript
 }
 
-type ocCarryTool struct {
-	Type   string `json:"type"`
-	Text   string `json:"text"`
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Tool   string `json:"tool"`   // OpenCode 1's name
-	CallID string `json:"callID"` // OpenCode 1's id
-	State  struct {
-		Status  string          `json:"status"`
-		Input   json.RawMessage `json:"input"`
-		Output  string          `json:"output"` // OpenCode 1's
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-		Error json.RawMessage `json:"error"` // {type, message}, or OpenCode 1's string
-	} `json:"state"`
-	Synthetic bool `json:"synthetic"`
-	Ignored   bool `json:"ignored"`
-	// an OpenCode 1 file part
-	Mime string `json:"mime"`
-	URL  string `json:"url"`
-}
-
 // ocCarryCall is a tool part as a call and, once it ran, its result.
-func ocCarryCall(p ocCarryTool, n int, at time.Time) []carryItem {
+func ocCarryCall(p opencode.CarryTool, n int, at time.Time) []carryItem {
 	name, id := p.Name, p.ID
 	if name == "" {
 		name = p.Tool
@@ -120,42 +95,15 @@ func ocCarryCall(p ocCarryTool, n int, at time.Time) []carryItem {
 	out := []carryItem{call}
 	switch p.State.Status {
 	case "completed":
-		out = append(out, carryItem{Kind: "result", ID: id, Text: ocToolOutput(p), Time: at})
+		out = append(out, carryItem{Kind: "result", ID: id, Text: opencode.ToolOutput(p), Time: at})
 	case "error":
-		text := ocErrorText(p.State.Error)
-		if o := ocToolOutput(p); o != "" {
+		text := opencode.ErrorText(p.State.Error)
+		if o := opencode.ToolOutput(p); o != "" {
 			text = strings.TrimSpace(o + "\n" + text)
 		}
 		out = append(out, carryItem{Kind: "result", ID: id, Text: text, IsError: true, Time: at})
 	}
 	return out
-}
-
-func ocToolOutput(p ocCarryTool) string {
-	if p.State.Output != "" {
-		return p.State.Output
-	}
-	var words []string
-	for _, c := range p.State.Content {
-		if c.Type == "text" {
-			words = append(words, c.Text)
-		}
-	}
-	return strings.Join(words, "\n")
-}
-
-// ocErrorText is a tool's error: {type, message} in OpenCode 2, a string
-// in 1.
-func ocErrorText(raw json.RawMessage) string {
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var e struct {
-		Message string `json:"message"`
-	}
-	json.Unmarshal(raw, &e)
-	return e.Message
 }
 
 // ocV2CarryItems reads an OpenCode 2 session's rows in order.
@@ -193,7 +141,7 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 		if json.Unmarshal(raw, &m) != nil {
 			continue
 		}
-		at := ms(m.Time.Created)
+		at := opencodestore.UnixMilli(m.Time.Created)
 		switch typ {
 		case "user":
 			it := carryItem{Kind: "user", Text: m.Text, Time: at}
@@ -207,7 +155,7 @@ func ocV2CarryItems(db *sql.DB, sid string) ([]carryItem, error) {
 			}
 		case "assistant":
 			for _, c := range m.Content {
-				var p ocCarryTool
+				var p opencode.CarryTool
 				if json.Unmarshal(c, &p) != nil {
 					continue
 				}
@@ -267,12 +215,12 @@ func ocV1CarryItems(oc store.OcStore, sid string) []carryItem {
 	var items []carryItem
 	n := 0
 	for _, m := range messages {
-		at := ms(m.Time.Created)
+		at := opencodestore.UnixMilli(m.Time.Created)
 		user := carryItem{Kind: "user", Time: at}
 		var words []string
 		var said []carryItem
 		for _, b := range oc.Parts(m.ID) {
-			var p ocCarryTool
+			var p opencode.CarryTool
 			if json.Unmarshal(b, &p) != nil || p.Synthetic || p.Ignored {
 				continue
 			}
@@ -329,10 +277,10 @@ var importOpenCode = func(cwd, file string) (string, error) {
 		cmd.Dir = cwd
 	}
 	out, err := cmd.CombinedOutput()
-	if m := ocImported.FindSubmatch(out); m != nil {
+	if m := opencode.Imported.FindSubmatch(out); m != nil {
 		return string(m[1]), nil
 	}
-	said := strings.TrimSpace(ansiCodes.ReplaceAllString(string(out), ""))
+	said := strings.TrimSpace(opencode.AnsiCodes.ReplaceAllString(string(out), ""))
 	if len(said) > 400 {
 		said = said[len(said)-400:]
 	}
@@ -340,42 +288,6 @@ var importOpenCode = func(cwd, file string) (string, error) {
 		return "", fmt.Errorf("OpenCode couldn't import the session: %v: %s", err, said)
 	}
 	return "", fmt.Errorf("OpenCode couldn't import the session: %s", said)
-}
-
-var (
-	ocImported = lazyre.New(`Imported session:\s*(?:\x1b\[[0-9;]*m)*(ses_[0-9A-Za-z]+)`)
-	ansiCodes  = lazyre.New(`\x1b\[[0-9;]*[A-Za-z]`)
-)
-
-// ocIDs mints ids as OpenCode does: a prefix, the time in milliseconds
-// times 0x1000 plus a count, its low 48 bits as 12 hex digits (each bit
-// turned over for a session's, so the newest sorts first), then 14
-// random base62 characters.
-type ocIDs struct {
-	mu    sync.Mutex
-	last  int64
-	count int64
-}
-
-func (g *ocIDs) next(prefix string, at time.Time, descending bool) string {
-	g.mu.Lock()
-	now := at.UnixMilli()
-	if now != g.last {
-		g.last, g.count = now, 0
-	}
-	g.count++
-	v := uint64(now)*0x1000 + uint64(g.count)
-	g.mu.Unlock()
-	if descending {
-		v = ^v
-	}
-	const b62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-	rnd := make([]byte, 14)
-	rand.Read(rnd)
-	for i := range rnd {
-		rnd[i] = b62[int(rnd[i])%62]
-	}
-	return fmt.Sprintf("%s_%012x%s", prefix, v&0xFFFFFFFFFFFF, rnd)
 }
 
 // writeOpenCodeCarry makes items a new OpenCode session of the folder cwd,
@@ -401,12 +313,12 @@ func writeOpenCodeCarry(from, cwd, title string, items []carryItem, now time.Tim
 	if got != id {
 		return CarryResult{}, fmt.Errorf("OpenCode made session %s, not %s", got, id)
 	}
-	return CarryResult{Agent: "opencode", ID: id, Path: openCodeDB() + "#" + id}, nil
+	return CarryResult{Agent: "opencode", ID: id, Path: opencode.DB() + "#" + id}, nil
 }
 
 // openCodeExport is items as an OpenCode 2 session export, and its id.
 func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) ([]byte, string) {
-	var ids ocIDs
+	var ids opencode.IDs
 	stamp := func(at time.Time) time.Time {
 		if at.IsZero() {
 			return now
@@ -421,7 +333,7 @@ func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) (
 	if last.Before(first) {
 		last = first
 	}
-	sid := ids.next("ses", first, true)
+	sid := ids.Next("ses", first, true)
 	if strings.TrimSpace(title) == "" {
 		title = "Carried over"
 	}
@@ -435,7 +347,7 @@ func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) (
 	}
 	model := o("id", "carried", "providerID", from)
 	answer := func(t int64, content []any, finish string) ord {
-		return o("id", ids.next("msg", time.UnixMilli(t), false), "time", o("created", t, "completed", t),
+		return o("id", ids.Next("msg", time.UnixMilli(t), false), "time", o("created", t, "completed", t),
 			"type", "assistant", "agent", "build", "model", model, "content", content, "finish", finish)
 	}
 	messages := []any{}
@@ -443,7 +355,7 @@ func openCodeExport(from, cwd, title string, items []carryItem, now time.Time) (
 		t := msAt(it.Time)
 		switch it.Kind {
 		case "user":
-			m := o("id", ids.next("msg", time.UnixMilli(t), false), "time", o("created", t), "type", "user", "text", it.Text)
+			m := o("id", ids.Next("msg", time.UnixMilli(t), false), "time", o("created", t), "type", "user", "text", it.Text)
 			var files []any
 			for i, img := range it.Images {
 				mt, data, ok := splitDataURL(img)

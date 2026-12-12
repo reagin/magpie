@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 func clientTraceFeed(t *testing.T, c *traceCursor, bodies bool, lines ...string) []store.TraceSpan {
@@ -150,7 +151,7 @@ func TestOpenCodeTraceSQLiteIDsAndUpdates(t *testing.T) {
 				b, _ := json.Marshal(tool)
 				db.Exec(`INSERT INTO part VALUES ('tool','a','s',?,?)`, now+5000, string(b))
 			}
-			r := NewTraceReader(ms(now).Add(-time.Second))
+			r := NewTraceReader(opencodestore.UnixMilli(now).Add(-time.Second))
 			budget := int64(8 << 20)
 			spans := r.pollOpenCode(false, &budget)
 			roots, models, tools := spanKinds(spans)
@@ -296,7 +297,7 @@ func TestOpenCodeLegacyJSONToolUpdates(t *testing.T) {
 	part := filepath.Join(root, "part", "a", "tool.json")
 	tool := map[string]any{"id": "tool", "type": "tool", "tool": "bash", "state": map[string]any{"status": "running", "time": map[string]int64{"start": now + 200}}}
 	write(part, tool)
-	r := NewTraceReader(ms(now).Add(-time.Second))
+	r := NewTraceReader(opencodestore.UnixMilli(now).Add(-time.Second))
 	budget := int64(8 << 20)
 	initial := r.pollOpenCode(true, &budget)
 	_, models, tools := spanKinds(initial)
@@ -671,7 +672,7 @@ func TestOpenCodeChildrenDoNotEvictParentTrace(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		r := NewTraceReader(ms(now).Add(-time.Second))
+		r := NewTraceReader(opencodestore.UnixMilli(now).Add(-time.Second))
 		budget := int64(8 << 20)
 		spans := r.pollOpenCode(false, &budget)
 		if !spanSession(spans, "s") {
@@ -717,7 +718,7 @@ func TestOpenCodeChildrenDoNotEvictParentTrace(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		r := NewTraceReader(ms(now).Add(-time.Second))
+		r := NewTraceReader(opencodestore.UnixMilli(now).Add(-time.Second))
 		budget := int64(8 << 20)
 		spans := r.pollOpenCode(false, &budget)
 		if !spanSession(spans, "s") {

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"sort"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // openCodeTranscript reads the conversation in message order from the same
@@ -24,7 +26,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 	// the store handles are shared with the reads that hold mu: they are
 	// opened and given back under it, and read from without it
 	store.Mu.Lock()
-	release := useDBs()
+	release := opencodestore.UseDBs()
 	var files []store.File
 	if agent == "zcode" {
 		// the listing's join counts every message of every session, and
@@ -89,9 +91,9 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 			}
 			return rows.Err()
 		}
-		var messages []ocMessage
+		var messages []opencode.Message
 		for _, b := range f.M().Oc.Messages(f.M().SID) {
-			var m ocMessage
+			var m opencode.Message
 			if json.Unmarshal(b, &m) == nil {
 				messages = append(messages, m)
 			}

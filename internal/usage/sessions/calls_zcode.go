@@ -7,7 +7,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ZCode's calls: the same OpenCode tables its reader uses (zcode.go), one
@@ -23,14 +25,14 @@ import (
 // did not, so ZCode's tokens never reached the Usage page.
 //
 // A reply through magpie's gateway is left out here as OpenCode's is
-// (ocGatewayProvider): ZCode records the provider it was told to use, and
+// (opencode.GatewayProvider): ZCode records the provider it was told to use, and
 // the route magpie writes says "magpie", so unlike dsh's this one is a
 // provider id magpie itself chose and can be trusted to mean the gateway.
 // A provider the user added by hand at the gateway's address is the gateway
 // too, by its address (zcodeGateway, calls_zcode_gateway.go).
 
 // zcCallList is the last listing of ZCode's database, kept while the
-// database and its WAL are as they were. Its lock is the one ocCallList
+// database and its WAL are as they were. Its lock is the one opencode.CallList
 // uses: callSources runs on more than one read at a time, and two of them
 // finding the stamp changed would write this at once.
 var zcCallList struct {
@@ -45,17 +47,17 @@ func zcodeCallFiles() []store.File {
 		return nil
 	}
 	path := zcodeDB()
-	if !fileExists(path) {
+	if !opencodestore.FileExists(path) {
 		return nil
 	}
-	stamp := ocStamp(path)
+	stamp := opencode.Stamp(path)
 	zcCallList.Lock()
 	defer zcCallList.Unlock()
 	if stamp != "" && stamp == zcCallList.stamp {
 		return append([]store.File(nil), zcCallList.files...)
 	}
 	var out []store.File
-	withOCCallDB(path, func(db *sql.DB) {
+	opencode.WithCallDB(path, func(db *sql.DB) {
 		out = openCodeDBFilesIn("zcode", path, db, "COUNT(m.id) + COALESCE(SUM(m.time_updated), 0)")
 	})
 	for i := range out {
@@ -79,9 +81,9 @@ func readZCodeCalls(f store.File) (*callFile, bool) {
 	var info store.OcInfo
 	var msgs [][]byte
 	var copies []bool
-	if !withOCCallDB(path, func(db *sql.DB) {
-		var store store.OcStore = zcDB{ocDB{db}}
-		if ocHasTable(db, "session_v2") {
+	if !opencode.WithCallDB(path, func(db *sql.DB) {
+		var store store.OcStore = zcDB{opencode.DBStore{DB: db}}
+		if opencode.HasTable(db, "session_v2") {
 			var n int
 			if db.QueryRow(`SELECT COUNT(*) FROM session_v2 WHERE id = ?`, sid).Scan(&n) == nil && n > 0 {
 				store = ocV2DB{db}
@@ -98,7 +100,7 @@ func readZCodeCalls(f store.File) (*callFile, bool) {
 		copies = make([]bool, len(msgs))
 		if z, ok := store.(zcDB); ok {
 			for i, b := range msgs {
-				var m ocMessage
+				var m opencode.Message
 				if json.Unmarshal(b, &m) == nil && m.Role == "assistant" && z.copied(m) {
 					copies[i] = true
 				}
@@ -114,7 +116,7 @@ func readZCodeCalls(f store.File) (*callFile, bool) {
 	// a message: just after one was written each look reads it whole
 	gateway := zcodeGatewayIDs()
 	for i, b := range msgs {
-		var m ocMessage
+		var m opencode.Message
 		if json.Unmarshal(b, &m) != nil || m.Role != "assistant" || zcodeGatewayIn(gateway, m.ProviderID) || copies[i] {
 			continue
 		}

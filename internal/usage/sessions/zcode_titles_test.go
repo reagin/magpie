@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // A ZCode request carries its session's id without the prefix its database
@@ -197,7 +198,7 @@ func TestZCodeTitlesKeepTheListingsStamp(t *testing.T) {
 	}
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
-	release := useDBs()
+	release := opencodestore.UseDBs()
 	defer release()
 	var checked bool
 	for _, f := range zcodeFiles() {

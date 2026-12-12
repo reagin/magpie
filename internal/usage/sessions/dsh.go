@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // DeepSeek Harness (dsh) keeps a session in a folder of its own, under
@@ -289,7 +290,7 @@ func parseDsh(f store.File, old *store.State) *store.State {
 				return false
 			}
 			s.ID, s.Cwd = c.Head.ID, c.Head.Cwd
-			s.Saw(ms(c.Head.CreatedAt), f.Main)
+			s.Saw(opencodestore.UnixMilli(c.Head.CreatedAt), f.Main)
 			return true
 		}
 		dshCount(s, &c.Head, b, f.Main)
@@ -382,7 +383,7 @@ func dshCount(s *store.State, h *store.DshHead, b []byte, main bool) {
 			n := &store.State{ID: s.ID, Cwd: s.Cwd, Title: s.Title, Size: s.Size, Mod: s.Mod,
 				StateMore: moreOf(store.StateMore{First: s.More().First, Named: s.More().Named,
 					SeedConvs: append(append([]string(nil), s.More().SeedConvs...), s.More().Convs...)})}
-			n.Saw(ms(h.CreatedAt), main)
+			n.Saw(opencodestore.UnixMilli(h.CreatedAt), main)
 			*s = *n
 			return
 		}
@@ -397,7 +398,7 @@ func dshCount(s *store.State, h *store.DshHead, b []byte, main bool) {
 			}
 		}
 	}
-	at := ms(e.Time)
+	at := opencodestore.UnixMilli(e.Time)
 	s.Saw(at, main)
 	switch {
 	case e.Type == "tool/call":

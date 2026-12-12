@@ -4,7 +4,7 @@ import "database/sql"
 
 // CatpawConv is what t_conversations says of a conversation listed.
 type CatpawConv struct {
-	Db        *sql.DB `json:"-"`
+	DB        *sql.DB `json:"-"`
 	Title     string  `json:"-"`
 	Workspace string  `json:"-"`
 }

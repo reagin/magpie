@@ -12,7 +12,7 @@ import (
 )
 
 type HermesDB struct {
-	Db                        *sql.DB         `json:"-"`
+	DB                        *sql.DB         `json:"-"`
 	Sessions, Messages, Usage map[string]bool `json:"-"`
 	Revision                  string          `json:"-"`
 }
@@ -32,7 +32,7 @@ func (h *HermesDB) Fingerprints() map[string]string {
 	if !h.Sessions["id"] {
 		return nil
 	}
-	tx, err := h.Db.BeginTx(context.Background(), nil)
+	tx, err := h.DB.BeginTx(context.Background(), nil)
 	if err != nil {
 		return nil
 	}

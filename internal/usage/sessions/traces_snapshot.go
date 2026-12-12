@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -20,7 +21,7 @@ type traceSnapshot struct {
 	order   []string
 	gemini  *geminiTraceState
 	settled bool
-	oc      *ocTraceState
+	oc      *opencode.TraceState
 }
 
 func (r *TraceReader) snapshot(path string) *traceSnapshot {

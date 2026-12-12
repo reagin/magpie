@@ -22,7 +22,7 @@ type OmbUse struct {
 
 // OmbStore is OpenMausBot's data while a listing reads it.
 type OmbStore struct {
-	Db    *sql.DB             `json:"-"`
+	DB    *sql.DB             `json:"-"`
 	Tasks map[string]OmbTask  `json:"-"`
 	Usage map[string][]OmbUse `json:"-"`
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ocCalls are the OpenCode calls Calls gives, by message id.
@@ -151,7 +152,7 @@ func TestOpenCodeIDStoredAsTextAndBlobIsListedOnce(t *testing.T) {
 	// listed as List lists them, with mu held and the databases closed
 	// after: one left open can't be removed on Windows
 	store.Mu.Lock()
-	release := useDBs()
+	release := opencodestore.UseDBs()
 	own, all := openCodeFiles(), allFiles()
 	release()
 	store.Mu.Unlock()

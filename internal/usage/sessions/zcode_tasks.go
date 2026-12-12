@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ZCode's desktop app names its sessions in an index of its own,
@@ -67,7 +68,7 @@ func zcodeTaskOf(sid string) (zcodeTask, bool) {
 }
 
 func readZCodeTasks(path string) (map[string]zcodeTask, bool) {
-	if !fileExists(path) {
+	if !store.FileExists(path) {
 		return nil, false
 	}
 	db, err := provider.OpenReadOnly(path)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -205,7 +206,7 @@ var ccTasks sync.Map
 // starts, "<description> (@<agent> subagent)", into the two. A title it
 // made up itself ("Child session - <time>") is none.
 func ocSubagentTitle(named string) (string, string) {
-	if named == "" || ocDefaultTitle(named) {
+	if named == "" || opencode.DefaultTitle(named) {
 		return "", ""
 	}
 	if rest, ok := strings.CutSuffix(named, " subagent)"); ok {

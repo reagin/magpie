@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Cursor's CLI (cursor-agent) keeps a chat in a folder of its own under its
@@ -412,7 +413,7 @@ func cursorStarted(db *sql.DB, root string) time.Time {
 		return time.Time{}
 	}
 	_, at := pbFields(data, -1, 26)
-	return ms(int64(at))
+	return opencodestore.UnixMilli(int64(at))
 }
 
 var (
@@ -469,8 +470,8 @@ func parseCursor(f store.File) *store.State {
 		if f.Main {
 			s.Own().Named = cursorTitle(m.Title)
 		}
-		s.Saw(ms(m.Created), f.Main)
-		if u := ms(m.Updated); !u.IsZero() {
+		s.Saw(opencodestore.UnixMilli(m.Created), f.Main)
+		if u := opencodestore.UnixMilli(m.Updated); !u.IsZero() {
 			last = store.ModOf(u)
 		}
 	}
@@ -489,7 +490,7 @@ func parseCursor(f store.File) *store.State {
 	if s.More().Named == "" && f.Main {
 		s.Own().Named = cursorTitle(meta.Name)
 	}
-	s.Saw(ms(meta.CreatedAt), f.Main)
+	s.Saw(opencodestore.UnixMilli(meta.CreatedAt), f.Main)
 	s.Saw(cursorStarted(db, meta.Root), f.Main)
 	s.Saw(last.Time(), f.Main)
 	// the messages carry no time of their own: they count on the day the

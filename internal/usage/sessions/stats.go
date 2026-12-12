@@ -16,6 +16,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Stats is what every session spent, day by day: all of them, not only the
@@ -266,7 +267,7 @@ func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) 
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	files := allFiles()
 	// every changed file, whatever the range, so a wider range picked later
 	// finds them read rather than starting another run

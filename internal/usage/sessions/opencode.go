@@ -9,12 +9,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
-	"time"
 
-	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // OpenCode keeps a session as rows, not a file of lines: since 1.2 in its
@@ -45,154 +43,6 @@ import (
 // while it is under way, an old session not yet copied is read from the
 // old ones.
 
-// OpenCodeDir is OpenCode's data folder: $XDG_DATA_HOME/opencode, else
-// ~/.local/share/opencode — on Windows too, where OpenCode keeps it there.
-func OpenCodeDir() string {
-	if d := appdir.Getenv("XDG_DATA_HOME"); d != "" {
-		return filepath.Join(d, "opencode")
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "share", "opencode")
-}
-
-// openCodeDB is OpenCode's database: $OPENCODE_DB (a path in the data
-// folder unless absolute), else opencode.db there.
-func openCodeDB() string {
-	if p := appdir.Getenv("OPENCODE_DB"); p != "" && p != ":memory:" {
-		if filepath.IsAbs(p) {
-			return p
-		}
-		return filepath.Join(OpenCodeDir(), p)
-	}
-	return filepath.Join(OpenCodeDir(), "opencode.db")
-}
-
-// ocMessage is a message, a JSON document in either store.
-type ocMessage struct {
-	ID   string `json:"id"`
-	Role string `json:"role"`
-	// ZCode's newer messages say modelId, which the key matches too (the
-	// decoder takes a key in any case when none is spelt as it is)
-	ModelID string `json:"modelID"`
-	// the provider the reply came from: magpie's gateway is "magpie"
-	ProviderID string `json:"providerID,omitempty"`
-	// a reply's variant: the reasoning effort picked in OpenCode's model
-	// menu for its prompt (high, max, low …; "default" or none when none
-	// was). OpenCode 2 keeps it in model.variant (#680)
-	Variant string `json:"variant,omitempty"`
-	// what ended the reply, when something did: {name, data {message}}, or
-	// in OpenCode 2 {type, message}
-	Error json.RawMessage `json:"error,omitempty"`
-	Time  struct {
-		Created   int64 `json:"created"`
-		Completed int64 `json:"completed"`
-	} `json:"time"`
-	Path *struct {
-		Cwd string `json:"cwd"`
-	} `json:"path"`
-	Tokens *struct {
-		Input     int `json:"input"`
-		Output    int `json:"output"`
-		Reasoning int `json:"reasoning"`
-		Cache     struct {
-			Read  int `json:"read"`
-			Write int `json:"write"`
-		} `json:"cache"`
-	} `json:"tokens"`
-	// ZCode: who a message is from; a prompt someone typed is a real_user's
-	Semantics *struct {
-		Origin string `json:"origin"`
-	} `json:"semantics"`
-	// OpenCode 2: the tools a reply called and the skills a message
-	// brought in, as ocV2DB.messages reads them
-	Calls []ocUse `json:"calls,omitempty"`
-	// ZCode: where a message copied into another session came from
-	// (zcDB.copied)
-	Metadata *struct {
-		ForkOrigin *struct {
-			SessionID string `json:"sessionId"`
-			MessageID string `json:"messageId"`
-		} `json:"forkOrigin"`
-	} `json:"metadata,omitempty"`
-}
-
-// ocUse is a tool called, or a skill brought in with no tool (Name "").
-type ocUse struct {
-	Name  string `json:"name,omitempty"`
-	Skill string `json:"skill,omitempty"`
-	At    int64  `json:"at,omitempty"`
-}
-
-// ocV2Calls is what an OpenCode 2 message's data says was called. A
-// reply's content has a {"type":"tool","name",…,"state":{"input"}} for
-// each tool, the skill tool's input {"id": <skill>}; a prompt whose skill
-// was picked (@<skill> in the TUI) lists it in skills [{"id","name",…}];
-// and a skill row, a skill brought in by itself
-// (POST /api/experimental/session/{id}/skill), names it in skill.
-func ocV2Calls(typ string, b []byte) []ocUse {
-	var d struct {
-		Content []struct {
-			Type  string `json:"type"`
-			Name  string `json:"name"`
-			State struct {
-				Input struct {
-					ID string `json:"id"`
-				} `json:"input"`
-			} `json:"state"`
-			Time struct {
-				Created int64 `json:"created"`
-			} `json:"time"`
-		} `json:"content"`
-		Skills []struct {
-			ID string `json:"id"`
-		} `json:"skills"`
-		Skill string `json:"skill"`
-	}
-	if json.Unmarshal(b, &d) != nil {
-		return nil
-	}
-	var out []ocUse
-	switch typ {
-	case "assistant":
-		for _, c := range d.Content {
-			if c.Type != "tool" || c.Name == "" {
-				continue
-			}
-			k := ""
-			if c.Name == "skill" {
-				k = c.State.Input.ID
-			}
-			out = append(out, ocUse{Name: c.Name, Skill: k, At: c.Time.Created})
-		}
-	case "user":
-		for _, k := range d.Skills {
-			if k.ID != "" {
-				out = append(out, ocUse{Skill: k.ID})
-			}
-		}
-	case "skill":
-		if d.Skill != "" {
-			out = append(out, ocUse{Skill: d.Skill})
-		}
-	}
-	return out
-}
-
-// ocPart is a part of a message: only its text is looked at, for a title.
-type ocPart struct {
-	Type      string `json:"type"`
-	Text      string `json:"text"`
-	Synthetic bool   `json:"synthetic"`
-	Ignored   bool   `json:"ignored"`
-}
-
-func ms(n int64) time.Time {
-	if n <= 0 {
-		return time.Time{}
-	}
-	return time.UnixMilli(n)
-}
-
 // openCodeFiles are OpenCode's sessions, one "file" each: in the database
 // its path is the database's and #<session id>, its size the count of its
 // messages and its time that of the latest change to one; from the files
@@ -201,90 +51,20 @@ func openCodeFiles() []store.File {
 	if !Reads("opencode") {
 		return nil
 	}
-	if db := openCodeDB(); fileExists(db) {
+	if db := opencode.DB(); opencodestore.FileExists(db) {
 		return openCodeDBFiles("opencode", db)
 	}
-	return openCodeJSONFiles(filepath.Join(OpenCodeDir(), "storage"))
-}
-
-func fileExists(p string) bool {
-	fi, err := os.Stat(p)
-	return err == nil && fi.Mode().IsRegular()
-}
-
-// ocRoots gives each session the key of the session it ran under, the one
-// at the top: a subagent's subagent counts there too.
-func ocRoots(out []store.File, parent map[string]string) []store.File {
-	for i := range out {
-		root := out[i].M().SID
-		for n := 0; parent[root] != "" && n < 64; n++ {
-			root = parent[root]
-		}
-		out[i].Key = out[i].Agent + ":" + root
-		out[i].W().Parent = parent[out[i].M().SID]
-		out[i].Main = out[i].M().Parent == ""
-	}
-	return out
+	return openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
 }
 
 // ---- the database -------------------------------------------------------------
-
-// dbs are the databases open while List or Stats reads them, closed when
-// the last of the reads using them is done (useDBs).
-var dbs = map[string]*sql.DB{}
-
-// dbUsers is how many reads use dbs now. A read lets mu go while it parses
-// with them, and another read may then start and end: it must not close
-// what the first is still reading (#2776).
-var dbUsers int
-
-// useDBs counts a read, with mu held, as a user of dbs until the release it
-// returns is called, with mu held again; the last to go closes them.
-func useDBs() (release func()) {
-	dbUsers++
-	return sync.OnceFunc(func() {
-		if dbUsers--; dbUsers == 0 {
-			closeDBs()
-		}
-	})
-}
-
-// Snapshot readers also remove their temporary database when a scan ends.
-var dbCleanup = map[string]func(){}
-
-func openDB(path string) *sql.DB {
-	if db := dbs[path]; db != nil {
-		return db
-	}
-	db, err := provider.OpenReadOnly(path)
-	if err != nil {
-		return nil
-	}
-	db.SetMaxOpenConns(4)
-	dbs[path] = db
-	return db
-}
-
-func closeDBs() {
-	for p, db := range dbs {
-		if done := dbCleanup[p]; done != nil {
-			done()
-			delete(dbCleanup, p)
-		} else {
-			db.Close()
-		}
-		delete(dbs, p)
-	}
-}
-
-type ocDB struct{ db *sql.DB }
 
 // openCodeDBFiles are the sessions in OpenCode's database, or ZCode's.
 func openCodeDBFiles(agent, path string) []store.File {
 	if !Reads(agent) {
 		return nil
 	}
-	db := openDB(path)
+	db := opencodestore.OpenDB(path)
 	if db == nil {
 		return nil
 	}
@@ -294,19 +74,19 @@ func openCodeDBFiles(agent, path string) []store.File {
 // openCodeDBFilesIn is openCodeDBFiles on a database already open, a
 // session's size what the SQL size makes of its messages m.
 func openCodeDBFilesIn(agent, path string, db *sql.DB, size string) []store.File {
-	var src store.OcStore = ocDB{db}
+	var src store.OcStore = opencode.DBStore{DB: db}
 	if agent == "zcode" {
-		src = zcDB{ocDB{db}}
+		src = zcDB{opencode.DBStore{DB: db}}
 	}
 	q := `SELECT s.id, COALESCE(s.parent_id, ''), s.time_updated, ` + size + `, COALESCE(MAX(m.time_updated), 0)
 		FROM %s s LEFT JOIN %s m ON m.session_id = s.id %s GROUP BY s.id`
 	parent := map[string]string{}
 	old := fmt.Sprintf(q, "session", "message", "")
 	var out []store.File
-	if agent == "opencode" && ocHasTable(db, "session_v2") {
+	if agent == "opencode" && opencode.HasTable(db, "session_v2") {
 		out = ocDBRows(db, fmt.Sprintf(q, "session_v2", "session_message", ""), agent, path, ocV2DB{db}, parent)
 		switch {
-		case !ocHasTable(db, "session") || ocMigrated(db):
+		case !opencode.HasTable(db, "session") || opencode.Migrated(db):
 			old = ""
 		default: // being copied over: what isn't yet
 			old = fmt.Sprintf(q, "session", "message", "WHERE s.id NOT IN (SELECT id FROM session_v2)")
@@ -315,7 +95,7 @@ func openCodeDBFilesIn(agent, path string, db *sql.DB, size string) []store.File
 	if old != "" {
 		out = append(out, ocDBRows(db, old, agent, path, src, parent)...)
 	}
-	return ocRoots(out, parent)
+	return opencode.Roots(out, parent)
 }
 
 func ocDBRows(db *sql.DB, query, agent, path string, src store.OcStore, parent map[string]string) []store.File {
@@ -337,57 +117,9 @@ func ocDBRows(db *sql.DB, query, agent, path string, src store.OcStore, parent m
 				updated = max(updated, t.updated)
 			}
 		}
-		out = append(out, store.File{Agent: agent, Path: path + "#" + id, Size: n, Mod: store.ModOf(ms(max(updated, last))), More: &store.FileMore{SID: id, Oc: src}})
+		out = append(out, store.File{Agent: agent, Path: path + "#" + id, Size: n, Mod: store.ModOf(opencodestore.UnixMilli(max(updated, last))), More: &store.FileMore{SID: id, Oc: src}})
 	}
 	return out
-}
-
-func ocHasTable(db *sql.DB, name string) bool {
-	var n int
-	return db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n) == nil && n > 0
-}
-
-// ocMigrated is whether OpenCode 2 has copied every old session over.
-func ocMigrated(db *sql.DB) bool {
-	var b []byte
-	if db.QueryRow(`SELECT value FROM kv WHERE key = 'migration.v1-v2'`).Scan(&b) != nil {
-		return false
-	}
-	var v struct {
-		Phase string `json:"phase"`
-	}
-	return json.Unmarshal(b, &v) == nil && v.Phase == "completed"
-}
-
-func (s ocDB) Info(sid string) (store.OcInfo, bool) {
-	var i store.OcInfo
-	err := s.db.QueryRow(`SELECT id, COALESCE(parent_id, ''), directory, title, time_created, time_updated FROM session WHERE id = ?`, sid).
-		Scan(&i.ID, &i.ParentID, &i.Directory, &i.Title, &i.Time.Created, &i.Time.Updated)
-	return i, err == nil
-}
-
-func (s ocDB) rows(query, arg string) [][]byte {
-	rows, err := s.db.Query(query, arg)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out [][]byte
-	for rows.Next() {
-		var b []byte
-		if rows.Scan(&b) == nil {
-			out = append(out, b)
-		}
-	}
-	return out
-}
-
-func (s ocDB) Messages(sid string) [][]byte {
-	return s.rows(`SELECT data FROM message WHERE session_id = ?`, sid)
-}
-
-func (s ocDB) Parts(mid string) [][]byte {
-	return s.rows(`SELECT data FROM part WHERE message_id = ? ORDER BY id`, mid)
 }
 
 // ---- OpenCode 2's tables ------------------------------------------------------
@@ -421,7 +153,7 @@ func (s ocV2DB) Messages(sid string) [][]byte {
 		if rows.Scan(&id, &typ, &b) != nil {
 			continue
 		}
-		var m ocMessage
+		var m opencode.Message
 		var v struct {
 			Model *struct {
 				ID         string `json:"id"`
@@ -436,7 +168,7 @@ func (s ocV2DB) Messages(sid string) [][]byte {
 		if v.Model != nil && v.Model.ID != "" {
 			m.ModelID, m.ProviderID, m.Variant = v.Model.ID, v.Model.ProviderID, v.Model.Variant
 		}
-		m.Calls = ocV2Calls(typ, b)
+		m.Calls = opencode.V2Calls(typ, b)
 		switch typ {
 		case "user", "skill":
 			m.Role, m.ModelID, m.ProviderID, m.Variant, m.Tokens = typ, "", "", "", nil
@@ -462,20 +194,20 @@ func (s ocV2DB) Parts(mid string) [][]byte {
 	if json.Unmarshal(b, &u) != nil {
 		return nil
 	}
-	p, _ := json.Marshal(ocPart{Type: "text", Text: u.Text})
+	p, _ := json.Marshal(opencode.Part{Type: "text", Text: u.Text})
 	return [][]byte{p}
 }
 
 // ---- the files ----------------------------------------------------------------
 
-type ocFiles struct{ root string } // storage/
+// storage/
 
 func openCodeJSONFiles(root string) []store.File {
 	if !Reads("opencode") {
 		return nil
 	}
 	infos, _ := filepath.Glob(filepath.Join(root, "session", "*", "*.json"))
-	src := ocFiles{root}
+	src := opencode.Files{Root: root}
 	var out []store.File
 	parent := map[string]string{}
 	for _, p := range infos {
@@ -503,34 +235,8 @@ func openCodeJSONFiles(root string) []store.File {
 		parent[i.ID] = i.ParentID
 		out = append(out, f)
 	}
-	return ocRoots(out, parent)
+	return opencode.Roots(out, parent)
 }
-
-func (s ocFiles) Info(sid string) (store.OcInfo, bool) {
-	ps, _ := filepath.Glob(filepath.Join(s.root, "session", "*", sid+".json"))
-	for _, p := range ps {
-		var i store.OcInfo
-		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &i) == nil {
-			return i, true
-		}
-	}
-	return store.OcInfo{}, false
-}
-
-func (s ocFiles) docs(dir string) [][]byte {
-	ps, _ := filepath.Glob(filepath.Join(s.root, dir, "*.json"))
-	sort.Strings(ps)
-	var out [][]byte
-	for _, p := range ps {
-		if b, err := os.ReadFile(p); err == nil {
-			out = append(out, b)
-		}
-	}
-	return out
-}
-
-func (s ocFiles) Messages(sid string) [][]byte { return s.docs(filepath.Join("message", sid)) }
-func (s ocFiles) Parts(mid string) [][]byte    { return s.docs(filepath.Join("part", mid)) }
 
 // ---- reading a session --------------------------------------------------------
 
@@ -546,12 +252,12 @@ func parseOpenCode(f store.File) *store.State {
 		return s
 	}
 	s.ID, s.Cwd = info.ID, info.Directory
-	if t := store.Title(info.Title); t != "" && !ocDefaultTitle(t) {
+	if t := store.Title(info.Title); t != "" && !opencode.DefaultTitle(t) {
 		s.Own().Named = t
 	}
-	var msgs []ocMessage
+	var msgs []opencode.Message
 	for _, b := range f.M().Oc.Messages(f.M().SID) {
-		var m ocMessage
+		var m opencode.Message
 		if json.Unmarshal(b, &m) == nil {
 			msgs = append(msgs, m)
 		}
@@ -562,12 +268,12 @@ func parseOpenCode(f store.File) *store.State {
 		}
 		return msgs[i].ID < msgs[j].ID
 	})
-	s.Saw(ms(info.Time.Created), f.Main)
+	s.Saw(opencodestore.UnixMilli(info.Time.Created), f.Main)
 	for _, m := range msgs {
-		at := ms(m.Time.Created)
+		at := opencodestore.UnixMilli(m.Time.Created)
 		s.Saw(at, f.Main)
 		for _, c := range m.Calls {
-			s.Tool(cmp.Or(ms(c.At), at), c.Name, c.Skill)
+			s.Tool(cmp.Or(opencodestore.UnixMilli(c.At), at), c.Name, c.Skill)
 		}
 		switch m.Role {
 		case "user":
@@ -575,7 +281,7 @@ func parseOpenCode(f store.File) *store.State {
 				ocTitle(s, f.M().Oc.Parts(m.ID))
 			}
 		case "assistant":
-			if done := ms(m.Time.Completed); !done.IsZero() {
+			if done := opencodestore.UnixMilli(m.Time.Completed); !done.IsZero() {
 				s.Saw(done, f.Main)
 				at = done
 			}
@@ -603,7 +309,7 @@ func parseOpenCode(f store.File) *store.State {
 func ocTitle(s *store.State, parts [][]byte) {
 	var typed, other []string
 	for _, b := range parts {
-		var p ocPart
+		var p opencode.Part
 		if json.Unmarshal(b, &p) != nil || p.Type != "text" || p.Ignored || strings.TrimSpace(p.Text) == "" {
 			continue
 		}
@@ -621,9 +327,4 @@ func ocTitle(s *store.State, parts [][]byte) {
 	if s.Title == "" && s.More().First == "" {
 		s.Own().First = untagged(strings.Join(other, " "))
 	}
-}
-
-// ocDefaultTitle is the title OpenCode gives a session before it names it.
-func ocDefaultTitle(t string) bool {
-	return strings.HasPrefix(t, "New session - ") || strings.HasPrefix(t, "Child session - ")
 }

@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -98,7 +100,7 @@ func TestOpenCodeFiles(t *testing.T) {
 	}
 }
 
-// ocDB builds an OpenCode database from the JSON fixtures, as OpenCode's
+// opencode.DBStore builds an OpenCode database from the JSON fixtures, as OpenCode's
 // own migration does.
 func ocMakeDB(t *testing.T, path string) *sql.DB {
 	t.Helper()
@@ -123,7 +125,7 @@ func ocMakeDB(t *testing.T, path string) *sql.DB {
 		msgs, _ := filepath.Glob(filepath.Join(root, "message", i.ID, "*.json"))
 		for _, mp := range msgs {
 			b, _ := os.ReadFile(mp)
-			var m ocMessage
+			var m opencode.Message
 			json.Unmarshal(b, &m)
 			ocInsert(t, db, i.ID, m.ID, m.Time.Created, max(m.Time.Created, m.Time.Completed), string(b))
 			parts, _ := filepath.Glob(filepath.Join(root, "part", m.ID, "*.json"))
@@ -203,8 +205,8 @@ func TestOpenCodeDB(t *testing.T) {
 	if oc := find(t, List(0), "opencode", ocMain); filepath.Ext(oc.Path) != ".json" {
 		t.Fatalf("read a database $OPENCODE_DB doesn't name: %s", oc.Path)
 	}
-	if len(dbs) != 0 {
-		t.Fatalf("databases left open: %v", dbs)
+	if len(opencodestore.DBs) != 0 {
+		t.Fatalf("databases left open: %v", opencodestore.DBs)
 	}
 }
 
@@ -387,7 +389,7 @@ func TestOpenCodeV2(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("a copied session read %d times", n)
 	}
-	if len(dbs) != 0 {
-		t.Fatalf("databases left open: %v", dbs)
+	if len(opencodestore.DBs) != 0 {
+		t.Fatalf("databases left open: %v", opencodestore.DBs)
 	}
 }

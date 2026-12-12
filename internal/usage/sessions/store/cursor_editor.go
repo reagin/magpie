@@ -10,7 +10,7 @@ import "database/sql"
 // transcript whose chat the editor no longer keeps (loose) is files of its
 // own, and is deleted as a CLI chat's transcripts are (cursorEditorPaths).
 type CursorEditorMeta struct {
-	Db       *sql.DB `json:"-"`
+	DB       *sql.DB `json:"-"`
 	Revision string  `json:"-"`
 	ID       string  `json:"composerId"`
 	Name     string  `json:"name"`

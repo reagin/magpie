@@ -22,6 +22,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Dim alpha (arcships/dim, the `dima` command of npm's dimcode-alpha;
@@ -174,13 +175,13 @@ func dimFilesAt(path string) []store.File {
 	if !Reads("dim") {
 		return nil
 	}
-	if path == "" || !fileExists(path) {
+	if path == "" || !opencodestore.FileExists(path) {
 		dimLast.Lock()
 		dimLast.path, dimLast.files = "", nil
 		dimLast.Unlock()
 		return nil
 	}
-	db := openDB(path)
+	db := opencodestore.OpenDB(path)
 	if db == nil {
 		return dimKept(path)
 	}
@@ -249,7 +250,7 @@ func dimList(db *sql.DB, path string) ([]store.File, error) {
 			ReadOnly: true,
 			More: &store.FileMore{
 				SID: id,
-				Dim: &store.DimSession{Db: db, Title: name, Cwd: cwd, Preview: preview, Model: model},
+				Dim: &store.DimSession{DB: db, Title: name, Cwd: cwd, Preview: preview, Model: model},
 				Rev: strings.Join([]string{strconv.FormatInt(n, 10), strconv.FormatInt(seq, 10), strconv.FormatInt(size, 10),
 					strconv.FormatInt(up, 10), name, cwd}, "|"),
 			},
@@ -413,7 +414,7 @@ func parseDim(f store.File, old *store.State) *store.State {
 		return failed()
 	}
 	sid := f.M().SID
-	tx, err := ds.Db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	tx, err := ds.DB.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return failed()
 	}

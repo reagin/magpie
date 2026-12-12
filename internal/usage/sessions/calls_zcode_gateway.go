@@ -11,12 +11,13 @@ import (
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 )
 
 // A provider the user added in ZCode by hand, pointed at this magpie's
 // gateway, has an id of ZCode's own ("new-provider", whatever its settings
 // gave it), not the "magpie" magpie writes. ZCode records that id beside each
-// reply, so ocGatewayProvider did not know the call for the gateway's, and a
+// reply, so opencode.GatewayProvider did not know the call for the gateway's, and a
 // call the gateway also logged was listed a second time as a local session's
 // whenever the two records did not pair by tokens and time
 // (jiangshangmuyun on X: one Trae CN DeepSeek call under "new-provider ·
@@ -41,7 +42,7 @@ func zcodeGateway(id string) bool { return zcodeGatewayIn(zcodeGatewayIDs(), id)
 
 // zcodeGatewayIn is zcodeGateway with ids, one reading of zcodeGatewayIDs.
 func zcodeGatewayIn(ids map[string]bool, id string) bool {
-	return ocGatewayProvider(id) || id != "" && ids[id]
+	return opencode.GatewayProvider(id) || id != "" && ids[id]
 }
 
 // zcodeGatewayIDs are the ids of ZCode's providers whose base URL is this

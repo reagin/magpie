@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/appdir"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // MiniMax Code's calls (#1605, LukeZ1988: MiniMax Code was missing from
@@ -132,7 +133,7 @@ func minimaxCall(st *callFile, l mcodeLine) (store.Call, bool) {
 	if m == nil || m.Role != "assistant" || m.Usage == nil || m.Provider == mcodeGateway {
 		return store.Call{}, false
 	}
-	at := ms(m.Timestamp)
+	at := opencodestore.UnixMilli(m.Timestamp)
 	if at.IsZero() {
 		return store.Call{}, false
 	}

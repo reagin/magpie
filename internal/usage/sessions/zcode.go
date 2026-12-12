@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ZCode's CLI, OpenCode made over, keeps its sessions in OpenCode's tables
@@ -33,7 +35,7 @@ func zcodeFiles() []store.File {
 	if !Reads("zcode") {
 		return nil
 	}
-	if db := zcodeDB(); fileExists(db) {
+	if db := zcodeDB(); opencodestore.FileExists(db) {
 		return openCodeDBFiles("zcode", db)
 	}
 	return nil
@@ -47,16 +49,16 @@ func zcodeFiles() []store.File {
 // only for an entry the listing could have made of it (<db>#<id>): a
 // session whose path names anything else is no ZCode session, and one
 // gone from the database has no transcript. mu is held by the caller, as
-// openDB's handles expect.
+// opencode.OpenDB's handles expect.
 func zcodeFileOf(s store.Session) (store.File, bool) {
 	if !Reads("zcode") || s.ID == "" {
 		return store.File{}, false
 	}
 	path := zcodeDB()
-	if s.Path != path+"#"+s.ID || !fileExists(path) {
+	if s.Path != path+"#"+s.ID || !opencodestore.FileExists(path) {
 		return store.File{}, false
 	}
-	db := openDB(path)
+	db := opencodestore.OpenDB(path)
 	if db == nil {
 		return store.File{}, false
 	}
@@ -64,23 +66,23 @@ func zcodeFileOf(s store.Session) (store.File, bool) {
 	if db.QueryRow(`SELECT COUNT(*) FROM session WHERE id = ?`, s.ID).Scan(&n) != nil || n == 0 {
 		return store.File{}, false
 	}
-	return store.File{Agent: "zcode", Path: s.Path, More: &store.FileMore{SID: s.ID, Oc: zcDB{ocDB{db}}}}, true
+	return store.File{Agent: "zcode", Path: s.Path, More: &store.FileMore{SID: s.ID, Oc: zcDB{opencode.DBStore{DB: db}}}}, true
 }
 
 // zcDB is ZCode's database: OpenCode's, with a session's title its own only
 // when it was not the default one.
-type zcDB struct{ ocDB }
+type zcDB struct{ opencode.DBStore }
 
 func (s zcDB) Info(sid string) (store.OcInfo, bool) {
 	var i store.OcInfo
 	var source string
-	err := s.db.QueryRow(`SELECT id, COALESCE(parent_id, ''), directory, title, COALESCE(title_source, ''), time_created, time_updated FROM session WHERE id = ?`, sid).
+	err := s.DB.QueryRow(`SELECT id, COALESCE(parent_id, ''), directory, title, COALESCE(title_source, ''), time_created, time_updated FROM session WHERE id = ?`, sid).
 		Scan(&i.ID, &i.ParentID, &i.Directory, &i.Title, &source, &i.Time.Created, &i.Time.Updated)
 	if source == "default" {
 		i.Title = ""
 	}
 	// the name the app shows, when it has one
-	if t, ok := zcodeTaskOf(sid); ok && store.Title(t.title) != "" && !ocDefaultTitle(store.Title(t.title)) {
+	if t, ok := zcodeTaskOf(sid); ok && store.Title(t.title) != "" && !opencode.DefaultTitle(store.Title(t.title)) {
 		i.Title = t.title
 	}
 	return i, err == nil
@@ -100,7 +102,7 @@ func (s zcDB) Info(sid string) (store.OcInfo, bool) {
 // gone: the session deleted, or never in this database. ZCode's own
 // notices of a fork carry a forkOrigin of another shape, with no
 // messageId, and are no copies.
-func (s zcDB) copied(m ocMessage) bool {
+func (s zcDB) copied(m opencode.Message) bool {
 	if m.Metadata == nil || m.Metadata.ForkOrigin == nil {
 		return false
 	}
@@ -109,5 +111,5 @@ func (s zcDB) copied(m ocMessage) bool {
 		return false
 	}
 	var n int
-	return s.db.QueryRow(`SELECT COUNT(*) FROM message WHERE id = ?`, id).Scan(&n) == nil && n > 0
+	return s.DB.QueryRow(`SELECT COUNT(*) FROM message WHERE id = ?`, id).Scan(&n) == nil && n > 0
 }

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -32,8 +33,8 @@ const zcodeMaxPart = 8 << 20
 // copies rows after its own, so rowid is not the order either: sequence
 // is.
 func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) error {
-	order := zcodeOrderBy(zc.db, "message")
-	rows, err := zc.db.Query(`SELECT id, data FROM message WHERE session_id = ? ORDER BY `+order, sid)
+	order := zcodeOrderBy(zc.DB, "message")
+	rows, err := zc.DB.Query(`SELECT id, data FROM message WHERE session_id = ? ORDER BY `+order, sid)
 	if err != nil {
 		return err
 	}
@@ -47,11 +48,11 @@ func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) e
 		var m message
 		var data []byte
 		if err := rows.Scan(&m.id, &data); err != nil {
-			// a row that can't be read is skipped, as ocDB.rows skips it:
+			// a row that can't be read is skipped, as opencode.DBStore.rows skips it:
 			// one bad row must not close the whole conversation
 			continue
 		}
-		var doc ocMessage
+		var doc opencode.Message
 		if json.Unmarshal(data, &doc) != nil {
 			// no role to give its parts: the whole message goes, as a
 			// part that doesn't parse does
@@ -69,7 +70,7 @@ func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) e
 	}
 	rows.Close()
 
-	parts := zcodeOrderBy(zc.db, "part")
+	parts := zcodeOrderBy(zc.DB, "part")
 	const chunkSz = 128
 	for start := 0; start < len(messages); start += chunkSz {
 		chunk := messages[start:min(start+chunkSz, len(messages))]
@@ -84,7 +85,7 @@ func zcodeTranscriptRows(zc zcDB, sid string, add func(bool, store.Part) bool) e
 		}
 		q := `SELECT message_id, CASE WHEN octet_length(data) > ? THEN NULL ELSE data END FROM part WHERE message_id IN (?` +
 			strings.Repeat(",?", len(args)-2) + `) ORDER BY ` + parts
-		rows, err := zc.db.Query(q, args...)
+		rows, err := zc.DB.Query(q, args...)
 		if err != nil {
 			return err
 		}

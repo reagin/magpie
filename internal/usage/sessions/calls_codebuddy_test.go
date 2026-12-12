@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // CodeBuddy Code's direct calls reach the usage ledger (#1779). The two
@@ -35,7 +36,7 @@ func TestCodeBuddyCalls(t *testing.T) {
 		at  int64
 	}{{"01a12fea4ecc74979fe1b9832df42ddb", 1791805247199}, {"01a12fea4e6378c680e219148e8547be", 1791805247141}} {
 		c := got[i]
-		if c.Msg != w.msg || !c.Time.Equal(ms(w.at)) || c.Model != "fake-m1" || c.Tokens != want || c.Session != "01a12fea-4cae-78ac-8b2b-a1c0f9da9b1c" {
+		if c.Msg != w.msg || !c.Time.Equal(opencodestore.UnixMilli(w.at)) || c.Model != "fake-m1" || c.Tokens != want || c.Session != "01a12fea-4cae-78ac-8b2b-a1c0f9da9b1c" {
 			t.Fatalf("call %d: %+v", i, c)
 		}
 	}

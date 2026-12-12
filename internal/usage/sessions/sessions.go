@@ -42,7 +42,9 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // ccCacheCreation is Claude Code's cache writes split by how long they are
@@ -601,7 +603,7 @@ func Dirs() []string {
 	out = append(out, CodexDirs()...)
 	var named []os.FileInfo
 	dirs := []struct{ dir, sessions string }{
-		{OpenCodeDir(), OpenCodeDir()},
+		{opencode.Dir(), opencode.Dir()},
 		{PiDir(), PiDir()},
 		{SlockDir(), filepath.Join(SlockDir(), "agents")},
 		{ZCodeDir(), zcodeDB()},
@@ -648,7 +650,7 @@ func Dirs() []string {
 	}
 	// Devin CLI's, where either of its stores is
 	for _, d := range DevinCLIDirs() {
-		if fileExists(filepath.Join(d, "sessions.db")) || dirOK(filepath.Join(d, "sessions")) {
+		if opencodestore.FileExists(filepath.Join(d, "sessions.db")) || dirOK(filepath.Join(d, "sessions")) {
 			out = append(out, d)
 		}
 	}
@@ -1614,7 +1616,7 @@ func listing(limit, made int) ([]store.Session, int, bool) {
 	defer store.Mu.Unlock()
 	loadCache()
 
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	files := allFiles()
 	// every changed file, not just the latest sessions': the first read
 	// indexes them all in one run the page can show, and the stats read
@@ -2642,7 +2644,7 @@ func Titles(keys []string) map[string]string {
 				continue
 			}
 			if agent, id, ok := strings.Cut(k, ":"); ok && agent == "zcode" {
-				if t, ok := zcodeTaskOf("sess_" + zcodeBareID(id)); ok && store.Title(t.title) != "" && !ocDefaultTitle(store.Title(t.title)) {
+				if t, ok := zcodeTaskOf("sess_" + zcodeBareID(id)); ok && store.Title(t.title) != "" && !opencode.DefaultTitle(store.Title(t.title)) {
 					out[k] = t.title
 				}
 			}
@@ -2687,7 +2689,7 @@ func Titles(keys []string) map[string]string {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	files := allFilesForTitles()
 	// ZCode files a subagent as sess_subagent_agent_<id> and a fork as
 	// sess_<id> with the parent's id in parent_id; ocRoots files both under
@@ -2789,7 +2791,7 @@ func get(key string) (s store.Session, ok, found bool) {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	files := allFiles()
 	var fs []store.File
 	for _, f := range files {

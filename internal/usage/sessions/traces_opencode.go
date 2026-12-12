@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // traceOpenCodeWindow keeps the latest main sessions, newest first.
@@ -17,7 +19,7 @@ import (
 // be read. Claude's children are exported, which is why traceRecentFiles
 // gives them a quota of their own.
 func traceOpenCodeWindow(files []store.File) []store.File {
-	sortTraceOCFiles(files)
+	opencode.SortTraceFiles(files)
 	out := make([]store.File, 0, min(len(files), Limit))
 	for _, f := range files {
 		if !f.Main {
@@ -31,34 +33,11 @@ func traceOpenCodeWindow(files []store.File) []store.File {
 	return out
 }
 
-func traceOCMessages(f store.File, budget *int64) [][]byte {
-	var out [][]byte
-	for _, b := range f.M().Oc.Messages(f.M().SID) {
-		if *budget <= 0 {
-			break
-		}
-		*budget -= int64(len(b))
-		out = append(out, b)
-	}
-	return out
-}
-func traceOCParts(f store.File, mid string, budget *int64) [][]byte {
-	var out [][]byte
-	for _, b := range f.M().Oc.Parts(mid) {
-		if *budget <= 0 {
-			break
-		}
-		*budget -= int64(len(b))
-		out = append(out, b)
-	}
-	return out
-}
-
 func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan {
 	// Unchanged SQLite/WAL files need no queries. Opening a new connection for
 	// data_version would reset its baseline, so use both files' stat identities.
-	dbPath := openCodeDB()
-	if fileExists(dbPath) {
+	dbPath := opencode.DB()
+	if opencodestore.FileExists(dbPath) {
 		if info, err := os.Stat(dbPath); err == nil {
 			if r.ocInfo != nil && !os.SameFile(r.ocInfo, info) {
 				for key := range r.snapshots {
@@ -83,12 +62,12 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan
 		r.ocStamp, r.ocPending = stamp, pending
 		return out
 	}
-	files := openCodeJSONFiles(filepath.Join(OpenCodeDir(), "storage"))
+	files := openCodeJSONFiles(filepath.Join(opencode.Dir(), "storage"))
 	for i, f := range files {
-		if src, ok := f.M().Oc.(ocFiles); ok {
-			for _, message := range readDirectory(filepath.Join(src.root, "message", f.M().SID)) {
+		if src, ok := f.M().Oc.(opencode.Files); ok {
+			for _, message := range readDirectory(filepath.Join(src.Root, "message", f.M().SID)) {
 				mid := strings.TrimSuffix(message.Name(), ".json")
-				for _, part := range readDirectory(filepath.Join(src.root, "part", mid)) {
+				for _, part := range readDirectory(filepath.Join(src.Root, "part", mid)) {
 					if info, err := part.Info(); err == nil && info.Mode().IsRegular() {
 						files[i].Size += info.Size()
 						if info.ModTime().After(files[i].Mod.Time()) {
@@ -113,7 +92,7 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan
 			continue
 		}
 		localBudget := int64(32 << 20)
-		docs := traceOCMessages(f, &localBudget)
+		docs := opencode.TraceMessages(f, &localBudget)
 		// Remember oversized legacy snapshots until they change. SQLite uses
 		// resumable row batches instead of this snapshot path.
 		if localBudget <= 0 {
@@ -121,9 +100,9 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan
 			s.size, s.mod = f.Size, f.Mod.Time()
 			continue
 		}
-		messages := make([]ocTraceMessage, 0, len(docs))
+		messages := make([]opencode.TraceMessage, 0, len(docs))
 		for _, b := range docs {
-			var m ocTraceMessage
+			var m opencode.TraceMessage
 			if json.Unmarshal(b, &m) != nil {
 				continue
 			}
@@ -135,8 +114,8 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan
 				m.ProviderID = m.Model.ProviderID
 			}
 			if _, ok := f.M().Oc.(ocV2DB); !ok {
-				for _, p := range traceOCParts(f, m.ID, &localBudget) {
-					var part ocTracePart
+				for _, p := range opencode.TraceParts(f, m.ID, &localBudget) {
+					var part opencode.TracePart
 					if json.Unmarshal(p, &part) == nil {
 						m.Content = append(m.Content, part)
 					}
@@ -161,29 +140,7 @@ func (r *TraceReader) pollOpenCode(bodies bool, budget *int64) []store.TraceSpan
 	return out
 }
 
-type ocTracePart struct {
-	ID, Type, Text, Name, Tool, CallID string
-	Synthetic, Ignored                 bool
-	Time                               struct{ Created, Ran, Completed int64 }
-	State                              struct {
-		Status                        string
-		Input, Output, Content, Error json.RawMessage
-		Time                          struct{ Start, End int64 }
-	}
-}
-type ocTraceMessage struct {
-	ID, Type, Role, ParentID, ModelID, ProviderID, Finish, Text string
-	Model                                                       struct{ ID, ProviderID string }
-	Time                                                        struct{ Created, Completed int64 }
-	Tokens                                                      *struct {
-		Input, Output, Reasoning int
-		Cache                    struct{ Read, Write int }
-	}
-	Error   json.RawMessage
-	Content []ocTracePart
-}
-
-func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []store.TraceSpan {
+func traceOpenCode(sid string, messages []opencode.TraceMessage, bodies bool) []store.TraceSpan {
 	sort.SliceStable(messages, func(i, j int) bool {
 		if messages[i].Time.Created == messages[j].Time.Created {
 			return messages[i].ID < messages[j].ID
@@ -199,7 +156,7 @@ func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []store.T
 			continue
 		}
 		if m.Role == "user" {
-			current = &traceTurn{id: m.ID, start: ms(m.Time.Created), last: ms(m.Time.Created)}
+			current = &traceTurn{id: m.ID, start: opencodestore.UnixMilli(m.Time.Created), last: opencodestore.UnixMilli(m.Time.Created)}
 			if bodies {
 				current.input = m.Text
 				for _, p := range m.Content {
@@ -224,10 +181,10 @@ func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []store.T
 		if t == nil {
 			continue
 		}
-		end := ms(m.Time.Completed)
+		end := opencodestore.UnixMilli(m.Time.Completed)
 		failed := len(m.Error) > 0 && string(m.Error) != "null"
 		if !end.IsZero() {
-			s := c.span(t.id, m.ID, "model "+m.ModelID, "generation", ms(m.Time.Created), end)
+			s := c.span(t.id, m.ID, "model "+m.ModelID, "generation", opencodestore.UnixMilli(m.Time.Created), end)
 			s.Model, s.Provider, s.Error = m.ModelID, m.ProviderID, failed
 			if u := m.Tokens; u != nil {
 				s.Tokens = store.Tokens{Input: u.Input, Output: u.Output + u.Reasoning, CacheRead: u.Cache.Read, CacheWrite: u.Cache.Write}
@@ -252,15 +209,15 @@ func traceOpenCode(sid string, messages []ocTraceMessage, bodies bool) []store.T
 			if p.State.Status != "completed" && p.State.Status != "error" {
 				continue
 			}
-			start, done := ms(p.Time.Ran), ms(p.Time.Completed)
+			start, done := opencodestore.UnixMilli(p.Time.Ran), opencodestore.UnixMilli(p.Time.Completed)
 			if start.IsZero() {
-				start = ms(p.Time.Created)
+				start = opencodestore.UnixMilli(p.Time.Created)
 			}
 			if start.IsZero() {
-				start = ms(p.State.Time.Start)
+				start = opencodestore.UnixMilli(p.State.Time.Start)
 			}
 			if done.IsZero() {
-				done = ms(p.State.Time.End)
+				done = opencodestore.UnixMilli(p.State.Time.End)
 			}
 			name := p.Name
 			if name == "" {

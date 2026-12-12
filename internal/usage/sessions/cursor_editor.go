@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // Share one read-only snapshot across all editor chats in a listing. Opening
 // the WAL-backed global database separately for every chat copies it N times.
 func openCursorEditorDB(path string) *sql.DB {
-	if db := dbs[path]; db != nil {
+	if db := opencodestore.DBs[path]; db != nil {
 		return db
 	}
 	db, done, err := openCursorEditorStore(path)
@@ -22,7 +23,7 @@ func openCursorEditorDB(path string) *sql.DB {
 		return nil
 	}
 	db.SetMaxOpenConns(4)
-	dbs[path], dbCleanup[path] = db, done
+	opencodestore.DBs[path], opencodestore.DBCleanup[path] = db, done
 	return db
 }
 
@@ -83,7 +84,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 	p := cursorEditorDB()
 	// read: the editor's chats are known, so a transcript none of them is
 	// is Cursor's no longer (a store that can't be read knows nothing)
-	read := !fileExists(p)
+	read := !opencodestore.FileExists(p)
 	if !read {
 		if db := openCursorEditorDB(p); db != nil {
 			rows, err := db.Query(cursorComposersQuery)
@@ -95,7 +96,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 					if rows.Scan(&b) != nil || json.Unmarshal(b, &m) != nil || !safeID.MatchString(m.ID) {
 						continue
 					}
-					m.Db, m.Revision = db, hashHead(string(b))
+					m.DB, m.Revision = db, hashHead(string(b))
 					metas[m.ID] = &m
 				}
 				read = rows.Err() == nil
@@ -128,7 +129,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 			continue
 		}
 		b, _ := json.Marshal(m)
-		out = append(out, store.File{Agent: "cursor", Key: "cursor:" + id, Path: p + "#" + id, Main: true, ReadOnly: true, Size: int64(len(b)), Mod: store.ModOf(ms(max(m.Created, m.Updated))), More: &store.FileMore{SID: id, Editor: m, Rev: m.Revision}})
+		out = append(out, store.File{Agent: "cursor", Key: "cursor:" + id, Path: p + "#" + id, Main: true, ReadOnly: true, Size: int64(len(b)), Mod: store.ModOf(opencodestore.UnixMilli(max(m.Created, m.Updated))), More: &store.FileMore{SID: id, Editor: m, Rev: m.Revision}})
 	}
 	return out
 }
@@ -152,8 +153,8 @@ func parseCursorEditor(f store.File) *store.State {
 	if m := f.M().Editor; m != nil {
 		s.Own().Named = cursorTitle(m.Name)
 		s.Cwd = m.Workspace.URI.Path
-		s.Saw(ms(m.Created), false)
-		s.Saw(ms(m.Updated), false)
+		s.Saw(opencodestore.UnixMilli(m.Created), false)
+		s.Saw(opencodestore.UnixMilli(m.Updated), false)
 	}
 	// Project transcripts have no timestamps: their existing modification
 	// time is the only activity date available, never the time of this scan.
@@ -176,8 +177,8 @@ func parseCursorEditor(f store.File) *store.State {
 		}
 		return true
 	}
-	if _, _, ok := cursorEditorDatabasePath(f.Path); ok && f.M().Editor != nil && f.M().Editor.Db != nil {
-		_ = editorMessages(f.M().Editor.Db, f.M().SID, message)
+	if _, _, ok := cursorEditorDatabasePath(f.Path); ok && f.M().Editor != nil && f.M().Editor.DB != nil {
+		_ = editorMessages(f.M().Editor.DB, f.M().SID, message)
 	} else {
 		_ = readCursorEditor(f.Path, message)
 	}
@@ -200,7 +201,7 @@ func editorMessages(db *sql.DB, id string, add func(string, string, time.Time) b
 	}
 	const chunkSz = 200
 	prefix := "bubbleId:" + id + ":"
-	fallbackAt := ms(max(meta.Created, meta.Updated))
+	fallbackAt := opencodestore.UnixMilli(max(meta.Created, meta.Updated))
 	for start := 0; start < len(meta.Headers); start += chunkSz {
 		chunk := meta.Headers[start:min(start+chunkSz, len(meta.Headers))]
 		args := make([]any, 0, len(chunk))

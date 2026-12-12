@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -277,7 +278,7 @@ func Found() []string {
 		codex = append(codex, filepath.Join(h, "sessions"), filepath.Join(h, "archived_sessions"))
 	}
 	add("codex", codex...)
-	add("opencode", OpenCodeDir())
+	add("opencode", opencode.Dir())
 	add("pi", PiDir())
 	add("raft", filepath.Join(SlockDir(), "agents"))
 	cindy := cindySessionDirs()

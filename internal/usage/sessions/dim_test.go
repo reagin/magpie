@@ -15,6 +15,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -426,7 +427,7 @@ func TestDimBusyKeepsLastRead(t *testing.T) {
 	_, w := dimFixture(t, "delete")
 	closeReaders := func() {
 		store.Mu.Lock()
-		closeDBs()
+		opencodestore.CloseDBs()
 		store.Mu.Unlock()
 	}
 	t.Cleanup(closeReaders)
@@ -486,7 +487,7 @@ func TestDimBusyKeepsLastRead(t *testing.T) {
 	conn.Close()
 	w.db.Close()
 	// dimFiles and parseDim are reads too. This test calls them directly,
-	// without List or Stats' useDBs scope, so give their handles back before
+	// without List or Stats' opencode.UseDBs scope, so give their handles back before
 	// Windows removes the database.
 	closeReaders()
 	home, _ := os.UserHomeDir()

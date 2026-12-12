@@ -48,6 +48,7 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // SaidHit is one session a search found, and the words round where.
@@ -709,7 +710,7 @@ func saidSessions() []saidSession {
 	store.Mu.Lock()
 	defer store.Mu.Unlock()
 	loadCache()
-	defer useDBs()()
+	defer opencodestore.UseDBs()()
 	files := allFiles()
 	refresh(files, files)
 	groups := byKey(files, nil)

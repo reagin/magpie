@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // DeepSeek Harness's calls, read as its session summaries are (dsh.go): an
@@ -128,7 +129,7 @@ func dshCall(st *callFile, e dshEvent) (store.Call, bool) {
 	if u == nil {
 		return store.Call{}, false
 	}
-	at := ms(e.Time)
+	at := opencodestore.UnixMilli(e.Time)
 	if at.IsZero() {
 		return store.Call{}, false
 	}
@@ -202,7 +203,7 @@ func dshUpstream(src dshSource) string {
 // session header (unlike Codex and OpenCode), so the two records cannot be
 // paired afterwards: the token counts differ call to call and there is no id
 // to match on. Such a call is therefore left out here, as OpenCode's and
-// ZCode's are (ocGatewayProvider), or it would be counted twice — once by the
+// ZCode's are (opencode.GatewayProvider), or it would be counted twice — once by the
 // gateway, with the provider and account that really answered, and once
 // here as a nameless local session.
 //

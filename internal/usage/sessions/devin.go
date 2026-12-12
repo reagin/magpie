@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/devin"
+	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -69,7 +70,7 @@ func devinSession(path string) (cwd, named string, msgs [][]byte, ok bool) {
 	if i := strings.LastIndex(path, "#"); i >= 0 && !strings.HasSuffix(path, ".jsonl") {
 		db, sid := path[:i], path[i+1:]
 		read := true
-		ok = withOCCallDB(db, func(db *sql.DB) {
+		ok = opencode.WithCallDB(db, func(db *sql.DB) {
 			_ = db.QueryRow(`SELECT COALESCE(working_directory, ''), COALESCE(title, '') FROM sessions WHERE id = ?`, sid).Scan(&cwd, &named)
 			rows, err := db.Query(`SELECT chat_message FROM message_nodes WHERE session_id = ? ORDER BY row_id`, sid)
 			if err != nil {

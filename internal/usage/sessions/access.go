@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -315,12 +316,12 @@ func Found() []string {
 		kimi = append(kimi, filepath.Join(kimiWorkRuntime(sh), "home", "sessions"))
 	}
 	add("kimi", kimi...)
-	var agy []string
+	var agyDirs []string
 	for _, d := range agyDataDirs() {
-		agy = append(agy, filepath.Join(d, "brain"))
+		agyDirs = append(agyDirs, filepath.Join(d, "brain"))
 	}
-	add("agy", agy...)
-	add("antigravity", antigravityConversations(), filepath.Join(AntigravityInsidersDir(), "conversations"))
+	add("agy", agyDirs...)
+	add("antigravity", agy.Conversations(), filepath.Join(agy.InsidersDir(), "conversations"))
 	add("gemini", geminiTmpDir())
 	var devin []string
 	for _, d := range DevinCLIDirs() {

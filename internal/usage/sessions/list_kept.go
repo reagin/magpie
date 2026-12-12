@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -97,10 +98,10 @@ func keepList(out []store.Session) {
 
 // agyStart is what resumeCommand starts an agy row with, "" for agy's own.
 func agyStart() string {
-	if AgyStart == nil {
+	if agy.Start == nil {
 		return ""
 	}
-	return AgyStart()
+	return agy.Start()
 }
 
 func forgetKeptList() {

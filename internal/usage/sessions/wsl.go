@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/platform/lastgood"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	codexstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -120,14 +121,14 @@ func wslScan(h WSLHome) []store.File {
 			// the rows name the distro's own folders (file:///home/…)
 			conv := filepath.Join(dir, "conversations")
 			if filepath.Base(a.dir) == "antigravity-insiders" {
-				if !codexstore.SameDir(dir, AntigravityInsidersDir()) {
+				if !codexstore.SameDir(dir, agy.InsidersDir()) {
 					out = append(out, antigravityInsiders(conv, "linux")...)
 				}
-			} else if !codexstore.SameDir(dir, AntigravityAppDir()) {
+			} else if !codexstore.SameDir(dir, agy.AppDir()) {
 				out = append(out, antigravityFilesIn(conv, "linux")...)
 			}
 		case "agy":
-			if !codexstore.SameDir(dir, AgyDir()) {
+			if !codexstore.SameDir(dir, agy.Dir()) {
 				out = append(out, agyFilesIn(dir, "linux")...)
 			}
 		}
@@ -136,7 +137,7 @@ func wslScan(h WSLHome) []store.File {
 }
 
 // wslT3Agy are the transcripts of agy run by T3 Code in a distro, in each
-// profile under the distro's ~/.t3 (t3AgyDirs): T3 Code run in WSL keeps
+// profile under the distro's ~/.t3 (agy.T3Dirs): T3 Code run in WSL keeps
 // them there, and agy's requests go to Google, not through magpie
 // (tovelo on Discord: Antigravity in T3 Code in WSL Ubuntu wasn't on
 // Usage, a plain agy there was). They are call sources alone, as this
@@ -147,9 +148,9 @@ func wslT3Agy(h WSLHome) []store.File {
 	if h.Open != nil {
 		base = h.Open(base)
 	}
-	own := t3AgyDirs()
+	own := agy.T3Dirs()
 	var out []store.File
-	for _, d := range t3AgyDirsIn(base) {
+	for _, d := range agy.T3DirsIn(base) {
 		if slices.ContainsFunc(own, func(o string) bool { return codexstore.SameDir(d, o) }) {
 			continue // a link to this computer's own, read as this computer's
 		}
@@ -174,7 +175,7 @@ type wslEntry struct {
 	Agy *store.AgySummary `json:"agy,omitempty"`
 	Rev string            `json:"rev,omitempty"`
 	// Calls is an agy transcript's size and time as a call source, its
-	// conversation's database taken in (agyCallStat); nil for a file that
+	// conversation's database taken in (agy.CallStat); nil for a file that
 	// isn't one (a conversation listed from its row alone)
 	Calls *wslStat `json:"calls,omitempty"`
 	// CallsOnly: a call source that isn't listed as a session (wslT3Agy)
@@ -190,9 +191,9 @@ type wslStat struct {
 // wslEntryOf is f as a listing keeps it.
 func wslEntryOf(f store.File) wslEntry {
 	e := wslEntry{Agent: f.Agent, Key: f.Key, Path: f.Path, Main: f.Main, Size: f.Size, Mod: f.Mod.Time(), ReadOnly: f.ReadOnly, Agy: f.M().Agy, Rev: f.M().Rev}
-	if f.Agent == "agy" && !agyRowOnly(f.Path) {
+	if f.Agent == "agy" && !agy.RowOnly(f.Path) {
 		c := store.File{Path: f.Path, Size: f.Size, Mod: f.Mod}
-		agyCallStat(&c)
+		agy.CallStat(&c)
 		e.Calls = &wslStat{Size: c.Size, Mod: c.Mod.Time()}
 	}
 	return e

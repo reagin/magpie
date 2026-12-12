@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -28,8 +29,8 @@ func putAgy(t *testing.T) (dir string) {
 	claude, _ := setup(t)
 	dir = filepath.Join(filepath.Dir(claude), "home", ".gemini", "antigravity-cli")
 	copyTree(t, "testdata/agy-sessions", dir)
-	AgyStart = nil
-	t.Cleanup(func() { AgyStart = nil })
+	agy.Start = nil
+	t.Cleanup(func() { agy.Start = nil })
 	Reset()
 	return dir
 }
@@ -78,7 +79,7 @@ func TestAgySessions(t *testing.T) {
 	}
 
 	// started on magpie's gateway: picked up there again
-	AgyStart = func() string {
+	agy.Start = func() string {
 		return "GEMINI_API_KEY=k GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:1 agy --model 'magpie/x'"
 	}
 	r := find(t, List(0), "agy", agyRead)
@@ -203,7 +204,7 @@ func TestAgyFolder(t *testing.T) {
 		{"https://example.com/x", "darwin", ""},
 		{"", "windows", ""},
 	} {
-		if got := agyFolder(c.uri, c.goos); got != c.want {
+		if got := agy.Folder(c.uri, c.goos); got != c.want {
 			t.Errorf("agyFolder(%q, %s) = %q, want %q", c.uri, c.goos, got, c.want)
 		}
 	}
@@ -284,7 +285,7 @@ func TestAgyRowsWithoutPreview(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO conversation_summaries VALUES ('a', 'Old one', '2026-10-12 04:00:00+00:00', '["file:///work/old"]')`); err != nil {
 		t.Fatal(err)
 	}
-	rows, ok := agyRows(db)
+	rows, ok := agy.Rows(db)
 	if !ok || rows["a"].Title != "Old one" || rows["a"].Cwd == "" {
 		t.Fatalf("rows %+v ok %v", rows, ok)
 	}

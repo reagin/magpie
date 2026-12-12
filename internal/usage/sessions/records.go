@@ -3,6 +3,7 @@ package sessions
 import (
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -21,3 +22,9 @@ type (
 
 // Local is the zone the sessions date their days in.
 func Local() *time.Location { return store.Local() }
+
+// GeminiDeployment is agy.GeminiDeployment, kept here for usage's
+// served.go: that file is one of those the call cache is keyed by
+// (usage's rowSource), so a change to it reads every user's call shards
+// again on upgrade.
+func GeminiDeployment(m string) (string, bool) { return agy.GeminiDeployment(m) }

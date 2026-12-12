@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -288,7 +289,7 @@ func statsKept(ranges []int, now time.Time, wantNative bool, alias func(string) 
 		return out, keptStats.native
 	}
 	price, titles = keptPrice(price), keptTitle(titles)
-	files = antigravityUsage(files)
+	files = agy.Usage(files)
 	identities := codex.IdentitySnapshot(files)
 	taskTitles := codex.SubagentTaskTitles(files)
 	// each session as listed, by key: what native is made of, and what a

@@ -16,6 +16,7 @@ import (
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -393,7 +394,7 @@ func listAgentWith(agent string, all []store.File, quick bool) []Managed {
 	pending, done := readFor(mine, all, quick)
 	defer done()
 	if agent == "antigravity" {
-		mine = antigravityUsage(mine)
+		mine = agy.Usage(mine)
 	}
 	groups := byKey(mine, nil)
 	identities := map[string]store.CodexIdentity(nil)
@@ -627,7 +628,7 @@ func DeleteSeen(agent, id string, seen func(key string) bool) (Trashed, error) {
 	if agent == "agy" {
 		// and its subagents' conversations theirs (agyFold)
 		for _, c := range append([]string{id}, agySubIDs(fs)...) {
-			if agyHeld(filepath.Join(agyDataDir(fs), "presence", c+".lock")) {
+			if agyHeld(filepath.Join(agy.DataDir(fs), "presence", c+".lock")) {
 				return Trashed{}, ErrActive
 			}
 		}
@@ -765,7 +766,7 @@ func sessionPaths(agent, id string, fs []store.File) []string {
 		// conversation's brain folder, its trajectory database with the
 		// journal files SQLite keeps beside it, and its annotations; and
 		// the same of each subagent's conversation filed under it
-		dir := agyDataDir(fs)
+		dir := agy.DataDir(fs)
 		if dir == "" {
 			return nil
 		}

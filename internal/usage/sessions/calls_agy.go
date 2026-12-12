@@ -9,13 +9,11 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/yetone/magpie/internal/platform/appdir"
-	"github.com/yetone/magpie/internal/platform/dirent"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -51,48 +49,9 @@ import (
 // record by its tokens and time (agy sends no session header).
 //
 // How long a step's call took, and how long to its first token, are its
-// steps row's too (stepTimesOf; guyng35955 on X: Usage → Requests had no
+// steps row's too (agy.StepTimesOf; guyng35955 on X: Usage → Requests had no
 // first-token time, duration or speed for agy's own calls). The
 // transcript's created_at is to the second only.
-
-// AgyDir is agy's data folder, ~/.gemini/antigravity-cli.
-func AgyDir() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".gemini", "antigravity-cli")
-}
-
-// T3 Code (pingdotgg/t3code) runs agy for each Antigravity instance of
-// its own, as an ACP server on the instance's Google sign-in:
-// `agy acp --gemini-dir <profile> --app-data-dir antigravity-acp`, the
-// profile being <T3 Code's folder>/userdata/providers/antigravity/<sha256
-// of the instance id> (antigravityAuthSupport.ts), T3 Code's folder
-// $T3CODE_HOME or ~/.t3 (dev in place of userdata for a T3 Code run from
-// its dev server). agy writes each conversation there as it does in its own folder
-// (agy 1.5.10 in a sandbox against a fake Gemini endpoint:
-// brain/<id>/.system_generated/logs/transcript_full.jsonl and
-// conversations/<id>.db under antigravity-acp), and its requests go to
-// Google, not through magpie, so they are counted from those files
-// (zzzkl on X: agy's calls in T3 Code weren't on Usage → Requests, a
-// plain agy's were).
-func t3AgyDirs() []string {
-	home, _ := os.UserHomeDir()
-	return t3AgyDirsIn(appdir.T3Code(home))
-}
-
-// t3AgyDirsIn are the agy profiles in the T3 Code folder base.
-func t3AgyDirsIn(base string) []string {
-	var out []string
-	for _, state := range []string{"userdata", "dev"} {
-		root := filepath.Join(base, state, "providers", "antigravity")
-		dirs, _ := os.ReadDir(root)
-		for _, d := range dirs {
-			if dirent.IsFolder(root, d) {
-				out = append(out, filepath.Join(root, d.Name(), "antigravity-acp"))
-			}
-		}
-	}
-	return out
-}
 
 // agySessionDirs are the folders whose conversations the Sessions page
 // lists: agy's own (AgyDir) and each isolated account Cindy gives agy
@@ -101,21 +60,14 @@ func t3AgyDirsIn(base string) []string {
 // is Cindy's (cindyRan).
 func agySessionDirs() []string {
 	if !Reads("cindy") {
-		return []string{AgyDir()}
+		return []string{agy.Dir()}
 	}
-	return append([]string{AgyDir()}, cindyAgyDirs()...)
-}
-
-// agyCallOnlyDirs are ACP folders outside the CLI's resumable sessions:
-// the default ACP server's folder (#8355) and each T3 Code profile's
-func agyCallOnlyDirs() []string {
-	dirs := []string{filepath.Join(filepath.Dir(AgyDir()), "antigravity-acp")}
-	return append(dirs, t3AgyDirs()...)
+	return append([]string{agy.Dir()}, cindyAgyDirs()...)
 }
 
 // agyDataDirs are the folders agy keeps conversations in on this computer:
 // those the Sessions page lists (agySessionDirs) and its ACP call sources
-func agyDataDirs() []string { return append(agySessionDirs(), agyCallOnlyDirs()...) }
+func agyDataDirs() []string { return append(agySessionDirs(), agy.CallOnlyDirs()...) }
 
 // agyCallFiles are each conversation's transcript_full.jsonl, in every
 // folder agy keeps them in (agyDataDirs). A file's size and time take in
@@ -136,41 +88,13 @@ func agyCallFiles() []store.File {
 		}
 		out = append(out, fs...)
 	}
-	for _, d := range agyCallOnlyDirs() {
+	for _, d := range agy.CallOnlyDirs() {
 		out = append(out, agyTranscripts(d)...)
 	}
 	for i := range out {
-		agyCallStat(&out[i])
+		agy.CallStat(&out[i])
 	}
 	return out
-}
-
-// agyCallStat adds the transcript f's conversation database and its
-// write-ahead log to f's size and time, as a call source.
-func agyCallStat(f *store.File) {
-	for _, p := range agyDBFiles(f.Path) {
-		if fi, err := os.Stat(p); err == nil {
-			f.Size += fi.Size()
-			if fi.ModTime().After(f.Mod.Time()) {
-				f.Mod = store.ModOf(fi.ModTime())
-			}
-		}
-	}
-}
-
-// agyConversationDB is the database of the conversation whose transcript
-// is at transcript: <data folder>/conversations/<id>.db for
-// <data folder>/brain/<id>/.system_generated/logs/transcript_full.jsonl.
-func agyConversationDB(transcript string) string {
-	conv := filepath.Dir(filepath.Dir(filepath.Dir(transcript)))
-	return filepath.Join(filepath.Dir(filepath.Dir(conv)), "conversations", filepath.Base(conv)+".db")
-}
-
-// agyDBFiles are the database of transcript's conversation and its
-// write-ahead log.
-func agyDBFiles(transcript string) []string {
-	db := agyConversationDB(transcript)
-	return []string{db, db + "-wal"}
 }
 
 // agyStepModels is the model of each step of a conversation's database,
@@ -181,9 +105,9 @@ func agyStepModels(path string) map[int]string {
 }
 
 // agyStepsOf is the model of each step of a conversation's database, and
-// how long each step's model call took (stepTimesOf), by the step's index;
+// how long each step's model call took (agy.StepTimesOf), by the step's index;
 // nil when the database can't be read.
-func agyStepsOf(path string) (map[int]string, map[int]stepTimes) {
+func agyStepsOf(path string) (map[int]string, map[int]agy.StepTimes) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, nil
 	}
@@ -198,7 +122,7 @@ func agyStepsOf(path string) (map[int]string, map[int]stepTimes) {
 	}
 	defer tx.Rollback()
 	out := map[int]string{}
-	times := map[int]stepTimes{}
+	times := map[int]agy.StepTimes{}
 	gens := map[int64]string{}
 	rows, err := tx.Query("SELECT idx, data FROM gen_metadata WHERE data IS NOT NULL")
 	if err != nil {
@@ -210,12 +134,12 @@ func agyStepsOf(path string) (map[int]string, map[int]stepTimes) {
 		if rows.Scan(&idx, &b) != nil {
 			continue
 		}
-		m := agAppModel(b)
+		m := agy.AppModel(b)
 		if m == "" {
 			continue
 		}
 		gens[idx] = m
-		if step, ok := agyGenStep(b); ok {
+		if step, ok := agy.GenStep(b); ok {
 			out[step] = m
 		}
 	}
@@ -234,9 +158,9 @@ func agyStepsOf(path string) (map[int]string, map[int]stepTimes) {
 		// a step's place names its generator, generator 0 by leaving it
 		// out (as antigravityRead reads it)
 		var gen int64
-		if pbWalk(b, func(num int, v uint64, d []byte) {
+		if agy.PbWalk(b, func(num int, v uint64, d []byte) {
 			if num == 20 && d != nil {
-				_ = pbWalk(d, func(n int, v uint64, d []byte) {
+				_ = agy.PbWalk(d, func(n int, v uint64, d []byte) {
 					if n == 3 && d == nil {
 						gen = int64(v)
 					}
@@ -248,55 +172,12 @@ func agyStepsOf(path string) (map[int]string, map[int]stepTimes) {
 		if m, ok := gens[gen]; ok {
 			out[int(idx)] = m
 		}
-		if t := stepTimesOf(b); t.millis > 0 {
+		if t := agy.StepTimesOf(b); t.Millis > 0 {
 			times[int(idx)] = t
 		}
 	}
 	return out, times
 }
-
-// agyGenStep is the step a generator answered: its "last_step_index" n,
-// in field 1.20, is step n+1.
-func agyGenStep(b []byte) (int, bool) {
-	step, ok := 0, false
-	_ = pbWalk(b, func(num int, v uint64, d []byte) {
-		if num != 1 || d == nil {
-			return
-		}
-		_ = pbWalk(d, func(n int, v uint64, d []byte) {
-			if n != 20 || d == nil {
-				return
-			}
-			var key, val string
-			_ = pbWalk(d, func(n int, v uint64, d []byte) {
-				switch {
-				case d == nil:
-				case n == 1:
-					key = string(d)
-				case n == 2:
-					val = string(d)
-				}
-			})
-			if key == "last_step_index" {
-				if i, err := strconv.Atoi(strings.TrimSpace(val)); err == nil && i >= 0 {
-					step, ok = i+1, true
-				}
-			}
-		})
-	})
-	return step, ok
-}
-
-type agyStep struct {
-	Step      *int   `json:"step_index"`
-	Source    string `json:"source"`
-	CreatedAt string `json:"created_at"`
-	Input     *int   `json:"input_tokens"`
-	CacheRead *int   `json:"cache_read_tokens"`
-	Output    *int   `json:"output_tokens"`
-}
-
-var agyTokens = []byte(`"output_tokens"`)
 
 // readAgyCalls reads a transcript whole: agy may write a step's line again
 // as it finishes, and a step is counted once by its index.
@@ -315,8 +196,8 @@ func readAgyCalls(f store.File) (*callFile, bool) {
 			break
 		}
 		b = bytes.TrimSpace(b)
-		if len(b) > 0 && len(b) <= maxLine && bytes.Contains(b, agyTokens) {
-			var s agyStep
+		if len(b) > 0 && len(b) <= maxLine && bytes.Contains(b, agy.Tokens) {
+			var s agy.Step
 			if json.Unmarshal(b, &s) == nil {
 				if c, ok := agyCall(st, s); ok {
 					if i, seen := at[*s.Step]; seen {
@@ -333,20 +214,20 @@ func readAgyCalls(f store.File) (*callFile, bool) {
 		}
 	}
 	if len(at) > 0 {
-		models, times := agyStepsOf(agyConversationDB(f.Path))
+		models, times := agyStepsOf(agy.ConversationDB(f.Path))
 		for step, i := range at {
 			if models != nil {
 				st.Calls[i].Model = models[step]
 			}
 			t := times[step]
-			st.Calls[i].TTFT, st.Calls[i].Millis = t.ttft, t.millis
+			st.Calls[i].TTFT, st.Calls[i].Millis = t.Ttft, t.Millis
 		}
 	}
 	return st, true
 }
 
 // agyCall is a model's step as a call.
-func agyCall(st *callFile, s agyStep) (store.Call, bool) {
+func agyCall(st *callFile, s agy.Step) (store.Call, bool) {
 	if s.Source != "MODEL" || s.Step == nil || s.Input == nil || s.Output == nil {
 		return store.Call{}, false
 	}

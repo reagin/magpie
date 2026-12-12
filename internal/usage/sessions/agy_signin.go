@@ -3,6 +3,8 @@ package sessions
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 )
 
 // OnAgyOwnSignIn is whether agent's conversation session, read from this
@@ -20,10 +22,10 @@ func OnAgyOwnSignIn(agent, session string) bool {
 	}
 	switch agent {
 	case "agy":
-		fi, err := os.Stat(filepath.Join(AgyDir(), "brain", session))
+		fi, err := os.Stat(filepath.Join(agy.Dir(), "brain", session))
 		return err == nil && fi.IsDir()
 	case "antigravity":
-		fi, err := os.Stat(filepath.Join(antigravityConversations(), session+".db"))
+		fi, err := os.Stat(filepath.Join(agy.Conversations(), session+".db"))
 		return err == nil && fi.Mode().IsRegular()
 	}
 	return false

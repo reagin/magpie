@@ -11,6 +11,7 @@ import (
 	"math"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -64,7 +65,7 @@ func HasTranscript(agent string) bool {
 // can, and its file is the one they are read from (an agy conversation
 // listed from its row alone has none).
 func readable(s store.Session) bool {
-	return HasTranscript(s.Agent) && !(s.Agent == "agy" && agyRowOnly(s.Path))
+	return HasTranscript(s.Agent) && !(s.Agent == "agy" && agy.RowOnly(s.Path))
 }
 
 func (t *Transcript) add(_ bool, p store.Part) bool {

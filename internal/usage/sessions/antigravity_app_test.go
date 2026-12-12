@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
@@ -174,7 +175,7 @@ func TestAntigravityAppOneResponseOnce(t *testing.T) {
 	}
 	var steps []string
 	for _, c := range calls {
-		steps = append(steps, strconv.FormatInt(c.step, 10))
+		steps = append(steps, strconv.FormatInt(c.Step, 10))
 	}
 	if got := strings.Join(steps, ","); got != "4,3,5,11" {
 		t.Errorf("calls at steps %s, want 4,3,5,11 (step 1's response once, at step 4)", got)
@@ -184,7 +185,7 @@ func TestAntigravityAppOneResponseOnce(t *testing.T) {
 // A metadata row cut short is no call, and the rest are still read.
 func TestAntigravityAppCutRow(t *testing.T) {
 	b, _ := hex.DecodeString("0A0C08E8BCB6D60610F09EC7EF021802320C08EDBCB6D60610E08CA0A2023A0C08EDBCB6D60610A09BAAA402420C08EDBCB6D60610A09BAAA4024A7508A60A")
-	if _, _, ok := agAppStep(b); ok {
+	if _, _, ok := agy.AppStep(b); ok {
 		t.Error("a row cut inside its model call read as a call")
 	}
 }
@@ -212,7 +213,7 @@ func TestAntigravityAppDeploymentName(t *testing.T) {
 		"gemini-4-argon-D":      "gemini-4-argon-D",
 	} {
 		for _, field := range []int{19, 21, 22} {
-			if got := agAppModel(gen(field, in)); got != want {
+			if got := agy.AppModel(gen(field, in)); got != want {
 				t.Errorf("field %d %q: %q, want %q", field, in, got, want)
 			}
 		}
@@ -367,10 +368,10 @@ func TestAntigravityAppOneResponseTimedWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) == 0 || calls[0].step != 4 {
+	if len(calls) == 0 || calls[0].Step != 4 {
 		t.Fatalf("calls %+v, want step 1's response at step 4 first", calls)
 	}
-	if got := timesFrom(calls[0].began, calls[0].first, calls[0].ended); got != (stepTimes{ttft: 10466, millis: 17475}) {
+	if got := agy.TimesFrom(calls[0].Began, calls[0].First, calls[0].Ended); got != (agy.StepTimes{Ttft: 10466, Millis: 17475}) {
 		t.Errorf("%+v, want 10466ms to the first token of 17475ms", got)
 	}
 }

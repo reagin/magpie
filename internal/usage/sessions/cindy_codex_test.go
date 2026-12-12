@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -235,7 +236,7 @@ func TestCindyOffReadsNoneOfItsAgyOrCodex(t *testing.T) {
 	if len(cindy) != 2 {
 		t.Fatalf("Cindy's folders: %v", cindy)
 	}
-	copyTree(t, "testdata/agy-sessions", AgyDir())
+	copyTree(t, "testdata/agy-sessions", agy.Dir())
 	copyTree(t, "testdata/agy-sessions", cindyAgyAccount(t, cindy[1], "owner", "_root__cindy-antigravity-acp", "account"))
 	const id = "019a5c2e-0000-7000-8000-00000000c1d3"
 	putCindyRollout(t, filepath.Join(cindy[1], "codex-home"), id)

@@ -11,6 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/sessions"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 )
 
 // With "Only switch agy's sign-in" on, agy's and the Antigravity app's
@@ -31,9 +32,9 @@ func TestLedgerNamesAgyCallsBySwitch(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(h, ".cache"))
 	t.Setenv("T3CODE_HOME", "")
 	for _, c := range [][2]string{
-		{"agy", sessions.AgyDir()},
-		{"antigravity-2.30-tools", sessions.AntigravityAppDir()},
-		{"antigravity-2.30-tools", sessions.AntigravityInsidersDir()},
+		{"agy", agy.Dir()},
+		{"antigravity-2.30-tools", agy.AppDir()},
+		{"antigravity-2.30-tools", agy.InsidersDir()},
 		{"agy-t3", filepath.Join(h, ".t3", "userdata", "providers", "antigravity", "p1", "antigravity-acp")},
 	} {
 		if err := os.CopyFS(c[1], os.DirFS(filepath.Join("..", "sessions", "testdata", c[0]))); err != nil {

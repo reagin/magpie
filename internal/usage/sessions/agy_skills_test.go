@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -74,7 +75,7 @@ func TestAgyAskedSkills(t *testing.T) {
 		{"<USER_REQUEST>\n<SKILL>The user has explicitly invoked the (typed) skill.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n</ADDITIONAL_METADATA>", nil},
 		{"<USER_REQUEST>\nplease use /pdf-tools\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-22T10:35:41+08:00.\n</ADDITIONAL_METADATA>", nil},
 	} {
-		if got := agyAskedSkills(c.content); !slices.Equal(got, c.want) {
+		if got := agy.AskedSkills(c.content); !slices.Equal(got, c.want) {
 			t.Errorf("%q: %v, want %v", c.content, got, c.want)
 		}
 	}

@@ -39,6 +39,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -625,8 +626,8 @@ func Dirs() []string {
 		{LiveAgentDir(), liveagentSessions()},
 		{MiniMaxDir(), minimaxSessions()},
 		{KimiCodeDir(), kimiSessions()},
-		{AntigravityAppDir(), antigravityConversations()},
-		{AntigravityInsidersDir(), filepath.Join(AntigravityInsidersDir(), "conversations")},
+		{agy.AppDir(), agy.Conversations()},
+		{agy.InsidersDir(), filepath.Join(agy.InsidersDir(), "conversations")},
 	}
 	for _, d := range agySessionDirs() {
 		dirs = append(dirs, struct{ dir, sessions string }{d, filepath.Join(d, "brain")})
@@ -996,7 +997,7 @@ func readsVersion(v int) bool { return v == cacheVersion || v == cacheBeforePeak
 // agy 1: a step's tokens are counted under the model its conversation's
 // database names (agyStepModels), not "agy".
 // agy 2, antigravity 3: the skills a prompt calls up (/<name>) and a
-// model's read of a SKILL.md calls up (agyAskedSkills, agyTools); the
+// model's read of a SKILL.md calls up (agy.AskedSkills, agyTools); the
 // app's tool calls, from its transcript.
 // pi 1, raft 1, cindy 1: a pi-subagents tool result's model work is its
 // subagents', counted from their own files (piSubagentsRead).
@@ -1554,7 +1555,7 @@ func Reset() {
 	grokKinds.reset()
 	wslReset()
 	forgetHermesPrints()
-	forgetAgySummaries()
+	agy.ForgetSummaries()
 	forgetThere()
 	forgetPIDesktopTitles()
 	gatewayIdentityTitles.Clear()
@@ -1627,7 +1628,7 @@ func listing(limit, made int) ([]store.Session, int, bool) {
 		return slices.Clone(out), keptList.made, false
 	}
 	price, titles = keepListing(files, limit, price, titles)
-	files = antigravityUsage(files)
+	files = agy.Usage(files)
 	groups := byKey(files, nil)
 	latest := make(map[string]time.Time, len(groups))
 	for _, f := range files {
@@ -2565,8 +2566,8 @@ func resumeCommand(distro, agent, id, cwd, path string) string {
 		// magpie's gateway needs the variables and --model it was
 		// started with
 		run = "agy --conversation " + id
-		if AgyStart != nil && distro == "" {
-			if start := AgyStart(); start != "" {
+		if agy.Start != nil && distro == "" {
+			if start := agy.Start(); start != "" {
 				run = start + " --conversation " + id
 			}
 		}
@@ -2819,7 +2820,7 @@ func get(key string) (s store.Session, ok, found bool) {
 			}
 		}
 		refresh(databases, files)
-		fs = slices.DeleteFunc(antigravityUsage(databases), func(f store.File) bool { return f.Key != key })
+		fs = slices.DeleteFunc(agy.Usage(databases), func(f store.File) bool { return f.Key != key })
 	} else {
 		refresh(fs, files)
 	}

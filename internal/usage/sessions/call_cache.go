@@ -78,9 +78,9 @@ const callCacheVersion = "calls-v15"
 // file's, on the model and provider it ran, not its tool result's on the
 // lead's (piSubagentsRead).
 // agy 2, antigravity 2: a call carries its time to the first token and
-// how long it took, from its step's row (stepTimesOf).
+// how long it took, from its step's row (agy.StepTimesOf).
 // antigravity 3: a call the vendor's response id names counts once by it,
-// in whichever conversation's database it is (antigravityCallID): a
+// in whichever conversation's database it is (agy.CallID): a
 // subagent's call was its own and its parent's.
 var callParseVersions = map[string]int{"agy": 2, "antigravity": 3, "cindy": 2, "codex": 3, "pi": 1, "raft": 1, "zcode": 4}
 

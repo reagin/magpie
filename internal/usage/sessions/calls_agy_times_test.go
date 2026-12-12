@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	_ "modernc.org/sqlite"
 )
@@ -91,13 +92,13 @@ func TestStepTimesUnknown(t *testing.T) {
 		"end before start": append(append(ts(1, 100), ts(6, 101)...), ts(7, 99)...),
 		"no start":         append(ts(6, 101), ts(7, 102)...),
 	} {
-		if got := stepTimesOf(b); got != (stepTimes{}) {
+		if got := agy.StepTimesOf(b); got != (agy.StepTimes{}) {
 			t.Errorf("%s: %+v, want none", name, got)
 		}
 	}
 	// a first content after the end is not known; the duration is
 	b := append(append(ts(1, 100), ts(6, 103)...), ts(7, 102)...)
-	if got := stepTimesOf(b); got != (stepTimes{millis: 2000}) {
+	if got := agy.StepTimesOf(b); got != (agy.StepTimes{Millis: 2000}) {
 		t.Errorf("first after end: %+v, want 2000ms and no ttft", got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -193,7 +194,7 @@ func TestCindyIsolatedAgyAccountsKeepParentsAndIDsApart(t *testing.T) {
 	}
 	first := cindyAgyAccount(t, cindy[0], "owner-first", "_root__cindy-antigravity-acp", "account-first")
 	second := cindyAgyAccount(t, cindy[1], "owner-second", "_root__cindy-antigravity-acp", "account-second")
-	defaultDir := AgyDir()
+	defaultDir := agy.Dir()
 	for _, dir := range []string{defaultDir, first, second} {
 		copyTree(t, "testdata/agy-sessions", dir)
 	}

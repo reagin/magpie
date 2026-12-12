@@ -1,7 +1,6 @@
 package sessions
 
 import (
-	"path/filepath"
 	"slices"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
@@ -16,25 +15,4 @@ func agySubIDs(fs []store.File) []string {
 		}
 	}
 	return out
-}
-
-// agyDataDir is the agy data folder a conversation's files are in: a
-// transcript is brain/<id>/.system_generated/logs/transcript_full.jsonl in
-// it, a conversation listed from its row alone conversations/<id>.db.
-func agyDataDir(fs []store.File) string {
-	for _, f := range fs {
-		if !f.Main {
-			continue
-		}
-		up := 5
-		if agyRowOnly(f.Path) {
-			up = 2
-		}
-		d := f.Path
-		for range up {
-			d = filepath.Dir(d)
-		}
-		return d
-	}
-	return ""
 }

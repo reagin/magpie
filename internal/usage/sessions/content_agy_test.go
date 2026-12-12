@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
@@ -102,7 +103,7 @@ func TestFindAgyStep(t *testing.T) {
 		{"a cache write is input too", first.Add(20 * time.Second), store.Tokens{Input: 700, Output: 9, CacheRead: 300, CacheWrite: 2}, "agy:" + agyTwoTurns + ":1"},
 		{"two steps of the same counts", first.Add(3 * time.Minute), hi, ""},
 		{"ended before the step began", first.Add(-3 * time.Second), hi, ""},
-		{"ended past the longest a step takes", agyStepAt("2026-10-25T09:48:56Z").Add(AgyStepLongest + time.Second), hi, ""},
+		{"ended past the longest a step takes", agyStepAt("2026-10-25T09:48:56Z").Add(agy.StepLongest + time.Second), hi, ""},
 		{"other counts", first.Add(20 * time.Second), store.Tokens{Input: 702, Output: 10, CacheRead: 300}, ""},
 		{"two steps of one second", agyStepAt("2026-10-25T09:49:15Z").Add(5 * time.Second), store.Tokens{Input: 1500, Output: 50, CacheRead: 500}, ""},
 		{"none", first, store.Tokens{}, ""},

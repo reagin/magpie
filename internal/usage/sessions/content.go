@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -422,3 +423,22 @@ func codexOutput(raw json.RawMessage) string {
 	}
 	return string(raw)
 }
+
+// contentAgents are the agents whose session files say what was said in
+// each of their calls, where ContentOf finds it: Claude Code's, Claude
+// Desktop's, Qoder's and Qoder CN's lines (Claude Code's shape, ccCallAgent),
+// Codex's rollouts, and Antigravity CLI's (agy's) transcripts, one step a
+// call (wodtroz on X: Usage → Requests said magpie read the files of Claude
+// Code, Claude Desktop and Codex only, where the Sessions page read agy's
+// whole conversations). Other agents' files are read whole on the Sessions
+// page (HasTranscript), but not yet told apart by the call.
+var contentAgents = []string{"claude", "claude-desktop", "codex", "qoder", "qoder-cn", "agy"}
+
+// ContentAgents are the agents ContentOf reads what was said in a call of,
+// in the order they are named.
+func ContentAgents() []string { return slices.Clone(contentAgents) }
+
+// HasContent says whether ContentOf may read what was said in a call of
+// agent: Cindy's are its Codex rollouts' and agy transcripts' too
+// (contentFormat), which CallHasContent tells apart from its Pi's.
+func HasContent(agent string) bool { return slices.Contains(contentAgents, agent) || agent == "cindy" }

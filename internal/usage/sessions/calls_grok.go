@@ -56,7 +56,7 @@ func grokCallFiles() []store.File { return grokFiles() }
 // the time its source's lines were copied before.
 func grokCallsBegin(st *callFile, f store.File) {
 	st.Session = filepath.Base(filepath.Dir(f.Path))
-	c := &grok.CallCarry{}
+	c := &store.GrokCallCarry{}
 	if m, ok := grok.ReadSummary(f.M().Manifest); ok {
 		c.Model = m.CurrentModel
 		if m.Parent != "" {

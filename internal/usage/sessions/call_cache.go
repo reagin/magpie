@@ -22,11 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/usage/sessions/grok"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
-	"github.com/yetone/magpie/internal/usage/sessions/pi"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
-	"github.com/yetone/magpie/internal/usage/sessions/workbuddy"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -621,13 +618,13 @@ type callDiskState struct {
 	LastUser, LastAsst time.Time
 	// dsh's carry (store.DshCarry), as JSON: nil when there is none
 	Dsh []byte
-	// Pi's and omp's carry (pi.Carry), flat: PiOn when there is one
+	// Pi's and omp's carry (pi.PiCarry), flat: PiOn when there is one
 	PiOn, PiHeader      bool
 	PiCwd               string
 	PiSince             time.Time
 	PiProvider, PiModel string
 	PiStepTimes         bool
-	// Grok Build's carry (grok.CallCarry), flat: GrokOn when there is one
+	// Grok Build's carry (grok.GrokCallCarry), flat: GrokOn when there is one
 	GrokOn    bool
 	GrokSince time.Time
 	GrokModel string
@@ -667,13 +664,13 @@ func (s callDiskState) restore() *callFile {
 		}
 	}
 	if s.PiOn {
-		st.Pi = &pi.Carry{Header: s.PiHeader, Cwd: s.PiCwd, Since: s.PiSince, Provider: s.PiProvider, Model: s.PiModel, StepTimes: s.PiStepTimes}
+		st.Pi = &store.PiCarry{Header: s.PiHeader, Cwd: s.PiCwd, Since: s.PiSince, Provider: s.PiProvider, Model: s.PiModel, StepTimes: s.PiStepTimes}
 	}
 	if s.GrokOn {
-		st.Grok = &grok.CallCarry{Since: s.GrokSince, Model: s.GrokModel, Asked: s.GrokAsked}
+		st.Grok = &store.GrokCallCarry{Since: s.GrokSince, Model: s.GrokModel, Asked: s.GrokAsked}
 	}
 	if s.BuddyOn {
-		st.Buddy = &workbuddy.BuddyCallCarry{Last: s.BuddyLast, ModelsStamp: s.BuddyModelsStamp}
+		st.Buddy = &store.BuddyCallCarry{Last: s.BuddyLast, ModelsStamp: s.BuddyModelsStamp}
 	}
 	return st
 }

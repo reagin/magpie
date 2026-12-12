@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/tidwall/jsonc"
 	"github.com/yetone/magpie/internal/platform/filememo"
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 	"github.com/yetone/magpie/internal/usage/sessions/zcode"
 )
 
@@ -19,16 +19,11 @@ func Gateway(agent, provider string) bool {
 	return agent == "cindy" && CindyGatewayProvider(provider)
 }
 
-// piGateways is which of a models.json's providers, and of its models
-// that have a base URL of their own (by provider and model), are at the
-// gateway's address.
-type piGateways struct{ Providers, Models map[string]bool }
-
 // ModelsGateway reads the models.json in dir through filememo, which
 // reads a file written just now again (#8273). None when dir is "" or the
 // file is not there or can't be read.
-func ModelsGateway(dir string) *piGateways {
-	out := &piGateways{map[string]bool{}, map[string]bool{}}
+func ModelsGateway(dir string) *store.PiGateways {
+	out := &store.PiGateways{Providers: map[string]bool{}, Models: map[string]bool{}}
 	if dir == "" {
 		return out
 	}
@@ -108,23 +103,4 @@ type CallLine struct {
 		TTFT       float64     `json:"ttft"`       // omp's
 		Details    *subResults `json:"details"`    // toolResult
 	} `json:"message"`
-}
-
-// Carry is what a Pi or omp session file's lines have said so far that a
-// later line's call is read with: the header's cwd and, for a fork, when it
-// began (what was written before is its parent's), and the provider and
-// model in use. Pi and omp only append to the file, a line an entry, so a
-// file that grew is read on from where the last read left off with it
-// (lineCallReaders).
-type Carry struct {
-	Header          bool
-	Cwd             string
-	Since           time.Time
-	Provider, Model string
-	// StepTimes: a Step Code file read since its calls take their time
-	// from step.usage_provenance (stepcodeTimed)
-	StepTimes bool
-	// gateway: the base URLs one read of the file takes from models.json
-	// (piGatewayCall). Not kept on disk, and a clone starts without it.
-	Gateway *piGateways
 }

@@ -70,7 +70,7 @@ func piCallFiles() []store.File {
 // piGatewayCall is pi.Gateway for a call of the read st is in, and also
 // whether its provider, or its model with a base URL of its own, is at
 // the gateway's address in the agent's models.json. That file is read
-// once a read (pi.Carry.gateway).
+// once a read (pi.PiCarry.gateway).
 func piGatewayCall(st *callFile, agent, provider, model string) bool {
 	if pi.Gateway(agent, provider) {
 		return true
@@ -112,7 +112,7 @@ func piModelsDir(st *callFile) string {
 // piCallsBegin starts a session file read from its start.
 func piCallsBegin(st *callFile, f store.File) {
 	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
-	st.Pi = &pi.Carry{StepTimes: f.Agent == "stepcode"}
+	st.Pi = &store.PiCarry{StepTimes: f.Agent == "stepcode"}
 }
 
 // piCallsKept is whether st holds what reading on needs: a disk shard

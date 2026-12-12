@@ -44,7 +44,7 @@ func codebuddyCallFiles() []store.File {
 func buddyCallsBegin(st *callFile, f store.File) {
 	st.Session = strings.TrimPrefix(f.Key, f.Agent+":")
 	sum, ids := workbuddy.BuddyGatewayIDs(workbuddy.BuddyDir(f.Agent))
-	st.Buddy = &workbuddy.BuddyCallCarry{ModelsStamp: sum, Gateway: ids}
+	st.Buddy = &store.BuddyCallCarry{ModelsStamp: sum, Gateway: ids}
 }
 
 func buddyCallsKept(st *callFile) bool {

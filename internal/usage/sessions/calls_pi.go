@@ -50,7 +50,7 @@ import (
 // provider can be given the gateway's base URL of its own. Their calls are
 // the gateway's too, by the address (piGatewayCall, #7193). Raft's agents
 // on Pi read the user's Pi folder, and Step Code's models.json is in Pi's
-// form. Like zcodeGateway this reads the configuration as it is when the
+// form. Like zcode.Gateway this reads the configuration as it is when the
 // session is read.
 //
 // A fork (pi --fork, /fork) starts with a copy of its parent's entries, ids

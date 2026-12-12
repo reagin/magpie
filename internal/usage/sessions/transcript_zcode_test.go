@@ -236,7 +236,7 @@ func TestZCodeTranscriptSkipsOversizedPart(t *testing.T) {
 
 // TestZCodeFileOfDoesNotJoin guards the reason zcodeFileOf exists: the
 // listing's join counts every message of every session, and took ~20s on a
-// large database (zcode_titles.go). A transcript must not pay it, so with
+// large database (zcode/titles.go). A transcript must not pay it, so with
 // the message table out of the join's reach the store is still found.
 func TestZCodeFileOfDoesNotJoin(t *testing.T) {
 	inZone(t, 0)

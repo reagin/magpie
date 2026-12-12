@@ -19,7 +19,7 @@ func openCodeTranscript(s store.Session, add func(bool, store.Part) bool) error 
 // reads its own database, ZCode the OpenCode-shaped one it keeps beside it.
 // The two share the store walk and the part decoder; only where the store
 // comes from differs, and ZCode's messages are read from its own rows
-// (transcript_zcode.go).
+// (zcode/transcript.go).
 func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Part) bool) error {
 	store.ChangeMu.RLock()
 	defer store.ChangeMu.RUnlock()
@@ -30,7 +30,7 @@ func openCodeTranscriptOf(agent string, s store.Session, add func(bool, store.Pa
 	var files []store.File
 	if agent == "zcode" {
 		// the listing's join counts every message of every session, and
-		// took ~20s on a large database (zcode_titles.go): a transcript
+		// took ~20s on a large database (zcode/titles.go): a transcript
 		// needs the one session's rows
 		f, ok := zcodeFileOf(s)
 		if ok {

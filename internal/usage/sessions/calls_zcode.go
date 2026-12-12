@@ -28,7 +28,7 @@ import (
 // the route magpie writes says "magpie", so unlike dsh's this one is a
 // provider id magpie itself chose and can be trusted to mean the gateway.
 // A provider the user added by hand at the gateway's address is the gateway
-// too, by its address (zcodeGateway, calls_zcode_gateway.go).
+// too, by its address (zcodeGateway, zcode/calls_gateway.go).
 
 // zcodeCallFiles are ZCode's sessions as call sources.
 func zcodeCallFiles() []store.File {

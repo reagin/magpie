@@ -10,13 +10,29 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 )
 
+// A provider the user added in ZCode by hand, pointed at this magpie's
+// gateway, has an id of ZCode's own ("new-provider", whatever its settings
+// gave it), not the "magpie" magpie writes. ZCode records that id beside each
+// reply, so opencode.GatewayProvider did not know the call for the gateway's, and a
+// call the gateway also logged was listed a second time as a local session's
+// whenever the two records did not pair by tokens and time
+// (jiangshangmuyun on X: one Trae CN DeepSeek call under "new-provider ·
+// 本地会话" among the gateway's own rows for the same window).
+//
+// So the provider's address decides, read from both of ZCode's provider
+// files (internal/agent's zcode.go says which ZCode reads which): a
+// provider whose base URL is this machine's, on the gateway's port, is the
+// gateway. Like workbuddy.Gateway, this reads the user's configuration as it
+// is now, not a record of the call: a session read again after its provider
+// was pointed elsewhere has its earlier calls read as its own.
+
 var Gateway struct {
 	sync.Mutex
 	Stamp string
 	Ids   map[string]bool
 }
 
-// GatewayIn is zcodeGateway with ids, one reading of zcodeGatewayIDs.
+// GatewayIn is Gateway with ids, one reading of GatewayIDs.
 func GatewayIn(ids map[string]bool, id string) bool {
 	return opencode.GatewayProvider(id) || id != "" && ids[id]
 }

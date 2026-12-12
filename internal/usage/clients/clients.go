@@ -3,7 +3,11 @@
 // of, kept as a table here.
 package clients
 
-import "github.com/yetone/magpie/internal/usage"
+import (
+	"slices"
+
+	"github.com/yetone/magpie/internal/usage"
+)
 
 // Client is an agent or app as its requests name it, and as the pages
 // draw it.
@@ -23,6 +27,12 @@ func Known() []usage.Known {
 		out[i] = usage.Known{ID: c.ID, Name: c.Name, Names: c.Names, UA: c.UA}
 	}
 	return out
+}
+
+// All is the table, for the pages that draw each agent by its name and
+// logo (usageapi.Clients).
+func All() []Client {
+	return slices.Clone(list)
 }
 
 // Icon is the logo the pages draw the agent id with, "" for one not in

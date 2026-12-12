@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/budget"
 	"github.com/yetone/magpie/internal/usage/clients"
 	"github.com/yetone/magpie/internal/usage/otlp"
+	"github.com/yetone/magpie/internal/usage/usageapi"
 )
 
 // serve runs the gateway until SIGINT or SIGTERM. A SIGTERM first lets the
@@ -43,6 +45,15 @@ func serve(version string) error {
 	// a request's agent named by its User-Agent (Claude Code for
 	// claude-cli), set before anything reads usage's agents once
 	usage.Agents = clients.Known
+	// and drawn by that name and its logo on the usage pages
+	usageapi.Clients = func() []usageapi.Client {
+		all := clients.All()
+		out := make([]usageapi.Client, len(all))
+		for i, c := range all {
+			out[i] = usageapi.Client{ID: c.ID, Name: cmp.Or(c.Name, c.ID), Icon: c.Icon}
+		}
+		return out
+	}
 	makeDirs()
 	settings.Migrate()
 	// the Claude and ChatGPT sign-ins in magpie's own folder, before any

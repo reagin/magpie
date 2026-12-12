@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 )
 
 func TestCursorEditorMultipartMessages(t *testing.T) {
@@ -181,7 +183,7 @@ func TestCursorEditorDatabase(t *testing.T) {
 	put("bubbleId:"+curMain+":u", map[string]any{"type": 1, "text": "Old question", "createdAt": at.Format(time.RFC3339Nano)})
 	put("bubbleId:"+curMain+":a", map[string]any{"type": 2, "text": "Old answer", "createdAt": at.Add(time.Minute).Format(time.RFC3339Nano)})
 	put("composerData:"+curEmpty, map[string]any{"composerId": curEmpty, "name": "Failed export", "createdAt": at.UnixMilli()})
-	writeLines(t, filepath.Join(cursorDataDir(), "projects", "project", "agent-transcripts", curEmpty, curEmpty+".jsonl"), `{"type":"error","status":"failed","error":"No conversation found"}`)
+	writeLines(t, filepath.Join(cursor.DataDir(), "projects", "project", "agent-transcripts", curEmpty, curEmpty+".jsonl"), `{"type":"error","status":"failed","error":"No conversation found"}`)
 	db.Close()
 	before := snapshot(filepath.Dir(p))
 	s, ok := findSession(List(All), "cursor", curMain)
@@ -226,7 +228,7 @@ func TestCursorComposersQueryUsesTheKeyIndex(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, err := db.Query("EXPLAIN QUERY PLAN " + cursorComposersQuery)
+	rows, err := db.Query("EXPLAIN QUERY PLAN " + cursor.ComposersQuery)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +245,7 @@ func TestCursorComposersQueryUsesTheKeyIndex(t *testing.T) {
 	if p := strings.Join(plan, "; "); !strings.Contains(p, "USING INDEX") || strings.Contains(p, "SCAN") {
 		t.Fatalf("the chat list reads %q, want a search on the key's index", p)
 	}
-	rows, err = db.Query(cursorComposersQuery)
+	rows, err = db.Query(cursor.ComposersQuery)
 	if err != nil {
 		t.Fatal(err)
 	}

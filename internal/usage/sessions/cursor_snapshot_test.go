@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 )
 
 // cursorTempDir gives the test a temp folder of its own: TMPDIR is
@@ -88,21 +90,21 @@ func TestCursorEditorCopiedOncePerChange(t *testing.T) {
 	// reads while copies are counted (a 100ms linger let a slow runner drop
 	// it between List and the next visit, and count a third copy); it is
 	// cut short only to see the last one removed. The timers read the
-	// linger under cursorSnaps' lock, so it is set under it.
+	// linger under cursor.Snaps' lock, so it is set under it.
 	linger := func(d time.Duration) {
-		cursorSnaps.Lock()
-		cursorSnapLinger = d
-		cursorSnaps.Unlock()
+		cursor.Snaps.Lock()
+		cursor.SnapLinger = d
+		cursor.Snaps.Unlock()
 	}
-	minWas, lingerWas := cursorSnapMin, cursorSnapLinger
-	cursorSnapMin = 0
+	minWas, lingerWas := cursor.SnapMin, cursor.SnapLinger
+	cursor.SnapMin = 0
 	linger(time.Hour)
-	t.Cleanup(func() { cursorSnapMin = minWas; linger(lingerWas) })
+	t.Cleanup(func() { cursor.SnapMin = minWas; linger(lingerWas) })
 
 	// the copy path: a store with a -wal no running Cursor shares
-	inPlaceWas := cursorReadInPlace
-	cursorReadInPlace = false
-	t.Cleanup(func() { cursorReadInPlace = inPlaceWas })
+	inPlaceWas := cursor.ReadInPlace
+	cursor.ReadInPlace = false
+	t.Cleanup(func() { cursor.ReadInPlace = inPlaceWas })
 
 	put, ids, at := cursorLiveEditor(t)
 
@@ -123,10 +125,10 @@ func TestCursorEditorCopiedOncePerChange(t *testing.T) {
 			}
 		}
 	}
-	before := cursorCopies.Load()
+	before := cursor.Copies.Load()
 	visit()
 	visit()
-	if n := cursorCopies.Load() - before; n != 1 {
+	if n := cursor.Copies.Load() - before; n != 1 {
 		t.Fatalf("an unchanged state.vscdb was copied %d times, want 1", n)
 	}
 
@@ -135,7 +137,7 @@ func TestCursorEditorCopiedOncePerChange(t *testing.T) {
 		t.Fatalf("a change to the store wasn't read: %q", s.Title)
 	}
 	visit()
-	if n := cursorCopies.Load() - before; n != 2 {
+	if n := cursor.Copies.Load() - before; n != 2 {
 		t.Fatalf("copies after one change: %d, want 2", n)
 	}
 
@@ -161,23 +163,23 @@ func TestCursorEditorCopiedOncePerChange(t *testing.T) {
 func TestCursorEditorReadInPlaceWhileLive(t *testing.T) {
 	cursorSetup(t)
 	cursorTempDir(t)
-	minWas := cursorSnapMin
-	cursorSnapMin = 0
-	t.Cleanup(func() { cursorSnapMin = minWas })
+	minWas := cursor.SnapMin
+	cursor.SnapMin = 0
+	t.Cleanup(func() { cursor.SnapMin = minWas })
 
 	// a copy an older magpie left, from before reads were in place
 	left := filepath.Join(os.TempDir(), "magpie-cursor-left")
 	if err := os.MkdirAll(left, 0700); err != nil {
 		t.Fatal(err)
 	}
-	old := time.Now().Add(-2 * cursorSnapStale)
+	old := time.Now().Add(-2 * cursor.SnapStale)
 	if err := os.Chtimes(left, old, old); err != nil {
 		t.Fatal(err)
 	}
-	cursorSnaps.sweep = sync.Once{}
+	cursor.Snaps.Sweep = sync.Once{}
 
 	put, ids, at := cursorLiveEditor(t)
-	copies, inPlace := cursorCopies.Load(), cursorInPlace.Load()
+	copies, inPlace := cursor.Copies.Load(), cursor.InPlace.Load()
 	for round := range 3 {
 		name := fmt.Sprintf("Round %d", round)
 		put("composerData:"+ids[0], map[string]any{"composerId": ids[0], "name": name, "createdAt": at.UnixMilli(), "lastUpdatedAt": at.Add(time.Duration(round+2) * time.Minute).UnixMilli(), "fullConversationHeadersOnly": []any{map[string]any{"bubbleId": "u"}, map[string]any{"bubbleId": "a"}}})
@@ -196,10 +198,10 @@ func TestCursorEditorReadInPlaceWhileLive(t *testing.T) {
 			}
 		}
 	}
-	if n := cursorCopies.Load() - copies; n != 0 {
+	if n := cursor.Copies.Load() - copies; n != 0 {
 		t.Fatalf("a live state.vscdb was copied %d times, want 0", n)
 	}
-	if cursorInPlace.Load() == inPlace {
+	if cursor.InPlace.Load() == inPlace {
 		t.Fatal("the store was never opened in place")
 	}
 	if left := cursorTempCopies(t); len(left) > 0 {
@@ -221,11 +223,11 @@ func TestCursorLeftCopiesSwept(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	old := time.Now().Add(-2 * cursorSnapStale)
+	old := time.Now().Add(-2 * cursor.SnapStale)
 	if err := os.Chtimes(left, old, old); err != nil {
 		t.Fatal(err)
 	}
-	sweepCursorSnaps()
+	cursor.SweepSnaps()
 	if _, err := os.Stat(left); !os.IsNotExist(err) {
 		t.Fatalf("a left copy is still there: %v", err)
 	}

@@ -42,6 +42,7 @@ import (
 	"github.com/yetone/magpie/internal/usage/sessions/agy"
 	"github.com/yetone/magpie/internal/usage/sessions/claude"
 	"github.com/yetone/magpie/internal/usage/sessions/codex"
+	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/kimi"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/pi"
@@ -622,9 +623,9 @@ func Dirs() []string {
 		{OmpDir(), filepath.Join(OmpDir(), "sessions")},
 		{StepCodeDir(), filepath.Join(StepCodeDir(), "sessions")},
 		{FactoryDir(), filepath.Join(FactoryDir(), "sessions")},
-		{CursorDir(), filepath.Join(CursorDir(), "chats")},
-		{cursorDataDir(), filepath.Join(cursorDataDir(), "projects")},
-		{filepath.Dir(cursorEditorDB()), cursorEditorDB()},
+		{cursor.Dir(), filepath.Join(cursor.Dir(), "chats")},
+		{cursor.DataDir(), filepath.Join(cursor.DataDir(), "projects")},
+		{filepath.Dir(cursor.EditorDB()), cursor.EditorDB()},
 		{AlmaDir(), almaDB()},
 		{OpenMausBotDir(), ombDB()},
 		{CatPawDir(), catpawDB()},

@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/usage/sessions/store"
+	cursorstore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // The calls of a session file that went on its own: Claude Code's cleanup
@@ -158,7 +159,7 @@ func surelyGone(path, agent string) bool {
 // inWSL says whether path is in a WSL distro: on its share, or under the
 // home of one listed.
 func inWSL(path string) bool {
-	if onWSLShare(path) {
+	if cursorstore.OnWSLShare(path) {
 		return true
 	}
 	wslSess.Lock()

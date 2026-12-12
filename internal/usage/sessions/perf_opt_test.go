@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/opencode"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
@@ -275,7 +276,7 @@ func BenchmarkCursorEditorMessages(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		cnt := 0
-		if err := editorMessages(db, "c1", func(string, string, time.Time) bool { cnt++; return true }); err != nil || cnt != n {
+		if err := cursor.EditorMessages(db, "c1", func(string, string, time.Time) bool { cnt++; return true }); err != nil || cnt != n {
 			b.Fatalf("cnt=%d err=%v", cnt, err)
 		}
 	}

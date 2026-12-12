@@ -69,3 +69,10 @@ func LoopbackURL(s string) bool {
 	ip := net.ParseIP(h)
 	return ip != nil && ip.IsLoopback()
 }
+
+// OnWSLShare is whether path is in a WSL distro, read through Windows'
+// share of it.
+func OnWSLShare(path string) bool {
+	p := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+	return strings.HasPrefix(p, "//wsl.localhost/") || strings.HasPrefix(p, "//wsl$/")
+}

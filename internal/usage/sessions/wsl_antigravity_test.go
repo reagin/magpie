@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/usage/sessions/store"
 )
 
 // wslAntigravity puts an Antigravity app conversation, with its summary
@@ -128,7 +130,7 @@ func TestOnWSLShare(t *testing.T) {
 		`\\server\wsl.localhost\x.db`:                                                  false,
 		`/home/me/.gemini/antigravity/conversation_summaries.db`:                       false,
 	} {
-		if got := onWSLShare(p); got != want {
+		if got := store.OnWSLShare(p); got != want {
 			t.Errorf("onWSLShare(%s) = %v, want %v", p, got, want)
 		}
 	}

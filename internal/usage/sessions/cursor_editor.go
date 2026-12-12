@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/usage/sessions/cursor"
 	"github.com/yetone/magpie/internal/usage/sessions/store"
 	opencodestore "github.com/yetone/magpie/internal/usage/sessions/store"
 )
@@ -39,35 +40,18 @@ func openCursorEditorDB(path string) *sql.DB {
 // as a chat's store is (openCursorStore).
 func openCursorEditorStore(path string) (*sql.DB, func(), error) {
 	// copies an older magpie left, which no copy made here would sweep
-	cursorSnaps.sweep.Do(sweepCursorSnaps)
+	cursor.Snaps.Sweep.Do(cursor.SweepSnaps)
 	wal, werr := os.Stat(path + "-wal")
 	_, serr := os.Stat(path + "-shm")
-	if !cursorReadInPlace || werr != nil || wal.Size() == 0 || serr != nil {
+	if !cursor.ReadInPlace || werr != nil || wal.Size() == 0 || serr != nil {
 		return openCursorStore(path)
 	}
-	db, err := openSQLite(path, "mode=ro&_pragma=busy_timeout(3000)")
+	db, err := cursor.OpenSQLite(path, "mode=ro&_pragma=busy_timeout(3000)")
 	if err != nil {
 		return openCursorStore(path)
 	}
-	cursorInPlace.Add(1)
+	cursor.InPlace.Add(1)
 	return db, func() { db.Close() }, nil
-}
-
-// cursorComposersQuery lists the editor's chats by a range on the key's
-// index. LIKE is case-insensitive, so SQLite can't use the index for it and
-// reads the whole table: every bubble and checkpoint, often several GB. A
-// live store is read from a fresh copy whenever Cursor has written, and a
-// fresh copy (an APFS clone on macOS) isn't in the page cache, so every
-// listing read the whole store from disk again and Sessions never finished
-// loading (#1988). ';' is the character after ':'.
-const cursorComposersQuery = "SELECT value FROM cursorDiskKV WHERE key >= 'composerData:' AND key < 'composerData;'"
-
-func cursorEditorDB() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "Cursor", "User", "globalStorage", "state.vscdb")
 }
 
 func cursorEditorFiles(cli []store.File) []store.File {
@@ -81,13 +65,13 @@ func cursorEditorFiles(cli []store.File) []store.File {
 	}
 	metas := map[string]*store.CursorEditorMeta{}
 	var out []store.File
-	p := cursorEditorDB()
+	p := cursor.EditorDB()
 	// read: the editor's chats are known, so a transcript none of them is
 	// is Cursor's no longer (a store that can't be read knows nothing)
 	read := !opencodestore.FileExists(p)
 	if !read {
 		if db := openCursorEditorDB(p); db != nil {
-			rows, err := db.Query(cursorComposersQuery)
+			rows, err := db.Query(cursor.ComposersQuery)
 			if err == nil {
 				read = true
 				for rows.Next() {
@@ -104,7 +88,7 @@ func cursorEditorFiles(cli []store.File) []store.File {
 			}
 		}
 	}
-	root := filepath.Join(cursorDataDir(), "projects")
+	root := filepath.Join(cursor.DataDir(), "projects")
 	// Only top-level conversations; subagents are not additional user chats.
 	for _, pattern := range []string{"*/agent-transcripts/*/*.jsonl", "*/agent-transcripts/*.jsonl"} {
 		paths, _ := filepath.Glob(filepath.Join(root, pattern))
@@ -140,7 +124,7 @@ func cursorEditorHasMessages(path string) bool {
 	found := false
 	_ = readCursorEditor(path, func(role, text string, _ time.Time) bool {
 		if role == "user" {
-			text, _ = cursorTyped([]cursorPart{{Type: "text", Text: text}})
+			text, _ = cursor.Typed([]cursor.Part{{Type: "text", Text: text}})
 		}
 		found = (role == "user" || role == "assistant") && strings.TrimSpace(text) != ""
 		return !found
@@ -151,7 +135,7 @@ func cursorEditorHasMessages(path string) bool {
 func parseCursorEditor(f store.File) *store.State {
 	s := &store.State{ID: f.M().SID, Size: f.Size, Mod: f.Mod.UnixNano(), StateMore: moreOf(store.StateMore{DBRevision: f.M().Rev})}
 	if m := f.M().Editor; m != nil {
-		s.Own().Named = cursorTitle(m.Name)
+		s.Own().Named = cursor.Title(m.Name)
 		s.Cwd = m.Workspace.URI.Path
 		s.Saw(opencodestore.UnixMilli(m.Created), false)
 		s.Saw(opencodestore.UnixMilli(m.Updated), false)
@@ -165,7 +149,7 @@ func parseCursorEditor(f store.File) *store.State {
 		}
 		s.Saw(at, false)
 		if role == "user" {
-			typed, _ := cursorTyped([]cursorPart{{Type: "text", Text: text}})
+			typed, _ := cursor.Typed([]cursor.Part{{Type: "text", Text: text}})
 			if typed != "" {
 				s.Day(store.DateOf(at)).Prompts++
 				if s.Title == "" {
@@ -178,7 +162,7 @@ func parseCursorEditor(f store.File) *store.State {
 		return true
 	}
 	if _, _, ok := cursorEditorDatabasePath(f.Path); ok && f.M().Editor != nil && f.M().Editor.DB != nil {
-		_ = editorMessages(f.M().Editor.DB, f.M().SID, message)
+		_ = cursor.EditorMessages(f.M().Editor.DB, f.M().SID, message)
 	} else {
 		_ = readCursorEditor(f.Path, message)
 	}
@@ -190,80 +174,6 @@ func parseCursorEditor(f store.File) *store.State {
 	return s
 }
 
-func editorMessages(db *sql.DB, id string, add func(string, string, time.Time) bool) error {
-	var raw []byte
-	if err := db.QueryRow("SELECT value FROM cursorDiskKV WHERE key = ?", "composerData:"+id).Scan(&raw); err != nil {
-		return err
-	}
-	var meta store.CursorEditorMeta
-	if err := json.Unmarshal(raw, &meta); err != nil {
-		return err
-	}
-	const chunkSz = 200
-	prefix := "bubbleId:" + id + ":"
-	fallbackAt := opencodestore.UnixMilli(max(meta.Created, meta.Updated))
-	for start := 0; start < len(meta.Headers); start += chunkSz {
-		chunk := meta.Headers[start:min(start+chunkSz, len(meta.Headers))]
-		args := make([]any, 0, len(chunk))
-		seen := make(map[string]struct{}, len(chunk))
-		for _, h := range chunk {
-			k := prefix + h.ID
-			if _, dup := seen[k]; !dup {
-				seen[k] = struct{}{}
-				args = append(args, k)
-			}
-		}
-		q := "SELECT key, value FROM cursorDiskKV WHERE key IN (?" + strings.Repeat(",?", len(args)-1) + ")"
-		rows, err := db.Query(q, args...)
-		if err != nil {
-			return err
-		}
-		vals := make(map[string][]byte, len(args))
-		for rows.Next() {
-			var k string
-			var v []byte
-			if err := rows.Scan(&k, &v); err != nil {
-				rows.Close()
-				return err
-			}
-			vals[k] = append([]byte(nil), v...)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return err
-		}
-		rows.Close()
-		for _, h := range chunk {
-			v, ok := vals[prefix+h.ID]
-			if !ok {
-				continue
-			}
-			var b struct {
-				Type    int    `json:"type"`
-				Text    string `json:"text"`
-				Created string `json:"createdAt"`
-			}
-			if json.Unmarshal(v, &b) != nil {
-				continue
-			}
-			role := ""
-			if b.Type == 1 {
-				role = "user"
-			} else if b.Type == 2 {
-				role = "assistant"
-			}
-			at, _ := time.Parse(time.RFC3339Nano, b.Created)
-			if at.IsZero() {
-				at = fallbackAt
-			}
-			if role != "" && !add(role, b.Text, at) {
-				return nil
-			}
-		}
-	}
-	return nil
-}
-
 func readCursorEditor(path string, add func(string, string, time.Time) bool) error {
 	if dbPath, id, ok := cursorEditorDatabasePath(path); ok {
 		db, done, err := openCursorEditorStore(dbPath)
@@ -271,7 +181,7 @@ func readCursorEditor(path string, add func(string, string, time.Time) bool) err
 			return err
 		}
 		defer done()
-		return editorMessages(db, id, add)
+		return cursor.EditorMessages(db, id, add)
 	}
 	_, err := scanAt(path, 0, nil, func(b []byte, _, _ int64) bool {
 		var m struct {
@@ -284,7 +194,7 @@ func readCursorEditor(path string, add func(string, string, time.Time) bool) err
 			return true
 		}
 		var texts []string
-		for _, p := range cursorParts(m.Message.Content) {
+		for _, p := range cursor.Parts(m.Message.Content) {
 			if p.Type == "text" {
 				texts = append(texts, p.Text)
 			}
@@ -305,7 +215,7 @@ func cursorEditorDatabasePath(path string) (string, string, bool) {
 func cursorTranscript(path string, add func(bool, store.Part) bool) error {
 	emit := func(role, text string, _ time.Time) bool {
 		if role == "user" {
-			text, _ = cursorTyped([]cursorPart{{Type: "text", Text: text}})
+			text, _ = cursor.Typed([]cursor.Part{{Type: "text", Text: text}})
 		}
 		if role != "user" && role != "assistant" {
 			return true
@@ -321,17 +231,17 @@ func cursorTranscript(path string, add func(bool, store.Part) bool) error {
 		return err
 	}
 	defer done()
-	meta, ok := readCursorMeta(db)
+	meta, ok := cursor.ReadMeta(db)
 	if !ok {
 		return ErrNoTranscript
 	}
-	for _, m := range cursorMessages(db, meta.Root) {
+	for _, m := range cursor.Messages(db, meta.Root) {
 		if m.Role == "system" {
 			// the agent's own prompt, not said in the conversation
 			continue
 		}
 		if m.Role == "user" {
-			typed, _ := cursorTyped(cursorParts(m.Content))
+			typed, _ := cursor.Typed(cursor.Parts(m.Content))
 			if !emit(m.Role, typed, time.Time{}) {
 				return nil
 			}
@@ -346,7 +256,7 @@ func cursorTranscript(path string, add func(bool, store.Part) bool) error {
 	return nil
 }
 
-func cursorTranscriptParts(m cursorMessage) []store.Part {
+func cursorTranscriptParts(m cursor.Message) []store.Part {
 	var text string
 	if json.Unmarshal(m.Content, &text) == nil {
 		return []store.Part{textPart(m.Role, text)}

@@ -4,7 +4,8 @@ import type { TraceRoute, Try } from "@/api/trace.api";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { dayOf, requestsHref } from "@/utils/links";
-import { askedWhy, firstWhy, ms1, saidOf, timeParts, tryOk, trySaid, whoWords, type TimePart } from "./explain";
+import { TimeBar, type TimePart } from "@/components/time-bar";
+import { askedWhy, firstWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -25,40 +26,6 @@ function steps(r: TraceRoute): Step[] {
 
 // the parts of a try's time in their colours: the series colours, as
 // they encode data (DESIGN.md)
-const whoTone: Record<TimePart["who"], string> = { magpie: "bg-chart-1", net: "bg-chart-2", vendor: "bg-chart-7" };
-
-function TimeBar({ parts }: { parts: TimePart[] }) {
-  const total = parts.reduce((a, p) => a + p.ms, 0) || 1;
-  const sums = new Map<TimePart["who"], number>();
-  for (const p of parts) sums.set(p.who, (sums.get(p.who) ?? 0) + p.ms);
-  return (
-    <div className="grid max-w-[560px] gap-[5px]">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-text-secondary">
-        <span>时间花在哪里</span>
-        {[...sums].map(([w, ms]) => (
-          <span key={w} className="inline-flex items-center gap-[5px] tabular-nums">
-            <i className={cn("size-[7px] rounded-[2px]", whoTone[w])} aria-hidden />
-            {whoWords[w]} {ms1(ms)}
-          </span>
-        ))}
-      </div>
-      <div className="flex h-1.5 gap-px overflow-hidden rounded-[3px] bg-border" aria-hidden>
-        {parts.map((p, i) => (
-          <span key={i} className={cn("min-w-0.5", whoTone[p.who])} style={{ flexGrow: p.ms / total }} title={`${p.label} ${ms1(p.ms)}`} />
-        ))}
-      </div>
-      <ul className="flex flex-wrap gap-x-3.5 gap-y-0.5">
-        {parts.map((p, i) => (
-          <li key={i} className="inline-flex items-center gap-[5px] text-sub">
-            <i className={cn("size-[7px] rounded-[2px]", whoTone[p.who])} aria-hidden />
-            <span>{p.label}</span>
-            <span className="text-text-secondary tabular-nums">{ms1(p.ms)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 // the Requests page with the route's calls: of its day, today's within
 // today so the page keeps its usual period

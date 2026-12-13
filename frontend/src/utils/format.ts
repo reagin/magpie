@@ -46,3 +46,21 @@ export function formatAgo(t: string | number | Date | undefined): string {
   if (s < 86_400) return `${Math.floor(s / 3600)} 小时前`;
   return `${Math.floor(s / 86_400)} 天前`;
 }
+
+// a size in bytes, in the unit that keeps it short: 812 B, 13.4 KB, 2.1 MB
+export function formatBytes(n: number | undefined): string {
+  const v = n ?? 0;
+  if (v < 1000) return `${Math.round(v)} B`;
+  if (v < 1_000_000) return `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} KB`;
+  if (v < 1_000_000_000) return `${(v / 1_000_000).toFixed(1)} MB`;
+  return `${(v / 1_000_000_000).toFixed(2)} GB`;
+}
+
+// a share (0 to 1) as a percent, whole unless it would say 0% or 100% of
+// something not none or all
+export function formatPct(x: number): string {
+  const p = x * 100;
+  if (p > 0 && p < 1) return `${p.toFixed(1)}%`;
+  if (p > 99 && p < 100) return `${p.toFixed(1)}%`;
+  return `${Math.round(p)}%`;
+}

@@ -48,16 +48,55 @@ function ledgerParams(period: Period, f: LedgerFilter) {
 export type Totals = {
   calls: number;
   errors: number;
+  // retried: answered after a try that failed first; canceled: given up
+  // by the agent before an answer; loops: errors magpie ended for looping
+  retried?: number;
+  canceled?: number;
+  loops?: number;
   input: number;
   output: number;
   cache_read: number;
   cache_write: number;
+  // the prompt tokens of calls whose vendor counted no cache, left out of
+  // a hit rate
+  cache_unknown?: number;
   reasoning: number;
   cost: number;
   unpriced: number;
+  // the streamed answers whose first token was timed, ttft_ms their sum;
+  // decode_out tokens written over decode_ms by decode_n of them
+  timed?: number;
+  ttft_ms?: number;
+  decode_ms?: number;
+  decode_out?: number;
+  decode_n?: number;
+  up_bytes?: number;
+  down_bytes?: number;
 };
 
-export type Bucket = Totals & { label: string; time: string };
+// Part is one provider's, agent's, model's or key's share of a point of
+// the chart (usage.Part): tps the median speed of its answers
+export type Part = { calls: number; tokens: number; cost: number; timed?: number; ttft_ms?: number; decode_ms?: number; decode_out?: number; tps?: number; up_bytes?: number; down_bytes?: number };
+
+export type Bucket = Totals & { label: string; time: string; by?: Record<string, Record<string, Part> | undefined> };
+
+// hitRate is the share of the prompt the vendor read from its cache, of
+// the calls whose vendor counted it; null when there is none
+export function hitRate(t: Totals): number | null {
+  const prompt = t.input + t.cache_read + t.cache_write - (t.cache_unknown ?? 0);
+  return prompt > 0 ? t.cache_read / prompt : null;
+}
+
+// speedOf is how fast the timed answers wrote, in tokens a second; null
+// when none was timed
+export function speedOf(t: { decode_ms?: number; decode_out?: number }): number | null {
+  return t.decode_ms && t.decode_out ? (t.decode_out * 1000) / t.decode_ms : null;
+}
+
+// ttftOf is the mean wait for the first token, in ms; null when none was timed
+export function ttftOf(t: { timed?: number; ttft_ms?: number }): number | null {
+  return t.timed && t.ttft_ms ? t.ttft_ms / t.timed : null;
+}
 
 // RequestRow is one call as the ledger lists it (usageapi.Row): icon is
 // its agent's logo; req the model asked for, served the one that answered
@@ -78,6 +117,7 @@ export type RequestRow = {
   out: number;
   cache_read: number;
   cache_write?: number;
+  cache_unknown?: boolean;
   ms: number;
   ttft_ms?: number;
   status: number;
@@ -92,6 +132,30 @@ export type RequestRow = {
   kind?: string;
   ep?: string;
   rid?: string;
+  // the upstream key or account that answered, as the provider names it
+  providerKeyName?: string;
+  providerAccount?: string;
+  session?: string;
+  client_ip?: string;
+  // the model id it went out under, when another than model; the
+  // provider an aggregator said answered behind it
+  wire?: string;
+  upstream?: string;
+  reasoning?: number;
+  stop?: string;
+  // where its time went (usage.Record): magpie's own work and the masking
+  // in it, the failed tries before, the wait for a slot, the try going
+  // out, and the first text
+  own_ms?: number;
+  masking_ms?: number;
+  retried_ms?: number;
+  queued_ms?: number;
+  sent_ms?: number;
+  first_text_ms?: number;
+  up_bytes?: number;
+  down_bytes?: number;
+  up_parts?: { system?: number; tools?: number; images?: number };
+  access?: string;
 };
 
 export type Named = { id: string; name: string; icon?: string };
@@ -129,7 +193,25 @@ export type Ledger = Totals & {
   // provider is the one provider the filter keeps, whose currency its
   // costs are shown in when the currency is the provider's own
   provider?: string;
+  // speeds: each model's median speed and wait for its first token, over
+  // the streamed answers of speed_min output tokens or more; provider_speeds
+  // the same at each provider, with how its tries went
+  speeds: ModelSpeed[];
+  provider_speeds: ProviderSpeed[];
+  speed_min: number;
 };
+
+export type ModelSpeed = { model: string; name: string; asked?: string; requests: number; tps?: number; tps_n?: number; ttft_ms?: number; icon?: string };
+export type ProviderSpeed = ModelSpeed & { provider: string; provider_name: string; tries: number; failed?: number; swapped?: number };
+
+// Heatmap is the last 53 weeks a day each, of the calls a filter keeps
+// (its day aside), only the days with calls, oldest first
+export type Heatmap = { from: string; to: string; days: { date: string; calls: number; tokens: number; cost: number; unpriced?: number }[] };
+
+export function getHeatmap(f: LedgerFilter, signal?: AbortSignal) {
+  const { period: _, ...q } = ledgerParams("all", { ...f, day: undefined });
+  return get<Heatmap>("usage/heatmap", q, signal);
+}
 
 export function getRequests(period: Period, f: LedgerFilter, page: { offset: number; limit: number }, signal?: AbortSignal) {
   return get<Ledger>("usage/requests", { ...ledgerParams(period, f), offset: page.offset, limit: page.limit }, signal);

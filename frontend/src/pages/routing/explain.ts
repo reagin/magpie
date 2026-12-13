@@ -1,4 +1,5 @@
 import type { TraceRoute, Try, Weighed } from "@/api/trace.api";
+import type { TimePart } from "@/components/time-bar";
 import { routings } from "@/constants/routings";
 import { formatMs, formatTokens } from "@/utils/format";
 
@@ -253,7 +254,6 @@ export function saidOf(t: Try) {
 
 // where a try's time went: magpie's own, the network's on the way out and
 // the vendor's, the parts that took none left out (gateway.TryNet)
-export type TimePart = { who: "magpie" | "net" | "vendor"; label: string; ms: number };
 export function timeParts(t: Try, masking = 0): TimePart[] {
   const out: TimePart[] = [];
   const add = (who: TimePart["who"], label: string, ms: number) => {
@@ -279,7 +279,5 @@ export function timeParts(t: Try, masking = 0): TimePart[] {
   return out;
 }
 
-export const whoWords: Record<TimePart["who"], string> = { magpie: "magpie", net: "网络", vendor: "供应商" };
 
-// a duration under ten ms keeps a tenth
-export const ms1 = (n: number) => (n < 10 ? `${Math.round(n * 10) / 10} ms` : formatMs(n));
+

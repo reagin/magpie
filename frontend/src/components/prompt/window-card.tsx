@@ -80,10 +80,10 @@ function PartHead({ onOpen, name, children }: { onOpen?: () => void; name: strin
 
 // WindowCard is a request's context window: how full it is and how much
 // the vendor read from its cache, the window as a grid of 400 cells by
-// what fills them, and under it its parts side by side, each with its
-// largest items. What the card is given, its session's requests, takes
-// the left two fifths of a wide card at the rest's height, and goes under
-// the rest on a narrow one; without it the parts take the right half.
+// what fills them, and under it its parts side by side in a framed box,
+// each with its largest items. What the card is given, its session's requests, takes
+// the left two fifths of a wide card at the rest's height, and comes
+// first on a narrow one; without it the parts take the right half.
 export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; window: number; cache: { read: number; total: number } | null; onPart?: (kind: string) => void; children?: ReactNode }) {
   const w = Math.max(window || p.window || 0, 0);
   const fill = w ? p.tokens / w : 0;
@@ -91,7 +91,7 @@ export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; 
   const cells = cellsOf(p, w);
   const shown = parts.map((k) => p.parts.find((x) => x.kind === k)).filter((x): x is NonNullable<typeof x> => !!x && x.tokens > 0);
   const groups = (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-x-6 gap-y-3">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-x-6 gap-y-3 rounded-lg border p-3">
       {shown.map((x) => {
         const items = [...(x.items ?? [])].sort((a, b) => b.tokens - a.tokens);
         return (
@@ -120,7 +120,7 @@ export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; 
   return (
     <div className="@container">
       <div className={cn("flex flex-col gap-4 @2xl:grid @2xl:gap-x-8", children ? "@2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@2xl:grid-cols-2")}>
-        {children && <div className="order-last flex max-h-[260px] min-h-0 flex-col @2xl:order-first @2xl:h-0 @2xl:max-h-none @2xl:min-h-full">{children}</div>}
+        {children && <div className="flex max-h-[260px] min-h-0 flex-col @2xl:h-0 @2xl:max-h-none @2xl:min-h-full">{children}</div>}
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="flex items-baseline gap-1.5">

@@ -34,6 +34,7 @@ func Handler(s *gateway.Server) http.Handler {
 	providerGroupRoutes(mux)
 	callerKeyRoutes(mux)
 	usageRoutes(mux)
+	contextRoutesAPI(mux)
 	archiveRoutes(mux)
 	maskingRoutes(mux)
 	privacyModelRoutes(mux)

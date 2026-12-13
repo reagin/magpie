@@ -1,0 +1,126 @@
+import type { CtxPoint, Prompt, PromptItem } from "@/api/context.api";
+import { cn } from "cn";
+import { formatTokens } from "@/utils/format";
+import { freeColor, health, itemName, partColor, partName, partNote, parts, pct, toneText } from "./parts";
+
+// the cells of the window: each a 1/400 of it, coloured by the part that
+// fills it; a window smaller than the prompt (not known, or overrun) is
+// the prompt
+const cellCount = 400;
+
+type Cell = { kind: string; item?: PromptItem } | null;
+
+function cellsOf(p: Prompt, window: number): Cell[] {
+  const scale = Math.max(window, p.tokens, 1);
+  const used = Math.min(cellCount, Math.round((p.tokens / scale) * cellCount));
+  const shown = parts.map((k) => p.parts.find((x) => x.kind === k)).filter((x): x is NonNullable<typeof x> => !!x && x.tokens > 0);
+  const sum = shown.reduce((s, x) => s + x.tokens, 0) || 1;
+  // largest remainder, so the cells add up to used and a part of any
+  // size has at least one
+  const want = shown.map((x) => (x.tokens / sum) * used);
+  const got = want.map((w) => Math.max(1, Math.floor(w)));
+  let left = used - got.reduce((s, n) => s + n, 0);
+  const order = want.map((w, i) => [w - Math.floor(w), i]).sort((a, b) => b[0] - a[0]);
+  for (let j = 0; left > 0 && order.length; j = (j + 1) % order.length, left--) got[order[j][1]]++;
+  for (let j = got.length - 1; left < 0 && j >= 0; j--) while (left < 0 && got[j] > 1) { got[j]--; left++; }
+  const cells: Cell[] = [];
+  shown.forEach((x, pi) => {
+    const items = [...(x.items ?? [])].sort((a, b) => b.tokens - a.tokens);
+    const isum = items.reduce((s, it) => s + it.tokens, 0) || 1;
+    let at = 0;
+    let acc = 0;
+    for (let c = 0; c < got[pi]; c++) {
+      // the item whose share the cell's middle falls in
+      const mid = ((c + 0.5) / got[pi]) * isum;
+      while (at < items.length - 1 && acc + items[at].tokens < mid) acc += items[at++].tokens;
+      cells.push({ kind: x.kind, item: items[at] });
+    }
+  });
+  while (cells.length < cellCount) cells.push(null);
+  return cells.slice(0, cellCount);
+}
+
+// Spark is a session's prompts, request by request, against its window:
+// the window's line shows once the prompts come near it
+export function Spark({ points, window, className }: { points: CtxPoint[]; window: number; className?: string }) {
+  const W = 120;
+  const H = 28;
+  const pad = 2;
+  const peak = Math.max(...points.map((p) => p.tokens), 1);
+  const top = window && peak > window * 0.6 ? Math.max(window, peak) : peak * 1.2;
+  const x = (i: number) => (points.length < 2 ? W / 2 : pad + (i / (points.length - 1)) * (W - pad * 2));
+  const y = (n: number) => H - pad - (n / top) * (H - pad * 2);
+  const pts = points.map((p, i) => `${x(i).toFixed(1)},${y(p.tokens).toFixed(1)}`);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={cn("h-7", className)} role="img" aria-label="每个请求的提示词大小">
+      {window > 0 && window <= top && <line x1={0} x2={W} y1={y(window)} y2={y(window)} className="stroke-destructive/50" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
+      {points.length > 1 ? (
+        <>
+          <path d={`M${pts[0]} L${pts.slice(1).join(" L")} L${x(points.length - 1).toFixed(1)},${H} L${x(0).toFixed(1)},${H} Z`} className="fill-chart-1/10" />
+          <polyline points={pts.join(" ")} fill="none" className="stroke-chart-1" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        </>
+      ) : (
+        <circle cx={x(0)} cy={y(points[0]?.tokens ?? 0)} r={2} className="fill-chart-1" />
+      )}
+    </svg>
+  );
+}
+
+// WindowCard is a request's context window: how full it is and how much
+// the vendor read from its cache, the window as a grid of 400 cells by
+// what fills them, and its parts with their largest items; on a wide card
+// the parts sit beside the grid, which keeps its size.
+export function WindowCard({ p, window, cache }: { p: Prompt; window: number; cache: { read: number; total: number } | null }) {
+  const w = Math.max(window || p.window || 0, 0);
+  const fill = w ? p.tokens / w : 0;
+  const h = health(fill);
+  const cells = cellsOf(p, w);
+  const shown = parts.map((k) => p.parts.find((x) => x.kind === k)).filter((x): x is NonNullable<typeof x> => !!x && x.tokens > 0);
+  return (
+    <div className="@container">
+      <div className="flex flex-col gap-3 @3xl:grid @3xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] @3xl:items-start @3xl:gap-x-8">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="flex items-baseline gap-1.5">
+              <b className="text-xl font-semibold tabular-nums">{w ? pct(fill) : formatTokens(p.tokens)}</b>
+              {w > 0 && <span className={cn("text-xs font-medium", toneText[h.tone])}>{h.word}</span>}
+            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">{formatTokens(p.tokens)}{w ? ` / ${formatTokens(w)}` : ""} token</span>
+            {cache && <span className="text-xs text-muted-foreground tabular-nums">缓存读取 {pct(cache.read / Math.max(1, cache.total))}</span>}
+            {!p.counted && <span className="text-2xs text-text-faint" title="服务商没有给出这个请求的 token 数，这里是 magpie 的估算">估算</span>}
+          </div>
+          <div className="grid grid-cols-[repeat(40,minmax(0,1fr))] gap-[2px]" role="img" aria-label={`已用 ${formatTokens(p.tokens)}${w ? ` / ${formatTokens(w)}` : ""} token`}>
+            {cells.map((c, i) => (
+              <i key={i} className={cn("aspect-square rounded-[1.5px]", c ? partColor[c.kind] : freeColor)} title={c ? `${partName[c.kind]}${c.item ? ` · ${itemName(c.item)}` : ""}` : "空余"} />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col divide-y divide-hairline">
+          {shown.map((x) => {
+            const items = [...(x.items ?? [])].sort((a, b) => b.tokens - a.tokens);
+            return (
+              <div key={x.kind} className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0">
+                <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_3rem] items-center gap-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-2" title={partNote[x.kind]}>
+                    <i className={cn("size-2 shrink-0 rounded-full", partColor[x.kind])} aria-hidden />
+                    <span className="truncate font-medium">{partName[x.kind] ?? x.kind}</span>
+                  </span>
+                  <span className="text-right tabular-nums">{formatTokens(x.tokens)}</span>
+                  <span className="text-right text-muted-foreground tabular-nums">{pct(x.tokens / Math.max(1, p.tokens))}</span>
+                </div>
+                {items.slice(0, 4).map((it, i) => (
+                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_4.5rem_3rem] items-center gap-2 pl-4 text-2xs text-muted-foreground">
+                    <span className="truncate" title={itemName(it)}>{itemName(it)}{it.n && it.tag !== "turns" && it.tag !== "more" ? ` ×${it.n}` : ""}</span>
+                    <span className="text-right tabular-nums">{formatTokens(it.tokens)}</span>
+                    <span />
+                  </div>
+                ))}
+                {items.length > 4 && <div className="pl-4 text-2xs text-text-faint">另外 {items.length - 4} 项</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

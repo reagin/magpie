@@ -1,10 +1,10 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, ArrowLeftRight, ChartNoAxesColumn, Grid2x2Plus, KeyRound, Plug, Plus, Server, Shield } from "lucide-react";
+import { Activity, ArrowLeftRight, ChartNoAxesColumn, Grid2x2Plus, KeyRound, Layers, Plug, Plus, Server, Shield } from "lucide-react";
 
 export type Page = { to: string; label: string; icon: LucideIcon; end?: boolean };
-// pages: listed under it in the sidebar; views: reached from the page
-// itself, named in the crumbs only
-export type Section = Page & { group: string; pages?: Page[]; views?: Page[] };
+// views: reached from the page itself, named in the crumbs only; end: the
+// page is current at its own address only, another page being under it
+export type Section = Page & { group: string; views?: Page[] };
 
 // the sidebar's groups and pages, in its order; the settings are a
 // dialog the account menu opens
@@ -21,17 +21,10 @@ export const groups: { label: string; sections: Section[] }[] = [
   {
     label: "观测",
     sections: [
-      {
-        group: "观测",
-        to: "/usage",
-        label: "用量",
-        icon: ChartNoAxesColumn,
-        pages: [
-          { to: "/usage", label: "概览", icon: ChartNoAxesColumn, end: true },
-          { to: "/usage/requests", label: "请求", icon: ArrowLeftRight },
-        ],
-      },
+      { group: "观测", to: "/usage", label: "用量", icon: ChartNoAxesColumn, end: true },
+      { group: "观测", to: "/usage/requests", label: "请求", icon: ArrowLeftRight },
       { group: "观测", to: "/masking", label: "脱敏", icon: Shield },
+      { group: "观测", to: "/context", label: "上下文", icon: Layers },
     ],
   },
   {
@@ -45,17 +38,18 @@ const all = groups.flatMap((g) => g.sections);
 const under = (path: string, to: string) => path === to || path.startsWith(`${to}/`);
 
 // crumbs is where path is, as the top bar names it: the group, the page
-// and, under a page with pages of its own, the one shown
+// and the view of it shown
 export function crumbs(path: string): string[] {
   const s = sectionOf(path);
   if (!s) return ["magpie"];
-  const page = s.pages?.find((p) => (p.end ? path === p.to : under(path, p.to))) ?? s.views?.find((p) => under(path, p.to));
-  return page ? [s.group, s.label, page.label] : [s.group, s.label];
+  const view = s.views?.find((p) => under(path, p.to));
+  return view ? [s.group, s.label, view.label] : [s.group, s.label];
 }
 
-// sectionOf is the page path is on, or under
+// sectionOf is the page path is on, or under: the nearest, as the
+// requests are under usage's address
 export function sectionOf(path: string): Section | undefined {
-  return all.find((x) => under(path, x.to));
+  return all.filter((x) => under(path, x.to)).sort((a, b) => b.to.length - a.to.length)[0];
 }
 
 export function isCurrent(path: string, p: Page) {

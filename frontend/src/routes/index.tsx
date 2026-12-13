@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { AppLayout } from "@/layouts/app";
+import { ContextPage } from "@/pages/context";
 import { GatewayPage } from "@/pages/gateway";
 import { GroupsPage } from "@/pages/groups";
 import { LoginPage } from "@/pages/login.page";
@@ -31,6 +32,7 @@ export const router = createBrowserRouter(
             { path: "/usage", element: <UsagePage /> },
             { path: "/usage/requests", element: <UsageRequestsPage /> },
             { path: "/masking", element: <MaskingPage /> },
+            { path: "/context", element: <ContextPage /> },
             { path: "/mcp", element: <MCPPage /> },
             // the addresses the page had before; the settings are a dialog
             // the address opens over a page

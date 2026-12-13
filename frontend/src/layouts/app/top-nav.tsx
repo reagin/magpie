@@ -2,7 +2,7 @@ import { NavLink, useLocation } from "react-router";
 import { useThumb } from "@/components/segmented";
 import { cn } from "cn";
 import { vt } from "./nav-morph";
-import { groups, isCurrent, type Page } from "./sections";
+import { groups, isCurrent } from "./sections";
 
 const sections = groups.flatMap((g) => g.sections);
 
@@ -26,37 +26,13 @@ export function TopNav({ className }: { className?: string }) {
             to={s.to}
             data-segment
             data-current={s.to === here}
-            {...vt(`nav-${s.to.slice(1)}`)}
+            {...vt(`nav-${s.to.slice(1).replace(/\//g, "-")}`)}
             className="relative z-10 flex h-6 shrink-0 items-center rounded-sm px-3 text-ctl whitespace-nowrap text-muted-foreground transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary data-[current=true]:text-foreground"
           >
             {s.label}
           </NavLink>
         ))}
       </div>
-    </nav>
-  );
-}
-
-// SubTabs is a page's own pages as a row of tabs under the top bar, as
-// the sidebar lists them under the page.
-export function SubTabs({ pages }: { pages: Page[] }) {
-  const { pathname } = useLocation();
-  return (
-    <nav aria-label="子页面" className="flex h-[34px] shrink-0 items-center gap-0.5 overflow-x-auto px-4 [scrollbar-width:none]">
-      {pages.map((p) => (
-        <NavLink
-          key={p.to}
-          to={p.to}
-          end={p.end}
-          {...vt(`sub-${p.to.slice(1).replace(/\//g, "-")}`)}
-          className={cn(
-            "flex h-[22px] shrink-0 items-center rounded-sm px-[7px] text-2xs font-semibold whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary",
-            isCurrent(pathname, p) && "bg-mark-fill text-foreground shadow-thumb",
-          )}
-        >
-          {p.label}
-        </NavLink>
-      ))}
     </nav>
   );
 }

@@ -1,51 +1,21 @@
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
-import { ChevronRight } from "lucide-react";
 import { MagpieLogo } from "@/components/magpie-logo";
 import { cn } from "cn";
 import { vt } from "./nav-morph";
-import { groups, isCurrent, type Page, type Section } from "./sections";
+import { groups, isCurrent, type Section } from "./sections";
 
 const item =
   "flex h-[30px] w-full items-center gap-[9px] rounded-md px-2 text-left text-sm whitespace-nowrap text-text-secondary outline-none hover:bg-pill hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-11";
 const current = "bg-card font-medium text-foreground shadow-thumb hover:bg-card";
 
-function SubPages({ pages, path, onPick }: { pages: Page[]; path: string; onPick?: () => void }) {
-  return (
-    <div className="relative mt-0.5 mb-1.5 ml-4 flex flex-col gap-px pl-2 before:absolute before:top-[3px] before:bottom-[3px] before:left-0 before:w-px before:bg-border">
-      {pages.map((p) => {
-        const on = isCurrent(path, p);
-        return (
-          <NavLink
-            key={p.to}
-            to={p.to}
-            end={p.end}
-            onClick={onPick}
-            {...vt(`sub-${p.to.slice(1).replace(/\//g, "-")}`)}
-            className={cn("flex h-[26px] items-center gap-1.5 rounded-sm px-2.5 text-ctl whitespace-nowrap text-ctl outline-none hover:bg-pill hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-10", on && "bg-pill text-foreground")}
-          >
-            <p.icon className={cn("-ml-0.5 size-3.5 text-muted-foreground", on && "text-current")} aria-hidden />
-            <span className="truncate">{p.label}</span>
-          </NavLink>
-        );
-      })}
-    </div>
-  );
-}
-
 function SectionLink({ s, path, onPick }: { s: Section; path: string; onPick?: () => void }) {
   const here = isCurrent(path, s);
-  // a page with pages of its own opens on its first, and shows them under
-  // it while it is the one shown
   return (
-    <>
-      <NavLink to={s.to} onClick={onPick} {...vt(`nav-${s.to.slice(1)}`)} className={cn(item, here && !s.pages && current, here && s.pages && "bg-pill font-medium text-foreground")}>
-        <s.icon className={cn("size-4 shrink-0 text-muted-foreground", here && "text-mark")} aria-hidden />
-        <span className="min-w-0 flex-1 truncate">{s.label}</span>
-        {s.pages && <ChevronRight className={cn("size-3 text-muted-foreground transition-transform duration-200", here && "rotate-90")} aria-hidden />}
-      </NavLink>
-      {s.pages && here && <SubPages pages={s.pages} path={path} onPick={onPick} />}
-    </>
+    <NavLink to={s.to} end={s.end} onClick={onPick} {...vt(`nav-${s.to.slice(1).replace(/\//g, "-")}`)} className={cn(item, here && current)}>
+      <s.icon className={cn("size-4 shrink-0 text-muted-foreground", here && "text-mark")} aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{s.label}</span>
+    </NavLink>
   );
 }
 
@@ -59,7 +29,7 @@ export function Brand() {
   );
 }
 
-// Sidebar is magpie's: the groups of pages (DESIGN.md).
+// Sidebar is magpie's: the groups of pages, one level (DESIGN.md).
 export function Sidebar({ onPick, toggle }: { onPick?: () => void; toggle?: ReactNode }) {
   const { pathname } = useLocation();
   return (

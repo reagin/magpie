@@ -9,9 +9,9 @@ import { cn } from "cn";
 import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { AccountMenu } from "./account-menu";
 import { navMorph, vt } from "./nav-morph";
-import { crumbs, sectionOf } from "./sections";
+import { crumbs } from "./sections";
 import { Brand, Sidebar } from "./sidebar";
-import { SubTabs, TopNav } from "./top-nav";
+import { TopNav } from "./top-nav";
 
 // Tip is an icon action named by its tooltip.
 function Tip({ label, children }: { label: string; children: ReactElement }) {
@@ -25,9 +25,8 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
 
 // AppLayout is magpie's window: the sidebar at the left, and beside it the
 // page under a top bar that names it by its crumbs (DESIGN.md). Put away
-// on a wide window, the sidebar's pages move into the top bar as tabs and
-// a page's own pages into a row under it; below 768px the sidebar is a
-// drawer its toggle opens. The settings are a dialog over the page, which
+// on a wide window, the sidebar's pages move into the top bar as tabs;
+// below 768px the sidebar is a drawer its toggle opens. The settings are a dialog over the page, which
 // the account menu and ⌘, open.
 export function AppLayout({ settings }: { settings: ReactNode }) {
   const { pathname } = useLocation();
@@ -37,7 +36,6 @@ export function AppLayout({ settings }: { settings: ReactNode }) {
   const [shut, setShut] = useState(() => localStorage.getItem("magpie.sidebar") === "shut");
   useEffect(() => localStorage.setItem("magpie.sidebar", shut ? "shut" : "open"), [shut]);
   const path = crumbs(pathname);
-  const subs = sectionOf(pathname)?.pages;
   // ⌘, (Ctrl+, elsewhere) opens the settings, as a Mac app's do
   const dialog = useSettingsDialog();
   const openSettings = useRef(dialog.open);
@@ -117,11 +115,6 @@ export function AppLayout({ settings }: { settings: ReactNode }) {
             <AccountMenu />
           </div>
         </header>
-        {shut && subs && (
-          <div className="max-md:hidden">
-            <SubTabs pages={subs} />
-          </div>
-        )}
         <main ref={main} {...vt("page")} className="flex min-h-0 flex-1 flex-col">
           <Outlet />
         </main>

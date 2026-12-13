@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getHeatmap, type Heatmap } from "@/api/usage.api";
 import { Segmented } from "@/components/segmented";
@@ -101,12 +101,29 @@ function Highlights({ days, cells, valueOf, fmt, onDay }: { days: Day[]; cells: 
   );
 }
 
+// a week's column at its least, 11px and the gap after it, and the
+// weekday names' column with its gap
+const weekMin = 14;
+const names = 34;
+
 // UsageHeatmap is every call of the last 53 weeks a day each, a week to
 // a column from Monday; each day is shaded by its quarter among the days
-// with calls. A day opens its requests.
+// with calls. A day opens its requests. A card too narrow for the year
+// shows its latest weeks, as many as fit, never scrolling sideways.
 export function UsageHeatmap({ onDay }: { onDay: (day: string) => void }) {
   const money = useMoney();
   const [metric, setMetric] = useState<Metric>("tokens");
+  const box = useRef<HTMLDivElement>(null);
+  const [weeks, setWeeks] = useState(53);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setWeeks(Math.max(8, Math.min(53, Math.floor((el.clientWidth - names + 3) / weekMin))));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const q = useQuery({ queryKey: ["usage", "heatmap"], queryFn: ({ signal }) => getHeatmap({}, signal), refetchInterval: 60_000 });
   const h = q.data;
   const valueOf = (d: Day) => (metric === "tokens" ? d.tokens : metric === "calls" ? d.calls : d.cost);
@@ -128,38 +145,40 @@ export function UsageHeatmap({ onDay }: { onDay: (day: string) => void }) {
   const q2 = vals[Math.floor(vals.length * 0.5)] ?? 0;
   const q3 = vals[Math.floor(vals.length * 0.75)] ?? 0;
   const level = (v: number) => (v <= q1 ? 0 : v <= q2 ? 1 : v <= q3 ? 2 : 3);
+  // the weeks shown, the latest
+  const shown = cells.slice((53 - weeks) * 7);
   // a month's name over the week its first day falls in
-  const months = Array.from({ length: 53 }, (_, w) => {
-    const first = cells.slice(w * 7, w * 7 + 7).find((c) => c.date.endsWith("-01"));
+  const months = Array.from({ length: weeks }, (_, w) => {
+    const first = shown.slice(w * 7, w * 7 + 7).find((c) => c.date.endsWith("-01"));
     return first ? `${Number(first.date.slice(5, 7))}月` : "";
   });
-  const active = h?.days.filter((d) => d.calls > 0) ?? [];
+  const active = shown.flatMap((c) => (c.day && c.day.calls > 0 ? [c.day] : []));
   const sum = active.reduce((a, d) => a + valueOf(d), 0);
 
   return (
     <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
       <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-hairline px-3.5 py-1.5">
         <span className="text-sm font-semibold">用量热力图</span>
-        <span className="text-2xs text-text-faint tabular-nums">{h ? `最近 53 周 · ${formatInt(active.length)} 天有请求 · 共 ${fmt(sum)}` : "最近 53 周"}</span>
+        <span className="text-2xs text-text-faint tabular-nums">{h ? `最近 ${weeks} 周 · ${formatInt(active.length)} 天有请求 · 共 ${fmt(sum)}` : `最近 ${weeks} 周`}</span>
         <span className="flex-1" />
         <Segmented label="热力图指标" size="sm" value={metric} onChange={setMetric} items={metricItems} />
       </div>
       {/* the days at their full size, centred; beside them, where the
           card has room for both, the year's highlights */}
-      <div className="flex justify-center gap-6 overflow-x-auto px-3.5 pt-3 pb-3">
+      <div className="flex justify-center gap-6 px-3.5 pt-3 pb-3">
         {/* its full width first (15px days); narrower only where nothing
-            sits beside it */}
-        <div className="flex min-w-[773px] flex-[0_1_985px] flex-col">
+            sits beside it, down to 11px days, then fewer weeks */}
+        <div ref={box} className="flex min-w-0 flex-[0_1_985px] flex-col">
         <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-1.5">
           <span />
-          <div className="grid grid-cols-[repeat(53,minmax(11px,15px))] gap-[3px] text-2xs text-text-faint" aria-hidden>
+          <div className="grid gap-[3px] text-2xs text-text-faint" style={{ gridTemplateColumns: `repeat(${weeks},minmax(11px,15px))` }} aria-hidden>
             {months.map((m, i) => <span key={i} className="overflow-visible whitespace-nowrap">{m}</span>)}
           </div>
           <div className="grid grid-rows-7 gap-[3px] text-2xs text-text-faint" aria-hidden>
             {weekdays.map((d, i) => <span key={i} className="flex items-center leading-none">{d}</span>)}
           </div>
-          <div className="grid grid-flow-col grid-cols-[repeat(53,minmax(11px,15px))] grid-rows-7 gap-[3px]" role="img" aria-label="最近 53 周每天的用量">
-            {cells.map((c) => {
+          <div className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: `repeat(${weeks},minmax(11px,15px))` }} role="img" aria-label={`最近 ${weeks} 周每天的用量`}>
+            {shown.map((c) => {
               const v = c.day ? valueOf(c.day) : 0;
               return (
                 <button

@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Globe, Terminal } from "lucide-react";
 import { toast } from "sonner";
-import { cancelMCPSignIn, checkMCP, startMCPSignIn, type MCPHealth, type MCPServer, type MCPSignIn } from "@/api/mcp.api";
+import { cancelMCPSignIn, checkMCP, startMCPSignIn, type MCPHealth, type MCPServer, type MCPServerActivity, type MCPSignIn } from "@/api/mcp.api";
 import { ListRow, RowEditor, SectionLabel, Tag } from "@/components/list";
+import { Sparkline } from "@/components/sparkline";
 import type { Handle } from "@/components/sortable-list";
 import { StatusMark } from "@/components/status-mark";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "cn";
+import { formatInt, formatMs, formatPct } from "@/utils/format";
 import { MCPEditor } from "./mcp-editor";
 import { MCPSignInPanel } from "./mcp-sign-in";
 
@@ -39,17 +42,23 @@ function sub(s: MCPServer): string {
 type Props = {
   server: MCPServer;
   handle?: Handle;
+  // its calls over the page's period, where magpie saw any
+  activity?: MCPServerActivity;
+  period: string;
   open: boolean;
   onOpen: () => void;
   onToggle: (on: boolean) => void;
   onSave: (s: MCPServer) => void;
   onDelete: () => void;
   onSignOut: () => void;
+  // onTools saves the tools kept from the router
+  onTools: (disabled: string[]) => void;
 };
 
-// MCPRow is a server of the router: what checking it found, its switch,
-// and its editor in place while open.
-export function MCPRow({ server: s, handle, open, onOpen, onToggle, onSave, onDelete, onSignOut }: Props) {
+// MCPRow is a server of the router: its calls over the period as a line
+// and a count, what checking it found, its switch, and, open, its tools
+// each with its calls and a switch, then its editor.
+export function MCPRow({ server: s, handle, activity: act, period, open, onOpen, onToggle, onSave, onDelete, onSignOut, onTools }: Props) {
   const [health, setHealth] = useState<MCPHealth | null>(null);
   const [signIn, setSignIn] = useState<MCPSignIn | null>(null);
   const check = useMutation({ mutationFn: () => checkMCP(s.name), onSuccess: setHealth, onError: (e) => toast.error(`检查 ${s.name} 失败`, { description: e.message }) });
@@ -71,6 +80,11 @@ export function MCPRow({ server: s, handle, open, onOpen, onToggle, onSave, onDe
     onError: (e) => toast.error("无法开始登录", { description: e.message }),
   });
   const Icon = s.transport === "stdio" ? Terminal : Globe;
+  // its tools: those checking listed, else those called or turned off,
+  // each turned off kept so it can be turned back on
+  const off = new Set(s.disabledTools ?? []);
+  const listed = health?.toolList ?? act?.tools.map((t) => ({ name: t.name, description: undefined as string | undefined })) ?? [];
+  const tools = [...listed, ...[...off].filter((n) => !listed.some((t) => t.name === n)).map((name) => ({ name, description: undefined as string | undefined }))];
   const icon = <span className="flex size-[22px] items-center justify-center text-muted-foreground"><Icon className="size-4" /></span>;
   return (
     <div>
@@ -83,6 +97,14 @@ export function MCPRow({ server: s, handle, open, onOpen, onToggle, onSave, onDe
         onOpen={onOpen}
         end={
           <>
+            {act && act.calls > 0 && (
+              <>
+                <Sparkline values={act.series} className="max-md:hidden" label={`${period}内 ${formatInt(act.calls)} 次调用`} title={`${period}内 ${formatInt(act.calls)} 次调用 · 中位 ${formatMs(act.p50)}`} />
+                <span className="w-24 text-right text-xs text-muted-foreground tabular-nums max-md:hidden">
+                  {formatInt(act.calls)} 次{act.failed ? <span className="text-destructive"> · 失败 {formatPct(act.failed / act.calls)}</span> : null}
+                </span>
+              </>
+            )}
             {health && (
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={health.detail}>
                 <StatusMark status={health.state === "ok" ? "ok" : health.state === "auth" ? "warn" : "fail"} />
@@ -112,16 +134,29 @@ export function MCPRow({ server: s, handle, open, onOpen, onToggle, onSave, onDe
               {signIn && <MCPSignInPanel key={signIn.id} start={signIn} onDone={() => { waiting.current = undefined; setSignIn(null); }} />}
             </div>
           )}
-          {health?.toolList && health.toolList.length > 0 && (
+          {tools.length > 0 && (
             <div className="flex flex-col gap-1.5">
-              <SectionLabel>工具</SectionLabel>
+              <SectionLabel aside={!health && <span className="text-2xs text-text-faint">检查后列出全部工具</span>}>工具{off.size ? ` · 关闭 ${off.size} 个` : ""}</SectionLabel>
               <div className="max-h-56 divide-y divide-hairline overflow-y-auto rounded-lg border bg-card">
-                {health.toolList.map((t) => (
-                  <div key={t.name} className="flex min-h-8 items-baseline gap-3 px-3 py-1.5">
-                    <span className="shrink-0 font-mono text-2xs">{t.name}</span>
-                    <span className="min-w-0 truncate text-sub text-muted-foreground" title={t.description}>{t.description}</span>
-                  </div>
-                ))}
+                {tools.map((t) => {
+                  const calls = act?.tools.find((x) => x.name === t.name);
+                  return (
+                    <div key={t.name} className="flex min-h-9 items-center gap-3 py-1 pr-2 pl-3">
+                      <span className={cn("shrink-0 font-mono text-2xs", off.has(t.name) && "text-muted-foreground line-through decoration-text-faint")}>{t.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-sub text-muted-foreground" title={t.description}>{t.description}</span>
+                      {calls && calls.calls > 0 && (
+                        <span className="shrink-0 text-2xs text-muted-foreground tabular-nums" title={calls.last_error ? `最近的错误：${calls.last_error}` : undefined}>
+                          {formatInt(calls.calls)} 次{calls.failed ? <span className="text-destructive"> · {formatInt(calls.failed)} 失败</span> : null}
+                        </span>
+                      )}
+                      <Switch
+                        checked={!off.has(t.name)}
+                        aria-label={`在 router 中提供 ${t.name}`}
+                        onCheckedChange={(on) => onTools(on ? [...off].filter((n) => n !== t.name) : [...off, t.name])}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

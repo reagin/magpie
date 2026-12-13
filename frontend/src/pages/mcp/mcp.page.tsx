@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Plug, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { arrangeMCP, changeMCP, saveMCP, type MCPServer } from "@/api/mcp.api";
+import { arrangeMCP, changeMCP, getMCPActivity, saveMCP, type MCPPeriod, type MCPServer } from "@/api/mcp.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
 import { List, ListSkeleton, RowEditor } from "@/components/list";
@@ -10,6 +11,7 @@ import { SortableList, type Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
 import { useArrive } from "@/hooks/use-arrive";
 import { useSettings } from "@/hooks/use-settings";
+import { MCPActivityCard, MCPFailures, mcpPeriods } from "./mcp-activity";
 import { MCPEditor } from "./mcp-editor";
 import { MCPRow } from "./mcp-row";
 import { useMCP, useMCPChange } from "./use-mcp";
@@ -38,8 +40,14 @@ function RouterCard({ path }: { path: string }) {
   );
 }
 
+// MCPPage is the MCP router: its address, how its tool calls went over a
+// period and which failed, then its servers, each with its calls, put in
+// order, checked, signed in to, edited and its tools turned on or off.
 export function MCPPage() {
   const q = useMCP();
+  const [period, setPeriod] = useState<MCPPeriod>("7d");
+  const act = useQuery({ queryKey: ["mcp", "activity", period], queryFn: ({ signal }) => getMCPActivity(period, signal), refetchInterval: 15_000 });
+  const periodName = mcpPeriods.find((p) => p.value === period)?.label ?? "";
   const [openName, setOpenName] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<MCPServer | null>(null);
@@ -56,6 +64,9 @@ export function MCPPage() {
     <MCPRow
       server={s}
       handle={handle}
+      activity={act.data?.servers.find((x) => x.name === s.name)}
+      period={periodName}
+      onTools={(disabled) => save.mutate({ server: { ...s, disabledTools: disabled }, from: s.name })}
       open={openName === s.name}
       onOpen={() => setOpenName((o) => (o === s.name ? null : s.name))}
       onToggle={(on) => change.mutate({ action: on ? "on" : "off", name: s.name })}
@@ -66,7 +77,7 @@ export function MCPPage() {
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-1 pb-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pt-1 pb-4 *:shrink-0">
       {q.isPending ? (
         <ListSkeleton rows={3} />
       ) : q.isError ? (
@@ -74,7 +85,13 @@ export function MCPPage() {
       ) : (
         <>
           <RouterCard path={q.data.path} />
-          <div className="pt-3" />
+          {act.data && act.data.calls + act.data.prev_calls > 0 && (
+            <>
+              <MCPActivityCard a={act.data} period={period} onPeriod={setPeriod} />
+              <MCPFailures failures={act.data.failures} />
+            </>
+          )}
+          <div className="pt-1" />
           {servers.length === 0 && !adding ? (
             <List><RegionEmpty icon={Plug} title="还没有 MCP 服务器" className="py-10" /></List>
           ) : (

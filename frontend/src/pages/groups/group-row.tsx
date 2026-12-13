@@ -4,6 +4,7 @@ import { Copy, FileText, ListFilter, MoreHorizontal, Pencil, Trash2 } from "luci
 import type { Group, GroupSaving } from "@/api/groups.api";
 import { ListRow, Tag } from "@/components/list";
 import { ProviderIcon } from "@/components/provider-icon";
+import { Sparkline } from "@/components/sparkline";
 import type { Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -31,24 +32,6 @@ function Chain({ g }: { g: Group }) {
         </Fragment>
       ))}
     </>
-  );
-}
-
-// a group's tokens a day over the last two weeks, as a line, its last
-// day a dot; the total on hover
-function Spark({ days }: { days: number[] }) {
-  const max = Math.max(1, ...days);
-  const w = 72;
-  const h = 20;
-  const x = (i: number) => (i / Math.max(1, days.length - 1)) * w;
-  const y = (v: number) => h - 2 - (v / max) * (h - 4);
-  const total = days.reduce((a, v) => a + v, 0);
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="shrink-0 overflow-visible max-md:hidden" role="img" aria-label={`近两周 ${formatTokens(total)} token`}>
-      <title>{`近两周 ${formatTokens(total)} token · 最多一天 ${formatTokens(max)}`}</title>
-      <polyline points={days.map((v, i) => `${x(i)},${y(v)}`).join(" ")} fill="none" className="stroke-chart-1" strokeWidth={1.5} strokeLinejoin="round" />
-      <circle cx={x(days.length - 1)} cy={y(days.at(-1) ?? 0)} r={2} className="fill-chart-1" />
-    </svg>
   );
 }
 
@@ -86,7 +69,14 @@ export function GroupRow({ group: g, handle, tokens, saving, onEdit, onToggle, o
       sub={<Chain g={g} />}
       end={
         <>
-          {tokens?.some(Boolean) && <Spark days={tokens} />}
+          {tokens?.some(Boolean) && (
+            <Sparkline
+              values={tokens}
+              className="max-md:hidden"
+              label={`近两周 ${formatTokens(tokens.reduce((a, v) => a + v, 0))} token`}
+              title={`近两周 ${formatTokens(tokens.reduce((a, v) => a + v, 0))} token · 最多一天 ${formatTokens(Math.max(...tokens))}`}
+            />
+          )}
           {saved > 0 && (
             <span className="w-20 text-right text-xs tabular-nums max-md:hidden" title={`7 天实际 ${money(saving!.cost)}，都用 ${saving!.member} 则 ${money(saving!.alone)} · ${formatInt(saving!.calls)} 次调用`}>
               省 {money(saved)}

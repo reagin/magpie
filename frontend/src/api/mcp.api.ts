@@ -74,3 +74,30 @@ export function cancelMCPSignIn(id: string) {
 export function finishMCPSignIn(id: string, url: string) {
   return post<MCPSignIn>(`mcp/signin/${encodeURIComponent(id)}/callback`, { url });
 }
+
+// MCPStats is a server's, a tool's or a period's MCP calls: the median
+// and 95th percentile of how long one took, in ms, and a count a bucket
+export type MCPStats = { calls: number; failed: number; p50: number; p95: number; last?: string; series: number[]; failed_series: number[] };
+export type MCPToolActivity = MCPStats & { name: string; last_error?: string; last_error_at?: string };
+export type MCPServerActivity = MCPStats & { name: string; tools: MCPToolActivity[] };
+export type MCPFailure = { server: string; tool: string; error: string; count: number; t: string; calls: { t: string; agent?: string; ms: number }[] };
+
+// MCPActivity is the tool calls magpie saw over a period, through the
+// router and its own servers: in all, by server and tool, by agent, and
+// the failures, the last first
+export type MCPActivity = MCPStats & {
+  period: string;
+  starts: string[];
+  bucket: "hour" | "day";
+  prev_calls: number;
+  prev_failed: number;
+  servers: MCPServerActivity[];
+  agents: { agent: string; calls: number; failed: number }[];
+  failures: MCPFailure[];
+};
+
+export type MCPPeriod = "24h" | "7d" | "30d";
+
+export function getMCPActivity(period: MCPPeriod, signal?: AbortSignal) {
+  return get<MCPActivity>("usage/mcp", { period }, signal);
+}

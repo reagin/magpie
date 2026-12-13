@@ -104,7 +104,7 @@ export function MaskingTrend({ s, agent, provider, onAgent, onProvider }: { s: M
       </div>
       <div className="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1fr)_280px]">
         <StackChart buckets={buckets} series={[{ name: "替换的值", ...chartTones[0] }]} fmt={(v) => (v === null ? "—" : `${formatInt(v)} 处`)} axis={(v) => formatInt(v)} label="每天替换的值" className="min-w-0 px-3.5 pt-3 pb-3" />
-        <div className="flex min-w-0 flex-col border-hairline max-@3xl:border-t @3xl:border-l">
+        <div className="flex min-w-0 flex-col border-hairline @max-3xl:border-t @3xl:border-l">
           <div className="flex h-10 items-center px-3.5">
             {ranks.length > 1 ? <Segmented label="排名" size="sm" value={rank} onChange={setRank} items={ranks} /> : <span className="text-2xs font-semibold tracking-[.05em] text-muted-foreground">按类型</span>}
           </div>

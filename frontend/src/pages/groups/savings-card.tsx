@@ -66,7 +66,7 @@ export function SavingsCard() {
           </div>
           <StackChart buckets={buckets} series={series} fmt={(v) => (v === null ? "—" : money(v))} label="每天的实际花费与省下" className="px-3.5 pt-3 pb-3" />
         </div>
-        <div className="flex min-w-0 flex-col border-hairline max-@3xl:border-t @3xl:border-l">
+        <div className="flex min-w-0 flex-col border-hairline @max-3xl:border-t @3xl:border-l">
           <div className="flex h-9 items-center px-3.5 text-2xs font-semibold tracking-[.05em] text-muted-foreground">各组省下</div>
           <div className="max-h-[236px] overflow-y-auto pb-1.5">
             {s.groups.map((g) => {

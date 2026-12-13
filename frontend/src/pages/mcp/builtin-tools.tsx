@@ -55,6 +55,16 @@ function effortChoices(levels: string[], picked?: string, now?: string): Choice[
   return out;
 }
 
+// Short holds settings short enough to go two to a line, where the opened
+// row is wide enough; the switches paired, a tall one after them alone
+function Short({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container">
+      <div className="grid gap-x-8 gap-y-3 @xl:grid-cols-2">{children}</div>
+    </div>
+  );
+}
+
 const minutes = { min: 1, max: 60, empty: 5, unit: "分钟" };
 
 // BuiltinTools are magpie's own tools the router gives beside the servers:
@@ -73,23 +83,25 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
   const extra: Partial<Record<Key, ReactNode>> = {
     searcher: (
       <>
-        <Field label="优先使用" hint="搜索模型和搜索 API 都能用时先用哪个，失败再换另一个">
-          <ChoiceField label="优先使用" value={s.searchFirst} onChange={(v) => save("searchFirst", v)} choices={[{ value: "", label: "搜索模型" }, { value: "api", label: "搜索 API" }]} />
-        </Field>
-        <Field label="结果条数" hint="搜索没指定条数时返回几条">
-          <NumberField label="结果条数" value={s.searchCount} onCommit={(v) => save("searchCount", v)} min={1} max={20} empty={6} unit="条" />
-        </Field>
-        {searchEfforts.length > 0 && (
-          <Field label="推理强度" hint="搜索模型搜索时的推理强度">
-            <ChoiceField select label="搜索推理强度" value={s.searcherEffort} onChange={(v) => save("searcherEffort", v)} choices={effortChoices(searchEfforts, s.searcherEffort, s.searchEffortNow)} className="w-40" />
+        <Short>
+          <Field label="优先使用" hint="搜索模型和搜索 API 都能用时先用哪个，失败再换另一个">
+            <ChoiceField label="优先使用" value={s.searchFirst} onChange={(v) => save("searchFirst", v)} choices={[{ value: "", label: "搜索模型" }, { value: "api", label: "搜索 API" }]} />
           </Field>
-        )}
-        <Field label="代搜所有模型" hint="自带搜索的模型也由 magpie 搜索，不再用供应商自己的搜索">
-          <ToggleField label="代搜所有模型" checked={s.searchAll} onChange={(v) => save("searchAll", v)} />
-        </Field>
-        <Field label="搜索时读网页" hint="给没有读网页工具的搜索加上 web_fetch。网页内容可能引导模型访问其他地址，默认关闭">
-          <ToggleField label="搜索时读网页" checked={s.searchFetch} onChange={(v) => save("searchFetch", v)} />
-        </Field>
+          <Field label="结果条数" hint="搜索没指定条数时返回几条">
+            <NumberField label="结果条数" value={s.searchCount} onCommit={(v) => save("searchCount", v)} min={1} max={20} empty={6} unit="条" />
+          </Field>
+          <Field label="代搜所有模型" hint="自带搜索的模型也由 magpie 搜索，不再用供应商自己的搜索">
+            <ToggleField label="代搜所有模型" checked={s.searchAll} onChange={(v) => save("searchAll", v)} />
+          </Field>
+          <Field label="搜索时读网页" hint="给没有读网页工具的搜索加上 web_fetch。网页内容可能引导模型访问其他地址，默认关闭">
+            <ToggleField label="搜索时读网页" checked={s.searchFetch} onChange={(v) => save("searchFetch", v)} />
+          </Field>
+          {searchEfforts.length > 0 && (
+            <Field label="推理强度" hint="搜索模型搜索时的推理强度">
+              <ChoiceField select label="搜索推理强度" value={s.searcherEffort} onChange={(v) => save("searcherEffort", v)} choices={effortChoices(searchEfforts, s.searcherEffort, s.searchEffortNow)} className="w-40" />
+            </Field>
+          )}
+        </Short>
         <Field label="搜索 API" top>
           <div className="min-w-0 flex-1">
             <SearchAPIs apis={s.searchAPIs} vendors={s.searchVendors} />
@@ -98,25 +110,29 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
       </>
     ),
     imageGen: (
-      <>
-        <Field label="分辨率" hint="Agent 没指定尺寸时使用">
-          <ChoiceField label="图片分辨率" value={s.imageResolution} onChange={(v) => save("imageResolution", v)} choices={[{ value: "", label: "默认" }, { value: "1K", label: "1K" }, { value: "2K", label: "2K" }, { value: "4K", label: "4K" }]} />
-        </Field>
-        <Field label="超时" hint="等待供应商出图的最长时间">
-          <NumberField label="生图超时" value={s.imageTimeout} onCommit={(v) => save("imageTimeout", v)} {...minutes} />
-        </Field>
-      </>
+      <Short>
+          <Field label="分辨率" hint="Agent 没指定尺寸时使用">
+            <ChoiceField label="图片分辨率" value={s.imageResolution} onChange={(v) => save("imageResolution", v)} choices={[{ value: "", label: "默认" }, { value: "1K", label: "1K" }, { value: "2K", label: "2K" }, { value: "4K", label: "4K" }]} />
+          </Field>
+          <Field label="超时" hint="等待供应商出图的最长时间">
+            <NumberField label="生图超时" value={s.imageTimeout} onCommit={(v) => save("imageTimeout", v)} {...minutes} />
+          </Field>
+      </Short>
     ),
     videoGen: (
-      <Field label="请求超时" hint="供应商回应每次提交、查询和下载的最长时间；视频在两次请求之间生成">
-        <NumberField label="视频请求超时" value={s.videoTimeout} onCommit={(v) => save("videoTimeout", v)} {...minutes} />
-      </Field>
+      <Short>
+        <Field label="请求超时" hint="供应商回应每次提交、查询和下载的最长时间；视频在两次请求之间生成">
+          <NumberField label="视频请求超时" value={s.videoTimeout} onCommit={(v) => save("videoTimeout", v)} {...minutes} />
+        </Field>
+      </Short>
     ),
     vision:
       visionEfforts.length > 0 ? (
-        <Field label="推理强度" hint="识图模型看图时的推理强度">
-          <ChoiceField select label="识图推理强度" value={s.visionEffort} onChange={(v) => save("visionEffort", v)} choices={effortChoices(visionEfforts, s.visionEffort, s.visionEffortNow)} className="w-40" />
-        </Field>
+        <Short>
+          <Field label="推理强度" hint="识图模型看图时的推理强度">
+            <ChoiceField select label="识图推理强度" value={s.visionEffort} onChange={(v) => save("visionEffort", v)} choices={effortChoices(visionEfforts, s.visionEffort, s.visionEffortNow)} className="w-40" />
+          </Field>
+        </Short>
       ) : undefined,
   };
   return (

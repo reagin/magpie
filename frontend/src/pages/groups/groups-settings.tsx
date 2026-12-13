@@ -1,7 +1,5 @@
-import { useState } from "react";
-import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { setGroupDefaults, setGroupsFound, setGroupsOfOne, setGroupsSkip, type GroupDefaults, type GroupsState } from "@/api/groups.api";
-import { List, SectionLabel } from "@/components/list";
 import { ProviderIcon } from "@/components/provider-icon";
 import { ChoiceField, SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
 import { Button } from "@/components/ui/button";
@@ -63,59 +61,44 @@ function SkipField({ st }: { st: GroupsState }) {
 }
 
 // GroupsSettings is what holds for every group: whether magpie finds
-// groups on its own and from which providers, and what a group that sets
-// none of its own does when a member is rate limited, slow to start, or
-// every member is busy; what few change folds under Advanced.
+// groups on its own, from which providers and for a model only one of
+// them offers, and what a group that sets none of its own does when a
+// member is rate limited, slow to start, or every member is busy.
 export function GroupsSettings({ st }: { st: GroupsState }) {
   const found = useGroupChange<boolean>("切换自动创建失败", setGroupsFound);
   const ofOne = useGroupChange<boolean>("切换单个供应商成组失败", setGroupsOfOne);
   const defaults = useGroupChange<GroupDefaults>("保存默认设置失败", setGroupDefaults);
-  const [more, setMore] = useState(false);
   const def = st.defaults;
   const sink = def.sink ? "sink" : "";
   const first = String(def.firstToken);
   const patience = String(def.patience === 60 ? 0 : def.patience);
   return (
-    <>
-      <SettingsSection title="设置">
-        <SettingRow
-          label="自动创建路由组"
-          hint={st.found ? "两个及以上供应商都提供的模型会自动成组（auto/…）。关闭后只列出和提供你新建或改过的组。" : "关闭：只列出和提供你新建或改过的组。设为自动组的 Agent 改用其中一家供应商的模型。"}
-        >
-          <ToggleField label="自动创建路由组" checked={st.found} onChange={(v) => found.mutate(v)} />
+    <SettingsSection title="设置">
+      <SettingRow
+        label="自动创建路由组"
+        hint={st.found ? "两个及以上供应商都提供的模型会自动成组（auto/…）。关闭后只列出和提供你新建或改过的组。" : "关闭：只列出和提供你新建或改过的组。设为自动组的 Agent 改用其中一家供应商的模型。"}
+      >
+        <ToggleField label="自动创建路由组" checked={st.found} onChange={(v) => found.mutate(v)} />
+      </SettingRow>
+      {st.found && st.skippable.length > 0 && (
+        <SettingRow label="不参与自动成组" hint="这些供应商的模型不进入自动创建的路由组">
+          <SkipField st={st} />
         </SettingRow>
-        {st.found && st.skippable.length > 0 && (
-          <SettingRow label="不参与自动成组" hint="这些供应商的模型不进入自动创建的路由组">
-            <SkipField st={st} />
-          </SettingRow>
-        )}
-        <SettingRow label="被限流时" hint={noteOf(sinkChoices, sink)}>
-          <ChoiceField label="被限流时" value={sink} onChange={(v) => defaults.mutate({ ...def, sink: v === "sink" })} choices={sinkChoices} />
-        </SettingRow>
-        <SettingRow label="迟迟不出字" hint={noteOf(firstChoices, first)}>
-          <ChoiceField label="迟迟不出字" value={first} onChange={(v) => defaults.mutate({ ...def, firstToken: Number(v) })} choices={firstChoices} />
-        </SettingRow>
-        <SettingRow label="成员全都忙" hint={noteOf(patienceChoices, patience)}>
-          <ChoiceField label="成员全都忙" value={patience} onChange={(v) => defaults.mutate({ ...def, patience: Number(v) })} choices={patienceChoices} />
-        </SettingRow>
-      </SettingsSection>
-      {st.found && (
-        <section className="flex flex-col gap-1.5">
-          <SectionLabel>
-            <button type="button" className="flex cursor-pointer items-center gap-1 outline-none hover:text-foreground focus-visible:text-foreground" aria-expanded={more} onClick={() => setMore(!more)}>
-              高级
-              {more ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-            </button>
-          </SectionLabel>
-          {more && (
-            <List>
-              <SettingRow label="单个供应商也成组" hint="只有一个供应商提供的模型也会成组（auto/…），这样增加或移除供应商时，Agent 用的名称不变。">
-                <ToggleField label="单个供应商也成组" checked={st.ofOne} onChange={(v) => ofOne.mutate(v)} />
-              </SettingRow>
-            </List>
-          )}
-        </section>
       )}
-    </>
+      {st.found && (
+        <SettingRow label="单个供应商也成组" hint="只有一个供应商提供的模型也会成组（auto/…），这样增加或移除供应商时，Agent 用的名称不变。">
+          <ToggleField label="单个供应商也成组" checked={st.ofOne} onChange={(v) => ofOne.mutate(v)} />
+        </SettingRow>
+      )}
+      <SettingRow label="被限流时" hint={noteOf(sinkChoices, sink)}>
+        <ChoiceField label="被限流时" value={sink} onChange={(v) => defaults.mutate({ ...def, sink: v === "sink" })} choices={sinkChoices} />
+      </SettingRow>
+      <SettingRow label="迟迟不出字" hint={noteOf(firstChoices, first)}>
+        <ChoiceField label="迟迟不出字" value={first} onChange={(v) => defaults.mutate({ ...def, firstToken: Number(v) })} choices={firstChoices} />
+      </SettingRow>
+      <SettingRow label="成员全都忙" hint={noteOf(patienceChoices, patience)}>
+        <ChoiceField label="成员全都忙" value={patience} onChange={(v) => defaults.mutate({ ...def, patience: Number(v) })} choices={patienceChoices} />
+      </SettingRow>
+    </SettingsSection>
   );
 }

@@ -18,7 +18,7 @@ export function StaleMark({ read }: { read: Read }) {
           未更新
         </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-72">
+      <TooltipContent>
         读取失败，显示的是 {formatDateTime(read.dataUpdatedAt)} 的数据：{why}
       </TooltipContent>
     </Tooltip>

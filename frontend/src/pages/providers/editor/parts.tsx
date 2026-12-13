@@ -92,11 +92,9 @@ export function Field({ label, hint, keep, children, className, htmlFor }: { lab
         createPortal(
           <div
             aria-hidden
+            data-side={at.up ? "top" : "bottom"}
             style={at.up ? { left: at.left, bottom: innerHeight - at.top } : { left: at.left, top: at.top }}
-            className={cn(
-              "pointer-events-none fixed z-[60] w-max max-w-[min(380px,calc(100vw-32px))] animate-in rounded-[9px] bg-popover px-[11px] py-2 text-xs leading-[1.45] [overflow-wrap:anywhere] text-text-secondary shadow-popover backdrop-blur-[18px] backdrop-saturate-[1.4] duration-150 fade-in-0 zoom-in-[.96]",
-              at.up ? "origin-bottom-left" : "origin-top-left",
-            )}
+            className={cn("tip pointer-events-none fixed z-[60]", at.up ? "origin-bottom-left" : "origin-top-left")}
           >
             {hint}
           </div>,

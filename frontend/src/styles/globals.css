@@ -308,6 +308,31 @@
     pointer-events: none;
     animation: pop-out 0.15s cubic-bezier(0.23, 1, 0.32, 1) forwards;
   }
+  /* a tooltip, a title or a field's hint: a small card drawn as the
+     menus are (popover fill, border, shadow) under what it is about,
+     eased out of that side like a menu, gone at once */
+  .tip {
+    --pop-dy: -4px;
+    width: max-content;
+    max-width: min(380px, calc(100vw - 16px));
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 5px 10px;
+    background: var(--popover);
+    box-shadow: var(--shadow-popover);
+    backdrop-filter: blur(18px) saturate(1.4);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    animation:
+      pop-fade 0.14s ease-out,
+      pop-in 0.24s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .tip[data-side="top"] {
+    --pop-dy: 4px;
+  }
 }
 
 /* The sidebar and the top bar trade places as one motion (nav-morph.ts):

@@ -18,7 +18,7 @@ function Hint({ note, children }: { note: string; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent className="max-w-64">{note}</TooltipContent>
+      <TooltipContent>{note}</TooltipContent>
     </Tooltip>
   );
 }

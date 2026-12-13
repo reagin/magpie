@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { TitleTips } from "@/components/title-tips";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { queryClient } from "@/lib/query-client";
@@ -11,6 +12,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       <AppearanceProvider>
         <TooltipProvider delayDuration={400}>
           {children}
+          <TitleTips />
           <Toaster position="bottom-right" offset={{ bottom: 60 }} />
         </TooltipProvider>
       </AppearanceProvider>

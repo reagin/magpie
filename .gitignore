@@ -10,7 +10,8 @@
 # the deployment's own settings: the admin's password among them
 /.env
 
-# the local dev servers' launch config, with their generated credentials
-/.claude/launch.json
+# this machine's own values for the dev servers in .claude/launch.json:
+# the dev backend's home and the admin's password
+/.claude/dev.env
 
 .DS_Store

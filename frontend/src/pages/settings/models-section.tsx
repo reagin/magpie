@@ -1,13 +1,15 @@
-import { setDisabledModels, type SettingsState } from "@/api/settings.api";
+import { setBareIDs, setDisabledModels, type SettingsState } from "@/api/settings.api";
 import { ChoiceField, LinesField, modelChoices, SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
 import { useSettingSave, useSettingsChange } from "@/hooks/use-settings";
 
-// the models magpie turns speech with, what its replies say, and where a
-// request goes when its own way fails; web search, images, videos and
+// the models magpie turns speech with, what its replies say, where a
+// request goes when its own way fails and how the models are named to
+// clients; web search, images, videos and
 // image recognition are the MCP page's built-in tools
 export function ModelsSection({ s }: { s: SettingsState }) {
   const save = useSettingSave();
   const disabled = useSettingsChange<string[]>("保存停用的模型失败", setDisabledModels);
+  const bare = useSettingsChange<string>("保存模型 ID 设置失败", (v) => setBareIDs(v !== "off", v === "only"));
   return (
     <>
       <SettingsSection title="语音">
@@ -53,6 +55,14 @@ export function ModelsSection({ s }: { s: SettingsState }) {
         </SettingRow>
         <SettingRow label="意图判断超时" hint="路由组的意图判断模型判断这一轮属于哪种意图可用的时间，超过则不等它直接发出">
           <ChoiceField label="意图判断超时" value={String(s.classifyTimeout || 15)} onChange={(v) => save("classifyTimeout", Number(v))} choices={[8, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} 秒` }))} />
+        </SettingRow>
+        <SettingRow label="不带供应商的模型 ID" sub="模型列表也以模型自己的 ID 列出，如 openai/gpt-5 旁的 gpt-5；多家都有的按供应商的顺序发送，选「仅此」只列这种">
+          <ChoiceField
+            label="不带供应商的模型 ID"
+            value={s.bareModelIDs ? (s.bareModelIDsOnly ? "only" : "on") : "off"}
+            onChange={(v) => bare.mutate(v)}
+            choices={[{ value: "off", label: "关闭" }, { value: "on", label: "开启" }, { value: "only", label: "仅此" }]}
+          />
         </SettingRow>
         <SettingRow stack label="停用的模型" htmlFor="disabled-models" sub="每行一个模型 ID 或通配符；经过网关的请求一律拒绝，也不再列出">
           <LinesField id="disabled-models" value={s.disabledModels} onCommit={(v) => disabled.mutate(v)} placeholder={"openai/gpt-4*\nanthropic/claude-3-*"} />

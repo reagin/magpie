@@ -67,7 +67,7 @@ export const settingsIndex: Found[] = [
   { ...models, group: "路由", label: "告诉客户端的最长等待", words: "retry-after 等待 限额 限流 rate limit" },
   { ...models, group: "路由", label: "意图判断超时", words: "路由组 classify timeout 意图" },
   { ...models, group: "路由", label: "停用的模型", words: "禁用 disable block 模型" },
-  { ...network, label: "不带供应商的模型 ID", words: "bare model id 模型列表 models" },
+  { ...models, group: "路由", label: "不带供应商的模型 ID", words: "bare model id 模型列表 models" },
   { ...observability, label: "导出链路", words: "otel otlp trace 链路 langfuse jaeger tempo" },
   { ...observability, label: "采集服务地址", words: "otel otlp endpoint collector" },
   { ...observability, label: "请求头", words: "otel otlp headers authorization" },

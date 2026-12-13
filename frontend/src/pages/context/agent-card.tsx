@@ -10,7 +10,7 @@ import { cn } from "cn";
 import { formatTokens } from "@/utils/format";
 import { requestsHref } from "@/utils/links";
 import { partColor, partName, parts, pct } from "@/components/prompt";
-import { grade, scoreName, scoreNote, tagOf } from "./parts";
+import { fewest, grade, scoreName, scoreNote, tagOf } from "./parts";
 
 export type Who = { name: string; icon?: string };
 
@@ -28,18 +28,19 @@ const tone = { ok: "text-success", warn: "text-warning", bad: "text-destructive"
 const stroke = { ok: "stroke-success", warn: "stroke-warning", bad: "stroke-destructive" } as const;
 const fill = { ok: "bg-success", warn: "bg-warning", bad: "bg-destructive" } as const;
 
-// Ring is an agent's score of 100 as an arc, its number inside
-function Ring({ score }: { score: number }) {
+// Ring is an agent's score of 100 as an arc, its number inside; with too
+// few requests to grade, an empty ring and the missing mark
+function Ring({ score }: { score: number | null }) {
   const r = 17;
   const c = 2 * Math.PI * r;
-  const g = grade(score);
+  const g = score === null ? null : grade(score);
   return (
     <span className="relative grid size-11 shrink-0 place-items-center">
       <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" aria-hidden>
         <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" className="stroke-foreground/[.08]" />
-        <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" strokeLinecap="round" className={stroke[g.tone]} strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0, Math.min(100, score)) / 100)} />
+        {g && score !== null && <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" strokeLinecap="round" className={stroke[g.tone]} strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0, Math.min(100, score)) / 100)} />}
       </svg>
-      <b className="text-sm font-semibold tabular-nums">{score}</b>
+      <b className={cn("text-sm font-semibold tabular-nums", !g && "text-text-faint")}>{score ?? "—"}</b>
     </span>
   );
 }
@@ -57,6 +58,7 @@ export function ShareBar({ shares, className }: { shares: Record<string, number>
 // score and what makes it, the tags its prompts earn, its readings and
 // what its prompts hold, and the models it used.
 export function AgentCard({ a, who, period }: { a: CtxAgent; who: Who; period: Period }) {
+  const few = a.requests < fewest;
   const g = grade(a.score);
   const sub = [
     ...(a.clients?.length ? [a.clients.slice(0, 3).join("、") + (a.clients.length > 3 ? ` +${a.clients.length - 3}` : "")] : []),
@@ -87,8 +89,12 @@ export function AgentCard({ a, who, period }: { a: CtxAgent; who: Who; period: P
           </TooltipTrigger>
           <TooltipContent>查看它的请求</TooltipContent>
         </Tooltip>
-        <span className={cn("text-xs font-medium", tone[g.tone])}>{g.word}</span>
-        <Ring score={a.score} />
+        {few ? (
+          <span className="text-xs text-text-faint" title={`请求不到 ${fewest} 个，分数还说明不了什么`}>样本不足</span>
+        ) : (
+          <span className={cn("text-xs font-medium", tone[g.tone])}>{g.word}</span>
+        )}
+        <Ring score={few ? null : a.score} />
       </div>
 
       <div className="flex flex-col gap-1.5">

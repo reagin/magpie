@@ -3,6 +3,10 @@ import { pct } from "@/components/prompt";
 import { formatTokens } from "@/utils/format";
 
 // an agent's score in words, and the tone it is drawn in
+// fewest is the requests a score needs before it says much: under it the
+// card shows the readings but grades nothing
+export const fewest = 5;
+
 export function grade(score: number): { tone: "ok" | "warn" | "bad"; word: string } {
   return score >= 85 ? { tone: "ok", word: "优秀" } : score >= 70 ? { tone: "ok", word: "良好" } : score >= 50 ? { tone: "warn", word: "一般" } : { tone: "bad", word: "待改进" };
 }

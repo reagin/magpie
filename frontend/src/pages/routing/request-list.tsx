@@ -3,46 +3,60 @@ import { Activity, X } from "lucide-react";
 import type { Trace, TraceRoute } from "@/api/trace.api";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty } from "@/components/region-state";
+import { routedHint } from "@/constants/counts";
 import { Segmented } from "@/components/segmented";
 import { Input } from "@/components/ui/input";
 import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
-import { formatInt, formatMs, formatTokens } from "@/utils/format";
+import { formatInt, formatMs, formatPct, formatSessionId, formatTokens } from "@/utils/format";
 import type { Arrive } from "@/hooks/use-arrive";
-import { agentOf, failWord, hitPct, promptOf, seatOf, stateOf, who } from "./explain";
+import { agentOf, failWord, promptOf, seatOf, stateOf, who } from "./explain";
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
-// where a request ended: who answered and with which model, or how it failed
+// where a request ended: who answered and with which model, or how it
+// failed, and how many tries it took when more than one
 function endOf(r: TraceRoute): { said: string; icon?: string } {
   const last = r.tries.at(-1);
   const st = stateOf(r);
-  if (st === "off") return { said: `${r.status ?? 499} · 已取消` };
-  if (st === "bad") return { said: last ? `${last.status ?? r.status ?? ""} · ${failWord(last.fail ?? r.fail, last.rest)}`.replace(/^ · /, "") : r.error || "失败" };
+  const tries = r.tries.length > 1 ? ` · ${r.tries.length} 次尝试` : "";
+  if (st === "off") return { said: `${r.status ?? 499} · 已取消${tries}` };
+  if (st === "bad") return { said: (last ? `${last.status ?? r.status ?? ""} · ${failWord(last.fail ?? r.fail, last.rest)}`.replace(/^ · /, "") : r.error || "失败") + tries };
   const w = last && seatOf(r, last);
-  if (!w) return { said: st === "wait" ? "等待路由" : "" };
-  return { said: `${who(w)} · ${last.served || last.model || w.model}`, icon: w.icon };
+  if (!w) return { said: st === "wait" ? `等待路由${tries}` : "" };
+  return { said: `${who(w)} · ${last.served || last.model || w.model}${tries}`, icon: w.icon };
 }
 
-// what a request's row says at its end: how many tries, how long, its
-// first token and speed, tokens, cache hits and cost
-function metaOf(r: TraceRoute, money: (usd: number) => string): string {
-  const out: string[] = [];
-  if (r.tries.length > 1) out.push(`${r.tries.length} 次尝试`);
-  if (!r.done) return out.join(" · ");
-  const st = stateOf(r);
-  if (r.ms) out.push(formatMs(r.ms));
-  if (st === "ok") {
+// what a request's row says at its end, each reading in a column of its
+// own so they line up down the list: how long, its first token and
+// speed, tokens, cache hits and cost. A column gives way as the list
+// narrows, the least read first; the whole stays on the row's hover.
+type Meta = { ms: string; first: string; speed: string; tokens: string; cache: string; cost: string };
+
+function metaOf(r: TraceRoute, money: (usd: number) => string): Meta {
+  const m: Meta = { ms: "", first: "", speed: "", tokens: "", cache: "", cost: "" };
+  if (!r.done) return m;
+  if (r.ms) m.ms = formatMs(r.ms);
+  if (stateOf(r) === "ok") {
     const first = r.tries.at(-1)?.ttft;
-    if (first) out.push(`首字 ${formatMs(first)}`);
-    if (first && r.out && r.ms && r.ms > first) out.push(`${Math.round((r.out * 1000) / (r.ms - first))} tok/s`);
-    if (r.tokens) out.push(`${formatTokens(r.tokens)} token`);
+    if (first) m.first = `首字 ${formatMs(first)}`;
+    if (first && r.out && r.ms && r.ms > first) m.speed = `${Math.round((r.out * 1000) / (r.ms - first))} tok/s`;
+    if (r.tokens) m.tokens = `${formatTokens(r.tokens)} token`;
     const { prompt, read } = promptOf(r);
-    if (prompt) out.push(`缓存 ${hitPct(read / prompt)}`);
-    if (r.priced && r.cost) out.push(money(r.cost));
+    if (prompt) m.cache = `缓存 ${formatPct(read / prompt)}`;
+    if (r.priced && r.cost) m.cost = money(r.cost);
   }
-  return out.join(" · ");
+  return m;
 }
+
+const metaCols: { key: keyof Meta; className: string }[] = [
+  { key: "ms", className: "w-14" },
+  { key: "first", className: "w-[5.5rem] @max-3xl:hidden" },
+  { key: "speed", className: "w-[4.5rem] @max-4xl:hidden" },
+  { key: "tokens", className: "w-[5.5rem] @max-2xl:hidden" },
+  { key: "cache", className: "w-[4.5rem] @max-4xl:hidden" },
+  { key: "cost", className: "w-16 @max-4xl:hidden" },
+];
 
 // the words a request is found by: its model, agent, key, client and
 // the ones weighed for it
@@ -51,10 +65,6 @@ const wordsOf = (r: TraceRoute) => [r.model, r.served, r.agentName, r.callerKeyN
 type By = "request" | "session" | "key";
 type Group = { key: string; name: string; icon?: string; routes: TraceRoute[] };
 
-// a session's id as a group names it: the conversations magpie numbers
-// itself go without their prefix
-const shortId = (s: string) => s.replace(/^magpie-/, "").slice(0, 8);
-
 // groupsOf puts the requests under their session or the gateway key they
 // came with, each group where its newest request is, newest first
 function groupsOf(routes: TraceRoute[], by: By): Group[] {
@@ -62,7 +72,7 @@ function groupsOf(routes: TraceRoute[], by: By): Group[] {
   for (const r of routes) {
     const sess = r.session || r.conv || "";
     const key = by === "session" ? `${r.agent}\u0000${sess}` : r.callerKeyName ?? "";
-    const name = by === "session" ? `${agentOf(r)}${sess ? ` · ${shortId(sess)}` : " · 不属于会话"}` : r.callerKeyName || "未用网关密钥";
+    const name = by === "session" ? `${agentOf(r)}${sess ? ` · ${formatSessionId(sess)}` : " · 不属于会话"}` : r.callerKeyName || "未用网关密钥";
     const g = out.get(key) ?? { key, name, icon: by === "session" ? r.agentIcon : undefined, routes: [] };
     g.routes.push(r);
     out.set(key, g);
@@ -86,6 +96,7 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
   const words = q.trim().toLowerCase();
   const routes = all.filter((r) => (!words || wordsOf(r).includes(words)) && (!failed || stateOf(r) === "bad"));
   const narrowed = !!words || failed;
+  const priced = all.some((r) => r.priced && r.cost);
   const keyed = all.some((r) => r.callerKeyName);
   const ways: { value: By; label: string }[] = [{ value: "request", label: "按请求" }, { value: "session", label: "按会话" }, ...(keyed ? [{ value: "key" as const, label: "按网关密钥" }] : [])];
   const groupBy = by === "key" && !keyed ? "request" : by;
@@ -114,7 +125,7 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
         aria-pressed={on}
         onClick={() => onPick(on ? null : r.id)}
         className={cn(
-          "grid shrink-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 rounded-md px-2 py-1.5 pointer-coarse:min-h-11 text-left text-xs text-text-secondary outline-none hover:bg-surface-2 focus-visible:bg-surface-2 @xl:grid-cols-[auto_fit-content(32%)_minmax(min(14em,30%),1fr)_fit-content(40%)]",
+          "grid shrink-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 rounded-md px-2 py-1.5 pointer-coarse:min-h-11 text-left text-xs text-text-secondary outline-none hover:bg-surface-2 focus-visible:bg-surface-2 @xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto]",
           on && "bg-primary-soft text-foreground hover:bg-primary-soft",
         )}
       >
@@ -132,7 +143,9 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
           {end.icon && <ProviderIcon name={end.icon} className="size-3.5" />}
           <span className="truncate" title={end.said}>{end.said}</span>
         </span>
-        <span className="hidden truncate text-right text-muted-foreground tabular-nums @xl:block" title={meta}>{meta}</span>
+        <span className="hidden items-center gap-x-2 text-muted-foreground tabular-nums @xl:flex" title={Object.values(meta).filter(Boolean).join(" · ") || undefined}>
+          {metaCols.map((c) => (c.key !== "cost" || priced) && <span key={c.key} className={cn("shrink-0 truncate text-right", c.className)}>{meta[c.key]}</span>)}
+        </span>
       </button>
     );
   };
@@ -140,7 +153,7 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
     <section className="@container flex flex-col overflow-hidden rounded-card border bg-card" aria-label="请求">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-hairline px-3.5">
         <span className="shrink-0 text-sm font-semibold @max-sm:hidden">请求</span>
-        <span className="min-w-0 truncate text-2xs text-text-faint tabular-nums @max-lg:shrink-0">
+        <span className="min-w-0 truncate text-2xs text-text-faint tabular-nums @max-lg:shrink-0" title={routedHint}>
           {narrowed ? `${formatInt(routes.length)} / ${formatInt(all.length)} 个` : <><span className="@max-lg:hidden">{aside}</span><span className="@lg:hidden">{formatInt(all.length)} 个</span></>}
         </span>
         {totals && totals.rerouted > 0 && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums @max-3xl:hidden">重试过 {formatInt(totals.rerouted)}</span>}

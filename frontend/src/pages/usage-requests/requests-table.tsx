@@ -21,25 +21,28 @@ const dayClock = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-di
 // today's calls by their time, older ones by their day too
 const whenOf = (t: string) => (sameDay(t) ? clock : dayClock).format(new Date(t));
 
-// what became of it, in a few words
+// what became of it, in a few words that fit its column: done, failed
+// with its status, or turned away by the gateway itself (no provider was
+// asked, so no call: what the summary counts apart), and its tries
 function resultOf(r: RequestRow) {
-  if (r.canceled) return `${r.status || 499} · 已取消`;
-  const tries = r.tries && r.tries > 1 ? ` · ${r.tries} 次尝试` : "";
-  if (failed(r)) return `${r.status || "—"} · 失败${tries}`;
-  return `${r.status || 200}${tries}`;
+  const tries = r.tries && r.tries > 1 ? ` · ${r.tries} 次` : "";
+  if (r.canceled) return `已取消${tries}`;
+  if (failed(r)) return `${r.status || "—"} ${r.provider ? "失败" : "网关拒绝"}${tries}`;
+  return `成功${tries}`;
 }
 
 // a call's own hit rate, of a vendor that counts its cache
 const hitOf = (r: RequestRow) => (r.cache_unknown ? null : hitRate({ calls: 1, errors: 0, input: r.in, output: r.out, cache_read: r.cache_read, cache_write: r.cache_write ?? 0, reasoning: 0, cost: 0, unpriced: 0 }));
 
-// The columns drop by the table's own width: the cost first, then the
-// agent, then the first token and cache, then the provider and time taken, then
-// the token counts; each grid lists the columns shown at its width, in
-// the cells' order.
+// The columns drop by the table's own width, the least read first: the
+// cost, then the agent, then the first token and cache, then the
+// provider, then the time taken, then the token counts; the model keeps
+// room for a usual id at every step. Each grid lists the columns shown
+// at its width, in the cells' order.
 const grid =
-  "grid grid-cols-[12px_4.5rem_minmax(0,1fr)_5.5rem] @xl:grid-cols-[12px_5rem_minmax(0,1fr)_3.5rem_3.5rem_7rem] @3xl:grid-cols-[12px_5rem_minmax(0,1fr)_6.5rem_3.5rem_3.5rem_4rem_7rem] @4xl:grid-cols-[12px_5rem_minmax(0,1fr)_6.5rem_3.5rem_3.5rem_3rem_4rem_4rem_7rem] @5xl:grid-cols-[12px_5rem_6.5rem_minmax(0,1fr)_6.5rem_3.5rem_3.5rem_3rem_4rem_4rem_7rem] @6xl:grid-cols-[12px_5rem_6.5rem_minmax(0,1fr)_6.5rem_3.5rem_3.5rem_3rem_4rem_4rem_4rem_7rem]";
+  "grid grid-cols-[12px_4.5rem_minmax(0,1fr)_5.5rem] @xl:grid-cols-[12px_5rem_minmax(0,1fr)_3.5rem_3.5rem_7rem] @2xl:grid-cols-[12px_5rem_minmax(0,1fr)_3.5rem_3.5rem_4rem_7rem] @min-[45rem]:grid-cols-[12px_5rem_minmax(0,1fr)_5.5rem_3.5rem_3.5rem_4rem_7rem] @4xl:grid-cols-[12px_5rem_minmax(0,1fr)_6.5rem_3.5rem_3.5rem_3rem_4rem_4rem_7rem] @5xl:grid-cols-[12px_5rem_6.5rem_minmax(0,1fr)_6.5rem_3.5rem_3.5rem_3rem_4rem_4rem_7rem] @6xl:grid-cols-[12px_5rem_6.5rem_minmax(0,1fr)_6.5rem_3.5rem_3.5rem_3rem_4rem_4rem_4rem_7rem]";
 // shown as flex boxes at their width, none below it
-const cell = { agent: "hidden @5xl:flex", provider: "hidden @3xl:flex", tokens: "hidden @xl:flex", ms: "hidden @3xl:flex", cache: "hidden @4xl:flex", ttft: "hidden @4xl:flex", cost: "hidden @6xl:flex" };
+const cell = { agent: "hidden @5xl:flex", provider: "hidden @min-[45rem]:flex", tokens: "hidden @xl:flex", ms: "hidden @2xl:flex", cache: "hidden @4xl:flex", ttft: "hidden @4xl:flex", cost: "hidden @6xl:flex" };
 
 type Col = { key: string; label: string; className?: string; right?: boolean };
 const cols: Col[] = [
@@ -118,14 +121,14 @@ function Details({ r, icon, onFilter }: { r: RequestRow; icon?: string; onFilter
     ["耗时", [formatMs(r.ms), r.ttft_ms ? `首字 ${formatMs(r.ttft_ms)}` : "", speed ? `${Math.round(speed)} tok/s` : ""].filter(Boolean).join(" · ")],
     ["数据量", r.up_bytes || r.down_bytes ? [`上传 ${formatBytes(r.up_bytes)}`, r.up_parts?.system ? `系统提示词 ${formatBytes(r.up_parts.system)}` : "", r.up_parts?.tools ? `工具定义 ${formatBytes(r.up_parts.tools)}` : "", `下载 ${formatBytes(r.down_bytes)}`].filter(Boolean).join(" · ") : "—"],
     ["费用", r.priced ? money(r.cost, r.provider) : "未计价"],
-    ["状态", [resultOf(r), r.stop && `结束原因 ${r.stop}`, r.err_type].filter(Boolean).join(" · ")],
+    ["状态", [r.status ? `HTTP ${r.status}` : "", resultOf(r), r.stop && `结束原因 ${r.stop}`, r.err_type].filter(Boolean).join(" · ")],
   ];
   if (r.effort) items.splice(9, 0, ["推理强度", r.effort]);
   if (r.session) items.push(["会话", <span className="font-mono">{r.session}</span>]);
   if (r.rid) items.push(["请求 ID", <span className="font-mono">{r.rid}</span>]);
   const time = timeOf(r);
   return (
-    <div className="flex flex-col gap-3 border-t border-hairline bg-surface-2/50 px-[34px] py-3 text-xs max-sm:px-3">
+    <div className="flex flex-col gap-3 bg-surface-2 px-[34px] py-3 text-xs max-sm:px-3">
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 @4xl:grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_minmax(0,1fr)]">
         {items.map(([k, v]) => (
           <Fragment key={k}>
@@ -195,7 +198,7 @@ export function RequestsTable({ rows, providers, open, onOpen, onFilter }: { row
                 <span className={cn("justify-end text-xs text-muted-foreground tabular-nums", cell.ttft)}>{r.ttft_ms ? formatMs(r.ttft_ms) : "—"}</span>
                 <span className={cn("justify-end text-xs text-muted-foreground tabular-nums", cell.ms)}>{formatMs(r.ms)}</span>
                 <span className={cn("justify-end text-xs text-muted-foreground tabular-nums", cell.cost)}>{r.priced ? money(r.cost, r.provider) : "—"}</span>
-                <span className={cn("truncate text-right text-xs tabular-nums", failed(r) ? "text-destructive" : "text-muted-foreground")} title={r.err || undefined}>{resultOf(r)}</span>
+                <span className={cn("truncate text-right text-xs tabular-nums", failed(r) ? "text-destructive" : "text-muted-foreground")} title={[r.status ? `HTTP ${r.status}` : "", r.err].filter(Boolean).join(" · ") || undefined}>{resultOf(r)}</span>
               </button>
               {open === id && <Details r={r} icon={icon} onFilter={onFilter} />}
             </div>

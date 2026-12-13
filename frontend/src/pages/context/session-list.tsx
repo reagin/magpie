@@ -5,7 +5,7 @@ import type { CtxSession } from "@/api/context.api";
 import { ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { formatAgo, formatTokens } from "@/utils/format";
+import { formatAgo, formatSessionId, formatTokens } from "@/utils/format";
 import { routeHref } from "@/utils/links";
 import type { Who } from "./agent-card";
 import { health, parts, pct, PromptDialog, RequestChart, Spark, toneText, WindowCard, type PromptOpen } from "@/components/prompt";
@@ -31,11 +31,11 @@ function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: 
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="grid w-full cursor-pointer grid-cols-[18px_minmax(0,1fr)_3.5rem_11px] items-center gap-3 py-2 pr-3 pl-3.5 text-left outline-none hover:bg-surface-2 focus-visible:bg-surface-2 @xl:grid-cols-[18px_minmax(0,1fr)_7.5rem_3.5rem_8.5rem_5rem_11px]"
+        className={cn("grid w-full cursor-pointer grid-cols-[18px_minmax(0,1fr)_3.5rem_11px] items-center gap-3 py-2 pr-3 pl-3.5 text-left outline-none hover:bg-surface-2 focus-visible:bg-surface-2 @xl:grid-cols-[18px_minmax(0,1fr)_7.5rem_3.5rem_8.5rem_5rem_11px]", open && "bg-surface-2")}
       >
         <ProviderIcon name={who.icon ?? "generic"} className="size-[18px]" />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm font-medium" title={s.title || s.key}>{s.title || <span className="font-mono text-xs">{s.key.slice(0, 8)}</span>}</span>
+          <span className="truncate text-sm font-medium" title={s.title || s.key}>{s.title || <span className="font-mono text-xs">{formatSessionId(s.key)}</span>}</span>
           <span className="truncate font-mono text-2xs text-muted-foreground" title={s.model}>{s.model.split("/").pop()}</span>
         </span>
         <Spark points={s.points} window={s.window} className="hidden w-full @xl:block" />
@@ -45,7 +45,7 @@ function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: 
         <ChevronRight className={cn("size-[11px] text-text-faint transition-transform duration-200", open && "rotate-90")} strokeWidth={2.4} aria-hidden />
       </button>
       {open && s.latest && (
-        <div className="flex flex-col gap-3 border-t border-hairline bg-surface-2/60 px-3.5 py-3">
+        <div className="flex flex-col gap-3 bg-surface-2 px-3.5 py-3">
           <div className="flex min-h-7 items-center gap-1">
             <span className="mr-auto truncate text-2xs text-muted-foreground">最新请求 · {formatAgo(s.last)}</span>
             <Button variant="ghost" size="sm" onClick={() => prompt(largest)}><FileText /><span className="max-sm:hidden">查看提示词</span></Button>

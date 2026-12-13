@@ -10,7 +10,7 @@ import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "cn";
-import { formatInt } from "@/utils/format";
+import { formatInt, formatSessionId } from "@/utils/format";
 import { routeHref } from "@/utils/links";
 import { kindName } from "@/utils/mask-kinds";
 import { byName, shapeOf, toneOf } from "./kinds";
@@ -43,7 +43,7 @@ export function RecordDialog({ record: r, kinds, onOpenChange, onAllow }: { reco
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle className="truncate">{where || (r ? what[r.what] ?? r.what : "")}</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground tabular-nums">
-            {r && [when.format(new Date(r.t)), what[r.what] ?? r.what, `${formatInt(r.n)} 处`, r.session ? `会话 ${r.session.slice(0, 8)}` : ""].filter(Boolean).join(" · ")}
+            {r && [when.format(new Date(r.t)), what[r.what] ?? r.what, `${formatInt(r.n)} 处`, r.session ? `会话 ${formatSessionId(r.session)}` : ""].filter(Boolean).join(" · ")}
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-5 py-1.5">

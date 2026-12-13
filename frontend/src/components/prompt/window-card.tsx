@@ -5,8 +5,7 @@ import { formatTokens } from "@/utils/format";
 import { freeColor, health, itemName, partColor, partName, partNote, parts, pct, toneText } from "./prompt-parts";
 
 // the cells of the window: each a 1/400 of it, coloured by the part that
-// fills it; a window smaller than the prompt (not known, or overrun) is
-// the prompt
+// fills it; a window smaller than the prompt (overrun) is the prompt
 const cellCount = 400;
 
 type Cell = { kind: string; item?: PromptItem } | null;
@@ -95,7 +94,7 @@ export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; 
   const w = Math.max(window || p.window || 0, 0);
   const fill = w ? p.tokens / w : 0;
   const h = health(fill);
-  const cells = cellsOf(p, w);
+  const cells = w ? cellsOf(p, w) : [];
   const shown = parts.map((k) => p.parts.find((x) => x.kind === k)).filter((x): x is NonNullable<typeof x> => !!x && x.tokens > 0);
   const dim = "transition-opacity duration-150 ease-out";
   const groups = (
@@ -141,12 +140,25 @@ export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; 
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="flex items-baseline gap-1.5">
               <b className="text-xl font-semibold tabular-nums">{w ? pct(fill) : formatTokens(p.tokens)}</b>
-              {w > 0 && <span className={cn("text-xs font-medium", toneText[h.tone])}>{h.word}</span>}
+              {w > 0 ? <span className={cn("text-xs font-medium", toneText[h.tone])}>{h.word}</span> : <span className="text-xs text-muted-foreground">token</span>}
             </span>
-            <span className="text-xs text-muted-foreground tabular-nums">{formatTokens(p.tokens)}{w ? ` / ${formatTokens(w)}` : ""} token</span>
+            {w > 0 ? (
+              <span className="text-xs text-muted-foreground tabular-nums">{formatTokens(p.tokens)} / {formatTokens(w)} token</span>
+            ) : (
+              <span className="text-xs text-text-faint" title="模型没有给出上下文窗口的大小，下面按提示词本身的构成画出">窗口大小未知</span>
+            )}
             {cache && <span className="text-xs text-muted-foreground tabular-nums">缓存读取 {pct(cache.read / Math.max(1, cache.total))}</span>}
             {!p.counted && <span className="text-2xs text-text-faint" title="服务商没有给出这个请求的 token 数，这里是 magpie 的估算">估算</span>}
           </div>
+          {/* with no window known the cells would read as a full one, so
+              the prompt is drawn as what it is made of instead */}
+          {!w ? (
+            <div className="flex h-2 w-full gap-[2px] overflow-hidden rounded-full" role="img" aria-label={`提示词 ${formatTokens(p.tokens)} token 的构成`} onMouseLeave={() => setOn(null)}>
+              {shown.map((x) => (
+                <i key={x.kind} className={cn("h-full min-w-[2px]", dim, partColor[x.kind], on && on.kind !== x.kind && "opacity-25")} style={{ flexGrow: x.tokens }} title={`${partName[x.kind] ?? x.kind} · ${formatTokens(x.tokens)} token`} onMouseEnter={() => setOn({ kind: x.kind })} />
+              ))}
+            </div>
+          ) : (
           <div
             className="grid grid-cols-[repeat(40,minmax(0,1fr))] gap-[2px]"
             role="img"
@@ -164,6 +176,7 @@ export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; 
               <i key={i} data-i={i} className={cn("aspect-square rounded-[1.5px]", dim, c ? partColor[c.kind] : freeColor, on && c?.kind !== on.kind && "opacity-25")} title={c ? `${partName[c.kind]}${c.item ? ` · ${itemName(c.item)}` : ""}` : "空余"} />
             ))}
           </div>
+          )}
           {children && groups}
         </div>
         {!children && groups}

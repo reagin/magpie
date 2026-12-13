@@ -9,10 +9,11 @@ export function List({ className, ...props }: ComponentProps<"div">) {
 
 // ListRow is magpie's row: a logo, a name over a line of small text, and
 // what it says at its end. A row that opens its editor shows the chevron,
-// turned down while open.
+// turned down while open, and takes the editor's ground while open, so
+// the two read as one block.
 export function ListRow({ icon, name, nameAside, sub, end, open, onOpen, className }: { icon?: ReactNode; name: ReactNode; nameAside?: ReactNode; sub?: ReactNode; end?: ReactNode; open?: boolean; onOpen?: () => void; className?: string }) {
   return (
-    <div className={cn("flex min-h-12 items-center gap-3 py-[7px] pr-3 pl-3.5", onOpen && "cursor-pointer hover:bg-surface-2", className)} onClick={onOpen} data-morph-row={onOpen ? "" : undefined}>
+    <div className={cn("flex min-h-12 items-center gap-3 py-[7px] pr-3 pl-3.5", onOpen && "cursor-pointer hover:bg-surface-2", onOpen && open && "bg-surface-2", className)} onClick={onOpen} data-morph-row={onOpen ? "" : undefined}>
       {icon && <span className="flex shrink-0" onClick={(e) => e.stopPropagation()}>{icon}</span>}
       <div className="min-w-0 flex-1" data-morph-who>
         <div className="flex min-w-0 items-center gap-2">
@@ -53,9 +54,9 @@ export function SectionLabel({ children, aside, className }: { children: ReactNo
 // status mark says the state.
 export function MaskedKey({ masked, on = true, mark = true }: { masked: string; on?: boolean; mark?: boolean }) {
   return (
-    <span className="flex items-center gap-1.5 font-mono text-2xs text-muted-foreground" title={masked}>
+    <span className="flex min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground" title={masked}>
       {mark && <span className={cn("size-[5px] shrink-0 rounded-full", on ? "bg-success" : "bg-text-faint")} aria-hidden />}
-      <span className="max-w-32 truncate">{masked}</span>
+      <span className="min-w-0 max-w-32 truncate">{masked}</span>
     </span>
   );
 }

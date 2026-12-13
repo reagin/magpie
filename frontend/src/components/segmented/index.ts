@@ -1,3 +1,3 @@
 export { Segmented } from "./segmented";
 export type { SegmentItem } from "./segmented";
-export { useThumb } from "./use-thumb";
+export { edgeMask, useThumb } from "./use-thumb";

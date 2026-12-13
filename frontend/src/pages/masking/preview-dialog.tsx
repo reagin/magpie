@@ -14,7 +14,10 @@ const action: Record<string, string> = { warn: "按原样发出并提醒", block
 // PreviewDialog tries masking on a text: as it is typed, what would go to
 // the vendor and each value found, by its kind, finder and what is done
 // with it. Nothing is sent and no record kept.
-export function PreviewDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+// scope is what the settings mask now, and personal whether personal
+// details are among it: what is not masked here is said to be off, not
+// missed.
+export function PreviewDialog({ open, onOpenChange, scope, personal }: { open: boolean; onOpenChange: (o: boolean) => void; scope: string[]; personal: boolean }) {
   const [typed, setTyped] = useState("");
   const [text, setText] = useState("");
   useEffect(() => {
@@ -29,6 +32,10 @@ export function PreviewDialog({ open, onOpenChange }: { open: boolean; onOpenCha
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle>试一试脱敏</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">粘贴一段文字，看按当前设置会发出什么；不会发给厂商，也不留记录</DialogDescription>
+          <p className="text-xs text-muted-foreground">
+            当前遮的是{scope.length ? scope.join("、") : "——没有开启任何一类"}
+            {scope.length > 0 && !personal && <span className="text-text-faint">；个人信息（邮箱、手机号等）未开启，不会被遮</span>}
+          </p>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 grid-rows-2 sm:grid-cols-2 sm:grid-rows-1">
           <div className="flex min-h-0 flex-col border-hairline max-sm:border-b sm:border-r">

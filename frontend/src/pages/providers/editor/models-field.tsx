@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { post } from "@/api/client";
 import { providersKey, type Provider } from "@/api/providers.api";
@@ -16,8 +16,8 @@ import { ActionButton, EdInput, Hint, Tick } from "@/components/editor-dialog";
 type Model = Provider["models"][number] & { best?: boolean; noAPI?: boolean; free?: boolean | string; zero?: boolean; disabled?: string };
 type Tested = { ok: boolean; ms?: number; status?: number; error?: string; protocol?: string; queued?: string } | null;
 
-const BEST_TIP = "每系最新：Agent 看到它列表里每个系列最新的模型（虚线框），最多 24 个。之后上了更新的，会自动替换旧的。";
-const FREE_TIP = "仅免费：Agent 看到它列表里所有免费的模型（虚线框）。每 6 小时重新拉一次列表，之后变免费的会自动加入，不再免费的会自动移出。";
+const BEST_TIP = "每系最新：Agent 看到它列表里每个系列最新的模型（虚线框），最多 24 个。之后上了更新的，会自动替换旧的";
+const FREE_TIP = "仅免费：Agent 看到它列表里所有免费的模型（虚线框）。每 6 小时重新拉一次列表，之后变免费的会自动加入，不再免费的会自动移出";
 
 const ctxTag = (n?: number, name?: string) => (!n || n < 1e6 || /\b\d+M\b/.test(name ?? "") ? null : `${Number.isInteger(n / 1e6) ? n / 1e6 : (n / 1e6).toFixed(1)}M`);
 
@@ -96,8 +96,16 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
     );
   }
 
+  // adding is always there to press: with nothing typed it marks the
+  // field and goes to it, rather than sitting greyed out
+  const typedBox = useRef<HTMLInputElement>(null);
+  const [typedBad, setTypedBad] = useState(false);
   const add = () => {
-    if (!draft.typed.trim()) return;
+    if (!draft.typed.trim()) {
+      setTypedBad(true);
+      typedBox.current?.focus();
+      return;
+    }
     set({ chosen: chosenIds(p, draft), typed: "" });
   };
 
@@ -162,12 +170,12 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
   const tested = Object.values(tests).some(Boolean);
   const failed = servedIds(p, draft).filter((id) => tests[id] && !tests[id]!.ok);
   const why =
-    !draft.chosen.length && draft.picking ? "请先选择模型。"
-    : !draft.chosen.length && draft.none ? "全不选：Agent 和路由分组都不使用它的模型，余额和用量照常显示。点击模型可勾选。"
+    !draft.chosen.length && draft.picking ? "请先选择模型"
+    : !draft.chosen.length && draft.none ? "全不选：Agent 和路由分组都不使用它的模型，余额和用量照常显示。点击模型可勾选"
     : mode === "best" && !draft.unlisted ? BEST_TIP
     : mode === "free" && !draft.unlisted ? FREE_TIP
-    : draft.unlisted ? (draft.chosen.length ? "Agent 看不到这些模型，只有它们所在的路由分组会用到。" : "供应商列表：Agent 看不到，模型所在的路由分组最多使用其中 24 个（虚线框）。点击虚线框的模型可单选，点击其他模型会把它加进来。")
-    : draft.chosen.length ? "Agent 看到的是已勾选的模型。" : "供应商列表：Agent 看到最多 24 个模型（虚线框），之后新上的也会看到。点击虚线框的模型可单选，点击其他模型会把它加进来。";
+    : draft.unlisted ? (draft.chosen.length ? "Agent 看不到这些模型，只有它们所在的路由分组会用到" : "供应商列表：Agent 看不到，模型所在的路由分组最多使用其中 24 个（虚线框）。点击虚线框的模型可单选，点击其他模型会把它加进来")
+    : draft.chosen.length ? "Agent 看到的是已勾选的模型" : "供应商列表：Agent 看到最多 24 个模型（虚线框），之后新上的也会看到。点击虚线框的模型可单选，点击其他模型会把它加进来";
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -218,14 +226,17 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <EdInput
+          ref={typedBox}
           className="w-[180px] flex-none"
           value={draft.typed}
           placeholder="添加模型 ID…"
-          onChange={(e) => set({ typed: e.target.value })}
+          aria-invalid={typedBad || undefined}
+          onChange={(e) => { setTypedBad(false); set({ typed: e.target.value }); }}
+          onBlur={() => setTypedBad(false)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
           aria-label="添加模型 ID"
         />
-        <ActionButton disabled={!draft.typed.trim()} onClick={add} title="按 ID 添加列表里没有的模型（多个用逗号分隔）">添加模型</ActionButton>
+        <ActionButton onClick={add} title="按 ID 添加列表里没有的模型（多个用逗号分隔）">添加模型</ActionButton>
         {!copy && <ActionButton busy={fetching} onClick={refetch} title="用这里填的 Key 向供应商获取模型列表；Key 换了分组后再获取一次即可：新列表里没有的勾选会去掉，手动添加的 ID 保留">
           {p.fetched ? "重新获取模型" : "获取模型"}
         </ActionButton>}

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "cn";
@@ -14,11 +15,14 @@ export function RegionLoading({ className }: Props) {
   );
 }
 
-export function RegionEmpty({ icon: Icon, title, className }: Props & { icon: LucideIcon; title: string }) {
+// children is a way on from the empty region, such as a link to where
+// its data is
+export function RegionEmpty({ icon: Icon, title, className, children }: Props & { icon: LucideIcon; title: string; children?: ReactNode }) {
   return (
     <div className={cn("flex flex-1 flex-col items-center justify-center gap-2 py-16 text-muted-foreground", className)}>
       <Icon className="size-6 text-text-faint" strokeWidth={1.6} aria-hidden />
       <p className="text-sm">{title}</p>
+      {children}
     </div>
   );
 }

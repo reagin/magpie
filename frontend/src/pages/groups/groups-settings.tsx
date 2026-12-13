@@ -63,7 +63,9 @@ function SkipField({ st }: { st: GroupsState }) {
 // GroupsSettings is what holds for every group: whether magpie finds
 // groups on its own, from which providers and for a model only one of
 // them offers, and what a group that sets none of its own does when a
-// member is rate limited, slow to start, or every member is busy.
+// member is rate limited, slow to start, or every member is busy. Each
+// row says what it governs under its name; what the picked option does
+// shows on hover.
 export function GroupsSettings({ st }: { st: GroupsState }) {
   const found = useGroupChange<boolean>("切换自动创建失败", setGroupsFound);
   const ofOne = useGroupChange<boolean>("切换单个供应商成组失败", setGroupsOfOne);
@@ -76,27 +78,28 @@ export function GroupsSettings({ st }: { st: GroupsState }) {
     <SettingsSection title="设置">
       <SettingRow
         label="自动创建路由组"
+        sub="两家及以上供应商都提供的模型合成一个组（auto/…）"
         hint={st.found ? "两个及以上供应商都提供的模型会自动成组（auto/…）。关闭后只列出和提供你新建或改过的组。" : "关闭：只列出和提供你新建或改过的组。设为自动组的 Agent 改用其中一家供应商的模型。"}
       >
         <ToggleField label="自动创建路由组" checked={st.found} onChange={(v) => found.mutate(v)} />
       </SettingRow>
       {st.found && (
-        <SettingRow label="单个供应商也成组" hint="只有一个供应商提供的模型也会成组（auto/…），这样增加或移除供应商时，Agent 用的名称不变。">
+        <SettingRow label="单个供应商也成组" sub="只有一家提供的模型也成组，换供应商时 Agent 用的名称不变" hint="只有一个供应商提供的模型也会成组（auto/…），这样增加或移除供应商时，Agent 用的名称不变。">
           <ToggleField label="单个供应商也成组" checked={st.ofOne} onChange={(v) => ofOne.mutate(v)} />
         </SettingRow>
       )}
       {st.found && st.skippable.length > 0 && (
-        <SettingRow label="不参与自动成组" hint="这些供应商的模型不进入自动创建的路由组">
+        <SettingRow label="不参与自动成组" sub="这些供应商的模型不进入自动创建的组">
           <SkipField st={st} />
         </SettingRow>
       )}
-      <SettingRow label="被限流时" hint={noteOf(sinkChoices, sink)}>
+      <SettingRow label="被限流时" sub="仍有额度却被限流的账号，之后排在哪里" hint={noteOf(sinkChoices, sink)}>
         <ChoiceField label="被限流时" value={sink} onChange={(v) => defaults.mutate({ ...def, sink: v === "sink" })} choices={sinkChoices} />
       </SettingRow>
-      <SettingRow label="迟迟不出字" hint={noteOf(firstChoices, first)}>
+      <SettingRow label="迟迟不出字" sub="成员多久没开始回答，就改问下一个" hint={noteOf(firstChoices, first)}>
         <ChoiceField label="迟迟不出字" value={first} onChange={(v) => defaults.mutate({ ...def, firstToken: Number(v) })} choices={firstChoices} />
       </SettingRow>
-      <SettingRow label="成员全都忙" hint={noteOf(patienceChoices, patience)}>
+      <SettingRow label="成员全都忙" sub="每个成员都暂时出错时，再等多久重问一遍" hint={noteOf(patienceChoices, patience)}>
         <ChoiceField label="成员全都忙" value={patience} onChange={(v) => defaults.mutate({ ...def, patience: Number(v) })} choices={patienceChoices} />
       </SettingRow>
     </SettingsSection>

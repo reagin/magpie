@@ -1,15 +1,16 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Route } from "lucide-react";
 import { getHistory, getRoute, type Trace, type TraceRoute } from "@/api/trace.api";
 import { ListSkeleton } from "@/components/list";
 import { Button } from "@/components/ui/button";
-import { RegionError } from "@/components/region-state";
+import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useArrive } from "@/hooks/use-arrive";
 import { cn } from "cn";
 import { formatInt } from "@/utils/format";
+import { dayOf } from "@/utils/links";
 import { AccountsCard } from "./accounts-card";
 import { stateOf } from "./explain";
 import { RequestList } from "./request-list";
@@ -78,6 +79,10 @@ export function RoutingPage() {
   const arrive = useArrive(loading || date ? null : routes.map((r) => String(r.id)));
   const days = hist.data?.days ?? [];
   const error = date ? hist.error : trace.error;
+  // live, with nothing since the gateway started: one empty state, which
+  // leads to today's requests where the gateway kept them
+  const quiet = !date && !loading && !error && !routes.length;
+  const today = days.find((d) => d.day === dayOf(Date.now()));
   const aside = date ? `这一天的 ${formatInt(routes.length)} 个${hist.data?.cut ? "，只列出最近的" : ""}` : `网关保留的最近 ${formatInt(routes.length)} 个`;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 *:shrink-0">
@@ -98,9 +103,9 @@ export function RoutingPage() {
         {pinned ? (
           <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>{date ? "回到这一天最新的" : "回到实时"}</Button>
         ) : date ? (
-          <span>回看这一天经过网关的请求</span>
+          <span className="min-w-0 truncate max-sm:hidden">回看这一天经过网关的请求</span>
         ) : (
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2 whitespace-nowrap">
             <i aria-hidden className={cn("size-1.5 rounded-full", trace.error ? "bg-destructive" : "bg-success", running && "animate-pulse")} />
             网关正在做的决定
           </span>
@@ -118,12 +123,26 @@ export function RoutingPage() {
         <RegionError title="读取路由失败" error={error} />
       ) : (
         <>
-          <Stage route={shown} routes={routes} loading={loading || reading} />
+          <Stage
+            route={shown}
+            routes={routes}
+            loading={loading || reading}
+            empty={quiet ? (
+              <RegionEmpty icon={Route} title={today?.requests ? "网关启动后还没有新的请求" : "经 magpie 的请求会在这里实时显示"} className="py-12">
+                {!!today?.requests && (
+                  <Button variant="ghost" size="sm" className="text-primary" onClick={() => setDate(today.day)}>
+                    查看今天的 {formatInt(today.requests)} 个请求
+                    <ChevronRight className="size-3" />
+                  </Button>
+                )}
+              </RegionEmpty>
+            ) : undefined}
+          />
           {/* the requests and the accounts side by side where there is room,
               the accounts as tall as the requests and scrolling inside */}
           <div className="@container/lists">
             <div className="grid gap-3 @4xl/lists:[&:has(>:nth-child(2))]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} />}
+              {loading ? <ListSkeleton rows={5} /> : quiet ? null : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} />}
               {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} />}
             </div>
           </div>

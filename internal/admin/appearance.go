@@ -133,14 +133,33 @@ var (
 	darkFill = rgb{0x3a, 0x3a, 0x3f}
 )
 
+// how much of the accent its soft fill takes over the theme's ground: the
+// tinted primary action's and a chosen menu item's fill
+const (
+	lightSoft = 0.09
+	darkSoft  = 0.14
+)
+
 // accentOn is c, darkened (light theme) or lightened (dark theme) just
 // enough to read as text on that theme's background and cards, grey or
-// tinted with c.
+// tinted with c, and on its own soft fill: the primary action writes the
+// accent there, and in the dark theme the fill is a step lighter than
+// the cards, which left the default's word at 4.2:1.
 func accentOn(c rgb, dark bool) rgb {
+	var out, toward, ground0 rgb
+	var k float64
 	if dark {
-		return inkOn(lifted(c, true), white, darkCard, ground(darkCard, c, true), ground(darkBg, c, true))
+		out = inkOn(lifted(c, true), white, darkCard, ground(darkCard, c, true), ground(darkBg, c, true))
+		toward, ground0, k = white, ground(darkBg, c, true), darkSoft
+	} else {
+		out = inkOn(lifted(c, false), black, lightBg, ground(lightBg, c, false))
+		toward, ground0, k = black, white, lightSoft
 	}
-	return inkOn(lifted(c, false), black, lightBg, ground(lightBg, c, false))
+	base := out
+	for p := 0.02; p <= 1 && contrast(out, ground0.mix(out, k)) < accentInk; p += 0.02 {
+		out = base.mix(toward, p)
+	}
+	return out
 }
 
 // inkOn is c moved toward toward just enough to read as text on each of
@@ -176,12 +195,12 @@ func accentVars(c rgb, dark bool) string {
 	if contrast(a, rgb{0x14, 0x14, 0x1a}) > contrast(a, white) {
 		fg = rgb{0x14, 0x14, 0x1a}
 	}
-	soft, sel := white.mix(a, 0.09), white.mix(a, 0.11)
+	soft, sel := white.mix(a, lightSoft), white.mix(a, 0.11)
 	fill := white.mix(a, 0.12)
 	mark := inkOn(lifted(c, false), black, lightPick, ground(lightPick, c, false), fill)
 	if dark {
 		bg := ground(darkBg, c, true)
-		soft, sel = bg.mix(a, 0.14), bg.mix(a, 0.2)
+		soft, sel = bg.mix(a, darkSoft), bg.mix(a, 0.2)
 		fill = ground(darkFill, c, true).mix(a, 0.26)
 		mark = inkOn(lifted(c, true), white, darkPick, ground(darkPick, c, true), fill)
 	}

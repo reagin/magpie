@@ -3,7 +3,7 @@ import { speedOf, ttftOf, type Bucket, type UsageState } from "@/api/usage.api";
 import { Segmented } from "@/components/segmented";
 import { chartTones, StackChart, type ChartBucket } from "@/components/stack-chart";
 import { useMoney } from "@/hooks/use-money";
-import { formatBytes, formatInt, formatMs, formatTokens } from "@/utils/format";
+import { formatAxis, formatBytes, formatInt, formatMs, formatTokens } from "@/utils/format";
 import { bucketTick, bucketTitle } from "@/utils/buckets";
 
 type Metric = "tokens" | "cost" | "calls" | "traffic" | "speed" | "ttft";
@@ -48,7 +48,7 @@ export function UsageChart({ u }: { u: UsageState }) {
   const [metric, setMetric] = useState<Metric>("tokens");
   const lines = metric === "speed" || metric === "ttft";
   const fmt = (v: number | null) => (v === null ? "—" : metric === "tokens" ? formatTokens(v) : metric === "cost" ? money(v) : metric === "calls" ? formatInt(v) : metric === "traffic" ? formatBytes(v) : metric === "speed" ? `${Math.round(v)} tok/s` : formatMs(v));
-  const axis = (v: number) => (metric === "speed" ? String(Math.round(v)) : fmt(v));
+  const axis = (v: number) => (metric === "tokens" || metric === "calls" || metric === "speed" ? formatAxis(v) : metric === "traffic" ? formatAxis(v, "bytes") : fmt(v));
   const ps = parts[metric];
   const series = ps.map((p, k) => ({ name: p.name, ...chartTones[tones[metric][k]] }));
   const buckets: ChartBucket[] = u.series.map((b) => ({
@@ -66,7 +66,9 @@ export function UsageChart({ u }: { u: UsageState }) {
         <span className="flex-1" />
         {series.length > 1 && (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground" aria-hidden>
-            {series.map((s) => (
+            {/* the legend names what the bars hold: a kind with nothing in
+                the period draws nothing, so it is left out */}
+            {series.filter((_, k) => buckets.some((b) => (b.vals[k] ?? 0) > 0)).map((s) => (
               <span key={s.name} className="flex items-center gap-1.5"><i className={`size-2 rounded-[2px] ${s.fill}`} />{s.name}</span>
             ))}
           </span>

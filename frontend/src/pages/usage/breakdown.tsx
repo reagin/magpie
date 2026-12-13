@@ -101,7 +101,7 @@ function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { titl
           const l = labelOf(s, dim, u);
           const href = requestsHref({ period, ...filterOf[dim](s) });
           return (
-            <div key={s.id} className="relative grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(0,9rem)_6.5rem] items-center gap-3 px-3.5 py-2 hover:bg-foreground/[.035] has-[a:focus-visible]:bg-foreground/[.05] max-sm:grid-cols-[minmax(0,1fr)_6.5rem] [&:has([data-menu])]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_6.5rem_24px] max-sm:[&:has([data-menu])]:grid-cols-[minmax(0,1fr)_6.5rem_24px]">
+            <div key={s.id} className="relative grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem] items-center gap-3 px-3.5 py-2 hover:bg-foreground/[.035] has-[a:focus-visible]:bg-foreground/[.05] max-sm:grid-cols-[minmax(0,1fr)_7rem] [&:has([data-menu])]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem_24px] max-sm:[&:has([data-menu])]:grid-cols-[minmax(0,1fr)_7rem_24px]">
               <div className="flex min-w-0 items-center gap-3">
                 <ProviderIcon name={l.icon} />
                 <div className="min-w-0">
@@ -117,9 +117,10 @@ function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { titl
               </div>
               <div className="min-w-0 text-right">
                 <div className="text-sm font-semibold tabular-nums">{fmt(s, v)}</div>
-                <div className="truncate text-sub text-text-faint tabular-nums">
-                  {metric === "cost" ? (s.unpriced ? `${formatInt(s.unpriced)} 次未计价` : "") : `输入 ${formatTokens(s.input)} · 输出 ${formatTokens(s.output)}`}
-                </div>
+                {(() => {
+                  const line = metric === "cost" ? (s.unpriced ? `${formatInt(s.unpriced)} 次未计价` : "") : `输入 ${formatTokens(s.input)} · 输出 ${formatTokens(s.output)}`;
+                  return <div className="truncate text-sub text-text-faint tabular-nums" title={line || undefined}>{line}</div>;
+                })()}
               </div>
               {onPrice && onClear && (
                 <span data-menu>
@@ -144,7 +145,9 @@ export function Breakdown({ u, period, onPrice, onClear }: { u: UsageState; peri
   const shown = have.some((d) => d.value === dim) ? dim : have[0]?.value;
   const title = !shown ? null : have.length > 1 ? (
     <Select value={shown} onValueChange={(v) => setDim(v as Dim)}>
-      <SelectTrigger size="sm" aria-label="按什么分组"><span className="text-muted-foreground">按</span><SelectValue /></SelectTrigger>
+      {/* a title that picks: written as the card beside it writes its own,
+          with a chevron, rather than as a grey select */}
+      <SelectTrigger aria-label="按什么分组" className="-ml-1.5 h-7 gap-0.5 bg-transparent px-1.5 text-sm font-semibold text-foreground hover:bg-pill">按<SelectValue /></SelectTrigger>
       <SelectContent>
         {have.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
       </SelectContent>

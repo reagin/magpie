@@ -6,6 +6,7 @@ import { List, SectionLabel } from "@/components/list";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { StaleMark } from "@/components/stale-mark";
+import { ctxSessionsHint } from "@/constants/counts";
 import { AgentCard, type Who } from "./agent-card";
 import { SessionList } from "./session-list";
 
@@ -61,7 +62,7 @@ export function ContextPage() {
       ) : (
         <>
           <section className="@container flex flex-col gap-1.5">
-            <SectionLabel>AGENT</SectionLabel>
+            <SectionLabel>Agent</SectionLabel>
             <div className="grid grid-cols-1 gap-3 @3xl:grid-cols-2 @6xl:grid-cols-3">
               {c.agents.map((a) => <AgentCard key={a.agent} a={a} who={whoOf(a.agent)} period={periodOf[days]} />)}
             </div>
@@ -72,7 +73,7 @@ export function ContextPage() {
                 <Segmented label="按 Agent 筛选" size="sm" value={only} onChange={setAgent} items={[{ value: "all", label: "全部" }, ...agents.map((id) => ({ value: id, label: whoOf(id).name }))]} />
               )}
             >
-              会话
+              <span title={ctxSessionsHint}>会话</span>
             </SectionLabel>
             {sessions.length ? (
               <SessionList sessions={sessions} whoOf={whoOf} />

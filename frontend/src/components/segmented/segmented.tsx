@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
-import { useThumb } from "./use-thumb";
+import { edgeMask, useThumb } from "./use-thumb";
 
 export type SegmentItem<T extends string> = { value: T; label: string; icon?: ReactNode; title?: string };
 
@@ -8,9 +8,9 @@ export type SegmentItem<T extends string> = { value: T; label: string; icon?: Re
 // current one a white thumb that slides to it (DESIGN.md). small is the
 // sort switch's size.
 export function Segmented<T extends string>({ items, value, onChange, label, size = "default", className }: { items: SegmentItem<T>[]; value: T; onChange: (v: T) => void; label: string; size?: "default" | "sm"; className?: string }) {
-  const { ref, thumb, animate } = useThumb(value);
+  const { ref, thumb, animate, clip } = useThumb(value);
   return (
-    <div ref={ref} role="radiogroup" aria-label={label} className={cn("relative inline-flex max-w-full shrink-0 items-center overflow-x-auto rounded-md bg-pill p-0.5 [scrollbar-width:none]", className)}>
+    <div ref={ref} role="radiogroup" aria-label={label} style={edgeMask(clip)} className={cn("relative inline-flex max-w-full shrink-0 items-center overflow-x-auto rounded-md bg-pill p-0.5 [scrollbar-width:none]", className)}>
       <span
         aria-hidden
         className={cn("absolute top-0.5 bottom-0.5 rounded-xs bg-mark-fill shadow-thumb", animate && "transition-[left,width] duration-200 ease-in-out", !thumb.shown && "opacity-0")}

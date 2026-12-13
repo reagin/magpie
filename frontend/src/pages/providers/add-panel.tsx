@@ -7,12 +7,13 @@ import { SignInBox, accountsOf, offered, subscriptions, useSignIn } from "./sign
 
 function Grid({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-1">
+    <section className="@container flex flex-col gap-1">
       <div className="flex items-baseline gap-2 px-1.5 pt-1">
         <span className="text-ctl font-semibold">{title}</span>
         <span className="text-sub text-muted-foreground">{note}</span>
       </div>
-      <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      {/* as many columns as its own width holds names in */}
+      <div className="grid grid-cols-1 gap-x-4 @md:grid-cols-2 @2xl:grid-cols-3 @5xl:grid-cols-4">{children}</div>
     </section>
   );
 }

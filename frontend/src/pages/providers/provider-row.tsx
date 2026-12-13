@@ -5,7 +5,7 @@ import { ProviderIcon } from "@/components/provider-icon";
 import type { Handle } from "@/components/sortable-list";
 import { StatusMark } from "@/components/status-mark";
 import { Switch } from "@/components/ui/switch";
-import { ProviderFacts, ProviderTags, subOf } from "./provider-facts";
+import { ProviderFacts, ProviderTags, SubLine } from "./provider-facts";
 
 type Props = {
   provider: Provider;
@@ -30,12 +30,14 @@ export function ProviderRow({ provider: p, handle, onOpen, onToggle, today, allo
         icon={handle ? handle(icon) : icon}
         name={p.name || p.id}
         nameAside={<ProviderTags p={p} />}
-        sub={subOf(p, today)}
+        sub={<SubLine p={p} today={today} />}
         onOpen={onOpen}
         end={
           <>
             <ProviderFacts p={p} today={today} allowances={allowances} />
-            {p.key.set && !user && <MaskedKey masked={p.key.masked} mark={false} />}
+            {/* the mask is the first to go on a phone's row, before the
+                name's line under it */}
+            <span className="flex w-[5.5rem] justify-end max-sm:hidden">{p.key.set && !user && <MaskedKey masked={p.key.masked} mark={false} />}</span>
             {/* every row's state in one 12px slot against its switch: one
                 size, one column, whatever comes before it */}
             <span className="grid size-3 shrink-0 place-items-center">

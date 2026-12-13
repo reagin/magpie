@@ -14,7 +14,9 @@ export function AccentPicker({ value, onChange }: { value: string; onChange: (v:
   const custom = picking ?? value;
   const isOn = (a: string, v: string) => a === v || (!a && v.toLowerCase() === defaultAccent);
   const own = !!custom && !accents.some((a) => isOn(a.value, custom));
-  const dot = "relative flex size-[18px] cursor-pointer items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-card transition-shadow focus-visible:ring-2 focus-visible:ring-primary";
+  // the ring outside a dot marks the colour in use; keyboard focus is a
+  // ring of the card's colour inside it, so the two never read alike
+  const dot = "relative flex size-[18px] cursor-pointer items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-card transition-shadow after:pointer-events-none after:absolute after:inset-[3px] after:rounded-full after:border-2 after:border-card after:opacity-0 focus-visible:after:opacity-100 has-[:focus-visible]:after:opacity-100";
   return (
     <div role="radiogroup" aria-label="强调色" className="flex items-center gap-2">
       {accents.map((a) => (

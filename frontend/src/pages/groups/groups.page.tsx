@@ -82,20 +82,16 @@ export function GroupsPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 *:shrink-0">
-      <div className="flex min-h-8 items-center gap-2">
-        {groups.length > 1 && (
-          <div className="relative w-[220px] max-sm:w-auto max-sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
-            <Input className="h-[27px] pl-8" placeholder="筛选路由组和模型" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} aria-label="筛选路由组和模型" />
-          </div>
-        )}
-        <span className="flex-1 truncate text-xs text-text-faint max-sm:hidden">{groups.length ? `${groups.length} 个组 · ${on} 个开启` : ""}</span>
+      {/* the bar every list page has: adding at its start, what is counted
+          between, the search at its end */}
+      <div className="flex min-h-8 items-center gap-1">
+        <Button variant="ghost" onClick={() => setAdding(true)} title="用任意模型新建一个路由组，Agent 会把它当作一个模型来选"><Plus />添加路由组</Button>
         {own && templates.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost">模板<ChevronDown /></Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuContent align="start" className="w-64">
               {templates.map((t) => (
                 <DropdownMenuItem key={t.kind} disabled={!!t.need} title={t.need ? tplNeed(t) : `${tplNote(t)}\n${tplMembers(t, models)}`} onSelect={() => editFrom(t)}>
                   <Plus />
@@ -105,7 +101,13 @@ export function GroupsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <Button onClick={() => setAdding(true)} title="用任意模型新建一个路由组，Agent 会把它当作一个模型来选"><Plus />新建组</Button>
+        <span className="min-w-0 flex-1 truncate px-2 text-xs text-text-faint max-sm:hidden">{groups.length ? `${groups.length} 个组 · ${on} 个开启` : ""}</span>
+        {groups.length > 1 && (
+          <div className="relative w-[220px] max-sm:w-auto max-sm:flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
+            <Input className="pl-8" placeholder="筛选路由组和模型" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} aria-label="筛选路由组和模型" />
+          </div>
+        )}
       </div>
       {q.isPending ? (
         <ListSkeleton rows={3} />

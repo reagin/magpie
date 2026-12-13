@@ -174,16 +174,9 @@ export function MCPPage() {
                 </RowEditor>
               </List>
             ) : servers.length === 0 ? (
-              // as tall as the editor that takes its place, at any width: an
-              // unseen one under it holds the height, so adding moves nothing
-              <div className="grid *:col-start-1 *:row-start-1">
-                <List className="invisible" aria-hidden>
-                  <RowEditor>
-                    <MCPEditor onSave={() => {}} onCancel={() => {}} />
-                  </RowEditor>
-                </List>
-                <List className="flex flex-col"><RegionEmpty icon={Plug} title="还没有 MCP 服务器" /></List>
-              </div>
+              // the last thing on the page, so the editor taking its place
+              // moves nothing under it: it is as tall as its own message
+              <List><RegionEmpty icon={Plug} title="还没有 MCP 服务器" className="py-10" /></List>
             ) : filtered && !filtered.length ? (
               <List><RegionEmpty icon={Search} title="没有匹配的 MCP 服务器" className="py-10" /></List>
             ) : filtered || picked ? (

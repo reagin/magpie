@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { changeGatewayKey, gatewayKeysKey, type GatewayKey } from "@/api/caller-keys.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
-import { List, ListRow, ListSkeleton } from "@/components/list";
+import { List, ListRow, ListSkeleton, MaskedKey } from "@/components/list";
 import { PickBar, PickRow } from "@/components/pick-bar";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
@@ -95,16 +95,16 @@ export function KeysPage() {
         onOpen={() => setEditing({ id: k.id })}
         name={<span className={k.off || expired(k) ? "text-muted-foreground" : ""}>{k.name || "未命名"}</span>}
         nameAside={<KeyTags k={k} />}
-        sub={
-          <span className="tabular-nums">
-            <span className="font-mono">{k.masked}</span> · 今日 {formatInt(k.spend?.today.calls)} 次 · 本月 {money(k.spend?.month.cost)} · 共 {formatTokens(k.spend?.total.tokens)} token
-          </span>
-        }
+        sub={<span className="tabular-nums">今天 {formatInt(k.spend?.today.calls)} 次 · 本月 {money(k.spend?.month.cost)} · 共 {formatTokens(k.spend?.total.tokens)} token</span>}
         end={
           <>
             <KeyEnd k={k} />
-            <CopyButton label="复制密钥" text={() => changeGatewayKey("copy-key", { key: k.id }).then((st) => st.secret)}>复制</CopyButton>
-            <Switch checked={!k.off} aria-label={`启用 ${k.name}`} onCheckedChange={(on) => change.mutate({ action: on ? "on-key" : "off-key", key: k.id })} />
+            {/* the key as every list shows one: its mask and copy, the mask
+                the first to go on a narrow row */}
+            <span className="flex items-center gap-1">
+              <span className="max-sm:hidden"><MaskedKey masked={k.masked ?? ""} mark={false} /></span>
+              <CopyButton label="复制密钥" text={() => changeGatewayKey("copy-key", { key: k.id }).then((st) => st.secret)} />
+            </span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label={`${k.name} 更多操作`}><MoreHorizontal /></Button>
@@ -118,6 +118,7 @@ export function KeysPage() {
                 <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(k)}><Trash2 className="size-4" />删除</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <Switch checked={!k.off} aria-label={`启用 ${k.name}`} onCheckedChange={(on) => change.mutate({ action: on ? "on-key" : "off-key", key: k.id })} />
           </>
         }
       />
@@ -140,7 +141,7 @@ export function KeysPage() {
                 <Button variant="ghost" onClick={() => setEditing({})}><Plus />添加网关密钥</Button>
                 <span className="flex-1" />
                 {keys.length > 1 && (
-                  <Segmented<SortKey> size="sm" label="排序" className="mr-1 @max-2xl/bar:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
+                  <Segmented<SortKey> size="sm" label="排序" className="mr-1 @max-2xl/bar:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今天调用" }, { value: "month", label: "本月花费" }]} />
                 )}
                 {keys.length > 0 && <Button variant="ghost" title="勾选网关密钥，一起删除" onClick={startPicking}>选择</Button>}
               </>

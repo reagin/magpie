@@ -1,7 +1,7 @@
 import type { TraceRoute, Try, Weighed } from "@/api/trace.api";
 import type { TimePart } from "@/components/time-bar";
 import { routings } from "@/constants/routings";
-import { formatMs, formatTokens } from "@/utils/format";
+import { formatMs, formatPct, formatTokens } from "@/utils/format";
 
 // What the Routing page says of a request in words: who routing put
 // first and why, what each try answered, and where its time went.
@@ -204,16 +204,12 @@ export function promptOf(r: TraceRoute) {
   return { prompt, read };
 }
 
-export const hitPct = (h: number) => {
-  const s = (100 * h).toFixed(2);
-  return `${h < 1 && +s >= 100 ? "99.99" : h > 0 && +s <= 0 ? "0.01" : s}%`;
-};
 
 function answeredNote(r: TraceRoute, t: Try) {
   let s = r.tokens ? ` · ${formatTokens(r.tokens)} token` : "";
   if (t.ttft) s += ` · ${formatMs(t.ttft)} 后出首字`;
   const { prompt, read } = promptOf(r);
-  if (prompt) s += ` · 缓存命中 ${hitPct(read / prompt)}`;
+  if (prompt) s += ` · 缓存命中 ${formatPct(read / prompt)}`;
   return s;
 }
 

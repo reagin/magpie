@@ -1,9 +1,8 @@
 import { Fragment } from "react";
 import { Link } from "react-router";
-import { Copy, FileText, ListFilter, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Copy, FileText, Grid2x2Plus, ListFilter, MoreHorizontal, Trash2 } from "lucide-react";
 import type { Group, GroupSaving } from "@/api/groups.api";
 import { ListRow, Tag } from "@/components/list";
-import { ProviderIcon } from "@/components/provider-icon";
 import { Sparkline } from "@/components/sparkline";
 import type { Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
@@ -49,17 +48,25 @@ type Acts = { onEdit: () => void; onToggle: (on: boolean) => void; onCopy: () =>
 
 // GroupRow is one routing group: its name, the id agents send and its
 // state, its members in order, then its tokens over two weeks, what it
-// saved this week, how it routes, its requests and its actions.
+// saved this week, how it routes, its requests, its more menu and its
+// switch, in the order every list row has them; a click opens its editor.
 export function GroupRow({ group: g, handle, tokens, saving, onEdit, onToggle, onCopy, onShare, onDelete }: { group: Group; handle?: Handle; tokens?: number[]; saving?: GroupSaving } & Acts) {
   const money = useMoney();
   const name = g.name || g.id;
   const state = stateOf(g);
   const saved = saving ? Math.max(0, saving.alone - saving.cost) : 0;
-  const icon = <ProviderIcon name={g.memberInfo.find((m) => m.icon)?.icon} className="size-[22px]" />;
+  // a group is no provider, so it wears the page's own mark, not a
+  // member's logo
+  const icon = (
+    <span className="grid size-[22px] place-items-center text-muted-foreground">
+      <Grid2x2Plus className="size-[18px]" strokeWidth={1.7} aria-hidden />
+    </span>
+  );
   return (
     <ListRow
       icon={handle ? handle(icon) : icon}
-      name={<span className="font-semibold">{name}</span>}
+      onOpen={onEdit}
+      name={name}
       nameAside={
         <>
           <Tag mono className="max-sm:hidden">{g.ref}</Tag>
@@ -86,17 +93,16 @@ export function GroupRow({ group: g, handle, tokens, saving, onEdit, onToggle, o
           {tokens?.some(Boolean) && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="max-sm:hidden" asChild>
+                <Button variant="ghost" size="icon-sm" className="max-sm:hidden" asChild>
                   <Link to={requestsHref({ period: "7d", model: g.ref })} aria-label={`查看 ${name} 的请求`}><ListFilter /></Link>
                 </Button>
               </TooltipTrigger>
               <TooltipContent>查看近 7 天的请求</TooltipContent>
             </Tooltip>
           )}
-          <Button variant="ghost" size="icon" aria-label={`编辑 ${name}`} title="编辑" onClick={onEdit}><Pencil /></Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={`${name} 更多操作`}><MoreHorizontal /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`${name} 更多操作`}><MoreHorizontal /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={onCopy} title={`复制 ${name}，连同其模型、路由方式和规则，排在它之后`}><Copy />复制</DropdownMenuItem>

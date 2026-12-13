@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { FileCode2, FileText, ListFilter, MessageSquareText, Route } from "lucide-react";
 import type { TraceRoute } from "@/api/trace.api";
@@ -30,7 +30,8 @@ function requestsOfRoute(r: TraceRoute) {
 // went and its calls; the diagram shows who was asked and how each did;
 // the steps under it say why the first went first and what each try
 // answered, once each; last is its context window among its session's.
-export function Stage({ route: r, routes, loading }: { route: TraceRoute | null; routes: TraceRoute[]; loading: boolean }) {
+// empty is what it says with no request to show.
+export function Stage({ route: r, routes, loading, empty }: { route: TraceRoute | null; routes: TraceRoute[]; loading: boolean; empty?: ReactNode }) {
   const [reading, setReading] = useState<number | null>(null);
   const [prompt, setPrompt] = useState<PromptOpen | null>(null);
   const head = r ? headOf(r) : null;
@@ -69,7 +70,7 @@ export function Stage({ route: r, routes, loading }: { route: TraceRoute | null;
       ) : loading ? (
         <RegionLoading className="py-12" />
       ) : (
-        <RegionEmpty icon={Route} title="经 magpie 的请求会在这里实时显示" className="py-12" />
+        (empty ?? <RegionEmpty icon={Route} title="经 magpie 的请求会在这里实时显示" className="py-12" />)
       )}
       {r && <RouteLog route={r} />}
       {r && <RouteContext route={r} routes={routes} onPart={open} />}

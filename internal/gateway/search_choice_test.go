@@ -91,7 +91,7 @@ func TestSearcherChosen(t *testing.T) {
 	}
 	choose("")
 	want("ant", "claude-haiku-4-5", "")
-	if got := AutoSearcher(); got != "Anthropic · Claude Haiku 4.5" {
+	if got := AutoSearcher(); got != "Claude Haiku 4.5 · Anthropic" {
 		t.Errorf("auto = %q", got)
 	}
 	var ids []string
@@ -114,7 +114,7 @@ func TestSearcherChosen(t *testing.T) {
 	if err := provider.SetModelName("ant/claude-haiku-4-5", "Named Haiku"); err != nil {
 		t.Fatal(err)
 	}
-	if got := AutoSearcher(); got != "Anthropic · Named Haiku" {
+	if got := AutoSearcher(); got != "Named Haiku · Anthropic" {
 		t.Errorf("auto = %q", got)
 	}
 	if err := provider.SetModelName("ant/claude-haiku-4-5", ""); err != nil {
@@ -124,7 +124,7 @@ func TestSearcherChosen(t *testing.T) {
 	// a provider, with its small model
 	choose("oai")
 	want("oai", "gpt-5-mini", "")
-	if got := Searcher(); got != "OpenAI · GPT-5 mini" {
+	if got := Searcher(); got != "GPT-5 mini · OpenAI" {
 		t.Errorf("Searcher() = %q", got)
 	}
 	// a provider and a model of it
@@ -133,13 +133,13 @@ func TestSearcherChosen(t *testing.T) {
 	if err := provider.SetModelName("oai/gpt-5.5", "GPT Five Five"); err != nil {
 		t.Fatal(err)
 	}
-	if got := Searcher(); got != "OpenAI · GPT Five Five" {
+	if got := Searcher(); got != "GPT Five Five · OpenAI" {
 		t.Errorf("Searcher() = %q", got)
 	}
 	if err := provider.SetModelName("oai/gpt-5.5", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := Searcher(); got != "OpenAI · GPT-5.5" {
+	if got := Searcher(); got != "GPT-5.5 · OpenAI" {
 		t.Errorf("Searcher() = %q", got)
 	}
 	// a model it no longer lists: its small model

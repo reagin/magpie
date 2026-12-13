@@ -75,7 +75,7 @@ func TestAddedProviderTakesNoAutomaticPick(t *testing.T) {
 	if id := autoSearcherID(); id != "oai" {
 		t.Fatalf("searcher = %q after a provider was added, want oai still", id)
 	}
-	if s := AutoSearcher(); !strings.HasPrefix(s, "oai") {
+	if s := AutoSearcher(); !strings.Contains(s, "oai") {
 		t.Fatalf("AutoSearcher = %q, Settings' Automatic would name another", s)
 	}
 

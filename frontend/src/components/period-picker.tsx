@@ -77,9 +77,11 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
       <Segmented label="时间范围" value={value} onChange={onChange} items={periodItems} />
       <Popover open={open} onOpenChange={openWith}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" aria-label="选择日期范围" className={cn("h-[26px] gap-1 px-2 text-xs", picked && "bg-primary-soft text-primary hover:bg-primary-soft")}>
+          {/* it keeps its width: the range segments scroll first, and on a
+              short bar (requests) its word goes before the picked range */}
+          <Button variant="ghost" size="sm" aria-label="选择日期范围" title={picked ? undefined : "自定义"} className={cn("h-[26px] shrink-0 gap-1 px-2 text-xs", picked && "bg-primary-soft text-primary hover:bg-primary-soft")}>
             <CalendarRange className="size-3.5" />
-            {picked ? rangeLabel(value) : <span className="max-sm:hidden">自定义</span>}
+            {picked ? rangeLabel(value) : <span className="max-sm:hidden @max-3xl/bar:hidden">自定义</span>}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="flex w-auto gap-0 p-0 max-sm:flex-col">

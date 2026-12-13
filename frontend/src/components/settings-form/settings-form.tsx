@@ -38,7 +38,9 @@ export function SettingRow({ label, htmlFor, sub, hint, children, className, sta
         <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label>
         {sub && <div className="mt-0.5 text-sub text-text-secondary">{sub}</div>}
       </div>
-      <div className="ml-auto flex max-w-full min-w-0 items-center justify-end gap-2">{children}</div>
+      {/* beside the name the control sits at the row's end, the name taking
+          the room between; wrapped under it, at its start, under the name */}
+      <div className="flex max-w-full min-w-0 items-center gap-2">{children}</div>
     </div>
   );
 }

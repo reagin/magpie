@@ -123,8 +123,11 @@ function Adder({ preset: pr, pair, keyText, setKeyText, onPreset, onClose, onAdd
     add.mutate(b);
   };
 
-  const site = r?.website || pr.website || "";
   const keysUrl = r?.keysUrl || pr.keysUrl;
+  // the head's link to the vendor's site goes where the key field's own
+  // link to its keys already leads, so one of them is enough
+  const website = r?.website || pr.website || "";
+  const site = keysUrl && !pr.noKey && hostOf(keysUrl) === hostOf(website) ? "" : website;
   const urls: Urls = pr.endpoint ? (endpoint.trim() ? { chat: endpoint.trim() } : {}) : (r ?? pr);
 
   return (

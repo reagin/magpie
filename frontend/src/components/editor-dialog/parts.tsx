@@ -167,6 +167,12 @@ export function Pill({ className, ...props }: ComponentProps<"button">) {
   );
 }
 
+// FieldRule parts the form's groups of rows, edge to edge: who and where
+// above it, what is served below
+export function FieldRule() {
+  return <div aria-hidden className="col-span-full -mx-[18px] my-1 border-t border-hairline" />;
+}
+
 // AdvHead heads a group of rows under Advanced
 export function AdvHead({ children }: { children: ReactNode }) {
   return <div className="col-span-full text-[11px] font-semibold text-muted-foreground">{children}</div>;

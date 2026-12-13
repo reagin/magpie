@@ -6,7 +6,7 @@ import { chartTones, otherTone, StackChart, type ChartBucket } from "@/component
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
-import { formatBytes, formatInt, formatMs, formatPct, formatTokens } from "@/utils/format";
+import { formatAxis, formatBytes, formatInt, formatMs, formatPct, formatTokens } from "@/utils/format";
 import { bucketTick, bucketTitle } from "@/utils/buckets";
 import { dayOf } from "@/utils/links";
 
@@ -66,7 +66,7 @@ export function TrendChart({ l, onPick, onDay }: { l: Ledger; onPick: (dim: Dim,
 
   const fmt = (v: number | null) => (v === null ? "—" : metric === "tokens" ? formatTokens(v) : metric === "cost" ? money(v, l.provider) : metric === "calls" ? formatInt(v) : metric === "traffic" ? formatBytes(v) : metric === "speed" ? `${Math.round(v)} tok/s` : formatMs(v));
   // the scale's figures, short: a speed without its unit, which the tab names
-  const axis = (v: number) => (metric === "speed" ? String(Math.round(v)) : fmt(v));
+  const axis = (v: number) => (metric === "tokens" || metric === "calls" || metric === "speed" ? formatAxis(v) : metric === "traffic" ? formatAxis(v, "bytes") : fmt(v));
 
   const shares = dim ? l.by[dim] ?? [] : [];
   const ranked = [...shares].sort((a, b) => (stacks(metric) ? (valueOf(sumsOf(b), metric) ?? 0) - (valueOf(sumsOf(a), metric) ?? 0) : b.calls - a.calls));

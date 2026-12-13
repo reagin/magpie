@@ -94,9 +94,11 @@ export function BaseUrlField({ id, draft, set, picked, keySet }: { id: string; d
         aria-label="Base URL"
       />
       <div className="flex flex-col gap-1.5">
-        <div className="flex gap-2">
+        {/* what to try with first, then the two ways to try: the field
+            reads as a field, its whole note on hover */}
+        <div className="flex flex-wrap gap-2">
+          <EdInput className="min-w-40 flex-1" value={model} onChange={(e) => setModel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), go())} placeholder="试用的模型（可留空）" title="留空则从供应商的模型列表中挑选一个来试" aria-label="试用的模型" />
           <ActionButton busy={busy === "go"} onClick={go} title="向此地址的每种协议（OpenAI Chat Completions、Responses、Anthropic Messages、Gemini generateContent）发送最小的请求，看哪些有应答">检测协议</ActionButton>
-          <EdInput value={model} onChange={(e) => setModel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), go())} placeholder="试用的模型 · 留空则从供应商的模型列表中挑选" aria-label="试用的模型" />
           <ActionButton busy={busy === "each"} onClick={each} title={`用下方已选的每个模型检测每种协议，查看各模型支持的协议（最多 ${DETECT_MAX} 个，分批并发）`}>逐个检测已选模型</ActionButton>
         </div>
         {out?.say && <Hint className={cn("mt-0", out.say[1] === "warn" && "text-warning", out.say[1] === "err" && "text-destructive")}>{out.say[0]}</Hint>}

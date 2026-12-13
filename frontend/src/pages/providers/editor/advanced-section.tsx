@@ -52,7 +52,7 @@ function FallbackField({ p, all, list, set }: { p: Provider; all: Provider[]; li
           ))}
         </div>
       )}
-      <EdInput list={`fallback-${p.id}`} value={typed} placeholder="添加模型或路由组：筛选，或输入 provider/model…" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(typed); } }} onBlur={() => options.includes(typed) && add(typed)} />
+      <EdInput list={`fallback-${p.id}`} value={typed} placeholder="添加模型或路由组：筛选，或输入模型 ID…" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(typed); } }} onBlur={() => options.includes(typed) && add(typed)} />
       <datalist id={`fallback-${p.id}`}>{options.map((o) => <option key={o} value={o} />)}</datalist>
     </div>
   );

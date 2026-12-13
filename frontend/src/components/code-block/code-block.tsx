@@ -18,7 +18,9 @@ const most = 320;
 // is as tall as its lines up to its most, easing to a new height when the
 // example changes, and wraps a long line rather than scroll sideways. A
 // muted block is a state (reading, say): plain and with nothing to copy.
-export function CodeBlock({ code, lang, copyLabel, muted, className }: { code: string; lang: CodeLang; copyLabel?: string; muted?: boolean; className?: string }) {
+// copyText is what the copy button takes when it differs from what is
+// shown: an example shows a key masked and copies it whole.
+export function CodeBlock({ code, copyText, lang, copyLabel, muted, className }: { code: string; copyText?: string; lang: CodeLang; copyLabel?: string; muted?: boolean; className?: string }) {
   const pre = useRef<HTMLPreElement>(null);
   const [height, setHeight] = useState<number>();
   useLayoutEffect(() => {
@@ -42,7 +44,7 @@ export function CodeBlock({ code, lang, copyLabel, muted, className }: { code: s
           under it does not show beside it */}
       {copyLabel && !muted && (
         <span className="absolute top-0 right-0 flex rounded-tr-md bg-surface-2 p-1.5">
-          <CopyButton text={code} label={copyLabel} />
+          <CopyButton text={copyText ?? code} label={copyLabel} />
         </span>
       )}
     </div>

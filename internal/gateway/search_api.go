@@ -79,7 +79,8 @@ func Searcher() string {
 	return ""
 }
 
-// searcherName is a searcher by its provider and model; a Kimi Code plan,
+// searcherName is a searcher by its model and provider, as the admin page
+// writes every model it lists ("model · provider"); a Kimi Code plan,
 // which searches with no model, and a ChatGPT account by the backend's
 // search, by its name.
 func searcherName(p provider.Provider, model string) string {
@@ -89,7 +90,7 @@ func searcherName(p provider.Provider, model string) string {
 	if e, ok := provider.ServedEntryOf(p.ID + "/" + model); ok && e.Name != "" {
 		model = e.Name
 	}
-	return p.Name + " · " + model
+	return model + " · " + p.Name
 }
 
 // AutoSearcher names the provider and model magpie picks to search with

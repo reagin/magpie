@@ -50,17 +50,24 @@ export function ProviderTags({ p }: { p: Provider }) {
 }
 
 // the row's second line: where its requests go, the models it gives the
-// agents, and what it served today
-export function subOf(p: Provider, today?: Slice): string {
+// agents, and what it served today; on a wide row today's calls and
+// tokens move to columns of their own at its end (ProviderFacts), so the
+// line keeps only its failures
+export function SubLine({ p, today }: { p: Provider; today?: Slice }) {
   const user = p.account?.logins?.find((l) => l.active)?.user;
   const where = user ?? p.host;
-  if (p.off) return `${where} · 已关闭`;
-  if (!p.ready) return `${where} · ${p.account ? "未登录" : "缺少密钥"}`;
+  if (p.off) return <>{where} · 已关闭</>;
+  if (!p.ready) return <>{where} · {p.account ? "未登录" : "缺少密钥"}</>;
   // one that only draws offers its image models, apart from the chat ones
   const draws = p.drawIds?.length ?? 0;
   const models = p.exposed ? `${p.exposed} 个模型` : draws ? `${draws} 个图像模型` : "未暴露模型";
-  const used = today?.calls ? `今天 ${formatInt(today.calls)} 次 · ${formatTokens(today.input + today.output)} token${today.errors ? ` · ${formatInt(today.errors)} 次失败` : ""}` : "";
-  return [where, models, used].filter(Boolean).join(" · ");
+  return (
+    <>
+      {where} · {models}
+      {today?.calls ? <span className="xl:hidden"> · 今天 {formatInt(today.calls)} 次 · {formatTokens(today.input + today.output)} token</span> : null}
+      {today?.errors ? <> · {formatInt(today.errors)} 次失败</> : null}
+    </>
+  );
 }
 
 // one meter: its name, a thin bar and its share
@@ -101,7 +108,13 @@ export function ProviderFacts({ p, today, allowances }: { p: Provider; today?: S
       {issues.length > 0 && (
         <span className="max-w-40 truncate text-2xs text-warning max-sm:hidden" title={issues.join("\n")}>{issues[0]}{issues.length > 1 ? ` 等 ${issues.length} 项` : ""}</span>
       )}
-      {today?.cost ? <span className="w-16 text-right text-xs tabular-nums max-md:hidden" title="今天的费用">{money(today.cost, p.id)}</span> : null}
+      {/* today's calls, tokens and cost as columns, each in a slot of its
+          own width on every row, so they line up down the list */}
+      <span className="hidden items-center gap-3 text-xs tabular-nums xl:flex">
+        <span className="w-14 text-right" title="今天的调用">{today?.calls ? `${formatInt(today.calls)} 次` : ""}</span>
+        <span className="w-20 text-right text-muted-foreground" title="今天的 token">{today?.calls ? `${formatTokens(today.input + today.output)} token` : ""}</span>
+      </span>
+      {today?.cost ? <span className="w-16 text-right text-xs tabular-nums max-md:hidden" title="今天的费用">{money(today.cost, p.id)}</span> : <span className="hidden w-16 xl:block" />}
       {today?.calls ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -111,7 +124,9 @@ export function ProviderFacts({ p, today, allowances }: { p: Provider; today?: S
           </TooltipTrigger>
           <TooltipContent>查看今天的请求</TooltipContent>
         </Tooltip>
-      ) : null}
+      ) : (
+        <span className="size-6 shrink-0 max-sm:hidden" />
+      )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-// One format for numbers, money and times across the page (DESIGN.md).
+// One format for numbers, money, times and ids across the page (DESIGN.md).
 
 const intFmt = new Intl.NumberFormat("zh-CN");
 
@@ -13,6 +13,16 @@ export function formatTokens(n: number | undefined): string {
   if (Math.abs(v) < 1_000_000) return `${(v / 1000).toFixed(1)}K`;
   if (Math.abs(v) < 1_000_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
   return `${(v / 1_000_000_000).toFixed(2)}B`;
+}
+
+// a figure on a chart's axis: short, and written alike up and down it,
+// so 10K sits over 5K rather than over 5,000; a unit after it with its
+// space (bytes: 5 KB)
+export function formatAxis(v: number, unit?: "bytes"): string {
+  const a = Math.abs(v);
+  const short = (x: number) => String(Number(x.toFixed(1)));
+  const [n, suffix] = a < 1000 ? [String(Math.round(v)), ""] : a < 1_000_000 ? [short(v / 1000), "K"] : a < 1_000_000_000 ? [short(v / 1_000_000), "M"] : [short(v / 1_000_000_000), unit ? "G" : "B"];
+  return unit ? `${n} ${suffix}B` : `${n}${suffix}`;
 }
 
 // a cost in its currency, by its own symbol ($, ¥): small ones to four
@@ -63,4 +73,11 @@ export function formatPct(x: number): string {
   if (p > 0 && p < 1) return `${p.toFixed(1)}%`;
   if (p > 99 && p < 100) return `${p.toFixed(1)}%`;
   return `${Math.round(p)}%`;
+}
+
+// a session's id as the page names it: its first eight characters, the
+// ones magpie numbers itself without their shared "magpie-" prefix, so two
+// sessions never read alike
+export function formatSessionId(id: string): string {
+  return id.replace(/^magpie-/, "").slice(0, 8);
 }

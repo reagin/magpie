@@ -61,8 +61,11 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
   const f: Flavor = flavors[flavor];
   const base = url ? f.base(url) : "";
   const shownModel = model || models[0]?.id || "provider/model";
-  const example = secret.isPending ? "正在读取网关密钥…" : snippet(f, lang, base, shownModel, secret.data ?? "");
+  // the page shows the key masked, as everywhere else (it may be on a
+  // shared screen), and the copy button takes it whole
+  const example = snippet(f, lang, base, shownModel, key?.masked ?? "");
   const ready = !!key && !!secret.data;
+  const exampleToCopy = ready ? snippet(f, lang, base, shownModel, secret.data ?? "") : undefined;
   const fold = () => {
     setFolded(!folded);
     kept.set("magpie.gwConnectFolded", folded ? "0" : "1");
@@ -113,7 +116,7 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
               <span className={cn(slot, "text-xs text-muted-foreground")}>请先在<Link to="/keys" className="text-primary hover:underline">密钥页</Link>添加网关密钥</span>
             )}
           </SettingRow>
-          <SettingRow label="模型" hint={f.media ? "图片和视频请求不写 model，网关用 MCP 页内置工具里选的模型。" : "格式为 provider/model，见下方列表。点击某个模型即可放入示例。"}>
+          <SettingRow label="模型" hint={f.media ? "图片和视频请求不写 model，网关用 MCP 页内置工具里选的模型" : "模型 ID 写作「供应商 ID/模型」，见下方列表；点击某个模型即可放入示例"}>
             {f.media ? (
               <span className={cn(slot, "text-xs text-muted-foreground")}>
                 <Link to="/mcp" className="text-primary hover:underline">MCP 页</Link>内置工具里选的{f.media}模型
@@ -147,7 +150,7 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
                   items={langs}
                 />
               </div>
-              <CodeBlock code={example} lang={lang === "node" ? "js" : lang === "python" ? "python" : "shell"} copyLabel="复制代码片段" muted={!ready} />
+              <CodeBlock code={example} copyText={exampleToCopy} lang={lang === "node" ? "js" : lang === "python" ? "python" : "shell"} copyLabel="复制代码片段" muted={!ready} />
             </div>
           )}
         </List>

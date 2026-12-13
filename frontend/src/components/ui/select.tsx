@@ -37,7 +37,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit cursor-pointer items-center justify-between gap-1 rounded-md bg-pill pr-1.5 pl-[9px] text-xs whitespace-nowrap text-text-secondary transition-colors outline-none hover:bg-pill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-default disabled:opacity-50 data-[placeholder]:text-muted-foreground data-[size=default]:h-6 pointer-coarse:data-[size=default]:h-11 data-[size=sm]:h-[22px] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3",
+        "flex w-fit cursor-pointer items-center justify-between gap-1 rounded-md bg-pill pr-1.5 pl-[9px] text-xs whitespace-nowrap text-text-secondary transition-colors outline-none hover:bg-pill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-default disabled:opacity-50 data-[placeholder]:text-muted-foreground data-[size=default]:h-6 pointer-coarse:data-[size=default]:h-11 data-[size=sm]:h-[22px] *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3",
         className
       )}
       {...props}

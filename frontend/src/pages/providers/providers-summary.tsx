@@ -1,6 +1,7 @@
 import type { Provider } from "@/api/providers.api";
 import type { Allowance, UsageState } from "@/api/usage.api";
 import { Readout } from "@/components/readout";
+import { callsHint } from "@/constants/counts";
 import { useMoney } from "@/hooks/use-money";
 import { formatInt, formatPct, formatTokens } from "@/utils/format";
 import { issuesOf } from "./provider-facts";
@@ -21,7 +22,7 @@ export function ProvidersSummary({ providers, usage, allowances }: { providers: 
     <div className="@container shrink-0 overflow-hidden rounded-card border bg-card">
       <div className="grid grid-cols-2 gap-px bg-hairline *:bg-card @xl:grid-cols-3 @5xl:grid-cols-6">
         <Readout value={`${formatInt(ready)} / ${formatInt(providers.length)}`} label="可用供应商" sub={on.length < providers.length ? `${formatInt(providers.length - on.length)} 个已关闭` : "全部开启"} />
-        <Readout value={formatInt(usage?.calls ?? 0)} label="今天调用" tone={failRate >= 0.2 ? "bad" : failRate >= 0.05 ? "warn" : undefined} sub={usage?.errors ? `${formatInt(usage.errors)} 次失败` : "没有失败"} />
+        <Readout value={formatInt(usage?.calls ?? 0)} label="今天调用" hint={callsHint} tone={failRate >= 0.2 ? "bad" : failRate >= 0.05 ? "warn" : undefined} sub={usage?.errors ? `${formatInt(usage.errors)} 次失败` : "没有失败"} />
         <Readout value={formatTokens((usage?.input ?? 0) + (usage?.output ?? 0))} label="今天 TOKEN" sub={usage ? `缓存读取 ${formatTokens(usage.cache_read)}` : ""} />
         <Readout value={usage && (usage.cost || !usage.unpriced) ? money(usage.cost) : null} empty={usage ? "未计价" : undefined} label="今天费用" sub={usage?.unpriced ? `${formatInt(usage.unpriced)} 次${usage.cost ? "未计价" : "调用的模型没有价格"}` : "全部已计价"} />
         <Readout

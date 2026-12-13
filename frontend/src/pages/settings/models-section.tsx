@@ -13,31 +13,31 @@ export function ModelsSection({ s }: { s: SettingsState }) {
   return (
     <>
       <SettingsSection title="语音">
-        <SettingRow label="语音转文字">
+        <SettingRow label="语音转文字" sub="请求没写模型时，用哪个模型把语音转成文字">
           <ChoiceField label="语音转文字" value={s.speechToText} onChange={(v) => save("speechToText", v)} choices={modelChoices(s.speechToTextModels, s.speechToTextAuto)} />
         </SettingRow>
-        <SettingRow label="文字转语音">
+        <SettingRow label="文字转语音" sub="请求没写模型时，用哪个模型朗读文字">
           <ChoiceField label="文字转语音" value={s.textToSpeech} onChange={(v) => save("textToSpeech", v)} choices={modelChoices(s.textToSpeechModels, s.textToSpeechAuto)} />
         </SettingRow>
       </SettingsSection>
 
       <SettingsSection title="回复">
-        <SettingRow label="回复中的模型名" hint="回复里写明的模型：客户端请求的、路由组实际使用的成员，或供应商返回的">
+        <SettingRow label="回复中的模型名" sub="回复里写明的是哪个模型" hint="客户端请求的、路由组实际使用的成员，或供应商返回的">
           <ChoiceField label="回复中的模型名" value={s.replyModel} onChange={(v) => save("replyModel", v)} choices={[{ value: "", label: "请求的" }, { value: "member", label: "实际成员" }, { value: "vendor", label: "供应商返回的" }]} />
         </SettingRow>
         <SettingRow label="简洁输出" sub="请模型给出更短的最终回答，不改变模型和推理">
           <ToggleField label="简洁输出" checked={s.conciseOutput} onChange={(v) => save("conciseOutput", v)} />
         </SettingRow>
-        <SettingRow label="循环检测" hint="回复反复输出同一段内容时结束它">
+        <SettingRow label="循环检测" sub="回复反复输出同一段内容时结束它">
           <ToggleField label="循环检测" checked={!s.noLoopGuard} onChange={(v) => save("noLoopGuard", !v)} />
         </SettingRow>
       </SettingsSection>
 
       <SettingsSection title="路由">
-        <SettingRow stack label="备用模型" htmlFor="fallback" sub="每行一个 provider/model 或 group/路由组，排在各供应商自己的备用之后">
-          <LinesField id="fallback" value={s.fallback} onCommit={(v) => save("fallback", v)} placeholder={"deepseek/deepseek-v4\ngroup/路由组"} />
+        <SettingRow stack label="备用模型" htmlFor="fallback" sub="每行一个模型 ID 或路由组 ID（group/…），排在各供应商自己的备用之后">
+          <LinesField id="fallback" value={s.fallback} onCommit={(v) => save("fallback", v)} placeholder={"deepseek/deepseek-v4\ngroup/my-group"} />
         </SettingRow>
-        <SettingRow label="被拒答后再问" hint="供应商的安全过滤在回答前拒绝时，再换几个账号或路由组成员去问；不再问则把拒答直接交回客户端">
+        <SettingRow label="被拒答后再问" sub="安全过滤在回答前拒绝时，再换几个账号或成员去问" hint="供应商的安全过滤在回答前拒绝时，再换几个账号或路由组成员去问；不再问则把拒答直接交回客户端">
           <ChoiceField
             label="被拒答后再问"
             value={s.refusalRetries == null ? "all" : String(s.refusalRetries)}
@@ -45,7 +45,7 @@ export function ModelsSection({ s }: { s: SettingsState }) {
             choices={[{ value: "0", label: "不再问" }, { value: "1", label: "1 次" }, { value: "2", label: "2 次" }, { value: "3", label: "3 次" }, { value: "all", label: "全部" }]}
           />
         </SettingRow>
-        <SettingRow label="告诉客户端的最长等待" hint="所有账号都因限额休息时，告诉客户端多久后再试；短一些，自带备用模型的客户端能更快换过去。账号休息的时长不变">
+        <SettingRow label="告诉客户端的最长等待" sub="账号都在休息时，告诉客户端多久后再试" hint="所有账号都因限额休息时，告诉客户端多久后再试；短一些，自带备用模型的客户端能更快换过去。账号休息的时长不变">
           <ChoiceField
             label="告诉客户端的最长等待"
             value={s.retryAfterCap == null ? "" : String(s.retryAfterCap)}
@@ -53,7 +53,7 @@ export function ModelsSection({ s }: { s: SettingsState }) {
             choices={[{ value: "60", label: "1 分钟" }, { value: "300", label: "5 分钟" }, { value: "900", label: "15 分钟" }, { value: "", label: "不限制" }]}
           />
         </SettingRow>
-        <SettingRow label="意图判断超时" hint="路由组的意图判断模型判断这一轮属于哪种意图可用的时间，超过则不等它直接发出">
+        <SettingRow label="意图判断超时" sub="路由组判断这一轮的意图最多等多久" hint="路由组的意图判断模型判断这一轮属于哪种意图可用的时间，超过则不等它直接发出">
           <ChoiceField label="意图判断超时" value={String(s.classifyTimeout || 15)} onChange={(v) => save("classifyTimeout", Number(v))} choices={[8, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} 秒` }))} />
         </SettingRow>
         <SettingRow label="不带供应商的模型 ID" sub="模型列表也以模型自己的 ID 列出，如 openai/gpt-5 旁的 gpt-5；多家都有的按供应商的顺序发送，选「仅此」只列这种">

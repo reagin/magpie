@@ -18,7 +18,7 @@ import { KeysField } from "./keys-field";
 import { MediaFields } from "./media-fields";
 import { ModelsField } from "./models-field";
 import { NewModelsField } from "./new-models-field";
-import { EdInput, EditorShell, Field, TextButton } from "@/components/editor-dialog";
+import { EdInput, EditorShell, Field, FieldRule, TextButton } from "@/components/editor-dialog";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
@@ -183,7 +183,7 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
           <KeyInput value={draft.key} onChange={(key) => set({ key })} placeholder={copy ? `留空则沿用 ${p.name} 的密钥` : "粘贴 API 密钥"} />
         </Field>
       ) : (
-        <Field label="账号" keep hint="勾选要使用的密钥。请求先走第一个，额度用完或被限流时由下一个接上。">
+        <Field label="账号" hint="勾选要使用的密钥：请求先走第一个，额度用完或被限流时由下一个接上">
           <KeysField p={p} />
         </Field>
       )}
@@ -199,8 +199,10 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
           />
         </Field>
       )}
+      {/* who it is and how to reach it above, what it serves below */}
+      <FieldRule />
       {fresh ? (
-        <Field label="模型" hint="可选：用「获取模型」从供应商列表中勾选，或直接填写模型 ID；不选则保存后自动获取模型列表。">
+        <Field label="模型" hint="可选：用「获取模型」从供应商列表中勾选，或直接填写模型 ID；不选则保存后自动获取模型列表">
           <NewModelsField draft={draft} set={set} onNote={(text) => setSay({ text, kind: "warn" })} />
         </Field>
       ) : (

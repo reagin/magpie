@@ -99,16 +99,23 @@ export function UsageRequestsPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 *:shrink-0">
-      <div className="flex min-h-8 flex-wrap items-center gap-2">
-        <PeriodPicker value={period} onChange={setPeriod} />
-        <Segmented label="状态" size="sm" value={status} onChange={(v) => set("status", v === "all" ? null : v)} items={statusItems} />
-        <FilterBar filter={filter} ledger={l} onChange={set} />
-        <span className="flex-1" />
-        <StaleMark read={q} />
-        <SearchField value={filter.q ?? ""} onChange={(v) => set("q", v)} />
-        <Button asChild variant="ghost">
-          <a href={requestsCSV(period, ledgerFilter)} download><Download />导出 CSV</a>
-        </Button>
+      {/* the bar keeps one line, giving up the export's words and then the
+          filter's as it narrows, its search shrinking last; a phone takes
+          two lines */}
+      <div className="@container/bar">
+        <div className="flex min-h-8 items-center gap-2 max-sm:flex-wrap">
+          <PeriodPicker value={period} onChange={setPeriod} />
+          <Segmented label="状态" size="sm" value={status} onChange={(v) => set("status", v === "all" ? null : v)} items={statusItems} />
+          <FilterBar filter={filter} ledger={l} onChange={set} />
+          <span className="flex-1" />
+          <StaleMark read={q} />
+          {/* on a phone the search takes a line of its own, last, so the
+              export stays beside the filters */}
+          <SearchField className="min-w-24 shrink max-sm:order-last max-sm:w-full max-sm:flex-none" value={filter.q ?? ""} onChange={(v) => set("q", v)} />
+          <Button asChild variant="ghost" title="导出 CSV">
+            <a href={requestsCSV(period, ledgerFilter)} download aria-label="导出 CSV"><Download /><span className="@max-4xl/bar:hidden">导出 CSV</span></a>
+          </Button>
+        </div>
       </div>
       {l && l.calls > 0 && (
         <>

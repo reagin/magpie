@@ -280,8 +280,9 @@ export function setModelPrice(model: string, price: Price | null) {
 }
 
 // QuotaWindow is one allowance a subscription account reports: used is a
-// percent; a text window is its display alone
-export type QuotaWindow = { name: string; used: number; unlimited?: boolean; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean };
+// percent; a text window is its display alone; startsAt is when it began,
+// where its length is known
+export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean };
 // Allowance is a subscription account's allowances, or a key's balance
 // (provider.SubscriptionQuota)
 export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; windows: QuotaWindow[]; balance?: string; until?: string; error?: string; readError?: string; asOf?: string };

@@ -104,7 +104,7 @@ export function ChoiceField({ id, value, onChange, choices, label, className, se
   }
   return (
     <Select value={value || none} onValueChange={(v) => onChange(v === none ? "" : v)}>
-      <SelectTrigger id={id} aria-label={label} className={cn("max-w-64", className)}><SelectValue /></SelectTrigger>
+      <SelectTrigger id={id} aria-label={label} title={choices.find((c) => c.value === (value ?? ""))?.label} className={cn("max-w-64", className)}><SelectValue /></SelectTrigger>
       <SelectContent align="end">
         {choices.map((c) => <SelectItem key={c.value || none} value={c.value || none}>{c.label}</SelectItem>)}
       </SelectContent>

@@ -85,12 +85,12 @@
   --ctl: #a1a1aa;
   --muted-foreground: #9c9ca6;
   --text-faint: #90909a;
-  --primary: #89898f;
-  --primary-soft: #29292e;
+  --primary: #939398;
+  --primary-soft: #2b2b30;
   --primary-foreground: #14141a;
-  --selection: #303035;
-  --mark: #c1c1c4;
-  --mark-fill: #4e4e54;
+  --selection: #323237;
+  --mark: #c4c4c7;
+  --mark-fill: #515157;
   --success: #6fd99b;
   --success-soft: #1e3a2b;
   --warning: #f2b544;

@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListRow } from "@/components/list";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
+import { StatusMark } from "@/components/status-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -148,6 +149,7 @@ export function MaskingPage() {
         <List>
           <ListRow
             name="脱敏已开启"
+            nameAside={<StatusMark status="ok" />}
             sub={scope.join("、")}
             end={
               <>
@@ -165,6 +167,9 @@ export function MaskingPage() {
         </>
       )}
       <section className="flex flex-col gap-2">
+        {/* with nothing masked yet there is nothing to list another way or
+            look up, so the bar waits for the first record */}
+        {(!data || data.requests > 0) && (
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="列出方式" value={mode} onChange={setMode} items={[{ value: "records", label: "按请求" }, { value: "values", label: "按值" }]} />
           {shownFacets.length > 1 && (
@@ -180,6 +185,7 @@ export function MaskingPage() {
             </div>
           )}
         </div>
+        )}
         <List>
           {mode === "records" ? (
             recs.isPending ? (
@@ -230,7 +236,7 @@ export function MaskingPage() {
         onConfirm={() => allowing && void allow(allowing)}
       />
       <RecordDialog record={opened} kinds={kinds} onOpenChange={(o) => !o && setOpened(null)} onAllow={setAllowing} />
-      <PreviewDialog open={trying} onOpenChange={setTrying} />
+      <PreviewDialog open={trying} onOpenChange={setTrying} scope={scope as string[]} personal={!!st?.redactPersonal} />
     </div>
   );
 }

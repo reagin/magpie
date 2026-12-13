@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List } from "@/components/list";
 import { PeriodPicker } from "@/components/period-picker";
 import { Readout } from "@/components/readout";
+import { callsHint, namedSessionsHint } from "@/constants/counts";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ function Summary({ u, period }: { u: UsageState; period: Period }) {
         <Readout
           value={formatInt(u.calls)}
           label="调用"
+          hint={callsHint}
           tone={failRate >= 0.2 ? "bad" : failRate >= 0.05 ? "warn" : undefined}
           sub={u.errors ? <Link to={requestsHref({ period, status: "failed" })} className="underline-offset-2 hover:text-foreground hover:underline">{join([`失败 ${formatInt(u.errors)}`, u.canceled && `已取消 ${formatInt(u.canceled)}`])}</Link> : join(["没有失败", u.canceled && `已取消 ${formatInt(u.canceled)}`])}
         />
@@ -50,15 +52,15 @@ function Summary({ u, period }: { u: UsageState; period: Period }) {
         <Readout value={speed === null ? null : `${Math.round(speed)} tok/s`} label="输出速度" sub={u.decode_n ? `${formatInt(u.decode_n)} 个流式回复` : "没有可计时的流式回复"} />
         <Readout value={ttft === null ? null : formatMs(ttft)} label="首字耗时" sub={u.timed ? `平均 · ${formatInt(u.timed)} 个回复` : "没有流式回复"} />
         <Readout value={formatBytes(u.up_bytes)} label="上行" sub={shares || `下行 ${formatBytes(u.down_bytes)}`} />
-        <Readout value={formatInt(u.sessionCount)} label="会话" sub={`${formatInt(u.agents.length)} 个 Agent · ${formatInt(u.models.length)} 个模型`} />
+        <Readout value={formatInt(u.sessionCount)} label="会话" hint={namedSessionsHint} sub={`${formatInt(u.agents.length)} 个 Agent · ${formatInt(u.models.length)} 个模型`} />
       </div>
     </div>
   );
 }
 
-// UsagePage is the period's gateway calls: their figures, their trend by
-// kind, the year's days, what each account has left, and the calls by
-// agent, provider, key, account or session beside them by model, where a
+// UsagePage is what each account has left, the period's figures, the
+// year's days, then the period's trend by kind and the calls by agent,
+// provider, key, account or session beside them by model, where a
 // model's price is set and its calls forgotten.
 export function UsagePage() {
   const [period, setPeriod] = usePeriod();
@@ -103,16 +105,18 @@ export function UsagePage() {
         <RegionError title="读取用量失败" error={q.error} />
       ) : !u?.calls ? (
         <>
+          <Allowances />
           <List><RegionEmpty icon={BarChart3} title={nothing[period] ?? "这段时间没有调用"} className="py-10" /></List>
           <UsageHeatmap onDay={openDay} />
-          <Allowances />
         </>
       ) : (
         <>
-          <Summary u={u} period={period} />
-          <UsageChart u={u} />
-          <UsageHeatmap onDay={openDay} />
+          {/* what each account has left first, then the period's figures,
+              the year's days, and the period's trend and rankings */}
           <Allowances providers={u.providers} />
+          <Summary u={u} period={period} />
+          <UsageHeatmap onDay={openDay} />
+          <UsageChart u={u} />
           <Breakdown u={u} period={period} onPrice={(s) => setPricing(s.model ?? s.id)} onClear={(s) => setClearing(s)} />
           <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
             <span className="flex-1">根据供应商在每次网关调用中返回的用量统计</span>

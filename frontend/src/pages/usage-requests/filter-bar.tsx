@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { cn } from "cn";
 import { formatInt } from "@/utils/format";
 import type { requestsParams } from "@/utils/links";
 import { purposeName } from "./purposes";
@@ -76,7 +77,7 @@ export function FilterBar({ filter, ledger, onChange }: { filter: Filter; ledger
       {dims.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost"><ListFilter />筛选</Button>
+            <Button variant="ghost" aria-label="筛选" title="筛选"><ListFilter /><span className="@max-3xl/bar:hidden">筛选</span></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-40">
             {dims.map((d) => (
@@ -117,7 +118,7 @@ export function FilterBar({ filter, ledger, onChange }: { filter: Filter; ledger
 
 // SearchField is the ledger's search, applied a moment after typing stops
 // or at once on Enter; Escape clears it.
-export function SearchField({ value, onChange }: { value: string; onChange: (v: string | null) => void }) {
+export function SearchField({ value, onChange, className }: { value: string; onChange: (v: string | null) => void; className?: string }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   useEffect(() => {
@@ -128,7 +129,7 @@ export function SearchField({ value, onChange }: { value: string; onChange: (v: 
   return (
     <Input
       type="search"
-      className="w-[200px] max-sm:flex-1"
+      className={cn("w-[200px] max-sm:flex-1", className)}
       placeholder="查找模型、供应商、会话"
       aria-label="查找请求"
       value={text}

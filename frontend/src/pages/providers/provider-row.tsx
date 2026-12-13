@@ -41,7 +41,7 @@ export function ProviderRow({ provider: p, handle, onOpen, onToggle, today, allo
             <span className="grid size-3 shrink-0 place-items-center">
               <StatusMark status={p.off ? "off" : p.ready ? "ok" : "fail"} />
             </span>
-            <Switch checked={!p.off} onCheckedChange={onToggle} aria-label={`使用 ${p.name}`} title={p.off ? "已关闭" : "已开启 · 关闭后不再向 Agent 提供其模型，密钥和设置保留"} />
+            <Switch checked={!p.off} onCheckedChange={onToggle} aria-label={`使用 ${p.name}`} />
           </>
         }
       />

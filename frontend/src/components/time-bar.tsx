@@ -30,7 +30,7 @@ export function TimeBar({ parts, className }: { parts: TimePart[]; className?: s
       </div>
       <div className="flex h-1.5 gap-px overflow-hidden rounded-[3px] bg-border" aria-hidden>
         {parts.map((p, i) => (
-          <span key={i} className={cn("min-w-0.5", whoTone[p.who])} style={{ flexGrow: p.ms / total }} title={`${p.label} ${ms1(p.ms)}`} />
+          <span key={i} className={cn("min-w-0.5", whoTone[p.who])} style={{ flexGrow: p.ms / total }} />
         ))}
       </div>
       <ul className="flex flex-wrap gap-x-3.5 gap-y-0.5">

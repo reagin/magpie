@@ -39,7 +39,6 @@ function SortableItem({ id, children, label, arrive }: SortableItemProps) {
       ref={setActivatorNodeRef}
       type="button"
       aria-label={`拖动以调整${label}的顺序`}
-      title="拖动排序"
       className={cn("inline-flex shrink-0 touch-none items-center justify-center rounded-xs outline-none focus-visible:ring-1 focus-visible:ring-primary", isDragging ? "cursor-grabbing" : "cursor-grab")}
       {...attributes}
       {...listeners}

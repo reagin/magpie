@@ -14,10 +14,20 @@ const SKIP = 300;
 
 type Tip = { text: string; box: DOMRect; x: number; y: number };
 
+const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+// cut is whether the element or anything in it shows less than it holds:
+// an ellipsis, a clamp
+const cut = (el: Element) => [el, ...el.querySelectorAll("*")].some((x) => x instanceof HTMLElement && (x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 1));
+// says is whether a title would only say again what its element shows
+// whole: the value on a truncated label is a tip while it is cut, and
+// none once it fits
+const says = (el: Element, title: string) => flat(el.textContent ?? "") === flat(title) && !cut(el);
+
 // TitleTips draws every title attribute as magpie's tooltip card (.tip)
 // in place of the browser's own: resting the pointer on an element with
 // a title shows its card under the element, over it when there is no
-// room. While the pointer is on it the element's title is emptied, so
+// room. A title that only repeats what its element shows in full shows
+// nothing, the browser's own included. While the pointer is on it the element's title is emptied, so
 // the browser draws none, its own or an ancestor's, and on leaving it is
 // put back unless the page has set a title of its own meanwhile. The
 // card goes on leaving, pressing, a key or scrolling, and comes back
@@ -65,6 +75,7 @@ export function TitleTips() {
       el = t;
       text = v;
       t.setAttribute("title", "");
+      if (says(t, v)) return;
       x = e.clientX;
       y = e.clientY;
       if (performance.now() - hidAt < SKIP) show();

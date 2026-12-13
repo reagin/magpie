@@ -47,7 +47,7 @@ function Ring({ score }: { score: number }) {
 export function ShareBar({ shares, className }: { shares: Record<string, number>; className?: string }) {
   return (
     <span className={cn("flex h-2 overflow-hidden rounded-full bg-foreground/[.07]", className)} role="img" aria-label="提示词构成">
-      {parts.map((k) => (shares[k] ?? 0) > 0.002 && <i key={k} className={partColor[k]} style={{ flexGrow: shares[k] }} title={`${partName[k]} · ${pct(shares[k])}`} />)}
+      {parts.map((k) => (shares[k] ?? 0) > 0.002 && <i key={k} className={partColor[k]} style={{ flexGrow: shares[k] }} />)}
     </span>
   );
 }

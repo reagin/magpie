@@ -29,8 +29,8 @@ export function MaskingFigures({ s }: { s: MaskingSummary }) {
         <Readout value={formatInt(s.n)} label="替换的值" sub="每处都计" />
         <Readout value={formatInt(s.distinct)} label="不同的值" sub={s.distinct ? `平均每个出现 ${(s.n / s.distinct).toFixed(1)} 处` : "还没有"} />
         <Readout value={formatInt(s.blocked ?? 0)} label="已拦截" tone={s.blocked ? "bad" : undefined} sub={s.blocked ? "这些请求没有发给厂商" : "没有拦下请求"} />
-        <Readout value={back ? formatPct((s.putBack ?? 0) / back) : "—"} label="回复中换回" meter={back ? (s.putBack ?? 0) / back : null} sub={back ? `${formatInt(s.putBack ?? 0)} / ${formatInt(back)} 处` : "回复里还没有出现占位符"} />
-        <Readout value={top ? kindName(top.name) : "—"} label="最多的类型" sub={top ? `${formatInt(top.n)} 处 · ${formatInt(top.distinct)} 个不同的值` : "还没有"} />
+        <Readout value={back ? formatPct((s.putBack ?? 0) / back) : null} label="回复中换回" meter={back ? (s.putBack ?? 0) / back : null} sub={back ? `${formatInt(s.putBack ?? 0)} / ${formatInt(back)} 处` : "回复里还没有出现占位符"} />
+        <Readout value={top ? kindName(top.name) : null} label="最多的类型" sub={top ? `${formatInt(top.n)} 处 · ${formatInt(top.distinct)} 个不同的值` : "还没有"} />
       </div>
     </div>
   );

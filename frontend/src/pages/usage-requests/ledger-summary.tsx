@@ -35,10 +35,10 @@ export function LedgerSummary({ l, onStatus }: { l: Ledger; onStatus: (s: "faile
       <div className="grid grid-cols-2 gap-px bg-hairline *:bg-card @2xl:grid-cols-3 @5xl:grid-cols-6">
         <Readout value={formatInt(l.calls)} label="请求" tone={failRate >= 0.2 ? "bad" : failRate >= 0.05 ? "warn" : undefined} sub={outcomes.length ? outcomes : "没有失败"} />
         <Readout value={formatTokens(l.input + l.output)} label="TOKEN" sub={join([`输入 ${formatTokens(l.input)}`, `输出 ${formatTokens(l.output)}`, l.reasoning ? `推理 ${formatTokens(l.reasoning)}` : ""])} />
-        <Readout value={l.cost || !l.unpriced ? money(l.cost, l.provider) : "—"} label="费用" sub={l.unpriced ? `${formatInt(l.unpriced)} 次未计价` : "全部已计价"} />
-        <Readout value={hit === null ? "—" : formatPct(hit)} label="缓存命中率" meter={hit} sub={join([`读取 ${formatTokens(l.cache_read)}`, l.cache_write ? `写入 ${formatTokens(l.cache_write)}` : ""])} />
-        <Readout value={speed === null ? "—" : `${Math.round(speed)} tok/s`} label="输出速度" sub={l.decode_n ? `${formatInt(l.decode_n)} 个流式回复` : "没有可计时的流式回复"} />
-        <Readout value={ttft === null ? "—" : formatMs(ttft)} label="首字耗时" sub={l.timed ? `平均 · ${formatInt(l.timed)} 个回复` : "没有流式回复"} />
+        <Readout value={l.cost || !l.unpriced ? money(l.cost, l.provider) : null} empty="未计价" label="费用" sub={l.unpriced ? `${formatInt(l.unpriced)} 次${l.cost ? "未计价" : "调用的模型没有价格"}` : "全部已计价"} />
+        <Readout value={hit === null ? null : formatPct(hit)} label="缓存命中率" meter={hit} sub={join([`读取 ${formatTokens(l.cache_read)}`, l.cache_write ? `写入 ${formatTokens(l.cache_write)}` : ""])} />
+        <Readout value={speed === null ? null : `${Math.round(speed)} tok/s`} label="输出速度" sub={l.decode_n ? `${formatInt(l.decode_n)} 个流式回复` : "没有可计时的流式回复"} />
+        <Readout value={ttft === null ? null : formatMs(ttft)} label="首字耗时" sub={l.timed ? `平均 · ${formatInt(l.timed)} 个回复` : "没有流式回复"} />
       </div>
     </div>
   );

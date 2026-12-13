@@ -52,10 +52,10 @@ export function MCPActivityCard({ a, period, onPeriod }: { a: MCPActivity; perio
       </div>
       <div className="grid grid-cols-2 gap-px border-b border-hairline bg-hairline *:bg-card @xl:grid-cols-3 @5xl:grid-cols-5">
         <Readout value={formatInt(a.calls)} label="调用" sub={versus(a.calls, a.prev_calls)} />
-        <Readout value={a.calls ? formatPct(rate) : "—"} label="失败率" tone={rate >= 0.1 ? "bad" : rate > 0 ? "warn" : undefined} sub={a.failed ? `${formatInt(a.failed)} 次失败` : "没有失败"} />
-        <Readout value={a.calls ? formatMs(a.p50) : "—"} label="耗时中位数" sub="一次调用从发出到返回" />
-        <Readout value={a.calls ? formatMs(a.p95) : "—"} label="P95 耗时" sub="95% 的调用不超过" />
-        <Readout value={a.last ? formatAgo(a.last) : "—"} label="最近调用" sub={a.servers[0] ? `最多：${a.servers[0].name}` : "还没有"} className="@max-xl:col-span-2" />
+        <Readout value={a.calls ? formatPct(rate) : null} label="失败率" tone={rate >= 0.1 ? "bad" : rate > 0 ? "warn" : undefined} sub={a.failed ? `${formatInt(a.failed)} 次失败` : "没有失败"} />
+        <Readout value={a.calls ? formatMs(a.p50) : null} label="耗时中位数" sub="一次调用从发出到返回" />
+        <Readout value={a.calls ? formatMs(a.p95) : null} label="P95 耗时" sub="95% 的调用不超过" />
+        <Readout value={a.last ? formatAgo(a.last) : null} label="最近调用" sub={a.servers[0] ? `最多：${a.servers[0].name}` : "还没有"} className="@max-xl:col-span-2" />
       </div>
       <div className="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1fr)_300px]">
         <StackChart

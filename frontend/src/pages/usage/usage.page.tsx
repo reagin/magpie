@@ -39,16 +39,16 @@ function Summary({ u, period }: { u: UsageState; period: Period }) {
     <div className="@container overflow-hidden rounded-card border bg-card">
       <div className="grid grid-cols-2 gap-px bg-hairline *:bg-card @xl:grid-cols-4 @7xl:grid-cols-8">
         <Readout value={formatTokens(u.input + u.output)} label="TOKEN" sub={join([`输入 ${formatTokens(u.input)}`, `输出 ${formatTokens(u.output)}`, u.reasoning && `推理 ${formatTokens(u.reasoning)}`])} />
-        <Readout value={u.cost || !u.unpriced ? money(u.cost) : "—"} label="费用" sub={u.unpriced ? `${formatInt(u.unpriced)} 次未计价` : "全部已计价"} />
+        <Readout value={u.cost || !u.unpriced ? money(u.cost) : null} empty="未计价" label="费用" sub={u.unpriced ? `${formatInt(u.unpriced)} 次${u.cost ? "未计价" : "调用的模型没有价格"}` : "全部已计价"} />
         <Readout
           value={formatInt(u.calls)}
           label="调用"
           tone={failRate >= 0.2 ? "bad" : failRate >= 0.05 ? "warn" : undefined}
           sub={u.errors ? <Link to={requestsHref({ period, status: "failed" })} className="underline-offset-2 hover:text-foreground hover:underline">{join([`失败 ${formatInt(u.errors)}`, u.canceled && `已取消 ${formatInt(u.canceled)}`])}</Link> : join(["没有失败", u.canceled && `已取消 ${formatInt(u.canceled)}`])}
         />
-        <Readout value={hit === null ? "—" : formatPct(hit)} label="缓存命中率" meter={hit} sub={join([`读取 ${formatTokens(u.cache_read)}`, u.cache_write && `写入 ${formatTokens(u.cache_write)}`])} />
-        <Readout value={speed === null ? "—" : `${Math.round(speed)} tok/s`} label="输出速度" sub={u.decode_n ? `${formatInt(u.decode_n)} 个流式回复` : "没有可计时的流式回复"} />
-        <Readout value={ttft === null ? "—" : formatMs(ttft)} label="首字耗时" sub={u.timed ? `平均 · ${formatInt(u.timed)} 个回复` : "没有流式回复"} />
+        <Readout value={hit === null ? null : formatPct(hit)} label="缓存命中率" meter={hit} sub={join([`读取 ${formatTokens(u.cache_read)}`, u.cache_write && `写入 ${formatTokens(u.cache_write)}`])} />
+        <Readout value={speed === null ? null : `${Math.round(speed)} tok/s`} label="输出速度" sub={u.decode_n ? `${formatInt(u.decode_n)} 个流式回复` : "没有可计时的流式回复"} />
+        <Readout value={ttft === null ? null : formatMs(ttft)} label="首字耗时" sub={u.timed ? `平均 · ${formatInt(u.timed)} 个回复` : "没有流式回复"} />
         <Readout value={formatBytes(u.up_bytes)} label="上行" sub={shares || `下行 ${formatBytes(u.down_bytes)}`} />
         <Readout value={formatInt(u.sessionCount)} label="会话" sub={`${formatInt(u.agents.length)} 个 Agent · ${formatInt(u.models.length)} 个模型`} />
       </div>

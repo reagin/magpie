@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Plus, Search, Waypoints } from "lucide-react";
 import { toast } from "sonner";
-import { addTemplate, arrangeGroups, copyGroup, deleteGroup, saveGroup, shareGroup, type Group, type GroupDraft, type Template } from "@/api/groups.api";
+import { addTemplate, arrangeGroups, copyGroup, deleteGroup, getGroupSavings, getGroupTokens, saveGroup, shareGroup, type Group, type GroupDraft, type Template } from "@/api/groups.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
 import { RegionEmpty, RegionError } from "@/components/region-state";
@@ -14,6 +15,7 @@ import { GroupDialog } from "./group-dialog";
 import { GroupRow } from "./group-row";
 import { GroupsSettings } from "./groups-settings";
 import { PoolsSection } from "./pools-section";
+import { SavingsCard } from "./savings-card";
 import { TemplateCards } from "./template-cards";
 import { tplMembers, tplName, tplNeed, tplNote } from "./templates";
 import { useGroupChange, useGroups } from "./use-groups";
@@ -30,6 +32,9 @@ const hay = (g: Group) => [g.name, g.id, g.ref, ...g.members, ...g.memberInfo.ma
 
 export function GroupsPage() {
   const q = useGroups();
+  // each group's tokens a day and what it saved this week
+  const tokens = useQuery({ queryKey: ["groups", "tokens"], queryFn: ({ signal }) => getGroupTokens(signal), refetchInterval: 60_000 });
+  const savings = useQuery({ queryKey: ["groups", "savings"], queryFn: ({ signal }) => getGroupSavings(signal), refetchInterval: 60_000 });
   const [editing, setEditing] = useState<Group | null>(null);
   const [adding, setAdding] = useState(false);
   const [seed, setSeed] = useState<GroupDraft | null>(null);
@@ -108,6 +113,7 @@ export function GroupsPage() {
         <RegionError title="读取路由组失败" error={q.error} />
       ) : (
         <>
+          <SavingsCard />
           {!own && !words.length && templates.length > 0 && <TemplateCards templates={templates} models={models} onAdd={addFrom} onEdit={editFrom} />}
           {groups.length === 0 ? (
             templates.length === 0 && <List><RegionEmpty icon={Waypoints} title="还没有路由组" className="py-10" /></List>
@@ -128,6 +134,8 @@ export function GroupsPage() {
                   <GroupRow
                     group={g}
                     handle={handle}
+                    tokens={tokens.data?.groups[g.id]}
+                    saving={savings.data?.[g.id]}
                     onEdit={() => setEditing(g)}
                     onToggle={(v) => toggle(g, v)}
                     onCopy={() => copy.mutate({ id: g.id, name: `${name} 副本` }, { onSuccess: () => toast.success(`已复制 ${name}`) })}

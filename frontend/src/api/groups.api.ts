@@ -98,3 +98,35 @@ export function copyGroup(g: { id: string; name: string }) {
 export function shareGroup(id: string) {
   return post<GroupsState>("groups/share", { id });
 }
+
+// GroupSaving is what a group's calls cost beside what the same calls
+// would have cost on its priciest member alone (member), at list prices
+export type GroupSaving = { cost: number; alone: number; member: string; calls: number; unpriced?: number };
+
+// getGroupSavings is each group's last seven days, by id
+export function getGroupSavings(signal?: AbortSignal) {
+  return get<Record<string, GroupSaving>>("groups/savings", undefined, signal);
+}
+
+// Saved is what every group saved over a period: in all, by group with
+// its [cost, alone] a day, and by day
+export type Saved = {
+  period: string;
+  cost: number;
+  alone: number;
+  calls: number;
+  unpriced?: number;
+  groups: (GroupSaving & { id: string; name: string; daily: [number, number][] })[];
+  days: { day: string; cost: number; alone: number }[];
+};
+
+export function getSaved(period: "7d" | "30d" | "all", signal?: AbortSignal) {
+  return get<Saved>("groups/saved", { period }, signal);
+}
+
+// GroupTokens is each group's tokens a day over the last two weeks
+export type GroupTokens = { days: string[]; groups: Record<string, number[]> };
+
+export function getGroupTokens(signal?: AbortSignal) {
+  return get<GroupTokens>("usage/groups", undefined, signal);
+}

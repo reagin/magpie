@@ -123,7 +123,7 @@ func (s *Server) heldReport(u *unroutedHold, held time.Duration, status int, who
 	var b strings.Builder
 	fmt.Fprintf(&b, "magpie held a request before routing it, and stopped it with %d\n\n", status)
 	fmt.Fprintf(&b, "time: %s\n", time.Now().UTC().Format(time.RFC3339))
-	fmt.Fprintf(&b, "magpie: %s (%s/%s, served by %s)\n", cmpOr(Version, "dev"), runtime.GOOS, runtime.GOARCH, cmpOr(Serves, "?"))
+	fmt.Fprintf(&b, "magpie: %s (%s/%s, served by %s)\n", cmpOr(Version, "local"), runtime.GOOS, runtime.GOARCH, cmpOr(Serves, "?"))
 	fmt.Fprintf(&b, "request: %s %s\n", u.r.Method, u.r.URL.Path)
 	fmt.Fprintf(&b, "model: %s\n", cmpOr(asked, "? (not read yet)"))
 	fmt.Fprintf(&b, "agent: %s\n", who)

@@ -7,7 +7,7 @@ services:
     build:
       context: .
       args:
-        VERSION: ${MAGPIE_VERSION:-dev}
+        VERSION: ${MAGPIE_VERSION:-}
     image: magpie-gateway
     container_name: magpie
     restart: unless-stopped

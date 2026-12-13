@@ -24,10 +24,23 @@ COPY . .
 # the page, embedded in the binary (frontend/embed.go)
 COPY --from=page /frontend/dist ./frontend/dist
 
-ARG VERSION=dev
+# The version is the commit built, its hash's first 12 characters, read
+# from the repository's HEAD and refs (all of .git that is sent,
+# .dockerignore) with no git here. VERSION, when given, is used instead;
+# with neither, the binary keeps main's own, "local".
+ARG VERSION
 # grpcnotrace: no gRPC tracing in the binary.
-RUN CGO_ENABLED=0 go build -tags grpcnotrace -trimpath \
-      -ldflags "-s -w -X main.version=${VERSION}" -o /out/magpie ./cmd/magpie
+RUN v="$VERSION"; \
+    if [ -z "$v" ] && [ -f .git/HEAD ]; then \
+      head=$(cat .git/HEAD); \
+      case "$head" in \
+        "ref: "*) ref="${head#ref: }"; \
+          head=$(cat ".git/$ref" 2>/dev/null || awk -v r="$ref" '$2 == r { print $1 }' .git/packed-refs 2>/dev/null) ;; \
+      esac; \
+      v=$(printf '%.12s' "$head"); \
+    fi; \
+    CGO_ENABLED=0 go build -tags grpcnotrace -trimpath -buildvcs=false \
+      -ldflags "-s -w${v:+ -X main.version=$v}" -o /out/magpie ./cmd/magpie
 
 # The runtimes the MCP servers start with: npx (most of them, chrome-devtools
 # among them: "npx not found", Passings_z on X), node and npm (magpie

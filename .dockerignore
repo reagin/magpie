@@ -1,4 +1,7 @@
 .git
+!.git/HEAD
+!.git/refs
+!.git/packed-refs
 /bin/
 /magpie
 /frontend/node_modules/

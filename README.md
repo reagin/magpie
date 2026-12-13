@@ -144,7 +144,7 @@ docker compose exec magpie bash
 | --- | --- | --- |
 | `MAGPIE_ADMIN_USER`、`MAGPIE_ADMIN_PASSWORD` | 管理页（`/admin/`）的登录账号与密码，必须设置；密码至少 12 位，且不能与用户名相同 | 无，未设置时拒绝启动 |
 | `MAGPIE_PORT` | 宿主机上映射到容器 3000 端口的端口，只由 `compose.yaml` 使用 | `3000` |
-| `MAGPIE_VERSION` | 构建镜像时写入程序的版本号，只由 `compose.yaml` 使用 | `dev` |
+| `MAGPIE_VERSION` | 构建镜像时写入程序的版本号，只由 `compose.yaml` 使用 | 所构建提交哈希的前 12 位；直接 `go build` 或 `go run` 的本地构建为 `local` |
 | `MAGPIE_ADDR` | 容器内的监听地址 | `0.0.0.0:3000` |
 | `MAGPIE_PUBLIC_URL` | 客户端访问网关的公开地址（经反向代理或隧道时设置） | 不设置 |
 | `MAGPIE_TRUST_PROXY` | 设为 `1` 时，信任反向代理转发的来源头 | 不信任 |

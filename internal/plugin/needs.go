@@ -9,8 +9,8 @@ import (
 )
 
 // MagpieVersion is this magpie's own version, set at start (cli.Main);
-// "dev", a build from source, takes every plugin.
-var MagpieVersion = "dev"
+// a build from source ("local", or a commit's hash) takes every plugin.
+var MagpieVersion = "local"
 
 // needsOf is the lowest magpie a package.json's engines.magpie names:
 // ">=0.1.5217" (the form the community's plugins write), "" for none or

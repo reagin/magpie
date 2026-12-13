@@ -413,7 +413,7 @@ func switchedOff(p provider.Provider, model string) string {
 }
 
 // Version is set by main.
-var Version = "dev"
+var Version = "local"
 
 // Addr is the listen address: MAGPIE_ADDR, else Settings' port on
 // loopback (settings.GatewayAddr).

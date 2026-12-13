@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { MagpieLogo } from "@/components/magpie-logo";
-import { useSettings } from "@/hooks/use-settings";
 import { cn } from "cn";
 import { vt } from "./nav-morph";
 import { groups, isCurrent, type Page, type Section } from "./sections";
@@ -60,21 +59,7 @@ export function Brand() {
   );
 }
 
-// where the gateway answers, from its settings: a green dot while the
-// page can reach it
-function GatewayLine() {
-  const q = useSettings();
-  const addr = q.data?.gateway.replace(/^https?:\/\//, "") ?? "";
-  return (
-    <div className="flex h-7 items-center gap-2 px-2 text-2xs text-muted-foreground" title={q.data?.gateway}>
-      <span className={cn("size-1.5 shrink-0 rounded-full", q.isError ? "bg-destructive" : q.data ? "bg-success" : "bg-text-faint")} aria-hidden />
-      <span className="truncate">网关 {addr || "—"}</span>
-    </div>
-  );
-}
-
-// Sidebar is magpie's: the groups of pages, and where the gateway answers
-// at its foot (DESIGN.md).
+// Sidebar is magpie's: the groups of pages (DESIGN.md).
 export function Sidebar({ onPick, toggle }: { onPick?: () => void; toggle?: ReactNode }) {
   const { pathname } = useLocation();
   return (
@@ -90,9 +75,6 @@ export function Sidebar({ onPick, toggle }: { onPick?: () => void; toggle?: Reac
             {g.sections.map((s) => <SectionLink key={s.to} s={s} path={pathname} onPick={onPick} />)}
           </div>
         ))}
-      </div>
-      <div className="shrink-0 border-t-[.5px] border-hairline px-2.5 py-2">
-        <GatewayLine />
       </div>
     </nav>
   );

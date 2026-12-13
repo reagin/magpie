@@ -13,8 +13,8 @@ export const groups: { label: string; sections: Section[] }[] = [
     label: "模型",
     sections: [
       { group: "模型", to: "/providers", label: "供应商", icon: KeyRound, views: [{ to: "/providers/add", label: "添加供应商", icon: Plus }] },
-      { group: "模型", to: "/routing", label: "路由", icon: Activity },
       { group: "模型", to: "/groups", label: "路由组", icon: Grid2x2Plus },
+      { group: "模型", to: "/routing", label: "路由", icon: Activity },
       { group: "模型", to: "/gateway", label: "网关", icon: Server },
     ],
   },

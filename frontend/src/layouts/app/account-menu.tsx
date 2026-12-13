@@ -37,13 +37,26 @@ function Avatar({ name, className }: { name: string; className?: string }) {
   );
 }
 
-// AccountMenu is the account at the top bar's end: who is signed in, how
-// the page looks, the settings and signing out.
+// where the gateway answers, from its settings, and which magpie it is:
+// a green dot while the page can reach it
+function GatewayLine() {
+  const q = useSettings();
+  const addr = q.data?.gateway.replace(/^https?:\/\//, "") ?? "";
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-sub text-muted-foreground" title={q.data?.gateway}>
+      <span className={cn("size-1.5 shrink-0 rounded-full", q.isError ? "bg-destructive" : q.data ? "bg-success" : "bg-text-faint")} aria-hidden />
+      <span className="truncate">网关 {addr || "—"}{q.data?.version && ` · ${q.data.version}`}</span>
+    </span>
+  );
+}
+
+// AccountMenu is the account at the top bar's end: who is signed in and
+// where its gateway answers, how the page looks, the settings and signing
+// out.
 export function AccountMenu() {
   const { theme } = useAppearance();
   const saveLook = useLookSave();
   const settings = useSettingsDialog();
-  const version = useSettings().data?.version;
   const session = useQuery({ queryKey: sessionKey, queryFn: getSession });
   const user = session.data?.user ?? "";
   const out = useMutation({
@@ -66,7 +79,7 @@ export function AccountMenu() {
           <Avatar name={user} className="size-9 text-sm" />
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-semibold" title={user}>{user || "—"}</span>
-            <span className="truncate text-sub text-muted-foreground">{version ? `管理员 · ${version}` : "管理员"}</span>
+            <GatewayLine />
           </div>
         </div>
         <DropdownMenuSeparator />

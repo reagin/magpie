@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, ListFilter } from "lucide-react";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { Readout } from "@/components/readout";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
-import { usePeriod } from "@/hooks/use-period";
+import { periodHolding, usePeriod } from "@/hooks/use-period";
 import { useMoney } from "@/hooks/use-money";
 import { formatBytes, formatInt, formatMs, formatPct, formatTokens } from "@/utils/format";
 import { requestsHref } from "@/utils/links";
@@ -19,6 +19,7 @@ import { Allowances } from "./allowances";
 import { Breakdown } from "./breakdown";
 import { ModelPriceDialog } from "./model-price-dialog";
 import { UsageChart } from "./usage-chart";
+import { UsageHeatmap } from "./usage-heatmap";
 
 const nothing: Partial<Record<Period, string>> = { today: "今天没有调用", "last:24h": "这 24 小时没有调用", "7d": "这 7 天没有调用", "30d": "这 30 天没有调用", all: "还没有调用" };
 
@@ -56,11 +57,13 @@ function Summary({ u, period }: { u: UsageState; period: Period }) {
 }
 
 // UsagePage is the period's gateway calls: their figures, their trend by
-// kind, what each account has left, and the calls by agent, provider,
-// key, account or session beside them by model, where a model's price is
-// set and its calls forgotten.
+// kind, the year's days, what each account has left, and the calls by
+// agent, provider, key, account or session beside them by model, where a
+// model's price is set and its calls forgotten.
 export function UsagePage() {
   const [period, setPeriod] = usePeriod();
+  const navigate = useNavigate();
+  const openDay = (day: string) => navigate(requestsHref({ day, period: periodHolding(period, day) }));
   const [clearing, setClearing] = useState<Slice | "all" | null>(null);
   const [pricing, setPricing] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -101,12 +104,14 @@ export function UsagePage() {
       ) : !u?.calls ? (
         <>
           <List><RegionEmpty icon={BarChart3} title={nothing[period] ?? "这段时间没有调用"} className="py-10" /></List>
+          <UsageHeatmap onDay={openDay} />
           <Allowances />
         </>
       ) : (
         <>
           <Summary u={u} period={period} />
           <UsageChart u={u} />
+          <UsageHeatmap onDay={openDay} />
           <Allowances />
           <Breakdown u={u} period={period} onPrice={(s) => setPricing(s.model ?? s.id)} onClear={(s) => setClearing(s)} />
           <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useArrive } from "@/hooks/use-arrive";
 import { useGatewayKeyChange, useGatewayKeys } from "@/hooks/use-gateway-keys";
@@ -35,7 +36,7 @@ function value(k: GatewayKey, key: SortKey): string | number {
   }
 }
 
-function NameDialog({ open, title, initial, onClose, onSubmit }: { open: boolean; title: string; initial: string; onClose: () => void; onSubmit: (name: string) => void }) {
+function NameDialog({ open, title, note, initial, onClose, onSubmit }: { open: boolean; title: string; note: string; initial: string; onClose: () => void; onSubmit: (name: string) => void }) {
   const [name, setName] = useState(initial);
   // each opening starts from the name it is given; kept mounted, it folds away
   const [was, setWas] = useState(open);
@@ -46,13 +47,16 @@ function NameDialog({ open, title, initial, onClose, onSubmit }: { open: boolean
   const submit = (e: FormEvent) => { e.preventDefault(); onSubmit(name.trim()); };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="sr-only">网关密钥的名称</DialogDescription>
+            <DialogDescription>{note}</DialogDescription>
           </DialogHeader>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：笔记本上的 Claude Code" autoFocus aria-label="名称" />
+          <div className="grid grid-cols-[88px_1fr] items-center gap-3 py-2">
+            <Label htmlFor="key-name" className="text-muted-foreground">名称</Label>
+            <Input id="key-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：笔记本上的 Claude Code" autoFocus autoComplete="off" />
+          </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>取消</Button>
             <Button type="submit">保存</Button>
@@ -202,6 +206,7 @@ export function KeysPage() {
       <NameDialog
         open={!!naming}
         title={naming?.key ? "重命名网关密钥" : "添加网关密钥"}
+        note={naming?.key ? "名称只用来区分密钥，改名不影响在用的客户端。" : "每个客户端用一个密钥，用量按密钥分开统计。"}
         initial={naming?.key?.name ?? ""}
         onClose={() => setNaming(null)}
         onSubmit={(name) => {

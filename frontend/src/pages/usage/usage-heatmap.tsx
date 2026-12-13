@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getHeatmap, type Heatmap, type LedgerFilter } from "@/api/usage.api";
+import { getHeatmap, type Heatmap } from "@/api/usage.api";
 import { Segmented } from "@/components/segmented";
 import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
@@ -26,14 +26,13 @@ const parse = (s: string) => {
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const longDay = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 
-// UsageHeatmap is the last 53 weeks a day each, of the requests the
-// page's filter keeps (its day aside), a week to a column from Monday;
-// each day is shaded by its quarter among the days with calls. A day
-// opens its requests.
-export function UsageHeatmap({ filter, onDay }: { filter: LedgerFilter; onDay: (day: string) => void }) {
+// UsageHeatmap is every call of the last 53 weeks a day each, a week to
+// a column from Monday; each day is shaded by its quarter among the days
+// with calls. A day opens its requests.
+export function UsageHeatmap({ onDay }: { onDay: (day: string) => void }) {
   const money = useMoney();
   const [metric, setMetric] = useState<Metric>("tokens");
-  const q = useQuery({ queryKey: ["usage", "heatmap", filter], queryFn: ({ signal }) => getHeatmap(filter, signal), refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ["usage", "heatmap"], queryFn: ({ signal }) => getHeatmap({}, signal), refetchInterval: 60_000 });
   const h = q.data;
   const valueOf = (d: Day) => (metric === "tokens" ? d.tokens : metric === "calls" ? d.calls : d.cost);
   const fmt = (v: number) => (metric === "tokens" ? `${formatTokens(v)} token` : metric === "calls" ? `${formatInt(v)} 个请求` : money(v));

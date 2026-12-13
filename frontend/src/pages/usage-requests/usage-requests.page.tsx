@@ -2,12 +2,12 @@ import { useCallback, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Download } from "lucide-react";
-import { getRequests, requestsCSV, type Ledger, type LedgerFilter, type Period, type Share } from "@/api/usage.api";
+import { getRequests, requestsCSV, type Ledger, type LedgerFilter, type Share } from "@/api/usage.api";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
-import { rangeOf, usePeriod } from "@/hooks/use-period";
+import { periodHolding, usePeriod } from "@/hooks/use-period";
 import { PeriodPicker } from "@/components/period-picker";
 import { formatInt, formatTokens } from "@/utils/format";
 import { requestsParams } from "@/utils/links";
@@ -16,7 +16,6 @@ import { LedgerSummary } from "./ledger-summary";
 import { RequestsTable } from "./requests-table";
 import { SpeedTable } from "./speed-table";
 import { TrendChart, type Dim } from "./trend-chart";
-import { UsageHeatmap } from "./usage-heatmap";
 
 const pageSize = 100;
 
@@ -41,25 +40,14 @@ function totalsOf(l: Ledger) {
   ].filter(Boolean).join(" · ");
 }
 
-// whether a period holds a day; a day outside it is shown in the
-// shortest preset that holds it
-function holds(p: Period, day: string): boolean {
-  const r = rangeOf(p);
-  if (r) return day >= r[0] && day <= r[1];
-  const [y, m, d] = day.split("-").map(Number);
-  const now = new Date();
-  const ago = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(y, m - 1, d).getTime()) / 86_400_000);
-  return p === "all" || ago <= 0 || (p === "last:24h" && ago <= 1) || (p === "7d" && ago < 7) || (p === "30d" && ago < 30);
-}
-const presetFor = (day: string): Period => (["today", "7d", "30d"] as const).find((p) => holds(p, day)) ?? "all";
 
 // UsageRequestsPage is every call of a period the ledger keeps: what they
 // add up to, their trend by a dimension, the calls a page at a time
-// newest first, each model's speed, and the year's days. What it keeps is
-// all in the address (period, status and utils/links' parameters), so
-// every other page links here for a closer look, and every figure here
-// narrows it further; new calls come in every 5 seconds on the first page
-// while no row is open.
+// newest first, and each model's speed. What it keeps is all in the
+// address (period, status and utils/links' parameters), so every other
+// page links here for a closer look, and every figure here narrows it
+// further; new calls come in every 5 seconds on the first page while no
+// row is open.
 export function UsageRequestsPage() {
   const [period, setPeriod] = usePeriod();
   const [params, setParams] = useSearchParams();
@@ -85,7 +73,7 @@ export function UsageRequestsPage() {
   const set = useCallback((k: FilterKey | "status" | "offset", v: string | null) => setMany({ [k]: v }), [setMany]);
   // a day keeps its calls, in a period long enough to hold it
   const pickDay = (day: string) => {
-    setMany({ day, period: holds(period, day) ? period : presetFor(day) });
+    setMany({ day, period: periodHolding(period, day) });
   };
   // a series of the chart keeps its calls: a model at a provider is both
   const pickSeries = (dim: Dim, s: Share) => {
@@ -146,7 +134,6 @@ export function UsageRequestsPage() {
         </div>
       </div>
       {l && l.calls > 0 && <SpeedTable l={l} onPick={(model, provider) => setMany({ model, provider: provider ?? filter.provider ?? null })} />}
-      <UsageHeatmap filter={{ ...ledgerFilter, day: undefined }} onDay={pickDay} />
     </div>
   );
 }

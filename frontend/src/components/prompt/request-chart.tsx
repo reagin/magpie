@@ -54,13 +54,14 @@ export function RequestChart({ points, window, current }: { points: CtxPoint[]; 
   };
   if (!p) return null;
   const cached = p.cache_unknown ? null : (p.cache ?? 0) / Math.max(1, p.tokens);
+  // the head's reading; where the box is narrow it ends early and the
+  // pointer reads it whole
+  const line = `${at.format(new Date(p.time))} · ${formatTokens(p.tokens)}${window ? ` / ${formatTokens(window)}` : ""} token${cached !== null ? ` · 缓存读取 ${pct(cached)}` : ""}`;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-hairline px-2.5 text-2xs tabular-nums">
         <span className="shrink-0 whitespace-nowrap text-muted-foreground">第 {i + 1} / {points.length} 个请求</span>
-        <span className="truncate text-text-secondary">
-          {at.format(new Date(p.time))} · {formatTokens(p.tokens)}{window ? ` / ${formatTokens(window)}` : ""} token{cached !== null ? ` · 缓存读取 ${pct(cached)}` : ""}
-        </span>
+        <span className="truncate text-text-secondary" title={line}>{line}</span>
       </div>
       <ScrollArea viewportRef={box} className="flex min-h-0 flex-1 flex-col" viewportClassName="h-auto min-h-0 flex-1">
         <div

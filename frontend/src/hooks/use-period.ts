@@ -17,6 +17,22 @@ export function rangeOf(p: string): [string, string] | null {
   return b !== undefined && day.test(a) && day.test(b) ? (a <= b ? [a, b] : [b, a]) : null;
 }
 
+// whether a period holds a day
+function holds(p: Period, d: string): boolean {
+  const r = rangeOf(p);
+  if (r) return d >= r[0] && d <= r[1];
+  const [y, m, dd] = d.split("-").map(Number);
+  const now = new Date();
+  const ago = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(y, m - 1, dd).getTime()) / 86_400_000);
+  return p === "all" || ago <= 0 || (p === "last:24h" && ago <= 1) || (p === "7d" && ago < 7) || (p === "30d" && ago < 30);
+}
+
+// periodHolding is the period to show a day's calls in: p when it holds
+// the day, else the shortest preset that does
+export function periodHolding(p: Period, d: string): Period {
+  return holds(p, d) ? p : ((["today", "7d", "30d"] as const).find((x) => holds(x, d)) ?? "all");
+}
+
 const known = (p: string | null): p is Period => !!p && (periodItems.some((i) => i.value === p) || rangeOf(p) !== null);
 
 // usePeriod is the usage pages' period, kept in the address so the

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Boxes, Plus, Search } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { arrangeProviders, deleteProvider, deleteProviders, setProviderOn, type Provider } from "@/api/providers.api";
+import { getAllowances, getUsage } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
 import { RegionEmpty, RegionError } from "@/components/region-state";
@@ -16,6 +18,7 @@ import { AddPanel } from "./add-panel";
 import { ProviderEditor, blankProvider, type EditorProvider } from "./editor";
 import { PickBar, PickRow } from "./pick-bar";
 import { ProviderRow } from "./provider-row";
+import { ProvidersSummary } from "./providers-summary";
 import { useProviderChange, useProviders } from "./use-providers";
 
 // ProvidersPage shows either the providers added, or, at /providers/add,
@@ -42,6 +45,11 @@ export function ProvidersPage() {
   const removeAll = useProviderChange("移除供应商失败", deleteProviders);
 
   const providers = q.data?.providers ?? [];
+  // what each served today, and what its accounts have left
+  const usage = useQuery({ queryKey: ["usage", "summary", "today"], queryFn: ({ signal }) => getUsage("today", signal), refetchInterval: 30_000 });
+  const allowances = useQuery({ queryKey: ["usage", "allowances"], queryFn: ({ signal }) => getAllowances(signal), refetchInterval: 60_000 });
+  const todayOf = useMemo(() => new Map((usage.data?.providers ?? []).map((s) => [s.id, s])), [usage.data]);
+  const allowanceOf = (id: string) => (allowances.data ?? []).filter((a) => a.provider === id);
   const byID = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
   const ids = useMemo(() => providers.map((p) => p.id), [providers]);
   const arrive = useArrive(q.isSuccess ? ids : null);
@@ -89,6 +97,8 @@ export function ProvidersPage() {
       handle={handle}
       onOpen={() => setEditing({ id: p.id })}
       onToggle={(on) => toggle.mutate({ id: p.id, on })}
+      today={todayOf.get(p.id)}
+      allowances={allowanceOf(p.id)}
     />
   );
 
@@ -133,7 +143,8 @@ export function ProvidersPage() {
       </div>
       {/* the list's card fills the view under the toolbar whatever it holds,
           its rows scrolling inside it; the catalog scrolls the region */}
-      <div className={cn("flex min-h-0 flex-1 flex-col px-4 pb-4", (adding || !q.isSuccess) && "gap-2 overflow-y-auto overscroll-contain")}>
+      <div className={cn("flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4", (adding || !q.isSuccess) && "gap-2 overflow-y-auto overscroll-contain")}>
+        {!adding && q.isSuccess && providers.length > 0 && <ProvidersSummary providers={providers} usage={usage.data} allowances={allowances.data ?? []} />}
         {q.isPending ? (
           <ListSkeleton className={fill} />
         ) : q.isError ? (

@@ -1,0 +1,38 @@
+import type { Provider } from "@/api/providers.api";
+import type { Allowance, UsageState } from "@/api/usage.api";
+import { Readout } from "@/components/readout";
+import { useMoney } from "@/hooks/use-money";
+import { formatInt, formatPct, formatTokens } from "@/utils/format";
+import { issuesOf } from "./provider-facts";
+
+// ProvidersSummary is the providers at a glance: how many serve, what
+// they served and cost today, the fullest allowance window, and how many
+// need a look.
+export function ProvidersSummary({ providers, usage, allowances }: { providers: Provider[]; usage?: UsageState; allowances: Allowance[] }) {
+  const money = useMoney();
+  const on = providers.filter((p) => !p.off);
+  const ready = on.filter((p) => p.ready).length;
+  const fullest = allowances
+    .flatMap((a) => a.windows.filter((w) => !w.text && !w.unlimited && !w.notReadSince).map((w) => ({ a, w })))
+    .sort((x, y) => y.w.used - x.w.used)[0];
+  const troubled = providers.filter((p) => issuesOf(p).length > 0);
+  const failRate = usage?.calls ? usage.errors / usage.calls : 0;
+  return (
+    <div className="@container shrink-0 overflow-hidden rounded-card border bg-card">
+      <div className="grid grid-cols-2 gap-px bg-hairline *:bg-card @xl:grid-cols-3 @5xl:grid-cols-6">
+        <Readout value={`${formatInt(ready)} / ${formatInt(providers.length)}`} label="可用供应商" sub={on.length < providers.length ? `${formatInt(providers.length - on.length)} 个已关闭` : "全部开启"} />
+        <Readout value={formatInt(usage?.calls ?? 0)} label="今天调用" tone={failRate >= 0.2 ? "bad" : failRate >= 0.05 ? "warn" : undefined} sub={usage?.errors ? `${formatInt(usage.errors)} 次失败` : "没有失败"} />
+        <Readout value={formatTokens((usage?.input ?? 0) + (usage?.output ?? 0))} label="今天 TOKEN" sub={usage ? `缓存读取 ${formatTokens(usage.cache_read)}` : ""} />
+        <Readout value={usage && (usage.cost || !usage.unpriced) ? money(usage.cost) : "—"} label="今天费用" sub={usage?.unpriced ? `${formatInt(usage.unpriced)} 次未计价` : "全部已计价"} />
+        <Readout
+          value={fullest ? formatPct(fullest.w.used / 100) : "—"}
+          label="最紧的额度"
+          meter={fullest ? fullest.w.used / 100 : null}
+          used
+          sub={fullest ? `${fullest.a.name} · ${fullest.w.name}` : "没有账号报告额度"}
+        />
+        <Readout value={formatInt(troubled.length)} label="需要处理" tone={troubled.length ? "warn" : undefined} sub={troubled.length ? `${troubled[0].name}：${issuesOf(troubled[0])[0]}` : "都正常"} />
+      </div>
+    </div>
+  );
+}

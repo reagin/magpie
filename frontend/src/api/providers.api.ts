@@ -20,7 +20,13 @@ export type ProviderModel = {
   images?: boolean;
   inputs?: string[];
 };
-export type ProviderKeyInfo = { id: string; name?: string; masked: string; active: boolean; on: boolean; offUntil?: string };
+// KeyRest is a key's or account's rest after a failure: why, the status
+// that said so, and until when (provider.KeyRest)
+export type KeyRest = { why: string; status: number; until: string; key?: string; model?: string };
+export type ProviderKeyInfo = { id: string; name?: string; masked: string; active: boolean; on: boolean; offUntil?: string; rest?: KeyRest; rests?: KeyRest[] };
+// Budget is what a provider of keys may spend in a period, what the
+// gateway counted spent of it, and when it renews; held once spent
+export type Budget = { usd: number; period: string; spent: number; reset: string; held?: boolean; unknown?: boolean };
 // Login is a subscription's account as magpie keeps it (provider.Login)
 export type Login = {
   agent: string;
@@ -73,6 +79,15 @@ export type Provider = {
   listError?: string;
   // its image models, offered apart from the chat ones
   drawIds?: string[];
+  // how it bills as taken: plan, payg or mixed
+  billingKind?: string;
+  // what it bills at now against its list price, 0 for 1×
+  rateNow?: number;
+  budgets?: Budget[];
+  // a saved proxy it chooses that this computer does not have
+  proxyGone?: string;
+  // its accounts' rests in force, by user
+  accountRests?: Record<string, KeyRest[]>;
 };
 
 export type PresetKind = "vendor" | "relay" | "local" | "remote";

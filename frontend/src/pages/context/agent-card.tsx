@@ -1,9 +1,14 @@
 import type { ReactElement } from "react";
+import { Link } from "react-router";
+import { ListFilter } from "lucide-react";
 import type { CtxAgent } from "@/api/context.api";
+import type { Period } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "cn";
 import { formatTokens } from "@/utils/format";
+import { requestsHref } from "@/utils/links";
 import { grade, partColor, partName, parts, pct, scoreName, scoreNote, tagOf } from "./parts";
 
 export type Who = { name: string; icon?: string };
@@ -50,7 +55,7 @@ export function ShareBar({ shares, className }: { shares: Record<string, number>
 // AgentCard is how an agent uses its context windows over the range: its
 // score and what makes it, the tags its prompts earn, its readings and
 // what its prompts hold, and the models it used.
-export function AgentCard({ a, who }: { a: CtxAgent; who: Who }) {
+export function AgentCard({ a, who, period }: { a: CtxAgent; who: Who; period: Period }) {
   const g = grade(a.score);
   const sub = [
     ...(a.clients?.length ? [a.clients.slice(0, 3).join("、") + (a.clients.length > 3 ? ` +${a.clients.length - 3}` : "")] : []),
@@ -73,6 +78,14 @@ export function AgentCard({ a, who }: { a: CtxAgent; who: Who }) {
           <div className="truncate text-sm font-semibold">{who.name}</div>
           <div className="truncate text-sub text-muted-foreground" title={a.clients?.length ? `请求的 User-Agent 只写了 HTTP 库或 SDK、没有写是哪个 agent：${a.clients.join("、")}` : undefined}>{sub}</div>
         </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="icon-sm" asChild>
+              <Link to={requestsHref({ period, agent: a.agent })} aria-label={`查看 ${who.name} 的请求`}><ListFilter /></Link>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>查看它的请求</TooltipContent>
+        </Tooltip>
         <span className={cn("text-xs font-medium", tone[g.tone])}>{g.word}</span>
         <Ring score={a.score} />
       </div>

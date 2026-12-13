@@ -5,12 +5,16 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
+  // body is the answer as the server wrote it, for an endpoint whose
+  // failure says more than its message
+  readonly body?: unknown;
 
-  constructor(status: number, message: string, code?: string) {
+  constructor(status: number, message: string, code?: string, body?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.body = body;
   }
 }
 
@@ -37,7 +41,7 @@ async function send<T>(path: string, init: RequestInit, query?: Query): Promise<
       (typeof body === "string" && body.trim()) ||
       res.statusText;
     const code = "code" in obj && typeof obj.code === "string" ? obj.code : undefined;
-    throw new ApiError(res.status, message, code);
+    throw new ApiError(res.status, message, code, body);
   }
   return body as T;
 }

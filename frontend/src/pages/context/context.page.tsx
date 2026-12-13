@@ -16,6 +16,8 @@ const ranges: { value: Days; label: string }[] = [
   { value: "30", label: "30 天" },
 ];
 const kept = "magpie.ctxDays";
+// the Requests page's period for each range
+const periodOf = { "1": "today", "7": "7d", "30": "30d" } as const;
 
 // ContextPage is how the agents use their context windows, as the gateway
 // read their prompts over the range: each agent's score, tags and what its
@@ -61,7 +63,7 @@ export function ContextPage() {
           <section className="@container flex flex-col gap-1.5">
             <SectionLabel>AGENT</SectionLabel>
             <div className="grid grid-cols-1 gap-3 @3xl:grid-cols-2 @6xl:grid-cols-3">
-              {c.agents.map((a) => <AgentCard key={a.agent} a={a} who={whoOf(a.agent)} />)}
+              {c.agents.map((a) => <AgentCard key={a.agent} a={a} who={whoOf(a.agent)} period={periodOf[days]} />)}
             </div>
           </section>
           <section className="flex flex-col gap-1.5">

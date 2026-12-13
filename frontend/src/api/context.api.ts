@@ -1,4 +1,4 @@
-import { get } from "./client";
+import { ApiError, get } from "./client";
 
 // PromptItem is one thing a part of a prompt holds (gateway.PromptItem): a
 // file, a tool, a turn; n how many it gathers
@@ -68,4 +68,36 @@ export const contextKey = ["context"];
 
 export function getContext(days: number, signal?: AbortSignal): Promise<ContextState> {
   return get<ContextState>("context", { days }, signal);
+}
+
+// PromptPiece is a piece of a prompt's item (gateway.PromptPiece): a
+// message by its role, a tool called or defined, an image, or a sealed
+// piece only its size is known of
+export type PromptPiece = { role?: string; name?: string; text?: string; size?: number; src?: string };
+export type PromptEntry = PromptItem & { pieces?: PromptPiece[] };
+
+// PromptText is a part of a request's prompt, item by item; the one item
+// asked for carries its pieces
+export type PromptText = { id: number; kind: string; items: PromptEntry[]; kept: number; from?: string };
+
+// PromptReply is the reply to a request, in pieces; cut when only its
+// start was kept
+export type PromptReply = { id: number; pieces: PromptPiece[]; cut?: boolean; from: string };
+
+// a request's text is read from the gateway while it keeps the request,
+// else from the archive of the day it was made
+export function getPromptText(id: number, kind: string, item: number | undefined, day: string, signal?: AbortSignal) {
+  return get<PromptText>("context/text", { id, kind, item, day }, signal);
+}
+
+export function getReply(id: number, day: string, signal?: AbortSignal) {
+  return get<PromptReply>("context/reply", { id, day }, signal);
+}
+
+// goneOf is why a request's text can't be read, as the server says it
+// (hidden, off, missing, cut, unread); "" for any other failure
+export function goneOf(err: unknown): string {
+  if (!(err instanceof ApiError) || err.status !== 404) return "";
+  const b = err.body;
+  return typeof b === "object" && b && "archive" in b && typeof b.archive === "string" ? b.archive : "";
 }

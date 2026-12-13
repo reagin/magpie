@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"html"
 	"math"
@@ -17,7 +18,7 @@ import (
 // theme draws the accent as dark or light as its text needs, and tints
 // its grounds with a breath of the accent's hue. The colours are worked
 // out here, where the page's first paint is served, so it never shows
-// magpie's own indigo before the user's.
+// magpie's own graphite before the user's.
 
 // appearance is the look as the page reads it, before signing in too:
 // the theme, the accent and the stylesheet that draws it ("" for
@@ -28,12 +29,18 @@ type appearance struct {
 	CSS    string `json:"css"`
 }
 
+// defaultAccent is the accent without one of the user's: graphite, worked
+// out as a colour picked is, so the default shows just what picking it
+// would (globals.css keeps the same colours for a page drawn before).
+const defaultAccent = "#52525b"
+
 func appearanceOf(s settings.Settings) appearance {
 	a := appearance{Theme: s.Theme, Accent: s.Accent}
 	if a.Theme != "light" && a.Theme != "dark" {
 		a.Theme = "system"
 	}
-	if c, ok := parseHex(s.Accent); ok {
+	accent := cmp.Or(s.Accent, defaultAccent)
+	if c, ok := parseHex(accent); ok {
 		light := accentVars(c, false) + ";" + tintVars(c, lightSurfaces, false)
 		dark := accentVars(c, true) + ";" + tintVars(c, darkSurfaces, true) + ";" + popVar(c)
 		// above the page's own :root and .dark (globals.css) whatever
@@ -157,13 +164,12 @@ func inkOn(c, toward rgb, against ...rgb) rgb {
 // accentVars are the theme's --accent, its soft fill, the text on it, the
 // selection, --mark and --mark-fill, from c. --mark is the ink of what is
 // chosen (the open page's sidebar icon, a switch's or tab's chosen
-// option), magpie's own text colour without an accent of the user's, as a
-// Mac's Graphite: without it a colour picked showed nowhere on Settings,
-// nor on most pages (CHENGJIAHEGOXIS on X, 「选中任意强调色没反应」).
-// --mark-fill is the ground under it, a segmented control's thumb or a
-// chosen tab's, tinted with the colour: a grey thumb under a coloured word
-// still read as grey in the dark theme (「主题深色依然还是灰色」). It is
-// unset without an accent, so each keeps its own grey there.
+// option): without it a colour picked showed nowhere on Settings, nor on
+// most pages (CHENGJIAHEGOXIS on X, 「选中任意强调色没反应」). --mark-fill
+// is the ground under it, a segmented control's thumb or a chosen tab's,
+// tinted with the colour: a grey thumb under a coloured word still read as
+// grey in the dark theme (「主题深色依然还是灰色」). The default accent
+// takes them as any other does, so it never looks like another one.
 func accentVars(c rgb, dark bool) string {
 	a := accentOn(c, dark)
 	fg := white

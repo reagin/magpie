@@ -27,8 +27,10 @@
   --muted: var(--pill);
   --muted-foreground: #85858d;
   --text-faint: #b9b9c2;
-  --primary: #4f46e5;
-  --primary-soft: #eeedfd;
+  /* the default accent, graphite, as internal/admin/appearance.go works
+     it out for #52525b, the same as picking it */
+  --primary: #52525b;
+  --primary-soft: #efeff0;
   --primary-foreground: #ffffff;
   /* the tinted primary action's border, from the accent in either theme
      and from one the user picks (internal/admin/appearance.go) */
@@ -36,11 +38,11 @@
   --secondary: var(--pill);
   --secondary-foreground: var(--foreground);
   /* the ink of what is chosen (a switch turned on, the current option and
-     page) and the thumb under it: the text's own until an accent of the
-     user's tints them (internal/admin/appearance.go) */
-  --mark: var(--foreground);
-  --mark-fill: var(--thumb);
-  --selection: #ecebfb;
+     page) and the thumb under it, from the accent as its other colours
+     are (internal/admin/appearance.go) */
+  --mark: #52525b;
+  --mark-fill: #eaeaeb;
+  --selection: #ececed;
   --accent: var(--pill);
   --accent-foreground: var(--foreground);
   --success: #189a58;
@@ -83,10 +85,12 @@
   --ctl: #a1a1aa;
   --muted-foreground: #9c9ca6;
   --text-faint: #90909a;
-  --primary: #a5b4fc;
-  --primary-soft: #2b2c47;
-  --primary-foreground: #14142a;
-  --selection: #33345a;
+  --primary: #89898f;
+  --primary-soft: #29292e;
+  --primary-foreground: #14141a;
+  --selection: #303035;
+  --mark: #c1c1c4;
+  --mark-fill: #4e4e54;
   --success: #6fd99b;
   --success-soft: #1e3a2b;
   --warning: #f2b544;

@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
-import { accents } from "@/api/appearance.api";
+import { accents, defaultAccent } from "@/api/appearance.api";
 import { cn } from "cn";
 
-// AccentPicker is the accent's dots as magpie's window offered them, and
-// a colour of the user's own: the ring marks the one in use.
+// AccentPicker is the accent's dots, magpie's own graphite first, and a
+// colour of the user's own: the ring marks the one in use. Graphite saved
+// as its colour is the default's dot, being the same look.
 export function AccentPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   // the colour being picked shows on its dot, and is saved once the
   // picker closes rather than at every step of the drag
   const [picking, setPicking] = useState<string | null>(null);
   useEffect(() => setPicking(null), [value]);
   const custom = picking ?? value;
-  const own = !!custom && !accents.some((a) => a.value === custom);
+  const isOn = (a: string, v: string) => a === v || (!a && v.toLowerCase() === defaultAccent);
+  const own = !!custom && !accents.some((a) => isOn(a.value, custom));
   const dot = "relative flex size-[18px] cursor-pointer items-center justify-center rounded-full outline-none ring-offset-2 ring-offset-card transition-shadow focus-visible:ring-2 focus-visible:ring-primary";
   return (
     <div role="radiogroup" aria-label="强调色" className="flex items-center gap-2">
@@ -20,10 +22,10 @@ export function AccentPicker({ value, onChange }: { value: string; onChange: (v:
           key={a.label}
           type="button"
           role="radio"
-          aria-checked={a.value === value}
+          aria-checked={isOn(a.value, value)}
           aria-label={a.label}
           title={a.label}
-          className={cn(dot, a.value === value && "ring-2 ring-[color:var(--swatch)]")}
+          className={cn(dot, isOn(a.value, value) && "ring-2 ring-primary")}
           style={{ background: a.color, "--swatch": a.color } as React.CSSProperties}
           onClick={() => onChange(a.value)}
         />
@@ -38,7 +40,7 @@ export function AccentPicker({ value, onChange }: { value: string; onChange: (v:
           type="color"
           aria-label="自定义颜色"
           className="absolute inset-0 cursor-pointer opacity-0"
-          value={own ? custom : "#4f46e5"}
+          value={own ? custom : defaultAccent}
           onChange={(e) => setPicking(e.target.value)}
           onBlur={() => picking && picking !== value && onChange(picking)}
         />

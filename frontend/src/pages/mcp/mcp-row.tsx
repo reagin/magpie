@@ -33,10 +33,16 @@ function healthText(h: MCPHealth): string {
   return why[h.why ?? ""] ?? "出错";
 }
 
-// where it is reached: the command it runs, or its address
-function sub(s: MCPServer): string {
+// where it is reached: the command it runs, or its address, after its note
+export function serverSub(s: MCPServer): string {
   const where = s.transport === "stdio" ? [s.command, ...(s.args ?? [])].join(" ") : (s.url ?? "");
   return s.note ? `${s.note} · ${where}` : where;
+}
+
+// ServerIcon is how it is reached: a command or an address
+export function ServerIcon({ s }: { s: MCPServer }) {
+  const Icon = s.transport === "stdio" ? Terminal : Globe;
+  return <span className="flex size-[22px] items-center justify-center text-muted-foreground"><Icon className="size-4" /></span>;
 }
 
 type Props = {
@@ -79,20 +85,19 @@ export function MCPRow({ server: s, handle, activity: act, period, open, onOpen,
     },
     onError: (e) => toast.error("无法开始登录", { description: e.message }),
   });
-  const Icon = s.transport === "stdio" ? Terminal : Globe;
   // its tools: those checking listed, else those called or turned off,
   // each turned off kept so it can be turned back on
   const off = new Set(s.disabledTools ?? []);
   const listed = health?.toolList ?? act?.tools.map((t) => ({ name: t.name, description: undefined as string | undefined })) ?? [];
   const tools = [...listed, ...[...off].filter((n) => !listed.some((t) => t.name === n)).map((name) => ({ name, description: undefined as string | undefined }))];
-  const icon = <span className="flex size-[22px] items-center justify-center text-muted-foreground"><Icon className="size-4" /></span>;
+  const icon = <ServerIcon s={s} />;
   return (
     <div>
       <ListRow
         icon={handle ? handle(icon) : icon}
         name={<span className={s.off ? "text-muted-foreground" : ""}>{s.name}</span>}
         nameAside={<Tag>{s.transport === "stdio" ? "命令" : s.transport.toUpperCase()}</Tag>}
-        sub={<span className="font-mono">{sub(s)}</span>}
+        sub={<span className="font-mono">{serverSub(s)}</span>}
         open={open}
         onOpen={onOpen}
         end={

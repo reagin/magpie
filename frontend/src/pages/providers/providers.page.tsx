@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Boxes, Plus, Search } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router";
@@ -8,18 +8,27 @@ import { arrangeProviders, deleteProvider, deleteProviders, setProviderOn, type 
 import { getAllowances, getUsage } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
+import { PickBar, PickRow } from "@/components/pick-bar";
+import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { SortableList, type Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useArrive } from "@/hooks/use-arrive";
+import { usePicking } from "@/hooks/use-picking";
 import { AddPanel } from "./add-panel";
 import { ProviderEditor, blankProvider, type EditorProvider } from "./editor";
-import { PickBar, PickRow } from "./pick-bar";
 import { ProviderRow } from "./provider-row";
 import { ProvidersSummary } from "./providers-summary";
 import { useProviderChange, useProviders } from "./use-providers";
+
+// a provider's second line while picking: its account or host, and its models
+function pickSub(p: Provider) {
+  const n = p.models.filter((m) => m.on).length;
+  const draws = p.drawIds?.length ?? 0;
+  return [p.account?.user ?? p.host, n ? `${n} 个模型` : draws ? `${draws} 个图像模型` : ""].filter(Boolean).join(" · ");
+}
 
 // ProvidersPage shows either the providers added, or, at /providers/add,
 // those to add from; its toolbar follows the view shown
@@ -34,9 +43,6 @@ export function ProvidersPage() {
   // editing: a provider's editor, a copy of it (Duplicate), or a new custom one
   const [editing, setEditing] = useState<{ id: string; mode?: "copy" | "new" } | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
-  // Select: the providers picked to remove together, null while not picking
-  const [picked, setPicked] = useState<Set<string> | null>(null);
-  const [lastPick, setLastPick] = useState<string | null>(null);
   const [removingPicked, setRemovingPicked] = useState(false);
 
   const arrange = useProviderChange<string[]>("调整顺序失败", arrangeProviders);
@@ -58,26 +64,8 @@ export function ProvidersPage() {
 
   // the rows shown, in the page's order: a search hides some
   const shown = (filtered ?? providers).map((p) => p.id);
-  const pick = (ids: string[], on: boolean) => setPicked((s) => {
-    const next = new Set(s);
-    for (const id of ids) if (on) next.add(id); else next.delete(id);
-    return next;
-  });
-  const pickRow = (id: string, range: boolean) => {
-    if (!picked) return;
-    const on = !picked.has(id);
-    const i = shown.indexOf(id), j = range && lastPick ? shown.indexOf(lastPick) : -1;
-    pick(i >= 0 && j >= 0 ? shown.slice(Math.min(i, j), Math.max(i, j) + 1) : [id], on);
-    setLastPick(id);
-  };
-  const endPicking = () => { setPicked(null); setLastPick(null); };
-  // a provider gone is no longer picked; Escape ends picking
-  useEffect(() => {
-    if (!picked) return;
-    const end = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !removingPicked) { e.preventDefault(); endPicking(); } };
-    addEventListener("keydown", end);
-    return () => removeEventListener("keydown", end);
-  }, [picked, removingPicked]);
+  // Select: the providers picked to remove together
+  const { picked, pick, pickRow, start: startPicking, end: endPicking, keep } = usePicking(shown, removingPicked);
   const pickedList = picked ? providers.filter((p) => picked.has(p.id)) : [];
 
   const openAdding = () => {
@@ -90,7 +78,7 @@ export function ProvidersPage() {
   if (view && !adding) return <Navigate to="/providers" replace />;
 
   const row = (p: Provider, handle?: Handle) => picked ? (
-    <PickRow p={p} picked={picked.has(p.id)} onPick={(range) => pickRow(p.id, range)} />
+    <PickRow icon={<ProviderIcon name={p.icon} className="size-[22px]" />} name={p.name || p.id} sub={pickSub(p)} picked={picked.has(p.id)} onPick={(range) => pickRow(p.id, range)} />
   ) : (
     <ProviderRow
       provider={p}
@@ -126,13 +114,13 @@ export function ProvidersPage() {
                 the search where it was, the two halves of a phone's row */}
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {picked ? (
-                <PickBar shown={shown} picked={picked} onPick={pick} onRemove={() => setRemovingPicked(true)} onDone={endPicking} />
+                <PickBar shown={shown} picked={picked} noun="供应商" action="移除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
               ) : (
                 <>
                   <Button variant="ghost" onClick={openAdding}><Plus />添加供应商</Button>
                   <span className="flex-1" />
                   {providers.length > 0 && (
-                    <Button variant="ghost" title="勾选供应商，一起移除" onClick={() => setPicked(new Set())}>选择</Button>
+                    <Button variant="ghost" title="勾选供应商，一起移除" onClick={startPicking}>选择</Button>
                   )}
                 </>
               )}
@@ -194,7 +182,7 @@ export function ProvidersPage() {
               const removed = gone.filter((p) => !left.some((u) => u.id === p.id));
               const ok = removed.length === 1 ? `已移除 ${removed[0].name}` : `已移除 ${removed.length} 个供应商`;
               if (left.length) {
-                setPicked(new Set(left.map((u) => u.id)));
+                keep(left.map((u) => u.id));
                 toast.warning(ok, { description: `${gone.find((p) => p.id === left[0].id)?.name ?? left[0].id} 未能删除：${left[0].error}` });
               } else {
                 endPicking();

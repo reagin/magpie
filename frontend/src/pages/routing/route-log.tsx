@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { X } from "lucide-react";
 import type { TraceRoute, Try } from "@/api/trace.api";
@@ -5,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { dayOf, requestsHref } from "@/utils/links";
 import { TimeBar, type TimePart } from "@/components/time-bar";
+import { CallDialog } from "./call-dialog";
 import { askedWhy, firstWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -38,10 +40,12 @@ function requestsOfRoute(r: TraceRoute) {
 // asked, why the first went first, what each try answered and where its
 // time went.
 export function RouteLog({ route: r, pinned, onLive }: { route: TraceRoute; pinned: boolean; onLive: () => void }) {
+  const [reading, setReading] = useState<number | null>(null);
   return (
     <div className="mt-2.5 border-t pt-2.5">
       <div className="flex min-h-7 flex-wrap items-center gap-x-1 text-xs font-semibold">
         <span className="mr-auto">{clock.format(new Date(r.time))} 的请求是怎么路由的</span>
+        {r.done && <Button variant="ghost" size="sm" onClick={() => setReading(r.id)}>查看原文</Button>}
         <Button variant="ghost" size="sm" asChild>
           <Link to={requestsOfRoute(r)}>查看请求</Link>
         </Button>
@@ -56,6 +60,7 @@ export function RouteLog({ route: r, pinned, onLive }: { route: TraceRoute; pinn
           </li>
         ))}
       </ol>
+      <CallDialog route={reading} title={`${clock.format(new Date(r.time))} 的请求 · ${r.model}`} onOpenChange={(o) => !o && setReading(null)} />
     </div>
   );
 }

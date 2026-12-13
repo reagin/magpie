@@ -1,11 +1,12 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { Activity, X } from "lucide-react";
 import type { TraceRoute } from "@/api/trace.api";
-import { List, SectionLabel } from "@/components/list";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty } from "@/components/region-state";
+import { Input } from "@/components/ui/input";
+import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
-import { formatMs, formatTokens } from "@/utils/format";
+import { formatInt, formatMs, formatTokens } from "@/utils/format";
 import type { Arrive } from "@/hooks/use-arrive";
 import { failWord, hitPct, promptOf, seatOf, stateOf, who } from "./explain";
 
@@ -23,8 +24,8 @@ function endOf(r: TraceRoute): { said: string; icon?: string } {
 }
 
 // what a request's row says at its end: how many tries, how long, its
-// first token, tokens and cache hits
-function metaOf(r: TraceRoute): string {
+// first token and speed, tokens, cache hits and cost
+function metaOf(r: TraceRoute, money: (usd: number) => string): string {
   const out: string[] = [];
   if (r.tries.length > 1) out.push(`${r.tries.length} 次尝试`);
   if (!r.done) return out.join(" · ");
@@ -32,18 +33,29 @@ function metaOf(r: TraceRoute): string {
   if (r.ms) out.push(formatMs(r.ms));
   if (st === "ok") {
     const first = r.tries.at(-1)?.ttft;
-    if (first) out.push(`首字耗时 ${formatMs(first)}`);
+    if (first) out.push(`首字 ${formatMs(first)}`);
+    if (first && r.out && r.ms && r.ms > first) out.push(`${Math.round((r.out * 1000) / (r.ms - first))} tok/s`);
     if (r.tokens) out.push(`${formatTokens(r.tokens)} token`);
     const { prompt, read } = promptOf(r);
     if (prompt) out.push(`缓存 ${hitPct(read / prompt)}`);
+    if (r.priced && r.cost) out.push(money(r.cost));
   }
   return out.join(" · ");
 }
 
-// RequestList is every request the gateway keeps, newest first: a row
-// picks its request into the stage, the picked one again goes back to
-// live. The list is one Tab stop, moved through with the arrow keys.
-export function RequestList({ routes, picked, onPick, arrive }: { routes: TraceRoute[]; picked: number | null; onPick: (id: number | null) => void; arrive: Arrive }) {
+// the words a request is found by: its model, agent, key, client and
+// the ones weighed for it
+const wordsOf = (r: TraceRoute) => [r.model, r.served, r.agentName, r.callerKeyName, r.clientName, r.provider, ...r.order.map(who)].filter(Boolean).join(" ").toLowerCase();
+
+// RequestList is every request the gateway keeps, or a past day's,
+// newest first, narrowed by what is typed: a row picks its request into
+// the stage, the picked one again goes back. The list is one Tab stop,
+// moved through with the arrow keys.
+export function RequestList({ routes: all, picked, onPick, arrive, aside }: { routes: TraceRoute[]; picked: number | null; onPick: (id: number | null) => void; arrive: Arrive; aside: string }) {
+  const money = useMoney();
+  const [q, setQ] = useState("");
+  const words = q.trim().toLowerCase();
+  const routes = words ? all.filter((r) => wordsOf(r).includes(words)) : all;
   const box = useRef<HTMLDivElement>(null);
   const focusable = picked !== null && routes.some((r) => r.id === picked) ? picked : routes[0]?.id;
   const move = (e: KeyboardEvent) => {
@@ -55,17 +67,35 @@ export function RequestList({ routes, picked, onPick, arrive }: { routes: TraceR
     rows[Math.max(0, Math.min(rows.length - 1, to))]?.focus();
   };
   return (
-    <section className="flex flex-col gap-1.5">
-      <SectionLabel aside={<span className="text-sub text-muted-foreground tabular-nums">网关保留的最近 {routes.length} 个</span>}>请求</SectionLabel>
-      <List>
+    <section className="flex flex-col overflow-hidden rounded-card border bg-card">
+      <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
+        <span className="text-sm font-semibold">请求</span>
+        <span className="truncate text-2xs text-text-faint tabular-nums">{words ? `${formatInt(routes.length)} / ${formatInt(all.length)} 个` : aside}</span>
+        <span className="flex-1" />
+        <Input
+          type="search"
+          className="w-[200px] max-sm:w-36"
+          placeholder="查找模型、Agent、账号"
+          aria-label="查找请求"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && q) {
+              e.preventDefault();
+              setQ("");
+            }
+          }}
+        />
+      </div>
+      <div>
         {routes.length === 0 ? (
-          <RegionEmpty icon={Activity} title="还没有请求经过网关" className="py-10" />
+          <RegionEmpty icon={Activity} title={words ? "没有符合的请求" : "还没有请求经过网关"} className="py-10" />
         ) : (
           <div ref={box} className="flex max-h-[420px] flex-col overflow-y-auto p-1" onKeyDown={move}>
             {routes.map((r) => {
               const st = stateOf(r);
               const end = endOf(r);
-              const meta = metaOf(r);
+              const meta = metaOf(r, money);
               const on = r.id === picked;
               return (
                 <button
@@ -101,7 +131,7 @@ export function RequestList({ routes, picked, onPick, arrive }: { routes: TraceR
             })}
           </div>
         )}
-      </List>
+      </div>
     </section>
   );
 }

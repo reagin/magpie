@@ -1,4 +1,4 @@
-import { get } from "./client";
+import { get, post } from "./client";
 
 // Rest is how long an account or key sits out after a failure, and what
 // said so (gateway.Rest).
@@ -18,6 +18,23 @@ export type Weighed = {
   routing: string;
   fallback?: boolean;
   rest?: Rest;
+  // what the routing weighed it by: known says the vendor told what is
+  // left, used the percent of it used, pace the percent a hour it can
+  // spend until due; tokens it served lately; its first token's ms and
+  // speed lately; its model's price there now (USD a million tokens);
+  // free that it costs nothing, expires when a free one's quota is lost
+  known?: boolean;
+  used?: number;
+  pace?: number;
+  due?: string;
+  tokens?: number;
+  lateTtft?: number;
+  lateTps?: number;
+  price?: { input: number; output: number; cacheRead?: number; peak?: boolean };
+  free?: boolean;
+  expires?: string;
+  balance?: number;
+  unit?: string;
 };
 
 // TryNet is where a try's time went up to its reply's first byte, in ms
@@ -103,6 +120,41 @@ export type Trace = {
 // (up to 25s) when wait is set and nothing changed yet
 export function getTrace(after: number, wait: boolean, signal?: AbortSignal) {
   return get<Trace>("gateway/trace", { after, wait: wait ? 1 : undefined }, signal);
+}
+
+// Tally is what one account or key did today (gateway.Tally): tried and
+// answered, its failures by kind, its last answer (ms) and how its
+// latest try left it
+export type Tally = { id: string; provider: string; name?: string; icon?: string; who?: string; user?: string; kind: string; model?: string; tried: number; ok: number; fails?: Record<string, number>; last?: number; models?: string[]; rest?: Rest };
+
+// History is the days the gateway kept routes of, and a day's routes;
+// with no day, today's tallies instead
+export type History = { days: { day: string; requests: number }[]; routes: TraceRoute[] | null; cut: boolean; tallies?: Record<string, Tally> };
+
+export function getHistory(day: string | undefined, signal?: AbortSignal) {
+  return get<History>("gateway/history", { day }, signal);
+}
+
+// unrest lets a resting account or key be asked again now
+export function unrest(key: string) {
+  return post<{ lifted: boolean }>("gateway/unrest", { key });
+}
+
+type Headers = Record<string, string[]>;
+// Call is a request's text as the gateway kept it: the agent's request
+// and the reply, cut when long, and the headers both ways, masked;
+// hidden when keeping request text is off
+export type Call = {
+  hidden?: boolean;
+  requestBody?: string;
+  responseBody?: string;
+  requestTruncated?: boolean;
+  responseTruncated?: boolean;
+  headers?: { request?: Headers; response?: Headers; upstream?: { method: string; url: string; status?: number; ms?: number; proto?: string; request?: Headers; response?: Headers }[] };
+};
+
+export function getCall(route: number, signal?: AbortSignal) {
+  return get<Call>("gateway/call", { route }, signal);
 }
 
 // getRoute reads one route: from the gateway while it holds it, else from

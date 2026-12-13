@@ -88,6 +88,32 @@ function noneWhy(r: TraceRoute) {
   return `没有谁能处理 ${r.model}。`;
 }
 
+const hm = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const pct = (n: number) => `${Math.round(n)}%`;
+const usd = (n: number) => `$${n < 1 ? n.toFixed(2) : Number(n.toFixed(2))}`;
+
+// seatFacts is what the routing weighed one by, in a few words: how much
+// of its allowance is used or its balance, what it can spend a hour,
+// how fast it answered lately, the tokens it served, its price or that
+// it is free
+export function seatFacts(w: Weighed): string {
+  const out: string[] = [];
+  if (w.balance !== undefined) out.push(`余额 ${w.balance.toFixed(2)}${w.unit ? ` ${w.unit}` : ""}`);
+  else if (w.known && w.used !== undefined) out.push(`已用 ${pct(w.used)}`);
+  if (w.pace) out.push(`每小时可用 ${w.pace.toFixed(1)}%`);
+  if (w.lateTtft) out.push(`首字 ${formatMs(w.lateTtft)}`);
+  if (w.lateTps) out.push(`${Math.round(w.lateTps)} tok/s`);
+  if (w.tokens) out.push(`近期 ${formatTokens(w.tokens)} token`);
+  if (w.free) out.push("免费");
+  else if (w.price) out.push(`${usd(w.price.input)} / ${usd(w.price.output)} 每百万${w.price.peak ? " · 高峰价" : ""}`);
+  if (w.expires) out.push(`${hm.format(new Date(w.expires))} 失效`);
+  return out.join(" · ");
+}
+
+// the runner-up a reason compares the first with: the next one that is
+// neither a fallback nor resting
+const second = (r: TraceRoute) => r.order.slice(1).find((x) => !x.fallback && !x.rest);
+
 // firstWhy is why routing put the first where it did, in the plain cases
 export function firstWhy(r: TraceRoute): string {
   const f = r.order[0];
@@ -116,12 +142,34 @@ export function firstWhy(r: TraceRoute): string {
       return `按权重：轮到 ${w} 的份额——每个${r.group ? "模型" : f.kind === "account" ? "账号" : " Key "}按旁边设置的权重接请求。`;
     case "free":
       return `免费优先：${f.model} 在 ${w} 上不花额度，所以先于任何花额度的尝试。`;
-    case "fast":
-      return `速度优先：${w} 排第一。`;
-    case "usage":
+    case "fast": {
+      const n = second(r);
+      const speed = (x: Weighed) => [x.lateTtft ? `首字 ${formatMs(x.lateTtft)}` : "", x.lateTps ? `${Math.round(x.lateTps)} tok/s` : ""].filter(Boolean).join("、");
+      if (!speed(f)) return `速度优先：${w} 最近没有测过，轮到它重新测一次。`;
+      return `速度优先：${w} 最近回答最快（${speed(f)}）${n && speed(n) ? `，次快的 ${who(n)} 是${speed(n)}` : ""}。`;
+    }
+    case "usage": {
+      const n = second(r);
+      if (f.known && f.used !== undefined) return `最少使用优先：${w} 的额度只用了 ${pct(f.used)}${n?.known && n.used !== undefined ? `，${who(n)} 已用 ${pct(n.used)}` : ""}。`;
+      if (f.tokens !== undefined) return `最少使用优先：${w} 最近经手 ${formatTokens(f.tokens ?? 0)} token，最少${n?.tokens ? `（${who(n)} 是 ${formatTokens(n.tokens)}）` : ""}。`;
       return `最少使用优先：${w} 排第一。`;
-    case "pace":
+    }
+    case "pace": {
+      if (f.pace && f.due) return `到期前用完：${w} 在 ${hm.format(new Date(f.due))} 重置前每小时还能用 ${f.pace.toFixed(1)}% 的额度，是所有账号里最多的${f.used !== undefined ? `（已用 ${pct(f.used)}）` : ""}。`;
       return `到期前用完：${w} 排第一。`;
+    }
+    case "cheap":
+    case "free-cheap": {
+      if (f.free) return `${w} 上的 ${f.model} 不花钱，排在付费的前面。`;
+      if (f.price) {
+        const n = second(r);
+        return `最便宜优先：${w} 此刻每百万 token 输入 ${usd(f.price.input)}、输出 ${usd(f.price.output)}${n?.price ? `，${who(n)} 是 ${usd(n.price.input)} / ${usd(n.price.output)}` : ""}。`;
+      }
+      return `最便宜优先：${w} 排第一。`;
+    }
+    case "expiring":
+      if (f.expires) return `免费额度先到期先用：${w} 的免费额度在 ${hm.format(new Date(f.expires))} 失效，最早。`;
+      return `免费额度先到期先用：${w} 排第一。`;
   }
   if (f.kind === "key") return `${w} 排第一：Key 按顺序排，适合此请求的在前。`;
   return `${w} 排第一。`;

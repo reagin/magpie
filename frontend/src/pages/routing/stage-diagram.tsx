@@ -5,7 +5,7 @@ import { Tag } from "@/components/list";
 import { MagpieLogo } from "@/components/magpie-logo";
 import { ProviderIcon } from "@/components/provider-icon";
 import { cn } from "cn";
-import { agentOf, failWord, tryOk, who } from "./explain";
+import { agentOf, failWord, seatFacts, tryOk, who } from "./explain";
 
 // how many of those weighed the diagram draws; the rest are counted
 const shownSeats = 5;
@@ -59,6 +59,8 @@ export function StageDiagram({ route: r, address, mode, idle }: { route: TraceRo
   const [wires, setWires] = useState<Wire[]>([]);
   const seats = r?.order.slice(0, shownSeats) ?? [];
   const states = r ? seats.map((w) => seatState(r, w)) : [];
+  // what the routing weighed each by, beside how it did
+  const facts = seats.map(seatFacts);
   const more = (r?.order.length ?? 0) - seats.length;
   const key = JSON.stringify([r?.id, states.map((s) => s.tone)]);
 
@@ -158,7 +160,13 @@ export function StageDiagram({ route: r, address, mode, idle }: { route: TraceRo
                   <code className="ml-[7px] min-w-0 shrink-[2] truncate rounded-xs bg-surface-2 px-[5px] font-mono text-2xs text-text-secondary">{w.model}</code>
                   {w.fallback && <Tag className="ml-1.5 h-4">备用</Tag>}
                 </span>
-                {s.said && <span className={cn("col-start-2 truncate text-sub tabular-nums", on ? "text-foreground" : s.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>{s.said}</span>}
+                {(s.said || facts[i]) && (
+                  <span className="col-start-2 truncate text-sub tabular-nums" title={[s.said, facts[i]].filter(Boolean).join(" · ")}>
+                    {s.said && <span className={on ? "text-foreground" : s.tone === "bad" ? "text-destructive" : "text-muted-foreground"}>{s.said}</span>}
+                    {s.said && facts[i] && <span className="text-text-faint"> · </span>}
+                    {facts[i] && <span className="text-text-faint">{facts[i]}</span>}
+                  </span>
+                )}
               </li>
             );
           })

@@ -6,7 +6,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "set -a; . ./.claude/dev.env; set +a; exec env HOME=\"$DEV_HOME\" GOCACHE=\"$(go env GOCACHE)\" GOPATH=\"$(go env GOPATH)\" MAGPIE_ADDR=127.0.0.1:3333 go run -tags grpcnotrace ./cmd/magpie serve"
+        "set -a; . ./.claude/.env.local; set +a; exec env HOME=\"$DEV_HOME\" GOCACHE=\"$(go env GOCACHE)\" GOPATH=\"$(go env GOPATH)\" MAGPIE_ADDR=127.0.0.1:3333 go run -tags grpcnotrace ./cmd/magpie serve"
       ],
       "port": 3333,
       "autoPort": false

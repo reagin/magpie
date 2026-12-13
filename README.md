@@ -186,7 +186,7 @@ MAGPIE_DEV_GATEWAY=http://127.0.0.1:3333 npm run dev
 - `MAGPIE_DEV_GATEWAY` 是开发服务器转发到的后端地址，默认 `http://127.0.0.1:3000`。
 - 后端把数据写在 `HOME` 下（`~/.config/magpie` 等），也会读写各 CLI 的登录目录。开发时最好给它一个单独的 `HOME`；这时 Go 找不到用户自己的缓存与 `GOPATH`，要同时传入 `GOCACHE="$(go env GOCACHE)"` 与 `GOPATH="$(go env GOPATH)"`。
 - `npm run typecheck` 检查前端的类型；`npm run build` 构建到 `frontend/dist/`，之后 `go build` 把它嵌进二进制，没构建过的二进制不带管理页。
-- `.claude/launch.json` 是 Claude 桌面应用启动这两个开发服务器的配置。每台机器自己的值写在不提交的 `.claude/dev.env` 里，它由 `sh` 读入，含空格的值要加引号：
+- `.claude/launch.json` 是 Claude 桌面应用启动这两个开发服务器的配置。每台机器自己的值写在不提交的 `.claude/.env.local` 里，它由 `sh` 读入，含空格的值要加引号：
 
 ```bash
 DEV_HOME=/path/to/magpie-dev-home

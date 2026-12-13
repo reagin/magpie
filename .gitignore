@@ -12,6 +12,6 @@
 
 # this machine's own values for the dev servers in .claude/launch.json:
 # the dev backend's home and the admin's password
-/.claude/dev.env
+/.claude/.env.local
 
 .DS_Store

@@ -90,7 +90,9 @@ export function MotionRoot({ open, onOpenChange, children }: Props) {
   return (
     <MotionContext.Provider value={motion}>
       <DialogPrimitive.Root open={shown} onOpenChange={onOpenChange}>
-        {open ? children : held.current}
+        {/* what it held stays only while it folds away: once gone, a
+            reopening starts from what it is given again */}
+        {open ? children : shown ? held.current : null}
       </DialogPrimitive.Root>
     </MotionContext.Provider>
   );

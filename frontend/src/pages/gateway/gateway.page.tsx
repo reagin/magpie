@@ -2,14 +2,13 @@ import { useState } from "react";
 import { Server } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import { List } from "@/components/list";
+import { useGatewayKeys } from "@/hooks/use-gateway-keys";
 import { useSettings } from "@/hooks/use-settings";
 import { useProviders } from "@/pages/providers/use-providers";
 import { cn } from "cn";
 import { ConnectSection } from "./connect-section";
-import { GatewayKeys } from "./gateway-keys";
 import { gatewayModels } from "./gateway-models";
 import { ModelsSection } from "./models-section";
-import { useGatewayKeys } from "./use-gateway-keys";
 
 // the model Connect's example uses, kept per browser
 function keptModel() {
@@ -47,8 +46,8 @@ function GatewayCard({ models }: { models: number | null }) {
   );
 }
 
-// GatewayPage is the gateway itself: that it runs and where, the keys
-// clients call it with, how a client connects, and the models it serves.
+// GatewayPage is the gateway itself: that it runs and where, how a client
+// connects with one of the keys, and the models it serves.
 export function GatewayPage() {
   const settings = useSettings();
   const providers = useProviders();
@@ -67,7 +66,6 @@ export function GatewayPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-4 *:shrink-0">
       <GatewayCard models={providers.data ? models.length : null} />
-      <GatewayKeys />
       <ConnectSection url={settings.data?.gateway ?? ""} models={models} model={picked} onModel={pick} keys={keys.data?.keys ?? []} />
       <ModelsSection models={models} picked={picked} onPick={pick} />
     </div>

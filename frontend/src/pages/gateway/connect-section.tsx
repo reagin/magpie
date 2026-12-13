@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { changeGatewayKey, type GatewayKey } from "@/api/caller-keys.api";
 import { CopyButton } from "@/components/copy-button";
@@ -55,7 +56,7 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
   const f = flavors[flavor];
   const base = url ? f.base(url) : "";
   const shownModel = model || models[0]?.id || "provider/model";
-  const example = !key ? "请先在上方创建网关密钥" : secret.isPending ? "正在读取网关密钥…" : snippet(f, lang, base, shownModel, secret.data ?? "");
+  const example = !key ? "请先在密钥页添加网关密钥" : secret.isPending ? "正在读取网关密钥…" : snippet(f, lang, base, shownModel, secret.data ?? "");
   const ready = !!key && !!secret.data;
   const fold = () => {
     setFolded(!folded);
@@ -104,7 +105,7 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
                 {ready && <CopyButton text={secret.data ?? ""} label="复制密钥" />}
               </>
             ) : (
-              <span className="text-xs text-muted-foreground">请先在上方创建网关密钥</span>
+              <span className="text-xs text-muted-foreground">请先在<Link to="/keys" className="text-primary hover:underline">密钥页</Link>添加网关密钥</span>
             )}
           </SettingRow>
           <SettingRow label="模型" hint="格式为 provider/model，见下方列表。点击某个模型即可放入示例。">

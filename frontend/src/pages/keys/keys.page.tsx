@@ -3,7 +3,7 @@ import { KeyRound, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucid
 import { changeGatewayKey, type GatewayKey } from "@/api/caller-keys.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
-import { List, ListRow, ListSkeleton, SectionLabel } from "@/components/list";
+import { List, ListRow, ListSkeleton } from "@/components/list";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { SortableList, type Handle } from "@/components/sortable-list";
@@ -13,11 +13,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useArrive } from "@/hooks/use-arrive";
+import { useGatewayKeyChange, useGatewayKeys } from "@/hooks/use-gateway-keys";
 import { useMoney } from "@/hooks/use-money";
 import { formatInt, formatTokens } from "@/utils/format";
 import { KeyEnd, KeysSummary, KeyTags, expired } from "./key-facts";
 import { SecretDialog } from "./secret-dialog";
-import { useGatewayKeyChange, useGatewayKeys } from "./use-gateway-keys";
 
 type SortKey = "order" | "name" | "today" | "month";
 
@@ -58,11 +58,12 @@ function NameDialog({ open, title, initial, onClose, onSubmit }: { open: boolean
   );
 }
 
-// GatewayKeys is the keys clients call the gateway with, one per client
-// so usage is counted by key: their figures at a glance, then each with
-// what it may do, how much of its limit is used and its requests; added,
-// renamed, rotated, turned off, put in order or removed here.
-export function GatewayKeys() {
+// KeysPage is the keys clients call the gateway and its MCP router with,
+// one per client so usage is counted by key: their order and adding one
+// in its bar, their figures at a glance, then each with what it may do,
+// how much of its limit is used and its requests; renamed, rotated,
+// turned off, put in order or removed here.
+export function KeysPage() {
   const q = useGatewayKeys();
   const change = useGatewayKeyChange("修改网关密钥失败");
   const [sort, setSort] = useState<SortKey>("order");
@@ -114,19 +115,14 @@ export function GatewayKeys() {
   };
 
   return (
-    <section className="flex flex-col gap-1.5">
-      <SectionLabel
-        aside={
-          <span className="flex items-center gap-2">
-            {keys.length > 1 && (
-              <Segmented<SortKey> size="sm" label="排序" className="max-sm:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
-            )}
-            <Button variant="ghost" onClick={() => setNaming({})}><Plus />添加网关密钥</Button>
-          </span>
-        }
-      >
-        网关密钥
-      </SectionLabel>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 *:shrink-0">
+      <div className="flex min-h-8 items-center gap-2">
+        {keys.length > 1 && (
+          <Segmented<SortKey> size="sm" label="排序" className="max-sm:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
+        )}
+        <span className="flex-1" />
+        <Button variant="ghost" onClick={() => setNaming({})}><Plus />添加网关密钥</Button>
+      </div>
       {keys.length > 0 && <KeysSummary keys={keys} />}
       {q.isPending ? (
         <ListSkeleton rows={2} />
@@ -169,6 +165,6 @@ export function GatewayKeys() {
         action="删除"
         onConfirm={() => { if (removing) change.mutate({ action: "remove-key", key: removing.id }); setRemoving(null); }}
       />
-    </section>
+    </div>
   );
 }

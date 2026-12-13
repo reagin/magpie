@@ -79,7 +79,7 @@ export function MediaFields({ p, draft, set }: { p: EditorProvider; draft: Draft
       {!!p.drawIds?.length && (
         <Field
           label="图像模型"
-          hint={p.drawPicks ? "ChatGPT 的生图后端自己决定用哪个 GPT Image 版本，也不告诉是哪个；要自己选版本，请用 OpenAI API Key" : "「设置 › 模型」的生图模型只在已勾选的里选。Agent 不与它们对话，故不在模型列表中。"}
+          hint={p.drawPicks ? "ChatGPT 的生图后端自己决定用哪个 GPT Image 版本，也不告诉是哪个；要自己选版本，请用 OpenAI API Key" : "MCP 页内置工具的生图模型只在已勾选的里选。Agent 不与它们对话，故不在模型列表中。"}
         >
           <MediaChips p={p} draft={draft} set={set} ids={p.drawIds} hidden="hiddenDrawers" names={p.drawNames} kinds />
         </Field>

@@ -63,8 +63,10 @@ const none = "__default";
 
 // ChoiceField is a few choices as segments, more as the grey pick, as
 // magpie's settings rows offer them.
-export function ChoiceField({ id, value, onChange, choices, label, className }: { id?: string; value: string | undefined; onChange: (v: string) => void; choices: Choice[]; label: string; className?: string }) {
-  const short = choices.length <= 5 && choices.every((c) => c.label.length <= 10);
+// select keeps it a select however few and short its choices are, as a
+// column of them in a list's rows reads as one kind of control.
+export function ChoiceField({ id, value, onChange, choices, label, className, select }: { id?: string; value: string | undefined; onChange: (v: string) => void; choices: Choice[]; label: string; className?: string; select?: boolean }) {
+  const short = !select && choices.length <= 5 && choices.every((c) => c.label.length <= 10);
   if (short) {
     return <Segmented label={label} value={value ?? ""} onChange={onChange} items={choices.map((c) => ({ value: c.value, label: c.label }))} />;
   }

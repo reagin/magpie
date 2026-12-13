@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { X } from "lucide-react";
 import { RegionError, RegionLoading } from "@/components/region-state";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,7 @@ function useFoundRow(found: string | null, done: () => void, region: React.RefOb
 // (useSettingsDialog).
 export function SettingsDialog() {
   const { section, open, close } = useSettingsDialog();
+  const navigate = useNavigate();
   const q = useSettings();
   // the section shown stays while the dialog folds away
   const [last, setLast] = useState(settingsSections[0].id);
@@ -95,6 +97,8 @@ export function SettingsDialog() {
             st={q.data}
             className="mx-2.5"
             onPick={(f) => {
+              // one set up on its own page is shown there, the dialog shut
+              if (f.href) return void navigate(f.href);
               open(f.section);
               setFound(f.label);
             }}

@@ -20,7 +20,9 @@ export type MCPServer = {
   signIn?: { signedIn: boolean; dead?: boolean; accounts?: { id: string; label?: string; active?: boolean }[] };
 };
 
-export type MCPState = { servers: MCPServer[]; path: string };
+// own: whether each of magpie's own tools that needs a model is listed
+// now, by name (web_search, analyze_image, generate_image, generate_video)
+export type MCPState = { servers: MCPServer[]; path: string; own: Record<string, boolean> };
 
 export type MCPHealth = {
   state: "ok" | "auth" | "error";

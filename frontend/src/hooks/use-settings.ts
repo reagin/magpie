@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { appearanceKey, type Appearance, type Theme } from "@/api/appearance.api";
+import { mcpKey } from "@/api/mcp.api";
 import { getSettings, saveSettings, settingsKey, type SettingsState } from "@/api/settings.api";
 
 export function useSettings() {
@@ -13,7 +14,11 @@ export function useSettingsChange<A>(title: string, fn: (a: A) => Promise<Settin
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (st) => qc.setQueryData(settingsKey, st),
+    onSuccess: (st) => {
+      qc.setQueryData(settingsKey, st);
+      // a model or search API set up or off changes the router's tools
+      qc.invalidateQueries({ queryKey: mcpKey });
+    },
     onError: (e) => toast.error(title, { description: e.message }),
   });
 }
@@ -31,7 +36,10 @@ export function useSettingSave() {
       if (was) qc.setQueryData(settingsKey, { ...was, ...change });
       return { was };
     },
-    onSuccess: (st) => qc.setQueryData(settingsKey, st),
+    onSuccess: (st) => {
+      qc.setQueryData(settingsKey, st);
+      qc.invalidateQueries({ queryKey: mcpKey });
+    },
     onError: (e, _, ctx) => {
       if (ctx?.was) qc.setQueryData(settingsKey, ctx.was);
       toast.error("保存设置失败", { description: e.message });

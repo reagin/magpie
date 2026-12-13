@@ -1,6 +1,7 @@
 // How a client connects to the gateway, in each API it speaks: the base
 // URL it takes, the variables an SDK reads, and a first request in curl,
-// Python and Node.js.
+// Python and Node.js. Images and videos name no model: the gateway makes
+// them with the one picked in the MCP page's built-in tools (media).
 
 type Curl = { url: string; headers: string[]; body: string };
 
@@ -13,6 +14,9 @@ export type Flavor = {
   curl: (b: string, m: string, k: string) => Curl;
   python: (b: string, m: string, k: string) => string;
   node: (b: string, m: string, k: string) => string;
+  // media is the built-in tool whose model a request naming none is made
+  // with, where the flavor takes no chat model
+  media?: string;
 };
 
 export const flavors = {
@@ -106,6 +110,68 @@ const ai = new GoogleGenAI({
 });
 const r = await ai.models.generateContent({ model: "${m}", contents: "hi" });
 console.log(r.text);`,
+  },
+  images: {
+    name: "图片",
+    note: "OpenAI 的 Images API，生成或修改图片。不写 model 时用 MCP 页内置工具里选的生图模型。",
+    media: "生图",
+    base: (u) => `${u}/v1`,
+    baseEnv: "OPENAI_BASE_URL",
+    keyEnv: "OPENAI_API_KEY",
+    curl: (b, _, k) => ({ url: `${b}/images/generations`, headers: [`Authorization: Bearer ${k}`], body: `{"prompt": "a magpie on a branch, watercolor",\n "size": "1024x1024"}` }),
+    python: (b, _, k) => `import base64
+from openai import OpenAI
+
+client = OpenAI(base_url="${b}", api_key="${k}")
+r = client.images.generate(
+    prompt="a magpie on a branch, watercolor",
+    size="1024x1024",
+)
+with open("magpie.png", "wb") as f:
+    f.write(base64.b64decode(r.data[0].b64_json))`,
+    node: (b, _, k) => `import fs from "node:fs";
+import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: "${b}", apiKey: "${k}" });
+const r = await client.images.generate({
+  prompt: "a magpie on a branch, watercolor",
+  size: "1024x1024",
+});
+fs.writeFileSync("magpie.png", Buffer.from(r.data[0].b64_json, "base64"));`,
+  },
+  videos: {
+    name: "视频",
+    note: "OpenAI 格式的 Videos API：提交后按 id 查询，完成后下载 mp4。不写 model 时用 MCP 页内置工具里选的视频模型。",
+    media: "视频",
+    base: (u) => `${u}/v1`,
+    baseEnv: "OPENAI_BASE_URL",
+    keyEnv: "OPENAI_API_KEY",
+    curl: (b, _, k) => ({ url: `${b}/videos`, headers: [`Authorization: Bearer ${k}`], body: `{"prompt": "a magpie taking off from a branch, slow motion"}` }),
+    python: (b, _, k) => `import time
+import requests
+
+base, h = "${b}", {"Authorization": "Bearer ${k}"}
+v = requests.post(f"{base}/videos", headers=h,
+                  json={"prompt": "a magpie taking off from a branch, slow motion"}).json()
+while v["status"] in ("queued", "in_progress"):
+    time.sleep(5)
+    v = requests.get(f"{base}/videos/{v['id']}", headers=h).json()
+with open("magpie.mp4", "wb") as f:
+    f.write(requests.get(f"{base}/videos/{v['id']}/content", headers=h).content)`,
+    node: (b, _, k) => `import fs from "node:fs";
+
+const base = "${b}";
+const h = { Authorization: "Bearer ${k}", "Content-Type": "application/json" };
+let v = await (await fetch(\`\${base}/videos\`, {
+  method: "POST", headers: h,
+  body: JSON.stringify({ prompt: "a magpie taking off from a branch, slow motion" }),
+})).json();
+while (v.status === "queued" || v.status === "in_progress") {
+  await new Promise((r) => setTimeout(r, 5000));
+  v = await (await fetch(\`\${base}/videos/\${v.id}\`, { headers: h })).json();
+}
+const mp4 = await fetch(\`\${base}/videos/\${v.id}/content\`, { headers: h });
+fs.writeFileSync("magpie.mp4", Buffer.from(await mp4.arrayBuffer()));`,
   },
 } satisfies Record<string, Flavor>;
 

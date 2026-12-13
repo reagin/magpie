@@ -11,7 +11,7 @@ import { SettingRow } from "@/components/settings-form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "cn";
 import type { GatewayModel } from "./gateway-models";
-import { flavors, langs, snippet, type FlavorID, type Lang } from "./snippets";
+import { flavors, langs, snippet, type Flavor, type FlavorID, type Lang } from "./snippets";
 
 // the choices made here, kept per browser
 const kept = {
@@ -32,9 +32,13 @@ const kept = {
 };
 
 const code = "min-w-0 truncate font-mono text-xs select-text";
+// slot holds a row's text at its controls' height (a select, a copy
+// button), so a row is as tall whichever of them it shows
+const slot = "flex h-6 items-center pointer-coarse:h-11";
 
 // ConnectSection is how a client connects: the API it speaks, the base
-// URL, the gateway key it sends, a model, and a first request to copy.
+// URL, the gateway key it sends, a model, and, once there is a key to put
+// in it, a first request to copy.
 // It is set up once and seldom read again, so it folds away under its
 // heading, the base URL kept beside it.
 export function ConnectSection({ url, models, model, onModel, keys }: { url: string; models: GatewayModel[]; model: string; onModel: (id: string) => void; keys: GatewayKey[] }) {
@@ -53,10 +57,10 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
     enabled: !folded && !!key,
     staleTime: Infinity,
   });
-  const f = flavors[flavor];
+  const f: Flavor = flavors[flavor];
   const base = url ? f.base(url) : "";
   const shownModel = model || models[0]?.id || "provider/model";
-  const example = !key ? "请先在密钥页添加网关密钥" : secret.isPending ? "正在读取网关密钥…" : snippet(f, lang, base, shownModel, secret.data ?? "");
+  const example = secret.isPending ? "正在读取网关密钥…" : snippet(f, lang, base, shownModel, secret.data ?? "");
   const ready = !!key && !!secret.data;
   const fold = () => {
     setFolded(!folded);
@@ -105,43 +109,57 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
                 {ready && <CopyButton text={secret.data ?? ""} label="复制密钥" />}
               </>
             ) : (
-              <span className="text-xs text-muted-foreground">请先在<Link to="/keys" className="text-primary hover:underline">密钥页</Link>添加网关密钥</span>
+              <span className={cn(slot, "text-xs text-muted-foreground")}>请先在<Link to="/keys" className="text-primary hover:underline">密钥页</Link>添加网关密钥</span>
             )}
           </SettingRow>
-          <SettingRow label="模型" hint="格式为 provider/model，见下方列表。点击某个模型即可放入示例。">
-            {models.length ? (
+          <SettingRow label="模型" hint={f.media ? "图片和视频请求不写 model，网关用 MCP 页内置工具里选的模型。" : "格式为 provider/model，见下方列表。点击某个模型即可放入示例。"}>
+            {f.media ? (
+              <span className={cn(slot, "text-xs text-muted-foreground")}>
+                <Link to="/mcp" className="text-primary hover:underline">MCP 页</Link>内置工具里选的{f.media}模型
+              </span>
+            ) : models.length ? (
               <ModelPicker models={models.map((m) => ({ id: m.id, name: m.name, providerName: m.providerName, provider: m.group ? "" : m.id.split("/")[0], icon: m.icon ?? "" }))} onPick={(m) => onModel(m.id)}>
-                <button type="button" className="flex h-[27px] max-w-72 min-w-0 cursor-pointer items-center rounded-sm bg-pill px-2 outline-none hover:bg-pill-hover focus-visible:ring-1 focus-visible:ring-primary" aria-label="模型" title={shownModel}>
+                <button type="button" className="flex h-6 max-w-72 min-w-0 cursor-pointer items-center rounded-sm bg-pill px-2 outline-none hover:bg-pill-hover focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-11" aria-label="模型" title={shownModel}>
                   <code className={code}>{shownModel}</code>
                   <ChevronDown className="ml-1 size-3 shrink-0 text-muted-foreground" />
                 </button>
               </ModelPicker>
             ) : (
-              <code className={code}>{shownModel}</code>
+              <span className={cn(slot, "min-w-0")}><code className={code}>{shownModel}</code></span>
             )}
-            <CopyButton text={shownModel} label="复制模型 ID" />
+            {!f.media && <CopyButton text={shownModel} label="复制模型 ID" />}
           </SettingRow>
-          <div className="flex flex-col gap-2 px-3.5 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium" title={lang === "shell" ? "将这些写入 shell（或工具设置），工具即改连 magpie，而非直连供应商。" : undefined}>示例</span>
-              <Segmented<Lang>
-                label="示例语言"
-                size="sm"
-                value={lang}
-                onChange={(v) => {
-                  setLang(v);
-                  kept.set("magpie.lang", v);
-                }}
-                items={langs}
-              />
+          {/* an example needs a key in it: with none, the key's row says
+              where to add one and no example is shown */}
+          {key && (
+            <div className="flex flex-col gap-2 px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium" title={lang === "shell" ? "将这些写入 shell（或工具设置），工具即改连 magpie，而非直连供应商。" : undefined}>示例</span>
+                <Segmented<Lang>
+                  label="示例语言"
+                  size="sm"
+                  value={lang}
+                  onChange={(v) => {
+                    setLang(v);
+                    kept.set("magpie.lang", v);
+                  }}
+                  items={langs}
+                />
+              </div>
+              <div className="relative">
+                <pre className={cn("h-60 overflow-auto rounded-md bg-surface-2 px-3 py-2.5 pr-10 font-mono text-xs leading-[1.6] select-text", !ready && "text-muted-foreground")}>
+                  <code>{example}</code>
+                </pre>
+                {/* the button's corner covers to the box's edge, so a line
+                  scrolled under it does not show beside it */}
+                {ready && (
+                  <span className="absolute top-0 right-0 flex rounded-tr-md bg-surface-2 p-1.5">
+                    <CopyButton text={example} label="复制代码片段" />
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="relative">
-              <pre className={cn("max-h-72 overflow-auto rounded-md bg-surface-2 px-3 py-2.5 pr-10 font-mono text-xs leading-[1.6] select-text", !ready && "text-muted-foreground")}>
-                <code>{example}</code>
-              </pre>
-              {ready && <CopyButton text={example} label="复制代码片段" className="absolute top-1.5 right-1.5" />}
-            </div>
-          </div>
+          )}
         </List>
       )}
     </section>

@@ -4,9 +4,12 @@ import type { SettingsState } from "@/api/settings.api";
 // words it is found by beside its name: each label is the one its
 // SettingRow carries, which the search scrolls to; when says whether its
 // section shows it now.
-export type Found = { label: string; section: string; page: string; group?: string; words?: string; when?: (s: SettingsState) => boolean };
+// href, where set, is the page the setting lives on outside the dialog.
+export type Found = { label: string; section: string; page: string; group?: string; words?: string; href?: string; when?: (s: SettingsState) => boolean };
 
 const models = { section: "models", page: "模型" };
+// magpie's own tools, set up on the MCP page
+const builtin = { section: "", page: "MCP", group: "内置工具", href: "/mcp" };
 const privacy = { section: "privacy", page: "隐私" };
 const quota = { section: "quota", page: "额度" };
 const network = { section: "network", page: "网络" };
@@ -36,12 +39,10 @@ export const settingsIndex: Found[] = [
   { ...quota, group: "预热与签到", label: "Qoder 每日签到", words: "check in", when: (s) => !!s.qoder },
   { ...about, label: "版本", words: "version" },
   { ...about, label: "网关地址", words: "gateway url 地址" },
-  { ...models, group: "网页搜索", label: "搜索模型", words: "web search 联网" },
-  { ...models, group: "网页搜索", label: "优先使用", words: "search api 搜索" },
-  { ...models, group: "识图", label: "识图模型", words: "vision image 图片" },
-  { ...models, group: "图片与视频", label: "生图模型", words: "image generation 画图" },
-  { ...models, group: "图片与视频", label: "图片分辨率", words: "resolution size" },
-  { ...models, group: "图片与视频", label: "视频模型", words: "video" },
+  { ...builtin, label: "网页搜索", words: "web search 联网 搜索模型 search api 优先使用" },
+  { ...builtin, label: "识图", words: "vision image 图片 识图模型" },
+  { ...builtin, label: "生图", words: "image generation 画图 生图模型 图片分辨率 resolution size" },
+  { ...builtin, label: "视频", words: "video 视频模型" },
   { ...models, group: "语音", label: "语音转文字", words: "transcription stt 听写" },
   { ...models, group: "语音", label: "文字转语音", words: "speech tts 朗读" },
   { ...privacy, group: "发送前脱敏", label: "密钥与凭证", words: "脱敏 masking redact secret key" },

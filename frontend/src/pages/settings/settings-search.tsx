@@ -59,7 +59,7 @@ export function SettingsSearch({ st, onPick, className }: { st: SettingsState | 
           <div role="listbox" aria-label="找到的设置">
             {hits.map((f, i) => (
               <button
-                key={`${f.section}/${f.label}`}
+                key={`${f.href ?? f.section}/${f.label}`}
                 type="button"
                 role="option"
                 aria-selected={i === at}

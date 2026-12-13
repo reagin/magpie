@@ -41,7 +41,7 @@ export const router = createBrowserRouter(
             { path: "/settings", element: <Navigate to="/providers?settings=models" replace /> },
             { path: "/settings/models", element: <Navigate to="/providers?settings=models" replace /> },
             { path: "/settings/privacy", element: <Navigate to="/providers?settings=privacy" replace /> },
-            { path: "/tools", element: <Navigate to="/providers?settings=models" replace /> },
+            { path: "/tools", element: <Navigate to="/mcp" replace /> },
             { path: "*", element: <Navigate to="/providers" replace /> },
           ],
         },

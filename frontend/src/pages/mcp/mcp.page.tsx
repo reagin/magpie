@@ -15,6 +15,8 @@ import { useArrive } from "@/hooks/use-arrive";
 import { usePicking } from "@/hooks/use-picking";
 import { useSettings } from "@/hooks/use-settings";
 import { runEach } from "@/utils/run-each";
+import { cn } from "cn";
+import { BuiltinTools } from "./builtin-tools";
 import { MCPActivityCard, MCPFailures, mcpPeriods } from "./mcp-activity";
 import { MCPEditor } from "./mcp-editor";
 import { MCPRow, ServerIcon, serverSub } from "./mcp-row";
@@ -30,7 +32,7 @@ function RouterCard({ path }: { path: string }) {
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-pill text-text-secondary"><Plug className="size-4" /></span>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium">MCP router</div>
-          <div className="mt-px truncate text-sub text-muted-foreground">客户端用网关密钥连接这个地址，就能使用下面所有服务器的工具</div>
+          <div className="mt-px truncate text-sub text-muted-foreground">客户端用网关密钥连接这个地址，就能使用下面的内置工具和所有服务器的工具</div>
         </div>
       </div>
       <div className="flex min-h-10 items-center gap-2 px-3.5 py-1.5">
@@ -44,11 +46,12 @@ function RouterCard({ path }: { path: string }) {
   );
 }
 
-// MCPPage is the MCP router: adding a server, picking some to delete and
-// finding one in its bar, the new one's editor under it; then its address,
-// how its tool calls went over a period and which failed, then its
-// servers, each with its calls, put in order, checked, signed in to,
-// edited and its tools turned on or off.
+// MCPPage is the MCP router: its address, magpie's own tools it gives
+// with the model each runs on, how its tool calls went over a period and
+// which failed, then its servers under their own bar (adding one, its
+// editor in the list's place; picking some to delete; finding one), each with
+// its calls, put in order, checked, signed in to, edited and its tools
+// turned on or off.
 export function MCPPage() {
   const q = useMCP();
   const [period, setPeriod] = useState<MCPPeriod>("7d");
@@ -122,35 +125,7 @@ export function MCPPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* as the providers' bar: adding at the start, Select and the search
-          at the end; picking changes the row in place */}
-      <div className="flex min-h-7 shrink-0 items-center gap-1 px-4 pb-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          {picked ? (
-            <PickBar shown={shown} picked={picked} noun=" MCP 服务器" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
-          ) : (
-            <>
-              {/* a phone's row keeps the verb alone, the name kept */}
-              <Button variant="ghost" aria-label="添加 MCP 服务器" onClick={openAdding}><Plus />添加<span className="max-sm:hidden"> MCP 服务器</span></Button>
-              <span className="flex-1" />
-              {servers.length > 0 && <Button variant="ghost" title="勾选 MCP 服务器，一起删除" onClick={startPicking}>选择</Button>}
-            </>
-          )}
-        </div>
-        <Input className="w-[220px] max-sm:flex-1" placeholder="查找 MCP 服务器" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找 MCP 服务器" />
-      </div>
-      {/* under the bar, which stays put, the rest scrolls */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pb-4 *:shrink-0">
-        {adding && (
-          <List>
-            <RowEditor>
-              <MCPEditor
-                onSave={(s) => save.mutate({ server: s }, { onSuccess: () => { toast.success(`已添加 ${s.name}`); setAdding(false); } })}
-                onCancel={() => setAdding(false)}
-              />
-            </RowEditor>
-          </List>
-        )}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 *:shrink-0">
         {q.isPending ? (
           <ListSkeleton rows={3} />
         ) : q.isError ? (
@@ -158,6 +133,8 @@ export function MCPPage() {
         ) : (
           <>
             <RouterCard path={q.data.path} />
+            <div className="pt-1" />
+            <BuiltinTools own={q.data.own ?? {}} />
             {act.data && act.data.calls + act.data.prev_calls > 0 && (
               <>
                 <MCPActivityCard a={act.data} period={period} onPeriod={setPeriod} />
@@ -165,8 +142,48 @@ export function MCPPage() {
               </>
             )}
             <div className="pt-1" />
-            {servers.length === 0 ? (
-              <List><RegionEmpty icon={Plug} title="还没有 MCP 服务器" className="py-10" /></List>
+            {/* the servers' own bar, on their heading: adding beside it,
+                Select and the search at its end, both gone while the list
+                is (adding); picking takes the heading's place */}
+            <div className="flex min-h-8 items-center gap-1 px-0.5">
+              {/* a phone gives the search what the heading and its actions
+                  leave, the picking bar half */}
+              <div className={cn("flex min-w-0 flex-1 items-center gap-1", !picked && "max-sm:flex-none")}>
+                {picked ? (
+                  <PickBar shown={shown} picked={picked} noun=" MCP 服务器" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
+                ) : (
+                  <>
+                    <span className="mr-1 shrink-0 text-2xs font-semibold tracking-[.05em] whitespace-nowrap text-muted-foreground">MCP 服务器</span>
+                    <Button variant="ghost" aria-label="添加 MCP 服务器" onClick={openAdding}><Plus />添加</Button>
+                    <span className="flex-1" />
+                    {servers.length > 0 && !adding && <Button variant="ghost" title="勾选 MCP 服务器，一起删除" onClick={startPicking}>选择</Button>}
+                  </>
+                )}
+              </div>
+              {servers.length > 0 && !adding && <Input className="w-[220px] max-sm:w-auto max-sm:flex-1" placeholder="查找 MCP 服务器" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找 MCP 服务器" />}
+            </div>
+            {/* the new server's editor takes the list's place until it is
+                saved or cancelled */}
+            {adding ? (
+              <List>
+                <RowEditor>
+                  <MCPEditor
+                    onSave={(s) => save.mutate({ server: s }, { onSuccess: () => { toast.success(`已添加 ${s.name}`); setAdding(false); } })}
+                    onCancel={() => setAdding(false)}
+                  />
+                </RowEditor>
+              </List>
+            ) : servers.length === 0 ? (
+              // as tall as the editor that takes its place, at any width: an
+              // unseen one under it holds the height, so adding moves nothing
+              <div className="grid *:col-start-1 *:row-start-1">
+                <List className="invisible" aria-hidden>
+                  <RowEditor>
+                    <MCPEditor onSave={() => {}} onCancel={() => {}} />
+                  </RowEditor>
+                </List>
+                <List className="flex flex-col"><RegionEmpty icon={Plug} title="还没有 MCP 服务器" /></List>
+              </div>
             ) : filtered && !filtered.length ? (
               <List><RegionEmpty icon={Search} title="没有匹配的 MCP 服务器" className="py-10" /></List>
             ) : filtered || picked ? (

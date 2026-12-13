@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getAllowances, type Allowance, type QuotaWindow } from "@/api/usage.api";
+import { getAllowances, type Allowance, type QuotaWindow, type Slice } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
+import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
-import { formatPct } from "@/utils/format";
+import { formatInt, formatPct, formatTokens } from "@/utils/format";
 
 const at = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -47,38 +49,101 @@ function Window({ w }: { w: QuotaWindow }) {
   );
 }
 
+// a card's figure, named: what is left of a balance, or what was spent
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex shrink-0 items-baseline gap-1.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-sm font-semibold tabular-nums">{value}</span>
+    </span>
+  );
+}
+
+function Head({ icon, name, plan, sub, children }: { icon: string; name: string; plan?: string; sub?: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <ProviderIcon name={icon} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium">{name}{plan && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{plan}</span>}</div>
+        {sub && <div className="truncate text-sub text-muted-foreground">{sub}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function Account({ a }: { a: Allowance }) {
   const err = a.error || a.readError;
   return (
     <div className="flex min-w-0 flex-col gap-2.5 p-3.5">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <ProviderIcon name={a.icon} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">{a.name}{a.plan && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{a.plan}</span>}</div>
-          {a.user && <div className="truncate text-sub text-muted-foreground">{a.user}</div>}
-        </div>
-        {a.balance && <span className="shrink-0 text-sm font-semibold tabular-nums">{a.balance}</span>}
-      </div>
+      <Head icon={a.icon} name={a.name} plan={a.plan} sub={a.user}>{a.balance && <Figure label="余额" value={a.balance} />}</Head>
       {a.windows.length > 0 && <div className="flex flex-col gap-2">{a.windows.map((w) => <Window key={w.name} w={w} />)}</div>}
       {err && <p className="truncate text-xs text-destructive" title={err}>{err}</p>}
     </div>
   );
 }
 
-// Allowances is what each subscription account and key has left: its
-// windows as meters with when they reset, or its balance; none when no
-// account reports any.
-export function Allowances() {
-  const q = useQuery({ queryKey: ["usage", "allowances"], queryFn: ({ signal }) => getAllowances(signal), refetchInterval: 60_000 });
+// a provider that tells no balance or allowance: what the period's calls
+// to it cost (their count while none is priced), and their tokens
+function Spent({ s }: { s: Slice }) {
+  const money = useMoney();
+  const priced = s.cost > 0 || !s.unpriced;
+  const tokens = s.input + s.output;
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5 p-3.5">
+      <Head icon={s.icon ?? s.id} name={s.name ?? s.id} sub={[priced && `${formatInt(s.calls)} 次调用`, tokens > 0 && `${formatTokens(tokens)} token`].filter(Boolean).join(" · ")}>
+        <Figure label={priced ? "费用" : "调用"} value={priced ? money(s.cost, s.id) : `${formatInt(s.calls)} 次`} />
+      </Head>
+    </div>
+  );
+}
+
+// Opening the page asks the vendors (the window's Usage page does so too),
+// at most every 30s; the minute's refresh after it reads what was kept.
+// An asked read is not called off when the page is left: what it reads is
+// kept for the next look; one that fails leaves the next read to ask.
+const ASK_GAP = 30_000;
+let askedAt = -Infinity;
+let askNext = false;
+
+// Allowances is what each provider has: an account's or key's windows as
+// meters with when they reset, or its balance; a provider that tells
+// neither, what the period's calls to it (providers) cost. None while
+// there is nothing of either.
+export function Allowances({ providers = [] }: { providers?: Slice[] }) {
+  useState(() => {
+    if (Date.now() - askedAt >= ASK_GAP) askNext = true;
+  });
+  const q = useQuery({
+    queryKey: ["usage", "allowances"],
+    queryFn: async (ctx) => {
+      const asked = askNext;
+      askNext = false;
+      try {
+        // the signal taken only for a read not asked, so React Query calls
+        // off only that one
+        const list = await getAllowances(asked, asked ? undefined : ctx.signal);
+        if (asked) askedAt = Date.now();
+        return list;
+      } catch (e) {
+        if (asked) askNext = true;
+        throw e;
+      }
+    },
+    refetchInterval: 60_000,
+  });
   const list = q.data ?? [];
-  if (!list.length) return null;
+  const has = new Set(list.map((a) => a.provider));
+  const spent = providers.filter((s) => s.calls > 0 && !has.has(s.id));
+  if (!list.length && !spent.length) return null;
   return (
     <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
       <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
-        <span className="text-sm font-semibold">额度与余额</span>
+        <span className="text-sm font-semibold">供应商额度</span>
       </div>
       <div className="-mr-px -mb-px grid grid-cols-1 *:border-r *:border-b *:border-hairline @2xl:grid-cols-2 @5xl:grid-cols-3">
         {list.map((a) => <Account key={`${a.provider}|${a.user ?? ""}|${a.name}`} a={a} />)}
+        {spent.map((s) => <Spent key={s.id} s={s} />)}
       </div>
     </section>
   );

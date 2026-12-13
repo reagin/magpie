@@ -53,7 +53,7 @@ export function ProvidersPage() {
   const providers = q.data?.providers ?? [];
   // what each served today, and what its accounts have left
   const usage = useQuery({ queryKey: ["usage", "summary", "today"], queryFn: ({ signal }) => getUsage("today", signal), refetchInterval: 30_000 });
-  const allowances = useQuery({ queryKey: ["usage", "allowances"], queryFn: ({ signal }) => getAllowances(signal), refetchInterval: 60_000 });
+  const allowances = useQuery({ queryKey: ["usage", "allowances"], queryFn: ({ signal }) => getAllowances(false, signal), refetchInterval: 60_000 });
   const todayOf = useMemo(() => new Map((usage.data?.providers ?? []).map((s) => [s.id, s])), [usage.data]);
   const allowanceOf = (id: string) => (allowances.data ?? []).filter((a) => a.provider === id);
   const byID = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);

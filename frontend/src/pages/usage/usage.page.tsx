@@ -112,7 +112,7 @@ export function UsagePage() {
           <Summary u={u} period={period} />
           <UsageChart u={u} />
           <UsageHeatmap onDay={openDay} />
-          <Allowances />
+          <Allowances providers={u.providers} />
           <Breakdown u={u} period={period} onPrice={(s) => setPricing(s.model ?? s.id)} onClear={(s) => setClearing(s)} />
           <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
             <span className="flex-1">根据供应商在每次网关调用中返回的用量统计</span>

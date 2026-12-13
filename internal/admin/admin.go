@@ -40,6 +40,9 @@ func New(creds Credentials, data http.Handler, page fs.FS) *Admin {
 	a.mux.HandleFunc("POST "+Prefix+"api/login", a.login)
 	a.mux.HandleFunc("POST "+Prefix+"api/logout", a.logout)
 	a.mux.HandleFunc("GET "+Prefix+"api/session", a.signedIn(a.session))
+	// the signed-in user's picture (avatar.go)
+	a.mux.HandleFunc("GET "+Prefix+"api/avatar", a.signedIn(a.avatar))
+	a.mux.HandleFunc("POST "+Prefix+"api/avatar", a.signedIn(a.setAvatar))
 	// the look, before signing in too: the sign-in page is drawn in it
 	a.mux.HandleFunc("GET "+Prefix+"api/appearance", a.appearance)
 	a.mux.Handle(Prefix+"api/", a.signedIn(http.StripPrefix(strings.TrimSuffix(Prefix, "/"), data).ServeHTTP))
@@ -118,7 +121,7 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 		Expires: now.Add(sessionTTL), MaxAge: int(sessionTTL.Seconds()),
 		HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode,
 	})
-	writeJSON(w, http.StatusOK, map[string]string{"user": a.creds.User})
+	writeJSON(w, http.StatusOK, a.sessionJSON())
 }
 
 func (a *Admin) logout(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +133,7 @@ func (a *Admin) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Admin) session(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"user": a.creds.User})
+	writeJSON(w, http.StatusOK, a.sessionJSON())
 }
 
 // secure is whether the page was reached over HTTPS, the gateway's own or

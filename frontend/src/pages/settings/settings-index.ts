@@ -17,8 +17,11 @@ const observability = { section: "observability", page: "可观测性", group: "
 const usage = { section: "usage", page: "用量" };
 const appearance = { section: "appearance", page: "外观" };
 const about = { section: "about", page: "关于" };
+const account = { section: "account", page: "账号" };
 
 export const settingsIndex: Found[] = [
+  { ...account, label: "头像", words: "avatar picture photo profile 照片 图片" },
+  { ...account, label: "用户名", words: "user name login 登录 账号 密码 password" },
   { ...appearance, label: "外观", words: "主题 深色 浅色 跟随系统 theme dark light" },
   { ...appearance, label: "强调色", words: "颜色 accent color" },
   { ...network, label: "代理", words: "proxy http socks" },

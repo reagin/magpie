@@ -13,6 +13,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { UserAvatar } from "@/components/user-avatar";
 import { useLookSave, useSettings } from "@/hooks/use-settings";
 import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { queryClient, sessionKey } from "@/lib/query-client";
@@ -27,15 +28,6 @@ const themes: { value: Theme; label: string }[] = [
 
 // the keys that open the settings, as this computer writes them
 export const settingsKeys = /Mac|iPhone|iPad/.test(navigator.userAgent) ? ["⌘", ","] : ["Ctrl", ","];
-
-// Avatar is the signed-in account's first letter in a ring
-function Avatar({ name, className }: { name: string; className?: string }) {
-  return (
-    <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-full border border-border bg-card font-semibold text-text-secondary uppercase", className)}>
-      {name.slice(0, 1) || "?"}
-    </span>
-  );
-}
 
 // where the gateway answers, from its settings: a green dot while the
 // page can reach it
@@ -59,6 +51,7 @@ export function AccountMenu() {
   const settings = useSettingsDialog();
   const session = useQuery({ queryKey: sessionKey, queryFn: getSession });
   const user = session.data?.user ?? "";
+  const avatar = session.data?.avatar;
   const out = useMutation({
     mutationFn: signOut,
     onSettled: () => {
@@ -72,13 +65,13 @@ export function AccountMenu() {
         aria-label={user ? `账号 ${user}` : "账号"}
         className="ml-1 grid size-7 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:size-11"
       >
-        <Avatar name={user} className="size-7 text-xs transition-colors duration-150 hover:bg-pill" />
+        <UserAvatar name={user} src={avatar} className="size-7 text-xs transition-colors duration-150 hover:bg-pill" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64 p-1">
-        <div className="flex items-center gap-3 px-2.5 pt-2 pb-2.5">
-          <Avatar name={user} className="size-9 text-sm" />
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-lg font-bold" title={user}>{user || "—"}</span>
+        <div className="flex items-center gap-2.5 px-2.5 pt-2 pb-2.5">
+          <UserAvatar name={user} src={avatar} className="size-9 text-sm" />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-sm font-medium" title={user}>{user || "—"}</span>
             <GatewayLine />
           </div>
         </div>

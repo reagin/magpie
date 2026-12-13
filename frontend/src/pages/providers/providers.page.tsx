@@ -5,7 +5,7 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { arrangeProviders, deleteProvider, deleteProviders, setProviderOn, type Provider } from "@/api/providers.api";
-import { getAllowances, getUsage } from "@/api/usage.api";
+import { getUsage } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
 import { PickBar, PickRow } from "@/components/pick-bar";
@@ -15,6 +15,7 @@ import { SortableList, type Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAllowances } from "@/hooks/use-allowances";
 import { useArrive } from "@/hooks/use-arrive";
 import { usePicking } from "@/hooks/use-picking";
 import { AddPanel } from "./add-panel";
@@ -53,7 +54,7 @@ export function ProvidersPage() {
   const providers = q.data?.providers ?? [];
   // what each served today, and what its accounts have left
   const usage = useQuery({ queryKey: ["usage", "summary", "today"], queryFn: ({ signal }) => getUsage("today", signal), refetchInterval: 30_000 });
-  const allowances = useQuery({ queryKey: ["usage", "allowances"], queryFn: ({ signal }) => getAllowances(false, signal), refetchInterval: 60_000 });
+  const allowances = useAllowances();
   const todayOf = useMemo(() => new Map((usage.data?.providers ?? []).map((s) => [s.id, s])), [usage.data]);
   const allowanceOf = (id: string) => (allowances.data ?? []).filter((a) => a.provider === id);
   const byID = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);

@@ -286,9 +286,17 @@ export type QuotaWindow = { name: string; used: number; unlimited?: boolean; res
 // (provider.SubscriptionQuota)
 export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; windows: QuotaWindow[]; balance?: string; until?: string; error?: string; readError?: string; asOf?: string };
 
-// getAllowances is every card; asked is the user opening the page, which
-// asks the vendors even while allowances are read only when asked, where
-// otherwise what was read last comes back
-export function getAllowances(asked: boolean, signal?: AbortSignal) {
-  return get<Allowance[]>("usage/quotas", asked ? { asked: "1" } : undefined, signal);
+// getAllowances is every card. asked is the user's own read (the Usage
+// page opened, or every page refreshed by hand: all, which runs each
+// saved Claude account's /usage too): the vendors are asked even while
+// allowances are read only when asked, where otherwise what was read last
+// comes back.
+export function getAllowances(asked: false | { all: boolean }, signal?: AbortSignal) {
+  return get<Allowance[]>("usage/quotas", asked ? { asked: "1", all: asked.all ? "1" : undefined } : undefined, signal);
+}
+
+// refreshAllowance reads one card again, a provider's, or one account's
+// or key's of it (user); the answer is every card
+export function refreshAllowance(provider: string, user?: string) {
+  return post<Allowance[]>("usage/quotas/refresh", {}, { provider, user });
 }

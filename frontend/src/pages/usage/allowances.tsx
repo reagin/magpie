@@ -1,7 +1,12 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { getAllowances, type Allowance, type QuotaWindow, type Slice } from "@/api/usage.api";
+import { useQueryClient } from "@tanstack/react-query";
+import { RotateCw } from "lucide-react";
+import { toast } from "sonner";
+import { refreshAllowance, type Allowance, type QuotaWindow, type Slice } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { allowancesKey, useAllowances } from "@/hooks/use-allowances";
 import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
 import { formatInt, formatPct, formatTokens } from "@/utils/format";
@@ -72,11 +77,48 @@ function Head({ icon, name, plan, sub, children }: { icon: string; name: string;
   );
 }
 
+// Refresh reads one card again, at the end of its head in the faint
+// colour, and spins till the read is back
+function Refresh({ a }: { a: Allowance }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const read = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      qc.setQueryData(allowancesKey, await refreshAllowance(a.provider, a.user));
+    } catch (e) {
+      toast.error(`重新读取 ${a.name} 的额度失败`, { description: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`重新读取 ${a.name} 的额度`}
+          className="-my-1 -mr-1.5 shrink-0 text-text-faint hover:text-foreground"
+          onClick={() => void read()}
+        >
+          <RotateCw className={cn("size-3.5", busy && "animate-spin motion-reduce:animate-none")} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>重新读取</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function Account({ a }: { a: Allowance }) {
   const err = a.error || a.readError;
   return (
     <div className="flex min-w-0 flex-col gap-2.5 p-3.5">
-      <Head icon={a.icon} name={a.name} plan={a.plan} sub={a.user}>{a.balance && <Figure label="余额" value={a.balance} />}</Head>
+      <Head icon={a.icon} name={a.name} plan={a.plan} sub={a.user}>
+        {a.balance && <Figure label="余额" value={a.balance} />}
+        <Refresh a={a} />
+      </Head>
       {a.windows.length > 0 && <div className="flex flex-col gap-2">{a.windows.map((w) => <Window key={w.name} w={w} />)}</div>}
       {err && <p className="truncate text-xs text-destructive" title={err}>{err}</p>}
     </div>
@@ -98,40 +140,12 @@ function Spent({ s }: { s: Slice }) {
   );
 }
 
-// Opening the page asks the vendors (the window's Usage page does so too),
-// at most every 30s; the minute's refresh after it reads what was kept.
-// An asked read is not called off when the page is left: what it reads is
-// kept for the next look; one that fails leaves the next read to ask.
-const ASK_GAP = 30_000;
-let askedAt = -Infinity;
-let askNext = false;
-
 // Allowances is what each provider has: an account's or key's windows as
 // meters with when they reset, or its balance; a provider that tells
 // neither, what the period's calls to it (providers) cost. None while
 // there is nothing of either.
 export function Allowances({ providers = [] }: { providers?: Slice[] }) {
-  useState(() => {
-    if (Date.now() - askedAt >= ASK_GAP) askNext = true;
-  });
-  const q = useQuery({
-    queryKey: ["usage", "allowances"],
-    queryFn: async (ctx) => {
-      const asked = askNext;
-      askNext = false;
-      try {
-        // the signal taken only for a read not asked, so React Query calls
-        // off only that one
-        const list = await getAllowances(asked, asked ? undefined : ctx.signal);
-        if (asked) askedAt = Date.now();
-        return list;
-      } catch (e) {
-        if (asked) askNext = true;
-        throw e;
-      }
-    },
-    refetchInterval: 60_000,
-  });
+  const q = useAllowances(true);
   const list = q.data ?? [];
   const has = new Set(list.map((a) => a.provider));
   const spent = providers.filter((s) => s.calls > 0 && !has.has(s.id));

@@ -37,15 +37,15 @@ function Avatar({ name, className }: { name: string; className?: string }) {
   );
 }
 
-// where the gateway answers, from its settings, and which magpie it is:
-// a green dot while the page can reach it
+// where the gateway answers, from its settings: a green dot while the
+// page can reach it
 function GatewayLine() {
   const q = useSettings();
   const addr = q.data?.gateway.replace(/^https?:\/\//, "") ?? "";
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-sub text-muted-foreground" title={q.data?.gateway}>
       <span className={cn("size-1.5 shrink-0 rounded-full", q.isError ? "bg-destructive" : q.data ? "bg-success" : "bg-text-faint")} aria-hidden />
-      <span className="truncate">网关 {addr || "—"}{q.data?.version && ` · ${q.data.version}`}</span>
+      <span className="truncate">网关地址 {addr || "—"}</span>
     </span>
   );
 }
@@ -78,7 +78,7 @@ export function AccountMenu() {
         <div className="flex items-center gap-3 px-2.5 pt-2 pb-2.5">
           <Avatar name={user} className="size-9 text-sm" />
           <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-semibold" title={user}>{user || "—"}</span>
+            <span className="truncate text-lg font-bold" title={user}>{user || "—"}</span>
             <GatewayLine />
           </div>
         </div>

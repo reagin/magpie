@@ -56,8 +56,10 @@ function curve(a: DOMRect, b: DOMRect, o: DOMRect): string {
 // middle with the routing that picked, and each one weighed for it, the
 // wire to the one answering running while it does, to one that failed
 // dashed in the danger colour; those left out are named under them. It
-// lays itself out by its own width: three columns where they fit, the
-// ones weighed under the agent and magpie where they don't.
+// lays itself out by its own width: three columns across all of it where
+// they fit, the ones weighed taking half; under the agent and magpie
+// where they don't. A seat's state ends its first line, or starts the
+// next where the line is short; what the routing weighed it by is last.
 export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | null; mode: string; idle: string }) {
   const box = useRef<HTMLDivElement>(null);
   const agent = useRef<HTMLDivElement>(null);
@@ -110,7 +112,7 @@ export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | nul
   }, [r?.id]);
 
   return (
-    <div ref={box} className="relative grid grid-cols-2 items-center gap-x-10 gap-y-6 px-0.5 py-[22px] @2xl:grid-cols-[fit-content(max(140px,16%))_fit-content(max(140px,16%))_minmax(0,1fr)] @2xl:gap-x-14">
+    <div ref={box} className="relative grid grid-cols-2 items-center gap-x-10 gap-y-6 px-0.5 py-[22px] @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] @2xl:gap-x-14">
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden>
         {wires.map((w, i) => (
           <path
@@ -142,7 +144,7 @@ export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | nul
         <b className="text-sm font-semibold">magpie</b>
         <small className="max-w-full truncate text-2xs text-muted-foreground">{r ? mode || "只有一个可选" : "路由"}</small>
       </div>
-      <ol ref={list} className="relative col-span-2 grid w-full min-w-0 content-start gap-[7px] @2xl:col-span-1 @2xl:max-w-[440px]">
+      <ol ref={list} className="relative col-span-2 grid w-full min-w-0 content-start gap-[7px] @2xl:col-span-1">
         {r && seats.length > 0 ? (
           seats.map((w, i) => {
             const s = states[i];
@@ -162,19 +164,18 @@ export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | nul
                 ) : (
                   <span aria-hidden className={cn("size-2 rounded-full border-[1.5px] border-muted-foreground", on && "border-foreground bg-foreground", s.tone === "now" && "animate-pulse")} />
                 )}
-                <span className="flex min-w-0 items-center">
-                  <ProviderIcon name={w.icon} className="mr-[7px] size-4" />
-                  <span className="min-w-0 shrink truncate font-medium">{who(w)}</span>
-                  <code className="ml-[7px] min-w-0 shrink-[2] truncate rounded-xs bg-surface-2 px-[5px] font-mono text-2xs text-text-secondary">{w.model}</code>
-                  {w.fallback && <Tag className="ml-1.5 h-4">备用</Tag>}
-                </span>
-                {(s.said || facts[i]) && (
-                  <span className="col-start-2 truncate text-sub tabular-nums" title={[s.said, facts[i]].filter(Boolean).join(" · ")}>
-                    {s.said && <span className={on ? "text-foreground" : s.tone === "bad" ? "text-destructive" : "text-muted-foreground"}>{s.said}</span>}
-                    {s.said && facts[i] && <span className="text-text-faint"> · </span>}
-                    {facts[i] && <span className="text-text-faint">{facts[i]}</span>}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="flex min-w-[min(100%,10rem)] flex-1 items-center">
+                    <ProviderIcon name={w.icon} className="mr-[7px] size-4" />
+                    <span className="min-w-0 shrink truncate font-medium">{who(w)}</span>
+                    <code className="ml-[7px] min-w-0 shrink-[2] truncate rounded-xs bg-surface-2 px-[5px] font-mono text-2xs text-text-secondary">{w.model}</code>
+                    {w.fallback && <Tag className="ml-1.5 h-4">备用</Tag>}
                   </span>
-                )}
+                  {s.said && (
+                    <span className={cn("max-w-full min-w-0 truncate text-sub tabular-nums", on ? "text-foreground" : s.tone === "bad" ? "text-destructive" : "text-muted-foreground")} title={s.said}>{s.said}</span>
+                  )}
+                </span>
+                {facts[i] && <span className="col-start-2 truncate text-sub text-text-faint tabular-nums" title={facts[i]}>{facts[i]}</span>}
               </li>
             );
           })

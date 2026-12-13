@@ -36,14 +36,14 @@ export function RequestChart({ points, window, current }: { points: CtxPoint[]; 
   if (!p) return null;
   const cached = p.cache_unknown ? null : (p.cache ?? 0) / Math.max(1, p.tokens);
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="@container flex flex-col gap-1.5">
       <div className="flex h-4 items-center gap-2 text-2xs tabular-nums">
         <span className="shrink-0 whitespace-nowrap text-muted-foreground">第 {i + 1} / {points.length} 个请求</span>
         <span className="truncate text-text-secondary">
           {at.format(new Date(p.time))} · {formatTokens(p.tokens)}{window ? ` / ${formatTokens(window)}` : ""} token{cached !== null ? ` · 缓存读取 ${pct(cached)}` : ""}
         </span>
         <span className="flex-1" />
-        <span className="shrink-0 text-text-faint max-sm:hidden">点柱子查看它的路由</span>
+        <span className="shrink-0 text-text-faint @max-md:hidden">点柱子查看它的路由</span>
       </div>
       <div
         tabIndex={0}

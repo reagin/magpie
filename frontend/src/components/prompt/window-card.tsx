@@ -81,8 +81,9 @@ function PartHead({ onOpen, name, children }: { onOpen?: () => void; name: strin
 // WindowCard is a request's context window: how full it is and how much
 // the vendor read from its cache, the window as a grid of 400 cells by
 // what fills them, and its parts with their largest items; on a wide card
-// the parts sit beside the grid, which keeps its size.
-export function WindowCard({ p, window, cache, onPart }: { p: Prompt; window: number; cache: { read: number; total: number } | null; onPart?: (kind: string) => void }) {
+// the parts take the right half, and what the card is given goes under
+// the grid.
+export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; window: number; cache: { read: number; total: number } | null; onPart?: (kind: string) => void; children?: ReactNode }) {
   const w = Math.max(window || p.window || 0, 0);
   const fill = w ? p.tokens / w : 0;
   const h = health(fill);
@@ -90,7 +91,7 @@ export function WindowCard({ p, window, cache, onPart }: { p: Prompt; window: nu
   const shown = parts.map((k) => p.parts.find((x) => x.kind === k)).filter((x): x is NonNullable<typeof x> => !!x && x.tokens > 0);
   return (
     <div className="@container">
-      <div className="flex flex-col gap-3 @3xl:grid @3xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] @3xl:items-start @3xl:gap-x-8">
+      <div className="flex flex-col gap-3 @2xl:grid @2xl:grid-cols-2 @2xl:items-start @2xl:gap-x-8">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="flex items-baseline gap-1.5">
@@ -106,6 +107,7 @@ export function WindowCard({ p, window, cache, onPart }: { p: Prompt; window: nu
               <i key={i} className={cn("aspect-square rounded-[1.5px]", c ? partColor[c.kind] : freeColor)} title={c ? `${partName[c.kind]}${c.item ? ` · ${itemName(c.item)}` : ""}` : "空余"} />
             ))}
           </div>
+          {children}
         </div>
         <div className="flex flex-col divide-y divide-hairline">
           {shown.map((x) => {

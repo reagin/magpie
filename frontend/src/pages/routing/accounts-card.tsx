@@ -68,7 +68,8 @@ function markOf(x: Row): Status {
 // AccountsCard is each account or key as today found it: how often it
 // was tried and answered, as a bar of its answered share; how it failed,
 // by kind; when it last answered; and, while it rests after a failure,
-// until when, with a way to ask it again now.
+// until when, with a way to ask it again now. Beside the requests it is
+// as tall as they are, its rows scrolling inside.
 export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallies?: Record<string, Tally> }) {
   const qc = useQueryClient();
   const [lifting, setLifting] = useState<string | null>(null);
@@ -88,7 +89,7 @@ export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallie
     }
   };
   return (
-    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
+    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card @4xl/lists:h-0 @4xl/lists:min-h-full">
       <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
         <span className="text-sm font-semibold">账号与密钥</span>
         <span className="text-2xs text-text-faint">{tallies ? "今天" : "最近的请求"}</span>
@@ -97,7 +98,7 @@ export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallie
           <Link to="/usage">查看用量</Link>
         </Button>
       </div>
-      <div className="max-h-[360px] divide-y divide-hairline overflow-y-auto">
+      <div className="max-h-[360px] min-h-0 flex-1 divide-y divide-hairline overflow-y-auto @4xl/lists:max-h-none">
         {rows.map((x) => {
           const failed = Object.values(x.fails).reduce((a, n) => a + n, 0);
           const share = x.tried ? x.ok / x.tried : 0;

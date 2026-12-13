@@ -119,9 +119,10 @@ export function RoutingPage() {
       ) : (
         <>
           <Stage route={shown} routes={routes} loading={loading || reading} />
-          {/* the requests and the accounts side by side where there is room */}
-          <div className="@container">
-            <div className="grid items-start gap-3 @4xl:[&:has(>:nth-child(2))]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          {/* the requests and the accounts side by side where there is room,
+              the accounts as tall as the requests and scrolling inside */}
+          <div className="@container/lists">
+            <div className="grid gap-3 @4xl/lists:[&:has(>:nth-child(2))]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} />}
               {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} />}
             </div>

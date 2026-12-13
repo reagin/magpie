@@ -12,9 +12,9 @@ import { health, parts, pct, PromptDialog, RequestChart, Spark, toneText, Window
 
 // SessionRow is a session: its agent, title or the head of its id and
 // model, its prompts' line against the window, how full it got, its
-// requests and compactions, and when it was last used; open, its
-// requests as bars that lead to their routes, then its latest request's
-// context window, whose parts open their text.
+// requests and compactions, and when it was last used; open, its latest
+// request's context window, whose parts open their text, with the
+// session's requests under its grid as bars that lead to their routes.
 function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: Who; open: boolean; onToggle: () => void; onPrompt: (o: PromptOpen) => void }) {
   const fill = s.window ? s.peak / s.window : 0;
   const h = health(fill);
@@ -46,8 +46,7 @@ function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: 
       </button>
       {open && s.latest && (
         <div className="flex flex-col gap-3 border-t border-hairline bg-surface-2/60 px-3.5 py-3">
-          {s.points.length > 1 && <RequestChart points={s.points} window={s.window} />}
-          <div className="flex min-h-7 items-center gap-1 border-hairline pt-2 [&:not(:first-child)]:border-t">
+          <div className="flex min-h-7 items-center gap-1">
             <span className="mr-auto truncate text-2xs text-muted-foreground">最新请求 · {formatAgo(s.last)}</span>
             <Button variant="ghost" size="sm" onClick={() => prompt(largest)}><FileText /><span className="max-sm:hidden">查看提示词</span></Button>
             <Button variant="ghost" size="sm" onClick={() => prompt("reply")}><MessageSquareText /><span className="max-sm:hidden">查看回复</span></Button>
@@ -55,7 +54,9 @@ function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: 
               <Link to={routeHref(s.latestId, s.last)}><Waypoints /><span className="max-sm:hidden">查看路由</span></Link>
             </Button>
           </div>
-          <WindowCard p={s.latest} window={s.window} cache={cache} onPart={prompt} />
+          <WindowCard p={s.latest} window={s.window} cache={cache} onPart={prompt}>
+            {s.points.length > 1 && <div className="mt-1"><RequestChart points={s.points} window={s.window} current={s.latestId} /></div>}
+          </WindowCard>
         </div>
       )}
     </div>

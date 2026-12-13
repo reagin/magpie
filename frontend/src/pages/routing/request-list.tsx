@@ -74,8 +74,10 @@ function groupsOf(routes: TraceRoute[], by: By): Group[] {
 // newest first, one row each or under their session or gateway key,
 // narrowed by what is typed and to those whose agent got an error: a row
 // picks its request into the stage, the picked one again goes back. The
-// list is one Tab stop, moved through with the arrow keys. It lays itself
-// out by its own width.
+// list is one Tab stop, moved through with the arrow keys, in a region
+// that keeps its height. It lays itself out by its own width: its bar
+// keeps one line, giving up the retry count, then the words of its
+// counts and the search's width, then its title.
 export function RequestList({ routes: all, picked, onPick, arrive, aside, totals }: { routes: TraceRoute[]; picked: number | null; onPick: (id: number | null) => void; arrive: Arrive; aside: string; totals: Trace["totals"] | null }) {
   const money = useMoney();
   const [q, setQ] = useState("");
@@ -135,26 +137,29 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
     );
   };
   return (
-    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
-      <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-3.5 py-1.5">
-        <span className="text-sm font-semibold">请求</span>
-        <span className="truncate text-2xs text-text-faint tabular-nums">{narrowed ? `${formatInt(routes.length)} / ${formatInt(all.length)} 个` : aside}</span>
-        {totals && totals.rerouted > 0 && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">重试过 {formatInt(totals.rerouted)}</span>}
+    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card" aria-label="请求">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-hairline px-3.5">
+        <span className="shrink-0 text-sm font-semibold @max-sm:hidden">请求</span>
+        <span className="min-w-0 truncate text-2xs text-text-faint tabular-nums @max-lg:shrink-0">
+          {narrowed ? `${formatInt(routes.length)} / ${formatInt(all.length)} 个` : <><span className="@max-lg:hidden">{aside}</span><span className="@lg:hidden">{formatInt(all.length)} 个</span></>}
+        </span>
+        {totals && totals.rerouted > 0 && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums @max-3xl:hidden">重试过 {formatInt(totals.rerouted)}</span>}
         {totals && totals.errors > 0 && (
           <button
             type="button"
             aria-pressed={failed}
+            aria-label={`Agent 收到错误 ${formatInt(totals.errors)}`}
             onClick={() => setFailed(!failed)}
-            className={cn("h-[22px] shrink-0 cursor-pointer rounded-md px-2 text-2xs text-destructive tabular-nums outline-none hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-primary", failed && "bg-primary-soft hover:bg-primary-soft")}
+            className={cn("h-[22px] shrink-0 cursor-pointer rounded-md px-2 text-2xs whitespace-nowrap text-destructive tabular-nums outline-none hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-primary", failed && "bg-primary-soft hover:bg-primary-soft")}
           >
-            Agent 收到错误 {formatInt(totals.errors)}
+            <span className="@max-xl:hidden">Agent 收到</span>错误 {formatInt(totals.errors)}
           </button>
         )}
-        <span className="flex-1" />
+        <span className="min-w-0 flex-1" />
         <Segmented label="怎么列出请求" size="sm" value={groupBy} onChange={setBy} items={ways} />
         <Input
           type="search"
-          className="w-[200px] @max-md:w-36"
+          className="w-[200px] min-w-16 shrink"
           placeholder="查找模型、Agent、账号"
           aria-label="查找请求"
           value={q}
@@ -167,11 +172,11 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
           }}
         />
       </div>
-      <div>
+      <div className="flex h-[420px] flex-col">
         {routes.length === 0 ? (
-          <RegionEmpty icon={Activity} title={narrowed ? "没有符合的请求" : "还没有请求经过网关"} className="py-10" />
+          <RegionEmpty icon={Activity} title={narrowed ? "没有符合的请求" : "还没有请求经过网关"} className="py-0" />
         ) : (
-          <div ref={box} className="flex max-h-[420px] flex-col overflow-y-auto p-1" onKeyDown={move}>
+          <div ref={box} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1" onKeyDown={move}>
             {groupBy === "request"
               ? routes.map(row)
               : groupsOf(routes, groupBy).map((g) => {

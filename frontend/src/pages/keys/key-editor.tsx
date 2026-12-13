@@ -75,7 +75,6 @@ function LimitsField({ d, set, k, onReset }: { d: Draft; set: (c: Partial<Draft>
   const more = d.limits.length < maxLimits;
   return (
     <div className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
-      {!d.limits.length && <p className="flex min-h-[37px] items-center px-[11px] text-xs text-muted-foreground">不限额，这个密钥的用量不受限制</p>}
       {d.limits.map((l, i) => {
         const was = l.at !== undefined ? kept[l.at] : undefined;
         // what it has used shows while it counts in the window it was kept with
@@ -108,7 +107,7 @@ function LimitsField({ d, set, k, onReset }: { d: Draft; set: (c: Partial<Draft>
         );
       })}
       {(more || hasTokens) && (
-        <div className="flex min-h-[31px] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hairline py-1 pr-[11px] pl-1">
+        <div className="flex min-h-[31px] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 pr-[11px] pl-1 first:min-h-[25px] first:py-0 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-hairline">
           {more ? (
             <TextButton onClick={() => set({ limits: [...d.limits, blankLimit(d.limits)] })}>
               <Plus className="size-3.5" />添加限额
@@ -229,7 +228,7 @@ function Editor({ k, onClose, onAdded, onRemove }: Props) {
       <Field label="名称" htmlFor="key-name">
         <EdInput id="key-name" data-field="name" autoFocus={adding} value={d.name} placeholder="例如：小王的 Claude Code" onChange={(e) => set({ name: e.target.value })} />
       </Field>
-      <Field label="限额" labelClassName="pt-[11px]" hint="每条限额各自计算，任何一条用完都会暂停这个密钥，直到它的周期重新开始。费用按用量页的价格估算，单位美元">
+      <Field label="限额" labelClassName={d.limits.length ? "pt-[11px]" : undefined} hint="每条限额各自计算，任何一条用完都会暂停这个密钥，直到它的周期重新开始。费用按用量页的价格估算，单位美元">
         <LimitsField d={d} set={set} k={k} onReset={reset} />
       </Field>
       <Field label="到期" hint="到期后密钥停用，仍留在列表里，改到更晚的日期即可继续使用">

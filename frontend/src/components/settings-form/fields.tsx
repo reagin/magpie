@@ -30,9 +30,15 @@ export function TextField({ id, value, onCommit, placeholder, className }: { id?
   );
 }
 
-// a number typed into a field, its unit after it
-export function NumberField({ id, value, onCommit, unit, min = 0 }: { id?: string; value: number | undefined; onCommit: (v: number) => void; unit?: string; min?: number }) {
-  const f = useCommitted(String(value ?? 0), (v) => onCommit(Math.max(min, Number(v) || 0)));
+// a number typed into a field, its unit after it, kept from min to max.
+// With empty, the default a 0 stands for: 0 shows as an empty field with
+// the default in it, and a field emptied saves 0.
+export function NumberField({ id, value, onCommit, unit, min = 0, max, empty, label }: { id?: string; value: number | undefined; onCommit: (v: number) => void; unit?: string; min?: number; max?: number; empty?: number; label?: string }) {
+  const f = useCommitted(empty !== undefined && !value ? "" : String(value ?? 0), (v) => {
+    if (empty !== undefined && !v.trim()) return onCommit(0);
+    const n = Math.max(min, Number(v) || 0);
+    onCommit(max === undefined ? n : Math.min(max, n));
+  });
   return (
     <span className="flex items-center gap-1.5">
       <Input
@@ -40,6 +46,9 @@ export function NumberField({ id, value, onCommit, unit, min = 0 }: { id?: strin
         type="number"
         inputMode="numeric"
         min={min}
+        max={max}
+        placeholder={empty === undefined ? undefined : String(empty)}
+        aria-label={label}
         className="h-6 w-[72px] text-right tabular-nums"
         value={f.draft}
         onChange={(e) => f.setDraft(e.target.value)}

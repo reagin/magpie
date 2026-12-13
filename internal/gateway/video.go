@@ -53,8 +53,11 @@ const maxVideoBytes = 512 << 20
 
 // videoTimeout is how long a video's vendor is given to answer each of its
 // calls: to take the video on, say how it goes, and send it. A video is
-// made between them, so Settings' Image generation timeout isn't it.
-const videoTimeout = 5 * time.Minute
+// made between them, so it is a setting of its own, not the image
+// generation timeout; read as each call comes.
+func videoTimeout() time.Duration {
+	return settings.Shared().VideoWait()
+}
 
 // Videomakers are the models a provider can make videos with: a Grok
 // subscription's, another magpie's, a preset plan's models when magpie
@@ -679,7 +682,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		w, done = restoring(w)
 		defer done()
 	}
-	ctx, cancel := imagegen.DrawWithin(r.Context(), videoTimeout)
+	ctx, cancel := imagegen.DrawWithin(r.Context(), videoTimeout())
 	defer cancel()
 	var (
 		v       videoStart
@@ -947,7 +950,7 @@ func (s *Server) videosGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Chat, http.StatusTooManyRequests, fmt.Sprintf("%s asked to wait before this video is asked after again; it is still being made: ask again in %d s", p.Name, waitSeconds(wait)))
 		return
 	}
-	ctx, cancel := imagegen.DrawWithin(r.Context(), videoTimeout)
+	ctx, cancel := imagegen.DrawWithin(r.Context(), videoTimeout())
 	defer cancel()
 	// asked after through the proxy its model's start went through
 	ctx = provider.WithModel(ctx, p.ID, videoModelOf(id))
@@ -1007,7 +1010,7 @@ func (s *Server) videosContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Chat, 403, held)
 		return
 	}
-	ctx, cancel := imagegen.DrawWithin(r.Context(), videoTimeout)
+	ctx, cancel := imagegen.DrawWithin(r.Context(), videoTimeout())
 	defer cancel()
 	// its bytes fetched through the proxy its model's start went through
 	ctx = provider.WithModel(ctx, p.ID, videoModelOf(id))

@@ -866,6 +866,11 @@ type Settings struct {
 	// than 5): from 1 to ImageTimeoutMost, 0 for ImageTimeoutDefault.
 	// ImageWait reads it.
 	ImageTimeout int `json:"imageTimeout,omitempty"`
+	// VideoTimeout is how long, in minutes, a video's vendor is given to
+	// answer each of its calls: to take the video on, say how it goes, and
+	// send it. The video is made between them. From 1 to VideoTimeoutMost,
+	// 0 for VideoTimeoutDefault; VideoWait reads it.
+	VideoTimeout int `json:"videoTimeout,omitempty"`
 	// ImageResolution is the resolution the image MCP asks an image to be
 	// drawn at when the agent names no size of its own (skingstyle48487 on
 	// X): one of ImageResolutions, "" for the model's own. The gateway
@@ -1914,16 +1919,35 @@ const (
 	ImageTimeoutMost    = 60
 )
 
+// VideoTimeoutDefault is the minutes a video's vendor is given for each
+// call when VideoTimeout is 0, and VideoTimeoutMost the most it can be set
+// to.
+const (
+	VideoTimeoutDefault = 5
+	VideoTimeoutMost    = 60
+)
+
 // ImageWait is how long a vendor is given to draw an image and send it:
 // ImageTimeout's minutes, ImageTimeoutDefault's when it is 0 (or below),
 // and no more than ImageTimeoutMost's when settings.json was written by
 // hand past it.
 func (s Settings) ImageWait() time.Duration {
-	m := s.ImageTimeout
+	return minutesWithin(s.ImageTimeout, ImageTimeoutDefault, ImageTimeoutMost)
+}
+
+// VideoWait is how long a video's vendor is given for each call, read as
+// ImageWait reads ImageTimeout.
+func (s Settings) VideoWait() time.Duration {
+	return minutesWithin(s.VideoTimeout, VideoTimeoutDefault, VideoTimeoutMost)
+}
+
+// minutesWithin is m minutes, def when m is 0 (or below), and no more than
+// most.
+func minutesWithin(m, def, most int) time.Duration {
 	if m < 1 {
-		m = ImageTimeoutDefault
+		m = def
 	}
-	return time.Duration(min(m, ImageTimeoutMost)) * time.Minute
+	return time.Duration(min(m, most)) * time.Minute
 }
 
 // CodexResetLeadDefault is CodexResetLead's minutes when it is unset, and
@@ -3368,6 +3392,9 @@ func saveOwn(s Settings, recording, reads bool) error {
 	}
 	if s.ImageTimeout < 0 || s.ImageTimeout > ImageTimeoutMost {
 		return fmt.Errorf("image generation is given from 1 to %d minutes, or 0 for %d, not %d", ImageTimeoutMost, ImageTimeoutDefault, s.ImageTimeout)
+	}
+	if s.VideoTimeout < 0 || s.VideoTimeout > VideoTimeoutMost {
+		return fmt.Errorf("a video's vendor is given from 1 to %d minutes a call, or 0 for %d, not %d", VideoTimeoutMost, VideoTimeoutDefault, s.VideoTimeout)
 	}
 	if !slices.Contains(ImageResolutions, s.ImageResolution) {
 		return fmt.Errorf("an image is drawn at 1K, 2K, 4K or the model's own resolution (empty), not %q", s.ImageResolution)

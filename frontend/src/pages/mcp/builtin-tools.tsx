@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Clapperboard, Globe, Image as ImageIcon, ScanEye, type LucideIcon } from "lucide-react";
 import type { ModelRef } from "@/api/groups.api";
 import type { SettingsState } from "@/api/settings.api";
 import { List, ListRow, ListSkeleton, RowEditor, SectionLabel } from "@/components/list";
-import { ChoiceField, modelChoices, type Choice } from "@/components/settings-form";
+import { ChoiceField, modelChoices, NumberField, ToggleField, type Choice } from "@/components/settings-form";
 import { StatusMark } from "@/components/status-mark";
 import { useSettingSave, useSettings } from "@/hooks/use-settings";
+import { effortWord } from "@/utils/effort-word";
 import { SearchAPIs } from "./search-apis";
 
 type Key = "searcher" | "imageGen" | "videoGen" | "vision";
@@ -24,52 +25,99 @@ function toolsOf(s: SettingsState): Tool[] {
       icon: Globe,
       tools: "web_search · web_fetch",
       own: "web_search",
-      about: "用搜索模型或搜索 API 联网搜索；不会联网搜索的模型收到搜索请求时，也交给它代为搜索",
+      about: "联网搜索、读取网页；也替不会搜索的模型搜索",
       // off here is no search model, the search APIs alone
       choices: models(s.searchChoices.flatMap((c) => c.models), s.searchAuto).map((c) => (c.value === "off" ? { ...c, label: "只用搜索 API" } : c)),
     },
     { key: "imageGen", name: "生图", icon: ImageIcon, tools: "generate_image", own: "generate_image", about: "按提示词生成或修改图片", choices: models(s.imageGenModels, s.imageGenAuto) },
-    { key: "videoGen", name: "视频", icon: Clapperboard, tools: "generate_video", own: "generate_video", about: "按提示词生成短视频，可从一张图片开始", choices: models(s.videoGenModels, s.videoGenAuto) },
-    { key: "vision", name: "识图", icon: ScanEye, tools: "analyze_image", own: "analyze_image", about: "看图并用文字回答；不支持图片的模型收到图片时，也先由它描述图片内容", choices: models(s.visionModels, s.visionAuto) },
+    { key: "videoGen", name: "视频", icon: Clapperboard, tools: "generate_video", own: "generate_video", about: "按提示词或图片生成短视频", choices: models(s.videoGenModels, s.videoGenAuto) },
+    { key: "vision", name: "识图", icon: ScanEye, tools: "analyze_image", own: "analyze_image", about: "看图回答；也替不支持图片的模型描述图片", choices: models(s.visionModels, s.visionAuto) },
   ];
 }
 
-// a setting under a tool's row, opened: its name in a column, its control
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+// a setting under a tool's opened row: its name in a column, a hint on
+// the name, its control beside it; a tall one (top) goes under its name
+// on a phone
+function Field({ label, hint, top, children }: { label: string; hint?: string; top?: boolean; children: ReactNode }) {
   return (
-    <div className="grid items-center gap-1.5 sm:grid-cols-[88px_1fr] sm:gap-3">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <div className="min-w-0">{children}</div>
+    <div className={top ? "grid items-start gap-1.5 sm:grid-cols-[96px_1fr] sm:gap-3" : "grid grid-cols-[96px_1fr] items-center gap-3"}>
+      <span className={top ? "pt-1.5 text-xs text-muted-foreground" : "text-xs text-muted-foreground"} title={hint}>{label}</span>
+      <div className="flex min-h-7 min-w-0 items-center">{children}</div>
     </div>
   );
 }
 
+// effortChoices are a model's reasoning levels to pick from, after its
+// default; a pick the model has no level of reads as the one it comes to
+function effortChoices(levels: string[], picked?: string, now?: string): Choice[] {
+  const out = [{ value: "", label: "默认" }, ...levels.map((l) => ({ value: l, label: effortWord(l) }))];
+  if (picked && !levels.includes(picked)) out.push({ value: picked, label: now ? `${effortWord(picked)}（按${effortWord(now)}）` : effortWord(picked) });
+  return out;
+}
+
+const minutes = { min: 1, max: 60, empty: 5, unit: "分钟" };
+
 // BuiltinTools are magpie's own tools the router gives beside the servers:
 // web search, image and video generation, image recognition. Each row is
 // its tools, whether they are listed now, and the model it runs on, picked
-// in place; web search opens to what it tries first and its search APIs,
-// image generation to its resolution. A tool with no model, or turned off,
-// isn't listed to agents.
+// in place; it opens to the rest of its settings, each saved as it
+// changes. A tool with no model, or turned off, isn't listed to agents.
 export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
   const q = useSettings();
   const save = useSettingSave();
   const [open, setOpen] = useState<Key | null>(null);
   if (!q.data) return <ListSkeleton rows={4} />;
   const s = q.data;
-  const extra: Partial<Record<Key, React.ReactNode>> = {
+  const searchEfforts = s.searchEfforts ?? [];
+  const visionEfforts = s.visionEfforts ?? [];
+  const extra: Partial<Record<Key, ReactNode>> = {
     searcher: (
       <>
-        <Field label="优先使用">
-          <ChoiceField label="优先使用" value={s.searchFirst} onChange={(v) => save("searchFirst", v)} choices={[{ value: "", label: "默认" }, { value: "model", label: "搜索模型" }, { value: "api", label: "搜索 API" }]} />
+        <Field label="优先使用" hint="搜索模型和搜索 API 都能用时先用哪个，失败再换另一个">
+          <ChoiceField label="优先使用" value={s.searchFirst} onChange={(v) => save("searchFirst", v)} choices={[{ value: "", label: "搜索模型" }, { value: "api", label: "搜索 API" }]} />
         </Field>
-        <SearchAPIs apis={s.searchAPIs} vendors={s.searchVendors} />
+        <Field label="结果条数" hint="搜索没指定条数时返回几条">
+          <NumberField label="结果条数" value={s.searchCount} onCommit={(v) => save("searchCount", v)} min={1} max={20} empty={6} unit="条" />
+        </Field>
+        {searchEfforts.length > 0 && (
+          <Field label="推理强度" hint="搜索模型搜索时的推理强度">
+            <ChoiceField select label="搜索推理强度" value={s.searcherEffort} onChange={(v) => save("searcherEffort", v)} choices={effortChoices(searchEfforts, s.searcherEffort, s.searchEffortNow)} className="w-40" />
+          </Field>
+        )}
+        <Field label="代搜所有模型" hint="自带搜索的模型也由 magpie 搜索，不再用供应商自己的搜索">
+          <ToggleField label="代搜所有模型" checked={s.searchAll} onChange={(v) => save("searchAll", v)} />
+        </Field>
+        <Field label="搜索时读网页" hint="给没有读网页工具的搜索加上 web_fetch。网页内容可能引导模型访问其他地址，默认关闭">
+          <ToggleField label="搜索时读网页" checked={s.searchFetch} onChange={(v) => save("searchFetch", v)} />
+        </Field>
+        <Field label="搜索 API" top>
+          <div className="min-w-0 flex-1">
+            <SearchAPIs apis={s.searchAPIs} vendors={s.searchVendors} />
+          </div>
+        </Field>
       </>
     ),
     imageGen: (
-      <Field label="图片分辨率">
-        <ChoiceField label="图片分辨率" value={s.imageResolution} onChange={(v) => save("imageResolution", v)} choices={[{ value: "", label: "默认" }, { value: "1K", label: "1K" }, { value: "2K", label: "2K" }, { value: "4K", label: "4K" }]} />
+      <>
+        <Field label="分辨率" hint="Agent 没指定尺寸时使用">
+          <ChoiceField label="图片分辨率" value={s.imageResolution} onChange={(v) => save("imageResolution", v)} choices={[{ value: "", label: "默认" }, { value: "1K", label: "1K" }, { value: "2K", label: "2K" }, { value: "4K", label: "4K" }]} />
+        </Field>
+        <Field label="超时" hint="等待供应商出图的最长时间">
+          <NumberField label="生图超时" value={s.imageTimeout} onCommit={(v) => save("imageTimeout", v)} {...minutes} />
+        </Field>
+      </>
+    ),
+    videoGen: (
+      <Field label="请求超时" hint="供应商回应每次提交、查询和下载的最长时间；视频在两次请求之间生成">
+        <NumberField label="视频请求超时" value={s.videoTimeout} onCommit={(v) => save("videoTimeout", v)} {...minutes} />
       </Field>
     ),
+    vision:
+      visionEfforts.length > 0 ? (
+        <Field label="推理强度" hint="识图模型看图时的推理强度">
+          <ChoiceField select label="识图推理强度" value={s.visionEffort} onChange={(v) => save("visionEffort", v)} choices={effortChoices(visionEfforts, s.visionEffort, s.visionEffortNow)} className="w-40" />
+        </Field>
+      ) : undefined,
   };
   return (
     <section className="flex flex-col gap-1.5">
@@ -92,7 +140,7 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
                 onOpen={toggle}
                 end={
                   <>
-                    <span className="flex w-14 items-center gap-1.5 text-xs text-muted-foreground max-sm:w-auto" title={on ? "已列给 Agent" : "未列给 Agent"}>
+                    <span className="flex w-14 items-center gap-1.5 text-xs text-muted-foreground max-sm:w-auto">
                       <StatusMark status={state.mark} />
                       <span className="max-sm:sr-only">{state.word}</span>
                     </span>
@@ -102,7 +150,7 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
                   </>
                 }
               />
-              {open === t.key && more && <RowEditor className="border-t border-hairline">{more}</RowEditor>}
+              {open === t.key && more && <RowEditor>{more}</RowEditor>}
             </div>
           );
         })}

@@ -38,3 +38,26 @@ func TestImageTimeoutKeptAndBounded(t *testing.T) {
 		t.Fatalf("-3 waits %v", w)
 	}
 }
+
+// A video's vendor is given 5 minutes a call unless set from 1 to 60, as
+// the image timeout is, and the two are kept apart.
+func TestVideoTimeoutKeptAndBounded(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if w := Load().VideoWait(); w != 5*time.Minute {
+		t.Fatalf("unset: %v", w)
+	}
+	if err := Save(Settings{VideoTimeout: 20, ImageTimeout: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if s := Load(); s.VideoWait() != 20*time.Minute || s.ImageWait() != 3*time.Minute {
+		t.Fatalf("read back as video %v, image %v", s.VideoWait(), s.ImageWait())
+	}
+	for _, m := range []int{-1, 61} {
+		if Save(Settings{VideoTimeout: m}) == nil {
+			t.Fatalf("%d minutes accepted", m)
+		}
+	}
+	if w := (Settings{VideoTimeout: 600}).VideoWait(); w != time.Hour {
+		t.Fatalf("600 waits %v", w)
+	}
+}

@@ -55,13 +55,22 @@ export type SettingsState = {
   vision: string;
   visionAuto?: string;
   visionModels: ModelRef[];
+  // the reasoning level picked for it, the levels its model has, and the
+  // one of them the pick comes to
+  visionEffort?: string;
+  visionEfforts?: string[];
+  visionEffortNow?: string;
   imageGen: string;
   imageGenAuto?: string;
   imageGenModels: ModelRef[];
   imageResolution: string;
+  // minutes, 0 for the default (5)
+  imageTimeout?: number;
   videoGen: string;
   videoGenAuto?: string;
   videoGenModels: ModelRef[];
+  // minutes a video's vendor is given each call, 0 for the default (5)
+  videoTimeout?: number;
   speechToText: string;
   speechToTextAuto?: string;
   speechToTextModels: ModelRef[];
@@ -71,7 +80,15 @@ export type SettingsState = {
 
   searcher: string;
   searchAuto?: string;
+  searcherEffort?: string;
+  searchEfforts?: string[];
+  searchEffortNow?: string;
+  // "" for the search model first, "api" for the search APIs first
   searchFirst: string;
+  // results a search names no count for, 0 for the default (6)
+  searchCount?: number;
+  searchAll?: boolean;
+  searchFetch?: boolean;
   searchChoices: SearchChoice[];
   searchAPIs: SearchAPI[];
   searchVendors: SearchVendor[];

@@ -1,4 +1,5 @@
 import type { ProvidersState } from "@/api/providers.api";
+import { effortWord } from "@/utils/effort-word";
 
 // GatewayModel is a model the gateway serves, by the id an agent sends:
 // a routing group's, or provider/model.
@@ -48,9 +49,6 @@ export function gatewayModels(st: ProvidersState | undefined): GatewayModel[] {
   }
   return out;
 }
-
-const effortWords: Record<string, string> = { none: "不思考", minimal: "最低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高" };
-export const effortWord = (l: string) => effortWords[l] ?? l;
 
 // effortSpan names a model's reasoning levels, first to last past two
 export function effortSpan(levels: string[]) {

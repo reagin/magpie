@@ -32,7 +32,7 @@ function RouterCard({ path }: { path: string }) {
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-pill text-text-secondary"><Plug className="size-4" /></span>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium">MCP router</div>
-          <div className="mt-px truncate text-sub text-muted-foreground">客户端用网关密钥连接这个地址，就能使用下面的内置工具和所有服务器的工具</div>
+          <div className="mt-px truncate text-sub text-muted-foreground">用网关密钥连接，即可使用内置工具和所有服务器的工具</div>
         </div>
       </div>
       <div className="flex min-h-10 items-center gap-2 px-3.5 py-1.5">

@@ -13,7 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useArrive } from "@/hooks/use-arrive";
-import { formatInt, formatMoney, formatTokens } from "@/utils/format";
+import { useMoney } from "@/hooks/use-money";
+import { formatInt, formatTokens } from "@/utils/format";
 import { SecretDialog } from "./secret-dialog";
 import { useGatewayKeyChange, useGatewayKeys } from "./use-gateway-keys";
 
@@ -67,6 +68,7 @@ export function GatewayKeys() {
   const [naming, setNaming] = useState<{ key?: GatewayKey } | null>(null);
   const [removing, setRemoving] = useState<GatewayKey | null>(null);
 
+  const money = useMoney();
   const keys = q.data?.keys ?? [];
   const byID = useMemo(() => new Map(keys.map((k) => [k.id, k])), [keys]);
   const ids = useMemo(() => keys.map((k) => k.id), [keys]);
@@ -81,7 +83,7 @@ export function GatewayKeys() {
         name={<span className={k.off ? "text-muted-foreground" : ""}>{k.name || "未命名"}</span>}
         sub={
           <span className="tabular-nums">
-            <span className="font-mono">{k.masked}</span> · 今日 {formatInt(k.spend?.today.calls)} 次 · 本月 {formatMoney(k.spend?.month.cost)} · 共 {formatTokens(k.spend?.total.tokens)} 令牌
+            <span className="font-mono">{k.masked}</span> · 今日 {formatInt(k.spend?.today.calls)} 次 · 本月 {money(k.spend?.month.cost)} · 共 {formatTokens(k.spend?.total.tokens)} 令牌
           </span>
         }
         end={

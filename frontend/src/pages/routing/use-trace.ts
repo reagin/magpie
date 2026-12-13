@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getTrace, type Trace, type TraceRoute } from "@/api/trace.api";
+import { signedOut } from "@/lib/query-client";
 
 const kept = 200;
 
@@ -31,7 +32,7 @@ export function useTrace() {
           setTotals(t.totals);
           setError(null);
         } catch (e) {
-          if (stop.signal.aborted) return;
+          if (stop.signal.aborted || signedOut(e)) return;
           setError(e as Error);
           await new Promise((r) => setTimeout(r, 3000));
         }

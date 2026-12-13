@@ -5,6 +5,7 @@ import { contextKey, getContext } from "@/api/context.api";
 import { List, SectionLabel } from "@/components/list";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
+import { StaleMark } from "@/components/stale-mark";
 import { AgentCard, type Who } from "./agent-card";
 import { SessionList } from "./session-list";
 
@@ -46,10 +47,12 @@ export function ContextPage() {
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 *:shrink-0">
       <div className="flex min-h-8 flex-wrap items-center gap-2">
         <Segmented label="时间范围" value={days} onChange={setDays} items={ranges} />
+        <span className="flex-1" />
+        <StaleMark read={q} />
       </div>
       {q.isPending ? (
         <RegionLoading />
-      ) : q.isError ? (
+      ) : q.isError && !c ? (
         <RegionError title="读取上下文失败" error={q.error} />
       ) : !c?.agents.length ? (
         <List><RegionEmpty icon={Layers} title="还没有读到提示词" className="py-10" /></List>

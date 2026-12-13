@@ -142,7 +142,7 @@ export function MaskingPage() {
           {mode === "records" ? (
             recs.isPending ? (
               <RegionLoading />
-            ) : recs.isError ? (
+            ) : recs.isError && !recs.data ? (
               <RegionError title="读取脱敏记录失败" error={recs.error} />
             ) : !recs.data.records.length ? (
               <RegionEmpty icon={q ? Search : Shield} title={q ? `没有遮过“${q}”的请求` : "还没有脱敏过任何内容"} className="py-10" />
@@ -151,7 +151,7 @@ export function MaskingPage() {
             )
           ) : sum.isPending ? (
             <RegionLoading />
-          ) : sum.isError ? (
+          ) : sum.isError && !sum.data ? (
             <RegionError title="读取脱敏记录失败" error={sum.error} />
           ) : !values.length ? (
             <RegionEmpty icon={Shield} title="还没有脱敏过任何内容" className="py-10" />

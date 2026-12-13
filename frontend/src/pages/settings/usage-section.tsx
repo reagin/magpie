@@ -11,6 +11,11 @@ export function UsageSection({ s }: { s: SettingsState }) {
         <SettingRow label="货币" htmlFor="currency">
           <ChoiceField id="currency" label="货币" value={s.currency} onChange={(v) => save("currency", v)} choices={[{ value: "usd", label: "美元" }, { value: "cny", label: "人民币" }, { value: "provider", label: "按供应商" }]} />
         </SettingRow>
+        {s.currency === "provider" && (
+          <SettingRow label="合计货币" hint="多家供应商的费用加在一起时（合计、按 Agent、图表）用哪种货币">
+            <ChoiceField label="合计货币" value={s.totalCurrency || "usd"} onChange={(v) => save("totalCurrency", v)} choices={[{ value: "usd", label: "美元" }, { value: "cny", label: "人民币" }]} />
+          </SettingRow>
+        )}
         <SettingRow label="时区" htmlFor="tz" sub="按天统计用量时使用，例如 Asia/Shanghai；留空时使用服务器的时区">
           <TextField id="tz" value={s.timeZone} onCommit={(v) => save("timeZone", v)} placeholder="服务器时区" />
         </SettingRow>

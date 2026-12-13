@@ -9,7 +9,9 @@ import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-sta
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { periodItems, usePeriod } from "@/hooks/use-period";
-import { formatInt, formatMoney, formatTokens } from "@/utils/format";
+import { StaleMark } from "@/components/stale-mark";
+import { useMoney } from "@/hooks/use-money";
+import { formatInt, formatTokens } from "@/utils/format";
 import { Breakdown } from "./breakdown";
 import { UsageChart } from "./usage-chart";
 
@@ -57,6 +59,7 @@ export function UsagePage() {
     refetchInterval: 5_000,
   });
   const u = q.data;
+  const money = useMoney();
   const clear = async () => {
     setClearing(false);
     try {
@@ -72,23 +75,24 @@ export function UsagePage() {
       <div className="flex min-h-8 flex-wrap items-center gap-2">
         <Segmented label="时间范围" value={period} onChange={setPeriod} items={periodItems} />
         <span className="flex-1" />
+        <StaleMark read={q} />
         {u && u.calls > 0 && (
           <span className="flex items-baseline gap-1.5" title={u.unpriced ? `${formatInt(u.unpriced)} 次调用没有价格，未计入费用` : undefined}>
-            <span className="text-base font-semibold tabular-nums">{formatMoney(u.cost)}</span>
+            <span className="text-base font-semibold tabular-nums">{money(u.cost)}</span>
             <span className="text-sub text-muted-foreground">费用{u.unpriced ? ` · ${formatInt(u.unpriced)} 次未计价` : ""}</span>
           </span>
         )}
       </div>
       {q.isPending ? (
         <RegionLoading />
-      ) : q.isError ? (
+      ) : q.isError && !u ? (
         <RegionError title="读取用量失败" error={q.error} />
       ) : !u?.calls ? (
         <List><RegionEmpty icon={BarChart3} title={nothing[period]} className="py-10" /></List>
       ) : (
         <>
           <Summary u={u} />
-          <Breakdown u={u} />
+          <Breakdown u={u} period={period} />
           <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
             <span className="flex-1">根据供应商在每次网关调用中返回的用量统计</span>
             <Button variant="destructive" onClick={() => setClearing(true)}>清除全部用量…</Button>

@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { TraceRoute, Try } from "@/api/trace.api";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
+import { dayOf, requestsHref } from "@/utils/links";
 import { askedWhy, firstWhy, ms1, saidOf, timeParts, tryOk, trySaid, whoWords, type TimePart } from "./explain";
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -59,6 +60,13 @@ function TimeBar({ parts }: { parts: TimePart[] }) {
   );
 }
 
+// the Requests page with the route's calls: of its day, today's within
+// today so the page keeps its usual period
+function requestsOfRoute(r: TraceRoute) {
+  const day = dayOf(r.time);
+  return day === dayOf(Date.now()) ? requestsHref({ period: "today", route: String(r.id) }) : requestsHref({ period: "all", day, route: String(r.id) });
+}
+
 // RouteLog tells how the request shown was routed, step by step: what was
 // asked, why the first went first, what each try answered and where its
 // time went.
@@ -68,7 +76,7 @@ export function RouteLog({ route: r, pinned, onLive }: { route: TraceRoute; pinn
       <div className="flex min-h-7 flex-wrap items-center gap-x-1 text-xs font-semibold">
         <span className="mr-auto">{clock.format(new Date(r.time))} 的请求是怎么路由的</span>
         <Button variant="ghost" size="sm" asChild>
-          <Link to="/usage/requests">查看用量</Link>
+          <Link to={requestsOfRoute(r)}>查看请求</Link>
         </Button>
         {pinned && <Button variant="ghost" size="sm" onClick={onLive}>回到实时</Button>}
       </div>

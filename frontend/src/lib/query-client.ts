@@ -4,11 +4,15 @@ import { ApiError } from "@/api/client";
 export const sessionKey = ["session"] as const;
 
 // A 401 anywhere means the session ended (expired, or magpie restarted):
-// the page goes back to its sign-in.
-function signedOut(error: unknown) {
+// the page goes back to its sign-in. Reads outside React Query, such as
+// the routing page's long wait on the gateway, call it themselves; true
+// when it ended the session.
+export function signedOut(error: unknown): boolean {
   if (error instanceof ApiError && error.status === 401) {
     queryClient.setQueryData(sessionKey, null);
+    return true;
   }
+  return false;
 }
 
 export const queryClient = new QueryClient({

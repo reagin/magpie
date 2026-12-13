@@ -16,6 +16,12 @@ export type SettingsState = {
   proxySource: string;
 
   currency: string;
+  // totalCurrency is what a sum of several providers' costs is shown in
+  // when the currency is each provider's own: usd or cny
+  totalCurrency?: string;
+  // fx is the yuan a dollar buys, as last read, and with the currency
+  // "provider" the providers whose costs are in yuan
+  fx: { rate: number; at?: string; stale: boolean; yuan?: string[] };
   dayStart: number;
   timeZone: string;
   proxy: string;

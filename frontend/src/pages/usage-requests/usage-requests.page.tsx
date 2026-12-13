@@ -1,17 +1,19 @@
+import { useCallback, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Download } from "lucide-react";
-import { getRequests, requestsCSV, type Ledger } from "@/api/usage.api";
+import { getRequests, requestsCSV, type Ledger, type LedgerFilter } from "@/api/usage.api";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
+import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { periodItems, usePeriod } from "@/hooks/use-period";
 import { formatInt, formatTokens } from "@/utils/format";
+import { requestsParams } from "@/utils/links";
+import { FilterBar, SearchField, type Filter, type FilterKey } from "./filter-bar";
 import { RequestsTable } from "./requests-table";
 
 const pageSize = 100;
-const allProviders = "__all";
 
 type Status = "all" | "failed" | "retried";
 const statusItems: { value: Status; label: string }[] = [
@@ -34,51 +36,68 @@ function totalsOf(l: Ledger) {
   ].filter(Boolean).join(" · ");
 }
 
+// UsageRequestsPage is every call of a period the ledger keeps, a page at
+// a time, newest first. What it keeps is all in the address (period,
+// status and utils/links' parameters), so every other page links here
+// for a closer look; new calls come in every 5 seconds on the first page
+// while no row is open.
 export function UsageRequestsPage() {
   const [period, setPeriod] = usePeriod();
   const [params, setParams] = useSearchParams();
-  const provider = params.get("provider") ?? allProviders;
   const status = (statusItems.find((s) => s.value === params.get("status"))?.value ?? "all") as Status;
   const offset = Math.max(0, Number(params.get("offset")) || 0);
-  const set = (k: string, v: string | null) => setParams((q) => { if (v === null) q.delete(k); else q.set(k, v); if (k !== "offset") q.delete("offset"); return q; }, { replace: true });
-  const query = { period, provider: provider === allProviders ? undefined : provider, failed: status === "failed", retried: status === "retried", offset, limit: pageSize };
+  const filter: Filter = {};
+  for (const k of requestsParams) {
+    const v = params.get(k);
+    if (v) filter[k] = v;
+  }
+  const set = useCallback(
+    (k: FilterKey | "status" | "offset", v: string | null) =>
+      setParams((q) => {
+        if (v === null) q.delete(k);
+        else q.set(k, v);
+        if (k !== "offset") q.delete("offset");
+        return q;
+      }, { replace: true }),
+    [setParams],
+  );
+  const [open, setOpen] = useState<string | null>(null);
+  const ledgerFilter: LedgerFilter = { ...filter, failed: status === "failed", retried: status === "retried" };
   const q = useQuery({
-    queryKey: ["usage", "requests", query],
-    queryFn: ({ signal }) => getRequests(query, signal),
+    queryKey: ["usage", "requests", period, ledgerFilter, offset],
+    queryFn: ({ signal }) => getRequests(period, ledgerFilter, { offset, limit: pageSize }, signal),
     placeholderData: keepPreviousData,
-    refetchInterval: 5_000,
+    // a later page or an open row stays put: new calls would push it down
+    refetchInterval: offset > 0 || open ? false : 5_000,
   });
   const l = q.data;
   const last = l ? Math.max(0, Math.ceil(l.total / pageSize) - 1) : 0;
   const page = Math.floor(offset / pageSize);
   const totals = l?.total ? totalsOf(l) : "";
+  const filtered = status !== "all" || Object.keys(filter).length > 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-4">
       <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-2">
         <Segmented label="时间范围" value={period} onChange={setPeriod} items={periodItems} />
-        <Select value={provider} onValueChange={(v) => set("provider", v === allProviders ? null : v)}>
-          <SelectTrigger aria-label="供应商"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={allProviders}>全部供应商</SelectItem>
-            {l?.providers.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
         <Segmented label="状态" size="sm" value={status} onChange={(v) => set("status", v === "all" ? null : v)} items={statusItems} />
+        <FilterBar filter={filter} ledger={l} onChange={set} />
         <span className="flex-1" />
+        <StaleMark read={q} />
+        <SearchField value={filter.q ?? ""} onChange={(v) => set("q", v)} />
         <Button asChild variant="ghost">
-          <a href={requestsCSV(query)} download><Download />导出 CSV</a>
+          <a href={requestsCSV(period, ledgerFilter)} download><Download />导出 CSV</a>
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-card border bg-card">
         {q.isPending ? (
           <RegionLoading />
-        ) : q.isError ? (
+        ) : q.isError && !l ? (
           <RegionError title="读取请求失败" error={q.error} />
         ) : !l || l.rows.length === 0 ? (
-          <RegionEmpty icon={ArrowLeftRight} title={status === "all" ? "这段时间没有请求" : "没有符合条件的请求"} />
+          <RegionEmpty icon={ArrowLeftRight} title={filtered ? "没有符合条件的请求" : "这段时间没有请求"} />
         ) : (
-          <RequestsTable rows={l.rows} providers={l.providers} />
+          <RequestsTable rows={l.rows} providers={l.providers} open={open} onOpen={setOpen} />
         )}
         <div className="flex h-9 shrink-0 items-center gap-1 border-t border-hairline px-3 text-xs text-muted-foreground tabular-nums">
           <span className="mr-auto min-w-0 truncate text-text-faint" title={totals}>{totals}</span>

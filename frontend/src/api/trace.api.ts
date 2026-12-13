@@ -104,3 +104,9 @@ export type Trace = {
 export function getTrace(after: number, wait: boolean, signal?: AbortSignal) {
   return get<Trace>("gateway/trace", { after, wait: wait ? 1 : undefined }, signal);
 }
+
+// getRoute reads one route: from the gateway while it holds it, else from
+// the history of its day (YYYY-MM-DD, a day either side is looked in too)
+export function getRoute(id: number, day: string | undefined, signal?: AbortSignal) {
+  return get<TraceRoute>("gateway/route", { id, day }, signal);
+}

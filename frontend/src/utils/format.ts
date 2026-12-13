@@ -15,8 +15,11 @@ export function formatTokens(n: number | undefined): string {
   return `${(v / 1_000_000_000).toFixed(2)}B`;
 }
 
+// a cost in its currency, by its own symbol ($, ¥): small ones to four
+// places, so a cheap call is not 0.00
 export function formatMoney(n: number | undefined, currency = "USD"): string {
-  return new Intl.NumberFormat("zh-CN", { style: "currency", currency, maximumFractionDigits: (n ?? 0) < 1 ? 4 : 2 }).format(n ?? 0);
+  const v = n ?? 0;
+  return new Intl.NumberFormat("zh-CN", { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 }).format(v);
 }
 
 export function formatMs(ms: number | undefined): string {

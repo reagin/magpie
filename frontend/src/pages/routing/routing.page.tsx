@@ -16,11 +16,7 @@ import { RequestList } from "./request-list";
 import { Stage } from "./stage";
 import { useTrace } from "./use-trace";
 
-const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-const dayClock = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const dayName = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" });
-// a route's time, its day too when it is not today's
-const whenOf = (t: string) => (new Date(t).toDateString() === new Date().toDateString() ? clock : dayClock).format(new Date(t));
 const parse = (d: string) => {
   const [y, m, n] = d.split("-").map(Number);
   return new Date(y, m - 1, n);
@@ -101,10 +97,7 @@ export function RoutingPage() {
           </SelectContent>
         </Select>
         {pinned ? (
-          <>
-            <span className="text-foreground tabular-nums">{whenOf(pinned.time)} 的请求</span>
-            <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>{date ? "回到这一天最新的" : "回到实时"}</Button>
-          </>
+          <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>{date ? "回到这一天最新的" : "回到实时"}</Button>
         ) : date ? (
           <span>回看这一天经过网关的请求</span>
         ) : (
@@ -126,8 +119,8 @@ export function RoutingPage() {
         <RegionError title="读取路由失败" error={error} />
       ) : (
         <>
-          <Stage route={shown} totals={totals} loading={loading || reading} pinned={!!pinned} onLive={() => setPicked(null)} onLastFailed={lastFailed ? () => setPicked(lastFailed.id) : undefined} />
-          {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} />}
+          <Stage route={shown} loading={loading || reading} />
+          {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} onLastFailed={lastFailed ? () => setPicked(lastFailed.id) : undefined} />}
           {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} />}
         </>
       )}

@@ -18,7 +18,7 @@ function seatState(r: TraceRoute, w: Weighed): SeatState {
   const tries = r.tries.filter((t) => t.id === w.id && (!t.model || t.model === w.model));
   const t = tries.at(-1);
   if (t && !t.done) return { tone: "now", said: "正在回答" };
-  if (t && tryOk(t)) return { tone: "ok", said: "回答了这个请求" };
+  if (t && tryOk(t)) return { tone: "ok", said: "已回答" };
   if (t) return { tone: "bad", said: t.fail === "canceled" ? "已取消" : `${t.status ?? ""} · ${failWord(t.fail, t.rest)}`.replace(/^ · /, "") };
   if (w.rest) {
     const at = new Date(w.rest.until).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });

@@ -1,37 +1,42 @@
-import type { Trace, TraceRoute } from "@/api/trace.api";
+import { useState } from "react";
+import { Link } from "react-router";
+import type { TraceRoute } from "@/api/trace.api";
+import { Button } from "@/components/ui/button";
 import { useSettings } from "@/hooks/use-settings";
-import { cn } from "cn";
-import { formatInt } from "@/utils/format";
-import { caption, headOf } from "./explain";
+import { dayOf, requestsHref } from "@/utils/links";
+import { CallDialog } from "./call-dialog";
+import { headOf } from "./explain";
 import { RouteLog } from "./route-log";
 import { StageDiagram } from "./stage-diagram";
 
-const waiting = "经 magpie 的 Agent 发出请求后，这里实时播放：路由把谁排第一及原因、每次尝试和各自的回应。";
+const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const dayClock = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+// a request's time, its day too when it is not today's
+const whenOf = (t: string) => (new Date(t).toDateString() === new Date().toDateString() ? clock : dayClock).format(new Date(t));
 
-// Stage is the routing of one request, drawn: the newest as it happens,
-// or one picked from the list; under it the gateway's counts and how
-// that request went, step by step.
-export function Stage({ route: r, totals, loading, pinned, onLive, onLastFailed }: {
-  route: TraceRoute | null;
-  totals: Trace["totals"] | null;
-  loading: boolean;
-  pinned: boolean;
-  onLive: () => void;
-  onLastFailed?: () => void;
-}) {
+// the Requests page with the route's calls: of its day, today's within
+// today so the page keeps its usual period
+function requestsOfRoute(r: TraceRoute) {
+  const day = dayOf(r.time);
+  return day === dayOf(Date.now()) ? requestsHref({ period: "today", route: String(r.id) }) : requestsHref({ period: "all", day, route: String(r.id) });
+}
+
+// Stage is the routing of one request: the newest as it happens, or one
+// picked from the list. Its head names when it came and whom it was
+// routed among, with the ways into its text and its calls; the diagram
+// shows who was asked and how each did; the steps under it say why the
+// first went first and what each try answered, once each.
+export function Stage({ route: r, loading }: { route: TraceRoute | null; loading: boolean }) {
   const address = useSettings().data?.gateway.replace(/^https?:\/\//, "") ?? "";
+  const [reading, setReading] = useState<number | null>(null);
   const head = r ? headOf(r) : null;
-  const stats: [string, number, (() => void) | undefined][] = [
-    ["请求", totals?.requests ?? 0, undefined],
-    ["改道", totals?.rerouted ?? 0, undefined],
-    ["Agent 收到的错误", totals?.errors ?? 0, onLastFailed],
-  ];
   return (
-    <section className="rounded-card border bg-card px-4 pt-3.5 pb-3" aria-label="当前请求的路由">
-      <div className="flex flex-col gap-[3px]">
-        <p className="min-w-0 truncate text-sm text-muted-foreground">
-          {head ? (
+    <section className="rounded-card border bg-card px-4 pt-2.5 pb-3" aria-label="当前请求的路由">
+      <div className="flex min-h-8 items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+          {r && head ? (
             <>
+              <span className="mr-2 tabular-nums">{whenOf(r.time)}</span>
               <b className="font-semibold text-foreground">{head.name}</b>
               {head.tail}
             </>
@@ -39,32 +44,18 @@ export function Stage({ route: r, totals, loading, pinned, onLive, onLastFailed 
             <b className="font-semibold text-foreground">{loading ? "正在读取" : "等待请求"}</b>
           )}
         </p>
-        <p className="line-clamp-2 min-h-[2lh] text-ctl leading-[1.45] text-text-secondary" title={head?.line ?? waiting}>{head?.line ?? (loading ? "" : waiting)}</p>
+        {r && (
+          <div className="flex shrink-0 items-center">
+            {r.done && <Button variant="ghost" size="sm" onClick={() => setReading(r.id)}>查看原文</Button>}
+            <Button variant="ghost" size="sm" asChild>
+              <Link to={requestsOfRoute(r)}>查看请求</Link>
+            </Button>
+          </div>
+        )}
       </div>
-      <StageDiagram route={r} address={address} mode={head?.mode ?? ""} idle={loading ? "正在读取" : "等待请求"} />
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 border-t pt-2.5">
-        <p className="flex min-h-[3lh] min-w-0 flex-[1_1_20em] items-center text-sm leading-[1.45]" aria-live="polite">
-          <span className="line-clamp-3" title={r ? caption(r) : undefined}>{r ? caption(r) : ""}</span>
-        </p>
-        <div className="flex gap-[18px] text-2xs text-muted-foreground">
-          {stats.map(([label, n, onClick]) => {
-            const body = (
-              <>
-                <b className={cn("text-xl font-semibold tracking-[-.02em] text-foreground tabular-nums", onClick && n > 0 && "group-hover:text-destructive")}>{formatInt(n)}</b>
-                <span>{label}</span>
-              </>
-            );
-            return onClick && n > 0 ? (
-              <button key={label} type="button" className="group flex cursor-pointer flex-col items-start text-left outline-none focus-visible:underline" onClick={onClick} title="查看最近一个失败的请求">
-                {body}
-              </button>
-            ) : (
-              <span key={label} className="flex flex-col">{body}</span>
-            );
-          })}
-        </div>
-      </div>
-      {r && <RouteLog route={r} pinned={pinned} onLive={onLive} />}
+      <StageDiagram route={r} address={address} mode={head?.mode ?? ""} idle={loading ? "正在读取" : "经 magpie 的请求会在这里实时显示"} />
+      {r && <RouteLog route={r} />}
+      {r && <CallDialog route={reading} title={`${whenOf(r.time)} 的请求 · ${r.model}`} onOpenChange={(o) => !o && setReading(null)} />}
     </section>
   );
 }

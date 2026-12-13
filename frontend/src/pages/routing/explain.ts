@@ -62,7 +62,8 @@ export function stateOf(r: TraceRoute): RouteState {
 }
 
 // headOf is what the stage's head says: whom the request was routed
-// among, how many were on, and the routing that picked
+// among and how many were on; mode is the routing that picked, none
+// when there was only one to pick
 export function headOf(r: TraceRoute) {
   const g = r.group;
   const main = r.order.find((w) => !w.fallback) ?? r.order[0];
@@ -72,14 +73,7 @@ export function headOf(r: TraceRoute) {
   const mode = routings.find((m) => m.id === routing) ?? routings[0];
   const name = g ? g.name : main?.name || r.provider;
   const tail = (g ? " · 路由组" : "") + (r.order.length || g ? ` · 启用 ${on} 个` : "");
-  const line = !r.order.length
-    ? noneWhy(r)
-    : lone
-      ? "这里只开了一个账号或 Key，路由没有可选的。在供应商的编辑页再开一个，路由方式就在下面的「多账号 / 多 Key」里设置。"
-      : g && routing === "order"
-        ? "按顺序：逐个成员，先用组内第一个模型，无法响应再换下一个；各成员按其供应商的路由在自己的账号或 Key 间分配。"
-        : `${mode.name}：${mode.note}`;
-  return { name, tail, mode: lone ? "" : mode.name, line };
+  return { name, tail, mode: lone ? "" : mode.name };
 }
 
 function noneWhy(r: TraceRoute) {
@@ -121,7 +115,7 @@ export function firstWhy(r: TraceRoute): string {
   const w = who(f);
   if (r.order.length === 1) {
     if (f.rest) return `只有 ${w} 一个，虽在休息仍会尝试。`;
-    return f.kind === "account" ? `${w} 是 ${r.model} 唯一启用的账号，无需选择。` : `${f.name} 只启用了一个 Key，无需选择。`;
+    return f.kind === "account" ? `${w} 是 ${r.model} 唯一启用的账号，无需选择。` : `${f.name} 只启用了一个密钥，无需选择。`;
   }
   if (f.rest) return `所有账号都在失败后休息，仍先试排第一的 ${w}。`;
   if (f.fallback) {
@@ -139,7 +133,7 @@ export function firstWhy(r: TraceRoute): string {
     case "rotate":
       return `轮流：本次轮到 ${w}，每个请求从下一个开始。`;
     case "weight":
-      return `按权重：轮到 ${w} 的份额——每个${r.group ? "模型" : f.kind === "account" ? "账号" : " Key "}按旁边设置的权重接请求。`;
+      return `按权重：轮到 ${w} 的份额——每个${r.group ? "模型" : f.kind === "account" ? "账号" : "密钥"}按旁边设置的权重接请求。`;
     case "free":
       return `免费优先：${f.model} 在 ${w} 上不花额度，所以先于任何花额度的尝试。`;
     case "fast": {
@@ -171,17 +165,8 @@ export function firstWhy(r: TraceRoute): string {
       if (f.expires) return `免费额度先到期先用：${w} 的免费额度在 ${hm.format(new Date(f.expires))} 失效，最早。`;
       return `免费额度先到期先用：${w} 排第一。`;
   }
-  if (f.kind === "key") return `${w} 排第一：Key 按顺序排，适合此请求的在前。`;
+  if (f.kind === "key") return `${w} 排第一：密钥按顺序排，适合此请求的在前。`;
   return `${w} 排第一。`;
-}
-
-// the request as its agent asked for it
-export function askedWhy(r: TraceRoute): string {
-  const agent = agentOf(r);
-  if (r.group) return `${agent} 请求了路由组 ${r.group.name}${r.group.members?.length ? `：${r.group.members.join("、")}` : ""}`;
-  const main = r.order.find((w) => !w.fallback);
-  if (main && main.model !== r.model) return `${agent} 请求 ${r.model}：由 ${main.name} 提供，向厂商请求的模型是 ${main.model}`;
-  return `${agent} 请求 ${r.model} → ${main?.name || r.provider}`;
 }
 
 // promptOf is the prompt's tokens and how many came from the cache, by
@@ -206,7 +191,7 @@ function answeredNote(r: TraceRoute, t: Try) {
   let s = r.tokens ? ` · ${formatTokens(r.tokens)} token` : "";
   if (t.ttft) s += ` · ${formatMs(t.ttft)} 后出首字`;
   const { prompt, read } = promptOf(r);
-  if (prompt) s += ` · 请求缓存命中率 ${hitPct(read / prompt)}`;
+  if (prompt) s += ` · 缓存命中 ${hitPct(read / prompt)}`;
   return s;
 }
 
@@ -228,13 +213,13 @@ function restHow(t: Try): string {
   const time = new Date(rest.until).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
   switch (rest.by) {
     case "retry-after":
-      return `按厂商 Retry-After 的要求，它休息 ${d}`;
+      return `按供应商 Retry-After 的要求，它休息 ${d}`;
     case "credit":
       return "它先休息半小时，等人充值";
     case "window":
       return `它的额度用尽了：休息到额度在 ${time} 重置`;
     case "resets":
-      return `它休息到 ${time}，厂商说那时额度重置`;
+      return `它休息到 ${time}，供应商说那时额度重置`;
     case "quota":
       return "它休息 15 分钟：额度用尽，但没说何时重置";
     case "off":
@@ -265,12 +250,12 @@ export function trySaid(r: TraceRoute, i: number): string {
     return next ? `${name} 认证失败。请在 magpie 中重新登录；当前登录不再重试。请求已转给 ${nextWho}。` : `${name} 认证失败。请在 magpie 中重新登录；当前登录不再重试。没有其他账号可以回答。`;
   if (t.fail === "offline")
     return next
-      ? `${name}：这台电脑没有网络，请求未到达厂商，已转给下一个。${name} 本身无问题，不休息：网络恢复后仍最先问它。`
-      : `${name}：这台电脑没有网络，请求未到达厂商，且没有其他可尝试的，${agent} 收到该错误。${name} 本身无问题，不休息。`;
+      ? `${name}：这台电脑没有网络，请求未到达供应商，已转给下一个。${name} 本身无问题，不休息：网络恢复后仍最先问它。`
+      : `${name}：这台电脑没有网络，请求未到达供应商，且没有其他可尝试的，${agent} 收到该错误。${name} 本身无问题，不休息。`;
   if (t.fail === "proxy")
     return next
-      ? `${name}：magpie 使用的代理未接受连接，请求未到达厂商，已转给下一个。${name} 本身无问题，不休息：代理恢复后仍最先问它。`
-      : `${name}：magpie 使用的代理未接受连接，请求未到达厂商，且无其他可试，${agent} 收到此错误。请启动代理，或在设置中更换。`;
+      ? `${name}：magpie 使用的代理未接受连接，请求未到达供应商，已转给下一个。${name} 本身无问题，不休息：代理恢复后仍最先问它。`
+      : `${name}：magpie 使用的代理未接受连接，请求未到达供应商，且无其他可试，${agent} 收到此错误。请启动代理，或在设置中更换。`;
   if (t.gone) return `${name} 返回 ${status} · ${fail}，原定 ${formatMs(t.again)} 后重试，但 ${agent} 在此之前取消了请求，因此不再重试。`;
   if (t.again && t.kept)
     return `${name} 返回 ${status} · ${fail}，这可能是暂时性错误。会话因其供应商缓存的内容而保持在 ${name}，所以 ${formatMs(t.again)} 后再问它一次，仍失败才转给其他。`;
@@ -285,13 +270,6 @@ export function trySaid(r: TraceRoute, i: number): string {
   return i >= r.order.length - 1
     ? `${name} 返回 ${status}，且无其他可试，${agent} 收到此错误。`
     : `${name} 返回 ${status}，换账号也无法解决，${agent} 收到此错误。`;
-}
-
-// caption is the stage's line under the diagram: what is happening now,
-// or how the request ended
-export function caption(r: TraceRoute): string {
-  if (!r.tries.length) return r.done ? noneWhy(r) : firstWhy(r);
-  return trySaid(r, r.tries.length - 1);
 }
 
 // the vendor's words, as a failed try's step quotes them

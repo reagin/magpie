@@ -11,20 +11,20 @@ const whoTone: Record<TimePart["who"], string> = { magpie: "bg-chart-1", net: "b
 // a duration under ten ms keeps a tenth
 export const ms1 = (n: number) => (n < 10 ? `${Math.round(n * 10) / 10} ms` : formatMs(n));
 
-// TimeBar is where a request's time went: each side's sum, the parts as
-// one bar in order, and each part named under it.
+// TimeBar is where a request's time went: its total, the parts as one
+// bar in order, each side in its colour, and each part named under it.
 export function TimeBar({ parts, className }: { parts: TimePart[]; className?: string }) {
   const total = parts.reduce((a, p) => a + p.ms, 0) || 1;
-  const sums = new Map<TimePart["who"], number>();
-  for (const p of parts) sums.set(p.who, (sums.get(p.who) ?? 0) + p.ms);
   return (
     <div className={cn("grid max-w-[560px] gap-[5px]", className)}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-text-secondary">
-        <span>时间花在哪里</span>
-        {[...sums].map(([w, ms]) => (
-          <span key={w} className="inline-flex items-center gap-[5px] tabular-nums">
+      <div className="flex items-baseline gap-2 text-text-secondary">
+        <span>耗时</span>
+        <span className="tabular-nums">{ms1(total)}</span>
+        <span className="flex-1" />
+        {(["magpie", "net", "vendor"] as const).filter((w) => parts.some((p) => p.who === w)).map((w) => (
+          <span key={w} className="inline-flex items-center gap-[5px] text-sub text-muted-foreground">
             <i className={cn("size-[7px] rounded-[2px]", whoTone[w])} aria-hidden />
-            {whoWords[w]} {ms1(ms)}
+            {whoWords[w]}
           </span>
         ))}
       </div>

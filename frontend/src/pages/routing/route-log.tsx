@@ -1,67 +1,41 @@
-import { useState } from "react";
-import { Link } from "react-router";
 import { X } from "lucide-react";
 import type { TraceRoute, Try } from "@/api/trace.api";
-import { Button } from "@/components/ui/button";
-import { cn } from "cn";
-import { dayOf, requestsHref } from "@/utils/links";
 import { TimeBar, type TimePart } from "@/components/time-bar";
-import { CallDialog } from "./call-dialog";
-import { askedWhy, firstWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
+import { cn } from "cn";
+import { firstWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
 
-const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+type Step = { text: string; kind: "why" | "ok" | "bad" | "wait" | "said"; time?: TimePart[] };
 
-type Step = { text: string; kind: "asked" | "why" | "ok" | "bad" | "wait" | "aside" | "said"; time?: TimePart[] };
+// a step is a line in a list: its last full stop goes
+const line = (s: string) => s.replace(/。$/, "");
 
-// steps is the request's story, line by line
+// steps is the request's story, line by line: why the first went first,
+// then each try, where its time went and what the provider returned
 function steps(r: TraceRoute): Step[] {
-  const out: Step[] = [{ text: askedWhy(r), kind: "asked" }, { text: firstWhy(r), kind: "why" }];
+  const out: Step[] = [{ text: line(firstWhy(r)), kind: "why" }];
   r.tries.forEach((t: Try, i) => {
-    out.push({ text: trySaid(r, i), kind: !t.done ? "wait" : tryOk(t) ? "ok" : "bad" });
+    out.push({ text: line(trySaid(r, i)), kind: !t.done ? "wait" : tryOk(t) ? "ok" : "bad" });
     const parts = t.done ? timeParts(t, i === 0 ? r.masking : 0) : [];
-    if (parts.length) out.push({ text: "时间花在哪里", kind: "aside", time: parts });
-    if (t.done && !tryOk(t) && t.error) out.push({ text: `原话：${saidOf(t)}`, kind: "said" });
+    if (parts.length) out.push({ text: "", kind: "said", time: parts });
+    if (t.done && !tryOk(t) && t.error) out.push({ text: `供应商返回：${saidOf(t)}`, kind: "said" });
   });
   if (r.done && !r.tries.length) out.push({ text: `没有尝试任何一个：${r.error || r.status || ""}`, kind: "bad" });
   return out;
 }
 
-// the parts of a try's time in their colours: the series colours, as
-// they encode data (DESIGN.md)
-
-// the Requests page with the route's calls: of its day, today's within
-// today so the page keeps its usual period
-function requestsOfRoute(r: TraceRoute) {
-  const day = dayOf(r.time);
-  return day === dayOf(Date.now()) ? requestsHref({ period: "today", route: String(r.id) }) : requestsHref({ period: "all", day, route: String(r.id) });
-}
-
-// RouteLog tells how the request shown was routed, step by step: what was
-// asked, why the first went first, what each try answered and where its
-// time went.
-export function RouteLog({ route: r, pinned, onLive }: { route: TraceRoute; pinned: boolean; onLive: () => void }) {
-  const [reading, setReading] = useState<number | null>(null);
+// RouteLog tells how the request shown was routed, step by step: why the
+// first went first, what each try answered and where its time went.
+export function RouteLog({ route: r }: { route: TraceRoute }) {
   return (
-    <div className="mt-2.5 border-t pt-2.5">
-      <div className="flex min-h-7 flex-wrap items-center gap-x-1 text-xs font-semibold">
-        <span className="mr-auto">{clock.format(new Date(r.time))} 的请求是怎么路由的</span>
-        {r.done && <Button variant="ghost" size="sm" onClick={() => setReading(r.id)}>查看原文</Button>}
-        <Button variant="ghost" size="sm" asChild>
-          <Link to={requestsOfRoute(r)}>查看请求</Link>
-        </Button>
-        {pinned && <Button variant="ghost" size="sm" onClick={onLive}>回到实时</Button>}
-      </div>
-      {/* keyed by the request: another one starts its steps at the top */}
-      <ol key={r.id} className="mt-1.5 grid max-h-[200px] content-start gap-[5px] overflow-y-auto">
-        {steps(r).map((s, i) => (
-          <li key={i} className={cn("relative pl-5 text-ctl leading-[1.45] text-text-secondary", s.kind === "why" && "text-foreground", (s.kind === "aside" || s.kind === "said") && "text-muted-foreground", s.kind === "said" && "font-mono text-sub [overflow-wrap:anywhere] whitespace-pre-wrap select-text")}>
-            <Mark kind={s.kind} />
-            {s.time ? <TimeBar parts={s.time} /> : s.text}
-          </li>
-        ))}
-      </ol>
-      <CallDialog route={reading} title={`${clock.format(new Date(r.time))} 的请求 · ${r.model}`} onOpenChange={(o) => !o && setReading(null)} />
-    </div>
+    // keyed by the request: another one starts its steps at the top
+    <ol key={r.id} className="grid max-h-[220px] content-start gap-[5px] overflow-y-auto border-t pt-2.5" aria-label="路由经过">
+      {steps(r).map((s, i) => (
+        <li key={i} className={cn("relative pl-5 text-ctl leading-[1.45] text-text-secondary", s.kind === "why" && "text-foreground", s.kind === "said" && "text-muted-foreground", s.kind === "said" && !s.time && "font-mono text-sub [overflow-wrap:anywhere] whitespace-pre-wrap select-text")}>
+          <Mark kind={s.kind} />
+          {s.time ? <TimeBar parts={s.time} /> : s.text}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -75,7 +49,7 @@ function Mark({ kind }: { kind: Step["kind"] }) {
         kind === "why" && "bg-foreground",
         kind === "ok" && "bg-success",
         kind === "wait" && "animate-pulse bg-warning",
-        (kind === "aside" || kind === "said") && "top-[.6em] left-1.5 size-1 border border-muted-foreground bg-transparent",
+        kind === "said" && "top-[.6em] left-1.5 size-1 border border-muted-foreground bg-transparent",
       )}
     />
   );

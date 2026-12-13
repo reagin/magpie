@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Activity, X } from "lucide-react";
-import type { TraceRoute } from "@/api/trace.api";
+import type { Trace, TraceRoute } from "@/api/trace.api";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty } from "@/components/region-state";
 import { Input } from "@/components/ui/input";
@@ -51,7 +51,7 @@ const wordsOf = (r: TraceRoute) => [r.model, r.served, r.agentName, r.callerKeyN
 // newest first, narrowed by what is typed: a row picks its request into
 // the stage, the picked one again goes back. The list is one Tab stop,
 // moved through with the arrow keys.
-export function RequestList({ routes: all, picked, onPick, arrive, aside }: { routes: TraceRoute[]; picked: number | null; onPick: (id: number | null) => void; arrive: Arrive; aside: string }) {
+export function RequestList({ routes: all, picked, onPick, arrive, aside, totals, onLastFailed }: { routes: TraceRoute[]; picked: number | null; onPick: (id: number | null) => void; arrive: Arrive; aside: string; totals: Trace["totals"] | null; onLastFailed?: () => void }) {
   const money = useMoney();
   const [q, setQ] = useState("");
   const words = q.trim().toLowerCase();
@@ -71,6 +71,19 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside }: { ro
       <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
         <span className="text-sm font-semibold">请求</span>
         <span className="truncate text-2xs text-text-faint tabular-nums">{words ? `${formatInt(routes.length)} / ${formatInt(all.length)} 个` : aside}</span>
+        {!words && totals && (totals.rerouted > 0 || totals.errors > 0) && (
+          <span className="flex shrink-0 items-center gap-2 text-2xs text-muted-foreground tabular-nums">
+            {totals.rerouted > 0 && <span>重试过 {formatInt(totals.rerouted)}</span>}
+            {totals.errors > 0 &&
+              (onLastFailed ? (
+                <button type="button" className="cursor-pointer text-destructive outline-none hover:underline focus-visible:underline" onClick={onLastFailed}>
+                  Agent 收到错误 {formatInt(totals.errors)}
+                </button>
+              ) : (
+                <span className="text-destructive">Agent 收到错误 {formatInt(totals.errors)}</span>
+              ))}
+          </span>
+        )}
         <span className="flex-1" />
         <Input
           type="search"

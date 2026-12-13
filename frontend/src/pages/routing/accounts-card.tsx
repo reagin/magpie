@@ -88,7 +88,7 @@ export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallie
     }
   };
   return (
-    <section className="flex flex-col overflow-hidden rounded-card border bg-card">
+    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
       <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
         <span className="text-sm font-semibold">账号与密钥</span>
         <span className="text-2xs text-text-faint">{tallies ? "今天" : "最近的请求"}</span>
@@ -105,7 +105,7 @@ export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallie
           for (const [kind, n] of Object.entries(x.fails).sort((a, b) => b[1] - a[1])) parts.push(`${failWord(kind)} ${formatInt(n)}`);
           if (x.last) parts.push(`最近应答 ${formatAgo(x.last)}`);
           return (
-            <div key={x.key} className="grid min-h-14 grid-cols-[12px_16px_minmax(0,1fr)_minmax(0,10rem)_auto] items-center gap-x-3 px-3.5 py-2 max-sm:grid-cols-[12px_16px_minmax(0,1fr)_auto]">
+            <div key={x.key} className="grid min-h-14 grid-cols-[12px_16px_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-2 @lg:grid-cols-[12px_16px_minmax(0,1fr)_minmax(0,8rem)_auto]">
               <span className="flex justify-center"><StatusMark status={markOf(x)} /></span>
               <ProviderIcon name={x.icon} className="size-4" />
               <div className="min-w-0">
@@ -120,7 +120,7 @@ export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallie
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-2 max-sm:hidden" title={`应答 ${formatPct(share)}`}>
+              <div className="hidden items-center gap-2 @lg:flex">
                 <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/[.06]">
                   <i className={cn("block h-full rounded-full", failed ? "bg-chart-2" : "bg-chart-3")} style={{ width: `${share * 100}%` }} />
                 </span>

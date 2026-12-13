@@ -76,7 +76,6 @@ export function RoutingPage() {
   const shown = picked !== null ? pinned : routes[0] ?? null;
   const running = !date && routes.some((r) => !r.done);
   const arrive = useArrive(loading || date ? null : routes.map((r) => String(r.id)));
-  const lastFailed = routes.find((r) => stateOf(r) === "bad");
   const days = hist.data?.days ?? [];
   const error = date ? hist.error : trace.error;
   const aside = date ? `这一天的 ${formatInt(routes.length)} 个${hist.data?.cut ? "，只列出最近的" : ""}` : `网关保留的最近 ${formatInt(routes.length)} 个`;
@@ -120,8 +119,13 @@ export function RoutingPage() {
       ) : (
         <>
           <Stage route={shown} routes={routes} loading={loading || reading} />
-          {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} onLastFailed={lastFailed ? () => setPicked(lastFailed.id) : undefined} />}
-          {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} />}
+          {/* the requests and the accounts side by side where there is room */}
+          <div className="@container">
+            <div className="grid items-start gap-3 @4xl:[&:has(>:nth-child(2))]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} />}
+              {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} />}
+            </div>
+          </div>
         </>
       )}
     </div>

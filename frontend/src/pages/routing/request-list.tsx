@@ -1,14 +1,15 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Activity, X } from "lucide-react";
 import type { Trace, TraceRoute } from "@/api/trace.api";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty } from "@/components/region-state";
+import { Segmented } from "@/components/segmented";
 import { Input } from "@/components/ui/input";
 import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
 import { formatInt, formatMs, formatTokens } from "@/utils/format";
 import type { Arrive } from "@/hooks/use-arrive";
-import { failWord, hitPct, promptOf, seatOf, stateOf, who } from "./explain";
+import { agentOf, failWord, hitPct, promptOf, seatOf, stateOf, who } from "./explain";
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
@@ -47,15 +48,45 @@ function metaOf(r: TraceRoute, money: (usd: number) => string): string {
 // the ones weighed for it
 const wordsOf = (r: TraceRoute) => [r.model, r.served, r.agentName, r.callerKeyName, r.clientName, r.provider, ...r.order.map(who)].filter(Boolean).join(" ").toLowerCase();
 
+type By = "request" | "session" | "key";
+type Group = { key: string; name: string; icon?: string; routes: TraceRoute[] };
+
+// a session's id as a group names it: the conversations magpie numbers
+// itself go without their prefix
+const shortId = (s: string) => s.replace(/^magpie-/, "").slice(0, 8);
+
+// groupsOf puts the requests under their session or the gateway key they
+// came with, each group where its newest request is, newest first
+function groupsOf(routes: TraceRoute[], by: By): Group[] {
+  const out = new Map<string, Group>();
+  for (const r of routes) {
+    const sess = r.session || r.conv || "";
+    const key = by === "session" ? `${r.agent}\u0000${sess}` : r.callerKeyName ?? "";
+    const name = by === "session" ? `${agentOf(r)}${sess ? ` · ${shortId(sess)}` : " · 不属于会话"}` : r.callerKeyName || "未用网关密钥";
+    const g = out.get(key) ?? { key, name, icon: by === "session" ? r.agentIcon : undefined, routes: [] };
+    g.routes.push(r);
+    out.set(key, g);
+  }
+  return [...out.values()];
+}
+
 // RequestList is every request the gateway keeps, or a past day's,
-// newest first, narrowed by what is typed: a row picks its request into
-// the stage, the picked one again goes back. The list is one Tab stop,
-// moved through with the arrow keys.
-export function RequestList({ routes: all, picked, onPick, arrive, aside, totals, onLastFailed }: { routes: TraceRoute[]; picked: number | null; onPick: (id: number | null) => void; arrive: Arrive; aside: string; totals: Trace["totals"] | null; onLastFailed?: () => void }) {
+// newest first, one row each or under their session or gateway key,
+// narrowed by what is typed and to those whose agent got an error: a row
+// picks its request into the stage, the picked one again goes back. The
+// list is one Tab stop, moved through with the arrow keys. It lays itself
+// out by its own width.
+export function RequestList({ routes: all, picked, onPick, arrive, aside, totals }: { routes: TraceRoute[]; picked: number | null; onPick: (id: number | null) => void; arrive: Arrive; aside: string; totals: Trace["totals"] | null }) {
   const money = useMoney();
   const [q, setQ] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [by, setBy] = useState<By>("request");
   const words = q.trim().toLowerCase();
-  const routes = words ? all.filter((r) => wordsOf(r).includes(words)) : all;
+  const routes = all.filter((r) => (!words || wordsOf(r).includes(words)) && (!failed || stateOf(r) === "bad"));
+  const narrowed = !!words || failed;
+  const keyed = all.some((r) => r.callerKeyName);
+  const ways: { value: By; label: string }[] = [{ value: "request", label: "按请求" }, { value: "session", label: "按会话" }, ...(keyed ? [{ value: "key" as const, label: "按网关密钥" }] : [])];
+  const groupBy = by === "key" && !keyed ? "request" : by;
   const box = useRef<HTMLDivElement>(null);
   const focusable = picked !== null && routes.some((r) => r.id === picked) ? picked : routes[0]?.id;
   const move = (e: KeyboardEvent) => {
@@ -66,28 +97,64 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
     e.preventDefault();
     rows[Math.max(0, Math.min(rows.length - 1, to))]?.focus();
   };
+  const row = (r: TraceRoute): ReactNode => {
+    const st = stateOf(r);
+    const end = endOf(r);
+    const meta = metaOf(r, money);
+    const on = r.id === picked;
+    return (
+      <button
+        key={r.id}
+        ref={arrive(String(r.id))}
+        type="button"
+        data-req=""
+        tabIndex={r.id === focusable ? 0 : -1}
+        aria-pressed={on}
+        onClick={() => onPick(on ? null : r.id)}
+        className={cn(
+          "grid shrink-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 rounded-md px-2 py-1.5 pointer-coarse:min-h-11 text-left text-xs text-text-secondary outline-none hover:bg-surface-2 focus-visible:bg-surface-2 @xl:grid-cols-[auto_fit-content(32%)_minmax(min(14em,30%),1fr)_fit-content(40%)]",
+          on && "bg-primary-soft text-foreground hover:bg-primary-soft",
+        )}
+      >
+        <span className="text-muted-foreground tabular-nums">{clock.format(new Date(r.time))}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <ProviderIcon name={r.agentIcon} className="size-3.5" />
+          <span className="truncate" title={r.model}>{r.model}</span>
+        </span>
+        <span className={cn("flex min-w-0 items-center gap-1.5", st === "bad" ? "text-destructive" : "text-foreground")}>
+          {st === "bad" ? (
+            <X className="size-2.5 shrink-0" strokeWidth={3.5} aria-hidden />
+          ) : (
+            <i aria-hidden className={cn("size-1.5 shrink-0 rounded-full", st === "ok" && "bg-success", st === "wait" && "animate-pulse bg-warning", st === "off" && "bg-text-faint")} />
+          )}
+          {end.icon && <ProviderIcon name={end.icon} className="size-3.5" />}
+          <span className="truncate" title={end.said}>{end.said}</span>
+        </span>
+        <span className="hidden truncate text-right text-muted-foreground tabular-nums @xl:block" title={meta}>{meta}</span>
+      </button>
+    );
+  };
   return (
-    <section className="flex flex-col overflow-hidden rounded-card border bg-card">
-      <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
+    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-hairline px-3.5 py-1.5">
         <span className="text-sm font-semibold">请求</span>
-        <span className="truncate text-2xs text-text-faint tabular-nums">{words ? `${formatInt(routes.length)} / ${formatInt(all.length)} 个` : aside}</span>
-        {!words && totals && (totals.rerouted > 0 || totals.errors > 0) && (
-          <span className="flex shrink-0 items-center gap-2 text-2xs text-muted-foreground tabular-nums">
-            {totals.rerouted > 0 && <span>重试过 {formatInt(totals.rerouted)}</span>}
-            {totals.errors > 0 &&
-              (onLastFailed ? (
-                <button type="button" className="cursor-pointer text-destructive outline-none hover:underline focus-visible:underline" onClick={onLastFailed}>
-                  Agent 收到错误 {formatInt(totals.errors)}
-                </button>
-              ) : (
-                <span className="text-destructive">Agent 收到错误 {formatInt(totals.errors)}</span>
-              ))}
-          </span>
+        <span className="truncate text-2xs text-text-faint tabular-nums">{narrowed ? `${formatInt(routes.length)} / ${formatInt(all.length)} 个` : aside}</span>
+        {totals && totals.rerouted > 0 && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">重试过 {formatInt(totals.rerouted)}</span>}
+        {totals && totals.errors > 0 && (
+          <button
+            type="button"
+            aria-pressed={failed}
+            onClick={() => setFailed(!failed)}
+            className={cn("h-[22px] shrink-0 cursor-pointer rounded-md px-2 text-2xs text-destructive tabular-nums outline-none hover:bg-surface-2 focus-visible:ring-1 focus-visible:ring-primary", failed && "bg-primary-soft hover:bg-primary-soft")}
+          >
+            Agent 收到错误 {formatInt(totals.errors)}
+          </button>
         )}
         <span className="flex-1" />
+        <Segmented label="怎么列出请求" size="sm" value={groupBy} onChange={setBy} items={ways} />
         <Input
           type="search"
-          className="w-[200px] max-sm:w-36"
+          className="w-[200px] @max-md:w-36"
           placeholder="查找模型、Agent、账号"
           aria-label="查找请求"
           value={q}
@@ -102,46 +169,25 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
       </div>
       <div>
         {routes.length === 0 ? (
-          <RegionEmpty icon={Activity} title={words ? "没有符合的请求" : "还没有请求经过网关"} className="py-10" />
+          <RegionEmpty icon={Activity} title={narrowed ? "没有符合的请求" : "还没有请求经过网关"} className="py-10" />
         ) : (
           <div ref={box} className="flex max-h-[420px] flex-col overflow-y-auto p-1" onKeyDown={move}>
-            {routes.map((r) => {
-              const st = stateOf(r);
-              const end = endOf(r);
-              const meta = metaOf(r, money);
-              const on = r.id === picked;
-              return (
-                <button
-                  key={r.id}
-                  ref={arrive(String(r.id))}
-                  type="button"
-                  data-req=""
-                  tabIndex={r.id === focusable ? 0 : -1}
-                  aria-pressed={on}
-                  onClick={() => onPick(on ? null : r.id)}
-                  className={cn(
-                    "grid shrink-0 cursor-pointer grid-cols-[auto_fit-content(32%)_minmax(min(14em,30%),1fr)_fit-content(40%)] items-center gap-x-3 rounded-md px-2 py-1.5 pointer-coarse:min-h-11 text-left text-xs text-text-secondary outline-none hover:bg-surface-2 focus-visible:bg-surface-2 max-sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]",
-                    on && "bg-primary-soft text-foreground hover:bg-primary-soft",
-                  )}
-                >
-                  <span className="text-muted-foreground tabular-nums">{clock.format(new Date(r.time))}</span>
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <ProviderIcon name={r.agentIcon} className="size-3.5" />
-                    <span className="truncate" title={r.model}>{r.model}</span>
-                  </span>
-                  <span className={cn("flex min-w-0 items-center gap-1.5", st === "bad" ? "text-destructive" : "text-foreground")}>
-                    {st === "bad" ? (
-                      <X className="size-2.5 shrink-0" strokeWidth={3.5} aria-hidden />
-                    ) : (
-                      <i aria-hidden className={cn("size-1.5 shrink-0 rounded-full", st === "ok" && "bg-success", st === "wait" && "animate-pulse bg-warning", st === "off" && "bg-text-faint")} />
-                    )}
-                    {end.icon && <ProviderIcon name={end.icon} className="size-3.5" />}
-                    <span className="truncate" title={end.said}>{end.said}</span>
-                  </span>
-                  <span className="truncate text-right text-muted-foreground tabular-nums max-sm:hidden" title={meta}>{meta}</span>
-                </button>
-              );
-            })}
+            {groupBy === "request"
+              ? routes.map(row)
+              : groupsOf(routes, groupBy).map((g) => {
+                  const bad = g.routes.filter((r) => stateOf(r) === "bad").length;
+                  return (
+                    <div key={g.key} role="group" aria-label={g.name} className="flex flex-col [&:not(:first-child)]:mt-1.5">
+                      <div className="flex min-h-7 items-center gap-1.5 px-2 text-2xs text-muted-foreground">
+                        {g.icon && <ProviderIcon name={g.icon} className="size-3.5" />}
+                        <span className="truncate font-medium text-text-secondary">{g.name}</span>
+                        <span className="shrink-0 tabular-nums">{formatInt(g.routes.length)} 个</span>
+                        {bad > 0 && <span className="shrink-0 text-destructive tabular-nums">出错 {formatInt(bad)}</span>}
+                      </div>
+                      {g.routes.map(row)}
+                    </div>
+                  );
+                })}
           </div>
         )}
       </div>

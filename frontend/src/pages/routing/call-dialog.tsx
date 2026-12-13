@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy, FileX2 } from "lucide-react";
 import { toast } from "sonner";
-import { getCall, type Call } from "@/api/trace.api";
+import { getCallText, type Call } from "@/api/trace.api";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
@@ -40,12 +40,13 @@ function headersText(c: Call): string {
   return out.join("\n\n");
 }
 
-// CallDialog shows a request's text as the gateway kept it: the agent's
-// request, the reply, and the headers both ways, masked. The gateway
-// keeps the recent ones only, and none when keeping request text is off.
-export function CallDialog({ route, title, onOpenChange }: { route: number | null; title: string; onOpenChange: (o: boolean) => void }) {
+// CallDialog shows a request's text as it went: the agent's request, the
+// reply, and the headers both ways, masked. The gateway keeps the recent
+// ones only, and none when keeping request text is off; past them it is
+// read from the request archive, when that was on.
+export function CallDialog({ route, archive, title, onOpenChange }: { route: number | null; archive?: string; title: string; onOpenChange: (o: boolean) => void }) {
   const [part, setPart] = useState<Part>("request");
-  const q = useQuery({ queryKey: ["gateway", "call", route], queryFn: ({ signal }) => getCall(route!, signal), enabled: route !== null, retry: false, staleTime: Infinity });
+  const q = useQuery({ queryKey: ["gateway", "call", route, archive ?? ""], queryFn: ({ signal }) => getCallText(route!, archive, signal), enabled: route !== null, retry: false, staleTime: Infinity });
   const c = q.data;
   const text = !c || c.hidden && part !== "headers" ? "" : part === "request" ? pretty(c.requestBody ?? "") : part === "response" ? pretty(c.responseBody ?? "") : headersText(c);
   const cut = part === "request" ? c?.requestTruncated : part === "response" ? c?.responseTruncated : false;
@@ -67,7 +68,7 @@ export function CallDialog({ route, title, onOpenChange }: { route: number | nul
         </DialogHeader>
         <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-5 py-1.5">
           <Segmented label="看哪一部分" size="sm" value={part} onChange={setPart} items={parts} />
-          <span className="truncate text-2xs text-text-faint tabular-nums">{[size ? formatBytes(size) : "", cut ? "过长，只保留了开头" : ""].filter(Boolean).join(" · ")}</span>
+          <span className="truncate text-2xs text-text-faint tabular-nums">{[c?.from === "archive" ? "来自存档" : "", size ? formatBytes(size) : "", cut ? "过长，只保留了开头" : ""].filter(Boolean).join(" · ")}</span>
           <span className="flex-1" />
           <Button variant="ghost" size="sm" onClick={() => void copy()} aria-label="复制"><Copy />复制</Button>
         </div>
@@ -76,6 +77,10 @@ export function CallDialog({ route, title, onOpenChange }: { route: number | nul
             <RegionLoading />
           ) : q.isError ? (
             <RegionError title="读取原文失败" error={q.error} />
+          ) : c?.gone ? (
+            <RegionEmpty icon={FileX2} title="网关只保留最近 40 个请求的原文，这个请求也没有存档" />
+          ) : c?.large && !text && part !== "headers" ? (
+            <RegionEmpty icon={FileX2} title="存档里的原文太大，这里不显示" />
           ) : c?.hidden && part !== "headers" ? (
             <RegionEmpty icon={FileX2} title="设置里关闭了保留请求内容，只有请求头" />
           ) : !text ? (

@@ -1,5 +1,5 @@
 import type { Prompt } from "./context.api";
-import { get, post } from "./client";
+import { ApiError, get, post } from "./client";
 
 // Rest is how long an account or key sits out after a failure, and what
 // said so (gateway.Rest).
@@ -184,6 +184,39 @@ export type Call = {
 
 export function getCall(route: number, signal?: AbortSignal) {
   return get<Call>("gateway/call", { route }, signal);
+}
+
+// Archived is a call as the request archive keeps it: the agent's
+// request and the reply, a body left out when it is too large to show
+type ArchivedPart = { headers?: Headers; body: string; truncated?: boolean; omitted?: boolean };
+type Archived = { request?: ArchivedPart; response?: ArchivedPart; large?: boolean };
+
+// CallText is a request's text as the page reads it: from the gateway
+// while it keeps the call, else from the request archive; gone when
+// neither has it, large when the archive's copy is too large to show
+export type CallText = Call & { from: "gateway" | "archive"; gone?: boolean; large?: boolean };
+
+// getCallText reads a request's text from the gateway's recent calls,
+// else from the archive where the route says it is ("<date>/<id>")
+export async function getCallText(route: number, archive: string | undefined, signal?: AbortSignal): Promise<CallText> {
+  try {
+    return { ...(await getCall(route, signal)), from: "gateway" };
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 404) throw e;
+  }
+  if (!archive) return { from: "gateway", gone: true };
+  const [date, id] = archive.split("/");
+  const a = await get<Archived>("archive", { date, id }, signal);
+  const body = (p?: ArchivedPart) => (p?.omitted ? undefined : p?.body);
+  return {
+    from: "archive",
+    large: a.large || !!a.request?.omitted || !!a.response?.omitted,
+    requestBody: body(a.request),
+    responseBody: body(a.response),
+    requestTruncated: a.request?.truncated,
+    responseTruncated: a.response?.truncated,
+    headers: { request: a.request?.headers, response: a.response?.headers },
+  };
 }
 
 // getRoute reads one route: from the gateway while it holds it, else from

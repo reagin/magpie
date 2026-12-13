@@ -20,8 +20,8 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const cut = (el: Element) => [el, ...el.querySelectorAll("*")].some((x) => x instanceof HTMLElement && (x.scrollWidth > x.clientWidth + 1 || x.scrollHeight > x.clientHeight + 1));
 // says is whether a title would only say again what its element shows
 // whole: the value on a truncated label is a tip while it is cut, and
-// none once it fits
-const says = (el: Element, title: string) => flat(el.textContent ?? "") === flat(title) && !cut(el);
+// none once it fits; an action's name, while its label is hidden
+const says = (el: Element, title: string) => flat((el instanceof HTMLElement ? el.innerText : el.textContent) ?? "") === flat(title) && !cut(el);
 
 // TitleTips draws every title attribute as magpie's tooltip card (.tip)
 // in place of the browser's own: resting the pointer on an element with

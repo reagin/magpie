@@ -8,10 +8,7 @@ import { cn } from "cn";
 import { formatAgo, formatTokens } from "@/utils/format";
 import { routeHref } from "@/utils/links";
 import type { Who } from "./agent-card";
-import { health, parts, pct, toneText } from "./parts";
-import { PromptDialog, type PromptOpen } from "./prompt-dialog";
-import { RequestChart } from "./request-chart";
-import { Spark, WindowCard } from "./window-card";
+import { health, parts, pct, PromptDialog, RequestChart, Spark, toneText, WindowCard, type PromptOpen } from "@/components/prompt";
 
 // SessionRow is a session: its agent, title or the head of its id and
 // model, its prompts' line against the window, how full it got, its

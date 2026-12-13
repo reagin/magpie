@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { CtxPoint, Prompt, PromptItem } from "@/api/context.api";
 import { cn } from "cn";
 import { formatTokens } from "@/utils/format";
-import { freeColor, health, itemName, partColor, partName, partNote, parts, pct, toneText } from "./parts";
+import { freeColor, health, itemName, partColor, partName, partNote, parts, pct, toneText } from "./prompt-parts";
 
 // the cells of the window: each a 1/400 of it, coloured by the part that
 // fills it; a window smaller than the prompt (not known, or overrun) is

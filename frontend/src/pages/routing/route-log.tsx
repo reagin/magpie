@@ -4,7 +4,7 @@ import { TimeBar, type TimePart } from "@/components/time-bar";
 import { cn } from "cn";
 import { firstWhy, keptWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
 
-type Step = { text: string; kind: "why" | "ok" | "bad" | "wait" | "said"; time?: TimePart[] };
+type Step = { text: string; kind: "why" | "note" | "ok" | "bad" | "wait" | "said"; time?: TimePart[] };
 
 // a step is a line in a list: its last full stop goes
 const line = (s: string) => s.replace(/。$/, "");
@@ -14,6 +14,8 @@ const line = (s: string) => s.replace(/。$/, "");
 function steps(r: TraceRoute): Step[] {
   const kept = keptWhy(r);
   const out: Step[] = [{ text: kept || line(firstWhy(r)), kind: "why" }];
+  const m = r.masked;
+  if (m?.n || m?.warned) out.push({ text: [m.n ? `脱敏替换了 ${m.n} 处、${m.distinct} 个不同的值` : "", m.warned ? `${m.warned} 处按原样发出` : ""].filter(Boolean).join("，"), kind: "note" });
   r.tries.forEach((t: Try, i) => {
     out.push({ text: line(trySaid(r, i)), kind: !t.done ? "wait" : tryOk(t) ? "ok" : "bad" });
     const parts = t.done ? timeParts(t, i === 0 ? r.masking : 0) : [];
@@ -31,7 +33,7 @@ export function RouteLog({ route: r }: { route: TraceRoute }) {
     // keyed by the request: another one starts its steps at the top
     <ol key={r.id} className="grid max-h-[220px] content-start gap-[5px] overflow-y-auto border-t pt-2.5" aria-label="路由经过">
       {steps(r).map((s, i) => (
-        <li key={i} className={cn("relative pl-5 text-ctl leading-[1.45] text-text-secondary", s.kind === "why" && "text-foreground", s.kind === "said" && "text-muted-foreground", s.kind === "said" && !s.time && "font-mono text-sub [overflow-wrap:anywhere] whitespace-pre-wrap select-text")}>
+        <li key={i} className={cn("relative pl-5 text-ctl leading-[1.45] text-text-secondary", s.kind === "why" && "text-foreground", (s.kind === "said" || s.kind === "note") && "text-muted-foreground", s.kind === "said" && !s.time && "font-mono text-sub [overflow-wrap:anywhere] whitespace-pre-wrap select-text")}>
           <Mark kind={s.kind} />
           {s.time ? <TimeBar parts={s.time} /> : s.text}
         </li>
@@ -50,7 +52,7 @@ function Mark({ kind }: { kind: Step["kind"] }) {
         kind === "why" && "bg-foreground",
         kind === "ok" && "bg-success",
         kind === "wait" && "animate-pulse bg-warning",
-        kind === "said" && "top-[.6em] left-1.5 size-1 border border-muted-foreground bg-transparent",
+        (kind === "said" || kind === "note") && "top-[.6em] left-1.5 size-1 border border-muted-foreground bg-transparent",
       )}
     />
   );

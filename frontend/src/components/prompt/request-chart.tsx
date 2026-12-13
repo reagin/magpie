@@ -4,20 +4,21 @@ import type { CtxPoint } from "@/api/context.api";
 import { cn } from "cn";
 import { formatTokens } from "@/utils/format";
 import { routeHref } from "@/utils/links";
-import { pct } from "./parts";
+import { pct } from "./prompt-parts";
 
 const at = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
 // RequestChart is a session's requests, oldest first, a bar each by its
 // prompt's size against the window, the part read from the cache in full
-// colour: the request under the pointer, or the latest, is read out above
-// it, and a bar opens its request on the Routing page. One Tab stop: the
+// colour: the request under the pointer, or the current one (else
+// the latest), is read out above it, and a bar opens its request on the Routing page. One Tab stop: the
 // arrow keys move along it and Enter opens.
-export function RequestChart({ points, window }: { points: CtxPoint[]; window: number }) {
+export function RequestChart({ points, window, current }: { points: CtxPoint[]; window: number; current?: number }) {
   const navigate = useNavigate();
   const [hover, setHover] = useState<number | null>(null);
   const last = points.length - 1;
-  const i = hover ?? last;
+  const shown = points.findIndex((x) => x.id === current);
+  const i = hover ?? (shown >= 0 ? shown : last);
   const p = points[i];
   const peak = Math.max(1, ...points.map((x) => x.tokens));
   const top = window && peak > window * 0.6 ? Math.max(window, peak) : peak * 1.1;

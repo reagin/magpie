@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "cn";
 import { formatBytes, formatTokens } from "@/utils/format";
 import { dayOf, routeHref } from "@/utils/links";
-import { itemName, partColor, partName } from "./parts";
+import { itemName, partColor, partName } from "./prompt-parts";
 
 // what a request's text being out of reach means, by the server's word
 const gone: Record<string, string> = {

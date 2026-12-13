@@ -9,7 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "cn";
 import { formatTokens } from "@/utils/format";
 import { requestsHref } from "@/utils/links";
-import { grade, partColor, partName, parts, pct, scoreName, scoreNote, tagOf } from "./parts";
+import { partColor, partName, parts, pct } from "@/components/prompt";
+import { grade, scoreName, scoreNote, tagOf } from "./parts";
 
 export type Who = { name: string; icon?: string };
 

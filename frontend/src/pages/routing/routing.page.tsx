@@ -119,7 +119,7 @@ export function RoutingPage() {
         <RegionError title="读取路由失败" error={error} />
       ) : (
         <>
-          <Stage route={shown} loading={loading || reading} />
+          <Stage route={shown} routes={routes} loading={loading || reading} />
           {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} onLastFailed={lastFailed ? () => setPicked(lastFailed.id) : undefined} />}
           {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} />}
         </>

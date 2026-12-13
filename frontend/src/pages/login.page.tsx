@@ -23,7 +23,7 @@ function reason(e: unknown): string {
 // the sign-in's fields: a little inset on the card, the card's own colour
 // and the accent's edge while typed in
 const field =
-  "h-10 rounded-lg bg-surface-2 px-3 text-[16px] transition-[background-color,border-color,box-shadow] duration-150 sm:text-sm dark:border-border-strong/60 hover:border-border-strong focus-visible:border-primary focus-visible:bg-card focus-visible:shadow-[inset_0_0_0_1px_var(--primary)] aria-invalid:border-destructive aria-invalid:focus-visible:shadow-[inset_0_0_0_1px_var(--destructive)]";
+  "h-10 rounded-lg bg-surface-2 px-3 text-sm pointer-coarse:text-[16px] transition-[background-color,border-color,box-shadow] duration-150 dark:border-border-strong/60 hover:border-border-strong focus-visible:border-primary focus-visible:bg-card focus-visible:shadow-[inset_0_0_0_1px_var(--primary)] aria-invalid:border-destructive aria-invalid:focus-visible:shadow-[inset_0_0_0_1px_var(--destructive)]";
 
 // FieldLabel is a field's label, with what is wrong with the field, or a
 // hint for it, at the row's other end: the row is always there, so the

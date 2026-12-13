@@ -8,7 +8,7 @@ import { cn } from "cn";
 // 27px fields, 11px hints under them.
 
 export const edInput =
-  "h-[27px] w-full min-w-0 rounded-[7px] border border-border bg-card px-[9px] text-[12.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-primary aria-invalid:border-destructive max-sm:text-base";
+  "h-[27px] w-full min-w-0 rounded-[7px] border border-border bg-card px-[9px] text-[12.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-primary aria-invalid:border-destructive pointer-coarse:text-[16px]";
 
 export const EdInput = forwardRef<HTMLInputElement, ComponentProps<"input">>(function EdInput({ className, ...props }, ref) {
   return <input ref={ref} spellCheck={false} autoComplete="off" className={cn(edInput, className)} {...props} />;

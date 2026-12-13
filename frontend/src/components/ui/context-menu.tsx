@@ -2,15 +2,14 @@ import * as React from "react"
 import { cn } from "cn"
 import { ChevronRightIcon, CircleIcon } from "lucide-react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
+import { menuItem, menuMax, menuSurface } from "./menu-styles"
 
 // ContextMenu is a right-click menu, drawn as the app's dropdown menus are
 // (dropdown-menu.tsx): one surface, one item style, one radio mark.
 
-const surface =
-  "z-50 min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-popover pop"
+const surface = cn(menuSurface, menuMax.context, "origin-(--radix-context-menu-content-transform-origin) p-1")
 
-const item =
-  "relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-ctl outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground"
+const item = menuItem
 
 function ContextMenu(props: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -25,7 +24,7 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
-        className={cn(surface, "max-h-(--radix-context-menu-content-available-height) origin-(--radix-context-menu-content-transform-origin)", className)}
+        className={cn(surface, className)}
         {...props}
       />
     </ContextMenuPrimitive.Portal>
@@ -77,7 +76,7 @@ function ContextMenuSubTrigger({ className, children, ...props }: React.Componen
 function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.SubContent data-slot="context-menu-sub-content" className={cn(surface, "origin-(--radix-context-menu-content-transform-origin)", className)} {...props} />
+      <ContextMenuPrimitive.SubContent data-slot="context-menu-sub-content" className={cn(surface, className)} {...props} />
     </ContextMenuPrimitive.Portal>
   )
 }

@@ -85,7 +85,7 @@ export function FilterBar({ filter, ledger, onChange }: { filter: Filter; ledger
                   {d.label}
                   <span className="ml-auto pl-3 text-2xs text-muted-foreground tabular-nums">{d.options.length}</span>
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-80 min-w-52 overflow-y-auto">
+                <DropdownMenuSubContent className="min-w-52">
                   <DropdownMenuRadioGroup value={filter[d.key] ?? ""} onValueChange={(v) => onChange(d.key, v || null)}>
                     <DropdownMenuRadioItem value="">{/^[A-Za-z]/.test(d.label) ? `全部 ${d.label}` : `全部${d.label}`}</DropdownMenuRadioItem>
                     {d.options.map((o) => (

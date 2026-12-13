@@ -32,7 +32,7 @@ export function ModelPicker({ models, onPick, exclude, children }: { models: Mod
               type="button"
               role="option"
               aria-selected={false}
-              className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent"
+              className="flex min-h-7 w-full cursor-pointer items-center gap-2.5 px-3 py-1 text-left text-ctl outline-none hover:bg-accent focus-visible:bg-accent"
               onClick={() => { onPick(m); setOpen(false); setQuery(""); }}
             >
               <ProviderIcon name={m.icon} className="size-4" />

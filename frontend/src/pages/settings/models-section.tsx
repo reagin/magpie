@@ -32,8 +32,8 @@ export function ModelsSection({ s }: { s: SettingsState }) {
       </SettingsSection>
 
       <SettingsSection title="路由">
-        <SettingRow label="备用模型" htmlFor="fallback" sub="所有供应商共用，排在各自的备用之后；每行一个 provider/model 或 group/路由组" className="items-start">
-          <LinesField id="fallback" value={s.fallback} onCommit={(v) => save("fallback", v)} placeholder="deepseek/deepseek-v4" />
+        <SettingRow stack label="备用模型" htmlFor="fallback" sub="每行一个 provider/model 或 group/路由组，排在各供应商自己的备用之后">
+          <LinesField id="fallback" value={s.fallback} onCommit={(v) => save("fallback", v)} placeholder={"deepseek/deepseek-v4\ngroup/路由组"} />
         </SettingRow>
         <SettingRow label="被拒答后再问" hint="供应商的安全过滤在回答前拒绝时，再换几个账号或路由组成员去问；不再问则把拒答直接交回客户端">
           <ChoiceField
@@ -54,8 +54,8 @@ export function ModelsSection({ s }: { s: SettingsState }) {
         <SettingRow label="意图判断超时" hint="路由组的意图判断模型判断这一轮属于哪种意图可用的时间，超过则不等它直接发出">
           <ChoiceField label="意图判断超时" value={String(s.classifyTimeout || 15)} onChange={(v) => save("classifyTimeout", Number(v))} choices={[8, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} 秒` }))} />
         </SettingRow>
-        <SettingRow label="停用的模型" htmlFor="disabled-models" sub="每行一个模型 ID 或通配符，如 openai/gpt-4*；经过网关的请求一律拒绝，也不再列出" className="items-start">
-          <LinesField id="disabled-models" value={s.disabledModels} onCommit={(v) => disabled.mutate(v)} placeholder="openai/gpt-4*" />
+        <SettingRow stack label="停用的模型" htmlFor="disabled-models" sub="每行一个模型 ID 或通配符；经过网关的请求一律拒绝，也不再列出">
+          <LinesField id="disabled-models" value={s.disabledModels} onCommit={(v) => disabled.mutate(v)} placeholder={"openai/gpt-4*\nanthropic/claude-3-*"} />
         </SettingRow>
       </SettingsSection>
     </>

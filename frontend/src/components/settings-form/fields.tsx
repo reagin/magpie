@@ -19,7 +19,7 @@ export function TextField({ id, value, onCommit, placeholder, className }: { id?
   return (
     <Input
       id={id}
-      className={cn("w-56 font-mono", className)}
+      className={cn("w-full font-mono", className)}
       value={f.draft}
       placeholder={placeholder}
       onChange={(e) => f.setDraft(e.target.value)}
@@ -63,7 +63,7 @@ export function NumberField({ id, value, onCommit, unit, min = 0, max, empty, la
 
 // LinesField is a list typed one item a line, saved whole when the field
 // is left and only when it changed; blank lines and spaces around an item
-// are dropped.
+// are dropped. It grows with its lines up to 12rem, then scrolls.
 export function LinesField({ id, value, onCommit, placeholder, label, className }: { id?: string; value: string[] | undefined; onCommit: (v: string[]) => void; placeholder?: string; label?: string; className?: string }) {
   const text = (value ?? []).join("\n");
   return (
@@ -71,7 +71,7 @@ export function LinesField({ id, value, onCommit, placeholder, label, className 
       id={id}
       key={text}
       aria-label={label}
-      className={cn("min-h-24 w-72 max-w-full font-mono", className)}
+      className={cn("max-h-48 min-h-20 w-full font-mono", className)}
       defaultValue={text}
       placeholder={placeholder}
       onBlur={(e) => {

@@ -35,11 +35,11 @@ export function ObservabilitySection({ s }: { s: SettingsState }) {
           }}
         />
       </SettingRow>
-      <SettingRow label="采集服务地址" htmlFor="otlp-endpoint" sub="OTLP/HTTP 的基础地址，或 Langfuse 的 /api/public/otel">
-        <TextField id="otlp-endpoint" className="w-72" value={o.endpoint} onCommit={(v) => put({ endpoint: v, enabled: !!v && o.enabled })} placeholder="https://cloud.langfuse.com/api/public/otel" />
+      <SettingRow stack label="采集服务地址" htmlFor="otlp-endpoint" sub="OTLP/HTTP 的基础地址，或 Langfuse 的 /api/public/otel">
+        <TextField id="otlp-endpoint" value={o.endpoint} onCommit={(v) => put({ endpoint: v, enabled: !!v && o.enabled })} placeholder="https://cloud.langfuse.com/api/public/otel" />
       </SettingRow>
-      <SettingRow label="请求头" htmlFor="otlp-headers" sub="每行一个 name=value，如 Authorization=Basic …" className="items-start">
-        <LinesField id="otlp-headers" value={Object.entries(o.headers ?? {}).map(([k, v]) => `${k}=${v}`)} onCommit={(v) => put({ headers: headersOf(v) })} />
+      <SettingRow stack label="请求头" htmlFor="otlp-headers" sub="每行一个 name=value，随每批链路发出">
+        <LinesField id="otlp-headers" value={Object.entries(o.headers ?? {}).map(([k, v]) => `${k}=${v}`)} onCommit={(v) => put({ headers: headersOf(v) })} placeholder="Authorization=Basic …" />
       </SettingRow>
       <SettingRow label="导出指标" sub="同时发送耗时与 token 直方图；只收链路的服务（如 Langfuse）请保持关闭">
         <ToggleField label="导出指标" checked={o.metrics} onChange={(v) => put({ metrics: v })} />

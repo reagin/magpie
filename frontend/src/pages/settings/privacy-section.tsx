@@ -35,8 +35,8 @@ export function PrivacySection({ s }: { s: SettingsState }) {
       <LocalModel s={s} />
 
       <SettingsSection title="自定义词">
-        <SettingRow label="词语" htmlFor="words" sub="每行一个，出现时以占位符发送；离开输入框时保存" className="items-start">
-          <LinesField id="words" value={s.redactWords} onCommit={(v) => save("redactWords", v)} />
+        <SettingRow stack label="词语" htmlFor="words" sub="每行一个，出现时以占位符发送；离开输入框时保存">
+          <LinesField id="words" value={s.redactWords} onCommit={(v) => save("redactWords", v)} placeholder={"项目代号\n客户名称"} />
         </SettingRow>
         <SettingRow label="不区分大小写">
           <ToggleField label="不区分大小写" checked={s.redactWordsAnyCase} onChange={(v) => save("redactWordsAnyCase", v)} />
@@ -51,8 +51,8 @@ export function PrivacySection({ s }: { s: SettingsState }) {
       <MaskActions s={s} />
 
       <SettingsSection title="例外与迁移">
-        <SettingRow label="从不脱敏" htmlFor="allow" sub="每行一个值，整段相同即按原样发送，不分大小写，如团队邮箱、测试密钥" className="items-start">
-          <LinesField id="allow" value={s.redactAllow} onCommit={(v) => allow.mutate(v)} />
+        <SettingRow stack label="从不脱敏" htmlFor="allow" sub="每行一个值，整段相同即按原样发送，不分大小写">
+          <LinesField id="allow" value={s.redactAllow} onCommit={(v) => allow.mutate(v)} placeholder={"团队邮箱\n测试密钥"} />
         </SettingRow>
         <SettingRow label="全部脱敏设置" sub="复制到另一个 magpie 导入，两边按同样的设置脱敏">
           <CopyButton text={s.maskingSet} label="复制全部脱敏设置">复制</CopyButton>

@@ -1491,7 +1491,7 @@ func (s *Server) codexReset(w http.ResponseWriter, r *http.Request) {
 	}
 	who := access.Caller(r.Context())
 	if who.KeyID == "" || who.ReadOnly {
-		writeError(w, provider.Chat, http.StatusUnauthorized, "using a Codex reset can't be undone, so it takes an enabled magpie gateway key with full access (Gateway → Gateway keys), sent as Authorization: Bearer <key> or x-api-key, from this computer too; or use it on this computer's Usage page")
+		writeError(w, provider.Chat, http.StatusUnauthorized, "using a Codex reset can't be undone, so it takes an enabled magpie gateway key with full access (Extensions → Keys), sent as Authorization: Bearer <key> or x-api-key, from this computer too; or use it on this computer's Usage page")
 		return
 	}
 	// a key held to a budget, models or accounts is someone else's to

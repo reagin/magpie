@@ -63,7 +63,7 @@ func TestLoadChecked(t *testing.T) {
 	}
 	// the defaults, with the Dock choice an older file's (Hide): a file
 	// nobody can read could be one
-	if s := Load(); !reflect.DeepEqual(s, Settings{}.settleDock().normal()) {
+	if s := Load(); !reflect.DeepEqual(s, Settings{}.settleDock().settleVideo().normal()) {
 		t.Fatalf("Load of a garbled file changed: %+v", s)
 	}
 	if err := Save(Load()); err == nil {
@@ -88,5 +88,35 @@ func TestLoadChecked(t *testing.T) {
 	}
 	if _, err := LoadChecked(); err == nil {
 		t.Fatal("an unreadable file read as good")
+	}
+}
+
+// A file written before video had its own off turned video off with image
+// generation's: read, it still has video off, and saved, it says so; one
+// written since keeps the two apart.
+func TestVideoOffSettledFromImageOff(t *testing.T) {
+	h := t.TempDir()
+	t.Setenv("HOME", h)
+	t.Setenv("USERPROFILE", h)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h, ".config"))
+	lastgood.Reset()
+	t.Cleanup(lastgood.Reset)
+	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ file, video string }{
+		{`{"imageGen":"off"}`, "off"},
+		{`{"imageGen":"off","videoGen":"grok/grok-imagine-video"}`, "grok/grok-imagine-video"},
+		{`{"imageGen":"off","videoGenOwn":true}`, ""},
+	} {
+		if err := os.WriteFile(Path(), []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if s := Load(); s.VideoGen != c.video || !s.VideoGenOwn {
+			t.Fatalf("%s read with video %q (own %v), want %q", c.file, s.VideoGen, s.VideoGenOwn, c.video)
+		}
+	}
+	if s := Defaults(); !s.VideoGenOwn {
+		t.Fatal("a new install isn't settled")
 	}
 }

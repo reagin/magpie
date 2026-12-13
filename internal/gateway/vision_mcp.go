@@ -37,11 +37,15 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 			"protocolVersion": mcpserver.Version(m),
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "magpie-vision", "title": "Magpie Image Recognition", "version": Version},
-			"instructions":    "analyze_image looks at an image with the model magpie describes images with (Settings → Models → Image recognition) and answers in text: for a model or agent that can't see images, or to read a screenshot, chart or diagram.",
+			"instructions":    "analyze_image looks at an image with the model magpie describes images with (Extensions → MCP → Built-in tools → Image recognition) and answers in text: for a model or agent that can't see images, or to read a screenshot, chart or diagram.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
+		// analyze_image while a model sees (ownToolOn)
+		if !ownToolOn(mcpserver.VisionTool) {
+			return map[string]any{"tools": []any{}}, nil
+		}
 		return map[string]any{"tools": []any{map[string]any{
 			"name":        mcpserver.VisionTool,
 			"title":       "Analyze image",
@@ -86,9 +90,9 @@ func (s *Server) visionMCPRun(r *http.Request, image, prompt string) (string, er
 	model, ok := seer()
 	if !ok {
 		if provider.HeldSettings().Vision == "off" {
-			return "", mcpserver.SearchError("Image recognition is off in magpie: pick a model for it in Settings → Models → Image recognition")
+			return "", mcpserver.SearchError("Image recognition is off in magpie: pick a model for it in Extensions → MCP → Built-in tools → Image recognition")
 		}
-		return "", mcpserver.SearchError("magpie has no model that sees images: add a provider with one, or pick one in Settings → Models → Image recognition")
+		return "", mcpserver.SearchError("magpie has no model that sees images: add a provider with one, or pick one in Extensions → MCP → Built-in tools → Image recognition")
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(src)+len(prompt)), "", limitClock())
 	if err != nil {

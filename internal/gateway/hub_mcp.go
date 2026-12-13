@@ -92,7 +92,8 @@ func hubLoopCall(m mcpserver.Message) (any, map[string]any) {
 // ctx is given them.
 func hubServersOf(ctx context.Context, agent string) []mcpserver.HubServer {
 	// a copy: the hub's own list isn't cut
-	ss := slices.Clone(mcpserver.MCPHub.Servers(agent))
+	users, _ := hubUsers(agent)
+	ss := slices.Clone(users)
 	if mcpserver.FromRouter(ctx) {
 		ss = slices.DeleteFunc(ss, func(s mcpserver.HubServer) bool { return s.Bridge })
 	}
@@ -101,10 +102,18 @@ func hubServersOf(ctx context.Context, agent string) []mcpserver.HubServer {
 		ok, _ := who.MCPServer(s.Name)
 		return !v.Gives(s) || !ok
 	})
-	for i, sv := range ss {
-		// one given at the gateway's own route has the tools it lists
-		// this caller
-		if v.Twin(sv) {
+	// one given at the gateway's own route has the tools it lists this
+	// caller; magpie's own servers come after the user's, each while it
+	// lists this caller a tool
+	n := len(ss)
+	for _, s := range ownHub(users) {
+		if ok, _ := who.MCPServer(s.Name); ok {
+			ss = append(ss, s)
+		}
+	}
+	for i := 0; i < len(ss); i++ {
+		sv := ss[i]
+		if i >= n || v.Twin(sv) {
 			ss[i].Tools, ss[i].Known = nil, true
 			for _, t := range hubOwnTools(ctx, sv) {
 				var about string
@@ -118,7 +127,9 @@ func hubServersOf(ctx context.Context, agent string) []mcpserver.HubServer {
 			ss[i].Tools = slices.DeleteFunc(slices.Clone(sv.Tools), func(n mcpserver.HubToolNote) bool { return !who.MCPAllows(sv.Name, n.Name) })
 		}
 	}
-	return ss
+	// magpie's own that lists this caller nothing isn't told of
+	own := slices.DeleteFunc(slices.Clone(ss[n:]), func(s mcpserver.HubServer) bool { return len(s.Tools) == 0 })
+	return append(ss[:n], own...)
 }
 
 func (s *Server) hubMCP(w http.ResponseWriter, r *http.Request) {
@@ -147,15 +158,14 @@ func (s *Server) hubMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 func hubTools(ctx context.Context, agent string) []mcpserver.NamedTool {
-	if mcpserver.MCPHub == nil || !mcpserver.MCPHub.On() {
-		return nil
-	}
 	// a server the caller isn't given (HubVisitor) is neither listed nor,
 	// as calls are found in this list (hubToolNamed), run; one given at
-	// the gateway's own route (Twin) is listed as that route lists it
+	// the gateway's own route (Twin) is listed as that route lists it, as
+	// magpie's own servers are (ownHub)
 	v, kept := mcpserver.HubVisitorOf(ctx), map[string]bool{}
+	users, on := hubUsers(agent)
 	var twins []mcpserver.HubServer
-	for _, s := range mcpserver.MCPHub.Servers(agent) {
+	for _, s := range users {
 		if !v.Runs(s) {
 			kept[s.Name] = true
 		}
@@ -163,11 +173,15 @@ func hubTools(ctx context.Context, agent string) []mcpserver.NamedTool {
 			twins = append(twins, s)
 		}
 	}
+	twins = append(twins, ownHub(users)...)
 	ctx, cancel := context.WithTimeout(ctx, mcpserver.HubListWait)
 	defer cancel()
 	// nor is one the calling gateway key may not use (access.Key.MCP)
 	who := access.Caller(ctx)
-	ts := slices.Clone(mcpserver.MCPHub.Tools(ctx, agent))
+	var ts []mcpserver.HubTool
+	if on {
+		ts = slices.Clone(mcpserver.MCPHub.Tools(ctx, agent))
+	}
 	for _, s := range twins {
 		ts = append(ts, hubOwnTools(ctx, s)...)
 	}
@@ -181,7 +195,7 @@ func hubTools(ctx context.Context, agent string) []mcpserver.NamedTool {
 // describe them, their tools listed first when magpie hasn't yet.
 func hubServersFor(ctx context.Context, agent string) []mcpserver.HubServer {
 	ss := hubServersOf(ctx, agent)
-	if !mcpserver.MCPHub.On() || !slices.ContainsFunc(ss, func(s mcpserver.HubServer) bool { return !s.Known }) {
+	if _, on := hubUsers(agent); !on || !slices.ContainsFunc(ss, func(s mcpserver.HubServer) bool { return !s.Known }) {
 		return ss
 	}
 	wait, cancel := context.WithTimeout(ctx, mcpserver.HubDescribeWait)
@@ -193,7 +207,7 @@ func hubServersFor(ctx context.Context, agent string) []mcpserver.HubServer {
 // hubMeet tells the Library of an agent on another computer that
 // connected to its own address (Hub.Met): a magpie in Docker has none of
 // the agents that use its router (bitxeno303 on X: DeepSeek Harness on
-// their own computer had no tools at /mcp/magpie/hub/dsh), and nothing
+// their own computer had no tools at /mcp/magpie/router/dsh), and nothing
 // could be ticked for one. A request from this computer, a web page's, or
 // another magpie's router is no agent of another computer's.
 func hubMeet(r *http.Request, agent string) {
@@ -221,10 +235,7 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpserver.Message) 
 			here = "This router: " + w + ". Each of its tools' descriptions starts with [" + w + "]; when another MCP server gives the same tools, choose between them by this."
 			title += " · " + w
 		}
-		var ss []mcpserver.HubServer
-		if mcpserver.MCPHub != nil {
-			ss = hubServersFor(r.Context(), agent)
-		}
+		ss := hubServersFor(r.Context(), agent)
 		if mcpserver.HubOnDemand(agent, mcpserver.HubToolCount(ss), mcpserver.HubAsksOnDemand(r)) {
 			say += mcpserver.HubOnDemandSay
 		}
@@ -237,7 +248,7 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpserver.Message) 
 			say += "\n" + held
 		}
 		say = mcpserver.HubAbout(ss, here, say)
-		if mcpserver.MCPHub == nil || !mcpserver.MCPHub.On() {
+		if !hubOn(agent) {
 			say = mcpserver.ErrHubOff
 		}
 		return map[string]any{
@@ -286,7 +297,7 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpserver.Message) 
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
 		}
-		if mcpserver.MCPHub == nil || !mcpserver.MCPHub.On() {
+		if !hubOn(agent) {
 			return mcpserver.ToolResult(mcpserver.ErrHubOff, true), nil
 		}
 		ts := hubTools(r.Context(), agent)

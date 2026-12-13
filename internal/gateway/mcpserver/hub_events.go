@@ -27,11 +27,20 @@ var hubWatchers = struct {
 }{subs: map[chan struct{}]bool{}, poke: make(chan struct{}, 1)}
 
 func hubVersion() string {
-	if MCPHub == nil {
-		return ""
+	v := ""
+	if MCPHub != nil {
+		v = MCPHub.Version()
 	}
-	return MCPHub.Version()
+	if OwnState != nil {
+		v += "/" + OwnState()
+	}
+	return v
 }
+
+// OwnState is which of magpie's own tools the hub lists now, set by the
+// gateway: a model set up or turned off in Settings changes it, and the
+// hub's clients are given their list again.
+var OwnState func() string
 
 // HubWatch is a channel told when the hub's Version changes from now on,
 // and the function that ends it.

@@ -19,12 +19,12 @@ const HubServerName = "magpie"
 
 // KeyServerRefused is what a key is told of a server it may not use.
 func KeyServerRefused(who access.Identity, server string) string {
-	return "the gateway key " + QuoteName(who.KeyName) + " may not use the MCP server " + server + ": its owner picks the MCP servers it may use in Gateway → Gateway keys"
+	return "the gateway key " + QuoteName(who.KeyName) + " may not use the MCP server " + server + ": its owner picks the MCP servers it may use in Extensions → Keys"
 }
 
 // KeyToolRefused is what a key is told of a tool it may not use.
 func KeyToolRefused(who access.Identity, server, tool string) string {
-	return "the gateway key " + QuoteName(who.KeyName) + " may not use the tool " + tool + " of the MCP server " + server + ": its owner picks the MCP tools it may use in Gateway → Gateway keys"
+	return "the gateway key " + QuoteName(who.KeyName) + " may not use the tool " + tool + " of the MCP server " + server + ": its owner picks the MCP tools it may use in Extensions → Keys"
 }
 
 func QuoteName(s string) string { return "\"" + s + "\"" }

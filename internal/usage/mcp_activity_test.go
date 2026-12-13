@@ -23,7 +23,7 @@ func TestMCPActivity(t *testing.T) {
 		now := time.Date(2026, 11, 3, 15, 30, 0, 0, loc) // the day after LA's clock change
 		call := func(ago time.Duration, server, tool, agent string, ms int64, failed string) {
 			Append(Record{Time: now.Add(-ago), Agent: agent, Operation: "execute_tool", Requested: tool, Host: server,
-				Millis: ms, Error: failed, Endpoint: "/mcp/magpie/hub/claude", Kind: KindMCP, Source: SourceMCP})
+				Millis: ms, Error: failed, Endpoint: "/mcp/magpie/router/claude", Kind: KindMCP, Source: SourceMCP})
 		}
 		call(time.Minute, "github", "github__create_issue", "claude", 100, "")
 		call(2*time.Minute, "github", "github__create_issue", "claude", 300, "")

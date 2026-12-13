@@ -19,6 +19,41 @@ import (
 // process: its tools as the route lists them to that key, and each call
 // answered as the route answers it at its own address.
 
+// ownHub are magpie's own servers the hub gives beside the user's: web
+// search, image generation and image recognition, each at its own route,
+// so one address gives an agent all its tools. Each is given while ownMCP
+// lists it, a tool of it that needs a model having one, and lists its
+// tools as its route lists them to the hub's caller (ownToolOn), held to
+// its gateway key. One a server of the user's is named as is left to it.
+func ownHub(users []mcpserver.HubServer) []mcpserver.HubServer {
+	out := []mcpserver.HubServer{}
+	for _, o := range ownMCP() {
+		if o.Path != mcpserver.SearchPath && o.Path != mcpserver.ImagePath && o.Path != mcpserver.VisionPath {
+			continue
+		}
+		if !slices.ContainsFunc(users, func(u mcpserver.HubServer) bool { return u.Name == o.Name }) {
+			out = append(out, mcpserver.HubServer{Name: o.Name, Title: o.Title, Own: o.Path, Known: true})
+		}
+	}
+	return out
+}
+
+// hubUsers are the user's servers the hub gives agent, and whether it has
+// one on: with none, it gives magpie's own alone.
+func hubUsers(agent string) ([]mcpserver.HubServer, bool) {
+	if mcpserver.MCPHub == nil || !mcpserver.MCPHub.On() {
+		return nil, false
+	}
+	return mcpserver.MCPHub.Servers(agent), true
+}
+
+// hubOn is whether the hub gives agent anything: a server of the user's
+// that is on, or one of magpie's own.
+func hubOn(agent string) bool {
+	users, on := hubUsers(agent)
+	return on || len(ownHub(users)) > 0
+}
+
 // hubOwnAt is what a hub request reaches the gateway's own routes with:
 // the gateway, and the request as it came.
 type hubOwnAt struct {

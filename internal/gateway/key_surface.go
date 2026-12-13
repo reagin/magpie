@@ -94,13 +94,13 @@ func keySurfaceGuard(mux *routeMux, next http.Handler) http.Handler {
 		case noModels && keyModelRoutes[pattern]:
 			log.Printf("refused %s %s: gateway key %q is for MCP servers only", r.Method, r.URL.Path, who.KeyName)
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
-				"message": "the gateway key " + mcpserver.QuoteName(who.KeyName) + " is for MCP servers only: it may use no model, nor read the quotas or accounts behind them. Its owner picks its models in Gateway → Gateway keys, or with magpie gateway-key models <id> all",
+				"message": "the gateway key " + mcpserver.QuoteName(who.KeyName) + " is for MCP servers only: it may use no model, nor read the quotas or accounts behind them. Its owner picks its models in Extensions → Keys, or with magpie gateway-key models <id> all",
 				"type":    "permission_error", "code": KeyNoModelsCode}})
 			return
 		case noMCP && keyMCPRoutes[pattern]:
 			log.Printf("refused %s %s: gateway key %q may use no MCP server", r.Method, r.URL.Path, who.KeyName)
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": map[string]any{
-				"message": "the gateway key " + mcpserver.QuoteName(who.KeyName) + " may use no MCP server: it is for models only. Its owner picks its MCP servers in Gateway → Gateway keys, or with magpie gateway-key mcp <id> all",
+				"message": "the gateway key " + mcpserver.QuoteName(who.KeyName) + " may use no MCP server: it is for models only. Its owner picks its MCP servers in Extensions → Keys, or with magpie gateway-key mcp <id> all",
 				"type":    "permission_error", "code": KeyNoMCPCode}})
 			return
 		}

@@ -161,7 +161,7 @@ func TestCodexWebRunOnOtherModelSearchedByMagpie(t *testing.T) {
 	t.Cleanup(func() { provider.CodexBase = was })
 	h := New().Handler()
 	got := readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", codexSearchBody("deepseek/deepseek-v4")))
-	if !strings.Contains(got.Output, "Settings → Models → Web search") || got.EncryptedOutput != nil {
+	if !strings.Contains(got.Output, "Extensions → MCP → Built-in tools → Web search") || got.EncryptedOutput != nil {
 		t.Fatalf("no searcher: %+v", got)
 	}
 	apis := newSearchAPIs(t)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp"
 	"github.com/yetone/magpie/internal/mcp/mcpauth"
@@ -28,6 +29,9 @@ type mcpJSON struct {
 	// Path is where the gateway serves the router to its clients, a
 	// gateway key needed (gateway.HubMCPAll)
 	Path string `json:"path"`
+	// Own is whether each of magpie's own tools that needs a model is
+	// listed now, by name: the router gives them beside the servers
+	Own map[string]bool `json:"own"`
 }
 
 func maskedValues(m map[string]string) map[string]string {
@@ -94,7 +98,7 @@ func mcpState() (mcpJSON, error) {
 	if err != nil {
 		return mcpJSON{}, err
 	}
-	out := mcpJSON{Servers: []mcpServerJSON{}, Path: mcpserver.HubAll}
+	out := mcpJSON{Servers: []mcpServerJSON{}, Path: mcpserver.HubAll, Own: gateway.OwnToolsOn()}
 	for _, s := range list {
 		j := mcpServerJSON{Server: masked(s)}
 		if s.Transport == "http" {

@@ -122,7 +122,8 @@ func TestImageMCPDrawsAndServesTheImage(t *testing.T) {
 			t.Fatalf("%s takes a path the gateway can't write to", tl.Name)
 		}
 	}
-	if strings.Join(names, ",") != "generate_image,generate_video,generation_result" || len(list.Result.Tools[0].InputSchema.Properties) != len(mcpserver.ImageToolProps(""))+1 {
+	// no video model here: generate_video is left out
+	if strings.Join(names, ",") != "generate_image,generation_result" || len(list.Result.Tools[0].InputSchema.Properties) != len(mcpserver.ImageToolProps(""))+1 {
 		t.Fatalf("tools: %s", w.Body.String())
 	}
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie", "size": "1024x1024", "complexity": "low"})))
@@ -164,18 +165,19 @@ func TestImageMCPDrawsAndServesTheImage(t *testing.T) {
 	}
 }
 
-// Off in Settings, the tools say so, and nothing is drawn.
+// Off, each tool says so, and nothing is drawn: image and video
+// generation are turned off each on its own.
 func TestImageMCPSaysWhenOff(t *testing.T) {
 	s, e := easeled(t)
 	st := settings.Load()
-	st.ImageGen = "off"
+	st.ImageGen, st.VideoGen = "off", "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
 	h := lanGuard(s.Handler())
-	for _, tool := range []string{mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool} {
+	for tool, said := range map[string]string{mcpserver.GenerateImageTool: "Image generation is off in magpie", mcpserver.GenerateVideoTool: "Video generation is off in magpie"} {
 		m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(tool, map[string]any{"prompt": "a magpie"})))
-		if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "Image generation is off in magpie") {
+		if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, said) {
 			t.Fatalf("%s: %+v", tool, m)
 		}
 	}

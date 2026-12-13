@@ -372,7 +372,7 @@ func (b *backend) stop() {
 
 // tools are the tools the server lists, every page of them. One list is
 // asked for at a time, whoever wants it: a server that reaches this
-// router again (mcp-remote at this magpie's /mcp/magpie/hub) asks for its
+// router again (mcp-remote at this magpie's /mcp/magpie/router) asks for its
 // list while its own is being asked for, and waits for the list in hand
 // rather than asking again without end; it ends with its caller.
 func (b *backend) tools(ctx context.Context) ([]map[string]json.RawMessage, error) {

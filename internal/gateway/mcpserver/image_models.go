@@ -39,7 +39,7 @@ func MediaModelProp(video bool, shown []string, def string) map[string]any {
 	case video:
 		d += " Leave it out to use the video model set up in Magpie (now " + def + ")."
 	default:
-		d += " Leave it out to use the one set in Magpie (Settings → Models → Images → Image generation; now " + def + ")."
+		d += " Leave it out to use the one set in Magpie (Extensions → MCP → Built-in tools → Image generation; now " + def + ")."
 	}
 	prop := map[string]any{"type": "string"}
 	switch n := len(shown); {

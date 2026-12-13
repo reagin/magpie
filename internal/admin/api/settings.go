@@ -138,7 +138,7 @@ func checkSettings(in, cur settings.Settings) error {
 	if v := strings.TrimSpace(in.TextToSpeech); v != "" && v != "off" && v != cur.TextToSpeech && gateway.AudioMissingOf(catalog.ServesSpeech, v) != "" {
 		return fmt.Errorf("no model %s to read text aloud", v)
 	}
-	if v := strings.TrimSpace(in.VideoGen); v != "" && v != cur.VideoGen && gateway.VideomakerMissingOf(v) != "" {
+	if v := strings.TrimSpace(in.VideoGen); v != "" && v != "off" && v != cur.VideoGen && gateway.VideomakerMissingOf(v) != "" {
 		return fmt.Errorf("no model %s to make videos", v)
 	}
 	for _, v := range in.Fallback {

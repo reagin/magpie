@@ -840,14 +840,17 @@ type Settings struct {
 	// ImageGen is the model magpie's generate_image tool draws with (the
 	// gateway's /v1/images/generations when a request names no model): a
 	// model's id, "off", or empty for one magpie picks (gateway.drawer).
-	// "off" turns the video a request that names no model gets off too
-	// (gateway.videomaker).
 	ImageGen string `json:"imageGen,omitempty"`
 	// VideoGen is the model a video request that names none is made with
-	// (generate_video, the gateway's /v1/videos): a model's id, or empty
-	// for one magpie picks (gateway.videomaker). ImageGen's "off" turns it
-	// off too.
+	// (generate_video, the gateway's /v1/videos): a model's id, "off", or
+	// empty for one magpie picks (gateway.videomaker).
 	VideoGen string `json:"videoGen,omitempty"`
+	// VideoGenOwn says this file's VideoGen has its own "off". In a file
+	// written before, ImageGen's "off" turned video off too while VideoGen
+	// was empty; such a file is read with VideoGen "off" (settleVideo), so
+	// video stays off as it was. A new install is settled from the start.
+	// Every save writes it.
+	VideoGenOwn bool `json:"videoGenOwn,omitempty"`
 	// SpeechToText and TextToSpeech are the models speech is turned into
 	// text with, and text read aloud with, when a request names none
 	// (Hank on Discord, as ImageGen is for images): the chat page's voice
@@ -2569,7 +2572,7 @@ var defaultSharedBase = sync.OnceValue(func() struct {
 	s       Settings
 	hasRefs bool
 } {
-	s := Settings{DockSettled: true}.normal()
+	s := Settings{DockSettled: true, VideoGenOwn: true}.normal()
 	return struct {
 		s       Settings
 		hasRefs bool
@@ -2718,7 +2721,7 @@ func loadChecked() (Settings, error) {
 			// a new install: With window is its default
 			return defaultSettingsOwned(), nil
 		}
-		return s.settleDock().normal(), fmt.Errorf("could not read settings at %s: %w", Path(), err)
+		return s.settleDock().settleVideo().normal(), fmt.Errorf("could not read settings at %s: %w", Path(), err)
 	}
 	return parse(b)
 }
@@ -2727,7 +2730,21 @@ func loadChecked() (Settings, error) {
 // what `magpie settings list` shows as each one's default, and what
 // `magpie settings reset` puts back.
 func Defaults() Settings {
-	return Settings{DockSettled: true}.normal()
+	return Settings{DockSettled: true, VideoGenOwn: true}.normal()
+}
+
+// settleVideo reads a VideoGen written before it had its own "off"
+// (VideoGenOwn unset) as that magpie did: with image generation off, an
+// empty one is off.
+func (s Settings) settleVideo() Settings {
+	if s.VideoGenOwn {
+		return s
+	}
+	if s.ImageGen == "off" && s.VideoGen == "" {
+		s.VideoGen = "off"
+	}
+	s.VideoGenOwn = true
+	return s
 }
 
 // settleDock reads a Dock choice written before With window was the
@@ -2776,7 +2793,7 @@ func parse(b []byte) (Settings, error) {
 	parses.Add(1)
 	perr := json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &s)
 	if perr == nil {
-		s = s.settleDock()
+		s = s.settleDock().settleVideo()
 		// only what parsed whole is kept: a last good generation read in
 		// its place is read again, as is a file that can't be read at all
 		parsed.Lock()
@@ -2792,7 +2809,7 @@ func parse(b []byte) (Settings, error) {
 	} else if len(bytes.TrimSpace(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")))) != 0 {
 		err = fmt.Errorf("could not read settings at %s: %w", Path(), perr)
 	}
-	return s.settleDock().normal(), err
+	return s.settleDock().settleVideo().normal(), err
 }
 
 // parses counts settings.json's parses (Parses).
@@ -3278,7 +3295,7 @@ func saveOwn(s Settings, recording, reads bool) error {
 	// what is written is settled: a Settings read from an older file was
 	// settled as it was read, and one made without reading has its Dock
 	// choice read as that file's would be
-	s = s.settleDock().normal()
+	s = s.settleDock().settleVideo().normal()
 	if !slices.Contains(Themes, s.Theme) {
 		return fmt.Errorf("theme must be one of %v, not %q", Themes, s.Theme)
 	}
@@ -3582,8 +3599,8 @@ func saveOwn(s Settings, recording, reads bool) error {
 		}
 	}
 	s.VideoGen = strings.TrimSpace(s.VideoGen)
-	if s.VideoGen != "" && !strings.Contains(s.VideoGen, "/") {
-		return fmt.Errorf("the video generation model must be a model's id such as grok/grok-imagine-video, not %q", s.VideoGen)
+	if s.VideoGen != "" && s.VideoGen != "off" && !strings.Contains(s.VideoGen, "/") {
+		return fmt.Errorf("the video generation model must be a model's id such as grok/grok-imagine-video, or off, not %q", s.VideoGen)
 	}
 	rules, err := redact.CheckRules(s.RedactRules)
 	if err != nil {

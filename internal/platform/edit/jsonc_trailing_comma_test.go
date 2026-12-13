@@ -16,7 +16,7 @@ import (
 // order the sync can add and take out entries in, from each shape of file,
 // leaves a file OpenCode reads.
 func TestHubToggleLeavesValidJSONC(t *testing.T) {
-	hub := map[string]any{"type": "remote", "url": "http://127.0.0.1:3425/mcp/magpie/hub/opencode", "enabled": true}
+	hub := map[string]any{"type": "remote", "url": "http://127.0.0.1:3425/mcp/magpie/router/opencode", "enabled": true}
 	srv := map[string]any{"type": "local", "command": []string{"npx", "x"}, "enabled": true}
 	fixtures := map[string]string{
 		"empty_mcp":         "{\n  \"mcp\": {}\n}\n",

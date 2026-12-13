@@ -123,7 +123,7 @@ func TestVisionMCPWithNoSeer(t *testing.T) {
 	_, _ = eyed(t)
 	noVision(t)
 	m := readMCP(t, visionPost(lanGuard(New().Handler()), "127.0.0.1:50000", analyzeCall("data:image/png;base64,aGVsbG8=", "")))
-	if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "Settings → Models → Image recognition") {
+	if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "Extensions → MCP → Built-in tools → Image recognition") {
 		t.Fatalf("%+v", m)
 	}
 	fresh(t)

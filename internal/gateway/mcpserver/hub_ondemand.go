@@ -42,7 +42,7 @@ const HubOnDemandOver = 10
 // The Library's Tools on demand row names them from HubFindsItself, so its
 // words can't leave one out again (they named four of the six, 11-18).
 // Cindy isn't one (T_t__biu on X, #7873, Cindy 0.1.146): the only runtime
-// of its own that reaches /mcp/magpie/hub/cindy is its Codex (codex-home's
+// of its own that reaches /mcp/magpie/router/cindy is its Codex (codex-home's
 // config.toml; its Pi gets MCP servers only from Cindy's own database,
 // which magpie never writes, and its Claude Code reads ~/.claude.json,
 // hub/claude). That Codex defers MCP tools only for a model
@@ -74,7 +74,7 @@ const (
 // connects there isn't known, so without it every tool is listed whole (an
 // app that searches its MCP tools itself wants them so), and an app that
 // sends every tool on every request asks for find_tools and call_tool with
-// /mcp/magpie/hub?tools=on-demand (Passings_z on X, 11-21: their own
+// /mcp/magpie/router?tools=on-demand (Passings_z on X, 11-21: their own
 // harness got every tool with Tools on demand on).
 const (
 	HubOnDemandParam = "tools"

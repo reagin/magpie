@@ -494,11 +494,19 @@ func TestVideoGenPicksAMarkedModel(t *testing.T) {
 		t.Fatalf("a missing pick made with %s, not Automatic's", m)
 	}
 
+	// image generation off leaves video as it was; video off is off
 	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := videomaker(); ok || m != "" {
+	if m, ok := videomaker(); !ok {
 		t.Fatalf("image generation off, videomaker %q", m)
+	}
+	st.VideoGen = "off"
+	if err := settings.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	if m, ok := videomaker(); ok || m != "" {
+		t.Fatalf("video generation off, videomaker %q", m)
 	}
 }

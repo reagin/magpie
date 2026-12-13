@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -139,7 +140,7 @@ func TestOwnUnreadyWhileNotListed(t *testing.T) {
 		t.Fatalf("a model sees: listed %v, unready %q", got, OwnUnready("magpie-vision"))
 	}
 	noVision(t)
-	if why := OwnUnready("magpie-vision"); !strings.Contains(why, "off in Settings") {
+	if why := OwnUnready("magpie-vision"); !strings.Contains(why, "off in Extensions") {
 		t.Fatalf("vision off: %q", why)
 	}
 	st := settings.Load()
@@ -147,7 +148,7 @@ func TestOwnUnreadyWhileNotListed(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	if why := OwnUnready(mcpserver.ImageServerName); !strings.Contains(why, "off in Settings") {
+	if why := OwnUnready(mcpserver.ImageServerName); !strings.Contains(why, "off in Extensions") {
 		t.Fatalf("image generation off: %q", why)
 	}
 }
@@ -211,5 +212,95 @@ func TestOwnMCPListsSignedInServers(t *testing.T) {
 	neon := keyHeldToMCP(t, "Neon", "neon")
 	if _, got := list("Authorization", "Bearer "+neon); len(got) != 1 || got[0].Name != "neon" {
 		t.Fatalf("a key given neon: %+v", got)
+	}
+}
+
+// A tool that needs a model is listed only while one can do it, so an
+// agent is never shown a tool it can't use: with nothing set up, web
+// search lists web_fetch alone and image generation and image recognition
+// list nothing; with a model that draws but none that makes videos,
+// generate_video is left out.
+func TestOwnToolsListedOnlyWhileAModelCan(t *testing.T) {
+	fresh(t)
+	toolsAre(t, 0)
+	names := func(h http.Handler, post func(http.Handler, string, string, ...string) *httptest.ResponseRecorder) string {
+		t.Helper()
+		var m struct {
+			Result struct{ Tools []struct{ Name string } }
+		}
+		w := post(h, "127.0.0.1:5000", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
+		if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+			t.Fatalf("%v: %s", err, w.Body)
+		}
+		var out []string
+		for _, x := range m.Result.Tools {
+			out = append(out, x.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	h := lanGuard(New().Handler())
+	if got := names(h, mcpPost); got != fetchMCPTool {
+		t.Fatalf("web search with nothing that searches lists %q", got)
+	}
+	if got := names(h, imagePost); got != "" {
+		t.Fatalf("image generation with no model lists %q", got)
+	}
+	if got := names(h, visionPost); got != "" {
+		t.Fatalf("image recognition with no model lists %q", got)
+	}
+	s, _ := easeled(t)
+	if got := names(lanGuard(s.Handler()), imagePost); got != mcpserver.GenerateImageTool+","+mcpserver.GenerationResultTool {
+		t.Fatalf("a model that draws and none that makes videos lists %q", got)
+	}
+}
+
+// The hub gives magpie's own tools beside the user's servers, those a
+// model can do now, so one address gives an agent all of them: with a
+// model that draws and none that makes videos or searches, the image
+// tools alone, and with a server of the user's on, its tools too. Its
+// Version changes when one of them comes or goes, so its clients list
+// them again.
+func TestHubGivesMagpiesOwnTools(t *testing.T) {
+	s, _ := easeled(t)
+	t.Cleanup(s.imageStore.Running.Wait)
+	toolsAre(t, 0)
+	h := lanGuard(s.Handler())
+	names := func() string {
+		t.Helper()
+		var m struct {
+			Result struct{ Tools []struct{ Name string } }
+		}
+		w := hubPostAt(h, mcpserver.HubAll, "127.0.0.1:5000", toolsList)
+		if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+			t.Fatalf("%v: %s", err, w.Body)
+		}
+		var out []string
+		for _, x := range m.Result.Tools {
+			if x.Name != mcpserver.HubCodeTool {
+				out = append(out, x.Name)
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	withHub(t, nil)
+	image := "magpie-image__" + mcpserver.GenerateImageTool + ",magpie-image__" + mcpserver.GenerationResultTool
+	if got := names(); got != image {
+		t.Fatalf("with no server of the user's: %q", got)
+	}
+	withHub(t, &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": {{Server: "docs", Tool: "do", Spec: hubSpec("do")}}}, servers: map[string][]mcpserver.HubServer{"": {{Name: "docs"}}}})
+	if got := names(); got != "docs__do,"+image {
+		t.Fatalf("beside a server of the user's: %q", got)
+	}
+	was := ownState()
+	st := settings.Load()
+	st.ImageGen = "off"
+	if err := settings.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "docs__do" {
+		t.Fatalf("image generation off: %q", got)
+	}
+	if ownState() == was {
+		t.Fatalf("the hub's own state stayed %q", was)
 	}
 }

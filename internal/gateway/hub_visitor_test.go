@@ -332,7 +332,7 @@ func TestHubSaysWhatItHoldsBack(t *testing.T) {
 // magpie's own image, image recognition and web search servers in the
 // Library are given to a caller on another computer by a gateway key, at
 // the gateway's own routes (HubServer's Own): in Docker every caller is
-// one (ZeroRay_1995 on X: magpie-image was never at /mcp/magpie/hub there).
+// one (ZeroRay_1995 on X: magpie-image was never at /mcp/magpie/router there).
 // Each is listed as its route lists it to the key, a key held to some
 // models is held to them there too, a tool turned off in the Library stays
 // off, and the Library's program, which acts as this computer's own, never
@@ -388,7 +388,9 @@ func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 		slices.Sort(names)
 		return names, byName
 	}
-	away := []string{"docs__do", "magpie-image__" + mcpserver.GenerateImageTool, "magpie-image__" + mcpserver.GenerateVideoTool, "magpie-image__" + mcpserver.GenerationResultTool, "magpie-web-search__" + mcpserver.SearchTool}
+	// only what a model can do now: no video model and nothing that
+	// searches here, so neither generate_video nor web_search
+	away := []string{"docs__do", "magpie-image__" + mcpserver.GenerateImageTool, "magpie-image__" + mcpserver.GenerationResultTool}
 	slices.Sort(away)
 	if got, _ := list(there, full...); !slices.Equal(got, away) {
 		t.Errorf("a full key from there is given %v, want %v", got, away)

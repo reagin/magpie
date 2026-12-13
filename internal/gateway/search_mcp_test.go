@@ -135,7 +135,7 @@ func TestSearchMCPServesWebSearch(t *testing.T) {
 func TestSearchMCPWithNoSearcher(t *testing.T) {
 	fresh(t)
 	m := readMCP(t, mcpPost(lanGuard(New().Handler()), "127.0.0.1:50000", mcpSearchCall))
-	if !m.Result.IsError || len(m.Result.Content) != 1 || !strings.Contains(m.Result.Content[0].Text, "Settings → Models → Web search") {
+	if !m.Result.IsError || len(m.Result.Content) != 1 || !strings.Contains(m.Result.Content[0].Text, "Extensions → MCP → Built-in tools → Web search") {
 		t.Fatalf("%+v", m)
 	}
 }

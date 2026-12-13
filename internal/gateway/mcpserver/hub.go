@@ -18,7 +18,7 @@ import (
 )
 
 // HubPath is where the hub is served, the agent's id after it.
-const HubPath = "/mcp/magpie/hub/"
+const HubPath = "/mcp/magpie/router/"
 
 // HubProjectSep joins an agent's id and a project's key in the hub's
 // address (claude~1a2b3c4d5e6f): the agent run in that project folder is
@@ -36,7 +36,7 @@ func HubAgentOf(agent string) string {
 // HubAll is the hub for any other app (Cursor, VS Code, a script): one
 // address with every server in the Library, ticked for an agent or not.
 // It is the agent "" to Hub.
-const HubAll = "/mcp/magpie/hub"
+const HubAll = "/mcp/magpie/router"
 
 // HubTool is one tool a Library server lists, as the hub gives it.
 type HubTool struct {
@@ -196,7 +196,7 @@ type HubServer struct {
 	// from elsewhere is given the route itself instead (HubVisitor.Twin),
 	// which answers it as it would at its own address. In Docker every
 	// caller is one from elsewhere (ZeroRay_1995 on X: magpie-image was
-	// never given at /mcp/magpie/hub there).
+	// never given at /mcp/magpie/router there).
 	Own string
 	// Off are the tools turned off in the Library, left out of Own's
 	Off []string
@@ -308,7 +308,7 @@ func RoutersOf(r *http.Request) []string {
 
 // RouterLoop is whether a request that came through the routers via has
 // come round: this router is one of them (a server in the Library at this
-// magpie's own /mcp/magpie/hub, JiasongShao on X: each list asked the
+// magpie's own /mcp/magpie/router, JiasongShao on X: each list asked the
 // router again, without end, until threads and memory ran out), or more
 // routers than HubHopsMax.
 func RouterLoop(via []string) bool {

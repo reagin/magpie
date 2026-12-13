@@ -155,7 +155,7 @@ func pickedMissing(v string) string {
 // described, says of a picked Image recognition model that is missing.
 func missingSeerNote() string {
 	if v := VisionMissing(); v != "" {
-		return fmt.Sprintf("; the Image recognition model picked in magpie's Settings, %q, isn't set up any more: pick another in Settings → Models → Image recognition", v)
+		return fmt.Sprintf("; the Image recognition model picked in magpie's Settings, %q, isn't set up any more: pick another in Extensions → MCP → Built-in tools → Image recognition", v)
 	}
 	return ""
 }
@@ -191,7 +191,7 @@ func noSeerNote() string {
 		return "; Image recognition is off in magpie's Settings → Models"
 	}
 	if _, ok := seer(); !ok {
-		return "; none of the models enabled in magpie can see images to describe it: enable one that can, or pick one in Settings → Models → Image recognition"
+		return "; none of the models enabled in magpie can see images to describe it: enable one that can, or pick one in Extensions → MCP → Built-in tools → Image recognition"
 	}
 	return ""
 }
@@ -202,7 +202,7 @@ func autoSeerNote(see string) string {
 	if provider.HeldSettings().Vision != "" {
 		return ""
 	}
-	return fmt.Sprintf("; magpie picked %s of the models you enabled: pick another in Settings → Models → Image recognition", see)
+	return fmt.Sprintf("; magpie picked %s of the models you enabled: pick another in Extensions → MCP → Built-in tools → Image recognition", see)
 }
 
 // AutoVision is the model magpie picks to describe images when the

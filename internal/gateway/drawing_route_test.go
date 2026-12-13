@@ -218,7 +218,7 @@ func TestCodexDrawingFallsBackToImageSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, _, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "", "turn", "magpie-codex")
-	if code != 400 || !strings.Contains(raw, "Settings") {
+	if code != 400 || !strings.Contains(raw, "Built-in tools") {
 		t.Fatalf("fallback off: %d %s", code, raw)
 	}
 	st.ImageGen = ""

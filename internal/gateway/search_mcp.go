@@ -48,19 +48,25 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 			"protocolVersion": mcpserver.Version(m),
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "magpie-web-search", "title": "Magpie Web Search", "version": Version},
-			"instructions":    "web_search searches the web with the search magpie gives its models: a provider that can search, or the search APIs set up in magpie (Settings → Models → Web search). web_fetch reads a page it found, by its URL.",
+			"instructions":    "web_search searches the web with the search magpie gives its models: a provider that can search, or the search APIs set up in magpie (Extensions → MCP → Built-in tools → Web search). web_fetch reads a page it found, by its URL.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		t := searchTool(nil)
-		return map[string]any{"tools": []any{map[string]any{
-			"name":        mcpserver.SearchTool,
-			"title":       "Web search",
-			"description": t.Description,
-			"inputSchema": json.RawMessage(searchMCPSchema(settings.Shared().SearchPages())),
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": true},
-		}, fetchTool()}}, nil
+		// web_search while something searches (ownToolOn); web_fetch needs
+		// nothing
+		tools := []any{}
+		if ownToolOn(mcpserver.SearchTool) {
+			t := searchTool(nil)
+			tools = append(tools, map[string]any{
+				"name":        mcpserver.SearchTool,
+				"title":       "Web search",
+				"description": t.Description,
+				"inputSchema": json.RawMessage(searchMCPSchema(settings.Shared().SearchPages())),
+				"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": true},
+			})
+		}
+		return map[string]any{"tools": append(tools, fetchTool())}, nil
 	case "tools/call":
 		var p struct {
 			Name      string `json:"name"`
@@ -118,7 +124,7 @@ func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *
 		}
 		msg := "magpie couldn't search the web: " + err.Error()
 		if errors.Is(err, errNoSearcher) {
-			msg += ": add a search API in magpie's Settings → Models → Web search (or magpie search add <api> <key>), or a provider that can search"
+			msg += ": add a search API in magpie's Extensions → MCP → Built-in tools → Web search (or magpie search add <api> <key>), or a provider that can search"
 		}
 		return "", mcpserver.SearchError(msg)
 	}

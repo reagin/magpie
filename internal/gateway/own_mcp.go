@@ -11,16 +11,43 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// ownMCP are magpie's own MCP servers that are on now.
+// ownToolOn is whether a tool of magpie's own servers can do its work
+// now, and so is listed: web_search while something searches,
+// analyze_image while a model sees, generate_image while one draws,
+// generate_video while one makes videos and generation_result while
+// either does. One turned off in Settings is not on either. web_fetch
+// and the plugin tools need no model. A client that calls a tool left
+// out all the same is told how to set it up.
+func ownToolOn(tool string) bool {
+	switch tool {
+	case mcpserver.SearchTool:
+		return canSearch()
+	case mcpserver.VisionTool:
+		_, ok := seer()
+		return ok
+	case mcpserver.GenerateImageTool:
+		_, ok := drawer()
+		return ok
+	case mcpserver.GenerateVideoTool:
+		_, ok := videomaker()
+		return ok
+	case mcpserver.GenerationResultTool:
+		return ownToolOn(mcpserver.GenerateImageTool) || ownToolOn(mcpserver.GenerateVideoTool)
+	}
+	return true
+}
+
+// ownMCP are magpie's own MCP servers that are on now: each while one of
+// its tools is.
 func ownMCP() []mcpserver.OwnMCP {
 	out := []mcpserver.OwnMCP{}
 	if canSearch() {
 		out = append(out, mcpserver.OwnMCP{Name: "magpie-web-search", Title: "Magpie Web Search", Path: mcpserver.SearchPath})
 	}
-	if _, ok := seer(); ok {
+	if ownToolOn(mcpserver.VisionTool) {
 		out = append(out, mcpserver.OwnMCP{Name: "magpie-vision", Title: "Magpie Image Recognition", Path: mcpserver.VisionPath})
 	}
-	if _, ok := drawer(); ok {
+	if ownToolOn(mcpserver.GenerationResultTool) {
 		out = append(out, mcpserver.OwnMCP{Name: mcpserver.ImageServerName, Title: "Magpie Image", Path: mcpserver.ImagePath})
 	}
 	// a note that can't be read says nothing: the server is listed, and its
@@ -44,10 +71,10 @@ func (s *Server) ownMCPList(w http.ResponseWriter, r *http.Request) {
 }
 
 // OwnMCPTools are magpie's own MCP servers that are on now, Magpie
-// Browser beside them, each with the names of its tools, for the picker
-// of the servers and tools a gateway key may use (wakaka on Discord). The
-// plugin tools' server is listed with no tools when they can't be read:
-// it can still be given whole.
+// Browser beside them, each with the names of the tools it lists, for the
+// picker of the servers and tools a gateway key may use (wakaka on
+// Discord). The plugin tools' server is listed with no tools when they
+// can't be read: it can still be given whole.
 func OwnMCPTools(ctx context.Context) []mcpserver.OwnServer {
 	out := []mcpserver.OwnServer{}
 	for _, o := range ownMCP() {
@@ -65,52 +92,45 @@ func OwnMCPTools(ctx context.Context) []mcpserver.OwnServer {
 				s.Tools = append(s.Tools, t.Name)
 			}
 		}
+		s.Tools = slices.DeleteFunc(s.Tools, func(t string) bool { return !ownToolOn(t) })
 		out = append(out, s)
 	}
 	return append(out, mcpserver.OwnServer{Name: "magpie-browser", Title: "Magpie Browser", Tools: []string{"browser"}})
 }
 
-// OwnToolDead is whether tool, at magpie's own route (SearchMCPPath,
-// VisionMCPPath, ImageMCPPath), can only answer now with how to set it
-// up: web_search while nothing here searches, analyze_image while no
-// model sees, generate_image while none draws. One the user turned off
-// (Plugins › Built-in, Settings › Models › Images) is not: it says it
-// is off, as they chose. The other tools of the same servers (web_fetch,
-// the video tools) answer either way. The hub gives a Remote magpie's
-// copy of a dead one in its place (library/bridge_mcp.go): Norcleeh's
-// agents took the local web_search over the copy of the magpie in their
-// container that searches.
-func OwnToolDead(route, tool string) bool {
-	switch {
-	case route == mcpserver.SearchPath && tool == mcpserver.SearchTool:
-		return !canSearch()
-	case route == mcpserver.VisionPath && tool == mcpserver.VisionTool:
-		_, ok := seer()
-		return !ok && provider.HeldSettings().Vision != "off"
-	case route == mcpserver.ImagePath && tool == mcpserver.GenerateImageTool:
-		_, ok := drawer()
-		return !ok && settings.Shared().ImageGen != "off"
-	}
-	return false
-}
+// ownTools are the tools of magpie's own servers that need a model, in a
+// fixed order for ownState.
+var ownTools = []string{mcpserver.SearchTool, mcpserver.VisionTool, mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool}
 
-// OwnDeadState is which of OwnToolDead's tools are dead now, for the
-// hub's Version: a change gives its clients the list again.
-func OwnDeadState() string {
-	b := []byte("000")
-	for i, rt := range [][2]string{{mcpserver.SearchPath, mcpserver.SearchTool}, {mcpserver.VisionPath, mcpserver.VisionTool}, {mcpserver.ImagePath, mcpserver.GenerateImageTool}} {
-		if OwnToolDead(rt[0], rt[1]) {
+// ownState is which of ownTools are on now, for the hub's Version.
+func ownState() string {
+	b := make([]byte, len(ownTools))
+	for i, t := range ownTools {
+		b[i] = '0'
+		if ownToolOn(t) {
 			b[i] = '1'
 		}
 	}
 	return string(b)
 }
 
+func init() { mcpserver.OwnState = ownState }
+
+// OwnToolsOn is whether each of ownTools is listed now, by name, for the
+// MCP page's built-in tools.
+func OwnToolsOn() map[string]bool {
+	out := map[string]bool{}
+	for _, t := range ownTools {
+		out[t] = ownToolOn(t)
+	}
+	return out
+}
+
 // OwnUnready is why magpie's own server name (Magpie Web Search, Magpie
 // Image Recognition, Magpie Image) can't answer yet, in English for the
 // Library's Discover to say on its row: "" while ownMCP lists it, and for
-// any other name. Its tools answer all the same, with how to set it up
-// (matrix0487 on Discord: all three in Discover, never a dead tool).
+// any other name. Until then it lists none of the tools that need a model
+// (ownToolOn); one called all the same says how to set it up.
 func OwnUnready(name string) string {
 	switch name {
 	case "magpie-web-search":
@@ -118,23 +138,23 @@ func OwnUnready(name string) string {
 		case canSearch():
 			return ""
 		}
-		return "Nothing searches yet: add a search API in Settings › Models › Web search, or a provider that can search. Until then its tools say so"
+		return "Nothing searches yet: add a search API in Extensions → MCP → Built-in tools → Web search, or a provider that can search. Until then web_search is not listed"
 	case "magpie-vision":
 		if _, ok := seer(); ok {
 			return ""
 		}
 		if provider.HeldSettings().Vision == "off" {
-			return "Image recognition is off in Settings › Models › Images: its tool says so until a model is picked there"
+			return "Image recognition is off in Extensions → MCP → Built-in tools: its tool is not listed until a model is picked there"
 		}
-		return "No model that sees images is set up yet: it reads images once a provider with one is added, and says so until then"
+		return "No model that sees images is set up yet: it reads images once a provider with one is added, and lists no tool until then"
 	case mcpserver.ImageServerName:
 		if _, ok := drawer(); ok {
 			return ""
 		}
 		if settings.Shared().ImageGen == "off" {
-			return "Image generation is off in Settings › Models › Images: its tools say so until a model is picked there"
+			return "Image generation is off in Extensions → MCP → Built-in tools: its tools are not listed until a model is picked there"
 		}
-		return "No model that draws images is set up yet: it draws once a provider with an image model is added, and says so until then"
+		return "No model that draws images or makes videos is set up yet: it does once a provider with such a model is added, and lists no tool until then"
 	}
 	return ""
 }

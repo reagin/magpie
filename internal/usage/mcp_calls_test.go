@@ -20,7 +20,7 @@ func TestMCPCallRowsListedNotCounted(t *testing.T) {
 	Append(Record{Time: now.Add(time.Second), Agent: "claude", Operation: "execute_tool", Provider: "openai", Model: "gpt-image-2", Requested: "generate_image",
 		Host: "magpie-image", Millis: 9100, Endpoint: "/mcp/magpie/image", Kind: KindMCP, Source: SourceMCP})
 	Append(Record{Time: now.Add(2 * time.Second), Agent: "claude", Operation: "execute_tool", Requested: "github__create_issue",
-		Host: "github", Millis: 40, Error: "it didn't answer", Endpoint: "/mcp/magpie/hub/claude", Kind: KindMCP, Source: SourceMCP})
+		Host: "github", Millis: 40, Error: "it didn't answer", Endpoint: "/mcp/magpie/router/claude", Kind: KindMCP, Source: SourceMCP})
 
 	page := QueryPage(All, Filter{}, 0, 50)
 	if page.Total != 3 || len(page.Rows) != 3 {
@@ -80,7 +80,7 @@ func TestMCPToolCallsCounted(t *testing.T) {
 	now := holdClock(t, time.Date(y, m, d, 12, 0, 0, 0, time.Local))
 	call := func(at time.Time, agent, server, tool, failed string) {
 		Append(Record{Time: at, Agent: agent, Operation: "execute_tool", Requested: tool, Host: server, Millis: 30, Error: failed,
-			Endpoint: "/mcp/magpie/hub/" + agent, Kind: KindMCP, Source: SourceMCP})
+			Endpoint: "/mcp/magpie/router/" + agent, Kind: KindMCP, Source: SourceMCP})
 	}
 	day := 24 * time.Hour
 	for i := range 6 {

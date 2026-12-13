@@ -42,9 +42,22 @@ import (
 // WorkBuddy's own CLI does, and no more.
 var imageMCPPoll = videoBusyFirst
 
-// imageMCPTools are the server's tools as r's caller is given them: the
-// models each generate tool may be asked for are those its key may use.
+// imageMCPTools are the server's tools as r's caller is given them: those
+// a model can do now (ownToolOn), the models each generate tool may be
+// asked for being those its key may use.
 func imageMCPTools(r *http.Request) []any {
+	tools := []any{}
+	for _, t := range imageMCPToolsAll(r) {
+		if ownToolOn(t.(map[string]any)["name"].(string)) {
+			tools = append(tools, t)
+		}
+	}
+	return tools
+}
+
+// imageMCPToolsAll are all the server's tools, whether a model can do
+// them now or not.
+func imageMCPToolsAll(r *http.Request) []any {
 	ro := func(props map[string]any, video bool) map[string]any {
 		_, shown, def := mediaModelsFor(r, video)
 		props["model"] = mcpserver.MediaModelProp(video, shown, def)
@@ -54,7 +67,7 @@ func imageMCPTools(r *http.Request) []any {
 		map[string]any{
 			"name":  mcpserver.GenerateImageTool,
 			"title": "Generate image",
-			"description": "Generate an image from a text prompt, or edit/combine images given as reference_images, with the image model set in Magpie (Settings → Models → Images → Image generation) or the one model names. " +
+			"description": "Generate an image from a text prompt, or edit/combine images given as reference_images, with the image model set in Magpie (Extensions → MCP → Built-in tools → Image generation) or the one model names. " +
 				"The image comes back in the answer and at a URL Magpie keeps it at for an hour (the link opens without a header, in a browser too, until it expires); nothing is saved in your project, so save it there yourself if you need it. " +
 				"When it is not ready within about 20 seconds, the answer is an id to wait on with " + mcpserver.GenerationResultTool + " instead. Write a detailed prompt: subject, style, composition, colours, any text to render exactly.",
 			"inputSchema": ro(mcpserver.ImageToolProps(mcpserver.ImageFrom+"s"), false),
@@ -92,7 +105,7 @@ func (s *Server) imageMCPCall(r *http.Request, m mcpserver.Message) (any, map[st
 			"protocolVersion": mcpserver.Version(m),
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "magpie-image", "title": "Magpie Image", "version": Version},
-			"instructions":    mcpserver.GenerateImageTool + " draws with the image model set in magpie (Settings → Models → Images → Image generation) and " + mcpserver.GenerateVideoTool + " makes a short video; images come back in the answer and at a URL, videos at a URL, nothing is saved in your project.",
+			"instructions":    mcpserver.GenerateImageTool + " draws with the image model set in magpie (Extensions → MCP → Built-in tools → Image generation) and " + mcpserver.GenerateVideoTool + " makes a short video; images come back in the answer and at a URL, videos at a URL, nothing is saved in your project.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -330,7 +343,7 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 // download it, or, while it is still being made after mcpserver.ImageWithin,
 // with its id.
 func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]any {
-	if off, ok := mcpserver.ImageGenOff(); ok {
+	if off, ok := mcpserver.VideoGenOff(); ok {
 		return off
 	}
 	var a struct {

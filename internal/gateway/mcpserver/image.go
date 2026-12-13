@@ -154,13 +154,20 @@ var ImageFilesDir = sync.OnceValue(func() string {
 	return d
 })
 
-// ImageGenOff is the tools' answer while Settings turned image generation
-// off, which turns video off with it.
+// ImageGenOff is generate_image's answer while image generation is off.
 func ImageGenOff() (map[string]any, bool) {
 	if settings.Shared().ImageGen != "off" {
 		return nil, false
 	}
-	return ToolResult("Image generation is off in magpie: pick a model for it in Settings → Models → Images → Image generation", true), true
+	return ToolResult("Image generation is off in magpie: pick a model for it in Extensions → MCP → Built-in tools → Image generation", true), true
+}
+
+// VideoGenOff is generate_video's answer while video generation is off.
+func VideoGenOff() (map[string]any, bool) {
+	if settings.Shared().VideoGen != "off" {
+		return nil, false
+	}
+	return ToolResult("Video generation is off in magpie: pick a model for it in Extensions → MCP → Built-in tools → Video generation", true), true
 }
 
 // Drop forgets the file name and removes its bytes; under st.mu.

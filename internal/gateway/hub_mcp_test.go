@@ -694,7 +694,7 @@ func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 }
 
 // An agent on another computer using a magpie in Docker (bitxeno303 on
-// X: DeepSeek Harness at /mcp/magpie/hub/dsh got no tools) is told to the
+// X: DeepSeek Harness at /mcp/magpie/router/dsh got no tools) is told to the
 // Library (Hub.Met) when it connects, with its key, from there, its
 // project's key cut off, and before its tools are listed. A call from this
 // computer, a web page's, another magpie's router or the address any app

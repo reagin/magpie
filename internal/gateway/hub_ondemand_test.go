@@ -287,7 +287,7 @@ func TestHubProfileSearchesAsItsAgent(t *testing.T) {
 
 // The address for any other app gives its tools on demand when asked
 // (HubOnDemandQuery): Passings_z on X (11-21) connected their own harness
-// to /mcp/magpie/hub with Tools on demand on and was given every tool.
+// to /mcp/magpie/router with Tools on demand on and was given every tool.
 // Asked, it is held to the same rule as an agent: past mcpserver.HubOnDemandOver
 // tools, and not with every tool whole (RouterAllTools); find_tools and
 // call_tool run its tools. Not asked, it lists every tool, as before.

@@ -278,7 +278,7 @@ func (s *Server) alphaSearchHere(w http.ResponseWriter, r *http.Request, q codex
 			log.Printf("web search for %s: %v", q.Model, err)
 			msg := "magpie couldn't search the web for " + query + ": " + err.Error()
 			if errors.Is(err, errNoSearcher) {
-				msg += ": add a search API in magpie's Settings → Models → Web search (or magpie search add <api> <key>), or a provider that can search"
+				msg += ": add a search API in magpie's Extensions → MCP → Built-in tools → Web search (or magpie search add <api> <key>), or a provider that can search"
 			}
 			said = append(said, msg)
 			continue

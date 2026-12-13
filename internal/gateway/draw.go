@@ -625,10 +625,10 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 			m, ok := drawer()
 			if !ok {
 				if v := DrawerMissing(); v != "" {
-					fail(400, fmt.Sprintf("no model to draw with: the Image generation model picked in magpie's Settings, %q, isn't set up any more: pick another in Settings → Models → Image generation, or name one", v))
+					fail(400, fmt.Sprintf("no model to draw with: the Image generation model picked in magpie's Settings, %q, isn't set up any more: pick another in Extensions → MCP → Built-in tools → Image generation, or name one", v))
 					return
 				}
-				fail(400, "no model to draw with: pick one in magpie's Settings → Models → Images → Image generation, or name one")
+				fail(400, "no model to draw with: pick one in magpie's Extensions → MCP → Built-in tools → Image generation, or name one")
 				return
 			}
 			d.Model, call.Model = m, m
@@ -636,7 +636,7 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 		p, model, ok := s.drawingModel(r, d.Model)
 		if !ok {
 			if agentOf(r) == "codex" && !strings.Contains(d.Model, "/") {
-				fail(400, "no model to draw with: Codex's provider has no matching image model and magpie's Settings → Models → Images → Image generation has none enabled")
+				fail(400, "no model to draw with: Codex's provider has no matching image model and magpie's Extensions → MCP → Built-in tools → Image generation has none enabled")
 				return
 			}
 			if off, isOff := provider.SwitchedOff(d.Model); isOff && nameTold(r, d.Model) {

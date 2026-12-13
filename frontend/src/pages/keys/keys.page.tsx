@@ -152,28 +152,28 @@ export function KeysPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* as the providers' bar: adding at the start, the order, Select and
-          the search at the end; picking changes the row in place */}
-      <div className="@container/bar flex min-h-7 shrink-0 items-center gap-1 px-4 pb-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          {picked ? (
-            <PickBar shown={shown} picked={picked} noun="网关密钥" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
-          ) : (
-            <>
-              <Button variant="ghost" onClick={() => setNaming({})}><Plus />添加网关密钥</Button>
-              <span className="flex-1" />
-              {keys.length > 1 && (
-                <Segmented<SortKey> size="sm" label="排序" className="mr-1 @max-2xl/bar:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
-              )}
-              {keys.length > 0 && <Button variant="ghost" title="勾选网关密钥，一起删除" onClick={startPicking}>选择</Button>}
-            </>
-          )}
-        </div>
-        <Input className="w-[220px] max-sm:flex-1" placeholder="查找网关密钥" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找网关密钥" />
-      </div>
-      {/* under the bar, which stays put, the rest scrolls */}
+      {/* the figures first, once there are keys to count; then the bar
+          and the list it works on. The page scrolls as one, the bar
+          staying at its top while the list goes under it */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4 *:shrink-0">
         {keys.length > 0 && <KeysSummary keys={keys} />}
+        <div className="@container/bar sticky top-0 z-10 -mb-3 flex min-h-7 items-center gap-1 bg-background pb-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            {picked ? (
+              <PickBar shown={shown} picked={picked} noun="网关密钥" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
+            ) : (
+              <>
+                <Button variant="ghost" onClick={() => setNaming({})}><Plus />添加网关密钥</Button>
+                <span className="flex-1" />
+                {keys.length > 1 && (
+                  <Segmented<SortKey> size="sm" label="排序" className="mr-1 @max-2xl/bar:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
+                )}
+                {keys.length > 0 && <Button variant="ghost" title="勾选网关密钥，一起删除" onClick={startPicking}>选择</Button>}
+              </>
+            )}
+          </div>
+          <Input className="w-[220px] max-sm:flex-1" placeholder="查找网关密钥" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找网关密钥" />
+        </div>
         {q.isPending ? (
           <ListSkeleton rows={2} />
         ) : q.isError ? (

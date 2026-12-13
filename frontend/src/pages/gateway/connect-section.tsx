@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { changeGatewayKey, type GatewayKey } from "@/api/caller-keys.api";
+import { CodeBlock } from "@/components/code-block";
 import { CopyButton } from "@/components/copy-button";
 import { List } from "@/components/list";
 import { ModelPicker } from "@/components/model-picker";
@@ -146,18 +147,7 @@ export function ConnectSection({ url, models, model, onModel, keys }: { url: str
                   items={langs}
                 />
               </div>
-              <div className="relative">
-                <pre className={cn("h-60 overflow-auto rounded-md bg-surface-2 px-3 py-2.5 pr-10 font-mono text-xs leading-[1.6] select-text", !ready && "text-muted-foreground")}>
-                  <code>{example}</code>
-                </pre>
-                {/* the button's corner covers to the box's edge, so a line
-                  scrolled under it does not show beside it */}
-                {ready && (
-                  <span className="absolute top-0 right-0 flex rounded-tr-md bg-surface-2 p-1.5">
-                    <CopyButton text={example} label="复制代码片段" />
-                  </span>
-                )}
-              </div>
+              <CodeBlock code={example} lang={lang === "node" ? "js" : lang === "python" ? "python" : "shell"} copyLabel="复制代码片段" muted={!ready} />
             </div>
           )}
         </List>

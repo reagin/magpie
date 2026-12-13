@@ -57,6 +57,10 @@
   --chart-5: #0891b2;
   --chart-6: #7c3aed;
   --chart-7: #64748b;
+  /* a code example's colours: its language's words, strings, names */
+  --code-keyword: #8250df;
+  --code-string: #0b7a53;
+  --code-name: #0550ae;
   --shadow-popover: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
   --shadow-modal: 0 0 0 1px var(--border), 0 24px 60px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.12);
   --overlay: rgba(0, 0, 0, 0.28);
@@ -96,6 +100,9 @@
   --chart-5: #22d3ee;
   --chart-6: #a78bfa;
   --chart-7: #94a3b8;
+  --code-keyword: #c4a5fd;
+  --code-string: #7ee2a8;
+  --code-name: #79b8ff;
   --shadow-popover: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --shadow-modal: 0 0 0 1px var(--border), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
   --overlay: rgba(0, 0, 0, 0.5);
@@ -172,6 +179,9 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-code-keyword: var(--code-keyword);
+  --color-code-string: var(--code-string);
+  --color-code-name: var(--code-name);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);

@@ -1,16 +1,15 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Activity, ChartNoAxesColumn, Cpu, Gauge, Globe, Info, Palette, Shield, UserRound } from "lucide-react";
+import { Activity, ChartNoAxesColumn, Cpu, Gauge, Globe, Info, Shield, UserRound } from "lucide-react";
 import type { SettingsState } from "@/api/settings.api";
 import { AboutSection } from "./about-section";
-import { AccountSection } from "./account-section";
-import { AppearanceSection } from "./appearance-section";
 import { ModelsSection } from "./models-section";
 import { NetworkSection } from "./network-section";
 import { ObservabilitySection } from "./observability-section";
 import { PrivacySection } from "./privacy-section";
 import { QuotaSection } from "./quota-section";
 import { UsageSection } from "./usage-section";
+import { UserSection } from "./user-section";
 
 export type Section = { id: string; label: string; icon: LucideIcon; Body: ComponentType<{ s: SettingsState }> };
 
@@ -30,9 +29,8 @@ export const settingsGroups: { label: string; sections: Section[] }[] = [
   {
     label: "系统",
     sections: [
-      { id: "account", label: "账号", icon: UserRound, Body: AccountSection },
+      { id: "user", label: "用户", icon: UserRound, Body: UserSection },
       { id: "usage", label: "用量", icon: ChartNoAxesColumn, Body: UsageSection },
-      { id: "appearance", label: "外观", icon: Palette, Body: AppearanceSection },
       { id: "about", label: "关于", icon: Info, Body: AboutSection },
     ],
   },

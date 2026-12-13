@@ -15,15 +15,14 @@ const quota = { section: "quota", page: "额度" };
 const network = { section: "network", page: "网络" };
 const observability = { section: "observability", page: "可观测性", group: "OTLP 导出" };
 const usage = { section: "usage", page: "用量" };
-const appearance = { section: "appearance", page: "外观" };
 const about = { section: "about", page: "关于" };
-const account = { section: "account", page: "账号" };
+const user = { section: "user", page: "用户" };
 
 export const settingsIndex: Found[] = [
-  { ...account, label: "头像", words: "avatar picture photo profile 照片 图片" },
-  { ...account, label: "用户名", words: "user name login 登录 账号 密码 password" },
-  { ...appearance, label: "外观", words: "主题 深色 浅色 跟随系统 theme dark light" },
-  { ...appearance, label: "强调色", words: "颜色 accent color" },
+  { ...user, label: "头像", words: "avatar picture photo profile 照片 图片 账号" },
+  { ...user, label: "用户名", words: "user name login 登录 账号 密码 password" },
+  { ...user, group: "外观", label: "主题", words: "外观 深色 浅色 跟随系统 theme dark light appearance" },
+  { ...user, group: "外观", label: "强调色", words: "外观 颜色 accent color" },
   { ...network, label: "代理", words: "proxy http socks" },
   { ...usage, label: "货币", words: "美元 人民币 currency usd cny" },
   { ...usage, label: "时区", words: "time zone timezone utc gmt" },

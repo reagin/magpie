@@ -42,7 +42,7 @@ export function RowEditor({ children, className }: { children: ReactNode; classN
 export function SectionLabel({ children, aside, className }: { children: ReactNode; aside?: ReactNode; className?: string }) {
   return (
     <div className={cn("flex min-h-6 items-center justify-between gap-2 px-0.5", className)}>
-      <span className="text-2xs font-semibold tracking-[.05em] text-muted-foreground">{children}</span>
+      <span className="shrink-0 text-2xs font-semibold tracking-[.05em] whitespace-nowrap text-muted-foreground">{children}</span>
       {aside}
     </div>
   );

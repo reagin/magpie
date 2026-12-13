@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { useArrive } from "@/hooks/use-arrive";
 import { useMoney } from "@/hooks/use-money";
 import { formatInt, formatTokens } from "@/utils/format";
+import { KeyEnd, KeysSummary, KeyTags, expired } from "./key-facts";
 import { SecretDialog } from "./secret-dialog";
 import { useGatewayKeyChange, useGatewayKeys } from "./use-gateway-keys";
 
@@ -58,8 +59,9 @@ function NameDialog({ open, title, initial, onClose, onSubmit }: { open: boolean
 }
 
 // GatewayKeys is the keys clients call the gateway with, one per client
-// so usage is counted by key: added, renamed, rotated, turned off, put in
-// order or removed here.
+// so usage is counted by key: their figures at a glance, then each with
+// what it may do, how much of its limit is used and its requests; added,
+// renamed, rotated, turned off, put in order or removed here.
 export function GatewayKeys() {
   const q = useGatewayKeys();
   const change = useGatewayKeyChange("修改网关密钥失败");
@@ -80,14 +82,16 @@ export function GatewayKeys() {
     return (
       <ListRow
         icon={handle ? handle(icon) : icon}
-        name={<span className={k.off ? "text-muted-foreground" : ""}>{k.name || "未命名"}</span>}
+        name={<span className={k.off || expired(k) ? "text-muted-foreground" : ""}>{k.name || "未命名"}</span>}
+        nameAside={<KeyTags k={k} />}
         sub={
           <span className="tabular-nums">
-            <span className="font-mono">{k.masked}</span> · 今日 {formatInt(k.spend?.today.calls)} 次 · 本月 {money(k.spend?.month.cost)} · 共 {formatTokens(k.spend?.total.tokens)} 令牌
+            <span className="font-mono">{k.masked}</span> · 今日 {formatInt(k.spend?.today.calls)} 次 · 本月 {money(k.spend?.month.cost)} · 共 {formatTokens(k.spend?.total.tokens)} token
           </span>
         }
         end={
           <>
+            <KeyEnd k={k} />
             <CopyButton label="复制密钥" text={() => changeGatewayKey("copy-key", { key: k.id }).then((st) => st.secret)}>复制</CopyButton>
             <Switch checked={!k.off} aria-label={`启用 ${k.name}`} onCheckedChange={(on) => change.mutate({ action: on ? "on-key" : "off-key", key: k.id })} />
             <DropdownMenu>
@@ -115,7 +119,7 @@ export function GatewayKeys() {
         aside={
           <span className="flex items-center gap-2">
             {keys.length > 1 && (
-              <Segmented<SortKey> size="sm" label="排序" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
+              <Segmented<SortKey> size="sm" label="排序" className="max-sm:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
             )}
             <Button variant="ghost" onClick={() => setNaming({})}><Plus />添加网关密钥</Button>
           </span>
@@ -123,6 +127,7 @@ export function GatewayKeys() {
       >
         网关密钥
       </SectionLabel>
+      {keys.length > 0 && <KeysSummary keys={keys} />}
       {q.isPending ? (
         <ListSkeleton rows={2} />
       ) : q.isError ? (

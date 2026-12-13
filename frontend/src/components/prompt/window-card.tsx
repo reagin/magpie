@@ -69,7 +69,7 @@ export function Spark({ points, window, className }: { points: CtxPoint[]; windo
 
 // a part's line: a button opening its text where it can be read
 function PartHead({ onOpen, name, children }: { onOpen?: () => void; name: string; children: ReactNode }) {
-  const grid = "grid grid-cols-[minmax(0,1fr)_4.5rem_3rem] items-center gap-2 text-xs";
+  const grid = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-2 text-xs";
   if (!onOpen) return <div className={grid}>{children}</div>;
   return (
     <button type="button" onClick={onOpen} aria-label={`查看${name}的内容`} className={cn(grid, "-mx-1.5 cursor-pointer rounded-sm px-1.5 py-0.5 text-left outline-none hover:bg-foreground/[.06] focus-visible:bg-foreground/[.06]")}>
@@ -80,19 +80,48 @@ function PartHead({ onOpen, name, children }: { onOpen?: () => void; name: strin
 
 // WindowCard is a request's context window: how full it is and how much
 // the vendor read from its cache, the window as a grid of 400 cells by
-// what fills them, and its parts with their largest items; on a wide card
-// the parts take the right half, and what the card is given goes under
-// the grid.
+// what fills them, and under it its parts side by side, each with its
+// largest items. What the card is given, its session's requests, takes
+// the left two fifths of a wide card at the rest's height, and goes under
+// the rest on a narrow one; without it the parts take the right half.
 export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; window: number; cache: { read: number; total: number } | null; onPart?: (kind: string) => void; children?: ReactNode }) {
   const w = Math.max(window || p.window || 0, 0);
   const fill = w ? p.tokens / w : 0;
   const h = health(fill);
   const cells = cellsOf(p, w);
   const shown = parts.map((k) => p.parts.find((x) => x.kind === k)).filter((x): x is NonNullable<typeof x> => !!x && x.tokens > 0);
+  const groups = (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] items-start gap-x-6 gap-y-3">
+      {shown.map((x) => {
+        const items = [...(x.items ?? [])].sort((a, b) => b.tokens - a.tokens);
+        return (
+          <div key={x.kind} className="flex min-w-0 flex-col gap-0.5">
+            <PartHead onOpen={onPart && x.kind !== "upstream" ? () => onPart(x.kind) : undefined} name={partName[x.kind] ?? x.kind}>
+              <span className="flex min-w-0 items-center gap-2" title={partNote[x.kind]}>
+                <i className={cn("size-2 shrink-0 rounded-full", partColor[x.kind])} aria-hidden />
+                <span className="truncate font-medium">{partName[x.kind] ?? x.kind}</span>
+              </span>
+              <span className="text-right tabular-nums">{formatTokens(x.tokens)}</span>
+              <span className="text-right text-muted-foreground tabular-nums">{pct(x.tokens / Math.max(1, p.tokens))}</span>
+            </PartHead>
+            {items.slice(0, 4).map((it, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center gap-2 pl-4 text-2xs text-muted-foreground">
+                <span className="truncate" title={itemName(it)}>{itemName(it)}{it.n && it.tag !== "turns" && it.tag !== "more" ? ` ×${it.n}` : ""}</span>
+                <span className="text-right tabular-nums">{formatTokens(it.tokens)}</span>
+                <span />
+              </div>
+            ))}
+            {items.length > 4 && <div className="pl-4 text-2xs text-text-faint">另外 {items.length - 4} 项</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
   return (
     <div className="@container">
-      <div className="flex flex-col gap-3 @2xl:grid @2xl:grid-cols-2 @2xl:items-start @2xl:gap-x-8">
-        <div className="flex flex-col gap-3">
+      <div className={cn("flex flex-col gap-4 @2xl:grid @2xl:gap-x-8", children ? "@2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@2xl:grid-cols-2")}>
+        {children && <div className="order-last flex max-h-[260px] min-h-0 flex-col @2xl:order-first @2xl:h-0 @2xl:max-h-none @2xl:min-h-full">{children}</div>}
+        <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="flex items-baseline gap-1.5">
               <b className="text-xl font-semibold tabular-nums">{w ? pct(fill) : formatTokens(p.tokens)}</b>
@@ -107,33 +136,9 @@ export function WindowCard({ p, window, cache, onPart, children }: { p: Prompt; 
               <i key={i} className={cn("aspect-square rounded-[1.5px]", c ? partColor[c.kind] : freeColor)} title={c ? `${partName[c.kind]}${c.item ? ` · ${itemName(c.item)}` : ""}` : "空余"} />
             ))}
           </div>
-          {children}
+          {children && groups}
         </div>
-        <div className="flex flex-col divide-y divide-hairline">
-          {shown.map((x) => {
-            const items = [...(x.items ?? [])].sort((a, b) => b.tokens - a.tokens);
-            return (
-              <div key={x.kind} className="flex flex-col gap-1 py-2 first:pt-0 last:pb-0">
-                <PartHead onOpen={onPart && x.kind !== "upstream" ? () => onPart(x.kind) : undefined} name={partName[x.kind] ?? x.kind}>
-                  <span className="flex min-w-0 items-center gap-2" title={partNote[x.kind]}>
-                    <i className={cn("size-2 shrink-0 rounded-full", partColor[x.kind])} aria-hidden />
-                    <span className="truncate font-medium">{partName[x.kind] ?? x.kind}</span>
-                  </span>
-                  <span className="text-right tabular-nums">{formatTokens(x.tokens)}</span>
-                  <span className="text-right text-muted-foreground tabular-nums">{pct(x.tokens / Math.max(1, p.tokens))}</span>
-                </PartHead>
-                {items.slice(0, 4).map((it, i) => (
-                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_4.5rem_3rem] items-center gap-2 pl-4 text-2xs text-muted-foreground">
-                    <span className="truncate" title={itemName(it)}>{itemName(it)}{it.n && it.tag !== "turns" && it.tag !== "more" ? ` ×${it.n}` : ""}</span>
-                    <span className="text-right tabular-nums">{formatTokens(it.tokens)}</span>
-                    <span />
-                  </div>
-                ))}
-                {items.length > 4 && <div className="pl-4 text-2xs text-text-faint">另外 {items.length - 4} 项</div>}
-              </div>
-            );
-          })}
-        </div>
+        {!children && groups}
       </div>
     </div>
   );

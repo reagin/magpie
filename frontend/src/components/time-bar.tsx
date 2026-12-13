@@ -11,14 +11,15 @@ const whoTone: Record<TimePart["who"], string> = { magpie: "bg-chart-1", net: "b
 // a duration under ten ms keeps a tenth
 export const ms1 = (n: number) => (n < 10 ? `${Math.round(n * 10) / 10} ms` : formatMs(n));
 
-// TimeBar is where a request's time went: its total, the parts as one
-// bar in order, each side in its colour, and each part named under it.
-export function TimeBar({ parts, className }: { parts: TimePart[]; className?: string }) {
+// TimeBar is where a request's time went: its total under a label (耗时
+// unless told), the parts as one bar in order, each side in its colour,
+// and each part named under it.
+export function TimeBar({ parts, label = "耗时", className }: { parts: TimePart[]; label?: string; className?: string }) {
   const total = parts.reduce((a, p) => a + p.ms, 0) || 1;
   return (
     <div className={cn("grid max-w-[560px] gap-[5px]", className)}>
       <div className="flex items-baseline gap-2 text-text-secondary">
-        <span>耗时</span>
+        <span>{label}</span>
         <span className="tabular-nums">{ms1(total)}</span>
         <span className="flex-1" />
         {(["magpie", "net", "vendor"] as const).filter((w) => parts.some((p) => p.who === w)).map((w) => (

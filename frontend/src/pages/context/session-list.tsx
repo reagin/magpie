@@ -13,8 +13,8 @@ import { health, parts, pct, PromptDialog, RequestChart, Spark, toneText, Window
 // SessionRow is a session: its agent, title or the head of its id and
 // model, its prompts' line against the window, how full it got, its
 // requests and compactions, and when it was last used; open, its latest
-// request's context window, whose parts open their text, with the
-// session's requests under its grid as bars that lead to their routes.
+// request's context window, whose parts open their text, beside the
+// session's requests as rows of bars that lead to their routes.
 function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: Who; open: boolean; onToggle: () => void; onPrompt: (o: PromptOpen) => void }) {
   const fill = s.window ? s.peak / s.window : 0;
   const h = health(fill);
@@ -55,7 +55,7 @@ function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: 
             </Button>
           </div>
           <WindowCard p={s.latest} window={s.window} cache={cache} onPart={prompt}>
-            {s.points.length > 1 && <div className="mt-1"><RequestChart points={s.points} window={s.window} current={s.latestId} /></div>}
+            {s.points.length > 1 && <RequestChart points={s.points} window={s.window} current={s.latestId} />}
           </WindowCard>
         </div>
       )}

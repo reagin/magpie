@@ -1,9 +1,8 @@
 import type { ModelRef } from "@/api/groups.api";
-import { RegionError, RegionLoading } from "@/components/region-state";
-import { ChoiceField, SettingRow, SettingsSection, type Choice } from "@/components/settings-form";
-import { useSettingSave, useSettings } from "@/hooks/use-settings";
+import type { SettingsState } from "@/api/settings.api";
+import { ChoiceField, SettingRow, SettingsSection, ToggleField, type Choice } from "@/components/settings-form";
+import { useSettingSave } from "@/hooks/use-settings";
 import { SearchAPIs } from "./search-apis";
-import { SettingsSearch } from "@/components/settings-search";
 
 // the choices of a model a tool runs on: magpie's own pick, off where the
 // tool can be, then every model that can do it
@@ -14,16 +13,12 @@ function modelChoices(models: ModelRef[], auto: string | undefined, off = true):
   return out;
 }
 
-export function SettingsModelsPage() {
-  const q = useSettings();
+// the models magpie hands what a model can't do itself to, and what its
+// replies say
+export function ModelsSection({ s }: { s: SettingsState }) {
   const save = useSettingSave();
-  if (q.isPending) return <RegionLoading />;
-  if (q.isError) return <RegionError title="读取模型设置失败" error={q.error} />;
-  const s = q.data;
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-6 *:shrink-0">
-      <div className="flex min-h-8 items-center justify-end"><SettingsSearch /></div>
+    <>
       <SettingsSection title="网页搜索">
         <SettingRow label="搜索模型" sub="不会联网搜索的模型收到搜索请求时，交给它代为搜索">
           <ChoiceField label="搜索模型" value={s.searcher} onChange={(v) => save("searcher", v)} choices={modelChoices(s.searchChoices.flatMap((c) => c.models), s.searchAuto)} />
@@ -60,6 +55,18 @@ export function SettingsModelsPage() {
           <ChoiceField label="文字转语音" value={s.textToSpeech} onChange={(v) => save("textToSpeech", v)} choices={modelChoices(s.textToSpeechModels, s.textToSpeechAuto)} />
         </SettingRow>
       </SettingsSection>
-    </div>
+
+      <SettingsSection title="回复">
+        <SettingRow label="回复中的模型名" hint="回复里写明的模型：客户端请求的、路由组实际使用的成员，或供应商返回的">
+          <ChoiceField label="回复中的模型名" value={s.replyModel} onChange={(v) => save("replyModel", v)} choices={[{ value: "", label: "请求的" }, { value: "member", label: "实际成员" }, { value: "vendor", label: "供应商返回的" }]} />
+        </SettingRow>
+        <SettingRow label="简洁输出" sub="请模型给出更短的最终回答，不改变模型和推理">
+          <ToggleField label="简洁输出" checked={s.conciseOutput} onChange={(v) => save("conciseOutput", v)} />
+        </SettingRow>
+        <SettingRow label="循环检测" hint="回复反复输出同一段内容时结束它">
+          <ToggleField label="循环检测" checked={!s.noLoopGuard} onChange={(v) => save("noLoopGuard", !v)} />
+        </SettingRow>
+      </SettingsSection>
+    </>
   );
 }

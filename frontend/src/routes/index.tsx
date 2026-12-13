@@ -7,9 +7,7 @@ import { MaskingPage } from "@/pages/masking";
 import { MCPPage } from "@/pages/mcp";
 import { ProvidersPage } from "@/pages/providers";
 import { RoutingPage } from "@/pages/routing";
-import { SettingsPage } from "@/pages/settings";
-import { SettingsModelsPage } from "@/pages/settings-models";
-import { SettingsPrivacyPage } from "@/pages/settings-privacy";
+import { SettingsDialog } from "@/pages/settings";
 import { UsagePage } from "@/pages/usage";
 import { UsageRequestsPage } from "@/pages/usage-requests";
 import { RequireSession } from "./require-session";
@@ -23,7 +21,7 @@ export const router = createBrowserRouter(
       element: <RequireSession />,
       children: [
         {
-          element: <AppLayout />,
+          element: <AppLayout settings={<SettingsDialog />} />,
           children: [
             { index: true, element: <Navigate to="/providers" replace /> },
             { path: "/providers/:view?", element: <ProvidersPage /> },
@@ -34,12 +32,13 @@ export const router = createBrowserRouter(
             { path: "/usage/requests", element: <UsageRequestsPage /> },
             { path: "/masking", element: <MaskingPage /> },
             { path: "/mcp", element: <MCPPage /> },
-            { path: "/settings", element: <SettingsPage /> },
-            { path: "/settings/models", element: <SettingsModelsPage /> },
-            { path: "/settings/privacy", element: <SettingsPrivacyPage /> },
-            // the addresses the page had before
+            // the addresses the page had before; the settings are a dialog
+            // the address opens over a page
+            { path: "/settings", element: <Navigate to="/providers?settings=models" replace /> },
+            { path: "/settings/models", element: <Navigate to="/providers?settings=models" replace /> },
+            { path: "/settings/privacy", element: <Navigate to="/providers?settings=privacy" replace /> },
             { path: "/keys", element: <Navigate to="/gateway" replace /> },
-            { path: "/tools", element: <Navigate to="/settings/models" replace /> },
+            { path: "/tools", element: <Navigate to="/providers?settings=models" replace /> },
             { path: "*", element: <Navigate to="/providers" replace /> },
           ],
         },

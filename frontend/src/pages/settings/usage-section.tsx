@@ -1,0 +1,35 @@
+import type { SettingsState } from "@/api/settings.api";
+import { ChoiceField, NumberField, SettingRow, SettingsSection, TextField, ToggleField } from "@/components/settings-form";
+import { useSettingSave } from "@/hooks/use-settings";
+
+// how usage is counted, and what the gateway keeps of its requests
+export function UsageSection({ s }: { s: SettingsState }) {
+  const save = useSettingSave();
+  return (
+    <>
+      <SettingsSection>
+        <SettingRow label="货币" htmlFor="currency">
+          <ChoiceField id="currency" label="货币" value={s.currency} onChange={(v) => save("currency", v)} choices={[{ value: "usd", label: "美元" }, { value: "cny", label: "人民币" }, { value: "provider", label: "按供应商" }]} />
+        </SettingRow>
+        <SettingRow label="时区" htmlFor="tz" sub="按天统计用量时使用，例如 Asia/Shanghai；留空时使用服务器的时区">
+          <TextField id="tz" value={s.timeZone} onCommit={(v) => save("timeZone", v)} placeholder="服务器时区" />
+        </SettingRow>
+        <SettingRow label="每天起始时刻" hint="用量按天统计时一天从几点开始，凌晨的请求可以算作前一天">
+          <ChoiceField label="每天起始时刻" value={String(s.dayStart ?? 0)} onChange={(v) => save("dayStart", Number(v))} choices={[0, 1, 2, 3, 4, 5, 6].map((h) => ({ value: String(h), label: `${h}:00` }))} />
+        </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection title="请求记录">
+        <SettingRow label="对话记录保留" htmlFor="keep-days" sub="0 为默认值，-1 为永久保留">
+          <NumberField id="keep-days" min={-1} value={s.gatewayKeepDays} onCommit={(v) => save("gatewayKeepDays", v)} unit="天" />
+        </SettingRow>
+        <SettingRow label="对话记录占用上限" htmlFor="keep-mb" sub="0 为默认值，-1 为不限">
+          <NumberField id="keep-mb" min={-1} value={s.gatewayKeepMB} onCommit={(v) => save("gatewayKeepMB", v)} unit="MiB" />
+        </SettingRow>
+        <SettingRow label="显示请求内容" sub="关闭后，网关不在内存中保留请求的文字与正文">
+          <ToggleField label="显示请求内容" checked={!s.hideRequestText} onChange={(v) => save("hideRequestText", !v)} />
+        </SettingRow>
+      </SettingsSection>
+    </>
+  );
+}

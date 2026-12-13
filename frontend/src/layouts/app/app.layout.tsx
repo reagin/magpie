@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Outlet, useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { PanelLeft, RotateCw, Settings } from "lucide-react";
+import { PanelLeft, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "cn";
+import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { AccountMenu } from "./account-menu";
 import { navMorph, vt } from "./nav-morph";
-import { crumbs, sectionOf, settingsSection } from "./sections";
+import { crumbs, sectionOf } from "./sections";
 import { Brand, Sidebar } from "./sidebar";
 import { SubTabs, TopNav } from "./top-nav";
 
@@ -26,8 +27,9 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
 // page under a top bar that names it by its crumbs (DESIGN.md). Put away
 // on a wide window, the sidebar's pages move into the top bar as tabs and
 // a page's own pages into a row under it; below 768px the sidebar is a
-// drawer its toggle opens.
-export function AppLayout() {
+// drawer its toggle opens. The settings are a dialog over the page, which
+// the account menu and ⌘, open.
+export function AppLayout({ settings }: { settings: ReactNode }) {
   const { pathname } = useLocation();
   const qc = useQueryClient();
   const [drawer, setDrawer] = useState(false);
@@ -36,7 +38,19 @@ export function AppLayout() {
   useEffect(() => localStorage.setItem("magpie.sidebar", shut ? "shut" : "open"), [shut]);
   const path = crumbs(pathname);
   const subs = sectionOf(pathname)?.pages;
-  const onSettings = sectionOf(pathname) === settingsSection;
+  // ⌘, (Ctrl+, elsewhere) opens the settings, as a Mac app's do
+  const dialog = useSettingsDialog();
+  const openSettings = useRef(dialog.open);
+  openSettings.current = dialog.section === null ? dialog.open : () => {};
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== "," || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      openSettings.current();
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
   // each page comes in with a short rise (a fade where motion is reduced)
   const main = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -100,13 +114,6 @@ export function AppLayout() {
                 <RotateCw />
               </Button>
             </Tip>
-            {shut && (
-              <Tip label="设置">
-                <Button asChild variant="ghost" size="icon" className={cn("max-md:hidden", onSettings && "bg-mark-fill text-foreground shadow-thumb hover:bg-mark-fill")}>
-                  <NavLink to={settingsSection.to} aria-label="设置" {...vt("nav-settings")}><Settings /></NavLink>
-                </Button>
-              </Tip>
-            )}
             <AccountMenu />
           </div>
         </header>
@@ -119,6 +126,7 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+      {settings}
     </div>
   );
 }

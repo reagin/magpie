@@ -3,10 +3,10 @@ import { List, SectionLabel } from "@/components/list";
 import { cn } from "cn";
 
 // SettingsSection is one card of settings rows under its label.
-export function SettingsSection({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+export function SettingsSection({ title, children, aside }: { title?: string; children: ReactNode; aside?: ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
-      <SectionLabel aside={aside}>{title}</SectionLabel>
+      {title && <SectionLabel aside={aside}>{title}</SectionLabel>}
       <List>{children}</List>
     </section>
   );

@@ -1,66 +1,35 @@
-import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useRef, useState } from "react";
 import { Search } from "lucide-react";
+import type { SettingsState } from "@/api/settings.api";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useSettings } from "@/hooks/use-settings";
 import { cn } from "cn";
 import { findSettings, type Found } from "./settings-index";
 
-// the row a search went to, brought into view and lit for a moment once
-// its page shows it: a page still reading its settings is waited for, a
-// moment at a time; the route's state is spent once it is lit, so going
-// back here doesn't light it again
-function useFoundRow() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const found = (location.state as { find?: string } | null)?.find;
-  useEffect(() => {
-    if (!found) return;
-    let tries = 0;
-    let t = 0;
-    const look = () => {
-      const row = document.querySelector(`[data-setting="${CSS.escape(found)}"]`);
-      if (!row && ++tries < 30) {
-        t = window.setTimeout(look, 100);
-        return;
-      }
-      if (row) {
-        row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-        row.setAttribute("data-found", "");
-        window.setTimeout(() => row.removeAttribute("data-found"), 1600);
-      }
-      navigate(location.pathname + location.search, { replace: true, state: null });
-    };
-    t = window.setTimeout(look, 60);
-    return () => window.clearTimeout(t);
-  }, [found, location.pathname, location.search, navigate]);
-}
-
-// SettingsSearch finds a setting on any of the settings pages by its name
-// or what it is about, and goes to it.
-export function SettingsSearch() {
-  useFoundRow();
-  const navigate = useNavigate();
+// SettingsSearch finds a setting in any section of the settings dialog by
+// its name or what it is about, and hands the one picked on.
+export function SettingsSearch({ st, onPick, className }: { st: SettingsState | undefined; onPick: (f: Found) => void; className?: string }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
+  const anchor = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   // what the list shows stays as it was while the list closes
   const [shown, setShown] = useState("");
   const typed = query.trim();
   if (typed && typed !== shown) setShown(typed);
-  const st = useSettings().data;
   const hits = findSettings(shown, st).slice(0, 8);
   const open = typed.length > 0;
   const go = (f: Found) => {
     setQuery("");
     input.current?.blur();
-    navigate(f.path, { state: { find: f.label } });
+    onPick(f);
   };
   return (
+    // Escape while the list is open closes only the list: the dialog's
+    // own Escape waits for an empty field
     <Popover open={open} onOpenChange={(o) => !o && setQuery("")}>
       <PopoverAnchor asChild>
-        <div className="relative w-[220px] max-sm:w-full">
+        <div ref={anchor} className={cn("relative", className)}>
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
           <Input
             ref={input}
@@ -75,17 +44,22 @@ export function SettingsSearch() {
               if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(i + 1, hits.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(i - 1, 0)); }
               else if (e.key === "Enter" && hits[at]) go(hits[at]);
-              else if (e.key === "Escape") setQuery("");
             }}
           />
         </div>
       </PopoverAnchor>
-      <PopoverContent align="end" className="w-[min(320px,calc(100vw-2rem))] p-1" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent
+        align="start"
+        className="w-[min(280px,calc(100vw-2rem))] p-1"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        // typing on in the field keeps the list
+        onInteractOutside={(e) => anchor.current?.contains(e.target as Node) && e.preventDefault()}
+      >
         {hits.length ? (
           <div role="listbox" aria-label="找到的设置">
             {hits.map((f, i) => (
               <button
-                key={`${f.path}/${f.label}`}
+                key={`${f.section}/${f.label}`}
                 type="button"
                 role="option"
                 aria-selected={i === at}
@@ -94,7 +68,7 @@ export function SettingsSearch() {
                 onClick={() => go(f)}
               >
                 <span className="text-sm">{f.label}</span>
-                <span className="text-sub text-muted-foreground">{f.page} · {f.section}</span>
+                <span className="text-sub text-muted-foreground">{f.group ? `${f.page} · ${f.group}` : f.page}</span>
               </button>
             ))}
           </div>

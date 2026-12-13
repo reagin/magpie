@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { NavLink } from "react-router";
 import { Search, Shield, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { clearMasking, getMaskingRecords, getMaskingSummary, maskingKey, type MaskingSummary } from "@/api/masking.api";
@@ -12,6 +11,7 @@ import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSettings, useSettingsChange } from "@/hooks/use-settings";
+import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { formatInt } from "@/utils/format";
 import { secretKinds } from "./kinds";
 import { RecordRows, ValueRows } from "./masked-list";
@@ -41,6 +41,7 @@ function Readout({ label, value }: { label: string; value: number }) {
 // what masking does while it is off, and the one step that turns it on
 function OffCard() {
   const turnOn = useSettingsChange<void>("打开脱敏失败", () => saveSettings({ redact: true }));
+  const settings = useSettingsDialog();
   return (
     <List>
       <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
@@ -48,7 +49,7 @@ function OffCard() {
         <div className="text-base font-semibold">请求按原样发给厂商</div>
         <p className="max-w-md text-sub text-text-secondary">打开脱敏后，密钥、密码、令牌这些值在离开网关前会换成占位符，回复里再换回来。打开「个人信息」后，邮箱和手机号也会。每条请求遮了什么，都会显示在这里。</p>
         <Button onClick={() => turnOn.mutate()}><ShieldCheck />打开脱敏</Button>
-        <span className="text-sub text-text-faint">也可以在这里调整：<NavLink to="/settings/privacy" className="text-ctl hover:text-foreground">设置 › 隐私</NavLink></span>
+        <span className="text-sub text-text-faint">也可以在这里调整：<button type="button" className="cursor-pointer text-ctl hover:text-foreground" onClick={() => settings.open("privacy")}>设置 › 隐私</button></span>
       </div>
     </List>
   );
@@ -59,6 +60,7 @@ function OffCard() {
 // to turn it on while it is off.
 export function MaskingPage() {
   const s = useSettings();
+  const settings = useSettingsDialog();
   const qc = useQueryClient();
   const [mode, setMode] = useState<"records" | "values">("records");
   const [facet, setFacet] = useState<Facet>("");
@@ -112,7 +114,7 @@ export function MaskingPage() {
         <OffCard />
       ) : st ? (
         <List>
-          <ListRow name="脱敏已开启" sub={scope.join("、")} end={<NavLink to="/settings/privacy" className="text-xs text-ctl hover:text-foreground">设置 › 隐私</NavLink>} />
+          <ListRow name="脱敏已开启" sub={scope.join("、")} end={<button type="button" className="cursor-pointer text-xs text-ctl hover:text-foreground" onClick={() => settings.open("privacy")}>设置 › 隐私</button>} />
           {data && data.requests > 0 && (
             <div className="grid grid-cols-3 gap-px bg-hairline *:bg-card">
               <Readout label="30 天内脱敏的请求" value={data.requests} />

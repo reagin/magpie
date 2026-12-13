@@ -5,7 +5,7 @@ import { MagpieLogo } from "@/components/magpie-logo";
 import { useSettings } from "@/hooks/use-settings";
 import { cn } from "cn";
 import { vt } from "./nav-morph";
-import { groups, isCurrent, settingsSection, type Page, type Section } from "./sections";
+import { groups, isCurrent, type Page, type Section } from "./sections";
 
 const item =
   "flex h-[30px] w-full items-center gap-[9px] rounded-md px-2 text-left text-sm whitespace-nowrap text-text-secondary outline-none hover:bg-pill hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-11";
@@ -34,20 +34,18 @@ function SubPages({ pages, path, onPick }: { pages: Page[]; path: string; onPick
   );
 }
 
-function SectionLink({ s, path, onPick, foot }: { s: Section; path: string; onPick?: () => void; foot?: boolean }) {
+function SectionLink({ s, path, onPick }: { s: Section; path: string; onPick?: () => void }) {
   const here = isCurrent(path, s);
-  // a page with pages of its own opens on its first, and shows them while
-  // it is the one shown: under it in the list, above it at the foot
-  const subs = s.pages && here && <SubPages pages={s.pages} path={path} onPick={onPick} />;
+  // a page with pages of its own opens on its first, and shows them under
+  // it while it is the one shown
   return (
     <>
-      {foot && subs}
-      <NavLink to={s.to} onClick={onPick} {...vt(`nav-${s.to.slice(1)}`)} className={cn(item, here && (!s.pages || foot) && current, here && s.pages && !foot && "bg-pill font-medium text-foreground")}>
+      <NavLink to={s.to} onClick={onPick} {...vt(`nav-${s.to.slice(1)}`)} className={cn(item, here && !s.pages && current, here && s.pages && "bg-pill font-medium text-foreground")}>
         <s.icon className={cn("size-4 shrink-0 text-muted-foreground", here && "text-mark")} aria-hidden />
         <span className="min-w-0 flex-1 truncate">{s.label}</span>
-        {s.pages && <ChevronRight className={cn("size-3 text-muted-foreground transition-transform duration-200", here && (foot ? "-rotate-90" : "rotate-90"))} aria-hidden />}
+        {s.pages && <ChevronRight className={cn("size-3 text-muted-foreground transition-transform duration-200", here && "rotate-90")} aria-hidden />}
       </NavLink>
-      {!foot && subs}
+      {s.pages && here && <SubPages pages={s.pages} path={path} onPick={onPick} />}
     </>
   );
 }
@@ -75,8 +73,8 @@ function GatewayLine() {
   );
 }
 
-// Sidebar is magpie's: the groups of pages, settings and the gateway at
-// its foot (DESIGN.md).
+// Sidebar is magpie's: the groups of pages, and where the gateway answers
+// at its foot (DESIGN.md).
 export function Sidebar({ onPick, toggle }: { onPick?: () => void; toggle?: ReactNode }) {
   const { pathname } = useLocation();
   return (
@@ -93,8 +91,7 @@ export function Sidebar({ onPick, toggle }: { onPick?: () => void; toggle?: Reac
           </div>
         ))}
       </div>
-      <div className="flex shrink-0 flex-col gap-px border-t-[.5px] border-hairline px-2.5 pt-2 pb-2.5">
-        <SectionLink s={settingsSection} path={pathname} onPick={onPick} foot />
+      <div className="shrink-0 border-t-[.5px] border-hairline px-2.5 py-2">
         <GatewayLine />
       </div>
     </nav>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -11,10 +11,8 @@ import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { SortableList, type Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useArrive } from "@/hooks/use-arrive";
 import { useGatewayKeyChange, useGatewayKeys } from "@/hooks/use-gateway-keys";
@@ -22,6 +20,7 @@ import { useMoney } from "@/hooks/use-money";
 import { usePicking } from "@/hooks/use-picking";
 import { formatInt, formatTokens } from "@/utils/format";
 import { runEach } from "@/utils/run-each";
+import { KeyEditor } from "./key-editor";
 import { KeyEnd, KeysSummary, KeyTags, expired } from "./key-facts";
 import { SecretDialog } from "./secret-dialog";
 
@@ -36,51 +35,21 @@ function value(k: GatewayKey, key: SortKey): string | number {
   }
 }
 
-function NameDialog({ open, title, note, initial, onClose, onSubmit }: { open: boolean; title: string; note: string; initial: string; onClose: () => void; onSubmit: (name: string) => void }) {
-  const [name, setName] = useState(initial);
-  // each opening starts from the name it is given; kept mounted, it folds away
-  const [was, setWas] = useState(open);
-  if (open !== was) {
-    setWas(open);
-    if (open) setName(initial);
-  }
-  const submit = (e: FormEvent) => { e.preventDefault(); onSubmit(name.trim()); };
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <form onSubmit={submit} className="contents">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{note}</DialogDescription>
-          </DialogHeader>
-          <div className="grid grid-cols-[88px_1fr] items-center gap-3 py-2">
-            <Label htmlFor="key-name" className="text-muted-foreground">名称</Label>
-            <Input id="key-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：笔记本上的 Claude Code" autoFocus autoComplete="off" />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>取消</Button>
-            <Button type="submit">保存</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 const keyIcon = <span className="flex size-[18px] items-center justify-center text-muted-foreground"><KeyRound className="size-4" /></span>;
 
 // KeysPage is the keys clients call the gateway and its MCP router with,
 // one per client so usage is counted by key: adding one, their order,
 // picking some to delete and finding one in its bar, their figures at a
 // glance, then each with what it may do, how much of its limit is used
-// and its requests; renamed, rotated, turned off, put in order or removed
-// here.
+// and its requests. A row opens its editor (name, limits, end, requests
+// at once); rotated, turned off, put in order or removed here.
 export function KeysPage() {
   const q = useGatewayKeys();
   const change = useGatewayKeyChange("修改网关密钥失败");
   const [sort, setSort] = useState<SortKey>("order");
   const [secret, setSecret] = useState<{ title: string; value: string } | null>(null);
-  const [naming, setNaming] = useState<{ key?: GatewayKey } | null>(null);
+  // the key the editor is open on, or a new one (no id)
+  const [editing, setEditing] = useState<{ id?: string } | null>(null);
   const [removing, setRemoving] = useState<GatewayKey | null>(null);
   const [query, setQuery] = useState("");
   const [removingPicked, setRemovingPicked] = useState(false);
@@ -123,6 +92,7 @@ export function KeysPage() {
     return (
       <ListRow
         icon={handle ? handle(icon) : icon}
+        onOpen={() => setEditing({ id: k.id })}
         name={<span className={k.off || expired(k) ? "text-muted-foreground" : ""}>{k.name || "未命名"}</span>}
         nameAside={<KeyTags k={k} />}
         sub={
@@ -140,7 +110,7 @@ export function KeysPage() {
                 <Button variant="ghost" size="icon-sm" aria-label={`${k.name} 更多操作`}><MoreHorizontal /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setNaming({ key: k })}><Pencil className="size-4" />重命名</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setEditing({ id: k.id })}><Pencil className="size-4" />编辑</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => change.mutate({ action: "rotate-key", key: k.id }, { onSuccess: (st) => st.secret && setSecret({ title: `${k.name} 的新密钥`, value: st.secret }) })}>
                   <RefreshCw className="size-4" />更换密钥
                 </DropdownMenuItem>
@@ -167,7 +137,7 @@ export function KeysPage() {
               <PickBar shown={shown} picked={picked} noun="网关密钥" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
             ) : (
               <>
-                <Button variant="ghost" onClick={() => setNaming({})}><Plus />添加网关密钥</Button>
+                <Button variant="ghost" onClick={() => setEditing({})}><Plus />添加网关密钥</Button>
                 <span className="flex-1" />
                 {keys.length > 1 && (
                   <Segmented<SortKey> size="sm" label="排序" className="mr-1 @max-2xl/bar:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今日调用" }, { value: "month", label: "本月花费" }]} />
@@ -203,17 +173,14 @@ export function KeysPage() {
         )}
       </div>
       <SecretDialog secret={secret?.value ?? null} title={secret?.title ?? ""} onClose={() => setSecret(null)} />
-      <NameDialog
-        open={!!naming}
-        title={naming?.key ? "重命名网关密钥" : "添加网关密钥"}
-        note={naming?.key ? "名称只用来区分密钥，改名不影响在用的客户端。" : "每个客户端用一个密钥，用量按密钥分开统计。"}
-        initial={naming?.key?.name ?? ""}
-        onClose={() => setNaming(null)}
-        onSubmit={(name) => {
-          const k = naming?.key;
-          if (k) change.mutate({ action: "rename-key", key: k.id, name }, { onSuccess: () => setNaming(null) });
-          else change.mutate({ action: "add-key", name }, { onSuccess: (st) => { setNaming(null); if (st.secret) setSecret({ title: `已添加 ${name || "网关密钥"}`, value: st.secret }); } });
+      <KeyEditor
+        editing={editing && (!editing.id ? {} : byID.has(editing.id) ? { k: byID.get(editing.id) } : null)}
+        onClose={() => setEditing(null)}
+        onAdded={(name, value) => {
+          setEditing(null);
+          if (value) setSecret({ title: `已添加 ${name}`, value });
         }}
+        onRemove={(k) => setRemoving(k)}
       />
       <ConfirmDialog
         open={!!removing}
@@ -221,7 +188,10 @@ export function KeysPage() {
         title={`删除 ${removing?.name ?? ""}？`}
         description="使用这个密钥的客户端将无法再调用网关，删除后不能恢复。"
         action="删除"
-        onConfirm={() => { if (removing) change.mutate({ action: "remove-key", key: removing.id }); setRemoving(null); }}
+        onConfirm={() => {
+          if (removing) change.mutate({ action: "remove-key", key: removing.id }, { onSuccess: () => setEditing((e) => (e?.id === removing.id ? null : e)) });
+          setRemoving(null);
+        }}
       />
       <ConfirmDialog
         open={removingPicked}

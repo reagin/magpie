@@ -48,6 +48,32 @@ var errUnknown = errors.New("not an enabled gateway key")
 // expired: k has an expiry and it has come.
 func (k Key) expired(now time.Time) bool { return !k.Expires.IsZero() && !now.Before(k.Expires) }
 
+// setEnd gives k the end at, nil or zero for none, as the user sets it on
+// the Gateway page (Renewable): only a key of the user's own takes one,
+// as the keys that may do more than a key with an end can't. defaultKey
+// is the sharing key magpie gives agents.
+func (k *Key) setEnd(at *time.Time, defaultKey bool, now time.Time) error {
+	var end time.Time
+	if at != nil {
+		end = at.Round(0)
+	}
+	switch {
+	case k.Issuer != "" || (!k.Expires.IsZero() && !k.Renewable):
+		return errors.New("An issued key keeps the end it was issued with")
+	case end.IsZero():
+	case defaultKey:
+		return errors.New("The sharing key is the one magpie gives agents, which can't end: add a key of its own to hand out for a while")
+	case k.Browser:
+		return errors.New("This key is the Magpie Browser extension's, which can't end")
+	case k.Admin != "" || k.Memory || k.Issues:
+		return errors.New("This key may use the management API, Magpie Memory or issue keys, which a key with an end can't: turn those off first")
+	case !end.After(now):
+		return errors.New("Give the key an end that is still to come")
+	}
+	k.Expires, k.Renewable = end, !end.IsZero()
+	return nil
+}
+
 // Issue is what IssueKey makes.
 type Issue struct {
 	Name string
@@ -235,7 +261,7 @@ func prune(keys []Key, now time.Time) ([]Key, int) {
 		ids[k.ID] = true
 	}
 	kept := slices.DeleteFunc(slices.Clone(keys), func(k Key) bool {
-		return k.expired(now.Add(-expiredKept)) || (k.Issuer != "" && !ids[k.Issuer])
+		return k.expired(now.Add(-expiredKept)) && !k.Renewable || (k.Issuer != "" && !ids[k.Issuer])
 	})
 	return kept, len(keys) - len(kept)
 }

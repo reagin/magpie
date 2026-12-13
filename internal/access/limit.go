@@ -129,6 +129,52 @@ func (k *Key) setLimits(ls []Limit) {
 	}
 }
 
+// twice is an error for a list of limits that counts the same calls in
+// the same window twice: one limit with two caps is one limit.
+func twice(ls []Limit) error {
+	for a := range ls {
+		for b := a + 1; b < len(ls); b++ {
+			if ls[a].sameLimit(&ls[b]) {
+				if ls[a].Scoped() {
+					return fmt.Errorf("This key already has a limit %s for %s: change that one instead", ls[a].Per(), strings.Join(ls[a].Models, ", "))
+				}
+				return fmt.Errorf("This key already has a limit %s: change that one instead", ls[a].Per())
+			}
+		}
+	}
+	return nil
+}
+
+// newLimits is in as a key's whole list of limits, each checked as
+// limit-key's. One counting the same calls in a window the key's limits
+// before (prev) had keeps that window's start, as limit-key's does, so a
+// cap changed doesn't count the key's use again from nothing.
+func newLimits(prev, in []Limit, now time.Time) ([]Limit, error) {
+	if len(in) > MaxLimits {
+		return nil, fmt.Errorf("A key can have at most %d limits", MaxLimits)
+	}
+	var out []Limit
+	for i := range in {
+		lim, err := in[i].Valid()
+		if err != nil {
+			return nil, err
+		}
+		if lim == nil {
+			return nil, errors.New("A limit caps tokens or cost: give it one, or take the limit away")
+		}
+		var was *Limit
+		for j := range prev {
+			if prev[j].sameLimit(lim) {
+				was = &prev[j]
+				break
+			}
+		}
+		lim.Since = sinceOf(was, lim, now)
+		out = append(out, *lim)
+	}
+	return out, twice(out)
+}
+
 // sameWindow: l and o count in the same window, so two limits of one key
 // that do are one limit with two caps.
 func (l *Limit) sameWindow(o *Limit) bool {

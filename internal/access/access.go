@@ -200,9 +200,15 @@ type Key struct {
 	// alone otherwise, so no agent's chat picker offers an image model.
 	// It lists only what the key may use.
 	Kinds bool `json:"kinds,omitempty"`
-	// Expires is when the key stops working (an issued key, IssueKey);
-	// zero for one that doesn't. Prune removes it a while after.
+	// Expires is when the key stops working (an issued key, IssueKey, or
+	// one given an end on the Gateway page); zero for one that doesn't.
+	// Prune removes an issued key a while after.
 	Expires time.Time `json:"expires,omitzero"`
+	// Renewable marks an end the user gave the key by hand (add-key,
+	// expires-key) rather than at issuing: past it the key is refused as
+	// any expired key, but it stays listed, to be given a later end or
+	// removed, with what it used still under its name.
+	Renewable bool `json:"renewable,omitempty"`
 	// Issuer is the id of the key it was issued under, which bounds it
 	// (issue.go); "" for one the user made or issued themselves.
 	Issuer string `json:"issuer,omitempty"`
@@ -566,6 +572,12 @@ type Change struct {
 	Name string `json:"name"`
 	// Limit is what "limit-key" sets; nil or Unlimited takes the limit off.
 	Limit *Limit `json:"limit,omitempty"`
+	// Limits are what "limits-key" sets, the key's whole list in order,
+	// and what "add-key" gives the new key; none for no limit.
+	Limits []Limit `json:"limits,omitempty"`
+	// Expires is the end "expires-key" sets and "add-key" gives the new
+	// key; nil or zero for none.
+	Expires *time.Time `json:"expires,omitempty"`
 	// Index is which of the key's limits "limit-key" sets and
 	// "reset-limit-key" resets (#2227), counted from 0: one past the last
 	// adds a limit, a nil Limit there removes that one. Without it,
@@ -601,8 +613,9 @@ type Change struct {
 	// Issues is what "issuer-key" sets: the key may issue short-lived
 	// keys under itself (Key.Issues).
 	Issues bool `json:"issues,omitempty"`
-	// MaxConcurrency is what "concurrency-key" sets: how many requests
-	// the key may have in flight at once, 0 for no limit.
+	// MaxConcurrency is what "concurrency-key" sets, and "add-key" gives
+	// the new key: how many requests the key may have in flight at once,
+	// 0 for no limit.
 	MaxConcurrency int `json:"maxConcurrency,omitempty"`
 	// MaxSessions is what "sessions-key" sets: how many conversations
 	// the key may have active at once, 0 for no limit.
@@ -656,7 +669,23 @@ func Update(action string, in Change) (string, error) {
 			}
 			secret = Prefix + token
 		}
-		keys = append(keys, Key{ID: id, Name: name, Secret: secret, ReadOnly: in.ReadOnly || in.Browser, Browser: in.Browser})
+		k := Key{ID: id, Name: name, Secret: secret, ReadOnly: in.ReadOnly || in.Browser, Browser: in.Browser}
+		// what the key is given from the start, so a key handed to
+		// someone is never out without its limits for a moment
+		now := Now().Round(0)
+		ls, err := newLimits(nil, in.Limits, now)
+		if err != nil {
+			return "", err
+		}
+		k.setLimits(ls)
+		if err := k.setEnd(in.Expires, false, now); err != nil {
+			return "", err
+		}
+		if in.MaxConcurrency < 0 || in.MaxConcurrency > MaxKeyConcurrency {
+			return "", fmt.Errorf("Requests at once: a whole number from 0 to %d", MaxKeyConcurrency)
+		}
+		k.MaxConcurrency = in.MaxConcurrency
+		keys = append(keys, k)
 	} else {
 		i := slices.IndexFunc(keys, func(k Key) bool { return k.ID == in.Key })
 		if i < 0 {
@@ -721,17 +750,20 @@ func Update(action string, in Change) (string, error) {
 					ls[n] = *lim
 				}
 			}
-			for a := range ls {
-				for b := a + 1; b < len(ls); b++ {
-					if ls[a].sameLimit(&ls[b]) {
-						if ls[a].Scoped() {
-							return "", fmt.Errorf("This key already has a limit %s for %s: change that one instead", ls[a].Per(), strings.Join(ls[a].Models, ", "))
-						}
-						return "", fmt.Errorf("This key already has a limit %s: change that one instead", ls[a].Per())
-					}
-				}
+			if err := twice(ls); err != nil {
+				return "", err
 			}
 			keys[i].setLimits(ls)
+		case "limits-key":
+			ls, err := newLimits(keys[i].limitList(), in.Limits, Now().Round(0))
+			if err != nil {
+				return "", err
+			}
+			keys[i].setLimits(ls)
+		case "expires-key":
+			if err := keys[i].setEnd(in.Expires, defaultKey, Now().Round(0)); err != nil {
+				return "", err
+			}
 		case "reset-limit-key":
 			// what the key has used is counted again from now (#1509),
 			// its tokens and cost together: a "days" or "hours" cycle starts anew,

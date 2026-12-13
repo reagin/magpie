@@ -80,14 +80,14 @@ export function GroupsSettings({ st }: { st: GroupsState }) {
       >
         <ToggleField label="自动创建路由组" checked={st.found} onChange={(v) => found.mutate(v)} />
       </SettingRow>
-      {st.found && st.skippable.length > 0 && (
-        <SettingRow label="不参与自动成组" hint="这些供应商的模型不进入自动创建的路由组">
-          <SkipField st={st} />
-        </SettingRow>
-      )}
       {st.found && (
         <SettingRow label="单个供应商也成组" hint="只有一个供应商提供的模型也会成组（auto/…），这样增加或移除供应商时，Agent 用的名称不变。">
           <ToggleField label="单个供应商也成组" checked={st.ofOne} onChange={(v) => ofOne.mutate(v)} />
+        </SettingRow>
+      )}
+      {st.found && st.skippable.length > 0 && (
+        <SettingRow label="不参与自动成组" hint="这些供应商的模型不进入自动创建的路由组">
+          <SkipField st={st} />
         </SettingRow>
       )}
       <SettingRow label="被限流时" hint={noteOf(sinkChoices, sink)}>

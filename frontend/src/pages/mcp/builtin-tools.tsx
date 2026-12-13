@@ -87,11 +87,11 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
           <Field label="优先使用" hint="搜索模型和搜索 API 都能用时先用哪个，失败再换另一个">
             <ChoiceField label="优先使用" value={s.searchFirst} onChange={(v) => save("searchFirst", v)} choices={[{ value: "", label: "搜索模型" }, { value: "api", label: "搜索 API" }]} />
           </Field>
-          <Field label="结果条数" hint="搜索没指定条数时返回几条">
-            <NumberField label="结果条数" value={s.searchCount} onCommit={(v) => save("searchCount", v)} min={1} max={20} empty={6} unit="条" />
-          </Field>
           <Field label="代搜所有模型" hint="自带搜索的模型也由 magpie 搜索，不再用供应商自己的搜索">
             <ToggleField label="代搜所有模型" checked={s.searchAll} onChange={(v) => save("searchAll", v)} />
+          </Field>
+          <Field label="结果条数" hint="搜索没指定条数时返回几条">
+            <NumberField label="结果条数" value={s.searchCount} onCommit={(v) => save("searchCount", v)} min={1} max={20} empty={6} unit="条" />
           </Field>
           <Field label="搜索时读网页" hint="给没有读网页工具的搜索加上 web_fetch。网页内容可能引导模型访问其他地址，默认关闭">
             <ToggleField label="搜索时读网页" checked={s.searchFetch} onChange={(v) => save("searchFetch", v)} />

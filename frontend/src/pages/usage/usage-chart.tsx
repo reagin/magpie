@@ -1,42 +1,78 @@
-import type { Bucket } from "@/api/usage.api";
-import { formatInt, formatTokens } from "@/utils/format";
+import { useState } from "react";
+import { speedOf, ttftOf, type Bucket, type UsageState } from "@/api/usage.api";
+import { Segmented } from "@/components/segmented";
+import { chartTones, StackChart, type ChartBucket } from "@/components/stack-chart";
+import { useMoney } from "@/hooks/use-money";
+import { formatBytes, formatInt, formatMs, formatTokens } from "@/utils/format";
+import { bucketTick, bucketTitle } from "@/utils/buckets";
 
-// every nth label under the bars, so they never crowd: hours by four,
-// days by about a week's worth
-const every = (n: number) => (n <= 8 ? 1 : n <= 24 ? 4 : Math.ceil(n / 6));
+type Metric = "tokens" | "cost" | "calls" | "traffic" | "speed" | "ttft";
+const metrics: { value: Metric; label: string }[] = [
+  { value: "tokens", label: "Token" },
+  { value: "cost", label: "费用" },
+  { value: "calls", label: "请求" },
+  { value: "traffic", label: "流量" },
+  { value: "speed", label: "速度 tok/s" },
+  { value: "ttft", label: "首字" },
+];
 
-// UsageChart is the tokens of each bucket of the period as bars, input
-// below output, its largest bucket named at the top and the hours or days
-// under it; a bucket's calls and failures are on hover.
-export function UsageChart({ series }: { series: Bucket[] }) {
-  const tokens = (b: Bucket) => b.input + b.output;
-  const max = Math.max(...series.map(tokens), 0);
-  const step = every(series.length);
+// what each metric is made of, a series a part: the tokens by kind, the
+// calls by how they went, the bytes by way; a speed and a wait are one
+// line
+const parts: Record<Metric, { name: string; of: (b: Bucket) => number | null }[]> = {
+  tokens: [
+    { name: "输入", of: (b) => b.input },
+    { name: "输出", of: (b) => b.output },
+    { name: "缓存读取", of: (b) => b.cache_read },
+    { name: "缓存写入", of: (b) => b.cache_write },
+  ],
+  cost: [{ name: "费用", of: (b) => b.cost }],
+  calls: [
+    { name: "成功", of: (b) => b.calls - b.errors },
+    { name: "失败", of: (b) => b.errors },
+  ],
+  traffic: [
+    { name: "上行", of: (b) => b.up_bytes ?? 0 },
+    { name: "下行", of: (b) => b.down_bytes ?? 0 },
+  ],
+  speed: [{ name: "输出速度", of: (b) => speedOf(b) }],
+  ttft: [{ name: "首字耗时", of: (b) => ttftOf(b) }],
+};
+// failures take the fourth colour, so they stand apart from the first
+const tones: Record<Metric, number[]> = { tokens: [0, 1, 2, 3], cost: [0], calls: [0, 3], traffic: [0, 4], speed: [0], ttft: [0] };
+
+// UsageChart is the period's calls hour by hour or day by day, by one
+// metric split into what it is made of; a bucket's figures show on hover.
+export function UsageChart({ u }: { u: UsageState }) {
+  const money = useMoney();
+  const [metric, setMetric] = useState<Metric>("tokens");
+  const lines = metric === "speed" || metric === "ttft";
+  const fmt = (v: number | null) => (v === null ? "—" : metric === "tokens" ? formatTokens(v) : metric === "cost" ? money(v) : metric === "calls" ? formatInt(v) : metric === "traffic" ? formatBytes(v) : metric === "speed" ? `${Math.round(v)} tok/s` : formatMs(v));
+  const axis = (v: number) => (metric === "speed" ? String(Math.round(v)) : fmt(v));
+  const ps = parts[metric];
+  const series = ps.map((p, k) => ({ name: p.name, ...chartTones[tones[metric][k]] }));
+  const buckets: ChartBucket[] = u.series.map((b) => ({
+    key: b.time,
+    tick: bucketTick(b.time, u.bucket),
+    title: bucketTitle(b.time, u.bucket),
+    vals: ps.map((p) => p.of(b)),
+    foot: `${formatInt(b.calls)} 次调用${b.errors ? ` · ${formatInt(b.errors)} 次失败` : ""}`,
+  }));
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex h-32 items-end gap-[3px]" role="img" aria-label="各时段 token 用量">
-        {series.map((b) => {
-          const t = tokens(b);
-          const h = max ? (t / max) * 100 : 0;
-          const out = t ? (b.output / t) * h : 0;
-          const tip = [`${b.label} · ${formatTokens(t)} token`, `输入 ${formatTokens(b.input)} · 输出 ${formatTokens(b.output)}`, `${formatInt(b.calls)} 次调用${b.errors ? ` · ${formatInt(b.errors)} 次失败` : ""}`].join("\n");
-          return (
-            <div key={b.time} className="group flex h-full min-w-0 flex-1 flex-col justify-end" title={tip}>
-              <div className="w-full rounded-t-[3px] bg-chart-1 group-hover:brightness-110" style={{ height: `${out}%`, minHeight: b.output ? 2 : 0 }} />
-              <div className="w-full bg-chart-1/45 group-hover:bg-chart-1/60" style={{ height: `${h - out}%`, minHeight: b.input && !b.output ? 2 : 0 }} />
-              <div className="h-px w-full bg-hairline" />
-            </div>
-          );
-        })}
-      </div>
-      <div className="flex gap-[3px] text-2xs text-text-faint tabular-nums">
-        {series.map((b, i) => (
-          <span key={b.time} className="min-w-0 flex-1 overflow-visible text-center whitespace-nowrap">
-            {i % step === 0 || i === series.length - 1 ? b.label : ""}
+    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
+      <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-hairline px-3.5 py-1.5">
+        <span className="mr-1 text-sm font-semibold">趋势</span>
+        <Segmented label="指标" size="sm" value={metric} onChange={setMetric} items={metrics} />
+        <span className="flex-1" />
+        {series.length > 1 && (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground" aria-hidden>
+            {series.map((s) => (
+              <span key={s.name} className="flex items-center gap-1.5"><i className={`size-2 rounded-[2px] ${s.fill}`} />{s.name}</span>
+            ))}
           </span>
-        ))}
+        )}
       </div>
-      {max > 0 && <span className="sr-only">最多 {formatTokens(max)} token</span>}
-    </div>
+      <StackChart buckets={buckets} series={series} lines={lines} fmt={fmt} axis={axis} label={`各时段${metrics.find((m) => m.value === metric)?.label}`} className="px-3.5 pt-4 pb-3" />
+    </section>
   );
 }

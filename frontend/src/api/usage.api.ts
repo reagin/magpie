@@ -1,6 +1,8 @@
 import { get, post } from "./client";
 
-export type Period = "today" | "7d" | "30d" | "all";
+// Period is a preset, a rolling window ending now ("last:24h"), or days
+// picked as "2026-10-01..2026-10-07", both included (usageapi.PeriodOf)
+export type Period = "today" | "7d" | "30d" | "all" | `last:${string}` | `${string}..${string}`;
 
 // timeZone is the reader's zone, sent with every read of the usage, so the
 // days and hours the server cuts are the reader's own (usage.Zone: a zone
@@ -224,9 +226,11 @@ export function requestsCSV(period: Period, f: LedgerFilter): string {
   return `/admin/api/usage/requests.csv?${u}`;
 }
 
-// Slice is the period's calls of one agent, model, provider, gateway key
-// or account: timed of them had a first token, ttft_ms in all
-export type Slice = Totals & { id: string; name: string; sub?: string; icon?: string; provider?: string; model?: string; canceled?: number; timed?: number; ttft_ms?: number };
+// Slice is the period's calls of one agent, model, provider, provider
+// key, gateway key, account or session (usage.Group): a provider key's
+// and a session's come without a name, an agent's and a session's with
+// when they last called
+export type Slice = Totals & { id: string; name?: string; sub?: string; icon?: string; provider?: string; model?: string; providerKeyId?: string; providerKeyName?: string; agent?: string; last?: string };
 
 // UsageState is the gateway's summary of a period (usageapi.Usage)
 export type UsageState = Totals & {
@@ -241,13 +245,47 @@ export type UsageState = Totals & {
   providers: Slice[];
   callerKeys: Slice[];
   accounts: Slice[];
+  providerKeys: Slice[];
+  sessions: Slice[];
+  sessionCount: number;
+  // the prompt bytes sent, and of them the system prompt's and the tool
+  // definitions'
+  up_system?: number;
+  up_tools?: number;
 };
 
 export function getUsage(period: Period, signal?: AbortSignal) {
   return get<UsageState>("usage", { period, tz: timeZone }, signal);
 }
 
-// clearUsage forgets every call recorded so far
-export function clearUsage() {
-  return post<{ ok: boolean }>("usage/clear", {});
+// clearUsage forgets the calls recorded so far: all of them, or one
+// provider's model's
+export function clearUsage(only?: { provider: string; model: string }) {
+  return post<{ ok: boolean }>("usage/clear", only ? { Provider: only.provider, Model: only.model } : {});
+}
+
+// Price is what a model costs, in USD per million tokens
+export type Price = { input: number; output: number; cache_read: number; cache_write: number };
+// ModelPrice is a model's price from any provider not priced for it: the
+// user's, and its maker's list price, shown while none is set
+export type ModelPrice = { model: string; price: Price | null; maker?: Price };
+
+export function getModelPrice(model: string, signal?: AbortSignal) {
+  return get<ModelPrice>("model-price", { model }, signal);
+}
+
+// setModelPrice sets the model's price, or takes it away with null
+export function setModelPrice(model: string, price: Price | null) {
+  return post<ModelPrice>("model-price", { model, price });
+}
+
+// QuotaWindow is one allowance a subscription account reports: used is a
+// percent; a text window is its display alone
+export type QuotaWindow = { name: string; used: number; unlimited?: boolean; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean };
+// Allowance is a subscription account's allowances, or a key's balance
+// (provider.SubscriptionQuota)
+export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; windows: QuotaWindow[]; balance?: string; until?: string; error?: string; readError?: string; asOf?: string };
+
+export function getAllowances(signal?: AbortSignal) {
+  return get<Allowance[]>("usage/quotas", undefined, signal);
 }

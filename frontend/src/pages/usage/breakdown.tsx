@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { DollarSign, ListFilter, MoreHorizontal, Trash2 } from "lucide-react";
 import type { Period, Slice, UsageState } from "@/api/usage.api";
-import { List, SectionLabel } from "@/components/list";
 import { ProviderIcon } from "@/components/provider-icon";
+import { Segmented } from "@/components/segmented";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMoney } from "@/hooks/use-money";
-import { formatInt, formatTokens } from "@/utils/format";
+import { cn } from "cn";
+import { formatInt, formatPct, formatTokens } from "@/utils/format";
 import { requestsHref, type RequestsLink } from "@/utils/links";
 
 type Metric = "tokens" | "calls" | "cost";
@@ -14,107 +18,147 @@ const metrics: { value: Metric; label: string }[] = [
   { value: "calls", label: "调用" },
   { value: "cost", label: "费用" },
 ];
-const amount = (s: Slice, m: Metric) => (m === "tokens" ? s.input + s.output : m === "calls" ? s.calls : s.cost);
+const amount = (s: Slice, m: Metric) => (m === "tokens" ? s.input + s.output + s.cache_read + s.cache_write : m === "calls" ? s.calls : s.cost);
 
-type Dim = "agents" | "providers" | "callerKeys" | "accounts";
+type Dim = "agents" | "providers" | "providerKeys" | "callerKeys" | "accounts" | "sessions";
+const dims: { value: Dim; label: string }[] = [
+  { value: "agents", label: "Agent" },
+  { value: "providers", label: "供应商" },
+  { value: "providerKeys", label: "供应商密钥" },
+  { value: "callerKeys", label: "网关密钥" },
+  { value: "accounts", label: "账号" },
+  { value: "sessions", label: "会话" },
+];
 
-// the Requests page's filter a row of each dimension opens
+// the Requests page's filter a row of each dimension opens: a provider
+// key's and a session's calls are found by their id among a call's words
 const filterOf: Record<Dim | "models", (s: Slice) => RequestsLink> = {
   agents: (s) => ({ agent: s.id }),
   providers: (s) => ({ provider: s.id }),
+  providerKeys: (s) => ({ provider: s.provider, q: s.providerKeyId }),
   callerKeys: (s) => ({ callerKey: s.id }),
   accounts: (s) => ({ account: s.id }),
+  sessions: (s) => ({ q: s.id }),
   // a model's slice is of one provider's, its id the two together; the
   // ledger matches the model by its own name
   models: (s) => ({ model: s.model ?? s.id, provider: s.provider }),
 };
-const dims: { value: Dim; label: string }[] = [
-  { value: "agents", label: "Agent" },
-  { value: "providers", label: "供应商" },
-  { value: "callerKeys", label: "网关密钥" },
-  { value: "accounts", label: "账号" },
-];
 
-// what a row says under its name: what it is of, its calls, and how soon
-// its first tokens came
-function subOf(s: Slice) {
+const when = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+
+// what a row is called and says under its name: what it is of, its
+// calls, and how soon its first tokens came
+function labelOf(s: Slice, dim: Dim | "models", u: UsageState): { name: string; sub: string; icon?: string; mono?: boolean } {
+  const provider = u.providers.find((p) => p.id === s.provider);
   const ttft = s.timed && s.ttft_ms ? `首字 ${(s.ttft_ms / s.timed / 1000).toFixed(1)} 秒` : "";
-  return [s.sub, `${formatInt(s.calls)} 次调用`, s.errors ? `${formatInt(s.errors)} 次失败` : "", ttft].filter(Boolean).join(" · ");
+  const calls = [`${formatInt(s.calls)} 次调用`, s.errors ? `${formatInt(s.errors)} 次失败` : "", ttft];
+  if (dim === "providerKeys") return { name: s.providerKeyName || `${provider?.name ?? s.provider} · ${s.providerKeyId}`, sub: [provider?.name ?? s.provider, ...calls].filter(Boolean).join(" · "), icon: provider?.icon };
+  if (dim === "sessions") {
+    const agent = u.agents.find((a) => a.id === s.agent);
+    return { name: s.id, sub: [agent?.name ?? s.agent, ...calls, s.last ? `最近 ${when.format(new Date(s.last))}` : ""].filter(Boolean).join(" · "), icon: agent?.icon, mono: true };
+  }
+  if (dim === "callerKeys" && s.id === "none" && s.name === "No gateway key") return { name: "无网关密钥", sub: calls.filter(Boolean).join(" · ") };
+  return { name: s.name || s.id, sub: [s.sub, ...calls].filter(Boolean).join(" · "), icon: s.icon };
 }
 
-function Pick<T extends string>({ label, value, onChange, items }: { label: string; value: T; onChange: (v: T) => void; items: { value: T; label: string }[] }) {
+// a model row's menu: its requests, its price, and forgetting its calls
+function ModelMenu({ s, href, onPrice, onClear }: { s: Slice; href: string; onPrice: () => void; onClear: () => void }) {
   return (
-    <Select value={value} onValueChange={(v) => onChange(v as T)}>
-      <SelectTrigger size="sm" aria-label={label}><SelectValue /></SelectTrigger>
-      <SelectContent align="end">
-        {items.map((i) => <SelectItem key={i.value} value={i.value}>{i.label}</SelectItem>)}
-      </SelectContent>
-    </Select>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`${s.name} 更多操作`} className="relative z-10"><MoreHorizontal /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild><Link to={href}><ListFilter />查看请求</Link></DropdownMenuItem>
+        <DropdownMenuItem onSelect={onPrice}><DollarSign />设置价格…</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onClear}><Trash2 />清除该模型用量…</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-// the slices of one dimension, largest first by the metric picked, each
-// with a bar against the largest; a row opens its calls on the Requests
-// page
-function Rows({ slices, metric, dim, period }: { slices: Slice[]; metric: Metric; dim: Dim | "models"; period: Period }) {
+// one card of slices, largest first by the metric picked, each with its
+// share as a bar; a row opens its calls on the Requests page
+function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { title: React.ReactNode; slices: Slice[]; dim: Dim | "models"; u: UsageState; period: Period; aside?: string; onPrice?: (s: Slice) => void; onClear?: (s: Slice) => void }) {
   const money = useMoney();
+  const [metric, setMetric] = useState<Metric>("tokens");
   const sorted = [...slices].sort((a, b) => amount(b, metric) - amount(a, metric));
+  const total = sorted.reduce((a, s) => a + amount(s, metric), 0);
   const max = Math.max(...sorted.map((s) => amount(s, metric)), 0);
+  const fmt = (s: Slice, v: number) => (metric === "tokens" ? formatTokens(v) : metric === "calls" ? formatInt(v) : money(v, dim === "providers" ? s.id : s.provider));
   return (
-    <List>
-      <div className="max-h-[480px] overflow-y-auto">
+    <section className="flex min-w-0 flex-col overflow-hidden rounded-card border bg-card">
+      <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
+        <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
+        {aside && <span className="truncate text-2xs text-text-faint">{aside}</span>}
+        <span className="flex-1" />
+        <Segmented label="按什么排序" size="sm" value={metric} onChange={setMetric} items={metrics} />
+      </div>
+      <div className="max-h-[432px] divide-y divide-hairline overflow-y-auto">
         {sorted.map((s) => {
           const v = amount(s, metric);
+          const l = labelOf(s, dim, u);
+          const href = requestsHref({ period, ...filterOf[dim](s) });
           return (
-            <Link key={s.id} to={requestsHref({ period, ...filterOf[dim](s) })} title={`查看 ${s.name} 的请求`} className="grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem] items-center gap-4 border-b border-hairline px-3.5 py-2 outline-none select-none last:border-b-0 hover:bg-foreground/[.035] focus-visible:bg-foreground/[.05] max-sm:grid-cols-[minmax(0,1fr)_8.5rem]">
+            <div key={s.id} className="relative grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(0,9rem)_6.5rem] items-center gap-3 px-3.5 py-2 hover:bg-foreground/[.035] has-[a:focus-visible]:bg-foreground/[.05] max-sm:grid-cols-[minmax(0,1fr)_6.5rem] [&:has([data-menu])]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_6.5rem_24px] max-sm:[&:has([data-menu])]:grid-cols-[minmax(0,1fr)_6.5rem_24px]">
               <div className="flex min-w-0 items-center gap-3">
-                <ProviderIcon name={s.icon} />
+                <ProviderIcon name={l.icon} />
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-medium" title={s.name}>{s.name}</div>
-                  <div className="truncate text-sub text-muted-foreground" title={subOf(s)}>{subOf(s)}</div>
+                  <Link to={href} className={cn("block truncate text-sm font-medium outline-none select-none after:absolute after:inset-0", l.mono && "font-mono text-xs")}>{l.name}</Link>
+                  <div className="truncate text-sub text-muted-foreground">{l.sub}</div>
                 </div>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-surface-2 max-sm:hidden" aria-hidden>
-                <div className="h-full rounded-full bg-chart-1/70" style={{ width: `${max ? (v / max) * 100 : 0}%` }} />
+              <div className="flex items-center gap-2 max-sm:hidden" aria-hidden>
+                <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/[.06]">
+                  <i className="block h-full rounded-full bg-chart-1/75" style={{ width: `${max ? (v / max) * 100 : 0}%` }} />
+                </span>
+                <span className="w-9 text-right text-2xs text-text-faint tabular-nums">{total ? formatPct(v / total) : ""}</span>
               </div>
               <div className="min-w-0 text-right">
-                <div className="text-sm font-semibold tabular-nums">{metric === "tokens" ? formatTokens(v) : metric === "calls" ? formatInt(v) : money(v, dim === "providers" ? s.id : s.provider)}</div>
+                <div className="text-sm font-semibold tabular-nums">{fmt(s, v)}</div>
                 <div className="truncate text-sub text-text-faint tabular-nums">
                   {metric === "cost" ? (s.unpriced ? `${formatInt(s.unpriced)} 次未计价` : "") : `输入 ${formatTokens(s.input)} · 输出 ${formatTokens(s.output)}`}
                 </div>
               </div>
-            </Link>
+              {onPrice && onClear && (
+                <span data-menu>
+                  <ModelMenu s={s} href={href} onPrice={() => onPrice(s)} onClear={() => onClear(s)} />
+                </span>
+              )}
+            </div>
           );
         })}
       </div>
-    </List>
+    </section>
   );
 }
 
-// Breakdown is the period's calls by agent, provider, gateway key or
-// account, then by model, each by tokens, calls or cost.
-export function Breakdown({ u, period }: { u: UsageState; period: Period }) {
+// Breakdown is the period's calls by agent, provider, provider key,
+// gateway key, account or session beside its calls by model, each ranked
+// by tokens, calls or cost; a model's menu sets its price or forgets its
+// calls.
+export function Breakdown({ u, period, onPrice, onClear }: { u: UsageState; period: Period; onPrice: (s: Slice) => void; onClear: (s: Slice) => void }) {
   const have = dims.filter((d) => (u[d.value] ?? []).length > 0);
   const [dim, setDim] = useState<Dim>("agents");
-  const [byM, setByM] = useState<Metric>("tokens");
-  const [modelM, setModelM] = useState<Metric>("tokens");
   const shown = have.some((d) => d.value === dim) ? dim : have[0]?.value;
+  const title = !shown ? null : have.length > 1 ? (
+    <Select value={shown} onValueChange={(v) => setDim(v as Dim)}>
+      <SelectTrigger size="sm" aria-label="按什么分组"><span className="text-muted-foreground">按</span><SelectValue /></SelectTrigger>
+      <SelectContent>
+        {have.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  ) : (
+    `按${have[0].label}`
+  );
+  const aside = shown === "sessions" && u.sessionCount > u.sessions.length ? `前 ${formatInt(u.sessions.length)} 个，共 ${formatInt(u.sessionCount)} 个` : undefined;
   return (
-    <>
-      {shown && (
-        <section className="flex flex-col gap-1.5">
-          <SectionLabel aside={<Pick label="按什么排序" value={byM} onChange={setByM} items={metrics} />}>
-            {have.length > 1 ? <Pick label="按什么分组" value={shown} onChange={setDim} items={have} /> : have[0].label}
-          </SectionLabel>
-          <Rows slices={u[shown]} metric={byM} dim={shown} period={period} />
-        </section>
-      )}
-      {u.models.length > 0 && (
-        <section className="flex flex-col gap-1.5">
-          <SectionLabel aside={<Pick label="模型按什么排序" value={modelM} onChange={setModelM} items={metrics} />}>模型</SectionLabel>
-          <Rows slices={u.models} metric={modelM} dim="models" period={period} />
-        </section>
-      )}
-    </>
+    <div className="@container">
+      <div className="grid grid-cols-1 items-start gap-3 @5xl:grid-cols-2">
+        {shown && <Card title={title} slices={u[shown]} dim={shown} u={u} period={period} aside={aside} />}
+        {u.models.length > 0 && <Card title="按模型" slices={u.models} dim="models" u={u} period={period} onPrice={onPrice} onClear={onClear} />}
+      </div>
+    </div>
   );
 }

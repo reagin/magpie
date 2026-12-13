@@ -7,7 +7,8 @@ import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-sta
 import { Segmented } from "@/components/segmented";
 import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
-import { periodItems, usePeriod } from "@/hooks/use-period";
+import { rangeOf, usePeriod } from "@/hooks/use-period";
+import { PeriodPicker } from "@/components/period-picker";
 import { formatInt, formatTokens } from "@/utils/format";
 import { requestsParams } from "@/utils/links";
 import { FilterBar, SearchField, type Filter, type FilterKey } from "./filter-bar";
@@ -40,14 +41,17 @@ function totalsOf(l: Ledger) {
   ].filter(Boolean).join(" · ");
 }
 
-// the shortest preset period a day falls in, so the page can show it
-function periodFor(day: string): Period {
+// whether a period holds a day; a day outside it is shown in the
+// shortest preset that holds it
+function holds(p: Period, day: string): boolean {
+  const r = rangeOf(p);
+  if (r) return day >= r[0] && day <= r[1];
   const [y, m, d] = day.split("-").map(Number);
   const now = new Date();
   const ago = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(y, m - 1, d).getTime()) / 86_400_000);
-  return ago <= 0 ? "today" : ago < 7 ? "7d" : ago < 30 ? "30d" : "all";
+  return p === "all" || ago <= 0 || (p === "last:24h" && ago <= 1) || (p === "7d" && ago < 7) || (p === "30d" && ago < 30);
 }
-const periodSpan: Record<Period, number> = { today: 0, "7d": 6, "30d": 29, all: Infinity };
+const presetFor = (day: string): Period => (["today", "7d", "30d"] as const).find((p) => holds(p, day)) ?? "all";
 
 // UsageRequestsPage is every call of a period the ledger keeps: what they
 // add up to, their trend by a dimension, the calls a page at a time
@@ -81,8 +85,7 @@ export function UsageRequestsPage() {
   const set = useCallback((k: FilterKey | "status" | "offset", v: string | null) => setMany({ [k]: v }), [setMany]);
   // a day keeps its calls, in a period long enough to hold it
   const pickDay = (day: string) => {
-    const need = periodFor(day);
-    setMany({ day, period: periodSpan[need] > periodSpan[period] ? need : period });
+    setMany({ day, period: holds(period, day) ? period : presetFor(day) });
   };
   // a series of the chart keeps its calls: a model at a provider is both
   const pickSeries = (dim: Dim, s: Share) => {
@@ -109,7 +112,7 @@ export function UsageRequestsPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 *:shrink-0">
       <div className="flex min-h-8 flex-wrap items-center gap-2">
-        <Segmented label="时间范围" value={period} onChange={setPeriod} items={periodItems} />
+        <PeriodPicker value={period} onChange={setPeriod} />
         <Segmented label="状态" size="sm" value={status} onChange={(v) => set("status", v === "all" ? null : v)} items={statusItems} />
         <FilterBar filter={filter} ledger={l} onChange={set} />
         <span className="flex-1" />

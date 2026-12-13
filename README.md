@@ -164,6 +164,7 @@ docker compose exec magpie bash
 | `MAGPIE_NO_ACCOUNTS` | 设为 `1` 时不读取各 Agent 在本机保存的登录；只能关闭，不会打开设置里关掉的读取 |
 | `MAGPIE_MIRRORS` | 设为 `on` 时，下载失败后改从国内镜像下载；`MAGPIE_NPM_REGISTRY`、`MAGPIE_GITHUB_MIRROR` 替换所用的 npm 与 GitHub 镜像地址 |
 | `MAGPIE_DEBUG` | 设为任意值时，日志记下每一次网关调用，默认只记失败的调用 |
+| `GOMEMLIMIT` | Go 的软内存上限，如 `768MiB`。不设置时取容器可用内存（cgroup 的内存限制与 `MemTotal` 中较小者）的四分之一，至少 256 MiB；接近上限时更早回收内存，不会拒绝请求。启动日志有一行写明用的是哪个 |
 
 直接提供 HTTPS 时，证书与私钥要放进容器：`magpie-home` 是命名卷，外面的文件读不到。可以在 `compose.yaml` 的 `volumes` 里加一行把证书目录只读挂进去，例如 `./certs:/certs:ro`，再在 `.env` 里写 `MAGPIE_TLS_CERT=/certs/fullchain.pem` 与 `MAGPIE_TLS_KEY=/certs/privkey.pem`；私钥要让容器里的用户（uid 1000）读得到。经反向代理发布时由代理提供 HTTPS，不需要这两个变量。
 

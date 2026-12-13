@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -42,6 +43,7 @@ import (
 // serve runs the gateway until SIGINT or SIGTERM. A SIGTERM first lets the
 // requests in flight finish, for up to MAGPIE_DRAIN.
 func serve(version string) error {
+	softMemoryLimit()
 	// a request's agent named by its User-Agent (Claude Code for
 	// claude-cli), set before anything reads usage's agents once
 	usage.Agents = clients.Known
@@ -132,6 +134,41 @@ func drainGrace() (time.Duration, error) {
 		return d, nil
 	}
 	return 0, fmt.Errorf("MAGPIE_DRAIN=%q: give seconds (30) or a duration (90s)", v)
+}
+
+// softMemoryLimit sets Go's soft memory limit (debug.SetMemoryLimit) to a
+// quarter of the memory the process may use, softLimitFloor at least: Go
+// sets none, so the heap grows to twice its live size before a collection,
+// and a few large requests at once on a small server had the kernel kill
+// the container. Under the limit Go collects sooner as the heap nears it;
+// nothing is refused. A GOMEMLIMIT in the environment wins; memory not
+// known sets none. One log line says which applies.
+func softMemoryLimit() {
+	limit, line := softLimitFor(os.Getenv("GOMEMLIMIT"), proc.MemLimit)
+	if limit > 0 {
+		debug.SetMemoryLimit(limit)
+	}
+	log.Print(line)
+}
+
+// softLimitFloor is the least soft limit, however small the container: a
+// limit near the live heap of a gateway at rest has Go collecting all the
+// time for no gain.
+const softLimitFloor = 256 << 20
+
+// softLimitFor is the limit softMemoryLimit sets, 0 for none, and its log
+// line, for the GOMEMLIMIT the environment holds and the memory usable says
+// the process may use (the cgroup's limit under MemTotal).
+func softLimitFor(env string, usable func() (int64, string)) (int64, string) {
+	if env != "" {
+		return 0, fmt.Sprintf("magpie: memory limit GOMEMLIMIT=%s, from the environment", env)
+	}
+	n, why := usable()
+	if n <= 0 {
+		return 0, "magpie: no soft memory limit: the memory this process may use isn't known"
+	}
+	limit := max(n/4, softLimitFloor)
+	return limit, fmt.Sprintf("magpie: soft memory limit %d MiB, a quarter of %d MiB (%s); GOMEMLIMIT sets another", limit>>20, n>>20, why)
 }
 
 // installFeatures registers what the gateway runs on its requests: masking,

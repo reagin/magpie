@@ -1,20 +1,24 @@
 import { useEffect, useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, Shield, ShieldCheck } from "lucide-react";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FlaskConical, Search, Shield, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
-import { clearMasking, getMaskingRecords, getMaskingSummary, maskingKey, type MaskingSummary } from "@/api/masking.api";
-import { saveSettings } from "@/api/settings.api";
+import { allowMasked, clearMasking, getMaskingRecords, getMaskingSummary, maskingKey, type MaskingSummary, type MaskRecord } from "@/api/masking.api";
+import { saveSettings, settingsKey } from "@/api/settings.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListRow } from "@/components/list";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSettings, useSettingsChange } from "@/hooks/use-settings";
 import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { formatInt } from "@/utils/format";
 import { secretKinds } from "./kinds";
 import { RecordRows, ValueRows } from "./masked-list";
+import { MaskingFigures, MaskingTrend } from "./masking-overview";
+import { PreviewDialog } from "./preview-dialog";
+import { RecordDialog } from "./record-dialog";
 
 // records are kept for 30 days, so the page reads all of them
 const days = 30;
@@ -29,12 +33,16 @@ const facets: { value: Facet; label: string; count: (s: MaskingSummary) => numbe
   { value: "blocked", label: "已拦截", count: (s) => s.blocked ?? 0 },
 ];
 
-function Readout({ label, value }: { label: string; value: number }) {
+// a filter by one of the summary's names, all of them first
+function NamePick({ label, value, names, onChange }: { label: string; value: string; names: string[]; onChange: (v: string) => void }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 px-4 py-3.5">
-      <span className="text-xl font-semibold tabular-nums">{formatInt(value)}</span>
-      <span className="text-sub text-muted-foreground">{label}</span>
-    </div>
+    <Select value={value || "all"} onValueChange={(v) => onChange(v === "all" ? "" : v)}>
+      <SelectTrigger size="sm" aria-label={label} className="max-w-44"><span className="text-muted-foreground">{label}</span><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">全部</SelectItem>
+        {names.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -55,9 +63,12 @@ function OffCard() {
   );
 }
 
-// MaskingPage is what masking changed: each request it masked, or each
-// value, by kind and finder, searchable by what a value was; and the way
-// to turn it on while it is off.
+// MaskingPage is what masking changed: its figures over the 30 days, the
+// places masked each day beside a ranking by kind, agent or provider,
+// then each request it masked, or each value, by kind, finder, agent and
+// provider, searchable by what a value was, a request opening what it
+// masked and what went out; a text can be tried on it, and the way to
+// turn it on shows while it is off.
 export function MaskingPage() {
   const s = useSettings();
   const settings = useSettingsDialog();
@@ -67,6 +78,11 @@ export function MaskingPage() {
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   const [clearing, setClearing] = useState(false);
+  const [agent, setAgent] = useState("");
+  const [provider, setProvider] = useState("");
+  const [opened, setOpened] = useState<MaskRecord | null>(null);
+  const [trying, setTrying] = useState(false);
+  const [allowing, setAllowing] = useState<string | null>(null);
   useEffect(() => {
     const t = window.setTimeout(() => setQ(typed.trim()), 300);
     return () => window.clearTimeout(t);
@@ -76,17 +92,23 @@ export function MaskingPage() {
   const filter = {
     kind: facet === "secret" ? secretKinds.join(",") : undefined,
     by: facet === "rule" || facet === "model" ? facet : undefined,
+    agent: agent || undefined,
+    provider: provider || undefined,
     blocked: facet === "blocked",
     q: q || undefined,
     limit: 100,
   };
-  const recs = useQuery({
+  // a page of 100 at a time, the next before the last one's key
+  const recs = useInfiniteQuery({
     queryKey: [...maskingKey, "records", filter],
-    queryFn: ({ signal }) => getMaskingRecords(filter, signal),
+    queryFn: ({ signal, pageParam }) => getMaskingRecords({ ...filter, before: pageParam }, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.more ? last.records.at(-1)?.key : undefined),
     placeholderData: keepPreviousData,
     refetchInterval: 5_000,
     enabled: mode === "records",
   });
+  const records = recs.data?.pages.flatMap((p) => p.records) ?? [];
 
   const st = s.data;
   const on = !!(st?.redact || st?.redactPersonal || st?.redactWords?.length || st?.redactRules?.length);
@@ -107,6 +129,16 @@ export function MaskingPage() {
       toast.error("清除脱敏记录失败", { description: (e as Error).message });
     }
   };
+  const allow = async (p: string) => {
+    setAllowing(null);
+    try {
+      await allowMasked(p);
+      void qc.invalidateQueries({ queryKey: settingsKey });
+      toast.success("以后不再脱敏这个值", { description: "可在设置 › 隐私里移除" });
+    } catch (e) {
+      toast.error("设置不脱敏失败", { description: (e as Error).message });
+    }
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-4 *:shrink-0">
@@ -114,22 +146,32 @@ export function MaskingPage() {
         <OffCard />
       ) : st ? (
         <List>
-          <ListRow name="脱敏已开启" sub={scope.join("、")} end={<button type="button" className="cursor-pointer text-xs text-ctl hover:text-foreground" onClick={() => settings.open("privacy")}>设置 › 隐私</button>} />
-          {data && data.requests > 0 && (
-            <div className="grid grid-cols-3 gap-px bg-hairline *:bg-card">
-              <Readout label="30 天内脱敏的请求" value={data.requests} />
-              <Readout label="替换的值" value={data.n} />
-              <Readout label="不同的值" value={data.distinct} />
-            </div>
-          )}
+          <ListRow
+            name="脱敏已开启"
+            sub={scope.join("、")}
+            end={
+              <>
+                <Button variant="ghost" onClick={() => setTrying(true)}><FlaskConical />试一试</Button>
+                <button type="button" className="cursor-pointer text-xs text-ctl hover:text-foreground" onClick={() => settings.open("privacy")}>设置 › 隐私</button>
+              </>
+            }
+          />
         </List>
       ) : null}
+      {data && data.requests > 0 && (
+        <>
+          <MaskingFigures s={data} />
+          <MaskingTrend s={data} agent={agent} provider={provider} onAgent={(a) => { setAgent(a); setMode("records"); }} onProvider={(p) => { setProvider(p); setMode("records"); }} />
+        </>
+      )}
       <section className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="列出方式" value={mode} onChange={setMode} items={[{ value: "records", label: "按请求" }, { value: "values", label: "按值" }]} />
           {shownFacets.length > 1 && (
             <Segmented<Facet> label="筛选" size="sm" value={facet} onChange={setFacet} items={shownFacets.map((f) => ({ value: f.value, label: data ? `${f.label} ${formatInt(f.count(data))}` : f.label }))} />
           )}
+          {mode === "records" && (data?.agents.length ?? 0) > 1 && <NamePick label="Agent" value={agent} names={data!.agents.map((a) => a.name)} onChange={setAgent} />}
+          {mode === "records" && (data?.providers.length ?? 0) > 1 && <NamePick label="供应商" value={provider} names={data!.providers.map((a) => a.name)} onChange={setProvider} />}
           <span className="flex-1" />
           {mode === "records" && (
             <div className="relative w-[220px] max-sm:w-full">
@@ -144,10 +186,17 @@ export function MaskingPage() {
               <RegionLoading />
             ) : recs.isError && !recs.data ? (
               <RegionError title="读取脱敏记录失败" error={recs.error} />
-            ) : !recs.data.records.length ? (
-              <RegionEmpty icon={q ? Search : Shield} title={q ? `没有遮过“${q}”的请求` : "还没有脱敏过任何内容"} className="py-10" />
+            ) : !records.length ? (
+              <RegionEmpty icon={q ? Search : Shield} title={q ? `没有遮过“${q}”的请求` : agent || provider || facet ? "没有符合筛选的请求" : "还没有脱敏过任何内容"} className="py-10" />
             ) : (
-              <div className="max-h-[560px] overflow-y-auto"><RecordRows records={recs.data.records} kinds={kinds} /></div>
+              <div className="max-h-[560px] overflow-y-auto">
+                <RecordRows records={records} kinds={kinds} onOpen={setOpened} />
+                {recs.hasNextPage && (
+                  <div className="flex justify-center border-t border-hairline py-1.5">
+                    <Button variant="ghost" onClick={() => void recs.fetchNextPage()}>{recs.isFetchingNextPage ? "正在读取…" : "加载更多"}</Button>
+                  </div>
+                )}
+              </div>
             )
           ) : sum.isPending ? (
             <RegionLoading />
@@ -156,7 +205,7 @@ export function MaskingPage() {
           ) : !values.length ? (
             <RegionEmpty icon={Shield} title="还没有脱敏过任何内容" className="py-10" />
           ) : (
-            <div className="max-h-[560px] overflow-y-auto"><ValueRows values={values} kinds={kinds} /></div>
+            <div className="max-h-[560px] overflow-y-auto"><ValueRows values={values} kinds={kinds} onAllow={setAllowing} /></div>
           )}
         </List>
         <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
@@ -172,6 +221,16 @@ export function MaskingPage() {
         action="清除"
         onConfirm={() => void clear()}
       />
+      <ConfirmDialog
+        open={!!allowing}
+        onOpenChange={(o) => !o && setAllowing(null)}
+        title="以后不再脱敏这个值？"
+        description="它会加入设置 › 隐私里不脱敏的值，之后的请求里按原样发给厂商。"
+        action="不再脱敏"
+        onConfirm={() => allowing && void allow(allowing)}
+      />
+      <RecordDialog record={opened} kinds={kinds} onOpenChange={(o) => !o && setOpened(null)} onAllow={setAllowing} />
+      <PreviewDialog open={trying} onOpenChange={setTrying} />
     </div>
   );
 }

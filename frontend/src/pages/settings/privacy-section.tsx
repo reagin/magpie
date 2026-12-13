@@ -1,13 +1,22 @@
-import type { SettingsState } from "@/api/settings.api";
-import { SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
-import { Textarea } from "@/components/ui/textarea";
-import { useSettingSave } from "@/hooks/use-settings";
+import { useState } from "react";
+import { importMasking, setRedactAllow, type SettingsState } from "@/api/settings.api";
+import { CopyButton } from "@/components/copy-button";
+import { LinesField, SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
+import { Button } from "@/components/ui/button";
+import { useSettingSave, useSettingsChange } from "@/hooks/use-settings";
+import { ImportMaskingDialog } from "./import-masking-dialog";
+import { LocalModel } from "./local-model";
+import { MaskActions } from "./mask-actions";
 import { MaskingRules } from "./masking-rules";
 
-// what is masked before a request leaves for its provider
+// what is masked before a request leaves for its provider: what is
+// looked for, by the rules and the local model, the user's own words and
+// rules, what is done with a value found, what is never masked, and all
+// of it as one text to take to another magpie
 export function PrivacySection({ s }: { s: SettingsState }) {
   const save = useSettingSave();
-  const words = (s.redactWords ?? []).join("\n");
+  const allow = useSettingsChange<string[]>("保存不脱敏的值失败", setRedactAllow);
+  const [importing, setImporting] = useState(false);
 
   return (
     <>
@@ -23,19 +32,11 @@ export function PrivacySection({ s }: { s: SettingsState }) {
         </SettingRow>
       </SettingsSection>
 
+      <LocalModel s={s} />
+
       <SettingsSection title="自定义词">
         <SettingRow label="词语" htmlFor="words" sub="每行一个，出现时以占位符发送；离开输入框时保存" className="items-start">
-          <Textarea
-            id="words"
-            key={words}
-            className="min-h-24 w-72 max-w-full font-mono"
-            defaultValue={words}
-            onBlur={(e) => {
-              const next = e.target.value.split("\n").map((w) => w.trim()).filter(Boolean);
-              if (next.join("\n") !== words) save("redactWords", next);
-            }}
-            spellCheck={false}
-          />
+          <LinesField id="words" value={s.redactWords} onCommit={(v) => save("redactWords", v)} />
         </SettingRow>
         <SettingRow label="不区分大小写">
           <ToggleField label="不区分大小写" checked={s.redactWordsAnyCase} onChange={(v) => save("redactWordsAnyCase", v)} />
@@ -46,6 +47,19 @@ export function PrivacySection({ s }: { s: SettingsState }) {
       </SettingsSection>
 
       <MaskingRules rules={s.redactRules ?? []} />
+
+      <MaskActions s={s} />
+
+      <SettingsSection title="例外与迁移">
+        <SettingRow label="从不脱敏" htmlFor="allow" sub="每行一个值，整段相同即按原样发送，不分大小写，如团队邮箱、测试密钥" className="items-start">
+          <LinesField id="allow" value={s.redactAllow} onCommit={(v) => allow.mutate(v)} />
+        </SettingRow>
+        <SettingRow label="全部脱敏设置" sub="复制到另一个 magpie 导入，两边按同样的设置脱敏">
+          <CopyButton text={s.maskingSet} label="复制全部脱敏设置">复制</CopyButton>
+          <Button variant="ghost" onClick={() => setImporting(true)}>导入…</Button>
+        </SettingRow>
+      </SettingsSection>
+      <ImportMaskingDialog open={importing} onOpenChange={setImporting} onImport={importMasking} />
     </>
   );
 }

@@ -1,4 +1,4 @@
 export { SettingRow, SettingsSection } from "./settings-form";
-export { ChoiceField, NumberField, TextField, ToggleField } from "./fields";
+export { ChoiceField, LinesField, NumberField, TextField, ToggleField } from "./fields";
 export type { Choice } from "./fields";
 export { modelChoices } from "./model-choices";

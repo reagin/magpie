@@ -1,12 +1,13 @@
-import type { SettingsState } from "@/api/settings.api";
-import { ChoiceField, modelChoices, SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
-import { useSettingSave } from "@/hooks/use-settings";
+import { setDisabledModels, type SettingsState } from "@/api/settings.api";
+import { ChoiceField, LinesField, modelChoices, SettingRow, SettingsSection, ToggleField } from "@/components/settings-form";
+import { useSettingSave, useSettingsChange } from "@/hooks/use-settings";
 
-// the models magpie turns speech with, and what its replies say; web
-// search, images, videos and image recognition are the MCP page's
-// built-in tools
+// the models magpie turns speech with, what its replies say, and where a
+// request goes when its own way fails; web search, images, videos and
+// image recognition are the MCP page's built-in tools
 export function ModelsSection({ s }: { s: SettingsState }) {
   const save = useSettingSave();
+  const disabled = useSettingsChange<string[]>("保存停用的模型失败", setDisabledModels);
   return (
     <>
       <SettingsSection title="语音">
@@ -27,6 +28,34 @@ export function ModelsSection({ s }: { s: SettingsState }) {
         </SettingRow>
         <SettingRow label="循环检测" hint="回复反复输出同一段内容时结束它">
           <ToggleField label="循环检测" checked={!s.noLoopGuard} onChange={(v) => save("noLoopGuard", !v)} />
+        </SettingRow>
+      </SettingsSection>
+
+      <SettingsSection title="路由">
+        <SettingRow label="备用模型" htmlFor="fallback" sub="所有供应商共用，排在各自的备用之后；每行一个 provider/model 或 group/路由组" className="items-start">
+          <LinesField id="fallback" value={s.fallback} onCommit={(v) => save("fallback", v)} placeholder="deepseek/deepseek-v4" />
+        </SettingRow>
+        <SettingRow label="被拒答后再问" hint="供应商的安全过滤在回答前拒绝时，再换几个账号或路由组成员去问；不再问则把拒答直接交回客户端">
+          <ChoiceField
+            label="被拒答后再问"
+            value={s.refusalRetries == null ? "all" : String(s.refusalRetries)}
+            onChange={(v) => save("refusalRetries", v === "all" ? null : Number(v))}
+            choices={[{ value: "0", label: "不再问" }, { value: "1", label: "1 次" }, { value: "2", label: "2 次" }, { value: "3", label: "3 次" }, { value: "all", label: "全部" }]}
+          />
+        </SettingRow>
+        <SettingRow label="告诉客户端的最长等待" hint="所有账号都因限额休息时，告诉客户端多久后再试；短一些，自带备用模型的客户端能更快换过去。账号休息的时长不变">
+          <ChoiceField
+            label="告诉客户端的最长等待"
+            value={s.retryAfterCap == null ? "" : String(s.retryAfterCap)}
+            onChange={(v) => save("retryAfterCap", v ? Number(v) : null)}
+            choices={[{ value: "60", label: "1 分钟" }, { value: "300", label: "5 分钟" }, { value: "900", label: "15 分钟" }, { value: "", label: "不限制" }]}
+          />
+        </SettingRow>
+        <SettingRow label="意图判断超时" hint="路由组的意图判断模型判断这一轮属于哪种意图可用的时间，超过则不等它直接发出">
+          <ChoiceField label="意图判断超时" value={String(s.classifyTimeout || 15)} onChange={(v) => save("classifyTimeout", Number(v))} choices={[8, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} 秒` }))} />
+        </SettingRow>
+        <SettingRow label="停用的模型" htmlFor="disabled-models" sub="每行一个模型 ID 或通配符，如 openai/gpt-4*；经过网关的请求一律拒绝，也不再列出" className="items-start">
+          <LinesField id="disabled-models" value={s.disabledModels} onCommit={(v) => disabled.mutate(v)} placeholder="openai/gpt-4*" />
         </SettingRow>
       </SettingsSection>
     </>

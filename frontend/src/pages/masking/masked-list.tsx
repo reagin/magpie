@@ -2,7 +2,8 @@ import type { Count, MaskRecord, Seen } from "@/api/masking.api";
 import { Tag } from "@/components/list";
 import { cn } from "cn";
 import { formatInt } from "@/utils/format";
-import { byName, kindName, shapeOf, toneOf } from "./kinds";
+import { kindName } from "@/utils/mask-kinds";
+import { byName, shapeOf, toneOf } from "./kinds";
 import { ValueMenu } from "./value-menu";
 
 const sameDay = (t: string) => new Date(t).toDateString() === new Date().toDateString();

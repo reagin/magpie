@@ -1,11 +1,12 @@
 import type { ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChartNoAxesColumn, Cpu, Gauge, Globe, Info, Palette, Shield } from "lucide-react";
+import { Activity, ChartNoAxesColumn, Cpu, Gauge, Globe, Info, Palette, Shield } from "lucide-react";
 import type { SettingsState } from "@/api/settings.api";
 import { AboutSection } from "./about-section";
 import { AppearanceSection } from "./appearance-section";
 import { ModelsSection } from "./models-section";
 import { NetworkSection } from "./network-section";
+import { ObservabilitySection } from "./observability-section";
 import { PrivacySection } from "./privacy-section";
 import { QuotaSection } from "./quota-section";
 import { UsageSection } from "./usage-section";
@@ -22,6 +23,7 @@ export const settingsGroups: { label: string; sections: Section[] }[] = [
       { id: "privacy", label: "隐私", icon: Shield, Body: PrivacySection },
       { id: "quota", label: "额度", icon: Gauge, Body: QuotaSection },
       { id: "network", label: "网络", icon: Globe, Body: NetworkSection },
+      { id: "observability", label: "可观测性", icon: Activity, Body: ObservabilitySection },
     ],
   },
   {

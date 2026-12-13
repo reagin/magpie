@@ -5,7 +5,8 @@ import { Segmented } from "@/components/segmented";
 import { chartTones, StackChart, type ChartBucket } from "@/components/stack-chart";
 import { cn } from "cn";
 import { formatInt, formatPct } from "@/utils/format";
-import { kindName, toneOf } from "./kinds";
+import { kindName } from "@/utils/mask-kinds";
+import { toneOf } from "./kinds";
 
 type Rank = "kinds" | "agents" | "providers";
 const date = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric" });

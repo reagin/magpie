@@ -3,6 +3,7 @@ import { Segmented } from "@/components/segmented";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "cn";
 
 // A typed value is saved when the field is left or Enter is pressed, and
@@ -57,6 +58,28 @@ export function NumberField({ id, value, onCommit, unit, min = 0, max, empty, la
       />
       {unit && <span className="text-xs text-muted-foreground">{unit}</span>}
     </span>
+  );
+}
+
+// LinesField is a list typed one item a line, saved whole when the field
+// is left and only when it changed; blank lines and spaces around an item
+// are dropped.
+export function LinesField({ id, value, onCommit, placeholder, label, className }: { id?: string; value: string[] | undefined; onCommit: (v: string[]) => void; placeholder?: string; label?: string; className?: string }) {
+  const text = (value ?? []).join("\n");
+  return (
+    <Textarea
+      id={id}
+      key={text}
+      aria-label={label}
+      className={cn("min-h-24 w-72 max-w-full font-mono", className)}
+      defaultValue={text}
+      placeholder={placeholder}
+      onBlur={(e) => {
+        const next = e.target.value.split("\n").map((w) => w.trim()).filter(Boolean);
+        if (next.join("\n") !== text) onCommit(next);
+      }}
+      spellCheck={false}
+    />
   );
 }
 

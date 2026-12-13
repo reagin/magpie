@@ -13,6 +13,7 @@ const builtin = { section: "", page: "MCP", group: "内置工具", href: "/mcp" 
 const privacy = { section: "privacy", page: "隐私" };
 const quota = { section: "quota", page: "额度" };
 const network = { section: "network", page: "网络" };
+const observability = { section: "observability", page: "可观测性", group: "OTLP 导出" };
 const usage = { section: "usage", page: "用量" };
 const appearance = { section: "appearance", page: "外观" };
 const about = { section: "about", page: "关于" };
@@ -51,6 +52,21 @@ export const settingsIndex: Found[] = [
   { ...privacy, group: "自定义词", label: "词语", words: "脱敏 words" },
   { ...privacy, group: "自定义词", label: "不区分大小写", words: "case" },
   { ...privacy, group: "自定义词", label: "只匹配完整的词", words: "whole word" },
+  { ...privacy, group: "本地模型", label: "用本地模型查找", words: "脱敏 模型 姓名 地址 阈值 置信度 下载 astrlink guard privacy filter pii model threshold" },
+  { ...privacy, group: "发现敏感值时", label: "API 密钥", words: "脱敏 提醒 拦截 处理方式 warn block action", when: (s) => s.redact },
+  { ...privacy, group: "例外与迁移", label: "从不脱敏", words: "脱敏 例外 白名单 allow" },
+  { ...privacy, group: "例外与迁移", label: "全部脱敏设置", words: "脱敏 导入 导出 复制 import export" },
+  { ...models, group: "路由", label: "备用模型", words: "fallback 回退 兜底" },
+  { ...models, group: "路由", label: "被拒答后再问", words: "refusal 拒绝 重试 retry" },
+  { ...models, group: "路由", label: "告诉客户端的最长等待", words: "retry-after 等待 限额 限流 rate limit" },
+  { ...models, group: "路由", label: "意图判断超时", words: "路由组 classify timeout 意图" },
+  { ...models, group: "路由", label: "停用的模型", words: "禁用 disable block 模型" },
+  { ...network, label: "不带供应商的模型 ID", words: "bare model id 模型列表 models" },
+  { ...observability, label: "导出链路", words: "otel otlp trace 链路 langfuse jaeger tempo" },
+  { ...observability, label: "采集服务地址", words: "otel otlp endpoint collector" },
+  { ...observability, label: "请求头", words: "otel otlp headers authorization" },
+  { ...observability, label: "导出指标", words: "otel metrics 指标" },
+  { ...observability, label: "链路内容", words: "otel body content 内容" },
 ];
 
 // findSettings is the rows shown now whose name, group, section or words

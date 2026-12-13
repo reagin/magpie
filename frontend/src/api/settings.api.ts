@@ -6,6 +6,10 @@ export type SearchAPI = { vendor: string; name: string; url?: string; ready: boo
 export type SearchVendor = { id: string; name: string; keysURL?: string; needURL?: boolean; keyOptional?: boolean };
 export type SearchChoice = { id: string; name: string; icon?: string; models: ModelRef[] };
 export type RedactRule = { kind: string; prefix?: string; regex?: string };
+// what is done with a value of a kind found other than masking it
+export type MaskAction = "warn" | "block";
+// OTel is the export of the gateway's traces to an OTLP/HTTP collector
+export type OTel = { enabled?: boolean; endpoint?: string; headers?: Record<string, string>; metrics?: boolean; bodies?: boolean; bodiesWhole?: boolean };
 
 // The settings as the page reads them (admin/api settingsJSON): the saved
 // values, every secret left out, and the choices their rows offer.
@@ -42,7 +46,21 @@ export type SettingsState = {
   groupSink: boolean;
   groupFirstToken: number;
   groupPatience: number;
+  // where every provider's requests go once its own fallbacks can't take
+  // them, models and routing groups in order
   fallback?: string[];
+  // more askings of a request the vendor refused, unset for every one left
+  refusalRetries?: number | null;
+  // the longest wait an agent is told, in seconds; unset for the vendor's
+  retryAfterCap?: number | null;
+  // seconds a routing group's classifier is given, 0 for the default (15)
+  classifyTimeout?: number;
+  // models refused on every path through magpie, each an id or a glob
+  disabledModels?: string[];
+  // /v1/models lists each model by its own id too, or by it alone
+  bareModelIDs?: boolean;
+  bareModelIDsOnly?: boolean;
+  otel?: OTel;
 
   redact: boolean;
   redactPersonal: boolean;
@@ -51,6 +69,10 @@ export type SettingsState = {
   redactWordsAnyCase: boolean;
   redactWordsWhole: boolean;
   redactRules?: RedactRule[];
+  redactActions?: Record<string, MaskAction>;
+  redactAllow?: string[];
+  // every masking setting as one text, to import into another magpie
+  maskingSet: string;
 
   vision: string;
   visionAuto?: string;
@@ -116,6 +138,27 @@ export function setQuotaEvery(every: number) {
 
 export function setRedactRules(rules: RedactRule[]) {
   return post<SettingsState>("settings/redact-rules", { rules });
+}
+
+export function setRedactActions(actions: Record<string, MaskAction>) {
+  return post<SettingsState>("settings/redact-actions", { actions });
+}
+
+export function setRedactAllow(allow: string[]) {
+  return post<SettingsState>("settings/redact-allow", { allow });
+}
+
+// importMasking takes every masking setting from another magpie's text
+export function importMasking(text: string) {
+  return post<SettingsState>("masking/import", { text });
+}
+
+export function setDisabledModels(models: string[]) {
+  return post<SettingsState>("settings/disabled-models", { models });
+}
+
+export function setBareIDs(on: boolean, only: boolean) {
+  return post<SettingsState>("settings/bare-ids", { on, only });
 }
 
 export function changeSearchAPI(change: { vendor: string; key?: string; url?: string; remove?: boolean; on?: boolean }) {

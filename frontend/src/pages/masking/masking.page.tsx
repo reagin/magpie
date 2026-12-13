@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSettings, useSettingsChange } from "@/hooks/use-settings";
 import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { formatInt } from "@/utils/format";
-import { secretKinds } from "./kinds";
+import { secretKinds } from "@/utils/mask-kinds";
 import { RecordRows, ValueRows } from "./masked-list";
 import { MaskingFigures, MaskingTrend } from "./masking-overview";
 import { PreviewDialog } from "./preview-dialog";

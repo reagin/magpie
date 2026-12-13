@@ -6,7 +6,8 @@ import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "cn";
-import { byName, kindName, shapeOf } from "./kinds";
+import { kindName } from "@/utils/mask-kinds";
+import { byName, shapeOf } from "./kinds";
 
 const action: Record<string, string> = { warn: "按原样发出并提醒", block: "拦下请求" };
 

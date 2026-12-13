@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "cn";
 import { formatInt } from "@/utils/format";
 import { routeHref } from "@/utils/links";
-import { byName, kindName, shapeOf, toneOf } from "./kinds";
+import { kindName } from "@/utils/mask-kinds";
+import { byName, shapeOf, toneOf } from "./kinds";
 import { ValueMenu } from "./value-menu";
 
 type Part = "values" | "sent";

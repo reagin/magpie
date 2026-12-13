@@ -40,7 +40,7 @@ export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirt
     motion?.attach(el);
     if (el) setTop((t) => t ?? Math.max(edge, Math.round((window.innerHeight - el.offsetHeight) / 2)));
   }, [edge, motion]);
-  // placed: it grows out of what opened it, where it will rest
+  // placed: the mist gathers into it where it will rest
   useLayoutEffect(() => {
     if (top !== null) motion?.ready();
   }, [top, motion]);

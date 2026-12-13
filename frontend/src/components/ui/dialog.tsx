@@ -6,7 +6,8 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { Button } from "@/components/ui/button"
 import { MotionRoot, useDialogMotion } from "@/components/dialog-motion"
 
-// Dialog grows out of what opened it and folds back into it (dialog-motion)
+// Dialog condenses out of mist as it opens and breaks back into it as it
+// closes (dialog-motion)
 function Dialog({
   open,
   onOpenChange,
@@ -81,7 +82,7 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   const motion = useDialogMotion()
-  // centred as soon as it is in the page, so it grows there at once
+  // centred as soon as it is in the page, so the mist gathers there at once
   const box = React.useMemo(
     () =>
       both<HTMLDivElement>((el) => {

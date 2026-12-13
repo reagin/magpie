@@ -66,6 +66,8 @@
   --shadow-popover: 0 16px 44px rgba(20, 22, 30, 0.16), 0 2px 8px rgba(20, 22, 30, 0.06), 0 0 0 0.5px rgba(20, 22, 30, 0.1);
   --shadow-modal: 0 0 0 1px var(--border), 0 24px 60px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.12);
   --overlay: rgba(0, 0, 0, 0.28);
+  /* the mist a dialog condenses out of and breaks back into (dialog-motion) */
+  --mist: #ffffff;
 }
 
 .dark {
@@ -110,6 +112,7 @@
   --shadow-popover: 0 16px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --shadow-modal: 0 0 0 1px var(--border), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
   --overlay: rgba(0, 0, 0, 0.5);
+  --mist: #4a4a52;
 }
 
 @theme inline {
@@ -162,6 +165,7 @@
   --color-pill: var(--pill);
   --color-pill-hover: var(--pill-hover);
   --color-overlay: var(--overlay);
+  --color-mist: var(--mist);
   --color-thumb: var(--thumb);
   --color-border: var(--border);
   --color-hairline: var(--hairline);

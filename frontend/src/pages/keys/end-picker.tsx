@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { edSelect } from "@/components/editor-dialog";
 import { MonthGrid } from "@/components/month-grid";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -62,13 +63,9 @@ export function EndPicker({ value, onChange, id }: { value: string; onChange: (e
   return (
     <Popover open={open} onOpenChange={openWith}>
       <PopoverTrigger asChild>
-        <button
-          id={id}
-          type="button"
-          className="flex h-[27px] w-fit max-w-full cursor-pointer items-center gap-1 rounded-md bg-pill pr-1.5 pl-[9px] text-xs whitespace-nowrap text-text-secondary transition-colors outline-none hover:bg-pill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-11"
-        >
+        <button id={id} type="button" className={edSelect}>
           <span className={cn("truncate tabular-nums", past && "text-warning")}>{text}</span>
-          <ChevronDown className="size-3 shrink-0 opacity-70" />
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-auto gap-0 p-0 max-sm:flex-col">

@@ -66,7 +66,13 @@ export function draftOf(l: KeyLimit, at?: number): LimitDraft {
   };
 }
 
-export const blankLimit = (): LimitDraft => ({ period: "month", n: "", cost: "", tokens: "", rest: {} });
+// a new limit, in the first window none of the others counts in: a month,
+// then a day, a week, five hours, a week of days, all time
+export function blankLimit(others: LimitDraft[] = []): LimitDraft {
+  const taken = (p: Period, n = "") => others.some((l) => l.period === p && (l.n || "") === n);
+  const [period, n] = ([["month"], ["day"], ["week"], ["hours", "5"], ["days", "7"], ["total"]] as [Period, string?][]).find(([p, n]) => !taken(p, n)) ?? ["month"];
+  return { period, n: n ?? "", cost: "", tokens: "", rest: {} };
+}
 
 // a draft whose words went wrong: the field to mark, and why
 export type LimitFault = { field: string; message: string };

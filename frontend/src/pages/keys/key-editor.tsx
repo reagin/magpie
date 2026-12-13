@@ -4,7 +4,7 @@ import { KeyRound, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { changeGatewayKey, gatewayKeysKey, limitsOf, type GatewayKey, type KeyUse } from "@/api/caller-keys.api";
 import { MotionRoot } from "@/components/dialog-motion";
-import { EdInput, EditorShell, Field, TextButton, Tick } from "@/components/editor-dialog";
+import { EdInput, EditorShell, Field, TextButton, Tick, edSelect } from "@/components/editor-dialog";
 import { Tag } from "@/components/list";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -53,7 +53,7 @@ function Used({ u, onReset }: { u: KeyUse; onReset: () => void }) {
   // a total never starts again by itself (its reset is a century off)
   const resets = u.period === "total" ? "不会自动重置" : `${at.format(new Date(u.reset))} 重置`;
   return (
-    <div className="flex min-h-[23px] min-w-0 items-center gap-2 text-[11px] text-text-secondary">
+    <div className="flex min-h-[23px] min-w-0 items-center gap-2 pl-0.5 text-[11px] text-text-secondary">
       <span className="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-foreground/[.07]" aria-hidden>
         <i className={cn("block h-full rounded-full", tone === "bad" ? "bg-destructive" : tone === "warn" ? "bg-warning" : "bg-chart-1")} style={{ width: `${share * 100}%` }} />
       </span>
@@ -64,25 +64,28 @@ function Used({ u, onReset }: { u: KeyUse; onReset: () => void }) {
   );
 }
 
-// LimitsField is a key's limits, each its window and its caps, in US
-// dollars and tokens: each holds the key on its own, and a request goes
-// only while every one has something left.
+// LimitsField is a key's limits in a list of their own, each its window
+// and its caps, in US dollars and tokens: each holds the key on its own,
+// and a request goes only while every one has something left. Its foot
+// adds one, and says whether tokens count the cache's reads.
 function LimitsField({ d, set, k, onReset }: { d: Draft; set: (c: Partial<Draft>) => void; k?: GatewayKey; onReset: (index: number) => void }) {
   const kept = k ? limitsOf(k) : [];
   const change = (i: number, c: Partial<LimitDraft>) => set({ limits: d.limits.map((l, j) => (j === i ? { ...l, ...c } : l)) });
   const hasTokens = d.limits.some((l) => l.tokens.trim());
+  const more = d.limits.length < maxLimits;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
+      {!d.limits.length && <p className="flex min-h-[37px] items-center px-[11px] text-xs text-muted-foreground">不限额，这个密钥的用量不受限制</p>}
       {d.limits.map((l, i) => {
         const was = l.at !== undefined ? kept[l.at] : undefined;
         // what it has used shows while it counts in the window it was kept with
         const use = was && was.period === l.period && String(was.hours ?? was.days ?? "") === (l.period === "hours" || l.period === "days" ? l.n : "") ? k?.usedAll?.[l.at!] : undefined;
         const choices = l.period === "account" ? [{ value: "account" as Period, label: "随账号窗口" }] : periodChoices;
         return (
-          <div key={i} className="flex flex-col gap-1">
+          <div key={i} className="flex flex-col gap-1 p-[5px] [&+&]:border-t [&+&]:border-hairline">
             <div className="flex flex-wrap items-center gap-1.5">
               <Select value={l.period} onValueChange={(v) => change(i, { period: v as Period, n: v === "hours" ? l.n || "5" : v === "days" ? l.n || "7" : "" })} disabled={l.period === "account"}>
-                <SelectTrigger aria-label={`第 ${i + 1} 条限额的周期`} className="w-[108px] data-[size=default]:h-[27px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={`第 ${i + 1} 条限额的周期`} className={cn(edSelect, "w-[112px] shrink-0 hover:bg-card hover:text-foreground focus-visible:ring-0 data-[size=default]:h-[27px] pointer-coarse:data-[size=default]:h-[27px] [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:text-muted-foreground [&_svg]:opacity-100")}><SelectValue /></SelectTrigger>
                 <SelectContent>{choices.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
               </Select>
               {(l.period === "hours" || l.period === "days") && (
@@ -95,7 +98,7 @@ function LimitsField({ d, set, k, onReset }: { d: Draft; set: (c: Partial<Draft>
               </TextButton>
             </div>
             {(l.rest.account || l.rest.models?.length) && (
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1 pl-0.5">
                 {l.rest.account && <Tag className="h-4">随 {l.rest.account} 的 {l.rest.accountWindow} 窗口{l.rest.usedPct ? `，用到 ${l.rest.usedPct}% 停` : ""}</Tag>}
                 {!!l.rest.models?.length && <Tag className="h-4"><span title={l.rest.models.join("\n")}>只计 {l.rest.models.length} 个模型</span></Tag>}
               </div>
@@ -104,15 +107,16 @@ function LimitsField({ d, set, k, onReset }: { d: Draft; set: (c: Partial<Draft>
           </div>
         );
       })}
-      <div className="flex min-h-[23px] flex-wrap items-center gap-x-3 gap-y-1">
-        {d.limits.length < maxLimits && (
-          <TextButton className="-ml-[7px]" onClick={() => set({ limits: [...d.limits, blankLimit()] })}>
-            <Plus className="size-3.5" />添加限额
-          </TextButton>
-        )}
-        {!d.limits.length && <span className="text-xs text-muted-foreground">不限额</span>}
-        {hasTokens && <Tick checked={d.cacheReads} onChange={(cacheReads) => set({ cacheReads })}>Token 计入缓存读取</Tick>}
-      </div>
+      {(more || hasTokens) && (
+        <div className="flex min-h-[31px] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hairline py-1 pr-[11px] pl-1">
+          {more ? (
+            <TextButton onClick={() => set({ limits: [...d.limits, blankLimit(d.limits)] })}>
+              <Plus className="size-3.5" />添加限额
+            </TextButton>
+          ) : <span />}
+          {hasTokens && <Tick checked={d.cacheReads} onChange={(cacheReads) => set({ cacheReads })}>Token 计入缓存读取</Tick>}
+        </div>
+      )}
     </div>
   );
 }
@@ -196,6 +200,7 @@ function Editor({ k, onClose, onAdded, onRemove }: Props) {
     <EditorShell
       icon={<KeyRound className="size-[18px] shrink-0 text-muted-foreground" />}
       title={adding ? "添加网关密钥" : k.name || "未命名"}
+      narrow
       headEnd={
         k && (
           <Switch
@@ -224,14 +229,14 @@ function Editor({ k, onClose, onAdded, onRemove }: Props) {
       <Field label="名称" htmlFor="key-name">
         <EdInput id="key-name" data-field="name" autoFocus={adding} value={d.name} placeholder="例如：小王的 Claude Code" onChange={(e) => set({ name: e.target.value })} />
       </Field>
-      <Field label="限额" hint="每条限额各自计算，任何一条用完都会暂停这个密钥，直到它的周期重新开始。费用按用量页的价格估算，单位美元">
+      <Field label="限额" labelClassName="pt-[11px]" hint="每条限额各自计算，任何一条用完都会暂停这个密钥，直到它的周期重新开始。费用按用量页的价格估算，单位美元">
         <LimitsField d={d} set={set} k={k} onReset={reset} />
       </Field>
       <Field label="到期" hint="到期后密钥停用，仍留在列表里，改到更晚的日期即可继续使用">
         <EndPicker value={d.end} onChange={(end) => { set({ end }); typed(); }} />
       </Field>
       <Field label="同时请求" htmlFor="at-once" hint="这个密钥同一时间最多发出几个请求，多出的排队依次发出">
-        <UnitInput id="at-once" data-field="at-once" inputMode="numeric" unit="个" placeholder="不限" className="w-[104px]" value={d.at} onChange={(e) => set({ at: e.target.value })} />
+        <UnitInput id="at-once" data-field="at-once" inputMode="numeric" unit="个" placeholder="不限" value={d.at} onChange={(e) => set({ at: e.target.value })} />
       </Field>
     </EditorShell>
   );

@@ -10,6 +10,11 @@ import { cn } from "cn";
 export const edInput =
   "h-[27px] w-full min-w-0 rounded-[7px] border border-border bg-card px-[9px] text-[12.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-primary aria-invalid:border-destructive pointer-coarse:text-[16px]";
 
+// a select's trigger among the fields: drawn as they are, its value at the
+// start and its chevron at the end
+export const edSelect =
+  "flex h-[27px] w-full min-w-0 cursor-pointer items-center justify-between gap-1 rounded-[7px] border border-border bg-card px-[9px] text-[12.5px] text-foreground outline-none transition-colors hover:border-border-strong focus-visible:border-primary pointer-coarse:text-[16px]";
+
 export const EdInput = forwardRef<HTMLInputElement, ComponentProps<"input">>(function EdInput({ className, ...props }, ref) {
   return <input ref={ref} spellCheck={false} autoComplete="off" className={cn(edInput, className)} {...props} />;
 });
@@ -28,7 +33,9 @@ const TALL = 96;
 // card under the field, over the page, so no row moves. A touch screen
 // keeps it under the field. A hint marked keep (a state, an id to type
 // by) stays in sight everywhere.
-export function Field({ label, hint, keep, children, className, htmlFor }: { label: ReactNode; hint?: ReactNode; keep?: boolean; children: ReactNode; className?: string; htmlFor?: string }) {
+// labelClassName moves the label down to the first line of a control
+// that sits inside a box of its own.
+export function Field({ label, hint, keep, children, className, labelClassName, htmlFor }: { label: ReactNode; hint?: ReactNode; keep?: boolean; children: ReactNode; className?: string; labelClassName?: string; htmlFor?: string }) {
   const id = useId();
   const ctl = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
@@ -81,7 +88,7 @@ export function Field({ label, hint, keep, children, className, htmlFor }: { lab
 
   return (
     <>
-      <label htmlFor={htmlFor} onPointerEnter={enter} onPointerLeave={leave} className="pt-[5px] text-right text-xs leading-[17px] whitespace-nowrap text-text-secondary max-sm:-mb-1.5 max-sm:pt-0 max-sm:text-left">
+      <label htmlFor={htmlFor} onPointerEnter={enter} onPointerLeave={leave} className={cn("pt-[5px] text-right text-xs leading-[17px] whitespace-nowrap text-text-secondary max-sm:-mb-1.5 max-sm:pt-0 max-sm:text-left", labelClassName)}>
         {label}
       </label>
       <div ref={ctl} role="group" aria-describedby={hint ? id : undefined} onPointerEnter={enter} onPointerLeave={leave} onPointerDown={hide} onFocus={focus} onBlur={hide} className={cn("min-w-0", className)}>

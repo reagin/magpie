@@ -10,14 +10,15 @@ import { useProviderChange } from "../use-providers";
 import { AccountsField } from "./accounts-field";
 import { AdvancedSection, EndpointsSection, advancedFields, advancedSet, endpointsSet } from "./advanced-section";
 import { BaseUrlField } from "./base-url-field";
-import { EditorShell, KeyInput, hostOf } from "./editor-shell";
+import { ProviderIcon } from "@/components/provider-icon";
+import { KeyInput, hostOf } from "./key-input";
 import { draftOf, same, saveBody, servedIds, type Draft, type EditorProvider } from "./draft";
 import { IconField } from "./icon-field";
 import { KeysField } from "./keys-field";
 import { MediaFields } from "./media-fields";
 import { ModelsField } from "./models-field";
 import { NewModelsField } from "./new-models-field";
-import { EdInput, Field, TextButton } from "./parts";
+import { EdInput, EditorShell, Field, TextButton } from "@/components/editor-dialog";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
@@ -125,10 +126,10 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
 
   return (
     <EditorShell
-      icon={draft.icon || p.icon || "generic"}
+      icon={<ProviderIcon name={draft.icon || p.icon || "generic"} className="size-5 shrink-0" />}
       title={fresh ? "自定义供应商" : copy ? `添加 ${draft.name || "供应商"}` : draft.name || p.name}
       site={fresh ? "" : p.website || site}
-      siteText={site ? hostOf(site) : ""}
+      siteText={hostOf(site || p.website || "")}
       headEnd={
         !adding && (
           <Switch

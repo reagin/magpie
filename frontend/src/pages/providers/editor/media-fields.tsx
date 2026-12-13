@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { kindOf, type Draft, type EditorProvider } from "./draft";
 import { KindMenu, KindTag } from "./model-kind";
 import { chip } from "./models-field";
-import { ActionButton, EdInput, Field } from "./parts";
+import { ActionButton, EdInput, Field } from "@/components/editor-dialog";
 
 type HiddenKey = "hiddenDrawers" | "hiddenVideomakers" | "hiddenApiModels";
 

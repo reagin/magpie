@@ -6,7 +6,7 @@ import { Segmented } from "@/components/segmented";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "cn";
 import { several, type Draft, type EditorProvider, type ProxyMode } from "./draft";
-import { ActionButton, AdvHead, EdInput, EdTextarea, Field, Fold, Pill, TextButton, Tick } from "./parts";
+import { ActionButton, AdvHead, EdInput, EdTextarea, Field, Fold, Pill, TextButton, Tick } from "@/components/editor-dialog";
 import { routings } from "@/constants/routings";
 
 type Set = (d: Partial<Draft>) => void;

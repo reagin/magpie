@@ -11,7 +11,7 @@ import { cn } from "cn";
 import { said, took } from "./base-url-field";
 import { asTyped, chosenIds, dashedIds, kindOf, listsFree, servedIds, servesMode, type Draft, type EditorProvider, type Serves } from "./draft";
 import { KindMenu, KindTag } from "./model-kind";
-import { ActionButton, EdInput, Hint, Tick } from "./parts";
+import { ActionButton, EdInput, Hint, Tick } from "@/components/editor-dialog";
 
 type Model = Provider["models"][number] & { best?: boolean; noAPI?: boolean; free?: boolean | string; zero?: boolean; disabled?: string };
 type Tested = { ok: boolean; ms?: number; status?: number; error?: string; protocol?: string; queued?: string } | null;

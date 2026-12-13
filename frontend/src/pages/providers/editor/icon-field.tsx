@@ -4,7 +4,7 @@ import { post } from "@/api/client";
 import { ProviderIcon } from "@/components/provider-icon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "cn";
-import { EdInput, TextButton } from "./parts";
+import { EdInput, TextButton } from "@/components/editor-dialog";
 
 // Icons no preset uses, there to be picked for a provider of one's own,
 // with the presets' own (the window's providericons.js)

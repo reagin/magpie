@@ -2,21 +2,11 @@ import { useCallback, useLayoutEffect, useState, type ReactNode, type Ref } from
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDialogMotion } from "@/components/dialog-motion";
-import { ProviderIcon } from "@/components/provider-icon";
 import { cn } from "cn";
-import { EdInput, TextButton } from "./parts";
-
-// hostOf: a site's host for the header's link
-export function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "";
-  }
-}
 
 type Props = {
-  icon: string;
+  // what the head starts with, a 20px mark
+  icon: ReactNode;
   title: string;
   // the site the header links to, and what it says
   site?: string;
@@ -35,10 +25,11 @@ type Props = {
   foot: (leave: (then: () => void) => void) => ReactNode;
 };
 
-// EditorShell is the dialog a provider is edited or added in, as magpie's
-// own window draws it: a head with its icon, name and site, the fields in
-// a grid of their own that scrolls, and the bar at its foot. It opens
-// centred, then holds its top while what it holds grows or shrinks.
+// EditorShell is the dialog an object is edited or added in, as magpie's
+// own window draws its provider editor: a head with its icon, name and
+// site, the fields in a grid of their own that scrolls, and the bar at
+// its foot. It opens centred, then holds its top while what it holds
+// grows or shrinks.
 export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirty, discardName, onClose, bodyRef, onBodyInput, children, foot }: Props) {
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [top, setTop] = useState<number | null>(null);
@@ -75,12 +66,12 @@ export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirt
           )}
         >
           <div className="flex h-12 shrink-0 items-center gap-2 border-b border-hairline px-[18px]">
-            <ProviderIcon name={icon || "generic"} className="size-5 shrink-0" />
+            {icon}
             <DialogPrimitive.Title className="min-w-0 truncate text-sm font-semibold">{title}</DialogPrimitive.Title>
             <span className="flex-1" />
             {site && (
               <a href={site} target="_blank" rel="noreferrer" className="shrink-0 truncate text-xs text-primary outline-none hover:underline focus-visible:underline max-sm:hidden" title={site}>
-                {siteText || hostOf(site)} ↗
+                {siteText || site} ↗
               </a>
             )}
             {headEnd}
@@ -104,25 +95,5 @@ export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirt
         }}
       />
     </>
-  );
-}
-
-// KeyInput is a key's box, its Show, and what follows them (Get a key)
-export function KeyInput({ value, onChange, placeholder, autoFocus, field, children }: { value: string; onChange: (v: string) => void; placeholder: string; autoFocus?: boolean; field?: string; children?: ReactNode }) {
-  const [shown, setShown] = useState(false);
-  return (
-    <div className="flex items-center gap-2">
-      <EdInput
-        data-field={field}
-        autoFocus={autoFocus}
-        type={shown ? "text" : "password"}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="font-mono text-[12px] placeholder:font-sans"
-      />
-      <TextButton aria-pressed={shown} onClick={() => setShown((s) => !s)}>{shown ? "隐藏" : "显示"}</TextButton>
-      {children}
-    </div>
   );
 }

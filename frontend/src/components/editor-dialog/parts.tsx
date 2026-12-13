@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
 
-// The editor's own small parts, sized as magpie's window draws its
+// The edit dialog's own small parts, sized as magpie's window draws its
 // provider editor: 12px labels right-aligned in a column of their own,
 // 27px fields, 11px hints under them.
 

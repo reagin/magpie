@@ -6,8 +6,9 @@ import { providersKey, type Preset, type ProvidersState } from "@/api/providers.
 import { MotionRoot } from "@/components/dialog-motion";
 import { Segmented } from "@/components/segmented";
 import { cn } from "cn";
-import { EditorShell, KeyInput } from "./editor-shell";
-import { EdInput, Field, TextButton } from "./parts";
+import { ProviderIcon } from "@/components/provider-icon";
+import { KeyInput, hostOf } from "./key-input";
+import { EdInput, EditorShell, Field, TextButton } from "@/components/editor-dialog";
 
 // the names magpie's presets give their regions and plans, in Chinese
 const regionNames: Record<string, string> = {
@@ -128,9 +129,10 @@ function Adder({ preset: pr, pair, keyText, setKeyText, onPreset, onClose, onAdd
 
   return (
     <EditorShell
-      icon={pr.icon}
+      icon={<ProviderIcon name={pr.icon || "generic"} className="size-5 shrink-0" />}
       title={pr.name}
       site={site}
+      siteText={hostOf(site)}
       narrow
       dirty={dirty}
       discardName={pr.name}

@@ -3,7 +3,7 @@ import { post } from "@/api/client";
 import { cn } from "cn";
 import { asTyped, typedIds, type Draft } from "./draft";
 import { chip } from "./models-field";
-import { ActionButton, EdInput, TextButton } from "./parts";
+import { ActionButton, EdInput, TextButton } from "@/components/editor-dialog";
 
 type Listed = { id: string; name?: string };
 

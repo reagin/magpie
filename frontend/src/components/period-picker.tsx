@@ -5,6 +5,7 @@ import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { periodItems, rangeOf } from "@/hooks/use-period";
+import { MonthGrid, monday, shift } from "@/components/month-grid";
 import { cn } from "cn";
 import { dayOf } from "@/utils/links";
 
@@ -12,8 +13,6 @@ const parse = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
-const shift = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
-const monday = (d: Date) => shift(d, -((d.getDay() + 6) % 7));
 const short = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8))}`;
 
 // the label of a picked range: its days, the year too when not this one
@@ -38,47 +37,6 @@ function presets(): { label: string; from: string; to: string }[] {
     { label: "本月", from: dayOf(month.toISOString()), to: dayOf(t.toISOString()) },
     { label: "上月", from: dayOf(new Date(t.getFullYear(), t.getMonth() - 1, 1).toISOString()), to: dayOf(shift(month, -1).toISOString()) },
   ];
-}
-
-const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
-
-// a month's days from its Monday, a week to a row; the first click picks
-// where the range begins, the second where it ends
-function Month({ shown, from, to, hover, onHover, onPick }: { shown: Date; from: string | null; to: string | null; hover: string | null; onHover: (d: string | null) => void; onPick: (d: string) => void }) {
-  const first = monday(shown);
-  const today = dayOf(new Date().toISOString());
-  const end = to ?? (from && hover && hover > from ? hover : from);
-  const cells = Array.from({ length: 42 }, (_, i) => shift(first, i));
-  return (
-    <div className="grid grid-cols-7 gap-y-0.5" onMouseLeave={() => onHover(null)}>
-      {weekdays.map((w) => <span key={w} className="flex h-7 items-center justify-center text-2xs text-text-faint">{w}</span>)}
-      {cells.map((c) => {
-        const d = dayOf(c.toISOString());
-        const out = c.getMonth() !== shown.getMonth();
-        const future = d > today;
-        const inRange = !!from && !!end && d >= from && d <= end;
-        const edge = d === from || d === end;
-        return (
-          <button
-            key={d}
-            type="button"
-            disabled={future}
-            onMouseEnter={() => onHover(d)}
-            onClick={() => onPick(d)}
-            className={cn(
-              "h-8 cursor-pointer text-xs tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-inset disabled:cursor-default disabled:text-text-faint/50",
-              out && "text-text-faint",
-              inRange && "bg-primary-soft",
-              edge ? "rounded-sm font-semibold text-primary ring-1 ring-primary/60 ring-inset" : !inRange && !future && "rounded-sm hover:bg-foreground/[.06]",
-              d === today && !edge && "font-semibold text-primary",
-            )}
-          >
-            {c.getDate()}
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 // PeriodPicker is the usage pages' period: the presets as segments, then
@@ -138,7 +96,7 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
               <span className="text-xs font-medium">{month}</span>
               <Button variant="ghost" size="icon-sm" aria-label="下个月" onClick={() => !thisMonth && setShown(new Date(shown.getFullYear(), shown.getMonth() + 1, 1))} className={cn(thisMonth && "invisible")}><ChevronRight /></Button>
             </div>
-            <Month shown={shown} from={from} to={to} hover={hover} onHover={setHover} onPick={pick} />
+            <MonthGrid shown={shown} from={from} to={to} hover={hover} onHover={setHover} onPick={pick} allow={(d) => d <= dayOf(new Date().toISOString())} />
             <div className="flex items-center gap-2 border-t border-hairline pt-2">
               <span className="flex-1 truncate text-xs text-muted-foreground tabular-nums">{from ? rangeLabel(`${from}..${to ?? from}`) : "点选起止日期"}</span>
               <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>取消</Button>

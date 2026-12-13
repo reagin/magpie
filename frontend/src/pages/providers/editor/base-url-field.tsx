@@ -4,7 +4,7 @@ import { post } from "@/api/client";
 import { Segmented } from "@/components/segmented";
 import { cn } from "cn";
 import { apiField, apis, asTyped, type Api, type Draft, type UrlKey } from "./draft";
-import { ActionButton, EdInput, Hint } from "./parts";
+import { ActionButton, EdInput, Hint } from "@/components/editor-dialog";
 
 // what Detect APIs and Each picked model said (provider/detect)
 type Answer = { protocol: UrlKey; base?: string; ok: boolean; ms?: number; status?: number; error?: string; model?: string };

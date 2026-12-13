@@ -7,7 +7,7 @@ import { CopyButton } from "@/components/copy-button";
 import { useArrive } from "@/hooks/use-arrive";
 import { cn } from "cn";
 import { useProviderChange } from "../use-providers";
-import { EdInput, TextButton } from "./parts";
+import { EdInput, TextButton } from "@/components/editor-dialog";
 
 type Key = Provider["keyList"][number];
 

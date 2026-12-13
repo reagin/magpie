@@ -60,25 +60,25 @@ function curve(a: DOMRect, b: DOMRect, o: DOMRect): string {
 // they fit, the ones weighed taking half; under the agent and magpie
 // where they don't. A seat's state ends its first line, or starts the
 // next where the line is short; what the routing weighed it by is last.
-export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | null; mode: string; idle: string }) {
+export function StageDiagram({ route: r, mode }: { route: TraceRoute; mode: string }) {
   const box = useRef<HTMLDivElement>(null);
   const agent = useRef<HTMLDivElement>(null);
   const hub = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const [wires, setWires] = useState<Wire[]>([]);
-  const seats = r?.order.slice(0, shownSeats) ?? [];
-  const states = r ? seats.map((w) => seatState(r, w)) : [];
+  const seats = r.order.slice(0, shownSeats);
+  const states = seats.map((w) => seatState(r, w));
   // what the routing weighed each by, beside how it did
   const facts = seats.map(seatFacts);
-  const more = (r?.order.length ?? 0) - seats.length;
-  const left = r?.left ?? [];
-  const key = JSON.stringify([r?.id, states.map((s) => s.tone)]);
+  const more = r.order.length - seats.length;
+  const left = r.left ?? [];
+  const key = JSON.stringify([r.id, states.map((s) => s.tone)]);
 
   useLayoutEffect(() => {
     const draw = () => {
       const o = box.current?.getBoundingClientRect();
       const h = hub.current?.getBoundingClientRect();
-      if (!o || !h || !r) {
+      if (!o || !h) {
         setWires([]);
         return;
       }
@@ -107,9 +107,9 @@ export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | nul
 
   // magpie's box ticks once as each new request comes
   useLayoutEffect(() => {
-    if (!r || !hub.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!hub.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     hub.current.animate([{ transform: "scale(1)" }, { transform: "scale(1.04)" }, { transform: "scale(1)" }], { duration: 400, easing: "ease-out" });
-  }, [r?.id]);
+  }, [r.id]);
 
   return (
     <div ref={box} className="relative grid grid-cols-2 items-center gap-x-10 gap-y-6 px-0.5 py-[22px] @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] @2xl:gap-x-14">
@@ -130,22 +130,18 @@ export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | nul
           />
         ))}
       </svg>
-      {r ? (
-        <div ref={agent} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border bg-card px-2 pt-3 pb-2.5 text-center">
-          <ProviderIcon name={r.agentIcon} className="mb-[3px] size-[26px]" />
-          <b className="max-w-full truncate text-sm font-semibold">{agentOf(r)}</b>
-          <small className="max-w-full truncate font-mono text-2xs text-muted-foreground" title={r.model}>{r.model}</small>
-        </div>
-      ) : (
-        <div className="@max-2xl:hidden" />
-      )}
+      <div ref={agent} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border bg-card px-2 pt-3 pb-2.5 text-center">
+        <ProviderIcon name={r.agentIcon} className="mb-[3px] size-[26px]" />
+        <b className="max-w-full truncate text-sm font-semibold">{agentOf(r)}</b>
+        <small className="max-w-full truncate font-mono text-2xs text-muted-foreground" title={r.model}>{r.model}</small>
+      </div>
       <div ref={hub} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border border-foreground bg-card px-2 pt-3 pb-2.5 text-center shadow-[0_0_0_4px_var(--color-surface-2)]">
         <MagpieLogo className="mb-[3px] size-[26px]" />
         <b className="text-sm font-semibold">magpie</b>
-        <small className="max-w-full truncate text-2xs text-muted-foreground">{r ? mode || "只有一个可选" : "路由"}</small>
+        <small className="max-w-full truncate text-2xs text-muted-foreground">{mode || "只有一个可选"}</small>
       </div>
       <ol ref={list} className="relative col-span-2 grid w-full min-w-0 content-start gap-[7px] @2xl:col-span-1">
-        {r && seats.length > 0 ? (
+        {seats.length > 0 ? (
           seats.map((w, i) => {
             const s = states[i];
             const on = s.tone === "ok" || s.tone === "now";
@@ -180,7 +176,7 @@ export function StageDiagram({ route: r, mode, idle }: { route: TraceRoute | nul
             );
           })
         ) : (
-          <li className="rounded-[10px] border border-dashed px-3 py-[9px] text-center text-sm text-muted-foreground">{r ? "没有谁可以接手" : idle}</li>
+          <li className="rounded-[10px] border border-dashed px-3 py-[9px] text-center text-sm text-muted-foreground">没有谁可以接手</li>
         )}
         {more > 0 && <li className="px-3 text-sub text-muted-foreground">还有 {more} 个</li>}
         {left.length > 0 && (

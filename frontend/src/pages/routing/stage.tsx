@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { FileCode2, FileText, ListFilter, MessageSquareText } from "lucide-react";
+import { FileCode2, FileText, ListFilter, MessageSquareText, Route } from "lucide-react";
 import type { TraceRoute } from "@/api/trace.api";
 import { PromptDialog, type PromptOpen } from "@/components/prompt";
+import { RegionEmpty, RegionLoading } from "@/components/region-state";
 import { Button } from "@/components/ui/button";
 import { dayOf, requestsHref } from "@/utils/links";
 import { CallDialog } from "./call-dialog";
@@ -63,7 +64,13 @@ export function Stage({ route: r, routes, loading }: { route: TraceRoute | null;
           </div>
         )}
       </div>
-      <StageDiagram route={r} mode={head?.mode ?? ""} idle={loading ? "正在读取" : "经 magpie 的请求会在这里实时显示"} />
+      {r ? (
+        <StageDiagram route={r} mode={head?.mode ?? ""} />
+      ) : loading ? (
+        <RegionLoading className="py-12" />
+      ) : (
+        <RegionEmpty icon={Route} title="经 magpie 的请求会在这里实时显示" className="py-12" />
+      )}
       {r && <RouteLog route={r} />}
       {r && <RouteContext route={r} routes={routes} onPart={open} />}
       {r && <CallDialog route={reading} archive={r.archive} title={`${whenOf(r.time)} 的请求 · ${r.model}`} onOpenChange={(o) => !o && setReading(null)} />}

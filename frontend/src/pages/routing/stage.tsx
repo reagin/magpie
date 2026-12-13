@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { TraceRoute } from "@/api/trace.api";
 import { Button } from "@/components/ui/button";
-import { useSettings } from "@/hooks/use-settings";
 import { dayOf, requestsHref } from "@/utils/links";
 import { CallDialog } from "./call-dialog";
 import { headOf } from "./explain";
@@ -27,11 +26,10 @@ function requestsOfRoute(r: TraceRoute) {
 // shows who was asked and how each did; the steps under it say why the
 // first went first and what each try answered, once each.
 export function Stage({ route: r, loading }: { route: TraceRoute | null; loading: boolean }) {
-  const address = useSettings().data?.gateway.replace(/^https?:\/\//, "") ?? "";
   const [reading, setReading] = useState<number | null>(null);
   const head = r ? headOf(r) : null;
   return (
-    <section className="rounded-card border bg-card px-4 pt-2.5 pb-3" aria-label="当前请求的路由">
+    <section className="@container rounded-card border bg-card px-4 pt-2.5 pb-3" aria-label="当前请求的路由">
       <div className="flex min-h-8 items-center gap-2">
         <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
           {r && head ? (
@@ -53,7 +51,7 @@ export function Stage({ route: r, loading }: { route: TraceRoute | null; loading
           </div>
         )}
       </div>
-      <StageDiagram route={r} address={address} mode={head?.mode ?? ""} idle={loading ? "正在读取" : "经 magpie 的请求会在这里实时显示"} />
+      <StageDiagram route={r} mode={head?.mode ?? ""} idle={loading ? "正在读取" : "经 magpie 的请求会在这里实时显示"} />
       {r && <RouteLog route={r} />}
       {r && <CallDialog route={reading} title={`${whenOf(r.time)} 的请求 · ${r.model}`} onOpenChange={(o) => !o && setReading(null)} />}
     </section>

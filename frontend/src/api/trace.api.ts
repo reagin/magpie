@@ -1,3 +1,4 @@
+import type { Prompt } from "./context.api";
 import { get, post } from "./client";
 
 // Rest is how long an account or key sits out after a failure, and what
@@ -35,6 +36,17 @@ export type Weighed = {
   expires?: string;
   balance?: number;
   unit?: string;
+  // why one was left out of the request: the user set it not to serve
+  // the model; it takes no other model's request; the gateway key, or
+  // a routing group (heldBy), may not use it; it is kept off the agents'
+  // list; it is past the cap set on it; it has no credits left
+  barred?: boolean;
+  standIn?: boolean;
+  held?: boolean;
+  heldBy?: string;
+  unlisted?: boolean;
+  pastCap?: boolean;
+  noCredits?: boolean;
 };
 
 // TryNet is where a try's time went up to its reply's first byte, in ms
@@ -106,6 +118,23 @@ export type TraceRoute = {
   usage?: RouteUsage[];
   cost: number;
   priced: boolean;
+  // left: those weighed and left out, each with why (Weighed's flags)
+  left?: Weighed[];
+  // affinity: the conversation's, and whether its last answerer was put
+  // first (kept) and why: session, turn or cache
+  affinity?: { mode: string; kept?: boolean; last?: string; why?: string };
+  // what the prompt held, by part (the Context page's Prompt); the
+  // conversation and the client's session it is of; what the call is for
+  // when it is not the conversation's own turn
+  prompt?: Prompt;
+  conv?: string;
+  session?: string;
+  kind?: string;
+  // what masking swapped in it before it went; key finds its record
+  masked?: { n: number; distinct: number; warned?: number; kinds?: Record<string, number>; key?: string };
+  // where the request archive keeps it, when it does
+  archive?: string;
+  effort?: string;
 };
 
 export type Trace = {

@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import type { TraceRoute, Try } from "@/api/trace.api";
 import { TimeBar, type TimePart } from "@/components/time-bar";
 import { cn } from "cn";
-import { firstWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
+import { firstWhy, keptWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
 
 type Step = { text: string; kind: "why" | "ok" | "bad" | "wait" | "said"; time?: TimePart[] };
 
@@ -12,7 +12,8 @@ const line = (s: string) => s.replace(/。$/, "");
 // steps is the request's story, line by line: why the first went first,
 // then each try, where its time went and what the provider returned
 function steps(r: TraceRoute): Step[] {
-  const out: Step[] = [{ text: line(firstWhy(r)), kind: "why" }];
+  const kept = keptWhy(r);
+  const out: Step[] = [{ text: kept || line(firstWhy(r)), kind: "why" }];
   r.tries.forEach((t: Try, i) => {
     out.push({ text: line(trySaid(r, i)), kind: !t.done ? "wait" : tryOk(t) ? "ok" : "bad" });
     const parts = t.done ? timeParts(t, i === 0 ? r.masking : 0) : [];

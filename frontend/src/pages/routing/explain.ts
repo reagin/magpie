@@ -104,6 +104,28 @@ export function seatFacts(w: Weighed): string {
   return out.join(" · ");
 }
 
+// leftWhy is why one weighed was left out of the request, in a few words
+export function leftWhy(w: Weighed): string {
+  if (w.barred) return "设为不提供这个模型";
+  if (w.held) return w.heldBy ? `路由组 ${w.heldBy} 限定了账号` : "网关密钥不能用它";
+  if (w.standIn) return "不接其他模型的请求";
+  if (w.unlisted) return "不在 Agent 的可选列表里";
+  if (w.pastCap) return "已超出设定的上限";
+  if (w.noCredits) return "没有余额";
+  return "这次未参与";
+}
+
+// keptWhy is why a conversation stayed with the one that answered it
+// last, when it did
+export function keptWhy(r: TraceRoute): string {
+  const a = r.affinity;
+  if (!a?.kept || !a.last) return "";
+  const w = r.order.find((x) => x.id === a.last);
+  const name = w ? who(w) : a.last;
+  const why = a.why === "cache" ? "它那里有这个会话的缓存" : a.why === "turn" ? "同一轮对话不换" : a.why === "session" ? "按会话保持" : "";
+  return `这个会话上次由 ${name} 回答，继续先问它${why ? `：${why}` : ""}`;
+}
+
 // the runner-up a reason compares the first with: the next one that is
 // neither a fallback nor resting
 const second = (r: TraceRoute) => r.order.slice(1).find((x) => !x.fallback && !x.rest);

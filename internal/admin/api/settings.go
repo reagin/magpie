@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -176,6 +177,10 @@ type settingsJSON struct {
 	SavedProxies []savedProxyJSON `json:"proxies"`
 	ProxyNow     string           `json:"proxyNow"`
 	ProxySource  string           `json:"proxySource"`
+	// SystemZone names the zone the server's clock is in, the days' zone
+	// while TimeZone is empty: an IANA name where the system gives one,
+	// else its offset now ("UTC+08:00")
+	SystemZone string `json:"systemZone"`
 
 	VisionAuto      string     `json:"visionAuto,omitempty"`
 	VisionModels    []modelRef `json:"visionModels"`
@@ -242,6 +247,7 @@ func settingsState() settingsJSON {
 	s.Settings = withoutSecrets(s.Settings)
 	s.FX = costFX(s.Settings)
 	s.ProxyNow, s.ProxySource = netproxy.Describe()
+	s.SystemZone = systemZone()
 	s.Settings.Proxies, s.SavedProxies = nil, savedProxies() // passwords stay on disk
 	s.CodexWarmed, s.ClaudeWarmed = latest(provider.CodexWarmed()), latest(provider.ClaudeWarmed())
 	s.CodexUsers, s.ClaudeUsers = loginUsers("codex"), loginUsers("claude")
@@ -372,6 +378,33 @@ func withoutSecrets(s settings.Settings) settings.Settings {
 	s.UpdateHook, s.UpdateHookToken = "", ""
 	s.Proxies = nil // savedProxies, the passwords left on disk
 	return s
+}
+
+// systemZone is SystemZone: TZ when it names a zone (a container's
+// usual way), else the zone the system's clock links to, else its offset
+// now.
+func systemZone() string {
+	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); settings.ValidTimeZone(tz) {
+		return tz
+	}
+	if n := time.Local.String(); n != "Local" && settings.ValidTimeZone(n) {
+		return n
+	}
+	// the zone file the system links to: .../zoneinfo/Asia/Shanghai
+	if p, err := os.Readlink("/etc/localtime"); err == nil {
+		if _, n, ok := strings.Cut(p, "zoneinfo/"); ok && settings.ValidTimeZone(n) {
+			return n
+		}
+	}
+	_, off := time.Now().Zone()
+	if off == 0 {
+		return "UTC"
+	}
+	sign := "+"
+	if off < 0 {
+		sign, off = "-", -off
+	}
+	return fmt.Sprintf("UTC%s%02d:%02d", sign, off/3600, off%3600/60)
 }
 
 func latest(ts map[string]time.Time) *time.Time {

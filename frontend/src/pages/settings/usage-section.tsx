@@ -1,5 +1,5 @@
 import type { SettingsState } from "@/api/settings.api";
-import { ChoiceField, NumberField, SettingRow, SettingsSection, TextField, ToggleField } from "@/components/settings-form";
+import { ChoiceField, NumberField, SettingRow, SettingsSection, TimeZoneField, ToggleField } from "@/components/settings-form";
 import { useSettingSave } from "@/hooks/use-settings";
 
 // how usage is counted, and what the gateway keeps of its requests
@@ -16,8 +16,8 @@ export function UsageSection({ s }: { s: SettingsState }) {
             <ChoiceField label="合计货币" value={s.totalCurrency || "usd"} onChange={(v) => save("totalCurrency", v)} choices={[{ value: "usd", label: "美元" }, { value: "cny", label: "人民币" }]} />
           </SettingRow>
         )}
-        <SettingRow label="时区" htmlFor="tz" sub="按天统计用量时使用，例如 Asia/Shanghai；留空时使用服务器的时区">
-          <TextField id="tz" value={s.timeZone} onCommit={(v) => save("timeZone", v)} placeholder="服务器时区" />
+        <SettingRow label="时区" htmlFor="tz" sub="用量按天统计、密钥每天与每月的限额都按它分日">
+          <TimeZoneField id="tz" label="时区" value={s.timeZone ?? ""} onChange={(v) => save("timeZone", v)} server={s.systemZone} />
         </SettingRow>
         <SettingRow label="每天起始时刻" hint="用量按天统计时一天从几点开始，凌晨的请求可以算作前一天">
           <ChoiceField label="每天起始时刻" value={String(s.dayStart ?? 0)} onChange={(v) => save("dayStart", Number(v))} choices={[0, 1, 2, 3, 4, 5, 6].map((h) => ({ value: String(h), label: `${h}:00` }))} />

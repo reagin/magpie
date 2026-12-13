@@ -27,19 +27,44 @@ export type SettingsState = {
   // "provider" the providers whose costs are in yuan
   fx: { rate: number; at?: string; stale: boolean; yuan?: string[] };
   dayStart: number;
+  // the IANA zone the days are cut in, "" for the server's: systemZone,
+  // its name, or its offset now where the system gives none
   timeZone: string;
+  systemZone: string;
   proxy: string;
   gatewayKeepDays: number;
   gatewayKeepMB: number;
   hideRequestText: boolean;
   noUsageStats: boolean;
   quotaEvery: number;
+  // when allowances are read: "" whenever magpie needs them, "asked" only
+  // when the user looks (then never in the background)
+  quotaReads?: string;
   codexWarmup: string;
   claudeWarmup: string;
+  // the times of day a 5-hour window is started at, where none runs, each
+  // "06:00" in the zone clockZones keeps for it; and when an account was
+  // last warmed
+  codexWarmAts?: string[];
+  claudeWarmAts?: string[];
+  codexWarmed?: string;
+  claudeWarmed?: string;
+  // the zone each setting's times of day were set in, by its key
+  clockZones?: Record<string, string>;
   workbuddyCheckin: boolean;
   traeCheckin: boolean;
   minimaxCheckin: boolean;
   qoderCheckin: boolean;
+  // the time of day every daily check-in waits for, "" as the day turns
+  checkinAt?: string;
+  // each check-in's accounts' last answers
+  workbuddyCheckins?: Checkin[];
+  traeCheckins?: Checkin[];
+  minimaxCheckins?: Checkin[];
+  qoderCheckins?: Checkin[];
+  // the relays (New API sites) and plugins that check in, each on or off
+  checkinRelays?: CheckinSite[];
+  checkinPlugins?: CheckinSite[];
   replyModel: string;
   conciseOutput: boolean;
   noLoopGuard: boolean;
@@ -120,6 +145,19 @@ export type SettingsState = {
   qoder: boolean;
 };
 
+// what came of an account's daily check-in
+export type Checkin = {
+  user?: string;
+  name?: string;
+  day: string;
+  at: string;
+  outcome: "claimed" | "done" | "ineligible" | "inactive" | "failed" | "captcha" | "own-app";
+  credit?: number;
+  msg?: string;
+};
+
+export type CheckinSite = { id: string; name: string; on: boolean; checkins?: Checkin[] };
+
 export const settingsKey = ["settings"] as const;
 
 export function getSettings(signal?: AbortSignal) {
@@ -134,6 +172,15 @@ export function saveSettings(changed: Record<string, unknown>) {
 
 export function setQuotaEvery(every: number) {
   return post<SettingsState>("settings/quota-every", { every });
+}
+
+export function setQuotaReads(reads: "" | "asked") {
+  return post<SettingsState>("settings/quota-reads", { reads });
+}
+
+// a relay's or a plugin's daily check-in on or off, by its provider
+export function setSiteCheckin(kind: "relay" | "plugin", provider: string, on: boolean) {
+  return post<SettingsState>(`settings/${kind}-checkin`, { provider, on });
 }
 
 export function setRedactRules(rules: RedactRule[]) {

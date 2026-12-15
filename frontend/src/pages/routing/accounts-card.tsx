@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { unrest, type Tally, type TraceRoute } from "@/api/trace.api";
+import { NameLink, type Opener } from "@/components/name-link";
 import { ProviderIcon } from "@/components/provider-icon";
 import { StatusMark, type Status } from "@/components/status-mark";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { formatAgo, formatInt, formatPct } from "@/utils/format";
 import { failWord, seatOf, tryOk } from "./explain";
 
 // a row of the card: one account or key, or a provider asked as a whole
-type Row = { key: string; id: string; name: string; own: string; icon?: string; tried: number; ok: number; fails: Record<string, number>; last?: number; rest?: Tally["rest"]; models?: string[] };
+type Row = { key: string; id: string; provider: string; name: string; own: string; icon?: string; tried: number; ok: number; fails: Record<string, number>; last?: number; rest?: Tally["rest"]; models?: string[] };
 
 // rowsOf is the card's rows from today's tallies, the gateway's count of
 // the day; without them, from the requests the page keeps
@@ -20,6 +21,7 @@ function rowsOf(tallies: Record<string, Tally> | undefined, routes: TraceRoute[]
     return Object.values(tallies).map((t) => ({
       key: t.id,
       id: t.id,
+      provider: t.provider,
       name: t.name || t.provider,
       own: t.kind === "provider" ? (t.models?.length ? t.models.join("、") : t.model ?? "") : t.who || t.user || t.id,
       icon: t.icon,
@@ -38,7 +40,7 @@ function rowsOf(tallies: Record<string, Tally> | undefined, routes: TraceRoute[]
       const seat = seatOf(r, t);
       if (!seat) continue;
       const key = seat.kind === "provider" ? `${seat.id}\u0000${seat.model}` : seat.id;
-      const n = by.get(key) ?? { key, id: seat.id, name: seat.name, own: seat.kind === "provider" ? seat.model : seat.who || seat.user || seat.id, icon: seat.icon, tried: 0, ok: 0, fails: {} };
+      const n = by.get(key) ?? { key, id: seat.id, provider: seat.provider, name: seat.name, own: seat.kind === "provider" ? seat.model : seat.who || seat.user || seat.id, icon: seat.icon, tried: 0, ok: 0, fails: {} };
       n.tried++;
       if (tryOk(t)) {
         n.ok++;
@@ -69,8 +71,9 @@ function markOf(x: Row): Status {
 // was tried and answered, as a bar of its answered share; how it failed,
 // by kind; when it last answered; and, while it rests after a failure,
 // until when, with a way to ask it again now. Beside the requests it is
-// as tall as they are, its rows scrolling inside.
-export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallies?: Record<string, Tally> }) {
+// as tall as they are, its rows scrolling inside. A row's provider opens
+// its editor.
+export function AccountsCard({ routes, tallies, openProvider }: { routes: TraceRoute[]; tallies?: Record<string, Tally>; openProvider?: Opener }) {
   const qc = useQueryClient();
   const [lifting, setLifting] = useState<string | null>(null);
   const rows = rowsOf(tallies, routes).sort((a, b) => Number(resting(b)) - Number(resting(a)) || b.tried - a.tried || a.name.localeCompare(b.name));
@@ -111,7 +114,7 @@ export function AccountsCard({ routes, tallies }: { routes: TraceRoute[]; tallie
               <ProviderIcon name={x.icon} className="size-4" />
               <div className="min-w-0">
                 <div className="flex min-w-0 items-baseline gap-1.5 text-sm">
-                  <span className="truncate font-medium">{x.name}</span>
+                  <span className="truncate font-medium"><NameLink onOpen={openProvider?.(x.provider)}>{x.name}</NameLink></span>
                   <span className="truncate text-xs text-muted-foreground" title={x.own}>{x.own}</span>
                 </div>
                 <div className="mt-px truncate text-sub text-muted-foreground tabular-nums" title={parts.join(" · ")}>{parts.join(" · ")}</div>

@@ -4,6 +4,7 @@ import { FileCode2, FileText, ListFilter, MessageSquareText, Route } from "lucid
 import type { TraceRoute } from "@/api/trace.api";
 import { PromptDialog, type PromptOpen } from "@/components/prompt";
 import { RegionEmpty, RegionLoading } from "@/components/region-state";
+import { NameLink, type Opener } from "@/components/name-link";
 import { Button } from "@/components/ui/button";
 import { dayOf, requestsHref } from "@/utils/links";
 import { CallDialog } from "./call-dialog";
@@ -30,8 +31,9 @@ function requestsOfRoute(r: TraceRoute) {
 // went and its calls; the diagram shows who was asked and how each did;
 // the steps under it say why the first went first and what each try
 // answered, once each; last is its context window among its session's.
-// empty is what it says with no request to show.
-export function Stage({ route: r, routes, loading, empty }: { route: TraceRoute | null; routes: TraceRoute[]; loading: boolean; empty?: ReactNode }) {
+// empty is what it says with no request to show. The group or provider
+// it names opens its editor (openGroup, openProvider).
+export function Stage({ route: r, routes, loading, empty, openProvider, openGroup }: { route: TraceRoute | null; routes: TraceRoute[]; loading: boolean; empty?: ReactNode; openProvider?: Opener; openGroup?: Opener }) {
   const [reading, setReading] = useState<number | null>(null);
   const [prompt, setPrompt] = useState<PromptOpen | null>(null);
   const head = r ? headOf(r) : null;
@@ -47,7 +49,7 @@ export function Stage({ route: r, routes, loading, empty }: { route: TraceRoute 
           {r && head ? (
             <>
               <span className="mr-2 tabular-nums">{whenOf(r.time)}</span>
-              <b className="font-semibold text-foreground">{head.name}</b>
+              <b className="font-semibold text-foreground"><NameLink onOpen={head.group ? openGroup?.(head.group) : openProvider?.(head.provider)}>{head.name}</NameLink></b>
               {head.tail}
             </>
           ) : (
@@ -66,7 +68,7 @@ export function Stage({ route: r, routes, loading, empty }: { route: TraceRoute 
         )}
       </div>
       {r ? (
-        <StageDiagram route={r} mode={head?.mode ?? ""} />
+        <StageDiagram route={r} mode={head?.mode ?? ""} openProvider={openProvider} openGroup={openGroup} />
       ) : loading ? (
         <RegionLoading className="py-12" />
       ) : (

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { DollarSign, ListFilter, MoreHorizontal, Trash2 } from "lucide-react";
-import type { Period, Slice, UsageState } from "@/api/usage.api";
+import { hitRate, type Period, type Slice, type UsageState } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,18 @@ const filterOf: Record<Dim | "models", (s: Slice) => RequestsLink> = {
   // ledger matches the model by its own name
   models: (s) => ({ model: s.model ?? s.id, provider: s.provider }),
 };
+
+// the lists whose rows are each one provider's calls, which say their own
+// cache hit rate; an agent's or a key's mix providers
+const hitDims: (Dim | "models")[] = ["models", "accounts", "providers"];
+
+// lowHit is a hit rate to mark: a cache read back for under half of its
+// prompt, over five calls or more. A cache that works reads most of an
+// agent's prompt back, so under half is one that isn't working and the
+// prompt is billed in full; fewer calls are a conversation's first turns,
+// which only write it. A decision model's short asks are meant to be
+// cached little, so its rate is never marked.
+const lowHit = (s: Slice, hit: number) => hit < 0.5 && s.calls >= 5 && !s.decides;
 
 const when = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -100,6 +112,9 @@ function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { titl
           const v = amount(s, metric);
           const l = labelOf(s, dim, u);
           const href = requestsHref({ period, ...filterOf[dim](s) });
+          const hit = hitDims.includes(dim) ? hitRate(s) : null;
+          const hitWord = hit === null ? "" : `命中 ${formatPct(hit)}`;
+          const line = metric === "cost" ? (s.unpriced ? `${formatInt(s.unpriced)} 次未计价` : "") : `输入 ${formatTokens(s.input)} · 输出 ${formatTokens(s.output)}`;
           return (
             <div key={s.id} className="relative grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem] items-center gap-3 px-3.5 py-2 hover:bg-foreground/[.035] has-[a:focus-visible]:bg-foreground/[.05] max-sm:grid-cols-[minmax(0,1fr)_7rem] [&:has([data-menu])]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem_24px] max-sm:[&:has([data-menu])]:grid-cols-[minmax(0,1fr)_7rem_24px]">
               <div className="flex min-w-0 items-center gap-3">
@@ -117,10 +132,11 @@ function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { titl
               </div>
               <div className="min-w-0 text-right">
                 <div className="text-sm font-semibold tabular-nums">{fmt(s, v)}</div>
-                {(() => {
-                  const line = metric === "cost" ? (s.unpriced ? `${formatInt(s.unpriced)} 次未计价` : "") : `输入 ${formatTokens(s.input)} · 输出 ${formatTokens(s.output)}`;
-                  return <div className="truncate text-sub text-text-faint tabular-nums" title={line || undefined}>{line}</div>;
-                })()}
+                <div className="truncate text-sub text-text-faint tabular-nums" title={[hitWord, line].filter(Boolean).join(" · ") || undefined}>
+                  {hit !== null && <span className={cn(lowHit(s, hit) && "text-destructive")}>{hitWord}</span>}
+                  {hitWord && line && " · "}
+                  {line}
+                </div>
               </div>
               {onPrice && onClear && (
                 <span data-menu>

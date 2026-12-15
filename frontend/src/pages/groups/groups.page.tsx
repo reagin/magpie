@@ -2,16 +2,18 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Plus, Search, Waypoints } from "lucide-react";
 import { toast } from "sonner";
-import { addTemplate, arrangeGroups, copyGroup, deleteGroup, getGroupSavings, getGroupTokens, saveGroup, shareGroup, type Group, type GroupDraft, type Template } from "@/api/groups.api";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { addTemplate, arrangeGroups, copyGroup, getGroupSavings, getGroupTokens, saveGroup, shareGroup, type Group, type GroupDraft, type Template } from "@/api/groups.api";
 import { List, ListSkeleton } from "@/components/list";
+import type { Opener } from "@/components/name-link";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { SortableList } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useArrive } from "@/hooks/use-arrive";
-import { GroupDialog } from "./group-dialog";
+import { ProviderSheet, type Editing } from "@/pages/providers/editor";
+import { useProviders } from "@/pages/providers/use-providers";
+import { GroupDialog, GroupRemoveDialog } from "./group-dialog";
 import { GroupRow } from "./group-row";
 import { GroupsSettings } from "./groups-settings";
 import { PoolsSection } from "./pools-section";
@@ -40,8 +42,10 @@ export function GroupsPage() {
   const [seed, setSeed] = useState<GroupDraft | null>(null);
   const [removing, setRemoving] = useState<Group | null>(null);
   const [query, setQuery] = useState("");
+  // a provider named on the page, its editor open over it
+  const [provider, setProvider] = useState<Editing>(null);
+  const providers = useProviders();
   const arrange = useGroupChange<string[]>("调整顺序失败", arrangeGroups);
-  const remove = useGroupChange<string>("删除路由组失败", deleteGroup);
   const save = useGroupChange<GroupDraft>("保存路由组失败", saveGroup);
   const template = useGroupChange<{ kind: string; name: string }>("添加路由组失败", addTemplate);
   const copy = useGroupChange<{ id: string; name: string }>("复制路由组失败", copyGroup);
@@ -57,6 +61,7 @@ export function GroupsPage() {
   // cards while the user has no group of their own, a menu by New group after
   const own = groups.some((g) => !g.auto);
   const on = groups.filter((g) => !g.disabled).length;
+  const openProvider: Opener = (id) => (id && providers.data?.providers.some((p) => p.id === id) ? () => setProvider({ id }) : undefined);
 
   // filtered, the groups shown take the places they had among them all
   const reorder = (order: string[]) => {
@@ -138,6 +143,7 @@ export function GroupsPage() {
                     handle={handle}
                     tokens={tokens.data?.groups[g.id]}
                     saving={savings.data?.[g.id]}
+                    openProvider={openProvider}
                     onEdit={() => setEditing(g)}
                     onToggle={(v) => toggle(g, v)}
                     onCopy={() => copy.mutate({ id: g.id, name: `${name} 副本` }, { onSuccess: () => toast.success(`已复制 ${name}`) })}
@@ -159,20 +165,10 @@ export function GroupsPage() {
         models={models}
         onOpenChange={(o) => { if (!o) { setAdding(false); setEditing(null); setSeed(null); } }}
         onDelete={() => editing && setRemoving(editing)}
+        openProvider={openProvider}
       />
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(o) => !o && setRemoving(null)}
-        title={`删除 ${removing?.name || removing?.id || ""}？`}
-        description={`调用 ${removing?.ref ?? ""} 的客户端将收到模型不存在的错误。`}
-        action="删除"
-        onConfirm={() => {
-          if (!removing) return;
-          const g = removing;
-          remove.mutate(g.id, { onSuccess: () => { toast.success(`已删除 ${g.name || g.id}`); setEditing(null); } });
-          setRemoving(null);
-        }}
-      />
+      <GroupRemoveDialog group={removing} onClose={() => setRemoving(null)} onRemoved={() => setEditing(null)} />
+      <ProviderSheet editing={provider} onEditing={setProvider} />
     </div>
   );
 }

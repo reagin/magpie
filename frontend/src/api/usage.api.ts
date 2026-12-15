@@ -229,8 +229,9 @@ export function requestsCSV(period: Period, f: LedgerFilter): string {
 // Slice is the period's calls of one agent, model, provider, provider
 // key, gateway key, account or session (usage.Group): a provider key's
 // and a session's come without a name, an agent's and a session's with
-// when they last called
-export type Slice = Totals & { id: string; name?: string; sub?: string; icon?: string; provider?: string; model?: string; providerKeyId?: string; providerKeyName?: string; agent?: string; last?: string };
+// when they last called; decides marks a decision model's, or a
+// provider's that only decides
+export type Slice = Totals & { id: string; name?: string; sub?: string; icon?: string; provider?: string; model?: string; providerKeyId?: string; providerKeyName?: string; agent?: string; last?: string; decides?: boolean };
 
 // UsageState is the gateway's summary of a period (usageapi.Usage)
 export type UsageState = Totals & {
@@ -281,8 +282,9 @@ export function setModelPrice(model: string, price: Price | null) {
 
 // QuotaWindow is one allowance a subscription account reports: used is a
 // percent; a text window is its display alone; startsAt is when it began,
-// where its length is known
-export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean };
+// where its length is known; runsOut of what is left, in unit, is lost at
+// runsOutAt, apart from the reset (credits that come in packages)
+export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; unit?: string; runsOutAt?: string; runsOut?: number };
 // Allowance is a subscription account's allowances, or a key's balance
 // (provider.SubscriptionQuota)
 export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; windows: QuotaWindow[]; balance?: string; until?: string; error?: string; readError?: string; asOf?: string };

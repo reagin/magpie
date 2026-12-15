@@ -7,8 +7,9 @@ import { MotionRoot } from "@/components/dialog-motion";
 import { Segmented } from "@/components/segmented";
 import { cn } from "cn";
 import { ProviderIcon } from "@/components/provider-icon";
+import { said, took } from "./base-url-field";
 import { KeyInput, hostOf } from "./key-input";
-import { EdInput, EditorShell, Field, TextButton } from "@/components/editor-dialog";
+import { ActionButton, EdInput, EditorShell, Field, TextButton } from "@/components/editor-dialog";
 
 // the names magpie's presets give their regions and plans, in Chinese
 const regionNames: Record<string, string> = {
@@ -42,19 +43,27 @@ const protos = [
   ["decide", "System One", "System One 上的决策 API — 路由分组在一轮开始时询问它"],
 ] as const;
 type Urls = Partial<Record<(typeof protos)[number][0], string>>;
+type EndpointResult = { protocol: string; ok: boolean; ms: number; status?: number; error?: string; unserved?: boolean; queued?: string };
 
 // Endpoints lists where a provider is reached, by the API each speaks
-export function Endpoints({ urls }: { urls: Urls }) {
+export function Endpoints({ urls, results }: { urls: Urls; results?: EndpointResult[] }) {
   const rows = protos.filter(([k]) => urls[k]);
   if (!rows.length) return null;
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 py-1">
-      {rows.map(([k, label, hint]) => (
-        <div key={k} className="contents">
-          <span className="text-xs text-muted-foreground" title={hint}>{label}</span>
-          <code className="truncate font-mono text-[12px] text-text-secondary" title={urls[k]}>{urls[k]}</code>
-        </div>
-      ))}
+      {rows.map(([k, label, hint]) => {
+        const result = results?.find((x) => x.protocol === k);
+        const note = result && (result.unserved ? "此密钥不提供此协议" : result.queued || (result.ok ? `${took(result.ms)} 内响应` : said(result)));
+        return (
+          <div key={k} className="contents">
+            <span className="text-xs text-muted-foreground" title={hint}>{label}</span>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-secondary" title={urls[k]}>{urls[k]}</code>
+              {note && <span className={cn("max-w-full truncate text-xs", result.unserved ? "text-muted-foreground" : result.queued ? "text-warning" : result.ok ? "text-success" : "text-destructive")} title={note}>{note}</span>}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -84,6 +93,8 @@ function Adder({ preset: pr, pair, keyText, setKeyText, onPreset, onClose, onAdd
   const [org, setOrg] = useState("");
   const [project, setProject] = useState("");
   const [say, setSay] = useState<Say | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [tested, setTested] = useState<{ form: string; results: EndpointResult[] }>();
   const body = useRef<HTMLDivElement>(null);
   const dirty = !!(keyText || endpoint || org || project);
 
@@ -110,17 +121,37 @@ function Adder({ preset: pr, pair, keyText, setKeyText, onPreset, onClose, onAdd
     setSay(null);
   };
 
-  const submit = () => {
-    if (add.isPending) return;
-    const ep = endpoint.trim();
-    if (pr.endpoint && !ep) return fault("endpoint", pr.endpointNeeded ? "需要填写另一台 magpie 的地址" : "需要填写接口地址");
+  const ep = endpoint.trim();
+  const request = () => {
     const b: Record<string, unknown> = { id: pr.id, name: pr.name, preset: pr.id, key: keyText.trim(), new: true };
     // a region other than the preset's own: its endpoints go with it
     if (r && r.id !== pr.regions?.[0]?.id) Object.assign(b, { chat: r.chat ?? "", responses: r.responses ?? "", anthropic: r.anthropic ?? "", catalog: r.catalog ?? "" });
     if (ep) Object.assign(b, { chat: ep, responses: ep });
     if (pr.zhipuTeam) b.zhipuTeam = org.trim() ? { org: org.trim(), project: project.trim() } : {};
+    return b;
+  };
+  const submit = () => {
+    if (add.isPending) return;
+    if (pr.endpoint && !ep) return fault("endpoint", pr.endpointNeeded ? "需要填写另一台 magpie 的地址" : "需要填写接口地址");
     setSay(null);
-    add.mutate(b);
+    add.mutate(request());
+  };
+  const test = async () => {
+    if (testing) return;
+    const b = request();
+    const form = JSON.stringify(b);
+    setSay(null);
+    setTested(undefined);
+    setTesting(true);
+    try {
+      const { results } = await post<{ results: EndpointResult[] }>("provider/test", b);
+      setTested({ form, results });
+      if (!results.length) setSay({ text: "没有可测试的端点", kind: "warn" });
+    } catch (e) {
+      setSay({ text: `测试端点失败：${e instanceof Error ? e.message : String(e)}`, kind: "err" });
+    } finally {
+      setTesting(false);
+    }
   };
 
   const keysUrl = r?.keysUrl || pr.keysUrl;
@@ -128,7 +159,7 @@ function Adder({ preset: pr, pair, keyText, setKeyText, onPreset, onClose, onAdd
   // link to its keys already leads, so one of them is enough
   const website = r?.website || pr.website || "";
   const site = keysUrl && !pr.noKey && hostOf(keysUrl) === hostOf(website) ? "" : website;
-  const urls: Urls = pr.endpoint ? (endpoint.trim() ? { chat: endpoint.trim() } : {}) : (r ?? pr);
+  const urls: Urls = pr.endpoint ? (ep ? { chat: ep, responses: ep } : {}) : (r ?? pr);
 
   return (
     <EditorShell
@@ -197,7 +228,8 @@ function Adder({ preset: pr, pair, keyText, setKeyText, onPreset, onClose, onAdd
       )}
       {Object.values(urls).some(Boolean) && (
         <Field label="端点">
-          <Endpoints urls={urls} />
+          <Endpoints urls={urls} results={tested?.form === JSON.stringify(request()) ? tested.results : undefined} />
+          <ActionButton busy={testing} onClick={() => void test()}>测试端点</ActionButton>
         </Field>
       )}
     </EditorShell>

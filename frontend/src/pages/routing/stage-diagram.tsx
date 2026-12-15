@@ -3,9 +3,10 @@ import { X } from "lucide-react";
 import type { TraceRoute, Weighed } from "@/api/trace.api";
 import { Tag } from "@/components/list";
 import { MagpieLogo } from "@/components/magpie-logo";
+import { NameLink, type Opener } from "@/components/name-link";
 import { ProviderIcon } from "@/components/provider-icon";
 import { cn } from "cn";
-import { agentOf, failWord, leftWhy, seatFacts, tryOk, who } from "./explain";
+import { agentOf, failWord, leftWhy, ownOf, seatFacts, tryOk, who } from "./explain";
 
 // how many of those weighed the diagram draws; the rest are counted
 const shownSeats = 5;
@@ -60,7 +61,8 @@ function curve(a: DOMRect, b: DOMRect, o: DOMRect): string {
 // they fit, the ones weighed taking half; under the agent and magpie
 // where they don't. A seat's state ends its first line, or starts the
 // next where the line is short; what the routing weighed it by is last.
-export function StageDiagram({ route: r, mode }: { route: TraceRoute; mode: string }) {
+// A seat's provider and the group the agent asked for open their editors.
+export function StageDiagram({ route: r, mode, openProvider, openGroup }: { route: TraceRoute; mode: string; openProvider?: Opener; openGroup?: Opener }) {
   const box = useRef<HTMLDivElement>(null);
   const agent = useRef<HTMLDivElement>(null);
   const hub = useRef<HTMLDivElement>(null);
@@ -130,10 +132,10 @@ export function StageDiagram({ route: r, mode }: { route: TraceRoute; mode: stri
           />
         ))}
       </svg>
-      <div ref={agent} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border bg-card px-2 pt-3 pb-2.5 text-center">
+      <div ref={agent} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border bg-card px-2 pt-3 pb-[7px] text-center">
         <ProviderIcon name={r.agentIcon} className="mb-[3px] size-[26px]" />
         <b className="max-w-full truncate text-sm font-semibold">{agentOf(r)}</b>
-        <small className="max-w-full truncate font-mono text-2xs text-muted-foreground" title={r.model}>{r.model}</small>
+        <small className="max-w-full truncate pb-[3px] font-mono text-2xs text-muted-foreground" title={r.model}><NameLink onOpen={openGroup?.(r.group?.id)}>{r.model}</NameLink></small>
       </div>
       <div ref={hub} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border border-foreground bg-card px-2 pt-3 pb-2.5 text-center shadow-[0_0_0_4px_var(--color-surface-2)]">
         <MagpieLogo className="mb-[3px] size-[26px]" />
@@ -163,7 +165,10 @@ export function StageDiagram({ route: r, mode }: { route: TraceRoute; mode: stri
                 <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="flex min-w-[min(100%,10rem)] flex-1 items-center">
                     <ProviderIcon name={w.icon} className="mr-[7px] size-4" />
-                    <span className="min-w-0 shrink truncate font-medium">{who(w)}</span>
+                    <span className="min-w-0 shrink truncate font-medium">
+                      <NameLink onOpen={openProvider?.(w.provider)}>{w.name}</NameLink>
+                      {ownOf(w) && ` · ${ownOf(w)}`}
+                    </span>
                     <code className="ml-[7px] min-w-0 shrink-[2] truncate rounded-xs bg-surface-2 px-[5px] font-mono text-2xs text-text-secondary">{w.model}</code>
                     {w.fallback && <Tag className="ml-1.5 h-4">备用</Tag>}
                   </span>

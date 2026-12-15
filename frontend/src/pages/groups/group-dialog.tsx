@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { saveGroup, type Group, type GroupDraft, type ModelRef } from "@/api/groups.api";
+import { deleteGroup, saveGroup, type Group, type GroupDraft, type ModelRef } from "@/api/groups.api";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ModelPicker } from "@/components/model-picker";
+import { NameLink, type Opener } from "@/components/name-link";
 import { ProviderIcon } from "@/components/provider-icon";
 import { SortableList } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
@@ -29,8 +31,10 @@ function Row({ id, label, children }: { id: string; label: string; children: Rea
 
 // GroupDialog adds a routing group, or edits one: its name, id, how it
 // routes, and its members in the order they are tried. seed fills in a
-// new one, a template's, keeping what the form doesn't show.
-export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete }: { group: Group | null; seed?: GroupDraft | null; open: boolean; onOpenChange: (o: boolean) => void; models: ModelRef[]; onDelete?: () => void }) {
+// new one, a template's, keeping what the form doesn't show. A member's
+// provider opens its editor over this one (openProvider), the group's
+// changes left as they are.
+export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete, openProvider }: { group: Group | null; seed?: GroupDraft | null; open: boolean; onOpenChange: (o: boolean) => void; models: ModelRef[]; onDelete?: () => void; openProvider?: Opener }) {
   const [name, setName] = useState("");
   const [id, setID] = useState("");
   const [idTouched, setIDTouched] = useState(false);
@@ -125,7 +129,7 @@ export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete 
                     <div className="flex h-10 items-center gap-2.5 bg-card px-3">
                       {handle(<ProviderIcon name={ref?.icon} className="size-4" />)}
                       <span className="min-w-0 flex-1 truncate" title={m}>{ref?.name ?? m}</span>
-                      <span className="max-w-36 truncate text-xs text-muted-foreground">{ref?.providerName}</span>
+                      <span className="max-w-36 truncate text-xs text-muted-foreground"><NameLink onOpen={openProvider?.(ref?.provider)}>{ref?.providerName}</NameLink></span>
                       <Button type="button" variant="ghost" size="icon-xs" aria-label="移除成员" onClick={() => setMembers((ms) => ms.filter((x) => x !== m))}>
                         <X />
                       </Button>
@@ -143,5 +147,26 @@ export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// GroupRemoveDialog asks before a group goes, naming the id its clients
+// call it by; onRemoved runs once it is gone
+export function GroupRemoveDialog({ group, onClose, onRemoved }: { group: Group | null; onClose: () => void; onRemoved?: () => void }) {
+  const remove = useGroupChange<string>("删除路由组失败", deleteGroup);
+  return (
+    <ConfirmDialog
+      open={!!group}
+      onOpenChange={(o) => !o && onClose()}
+      title={`删除 ${group?.name || group?.id || ""}？`}
+      description={`调用 ${group?.ref ?? ""} 的客户端将收到模型不存在的错误。`}
+      action="删除"
+      onConfirm={() => {
+        if (!group) return;
+        const g = group;
+        remove.mutate(g.id, { onSuccess: () => { toast.success(`已删除 ${g.name || g.id}`); onRemoved?.(); } });
+        onClose();
+      }}
+    />
   );
 }

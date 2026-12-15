@@ -27,6 +27,19 @@ function resetOf(w: QuotaWindow): string {
   return `${at.format(new Date(w.resetsAt))} 重置`;
 }
 
+const units: Record<string, string> = { credits: "积分", requests: "请求", tokens: "token" };
+const count = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+
+// what of a window is lost before its reset, or with none at all, and
+// when: warning-coloured once that is within a week. Further off it is a
+// line every credits window carries, not a warning.
+function lapseOf(w: QuotaWindow): { text: string; soon: boolean } | null {
+  const end = w.runsOutAt ? new Date(w.runsOutAt).getTime() : NaN;
+  if (!(end > Date.now()) || !(w.runsOut && w.runsOut > 0)) return null;
+  const n = count.format(w.runsOut) + (w.unit ? ` ${units[w.unit] ?? w.unit}` : "");
+  return { text: `${n} 过期于 ${at.format(new Date(end))}`, soon: end - Date.now() < 7 * 86_400_000 };
+}
+
 // the meter's colour by how much is used: the data scale runs from the
 // first chart colour to the warning and danger colours near the end; the
 // share written beside it turns with it
@@ -59,6 +72,7 @@ function Window({ w }: { w: QuotaWindow }) {
   const unknown = !!w.notReadSince;
   const elapsed = elapsedOf(w);
   const sub = [w.display, resetOf(w)].filter(Boolean).join(" · ");
+  const lapse = lapseOf(w);
   return (
     <div className="flex min-w-0 flex-col">
       <div className="mb-[3px] flex items-baseline justify-between gap-1.5 text-2xs">
@@ -70,6 +84,7 @@ function Window({ w }: { w: QuotaWindow }) {
         {elapsed !== null && <span aria-hidden className="absolute -top-0.5 h-2 w-px -translate-x-1/2 bg-muted-foreground" style={{ left: `${elapsed * 100}%` }} />}
       </span>
       {sub && <span className="mt-1 truncate text-2xs text-text-faint">{sub}</span>}
+      {lapse && <span className={cn("truncate text-2xs", sub ? "mt-px" : "mt-1", lapse.soon ? "text-warning" : "text-text-faint")} title={lapse.text}>{lapse.text}</span>}
     </div>
   );
 }

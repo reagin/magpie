@@ -62,6 +62,10 @@ type Group struct {
 	// (provider.AccountNameOf), not the vendor's: the page shows the
 	// vendor's beside it (quentin_hsu on X).
 	Named bool `json:"named,omitempty"`
+	// Decides marks a decision model's calls (provider.DecidesModel), or
+	// a provider's that only decides: their short asks are meant to be
+	// cached little, so the page never marks their cache hit rate low
+	Decides bool `json:"decides,omitempty"`
 }
 
 type Usage struct {
@@ -128,9 +132,16 @@ func stateOf(s usage.Summary) Usage {
 	which := providerFaces(all)
 	names := newModelNames()
 	out.Providers = providerGroups(s.Models, all)
+	saved := make(map[string]provider.Provider, len(all))
+	for _, p := range all {
+		saved[p.ID] = p
+	}
 	for _, g := range s.Models {
 		p := which(g.Provider)
 		ug := Group{Group: g, Name: g.PickedName(), Sub: p.Name, Icon: p.Icon, Asked: g.Asked()}
+		if q, ok := saved[g.Provider]; ok {
+			ug.Decides = q.DecidesModel(g.Model)
+		}
 		// as the Providers page names the model; a router's pick after
 		// the router as it was asked for
 		if name := names.of(g.Provider, g.Model); name != "" {
@@ -190,7 +201,7 @@ func providerGroups(models []usage.Group, all []provider.Provider) []Group {
 		if name == "" {
 			name = p.ID
 		}
-		out = append(out, Group{Group: *sum, Name: name, Icon: icon})
+		out = append(out, Group{Group: *sum, Name: name, Icon: icon, Decides: p.DecideOnly()})
 	}
 	return out
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +57,27 @@ func typed(p, in provider.Provider, proxy *string, insecureTLS, http1 *bool) pro
 		p.HTTP1 = *http1
 	}
 	return p
+}
+
+// unsavedProvider is the provider an Add form would make, before its
+// Save, for a test of it: the one it copies (copyOf) with that one's key,
+// else its preset's, else none, which typed then fills in from the form.
+// Its id is none, so nothing a test writes back (a base URL answered only
+// under the /v1 it was typed without) reaches a saved provider.
+func unsavedProvider(in provider.Provider, copyOf string) (provider.Provider, error) {
+	var p provider.Provider
+	if copyOf != "" {
+		saved, err := provider.Find(copyOf)
+		if err != nil {
+			return p, err
+		}
+		p = *saved
+	} else if pr, err := provider.FromPreset(in.Preset); err == nil {
+		p = pr
+	}
+	p.ID = ""
+	p.Name = cmp.Or(strings.TrimSpace(in.Name), p.Name, "the vendor")
+	return p, nil
 }
 
 // withCerts is p with the client certificate, key and server CA a save

@@ -38,11 +38,18 @@ export const tryOk = (t: Try) => (t.status ?? 0) < 400 && !t.fail;
 // the agent that asked, by the name people know it by
 export const agentOf = (r: TraceRoute) => r.callerKeyName || r.clientName || (r.agent && r.agent !== "other" ? r.agentName || r.agent : "你的 Agent");
 
+// ownOf is the account or key one the gateway weighed is, by its name,
+// "" for a provider asked as a whole
+export function ownOf(w: Weighed): string {
+  const own = w.kind === "provider" ? "" : w.who || w.user || "";
+  return own !== w.name ? own : "";
+}
+
 // who names one the gateway weighed: a provider by its name, an account
 // or a key after its provider's
 export function who(w: Weighed): string {
-  const own = w.kind === "provider" ? "" : w.who || w.user || "";
-  return own && own !== w.name ? `${w.name} · ${own}` : w.name;
+  const own = ownOf(w);
+  return own ? `${w.name} · ${own}` : w.name;
 }
 
 // seatOf is the one a try went to
@@ -62,8 +69,9 @@ export function stateOf(r: TraceRoute): RouteState {
 }
 
 // headOf is what the stage's head says: whom the request was routed
-// among and how many were on; mode is the routing that picked, none
-// when there was only one to pick
+// among, the group's or the provider's id it names, and how many were
+// on; mode is the routing that picked, none when there was only one to
+// pick
 export function headOf(r: TraceRoute) {
   const g = r.group;
   const main = r.order.find((w) => !w.fallback) ?? r.order[0];
@@ -73,7 +81,7 @@ export function headOf(r: TraceRoute) {
   const mode = routings.find((m) => m.id === routing) ?? routings[0];
   const name = g ? g.name : main?.name || r.provider;
   const tail = (g ? " · 路由组" : "") + (r.order.length || g ? ` · 启用 ${on} 个` : "");
-  return { name, tail, mode: lone ? "" : mode.name };
+  return { name, group: g?.id, provider: g ? undefined : main?.provider || r.provider, tail, mode: lone ? "" : mode.name };
 }
 
 function noneWhy(r: TraceRoute) {

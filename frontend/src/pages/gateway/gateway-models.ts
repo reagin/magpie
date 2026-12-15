@@ -1,5 +1,6 @@
 import type { ProvidersState } from "@/api/providers.api";
 import { effortWord } from "@/utils/effort-word";
+import { formatWindow } from "@/utils/format";
 
 // GatewayModel is a model the gateway serves, by the id an agent sends:
 // a routing group's, or provider/model.
@@ -13,6 +14,8 @@ export type GatewayModel = {
   efforts: string[];
   images: boolean;
   context?: number;
+  // whole: the window prompt and reply share, when larger than context
+  whole?: number;
   output?: number;
   members: string[];
 };
@@ -44,7 +47,7 @@ export function gatewayModels(st: ProvidersState | undefined): GatewayModel[] {
       // those it was given when its levels aren't known; none when it is
       // sent no reasoning field
       const efforts = m.reasonless ? [] : m.kept?.length || m.given ? m.kept ?? m.efforts ?? [] : m.efforts ?? [];
-      out.push({ id: `${p.id}/${m.id}`, name: m.name, providerName: p.name, icon: p.icon, group: false, efforts, images: !!m.images, context: m.context, output: m.output, members: [] });
+      out.push({ id: `${p.id}/${m.id}`, name: m.name, providerName: p.name, icon: p.icon, group: false, efforts, images: !!m.images, context: m.context, whole: m.whole, output: m.output, members: [] });
     }
   }
   return out;
@@ -65,7 +68,7 @@ export function infoOf(m: GatewayModel): string {
     m.efforts.length ? `推理强度：${m.efforts.map(effortWord).join("、")}${m.group ? "（组内每个模型都有的档位）" : ""}` : "推理强度：未知",
     m.images ? (m.group ? "支持图片输入（组内有一个模型支持）" : "支持图片输入") : "仅文本",
   ];
-  if (m.context) lines.push(`上下文：${m.context.toLocaleString("zh-CN")} tokens`);
+  if (m.context) lines.push(`上下文：${formatWindow(m.context, m.whole)}`);
   if (m.output) lines.push(`输出：最多 ${m.output.toLocaleString("zh-CN")} tokens`);
   if (m.group && m.members.length) lines.push(`模型：${m.members.join("、")}`);
   return lines.join("\n");

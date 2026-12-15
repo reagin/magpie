@@ -66,6 +66,14 @@ export function formatBytes(n: number | undefined): string {
   return `${(v / 1_000_000_000).toFixed(2)} GB`;
 }
 
+// a model's context window in words: the tokens it holds and, when its
+// whole window is larger than what a prompt may hold (GPT-5.4 on:
+// 1,050,000, a prompt up to 922,000), that limit too
+export function formatWindow(context: number, whole?: number): string {
+  const at = (n: number) => n.toLocaleString("zh-CN");
+  return whole && whole > context ? `${at(whole)} tokens，输入最多 ${at(context)}` : `${at(context)} tokens`;
+}
+
 // a share (0 to 1) as a percent, whole unless it would say 0% or 100% of
 // something not none or all
 export function formatPct(x: number): string {

@@ -96,7 +96,7 @@ export function ModelsSection({ models, picked, onPick }: { models: GatewayModel
                     <span className="flex shrink-0 items-center gap-1 max-sm:hidden" title={infoOf(m)}>
                       {m.efforts.length > 0 && <span className={badge}>{effortSpan(m.efforts)}</span>}
                       {m.images && <span className={badge}><Image className="size-[11px]" strokeWidth={1.6} aria-label="支持图片输入" /></span>}
-                      {m.context ? <span className={badge}>{ctxShort(m.context)}</span> : null}
+                      {m.context ? <span className={badge}>{ctxShort(m.whole ?? m.context)}</span> : null}
                     </span>
                     <span onClick={(e) => e.stopPropagation()}>
                       <CopyButton text={m.id} label="复制模型 ID" />

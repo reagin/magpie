@@ -4,7 +4,7 @@ import { ArrowLeft, Boxes, Plus, Search } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { cn } from "cn";
-import { arrangeProviders, deleteProvider, deleteProviders, setProviderOn, type Provider } from "@/api/providers.api";
+import { arrangeProviders, deleteProviders, setProviderOn, type Provider } from "@/api/providers.api";
 import { getUsage } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
@@ -19,7 +19,7 @@ import { useAllowances } from "@/hooks/use-allowances";
 import { useArrive } from "@/hooks/use-arrive";
 import { usePicking } from "@/hooks/use-picking";
 import { AddPanel } from "./add-panel";
-import { ProviderEditor, blankProvider, type EditorProvider } from "./editor";
+import { ProviderSheet, type Editing } from "./editor";
 import { ProviderRow } from "./provider-row";
 import { ProvidersSummary } from "./providers-summary";
 import { useProviderChange, useProviders } from "./use-providers";
@@ -42,13 +42,11 @@ export function ProvidersPage() {
   // what the view to add from is searched for
   const [find, setFind] = useState("");
   // editing: a provider's editor, a copy of it (Duplicate), or a new custom one
-  const [editing, setEditing] = useState<{ id: string; mode?: "copy" | "new" } | null>(null);
-  const [removing, setRemoving] = useState<Provider | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
   const [removingPicked, setRemovingPicked] = useState(false);
 
   const arrange = useProviderChange<string[]>("调整顺序失败", arrangeProviders);
   const toggle = useProviderChange<{ id: string; on: boolean }>("切换供应商失败", ({ id, on }) => setProviderOn(id, on));
-  const remove = useProviderChange<string>("移除供应商失败", deleteProvider);
   const removeAll = useProviderChange("移除供应商失败", deleteProviders);
 
   const providers = q.data?.providers ?? [];
@@ -160,14 +158,7 @@ export function ProvidersPage() {
           />
         )}
       </div>
-      <ProviderEditor
-        editing={editing?.mode === "new" ? { p: blankProvider, mode: "new" } : editing && byID.has(editing.id) ? { p: byID.get(editing.id) as EditorProvider, mode: editing.mode } : null}
-        all={providers}
-        onClose={() => setEditing(null)}
-        onRemove={(p) => setRemoving(p)}
-        onDuplicate={(p) => setEditing({ id: p.id, mode: "copy" })}
-        onAdded={() => adding && back()}
-      />
+      <ProviderSheet editing={editing} onEditing={setEditing} onAdded={() => adding && back()} />
       <ConfirmDialog
         open={removingPicked}
         onOpenChange={setRemovingPicked}
@@ -191,19 +182,6 @@ export function ProvidersPage() {
               }
             },
           });
-        }}
-      />
-      <ConfirmDialog
-        open={!!removing}
-        onOpenChange={(o) => !o && setRemoving(null)}
-        title={`移除 ${removing?.name ?? ""}？`}
-        description="它的密钥、账号与模型设置会一并移除，路由组里引用它的成员将不再可用。"
-        action="移除"
-        onConfirm={() => {
-          if (!removing) return;
-          const p = removing;
-          remove.mutate(p.id, { onSuccess: () => { toast.success(`已移除 ${p.name}`); setEditing(null); } });
-          setRemoving(null);
         }}
       />
     </div>

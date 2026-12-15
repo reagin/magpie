@@ -208,6 +208,9 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 		// Test, for test: models to send a request each, in place of
 		// one per endpoint
 		Test []string `json:"test"`
+		// Every, for test with Test: each model asked on every key that
+		// is on (provider.TestEveryKey), answered by key
+		Every bool `json:"every"`
 		// As, for test: the agent the request is asked as
 		// (provider.TestAs: "codex", "claude-code"), "" as magpie
 		As string `json:"as"`
@@ -1397,10 +1400,23 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusNoContent)
 		return
 	case "test":
-		p, err := provider.Find(in.ID)
-		if err != nil {
-			fail(rw, err)
-			return
+		var p *provider.Provider
+		if req.New {
+			// an Add form's provider before its Save, a copy's or a new
+			// one's, as the form has it: asked, never kept
+			q, err := unsavedProvider(in, req.CopyOf)
+			if err != nil {
+				fail(rw, err)
+				return
+			}
+			q = withCerts(typed(q, in, req.Proxy, req.InsecureTLS, req.HTTP1), &q, req.ClientCert, req.ClientKey, req.ServerCA, req.ServerPin, req.Resolve, req.Addresses)
+			p, req.Typed = &q, false
+		} else {
+			var err error
+			if p, err = provider.Find(in.ID); err != nil {
+				fail(rw, err)
+				return
+			}
 		}
 		// the account or key the test is pinned to (provider.TestOn;
 		// tmr11235 on X: "Test on account…" was posted but never read)
@@ -1418,14 +1434,30 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 			p = &q
 		}
 		if len(req.Test) > 0 {
-			// an image model's test draws a picture, which takes longer
-			ctx, cancel := context.WithTimeout(provider.TestAs(ctx, req.As), 3*time.Minute)
+			// an image model's test draws a picture, which takes longer;
+			// every key's, a minute more a key, ten at most
+			wait, every := 3*time.Minute, req.Every && req.Account == ""
+			if every {
+				wait = min(10*time.Minute, wait+time.Duration(len(p.KeysOn()))*time.Minute)
+			}
+			ctx, cancel := context.WithTimeout(provider.TestAs(ctx, req.As), wait)
 			defer cancel()
+			if every {
+				if ks := p.TestEveryKey(ctx, req.Test); ks != nil {
+					writeJSON(rw, map[string]any{"keys": ks})
+					return
+				}
+			}
 			writeJSON(rw, map[string]any{"results": p.TestModels(ctx, req.Test)})
 			return
 		}
 		ctx, cancel := context.WithTimeout(provider.TestAs(ctx, req.As), 25*time.Second)
 		defer cancel()
+		if req.New {
+			// no saved provider to send back
+			writeJSON(rw, map[string]any{"results": p.Test(ctx)})
+			return
+		}
 		writeJSON(rw, struct {
 			Results  []provider.Result `json:"results"`
 			Provider providerJSON      `json:"provider"`

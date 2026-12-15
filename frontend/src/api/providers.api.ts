@@ -4,13 +4,15 @@ import { get, post } from "./client";
 export type ModelKind = "" | "image" | "video" | "speech" | "transcription";
 // efforts: the reasoning levels it has; kept: those agents are offered,
 // given: only the levels it was given are known; reasonless: it is sent
-// no reasoning field
+// no reasoning field. context is what a prompt may hold, what agents are
+// told; whole the window prompt and reply share, when larger (GPT-5.4 on)
 export type ProviderModel = {
   id: string;
   name: string;
   on: boolean;
   free?: boolean;
   context?: number;
+  whole?: number;
   output?: number;
   kind?: ModelKind;
   efforts?: string[];

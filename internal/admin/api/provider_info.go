@@ -562,6 +562,11 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		if j.Listed == j.Context {
 			j.Listed = 0
 		}
+		// GPT-5.4 and later: 922,000 of prompt (Context), 1,050,000 in
+		// all, as OpenAI names it; a window the user set is its own
+		if w := catalog.WholeOf(m.ID, j.Context); j.Listed == 0 && w > j.Context {
+			j.Whole = w
+		}
 		if j.ListedOutput == j.Output {
 			j.ListedOutput = 0
 		}

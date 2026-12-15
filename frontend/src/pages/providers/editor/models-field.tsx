@@ -5,16 +5,15 @@ import { providersKey, type Provider } from "@/api/providers.api";
 import { Segmented } from "@/components/segmented";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { copyText } from "@/utils/copy-text";
-import { formatAgo } from "@/utils/format";
+import { formatAgo, formatWindow } from "@/utils/format";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { said, took } from "./base-url-field";
 import { asTyped, chosenIds, dashedIds, kindOf, listsFree, servedIds, servesMode, type Draft, type EditorProvider, type Serves } from "./draft";
 import { KindMenu, KindTag } from "./model-kind";
+import { testLine, useModelTests } from "./use-model-tests";
 import { ActionButton, EdInput, Hint, Tick } from "@/components/editor-dialog";
 
 type Model = Provider["models"][number] & { best?: boolean; noAPI?: boolean; free?: boolean | string; zero?: boolean; disabled?: string };
-type Tested = { ok: boolean; ms?: number; status?: number; error?: string; protocol?: string; queued?: string } | null;
 
 const BEST_TIP = "每系最新：Agent 看到它列表里每个系列最新的模型（虚线框），最多 24 个。之后上了更新的，会自动替换旧的";
 const FREE_TIP = "仅免费：Agent 看到它列表里所有免费的模型（虚线框）。每 6 小时重新拉一次列表，之后变免费的会自动加入，不再免费的会自动移出";
@@ -25,16 +24,19 @@ export const chip = "inline-flex h-6 max-w-full shrink-0 cursor-pointer items-ce
 const badge = "rounded-[4px] bg-pill px-1 text-[9px] leading-[14px] text-text-secondary";
 
 // ModelsField is what a provider gives the agents: the vendor's list, the
-// models picked, the newest of each family, the free ones, or none
+// models picked, the newest of each family, the free ones, or none. A
+// copy is tested as its form has it, with the key of the one it copies,
+// before it is added.
 export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft: Draft; set: (d: Partial<Draft>) => void; copy?: boolean }) {
   const qc = useQueryClient();
   const models = p.models as Model[];
   const [filter, setFilter] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [unpickedShown, setUnpickedShown] = useState(false);
-  const [tests, setTests] = useState<Record<string, Tested>>({});
   const [fetching, setFetching] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const { tests, testing, test } = useModelTests(() => (copy ? { ...asTyped(draft), new: true, copyOf: p.id, preset: draft.preset, name: draft.name } : { ...asTyped(draft), id: p.id }));
+  // a provider of several keys on has each model asked on every one
+  const every = !p.account && p.keyList.filter((k) => k.on).length > 1;
   const mode = servesMode(draft);
   const offerFree = draft.free || (models.some(listsFree) && !models.every(listsFree));
 
@@ -54,13 +56,15 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
     if (picksOnly && !on) { unpicked++; continue; }
     if (shown >= 80 && !f && !showAll && !on) { hidden++; continue; }
     const free = listsFree(m);
-    const ctx = ctxTag(m.context, m.name);
+    // marked by its whole window, prompt and reply together
+    const ctx = ctxTag(m.whole ?? m.context, m.name);
+    const holds = m.context ? `上下文 ${formatWindow(m.context, m.whole)}` : "";
     const t = tests[m.id];
     const lines = [m.name && m.name !== m.id ? m.id : ""];
-    if (m.context) lines.push(`上下文 ${m.context.toLocaleString("zh-CN")} tokens`);
+    if (holds) lines.push(holds);
     if (served.has(m.id)) lines.push(draft.unlisted ? "路由分组会用到它：没有勾选任何模型时，用的是供应商的列表" : "Agent 能看到它：没有勾选任何模型时，用的是供应商的列表", "点击只选这个模型");
     else lines.push("右键：复制 ID、单独测试或标记类型");
-    if (m.id in tests) lines.push(!t ? "测试中…" : t.queued ? `在供应商处排队，尚未响应：${t.queued}` : t.ok ? `${took(t.ms)}内响应` : said(t));
+    if (m.id in tests) lines.push(...testLine(t));
     chips.push(
       chipMenu(m.id, m.id,
       <button
@@ -78,7 +82,7 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
         <KindTag kind={kindOf(p, draft, m.id)} />
         {m.disabled && <span className={badge}>已停用</span>}
         {free && <span className={cn(badge, "bg-success-soft text-success")}>免费</span>}
-        {ctx && <span className={badge} title={`上下文 ${m.context?.toLocaleString("zh-CN")} tokens`}>{ctx}</span>}
+        {ctx && <span className={badge} title={holds}>{ctx}</span>}
         {m.id in tests && <span className={cn("size-1.5 shrink-0 rounded-full", !t ? "animate-pulse bg-text-faint" : t.queued ? "bg-warning" : t.ok ? "bg-success" : "bg-destructive")} />}
       </button>),
     );
@@ -123,40 +127,21 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
     }
   };
 
-  const test = async (ids: string[]) => {
-    if (!ids.length) return toast.error("请先选择模型。");
-    setTests((was) => ({ ...was, ...Object.fromEntries(ids.map((id) => [id, null])) }));
-    if (ids.length > 1) setTesting(true);
-    try {
-      const r = await post<{ results: NonNullable<Tested>[] }>("provider/test", { ...asTyped(draft), id: p.id, run: Math.random().toString(36).slice(2), test: ids });
-      setTests((was) => ({ ...was, ...Object.fromEntries(ids.map((id, i) => [id, r.results[i]])) }));
-      const bad = r.results.filter((x) => !x.ok);
-      if (ids.length === 1) {
-        const x = r.results[0];
-        if (x.ok) toast.success(`${ids[0]}：${took(x.ms)}内响应`);
-        else toast.error(`${ids[0]} 没有响应`, { description: said(x) });
-      } else if (bad.length) {
-        const i = r.results.findIndex((x) => !x.ok);
-        toast.error(`${ids.length} 个模型中有 ${bad.length} 个没有响应`, { description: `${ids[i]}：${said(r.results[i])}` });
-      } else toast.success(`${ids.length} 个模型全部可用`);
-    } catch (e) {
-      setTests((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !ids.includes(id))));
-      toast.error("测试模型失败", { description: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  // a chip's right-click: its id copied, it tested alone, what it makes.
+  const copyId = (text: string) => copyText(text).then(() => toast.success(`已复制 ${text}`), (e: Error) => toast.error("复制 ID 失败", { description: e.message }));
+  // a chip's right-click: its id copied, as the vendor names it and as
+  // clients ask magpie for it (provider/model; a copy has no id of its own
+  // yet), it tested alone, what it makes.
   // A plain function, not a component: one made here anew each render
   // would remount every chip.
   function chipMenu(key: string, id: string, children: React.ReactElement) {
+    const full = `${p.id}/${id}`;
     return (
       <ContextMenu key={key}>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onSelect={() => copyText(id).then(() => toast.success(`已复制 ${id}`), (e: Error) => toast.error("复制 ID 失败", { description: e.message }))}>复制 ID</ContextMenuItem>
-          {!copy && <ContextMenuItem onSelect={() => void test([id])}>测试这个模型</ContextMenuItem>}
+          <ContextMenuItem onSelect={() => void copyId(id)}>复制 ID</ContextMenuItem>
+          {!copy && <ContextMenuItem title={full} onSelect={() => void copyId(full)}>复制完整 ID</ContextMenuItem>}
+          <ContextMenuItem onSelect={() => void test([id])}>测试这个模型</ContextMenuItem>
           {p.marksKinds && <KindMenu p={p} draft={draft} set={set} id={id} />}
         </ContextMenuContent>
       </ContextMenu>
@@ -240,7 +225,13 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
         {!copy && <ActionButton busy={fetching} onClick={refetch} title="用这里填的 Key 向供应商获取模型列表；Key 换了分组后再获取一次即可：新列表里没有的勾选会去掉，手动添加的 ID 保留">
           {p.fetched ? "重新获取模型" : "获取模型"}
         </ActionButton>}
-        {!copy && <ActionButton busy={testing} onClick={() => test(testIds)} title={servedNow.length ? "向 Agent 可见的每个模型发一个极小请求，找出无响应的模型\n右键点击某个模型可单独测试它" : "这个供应商只有图像模型：测试已勾选的图像模型"}>测试模型</ActionButton>}
+        <ActionButton
+          busy={testing}
+          onClick={() => (testIds.length ? void test(testIds, every) : toast.error("请先选择模型。"))}
+          title={!servedNow.length ? "这个供应商只有图像模型：测试已勾选的图像模型" : `向 Agent 可见的每个模型${every ? "，在每个开启的密钥上" : ""}发一个极小请求，找出无响应的模型${every ? "和用不了的密钥" : ""}\n右键点击某个模型可单独测试它`}
+        >
+          测试模型
+        </ActionButton>
         {draft.listOff ? null : p.fetched && !p.listError ? (
           <span className="text-[11px] text-text-secondary">供应商列表 · {formatAgo(p.fetched)}</span>
         ) : models.length ? (

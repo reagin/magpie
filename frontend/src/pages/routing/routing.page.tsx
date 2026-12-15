@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { ChevronRight, Route } from "lucide-react";
+import type { Group } from "@/api/groups.api";
 import { getHistory, getRoute, type Trace, type TraceRoute } from "@/api/trace.api";
 import { ListSkeleton } from "@/components/list";
+import type { Opener } from "@/components/name-link";
 import { Button } from "@/components/ui/button";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,6 +13,9 @@ import { useArrive } from "@/hooks/use-arrive";
 import { cn } from "cn";
 import { formatInt } from "@/utils/format";
 import { dayOf } from "@/utils/links";
+import { GroupDialog, GroupRemoveDialog, useGroups } from "@/pages/groups";
+import { ProviderSheet, type Editing } from "@/pages/providers/editor";
+import { useProviders } from "@/pages/providers/use-providers";
 import { AccountsCard } from "./accounts-card";
 import { stateOf } from "./explain";
 import { RequestList } from "./request-list";
@@ -35,9 +40,22 @@ function totalsOf(routes: TraceRoute[]): Trace["totals"] {
 // history of can be looked back on instead (?date=). A route picked is
 // in the address (?route=&day=, utils/links routeHref), so other pages
 // link to one: one the gateway no longer holds is read from its day's
-// history.
+// history. The providers and groups it names open their editors over it,
+// so closing one comes back to where it was.
 export function RoutingPage() {
   const trace = useTrace();
+  const providers = useProviders();
+  const groups = useGroups();
+  // the provider or group a name opened; a group as it was when opened,
+  // so the list read again does not reset its form
+  const [provider, setProvider] = useState<Editing>(null);
+  const [group, setGroup] = useState<Group | null>(null);
+  const [removingGroup, setRemovingGroup] = useState<Group | null>(null);
+  const openProvider: Opener = (id) => (id && providers.data?.providers.some((p) => p.id === id) ? () => setProvider({ id }) : undefined);
+  const openGroup: Opener = (id) => {
+    const g = groups.data?.groups.find((x) => x.id === id && !x.hidden);
+    return g ? () => setGroup(g) : undefined;
+  };
   const [params, setParams] = useSearchParams();
   const date = params.get("date");
   const picked = Number(params.get("route")) || null;
@@ -125,6 +143,8 @@ export function RoutingPage() {
         <>
           <Stage
             route={shown}
+            openProvider={openProvider}
+            openGroup={openGroup}
             routes={routes}
             loading={loading || reading}
             empty={quiet ? (
@@ -143,11 +163,21 @@ export function RoutingPage() {
           <div className="@container/lists">
             <div className="grid gap-3 @4xl/lists:[&:has(>:nth-child(2))]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               {loading ? <ListSkeleton rows={5} /> : quiet ? null : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} />}
-              {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} />}
+              {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} openProvider={openProvider} />}
             </div>
           </div>
         </>
       )}
+      <GroupDialog
+        open={!!group}
+        group={group}
+        models={groups.data?.models ?? []}
+        onOpenChange={(o) => !o && setGroup(null)}
+        onDelete={() => setRemovingGroup(group)}
+        openProvider={openProvider}
+      />
+      <GroupRemoveDialog group={removingGroup} onClose={() => setRemovingGroup(null)} onRemoved={() => setGroup(null)} />
+      <ProviderSheet editing={provider} onEditing={setProvider} />
     </div>
   );
 }

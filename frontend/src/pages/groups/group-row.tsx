@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Copy, FileText, Grid2x2Plus, ListFilter, MoreHorizontal, Trash2 } from "lucide-react";
 import type { Group, GroupSaving } from "@/api/groups.api";
 import { ListRow, Tag } from "@/components/list";
+import { NameLink, type Opener } from "@/components/name-link";
 import { Sparkline } from "@/components/sparkline";
 import type { Handle } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,8 @@ import { formatInt, formatTokens } from "@/utils/format";
 import { requestsHref } from "@/utils/links";
 
 // the members in the order they are tried, as magpie's rows chain them:
-// the provider, then the model
-function Chain({ g }: { g: Group }) {
+// the provider, which opens its editor, then the model
+function Chain({ g, openProvider }: { g: Group; openProvider?: Opener }) {
   if (!g.members.length) return <>没有成员</>;
   return (
     <>
@@ -25,7 +26,7 @@ function Chain({ g }: { g: Group }) {
         <Fragment key={m.id}>
           {i > 0 && <span className="text-text-faint"> → </span>}
           <span className={m.ready ? "" : "line-through decoration-text-faint"}>
-            <span>{m.name || m.provider} </span>
+            <NameLink onOpen={m.group ? undefined : openProvider?.(m.provider)}>{m.name || m.provider}</NameLink>{" "}
             <span className="text-text-secondary">{m.model || m.id}</span>
           </span>
         </Fragment>
@@ -44,13 +45,13 @@ function stateOf(g: Group): { text: string; warn?: boolean } | null {
   return null;
 }
 
-type Acts = { onEdit: () => void; onToggle: (on: boolean) => void; onCopy: () => void; onShare: () => void; onDelete: () => void };
+type Acts = { openProvider?: Opener; onEdit: () => void; onToggle: (on: boolean) => void; onCopy: () => void; onShare: () => void; onDelete: () => void };
 
 // GroupRow is one routing group: its name, the id agents send and its
 // state, its members in order, then its tokens over two weeks, what it
 // saved this week, how it routes, its requests, its more menu and its
 // switch, in the order every list row has them; a click opens its editor.
-export function GroupRow({ group: g, handle, tokens, saving, onEdit, onToggle, onCopy, onShare, onDelete }: { group: Group; handle?: Handle; tokens?: number[]; saving?: GroupSaving } & Acts) {
+export function GroupRow({ group: g, handle, tokens, saving, openProvider, onEdit, onToggle, onCopy, onShare, onDelete }: { group: Group; handle?: Handle; tokens?: number[]; saving?: GroupSaving } & Acts) {
   const money = useMoney();
   const name = g.name || g.id;
   const state = stateOf(g);
@@ -73,7 +74,7 @@ export function GroupRow({ group: g, handle, tokens, saving, onEdit, onToggle, o
           {state && <Tag className={cn("h-4 max-sm:hidden", state.warn && "text-warning ring-warning/40")}>{state.text}</Tag>}
         </>
       }
-      sub={<Chain g={g} />}
+      sub={<Chain g={g} openProvider={openProvider} />}
       end={
         <>
           {tokens?.some(Boolean) && (

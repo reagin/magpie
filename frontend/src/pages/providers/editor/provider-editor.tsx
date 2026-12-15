@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
 import { useProviderChange } from "../use-providers";
 import { AccountsField } from "./accounts-field";
-import { AdvancedSection, EndpointsSection, advancedFields, advancedSet, endpointsSet } from "./advanced-section";
+import { AdvancedSection, EndpointsSection, advancedFields, advancedSet, endpointsSet, takesBalanceQuery } from "./advanced-section";
 import { BaseUrlField } from "./base-url-field";
 import { ProviderIcon } from "@/components/provider-icon";
 import { KeyInput, hostOf } from "./key-input";
@@ -62,7 +62,7 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
   const [draft, setDraft] = useState<Draft>(() => (copy ? { ...base, id: slug(`${p.name} copy`), name: `${p.name} 副本` } : base));
   const set = (d: Partial<Draft>) => setDraft((x) => ({ ...x, ...d }));
   const dirty = copy || !same(draft, base);
-  const [adv, setAdv] = useState(() => advancedSet(base, custom));
+  const [adv, setAdv] = useState(() => advancedSet(base, takesBalanceQuery(p, custom)));
   const [more, setMore] = useState(() => endpointsSet(base));
   const [say, setSay] = useState<Say | null>(null);
   // the field a Save stopped at, a new object each Save so a second one focuses it again

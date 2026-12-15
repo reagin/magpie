@@ -76,6 +76,11 @@ func CatalogFor(agent string) (shown, hidden []Entry) {
 	return slices.Clone(c.shown), slices.Clone(c.hidden)
 }
 
+// ShownFor is CatalogFor's shown list as kept, for a caller that only
+// reads it: a copy of the whole list for each look at an agent's models
+// was most of what the look allocated.
+func ShownFor(agent string) []Entry { return catalogKept(agent).shown }
+
 // catalogKept is CatalogFor's lists as kept, only for reading.
 func catalogKept(agent string) catalogLists {
 	return keptOf("catalog-for\x00"+agent, func() catalogLists {
@@ -93,12 +98,21 @@ var catalogsBuilt atomic.Int64
 func catalogFor(agent string) (shown, hidden []Entry) {
 	listed, hidden := ListedFor(agent)
 	off := ModelOff(agent)
+	// listed is this call's own (catalogOf copies the catalog), so what is
+	// shown is kept in place, ahead of where it is read: appended to a
+	// new list, grown from nothing, it was about twice the catalog an agent
+	// a poll, for every agent the Providers and Agents pages list
+	shown = listed[:0]
 	for _, e := range listed {
 		if off(e.ID) {
 			hidden = append(hidden, e)
 		} else {
 			shown = append(shown, e)
 		}
+	}
+	clear(listed[len(shown):])
+	if len(shown) == 0 {
+		return nil, hidden
 	}
 	// the windows the user set for this agent alone (settings.AgentContexts)
 	shown = withAgentWindows(heldSettings(), agent, shown)

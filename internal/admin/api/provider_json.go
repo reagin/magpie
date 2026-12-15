@@ -353,6 +353,10 @@ type providerJSON struct {
 	// Balance URL, and its field (provider.BalanceFound)
 	BalanceFound      string `json:"balanceFound,omitempty"`
 	BalanceFoundField string `json:"balanceFoundField,omitempty"`
+	// BalanceQuery: a relay's or partner's preset, whose editor has the
+	// Balance URL and field under Advanced, as a custom provider's does,
+	// to name a query or put right the one found
+	BalanceQuery bool `json:"balanceQuery,omitempty"`
 	// whether magpie looks for a balance query for it at all (the switch
 	// aside), and whether it looked and found none
 	BalanceProbe      bool `json:"balanceProbe,omitempty"`

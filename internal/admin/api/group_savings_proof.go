@@ -99,10 +99,11 @@ func (pr *savedProof) add(r usage.Record, p *catalog.Price, cost, alone float64)
 	if pr == nil {
 		pr = &savedProof{}
 	}
-	key := r.Provider + "/" + r.Model
-	i := slices.IndexFunc(pr.Members, func(m proofMember) bool { return m.Member == key })
+	i := slices.IndexFunc(pr.Members, func(m proofMember) bool {
+		return memberIs(m.Member, r.Provider, r.Model)
+	})
 	if i < 0 {
-		pr.Members = append(pr.Members, proofMember{Member: key})
+		pr.Members = append(pr.Members, proofMember{Member: r.Provider + "/" + r.Model})
 		i = len(pr.Members) - 1
 	}
 	m := &pr.Members[i]
@@ -119,25 +120,33 @@ func (pr *savedProof) add(r usage.Record, p *catalog.Price, cost, alone float64)
 		m.CacheWrite1h += w1h
 		m.Cost += cost
 		m.Alone += alone
-		if m.Price == nil || !r.Time.Before(m.last) {
+		if m.Price == nil {
 			pp := priceOf(*p)
 			m.Price, m.last = &pp, r.Time
+		} else if !r.Time.Before(m.last) {
+			*m.Price, m.last = priceOf(*p), r.Time
 		}
 	}
-	pr.Recent = append(pr.Recent, proofCall{Time: r.Time, Agent: r.Agent, Member: key,
+	pr.Recent = append(pr.Recent, proofCall{Time: r.Time, Agent: r.Agent, Member: m.Member,
 		Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite,
 		CacheWrite1h: w1h, Priced: p != nil, Cost: cost, Alone: alone})
 	if len(pr.Recent) >= 4*proofRecent {
-		pr.latest() // keeps the slice small over a long period
+		pr.latest() // keep the backing array available for the next calls
 	}
 	return pr
+}
+
+func memberIs(member, provider, model string) bool {
+	return len(member) == len(provider)+1+len(model) && member[len(provider)] == '/' &&
+		member[:len(provider)] == provider && member[len(provider)+1:] == model
 }
 
 // latest keeps the newest proofRecent of Recent, the newest first.
 func (pr *savedProof) latest() {
 	slices.SortStableFunc(pr.Recent, func(a, b proofCall) int { return b.Time.Compare(a.Time) })
 	if len(pr.Recent) > proofRecent {
-		pr.Recent = pr.Recent[:proofRecent:proofRecent]
+		clear(pr.Recent[proofRecent:])
+		pr.Recent = pr.Recent[:proofRecent]
 	}
 }
 
@@ -147,6 +156,7 @@ func (pr *savedProof) done(id string, p usage.Period, d dear, s groupSaving) {
 	pr.ID, pr.Name, pr.Period, pr.groupSaving = id, d.name, string(p), s
 	pr.Price = priceOf(d.price)
 	pr.latest()
+	pr.Recent = slices.Clip(pr.Recent)
 	slices.SortStableFunc(pr.Members, func(a, b proofMember) int {
 		return cmp.Or(cmp.Compare(b.Alone, a.Alone), cmp.Compare(b.Unpriced, a.Unpriced), cmp.Compare(a.Member, b.Member))
 	})

@@ -109,9 +109,12 @@ function BalanceCheck({ p, draft }: { p: Provider; draft: Draft }) {
 // the fields under Advanced, whose fault opens it
 export const advancedFields = ["extra-body", "reply-headers", "pass-headers", "contexts", "outputs", "compacts", "max-images", "proxy", "concurrency", "max-accounts", "queueLimit", "queueWait", "firstToken", "maxRPM", "maxSessions", "price-rate", "top-up-rate"];
 
+// takesBalanceQuery: its editor has the Balance URL and field, a custom provider's or a relay's or partner's preset
+export const takesBalanceQuery = (p: EditorProvider, custom: boolean) => custom || !!p.balanceQuery;
+
 // advancedSet: Advanced opens on a provider that has any of it set
-export const advancedSet = (d: Draft, custom: boolean) =>
-  !!(d.routing || d.passErrors || d.streamOff || d.fallback.length || d.contexts || d.outputs || d.compacts || d.maxImages || d.concurrency || d.maxAccounts || d.maxRPM || d.maxSessions || d.queueLimit || d.queueWait || d.firstToken || d.priceRate || d.topUpRate || d.proxyMode || d.unredacted || !d.passUserAgent || d.headers.length || d.extraBody || d.replyHeaders || d.passHeaders || d.countFree || d.billing || d.limitRestOff || d.limitRestCap || d.retryInPlaceOff || d.addresses || d.resolve || (custom && d.balanceURL));
+export const advancedSet = (d: Draft, balance: boolean) =>
+  !!(d.routing || d.passErrors || d.streamOff || d.fallback.length || d.contexts || d.outputs || d.compacts || d.maxImages || d.concurrency || d.maxAccounts || d.maxRPM || d.maxSessions || d.queueLimit || d.queueWait || d.firstToken || d.priceRate || d.topUpRate || d.proxyMode || d.unredacted || !d.passUserAgent || d.headers.length || d.extraBody || d.replyHeaders || d.passHeaders || d.countFree || d.billing || d.limitRestOff || d.limitRestCap || d.retryInPlaceOff || d.addresses || d.resolve || (balance && d.balanceURL));
 
 // endpointsSet: More endpoints opens on a provider that has any of it set
 export const endpointsSet = (d: Draft) => !!(d.modelsURL || d.mediaURL || d.mediaAPI || d.catalog || (["chat", "responses", "anthropic", "gemini", "decide"] as const).filter((k) => d[k]).length > 1);
@@ -214,7 +217,7 @@ export function AdvancedSection({ p, all, draft, set, custom, open, onOpenChange
       <Field label="计费方式">
         <Segmented label="计费方式" value={draft.billing} onChange={(v) => set({ billing: v })} items={[{ value: "", label: "自动" }, { value: "plan", label: "套餐" }, { value: "payg", label: "按量付费" }]} />
       </Field>
-      {custom && (
+      {takesBalanceQuery(p, custom) && (
         <>
           <Field label="余额查询地址" hint="查询 Key 余额的接口，像对话请求一样带 Key 请求；地址或请求头中的 {key} 替换为各 Key 自身的值，用于 Key 放在 URL 中的接口（…?key={key}）；结果显示在用量页">
             <div className="flex gap-1.5">

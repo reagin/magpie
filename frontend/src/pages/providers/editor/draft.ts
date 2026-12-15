@@ -148,6 +148,8 @@ type Extra = {
   takesResolve?: boolean;
   takesLimitRestOff?: boolean;
   takesListOff?: boolean;
+  // a relay's or partner's preset: its Balance URL and field are drawn as a custom provider's are
+  balanceQuery?: boolean;
   balanceToken?: { takes: boolean; set: boolean };
   // its image and video models, listed apart from the chat ones, and those unticked
   drawIds?: string[];
@@ -386,6 +388,9 @@ export function saveBody(p: EditorProvider, d: Draft, custom: boolean): { body?:
     }
     body.baseAPI = d.api === "openai" ? "chat" : d.api;
     Object.assign(body, { icon: d.icon || "generic", iconFrom: d.iconFrom, balanceURL: d.balanceURL.trim(), balancePath: d.balancePath.trim(), balanceMethod: d.balanceMethod, modelsURL: d.modelsURL.trim() });
+  } else if (p.balanceQuery) {
+    // a preset's Balance URL and field as the form has them, an emptied one cleared
+    Object.assign(body, { balanceURL: d.balanceURL.trim(), balancePath: d.balancePath.trim(), balanceMethod: d.balanceMethod, presetBalance: true });
   }
   if (p.takesListOff) body.listOff = d.listOff;
   Object.assign(body, {

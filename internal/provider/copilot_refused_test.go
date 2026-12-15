@@ -191,6 +191,22 @@ func TestCopilotRefusedLeavesModels(t *testing.T) {
 	}
 }
 
+func TestCopilotRefusalInvalidatesKeptModels(t *testing.T) {
+	p, _ := student371Provider(t, false)
+	const model = "gpt-5.6-luna"
+	listed := func() bool {
+		defer Hold()()
+		return slices.Contains(modelIDs(p.keptAvailable()), model)
+	}
+	if !listed() {
+		t.Fatalf("fixture does not list %s", model)
+	}
+	copilotRefused(context.Background(), copilotApp{Token: "gho_x"}, model, 400, []byte(`{"error":{"code":"model_not_supported"}}`))
+	if listed() {
+		t.Fatalf("kept list still offers %s after a refusal", model)
+	}
+}
+
 // #256: Copilot Auto for a Student account with no Auto session (404)
 // stood in with the first enabled model of the list — claude-haiku-4.5,
 // refused it. It takes Copilot's base model (is_chat_fallback), and passes

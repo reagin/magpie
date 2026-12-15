@@ -166,29 +166,78 @@ const (
 // GetTokenUsage), in the same units.
 const newAPIUserQuotaPath = "$data.user_quota.total_available / 500000"
 
+// newAPIUserSumPath is the account's quota with its plan's beside it,
+// where a relay tells both to the key: CoreCode's user_quota carries
+// subscription_available, what its plan has left, beside total_available,
+// the wallet, and its dashboard's 余额 is the two together. new-api itself
+// sends no such field (controller/token.go's GetTokenUsage tells
+// total_available and total_used), so a relay that doesn't is read as
+// before. It is written as the relay's own snippet writes it, a "$"
+// before each path, since the editor's found line shows it, and one
+// copied from there to another relay should read as that relay's does.
+const newAPIUserSumPath = "($data.user_quota.total_available + $data.user_quota.subscription_available) / 500000"
+
+// newAPIUserSubPath is the plan's alone, where the reply tells no wallet.
+const newAPIUserSubPath = "$data.user_quota.subscription_available / 500000"
+
 // newAPIKeyField is the field of new-api's key query read for the reply
 // b, and whether it is the account's. A key with a quota of its own is
 // told what is left of it (data.total_available). An unlimited key has
 // none to tell: new-api keeps counting its remain_quota down past 0 and
 // never holds it there (model/token.go), so it was shown as a balance of
 // $0 or less. The account's is read in its place when the relay tells it
-// (data.user_quota), else the key is said to tell no balance.
+// (data.user_quota), with its plan's added where the relay tells that too
+// (newAPIUserSumPath), else the key is said to tell no balance. A field
+// that is null, or a string that is no number, counts as not told.
 func newAPIKeyField(b []byte) (string, bool, error) {
 	var r struct {
 		Data struct {
 			Unlimited bool `json:"unlimited_quota"`
 			UserQuota *struct {
-				Available *float64 `json:"total_available"`
+				Available    any `json:"total_available"`
+				Subscription any `json:"subscription_available"`
 			} `json:"user_quota"`
 		} `json:"data"`
 	}
 	if json.Unmarshal(b, &r) != nil || !r.Data.Unlimited {
 		return newAPIKeyPath, false, nil
 	}
-	if r.Data.UserQuota != nil && r.Data.UserQuota.Available != nil {
-		return newAPIUserQuotaPath, true, nil
+	if q := r.Data.UserQuota; q != nil {
+		_, wallet := number(q.Available)
+		_, plan := number(q.Subscription)
+		switch {
+		case wallet && plan:
+			return newAPIUserSumPath, true, nil
+		case wallet:
+			return newAPIUserQuotaPath, true, nil
+		case plan:
+			return newAPIUserSubPath, true, nil
+		}
 	}
 	return "", false, errNewAPIUnlimitedKey
+}
+
+// newAPIFieldsRead is the field newAPIKeyField chose at a key's last read
+// of new-api's key query, by the query and the key (hashed), so what the
+// editor names as the field is the one the amount was read from: it named
+// data.total_available, the key's own negative quota, while the account's
+// was shown, and the editor's Use put that in.
+var newAPIFieldsRead sync.Map
+
+func newAPIFieldKey(p Provider) string {
+	return keyTag("field", strings.TrimSpace(p.BalanceURL)+" "+p.Key)
+}
+
+// balanceFieldRead is field, or the field last read in its place for p's
+// new-api key query with no field of the user's.
+func balanceFieldRead(p Provider, field string) string {
+	if strings.TrimSpace(p.BalancePath) != "" || balanceURLPath(p.BalanceURL) != newAPIKeyUsage {
+		return field
+	}
+	if f, ok := newAPIFieldsRead.Load(newAPIFieldKey(p)); ok {
+		return f.(string)
+	}
+	return field
 }
 
 // errNewAPIUnlimitedKey is an unlimited new-api key whose relay keeps the
@@ -250,7 +299,7 @@ func BalanceQuery(p Provider) (balanceURL, field string) {
 	if u := probedBalanceURL(p); u != "" {
 		// a relay added by hand, its query found (balance_probe.go)
 		p.BalanceURL = u
-		return u, balancePathOf(p)
+		return u, balanceFieldRead(p, balancePathOf(p))
 	}
 	return p.BalanceURL, p.BalancePath
 }
@@ -1170,6 +1219,9 @@ func readBalanceOne(b []byte, path string) (string, *float64, error) {
 	if math.IsInf(n, 0) || math.IsNaN(n) {
 		return "", nil, fmt.Errorf("the balance path divides by nothing")
 	}
+	if sign == "" && e.dollar {
+		sign = "$"
+	}
 	return balanceAmount(sign, n, percent), balanceShare(n, percent), nil
 }
 
@@ -1211,6 +1263,9 @@ func readBalanceNumber(b []byte, path string) (n float64, sign string, percent b
 	}
 	if math.IsInf(n, 0) || math.IsNaN(n) {
 		return 0, sign, percent, fmt.Errorf("%q divides by nothing", path)
+	}
+	if sign == "" && e.dollar {
+		sign = "$"
 	}
 	return n, sign, percent, nil
 }
@@ -1324,6 +1379,11 @@ type balanceExpr struct {
 	src   string
 	i     int
 	reply any
+	// dollar: a path in the sum was written with "$" before it, as
+	// "($data.a + $data.b) / 500000", the form a relay hands out for a
+	// sum: the path is read without it, and the amount gets the sign, as
+	// "$data.a / 500000" does
+	dollar bool
 }
 
 // balanceVal is a number, or several (many) when a path went through a
@@ -1526,6 +1586,9 @@ func (e *balanceExpr) unary() (balanceVal, error) {
 	}
 	path := e.src[e.i:j]
 	e.i = j
+	if rest, ok := strings.CutPrefix(path, "$"); ok && rest != "" {
+		path, e.dollar = rest, true
+	}
 	if f, ok := balanceFuncs[path]; ok && e.i < len(e.src) && e.src[e.i] == '(' {
 		e.i++
 		v, err := e.closed(e.sum())
@@ -1921,8 +1984,10 @@ func balanceReadMain(ctx context.Context, p Provider, seen *balanceSeen) (amount
 			// new-api's key query, as the key is: its own quota, or the
 			// account's where the key has none of its own
 			if path, ownWide, err = newAPIKeyField(b); err != nil {
+				newAPIFieldsRead.Delete(newAPIFieldKey(p))
 				return "", nil, nil, nil, false, true, err
 			}
+			newAPIFieldsRead.Store(newAPIFieldKey(p), path)
 		}
 		// the field the user wrote: its amounts each apart, as well
 		if parts, err = readBalanceParts(b, path); err != nil {

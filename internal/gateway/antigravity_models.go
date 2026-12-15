@@ -124,7 +124,7 @@ func antigravityOwn(shown []provider.Entry, start string) (int, []string) {
 // AntigravityMenuMax, less the entries the levels of the model it starts
 // on take beyond its first (antigravityFit).
 func AntigravityMenuModels() int {
-	shown, _ := provider.CatalogFor("antigravity")
+	shown := provider.ShownFor("antigravity") // only read
 	_, own := antigravityOwn(shown, "")
 	return AntigravityMenuMax - max(len(own)-1, 0)
 }
@@ -135,7 +135,7 @@ func AntigravityMenuModels() int {
 // effort for them, while the ones before them have, with the same
 // efforts on in magpie (Neo on Discord): the Agents page names them.
 func AntigravityUnleveled() []string {
-	shown, _ := provider.CatalogFor("antigravity")
+	shown := provider.ShownFor("antigravity") // only read
 	var out, labels []string
 	for _, p := range antigravityFit(shown, "") {
 		if len(p.levels) > 0 || antigravityLevels(shown[p.i].Efforts) == nil {
@@ -183,7 +183,7 @@ func antigravityLevels(efforts []string) []string {
 // level the picker itself starts it on, medium or its weakest; ref as it
 // is when the picker offers it none, as its catalog lists it so.
 func AntigravityModel(ref, want string) string {
-	shown, _ := provider.CatalogFor("antigravity")
+	shown := provider.ShownFor("antigravity") // only read
 	var levels []string
 	for _, p := range antigravityFit(shown, ref) {
 		if shown[p.i].ID == ref {

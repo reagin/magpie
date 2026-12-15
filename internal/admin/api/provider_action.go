@@ -134,6 +134,10 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 		// ClearBalanceToken drops the saved balance token, which a
 		// blank one in the form otherwise keeps
 		ClearBalanceToken bool `json:"clearBalanceToken"`
+		// PresetBalance: a preset's editor drew its Balance URL and
+		// field, so they are saved as sent, an emptied one cleared; a
+		// save without it keeps the saved ones
+		PresetBalance bool `json:"presetBalance"`
 		// AccessKeyID is a Volcengine access key's ID or a Tencent
 		// Cloud SecretId, "" for none; a save that leaves it out keeps
 		// it. Its Secret (SecretAccessKey, a Tencent SecretKey) is kept
@@ -995,17 +999,20 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 				if in.Key == old.Key {
 					in.KeyName, in.KeyProtocol, in.KeyWeight, in.KeyPlan = old.KeyName, old.KeyProtocol, old.KeyWeight, old.KeyPlan
 				}
-				// what the editor doesn't show, set from the CLI or the
-				// TUI, is kept: its tag, website and key page, and on a
-				// preset's provider its Balance and Models URLs too,
-				// which only a custom one's editor has fields for
+				// what the editor doesn't show is kept: its tag, website
+				// and key page, and on a preset's provider its Models URL
+				// too, which only a custom one's editor has a field for,
+				// and its Balance URL and field unless its editor drew
+				// them (provider.TakesBalanceQuery)
 				in.Family = cmp.Or(in.Family, old.Family)
 				in.Website = cmp.Or(in.Website, old.Website)
 				in.KeysURL = cmp.Or(in.KeysURL, old.KeysURL)
 				if provider.Preset(in.Preset) != nil {
-					in.BalanceURL = cmp.Or(in.BalanceURL, old.BalanceURL)
-					in.BalancePath = cmp.Or(in.BalancePath, old.BalancePath)
-					in.BalanceMethod = cmp.Or(in.BalanceMethod, old.BalanceMethod)
+					if !req.PresetBalance || !provider.TakesBalanceQuery(*old) {
+						in.BalanceURL = cmp.Or(in.BalanceURL, old.BalanceURL)
+						in.BalancePath = cmp.Or(in.BalancePath, old.BalancePath)
+						in.BalanceMethod = cmp.Or(in.BalanceMethod, old.BalanceMethod)
+					}
 					in.ModelsURL = cmp.Or(in.ModelsURL, old.ModelsURL)
 				}
 				if req.MediaURL == nil {

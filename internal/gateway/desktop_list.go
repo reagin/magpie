@@ -56,7 +56,7 @@ func DesktopBehavesAs() (as map[string]string, ok bool) {
 		return nil, false
 	}
 	tierOf := desktopTierOf(picked)
-	shown, _ := provider.CatalogFor("claude-desktop")
+	shown := provider.ShownFor("claude-desktop") // only read
 	as = map[string]string{}
 	for _, e := range shown {
 		if t := tierOf[e.ID]; t != "" {
@@ -82,7 +82,7 @@ func DesktopTierAliases() map[string][]string {
 		return nil
 	}
 	out := map[string][]string{}
-	shown, _ := provider.CatalogFor("claude-desktop")
+	shown := provider.ShownFor("claude-desktop") // only read
 	for _, e := range shown {
 		for _, t := range more[e.ID] {
 			out[e.ID] = append(out[e.ID], desktopTierAlias(e, t))
@@ -116,7 +116,7 @@ func DesktopInferenceModels() (list []map[string]any, ok bool) {
 		return nil, false
 	}
 	tierOf := desktopTierOf(picked)
-	shown, _ := provider.CatalogFor("claude-desktop")
+	shown := provider.ShownFor("claude-desktop") // only read
 	rows := desktopModels(shown, true)
 	tagged := false
 	for i, m := range rows {

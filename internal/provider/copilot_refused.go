@@ -57,8 +57,14 @@ func copilotRefused(ctx context.Context, app copilotApp, model string, status in
 	if copilot.RefusedAt[app.Token] == nil {
 		copilot.RefusedAt[app.Token] = map[string]time.Time{}
 	}
-	copilot.RefusedAt[app.Token][model] = time.Now()
+	now := time.Now()
+	was := copilot.RefusedAt[app.Token][model]
+	copilot.RefusedAt[app.Token][model] = now
 	copilot.RefusedMu.Unlock()
+	if was.IsZero() || now.Sub(was) >= copilot.RefusedFor {
+		// Model availability changed without a file write.
+		dropHeld()
+	}
 	if !auto {
 		return false
 	}

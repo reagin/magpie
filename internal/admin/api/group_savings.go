@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -39,8 +40,9 @@ const savingsKept = time.Minute
 
 var savings struct {
 	sync.Mutex
-	at  time.Time
-	out map[string]groupSaving
+	at   time.Time
+	out  map[string]groupSaving
+	from savedFrom
 }
 
 // groupSavings is groupSaving for every group with a call in the week and
@@ -48,12 +50,61 @@ var savings struct {
 func groupSavings(now time.Time) map[string]groupSaving {
 	savings.Lock()
 	defer savings.Unlock()
-	if savings.out != nil && now.Sub(savings.at) >= 0 && now.Sub(savings.at) < savingsKept {
+	day := usage.Today.Since(now)
+	if savings.out != nil && savings.from.current(now, day, savings.at) {
 		return savings.out
 	}
-	out := sumSavings(usage.Week.Since(now), dearNow(now), nil)
-	savings.at, savings.out = now, out
+	from := savedFromNow(now, day)
+	if savings.out != nil && savings.from.same(from) {
+		savings.at = now
+		return savings.out
+	}
+	out := sumSavings(usage.Week.Since(now), from.dearest, nil)
+	savings.at, savings.out, savings.from = now, out, from
 	return out
+}
+
+// Recheck periodically for inputs outside the provider stamp, such as
+// another application rewriting an account file.
+const savedRebuild = 10 * time.Minute
+
+type savedFrom struct {
+	log     uint64
+	known   bool
+	stamp   provider.Stamp
+	day     time.Time
+	dearest map[string]dear
+	made    time.Time
+}
+
+func savedFromNow(now, day time.Time) savedFrom {
+	log, known := usage.LogVersion()
+	stamp := provider.StampNow()
+	return savedFrom{log: log, known: known, stamp: stamp, day: day, dearest: dearNow(now), made: now}
+}
+
+func (f savedFrom) current(now, day, checked time.Time) bool {
+	age := now.Sub(checked)
+	return age >= 0 && age < savingsKept && now.Sub(f.made) < savedRebuild && f.day == day
+}
+
+func (f savedFrom) same(next savedFrom) bool {
+	age := next.made.Sub(f.made)
+	if !f.known || !next.known || age < 0 || age >= savedRebuild || f.log != next.log || f.stamp != next.stamp || f.day != next.day || len(f.dearest) != len(next.dearest) {
+		return false
+	}
+	for id, d := range f.dearest {
+		n, ok := next.dearest[id]
+		if !ok || d.member != n.member || d.name != n.name || !sameSavingsPrice(d.price, n.price) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameSavingsPrice(a, b catalog.Price) bool {
+	return a.Input == b.Input && a.Output == b.Output && a.CacheRead == b.CacheRead &&
+		a.CacheWrite == b.CacheWrite && a.CacheWrite1h == b.CacheWrite1h && a.Peak == b.Peak && slices.Equal(a.Tiers, b.Tiers)
 }
 
 // dear is a group's priciest member, "provider/model", at its price now.
@@ -198,6 +249,7 @@ var routingSaved struct {
 	at    map[usage.Period]time.Time
 	out   map[usage.Period]routingSaving
 	proof map[usage.Period]map[string]*savedProof // by group id
+	from  map[usage.Period]savedFrom
 }
 
 // savedPeriod is the period the request asks for: 7d, 30d or all, and
@@ -222,15 +274,19 @@ func routingSavings(now time.Time, p usage.Period) routingSaving {
 // savedLocked is routingSavings with routingSaved held, and the evidence
 // of each group's figure from the same reading (savedProof).
 func savedLocked(now time.Time, p usage.Period) (routingSaving, map[string]*savedProof) {
-	if out, ok := routingSaved.out[p]; ok {
-		if at := routingSaved.at[p]; now.Sub(at) >= 0 && now.Sub(at) < savingsKept {
-			return out, routingSaved.proof[p]
-		}
+	day := usage.Today.Since(now)
+	old := routingSaved.from[p]
+	out, cached := routingSaved.out[p]
+	if cached && old.current(now, day, routingSaved.at[p]) {
+		return out, routingSaved.proof[p]
+	}
+	from := savedFromNow(now, day)
+	if cached && old.same(from) {
+		routingSaved.at[p] = now
+		return out, routingSaved.proof[p]
 	}
 	since := p.Since(now)
-	// the priciest members as every period and the trace priced them this
-	// minute: each period's reading priced every group's members again
-	dearest := dearNow(now)
+	dearest := from.dearest
 	days := map[string]*daySaved{}
 	byGroup := map[string]map[string]*[2]float64{} // id → day → [cost, alone]
 	proofs := map[string]*savedProof{}
@@ -264,7 +320,7 @@ func savedLocked(now time.Time, p usage.Period) (routingSaving, map[string]*save
 			first = day
 		}
 	})
-	out := routingSaving{Period: string(p), Groups: []groupSaved{}, Days: []daySaved{}}
+	out = routingSaving{Period: string(p), Groups: []groupSaved{}, Days: []daySaved{}}
 	for id, s := range per {
 		if pr := proofs[id]; pr != nil {
 			pr.done(id, p, dearest[id], s)
@@ -318,8 +374,10 @@ func savedLocked(now time.Time, p usage.Period) (routingSaving, map[string]*save
 		routingSaved.at = map[usage.Period]time.Time{}
 		routingSaved.out = map[usage.Period]routingSaving{}
 		routingSaved.proof = map[usage.Period]map[string]*savedProof{}
+		routingSaved.from = map[usage.Period]savedFrom{}
 	}
 	routingSaved.at[p], routingSaved.out[p], routingSaved.proof[p] = now, out, proofs
+	routingSaved.from[p] = from
 	return out, proofs
 }
 
@@ -341,20 +399,24 @@ var dearPasses atomic.Int64
 // only.
 var routeDear struct {
 	sync.Mutex
-	at time.Time
-	m  map[string]dear
+	at    time.Time
+	day   time.Time
+	stamp provider.Stamp
+	m     map[string]dear
 }
 
 func dearNow(now time.Time) map[string]dear {
+	day, stamp := usage.Today.Since(now), provider.StampNow()
 	routeDear.Lock()
 	m, at := routeDear.m, routeDear.at
+	fresh := routeDear.day == day && routeDear.stamp == stamp
 	routeDear.Unlock()
-	if m != nil && !now.Before(at) && now.Sub(at) < time.Minute {
+	if m != nil && fresh && !now.Before(at) && now.Sub(at) < time.Minute {
 		return m
 	}
 	m = dearMembers(now) // read outside the lock: it reads settings and every group
 	routeDear.Lock()
-	routeDear.m, routeDear.at = m, now
+	routeDear.m, routeDear.at, routeDear.day, routeDear.stamp = m, now, day, stamp
 	routeDear.Unlock()
 	return m
 }

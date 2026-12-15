@@ -3903,13 +3903,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		} else if keyWho.Group != "" {
 			call.Error = "every account outside the group's accounts"
 		}
-		msg := keyAccountsError(keyWho, call.Model)
-		if keyWho.Group != "" {
-			// those the group may use may leave the model out of their own
-			// list: that list is what to change, or the group's (#8603)
-			msg = groupBarredError(keyWho, call.Model, pl.left)
-		}
-		writeError(w, from, 403, msg)
+		// those the key or its group may use may leave the model out of
+		// their own list, the vendor's for their plan or the user's in
+		// magpie: that list is what to change, or the accounts
+		writeError(w, from, 403, keyListsError(keyWho, call.Model, pl))
 		turnedAway()
 		return
 	}

@@ -960,7 +960,7 @@ func servedBeside(asked, picked string, byClaudeCode bool) string {
 // doesn't restrict), which is magpie's first model shown to it. "" when
 // that is asked itself or magpie shows Desktop no model.
 func desktopDefault(asked string) string {
-	shown, _ := provider.CatalogFor("claude-desktop")
+	shown := provider.ShownFor("claude-desktop") // only read
 	if len(shown) == 0 || shown[0].ID == asked {
 		return ""
 	}

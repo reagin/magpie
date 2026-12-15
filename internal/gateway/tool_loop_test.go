@@ -464,23 +464,19 @@ func TestToolLoopSums(t *testing.T) {
 	}
 }
 
-// The guard reads every agent turn with results enough: a long Codex
-// conversation, ~1.5MB of 400 reads, costs it one parse.
+// A long Codex conversation with enough results to enter the guard.
 func BenchmarkToolLoopCheck(b *testing.B) {
 	big := strings.Repeat("let x = 1;\n", 300)
 	body := []byte(toolTurns(provider.Responses, 400, func(i int) (string, string) {
 		return fmt.Sprintf(`{"cmd":"sed -n %d,200p src/f.rs"}`, i), big
 	}, true))
 	b.SetBytes(int64(len(body)))
+	b.ReportAllocs()
 	for b.Loop() {
 		if !mayLoop(provider.Responses, body) {
 			b.Fatal("no results")
 		}
-		req, err := parse(provider.Responses, tailOf(provider.Responses, body))
-		if err != nil {
-			b.Fatal(err)
-		}
-		if _, ok := toolLoopOf(req.Messages); ok {
+		if _, _, ok := loopIn(provider.Responses, body); ok {
 			b.Fatal("a loop")
 		}
 	}

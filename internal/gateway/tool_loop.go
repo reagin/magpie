@@ -2,9 +2,10 @@ package gateway
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"hash/fnv"
+	"hash/maphash"
 	"log"
 	"net/http"
 	"slices"
@@ -70,15 +71,7 @@ func (s *Server) toolLoopGuard(w http.ResponseWriter, r *http.Request, from prov
 	if settings.Shared().NoLoopGuard || !mayLoop(from, body) {
 		return body, false
 	}
-	tail := tailOf(from, body)
-	if (from == provider.Anthropic || from == provider.Chat) && !textToolNotes(tail) {
-		return body, false
-	}
-	req, err := parse(from, tail)
-	if err != nil {
-		return body, false // serve says what is wrong with it
-	}
-	loop, ok := toolLoopOf(req.Messages)
+	req, loop, ok := loopIn(from, body)
 	if !ok {
 		return body, false
 	}
@@ -95,6 +88,28 @@ func (s *Server) toolLoopGuard(w http.ResponseWriter, r *http.Request, from prov
 		writeLocalText(w, from, req, loop.notice(conversationLang(from, body)))
 	})
 	return body, true
+}
+
+func loopIn(from provider.Protocol, body []byte) (*Request, toolLoop, bool) {
+	tail := readToolTail(from, body)
+	if peek, ok := tail.peek(conversationKey[from]); ok {
+		if req, err := parse(from, peek); err == nil && !mayRepeat(req.Messages) && tail.canSkipFullParse(from, req.Messages) {
+			return nil, toolLoop{}, false
+		}
+	}
+	full := tail.full()
+	if (from == provider.Anthropic || from == provider.Chat) && !textToolNotes(full) {
+		return nil, toolLoop{}, false
+	}
+	req, err := parse(from, full)
+	if err != nil {
+		return nil, toolLoop{}, false // serve says what is wrong with it
+	}
+	loop, ok := toolLoopOf(req.Messages)
+	if !ok {
+		return nil, toolLoop{}, false
+	}
+	return req, loop, true
 }
 
 // mayLoop: body has results enough to hold a loop.
@@ -146,45 +161,296 @@ var conversationKey = map[provider.Protocol]string{
 // A loop of more calls a turn than fit isn't seen.
 const tailItems = 8 * toolLoopStops
 
+const peekItems = 16
+
+type toolTailItem struct {
+	raw   string
+	index int
+}
+
+type toolTail struct {
+	body []byte
+	list gjson.Result
+	ring [tailItems]toolTailItem
+	n    int
+}
+
 // tailOf is body with only the newest tailItems of its conversation, for
 // the guard to parse a turn's end and not the whole of a long one, which
 // took ~30ms and 20MB a turn of 1.5MB; gjson finds the items without
 // decoding them. A body whose conversation isn't such a list is as it came.
 func tailOf(from provider.Protocol, body []byte) []byte {
+	tail := readToolTail(from, body)
+	return tail.full()
+}
+
+func readToolTail(from provider.Protocol, body []byte) toolTail {
 	list := fastjson.GetIn(body, conversationKey[from])
-	if !list.IsArray() || list.Index <= 0 {
-		return body
+	t := toolTail{body: body, list: list}
+	if list.IsArray() && list.Index > 0 {
+		list.ForEach(func(_, v gjson.Result) bool {
+			t.ring[t.n%tailItems] = toolTailItem{v.Raw, v.Index}
+			t.n++
+			return true
+		})
 	}
-	// the newest tailItems items, in a ring: a list of every item was
-	// some 90 KB a 1,000-item Codex input, made on every agent turn
-	type item struct {
-		raw   string
-		index int
+	return t
+}
+
+func (t *toolTail) full() []byte {
+	if t.n <= tailItems {
+		return t.body
 	}
-	var ring [tailItems]item
+	head, rest := t.body[:t.list.Index], t.body[t.list.Index+len(t.list.Raw):]
+	out := make([]byte, 0, len(head)+t.listSize(tailItems)+len(rest))
+	out = append(out, head...)
+	out = t.appendList(out, tailItems)
+	return append(out, rest...)
+}
+
+// peek builds a request containing only the newest conversation items.
+// A short conversation can go straight to the full read.
+func (t *toolTail) peek(key string) ([]byte, bool) {
+	if t.n <= peekItems {
+		return nil, false
+	}
+	out := make([]byte, 0, len(key)+5+t.listSize(peekItems))
+	out = append(out, `{"`...)
+	out = append(out, key...)
+	out = append(out, `":`...)
+	out = t.appendList(out, peekItems)
+	return append(out, '}'), true
+}
+
+func (t *toolTail) listSize(keep int) int {
+	first, last := t.ring[(t.n-keep)%tailItems], t.ring[(t.n-1)%tailItems]
+	return last.index + len(last.raw) - first.index + 2
+}
+
+func (t *toolTail) appendList(out []byte, keep int) []byte {
+	out = append(out, '[')
+	for i := t.n - keep; i < t.n; i++ {
+		if i > t.n-keep {
+			out = append(out, ',')
+		}
+		out = append(out, t.ring[i%tailItems].raw...)
+	}
+	return append(out, ']')
+}
+
+// canSkipFullParse checks the context a conversation-only parse omits.
+// Only inspect headers here. The larger tool results and request metadata
+// are decoded only when the peek cannot settle the decision.
+func (t *toolTail) canSkipFullParse(from provider.Protocol, msgs []ir.Message) bool {
+	if !singleToolConversation(from, t.body) {
+		return false
+	}
+	first := max(0, t.n-tailItems)
+	end := t.n - peekItems
+	switch from {
+	case provider.Anthropic:
+		// An advisor declaration can rewrite text anywhere in the history.
+		for _, m := range msgs {
+			for _, p := range m.Parts {
+				if p.Kind == ir.Text && strings.Contains(p.Text, advisorNote) {
+					return false
+				}
+			}
+		}
+	case provider.Chat:
+		// liftMessageTools can rewrite messages together with the tools.
+		if strings.Contains(t.list.Raw, `"tools"`) {
+			return false
+		}
+	case provider.Responses:
+		// Lifting tools can flatten call namespaces. Restoring search
+		// rounds can depend on the tools and on preceding reasoning.
+		if bytes.Contains(t.body, []byte(`"additional_tools"`)) {
+			return false
+		}
+		end = t.n
+	case provider.Gemini:
+		return t.completeGeminiPairs(first)
+	}
+	for i := first; i < end; i++ {
+		item := t.ring[i%tailItems]
+		raw := t.body[item.index : item.index+len(item.raw)]
+		if unsafeToolHistoryItem(from, raw) {
+			return false
+		}
+	}
+	return true
+}
+
+// Different spellings of the conversation key can address the same field
+// during decoding. A peek needs to read the only occurrence of that field.
+func singleToolConversation(from provider.Protocol, body []byte) bool {
+	valid, members := fastjson.LongBody(body)
+	if !valid {
+		return false
+	}
+	body = fastjson.Trim(body)
+	key := conversationKey[from]
 	n := 0
-	list.ForEach(func(_, v gjson.Result) bool {
-		ring[n%tailItems] = item{v.Raw, v.Index}
-		n++
+	for _, m := range members {
+		k := body[m.K0:m.K1]
+		name, ok := fastjson.FactStringView(k)
+		if !ok && json.Unmarshal(k, &name) != nil {
+			return false
+		}
+		if from == provider.Gemini {
+			name = strings.ReplaceAll(name, "_", "")
+		}
+		if strings.EqualFold(name, key) {
+			n++
+		}
+	}
+	return n == 1
+}
+
+// A nameless call in the skipped prefix can remove a result in the peek.
+// Messages also removes the results of magpie's own search and fetch cards.
+func unsafeToolHistoryItem(from provider.Protocol, raw []byte) bool {
+	switch from {
+	case provider.Anthropic:
+		var m struct{ Content json.RawMessage }
+		if fastjson.DecodeFacts(raw, &m) != nil {
+			return true
+		}
+		content := fastjson.Trim(m.Content)
+		if len(content) == 0 || content[0] != '[' {
+			return false
+		}
+		var blocks []struct{ Type, Name, ID string }
+		if fastjson.DecodeFacts(content, &blocks) != nil {
+			return true
+		}
+		for _, b := range blocks {
+			if b.Type == "tool_use" && (b.Name == "" || ownCardCall(b.Name, b.ID)) {
+				return true
+			}
+		}
+	case provider.Chat:
+		var m struct {
+			Role      string
+			ToolCalls []struct{ Function struct{ Name string } } `json:"tool_calls"`
+		}
+		if fastjson.DecodeFacts(raw, &m) != nil {
+			return true
+		}
+		if m.Role == "assistant" {
+			for _, call := range m.ToolCalls {
+				if call.Function.Name == "" {
+					return true
+				}
+			}
+		}
+	case provider.Responses:
+		var item struct{ Type, Name string }
+		if fastjson.DecodeFacts(raw, &item) != nil {
+			return true
+		}
+		return item.Type == "web_search_call" || ((item.Type == "function_call" || item.Type == "custom_tool_call") && item.Name == "")
+	}
+	return false
+}
+
+// Gemini can pair a result without an ID to a call before the peek. A
+// sequence of single, completed pairs has no such dependence. Whole-body
+// casing normalization can also reserialize a structured response, so
+// only text responses are safe to compare in the peek.
+func (t *toolTail) completeGeminiPairs(first int) bool {
+	var name, id string
+	for i := first; i < t.n; i++ {
+		if i == t.n-peekItems && name != "" {
+			return false
+		}
+		parts, ok := geminiPeekField(gjson.Parse(t.ring[i%tailItems].raw), "parts")
+		if !ok || parts.Exists() && !parts.IsArray() {
+			return false
+		}
+		parts.ForEach(func(_, part gjson.Result) bool {
+			call, callOK := geminiPeekField(part, "functionCall")
+			result, resultOK := geminiPeekField(part, "functionResponse")
+			if !callOK || !resultOK || call.Exists() && result.Exists() {
+				ok = false
+				return false
+			}
+			if !call.Exists() && !result.Exists() {
+				return true
+			}
+			fn := call
+			if result.Exists() {
+				fn = result
+			}
+			n, nameOK := geminiPeekField(fn, "name")
+			c, idOK := geminiPeekField(fn, "id")
+			if !nameOK || !idOK || n.Type != gjson.String || n.String() == "" || c.Exists() && c.Type != gjson.String {
+				ok = false
+				return false
+			}
+			if call.Exists() && name == "" {
+				args, argsOK := geminiPeekField(fn, "args")
+				if !argsOK || args.Exists() && !args.IsObject() {
+					ok = false
+					return false
+				}
+				name, id = n.String(), c.String()
+				return true
+			}
+			if result.Exists() && n.String() == name && (c.String() == "" || c.String() == id) {
+				if i >= t.n-peekItems && !geminiPeekTextResponse(fn) {
+					ok = false
+					return false
+				}
+				name, id = "", ""
+				return true
+			}
+			ok = false
+			return false
+		})
+		if !ok {
+			return false
+		}
+	}
+	return name == ""
+}
+
+func geminiPeekTextResponse(fn gjson.Result) bool {
+	parts, partsOK := geminiPeekField(fn, "parts")
+	response, responseOK := geminiPeekField(fn, "response")
+	if !partsOK || parts.Exists() || !responseOK {
+		return false
+	}
+	if !response.Exists() || response.Type == gjson.String {
+		return true
+	}
+	count := 0
+	response.ForEach(func(k, v gjson.Result) bool {
+		if v.Type != gjson.String || k.String() != "output" && k.String() != "error" {
+			count = 2
+			return false
+		}
+		count++
+		return count < 2
+	})
+	return count == 1
+}
+
+func geminiPeekField(obj gjson.Result, key string) (value gjson.Result, ok bool) {
+	ok = true
+	obj.ForEach(func(k, v gjson.Result) bool {
+		name := k.String()
+		if strings.EqualFold(strings.ReplaceAll(name, "_", ""), key) {
+			if name != key || value.Exists() {
+				ok = false
+				return false
+			}
+			value = v
+		}
 		return true
 	})
-	if n <= tailItems {
-		return body
-	}
-	first, last := ring[n%tailItems], ring[(n-1)%tailItems]
-	// a slice made to its size, not a bytes.Buffer: under -race the
-	// Buffer's Grow allocates its slice twice
-	b := make([]byte, 0, len(body)-list.Index-len(list.Raw)+last.index+len(last.raw)-first.index+list.Index+2)
-	b = append(b, body[:list.Index]...)
-	b = append(b, '[')
-	for i := range tailItems {
-		if i > 0 {
-			b = append(b, ',')
-		}
-		b = append(b, ring[(n+i)%tailItems].raw...)
-	}
-	b = append(b, ']')
-	return append(b, body[list.Index+len(list.Raw):]...)
+	return value, ok
 }
 
 // toolLoop is a conversation's newest exchange and how many turns in a row
@@ -197,22 +463,50 @@ type toolLoop struct {
 // toolLoopOf is the loop msgs end in, when their last toolLoopRepeats
 // turns are one exchange: the same calls answered with the same results.
 func toolLoopOf(msgs []ir.Message) (toolLoop, bool) {
-	turns := exchanges(msgs)
-	if len(turns) < toolLoopRepeats {
+	runs := turnRuns(msgs)
+	if len(runs) < 2*toolLoopRepeats {
 		return toolLoop{}, false
 	}
-	last := turns[len(turns)-1]
-	if allWaits(last.calls) {
-		return toolLoop{}, false
-	}
-	n := 0
-	for i := len(turns) - 1; i >= 0 && turns[i].sum == last.sum; i-- {
-		n++
-	}
+	last, n := repeatedExchanges(runs, len(runs))
 	if n < toolLoopRepeats {
 		return toolLoop{}, false
 	}
 	return toolLoop{calls: last.calls, turns: n}, true
+}
+
+// The first run may be cut short. Only compare the newest two exchanges
+// once there is a whole run between them and the start of the peek.
+func mayRepeat(msgs []ir.Message) bool {
+	runs := turnRuns(msgs)
+	if len(runs) < 5 {
+		return true
+	}
+	_, n := repeatedExchanges(runs, 2)
+	return n >= 2
+}
+
+// repeatedExchanges sums turns newest first until an exchange differs.
+func repeatedExchanges(runs []turnRun, limit int) (last exchange, n int) {
+	for i := len(runs) - 1; i >= 1 && n < limit; i -= 2 {
+		said, asked := runs[i], runs[i-1]
+		if said.role != "user" || asked.role != "assistant" {
+			break
+		}
+		e, ok := exchangeOf(asked.parts, said.parts)
+		if !ok {
+			break
+		}
+		if n == 0 {
+			if allWaits(e.calls) {
+				return exchange{}, 0
+			}
+			last = e
+		} else if e.sum != last.sum {
+			break
+		}
+		n++
+	}
+	return last, n
 }
 
 // A call made to wait (clock__sleep {"duration_ms":60000} while CI runs)
@@ -292,19 +586,16 @@ type exchange struct {
 	calls []ir.Part
 }
 
-// exchanges are the turns of tool use msgs end in, oldest first, back to
-// the newest turn that wasn't one: an assistant turn with no call, or a
-// user turn with no result. Consecutive messages of one role are one turn
-// (a Responses reasoning item and its call, a call's several outputs).
-// Text-only system/developer notes after results belong to that exchange
-// for this scan: Claude Desktop adds a style reminder there every turn.
-// Their text is summed too, so a changed instruction starts the count anew.
-func exchanges(msgs []ir.Message) []exchange {
-	type run struct {
-		role  string
-		parts []ir.Part
-	}
-	var runs []run
+type turnRun struct {
+	role  string
+	parts []ir.Part
+}
+
+// turnRuns groups consecutive messages of one role. Text-only system and
+// developer notes after results belong to the preceding user run. Clip
+// borrowed parts so appending to a run leaves the parsed request intact.
+func turnRuns(msgs []ir.Message) []turnRun {
+	runs := make([]turnRun, 0, len(msgs))
 	for _, m := range msgs {
 		if m.Role == "system" || m.Role == "developer" {
 			if len(m.Parts) == 0 {
@@ -322,27 +613,18 @@ func exchanges(msgs []ir.Message) []exchange {
 			runs[n-1].parts = append(runs[n-1].parts, m.Parts...)
 			continue
 		}
-		runs = append(runs, run{m.Role, append([]ir.Part(nil), m.Parts...)})
+		runs = append(runs, turnRun{m.Role, slices.Clip(m.Parts)})
 	}
-	var out []exchange
-	for i := len(runs) - 1; i >= 1; i -= 2 {
-		said, asked := runs[i], runs[i-1]
-		if said.role != "user" || asked.role != "assistant" {
-			break
-		}
-		e, ok := exchangeOf(asked.parts, said.parts)
-		if !ok {
-			break
-		}
-		out = append(out, e)
-	}
-	slices.Reverse(out)
-	return out
+	return runs
 }
+
+var loopSeed = maphash.MakeSeed()
 
 // exchangeOf sums one turn: each call by its name and arguments, with the
 // result the agent gave it, and anything else the user's side said beside
 // the results (a reminder an agent adds to each, a word of the user's).
+// Sort the call hashes so call order does not matter. Write results and
+// attachments to the hash in place, keeping each call's result order.
 func exchangeOf(asked, said []ir.Part) (exchange, bool) {
 	var calls []ir.Part
 	for _, p := range asked {
@@ -350,41 +632,68 @@ func exchangeOf(asked, said []ir.Part) (exchange, bool) {
 			calls = append(calls, p)
 		}
 	}
-	results := map[string][]string{}
-	var rest []string
-	hasResult := false
+	if len(calls) == 0 {
+		return exchange{}, false
+	}
+	results := map[string][]int{}
+	for i, p := range said {
+		if p.Kind == ir.ToolResult {
+			results[p.CallID] = append(results[p.CallID], i)
+		}
+	}
+	if len(results) == 0 {
+		return exchange{}, false
+	}
+	var h maphash.Hash
+	h.SetSeed(loopSeed)
+	keys := make([]uint64, 0, len(calls)+len(results))
+	writeResults := func(indices []int) {
+		for i, at := range indices {
+			if i > 0 {
+				h.WriteByte(1)
+			}
+			writeResultSum(&h, said[at])
+		}
+	}
+	for _, c := range calls {
+		h.Reset()
+		h.WriteString(c.Name)
+		h.WriteByte(0)
+		h.WriteString(steadyArgs(c.Args))
+		h.WriteByte(0)
+		writeResults(results[c.ID])
+		keys = append(keys, h.Sum64())
+		delete(results, c.ID)
+	}
+	for _, got := range results { // results of no call here
+		h.Reset()
+		h.WriteString("\x00\x00")
+		writeResults(got)
+		keys = append(keys, h.Sum64())
+	}
+	slices.Sort(keys)
+	h.Reset()
+	var key [8]byte
+	for _, k := range keys {
+		binary.LittleEndian.PutUint64(key[:], k)
+		h.Write(key[:])
+		h.WriteByte(0xff)
+	}
 	for _, p := range said {
 		switch p.Kind {
 		case ir.ToolResult:
-			hasResult = true
-			results[p.CallID] = append(results[p.CallID], resultSum(p))
+			continue
 		case ir.Text:
-			rest = append(rest, "text\x00"+p.Text)
+			h.WriteString("text\x00")
+			h.WriteString(p.Text)
 		default:
-			rest = append(rest, string(p.Kind)+"\x00"+p.Text+p.Data+p.URL)
+			h.WriteString(string(p.Kind))
+			h.WriteByte(0)
+			h.WriteString(p.Text)
+			h.WriteString(p.Data)
+			h.WriteString(p.URL)
 		}
-	}
-	if len(calls) == 0 || !hasResult {
-		return exchange{}, false
-	}
-	keys := make([]string, 0, len(calls)+1)
-	for _, c := range calls {
-		got := results[c.ID]
-		delete(results, c.ID)
-		keys = append(keys, c.Name+"\x00"+steadyArgs(c.Args)+"\x00"+strings.Join(got, "\x01"))
-	}
-	for _, got := range results { // results of no call here
-		keys = append(keys, "\x00\x00"+strings.Join(got, "\x01"))
-	}
-	slices.Sort(keys)
-	h := fnv.New64a()
-	for _, k := range keys {
-		h.Write([]byte(k))
-		h.Write([]byte{0xff})
-	}
-	for _, k := range rest {
-		h.Write([]byte(k))
-		h.Write([]byte{0xfe})
+		h.WriteByte(0xfe)
 	}
 	return exchange{sum: h.Sum64(), calls: calls}, true
 }
@@ -403,19 +712,21 @@ func steadyArgs(raw json.RawMessage) string {
 	return string(b)
 }
 
-// resultSum is a result as told apart from another: its text without what
-// an agent writes of the run itself rather than of what it found, and its
-// images.
-func resultSum(p ir.Part) string {
-	var b strings.Builder
+// writeResultSum hashes the result's text without run metadata, followed
+// by its images and audio.
+func writeResultSum(h *maphash.Hash, p ir.Part) {
 	if p.IsError {
-		b.WriteString("error\x00")
+		h.WriteString("error\x00")
 	}
-	b.WriteString(steadyResult(p.Text))
-	for _, im := range append(slices.Clone(p.Images), p.Audio...) {
-		b.WriteString("\x00" + im.MediaType + im.Data + im.URL)
+	h.WriteString(steadyResult(p.Text))
+	for _, media := range [2][]ir.Part{p.Images, p.Audio} {
+		for _, p := range media {
+			h.WriteByte(0)
+			h.WriteString(p.MediaType)
+			h.WriteString(p.Data)
+			h.WriteString(p.URL)
+		}
 	}
-	return b.String()
 }
 
 // runNoise is what an agent's result says of the run, which differs every

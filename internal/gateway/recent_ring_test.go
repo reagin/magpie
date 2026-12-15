@@ -14,6 +14,8 @@ import (
 // off left the dropped calls in the ring's backing array, up to about as
 // many again as the ring holds, each with up to 2×256 KiB of bodies.
 func TestRecentRingKeepsNoDroppedBodies(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	showRequestTextForTest(t)
 	s := &Server{}
 	const calls = 3 * recentMost
 	bodies := make([]weak.Pointer[byte], calls)

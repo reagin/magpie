@@ -46,6 +46,8 @@ func TestCaptureResponseWriterPreservesResponse(t *testing.T) {
 // share in the Recent-calls ring; another conversation's start, or one
 // that differs only in its last byte before the cut, gets its own.
 func TestRecentCallsShareACutStart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	showRequestTextForTest(t)
 	s := &Server{}
 	start := strings.Repeat("system and history ", callBodyLimit/19+1)[:callBodyLimit]
 	keep := func(body string) string {
@@ -58,8 +60,8 @@ func TestRecentCallsShareACutStart(t *testing.T) {
 	}
 	first := keep(start + "turn 1")
 	next := []byte(start + "turn 2")
-	if n := allocated(func() { s.keptRequestBody(next) }); n > 4<<10 {
-		t.Errorf("a request repeating a kept start allocated %d B", n)
+	if n := testing.AllocsPerRun(20, func() { s.keptRequestBody(next) }); n != 0 {
+		t.Errorf("a request repeating a kept start allocated %.0f times per call", n)
 	}
 	second := keep(start + "turn 1, turn 2")
 	if unsafe.StringData(first) != unsafe.StringData(second) {

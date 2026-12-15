@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -80,8 +81,9 @@ func sampled(t *testing.T) (*Server, func() []sampledSent) {
 	}
 }
 
-// Send reasoning models no sampling on the first try, including via a relay.
-func TestOpenAIReasoningModelSentNoSampling(t *testing.T) {
+// On OpenAI, a known reasoning effort drops sampling on the first try.
+// A default that can take none or a relay keeps the caller's first try.
+func TestOpenAIReasoningModelSamplingAttempts(t *testing.T) {
 	chat := func(model, effort string) string {
 		b := `{"model":"` + model + `","temperature":0.1,"top_p":0.8,"messages":[{"role":"user","content":"hi"}]`
 		if effort != "" {
@@ -91,24 +93,27 @@ func TestOpenAIReasoningModelSentNoSampling(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, body string
-		temp       bool
+		temps      []bool
 	}{
-		{"group-medium", chat("group/g", "medium"), false},
-		{"key-none", chat("oa/gpt-6-luna", "none"), false},
-		{"key-default", chat("oa/gpt-6-luna", ""), false},
-		{"key-sol-low", chat("oa/gpt-6.2-sol", "low"), false},
-		{"key-sol-default", chat("oa/gpt-6.2-sol", ""), false},
-		{"key-gpt-4.1", chat("oa/gpt-4.1", ""), true},
-		{"relay-medium", chat("rl/gpt-6-luna", "medium"), false},
+		{"group-medium", chat("group/g", "medium"), []bool{false}},
+		{"key-none", chat("oa/gpt-6-luna", "none"), []bool{true}},
+		{"key-default", chat("oa/gpt-6-luna", ""), []bool{true, false}},
+		{"key-sol-low", chat("oa/gpt-6.2-sol", "low"), []bool{false}},
+		{"key-sol-default", chat("oa/gpt-6.2-sol", ""), []bool{false}},
+		{"key-gpt-4.1", chat("oa/gpt-4.1", ""), []bool{true}},
+		{"relay-medium", chat("rl/gpt-6-luna", "medium"), []bool{true, false}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s, took := sampled(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(c.body)))
 			sent := took()
-
-			if rec.Code != 200 || len(sent) != 1 || sent[0].temp != c.temp {
-				t.Fatalf("%d %s: sent %+v, want once with temperature %v", rec.Code, rec.Body, sent, c.temp)
+			temps := make([]bool, 0, len(sent))
+			for _, try := range sent {
+				temps = append(temps, try.temp)
+			}
+			if rec.Code != 200 || !slices.Equal(temps, c.temps) {
+				t.Fatalf("%d %s: sent %+v, want temperature on tries %v", rec.Code, rec.Body, sent, c.temps)
 			}
 		})
 	}
@@ -166,16 +171,16 @@ func TestOpenAIReasoningSamplingScope(t *testing.T) {
 		{"key-gpt5-minimal", key, provider.Chat, "gpt-5", "minimal", false, true},
 		{"key-o3-low", key, provider.Chat, "o3", "low", false, true},
 		{"key-o4-mini-default", key, provider.Chat, "o4-mini", "", false, true},
-		{"key-none", key, provider.Chat, "gpt-6-luna", "none", false, true},
+		{"key-none", key, provider.Chat, "gpt-6-luna", "none", false, false},
 		{"key-gpt-4.1", key, provider.Chat, "gpt-4.1", "", false, false},
 		{"key-gpt-4o-medium", key, provider.Chat, "gpt-4o", "medium", false, false},
 		{"key-chat-latest", key, provider.Chat, "gpt-5-chat-latest", "", false, false},
-		{"key-anthropic-api", key, provider.Anthropic, "gpt-6-luna", "medium", false, true},
+		{"key-anthropic-api", key, provider.Anthropic, "gpt-6-luna", "medium", false, false},
 		{"azure-medium", azure, provider.Chat, "gpt-6-luna", "medium", false, true},
 		{"copilot-medium", copilot, provider.Chat, "gpt-6-luna", "medium", false, true},
-		{"other-account", other, provider.Chat, "gpt-6-luna", "medium", false, true},
-		{"relay-medium", relay, provider.Chat, "gpt-6-luna", "medium", false, true},
-		{"openrouter-medium", openrouter, provider.Chat, "openai/gpt-6-luna", "medium", false, true},
+		{"other-account", other, provider.Chat, "gpt-6-luna", "medium", false, false},
+		{"relay-medium", relay, provider.Chat, "gpt-6-luna", "medium", false, false},
+		{"openrouter-medium", openrouter, provider.Chat, "openai/gpt-6-luna", "medium", false, false},
 		{"own-relay-low", relay, provider.Chat, "gpt-6.2-sol", "low", true, true},
 		{"own-relay-default", relay, provider.Chat, "gpt-6-luna", "", true, true},
 		// none on a model not known to take none is still magpie's guess

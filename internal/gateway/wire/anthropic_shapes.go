@@ -78,24 +78,34 @@ func MsgDeferred(m gjson.Result) bool {
 // thinking still shown; "updates", or any other, left out, as Claude Code
 // itself sends it again.
 func WithDisplay(body []byte, all bool) []byte {
-	var v struct {
-		Thinking map[string]any `json:"thinking"`
+	return fastjson.RewriteTopMember(body, "thinking", func(raw []byte) ([]byte, bool) {
+		return ThinkingDisplayCut(raw, all)
+	})
+}
+
+// ThinkingDisplayCut applies WithDisplay to just the thinking value.
+func ThinkingDisplayCut(raw []byte, all bool) ([]byte, bool) {
+	var thinking map[string]any
+	if fastjson.DecodeNumbers(raw, &thinking) != nil || thinking == nil {
+		return nil, false
 	}
-	if json.Unmarshal(body, &v) != nil || v.Thinking == nil {
-		return body
+	value, present := thinking["display"]
+	if !present {
+		return raw, true
 	}
-	d, _ := v.Thinking["display"].(string)
+	d, _ := value.(string)
 	switch {
 	case all:
-		delete(v.Thinking, "display")
+		delete(thinking, "display")
 	case KnownDisplay(d):
-		return body
+		return nil, false
 	case d == "highlights":
-		v.Thinking["display"] = "summarized"
+		thinking["display"] = "summarized"
 	default:
-		delete(v.Thinking, "display")
+		delete(thinking, "display")
 	}
-	return fastjson.WithFields(body, map[string]any{"thinking": v.Thinking})
+	out, err := fastjson.MarshalPlain(thinking)
+	return out, err == nil
 }
 
 // HasTurnEffort is a request with an output_config on one of its messages.

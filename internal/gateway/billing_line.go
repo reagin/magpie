@@ -39,6 +39,8 @@ import (
 // billingLine is a system block that is the billing line and nothing else.
 var billingLine = lazyre.New(`^x-anthropic-billing-header:(\s*[A-Za-z_]+=[^;\s]*;)*\s*$`)
 
+const billingHeader = "x-anthropic-billing-header:"
+
 // keepsBillingLine says whether a request for model (upModel, the
 // vendor's name for it) asked on to keeps Claude Code's billing line: a
 // Claude model on Anthropic's Messages API.
@@ -61,62 +63,76 @@ func dropsBillingLine(p provider.Provider, to provider.Protocol, model, wire str
 // it. Everything else goes as it was sent, byte for byte; a body without
 // the line is body itself.
 func withoutBillingLine(body []byte) []byte {
-	if !fastjson.BodyHas(body, "x-anthropic-billing-header:") {
+	if !fastjson.BodyHas(body, billingHeader) {
 		return body
 	}
-	sys := fastjson.TopGet(body, "system")
-	if sys.Index <= 0 {
+	sys := fastjson.TopView(body, "system")
+	if sys.Index <= 0 || sys.IsArray() && !gjson.Valid(sys.Raw) {
 		return body
 	}
-	var out []byte
+	out, changed := systemWithoutBilling(sys)
+	if !changed {
+		return body
+	}
+	if out == nil {
+		return fastjson.WithoutTopMember(body, "system")
+	}
+	return fastjson.Spliced(body, sys, out)
+}
+
+// systemWithoutBilling reads a valid system value in place. A nil result
+// with changed set means every block was a billing line.
+func systemWithoutBilling(sys gjson.Result) (out []byte, changed bool) {
 	switch {
 	case sys.Type == gjson.String:
 		cut := claude.WithoutBillingHeader(sys.Str)
 		if cut == sys.Str {
-			return body
+			return nil, false
 		}
-		out = billingJSON(cut)
+		return billingJSON(cut), true
 	case sys.IsArray():
-		var blocks []json.RawMessage
-		if json.Unmarshal([]byte(sys.Raw), &blocks) != nil {
-			return body
-		}
-		kept := make([][]byte, 0, len(blocks))
-		changed := false
-		for i, b := range blocks {
-			text := fastjson.TopGet(b, "text")
-			if fastjson.TopGet(b, "type").Str != "text" || text.Type != gjson.String {
-				kept = append(kept, b)
-				continue
-			}
-			if billingLine.MatchString(text.Str) {
-				changed = true
-				continue
-			}
-			if i == 0 {
-				if cut := claude.WithoutBillingHeader(text.Str); cut != text.Str && text.Index > 0 {
-					b = append(append(append([]byte(nil), b[:text.Index]...), billingJSON(cut)...), b[text.Index+len(text.Raw):]...)
+		out = make([]byte, 0, len(sys.Raw))
+		out = append(out, '[')
+		first := true
+		sys.ForEach(func(_, block gjson.Result) bool {
+			raw := block.Raw
+			var replacement []byte
+			text := gjson.Get(raw, "text")
+			if gjson.Get(raw, "type").Str == "text" && text.Type == gjson.String {
+				if billingLine.MatchString(text.Str) {
 					changed = true
+					first = false
+					return true
+				}
+				if first && text.Index > 0 {
+					if cut := claude.WithoutBillingHeader(text.Str); cut != text.Str {
+						replacement = billingJSON(cut)
+						changed = true
+					}
 				}
 			}
-			kept = append(kept, b)
-		}
+			first = false
+			if len(out) > 1 {
+				out = append(out, ',')
+			}
+			if replacement == nil {
+				out = append(out, raw...)
+			} else {
+				out = append(out, raw[:text.Index]...)
+				out = append(out, replacement...)
+				out = append(out, raw[text.Index+len(text.Raw):]...)
+			}
+			return true
+		})
 		if !changed {
-			return body
+			return nil, false
 		}
-		if len(kept) == 0 {
-			// a system that was the line alone: none
-			return withoutFields(body, "system")
+		if len(out) == 1 {
+			return nil, true
 		}
-		out = append([]byte("["), bytes.Join(kept, []byte(","))...)
-		out = append(out, ']')
-	default:
-		return body
+		return append(out, ']'), true
 	}
-	res := make([]byte, 0, len(body))
-	res = append(res, body[:sys.Index]...)
-	res = append(res, out...)
-	return append(res, body[sys.Index+len(sys.Raw):]...)
+	return nil, false
 }
 
 // billingJSON is s as a JSON string, with <, > and & as they are.

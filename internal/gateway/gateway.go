@@ -8464,11 +8464,13 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// (effort_variants.go); any other model as magpie knows it
 	upstream := provider.UpstreamNameAsIn(wiresOf(r.Context()), p.ID, model, p.SentIDAt(model, sentEffortIf(p, model, proto, body)))
 	var relModel func()
+	var billed bool
+	cuts := passthroughCuts(p, proto, model, upstream)
 	if proto == provider.Anthropic && !wire.AnthropicModel.MatchString(model) && !provider.Reasonless(p.ID, model) &&
 		!wire.AnthropicReplaysThinking(p.VendorHost(), model) && !wire.AnthropicReplaysThinking(p.VendorHost(), upstream) {
-		body, relModel = rewriteModelAndThinkingOffHeld(body, upstream)
+		body, relModel, billed = rewriteModelAndThinkingOffHeldCut(body, upstream, cuts)
 	} else {
-		body, relModel = rewriteModelHeld(body, upstream)
+		body, relModel, billed = rewriteModelHeldCut(body, upstream, cuts)
 	}
 	if relModel != nil {
 		defer relModel()
@@ -8752,7 +8754,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// not the plain id Bedrock checks it against (#176)
 			body = withoutFields(body, "metadata")
 		}
-		if dropsBillingLine(p, proto, model, upstream) {
+		if cuts.billing && !billed {
 			// Claude Code's billing line, which changes every turn, to a
 			// vendor's model: its prompt cache missed from the first
 			// byte (#1600, billing_line.go)
@@ -12798,19 +12800,36 @@ func modelOf(body []byte) string {
 }
 
 func rewriteModelHeld(body []byte, model string) ([]byte, func()) {
+	out, release, _ := rewriteModelHeldCut(body, model, modelCuts{})
+	return out, release
+}
+
+func rewriteModelHeldCut(body []byte, model string, cuts modelCuts) ([]byte, func(), bool) {
+	if cuts != (modelCuts{}) && len(body) >= fastjson.MemoMin {
+		if valid, members := fastjson.LongBody(body); valid && members != nil {
+			if out, pre, billed := modelWithCuts(body, members, model, cuts); pre != nil {
+				return out, fastjson.HoldScoped(out, pre), billed
+			}
+		}
+	}
 	out, pre := fastjson.WithModelLong(body, model, true)
 	if pre == nil {
-		return out, nil
+		return out, nil, false
 	}
-	return out, fastjson.HoldScoped(out, pre)
+	return out, fastjson.HoldScoped(out, pre), false
 }
 
 // rewriteModelAndThinkingOffHeld applies fastjson.WithModel and wire.ThinkingOffUnlessAsked
 // in a single allocation when body is a held long JSON object that needs both.
 func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) {
+	out, release, _ := rewriteModelAndThinkingOffHeldCut(body, model, modelCuts{})
+	return out, release
+}
+
+func rewriteModelAndThinkingOffHeldCut(body []byte, model string, cuts modelCuts) ([]byte, func(), bool) {
 	if len(body) < fastjson.MemoMin {
 		if out, ok := rewriteModelAndThinkingOffShort(body, model); ok {
-			return out, nil
+			return out, nil, false
 		}
 	} else {
 		valid, members := fastjson.LongBody(body)
@@ -12832,7 +12851,8 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 				val := raw[m.V0:m.V1]
 				if len(val) >= 2 && val[0] == '"' {
 					if s, ok := fastjson.StringBytes(val); ok && string(s) == model {
-						return wire.ThinkingOffUnlessAskedHeld(body)
+						out, release := wire.ThinkingOffUnlessAskedHeld(body)
+						return out, release, false
 					}
 					b := bytes.TrimRight(body, " \t\r\n")
 					if len(b) >= 2 && b[len(b)-1] == '}' {
@@ -12858,13 +12878,13 @@ func rewriteModelAndThinkingOffHeld(body []byte, model string) ([]byte, func()) 
 						vs := ke + 1
 						ve := len(out) - 1 - lead
 						shifted = append(shifted, fastjson.Span{K0: ks, K1: ke, V0: vs, V1: ve})
-						return out, fastjson.HoldScoped(out, &fastjson.LongFacts{N: len(out), Valid: true, Members: shifted})
+						return out, fastjson.HoldScoped(out, &fastjson.LongFacts{N: len(out), Valid: true, Members: shifted}), false
 					}
 				}
 			}
 		}
 	}
-	return rewriteModelHeld(body, model)
+	return rewriteModelHeldCut(body, model, cuts)
 }
 
 // rewriteModelAndThinkingOffShort is the same for a body short of

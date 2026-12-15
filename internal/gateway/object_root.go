@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"bytes"
-	"encoding/json"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
@@ -51,21 +50,79 @@ func objectRootsBody(proto provider.Protocol, body []byte) ([]byte, bool) {
 	if (proto != provider.Chat && proto != provider.Responses && proto != provider.Anthropic) || !fastjson.BodyHas(body, `Of"`) {
 		return body, false
 	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var m map[string]any
-	if dec.Decode(&m) != nil || m == nil {
-		return body, false
+	changed := false
+	out := fastjson.RewriteTopMember(body, "tools", func(raw []byte) ([]byte, bool) {
+		if !toolsFold(proto, raw) {
+			return nil, false
+		}
+		var tools []any
+		if fastjson.DecodeNumbers(raw, &tools) != nil || !foldTools(proto, tools) {
+			return nil, false
+		}
+		encoded, err := fastjson.MarshalPlain(tools)
+		changed = err == nil
+		return encoded, changed
+	})
+	return out, changed
+}
+
+// toolsFold peeks at the schema roots foldTools reads. It skips descriptions,
+// properties and other nested values without allocating or decoding them.
+func toolsFold(proto provider.Protocol, tools []byte) bool {
+	if len(tools) == 0 || tools[0] != '[' {
+		return false
 	}
-	tools, _ := m["tools"].([]any)
-	if !foldTools(proto, tools) {
-		return body, false
+	key := "parameters"
+	switch proto {
+	case provider.Anthropic:
+		key = "input_schema"
+	case provider.Chat:
+		key = "function"
 	}
-	out, err := fastjson.MarshalPlain(m)
-	if err != nil {
-		return body, false
-	}
-	return out, true
+	fold := false
+	fastjson.EachElement(tools, func(tool []byte) bool {
+		if tool[0] != '{' {
+			return true
+		}
+		var typ, nested, schema []byte
+		fastjson.EachMember(tool, func(k, v []byte) bool {
+			switch {
+			case fastjson.KeyIs(k, key):
+				schema = v
+			case proto == provider.Responses && fastjson.KeyIs(k, "type"):
+				typ = v
+			case proto == provider.Responses && fastjson.KeyIs(k, "tools"):
+				nested = v
+			}
+			return true
+		})
+		if fastjson.StringIs(typ, "namespace") {
+			fold = toolsFold(proto, nested)
+			return !fold
+		}
+		if proto == provider.Chat && len(schema) > 0 && schema[0] == '{' {
+			schema, _ = fastjson.MemberOf(schema, "parameters")
+		}
+		fold = len(schema) > 0 && schema[0] == '{' && rootFolds(schema)
+		return !fold
+	})
+	return fold
+}
+
+// rootFolds matches grok.ObjectRoot's early return for an object with no
+// root union. The last type wins, just as it does in the decoded map.
+func rootFolds(schema []byte) bool {
+	object, union := false, false
+	fastjson.EachMember(schema, func(k, v []byte) bool {
+		switch {
+		case fastjson.KeyIs(k, "type"):
+			object = fastjson.StringIs(v, "object")
+		case fastjson.KeyIs(k, "anyOf"), fastjson.KeyIs(k, "oneOf"), fastjson.KeyIs(k, "allOf"):
+			union = true
+		}
+		return !union
+	})
+	return !object || union
 }
 
 // foldTools folds the parameters of the function tools among tools, a

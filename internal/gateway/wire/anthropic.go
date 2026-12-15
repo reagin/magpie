@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -416,78 +417,161 @@ func WithThinkingOnToolTurns(body []byte) []byte {
 	}
 	var q map[string]json.RawMessage
 	var msgs []json.RawMessage
-	if fastjson.Decode(body, &q) != nil || fastjson.Decode(q["messages"], &msgs) != nil {
+	if fastjson.DecodeView(body, &q) != nil || fastjson.DecodeView(q["messages"], &msgs) != nil {
 		return body
 	}
-	space, _ := json.Marshal(AnthropicBlock{Type: "thinking", Thinking: NoReasoning})
-	changed := false
+	space := noReasoningBlock()
+	var edits map[int]thinkingTurnEdit
 	// afterTool: the message before is the user's tool results alone
 	afterTool := false
 	for i, raw := range msgs {
 		var m map[string]json.RawMessage
 		var role string
 		var blocks []json.RawMessage
-		if fastjson.Decode(raw, &m) != nil || fastjson.Decode(m["role"], &role) != nil {
+		if fastjson.DecodeView(raw, &m) != nil || fastjson.DecodeView(m["role"], &role) != nil {
 			afterTool = false
 			continue
 		}
 		if role != "assistant" {
-			afterTool = fastjson.Decode(m["content"], &blocks) == nil && len(blocks) > 0 &&
+			afterTool = fastjson.DecodeView(m["content"], &blocks) == nil && len(blocks) > 0 &&
 				!slices.ContainsFunc(blocks, func(b json.RawMessage) bool {
 					var t struct {
 						Type string `json:"type"`
 					}
-					return fastjson.Decode(b, &t) != nil || t.Type != "tool_result"
+					return fastjson.DecodeView(b, &t) != nil || t.Type != "tool_result"
 				})
 			continue
 		}
 		after := afterTool
 		afterTool = false
-		if fastjson.Decode(m["content"], &blocks) != nil {
+		if fastjson.DecodeView(m["content"], &blocks) != nil {
 			continue
 		}
 		var out []json.RawMessage
-		thought, called, edited := false, false, false
-		for _, b := range blocks {
+		thought, called := false, false
+		for j, b := range blocks {
 			var t struct {
 				Type string `json:"type"`
 			}
-			fastjson.Decode(b, &t)
+			fastjson.DecodeView(b, &t)
 			switch t.Type {
 			case "thinking":
 				thought = true
 			case "tool_use":
 				called = true
 			case "redacted_thinking":
-				edited = true
+				if out == nil {
+					out = append(make([]json.RawMessage, 0, len(blocks)), blocks[:j]...)
+				}
 				if thought {
 					continue
 				}
 				b, thought = space, true
 			}
-			out = append(out, b)
+			if out != nil {
+				out = append(out, b)
+			}
 		}
 		if (called || after) && !thought {
-			out = append([]json.RawMessage{space}, out...)
-			edited = true
+			out = make([]json.RawMessage, 1, len(blocks)+1)
+			out[0] = space
+			out = append(out, blocks...)
 		}
-		if !edited {
+		if out == nil {
 			continue
 		}
-		m["content"], _ = json.Marshal(out)
-		if nb, err := json.Marshal(m); err == nil {
-			msgs[i], changed = nb, true
+		if edits == nil {
+			edits = make(map[int]thinkingTurnEdit)
+		}
+		edits[i] = thinkingTurnEdit{fields: m, content: out}
+	}
+	if len(edits) == 0 {
+		return body
+	}
+	// Allow for the inserted blocks and HTML escaping in the final buffer.
+	size := len(body) + len(edits)*(len(space)+1)
+	for _, c := range []string{"<", ">", "&", "\u2028", "\u2029"} {
+		size += (6 - len(c)) * bytes.Count(body, []byte(c))
+	}
+	out, ok := writeThinkingTurns(make([]byte, 0, size), q, msgs, edits)
+	if !ok {
+		return body
+	}
+	return out
+}
+
+var noReasoningBlock = sync.OnceValue(func() json.RawMessage {
+	b, _ := json.Marshal(AnthropicBlock{Type: "thinking", Thinking: NoReasoning})
+	return b
+})
+
+type thinkingTurnEdit struct {
+	fields  map[string]json.RawMessage
+	content []json.RawMessage
+}
+
+// writeThinkingTurns writes the same sorted keys, compact values and HTML
+// escapes as json.Marshal. The original raw values and edited content blocks
+// go directly into the final request buffer.
+func writeThinkingTurns(dst []byte, top map[string]json.RawMessage, msgs []json.RawMessage, edits map[int]thinkingTurnEdit) ([]byte, bool) {
+	return appendThinkingObject(dst, top, "messages", func(dst []byte) ([]byte, bool) {
+		dst = append(dst, '[')
+		for i, raw := range msgs {
+			if i > 0 {
+				dst = append(dst, ',')
+			}
+			var ok bool
+			if edit, changed := edits[i]; changed {
+				dst, ok = appendThinkingObject(dst, edit.fields, "content", func(dst []byte) ([]byte, bool) {
+					dst = append(dst, '[')
+					for j, block := range edit.content {
+						if j > 0 {
+							dst = append(dst, ',')
+						}
+						if dst, ok = fastjson.AppendRaw(dst, block, true); !ok {
+							return nil, false
+						}
+					}
+					return append(dst, ']'), true
+				})
+			} else {
+				dst, ok = fastjson.AppendRaw(dst, raw, true)
+			}
+			if !ok {
+				return nil, false
+			}
+		}
+		return append(dst, ']'), true
+	})
+}
+
+func appendThinkingObject(dst []byte, fields map[string]json.RawMessage, replaced string, appendList func([]byte) ([]byte, bool)) ([]byte, bool) {
+	var buf [8]string
+	keys := buf[:0]
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	dst = append(dst, '{')
+	for i, key := range keys {
+		if i > 0 {
+			dst = append(dst, ',')
+		}
+		var ok bool
+		if dst, ok = fastjson.AppendKey(dst, key, true); !ok {
+			return nil, false
+		}
+		dst = append(dst, ':')
+		if key == replaced {
+			dst, ok = appendList(dst)
+		} else {
+			dst, ok = fastjson.AppendRaw(dst, fields[key], true)
+		}
+		if !ok {
+			return nil, false
 		}
 	}
-	if !changed {
-		return body
-	}
-	q["messages"], _ = json.Marshal(msgs)
-	nb, err := fastjson.Marshal(q)
-	if err != nil {
-		return body
-	}
-	return nb
+	return append(dst, '}'), true
 }
 
 // AnthropicModel is one of Anthropic's own models, which think only when asked,

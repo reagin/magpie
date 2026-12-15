@@ -269,11 +269,15 @@ func withoutForeignDisplay(body []byte) []byte {
 	if !fastjson.BodyHas(body, `"display"`) || !fastjson.TopGet(body, "thinking").Get("display").Exists() {
 		return body
 	}
-	m := modelOf(body)
-	if _, _, ok := wire.ClaudeVersionOf(m); ok || m == "" || strings.Contains(strings.ToLower(m), "claude") {
+	if !foreignDisplay(modelOf(body)) {
 		return body
 	}
 	return wire.WithDisplay(body, true)
+}
+
+func foreignDisplay(model string) bool {
+	_, _, claude := wire.ClaudeVersionOf(model)
+	return !claude && model != "" && !strings.Contains(strings.ToLower(model), "claude")
 }
 
 // withToolsDeclared is body with Claude Code's deferred tools declared, as

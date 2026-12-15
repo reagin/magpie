@@ -286,21 +286,27 @@ var headerKeyNotSecret = map[string]bool{"idempotency": true, "cache": true, "pu
 // ScrubJSON is a body with its secrets taken out: a JSON one string by
 // string, a field named for a secret wholly; a stream's events each as
 // JSON, line by line; anything else as text. A picture's data is left as
-// it is.
+// it is. ScrubJSON never modifies body and may return it unchanged.
 func ScrubJSON(body []byte) []byte {
 	if out, ok := scrubJSON(body); ok {
 		return out
 	}
 	lines := strings.SplitAfter(string(body), "\n")
+	changed := false
 	for i, l := range lines {
 		if rest, ok := strings.CutPrefix(l, "data:"); ok {
 			trimmed := strings.TrimSpace(rest)
 			if out, ok := scrubJSON([]byte(trimmed)); ok && trimmed != "" {
 				lines[i] = "data: " + string(out) + l[len(strings.TrimRight(l, "\r\n")):]
+				changed = changed || lines[i] != l
 				continue
 			}
 		}
 		lines[i] = Scrub(l)
+		changed = changed || lines[i] != l
+	}
+	if !changed {
+		return body
 	}
 	return []byte(strings.Join(lines, ""))
 }

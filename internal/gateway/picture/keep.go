@@ -237,8 +237,13 @@ func imagePayload(s []byte) (int, bool) {
 // the body's shape is never changed. kept is the ids the lean body holds,
 // one a ref, for whoever keeps it to let go of (LetGo).
 func Lean(body []byte, keep bool) (lean []byte, kept []int64) {
-	var out []byte
-	last := 0
+	type replacement struct {
+		start, end int
+		ref        string
+	}
+	var room [8]replacement
+	replacements := room[:0]
+	size := len(body)
 	for i := 0; i < len(body); {
 		q := bytes.IndexByte(body[i:], '"')
 		if q < 0 {
@@ -275,26 +280,32 @@ func Lean(body []byte, keep bool) (lean []byte, kept []int64) {
 			case 'd', 'i', '/', 'R', 'U':
 				if bytes.IndexByte(s, '\\') < 0 {
 					if at, ok := imagePayload(s); ok {
-						if out == nil {
-							out = make([]byte, 0, len(body)/8)
-						}
 						ref := Ref
 						if keep {
 							id := keepImage(s[at:])
 							kept = append(kept, id)
 							ref += strconv.FormatInt(id, 10)
 						}
-						out = append(out, body[last:i+1+at]...)
-						out = append(out, ref...)
-						last = j
+						start := i + 1 + at
+						replacements = append(replacements, replacement{start: start, end: j, ref: ref})
+						size += len(ref) - (j - start)
 					}
 				}
 			}
 		}
 		i = j + 1
 	}
-	if out == nil {
+	if len(replacements) == 0 {
 		return body, kept
+	}
+	// The view keeps the result, so size its backing storage to the text
+	// and image references that remain.
+	out := make([]byte, 0, size)
+	last := 0
+	for _, r := range replacements {
+		out = append(out, body[last:r.start]...)
+		out = append(out, r.ref...)
+		last = r.end
 	}
 	return append(out, body[last:]...), kept
 }

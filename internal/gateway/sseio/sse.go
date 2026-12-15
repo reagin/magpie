@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
+	"sync"
 	"time"
 )
+
+const lineBufferSize = 64 << 10
+
+var lineBuffers = sync.Pool{New: func() any { return new([lineBufferSize]byte) }}
 
 // Read walks a server-sent event stream, calling fn with each event's
 // name and data. Data lines of one event are joined with newlines.
@@ -25,43 +29,66 @@ func ReadAlive(r io.Reader, fn func(event, data string) error, alive func()) err
 	if _, ok := r.(*bareErrorReader); !ok {
 		r = BareErrors(r)
 	}
+	buffer := lineBuffers.Get().(*[lineBufferSize]byte)
+	defer lineBuffers.Put(buffer)
 	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), 32<<20)
+	sc.Buffer(buffer[:], 32<<20)
 	var event string
-	var data []string
+	var names []string
+	var data []byte
+	hasData := false
 	flush := func() error {
-		if len(data) == 0 {
+		if !hasData {
 			event = ""
 			return nil
 		}
-		err := fn(event, strings.Join(data, "\n"))
-		event, data = "", nil
+		// Callers can keep the strings after the next event is read.
+		err := fn(event, string(data))
+		event, data, hasData = "", data[:0], false
 		if err == nil && alive != nil {
 			alive()
 		}
 		return err
 	}
 	for sc.Scan() {
-		line := sc.Text()
+		line := sc.Bytes()
 		switch {
-		case line == "":
+		case len(line) == 0:
 			if err := flush(); err != nil {
 				return err
 			}
-		case strings.HasPrefix(line, ":"):
+		case line[0] == ':':
 			if alive != nil {
 				alive()
 			}
-		case strings.HasPrefix(line, "event:"):
-			event = strings.TrimSpace(line[6:])
-		case strings.HasPrefix(line, "data:"):
-			data = append(data, strings.TrimPrefix(line[5:], " "))
+		case bytes.HasPrefix(line, []byte("event:")):
+			event = eventName(bytes.TrimSpace(line[6:]), &names)
+		case bytes.HasPrefix(line, []byte("data:")):
+			if hasData {
+				data = append(data, '\n')
+			}
+			data = append(data, bytes.TrimPrefix(line[5:], []byte(" "))...)
+			hasData = true
 		}
 	}
 	if err := flush(); err != nil {
 		return err
 	}
 	return sc.Err()
+}
+
+// Streams tend to repeat a handful of event names. Keep the cache bounded.
+func eventName(name []byte, names *[]string) string {
+	for _, known := range *names {
+		if known == string(name) {
+			return known
+		}
+	}
+	owned := string(name)
+	if len(*names) < 16 {
+		*names = append(*names, owned)
+	}
+	return owned
 }
 
 // Writer writes events to a client and flushes each one.

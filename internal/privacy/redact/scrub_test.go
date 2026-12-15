@@ -60,6 +60,20 @@ func TestScrub(t *testing.T) {
 	}
 }
 
+func TestScrubJSONReusesUnchangedBodies(t *testing.T) {
+	for _, text := range []string{
+		`{"model":"m","text":"hello"}`,
+		"data: {\"text\":\"hello\"}\r\n\r\ndata: [DONE]\n",
+		`{"text":"this reply was cut`,
+	} {
+		body := []byte(text)
+		got := ScrubJSON(body)
+		if string(got) != text || &got[0] != &body[0] {
+			t.Errorf("expected the unchanged buffer for %q, got %q", text, got)
+		}
+	}
+}
+
 // A header's name says whether it holds a credential, by its words, for
 // the names vendors and clients really send (usrname1833's header view
 // shows them all): a count of tokens, a request id or an idempotency key

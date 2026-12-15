@@ -192,7 +192,11 @@ func bodyForExport(body string, cut bool) string {
 	if body == "" {
 		return ""
 	}
-	body = string(redact.ScrubJSON([]byte(body)))
+	// ScrubJSON reads its input and returns the same slice if unchanged.
+	in := unsafe.Slice(unsafe.StringData(body), len(body))
+	if out := redact.ScrubJSON(in); len(out) != len(in) || unsafe.SliceData(out) != unsafe.SliceData(in) {
+		body = string(out)
+	}
 	if cut {
 		body += usage.BodyCut
 	}

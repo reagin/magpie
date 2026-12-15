@@ -37,10 +37,12 @@ func BareErrors(r io.Reader) io.Reader {
 }
 
 type bareErrorReader struct {
-	r   io.Reader
-	in  []byte // read and not yet judged: a line not ended
-	out []byte // judged, to hand on
-	err error
+	r    io.Reader
+	buf  []byte // input storage, shared by in and the next read
+	in   []byte // read and not yet judged: a line not ended
+	out  []byte // judged, to hand on starting at sent
+	sent int
+	err  error
 	// mid: what went on last stopped inside a line, whose rest goes on
 	// as it comes
 	mid bool
@@ -48,12 +50,12 @@ type bareErrorReader struct {
 	bare []byte
 	// blank: the last line handed on was blank, or none was; an event
 	// written in is set apart from a data line before it otherwise
-	blank   bool
-	scratch []byte
+	blank bool
 }
 
 func (b *bareErrorReader) Read(p []byte) (int, error) {
-	for len(b.out) == 0 {
+	const readSize = 32 << 10
+	for b.sent == len(b.out) {
 		if b.err != nil {
 			if len(b.in) > 0 || len(b.bare) > 0 {
 				b.judge(true)
@@ -61,20 +63,23 @@ func (b *bareErrorReader) Read(p []byte) (int, error) {
 			}
 			return 0, b.err
 		}
-		if b.scratch == nil {
-			b.scratch = make([]byte, 32<<10)
+		// Move an unfinished line to the front so the next read can fill
+		// the same buffer directly.
+		if len(b.buf)-len(b.in) < readSize {
+			b.buf = make([]byte, max(2*len(b.buf), len(b.in)+readSize))
 		}
-		n, err := b.r.Read(b.scratch)
-		b.in = append(b.in, b.scratch[:n]...)
+		kept := copy(b.buf, b.in)
+		n, err := b.r.Read(b.buf[kept : kept+readSize])
+		b.in = b.buf[:kept+n]
 		b.err = err
 		if n > 0 {
 			b.judge(false)
 		}
 	}
-	n := copy(p, b.out)
-	b.out = b.out[n:]
-	if len(b.out) == 0 {
-		b.out = nil
+	n := copy(p, b.out[b.sent:])
+	b.sent += n
+	if b.sent == len(b.out) {
+		b.out, b.sent = b.out[:0], 0
 	}
 	return n, nil
 }

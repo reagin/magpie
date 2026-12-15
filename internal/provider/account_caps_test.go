@@ -22,7 +22,7 @@ func TestCapHeld(t *testing.T) {
 		{Used: 40, Resets: week, Span: 7 * 24 * time.Hour},
 		{Used: 95, Resets: week, Span: 7 * 24 * time.Hour, Model: "opus"},
 	}
-	all := func(n int) WindowCaps { return WindowCaps{All: n} }
+	all := func(n float64) WindowCaps { return WindowCaps{All: n} }
 	if h := a.CapHeld("gpt-6", all(70), now); h == nil || h.Used != 75 || h.Cap != 70 || !h.Back.Equal(five) || h.Credits {
 		t.Fatalf("at 75%% of 70%%: %+v", h)
 	}
@@ -122,7 +122,7 @@ func TestWindowCapHeld(t *testing.T) {
 			{Name: "Weekly", Used: weekUsed, ResetsAt: &week, Span: 7 * 24 * time.Hour},
 		}, now)
 	}
-	friend := WindowCaps{Windows: map[string]int{"5 hours": 50, "weekly": 40}}
+	friend := WindowCaps{Windows: map[string]float64{"5 hours": 50, "weekly": 40}}
 	// the five hours at 60%, past its 50%: held, at that window's cap
 	if h := read(60, 10).CapHeld("gpt-6", friend, now); h == nil || h.Cap != 50 || h.Used != 60 || !h.Back.Equal(five) {
 		t.Fatalf("5 hours at 60%% of 50%%: %+v", h)
@@ -136,7 +136,7 @@ func TestWindowCapHeld(t *testing.T) {
 		t.Fatalf("week at 45%% of 40%%: %+v", h)
 	}
 	// one window's own beside the account's: the week follows the account
-	mixed := WindowCaps{All: 10, Windows: map[string]int{"5 hours": 50}}
+	mixed := WindowCaps{All: 10, Windows: map[string]float64{"5 hours": 50}}
 	if h := read(30, 5).CapHeld("gpt-6", mixed, now); h != nil {
 		t.Fatalf("5 hours at 30%% of its own 50%%, held: %+v", h)
 	}
@@ -144,7 +144,7 @@ func TestWindowCapHeld(t *testing.T) {
 		t.Fatalf("week at 12%% of the account's 10%%: %+v", h)
 	}
 	// 100 on a window is none there, whatever the account's
-	free := WindowCaps{All: 10, Windows: map[string]int{"weekly": 100}}
+	free := WindowCaps{All: 10, Windows: map[string]float64{"weekly": 100}}
 	if h := read(5, 95).CapHeld("gpt-6", free, now); h != nil {
 		t.Fatalf("week with no cap of its own held: %+v", h)
 	}
@@ -154,8 +154,8 @@ func TestWindowCapHeld(t *testing.T) {
 		t.Fatalf("credits off, week at 100%%: %+v", h)
 	}
 	// the window's name is matched in any case
-	if c, _ := (WindowCaps{Windows: map[string]int{"weekly": 40}}).Of(" WEEKLY "); c != 40 {
-		t.Fatalf("named in another case: %d", c)
+	if c, _ := (WindowCaps{Windows: map[string]float64{"weekly": 40}}).Of(" WEEKLY "); c != 40 {
+		t.Fatalf("named in another case: %v", c)
 	}
 	// capReached, for the agent signed in, goes by each window's own too
 	ws := []QuotaWindow{{Name: "5 hours", Used: 60, ResetsAt: &five}, {Name: "Weekly", Used: 30, ResetsAt: &week}}
@@ -181,7 +181,7 @@ func TestSetWindowCap(t *testing.T) {
 		t.Fatalf("an old cap read as %+v", c)
 	}
 	if s, _ := c.Of("Weekly"); s != 70 {
-		t.Fatalf("the week with the account's cap: %d", s)
+		t.Fatalf("the week with the account's cap: %v", s)
 	}
 	if err := SetWindowCap("codex", "ME@example.com", "Weekly", 40); err != nil {
 		t.Fatal(err)
@@ -191,11 +191,11 @@ func TestSetWindowCap(t *testing.T) {
 		t.Fatalf("the week's own: %+v", c)
 	}
 	if s, _ := c.Of("5 hours"); s != 70 {
-		t.Fatalf("the five hours not following the account's cap: %d", s)
+		t.Fatalf("the five hours not following the account's cap: %v", s)
 	}
-	for _, bad := range []int{-1, 101} {
+	for _, bad := range []float64{-1, 101, 0.05, 50.25} {
 		if err := SetWindowCap("codex", "me@example.com", "Weekly", bad); err == nil {
-			t.Errorf("%d taken", bad)
+			t.Errorf("%v taken", bad)
 		}
 	}
 	if err := SetWindowCap("codex", "me@example.com", "", 40); err == nil {
@@ -213,12 +213,12 @@ func TestSetWindowCap(t *testing.T) {
 }
 
 func TestParseCap(t *testing.T) {
-	for in, want := range map[string]int{"70": 70, "70%": 70, " 5 % ": 5, "off": 0, "none": 0, "0": 0, "100": 0, "-": 0} {
+	for in, want := range map[string]float64{"70": 70, "70%": 70, " 5 % ": 5, "off": 0, "none": 0, "0": 0, "100": 0, "-": 0, "99.9": 99.9, "99,5%": 99.5, "0.1": 0.1, ".5": 0.5} {
 		if got, err := ParseCap(in); err != nil || got != want {
-			t.Errorf("%q: %d %v", in, got, err)
+			t.Errorf("%q: %v %v", in, got, err)
 		}
 	}
-	for _, in := range []string{"", "abc", "150", "-5", "0.5"} {
+	for _, in := range []string{"", "abc", "150", "-5", "0.05", "99.95", "99.99", "1e1", "100.0", "0,0"} {
 		if _, err := ParseCap(in); err == nil {
 			t.Errorf("%q taken", in)
 		}
@@ -294,7 +294,7 @@ func TestCodexSwitchedAtCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := AccountCapOf("codex", "new@example.com"); c != 70 {
-		t.Fatalf("cap kept as %d", c)
+		t.Fatalf("cap kept as %v", c)
 	}
 	if to := switched(); to != "me@example.com" {
 		t.Fatalf("at its cap, switched to %q", to)
@@ -308,7 +308,7 @@ func TestCodexSwitchedAtCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := AccountCapOf("codex", "new@example.com"); c != 0 {
-		t.Fatalf("cap lifted, kept as %d", c)
+		t.Fatalf("cap lifted, kept as %v", c)
 	}
 	if to := switched(); to != "new@example.com" {
 		t.Fatalf("cap lifted, switched to %q", to)
@@ -354,14 +354,14 @@ func TestPoolWindowCapHeld(t *testing.T) {
 	if used, _ := a.For("gemini-3.1-pro-high", now); used != 10 {
 		t.Fatalf("routing went by the pool's window, set aside for it: %v", used)
 	}
-	gem := WindowCaps{Windows: map[string]int{"gemini · 7 days": 50}}
+	gem := WindowCaps{Windows: map[string]float64{"gemini · 7 days": 50}}
 	if h := a.CapHeld("gemini-3.1-pro-high", gem, now); h == nil || h.Used != 60 || h.Cap != 50 || !h.Back.Equal(week) {
 		t.Fatalf("the Gemini week at 60%% of 50%%: %+v", h)
 	}
 	if h := a.CapHeld("claude-sonnet-4-6", gem, now); h != nil {
 		t.Fatalf("the Gemini pool's cap held Claude: %+v", h)
 	}
-	if h := a.CapHeld("gemini-3.1-pro-high", WindowCaps{Windows: map[string]int{"gemini · 7 days": 70}}, now); h != nil {
+	if h := a.CapHeld("gemini-3.1-pro-high", WindowCaps{Windows: map[string]float64{"gemini · 7 days": 70}}, now); h != nil {
 		t.Fatalf("held under its own 70%%: %+v", h)
 	}
 	if !a.NearCap("gemini-3.1-pro-high", gem, 15, now) {
@@ -416,14 +416,14 @@ func TestAsideWindowKeepsItsOwnCap(t *testing.T) {
 	if used, _ := a.For("glm-5.1", now); used > 17 {
 		t.Fatalf("routing went by a window set aside: %v", used)
 	}
-	plan := WindowCaps{Windows: map[string]int{"credits": 50}}
+	plan := WindowCaps{Windows: map[string]float64{"credits": 50}}
 	if h := a.CapHeld("glm-5.1", plan, now); h == nil || h.Used != 60 || h.Cap != 50 || !h.Back.Equal(month) || h.Credits {
 		t.Fatalf("the user's 50%% cap on Credits, at 60%%, no longer held: %+v", h)
 	}
-	if !a.NearCap("glm-5.1", WindowCaps{Windows: map[string]int{"credits": 70}}, 15, now) {
+	if !a.NearCap("glm-5.1", WindowCaps{Windows: map[string]float64{"credits": 70}}, 15, now) {
 		t.Fatal("Credits at 60% is not near its own 70% cap")
 	}
-	if h := a.CapHeld("glm-5.1", WindowCaps{Windows: map[string]int{"credits": 70}}, now); h != nil {
+	if h := a.CapHeld("glm-5.1", WindowCaps{Windows: map[string]float64{"credits": 70}}, now); h != nil {
 		t.Fatalf("held under its own 70%%: %+v", h)
 	}
 	if h := a.CapHeld("glm-5.1", WindowCaps{All: 50}, now); h != nil {

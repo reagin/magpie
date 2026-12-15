@@ -546,6 +546,7 @@ func Taken() bool {
 
 // Call is one request the gateway handled, for the status views.
 type Call struct {
+	CapHeld *Weighed `json:"capHeld,omitempty"`
 	// ID numbers the call in the Recent-calls ring, from 1, for the page
 	// to ask for its bodies by (the ring's summary leaves them out, #1521)
 	ID uint64 `json:"id,omitempty"`
@@ -3881,6 +3882,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				msg += ". The conversation stays strictly on that account (Stays: Strict), so magpie doesn't move it to another"
 			}
 			record = cappedRecord(held)
+			call.CapHeld = capHeldOne(held)
 		}
 		if d := time.Until(back); d > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
@@ -4713,7 +4715,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				if d := time.Until(back); d > 0 && !kept.sent {
 					w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 				}
-				call.Status, call.Error = 429, cappedRecord(ws)
+				call.Status, call.Error, call.CapHeld = 429, cappedRecord(ws), capHeldOne(ws)
 				if from == provider.Anthropic && !kept.sent && i == 0 && len(all) == 1 && len(pl.capped) == 0 && len(pl.held) == 0 {
 					msg = quotaResetHint(msg, cappedQuotaResetBack(ws, time.Now()))
 				}
@@ -7009,7 +7011,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// a compaction a rule sent to a model of its own leaves the
 			// conversation, and the turn's size, where they were
 			if hit == nil || !hit.Compact {
-				answeredStanding(stuck, c, aff.Turn, call.Usage, standsInFor(c, plannedCs, plannedOrder))
+				answeredStanding(stuck, c, aff.Turn, call.Usage, standsInFor(c, plannedCs, plannedOrder), aff.Within)
 				// what it answered, it holds: whatever it refused as too
 				// long on the way is forgotten (#3453)
 				forgetOverflow(stuck, c)
@@ -7097,6 +7099,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	tries := 0 // the request's tries, as its route lists them
 	s.trace.update(tr, func(t *Route) {
 		t.Done, t.Status, t.Error, t.Millis = true, call.Status, call.Error, call.Millis
+		t.CapHeld = call.CapHeld
 		// the id the agent reads beside the reply, so the session that
 		// keeps it can be found after the fact (dsh's replays)
 		t.ResponseID = call.Usage.ResponseID

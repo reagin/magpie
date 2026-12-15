@@ -58,7 +58,7 @@ func TestAccountCapMovesOn(t *testing.T) {
 	for _, r := range srv.Trace(t.Context(), 0, 0).Routes {
 		for _, w := range r.Left {
 			if w.Capped > 0 && !w.Barred && w.CapBack != nil {
-				left = append(left, fmt.Sprintf("%s %g/%d", w.Who, w.Used, w.Capped))
+				left = append(left, fmt.Sprintf("%s %g/%v", w.Who, w.Used, w.Capped))
 			}
 		}
 	}
@@ -86,7 +86,7 @@ func TestAccountCapEveryAccount(t *testing.T) {
 	codexSignedIn(t, "spare@example.com")
 	b := newResetBackend(t)
 	capUsage(t, map[string]float64{"me@example.com": 75, "spare@example.com": 92})
-	for user, cap := range map[string]int{"me@example.com": 70, "spare@example.com": 90} {
+	for user, cap := range map[string]float64{"me@example.com": 70, "spare@example.com": 90} {
 		if err := provider.SetAccountCap("codex", user, cap); err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +172,7 @@ func TestWindowCapsHoldTheAccount(t *testing.T) {
 	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
 		t.Fatal(err)
 	}
-	for w, c := range map[string]int{"5 hours": 50, "Weekly": 40} {
+	for w, c := range map[string]float64{"5 hours": 50, "Weekly": 40} {
 		if err := provider.SetWindowCap("codex", "me@example.com", w, c); err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +201,7 @@ func TestWindowCapsHoldTheAccount(t *testing.T) {
 	for _, r := range srv.Trace(t.Context(), 0, 0).Routes {
 		for _, w := range r.Left {
 			if w.Capped > 0 && !w.Barred {
-				left = append(left, fmt.Sprintf("%s %g/%d", w.Who, w.Used, w.Capped))
+				left = append(left, fmt.Sprintf("%s %g/%v", w.Who, w.Used, w.Capped))
 			}
 		}
 	}

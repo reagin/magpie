@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { deleteGroup, saveGroup, type Group, type GroupDraft, type ModelRef } from "@/api/groups.api";
@@ -39,6 +39,9 @@ export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete,
   const [id, setID] = useState("");
   const [idTouched, setIDTouched] = useState(false);
   const [routing, setRouting] = useState("");
+  const [output, setOutput] = useState("");
+  const [badOutput, setBadOutput] = useState(false);
+  const outputInput = useRef<HTMLInputElement>(null);
   const [members, setMembers] = useState<string[]>([]);
 
   useEffect(() => {
@@ -48,6 +51,8 @@ export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete,
     setID(base?.id ?? "");
     setIDTouched(!!base);
     setRouting(base?.routing ?? "");
+    setOutput(base?.output ? String(base.output) : "");
+    setBadOutput(false);
     setMembers(base?.members ?? []);
   }, [open, group, seed]);
 
@@ -63,9 +68,17 @@ export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete,
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (save.isPending) return;
+    const text = output.trim();
+    const maxOutput = Number(text);
+    if (text && (!/^\d+$/.test(text) || !Number.isSafeInteger(maxOutput) || maxOutput < 1)) {
+      setBadOutput(true);
+      outputInput.current?.focus();
+      toast.error("保存路由组失败", { description: "最大输出应为正整数，留空时使用成员的上限" });
+      return;
+    }
     const { ready: _r, memberInfo: _m, ref: _f, ...was } = (group ?? seed ?? {}) as Group;
     void _r; void _m; void _f;
-    const draft: GroupDraft = { ...was, id: slug(id || name), name: name.trim(), members, routing, from: group?.id };
+    const draft: GroupDraft = { ...was, id: slug(id || name), name: name.trim(), members, routing, output: maxOutput, from: group?.id };
     if (!draft.id) {
       toast.error("保存路由组失败", { description: "请填写名称" });
       return;
@@ -107,6 +120,10 @@ export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete,
                 {!groupRoutings.some((r) => r.id === routing) && <SelectItem value={routing}>{routingName(routing)}</SelectItem>}
               </SelectContent>
             </Select>
+          </Row>
+          <Row id="group-output" label="最大输出">
+            <Input id="group-output" ref={outputInput} inputMode="numeric" placeholder="Token，留空使用成员的上限" value={output}
+              aria-invalid={badOutput || undefined} onChange={(e) => { setOutput(e.target.value); setBadOutput(false); }} />
           </Row>
           <div className="mt-2 flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">成员</span>

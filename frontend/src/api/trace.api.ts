@@ -47,6 +47,21 @@ export type Weighed = {
   unlisted?: boolean;
   pastCap?: boolean;
   noCredits?: boolean;
+  // held at the usage cap set on it: the cap in percent, the window that
+  // holds it (capOwn when the cap is that window's own, not the
+  // account's), the points its next turn is taken to spend when held
+  // short of the cap, a cap at a fixed amount (capCount of capAmount, in
+  // capUnit), and what it is set to spend past 100% that the cap holds
+  // it before ("credits", "extra usage")
+  capped?: number;
+  capWindow?: string;
+  capOwn?: boolean;
+  capTurn?: number;
+  capAmount?: number;
+  capCount?: number;
+  capUnit?: string;
+  capSpends?: string;
+  planPeak?: string;
 };
 
 // TryNet is where a try's time went up to its reply's first byte, in ms
@@ -91,6 +106,7 @@ export type Try = {
 export type RouteUsage = { provider: string; model: string; in?: number; out?: number; cache_read?: number; cache_write?: number; cache_unknown?: boolean };
 
 export type TraceRoute = {
+  capHeld?: Weighed;
   id: number;
   seq: number;
   time: string;

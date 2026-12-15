@@ -60,7 +60,7 @@ func TestClaudeNoExtraUsageHoldsAtThePlan(t *testing.T) {
 	}
 	caps := HoldCaps(p, "claude", "c@example.com")
 	if share, credits := caps.Of("5 hours"); share != 100 || !credits {
-		t.Fatalf("held at %d (credits %v)", share, credits)
+		t.Fatalf("held at %v (credits %v)", share, credits)
 	}
 	h := full.CapHeld("claude-sonnet-5", caps, now)
 	if h == nil || h.Cap != 100 || !h.Credits || h.Back.Before(now.Add(time.Hour)) {
@@ -70,13 +70,13 @@ func TestClaudeNoExtraUsageHoldsAtThePlan(t *testing.T) {
 		t.Fatalf("held with its plan not used up: %+v", h)
 	}
 	// a cap of the user's own still holds at it
-	capped := Provider{ID: "claude", AccountCaps: map[string]int{"c@example.com": 70}}
+	capped := Provider{ID: "claude", AccountCaps: map[string]float64{"c@example.com": 70}}
 	if h := allowanceOf(claudeRead(75, 20, 0, now), now).CapHeld("claude-sonnet-5", HoldCaps(capped, "claude", "c@example.com"), now); h == nil || h.Cap != 70 || h.Credits {
 		t.Fatalf("its own cap: %+v", h)
 	}
 	// Codex's credits are their own switch
 	if share, credits := HoldCaps(Provider{ID: "codex"}, "codex", "x@example.com").Of("5 hours"); share != 0 || credits {
-		t.Fatalf("a Codex account held at %d (credits %v)", share, credits)
+		t.Fatalf("a Codex account held at %v (credits %v)", share, credits)
 	}
 }
 
@@ -95,8 +95,8 @@ func TestClaudeExtraUsageCapHoldsAtThePlan(t *testing.T) {
 		{"amount reached, plan used up", WindowCaps{Amounts: map[string]float64{"usage credits": 20}}, 100, 20, true, false},
 		{"amount reached, plan has room", WindowCaps{Amounts: map[string]float64{"usage credits": 20}}, 60, 25, false, false},
 		{"amount not reached", WindowCaps{Amounts: map[string]float64{"usage credits": 20}}, 100, 19.5, false, false},
-		{"share reached, plan used up", WindowCaps{Windows: map[string]int{"usage credits": 40}}, 100, 20, true, false},
-		{"share not reached", WindowCaps{Windows: map[string]int{"usage credits": 40}}, 100, 15, false, false},
+		{"share reached, plan used up", WindowCaps{Windows: map[string]float64{"usage credits": 40}}, 100, 20, true, false},
+		{"share not reached", WindowCaps{Windows: map[string]float64{"usage credits": 40}}, 100, 15, false, false},
 	} {
 		al := allowanceOf(claudeRead(c.five, 30, c.spent, now), now)
 		h := al.CapHeld("claude-opus-5-5", c.caps, now)
@@ -105,7 +105,7 @@ func TestClaudeExtraUsageCapHoldsAtThePlan(t *testing.T) {
 			continue
 		}
 		if h != nil && (h.Cap != 100 || !h.Credits) {
-			t.Errorf("%s: held at %d (credits %v), want 100%% of the plan", c.name, h.Cap, h.Credits)
+			t.Errorf("%s: held at %v (credits %v), want 100%% of the plan", c.name, h.Cap, h.Credits)
 		}
 	}
 }
@@ -195,7 +195,7 @@ func TestClaudeNearOutNearCap(t *testing.T) {
 	if claudeNearOut("c@example.com", claudeRead(81, 10, 0, now), now) {
 		t.Fatal("81% with no cap counts near out")
 	}
-	if err := Save(Provider{ID: "claude", AccountCaps: map[string]int{"c@example.com": 90}}); err != nil {
+	if err := Save(Provider{ID: "claude", AccountCaps: map[string]float64{"c@example.com": 90}}); err != nil {
 		t.Fatal(err)
 	}
 	if claudeNearOut("c@example.com", claudeRead(79, 10, 0, now), now) {

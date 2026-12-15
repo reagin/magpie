@@ -320,12 +320,13 @@ type providerJSON struct {
 	// its name in lower case or its key's id (#474); the others serve all
 	AccountModels map[string][]string `json:"accountModels,omitempty"`
 	// the usage cap each account the user capped is held at, in percent
-	// of its windows, by its name in lower case (provider.AccountCaps)
-	AccountCaps map[string]int `json:"accountCaps,omitempty"`
+	// of its windows (0.1–99.9), by its name in lower case
+	// (provider.AccountCaps)
+	AccountCaps map[string]float64 `json:"accountCaps,omitempty"`
 	// the share of a window each account is held at where the user set
 	// one for that window apart, by the account and then the window's
 	// capId (provider.AccountWindowCaps); 100 is none on that window
-	AccountWindowCaps map[string]map[string]int `json:"accountWindowCaps,omitempty"`
+	AccountWindowCaps map[string]map[string]float64 `json:"accountWindowCaps,omitempty"`
 	// AccountWindowAmounts: a window capped at a fixed amount of its own
 	// unit in place of a share (provider.AccountWindowAmounts)
 	AccountWindowAmounts map[string]map[string]float64 `json:"accountWindowAmounts,omitempty"`

@@ -27,7 +27,7 @@ func TestKeyUsageCapPassesTheKeyOver(t *testing.T) {
 	keyWindows(t, of)
 	p := provider.Provider{ID: "go", Name: "OpenCode Go", Chat: "https://opencode.ai/zen/go/v1", Models: []string{"m1"}, Routing: provider.Ordered,
 		Key: "go-a", KeyName: "A", Keys: []provider.KeyAccount{{Name: "B", Key: "go-b"}},
-		AccountCaps: map[string]int{provider.KeyID("go-a"): 99}}
+		AccountCaps: map[string]float64{provider.KeyID("go-a"): 99}}
 	rests := func() (on, barred string, held *capHold) {
 		out, _, _, bar := perKeyEvery(p, "m1", provider.Chat)
 		for _, c := range out {
@@ -62,7 +62,7 @@ func TestKeyUsageCapPassesTheKeyOver(t *testing.T) {
 	// a cap of one window's own: the week at 50%, the five hours with none
 	of["go-a"] = provider.Allowance{{Name: "5 hours", Used: 98, Resets: now.Add(time.Hour), Span: 5 * time.Hour}, {Name: "weekly", Used: 60, Resets: now.Add(24 * time.Hour), Span: 7 * 24 * time.Hour}}
 	p.AccountCaps = nil
-	p.AccountWindowCaps = map[string]map[string]int{provider.KeyID("go-a"): {"weekly": 50}}
+	p.AccountWindowCaps = map[string]map[string]float64{provider.KeyID("go-a"): {"weekly": 50}}
 	if on, barred, held = rests(); on != "B " || barred != "A " || held == nil || held.cap != 50 {
 		t.Fatalf("A's week past its own cap: on %q, barred %q, held %+v", on, barred, held)
 	}

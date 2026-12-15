@@ -155,7 +155,7 @@ func TestKeyCapLeavesGoFreeModels(t *testing.T) {
 	ws := []QuotaWindow{{Name: "5 hours", Used: 80, Span: 5 * time.Hour, ResetsAt: &resets}}
 	read := func(q Provider) (Allowance, bool) { return keyAllowanceOf(q, ws, now), true }
 	p := goFreeKey
-	p.AccountCaps = map[string]int{KeyID(p.Key): 50}
+	p.AccountCaps = map[string]float64{KeyID(p.Key): 50}
 	if err := Save(p); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestKeyCapLeavesGoFreeModels(t *testing.T) {
 	}
 	ws[0].Used = 80
 
-	g := Provider{ID: "glm", Key: "k", Chat: "https://open.bigmodel.cn/api/coding/paas/v4", AccountCaps: map[string]int{KeyID("k"): 50}}
+	g := Provider{ID: "glm", Key: "k", Chat: "https://open.bigmodel.cn/api/coding/paas/v4", AccountCaps: map[string]float64{KeyID("k"): 50}}
 	if err := catalog.SaveLive("glm", g.Chat, []catalog.Model{{ID: "glm-5.3"}, {ID: "hy4-flash-free"}}); err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,7 @@ import { MagpieLogo } from "@/components/magpie-logo";
 import { NameLink, type Opener } from "@/components/name-link";
 import { ProviderIcon } from "@/components/provider-icon";
 import { cn } from "cn";
-import { agentOf, failWord, leftWhy, ownOf, seatFacts, tryOk, who } from "./explain";
+import { agentOf, failWord, leftSaid, leftWhy, ownOf, seatFacts, tryOk, who } from "./explain";
 
 // how many of those weighed the diagram draws; the rest are counted
 const shownSeats = 5;
@@ -185,7 +185,7 @@ export function StageDiagram({ route: r, mode, openProvider, openGroup }: { rout
         )}
         {more > 0 && <li className="px-3 text-sub text-muted-foreground">还有 {more} 个</li>}
         {left.length > 0 && (
-          <li className="line-clamp-2 px-3 text-sub text-muted-foreground">
+          <li className="line-clamp-2 px-3 text-sub text-muted-foreground" title={left.map((w) => `${who(w)}：${leftSaid(w)}`).join("\n")}>
             未参与：{left.slice(0, 3).map((w) => `${who(w)}（${leftWhy(w)}）`).join("、")}
             {left.length > 3 && ` 等 ${left.length} 个`}
           </li>

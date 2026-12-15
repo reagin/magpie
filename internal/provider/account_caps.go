@@ -17,8 +17,8 @@ package provider
 // 5 hours" — the name routing already tells one reading's windows from the
 // next by. The windows differ by vendor, so the overrides are kept per
 // account (AccountWindowCaps), set where the window is shown. A window's
-// own share is 1–99, or 100 for "no cap on this window" under an account
-// cap; one with none of its own takes the account's. The account is held
+// own share is 0.1–99.9, or 100 for "no cap on this window" under an
+// account cap; one with none of its own takes the account's. The account is held
 // while any window is at or past its own share. The on-demand windows
 // (Aside) are not the allowance and never count.
 //
@@ -45,6 +45,10 @@ package provider
 // The cap is the user's, not the vendor's: what it holds back never spends
 // a Codex reset. The resets are spent on the vendor's own 100% (weekUsedUp,
 // usedUp, BackAt, heldUp), which the cap doesn't touch.
+//
+// A share takes one decimal place at most, 0.1–99.9: 99% of a 3,194-credit
+// pool leaves 32 credits unused, 99.9% leaves 3. A whole share is kept and
+// shown as it always was ("70", never "70.0").
 
 import (
 	"fmt"
@@ -54,6 +58,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // TakesUsageCap says whether p has usage windows a cap can hold it at: a
@@ -63,17 +69,29 @@ import (
 // account's, by the key's id, and read from the key's windows as last read.
 func (p Provider) TakesUsageCap() bool { return p.Account != nil || readsKeyWindows(p) }
 
-// MinCap and MaxCap bound an account's cap, in percent: none is no cap.
+// MinCap and MaxCap bound an account's cap, in percent, one decimal place
+// at most: none is no cap.
 const (
-	MinCap = 1
-	MaxCap = 99
+	MinCap = 0.1
+	MaxCap = 99.9
 )
 
-// AccountCap is the share (1–99) of its windows the account user of p is
-// used to at most, 0 when it has no cap. An account not had from All or
+// CapOK says whether share is one a cap takes: MinCap to MaxCap, with one
+// decimal place at most.
+func CapOK(share float64) bool {
+	return share >= MinCap && share <= MaxCap && math.Abs(share*10-math.Round(share*10)) < 1e-6
+}
+
+// FormatCap is a share as it is written: "70", "99.9", never "70.0".
+func FormatCap(share float64) string {
+	return strconv.FormatFloat(math.Round(share*10)/10, 'f', -1, 64)
+}
+
+// AccountCap is the share (0.1–99.9) of its windows the account user of p
+// is used to at most, 0 when it has no cap. An account not had from All or
 // AlsoOn (made afresh by its sign-in) carries none of the provider's
 // settings: they are read from providers.json then.
-func (p Provider) AccountCap(user string) int {
+func (p Provider) AccountCap(user string) float64 {
 	caps := p.AccountCaps
 	if caps == nil {
 		if s, ok := storedPicks(p.ID); ok {
@@ -84,7 +102,7 @@ func (p Provider) AccountCap(user string) int {
 }
 
 // AccountCapOf is AccountCap of the provider id, 0 when there is none.
-func AccountCapOf(id, user string) int {
+func AccountCapOf(id, user string) float64 {
 	if s, ok := storedPicks(id); ok {
 		return s.AccountCaps[accountKey(user)]
 	}
@@ -151,8 +169,8 @@ func (p Provider) KeyAccountOf(ref string) (KeyAccount, bool) {
 // for a Codex account set not to spend its credits, which holds any window
 // with no cap at the vendor's own 100%.
 type WindowCaps struct {
-	All     int
-	Windows map[string]int
+	All     float64
+	Windows map[string]float64
 	// Amounts are the windows capped at a fixed amount of their own unit
 	// instead, by WindowCapID (AccountWindowAmounts)
 	Amounts map[string]float64
@@ -165,7 +183,7 @@ func WindowCapID(name string) string { return strings.ToLower(strings.TrimSpace(
 
 // Of is the share at which the window named name holds the account, 0 for
 // none, and whether it is the credits that hold it there.
-func (c WindowCaps) Of(name string) (share int, credits bool) {
+func (c WindowCaps) Of(name string) (share float64, credits bool) {
 	share = c.All
 	if v := c.Windows[WindowCapID(name)]; v > 0 {
 		share = v
@@ -189,10 +207,10 @@ func (c WindowCaps) limitShare(name string, of float64, aside bool) (share float
 		return a / of * 100, false, a
 	}
 	if aside {
-		return float64(c.own(name)), false, 0
+		return c.own(name), false, 0
 	}
 	n, credits := c.Of(name)
-	return float64(n), credits, 0
+	return n, credits, 0
 }
 
 // past says whether a window at used percent, count of its unit, is at or
@@ -210,7 +228,7 @@ func past(share, amount, used, count float64) bool {
 // own is the share at which a window set aside holds the account (Limit's
 // aside): only a cap the user set on that window itself, never the
 // account's or the credits', 0 for none.
-func (c WindowCaps) own(name string) int {
+func (c WindowCaps) own(name string) float64 {
 	if v := c.Windows[WindowCapID(name)]; v >= MinCap && v <= MaxCap {
 		return v
 	}
@@ -264,19 +282,20 @@ func AccountCapsOf(id, user string) WindowCaps {
 }
 
 // SetWindowCap sets the share of the window named window of the account ref
-// of the subscription id: 1–99, 100 for no cap on that window whatever the
-// account's cap, or 0 to have it follow the account's cap again.
-func SetWindowCap(id, ref, window string, cap int) error {
+// of the subscription id: 0.1–99.9, 100 for no cap on that window whatever
+// the account's cap, or 0 to have it follow the account's cap again.
+func SetWindowCap(id, ref, window string, cap float64) error {
 	return SetWindowCaps(id, ref, []string{window}, cap)
 }
 
 // SetWindowCaps is SetWindowCap of several windows at once: a family's
 // models' own (Antigravity's Gemini 3.1 Pro (High) and (Low)), which the
 // GUI shows as one meter.
-func SetWindowCaps(id, ref string, windows []string, cap int) error {
-	if cap != 0 && (cap < MinCap || cap > 100) {
-		return fmt.Errorf("a window's cap is a share from %d%% to %d%%, or 100%% for none on it, not %d%%", MinCap, MaxCap, cap)
+func SetWindowCaps(id, ref string, windows []string, cap float64) error {
+	if cap != 0 && cap != 100 && !CapOK(cap) {
+		return fmt.Errorf("a window's cap is a share from %s%% to %s%%, with one decimal place at most, or 100%% for none on it, not %v%%", FormatCap(MinCap), FormatCap(MaxCap), cap)
 	}
+	cap = math.Round(cap*10) / 10
 	var ws []string
 	for _, w := range windows {
 		if w = WindowCapID(w); w == "" {
@@ -303,12 +322,12 @@ func SetWindowCaps(id, ref string, windows []string, cap int) error {
 		return nil
 	}
 	p.AccountWindowAmounts = withoutAmounts(p.AccountWindowAmounts, k, ws)
-	all := map[string]map[string]int{}
+	all := map[string]map[string]float64{}
 	for u, m := range p.AccountWindowCaps {
 		all[u] = maps.Clone(m)
 	}
 	if all[k] == nil {
-		all[k] = map[string]int{}
+		all[k] = map[string]float64{}
 	}
 	for _, w := range ws {
 		if cap == 0 {
@@ -377,7 +396,7 @@ func SetWindowAmount(id, ref string, windows []string, amount float64) error {
 	p.AccountWindowAmounts = amts
 	// an amount stands in for the window's own share
 	if own := p.AccountWindowCaps[k]; own != nil {
-		all := map[string]map[string]int{}
+		all := map[string]map[string]float64{}
 		for u, m := range p.AccountWindowCaps {
 			all[u] = maps.Clone(m)
 		}
@@ -415,11 +434,12 @@ func withoutAmounts(m map[string]map[string]float64, k string, ws []string) map[
 }
 
 // SetAccountCap caps the account ref of the subscription id at cap percent
-// of its windows; 0 lifts the cap.
-func SetAccountCap(id, ref string, cap int) error {
-	if cap != 0 && (cap < MinCap || cap > MaxCap) {
-		return fmt.Errorf("a cap is a share from %d%% to %d%% of each window, not %d%%", MinCap, MaxCap, cap)
+// of its windows, one decimal place at most; 0 lifts the cap.
+func SetAccountCap(id, ref string, cap float64) error {
+	if cap != 0 && !CapOK(cap) {
+		return fmt.Errorf("a cap is a share from %s%% to %s%% of each window, with one decimal place at most, not %v%%", FormatCap(MinCap), FormatCap(MaxCap), cap)
 	}
+	cap = math.Round(cap*10) / 10
 	p, err := Find(id)
 	if err != nil {
 		return err
@@ -434,9 +454,9 @@ func SetAccountCap(id, ref string, cap int) error {
 	if cap == 0 && p.AccountCaps[accountKey(r)] == 0 {
 		return nil
 	}
-	caps := map[string]int{}
-	for k, v := range p.AccountCaps {
-		caps[k] = v
+	caps := maps.Clone(p.AccountCaps)
+	if caps == nil {
+		caps = map[string]float64{}
 	}
 	if cap == 0 {
 		delete(caps, accountKey(r))
@@ -447,32 +467,45 @@ func SetAccountCap(id, ref string, cap int) error {
 	return Save(*p)
 }
 
-// ParseCap reads a cap as the CLI takes it: "70", "70%", or off (none, 0,
-// -) for no cap.
-func ParseCap(s string) (int, error) {
+// capTyped is a share as typed: digits, with one decimal place at most,
+// "." or "," before it.
+var capTyped = lazyre.New(`^(\d+([.,]\d)?|[.,]\d)$`)
+
+// ParseCap reads a cap as it is typed: "70", "70%", "99.9", or off (none,
+// 0, -) for no cap.
+func ParseCap(s string) (float64, error) {
 	s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "%"))
 	switch strings.ToLower(s) {
 	case "off", "none", "no", "-", "0", "100":
 		return 0, nil
 	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n < MinCap || n > MaxCap {
-		return 0, fmt.Errorf("a cap is a share from %d to %d (percent), or off, not %q", MinCap, MaxCap, s)
+	n, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
+	if !capTyped.MatchString(s) || err != nil || !CapOK(n) {
+		return 0, fmt.Errorf("a cap is a share from %s to %s (percent), with one decimal place at most, or off, not %q", FormatCap(MinCap), FormatCap(MaxCap), s)
 	}
-	return n, nil
+	return math.Round(n*10) / 10, nil
+}
+
+// keptCap is a share as it is kept, to one decimal place, and whether it
+// is one within lo–hi.
+func keptCap(c, lo, hi float64) (float64, bool) {
+	c = math.Round(c*10) / 10
+	return c, c >= lo && c <= hi
 }
 
 // normalAccountCaps is m as it is kept: keys in lower case, caps within
-// MinCap–MaxCap, accounts without one left out; nil for none.
-func normalAccountCaps(m map[string]int) map[string]int {
-	var out map[string]int
+// MinCap–MaxCap to one decimal place, accounts without one left out; nil
+// for none.
+func normalAccountCaps(m map[string]float64) map[string]float64 {
+	var out map[string]float64
 	for u, c := range m {
 		u = accountKey(u)
-		if u == "" || c < MinCap || c > MaxCap {
+		c, ok := keptCap(c, MinCap, MaxCap)
+		if u == "" || !ok {
 			continue
 		}
 		if out == nil {
-			out = map[string]int{}
+			out = map[string]float64{}
 		}
 		out[u] = c
 	}
@@ -480,21 +513,23 @@ func normalAccountCaps(m map[string]int) map[string]int {
 }
 
 // normalWindowCaps is m as it is kept: accounts and windows in lower case,
-// shares within MinCap–100, empty ones left out; nil for none.
-func normalWindowCaps(m map[string]map[string]int) map[string]map[string]int {
-	var out map[string]map[string]int
+// shares within MinCap–100 to one decimal place, empty ones left out; nil
+// for none.
+func normalWindowCaps(m map[string]map[string]float64) map[string]map[string]float64 {
+	var out map[string]map[string]float64
 	for u, ws := range m {
 		u = accountKey(u)
 		for w, c := range ws {
 			w = WindowCapID(w)
-			if u == "" || w == "" || c < MinCap || c > 100 {
+			c, ok := keptCap(c, MinCap, 100)
+			if u == "" || w == "" || !ok {
 				continue
 			}
 			if out == nil {
-				out = map[string]map[string]int{}
+				out = map[string]map[string]float64{}
 			}
 			if out[u] == nil {
-				out[u] = map[string]int{}
+				out[u] = map[string]float64{}
 			}
 			out[u][w] = c
 		}
@@ -531,14 +566,20 @@ func normalWindowAmounts(m map[string]map[string]float64) map[string]map[string]
 // only the credits hold it, at 100%.
 type CapHold struct {
 	Used    float64
-	Cap     int
+	Cap     float64
 	Back    time.Time
 	Credits bool
 	// Amount is the cap when the fullest window holding it is capped at a
 	// fixed amount (AccountWindowAmounts): Count of it used, in Unit. Cap
-	// is then that amount as a share, rounded up.
+	// is then that amount as a share, rounded up to a whole percent.
 	Amount, Count float64
 	Unit          string
+	// Window is the name of the fullest window holding it (Limit.Name),
+	// and Own whether the cap holding it there is that window's own (an
+	// amount included) rather than the account's: a reason names where
+	// that cap is changed
+	Window string
+	Own    bool
 }
 
 // CapHeld says how an allowance, as last known, holds the account for
@@ -576,11 +617,13 @@ func (a Allowance) CapHeldWithin(model string, caps WindowCaps, points float64, 
 			h = &CapHold{}
 		}
 		if l.Used > h.Used || h.Cap == 0 {
-			h.Used, h.Cap = l.Used, min(int(math.Ceil(share)), 100)
+			h.Used, h.Cap = l.Used, min(share, 100)
 			h.Amount, h.Count, h.Unit = 0, 0, ""
 			if amount > 0 {
+				h.Cap = min(math.Ceil(share), 100)
 				h.Amount, h.Count, h.Unit = amount, l.Amount, l.Unit
 			}
+			h.Window, h.Own = l.Name, !credits && (amount > 0 || caps.own(l.Name) > 0)
 		}
 		byCap = byCap || !credits
 		if l.Resets.IsZero() {

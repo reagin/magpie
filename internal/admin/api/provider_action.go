@@ -242,12 +242,12 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 		// AllKeys, for key: every key the provider holds, one a line,
 		// for Copy all keys (provider.AllKeys)
 		AllKeys bool `json:"allKeys"`
-		// Cap, for accountcap: the share (1–99) of its windows the
-		// account is used to at most, 0 for no cap; for windowcap, the
-		// share of Window alone (1–99, 100 for none on it), 0 to have
-		// it follow the account's cap
-		Cap    int    `json:"cap"`
-		Window string `json:"window"`
+		// Cap, for accountcap: the share (0.1–99.9, one decimal place
+		// at most) of its windows the account is used to at most, 0 for
+		// no cap; for windowcap, the share of Window alone (0.1–99.9, 100
+		// for none on it), 0 to have it follow the account's cap
+		Cap    float64 `json:"cap"`
+		Window string  `json:"window"`
 		// Windows, for windowcap, in place of Window: a family's
 		// windows, which the GUI shows as one meter
 		Windows []string `json:"windows"`

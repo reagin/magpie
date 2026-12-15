@@ -666,17 +666,18 @@ type Provider struct {
 	// which the list never left out on purpose (see AccountServes). A list
 	// saved before it was kept has none, and is read by release date.
 	AccountModelsSeen map[string][]string `json:"accountModelsSeen,omitempty"`
-	// AccountCaps is, for a subscription, the share (1–99) of its usage
-	// windows each account the user capped is used to at most, by its name
-	// in lower case: past it, routing takes the account for used up until
-	// the window renews (see account_caps.go). One not in it has no cap.
-	AccountCaps map[string]int `json:"accountCaps,omitempty"`
+	// AccountCaps is, for a subscription, the share (0.1–99.9, one decimal
+	// place at most) of its usage windows each account the user capped is
+	// used to at most, by its name in lower case: past it, routing takes
+	// the account for used up until the window renews (see
+	// account_caps.go). One not in it has no cap.
+	AccountCaps map[string]float64 `json:"accountCaps,omitempty"`
 	// AccountWindowCaps is, for a subscription, the share of each usage
 	// window an account is used to at most where the user set one for that
 	// window apart (willz on Discord), by the account's name in lower case
-	// and then the window's WindowCapID: 1–99, or 100 for none on it. A
+	// and then the window's WindowCapID: 0.1–99.9, or 100 for none on it. A
 	// window not in it takes the account's AccountCaps.
-	AccountWindowCaps map[string]map[string]int `json:"accountWindowCaps,omitempty"`
+	AccountWindowCaps map[string]map[string]float64 `json:"accountWindowCaps,omitempty"`
 	// AccountWindowAmounts is, for a subscription, the fixed amount of a
 	// window's own unit (credits, requests, tokens) an account is used to
 	// at most where the user set one in place of a share (9won_25273 on
@@ -1251,7 +1252,7 @@ func (p Provider) clone() Provider {
 	p.QuotaGroups = cloneQuotaGroups(p.QuotaGroups)
 	p.AgentAccounts = maps.Clone(p.AgentAccounts)
 	if p.AccountWindowCaps != nil {
-		m := make(map[string]map[string]int, len(p.AccountWindowCaps))
+		m := make(map[string]map[string]float64, len(p.AccountWindowCaps))
 		for k, v := range p.AccountWindowCaps {
 			m[k] = maps.Clone(v)
 		}

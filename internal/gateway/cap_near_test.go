@@ -109,7 +109,7 @@ func (b *nearCapBackend) sent() []string {
 // spares) and the fake backend up, routes them in order, caps me at capAt
 // and reads every one from the backend, waiting for me's reading to be
 // want.
-func nearCapAccounts(t *testing.T, capAt int, want float64, spares ...string) {
+func nearCapAccounts(t *testing.T, capAt, want float64, spares ...string) {
 	t.Helper()
 	old := allowances
 	allowances = provider.Allowances
@@ -470,7 +470,7 @@ func TestReadToldWaitsForACheck(t *testing.T) {
 	now := time.Now()
 	read := provider.Allowance{{Used: 80, Resets: now.Add(2 * time.Hour), Span: 5 * time.Hour}}
 	inCheck, release := make(chan struct{}), make(chan struct{})
-	c := candidate{p: provider.Provider{ID: "relay", AccountCaps: map[string]int{"near": 90},
+	c := candidate{p: provider.Provider{ID: "relay", AccountCaps: map[string]float64{"near": 90},
 		Account: &provider.Account{Agent: "plugin:relay", User: "near"}}, model: "relay-model", rest: "relay#near"}
 	if !provider.HoldCaps(c.p, "plugin:relay", "near").Holds() {
 		t.Fatal("no cap holds the account: the check would never read its usage")

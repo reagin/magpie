@@ -154,7 +154,7 @@ func (c candidate) unmasked() bool { return provider.UnmaskedBy(c.redact, c.p) }
 // or with extra a Claude account as it is set not to spend extra usage
 // (provider.ClaudeExtraUsage) or its extra usage is at its cap.
 type capHold struct {
-	cap  int
+	cap  float64
 	used float64
 	// amount: held at a window's fixed amount (provider.CapHold.Amount),
 	// count of it used, in unit
@@ -173,6 +173,13 @@ type capHold struct {
 	// spend: a key held at the spend cap set on it (provider.SpendCap),
 	// cap then 100 and used the share of it spent
 	spend *spendHold
+	// window: the window holding it (provider.CapHold.Window), own when
+	// the cap there is that window's own; spends: what the account is
+	// set to spend past its vendor's 100% ("credits", "extra usage"),
+	// which a cap below 100 holds it before
+	window string
+	own    bool
+	spends string
 }
 
 // spendHold is how a key is held at its spend cap: the cap, what magpie
@@ -223,7 +230,7 @@ func keyCapHeld(p provider.Provider, k provider.KeyAccount, model string, now ti
 	if h == nil {
 		return nil
 	}
-	return &capHold{cap: h.Cap, used: h.Used, back: h.Back, amount: h.Amount, count: h.Count, unit: h.Unit}
+	return &capHold{cap: h.Cap, used: h.Used, back: h.Back, amount: h.Amount, count: h.Count, unit: h.Unit, window: h.Window, own: h.Own}
 }
 
 // label names a candidate in a call's record: the provider, and the
@@ -765,6 +772,11 @@ func planFallbackGroup(g provider.Group, ms []provider.Member, from provider.Pro
 	var asides []candidate
 	var wAsides []Weighed
 	out := planLevel(g, ms, 0, from, pl, &asides, &wAsides, []provider.Group{g})
+	if peaks(g.Routing) {
+		var order []Weighed
+		out, order = peakBehind(out, pl.order[at:], peakClock(), 0)
+		pl.order = append(pl.order[:at], order...)
+	}
 	if sinks(g.Sinks(), g.Routing) {
 		var order []Weighed
 		out, order = sinkPlanned(out, pl.order[at:])
@@ -812,6 +824,9 @@ func planGroupAs(g provider.Group, ms []provider.Member, from provider.Protocol,
 	var other bool
 	out, pl.order, pl.left, other = standInsOut(out, pl.order, pl.left, false)
 	asides, wAsides, pl.left, _ = standInsOut(asides, wAsides, pl.left, other)
+	if peaks(g.Routing) {
+		out, pl.order = peakBehind(out, pl.order, peakClock(), 0)
+	}
 	if sinks(g.Sinks(), g.Routing) {
 		out, pl.order = sinkPlanned(out, pl.order)
 	}
@@ -953,7 +968,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 				}
 				sub := planned{dry: pl.dry}
 				cs := planLevel(m.Via[depth], ms[i:j], depth+1, from, &sub, asides, wAsides, hold)
-				cs, sub.order = sinkOwn(m.Via[depth], cs, sub.order)
+				cs, sub.order = sinkOwn(m.Via[depth], cs, sub.order, depth+1)
 				pl.left = append(pl.left, sub.left...)
 				pl.capped = append(pl.capped, sub.capped...)
 				pl.unlisted = append(pl.unlisted, sub.unlisted...)
@@ -1051,7 +1066,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 			at := len(pl.order)
 			cs := planLevel(m.Via[depth], ms[i:j], depth+1, from, pl, asides, wAsides, hold)
 			var order []Weighed
-			cs, order = sinkOwn(m.Via[depth], cs, pl.order[at:])
+			cs, order = sinkOwn(m.Via[depth], cs, pl.order[at:], depth+1)
 			pl.order = append(pl.order[:at], order...)
 			out = append(out, cs...)
 			i = j
@@ -1070,13 +1085,18 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 	return out
 }
 
-// sinkOwn is cs, the keys and accounts of sub, a group in a group, as
-// planLevel planned them, with those that sank behind the others when
-// sub's own Sink is on, and order, what the trace says of each, kept with
-// them (#2255, ggbdpq): a nested group is planned by its own routing
+// sinkOwn is cs, the keys and accounts of sub, a group in a group depth
+// groups down from the one asked for, as planLevel planned them, with
+// those in their plan's peak hours behind the others of their model as
+// sub's routing lets (peakBehind), then those that sank behind the others
+// when sub's own Sink is on, and order, what the trace says of each, kept
+// with them (#2255, ggbdpq): a nested group is planned by its own routing
 // (#576) and rules, and its Sink was left unread, only the group the
 // agent asked for sinking.
-func sinkOwn(sub provider.Group, cs []candidate, order []Weighed) ([]candidate, []Weighed) {
+func sinkOwn(sub provider.Group, cs []candidate, order []Weighed, depth int) ([]candidate, []Weighed) {
+	if peaks(sub.Routing) {
+		cs, order = peakBehind(cs, order, peakClock(), depth)
+	}
 	if !sinks(sub.Sinks(), sub.Routing) {
 		return cs, order
 	}
@@ -1147,7 +1167,7 @@ func capHeld(p, acct provider.Provider, model string, now time.Time) *capHold {
 		}
 		return nil
 	}
-	return &capHold{cap: h.Cap, used: h.Used, back: h.Back, noCredits: h.Credits, extra: h.Credits && a.Agent == "claude", amount: h.Amount, count: h.Count, unit: h.Unit}
+	return capHoldOf(h, a, caps)
 }
 
 // cappedError says why a request for model went nowhere when every account
@@ -1221,10 +1241,15 @@ func heldReasons(ws []Weighed, now time.Time) ([]string, time.Time) {
 		if w.Capped == 0 {
 			continue
 		}
-		s := fmt.Sprintf("%s (%s) is at %.0f%% of a usage window, past its %d%% cap", w.Name, w.shown(), w.Used, w.Capped)
-		if w.CapTurn > 0 && w.Used < float64(w.Capped) {
-			s = fmt.Sprintf("%s (%s) is at %.0f%% of a usage window, and its next turn would take it past its %d%% cap: %s", w.Name, w.shown(), w.Used, w.Capped, capTurnWhy(w.CapTurn, w.CapAhead))
+		of := "a usage window"
+		if w.CapWindow != "" {
+			of = "its " + strconv.Quote(w.CapWindow) + " window"
 		}
+		s := fmt.Sprintf("%s (%s) is at %s%% of %s, past its %s%% cap", w.Name, w.shown(), capUsedText(w.Used, w.Capped), of, provider.FormatCap(w.Capped))
+		if w.CapTurn > 0 && w.Used < w.Capped {
+			s = fmt.Sprintf("%s (%s) is at %s%% of %s, and its next turn would take it past its %s%% cap: %s", w.Name, w.shown(), capUsedText(w.Used, w.Capped), of, provider.FormatCap(w.Capped), capTurnWhy(w.CapTurn, w.CapAhead))
+		}
+		s += capSpendsSaid(w)
 		if w.CapAmount > 0 {
 			s = fmt.Sprintf("%s (%s) has used %s %s of a usage window, past its cap of %s", w.Name, w.shown(), amountText(w.CapCount), w.CapUnit, amountText(w.CapAmount))
 		}
@@ -1343,7 +1368,7 @@ func spendPeriod(period string, since *time.Time, now time.Time) string {
 func heldAdvice(ws []Weighed) string {
 	capped, noCredits := heldBy(ws)
 	if !noCredits {
-		return "raise or lift the cap in magpie (Providers → the account's cap, or magpie provider account-cap)"
+		return capAdvice(ws)
 	}
 	credits, extra := heldSpends(ws)
 	var let []string
@@ -1356,7 +1381,7 @@ func heldAdvice(ws []Weighed) string {
 	if !capped {
 		return "to go on now, " + strings.Join(let, ", or ")
 	}
-	return "to go on now, raise or lift a cap (Providers → the account's cap, or magpie provider account-cap) or " + strings.Join(let, ", or ")
+	return "to go on now, " + capAdvice(ws) + ", or " + strings.Join(let, ", or ")
 }
 
 // heldSpends says what the accounts of ws held at 100% are held from
@@ -1476,6 +1501,7 @@ func barredOf(cs []candidate, q provider.Provider, fallback bool, from provider.
 		if h := c.capped; h != nil {
 			w.Capped, w.Used, w.NoCredits, w.ExtraUsage, w.Unread, w.CapTurn, w.CapAhead = h.cap, h.used, h.noCredits, h.extra, h.unread, h.turn, h.ahead
 			w.CapAmount, w.CapCount, w.CapUnit = h.amount, h.count, h.unit
+			w.CapWindow, w.CapOwn, w.CapSpends = h.window, h.own, h.spends
 			if sp := h.spend; sp != nil {
 				w.SpendCap, w.Spent, w.SpendPeriod = sp.usd, sp.spent, sp.period
 				w.SpendAmount, w.SpendCur, w.SpendRate = sp.amount, sp.cur, sp.rate

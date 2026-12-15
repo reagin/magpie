@@ -107,7 +107,7 @@ type KeySpend struct {
 // counts, still go to the key (xzhih on X, #7773).
 type KeyCapState struct {
 	Used float64   `json:"used"`
-	Cap  int       `json:"cap"`
+	Cap  float64   `json:"cap"`
 	Back time.Time `json:"back,omitzero"`
 	Free []string  `json:"free,omitempty"`
 }

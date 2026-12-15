@@ -49,6 +49,8 @@ type ModelMove struct {
 }
 
 type Route struct {
+	// CapHeld identifies the account held at its configured percentage cap on a gateway 429.
+	CapHeld *Weighed `json:"capHeld,omitempty"`
 	// CallerKey: the gateway key the request came with, by its id and the
 	// name it had then, never its secret: a key held to a budget, models
 	// or accounts is told the routes of its own requests alone
@@ -446,9 +448,10 @@ type Weighed struct {
 	// the whole group to some
 	HeldOwn bool `json:"heldOwn,omitempty"`
 	// Capped: left out as held at the usage cap the user set on the
-	// account, this cap in percent; Used is then its fullest window's
-	// share, CapBack when the last window at or past it renews
-	Capped  int        `json:"capped,omitempty"`
+	// account, this cap in percent (0.1–99.9, or 100 for credits it is
+	// set not to spend); Used is then its fullest window's share, CapBack
+	// when the last window at or past it renews
+	Capped  float64    `json:"capped,omitempty"`
 	CapBack *time.Time `json:"capBack,omitempty"`
 	// CapTurn: held short of Capped, as its next turn is taken to spend
 	// this many points (nearCapHeld)
@@ -461,6 +464,14 @@ type Weighed struct {
 	CapAmount float64 `json:"capAmount,omitempty"`
 	CapCount  float64 `json:"capCount,omitempty"`
 	CapUnit   string  `json:"capUnit,omitempty"`
+	// CapWindow: the window that holds it (Capped), as its vendor names
+	// it; CapOwn when the cap there is that window's own rather than the
+	// account's usage cap. CapSpends: what the account is set to spend
+	// past its vendor's 100% ("credits", "extra usage"), which a cap below
+	// 100 holds it before
+	CapWindow string `json:"capWindow,omitempty"`
+	CapOwn    bool   `json:"capOwn,omitempty"`
+	CapSpends string `json:"capSpends,omitempty"`
 	// PastCap: at or past the usage cap set on it, and not held there as
 	// the request is one the caps don't hold, Claude Code's auto mode
 	// check (capsPass, maoye_eth on X)
@@ -542,6 +553,8 @@ type Weighed struct {
 	// back of an order that sinks (sink.go); nil when it didn't, or the
 	// order doesn't sink
 	Sunk *time.Time `json:"sunk,omitempty"`
+	// PlanPeak is when this member's peak hours end, if another plan took precedence.
+	PlanPeak *time.Time `json:"planPeak,omitempty"`
 	// barredAccount: a Barred row's provider and account or key id
 	// (barredOf), for a group's 403 to tell those it may use
 	// (groupBarredError, #8603); not in the trace

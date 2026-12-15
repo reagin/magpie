@@ -31,6 +31,7 @@ func (s *Server) turnedAwayRoute(r *http.Request, call *Call, start time.Time) {
 	ms := time.Since(start).Milliseconds()
 	s.trace.update(rt, func(t *Route) {
 		t.Done, t.Status, t.Error, t.Millis = true, call.Status, call.Error, ms
+		t.CapHeld = call.CapHeld
 	})
 	call.Route = rt.ID
 }

@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { SignInBox, subscriptions, useSignIn } from "../sign-in";
 import { useProviderChange } from "../use-providers";
 import type { EditorProvider } from "./draft";
+import { UsageCap } from "./usage-cap";
 
 // AccountsField is a subscription's accounts in its editor, as the
 // original's renderAccounts lists them: each one ticked on or off, the one
@@ -92,6 +93,7 @@ export function AccountsField({ p }: { p: EditorProvider }) {
   const row = (l: Login, handle?: Handle) => {
     const on = isOn(l);
     const q = quotaOf(l.user);
+    const key = l.user.trim().toLowerCase();
     const tickTitle = lapsed(l) ? "重新登录后才能使用此账号"
       : l.active && l.paused ? "恢复：网关重新优先使用这个账号"
       : l.active && pausable ? `暂停：网关改用其他账号，${a.agentName} 仍登录在这个账号上`
@@ -132,6 +134,7 @@ export function AccountsField({ p }: { p: EditorProvider }) {
           <span className={cn("min-w-0 truncate text-[12.5px] select-text", on && "text-foreground")}>{l.user}</span>
           {l.plan && <span className="shrink-0 rounded-full px-1.5 text-[10.5px] leading-4 text-text-secondary ring-1 ring-border ring-inset">{l.plan}</span>}
           {status && <span className={cn("shrink-0 text-[11px]", lapsed(l) ? "text-warning" : "text-text-secondary")} title={lapsed(l) ? l.lapsed : undefined}>{status}</span>}
+          <UsageCap id={p.id} account={l.user} label={`${l.user} 的用量上限`} cap={p.accountCaps?.[key]} />
           <span className="flex-1" />
           {lapsed(l) && sub && (
             <AccountButton onClick={() => (l.token ? signIn.ask(sub, "token") : signIn.begin(sub, { where: true, user: l.user }))}>重新登录</AccountButton>
@@ -148,7 +151,15 @@ export function AccountsField({ p }: { p: EditorProvider }) {
             {usage.isPending ? <span>正在读取额度…</span>
               : usage.isError ? <span className="text-warning" title={usage.error.message}>读取额度失败</span>
               : q?.error ? <span title={q.error} className="truncate">{q.error}</span>
-              : q?.windows?.some((w) => !w.aside) ? q.windows.filter((w) => !w.aside).slice(0, 4).map((w, i) => <Meter key={`${w.name}-${i}`} w={w} />)
+              : q?.windows?.some((w) => !w.aside) ? q.windows.filter((w) => !w.aside).map((w, i) => {
+                const windowKey = w.name.trim().toLowerCase();
+                return w.unlimited || w.text ? <Meter key={`${w.name}-${i}`} w={w} /> : (
+                  <UsageCap key={`${w.name}-${i}`} id={p.id} account={l.user} window={w.name}
+                    label={`${WINDOWS[w.name] ?? w.name}窗口的用量上限`} cap={p.accountWindowCaps?.[key]?.[windowKey]} amount={p.accountWindowAmounts?.[key]?.[windowKey]}>
+                    <Meter w={w} />
+                  </UsageCap>
+                );
+              })
               : q?.balance ? <span>余额 {q.balance}</span>
               : <span>暂无额度信息</span>}
             {until && <span className="whitespace-nowrap">{dayOf(until)}到期</span>}

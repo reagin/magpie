@@ -10,6 +10,7 @@ export type Group = {
   note?: string;
   members: string[];
   routing?: string;
+  output?: number;
   auto?: boolean;
   hidden?: boolean;
   disabled?: boolean;

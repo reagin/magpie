@@ -49,9 +49,9 @@ func userOutput(p provider.Provider, model string) int {
 }
 
 // askedOutput is the reply limit a request that names none is sent on
-// Anthropic's Messages API, which needs one: the model's own as the agents
-// are told it (the user's Max output, else the vendor's list or
-// models.dev, within the window), or 0 when none is known. A Codex turn
+// Anthropic's Messages API, which needs one: the model's actual limit
+// (the user's Max output, else the vendor's list or models.dev), bounded
+// by its window, or 0 when none is known. A Codex turn
 // names none, and was sent a flat 16384, which a long thinking and tool
 // turn ran out of, Codex showing "Incomplete response returned, reason:
 // max_output_tokens" (#1792, tensornull).
@@ -60,7 +60,7 @@ func askedOutput(p provider.Provider, model string) int {
 	for i := range cat {
 		e := &cat[i] // an Entry is ~1.3KB, the catalog hundreds
 		if e.Group == "" && e.Provider.ID == p.ID && (e.Model == model || e.ID == model) {
-			return e.PublishedOutput()
+			return provider.TypedOutputWithin(e.Context, e.Output)
 		}
 	}
 	return 0

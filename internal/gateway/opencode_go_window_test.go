@@ -27,7 +27,7 @@ const goWeekly = `{"error":{"message":"OpenCode Go usage limit reached (weekly, 
 // every count; with goWord, Go's own list says it is free too. Go answers
 // goWeekly to glm-5.3 and a stream to hy4-flash-free, as it does with its
 // windows used up; the models each request reached Go for are returned.
-func goWindowServer(t *testing.T, goWord bool, caps map[string]int) (*Server, provider.Provider, func() []string) {
+func goWindowServer(t *testing.T, goWord bool, caps map[string]float64) (*Server, provider.Provider, func() []string) {
 	t.Helper()
 	fresh(t)
 	old := allowances

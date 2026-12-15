@@ -25,7 +25,7 @@ export type ProviderModel = {
 // KeyRest is a key's or account's rest after a failure: why, the status
 // that said so, and until when (provider.KeyRest)
 export type KeyRest = { why: string; status: number; until: string; key?: string; model?: string };
-export type ProviderKeyInfo = { id: string; name?: string; masked: string; active: boolean; on: boolean; offUntil?: string; rest?: KeyRest; rests?: KeyRest[] };
+export type ProviderKeyInfo = { id: string; name?: string; masked: string; active: boolean; on: boolean; offUntil?: string; rest?: KeyRest; rests?: KeyRest[]; usageCap?: boolean };
 // Budget is what a provider of keys may spend in a period, what the
 // gateway counted spent of it, and when it renews; held once spent
 export type Budget = { usd: number; period: string; spent: number; reset: string; held?: boolean; unknown?: boolean };
@@ -90,6 +90,9 @@ export type Provider = {
   proxyGone?: string;
   // its accounts' rests in force, by user
   accountRests?: Record<string, KeyRest[]>;
+  accountCaps?: Record<string, number>;
+  accountWindowCaps?: Record<string, Record<string, number>>;
+  accountWindowAmounts?: Record<string, Record<string, number>>;
 };
 
 export type PresetKind = "vendor" | "relay" | "local" | "remote";
@@ -197,7 +200,7 @@ export function loginAction(action: "switch" | "forget" | "on" | "off", agent: s
 // (keeplogin) or moves on by itself (autoswitch), how it routes over its
 // keys or accounts (route), how long a conversation stays on one
 // (affinity), and where one rate limited goes (sink)
-export function providerAction(action: "arrange" | "keeplogin" | "autoswitch" | "route" | "affinity" | "sink", body: Record<string, unknown>) {
+export function providerAction(action: "arrange" | "keeplogin" | "autoswitch" | "route" | "affinity" | "sink" | "accountcap" | "windowcap", body: Record<string, unknown>) {
   return post<ProvidersState>(`provider/${action}`, body);
 }
 

@@ -270,7 +270,7 @@ func TestPluginFactoryStandardOnlyCaps(t *testing.T) {
 			for _, r := range s.Trace(t.Context(), 0, 0).Routes {
 				for _, w := range r.Left {
 					if w.Capped > 0 && w.CapBack != nil {
-						left = append(left, fmt.Sprintf("%s %g/%d", w.Who, w.Used, w.Capped))
+						left = append(left, fmt.Sprintf("%s %g/%v", w.Who, w.Used, w.Capped))
 					}
 				}
 			}
@@ -292,7 +292,7 @@ func TestPluginFactoryStandardOnlyCaps(t *testing.T) {
 			if code != 429 || len(seen) != 0 {
 				t.Fatalf("both capped: %d %s (tried %v)", code, body, seen)
 			}
-			for _, want := range []string{"rate_limit", "usage cap reached", "a@fake", "at 99% of a usage window, past its 99% cap", "b@fake", "at 100% of a usage window", "account-cap"} {
+			for _, want := range []string{"rate_limit", "usage cap reached", "a@fake", `at 99% of its \"5 hours\" window, past its 99% cap`, "b@fake", `at 100% of its \"7 days\" window`, "account-cap"} {
 				if !strings.Contains(body, want) {
 					t.Errorf("no %q in %s", want, body)
 				}

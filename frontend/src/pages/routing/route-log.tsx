@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import type { TraceRoute, Try } from "@/api/trace.api";
 import { TimeBar, type TimePart } from "@/components/time-bar";
 import { cn } from "cn";
-import { firstWhy, keptWhy, saidOf, timeParts, tryOk, trySaid } from "./explain";
+import { firstWhy, keptWhy, leftSaid, saidOf, timeParts, tryOk, trySaid, who } from "./explain";
 
 // a step is a line, and for a try what the provider returned under it
 type Step = { text: string; kind: "why" | "note" | "ok" | "bad" | "wait"; said?: string };
@@ -14,7 +14,12 @@ const line = (s: string) => s.replace(/。$/, "");
 // then each try with what the provider returned
 function steps(r: TraceRoute): Step[] {
   const kept = keptWhy(r);
-  const out: Step[] = [{ text: kept || line(firstWhy(r)), kind: "why" }];
+  const out: Step[] = r.capHeld && !r.tries.length
+    ? [{ text: `${who(r.capHeld)}：${leftSaid(r.capHeld)}`, kind: "bad" }]
+    : [{ text: kept || line(firstWhy(r)), kind: "why" }];
+  for (const w of r.left ?? []) {
+    if (w.capped && w.capWindow && !w.noCredits) out.push({ text: `${who(w)}：${leftSaid(w)}`, kind: "note" });
+  }
   const m = r.masked;
   if (m?.n || m?.warned) out.push({ text: [m.n ? `脱敏替换了 ${m.n} 处、${m.distinct} 个不同的值` : "", m.warned ? `${m.warned} 处按原样发出` : ""].filter(Boolean).join("，"), kind: "note" });
   r.tries.forEach((t: Try, i) => {
@@ -24,7 +29,7 @@ function steps(r: TraceRoute): Step[] {
       said: t.done && !tryOk(t) && t.error ? `供应商返回：${saidOf(t)}` : undefined,
     });
   });
-  if (r.done && !r.tries.length) out.push({ text: `没有尝试任何一个：${r.error || r.status || ""}`, kind: "bad" });
+  if (r.done && !r.tries.length && !r.capHeld) out.push({ text: `没有尝试任何一个：${r.error || r.status || ""}`, kind: "bad" });
   return out;
 }
 

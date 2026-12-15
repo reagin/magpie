@@ -65,12 +65,12 @@ func TestListedWindowRoutingAndCaps(t *testing.T) {
 				t.Error("the used-up plugin week did not hold its model")
 			}
 			capped := p
-			capped.AccountCaps = map[string]int{"spent": 80}
+			capped.AccountCaps = map[string]float64{"spent": 80}
 			if h := capHeld(capped, spent.p, model, now); h == nil || h.cap != 80 || h.used != 100 {
 				t.Errorf("capHeld = %+v, want cap 80 used 100", h)
 			}
 			near := cand("near", model)
-			near.p.AccountCaps = map[string]int{"near": 80}
+			near.p.AccountCaps = map[string]float64{"near": 80}
 			if used, ok := nearCapOf(near, now, 5); !ok || used != 78 {
 				t.Errorf("nearCapOf = %v %v, want 78 true", used, ok)
 			}
@@ -98,14 +98,14 @@ func TestListedWindowRoutingAndCaps(t *testing.T) {
 			t.Errorf("excluded %s held until %v", model, got)
 		}
 	}
-	if h := capHeld(provider.Provider{ID: "relay", AccountCaps: map[string]int{"spent": 80}}, cand("spent", "openrouter-mini").p, "openrouter-mini", now); h != nil {
+	if h := capHeld(provider.Provider{ID: "relay", AccountCaps: map[string]float64{"spent": 80}}, cand("spent", "openrouter-mini").p, "openrouter-mini", now); h != nil {
 		t.Errorf("model outside the week's scope held: %+v", h)
 	}
 	reads := standInReads(t)
 	reads.set("near", now.Add(-time.Minute), false)
 	careful := cand("near", "claude-opus-5.5").p
 	careful.CapCareful = true
-	careful.AccountCaps = map[string]int{"near": 80}
+	careful.AccountCaps = map[string]float64{"near": 80}
 	if h := capHeld(careful, careful, "claude-opus-5.5", now); h == nil || h.unread == "" || h.used != 78 {
 		t.Errorf("careful near-cap account = %+v, want unread at 78%%", h)
 	}

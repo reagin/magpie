@@ -109,7 +109,24 @@ export function seatFacts(w: Weighed): string {
   if (w.free) out.push("免费");
   else if (w.price) out.push(`${usd(w.price.input)} / ${usd(w.price.output)} 每百万${w.price.peak ? " · 高峰价" : ""}`);
   if (w.expires) out.push(`${hm.format(new Date(w.expires))} 失效`);
+  if (w.planPeak) out.push(`高峰时段至 ${hm.format(new Date(w.planPeak))}，同模型的其他套餐优先`);
   return out.join(" · ");
+}
+
+// a cap as it is set: 70, 99.9
+const capText = (n: number) => String(Math.round(n * 10) / 10);
+
+// capWhy is how the usage cap set on one holds it, in a few words: the
+// window, its use and the cap, or that its next turn would pass it
+function capWhy(w: Weighed): string {
+  const cap = w.capped ?? 0;
+  const of = w.capWindow ? `「${w.capWindow}」` : "用量窗口";
+  const unit = w.capUnit ? ` ${w.capUnit}` : "";
+  if (w.capAmount) return `${of}已用 ${w.capCount ?? 0}${unit}，到了上限 ${w.capAmount}${unit}`;
+  const used = cap % 1 ? (w.used ?? 0).toFixed(1) : String(Math.round(w.used ?? 0));
+  const whose = w.capOwn ? "该窗口" : "账号";
+  if (w.capTurn && (w.used ?? 0) < cap) return `${of}已用 ${used}%，下一轮会超过${whose}的上限 ${capText(cap)}%`;
+  return `${of}已用 ${used}%，到了${whose}的上限 ${capText(cap)}%`;
 }
 
 // leftWhy is why one weighed was left out of the request, in a few words
@@ -117,16 +134,31 @@ export function leftWhy(w: Weighed): string {
   if (w.barred) return "设为不提供这个模型";
   if (w.held) return w.heldBy ? `路由组 ${w.heldBy} 限定了账号` : "网关密钥不能用它";
   if (w.standIn) return "不接其他模型的请求";
+  if (w.noCredits) return "没有余额";
+  if (w.capped && w.capWindow) return capWhy(w);
   if (w.unlisted) return "不在 Agent 的可选列表里";
   if (w.pastCap) return "已超出设定的上限";
-  if (w.noCredits) return "没有余额";
   return "这次未参与";
+}
+
+// leftSaid is leftWhy in full, for its title: a cap below 100% held
+// back what the account is set to spend past 100%, and where the cap is
+// changed
+export function leftSaid(w: Weighed): string {
+  const why = leftWhy(w);
+  if (!w.capped || !w.capWindow || w.noCredits) return why;
+  const spends = w.capSpends === "credits" ? "积分" : w.capSpends === "extra usage" ? "额外用量" : "";
+  const where = w.capOwn ? `「供应商」中该账号的「${w.capWindow}」用量条` : "「供应商」中该账号的「用量上限」";
+  return `${why}。${spends ? `窗口用满 100% 后才会消耗${spends}，当前上限会提前暂停该账号。` : ""}可在${where}修改`;
 }
 
 // keptWhy is why a conversation stayed with the one that answered it
 // last, when it did
 export function keptWhy(r: TraceRoute): string {
   const a = r.affinity;
+  const lead = r.order[0];
+  if (lead && a?.why === "probe") return `新一轮先问 ${who(lead)}，测量近期的响应速度`;
+  if (lead && a?.why === "measured") return `上一轮测速结束，这一轮按速度优先问 ${who(lead)}`;
   if (!a?.kept || !a.last) return "";
   const w = r.order.find((x) => x.id === a.last);
   const name = w ? who(w) : a.last;

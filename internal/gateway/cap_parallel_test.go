@@ -246,7 +246,7 @@ func TestNearCapHeldByTurnsNotRead(t *testing.T) {
 			{Used: 10, Resets: week, Span: 7 * 24 * time.Hour},
 		}}
 	}
-	c := candidate{p: provider.Provider{ID: "claude", AccountCaps: map[string]int{"me@example.com": 70},
+	c := candidate{p: provider.Provider{ID: "claude", AccountCaps: map[string]float64{"me@example.com": 70},
 		Account: &provider.Account{Agent: "claude", User: "me@example.com"}}, model: "claude-sonnet-5", rest: "claude"}
 	srv := New()
 	who := c.who()
@@ -275,7 +275,7 @@ func TestNearCapHeldByTurnsNotRead(t *testing.T) {
 		t.Fatalf("29 turns read at 41%%: %v points ahead, near %v; want 1 at most, not near a 70%% cap", ahead, near)
 	}
 	if h := srv.nearCapHeld(c, time.Now()); h != nil {
-		t.Fatalf("held at %v%% of a %d%% cap by %v points; want let in", h.used, h.cap, h.turn)
+		t.Fatalf("held at %v%% of a %v%% cap by %v points; want let in", h.used, h.cap, h.turn)
 	}
 	// read at 69%, and a turn back since that no reading has: its point
 	// and the next turn's would pass the cap

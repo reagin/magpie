@@ -9,6 +9,8 @@ package gateway
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -147,15 +149,25 @@ func anyCareful(ps []provider.Provider) bool {
 
 // capShare is the cap caps hold an account at, for saying so: its own,
 // else the lowest a window of it has, else 100 (credits not spent).
-func capShare(caps provider.WindowCaps) int {
+func capShare(caps provider.WindowCaps) float64 {
 	if caps.All >= provider.MinCap && caps.All <= provider.MaxCap {
 		return caps.All
 	}
-	share := 100
+	share := 100.0
 	for _, v := range caps.Windows {
 		if v >= provider.MinCap && v < share {
 			share = v
 		}
 	}
 	return share
+}
+
+// capUsedText is a window's use as a reason tells it beside its cap:
+// whole, or to one decimal place beside a cap that has one, so a window at
+// 99.4% isn't told as 99% beside a 99.5% cap.
+func capUsedText(used, cap float64) string {
+	if cap != math.Trunc(cap) {
+		return strconv.FormatFloat(used, 'f', 1, 64)
+	}
+	return strconv.FormatFloat(used, 'f', 0, 64)
 }

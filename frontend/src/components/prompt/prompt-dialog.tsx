@@ -15,7 +15,7 @@ import { itemName, partColor, partName } from "./prompt-parts";
 
 // what a request's text being out of reach means, by the server's word
 const gone: Record<string, string> = {
-  hidden: "设置里关闭了显示请求内容",
+  hidden: "网关不保留请求内容",
   off: "网关已不再保留这个请求，也没有存档",
   missing: "这个请求的存档已不在",
   cut: "存档只保留了请求的开头，读不出这一部分",

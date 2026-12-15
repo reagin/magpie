@@ -17,6 +17,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 	"github.com/yetone/magpie/internal/usage/sessions"
 )
@@ -307,6 +308,10 @@ func TestContextDshSessionTitles(t *testing.T) {
 func TestContextTextAPI(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	// the admin turned Show request content on
+	if err := settings.Save(settings.Settings{ShowRequestText: true}); err != nil {
+		t.Fatal(err)
+	}
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")

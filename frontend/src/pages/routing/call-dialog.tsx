@@ -82,7 +82,7 @@ export function CallDialog({ route, archive, title, onOpenChange }: { route: num
           ) : c?.large && !text && part !== "headers" ? (
             <RegionEmpty icon={FileX2} title="存档里的原文太大，这里不显示" />
           ) : c?.hidden && part !== "headers" ? (
-            <RegionEmpty icon={FileX2} title="设置里关闭了保留请求内容，只有请求头" />
+            <RegionEmpty icon={FileX2} title="网关不保留请求内容，只有请求头" />
           ) : !text ? (
             <RegionEmpty icon={FileX2} title={part === "response" ? "没有保留回复" : "没有内容"} />
           ) : (

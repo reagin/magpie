@@ -4,6 +4,7 @@ import { ApiError } from "@/api/client";
 import { getMaskedValue } from "@/api/masking.api";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useSettings } from "@/hooks/use-settings";
 import { copyText } from "@/utils/copy-text";
 
 // copyMasked puts what a placeholder stood for on the clipboard, while
@@ -19,8 +20,11 @@ export async function copyMasked(p: string) {
 }
 
 // ValueMenu is a masked value's actions: copy what it was, or have it
-// never masked again
+// never masked again. With Show request content off the gateway tells no
+// value, so there are none.
 export function ValueMenu({ p, label, onAllow }: { p: string; label: string; onAllow: (p: string) => void }) {
+  const settings = useSettings().data;
+  if (!settings?.showRequestText) return <span className="size-6" />;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

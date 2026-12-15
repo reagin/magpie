@@ -10,6 +10,7 @@ import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "cn";
+import { useSettings } from "@/hooks/use-settings";
 import { formatInt, formatSessionId } from "@/utils/format";
 import { routeHref } from "@/utils/links";
 import { kindName } from "@/utils/mask-kinds";
@@ -31,10 +32,13 @@ function pretty(body: string): string {
 
 // RecordDialog is one request masking changed: when and where it went,
 // then each value it masked, with what it was and whether the reply had
-// it put back, or the request as it went to the vendor.
+// it put back, or the request as it went to the vendor. With Show request
+// content off the gateway keeps neither the request nor what a value was.
 export function RecordDialog({ record: r, kinds, onOpenChange, onAllow }: { record: MaskRecord | null; kinds: Count[]; onOpenChange: (o: boolean) => void; onAllow: (p: string) => void }) {
   const [part, setPart] = useState<Part>("values");
-  const sent = useQuery({ queryKey: ["masking", "sent", r?.key], queryFn: ({ signal }) => getMaskedSent(r!.key, signal), enabled: !!r && part === "sent", retry: false, staleTime: Infinity });
+  const settings = useSettings().data;
+  const hidden = !!settings && !settings.showRequestText;
+  const sent = useQuery({ queryKey: ["masking", "sent", r?.key], queryFn: ({ signal }) => getMaskedSent(r!.key, signal), enabled: !!r && part === "sent" && !!settings && !hidden, retry: false, staleTime: Infinity });
   const where = r ? [r.agent, [r.provider, r.model].filter(Boolean).join(" / ")].filter(Boolean).join(" → ") : "";
   const values = r?.values ?? [];
   return (
@@ -72,7 +76,7 @@ export function RecordDialog({ record: r, kinds, onOpenChange, onAllow }: { reco
                           <span className="truncate font-mono text-sm">{shapeOf(v.h, v.l)}</span>
                         </div>
                         <div className="mt-0.5 truncate pl-3.5 text-sub text-text-secondary">
-                          {[kindName(v.k), byName(v.b), `${v.l} 个字符`, v.a ? action[v.a] ?? v.a : "", v.known ? "" : "网关已不记得原值"].filter(Boolean).join(" · ")}
+                          {[kindName(v.k), byName(v.b), `${v.l} 个字符`, v.a ? action[v.a] ?? v.a : "", v.known || hidden ? "" : "网关已不记得原值"].filter(Boolean).join(" · ")}
                         </div>
                       </div>
                       <span className="text-right text-xs text-muted-foreground tabular-nums">
@@ -84,6 +88,8 @@ export function RecordDialog({ record: r, kinds, onOpenChange, onAllow }: { reco
                 })}
               </div>
             )
+          ) : hidden ? (
+            <RegionEmpty icon={FileX2} title="网关不保留请求内容" />
           ) : sent.isPending ? (
             <RegionLoading />
           ) : sent.isError ? (

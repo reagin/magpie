@@ -31,8 +31,8 @@ export function UsageSection({ s }: { s: SettingsState }) {
         <SettingRow label="对话记录占用上限" htmlFor="keep-mb" sub="0 为默认值，-1 为不限">
           <NumberField id="keep-mb" min={-1} value={s.gatewayKeepMB} onCommit={(v) => save("gatewayKeepMB", v)} unit="MiB" />
         </SettingRow>
-        <SettingRow label="显示请求内容" sub="关闭后，网关不在内存中保留请求的文字与正文">
-          <ToggleField label="显示请求内容" checked={!s.hideRequestText} onChange={(v) => save("hideRequestText", !v)} />
+        <SettingRow label="显示请求内容" sub="打开后，网关在内存中保留请求与回复的文字，调用、路由和脱敏记录里可以查看">
+          <ToggleField label="显示请求内容" checked={s.showRequestText} onChange={(v) => save("showRequestText", v)} />
         </SettingRow>
       </SettingsSection>
     </>

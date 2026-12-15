@@ -12,8 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
-// llxth1 on X: the Routing page showed what the last requests said, with no
-// way to turn it off. With Show request content off magpie keeps none of it
+// With Show request content off magpie keeps none of what requests said
 // in memory: what was kept before goes at the next read, a request after it
 // keeps no body in the trace or the Recent-calls ring, and every reader of
 // them (the card's text, the reply, a call's Request and response) has
@@ -21,7 +20,7 @@ import (
 func TestHiddenRequestTextIsNotKept(t *testing.T) {
 	f := &fake{ctype: "application/json", reply: `{"id":"msg_1","type":"message","role":"assistant","model":"m1","content":[{"type":"text","text":"the secret reply"}],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":3}}`}
 	setup(t, provider.Anthropic, f)
-	if err := settings.Save(settings.Settings{}); err != nil {
+	if err := settings.Save(settings.Settings{ShowRequestText: true}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
@@ -62,7 +61,7 @@ func TestHiddenRequestTextIsNotKept(t *testing.T) {
 	}
 
 	// turned off: what was kept goes at the next read
-	if err := settings.Save(settings.Settings{HideRequestText: true}); err != nil {
+	if err := settings.Save(settings.Settings{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := s.PromptText(first, PartChat, true); ok {
@@ -92,7 +91,7 @@ func TestHiddenRequestTextIsNotKept(t *testing.T) {
 	}
 
 	// on again: a new request is kept, the hidden ones aren't back
-	if err := settings.Save(settings.Settings{}); err != nil {
+	if err := settings.Save(settings.Settings{ShowRequestText: true}); err != nil {
 		t.Fatal(err)
 	}
 	third := ask("the third question")
@@ -104,17 +103,21 @@ func TestHiddenRequestTextIsNotKept(t *testing.T) {
 	}
 }
 
-// A settings file that can't be read hides the content: a switch the user
-// turned off isn't taken for on.
-func TestUnreadableSettingsHideRequestText(t *testing.T) {
+// Request content is hidden unless the admin turned it on: a new install
+// shows none, and a settings file that can't be read is unknown, so a
+// switch is never taken for on.
+func TestRequestTextHiddenUnlessShown(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if HidesRequestText() {
-		t.Fatal("a new install hides request content")
+	if !HidesRequestText() {
+		t.Fatal("a new install shows request content")
 	}
-	if err := os.MkdirAll(filepath.Dir(settings.Path()), 0o700); err != nil {
+	if err := settings.Save(settings.Settings{ShowRequestText: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(settings.Path(), []byte(`{"hideRequestText": tr`), 0o600); err != nil {
+	if HidesRequestText() {
+		t.Fatal("turned on, request content is hidden")
+	}
+	if err := os.WriteFile(settings.Path(), []byte(`{"showRequestText": tr`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if !HidesRequestText() {
@@ -127,7 +130,7 @@ func TestUnreadableSettingsHideRequestText(t *testing.T) {
 func TestHiddenRequestTextStillArchived(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	if err := settings.Save(settings.Settings{RequestArchiveLocal: true, HideRequestText: true}); err != nil {
+	if err := settings.Save(settings.Settings{RequestArchiveLocal: true}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()

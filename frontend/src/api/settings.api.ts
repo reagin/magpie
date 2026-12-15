@@ -34,7 +34,8 @@ export type SettingsState = {
   proxy: string;
   gatewayKeepDays: number;
   gatewayKeepMB: number;
-  hideRequestText: boolean;
+  // Show request content, off unless the admin turned it on
+  showRequestText?: boolean;
   noUsageStats: boolean;
   quotaEvery: number;
   // when allowances are read: "" whenever magpie needs them, "asked" only

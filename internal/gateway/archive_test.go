@@ -196,7 +196,7 @@ func TestArchiveWholeBodies(t *testing.T) {
 			tmp := t.TempDir()
 			t.Setenv("TMPDIR", tmp)
 			serveOn(t, "fake", "k", []string{"m1"}, longVendor{})
-			settings.Save(settings.Settings{RequestArchiveLocal: true})
+			settings.Save(settings.Settings{RequestArchiveLocal: true, ShowRequestText: true})
 			b := &memBucket{objs: map[string][]byte{}}
 			archiveTo(t, b)
 			s := New()

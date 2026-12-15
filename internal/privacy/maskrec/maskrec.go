@@ -103,6 +103,9 @@ type Record struct {
 	// Sent is the request as the vendor got it; in memory only, for the
 	// latest keepSent, and never in a list (SentOf)
 	Sent string `json:"-"`
+	// ShowValues lets the admin resolve these placeholders. The masker
+	// keeps its own values for restoring replies independently.
+	ShowValues bool `json:"-"`
 }
 
 // Dir is where the days are kept.
@@ -386,8 +389,25 @@ func ForgetText() {
 	defer store.mu.Unlock()
 	for i := range store.snips {
 		store.snips[i].Snips = nil
+		store.snips[i].ShowValues = false
 	}
 	store.sent, store.chunks, store.sentBytes = nil, nil, 0
+}
+
+// DisplayedPlaceholders is a snapshot of the placeholders the admin can
+// resolve from recent records kept with request display enabled.
+func DisplayedPlaceholders() map[string]bool {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	out := map[string]bool{}
+	for _, r := range store.snips {
+		if r.ShowValues {
+			for _, v := range r.Values {
+				out[v.Placeholder] = true
+			}
+		}
+	}
+	return out
 }
 
 // merged is vs with one Value for each placeholder, its N the sum, in the
@@ -497,6 +517,7 @@ func at(key int64) int {
 func withSnips(r Record) Record {
 	if i := at(r.Key); i >= 0 {
 		r.Snips, r.Back = store.snips[i].Snips, store.snips[i].Back
+		r.ShowValues = store.snips[i].ShowValues
 	}
 	return r
 }
@@ -576,7 +597,7 @@ func SentOf(key int64) (string, bool) {
 type Filter struct {
 	Kind, By, Agent, Provider string
 	Blocked                   bool
-	Value                     func(Value) bool
+	Value                     func(Value, bool) bool // the bool is Record.ShowValues
 }
 
 func (f Filter) takes(r Record) bool {
@@ -588,7 +609,7 @@ func (f Filter) takes(r Record) bool {
 	}
 	kinds := strings.Split(f.Kind, ",")
 	for _, v := range r.Values {
-		if (f.Kind == "" || slices.Contains(kinds, v.Kind)) && (f.By == "" || v.By == f.By) && (f.Value == nil || f.Value(v)) {
+		if (f.Kind == "" || slices.Contains(kinds, v.Kind)) && (f.By == "" || v.By == f.By) && (f.Value == nil || f.Value(v, r.ShowValues)) {
 			return true
 		}
 	}
@@ -611,6 +632,9 @@ func List(before int64, limit int, f Filter) ([]Record, bool) {
 		}
 		var day []Record
 		read(fs[i].path, func(r Record) {
+			if f.Value != nil {
+				r = withSnips(r)
+			}
 			if (before == 0 || r.Key < before) && f.takes(r) {
 				day = append(day, r)
 			}

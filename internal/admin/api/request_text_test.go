@@ -129,6 +129,7 @@ func TestRequestContentHiddenUnlessShown(t *testing.T) {
 	if code, b := do("POST", "/api/settings", `{"showRequestText":true}`); code != http.StatusOK {
 		t.Fatalf("turn on: %d %s", code, b)
 	}
+	shows("turned on after a hidden request", first, false)
 	if code, b := do("POST", "/api/settings", `{"theme":"dark"}`); code != http.StatusOK {
 		t.Fatalf("save: %d %s", code, b)
 	}
@@ -142,9 +143,7 @@ func TestRequestContentHiddenUnlessShown(t *testing.T) {
 			t.Fatalf("save %s: %d %s", body, code, b)
 		}
 	}
-	if got := said(shown); strings.Contains(got, "the second secret question") || strings.Contains(got, "the secret reply") {
-		t.Error("turning request content back on restored previously retained text")
-	}
+	shows("turned back on after clearing retained content", shown, false)
 	shown = ask("another secret question")
 	shows("turned back on", shown, true)
 

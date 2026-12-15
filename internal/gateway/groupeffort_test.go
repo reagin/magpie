@@ -451,13 +451,17 @@ func TestPersistentFor(t *testing.T) {
 		{provider.Responses, body("xhigh"), upToUltra, "xhigh"},
 		{provider.Chat, []byte(`{"reasoning_effort":"disabled"}`), upToUltra, "disabled"},
 	} {
-		got := agentEffort(c.proto, persistentFor(c.proto, c.body, c.levels))
+		got := bodyEffort(c.proto, persistentFor(c.proto, c.body, c.levels))
 		if got != c.want {
 			t.Errorf("%s %s %v: %q, want %q", c.proto, c.body, c.levels, got, c.want)
 		}
 	}
-	updated := []byte(`{"reasoning":{"effort":"medium"},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]}`)
-	if got := effortUpdated(persistentFor(provider.Responses, updated, upToUltra)); got != "max" {
-		t.Errorf("configuration_update: %q", got)
+	for _, updated := range []string{
+		`{"reasoning":{"effort":"medium"},"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]}`,
+		`{"input":[{"type":"configuration_update","reasoning":{"effort":"disabled"}}]}`,
+	} {
+		if got := effortUpdated(persistentFor(provider.Responses, []byte(updated), upToUltra)); got != "max" {
+			t.Errorf("configuration_update in %s: %q", updated, got)
+		}
 	}
 }

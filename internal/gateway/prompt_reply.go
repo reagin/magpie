@@ -29,7 +29,7 @@ type PromptReply struct {
 // with the protocol it was written in; false once the call has left them.
 func (s *Server) ReplyBody(id int64) (provider.Protocol, []byte, bool, bool) {
 	if HidesRequestText() {
-		s.forgetRequestText()
+		s.ForgetRequestText()
 		return "", nil, false, false
 	}
 	c, ok := s.RouteCall(id)

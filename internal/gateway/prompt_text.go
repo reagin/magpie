@@ -246,7 +246,7 @@ const PromptKept = promptBodies
 // longer kept, or its prompt can't be read.
 func (s *Server) PromptText(id int64, kind string, withText bool) (PromptText, bool) {
 	if HidesRequestText() {
-		s.forgetRequestText()
+		s.ForgetRequestText()
 		return PromptText{}, false
 	}
 	kb, done, ok := s.trace.keptBodyOf(id)

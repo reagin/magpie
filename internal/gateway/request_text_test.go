@@ -12,6 +12,15 @@ import (
 	"github.com/yetone/magpie/internal/settings"
 )
 
+func showRequestTextForTest(t testing.TB) {
+	t.Helper()
+	st := settings.Load()
+	st.ShowRequestText = true
+	if err := settings.Save(st); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // With Show request content off magpie keeps none of what requests said
 // in memory: what was kept before goes at the next read, a request after it
 // keeps no body in the trace or the Recent-calls ring, and every reader of

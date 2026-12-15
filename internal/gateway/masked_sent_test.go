@@ -35,7 +35,7 @@ func TestMaskedRecordKeepsSentAndBack(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
+	if err := settings.Save(settings.Settings{Redact: true, ShowRequestText: true}); err != nil {
 		t.Fatal(err)
 	}
 	// the day's counts hold what the package's other tests masked too, so

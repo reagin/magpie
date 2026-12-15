@@ -35,7 +35,7 @@ func TestMaskedRequestIsRecorded(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := settings.Save(settings.Settings{Redact: true, RedactWords: []string{word}}); err != nil {
+	if err := settings.Save(settings.Settings{Redact: true, RedactWords: []string{word}, ShowRequestText: true}); err != nil {
 		t.Fatal(err)
 	}
 	before, _ := maskrec.List(0, 1, maskrec.Filter{})

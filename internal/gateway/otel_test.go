@@ -690,6 +690,7 @@ func TestOTelExportsWholeBodiesWhenOn(t *testing.T) {
 			t.Setenv("MAGPIE_OTEL_METRICS", "false")
 			t.Setenv("MAGPIE_OTEL_BODIES", "true")
 			t.Setenv("MAGPIE_OTEL_BODIES_WHOLE", fmt.Sprintf("%t", c.whole))
+			showRequestTextForTest(t)
 			fastOTel(t)
 			stop := startOTel()
 			t.Cleanup(stop)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/gwmw"
 	"github.com/yetone/magpie/internal/privacy/maskrec"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // maskedBody is a 300 KB chat body whose last turn is a placeholder
@@ -28,6 +29,10 @@ func maskedBody(p string) []byte {
 // buffer) without changing what the record shows or gives back.
 func TestMaskedSentOutlivesNoBody(t *testing.T) {
 	const p = "{{API_KEY_eeee7777}}"
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := settings.Save(settings.Settings{ShowRequestText: true}); err != nil {
+		t.Fatal(err)
+	}
 	body := maskedBody(p)
 	want := string(body)
 	h := maskHits{n: 1, hits: []gwmw.Hit{{Placeholder: p, Kind: "API_KEY", By: "rule", Len: 40}}}
@@ -55,6 +60,10 @@ func TestMaskedSentOutlivesNoBody(t *testing.T) {
 // BenchmarkNoteMaskedSent is a masked 300 KB turn's record, from body.
 func BenchmarkNoteMaskedSent(b *testing.B) {
 	const p = "{{API_KEY_eeee7777}}"
+	b.Setenv("XDG_CONFIG_HOME", b.TempDir())
+	if err := settings.Save(settings.Settings{ShowRequestText: true}); err != nil {
+		b.Fatal(err)
+	}
 	h := maskHits{n: 1, hits: []gwmw.Hit{{Placeholder: p, Kind: "API_KEY", By: "rule", Len: 40}}}
 	bodies := make([][]byte, 200)
 	for i := range bodies {

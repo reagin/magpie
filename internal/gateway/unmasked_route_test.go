@@ -71,7 +71,7 @@ func TestUnmaskedRouteIsNotMasked(t *testing.T) {
 			if err := provider.Save(*p); err != nil {
 				t.Fatal(err)
 			}
-			if err := settings.Save(settings.Settings{Redact: true, RequestArchiveLocal: tc.archived}); err != nil {
+			if err := settings.Save(settings.Settings{Redact: true, RequestArchiveLocal: tc.archived, ShowRequestText: true}); err != nil {
 				t.Fatal(err)
 			}
 			obs := &fakeObserver{watch: true, bodies: usage.CapturedBodies}
@@ -141,7 +141,7 @@ func TestUnmaskedRouteIsNotMasked(t *testing.T) {
 	t.Run("an unknown model's log", func(t *testing.T) {
 		f := &fake{ctype: "application/json"}
 		setup(t, provider.Anthropic, f)
-		if err := settings.Save(settings.Settings{Redact: true}); err != nil {
+		if err := settings.Save(settings.Settings{Redact: true, ShowRequestText: true}); err != nil {
 			t.Fatal(err)
 		}
 		s := New()

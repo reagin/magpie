@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // quietFast makes watch keep a quiet stream's agent alive within
@@ -266,6 +267,13 @@ func TestQuietStreamsKeptAliveEveryProtocol(t *testing.T) {
 				before, after := c.start(""), c.text("lo")+c.end("")
 				said := "" // what the agent has before the quiet
 				if mid {
+					// An already-started stream still needs keepalives when
+					// the admin disables sending them before the first reply.
+					st := settings.Load()
+					st.KeepHeldAfter = ptr(-1)
+					if err := settings.Save(st); err != nil {
+						t.Fatal(err)
+					}
 					before += c.text("hel")
 					said = "hel"
 				}

@@ -35,6 +35,7 @@ func TestFileIDConversationStillShows(t *testing.T) {
 	for _, api := range []string{"chat", "responses", "anthropic"} {
 		t.Run(api, func(t *testing.T) {
 			s, u := dsSetup(t)
+			showRequestTextForTest(t)
 			if err := sessionsgateway.SetRecording(true, false); err != nil {
 				t.Fatal(err)
 			}
@@ -191,6 +192,8 @@ func imageBody(imgs ...string) []byte {
 // when the archived body naming it is replaced. It used to stay until
 // keptImagesMax (128 MB) pushed it out, in memory and never shown again.
 func TestKeptImagesGoWithTheirBodies(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	showRequestTextForTest(t)
 	n0, size0 := keptImagesHolding()
 	a, b, c := dsBigPNG(64<<10, "gone-a"), dsBigPNG(64<<10, "gone-b"), dsBigPNG(64<<10, "gone-c")
 	kept := func(im string) bool {

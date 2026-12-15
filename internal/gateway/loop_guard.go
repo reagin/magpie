@@ -389,7 +389,7 @@ func eventSays(ev []byte, toolArgs func([2]string, string, bool)) (think, text s
 				}
 				return true
 			})
-			if toolArgs != nil && len(calls) > 0 {
+			if toolArgs != nil && len(calls) >= 2 && calls[0] == '[' {
 				choice := string(fastjson.MemberOrNil(el, "index"))
 				fastjson.EachElement(calls, func(c []byte) bool {
 					fn := fastjson.MemberOrNil(c, "function")

@@ -307,6 +307,7 @@ func TestOpenAIDecisionsIntentRefusalSaysWhy(t *testing.T) {
 func TestOpenAIDecisionsCallsShown(t *testing.T) {
 	s, up, _ := openaiClassified(t, "openai/gpt-6-luna",
 		provider.Rule{Use: "b/big", Intent: "debugging"}, provider.Rule{Use: "a/small", Intent: "renames"})
+	showRequestTextForTest(t)
 	up.choice, up.score = "debugging", 2.2
 	_, turn := postOK(t, s, "s1", chat("why does this crash?", nil, 0, `,"reasoning_effort":"low"`))
 	s.trace.mu.Lock()

@@ -1339,7 +1339,7 @@ func persistentFor(proto provider.Protocol, body []byte, levels []string) []byte
 	if own := slices.DeleteFunc(slices.Clone(levels), func(l string) bool { return l == "ultra" }); len(own) > 0 {
 		top = ir.FitEffort("max", own)
 	}
-	return withEffort(proto, body, top)
+	return withBodyEffort(proto, body, top)
 }
 
 // agentEffort is the reasoning level a request asks for in its own API's

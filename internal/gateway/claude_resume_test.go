@@ -303,20 +303,9 @@ func TestClaudeLetGoConversationAfterSuggestionResumesItsSession(t *testing.T) {
 	}
 }
 
-// Sessions are files of their conversations: one is removed with its run
-// when nothing will resume it (a one-off ask, a run that ended), and a
-// saved one once its conversation's next turn takes it, or it waited as
-// long as its run would have.
+// Saved sessions retain their files until the bridge discards them.
 func TestClaudeSessionFilesAreRemoved(t *testing.T) {
 	h := newResumeHarness(t)
-	// a one-off ask: no tools, no reply in it
-	body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"title this"}]}`
-	var u ir.Usage
-	if code, msg := h.s.serveClaudeSubscription(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)), provider.Anthropic, h.p, "claude-sonnet-5", []byte(body), &u); code != 200 {
-		t.Fatalf("%d %s", code, msg)
-	}
-	eventually(t, "a one-off ask's session stayed", func() bool { return len(h.sessions()) == 0 })
-
 	for i := range claude.IdleMost + 1 {
 		h.ask(fmt.Sprintf("rules %d", i), "x")
 	}

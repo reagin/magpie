@@ -55,6 +55,21 @@ func teller() (gwmw.Teller, bool) {
 	return t, ok
 }
 
+// displayedValue limits the admin's lookup to displayable records.
+func displayedValue() func(string) (string, bool) {
+	t, ok := teller()
+	if !ok {
+		return nil
+	}
+	shown := maskrec.DisplayedPlaceholders()
+	return func(p string) (string, bool) {
+		if !shown[p] {
+			return "", false
+		}
+		return t.Value(p)
+	}
+}
+
 // shownRecord is r as the page shows it; hide (Show request content off)
 // leaves out the text around its values.
 func shownRecord(r maskrec.Record, t gwmw.Teller, hide bool) maskedRecord {
@@ -64,7 +79,7 @@ func shownRecord(r maskrec.Record, t gwmw.Teller, hide bool) maskedRecord {
 	out := maskedRecord{Record: r, Key: r.Key}
 	for _, v := range r.Values {
 		mv := maskedValue{Value: v}
-		if t != nil {
+		if t != nil && !hide && r.ShowValues {
 			_, mv.Known = t.Value(v.Placeholder)
 		}
 		out.Values = append(out.Values, mv)
@@ -112,22 +127,23 @@ func maskSearch(q string, t gwmw.Teller) *maskSearcher {
 // takes says whether v's value has the search in it, whatever its case,
 // or its placeholder is the search; a value the masker doesn't know is
 // counted as unknown.
-func (s *maskSearcher) takes(v maskrec.Value) bool {
+func (s *maskSearcher) takes(v maskrec.Value, show bool) bool {
+	if v.Placeholder == s.p {
+		return true
+	}
+	if !show || s.t == nil {
+		s.unknown = true
+		return false
+	}
 	if hit, seen := s.hit[v.Placeholder]; seen {
 		return hit
 	}
-	hit := v.Placeholder == s.p
-	if !hit {
-		val, ok := "", false
-		if s.t != nil {
-			val, ok = s.t.Value(v.Placeholder)
-		}
-		if !ok {
-			s.unknown = true
-			return false
-		}
-		hit = strings.Contains(strings.ToLower(val), s.q)
+	val, ok := s.t.Value(v.Placeholder)
+	if !ok {
+		s.unknown = true
+		return false
 	}
+	hit := strings.Contains(strings.ToLower(val), s.q)
 	s.hit[v.Placeholder] = hit
 	return hit
 }
@@ -190,12 +206,12 @@ func maskingRoutes(mux *http.ServeMux) {
 			fail(rw, err)
 			return
 		}
-		t, ok := teller()
-		if !ok {
+		value := displayedValue()
+		if value == nil {
 			http.NotFound(rw, r)
 			return
 		}
-		v, ok := t.Value(in.P)
+		v, ok := value(in.P)
 		if !ok {
 			http.NotFound(rw, r)
 			return
@@ -269,7 +285,7 @@ func maskingRoutes(mux *http.ServeMux) {
 			mr := shownRecord(rec, t, hide)
 			if s != nil {
 				for _, v := range rec.Values {
-					if s.takes(v) {
+					if s.takes(v, rec.ShowValues && !hide) {
 						mr.Hits = append(mr.Hits, v.Placeholder)
 					}
 				}
@@ -296,12 +312,12 @@ func maskingRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/masking/value", func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Cache-Control", "no-store")
-		t, ok := teller()
-		if !ok {
+		value := displayedValue()
+		if value == nil {
 			http.NotFound(rw, r)
 			return
 		}
-		v, ok := t.Value(r.URL.Query().Get("p"))
+		v, ok := value(r.URL.Query().Get("p"))
 		if !ok {
 			http.NotFound(rw, r)
 			return
@@ -332,9 +348,9 @@ func maskingRoutes(mux *http.ServeMux) {
 			return
 		}
 		out := map[string]string{}
-		if t, ok := teller(); ok {
+		if value := displayedValue(); value != nil {
 			for _, p := range in.Ps[:min(len(in.Ps), valuesMax)] {
-				if v, ok := t.Value(p); ok {
+				if v, ok := value(p); ok {
 					out[p] = v
 				}
 			}

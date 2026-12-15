@@ -54,9 +54,9 @@ func (s *Server) forgetRingText() {
 	}
 }
 
-// forgetRequestText lets go of every request's content magpie keeps in
-// memory: the trace's bodies and the ring's.
-func (s *Server) forgetRequestText() {
+// ForgetRequestText releases the request and reply bodies kept in the
+// trace and recent calls when the admin turns their display off.
+func (s *Server) ForgetRequestText() {
 	s.trace.dropBodies()
 	s.mu.Lock()
 	s.forgetRingText()

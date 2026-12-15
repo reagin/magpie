@@ -21,6 +21,7 @@ import (
 	"github.com/yetone/magpie/internal/platform/netproxy"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/privacy/masking"
+	"github.com/yetone/magpie/internal/privacy/maskrec"
 	"github.com/yetone/magpie/internal/privacy/redact"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -98,6 +99,12 @@ func applySettings(body []byte) (settings.Settings, error) {
 	}
 	if err := settings.Save(in); err != nil {
 		return cur, err
+	}
+	if cur.ShowRequestText && !in.ShowRequestText {
+		maskrec.ForgetText()
+		if gw := served.Load(); gw != nil {
+			gw.ForgetRequestText()
+		}
 	}
 	// whether agents are told every model takes images follows Vision
 	// (provider.Described)

@@ -31,7 +31,7 @@ func TestPromptTextIsWhatWasSent(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := settings.Save(settings.Settings{Redact: true}); err != nil {
+		if err := settings.Save(settings.Settings{Redact: true, ShowRequestText: true}); err != nil {
 			t.Fatal(err)
 		}
 		body := `{"model":"fake/m1","max_tokens":10,
@@ -98,6 +98,8 @@ func TestPromptTextIsWhatWasSent(t *testing.T) {
 // Only the last promptBodies requests' bodies are kept, a body over
 // promptBodyMax never, and together no more than promptBodiesMax.
 func TestPromptTextKeepsOnlyTheLastBodies(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	showRequestTextForTest(t)
 	var tr trace
 	body := []byte(`{"system":"s","messages":[{"role":"user","content":"hi"}]}`)
 	for id := int64(1); id <= promptBodies+2; id++ {

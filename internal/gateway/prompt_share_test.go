@@ -26,6 +26,8 @@ func grownConversation(n, size int) []byte {
 // A conversation's requests share what they have alike, and each reads
 // back as it was sent.
 func TestKeptBodiesShareAConversation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	showRequestTextForTest(t)
 	var tr trace
 	var sent [][]byte
 	for id := int64(1); id <= 40; id++ {
@@ -60,6 +62,8 @@ func TestKeptBodiesShareAConversation(t *testing.T) {
 // What doesn't share enough is kept whole: another conversation, a small
 // body, and one that starts as a much longer one did (a summary).
 func TestKeptBodiesShareOnlyMostOfOne(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	showRequestTextForTest(t)
 	var tr trace
 	long := grownConversation(40, 16<<10)
 	tr.keepBody(1, provider.Anthropic, long, false)
@@ -88,6 +92,8 @@ func TestKeptBodiesShareOnlyMostOfOne(t *testing.T) {
 // A plain body masked on its read is kept masked, and a body sharing its
 // start still reads back as it was sent.
 func TestKeptBodyMaskedBesideSharers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	showRequestTextForTest(t)
 	var tr trace
 	a, b := grownConversation(10, 16<<10), grownConversation(11, 16<<10)
 	wantB := bytes.Clone(b)

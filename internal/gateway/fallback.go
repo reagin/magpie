@@ -4602,10 +4602,9 @@ func (h *holdWriter) watch() func() {
 					h.mu.Unlock()
 					return
 				}
-				// an agent already kept alive (keepQueued, an earlier try)
-				// goes on hearing one every keepaliveEvery: waiting
-				// keepHeldAfter again left it up to twice that with none
-				if time.Since(began) >= h.heldAfter() || h.alive != nil && h.alive.sent {
+				// The hold delay controls the first response. Once headers
+				// went out, a quiet stream keeps its usual heartbeat.
+				if h.passing || h.alive != nil && h.alive.sent || time.Since(began) >= h.heldAfter() {
 					h.keepQuiet()
 				}
 				h.onClock()

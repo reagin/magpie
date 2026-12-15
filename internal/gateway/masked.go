@@ -92,6 +92,7 @@ func noteMaskedUntil(r *http.Request, what string, h maskHits, sent string, rout
 	// neither the text around a value nor the request as sent, which the
 	// Masking page would show of what requests said
 	if !HidesRequestText() {
+		rec.ShowValues = true
 		rec.Snips = snipsOf(sent, h.hits)
 		rec.Sent = sent
 	}
@@ -160,7 +161,7 @@ func noteRulesAlone(r *http.Request, h maskHits) {
 // noteBlocked records a request held back for a value the user set to
 // block: what it had, nothing of what it would have sent.
 func noteBlocked(h maskHits) {
-	maskrec.Add(maskrec.Record{What: "blocked", N: h.n, Values: valuesOf(h.hits), Blocked: true})
+	maskrec.Add(maskrec.Record{What: "blocked", N: h.n, Values: valuesOf(h.hits), Blocked: true, ShowValues: !HidesRequestText()})
 }
 
 func valuesOf(hits []gwmw.Hit) []maskrec.Value {

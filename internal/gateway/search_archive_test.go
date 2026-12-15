@@ -52,6 +52,7 @@ func noSecret(t *testing.T, b *memBucket, secrets ...string) {
 // the API says it back. Off, nothing is archived, and the route is still listed.
 func TestSearchAPIAskIsRoutedAndArchived(t *testing.T) {
 	fresh(t)
+	showRequestTextForTest(t)
 	const key = "tvly-dev-secret0123456789"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)

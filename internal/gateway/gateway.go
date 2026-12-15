@@ -13618,11 +13618,13 @@ func bodyEffort(proto provider.Protocol, body []byte) string {
 	switch {
 	case proto == provider.Chat:
 		return v.ReasoningEffort
-	case proto == provider.Responses && v.Reasoning != nil:
+	case proto == provider.Responses:
 		if e := effortUpdated(body); e != "" {
 			return e
 		}
-		return v.Reasoning.Effort
+		if v.Reasoning != nil {
+			return v.Reasoning.Effort
+		}
 	case proto == provider.Anthropic && v.OutputConfig != nil:
 		return v.OutputConfig.Effort
 	case proto == provider.Gemini:
@@ -13649,15 +13651,15 @@ func withBodyEffort(proto provider.Protocol, body []byte, effort string) []byte 
 	case provider.Chat:
 		return fastjson.WithFields(body, map[string]any{"reasoning_effort": effort})
 	case provider.Responses:
+		if effortUpdated(body) != "" {
+			// The last thread update can name an effort on its own.
+			return withEffortUpdated(body, effort)
+		}
 		var v struct {
 			Reasoning map[string]any `json:"reasoning"`
 		}
 		if fastjson.Decode(body, &v) != nil || v.Reasoning == nil {
 			return body
-		}
-		if effortUpdated(body) != "" {
-			// changed mid-thread: where the agent's last change went
-			return withEffortUpdated(body, effort)
 		}
 		v.Reasoning["effort"] = effort
 		return fastjson.WithFields(body, map[string]any{"reasoning": v.Reasoning})

@@ -77,6 +77,8 @@ export type Draft = {
   addresses: string;
   resolve: string;
   limitRestOff: boolean;
+  limitRestCap: number;
+  retryInPlaceOff: boolean;
   // More endpoints
   modelsURL: string;
   mediaURL: string;
@@ -135,6 +137,8 @@ type Extra = {
   addresses?: string[];
   resolve?: Record<string, string[]>;
   limitRestOff?: boolean;
+  limitRestCap?: number;
+  retryInPlaceOff?: boolean;
   modelsURL?: string;
   mediaURL?: string;
   mediaAPI?: string;
@@ -258,6 +262,7 @@ export function draftOf(p: EditorProvider): Draft {
     proxyMode: !v ? "" : v === "direct" ? "direct" : ref ? "saved" : "custom", proxyURL: v && v !== "direct" && !ref ? v : "", proxyRef: ref ? v : "",
     passUserAgent: p.passUserAgent !== false, unredacted: !!p.unredacted,
     addresses: (p.addresses ?? []).join("\n"), resolve: resolveText(p.resolve), limitRestOff: !!p.limitRestOff,
+    limitRestCap: p.limitRestCap ?? 0, retryInPlaceOff: !!p.retryInPlaceOff,
     modelsURL: p.modelsURL ?? "", mediaURL: p.mediaURL ?? "", mediaAPI: p.mediaAPI ?? "",
     hiddenDrawers: [...(p.hiddenDrawers ?? [])], hiddenVideomakers: [...(p.hiddenVideomakers ?? [])], hiddenApiModels: [...(p.hiddenApiModels ?? [])],
     kinds: {}, routing: p.routing ?? "",
@@ -389,6 +394,7 @@ export function saveBody(p: EditorProvider, d: Draft, custom: boolean): { body?:
     streamOff: d.streamOff,
     hiddenDrawers: d.hiddenDrawers, hiddenVideomakers: d.hiddenVideomakers, hiddenApiModels: d.hiddenApiModels,
     unredacted: d.unredacted, countFree: d.countFree, billing: d.billing, limitRestOff: d.limitRestOff,
+    limitRestCap: d.limitRestCap, retryInPlaceOff: d.retryInPlaceOff,
     passUserAgent: d.passUserAgent,
   });
   if (p.takesPassErrors ?? custom) body.passErrors = d.passErrors;

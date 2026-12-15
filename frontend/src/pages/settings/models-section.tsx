@@ -10,6 +10,14 @@ export function ModelsSection({ s }: { s: SettingsState }) {
   const save = useSettingSave();
   const disabled = useSettingsChange<string[]>("保存停用的模型失败", setDisabledModels);
   const bare = useSettingsChange<string>("保存模型 ID 设置失败", (v) => setBareIDs(v !== "off", v === "only"));
+  const heldAfter = Math.max(-1, Math.min(s.keepHeldAfter ?? 0, 3600));
+  const heldChoices = [
+    { value: "0", label: "3 秒（默认）" }, { value: "10", label: "10 秒" },
+    { value: "30", label: "30 秒" }, { value: "-1", label: "从不" },
+  ];
+  if (!heldChoices.some((choice) => Number(choice.value) === heldAfter)) {
+    heldChoices.push({ value: String(heldAfter), label: `${heldAfter} 秒` });
+  }
   return (
     <>
       <SettingsSection title="语音">
@@ -52,6 +60,9 @@ export function ModelsSection({ s }: { s: SettingsState }) {
             onChange={(v) => save("retryAfterCap", v ? Number(v) : null)}
             choices={[{ value: "60", label: "1 分钟" }, { value: "300", label: "5 分钟" }, { value: "900", label: "15 分钟" }, { value: "", label: "不限制" }]}
           />
+        </SettingRow>
+        <SettingRow label="流式保活等待" sub="流式请求在排队或切换时，等多久再向客户端发送保活" hint="保活开始后，错误会通过流式事件返回。选「从不」可让客户端在回复开始前通过 HTTP 状态码收到错误">
+          <ChoiceField label="流式保活等待" value={String(heldAfter)} onChange={(v) => save("keepHeldAfter", Number(v) || null)} choices={heldChoices} />
         </SettingRow>
         <SettingRow label="意图判断超时" sub="路由组判断这一轮的意图最多等多久" hint="路由组的意图判断模型判断这一轮属于哪种意图可用的时间，超过则不等它直接发出">
           <ChoiceField label="意图判断超时" value={String(s.classifyTimeout || 15)} onChange={(v) => save("classifyTimeout", Number(v))} choices={[8, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} 秒` }))} />

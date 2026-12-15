@@ -265,6 +265,8 @@ type providerJSON struct {
 	// for a plugin's provider too (provider.TakesLimitRestOff)
 	LimitRestOff      bool `json:"limitRestOff"`
 	TakesLimitRestOff bool `json:"takesLimitRestOff,omitempty"`
+	LimitRestCap      int  `json:"limitRestCap,omitempty"`
+	RetryInPlaceOff   bool `json:"retryInPlaceOff,omitempty"`
 	// a Remote magpie's models named by the provider serving each there
 	// (provider.UpstreamProviders, lcc580 on X)
 	UpstreamProviders bool `json:"upstreamProviders,omitempty"`

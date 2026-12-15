@@ -79,6 +79,7 @@ export type SettingsState = {
   refusalRetries?: number | null;
   // the longest wait an agent is told, in seconds; unset for the vendor's
   retryAfterCap?: number | null;
+  keepHeldAfter?: number | null;
   // seconds a routing group's classifier is given, 0 for the default (15)
   classifyTimeout?: number;
   // models refused on every path through magpie, each an id or a glob

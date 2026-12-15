@@ -111,7 +111,7 @@ export const advancedFields = ["extra-body", "reply-headers", "pass-headers", "c
 
 // advancedSet: Advanced opens on a provider that has any of it set
 export const advancedSet = (d: Draft, custom: boolean) =>
-  !!(d.routing || d.passErrors || d.streamOff || d.fallback.length || d.contexts || d.outputs || d.compacts || d.maxImages || d.concurrency || d.maxAccounts || d.maxRPM || d.maxSessions || d.queueLimit || d.queueWait || d.firstToken || d.priceRate || d.topUpRate || d.proxyMode || d.unredacted || !d.passUserAgent || d.headers.length || d.extraBody || d.replyHeaders || d.passHeaders || d.countFree || d.billing || d.limitRestOff || d.addresses || d.resolve || (custom && d.balanceURL));
+  !!(d.routing || d.passErrors || d.streamOff || d.fallback.length || d.contexts || d.outputs || d.compacts || d.maxImages || d.concurrency || d.maxAccounts || d.maxRPM || d.maxSessions || d.queueLimit || d.queueWait || d.firstToken || d.priceRate || d.topUpRate || d.proxyMode || d.unredacted || !d.passUserAgent || d.headers.length || d.extraBody || d.replyHeaders || d.passHeaders || d.countFree || d.billing || d.limitRestOff || d.limitRestCap || d.retryInPlaceOff || d.addresses || d.resolve || (custom && d.balanceURL));
 
 // endpointsSet: More endpoints opens on a provider that has any of it set
 export const endpointsSet = (d: Draft) => !!(d.modelsURL || d.mediaURL || d.mediaAPI || d.catalog || (["chat", "responses", "anthropic", "gemini", "decide"] as const).filter((k) => d[k]).length > 1);
@@ -119,6 +119,13 @@ export const endpointsSet = (d: Draft) => !!(d.modelsURL || d.mediaURL || d.medi
 // AdvancedSection is Advanced: the rows few change, folded under the form
 export function AdvancedSection({ p, all, draft, set, custom, open, onOpenChange }: { p: EditorProvider; all: Provider[]; draft: Draft; set: Set; custom: boolean; open: boolean; onOpenChange: (o: boolean) => void }) {
   const errors = draft.passErrors ? "pass" : "";
+  const restChoices = [
+    { value: "0", label: "按供应商" }, { value: "5", label: "5 分钟" },
+    { value: "30", label: "30 分钟" }, { value: "120", label: "2 小时" },
+  ];
+  if (p.limitRestCap && !restChoices.some((choice) => Number(choice.value) === p.limitRestCap)) {
+    restChoices.push({ value: String(p.limitRestCap), label: `${p.limitRestCap} 分钟` });
+  }
   return (
     <Fold label="高级" open={open} onOpenChange={onOpenChange}>
       <AdvHead>路由</AdvHead>
@@ -167,6 +174,10 @@ export function AdvancedSection({ p, all, draft, set, custom, open, onOpenChange
       </Field>
       <Field label="备用" hint={`${p.name} 额度用完、限流或不可用时，请求按从上到下的顺序改发给这些模型。仅在回复开始前切换，之后 ${p.name} 暂停使用一分钟。`}>
         <FallbackField p={p} all={all} list={draft.fallback} set={(v) => set({ fallback: v })} />
+      </Field>
+
+      <Field label="原地重试" hint="临时限流、繁忙或连接中断时，可以再次请求同一个密钥或账号。关闭后仍可切换到其他账号或路由组成员">
+        <Tick checked={!draft.retryInPlaceOff} onChange={(v) => set({ retryInPlaceOff: !v })}>允许原地重试</Tick>
       </Field>
 
       <AdvHead>模型</AdvHead>
@@ -261,6 +272,11 @@ export function AdvancedSection({ p, all, draft, set, custom, open, onOpenChange
       {(p.takesLimitRestOff ?? custom) && (
         <Field label="暂停" hint="关闭后：429 或额度用完的拒绝不会让它暂停，下一个请求照常发给它。">
           <Tick checked={!draft.limitRestOff} onChange={(v) => set({ limitRestOff: !v })}>额度用完或被限流时暂停它</Tick>
+        </Field>
+      )}
+      {!draft.limitRestOff && (
+        <Field label="限流暂停上限" hint="密钥或账号在额度用完、余额不足或被限流后，最多暂停多久。按供应商时，优先采用供应商给出的恢复时间">
+          <Segmented label="限流暂停上限" value={String(draft.limitRestCap)} onChange={(v) => set({ limitRestCap: Number(v) })} items={restChoices} />
         </Field>
       )}
     </Fold>

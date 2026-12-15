@@ -58,6 +58,9 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 		// LimitRestOff is whether a quota refusal or a 429 leaves it
 		// asked as usual; a save that leaves it out keeps it
 		LimitRestOff *bool `json:"limitRestOff"`
+		// A save that leaves either out keeps the provider's setting.
+		LimitRestCap    *int  `json:"limitRestCap"`
+		RetryInPlaceOff *bool `json:"retryInPlaceOff"`
 		// NoBalanceProbe turns off the look for a relay's balance query;
 		// a save that leaves it out keeps it
 		NoBalanceProbe *bool `json:"noBalanceProbe"`
@@ -648,6 +651,12 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 			if req.LimitRestOff != nil {
 				in.LimitRestOff = *req.LimitRestOff
 			}
+			if req.LimitRestCap != nil {
+				in.LimitRestCap = *req.LimitRestCap
+			}
+			if req.RetryInPlaceOff != nil {
+				in.RetryInPlaceOff = *req.RetryInPlaceOff
+			}
 			if req.NoBalanceProbe != nil {
 				in.NoBalanceProbe = *req.NoBalanceProbe
 			}
@@ -713,6 +722,16 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 				in.LimitRestOff = *req.LimitRestOff
 			} else if old != nil {
 				in.LimitRestOff = old.LimitRestOff
+			}
+			if req.LimitRestCap != nil {
+				in.LimitRestCap = *req.LimitRestCap
+			} else if old != nil {
+				in.LimitRestCap = old.LimitRestCap
+			}
+			if req.RetryInPlaceOff != nil {
+				in.RetryInPlaceOff = *req.RetryInPlaceOff
+			} else if old != nil {
+				in.RetryInPlaceOff = old.RetryInPlaceOff
 			}
 			if req.NoBalanceProbe != nil {
 				in.NoBalanceProbe = *req.NoBalanceProbe

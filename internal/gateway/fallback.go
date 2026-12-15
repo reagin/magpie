@@ -2666,17 +2666,10 @@ func saysLength(status int, body []byte) bool {
 	return lengthWords.MatchString(said) && !partWords.MatchString(said) && !paceWords.MatchString(said)
 }
 
-// copilotGeminiMargin is how far into a Gemini model's window a request
-// must be for Copilot's bare 400 "invalid request body" to be taken as too
-// long for it. Copilot answers a Gemini conversation past the model's input
-// limit with that and nothing more: a pi session on gemini-4-neon (983,040
-// tokens) was refused at an estimate of 842,667 and 849,622, every turn,
-// while the same conversation cut to 798,942 was answered; Copilot counts
-// about 1.2 of the estimate. pi, told it as the vendor's error, never
-// compacted. The same words also answer a tool schema Copilot's Gemini
-// can't take (toolschema.CopilotGeminiFit), on a request of any size, so the
-// margin keeps a small request's refusal the vendor's.
-const copilotGeminiMargin = 0.8
+// Copilot's bare "invalid request body" also describes invalid images and
+// tool schemas. Treat it as an overflow once the estimate reaches the full
+// model window so malformed input below the window keeps the vendor error.
+const copilotGeminiMargin = 1.0
 
 // copilotGeminiBare says a failure is Copilot's bare 400 "invalid request
 // body" for one of its Gemini models (copilotGeminiMargin), as Copilot
@@ -2723,6 +2716,13 @@ func copilotGeminiBare(p provider.Provider, model string, status int, body []byt
 // window is never less than it, nor than the most the provider's list
 // says the model may be asked for (windowMost).
 func tooLongUnsaid(p provider.Provider, model string, tokens, held, status int, body []byte) (string, bool) {
+	return tooLongUnsaidOf(p, model, func() int { return tokens }, held, status, body)
+}
+
+// tooLongUnsaidOf counts the request only after the error and model window
+// make an overflow possible. A negative count means the request couldn't
+// be parsed.
+func tooLongUnsaidOf(p provider.Provider, model string, tokens func() int, held, status int, body []byte) (string, bool) {
 	unsaid := unsaidOverflows(p, status)
 	if !unsaid && status != 400 && status != 422 {
 		return "", false
@@ -2754,12 +2754,13 @@ func tooLongUnsaid(p provider.Provider, model string, tokens, held, status int, 
 	case bare && !unsaid:
 		margin = copilotGeminiMargin
 	}
-	if float64(tokens) < float64(window)*margin {
+	est := tokens()
+	if est < 0 || float64(est) < float64(window)*margin {
 		return "", false
 	}
-	msg := fmt.Sprintf("prompt is too long: about %d tokens, more than %s's context window of %d", tokens, model, window)
-	if float64(tokens) < float64(window) {
-		msg = fmt.Sprintf("prompt is too long: about %d tokens, more than %s takes here, though its context window is %d", tokens, model, window)
+	msg := fmt.Sprintf("prompt is too long: about %d tokens, more than %s's context window of %d", est, model, window)
+	if est < window {
+		msg = fmt.Sprintf("prompt is too long: about %d tokens, more than %s takes here, though its context window is %d", est, model, window)
 	}
 	said := strings.TrimSpace(imagegen.VendorMessage(body))
 	if len(said) > 200 {
@@ -2996,11 +2997,13 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 			return wait, again < 1
 		}
 		return wait, again < lastRetries
-	case status == 429:
+	case status == 429 || concurrentLimit(status, body):
 		// a relay's 429 often says nothing of when (#503: "负载已饱和，请稍
-		// 后再试"); a plan used up or no money left won't clear in seconds,
-		// nor an account's token wall (walled); billing advice beside a
-		// limit per minute is not money spent (moneySaid, #7274)
+		// 后再试"), and a cap on requests in flight (Kimi Code's 403 "You've
+		// reached your concurrent request limit") clears as soon as one of
+		// them finishes; a plan used up or no money left won't clear in
+		// seconds, nor an account's token wall (walled); billing advice
+		// beside a limit per minute is not money spent (moneySaid, #7274)
 		return wait, again < rateRetries && failure(status, body) == failRate && !moneySaid(body) && !walled(body)
 	case regionRefused(status, wordsOf(body)):
 		// refused at the edge the connection reached, which a new
@@ -3250,12 +3253,15 @@ func matesLast(left []candidate, c candidate) {
 // before it (#248), and a reply that isn't streamed is held whole to read
 // for one.
 type holdWriter struct {
-	w       http.ResponseWriter
-	hold    bool
-	header  http.Header
-	status  int
-	passing bool
-	held    bytes.Buffer
+	// keepAfter is how long its stream waits before its agent is kept
+	// alive (heldAfter)
+	keepAfter time.Duration
+	w         http.ResponseWriter
+	hold      bool
+	header    http.Header
+	status    int
+	passing   bool
+	held      bytes.Buffer
 
 	stream     bool      // a stream held until its first content
 	since      time.Time // when it began
@@ -3452,7 +3458,7 @@ var errSlowStart = errors.New("let go: no first token in time")
 var errLooped = errors.New("ended: the reply was stuck in a loop")
 
 func newHoldWriter(w http.ResponseWriter, hold bool) *holdWriter {
-	return &holdWriter{w: w, hold: hold, header: http.Header{}, first: firstToken{start: time.Now()}}
+	return &holdWriter{w: w, hold: hold, header: http.Header{}, first: firstToken{start: time.Now()}, keepAfter: heldAfterSet()}
 }
 
 func (h *holdWriter) Header() http.Header { return h.header }
@@ -3886,6 +3892,9 @@ func (h *holdWriter) scan() {
 		switch kind, status, msg := streamEvent(rest[:end]); kind {
 		case eventLead:
 			continue
+		case eventBlank:
+			h.spoke = true
+			continue
 		case eventBuffering:
 			h.buffered = true
 			continue
@@ -3965,7 +3974,7 @@ func (h *holdWriter) scan() {
 		h.flow()
 		return
 	}
-	if (h.thinking || h.buffered || waiting || h.keptQuiet()) && (time.Since(h.since) >= keepHeldAfter || h.alive != nil && h.alive.sent) {
+	if (h.thinking || h.buffered || waiting || h.keptQuiet()) && (time.Since(h.since) >= h.heldAfter() || h.alive != nil && h.alive.sent) {
 		h.keepAlive()
 	}
 }
@@ -3982,6 +3991,32 @@ func (h *holdWriter) scan() {
 // (mrten_95615 on Discord). A failure before it is still a status, its
 // Retry-After with it.
 var keepHeldAfter = 3 * time.Second
+
+// heldNever is the user's KeepHeldAfter of -1: never sent early.
+const heldNever = 100 * 365 * 24 * time.Hour
+
+// heldAfterSet is keepHeldAfter, or the user's KeepHeldAfter in seconds
+// (#1421, LoneFireBlossom: an agent that reads a status, not a stream's
+// error, to fail over or retry itself), read once a try.
+func heldAfterSet() time.Duration {
+	n := settings.Shared().KeepHeldAfter
+	switch {
+	case n == nil || *n == 0:
+		return keepHeldAfter
+	case *n < 0:
+		return heldNever
+	}
+	return time.Duration(min(*n, 3600)) * time.Second
+}
+
+// heldAfter is how long h's stream waits before its agent is kept alive:
+// heldAfterSet as h was made.
+func (h *holdWriter) heldAfter() time.Duration {
+	if h.keepAfter > 0 {
+		return h.keepAfter
+	}
+	return keepHeldAfter
+}
 
 // keepHeldEvery is the longest a held stream's agent goes without a
 // comment once it has its 200, under keepaliveEvery: the same proxy waits
@@ -4475,7 +4510,7 @@ func (h *holdWriter) keepQueued() func() {
 				return
 			case <-tick.C:
 				h.mu.Lock()
-				if (time.Since(began) >= keepHeldAfter || h.alive.sent) && (h.ctx == nil || h.ctx.Err() == nil) {
+				if (time.Since(began) >= h.heldAfter() || h.alive.sent) && (h.ctx == nil || h.ctx.Err() == nil) {
 					h.keepAlive()
 					if h.alive.sent {
 						h.hold = true
@@ -4536,7 +4571,7 @@ func (h *holdWriter) watch() func() {
 				// an agent already kept alive (keepQueued, an earlier try)
 				// goes on hearing one every keepaliveEvery: waiting
 				// keepHeldAfter again left it up to twice that with none
-				if time.Since(began) >= keepHeldAfter || h.alive != nil && h.alive.sent {
+				if time.Since(began) >= h.heldAfter() || h.alive != nil && h.alive.sent {
 					h.keepQuiet()
 				}
 				h.onClock()
@@ -4738,6 +4773,12 @@ const (
 	// nothing itself. The hold reads one only before anything was said
 	// (scan): such a reply answered nothing at all (#6712, emptyEnded)
 	eventEmptyEnd
+	// eventBlank is text that says nothing: a lone space or newline, as a
+	// relay's reply can begin with before it fails in its stream. Held as
+	// a reply's frames are, so an error after it still fails the try and
+	// the next one is asked; it has said something all the same, so a
+	// reply that ends after it is no empty one (scan)
+	eventBlank
 )
 
 // emptyEnded is what a try whose reply ended with nothing in it at all —
@@ -4938,6 +4979,28 @@ func (p streamPart) said() bool {
 	return strings.Contains(p.Type, "call") || strings.Contains(p.Type, "tool") || strings.HasPrefix(p.Type, "mcp_")
 }
 
+// blankText is text that is there and says nothing: spaces, newlines.
+func blankText(s string) bool { return s != "" && strings.TrimSpace(s) == "" }
+
+// blank tells whether a part's text, all it says, is blank (blankText): a
+// text block or output_text part, or a message item of nothing else.
+func (p streamPart) blank() bool {
+	switch p.Type {
+	case "text", "output_text":
+		return blankText(p.Text)
+	case "message":
+		some := false
+		for _, c := range p.Content {
+			if c.Refusal != "" || c.Text != "" && !blankText(c.Text) {
+				return false
+			}
+			some = some || c.Text != ""
+		}
+		return some
+	}
+	return false
+}
+
 // streamEvent says what one server-sent event of a reply is, in any of the
 // protocols an agent speaks: the start of a reply, its content, or an
 // error — with the status that error stands for.
@@ -5071,6 +5134,15 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		(typ == "response.output_text.delta" || typ == "response.reasoning_summary_text.delta" || typ == "response.reasoning_text.delta") && string(v.Delta) == `""`,
 		(typ == "response.output_text.done" || typ == "response.reasoning_summary_text.done" || typ == "response.reasoning_text.done") && v.Text != nil && *v.Text == "":
 		return eventLead, 0, ""
+	// text that says nothing, before anything else was said: held as the
+	// frames are, for an error after it to fail the try (eventBlank)
+	case typ == "content_block_start" && v.ContentBlock.blank(),
+		typ == "content_block_delta" && anthropicDeltaBlank(v.Delta),
+		(typ == "response.output_item.added" || typ == "response.output_item.done") && v.Item.blank(),
+		(typ == "response.content_part.added" || typ == "response.content_part.done") && v.Part.blank(),
+		typ == "response.output_text.delta" && blankJSON(v.Delta),
+		typ == "response.output_text.done" && v.Text != nil && blankText(*v.Text):
+		return eventBlank, 0, ""
 	case typ == "message_delta":
 		var d struct {
 			StopReason  string          `json:"stop_reason"`
@@ -5106,7 +5178,7 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		if r, ok := filterReasons[v.PromptFeedback.BlockReason]; ok {
 			return refusal(r)
 		}
-		thinks := false
+		thinks, blank := false, false
 		for _, c := range *v.Candidates {
 			for _, p := range c.Content.Parts {
 				var part struct {
@@ -5117,6 +5189,10 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 					thinks = true // its reasoning, said to nobody yet
 					continue
 				}
+				if json.Unmarshal(p, &part) == nil && blankText(part.Text) {
+					blank = true
+					continue
+				}
 				if json.Unmarshal(p, &part) != nil || part.Text != "" || !fastjson.BodyHas(p, `"text"`) {
 					return eventContent, 0, "" // text, or a call
 				}
@@ -5124,12 +5200,15 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 			if r, ok := filterReasons[c.FinishReason]; ok {
 				return refusal(r)
 			}
-			if !thinks && endsEmptyGemini(c.FinishReason) {
+			if !blank && !thinks && endsEmptyGemini(c.FinishReason) {
 				return eventEmptyEnd, 0, ""
 			}
 			if c.FinishReason != "" {
 				return eventContent, 0, ""
 			}
+		}
+		if blank {
+			return eventBlank, 0, ""
 		}
 		if thinks {
 			return eventThinking, 0, ""
@@ -5158,10 +5237,14 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 		return eventLead, 0, ""
 	case typ == "" && v.Choices != nil:
 		// a Chat chunk: the first says only who speaks
-		thinks := false
+		thinks, blank := false, false
 		for _, c := range *v.Choices {
 			for k, x := range c.Delta {
 				if k == "role" || x == nil || x == "" {
+					continue
+				}
+				if t, ok := x.(string); ok && k == "content" && blankText(t) {
+					blank = true
 					continue
 				}
 				if k != "reasoning_content" && k != "reasoning" {
@@ -5184,11 +5267,14 @@ func eventOf(name string, data []byte) (kind, status int, msg string) {
 					// stood as a success
 					return eventError, streamStatus(finishFailed), finishFailed
 				}
-				if !thinks && endsEmptyChat(*c.FinishReason) {
+				if !blank && !thinks && endsEmptyChat(*c.FinishReason) {
 					return eventEmptyEnd, 0, ""
 				}
 				return eventContent, 0, ""
 			}
+		}
+		if blank {
+			return eventBlank, 0, ""
 		}
 		if thinks {
 			return eventThinking, 0, ""
@@ -5262,6 +5348,22 @@ func anthropicDeltaSays(raw json.RawMessage) bool {
 	return true
 }
 
+// anthropicDeltaBlank tells whether an Anthropic content_block_delta is
+// text that says nothing (blankText).
+func anthropicDeltaBlank(raw json.RawMessage) bool {
+	var d struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	return json.Unmarshal(raw, &d) == nil && d.Type == "text_delta" && blankText(d.Text)
+}
+
+// blankJSON tells whether raw is a JSON string of blank text (blankText).
+func blankJSON(raw json.RawMessage) bool {
+	var t string
+	return json.Unmarshal(raw, &t) == nil && blankText(t)
+}
+
 // errorCode is an error's code, or its type when it has none.
 func errorCode(raw json.RawMessage) string {
 	var e struct {
@@ -5274,7 +5376,27 @@ func errorCode(raw json.RawMessage) string {
 	if c, ok := e.Code.(string); ok && c != "" {
 		return c
 	}
+	if c := errorCodeText(e.Code); len(c) > 3 {
+		// a vendor's own number, no HTTP status: SenseTime's 100041,
+		// which its type alone (invalid_request_error) doesn't tell from
+		// any other 400 (codedRefusals)
+		return c
+	}
 	return e.Type
+}
+
+// errorCodeText is an error's code as text: a string as it is, a whole
+// number in decimal (SenseTime's "code":100041), "" for anything else.
+func errorCodeText(code any) string {
+	switch c := code.(type) {
+	case string:
+		return c
+	case float64:
+		if c == math.Trunc(c) && math.Abs(c) < 1e15 {
+			return strconv.FormatInt(int64(c), 10)
+		}
+	}
+	return ""
 }
 
 // policyCode is an error code that names the vendor's usage policy:
@@ -5288,9 +5410,39 @@ var policyCode = lazyre.New(`^[a-z]+_policy$`)
 // image and video kinds of them.
 var sensitiveCode = lazyre.New(`SensitiveContentDetected$`)
 
-// flaggedWords are how OpenAI's invalid_prompt says the prompt was held to
-// its usage policy, rather than malformed.
-var flaggedWords = lazyre.New(`(?i)flagged|usage polic`)
+// codedRefusals are the refusals a vendor names by an error code that is
+// no refusal alone: each counts only with the vendor's own words in the
+// error's own message, so another vendor's same code, or a 400 that
+// quotes the words, is not one. The code is read as errorCodeText reads
+// it, or the error's type when it has none.
+var codedRefusals = []struct {
+	code   string
+	words  *lazyre.RE
+	reason string // what the refusal's note names
+}{
+	// Zhipu's: "系统检测到输入或生成内容可能包含不安全或敏感内容"
+	{"1301", lazyre.New(`敏感`), "sensitive"},
+	// OpenAI's prompt held to its usage policy, rather than malformed
+	{"invalid_prompt", lazyre.New(`(?i)flagged|usage polic`), "invalid_prompt"},
+	// SenseTime's content safety check, at Raccoon (商汤小浣熊) and
+	// SenseNova, in an HTTP 400: {"error":{"code":100041,"message":
+	// "Inappropriate input/output rejected for security reasons",
+	// "type":"invalid_request_error"}}, the provider's name before the
+	// words as magpie keeps them. The same request sent again was
+	// answered: it is the request's content, not the account
+	{"100041", lazyre.New(`(?i)\binappropriate input/output\b`), "100041"},
+}
+
+// codedRefusal is the reason of the refusal in codedRefusals that an
+// error with code (its type when it has none) and its own message msg is.
+func codedRefusal(code, msg string) (string, bool) {
+	for _, r := range codedRefusals {
+		if r.code == code && r.words.MatchString(msg) {
+			return r.reason, true
+		}
+	}
+	return "", false
+}
 
 // magpieRefusedLine is the line another magpie ends its error with when
 // its member's safety filter refused the request and nobody there
@@ -5330,6 +5482,10 @@ func policyRefusal(raw []byte) (string, bool) {
 	if c == "" {
 		c = typ
 	}
+	coded := errorCodeText(code)
+	if coded == "" {
+		coded = typ
+	}
 	note := func(reason string) (string, bool) {
 		if msg = strings.TrimSpace(msg); msg != "" {
 			// long enough for the vendor's own advice after its words:
@@ -5347,13 +5503,11 @@ func policyRefusal(raw []byte) (string, bool) {
 		return note(r)
 	case policyCode.MatchString(c), sensitiveCode.MatchString(c):
 		return note(c)
-	case c == "1301" && strings.Contains(msg, "敏感"):
-		// Zhipu's: "系统检测到输入或生成内容可能包含不安全或敏感内容"
-		return note("sensitive")
-	case c == "invalid_prompt" && flaggedWords.MatchString(msg):
-		return note(c)
 	case strings.TrimSpace(msg) == highRiskRefusal:
 		return note("high risk")
+	}
+	if reason, ok := codedRefusal(coded, msg); ok {
+		return note(reason)
 	}
 	if m := magpieRefusedLine.FindStringSubmatch(msg); m != nil {
 		// another magpie's refusal (a remote magpie a provider points

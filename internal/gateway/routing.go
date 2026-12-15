@@ -428,6 +428,19 @@ var (
 	// quarter of an hour rather than a minute (#153).
 	// "Frequency limit" is the English of 频率 (zoecats on Discord).
 	rateWords = lazyre.New(`(?i)rate.?limit|frequency.?limit|too many requests|per.?(second|sec|minute|min)\b|\b[rt]pm\b|频率|太频繁|过于频繁|速率`)
+	// concurrentWords: a refusal for too many requests in flight at once,
+	// not a plan's usage window spent. Kimi Code answers 403
+	// access_terminated_error "You've reached your concurrent request
+	// limit. Please wait for your ongoing requests to finish and try
+	// again.", whose "reached your … limit" matched usedUpWords and rested
+	// the account for quotaRest instead of retrying or failing over as a
+	// rate limit does once a request in flight finishes.
+	concurrentWords = lazyre.New(`(?i)concurrent.?(?:requests?|calls?|connections?).?limit|concurrency.?limit|too many concurrent|并发(?:请求|数)?(?:过多|过高|超限|达到上限|限制)`)
+	// concurrentLongWords: quota or longer-window words beside such a
+	// refusal, which make it a plan's window rather than a cap on requests
+	// in flight (without plannedWords' "(?:hit|reached) your .*limit",
+	// which the concurrency refusals say themselves).
+	concurrentLongWords = lazyre.New(`(?i)usage.?limit|limit.{0,24}resets|per.?(hour|day|week|month)|\bhours?\b|hourly|daily|weekly|monthly|\b[rt]p[dh]\b|quota|allowance|额度|用量|套餐|限额已用完|小时|每天|每日|每周|每月`)
 	// plannedWords: a 429 that says the plan's own allowance is used, rate
 	// words or not — a day's free requests, say, or a sub2api key's own
 	// 5-hour, day or 7-day limit ("api key 7天限额已用完", sent as
@@ -782,6 +795,12 @@ func failure(status int, body []byte) string {
 		// in words too (resetsDated): Token Harbor's "period starts on 8 Dec
 		// 2026 at 12:56 UTC" read as a minute's rate limit (Boss_Xiaoyin)
 		return failQuota
+	case concurrentLimit(status, body):
+		// too many requests in flight at once (Kimi Code's 403
+		// access_terminated_error "You've reached your concurrent request
+		// limit…"): over as one of them finishes, like a rate limit, not a
+		// plan's quota spent
+		return failRate
 	case status == 429 && minuteRate(body):
 		// a limit per minute, whatever it calls itself: back in a
 		// minute, not a plan used up (minuteWords)
@@ -803,6 +822,18 @@ func failure(status int, body []byte) string {
 		return failRate
 	}
 	return failOther
+}
+
+// concurrentLimit says a 403 or 429 refusal is a cap on requests in flight
+// (concurrentWords), not a longer usage window or a spent balance.
+func concurrentLimit(status int, body []byte) bool {
+	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
+		return false
+	}
+	w := urlWords.ReplaceAll(wordsOf(body), nil)
+	return concurrentWords.Match(w) && !creditWords.Match(w) && !brokeWords.Match(w) &&
+		!resetsWhen.Match(w) && !zhipuResets.Match(w) && !resetsDated.Match(w) &&
+		!concurrentLongWords.Match(w)
 }
 
 // minuteRate says a 429's words name a limit per minute or less
@@ -2370,6 +2401,13 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		}
 	} else if a == nil && why != failOther && why != failVerify && why != failRestricted && why != failSuspended {
 		staleKeyAllowance(c.p) // a key that reads its windows, too
+	}
+	if most := c.p.LimitRestMost(); most > 0 && d > most && (why == failQuota || why == failCredit || why == failRate || r.By == "window") {
+		// the user set the most a limit rests it (provider.LimitRestCap,
+		// #1421, LoneFireBlossom): a time the vendor named, a window read
+		// full or magpie's own guess, each held to it. A key refused, a
+		// model not served or a failure that keeps on is as before
+		d = most
 	}
 	r.Until = onWall(now.Add(d))
 	if a := c.p.Account; a != nil {

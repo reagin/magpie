@@ -743,6 +743,10 @@ type Settings struct {
 	// chain of its own waited that long before it moved on. The account
 	// rests as long either way. Unset, the wait goes out as it is.
 	RetryAfterCap *int `json:"retryAfterCap,omitempty"`
+	// KeepHeldAfter is how many seconds a held stream waits before sending
+	// its 200 and keepalives. Unset or 0 uses 3 seconds. A negative value
+	// keeps the HTTP status available until the reply is ready.
+	KeepHeldAfter *int `json:"keepHeldAfter,omitempty"`
 	// NoAccountDiscovery leaves every agent's sign-in unread (#1535,
 	// MaxHaiCom): no credential file, keyring item or agent CLI is asked
 	// who is signed in, and no subscription is offered; API-key providers

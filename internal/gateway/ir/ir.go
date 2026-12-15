@@ -926,6 +926,20 @@ func SaidAnything(parts []Part) bool {
 	return false
 }
 
+// SaidSomething is SaidAnything with text that says nothing (spaces,
+// newlines) left out: a reply of a lone space that then failed in its
+// stream is the failure, told as one and asked again, as a streamed one
+// is, not a finished answer of a space.
+func SaidSomething(parts []Part) bool {
+	for _, p := range parts {
+		if p.Kind == Thinking || p.Kind == Text && strings.TrimSpace(p.Text) == "" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // ArgsOf is a tool call's arguments as a JSON object, never empty.
 func ArgsOf(p Part) json.RawMessage {
 	if len(p.Args) == 0 || strings.TrimSpace(string(p.Args)) == "" {

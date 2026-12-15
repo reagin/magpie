@@ -301,11 +301,18 @@ func userCapped(c candidate) bool {
 // again before the turn goes, waiting at most carefulWait: when a turn on
 // it came back since it was last read (ended), as a reply tells what was
 // used as it begins, without its own turn, and what that turn spent is in
-// no reading yet; and when this turn waited for the one before it and
-// nothing has told the account's usage since (the reply before it said
-// nothing of it). It says whether it read it well: the reading then has
-// every turn come back before it.
-func nearCapAgain(ctx context.Context, c candidate, used, ahead float64, waited bool, ended time.Time) bool {
+// no reading yet; when turns came back that no reading is known to have
+// (unread), though a reading came back since the last of them, as magpie
+// reads one every minute it is asked: left so, those turns stayed ahead
+// of it and of every reading after, and the account they held stayed
+// held till its window renewed. Such a reading isn't taken to have them:
+// it is dated when it came back, and one asked before the last turn was
+// spent at the vendor hasn't it, so counted as read that turn would be
+// taken to have spent nothing. And when this turn waited for the one
+// before it and nothing has told the account's usage since (the reply
+// before it said nothing of it). It says whether it read it well: the
+// reading then has every turn come back before it.
+func nearCapAgain(ctx context.Context, c candidate, used, ahead float64, waited bool, ended time.Time, unread bool) bool {
 	now, ok := nearCapOf(c, time.Now(), nearCapPoints+ahead)
 	if !ok {
 		return false // renewed
@@ -313,7 +320,7 @@ func nearCapAgain(ctx context.Context, c candidate, used, ahead float64, waited 
 	a := c.p.Account
 	at, _, read := usageRead(a.UsageAgent(), a.User)
 	spent := !ended.IsZero() && (!read || ended.After(at))
-	if !spent && !(waited && now == used) {
+	if !spent && !unread && !(waited && now == used) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, carefulWait)

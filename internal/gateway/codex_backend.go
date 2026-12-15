@@ -255,7 +255,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 				// account's usage cap as its turns are in serve: relayed
 				// past serve, a conversation's compactions went on
 				// spending a capped account to 100% (yalifesign on X)
-				if msg, back, held := s.compactCapped(on, model, body, writer != nil); held {
+				if msg, back, held := s.compactCapped(r.Context(), on, model, body, writer != nil); held {
 					if d := time.Until(back); d > 0 {
 						w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 					}
@@ -623,9 +623,22 @@ func compactOn(r *http.Request, model string) *provider.Provider {
 // (compactOn, or the account that sealed it) is held at on's usage cap,
 // as serve holds a turn there (nearCapHeld): at the cap, or short of it
 // by what a turn there is taken to spend. sealed: only on can read the
-// compaction, so the words say no other account is asked.
-func (s *Server) compactCapped(on *provider.Provider, model string, body []byte, sealed bool) (string, time.Time, bool) {
+// compaction, so the words say no other account is asked. Near its cap,
+// it reads again first when turns came back that no reading is known to
+// have, as a turn does (nearCapAgain): held on them without, a compact
+// was refused well under its cap on turns the every-minute reading had
+// already counted, till the window renewed.
+func (s *Server) compactCapped(ctx context.Context, on *provider.Provider, model string, body []byte, sealed bool) (string, time.Time, bool) {
 	c := candidate{p: *on, model: model, rest: on.ID}
+	s.nearCap.check.Lock()
+	used, ahead, near := s.nearCapOf(c, time.Now())
+	s.nearCap.check.Unlock()
+	if near {
+		_, ended, back := s.lanes.out(c.who())
+		if nearCapAgain(ctx, c, used, ahead, false, ended, back > s.lanes.inReading(c.who())) {
+			s.readTold(c.who(), back)
+		}
+	}
 	now := time.Now()
 	h := s.nearCapHeld(c, now)
 	if h == nil {
@@ -811,6 +824,11 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 	if codex.APIKey(r.Header) && rest != "/models" {
 		base = codex.APIBase
 	}
+	configured := on
+	if configured == nil && base == provider.CodexBase && r.Method == http.MethodPost {
+		configured, _ = provider.Find("codex")
+	}
+	retryInPlace := configured == nil || !configured.RetryInPlaceOff
 	// the account ChatGPT limited till a time it named is not asked again
 	// before it: Codex's retries are answered here (codexHolds)
 	holdKey := ""
@@ -1203,7 +1221,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 			}
 			if err != nil {
 				msg := "OpenAI: " + err.Error()
-				if overload && busyAgain < lastRetries && codex.DroppedUnanswered(r.Context(), err) {
+				if retryInPlace && overload && busyAgain < lastRetries && codex.DroppedUnanswered(r.Context(), err) {
 					// the connection closed with nothing of a reply (a
 					// proxy's or ChatGPT's front's "EOF" on a fresh
 					// connection, which Go doesn't send again by itself):
@@ -1266,7 +1284,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 					}
 				}
 			}
-			if rest == "/responses" && base != codex.APIBase && codex.EdgeMayDrop(res.StatusCode, sent) && resets < lastRetries {
+			if retryInPlace && rest == "/responses" && base != codex.APIBase && codex.EdgeMayDrop(res.StatusCode, sent) && resets < lastRetries {
 				// ChatGPT closed the connection before answering a large
 				// request, which often passes (#1628), or its front couldn't
 				// retry one that large (#2034): asked again after a moment,
@@ -1284,7 +1302,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 					}
 				}
 			}
-			if overload && busyAgain < lastRetries && res.StatusCode >= 400 {
+			if retryInPlace && overload && busyAgain < lastRetries && res.StatusCode >= 400 {
 				// the backend too busy for the turn, said as its status
 				msg, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 				res.Body.Close()
@@ -1368,7 +1386,13 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 			res.Body = io.NopCloser(bytes.NewReader(msg))
 			// its credits and resets looked at above, a 429 that names
 			// when the account is back holds it till then (codexHolds)
-			noteCodexHold(holdKey, res.StatusCode, res.Header, msg, relayOnCredits(on))
+			// (the most the user set a limit rests it: its account's, or
+			// the Codex subscription's for Codex's own sign-in, #1421)
+			var most time.Duration
+			if configured != nil {
+				most = configured.LimitRestMost()
+			}
+			noteCodexHold(holdKey, res.StatusCode, res.Header, msg, relayOnCredits(on), most)
 			if codexBusy(res.StatusCode, msg) {
 				restOver(res.StatusCode, res.Header, msg)
 			}
@@ -1487,7 +1511,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 			// the backend too busy for the turn, said on its stream before
 			// any of the reply (#1418)
 			said := "OpenAI: " + string(hw.errBody())
-			if wait, ok := passing(hw.failure, res.Header, hw.errBody(), busyAgain); ok {
+			if wait, ok := passing(hw.failure, res.Header, hw.errBody(), busyAgain); retryInPlace && ok {
 				res.Body.Close()
 				if !askAgain(hw.failure, said, wait) {
 					return

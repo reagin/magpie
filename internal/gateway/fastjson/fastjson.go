@@ -85,6 +85,10 @@ func decodeJSONIn(data []byte, dst any, share jsonShare) error {
 	} else if !Check(data) {
 		return json.Unmarshal(data, dst)
 	}
+	return decodeValid(data, dst, v, members, share)
+}
+
+func decodeValid(data []byte, dst any, v reflect.Value, members []Span, share jsonShare) error {
 	start := SkipSpace(data, 0)
 	elemType := v.Type().Elem()
 	if close := misfit(data[start], elemType); close != 0 {
@@ -125,6 +129,8 @@ var heldBodies struct {
 	kept map[*byte]any
 	// long: what LongBody found of a held body, by its first byte
 	long map[*byte]LongFacts
+	// text: long decoded strings, by held body and raw string span
+	text map[*byte]map[heldStringSpan]*heldString
 }
 
 // LongFacts is what LongBody found of a held body: valid or not, and its
@@ -204,6 +210,7 @@ func HoldScoped(body []byte, pre *LongFacts) func() {
 		}
 		delete(heldBodies.kept, key)
 		delete(heldBodies.long, key)
+		delete(heldBodies.text, key)
 		next := slices.Delete(slices.Clone(cur), i, i+1)
 		heldBodies.list.Store(&next)
 	}
@@ -1580,6 +1587,9 @@ func FactStringView(raw []byte) (string, bool) {
 	}
 	if s := raw[1 : len(raw)-1]; PlainASCII(s) {
 		return unsafe.String(unsafe.SliceData(s), len(s)), true
+	}
+	if len(raw) >= 1<<10 {
+		return heldUnquote(raw)
 	}
 	return Unquote(raw)
 }

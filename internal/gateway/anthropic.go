@@ -54,6 +54,19 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 	return readAnthropicOpts(body, clientMarks, facts, advised, false)
 }
 
+// takeFactParts advances arena only when a message's parts fit its spare
+// space. A larger message gets its own backing array without copying the
+// parts of earlier messages.
+func takeFactParts(arena, parts []ir.Part) ([]ir.Part, []ir.Part) {
+	if len(parts) == 0 {
+		return nil, arena
+	}
+	if spare := arena[len(arena):cap(arena)]; len(spare) > 0 && &parts[0] == &spare[0] {
+		arena = arena[:len(arena)+len(parts)]
+	}
+	return parts[:len(parts):len(parts)], arena
+}
+
 func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*Request, error) {
 	decode := fastjson.Decode
 	if facts {
@@ -106,8 +119,16 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 	}
 	r.Messages = make([]ir.Message, 0, len(a.Messages))
 	var partArena []ir.Part
-	if facts && len(a.Messages) > 0 {
-		partArena = make([]ir.Part, 0, len(a.Messages))
+	if facts {
+		var messagesWithParts int
+		for _, m := range a.Messages {
+			if m.Role != "assistant" {
+				messagesWithParts++
+			}
+		}
+		if messagesWithParts > 0 {
+			partArena = make([]ir.Part, 0, messagesWithParts+messagesWithParts/4+1)
+		}
 	}
 	// the cards magpie showed, sent back as the client's own calls
 	// (ownCardCall): nothing, as the cards are, with their results
@@ -124,21 +145,16 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 		if facts && len(trimmed) > 0 && trimmed[0] == '"' {
 			if sv, ok := fastjson.FactStringView(trimmed); ok {
 				if sv != "" {
-					start := len(partArena)
-					partArena = append(partArena, ir.Part{Kind: ir.Text, Text: sv})
-					msg.Parts = partArena[start:len(partArena):len(partArena)]
+					parts := append(partArena[len(partArena):], ir.Part{Kind: ir.Text, Text: sv})
+					msg.Parts, partArena = takeFactParts(partArena, parts)
 				}
 				r.Messages = append(r.Messages, msg)
 				continue
 			}
 		}
 		if facts && !clientMarks && !advised && len(trimmed) > 0 && trimmed[0] == '[' && !fastjson.BodyHas(trimmed, websearch.SrvToolPrefix) {
-			start := len(partArena)
-			if next, ok := wire.AnthropicFactBlocksInto(partArena, trimmed); ok {
-				partArena = next
-				if len(partArena) > start {
-					msg.Parts = partArena[start:len(partArena):len(partArena)]
-				}
+			if parts, ok := wire.AnthropicFactBlocksInto(partArena[len(partArena):], trimmed); ok {
+				msg.Parts, partArena = takeFactParts(partArena, parts)
 				r.Messages = append(r.Messages, msg)
 				continue
 			}

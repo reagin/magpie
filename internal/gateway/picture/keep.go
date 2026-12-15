@@ -19,9 +19,13 @@ package picture
 import (
 	"bytes"
 	"container/list"
-	"crypto/sha256"
+	"encoding/base64"
+	"hash/maphash"
+	"io"
 	"strconv"
+	"strings"
 	"sync"
+	"unsafe"
 )
 
 const (
@@ -39,7 +43,9 @@ const (
 
 type keptImage struct {
 	id  int64
-	sum [32]byte
+	sum uint64
+	// Canonical base64 is stored decoded. Other spellings are kept verbatim.
+	raw []byte
 	b64 string
 	// held is how many kept bodies name it; at 0 it goes
 	held int
@@ -47,47 +53,119 @@ type keptImage struct {
 
 type keptImageStore struct {
 	sync.Mutex
-	BySum map[[32]byte]*list.Element
+	bySum map[uint64]*list.Element
 	byID  map[int64]*list.Element
 	LRU   *list.List // front: the newest
 	Size  int
 	next  int64
 }
 
-var Kept = keptImageStore{BySum: map[[32]byte]*list.Element{}, byID: map[int64]*list.Element{}, LRU: list.New()}
+var Kept = keptImageStore{bySum: map[uint64]*list.Element{}, byID: map[int64]*list.Element{}, LRU: list.New()}
+
+var keptSeed = maphash.MakeSeed()
 
 // keepImage keeps a picture's base64, held once more, giving its id; the
 // same picture keeps one id. Whoever keeps the ref lets go of it
 // (LetGo).
 func keepImage(b64 []byte) int64 {
-	sum := sha256.Sum256(b64)
+	return keepImageSum(b64, maphash.Bytes(keptSeed, b64))
+}
+
+func keepImageSum(b64 []byte, sum uint64) int64 {
 	k := &Kept
 	k.Lock()
-	defer k.Unlock()
-	if e, ok := k.BySum[sum]; ok {
-		k.LRU.MoveToFront(e)
-		im := e.Value.(*keptImage)
-		im.held++
-		return im.id
+	var newImage *keptImage
+	for {
+		e := k.bySum[sum]
+		k.Unlock()
+		var match *keptImage
+		if e != nil {
+			// The payload is immutable, even if the entry is evicted here.
+			if im := e.Value.(*keptImage); im.same(b64) {
+				match = im
+			}
+		}
+		if match == nil && newImage == nil {
+			newImage = &keptImage{sum: sum, held: 1, raw: canonicalImageBytes(b64)}
+			if newImage.raw == nil {
+				newImage.b64 = string(b64)
+			}
+		}
+		k.Lock()
+		if k.bySum[sum] != e {
+			continue
+		}
+		if match != nil {
+			match.held++
+			k.LRU.MoveToFront(e)
+			k.Unlock()
+			return match.id
+		}
+		k.next++
+		newImage.id = k.next
+		added := k.LRU.PushFront(newImage)
+		k.byID[newImage.id] = added
+		if e == nil {
+			k.bySum[sum] = added
+		}
+		k.Size += newImage.size()
+		for k.Size > keptImagesMax && k.LRU.Len() > 1 {
+			k.drop(k.LRU.Back())
+		}
+		k.Unlock()
+		return newImage.id
 	}
-	k.next++
-	im := &keptImage{id: k.next, sum: sum, b64: string(b64), held: 1}
-	e := k.LRU.PushFront(im)
-	k.BySum[sum], k.byID[im.id] = e, e
-	k.Size += len(im.b64)
-	for k.Size > keptImagesMax && k.LRU.Len() > 1 {
-		k.drop(k.LRU.Back())
+}
+
+func canonicalImageBytes(b64 []byte) []byte {
+	if len(b64)%4 != 0 {
+		return nil
 	}
-	return im.id
+	raw := make([]byte, base64.StdEncoding.DecodedLen(len(b64)))
+	n, err := base64.StdEncoding.Strict().Decode(raw, b64)
+	// Strict rejects nonzero padding bits. Comparing encoded length also
+	// rejects CR and LF, which the strict decoder accepts.
+	if err != nil || base64.StdEncoding.EncodedLen(n) != len(b64) {
+		return nil
+	}
+	return raw[:n:n]
+}
+
+// Track the same encoded byte budget so eviction keeps the same pictures.
+func (im *keptImage) size() int {
+	return base64.StdEncoding.EncodedLen(len(im.raw)) + len(im.b64)
+}
+
+func (im *keptImage) same(b64 []byte) bool {
+	if im.raw == nil {
+		return im.b64 == string(b64)
+	}
+	if im.size() != len(b64) {
+		return false
+	}
+	var buf [4096]byte
+	const step = len(buf) / 4 * 3
+	for at := 0; at < len(im.raw); at += step {
+		part := im.raw[at:min(at+step, len(im.raw))]
+		n := base64.StdEncoding.EncodedLen(len(part))
+		base64.StdEncoding.Encode(buf[:n], part)
+		offset := at / 3 * 4
+		if !bytes.Equal(buf[:n], b64[offset:offset+n]) {
+			return false
+		}
+	}
+	return true
 }
 
 // drop takes a kept picture out; Kept is held.
 func (k *keptImageStore) drop(e *list.Element) {
 	im := e.Value.(*keptImage)
 	k.LRU.Remove(e)
-	delete(k.BySum, im.sum)
+	if k.bySum[im.sum] == e {
+		delete(k.bySum, im.sum)
+	}
 	delete(k.byID, im.id)
-	k.Size -= len(im.b64)
+	k.Size -= im.size()
 }
 
 // Hold holds the pictures ids name once more, for a reader of a
@@ -131,19 +209,53 @@ func LetGo(ids []int64) {
 // KeptOf is the base64 of the picture a ref names; false when it
 // has gone.
 func KeptOf(ref string) (string, bool) {
+	data, _, ok := KeptURL("", ref)
+	return data, ok
+}
+
+// KeptURL joins head and the exact base64 the picture was sent with.
+// Rewritten means the base64 was generated from raw and needs no alphabet check.
+func KeptURL(head, ref string) (url string, rewritten, ok bool) {
+	im := keptImageOf(ref)
+	if im == nil {
+		return "", false, false
+	}
+	if im.raw == nil {
+		return head + im.b64, false, true
+	}
+	out := make([]byte, len(head)+im.size())
+	base64.StdEncoding.Encode(out[copy(out, head):], im.raw)
+	return unsafe.String(unsafe.SliceData(out), len(out)), true, true
+}
+
+// KeptReader reads the decoded picture. A legacy payload uses the same
+// streaming decode as an inline image, which can return a usable header
+// before reaching malformed data later in the payload.
+func KeptReader(ref string) (io.Reader, bool) {
+	im := keptImageOf(ref)
+	if im == nil {
+		return nil, false
+	}
+	if im.raw != nil {
+		return bytes.NewReader(im.raw), true
+	}
+	return base64.NewDecoder(base64.StdEncoding, strings.NewReader(im.b64)), true
+}
+
+func keptImageOf(ref string) *keptImage {
 	id, err := strconv.ParseInt(ref, 10, 64)
 	if err != nil {
-		return "", false
+		return nil
 	}
 	k := &Kept
 	k.Lock()
 	defer k.Unlock()
 	e, ok := k.byID[id]
 	if !ok {
-		return "", false
+		return nil
 	}
 	k.LRU.MoveToFront(e)
-	return e.Value.(*keptImage).b64, true
+	return e.Value.(*keptImage)
 }
 
 // imageMagicBytes is how a PNG, JPEG, GIF or WebP's base64 starts: an

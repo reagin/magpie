@@ -67,13 +67,13 @@ func clientToolUseIDs(body []byte) map[string]bool {
 		ms := mi
 		mi = fastjson.SkipValue(msgs, mi)
 		el := msgs[ms:mi]
-		if len(el) > 0 && el[0] == '{' && (bytes.Contains(el, toolUseType) || bytes.Contains(el, unicodeEsc)) {
-			if content, ok := fastjson.MemberOf(el, "content"); ok && len(content) > 0 && content[0] == '[' && (bytes.Contains(content, toolUseType) || bytes.Contains(content, unicodeEsc)) {
+		if len(el) > 0 && el[0] == '{' && (bytes.Contains(el, toolUseType) || fastjson.MayEscapeASCII(el)) {
+			if content, ok := fastjson.MemberOf(el, "content"); ok && len(content) > 0 && content[0] == '[' && (bytes.Contains(content, toolUseType) || fastjson.MayEscapeASCII(content)) {
 				for bi := fastjson.SkipSpace(content, 1); bi < len(content) && content[bi] != ']'; {
 					bs := bi
 					bi = fastjson.SkipValue(content, bi)
 					b := content[bs:bi]
-					if len(b) > 0 && b[0] == '{' && (bytes.Contains(b, toolUseType) || bytes.Contains(b, unicodeEsc)) {
+					if len(b) > 0 && b[0] == '{' && (bytes.Contains(b, toolUseType) || fastjson.MayEscapeASCII(b)) {
 						var typ, id []byte
 						for ki := fastjson.SkipSpace(b, 1); ki < len(b) && b[ki] != '}'; {
 							ks := ki

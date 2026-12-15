@@ -3,6 +3,7 @@ package fastjson
 import (
 	"bytes"
 	"strings"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -21,9 +22,23 @@ func BodyIndex(b []byte, sep string) int {
 	if len(sep) < 2 || len(b) < 1024 {
 		return indexStr(b, sep)
 	}
-	k := rarestByte(sep)
+	return bodyIndexAt(b, sep, rarestIn(b, sep))
+}
+
+func bodyIndexAt(b []byte, sep string, k int) int {
+	if len(b) < 1024 || len(sep) < 2 {
+		return indexStr(b, sep)
+	}
 	c := sep[k]
-	misses := 0
+	outside := -1
+	if base64ish[c] {
+		for i := range len(sep) {
+			if !base64ish[sep[i]] && (outside < 0 || byteRank[sep[i]] <= byteRank[sep[outside]]) {
+				outside = i
+			}
+		}
+	}
+	misses, base64Stops := 0, 0
 	for i := k; i < len(b); {
 		j := bytes.IndexByte(b[i:], c)
 		if j < 0 {
@@ -37,6 +52,25 @@ func BodyIndex(b []byte, sep string) int {
 			return at
 		}
 		i += j + 1
+		if outside >= 0 {
+			if inBase64(b, i-1) {
+				base64Stops++
+			} else {
+				base64Stops = 0
+			}
+			if base64Stops == 4 {
+				// Every match after at must have sep[outside] at its own
+				// offset. Its next occurrence bounds the next candidate.
+				base64Stops = 0
+				from := at + 1
+				n := bytes.IndexByte(b[from+outside:], sep[outside])
+				if n < 0 {
+					return -1
+				}
+				i = from + n + k
+				continue
+			}
+		}
 		// a needle of only common bytes stops too often: what is left
 		// goes to bytes.Index, which is no slower than before
 		if misses++; misses > 64 && misses*64 > i {
@@ -47,6 +81,22 @@ func BodyIndex(b []byte, sep string) int {
 		}
 	}
 	return -1
+}
+
+var base64ish = func() (table [256]bool) {
+	for _, c := range []byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\\") {
+		table[c] = true
+	}
+	return table
+}()
+
+func inBase64(b []byte, offset int) bool {
+	for _, c := range b[max(0, offset-8):min(len(b), offset+8)] {
+		if !base64ish[c] {
+			return false
+		}
+	}
+	return true
 }
 
 // indexStr is strings.Index over b, which a []byte(sep) of a long
@@ -79,6 +129,59 @@ func rarestByte(sep string) int {
 	return k
 }
 
+const (
+	sampledBody = 64 << 10
+	sampleParts = 32
+	samplePart  = 512
+)
+
+type bodySample struct {
+	address uintptr // Non-owning. This never keeps the request alive.
+	length  int
+	count   [256]uint16
+}
+
+// A stale sample from a reused address or a modified body can affect
+// search cost only. The search never relies on its counts to rule out a match.
+var (
+	samples    [4]atomic.Pointer[bodySample]
+	sampleNext atomic.Uint32
+)
+
+func rarestIn(body []byte, sep string) int {
+	if len(body) < sampledBody {
+		return rarestByte(sep)
+	}
+	counts := &sampleOf(body).count
+	k := 0
+	for i := 1; i < len(sep); i++ {
+		c, best := sep[i], sep[k]
+		if counts[c] < counts[best] || counts[c] == counts[best] && byteRank[c] <= byteRank[best] {
+			k = i
+		}
+	}
+	return k
+}
+
+func sampleOf(body []byte) *bodySample {
+	address := uintptr(unsafe.Pointer(unsafe.SliceData(body)))
+	for i := range samples {
+		if s := samples[i].Load(); s != nil && s.address <= address && address+uintptr(len(body)) <= s.address+uintptr(s.length) {
+			return s
+		}
+	}
+	s := &bodySample{address: address, length: len(body)}
+	step := len(body) / sampleParts
+	for part := range sampleParts {
+		start := part * step
+		for _, c := range body[start : start+samplePart] {
+			s.count[c]++
+		}
+	}
+	samples[sampleNext.Add(1)%uint32(len(samples))].Store(s)
+	return s
+}
+
 // BodyHasBytes is BodyHas for a needle kept as bytes.
 func BodyHasBytes(b, sep []byte) bool { return BodyIndex(b, BytesStr(sep)) >= 0 }
 
@@ -95,8 +198,12 @@ func BytesStr(b []byte) string { return unsafe.String(unsafe.SliceData(b), len(b
 // of a body, ~4% of a 2 MB request's CPU (BenchmarkLargeRequest);
 // BodyHasValue finds the key as BodyHas does and looks only after it.
 func BodyHasValue(b []byte, key string, vals ...string) bool {
+	var k int
+	if len(key) >= 2 && len(b) >= 1024 {
+		k = rarestIn(b, key)
+	}
 	for i := 0; i < len(b); {
-		n := BodyIndex(b[i:], key)
+		n := bodyIndexAt(b[i:], key, k)
 		if n < 0 {
 			return false
 		}
@@ -111,6 +218,27 @@ func BodyHasValue(b []byte, key string, vals ...string) bool {
 		i += n + 1
 	}
 	return false
+}
+
+// MayEscapeASCII reports whether a JSON Unicode escape might spell a
+// printable ASCII byte. False positives are safe when screening keys or
+// type names before parsing.
+func MayEscapeASCII(body []byte) bool {
+	const lead = `\u00`
+	for i := 0; ; {
+		j := bytes.Index(body[i:], []byte(lead))
+		if j < 0 {
+			return false
+		}
+		i += j + len(lead)
+		if i+1 >= len(body) {
+			return true
+		}
+		hi, lo := body[i], body[i+1]
+		if hi >= '2' && hi <= '7' && ('0' <= lo && lo <= '9' || 'a' <= lo|0x20 && lo|0x20 <= 'f') {
+			return true
+		}
+	}
 }
 
 // skipRESpace is the index of b's first byte from i on that regexp's \s

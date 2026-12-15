@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/picture"
@@ -264,13 +265,13 @@ func dsInlineImage(to provider.Protocol, im picture.ImageAt) (mime, b64 string, 
 			Detail   string          `json:"detail"`
 			ImageURL json.RawMessage `json:"image_url"`
 		}
-		fastjson.Decode(im.Block, &block)
+		fastjson.DecodePartView(im.Block, &block)
 		detail := block.Detail
 		if to == provider.Chat {
 			var u struct {
 				Detail string `json:"detail"`
 			}
-			fastjson.Decode(block.ImageURL, &u)
+			fastjson.DecodePart(block.ImageURL, &u)
 			detail = u.Detail
 		}
 		if detail == "low" {
@@ -278,6 +279,11 @@ func dsInlineImage(to provider.Protocol, im picture.ImageAt) (mime, b64 string, 
 		}
 	}
 	return strings.TrimSuffix(meta, ";base64"), data, true
+}
+
+func dsImageKey(account, b64 string) string {
+	sum := sha256.Sum256(unsafe.Slice(unsafe.StringData(b64), len(b64)))
+	return account + ":" + hex.EncodeToString(sum[:])
 }
 
 // withDeepSeekFiles is body with every inline image it can name by file
@@ -291,13 +297,18 @@ func (s *Server) withDeepSeekFiles(ctx context.Context, p provider.Provider, to 
 	acct := dsKeyHash(p.Key)
 	var images []dsImage
 	seen := map[string]bool{}
+	// Both walks borrow blocks from the same body. An empty key records
+	// a block that stays inline or already names a file.
+	keys := map[*byte]string{}
 	picture.Walk(to, body, func(im picture.ImageAt) (json.RawMessage, error) {
+		block := unsafe.SliceData(im.Block)
 		mime, b64, ok := dsInlineImage(to, im)
 		if !ok {
+			keys[block] = ""
 			return nil, nil
 		}
-		h := sha256.Sum256([]byte(b64))
-		key := acct + ":" + hex.EncodeToString(h[:])
+		key := dsImageKey(acct, b64)
+		keys[block] = key
 		if !seen[key] {
 			seen[key] = true
 			images = append(images, dsImage{key: key, mime: mime, b64: b64})
@@ -313,12 +324,16 @@ func (s *Server) withDeepSeekFiles(ctx context.Context, p provider.Provider, to 
 	}
 	byFile := 0
 	out, err := picture.Walk(to, body, func(im picture.ImageAt) (json.RawMessage, error) {
-		_, b64, ok := dsInlineImage(to, im)
-		if !ok {
-			return nil, nil
+		key, found := keys[unsafe.SliceData(im.Block)]
+		if !found {
+			// A raw value copied by the decoder has a new address.
+			_, b64, ok := dsInlineImage(to, im)
+			if !ok {
+				return nil, nil
+			}
+			key = dsImageKey(acct, b64)
 		}
-		h := sha256.Sum256([]byte(b64))
-		id := ids[acct+":"+hex.EncodeToString(h[:])]
+		id := ids[key]
 		if id == "" {
 			return nil, nil
 		}
@@ -353,7 +368,7 @@ func dsFileBlock(to provider.Protocol, raw json.RawMessage, id string) json.RawM
 		return json.RawMessage(`{"type":"file","file_id":` + string(idJSON) + `}`)
 	}
 	var block map[string]json.RawMessage
-	if fastjson.Decode(raw, &block) != nil {
+	if fastjson.DecodePartView(raw, &block) != nil {
 		return nil
 	}
 	if to == provider.Responses {

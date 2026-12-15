@@ -62,19 +62,21 @@ func inlineImageSize(src []byte) (w, h int, ok bool) {
 	if len(b64) == 0 {
 		return 0, 0, false
 	}
-	var r io.Reader = bytes.NewReader(b64)
-	if bytes.IndexByte(b64, '\\') >= 0 {
-		r = unescaped{r} // a JSON encoder's \/
-	}
+	var r io.Reader
 	if ref, isRef := bytes.CutPrefix(b64, []byte(picture.Ref)); isRef {
-		// a picture a lean body kept apart (picture.Lean)
-		data, found := picture.KeptOf(string(ref))
+		var found bool
+		r, found = picture.KeptReader(string(ref))
 		if !found {
 			return 0, 0, false
 		}
-		r = strings.NewReader(data)
+	} else {
+		r = bytes.NewReader(b64)
+		if bytes.IndexByte(b64, '\\') >= 0 {
+			r = unescaped{r} // a JSON encoder's \/
+		}
+		r = base64.NewDecoder(base64.StdEncoding, r)
 	}
-	cfg, _, err := image.DecodeConfig(base64.NewDecoder(base64.StdEncoding, r))
+	cfg, _, err := image.DecodeConfig(r)
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		return 0, 0, false
 	}

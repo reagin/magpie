@@ -106,7 +106,8 @@ func walkImagesIn(proto provider.Protocol, body []byte, src bool, swap func(Imag
 	case provider.Gemini:
 		turnsKey, contentKey = "contents", "parts"
 	}
-	if !anyImageTurn(proto, body, turnsKey, contentKey) {
+	found, members := anyImageTurn(proto, body, turnsKey, contentKey)
+	if !found {
 		// Most requests have no image, and this walk runs several times
 		// on each: decoding every turn and block cost ~2.6 MB for each
 		// 1.5 MB conversation (yg6888 on X), and the request's top level
@@ -114,30 +115,30 @@ func walkImagesIn(proto provider.Protocol, body []byte, src bool, swap func(Imag
 		return body, nil
 	}
 	var request map[string]json.RawMessage
-	if fastjson.DecodeView(body, &request) != nil {
+	if fastjson.DecodePartView(body, &request, members...) != nil {
 		return body, nil
 	}
 	var turns []json.RawMessage
-	if fastjson.DecodeView(request[turnsKey], &turns) != nil {
+	if fastjson.DecodePartView(request[turnsKey], &turns) != nil {
 		return body, nil
 	}
 	changed := false
 	for i, raw := range turns {
 		var turn map[string]json.RawMessage
-		if fastjson.DecodeView(raw, &turn) != nil {
+		if fastjson.DecodePartView(raw, &turn) != nil {
 			continue
 		}
 		key := contentKey
 		tool := false
 		var kind string
 		if proto == provider.Responses {
-			fastjson.Decode(turn["type"], &kind)
+			fastjson.DecodePart(turn["type"], &kind)
 			if kind == "function_call_output" || kind == "custom_tool_call_output" {
 				key, tool = "output", true
 			}
 		}
 		if proto == provider.Chat {
-			fastjson.Decode(turn["role"], &kind)
+			fastjson.DecodePart(turn["role"], &kind)
 			tool = kind == "tool"
 		}
 		content, swapped, err := swapImageBlocks(proto, turn[key], i == len(turns)-1, tool, src, swap)
@@ -158,48 +159,49 @@ func walkImagesIn(proto provider.Protocol, body []byte, src bool, swap func(Imag
 	return json.Marshal(request)
 }
 
-// anyImageTurn is whether body may hold a block Walk gives to swap:
-// it is a JSON object whose turnsKey is a list anyImageBlock says yes to,
-// read in place. A key given twice is looked at each time.
-func anyImageTurn(proto provider.Protocol, body []byte, turnsKey, contentKey string) bool {
-	if bytes.Index(body, []byte(`\u`)) < 0 {
-		switch proto {
-		case provider.Anthropic:
-			if !bytes.Contains(body, []byte(`"image"`)) {
-				return false
-			}
-		case provider.Chat:
-			if !bytes.Contains(body, []byte(`"image_url"`)) {
-				return false
-			}
-		case provider.Responses:
-			if !bytes.Contains(body, []byte(`"input_image"`)) {
-				return false
-			}
-		case provider.Gemini:
-			if !bytes.Contains(body, []byte(`"inlineData"`)) && !bytes.Contains(body, []byte(`"fileData"`)) {
-				return false
-			}
-		}
+func imageWordIn(proto provider.Protocol, body []byte) bool {
+	switch proto {
+	case provider.Anthropic:
+		return bytes.Contains(body, []byte(`"image"`))
+	case provider.Chat:
+		return bytes.Contains(body, []byte(`"image_url"`))
+	case provider.Responses:
+		return bytes.Contains(body, []byte(`"input_image"`))
+	case provider.Gemini:
+		return bytes.Contains(body, []byte(`"inlineData"`)) || bytes.Contains(body, []byte(`"fileData"`))
+	default:
+		return true
 	}
-	if !fastjson.Valid(body) {
-		return false
+}
+
+// anyImageTurn reports whether a valid request may contain an image. It
+// returns any member spans it collected so Walk can reuse them. It checks
+// every occurrence of turnsKey, even if the key occurs more than once.
+func anyImageTurn(proto provider.Protocol, body []byte, turnsKey, contentKey string) (bool, []fastjson.Span) {
+	if !imageWordIn(proto, body) && !fastjson.MayEscapeASCII(body) {
+		return false, nil
 	}
 	raw := fastjson.Trim(body)
-	if raw[0] != '{' {
-		return false
+	if len(raw) == 0 || raw[0] != '{' {
+		return false, nil
 	}
 	if len(body) >= fastjson.MemoMin {
-		if valid, members := fastjson.LongBody(body); valid && members != nil {
+		valid, members := fastjson.LongBody(body)
+		if !valid {
+			return false, nil
+		}
+		if members != nil {
 			for _, m := range members {
 				if val := raw[m.V0:m.V1]; len(val) > 0 && val[0] == '[' && fastjson.StringIs(raw[m.K0:m.K1], turnsKey) {
 					if anyImageBlock(proto, val, contentKey) {
-						return true
+						return true, members
 					}
 				}
 			}
-			return false
+			return false, nil
 		}
+	} else if !fastjson.Valid(body) {
+		return false, nil
 	}
 	found := false
 	fastjson.EachMember(raw, func(key, val []byte) bool {
@@ -208,7 +210,7 @@ func anyImageTurn(proto provider.Protocol, body []byte, turnsKey, contentKey str
 		}
 		return !found
 	})
-	return found
+	return found, nil
 }
 
 // anyImageBlock is whether turns, a valid JSON array, may hold a block
@@ -288,17 +290,17 @@ func anyImageIn(proto provider.Protocol, blocks []byte) bool {
 // Anthropic tool_result's, which are a tool's.
 func swapImageBlocks(proto provider.Protocol, raw json.RawMessage, last, tool, src bool, swap func(ImageAt) (json.RawMessage, error)) (json.RawMessage, bool, error) {
 	var blocks []json.RawMessage
-	if fastjson.DecodeView(raw, &blocks) != nil {
+	if fastjson.DecodePartView(raw, &blocks) != nil {
 		return raw, false, nil
 	}
 	swapped := false
 	for i, rawBlock := range blocks {
 		var block map[string]json.RawMessage
-		if fastjson.DecodeView(rawBlock, &block) != nil {
+		if fastjson.DecodePartView(rawBlock, &block) != nil {
 			continue
 		}
 		var kind string
-		fastjson.Decode(block["type"], &kind)
+		fastjson.DecodePart(block["type"], &kind)
 		at, isImage := imageSrc(proto, kind, block, src)
 		if isImage {
 			out, err := swap(ImageAt{Src: at, Last: last, Tool: tool, Block: rawBlock})
@@ -314,7 +316,7 @@ func swapImageBlocks(proto provider.Protocol, raw json.RawMessage, last, tool, s
 		// Gemini's function response holds a tool's images in its own parts
 		if proto == provider.Gemini && len(block["functionResponse"]) > 0 {
 			var fr map[string]json.RawMessage
-			if fastjson.DecodeView(block["functionResponse"], &fr) == nil && len(fr["parts"]) > 0 {
+			if fastjson.DecodePartView(block["functionResponse"], &fr) == nil && len(fr["parts"]) > 0 {
 				content, nested, err := swapImageBlocks(proto, fr["parts"], last, true, src, swap)
 				if err != nil {
 					return raw, false, err
@@ -358,11 +360,11 @@ func imageSrc(proto provider.Protocol, kind string, block map[string]json.RawMes
 			return "", true
 		}
 		var url string
-		if fastjson.Decode(block["image_url"], &url) != nil {
+		if fastjson.DecodePart(block["image_url"], &url) != nil {
 			var obj struct {
 				URL string `json:"url"`
 			}
-			fastjson.Decode(block["image_url"], &obj)
+			fastjson.DecodePart(block["image_url"], &obj)
 			url = obj.URL
 		}
 		return url, true
@@ -374,7 +376,7 @@ func imageSrc(proto provider.Protocol, kind string, block map[string]json.RawMes
 			return "", true
 		}
 		var url string
-		fastjson.Decode(block["image_url"], &url)
+		fastjson.DecodePart(block["image_url"], &url)
 		return url, true
 	case provider.Anthropic:
 		if kind != "image" {
@@ -389,7 +391,7 @@ func imageSrc(proto provider.Protocol, kind string, block map[string]json.RawMes
 			Data      string `json:"data"`
 			URL       string `json:"url"`
 		}
-		fastjson.Decode(block["source"], &source)
+		fastjson.DecodePart(block["source"], &source)
 		switch {
 		case source.Type == "base64" && source.Data != "":
 			return "data:" + source.MediaType + ";base64," + source.Data, true
@@ -404,7 +406,7 @@ func imageSrc(proto provider.Protocol, kind string, block map[string]json.RawMes
 			var data struct {
 				MimeType string `json:"mimeType"`
 			}
-			fastjson.Decode(block["inlineData"], &data)
+			fastjson.DecodePart(block["inlineData"], &data)
 			if strings.HasPrefix(data.MimeType, "image/") {
 				return "", true
 			}
@@ -413,7 +415,7 @@ func imageSrc(proto provider.Protocol, kind string, block map[string]json.RawMes
 				MimeType string `json:"mimeType"`
 				Data     string `json:"data"`
 			}
-			fastjson.Decode(block["inlineData"], &data)
+			fastjson.DecodePart(block["inlineData"], &data)
 			if strings.HasPrefix(data.MimeType, "image/") {
 				return "data:" + data.MimeType + ";base64," + data.Data, true
 			}
@@ -422,7 +424,7 @@ func imageSrc(proto provider.Protocol, kind string, block map[string]json.RawMes
 			var file struct {
 				MimeType string `json:"mimeType"`
 			}
-			if fastjson.Decode(block["fileData"], &file) != nil || file.MimeType == "" || strings.HasPrefix(file.MimeType, "image/") {
+			if fastjson.DecodePart(block["fileData"], &file) != nil || file.MimeType == "" || strings.HasPrefix(file.MimeType, "image/") {
 				return "", true // unknown file types may be images; fail closed
 			}
 		}

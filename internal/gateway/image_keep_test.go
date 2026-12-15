@@ -2,10 +2,10 @@ package gateway
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -196,10 +196,8 @@ func TestKeptImagesGoWithTheirBodies(t *testing.T) {
 	showRequestTextForTest(t)
 	n0, size0 := keptImagesHolding()
 	a, b, c := dsBigPNG(64<<10, "gone-a"), dsBigPNG(64<<10, "gone-b"), dsBigPNG(64<<10, "gone-c")
-	kept := func(im string) bool {
-		picture.Kept.Lock()
-		defer picture.Kept.Unlock()
-		_, ok := picture.Kept.BySum[sha256.Sum256([]byte(im))]
+	kept := func(id int64) bool {
+		_, ok := picture.KeptOf(strconv.FormatInt(id, 10))
 		return ok
 	}
 
@@ -207,7 +205,8 @@ func TestKeptImagesGoWithTheirBodies(t *testing.T) {
 	tr.keepBody(1, provider.Chat, imageBody(a), false)
 	// the conversation goes on: each request sends a again, then b
 	tr.keepBody(2, provider.Chat, imageBody(a, b), false)
-	if !kept(a) || !kept(b) {
+	idA, idB := tr.bodies[0].images[0], tr.bodies[1].images[1]
+	if !kept(idA) || !kept(idB) {
 		t.Fatal("a picture of a kept body isn't kept")
 	}
 	if n, _ := keptImagesHolding(); n != n0+2 {
@@ -225,14 +224,14 @@ func TestKeptImagesGoWithTheirBodies(t *testing.T) {
 	if _, _, ok := tr.keptBodyOf(2); ok {
 		t.Fatal("body 2 still kept")
 	}
-	if !kept(a) {
+	if !kept(idA) {
 		t.Fatal("a went while a reader held it")
 	}
 	done()
-	if kept(a) {
+	if kept(idA) {
 		t.Error("a outlived every body naming it")
 	}
-	if !kept(b) {
+	if !kept(idB) {
 		t.Error("b went while kept bodies name it")
 	}
 
@@ -241,28 +240,29 @@ func TestKeptImagesGoWithTheirBodies(t *testing.T) {
 	if !ok || !strings.Contains(string(arch), picture.Ref) {
 		t.Fatalf("archive: %v %.200s", ok, arch)
 	}
+	idC := lastArchived.images[0]
 	adone()
-	if !kept(c) {
+	if !kept(idC) {
 		t.Fatal("c went with the archived body still last read")
 	}
 	if _, adone, ok = archivedMasked(901, imageBody(b)); !ok {
 		t.Fatal("archive 901 not read")
 	}
 	adone()
-	if kept(c) {
+	if kept(idC) {
 		t.Error("c outlived the archived body naming it")
 	}
 
 	// Show request content off: every body goes, its pictures with it
 	tr.dropBodies()
-	if !kept(b) {
+	if !kept(idB) {
 		t.Fatal("b went while the last archived body names it")
 	}
 	if _, adone, ok = archivedMasked(902, imageBody()); !ok {
 		t.Fatal("archive 902 not read")
 	}
 	adone()
-	if kept(b) {
+	if kept(idB) {
 		t.Error("b kept with no body naming it")
 	}
 	if n, size := keptImagesHolding(); n != n0 || size != size0 {

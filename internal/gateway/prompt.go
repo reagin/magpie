@@ -1030,7 +1030,7 @@ func blocksOfIn(c json.RawMessage, view bool) []rawBlock {
 		}
 		return nil
 	}
-	if trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
+	if trimmed[0] != '[' || (!fastjson.ValidWithin(trimmed) && !fastjson.Valid(trimmed)) {
 		return nil
 	}
 	bs := make([]rawBlock, 0, 2)
@@ -1206,7 +1206,7 @@ func (b *promptBuilder) anthropicToolResultCounts(content json.RawMessage) (toke
 		}
 		return tk, bl, 1, true
 	}
-	if trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
+	if trimmed[0] != '[' || (!fastjson.ValidWithin(trimmed) && !fastjson.Valid(trimmed)) {
 		return 0, 0, 0, false
 	}
 	// Check for any image/document/fold-only block before emitting side effects.
@@ -1277,7 +1277,7 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 		b.chat(tk, PromptPiece{Role: role, Size: bl})
 		return true
 	}
-	if trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
+	if trimmed[0] != '[' || (!fastjson.ValidWithin(trimmed) && !fastjson.Valid(trimmed)) {
 		return false
 	}
 	// Fast validation + emit: abort only before mutating by checking shape only when needed.
@@ -1422,7 +1422,7 @@ func (b *promptBuilder) anthropicAssistantFast(role string, content json.RawMess
 
 func (b *promptBuilder) anthropicUserResultsFast(content json.RawMessage) bool {
 	trimmed := fastjson.Trim(content)
-	if len(trimmed) == 0 || trimmed[0] != '[' || (!fastjson.InHeld(trimmed) && !fastjson.Valid(trimmed)) {
+	if len(trimmed) == 0 || trimmed[0] != '[' || (!fastjson.ValidWithin(trimmed) && !fastjson.Valid(trimmed)) {
 		return false
 	}
 	type resItem struct {
@@ -2096,7 +2096,7 @@ func partsCounted(c json.RawMessage, images bool, parts []partCount) (_ []partCo
 	case c[0] == '"':
 		n, l, ok := tokensAndLenJSONString(c)
 		return append(parts, partCount{n, l}), ok
-	case c[0] != '[' || (!fastjson.InHeld(c) && !fastjson.Valid(c)):
+	case c[0] != '[' || (!fastjson.ValidWithin(c) && !fastjson.Valid(c)):
 		return parts, false
 	}
 	ok = true
@@ -2373,11 +2373,16 @@ func (s *Server) inspectPrompt(tr *Route, from provider.Protocol, body, masked [
 // body as the agent wrote it: a value masked in body has a placeholder
 // of its own on each request, where the session's file has the words.
 func convOf(h http.Header, agent string, plain, body []byte) string {
+	return convOfBy(h, agent, plain, func() string { return conversationID(h, body) })
+}
+
+// convOfBy is convOf with conv the request's conversationID.
+func convOfBy(h http.Header, agent string, plain []byte, conv func() string) string {
 	if sessionOf(h) != "" {
 		return ""
 	}
 	if c := dimConv(agent, plain); c != "" {
 		return c
 	}
-	return conversationID(h, body)
+	return conv()
 }

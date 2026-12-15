@@ -949,6 +949,9 @@ func requestEffort(proto provider.Protocol, body []byte) string {
 // relay may keep when it drops the request's own) is asked at the last
 // of them.
 func outputConfigEffort(body []byte) string {
+	if !hasOutputConfigName(body) {
+		return ""
+	}
 	var v struct {
 		OutputConfig struct {
 			Effort string `json:"effort"`
@@ -973,6 +976,27 @@ func outputConfigEffort(body []byte) string {
 		}
 	}
 	return ""
+}
+
+// hasOutputConfigName screens for all spellings JSON decoding accepts,
+// including escaped letters and underscores. It also allows occurrences in
+// values, leaving scope and duplicate-key handling to the decoder.
+func hasOutputConfigName(body []byte) bool {
+	const name = "output_config"
+	const underscore = len("output")
+	for i := underscore; i+len(name)-underscore <= len(body); {
+		n := bytes.IndexByte(body[i:], '_')
+		if n < 0 {
+			break
+		}
+		i += n
+		start := i - underscore
+		if start+len(name) <= len(body) && bytes.EqualFold(body[start:start+len(name)], []byte(name)) {
+			return true
+		}
+		i++
+	}
+	return fastjson.MayEscapeASCII(body)
 }
 
 // sentEffort is the reasoning a request goes to model at: what it asks

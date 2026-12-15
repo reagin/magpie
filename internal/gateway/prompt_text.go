@@ -470,18 +470,21 @@ func dataImage(u string) string {
 	if !ok || data == "" {
 		return ""
 	}
-	if ref, isRef := strings.CutPrefix(data, picture.Ref); isRef {
-		// a picture a lean body kept apart (picture.Lean)
-		if data, ok = picture.KeptOf(ref); !ok {
-			return ""
-		}
-		u = head + "," + data
-	}
 	switch strings.ToLower(head) {
 	case "data:image/png;base64", "data:image/jpeg;base64", "data:image/jpg;base64",
 		"data:image/gif;base64", "data:image/webp;base64":
 	default:
 		return ""
+	}
+	if ref, isRef := strings.CutPrefix(data, picture.Ref); isRef {
+		var canonical bool
+		if u, canonical, ok = picture.KeptURL(head+",", ref); !ok {
+			return ""
+		}
+		if canonical {
+			return u
+		}
+		data = u[len(head)+1:]
 	}
 	for i := 0; i < len(data); i++ {
 		c := data[i]

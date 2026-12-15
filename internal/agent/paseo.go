@@ -105,7 +105,7 @@ func paseoWrite(path string, on bool) error {
 		}
 	}
 	if len(out) == 0 {
-		if !edit.HasJSON(path, paseoKey) {
+		if _, has := edit.GetJSONRaw(path, paseoKey); !has {
 			return nil
 		}
 		return edit.DelJSON(path, paseoKey)

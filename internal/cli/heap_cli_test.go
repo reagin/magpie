@@ -86,9 +86,7 @@ func TestHeapWritesTheRunningGatewaysProfile(t *testing.T) {
 	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
 		t.Errorf("mode %v", info.Mode())
 	}
-	// and where the memory is, as Settings › About shows it: this
-	// process's footprint and its heap by package
-	for _, want := range []string{"mem.pb.gz", "HeapAlloc", "HeapInuse", "HeapSys", "Sys ", "NumGC", "goroutines", "process", "footprint", "    magpie ", "Go heap"} {
+	for _, want := range []string{"mem.pb.gz", "HeapAlloc", "HeapInuse", "HeapSys", "Sys ", "NumGC", "goroutines", "process"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("printed no %s: %q", want, out)
 		}

@@ -47,13 +47,6 @@ type Method struct {
 // magpie's asking: keyless, or its prompts ask the key.
 func (m Method) NoKey() bool { return m.Keyless || m.KeyAsked }
 
-// TakesAPIKey is whether an "api" method asks the user for an API key
-// (directly or through its prompts, as KeyAsked does), rather than being
-// a keyless public sign-in or an OAuth flow.
-func (m Method) TakesAPIKey() bool {
-	return m.Type == "api" && (!m.Keyless || m.KeyAsked)
-}
-
 // KeyTitle is what an "api" method's key is asked as: its label, as
 // OpenCode's dialog titles it, unless that only says "API key" (or
 // nothing), when it is name's API key.
@@ -286,15 +279,6 @@ type Provider struct {
 	// asking for more accounts at once); 0 for none said. The user's
 	// setting on the provider goes over it.
 	MaxAccounts int `json:"maxAccounts,omitempty"`
-}
-
-// TakesAPIKey is whether any of the provider's sign-in methods takes an
-// API key from the user. A plugin whose methods are all OAuth (e.g.
-// agy-tui, agy-cli) or keyless public access (e.g. OpenCode Zen Free)
-// returns false, even when its callback saves an OpenCode "api" record
-// holding an opaque handle or token instead of a refresh token.
-func (p Provider) TakesAPIKey() bool {
-	return slices.ContainsFunc(p.Methods, Method.TakesAPIKey)
 }
 
 // Option is a switch a plugin declares for its provider (auth.options,
@@ -645,9 +629,6 @@ func ProvidersAsking(ctx context.Context, ids ...string) ([]Provider, error) {
 	args := listingArgs(scope)
 	if userRefresh(ctx) && len(ids) > 0 {
 		args["refresh"] = slices.Compact(slices.Sorted(slices.Values(ids)))
-		if typed := typedOptionsOf(ctx, ids); len(typed) > 0 {
-			args["typed"] = typed
-		}
 		if off, _ := args["off"].([]string); len(off) > 0 {
 			off = slices.DeleteFunc(slices.Clone(off), func(id string) bool { return slices.Contains(ids, id) })
 			if len(off) > 0 {
@@ -683,44 +664,6 @@ type refreshKey struct{}
 // traffic Google bans for would be back.
 func UserRefresh(ctx context.Context) context.Context {
 	return context.WithValue(ctx, refreshKey{}, true)
-}
-
-// typedKey marks a context with the option values the editor's form
-// holds before a Save (WithTypedOptions).
-type typedKey struct{}
-
-// WithTypedOptions is ctx carrying the option values (auth.options) the
-// provider editor's form holds for the plugin provider id (OpenCode's id,
-// as settings' PluginOptions keys it) before a Save. The user's Fetch
-// models of that provider (ProvidersAsking on a UserRefresh) has its
-// models hooks read them in place of the saved ones, so the list follows
-// the switch as the form has it (withtee on X: "Free models only" turned
-// off in the form and fetched still listed the free models alone). They
-// are saved nowhere; every other provider, request and listing reads the
-// saved values.
-func WithTypedOptions(ctx context.Context, id string, opts map[string]bool) context.Context {
-	if id == "" || len(opts) == 0 {
-		return ctx
-	}
-	all := map[string]map[string]bool{}
-	if was, ok := ctx.Value(typedKey{}).(map[string]map[string]bool); ok {
-		maps.Copy(all, was)
-	}
-	all[id] = maps.Clone(opts)
-	return context.WithValue(ctx, typedKey{}, all)
-}
-
-// typedOptionsOf are ctx's typed option values (WithTypedOptions) of the
-// providers in ids.
-func typedOptionsOf(ctx context.Context, ids []string) map[string]map[string]bool {
-	all, _ := ctx.Value(typedKey{}).(map[string]map[string]bool)
-	out := map[string]map[string]bool{}
-	for _, id := range ids {
-		if o := all[id]; len(o) > 0 {
-			out[id] = o
-		}
-	}
-	return out
 }
 
 // userRefresh is whether ctx is the user's own refresh (UserRefresh).
@@ -1296,43 +1239,6 @@ func Settle() {
 	// nor a Bun download, which writes in the test's folder
 	endBunFetches()
 	SetEfficiencyMode(false)
-}
-
-// CachedBySpec returns the last known providers for every plugin in
-// plugins.json, including plugins currently switched off, with sign-ins
-// refreshed from plugin-auth.json and without starting the host.
-func CachedBySpec() map[string][]Provider {
-	checkList()
-	l := list()
-	if len(l.Plugins) == 0 {
-		return nil
-	}
-	provMu.Lock()
-	ps := provCache
-	provMu.Unlock()
-	if ps == nil {
-		ps = savedProviders()
-	}
-	have := map[string]bool{}
-	for _, e := range l.Plugins {
-		have[e.Spec] = true
-	}
-	auth := readAuth()
-	out := map[string][]Provider{}
-	for _, p := range ps {
-		if !have[p.Spec] {
-			continue
-		}
-		p.Accounts = accountsOf(auth, p.ID)
-		p.SignedIn = len(p.Accounts) > 0
-		p.AuthType = ""
-		if p.SignedIn {
-			p.AuthType = p.Accounts[0].Type
-			p.AccountID = p.Accounts[0].AccountID
-		}
-		out[p.Spec] = append(out[p.Spec], p)
-	}
-	return out
 }
 
 // Cached is the plugins' providers as last asked, without starting the
@@ -2054,9 +1960,6 @@ type UsageResets struct {
 	Weekly   int    `json:"weekly"`
 	Team     bool   `json:"team"` // a team plan's, not the person's own
 	Each     []struct {
-		// ID is the vendor's own id of that card, which a use by hand
-		// names; "": the plugin did not say.
-		ID     string `json:"id"`
 		Until  string `json:"until"` // RFC 3339, "": it never runs out
 		Window string `json:"window"`
 	} `json:"each"`
@@ -2094,11 +1997,6 @@ type UsageWindow struct {
 	// window's (a Kiro trial's). Sent with Aside, which a magpie that
 	// doesn't know it goes by (provider.QuotaWindow.Credits).
 	Credits bool `json:"credits"`
-	// Free: what is left in the window was given for nothing (a daily
-	// check-in's credits, a monthly free grant), whatever the account's
-	// plan. A group that spends free quota first counts an account with
-	// any of it left as free (provider.QuotaWindow.Free).
-	Free bool `json:"free"`
 	// Balance is how much is left in Unit, a prepaid wallet's reading,
 	// with no share to tell (#3950); nil when the plugin didn't say.
 	Balance *float64 `json:"balance"`
@@ -2114,7 +2012,7 @@ type UsageWindow struct {
 
 // Checkin is what came of an account's daily check-in, as the plugin's
 // auth.checkin said: Outcome is one of claimed, done, ineligible,
-// inactive, captcha, action_required and failed. Until (RFC 3339, "" when not told) is when
+// inactive, captcha and failed. Until (RFC 3339, "" when not told) is when
 // the vendor's own day turns and the answer stops holding: Qoder's daily
 // credits open at 10:00 UTC+8, not at Beijing midnight.
 type Checkin struct {

@@ -3,7 +3,6 @@ package davsync
 import (
 	"context"
 	"crypto/sha1"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -60,14 +59,6 @@ type githubFixture struct {
 	// commitsBy is each commit's author and committer, as
 	// "API: author | committer", in the order they were made.
 	commitsBy []string
-	// sha256 makes the repository one created with GitHub's "SHA-256"
-	// hash algorithm: every object (blob, tree, commit) is named by 64 hex
-	// digits of SHA-256, and GET /hash-algorithm answers "sha256".
-	sha256 bool
-	// hashAlgorithmStatus, when set, is GET /hash-algorithm's failure
-	// instead of its answer: 404 as a server without the endpoint, 429 a
-	// rate limit.
-	hashAlgorithmStatus int
 }
 
 // fixtureIdent is a commit's author or committer as GitHub's API takes it.
@@ -105,7 +96,7 @@ func (f *githubFixture) head(branch string) string {
 // or another computer's commit set up by a test).
 func (f *githubFixture) advance(branch string) {
 	f.made++
-	sha := f.id(f.made)
+	sha := fmt.Sprintf("%040x", f.made)
 	f.commits[sha] = fixtureCommit{tree: "tree-" + sha, parent: f.heads[branch]}
 	f.heads[branch] = sha
 }
@@ -145,32 +136,6 @@ func githubSHA(b []byte) string {
 	fmt.Fprintf(h, "blob %d\x00", len(b))
 	h.Write(b)
 	return hex.EncodeToString(h.Sum(nil))
-}
-
-// githubSHA256 is a blob's name in a SHA-256 repository, as git computes
-// it (`git hash-object --object-format=sha256`).
-func githubSHA256(b []byte) string {
-	h := sha256.New()
-	fmt.Fprintf(h, "blob %d\x00", len(b))
-	h.Write(b)
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-// sha is the name the fixture's repository gives a blob holding b.
-func (f *githubFixture) sha(b []byte) string {
-	if f.sha256 {
-		return githubSHA256(b)
-	}
-	return githubSHA(b)
-}
-
-// id is the fixture's n-th commit or tree name, as long as the
-// repository's object names are.
-func (f *githubFixture) id(n int) string {
-	if f.sha256 {
-		return fmt.Sprintf("%064x", n)
-	}
-	return fmt.Sprintf("%040x", n)
 }
 
 func newGithubFixture(t *testing.T) *githubFixture {
@@ -213,20 +178,6 @@ func (f *githubFixture) serve(w http.ResponseWriter, r *http.Request) {
 		send(200, map[string]any{"default_branch": f.defaultBranch, "private": !f.public})
 		return
 	}
-	if r.URL.Path == base+"/hash-algorithm" && r.Method == http.MethodGet {
-		if f.hashAlgorithmStatus != 0 {
-			fail(f.hashAlgorithmStatus, http.StatusText(f.hashAlgorithmStatus))
-			return
-		}
-		// GitHub's REST reference: "Returns the hash algorithm used to
-		// store repository objects", hash_algorithm "sha1" or "sha256".
-		algo := "sha1"
-		if f.sha256 {
-			algo = "sha256"
-		}
-		send(200, map[string]string{"hash_algorithm": algo})
-		return
-	}
 	if branch, ok := strings.CutPrefix(r.URL.Path, base+"/git/ref/heads/"); ok {
 		if f.empty {
 			fail(409, "Git Repository is empty.")
@@ -252,7 +203,7 @@ func (f *githubFixture) serve(w http.ResponseWriter, r *http.Request) {
 		// later commit no longer holds too.
 		b, ok := f.blobs[sha]
 		for _, o := range f.objects {
-			if !ok && f.sha(o) == sha {
+			if !ok && githubSHA(o) == sha {
 				b, ok = o, true
 			}
 		}
@@ -280,7 +231,7 @@ func (f *githubFixture) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		b, ok := f.objects[branch+"|"+path]
 		if ok {
-			c := githubContent{Type: "file", SHA: f.sha(b), Size: int64(len(b)), Encoding: "base64", Content: base64.StdEncoding.EncodeToString(b)}
+			c := githubContent{Type: "file", SHA: githubSHA(b), Size: int64(len(b)), Encoding: "base64", Content: base64.StdEncoding.EncodeToString(b)}
 			if len(b) > 1<<20 {
 				c.Encoding, c.Content = "none", ""
 			}
@@ -290,7 +241,7 @@ func (f *githubFixture) serve(w http.ResponseWriter, r *http.Request) {
 		var entries []githubContent
 		for key, b := range f.objects {
 			if name, ok := strings.CutPrefix(key, branch+"|"+path+"/"); ok && !strings.Contains(name, "/") {
-				entries = append(entries, githubContent{Type: "file", Name: name, SHA: f.sha(b), Size: int64(len(b))})
+				entries = append(entries, githubContent{Type: "file", Name: name, SHA: githubSHA(b), Size: int64(len(b))})
 			}
 		}
 		if len(entries) > 0 {
@@ -319,7 +270,7 @@ func (f *githubFixture) serve(w http.ResponseWriter, r *http.Request) {
 		fail(422, "Invalid request.\n\n\"sha\" wasn't supplied.")
 		return
 	}
-	if exists && in.SHA != f.sha(old) || !exists && in.SHA != "" {
+	if exists && in.SHA != githubSHA(old) || !exists && in.SHA != "" {
 		fail(409, "the SHA does not match")
 		return
 	}
@@ -350,7 +301,7 @@ func (f *githubFixture) serve(w http.ResponseWriter, r *http.Request) {
 	if !exists {
 		status = http.StatusCreated
 	}
-	send(status, map[string]any{"content": githubContent{Type: "file", SHA: f.sha(b), Size: int64(len(b))}})
+	send(status, map[string]any{"content": githubContent{Type: "file", SHA: githubSHA(b), Size: int64(len(b))}})
 }
 
 // serveGit answers the Git Data API as GitHub does: blobs, trees on a base
@@ -378,8 +329,8 @@ func (f *githubFixture) serveGit(w http.ResponseWriter, r *http.Request, base st
 			return true
 		}
 		f.biggestBlob = max(f.biggestBlob, len(b))
-		f.blobs[f.sha(b)] = b
-		send(201, map[string]string{"sha": f.sha(b)})
+		f.blobs[githubSHA(b)] = b
+		send(201, map[string]string{"sha": githubSHA(b)})
 	case strings.HasPrefix(rest, "commits/") && r.Method == http.MethodGet:
 		c, ok := f.commits[strings.TrimPrefix(rest, "commits/")]
 		if !ok {
@@ -413,7 +364,7 @@ func (f *githubFixture) serveGit(w http.ResponseWriter, r *http.Request, base st
 			}{e.Path, e.SHA})
 		}
 		f.made++
-		sha := f.id(f.made)
+		sha := fmt.Sprintf("%040x", f.made)
 		f.trees[sha] = t
 		send(201, map[string]string{"sha": sha})
 	case rest == "commits" && r.Method == http.MethodPost:
@@ -429,7 +380,7 @@ func (f *githubFixture) serveGit(w http.ResponseWriter, r *http.Request, base st
 			return true
 		}
 		f.made++
-		sha := f.id(f.made)
+		sha := fmt.Sprintf("%040x", f.made)
 		f.commits[sha] = fixtureCommit{tree: in.Tree, parent: in.Parents[0]}
 		send(201, map[string]string{"sha": sha})
 	case strings.HasPrefix(rest, "refs/heads/") && r.Method == http.MethodPatch:

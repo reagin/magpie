@@ -45,13 +45,11 @@ func Version() string {
 func File(name string) ([]byte, error) { return files.ReadFile("ext/" + name) }
 
 // Write puts the extension in dir, pointed at the gateway at gatewayURL
-// (http://127.0.0.1:3425) and taken there with key ("" for none: a
-// gateway that asks no key of this computer's callers), replacing what an
-// older magpie wrote there.
+// (http://127.0.0.1:3425), replacing what an older magpie wrote there.
 // A file is written only when it changed, so a browser that has the folder
 // loaded sees no change it has to reload for.
-func Write(dir, gatewayURL, key string) error {
-	cfg, err := config(gatewayURL, key)
+func Write(dir, gatewayURL string) error {
+	cfg, err := config(gatewayURL, "")
 	if err != nil {
 		return err
 	}
@@ -101,7 +99,7 @@ const Folder = "Magpie Browser Extension"
 
 // config is the extension's config.js for the gateway at gatewayURL
 // (http://127.0.0.1:3425) and key ("" for none, a gateway on this
-// computer's loopback that asks none).
+// computer's loopback).
 func config(gatewayURL, key string) ([]byte, error) {
 	ws := "ws" + strings.TrimPrefix(strings.TrimRight(gatewayURL, "/"), "http")
 	if !strings.HasPrefix(ws, "ws://") && !strings.HasPrefix(ws, "wss://") {
@@ -145,11 +143,11 @@ func OldDir() string { return filepath.Join(settings.Dir(), "browser-extension")
 // Refresh writes this magpie's extension over every folder an older one
 // was written to, so a browser that reloads it gets this version. A folder
 // never written stays unwritten. It says whether any folder has it.
-func Refresh(gatewayURL, key string) bool {
+func Refresh(gatewayURL string) bool {
 	written := false
 	for _, dir := range []string{Dir(), OldDir()} {
 		if _, err := os.Stat(filepath.Join(dir, "manifest.json")); err == nil {
-			written = Write(dir, gatewayURL, key) == nil || written
+			written = Write(dir, gatewayURL) == nil || written
 		}
 	}
 	return written

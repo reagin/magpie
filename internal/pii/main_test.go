@@ -243,7 +243,8 @@ func fakeInstallAt(t *testing.T, mode string, vulkan bool, d string) string {
 		srv.lastErr, srv.fails, srv.retryAt = nil, 0, time.Time{}
 		srv.mu.Unlock()
 		cache.mu.Lock()
-		cache.reset()
+		cache.ll.Init()
+		clear(cache.m)
 		cache.mu.Unlock()
 		dir, modelSize, idleAfter = was, wasSize, wasIdle
 	})

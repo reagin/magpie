@@ -1040,14 +1040,14 @@ func (t *Totals) addFrom(row Row, price *catalog.Price) {
 			t.Rates = t.Rates.withSpeed(n, w)
 		}
 	}
-	if !r.billable() {
+	if r.Input+r.Output == 0 {
 		return
 	}
-	if !r.pricedBy(price) {
+	if price == nil {
 		t.Unpriced++
 		return
 	}
-	t.Cost += r.costBy(price)
+	t.Cost += r.CostAt(*price)
 }
 
 // LoopErrType is a record's ErrType for a reply magpie ended because the
@@ -1151,8 +1151,8 @@ func (g *Group) addOwn(r Record, price *catalog.Price) {
 		g.Own.Calls++
 	}
 	g.Own.Tokens += r.Input + r.Output
-	if r.pricedBy(price) {
-		g.Own.Cost += r.costBy(price)
+	if price != nil && r.Input+r.Output > 0 {
+		g.Own.Cost += r.CostAt(*price)
 	}
 }
 

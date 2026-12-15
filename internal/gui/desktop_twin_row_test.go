@@ -31,9 +31,7 @@ func TestClaudeMagpieRowsAfterUseClaudeMagpie(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	// the user's own Desktop, signed in with Anthropic: Claude.app installed
-	// (a Mac's Desktop is listed only while it is) and its folder
-	installedApp(t, home, "Claude.app", "com.anthropic.claudefordesktop")
+	// the user's own Desktop, signed in with Anthropic
 	own := filepath.Join(home, "Library", "Application Support", "Claude")
 	os.MkdirAll(own, 0o755)
 	ownCfg := filepath.Join(own, "claude_desktop_config.json")

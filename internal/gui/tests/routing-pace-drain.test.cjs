@@ -144,9 +144,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (await req.getAttribute("aria-pressed") !== "true") await req.click();
         await page.locator(".rt-steps li.why").first().waitFor();
         assert.equal((await page.locator(".rt-steps li.why").first().textContent()).trim(), await say(STORY, { who: "two@example.test" }), `${where}: story`);
-        // one short line, the whole of it its title (Dark_Modest on Discord)
-        assert.equal((await page.locator(".rt-mode").textContent()).trim(), await say("The one whose quota would be lost soonest is used up first, then the next."), `${where}: mode`);
-        assert.equal(await page.locator(".rt-mode").getAttribute("title"), await say(MODE), `${where}: mode's title`);
+        assert.equal((await page.locator(".rt-mode").textContent()).trim(), await say(MODE), `${where}: mode`);
         assert.ok(await fits(page), `${where}: fits`);
         assert.deepEqual(errors, [], where);
         await page.context().close();

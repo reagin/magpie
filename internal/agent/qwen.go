@@ -893,7 +893,7 @@ func qwenIn(at place) *Agent {
 				}
 			}
 		}
-		if edit.HasJSON(path, qwenModelAt) {
+		if _, ok := edit.GetJSON(path, qwenModelAt); ok {
 			if err := edit.DelJSON(path, qwenModelAt); err != nil {
 				return err
 			}

@@ -175,7 +175,7 @@ func Run(args []string) error {
 	if wsl != nil && wsl.Projects != "" {
 		s.projects = wsl.Projects
 	} else if wsl != nil {
-		dir, err := os.MkdirTemp("", "claude-wsl-")
+		dir, err := os.MkdirTemp("", "magpie-claude-wsl-")
 		if err != nil {
 			return fail(err.Error())
 		}
@@ -300,8 +300,7 @@ func childEnv(extra ...string) []string {
 		case k == "CLAUDECODE", k == "CLAUDE_CODE_ENTRYPOINT", k == "CLAUDE_CODE_CHILD_SESSION",
 			k == "CLAUDE_CODE_SESSION_ID", k == "CLAUDE_CODE_SESSION_ATTENDED", k == "CLAUDE_CODE_EXECPATH",
 			k == "CLAUDE_PID", k == "CLAUDE_EFFORT", k == "TERM", k == "COLUMNS", k == "LINES",
-			strings.HasPrefix(k, "CLAUDE_CODE_MESSAGING_"),
-			strings.HasPrefix(strings.ToUpper(k), "MAGPIE_"):
+			strings.HasPrefix(k, "CLAUDE_CODE_MESSAGING_"), k == WSLEnv, k == GuardEnv:
 			continue
 		case slices.ContainsFunc(extra, func(x string) bool { return strings.HasPrefix(x, k+"=") }):
 			continue
@@ -1207,12 +1206,8 @@ func (s *shim) dropImages() {
 }
 
 // imagesPrefix names the folders images are written to, the helper's pid
-// after it. legacyImagesPrefix is the name older releases wrote, still
-// swept by dropLeft.
-const (
-	imagesPrefix       = "claude-images-"
-	legacyImagesPrefix = "magpie-claude-images-"
-)
+// after it.
+const imagesPrefix = "magpie-claude-images-"
 
 // imagesLeft is how long an image or tap folder is left before another
 // helper removes it: one killed, as Windows ends a run, can't remove its
@@ -1223,12 +1218,9 @@ const imagesLeft = time.Hour
 // dropLeft removes the image and tap folders helpers left, made over
 // imagesLeft ago.
 func dropLeft() {
-	var dirs []string
-	for _, prefix := range []string{imagesPrefix, legacyImagesPrefix, tapPrefix, legacyTapPrefix} {
-		m, _ := filepath.Glob(filepath.Join(os.TempDir(), prefix+"*"))
-		dirs = append(dirs, m...)
-	}
-	for _, d := range dirs {
+	m, _ := filepath.Glob(filepath.Join(os.TempDir(), imagesPrefix+"*"))
+	t, _ := filepath.Glob(filepath.Join(os.TempDir(), tapPrefix+"*"))
+	for _, d := range append(m, t...) {
 		if fi, err := os.Stat(d); err == nil && fi.IsDir() && time.Since(fi.ModTime()) > imagesLeft {
 			_ = os.RemoveAll(d)
 		}
@@ -1238,17 +1230,21 @@ func dropLeft() {
 // pasteable is text as a paste can carry it: no escape that would end the
 // paste early, nor other control characters, its lines ended by \n; and
 // not opening with what Claude Code's prompt takes as a command (/) or a
-// shell line (!), a memory (#) or a background task (&).
-func pasteable(text string) string {
+// shell line (!), a memory (#) or a background task (&). busy is for a
+// message sent while a turn is going, which Claude Code queues.
+func pasteable(text string, busy bool) string {
 	text = pasteClean(text)
-	// A line break before it is no hold: Claude Code trims the message it
-	// is given, queued or not, and runs one opening with / as a command
-	// even so (2.1.346: "\n/bug" opened its feedback dialog, and the run
-	// went to -p after 45s). So it is marked as the user's words, as the
-	// bridge marks them after a tool's result, whether or not a turn is
-	// going.
+	// After a line break the prompt takes it as words: a space before it
+	// is trimmed, and a zero-width one taken out of the paste. Claude Code
+	// trims a queued message, though, and runs one opening with / as a
+	// command even so, or drops it: that one is marked as the user's
+	// words, as the bridge marks them after a tool's result.
 	if t := strings.TrimLeft(text, " \t\n"); t != "" && strings.ContainsRune("/!#&", rune(t[0])) {
-		text = userMark + t
+		if busy {
+			text = userMark + t
+		} else {
+			text = "\n" + t
+		}
 	}
 	return text
 }
@@ -1505,7 +1501,7 @@ func typedWait(n int) time.Duration {
 // the prompt after it (2.1.318).
 func (s *shim) send(pieces []piece) error {
 	s.rowsMu.Lock()
-	before := s.rows
+	before, busy := s.rows, s.busy
 	s.said = []heardRow{} // kept from now on (heard), till send returns
 	s.rowsMu.Unlock()
 	defer s.heardAll()
@@ -1531,7 +1527,7 @@ func (s *shim) send(pieces []piece) error {
 			p.text = strings.Map(noFormat, p.text)
 		}
 		if i == 0 {
-			p.text = pasteable(p.text)
+			p.text = pasteable(p.text, busy)
 		} else {
 			p.text = pasteClean(p.text)
 		}
@@ -1945,7 +1941,7 @@ func (s *shim) turnOver() {
 // one, where -p skipped them all.
 func interactiveArgs(pargs []string) []string {
 	var out []string
-	allowed := []string{"mcp__" + MCPServer}
+	allowed := []string{"mcp__magpie"}
 	for i := 0; i < len(pargs); i++ {
 		a := pargs[i]
 		switch a {

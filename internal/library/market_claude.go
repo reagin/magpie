@@ -1,6 +1,7 @@
 package library
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"os"
@@ -33,6 +34,9 @@ var (
 	claudeMarketRepo = "anthropics/claude-plugins-official"
 	claudeMarketURL  = "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json"
 )
+
+//go:embed market_claude.json
+var claudeSnapshot []byte
 
 // ClaudeMarketPlugin is one plugin the market offers.
 type ClaudeMarketPlugin struct {
@@ -85,7 +89,7 @@ func claudeMarketList() ([]ClaudeMarketPlugin, error) {
 	}
 	list, cerr := parseClaudeMarket(readOr(cache))
 	if cerr != nil {
-		list, cerr = parseClaudeMarket(claudeSnapshot())
+		list, cerr = parseClaudeMarket(claudeSnapshot)
 	}
 	if cerr != nil {
 		return nil, errors.Join(err, cerr)

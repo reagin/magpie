@@ -63,14 +63,9 @@ func TestNewToolsListedBeforeTheAnswer(t *testing.T) {
 	}
 
 	send(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
-	initRes := next()["result"].(map[string]any)
-	caps, _ := initRes["capabilities"].(map[string]any)["tools"].(map[string]any)
+	caps, _ := next()["result"].(map[string]any)["capabilities"].(map[string]any)["tools"].(map[string]any)
 	if caps["listChanged"] != true {
 		t.Errorf("tools capability = %v, no listChanged", caps)
-	}
-	info, _ := initRes["serverInfo"].(map[string]any)
-	if info["name"] != "tools" {
-		t.Errorf("serverInfo.name = %v, want tools", info["name"])
 	}
 	send(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ToolSearch","arguments":{"query":"select:WebFetch"},"_meta":{"claudecode/toolUseId":"toolu_1"}}}`)
 	if m := next(); m["method"] != "notifications/tools/list_changed" {

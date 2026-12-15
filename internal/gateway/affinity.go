@@ -133,10 +133,7 @@ type Affinity struct {
 	// "busy" (its plugin says the model is busier than settings.BusyLoad
 	// and one that isn't leads, at a new turn: busyBehind),
 	// "strict" (Stays: Strict, kept whatever it is), "lead" (put with the
-	// key or account its session's main conversation is on: withSession),
-	// "probe" (a group or keys routed Speed first gave its turn to one not
-	// measured lately, at a new turn: probeLead), "measured" (that probe
-	// answered the last turn, and routing puts another first now).
+	// key or account its session's main conversation is on: withSession).
 	Why string `json:"why"`
 	// pin is the account the gone one named by X-Magpie-Account, for the
 	// refusal of a strict group set to refuse it (goneError)
@@ -175,11 +172,6 @@ type stick struct {
 	// on after one that had: a stand-in, given back at a new turn once a
 	// member ahead is ready (backFromStandIn). Kept on disk too
 	stoodIn bool
-	// probed: it answered as a Speed first probe put it first, to be
-	// measured (probeLead), or answered on within that turn: at the next
-	// turn the conversation goes where routing puts first, whatever it
-	// cached ("measured"). Kept on disk too
-	probed bool
 	// pin is the account its member named on another magpie by its own
 	// X-Magpie-Account header when it answered (pinOf): under Stays:
 	// Strict the member pinned to another since is that account gone,
@@ -328,9 +320,6 @@ type savedStick struct {
 	// from a file written before it was kept: such a stick is judged as
 	// it was, by its key alone
 	Pin string `json:"pin,omitempty"`
-	// Probed is its probed, absent from a file written before it was
-	// kept: such a stick was no probe's, kept by its cache as it was
-	Probed bool `json:"probed,omitempty"`
 }
 
 func sticksPath() string { return filepath.Join(filepath.Dir(provider.Path()), "affinity.json") }
@@ -364,7 +353,7 @@ func stickOf(key string) (stick, bool) {
 			continue
 		}
 		sticks.m[k] = stick{rest: v.Rest, who: v.Who, model: v.Model, effort: v.Effort, turn: v.Turn, at: v.At, cacheRead: v.CacheRead, cacheWrite: v.CacheWrite,
-			hour: hourCache{tokens: v.CacheHour, at: v.CacheHourAt}, stoodIn: v.StoodIn, pin: v.Pin, probed: v.Probed}
+			hour: hourCache{tokens: v.CacheHour, at: v.CacheHourAt}, stoodIn: v.StoodIn, pin: v.Pin}
 	}
 	st, ok := sticks.m[key]
 	return st, ok
@@ -471,7 +460,7 @@ func writeSticks(path string, ks []keptStick) error {
 		}
 		w.Write(b)
 		w.WriteByte(':')
-		sv = savedStick{st.rest, st.who, st.model, st.effort, st.turn, st.at, st.cacheRead, st.cacheWrite, st.hour.tokens, st.hour.at, st.stoodIn, st.pin, st.probed}
+		sv = savedStick{st.rest, st.who, st.model, st.effort, st.turn, st.at, st.cacheRead, st.cacheWrite, st.hour.tokens, st.hour.at, st.stoodIn, st.pin}
 		if b, err = value(&sv); err != nil {
 			f.Close()
 			return err
@@ -503,10 +492,9 @@ func turnOf(from provider.Protocol, body []byte) (turn int, within bool) {
 // answer it carries the turn on, and right after the user's own message
 // it leaves that as it was.
 //
-// An image beside the turn's tool results, with no words of the user's,
-// is the result's, as the bridge tells it (match, toolsImages): a client
-// whose tool messages hold text only sends it in a user message after
-// (pi's "Attached image(s) from tool result:").
+// An image beside the turn's tool results is the result's, as the bridge
+// tells it (match): a client whose tool messages hold text only sends it
+// in a user message after (pi's "Attached image(s) from tool result:").
 // It carries the turn on, a turn of the user's own begun none (#5767):
 // counted one, the router re-decided the conversation's account at every
 // image result, and the bridge let the waiting run go under the other
@@ -540,9 +528,9 @@ func turnBegun(req *Request) (turn int, within bool, at turnAt) {
 		case result:
 			within = true
 			results = true
-		case results && toolsImages(m):
-			// a tool's images, with no words but pi's heading, as match
-			// reads them; the user's words, with images or without,
+		case results && withImages(m):
+			// the words beside the images are their caption, as match
+			// reads them; the user's words in a message of no images
 			// begin a turn (saidWithResults)
 			within = true
 		case said:
@@ -615,7 +603,6 @@ func strictKeep(scope, mode string, in http.Header, body, written []byte, cs []c
 		w := pl.left[i]
 		w.Unlisted, w.Capped, w.CapBack = false, 0, nil
 		w.CapAmount, w.CapCount, w.CapUnit = 0, 0, ""
-		w.CapWindow, w.CapOwn, w.CapSpends = "", false, ""
 		pl.left = slices.Delete(slices.Clone(pl.left), i, i+1)
 		back, order = append(back, c), append(order, w)
 	}
@@ -848,12 +835,7 @@ func notAmong(cs, kept []candidate) []candidate {
 // the session's as before, so what is kept of it, and Codex's leadFirst,
 // which reads a lead's stick by its thread id, are as they were.
 func stickKey(scope string, in http.Header, body []byte) string {
-	return stickKeyOf(scope, in, affinityID(in, body))
-}
-
-// stickKeyOf is stickKey of a conversation whose affinityID is id.
-func stickKeyOf(scope string, in http.Header, id string) string {
-	key := scope + "|" + id
+	key := scope + "|" + affinityID(in, body)
 	if sub := subOf(in); sub != "" {
 		key += "|agent:" + sub
 	}
@@ -869,11 +851,7 @@ func stickKeyOf(scope string, in http.Header, id string) string {
 // a routing group, or a provider's keys or accounts, set to In order,
 // whose order the user chose (backToFirst).
 func affine(scope, mode string, rotate, spread, inOrder, hoursOver bool, in http.Header, from provider.Protocol, body, written []byte, cs []candidate, pl planned) ([]candidate, planned, *Affinity, string) {
-	return affineAt(stickKey(scope, in, body), scope, mode, rotate, spread, inOrder, hoursOver, in, from, written, cs, pl)
-}
-
-// affineAt is affine of the conversation stickKey names key.
-func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, in http.Header, from provider.Protocol, written []byte, cs []candidate, pl planned) ([]candidate, planned, *Affinity, string) {
+	key := stickKey(scope, in, body)
 	a := &Affinity{Mode: mode}
 	a.Turn, a.Within = turnOf(from, written)
 	var st stick
@@ -969,7 +947,7 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 		// for it, which the provider can't read, and the whole prompt is
 		// sent afresh to the provider at the next turn all the same
 		a.Why = "main"
-	case !a.Within && inOrder && mode == "" && pl.order[at].PlanPeak == nil && backToFirst(cs, pl.order, at, !strings.HasPrefix(scope, provider.GroupPrefix)) && (strings.HasPrefix(scope, provider.GroupPrefix) || cacheHolds(st, cs[at].p)):
+	case !a.Within && inOrder && mode == "" && backToFirst(cs, pl.order, at, !strings.HasPrefix(scope, provider.GroupPrefix)) && (strings.HasPrefix(scope, provider.GroupPrefix) || cacheHolds(st, cs[at].p)):
 		// a group set to In order tries its members in the order the user
 		// put them in: a conversation that went to a later member while
 		// the first couldn't take it (a 429, a 5xx, a rest) goes back to
@@ -983,10 +961,7 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 		// the user's own, keep it where it is. A provider's own keys or
 		// accounts routed In order do the same (CryptoSarom on X); only
 		// a cache that would keep it is overridden, so one gone cold or
-		// never written is still told as that. One the first is ahead of
-		// only for its plan's peak hours (peak.go) isn't moved off its
-		// cache: sending the whole prompt again to the other plan costs
-		// more than the hours save
+		// never written is still told as that
 		a.Why = "order"
 	case !a.Within && !inOrder && !rotate && mode == "" && st.stoodIn && backFromStandIn(cs, pl.order, at):
 		// a member listed after another, in a group routed Smart or any
@@ -1011,23 +986,6 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 		// Within a turn it stays; Stays: Session and Strict, the user's
 		// own, keep it where it is
 		a.Why = "hours"
-	case !a.Within && !rotate && mode == "" && at > 0 && probeLead(cs[0]) && pl.order[0].Rest == nil:
-		// Speed first gives one request in routes.ProbeEvery of those it
-		// decides to one not measured lately, and a new turn is one: kept
-		// for its cache, an agent's session never had another tried at
-		// all, every request after its first kept for its cache or its
-		// turn (lileo on Discord, twice). The turn goes to the probe's,
-		// sent the conversation afresh; its tool rounds stay on it, and
-		// the next turn goes where routing puts first ("measured").
-		// Within a turn it stays, and the probe's turn goes to the next
-		// request (speedKept); Stays: Session or Strict, the user's own,
-		// keep it where it is
-		a.Why = "probe"
-	case !a.Within && !rotate && mode == "" && at > 0 && st.probed && pl.order[0].Rest == nil && !pl.order[0].Aside:
-		// a probe's turn answered it, so its member is measured now: the
-		// turn after goes where routing puts first by speed, as it would
-		// have gone but for the probe, not kept on the probe's cache
-		a.Why = "measured"
 	case at > 0 && pl.order[at].Known && pl.order[at].Used >= provider.SpentShareOf(cs[at].p.Routing) && !pl.order[at].CreditsFirst:
 		// all but used up, and put behind another: first still — the
 		// one key or account it has (#1016), or every one used up — it
@@ -1054,12 +1012,7 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 	switch a.Why {
 	case "session", "turn", "cache":
 		a.Kept = true
-		if a.Why != "cache" || probedOrder(cs) {
-			// a new turn kept for its cache is a request Speed first
-			// counts, as it may move one ("probe"); a probe's turn that
-			// falls on one kept all the same goes to the next
-			speedKept(cs)
-		}
+		speedKept(cs)
 		if at > 0 {
 			weightedKept(cs[0], cs[at])
 			cs = append(append([]candidate{cs[at]}, cs[:at]...), cs[at+1:]...)
@@ -1524,14 +1477,12 @@ func after(cs []candidate, pl planned, at int) ([]candidate, planned) {
 // building it afresh elsewhere. A reply that reports no usage at all
 // (Input 0) counts as no cache, as it did.
 func answered(key string, c candidate, turn int, u Usage) {
-	answeredStanding(key, c, turn, u, false, false)
+	answeredStanding(key, c, turn, u, false)
 }
 
 // answeredStanding is answered, with whether c stood in for a member
-// listed ahead of its own (standsInFor), and whether the request was
-// within a turn (Affinity.Within), which a probe's mark lasts through.
-func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn, within bool) {
-	probed := probeLead(c)
+// listed ahead of its own (standsInFor).
+func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn bool) {
 	cacheRead, cacheWrite := u.CacheRead, u.CacheWrite
 	if cacheRead == 0 && cacheWrite == 0 {
 		cacheWrite = u.Input
@@ -1545,11 +1496,9 @@ func answeredStanding(key string, c candidate, turn int, u Usage, stoodIn, withi
 		// still: the member it stood in for, back and put behind it
 		// meanwhile by routing, is given it once routing puts it first
 		stoodIn = stoodIn || st.stoodIn
-		// a probe's turn's tool rounds are the probe's still
-		probed = probed || within && st.probed
 	}
 	hour = hour.after(u, now)
-	sticks.m[key] = stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, probed: probed, pin: pinOf(c.p)}
+	sticks.m[key] = stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, pin: pinOf(c.p)}
 	delete(sticks.opening, key)
 	if len(sticks.m) > 4096 {
 		for k, st := range sticks.m {
@@ -1606,10 +1555,7 @@ func unanswered(key string, c candidate) {
 // where the #3392 shaping (xaiBody's) never runs because the relay's
 // host isn't api.x.ai. Azure's next resource also says an item was created
 // under a different Azure OpenAI resource; masking may replace Azure with ***.
-// OpenAI-compatible Responses relays also reject foreign reasoning with
-// "invalid encrypted reasoning" (#10206) or "encrypted reasoning was created
-// for a different account or provider" (#10212).
-var foreignReasoning = lazyre.New(`(?i)invalid_encrypted_content|invalid[ _]encrypted[ _](summary|content|reasoning)|encrypted[ _]content.{0,80}could not be (verified|decrypted)|could not (decrypt|verify).{0,40}encrypted[ _]content|encrypted[ _]reasoning.{0,80}created[ _]for[ _]a[ _]different[ _](account|provider|organization)|could not (decode|decrypt).{0,20}compaction[ _]blob|requested[ _]item.{0,80}created[ _]under[ _]a[ _]different[ _](azure|\*\*\*)[ _]openai[ _]resource`)
+var foreignReasoning = lazyre.New(`(?i)invalid_encrypted_content|invalid[ _]encrypted[ _](summary|content)|encrypted[ _]content.{0,80}could not be (verified|decrypted)|could not (decrypt|verify).{0,40}encrypted[ _]content|could not (decode|decrypt).{0,20}compaction[ _]blob|requested[ _]item.{0,80}created[ _]under[ _]a[ _]different[ _](azure|\*\*\*)[ _]openai[ _]resource`)
 
 // refusedSeals remembers, per conversation and the key or account that
 // refused it, what another one sealed: its reasoning, and the sealed copy
@@ -2122,7 +2068,7 @@ func withoutKinds(body []byte, kinds ...string) ([]byte, bool) {
 // first sealed; a moment's wait costs far less. Strict needs none of it:
 // its one is the last left, asked again as the last one is.
 func keptAgain(aff *Affinity, c candidate, hw *holdWriter, asked bool) (time.Duration, bool) {
-	if asked || aff == nil || !aff.Kept || aff.Why == "strict" || c.rest != aff.Last || c.p.RetryInPlaceOff {
+	if asked || aff == nil || !aff.Kept || aff.Why == "strict" || c.rest != aff.Last {
 		return 0, false
 	}
 	if !hw.failed() || hw.turnedAway || hw.refused || hw.code() == http.StatusTooManyRequests || !busy(hw.code(), hw.errBody()) {

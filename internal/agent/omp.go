@@ -633,7 +633,8 @@ func ompAt(at place, dir string, entry func() ompProviderEntry) *Agent {
 		}), append(ompAdvisorFields(path), protocolField(at, protocol, pick("models"), func() (string, bool) {
 			models := pick("models")
 			v, _ := edit.GetYAML(models, "providers."+magpieID+".api")
-			return v, edit.HasYAML(models, "providers."+magpieID)
+			_, has := edit.GetYAMLText(models, "providers."+magpieID)
+			return v, has
 		}, writeMagpie, func() bool { return false }))...),
 	}
 }

@@ -71,14 +71,10 @@ func TestMistralResponsesBase(t *testing.T) {
 			t.Errorf("%s key: a socket turned on is used", c.key)
 		}
 	}
-	// another vendor's key provider is as it was: a relay takes the
-	// socket once ticked (unset it is HTTP, #10309), OpenAI's own by default
+	// another vendor's key provider is as it was
 	o := Provider{ID: "o", Key: "studio", Responses: "https://relay.example/v1"}
-	if !o.TakesSocket() || !o.CarriesCompaction() {
-		t.Errorf("another relay: socket %v, compaction %v", o.TakesSocket(), o.CarriesCompaction())
-	}
-	if oa := (Provider{ID: "oa", Key: "studio", Responses: "https://api.openai.com/v1"}); !oa.SocketByDefault() {
-		t.Error("OpenAI's own API: no socket by default")
+	if !o.SocketByDefault() || !o.CarriesCompaction() {
+		t.Errorf("another relay: socket %v, compaction %v", o.SocketByDefault(), o.CarriesCompaction())
 	}
 }
 

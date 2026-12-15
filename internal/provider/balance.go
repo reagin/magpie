@@ -130,9 +130,8 @@ func balancePathOf(p Provider) string {
 		return "$data.balance"
 	case path == sub2APIKeyUsage:
 		// a sub2api panel's query for a key, asked with the key alone:
-		// what is left, in dollars, the wallet's or the key's own quota;
-		// a subscription plan's "remaining" is no balance, and its
-		// windows are read instead (readSub2APIPlan)
+		// what is left, in dollars, whether the wallet's, the key's own
+		// quota or its plan's
 		return "$remaining"
 	case strings.HasSuffix(path, creditGrants):
 		// OpenAI's old credit query, which relays still answer: dollars
@@ -166,80 +165,29 @@ const (
 // GetTokenUsage), in the same units.
 const newAPIUserQuotaPath = "$data.user_quota.total_available / 500000"
 
-// newAPIUserSumPath is the account's quota with its plan's beside it,
-// where a relay tells both to the key: CoreCode's user_quota carries
-// subscription_available, what its plan has left, beside total_available,
-// the wallet, and its dashboard's 余额 is the two together, as is the
-// balance.path its "添加到 Magpie" gives (HuAustin, #9603). new-api itself
-// sends no such field (controller/token.go's GetTokenUsage tells
-// total_available and total_used), so a relay that doesn't is read as
-// before. It is written as the relay writes it, a "$" before each path,
-// since the editor's "Found by magpie" line and Use and `magpie provider`
-// show it, and one copied from there to another relay should read as that
-// relay's own snippet does.
-const newAPIUserSumPath = "($data.user_quota.total_available + $data.user_quota.subscription_available) / 500000"
-
-// newAPIUserSubPath is the plan's alone, where the reply tells no wallet.
-const newAPIUserSubPath = "$data.user_quota.subscription_available / 500000"
-
 // newAPIKeyField is the field of new-api's key query read for the reply
 // b, and whether it is the account's. A key with a quota of its own is
 // told what is left of it (data.total_available). An unlimited key has
 // none to tell: new-api keeps counting its remain_quota down past 0 and
 // never holds it there (model/token.go), so it was shown as a balance of
 // $0 or less. The account's is read in its place when the relay tells it
-// (data.user_quota), with its plan's added where the relay tells that too
-// (newAPIUserSumPath), else the key is said to tell no balance. A field
-// that is null, or a string that is no number, counts as not told.
+// (data.user_quota), else the key is said to tell no balance.
 func newAPIKeyField(b []byte) (string, bool, error) {
 	var r struct {
 		Data struct {
 			Unlimited bool `json:"unlimited_quota"`
 			UserQuota *struct {
-				Available    any `json:"total_available"`
-				Subscription any `json:"subscription_available"`
+				Available *float64 `json:"total_available"`
 			} `json:"user_quota"`
 		} `json:"data"`
 	}
 	if json.Unmarshal(b, &r) != nil || !r.Data.Unlimited {
 		return newAPIKeyPath, false, nil
 	}
-	if q := r.Data.UserQuota; q != nil {
-		_, wallet := number(q.Available)
-		_, plan := number(q.Subscription)
-		switch {
-		case wallet && plan:
-			return newAPIUserSumPath, true, nil
-		case wallet:
-			return newAPIUserQuotaPath, true, nil
-		case plan:
-			return newAPIUserSubPath, true, nil
-		}
+	if r.Data.UserQuota != nil && r.Data.UserQuota.Available != nil {
+		return newAPIUserQuotaPath, true, nil
 	}
 	return "", false, errNewAPIUnlimitedKey
-}
-
-// newAPIFieldsRead is the field newAPIKeyField chose at a key's last read
-// of new-api's key query, by the query and the key (hashed), so what the
-// editor and `magpie provider` name as the field is the one the amount was
-// read from (#9603: they said data.total_available, the key's own -$4.28,
-// while the account's was shown, and the editor's Use put that in).
-var newAPIFieldsRead sync.Map
-
-func newAPIFieldKey(p Provider) string {
-	return keyTag("field", strings.TrimSpace(p.BalanceURL)+" "+p.Key)
-}
-
-// balanceFieldRead is field, or the field last read in its place for p's
-// new-api key query with no field of the user's.
-func balanceFieldRead(p Provider, field string) string {
-	if strings.TrimSpace(p.BalancePath) != "" || balanceURLPath(p.BalanceURL) != newAPIKeyUsage {
-		return field
-	}
-	if f, ok := newAPIFieldsRead.Load(newAPIFieldKey(p)); ok {
-		return f.(string)
-	}
-	return field
 }
 
 // errNewAPIUnlimitedKey is an unlimited new-api key whose relay keeps the
@@ -301,7 +249,7 @@ func BalanceQuery(p Provider) (balanceURL, field string) {
 	if u := probedBalanceURL(p); u != "" {
 		// a relay added by hand, its query found (balance_probe.go)
 		p.BalanceURL = u
-		return u, balanceFieldRead(p, balancePathOf(p))
+		return u, balancePathOf(p)
 	}
 	return p.BalanceURL, p.BalancePath
 }
@@ -1221,9 +1169,6 @@ func readBalanceOne(b []byte, path string) (string, *float64, error) {
 	if math.IsInf(n, 0) || math.IsNaN(n) {
 		return "", nil, fmt.Errorf("the balance path divides by nothing")
 	}
-	if sign == "" && e.dollar {
-		sign = "$"
-	}
 	return balanceAmount(sign, n, percent), balanceShare(n, percent), nil
 }
 
@@ -1265,9 +1210,6 @@ func readBalanceNumber(b []byte, path string) (n float64, sign string, percent b
 	}
 	if math.IsInf(n, 0) || math.IsNaN(n) {
 		return 0, sign, percent, fmt.Errorf("%q divides by nothing", path)
-	}
-	if sign == "" && e.dollar {
-		sign = "$"
 	}
 	return n, sign, percent, nil
 }
@@ -1381,11 +1323,6 @@ type balanceExpr struct {
 	src   string
 	i     int
 	reply any
-	// dollar: a path in the sum was written with "$" before it, as
-	// "($data.a + $data.b) / 500000", the form a relay hands out for a sum
-	// (CoreCode's "添加到 Magpie", #9603): the path is read without it, and
-	// the amount gets the sign, as "$data.a / 500000" does
-	dollar bool
 }
 
 // balanceVal is a number, or several (many) when a path went through a
@@ -1588,9 +1525,6 @@ func (e *balanceExpr) unary() (balanceVal, error) {
 	}
 	path := e.src[e.i:j]
 	e.i = j
-	if rest, ok := strings.CutPrefix(path, "$"); ok && rest != "" {
-		path, e.dollar = rest, true
-	}
 	if f, ok := balanceFuncs[path]; ok && e.i < len(e.src) && e.src[e.i] == '(' {
 		e.i++
 		v, err := e.closed(e.sum())
@@ -1874,9 +1808,8 @@ func balanceWithAll(ctx context.Context, p Provider) (amount string, split []Bal
 		// balance to ask, as with no Balance URL
 		return "", nil, false, nil, nil
 	}
-	// a quota group is its own window, not what the key has left, and
-	// a plan with no limit (a sub2api one's) has no amount left
-	ws = slices.DeleteFunc(ws, func(w QuotaWindow) bool { return w.Group || w.Unlimited })
+	// a quota group is its own window, not what the key has left
+	ws = slices.DeleteFunc(ws, func(w QuotaWindow) bool { return w.Group })
 	if err == nil && amount == "" && len(ws) > 0 {
 		left := ws[0].Limit - ws[0].Amount
 		for _, w := range ws[1:] {
@@ -1894,19 +1827,11 @@ func balanceWithAll(ctx context.Context, p Provider) (amount string, split []Bal
 // limits, readSub2APIKeyLimits), and whether what it tells is the
 // account's, the same to each of its keys (wide, balanceAccountWide).
 func balanceRead(ctx context.Context, p Provider) (amount string, parts, split []BalancePart, ws []QuotaWindow, wide, ok bool, err error) {
-	return balanceReadSeen(ctx, p, nil)
-}
-
-// balanceReadSeen is balanceRead, telling seen (when not nil) what was
-// asked and told: a card's plan (KeyBalances).
-func balanceReadSeen(ctx context.Context, p Provider, seen *balanceSeen) (amount string, parts, split []BalancePart, ws []QuotaWindow, wide, ok bool, err error) {
 	if !hasQuotaGroups(p) {
-		return balanceReadMain(ctx, p, seen)
+		return balanceReadMain(ctx, p, nil)
 	}
-	if seen == nil {
-		seen = &balanceSeen{}
-	}
-	amount, parts, split, ws, wide, ok, err = balanceReadMain(ctx, p, seen)
+	var seen balanceSeen
+	amount, parts, split, ws, wide, ok, err = balanceReadMain(ctx, p, &seen)
 	if err != nil && !errors.Is(err, errNoBalance) {
 		// the query failing says nothing of what its groups hold
 		return amount, parts, split, ws, wide, ok, err
@@ -1915,7 +1840,7 @@ func balanceReadSeen(ctx context.Context, p Provider, seen *balanceSeen) (amount
 		// no balance here, still the groups the user named
 		amount, parts, split, ws, wide, err = "", nil, nil, nil, false, nil
 	}
-	gs, err := readQuotaGroups(ctx, p, *seen)
+	gs, err := readQuotaGroups(ctx, p, seen)
 	if err != nil {
 		return "", nil, nil, nil, false, true, err
 	}
@@ -1929,9 +1854,6 @@ type balanceSeen struct {
 	src  balanceSource
 	body []byte
 	set  bool
-	// plan is a sub2api key's subscription plan, when its reply told
-	// one (readSub2APIPlan), for its card's plan and end
-	plan *sub2APIPlan
 }
 
 // balanceReadMain is balanceRead without the quota groups, telling seen
@@ -1992,31 +1914,14 @@ func balanceReadMain(ctx context.Context, p Provider, seen *balanceSeen) (amount
 	if p.BalanceURL != "" {
 		if sub2APIKeyLimits(p) {
 			ws, _ = readSub2APIKeyLimits(b)
-			if plan, isPlan, err := readSub2APIPlan(b, time.Now()); isPlan {
-				// a key on a subscription plan: the plan's windows are
-				// what it has left, and its "remaining" no balance; a
-				// field the user wrote is read beside them
-				if seen != nil {
-					seen.plan = &plan
-				}
-				if sub2APIPlanField(p.BalancePath) {
-					if err != nil {
-						return "", nil, nil, nil, false, true, err
-					}
-					return "", nil, nil, plan.ws, balanceAccountWide(p, src, b), true, nil
-				}
-				ws = plan.ws
-			}
 		}
 		path, ownWide := balancePathOf(p), false
 		if strings.TrimSpace(p.BalancePath) == "" && balanceURLPath(p.BalanceURL) == newAPIKeyUsage {
 			// new-api's key query, as the key is: its own quota, or the
 			// account's where the key has none of its own
 			if path, ownWide, err = newAPIKeyField(b); err != nil {
-				newAPIFieldsRead.Delete(newAPIFieldKey(p))
 				return "", nil, nil, nil, false, true, err
 			}
-			newAPIFieldsRead.Store(newAPIFieldKey(p), path)
 		}
 		// the field the user wrote: its amounts each apart, as well
 		if parts, err = readBalanceParts(b, path); err != nil {
@@ -2393,13 +2298,7 @@ func KeyBalances(ctx context.Context) []SubscriptionQuota {
 			if j.account {
 				j.p = keyAccountQuery(ctx, j.p)
 			}
-			var seen balanceSeen
-			amount, parts, split, ws, wide, _, err := balanceReadSeen(ctx, j.p, &seen)
-			if seen.plan != nil {
-				// a sub2api key's subscription: its name and end in the
-				// card's head, as a plan card has them
-				q.Plan, q.Until = seen.plan.name, seen.plan.until
-			}
+			amount, parts, split, ws, wide, _, err := balanceRead(ctx, j.p)
 			if errors.Is(err, errNoBalance) {
 				// a reply with no balance for this key, or a relay where
 				// none was found: the balance typed for it, else no card
@@ -2470,7 +2369,7 @@ func KeyBalances(ctx context.Context) []SubscriptionQuota {
 		} else {
 			for i := range out {
 				for _, k := range c.data {
-					if sameCard(k, out[i]) {
+					if k.Provider == out[i].Provider && strings.EqualFold(k.User, out[i].User) {
 						out[i].SharedBalance = k.SharedBalance
 					}
 				}

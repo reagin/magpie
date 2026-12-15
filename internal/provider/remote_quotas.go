@@ -186,7 +186,7 @@ func CachedCards(now time.Time) []SubscriptionQuota {
 	plans, balances = withKeyNames(plans), withKeyNames(balances)
 	plans, balances = withKeyReadings(plans, ps, "plan"), withKeyReadings(balances, ps, "balance")
 	plans, subs = seatCards(plans, subs)
-	subs = withSignInEnds(WithImageLane(withAccountNames(subs), now), now)
+	subs = WithImageLane(withAccountNames(subs), now)
 	out := []SubscriptionQuota{}
 	for _, g := range []struct {
 		kind string
@@ -524,10 +524,6 @@ func RemoteQuotaHistories(ctx context.Context, days string) []QuotaHistory {
 			}
 			for j := range hs {
 				hs[j].Provider = p.ID + "/" + hs[j].Provider
-				// a magpie older than withoutBlips keeps them
-				for l := range hs[j].Lines {
-					hs[j].Lines[l].Points = withoutBlips(hs[j].Lines[l].Points)
-				}
 			}
 			got[i] = hs
 		}()
@@ -636,7 +632,7 @@ func remoteBodyTagged(ctx context.Context, p Provider, method, path string, wait
 	p.signRemote(req, p.Key)
 	res, err := p.Do(http.DefaultClient, req)
 	if err != nil {
-		return nil, "", fmt.Errorf("%s %s: %w", errRemoteUnreachable, remoteName(p), WithRemoteReachHint(p, err))
+		return nil, "", fmt.Errorf("%s %s: %w", errRemoteUnreachable, remoteName(p), err)
 	}
 	defer res.Body.Close()
 	if tag != "" && res.StatusCode == http.StatusNotModified {

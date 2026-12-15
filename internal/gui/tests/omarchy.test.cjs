@@ -11,7 +11,6 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { reach } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 
@@ -129,13 +128,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const segs = page.locator("#barIconSegs .opt");
         assert.deepEqual(await segs.allTextContents(), [off, on]);
         assert.equal(await segs.nth(0).evaluate((b) => b.classList.contains("on")), true, "off to start");
-        // The bar control sits some 750px down Settings in this short
-        // window, and one fixed 260px wheel left it below the view's foot
-        // (#6027). Wheel until each button is wholly in sight and clear of
-        // the Scroll to top capsule, which shows at the view's lower right
-        // once it is scrolled that far.
-        await reach(page, segs.nth(1));
-        await reach(page, segs.nth(0));
+        // Font preferences add rows above the bar control. Bring it into
+        // this short window with a reader's wheel before testing a click.
+        await page.locator("#view-settings").hover();
+        await page.mouse.wheel(0, 260);
+        await page.waitForFunction(() => {
+          const r = document.querySelector("#barIconSegs").getBoundingClientRect();
+          const v = document.querySelector("#view-settings").getBoundingClientRect();
+          return r.top >= v.top && r.bottom <= v.bottom;
+        });
         const before = await view(page);
         await segs.nth(1).click();
         await page.locator("#barIconSegs .opt.on", { hasText: on }).waitFor();

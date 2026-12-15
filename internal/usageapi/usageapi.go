@@ -23,23 +23,18 @@ import (
 // Client is an agent as the usage JSON names it.
 type Client struct{ ID, Name, Icon string }
 
-// Clients are the agents magpie knows, for their names and logos, then
-// the clients the user named (settings.ClientLooks): set by the GUI
-// (internal/agent imports the gateway, which imports this). Unset, an
-// agent is named by its id.
+// Clients are the agents magpie knows, for their names and logos: set by
+// the GUI (internal/agent imports the gateway, which imports this). Unset,
+// an agent is named by its id.
 var Clients func() []Client
 
-// clients are Clients by id. The first of an id is kept, so a name the
-// user gave never stands over an agent magpie knows.
 func clients() map[string]*Named {
 	out := map[string]*Named{}
 	if Clients == nil {
 		return out
 	}
 	for _, c := range Clients() {
-		if out[c.ID] == nil {
-			out[c.ID] = &Named{ID: c.ID, Name: c.Name, Icon: c.Icon}
-		}
+		out[c.ID] = &Named{ID: c.ID, Name: c.Name, Icon: c.Icon}
 	}
 	return out
 }
@@ -102,12 +97,6 @@ func Page(p usage.Period) Usage { return PageIn(p, nil) }
 // reader's (ZoneOf); nil is this computer's.
 func PageIn(p usage.Period, zone *time.Location) Usage {
 	return stateOf(pageSummary(p, zone))
-}
-
-// PageAllIn is PageIn with this computer's local agent session calls (not
-// through magpie) merged in, matching the Requests tab's scope.
-func PageAllIn(p usage.Period, zone *time.Location) Usage {
-	return stateOf(pageSummaryWith(p, zone, true))
 }
 
 // ZoneOf is the reader's time zone, which the Usage page names in ?tz= (its
@@ -570,7 +559,6 @@ func ledgerOf(p usage.Period, f usage.Filter, offset int, l usage.RequestPage) L
 	}
 	// what each is of: the rows of the filter, or, for the dimension the
 	// filter has picked, of the rows without that pick
-	upstreams := provider.ShownUpstreams()
 	sharesJSON := func(by map[string][]usage.Share) map[string][]Share {
 		out := map[string][]Share{}
 		for _, d := range usage.Dimensions {
@@ -593,9 +581,6 @@ func ledgerOf(p usage.Period, f usage.Filter, offset int, l usage.RequestPage) L
 					prov, model, _ := strings.Cut(s.ID, "/")
 					a := which(prov)
 					ls.Name, ls.Icon = models.or(prov, model)+" · "+a.Name, a.Icon
-					if up := upstreams[s.ID]; up != "" {
-						ls.Name += " › " + up
-					}
 				case "callerKey":
 					// the key's own name, as the key filter says it; the
 					// GUI translates the name of the calls with none

@@ -82,24 +82,22 @@ func readLive(provider string) (liveFile, error) {
 		f.key = liveKey(b, f.Since != nil)
 		// a list saved before Unique was: each model once from its first
 		// read, not from its next fetch
-		f.Models = fitted(Unique(f.Models))
+		f.Models = Unique(f.Models)
 		mendKinds(f.Models, f.Base)
 		for b, side := range f.Sides {
-			f.Sides[b] = fitted(Unique(side))
+			f.Sides[b] = Unique(side)
 			mendKinds(f.Sides[b], f.Base)
 		}
 		f.chat = chatOf(f.Models)
-		f.drawers = keptWhere(f.Models, func(m *Model) bool { return m.Draws })
-		// each id's models are its place in chat, not a copy of it: the
-		// copies were a third model list held for every list read
-		f.byID = make(map[string][]Model, len(f.chat))
-		for i := range f.chat {
-			id := f.chat[i].ID
-			if had, ok := f.byID[id]; ok {
-				f.byID[id] = append(had, f.chat[i])
-				continue
+		for _, m := range f.Models {
+			if m.Draws {
+				f.drawers = append(f.drawers, m)
 			}
-			f.byID[id] = f.chat[i : i+1 : i+1]
+		}
+		f.drawers = slices.Clip(f.drawers)
+		f.byID = map[string][]Model{}
+		for _, m := range f.chat {
+			f.byID[m.ID] = append(f.byID[m.ID], m)
 		}
 		return f, nil
 	})
@@ -196,16 +194,6 @@ func LiveByIDShared(provider, model string) []Model {
 		return nil
 	}
 	return slices.Clip(f.byID[model])
-}
-
-// LiveByIDs is LiveByIDShared for many models of one provider: its list
-// read once, not for each model asked about. Only for reading.
-func LiveByIDs(provider string) map[string][]Model {
-	f, err := readLive(provider)
-	if err != nil {
-		return nil
-	}
-	return f.byID
 }
 
 // LiveListed is whether Live lists any model, without the list copied.
@@ -358,41 +346,7 @@ func chatOf(ms []Model) []Model {
 	if !slices.ContainsFunc(ms, func(m Model) bool { return m.Draws || m.Films || m.Serves != "" }) {
 		return slices.Clip(ms)
 	}
-	return keptWhere(ms, func(m *Model) bool { return !m.Draws && !m.Films && m.Serves == "" })
-}
-
-// keptWhere is the models of ms that keep says to, in a slice of just
-// their number: Chat's room for every model of the list, and an append's
-// doubling, were kept with each list read for as long as it was.
-func keptWhere(ms []Model, keep func(*Model) bool) []Model {
-	n := 0
-	for i := range ms {
-		if keep(&ms[i]) {
-			n++
-		}
-	}
-	if n == 0 {
-		return nil
-	}
-	out := make([]Model, 0, n)
-	for i := range ms {
-		if keep(&ms[i]) {
-			out = append(out, ms[i])
-		}
-	}
-	return out
-}
-
-// fitted is ms in a slice of just its length: what json.Unmarshal leaves
-// is grown by doubling, up to twice the list, and a read list is kept
-// until its file changes.
-func fitted(ms []Model) []Model {
-	if cap(ms)-len(ms) <= len(ms)/16 {
-		return slices.Clip(ms)
-	}
-	out := make([]Model, len(ms))
-	copy(out, ms)
-	return out
+	return slices.Clip(Chat(ms))
 }
 
 // Unique is ms with each model id once (#6582: some APIs list a model
@@ -529,35 +483,6 @@ func LiveNewest(provider string) time.Time {
 		}
 	}
 	return newest
-}
-
-// LiveRecent is which models of provider's list were first in it within d
-// before now, other than those of its first save: models its vendor
-// listed lately, which the editor marks new where it has no record yet of
-// what the user has seen there (canlee886 on X: a model a background
-// fetch brought sat unseen under Picked only). A list saved before each
-// model's time was kept has none.
-func LiveRecent(provider string, d time.Duration, now time.Time) map[string]bool {
-	f, err := readLive(provider)
-	if err != nil || len(f.Since) == 0 {
-		return nil
-	}
-	first := now
-	for _, t := range f.Since {
-		if t.Before(first) {
-			first = t
-		}
-	}
-	var out map[string]bool
-	for id, t := range f.Since {
-		if t.After(first) && now.Sub(t) < d {
-			if out == nil {
-				out = map[string]bool{}
-			}
-			out[id] = true
-		}
-	}
-	return out
 }
 
 // SaveLiveSides is SaveLive, keeping what each endpoint answered with beside
@@ -1131,8 +1056,7 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 		// Another magpie's list is already what its user exposed. Keep
 		// its retrieval models too; a vendor's general list still leaves
 		// out models agents can't chat with.
-		modelType, _ := r.Type.(string)
-		decision := r.Kind == "decision" || strings.EqualFold(modelType, "decision")
+		decision := r.Kind == "decision" || strings.EqualFold(r.Type, "decision")
 		ins, outs := Kinds(r.Modalities.Input), Kinds(r.Modalities.Output)
 		if ins == nil && outs == nil {
 			// Volcengine Ark's names: {"input_modalities": […],
@@ -1201,14 +1125,14 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 				drawer, films, serves = false, false, r.Kind
 			}
 		}
-		switch strings.ToLower(modelType) {
+		switch strings.ToLower(r.Type) {
 		case "embedding", "embeddings":
 			drawer, films, serves = false, false, ServesEmbedding
 		case "rerank", "reranking":
 			drawer, films, serves = false, false, ServesRerank
 		}
 		if together {
-			switch modelType {
+			switch r.Type {
 			case "moderation":
 				continue
 			case "image":
@@ -1225,7 +1149,7 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 			if strings.HasSuffix(id, "-batch") {
 				continue
 			}
-			switch modelType {
+			switch r.Type {
 			case "evaluation":
 				decision, drawer, films, serves = true, false, false, ""
 			case "realtime":
@@ -1454,9 +1378,8 @@ type liveModel struct {
 	// what Vercel's AI Gateway says a model is: "language", "image",
 	// "video", "embedding", "reranking", "speech", "transcription",
 	// "realtime" or "evaluation" (read for its list alone; Anthropic's
-	// rows say "model"). any, as a vendor's non-string value (e.g. a
-	// numeric enum, #10273) mustn't lose the whole list
-	Type any `json:"type"`
+	// rows say "model")
+	Type string `json:"type"`
 	// a Codex catalog entry's (CodexEntry): its id, its window and the
 	// most it may be raised to, and what it takes. any, as an odd value
 	// mustn't lose the whole list
@@ -1713,7 +1636,7 @@ func Decorate(live []Model, known []Model) []Model {
 		}
 		out = append(out, m)
 	}
-	fillNames(out, fallback, false)
+	fillNames(out, fallback)
 	return out
 }
 

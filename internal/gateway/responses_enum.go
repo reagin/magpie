@@ -76,16 +76,19 @@ var responsesEnum = map[string]struct{}{
 // events and reads its limits from them, so its own request still gets every
 // event as it came.
 type responsesEnumTidy struct {
-	buf stageBuf
+	buf []byte
 }
 
 func (t *responsesEnumTidy) write(b []byte) []byte {
-	t.buf.add(b)
-	return tidyEvents(&t.buf, t.event)
+	t.buf = append(t.buf, b...)
+	out, rest := tidyEvents(t.buf, t.event)
+	t.buf = rest
+	return out
 }
 
 func (t *responsesEnumTidy) flush() []byte {
-	b := t.buf.take()
+	b := t.buf
+	t.buf = nil
 	return b
 }
 

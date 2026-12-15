@@ -331,7 +331,7 @@ func TestClaudeClientCachePrefixRestart(t *testing.T) {
 				var run *subscriptionRun
 				for _, r := range b.idle {
 					run = r
-					b.shelve(r, false)
+					b.shelve(r)
 					delete(b.idle, r.idleKey)
 					r.idleKey = ""
 					break

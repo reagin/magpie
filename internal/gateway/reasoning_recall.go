@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -35,9 +34,7 @@ import (
 // recallEntries and recallBytes, and is read back only by the client
 // that was given it: the same key and the same agent (recallScopeOf).
 // It goes nowhere but the upstream route the next request takes, which
-// is where the client's own copy would have gone. A Messages upstream's
-// thinking is remembered and given back the same way
-// (reasoning_recall_messages.go).
+// is where the client's own copy would have gone.
 
 const (
 	recallTTL     = 6 * time.Hour
@@ -55,13 +52,9 @@ type recallCall struct{ id, name string }
 type recallEntry struct {
 	scope string
 	think string
-	// a Messages reply's: its thinking's signature, the provider that
-	// gave it, and what callInput made of each call's input
-	sig, from string
-	ins       []string
-	calls     []recallCall
-	at        time.Time
-	el        *list.Element
+	calls []recallCall
+	at    time.Time
+	el    *list.Element
 }
 
 // reasoningRecall is the remembered reasoning of the gateway's replies
@@ -92,12 +85,7 @@ func (rr *reasoningRecall) has(scope string) bool {
 }
 
 func (rr *reasoningRecall) remember(scope, think string, calls []recallCall) {
-	rr.keep(scope, recallEntry{think: think, calls: calls})
-}
-
-// keep remembers e in scope: its thinking, for its calls.
-func (rr *reasoningRecall) keep(scope string, e recallEntry) {
-	if scope == "" || strings.TrimSpace(e.think) == "" || len(e.calls) == 0 || e.bytes() > recallOne {
+	if scope == "" || strings.TrimSpace(think) == "" || len(calls) == 0 || len(think) > recallOne {
 		return
 	}
 	rr.mu.Lock()
@@ -105,19 +93,17 @@ func (rr *reasoningRecall) keep(scope string, e recallEntry) {
 	if rr.byCall == nil {
 		rr.byCall, rr.scopes = map[string]*recallEntry{}, map[string]int{}
 	}
-	calls := e.calls
-	e.scope, e.at, e.el = scope, rr.clock(), nil
-	ep := &e
+	e := &recallEntry{scope: scope, think: think, calls: calls, at: rr.clock()}
 	for _, c := range calls {
 		k := scope + "\x00" + c.id
 		if old := rr.byCall[k]; old != nil {
 			rr.dropLocked(old)
 		}
-		rr.byCall[k] = ep
+		rr.byCall[k] = e
 	}
-	ep.el = rr.order.PushBack(ep)
+	e.el = rr.order.PushBack(e)
 	rr.scopes[scope]++
-	rr.size += ep.bytes()
+	rr.size += len(think)
 	for rr.order.Len() > recallEntries || rr.size > recallBytes {
 		rr.dropLocked(rr.order.Front().Value.(*recallEntry))
 	}
@@ -167,11 +153,8 @@ func (rr *reasoningRecall) dropLocked(e *recallEntry) {
 	if rr.scopes[e.scope]--; rr.scopes[e.scope] <= 0 {
 		delete(rr.scopes, e.scope)
 	}
-	rr.size -= e.bytes()
+	rr.size -= len(e.think)
 }
-
-// bytes is what e holds, as recallBytes counts it.
-func (e *recallEntry) bytes() int { return len(e.think) + len(e.sig) }
 
 type recallScopeKey struct{}
 
@@ -183,9 +166,7 @@ func withRecallScope(r *http.Request) *http.Request {
 	if _, ok := r.Context().Value(recallScopeKey{}).(string); ok {
 		return r
 	}
-	// identifyCaller puts Token in place of every accepted gateway key before
-	// this runs, so the key's own KeyID keeps callers apart (#10126).
-	sum := sha256.Sum256([]byte(access.Caller(r.Context()).KeyID + "\x00" + callerKey(r)))
+	sum := sha256.Sum256([]byte(callerKey(r)))
 	scope := hex.EncodeToString(sum[:16]) + "/" + agentOf(r)
 	return r.WithContext(context.WithValue(r.Context(), recallScopeKey{}, scope))
 }
@@ -207,9 +188,6 @@ func recallScopeOf(ctx context.Context) string {
 // thinking goes back as the typed thinking part it returns it in
 // (recalledReasoning, mistralThinking).
 func (s *Server) recallsReasoning(p provider.Provider, to provider.Protocol, model string, body []byte) bool {
-	if to == provider.Anthropic {
-		return s.recallsThinking(p, model, body)
-	}
 	if to != provider.Chat {
 		return false
 	}
@@ -230,15 +208,12 @@ func (s *Server) recallsReasoning(p provider.Provider, to provider.Protocol, mod
 // Reasoning a client sent, in any field, is left as it is; and a body
 // nothing is remembered for comes back byte for byte.
 func (s *Server) recalledReasoning(ctx context.Context, p provider.Provider, to provider.Protocol, model string, body []byte) []byte {
-	if to != provider.Chat && to != provider.Anthropic {
+	if to != provider.Chat {
 		return body
 	}
 	scope := recallScopeOf(ctx)
 	if scope == "" || !s.recall.has(scope) || !s.recallsReasoning(p, to, model, body) {
 		return body
-	}
-	if to == provider.Anthropic {
-		return recallThinkingInto(&s.recall, scope, p.ID, body)
 	}
 	if recallMistral(p) {
 		// the body has been through mistralThinking already, on the
@@ -327,9 +302,6 @@ type recallTap struct {
 	io.ReadCloser
 	rr    *reasoningRecall
 	scope string
-	// a Messages reply (reasoning_recall_messages.go), from provider from
-	msgs bool
-	from string
 
 	// mu holds what is read against a Close from another goroutine (a
 	// watchdog that ends a stalled stream)
@@ -342,21 +314,13 @@ type recallTap struct {
 	calls  []recallCall
 	byIdx  map[int]int
 	closed bool
-	// a Messages reply's: its thinking's signature, how many thinking
-	// blocks it had, and each call's input as it came (and whether that
-	// came in deltas)
-	sig     strings.Builder
-	thinks  int
-	ins     [][]byte
-	inDelta []bool
-	inLen   int
 }
 
 // tapReasoning has res's body remembered (recallTap) when it is a Chat
 // reply of an upstream whose reasoning is (recallsReasoning) to a
 // request with a recall scope.
 func (s *Server) tapReasoning(ctx context.Context, p provider.Provider, to provider.Protocol, model string, body []byte, res *http.Response) {
-	if res == nil || res.Body == nil || res.StatusCode/100 != 2 || to != provider.Chat && to != provider.Anthropic {
+	if res == nil || res.Body == nil || res.StatusCode/100 != 2 || to != provider.Chat {
 		return
 	}
 	if enc := res.Header.Get("Content-Encoding"); enc != "" && enc != "identity" {
@@ -366,7 +330,7 @@ func (s *Server) tapReasoning(ctx context.Context, p provider.Provider, to provi
 	if scope == "" || !s.recallsReasoning(p, to, model, body) {
 		return
 	}
-	res.Body = &recallTap{ReadCloser: res.Body, rr: &s.recall, scope: scope, msgs: to == provider.Anthropic, from: p.ID}
+	res.Body = &recallTap{ReadCloser: res.Body, rr: &s.recall, scope: scope}
 }
 
 func (t *recallTap) Read(b []byte) (int, error) {
@@ -420,13 +384,6 @@ func (t *recallTap) chunk(l []byte) {
 	}
 	t.sse, t.whole = true, nil
 	d = bytes.TrimSpace(d)
-	if t.msgs {
-		if bytes.Contains(d, []byte(`"thinking`)) || bytes.Contains(d, []byte(`"signature`)) ||
-			bytes.Contains(d, []byte(`"tool_use"`)) || bytes.Contains(d, []byte(`"input_json_delta"`)) {
-			t.event(d)
-		}
-		return
-	}
 	if !bytes.Contains(d, []byte(`"reasoning`)) && !bytes.Contains(d, []byte(`"tool_calls"`)) && !bytes.Contains(d, []byte(`"thinking"`)) {
 		return
 	}
@@ -504,10 +461,6 @@ func (t *recallTap) done() {
 		return
 	}
 	t.closed = true
-	if t.msgs {
-		t.msgsDone()
-		return
-	}
 	if !t.sse && len(t.whole) > 0 && !t.over {
 		var r struct {
 			Choices []struct {

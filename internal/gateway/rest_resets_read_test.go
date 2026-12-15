@@ -27,21 +27,19 @@ func readCodexUsage(t *testing.T, used func() float64, resets time.Time) {
 	t.Cleanup(func() { provider.LoginUsageVia(nil) })
 }
 
-// waitUsed has codex's windows read again, waits for a reading begun
-// after it asked, and checks that it says used. Allowances alone can
-// answer with what an earlier test left read for me@example.com while
-// the new reading is still out, the same share by chance: the test then
-// moved on with its own reading not yet taken, and that reading, made at
-// the next share, was weighed against the earlier test's (#9470).
+// waitUsed has codex's windows read again and waits till they say used.
 func waitUsed(t *testing.T, used float64) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if !provider.ReadUsageNow(ctx, "codex", "me@example.com") {
-		t.Fatalf("no reading of codex came back within 10s")
-	}
-	if a := provider.Allowances("codex")["me@example.com"]; len(a) == 0 || a[0].Used != used {
-		t.Fatalf("the reading said %+v, not %v%%", a, used)
+	provider.StaleAllowance("codex", "me@example.com")
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		a := provider.Allowances("codex")["me@example.com"]
+		if len(a) > 0 && a[0].Used == used {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the reading never said %v%%: %+v", used, a)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -116,13 +114,12 @@ func TestReadingKeepsARefusalsRest(t *testing.T) {
 	}
 	id := candidate{p: *p, model: "gpt-6.1-sol"}.restKey()
 	resets := time.Now().Add(92 * time.Minute).Truncate(time.Second)
-	var used atomic.Int64 // read by the reading's goroutine
-	used.Store(100)
-	readCodexUsage(t, func() float64 { return float64(used.Load()) }, resets)
+	used := 100.0
+	readCodexUsage(t, func() float64 { return used }, resets)
 	waitUsed(t, 100)
 	restByRefusal(t, id, resets)
 	told := armRenewed(t)
-	used.Store(80)
+	used = 80
 	waitUsed(t, 80)
 	told()
 	if _, ok := restOf(id); !ok {
@@ -152,16 +149,15 @@ func TestAutoVisionKeepsOffARefusedAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	resets := time.Now().Add(92 * time.Minute).Truncate(time.Second)
-	var used atomic.Int64 // read by the reading's goroutine
-	used.Store(100)
-	readCodexUsage(t, func() float64 { return float64(used.Load()) }, resets)
+	used := 100.0
+	readCodexUsage(t, func() float64 { return used }, resets)
 	waitUsed(t, 100)
 	restByRefusal(t, candidate{p: *p, model: "gpt-6.1-sol"}.restKey(), resets)
 	if m := AutoVision(); m != "keyed/eye" {
 		t.Fatalf("AutoVision = %q with codex refused till %s", m, resets.Format(time.TimeOnly))
 	}
 	told := armRenewed(t)
-	used.Store(80)
+	used = 80
 	waitUsed(t, 80)
 	told()
 	if m := AutoVision(); m != "keyed/eye" {

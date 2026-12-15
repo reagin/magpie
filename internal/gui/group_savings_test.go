@@ -47,11 +47,7 @@ func TestGroupSavings(t *testing.T) {
 }
 
 // savingsFixture: two groups, their members priced, and a week of calls
-func savingsFixture(t *testing.T) { savingsFixtureAt(t, time.Now()) }
-
-// savingsFixtureAt is savingsFixture with its calls stamped from now, for a
-// test that holds its clock (TestSavedReadAgainOnlyOnChange)
-func savingsFixtureAt(t *testing.T, now time.Time) {
+func savingsFixture(t *testing.T) {
 	sandboxHome(t)
 	savings.Lock()
 	savings.out = nil
@@ -87,6 +83,7 @@ func savingsFixtureAt(t *testing.T, now time.Time) {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}
 	}
+	now := time.Now()
 	for _, r := range []usage.Record{
 		// 1M in, 100k out: $1.20 on cheap, $7.50 on dear
 		{Requested: "group/mix", Provider: "cheap", Model: "m-cheap", Input: 1_000_000, Output: 100_000},

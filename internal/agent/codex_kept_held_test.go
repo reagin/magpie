@@ -42,7 +42,6 @@ func TestCodexKeptOnAHeldAccountShowsIt(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			home, read := codexHome(t, `{"tokens":{"access_token":"x","id_token":"x.e30.x"}}`, c.config)
 			cx := codex(home)
-			codexTakesOver(t, cx)
 			c.setup(t, home, cx)
 			beside := func(when string) {
 				t.Helper()
@@ -110,7 +109,6 @@ func TestCodexKeptOnAHeldAccountSendsMagpiesModel(t *testing.T) {
 	})
 	home, read := codexHome(t, `{"tokens":{"access_token":"x","id_token":"x.e30.x"}}`, "")
 	cx := codex(home)
-	codexTakesOver(t, cx)
 	takenOver := func(when string) {
 		t.Helper()
 		if cfg := read(); !strings.Contains(cfg, `model_provider = "magpie"`) || !strings.Contains(cfg, `model = "fake/m1"`) || !cx.AppOut() {

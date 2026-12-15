@@ -96,15 +96,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(await card.locator(".tag", { hasText: w.tag }).count(), 0, "off by default");
 
       // at 420 the editor runs past the window's foot, and WebKit doesn't
-      // scroll the page's own scroller to a click: wheel it into view, above
-      // the editor's foot bar (.view-foot), which takes a click under it
+      // scroll the page's own scroller to a click: wheel it into view
       const reach = async (loc) => {
         await loc.waitFor();
         await page.mouse.move(width / 2, 600);
         for (let i = 0; i < 30; i++) {
           const b = await loc.boundingBox();
-          const foot = await page.evaluate(() => document.querySelector(".view-foot")?.getBoundingClientRect().top ?? 2000);
-          if (b && b.y >= 0 && b.y + b.height <= foot) return loc;
+          if (b && b.y >= 0 && b.y + b.height <= 2000) return loc;
           await page.mouse.wheel(0, b && b.y < 0 ? -400 : 400);
           await page.waitForTimeout(50);
         }

@@ -74,10 +74,7 @@ func TestGLM54UsageRowPriced(t *testing.T) {
 	}
 
 	price := Pricer()
-	// noon, held: calls stamped a minute before the real now fell out of
-	// Today in the day's first minute (CI at 00:01 UTC, run 48899253004)
-	y, m, d := time.Now().Date()
-	now := holdClock(t, time.Date(y, m, d, 12, 0, 0, 0, time.Local))
+	now := time.Now()
 	cost := func(id, model string) (float64, bool) {
 		pr := price(Record{Time: now, Agent: "claude-code", Provider: id, Model: model, Input: 1e6, Output: 1e6, CacheRead: 1e6, Status: 200})
 		if pr == nil {

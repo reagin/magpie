@@ -13,7 +13,6 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { recordNavigationErrors } = require("./reader.cjs");
 
 const assets = path.resolve(__dirname, "../assets");
 const KILO = "@magpie-community/agent-kilo", S1 = "@magpie-community/tools-search1api";
@@ -64,7 +63,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         const errors = [], asked = [];
-        recordNavigationErrors(page, engine, errors);
+        page.on("pageerror", (e) => errors.push(e.message));
         await page.route("**/*", server(lang, asked));
         await page.goto("http://magpie.test/?view=plugins");
         const card = (pkg) => page.locator(`#view-plugins .pm-card[data-pkg="${pkg}"] .pm-logo`);

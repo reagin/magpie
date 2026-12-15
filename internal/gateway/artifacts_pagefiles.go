@@ -221,8 +221,8 @@ func (s *Server) artifactFiles(w http.ResponseWriter, r *http.Request) {
 		artifactFilesError(w, http.StatusBadRequest, "bad_request", "a call is a small JSON object", nil)
 		return
 	}
-	if !artifactViewerOK(r) {
-		artifactFilesError(w, http.StatusForbidden, "not_found", "an artifact reads files in "+artifactViewerWhere(), nil)
+	if !local(r) || !loopbackHost(r.Host) {
+		artifactFilesError(w, http.StatusForbidden, "not_found", "an artifact reads files in a browser on this computer, at "+URL(), nil)
 		return
 	}
 	id, n, ok := ArtifactRef(r.PathValue("ref"))

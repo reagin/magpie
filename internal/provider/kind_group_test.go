@@ -93,7 +93,9 @@ func TestKindGroupHoldsTheExactModel(t *testing.T) {
 func TestKindlessListFetchedOnce(t *testing.T) {
 	autolistHome(t)
 	t.Cleanup(func() {
-		forgetListsTried()
+		listsTried.Lock()
+		clear(listsTried.m)
+		listsTried.Unlock()
 	})
 	old := newRelayList(t, "chat-x", "embed-1")
 	kinded := newRelayList(t, "chat-x", "embed-1")

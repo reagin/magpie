@@ -34,23 +34,26 @@ var thinkingType = []byte(`"thinking"`)
 // isn't a stream is held whole and gone through at the end.
 type sigFieldTidy struct {
 	sse bool
-	buf stageBuf
+	buf []byte
 }
 
 func (t *sigFieldTidy) write(b []byte) []byte {
-	held := t.buf.add(b)
+	t.buf = append(t.buf, b...)
 	if !t.sse {
 		return nil
 	}
-	i := bytes.LastIndexByte(held, '\n')
+	i := bytes.LastIndexByte(t.buf, '\n')
 	if i < 0 {
 		return nil
 	}
-	return t.lines(t.buf.give(i + 1))
+	out := t.lines(t.buf[:i+1])
+	t.buf = append(t.buf[:0], t.buf[i+1:]...)
+	return out
 }
 
 func (t *sigFieldTidy) flush() []byte {
-	b := t.buf.take()
+	b := t.buf
+	t.buf = nil
 	if !t.sse {
 		if out, ok := signedContent(b); ok {
 			return out
@@ -62,23 +65,30 @@ func (t *sigFieldTidy) flush() []byte {
 
 func (t *sigFieldTidy) lines(b []byte) []byte {
 	if !bodyHasBytes(b, thinkingType) {
-		return b
+		return append([]byte(nil), b...)
 	}
-	var out lineEdits
-	for at := 0; at < len(b); {
-		line := nextLine(b[at:])
-		body := bytes.TrimRight(line, "\r\n")
-		if data, ok := bytes.CutPrefix(body, []byte("data:")); ok && bodyHasBytes(data, thinkingType) && bodyHas(data, "content_block_start") {
-			if nb, ok := signedStart(bytes.TrimSpace(data)); ok {
-				out.data(b, at, nb, line[len(body):])
-				at += len(line)
-				continue
-			}
+	var out []byte
+	for len(b) > 0 {
+		line := b
+		if i := bytes.IndexByte(b, '\n'); i >= 0 {
+			line, b = b[:i+1], b[i+1:]
+		} else {
+			b = nil
 		}
-		out.same(line)
-		at += len(line)
+		body := bytes.TrimRight(line, "\r\n")
+		data, ok := bytes.CutPrefix(body, []byte("data:"))
+		if !ok || !bodyHasBytes(data, thinkingType) || !bodyHas(data, "content_block_start") {
+			out = append(out, line...)
+			continue
+		}
+		nb, ok := signedStart(bytes.TrimSpace(data))
+		if !ok {
+			out = append(out, line...)
+			continue
+		}
+		out = append(append(append(out, "data: "...), nb...), line[len(body):]...)
 	}
-	return out.or(b)
+	return out
 }
 
 // signedStart is a content_block_start event opening a thinking block with

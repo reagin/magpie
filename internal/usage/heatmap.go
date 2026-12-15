@@ -114,7 +114,7 @@ func (h *heatDays) add(r *Row, since time.Time, loc *time.Location) {
 	switch {
 	case r.Priced:
 		x.Cost += r.Cost
-	case r.billable():
+	case r.Input+r.Output > 0:
 		x.Unpriced++
 	}
 }

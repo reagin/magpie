@@ -72,7 +72,6 @@ func (p Provider) testTranslated(ctx context.Context, model string) Result {
 	probelog.NoteResult(probelog.WithModel(ctx, model), string(CodeAssist), start, noted, msg)
 	if err != nil {
 		r.Status, r.Error = status, err.Error()
-		r.Refused = keyLacksModel(status, []byte(r.Error), false, false)
 		return r
 	}
 	r.OK, r.Status = true, 200

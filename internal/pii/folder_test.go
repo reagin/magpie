@@ -17,10 +17,9 @@ import (
 func seed(t *testing.T) map[string]string {
 	t.Helper()
 	files := map[string]string{
-		filepath.Join(pfFolder, modelName()):                          strings.Repeat("model-bytes ", 5000),
-		filepath.Join(pfFolder, serveTag+"-x", "pf-serve"):            "exe",
-		filepath.Join(guardFolder, guardRev[:12], "model.onnx"):       strings.Repeat("g", 777),
-		filepath.Join(ocrFolder, filepath.Base(ocrDir()), "det.onnx"): strings.Repeat("o", 333),
+		filepath.Join(pfFolder, modelName()):                    strings.Repeat("model-bytes ", 5000),
+		filepath.Join(pfFolder, serveTag+"-x", "pf-serve"):      "exe",
+		filepath.Join(guardFolder, guardRev[:12], "model.onnx"): strings.Repeat("g", 777),
 	}
 	for rel, body := range files {
 		p := filepath.Join(Root(), rel)
@@ -35,7 +34,6 @@ func seed(t *testing.T) map[string]string {
 		settings.SetRedactModelDir("")
 		os.RemoveAll(filepath.Join(appdir.Cache(), pfFolder))
 		os.RemoveAll(filepath.Join(appdir.Cache(), guardFolder))
-		os.RemoveAll(filepath.Join(appdir.Cache(), ocrFolder))
 	})
 	return files
 }
@@ -79,8 +77,7 @@ func TestMoveToFollowsEveryPath(t *testing.T) {
 	if Root() != to || !Custom() {
 		t.Fatalf("Root = %s, want %s", Root(), to)
 	}
-	det, _, _ := OCRFiles()
-	for _, p := range []string{dir(), guardRoot(), cachePath(), modelPath(), guardDir(), ocrRoot(), det} {
+	for _, p := range []string{dir(), guardRoot(), cachePath(), modelPath(), guardDir()} {
 		if !strings.HasPrefix(p, to) {
 			t.Errorf("%s isn't under %s", p, to)
 		}
@@ -90,7 +87,7 @@ func TestMoveToFollowsEveryPath(t *testing.T) {
 			t.Errorf("%s changed in the move", rel)
 		}
 	}
-	for _, d := range []string{pfFolder, guardFolder, ocrFolder} {
+	for _, d := range []string{pfFolder, guardFolder} {
 		if _, err := os.Stat(filepath.Join(def, d)); !os.IsNotExist(err) {
 			t.Errorf("the old %s is still there: %v", d, err)
 		}

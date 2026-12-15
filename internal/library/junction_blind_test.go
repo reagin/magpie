@@ -22,16 +22,14 @@ func onWindowsLinks(t *testing.T) {
 // #6610, #5107: on Windows, Antigravity and Crush skip a junction in their
 // skills folder, so they get marked copies, made again when the library's
 // changes; an edit made in one goes to the library and to the agents
-// given links. Elsewhere Crush gets links, and Antigravity copies still
-// (#9867, TestAgyGetsCopiesOnEverySystem).
+// given links. Elsewhere they get links.
 func TestJunctionBlindAgentsGetCopies(t *testing.T) {
 	h, cfg := antigravity(t)
 	write(t, filepath.Join(h, ".config/crush/crush.json"), "{}")
-	if tg := targetByID("crush"); tg == nil || tg.Copy != (runtime.GOOS == "windows") {
-		t.Fatalf("crush here: %+v", tg)
-	}
-	if tg := targetByID("agy"); tg == nil || !tg.Copy {
-		t.Fatalf("agy here: %+v", tg)
+	for _, id := range []string{"agy", "crush"} {
+		if tg := targetByID(id); tg == nil || tg.Copy != (runtime.GOOS == "windows") {
+			t.Fatalf("%s here: %+v", id, tg)
+		}
 	}
 	onWindowsLinks(t)
 	for _, id := range []string{"agy", "crush"} {

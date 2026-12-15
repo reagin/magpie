@@ -115,7 +115,7 @@ func pricedRoutes(routes []gateway.Route) []routeJSON {
 			ids = append(ids, id)
 		}
 	}
-	titles := sessions.CodexNames(ids)
+	titles := sessions.CodexTitles(ids)
 	var loose []string
 	need, now := false, time.Now()
 	for _, r := range routes {
@@ -411,10 +411,6 @@ func mainView(q url.Values) string {
 		if id := q.Get("edit"); id != "" && mainName.MatchString(id) {
 			view += "&edit=" + url.QueryEscape(id)
 		}
-	case "gateway":
-		if q.Get("connect") == "1" {
-			view += "&connect=1"
-		}
 	case "routing":
 		if id, err := strconv.ParseInt(q.Get("req"), 10, 64); err == nil && id > 0 {
 			view += "&req=" + strconv.FormatInt(id, 10)
@@ -510,13 +506,12 @@ func withGatewayTitles(out map[string]string, keys []string) map[string]string {
 	return out
 }
 
-// codexReadableTitles is each Codex thread's name from Codex's index or
-// Orca's store (CodexNames), else the title its own files give (its first
-// prompt, as the Sessions page heads it), else the first words recorded
-// through the gateway: a thread never named was headed by its folder and
-// id alone.
+// codexReadableTitles is each Codex thread's name from Codex's index, else
+// the title its own files give (its first prompt, as the Sessions page
+// heads it), else the first words recorded through the gateway: a thread
+// never named was headed by its folder and id alone.
 func codexReadableTitles(ids []string) map[string]string {
-	out := sessions.CodexNames(ids)
+	out := sessions.CodexTitles(ids)
 	var keys []string
 	for _, id := range ids {
 		if id != "" && out[id] == "" {
@@ -561,7 +556,7 @@ func traceRoutes(mux *http.ServeMux) {
 			return
 		}
 		if !in.Groups {
-			writeJSON(rw, sessions.CodexNames(in.IDs))
+			writeJSON(rw, sessions.CodexTitles(in.IDs))
 			return
 		}
 		var rows []gateway.Route
@@ -738,7 +733,3 @@ func traceRoutes(mux *http.ServeMux) {
 // ownerUnrest asks the magpie serving the gateway to lift a rest.
 // Swapped in tests.
 var ownerUnrest = gateway.OwnerUnrest
-
-// ownerReconnect asks the magpie serving the gateway to connect anew to
-// an MCP server it holds. Swapped in tests.
-var ownerReconnect = gateway.OwnerReconnect

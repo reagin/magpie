@@ -69,7 +69,7 @@ func parseCatalog(b []byte, now time.Time) ([]Tagged, error) {
 			continue
 		}
 		switch t.Kind {
-		case "", "middleware", "agent", "page", "privacy":
+		case "", "middleware", "agent", "page":
 		default:
 			continue
 		}

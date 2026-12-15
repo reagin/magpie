@@ -7,13 +7,8 @@
 // server's name (<server>__<tool>) and that share an agent with it. A
 // server with no such tool, one given to no agent of the router's, the
 // router off, or the Remote magpie's server kept out of it, says nothing.
-// A tool of magpie's own that can only say how to set it up (the view's
-// `dead`: web_search with nothing here to search, generate_image with
-// nothing that draws) is given from the router instead (deadOwn), and
-// the row says that too, on a line of its own (#9478); not for one the
-// user turned off on the server, one kept out of the router, or one the
-// router doesn't list. Every language, Chromium and WebKit, 1100 and 390
-// wide; nothing scrolls sideways. No backend: the API is faked here.
+// Every language, Chromium and WebKit, 1100 and 390 wide; nothing scrolls
+// sideways. No backend: the API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -30,8 +25,6 @@ const agents = (on) => [
 ];
 const LINE = "Agents get {servers} from this Library, not again through {name}";
 const TIP = "{name} lists the same servers, run on the other magpie. Its copies are left out, and given only while this Library's own can't list its tools";
-const DEAD = "Agents get {tools} through {name}, as this Library's own can only explain the setup";
-const DEADTIP = "{name} lists the same servers, run on the other magpie. Its copies are left out, and given while this Library's own can't list its tools, or for a tool of magpie's own that can only say how to set it up";
 
 function server(lang, opts) {
   const lib = {
@@ -45,19 +38,13 @@ function server(lang, opts) {
       { name: "context7", transport: "stdio", command: "npx", args: ["context7"], agents: ["codex"] },
       // a tool of its own, none of the router's
       { name: "mine", transport: "stdio", command: "/opt/mine/mcp", agents: ["claude"] },
-      ...(opts.dead ? [
-        { name: "magpie-web-search", transport: "stdio", command: "magpie", args: ["mcp", "search"], agents: ["claude"], dead: ["web_search"], ...opts.search },
-        { name: "magpie-image", transport: "stdio", command: "magpie", args: ["mcp", "image"], agents: ["claude"], dead: ["generate_image"] },
-      ] : []),
       { name: "magpie-44", transport: "http", url: "http://192.168.168.44:3425/mcp/magpie/hub", headers: { Authorization: "Bearer sk-x" }, agents: ["claude"], local: true, bridge: "m44", ...(opts.direct ? { hub: "direct" } : {}) },
     ],
   };
   const tools = (...names) => ({ state: "ok", tools: names.length, toolList: names.map((name) => ({ name })), at: 1 });
   const checks = {
     anysearch: tools("batch_search", "extract"), "web-search": tools("find"), context7: tools("docs"), mine: tools("x"),
-    "magpie-web-search": tools("web_search", "web_fetch"), "magpie-image": tools("generate_image"),
-    "magpie-44": tools("anysearch__batch_search", "anysearch__extract", "web-search__find", "context7__docs", "exa__search", "mine_x",
-      ...(opts.dead ? ["magpie-web-search__web_search", "magpie-web-search__web_fetch", ...(opts.noImage ? [] : ["magpie-image__generate_image"])] : [])),
+    "magpie-44": tools("anysearch__batch_search", "anysearch__extract", "web-search__find", "context7__docs", "exa__search", "mine_x"),
   };
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -123,42 +110,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         });
       }
     }
-    // what the row's lines say, one string a line (the whole box as one
-    // when it has no lines of its own)
-    const lines = (row) => row.locator(".lib-twins").evaluate((b) => b.children.length ? [...b.children].map((x) => x.textContent) : [b.textContent]);
-    for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
-      for (const width of [1100, 390]) {
-        await t.test(`${lang} ${width}: dead tools of magpie's own come through it`, async () => {
-          if (lang !== "en") for (const s of [DEAD, DEADTIP]) assert.ok(I18N[lang][s], `${lang}: ${s}`);
-          const { ctx, page, row } = await open(lang, width, { hub: true, dead: true });
-          await row.locator(".lib-twins").waitFor();
-          // magpie-web-search still for web_fetch; magpie-image's only
-          // tool comes through the router, so it isn't named as left out
-          assert.deepEqual(await lines(row), [
-            tr(lang, LINE, { servers: "anysearch, web-search, magpie-web-search", name: "magpie-44" }),
-            tr(lang, DEAD, { tools: "web_search, generate_image", name: "magpie-44" }),
-          ]);
-          assert.equal(await row.locator(".lib-twins").getAttribute("title"), tr(lang, DEADTIP, { name: "magpie-44" }));
-          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
-          await ctx.close();
-        });
-      }
-    }
-    await t.test("a dead tool turned off, kept out of the router, or not listed by it: not through", async () => {
-      for (const [opts, want] of [
-        [{ search: { disabledTools: ["web_search"] } }, "generate_image"],
-        [{ search: { hub: "direct" } }, "generate_image"],
-        [{ noImage: true }, "web_search"],
-      ]) {
-        const { ctx, row } = await open("en", 1100, { hub: true, dead: true, ...opts });
-        await row.locator(".lib-twins").waitFor();
-        assert.deepEqual(await lines(row), [
-          tr("en", LINE, { servers: "anysearch, web-search, magpie-web-search", name: "magpie-44" }),
-          tr("en", DEAD, { tools: want, name: "magpie-44" }),
-        ], JSON.stringify(opts));
-        await ctx.close();
-      }
-    });
     await t.test("the router off, or the Remote magpie kept out of it: nothing left out", async () => {
       for (const opts of [{ hub: false }, { hub: true, direct: true }]) {
         const { ctx, row } = await open("en", 1100, opts);

@@ -87,17 +87,14 @@ async function reach(page, locator) {
 
 // viewOf: the id of the view the control is in ("" for none), read once
 // it is in the page: an element just drawn again over is out of it, and in
-// no view (#2658). With inView it also looks again while the control is in
-// the page but in no view: wheelTo needs a view, and once read a row in
-// none and asked for the view "#" (privacy-model, #5292). reach takes ""
-// as a control outside every view, as in a dialog, and returns.
-async function viewOf(page, locator, inView = false) {
+// no view (#2658)
+async function viewOf(page, locator) {
   for (let i = 0; i < 50; i++) {
     const id = await locator.evaluateAll((es) => es.length === 1 ? es[0].closest(".view")?.id || "" : null);
-    if (id || (id === "" && !inView)) return id;
+    if (id != null) return id;
     await page.waitForTimeout(40);
   }
-  throw new Error((inView ? "control not in a view: " : "control not in the page: ") + locator);
+  throw new Error("control not in the page: " + locator);
 }
 
 // wheeled sends one wheel over the view and waits for its scroll to land;
@@ -130,7 +127,7 @@ async function wheeled(page, id, dy) {
 // control is looked at again (#2370).
 async function wheelTo(page, locator, y) {
   await locator.waitFor({ state: "visible" });
-  const id = await viewOf(page, locator, true);
+  const id = await viewOf(page, locator);
   const v = await page.locator("#" + id).boundingBox();
   await page.mouse.move(v.x + v.width / 2, v.y + v.height / 2);
   for (let i = 0; i < 80; i++) {
@@ -437,18 +434,4 @@ function recordNavigationErrors(page, engine, errors, onError = (e) => errors.pu
   });
 }
 
-// saidWhole: what a change to agent id said: the status line's own words,
-// and past a short line the rest, kept in the agent's Details and opened
-// from the status line's Details (agentnote.js; keshen754041 on X).
-async function saidWhole(page, id) {
-  await page.waitForFunction(() => document.querySelector("#status")?.textContent.trim());
-  const line = await page.evaluate(() => [...document.querySelector("#status").childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim());
-  const more = page.locator("#status .status-act");
-  if (!(await more.count())) return line;
-  await more.click();
-  const note = page.locator(`.row.agent[data-id="${id}"] .ag-said p`);
-  await note.first().waitFor();
-  return line + " " + (await note.allTextContents()).join(" ");
-}
-
-module.exports = { saidWhole, openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, scrollStill, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors };
+module.exports = { openPage, openRequest, closeRequest, provPrefsProviders, openProvPrefs, inEditor, settled, scrollStill, inView, reach, wheelTo, click, openPart, openLibTab, watchSettingsReads, settingsDrawn, agentRow, openAgentSettings, pickItem, recordNavigationErrors };

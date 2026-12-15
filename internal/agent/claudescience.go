@@ -187,11 +187,6 @@ func scienceHere() *scienceHost {
 		id:  ScienceID,
 		bin: func() string { return scienceBin() },
 		run: func(bin, gw string, args ...string) ([]byte, error) {
-			// its CLI reaches the daemon running on this machine, which
-			// the preview's copy doesn't hold (disconnectDryRun)
-			if disconnectDryRun.Load() {
-				return nil, errPreviewLive
-			}
 			var env []string
 			if len(args) > 0 && args[0] == "serve" {
 				env = scienceEnv(gw)
@@ -200,9 +195,7 @@ func scienceHere() *scienceHost {
 		},
 		dir:  func() string { return scienceDir() },
 		stat: os.Stat,
-		// with the local key first in its path while one is asked here
-		// (keyPathAt): the daemon sends its Claude sign-in as its key
-		gw:   func() string { return gateway.URL() + keyPathAt(gateway.URL()) },
+		gw:   gateway.URL,
 		mark: scienceMarkPath,
 		keep: &scienceKeep,
 		mu:   &scienceMu,
@@ -418,10 +411,8 @@ func (h *scienceHost) check() string {
 // scienceShown is a daemon's address as it is said: without the WSL key
 // a relay's carries (claudescience_wsl.go).
 func scienceShown(gw string) string {
-	for _, k := range []string{"/wsl-", "/local-"} {
-		if i := strings.Index(gw, k); i >= 0 {
-			return gw[:i]
-		}
+	if i := strings.Index(gw, "/wsl-"); i >= 0 {
+		return gw[:i]
 	}
 	return gw
 }
@@ -632,7 +623,7 @@ func scienceAgent(h *scienceHost) *Agent {
 		detect:      func() bool { return h.bin() != "" },
 		Launch: func() string {
 			if bin := h.bin(); bin != "" && h.wired() && h.id == ScienceID {
-				return ScienceLaunch(bin, h.gw())
+				return ScienceLaunch(bin, gateway.URL())
 			}
 			return ""
 		},

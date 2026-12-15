@@ -30,7 +30,6 @@ func TestClaudeKeychainHexIsWrittenAgainOnRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	testenv.Program(t, filepath.Join(bin, "security"), `#!/bin/sh
-[ "$1" = -i ] && { read -r l; eval "set -- $l"; }
 case "$1" in
 find-generic-password) cat '`+item+`' ;;
 add-generic-password)

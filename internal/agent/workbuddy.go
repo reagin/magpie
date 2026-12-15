@@ -43,7 +43,6 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/edit"
-	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -136,18 +135,10 @@ type workbuddyDoc struct {
 }
 
 func workbuddyRead(path string) (workbuddyDoc, error) {
-	b, err := edit.Read(path)
-	if err != nil {
-		return workbuddyDoc{}, err
-	}
-	return workbuddyParse(b)
-}
-
-// workbuddyParse is models.json's bytes, b, as workbuddyRead reads them.
-func workbuddyParse(b []byte) (workbuddyDoc, error) {
 	var d workbuddyDoc
-	if len(bytes.TrimSpace(b)) == 0 {
-		return d, nil
+	b, err := edit.Read(path)
+	if err != nil || len(bytes.TrimSpace(b)) == 0 {
+		return d, err
 	}
 	if bytes.TrimSpace(b)[0] == '[' {
 		return d, json.Unmarshal(b, &d.models)
@@ -217,17 +208,9 @@ func workbuddyPart(path string) string {
 }
 
 // workbuddyWired reports whether models.json has magpie's models.
-//
-// It is asked on each window poll, for WorkBuddy's row and CodeBuddy
-// Code's: the answer is kept while models.json stays the same, which
-// WorkBuddy's 180 KB list was parsed whole again for (34 MB of a live
-// magpie's allocations in 35 minutes).
 func workbuddyWired(path string) bool {
-	on, _ := filememo.Read("workbuddy wired", path, func(b []byte) (bool, error) {
-		d, _ := workbuddyParse(edit.TrimBOM(b))
-		return slices.ContainsFunc(d.models, func(raw json.RawMessage) bool { _, ok := workbuddyMine(raw); return ok }), nil
-	})
-	return on
+	d, _ := workbuddyRead(path)
+	return slices.ContainsFunc(d.models, func(raw json.RawMessage) bool { _, ok := workbuddyMine(raw); return ok })
 }
 
 // workbuddyWrite puts magpie's models into models.json (on) or takes them

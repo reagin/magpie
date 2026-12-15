@@ -112,23 +112,15 @@ func (f *firstToken) see(b []byte) {
 		f.off, f.pend = true, nil
 		return
 	}
-	// the events are read where they are, b itself when nothing is left
-	// of the last write: what is read of them isn't kept, and only an
-	// event's part to come is copied (a copy of every write was an
-	// allocation an event of every reply)
-	p, own := b, len(f.pend) > 0
-	if own {
-		f.pend = append(f.pend, b...)
-		p = f.pend
-	}
+	f.pend = append(f.pend, b...)
 	d := max(time.Since(f.start), time.Millisecond)
 	for !f.off {
-		end := eventEnd(p)
+		end := eventEnd(f.pend)
 		if end < 0 {
 			break
 		}
-		ev := p[:end]
-		p = p[end:]
+		ev := f.pend[:end]
+		f.pend = f.pend[end:]
 		if f.text > 0 {
 			// the first text is known: what is left to tell is when the
 			// rest came, which a quicker look tells, and whether the reply
@@ -184,13 +176,8 @@ func (f *firstToken) see(b []byte) {
 			f.text = d
 		}
 	}
-	switch {
-	case f.off || len(p) == 0:
+	if len(f.pend) == 0 {
 		f.pend = nil
-	case own:
-		f.pend = p
-	default:
-		f.pend = append([]byte(nil), p...)
 	}
 }
 
@@ -222,8 +209,10 @@ func sseStrLen(raw []byte) int {
 	if bytes.IndexByte(inner, '\\') < 0 {
 		return len(inner)
 	}
-	n, _ := unquotedLen(raw)
-	return n
+	if s, ok := unquoteJSON(raw); ok {
+		return len(s)
+	}
+	return 0
 }
 
 // sseStrEq reports whether raw is a JSON string equal to want without

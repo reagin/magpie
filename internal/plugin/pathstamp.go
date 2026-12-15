@@ -69,22 +69,17 @@ func seenStamp() string { s, _ := seenStampParts(); return s }
 
 // seenStampParts is seenStamp and each path plugin's part of it.
 func seenStampParts() (string, map[string]string) {
-	// plugins.json and bun's files are looked at once for both halves:
-	// each was four stats, and every request a plugin serves (get) and
-	// every list of the plugins (Cached) asks for this
-	ls := listStamp()
-	ps, parts := pathsStampPartsAt(ls)
-	return ls + "|" + ps, parts
+	ps, parts := pathsStampParts()
+	return listStamp() + "|" + ps, parts
 }
 
 // pathsStamp is the files of every plugin on in plugins.json that was
 // added by its path: their names, times and sizes. Walked at most once a
 // pathsEvery, unless plugins.json or what the host loaded changed since.
-func pathsStamp() string { s, _ := pathsStampPartsAt(listStamp()); return s }
+func pathsStamp() string { s, _ := pathsStampParts(); return s }
 
-// pathsStampPartsAt is pathsStamp and each path plugin's part of it, with
-// plugins.json's stamp, ls, read already.
-func pathsStampPartsAt(ls string) (string, map[string]string) {
+func pathsStampParts() (string, map[string]string) {
+	ls := listStamp()
 	hostFiles.Lock()
 	gen := hostFiles.gen
 	own := maps.Clone(hostFiles.of)

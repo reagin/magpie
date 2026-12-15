@@ -59,7 +59,7 @@ func syncCodexCatalogIn(dir string) error {
 	name := "magpie-desktop-models.json"
 	switch cfg.Provider {
 	case "", "openai":
-		if !codexAtGateway(cfg.BaseURL) {
+		if strings.TrimSuffix(cfg.BaseURL, "/") != gateway.URL()+gateway.CodexPath {
 			return nil
 		}
 	case magpieID:

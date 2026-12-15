@@ -115,9 +115,7 @@ function modelListFill(at, m, changed) {
   const id = m.id, prefs = draft.modelPrefs = draft.modelPrefs || {};
   const pref = () => prefs[id] = prefs[id] || {};
   const saved = m.override ? m.efforts || [] : [];
-  // Persistent, which a list gives GPT-6.3 Astra on Responses, isn't one
-  // to set here: ticking the list's own levels sets nothing
-  const listed = (m.override ? m.listedEfforts || [] : m.efforts || []).filter((l) => LIST_LEVELS.includes(l));
+  const listed = m.override ? m.listedEfforts || [] : m.efforts || [];
   const levelsNow = () => prefs[id]?.override ?? saved;
   const fastNow = () => prefs[id]?.fastOffered ?? !!m.fastOffered;
   const d = el("details", "mmore adv-fold");

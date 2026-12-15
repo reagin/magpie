@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"sync"
+	"strings"
 	"time"
 )
 
@@ -25,47 +25,37 @@ func readSSEAlive(r io.Reader, fn func(event, data string) error, alive func()) 
 	if _, ok := r.(*bareErrorReader); !ok {
 		r = bareErrors(r)
 	}
-	// The scanner's buffer comes from a pool and goes back to it: no line
-	// is kept past the scan that read it (what fn is given is copied).
-	held := readSSELines.Get().(*[]byte)
-	defer readSSELines.Put(held)
 	sc := bufio.NewScanner(r)
-	sc.Buffer((*held)[:0], 32<<20)
+	sc.Buffer(make([]byte, 0, 64<<10), 32<<20)
 	var event string
-	var named []string // the stream's event names, each made a string once
-	var data []byte    // the event's data lines, joined with newlines
-	lines := 0
+	var data []string
 	flush := func() error {
-		if lines == 0 {
+		if len(data) == 0 {
 			event = ""
 			return nil
 		}
-		err := fn(event, string(data))
-		event, data, lines = "", data[:0], 0
+		err := fn(event, strings.Join(data, "\n"))
+		event, data = "", nil
 		if err == nil && alive != nil {
 			alive()
 		}
 		return err
 	}
 	for sc.Scan() {
-		line := sc.Bytes()
+		line := sc.Text()
 		switch {
-		case len(line) == 0:
+		case line == "":
 			if err := flush(); err != nil {
 				return err
 			}
-		case line[0] == ':':
+		case strings.HasPrefix(line, ":"):
 			if alive != nil {
 				alive()
 			}
-		case bytes.HasPrefix(line, readEventField):
-			event = eventName(&named, bytes.TrimSpace(line[6:]))
-		case bytes.HasPrefix(line, readDataField):
-			if lines > 0 {
-				data = append(data, '\n')
-			}
-			data = append(data, bytes.TrimPrefix(line[5:], readFieldSpace)...)
-			lines++
+		case strings.HasPrefix(line, "event:"):
+			event = strings.TrimSpace(line[6:])
+		case strings.HasPrefix(line, "data:"):
+			data = append(data, strings.TrimPrefix(line[5:], " "))
 		}
 	}
 	if err := flush(); err != nil {
@@ -74,61 +64,12 @@ func readSSEAlive(r io.Reader, fn func(event, data string) error, alive func()) 
 	return sc.Err()
 }
 
-// eventName is v as a string, the one named has if it has it: a stream
-// names its events from a few names, again and again.
-func eventName(named *[]string, v []byte) string {
-	for _, n := range *named {
-		if n == string(v) {
-			return n
-		}
-	}
-	n := string(v)
-	if len(*named) < 16 {
-		*named = append(*named, n)
-	}
-	return n
-}
-
-var (
-	readEventField, readDataField, readFieldSpace = []byte("event:"), []byte("data:"), []byte(" ")
-	// readSSELines are readSSEAlive's scanner buffers. Each stream read had
-	// one of 64 KB made afresh: a live magpie's 35 minutes allocated
-	// 46 MB of them.
-	readSSELines = sync.Pool{New: func() any { b := make([]byte, 64<<10); return &b }}
-)
-
 // sseWriter writes events to a client and flushes each one.
 type sseWriter struct {
 	w     http.ResponseWriter
 	f     http.Flusher
 	begun bool
 	wrote time.Time // when the client was last written to
-	// member is the memberWriter beneath w, nil when there is none; an
-	// encoder names its model as it would (modelName)
-	member *memberWriter
-}
-
-// modelName is the model a stream's event names: the name the
-// memberWriter beneath would put in its place, so it finds nothing to
-// change. Renaming an event is a copy of it, and Chat and Gemini name
-// their model in every event of a reply.
-func (s *sseWriter) modelName(model string) string {
-	if s.member != nil {
-		// the event goes next: the stream's start tells the writer it
-		// is one, which the first event's name waits for
-		s.begin()
-		if t := s.member.streamName(); t != "" {
-			return t
-		}
-	}
-	return model
-}
-
-// memberWriterOf is the memberWriter a request's reply is written through, nil
-// when there is none.
-func memberWriterOf(r *http.Request) *memberWriter {
-	m, _ := r.Context().Value(memberKey{}).(*memberWriter)
-	return m
 }
 
 func newSSEWriter(w http.ResponseWriter) *sseWriter {
@@ -181,14 +122,8 @@ func (s *sseWriter) comment(text string) {
 
 // event writes one event; a JSON-marshallable value or a raw string.
 func (s *sseWriter) event(name string, v any) {
-	s.raw(sseBytes(name, v))
-}
-
-// raw writes one event as sseBytes makes it: its lines and the blank
-// line after.
-func (s *sseWriter) raw(b []byte) {
 	s.begin()
-	s.w.Write(b)
+	s.w.Write(sseBytes(name, v))
 	s.flush()
 	s.wrote = time.Now()
 }

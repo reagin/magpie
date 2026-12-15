@@ -19,11 +19,10 @@ import (
 
 // The folder the models are kept in (MetalHqa on X: on Windows both went
 // onto the C: drive). Each model has a folder of its own in it,
-// privacy-filter and astrlink-guard, as in magpie's cache, and the image
-// text reader's pp-ocr (ocr.go); magpie never deletes the folder the user
-// picked, only those.
+// privacy-filter and astrlink-guard, as in magpie's cache; magpie never
+// deletes the folder the user picked, only those two.
 //
-// Every path to a model's files goes through dir, guardRoot and ocrRoot, which go
+// Every path to a model's files goes through dir and guardRoot, which go
 // through Root: a download, a load, the size check, a delete, the found
 // cache. The folder is read from the settings on each use, so a magpie
 // serving the gateway beside the window follows a change made in it.
@@ -154,12 +153,12 @@ func MoveTo(to string) error {
 	}
 	to = filepath.Clean(to)
 	from := Root()
-	fromPF, fromGuard, fromOCR := dir(), guardRoot(), ocrRoot()
+	fromPF, fromGuard := dir(), guardRoot()
 	if sameDir(to, from) {
 		return nil
 	}
 	// a folder inside what is being moved is deleted with it
-	for _, d := range []string{fromPF, fromGuard, fromOCR} {
+	for _, d := range []string{fromPF, fromGuard} {
 		if inside(to, d) {
 			return fmt.Errorf("%s is inside the models' own folder %s", to, d)
 		}
@@ -178,7 +177,7 @@ func MoveTo(to string) error {
 	mv.moving, mv.err, mv.left, mv.done, mv.total = true, "", "", 0, 0
 	mv.mu.Unlock()
 	go func() {
-		left, err := moveModels(to, [][2]string{{fromPF, filepath.Join(to, pfFolder)}, {fromGuard, filepath.Join(to, guardFolder)}, {fromOCR, filepath.Join(to, ocrFolder)}})
+		left, err := moveModels(to, [][2]string{{fromPF, filepath.Join(to, pfFolder)}, {fromGuard, filepath.Join(to, guardFolder)}})
 		mv.mu.Lock()
 		mv.moving, mv.left = false, left
 		if err != nil {
@@ -207,8 +206,7 @@ func moveModels(to string, pairs [][2]string) (left string, err error) {
 	// nothing is downloading into, or running from, the old folder
 	Cancel()
 	guardModel{}.Cancel()
-	CancelOCR()
-	for i := 0; i < 100 && (dlBusy(&dl) || dlBusy(&gdl) || dlBusy(&odl)); i++ {
+	for i := 0; i < 100 && (dlBusy(&dl) || dlBusy(&gdl)); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
 	Stop()

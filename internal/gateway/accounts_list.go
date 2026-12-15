@@ -116,7 +116,7 @@ func (s *Server) accountsList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, a := range p.AccountIDs() {
-			if !scope.account(p.ID, a) {
+			if scope != nil && !scope.who.AllowsAccount(p.ID, a.ID) {
 				continue
 			}
 			l := listedAccount{Provider: p.ID, ProviderName: p.Name, ID: a.ID, Pin: p.ID + "/" + a.ID, Label: a.Shown(p), Plan: a.Plan}

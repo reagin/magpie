@@ -89,9 +89,9 @@ func TestStatFilesAsStat(t *testing.T) {
 		if !slices.Equal(gotNames, want) {
 			t.Errorf("follow %v: kept %v, want %v", follow, gotNames, want)
 		}
-		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		if runtime.GOOS == "darwin" {
 			links := int64(0)
-			if follow && runtime.GOOS != "windows" {
+			if follow {
 				links = 2
 			}
 			if n := alone.Load(); n != links {
@@ -160,8 +160,8 @@ func TestListedRolloutsAsWalked(t *testing.T) {
 		walked = statFiles(walked, false)
 		listed, ok := listedRollouts(root)
 		if !ok {
-			if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
-				t.Fatalf("%s: not listed on %s", root, runtime.GOOS)
+			if runtime.GOOS == "darwin" {
+				t.Fatalf("%s: not listed on macOS", root)
 			}
 			continue
 		}
@@ -184,8 +184,8 @@ func TestListedRolloutsAsWalked(t *testing.T) {
 // (#2278), and still gives each its size and time now, a new rollout and
 // none that went.
 func TestListedRolloutsKeepTheirNames(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		t.Skip("listed in one call a folder on macOS and Windows only")
+	if runtime.GOOS != "darwin" {
+		t.Skip("listed in one call a folder on macOS only")
 	}
 	root := filepath.Join(t.TempDir(), "sessions")
 	day := filepath.Join(root, "2026", "10", "30")

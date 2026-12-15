@@ -458,7 +458,7 @@ func ompSetLock(p ompPlace, x OmpPlugin, on bool) error {
 	var kvs []edit.KV
 	for _, n := range x.pkgs {
 		key := "plugins." + gjson.Escape(n)
-		if edit.HasJSON(p.lockPath(), key) {
+		if _, ok := edit.GetJSONRaw(p.lockPath(), key); ok {
 			kvs = append(kvs, edit.KV{Path: key + ".enabled", Value: on})
 		} else if !x.Marketplace {
 			kvs = append(kvs, edit.KV{Path: key, Value: struct {

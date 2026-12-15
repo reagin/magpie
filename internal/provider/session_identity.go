@@ -140,9 +140,7 @@ func currentSessionIdentities(codexDir string) []SessionIdentity {
 		})
 		out = append(out, current...)
 	}
-	// kept apart from Claude Code, its own sign-in isn't read
-	// (claude_isolated.go)
-	if acct, ok := claudeProfileAccount(); ok && !ClaudeIsolated() {
+	if acct, ok := claudeProfileAccount(); ok {
 		b, _ := json.Marshal(acct)
 		if id, ok := claudeSessionIdentity(b); ok {
 			out = append(out, id)

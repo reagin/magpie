@@ -20,7 +20,6 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
-const { recordNavigationErrors } = require("./reader.cjs");
 
 const assets = path.resolve(process.env.MAGPIE_ASSETS || path.join(__dirname, "../assets"));
 const now = Date.now();
@@ -111,7 +110,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
                 page.setDefaultTimeout(5000);
                 page.setDefaultNavigationTimeout(60000);
                 const errors = [];
-                recordNavigationErrors(page, engine, errors);
+                page.on("pageerror", (e) => errors.push(e.message));
                 // the accounts fold under their provider with Expand at Models
                 await page.addInitScript(() => localStorage.setItem("magpie.routingDepth", "models"));
                 await page.route("**/*", serve(lang, quotaLeft, cards));

@@ -52,7 +52,7 @@ func unsaltCallID(id string) (string, bool) {
 // clientToolUseIDs is every tool_use id of a Messages request's assistant
 // turns: what the client holds, and would drop a reply's block over saying
 // again (#4910).
-func clientToolUseIDs(body []byte) *heldIDs {
+func clientToolUseIDs(body []byte) map[string]bool {
 	if !bodyHasBytes(body, toolUseType) {
 		return nil
 	}
@@ -60,18 +60,18 @@ func clientToolUseIDs(body []byte) *heldIDs {
 	if !ok || !found || len(msgs) == 0 || msgs[0] != '[' {
 		return nil
 	}
-	var seen *heldIDs
+	var seen map[string]bool
 	for mi := skipJSONSpace(msgs, 1); mi < len(msgs) && msgs[mi] != ']'; {
 		ms := mi
 		mi = skipJSONValue(msgs, mi)
 		el := msgs[ms:mi]
-		if len(el) > 0 && el[0] == '{' && (bytes.Contains(el, toolUseType) || mayEscapeASCII(el)) {
-			if content, ok := memberOf(el, "content"); ok && len(content) > 0 && content[0] == '[' && (bytes.Contains(content, toolUseType) || mayEscapeASCII(content)) {
+		if len(el) > 0 && el[0] == '{' && (bytes.Contains(el, toolUseType) || bytes.Contains(el, unicodeEsc)) {
+			if content, ok := memberOf(el, "content"); ok && len(content) > 0 && content[0] == '[' && (bytes.Contains(content, toolUseType) || bytes.Contains(content, unicodeEsc)) {
 				for bi := skipJSONSpace(content, 1); bi < len(content) && content[bi] != ']'; {
 					bs := bi
 					bi = skipJSONValue(content, bi)
 					b := content[bs:bi]
-					if len(b) > 0 && b[0] == '{' && (bytes.Contains(b, toolUseType) || mayEscapeASCII(b)) {
+					if len(b) > 0 && b[0] == '{' && (bytes.Contains(b, toolUseType) || bytes.Contains(b, unicodeEsc)) {
 						var typ, id []byte
 						for ki := skipJSONSpace(b, 1); ki < len(b) && b[ki] != '}'; {
 							ks := ki
@@ -100,9 +100,9 @@ func clientToolUseIDs(body []byte) *heldIDs {
 						}
 						if string(typ) == "tool_use" && len(id) > 0 {
 							if seen == nil {
-								seen = &heldIDs{}
+								seen = map[string]bool{}
 							}
-							seen.add(id)
+							seen[string(id)] = true
 						}
 					}
 					bi = skipJSONSpace(content, bi)
@@ -120,34 +120,6 @@ func clientToolUseIDs(body []byte) *heldIDs {
 		mi = skipJSONSpace(msgs, mi+1)
 	}
 	return seen
-}
-
-// heldIDs is a set of call ids kept end to end in one slice. A request
-// holds tens to hundreds of them, and a reply asks only on a tool_use
-// block of its own, if ever: a string and a map entry each came to ~87
-// allocations a 200 KB request, for a set most replies never ask.
-type heldIDs struct {
-	b    []byte
-	ends []int
-}
-
-func (c *heldIDs) add(id []byte) {
-	c.b = append(c.b, id...)
-	c.ends = append(c.ends, len(c.b))
-}
-
-func (c *heldIDs) has(id string) bool {
-	if c == nil {
-		return false
-	}
-	start := 0
-	for _, end := range c.ends {
-		if end-start == len(id) && string(c.b[start:end]) == id {
-			return true
-		}
-		start = end
-	}
-	return false
 }
 
 // saltedCallIDsBack gives a Messages request the ids the upstream made: an
@@ -273,30 +245,30 @@ var toolUseType = []byte(`"tool_use"`)
 // it came; a reply that isn't a stream is held whole and gone through at
 // the end.
 type toolUseIDs struct {
-	client *heldIDs        // the client's
-	seen   map[string]bool // this reply's own, so far
-	sse    bool
-	buf    stageBuf
+	seen map[string]bool // the client's, and this reply's own, so far
+	sse  bool
+	buf  []byte
 }
 
-// said is whether the client holds id or this reply has said it.
-func (t *toolUseIDs) said(id string) bool { return t.seen[id] || t.client.has(id) }
-
 func (t *toolUseIDs) write(b []byte) []byte {
-	t.buf.add(b)
+	t.buf = append(t.buf, b...)
 	if !t.sse {
 		return nil
 	}
-	return tidyEvents(&t.buf, t.event)
+	out, rest := tidyEvents(t.buf, t.event)
+	t.buf = rest
+	return out
 }
 
 func (t *toolUseIDs) flush() []byte {
+	b := t.buf
+	t.buf = nil
 	if !t.sse {
-		return t.whole(t.buf.take())
+		return t.whole(b)
 	}
 	// what events remain go as they came, the reply may end inside one
-	out := tidyEvents(&t.buf, t.event)
-	return append(out, t.buf.take()...)
+	out, rest := tidyEvents(b, t.event)
+	return append(out, rest...)
 }
 
 func (t *toolUseIDs) event(ev []byte) []byte {
@@ -313,7 +285,7 @@ func (t *toolUseIDs) event(ev []byte) []byte {
 	if id == "" {
 		return ev
 	}
-	if !t.said(id) {
+	if !t.seen[id] {
 		if t.seen == nil {
 			t.seen = map[string]bool{}
 		}
@@ -365,7 +337,7 @@ func (t *toolUseIDs) whole(b []byte) []byte {
 		if decodeJSON(cb["id"], &id) != nil || id == "" {
 			continue
 		}
-		if !t.said(id) {
+		if !t.seen[id] {
 			if t.seen == nil {
 				t.seen = map[string]bool{}
 			}

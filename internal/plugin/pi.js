@@ -185,9 +185,7 @@ export async function contextOf(body, model) {
         messages.push({
           role: "toolResult",
           toolCallId: b.tool_use_id,
-          // never none: pi's Google provider sends it as the
-          // functionResponse's name, which Google refuses empty (#9765)
-          toolName: names.get(b.tool_use_id) || "tool",
+          toolName: names.get(b.tool_use_id) ?? "",
           content: await contentOf(b.content),
           isError: !!b.is_error,
           timestamp: now,

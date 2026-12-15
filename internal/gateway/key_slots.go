@@ -2,15 +2,12 @@ package gateway
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 // A gateway key's MaxConcurrency (young02036 on Discord: providers have
@@ -37,13 +34,6 @@ import (
 // their handler begins. A way of a lazy route that asks upstream outside a
 // try (forward, codexUpstreamOn) waits there, so nothing reaches a vendor
 // unheld.
-//
-// A key set to queue none (NoQueue, hxy920830 on X: an agent's limit
-// without the queue) has nothing wait: a request that finds every slot of
-// it, or of its issuer's set so, taken is turned away at once with a 429
-// in its API's own shape, with Retry-After, before any provider is asked.
-// Such a request takes its slot before its handler begins, whatever its
-// route, so the refusal is the whole reply.
 
 // keySlotKind is how a route waits for its key's slot.
 type keySlotKind int
@@ -128,18 +118,9 @@ func (s *Server) keySlots(mux *routeMux, next http.Handler) http.Handler {
 		}
 		h := &keyHold{s: s, who: who, turn: make(chan struct{}, 1)}
 		defer h.release()
-		if kind == keySlotEager || keyNoQueue(who) {
+		if kind == keySlotEager {
 			if _, err := h.take(r.Context()); err != nil {
-				var full *keyQueueNone
-				if errors.As(err, &full) {
-					msg := full.Error()
-					w.Header().Set("Retry-After", "1")
-					writeError(w, protoOfPath(r.URL.Path), http.StatusTooManyRequests, msg)
-					c := callerOf(r)
-					appendUsage(r, usage.Record{Time: time.Now(), Agent: c.agent, Via: c.via, Status: http.StatusTooManyRequests, Rejected: true,
-						Error: msg, ErrType: "gateway_key_concurrency", Endpoint: r.URL.Path, Session: sessionOf(r.Header), NativeSession: nativeSessionOf(r.Header)})
-				}
-				return // or its agent went away while it waited: nothing was sent
+				return // its agent went away while it waited: nothing was sent
 			}
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), keyHoldKey{}, h)))
@@ -185,15 +166,8 @@ func (h *keyHold) take(ctx context.Context) (waited time.Duration, err error) {
 		if k == nil || k.MaxConcurrency <= 0 {
 			continue
 		}
-		queue := 0
-		if k.NoQueue {
-			queue = -1
-		}
-		rel, w, err := h.s.keyLanes.take(ctx, keyLane(k.KeyID), k.MaxConcurrency, queue, 0, nil)
+		rel, w, err := h.s.keyLanes.take(ctx, keyLane(k.KeyID), k.MaxConcurrency, 0, 0, nil)
 		waited += w
-		if errors.Is(err, errQueueFull) {
-			err = &keyQueueNone{key: *k, issuer: k != &h.who}
-		}
 		if err != nil {
 			for _, f := range rels {
 				f()
@@ -213,32 +187,6 @@ func (h *keyHold) take(ctx context.Context) (waited time.Duration, err error) {
 	h.held, h.rels = true, rels
 	h.mu.Unlock()
 	return waited, nil
-}
-
-// keyNoQueue says whether who's key, or the one it was issued under, has
-// a MaxConcurrency and queues none past it.
-func keyNoQueue(who access.Identity) bool {
-	return who.MaxConcurrency > 0 && who.NoQueue || who.Issuer != nil && who.Issuer.MaxConcurrency > 0 && who.Issuer.NoQueue
-}
-
-// keyQueueNone is a request turned away by a key set to queue none, all
-// its slots taken: which key, and whether it is the one the request's
-// key was issued under.
-type keyQueueNone struct {
-	key    access.Identity
-	issuer bool
-}
-
-func (e *keyQueueNone) Error() string {
-	whose := "the gateway key"
-	if e.issuer {
-		whose = "the gateway key it was issued under,"
-	}
-	reqs := "requests"
-	if e.key.MaxConcurrency == 1 {
-		reqs = "request"
-	}
-	return fmt.Sprintf("%s %q has %d %s in flight, its limit of requests at once (Requests at once), and is set to queue none: try again shortly", whose, e.key.KeyName, e.key.MaxConcurrency, reqs)
 }
 
 // release gives the slots back, once the request is done.

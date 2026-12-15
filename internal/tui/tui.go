@@ -22,7 +22,6 @@ import (
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/catalog"
-	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/gatewaymode"
 	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/profile"
@@ -141,7 +140,6 @@ type model struct {
 	qaskedAt  time.Time                    // when they were last asked for (an asked read)
 	qgen      int                          // the quotas load the page waits for
 	qtries    int                          // that load's asks again while a read was under way
-	qsentAt   time.Time                    // when the last load went out, asked or not
 	qleft     bool                         // windows read as what is left, not what is used
 	sstats    sessions.Stats               // the sessions' usage in the range picked
 	srange    int                          // in sessRanges
@@ -176,17 +174,11 @@ func Run(ready func()) error {
 		ready()
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	// a reading made here while another magpie serves is told to that
-	// one, where its rests are (gateway.ToldPath)
-	gateway.TellOwner()
 	wait := serveGateway(ctx)
 	halt := func() { stop(); wait() }
 	serving.Store(&halt)
 	defer serving.Store(nil)
-	p := tea.NewProgram(m, tea.WithAltScreen())
-	stopLooking := lookForQuotas(p)
-	_, err := p.Run()
-	stopLooking()
+	_, err := tea.NewProgram(m, tea.WithAltScreen()).Run()
 	served := gw.here.Load()
 	stop()
 	wait()
@@ -235,7 +227,7 @@ var Gateway atomic.Bool
 // gatewayOn says whether the terminal is in gateway mode, decided as
 // magpie web's page is; a test's own.
 var gatewayOn = func() bool {
-	on, _ := gatewaymode.Decide(Gateway.Load(), gatewaymode.ContainerApp, gatewaymode.AgentsHere)
+	on, _ := gatewaymode.Decide(Gateway.Load(), gatewaymode.InContainer, gatewaymode.AgentsHere)
 	return on
 }
 
@@ -366,8 +358,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case quotaMsg:
 		return m, m.gotQuotas(msg)
-	case quotaTickMsg:
-		return m, m.quotasDue()
 	case cardActionMsg:
 		m.flash, m.flashOK = msg.text, msg.ok
 		// the card shows what the action did: read again (the plugin's
@@ -590,11 +580,6 @@ func (m *model) openFieldPicker() {
 				return flashMsg{text: label + " → " + v, ok: true}
 			}
 		},
-	}
-	// a field typed in (Codex's account name) has no list to wait for
-	if f.Options == nil {
-		m.pk.input = newInput(tr("type a value, then enter"))
-		m.pk.empty = ""
 	}
 	m.pk.refilter()
 	m.mode = modePick

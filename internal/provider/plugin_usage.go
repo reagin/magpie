@@ -346,7 +346,7 @@ func quotaOfPlugin(q SubscriptionQuota, u plugin.Usage) SubscriptionQuota {
 			q.Resets.Until = &t
 		}
 		for _, e := range r.Each {
-			c := ResetCard{Window: e.Window, ID: e.ID}
+			c := ResetCard{Window: e.Window}
 			if t, err := time.Parse(time.RFC3339, e.Until); err == nil {
 				c.Until = &t
 			}
@@ -411,7 +411,6 @@ func quotaOfPlugin(q SubscriptionQuota, u plugin.Usage) SubscriptionQuota {
 			w.RunsOutAt, w.RunsOut = &t, x.RunsOut
 		}
 		w.Outlasts = max(0, x.Outlasts)
-		w.Free = x.Free
 		w.matches, w.models, w.notModels = windowMatches(x.Models, x.NotModels)
 		q.Windows = append(q.Windows, w)
 	}

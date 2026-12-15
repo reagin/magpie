@@ -16,7 +16,6 @@ import (
 )
 
 func TestZCode(t *testing.T) {
-	zcodeByFolder(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)

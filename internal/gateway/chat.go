@@ -58,8 +58,6 @@ type cRequest struct {
 		} `json:"function"`
 	} `json:"tools,omitempty"`
 	ToolChoice          json.RawMessage `json:"tool_choice,omitempty"`
-	ToolConfig          json.RawMessage `json:"toolConfig,omitempty"`
-	ExtraBody           json.RawMessage `json:"extra_body,omitempty"`
 	WebSearchOptions    json.RawMessage `json:"web_search_options,omitempty"`
 	MaxTokens           int             `json:"max_tokens,omitempty"`
 	MaxCompletionTokens int             `json:"max_completion_tokens,omitempty"`
@@ -146,15 +144,6 @@ func readChat(body []byte, facts bool) (*Request, error) {
 	r := &Request{Model: c.Model, MaxTokens: c.MaxCompletionTokens, Temp: c.Temperature, TopP: c.TopP,
 		Stream: c.Stream, Effort: chatEffort(&c), Parallel: c.ParallelToolCalls, Fast: c.ServiceTier == "priority" || c.ServiceTier == "ultrafast", Ultrafast: c.ServiceTier == "ultrafast", Tier: c.ServiceTier,
 		CacheKey: c.PromptCacheKey, Format: openAIFormat(c.ResponseFormat), AccessPrograms: keep(c.AccessPrograms)}
-	// Only an opt-in on the client's stream, before a whole reply may
-	// itself be asked streamed. Leave tool_choice in charge of the mode.
-	if c.Stream && (len(c.ToolConfig) > 0 || len(c.ExtraBody) > 0) {
-		flag := gjson.GetBytes(c.ToolConfig, "functionCallingConfig.streamFunctionCallArguments")
-		if !flag.Exists() {
-			flag = gjson.GetBytes(c.ExtraBody, "google.tool_config.function_calling_config.stream_function_call_arguments")
-		}
-		r.streamFunctionCallArguments = flag.Type == gjson.True
-	}
 	if r.MaxTokens == 0 {
 		r.MaxTokens = c.MaxTokens
 	}
@@ -891,11 +880,6 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 				if isVideo(p) && !r.videoOff {
 					plain = false
 					content = append(content, chatVideo(p))
-					break
-				}
-				if r.audioOn && isAudio(p) && p.Data != "" && m.Role == "user" {
-					plain = false
-					content = append(content, chatAudioPart(p, r.chatAudio))
 					break
 				}
 				// told of, not carried: Chat upstreams' file support is
@@ -1914,11 +1898,7 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 			} `json:"delta"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
-		Usage        *cUsage `json:"usage"`
-		MagpieSearch *struct {
-			Query string `json:"query"`
-			Hits  []Hit  `json:"hits"`
-		} `json:"magpie_search"`
+		Usage *cUsage `json:"usage"`
 		Error *struct {
 			Message string `json:"message"`
 		} `json:"error"`
@@ -1952,19 +1932,6 @@ func (d *chatDecoder) decode(data string, emit func(Event)) error {
 			prompt = Usage{Input: u.Input, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Estimated: u.Estimated}
 		}
 		emit(Event{Kind: KStart, MsgID: ch.ID, Model: ch.Model, Usage: prompt})
-	}
-	if ch.MagpieSearch != nil {
-		var hits []Hit
-		for _, h := range ch.MagpieSearch.Hits {
-			if h.URL != "" {
-				hits = append(hits, h)
-			}
-		}
-		q := strings.TrimSpace(ch.MagpieSearch.Query)
-		if q != "" || len(hits) > 0 {
-			d.end(emit)
-			emit(Event{Kind: KSearch, Text: q, Hits: hits})
-		}
 	}
 	for _, c := range ch.Choices {
 		// Translation has one reply: lock onto the first readable choice
@@ -2175,9 +2142,6 @@ type chatEncoder struct {
 	tool    int
 	sigs    int // reasoning_details entries given
 	col     collector
-	// out is the array each delta's chunk is written in, again for the
-	// next: what it is written to copies what it keeps, as a Writer does
-	out []byte
 }
 
 func (e *chatEncoder) chunk(delta map[string]any, finish any, usage any) {
@@ -2189,42 +2153,7 @@ func (e *chatEncoder) chunk(delta map[string]any, finish any, usage any) {
 		choices = append(choices, map[string]any{"index": 0, "delta": delta, "finish_reason": finish})
 	}
 	e.w.event("", map[string]any{"id": e.id, "object": "chat.completion.chunk", "created": e.created,
-		"model": e.w.modelName(e.model), "choices": choices, "usage": usage})
-}
-
-// deltaChunk writes the chunk chunk writes for a delta of one string,
-// byte for byte: the reply's text, its reasoning (lead, the delta up to
-// the string), or a call's arguments (tool, its index; -1 for the other
-// two). These are nearly every event of a translated stream, and each was
-// a map in a slice in a map, marshalled through reflection: ~30
-// allocations an event, two thirds of what a long reply translated to
-// Chat allocated.
-func (e *chatEncoder) deltaChunk(lead, text string, tool int) {
-	const head = `data: {"choices":[{"delta":`
-	const mid = `,"finish_reason":null,"index":0}],"created":`
-	const tail = `,"object":"chat.completion.chunk","usage":null}` + "\n\n"
-	model := e.w.modelName(e.model)
-	b := slices.Grow(e.out[:0], len(head)+len(lead)+jsonStringSize(text)+len(mid)+20+
-		len(`},"index":}]}`)+20+len(`,"id":`)+jsonStringSize(e.id)+len(`,"model":`)+jsonStringSize(model)+len(tail))
-	b = append(b, head...)
-	b = append(b, lead...)
-	b = appendJSONString(b, text)
-	if tool >= 0 {
-		b = append(b, `},"index":`...)
-		b = strconv.AppendInt(b, int64(tool), 10)
-		b = append(b, `}]}`...)
-	} else {
-		b = append(b, '}')
-	}
-	b = append(b, mid...)
-	b = strconv.AppendInt(b, e.created, 10)
-	b = append(b, `,"id":`...)
-	b = appendJSONString(b, e.id)
-	b = append(b, `,"model":`...)
-	b = appendJSONString(b, model)
-	b = append(b, tail...)
-	e.out = b
-	e.w.raw(b)
+		"model": e.model, "choices": choices, "usage": usage})
 }
 
 func (e *chatEncoder) start(ev Event) {
@@ -2254,11 +2183,11 @@ func (e *chatEncoder) event(ev Event) {
 		e.start(ev)
 	case KText:
 		if ev.Text != "" {
-			e.deltaChunk(`{"content":`, ev.Text, -1)
+			e.chunk(map[string]any{"content": ev.Text}, nil, nil)
 		}
 	case KThink:
 		if ev.Text != "" {
-			e.deltaChunk(`{"reasoning_content":`, ev.Text, -1)
+			e.chunk(map[string]any{"reasoning_content": ev.Text}, nil, nil)
 		}
 	case KTextSig:
 		// Gemini's signature on its text, in reasoning_details for the
@@ -2277,7 +2206,8 @@ func (e *chatEncoder) event(ev Event) {
 			"function": map[string]any{"name": ev.Name, "arguments": ""}}}}, nil, nil)
 	case KToolArgs:
 		if e.tool >= 0 && ev.Text != "" {
-			e.deltaChunk(`{"tool_calls":[{"function":{"arguments":`, ev.Text, e.tool)
+			e.chunk(map[string]any{"tool_calls": []map[string]any{{"index": e.tool,
+				"function": map[string]any{"arguments": ev.Text}}}}, nil, nil)
 		}
 	case KError:
 		failed := map[string]any{"message": ev.Text, "type": streamErrorType(ev)}

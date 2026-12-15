@@ -111,21 +111,12 @@ func envName(n string) string {
 // that reads magpie's wiring from its own files.
 var SendStart func(agent string) (env, args []string)
 
-// commentAgentInfo is who a comment on a goes to, as the shell is told.
+// commentAgent is who a comment on a goes to, as the shell is told.
 type commentAgentInfo struct {
 	ID   string `json:"id,omitempty"`
 	Name string `json:"name,omitempty"`
 	// Can is the contract's canSendToClaude: available, or no_session
 	Can string `json:"can"`
-	// Agents are every agent that can take a comment on this computer,
-	// the default (ID) first: the viewer sends to whichever they pick
-	Agents []sendChoice `json:"agents,omitempty"`
-}
-
-// sendChoice is an agent the viewer may send a comment to.
-type sendChoice struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
 }
 
 // publisher is the version of a an agent published last (not the page
@@ -181,38 +172,7 @@ func (s *Server) commentAgent(a *artifact.Artifact) commentAgentInfo {
 	if ag == "" {
 		return commentAgentInfo{Can: "no_session"}
 	}
-	info := commentAgentInfo{ID: ag, Name: sendAgentNames[ag], Can: "available", Agents: []sendChoice{{ag, sendAgentNames[ag]}}}
-	for _, o := range sendAgents {
-		if o != ag && sendLook(o) != "" {
-			info.Agents = append(info.Agents, sendChoice{o, sendAgentNames[o]})
-		}
-	}
-	return info
-}
-
-// commentSendAgent is the agent a send of thread t (nil: a new one) on a
-// goes to: the one the viewer picked, else the one t was last sent to
-// (Try again goes where the run that failed went), else sendAgentFor's.
-// An agent picked that can't take it here is refused, and nothing is
-// posted; t's, gone from this computer since, gives way to the default.
-func commentSendAgent(a *artifact.Artifact, picked string, t *artifact.Thread) (string, error) {
-	if picked == "" && t != nil && t.Run != nil && sendAgentNames[t.Run.Agent] != "" && sendLook(t.Run.Agent) != "" {
-		picked = t.Run.Agent
-	}
-	if picked == "" {
-		if ag := sendAgentFor(a); ag != "" {
-			return ag, nil
-		}
-		return "", &artifact.CommentError{Code: "claude_unavailable", Message: "no agent can take it on this computer; nothing was posted"}
-	}
-	name, ok := sendAgentNames[picked]
-	if !ok || sendLook(picked) == "" {
-		if !ok {
-			name = picked
-		}
-		return "", &artifact.CommentError{Code: "claude_unavailable", Message: name + " can't take it on this computer; nothing was posted"}
-	}
-	return picked, nil
+	return commentAgentInfo{ID: ag, Name: sendAgentNames[ag], Can: "available"}
 }
 
 // sends are the runs at work, by artifact; each artifact's queue goes one
@@ -220,30 +180,29 @@ func commentSendAgent(a *artifact.Artifact, picked string, t *artifact.Thread) (
 var sends = struct {
 	sync.Mutex
 	busy   map[string]bool
-	queue  map[string][]sendJob
+	queue  map[string][]string
 	cancel map[string]context.CancelFunc // by artifact\x00thread
-}{busy: map[string]bool{}, queue: map[string][]sendJob{}, cancel: map[string]context.CancelFunc{}}
+}{busy: map[string]bool{}, queue: map[string][]string{}, cancel: map[string]context.CancelFunc{}}
 
-// sendJob is a thread waiting for its run, and the agent it goes to.
-type sendJob struct{ thread, agent string }
-
-// sendThread sends thread tid of a to agent ag, now or once the run at
+// sendThread sends thread tid of a to its agent, now or once the run at
 // work on a is done.
-func (s *Server) sendThread(a *artifact.Artifact, tid, ag string) error {
+func (s *Server) sendThread(a *artifact.Artifact, tid string) error {
+	ag := sendAgentFor(a)
+	if ag == "" {
+		return &artifact.CommentError{Code: "claude_unavailable", Message: "no agent can take it on this computer"}
+	}
 	sends.Lock()
-	for i, q := range sends.queue[a.ID] {
-		if q.thread == tid {
-			// sent again while it waits: to the agent picked last
-			sends.queue[a.ID][i].agent = ag
+	for _, q := range sends.queue[a.ID] {
+		if q == tid {
 			sends.Unlock()
-			return artifact.SetRun(a.ID, tid, &artifact.Run{Agent: ag, State: "waiting", At: time.Now().UTC()})
+			return nil
 		}
 	}
 	if _, at := sends.cancel[a.ID+"\x00"+tid]; at {
 		sends.Unlock()
 		return nil
 	}
-	sends.queue[a.ID] = append(sends.queue[a.ID], sendJob{tid, ag})
+	sends.queue[a.ID] = append(sends.queue[a.ID], tid)
 	start := !sends.busy[a.ID]
 	if start {
 		sends.busy[a.ID] = true
@@ -267,7 +226,7 @@ func (s *Server) stopThread(id, tid string) error {
 	sends.Lock()
 	q := sends.queue[id]
 	for i, t := range q {
-		if t.thread == tid {
+		if t == tid {
 			sends.queue[id] = append(q[:i:i], q[i+1:]...)
 			sends.Unlock()
 			return artifact.SetRun(id, tid, nil)
@@ -291,12 +250,12 @@ func (s *Server) sendQueue(id string) {
 			sends.Unlock()
 			return
 		}
-		tid, ag := q[0].thread, q[0].agent
+		tid := q[0]
 		sends.queue[id] = q[1:]
 		ctx, cancel := context.WithTimeout(context.Background(), sendFor)
 		sends.cancel[id+"\x00"+tid] = cancel
 		sends.Unlock()
-		s.sendOne(ctx, id, tid, ag)
+		s.sendOne(ctx, id, tid)
 		cancel()
 		sends.Lock()
 		delete(sends.cancel, id+"\x00"+tid)
@@ -304,8 +263,8 @@ func (s *Server) sendQueue(id string) {
 	}
 }
 
-// sendOne runs agent ag on thread tid, and posts its answer there.
-func (s *Server) sendOne(ctx context.Context, id, tid, ag string) {
+// sendOne runs the agent on thread tid, and posts its answer there.
+func (s *Server) sendOne(ctx context.Context, id, tid string) {
 	a, err := artifact.Get(id)
 	if err != nil {
 		return
@@ -314,6 +273,7 @@ func (s *Server) sendOne(ctx context.Context, id, tid, ag string) {
 	if err != nil {
 		return
 	}
+	ag := sendAgentFor(a)
 	run := &artifact.Run{Agent: ag, State: "working", At: time.Now().UTC()}
 	artifact.SetRun(id, tid, run)
 	before := a.Latest().N

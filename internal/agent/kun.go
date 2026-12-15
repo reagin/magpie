@@ -294,13 +294,11 @@ func kun(home string) *Agent {
 	dir := kunDataDir(home)
 	path := filepath.Join(dir, kunRegistry)
 	keyID, keyPrev := kunStash(dir, "id"), kunStash(dir, "prev")
-	keySealed := kunStash(dir, "id") + sealedKey
 	// wire makes magpie's connection Kun's default with model m, made
-	// where there is none, or it was made for a gateway elsewhere or with
-	// a key magpie gives no longer (sealedStale): its credential is sealed
+	// where there is none or it was made for a gateway elsewhere
 	wire := func(c *kunClient, s kunState, m string) error {
 		ours, there := kunOurs(dir, s)
-		if there && (kunMoved(ours.BaseURL) || sealedStale(keySealed, "kun")) {
+		if there && kunMoved(ours.BaseURL) {
 			next, err := c.remove(s, ours.ID)
 			if err != nil {
 				return err
@@ -324,7 +322,6 @@ func kun(home string) *Agent {
 					break
 				}
 			}
-			sealedNote(keySealed, "kun")
 			return nil
 		}
 		if unstashPeek(keyID) != ours.ID {
@@ -373,7 +370,7 @@ func kun(home string) *Agent {
 		if _, err := c.remove(s, ours.ID); err != nil {
 			return err
 		}
-		forget(keyID, keyPrev, keySealed)
+		forget(keyID, keyPrev)
 		return nil
 	}
 	return &Agent{
@@ -403,7 +400,7 @@ func kun(home string) *Agent {
 			if s.DefaultProviderID == ours.ID && s.DefaultModel != "" {
 				m = s.DefaultModel
 			}
-			if kunMoved(ours.BaseURL) || sealedStale(keySealed, "kun") {
+			if kunMoved(ours.BaseURL) {
 				return wire(c, s, m)
 			}
 			models := kunModels(m)
@@ -545,7 +542,7 @@ func kunAt(dir string) *kunClient {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !kunLoopback(u.Hostname()) {
 		return nil
 	}
-	return &kunClient{http: &http.Client{Transport: liveTransport(nil)}, base: strings.TrimRight(d.BaseURL, "/"), token: d.Token}
+	return &kunClient{http: &http.Client{}, base: strings.TrimRight(d.BaseURL, "/"), token: d.Token}
 }
 
 // kunLoopback says h names this computer: the runtime's token goes

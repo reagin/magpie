@@ -88,10 +88,7 @@ func TestCodexSignInFromPastedAddress(t *testing.T) {
 		callbackAddress(t, st, "cx", "not-ours"),
 		strings.Replace(good, "/auth/callback", "/elsewhere", 1),
 		strings.Replace(good, "localhost", "evil.example", 1),
-		// the code on its own is taken (signin_paste_shapes_test.go), but
-		// not with another sign-in's state, or with words around it
-		"cx#not-ours",
-		"the code is cx",
+		"cx",
 		"",
 	} {
 		if err := SubmitSignInCallback(st.ID, bad); err == nil {

@@ -79,10 +79,8 @@ func TestClaudeTierEffort(t *testing.T) {
 	if env("ANTHROPIC_DEFAULT_OPUS_MODEL") != "v/big:high[1m]" || a.Field("opus").Get() != "v/big[1m]" || a.Field("opus_effort").Get() != "high" {
 		t.Fatalf("opus at high: %v", a.Values())
 	}
-	// flash, 128K, below glm's 200K: the largest told and flash held to
-	// its own (#4509)
-	if env(claudeContextEnv) != "1000000" || claudeRunsAt(path, "v/flash") != "128000" {
-		t.Fatalf("window: %s, flash %s", env(claudeContextEnv), claudeRunsAt(path, "v/flash"))
+	if env(claudeContextEnv) != "200000" {
+		t.Fatalf("window: %s", env(claudeContextEnv))
 	}
 	// the effort stays with the tier through a new model, and back to
 	// following the main model ("Same as main model"; the main model

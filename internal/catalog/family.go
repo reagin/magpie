@@ -156,14 +156,8 @@ func newerInFamily(a, b Model, fa, fb Family) bool {
 }
 
 // BestInFamily is ms with only the newest model of each family left
-// (FamilyOf, newerInFamily), each in the place its family's first listed
-// has in ms: a newer one listed later takes the old one's place. A
-// family's first listed wins a tie.
-//
-// The place is the family's, not the newest's own, as a list that adds
-// its new models at the end (OpenCode Go's put glm-5.4 and minimax-m4
-// last, #9871) would have the newest of a family fall past the first 24
-// served while its family's older ones held a place near the top.
+// (FamilyOf, newerInFamily), in the order ms has them. A family's first
+// listed wins a tie.
 func BestInFamily(ms []Model) []Model {
 	fams := make([]Family, len(ms))
 	best := map[string]int{}
@@ -175,11 +169,9 @@ func BestInFamily(ms []Model) []Model {
 		}
 	}
 	out := make([]Model, 0, len(best))
-	placed := make(map[string]bool, len(best))
-	for i := range ms {
-		if name := fams[i].Name; !placed[name] {
-			placed[name] = true
-			out = append(out, ms[best[name]])
+	for i, m := range ms {
+		if best[fams[i].Name] == i {
+			out = append(out, m)
 		}
 	}
 	return out

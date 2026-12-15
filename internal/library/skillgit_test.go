@@ -253,7 +253,7 @@ func TestInstallFromSHA256GitRepo(t *testing.T) {
 			t.Fatalf("gitRemoteHead pinned to %s: %q %v", ref, head, err)
 		}
 	}
-	dir, err := fetchGit(context.Background(), Source{Kind: "git", Repo: addr, Ref: installedAt}, gitKeep{})
+	dir, err := fetchGit(context.Background(), Source{Kind: "git", Repo: addr, Ref: installedAt})
 	if err != nil {
 		t.Fatal(err)
 	}

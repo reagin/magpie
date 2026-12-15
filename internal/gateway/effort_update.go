@@ -114,12 +114,10 @@ func withEffortUpdates(conv, who, model, effort string, body []byte) ([]byte, bo
 	}
 	// what the update can't go with: a history the server keeps, the
 	// API's automatic truncation or compaction, an agent that sends its
-	// own updates, a request without an effort, or one at Codex's
-	// persistent, a mode for the whole task rather than a level to change
+	// own updates, or a request without an effort
 	_, prev := q["previous_response_id"]
 	_, managed := q["context_management"]
 	if prev || managed || string(q["truncation"]) == `"auto"` || effort == "" || effort == "none" ||
-		effort == "persistent" || effort == "disabled" ||
 		bodyHas(q["input"], `"configuration_update"`) {
 		delete(effortThreads.m, k)
 		return nil, false

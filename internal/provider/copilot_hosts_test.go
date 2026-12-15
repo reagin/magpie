@@ -326,7 +326,7 @@ func TestCopilotRenameKeepsSettings(t *testing.T) {
 		t.Fatalf("proxy: %q", got)
 	}
 	if got := AccountCapOf("copilot", "mona@a.ghe.com"); got != 70 {
-		t.Fatalf("cap: %v", got)
+		t.Fatalf("cap: %d", got)
 	}
 	p, _ := storedPicks("copilot")
 	if got := p.AccountModels["mona@a.ghe.com"]; len(got) != 1 || got[0] != "gpt-5" {
@@ -345,10 +345,10 @@ func TestCopilotRenameKeepsSettings(t *testing.T) {
 		t.Fatalf("github.com's mona took the enterprise one's proxy: %q", got)
 	}
 	if got := AccountCapOf("copilot", "mona"); got != 0 {
-		t.Fatalf("github.com's mona took the enterprise one's cap: %v", got)
+		t.Fatalf("github.com's mona took the enterprise one's cap: %d", got)
 	}
 	if got := AccountCapOf("copilot", "mona@a.ghe.com"); got != 70 {
-		t.Fatalf("cap after adding github.com's mona: %v", got)
+		t.Fatalf("cap after adding github.com's mona: %d", got)
 	}
 }
 
@@ -372,7 +372,7 @@ func TestCopilotOwnGHERenameKeepsSettings(t *testing.T) {
 		t.Fatalf("listed: %s", got)
 	}
 	if AccountCapOf("copilot", "mona@a.ghe.com") != 60 || ProxyOfLogin("copilot", "mona@a.ghe.com") != "direct" {
-		t.Fatalf("settings: cap %v proxy %q", AccountCapOf("copilot", "mona@a.ghe.com"), ProxyOfLogin("copilot", "mona@a.ghe.com"))
+		t.Fatalf("settings: cap %d proxy %q", AccountCapOf("copilot", "mona@a.ghe.com"), ProxyOfLogin("copilot", "mona@a.ghe.com"))
 	}
 	if got := savedCopilotUsers(t); got != "mona@a.ghe.com" {
 		t.Fatalf("logins.json: %s", got)

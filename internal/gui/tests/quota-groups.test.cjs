@@ -60,8 +60,7 @@ function serve(lang, provider, posts) {
 // frame later and would shut the menu the click opened, as a reader's own
 // scroll does
 async function openPick(page, b) {
-  // A button at the edge can still sit under the editor bar or window grip.
-  await require("./reader.cjs").inEditor(page, b);
+  await b.scrollIntoViewIfNeeded();
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await b.click();
 }
@@ -163,7 +162,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           }
 
           // Check balance: the groups as the form has them, each read on its card
-          await openPick(page, editor.getByRole("button", { name: w["Check balance"], exact: true }));
+          await editor.getByRole("button", { name: w["Check balance"], exact: true }).click();
           await two.locator(".qg-res.ok").waitFor();
           const asked = posts.find(([k]) => k === "balance")[1];
           if (saved) assert.equal(asked.quotaGroups, undefined, "unchanged: the saved groups are asked");

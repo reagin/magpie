@@ -21,7 +21,9 @@ import (
 func TestFreeOnlyFollowsTheList(t *testing.T) {
 	autolistHome(t)
 	t.Cleanup(func() {
-		forgetListsTried()
+		listsTried.Lock()
+		clear(listsTried.m)
+		listsTried.Unlock()
 	})
 	r := newRelayList(t, "qwen/qwen3.8-27b:free", "openai/gpt-6", "deepseek/deepseek-v4:free", "anthropic/claude-opus-5-5")
 	if err := Save(Provider{ID: "router", Name: "Router", Chat: r.srv.URL + "/v1", Key: "sk-router", FreeOnly: true}); err != nil {
@@ -162,8 +164,7 @@ func TestFreeOnlyClearedByOtherWays(t *testing.T) {
 	if err := SetModels("fo", []string{"b"}); err != nil {
 		t.Fatal(err)
 	}
-	// the list it picks from is kept fresh as any other's
-	if got := find(); got.FreeOnly || got.followsByRule() || got.RefreshSchedule() != KeptListEvery {
+	if got := find(); got.FreeOnly || got.RefreshSchedule() != "" {
 		t.Fatalf("a pick: free %v, schedule %q", got.FreeOnly, got.RefreshSchedule())
 	}
 	p = find()

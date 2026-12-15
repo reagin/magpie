@@ -2,7 +2,6 @@ package usage
 
 import (
 	"encoding/json"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -86,14 +85,14 @@ func (c *clearSet) hides(r *Record) bool {
 		if m.Model == "" || r.Time.After(m.Time()) || m.Provider != r.Provider {
 			continue
 		}
-		if strings.EqualFold(r.Model, m.Model) {
+		if r.Model == m.Model {
 			return true
 		}
 		if c.alias != nil {
 			if model == "" {
 				model = c.alias(r.Model)
 			}
-			if strings.EqualFold(model, c.alias(m.Model)) {
+			if model == c.alias(m.Model) {
 				return true
 			}
 		}

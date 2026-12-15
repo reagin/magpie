@@ -122,11 +122,9 @@ func TestClaudeCodeOwnWindowRunsWhole(t *testing.T) {
 	home, path := relayWindowSandbox(t)
 	a := claude(home)
 	get := func(k string) string { v, _ := edit.GetJSON(path, "env."+k); return v }
-	// the DeepSeek is told the largest beside the GPT, which /model
-	// offers below it, and each runs to its own there (#4509)
-	for _, c := range []struct{ main, window, compact, gpt string }{
-		{"dq/gpt-5.5", "400000", "", ""},
-		{"dq/deepseek-v4.1-flash", "1000000", "1000000", "400000"},
+	for _, c := range []struct{ main, window, compact string }{
+		{"dq/gpt-5.5", "400000", ""},
+		{"dq/deepseek-v4.1-flash", "", ""},
 	} {
 		if err := provider.SetAgentContexts("claude", nil); err != nil {
 			t.Fatal(err)
@@ -134,10 +132,8 @@ func TestClaudeCodeOwnWindowRunsWhole(t *testing.T) {
 		if err := a.Field("model").Set(c.main); err != nil {
 			t.Fatal(err)
 		}
-		// beside the GPT the DeepSeek is held to the working window by a
-		// plan of each model's own (#4509), as by the variable alone
-		if v := claudeRunsAt(path, c.main); v != "272000" {
-			t.Fatalf("%s, default: compacts at %q: %s", c.main, v, readFile(path))
+		if get(claudeCompactEnv) != "272000" {
+			t.Fatalf("%s, default: %s %q: %s", c.main, claudeCompactEnv, get(claudeCompactEnv), readFile(path))
 		}
 		if err := provider.SetAgentContexts("claude", map[string]int{"*": 1000000}); err != nil {
 			t.Fatal(err)
@@ -145,12 +141,8 @@ func TestClaudeCodeOwnWindowRunsWhole(t *testing.T) {
 		if err := a.Sync(); err != nil {
 			t.Fatal(err)
 		}
-		compact := get(claudeCompactEnv)
-		if c.compact != "" {
-			compact = claudeRunsAt(path, c.main)
-		}
-		if compact != c.compact || get(claudeContextEnv) != c.window || c.gpt != "" && claudeRunsAt(path, "dq/gpt-5.5") != c.gpt {
-			t.Fatalf("%s, 1M in Claude Code's sheet: compact %q window %q: %s", c.main, compact, get(claudeContextEnv), readFile(path))
+		if get(claudeCompactEnv) != c.compact || get(claudeContextEnv) != c.window {
+			t.Fatalf("%s, 1M in Claude Code's sheet: compact %q window %q: %s", c.main, get(claudeCompactEnv), get(claudeContextEnv), readFile(path))
 		}
 	}
 }

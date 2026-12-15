@@ -638,7 +638,8 @@ func (c googleCreds) mint(ctx context.Context, top bool) (string, time.Time, err
 		}
 		tok, exp, err := tokenGrant(ctx, url.Values{"grant_type": {"refresh_token"}, "client_id": {c.ClientID},
 			"client_secret": {c.ClientSecret}, "refresh_token": {c.RefreshToken}})
-		if signInRefused(err) {
+		var r *tokenRefused
+		if errors.As(err, &r) && r.status < 500 && r.status != http.StatusRequestTimeout && r.status != http.StatusTooManyRequests {
 			// revoked, or expired by the organization's session length
 			err = personRefused{err}
 		}

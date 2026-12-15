@@ -7,8 +7,7 @@
 // - the settings an agent's sheet builds as it opens (Claude Code's
 //   prompt cache and commit signature, its own fields) and the Claude
 //   editor's run mode (claude -p) are found as links, and Open reaches
-//   the row, lit, though the page under it comes in late: the list, the
-//   editor's and the sheet's modules held past the click (#9151).
+//   the row, lit.
 // Every language, Chromium and WebKit; no backend, the API is faked here.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -19,7 +18,7 @@ const { provPrefsProviders, agentRow, recordNavigationErrors } = require("./read
 
 const assets = path.resolve(__dirname, "../assets");
 
-function server(lang, posts, held) {
+function server(lang, posts) {
   const cur = {
     theme: "light", lang, tray: "panel", quotaLeft: false, currency: "usd", textSize: 100,
     proxy: "", redact: false, redactPersonal: false, redactWords: [], trayUsage: "", trayUsageEvery: 3,
@@ -32,7 +31,6 @@ function server(lang, posts, held) {
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
     const json = (data) => route.fulfill({ json: data });
-    await held.get(url.pathname);
     if (req.method() !== "GET" && url.pathname !== "/api/update/using" && url.pathname !== "/api/page-away" && url.pathname !== "/api/egress/check") posts.push(url.pathname);
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:false,textSize:100};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
@@ -59,14 +57,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
   test(engine + ": what Settings' search reaches", async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
-    const open = async (lang, posts, held) => {
+    const open = async (lang, posts) => {
       const context = await browser.newContext({ viewport: { width: 900, height: 700 }, reducedMotion: "reduce" });
       const page = await context.newPage();
       page.setDefaultTimeout(5000);
       page.setDefaultNavigationTimeout(60000);
       page.errors = [];
       recordNavigationErrors(page, engine, page.errors);
-      await page.route("**/*", server(lang, posts, held));
+      await page.route("**/*", server(lang, posts));
       await page.goto("http://magpie.test/?view=settings&tab=general");
       await page.locator("#themeSegs .opt").first().waitFor();
       await page.locator("#netMoreList .instance-name-row").waitFor({ state: "attached" });
@@ -76,24 +74,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator("#setQ").fill(s);
       await page.waitForTimeout(150);
     };
-    // these paths answer only when the test lets them, past the 2s the
-    // page's first looks for the row it opens took (#9151)
-    const hold = (held, ...paths) => {
-      let go;
-      const p = new Promise((r) => (go = r));
-      for (const x of paths) held.set(x, p);
-      return async (page) => {
-        await page.waitForTimeout(2500);
-        held.clear();
-        go();
-      };
-    };
     const link = (page, name) => page.locator("#provPrefLinks .agent-pref-link:visible", { has: page.locator(".name", { hasText: name }) });
 
     for (const lang of LANGS) {
       await t.test(lang, async () => {
-        const posts = [], held = new Map();
-        const page = await open(lang, posts, held);
+        const posts = [];
+        const page = await open(lang, posts);
         const tr = (s, vars) => page.evaluate(([s, vars]) => t(s, vars), [s, vars]);
 
         // "usage" is Allowances' id, not a word of it: its rows that don't
@@ -125,9 +111,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         // Open reaches the row in the sheet, lit
         await type(page, "Co-Authored");
-        let release = hold(held, "/agentcompact.js");
         await link(page, await tr("Commit signature (Co-Authored-By)")).locator("button").click();
-        await release(page);
         await page.locator("#modal .claude-attribution.flash").waitFor();
         await page.keyboard.press("Escape");
         await page.locator("#modal").waitFor({ state: "hidden" });
@@ -139,14 +123,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator("#modal .own-fields[open] .own-field.flash").waitFor();
         await page.keyboard.press("Escape");
         await page.locator("#modal").waitFor({ state: "hidden" });
-        // the run mode's Open reaches the Claude editor's row, the list
-        // and the editor's modules coming in late
-        release = hold(held, "/api/providers", "/advgroups.js");
+        // the run mode's Open reaches the Claude editor's row
         await page.goto("http://magpie.test/?view=settings&tab=general");
         await page.locator("#themeSegs .opt").first().waitFor();
         await type(page, "claude -p");
         await link(page, await tr("Claude Code runs as")).locator("button").click();
-        await release(page);
         await page.locator(".editor .claude-mode.flash").waitFor();
         assert.deepEqual(page.errors, []);
         await page.context().close();

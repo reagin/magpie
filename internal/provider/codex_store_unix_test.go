@@ -22,7 +22,6 @@ func TestSecurityKeychainAnswers(t *testing.T) {
 	bin := t.TempDir()
 	hexed := hex.EncodeToString([]byte("{\"tokens\":{\"access_token\":\"x\"}}\n"))
 	script := `#!/bin/sh
-[ "$1" = -i ] && { read -r l; eval "set -- $l"; }
 case "$1" in
 find-generic-password)
   case "$5" in

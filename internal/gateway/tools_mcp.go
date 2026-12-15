@@ -202,19 +202,18 @@ func PluginToolsOf(ctx context.Context, name string) ([]plugin.Tool, error) {
 }
 
 // RunPluginToolOf runs tool of the plugin called name for agent, as the
-// MCP hub calls it: what it answered (its text, and any image it gave), or
-// why it couldn't run. The hub has held the call to the caller's key limit
-// already.
-func RunPluginToolOf(ctx context.Context, name, tool string, args json.RawMessage, agent string) (plugin.ToolAnswer, error) {
+// MCP hub calls it: the text it answered, or why it couldn't run. The hub
+// has held the call to the caller's key limit already.
+func RunPluginToolOf(ctx context.Context, name, tool string, args json.RawMessage, agent string) (string, error) {
 	if !gwtool.Served(gwtool.PluginTools) {
-		return plugin.ToolAnswer{}, errors.New(errToolsOff)
+		return "", errors.New(errToolsOff)
 	}
 	spec, ts, err := pluginToolsBy(ctx, func(spec string) bool { return plugin.Name(spec) == name })
 	if err != nil {
-		return plugin.ToolAnswer{}, fmt.Errorf("magpie couldn't load its plugins: %w", err)
+		return "", fmt.Errorf("magpie couldn't load its plugins: %w", err)
 	}
 	if !slices.ContainsFunc(ts, func(t plugin.Tool) bool { return t.Name == tool }) {
-		return plugin.ToolAnswer{}, fmt.Errorf("the plugin %s isn't on in magpie, or gives no tool %s", name, tool)
+		return "", fmt.Errorf("the plugin %s isn't on in magpie, or gives no tool %s", name, tool)
 	}
 	return runPluginTool(ctx, spec, tool, args, agent)
 }
@@ -275,7 +274,7 @@ func (s *Server) toolsMCPServe(r *http.Request, m mcpMessage, one string, served
 				if err != nil {
 					return toolResult(err.Error(), true), nil
 				}
-				return map[string]any{"content": said.Parts(), "isError": false}, nil
+				return toolResult(said, false), nil
 			}
 		}
 		if one != "" {
@@ -287,11 +286,11 @@ func (s *Server) toolsMCPServe(r *http.Request, m mcpMessage, one string, served
 }
 
 // toolsMCPRun runs one plugin tool, held to the calling gateway key's
-// limit: its text, and any image it gave.
-func (s *Server) toolsMCPRun(r *http.Request, t mcpTool, args json.RawMessage) (plugin.ToolAnswer, error) {
+// limit.
+func (s *Server) toolsMCPRun(r *http.Request, t mcpTool, args json.RawMessage) (string, error) {
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(args)), "", limitClock())
 	if err != nil {
-		return plugin.ToolAnswer{}, err
+		return "", err
 	}
 	defer release()
 	return runPluginTool(r.Context(), t.spec, t.Name, args, callerOf(r).agent)

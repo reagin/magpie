@@ -213,11 +213,10 @@ async function goTo(v) {
   return show(v);
 }
 // at a place on a page now shown: in sight when the click asked, and lit
-// unless it is a whole sheet (light false)
-function landAt(n, go, v, light = true) {
+function landAt(n, go, v) {
   if (!n) return;
   if (go) { n.scrollIntoView({ block: "center" }); arrived($("#view-" + v)); }
-  if (light) lightUp(n);
+  lightUp(n);
 }
 // a page's control drawn a moment after it is shown (a plugin page's tabs)
 async function drawn(sel) {
@@ -323,9 +322,7 @@ function places() {
           if (m === n) break;
           n = m;
         }
-        // a field is lit; the editor opened for the provider's name is
-        // left as Providers opens it, never tinted green (enocxzlw on X)
-        if (view === "providers") landAt(n, go, "providers", !n?.matches(".editor"));
+        if (view === "providers") landAt(n, go, "providers");
       };
       const of = (name + " " + p.id).toLowerCase();
       out.push({ page: "providers", key: "p:" + p.id, name, own: of, open: open(null) });

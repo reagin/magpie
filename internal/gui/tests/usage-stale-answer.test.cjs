@@ -59,7 +59,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 function page() {
   const script = [
     `
-let view = "usage", usageTab = "usage", period = "today", usage = null, usageVia = "all";
+let view = "usage", usageTab = "usage", period = "today", usage = null;
 let usageRead = 0;
 const performance = { now: () => 0 };
 const reads = [];        // api() paths, in the order they were asked for
@@ -69,7 +69,6 @@ const resolvers = [];    // the answers, held until the test gives them
 function api(path) {
   return new Promise((res, rej) => { reads.push(path); resolvers.push({ path, res, rej }); });
 }
-function usageViaQ() { return ""; }  // the Overview's scope: usage-tab-scope.test.cjs
 function usageZoneQ() { return ""; } // the reader's zone: usage-viewer-zone.test.cjs
 function renderUsage() { drawn.push({ period, usage: usage && usage.tag }); }
 function renderUsageTab() {}
@@ -186,7 +185,7 @@ const refreshSource = lift("function refreshUsage(now = false) {");
 function pageBoth() {
   const script = [
     `
-let view = "usage", usageTab = "usage", period = "today", usage = null, usageVia = "all";
+let view = "usage", usageTab = "usage", period = "today", usage = null;
 let usageRead = 0;
 let usageLast = 0, usageReadAt = 0, quotasAsked = 0, sessionsAt = 0;
 let usageFlight = null, usageQueued = false, usageQueuedNow = false;
@@ -200,7 +199,6 @@ const resolvers = [];    // the answers, held until the test gives them
 function api(path) {
   return new Promise((res, rej) => { reads.push(path); resolvers.push({ path, res, rej }); });
 }
-function usageViaQ() { return ""; }  // the Overview's scope: usage-tab-scope.test.cjs
 function usageZoneQ() { return ""; } // the reader's zone: usage-viewer-zone.test.cjs
 // the page's own element: what the loading flag is read and written through
 function $(sel) {

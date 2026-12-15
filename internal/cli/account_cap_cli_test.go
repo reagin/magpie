@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +40,7 @@ func TestAccountCapCmd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := provider.AccountCapOf("codex", "me@example.com"); c != 70 {
-		t.Fatalf("cap %v", c)
+		t.Fatalf("cap %d", c)
 	}
 	// shown, for one account or all
 	for _, args := range [][]string{{"provider", "account-cap", "codex"}, {"provider", "account-cap", "codex", "me@example.com"}} {
@@ -49,13 +48,13 @@ func TestAccountCapCmd(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, bad := range []string{"0.05", "99.95", "150", "lots"} {
+	for _, bad := range []string{"0.5", "150", "lots"} {
 		if err := providerCmd([]string{"provider", "account-cap", "codex", "me@example.com", bad}); err == nil {
 			t.Fatalf("%s taken", bad)
 		}
 	}
 	if c := provider.AccountCapOf("codex", "me@example.com"); c != 70 {
-		t.Fatalf("a refused share changed the cap to %v", c)
+		t.Fatalf("a refused share changed the cap to %d", c)
 	}
 	if err := providerCmd([]string{"provider", "account-cap", "codex", "nobody@example.com", "50"}); err == nil {
 		t.Fatal("an account it hasn't was capped")
@@ -64,42 +63,7 @@ func TestAccountCapCmd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := provider.AccountCapOf("codex", "me@example.com"); c != 0 {
-		t.Fatalf("off left %v", c)
-	}
-	// one decimal place (dzxx on Discord): 99.9, 99,5 with a comma, and
-	// said back as set, never "99" or "99.0"
-	if err := providerCmd([]string{"provider", "account-cap", "codex", "me@example.com", "99.9%"}); err != nil {
-		t.Fatal(err)
-	}
-	if c := provider.AccountCapOf("codex", "me@example.com"); c != 99.9 {
-		t.Fatalf("99.9%% read as %v", c)
-	}
-	if out, err := stdoutOf(t, func() error {
-		return providerCmd([]string{"provider", "account-cap", "codex", "me@example.com"})
-	}); err != nil || !strings.Contains(out, "capped at 99.9% of each usage window") {
-		t.Fatalf("shown as %q (%v)", out, err)
-	}
-	if err := providerCmd([]string{"provider", "account-cap", "codex", "me@example.com", "--window", "Weekly", "99,5"}); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := stdoutOf(t, func() error {
-		return providerCmd([]string{"provider", "account-cap", "codex", "me@example.com", "--window", "weekly"})
-	}); err != nil || !strings.Contains(out, "capped at 99.5%") {
-		t.Fatalf("the week shown as %q (%v)", out, err)
-	}
-	if err := providerCmd([]string{"provider", "account-cap", "codex", "me@example.com", "70"}); err != nil {
-		t.Fatal(err)
-	}
-	if out, _ := stdoutOf(t, func() error {
-		return providerCmd([]string{"provider", "account-cap", "codex", "me@example.com"})
-	}); !strings.Contains(out, "capped at 70% of each usage window") {
-		t.Fatalf("a whole cap shown as %q", out)
-	}
-	if err := providerCmd([]string{"provider", "account-cap", "codex", "me@example.com", "--window", "weekly", "default"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := providerCmd([]string{"provider", "account-cap", "codex", "me@example.com", "off"}); err != nil {
-		t.Fatal(err)
+		t.Fatalf("off left %d", c)
 	}
 	// a window's own (willz on Discord): the five hours at 50%, the week
 	// with none, then back to the account's

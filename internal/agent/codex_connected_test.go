@@ -19,7 +19,6 @@ import (
 func TestCodexOwnPickAfterMagpieModelStaysConnected(t *testing.T) {
 	home, read := codexHome(t, `{"tokens":{"access_token":"x","id_token":"x.e30.x"}}`, "model = \"gpt-5.5\"\n")
 	cx := codex(home)
-	codexTakesOver(t, cx)
 	if err := cx.Apply("model", "fake/m1"); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +72,6 @@ func TestCodexConnectKeepsItsOwnModelThroughMagpie(t *testing.T) {
 		{"slug":"gpt-b","display_name":"B","priority":2}]}`), 0o644)
 	codexUsedUp = func() bool { return true }
 	cx := codex(home)
-	codexTakesOver(t, cx)
 	c, err := cx.ConnectHow()
 	if err != nil {
 		t.Fatal(err)

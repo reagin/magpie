@@ -36,6 +36,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/edit"
+	"github.com/yetone/magpie/internal/gateway"
 )
 
 func qoder(home string) *Agent {
@@ -364,7 +365,7 @@ func qoderProviderAt(agent, model, v1 string) map[string]any {
 // sharing key one in a WSL distro is given (agentKeyAt); a sync gives it
 // the new one.
 func qoderKeyed(key, agent string) bool {
-	return givenKey(key, agent)
+	return key == gateway.TokenFor(agent) || ourKey(key)
 }
 
 // what Qoder's builds say after a change (notice.go)

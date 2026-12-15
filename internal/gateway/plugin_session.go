@@ -56,7 +56,7 @@ func pluginSessionOf(ctx context.Context, in http.Header, body []byte) (session,
 	if sub = subOf(in); sub != "" {
 		// Read x-claude-code-parent-agent-id directly rather than subagentOf's
 		// 128-byte truncated copy so validPluginID rejects overlong values.
-		parent = validPluginID(in.Get("X-Claude-Code-Parent-Agent-Id"))
+		parent = validPluginID(in.Get("x-claude-code-parent-agent-id"))
 		if parent == sub {
 			parent = ""
 		}

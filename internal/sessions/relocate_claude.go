@@ -276,11 +276,7 @@ func relocateClaudeProject(root, target string, in ClaudeRelocation) (ClaudeRelo
 	}
 	transform := func(rel string, b []byte) ([]byte, bool, error) {
 		main := filepath.Dir(rel) == "." && strings.HasSuffix(rel, ".jsonl")
-		// a subagent's, at any depth in its session's subagents/ (a
-		// workflow's agents in workflows/<run>/), as eachCCFile lists them
-		_, inSubs := ccSubagentSession(filepath.Join(source, rel))
-		sub := !main && inSubs && strings.HasSuffix(rel, ".jsonl") &&
-			(filepath.Base(filepath.Dir(rel)) == "subagents" || strings.HasPrefix(filepath.Base(rel), "agent-"))
+		sub := filepath.Base(filepath.Dir(rel)) == "subagents" && strings.HasSuffix(rel, ".jsonl")
 		if main || sub {
 			next, found, err := relocateClaudeJSONL(b, in.From, in.To, main)
 			if err != nil {

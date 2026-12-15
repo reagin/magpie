@@ -286,7 +286,7 @@ func openPencilWire(path string, want openPencilAgent) error {
 	} else {
 		list = append(list, w)
 	}
-	if !edit.HasJSON(path, "version") {
+	if _, has := edit.GetJSON(path, "version"); !has {
 		return edit.SetJSON(path, edit.KV{Path: "version", Value: 1}, edit.KV{Path: "builtin_agents", Value: list})
 	}
 	return edit.SetJSON(path, edit.KV{Path: "builtin_agents", Value: list})

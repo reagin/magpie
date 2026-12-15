@@ -22,7 +22,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unsafe"
 
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/provider"
@@ -263,15 +262,13 @@ func dsInlineImage(to provider.Protocol, im imageAt) (mime, b64 string, ok bool)
 			Detail   string          `json:"detail"`
 			ImageURL json.RawMessage `json:"image_url"`
 		}
-		// the block, the picture in it, is a decode's: read as valid and
-		// not copied (decodePart)
-		decodePart(im.Block, &block, shareRaw)
+		decodeJSON(im.Block, &block)
 		detail := block.Detail
 		if to == provider.Chat {
 			var u struct {
 				Detail string `json:"detail"`
 			}
-			decodePart(block.ImageURL, &u, shareRaw)
+			decodeJSON(block.ImageURL, &u)
 			detail = u.Detail
 		}
 		if detail == "low" {
@@ -279,20 +276,6 @@ func dsInlineImage(to provider.Protocol, im imageAt) (mime, b64 string, ok bool)
 		}
 	}
 	return strings.TrimSuffix(meta, ";base64"), data, true
-}
-
-// dsWalked is a picture's key and its base64's length, as the first walk
-// of withDeepSeekFiles found it.
-type dsWalked struct {
-	key  string
-	size int
-}
-
-// dsImageKey is a picture's key under an account: the SHA-256 of its
-// base64, read in place (a []byte(b64) copied each ~2.5 MB picture).
-func dsImageKey(acct, b64 string) string {
-	h := sha256.Sum256(unsafe.Slice(unsafe.StringData(b64), len(b64)))
-	return acct + ":" + hex.EncodeToString(h[:])
 }
 
 // withDeepSeekFiles is body with every inline image it can name by file
@@ -306,16 +289,13 @@ func (s *Server) withDeepSeekFiles(ctx context.Context, p provider.Provider, to 
 	acct := dsKeyHash(p.Key)
 	var images []dsImage
 	seen := map[string]bool{}
-	// each picture's key, in the walk's order, for the walk that swaps
-	// them: a picture is hashed once a try, not twice
-	var keys []dsWalked
 	walkImages(to, body, func(im imageAt) (json.RawMessage, error) {
 		mime, b64, ok := dsInlineImage(to, im)
 		if !ok {
 			return nil, nil
 		}
-		key := dsImageKey(acct, b64)
-		keys = append(keys, dsWalked{key: key, size: len(b64)})
+		h := sha256.Sum256([]byte(b64))
+		key := acct + ":" + hex.EncodeToString(h[:])
 		if !seen[key] {
 			seen[key] = true
 			images = append(images, dsImage{key: key, mime: mime, b64: b64})
@@ -329,20 +309,14 @@ func (s *Server) withDeepSeekFiles(ctx context.Context, p provider.Provider, to 
 	if len(ids) == 0 {
 		return body, false
 	}
-	byFile, at := 0, 0
+	byFile := 0
 	out, err := walkImages(to, body, func(im imageAt) (json.RawMessage, error) {
 		_, b64, ok := dsInlineImage(to, im)
 		if !ok {
 			return nil, nil
 		}
-		var key string
-		if at < len(keys) && keys[at].size == len(b64) {
-			key = keys[at].key
-		} else {
-			key = dsImageKey(acct, b64) // not the first walk's order: never so
-		}
-		at++
-		id := ids[key]
+		h := sha256.Sum256([]byte(b64))
+		id := ids[acct+":"+hex.EncodeToString(h[:])]
 		if id == "" {
 			return nil, nil
 		}

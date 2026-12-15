@@ -327,7 +327,6 @@ func TestWSLMagpieBuiltinServers(t *testing.T) {
 		{"magpie-memory", "memory"},
 		{"magpie-sessions", "sessions"},
 		{"magpie-settings", "settings"},
-		{"magpie-mailbox", "mailbox"},
 		{"magpie-api", "api"},
 	} {
 		srv := Server{

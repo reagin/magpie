@@ -3,6 +3,7 @@ package sessions
 import (
 	"encoding/json"
 	"math/rand"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -108,7 +109,15 @@ func TestCxTextPromptDecodesItsHead(t *testing.T) {
 	if got, want := cxTextPrompt(q), oldTextPrompt(q); got != want || !strings.HasSuffix(got, "…") {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	per := allocated(10, func() { cxTextPrompt(q) })
+	var ms runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&ms)
+	before := ms.TotalAlloc
+	for range 10 {
+		cxTextPrompt(q)
+	}
+	runtime.ReadMemStats(&ms)
+	per := (ms.TotalAlloc - before) / 10
 	t.Logf("%d bytes a read of %d", per, len(q))
 	if per > 8<<10 {
 		t.Fatalf("a %d-byte prompt's title made %d bytes, want at most 8 KB", len(q), per)

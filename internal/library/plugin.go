@@ -1006,7 +1006,7 @@ func resolvePluginRoot(input string) (root, tmp string, err error) {
 		}
 		return dir, "", nil
 	}
-	root, tmp, _, _, err = fetchSourceRoot(input)
+	root, tmp, _, err = fetchSourceRoot(input)
 	if err != nil {
 		return "", "", err
 	}
@@ -1019,36 +1019,33 @@ func resolvePluginRoot(input string) (root, tmp string, err error) {
 
 // fetchSourceRoot downloads the GitHub or git repository input names, whole,
 // and gives back the folder or file in it the link points to, the download
-// to remove after, and the repository with the path in it. A git
-// repository too big to fetch whole is fetched only for that folder;
-// skillsOnly is a GitHub one of which only the skills' folders were
-// (fetchFolder).
-func fetchSourceRoot(input string) (root, tmp string, src Source, skillsOnly bool, err error) {
+// to remove after, and the repository with the path in it.
+func fetchSourceRoot(input string) (root, tmp string, src Source, err error) {
 	sweepStaleDownloads()
 	src, ok := githubSource(input)
 	if !ok {
 		if src, ok, err = gitSource(input); err != nil {
-			return "", "", Source{}, false, err
+			return "", "", Source{}, err
 		} else if !ok {
-			return "", "", Source{}, false, errors.New("that's neither a git repository's link (GitHub, GitLab or another host) nor a folder's full path")
+			return "", "", Source{}, errors.New("that's neither a git repository's link (GitHub, GitLab or another host) nor a folder's full path")
 		}
 	}
 	path := src.Path
 	src.Path = ""
-	tmp, skillsOnly, err = fetchFolder(src, path)
+	tmp, err = fetch(src)
 	if err != nil {
-		return "", "", Source{}, false, userLeftOut(input, err)
+		return "", "", Source{}, userLeftOut(input, err)
 	}
 	src.Path = path
 	if path == "" {
-		return tmp, tmp, src, skillsOnly, nil
+		return tmp, tmp, src, nil
 	}
 	sub, ok := inside(tmp, path)
 	if _, err := os.Stat(sub); !ok || err != nil {
 		os.RemoveAll(tmp)
-		return "", "", Source{}, false, fmt.Errorf("%s has no folder %s", src.Repo, path)
+		return "", "", Source{}, fmt.Errorf("%s has no folder %s", src.Repo, path)
 	}
-	return sub, tmp, src, skillsOnly, nil
+	return sub, tmp, src, nil
 }
 
 // rootName is the name a plugin at root goes by when nothing in it names it:
@@ -1351,7 +1348,7 @@ func installPlugins(p *PluginProbe, input string, names, agents []string, as str
 	for _, c := range picked {
 		d := c.dir
 		if c.Remote {
-			tmp, _, err := fetchFolder(*c.src, c.path)
+			tmp, err := fetch(*c.src)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", c.Name, err)
 			}

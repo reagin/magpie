@@ -208,9 +208,6 @@ func SetKeepLogin(id string, keep bool) error {
 	if keep && p.SwitchOnly {
 		return errSwitchOnly(*p)
 	}
-	if keep && claudeApart(p.ID) {
-		return errClaudeIsolated
-	}
 	chosen := p.keepsLogin() && p.KeepLoginAs != ""
 	p.KeepLogin, p.KeepLoginAs = keep, ""
 	if err := Save(*p); err != nil {
@@ -238,9 +235,6 @@ func SetSwitchOnly(id string, on bool) error {
 	agy := p.ID == agyCLIID && p.IsPlugin()
 	if !agy && (p.Account == nil || p.Account.Agent != p.ID || p.ID != "codex" && p.ID != "claude") {
 		return fmt.Errorf("magpie doesn't route %s's own requests for account failover", p.Name)
-	}
-	if on && p.ID == "claude" && p.Isolated {
-		return errClaudeIsolated
 	}
 	p.SwitchOnly = on
 	if on {
@@ -361,7 +355,7 @@ func SwitchOnly(agent string) bool {
 	}
 	for _, p := range f.Providers {
 		if p.ID == agent {
-			return p.SwitchOnly && !(p.ID == "claude" && p.Isolated)
+			return p.SwitchOnly
 		}
 	}
 	return false
@@ -523,10 +517,6 @@ type Limit struct {
 	// Credits: the account goes on past this window on its credits
 	// (QuotaWindow.Credits)
 	Credits bool
-	// Free: what is left in it was given for nothing (QuotaWindow.Free);
-	// set on a window in pool too, which may be one set aside
-	// (Allowance.FreeLeft)
-	Free bool
 	// Balance is how much is left in Unit, a wallet's reading with no
 	// share (QuotaWindow.Balance); nil when not told
 	Balance *float64
@@ -983,9 +973,7 @@ const FreshPace = 100 / (7 * 24.0)
 // renews, zero when it isn't known. A window not started, or whose reset
 // isn't known, is taken to run its whole span from now; one that doesn't
 // say how long it runs (a plugin may not) is a budget, for as long as its
-// reset says, else a week, or until its soonest credits lapse when it
-// tells that and it is later (Limit.RunsOut: nothing it has is lost
-// before, #9706). The hours until a reset are never taken as
+// reset says, else a week. The hours until a reset are never taken as
 // fewer than one, or a window a minute from renewing would outweigh all
 // the rest. An account whose vendor tells no budget window, only a short
 // one (Claude Enterprise's five hours), has nothing longer to keep for:
@@ -1088,14 +1076,6 @@ func (a Allowance) pace(model string, now time.Time) paceRead {
 		until, renews := l.Span, time.Time{}
 		if until == 0 {
 			until = weekSpan
-			// credits that lapse on their own days, with no reset: none
-			// of what is left is lost before the soonest of them lapse,
-			// so a purchase that keeps for months goes by those months,
-			// not a week, behind daily credits that end this week
-			// (bitssly, plugins#2298; #9706)
-			if l.Resets.IsZero() && l.RunsOut.After(now.Add(weekSpan)) {
-				until, renews = l.RunsOut.Sub(now), l.RunsOut
-			}
 		}
 		if l.Resets.After(now) {
 			until, renews = l.Resets.Sub(now), l.Resets
@@ -1727,7 +1707,7 @@ func allowanceOf(ws []QuotaWindow, now time.Time) Allowance {
 		if w.RunsOutAt != nil {
 			l.RunsOut, l.RunsOutLeft = *w.RunsOutAt, w.RunsOut
 		}
-		l.Outlasts, l.Free = w.Outlasts, w.Free
+		l.Outlasts = w.Outlasts
 		if w.Balance != nil {
 			// a wallet is known by its balance, with no share invented:
 			// one with nothing left is used up, as the vendor refuses it
@@ -1762,27 +1742,12 @@ func allowanceOf(ws []QuotaWindow, now time.Time) Allowance {
 		}
 		// with its count, so a cap of an amount of its unit holds too
 		al := Limit{Used: w.Used, Span: w.Span, Name: w.Name, Resets: resets(w), aside: true,
-			Amount: w.Amount, Of: w.Limit, Unit: w.Unit, extra: w.Extra, Free: w.Free}
+			Amount: w.Amount, Of: w.Limit, Unit: w.Unit, extra: w.Extra}
 		for i := range a {
 			a[i].pool = append(a[i].pool, al)
 		}
 	}
 	return a
-}
-
-// FreeLeft says whether a window that counts model, or one set aside
-// beside it, holds quota given for nothing that isn't used up
-// (QuotaWindow.Free): a daily check-in's credits or a monthly free grant
-// on an account whose plan isn't free (Jiabubu on Discord: Trae CN's,
-// Qoder CN's and MiniMax's, routed free quota by expiry). Routing that
-// spends free quota first counts such an account as on a free plan.
-func (a Allowance) FreeLeft(model string) bool {
-	for _, l := range a.capLimits(model) {
-		if l.Free && l.Used < 100 {
-			return true
-		}
-	}
-	return false
 }
 
 // capLimits are the windows of a that count model, each with the windows

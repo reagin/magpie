@@ -227,7 +227,9 @@ func TestKeepListsFreshFetchesWhatIsDue(t *testing.T) {
 		t.Fatal("a list fetched every 5 minutes was taken")
 	}
 	t.Cleanup(func() {
-		forgetListsTried()
+		listsTried.Lock()
+		clear(listsTried.m)
+		listsTried.Unlock()
 	})
 	now := time.Now()
 	// never fetched: due at once; the provider with no schedule isn't
@@ -309,9 +311,7 @@ func TestSaveKeepsTheListsScheduleAndRules(t *testing.T) {
 	if err := SetRefreshEvery("relay", "off"); err != nil {
 		t.Fatal(err)
 	}
-	// kept as said: with none set, a list fetched is fetched on
-	// KeptListEvery
-	if p, _ := Find("relay"); p.RefreshEvery != "off" || p.RefreshInterval() != 0 {
+	if p, _ := Find("relay"); p.RefreshEvery != "" || p.RefreshInterval() != 0 {
 		t.Fatalf("off left %q", p.RefreshEvery)
 	}
 }
@@ -333,7 +333,9 @@ func TestRemoteMagpieListFollowsTheOtherMagpie(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		forgetListsTried()
+		listsTried.Lock()
+		clear(listsTried.m)
+		listsTried.Unlock()
 	})
 	now := time.Now()
 	if got := refreshDueLists(context.Background(), now); !slices.Equal(got, []string{"office"}) {

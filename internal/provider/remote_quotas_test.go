@@ -35,8 +35,6 @@ type fakePeer struct {
 	// answers there; an old magpie's (0.1.600) has neither the limit nor
 	// the cards to tell
 	version string
-	// hist is its quota history, when set
-	hist []QuotaHistory
 }
 
 // peerCards are the cards the remote has, without its keys' own.
@@ -94,11 +92,7 @@ func (f *fakePeer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "POST " + RemoteRefreshPath:
 		f.refreshes = append(f.refreshes, r.URL.Query().Get("provider")+"|"+r.URL.Query().Get("user"))
 	case "GET /v1/magpie/quotas/history":
-		hist := f.hist
-		if hist == nil {
-			hist = []QuotaHistory{{Provider: "codex", User: "a@x.com", Lines: []QuotaLine{{Name: "5h"}}}}
-		}
-		json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": hist})
+		json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": []QuotaHistory{{Provider: "codex", User: "a@x.com", Lines: []QuotaLine{{Name: "5h"}}}}})
 		return
 	default:
 		w.WriteHeader(http.StatusNotFound)

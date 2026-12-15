@@ -44,8 +44,7 @@ func trayCardID(q provider.SubscriptionQuota) string { return provider.QuotaCard
 
 // trayWindows are the windows a card's text shows: those that stop the
 // account (not on-demand spending, nor one that counts a single model's
-// use, nor a wallet, which has a balance and no share to say, #9606), the
-// shortest first where the vendor says how long they run. A card
+// use), the shortest first where the vendor says how long they run. A card
 // with none of those shows what it has in their place (trayShared, then
 // trayModels): Antigravity reports only its pools, which routing sets
 // aside, and its models' own windows, and its card was left out of the
@@ -53,7 +52,7 @@ func trayCardID(q provider.SubscriptionQuota) string { return provider.QuotaCard
 func trayWindows(q provider.SubscriptionQuota) []provider.QuotaWindow {
 	var ws []provider.QuotaWindow
 	for _, w := range q.Windows {
-		if !w.Aside && w.Model == "" && w.Balance == nil {
+		if !w.Aside && w.Model == "" {
 			ws = append(ws, w)
 		}
 	}
@@ -308,22 +307,11 @@ func trayCardText(lang string, q provider.SubscriptionQuota, now time.Time, left
 		return "", q.Name + ": " + q.Error
 	}
 	ws := trayWindows(q)
-	wallets, figures := trayWallets(lang, q)
 	if len(ws) == 0 {
-		if q.Balance != "" {
-			// the card's own balance first, its wallets under it (#9606)
-			tip := q.Name + " · " + q.Balance
-			if len(wallets) > 0 {
-				tip += "\n" + strings.Join(wallets, "\n")
-			}
-			return q.Balance, tip + trayAsOf(lang, q)
-		}
-		if !slices.ContainsFunc(q.Windows, func(w provider.QuotaWindow) bool { return w.Balance != nil && !w.Aside }) {
+		if q.Balance == "" {
 			return "", ""
 		}
-		// a card of wallets alone (SuperMagic's points): what is left on
-		// them, as its card says it, and no share (#9606)
-		return strings.Join(figures, " · "), q.Name + "\n" + strings.Join(wallets, "\n") + trayAsOf(lang, q)
+		return q.Balance, q.Name + " · " + q.Balance + trayAsOf(lang, q)
 	}
 	readAt := now
 	if q.ReadAt != nil && !q.ReadAt.After(now) {
@@ -381,38 +369,24 @@ func trayCardText(lang string, q provider.SubscriptionQuota, now time.Time, left
 		}
 		long = append(long, line)
 	}
-	long = append(long, wallets...)
-	return strings.Join(short, " · "), q.Name + "\n" + strings.Join(long, "\n") + trayAsOf(lang, q)
-}
-
-// trayWallets are a card's wallets (Kimi Code's booster, "Extra usage",
-// SuperMagic's points) as the tooltip says them, what is left on each as
-// the card's line under its rings says it, and the figure alone of each
-// one not set aside, for a card that has nothing else to show in the menu
-// bar.
-func trayWallets(lang string, q provider.SubscriptionQuota) (lines, figures []string) {
+	// a wallet beside the windows (Kimi Code's booster, "Extra usage"):
+	// what is left on it, as the card's line under its rings says it
 	for _, w := range q.Windows {
 		if w.Balance == nil {
 			continue
 		}
 		if said := strings.TrimSpace(w.BalanceText); said != "" {
 			// in the plugin's own words, as its card says it (#9532)
-			lines = append(lines, trayWindowName(lang, w.Name)+" "+said)
-			if !w.Aside {
-				figures = append(figures, said)
-			}
+			long = append(long, trayWindowName(lang, w.Name)+" "+said)
 			continue
 		}
 		amt := strconv.FormatFloat(math.Round(*w.Balance*100)/100, 'f', -1, 64)
 		if u := pageWord(lang, w.Unit); u != "" {
 			amt += " " + u
 		}
-		lines = append(lines, trayWindowName(lang, w.Name)+" "+trayText(lang, "%s left", amt))
-		if !w.Aside {
-			figures = append(figures, amt)
-		}
+		long = append(long, trayWindowName(lang, w.Name)+" "+trayText(lang, "%s left", amt))
 	}
-	return lines, figures
+	return strings.Join(short, " · "), q.Name + "\n" + strings.Join(long, "\n") + trayAsOf(lang, q)
 }
 
 // trayPace is a window's Pace number as the Usage page writes it

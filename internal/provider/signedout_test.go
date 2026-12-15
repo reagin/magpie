@@ -189,7 +189,6 @@ func TestClaudeEmptiedKeychainItemIsTheSignInBesideAFile(t *testing.T) {
 	// what Claude Code left of a refused refresh: the item is there, and it
 	// reads as JSON, only with no tokens in it
 	testenv.Program(t, filepath.Join(bin, "security"), `#!/bin/sh
-[ "$1" = -i ] && { read -r l; eval "set -- $l"; }
 case "$1" in
 find-generic-password)
 	case "$*" in
@@ -257,7 +256,6 @@ func TestClaudeConfigDirKeychainItem(t *testing.T) {
 	os.MkdirAll(bin, 0o755)
 	added := filepath.Join(home, "added.log")
 	testenv.Program(t, filepath.Join(bin, "security"), `#!/bin/sh
-[ "$1" = -i ] && { read -r l; eval "set -- $l"; }
 case "$1" in
 find-generic-password)
 	case "$*" in
@@ -302,7 +300,6 @@ func TestClaudeHexKeychainItemIsNoneBesideAFile(t *testing.T) {
 	added := filepath.Join(home, "added.log")
 	item := hex.EncodeToString([]byte("{\n  \"claudeAiOauth\": {\"accessToken\": \"hexed\", \"refreshToken\": \"r\"}\n}"))
 	testenv.Program(t, filepath.Join(bin, "security"), `#!/bin/sh
-[ "$1" = -i ] && { read -r l; eval "set -- $l"; }
 case "$1" in
 find-generic-password)
 	case "$*" in
@@ -347,7 +344,6 @@ func TestClaudeKeychainReadsItsAccount(t *testing.T) {
 	os.MkdirAll(bin, 0o755)
 	// the leftover comes first unless the account is asked for
 	testenv.Program(t, filepath.Join(bin, "security"), `#!/bin/sh
-[ "$1" = -i ] && { read -r l; eval "set -- $l"; }
 case "$*" in
 *"-a tester"*) echo '{"claudeAiOauth":{"accessToken":"live","subscriptionType":"max"}}' ;;
 *) echo '{}' ;;

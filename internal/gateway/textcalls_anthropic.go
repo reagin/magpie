@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -26,7 +25,7 @@ import (
 type anthropicTextCalls struct {
 	names map[string]bool
 	sse   bool
-	buf   stageBuf
+	buf   []byte
 
 	idx       int    // the open text block's index
 	text      bool   // a text block is being read
@@ -35,22 +34,23 @@ type anthropicTextCalls struct {
 	pending   string
 	held      string
 	holding   bool
-	native    bool            // the reply made a call itself
-	called    map[string]bool // the tools it called
-	top       int             // one past the highest block index seen
+	native    bool // the reply made a call itself
+	top       int  // one past the highest block index seen
 }
 
 func (t *anthropicTextCalls) write(b []byte) []byte {
-	t.buf.add(b)
+	t.buf = append(t.buf, b...)
 	if !t.sse {
 		return nil
 	}
-	out := tidyEvents(&t.buf, t.event)
+	out, rest := tidyEvents(t.buf, t.event)
+	t.buf = rest
 	return out
 }
 
 func (t *anthropicTextCalls) flush() []byte {
-	b := t.buf.take()
+	b := t.buf
+	t.buf = nil
 	if !t.sse {
 		return t.whole(b)
 	}
@@ -64,9 +64,7 @@ func (t *anthropicTextCalls) flush() []byte {
 // messagesEvent is a Messages stream event of v.
 func messagesEvent(typ string, v any) []byte {
 	b, _ := marshalPlain(v)
-	out := make([]byte, 0, len("event: \ndata: \n\n")+len(typ)+len(b))
-	out = append(append(append(out, "event: "...), typ...), "\ndata: "...)
-	return append(append(out, b...), "\n\n"...)
+	return []byte("event: " + typ + "\ndata: " + string(b) + "\n\n")
 }
 
 func (t *anthropicTextCalls) textDelta(s string) []byte {
@@ -77,37 +75,26 @@ func (t *anthropicTextCalls) textDelta(s string) []byte {
 // event is one whole event, given on, held or made into others.
 func (t *anthropicTextCalls) event(ev []byte) []byte {
 	data := eventData(ev)
-	// the few members read, never kept, so they share ev's bytes; the
-	// whole event is a map only where it is written again
-	var head struct {
-		Type         json.RawMessage `json:"type"`
-		Index        json.RawMessage `json:"index"`
-		Delta        json.RawMessage `json:"delta"`
-		ContentBlock json.RawMessage `json:"content_block"`
-	}
-	if len(data) == 0 || bytes.Equal(bytes.TrimSpace(data), []byte("null")) || decodeJSONView(data, &head) != nil {
+	var m map[string]json.RawMessage
+	if len(data) == 0 || decodeJSON(data, &m) != nil || m == nil {
 		return ev
 	}
 	var typ string
-	decodeJSONFacts(head.Type, &typ)
+	decodeJSON(m["type"], &typ)
 	var index int
-	decodeJSON(head.Index, &index)
+	decodeJSON(m["index"], &index)
 	switch typ {
 	case "content_block_start":
+		pre := t.release()
+		t.top = max(t.top, index+1)
 		var cb struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
-			Name string `json:"name"`
 		}
-		decodeJSON(head.ContentBlock, &cb)
+		decodeJSON(m["content_block"], &cb)
 		if cb.Type == "tool_use" || cb.Type == "server_tool_use" {
-			// the calls written before it of the tool it calls go (#9967)
-			calledName(&t.called, cb.Name)
-			t.pending, t.held, t.holding = settled(t.native, t.holding, t.pending, t.held, t.names, t.called)
 			t.native = true
 		}
-		pre := t.release()
-		t.top = max(t.top, index+1)
 		if cb.Type == "text" && cb.Text == "" {
 			t.idx, t.text, t.startHeld = index, true, append([]byte(nil), ev...)
 			return pre
@@ -119,7 +106,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		}
-		decodeJSON(head.Delta, &d)
+		decodeJSON(m["delta"], &d)
 		if !t.text || index != t.idx {
 			return ev
 		}
@@ -130,7 +117,6 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 			t.startHeld = nil
 			return append(out, ev...)
 		}
-		whole := t.pending == ""
 		s := t.pending + d.Text
 		t.pending = ""
 		if t.holding {
@@ -148,15 +134,6 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 		}
 		out := t.startHeld
 		t.startHeld = nil
-		if whole && s == d.Text {
-			// the delta goes on as it came, not decoded and encoded again:
-			// most of a reply's deltas, each one of Claude Code's every
-			// streamed word
-			if out == nil {
-				return ev
-			}
-			return append(out, ev...)
-		}
 		return append(out, t.textDelta(s)...)
 	case "content_block_stop":
 		if !t.text || index != t.idx {
@@ -171,7 +148,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 		return append(out, ev...)
 	case "message_delta":
 		var pre []byte
-		if t.holding && !t.native && !hasReview(head.Delta) {
+		if t.holding && !t.native && !hasReview(m["delta"]) {
 			if calls, rest, ok := parseTextCalls(t.held, t.names); ok {
 				t.held, t.holding = "", false
 				rest = t.pending + rest
@@ -202,8 +179,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 					pre = append(pre, messagesEvent("content_block_stop", map[string]any{"type": "content_block_stop", "index": at})...)
 				}
 				t.top = next + len(calls)
-				var m map[string]json.RawMessage
-				if len(calls) > 0 && decodeJSON(data, &m) == nil && m != nil {
+				if len(calls) > 0 {
 					var delta map[string]json.RawMessage
 					if decodeJSON(m["delta"], &delta) == nil && delta != nil {
 						delta["stop_reason"] = json.RawMessage(`"tool_use"`)
@@ -213,7 +189,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 				}
 			}
 		} else {
-			t.pending, t.held, t.holding = settled(t.native, t.holding, t.pending, t.held, t.names, t.called)
+			t.pending, t.held, t.holding = settled(t.native, t.holding, t.pending, t.held)
 		}
 		return append(append(pre, t.release()...), ev...)
 	case "message_stop", "error":
@@ -244,10 +220,8 @@ func (t *anthropicTextCalls) release() []byte {
 
 // whole reads the calls written into the last text block of a Messages
 // reply that came whole: they become tool_use blocks after it and the
-// reply stops for tool_use. A reply that made a call itself has only
-// tags and the calls it wrote of the tools it called taken out of its
-// text blocks (wholeNative); one whose written blocks aren't all calls of
-// names goes as it came.
+// reply stops for tool_use. A reply that made a call itself, or whose
+// written blocks aren't all calls of names, goes as it came.
 func (t *anthropicTextCalls) whole(b []byte) []byte {
 	if !mayWriteCalls(b, t.names) {
 		return b
@@ -263,17 +237,12 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 	if decodeJSON(reply["content"], &content) != nil || len(content) == 0 {
 		return b
 	}
-	var called map[string]bool
 	for _, c := range content {
-		var typ, name string
+		var typ string
 		decodeJSON(c["type"], &typ)
 		if typ == "tool_use" || typ == "server_tool_use" {
-			decodeJSON(c["name"], &name)
-			calledName(&called, name)
+			return b
 		}
-	}
-	if called != nil {
-		return t.wholeNative(reply, content, called, b)
 	}
 	last := content[len(content)-1]
 	var typ, s string
@@ -303,45 +272,6 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 	if len(calls) > 0 {
 		reply["stop_reason"] = json.RawMessage(`"tool_use"`)
 	}
-	nb, err := marshalPlain(reply)
-	if err != nil {
-		return b
-	}
-	return nb
-}
-
-// wholeNative takes out of the text blocks of a whole reply that made
-// calls itself (called) the tags and the calls it wrote of those tools
-// (echoed, #9967), as the stream's are; a block left empty goes. b is
-// the reply as it came, given back when nothing changed.
-func (t *anthropicTextCalls) wholeNative(reply map[string]json.RawMessage, content []map[string]json.RawMessage, called map[string]bool, b []byte) []byte {
-	kept := content[:0:0]
-	changed := false
-	for _, c := range content {
-		var typ, s string
-		if decodeJSON(c["type"], &typ) != nil || typ != "text" || decodeJSON(c["text"], &s) != nil {
-			kept = append(kept, c)
-			continue
-		}
-		at, _ := textCallAt(s)
-		rest, ok := "", at >= 0
-		if ok {
-			rest, ok = echoed(s[at:], t.names, called)
-		}
-		if !ok {
-			kept = append(kept, c)
-			continue
-		}
-		changed = true
-		if text := strings.TrimRight(s[:at]+rest, " \t\r\n"); text != "" {
-			c["text"], _ = marshalPlain(text)
-			kept = append(kept, c)
-		}
-	}
-	if !changed {
-		return b
-	}
-	reply["content"], _ = marshalPlain(kept)
 	nb, err := marshalPlain(reply)
 	if err != nil {
 		return b

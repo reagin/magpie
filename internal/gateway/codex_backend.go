@@ -94,8 +94,6 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && rest == "/models":
 		s.codexModels(w, r)
 		return
-	case r.Method == http.MethodPost && (rest == "/images/generations" || rest == "/images/edits") && s.codexDrawsWhereSet(w, r, rest, body):
-		return
 	case r.Method == http.MethodPost && (rest == "/images/generations" || rest == "/images/edits") && s.codexDrawsOnPool(w, r, rest, body):
 		return
 	case r.Method == http.MethodPost && rest == AlphaSearchPath:
@@ -183,12 +181,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 			// Codex's own through its sign-in too (codexSubagentPick)
 			if !strings.Contains(model, "/") || provider.CodexSubagentModel() == provider.CodexSubagentLead {
 				pick := s.codexSubagentPick(r, agentOf(r), kind, model, body, true)
-				if to, why := s.codexFollowTo(r, agentOf(r), kind, model, body); to != "" {
-					// the model asked for kept for the trace, with why it
-					// went on the conversation's instead (serve)
-					if why != "" {
-						r = withMemoryMoved(r, model, why)
-					}
+				if to := s.codexFollowTo(r, agentOf(r), kind, model, body); to != "" {
 					body, model = withModel(body, to), to
 				}
 				r = withSubagentPick(r, pick)
@@ -243,8 +236,10 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 			// compaction, and its sealed item goes back as it came (#1099)
 			body, compact := codexInputAs(body, true, native)
 			if compact {
-				// on the model set for it, as serve puts each summary
-				// ask of a compaction (codexCompactServed)
+				// a compaction magpie makes goes on the model set for it
+				if to := codexCompactTo(r, model, native, s.nativeCompactionFor); to != "" {
+					body = withModel(body, to)
+				}
 				s.codexCompact(w, r, body)
 				return
 			}
@@ -300,7 +295,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 				// account's usage cap as its turns are in serve: relayed
 				// past serve, a conversation's compactions went on
 				// spending a capped account to 100% (yalifesign on X)
-				if msg, back, held := s.compactCapped(r.Context(), on, model, body, writer != nil); held {
+				if msg, back, held := s.compactCapped(on, model, body, writer != nil); held {
 					if d := time.Until(back); d > 0 {
 						w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 					}
@@ -745,12 +740,12 @@ func hasSealedAgentMessage(body []byte) bool {
 }
 
 // mayBeAgentMessage says raw, an input item, holds agent_message as it is
-// or a \u escape that could write one of its characters (mayEscapeASCII).
+// or a \u escape that could write one of its characters.
 func mayBeAgentMessage(raw []byte) bool {
-	return bytes.Contains(raw, agentMessageBytes) || mayEscapeASCII(raw)
+	return bytes.Contains(raw, agentMessageBytes) || bytes.Contains(raw, unicodeEscape)
 }
 
-var agentMessageBytes = []byte("agent_message")
+var agentMessageBytes, unicodeEscape = []byte("agent_message"), []byte(`\u`)
 
 // sealedAgentItem says raw, an input item, is an agent message with a
 // native sealed payload.
@@ -966,22 +961,9 @@ func compactOn(r *http.Request, model string) *provider.Provider {
 // (compactOn, or the account that sealed it) is held at on's usage cap,
 // as serve holds a turn there (nearCapHeld): at the cap, or short of it
 // by what a turn there is taken to spend. sealed: only on can read the
-// compaction, so the words say no other account is asked. Near its cap,
-// it reads again first when turns came back that no reading is known to
-// have, as a turn does (nearCapAgain): held on them without, a compact
-// was refused at 84% of a 98% cap on turns the every-minute reading had
-// already counted (baranwang on X).
-func (s *Server) compactCapped(ctx context.Context, on *provider.Provider, model string, body []byte, sealed bool) (string, time.Time, bool) {
+// compaction, so the words say no other account is asked.
+func (s *Server) compactCapped(on *provider.Provider, model string, body []byte, sealed bool) (string, time.Time, bool) {
 	c := candidate{p: *on, model: model, rest: on.ID}
-	s.nearCap.check.Lock()
-	used, ahead, near := s.nearCapOf(c, time.Now())
-	s.nearCap.check.Unlock()
-	if near {
-		_, ended, back := s.lanes.out(c.who())
-		if nearCapAgain(ctx, c, used, ahead, false, ended, back > s.lanes.inReading(c.who())) {
-			s.readTold(c.who(), back)
-		}
-	}
 	now := time.Now()
 	h := s.nearCapHeld(c, now)
 	if h == nil {
@@ -1393,7 +1375,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 			ttft, text := first.ms()
 			replyDigest := ""
 			if captureTitle && status < 400 && msg == "" && !titleReply.truncated {
-				replyDigest = titleReplyDigest(titleReply.bytes(), nil)
+				replyDigest = titleReplyDigest(titleReply.buf.Bytes(), nil)
 			}
 			prompt := promptRead() // outside the trace's lock, which reading it takes
 			sentPrompt = prompt
@@ -1541,8 +1523,6 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 				return
 			}
 			copyHeaders(req.Header, r.Header)
-			// Orca's Codex as the Codex TUI, when the user asked for it
-			orcaAsTUI(req.Header)
 			if on != nil {
 				// the account's own token and id in place of the sign-in's;
 				// what Codex said it takes back stays as it said it
@@ -1761,15 +1741,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 			res.Body = io.NopCloser(bytes.NewReader(msg))
 			// its credits and resets looked at above, a 429 that names
 			// when the account is back holds it till then (codexHolds)
-			// (the most the user set a limit rests it: its account's, or
-			// the Codex subscription's for Codex's own sign-in, #1421)
-			var most time.Duration
-			if on != nil {
-				most = on.LimitRestMost()
-			} else if p, err := provider.Find("codex"); err == nil {
-				most = p.LimitRestMost()
-			}
-			noteCodexHold(holdKey, res.StatusCode, res.Header, msg, relayOnCredits(on), most)
+			noteCodexHold(holdKey, res.StatusCode, res.Header, msg, relayOnCredits(on))
 			if codexBusy(res.StatusCode, msg) {
 				restOver(res.StatusCode, res.Header, msg)
 			}
@@ -2627,12 +2599,12 @@ func codexHeader(k string) bool {
 // call magpie runs for Claude Code's advisor tool "advisor". DSH marks its
 // compaction with x-deepseek-harness-compact: "compact" too.
 func callKind(h http.Header) string {
-	v := strings.TrimSpace(h.Get("X-Openai-Subagent"))
-	if v == "" && h.Get("X-Openai-Memgen-Request") != "" {
+	v := strings.TrimSpace(h.Get("x-openai-subagent"))
+	if v == "" && h.Get("x-openai-memgen-request") != "" {
 		v = "memgen"
 	}
 	if v == "" {
-		v = threadSource(h.Get("X-Codex-Turn-Metadata"))
+		v = threadSource(h.Get("x-codex-turn-metadata"))
 	}
 	if v == "" && dshCompacts(h) {
 		v = KindCompact // DSH's compaction of its context
@@ -2652,13 +2624,7 @@ func callKind(h http.Header) string {
 	if v == "" && h.Get("User-Agent") == ReviewAgent {
 		v = usage.KindGroupReview
 	}
-	if v == "" && h.Get("User-Agent") == TranslateAgent {
-		v = usage.KindTranslate // the listings' translation (internal/gui)
-	}
-	if v == "" && h.Get("User-Agent") == GroupDraftAgent {
-		v = usage.KindGroupDraft // a routing group drafted (internal/gui)
-	}
-	if v == "" && h.Get("X-Openai-Codex-Luna-Reserve") != "" {
+	if v == "" && h.Get("x-openai-codex-luna-reserve") != "" {
 		v = "luna_reserve"
 	}
 	if len(v) > 40 {
@@ -2821,7 +2787,6 @@ func (s *Server) askCodexList(rctx context.Context, h http.Header, query string,
 		return
 	}
 	copyHeaders(req.Header, h)
-	orcaAsTUI(req.Header)
 	// the whole list, shared by every caller, whatever one of them had
 	for _, k := range []string{"Accept-Encoding", "If-None-Match", "If-Modified-Since"} {
 		req.Header.Del(k)
@@ -2936,9 +2901,7 @@ func (s *Server) codexModels(w http.ResponseWriter, r *http.Request) {
 			own = append(own, e)
 		}
 	}
-	// audio said only to a Codex that knows the word, by the version it
-	// asks as (codexcat.TakesAudio)
-	all := codexMerged(own, cached, codexcat.TakesAudio(r.URL.Query().Get("client_version")))
+	all := codexMerged(own, cached)
 	// the list is the backend's and magpie's, and so is its ETag
 	w.Header().Set("ETag", codexcat.WithTag(etag, codexListTag()))
 	writeJSON(w, 200, map[string]any{"models": all})
@@ -2948,9 +2911,7 @@ func (s *Server) codexModels(w http.ResponseWriter, r *http.Request) {
 // own, the backend's entries (cached when they are Codex's last list, not
 // the backend's answer), as the user narrowed and set them on the codex
 // provider, with magpie's models after them. The entries are written into.
-// audio says the Codex reading it knows "audio" as an input kind
-// (codexcat.TakesAudio).
-func codexMerged(own []any, cached, audio bool) []any {
+func codexMerged(own []any, cached bool) []any {
 	defer provider.Hold()()
 	// the slugs the sign-in's list has, before the user's narrowing: a
 	// ChatGPT account's model it lacks is listed by magpie's id after it
@@ -2967,9 +2928,6 @@ func codexMerged(own []any, cached, audio bool) []any {
 	// them (#674); a cached entry, which keeps what magpie handed Codex
 	// last, takes the account's own list's back when none is set
 	window, capAt := provider.CodexNativeWindow(cached), settings.Shared().ContextCap
-	// and the thresholds the user set there, which Codex compacts at
-	// within that window
-	compact := provider.CodexNativeCompact()
 	for _, m := range own {
 		if o, ok := m.(map[string]any); ok {
 			slug, _ := o["slug"].(string)
@@ -2982,7 +2940,6 @@ func codexMerged(own []any, cached, audio bool) []any {
 				// holds (settings.ContextCap)
 				codexcat.Cap(o, capAt)
 			}
-			codexcat.Compacts(o, compact(slug), cached)
 		}
 	}
 	// The backend lists every model the ChatGPT account can reach. When the
@@ -3088,7 +3045,7 @@ func codexMerged(own []any, cached, audio bool) []any {
 			mine[m.ID] = true
 		}
 	}
-	all := append(own, codexcat.EntriesAudio(ms, len(own)+100, audio)...)
+	all := append(own, codexcat.Entries(ms, len(own)+100)...)
 	if at, ok := provider.CodexOrder(); ok {
 		codexcat.Order(all, at)
 	}
@@ -4095,12 +4052,11 @@ var keepsSeal = map[string]bool{`"reasoning"`: true, `"compaction"`: true, `"com
 // as the system ones they are (developerItemsAsSystem) — Codex's own turns
 // keep the role, which a relay may be checking them by (#350, #1758).
 // A relay that checks it is Codex's turned the lot away ("invalid codex
-// request", #292), and Copilot the include (echo_ts). OpenAI's API, the
-// ChatGPT backend and another magpie (for non-compaction turns: the remote
-// magpie runs forVendor against its own upstream, #10256) get it as it came;
-// so does anything else, byte for byte, when none of them is in it.
+// request", #292), and Copilot the include (echo_ts). OpenAI's API and the
+// ChatGPT backend get it as it came; so does anything else, byte for byte,
+// when none of them is in it.
 func forVendor(p provider.Provider, body []byte, compaction bool) []byte {
-	if p.Account != nil && p.Account.Agent == "codex" || strings.HasSuffix(p.VendorHost(), "openai.com") || !compaction && p.IsRemoteMagpie() {
+	if p.Account != nil && p.Account.Agent == "codex" || strings.HasSuffix(p.VendorHost(), "openai.com") {
 		return body
 	}
 	if compaction {
@@ -4712,7 +4668,7 @@ func inputKindRefused(rec *recorder, err error) bool {
 	return inputKindWords.Match(rec.body.Bytes())
 }
 
-var inputKindWords = lazyre.New(`(?i)unsupported[ _]input[ _]item|unknown item type|input items? of type\s+['"][^'"]+['"]\s+(?:is|are)\s+not supported|invalid value:\s*'[^']+'\.?\s*supported values are:\s*(?:'[^']+'\s*,\s*)*(?:and\s+)?'message'`)
+var inputKindWords = lazyre.New(`(?i)unsupported[ _]input[ _]item|unknown item type|invalid value:\s*'[^']+'\.?\s*supported values are:\s*(?:'[^']+'\s*,\s*)*(?:and\s+)?'message'`)
 
 // compactFailure names who answered a summary request with a failure — the
 // provider, the model and the provider's base URL — and what it said.

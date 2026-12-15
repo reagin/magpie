@@ -10,21 +10,9 @@
 //                                 tokens.pane is see-through then (below)
 //   magpie.onTheme(fn)            fn(theme) on each change of it
 //   await magpie.options.get()    the plugin's own options (plugins.json)
-//   await magpie.options.set(o)   sets them, and answers with them;
-//                                 1 MiB of JSON at most, refused over
-//                                 it with an error whose code is
-//                                 "options_too_large" (and a message
-//                                 in the reader's language to show)
+//   await magpie.options.set(o)   sets them, and answers with them
 //   await magpie.read(name, p)    a read its package.json's
 //                                 magpie.permissions declares
-//   await magpie.copy(text)       puts text on the clipboard, as
-//                                 magpie's own copy buttons do (the
-//                                 frame can't reach it), and answers
-//                                 { ok: true }. Only while the page is
-//                                 seen, on the reader's click or key
-//                                 in it (call it from the handler).
-//                                 An older magpie has none, so test
-//                                 for it first
 //   await magpie.image.copy(png)  puts a PNG (a Blob, as a canvas's
 //                                 toBlob makes it) on the clipboard
 //   await magpie.image.save(png, name)
@@ -159,7 +147,7 @@
     const w = waiting.get(m.id);
     if (!w) return;
     waiting.delete(m.id);
-    if (m.error) w.reject(Object.assign(new Error(m.error), typeof m.code === "string" ? { code: m.code } : {})); else w.resolve(m.result);
+    if (m.error) w.reject(new Error(m.error)); else w.resolve(m.result);
   });
   // What the page's own code did wrong is what breaks it. Two things that
   // reach its error handlers are not that: a script the browser put in
@@ -224,7 +212,6 @@
     },
     read: (name, params) => call("read", { name, params }),
     openPlugin: (name) => call("plugin.open", { name }),
-    copy: (text) => call("text.copy", { text }),
     image: {
       copy: (png) => call("image.copy", { png }),
       save: (png, name) => call("image.save", { png, name }),

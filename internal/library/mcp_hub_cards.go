@@ -130,16 +130,6 @@ func noteCard(s *Server, says serverSays, ts []map[string]json.RawMessage) {
 			break
 		}
 	}
-	// a server lists the same tools on nearly every call: the library
-	// is read only for a card that changed (reading it each time was 57
-	// MB of what a live magpie allocated in 35 minutes)
-	cards.Lock()
-	loadCards()
-	same := sameCard(cards.m, s.Name, c)
-	cards.Unlock()
-	if same {
-		return
-	}
 	// the library first: cards is taken under mu elsewhere (a sync)
 	mu.Lock()
 	l, err := load()
@@ -147,7 +137,7 @@ func noteCard(s *Server, says serverSays, ts []map[string]json.RawMessage) {
 	cards.Lock()
 	defer cards.Unlock()
 	loadCards()
-	if sameCard(cards.m, s.Name, c) {
+	if old, ok := cards.m[s.Name]; ok && old.Key == c.Key && old.Title == c.Title && old.Says == c.Says && slices.Equal(old.Tools, c.Tools) {
 		return
 	}
 	cards.m[s.Name] = c
@@ -159,12 +149,6 @@ func noteCard(s *Server, says serverSays, ts []map[string]json.RawMessage) {
 		}
 	}
 	writeCards(cards.m)
-}
-
-// sameCard is whether m has c for the server named name already.
-func sameCard(m map[string]hubCard, name string, c hubCard) bool {
-	old, ok := m[name]
-	return ok && old.Key == c.Key && old.Title == c.Title && old.Says == c.Says && slices.Equal(old.Tools, c.Tools)
 }
 
 // writeCards writes m through a temporary file, so a reader never sees

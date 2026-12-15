@@ -25,10 +25,7 @@ func TestLineReaderKeptAcrossCollections(t *testing.T) {
 
 func TestLongLineKeptAcrossCollections(t *testing.T) {
 	emptyShelf(&longShelf)
-	// made here: takeLong could hand over one from longLines that an
-	// earlier test grew past longShelved, which no shelf keeps
-	b := make([]byte, 0, 2<<20)
-	p := &b
+	p, b := takeLong(2 << 20)
 	giveLong(p, b)
 	runtime.GC()
 	runtime.GC()

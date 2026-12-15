@@ -154,8 +154,7 @@ func accountPlanWindows(ctx context.Context, q Provider) (keyReading, error) {
 		}
 		c = qianwenPlanQuota(q.Via(ctx), q)
 	case "qianfan":
-		// the key's own account's sign-in, else the provider's
-		if _, _, ok := qianfanSessionOf(q); !ok {
+		if !QianfanSignedIn(q.ID) {
 			return keyReading{}, nil
 		}
 		c = qianfanPlanQuota(q.Via(ctx), q)
@@ -272,8 +271,8 @@ func readKeyAllowance(p Provider, id string, gen int) {
 
 // keep has the key go by a, read at now, and says whether a window it
 // was full in (at share, as routing counts it full) is full no more, or
-// till sooner (by more than resetDrift, a reset read a little off) — its
-// limit raised, its usage reset, or the window started again — and whether one stands started again in fact, its reset gone
+// till sooner — its limit raised, its usage reset, or the window started
+// again — and whether one stands started again in fact, its reset gone
 // by or a new, later cycle (what the vendor itself timed waits for,
 // #2718); and, when not renewed, whether one reads clearly roomier than
 // before (Allowance.eased).
@@ -281,7 +280,7 @@ func (e *keyAllowance) keep(a Allowance, share float64, now time.Time) (renewed,
 	old, wasAt := e.a, e.aAt
 	was := old.Full("", share, now)
 	e.a, e.aAt = a, now
-	if was.Sub(a.Full("", share, now)) > resetDrift {
+	if was.After(a.Full("", share, now)) {
 		renewed = true
 	}
 	started = a.startedAgain(old, wasAt, share, now)
@@ -382,10 +381,7 @@ func keyCardTag(p Provider) string {
 		case "qianwen":
 			return keyTag("qianwen", p.ID)
 		case "qianfan":
-			// the sign-in it is read with: its own account's, if it has
-			// one (qianfanPlanQuotas)
-			entry, _, _ := qianfanSessionOf(p)
-			return qianfanCardTag(entry)
+			return keyTag("qianfan", p.ID)
 		}
 	}
 	if _, ok := planQuotaSourceOf(p); ok && !sub2APIKeyLimits(p) {

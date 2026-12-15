@@ -91,10 +91,6 @@ func gatewayKeysTo(out io.Writer, args []string) error {
 		access.MigrateLegacyLANKeyBestEffort()
 		return gatewayKeyMemory(out, args[1:])
 	}
-	if action == "library" {
-		access.MigrateLegacyLANKeyBestEffort()
-		return gatewayKeyLibrary(out, args[1:])
-	}
 	if action == "move" {
 		access.MigrateLegacyLANKeyBestEffort()
 		return gatewayKeyMove(out, args[1:])
@@ -951,36 +947,27 @@ func gatewayKeyKinds(out io.Writer, args []string) error {
 
 // gatewayKeyConcurrency shows or sets how many of a key's requests may
 // be in flight at once (young02036 on Discord); one more waits its turn,
-// as over a provider's concurrency, or with no-queue (hxy920830 on X) is
-// turned away at once:
+// as over a provider's concurrency:
 //
-//	magpie gateway-key concurrency <id>                    its cap, or none
-//	magpie gateway-key concurrency <id> <n>|off            at most n at once, or no cap
-//	magpie gateway-key concurrency <id> [<n>] no-queue|queue  past it turned away at once, or waiting
+//	magpie gateway-key concurrency <id>           its cap, or none
+//	magpie gateway-key concurrency <id> <n>|off   at most n at once, or no cap
 func gatewayKeyConcurrency(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key concurrency <id> [<n> | off] [no-queue | queue], n a whole number from 1 to %d", access.MaxKeyConcurrency)
-	if len(args) == 0 || len(args) > 3 {
+	usage := fmt.Errorf("usage: magpie gateway-key concurrency <id> [<n> | off], n a whole number from 1 to %d", access.MaxKeyConcurrency)
+	if len(args) == 0 || len(args) > 2 {
 		return usage
 	}
 	id := args[0]
-	var n *int
-	var noQueue *bool
-	for _, a := range args[1:] {
-		switch {
-		case (a == "no-queue" || a == "queue") && noQueue == nil:
-			v := a == "no-queue"
-			noQueue = &v
-		case a == "off" && n == nil:
-			v := 0
-			n = &v
-		case n == nil:
-			v, err := strconv.Atoi(a)
-			if err != nil || v < 1 || v > access.MaxKeyConcurrency || strconv.Itoa(v) != a {
+	if len(args) == 2 {
+		n := 0
+		if args[1] != "off" {
+			v, err := strconv.Atoi(args[1])
+			if err != nil || v < 1 || v > access.MaxKeyConcurrency {
 				return usage
 			}
-			n = &v
-		default:
-			return usage
+			n = v
+		}
+		if _, err := access.Update("concurrency-key", access.Change{Key: id, MaxConcurrency: n}); err != nil {
+			return err
 		}
 	}
 	keys, err := access.List()
@@ -988,22 +975,6 @@ func gatewayKeyConcurrency(out io.Writer, args []string) error {
 		return err
 	}
 	i := slices.IndexFunc(keys, func(k access.Key) bool { return k.ID == id })
-	if n != nil || noQueue != nil {
-		ch := access.Change{Key: id, NoQueue: noQueue}
-		if n != nil {
-			ch.MaxConcurrency = *n
-		} else if i >= 0 {
-			// the queue alone: the cap stays as it is
-			ch.MaxConcurrency = keys[i].MaxConcurrency
-		}
-		if _, err := access.Update("concurrency-key", ch); err != nil {
-			return err
-		}
-		if keys, err = access.List(); err != nil {
-			return err
-		}
-		i = slices.IndexFunc(keys, func(k access.Key) bool { return k.ID == id })
-	}
 	if i < 0 {
 		return fmt.Errorf("Key not found")
 	}
@@ -1013,11 +984,7 @@ func gatewayKeyConcurrency(out io.Writer, args []string) error {
 		if k.MaxConcurrency == 1 {
 			reqs = "request"
 		}
-		rest := "the rest wait their turn"
-		if k.NoQueue {
-			rest = "one more is turned away at once (no queue)"
-		}
-		_, err = fmt.Fprintf(out, "%s: at most %d %s at once, %s\n", k.Name, k.MaxConcurrency, reqs, rest)
+		_, err = fmt.Fprintf(out, "%s: at most %d %s at once, the rest wait their turn\n", k.Name, k.MaxConcurrency, reqs)
 	} else {
 		_, err = fmt.Fprintf(out, "%s: no concurrency limit\n", k.Name)
 	}
@@ -1245,47 +1212,6 @@ func gatewayKeyAdmin(out io.Writer, args []string) error {
 		_, err = fmt.Fprintf(out, "%s: may manage magpie (/v1/magpie/admin/) from this computer and, while magpie is shared, from other machines\n", k.Name)
 	default:
 		_, err = fmt.Fprintf(out, "%s: may not manage magpie\n", k.Name)
-	}
-	return err
-}
-
-// gatewayKeyLibrary shows or sets whether a key may write the Library's
-// instructions and skills through the management API's /library/ routes,
-// and only those (new_niu_ma on X):
-//
-//	magpie gateway-key library <id> [off | local | any]
-//
-// Only here and in the app: the API itself never sets it.
-func gatewayKeyLibrary(out io.Writer, args []string) error {
-	usage := fmt.Errorf("usage: magpie gateway-key library <id> [off | local | any]")
-	if len(args) == 0 || len(args) > 2 {
-		return usage
-	}
-	id := args[0]
-	if len(args) == 2 {
-		if _, err := access.CleanAdmin(args[1]); err != nil {
-			return usage
-		}
-		if _, err := access.Update("library-key", access.Change{Key: id, Library: args[1]}); err != nil {
-			return err
-		}
-	}
-	keys, err := access.List()
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(keys, func(k access.Key) bool { return k.ID == id })
-	if i < 0 {
-		return fmt.Errorf("Key not found")
-	}
-	k := keys[i]
-	switch k.Library {
-	case access.AdminLocal:
-		_, err = fmt.Fprintf(out, "%s: may write the Library's instructions and skills (/v1/magpie/admin/library/) from this computer\n", k.Name)
-	case access.AdminAny:
-		_, err = fmt.Fprintf(out, "%s: may write the Library's instructions and skills (/v1/magpie/admin/library/) from this computer and, while magpie is shared, from other machines\n", k.Name)
-	default:
-		_, err = fmt.Fprintf(out, "%s: may not write the Library\n", k.Name)
 	}
 	return err
 }

@@ -29,10 +29,8 @@ func decidingMember(id string) bool {
 	if !ok || model == "" {
 		return false
 	}
-	// only read: the provider as All gives it, not Find's copy of it, made
-	// for each member of each group on every load of the Routing page
-	p := lookIn(sharedAll(), pid)
-	return p != nil && p.DecidesModel(model)
+	p, err := Find(pid)
+	return err == nil && p.DecidesModel(model)
 }
 
 // chattingMember reports whether a group's member names a decision model
@@ -45,8 +43,8 @@ func chattingMember(id string) bool {
 	if !ok || model == "" {
 		return false
 	}
-	p := lookIn(sharedAll(), pid) // only read, as decidingMember's
-	return p != nil && p.ChatsToo(model)
+	p, err := Find(pid)
+	return err == nil && p.ChatsToo(model)
 }
 
 // Decides reports whether g is a decision group: every model it names is
@@ -110,30 +108,4 @@ func cleanDecisionGroup(g *Group, all []Group) error {
 		}
 	}
 	return nil
-}
-
-// ServedDecisionGroup is a decision group the gateway answers System One
-// for now, and its models as a request to it resolves them.
-type ServedDecisionGroup struct {
-	Group   Group
-	Members []Member
-}
-
-// ServedDecisionGroups are the decision groups a System One request may
-// name now (the gateway's decisionGroupOf): not hidden or switched off,
-// with a model left to ask. Catalog keeps them out, as no agent converses
-// with one, so a list of what the gateway serves (the Gateway page's)
-// takes them from here (KaCli on Discord: a group of Jev models was
-// nowhere on it).
-func ServedDecisionGroups() []ServedDecisionGroup {
-	var out []ServedDecisionGroup
-	for _, g := range sharedGroups() { // only read: FindGroup copies the one it finds
-		if g.Hidden || g.Disabled || !g.Decides() {
-			continue
-		}
-		if found, ms, ok := FindGroup(GroupPrefix + g.ID); ok && len(ms) > 0 {
-			out = append(out, ServedDecisionGroup{found, ms})
-		}
-	}
-	return out
 }

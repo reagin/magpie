@@ -70,12 +70,11 @@ type busyTry struct {
 func busy(status int, body []byte) bool {
 	switch {
 	case busyStatus(status):
-		_, refused := policyRefusal(body)
-		return failure(status, body) == failOther && !protectionRefused(status, body) && !refused &&
+		return failure(status, body) == failOther && !protectionRefused(status, body) &&
 			!bodyHas(body, didNotStream) &&
 			!bodyHas(body, cutVoidWords) &&
 			!queued(body)
-	case status == 429 || concurrentLimit(status, body):
+	case status == 429:
 		return failure(status, body) == failRate && !moneySaid(body) && !walled(body)
 	case demandRefused(status, wordsOf(body)):
 		// the vendor too busy for anyone just now under another status,
@@ -137,13 +136,8 @@ func busyStatus(status int) bool {
 }
 
 // noteBusy adds c to the members to ask again, once, with when its vendor
-// said it may be asked, or its rest for an overload ends. One whose
-// provider is never asked again in place (RetryInPlaceOff) isn't.
+// said it may be asked, or its rest for an overload ends.
 func noteBusy(list []busyTry, c candidate, header http.Header) []busyTry {
-	if c.p.RetryInPlaceOff {
-		// never asked again: its failure is the agent's (#1421)
-		return list
-	}
 	if slices.ContainsFunc(list, func(b busyTry) bool { return b.c.restKey() == c.restKey() && b.c.effort == c.effort }) {
 		return list
 	}
@@ -305,7 +299,7 @@ func pauseAlive(ctx context.Context, w http.ResponseWriter, kept *keptAlive, str
 	tick := time.NewTicker(min(watchEvery, max(d, time.Millisecond)))
 	defer tick.Stop()
 	for {
-		if hw != nil && time.Since(start) >= hw.heldAfter() {
+		if hw != nil && time.Since(start) >= keepHeldAfter {
 			hw.keepAlive()
 		}
 		select {

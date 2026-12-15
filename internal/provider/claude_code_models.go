@@ -167,9 +167,6 @@ func listClaudeCodeFiles() []string {
 		return nil
 	}
 	out := []string{claudeProfilePath()}
-	if ClaudeIsolated() {
-		out = nil // Claude Code's own isn't read (claude_isolated.go)
-	}
 	saved, _ := filepath.Glob(filepath.Join(claudeDirsRoot(), "*", ".claude.json"))
 	sort.Strings(saved)
 	return append(out, saved...)
@@ -191,9 +188,6 @@ func claudeModelsOf(user string) (claudeCodeModels, bool) {
 	}
 	if m, ok := readClaudeCodeModels(filepath.Join(claudeAccountDir(user), ".claude.json")); ok {
 		take(m)
-	}
-	if ClaudeIsolated() {
-		return best, found // Claude Code's own profile isn't read (claude_isolated.go)
 	}
 	if acct, ok := claudeProfileAccount(); ok {
 		email, _ := acct["emailAddress"].(string)

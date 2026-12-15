@@ -186,7 +186,7 @@ func pluginCandidateDir(p *PluginProbe, b *Plugin, f *fetcher) (string, error) {
 		}
 		return c.dir, nil
 	}
-	tmp, err := f.folder(*c.src, c.path)
+	tmp, err := f.fetch(*c.src)
 	if err != nil {
 		return "", err
 	}

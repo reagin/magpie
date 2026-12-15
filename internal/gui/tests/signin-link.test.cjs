@@ -12,8 +12,7 @@ const { test } = require("node:test");
 const { chromium, webkit } = require("playwright");
 
 const assets = path.resolve(__dirname, "../assets");
-const CODE = "WDJB-MJHT";
-const LINK = "https://factory.example/device?code=" + CODE + "&state=" + "x".repeat(120);
+const LINK = "https://factory.example/device?code=WDJB-MJHT&state=" + "x".repeat(120);
 
 function server(lang, copied, opened) {
   return async (route) => {
@@ -26,7 +25,7 @@ function server(lang, copied, opened) {
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
     if (url.pathname === "/api/groups") return json({ groups: [], pools: [] });
     if (url.pathname === "/api/gateway/trace") return json({ routes: [] });
-    const signing = { id: "s1", agent: "factory", state: "waiting", url: LINK, code: CODE };
+    const signing = { id: "s1", agent: "factory", state: "waiting", url: LINK, code: "WDJB-MJHT" };
     if (url.pathname === "/api/signin" || url.pathname.startsWith("/api/signin/")) return json(signing);
     if (url.pathname === "/api/copy") { copied.push(route.request().postDataJSON().text); return json({}); }
     if (url.pathname === "/api/open") { opened.push(route.request().postDataJSON()); return json({}); }
@@ -68,8 +67,6 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await box.locator("button", { hasText: w.anyway }).click();
       const link = box.locator(".signlink");
       await link.waitFor();
-      // the code copied itself as it showed; its tick says so
-      await box.locator(".devcode button.copy.done").waitFor();
 
       // the whole link, on one line inside the box
       const code = link.locator("code");
@@ -92,8 +89,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const cp = link.locator("button.copy");
       assert.equal(await cp.getAttribute("title"), w.copy);
       await cp.click();
-      await page.waitForFunction(() => document.querySelector(".signlink button.copy.done"));
-      assert.deepEqual(copied, [CODE, LINK]);
+      for (let i = 0; i < 40 && !copied.length; i++) await page.waitForTimeout(50);
+      assert.deepEqual(copied, [LINK]);
       await page.waitForFunction((s) => document.querySelector("#status").textContent === s, w.copied);
       assert.equal(await box.locator("button", { hasText: w.again }).count(), 1, "Open again is still there");
       assert.deepEqual(await scrolls(), before, "nothing scrolled");

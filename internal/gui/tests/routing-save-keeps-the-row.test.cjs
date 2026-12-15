@@ -104,8 +104,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.waitForTimeout(20);
       }
       await page.waitForTimeout(200);
-      // on its name: a provider named on the card opens the provider
-      await row.click({ position: { x: 40, y: 12 } });
+      await row.click();
       const saveText = await page.evaluate(() => t("Save"));
       const save = page.locator(".rt-gedit button", { hasText: new RegExp(`^${saveText}$`) });
       await save.waitFor();

@@ -16,7 +16,6 @@ import (
 
 	"github.com/tidwall/gjson"
 
-	"github.com/yetone/magpie/internal/budget"
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/gwtool"
 	"github.com/yetone/magpie/internal/netproxy"
@@ -738,15 +737,9 @@ type smallCand struct {
 // subscription, what magpie wrote into its agent, is magpie's own shape
 // whatever the user said of it, and stays out.
 func smallCands(p provider.Provider, keep func(catalog.Model) bool) []smallCand {
-	return smallCandsOf(p, p.Exposed(), keep)
-}
-
-// smallCandsOf is smallCands of exposed, p.Exposed() as the caller read
-// it.
-func smallCandsOf(p provider.Provider, exposed []catalog.Model, keep func(catalog.Model) bool) []smallCand {
 	var ms []catalog.Model
 	s := settings.Shared()
-	for _, m := range exposed {
+	for _, m := range p.Exposed() {
 		if keep != nil && !keep(m) {
 			continue
 		}
@@ -798,8 +791,7 @@ func keptSmallCands(p provider.Provider, kind string, keep func(catalog.Model) b
 	if a := p.Account; a != nil {
 		k.agent, k.user, k.plan, k.home = a.Agent, a.User, a.Plan, a.Home
 	}
-	// p is All's: its list as the catalog's entries read it this minute
-	return smallKept.get(k, func() []smallCand { return smallCandsOf(p, p.KeptExposed(), keep) })
+	return smallKept.get(k, func() []smallCand { return smallCands(p, keep) })
 }
 
 // smallWords name a vendor's small tier: GPT-6's is Luna, the list has
@@ -894,8 +886,8 @@ func searcherCand(p provider.Provider) (smallCand, bool) {
 // the client's own tools leave free.
 func searchTool(tools []Tool) Tool {
 	name := "web_search"
-	for n := 2; slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == name }); n++ {
-		name = fmt.Sprintf("web_search_%d", n)
+	for slices.ContainsFunc(tools, func(t Tool) bool { return t.Name == name }) {
+		name = "magpie_" + name
 	}
 	return Tool{Name: name,
 		Description: "Search the web for current information: news, releases, documentation, prices, anything after your training or that you are unsure of. Returns what the pages found say, with their URLs. Cite the URLs you use.",
@@ -1454,22 +1446,12 @@ func textCallRound(ask round) round {
 	}
 }
 
-// fetchRoundFunc executes a gateway-managed web_fetch tool call during a
-// searchReply turn (e.g. DeepSeek's Fetch API).
-type fetchRoundFunc func(ctx context.Context, a fetchArgs) (string, error)
-
 // searchReply answers req through ask, running the searches its model
 // asks for (when search) and the advisor calls (req.Advisor,
 // advisor_serve.go), and asking it again with what they gave; the client
 // sees one reply. The first round's failure is a status, as another
 // provider may take over.
 func (s *Server) searchReply(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, req *Request, usage *Usage, ask round, search bool) (int, string) {
-	return s.searchReplyWith(w, r, from, p, req, usage, ask, search, nil)
-}
-
-// searchReplyWith is searchReply with an optional gateway-managed web_fetch
-// runner (e.g. DeepSeek's Fetch API).
-func (s *Server) searchReplyWith(w http.ResponseWriter, r *http.Request, from provider.Protocol, p provider.Provider, req *Request, usage *Usage, ask round, search bool, fetchFn fetchRoundFunc) (int, string) {
 	ctx, cancel := context.WithCancel(withWebAccess(context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, Model: unprefixed(req.Model)}), req.WebAccess))
 	defer cancel()
 	ctx = withAdviseFor(ctx, r.Header)
@@ -1481,13 +1463,8 @@ func (s *Server) searchReplyWith(w http.ResponseWriter, r *http.Request, from pr
 		tool = searchTool(q.Tools)
 		q.Tools = append(q.Tools, tool)
 	}
-	var fetchT Tool
-	if fetchFn != nil {
-		fetchT = bridgeFetchTool(q.Tools)
-		q.Tools = append(q.Tools, fetchT)
-	}
 	if q.Advisor != "" {
-		withAdvisorTool(&q)
+		q.Tools = append(q.Tools, advisorToolDef())
 	}
 	q.Messages = slices.Clone(q.Messages)
 	ask = textCallRound(ask)
@@ -1498,7 +1475,7 @@ func (s *Server) searchReplyWith(w http.ResponseWriter, r *http.Request, from pr
 	events := make(chan Event, 16)
 	go func() {
 		defer close(events)
-		s.searchRounds(ctx, &q, tool.Name, fetchT.Name, fetchFn, oneCallARound(p), first, ask, events)
+		s.searchRounds(ctx, &q, tool.Name, oneCallARound(p), first, ask, events)
 	}()
 	return relay(w, r, from, p.Name, req, events, usage, cancel, nil, func(string, string, bool) {})
 }
@@ -1519,7 +1496,7 @@ func (s *Server) searchReplyWith(w http.ResponseWriter, r *http.Request, from pr
 // starts a session with the history, every search beside its result, and
 // the model answers from them. A model that asks once more is answered the
 // note; asked again, the reply ends with an error, not with nothing.
-func (s *Server) searchRounds(ctx context.Context, q *Request, tool, fetchName string, fetchFn fetchRoundFunc, held bool, in <-chan Event, ask round, out chan<- Event) {
+func (s *Server) searchRounds(ctx context.Context, q *Request, tool string, held bool, in <-chan Event, ask round, out chan<- Event) {
 	rounds := searchRounds
 	if held {
 		rounds = heldSearchRounds
@@ -1535,7 +1512,7 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool, fetchName s
 	var before, this Usage
 	started, said := false, false
 	ours := func(name string) bool {
-		return name != "" && (name == tool || name == fetchName) || q.Advisor != "" && name == advisorTool
+		return name != "" && name == tool || q.Advisor != "" && name == advisorTool
 	}
 	advised := 0 // the advisor's calls so far
 	for n := 1; ; n++ {
@@ -1552,9 +1529,6 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool, fetchName s
 			}
 			col.add(ev)
 			switch ev.Kind {
-			case KServerBlock:
-				// kept in col for multi-round replay; never emitted to client
-				continue
 			case KStart:
 				// a round's prompt is told, the rounds before billed as
 				// the reply's Deferred (after)
@@ -1604,10 +1578,8 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool, fetchName s
 			if p.Kind == ToolCall && ours(p.Name) {
 				if p.ID == "" {
 					kind := "search"
-					if p.Name == advisorTool && p.Name != tool && p.Name != fetchName {
+					if p.Name == advisorTool && p.Name != tool {
 						kind = advisorTool
-					} else if p.Name == fetchName && p.Name != tool {
-						kind = "fetch"
 					}
 					res.Parts[i].ID = fmt.Sprintf("call_%s_%d_%d", kind, n, i)
 				}
@@ -1632,42 +1604,11 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool, fetchName s
 		searches := make([]Event, len(calls))
 		var wg sync.WaitGroup
 		for i, c := range calls {
-			if c.Name == advisorTool && c.Name != tool && c.Name != fetchName {
+			if c.Name == advisorTool && c.Name != tool {
 				// the advisor, in order, each seeing what the model
 				// said before it
 				advised++
 				results[i], searches[i] = s.adviceRound(ctx, q, res.Parts[:at[i]], c, advised)
-				continue
-			}
-			if c.Name == fetchName && fetchName != "" && fetchFn != nil {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					results[i] = Part{Kind: ToolResult, CallID: c.ID}
-					if n > rounds {
-						results[i].Text, results[i].IsError = searchLimitNote, true
-						return
-					}
-					var a fetchArgs
-					if err := json.Unmarshal(c.Args, &a); err != nil {
-						results[i].Text, results[i].IsError = "web_fetch: invalid arguments", true
-						searches[i] = fetchCardEvent(a, "", err)
-						return
-					}
-					got, err := fetchFn(ctx, a)
-					searches[i] = fetchCardEvent(a, got, err)
-					if err != nil {
-						var refused *budget.Refusal
-						if errors.As(err, &refused) {
-							results[i].Text = "web_fetch isn't available for this turn."
-						} else {
-							results[i].Text = err.Error()
-						}
-						results[i].IsError = true
-						return
-					}
-					results[i].Text = got
-				}()
 				continue
 			}
 			wg.Add(1)
@@ -1699,9 +1640,9 @@ func (s *Server) searchRounds(ctx context.Context, q *Request, tool, fetchName s
 		if ctx.Err() != nil {
 			return
 		}
-		// the client hears of the searches, fetches and advice as its provider's own
+		// the client hears of the searches as its provider's own
 		for _, ev := range searches {
-			if (ev.Kind == KSearch || ev.Kind == KAdvice || ev.Kind == KFetch) && !send(ev) {
+			if (ev.Kind == KSearch || ev.Kind == KAdvice) && !send(ev) {
 				return
 			}
 		}

@@ -1128,10 +1128,10 @@ func Restore(key string) (Trashed, error) {
 }
 
 // claudeDirOf is the Claude Code folder a session file at path is kept in
-// (claudeFolderOf), ClaudeDir for one elsewhere.
+// (<dir>/projects/<project>/<id>.jsonl), ClaudeDir for one elsewhere.
 func claudeDirOf(path string) string {
-	if dir := claudeFolderOf(path); dir != "" {
-		return dir
+	if p := filepath.Dir(filepath.Dir(path)); filepath.Base(p) == "projects" {
+		return filepath.Dir(p)
 	}
 	return ClaudeDir()
 }

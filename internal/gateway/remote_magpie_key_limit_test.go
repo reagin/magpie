@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -237,15 +236,12 @@ func TestRemoteMagpieKeyLimitRestsTheRemote(t *testing.T) {
 	}))
 	t.Cleanup(remote.Close)
 	if err := provider.Save(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: "k",
-		Chat: remote.URL + "/v1", Models: []string{"kimi/kimi-k3", "glm/glm-5", "qwen/qwen-3"}}); err != nil {
+		Chat: remote.URL + "/v1", Models: []string{"glm/glm-5", "kimi/kimi-k3"}}); err != nil {
 		t.Fatal(err)
 	}
 	other := &keyed{}
 	serveOn(t, "other", "ko", []string{"m"}, other)
-	// kimi's model-only 429 rests kimi alone so glm is still tried; glm's
-	// timed key limit then rests the remote whole, skipping qwen in the same
-	// turn (#10022) and falling straight to other/m.
-	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"office/kimi/kimi-k3", "office/glm/glm-5", "office/qwen/qwen-3", "other/m"}, Routing: provider.Ordered}); err != nil {
+	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"office/glm/glm-5", "office/kimi/kimi-k3", "other/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
@@ -253,12 +249,6 @@ func TestRemoteMagpieKeyLimitRestsTheRemote(t *testing.T) {
 	// member
 	if code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from ko") {
 		t.Fatalf("the remote's key limit and its model's rate limit: %d %s", code, body)
-	}
-	mu.Lock()
-	firstAsked := slices.Clone(asked)
-	mu.Unlock()
-	if want := []string{"kimi/kimi-k3", "glm/glm-5"}; !slices.Equal(firstAsked, want) {
-		t.Errorf("first turn asked %v; want %v", firstAsked, want)
 	}
 	// the key's own limit there rests the remote whole; kimi's own rate
 	// limit rests kimi alone

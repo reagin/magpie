@@ -708,6 +708,7 @@ func parseSIWCModels(b []byte) (out []catalog.Model, hidden []string) {
 		if m.Input != nil {
 			yes := slices.Contains(m.Input, "image")
 			mm.ImageInput, mm.Images = &yes, yes
+			mm.InputModalities = catalog.Kinds(m.Input) // audio too (codex.ParseModels)
 		}
 		for _, l := range m.Levels {
 			mm.Efforts = append(mm.Efforts, l.Effort)

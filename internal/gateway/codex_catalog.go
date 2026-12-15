@@ -6,7 +6,9 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/bridge/codexcat"
@@ -66,4 +68,22 @@ func (s *Server) codexCatalog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	w.Write(b.Bytes())
+}
+
+// codexTiersFor shares the tiers of an unfiltered catalog while it is held.
+// A key can present a smaller list, which must use its own tiers.
+func codexTiersFor(agent string, shown []provider.Entry) map[string][]any {
+	if !slices.EqualFunc(shown, provider.ShownFor(agent), func(a, b provider.Entry) bool { return a.ID == b.ID }) {
+		return buildCodexTiers(shown)
+	}
+	return provider.Kept("codex-tiers\x00"+agent, func() map[string][]any {
+		return buildCodexTiers(provider.ShownFor(agent))
+	})
+}
+
+var codexTiersBuilt atomic.Int64 // counts builds in tests
+
+func buildCodexTiers(shown []provider.Entry) map[string][]any {
+	codexTiersBuilt.Add(1)
+	return codex.Tiers(shown)
 }

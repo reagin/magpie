@@ -65,7 +65,7 @@ export const ctxShort = (n?: number) => (!n ? "" : n >= 1e6 ? `${n % 1e6 ? (n / 
 // infoOf is what a model's badges say, in full, for their tooltip
 export function infoOf(m: GatewayModel): string {
   const lines = [
-    m.efforts.length ? `推理强度：${m.efforts.map(effortWord).join("、")}${m.group ? "（组内每个模型都有的档位）" : ""}` : "推理强度：未知",
+    m.efforts.length ? `推理强度：${m.efforts.map(effortWord).join("、")}` : "推理强度：未知",
     m.images ? (m.group ? "支持图片输入（组内有一个模型支持）" : "支持图片输入") : "仅文本",
   ];
   if (m.context) lines.push(`上下文：${formatWindow(m.context, m.whole)}`);

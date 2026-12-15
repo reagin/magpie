@@ -145,6 +145,10 @@ func ParseModels(b []byte) []catalog.Model {
 		if m.Input != nil {
 			yes := slices.Contains(m.Input, "image")
 			mm.ImageInput, mm.Images = &yes, yes
+			// every kind it lists, audio too, not image alone: a model
+			// Codex sends a sound to is listed as one that takes it, and
+			// the gateway sends it one
+			mm.InputModalities = catalog.Kinds(m.Input)
 		}
 		for _, l := range m.Levels {
 			mm.Efforts = append(mm.Efforts, l.Effort)

@@ -265,12 +265,13 @@ func blankSent(t *testing.T, got string) int {
 	unescape := strings.NewReplacer(`\n`, "\n", `\t`, "\t", `\r`, "\r")
 	n := 0
 	for _, ev := range strings.Split(got, "\n\n") {
-		_, _, args, _ := eventSays([]byte(ev + "\n\n"))
-		for _, c := range unescape.Replace(args) {
-			if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
-				n++
+		eventSays([]byte(ev+"\n\n"), func(_ [2]string, args string, _ bool) {
+			for _, c := range unescape.Replace(args) {
+				if c == ' ' || c == '	' || c == '\n' || c == '\r' {
+					n++
+				}
 			}
-		}
+		})
 	}
 	return n
 }

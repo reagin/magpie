@@ -982,6 +982,9 @@ func sentEffort(proto provider.Protocol, body []byte, p provider.Provider, model
 	if e == "" {
 		return ""
 	}
+	if proto == provider.Responses && ir.ResponsesEffort(e) == provider.PersistentEffort {
+		e = provider.PersistentEffort
+	}
 	return fitFor(p, model, e)
 }
 
@@ -1002,11 +1005,21 @@ func sentEffortIf(p provider.Provider, model string, proto provider.Protocol, bo
 // A model whose levels just aren't known is asked as the agent asked.
 func fitFor(p provider.Provider, model, want string) string {
 	levels := p.Efforts(model)
+	if want == provider.PersistentEffort && (p.HasPersistent(model) || len(levels) == 0 && provider.OffersPersistent(model)) {
+		return want
+	}
 	e := ir.FitEffort(want, levels)
 	if len(levels) == 0 && slices.Index(ir.EffortRank, e) > slices.Index(ir.EffortRank, "high") && p.Levelless(model) {
 		return "high"
 	}
 	return e
+}
+
+func persistentOn(p provider.Provider, model string, proto provider.Protocol) string {
+	if proto == provider.Responses {
+		return "disabled"
+	}
+	return fitFor(p, model, "max")
 }
 
 // fitLevel is the level of the model's own nearest the one picked for it
@@ -1316,6 +1329,19 @@ func withinLevels(want string, levels []string) string {
 	return ir.FitEffort(want, levels)
 }
 
+// persistentFor sends a group member its strongest effort if it lacks the mode.
+func persistentFor(proto provider.Protocol, body []byte, levels []string) []byte {
+	if proto != provider.Responses || slices.Contains(levels, provider.PersistentEffort) ||
+		ir.ResponsesEffort(bodyEffort(proto, body)) != provider.PersistentEffort {
+		return body
+	}
+	top := "high"
+	if own := slices.DeleteFunc(slices.Clone(levels), func(l string) bool { return l == "ultra" }); len(own) > 0 {
+		top = ir.FitEffort("max", own)
+	}
+	return withEffort(proto, body, top)
+}
+
 // agentEffort is the reasoning level a request asks for in its own API's
 // words: Chat's and Responses' as the agent named it (minimal and none
 // kept), Anthropic's as requestEffort reads it. "" when it names none.
@@ -1323,7 +1349,11 @@ func agentEffort(proto provider.Protocol, body []byte) string {
 	if proto == provider.Anthropic {
 		return requestEffort(proto, body)
 	}
-	return strings.ToLower(strings.TrimSpace(bodyEffort(proto, body)))
+	e := strings.ToLower(strings.TrimSpace(bodyEffort(proto, body)))
+	if proto == provider.Responses && e == "disabled" {
+		return provider.PersistentEffort
+	}
+	return e
 }
 
 // askedLevel is the reasoning level a request asks for (agentEffort),

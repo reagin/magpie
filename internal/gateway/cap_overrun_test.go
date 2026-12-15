@@ -249,7 +249,7 @@ func sendCodexTurn(srv *Server) (int, string) {
 // magpie's out, as another computer signed in to the same account spends
 // it, and the second turn's reply tells the rise: what a turn there
 // spends is learned from it, taken as that one turn's (maxTurnSpend).
-func jumpedAccount(t *testing.T, capAt int, start, jump float64) (*Server, *accountsBackend) {
+func jumpedAccount(t *testing.T, capAt, start, jump float64) (*Server, *accountsBackend) {
 	t.Helper()
 	codexSignedIn(t)
 	b := newAccountsBackend(t, map[string]float64{"acct-1": start}, func([]byte) float64 { return 0.01 }, 0)

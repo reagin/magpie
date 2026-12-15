@@ -145,7 +145,9 @@ type Request struct {
 	// take audio (takesAudio): a sound given inline goes to it as an audio
 	// block on Messages. Anthropic's own API has none, and a vendor or
 	// relay speaking Messages may turn one away, so to any other it is
-	// told of in words.
+	// told of in words. On Responses it is set for a Codex account's model
+	// that takes audio, which is sent the sound as Codex sends one
+	// (codex_audio.go).
 	audioOn bool
 
 	// signer, on a request built for chat completions, is the provider

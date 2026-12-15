@@ -2,7 +2,6 @@ package codex
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,7 +17,6 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/bridge/codexcat"
 	"github.com/yetone/magpie/internal/platform/lazyre"
-	"github.com/yetone/magpie/internal/platform/proc"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
@@ -120,60 +118,18 @@ func SessionHeaders(h http.Header, body []byte) {
 
 var uA struct {
 	sync.Once
-	os string
+	os, arch string
 }
 
 // UserAgent is the User-Agent Codex CLI of version v sends:
-// "codex_cli_rs/0.155.1 (Mac OS 26.6.0; arm64) Apple_Terminal/455".
+// "codex_cli_rs/0.155.1 (Debian 13.0.0; aarch64) xterm-256color".
 func UserAgent(v string) string {
-	uA.Do(func() { uA.os = oS() })
-	arch := map[string]string{"arm64": "arm64", "amd64": "x86_64"}[runtime.GOARCH]
-	if arch == "" {
-		arch = runtime.GOARCH
-	}
+	uA.Do(func() { uA.os, uA.arch = system(runtime.GOOS, runtime.GOARCH) })
 	term := map[string]string{"darwin": "Apple_Terminal/455", "windows": "WindowsTerminal"}[runtime.GOOS]
 	if term == "" {
 		term = "xterm-256color"
 	}
-	return "codex_cli_rs/" + v + " (" + uA.os + "; " + arch + ") " + term
-}
-
-var versionRE = lazyre.New(`\d+(\.\d+)+`)
-
-// oS names the system as Codex CLI does: "Mac OS 26.6.0",
-// "Windows 10.0.26100", "Linux 6.8.0".
-func oS() string {
-	run := func(name string, args ...string) string {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		out, _ := proc.CommandContext(ctx, name, args...).Output()
-		return versionRE.FindString(string(out))
-	}
-	three := func(v string) string {
-		for strings.Count(v, ".") < 2 {
-			v += ".0"
-		}
-		return v
-	}
-	switch runtime.GOOS {
-	case "darwin":
-		if v := run("sw_vers", "-productVersion"); v != "" {
-			return "Mac OS " + three(v)
-		}
-		return "Mac OS"
-	case "windows":
-		if v := run("cmd", "/c", "ver"); v != "" { // "Microsoft Windows [Version 10.0.26100.4652]"
-			if parts := strings.Split(v, "."); len(parts) > 3 {
-				v = strings.Join(parts[:3], ".")
-			}
-			return "Windows " + v
-		}
-		return "Windows"
-	}
-	if v := run("uname", "-r"); v != "" {
-		return "Linux " + three(v)
-	}
-	return "Linux"
+	return "codex_cli_rs/" + v + " (" + uA.os + "; " + uA.arch + ") " + term
 }
 
 // PromptsPath is where the instructions of the account's models are
@@ -376,7 +332,13 @@ func bodyOf(m map[string]any) []byte {
 	}
 	m["store"] = false
 	m["stream"] = true
-	m["tool_choice"] = "auto"
+	// the client's tool_choice goes as it sent it: made auto, a required
+	// one was answered without a call, and a none let the model call the
+	// tools it was told not to. Codex sends auto (none for a title); a
+	// request that names none is sent auto, as Codex's is
+	if tc, ok := m["tool_choice"]; !ok || tc == nil || tc == "" {
+		m["tool_choice"] = "auto"
+	}
 	declareSearch(m, false)
 	// a call's name the backend refuses, in a history another provider's
 	// model wrote, turned the whole request away (names.go)
@@ -395,8 +357,11 @@ func bodyOf(m map[string]any) []byte {
 	// it is turned off; "ultra" is Codex CLI's name for sending "max"
 	reasoning, _ := m["reasoning"].(map[string]any)
 	effort, _ := reasoning["effort"].(string)
-	if effort == "ultra" {
+	switch effort {
+	case "ultra":
 		reasoning["effort"] = "max"
+	case "persistent":
+		reasoning["effort"] = "disabled"
 	}
 	if effort == "none" {
 		delete(m, "include")

@@ -1673,7 +1673,7 @@ type modelRows struct {
 // key, as they are the user's own settings.
 func newModelRows(r *http.Request, shown []provider.Entry) modelRows {
 	told := local(r) || sharedWith(r)
-	rs := modelRows{tiers: codex.Tiers(shown), prices: told && r.Header.Get(provider.PricesHeader) != ""}
+	rs := modelRows{tiers: codexTiersFor(agentOf(r), shown), prices: told && r.Header.Get(provider.PricesHeader) != ""}
 	if told {
 		rs.priceOf = provider.EntryPricer(settings.Shared(), provider.GroupFinder())
 	}
@@ -4889,6 +4889,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			}
 		}
 		call.Provider, call.To, call.Usage = c.p.ID, "", ir.Usage{}
+		// Codex is told its usage counts every turn's reasoning when this
+		// model said so last (reasoning_included.go, #9984)
+		claimReasoning(hw, r, agent, from, c)
 		model = c.model
 		lastTried = c.p
 		where = c.p.Where()
@@ -5102,6 +5105,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if want := withinLevels(e, levels); want != e {
 				attemptBody = withEffort(from, attemptBody, want)
 			}
+		}
+		if isGroup && !c.p.HasPersistent(c.model) {
+			attemptBody = persistentFor(from, attemptBody, c.p.Efforts(c.model))
 		}
 		// a member sent fast is, in its vendor's words, where its model
 		// has a fast mode; else it goes as the agent asked
@@ -5495,6 +5501,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			break
 		}
 		hw.settle()
+		if hw.code() > 0 && hw.code() < 400 && !hw.refused {
+			heardReasoning(r, agent, call.Kind, from, c, call.To, call.Usage)
+		}
 		if hw.handedOver {
 			// its refusal came after its reasoning went to the agent: the
 			// next try's stream follows it as the same reply
@@ -8506,6 +8515,11 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		body = fastjson.WithFields(body, map[string]any{"stream": true})
 	}
+	if proto == provider.Responses && codexAudioAccount(p) {
+		// a sound in Chat's shape, in the shape Codex sends one
+		// (codex_audio.go)
+		body = codexAudio(body)
+	}
 	if !wholeMessages && gather == nil {
 		// the reply the agent asked, so its own Accept goes with it
 		// (accept_as_sent.go, #8954)
@@ -8789,9 +8803,17 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// reasoning off at a level the model turned away before (below), at its
 	// lowest
 	asked := bodyEffort(proto, body)
-	effort := s.fitTaken(p, model, fitFor(p, model, asked))
+	want := asked
+	if strings.EqualFold(strings.TrimSpace(asked), provider.PersistentEffort) ||
+		proto == provider.Responses && ir.ResponsesEffort(asked) == provider.PersistentEffort {
+		want = provider.PersistentEffort
+	}
+	effort := s.fitTaken(p, model, fitFor(p, model, want))
 	if offEffort(effort) && s.turnedAway(p, model, effort, proto) {
 		effort = onEffort(p, model)
+	}
+	if effort == provider.PersistentEffort {
+		effort = persistentOn(p, model, proto)
 	}
 	if asked != "" && effort != asked {
 		body = withBodyEffort(proto, body, effort)
@@ -10500,6 +10522,10 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		if offEffort(req.Effort) && s.turnedAway(p, model, req.Effort, to) {
 			r := *req
 			r.Effort, req = onEffort(p, model), &r
+		}
+		if req.Effort == provider.PersistentEffort && to != provider.Responses {
+			r := *req
+			r.Effort, req = persistentOn(p, model, to), &r
 		}
 		if e := s.fitTaken(p, model, req.Effort); e != req.Effort {
 			// at a level the vendor said the model takes (effortClamp)
@@ -12407,7 +12433,7 @@ func buildFor(p provider.Provider, proto provider.Protocol, r *Request, model st
 		c.videoOff = true
 		r = &c
 	}
-	if proto == provider.Anthropic && p.IsPlugin() && anyPart(r, isAudio) && takesAudio(p.ID, model) {
+	if (proto == provider.Anthropic && p.IsPlugin() || proto == provider.Responses && codexAudioAccount(p)) && anyPart(r, isAudio) && takesAudio(p.ID, model) {
 		c := *r
 		c.audioOn = true
 		r = &c

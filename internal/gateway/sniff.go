@@ -322,15 +322,23 @@ func (s *usageSniffer) parse(b []byte) {
 			Usage *rUsage `json:"usage"`
 			// numbers read as float64: a vendor's odd one (a fractional
 			// created_at) must not cost the usage in the same event
-			Seq      *float64 `json:"sequence_number"`
-			Response struct {
-				ID      string  `json:"id"`
-				Model   string  `json:"model"`
-				Created float64 `json:"created_at"`
-				Usage   *rUsage `json:"usage"`
+			Seq       *float64        `json:"sequence_number"`
+			Reasoning *replyReasoning `json:"reasoning"`
+			Response  struct {
+				ID        string          `json:"id"`
+				Model     string          `json:"model"`
+				Created   float64         `json:"created_at"`
+				Usage     *rUsage         `json:"usage"`
+				Reasoning *replyReasoning `json:"reasoning"`
 			} `json:"response"`
 		}
 		if json.Unmarshal(b, &v) == nil {
+			if s.sse {
+				v.Reasoning = v.Response.Reasoning
+			}
+			if v.Reasoning != nil {
+				s.u.ReasoningContext = v.Reasoning.context()
+			}
 			if !s.sse {
 				s.u.Add(ir.Usage{ResponseID: v.ID})
 			} else if strings.HasPrefix(v.Type, "response.") {

@@ -105,7 +105,7 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 	// back as they came (#2532)
 	r.instructionsKept = keepInstructions
 	if q.Reasoning != nil {
-		r.Effort = ir.EffortOf(q.Reasoning.Effort)
+		r.Effort = ir.ResponsesEffort(q.Reasoning.Effort)
 		r.Thinking = true
 		r.ThinkOff = strings.EqualFold(strings.TrimSpace(q.Reasoning.Effort), "none")
 	}
@@ -198,7 +198,7 @@ func readResponsesFor(body []byte, facts, keepInstructions bool) (*Request, erro
 				// the agent changed its effort mid-thread: the last
 				// change is the one the turn is asked at (effortUpdated)
 				if q.Reasoning != nil && it.Reasoning != nil && it.Reasoning.Effort != "" {
-					r.Effort = ir.EffortOf(it.Reasoning.Effort)
+					r.Effort = ir.ResponsesEffort(it.Reasoning.Effort)
 					r.ThinkOff = strings.EqualFold(strings.TrimSpace(it.Reasoning.Effort), "none")
 				}
 			case it.Type == "agent_message":
@@ -784,7 +784,11 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 				}
 				content = append(content, map[string]any{"type": t, "text": p.Text})
 			case ir.File:
-				if m.Role != "assistant" && p.MediaType == "application/pdf" && p.Data != "" {
+				if r.audioOn && isAudio(p) && p.Data != "" && m.Role == "user" {
+					// a sound, to a Codex account's model that hears
+					// one, in the shape Codex sends it (codex_audio.go)
+					content = append(content, map[string]any{"type": "input_audio", "audio_url": wire.DataURL(p)})
+				} else if m.Role != "assistant" && p.MediaType == "application/pdf" && p.Data != "" {
 					// the file itself, in Responses' own tongue (#5452):
 					// file_data goes with a filename, and a PDF is the
 					// file every Responses model reads
@@ -926,7 +930,11 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 		out["service_tier"] = r.Tier
 	}
 	if r.Effort != "" {
-		out["reasoning"] = map[string]any{"effort": r.Effort, "summary": "auto"}
+		effort := r.Effort
+		if effort == provider.PersistentEffort {
+			effort = "disabled"
+		}
+		out["reasoning"] = map[string]any{"effort": effort, "summary": "auto"}
 	} else if r.Thinking {
 		out["reasoning"] = map[string]any{"summary": "auto"}
 	}
@@ -1233,7 +1241,8 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 			Error *struct {
 				Message string `json:"message"`
 			} `json:"error"`
-			Output []wire.ResponsesItem `json:"output"`
+			Output    []wire.ResponsesItem `json:"output"`
+			Reasoning *replyReasoning      `json:"reasoning"`
 		} `json:"response"`
 		Error *struct {
 			Message string `json:"message"`
@@ -1439,7 +1448,11 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 			}
 		}
 		emit(ir.Event{Kind: ir.KStop, Stop: stop})
-		emit(ir.Event{Kind: ir.KUsage, Usage: ev.Response.Usage.usage()})
+		u := ev.Response.Usage.usage()
+		if ev.Response.Reasoning != nil {
+			u.ReasoningContext = ev.Response.Reasoning.context()
+		}
+		emit(ir.Event{Kind: ir.KUsage, Usage: u})
 	case "error":
 		d.endCall(emit)
 		msg := ev.Message

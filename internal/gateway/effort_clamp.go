@@ -60,7 +60,11 @@ func (s *Server) effortClamp(p provider.Provider, model, sent string, status int
 		return "", false
 	}
 	s.noteEffortsTaken(p, model, takes)
-	e := ir.FitEffort(sent, takes)
+	want := sent
+	if sent == "disabled" {
+		want = provider.PersistentEffort
+	}
+	e := ir.FitEffort(want, takes)
 	if e == sent || e == "" {
 		return "", false
 	}

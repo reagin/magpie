@@ -13,6 +13,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -219,7 +220,7 @@ func TestKimiMessagesToolLoopGetsItsThinkingBack(t *testing.T) {
 			if up.asked()-before != 2 {
 				t.Fatalf("step 1 asked %d times, want the refusal and once more", up.asked()-before)
 			}
-			if th, _ := sentThinkingOf(t, up.last(), c0.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != noReasoning {
+			if th, _ := sentThinkingOf(t, up.last(), c0.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != wire.NoReasoning {
 				t.Fatalf("step 0's turn, never seen with thinking, went with %v, want the blank", th)
 			}
 
@@ -237,7 +238,7 @@ func TestKimiMessagesToolLoopGetsItsThinkingBack(t *testing.T) {
 			if gjson.Get(msg1, "content.0.type").String() != "thinking" {
 				t.Errorf("the thinking isn't first in its turn: %s", msg1)
 			}
-			if th, _ := sentThinkingOf(t, step2, c0.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != noReasoning {
+			if th, _ := sentThinkingOf(t, step2, c0.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != wire.NoReasoning {
 				t.Errorf("step 0's turn went with %v, want the blank still", th)
 			}
 
@@ -276,7 +277,7 @@ func TestKimiMessagesToolLoopGetsItsThinkingBack(t *testing.T) {
 			if code, reply := messagesClient(t, srv, TokenFor("opencode"), kimiHistory("kimi/k3.1-pro", stream, []kimiTurn{c0, c1})); code != 200 {
 				t.Fatalf("another agent: %d %s", code, reply)
 			}
-			if th, _ := sentThinkingOf(t, up.last(), c1.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != noReasoning {
+			if th, _ := sentThinkingOf(t, up.last(), c1.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != wire.NoReasoning {
 				t.Errorf("another agent was given %v", th)
 			}
 
@@ -285,7 +286,7 @@ func TestKimiMessagesToolLoopGetsItsThinkingBack(t *testing.T) {
 			// one's thinking
 			other := kimiTurn{c1.id, "/repo/other.go"}
 			messagesClient(t, srv, key, kimiHistory("kimi/k3.1-pro", stream, []kimiTurn{c0, other}))
-			if th, _ := sentThinkingOf(t, up.last(), c1.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != noReasoning {
+			if th, _ := sentThinkingOf(t, up.last(), c1.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != wire.NoReasoning {
 				t.Errorf("a call of another input under the id was given %v", th)
 			}
 
@@ -367,7 +368,7 @@ func TestRecalledThinkingStaysInItsClass(t *testing.T) {
 	if code, reply := messagesClient(t, srv, key, kimiHistory("relay/claude-sonnet-4-6", true, []kimiTurn{c0, c1})); code != 200 {
 		t.Fatalf("relay: %d %s", code, reply)
 	}
-	if th, _ := sentThinkingOf(t, relay.got, c1.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != noReasoning {
+	if th, _ := sentThinkingOf(t, relay.got, c1.id); len(th) != 1 || gjson.Get(th[0], "thinking").String() != wire.NoReasoning {
 		t.Errorf("a Claude model was given %v, want the blank alone", th)
 	}
 	if strings.Contains(string(relay.got), "kimi-sig") {

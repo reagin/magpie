@@ -73,33 +73,6 @@ func advisorLoadTurns(t *testing.T, model, advisor string) (before, after string
 	return before, after
 }
 
-// unmarked is a JSON value without any cache_control, which Claude Code
-// moves to the last block each turn and is no part of the prompt.
-func unmarked(t *testing.T, raw string) string {
-	t.Helper()
-	var v any
-	if err := json.Unmarshal([]byte(raw), &v); err != nil {
-		t.Fatalf("%v: %s", err, raw)
-	}
-	var strip func(v any) any
-	strip = func(v any) any {
-		switch x := v.(type) {
-		case map[string]any:
-			delete(x, "cache_control")
-			for k, e := range x {
-				x[k] = strip(e)
-			}
-		case []any:
-			for i, e := range x {
-				x[i] = strip(e)
-			}
-		}
-		return v
-	}
-	b, _ := json.Marshal(strip(v))
-	return string(b)
-}
-
 // renderedTools are the tools of a body the prompt starts with: a deferred
 // one is no part of it until loaded.
 func renderedTools(body string) string {

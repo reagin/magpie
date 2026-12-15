@@ -517,6 +517,9 @@ type Usage struct {
 	Restart bool `json:"-"`
 
 	Reasoning int `json:"reasoning"`
+	// ReasoningContext is the context named by a Responses reply. "-" means
+	// the reasoning object omitted the context and "" means no object.
+	ReasoningContext string `json:"-"`
 	// Served: the model the vendor's reply says answered, when it named
 	// one — which may not be the one it was asked for
 	Served string `json:"served,omitempty"`
@@ -691,6 +694,9 @@ func (u *Usage) Add(v Usage) {
 	u.Searches = max(u.Searches, v.Searches)
 	if v.Reasoning > 0 {
 		u.Reasoning = v.Reasoning
+	}
+	if v.ReasoningContext != "" {
+		u.ReasoningContext = v.ReasoningContext
 	}
 	if v.Served != "" {
 		u.Served = v.Served
@@ -1000,6 +1006,8 @@ func EffortOf(s string) string {
 		return strings.ToLower(s)
 	case "ultra": // Codex's max, with its own agents to hand work to
 		return "max"
+	case "persistent":
+		return "persistent"
 	}
 	// a vendor's own word for a level (Trae's light, extra_high), which
 	// an agent sends for a model listing it; fitted back to the model's
@@ -1037,11 +1045,25 @@ func ByStrength(efforts []string) []string {
 // it for Codex's picker; magpie offers it on Copilot's gpt-6.1-sol, #656):
 // it is sent as max, or the nearest the model has below it.
 func FitEffort(want string, levels []string) string {
+	if want == "persistent" {
+		if slices.Contains(levels, want) {
+			return want
+		}
+		want = "max"
+	}
 	if want == "ultra" {
 		want = "max"
 		levels = slices.DeleteFunc(slices.Clone(levels), func(l string) bool { return l == "ultra" })
 	}
 	return catalog.NearestEffort(want, levels)
+}
+
+// ResponsesEffort reads the Responses API's spelling for Persistent.
+func ResponsesEffort(s string) string {
+	if strings.EqualFold(strings.TrimSpace(s), "disabled") {
+		return "persistent"
+	}
+	return EffortOf(s)
 }
 
 // BudgetOf is the Anthropic thinking budget for an effort level.
@@ -1053,7 +1075,7 @@ func BudgetOf(effort string) int {
 		return 10000
 	case "high":
 		return 24000
-	case "xhigh", "max":
+	case "xhigh", "max", "persistent":
 		return 32000
 	}
 	return 10000

@@ -2172,17 +2172,21 @@ func codexMerged(own []any, cached bool) []any {
 	// ChatGPT account's model it lacks is listed by magpie's id after it
 	// (provider.CodexListedBeside)
 	backend := make(map[string]bool, len(own))
+	valid := own[:0]
 	for _, m := range own {
-		if o, ok := m.(map[string]any); ok {
-			if slug, _ := o["slug"].(string); slug != "" {
-				backend[slug] = true
-			}
+		if o, ok := m.(map[string]any); ok && codexcat.CompleteNative(o) {
+			backend[o["slug"].(string)] = true
+			valid = append(valid, o)
 		}
 	}
+	own = valid
 	// the windows the user set on the codex provider, as /v1/models says
 	// them (#674); a cached entry, which keeps what magpie handed Codex
 	// last, takes the account's own list's back when none is set
 	window, capAt := provider.CodexNativeWindow(cached), settings.Shared().ContextCap
+	// and the thresholds the user set there, which Codex compacts at
+	// within that window
+	compact := provider.CodexNativeCompact()
 	for _, m := range own {
 		if o, ok := m.(map[string]any); ok {
 			slug, _ := o["slug"].(string)
@@ -2195,6 +2199,7 @@ func codexMerged(own []any, cached bool) []any {
 				// holds (settings.ContextCap)
 				codexcat.Cap(o, capAt)
 			}
+			codexcat.Compacts(o, compact(slug), cached)
 		}
 	}
 	// The backend lists every model the ChatGPT account can reach. When the

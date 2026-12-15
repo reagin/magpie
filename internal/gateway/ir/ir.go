@@ -209,6 +209,14 @@ type Request struct {
 	// Anthropic request with thinking disabled.
 	ThinkOff bool
 
+	// OutputEffort is an Anthropic request's output_config.effort sent
+	// beside no thinking, or thinking off: how much the model spends on
+	// its whole reply, which a Claude that takes it reads with or without
+	// thinking (wire.ClaudeTakesEffort). It doesn't ask the model to
+	// reason, so it is not Effort, which would turn thinking on, and it
+	// goes on to a Claude that takes it alone.
+	OutputEffort string
+
 	Parallel  *bool // parallel tool calls allowed
 	WebSearch bool  // the client offered its provider's own web search
 

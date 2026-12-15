@@ -607,8 +607,9 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 					parts = append(parts, map[string]any{"fileData": map[string]any{"mimeType": p.MediaType, "fileUri": p.URL}})
 				}
 			case ir.ToolCall:
-				names[p.ID] = p.Name
-				call := map[string]any{"name": geminiFuncName(p.Name), "args": json.RawMessage(ir.ArgsOf(p))}
+				name := geminiCallName(p.Name)
+				names[p.ID] = name
+				call := map[string]any{"name": name, "args": json.RawMessage(ir.ArgsOf(p))}
 				if id := toolID(p.ID); id != "" {
 					call["id"] = id
 				}
@@ -624,10 +625,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 				}
 				parts = append(parts, part)
 			case ir.ToolResult:
-				name := geminiFuncName(names[p.CallID])
-				if name == "" {
-					name = "tool"
-				}
+				name := geminiCallName(names[p.CallID], p.Name)
 				key := "output"
 				switch {
 				case ag:
@@ -975,7 +973,7 @@ func pairFunctionTurns(contents []map[string]any, ag, agClaude bool) []map[strin
 			if id != "" && answered[id] || id == "" && answeredName[name] {
 				continue
 			}
-			res := map[string]any{"name": name, "response": map[string]any{key: interruptedToolNote}}
+			res := map[string]any{"name": geminiCallName(name), "response": map[string]any{key: interruptedToolNote}}
 			if id != "" {
 				res["id"] = id
 			}
@@ -1832,6 +1830,25 @@ func geminiFuncName(n string) string {
 		return nameLead + n
 	}
 	return n
+}
+
+// unnamedTool is the name a functionCall or functionResponse goes with
+// when nothing names its function.
+const unnamedTool = "tool"
+
+// geminiCallName is the first of names that names something, as Google
+// takes a function's name (geminiFuncName), and unnamedTool when none
+// does: Google turns a functionCall or functionResponse with no name
+// away, and the whole request with it ("contents[2].parts[0].
+// function_response.name: Name cannot be empty", #9765). Every
+// functionCall and functionResponse magpie writes takes its name here.
+func geminiCallName(names ...string) string {
+	for _, n := range names {
+		if n != "" {
+			return geminiFuncName(n)
+		}
+	}
+	return unnamedTool
 }
 
 // toolOfCall is a call's tool name without Gemini's namespace.

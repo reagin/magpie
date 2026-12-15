@@ -890,7 +890,7 @@ func withEffort(proto provider.Protocol, body []byte, effort string) []byte {
 				oc = map[string]any{}
 			}
 			oc["effort"] = effort
-			return fastjson.WithFields(body, map[string]any{"output_config": oc})
+			return fastjson.WithFields(wire.WithTurnEffortAs(body, effort), map[string]any{"output_config": oc})
 		case "enabled":
 			// the budget must leave room for the answer
 			budget := ir.BudgetOf(effort)
@@ -904,10 +904,10 @@ func withEffort(proto provider.Protocol, body []byte, effort string) []byte {
 			if oc := v.OutputConfig; oc != nil && oc["effort"] != nil {
 				oc["effort"] = effort
 				fields["output_config"] = oc
-			} else if oc := levelBeside(body, v.OutputConfig, effort); oc != nil {
+			} else if oc := levelBeside(body, v.OutputConfig, effort, budget); oc != nil {
 				fields["output_config"] = oc
 			}
-			return fastjson.WithFields(body, fields)
+			return fastjson.WithFields(wire.WithTurnEffortAs(body, effort), fields)
 		}
 	}
 	return body
@@ -1021,17 +1021,19 @@ func fitLevel(want string, levels []string) string {
 }
 
 // levelBeside is the output_config an Anthropic request asked to think at
-// level with a budget alone is sent with, naming level, when that budget
+// level with budget alone is sent with, naming level, when that budget
 // reads back as another level: ir.BudgetOf gives xhigh and max the same
 // 32000, so max went on as xhigh wherever the request was read back into a
 // level (parseAnthropicRequest's ir.EffortOfBudget) — a Codex account's
 // gpt-6-luna, which takes max, was sent xhigh for Memory's Max (xMopf7RF
-// on X). output_config.effort is read before the budget. A Claude before
+// on X) — and a budget cut to fit max_tokens reads as less: a rule's
+// xhigh under max_tokens 8192 went on as medium.
+// output_config.effort is read before the budget. A Claude before
 // adaptive thinking is sent the budget alone, as the searcher asks one
 // (searchBody): that effort isn't its. nil when nothing is to be added;
 // oc is the request's own output_config, kept beside it.
-func levelBeside(body []byte, oc map[string]any, level string) map[string]any {
-	if ir.EffortOfBudget(ir.BudgetOf(level)) == level {
+func levelBeside(body []byte, oc map[string]any, level string, budget int) map[string]any {
+	if ir.EffortOfBudget(budget) == level {
 		return nil
 	}
 	if model := fastjson.TopGet(body, "model").String(); !wire.AdaptiveOnly(model) {
@@ -1076,7 +1078,8 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 			Thinking *struct {
 				Type string `json:"type"`
 			} `json:"thinking"`
-			MaxTokens int `json:"max_tokens"`
+			OutputConfig map[string]any `json:"output_config"`
+			MaxTokens    int            `json:"max_tokens"`
 		}
 		if fastjson.Decode(body, &v) != nil {
 			return body
@@ -1088,16 +1091,38 @@ func withFixedEffort(proto provider.Protocol, body []byte, effort string) []byte
 		if v.Thinking != nil && (v.Thinking.Type == "enabled" || v.Thinking.Type == "adaptive") {
 			return withEffort(proto, body, level)
 		}
+		// the level asked in place of the agent's in every output_config
+		// that names one: the request's own, read before the budget, and
+		// its turns' (a side request's effort high went on at high for a
+		// rule's low)
+		body = wire.WithTurnEffortAs(body, level)
+		oc := v.OutputConfig
+		if oc != nil && oc["effort"] != nil {
+			oc["effort"] = level
+		} else {
+			oc = nil
+		}
 		// asked to think, with room left for the answer
 		budget := ir.BudgetOf(level)
 		if v.MaxTokens > 0 {
 			budget = min(budget, v.MaxTokens-1)
 		}
 		if budget < 1024 {
-			return body
+			// no room to think: the level still goes where the request
+			// named one, and to a Claude that reads it without thinking
+			// (wire.ClaudeTakesEffort)
+			if oc == nil && wire.ClaudeTakesEffort(fastjson.TopGet(body, "model").String()) {
+				oc = map[string]any{"effort": level}
+			}
+			if oc == nil {
+				return body
+			}
+			return fastjson.WithFields(body, map[string]any{"output_config": oc})
 		}
 		fields := map[string]any{"thinking": map[string]any{"type": "enabled", "budget_tokens": budget}}
-		if oc := levelBeside(body, nil, level); oc != nil {
+		if oc != nil {
+			fields["output_config"] = oc
+		} else if oc := levelBeside(body, v.OutputConfig, level, budget); oc != nil {
 			fields["output_config"] = oc
 		}
 		return fastjson.WithFields(body, fields)

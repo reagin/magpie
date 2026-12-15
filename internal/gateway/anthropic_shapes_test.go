@@ -244,8 +244,9 @@ func (v *commandCodeAPI) all() []map[string]any {
 
 // #1407: Command Code answered Claude Code's system message inside messages
 // with 400 "Invalid input at messages.1.role". magpie asks again with its
-// text at the end of the top-level system and an empty one (a turn's effort
-// alone) left out, and sends it that way from then on.
+// text at the end of the top-level system (one after the first reply said
+// where it stood) and an empty one (a turn's effort alone) left out, and
+// sends it that way from then on.
 func TestSystemMessageRefusedGoesOnTop(t *testing.T) {
 	fresh(t)
 	up := &commandCodeAPI{}
@@ -315,8 +316,13 @@ func TestSystemMessageRefusedGoesOnTop(t *testing.T) {
 	if r := roles(got); r != "user,assistant,user" {
 		t.Errorf("roles = %s", r)
 	}
-	if sys, _ := fastjson.MarshalPlain(got["system"]); string(sys) != `[{"cache_control":{"type":"ephemeral"},"text":"You are Claude Code.","type":"text"},{"text":"# Environment <cwd>","type":"text"}]` {
-		t.Errorf("system = %s, want the agent's own, then the environment", sys)
+	if sys, _ := fastjson.MarshalPlain(got["system"]); string(sys) != `[{"cache_control":{"type":"ephemeral"},"text":"You are Claude Code.","type":"text"}]` {
+		t.Errorf("system = %s, want the agent's own alone", sys)
+	}
+	// after the first reply, a system message stays where it stood
+	last, _ := fastjson.MarshalPlain(got["messages"].([]any)[2])
+	if string(last) != `{"content":[{"text":"Reply OK.","type":"text"},{"text":"<system-reminder>\n# Environment <cwd>\n</system-reminder>","type":"text"}],"role":"user"}` {
+		t.Errorf("last message = %s, want the system message's text said after the prompt", last)
 	}
 }
 
@@ -460,8 +466,11 @@ func TestEmptySystemMessageRefusedGoesOnTop(t *testing.T) {
 	if r := roles(got); r != "user,assistant,user" {
 		t.Errorf("roles = %s, want the system messages out of messages", r)
 	}
-	if sys, _ := fastjson.MarshalPlain(got["system"]); string(sys) != `[{"text":"You are Claude Code.","type":"text"},{"text":"# Environment <cwd>","type":"text"}]` {
-		t.Errorf("system = %s, want the agent's own, then the environment", sys)
+	if sys, _ := fastjson.MarshalPlain(got["system"]); string(sys) != `[{"text":"You are Claude Code.","type":"text"}]` {
+		t.Errorf("system = %s, want the agent's own alone", sys)
+	}
+	if last, _ := fastjson.MarshalPlain(got["messages"].([]any)[2]); string(last) != `{"content":[{"text":"Reply OK.","type":"text"},{"text":"<system-reminder>\n# Environment <cwd>\n</system-reminder>","type":"text"}],"role":"user"}` {
+		t.Errorf("last message = %s, want the environment said after the prompt", last)
 	}
 	if oc, _ := fastjson.MarshalPlain(got["output_config"]); string(oc) != `{"effort":"medium"}` {
 		t.Errorf("output_config = %s, want the request's own kept", oc)

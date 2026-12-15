@@ -36,6 +36,7 @@ type loopGuard struct {
 	pending []byte // what came of an event not yet whole
 	think   unitRun
 	text    unitRun
+	args    map[[2]string]blankRun // indexed by choice and tool call
 	// spoke: the reply has said something the agent acts on, a text or a
 	// call, which a reply asked again would say twice
 	spoke bool
@@ -92,6 +93,97 @@ type loopTrip struct {
 	// window how many characters it ran to
 	runOn bool
 	cycle int // units in a longer exact cycle, 0 for the other checks
+	// blank: a tool call's arguments ran to window characters of blank
+	// space in a row (blankRun)
+	blank bool
+}
+
+// A model can also fall into blank space in a tool call's arguments:
+// GPT on Codex, writing a JavaScript tool call of Pi's (codemode), wrote a
+// few lines of code and then 2 to 3 million characters of spaces, tabs
+// and newlines, over 6 to 10 minutes a call, until Pi gave up on it
+// (我只会玩单机 on Discord). Arguments have no sentences for the units
+// above, and blank space has no words, so nothing ended it. blankRun
+// counts the blank characters in a row in what the calls' arguments say,
+// in every protocol, and loopGuard ends the reply at argsBlankMost.
+//
+// argsBlankMost is far past anything a tool call writes: of the 1.34
+// million tool calls in the Codex, Pi and Claude Code sessions on the
+// owner's computer on 2026-12-12, the longest run of blank space in one's
+// arguments was 189 characters. The reporter's ran at about 5,000 a
+// second, so the reply is ended in seconds rather than minutes.
+const argsBlankMost = 1 << 15
+
+// blankRun is the blank space in a row in tool calls' arguments: a space,
+// tab, newline or carriage return, and in arguments that are JSON text the
+// escapes that are one (\n, \t, \r, \u0020), as a call's code is
+// escaped into a JSON string there.
+type blankRun struct {
+	n   int  // blank characters in a row
+	esc bool // the last character began an escape
+	u   int  // hex digits of a \u escape read, 0 for none
+	hex rune // their value so far
+}
+
+// add reads s, the next of a call's arguments, raw (a custom tool's
+// input) or JSON text, and says whether the run has reached argsBlankMost.
+func (r *blankRun) add(s string, js bool) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case r.u > 0:
+			v := hexDigit(c)
+			if v < 0 {
+				r.u, r.n = 0, 0
+				continue
+			}
+			r.hex = r.hex<<4 | rune(v)
+			if r.u++; r.u <= 4 {
+				continue
+			}
+			r.u = 0
+			switch r.hex {
+			case ' ', '\t', '\n', '\r':
+				r.n++
+			default:
+				r.n = 0
+			}
+		case r.esc:
+			r.esc = false
+			switch c {
+			case 'n', 't', 'r':
+				r.n++
+			case 'u':
+				r.u, r.hex = 1, 0
+				continue
+			default:
+				r.n = 0
+			}
+		case js && c == '\\':
+			r.esc = true
+			continue
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			r.n++
+		default:
+			r.n = 0
+		}
+		if r.n >= argsBlankMost {
+			return true
+		}
+	}
+	return false
+}
+
+func hexDigit(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
 }
 
 // feed reads b, the next of the reply as the agent is sent it.
@@ -103,8 +195,28 @@ func (g *loopGuard) feed(b []byte) (loopTrip, bool) {
 			break
 		}
 		ev := g.pending[:end]
-		think, text := eventWords(ev)
+		var blanks int
+		think, text := eventSays(ev, func(key [2]string, args string, raw bool) {
+			if args == "" || blanks > 0 {
+				return
+			}
+			if g.args == nil {
+				g.args = make(map[[2]string]blankRun)
+			}
+			run := g.args[key]
+			if run.add(args, !raw) {
+				blanks = run.n
+			}
+			if run == (blankRun{}) {
+				delete(g.args, key)
+			} else {
+				g.args[key] = run
+			}
+		})
 		g.pending = g.pending[end:]
+		if blanks > 0 {
+			return loopTrip{blank: true, window: blanks}, true
+		}
 		if think != "" {
 			if t, ok := g.think.add(think); ok {
 				t.reasoning = true
@@ -143,13 +255,18 @@ func sseStr(raw []byte) string {
 // eventWords is what one event of a reply says, in any protocol: its
 // reasoning and its text. Calls, starts, stops and usage say nothing here.
 func eventWords(ev []byte) (think, text string) {
+	return eventSays(ev, nil)
+}
+
+// eventSays also reads streamed tool arguments. Gemini sends complete calls.
+func eventSays(ev []byte, toolArgs func([2]string, string, bool)) (think, text string) {
 	if !fastjson.BodyHas(ev, `delta`) && !fastjson.BodyHas(ev, `candidates`) {
-		return "", "" // most events that aren't content, without reading them
+		return
 	}
 	_, data := eventPartsBytes(ev)
 	raw := fastjson.Trim(data)
 	if len(raw) < 2 || raw[0] != '{' || !fastjson.Check(raw) {
-		return "", ""
+		return
 	}
 	var typRaw, deltaRaw, choicesRaw, candRaw []byte
 	fastjson.EachMember(raw, func(k, v []byte) bool {
@@ -172,7 +289,7 @@ func eventWords(ev []byte) (think, text string) {
 	switch typ {
 	case "content_block_delta": // Anthropic
 		if d := fastjson.Trim(deltaRaw); len(d) >= 2 && d[0] == '{' {
-			var dt, tx, th []byte
+			var dt, tx, th, partial []byte
 			fastjson.EachMember(d, func(k, v []byte) bool {
 				switch {
 				case fastjson.KeyIs(k, "type"):
@@ -181,6 +298,8 @@ func eventWords(ev []byte) (think, text string) {
 					tx = v
 				case fastjson.KeyIs(k, "thinking"):
 					th = v
+				case fastjson.KeyIs(k, "partial_json"):
+					partial = v
 				}
 				return true
 			})
@@ -189,16 +308,25 @@ func eventWords(ev []byte) (think, text string) {
 				return "", sseStr(tx)
 			case "thinking_delta":
 				return sseStr(th), ""
+			case "input_json_delta":
+				if toolArgs != nil {
+					toolArgs([2]string{"", string(fastjson.MemberOrNil(raw, "index"))}, sseStr(partial), false)
+				}
 			}
 		}
-		return "", ""
+		return
 	case "response.output_text.delta": // Responses
 		return "", sseStr(deltaRaw)
 	case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
 		return sseStr(deltaRaw), ""
+	case "response.function_call_arguments.delta", "response.custom_tool_call_input.delta":
+		if toolArgs != nil {
+			toolArgs([2]string{typ, string(fastjson.MemberOrNil(raw, "output_index"))}, sseStr(deltaRaw), typ == "response.custom_tool_call_input.delta")
+		}
+		return
 	case "":
 	default:
-		return "", ""
+		return
 	}
 	var thFirst, txFirst string
 	var thBuf, txBuf strings.Builder
@@ -245,7 +373,7 @@ func eventWords(ev []byte) (think, text string) {
 			if len(dRaw) < 2 || dRaw[0] != '{' {
 				return true
 			}
-			var content, rc, r, rt []byte
+			var content, rc, r, rt, calls []byte
 			fastjson.EachMember(dRaw, func(k, v []byte) bool {
 				switch {
 				case fastjson.KeyIs(k, "content"):
@@ -256,9 +384,20 @@ func eventWords(ev []byte) (think, text string) {
 					r = v
 				case fastjson.KeyIs(k, "reasoning_text"):
 					rt = v
+				case fastjson.KeyIs(k, "tool_calls"):
+					calls = v
 				}
 				return true
 			})
+			if toolArgs != nil && len(calls) > 0 {
+				choice := string(fastjson.MemberOrNil(el, "index"))
+				fastjson.EachElement(calls, func(c []byte) bool {
+					fn := fastjson.MemberOrNil(c, "function")
+					key := [2]string{choice, string(fastjson.MemberOrNil(c, "index"))}
+					toolArgs(key, sseStr(fastjson.MemberOrNil(fn, "arguments")), false)
+					return true
+				})
+			}
 			addTh(cmpStr(cmpStr(sseStr(rc), sseStr(r)), sseStr(rt)))
 			addTx(sseStr(content))
 			return true

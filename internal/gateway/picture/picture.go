@@ -38,6 +38,18 @@ func HasImage(proto provider.Protocol, body []byte) bool {
 	return err == found
 }
 
+// HasToolImage is whether the body has an image a tool gave back.
+func HasToolImage(proto provider.Protocol, body []byte) bool {
+	found := errors.New("found")
+	_, err := walkImagesIn(proto, body, false, func(im ImageAt) (json.RawMessage, error) {
+		if im.Tool {
+			return nil, found
+		}
+		return nil, nil
+	})
+	return err == found
+}
+
 // HasUnportableCurrentImage reports a current Responses image with no URL to
 // carry to another protocol. A file_id belongs to the Responses provider that
 // stored it; translating it as a URL or dropping it would mislead the model.
@@ -120,7 +132,7 @@ func walkImagesIn(proto provider.Protocol, body []byte, src bool, swap func(Imag
 		var kind string
 		if proto == provider.Responses {
 			fastjson.Decode(turn["type"], &kind)
-			if kind == "function_call_output" {
+			if kind == "function_call_output" || kind == "custom_tool_call_output" {
 				key, tool = "output", true
 			}
 		}

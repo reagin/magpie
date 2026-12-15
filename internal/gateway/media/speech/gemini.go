@@ -117,14 +117,19 @@ func geminiSpeech(req map[string]json.RawMessage, p provider.Provider, model str
 	if how := strings.TrimRight(strings.TrimSpace(str("instructions")), " :"); how != "" {
 		text = how + ": " + input
 	}
-	body, _ := json.Marshal(map[string]any{
+	ask := map[string]any{
 		"contents": []map[string]any{{"role": "user", "parts": []map[string]string{{"text": text}}}},
 		"generationConfig": map[string]any{
 			"responseModalities": []string{"AUDIO"},
 			"speechConfig":       map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]string{"voiceName": geminiVoice(str("voice"))}}},
 		},
-	})
-	url := base + provider.GeminiPath(p.GeminiURLModel(model, model), false)
+	}
+	path := provider.GeminiPath(p.GeminiURLModel(model, model), false)
+	if p.GeminiRelay() {
+		ask["model"] = provider.GeminiPathModel(path)
+	}
+	body, _ := json.Marshal(ask)
+	url := base + path
 	if p.IsVertex() {
 		url = base + provider.VertexWholePath(model)
 	}

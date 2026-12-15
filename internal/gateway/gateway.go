@@ -724,6 +724,11 @@ type Server struct {
 	// ran, by "<provider>/<model>" (refuseSight): kept for the run alone,
 	// so a vendor that adds sight is asked again after a restart
 	blind sync.Map
+	// toolBlind are the models that turned away an image in a tool's
+	// output while this server ran, by "<provider>/<model>"
+	// (refuseToolImages): each is sent a tool's images in a user turn
+	// after its output (tool_images.go), kept for the run as blind is
+	toolBlind sync.Map
 	// the requests out at each key or account with a MaxConcurrency, and
 	// those waiting their turn (concurrency.go)
 	lanes lanes
@@ -4930,6 +4935,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// stays, for it to turn away and the next to be asked
 			attemptBody, _ = picture.TextOnlyBody(from, attemptBody)
 		}
+		// sightBody is the try's images where the client put them, before
+		// a tool's are moved into a user turn: a moved one is the tool's
+		// still, not an image of the user's to be turned away for
+		sightBody := attemptBody
+		if s.toolImagesRefused(c.p.ID, c.model) {
+			// a model that took a tool's image only as text ("Only text
+			// tool outputs are supported") is sent it in a user turn after
+			// the output, where it sees it (tool_images.go)
+			attemptBody = toolImagesAsUserTurn(from, attemptBody)
+		}
 		// a middleware's onProvider changes what this provider is sent
 		attemptBody = triedOn(r.Context(), c.p, c.model, attemptBody)
 		// the system prompt the user gave this model goes after the
@@ -5887,6 +5902,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		if plainFor == c.who()+"|"+c.model && call.Status > 0 && call.Status < 400 {
 			effortUpdatesRefused(c.who(), c.model)
 		}
+		if !hw.passing && !s.toolImagesRefused(c.p.ID, c.model) && toolImageRefused(hw.code(), hw.errBody()) && picture.HasToolImage(from, sightBody) {
+			// the model takes an image from the user but not in a tool's
+			// output ("Only text tool outputs are supported"): it is asked
+			// again at once with the tool's images in a user turn after
+			// it, as every later request to it is, keeping its place, and
+			// doesn't rest
+			s.refuseToolImages(c.p.ID, c.model)
+			try.Fail = failToolImages
+			s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
+			i--
+			continue
+		}
 		if !hw.passing && !s.sightRefused(c.p.ID, c.model) && imageRefused(hw.code(), hw.errBody()) && picture.HasImage(from, attemptBody) {
 			// the model turned the image away, its list or models.dev
 			// having said it sees: it is text-only from now on (blindTo),
@@ -5912,7 +5939,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 					i--
 					continue
 				}
-			} else if _, current := picture.TextOnlyBody(from, attemptBody); !current {
+			} else if _, current := picture.TextOnlyBody(from, sightBody); !current {
 				// nothing describes them, and the images are a tool's or
 				// an earlier turn's: it is asked again with them omitted
 				// (sightRefused above), keeping its place (aaron0x10 on X)
@@ -7232,6 +7259,9 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		// given (nameless_calls.go, #7565)
 		body = namelessChatCallsOut(body)
 	}
+	if from == provider.Gemini {
+		body = geminiResultNamesOut(body)
+	}
 	// a response the request named that magpie doesn't hold goes only to
 	// a provider it is relayed to as written (prev_response.go): Claude's
 	// and the ChatGPT backend's accounts drop it, as a translation does
@@ -7601,6 +7631,11 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		}
 		return res, err
 	}
+	if to == provider.Anthropic {
+		// the thinking each try sent, for a refusal to be read against
+		// (thinking_bound.go)
+		ctx = withThinkingSent(ctx)
+	}
 	if p.ImageFilesAt(to) {
 		// which images a try named by file (deepseek_files.go)
 		ctx = context.WithValue(ctx, dsSentKey{}, &dsSent{})
@@ -7676,8 +7711,11 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 	if err == nil && s.refuseThinkingBack(p, to, body, res) {
 		// DeepSeek's model behind a name that doesn't say so, asking for
 		// a tool turn's thinking another model's turn didn't leave
-		// (thinking_back.go): asked once more with it filled in
+		// (thinking_back.go): asked once more with it filled in, the
+		// thinking remembered for its calls first (a conversation moved
+		// to a sibling model, K3.1 Pro to Highspeed, #9211)
 		res.Body.Close()
+		body = s.recalledReasoning(ctx, p, to, model, body)
 		res, err = s.forwardOnce(ctx, p, to, path, body, in)
 	}
 	if err == nil && (res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest) && p.Retries() {
@@ -7717,7 +7755,7 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 		sent := s.withoutRefusedShapes(p, body)
 		betas := len(s.refuseBetas(p, b)) > 0
 		shapes := s.refuseShapes(p, b, body)
-		bound := s.refuseBoundThinking(p, b, sent)
+		bound := s.refuseBoundThinking(ctx, p, b, sent)
 		// thinking "enabled" turned away for a model that thinks
 		// adaptively alone (thinking_needed.go)
 		if adaptive := s.refuseEnabledThinking(p, b, body); !betas && !shapes && !bound && !adaptive {
@@ -7776,7 +7814,11 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// (#3172); before the user's own fields, which may name one
 		body = codex.WithoutAccessPrograms(body)
 	}
-	if to == provider.Gemini && !p.FactoryGemini() {
+	if to == provider.Gemini && p.GeminiRelay() {
+		if m := provider.GeminiPathModel(path); m != "" {
+			body = fastjson.WithFields(body, map[string]any{"model": m})
+		}
+	} else if to == provider.Gemini && !p.FactoryGemini() {
 		// the model is in a Gemini API's and Vertex AI's path
 		// (upstreamPath), as Google's own SDK asks it; Factory's generate
 		// route reads it from the body
@@ -7858,6 +7900,10 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// StepFun's step-5 asked for its reasoning where Chat clients
 		// read it, unless the client or the user's fields chose (#8408)
 		body = p.WithStepFunReasoningFormat(extra, to)
+		// an OpenAI reasoning model's sampling, which it takes at effort
+		// none alone, left out where OpenAI's rules run, and magpie's own
+		// anywhere (reasoning_sampling.go)
+		body = openAIReasoningSampling(p, to, body, ownSampling(ctx))
 		// Ark's Flex tier, which the provider is set to, where the body
 		// names no tier of its own (ark_flex.go)
 		body = s.withArkFlex(ctx, p, to, path, body)
@@ -7917,6 +7963,9 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 	}
 	// the body goes once it is answered, not when a stream ends (#3383)
 	provider.SetBody(req, body)
+	if to == provider.Anthropic {
+		noteThinkingSent(ctx, body)
+	}
 	defer provider.LetGo(req)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
@@ -8172,6 +8221,9 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// a vendor that takes the key in x-api-key or Authorization
 		// alone, refusing both (Aloha on Discord): asked again with one
 		res, err = provider.RetryOneAuth(p, req, res, again)
+	}
+	if err == nil && to == provider.Gemini {
+		res, err = provider.RetryGeminiBearer(p, req, res, again)
 	}
 	if err == nil && to == provider.Chat {
 		// a GLM Coding Plan's key at Zhipu's or Z.ai's pay-as-you-go
@@ -8748,8 +8800,8 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		body = s.withoutRefused(p.ID, proto, body)
 	}
 	// a sampling parameter the model turned away by name before, on any
-	// API (samplingFields)
-	if drop := s.samplingTurnedAway(p.ID, model); len(drop) > 0 {
+	// API, at this turn's reasoning (samplingFields)
+	if drop := s.samplingTurnedAway(p.ID, model, samplingClass(bodyEffort(proto, body))); len(drop) > 0 {
 		body = withoutFields(body, drop...)
 	}
 	// a member of Codex's passthrough the upstream turned away before
@@ -8800,7 +8852,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	body = xaiBody(p, proto, body)
 	// DeepSeek's own Anthropic API runs web_search_20250305 as a plain search
 	// without reading pages; swap in its own web tools when SearchFetch is on
-	// and thinking / tool constraints allow (search_deepseek.go)
+	// and the request has no client tools (search_deepseek.go)
 	preDeepSeek := body
 	deepseekSwapped := false
 	if s.fits(p.ID, websearch.DeepSeekRefused(model), proto) && (upstream == model || s.fits(p.ID, websearch.DeepSeekRefused(upstream), proto)) {
@@ -8810,6 +8862,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	// thinking level, never a budget (gemini_level_body.go), and the log
 	// says the level that went (wire.NoteSentLevel, #7400)
 	body = geminiLevelBody(p, proto, model, body)
+	body = geminiBudgetAsLevel(p, proto, model, upstream, body, !s.fits(p.ID, budgetRefused(model), proto))
 	noteRelayedGemini(r.Context(), proto, model)
 	// a Grok subscription is given Codex's namespaced functions flat
 	// (grokBody), and Zed's plugin likewise (ZedBody); a call to one goes
@@ -8874,6 +8927,21 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			}
 			if !bytes.Equal(bare, body) {
 				body = bare
+				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
+					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
+				}
+			}
+		}
+	}
+	if res.StatusCode == http.StatusBadRequest && (proto == provider.Gemini || proto == provider.Chat) && (fastjson.BodyHas(body, "hinkingBudget") || fastjson.BodyHas(body, "hinking_budget")) {
+		// Some model IDs omit the generation. Learn from a budget refusal.
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		res.Body.Close()
+		res.Body = io.NopCloser(bytes.NewReader(b))
+		if budgetRefusal.Match(b) {
+			if next := geminiBudgetAsLevel(p, proto, model, upstream, body, true); !bytes.Equal(next, body) {
+				s.markUnfit(p.ID, budgetRefused(model), proto)
+				body = next
 				if res, err = s.forward(r.Context(), p, proto, model, path, p.Prepare(body), r.Header); err != nil {
 					return writeError(w, proto, 502, media.NameOnce(p, err.Error())), err.Error(), true
 				}
@@ -9075,7 +9143,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		fs := refusedOptional(res.StatusCode, b, body)
 		// and a sampling parameter the model turned away by name (Copilot's
 		// Auto pick, plugins#2053), remembered for the model alone
-		ss := refusedSampling(res.StatusCode, b, body)
+		ss := withReasoningSampling(p, proto, body, refusedSampling(res.StatusCode, b, body))
 		fs = append(fs, ss...)
 		// and an earlier turn's thinking sent back inside messages, which
 		// DeepSeek and Kimi want and a stricter vendor turns away (#494)
@@ -9245,7 +9313,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		}
 		for _, f := range fs {
 			if slices.Contains(ss, f) {
-				f = samplingFieldRefused(f, model)
+				f = samplingFieldRefused(f, model, samplingClass(bodyEffort(proto, body)))
 			}
 			refused = append(refused, f)
 		}
@@ -10321,7 +10389,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		// the user said it takes no reasoning ask: built with none, not
 		// even reasoning turned off (yuexian7 on Discord)
 		r := *req
-		r.Effort, r.ThinkOff, r.Thinking, req = "", false, false, &r
+		r.Effort, r.ThinkOff, r.Thinking, r.OutputEffort, req = "", false, false, "", &r
 	}
 	if req.Effort != "" {
 		if e := fitFor(p, model, req.Effort); e != req.Effort {
@@ -10423,6 +10491,11 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			r := *req
 			r.Effort, req = e, &r
 		}
+		if e := s.fitTaken(p, model, req.OutputEffort); e != req.OutputEffort {
+			// and the effort sent beside no thinking
+			r := *req
+			r.OutputEffort, req = e, &r
+		}
 		if to == provider.Anthropic && req.ThinkOff && !s.fits(p.ID, offRefused(model), to) {
 			req = thinkingBackOn(p, model, req)
 		}
@@ -10440,7 +10513,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 		} else if req.Format != nil && to != provider.Anthropic && !s.fits(p.ID, schemaRefused(model), to) {
 			req = req.asObject()
 		}
-		if drop := s.samplingTurnedAway(p.ID, model); len(drop) > 0 && (req.Temp != nil || req.TopP != nil) {
+		if drop := s.samplingTurnedAway(p.ID, model, samplingClass(req.Effort)); len(drop) > 0 && (req.Temp != nil || req.TopP != nil) {
 			// a sampling parameter the model turned away by name before
 			// (samplingFields)
 			r := *req
@@ -10783,13 +10856,13 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			req = &r
 			continue
 		}
-		if ss := refusedSampling(res.StatusCode, b, body); len(ss) > 0 {
+		if ss := withReasoningSampling(p, to, body, refusedSampling(res.StatusCode, b, body)); len(ss) > 0 {
 			// a sampling parameter the model turns away by name (Copilot's
 			// Auto pick, plugins#2053): asked again without it, and so
 			// from then on for this model alone (samplingFields)
 			log.Printf("gateway: %s turned away %s for %s (%d); sent without it from now on", p.ID, strings.Join(ss, ", "), model, res.StatusCode)
 			for _, f := range ss {
-				s.markUnfit(p.ID, samplingFieldRefused(f, model), to)
+				s.markUnfit(p.ID, samplingFieldRefused(f, model, samplingClass(req.Effort)), to)
 			}
 			continue
 		}
@@ -10916,7 +10989,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			continue
 		}
 		if !effortClamped {
-			if _, ok := s.effortClamp(p, model, req.Effort, res.StatusCode, b); ok {
+			if _, ok := s.effortClamp(p, model, cmp.Or(req.Effort, req.OutputEffort), res.StatusCode, b); ok {
 				// a level the vendor doesn't take on the model, turned
 				// away with the ones it does: asked again once at the
 				// nearest of those (fitTaken, above), and so from then on
@@ -11362,24 +11435,35 @@ var samplingFields = []string{"temperature", "top_p"}
 
 // refusedSampling lists the sampling fields an upstream turned body away
 // for as unsupported, read as refusedOptional reads the optional ones: a
-// value's refusal ("Unsupported value: 'temperature' does not support 0")
-// is not one.
+// value's refusal ("'1.5' is not supported for 'temperature'") is not
+// one. A field the model takes at its default value alone ("Only the
+// default (1) value is supported") is: without it the model runs at that
+// default (onlyDefaultRefused).
 func refusedSampling(status int, msg, body []byte) []string {
-	return refusedFields(status, msg, body, samplingFields)
+	out := refusedFields(status, msg, body, samplingFields)
+	for _, f := range onlyDefaultRefused(status, msg, body) {
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // samplingFieldRefused is the name a model's refusal of a sampling field
-// is remembered under in unfit.
-func samplingFieldRefused(field, model string) string { return "sampling " + field + "\x00" + model }
+// is remembered under in unfit, at the reasoning the turn asked for
+// (samplingClass): OpenAI's reasoning models take it at effort none.
+func samplingFieldRefused(field, model, class string) string {
+	return "sampling " + field + "\x00" + model + "\x00" + class
+}
 
 // samplingTurnedAway lists the sampling fields model turned away on the
-// provider before, on whichever API: the field is the model's, not the
-// API's.
-func (s *Server) samplingTurnedAway(providerID, model string) []string {
+// provider before, on whichever API, at a turn of class's reasoning: the
+// field is the model's, not the API's.
+func (s *Server) samplingTurnedAway(providerID, model, class string) []string {
 	var out []string
 	for _, f := range samplingFields {
 		for _, proto := range []provider.Protocol{provider.Chat, provider.Responses, provider.Anthropic} {
-			if !s.fits(providerID, samplingFieldRefused(f, model), proto) {
+			if !s.fits(providerID, samplingFieldRefused(f, model, class), proto) {
 				out = append(out, f)
 				break
 			}

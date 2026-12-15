@@ -544,6 +544,14 @@ func AdaptiveOnly(model string) bool {
 	return ok && (major > 4 || major == 4 && minor >= 6)
 }
 
+// ClaudeTakesEffort is a Claude that takes output_config.effort, with
+// thinking on or not, without a beta header: every Claude from 4.6 on
+// (platform.claude.com/docs/en/build-with-claude/effort: effort applies
+// to every output token, with or without thinking). Opus 4.5 takes it
+// only under its effort beta, and older ones turn it away, so they are
+// sent none they weren't sent before.
+func ClaudeTakesEffort(model string) bool { return AdaptiveOnly(model) }
+
 // NoXhigh is a Claude that thinks only adaptively but has no xhigh effort,
 // Opus and Sonnet 4.6, so it is asked max in its place. Every later one
 // takes xhigh (platform.claude.com/docs/en/build-with-claude/effort), and

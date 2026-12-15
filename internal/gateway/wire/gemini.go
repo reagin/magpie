@@ -486,7 +486,7 @@ func GeminiParts(parts []ir.Part) []map[string]any {
 			if id == "" {
 				id = "call_" + NewID()
 			}
-			part := map[string]any{"functionCall": map[string]any{"id": id, "name": p.Name, "args": ir.ArgsOf(p)}}
+			part := map[string]any{"functionCall": map[string]any{"id": id, "name": cmp.Or(p.Name, "tool"), "args": ir.ArgsOf(p)}}
 			if sig != "" {
 				part["thoughtSignature"] = sig
 			}

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"encoding/json"
 	"strings"
 
@@ -532,4 +533,75 @@ func contentHolds(raw json.RawMessage) bool {
 		return len(parts) > 0
 	}
 	return len(raw) > 0 && string(raw) != "null"
+}
+
+// geminiResultNamesOut fills missing names on a relayed Gemini tool turn.
+// A response can use its call's name when their IDs match. Google rejects
+// calls and responses with empty names (#9765).
+func geminiResultNamesOut(body []byte) []byte {
+	if !fastjson.BodyHas(body, `functionResponse"`) && !fastjson.BodyHas(body, `function_response"`) &&
+		!fastjson.BodyHas(body, `functionCall"`) && !fastjson.BodyHas(body, `function_call"`) {
+		return body
+	}
+	raw, found, ok := fastjson.TopMember(body, "contents")
+	var contents []map[string]json.RawMessage
+	if !ok || !found || fastjson.DecodeView(raw, &contents) != nil {
+		return body
+	}
+	type fn struct {
+		ID   string          `json:"id"`
+		Name json.RawMessage `json:"name"`
+	}
+	responseKeys := []string{"functionResponse", "function_response"}
+	called := map[string]string{}
+	parts := make([][]map[string]json.RawMessage, len(contents))
+	changed := false
+	for i, c := range contents {
+		if fastjson.DecodeView(c["parts"], &parts[i]) != nil {
+			parts[i] = nil
+			continue
+		}
+		for _, p := range parts[i] {
+			for _, k := range []string{"functionCall", "function_call"} {
+				var f fn
+				if len(p[k]) == 0 || fastjson.DecodeView(p[k], &f) != nil {
+					continue
+				}
+				var name string
+				if fastjson.Decode(f.Name, &name) != nil || name == "" {
+					name = unnamedTool
+					p[k] = withMember(p[k], "name", name)
+					changed = true
+				}
+				if f.ID != "" {
+					called[f.ID] = name
+				}
+			}
+			for _, k := range responseKeys {
+				var f fn
+				if len(p[k]) > 0 && fastjson.DecodeView(p[k], &f) == nil && namesNothing(f.Name) {
+					p[k] = withMember(p[k], "name", cmp.Or(called[f.ID], unnamedTool))
+					changed = true
+				}
+			}
+		}
+	}
+	if !changed {
+		return body
+	}
+	for i := range contents {
+		if parts[i] == nil {
+			continue
+		}
+		ps, err := fastjson.MarshalPlain(parts[i])
+		if err != nil {
+			return body
+		}
+		contents[i]["parts"] = ps
+	}
+	arr, err := fastjson.MarshalPlain(contents)
+	if err != nil {
+		return body
+	}
+	return fastjson.WithTopValue(body, "contents", arr)
 }

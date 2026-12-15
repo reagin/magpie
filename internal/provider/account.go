@@ -264,6 +264,12 @@ func (p Provider) Sign(ctx context.Context, req *http.Request, proto Protocol, b
 	for k, v := range AuthHeaders(p, proto) {
 		req.Header.Set(k, v)
 	}
+	if proto == Gemini && p.Key != "" && p.geminiBearerAt(req.URL) {
+		// a relay's Gemini API that took the key as a Bearer token alone
+		// after refusing it in x-goog-api-key (gemini_relay.go, #9764)
+		req.Header.Del("x-goog-api-key")
+		req.Header.Set("Authorization", "Bearer "+p.Key)
+	}
 	// The user's own headers ride on plain key+URL providers, after auth so
 	// they can override a default when a gateway insists on a private scheme.
 	// Written with the name as the user typed it — some gateways match
@@ -1986,7 +1992,13 @@ func copilotModels(ctx context.Context, app copilotApp) ([]catalog.Model, error)
 			// the prompt this account's Copilot takes for the model (936K
 			// for gemini-4-carbon), not models.dev's window for the id
 			// (1048576): over it Copilot answers 400 (codealc on X)
-			Context: catalog.Window(m.Capabilities.Limits.Prompt)}
+			Context: catalog.Window(m.Capabilities.Limits.Prompt),
+			// whether the model takes temperature at all: Copilot's list
+			// says nothing of it, and its Responses API refuses the whole
+			// request with one ("Unsupported parameter: 'temperature' is
+			// not supported with this model"), so models.dev's word for
+			// the id decides
+			Temperature: copilotTemperature(m.ID)}
 		if m.Billing != nil {
 			m.Billing.Prices.apply(&mm)
 		}
@@ -2002,6 +2014,18 @@ func copilotModels(ctx context.Context, app copilotApp) ([]catalog.Model, error)
 	copilotPicks[app.Token] = picks
 	copilotTermsMu.Unlock()
 	return out, nil
+}
+
+// copilotTemperature is models.dev's word on whether Copilot's model takes
+// temperature and top_p: nil when it says nothing of the id, so a model
+// it doesn't know is left as Copilot listed it.
+func copilotTemperature(model string) *bool {
+	for _, m := range catalog.ProviderShared("github-copilot") {
+		if m.ID == model {
+			return m.Temperature
+		}
+	}
+	return nil
 }
 
 // forgetClaudeStatus drops what `claude auth status` said; tests use it.

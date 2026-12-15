@@ -295,8 +295,13 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 	}
 	// output_config's effort sets how hard the model thinks only when it
 	// was asked to think: Claude Code's title requests carry effort but no
-	// thinking, and reasoning_effort would turn it on upstream
+	// thinking, and reasoning_effort would turn it on upstream. Beside no
+	// thinking, or thinking off, it is kept apart (OutputEffort), for a
+	// Claude that reads it so.
 	// between_tools is Sonnet 5.5's thinking off (#1454)
+	if th := a.Thinking; th == nil || th.Type != "enabled" && th.Type != "adaptive" {
+		r.OutputEffort = outputConfigEffort(body)
+	}
 	if th := a.Thinking; th != nil && (th.Type == "disabled" || th.Type == "between_tools") {
 		r.ThinkOff = true
 	} else if th != nil && (th.Type == "enabled" || th.Type == "adaptive") {
@@ -699,6 +704,15 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 		out["temperature"] = *r.Temp
 	} else if r.TopP != nil {
 		out["top_p"] = *r.TopP
+	}
+	if e := r.OutputEffort; !think && e != "" && wire.ClaudeTakesEffort(model) {
+		// the effort a client sent with thinking off or not asked, which
+		// such a Claude reads with or without thinking: dropped, it ran
+		// at its default, and a Claude asked thinking off at low
+		if e == "xhigh" && wire.NoXhigh(model) {
+			e = "max"
+		}
+		out["output_config"] = map[string]any{"effort": e}
 	}
 	if s := r.Format.AnswerSchema(); len(s) > 0 {
 		oc, _ := out["output_config"].(map[string]any)

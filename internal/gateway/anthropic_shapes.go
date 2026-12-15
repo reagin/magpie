@@ -42,8 +42,9 @@ import (
 // message by its index, in any words, where that message as sent
 // (sentShapes) is a system one and no shape below explains it, marks system
 // messages refused; one naming a user or assistant message marks nothing. A
-// provider that refuses one is sent its system messages' text at the end of
-// the top-level system, and an empty one left out.
+// provider that refuses one is sent the text of those before the first
+// reply (Claude Code's environment) at the end of the top-level system,
+// those after it where they stood, and an empty one left out.
 //
 // Command Code's Anthropic endpoint refuses the top-level thinking field
 // with "Invalid input at thinking", naming no part of it: a display other

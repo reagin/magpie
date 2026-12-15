@@ -2,7 +2,6 @@ package wire
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -134,26 +133,18 @@ func ToolImagesFollowToolMessages(body []byte) []byte {
 				j++
 				continue
 			}
-			note := "[The tool returned an image; it follows in the next message.]"
-			if n := len(images); n > 1 {
-				note = fmt.Sprintf("[The tool returned %d images; they follow in the next message.]", n)
-			}
 			if strings.TrimSpace(text) != "" {
 				text += "\n\n"
 			}
-			s, err := fastjson.MarshalPlain(text + note)
+			s, err := fastjson.MarshalPlain(text + toolImagesNote(len(images)))
 			if err != nil {
 				j++
 				continue
 			}
-			of := "tool call " + call.Str
-			if name := names[call.Str]; name != "" {
-				of = name + " (" + of + ")"
-			}
 			from, err := fastjson.MarshalPlain(struct {
 				Type string `json:"type"`
 				Text string `json:"text"`
-			}{"text", "[From the result of " + of + ":]"})
+			}{"text", toolImagesHead(names[call.Str], call.Str)})
 			if err != nil {
 				j++
 				continue

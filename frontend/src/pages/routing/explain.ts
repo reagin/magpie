@@ -17,6 +17,7 @@ const failWords: Record<string, string> = {
   refused: "被安全过滤拒绝",
   shape: "请求格式不被接受",
   sight: "不接受图片",
+  toolimages: "不接受工具结果里的图片",
   proxy: "代理连不上",
   unreached: "主机无回应",
   offline: "没有网络",

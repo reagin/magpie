@@ -291,7 +291,7 @@ func adviceFor(q *Request, said []ir.Part, maxTokens int) *Request {
 func consultFor(q *Request, said []ir.Part, ask string, maxTokens int) *Request {
 	c := *q
 	c.Advisor, c.WebSearch, c.Stream, c.Format = "", false, false, nil
-	c.Thinking, c.ThinkOff, c.Effort = false, false, ""
+	c.Thinking, c.ThinkOff, c.Effort, c.OutputEffort = false, false, "", ""
 	c.Metadata = nil
 	c.MaxTokens = maxTokens
 	c.ToolChoice = "none"

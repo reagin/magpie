@@ -51,6 +51,10 @@ func readAnthropic(body []byte, clientMarks, facts bool) (*Request, error) {
 }
 
 func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error) {
+	return readAnthropicOpts(body, clientMarks, facts, advised, false)
+}
+
+func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*Request, error) {
 	decode := fastjson.Decode
 	if facts {
 		decode = fastjson.DecodeFacts
@@ -73,6 +77,12 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 	}
 	if len(a.System) > 0 {
 		r.systemRaw = []json.RawMessage{a.System}
+	}
+	if asSent {
+		r.asSent, r.advisorAt = true, -1
+		if sys := fastjson.Trim(a.System); len(sys) > 0 && sys[0] == '[' {
+			r.systemAsSent, r.systemSaid = sys, r.System
+		}
 	}
 	if !facts {
 		r.askedTTL, r.bareTTL = askedCacheTTL(&a)
@@ -198,7 +208,20 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 						break
 					}
 					out, images, audio := toolOutput(b.Content)
-					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ToolResult, CallID: anthropicInID(b.ToolUseID), Text: out, Images: images, Audio: audio, IsError: b.IsError, Loads: wire.ToolRefs(b.Content), Block: true})
+					part := ir.Part{Kind: ir.ToolResult, CallID: anthropicInID(b.ToolUseID), Text: out, Images: images, Audio: audio, IsError: b.IsError, Loads: wire.ToolRefs(b.Content), Block: true}
+					if asSent && (len(part.Loads) > 0 || fastjson.BodyHas(b.Content, `"tool_definition"`)) {
+						part.Sealed, part.SealedBy = b.Content, ir.SealDeferred
+					}
+					msg.Parts = append(msg.Parts, part)
+				case "tool_addition", "tool_removal", "tool_reference":
+					if asSent {
+						if raws == nil {
+							_ = fastjson.Decode(m.Content, &raws)
+						}
+						if i < len(raws) {
+							msg.Parts = append(msg.Parts, ir.Part{Kind: ir.ServerBlock, Sealed: raws[i], SealedBy: ir.SealDeferred, Block: true})
+						}
+					}
 				case "thinking":
 					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Thinking, Text: b.Thinking, Signature: b.Signature, Block: true})
 				case "server_tool_use":
@@ -244,7 +267,7 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 		}
 		r.Messages = append(r.Messages, msg)
 	}
-	for _, t := range a.Tools {
+	for i, t := range a.Tools {
 		if t.Type != "" && t.Type != "custom" && len(t.InputSchema) == 0 {
 			// server-side tools mean nothing elsewhere; web search is
 			// noted for those that can search by themselves
@@ -258,6 +281,9 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 				if advised {
 					// run by magpie: offered as a tool of the model's
 					// own when the reply is asked (advisor_serve.go)
+					if asSent && r.Advisor == "" {
+						r.advisorAt, r.advisorDeferred = len(r.Tools), t.DeferLoading
+					}
 					r.Advisor = cmp.Or(r.Advisor, advisorID(t.Model))
 					continue
 				}
@@ -275,9 +301,25 @@ func readAdvised(body []byte, clientMarks, facts, advised bool) (*Request, error
 		}
 		if t.Name == wire.PlaceholderTool {
 			// only keeps Anthropic's deferred loading on; never to be called
+			if asSent && r.placeholder == nil {
+				tools := fastjson.TopGet(body, "tools").Array()
+				if i < len(tools) {
+					r.placeholder, r.placeholderAt = json.RawMessage(tools[i].Raw), len(r.Tools)
+					if r.advisorAt >= 0 {
+						r.placeholderAt++
+					}
+				}
+			}
 			continue
 		}
-		r.Tools = append(r.Tools, ir.Tool{Name: t.Name, Description: t.Description, Schema: t.InputSchema, Deferred: t.DeferLoading})
+		tool := ir.Tool{Name: t.Name, Description: t.Description, Schema: t.InputSchema, Deferred: t.DeferLoading}
+		if asSent && clientMarks && len(t.CacheControl) > 0 {
+			var mark map[string]string
+			if json.Unmarshal(t.CacheControl, &mark) == nil {
+				tool.Cache = claude.CacheControlTTL(mark)
+			}
+		}
+		r.Tools = append(r.Tools, tool)
 	}
 	if tc := a.ToolChoice; tc != nil {
 		switch tc.Type {
@@ -521,7 +563,9 @@ func buildAnthropic(r *Request, model string) []byte {
 // signature goes as its text instead of being left out. host is the
 // upstream's (wire.OutputEffortAt).
 func anthropicBody(r *Request, model, host string, replay bool) []byte {
-	r = responseInstructions(r)
+	if !r.asSent {
+		r = responseInstructions(r)
+	}
 	if r.Format != nil && r.Format.AnswerSchema() == nil {
 		// output_config.format takes a schema only: any JSON object is
 		// asked for in words
@@ -532,12 +576,13 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 		if len(blocks) == 0 {
 			return
 		}
-		if n := len(msgs); n > 0 && msgs[n-1].Role == role {
+		if n := len(msgs); n > 0 && msgs[n-1].Role == role && role != "system" {
 			msgs[n-1].Content = append(msgs[n-1].Content, blocks...)
 			return
 		}
 		msgs = append(msgs, wire.AnthropicMessage{Role: role, Content: blocks})
 	}
+	offered := deferredToolsOffered(r)
 	for _, m := range r.Messages {
 		var results, rest []wire.AnthropicBlock
 		for _, p := range m.Parts {
@@ -586,7 +631,9 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 				rest = append(rest, wire.AnthropicBlock{Type: "tool_use", ID: wire.AnthropicOutID(p.ID), Name: p.Name, Input: ir.ArgsOf(p), CacheControl: claude.PartMark(p.Cache)})
 			case ir.ToolResult:
 				c, _ := json.Marshal(p.Text)
-				if len(p.Images) > 0 {
+				if raw := deferredResult(offered, p); raw != nil {
+					c = raw
+				} else if len(p.Images) > 0 {
 					// a tool_result holds images beside its text
 					var blocks []wire.AnthropicBlock
 					if strings.TrimSpace(p.Text) != "" {
@@ -606,10 +653,20 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 				} else if replay && p.Text != "" {
 					rest = append(rest, wire.AnthropicBlock{Type: "thinking", Thinking: p.Text})
 				}
+			case ir.ServerBlock:
+				if offered != nil && p.SealedBy == ir.SealDeferred {
+					if name := deferredTool(p.Sealed); name == "" || offered[name] {
+						raw := p.Sealed
+						if r.clientCache == nil {
+							raw = withoutBlockMark(raw)
+						}
+						rest = append(rest, wire.AnthropicBlock{Type: gjson.GetBytes(raw, "type").String(), Sealed: raw})
+					}
+				}
 			}
 		}
 		role := m.Role
-		if role != "assistant" {
+		if role != "assistant" && !(r.asSent && role == "system") {
 			role = "user"
 		}
 		push(role, append(results, rest...))
@@ -648,7 +705,10 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 	if n := len(msgs); n > 0 && tail != nil {
 		c := msgs[n-1].Content
 		for i := len(c) - 1; i >= 0; i-- {
-			if c[i].Type != "thinking" && c[i].Type != "redacted_thinking" {
+			if len(c[i].Sealed) > 0 && gjson.GetBytes(c[i].Sealed, "cache_control").Exists() {
+				break
+			}
+			if len(c[i].Sealed) == 0 && c[i].Type != "thinking" && c[i].Type != "redacted_thinking" {
 				c[i].CacheControl = tail
 				break
 			}
@@ -656,7 +716,9 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 	}
 	// an assistant turn made only of unsigned thinking is nothing to Anthropic
 	out := map[string]any{"model": model, "messages": msgs, "stream": r.Stream}
-	if r.System != "" {
+	if sys := rebuildSystem(r, mark); sys != nil {
+		out["system"] = sys
+	} else if r.System != "" {
 		// the tools and system prompt, the same every turn, are cached
 		// apart from the conversation
 		out["system"] = []wire.AnthropicBlock{{Type: "text", Text: r.System, CacheControl: systemMark}}
@@ -744,19 +806,44 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 			stubbed = true
 		}
 	}
-	if len(rTools) > 0 || r.WebSearch {
+	if len(rTools) > 0 || r.WebSearch || r.asSent && r.placeholder != nil {
 		var tools []map[string]any
-		for _, t := range rTools {
+		addPlaceholder := func(at int) {
+			if r.asSent && r.placeholder != nil && at == min(r.placeholderAt, len(rTools)) {
+				var entry map[string]any
+				if json.Unmarshal(r.placeholder, &entry) == nil && entry != nil {
+					if r.clientCache == nil {
+						delete(entry, "cache_control")
+					}
+					tools = append(tools, entry)
+				}
+			}
+		}
+		for i, t := range rTools {
+			addPlaceholder(i)
 			schema := t.Schema
 			if len(schema) == 0 {
 				schema = json.RawMessage(`{"type":"object","properties":{}}`)
 			} else {
 				schema = wire.ObjectSchema(schema)
 			}
-			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "input_schema": schema})
+			tool := map[string]any{"name": t.Name, "description": t.Description, "input_schema": schema}
+			if r.asSent && t.Deferred {
+				tool["defer_loading"] = true
+			}
+			if r.asSent && t.Cache != "" {
+				tool["cache_control"] = claude.CacheMark(t.Cache)
+			}
+			tools = append(tools, tool)
 		}
-		if r.System == "" && len(tools) > 0 && systemMark != nil {
-			tools[len(tools)-1]["cache_control"] = systemMark
+		addPlaceholder(len(rTools))
+		if r.System == "" && systemMark != nil {
+			for i := len(tools) - 1; i >= 0; i-- {
+				if tools[i]["defer_loading"] != true {
+					tools[i]["cache_control"] = systemMark
+					break
+				}
+			}
 		}
 		if r.WebSearch {
 			tools = append(tools, map[string]any{"type": "web_search_20250305", "name": "web_search", "max_uses": 5})

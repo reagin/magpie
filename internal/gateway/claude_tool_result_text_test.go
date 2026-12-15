@@ -102,6 +102,11 @@ func TestClaudePromptKeepsInstructionsTheToolPrintedInItsResult(t *testing.T) {
 // before Claude Code had it.
 func continuing(t *testing.T, body string) (claude.MCPToolResult, []string, []bool) {
 	t.Helper()
+	return continuingIn(t, provider.Anthropic, body)
+}
+
+func continuingIn(t *testing.T, proto provider.Protocol, body string) (claude.MCPToolResult, []string, []bool) {
+	t.Helper()
 	s := New()
 	b := s.subscription
 	input, stdin := io.Pipe()
@@ -133,7 +138,11 @@ func continuing(t *testing.T, body string) (claude.MCPToolResult, []string, []bo
 				UUID    string `json:"uuid"`
 				Message struct {
 					Content []struct {
-						Text string `json:"text"`
+						Type   string `json:"type"`
+						Text   string `json:"text"`
+						Source struct {
+							MediaType string `json:"media_type"`
+						} `json:"source"`
 					} `json:"content"`
 				} `json:"message"`
 			}
@@ -146,6 +155,9 @@ func continuing(t *testing.T, body string) (claude.MCPToolResult, []string, []bo
 			var text strings.Builder
 			for _, c := range m.Message.Content {
 				text.WriteString(c.Text)
+				if c.Type == "image" {
+					text.WriteString("[image " + c.Source.MediaType + "]")
+				}
 			}
 			lines <- told{text.String(), answered.Load()}
 			fmt.Fprintf(output, `{"type":"command_lifecycle","command_uuid":%q,"state":"queued"}`+"\n", m.UUID)
@@ -154,7 +166,7 @@ func continuing(t *testing.T, body string) (claude.MCPToolResult, []string, []bo
 	done := make(chan int, 1)
 	go func() {
 		rec := httptest.NewRecorder()
-		code, _ := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", "claude-sonnet-5", "", []byte(body), &ir.Usage{},
+		code, _ := s.serveSubscription(rec, httptest.NewRequest("POST", "/v1/messages", nil), proto, "Claude Code", "claude-sonnet-5", "", []byte(body), &ir.Usage{},
 			func(context.Context, *Request) (*subscriptionRun, <-chan ir.Event, error) {
 				return nil, nil, fmt.Errorf("started anew, not continued")
 			})

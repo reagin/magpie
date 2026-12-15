@@ -21,6 +21,16 @@ type Request struct {
 	// translated to an Anthropic upstream (parseTranslated, #4571).
 	clientCache *claude.ClientCache
 
+	// asSent holds the Anthropic-only request shapes that a Messages
+	// rebuild can keep through the IR.
+	asSent          bool
+	systemAsSent    json.RawMessage
+	systemSaid      string
+	placeholder     json.RawMessage
+	placeholderAt   int
+	advisorAt       int
+	advisorDeferred bool
+
 	// cacheTTL is how long a Claude bridge run started for the request
 	// keeps its prompt cache (claudeRunTTL), which the marks magpie adds
 	// follow (runMark); "" is an hour

@@ -39,7 +39,7 @@ func claudeCatalogDirs(profile string) []string {
 func claudeCatalogOf(profile, org, account string) (claude.Catalog, bool) {
 	name := claude.CatalogName(org, account)
 	if name == "" {
-		return claude.Catalog{}, false
+		return claudeTokenCatalog(profile)
 	}
 	var best claude.Catalog
 	found := false
@@ -51,4 +51,20 @@ func claudeCatalogOf(profile, org, account string) (claude.Catalog, bool) {
 	return best, found
 }
 
-// goodKey → any
+// Claude Code names a setup-token catalog tok-<hex>-cc.json. Only look in
+// the saved account's config directory, where that account's token runs.
+func claudeTokenCatalog(profile string) (claude.Catalog, bool) {
+	dir := filepath.Dir(profile)
+	if filepath.Clean(profile) == filepath.Clean(claudeProfilePath()) || filepath.Dir(dir) != claudeDirsRoot() {
+		return claude.Catalog{}, false
+	}
+	names, _ := filepath.Glob(filepath.Join(dir, "cache", "model-catalog", "tok-*-cc.json"))
+	var best claude.Catalog
+	found := false
+	for _, file := range names {
+		if c, ok := claude.ReadKeepingGood("claude catalog", file, claude.ParseCatalog); ok && (!found || c.At > best.At) {
+			best, found = c, true
+		}
+	}
+	return best, found
+}

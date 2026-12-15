@@ -24,7 +24,9 @@ const (
 	ToolCall   Kind = "tool_call"
 	ToolResult Kind = "tool_result"
 	Thinking   Kind = "thinking"
-	Search     Kind = "web_search" // a web search run for the model: its query and hits
+	// ServerBlock is an opaque Anthropic deferred-tool block.
+	ServerBlock Kind = "server_block"
+	Search      Kind = "web_search" // a web search run for the model: its query and hits
 	// Advice is Claude Code's advisor run by magpie for the model
 	// (advisor_serve.go): ID the call's, Text the advice, or Name an
 	// error_code and nothing in Text
@@ -113,6 +115,8 @@ type Part struct {
 const (
 	SealAnthropic = "anthropic"
 	SealResponses = "responses"
+	// SealDeferred carries a deferred-tool block or a ToolSearch result.
+	SealDeferred = "deferred"
 )
 
 // sealedBy reports whether p is reasoning api sealed.
@@ -186,6 +190,7 @@ type Tool struct {
 	// tools that ToolSearch loads, offered from where they were loaded
 	// (Part.Loads), not from the start (#2660)
 	Deferred bool
+	Cache    string // client's cache breakpoint TTL on an Anthropic tool
 }
 
 // Request is what a call to a model asks, whichever API it arrived in:

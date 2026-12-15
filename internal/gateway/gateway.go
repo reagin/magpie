@@ -2494,6 +2494,7 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 		writeError(w, provider.Anthropic, 400, err.Error())
 		return
 	}
+	r = claudeBodySession(r, provider.Anthropic, body)
 	r = withClone(r, provider.Anthropic, body)
 	// counted as it will be sent: its tool exchange mended where it
 	// doesn't pair (tool_blocks_paired.go), without a call naming no
@@ -2521,6 +2522,11 @@ func (s *Server) countTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok && provider.RelistForMissing(r.Context(), id) {
 		// a plugin's list that left it out is read again, as serve reads it
 		p, model, ok = provider.Resolve(id)
+	}
+	if !ok {
+		// a claude-* id no list has is the Claude subscription's, as serve
+		// takes it (provider.ClaudeUnlisted)
+		p, model, ok = provider.ClaudeUnlisted(id)
 	}
 	// a gateway key held to some models (#882) counts no tokens on one it
 	// may not use, as it would be refused serving it
@@ -2744,6 +2750,9 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 		// Qoder 1.1.82 and later name no session: the one of its own
 		// session files the request holds the prompts of (qoder_session.go)
 		r = qoderSession(r, from, body)
+		// Claude Code's session as its body names it, in metadata.user_id,
+		// when no header does (claude_user_session.go)
+		r = claudeBodySession(r, from, body)
 		// an agent in Claude Code's headers is named as itself
 		// (claude_clones.go)
 		r = withClone(r, from, body)
@@ -3284,6 +3293,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// narrower one (Kiro asked from China lists no Claude, ajyxqo8 on
 		// Discord): read again, it may be back
 		p, model, ok = provider.Resolve(asked)
+	}
+	if !ok {
+		// a claude-* id no list has: the Claude subscription's account is
+		// asked for it, not answered 404 here, as its list is only what
+		// its Claude Code last fetched (DD on Discord: Mythos 5.2)
+		p, model, ok = provider.ClaudeUnlisted(asked)
 	}
 	// a model the user disabled (#1867) — asked by its id, the model a
 	// sub-agent was put on, a group with every model in it disabled — is
@@ -11824,13 +11839,14 @@ func parseTranslated(p provider.Provider, from, to provider.Protocol, body []byt
 		// was refused 409 (#7264)
 		body = wire.WithoutSearchCalls(body)
 	}
+	asSent := from == provider.Anthropic && to == provider.Anthropic && !wire.IsDeepSeekAnthropic(p, to)
 	if from == provider.Anthropic && to == provider.Anthropic && fastjson.BodyHasBytes(body, cacheControlField) {
-		if req, err := readAdvised(body, true, false, advised); err == nil {
+		if req, err := readAnthropicOpts(body, true, false, advised, asSent); err == nil {
 			return afterParse(from, body, req)
 		}
 	}
-	if advised && from == provider.Anthropic {
-		req, err := readAdvised(body, false, false, true)
+	if asSent || advised && from == provider.Anthropic {
+		req, err := readAnthropicOpts(body, false, false, advised, asSent)
 		if err != nil {
 			return nil, err
 		}
@@ -12896,7 +12912,7 @@ var sessionHeaders = []string{
 	"x-opencode-session", "x-session-affinity", "x-session-id",
 	"session_id", "session-id", "x-claude-code-session-id",
 	"x-conversation-id", "x-deepseek-harness-session-id",
-	grokSessionHeader,
+	grokSessionHeader, claudeSessionHeader,
 }
 
 // grokSessionHeader is where Grok Build names its session. A turn's

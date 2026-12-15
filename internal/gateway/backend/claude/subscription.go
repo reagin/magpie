@@ -921,6 +921,10 @@ func CallsTool(m ir.Message) bool {
 // waiting let go first: each is a file of its conversation.
 const ShelfMost = 64
 
+// OneOffShelfMost is how many of them may be one-off asks' (OneOff),
+// which go before any conversation's.
+const OneOffShelfMost = 16
+
 // SavedSession is the saved Claude Code session of a run let go past
 // IdleMost or stopped in its turn. Its conversation's next turn resumes it,
 // told only the messages since, so Anthropic is asked the conversation as
@@ -982,6 +986,9 @@ type SavedSession struct {
 	// system prompt (appendsPrompt), which the session doesn't keep: the
 	// run that resumes it is given them so again
 	Appended bool
+	// OneOff: its run was a one-off ask's (shelveOneOff), likely never
+	// followed: it is let go before a conversation's (trimShelf)
+	OneOff bool
 
 	// CachePrefix is the marks, and the cache lifetime, of the run whose
 	// session this is: the run that goes on from it keeps both. Every
@@ -991,7 +998,7 @@ type SavedSession struct {
 	// lean: its run had leanSystem as its system prompt; a branch is cut
 	// only for a request asked the same way, as of a live run
 	Lean bool
-	// unpasted: a branch (branch, retryBranch) of a claude -p run started
+	// unpasted: a branch (branch, retryBranch, turnBranch) of a claude -p run started
 	// for a message the interactive mode didn't take (keepsPrint): its
 	// run is -p too, as that run's next turns are (#7616)
 	Unpasted bool
@@ -2439,7 +2446,7 @@ func WithTaskNotices(results []ir.Part, msgs []ir.Message) []ir.Part {
 	var notices []string
 	seen := false
 	for _, m := range msgs[i:] {
-		if WithImages(m) {
+		if ToolImages(m) {
 			continue
 		}
 		for _, p := range m.Parts {
@@ -2508,7 +2515,7 @@ func WithSkillBodies(results []ir.Part, msgs []ir.Message) []ir.Part {
 	var out []ir.Part
 	seen := false
 	for _, m := range msgs[i:] {
-		if WithImages(m) {
+		if ToolImages(m) {
 			continue
 		}
 		var last string
@@ -2599,9 +2606,18 @@ func MidTurnSaid(text string) []string {
 	return said
 }
 
-// WithImages says m has an image of its own, not in a tool result.
-func WithImages(m ir.Message) bool {
-	return slices.ContainsFunc(m.Parts, func(p ir.Part) bool { return p.Kind == ir.Image })
+// ToolImages identifies images sent beside a tool result. pi-ai sends a
+// caption with its images over Chat. Gemini and Codex can send bare images.
+func ToolImages(m ir.Message) bool {
+	if !slices.ContainsFunc(m.Parts, func(p ir.Part) bool { return p.Kind == ir.Image }) {
+		return false
+	}
+	for _, p := range m.Parts {
+		if t := strings.TrimSpace(p.Text); p.Kind == ir.Text && t != "" && t != "Attached image(s) from tool result:" {
+			return false
+		}
+	}
+	return true
 }
 
 // QueuedWait is how long continueWith waits for Claude Code to say it
@@ -2615,7 +2631,13 @@ var QueuedWait = 2 * time.Second
 // its model as image blocks. MCP carries an image's bytes only, so one known
 // by its URL alone is named in text.
 func MCPResult(p ir.Part) MCPToolResult {
-	content := []map[string]any{{"type": "text", "text": p.Text}}
+	text, failed := p.Text, p.IsError
+	if failed && len(p.Images) > 0 {
+		// Claude Code drops images from MCP errors. Keep the failure in the
+		// result text so Claude Code passes the images through to the model.
+		text, failed = "[the tool call ended in an error]\n"+text, false
+	}
+	content := []map[string]any{{"type": "text", "text": text}}
 	for _, im := range p.Images {
 		switch {
 		case im.Data != "":
@@ -2625,7 +2647,7 @@ func MCPResult(p ir.Part) MCPToolResult {
 			content = append(content, map[string]any{"type": "text", "text": "[image: " + im.URL + "]"})
 		}
 	}
-	return MCPToolResult{Content: content, IsError: p.IsError}
+	return MCPToolResult{Content: content, IsError: failed}
 }
 
 // imageMediaType is an inline image's type, read from its bytes when the

@@ -4816,6 +4816,20 @@ func Resolve(id string) (Provider, string, bool) {
 	return resolveIn(providerEntries(), id)
 }
 
+// ClaudeUnlisted resolves a bare Claude model that no catalog listed. The
+// gateway uses it after normal resolution and any relist, so a newly entitled
+// model can be requested through the active Claude subscription.
+func ClaudeUnlisted(id string) (Provider, string, bool) {
+	id = strings.TrimSuffix(strings.TrimSpace(id), "[1m]")
+	if len(id) <= len("claude-") || !strings.HasPrefix(id, "claude-") || strings.ContainsAny(id, "/ \t\r\n") {
+		return Provider{}, "", false
+	}
+	if p := lookIn(sharedAll(), "claude"); p != nil && p.Account != nil && p.On() && !p.ServesNone() {
+		return p.clone(), id, true
+	}
+	return Provider{}, "", false
+}
+
 func resolveIn(entries []Entry, id string) (Provider, string, bool) {
 	// by index: an Entry, its Provider in it, is large, and a copy of each
 	// one looked past was most of a group's members resolved (membersIn)

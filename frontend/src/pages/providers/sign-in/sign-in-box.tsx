@@ -48,7 +48,8 @@ function PasteForm({ s }: { s: Signing }) {
   const [sent, setSent] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [why, setWhy] = useState("");
-  const what = st.pasteCode ? "验证码" : st.pasteKey ? "API 密钥" : "回调 URL";
+  // Claude's and ChatGPT's take the code in the address too
+  const what = st.pasteCode ? "验证码" : st.pasteKey ? "API 密钥" : s.sub.agent === "claude" || s.sub.agent === "codex" ? "回调 URL 或验证码" : "回调 URL";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || sent) return;
@@ -220,7 +221,8 @@ export function SignInBox({ signing: s, begin, cancel, ask, addToken }: {
   if (s.step === "failed") {
     return frame(
       <Mark />,
-      <>登录未完成</>,
+      // after the vendor's page was done, whose tab may say "signed in"
+      st?.afterPage ? <>你已在 {sub.name} 的页面上登录，但 magpie 没能拿到这个账号</> : <>登录未完成</>,
       <>
         {ways}
         {close}

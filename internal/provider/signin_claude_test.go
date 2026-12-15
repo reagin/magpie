@@ -188,6 +188,9 @@ func TestClaudeSignInByPaste(t *testing.T) {
 	}
 }
 
+// The page Claude Code opens comes back to its listener on the gateway's
+// machine, which the browser can't reach: the sign-in gives the printed
+// code page instead, and the listener's address, pasted, finishes it too.
 func TestClaudeSignInByPastedAddress(t *testing.T) {
 	claudeHome(t)
 	noAnthropic(t)
@@ -197,15 +200,14 @@ func TestClaudeSignInByPastedAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !st.PasteCallback || !strings.Contains(st.URL, "localhost") {
+	u, _ := url.Parse(st.URL)
+	if !st.PasteCode || st.PasteCallback || u.Query().Get("redirect_uri") != "https://platform.claude.com/oauth/code/callback" {
 		t.Fatalf("state %+v", st)
 	}
-	u, _ := url.Parse(st.URL)
-	back, _ := url.Parse(u.Query().Get("redirect_uri"))
 	if err := SubmitSignInCallback(st.ID, "http://localhost:1/callback?code=the-code&state=st"); err == nil {
 		t.Fatal("took another port's address")
 	}
-	if err := SubmitSignInCallback(st.ID, back.String()+"?code=the-code&state=st"); err != nil {
+	if err := SubmitSignInCallback(st.ID, "http://localhost:"+listenerOf(t, st.ID)+"/callback?code=the-code&state=st"); err != nil {
 		t.Fatal(err)
 	}
 	if st = waitDone(t, st.ID); st.State != "done" || st.User != "addr@example.com" {

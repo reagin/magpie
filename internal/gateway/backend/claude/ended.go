@@ -11,9 +11,9 @@ import "time"
 // given two minutes late, 305K for two retried sub-agents and their delayed
 // AgentSummary). The session as Claude Code wrote it, with where each call
 // of the client's tools is in it (lines) and the conversation each reply
-// answered, is what a branch is cut from (branch, retryBranch) as from a
-// live run's: each takes a copy of its own, so the file is never written
-// again, and a later request on the same history (the AgentSummary that
+// answered, is what a branch is cut from (branch, retryBranch, turnBranch)
+// as from a live run's: each takes a copy of its own, so the file is never
+// written again, and a later request on the same history (the AgentSummary that
 // comes after the retry) branches off it too.
 //
 // EndedMost is how many ended runs are kept so; EndedLongest how long each

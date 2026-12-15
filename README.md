@@ -125,7 +125,7 @@ docker compose up -d --build
 | `~/.cache/` | 模型目录等可重新下载的缓存 |
 | `~/.local/share/` | uv 下载的 Python 等运行时 |
 | `~/.config/magpie/accounts/` | Claude、ChatGPT、Cursor 订阅的登录信息，每家的 `current/` 是正在用的账号 |
-| `~/.config/magpie/runtimes/` | magpie 自己下载的 Claude Code 与 Cursor CLI：登录时自动下载，也可以用 `magpie install claude-code` 或 `magpie install cursor` 提前下载 |
+| `~/.config/magpie/runtimes/` | magpie 自己下载的 Claude Code 与 Cursor CLI：登录时自动下载，也可以用 `magpie install claude-code` 或 `magpie install cursor` 提前下载；运行时自动更新到最新版，但跳过不加载 magpie 预加载脚本的 Claude Code 版本（这些版本的回复无法流式返回），停在最近一个能加载的版本 |
 | `~/.copilot/`、`~/.grok/`、`~/.gemini/` 等 | 其余订阅账号的登录信息，放在各自 CLI 默认的位置 |
 
 需要在容器里执行命令时：

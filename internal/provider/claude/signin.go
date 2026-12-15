@@ -22,6 +22,19 @@ type CLISignIn struct {
 	Mu   sync.Mutex
 	In   io.WriteCloser // where the code its page shows is typed
 	Port string         // where it waits for the browser, from the link it opened
+	Path string         // and the path it waits on there
+	// State is the opened link's: its listener takes only that one, so a
+	// pasted address is checked against it, and a code on its own sent
+	// there is given it
+	State string
+	// CodeState is the printed link's, which Claude's code page puts after
+	// a code's #: a pasted code#state is checked against it, and a code on
+	// its own typed in is given it, as Claude Code takes a code only as
+	// code#state. "" when the printed link carries none: from 2.1.341 it
+	// is claude.ai/oauth/authorize?z-<challenge>, printed before Claude
+	// Code asks anything of Anthropic, so the state that page shows is one
+	// magpie never saw, and Claude Code types in whatever comes after the #
+	CodeState string
 }
 
 // OpenedURLEnv names the file the browser Claude Code is given (magpie
@@ -105,18 +118,32 @@ func (l *LastSaid) Set(s string) { l.mu.Lock(); l.line = s; l.mu.Unlock() }
 
 func (l *LastSaid) Get() string { l.mu.Lock(); defer l.mu.Unlock(); return l.line }
 
-// CallbackPort is the port a Claude sign-in page sends the browser
+// Callback is the port and path a Claude sign-in page sends the browser
 // back to on this machine, "" when it sends it elsewhere.
-func CallbackPort(link string) string {
+func Callback(link string) (port, path string) {
 	u, err := url.Parse(link)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	r, err := url.Parse(u.Query().Get("redirect_uri"))
 	if err != nil || !IsLoopback(r.Hostname()) {
-		return ""
+		return "", ""
 	}
-	return r.Port()
+	return r.Port(), r.Path
+}
+
+// ExchangeFailed says whether a line is Claude Code's end of `auth login`
+// when trading the code for the account failed: "Login failed: …" (2.1.316)
+// or "Couldn't log in: …" (2.1.337). Claude's page was done by then, and
+// the browser may say "signed in": the listener sends it to Claude's
+// success page either way.
+func ExchangeFailed(line string) bool {
+	for _, p := range []string{"Login failed:", "Couldn't log in:", "Couldn’t log in:"} {
+		if strings.HasPrefix(line, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func IsLoopback(host string) bool {

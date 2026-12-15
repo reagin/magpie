@@ -293,6 +293,7 @@ func consultFor(q *Request, said []ir.Part, ask string, maxTokens int) *Request 
 	c.Advisor, c.WebSearch, c.Stream, c.Format = "", false, false, nil
 	c.Thinking, c.ThinkOff, c.Effort, c.OutputEffort = false, false, "", ""
 	c.Metadata = nil
+	c.asSent = false
 	c.MaxTokens = maxTokens
 	c.ToolChoice = "none"
 	c.Tools = slices.DeleteFunc(slices.Clone(q.Tools), func(t ir.Tool) bool { return t.Name == advisorTool })

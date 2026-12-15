@@ -166,13 +166,28 @@ func advisorKeyModel(model string) string {
 
 // advisorModel is the name p's upstream knows the advisor model by, and
 // whether p can run it: one of p's models, by magpie's id, or a Claude
-// model's own id that names no provider.
+// model's own id that names no provider, or a routing group with a Claude
+// member on the same provider.
 func advisorModel(p provider.Provider, model string, wires map[string]string) (string, bool) {
 	model = advisorNamed(nil, model)
 	if model == "" {
 		return "", false
 	}
-	if q, m, ok := provider.Resolve(model); ok && !provider.IsGroupRef(model) {
+	if provider.IsGroupRef(model) {
+		_, members, ok := provider.FindGroup(model)
+		if !ok {
+			return "", false
+		}
+		for _, member := range members {
+			if member.Provider.ID == p.ID {
+				if name := provider.UpstreamNameIn(wires, p.ID, member.Model); wire.AnthropicModel.MatchString(name) {
+					return name, true
+				}
+			}
+		}
+		return "", false
+	}
+	if q, m, ok := provider.Resolve(model); ok {
 		if q.ID != p.ID {
 			return "", false
 		}

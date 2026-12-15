@@ -68,6 +68,7 @@ type shelfEntry struct {
 	Appended   bool                   `json:"appended,omitempty"`
 	Cache      claude.ShelfEntryCache `json:"cache"`
 	Lean       bool                   `json:"lean,omitempty"`
+	OneOff     bool                   `json:"oneOff,omitempty"` // a one-off ask's (shelveOneOff)
 	// the calls whose lines the session has (claude.SavedSession.lines), and its
 	// run's count of them; none in a file a magpie before them wrote: such
 	// a session is resumed for its next turn as before, and a request
@@ -86,7 +87,7 @@ func (b *subscriptionBridge) keepShelf() {
 	b.waitCancelled(context.Background(), "")
 	for key, run := range b.idle {
 		if run.idleKey == key {
-			b.shelve(run)
+			b.shelve(run, false)
 		}
 	}
 	for run, ended := range b.ended {
@@ -107,7 +108,7 @@ func (b *subscriptionBridge) keepShelf() {
 		e := shelfEntry{Session: s.Session, Sessions: s.Sessions, Owner: s.Owner, Conv: s.Conv, Key: s.Key,
 			Behind: s.Behind, BehindTurn: s.BehindTurn, BehindLine: s.BehindLine, BehindMsg: s.BehindMsg,
 			BackKey: s.BackKey, BackLine: s.BackLine, BackMsg: s.BackMsg, Told: s.Told, Started: s.Started,
-			At: s.At, Until: s.Until, TUI: s.TUI, Appended: s.Appended, Lean: s.Lean,
+			At: s.At, Until: s.Until, TUI: s.TUI, Appended: s.Appended, Lean: s.Lean, OneOff: s.OneOff,
 			Cache: claude.ShelfEntryCache{Count: s.CachePrefix.Count, Floor: s.CachePrefix.Floor, TTL: s.CachePrefix.Ttl}}
 		lines, seq := s.SavedLines()
 		for id, l := range claude.NewestLines(lines, claude.LinesMost) {
@@ -213,7 +214,7 @@ func (e shelfEntry) saved() *claude.SavedSession {
 	s := &claude.SavedSession{Session: e.Session, Sessions: e.Sessions, Owner: e.Owner, Conv: e.Conv, Key: e.Key,
 		Behind: e.Behind, BehindTurn: e.BehindTurn, BehindLine: e.BehindLine, BehindMsg: e.BehindMsg,
 		BackKey: e.BackKey, BackLine: e.BackLine, BackMsg: e.BackMsg, Told: e.Told, Started: e.Started,
-		At: e.At, Until: e.Until, TUI: e.TUI, Appended: e.Appended, Lean: e.Lean, CachePrefix: claude.CachePrefix{Count: e.Cache.Count, Floor: e.Cache.Floor, Ttl: e.Cache.TTL}}
+		At: e.At, Until: e.Until, TUI: e.TUI, Appended: e.Appended, Lean: e.Lean, OneOff: e.OneOff, CachePrefix: claude.CachePrefix{Count: e.Cache.Count, Floor: e.Cache.Floor, Ttl: e.Cache.TTL}}
 	// a line with no uuid has no place to cut at, and a count below its
 	// lines' is a misreading: neither is taken
 	for _, l := range e.Lines {

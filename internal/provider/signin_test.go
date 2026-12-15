@@ -15,7 +15,10 @@ import (
 )
 
 // finishInBrowser does what the browser does after the vendor's page:
-// come back to magpie's callback with a code.
+// come back to magpie's callback with a code, and says what that page
+// said. On Claude's code page, which shows the code instead, the user
+// pastes it back as code#state, and what the sign-in said is returned
+// ("" once it is done).
 func finishInBrowser(t *testing.T, st SignInState, code string) string {
 	t.Helper()
 	u, err := url.Parse(st.URL)
@@ -23,6 +26,12 @@ func finishInBrowser(t *testing.T, st SignInState, code string) string {
 		t.Fatal(err)
 	}
 	q := u.Query()
+	if st.PasteCode {
+		if err := SubmitSignInCallback(st.ID, code+"#"+q.Get("state")); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
 	back := q.Get("redirect_uri") + "?" + url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
 	resp, err := http.Get(strings.Replace(back, "localhost", "127.0.0.1", 1))
 	if err != nil {
@@ -70,13 +79,13 @@ func TestClaudeSignInAddsAnAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the page Claude Code itself opens, coming back to it
-	if !strings.HasPrefix(st.URL, "https://claude.com/cai/oauth/authorize?") || !st.PasteCallback {
+	// the page Claude Code prints, whose code is pasted back: the browser
+	// is never on the gateway's machine
+	if !strings.HasPrefix(st.URL, "https://claude.com/cai/oauth/authorize?") || !st.PasteCode {
 		t.Fatalf("state %+v", st)
 	}
-	page := finishInBrowser(t, st, "the-code")
-	if !strings.Contains(page, "signed in") {
-		t.Fatalf("page %s", page)
+	if said := finishInBrowser(t, st, "the-code"); said != "" {
+		t.Fatal(said)
 	}
 	st = waitDone(t, st.ID)
 	if st.State != "done" || st.User != "new@example.com" || st.Plan != "max" || st.Using {

@@ -229,6 +229,8 @@ export type SignIn = {
   // an account listed already, its sign-in renewed
   again?: boolean;
   error?: string;
+  // failed after the vendor's page was done: trading its code for the account didn't work
+  afterPage?: boolean;
 };
 
 // startSignIn begins a sign-in; magpie never opens its page itself, the

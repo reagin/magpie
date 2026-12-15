@@ -15,6 +15,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -97,8 +98,13 @@ func InstallManagedCLI(ctx context.Context, name string) (path, version string, 
 		if p, v := claudecode.Downloaded(); p != "" && v == r.Version {
 			return p, v, nil
 		}
+		// a release that doesn't load magpie's tap gives way to one that
+		// does (claudecode's preload.go): the version is the one kept
 		p, err := claudecode.Install(ctx, r, nil)
-		return p, r.Version, err
+		if err != nil {
+			return "", "", err
+		}
+		return p, filepath.Base(filepath.Dir(p)), nil
 	case "cursor":
 		v, err := cursor.InstallAgent(ctx)
 		if err != nil {

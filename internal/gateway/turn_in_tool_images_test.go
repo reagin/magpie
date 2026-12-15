@@ -40,6 +40,8 @@ func TestTurnInCarriesAnImageBesideItsToolResult(t *testing.T) {
 		// the user's own words beside the results, with no image, are a
 		// turn of theirs, as the bridge tells them (saidWithResults)
 		{"the user's words beside a result", []ir.Message{ask, call, ir.Message{Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "ok"}}}, userMsg("stop, read the other one")}, 2, false},
+		{"the user’s words and screenshot after a result", []ir.Message{ask, call, {Role: "user", Parts: []ir.Part{{Kind: ir.ToolResult, CallID: "t1", Text: "aborted", IsError: true}}},
+			{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "this is how it looks"}, {Kind: ir.Image, Data: saidPNG}}}}, 2, false},
 	} {
 		if turn, within := turnIn(&Request{Request: ir.Request{Messages: tc.ms}}); turn != tc.turn || within != tc.within {
 			t.Errorf("%s: turn %d within %v, want %d %v", tc.name, turn, within, tc.turn, tc.within)

@@ -865,6 +865,10 @@ func PairToolBlocks(msgs []AnthropicMessage) []AnthropicMessage {
 		pending, open, answered = nil, map[string]bool{}, map[string]bool{}
 	}
 	for _, m := range msgs {
+		if m.Role == "system" {
+			out = append(out, m)
+			continue
+		}
 		if m.Role == "assistant" {
 			closeExchange()
 			for _, b := range m.Content {

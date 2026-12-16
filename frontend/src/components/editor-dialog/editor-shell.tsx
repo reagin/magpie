@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useState, type ReactNode, type Ref } from
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDialogMotion } from "@/components/dialog-motion";
+import { useHeldTop } from "@/hooks/use-held-top";
 import { cn } from "cn";
 
 type Props = {
@@ -28,22 +29,20 @@ type Props = {
 // EditorShell is the dialog an object is edited or added in, as magpie's
 // own window draws its provider editor: a head with its icon, name and
 // site, the fields in a grid of their own that scrolls, and the bar at
-// its foot. It opens centred, then holds its top while what it holds
-// grows or shrinks.
+// its foot. It opens centred, then holds its top (useHeldTop).
 export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirty, discardName, onClose, bodyRef, onBodyInput, children, foot }: Props) {
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const [top, setTop] = useState<number | null>(null);
-  const edge = window.innerWidth < 640 ? 12 : 46;
   const motion = useDialogMotion();
+  const { measure, style, placed } = useHeldTop();
   // measured once its portal has put it in the page
   const box = useCallback((el: HTMLDivElement | null) => {
     motion?.attach(el);
-    if (el) setTop((t) => t ?? Math.max(edge, Math.round((window.innerHeight - el.offsetHeight) / 2)));
-  }, [edge, motion]);
+    measure(el);
+  }, [measure, motion]);
   // placed: the mist gathers into it where it will rest
   useLayoutEffect(() => {
-    if (top !== null) motion?.ready();
-  }, [top, motion]);
+    if (placed) motion?.ready();
+  }, [placed, motion]);
   const leave = (then: () => void) => (dirty ? setLeaving(() => then) : then());
 
   return (
@@ -53,7 +52,7 @@ export function EditorShell({ icon, title, site, siteText, headEnd, narrow, dirt
         <DialogPrimitive.Content
           ref={box}
           aria-describedby={undefined}
-          style={{ top: top ?? edge, maxHeight: `calc(100dvh - ${(top ?? edge) + edge}px)`, visibility: top === null ? "hidden" : undefined }}
+          style={style}
           onEscapeKeyDown={(e) => { e.preventDefault(); leave(onClose); }}
           onPointerDownOutside={(e) => { e.preventDefault(); leave(onClose); }}
           onOpenAutoFocus={(e) => {

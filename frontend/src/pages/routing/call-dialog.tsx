@@ -61,7 +61,7 @@ export function CallDialog({ route, archive, title, onOpenChange }: { route: num
   };
   return (
     <Dialog open={route !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="top-[8vh] flex h-[80vh] translate-y-0 flex-col gap-0 p-0 sm:max-w-4xl">
+      <DialogContent className="flex h-[80vh] flex-col gap-0 p-0 sm:max-w-4xl">
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="sr-only">网关保留的这个请求的原文与请求头</DialogDescription>

@@ -66,9 +66,9 @@ export function ModelsSection({ models, picked, onPick }: { models: GatewayModel
       {!folded && (
         <List>
           {!models.length ? (
-            <RegionEmpty icon={Cpu} title="尚未暴露任何模型" className="py-10" />
+            <RegionEmpty icon={Cpu} title="尚未暴露任何模型" />
           ) : !shown.length ? (
-            <RegionEmpty icon={Search} title={`没有和“${query.trim()}”匹配的模型`} className="py-10" />
+            <RegionEmpty icon={Search} title={`没有和“${query.trim()}”匹配的模型`} />
           ) : (
             <div className="max-h-[560px] overflow-y-auto">
               {shown.map((m) => {

@@ -2,11 +2,12 @@ import type { ReactNode } from "react";
 import { List, SectionLabel } from "@/components/list";
 import { cn } from "cn";
 
-// SettingsSection is one card of settings rows under its label.
-export function SettingsSection({ title, children, aside }: { title?: string; children: ReactNode; aside?: ReactNode }) {
+// SettingsSection is one card of settings rows under its label: every
+// group is named, a section of one group too.
+export function SettingsSection({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
-      {title && <SectionLabel aside={aside}>{title}</SectionLabel>}
+      <SectionLabel aside={aside}>{title}</SectionLabel>
       <List>{children}</List>
     </section>
   );

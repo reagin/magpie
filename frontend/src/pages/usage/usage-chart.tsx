@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { BarChart3 } from "lucide-react";
 import { speedOf, ttftOf, type Bucket, type UsageState } from "@/api/usage.api";
+import { RegionEmpty } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { chartTones, StackChart, type ChartBucket } from "@/components/stack-chart";
 import { useMoney } from "@/hooks/use-money";
@@ -43,7 +45,8 @@ const tones: Record<Metric, number[]> = { tokens: [0, 1, 2, 3], cost: [0], calls
 
 // UsageChart is the period's calls hour by hour or day by day, by one
 // metric split into what it is made of; a bucket's figures show on hover.
-export function UsageChart({ u }: { u: UsageState }) {
+// A period without calls says so (empty) where the bars would be.
+export function UsageChart({ u, empty }: { u: UsageState; empty: string }) {
   const money = useMoney();
   const [metric, setMetric] = useState<Metric>("tokens");
   const lines = metric === "speed" || metric === "ttft";
@@ -74,7 +77,7 @@ export function UsageChart({ u }: { u: UsageState }) {
           </span>
         )}
       </div>
-      <StackChart buckets={buckets} series={series} lines={lines} fmt={fmt} axis={axis} label={`各时段${metrics.find((m) => m.value === metric)?.label}`} className="px-3.5 pt-4 pb-3" />
+      <StackChart buckets={buckets} series={series} lines={lines} fmt={fmt} axis={axis} label={`各时段${metrics.find((m) => m.value === metric)?.label}`} empty={u.calls ? undefined : <RegionEmpty icon={BarChart3} title={empty} />} className="px-3.5 pt-4 pb-3" />
     </section>
   );
 }

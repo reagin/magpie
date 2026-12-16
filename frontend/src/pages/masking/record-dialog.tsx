@@ -43,7 +43,7 @@ export function RecordDialog({ record: r, kinds, onOpenChange, onAllow }: { reco
   const values = r?.values ?? [];
   return (
     <Dialog open={!!r} onOpenChange={(o) => { if (!o) setPart("values"); onOpenChange(o); }}>
-      <DialogContent className="top-[8vh] flex h-[80vh] translate-y-0 flex-col gap-0 p-0 sm:max-w-3xl">
+      <DialogContent className="flex h-[80vh] flex-col gap-0 p-0 sm:max-w-3xl">
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle className="truncate">{where || (r ? what[r.what] ?? r.what : "")}</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground tabular-nums">

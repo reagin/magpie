@@ -8,6 +8,7 @@ import { arrangeProviders, deleteProviders, setProviderOn, type Provider } from 
 import { getUsage } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
+import { Page, PageBar } from "@/components/page";
 import { PickBar, PickRow } from "@/components/pick-bar";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty, RegionError } from "@/components/region-state";
@@ -89,64 +90,66 @@ export function ProvidersPage() {
     />
   );
 
-  // the list's card: the region's whole height, its rows scrolling inside
-  const fill = "min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain";
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-7 shrink-0 items-center gap-1 px-4 pb-2">
-        {adding ? (
-          <>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="返回已添加的供应商" onClick={back}><ArrowLeft /></Button>
-              </TooltipTrigger>
-              <TooltipContent>返回已添加的供应商</TooltipContent>
-            </Tooltip>
-            {/* the search at the row's end, as on the list; actions before it */}
-            <span className="flex-1 max-sm:hidden" />
-            <Button variant="ghost" onClick={() => setEditing({ id: "", mode: "new" })}><Plus />自定义供应商</Button>
-            <Input key="find" autoFocus className="w-[220px] max-sm:flex-1" placeholder="查找要添加的供应商" value={find} onChange={(e) => setFind(e.target.value)} aria-label="查找要添加的供应商" />
-          </>
-        ) : (
-          <>
-            {/* picking changes this row in place: Done where Select was and
-                the search where it was, the two halves of a phone's row */}
-            <div className="flex min-w-0 flex-1 items-center gap-1">
-              {picked ? (
-                <PickBar shown={shown} picked={picked} noun="供应商" action="移除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
-              ) : (
-                <>
-                  <Button variant="ghost" onClick={openAdding}><Plus />添加供应商</Button>
-                  <span className="flex-1" />
-                  {providers.length > 0 && (
-                    <Button variant="ghost" title="勾选供应商，一起移除" onClick={startPicking}>选择</Button>
-                  )}
-                </>
-              )}
-            </div>
-            <Input key="query" className="w-[220px] max-sm:flex-1" placeholder="查找供应商" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找供应商" />
-          </>
-        )}
+      {/* the page's bar, held above the region that scrolls, with Page's
+          spacing: 4px above it, 12px below */}
+      <div className="shrink-0 px-4 pt-1 pb-3">
+        <PageBar>
+          {adding ? (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="返回已添加的供应商" onClick={back}><ArrowLeft /></Button>
+                </TooltipTrigger>
+                <TooltipContent>返回已添加的供应商</TooltipContent>
+              </Tooltip>
+              {/* the search at the row's end, as on the list; actions before it */}
+              <span className="flex-1 max-sm:hidden" />
+              <Button variant="ghost" onClick={() => setEditing({ id: "", mode: "new" })}><Plus />自定义供应商</Button>
+              <Input key="find" autoFocus className="w-[220px] max-sm:flex-1" placeholder="查找要添加的供应商" value={find} onChange={(e) => setFind(e.target.value)} aria-label="查找要添加的供应商" />
+            </>
+          ) : (
+            <>
+              {/* picking changes this row in place: Done where Select was and
+                  the search where it was, the two halves of a phone's row */}
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                {picked ? (
+                  <PickBar shown={shown} picked={picked} noun="供应商" action="移除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
+                ) : (
+                  <>
+                    <Button variant="ghost" onClick={openAdding}><Plus />添加供应商</Button>
+                    <span className="flex-1" />
+                    {providers.length > 0 && (
+                      <Button variant="ghost" title="勾选供应商，一起移除" onClick={startPicking}>选择</Button>
+                    )}
+                  </>
+                )}
+              </div>
+              <Input key="query" className="w-[220px] max-sm:flex-1" placeholder="查找供应商" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找供应商" />
+            </>
+          )}
+        </PageBar>
       </div>
-      {/* the list's card fills the view under the toolbar whatever it holds,
-          its rows scrolling inside it; the catalog scrolls the region */}
-      <div className={cn("flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4", (adding || !q.isSuccess) && "gap-2 overflow-y-auto overscroll-contain")}>
+      {/* under the bar the figures and the list, or the catalog, scroll
+          as one; the list's card grows with its rows */}
+      <Page className={cn("pt-0", adding && "gap-2")}>
         {!adding && q.isSuccess && providers.length > 0 && <ProvidersSummary providers={providers} usage={usage.data} allowances={allowances.data ?? []} />}
         {q.isPending ? (
-          <ListSkeleton className={fill} />
+          <ListSkeleton />
         ) : q.isError ? (
           <RegionError title="读取供应商失败" error={q.error} />
         ) : adding ? (
           <AddPanel state={q.data} query={find} onOpen={(id) => setEditing({ id })} onAdded={back} />
         ) : providers.length === 0 ? (
-          <List className={cn(fill, "flex flex-col justify-center")}><RegionEmpty icon={Boxes} title="还没有供应商" /></List>
+          <List><RegionEmpty icon={Boxes} title="还没有供应商" /></List>
         ) : filtered && !filtered.length ? (
-          <List className={cn(fill, "flex flex-col justify-center")}><RegionEmpty icon={Search} title="没有匹配的供应商" /></List>
+          <List><RegionEmpty icon={Search} title="没有匹配的供应商" /></List>
         ) : filtered || picked ? (
-          <List className={fill}>{(filtered ?? providers).map((p) => <div key={p.id}>{row(p)}</div>)}</List>
+          <List>{(filtered ?? providers).map((p) => <div key={p.id}>{row(p)}</div>)}</List>
         ) : (
           <SortableList
-            className={cn("divide-y divide-hairline rounded-card border bg-card", fill)}
+            className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
             ids={ids}
             arrive={arrive}
             itemLabel={(id) => byID.get(id)?.name ?? id}
@@ -157,7 +160,7 @@ export function ProvidersPage() {
             }}
           />
         )}
-      </div>
+      </Page>
       <ProviderSheet editing={editing} onEditing={setEditing} onAdded={() => adding && back()} />
       <ConfirmDialog
         open={removingPicked}

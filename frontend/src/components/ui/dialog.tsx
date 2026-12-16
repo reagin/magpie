@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 import { MotionRoot, useDialogMotion } from "@/components/dialog-motion"
+import { useHeldTop } from "@/hooks/use-held-top"
 
 // Dialog condenses out of mist as it opens and breaks back into it as it
 // closes (dialog-motion)
@@ -82,15 +83,20 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   const motion = useDialogMotion()
-  // centred as soon as it is in the page, so the mist gathers there at once
+  // it opens centred, then holds its top (useHeldTop); the mist gathers
+  // into it once it is where it will rest
+  const { measure, style, placed } = useHeldTop()
   const box = React.useMemo(
     () =>
       both<HTMLDivElement>((el) => {
         motion?.attach(el)
-        if (el) motion?.ready()
+        measure(el)
       }, ref),
-    [motion, ref]
+    [motion, measure, ref]
   )
+  React.useLayoutEffect(() => {
+    if (placed) motion?.ready()
+  }, [placed, motion])
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -98,10 +104,11 @@ function DialogContent({
         data-slot="dialog-content"
         ref={box}
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border bg-card p-6 shadow-dialog outline-none sm:max-w-lg",
+          "fixed left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] gap-4 rounded-xl border bg-card p-6 shadow-dialog outline-none sm:max-w-lg",
           className
         )}
         {...props}
+        style={{ ...style, ...props.style }}
       >
         {children}
         {showCloseButton && (

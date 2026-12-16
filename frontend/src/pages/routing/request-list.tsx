@@ -187,7 +187,7 @@ export function RequestList({ routes: all, picked, onPick, arrive, aside, totals
       </div>
       <div className="flex h-[420px] flex-col">
         {routes.length === 0 ? (
-          <RegionEmpty icon={Activity} title={narrowed ? "没有符合的请求" : "还没有请求经过网关"} className="py-0" />
+          <RegionEmpty icon={Activity} title={narrowed ? "没有符合的请求" : "还没有请求"} />
         ) : (
           <div ref={box} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1" onKeyDown={move}>
             {groupBy === "request"

@@ -93,7 +93,7 @@ export function GroupDialog({ group, seed, open, onOpenChange, models, onDelete,
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="top-[10vh] flex max-h-[80vh] translate-y-0 flex-col gap-0 p-0 sm:max-w-xl">
+      <DialogContent className="flex flex-col gap-0 p-0 sm:max-w-xl">
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle>{group ? "编辑路由组" : "添加路由组"}</DialogTitle>
           <DialogDescription className="sr-only">路由组把多个模型合成一个，请求按路由方式交给其中的成员</DialogDescription>

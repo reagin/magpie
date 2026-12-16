@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { DollarSign, ListFilter, MoreHorizontal, Trash2 } from "lucide-react";
+import { DollarSign, ListFilter, ListOrdered, MoreHorizontal, Trash2 } from "lucide-react";
 import { hitRate, type Period, type Slice, type UsageState } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
+import { RegionEmpty } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -107,46 +108,50 @@ function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { titl
         <span className="flex-1" />
         <Segmented label="按什么排序" size="sm" value={metric} onChange={setMetric} items={metrics} />
       </div>
-      <div className="max-h-[432px] divide-y divide-hairline overflow-y-auto">
-        {sorted.map((s) => {
-          const v = amount(s, metric);
-          const l = labelOf(s, dim, u);
-          const href = requestsHref({ period, ...filterOf[dim](s) });
-          const hit = hitDims.includes(dim) ? hitRate(s) : null;
-          const hitWord = hit === null ? "" : `命中 ${formatPct(hit)}`;
-          const line = metric === "cost" ? (s.unpriced ? `${formatInt(s.unpriced)} 次未计价` : "") : `输入 ${formatTokens(s.input)} · 输出 ${formatTokens(s.output)}`;
-          return (
-            <div key={s.id} className="relative grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem] items-center gap-3 px-3.5 py-2 hover:bg-foreground/[.035] has-[a:focus-visible]:bg-foreground/[.05] max-sm:grid-cols-[minmax(0,1fr)_7rem] [&:has([data-menu])]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem_24px] max-sm:[&:has([data-menu])]:grid-cols-[minmax(0,1fr)_7rem_24px]">
-              <div className="flex min-w-0 items-center gap-3">
-                <ProviderIcon name={l.icon} />
-                <div className="min-w-0">
-                  <Link to={href} className={cn("block truncate text-sm font-medium outline-none select-none after:absolute after:inset-0", l.mono && "font-mono text-xs")}>{l.name}</Link>
-                  <div className="truncate text-sub text-muted-foreground">{l.sub}</div>
+      {!sorted.length ? (
+        <RegionEmpty icon={ListOrdered} title="没有调用" />
+      ) : (
+        <div className="max-h-[432px] divide-y divide-hairline overflow-y-auto">
+          {sorted.map((s) => {
+            const v = amount(s, metric);
+            const l = labelOf(s, dim, u);
+            const href = requestsHref({ period, ...filterOf[dim](s) });
+            const hit = hitDims.includes(dim) ? hitRate(s) : null;
+            const hitWord = hit === null ? "" : `命中 ${formatPct(hit)}`;
+            const line = metric === "cost" ? (s.unpriced ? `${formatInt(s.unpriced)} 次未计价` : "") : `输入 ${formatTokens(s.input)} · 输出 ${formatTokens(s.output)}`;
+            return (
+              <div key={s.id} className="relative grid min-h-12 grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem] items-center gap-3 px-3.5 py-2 hover:bg-foreground/[.035] has-[a:focus-visible]:bg-foreground/[.05] max-sm:grid-cols-[minmax(0,1fr)_7rem] [&:has([data-menu])]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_8.5rem_24px] max-sm:[&:has([data-menu])]:grid-cols-[minmax(0,1fr)_7rem_24px]">
+                <div className="flex min-w-0 items-center gap-3">
+                  <ProviderIcon name={l.icon} />
+                  <div className="min-w-0">
+                    <Link to={href} className={cn("block truncate text-sm font-medium outline-none select-none after:absolute after:inset-0", l.mono && "font-mono text-xs")}>{l.name}</Link>
+                    <div className="truncate text-sub text-muted-foreground">{l.sub}</div>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2 max-sm:hidden" aria-hidden>
-                <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/[.06]">
-                  <i className="block h-full rounded-full bg-chart-1/75" style={{ width: `${max ? (v / max) * 100 : 0}%` }} />
-                </span>
-                <span className="w-9 text-right text-2xs text-text-faint tabular-nums">{total ? formatPct(v / total) : ""}</span>
-              </div>
-              <div className="min-w-0 text-right">
-                <div className="text-sm font-semibold tabular-nums">{fmt(s, v)}</div>
-                <div className="truncate text-sub text-text-faint tabular-nums" title={[hitWord, line].filter(Boolean).join(" · ") || undefined}>
-                  {hit !== null && <span className={cn(lowHit(s, hit) && "text-destructive")}>{hitWord}</span>}
-                  {hitWord && line && " · "}
-                  {line}
+                <div className="flex items-center gap-2 max-sm:hidden" aria-hidden>
+                  <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/[.06]">
+                    <i className="block h-full rounded-full bg-chart-1/75" style={{ width: `${max ? (v / max) * 100 : 0}%` }} />
+                  </span>
+                  <span className="w-9 text-right text-2xs text-text-faint tabular-nums">{total ? formatPct(v / total) : ""}</span>
                 </div>
+                <div className="min-w-0 text-right">
+                  <div className="text-sm font-semibold tabular-nums">{fmt(s, v)}</div>
+                  <div className="truncate text-sub text-text-faint tabular-nums" title={[hitWord, line].filter(Boolean).join(" · ") || undefined}>
+                    {hit !== null && <span className={cn(lowHit(s, hit) && "text-destructive")}>{hitWord}</span>}
+                    {hitWord && line && " · "}
+                    {line}
+                  </div>
+                </div>
+                {onPrice && onClear && (
+                  <span data-menu>
+                    <ModelMenu s={s} href={href} onPrice={() => onPrice(s)} onClear={() => onClear(s)} />
+                  </span>
+                )}
               </div>
-              {onPrice && onClear && (
-                <span data-menu>
-                  <ModelMenu s={s} href={href} onPrice={() => onPrice(s)} onClear={() => onClear(s)} />
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
@@ -154,12 +159,12 @@ function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { titl
 // Breakdown is the period's calls by agent, provider, provider key,
 // gateway key, account or session beside its calls by model, each ranked
 // by tokens, calls or cost; a model's menu sets its price or forgets its
-// calls.
+// calls. A period without calls keeps both cards, each saying so.
 export function Breakdown({ u, period, onPrice, onClear }: { u: UsageState; period: Period; onPrice: (s: Slice) => void; onClear: (s: Slice) => void }) {
   const have = dims.filter((d) => (u[d.value] ?? []).length > 0);
   const [dim, setDim] = useState<Dim>("agents");
   const shown = have.some((d) => d.value === dim) ? dim : have[0]?.value;
-  const title = !shown ? null : have.length > 1 ? (
+  const title = !shown ? `按${dims[0].label}` : have.length > 1 ? (
     <Select value={shown} onValueChange={(v) => setDim(v as Dim)}>
       {/* a title that picks: written as the card beside it writes its own,
           with a chevron, rather than as a grey select */}
@@ -175,8 +180,8 @@ export function Breakdown({ u, period, onPrice, onClear }: { u: UsageState; peri
   return (
     <div className="@container">
       <div className="grid grid-cols-1 items-start gap-3 @5xl:grid-cols-2">
-        {shown && <Card title={title} slices={u[shown]} dim={shown} u={u} period={period} aside={aside} />}
-        {u.models.length > 0 && <Card title="按模型" slices={u.models} dim="models" u={u} period={period} onPrice={onPrice} onClear={onClear} />}
+        <Card title={title} slices={shown ? u[shown] : []} dim={shown ?? dims[0].value} u={u} period={period} aside={aside} />
+        <Card title="按模型" slices={u.models} dim="models" u={u} period={period} onPrice={onPrice} onClear={onClear} />
       </div>
     </div>
   );

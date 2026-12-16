@@ -6,6 +6,7 @@ import { changeGatewayKey, gatewayKeysKey, type GatewayKey } from "@/api/caller-
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
 import { List, ListRow, ListSkeleton, MaskedKey } from "@/components/list";
+import { Page, PageBar } from "@/components/page";
 import { PickBar, PickRow } from "@/components/pick-bar";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
@@ -130,33 +131,35 @@ export function KeysPage() {
       {/* the figures first, once there are keys to count; then the bar
           and the list it works on. The page scrolls as one, the bar
           staying at its top while the list goes under it */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4 *:shrink-0">
+      <Page>
         {keys.length > 0 && <KeysSummary keys={keys} />}
-        <div className="@container/bar sticky top-0 z-10 -mb-3 flex min-h-7 items-center gap-1 bg-background pb-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1">
-            {picked ? (
-              <PickBar shown={shown} picked={picked} noun="网关密钥" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
-            ) : (
-              <>
-                <Button variant="ghost" onClick={() => setEditing({})}><Plus />添加网关密钥</Button>
-                <span className="flex-1" />
-                {keys.length > 1 && (
-                  <Segmented<SortKey> size="sm" label="排序" className="mr-1 @max-2xl/bar:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今天调用" }, { value: "month", label: "本月花费" }]} />
-                )}
-                {keys.length > 0 && <Button variant="ghost" title="勾选网关密钥，一起删除" onClick={startPicking}>选择</Button>}
-              </>
-            )}
-          </div>
-          <Input className="w-[220px] max-sm:flex-1" placeholder="查找网关密钥" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找网关密钥" />
+        <div className="sticky top-0 z-10 -mb-3 bg-background pb-3">
+          <PageBar className="@container/bar">
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              {picked ? (
+                <PickBar shown={shown} picked={picked} noun="网关密钥" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
+              ) : (
+                <>
+                  <Button variant="ghost" onClick={() => setEditing({})}><Plus />添加网关密钥</Button>
+                  <span className="flex-1" />
+                  {keys.length > 1 && (
+                    <Segmented<SortKey> size="sm" label="排序" className="mr-1 @max-2xl/bar:hidden" value={sort} onChange={setSort} items={[{ value: "order", label: "自定义" }, { value: "name", label: "名称" }, { value: "today", label: "今天调用" }, { value: "month", label: "本月花费" }]} />
+                  )}
+                  {keys.length > 0 && <Button variant="ghost" title="勾选网关密钥，一起删除" onClick={startPicking}>选择</Button>}
+                </>
+              )}
+            </div>
+            <Input className="w-[220px] max-sm:flex-1" placeholder="查找网关密钥" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找网关密钥" />
+          </PageBar>
         </div>
         {q.isPending ? (
           <ListSkeleton rows={2} />
         ) : q.isError ? (
           <RegionError title="读取网关密钥失败" error={q.error} />
         ) : keys.length === 0 ? (
-          <List><RegionEmpty icon={KeyRound} title="还没有网关密钥" className="py-10" /></List>
+          <List><RegionEmpty icon={KeyRound} title="还没有网关密钥" /></List>
         ) : listed && !listed.length ? (
-          <List><RegionEmpty icon={Search} title="没有匹配的网关密钥" className="py-10" /></List>
+          <List><RegionEmpty icon={Search} title="没有匹配的网关密钥" /></List>
         ) : listed || picked ? (
           <List>{(listed ?? keys).map((k) => <div key={k.id}>{row(k)}</div>)}</List>
         ) : (
@@ -172,7 +175,7 @@ export function KeysPage() {
             }}
           />
         )}
-      </div>
+      </Page>
       <SecretDialog secret={secret?.value ?? null} title={secret?.title ?? ""} onClose={() => setSecret(null)} />
       <KeyEditor
         editing={editing && (!editing.id ? {} : byID.has(editing.id) ? { k: byID.get(editing.id) } : null)}

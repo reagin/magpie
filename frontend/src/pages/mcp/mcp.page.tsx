@@ -6,6 +6,7 @@ import { arrangeMCP, changeMCP, getMCPActivity, mcpKey, saveMCP, type MCPPeriod,
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
 import { List, ListSkeleton, RowEditor } from "@/components/list";
+import { Page } from "@/components/page";
 import { PickBar, PickRow } from "@/components/pick-bar";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { SortableList, type Handle } from "@/components/sortable-list";
@@ -125,7 +126,7 @@ export function MCPPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 *:shrink-0">
+      <Page>
         {q.isPending ? (
           <ListSkeleton rows={3} />
         ) : q.isError ? (
@@ -133,7 +134,6 @@ export function MCPPage() {
         ) : (
           <>
             <RouterCard path={q.data.path} />
-            <div className="pt-1" />
             <BuiltinTools own={q.data.own ?? {}} />
             {act.data && act.data.calls + act.data.prev_calls > 0 && (
               <>
@@ -141,62 +141,62 @@ export function MCPPage() {
                 <MCPFailures failures={act.data.failures} />
               </>
             )}
-            <div className="pt-1" />
-            {/* the servers' own bar, on their heading: adding beside it,
-                Select and the search at its end, both gone while the list
-                is (adding); picking takes the heading's place */}
-            <div className="flex min-h-8 items-center gap-1 px-0.5">
-              {/* a phone gives the search what the heading and its actions
-                  leave, the picking bar half */}
-              <div className={cn("flex min-w-0 flex-1 items-center gap-1", !picked && "max-sm:flex-none")}>
-                {picked ? (
-                  <PickBar shown={shown} picked={picked} noun=" MCP 服务器" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
-                ) : (
-                  <>
-                    <span className="mr-1 shrink-0 text-2xs font-semibold tracking-[.05em] whitespace-nowrap text-muted-foreground">MCP 服务器</span>
-                    <Button variant="ghost" aria-label="添加 MCP 服务器" onClick={openAdding}><Plus />添加</Button>
-                    <span className="flex-1" />
-                    {servers.length > 0 && !adding && <Button variant="ghost" title="勾选 MCP 服务器，一起删除" onClick={startPicking}>选择</Button>}
-                  </>
-                )}
+            {/* the servers: their heading and bar, then their list */}
+            <section className="flex flex-col gap-1.5">
+              {/* the servers' own bar, on their heading: adding beside it,
+                  Select and the search at its end, both gone while the list
+                  is (adding); picking takes the heading's place */}
+              <div className="flex min-h-8 items-center gap-1 px-0.5">
+                {/* a phone gives the search what the heading and its actions
+                    leave, the picking bar half */}
+                <div className={cn("flex min-w-0 flex-1 items-center gap-1", !picked && "max-sm:flex-none")}>
+                  {picked ? (
+                    <PickBar shown={shown} picked={picked} noun=" MCP 服务器" action="删除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
+                  ) : (
+                    <>
+                      <span className="mr-1 shrink-0 text-2xs font-semibold tracking-[.05em] whitespace-nowrap text-muted-foreground">MCP 服务器</span>
+                      <Button variant="ghost" aria-label="添加 MCP 服务器" onClick={openAdding}><Plus />添加</Button>
+                      <span className="flex-1" />
+                      {servers.length > 0 && !adding && <Button variant="ghost" title="勾选 MCP 服务器，一起删除" onClick={startPicking}>选择</Button>}
+                    </>
+                  )}
+                </div>
+                {servers.length > 0 && !adding && <Input className="w-[220px] max-sm:w-auto max-sm:flex-1" placeholder="查找 MCP 服务器" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找 MCP 服务器" />}
               </div>
-              {servers.length > 0 && !adding && <Input className="w-[220px] max-sm:w-auto max-sm:flex-1" placeholder="查找 MCP 服务器" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找 MCP 服务器" />}
-            </div>
-            {/* the new server's editor takes the list's place until it is
-                saved or cancelled */}
-            {adding ? (
-              <List>
-                <RowEditor>
-                  <MCPEditor
-                    onSave={(s) => save.mutate({ server: s }, { onSuccess: () => { toast.success(`已添加 ${s.name}`); setAdding(false); } })}
-                    onCancel={() => setAdding(false)}
-                  />
-                </RowEditor>
-              </List>
-            ) : servers.length === 0 ? (
-              // the last thing on the page, so the editor taking its place
-              // moves nothing under it: it is as tall as its own message
-              <List><RegionEmpty icon={Plug} title="还没有 MCP 服务器" className="py-10" /></List>
-            ) : filtered && !filtered.length ? (
-              <List><RegionEmpty icon={Search} title="没有匹配的 MCP 服务器" className="py-10" /></List>
-            ) : filtered || picked ? (
-              <List>{(filtered ?? servers).map((s) => <div key={s.name}>{row(s)}</div>)}</List>
-            ) : (
-              <SortableList
-                className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
-                ids={names}
-                arrive={arrive}
-                itemLabel={(n) => n}
-                onReorder={(order) => arrange.mutate(order)}
-                renderItem={(n, handle) => {
-                  const s = byName.get(n);
-                  return s ? row(s, handle) : null;
-                }}
-              />
-            )}
+              {/* the new server's editor takes the list's place until it is
+                  saved or cancelled */}
+              {adding ? (
+                <List>
+                  <RowEditor>
+                    <MCPEditor
+                      onSave={(s) => save.mutate({ server: s }, { onSuccess: () => { toast.success(`已添加 ${s.name}`); setAdding(false); } })}
+                      onCancel={() => setAdding(false)}
+                    />
+                  </RowEditor>
+                </List>
+              ) : servers.length === 0 ? (
+                <List><RegionEmpty icon={Plug} title="还没有 MCP 服务器" /></List>
+              ) : filtered && !filtered.length ? (
+                <List><RegionEmpty icon={Search} title="没有匹配的 MCP 服务器" /></List>
+              ) : filtered || picked ? (
+                <List>{(filtered ?? servers).map((s) => <div key={s.name}>{row(s)}</div>)}</List>
+              ) : (
+                <SortableList
+                  className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
+                  ids={names}
+                  arrive={arrive}
+                  itemLabel={(n) => n}
+                  onReorder={(order) => arrange.mutate(order)}
+                  renderItem={(n, handle) => {
+                    const s = byName.get(n);
+                    return s ? row(s, handle) : null;
+                  }}
+                />
+              )}
+            </section>
           </>
         )}
-      </div>
+      </Page>
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}

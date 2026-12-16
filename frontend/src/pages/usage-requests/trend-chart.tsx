@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import { speedOf, ttftOf, type Bucket, type Ledger, type Part, type Share } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
+import { RegionEmpty } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { chartTones, otherTone, StackChart, type ChartBucket } from "@/components/stack-chart";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -111,7 +113,7 @@ export function TrendChart({ l, onPick, onDay }: { l: Ledger; onPick: (dim: Dim,
         )}
       </div>
       <div className="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1fr)_248px]">
-        <StackChart buckets={buckets} series={series} lines={!stacks(metric)} fmt={fmt} axis={axis} label={`${metrics.find((m) => m.value === metric)?.label}趋势`} className="px-3.5 pt-4 pb-3" />
+        <StackChart buckets={buckets} series={series} lines={!stacks(metric)} fmt={fmt} axis={axis} label={`${metrics.find((m) => m.value === metric)?.label}趋势`} empty={l.total ? undefined : <RegionEmpty icon={ArrowLeftRight} title="没有请求" />} className="px-3.5 pt-4 pb-3" />
         <div className="flex min-w-0 flex-col border-hairline @max-3xl:border-t @3xl:border-l">
           <div className="flex h-9 items-center justify-between px-3.5 text-2xs font-semibold tracking-[.05em] text-muted-foreground">
             <span>{dim ? dimNames[dim] : ""}排名</span>

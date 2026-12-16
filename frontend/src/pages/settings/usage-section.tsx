@@ -7,7 +7,7 @@ export function UsageSection({ s }: { s: SettingsState }) {
   const save = useSettingSave();
   return (
     <>
-      <SettingsSection>
+      <SettingsSection title="统计">
         <SettingRow label="货币" htmlFor="currency">
           <ChoiceField id="currency" label="货币" value={s.currency} onChange={(v) => save("currency", v)} choices={[{ value: "usd", label: "美元" }, { value: "cny", label: "人民币" }, { value: "provider", label: "按供应商" }]} />
         </SettingRow>

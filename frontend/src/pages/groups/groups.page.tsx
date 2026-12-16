@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Plus, Search, Waypoints } from "lucide-react";
 import { toast } from "sonner";
 import { addTemplate, arrangeGroups, copyGroup, getGroupSavings, getGroupTokens, saveGroup, shareGroup, type Group, type GroupDraft, type Template } from "@/api/groups.api";
-import { List, ListSkeleton } from "@/components/list";
+import { List, ListSkeleton, SectionLabel } from "@/components/list";
 import type { Opener } from "@/components/name-link";
+import { Page, PageBar } from "@/components/page";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { SortableList } from "@/components/sortable-list";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { useArrive } from "@/hooks/use-arrive";
 import { ProviderSheet, type Editing } from "@/pages/providers/editor";
 import { useProviders } from "@/pages/providers/use-providers";
+import { cn } from "cn";
 import { GroupDialog, GroupRemoveDialog } from "./group-dialog";
 import { GroupRow } from "./group-row";
 import { GroupsSettings } from "./groups-settings";
@@ -60,6 +62,7 @@ export function GroupsPage() {
   const templates = q.data?.templates ?? [];
   // cards while the user has no group of their own, a menu by New group after
   const own = groups.some((g) => !g.auto);
+  const carding = !own && !words.length && templates.length > 0;
   const on = groups.filter((g) => !g.disabled).length;
   const openProvider: Opener = (id) => (id && providers.data?.providers.some((p) => p.id === id) ? () => setProvider({ id }) : undefined);
 
@@ -86,17 +89,31 @@ export function GroupsPage() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 *:shrink-0">
-      {/* the bar every list page has: adding at its start, what is counted
-          between, the search at its end */}
-      <div className="flex min-h-8 items-center gap-1">
-        <Button variant="ghost" onClick={() => setAdding(true)} title="用任意模型新建一个路由组，Agent 会把它当作一个模型来选"><Plus />添加路由组</Button>
+    <Page>
+      {/* the bar heads the block under it, in the page's section label:
+          the templates while there is no group of one's own, the groups'
+          count after. Its actions sit at its end, adding last, so adding
+          keeps the top right corner whatever the page holds */}
+      <PageBar className="@container/bar gap-2">
+        <SectionLabel className={cn("min-w-0 flex-1", groups.length > 1 && "@max-xl/bar:hidden")}>
+          {carding ? (
+            <>从模板开始<span className="@max-2xl/bar:hidden">：用你自己的模型组成，一键添加</span></>
+          ) : groups.length ? (
+            <span className="tabular-nums">{groups.length} 个组 · {on} 个开启</span>
+          ) : null}
+        </SectionLabel>
+        {groups.length > 1 && (
+          <div className="relative w-[220px] @max-xl/bar:w-auto @max-xl/bar:flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
+            <Input className="pl-8" placeholder="筛选路由组和模型" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} aria-label="筛选路由组和模型" />
+          </div>
+        )}
         {own && templates.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost">模板<ChevronDown /></Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuContent align="end" className="w-64">
               {templates.map((t) => (
                 <DropdownMenuItem key={t.kind} disabled={!!t.need} title={t.need ? tplNeed(t) : `${tplNote(t)}\n${tplMembers(t, models)}`} onSelect={() => editFrom(t)}>
                   <Plus />
@@ -106,26 +123,24 @@ export function GroupsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <span className="min-w-0 flex-1 truncate px-2 text-xs text-text-faint max-sm:hidden">{groups.length ? `${groups.length} 个组 · ${on} 个开启` : ""}</span>
-        {groups.length > 1 && (
-          <div className="relative w-[220px] max-sm:w-auto max-sm:flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
-            <Input className="pl-8" placeholder="筛选路由组和模型" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} aria-label="筛选路由组和模型" />
-          </div>
-        )}
-      </div>
+        {/* beside a search, a narrow bar gives it the heading's room, then
+            the label's noun */}
+        <Button variant="ghost" aria-label="添加路由组" onClick={() => setAdding(true)} title="用任意模型新建一个路由组，Agent 会把它当作一个模型来选"><Plus /><span>添加<span className={cn(groups.length > 1 && "@max-md/bar:hidden")}>路由组</span></span></Button>
+      </PageBar>
       {q.isPending ? (
         <ListSkeleton rows={3} />
       ) : q.isError ? (
         <RegionError title="读取路由组失败" error={q.error} />
       ) : (
         <>
+          {/* the templates right under the bar that names them, the way in
+              while there is no group of one's own */}
+          {carding && <TemplateCards templates={templates} models={models} onAdd={addFrom} onEdit={editFrom} />}
           <SavingsCard />
-          {!own && !words.length && templates.length > 0 && <TemplateCards templates={templates} models={models} onAdd={addFrom} onEdit={editFrom} />}
           {groups.length === 0 ? (
-            templates.length === 0 && <List><RegionEmpty icon={Waypoints} title="还没有路由组" className="py-10" /></List>
+            templates.length === 0 && <List><RegionEmpty icon={Waypoints} title="还没有路由组" /></List>
           ) : !shown.length ? (
-            <List><RegionEmpty icon={Search} title={`没有和“${query.trim()}”匹配的路由组`} className="py-10" /></List>
+            <List><RegionEmpty icon={Search} title={`没有和“${query.trim()}”匹配的路由组`} /></List>
           ) : (
             <SortableList
               className="divide-y divide-hairline overflow-hidden rounded-card border bg-card"
@@ -169,6 +184,6 @@ export function GroupsPage() {
       />
       <GroupRemoveDialog group={removing} onClose={() => setRemoving(null)} onRemoved={() => setEditing(null)} />
       <ProviderSheet editing={provider} onEditing={setProvider} />
-    </div>
+    </Page>
   );
 }

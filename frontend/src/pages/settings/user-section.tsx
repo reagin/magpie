@@ -53,7 +53,7 @@ export function UserSection() {
 
   return (
     <>
-      <SettingsSection>
+      <SettingsSection title="账号">
         <SettingRow label="头像" hint="PNG、JPEG 或 WebP 图片，裁成圆形后保存">
           <UserAvatar name={user} src={avatar} className="size-6 text-[11px]" />
           <Button variant="ghost" onClick={() => file.current?.click()}>{avatar ? "更换…" : "上传…"}</Button>

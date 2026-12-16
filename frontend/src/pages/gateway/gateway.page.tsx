@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Server } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import { List } from "@/components/list";
+import { Page } from "@/components/page";
 import { useGatewayKeys } from "@/hooks/use-gateway-keys";
 import { useSettings } from "@/hooks/use-settings";
 import { useProviders } from "@/pages/providers/use-providers";
@@ -64,10 +65,10 @@ export function GatewayPage() {
   };
   const picked = models.some((m) => m.id === model) ? model : models[0]?.id ?? "";
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-4 *:shrink-0">
+    <Page>
       <GatewayCard models={providers.data ? models.length : null} />
       <ConnectSection url={settings.data?.gateway ?? ""} models={models} model={picked} onModel={pick} keys={keys.data?.keys ?? []} />
       <ModelsSection models={models} picked={picked} onPick={pick} />
-    </div>
+    </Page>
   );
 }

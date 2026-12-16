@@ -6,7 +6,7 @@ import { useSettingSave } from "@/hooks/use-settings";
 export function NetworkSection({ s }: { s: SettingsState }) {
   const save = useSettingSave();
   return (
-    <SettingsSection>
+    <SettingsSection title="出站连接">
       <SettingRow stack label="代理" htmlFor="proxy" sub="供应商请求与下载经由的代理；留空时用环境里的代理">
         <TextField id="proxy" value={s.proxy} onCommit={(v) => save("proxy", v)} placeholder={s.proxyNow || "不使用代理"} />
       </SettingRow>

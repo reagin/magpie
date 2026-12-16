@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { KeyRound } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { unrest, type Tally, type TraceRoute } from "@/api/trace.api";
 import { NameLink, type Opener } from "@/components/name-link";
 import { ProviderIcon } from "@/components/provider-icon";
+import { RegionEmpty } from "@/components/region-state";
 import { StatusMark, type Status } from "@/components/status-mark";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
@@ -77,7 +79,6 @@ export function AccountsCard({ routes, tallies, openProvider }: { routes: TraceR
   const qc = useQueryClient();
   const [lifting, setLifting] = useState<string | null>(null);
   const rows = rowsOf(tallies, routes).sort((a, b) => Number(resting(b)) - Number(resting(a)) || b.tried - a.tried || a.name.localeCompare(b.name));
-  if (!rows.length) return null;
   const lift = async (x: Row) => {
     if (lifting) return;
     setLifting(x.key);
@@ -101,42 +102,46 @@ export function AccountsCard({ routes, tallies, openProvider }: { routes: TraceR
           <Link to="/usage">查看用量</Link>
         </Button>
       </div>
-      <div className="max-h-[360px] min-h-0 flex-1 divide-y divide-hairline overflow-y-auto @4xl/lists:max-h-none">
-        {rows.map((x) => {
-          const failed = Object.values(x.fails).reduce((a, n) => a + n, 0);
-          const share = x.tried ? x.ok / x.tried : 0;
-          const parts = [`尝试 ${formatInt(x.tried)}`, `应答 ${formatInt(x.ok)}`];
-          for (const [kind, n] of Object.entries(x.fails).sort((a, b) => b[1] - a[1])) parts.push(`${failWord(kind)} ${formatInt(n)}`);
-          if (x.last) parts.push(`最近应答 ${formatAgo(x.last)}`);
-          return (
-            <div key={x.key} className="grid min-h-14 grid-cols-[12px_16px_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-2 @lg:grid-cols-[12px_16px_minmax(0,1fr)_minmax(0,8rem)_auto]">
-              <span className="flex justify-center"><StatusMark status={markOf(x)} /></span>
-              <ProviderIcon name={x.icon} className="size-4" />
-              <div className="min-w-0">
-                <div className="flex min-w-0 items-baseline gap-1.5 text-sm">
-                  <span className="truncate font-medium"><NameLink onOpen={openProvider?.(x.provider)}>{x.name}</NameLink></span>
-                  <span className="truncate text-xs text-muted-foreground" title={x.own}>{x.own}</span>
-                </div>
-                <div className="mt-px truncate text-sub text-muted-foreground tabular-nums" title={parts.join(" · ")}>{parts.join(" · ")}</div>
-                {resting(x) && (
-                  <div className="mt-px truncate text-sub text-warning" title={x.rest!.why}>
-                    休息到 {until.format(new Date(x.rest!.until))}{x.rest!.status ? ` · ${x.rest!.status}` : ""}{x.rest!.failures ? ` · 连续失败 ${x.rest!.failures} 次` : ""}
+      {!rows.length ? (
+        <RegionEmpty icon={KeyRound} title={tallies ? "今天还没有调用账号或密钥" : "还没有调用账号或密钥"} />
+      ) : (
+        <div className="max-h-[360px] min-h-0 flex-1 divide-y divide-hairline overflow-y-auto @4xl/lists:max-h-none">
+          {rows.map((x) => {
+            const failed = Object.values(x.fails).reduce((a, n) => a + n, 0);
+            const share = x.tried ? x.ok / x.tried : 0;
+            const parts = [`尝试 ${formatInt(x.tried)}`, `应答 ${formatInt(x.ok)}`];
+            for (const [kind, n] of Object.entries(x.fails).sort((a, b) => b[1] - a[1])) parts.push(`${failWord(kind)} ${formatInt(n)}`);
+            if (x.last) parts.push(`最近应答 ${formatAgo(x.last)}`);
+            return (
+              <div key={x.key} className="grid min-h-14 grid-cols-[12px_16px_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-2 @lg:grid-cols-[12px_16px_minmax(0,1fr)_minmax(0,8rem)_auto]">
+                <span className="flex justify-center"><StatusMark status={markOf(x)} /></span>
+                <ProviderIcon name={x.icon} className="size-4" />
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-baseline gap-1.5 text-sm">
+                    <span className="truncate font-medium"><NameLink onOpen={openProvider?.(x.provider)}>{x.name}</NameLink></span>
+                    <span className="truncate text-xs text-muted-foreground" title={x.own}>{x.own}</span>
                   </div>
-                )}
-              </div>
-              <div className="hidden items-center gap-2 @lg:flex">
-                <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/[.06]">
-                  <i className={cn("block h-full rounded-full", failed ? "bg-chart-2" : "bg-chart-3")} style={{ width: `${share * 100}%` }} />
+                  <div className="mt-px truncate text-sub text-muted-foreground tabular-nums" title={parts.join(" · ")}>{parts.join(" · ")}</div>
+                  {resting(x) && (
+                    <div className="mt-px truncate text-sub text-warning" title={x.rest!.why}>
+                      休息到 {until.format(new Date(x.rest!.until))}{x.rest!.status ? ` · ${x.rest!.status}` : ""}{x.rest!.failures ? ` · 连续失败 ${x.rest!.failures} 次` : ""}
+                    </div>
+                  )}
+                </div>
+                <div className="hidden items-center gap-2 @lg:flex">
+                  <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/[.06]">
+                    <i className={cn("block h-full rounded-full", failed ? "bg-chart-2" : "bg-chart-3")} style={{ width: `${share * 100}%` }} />
+                  </span>
+                  <span className="w-9 text-right text-2xs text-muted-foreground tabular-nums">{x.tried ? formatPct(share) : "—"}</span>
+                </div>
+                <span className="flex justify-end">
+                  {resting(x) && <Button variant="ghost" size="sm" onClick={() => void lift(x)}>立即恢复</Button>}
                 </span>
-                <span className="w-9 text-right text-2xs text-muted-foreground tabular-nums">{x.tried ? formatPct(share) : "—"}</span>
               </div>
-              <span className="flex justify-end">
-                {resting(x) && <Button variant="ghost" size="sm" onClick={() => void lift(x)}>立即恢复</Button>}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

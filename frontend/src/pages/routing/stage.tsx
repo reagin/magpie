@@ -6,6 +6,7 @@ import { PromptDialog, type PromptOpen } from "@/components/prompt";
 import { RegionEmpty, RegionLoading } from "@/components/region-state";
 import { NameLink, type Opener } from "@/components/name-link";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { dayOf, requestsHref } from "@/utils/links";
 import { CallDialog } from "./call-dialog";
 import { headOf } from "./explain";
@@ -43,7 +44,9 @@ export function Stage({ route: r, routes, loading, empty, openProvider, openGrou
   // an action's label goes on a narrow stage, its name kept
   const act = (label: string) => ({ "aria-label": label, title: label });
   return (
-    <section className="@container rounded-card border bg-card px-4 pt-2.5 pb-3" aria-label="当前请求的路由">
+    // without a request, loading or waiting, it keeps one height with its
+    // state centred, the lists below it standing where they will
+    <section className={cn("@container rounded-card border bg-card px-4 pt-2.5 pb-3", !r && "flex min-h-75 flex-col")} aria-label="当前请求的路由">
       <div className="flex min-h-8 items-center gap-2">
         <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
           {r && head ? (
@@ -70,9 +73,9 @@ export function Stage({ route: r, routes, loading, empty, openProvider, openGrou
       {r ? (
         <StageDiagram route={r} mode={head?.mode ?? ""} openProvider={openProvider} openGroup={openGroup} />
       ) : loading ? (
-        <RegionLoading className="py-12" />
+        <RegionLoading />
       ) : (
-        (empty ?? <RegionEmpty icon={Route} title="经 magpie 的请求会在这里实时显示" className="py-12" />)
+        (empty ?? <RegionEmpty icon={Route} title="经 magpie 的请求会在这里实时显示" />)
       )}
       {r && <RouteLog route={r} />}
       {r && <RouteContext route={r} routes={routes} onPart={open} />}

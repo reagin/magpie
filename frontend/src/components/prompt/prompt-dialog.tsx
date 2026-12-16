@@ -122,7 +122,7 @@ export function PromptDialog({ open, onOpenChange }: { open: PromptOpen | null; 
   const from = reply ? rep.data?.from : list.data?.from;
   return (
     <Dialog open={!!open} onOpenChange={onOpenChange}>
-      <DialogContent className="top-[8vh] flex h-[80vh] translate-y-0 flex-col gap-0 p-0 sm:max-w-5xl">
+      <DialogContent className="flex h-[80vh] flex-col gap-0 p-0 sm:max-w-5xl">
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle>请求 #{id} 的提示词</DialogTitle>
           <DialogDescription className="sr-only">这个请求发给模型的内容，按部分和条目，以及它的回复</DialogDescription>

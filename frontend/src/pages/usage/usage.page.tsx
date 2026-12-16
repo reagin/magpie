@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, ListFilter } from "lucide-react";
+import { ListFilter } from "lucide-react";
 import { toast } from "sonner";
 import { clearUsage, getUsage, hitRate, speedOf, ttftOf, type Period, type Slice, type UsageState } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { List } from "@/components/list";
+import { Page, PageBar } from "@/components/page";
 import { PeriodPicker } from "@/components/period-picker";
 import { Readout } from "@/components/readout";
 import { callsHint, namedSessionsHint } from "@/constants/counts";
-import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
+import { RegionError, RegionLoading } from "@/components/region-state";
 import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
 import { periodHolding, usePeriod } from "@/hooks/use-period";
@@ -90,40 +90,36 @@ export function UsagePage() {
   };
   const one = clearing && clearing !== "all" ? clearing : null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 *:shrink-0">
-      <div className="flex min-h-8 flex-wrap items-center gap-2">
+    <Page>
+      <PageBar className="flex-wrap gap-2">
         <PeriodPicker value={period} onChange={setPeriod} />
         <span className="flex-1" />
         <StaleMark read={q} />
         <Button variant="ghost" size="action" asChild>
           <Link to={requestsHref({ period })}><ListFilter />查看请求</Link>
         </Button>
-      </div>
+      </PageBar>
       {q.isPending ? (
         <RegionLoading />
       ) : q.isError && !u ? (
         <RegionError title="读取用量失败" error={q.error} />
-      ) : !u?.calls ? (
-        <>
-          <Allowances />
-          <List><RegionEmpty icon={BarChart3} title={nothing[period] ?? "这段时间没有调用"} className="py-10" /></List>
-          <UsageHeatmap onDay={openDay} />
-        </>
-      ) : (
+      ) : u ? (
         <>
           {/* what each account has left first, then the period's figures,
-              the year's days, and the period's trend and rankings */}
+              the year's days, and the period's trend and rankings; a period
+              without calls keeps them all, its figures at 0 and its trend
+              and rankings each saying so in place */}
           <Allowances providers={u.providers} />
           <Summary u={u} period={period} />
           <UsageHeatmap onDay={openDay} />
-          <UsageChart u={u} />
+          <UsageChart u={u} empty={nothing[period] ?? "这段时间没有调用"} />
           <Breakdown u={u} period={period} onPrice={(s) => setPricing(s.model ?? s.id)} onClear={(s) => setClearing(s)} />
           <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
             <span className="flex-1">根据供应商在每次网关调用中返回的用量统计</span>
             <Button variant="destructive" onClick={() => setClearing("all")}>清除全部用量…</Button>
           </div>
         </>
-      )}
+      ) : null}
       <ConfirmDialog
         open={!!clearing}
         onOpenChange={(o) => !o && setClearing(null)}
@@ -133,6 +129,6 @@ export function UsagePage() {
         onConfirm={() => void clear()}
       />
       <ModelPriceDialog model={pricing} onOpenChange={(o) => !o && setPricing(null)} />
-    </div>
+    </Page>
   );
 }

@@ -8,6 +8,7 @@ import { Segmented } from "@/components/segmented";
 import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
 import { periodHolding, usePeriod } from "@/hooks/use-period";
+import { Page, PageBar } from "@/components/page";
 import { PeriodPicker } from "@/components/period-picker";
 import { formatInt, formatTokens } from "@/utils/format";
 import { requestsParams } from "@/utils/links";
@@ -98,12 +99,12 @@ export function UsageRequestsPage() {
   const filtered = status !== "all" || Object.keys(filter).length > 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 *:shrink-0">
+    <Page>
       {/* the bar keeps one line, giving up the export's words and then the
           filter's as it narrows, its search shrinking last; a phone takes
           two lines */}
       <div className="@container/bar">
-        <div className="flex min-h-8 items-center gap-2 max-sm:flex-wrap">
+        <PageBar className="gap-2 max-sm:flex-wrap">
           <PeriodPicker value={period} onChange={setPeriod} />
           <Segmented label="状态" size="sm" value={status} onChange={(v) => set("status", v === "all" ? null : v)} items={statusItems} />
           <FilterBar filter={filter} ledger={l} onChange={set} />
@@ -115,9 +116,11 @@ export function UsageRequestsPage() {
           <Button asChild variant="ghost" title="导出 CSV">
             <a href={requestsCSV(period, ledgerFilter)} download aria-label="导出 CSV"><Download /><span className="@max-4xl/bar:hidden">导出 CSV</span></a>
           </Button>
-        </div>
+        </PageBar>
       </div>
-      {l && l.calls > 0 && (
+      {/* a period or filter without requests keeps every block, its
+          figures at 0 and each of the rest saying so in place */}
+      {l && (
         <>
           <LedgerSummary l={l} onStatus={(s) => set("status", s)} />
           <TrendChart l={l} onPick={pickSeries} onDay={pickDay} />
@@ -140,7 +143,7 @@ export function UsageRequestsPage() {
           <Button variant="ghost" size="icon-sm" aria-label="下一页" onClick={() => set("offset", String(Math.min(last, page + 1) * pageSize))}><ChevronRight /></Button>
         </div>
       </div>
-      {l && l.calls > 0 && <SpeedTable l={l} onPick={(model, provider) => setMany({ model, provider: provider ?? filter.provider ?? null })} />}
-    </div>
+      {l && <SpeedTable l={l} onPick={(model, provider) => setMany({ model, provider: provider ?? filter.provider ?? null })} />}
+    </Page>
   );
 }

@@ -28,7 +28,7 @@ export function PreviewDialog({ open, onOpenChange, scope, personal }: { open: b
   const r = text.trim() ? q.data : undefined;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="top-[8vh] flex h-[80vh] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
+      <DialogContent className="flex h-[80vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
         <DialogHeader className="border-b p-5 pb-4">
           <DialogTitle>试一试脱敏</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">粘贴一段文字，看按当前设置会发出什么；不会发给厂商，也不留记录</DialogDescription>

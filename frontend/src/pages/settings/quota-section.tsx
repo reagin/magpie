@@ -74,7 +74,7 @@ export function QuotaSection({ s }: { s: SettingsState }) {
 
   return (
     <>
-      <SettingsSection>
+      <SettingsSection title="读取">
         <SettingRow label="读取额度" hint={asked ? "只在打开用量或供应商页、手动刷新时读取；路由与切换账号用上次读到的额度" : "路由、切换账号与页面需要时随时读取各订阅与密钥的额度"}>
           <ChoiceField label="读取额度" value={asked ? "asked" : ""} onChange={(v) => quotaReads.mutate(v === "asked" ? "asked" : "")} choices={[{ value: "", label: "需要时" }, { value: "asked", label: "只在查看时" }]} />
         </SettingRow>

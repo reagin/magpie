@@ -6,6 +6,7 @@ import type { Group } from "@/api/groups.api";
 import { getHistory, getRoute, type Trace, type TraceRoute } from "@/api/trace.api";
 import { ListSkeleton } from "@/components/list";
 import type { Opener } from "@/components/name-link";
+import { Page, PageBar } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -103,8 +104,8 @@ export function RoutingPage() {
   const today = days.find((d) => d.day === dayOf(Date.now()));
   const aside = date ? `这一天的 ${formatInt(routes.length)} 个${hist.data?.cut ? "，只列出最近的" : ""}` : `网关保留的最近 ${formatInt(routes.length)} 个`;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 *:shrink-0">
-      <div className="flex min-h-8 shrink-0 items-center gap-2 text-xs text-muted-foreground">
+    <Page>
+      <PageBar className="gap-2 text-xs text-muted-foreground">
         <Select value={date ?? live} onValueChange={setDate}>
           <SelectTrigger size="sm" aria-label="看哪一天"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -134,7 +135,7 @@ export function RoutingPage() {
             <ChevronRight className="size-3" />
           </Link>
         </Button>
-      </div>
+      </PageBar>
       {picked !== null && !pinned && past.isError ? (
         <RegionError title="找不到这个请求的路由" error={past.error} />
       ) : error && !routes.length && !loading ? (
@@ -148,7 +149,7 @@ export function RoutingPage() {
             routes={routes}
             loading={loading || reading}
             empty={quiet ? (
-              <RegionEmpty icon={Route} title={today?.requests ? "网关启动后还没有新的请求" : "经 magpie 的请求会在这里实时显示"} className="py-12">
+              <RegionEmpty icon={Route} title={today?.requests ? "网关启动后还没有新的请求" : "经 magpie 的请求会在这里实时显示"}>
                 {!!today?.requests && (
                   <Button variant="ghost" size="sm" className="text-primary" onClick={() => setDate(today.day)}>
                     查看今天的 {formatInt(today.requests)} 个请求
@@ -159,10 +160,11 @@ export function RoutingPage() {
             ) : undefined}
           />
           {/* the requests and the accounts side by side where there is room,
-              the accounts as tall as the requests and scrolling inside */}
+              the accounts as tall as the requests and scrolling inside;
+              quiet, both stand empty where their rows will come */}
           <div className="@container/lists">
             <div className="grid gap-3 @4xl/lists:[&:has(>:nth-child(2))]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              {loading ? <ListSkeleton rows={5} /> : quiet ? null : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} />}
+              {loading ? <ListSkeleton rows={5} /> : <RequestList routes={routes} picked={pinned?.id ?? null} onPick={setPicked} arrive={arrive} aside={aside} totals={totals} />}
               {!date && <AccountsCard routes={routes} tallies={hist.data?.tallies} openProvider={openProvider} />}
             </div>
           </div>
@@ -178,6 +180,6 @@ export function RoutingPage() {
       />
       <GroupRemoveDialog group={removingGroup} onClose={() => setRemovingGroup(null)} onRemoved={() => setGroup(null)} />
       <ProviderSheet editing={provider} onEditing={setProvider} />
-    </div>
+    </Page>
   );
 }

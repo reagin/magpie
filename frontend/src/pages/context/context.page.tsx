@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Layers } from "lucide-react";
 import { contextKey, getContext } from "@/api/context.api";
 import { List, SectionLabel } from "@/components/list";
+import { Page, PageBar } from "@/components/page";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { StaleMark } from "@/components/stale-mark";
@@ -47,18 +48,18 @@ export function ContextPage() {
   const sessions = (c?.sessions ?? []).filter((s) => only === "all" || s.agent === only);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 *:shrink-0">
-      <div className="flex min-h-8 flex-wrap items-center gap-2">
+    <Page>
+      <PageBar className="flex-wrap gap-2">
         <Segmented label="时间范围" value={days} onChange={setDays} items={ranges} />
         <span className="flex-1" />
         <StaleMark read={q} />
-      </div>
+      </PageBar>
       {q.isPending ? (
         <RegionLoading />
       ) : q.isError && !c ? (
         <RegionError title="读取上下文失败" error={q.error} />
       ) : !c?.agents.length ? (
-        <List><RegionEmpty icon={Layers} title="还没有读到提示词" className="py-10" /></List>
+        <List><RegionEmpty icon={Layers} title="还没有读到提示词" /></List>
       ) : (
         <>
           <section className="@container flex flex-col gap-1.5">
@@ -78,11 +79,11 @@ export function ContextPage() {
             {sessions.length ? (
               <SessionList sessions={sessions} whoOf={whoOf} />
             ) : (
-              <List><RegionEmpty icon={Layers} title="这个时间范围内没有会话" className="py-8" /></List>
+              <List><RegionEmpty icon={Layers} title="这个时间范围内没有会话" /></List>
             )}
           </section>
         </>
       )}
-    </div>
+    </Page>
   );
 }

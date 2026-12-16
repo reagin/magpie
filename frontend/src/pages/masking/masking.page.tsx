@@ -6,6 +6,7 @@ import { allowMasked, clearMasking, getMaskingRecords, getMaskingSummary, maskin
 import { saveSettings, settingsKey } from "@/api/settings.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListRow } from "@/components/list";
+import { Page } from "@/components/page";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { StatusMark } from "@/components/status-mark";
@@ -142,7 +143,7 @@ export function MaskingPage() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-4 *:shrink-0">
+    <Page>
       {st && !on ? (
         <OffCard />
       ) : st ? (
@@ -193,7 +194,7 @@ export function MaskingPage() {
             ) : recs.isError && !recs.data ? (
               <RegionError title="读取脱敏记录失败" error={recs.error} />
             ) : !records.length ? (
-              <RegionEmpty icon={q ? Search : Shield} title={q ? `没有遮过“${q}”的请求` : agent || provider || facet ? "没有符合筛选的请求" : "还没有脱敏过任何内容"} className="py-10" />
+              <RegionEmpty icon={q ? Search : Shield} title={q ? `没有遮过“${q}”的请求` : agent || provider || facet ? "没有符合筛选的请求" : "还没有脱敏过任何内容"} />
             ) : (
               <div className="max-h-[560px] overflow-y-auto">
                 <RecordRows records={records} kinds={kinds} onOpen={setOpened} />
@@ -209,7 +210,7 @@ export function MaskingPage() {
           ) : sum.isError && !sum.data ? (
             <RegionError title="读取脱敏记录失败" error={sum.error} />
           ) : !values.length ? (
-            <RegionEmpty icon={Shield} title="还没有脱敏过任何内容" className="py-10" />
+            <RegionEmpty icon={Shield} title="还没有脱敏过任何内容" />
           ) : (
             <div className="max-h-[560px] overflow-y-auto"><ValueRows values={values} kinds={kinds} onAllow={setAllowing} /></div>
           )}
@@ -237,6 +238,6 @@ export function MaskingPage() {
       />
       <RecordDialog record={opened} kinds={kinds} onOpenChange={(o) => !o && setOpened(null)} onAllow={setAllowing} />
       <PreviewDialog open={trying} onOpenChange={setTrying} scope={scope as string[]} personal={!!st?.redactPersonal} />
-    </div>
+    </Page>
   );
 }
